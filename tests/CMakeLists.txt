@@ -1,3 +1,25 @@
+# --- Per-config timeouts for the script-based hardware/CAN tests -------------
+# Скрипты поднимают по 3-5 процессов и ждут фиксированные окна, поэтому
+# инструментированные сборки (ASan/TSan) тратят на старт/join заметно больше
+# wall-clock времени. Номинальный бюджет нормальной сборки даёт там ложные
+# `***Timeout` (issue .scratch/can-tsan-fault-seed-flake). Масштабируем бюджет
+# по конфигурации, не меняя поведение самих тестов.
+if(NEXIGEN_ENABLE_TSAN)
+    set(NEXIGEN_SCRIPT_TEST_TIMEOUT_SCALE 3)
+elseif(NEXIGEN_ENABLE_ASAN)
+    set(NEXIGEN_SCRIPT_TEST_TIMEOUT_SCALE 2)
+else()
+    set(NEXIGEN_SCRIPT_TEST_TIMEOUT_SCALE 1)
+endif()
+
+# @brief Set TIMEOUT scaled for the current sanitizer configuration.
+# @param test_name CTest test name.
+# @param base_seconds Budget of a non-instrumented build.
+function(nexigen_set_script_test_timeout test_name base_seconds)
+    math(EXPR scaled_timeout "${base_seconds} * ${NEXIGEN_SCRIPT_TEST_TIMEOUT_SCALE}")
+    set_tests_properties(${test_name} PROPERTIES TIMEOUT ${scaled_timeout})
+endfunction()
+
 # Юнит-тесты nexigen::core: один TU с zero-dependency харнесом (см. design.md D4).
 add_executable(nexigen_core_tests core/core_test.cpp)
 target_link_libraries(nexigen_core_tests PRIVATE nexigen_core)
@@ -246,7 +268,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/hw/can/can_vcan_smoke.sh
             $<TARGET_FILE:nexigen_can_vcan_probe>)
     set_tests_properties(can_vcan_smoke PROPERTIES
-        SKIP_RETURN_CODE 77 TIMEOUT 30 LABELS "hw;can")
+        SKIP_RETURN_CODE 77 LABELS "hw;can")
+    nexigen_set_script_test_timeout(can_vcan_smoke 30)
 endif()
 
 add_test(NAME nexigen_hw_can_tests COMMAND nexigen_hw_can_tests)
@@ -305,7 +328,8 @@ if(NEXIGEN_ENABLE_COM)
                 $<TARGET_FILE:nexigen-cantx>
                 $<TARGET_FILE:nexigen-canmon>
                 $<TARGET_FILE:nexigen_can_test_sender>)
-        set_tests_properties(can_virtual_e2e PROPERTIES TIMEOUT 60 LABELS "hw;can;e2e" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+        set_tests_properties(can_virtual_e2e PROPERTIES LABELS "hw;can;e2e" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+        nexigen_set_script_test_timeout(can_virtual_e2e 60)
 
         add_test(NAME can_fault_seed_smoke
             COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/hw/can/can_fault_seed_smoke.sh
@@ -314,14 +338,16 @@ if(NEXIGEN_ENABLE_COM)
                 $<TARGET_FILE:nexigen-cantx>
                 $<TARGET_FILE:nexigen-canmon>
                 $<TARGET_FILE:nexigen_can_test_sender>)
-        set_tests_properties(can_fault_seed_smoke PROPERTIES TIMEOUT 60 LABELS "hw;can;e2e" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+        set_tests_properties(can_fault_seed_smoke PROPERTIES LABELS "hw;can;e2e" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+        nexigen_set_script_test_timeout(can_fault_seed_smoke 60)
 
         add_test(NAME can_heartbeat_smoke
             COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/hw/can/can_heartbeat_smoke.sh
                 $<TARGET_FILE:nexigen-canvbus>
                 $<TARGET_FILE:nexigen-canrx>
                 $<TARGET_FILE:nexigen-canmon>)
-        set_tests_properties(can_heartbeat_smoke PROPERTIES TIMEOUT 30 LABELS "hw;can;e2e" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+        set_tests_properties(can_heartbeat_smoke PROPERTIES LABELS "hw;can;e2e" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+        nexigen_set_script_test_timeout(can_heartbeat_smoke 30)
     endif()
 
     add_executable(nexigen_hw_can_bridge_tests hw/can/can_bridge_test.cpp)
