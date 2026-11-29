@@ -11,11 +11,15 @@
 // WAIT-FREE CONTRACT: exactly MaxThreads distinct producer threads may call
 // claim_slot()/ring()/state() on one pool; each owns one ring. The single
 // consumer calls pop(). Threads beyond the pool are dropped and counted
-// (slot_exhausted) — never blocked.
+// (slot_exhausted) — never blocked. A producer thread's registration
+// destructor marks its slot Draining; pop() returns it to Free only after the
+// ring is empty, and a later producer may claim it.
 //
-// MEMORY ORDERS: registration fetch_add relaxed + release high-water publish,
-// SPSC release/acquire inside the rings, drop counters relaxed. The
-// ShardPoolState cells and the registration/exhaustion cells each own whole
+// MEMORY ORDERS: slot state cells are Free/Active/Draining atomics; claim is
+// an acquire-release CAS, release is a release store, free is a release store,
+// and the consumer observes them with acquire loads. The SPSC rings keep their
+// own release/acquire contract; drop counters are relaxed. The slot-state
+// block, ShardPoolState cells and registration/exhaustion cells each own whole
 // cache lines (alignas(64)) to avoid false sharing.
 #pragma once
 
@@ -73,8 +77,21 @@ class alignas(64) ShardPool {
     static_assert(MaxThreads >= 1, "shard pool must hold at least one slot");
 
 public:
-    /// @brief Default-construct an empty pool with no registered slots.
-    ShardPool() = default;
+    /// @brief Lifecycle state of one producer slot.
+    ///
+    /// `Free` cells are claimable, `Active` cells have a live owner, and
+    /// `Draining` cells have an exited owner whose ring may still hold records.
+    /// The consumer is the only writer of `Draining -> Free`.
+    enum class SlotState : std::uint8_t {
+        Free,     ///< Claimable by a new producer thread.
+        Active,   ///< Owned by a live producer thread.
+        Draining, ///< Owner exited; the consumer must drain the ring.
+    };
+
+    /// @brief Default-construct an empty pool with every slot Free.
+    ShardPool() noexcept;
+    /// @brief Destroy the pool and unregister it from the live-pool registry.
+    ~ShardPool();
     /// @brief Copy construction is deleted: shards hold unique ownership.
     ShardPool(const ShardPool&) = delete;
     /// @brief Copy assignment is deleted: shards hold unique ownership.
@@ -95,12 +112,14 @@ public:
 
     /// @brief Resolve this thread's shard slot (producer hot path).
     ///
-    /// `thread_local` cached: the first call per (thread, pool) claims a slot
-    /// with one relaxed `fetch_add` plus a release high-water publish, then
-    /// caches it. A cached slot is re-validated against the high-water mark so a
-    /// pool destroyed and re-created at the same address never hands out a slot
-    /// the consumer cannot drain.
+    /// `thread_local` cached: the first call per (thread, pool) claims a free
+    /// slot with a bounded CAS scan over the slot-state cells, then caches it.
+    /// A cache hit requires both the pool address and the per-pool instance id
+    /// to match, so a stale entry from a destroyed pool can never adopt a slot
+    /// of a new pool created at the same address.
     ///
+    /// @param fresh Optional out-parameter set to `true` only on the first call
+    ///        after a successful claim; `false` on a cache hit or failure.
     /// @return Slot index in `[0, MaxThreads)`; `-1` when the pool (or this
     ///         thread's TLS cache) is exhausted, already counted in
     ///         `slot_exhausted()`.
@@ -108,7 +127,21 @@ public:
     ///       single-consumer contract"; each returned slot is drained by exactly
     ///       one consumer.
     /// @warning Never blocks: exhaustion is a counted drop.
-    [[nodiscard]] std::int32_t claim_slot() noexcept;
+    [[nodiscard]] std::int32_t claim_slot(bool* fresh = nullptr) noexcept;
+
+    /// @brief Current lifecycle state of one slot (diagnostics/tests only).
+    ///
+    /// @param slot Slot index; out-of-range values return `Free`.
+    /// @return Acquire-load snapshot of the slot state.
+    [[nodiscard]] SlotState slot_state(std::size_t slot) const noexcept;
+
+    /// @brief Mark one owned slot as draining (owner thread exit only).
+    ///
+    /// Called by the thread-local registration destructor. The consumer frees
+    /// the slot after it observes the ring empty.
+    ///
+    /// @param slot Slot owned by the exiting thread.
+    void release_slot(std::size_t slot) noexcept;
 
     /// @brief Ring belonging to `slot` (producer accessor).
     ///
@@ -194,28 +227,74 @@ public:
     }
 
 private:
-    /// @brief Registration state: next slot to hand out and the active mark.
+    /// @brief Maximum number of live pools of one instantiation in the registry.
+    static constexpr std::size_t max_live_pools{64U};
+
+    /// @brief High-water mark of producer slots (consumer bound).
     struct alignas(64) RegistrationCell {
-        std::atomic<std::uint32_t> next_slot{}; ///< Relaxed `fetch_add` counter.
-        std::atomic<std::uint32_t> active{};    ///< Release `fetch_max` (CAS loop).
-        std::uint8_t pad_[56]{};                ///< Padding to one cache line.
+        std::atomic<std::uint32_t> active{}; ///< Release `fetch_max` (CAS loop).
+        std::uint8_t pad_[60]{};             ///< Padding to one cache line.
     };
     /// @brief Pool-exhaustion counter, isolated on its own cache line.
     struct alignas(64) ExhaustedCell {
         std::atomic<std::uint64_t> slot_exhausted{}; ///< Relaxed counted drops.
         std::uint8_t pad_[56]{};                     ///< Padding to one cache line.
     };
+    /// @brief One state cell per producer slot, isolated on a cache line.
+    struct alignas(64) SlotStateBlock {
+        std::array<std::atomic<SlotState>, MaxThreads> state{}; ///< Lifecycle cells.
+    };
+
+    /// @brief Trivial thread-local cache entry (no destructor, no allocation).
+    struct ThreadCache {
+        ShardPool* owner_{nullptr};    ///< Pool that owns the cached slot.
+        std::uint64_t instance_id_{0}; ///< Pool instance identity.
+        std::int32_t slot_{-1};        ///< Cached slot, -1 when unset.
+    };
+
+    /// @brief Thread-local registration entry with destructor-driven release.
+    class ThreadRegistration {
+    public:
+        ThreadRegistration() noexcept = default;
+        ThreadRegistration(const ThreadRegistration&) = delete;
+        ThreadRegistration& operator=(const ThreadRegistration&) = delete;
+        ThreadRegistration(ThreadRegistration&&) = delete;
+        ThreadRegistration& operator=(ThreadRegistration&&) = delete;
+        ~ThreadRegistration() { ShardPool::release_tls(owner_, instance_id_, slot_); }
+
+        ShardPool* owner_{nullptr};    ///< Pool that owns the cached slot.
+        std::uint64_t instance_id_{0}; ///< Pool instance identity.
+        std::int32_t slot_{-1};        ///< Cached slot, -1 when unset.
+    };
 
     alignas(64) std::array<core::SpscRingBuffer<Record, ShardCapacity>,
                            MaxThreads> shards_{}; ///< Per-slot SPSC rings.
     ShardPoolState state_[MaxThreads]{};          ///< Per-slot accounting cells.
-    RegistrationCell registration_{};             ///< Slot registration state.
+    SlotStateBlock slot_states_{};                ///< Per-slot lifecycle cells.
+    RegistrationCell registration_{};             ///< Slot high-water mark.
     ExhaustedCell exhausted_{};                   ///< Pool-exhaustion counter.
+    std::uint64_t instance_id_{0};                ///< Process-unique pool identity.
 
     /// @brief Consumer-only round-robin cursor (the sole `pop()` caller).
     std::uint32_t drain_shard_{};
     /// @brief Records drained from `drain_shard_` in the current sweep.
     std::uint32_t drain_shard_pops_{};
+
+    /// @brief Live-pool registry for destructor-safe TLS release.
+    inline static std::array<std::atomic<ShardPool*>, max_live_pools> live_pools_{};
+    /// @brief Source of process-unique pool instance ids.
+    inline static std::atomic<std::uint64_t> next_instance_id_{1U};
+
+    /// @brief Register this pool in the live-pool table (cold path).
+    void register_live() noexcept;
+    /// @brief Remove this pool from the live-pool table (cold path).
+    void unregister_live() noexcept;
+    /// @brief Release a TLS slot only when its pool and instance are still live.
+    /// @param owner Pool pointer recorded by the registration.
+    /// @param instance_id Pool identity recorded by the registration.
+    /// @param slot Cached slot, or negative for an unset entry.
+    static void release_tls(ShardPool* owner, std::uint64_t instance_id,
+                            std::int32_t slot) noexcept;
 
     static_assert(sizeof(RegistrationCell) == 64);
     static_assert(sizeof(ExhaustedCell) == 64);
@@ -223,37 +302,153 @@ private:
 
 // --- out-of-line definitions ------------------------------------------------
 
+/// @brief Default-construct an empty pool with every slot Free.
+///
+/// @tparam Record Element type stored in each shard ring.
+/// @tparam ShardCapacity Slots per ring.
+/// @tparam MaxThreads Maximum number of producer slots.
+template <class Record, std::size_t ShardCapacity, std::size_t MaxThreads>
+ShardPool<Record, ShardCapacity, MaxThreads>::ShardPool() noexcept {
+    for (auto& cell : slot_states_.state) {
+        cell.store(SlotState::Free, std::memory_order_relaxed);
+    }
+    instance_id_ = next_instance_id_.fetch_add(1U, std::memory_order_relaxed);
+    register_live();
+}
+
+/// @brief Destroy the pool and unregister it from the live-pool registry.
+///
+/// @tparam Record Element type stored in each shard ring.
+/// @tparam ShardCapacity Slots per ring.
+/// @tparam MaxThreads Maximum number of producer slots.
+template <class Record, std::size_t ShardCapacity, std::size_t MaxThreads>
+ShardPool<Record, ShardCapacity, MaxThreads>::~ShardPool() {
+    unregister_live();
+}
+
+/// @brief Register this pool in the live-pool table (cold path).
+///
+/// The table makes a producer thread's registration destructor safe when it
+/// runs after the pool was destroyed: the destructor scans this table and only
+/// touches a pool that is still registered.
+///
+/// @tparam Record Element type stored in each shard ring.
+/// @tparam ShardCapacity Slots per ring.
+/// @tparam MaxThreads Maximum number of producer slots.
+template <class Record, std::size_t ShardCapacity, std::size_t MaxThreads>
+void ShardPool<Record, ShardCapacity, MaxThreads>::register_live() noexcept {
+    for (auto& cell : live_pools_) {
+        ShardPool* expected = nullptr;
+        if (cell.compare_exchange_strong(expected, this, std::memory_order_release,
+                                         std::memory_order_relaxed)) {
+            return;
+        }
+    }
+}
+
+/// @brief Remove this pool from the live-pool table (cold path).
+///
+/// @tparam Record Element type stored in each shard ring.
+/// @tparam ShardCapacity Slots per ring.
+/// @tparam MaxThreads Maximum number of producer slots.
+template <class Record, std::size_t ShardCapacity, std::size_t MaxThreads>
+void ShardPool<Record, ShardCapacity, MaxThreads>::unregister_live() noexcept {
+    for (auto& cell : live_pools_) {
+        ShardPool* expected = this;
+        if (cell.compare_exchange_strong(expected, nullptr, std::memory_order_release,
+                                         std::memory_order_relaxed)) {
+            return;
+        }
+    }
+}
+
+/// @brief Release a TLS slot only when its pool and instance are still live.
+///
+/// @tparam Record Element type stored in each shard ring.
+/// @tparam ShardCapacity Slots per ring.
+/// @tparam MaxThreads Maximum number of producer slots.
+/// @param owner Pool pointer recorded by the registration.
+/// @param instance_id Pool identity recorded by the registration.
+/// @param slot Cached slot, or negative for an unset entry.
+template <class Record, std::size_t ShardCapacity, std::size_t MaxThreads>
+void ShardPool<Record, ShardCapacity, MaxThreads>::release_tls(ShardPool* owner,
+                                                               std::uint64_t instance_id,
+                                                               std::int32_t slot) noexcept {
+    if (owner == nullptr || slot < 0) {
+        return;
+    }
+    for (auto& cell : live_pools_) {
+        ShardPool* pool = cell.load(std::memory_order_acquire);
+        if (pool != owner) {
+            continue;
+        }
+        if (pool->instance_id_ == instance_id) {
+            pool->release_slot(static_cast<std::size_t>(slot));
+        }
+        return;
+    }
+}
+
+/// @brief Mark one owned slot as draining (owner thread exit only).
+///
+/// @tparam Record Element type stored in each shard ring.
+/// @tparam ShardCapacity Slots per ring.
+/// @tparam MaxThreads Maximum number of producer slots.
+/// @param slot Slot owned by the exiting thread.
+template <class Record, std::size_t ShardCapacity, std::size_t MaxThreads>
+void ShardPool<Record, ShardCapacity, MaxThreads>::release_slot(std::size_t slot) noexcept {
+    if (slot >= MaxThreads) {
+        return;
+    }
+    SlotState expected = SlotState::Active;
+    static_cast<void>(slot_states_.state[slot].compare_exchange_strong(
+        expected, SlotState::Draining, std::memory_order_release, std::memory_order_relaxed));
+}
+
+/// @brief Current lifecycle state of one slot (diagnostics/tests only).
+///
+/// @tparam Record Element type stored in each shard ring.
+/// @tparam ShardCapacity Slots per ring.
+/// @tparam MaxThreads Maximum number of producer slots.
+/// @param slot Slot index.
+/// @return Acquire-load snapshot of the slot state.
+template <class Record, std::size_t ShardCapacity, std::size_t MaxThreads>
+typename ShardPool<Record, ShardCapacity, MaxThreads>::SlotState
+ShardPool<Record, ShardCapacity, MaxThreads>::slot_state(std::size_t slot) const noexcept {
+    if (slot >= MaxThreads) {
+        return SlotState::Free;
+    }
+    return slot_states_.state[slot].load(std::memory_order_acquire);
+}
+
 /// @brief Resolve this thread's shard slot (out-of-line definition).
 ///
 /// @tparam Record Element type stored in each shard ring.
 /// @tparam ShardCapacity Slots per ring.
 /// @tparam MaxThreads Maximum number of producer slots.
+/// @param fresh Optional out-parameter set to `true` on a new claim only.
 /// @return Slot index in `[0, MaxThreads)`, or `-1` on exhaustion (counted).
 /// @note Steady path touches TLS only: no shared atomics after the first claim.
 template <class Record, std::size_t ShardCapacity, std::size_t MaxThreads>
-std::int32_t ShardPool<Record, ShardCapacity, MaxThreads>::claim_slot() noexcept {
-    /// @brief One thread-local (pool, slot) cache entry.
-    struct Entry {
-        const void* owner{nullptr}; ///< Pool identity owning the slot.
-        std::int32_t slot{-1};      ///< Cached slot, -1 when the entry is free.
-    };
+std::int32_t ShardPool<Record, ShardCapacity, MaxThreads>::claim_slot(bool* fresh) noexcept {
+    if (fresh != nullptr) {
+        *fresh = false;
+    }
     // Per-thread (pool → slot) cache. 8 distinct pools per thread: the
     // realistic population is logging · metrics · tracing · chrono plus
     // headroom overflow — analysis #10 showed the old size-4 map pushed 5+-
-    // pool threads into a per-record global-slot burn.
-    thread_local Entry tls[8]{}; // 8 distinct pools per thread
-    for (Entry& entry : tls) {
-        if (entry.owner == this) {
-            // A pool destroyed and re-created at the same address leaves a
-            // stale TLS entry; its new registration has not published any slot
-            // yet, so treat the entry as stale and re-register instead of
-            // returning a slot the worker cannot drain.
-            if (entry.slot >= 0 && static_cast<std::uint32_t>(entry.slot) <
-                                       registration_.active.load(std::memory_order_acquire)) {
-                return entry.slot; // steady path: TLS only, no shared atomics
+    // pool threads into a per-record global-slot burn. The cache entry itself
+    // is trivial: an exhausted thread never installs the non-trivial
+    // registration (and therefore never allocates its TLS destructor).
+    thread_local ThreadCache cache[8]{}; // 8 distinct pools per thread
+    for (ThreadCache& entry : cache) {
+        if (entry.owner_ == this) {
+            if (entry.instance_id_ == instance_id_ && entry.slot_ >= 0) {
+                return entry.slot_; // steady path: TLS only, no shared atomics
             }
-            entry.owner = nullptr;
-            entry.slot = -1;
+            entry.owner_ = nullptr;
+            entry.instance_id_ = 0U;
+            entry.slot_ = -1;
             break;
         }
     }
@@ -264,54 +459,92 @@ std::int32_t ShardPool<Record, ShardCapacity, MaxThreads>::claim_slot() noexcept
     // was exhausted and every record dropped silently. The counted
     // slot_exhausted drop is the honest bounded behavior; previously cached
     // pools on this thread keep their wait-free steady path.
-    bool cache_free = false;
-    for (const Entry& entry : tls) {
-        if (entry.owner == nullptr) {
-            cache_free = true;
+    ThreadCache* target = nullptr;
+    std::size_t target_index = 0U;
+    for (std::size_t index = 0U; index < 8U; ++index) {
+        if (cache[index].owner_ == nullptr) {
+            target = &cache[index];
+            target_index = index;
             break;
         }
     }
-    if (!cache_free) {
+    if (target == nullptr) {
         exhausted_.slot_exhausted.fetch_add(1U, std::memory_order_relaxed);
         return -1; // TLS-cache overflow: counted drop (never blocks)
     }
-    const std::uint32_t claimed = registration_.next_slot.fetch_add(1U, std::memory_order_relaxed);
-    if (claimed >= MaxThreads) {
+
+    std::int32_t claimed = -1;
+    for (std::size_t slot = 0U; slot < MaxThreads; ++slot) {
+        SlotState expected = SlotState::Free;
+        if (slot_states_.state[slot].compare_exchange_strong(expected, SlotState::Active,
+                                                             std::memory_order_acq_rel,
+                                                             std::memory_order_relaxed)) {
+            claimed = static_cast<std::int32_t>(slot);
+            break;
+        }
+    }
+    if (claimed < 0) {
         exhausted_.slot_exhausted.fetch_add(1U, std::memory_order_relaxed);
         return -1; // dropped: no slot (never blocks)
     }
     // Publish the high-water mark (release): the consumer's acquire-load of
     // active() must not order *before* the slot it will drain exists.
+    const std::uint32_t wanted = static_cast<std::uint32_t>(claimed) + 1U;
     std::uint32_t current = registration_.active.load(std::memory_order_relaxed);
-    while (claimed + 1U > current &&
-           !registration_.active.compare_exchange_weak(
-               current, claimed + 1U, std::memory_order_release, std::memory_order_relaxed)) {
+    while (wanted > current &&
+           !registration_.active.compare_exchange_weak(current, wanted, std::memory_order_release,
+                                                       std::memory_order_relaxed)) {
         // bounded: current strictly increases per retry, ≤ MaxThreads contenders
     }
-    for (Entry& entry : tls) {
-        if (entry.owner == nullptr) {
-            entry.owner = this;
-            entry.slot = static_cast<std::int32_t>(claimed);
-            break;
-        }
+    // Install the destructor-backed registration only after a free slot was
+    // found. A thread that finds the pool exhausted returns above without
+    // touching this array, so it never allocates a TLS destructor.
+    thread_local ThreadRegistration registrations[8]{};
+    registrations[target_index].owner_ = this;
+    registrations[target_index].instance_id_ = instance_id_;
+    registrations[target_index].slot_ = claimed;
+    target->owner_ = this;
+    target->instance_id_ = instance_id_;
+    target->slot_ = claimed;
+    if (fresh != nullptr) {
+        *fresh = true;
     }
-    // Cache slot is guaranteed free here (checked above before touching the
-    // shared registration).
-    return static_cast<std::int32_t>(claimed);
+    return claimed;
 }
 
 /// @brief Out-of-line definition of `ShardPool::pop`; see the declaration.
+///
+/// A draining slot whose ring is empty is returned to `Free` here. The free
+/// transition is consumer-only, so a new producer can never claim a slot whose
+/// previous owner's records are still pending.
+///
+/// @tparam Record Element type stored in each shard ring.
+/// @tparam ShardCapacity Slots per ring.
+/// @tparam MaxThreads Maximum number of producer slots.
+/// @param out Destination assigned only on success.
+/// @return OK with one record, or `BufferEmpty`.
 template <class Record, std::size_t ShardCapacity, std::size_t MaxThreads>
 core::Status ShardPool<Record, ShardCapacity, MaxThreads>::pop(Record& out) noexcept {
     const std::uint32_t active = registration_.active.load(std::memory_order_acquire);
     bool deferred = false; // a shard was skipped at its 16-record slice
     for (std::uint32_t tried = 0U; tried < active; ++tried) {
         const std::uint32_t shard = drain_shard_;
-        if (drain_shard_pops_ >= 16U) {
-            deferred = true;
-        } else if (shards_[shard].try_pop(out)) {
-            ++drain_shard_pops_;
-            return {};
+        const SlotState state = slot_states_.state[shard].load(std::memory_order_acquire);
+        if (state == SlotState::Free) {
+            deferred = deferred || drain_shard_pops_ >= 16U;
+        } else {
+            if (state == SlotState::Draining && shards_[shard].is_empty()) {
+                slot_states_.state[shard].store(SlotState::Free, std::memory_order_release);
+                deferred = deferred || drain_shard_pops_ >= 16U;
+            } else if (drain_shard_pops_ >= 16U) {
+                deferred = true;
+            } else if (shards_[shard].try_pop(out)) {
+                ++drain_shard_pops_;
+                if (state == SlotState::Draining && shards_[shard].is_empty()) {
+                    slot_states_.state[shard].store(SlotState::Free, std::memory_order_release);
+                }
+                return {};
+            }
         }
         drain_shard_ = active == 0U ? 0U : (shard + 1U) % active;
         drain_shard_pops_ = 0U;

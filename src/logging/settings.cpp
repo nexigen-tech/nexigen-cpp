@@ -133,36 +133,6 @@ void sanitize_positive_u32_field(const nlohmann::json& document, core::SettingsS
     }
 }
 
-void sanitize_bool_field(const nlohmann::json& document, core::SettingsSource source,
-                         const char* key, const char* error_message, Settings& settings,
-                         nlohmann::json& clean) {
-    const auto it = document.find(key);
-    if (it == document.end()) {
-        return;
-    }
-    if (it->is_boolean()) {
-        clean[key] = it->get<bool>();
-    } else {
-        add_diagnostic(settings, source, key, error_message);
-    }
-}
-
-void sanitize_overflow_policy_field(const nlohmann::json& document, core::SettingsSource source,
-                                    Settings& settings, nlohmann::json& clean) {
-    const char* key = "overflow_policy";
-    const auto it = document.find(key);
-    if (it == document.end()) {
-        return;
-    }
-    const auto* const text = string_ptr(*it);
-    OverflowPolicy policy = settings.options.overflow_policy;
-    if (text != nullptr && from_string(std::string_view(*text), policy)) {
-        clean[key] = *text;
-    } else {
-        add_diagnostic(settings, source, key, "expected drop_newest or overwrite_oldest");
-    }
-}
-
 void sanitize_core_mask_field(const nlohmann::json& document, core::SettingsSource source,
                               Settings& settings, nlohmann::json& clean) {
     const char* key = "core_mask";
@@ -317,14 +287,11 @@ void sanitize_document(const nlohmann::json& document, core::SettingsSource sour
                                 "expected a positive 32-bit integer", settings, clean);
     sanitize_positive_u32_field(document, source, "message_capacity", settings.message_capacity_set,
                                 "expected a positive 32-bit integer", settings, clean);
-    sanitize_overflow_policy_field(document, source, settings, clean);
     sanitize_core_mask_field(document, source, settings, clean);
     sanitize_flush_cpu_affinity_field(document, source, settings, clean);
     sanitize_worker_thread_field(document, source, settings, clean);
     sanitize_unsigned_field(document, source, "worker_poll_interval_us",
                             "expected a 32-bit unsigned integer", settings, clean);
-    sanitize_bool_field(document, source, "sync_flush_on_critical", "expected a boolean", settings,
-                        clean);
     sanitize_spam_protection_field(document, source, settings, clean);
 }
 
@@ -461,19 +428,6 @@ void apply_positive_u32_env(std::string_view value, const char* field, bool& set
     }
 }
 
-void apply_overflow_policy_env(std::string_view value, Settings& settings) noexcept {
-    if (value.empty()) {
-        return;
-    }
-    OverflowPolicy policy = settings.options.overflow_policy;
-    if (from_string(value, policy)) {
-        settings.options.overflow_policy = policy;
-    } else {
-        add_diagnostic(settings, core::SettingsSource::Environment, "overflow_policy",
-                       "expected drop_newest or overwrite_oldest");
-    }
-}
-
 void apply_environment(Settings& settings) noexcept {
     apply_log_level_env(env_value("NEXIGEN_LOG_LEVEL"), settings);
     apply_log_dir_env(env_value("NEXIGEN_LOG_DIR"), settings);
@@ -489,7 +443,6 @@ void apply_environment(Settings& settings) noexcept {
     apply_positive_u32_env(env_value("NEXIGEN_LOG_MAX_PRODUCER_THREADS"), "max_producer_threads",
                            settings.max_threads_set, settings.options.max_producer_threads,
                            settings);
-    apply_overflow_policy_env(env_value("NEXIGEN_LOG_OVERFLOW_POLICY"), settings);
 }
 
 } // namespace

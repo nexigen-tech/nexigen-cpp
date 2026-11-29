@@ -7,12 +7,13 @@
 //
 //   1. level filter   : one relaxed load + compare (≈ 1 ns, short-circuit
 //                       path ENDS here — no stamp, no ring, no TLS work)
-//   2. shard slot     : thread_local {owner, slot} lookup — a scan over ≤ 4
+//   2. shard slot     : thread_local registration lookup — a scan over ≤ 8
 //                       entries on the thread's own TLS; the FIRST call per
-//                       (thread, producer) additionally claims a slot with
-//                       one relaxed fetch_add on a shared counter and
-//                       publishes `active` (release). Steady state touches
-//                       NO shared atomic at all.
+//                       (thread, producer) additionally claims a free slot with
+//                       a bounded CAS scan over the slot-state cells and
+//                       publishes `active` (release). Steady state touches NO
+//                       shared atomic at all. A thread-local registration
+//                       destructor marks the slot Draining on thread exit.
 //   3. thread id      : thread_local cached SYS_gettid, syscall on first use
 //                       per thread only (D5)
 //   4. stamp          : the SHARD's calibrated TSC source (design D6: one
@@ -105,13 +106,14 @@ namespace nexigen::logging::detail {
 ///
 /// Each producer thread owns exactly one shard slot; the single consumer (the
 /// logger's worker thread) drains all shards. The first call per (thread,
-/// producer) claims a slot with one relaxed `fetch_add` on the registration
-/// counter plus a release publish; afterwards the `thread_local` cache resolves
-/// the slot with no shared atomic touched. Threads beyond the pool are dropped
-/// and counted (`slot_exhausted`) instead of blocking. The accepted path is
-/// wait-free: no mutex, spin, yield, sleep or CAS loop. A full shard drops and
-/// counts on the owner's cache line, so one thread's stall never slows another
-/// thread's shard.
+/// producer) claims a free slot with a bounded CAS scan plus a release publish;
+/// afterwards the `thread_local` registration resolves the slot with no shared
+/// atomic touched. The registration destructor marks the slot Draining; the
+/// consumer frees it after the ring is empty. Threads beyond the pool are
+/// dropped and counted (`slot_exhausted`) instead of blocking. The accepted path
+/// is wait-free: no mutex, spin, yield, sleep or CAS loop. A full shard drops
+/// and counts on the owner's cache line, so one thread's stall never slows
+/// another thread's shard.
 ///
 /// @tparam ShardCapacity Records per shard ring; must be a positive power of
 ///         two (enforced by `static_assert`).
@@ -614,16 +616,19 @@ public:
             return; // short-circuit: nothing else on this path (spec log-level)
         }
 
-        const std::int32_t slot = pool_.claim_slot();
+        bool fresh = false;
+        const std::int32_t slot = pool_.claim_slot(&fresh);
         if (slot < 0) {
             bump_meter(&Counters::slot_exhausted);
             return; // slot-exhausted drop already counted (never blocks)
         }
 
-        const std::uint32_t tid = cached_thread_id();
-        const chrono::Timestamp stamp = stamps_[static_cast<std::size_t>(slot)].sample();
+        const std::size_t slot_index = static_cast<std::size_t>(slot);
+        core::ShardPoolState& st = pool_.state(slot_index);
+        reset_adopted_state(slot_index, fresh);
 
-        core::ShardPoolState& st = pool_.state(static_cast<std::size_t>(slot));
+        const std::uint32_t tid = cached_thread_id();
+        const chrono::Timestamp stamp = stamps_[slot_index].sample();
         if (policy_.enabled) {
             // Windowed budget (design D9): shard-owned plain state, one
             // unsigned compare per steady call; transitions (rare) catch up
@@ -748,6 +753,29 @@ public:
     [[nodiscard]] bool ring_empty() const noexcept { return pool_.ring_empty(); }
 
 private:
+    /// @brief Reset owner state when a slot is adopted by a new thread.
+    ///
+    /// Drop counters stay cumulative (lifetime snapshot); stamps_ stay untouched
+    /// because the TSC anchor is process-global and last_ns_ is forward-only.
+    ///
+    /// @param slot Adopted shard slot.
+    /// @param fresh Whether this call is the first after a claim.
+    void reset_adopted_state(std::size_t slot, bool fresh) noexcept {
+        if (!fresh) {
+            return;
+        }
+        core::ShardPoolState& st = pool_.state(slot);
+        st.window_start_ns = 0U;
+        st.tokens_used = 0U;
+        SpamShardState& adopted = spam_state_[slot];
+        adopted.last_hash = 0U;
+        adopted.repeat_count = 0U;
+        adopted.repeat_window_start = 0U;
+        adopted.tokens_used = 0U;
+        adopted.window_start_ns = 0U;
+        adopted.throttled_count.store(0U, std::memory_order_relaxed);
+    }
+
     /// @brief Advance one published meter counter, if a meter is bound.
     ///
     /// One acquire load of the immutable table; a `NullMeter` instantiation

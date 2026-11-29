@@ -2,11 +2,11 @@
 // engine (change rework-logging-hot-path-engine, design D1/D7/D8; spec
 // logging/logger-options).
 //
-// `LoggerOptions` is a single aggregate applied at logger initialization,
-// replacing the compile-time template parameters (ShardCapacity,
-// MessageCapacity, MaxThreads) that previously fixed every async logger.
-// Construction and validation are cold path; all runtime reconfiguration
-// goes through wait-free relaxed-atomic setters.
+// `LoggerOptions` is the settings-facing request consumed by `apply_to` and
+// `check_capacity`; the engine's shard, producer-slot and message capacities
+// remain compile-time template parameters. Construction and validation are
+// cold path; all runtime reconfiguration goes through wait-free relaxed-atomic
+// setters.
 //
 // Hot-path impact: zero. `LoggerOptions` is read once at `initialize()`;
 // thereafter producers consult the relaxed atomic level/spam config
@@ -23,7 +23,6 @@
 #include <nexigen/core/result.hpp>
 #include <nexigen/core/thread_management.hpp>
 #include <nexigen/core/log_level.hpp>
-#include <nexigen/logging/overflow_policy.hpp>
 #include <nexigen/logging/shard_state.hpp>
 #include <nexigen/logging/spam_protection_config.hpp>
 
@@ -31,17 +30,18 @@ namespace nexigen::logging {
 
 /// @brief Unified runtime configuration for the async logging engine.
 ///
-/// A single aggregate applied once by `initialize()`, replacing the former
-/// compile-time template parameters. Every field is read during initialization —
-/// ring sizes, the slot array, the sink, and the worker's `ThreadSpec` are all
-/// fixed from it — and afterwards the engine consults only its own relaxed
-/// atomics, so the struct is never touched by a producer.
+/// A single aggregate validated against the logger instantiation once by
+/// `initialize()`. The engine's ring, slot and message capacities are
+/// compile-time template parameters; explicitly requested values above them
+/// fail initialization. The remaining fields configure the sink, worker,
+/// anti-spam policy and level. Afterwards the engine consults only its own
+/// relaxed atomics, so the struct is never touched by a producer.
 ///
 /// The struct owns `std::string` members and is therefore not trivially
 /// copyable; copying it is a cold-path operation.
 ///
 /// @note Spec `logging/logger-options`, requirement
-///       "LoggerOptions defines the engine configuration".
+///       "LoggerOptions is the validated settings request".
 struct LoggerOptions {
     /// @brief Root directory for log output; the sink creates period subdirectories below it.
     std::string log_root_directory{"./logs"};
@@ -50,20 +50,16 @@ struct LoggerOptions {
     core::LogLevel initial_log_level{core::LogLevel::Info};
     /// @brief Size-based rotation threshold in bytes; `0` = no limit.
     std::uint64_t max_file_size_bytes{104857600ULL};
-    /// @brief Requested shard ring capacity; rounded up to a power of two via `std::bit_ceil`.
+    /// @brief Requested shard ring capacity; validated against the compile-time capacity.
     std::uint32_t spsc_ring_buffer_capacity{65536U};
     /// @brief Inline argument blob capacity: the maximum serialized bytes per record.
     std::uint32_t message_capacity{128U};
     /// @brief Number of producer shard slots reserved at initialization.
     std::uint32_t max_producer_threads{64U};
-    /// @brief What to do when a producer finds its shard ring full.
-    OverflowPolicy overflow_policy{OverflowPolicy::DropNewest};
     /// @brief Canonical attributes for the file-writer thread (empty CPU set = inherited).
     core::ThreadSpec worker_thread{};
     /// @brief Ceiling of the background writer's idle sleep, in microseconds (default 1 ms).
     std::uint32_t worker_poll_interval_us{1000U};
-    /// @brief Forces a synchronous flush when a critical-level record is logged.
-    bool sync_flush_on_critical{true};
     /// @brief Anti-spam quotas and suppression policy consumed by the producer hot path.
     SpamProtectionConfig spam_protection{};
 
@@ -92,7 +88,7 @@ struct LoggerOptions {
 /// @param opts Options to serialize.
 /// @note Project mandate 10 (JSON for every configuration value type).
 /// @note Spec `logging/logger-options`, requirement
-///       "LoggerOptions defines the engine configuration".
+///       "LoggerOptions is the validated settings request".
 void to_json(nlohmann::json& j, const LoggerOptions& opts);
 /// @brief ADL JSON reader that is hostile-input safe.
 ///

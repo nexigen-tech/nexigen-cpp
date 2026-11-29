@@ -302,6 +302,9 @@ void test_file_logger_soak() {
         cfg.spam_protection.max_messages_per_sec_per_shard = 0; // soak measures ring drops only
         NX_CHECK(fls.initialize(cfg).has_value());
         wait_writer(fls);
+        // Warm the producer TLS registration before measuring steady state.
+        fls.info("warmup");
+        NX_CHECK(fls.flush().has_value());
 
         const std::size_t arena_b = g_alloc_used;
         const std::size_t heap_b = heap_in_use();
@@ -326,7 +329,7 @@ void test_file_logger_soak() {
         char path[560];
         std::snprintf(path, sizeof path, "%s/soak.jsonl", soak_base);
         // flush() pushes a drop summary record; line count = accepted + 1 summary.
-        NX_CHECK(file_line_count(path) == static_cast<std::size_t>(accepted) + 1U);
+        NX_CHECK(file_line_count(path) == static_cast<std::size_t>(accepted) + 2U);
         std::printf("file_logger: soak attempts=%llu accepted=%llu dropped=%llu lines=%llu\n",
                     static_cast<unsigned long long>(attempts),
                     static_cast<unsigned long long>(accepted),

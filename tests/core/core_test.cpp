@@ -978,6 +978,106 @@ void test_shard_pool_tls_cache() {
     NX_CHECK(observed == first_slots[0] + 1);
 }
 
+// --- ShardPool slot lifecycle (change fix-slot-lifecycle-and-logger-options,
+// spec logging/multi-producer "Shard reuse preserves every record"): the new
+// tests cover draining-before-free, sequential churn beyond MaxThreads, record
+// preservation across reuse, and stale TLS entries after pool destruction.
+void test_shard_pool_lifecycle() {
+    using One = nexigen::core::ShardPool<std::uint64_t, 8, 1>;
+    {
+        One pool;
+        std::int32_t slot = -1;
+        std::jthread owner([&] {
+            slot = pool.claim_slot();
+            NX_CHECK(slot == 0);
+            NX_CHECK(pool.ring(static_cast<std::size_t>(slot)).try_push(11U).has_value());
+        });
+        owner.join();
+        NX_CHECK(pool.slot_state(0U) == One::SlotState::Draining);
+
+        std::int32_t late = -2;
+        std::jthread before_drain([&] { late = pool.claim_slot(); });
+        before_drain.join();
+        NX_CHECK(late == -1); // draining slot is not claimable
+        NX_CHECK(pool.slot_exhausted() == 1U);
+
+        std::uint64_t value = 0U;
+        NX_CHECK(pool.pop(value).has_value());
+        NX_CHECK(value == 11U);
+        NX_CHECK(pool.slot_state(0U) == One::SlotState::Free);
+
+        std::int32_t reused = -2;
+        std::jthread next([&] {
+            reused = pool.claim_slot();
+            NX_CHECK(reused == 0);
+            NX_CHECK(pool.ring(0U).try_push(12U).has_value());
+        });
+        next.join();
+        NX_CHECK(pool.slot_state(0U) == One::SlotState::Draining);
+        NX_CHECK(pool.pop(value).has_value());
+        NX_CHECK(value == 12U); // no record crosses the reuse
+        NX_CHECK(pool.slot_state(0U) == One::SlotState::Free);
+    }
+
+    // Sequential churn beyond MaxThreads: each thread exits and the consumer
+    // drains before the next one starts, so every slot is reusable.
+    {
+        using Two = nexigen::core::ShardPool<std::uint64_t, 8, 2>;
+        Two pool;
+        std::uint64_t next_value = 0U;
+        std::uint64_t drained = 0U;
+        for (int i = 0; i < 20; ++i) {
+            std::jthread producer([&] {
+                const std::int32_t slot = pool.claim_slot();
+                NX_CHECK(slot >= 0);
+                NX_CHECK(
+                    pool.ring(static_cast<std::size_t>(slot)).try_push(next_value).has_value());
+            });
+            producer.join();
+            ++next_value;
+            std::uint64_t value = 0U;
+            while (pool.pop(value).has_value()) {
+                ++drained;
+            }
+        }
+        NX_CHECK(drained == 20U);
+        NX_CHECK(pool.slot_exhausted() == 0U);
+    }
+
+    // Stale TLS entry must not adopt a slot of a new pool at the same address.
+    {
+        using Tiny = nexigen::core::ShardPool<std::uint64_t, 4, 1>;
+        alignas(64) std::byte storage[sizeof(Tiny)]{};
+        auto* first = new (static_cast<void*>(storage)) Tiny();
+        NX_CHECK(first->claim_slot() == 0);
+        first->~Tiny();
+        auto* second = new (static_cast<void*>(storage)) Tiny();
+        NX_CHECK(second->claim_slot() == 0);
+        second->~Tiny();
+    }
+
+    // A registration destructor that runs after the pool is gone is a no-op.
+    {
+        using Tiny = nexigen::core::ShardPool<std::uint64_t, 4, 1>;
+        auto pool = std::make_unique<Tiny>();
+        std::atomic<bool> claimed{false};
+        std::atomic<bool> release{false};
+        std::jthread producer([&] {
+            NX_CHECK(pool->claim_slot() == 0);
+            claimed.store(true, std::memory_order_release);
+            while (!release.load(std::memory_order_acquire)) {
+                std::this_thread::yield();
+            }
+        });
+        while (!claimed.load(std::memory_order_acquire)) {
+            std::this_thread::yield();
+        }
+        pool.reset(); // destroy the pool before the producer thread exits
+        release.store(true, std::memory_order_release);
+        producer.join();
+    }
+}
+
 // --- sink_pack suite (dedup-sink-plumbing): the variadic fan-out member
 // pack that composite sinks inherit. Runtime probes via NX_CHECK plus
 // compile-time contract probes via static_assert.
@@ -2434,6 +2534,7 @@ int main() {
     run_suite("spsc_stress_1m", test_spsc_stress);
     run_suite("spsc_visibility", test_spsc_visibility);
     run_suite("shard_pool_tls_cache", test_shard_pool_tls_cache);
+    run_suite("shard_pool_lifecycle", test_shard_pool_lifecycle);
     run_suite("sink_pack", test_sink_pack);
     run_suite("sink_io", test_sink_io);
     run_suite("affinity_core", test_affinity_core);

@@ -63,10 +63,8 @@ void to_json(nlohmann::json& j, const LoggerOptions& opts) {
         {"spsc_ring_buffer_capacity", opts.spsc_ring_buffer_capacity},
         {"message_capacity", opts.message_capacity},
         {"max_producer_threads", opts.max_producer_threads},
-        {"overflow_policy", std::string(to_string(opts.overflow_policy))},
         {"worker_thread", opts.worker_thread},
         {"worker_poll_interval_us", opts.worker_poll_interval_us},
-        {"sync_flush_on_critical", opts.sync_flush_on_critical},
         {"spam_protection", opts.spam_protection},
     };
 }
@@ -81,7 +79,6 @@ void from_json(const nlohmann::json& j, LoggerOptions& out) noexcept {
     core::detail::read_unsigned(j, "spsc_ring_buffer_capacity", out.spsc_ring_buffer_capacity);
     core::detail::read_unsigned(j, "message_capacity", out.message_capacity);
     core::detail::read_unsigned(j, "max_producer_threads", out.max_producer_threads);
-    core::mandate::read_enum(j, "overflow_policy", out.overflow_policy);
     // Compatibility inputs are applied before the canonical worker object so
     // canonical fields win within this source. Legacy masks/lists affect only
     // CPUs; name, policy, priority, and mode are inherited normally.
@@ -89,7 +86,6 @@ void from_json(const nlohmann::json& j, LoggerOptions& out) noexcept {
     read_flush_cpu_affinity_field(j, "flush_cpu_affinity", out.worker_thread);
     read_worker_thread_field(j, "worker_thread", out.worker_thread);
     core::detail::read_unsigned(j, "worker_poll_interval_us", out.worker_poll_interval_us);
-    core::detail::read_bool(j, "sync_flush_on_critical", out.sync_flush_on_critical);
     const auto it = j.find("spam_protection");
     if (it != j.end() && it->is_object()) {
         from_json(*it, out.spam_protection);
@@ -103,10 +99,8 @@ std::string LoggerOptions::to_string() const {
            ", spsc_ring_buffer_capacity=" + std::to_string(spsc_ring_buffer_capacity) +
            ", message_capacity=" + std::to_string(message_capacity) +
            ", max_producer_threads=" + std::to_string(max_producer_threads) +
-           ", overflow_policy=" + std::string(nexigen::logging::to_string(overflow_policy)) +
            ", worker_thread=" + worker_thread.to_string() +
            ", worker_poll_interval_us=" + std::to_string(worker_poll_interval_us) +
-           ", sync_flush_on_critical=" + std::string(sync_flush_on_critical ? "true" : "false") +
            ", spam_protection=" + spam_protection.to_string() + ")";
 }
 

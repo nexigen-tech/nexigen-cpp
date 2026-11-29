@@ -127,9 +127,7 @@ void test_logging_json_rejections() {
         cfg.spsc_ring_buffer_capacity = 7U;
         cfg.message_capacity = 9U;
         cfg.max_producer_threads = 11U;
-        cfg.overflow_policy = OverflowPolicy::OverwriteOldest;
         cfg.worker_poll_interval_us = 17U;
-        cfg.sync_flush_on_critical = false;
         from_json(nlohmann::json::array(), cfg);
         NX_CHECK(cfg.log_root_directory == "/sentinel");
         from_json(nlohmann::json{{"log_root_directory", 5},
@@ -138,11 +136,9 @@ void test_logging_json_rejections() {
                                  {"spsc_ring_buffer_capacity", "x"},
                                  {"message_capacity", "x"},
                                  {"max_producer_threads", "x"},
-                                 {"overflow_policy", 3},
                                  {"core_mask", "x"},
                                  {"flush_cpu_affinity", "x"},
                                  {"worker_poll_interval_us", "x"},
-                                 {"sync_flush_on_critical", "no"},
                                  {"spam_protection", "no"}},
                   cfg);
         NX_CHECK(cfg.log_root_directory == "/sentinel");
@@ -151,9 +147,7 @@ void test_logging_json_rejections() {
         NX_CHECK(cfg.spsc_ring_buffer_capacity == 7U);
         NX_CHECK(cfg.message_capacity == 9U);
         NX_CHECK(cfg.max_producer_threads == 11U);
-        NX_CHECK(cfg.overflow_policy == OverflowPolicy::OverwriteOldest);
         NX_CHECK(cfg.worker_poll_interval_us == 17U);
-        NX_CHECK(cfg.sync_flush_on_critical == false);
         // Valid pieces still apply.
         from_json(
             nlohmann::json{{"log_root_directory", "/updated"}, {"initial_log_level", "warning"}},

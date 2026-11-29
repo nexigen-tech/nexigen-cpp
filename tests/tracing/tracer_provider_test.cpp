@@ -412,9 +412,10 @@ void provider_stress_fifo() {
 void provider_thread_pool() {
     using Provider = tracing::TracerProvider<64, 32>;
 
-    // The 33rd distinct thread drops visibly (spec "Threads beyond the pool
-    // drop visibly"): sequential short-lived threads claim slots 0..31, the
-    // 33rd lands in slot_exhausted.
+    // Sequential short-lived threads: each exits and the consumer drains its
+    // shard before the next starts, so slots are reused and every span is
+    // accepted (spec "Sequential thread churn beyond the slot count keeps
+    // logging").
     {
         RecordingSink sink{};
         alignas(Provider) static std::byte storage[sizeof(Provider)];
@@ -429,6 +430,45 @@ void provider_thread_pool() {
                 static_cast<void>(span);
             });
             ephemeral.join();
+            NX_CHECK(provider->flush().has_value()); // drain and release the slot
+        }
+        NX_CHECK(provider->dropped().slot_exhausted == 0);
+        NX_CHECK(provider->dropped().buffer_full == 0);
+        NX_CHECK(provider->dropped().rate_limited == 0);
+        NX_CHECK(sink.count == 33); // every sequential thread was accepted
+        sink.reset();
+        std::destroy_at(provider);
+    }
+
+    // Concurrent threads: all claim before any exits, so the 33rd is dropped
+    // and counted while the first 32 keep their slots.
+    {
+        RecordingSink sink{};
+        alignas(Provider) static std::byte storage[sizeof(Provider)];
+        auto* provider =
+            new (static_cast<void*>(storage)) Provider(tracing::TracerProviderConfig{}, sink);
+        NX_CHECK(provider->initialize().has_value());
+        const auto tracer = provider->get_tracer("pool");
+        NX_CHECK(tracer.has_value());
+        std::atomic<int> started{0};
+        std::atomic<bool> release{false};
+        std::vector<std::jthread> threads;
+        threads.reserve(33);
+        for (int t = 0; t < 33; ++t) {
+            threads.emplace_back([tracer = *tracer, &started, &release] {
+                auto span = tracer->start_span("concurrent", tracing::SpanKind::Consumer);
+                started.fetch_add(1, std::memory_order_release);
+                while (!release.load(std::memory_order_acquire)) {
+                    std::this_thread::yield();
+                }
+            });
+        }
+        while (started.load(std::memory_order_acquire) < 33) {
+            std::this_thread::yield();
+        }
+        release.store(true, std::memory_order_release);
+        for (auto& thread : threads) {
+            thread.join();
         }
         NX_CHECK(provider->flush().has_value());
         NX_CHECK(provider->dropped().slot_exhausted == 1); // exactly the 33rd

@@ -311,7 +311,7 @@ Dropped 17 record(s) in the last window (rate-limited: 2, buffer-full: 9, slot-e
 
 Что здесь важно для проектирования: дроп — окончательный. Нет дискового буфера, нет повторной попытки, нет backpressure на продюсера. В реальном времени это правильный выбор: лучше потерять строку и посчитать её, чем заблокировать поток управления. Но это значит, что «логгер ничего не потерял» нельзя утверждать без проверки `dropped()` и сводок.
 
-`OverflowPolicy` в конфигурации обещает два режима — `DropNewest` и `OverwriteOldest`, — но текущий `Producer::emit` реализует только первый: полное кольцо всегда даёт `buffer_full` и дроп входящей записи. `OverwriteOldest` существует как словарь и JSON-поле, но горячий путь его не читает. Это ещё одна граница, которую лучше знать заранее.
+Полное кольцо имеет ровно одно поведение: `DropNewest` — входящая запись отбрасывается и считается в `buffer_full`. Прежние `OverflowPolicy`/`OverwriteOldest` и `sync_flush_on_critical` удалены из `LoggerOptions`: движок их никогда не читал.
 
 ## `flush()`: что именно обещает барьер
 
@@ -320,8 +320,6 @@ Dropped 17 record(s) in the last window (rate-limited: 2, buffer-full: 9, slot-e
 Handshake устроен так, чтобы не будить потребителя без нужды. Если кольца пусты в момент запроса, потребитель отвечает сразу. Если нет — сначала дотягивает батч, затем флашит сток, сохраняет код ошибки и публикует `drained`. Ошибка стока (например, `SystemError` от неудачного `fsync`) доходит до вызывающего; успех более позднего стока не маскирует более раннюю ошибку.
 
 При уничтожении логгера `std::jthread` делает stop request и join, а `run_loop` перед выходом дотягивает всё, что осталось, флашит и останавливает сток. Поэтому «уничтожение не теряет принятые записи» — это свойство порядка членов и финального дрейн-а, а не удача.
-
-Отдельно стоит сказать про `sync_flush_on_critical`: поле есть в `LoggerOptions` и в JSON, но текущие логгеры его не читают. Автоматического синхронного flush на `Fatal` сегодня нет; если он нужен, его надо вызывать явно.
 
 ## Конфигурация: три уровня и один загрузчик
 
@@ -337,15 +335,13 @@ Handshake устроен так, чтобы не будить потребите
 | `spsc_ring_buffer_capacity` | 65536 |
 | `message_capacity` | 128 |
 | `max_producer_threads` | 64 |
-| `overflow_policy` | `DropNewest` |
 | `worker_thread` | пустой spec (наследуется) |
 | `worker_poll_interval_us` | 1000 |
-| `sync_flush_on_critical` | `true` |
 | `spam_protection` | 1000 мс, 100000/с, bypass `Fatal`; в файловый сток уходит только пер/сек, как throttle |
 
 Загрузчик `load_logging_settings` читает явно заданные global- и local-файлы, затем применяет переменные окружения. Приоритет: значения по умолчанию → global JSON → local JSON → env. Поле, отсутствующее в источнике с более высоким приоритетом, наследует значение из нижнего. Ошибка в поле не роняет загрузку: она превращается в `SettingsDiagnostic`, а поле сохраняет предыдущее значение — логгер можно инициализировать даже с частично битым конфигом. Загрузчик сам никогда не пишет в лог: логгера ещё нет.
 
-Переменные окружения: `NEXIGEN_LOG_LEVEL`, `NEXIGEN_LOG_DIR`, `NEXIGEN_LOG_MAX_FILE_SIZE_BYTES`, `NEXIGEN_LOG_CPU_AFFINITY`, `NEXIGEN_LOG_RING_CAPACITY`, `NEXIGEN_LOG_MESSAGE_CAPACITY`, `NEXIGEN_LOG_MAX_PRODUCER_THREADS`, `NEXIGEN_LOG_OVERFLOW_POLICY`. Невалидное значение — диагностика и сохранение прежнего значения.
+Переменные окружения: `NEXIGEN_LOG_LEVEL`, `NEXIGEN_LOG_DIR`, `NEXIGEN_LOG_MAX_FILE_SIZE_BYTES`, `NEXIGEN_LOG_CPU_AFFINITY`, `NEXIGEN_LOG_RING_CAPACITY`, `NEXIGEN_LOG_MESSAGE_CAPACITY`, `NEXIGEN_LOG_MAX_PRODUCER_THREADS`. Невалидное значение — диагностика и сохранение прежнего значения.
 
 Ёмкости проверяются отдельно: `check_capacity<ShardCapacity, MaxThreads, MessageCapacity>(settings)` сравнивает явно заданные значения с compile-time лимитами конкретной инстанциации. Если конфиг просит больше, инициализация возвращает `InvalidArgument`, а не молча обрезает. Это важно, потому что `LoggerOptions` описывает движок, а не конкретный тип логгера: одна и та же настройка может быть валидной для `FileLogger<1024, 256, 64>` и невалидной для `FileLogger<>`.
 
@@ -581,8 +577,6 @@ ex_logging_file_policy: OK (ticks=3, lines=8, dropped=0, file=./nexigen-logging-
 
 - **Нет syslog/journald/network-стока.** Есть консоль, файл и shared memory до демона. Если нужен journald, его надо писать отдельным стоком.
 - **Демон не библиотека.** `nexigen-logd` — утилита; встроить его в процесс нельзя.
-- **`OverflowPolicy::OverwriteOldest` не реализован** в горячем пути: полное кольцо всегда даёт `buffer_full` и дроп входящей записи.
-- **`sync_flush_on_critical` не потребляется** логгерами: автоматического flush на `Fatal` нет.
 - **Двухступенчатый анти-спам не подключён к публичным логгерам**: `enable_repeat_suppression`, `repeat_suppression_window_ms` и `bypass_min_level` из настроек не применяются; `set_spam_protection_config()` есть только у внутреннего `Producer`.
 - **Размерная ротация демона не подключена**: `max_file_size_mb` и `max_archive_files` в конфиге есть, в `main.cpp` не читаются.
 - **Демон теряет локацию вызова** и не пишет `dropped_counter` в строку, хотя кадр его несёт.

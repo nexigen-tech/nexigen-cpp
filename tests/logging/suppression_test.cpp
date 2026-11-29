@@ -308,6 +308,39 @@ void test_multi_producer_counts_without_race() {
                 static_cast<std::uint64_t>(kThreads) * static_cast<std::uint64_t>(kPerThread));
 }
 
+/// @brief Reused slots must not inherit the previous owner's repeat state.
+void test_slot_reuse_resets_spam_state() {
+    using Producer = nexigen::logging::detail::Producer<64, 128, 1, CountingMeter>;
+    Producer producer{};
+    CountingMeter meter{};
+    NX_CHECK(producer.bind_meter(&meter).has_value());
+    NX_CHECK(producer.initialize().has_value());
+    producer.set_level(LogLevel::Info);
+    producer.set_spam_protection_config(SpamProtectionConfig{
+        .enable_repeat_suppression = true,
+        .repeat_suppression_window_ms = 1000U,
+        .max_messages_per_sec_per_shard = 0U,
+        .bypass_min_level = LogLevel::Fatal,
+    });
+
+    std::jthread first([&] {
+        for (int i = 0; i < 5; ++i) {
+            producer.emit(LogLevel::Info, "same adopted line");
+        }
+    });
+    first.join();
+    LogRecord<128> rec{};
+    while (producer.pop(rec)) {}
+    NX_CHECK_EQ(value(meter.accepted), std::uint64_t{1});
+    NX_CHECK_EQ(value(meter.suppressed_repeat), std::uint64_t{4});
+
+    std::jthread second([&] { producer.emit(LogLevel::Info, "same adopted line"); });
+    second.join();
+    while (producer.pop(rec)) {}
+    NX_CHECK_EQ(value(meter.accepted), std::uint64_t{2});
+    NX_CHECK_EQ(value(meter.suppressed_repeat), std::uint64_t{4});
+}
+
 } // namespace
 
 void suite_suppression() {
@@ -321,4 +354,5 @@ void suite_suppression() {
     test_storm_bounded_ring();
     test_late_binding_counts_only_after_publish();
     test_multi_producer_counts_without_race();
+    test_slot_reuse_resets_spam_state();
 }

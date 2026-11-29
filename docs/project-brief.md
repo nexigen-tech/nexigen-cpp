@@ -210,8 +210,7 @@ cmake -B build/logview -G Ninja -DNEXIGEN_ENABLE_COM=ON -DNEXIGEN_BUILD_LOGVIEW=
 - **Спеки/доки**: trace sessions/category gating (`add-trace-session-control`),
   kernel ftrace (`add-ftrace-capture`), Perfetto `.pftrace`
   (`add-perfetto-export`); MP4/MKV remux — до `nexigen_media`;
-  `OverflowPolicy::OverwriteOldest` не реализован в hot path; `context_id` в
-  `LogFrame` зарезервирован.
+  `context_id` в `LogFrame` зарезервирован.
 
 ## 8. Правила для новой функциональности
 

@@ -507,11 +507,14 @@ sequenceDiagram
   `Logger` инфраструктурной политики.
 - `LogRecord` — payload между производителем и потребителем с отложенным
   набором аргументов; `format_with_location` добавляет место вызова.
-- `LoggerOptions` — единая конфигурация инициализации (ёмкости, пороги,
-  `ThreadSpec`, overflow policy); после старта читаются только relaxed
-  atomics.
+- `LoggerOptions` — настройки инициализации, проверяемые против
+  compile-time ёмкостей логгера (пороги, `ThreadSpec`, anti-spam); после
+  старта читаются только relaxed atomics.
 - Многопроизводительный режим: до `MaxThreads` (по умолчанию 32) потоков,
   у каждого свой SPSC-shard, единственный потребитель — внутренний worker.
+  Слот проходит `Active → Draining → Free`: выход потока помечает shard
+  draining, worker освобождает слот только после опустошения ring, после чего
+  его может занять новый поток.
 - Anti-spam: квоты, окна throttle, `SpamProtectionConfig`,
   `ThrottleConfig`; статистика потерь — `DroppedStats`.
 - Ротация: `RotationConfig`, `RotationSchedule`, размерные сегменты

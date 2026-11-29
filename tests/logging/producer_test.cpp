@@ -104,6 +104,11 @@ void test_producer_zero_allocation() {
     // flat across the whole sequence (heap allocator sees nothing).
     static detail::Producer<4096, 128> bulk{};
     NX_CHECK(bulk.initialize().has_value());
+    // The first claim per thread registers the TLS destructor; libc may
+    // allocate once for that registration. Warm the slot before measuring the
+    // steady-state window.
+    bulk.emit(LogLevel::Info, "warm");
+    while (bulk.pop(out)) {}
     const std::size_t arena_before = g_alloc_used;
     const std::size_t heap_before = heap_in_use();
     for (int i = 0; i < 4000; ++i) {

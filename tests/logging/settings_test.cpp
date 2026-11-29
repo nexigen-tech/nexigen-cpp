@@ -77,7 +77,6 @@ void test_logging_settings_loader() {
     EnvGuard affinity_env{"NEXIGEN_LOG_CPU_AFFINITY"};
     EnvGuard ring_env{"NEXIGEN_LOG_RING_CAPACITY"};
     EnvGuard threads_env{"NEXIGEN_LOG_MAX_PRODUCER_THREADS"};
-    EnvGuard overflow_env{"NEXIGEN_LOG_OVERFLOW_POLICY"};
     EnvGuard message_env{"NEXIGEN_LOG_MESSAGE_CAPACITY"};
     level_env.clear();
     dir_env.clear();
@@ -85,7 +84,6 @@ void test_logging_settings_loader() {
     affinity_env.clear();
     ring_env.clear();
     threads_env.clear();
-    overflow_env.clear();
     message_env.clear();
 
     // Explicit paths only: both empty -> defaults, no diagnostics.
@@ -233,7 +231,6 @@ void test_logging_settings_loader() {
     size_env.set("123");
     ring_env.set("32");
     threads_env.set("4");
-    overflow_env.set("overwrite_oldest");
     {
         Settings out{};
         NX_CHECK(load_logging_settings({global_path, ""}, out).has_value());
@@ -241,13 +238,11 @@ void test_logging_settings_loader() {
         NX_CHECK(out.options.max_file_size_bytes == 123ULL);
         NX_CHECK(out.options.spsc_ring_buffer_capacity == 32U);
         NX_CHECK(out.options.max_producer_threads == 4U);
-        NX_CHECK(out.options.overflow_policy == OverflowPolicy::OverwriteOldest);
     }
     dir_env.clear();
     size_env.clear();
     ring_env.clear();
     threads_env.clear();
-    overflow_env.clear();
 
     // Diagnostics rendering with multiple entries (separator branch).
     {
@@ -399,14 +394,12 @@ void test_logging_settings_full_coverage() {
     EnvGuard affinity_env{"NEXIGEN_LOG_CPU_AFFINITY"};
     EnvGuard ring_env{"NEXIGEN_LOG_RING_CAPACITY"};
     EnvGuard threads_env{"NEXIGEN_LOG_MAX_PRODUCER_THREADS"};
-    EnvGuard overflow_env{"NEXIGEN_LOG_OVERFLOW_POLICY"};
     level_env.clear();
     dir_env.clear();
     size_env.clear();
     affinity_env.clear();
     ring_env.clear();
     threads_env.clear();
-    overflow_env.clear();
 
     const std::string global_path = unique_path("full_settings_global");
     const std::string local_path = unique_path("full_settings_local");
@@ -416,8 +409,8 @@ void test_logging_settings_full_coverage() {
                R"({"log_root_directory":"/tmp/full",)"
                R"("initial_log_level":"warning","max_file_size_bytes":42,)"
                R"("spsc_ring_buffer_capacity":64,"max_producer_threads":8,)"
-               R"("overflow_policy":"overwrite_oldest","flush_cpu_affinity":[0,63],)"
-               R"("worker_poll_interval_us":250,"sync_flush_on_critical":false,)"
+               R"("flush_cpu_affinity":[0,63],)"
+               R"("worker_poll_interval_us":250,)"
                R"("spam_protection":{"enable_repeat_suppression":false,)"
                R"("repeat_suppression_window_ms":10,"repeat_suppression_max_count":20,)"
                R"("max_messages_per_sec_per_shard":30,"max_bytes_per_sec_per_shard":40,)"
@@ -430,11 +423,9 @@ void test_logging_settings_full_coverage() {
         NX_CHECK(out.options.max_file_size_bytes == 42ULL);
         NX_CHECK(out.options.spsc_ring_buffer_capacity == 64U);
         NX_CHECK(out.options.max_producer_threads == 8U);
-        NX_CHECK(out.options.overflow_policy == OverflowPolicy::OverwriteOldest);
         NX_CHECK(out.options.worker_thread.cpus() ==
                  core::CpuSet::from_core_mask((1ULL << 0U) | (1ULL << 63U)));
         NX_CHECK(out.options.worker_poll_interval_us == 250U);
-        NX_CHECK(out.options.sync_flush_on_critical == false);
         NX_CHECK(out.options.spam_protection.enable_repeat_suppression == false);
         NX_CHECK(out.options.spam_protection.repeat_suppression_window_ms == 10U);
         NX_CHECK(out.options.spam_protection.bypass_min_level == LogLevel::Error);
@@ -447,13 +438,13 @@ void test_logging_settings_full_coverage() {
     write_text(local_path, R"({"log_root_directory":5,)"
                            R"("initial_log_level":7,"max_file_size_bytes":"x",)"
                            R"("spsc_ring_buffer_capacity":0,"max_producer_threads":4294967296,)"
-                           R"("overflow_policy":7,"flush_cpu_affinity":"x",)"
-                           R"("worker_poll_interval_us":"x","sync_flush_on_critical":1,)"
+                           R"("flush_cpu_affinity":"x",)"
+                           R"("worker_poll_interval_us":"x",)"
                            R"("spam_protection":7})");
     {
         Settings out{};
         NX_CHECK(!load_logging_settings({"", local_path}, out).has_value());
-        NX_CHECK(out.diagnostics.size() >= 9U);
+        NX_CHECK(out.diagnostics.size() >= 8U);
         NX_CHECK(out.ring_capacity_set);
         NX_CHECK(out.max_threads_set);
     }
@@ -503,18 +494,16 @@ void test_logging_settings_full_coverage() {
     size_env.set("x");
     ring_env.set("0");
     threads_env.set("0");
-    overflow_env.set("x");
     {
         Settings out{};
         NX_CHECK(!load_logging_settings({global_path, ""}, out).has_value());
-        NX_CHECK(out.diagnostics.size() >= 6U);
+        NX_CHECK(out.diagnostics.size() >= 5U);
     }
     level_env.clear();
     dir_env.clear();
     size_env.clear();
     ring_env.clear();
     threads_env.clear();
-    overflow_env.clear();
 
     // Affinity grammar: invalid tokens fail, valid list expands.
     const std::array<std::string_view, 8> invalid_affinity{"",    ",",    "1-",   "-2",
