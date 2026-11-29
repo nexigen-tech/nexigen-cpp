@@ -1,8 +1,10 @@
 // nexigen::logging — cold-path JSON serialization for SpamProtectionConfig
-// (change rework-logging-hot-path-engine, design D7; spec logging/logger-options).
+// (change harden-logging-config-and-console, design D4; spec
+// logging/config-json).
 //
-// Strictly non-throwing under `JSON_NOEXCEPTION=1`: every access is guarded by
-// `is_*` checks, and a wrong shape leaves the target untouched.
+// Strictly non-throwing under `JSON_NOEXCEPTION=1`: a malformed known field
+// rejects the whole document and leaves the target untouched. The parser body
+// lives in `detail/config_json.hpp` so every sink config shares one dialect.
 // nlohmann/json headers trigger -Wnull-dereference under -O3 (pre-existing
 // upstream issue). Suppress for this TU only — the JSON code is cold-path.
 #pragma GCC diagnostic push
@@ -17,31 +19,17 @@
 #include <string_view>
 
 #include <nexigen/core/log_level.hpp>
+#include <nexigen/logging/detail/config_json.hpp>
 #include <nexigen/logging/spam_protection_config.hpp>
 
 namespace nexigen::logging {
 
-namespace {} // namespace
-
 void to_json(nlohmann::json& j, const SpamProtectionConfig& cfg) {
-    j = nlohmann::json{
-        {"enable_repeat_suppression", cfg.enable_repeat_suppression},
-        {"repeat_suppression_window_ms", cfg.repeat_suppression_window_ms},
-        {"max_messages_per_sec_per_shard", cfg.max_messages_per_sec_per_shard},
-        {"bypass_min_level", std::string(to_string(cfg.bypass_min_level))},
-    };
+    detail::write_spam_json(j, cfg);
 }
 
 void from_json(const nlohmann::json& j, SpamProtectionConfig& out) noexcept {
-    if (!j.is_object()) {
-        return;
-    }
-    core::detail::read_bool(j, "enable_repeat_suppression", out.enable_repeat_suppression);
-    core::detail::read_unsigned(j, "repeat_suppression_window_ms",
-                                out.repeat_suppression_window_ms);
-    core::detail::read_unsigned(j, "max_messages_per_sec_per_shard",
-                                out.max_messages_per_sec_per_shard);
-    core::mandate::read_enum(j, "bypass_min_level", out.bypass_min_level);
+    static_cast<void>(detail::parse_spam_json(j, out));
 }
 
 std::string SpamProtectionConfig::to_string() const {

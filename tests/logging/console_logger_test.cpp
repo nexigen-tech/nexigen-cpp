@@ -6,6 +6,8 @@ namespace {
 
 // --- console logger suite (task 4.3 / spec logging/console-logger).
 
+#include <signal.h>
+
 // Drain a pipe to EOF (write ends must be closed by caller first).
 
 void test_console() {
@@ -118,10 +120,93 @@ void test_console() {
                 expected_out, err_len, storm_accepted, storm_full);
 }
 
+// --- Closed-stream diagnostics (tasks 3.3/3.4; spec logging/console-logger).
+
+void test_console_write_failure() {
+    // Keep the harness on the default disposition: if the worker did not block
+    // SIGPIPE, the EPIPE below would terminate the whole test process.
+    struct sigaction saved{};
+    NX_CHECK(::sigaction(SIGPIPE, nullptr, &saved) == 0);
+    struct sigaction dfl{};
+    dfl.sa_handler = SIG_DFL;
+    dfl.sa_flags = 0;
+    NX_CHECK(::sigemptyset(&dfl.sa_mask) == 0);
+    NX_CHECK(::sigaction(SIGPIPE, &dfl, nullptr) == 0);
+
+    // A pipe with no reader: every write end returns EPIPE.
+    int closed_pipe[2]{};
+    NX_CHECK(::pipe(closed_pipe) == 0);
+    const int saved_out = ::dup(STDOUT_FILENO);
+    const int saved_err = ::dup(STDERR_FILENO);
+    NX_CHECK(saved_out >= 0 && saved_err >= 0);
+    NX_CHECK(::dup2(closed_pipe[1], STDOUT_FILENO) == STDOUT_FILENO);
+    NX_CHECK(::dup2(closed_pipe[1], STDERR_FILENO) == STDERR_FILENO);
+    ::close(closed_pipe[0]);
+    ::close(closed_pipe[1]);
+
+    {
+        ConsoleLogger<64, 128> logger{};
+        ConsoleLogger<64, 128>::Config cfg{};
+        cfg.initial_level = LogLevel::Verbose;
+        NX_CHECK(logger.initialize(cfg).has_value());
+        for (int i = 0; i < 1000 && !logger.writer_started(); ++i) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        NX_CHECK(logger.writer_started());
+
+        // Producers stay unblocked even though every write fails.
+        for (int i = 0; i < 8; ++i) {
+            logger.info("lost {}", i);
+        }
+        const core::Status first = logger.flush();
+        NX_CHECK(!first.has_value());
+        NX_CHECK(first.error() == core::ErrorCode::SystemError);
+
+        // The report is cleared: no write happened between the two flushes.
+        const core::Status second = logger.flush();
+        NX_CHECK(second.has_value());
+
+        // Warning routes to stderr, which is also closed; the next flush sees it.
+        logger.warning("lost warning");
+        const core::Status third = logger.flush();
+        NX_CHECK(!third.has_value());
+        NX_CHECK(third.error() == core::ErrorCode::SystemError);
+        NX_CHECK(logger.flush().has_value());
+
+        // Quiescence surfaces the same sink status before joining.
+        logger.error("lost error");
+        const core::Status quiesced = logger.quiesce();
+        NX_CHECK(!quiesced.has_value());
+        NX_CHECK(quiesced.error() == core::ErrorCode::SystemError);
+    }
+
+    // A second logger proves the closed stream still cannot kill the process.
+    {
+        ConsoleLogger<32, 128> logger{};
+        ConsoleLogger<32, 128>::Config cfg{};
+        NX_CHECK(logger.initialize(cfg).has_value());
+        for (int i = 0; i < 1000 && !logger.writer_started(); ++i) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        NX_CHECK(logger.writer_started());
+        logger.info("still alive");
+        NX_CHECK(!logger.flush().has_value());
+    }
+
+    NX_CHECK(::dup2(saved_out, STDOUT_FILENO) == STDOUT_FILENO);
+    NX_CHECK(::dup2(saved_err, STDERR_FILENO) == STDERR_FILENO);
+    ::close(saved_out);
+    ::close(saved_err);
+    NX_CHECK(::sigaction(SIGPIPE, &saved, nullptr) == 0);
+
+    std::printf("console_write_failure: EPIPE reported, process survived\n");
+}
+
 // --- JSON formatter suite (task 5.4 / spec logging/file-logger schema).
 
 } // namespace
 
 void suite_console() {
     run_suite("console", test_console);
+    run_suite("console_write_failure", test_console_write_failure);
 }

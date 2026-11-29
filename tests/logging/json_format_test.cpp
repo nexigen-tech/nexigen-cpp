@@ -2,13 +2,19 @@
 
 #include "logging_test_support.hpp"
 
+#include <initializer_list>
+#include <utility>
+
+#include <nexigen/logging/detail/config_json.hpp>
+#include <nexigen/logging/iceoryx2_logger_config.hpp>
+
 namespace {
 
 void test_json() {
-    alignas(64) static char scratch[detail::json_scratch_capacity];
+    alignas(64) static char scratch[nexigen::logging::detail::json_scratch_capacity];
 
     // Byte-exact golden line (schema AND field order pinned, basename only).
-    const std::size_t len = detail::format_json_line(
+    const std::size_t len = nexigen::logging::detail::format_json_line(
         1'784'850'120'321'841'133LL, true, 9'876'543'210ULL, "0123456789abcdef", LogLevel::Warning,
         "hil", 1'772'393U, "/home/dev/src/app.cpp", 42U, "void drive()", "ok", scratch);
     const std::string_view golden =
@@ -21,9 +27,9 @@ void test_json() {
 
     // Escapes: quote, backslash, short control forms, \u00XX for the rest.
     const char evil[] = "q\"bs\\ tab\tnl\nct\x01\x1fx";
-    const std::size_t elen =
-        detail::format_json_line(0LL, true, 1ULL, "0000000000000000", LogLevel::Error, "app", 7U,
-                                 "f.cpp", 1U, "main", evil, scratch);
+    const std::size_t elen = nexigen::logging::detail::format_json_line(
+        0LL, true, 1ULL, "0000000000000000", LogLevel::Error, "app", 7U, "f.cpp", 1U, "main", evil,
+        scratch);
     NX_CHECK(elen > 0);
     scratch[elen] = '\0';
     const std::string_view line(scratch, elen);
@@ -35,17 +41,17 @@ void test_json() {
 
     // Cyrillic UTF-8 passes through as raw bytes (no \u rewriting).
     const std::string_view ru = "Привет, мир";
-    const std::size_t rlen =
-        detail::format_json_line(0LL, true, 2ULL, "0000000000000000", LogLevel::Info, "app", 1U,
-                                 "t.cpp", 2U, "main", ru, scratch);
+    const std::size_t rlen = nexigen::logging::detail::format_json_line(
+        0LL, true, 2ULL, "0000000000000000", LogLevel::Info, "app", 1U, "t.cpp", 2U, "main", ru,
+        scratch);
     NX_CHECK(rlen > 0);
     scratch[rlen] = '\0';
     NX_CHECK(std::strstr(scratch, "Привет, мир") != nullptr);
 
     // An uncalibrated instant keeps mono_ns/boot and emits no fabricated UTC.
-    const std::size_t ulen =
-        detail::format_json_line(0LL, false, 42ULL, "0123456789abcdef", LogLevel::Info, "app", 1U,
-                                 "t.cpp", 2U, "main", "m", scratch);
+    const std::size_t ulen = nexigen::logging::detail::format_json_line(
+        0LL, false, 42ULL, "0123456789abcdef", LogLevel::Info, "app", 1U, "t.cpp", 2U, "main", "m",
+        scratch);
     NX_CHECK(ulen > 0);
     scratch[ulen] = '\0';
     const std::string_view uline(scratch, ulen);
@@ -58,7 +64,7 @@ void test_json() {
     static_assert(sizeof huge_fn > 0);
     std::memset(huge_fn, 'x', sizeof huge_fn - 1);
     huge_fn[sizeof huge_fn - 1] = '\0';
-    const std::size_t over = detail::format_json_line(
+    const std::size_t over = nexigen::logging::detail::format_json_line(
         0LL, true, 1ULL, "0000000000000000", LogLevel::Info, "app", 1U, "t.cpp", 2U,
         std::string_view(huge_fn, sizeof huge_fn - 1), "m", scratch);
     NX_CHECK(over == 0);
@@ -66,7 +72,7 @@ void test_json() {
     // The JSON line renderer is allocation-free on the steady-state path.
     const std::size_t before = ::mallinfo2().uordblks;
     for (int i = 0; i < 2'000; ++i) {
-        const std::size_t n = detail::format_json_line(
+        const std::size_t n = nexigen::logging::detail::format_json_line(
             1'784'850'120'321'841'133LL, true, static_cast<std::uint64_t>(i), "0123456789abcdef",
             LogLevel::Info, "app", 1U, "t.cpp", 2U, "main", "message", scratch);
         NX_CHECK(n > 0U);
@@ -75,7 +81,7 @@ void test_json() {
 
     // FixedWriter unit: rejects writes that would exceed the small buffer.
     char small_[64];
-    detail::FixedWriter w(small_, sizeof small_);
+    nexigen::logging::detail::FixedWriter w(small_, sizeof small_);
     NX_CHECK(w.append_sv(std::string_view(small_, 0))); // empty ok
     NX_CHECK(!w.append_sv(std::string_view(huge_fn, 100)));
     NX_CHECK(!w.ok());
@@ -251,6 +257,253 @@ void test_logging_json_rejections() {
     std::printf("logging_json_rejections: malformed from_json inputs rejected cleanly\n");
 }
 
+// --- Shared sink-config JSON dialect (change harden-logging-config-and-console).
+
+/// Assert that every document in `cases` leaves `cfg` byte-identical.
+///
+/// The comparison goes through each config's ADL `to_json`, so the check covers
+/// every member (including nested policies) without hand-written equality.
+template <class Config>
+void expect_rejected_documents(
+    Config& cfg, std::initializer_list<std::pair<const char*, nlohmann::json>> cases) {
+    for (const auto& [label, document] : cases) {
+        nlohmann::json before;
+        to_json(before, cfg);
+        from_json(document, cfg);
+        nlohmann::json after;
+        to_json(after, cfg);
+        if (before != after) {
+            std::printf("strict dialect: '%s' partially applied\n", label);
+        }
+        NX_CHECK(before == after);
+    }
+}
+
+/// Assert that a valid document round-trips and that unknown keys are ignored.
+template <class Config> void expect_valid_round_trip(const Config& cfg) {
+    nlohmann::json document;
+    to_json(document, cfg);
+    Config parsed{};
+    from_json(document, parsed);
+    nlohmann::json recovered;
+    to_json(recovered, parsed);
+    NX_CHECK(document == recovered);
+
+    nlohmann::json extended = document;
+    extended["unknown_top_level"] = nlohmann::json{{"ignored", true}};
+    extended["another_unknown"] = 42;
+    Config with_unknown{};
+    from_json(extended, with_unknown);
+    nlohmann::json recovered_unknown;
+    to_json(recovered_unknown, with_unknown);
+    NX_CHECK(document == recovered_unknown);
+}
+
+void test_config_json_strict_dialect() {
+    // --- FileLoggerConfig: every nested policy rejects the whole document.
+    {
+        FileLoggerConfig file{};
+        file.app_name = "dialect-app";
+        file.base_dir = "/tmp/dialect";
+        file.file_name = "dialect.jsonl";
+        file.initial_level = LogLevel::Debug;
+        file.throttle.enabled = true;
+        file.throttle.max_records_per_window = 5ULL;
+        file.throttle.window_ns = 99ULL;
+        file.spam_protection.enable_repeat_suppression = true;
+        file.spam_protection.repeat_suppression_window_ms = 7U;
+        file.spam_protection.max_messages_per_sec_per_shard = 13U;
+        file.spam_protection.bypass_min_level = LogLevel::Error;
+        file.rotation.kind = RotationSchedule::Custom;
+        file.rotation.custom_ns = 77ULL;
+        NX_CHECK(file.worker_thread.set_name("dialect-worker").has_value());
+        file.worker_thread.set_cpus(CpuSet::from_core_mask(0b1010ULL));
+        file.max_file_size_bytes = 555ULL;
+        file.worker_poll_interval_us = 88U;
+
+        expect_rejected_documents(
+            file,
+            {
+                {"scalar type", nlohmann::json{{"max_file_size_bytes", "x"}}},
+                {"scalar overflow", nlohmann::json{{"worker_poll_interval_us", 4'294'967'296ULL}}},
+                {"scalar enum", nlohmann::json{{"initial_level", "chatty"}}},
+                {"scalar string", nlohmann::json{{"app_name", 7}}},
+                {"nested throttle type",
+                 nlohmann::json{{"throttle", "yes"}, {"app_name", "should-not-apply"}}},
+                {"nested throttle field", nlohmann::json{{"throttle", {{"enabled", "yes"}}},
+                                                         {"base_dir", "/should-not-apply"}}},
+                {"nested rotation type",
+                 nlohmann::json{{"rotation", 1}, {"file_name", "should-not-apply.jsonl"}}},
+                {"nested rotation field",
+                 nlohmann::json{{"rotation", {{"custom_ns", "x"}}}, {"initial_level", "fatal"}}},
+                {"nested rotation enum", nlohmann::json{{"rotation", {{"kind", "weekly"}}},
+                                                        {"max_file_size_bytes", 123'456ULL}}},
+                {"nested spam type",
+                 nlohmann::json{{"spam_protection", "no"}, {"worker_poll_interval_us", 1'234ULL}}},
+                {"nested spam field",
+                 nlohmann::json{{"spam_protection", {{"max_messages_per_sec_per_shard", -1}}},
+                                {"app_name", "should-not-apply"}}},
+                {"nested spam enum",
+                 nlohmann::json{{"spam_protection", {{"bypass_min_level", "chatty"}}},
+                                {"base_dir", "/should-not-apply"}}},
+                {"nested worker type",
+                 nlohmann::json{{"worker_thread", 5}, {"file_name", "should-not-apply.jsonl"}}},
+                {"nested worker field",
+                 nlohmann::json{{"worker_thread", {{"cpus", "bad"}}}, {"initial_level", "fatal"}}},
+                {"nested worker enum", nlohmann::json{{"worker_thread", {{"mode", "sometimes"}}},
+                                                      {"max_file_size_bytes", 123'456ULL}}},
+                {"non-object", nlohmann::json(3)},
+                {"non-object array", nlohmann::json::array()},
+            });
+        expect_valid_round_trip(file);
+    }
+
+    // --- ConsoleLoggerConfig: same contract for its smaller surface.
+    {
+        ConsoleLoggerConfig console{};
+        console.initial_level = LogLevel::Warning;
+        NX_CHECK(console.worker_thread.set_name("console-worker").has_value());
+        console.worker_thread.set_cpus(CpuSet::from_core_mask(0b11ULL));
+        console.worker_poll_interval_us = 44U;
+        console.spam_protection.enable_repeat_suppression = true;
+        console.spam_protection.bypass_min_level = LogLevel::Warning;
+
+        expect_rejected_documents(
+            console,
+            {
+                {"level type",
+                 nlohmann::json{{"initial_level", 7}, {"worker_poll_interval_us", 999ULL}}},
+                {"level name",
+                 nlohmann::json{{"initial_level", "chatty"}, {"worker_poll_interval_us", 999ULL}}},
+                {"worker type",
+                 nlohmann::json{{"worker_thread", "bad"}, {"initial_level", "error"}}},
+                {"worker field", nlohmann::json{{"worker_thread", {{"cpus", "bad"}}},
+                                                {"worker_poll_interval_us", 999ULL}}},
+                {"poll type",
+                 nlohmann::json{{"worker_poll_interval_us", "x"}, {"initial_level", "error"}}},
+                {"poll overflow", nlohmann::json{{"worker_poll_interval_us", 4'294'967'296ULL},
+                                                 {"initial_level", "error"}}},
+                {"spam type", nlohmann::json{{"spam_protection", 5}, {"initial_level", "error"}}},
+                {"spam field",
+                 nlohmann::json{{"spam_protection", {{"repeat_suppression_window_ms", "x"}}},
+                                {"worker_poll_interval_us", 999ULL}}},
+                {"non-object", nlohmann::json(3)},
+            });
+        expect_valid_round_trip(console);
+    }
+
+    // --- Iceoryx2LoggerConfig: scalar fields are strict too (no silent default).
+    {
+        Iceoryx2LoggerConfig ice{};
+        ice.service_name = "Nexigen/Test/Dialect";
+        ice.app_id = *AppId::create("DIAL");
+        ice.max_subscribers = 4U;
+        ice.history_size = 4U;
+        ice.initial_level = LogLevel::Warning;
+        ice.throttle.enabled = true;
+        ice.throttle.max_records_per_window = 3ULL;
+        ice.throttle.window_ns = 11ULL;
+        ice.spam_protection.bypass_min_level = LogLevel::Error;
+        NX_CHECK(ice.worker_thread.set_name("ice-worker").has_value());
+        ice.worker_poll_interval_us = 33U;
+
+        expect_rejected_documents(
+            ice,
+            {
+                {"service type", nlohmann::json{{"service_name", 7}, {"max_subscribers", 2U}}},
+                {"app type", nlohmann::json{{"app_id", false}, {"history_size", 2U}}},
+                {"app invalid", nlohmann::json{{"app_id", "bad code!"}, {"history_size", 2U}}},
+                {"max type",
+                 nlohmann::json{{"max_subscribers", "4"}, {"service_name", "should-not-apply"}}},
+                {"history overflow",
+                 nlohmann::json{{"history_size", 4'294'967'296ULL}, {"initial_level", "error"}}},
+                {"level name",
+                 nlohmann::json{{"initial_level", "chatty"}, {"worker_poll_interval_us", 999ULL}}},
+                {"throttle field",
+                 nlohmann::json{{"throttle", {{"window_ns", -1}}}, {"initial_level", "error"}}},
+                {"spam enum", nlohmann::json{{"spam_protection", {{"bypass_min_level", "chatty"}}},
+                                             {"service_name", "should-not-apply"}}},
+                {"worker field",
+                 nlohmann::json{{"worker_thread", {{"policy", 7}}}, {"initial_level", "error"}}},
+                {"poll overflow", nlohmann::json{{"worker_poll_interval_us", 4'294'967'296ULL},
+                                                 {"initial_level", "error"}}},
+                {"non-object", nlohmann::json("nope")},
+            });
+        expect_valid_round_trip(ice);
+    }
+
+    // --- SpamProtectionConfig on its own: strict, and no sibling is applied.
+    {
+        SpamProtectionConfig spam{};
+        spam.enable_repeat_suppression = true;
+        spam.repeat_suppression_window_ms = 123U;
+        spam.max_messages_per_sec_per_shard = 9U;
+        spam.bypass_min_level = LogLevel::Fatal;
+
+        expect_rejected_documents(
+            spam, {
+                      {"valid sibling plus malformed field",
+                       nlohmann::json{{"enable_repeat_suppression", false},
+                                      {"repeat_suppression_window_ms", "x"}}},
+                      {"valid sibling plus unknown level",
+                       nlohmann::json{{"enable_repeat_suppression", false},
+                                      {"bypass_min_level", "chatty"}}},
+                      {"out-of-range quota",
+                       nlohmann::json{{"max_messages_per_sec_per_shard", 4'294'967'296ULL}}},
+                      {"non-object", nlohmann::json::array()},
+                  });
+        NX_CHECK(spam.enable_repeat_suppression); // the valid sibling did not apply
+        NX_CHECK(spam.repeat_suppression_window_ms == 123U);
+        NX_CHECK(spam.bypass_min_level == LogLevel::Fatal);
+
+        // A fully valid document still applies.
+        from_json(
+            nlohmann::json{{"enable_repeat_suppression", false}, {"bypass_min_level", "error"}},
+            spam);
+        NX_CHECK(!spam.enable_repeat_suppression);
+        NX_CHECK(spam.bypass_min_level == LogLevel::Error);
+    }
+
+    // --- ADL wrappers for the two simple policy value types (task 1.4).
+    {
+        ThrottleConfig throttle{};
+        throttle.enabled = true;
+        throttle.max_records_per_window = 17ULL;
+        throttle.window_ns = 23ULL;
+        nlohmann::json throttle_json;
+        to_json(throttle_json, throttle);
+        ThrottleConfig throttle_back{};
+        from_json(throttle_json, throttle_back);
+        nlohmann::json throttle_again;
+        to_json(throttle_again, throttle_back);
+        NX_CHECK(throttle_json == throttle_again);
+
+        // The wrapper is strict: a malformed field leaves the whole target alone.
+        from_json(nlohmann::json{{"enabled", "yes"}}, throttle_back);
+        nlohmann::json throttle_rejected;
+        to_json(throttle_rejected, throttle_back);
+        NX_CHECK(throttle_json == throttle_rejected);
+
+        RotationConfig rotation{};
+        rotation.kind = RotationSchedule::Custom;
+        rotation.custom_ns = 99ULL;
+        nlohmann::json rotation_json;
+        to_json(rotation_json, rotation);
+        RotationConfig rotation_back{};
+        from_json(rotation_json, rotation_back);
+        nlohmann::json rotation_again;
+        to_json(rotation_again, rotation_back);
+        NX_CHECK(rotation_json == rotation_again);
+
+        from_json(nlohmann::json{{"kind", "weekly"}}, rotation_back);
+        nlohmann::json rotation_rejected;
+        to_json(rotation_rejected, rotation_back);
+        NX_CHECK(rotation_json == rotation_rejected);
+    }
+
+    std::printf("logging_config_json_dialect: three configs share one strict dialect\n");
+}
+
 } // namespace
 
 void suite_json() {
@@ -259,4 +512,5 @@ void suite_json() {
 
 void suite_logging_json_rejections() {
     run_suite("logging_json_rejections", test_logging_json_rejections);
+    run_suite("logging_config_json_dialect", test_config_json_strict_dialect);
 }

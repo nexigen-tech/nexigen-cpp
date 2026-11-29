@@ -95,14 +95,18 @@ struct FileLoggerConfig {
 /// @note Project mandate 10 (JSON for every configuration value type); the body lives in
 ///       `file_logger_config.cpp`.
 void to_json(nlohmann::json& j, const FileLoggerConfig& cfg);
-/// @brief Cold-path JSON reader that is hostile-input safe.
+/// @brief Cold-path JSON reader with strict document-level semantics.
 ///
-/// Absent or ill-typed fields leave the corresponding member untouched, so a bad
-/// document can never erase a valid configuration.
+/// Builds into a local copy and assigns `out` only when every present known
+/// field validates; a wrong-typed, out-of-range, or unknown-valued field leaves
+/// the whole config unchanged. Unknown keys are ignored and a non-object
+/// document is ignored.
 ///
 /// @param j Source JSON object.
-/// @param out Destination config, updated field by field.
+/// @param out Destination config, replaced only when the whole document is valid.
 /// @note Project mandate 10; non-throwing under `JSON_NOEXCEPTION=1`.
+/// @note Spec `logging/config-json`, requirement "Logger configuration JSON
+///       rejects malformed documents".
 void from_json(const nlohmann::json& j, FileLoggerConfig& out) noexcept;
 
 /// @brief Map merged settings onto a file logger construction config.

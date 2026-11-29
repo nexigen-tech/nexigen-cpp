@@ -70,14 +70,18 @@ struct SpamProtectionConfig {
 /// @note Spec `logging/logger-options`, requirement
 ///       "SpamProtectionConfig defines anti-spam quotas".
 void to_json(nlohmann::json& j, const SpamProtectionConfig& cfg);
-/// @brief ADL JSON reader that is hostile-input safe.
+/// @brief ADL JSON reader with strict document-level semantics.
 ///
-/// Absent or ill-typed fields leave the corresponding member untouched, so the
-/// call never throws and never partially overwrites `out`.
+/// Builds into a local copy and assigns `out` only when every present known
+/// field validates; a wrong-typed, out-of-range, or unknown-valued field leaves
+/// `out` unchanged. A non-object document is ignored. Unknown keys are ignored,
+/// so a partial or extended document parses like the known fields it carries.
 ///
 /// @param j Source JSON object.
-/// @param out Destination config, updated field by field.
+/// @param out Destination config, replaced only when the whole document is valid.
 /// @note Project mandate 10; non-throwing under `JSON_NOEXCEPTION=1`.
+/// @note Spec `logging/config-json`, requirement "Logger configuration JSON
+///       rejects malformed documents".
 void from_json(const nlohmann::json& j, SpamProtectionConfig& out) noexcept;
 
 } // namespace nexigen::logging

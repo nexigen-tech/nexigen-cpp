@@ -1,8 +1,9 @@
 // nexigen::logging — cold-path JSON serialization for ConsoleLoggerConfig
-// (spec logging/console-logger).
+// (spec logging/console-logger, logging/config-json).
 //
-// Strictly non-throwing under `JSON_NOEXCEPTION=1`: a wrong shape aborts the
-// whole object and leaves the caller's `out` untouched.
+// Strictly non-throwing under `JSON_NOEXCEPTION=1`: any malformed known field
+// aborts the whole object and leaves the caller's `out` untouched; unknown keys
+// are ignored and a non-object document is ignored.
 // nlohmann/json headers trigger -Wnull-dereference under -O3 (pre-existing
 // upstream issue). Suppress for this TU only — the JSON code is cold-path.
 #pragma GCC diagnostic push
@@ -10,6 +11,7 @@
 #include <nlohmann/json.hpp>
 #include <nexigen/core/detail/json_field.hpp>
 #include <nexigen/core/enum_traits.hpp>
+#include <nexigen/logging/detail/config_json.hpp>
 #pragma GCC diagnostic pop
 
 #include <cstdint>
@@ -21,8 +23,6 @@
 #include <nexigen/core/log_level.hpp>
 
 namespace nexigen::logging {
-
-namespace {} // namespace
 
 void to_json(nlohmann::json& j, const ConsoleLoggerConfig& cfg) {
     j = nlohmann::json{
@@ -38,24 +38,10 @@ void from_json(const nlohmann::json& j, ConsoleLoggerConfig& out) noexcept {
         return;
     }
     ConsoleLoggerConfig parsed = out;
-    if (!core::mandate::read_optional_enum(j, "initial_level", parsed.initial_level)) {
-        return;
-    }
-    if (!core::detail::read_optional_object(j, "worker_thread", [&](const nlohmann::json& obj) {
-            return core::parse_thread_spec_json(obj, parsed.worker_thread);
-        })) {
-        return;
-    }
-    std::uint64_t poll = parsed.worker_poll_interval_us;
-    if (!core::detail::read_optional_unsigned(j, "worker_poll_interval_us", poll) ||
-        poll > 0xffffffffULL) {
-        return;
-    }
-    parsed.worker_poll_interval_us = static_cast<std::uint32_t>(poll);
-    if (!core::detail::read_optional_object(j, "spam_protection", [&](const nlohmann::json& obj) {
-            from_json(obj, parsed.spam_protection);
-            return true;
-        })) {
+    if (!detail::read_optional_level(j, "initial_level", parsed.initial_level) ||
+        !detail::read_optional_worker(j, "worker_thread", parsed.worker_thread) ||
+        !detail::read_optional_poll(j, "worker_poll_interval_us", parsed.worker_poll_interval_us) ||
+        !detail::read_optional_spam(j, "spam_protection", parsed.spam_protection)) {
         return;
     }
     out = parsed;

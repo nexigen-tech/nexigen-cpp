@@ -1,0 +1,64 @@
+# Spec Delta
+
+## Purpose
+
+Defines the single JSON dialect shared by the logger sink configurations and
+their nested policy objects, so the same document is accepted or rejected the
+same way regardless of the logger type, while the settings override layer keeps
+its documented best-effort behavior.
+
+## ADDED Requirements
+
+### Requirement: Logger configuration JSON rejects malformed documents
+
+`from_json` for `ConsoleLoggerConfig`, `FileLoggerConfig`,
+`Iceoryx2LoggerConfig` and their nested `ThrottleConfig`, `RotationConfig` and
+`SpamProtectionConfig` SHALL reject the whole document when any known field is
+malformed: wrong type, out-of-range value, or unknown enum name. The target SHALL
+be left unchanged and no exception SHALL escape under `JSON_NOEXCEPTION=1`.
+
+#### Scenario: Malformed scalar rejects the document
+
+- **WHEN** a config document sets a known scalar field to a wrong type or an
+  out-of-range value
+- **THEN** `from_json` leaves the target unchanged and applies no other field
+
+#### Scenario: Malformed nested object rejects the document
+
+- **WHEN** `throttle`, `rotation`, `spam_protection` or `worker_thread` carries a
+  malformed field
+- **THEN** the parent config is left unchanged instead of applying the valid
+  siblings
+
+#### Scenario: Spam protection is strict
+
+- **WHEN** `spam_protection` contains a wrong-typed or unknown-valued field
+- **THEN** the target `SpamProtectionConfig` (and the parent config) is unchanged
+
+#### Scenario: Settings overrides stay best effort
+
+- **WHEN** a settings document (not a complete logger config) carries a malformed
+  field
+- **THEN** the settings loader records a diagnostic, keeps the default for that
+  field, and applies the remaining fields
+
+### Requirement: Logger configuration JSON ignores unknown keys and non-objects
+
+`from_json` for those types SHALL ignore keys the configuration does not define
+and SHALL ignore a non-object document, so a partial or extended document parses
+exactly like the known fields it carries.
+
+#### Scenario: Unknown keys are ignored
+
+- **WHEN** the document carries keys the configuration does not define
+- **THEN** parsing succeeds and every known field applies normally
+
+#### Scenario: Non-object document is ignored
+
+- **WHEN** `from_json` receives an array, a number, or a string
+- **THEN** the target is left unchanged and no exception path is taken
+
+#### Scenario: Valid document applies
+
+- **WHEN** every known field has a valid value
+- **THEN** `to_json` then `from_json` recovers the complete configuration

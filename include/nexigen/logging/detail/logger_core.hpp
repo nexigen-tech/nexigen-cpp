@@ -289,9 +289,14 @@ public:
 
     /// @brief Control-plane barrier: drain every shard and flush the sink.
     ///
-    /// @return OK when the barrier completed; `ErrorCode::NotInitialized` when
-    ///         the worker was never started, `ErrorCode::SystemError` when it is
-    ///         gone or stuck. Never inspect it via `.value()`.
+    /// For the console sink the barrier also reports a write failure recorded
+    /// since the previous call (a closed stdout/stderr), matching the file
+    /// sink's flush contract.
+    ///
+    /// @return OK when the barrier completed and the sink reported no pending
+    ///         failure; `ErrorCode::NotInitialized` when the worker was never
+    ///         started, `ErrorCode::SystemError` when it is gone, stuck, or the
+    ///         sink recorded a write failure. Never inspect it via `.value()`.
     /// @warning Not a hot-path call: it blocks outside the never-block
     ///          guarantee that binds the record methods.
     [[nodiscard]] core::Status flush() noexcept { return worker_.flush(); }

@@ -7,7 +7,10 @@
 #include <cstdint>
 #include <string_view>
 
+#include <pthread.h>
+#include <signal.h>
 #include <sys/types.h>
+#include <time.h>
 #include <unistd.h>
 
 #include <cerrno>
@@ -27,8 +30,14 @@ namespace nexigen::logging::detail {
 /// constructed in place by the worker on the consumer thread and are never
 /// touched by producers.
 ///
+/// A failed write (closed stdout/stderr, `EPIPE`) is recorded by the worker and
+/// reported by the next `flush()`; producers stay unblocked, and `start()`
+/// blocks `SIGPIPE` on the worker thread so a standalone logger cannot terminate
+/// the process.
+///
 /// @note Spec `logging/console-logger`, requirement "Asynchronous wait-free
-///       console output" and requirement "Console line content".
+///       console output", requirement "Console line content", and requirement
+///       "Flush drains asynchronously-accepted records".
 class ConsoleSink {
     /// @brief Capacity of the staged output line, including the newline.
     static constexpr std::size_t line_capacity = 512;
@@ -41,6 +50,30 @@ class ConsoleSink {
     char msg_[msg_capacity]{};
     /// @brief Bytes currently staged in `line_`.
     std::size_t len_ = 0;
+    /// @brief Set after a failed write and cleared by the next `flush()`.
+    ///
+    /// Worker-owned like `len_`; the flush barrier publishes the resulting
+    /// status to the caller, so no cross-thread atomic is required.
+    bool pending_write_error_ = false;
+
+    /// @brief Consume a pending `SIGPIPE` raised by the current thread.
+    ///
+    /// `start()` blocks `SIGPIPE` on the worker thread, so a write to a closed
+    /// pipe leaves the signal pending for this thread instead of terminating the
+    /// process. A zero-timeout `sigtimedwait` clears it without blocking. The
+    /// loop is bounded because at most one signal is expected per failed write
+    /// and no further write happens inside it.
+    static void drain_pending_sigpipe() noexcept {
+        sigset_t pending;
+        static_cast<void>(::sigemptyset(&pending));
+        static_cast<void>(::sigaddset(&pending, SIGPIPE));
+        const timespec zero{0, 0};
+        for (int attempt = 0; attempt < 8; ++attempt) {
+            if (::sigtimedwait(&pending, nullptr, &zero) != SIGPIPE) {
+                break;
+            }
+        }
+    }
 
     /// @brief Bounded appender: write only if space remains; never reallocates.
     ///
@@ -92,39 +125,79 @@ class ConsoleSink {
     ///
     /// @param fd Routed standard-stream descriptor.
     /// @param bytes Number of staged bytes to write.
-    /// @note A closed tty or a non-`EINTR` error ends the loop: the loss is
-    ///       consumer-side only and never propagates to a producer.
-    void write_all(int fd, std::size_t bytes) noexcept {
+    /// @return `true` when every byte reached `fd`; `false` when a non-`EINTR`
+    ///         error (a closed tty, `EPIPE`, a zero-length write) ended the
+    ///         loop.
+    /// @note A closed tty or pipe never propagates to a producer: the caller
+    ///       records the failure in `pending_write_error_` and `flush()` reports
+    ///       it later. An `EPIPE` also consumes the pending `SIGPIPE` generated
+    ///       by this thread.
+    [[nodiscard]] bool write_all(int fd, std::size_t bytes) noexcept {
         std::size_t off = 0;
         while (off < bytes) {
             const ssize_t wrote = ::write(fd, line_ + off, bytes - off);
             if (wrote > 0) {
                 off += static_cast<std::size_t>(wrote);
-            } else if (errno == EINTR) {
                 continue;
-            } else {
-                return; // tty closed/error: consumer-side loss only (documented)
             }
+            if (wrote < 0 && errno == EINTR) {
+                continue;
+            }
+            if (wrote < 0 && errno == EPIPE) {
+                drain_pending_sigpipe();
+            }
+            return false;
         }
+        return true;
     }
 
 public:
-    /// @brief Enter the sink contract; the console needs no cold start.
+    /// @brief Enter the sink contract and shield the worker from `SIGPIPE`.
     ///
-    /// @return `Status`: always OK, since the buffers are already resident.
-    /// @note Spec `logging/console-logger`, requirement "Asynchronous wait-free
-    ///       console output".
-    [[nodiscard]] core::Status start() noexcept { return {}; }
+    /// Blocks `SIGPIPE` on the calling (worker) thread with `pthread_sigmask`,
+    /// so a `::write` to a closed stdout/stderr returns `EPIPE` instead of
+    /// terminating the process. The caller's mask and the process-wide
+    /// disposition stay untouched.
+    ///
+    /// @return OK once the mask is installed; `ErrorCode::SystemError` when the
+    ///         signal-set setup or `pthread_sigmask` fails.
+    /// @note Spec `logging/console-logger`, requirement "Flush drains
+    ///       asynchronously-accepted records", scenario "A write failure is
+    ///       reported by the next flush".
+    [[nodiscard]] core::Status start() noexcept {
+        sigset_t pipe;
+        if (::sigemptyset(&pipe) != 0 || ::sigaddset(&pipe, SIGPIPE) != 0) {
+            return std::unexpected(core::ErrorCode::SystemError);
+        }
+        if (::pthread_sigmask(SIG_BLOCK, &pipe, nullptr) != 0) {
+            return std::unexpected(core::ErrorCode::SystemError);
+        }
+        return {};
+    }
     /// @brief Leave the sink contract; nothing is owned by the console sink.
     void stop() noexcept {}
 
-    /// @brief No-op synchronization: an unbuffered `::write` is already done.
+    /// @brief Synchronize the sink and report a write failure since the last call.
     ///
-    /// @return `Status`: always OK, because consoles have no fsync target.
+    /// Mirrors `FileSink::flush()` for the console: an unbuffered `::write` is
+    /// already done, so the only work is surfacing `pending_write_error_` and
+    /// clearing it. The worker's flush barrier publishes the status to the
+    /// waiting caller.
+    ///
+    /// @return OK when no write failed since the previous `flush()`;
+    ///         `ErrorCode::SystemError` otherwise, with the flag cleared so the
+    ///         next call is OK unless a later write fails.
     /// @note Spec `logging/console-logger`, requirement "Flush drains
-    ///       asynchronously-accepted records"; the worker's flush barrier
-    ///       provides the ordering, this sink has nothing left to sync.
-    [[nodiscard]] core::Status flush() noexcept { return {}; }
+    ///       asynchronously-accepted records", scenarios "A write failure is
+    ///       reported by the next flush" and "The failure report is cleared".
+    [[nodiscard]] core::Status flush() noexcept {
+        const bool failed = pending_write_error_;
+        pending_write_error_ = false;
+        if (failed) {
+            return std::unexpected(core::ErrorCode::SystemError);
+        }
+        return {};
+    }
 
     /// @brief Render one record and write its console line.
     ///
@@ -132,9 +205,14 @@ public:
     /// allocation-free and bounded. Levels at or above `Warning` go to
     /// `STDERR_FILENO`, all lower levels to `STDOUT_FILENO`.
     ///
+    /// A failed write is recorded in `pending_write_error_` and never returned
+    /// from this hook, so the producer side stays unblocked; the next `flush()`
+    /// reports it.
+    ///
     /// @tparam Record Record type exposing `render_into`, `stamp`, `level`,
     ///         `file_name`, `line`, and `function_name`.
     /// @param rec Drained record; read only, never retained.
+    /// @return OK unconditionally; write failures surface through `flush()`.
     /// @note Spec `logging/console-logger`, requirement "Console line content"
     ///       and requirement "Stream routing by severity"; deferred rendering
     ///       per `logging/log-record`, requirement "Consumer-side rendering of
@@ -165,7 +243,9 @@ public:
         append_sv(std::string_view(msg_, msg_len));
         append_char('\n');
         const int fd = (rec.level >= core::LogLevel::Warning) ? STDERR_FILENO : STDOUT_FILENO;
-        write_all(fd, len_);
+        if (!write_all(fd, len_)) {
+            pending_write_error_ = true;
+        }
         return {};
     }
 };
