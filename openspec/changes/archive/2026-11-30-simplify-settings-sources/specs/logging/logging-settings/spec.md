@@ -70,6 +70,56 @@ array SHALL clear a file-provided pin.
 - **THEN** console configuration remains unpinned unless its own canonical worker
   spec is supplied
 
+### Requirement: Invalid input degrades to best effort
+
+The loader SHALL be best effort: a missing file, malformed JSON, a field of the
+wrong type, or an unparsable value SHALL be recorded as a diagnostic and SHALL
+leave the last valid or default value for that field. The loader MUST still
+populate merged settings and MUST NOT abort, throw, or require the caller to stop
+logger initialization.
+
+#### Scenario: Malformed JSON is reported but does not stop the load
+
+- **WHEN** the settings file contains invalid JSON
+- **THEN** the call returns a failure `Status`, the diagnostics name the local
+  source and parse problem, and the merged settings keep the default values
+
+#### Scenario: Invalid enum value keeps the previous value
+
+- **WHEN** the settings file sets `initial_log_level` to `"chatty"`
+- **THEN** a diagnostic is recorded and `initial_log_level` remains the default
+
+#### Scenario: Missing files produce no diagnostics
+
+- **WHEN** the supplied path is absent
+- **THEN** the returned `Status` is OK and the diagnostic list is empty
+
+### Requirement: Settings diagnostics are serializable
+
+`logging::Settings` SHALL provide member and free `to_string()`, a
+`std::formatter` specialization, and `to_json`, but SHALL NOT provide `from_json`,
+because it is reconstructed by the loader rather than deserialized. The shared
+`SettingsDiagnostic` and `SettingsPath` serialization contract SHALL be provided
+by `core/settings-vocabulary`.
+
+#### Scenario: Diagnostic renders its source and field
+
+- **WHEN** `to_string()` is called on a diagnostic recorded for the local file's
+  `initial_log_level`
+- **THEN** the text names the local source, the field, and the error description
+
+#### Scenario: Diagnostic JSON round-trips
+
+- **WHEN** a `core::SettingsDiagnostic` passes through `to_json` then `from_json`
+- **THEN** the recovered source, field, and message equal the originals under
+  `JSON_NOEXCEPTION=1`
+
+#### Scenario: Settings format through std::format
+
+- **WHEN** `std::format("{}", settings)` is evaluated for a loaded
+  `logging::Settings`
+- **THEN** the result equals `settings.to_string()`
+
 ## ADDED Requirements
 
 ### Requirement: Settings source is explicit

@@ -28,6 +28,45 @@ provider initialization.
 - **WHEN** the supplied path is absent
 - **THEN** the returned `Status` is OK and the diagnostic list is empty
 
+### Requirement: Invalid sink configuration degrades to best effort
+
+A `sink` value that is not an object, a non-string `path`, or a non-boolean
+`append` SHALL be recorded as a `core::SettingsDiagnostic` naming the source and
+field. The loader SHALL keep the last valid or default sink value, SHALL continue
+loading remaining fields, SHALL NOT open, create, or validate the sink path, and
+SHALL NOT abort or throw.
+
+#### Scenario: Non-object sink keeps the previous sink
+
+- **WHEN** the settings file sets `sink` to a number or array
+- **THEN** a diagnostic names `sink`, the default sink configuration is kept, and
+  the loader still populates merged provider fields
+
+#### Scenario: Wrong path type keeps the previous path
+
+- **WHEN** the settings file sets `sink.path` to a number
+- **THEN** a local-source diagnostic names `sink.path` and the merged path keeps
+  its default empty value
+
+#### Scenario: Sink path is not touched during load
+
+- **WHEN** a settings file names a sink path whose directory does not exist
+- **THEN** loading succeeds without creating the file and the path is carried
+  verbatim for later resolution
+
+### Requirement: Settings diagnostics are serializable
+
+`chrono::Settings` SHALL provide member and free `to_string`, a `std::formatter`
+specialization, and `to_json`, but no `from_json`, because it is reconstructed by
+the loader. The shared `SettingsPath` and `SettingsDiagnostic` serialization
+contract SHALL be provided by `core/settings-vocabulary`.
+
+#### Scenario: Settings format through std::format
+
+- **WHEN** `std::format("{}", settings)` is evaluated for a loaded
+  `chrono::Settings`
+- **THEN** the result equals `settings.to_string()`
+
 ## ADDED Requirements
 
 ### Requirement: Settings source is explicit
