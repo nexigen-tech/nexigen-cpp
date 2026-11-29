@@ -1,10 +1,9 @@
-// nexigen::logging — global/local logging settings loader (change
+// nexigen::logging — single-file logging settings loader (change
 // add-logging-settings-loader; spec logging/logging-settings).
 //
 // COLD PATH ONLY. `load_logging_settings` runs once before real-time
-// execution: it reads an explicitly supplied global JSON file, then an
-// explicitly supplied local JSON file, then applies environment overrides,
-// merging field by field into `LoggerOptions`. Every problem becomes a
+// execution: it reads an explicitly supplied settings JSON file, then applies
+// environment overrides, merging field by field into `LoggerOptions`. Every problem becomes a
 // `core::SettingsDiagnostic`; a bad value leaves the previous/default value in
 // place so the caller can still initialize a logger.
 //
@@ -13,7 +12,7 @@
 // `nlohmann::json` and the diagnostics vector are cold-path tools by design.
 //
 // Serialization mandate: member + free `to_string()` and `std::formatter` for
-// `Settings`; the shared `SettingsSource`/`SettingsPaths`/`SettingsDiagnostic`
+// `Settings`; the shared `SettingsSource`/`SettingsPath`/`SettingsDiagnostic`
 // vocabulary and its non-throwing JSON live in `nexigen::core`.
 // `Settings` is reconstructed by the loader, so it provides `to_json`
 // only — the absence of `from_json` is a compile-time-pinned contract.
@@ -37,21 +36,18 @@ namespace nexigen::logging {
 
 /// @brief Merged result of one `load_logging_settings` call.
 ///
-/// Holds the merged `LoggerOptions` plus the per-source presence flags and every
-/// non-fatal problem encountered. `global_loaded`/`local_loaded` report file
-/// presence, not success; `diagnostics` carries each problem in the order it was
-/// found. The struct is cold-path only and owns its strings and diagnostics
-/// vector.
+/// Holds the merged `LoggerOptions` plus the file-presence flag and every
+/// non-fatal problem encountered. `loaded` reports file presence, not success;
+/// `diagnostics` carries each problem in the order it was found. The struct is cold-path only and
+/// owns its strings and diagnostics vector.
 ///
 /// @note Spec `logging/logging-settings`, requirement "Invalid input degrades to best effort".
 struct Settings {
-    /// @brief Options merged from global file, local file, and environment, in that
+    /// @brief Options merged from the settings file and environment, in that
     ///        precedence order.
     LoggerOptions options{};
-    /// @brief Whether the global file existed and was read.
-    bool global_loaded{false};
-    /// @brief Whether the local file existed and was read.
-    bool local_loaded{false};
+    /// @brief Whether the settings file existed and was read.
+    bool loaded{false};
     /// @brief Whether `options.spsc_ring_buffer_capacity` was set explicitly.
     ///
     /// Only explicitly present values participate in the compile-time capacity
@@ -103,12 +99,13 @@ void to_json(nlohmann::json& j, const Settings& settings);
 
 /// @brief Read, merge, and validate the logging settings.
 ///
-/// Reads the global file, then the local file, then applies environment
-/// overrides, merging field by field into `out`. Missing files are not errors;
-/// every problem is recorded as a `core::SettingsDiagnostic` and the affected
-/// value keeps its previous/default contents.
+/// Reads the explicit settings file, then applies environment overrides,
+/// merging field by field into `out`. A missing file is not an error; every
+/// problem is recorded as a `core::SettingsDiagnostic` and the affected value
+/// keeps its previous/default contents.
 ///
-/// @param paths Explicit global/local paths supplied by the caller.
+/// @param path Explicit settings file supplied by the caller; an empty path
+///        disables the file source.
 /// @param out Destination; always populated best-effort, even on failure.
 /// @return Empty `core::Status` when no diagnostic was recorded,
 ///         `ErrorCode::InvalidArgument` when a value, type, or JSON problem was
@@ -117,7 +114,7 @@ void to_json(nlohmann::json& j, const Settings& settings);
 /// @note Spec `logging/logging-settings`, requirement "Settings sources are explicit".
 /// @note Spec `logging/logging-settings`, requirement "Merge precedence is deterministic".
 /// @note Spec `logging/logging-settings`, requirement "Settings loading is cold path only".
-[[nodiscard]] core::Status load_logging_settings(const core::SettingsPaths& paths,
+[[nodiscard]] core::Status load_logging_settings(const core::SettingsPath& path,
                                                  Settings& out) noexcept;
 
 /// @brief Check explicitly configured capacities against a logger's compile-time limits.

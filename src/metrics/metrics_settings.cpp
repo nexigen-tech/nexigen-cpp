@@ -46,8 +46,8 @@ using nexigen::core::settings_io::read_text_file;
 
 std::string Settings::to_string() const {
     return nexigen::core::settings_io::format_settings_summary(
-        global_loaded, local_loaded, nexigen::metrics::to_string(options),
-        nexigen::metrics::to_string(sink), diagnostics);
+        loaded, nexigen::metrics::to_string(options), nexigen::metrics::to_string(sink),
+        diagnostics);
 }
 
 namespace {
@@ -138,12 +138,8 @@ constexpr io::SinkReadField<Settings> sink_fields[] = {
 };
 
 // --- write hooks: the to_json slots, same table pattern (design D4). -------
-void write_global_loaded(nlohmann::json& object, const char* key, const Settings& settings) {
-    object[key] = settings.global_loaded;
-}
-
-void write_local_loaded(nlohmann::json& object, const char* key, const Settings& settings) {
-    object[key] = settings.local_loaded;
+void write_loaded(nlohmann::json& object, const char* key, const Settings& settings) {
+    object[key] = settings.loaded;
 }
 
 void write_collect_interval(nlohmann::json& object, const char* key, const Settings& settings) {
@@ -185,8 +181,7 @@ void write_sink(nlohmann::json& object, const char* key, const Settings& setting
 }
 
 constexpr io::WriteField<Settings> json_fields[] = {
-    {"global_loaded", &write_global_loaded},
-    {"local_loaded", &write_local_loaded},
+    {"loaded", &write_loaded},
     {"collect_interval_ns", &write_collect_interval},
     {"worker_thread", &write_worker_thread},
     {"max_meters", &write_max_meters},
@@ -236,8 +231,8 @@ void to_json(nlohmann::json& j, const Settings& settings) {
     j = std::move(object);
 }
 
-core::Status load_metrics_settings(const core::SettingsPaths& paths, Settings& out) noexcept {
-    return core::settings_io::load_settings_document(paths, out, &merge_metrics_document,
+core::Status load_metrics_settings(const core::SettingsPath& path, Settings& out) noexcept {
+    return core::settings_io::load_settings_document(path, out, &merge_metrics_document,
                                                      &apply_metrics_environment);
 }
 

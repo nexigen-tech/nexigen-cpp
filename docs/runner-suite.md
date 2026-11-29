@@ -21,7 +21,7 @@ nexigen-run stop /var/run/nexigen/app/1
   "suite_id": "hil",
   "run_id": "run-42",
   "run_dir": "/var/run/nexigen",
-  "global_settings_path": "/etc/nexigen",
+  "settings_path": "/etc/nexigen",
   "artifacts_path": "/var/log/nexigen",
   "log_level": "info",
   "suite_restart_attempts": 2,
@@ -43,8 +43,7 @@ nexigen-run stop /var/run/nexigen/app/1
       "restart_attempts": 3,
       "restart_delay_s": 2,
       "impact_on_app_suite_operability": "degrade",
-      "global_settings_path": "/etc/nexigen/plant",
-      "local_settings_path": "config/plant",
+      "settings_path": "config/plant",
       "log_level": "debug"
     }
   ]
@@ -59,7 +58,7 @@ nexigen-run stop /var/run/nexigen/app/1
 | `suite_id` | yes | Safe identifier; also the suite metadata directory name. |
 | `run_id` | no | Copied into each application's identity. |
 | `run_dir` | yes | Absolute control-file root. Instances live at `<run_dir>/<app>/<instance>/`. |
-| `global_settings_path` | no | Absolute directory with `logging.json`, `metrics.json`, `tracing.json`, `chrono.json`. |
+| `settings_path` | no | Absolute directory with `logging.json`, `metrics.json`, `tracing.json`, `chrono.json`. |
 | `artifacts_path` | yes | Absolute root for logs, metrics, traces, and timestamps. |
 | `log_level` | no | Suite-wide `verbose`, `debug`, `info`, `warning`, `error`, `fatal`, or `off`. |
 | `suite_restart_attempts` | no | Whole-suite relaunches for `failure` applications. Default `0`. |
@@ -85,8 +84,7 @@ nexigen-run stop /var/run/nexigen/app/1
 | `restart_attempts` | no | Per-application retries for `degrade`/`not_impact`. Default `0`. |
 | `restart_delay_s` | no | Pause before a per-application retry. Default `0`. |
 | `impact_on_app_suite_operability` | yes | `failure`, `degrade`, or `not_impact`. |
-| `global_settings_path` | no | Absolute directory replacing the suite-level global path. |
-| `local_settings_path` | no | Relative directory resolved against the manifest directory. |
+| `settings_path` | no | Directory replacing the suite-level settings directory (absolute or relative to the manifest). |
 | `log_level` | no | Per-application level overriding the suite level. |
 
 ## Settings resolution
@@ -94,11 +92,10 @@ nexigen-run stop /var/run/nexigen/app/1
 For each application the runner merges, in order:
 
 1. built-in defaults;
-2. the suite `global_settings_path`;
-3. the application `global_settings_path`, which **replaces** the suite value;
-4. the application `local_settings_path`, resolved against the manifest file's
-   directory;
-5. an explicit suite or application `log_level`.
+2. the suite `settings_path`;
+3. the application `settings_path`, which **replaces** the suite value and is
+   resolved against the manifest file's directory when relative;
+4. an explicit suite or application `log_level`.
 
 The runner writes the four merged files into
 `<run_dir>/<app>/<instance>/settings/`. Every sink path is replaced with the
@@ -187,10 +184,10 @@ unreadable suite metadata), it uses:
 Level selection is:
 
 1. suite manifest `log_level`;
-2. `initial_log_level` from `<global_settings_path>/logging.json`;
+2. `initial_log_level` from `<settings_path>/logging.json`;
 3. `info`.
 
-`--suite-dir` uses the global settings path recorded in `suite.json` and the
+`--suite-dir` uses the settings path recorded in `suite.json` and the
 same file-level fallback. Per-application `log_level` does not affect the
 runner.
 

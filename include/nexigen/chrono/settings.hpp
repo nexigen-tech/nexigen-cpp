@@ -1,10 +1,9 @@
-// nexigen::chrono — global/local chrono settings loader (change
+// nexigen::chrono — single-file chrono settings loader (change
 // add-chrono-clock-service; spec chrono/chrono-settings).
 //
 // COLD PATH ONLY. `load_chrono_settings` runs once before real-time
-// execution: it reads an explicitly supplied global JSON file, then an
-// explicitly supplied local JSON file, then applies environment overrides,
-// merging field by field into a ProviderConfig. Every problem becomes a
+// execution: it reads an explicitly supplied settings JSON file, then applies
+// environment overrides, merging field by field into a ProviderConfig. Every problem becomes a
 // `core::SettingsDiagnostic`; a bad value leaves the previous/default value in
 // place so the caller can still initialize a provider.
 //
@@ -35,8 +34,8 @@ namespace nexigen::chrono {
 /// Carries the provider configuration, per-source presence flags, and every
 /// non-fatal diagnostic. The loader always populates
 /// this value best-effort, so a caller may construct a provider even when the
-/// returned `Status` reports a problem. `global_loaded`/`local_loaded` report
-/// file presence, not parse success.
+/// returned `Status` reports a problem. `loaded` reports file presence, not
+/// parse success.
 ///
 /// @note Spec `chrono/chrono-settings`, requirement "Invalid input degrades to
 ///       best effort"; requirement "Settings diagnostics are serializable".
@@ -50,8 +49,7 @@ struct Settings {
     std::chrono::nanoseconds stale_after{std::chrono::seconds{1}};
     /// Heartbeat age after which the client reports the base lost.
     std::chrono::nanoseconds holdover{std::chrono::seconds{2}};
-    bool global_loaded{false}; ///< Whether the supplied global file was present.
-    bool local_loaded{false};  ///< Whether the supplied local file was present.
+    bool loaded{false}; ///< Whether the supplied settings file was present.
     std::vector<core::SettingsDiagnostic> diagnostics{}; ///< Every non-fatal finding.
 
     /// @brief Render the merged settings as a diagnostic string.
@@ -88,13 +86,12 @@ void to_json(nlohmann::json& j, const Settings& settings);
 
 /// @brief Read, merge, and validate chrono settings from explicit paths.
 ///
-/// Precedence is built-in defaults, then the global file, then the local file,
-/// then the documented environment overrides; absent fields inherit from the
-/// lower-priority source. The loader never consults implicit directories, and
-/// `out` is always populated best-effort. Missing or empty paths are not
-/// failures.
+/// Precedence is built-in defaults, then the settings file, then the documented
+/// environment overrides; absent fields inherit from the lower-priority source.
+/// The loader never consults implicit directories, and `out` is always populated
+/// best-effort. A missing or empty path is not a failure.
 ///
-/// @param paths Explicit global/local file paths; empty disables a source.
+/// @param path Explicit settings file; empty disables the file source.
 /// @param out Destination merged settings, populated even on failure.
 /// @return `core::ErrorCode::Ok` when no diagnostic was recorded,
 ///         `core::ErrorCode::InvalidArgument` when a value, type, or JSON
@@ -104,7 +101,7 @@ void to_json(nlohmann::json& j, const Settings& settings);
 ///       explicit"; requirement "Merge precedence is deterministic";
 ///       requirement "Invalid input degrades to best effort"; requirement
 ///       "Settings loading is cold path only".
-[[nodiscard]] core::Status load_chrono_settings(const core::SettingsPaths& paths,
+[[nodiscard]] core::Status load_chrono_settings(const core::SettingsPath& path,
                                                 Settings& out) noexcept;
 
 /// @brief Map merged settings into a provider construction config.

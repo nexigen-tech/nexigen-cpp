@@ -127,7 +127,7 @@ public:
         return this->start_worker(cfg.worker_thread);
     }
 
-    /// @brief Initialize from merged global/local settings.
+    /// @brief Initialize from the merged settings file and environment.
     ///
     /// Runs the explicit capacity check, then maps only the options the
     /// console sink supports: the console sink is deliberately unpinned, so the

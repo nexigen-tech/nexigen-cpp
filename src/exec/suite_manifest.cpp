@@ -71,11 +71,11 @@ std::string AppSpec::to_string() const {
     return std::format(
         "AppSpec(app={}, instance={}, app_id={}, command={}, function_group={}, "
         "startup_configs={}, cpus={}, idle_timeout_s={}, impact={}, type={}, reporting={}, "
-        "global_settings_path={}, local_settings_path={}, log_level={}, uid={}, gid={}, "
+        "settings_path={}, log_level={}, uid={}, gid={}, "
         "allow_rt_priority={})",
         app, instance, app_id, command, function_group, startup_configs.size(), cpus.count(),
         idle_timeout_s, nexigen::exec::to_string(impact), nexigen::exec::to_string(type), reporting,
-        global_settings_path, local_settings_path,
+        settings_path,
         log_level.has_value() ? std::string(core::to_string(*log_level)) : std::string("inherit"),
         uid.has_value() ? std::to_string(*uid) : std::string("inherit"),
         gid.has_value() ? std::to_string(*gid) : std::string("inherit"), allow_rt_priority);
@@ -88,10 +88,10 @@ std::string FunctionGroupConfig::to_string() const {
 
 std::string SuiteManifest::to_string() const {
     return std::format("SuiteManifest(version={}, suite_id={}, run_id={}, run_dir={}, "
-                       "global_settings_path={}, artifacts_path={}, log_level={}, "
+                       "settings_path={}, artifacts_path={}, log_level={}, "
                        "suite_restart_attempts={}, suite_restart_delay_s={}, time_base={}, "
                        "apps={})",
-                       version, suite_id, run_id, run_dir, global_settings_path, artifacts_path,
+                       version, suite_id, run_id, run_dir, settings_path, artifacts_path,
                        log_level.has_value() ? std::string(core::to_string(*log_level))
                                              : std::string("inherit"),
                        suite_restart_attempts, suite_restart_delay_s,
@@ -108,10 +108,10 @@ std::string SuiteAppMetadata::to_string() const {
 
 std::string SuiteMetadata::to_string() const {
     return std::format("SuiteMetadata(suite_id={}, run_id={}, run_dir={}, "
-                       "global_settings_path={}, artifacts_path={}, pid={}, "
+                       "settings_path={}, artifacts_path={}, pid={}, "
                        "start_time_rfc3339={}, proc_start_ticks={}, "
                        "manifest_path={}, apps={})",
-                       suite_id, run_id, run_dir, global_settings_path, artifacts_path, pid,
+                       suite_id, run_id, run_dir, settings_path, artifacts_path, pid,
                        start_time_rfc3339, proc_start_ticks, manifest_path, apps.size());
 }
 
@@ -155,8 +155,7 @@ void to_json(nlohmann::json& j, const AppSpec& spec) {
         {"impact_on_app_suite_operability", std::string(to_string(spec.impact))},
         {"type", std::string(to_string(spec.type))},
         {"reporting", spec.reporting},
-        {"global_settings_path", spec.global_settings_path},
-        {"local_settings_path", spec.local_settings_path},
+        {"settings_path", spec.settings_path},
         {"log_level", log_level_json(spec.log_level)},
         {"resource_group", spec.resource_group},
         {"executable_digest", spec.executable_digest},
@@ -191,10 +190,7 @@ void from_json(const nlohmann::json& j, AppSpec& spec) noexcept {
     read_enum(j, "impact_on_app_suite_operability", spec.impact);
     read_enum(j, "type", spec.type);
     static_cast<void>(core::detail::read_bool(j, "reporting", spec.reporting));
-    static_cast<void>(
-        core::detail::read_string(j, "global_settings_path", spec.global_settings_path));
-    static_cast<void>(
-        core::detail::read_string(j, "local_settings_path", spec.local_settings_path));
+    static_cast<void>(core::detail::read_string(j, "settings_path", spec.settings_path));
     static_cast<void>(read_log_level(j, "log_level", spec.log_level));
     static_cast<void>(core::detail::read_string(j, "resource_group", spec.resource_group));
     static_cast<void>(core::detail::read_string(j, "executable_digest", spec.executable_digest));
@@ -248,7 +244,7 @@ void to_json(nlohmann::json& j, const SuiteManifest& manifest) {
         {"execution_manager_name", manifest.execution_manager_name},
         {"run_id", manifest.run_id},
         {"run_dir", manifest.run_dir},
-        {"global_settings_path", manifest.global_settings_path},
+        {"settings_path", manifest.settings_path},
         {"artifacts_path", manifest.artifacts_path},
         {"log_level", log_level_json(manifest.log_level)},
         {"suite_restart_attempts", manifest.suite_restart_attempts},
@@ -291,8 +287,7 @@ void from_json(const nlohmann::json& j, SuiteManifest& manifest) noexcept {
         core::detail::read_string(j, "execution_manager_name", manifest.execution_manager_name));
     static_cast<void>(core::detail::read_string(j, "run_id", manifest.run_id));
     static_cast<void>(core::detail::read_string(j, "run_dir", manifest.run_dir));
-    static_cast<void>(
-        core::detail::read_string(j, "global_settings_path", manifest.global_settings_path));
+    static_cast<void>(core::detail::read_string(j, "settings_path", manifest.settings_path));
     static_cast<void>(core::detail::read_string(j, "artifacts_path", manifest.artifacts_path));
     static_cast<void>(read_log_level(j, "log_level", manifest.log_level));
     static_cast<void>(
@@ -393,7 +388,7 @@ void to_json(nlohmann::json& j, const SuiteMetadata& metadata) {
         {"execution_manager_name", metadata.execution_manager_name},
         {"run_id", metadata.run_id},
         {"run_dir", metadata.run_dir},
-        {"global_settings_path", metadata.global_settings_path},
+        {"settings_path", metadata.settings_path},
         {"artifacts_path", metadata.artifacts_path},
         {"pid", metadata.pid},
         {"start_time_rfc3339", metadata.start_time_rfc3339},
@@ -412,8 +407,7 @@ void from_json(const nlohmann::json& j, SuiteMetadata& metadata) noexcept {
         core::detail::read_string(j, "execution_manager_name", metadata.execution_manager_name));
     static_cast<void>(core::detail::read_string(j, "run_id", metadata.run_id));
     static_cast<void>(core::detail::read_string(j, "run_dir", metadata.run_dir));
-    static_cast<void>(
-        core::detail::read_string(j, "global_settings_path", metadata.global_settings_path));
+    static_cast<void>(core::detail::read_string(j, "settings_path", metadata.settings_path));
     static_cast<void>(core::detail::read_string(j, "artifacts_path", metadata.artifacts_path));
     static_cast<void>(core::detail::read_signed(j, "pid", metadata.pid));
     static_cast<void>(
@@ -564,10 +558,10 @@ validate_suite_version_and_log_level(const SuiteManifest& manifest) noexcept {
     }
     if (manifest.run_dir.find('\0') != std::string::npos ||
         manifest.artifacts_path.find('\0') != std::string::npos ||
-        manifest.global_settings_path.find('\0') != std::string::npos) {
+        manifest.settings_path.find('\0') != std::string::npos) {
         return invalid_argument();
     }
-    if (!manifest.global_settings_path.empty() && !absolute_path(manifest.global_settings_path)) {
+    if (!manifest.settings_path.empty() && !absolute_path(manifest.settings_path)) {
         return invalid_argument();
     }
     return {};
@@ -858,11 +852,7 @@ validate_dependency_entries(const AppSpec& app, const SuiteManifest& manifest,
 }
 
 [[nodiscard]] core::Status validate_app_settings_paths(const AppSpec& app) noexcept {
-    if (!app.global_settings_path.empty() && !absolute_path(app.global_settings_path)) {
-        return invalid_argument();
-    }
-    if (!app.local_settings_path.empty() &&
-        (absolute_path(app.local_settings_path) || has_parent_segment(app.local_settings_path))) {
+    if (!app.settings_path.empty() && has_parent_segment(app.settings_path)) {
         return invalid_argument();
     }
     return {};

@@ -1,6 +1,6 @@
-// nexigen::logging — minimal global/local settings example.
+// nexigen::logging — minimal single-file settings example.
 //
-// The shortest loader-to-logger flow: write one global and one local JSON
+// The shortest loader-to-logger flow: write one settings JSON
 // file, load them through explicit paths, initialize a FileLogger from the
 // merged settings, log a couple of records, flush, and exit 0. No environment
 // overrides and no output verification — see ex_logging_settings.cpp for the
@@ -21,7 +21,7 @@ namespace {
 
 using nexigen::logging::FileLogger;
 using nexigen::logging::Settings;
-using nexigen::core::SettingsPaths;
+using nexigen::core::SettingsPath;
 using nexigen::logging::load_logging_settings;
 
 // Per-process suffix keeps the scratch tree unique under parallel ctest.
@@ -51,28 +51,25 @@ int main() {
         return fail("cannot create the temporary settings directory");
     }
 
-    const std::string global_path = std::string(k_root) + "/global.json";
-    const std::string local_path = std::string(k_root) + "/local.json";
+    const std::string settings_path = std::string(k_root) + "/logging.json";
 
-    // Global: machine-wide defaults. Local: this application's overrides.
-    write_file(global_path, std::string(R"({"log_root_directory":")") + std::string(k_root) +
-                                R"(","initial_log_level":"info","max_file_size_bytes":4096})");
-    write_file(local_path, R"({"initial_log_level":"debug"})");
+    write_file(settings_path, std::string(R"({"log_root_directory":")") + std::string(k_root) +
+                                  R"(","initial_log_level":"debug","max_file_size_bytes":4096})");
 
     Settings settings{};
-    const auto loaded = load_logging_settings(SettingsPaths{global_path, local_path}, settings);
+    const auto loaded = load_logging_settings(SettingsPath{settings_path}, settings);
     for (const auto& diagnostic : settings.diagnostics) {
         std::fprintf(stderr, "%s\n", diagnostic.to_string().c_str());
     }
     if (!loaded.has_value()) {
-        return fail("failed to load global/local settings");
+        return fail("failed to load the settings file");
     }
 
     if (!logger.initialize(settings).has_value()) {
         return fail("failed to initialize the logger from settings");
     }
 
-    logger.debug("initialized from global.json + local.json");
+    logger.debug("initialized from logging.json");
     logger.info("settings merged successfully");
     if (!logger.flush().has_value()) {
         return fail("flush failed");

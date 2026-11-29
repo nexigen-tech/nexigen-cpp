@@ -45,8 +45,8 @@ using nexigen::core::settings_io::read_text_file;
 
 std::string Settings::to_string() const {
     return nexigen::core::settings_io::format_settings_summary(
-        global_loaded, local_loaded, nexigen::tracing::to_string(options),
-        nexigen::tracing::to_string(sink), diagnostics);
+        loaded, nexigen::tracing::to_string(options), nexigen::tracing::to_string(sink),
+        diagnostics);
 }
 
 namespace {
@@ -134,12 +134,8 @@ constexpr io::SinkReadField<Settings> sink_fields[] = {
 };
 
 // --- write hooks: the to_json slots, same table pattern (design D4). -------
-void write_global_loaded(nlohmann::json& object, const char* key, const Settings& settings) {
-    object[key] = settings.global_loaded;
-}
-
-void write_local_loaded(nlohmann::json& object, const char* key, const Settings& settings) {
-    object[key] = settings.local_loaded;
+void write_loaded(nlohmann::json& object, const char* key, const Settings& settings) {
+    object[key] = settings.loaded;
 }
 
 void write_worker_thread(nlohmann::json& object, const char* key, const Settings& settings) {
@@ -170,10 +166,13 @@ void write_sink(nlohmann::json& object, const char* key, const Settings& setting
 }
 
 constexpr io::WriteField<Settings> json_fields[] = {
-    {"global_loaded", &write_global_loaded},           {"local_loaded", &write_local_loaded},
-    {"worker_thread", &write_worker_thread},           {"max_tracers", &write_max_tracers},
-    {"max_spans_per_window", &write_max_spans},        {"window_ns", &write_window_ns},
-    {"worker_poll_interval_us", &write_poll_interval}, {"sink", &write_sink},
+    {"loaded", &write_loaded},
+    {"worker_thread", &write_worker_thread},
+    {"max_tracers", &write_max_tracers},
+    {"max_spans_per_window", &write_max_spans},
+    {"window_ns", &write_window_ns},
+    {"worker_poll_interval_us", &write_poll_interval},
+    {"sink", &write_sink},
 };
 
 void merge_tracing_document(const nlohmann::json& document, core::SettingsSource source,
@@ -227,8 +226,8 @@ void to_json(nlohmann::json& j, const Settings& settings) {
     j = std::move(object);
 }
 
-core::Status load_tracing_settings(const core::SettingsPaths& paths, Settings& out) noexcept {
-    return core::settings_io::load_settings_document(paths, out, &merge_tracing_document,
+core::Status load_tracing_settings(const core::SettingsPath& path, Settings& out) noexcept {
+    return core::settings_io::load_settings_document(path, out, &merge_tracing_document,
                                                      &apply_tracing_environment);
 }
 

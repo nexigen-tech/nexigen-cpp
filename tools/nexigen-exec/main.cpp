@@ -93,15 +93,14 @@ struct CliLogTarget {
     target.primary_dir = manifest.artifacts_path + "/" + manifest.suite_id;
     target.control_thread = manifest.execution_manager_control_thread;
     target.logger_thread = manifest.execution_manager_logger_thread;
-    const core::Status loaded = exec::load_execution_manager_logging_settings(
-        manifest.global_settings_path, target.settings);
+    const core::Status loaded =
+        exec::load_execution_manager_logging_settings(manifest.settings_path, target.settings);
     if (!loaded) {
         exec::warn_execution_manager("event=logging_settings_invalid detail=using defaults");
         target.settings = logging::Settings{};
     }
-    target.level = manifest.log_level.value_or(target.settings.global_loaded
-                                                   ? target.settings.options.initial_log_level
-                                                   : core::LogLevel::Info);
+    target.level = manifest.log_level.value_or(
+        target.settings.loaded ? target.settings.options.initial_log_level : core::LogLevel::Info);
     return target;
 }
 
@@ -116,14 +115,14 @@ struct CliLogTarget {
     target.primary_dir = metadata.artifacts_path + "/" + metadata.suite_id;
     target.control_thread = metadata.execution_manager_control_thread;
     target.logger_thread = metadata.execution_manager_logger_thread;
-    const core::Status loaded = exec::load_execution_manager_logging_settings(
-        metadata.global_settings_path, target.settings);
+    const core::Status loaded =
+        exec::load_execution_manager_logging_settings(metadata.settings_path, target.settings);
     if (!loaded) {
         exec::warn_execution_manager("event=logging_settings_invalid detail=using defaults");
         target.settings = logging::Settings{};
     }
-    target.level = target.settings.global_loaded ? target.settings.options.initial_log_level
-                                                 : core::LogLevel::Info;
+    target.level =
+        target.settings.loaded ? target.settings.options.initial_log_level : core::LogLevel::Info;
     return true;
 }
 

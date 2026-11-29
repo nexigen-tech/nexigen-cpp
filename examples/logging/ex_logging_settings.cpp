@@ -1,6 +1,6 @@
-// nexigen::logging — runnable global/local settings loader example.
+// nexigen::logging — runnable single-file settings loader example.
 //
-// Writes a temporary global/local JSON pair, layers environment overrides on
+// Writes a temporary settings JSON file, layers environment overrides on
 // top, loads the merged `Settings`, applies them to a `FileLogger`,
 // logs, flushes, and verifies its own JSON-lines output on the cold path.
 // Initialization and flush are checked via has_value() / .error() — never
@@ -24,15 +24,14 @@ namespace {
 using nexigen::logging::FileLogger;
 using nexigen::core::LogLevel;
 using nexigen::logging::Settings;
-using nexigen::core::SettingsPaths;
+using nexigen::core::SettingsPath;
 using nexigen::logging::load_logging_settings;
 
 // Per-process suffix keeps the scratch tree unique under parallel ctest
 // (the 3 sanitizer configs run this example concurrently).
 const std::string k_root =
     "/tmp/nexigen-examples-logging-settings-" + std::to_string(static_cast<long>(::getpid()));
-const std::string k_global = k_root + "/global.json";
-const std::string k_local = k_root + "/local.json";
+const std::string k_settings = k_root + "/logging.json";
 
 /// Static storage: FileLogger owns non-movable shard rings and a worker.
 FileLogger<> logger{};
@@ -91,23 +90,20 @@ int main() {
         return 1;
     }
 
-    // Global file: machine-wide policy.
-    write_file(k_global, std::format(R"({{"log_root_directory":"{}",)"
-                                     R"("initial_log_level":"info",)"
-                                     R"("max_file_size_bytes":4096,)"
-                                     R"("flush_cpu_affinity":[0]}})",
-                                     k_root));
-    // Local file: per-application override.
-    write_file(k_local, std::format(R"({{"initial_log_level":"warning",)"
-                                    R"("spsc_ring_buffer_capacity":64}})"));
+    // One settings file; environment overrides win per field.
+    write_file(k_settings, std::format(R"({{"log_root_directory":"{}",)"
+                                       R"("initial_log_level":"warning",)"
+                                       R"("max_file_size_bytes":4096,)"
+                                       R"("spsc_ring_buffer_capacity":64,)"
+                                       R"("flush_cpu_affinity":[0]}})",
+                                       k_root));
 
     // Environment overrides are the highest-priority layer.
     static_cast<void>(::setenv("NEXIGEN_LOG_LEVEL", "debug", 1));
     static_cast<void>(::setenv("NEXIGEN_LOG_CPU_AFFINITY", "0", 1));
 
     Settings settings{};
-    const auto loaded =
-        load_logging_settings(SettingsPaths{std::string(k_global), std::string(k_local)}, settings);
+    const auto loaded = load_logging_settings(SettingsPath{std::string(k_settings)}, settings);
     print_line(std::format("load status: {}",
                            loaded.has_value() ? "OK" : nexigen::core::to_string(loaded.error())));
     print_line(settings.to_string());
@@ -123,7 +119,7 @@ int main() {
         return 1;
     }
 
-    logger.debug("settings merged from global + local + environment");
+    logger.debug("settings merged from the file and environment");
     logger.info("level is {}", nexigen::core::LogLevel::Debug);
     logger.warning("size limit is {} bytes", settings.options.max_file_size_bytes);
 

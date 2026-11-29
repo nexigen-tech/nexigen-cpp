@@ -32,8 +32,7 @@ struct StartOptions {
     /// override, so the child keeps its own fallback identity.
     core::AppId app_id{};
     std::string artifact_dir{};                ///< Stream root; empty = instance directory.
-    std::string global_settings_dir{};         ///< Absolute directory or empty.
-    std::string local_settings_dir{};          ///< Absolute directory or empty.
+    std::string settings_dir{};                ///< Directory or empty.
     std::optional<core::LogLevel> log_level{}; ///< Empty = keep settings value.
     std::vector<std::pair<std::string, std::string>> env{}; ///< Child-only env.
     core::CpuSet cpus{};                      ///< Affinity request; empty = unrestricted.

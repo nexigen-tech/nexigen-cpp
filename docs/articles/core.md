@@ -27,7 +27,7 @@
 | `FixedWriter` | bounds-checked JSON-писатель без аллокаций |
 | `EnumTraits` | таблица канонических имён enum'ов |
 | `SinkBinding<Event>` / `sink_pack::Fanout` | связывание и fan-out sink'ов |
-| `settings_*` | загрузка global/local JSON и диагностика |
+| `settings_*` | загрузка settings-JSON и диагностика |
 | `integrity` | CRC-32C, CRC-64/XZ, SHA-256, constant-time compare |
 | `concepts/*` | структурные контракты для развязки модулей |
 

@@ -768,20 +768,18 @@ void test_error_code_vocabulary() {
 
 void test_settings_vocabulary() {
     const SettingsSource all_sources[] = {
-        SettingsSource::Global,
         SettingsSource::Local,
         SettingsSource::Environment,
         SettingsSource::Computed,
     };
 
     // to_string names each source; from_string recovers it; garbage is "Unknown".
-    NX_CHECK(to_string(SettingsSource::Global) == "global");
     NX_CHECK(to_string(SettingsSource::Local) == "local");
     NX_CHECK(to_string(SettingsSource::Environment) == "environment");
     NX_CHECK(to_string(SettingsSource::Computed) == "computed");
     NX_CHECK(to_string(static_cast<SettingsSource>(0x7f)) == "Unknown");
     for (const SettingsSource src : all_sources) {
-        SettingsSource back = SettingsSource::Global;
+        SettingsSource back = SettingsSource::Local;
         NX_CHECK(from_string(to_string(src), back));
         NX_CHECK(back == src);
     }
@@ -816,25 +814,26 @@ void test_settings_vocabulary() {
     NX_CHECK(std::format("[{:*>8}]", SettingsSource::Local) == "[***local]");
     static_assert(std::formattable<const SettingsSource&, char>);
 
-    // SettingsPaths renders and round-trips through JSON.
-    const SettingsPaths paths{"/tmp/global.json", "/tmp/local.json"};
+    // SettingsPath renders and round-trips through JSON.
+    const SettingsPath paths{"/tmp/logging.json"};
     const std::string paths_text = paths.to_string();
-    NX_CHECK(paths_text.find("global_file") != std::string::npos);
-    NX_CHECK(paths_text.find("/tmp/global.json") != std::string::npos);
-    NX_CHECK(paths_text.find("/tmp/local.json") != std::string::npos);
+    NX_CHECK(paths_text.find("file") != std::string::npos);
+    NX_CHECK(paths_text.find("/tmp/logging.json") != std::string::npos);
     NX_CHECK(to_string(paths) == paths_text);
+    NX_CHECK(std::format("{}", paths) == paths_text);
     {
         nlohmann::json j;
         to_json(j, paths);
-        SettingsPaths back{};
+        SettingsPath back{};
         from_json(j, back);
-        NX_CHECK(back.global_file == "/tmp/global.json");
-        NX_CHECK(back.local_file == "/tmp/local.json");
+        NX_CHECK(back.file == "/tmp/logging.json");
     }
     {
-        SettingsPaths keep{"/a", "/b"};
+        SettingsPath keep{"/a"};
         from_json(nlohmann::json(42), keep); // non-object leaves unchanged
-        NX_CHECK(keep.global_file == "/a" && keep.local_file == "/b");
+        NX_CHECK(keep.file == "/a");
+        from_json(nlohmann::json{{"global_file", "/x"}}, keep); // legacy key ignored
+        NX_CHECK(keep.file == "/a");
     }
 
     // SettingsDiagnostic renders and round-trips through JSON.
@@ -854,9 +853,9 @@ void test_settings_vocabulary() {
         NX_CHECK(back.message == "bad");
     }
     {
-        SettingsDiagnostic keep{SettingsSource::Global, "a", "b"};
+        SettingsDiagnostic keep{SettingsSource::Local, "a", "b"};
         from_json(nlohmann::json::array(), keep);
-        NX_CHECK(keep.source == SettingsSource::Global);
+        NX_CHECK(keep.source == SettingsSource::Local);
         NX_CHECK(keep.field == "a" && keep.message == "b");
     }
 }
@@ -2187,17 +2186,17 @@ void test_settings_fields() {
 
     // Present and in range: value moves in, no diagnostic.
     Boxed ok;
-    io::read_fields(nlohmann::json::parse(R"({"counter": 50})", nullptr, false), Src::Global,
+    io::read_fields(nlohmann::json::parse(R"({"counter": 50})", nullptr, false), Src::Local,
                     box_probe::fields, ok);
     io::read_sink_fields(nlohmann::json::parse(R"({"sink": {"path": "/tmp/x"}})", nullptr, false),
-                         Src::Global, box_probe::sink_fields, ok);
+                         Src::Local, box_probe::sink_fields, ok);
     NX_CHECK(ok.counter == 50ULL);
     NX_CHECK(ok.path == "/tmp/x");
     NX_CHECK(ok.diagnostics.empty());
 
     // Missing key: untouched, silent.
     Boxed absent;
-    io::read_fields(nlohmann::json::object(), Src::Global, box_probe::fields, absent);
+    io::read_fields(nlohmann::json::object(), Src::Local, box_probe::fields, absent);
     NX_CHECK(absent.counter == 0ULL);
     NX_CHECK(absent.diagnostics.empty());
 
@@ -2217,7 +2216,7 @@ void test_settings_fields() {
 
     // Sink that is not an object: the one shared diagnostic, sink fields skipped.
     Boxed bad_sink;
-    io::read_sink_fields(nlohmann::json::parse(R"({"sink": 7})", nullptr, false), Src::Global,
+    io::read_sink_fields(nlohmann::json::parse(R"({"sink": 7})", nullptr, false), Src::Local,
                          box_probe::sink_fields, bad_sink);
     NX_CHECK(bad_sink.diagnostics.size() == 1);
     NX_CHECK(bad_sink.diagnostics[0].field == "sink");
@@ -2228,8 +2227,8 @@ void test_settings_fields() {
     Boxed order;
     const nlohmann::json dirty =
         nlohmann::json::parse(R"({"counter": 999, "sink": 3})", nullptr, false);
-    io::read_fields(dirty, Src::Global, box_probe::fields, order);
-    io::read_sink_fields(dirty, Src::Global, box_probe::sink_fields, order);
+    io::read_fields(dirty, Src::Local, box_probe::fields, order);
+    io::read_sink_fields(dirty, Src::Local, box_probe::sink_fields, order);
     NX_CHECK(order.diagnostics.size() == 2);
     NX_CHECK(order.diagnostics[0].field == "counter");
     NX_CHECK(order.diagnostics[1].field == "sink");

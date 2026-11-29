@@ -63,7 +63,7 @@ struct SuiteManifest {
     std::string execution_manager_name{};                ///< EM identity; empty = `nexigen-exec`.
     std::string run_id{};                                ///< Run id shared by all applications.
     std::string run_dir{};                               ///< Absolute run directory.
-    std::string global_settings_path{};                  ///< Absolute settings directory or empty.
+    std::string settings_path{};                         ///< Absolute settings directory or empty.
     std::string artifacts_path{};                        ///< Absolute artifact root.
     std::optional<core::LogLevel> log_level{};           ///< Suite level; empty = settings value.
     std::uint32_t suite_restart_attempts{0};             ///< Shared whole-suite relaunch budget.

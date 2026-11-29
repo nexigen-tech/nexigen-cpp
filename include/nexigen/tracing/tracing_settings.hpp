@@ -1,10 +1,10 @@
-// nexigen::tracing — global/local tracing settings loader (change
+// nexigen::tracing — single-file tracing settings loader (change
 // refactor-settings-into-subsystem-modules; spec tracing/tracing-settings).
 //
 // COLD PATH ONLY. `load_tracing_settings` runs once before real-time
-// execution: it reads an explicitly supplied global JSON file, then an
-// explicitly supplied local JSON file, then applies environment overrides,
-// merging field by field into a TracerProviderConfig plus a file-sink config.
+// execution: it reads an explicitly supplied settings JSON file, then applies
+// environment overrides, merging field by field into a TracerProviderConfig
+// plus a file-sink config.
 // Every problem becomes a `core::SettingsDiagnostic`; a bad value leaves the
 // previous/default value in place so the caller can still initialize a
 // provider. The loader never touches a span or sink hot path.
@@ -30,7 +30,7 @@ namespace nexigen::tracing {
 /// @brief Merged result of one settings load.
 ///
 /// Carries the provider configuration, the file-sink configuration, the
-/// per-source presence flags, and every non-fatal diagnostic. The type is a
+/// file-presence flag, and every non-fatal diagnostic. The type is a
 /// best-effort value: even a failed load leaves usable defaults in place.
 ///
 /// @note Spec `tracing/tracing-settings`, requirements "Tracing settings carry
@@ -38,8 +38,7 @@ namespace nexigen::tracing {
 struct Settings {
     TracerProviderConfig options{};                      ///< Provider configuration.
     JsonFileTraceSinkConfig sink{};                      ///< File-sink path, rotation, rate limits.
-    bool global_loaded{false};                           ///< Global file was present and parsed.
-    bool local_loaded{false};                            ///< Local file was present and parsed.
+    bool loaded{false};                                  ///< Settings file was present and parsed.
     std::vector<core::SettingsDiagnostic> diagnostics{}; ///< Every non-fatal problem.
 
     /// @brief Render the merged settings as a cold-path diagnostic string.
@@ -77,11 +76,11 @@ void to_json(nlohmann::json& j, const Settings& settings);
 
 /// @brief Read, merge, and validate tracing settings from explicit paths.
 ///
-/// Reads the optional global JSON file, then the optional local file, then
-/// applies the documented environment overrides, merging field by field in the
-/// precedence defaults → global → local → environment. A missing or empty path
-/// is not an error; every malformed value becomes a diagnostic while the last
-/// valid/default value is retained, so `out` is always populated best-effort.
+/// Reads the optional settings JSON file, then applies the documented
+/// environment overrides, merging field by field in the precedence
+/// defaults → file → environment. A missing or empty path is not an error; every malformed value
+/// becomes a diagnostic while the last valid/default value is retained, so `out` is always
+/// populated best-effort.
 ///
 /// @param paths Explicit global and local source paths supplied by the caller.
 /// @param out Destination settings, always populated; never reset on failure.
@@ -91,7 +90,7 @@ void to_json(nlohmann::json& j, const Settings& settings);
 /// @note Spec `tracing/tracing-settings`, requirements "Settings sources are
 ///       explicit", "Merge precedence matches the other subsystems", and
 ///       "Invalid input degrades to best effort"; cold path only.
-[[nodiscard]] core::Status load_tracing_settings(const core::SettingsPaths& paths,
+[[nodiscard]] core::Status load_tracing_settings(const core::SettingsPath& path,
                                                  Settings& out) noexcept;
 
 } // namespace nexigen::tracing

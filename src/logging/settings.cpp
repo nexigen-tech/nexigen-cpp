@@ -428,6 +428,22 @@ void apply_positive_u32_env(std::string_view value, const char* field, bool& set
     }
 }
 
+/// @brief Validate one settings document and merge the accepted fields.
+///
+/// Runs the sanitizers (which record diagnostics and presence flags) and then
+/// applies only the validated fields to `settings.options`, so a rejected field
+/// keeps the previous or default value.
+///
+/// @param document Parsed settings document.
+/// @param source Source tag attached to diagnostics.
+/// @param settings Destination carrying the flags and merged options.
+void merge_document(const nlohmann::json& document, core::SettingsSource source,
+                    Settings& settings) {
+    nlohmann::json clean;
+    sanitize_document(document, source, settings, clean);
+    from_json(clean, settings.options);
+}
+
 void apply_environment(Settings& settings) noexcept {
     apply_log_level_env(env_value("NEXIGEN_LOG_LEVEL"), settings);
     apply_log_dir_env(env_value("NEXIGEN_LOG_DIR"), settings);
@@ -449,8 +465,7 @@ void apply_environment(Settings& settings) noexcept {
 
 std::string Settings::to_string() const {
     std::string out =
-        "Settings(global_loaded=" + std::string(global_loaded ? "true" : "false") +
-        ", local_loaded=" + std::string(local_loaded ? "true" : "false") +
+        "Settings(loaded=" + std::string(loaded ? "true" : "false") +
         ", ring_capacity_set=" + std::string(ring_capacity_set ? "true" : "false") +
         ", max_threads_set=" + std::string(max_threads_set ? "true" : "false") +
         ", message_capacity_set=" + std::string(message_capacity_set ? "true" : "false") +
@@ -474,8 +489,7 @@ void to_json(nlohmann::json& j, const Settings& settings) {
         to_json(entry, diag);
         diagnostics.push_back(std::move(entry));
     }
-    j = nlohmann::json{{"global_loaded", settings.global_loaded},
-                       {"local_loaded", settings.local_loaded},
+    j = nlohmann::json{{"loaded", settings.loaded},
                        {"ring_capacity_set", settings.ring_capacity_set},
                        {"max_threads_set", settings.max_threads_set},
                        {"message_capacity_set", settings.message_capacity_set},
@@ -483,68 +497,9 @@ void to_json(nlohmann::json& j, const Settings& settings) {
                        {"diagnostics", std::move(diagnostics)}};
 }
 
-core::Status load_logging_settings(const core::SettingsPaths& paths, Settings& out) noexcept {
-    out = Settings{};
-    bool invalid = false;
-    bool system_error = false;
-
-    std::string text;
-    FileRead read = read_text_file(paths.global_file, text);
-    if (read == FileRead::Ok) {
-        out.global_loaded = true;
-        nlohmann::json document = nlohmann::json::parse(text, nullptr, false);
-        if (document.is_discarded()) {
-            invalid = true;
-            add_diagnostic(out, core::SettingsSource::Global, "", "malformed JSON");
-        } else {
-            const std::size_t before = out.diagnostics.size();
-            nlohmann::json clean;
-            sanitize_document(document, core::SettingsSource::Global, out, clean);
-            from_json(clean, out.options);
-            if (out.diagnostics.size() != before) {
-                invalid = true;
-            }
-        }
-    } else if (read == FileRead::Failed) {
-        system_error = true;
-        add_diagnostic(out, core::SettingsSource::Global, "", "file exists but could not be read");
-    }
-
-    text.clear();
-    read = read_text_file(paths.local_file, text);
-    if (read == FileRead::Ok) {
-        out.local_loaded = true;
-        nlohmann::json document = nlohmann::json::parse(text, nullptr, false);
-        if (document.is_discarded()) {
-            invalid = true;
-            add_diagnostic(out, core::SettingsSource::Local, "", "malformed JSON");
-        } else {
-            const std::size_t before = out.diagnostics.size();
-            nlohmann::json clean;
-            sanitize_document(document, core::SettingsSource::Local, out, clean);
-            from_json(clean, out.options);
-            if (out.diagnostics.size() != before) {
-                invalid = true;
-            }
-        }
-    } else if (read == FileRead::Failed) {
-        system_error = true;
-        add_diagnostic(out, core::SettingsSource::Local, "", "file exists but could not be read");
-    }
-
-    const std::size_t before_env = out.diagnostics.size();
-    apply_environment(out);
-    if (out.diagnostics.size() != before_env) {
-        invalid = true;
-    }
-
-    if (system_error) {
-        return std::unexpected(core::ErrorCode::SystemError);
-    }
-    if (invalid) {
-        return std::unexpected(core::ErrorCode::InvalidArgument);
-    }
-    return {};
+core::Status load_logging_settings(const core::SettingsPath& path, Settings& out) noexcept {
+    return core::settings_io::load_settings_document(path, out, &merge_document,
+                                                     &apply_environment);
 }
 
 } // namespace nexigen::logging

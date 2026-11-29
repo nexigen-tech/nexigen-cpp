@@ -168,7 +168,7 @@ cat > "${manifest}" <<EOF
   "suite_id": "simulation-suite",
   "run_id": "run-1",
   "run_dir": "${demo_root}/run",
-  "global_settings_path": "${global_settings}",
+  "settings_path": "${global_settings}",
   "artifacts_path": "${demo_root}/artifacts",
   "log_level": "debug",
   "execution_manager_control_thread": { "cpus": [2], "name": "em-ctrl" },
@@ -188,7 +188,7 @@ cat > "${manifest}" <<EOF
       "startup_configs": [
         {
           "state": "Running",
-          "args": ["--global-settings", "${demo_root}/run/vector_receiver/1/settings"],
+          "args": ["--settings", "${demo_root}/run/vector_receiver/1/settings"],
           "env": {"NEXIGEN_SIM_RUN_FOREVER": "1", "NEXIGEN_SIM_PERIOD_MS": "${period_ms}", "NEXIGEN_SIM_SPIN": "${sim_spin}", "NEXIGEN_SIM_RT_PRIORITY": "${rt_priority}"},
           "restart_attempts": 100,
           "restart_delay_s": 1
@@ -196,7 +196,6 @@ cat > "${manifest}" <<EOF
       ],
       "cpus": [8, 9],
       "allow_rt_priority": true,
-      "local_settings_path": "config/receiver",
       "impact_on_app_suite_operability": "not_impact"
     },
     {
@@ -209,7 +208,7 @@ cat > "${manifest}" <<EOF
       "startup_configs": [
         {
           "state": "Running",
-          "args": ["--global-settings", "${demo_root}/run/flaky_receiver/1/settings"],
+          "args": ["--settings", "${demo_root}/run/flaky_receiver/1/settings"],
           "env": {
             "NEXIGEN_SIM_RUN_FOREVER": "1",
             "NEXIGEN_SIM_EXIT_AFTER_S": "${exit_after_s}",
@@ -223,7 +222,6 @@ cat > "${manifest}" <<EOF
       ],
       "cpus": [10, 11],
       "allow_rt_priority": true,
-      "local_settings_path": "config/flaky_receiver",
       "impact_on_app_suite_operability": "degrade"
     },
     {
@@ -236,7 +234,7 @@ cat > "${manifest}" <<EOF
       "startup_configs": [
         {
           "state": "Running",
-          "args": ["--global-settings", "${demo_root}/run/vector_generator/1/settings"],
+          "args": ["--settings", "${demo_root}/run/vector_generator/1/settings"],
           "env": {"NEXIGEN_SIM_RUN_FOREVER": "1", "NEXIGEN_SIM_PERIOD_MS": "${period_ms}"},
           "dependencies": [{ "process": "vector_receiver", "state": "running" }],
           "restart_attempts": 100,
@@ -244,7 +242,6 @@ cat > "${manifest}" <<EOF
         }
       ],
       "cpus": [6, 7],
-      "local_settings_path": "config/generator",
       "impact_on_app_suite_operability": "not_impact"
     }
   ]

@@ -1000,10 +1000,10 @@ void test_start_options() {
     bad.artifact_dir = "/" + std::string(600, 'a');
     NX_CHECK(invalid(bad));
     bad = {};
-    bad.global_settings_dir = "relative";
+    bad.settings_dir = "relative";
     NX_CHECK(invalid(bad));
     bad = {};
-    bad.local_settings_dir = "relative";
+    bad.settings_dir = "relative";
     NX_CHECK(invalid(bad));
     bad = {};
     bad.env = {{"", "value"}};
@@ -1031,8 +1031,8 @@ void test_start_options() {
 
     exec::StartOptions options;
     options.artifact_dir = artifacts;
-    options.global_settings_dir = settings;
-    options.local_settings_dir = settings;
+    options.settings_dir = settings;
+    options.settings_dir = settings;
     options.log_level = core::LogLevel::Warning;
     options.env = {{"NEXIGEN_TEST_OPTION", "yes"}};
     if (const auto cpu = first_allowed_cpu(); cpu.has_value()) {

@@ -849,13 +849,13 @@ void initialize_runtime_apps(RuntimeSuite& suite, const SuiteManifest& manifest)
 void init_suite_logging(const SuiteManifest& manifest) {
     logging::Settings log_settings{};
     const core::Status settings_status =
-        load_execution_manager_logging_settings(manifest.global_settings_path, log_settings);
+        load_execution_manager_logging_settings(manifest.settings_path, log_settings);
     if (!settings_status) {
         warn_execution_manager("event=logging_settings_invalid detail=using defaults");
         log_settings = logging::Settings{};
     }
     const core::LogLevel log_level = manifest.log_level.value_or(
-        log_settings.global_loaded ? log_settings.options.initial_log_level : core::LogLevel::Info);
+        log_settings.loaded ? log_settings.options.initial_log_level : core::LogLevel::Info);
     const core::Status log_status = init_execution_manager_logging(
         join_path(manifest.artifacts_path, manifest.suite_id), log_settings, log_level,
         manifest.execution_manager_logger_thread, manifest.execution_manager_name);

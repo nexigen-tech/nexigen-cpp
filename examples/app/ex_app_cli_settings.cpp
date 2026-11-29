@@ -237,8 +237,7 @@ bool has_directory_option(std::span<const std::string_view> args) {
         if (token == "--") {
             break;
         }
-        if (token.starts_with("-gs") || token.starts_with("--global-settings") ||
-            token.starts_with("-ls") || token.starts_with("--local-settings")) {
+        if (token.starts_with("-s") || token.starts_with("--settings")) {
             return true;
         }
     }
@@ -398,7 +397,7 @@ std::optional<int> prepare_command_line(int argc, char* argv[], std::vector<std:
     }
 
     if (!has_directory_option(args)) {
-        args.emplace_back("--local-settings");
+        args.emplace_back("--settings");
         args.emplace_back(kLocalSettingsDir);
     }
 
@@ -435,7 +434,7 @@ bool run_startup_trace(Infrastructure& infra, CliTracer& tracer,
     {
         auto startup = tracer.start_span("startup", tracing::SpanKind::Internal);
         static_cast<void>(
-            startup.set_attribute("settings_dir", std::string_view{options.local_settings_dir}));
+            startup.set_attribute("settings_dir", std::string_view{options.settings_dir}));
         const tracing::SpanContext startup_ctx = startup.context();
         {
             auto create =
@@ -659,7 +658,7 @@ int main(int argc, char* argv[]) {
     }
 
     (*infra->logger())->info("cli settings example ready");
-    (*infra->logger())->info("local settings: {}", std::string_view{options.local_settings_dir});
+    (*infra->logger())->info("local settings: {}", std::string_view{options.settings_dir});
     (*infra->logger())->debug("debug records require --log-level debug or a debug settings file");
 
     const auto tracer = infra->tracer_for("cli-example.loop");
@@ -676,8 +675,8 @@ int main(int argc, char* argv[]) {
 
     std::uint64_t ticks = 0;
     std::uint64_t batches = 0;
-    run_tick_loop(*infra, **tracer, *counter, *gauge, std::string_view{options.local_settings_dir},
-                  ticks, batches);
+    run_tick_loop(*infra, **tracer, *counter, *gauge, std::string_view{options.settings_dir}, ticks,
+                  batches);
 
     const bool workload_ok = run_shutdown_trace(*infra, **tracer, ticks);
     const core::Status shutdown_status = infra->shutdown();

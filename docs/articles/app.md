@@ -7,7 +7,7 @@
 ## Ответственность
 
 - Разбор командной строки: `parse_command_line`, `CommandLineOptions`, `CommandLineError`, `CommandLineDiagnostic`. `-h/--help` короткозамыкает разбор. `-an/--app-name` задаёт длинное имя, `-ai/--app-id` — 16-байтовый код для кадров; EM передаёт оба ребёнку.
-- Слияние настроек: `app::Settings` и `AppSettingsPaths` собирают logging/metrics/tracing/chrono из global/local JSON.
+- Слияние настроек: `app::Settings` и `AppSettingsPaths` собирают logging/metrics/tracing/chrono из единственного settings-JSON на подсистему и env-переопределений.
 - Идентичность запуска: `RunIdentity` читает `NEXIGEN_RUN_ID`, `NEXIGEN_EXEC_DIR`, `NEXIGEN_INSTANCE_ID`, `NEXIGEN_INSTANCE_DIR`; `telemetry_layout`/`TelemetryPaths` отображают её в пути metrics/traces/chrono.
 - `Infrastructure<Policy>` — heap-only сервис, создаваемый только через `make_infrastructure<Policy>()`. Владеет логгером, метриками, трассировкой и chrono, монопольно владеет `SIGINT`/`SIGTERM`/`SIGHUP` через `signalfd`, выполняет `run(tick)`, фиксирует причину остановки и освобождает ресурсы в обратном порядке.
 - `app::App<Policy>` — фасад для минимальных приложений: `create`/`run`/`shutdown`, метрики одной строкой, до 16 подписок одного payload-типа и опциональные выходы, накопление диагностики и обязательный `app_id`.
@@ -200,7 +200,7 @@ main
 - `shutdown()` идемпотентен; повторный вызов ничего не делает.
 - Политика stateless; хуки `noexcept` и возвращают `core::Status`.
 - `app` не зависит от `com`; COM-sink'и подключаются политикой через `nexigen_*_com`.
-- `AppSettingsPaths` задаёт четыре пары global/local; пустая пара отключает источник.
+- `AppSettingsPaths` задаёт четыре локации settings-JSON; пустая локация отключает файловый источник.
 - `RunIdentity` не угадывает значения из cwd/hostname/pid; только явные `NEXIGEN_*`.
 
 ## Capabilities

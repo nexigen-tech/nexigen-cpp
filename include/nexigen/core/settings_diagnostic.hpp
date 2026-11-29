@@ -20,9 +20,9 @@ namespace nexigen::core {
 /// @note Spec `core/settings-vocabulary`, requirement "Settings diagnostic
 ///       records a finding".
 struct SettingsDiagnostic {
-    SettingsSource source{SettingsSource::Global}; ///< Merge layer that found it.
-    std::string field{};                           ///< Offending field name, if any.
-    std::string message{};                         ///< Human-readable finding.
+    SettingsSource source{SettingsSource::Local}; ///< Source that found it.
+    std::string field{};                          ///< Offending field name, if any.
+    std::string message{};                        ///< Human-readable finding.
 
     /// @brief Render source, field, and message as one diagnostic line.
     ///

@@ -56,10 +56,8 @@ struct AppSpec {
     /// Reporting processes wait for `ReportExecutionState(Run)`; non-reporting
     /// processes enter Running immediately after creation.
     bool reporting{true};
-    /// Per-application global settings directory; replaces the suite value.
-    std::string global_settings_path{};
-    /// Per-application local settings path; resolved relative to the manifest.
-    std::string local_settings_path{};
+    /// Per-application settings directory; replaces the suite value.
+    std::string settings_path{};
     std::optional<core::LogLevel> log_level{}; ///< Empty = use the suite level.
     std::string resource_group{};              ///< Optional resource-group name.
     std::string executable_digest{};           ///< Optional SHA-256 hex digest.

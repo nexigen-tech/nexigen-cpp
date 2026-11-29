@@ -557,19 +557,17 @@ inline void write_diagnostics(nlohmann::json& object,
 /// The modules pass their own `to_string` views; joining and quoting lives here
 /// once.
 ///
-/// @param global_loaded Whether the global file was read and merged.
-/// @param local_loaded Whether the local file was read and merged.
+/// @param loaded Whether the settings file was read and merged.
 /// @param options Rendered options view from the module.
 /// @param sink Rendered sink view from the module.
 /// @param diagnostics Findings joined with `; ` in report order.
-/// @return Text such as `Settings(global_loaded=..., ..., diagnostics=[...])`.
+/// @return Text such as `Settings(loaded=..., ..., diagnostics=[...])`.
 /// @note Spec `core/settings-vocabulary`, requirement "Settings vocabulary is
 ///       cold path only"; mandate 9.
 [[nodiscard]] inline std::string
-format_settings_summary(bool global_loaded, bool local_loaded, std::string_view options,
-                        std::string_view sink, const std::vector<SettingsDiagnostic>& diagnostics) {
-    std::string out = "Settings(global_loaded=" + std::string(global_loaded ? "true" : "false") +
-                      ", local_loaded=" + std::string(local_loaded ? "true" : "false") +
+format_settings_summary(bool loaded, std::string_view options, std::string_view sink,
+                        const std::vector<SettingsDiagnostic>& diagnostics) {
+    std::string out = "Settings(loaded=" + std::string(loaded ? "true" : "false") +
                       ", options=" + std::string(options) + ", sink=" + std::string(sink) +
                       ", diagnostics=[";
     for (std::size_t i = 0; i < diagnostics.size(); ++i) {
@@ -584,25 +582,25 @@ format_settings_summary(bool global_loaded, bool local_loaded, std::string_view 
 
 /// @brief The three-state settings loader skeleton.
 ///
-/// Resets the destination, reads the global file, the local file, and the
-/// environment overlay in that order; error precedence is `SystemError` over
+/// Resets the destination, reads the optional settings file, then the
+/// environment overlay; error precedence is `SystemError` over
 /// `InvalidArgument`. Diagnostics are byte-identical to the per-module bodies
 /// this replaces (same wordings, same order).
 ///
-/// @tparam Settings Settings type carrying `global_loaded`/`local_loaded`/
-///         `diagnostics` and whatever the merge hook fills.
-/// @param paths Explicit global/local file pair; an empty path disables a layer.
+/// @tparam Settings Settings type carrying `loaded`/`diagnostics` and whatever
+///         the merge hook fills.
+/// @param path Explicit settings file; an empty path disables the file source.
 /// @param out Destination reset and then merged into.
-/// @param merge Module field-table merge applied per file layer.
+/// @param merge Module field-table merge applied to the file document.
 /// @param apply_env Module environment-overlay applier.
 /// @return `Status{}` when every present source was valid; `SystemError` when a
 ///         present file could not be read; `InvalidArgument` when a document was
 ///         malformed or a field was rejected (diagnostics retained either way).
-/// @note Spec `core/settings-vocabulary`, requirement "Settings paths carry an
-///       explicit global/local pair".
+/// @note Spec `core/settings-vocabulary`, requirement "Settings location names
+///       the single settings file".
 template <class Settings>
 [[nodiscard]] inline core::Status load_settings_document(
-    const SettingsPaths& paths, Settings& out,
+    const SettingsPath& path, Settings& out,
     void (*merge)(const nlohmann::json& document, SettingsSource source, Settings& settings),
     void (*apply_env)(Settings& settings)) {
     out = Settings{};
@@ -610,28 +608,9 @@ template <class Settings>
     bool system_error = false;
     std::string text;
 
-    const FileRead global_read = read_text_file(paths.global_file, text);
-    if (global_read == FileRead::Ok) {
-        out.global_loaded = true;
-        const nlohmann::json document = nlohmann::json::parse(text, nullptr, false);
-        if (document.is_discarded()) {
-            invalid = true;
-            add_diagnostic(out.diagnostics, SettingsSource::Global, "", "malformed JSON");
-        } else {
-            const std::size_t before = out.diagnostics.size();
-            merge(document, SettingsSource::Global, out);
-            invalid = invalid || out.diagnostics.size() != before;
-        }
-    } else if (global_read == FileRead::Failed) {
-        system_error = true;
-        add_diagnostic(out.diagnostics, SettingsSource::Global, "",
-                       "file exists but could not be read");
-    }
-
-    text.clear();
-    const FileRead local_read = read_text_file(paths.local_file, text);
-    if (local_read == FileRead::Ok) {
-        out.local_loaded = true;
+    const FileRead file_read = read_text_file(path.file, text);
+    if (file_read == FileRead::Ok) {
+        out.loaded = true;
         const nlohmann::json document = nlohmann::json::parse(text, nullptr, false);
         if (document.is_discarded()) {
             invalid = true;
@@ -641,7 +620,7 @@ template <class Settings>
             merge(document, SettingsSource::Local, out);
             invalid = invalid || out.diagnostics.size() != before;
         }
-    } else if (local_read == FileRead::Failed) {
+    } else if (file_read == FileRead::Failed) {
         system_error = true;
         add_diagnostic(out.diagnostics, SettingsSource::Local, "",
                        "file exists but could not be read");

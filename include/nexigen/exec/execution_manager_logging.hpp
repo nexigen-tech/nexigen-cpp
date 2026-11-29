@@ -18,23 +18,22 @@
 
 namespace nexigen::exec {
 
-/// @brief Load `<global_settings_path>/logging.json` through the logging
+/// @brief Load `<settings_path>/logging.json` through the logging
 ///        settings pipeline.
 ///
 /// An empty path leaves defaults (no file loaded). A missing file keeps
 /// defaults; an unreadable or invalid file produces a warning and does not
 /// fail the command.
 ///
-/// @param global_settings_path Absolute suite settings directory or empty.
+/// @param settings_path Absolute suite settings directory or empty.
 /// @param out Receives the normalized settings, including `initial_log_level`,
 ///        logger worker affinity, maximum file size, and throttling.
 /// @return Success or a `core::Status` describing why the file could not be
 ///         applied.
 /// @note Spec `exec/logging`, requirement "Global logging settings supply
 ///       operational fields".
-[[nodiscard]] core::Status
-load_execution_manager_logging_settings(std::string_view global_settings_path,
-                                        logging::Settings& out) noexcept;
+[[nodiscard]] core::Status load_execution_manager_logging_settings(std::string_view settings_path,
+                                                                   logging::Settings& out) noexcept;
 
 /// @brief Initialize the process-local execution_manager logger.
 ///

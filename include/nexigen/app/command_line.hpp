@@ -58,11 +58,11 @@ using CommandLineResult = core::Result<CommandLineOptions, CommandLineError>;
 /// @note Cold path only.
 [[nodiscard]] CommandLineResult parse_command_line(std::span<const std::string_view> args) noexcept;
 
-/// @brief Map the two directories to the four fixed global/local file pairs.
+/// @brief Map the settings directory to the four fixed subsystem files.
 ///
-/// Each supplied directory is joined with `logging.json`, `metrics.json`,
+/// The supplied directory is joined with `logging.json`, `metrics.json`,
 /// `tracing.json` and `chrono.json`; a trailing slash never produces a double
-/// slash.
+/// slash, and an absent directory leaves every location empty.
 ///
 /// @param options Parsed directories; an empty entry leaves that source pair
 ///        empty (disabled).
@@ -104,8 +104,8 @@ void apply_to(const CommandLineOptions& options, Settings& settings) noexcept;
 
 /// @brief Static usage text naming every option and fixed file name.
 ///
-/// The text lists `-gs/--global-settings`, `-ls/--local-settings`,
-/// `-lgl/--log-level`, `-an/--app-name`, `-ai/--app-id`, `-h/--help`, the
+/// The text lists `-s/--settings`, `-lgl/--log-level`, `-an/--app-name`,
+/// `-ai/--app-id`, `-h/--help`, the
 /// accepted level spellings and the four fixed JSON file names. The caller
 /// prints it; this
 /// function never fails.

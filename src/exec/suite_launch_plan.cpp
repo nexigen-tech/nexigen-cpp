@@ -48,13 +48,12 @@ SuiteLaunchPlan resolve_suite_launch(const SuiteManifest& manifest, const AppSpe
                                          spec.instance, attempt);
 
     plan.options.artifact_dir = plan.artifact_dir;
-    plan.options.global_settings_dir = spec.global_settings_path.empty()
-                                           ? manifest.global_settings_path
-                                           : spec.global_settings_path;
-    if (!spec.local_settings_path.empty()) {
-        plan.options.local_settings_dir =
-            join_path(directory_of(manifest.manifest_path), spec.local_settings_path);
-    }
+    plan.options.settings_dir =
+        spec.settings_path.empty()
+            ? manifest.settings_path
+            : (absolute_path(spec.settings_path)
+                   ? spec.settings_path
+                   : join_path(directory_of(manifest.manifest_path), spec.settings_path));
     plan.options.log_level = spec.log_level.has_value() ? spec.log_level : manifest.log_level;
     plan.options.env = config.env;
     plan.options.cpus = spec.cpus;

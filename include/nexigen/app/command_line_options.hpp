@@ -8,10 +8,10 @@ namespace nexigen::app {
 
 /// @brief The accepted command line after parsing.
 ///
-/// Holds only what the operator supplied: the two settings directories, the
+/// Holds only what the operator supplied: the optional settings directory, the
 /// telemetry application name, an optional log-level override, and the help
 /// flag. Default-constructed members mean "option absent"; an empty directory
-/// disables that source, and an empty `app_name` imposes no identity.
+/// disables the file source, and an empty `app_name` imposes no identity.
 ///
 /// @note Spec `app/command-line`, requirement "Long and short option forms are
 ///       supported".
@@ -19,9 +19,8 @@ namespace nexigen::app {
 ///       settings".
 /// @note Rendering, JSON and formatting follow project mandates 9, 10 and 11.
 struct CommandLineOptions {
-    std::string global_settings_dir{}; ///< Absolute global settings directory ("" = absent).
-    std::string local_settings_dir{};  ///< Relative local settings directory ("" = absent).
-    std::string app_name{};            ///< Telemetry application name ("" = absent).
+    std::string settings_dir{}; ///< Settings directory, absolute or relative ("" = absent).
+    std::string app_name{};     ///< Telemetry application name ("" = absent).
     /// Telemetry identifier text ("" = absent). Validated into
     /// `core::AppId` when applied to `Settings`.
     std::string app_id{};
@@ -30,8 +29,8 @@ struct CommandLineOptions {
 
     /// @brief Render the parsed options as a cold-path string.
     ///
-    /// @return Text naming both directories, the app name, the level and the
-    ///         help flag.
+    /// @return Text naming the settings directory, the app name, the level and
+    ///         the help flag.
     /// @note Spec `app/command-line`, requirement "App name round-trips through
     ///       serialization"; diagnostic only (project mandate 9).
     [[nodiscard]] std::string to_string() const;

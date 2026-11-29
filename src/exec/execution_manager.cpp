@@ -87,12 +87,8 @@ constexpr std::uint64_t poll_interval_ms = 20;
     return {};
 }
 
-[[nodiscard]] core::Status validate_settings_dirs(std::string_view global_settings_dir,
-                                                  std::string_view local_settings_dir) noexcept {
-    if (!global_settings_dir.empty() && !absolute_path(global_settings_dir)) {
-        return std::unexpected(core::ErrorCode::InvalidArgument);
-    }
-    if (!local_settings_dir.empty() && !absolute_path(local_settings_dir)) {
+[[nodiscard]] core::Status validate_settings_dir(std::string_view settings_dir) noexcept {
+    if (!settings_dir.empty() && !absolute_path(settings_dir)) {
         return std::unexpected(core::ErrorCode::InvalidArgument);
     }
     return {};
@@ -107,9 +103,7 @@ constexpr std::uint64_t poll_interval_ms = 20;
     if (const core::Status status = validate_artifact_dir(options.artifact_dir); !status) {
         return status;
     }
-    if (const core::Status status =
-            validate_settings_dirs(options.global_settings_dir, options.local_settings_dir);
-        !status) {
+    if (const core::Status status = validate_settings_dir(options.settings_dir); !status) {
         return status;
     }
     if (const core::Status status = validate_env_entries(options.env); !status) {
@@ -145,30 +139,15 @@ constexpr std::uint64_t poll_interval_ms = 20;
                                                 std::string_view stream_root,
                                                 const StartOptions& options) noexcept {
     app::Settings settings{};
-    if (!options.global_settings_dir.empty() || !options.local_settings_dir.empty()) {
+    if (!options.settings_dir.empty()) {
         app::AppSettingsPaths paths{};
-        auto make_pair = [](std::string_view global, std::string_view local, const char* name) {
-            core::SettingsPaths entry{};
-            if (!global.empty()) {
-                entry.global_file = std::string(global) + "/" + name;
-            }
-            if (!local.empty()) {
-                entry.local_file = std::string(local) + "/" + name;
-            }
-            return entry;
+        auto make_path = [dir = std::string_view(options.settings_dir)](const char* name) {
+            return core::SettingsPath{std::string(dir) + "/" + name};
         };
-        paths.logging =
-            make_pair(options.global_settings_dir, options.local_settings_dir, "logging.json");
-        paths.metrics =
-            make_pair(options.global_settings_dir, options.local_settings_dir, "metrics.json");
-        paths.tracing =
-            make_pair(options.global_settings_dir, options.local_settings_dir, "tracing.json");
-        paths.chrono.global_file = options.global_settings_dir.empty()
-                                       ? std::string{}
-                                       : std::string(options.global_settings_dir) + "/chrono.json";
-        paths.chrono.local_file = options.local_settings_dir.empty()
-                                      ? std::string{}
-                                      : std::string(options.local_settings_dir) + "/chrono.json";
+        paths.logging = make_path("logging.json");
+        paths.metrics = make_path("metrics.json");
+        paths.tracing = make_path("tracing.json");
+        paths.chrono = make_path("chrono.json");
         const core::Status loaded = app::load_app_settings(paths, settings);
         if (!loaded) {
             return loaded;
@@ -428,9 +407,8 @@ struct StartLayout {
     if (!paths_status) {
         return paths_status;
     }
-    const bool suite_settings =
-        !options.artifact_dir.empty() || !options.global_settings_dir.empty() ||
-        !options.local_settings_dir.empty() || options.log_level.has_value();
+    const bool suite_settings = !options.artifact_dir.empty() || !options.settings_dir.empty() ||
+                                options.log_level.has_value();
     const core::Status settings_status =
         suite_settings ? write_suite_settings(layout.instance_dir, layout.stream_root, options)
                        : generate_settings(layout.instance_dir, resolved_paths);
@@ -989,17 +967,17 @@ resolve_stop_state(const std::string& resource_path, const std::string& exit_pat
 } // namespace
 
 std::string StartOptions::to_string() const {
-    return std::format(
-        "StartOptions(app_id={}, artifact_dir={}, global_settings_dir={}, "
-        "local_settings_dir={}, log_level={}, env={}, cpus={}, memory_limit_bytes={}, "
-        "working_dir={}, digest={}, uid={}, gid={}, require_non_root={}, cgroup={})",
-        app_id.text(), artifact_dir, global_settings_dir, local_settings_dir,
-        log_level.has_value() ? std::string(core::to_string(*log_level)) : std::string("inherit"),
-        env.size(), cpus.count(), memory_limit_bytes, working_dir,
-        expected_executable_digest.empty() ? "none" : "set",
-        uid.has_value() ? std::to_string(*uid) : std::string("inherit"),
-        gid.has_value() ? std::to_string(*gid) : std::string("inherit"), require_non_root,
-        cgroup_path.empty() ? std::string("none") : cgroup_path);
+    return std::format("StartOptions(app_id={}, artifact_dir={}, settings_dir={}, "
+                       "log_level={}, env={}, cpus={}, memory_limit_bytes={}, "
+                       "working_dir={}, digest={}, uid={}, gid={}, require_non_root={}, cgroup={})",
+                       app_id.text(), artifact_dir, settings_dir,
+                       log_level.has_value() ? std::string(core::to_string(*log_level))
+                                             : std::string("inherit"),
+                       env.size(), cpus.count(), memory_limit_bytes, working_dir,
+                       expected_executable_digest.empty() ? "none" : "set",
+                       uid.has_value() ? std::to_string(*uid) : std::string("inherit"),
+                       gid.has_value() ? std::to_string(*gid) : std::string("inherit"),
+                       require_non_root, cgroup_path.empty() ? std::string("none") : cgroup_path);
 }
 
 core::Status ExecutionManager::start(const app::RunIdentity& identity, std::string_view app_name,

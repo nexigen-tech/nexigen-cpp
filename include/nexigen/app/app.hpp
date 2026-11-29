@@ -851,12 +851,12 @@ private:
 
     /// @brief Load settings from the supplied directories or build defaults.
     ///
-    /// Scans for `-gs/--global-settings` or `-ls/--local-settings` first. With a
-    /// directory, the strict parser and `load_app_settings` run unchanged; on
-    /// `--help` the usage text is printed and `help_requested_` is set. Without
-    /// a directory, `Settings::create(app_name_)` is used, the one-second
-    /// standalone metric harvest cadence is enabled, and only identity/log-level
-    /// options are parsed.
+    /// Scans for `-s/--settings` first. With a directory, the strict parser and
+    /// `load_app_settings` run unchanged; on `--help` the usage text is printed
+    /// and `help_requested_` is set. Without a directory,
+    /// `Settings::create(app_name_)` is used, the one-second standalone metric
+    /// harvest cadence is enabled, and only identity/log-level options are
+    /// parsed.
     ///
     /// @param argc Argument count from `main`.
     /// @param argv Argument vector from `main`.
@@ -876,8 +876,7 @@ private:
             if (token == "--") {
                 break;
             }
-            if (token.starts_with("-gs") || token.starts_with("--global-settings") ||
-                token.starts_with("-ls") || token.starts_with("--local-settings")) {
+            if (token.starts_with("-s") || token.starts_with("--settings")) {
                 has_directory = true;
                 break;
             }
@@ -1075,8 +1074,8 @@ private:
     static void print_usage() noexcept {
         constexpr std::string_view usage =
             "Usage: <program> --app-id <id> [--app-name <name>] [--log-level <level>]\n"
-            "       [--global-settings <absolute-dir> | --local-settings <relative-dir>]\n"
-            "Defaults are used when neither settings directory is supplied.\n";
+            "       [--settings <dir>]\n"
+            "Defaults and NEXIGEN_* overrides apply when no settings directory is supplied.\n";
         static_cast<void>(std::fwrite(usage.data(), 1U, usage.size(), stdout));
     }
 

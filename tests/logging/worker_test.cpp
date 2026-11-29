@@ -129,17 +129,15 @@ void test_worker_idle_tuning() {
 }
 
 void test_logging_worker_thread_settings() {
-    const std::string global_path = unique_path("worker_thread_global");
-    const std::string local_path = unique_path("worker_thread_local");
+    const std::string path = unique_path("worker_thread_settings");
     EnvGuard affinity_env{"NEXIGEN_LOG_CPU_AFFINITY"};
     affinity_env.clear();
 
     // Legacy file affinity reaches FileLogger but does not implicitly pin Console.
-    write_text(global_path, R"({"flush_cpu_affinity":[1,3]})");
-    write_text(local_path, "{}");
+    write_text(path, R"({"flush_cpu_affinity":[1,3]})");
     {
         Settings out{};
-        NX_CHECK(load_logging_settings({global_path, local_path}, out).has_value());
+        NX_CHECK(load_logging_settings(core::SettingsPath{path}, out).has_value());
         FileLoggerConfig file_cfg{};
         ConsoleLoggerConfig console_cfg{};
         NX_CHECK(apply_to(out, file_cfg).has_value());
@@ -149,14 +147,12 @@ void test_logging_worker_thread_settings() {
         NX_CHECK(console_cfg.worker_thread.cpus().empty());
     }
 
-    // Canonical local fields override legacy placement while inheriting the
-    // global scheduler/name/mode. No FIFO/RR operation is performed here.
-    write_text(global_path, R"({"flush_cpu_affinity":[1,3],)"
-                            R"("worker_thread":{"name":"file-worker","policy":"rr",)"
-                            R"("priority":40,"mode":"required"}})");
-    write_text(local_path, R"({"worker_thread":{"cpus":[64,65]}})");
+    // Canonical fields win over legacy placement within the same document.
+    write_text(path, R"({"flush_cpu_affinity":[1,3],)"
+                     R"("worker_thread":{"name":"file-worker","policy":"rr",)"
+                     R"("priority":40,"mode":"required","cpus":[64,65]}})");
     Settings merged{};
-    NX_CHECK(load_logging_settings({global_path, local_path}, merged).has_value());
+    NX_CHECK(load_logging_settings(core::SettingsPath{path}, merged).has_value());
     NX_CHECK(merged.options.worker_thread.name() == "file-worker");
     NX_CHECK(merged.options.worker_thread.policy() == core::SchedulingPolicy::RR);
     NX_CHECK(merged.options.worker_thread.priority() == 40);
@@ -173,16 +169,17 @@ void test_logging_worker_thread_settings() {
     NX_CHECK(file_cfg.worker_thread == merged.options.worker_thread);
     NX_CHECK(console_cfg.worker_thread == merged.options.worker_thread);
 
-    // Canonical empty CPUs explicitly clear the lower-priority pin.
-    write_text(local_path, R"({"worker_thread":{"cpus":[]}})");
-    NX_CHECK(load_logging_settings({global_path, local_path}, merged).has_value());
+    // Canonical empty CPUs explicitly clear the legacy pin.
+    write_text(path, R"({"flush_cpu_affinity":[1,3],"worker_thread":{"cpus":[]}})");
+    NX_CHECK(load_logging_settings(core::SettingsPath{path}, merged).has_value());
     NX_CHECK(merged.options.worker_thread.cpus().empty());
-    NX_CHECK(merged.options.worker_thread.policy() == core::SchedulingPolicy::RR);
+    NX_CHECK(merged.options.worker_thread.policy() == core::SchedulingPolicy::Other);
 
-    // The legacy environment override has higher source priority and changes
-    // only CPUs, preserving the remaining canonical attributes.
+    // The legacy environment override changes only CPUs.
+    write_text(path, R"({"worker_thread":{"name":"file-worker","policy":"rr",)"
+                     R"("priority":40,"mode":"required"}})");
     affinity_env.set("2,70");
-    NX_CHECK(load_logging_settings({global_path, local_path}, merged).has_value());
+    NX_CHECK(load_logging_settings(core::SettingsPath{path}, merged).has_value());
     NX_CHECK(merged.options.worker_thread.cpus().contains(2U));
     NX_CHECK(merged.options.worker_thread.cpus().contains(70U));
     NX_CHECK(merged.options.worker_thread.cpus().count() == 2U);
@@ -190,13 +187,12 @@ void test_logging_worker_thread_settings() {
     affinity_env.clear();
 
     // Duplicate IDs and invalid scheduling are diagnostics, never truncation.
-    write_text(local_path, R"({"worker_thread":{"cpus":[64,64]}})");
-    NX_CHECK(!load_logging_settings({global_path, local_path}, merged).has_value());
-    write_text(local_path, R"({"worker_thread":{"policy":"fifo","priority":0}})");
-    NX_CHECK(!load_logging_settings({global_path, local_path}, merged).has_value());
+    write_text(path, R"({"worker_thread":{"cpus":[64,64]}})");
+    NX_CHECK(!load_logging_settings(core::SettingsPath{path}, merged).has_value());
+    write_text(path, R"({"worker_thread":{"policy":"fifo","priority":0}})");
+    NX_CHECK(!load_logging_settings(core::SettingsPath{path}, merged).has_value());
 
-    static_cast<void>(std::remove(global_path.c_str()));
-    static_cast<void>(std::remove(local_path.c_str()));
+    static_cast<void>(std::remove(path.c_str()));
 }
 
 } // namespace

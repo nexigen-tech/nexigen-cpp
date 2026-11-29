@@ -67,7 +67,7 @@ public:
     ///
     /// In addition to the base overload, `artifact_dir` relocates runtime
     /// streams (new per attempt, earlier attempts untouched),
-    /// `global_settings_dir`/`local_settings_dir` feed the settings merge, and
+    /// `settings_dir` feeds the settings merge, and
     /// `env`/`cpus` apply to the child after the inherited environment and
     /// affinity reset and before `exec`. Identity variables take precedence
     /// over caller-supplied `env`.

@@ -123,7 +123,7 @@ cat > "${manifest}" <<EOF
   "suite_id": "suite-2-apps",
   "run_id": "run-1",
   "run_dir": "${demo_root}/run",
-  "global_settings_path": "${global_settings}",
+  "settings_path": "${global_settings}",
   "artifacts_path": "${demo_root}/artifacts",
   "log_level": "debug",
   "execution_manager_control_thread": { "cpus": [2], "name": "em-ctrl" },
@@ -142,12 +142,11 @@ cat > "${manifest}" <<EOF
       "startup_configs": [
         {
           "state": "Running",
-          "args": ["--global-settings", "${demo_root}/run/receiver/1/settings"],
+          "args": ["--settings", "${demo_root}/run/receiver/1/settings"],
           "env": {"NEXIGEN_RUN_FOREVER": "1"}
         }
       ],
       "cpus": [8, 9],
-      "local_settings_path": "config/receiver",
       "impact_on_app_suite_operability": "not_impact"
     },
     {
@@ -159,13 +158,12 @@ cat > "${manifest}" <<EOF
       "startup_configs": [
         {
           "state": "Running",
-          "args": ["--global-settings", "${demo_root}/run/generator/1/settings"],
+          "args": ["--settings", "${demo_root}/run/generator/1/settings"],
           "env": {"NEXIGEN_RUN_FOREVER": "1"},
           "dependencies": [{ "process": "receiver", "state": "running" }]
         }
       ],
       "cpus": [6, 7],
-      "local_settings_path": "config/generator",
       "impact_on_app_suite_operability": "not_impact"
     }
   ]

@@ -27,8 +27,8 @@ namespace nexigen::exec::detail {
 ///
 /// @note Spec `exec/app-suite`, requirement "Manifest launch settings reach
 ///       each child".
-/// @note Spec `exec/app-suite`, requirement "Settings sources merge per
-///       application".
+/// @note Spec `exec/app-suite`, requirement "Application settings directory
+///       merges over the suite directory".
 struct SuiteLaunchPlan {
     /// Resolved application identifier; empty only when the manifest entry
     /// could not be resolved (validation rejects that case before a plan).
@@ -42,11 +42,11 @@ struct SuiteLaunchPlan {
 /// @brief Resolve the effective launch settings for one attempt.
 ///
 /// Merges the suite manifest with `spec`: artifact directory from
-/// `attempt_dir_path`, settings sources (suite global replaced by the
-/// application global, then the manifest-relative local path), effective log
-/// level (application over suite), environment additions, CPU set, argv, and
-/// run identity. `instance_dir` is the control directory owned by the suite
-/// supervisor and stays fixed across attempts.
+/// `attempt_dir_path`, the settings directory (the application value replaces
+/// the suite value and is resolved against the manifest directory when
+/// relative), effective log level (application over suite), environment
+/// additions, CPU set, argv, and run identity. `instance_dir` is the control directory owned by the
+/// suite supervisor and stays fixed across attempts.
 ///
 /// @param manifest Suite manifest supplying shared roots and defaults.
 /// @param spec Application entry for this attempt.
@@ -58,7 +58,8 @@ struct SuiteLaunchPlan {
 ///       artifact directory".
 /// @note Spec `exec/app-suite`, requirement "Effective log level applies to
 ///       each application".
-/// @note Spec `exec/app-suite`, scenario "Application global path replaces the suite path".
+/// @note Spec `exec/app-suite`, scenario "Application directory replaces the
+///       suite directory".
 [[nodiscard]] SuiteLaunchPlan resolve_suite_launch(const SuiteManifest& manifest,
                                                    const AppSpec& spec,
                                                    const StateDependentStartupConfig& config,

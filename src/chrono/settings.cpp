@@ -42,7 +42,7 @@ using nexigen::core::settings_io::read_text_file;
 
 std::string Settings::to_string() const {
     return nexigen::core::settings_io::format_settings_summary(
-        global_loaded, local_loaded, nexigen::chrono::to_string(options), "none", diagnostics);
+        loaded, nexigen::chrono::to_string(options), "none", diagnostics);
 }
 
 namespace {
@@ -137,12 +137,8 @@ constexpr io::ReadField<Settings> document_fields[] = {
 };
 
 // --- write hooks: the to_json slots, same table pattern (design D4). -------
-void write_global_loaded(nlohmann::json& object, const char* key, const Settings& settings) {
-    object[key] = settings.global_loaded;
-}
-
-void write_local_loaded(nlohmann::json& object, const char* key, const Settings& settings) {
-    object[key] = settings.local_loaded;
+void write_loaded(nlohmann::json& object, const char* key, const Settings& settings) {
+    object[key] = settings.loaded;
 }
 
 void write_collect_interval(nlohmann::json& object, const char* key, const Settings& settings) {
@@ -174,8 +170,7 @@ void write_holdover(nlohmann::json& object, const char* key, const Settings& set
 }
 
 constexpr io::WriteField<Settings> json_fields[] = {
-    {"global_loaded", &write_global_loaded},
-    {"local_loaded", &write_local_loaded},
+    {"loaded", &write_loaded},
     {"collect_interval_ns", &write_collect_interval},
     {"worker_thread", &write_worker_thread},
     {"kind", &write_kind},
@@ -234,8 +229,8 @@ void apply_environment(Settings& out) {
 
 } // namespace
 
-core::Status load_chrono_settings(const core::SettingsPaths& paths, Settings& out) noexcept {
-    return core::settings_io::load_settings_document(paths, out, &merge_document,
+core::Status load_chrono_settings(const core::SettingsPath& path, Settings& out) noexcept {
+    return core::settings_io::load_settings_document(path, out, &merge_document,
                                                      &apply_environment);
 }
 

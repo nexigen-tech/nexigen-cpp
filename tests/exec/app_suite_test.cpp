@@ -327,8 +327,7 @@ void test_enums_and_serialization() {
     first_config(spec).restart_attempts = 3;
     first_config(spec).restart_delay_s = 4;
     spec.log_level = core::LogLevel::Warning;
-    spec.global_settings_path = "/etc/nexigen";
-    spec.local_settings_path = "local";
+    spec.settings_path = "/etc/nexigen";
     spec.type = exec::ProcessType::Oneshot;
     nlohmann::json spec_json;
     exec::to_json(spec_json, spec);
@@ -349,7 +348,7 @@ void test_enums_and_serialization() {
     manifest.suite_id = "s";
     manifest.run_dir = "/runs";
     manifest.artifacts_path = "/artifacts";
-    manifest.global_settings_path = "/etc/nexigen";
+    manifest.settings_path = "/etc/nexigen";
     manifest.log_level = core::LogLevel::Debug;
     manifest.suite_restart_attempts = 2;
     manifest.suite_restart_delay_s = 3;
@@ -410,8 +409,7 @@ void test_enums_and_serialization() {
                               {"impact_on_app_suite_operability", 7},
                               {"idle_timeout_s", "x"},
                               {"log_level", 8},
-                              {"global_settings_path", 9},
-                              {"local_settings_path", 10}};
+                              {"settings_path", 9}};
     exec::from_json(wrong_spec, hostile);
     NX_CHECK(hostile.app == "app");
     NX_CHECK(first_config(hostile).args.size() == 2);
@@ -448,7 +446,7 @@ void test_enums_and_serialization() {
     metadata.suite_id = "s";
     metadata.run_id = "r";
     metadata.run_dir = "/runs";
-    metadata.global_settings_path = "/etc/nexigen";
+    metadata.settings_path = "/etc/nexigen";
     metadata.artifacts_path = "/artifacts";
     metadata.pid = 42;
     metadata.start_time_rfc3339 = "2026-11-01T00:00:00.000000000Z";
@@ -519,7 +517,7 @@ void test_enums_and_serialization() {
                                   {"suite_id", 1},
                                   {"run_id", 2},
                                   {"run_dir", 3},
-                                  {"global_settings_path", 4},
+                                  {"settings_path", 4},
                                   {"artifacts_path", 5},
                                   {"log_level", 6},
                                   {"suite_restart_attempts", "x"},
@@ -534,7 +532,7 @@ void test_enums_and_serialization() {
     nlohmann::json wrong_metadata{{"suite_id", 1},
                                   {"run_id", 2},
                                   {"run_dir", 3},
-                                  {"global_settings_path", 4},
+                                  {"settings_path", 4},
                                   {"artifacts_path", 5},
                                   {"pid", "x"},
                                   {"start_time_rfc3339", 6},
@@ -626,11 +624,11 @@ void test_manifest_validation() {
     NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
 
     bad = manifest;
-    bad.apps.front().local_settings_path = "/absolute";
+    bad.apps.front().settings_path = "/absolute/../escape";
     NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
 
     bad = manifest;
-    bad.apps.front().local_settings_path = "../escape";
+    bad.apps.front().settings_path = "../escape";
     NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
 
     bad = manifest;
@@ -661,7 +659,7 @@ void test_manifest_validation() {
     NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
 
     bad = manifest;
-    bad.global_settings_path = "relative";
+    bad.settings_path = "relative";
     NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
 
     bad = manifest;
@@ -717,7 +715,7 @@ void test_manifest_validation() {
     NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
 
     bad = manifest;
-    bad.apps.front().global_settings_path = "relative";
+    bad.apps.front().settings_path = "/absolute/../escape";
     NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
 
     bad = manifest;
@@ -737,7 +735,7 @@ void test_manifest_validation() {
     NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
 
     bad = manifest;
-    bad.global_settings_path = std::string("/tmp/\0bad", 9);
+    bad.settings_path = std::string("/tmp/\0bad", 9);
     NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
 
     bad = manifest;
@@ -917,7 +915,7 @@ void test_manifest_validation() {
     document["apps"][0]["log_level"] = "chatty";
     NX_CHECK(rejected(document));
     exec::to_json(document, manifest);
-    document["global_settings_path"] = "relative";
+    document["settings_path"] = "relative";
     NX_CHECK(rejected(document));
 
     // Focused json_enum_fields_valid rejection paths for the decomposed helpers.
@@ -1338,7 +1336,7 @@ void test_suite_edge_paths() {
     }
     exec::SuiteManifest bad_log = base_manifest(log_root, log_artifacts);
     bad_log.suite_id = "bad_log";
-    bad_log.global_settings_path = log_settings;
+    bad_log.settings_path = log_settings;
     exec::AppSpec bad_log_app =
         app_spec("alpha", "1", "/bin/true", exec::ImpactOnAppSuiteOperability::Degrade);
     bad_log_app.type = exec::ProcessType::Oneshot;
@@ -1500,20 +1498,20 @@ void test_settings_precedence() {
     }
 
     exec::SuiteManifest manifest = base_manifest(root, artifacts);
-    manifest.global_settings_path = global;
+    manifest.settings_path = global;
     exec::AppSpec inherited =
         app_spec("inherited", "1", "/bin/sh", exec::ImpactOnAppSuiteOperability::Not_impact);
     first_config(inherited).args = {"-c", "exec sleep 60"};
-    inherited.local_settings_path = "local";
+    inherited.settings_path = "local";
     exec::AppSpec overridden =
         app_spec("overridden", "1", "/bin/sh", exec::ImpactOnAppSuiteOperability::Not_impact);
     first_config(overridden).args = {"-c", "exec sleep 60"};
-    overridden.local_settings_path = "local";
+    overridden.settings_path = "local";
     overridden.log_level = core::LogLevel::Error;
     exec::AppSpec replaced =
         app_spec("replaced", "1", "/bin/sh", exec::ImpactOnAppSuiteOperability::Not_impact);
     first_config(replaced).args = {"-c", "exec sleep 60"};
-    replaced.global_settings_path = app_global;
+    replaced.settings_path = app_global;
     manifest.apps.push_back(inherited);
     manifest.apps.push_back(overridden);
     manifest.apps.push_back(replaced);
@@ -2496,6 +2494,33 @@ void test_time_base_retry_hold() {
 
 } // namespace
 
+void test_launch_settings_path_resolution() {
+    const std::string root = unique_dir("launch_settings");
+    const std::string artifacts = unique_dir("launch_settings_artifacts");
+    exec::SuiteManifest manifest = base_manifest(root, artifacts);
+    manifest.settings_path = "/etc/nexigen";
+
+    exec::AppSpec relative =
+        app_spec("app", "1", "/bin/sh", exec::ImpactOnAppSuiteOperability::Not_impact);
+    relative.settings_path = "config/plant";
+    exec::StateDependentStartupConfig config{};
+    const exec::detail::SuiteLaunchPlan relative_plan =
+        exec::detail::resolve_suite_launch(manifest, relative, config, 1, root + "/instance");
+    NX_CHECK(relative_plan.options.settings_dir == root + "/config/plant");
+
+    exec::AppSpec absolute = relative;
+    absolute.settings_path = "/opt/plant";
+    const exec::detail::SuiteLaunchPlan absolute_plan =
+        exec::detail::resolve_suite_launch(manifest, absolute, config, 1, root + "/instance");
+    NX_CHECK(absolute_plan.options.settings_dir == "/opt/plant");
+
+    exec::AppSpec inherit = relative;
+    inherit.settings_path.clear();
+    const exec::detail::SuiteLaunchPlan inherit_plan =
+        exec::detail::resolve_suite_launch(manifest, inherit, config, 1, root + "/instance");
+    NX_CHECK(inherit_plan.options.settings_dir == "/etc/nexigen");
+}
+
 void test_time_base_gate() {
     const std::string name = "/nexigen-tb-gate-" + std::to_string(static_cast<long>(::getpid()));
     auto created = nexigen::chrono::detail::TimeBaseSegment::create(name, 1U);
@@ -2569,6 +2594,7 @@ int main() {
     run_suite("relative_manifest", test_relative_manifest_path);
     run_suite("env_affinity_level", test_env_affinity_and_log_level);
     run_suite("settings_precedence", test_settings_precedence);
+    run_suite("launch_settings_resolution", test_launch_settings_path_resolution);
     run_suite("not_impact_retries", test_not_impact_retries_new_attempts);
     run_suite("failure_restarts_suite", test_failure_impact_restarts_suite);
     run_suite("clean_exit_is_final", test_clean_exit_is_final);

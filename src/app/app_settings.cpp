@@ -29,14 +29,10 @@ std::string Settings::to_string() const {
 }
 
 void to_json(nlohmann::json& j, const AppSettingsPaths& paths) {
-    j = nlohmann::json{{"logging", nlohmann::json{{"global_file", paths.logging.global_file},
-                                                  {"local_file", paths.logging.local_file}}},
-                       {"metrics", nlohmann::json{{"global_file", paths.metrics.global_file},
-                                                  {"local_file", paths.metrics.local_file}}},
-                       {"tracing", nlohmann::json{{"global_file", paths.tracing.global_file},
-                                                  {"local_file", paths.tracing.local_file}}},
-                       {"chrono", nlohmann::json{{"global_file", paths.chrono.global_file},
-                                                 {"local_file", paths.chrono.local_file}}}};
+    j = nlohmann::json{{"logging", paths.logging},
+                       {"metrics", paths.metrics},
+                       {"tracing", paths.tracing},
+                       {"chrono", paths.chrono}};
 }
 
 void to_json(nlohmann::json& j, const Settings& settings) {

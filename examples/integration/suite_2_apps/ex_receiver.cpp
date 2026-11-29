@@ -254,8 +254,7 @@ bool has_directory_option(std::span<const std::string_view> args) {
         if (token == "--") {
             break;
         }
-        if (token.starts_with("-gs") || token.starts_with("--global-settings") ||
-            token.starts_with("-ls") || token.starts_with("--local-settings")) {
+        if (token.starts_with("-s") || token.starts_with("--settings")) {
             return true;
         }
     }
@@ -279,7 +278,7 @@ std::optional<int> prepare_command_line(int argc, char* argv[], std::vector<std:
         if (!prepare_standalone()) {
             return 1;
         }
-        args.emplace_back("--local-settings");
+        args.emplace_back("--settings");
         args.emplace_back(kStandaloneSettingsDir);
     }
     const app::CommandLineResult parsed =

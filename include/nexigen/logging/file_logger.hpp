@@ -146,7 +146,7 @@ public:
         return this->start_worker(cfg.worker_thread, settings);
     }
 
-    /// @brief Initialize from merged global/local settings.
+    /// @brief Initialize from the merged settings file and environment.
     ///
     /// Runs the explicit capacity check, maps every supported option into a
     /// temporary `FileLoggerConfig` and delegates to the config overload. String

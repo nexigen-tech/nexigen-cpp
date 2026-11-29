@@ -65,7 +65,7 @@ resolve_logger_thread(const core::ThreadSpec& requested,
     core::ThreadSpec resolved =
         has_thread_request(requested)
             ? requested
-            : (settings.global_loaded ? settings.options.worker_thread : core::ThreadSpec{});
+            : (settings.loaded ? settings.options.worker_thread : core::ThreadSpec{});
     const core::Status valid = resolved.validate();
     if (!valid) {
         if (resolved.apply_mode() == core::ThreadApplyMode::Required) {
@@ -108,8 +108,8 @@ void stop_logger(LoggingState& current) noexcept {
     config.worker_thread = current.logger_thread;
     config.rotation.kind = logging::RotationSchedule::None;
     config.max_file_size_bytes =
-        current.settings.global_loaded ? current.settings.options.max_file_size_bytes : 0;
-    if (current.settings.global_loaded) {
+        current.settings.loaded ? current.settings.options.max_file_size_bytes : 0;
+    if (current.settings.loaded) {
         const auto per_second =
             current.settings.options.spam_protection.max_messages_per_sec_per_shard;
         if (per_second != 0) {
@@ -137,15 +137,14 @@ void stop_logger(LoggingState& current) noexcept {
 
 } // namespace
 
-core::Status load_execution_manager_logging_settings(std::string_view global_settings_path,
+core::Status load_execution_manager_logging_settings(std::string_view settings_path,
                                                      logging::Settings& out) noexcept {
     out = logging::Settings{};
-    if (global_settings_path.empty()) {
+    if (settings_path.empty()) {
         return {};
     }
-    core::SettingsPaths paths{};
-    paths.global_file = std::string(global_settings_path) + "/logging.json";
-    return logging::load_logging_settings(paths, out);
+    const core::SettingsPath path{std::string(settings_path) + "/logging.json"};
+    return logging::load_logging_settings(path, out);
 }
 
 core::Status init_execution_manager_logging(std::string_view primary_dir,

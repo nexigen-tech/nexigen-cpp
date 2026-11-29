@@ -315,8 +315,7 @@ inline int fail_status(std::string_view tag, std::string_view action, const Resu
         if (token == "--") {
             break;
         }
-        if (token.starts_with("-gs") || token.starts_with("--global-settings") ||
-            token.starts_with("-ls") || token.starts_with("--local-settings")) {
+        if (token.starts_with("-s") || token.starts_with("--settings")) {
             return true;
         }
     }
@@ -354,7 +353,7 @@ inline int fail_status(std::string_view tag, std::string_view action, const Resu
         if (!prepare_standalone(tag)) {
             return 1;
         }
-        args.emplace_back("--local-settings");
+        args.emplace_back("--settings");
         args.emplace_back(k_standalone_settings_dir);
     }
     const app::CommandLineResult parsed =

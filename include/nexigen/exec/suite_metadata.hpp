@@ -32,7 +32,7 @@ struct SuiteMetadata {
     std::string execution_manager_name{}; ///< EM identity for its own telemetry.
     std::string run_id{};                 ///< Run id shared by all applications.
     std::string run_dir{};                ///< Absolute run directory.
-    std::string global_settings_path{};   ///< Absolute suite settings directory or empty.
+    std::string settings_path{};          ///< Absolute suite settings directory or empty.
     std::string artifacts_path{};         ///< Absolute artifact root.
     std::int32_t pid{0};                  ///< Suite supervisor pid.
     std::string start_time_rfc3339{};     ///< UTC start instant, ISO-8601.

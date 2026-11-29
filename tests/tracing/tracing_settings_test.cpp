@@ -5,23 +5,19 @@
 namespace {
 
 void test_tracing_worker_thread_settings() {
-    char global_path[256];
-    char local_path[256];
-    std::snprintf(global_path, sizeof global_path, "/tmp/opencode/tracing-worker-global-%d.json",
-                  ::getpid());
-    std::snprintf(local_path, sizeof local_path, "/tmp/opencode/tracing-worker-local-%d.json",
-                  ::getpid());
-    auto write = [](const char* path, std::string_view text) {
-        std::ofstream file(path, std::ios::binary | std::ios::trunc);
+    char path[256];
+    std::snprintf(path, sizeof path, "/tmp/opencode/tracing-worker-%d.json", ::getpid());
+    auto write = [](const char* target, std::string_view text) {
+        std::ofstream file(target, std::ios::binary | std::ios::trunc);
         file << text;
         NX_CHECK(file.good());
     };
-    write(global_path, R"({"core_mask":5,"worker_thread":{"name":"trace-worker",)"
-                       R"("policy":"rr","priority":40,"mode":"required"}})");
-    write(local_path, R"({"worker_thread":{"cpus":[64,65]}})");
+    write(path, R"({"core_mask":5,"worker_thread":{"name":"trace-worker",)"
+                R"("policy":"rr","priority":40,"mode":"required","cpus":[64,65]}})");
 
     tracing::Settings merged{};
-    NX_CHECK(load_tracing_settings({global_path, local_path}, merged).has_value());
+    NX_CHECK(load_tracing_settings(core::SettingsPath{path}, merged).has_value());
+    NX_CHECK(merged.loaded);
     NX_CHECK(merged.options.worker_thread.name() == "trace-worker");
     NX_CHECK(merged.options.worker_thread.policy() == core::SchedulingPolicy::RR);
     NX_CHECK(merged.options.worker_thread.priority() == 40);
@@ -30,13 +26,15 @@ void test_tracing_worker_thread_settings() {
     NX_CHECK(merged.options.worker_thread.cpus().contains(65U));
     NX_CHECK(merged.options.worker_thread.cpus().count() == 2U);
 
-    write(local_path, R"({"worker_thread":{"cpus":[]}})");
-    NX_CHECK(load_tracing_settings({global_path, local_path}, merged).has_value());
+    // Explicitly empty canonical CPUs clear the legacy pin.
+    write(path, R"({"core_mask":5,"worker_thread":{"cpus":[]}})");
+    NX_CHECK(load_tracing_settings(core::SettingsPath{path}, merged).has_value());
     NX_CHECK(merged.options.worker_thread.cpus().empty());
-    NX_CHECK(merged.options.worker_thread.name() == "trace-worker");
 
     NX_CHECK(::setenv("NEXIGEN_TRACING_CORE_MASK", "3", 1) == 0);
-    NX_CHECK(load_tracing_settings({global_path, local_path}, merged).has_value());
+    write(path, R"({"worker_thread":{"name":"trace-worker","policy":"rr",)"
+                R"("priority":40,"mode":"required"}})");
+    NX_CHECK(load_tracing_settings(core::SettingsPath{path}, merged).has_value());
     NX_CHECK(merged.options.worker_thread.cpus() == core::CpuSet::from_core_mask(3));
     NX_CHECK(merged.options.worker_thread.name() == "trace-worker");
     NX_CHECK(::unsetenv("NEXIGEN_TRACING_CORE_MASK") == 0);
@@ -47,13 +45,12 @@ void test_tracing_worker_thread_settings() {
     NX_CHECK(!json.contains("core_mask"));
     NX_CHECK(json["worker_thread"]["name"] == "trace-worker");
 
-    write(local_path, R"({"worker_thread":{"cpus":[64,64]}})");
-    NX_CHECK(!load_tracing_settings({global_path, local_path}, merged).has_value());
-    write(local_path, R"({"worker_thread":{"policy":"fifo","priority":0}})");
-    NX_CHECK(!load_tracing_settings({global_path, local_path}, merged).has_value());
+    write(path, R"({"worker_thread":{"cpus":[64,64]}})");
+    NX_CHECK(!load_tracing_settings(core::SettingsPath{path}, merged).has_value());
+    write(path, R"({"worker_thread":{"policy":"fifo","priority":0}})");
+    NX_CHECK(!load_tracing_settings(core::SettingsPath{path}, merged).has_value());
 
-    static_cast<void>(std::remove(global_path));
-    static_cast<void>(std::remove(local_path));
+    static_cast<void>(std::remove(path));
 }
 
 #if defined(NEXIGEN_ENABLE_FAULT_INJECTION)

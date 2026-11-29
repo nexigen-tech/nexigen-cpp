@@ -651,12 +651,12 @@ struct has_from_json<
 
 static_assert(!has_from_json<metrics::Settings>::value);
 static_assert(!has_from_json<tracing::Settings>::value);
-static_assert(!has_from_json<app::AppSettingsPaths>::value);
+static_assert(has_from_json<app::AppSettingsPaths>::value);
 static_assert(!has_from_json<app::Settings>::value);
 static_assert(has_from_json<app::CommandLineOptions>::value);
 static_assert(has_from_json<app::CommandLineDiagnostic>::value);
 static_assert(has_from_json<app::CommandLineError>::value);
-static_assert(has_from_json<core::SettingsPaths>::value);
+static_assert(has_from_json<core::SettingsPath>::value);
 
 // Design D9: the sink member does not turn settings into a polymorphic or
 // move-only type; they stay ordinary copyable/movable value types.

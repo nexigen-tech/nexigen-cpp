@@ -135,7 +135,7 @@ void test_reinit() {
     remove_tree(second);
 }
 
-void test_global_settings_loader() {
+void test_settings_loader() {
     const std::string directory = unique_dir("settings");
     std::error_code error;
     std::filesystem::create_directories(directory, error);
@@ -146,7 +146,7 @@ void test_global_settings_loader() {
     }
     logging::Settings settings{};
     NX_CHECK(exec::load_execution_manager_logging_settings(directory, settings).has_value());
-    NX_CHECK(settings.global_loaded);
+    NX_CHECK(settings.loaded);
     NX_CHECK(settings.options.initial_log_level == core::LogLevel::Debug);
     NX_CHECK(settings.options.worker_thread.cpus().count() == 1U);
     NX_CHECK(settings.options.max_file_size_bytes == 4096ULL);
@@ -160,7 +160,7 @@ void test_global_settings_loader() {
 
     logging::Settings absent{};
     NX_CHECK(exec::load_execution_manager_logging_settings("", absent).has_value());
-    NX_CHECK(!absent.global_loaded);
+    NX_CHECK(!absent.loaded);
     remove_tree(directory);
 }
 
@@ -257,7 +257,7 @@ void test_inactive_and_invalid_config() {
 
     const std::string directory = unique_dir("invalid_config");
     logging::Settings settings{};
-    settings.global_loaded = true;
+    settings.loaded = true;
     settings.options.worker_thread = core::ThreadSpec{};
     NX_CHECK(exec::init_execution_manager_logging(directory, settings, core::LogLevel::Info)
                  .has_value());
@@ -341,7 +341,7 @@ void test_thread_spec_report_diagnostics() {
 int main() {
     run_suite("init_level_file", test_init_level_and_file);
     run_suite("reinit", test_reinit);
-    run_suite("global_settings", test_global_settings_loader);
+    run_suite("settings_loader", test_settings_loader);
     run_suite("fallback_directory", test_fallback_directory);
     run_suite("affinity_logger_mask", test_affinity_and_logger_mask);
     run_suite("state_write_warning", test_state_write_warning);

@@ -97,7 +97,7 @@ SuiteMetadata build_suite_metadata(const SuiteManifest& manifest, std::int32_t p
     metadata.execution_manager_name = manifest.execution_manager_name;
     metadata.run_id = manifest.run_id;
     metadata.run_dir = manifest.run_dir;
-    metadata.global_settings_path = manifest.global_settings_path;
+    metadata.settings_path = manifest.settings_path;
     metadata.artifacts_path = manifest.artifacts_path;
     metadata.pid = pid;
     metadata.start_time_rfc3339 = utc_now_rfc3339();

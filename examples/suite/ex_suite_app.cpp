@@ -57,8 +57,8 @@ constexpr AccessPolicy kReadable = AccessPolicy::Readable;
 constexpr ResetPolicy kResetOnRead = ResetPolicy::ResetOnRead;
 
 // Standalone (non-suite) defaults, used by the CTest smoke run: the app
-// prepares its own settings and output directories when no --global-settings
-// or --local-settings directory is supplied on the command line.
+// prepares its own settings and output directories when no --settings
+// directory is supplied on the command line.
 constexpr std::string_view kStandaloneSettingsDir = "./nexigen-suite-demo-settings";
 constexpr std::string_view kStandaloneOutputDir = "./nexigen-suite-demo-output";
 
@@ -312,8 +312,7 @@ bool has_directory_option(std::span<const std::string_view> args) {
         if (token == "--") {
             break;
         }
-        if (token.starts_with("-gs") || token.starts_with("--global-settings") ||
-            token.starts_with("-ls") || token.starts_with("--local-settings")) {
+        if (token.starts_with("-s") || token.starts_with("--settings")) {
             return true;
         }
     }
@@ -346,7 +345,7 @@ std::optional<int> prepare_command_line(int argc, char* argv[], std::vector<std:
         if (!prepare_standalone_directories() || !prepare_standalone_settings()) {
             return 1;
         }
-        args.emplace_back("--local-settings");
+        args.emplace_back("--settings");
         args.emplace_back(kStandaloneSettingsDir);
     }
 

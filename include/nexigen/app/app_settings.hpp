@@ -88,7 +88,7 @@ void to_json(nlohmann::json& j, const Settings& settings);
 /// Delegates to the four subsystem loaders and always populates `out`
 /// best-effort, so a partially bad file still yields usable settings.
 ///
-/// @param paths The four explicit global/local source pairs.
+/// @param paths The four explicit subsystem settings locations.
 /// @param out Destination aggregate, usable after the call.
 /// @return `SystemError` when a supplied file could not be read; otherwise
 ///         `InvalidArgument` when any diagnostic exists; otherwise OK.

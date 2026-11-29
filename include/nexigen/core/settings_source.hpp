@@ -14,15 +14,13 @@ namespace nexigen::core {
 
 /// @brief Which merge layer produced a value or a diagnostic.
 ///
-/// Global and local name the two explicit JSON files, Environment an override
-/// variable, and Computed a derived check such as a capacity limit. Cold path
-/// only.
+/// Local names the single settings file, Environment an override variable, and
+/// Computed a derived check such as a capacity limit. Cold path only.
 ///
 /// @note Spec `core/settings-vocabulary`, requirement "Settings source
 ///       enumerates the merge layers".
 enum class SettingsSource : std::uint8_t {
-    Global,      ///< Global JSON file.
-    Local,       ///< Local JSON file.
+    Local,       ///< Settings JSON file.
     Environment, ///< Environment override.
     Computed,    ///< Derived check (capacity limits).
 };
@@ -38,8 +36,7 @@ template <> struct EnumTraits<SettingsSource> {
         std::string_view name; ///< Canonical lowercase wire name.
     };
     /// @brief Name table covering every enumerator in declaration order.
-    static constexpr std::array<Entry, 4> entries{{
-        {SettingsSource::Global, "global"},
+    static constexpr std::array<Entry, 3> entries{{
         {SettingsSource::Local, "local"},
         {SettingsSource::Environment, "environment"},
         {SettingsSource::Computed, "computed"},

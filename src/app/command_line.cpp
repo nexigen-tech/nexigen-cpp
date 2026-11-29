@@ -22,7 +22,7 @@
 namespace nexigen::app {
 namespace {
 
-enum class ValueKind : std::uint8_t { Global, Local, Log_level, App_name, App_id };
+enum class ValueKind : std::uint8_t { Settings, Log_level, App_name, App_id };
 
 struct OptionSpec {
     std::string_view long_name;
@@ -32,20 +32,19 @@ struct OptionSpec {
 
 // The registered short names are mutually non-prefixing, so declaration order is unambiguous.
 constexpr OptionSpec kOptions[] = {
-    {"--global-settings", "-gs", ValueKind::Global}, {"--local-settings", "-ls", ValueKind::Local},
-    {"--log-level", "-lgl", ValueKind::Log_level},   {"--app-name", "-an", ValueKind::App_name},
+    {"--settings", "-s", ValueKind::Settings},
+    {"--log-level", "-lgl", ValueKind::Log_level},
+    {"--app-name", "-an", ValueKind::App_name},
     {"--app-id", "-ai", ValueKind::App_id},
 };
 
 struct Collected {
-    std::string global_settings_dir{};
-    std::string local_settings_dir{};
+    std::string settings_dir{};
     std::string log_level{};
     std::string app_name{};
     std::string app_id{};
     bool app_id_supplied{false};
-    bool global_supplied{false};
-    bool local_supplied{false};
+    bool settings_supplied{false};
     bool log_level_supplied{false};
 };
 
@@ -60,13 +59,9 @@ void add_diagnostic(std::vector<CommandLineDiagnostic>& diagnostics, std::string
 
 void store_value(Collected& collected, ValueKind kind, std::string_view value) {
     switch (kind) {
-        case ValueKind::Global:
-            collected.global_settings_dir = value;
-            collected.global_supplied = true;
-            break;
-        case ValueKind::Local:
-            collected.local_settings_dir = value;
-            collected.local_supplied = true;
+        case ValueKind::Settings:
+            collected.settings_dir = value;
+            collected.settings_supplied = true;
             break;
         case ValueKind::Log_level:
             collected.log_level = value;
@@ -148,25 +143,8 @@ void parse_short(std::string_view token, std::span<const std::string_view> args,
                                              std::vector<CommandLineDiagnostic>&& diagnostics) {
     CommandLineOptions options{};
 
-    if (!collected.global_supplied && !collected.local_supplied) {
-        add_diagnostic(diagnostics, "--global-settings/--local-settings",
-                       "at least one settings directory is required");
-    }
-    if (collected.global_supplied) {
-        if (collected.global_settings_dir.empty()) {
-            add_diagnostic(diagnostics, "--global-settings",
-                           "expected a non-empty absolute directory path");
-        } else if (collected.global_settings_dir.front() != '/') {
-            add_diagnostic(diagnostics, "--global-settings", "expected an absolute directory path");
-        }
-    }
-    if (collected.local_supplied) {
-        if (collected.local_settings_dir.empty()) {
-            add_diagnostic(diagnostics, "--local-settings",
-                           "expected a non-empty relative directory path");
-        } else if (collected.local_settings_dir.front() == '/') {
-            add_diagnostic(diagnostics, "--local-settings", "expected a relative directory path");
-        }
+    if (collected.settings_supplied && collected.settings_dir.empty()) {
+        add_diagnostic(diagnostics, "--settings", "expected a non-empty directory path");
     }
     if (collected.log_level_supplied) {
         core::LogLevel level = core::LogLevel::Info;
@@ -189,8 +167,7 @@ void parse_short(std::string_view token, std::span<const std::string_view> args,
             CommandLineError{core::ErrorCode::InvalidArgument, std::move(diagnostics)});
     }
 
-    options.global_settings_dir = std::move(collected.global_settings_dir);
-    options.local_settings_dir = std::move(collected.local_settings_dir);
+    options.settings_dir = std::move(collected.settings_dir);
     options.app_name = std::move(collected.app_name);
     options.app_id = std::move(collected.app_id);
     return options;
@@ -210,15 +187,14 @@ void parse_short(std::string_view token, std::span<const std::string_view> args,
 
 constexpr std::string_view kUsage =
     "Usage: <program> [options]\n"
-    "  -gs, --global-settings <absolute-dir>  global settings directory\n"
-    "  -ls, --local-settings <relative-dir>   local settings directory\n"
+    "  -s, --settings <dir>                  settings directory (absolute or relative)\n"
     "  -lgl, --log-level <level>              verbose|debug|info|warning|error|fatal|off\n"
     "  -an, --app-name <name>                application name for telemetry\n"
     "  -ai, --app-id <id>                    1..16 chars from A-Z, a-z, 0-9, _ or -\n"
     "  -h, --help                             show this help\n"
     "Value forms: --name value, --name=value, -name value, -namevalue, -name=value.\n"
     "Use -- to end option parsing; positional arguments are rejected.\n"
-    "At least one of --global-settings or --local-settings is required.\n"
+    "The settings directory is optional; without it defaults and NEXIGEN_* overrides apply.\n"
     "Each directory may contain logging.json, metrics.json, tracing.json and chrono.json.\n";
 
 } // namespace
@@ -232,8 +208,7 @@ std::string CommandLineOptions::to_string() const {
     if (log_level.has_value()) {
         level = std::string(core::to_string(*log_level));
     }
-    return "CommandLineOptions(global_settings_dir=\"" + global_settings_dir +
-           "\", local_settings_dir=\"" + local_settings_dir + "\", app_name=\"" + app_name +
+    return "CommandLineOptions(settings_dir=\"" + settings_dir + "\", app_name=\"" + app_name +
            "\", app_id=\"" + app_id + "\", log_level=" + level +
            ", help=" + std::string(help ? "true" : "false") + ")";
 }
@@ -282,8 +257,7 @@ void to_json(nlohmann::json& j, const CommandLineOptions& options) {
     if (options.log_level.has_value()) {
         level = std::string(core::to_string(*options.log_level));
     }
-    j = nlohmann::json{{"global_settings_dir", options.global_settings_dir},
-                       {"local_settings_dir", options.local_settings_dir},
+    j = nlohmann::json{{"settings_dir", options.settings_dir},
                        {"app_name", options.app_name},
                        {"app_id", options.app_id},
                        {"log_level", std::move(level)},
@@ -356,8 +330,7 @@ void from_json(const nlohmann::json& j, CommandLineOptions& options) noexcept {
     CommandLineOptions parsed{};
     parsed.log_level = core::LogLevel::Info;
     const bool strings_ok =
-        core::detail::read_string_optional(j, "global_settings_dir", parsed.global_settings_dir) &&
-        core::detail::read_string_optional(j, "local_settings_dir", parsed.local_settings_dir) &&
+        core::detail::read_string_optional(j, "settings_dir", parsed.settings_dir) &&
         core::detail::read_string_optional(j, "app_name", parsed.app_name) &&
         read_optional_app_id(j, parsed.app_id);
     if (!strings_ok) {
@@ -485,14 +458,10 @@ CommandLineResult parse_command_line(std::span<const std::string_view> args) noe
 
 AppSettingsPaths make_app_settings_paths(const CommandLineOptions& options) noexcept {
     AppSettingsPaths paths{};
-    paths.logging.global_file = join_path(options.global_settings_dir, "logging.json");
-    paths.logging.local_file = join_path(options.local_settings_dir, "logging.json");
-    paths.metrics.global_file = join_path(options.global_settings_dir, "metrics.json");
-    paths.metrics.local_file = join_path(options.local_settings_dir, "metrics.json");
-    paths.tracing.global_file = join_path(options.global_settings_dir, "tracing.json");
-    paths.tracing.local_file = join_path(options.local_settings_dir, "tracing.json");
-    paths.chrono.global_file = join_path(options.global_settings_dir, "chrono.json");
-    paths.chrono.local_file = join_path(options.local_settings_dir, "chrono.json");
+    paths.logging.file = join_path(options.settings_dir, "logging.json");
+    paths.metrics.file = join_path(options.settings_dir, "metrics.json");
+    paths.tracing.file = join_path(options.settings_dir, "tracing.json");
+    paths.chrono.file = join_path(options.settings_dir, "chrono.json");
     return paths;
 }
 
@@ -509,9 +478,6 @@ void apply_to(const CommandLineOptions& options, Settings& settings) noexcept {
 }
 
 core::Status load_app_settings(const CommandLineOptions& options, Settings& out) noexcept {
-    if (options.global_settings_dir.empty() && options.local_settings_dir.empty()) {
-        return std::unexpected(core::ErrorCode::InvalidArgument);
-    }
     const AppSettingsPaths paths = make_app_settings_paths(options);
     const core::Status status = nexigen::app::load_app_settings(paths, out);
     apply_to(options, out);

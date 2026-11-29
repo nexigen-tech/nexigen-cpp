@@ -526,7 +526,7 @@ sequenceDiagram
   `log_service_options()` отдаёт их как `com::PublishSubscribeOptions`.
   Первый участник фиксирует форму; демон, рекордер, вьюер и каждый
   `Iceoryx2Logger` обязаны использовать один и тот же набор.
-- `logging_settings` — загрузка global/local JSON и `NEXIGEN_LOG_*`
+- `logging_settings` — загрузка единственного settings-JSON и `NEXIGEN_LOG_*`
   окружения с best-effort диагностикой.
 
 **Зависимости.** `core`, `chrono`; `Iceoryx2Logger` доступен только через
@@ -621,7 +621,7 @@ sequenceDiagram
   `CommandLineError`, `CommandLineDiagnostic` — холодный парсер аргументов
   (`-h/--help` короткозамыкает разбор).
 - `app::Settings` (`app_settings`), `AppSettingsPaths` — слияние
-  global/local JSON.
+  единственного settings-JSON на подсистему и env-переопределений.
 - `RunIdentity`, `telemetry_layout` (load/validate/resolve), `TelemetryPaths` —
   идентичность запуска из `NEXIGEN_*` окружения и пути трёх JSONL-потоков
   (metrics, traces, chrono).

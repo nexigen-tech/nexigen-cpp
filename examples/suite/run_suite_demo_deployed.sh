@@ -60,14 +60,14 @@ manifest="${root_dir}/suite.json"
 rm -rf -- "${output_dir}"
 mkdir -p "${run_dir}" "${artifacts_path}"
 
-# --- generate the manifest (local_settings_path is relative to suite.json) ---
+# --- generate the manifest (settings_path is relative to suite.json) ---
 cat > "${manifest}" <<EOF
 {
   "version": 1,
   "suite_id": "${suite_id}",
   "run_id": "run-demo",
   "run_dir": "${run_dir}",
-  "global_settings_path": "${global_settings}",
+  "settings_path": "${global_settings}",
   "artifacts_path": "${artifacts_path}",
   "log_level": "info",
   "suite_restart_attempts": ${suite_restart_attempts},
@@ -85,7 +85,7 @@ cat > "${manifest}" <<EOF
       "startup_configs": [
         {
           "state": "Running",
-          "args": ["--global-settings", "${run_dir}/worker/1/settings"],
+          "args": ["--settings", "${run_dir}/worker/1/settings"],
           "env": {"NEXIGEN_DEMO_ROLE": "worker", "NEXIGEN_DEMO_RUN_FOREVER": "1"}
         }
       ],
@@ -99,13 +99,12 @@ cat > "${manifest}" <<EOF
       "startup_configs": [
         {
           "state": "Running",
-          "args": ["--global-settings", "${run_dir}/degrade/1/settings"],
+          "args": ["--settings", "${run_dir}/degrade/1/settings"],
           "env": {"NEXIGEN_DEMO_ROLE": "degrade", "NEXIGEN_DEMO_EXIT_AFTER_S": "${degrade_exit_s}"},
           "restart_attempts": ${restart_attempts},
           "restart_delay_s": ${restart_delay_s}
         }
       ],
-      "local_settings_path": "local_settings/degrade",
       "impact_on_app_suite_operability": "degrade"
     },
     {
@@ -116,7 +115,7 @@ cat > "${manifest}" <<EOF
       "startup_configs": [
         {
           "state": "Running",
-          "args": ["--global-settings", "${run_dir}/failure/1/settings"],
+          "args": ["--settings", "${run_dir}/failure/1/settings"],
           "env": {"NEXIGEN_DEMO_ROLE": "failure", "NEXIGEN_DEMO_ABORT_AFTER_S": "${failure_abort_s}"}
         }
       ],

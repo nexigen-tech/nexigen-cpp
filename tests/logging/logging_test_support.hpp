@@ -348,8 +348,8 @@ struct has_from_json<
 static_assert(!has_from_json<Settings>::value, "Settings is factory/IO-bound: to_json only");
 static_assert(has_from_json<core::SettingsDiagnostic>::value,
               "core::SettingsDiagnostic must round-trip through JSON");
-static_assert(has_from_json<core::SettingsPaths>::value,
-              "core::SettingsPaths must round-trip through JSON");
+static_assert(has_from_json<core::SettingsPath>::value,
+              "core::SettingsPath must round-trip through JSON");
 
 struct EnvGuard {
     std::string name;
