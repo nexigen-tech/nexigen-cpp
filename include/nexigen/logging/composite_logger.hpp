@@ -130,6 +130,29 @@ public:
     ///         members may hold different thresholds.
     [[nodiscard]] core::LogLevel level() const noexcept { return level_.level(); }
 
+    /// @brief Bind one meter to every member.
+    ///
+    /// Cold control-plane call, made once after the metric provider starts: the
+    /// borrowed meter is forwarded to every member in pack order and each member
+    /// publishes its own immutable counter table. A member without counters
+    /// (`NullLogger`, or a `core::NullMeter` instantiation) accepts the call as a
+    /// no-op. With an empty pack the result is OK.
+    ///
+    /// @tparam Meter Meter type supplied by the caller.
+    /// @param meter Borrowed meter, or `nullptr` to leave counters unpublished.
+    /// @return OK when every member accepted the binding, otherwise the status of
+    ///         the first rejecting member. Never inspect it via `.value()`.
+    /// @note Spec `logging/composite-logger`, requirement "Meter binding fans out
+    ///       to every member" and requirement "Meter binding keeps the first
+    ///       member failure".
+    template <class Meter> [[nodiscard]] core::Status bind_meter(Meter* meter) noexcept {
+        core::Status result{};
+        this->for_each([&result, meter](auto& lg) noexcept {
+            result = core::sink_pack::combine(result, lg.bind_meter(meter));
+        });
+        return result;
+    }
+
     /// @brief Short-circuit on the composite level, then fan out statically.
     ///
     /// A call at or below `Off`, or below the composite's active level, returns

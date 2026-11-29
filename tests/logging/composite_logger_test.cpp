@@ -286,6 +286,143 @@ void test_composite_failure_fold() {
     }
 }
 
+/// Member double: a counter-free logger whose meter binding is observable and
+/// can be made to reject, so "every member is visited" and "the first failure
+/// wins" are checkable without a second meter implementation.
+struct BindProbeLogger : NullLogger {
+    static inline int bind_calls = 0;
+    static inline int reject_call = -1;
+
+    /// @brief Record the binding call and reject the configured one.
+    /// @tparam Meter Meter type; ignored.
+    /// @return OK, or `InvalidArgument` for the rejected call index.
+    template <class Meter> [[nodiscard]] core::Status bind_meter(Meter*) noexcept {
+        const int index = bind_calls++;
+        if (index == reject_call) {
+            return std::unexpected(core::ErrorCode::InvalidArgument);
+        }
+        return {};
+    }
+};
+
+static_assert(nexigen::logging::concepts::Logger<BindProbeLogger>);
+
+/// The policy-facing meter hook, in the shape `InfrastructurePolicy` checks.
+template <class T>
+concept MeterBindable = requires(T& logger) {
+    {
+        logger.bind_meter(static_cast<core::NullMeter*>(nullptr))
+    } noexcept -> std::same_as<core::Status>;
+};
+
+static_assert(MeterBindable<NullLogger>);
+static_assert(MeterBindable<ConsoleLogger<>>);
+static_assert(MeterBindable<CompositeLogger<ConsoleLogger<>, NullLogger>>);
+
+/// Emit from a thread that has not touched a producer yet.
+///
+/// The per-thread shard cache is bounded, and this suite already ran several
+/// loggers on the main thread; emitting there would surface a `slot_exhausted`
+/// drop instead of the accepted record this case counts.
+template <class Logger> void emit_on_fresh_thread(Logger& logger) {
+    std::thread producer([&logger] { logger.info("metered through the composite"); });
+    producer.join();
+}
+
+/// Wait until a member's background writer published readiness.
+template <class Logger> void wait_member_writer(Logger& logger) {
+    for (int i = 0; i < 5000 && !logger.writer_started(); ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    NX_CHECK(logger.writer_started());
+}
+
+/// Meter binding: one call reaches every member, counter-free members accept it,
+/// the empty pack succeeds, and the first rejection is surfaced
+/// (change add-composite-meter-binding, spec logging/composite-logger
+/// "Meter binding fans out to every member" and "Meter binding keeps the first
+/// member failure").
+void test_composite_meter_binding() {
+    using MeteredFile = FileLogger<64, 128, 32, CountingMeter>;
+    const char* comp_base = composite_base();
+    alignas(64) static char meter_dir[560];
+    std::snprintf(meter_dir, sizeof meter_dir, "%.500s/metered", comp_base);
+    static_cast<void>(::mkdir(meter_dir, 0755));
+
+    // --- (a) one meter reaches every member: a single composite record bumps
+    // the shared 'accepted' counter once per member.
+    {
+        static CompositeLogger<MeteredFile, MeteredFile> both{};
+        FileLoggerConfig a{};
+        a.app_name = "meter";
+        a.base_dir = meter_dir;
+        a.file_name = "a.jsonl";
+        a.initial_level = LogLevel::Verbose;
+        a.rotation.kind = RotationSchedule::None;
+        NX_CHECK(both.get<0>().initialize(a).has_value());
+        FileLoggerConfig b = a;
+        b.file_name = "b.jsonl";
+        NX_CHECK(both.get<1>().initialize(b).has_value());
+        wait_member_writer(both.get<0>());
+        wait_member_writer(both.get<1>());
+
+        CountingMeter meter{};
+        NX_CHECK(both.bind_meter(&meter).has_value());
+        emit_on_fresh_thread(both);
+        NX_CHECK(both.flush().has_value());
+        // Two members, one record each: parity with binding them directly.
+        NX_CHECK(meter.accepted.value.load(std::memory_order_relaxed) == 2U);
+        NX_CHECK(both.to_string().find("members=2") != std::string::npos);
+    }
+
+    // --- (b) a counter-free member accepts the binding next to a metered one.
+    {
+        static CompositeLogger<NullLogger, MeteredFile> mixed{};
+        FileLoggerConfig cfg{};
+        cfg.app_name = "meter";
+        cfg.base_dir = meter_dir;
+        cfg.file_name = "mixed.jsonl";
+        cfg.initial_level = LogLevel::Verbose;
+        cfg.rotation.kind = RotationSchedule::None;
+        NX_CHECK(mixed.get<1>().initialize(cfg).has_value());
+        wait_member_writer(mixed.get<1>());
+
+        CountingMeter meter{};
+        NX_CHECK(mixed.bind_meter(&meter).has_value());
+        emit_on_fresh_thread(mixed);
+        NX_CHECK(mixed.flush().has_value());
+        NX_CHECK(meter.accepted.value.load(std::memory_order_relaxed) == 1U);
+    }
+
+    // --- (c) the empty pack succeeds and stays silent.
+    {
+        static CompositeLogger<> empty{};
+        NX_CHECK(empty.bind_meter(static_cast<core::NullMeter*>(nullptr)).has_value());
+        NX_CHECK(empty.flush().has_value());
+    }
+
+    // --- (d) every member is visited and the FIRST failure wins.
+    {
+        BindProbeLogger::bind_calls = 0;
+        BindProbeLogger::reject_call = 0;
+        static CompositeLogger<BindProbeLogger, BindProbeLogger> probe{};
+        const Status bound = probe.bind_meter(static_cast<core::NullMeter*>(nullptr));
+        NX_CHECK(!bound.has_value());
+        NX_CHECK(bound.error() == ErrorCode::InvalidArgument);
+        NX_CHECK(BindProbeLogger::bind_calls == 2); // the later OK did not mask it
+        NX_CHECK(probe.flush().has_value());
+        NX_CHECK(probe.to_string().find("members=2") != std::string::npos);
+
+        BindProbeLogger::bind_calls = 0;
+        BindProbeLogger::reject_call = -1;
+        NX_CHECK(probe.bind_meter(static_cast<core::NullMeter*>(nullptr)).has_value());
+        NX_CHECK(BindProbeLogger::bind_calls == 2);
+    }
+
+    std::printf("composite: meter binding fans out, counter-free members accept, "
+                "empty pack and first-failure semantics verified\n");
+}
+
 /// CompositeLogger: virtual-free fan-out, tree-wide thresholds, sub-config,
 /// short-circuit, nested trees and fold-failure surfacing
 /// (spec logging/composite-logger).
@@ -294,6 +431,7 @@ void test_composite() {
     test_composite_fanout();
     test_composite_nested();
     test_composite_failure_fold();
+    test_composite_meter_binding();
     std::printf("composite: fan-out identity, propagation, sub-config, short-circuit, "
                 "empty pack, last-failure surfacing all verified\n");
 }

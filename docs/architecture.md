@@ -501,7 +501,10 @@ sequenceDiagram
 - `detail::LoggerCore` — общий shell асинхронных логгеров: `Producer` +
   `AsyncWorker`, запись/уровни, `flush`/`quiesce`, снимки потерь, диагностика
   writer'а и привязка meter'а; конкретные логгеры владеют только конфигом,
-  валидацией и sink-спецификой.
+  валидацией и sink-спецификой. Хук `bind_meter()` есть у каждого логгера:
+  у `NullLogger` это успешный no-op, у `CompositeLogger` он раздаётся всем
+  членам (первая ошибка побеждает), поэтому композит годится на роль
+  `Logger` инфраструктурной политики.
 - `LogRecord` — payload между производителем и потребителем с отложенным
   набором аргументов; `format_with_location` добавляет место вызова.
 - `LoggerOptions` — единая конфигурация инициализации (ёмкости, пороги,
@@ -526,10 +529,10 @@ sequenceDiagram
 **Зависимости.** `core`, `chrono`; `Iceoryx2Logger` доступен только через
 интерфейсную цель `nexigen_logging_com`.
 
-**Capabilities (14):** `composite-logger`, `console-logger`, `file-logger`,
+**Capabilities (15):** `composite-logger`, `console-logger`, `file-logger`,
 `format-api`, `iceoryx2-logger`, `log-daemon`, `logger-concept`,
-`logger-options`, `logging-settings`, `log-level`, `log-record`,
-`multi-producer`, `null-logger`, `spam-protection`.
+`logger-options`, `logger-quiescence`, `logging-settings`, `log-level`,
+`log-record`, `multi-producer`, `null-logger`, `spam-protection`.
 
 ### 4.5 `metrics` — метрики
 
