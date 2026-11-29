@@ -2,8 +2,8 @@
 
 ## Purpose
 
-Defines the cold-path command-line contract that maps operator-supplied global/local settings
-directories and a log level into the application's existing settings pipeline.
+Defines the cold-path command-line contract that maps an operator-supplied settings directory
+and a log level into the application's existing settings pipeline.
 
 ## Requirements
 

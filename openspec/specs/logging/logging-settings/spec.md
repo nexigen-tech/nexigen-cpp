@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Reads explicitly supplied global and local logging settings, merges them with documented precedence, and turns the merged result into logger construction configuration without touching any hot path.
+Reads an explicitly supplied logging settings file, merges it with environment overrides using documented precedence, and turns the merged result into logger construction configuration without touching any hot path.
 
 ## Requirements
 

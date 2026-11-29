@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Loads explicitly supplied global and local JSON settings for the chrono provider, merges them with documented precedence, and turns the merged result into a `ProviderConfig` without touching any hot path.
+Loads an explicitly supplied JSON settings file for the chrono provider, merges it with environment overrides using documented precedence, and turns the merged result into a `ProviderConfig` without touching any hot path.
 
 ## Requirements
 

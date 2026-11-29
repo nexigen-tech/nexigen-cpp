@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines the shared settings-loading vocabulary — the `SettingsSource` enum and the `SettingsPaths` / `SettingsDiagnostic` structs — that every subsystem settings loader uses to name configuration sources, carry explicit global/local file pairs, and report best-effort findings.
+Defines the shared settings-loading vocabulary — the `SettingsSource` enum and the `SettingsPath` / `SettingsDiagnostic` structs — that every subsystem settings loader uses to name configuration sources, point at one explicit settings file, and report best-effort findings.
 
 ## Requirements
 
