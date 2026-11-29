@@ -9,6 +9,8 @@
 #include <nlohmann/json.hpp>
 
 #include <nexigen/core/affinity.hpp>
+#include <nexigen/core/result.hpp>
+#include <nexigen/core/settings_diagnostic.hpp>
 #include <nexigen/core/thread_management.hpp>
 #include <nexigen/core/log_level.hpp>
 
@@ -95,14 +97,40 @@ effective_main_thread_spec(const LogDaemonConfig& cfg) noexcept {
 /// @note Project mandate 10; the body lives in `log_daemon_config.cpp`.
 /// @note Spec `logging/log-daemon`, requirement "LogDaemon configuration".
 void to_json(nlohmann::json& j, const LogDaemonConfig& cfg);
-/// @brief Cold-path JSON reader that is hostile-input safe.
+
+/// @brief Strict document-level parser that reports the offending field.
 ///
-/// Absent or ill-typed fields leave the corresponding member untouched, so the
-/// call never throws under `JSON_NOEXCEPTION=1`.
+/// Builds into a local copy and assigns `out` only when every present known
+/// field validates. A wrong-typed string, an out-of-range unsigned value, an
+/// unknown `min_log_level_storage`, a malformed `bg_cpu_affinity` array, or a
+/// malformed `main_thread` spec rejects the whole document and leaves `out`
+/// unchanged. Unknown keys and non-object documents are ignored. The call never
+/// throws under `JSON_NOEXCEPTION=1`.
+///
+/// @param j Source JSON document.
+/// @param out Destination config, replaced only when the whole document is valid.
+/// @param why Optional diagnostic sink; on rejection it receives
+///        `{SettingsSource::Local, <field>, <message>}`. Left untouched on success.
+/// @return Empty `core::Status` when the document parsed (or was ignored as a
+///         non-object); `ErrorCode::InvalidArgument` otherwise.
+/// @note Spec `logging/config-json`, requirement
+///       "Log daemon configuration JSON is strict"; spec `logging/log-daemon`,
+///       requirement "LogDaemon configuration".
+[[nodiscard]] core::Status
+parse_log_daemon_config(const nlohmann::json& j, LogDaemonConfig& out,
+                        core::SettingsDiagnostic* why = nullptr) noexcept;
+
+/// @brief ADL JSON reader: a thin strict wrapper over the parser.
+///
+/// A malformed known field leaves `out` unchanged; unknown keys and non-object
+/// documents are ignored. The status channel is available through
+/// `parse_log_daemon_config` for callers that must report the offending field.
 ///
 /// @param j Source JSON object.
-/// @param out Destination config, updated field by field.
-/// @note Project mandate 10; the body lives in `log_daemon_config.cpp`.
+/// @param out Destination config, replaced only when the whole document is valid.
+/// @note Project mandate 10; non-throwing under `JSON_NOEXCEPTION=1`.
+/// @note Spec `logging/config-json`, requirement
+///       "Log daemon configuration JSON is strict".
 void from_json(const nlohmann::json& j, LogDaemonConfig& out) noexcept;
 
 } // namespace nexigen::logging

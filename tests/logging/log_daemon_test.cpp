@@ -100,6 +100,77 @@ void test_config_thread_fields() {
     NX_CHECK(!legacy.main_thread.has_requests());
 }
 
+void test_config_strict_parsing() {
+    logging::LogDaemonConfig cfg{};
+    cfg.service_name = "Nexigen/Test/Strict";
+    cfg.log_directory = "/tmp/strict-logs";
+    cfg.max_file_size_mb = 42ULL;
+    cfg.max_archive_files = 7U;
+    cfg.min_log_level_storage = core::LogLevel::Error;
+    cfg.bg_cpu_affinity = core::CpuSet::from_core_mask(0b11ULL);
+    NX_CHECK(cfg.main_thread.set_name("strict-main").has_value());
+    cfg.batch_flush_interval_ms = 250U;
+
+    const auto reject_case = [&cfg](const char* label, const nlohmann::json& document,
+                                    const char* field) {
+        nlohmann::json before = cfg;
+        core::SettingsDiagnostic why{};
+        const core::Status status = logging::parse_log_daemon_config(document, cfg, &why);
+        nlohmann::json after = cfg;
+        if (status.has_value()) {
+            std::printf("strict config: %s accepted\n", label);
+        }
+        NX_CHECK(!status.has_value());
+        NX_CHECK(status.error() == core::ErrorCode::InvalidArgument);
+        NX_CHECK(why.source == core::SettingsSource::Local);
+        NX_CHECK(why.field == field);
+        NX_CHECK(!why.message.empty());
+        NX_CHECK(before == after);
+    };
+
+    reject_case("service_name type", nlohmann::json{{"service_name", 7}}, "service_name");
+    reject_case("log_directory type", nlohmann::json{{"log_directory", true}}, "log_directory");
+    reject_case("max_file_size_mb range", nlohmann::json{{"max_file_size_mb", -1}},
+                "max_file_size_mb");
+    reject_case("max_archive_files range", nlohmann::json{{"max_archive_files", 4'294'967'296ULL}},
+                "max_archive_files");
+    reject_case("storage level", nlohmann::json{{"min_log_level_storage", "chatty"}},
+                "min_log_level_storage");
+    reject_case("cpu array", nlohmann::json{{"bg_cpu_affinity", nlohmann::json::array({0, 0})}},
+                "bg_cpu_affinity");
+    reject_case("main thread", nlohmann::json{{"main_thread", {{"cpus", "bad"}}}}, "main_thread");
+    reject_case("flush interval range",
+                nlohmann::json{{"batch_flush_interval_ms", 4'294'967'296ULL}},
+                "batch_flush_interval_ms");
+
+    // A non-object document is ignored and leaves the target untouched.
+    {
+        nlohmann::json before = cfg;
+        core::SettingsDiagnostic why{};
+        const core::Status status =
+            logging::parse_log_daemon_config(nlohmann::json::array(), cfg, &why);
+        NX_CHECK(status.has_value());
+        NX_CHECK(why.field.empty());
+        NX_CHECK(nlohmann::json(cfg) == before);
+    }
+
+    // Unknown keys are ignored; a valid document round-trips completely through
+    // both the status-returning parser and the public ADL reader.
+    {
+        nlohmann::json document = cfg;
+        document["unknown_key"] = nlohmann::json{{"nested", true}};
+        logging::LogDaemonConfig parsed{};
+        core::SettingsDiagnostic why{};
+        NX_CHECK(logging::parse_log_daemon_config(document, parsed, &why).has_value());
+        NX_CHECK(why.field.empty());
+        NX_CHECK(nlohmann::json(parsed) == cfg);
+
+        logging::LogDaemonConfig json_parsed{};
+        logging::from_json(document, json_parsed);
+        NX_CHECK(nlohmann::json(json_parsed) == cfg);
+    }
+}
+
 void test_e2e() {
     logging::Iceoryx2Logger<> logger;
     logging::Iceoryx2LoggerConfig cfg;
@@ -197,6 +268,25 @@ pid_t spawn_logd(const char* bin, const std::string& cfg_path, const std::string
     }
     ::execl(bin, bin, "--config", cfg_path.c_str(), static_cast<char*>(nullptr));
     ::_exit(127);
+}
+
+std::string read_text_file(const std::string& path) {
+    std::ifstream in(path);
+    return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+}
+
+bool wait_for_exit(pid_t pid, int& status, int attempts = 250) {
+    for (int attempt = 0; attempt < attempts; ++attempt) {
+        const pid_t reaped = ::waitpid(pid, &status, WNOHANG);
+        if (reaped == pid) {
+            return true;
+        }
+        if (reaped < 0) {
+            return false;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+    return false;
 }
 
 bool logdir_contains(const std::string& log_dir, std::string_view needle, int attempts = 100) {
@@ -480,17 +570,143 @@ void test_real_daemon_incompatible_shape() {
     cleanup_root(root);
 }
 
+/// Spawn `nexigen-logd` with `config` and assert the startup-rejection contract:
+/// exit status 1, `expected_text` on stderr, and `absent_path` never created.
+void expect_logd_config_rejected(const std::string& root, const std::string& config,
+                                 std::string_view expected_text, const std::string& absent_path) {
+    std::error_code ec;
+    std::filesystem::remove_all(root, ec);
+    std::filesystem::create_directories(root, ec);
+    {
+        std::ofstream cfg_file(root + "/config.json", std::ios::out | std::ios::trunc);
+        cfg_file << config;
+    }
+    const pid_t pid = spawn_logd(g_daemon_bin, root + "/config.json", root + "/out");
+    NX_CHECK(pid >= 0);
+    if (pid < 0) {
+        cleanup_root(root);
+        return;
+    }
+    int status = 0;
+    const bool exited = wait_for_exit(pid, status);
+    NX_CHECK(exited);
+    if (!exited) {
+        ::kill(pid, SIGKILL);
+        ::waitpid(pid, &status, 0);
+    }
+    NX_CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 1);
+    const std::string out = read_text_file(root + "/out");
+    NX_CHECK(out.find(expected_text) != std::string::npos);
+    NX_CHECK(!std::filesystem::exists(absent_path));
+    cleanup_root(root);
+}
+
+// A malformed daemon config must fail startup with a field diagnostic and exit
+// before the log directory (and therefore the subscriber/sink path) is touched.
+void test_real_daemon_rejects_bad_config() {
+    if (g_daemon_bin == nullptr || g_daemon_bin[0] == '\0') {
+        std::printf("  (skipped: no daemon binary path)\n");
+        return;
+    }
+
+    // Known field with a wrong type: the diagnostic names the field.
+    {
+        const std::string service = make_unique_service("Nexigen/Test/LogdBadConfig");
+        const std::string root = "/tmp/opencode/logd_badcfg_" + std::to_string(::getpid());
+        const std::string log_dir = root + "/logs";
+        std::error_code ec;
+        std::filesystem::remove_all(root, ec);
+        std::filesystem::create_directories(root, ec);
+        {
+            std::ofstream cfg_file(root + "/config.json", std::ios::out | std::ios::trunc);
+            cfg_file << "{\"service_name\":\"" << service << "\",\"log_directory\":\"" << log_dir
+                     << "\",\"max_file_size_mb\":\"lots\"}";
+        }
+        const pid_t pid = spawn_logd(g_daemon_bin, root + "/config.json", root + "/out");
+        NX_CHECK(pid >= 0);
+        if (pid >= 0) {
+            int status = 0;
+            const bool exited = wait_for_exit(pid, status);
+            NX_CHECK(exited);
+            if (!exited) {
+                ::kill(pid, SIGKILL);
+                ::waitpid(pid, &status, 0);
+            }
+            NX_CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 1);
+            const std::string out = read_text_file(root + "/out");
+            NX_CHECK(out.find("max_file_size_mb") != std::string::npos);
+            NX_CHECK(out.find("expected an unsigned integer") != std::string::npos);
+            NX_CHECK(!std::filesystem::exists(log_dir));
+        }
+        cleanup_root(root);
+    }
+
+    // Syntactically invalid JSON keeps a separate, path-named diagnostic.
+    {
+        const std::string root = "/tmp/opencode/logd_badjson_" + std::to_string(::getpid());
+        std::error_code ec;
+        std::filesystem::remove_all(root, ec);
+        std::filesystem::create_directories(root, ec);
+        {
+            std::ofstream cfg_file(root + "/config.json", std::ios::out | std::ios::trunc);
+            cfg_file << "{not-json";
+        }
+        const pid_t pid = spawn_logd(g_daemon_bin, root + "/config.json", root + "/out");
+        NX_CHECK(pid >= 0);
+        if (pid >= 0) {
+            int status = 0;
+            const bool exited = wait_for_exit(pid, status);
+            NX_CHECK(exited);
+            if (!exited) {
+                ::kill(pid, SIGKILL);
+                ::waitpid(pid, &status, 0);
+            }
+            NX_CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 1);
+            const std::string out = read_text_file(root + "/out");
+            NX_CHECK(out.find("malformed JSON at ") != std::string::npos);
+            NX_CHECK(out.find(root + "/config.json") != std::string::npos);
+        }
+        cleanup_root(root);
+    }
+
+    // Semantic rejection: an empty service name must fail before the sink path.
+    {
+        const std::string root = "/tmp/opencode/logd_empty_service_" + std::to_string(::getpid());
+        const std::string log_dir = root + "/logs";
+        expect_logd_config_rejected(root,
+                                    "{\"service_name\":\"\",\"log_directory\":\"" + log_dir +
+                                        "\",\"batch_flush_interval_ms\":50}",
+                                    "invalid config", log_dir);
+    }
+
+    // Semantic rejection: a relative log directory must fail before the sink path.
+    {
+        const std::string root = "/tmp/opencode/logd_relative_dir_" + std::to_string(::getpid());
+        const std::string relative_dir = "relative-logs-" + std::to_string(::getpid());
+        std::error_code ec;
+        std::filesystem::remove_all(relative_dir, ec);
+        expect_logd_config_rejected(
+            root,
+            "{\"service_name\":\"Nexigen/Test/LogdRelative\",\"log_directory\":\"" + relative_dir +
+                "\"}",
+            "invalid config", relative_dir);
+        std::filesystem::remove_all(relative_dir, ec);
+    }
+}
+
 } // namespace
 
 int main(int argc, char* argv[]) {
     run_suite("config_compat", test_config_compatibility);
     run_suite("config", test_config_thread_fields);
+    run_suite("config_strict", test_config_strict_parsing);
     run_suite("e2e", test_e2e);
     g_daemon_bin = argc > 1 ? argv[1] : nullptr;
     run_suite("real_daemon_e2e", test_real_daemon_e2e);
     run_suite("real_daemon_main_thread", test_real_daemon_main_thread_publisher);
     run_suite("real_daemon_bad_version", test_real_daemon_rejects_unknown_version);
     run_suite("real_daemon_old_shape", test_real_daemon_incompatible_shape);
+    run_suite("real_daemon_bad_config", test_real_daemon_rejects_bad_config);
     std::printf("TOTAL %d checks, %d failed\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

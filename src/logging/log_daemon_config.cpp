@@ -1,13 +1,15 @@
 // nexigen::logging — cold-path JSON serialization for LogDaemonConfig
-// (spec logging/log-daemon; change refactor-complexity-hotspots).
+// (spec logging/log-daemon, logging/config-json; change
+// strict-log-daemon-config).
 //
 // Strictly non-throwing under `JSON_NOEXCEPTION=1`: the object is parsed into a
-// local and assigned only on success.
+// local and assigned only when every known field validates.
 // nlohmann/json headers trigger -Wnull-dereference under -O3 (pre-existing
 // upstream issue). Suppress for this TU only — the JSON code is cold-path.
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wnull-dereference"
 #include <nlohmann/json.hpp>
+#include <nexigen/logging/detail/config_json.hpp>
 #pragma GCC diagnostic pop
 
 #include <cstdint>
@@ -18,9 +20,30 @@
 #include <nexigen/core/affinity.hpp>
 #include <nexigen/core/detail/json_field.hpp>
 #include <nexigen/core/log_level.hpp>
+#include <nexigen/core/settings_diagnostic.hpp>
 #include <nexigen/logging/log_daemon_config.hpp>
 
 namespace nexigen::logging {
+
+namespace {
+
+/// @brief Record one rejected field and return the parser's failure status.
+///
+/// @param why Optional diagnostic sink; untouched when null.
+/// @param field Offending JSON field name.
+/// @param message Human-readable reason.
+/// @return `ErrorCode::InvalidArgument`.
+[[nodiscard]] core::Status reject_config(core::SettingsDiagnostic* why, const char* field,
+                                         const char* message) noexcept {
+    if (why != nullptr) {
+        why->source = core::SettingsSource::Local;
+        why->field = field;
+        why->message = message;
+    }
+    return std::unexpected(core::ErrorCode::InvalidArgument);
+}
+
+} // namespace
 
 void to_json(nlohmann::json& j, const LogDaemonConfig& cfg) {
     j = nlohmann::json{
@@ -35,33 +58,47 @@ void to_json(nlohmann::json& j, const LogDaemonConfig& cfg) {
     };
 }
 
-void from_json(const nlohmann::json& j, LogDaemonConfig& out) noexcept {
+core::Status parse_log_daemon_config(const nlohmann::json& j, LogDaemonConfig& out,
+                                     core::SettingsDiagnostic* why) noexcept {
     if (!j.is_object()) {
-        return;
+        return {}; // nlohmann convention: a non-object document is ignored
     }
-    LogDaemonConfig parsed{};
-    core::detail::read_string(j, "service_name", parsed.service_name);
-    core::detail::read_string(j, "log_directory", parsed.log_directory);
-    core::detail::read_unsigned(j, "max_file_size_mb", parsed.max_file_size_mb);
-    core::detail::read_unsigned(j, "max_archive_files", parsed.max_archive_files);
-    core::detail::read_unsigned(j, "batch_flush_interval_ms", parsed.batch_flush_interval_ms);
-
-    // Non-throwing enum parse; an unknown name keeps the default threshold.
-    std::string level_name;
-    if (core::detail::read_string(j, "min_log_level_storage", level_name)) {
-        core::LogLevel level = core::LogLevel::Warning;
-        if (core::from_string(std::string_view(level_name), level)) {
-            parsed.min_log_level_storage = level;
+    LogDaemonConfig parsed = out;
+    if (!core::detail::read_optional_string(j, "service_name", parsed.service_name)) {
+        return reject_config(why, "service_name", "expected a string");
+    }
+    if (!core::detail::read_optional_string(j, "log_directory", parsed.log_directory)) {
+        return reject_config(why, "log_directory", "expected a string");
+    }
+    if (!core::detail::read_optional_unsigned(j, "max_file_size_mb", parsed.max_file_size_mb)) {
+        return reject_config(why, "max_file_size_mb", "expected an unsigned integer");
+    }
+    if (!core::detail::read_optional_unsigned(j, "max_archive_files", parsed.max_archive_files)) {
+        return reject_config(why, "max_archive_files", "expected a 32-bit unsigned integer");
+    }
+    if (!detail::read_optional_level(j, "min_log_level_storage", parsed.min_log_level_storage)) {
+        return reject_config(why, "min_log_level_storage",
+                             "expected one of verbose/debug/info/warning/error/fatal/off");
+    }
+    if (const auto affinity = j.find("bg_cpu_affinity"); affinity != j.end()) {
+        if (!core::parse_cpu_set_json(*affinity, parsed.bg_cpu_affinity)) {
+            return reject_config(why, "bg_cpu_affinity",
+                                 "expected an array of unique CPU ids between 0 and 1023");
         }
     }
-    // CpuSet serializes as a JSON array, not an object: parse it directly.
-    if (const auto affinity = j.find("bg_cpu_affinity"); affinity != j.end()) {
-        from_json(*affinity, parsed.bg_cpu_affinity);
+    if (!detail::read_optional_worker(j, "main_thread", parsed.main_thread)) {
+        return reject_config(why, "main_thread", "expected a valid thread specification");
     }
-    core::detail::read_object(j, "main_thread", [&parsed](const nlohmann::json& thread) noexcept {
-        from_json(thread, parsed.main_thread);
-    });
+    if (!core::detail::read_optional_unsigned(j, "batch_flush_interval_ms",
+                                              parsed.batch_flush_interval_ms)) {
+        return reject_config(why, "batch_flush_interval_ms", "expected a 32-bit unsigned integer");
+    }
     out = std::move(parsed);
+    return {};
+}
+
+void from_json(const nlohmann::json& j, LogDaemonConfig& out) noexcept {
+    static_cast<void>(parse_log_daemon_config(j, out, nullptr));
 }
 
 } // namespace nexigen::logging

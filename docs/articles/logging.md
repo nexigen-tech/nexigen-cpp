@@ -259,7 +259,7 @@ concept Logger = requires(T t, const T ct, LogLevel level) {
 
 Отличия: есть `pid`, нет локации вызова, и `message` — это голый payload кадра. UTC берётся из `TimeBaseClock`, если демон смог прикрепиться к `/nexigen-timebase`; иначе используется однократно сэмплированный offset монотонных часов. При отсутствии обоих `timestamp` становится `null`.
 
-Конфиг демона несёт `service_name`, `log_directory`, `max_file_size_mb`, `max_archive_files`, `min_log_level_storage` (по умолчанию `Warning`), `batch_flush_interval_ms` и спецификацию главного потока. Важная деталь для честной картины: в текущем `tools/nexigen-logd/main.cpp` поля `max_file_size_mb` и `max_archive_files` не читаются — ротация только часовая. Размерная ротация и архивы остаются обещанием конфигурации, а не поведением кода.
+Конфиг демона несёт `service_name`, `log_directory`, `max_file_size_mb`, `max_archive_files`, `min_log_level_storage` (по умолчанию `Warning`), `batch_flush_interval_ms` и спецификацию главного потока. JSON разбирается строго на уровне документа: неверный тип, неизвестное имя уровня, битый массив `bg_cpu_affinity` или невалидный `main_thread` отвергают весь конфиг, и `nexigen-logd` печатает `nexigen-logd: <field>: <message>` и завершается с кодом 1 до создания node, subscriber и потока; неизвестные ключи и не-объект игнорируются. Важная деталь для честной картины: в текущем `tools/nexigen-logd/main.cpp` поля `max_file_size_mb` и `max_archive_files` не читаются — ротация только часовая. Размерная ротация и архивы остаются обещанием конфигурации, а не поведением кода.
 
 Демон доступен только в COM-сборке: `nexigen_logging_com` — интерфейсная цель, которая линкует `nexigen_logging` и `nexigen_com`. Ядро `nexigen_logging` при этом остаётся свободным от iceoryx2.
 

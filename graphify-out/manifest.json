@@ -1116,9 +1116,9 @@
     "semantic_hash": ""
   },
   "include/nexigen/logging/log_daemon_config.hpp": {
-    "mtime": 1794515570.4420357,
-    "seen": 1794516334.665492,
-    "ast_hash": "92b8dc7a7da574af640468167c2a9b84",
+    "mtime": 1795991967.9559994,
+    "seen": 1795993600.1669996,
+    "ast_hash": "55dd47b3779ddd7376dbf25de4b1e714",
     "semantic_hash": ""
   },
   "include/nexigen/logging/log_frame.hpp": {
@@ -3168,9 +3168,9 @@
     "semantic_hash": ""
   },
   "tools/nexigen-logd/main.cpp": {
-    "mtime": 1795489460.105793,
-    "seen": 1795490719.1521268,
-    "ast_hash": "9f7ca92d9d2f1cc93d4638d1ff3ba82f",
+    "mtime": 1795992069.5077858,
+    "seen": 1795993600.1810868,
+    "ast_hash": "0517a73ee43242d049ae88a1214e51f0",
     "semantic_hash": ""
   },
   "tools/nexigen-phmd/main.cpp": {
@@ -7086,9 +7086,9 @@
     "semantic_hash": ""
   },
   "tests/logging/log_daemon_test.cpp": {
-    "mtime": 1795466415.1426237,
-    "seen": 1795466536.9202044,
-    "ast_hash": "e7cbe15f86c9e83bea77ebd21353fbb2",
+    "mtime": 1795993932.1595263,
+    "seen": 1795994005.6053104,
+    "ast_hash": "a8a4132dd4388b7db9b9ade7582cb3ef",
     "semantic_hash": ""
   },
   "include/nexigen/tracing/detail/trace_context.hpp": {
@@ -7146,9 +7146,9 @@
     "semantic_hash": ""
   },
   "openspec/specs/logging/log-daemon/spec.md": {
-    "mtime": 1795466874.9509404,
-    "seen": 1795469332.8509583,
-    "ast_hash": "86847502b28781da2bb75ce1eb07f19f",
+    "mtime": 1795994411.1601892,
+    "seen": 1795994457.138078,
+    "ast_hash": "06826b264323f52d5521be4227fc8711",
     "semantic_hash": ""
   },
   "tests/tracing/trace_roundtrip_test.cpp": {
@@ -7434,9 +7434,9 @@
     "semantic_hash": ""
   },
   "src/logging/log_daemon_config.cpp": {
-    "mtime": 1794500582.2738364,
-    "seen": 1794501693.5797348,
-    "ast_hash": "13d07109e7e333ed25ad6f10a6b247cf",
+    "mtime": 1795992037.469817,
+    "seen": 1795993600.175338,
+    "ast_hash": "5fa2901b484aa17d110d93d2cfc69386",
     "semantic_hash": ""
   },
   "src/logging/log_frame.cpp": {
@@ -11910,9 +11910,9 @@
     "semantic_hash": ""
   },
   "docs/articles/logging.md": {
-    "mtime": 1795989028.8443623,
-    "seen": 1795990651.2959037,
-    "ast_hash": "c605827673f207e02d429c950a7bae29",
+    "mtime": 1795992034.626859,
+    "seen": 1795993600.1835601,
+    "ast_hash": "79d0e27131548f8adcf56ab9e8fee082",
     "semantic_hash": ""
   },
   "openspec/changes/archive/2026-11-20-add-chrono-service-contract/design.md": {
@@ -16410,9 +16410,45 @@
     "semantic_hash": ""
   },
   "openspec/specs/logging/config-json/spec.md": {
-    "mtime": 1795991287.431437,
-    "seen": 1795991352.6135342,
-    "ast_hash": "94fd9843be54050690b4d221430d2928",
+    "mtime": 1795994411.1601892,
+    "seen": 1795994457.1380136,
+    "ast_hash": "0173002015d8043cffeeacafce79a993",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-11-30-strict-log-daemon-config/.openspec.yaml": {
+    "mtime": 1795991781.6493912,
+    "seen": 1795994457.1072783,
+    "ast_hash": "370b74c9b3ae9da6ac5ec99f28ec1521",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-11-30-strict-log-daemon-config/design.md": {
+    "mtime": 1795991825.842298,
+    "seen": 1795994457.1366127,
+    "ast_hash": "41a6f3694c05b435584ad12201235f69",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-11-30-strict-log-daemon-config/proposal.md": {
+    "mtime": 1795991789.0563755,
+    "seen": 1795994457.1366153,
+    "ast_hash": "96771173140a2a85c17fcbf675edffae",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-11-30-strict-log-daemon-config/specs/logging/config-json/spec.md": {
+    "mtime": 1795991798.9263546,
+    "seen": 1795994457.1366167,
+    "ast_hash": "682254690d92156120ddc68cb0367e61",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-11-30-strict-log-daemon-config/specs/logging/log-daemon/spec.md": {
+    "mtime": 1795991802.8033466,
+    "seen": 1795994457.1366177,
+    "ast_hash": "076cb7944aa815eedb4b7206d49688ad",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-11-30-strict-log-daemon-config/tasks.md": {
+    "mtime": 1795993565.2481282,
+    "seen": 1795994457.136619,
+    "ast_hash": "f55c32532c9a86bc52885164e5b4fa50",
     "semantic_hash": ""
   }
 }

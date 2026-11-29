@@ -115,18 +115,35 @@ int open_log_file(const std::string& log_dir, std::int64_t utc_offset_ns) noexce
     return ::open(path, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0644);
 }
 
+/// Result of reading and parsing one daemon config file.
+struct ConfigLoad {
+    core::Status status{};                 ///< Parse result.
+    core::SettingsDiagnostic diagnostic{}; ///< Offending field on parse failure.
+    bool malformed_json{false};            ///< True when the file is not valid JSON.
+};
+
 /// Load LogDaemonConfig from a JSON file.
-core::Status load_config(const char* path, logging::LogDaemonConfig& cfg) noexcept {
+///
+/// @param path Config file path.
+/// @param cfg Destination config, replaced only when the document is valid.
+/// @return Parse status plus the diagnostic naming a malformed known field.
+/// @note Spec `logging/log-daemon`, requirement "LogDaemon configuration";
+///       strict semantics in `logging/config-json`.
+ConfigLoad load_config(const char* path, logging::LogDaemonConfig& cfg) noexcept {
+    ConfigLoad result{};
     std::ifstream file(path);
     if (!file) {
-        return std::unexpected(core::ErrorCode::SystemError);
+        result.status = std::unexpected(core::ErrorCode::SystemError);
+        return result;
     }
     nlohmann::json j = nlohmann::json::parse(file, nullptr, false);
     if (j.is_discarded()) {
-        return std::unexpected(core::ErrorCode::InvalidArgument);
+        result.status = std::unexpected(core::ErrorCode::InvalidArgument);
+        result.malformed_json = true;
+        return result;
     }
-    logging::from_json(j, cfg);
-    return {};
+    result.status = logging::parse_log_daemon_config(j, cfg, &result.diagnostic);
+    return result;
 }
 
 core::Status validate_config(const logging::LogDaemonConfig& cfg) noexcept {
@@ -463,10 +480,25 @@ int run_session(const logging::LogDaemonConfig& cfg) {
 }
 
 /// Load the configuration, install the stop handlers, then run one session.
+///
+/// A malformed known field prints `nexigen-logd: <field>: <message>` and
+/// returns 1 before any node, subscriber, or thread is created; syntactically
+/// invalid JSON reports `nexigen-logd: malformed JSON at <path>`. Semantic
+/// checks (service name, absolute log directory) run only after a successful
+/// parse.
 int run_daemon(const Options& options) {
     logging::LogDaemonConfig cfg;
-    if (!load_config(options.config_path, cfg)) {
-        std::fprintf(stderr, "nexigen-logd: failed to load config from %s\n", options.config_path);
+    const ConfigLoad loaded = load_config(options.config_path, cfg);
+    if (!loaded.status) {
+        if (!loaded.diagnostic.field.empty()) {
+            std::fprintf(stderr, "nexigen-logd: %s: %s\n", loaded.diagnostic.field.c_str(),
+                         loaded.diagnostic.message.c_str());
+        } else if (loaded.malformed_json) {
+            std::fprintf(stderr, "nexigen-logd: malformed JSON at %s\n", options.config_path);
+        } else {
+            std::fprintf(stderr, "nexigen-logd: failed to load config from %s\n",
+                         options.config_path);
+        }
         return 1;
     }
     if (!validate_config(cfg)) {
