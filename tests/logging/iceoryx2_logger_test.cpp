@@ -714,6 +714,36 @@ void test_anti_spam_policy() {
     NX_CHECK(meter.suppressed_repeat.value.load(std::memory_order_relaxed) == 9U);
 }
 
+/// Shared LoggerCore parity: the accessors Iceoryx2Logger used to declare for
+/// itself are inherited now, and the diagnostic prefix is unchanged.
+void test_core_parity() {
+    using Logger = logging::Iceoryx2Logger<128>;
+    Logger logger;
+    logging::Iceoryx2LoggerConfig cfg;
+    cfg.service_name = unique_service("Nexigen/Test/LogCore");
+    cfg.initial_level = core::LogLevel::Info;
+    NX_CHECK(logger.initialize(cfg).has_value());
+    wait_writer_started(logger);
+    NX_CHECK(logger.writer_start_code() == core::ErrorCode::Ok);
+
+    NX_CHECK(Logger::capacity() == 128U);
+    NX_CHECK(Logger::message_capacity() == 128U);
+    NX_CHECK(Logger::max_threads() == 32U);
+    const std::uint64_t mask = logger.writer_mask();
+    static_cast<void>(mask);
+
+    logger.info("core parity frame");
+    NX_CHECK(logger.flush().has_value());
+    NX_CHECK(logger.pending() == 0U);
+    const std::string dump = logger.to_string();
+    NX_CHECK(dump.find("Iceoryx2Logger(") == 0U);
+    NX_CHECK(dump.find("message_capacity=128") != std::string::npos);
+    NX_CHECK(dump.find("writer_started=") != std::string::npos);
+
+    NX_CHECK(logger.quiesce().has_value());
+    NX_CHECK(logger.quiesce().has_value());
+}
+
 int main() {
     run_suite("log_frame", test_log_frame);
     run_suite("log_service_opts", test_log_service_options);
@@ -727,6 +757,7 @@ int main() {
     run_suite("drop_semantics", test_drop_semantics);
     run_suite("zero_subscriber", test_zero_subscriber);
     run_suite("anti_spam", test_anti_spam_policy);
+    run_suite("core_parity", test_core_parity);
     std::printf("TOTAL %d checks, %d failed\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

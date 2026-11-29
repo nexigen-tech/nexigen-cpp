@@ -1,0 +1,160 @@
+// nexigen::logging — parity suite for the shared detail::LoggerCore shell
+// (change extract-logging-logger-core, design D7).
+//
+// The three async loggers now inherit one implementation of level control,
+// meter binding, flush/quiescence, drop snapshots, writer diagnostics and the
+// two shared capacity accessors. This suite exercises exactly that surface on
+// the concrete types so a future edit cannot re-diverge them.
+#include "logging_test_support.hpp"
+
+#include <cstdint>
+#include <string>
+
+namespace {
+
+/// Per-run base directory under the shared scratch root; the file logger
+/// creates the leaf directory itself.
+const char* core_base() {
+    alignas(64) static char base[512];
+    static const bool initialized = [] {
+        std::snprintf(base, sizeof base, "/tmp/opencode/nexigen-core-%d", ::getpid());
+        return true;
+    }();
+    (void)initialized;
+    return base;
+}
+
+/// Wait until the background consumer published readiness.
+template <class Logger> void wait_writer(Logger& logger) {
+    for (int i = 0; i < 5000 && !logger.writer_started(); ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    NX_CHECK(logger.writer_started());
+}
+
+/// @brief Exercise the members every async logger inherits from LoggerCore.
+///
+/// Deliberately asserts behavior only: no `sizeof`, no `is_base_of`, no
+/// protected-member access. That keeps the suite a parity gate instead of a
+/// freeze on the current implementation layout.
+///
+/// @tparam Logger Concrete logger type under test.
+/// @param logger Initialized logger whose writer already started.
+/// @param expected_capacity Expected per-shard ring capacity.
+/// @param expected_message_capacity Expected inline argument-blob size.
+/// @param expected_name Prefix the logger's `to_string()` must start with.
+template <class Logger>
+void exercise_common(Logger& logger, std::size_t expected_capacity,
+                     std::size_t expected_message_capacity, const char* expected_name) {
+    wait_writer(logger);
+    NX_CHECK(logger.writer_start_code() == ErrorCode::Ok);
+
+    // Compile-time capacities are shared through the core.
+    NX_CHECK(Logger::capacity() == expected_capacity);
+    NX_CHECK(Logger::message_capacity() == expected_message_capacity);
+    NX_CHECK(Logger::max_threads() == 32U);
+
+    // Writer diagnostics: affinity surface exists and is queryable.
+    const std::uint64_t mask = logger.writer_mask();
+    static_cast<void>(mask); // inherited affinity was not requested
+    const ThreadApplyReport& report = logger.writer_thread_report();
+    static_cast<void>(report);
+
+    // Level control travels through the shared relaxed cell.
+    NX_CHECK(logger.level() == LogLevel::Info);
+    logger.set_level(LogLevel::Debug);
+    NX_CHECK(logger.level() == LogLevel::Debug);
+    logger.set_level(LogLevel::Verbose);
+    NX_CHECK(logger.level() == LogLevel::Verbose);
+
+    // A `core::NullMeter` instantiation accepts any meter and creates nothing.
+    NX_CHECK(logger.bind_meter(static_cast<core::NullMeter*>(nullptr)).has_value());
+
+    // Record methods and the control-plane barrier.
+    logger.info("logger core parity {}", 7);
+    logger.warning("logger core parity warning");
+    NX_CHECK(logger.flush().has_value());
+    NX_CHECK(logger.pending() == 0U);
+
+    // Drop snapshot exposes every cause.
+    const DroppedStats drops = logger.dropped();
+    static_cast<void>(drops.rate_limited);
+    static_cast<void>(drops.buffer_full);
+    static_cast<void>(drops.slot_exhausted);
+
+    // Diagnostic prefix comes from the core; the logger appends its suffix.
+    const std::string dump = logger.to_string();
+    NX_CHECK(dump.find(expected_name) == 0U);
+    NX_CHECK(dump.find("shard_capacity=") != std::string::npos);
+    NX_CHECK(dump.find("message_capacity=") != std::string::npos);
+    NX_CHECK(dump.find("dropped=") != std::string::npos);
+
+    // Quiescence is terminal and idempotent through the shared implementation.
+    NX_CHECK(logger.quiesce().has_value());
+    NX_CHECK(logger.quiesce().has_value());
+}
+
+/// (a) ConsoleLogger: the newly widened surface compiles and behaves.
+void test_console_core_parity() {
+    ConsoleLogger<256, 128> logger{};
+    ConsoleLoggerConfig cfg{};
+    cfg.initial_level = LogLevel::Info;
+    NX_CHECK(logger.initialize(cfg).has_value());
+    exercise_common(logger, 256, 128, "ConsoleLogger(");
+}
+
+/// (b) FileLogger: same shared shell, sink-specific suffix retained.
+void test_file_core_parity() {
+    FileLogger<256, 128> logger{};
+    FileLoggerConfig cfg{};
+    cfg.app_name = "unit";
+    cfg.base_dir = core_base();
+    cfg.file_name = "core.jsonl";
+    cfg.rotation.kind = RotationSchedule::None;
+    NX_CHECK(logger.initialize(cfg).has_value());
+    exercise_common(logger, 256, 128, "FileLogger(");
+    NX_CHECK(logger.to_string().find("writer_started=") != std::string::npos);
+}
+
+/// (c) A real meter still binds through the inherited entry point.
+void test_metered_core_binding() {
+    CountingMeter meter{};
+    ConsoleLogger<256, 128, 32, CountingMeter> logger{};
+    ConsoleLoggerConfig cfg{};
+    cfg.initial_level = LogLevel::Info;
+    NX_CHECK(logger.initialize(cfg, &meter).has_value());
+    wait_writer(logger);
+    logger.info("metered core path");
+    NX_CHECK(logger.flush().has_value());
+    NX_CHECK(meter.accepted.value.load(std::memory_order_relaxed) >= 1U);
+    NX_CHECK(logger.quiesce().has_value());
+}
+
+/// (d) NullLogger and CompositeLogger must not gain the async diagnostics.
+template <class T>
+concept HasWriterMask = requires(T logger) { logger.writer_mask(); };
+
+template <class T>
+concept HasMessageCapacity = requires(T logger) { logger.message_capacity(); };
+
+void test_non_async_types_unchanged() {
+    static_assert(!HasWriterMask<NullLogger>,
+                  "NullLogger must stay free of the async writer surface");
+    static_assert(!HasMessageCapacity<NullLogger>,
+                  "NullLogger must stay free of the async capacity surface");
+    static_assert(HasWriterMask<ConsoleLogger<>>);
+    static_assert(HasMessageCapacity<ConsoleLogger<>>);
+    static_assert(HasWriterMask<FileLogger<>>);
+    static_assert(HasMessageCapacity<FileLogger<>>);
+}
+
+} // namespace
+
+void suite_logger_core() {
+    run_suite("logger_core", [] {
+        test_console_core_parity();
+        test_file_core_parity();
+        test_metered_core_binding();
+        test_non_async_types_unchanged();
+    });
+}

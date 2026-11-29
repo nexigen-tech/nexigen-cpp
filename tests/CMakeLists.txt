@@ -93,6 +93,7 @@ add_executable(nexigen_logging_tests
     logging/latency_test.cpp
     logging/null_logger_test.cpp
     logging/console_logger_test.cpp
+    logging/logger_core_test.cpp
     logging/json_format_test.cpp
     logging/affinity_test.cpp
     logging/rotation_test.cpp

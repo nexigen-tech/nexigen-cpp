@@ -10,6 +10,7 @@ void suite_producer();
 void suite_latency();
 void suite_null_logger();
 void suite_console();
+void suite_logger_core();
 void suite_json();
 void suite_affinity();
 void suite_rotation();
@@ -48,6 +49,7 @@ int main() {
     suite_latency();
     suite_null_logger();
     suite_console();
+    suite_logger_core();
     suite_json();
     suite_affinity();
     suite_rotation();

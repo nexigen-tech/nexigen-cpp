@@ -498,6 +498,10 @@ sequenceDiagram
 
 - Концепт логгера и семейство: `ConsoleLogger`, `FileLogger`,
   `CompositeLogger`, `NullLogger`, `Iceoryx2Logger`.
+- `detail::LoggerCore` — общий shell асинхронных логгеров: `Producer` +
+  `AsyncWorker`, запись/уровни, `flush`/`quiesce`, снимки потерь, диагностика
+  writer'а и привязка meter'а; конкретные логгеры владеют только конфигом,
+  валидацией и sink-спецификой.
 - `LogRecord` — payload между производителем и потребителем с отложенным
   набором аргументов; `format_with_location` добавляет место вызова.
 - `LoggerOptions` — единая конфигурация инициализации (ёмкости, пороги,

@@ -25,20 +25,15 @@
 #include <cstring>
 #include <optional>
 #include <string>
-#include <type_traits>
 #include <string_view>
-#include <utility>
 
 #include <nexigen/com/node.hpp>
 #include <nexigen/core/log_level.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/logging/concepts/logger_concept.hpp>
-#include <nexigen/logging/detail/async_worker.hpp>
-#include <nexigen/logging/detail/format_param.hpp>
 #include <nexigen/logging/detail/iceoryx2_sink.hpp>
 #include <nexigen/logging/detail/log_service_shape.hpp>
-#include <nexigen/logging/detail/producer.hpp>
-#include <nexigen/logging/dropped_stats.hpp>
+#include <nexigen/logging/detail/logger_core.hpp>
 #include <nexigen/logging/iceoryx2_logger_config.hpp>
 #include <nexigen/logging/log_service_capacity.hpp>
 
@@ -61,6 +56,11 @@ namespace nexigen::logging {
 /// scratch storage live for the logger's lifetime, which is why the type is
 /// non-copyable and non-movable.
 ///
+/// The record methods, level control, flush/quiescence, drop snapshots and
+/// writer diagnostics are inherited from `detail::LoggerCore`; this class adds
+/// the transport configuration, the node, the service-shape check and the
+/// startup diagnostic.
+///
 /// @tparam ShardCapacity Records per shard ring; must be a power of two (the ring
 ///         buffer pins it with a `static_assert`), so aggregate capacity is
 ///         `capacity() * max_threads()`.
@@ -73,18 +73,17 @@ namespace nexigen::logging {
 ///       shard array".
 template <std::size_t ShardCapacity = 128, std::size_t MessageCapacity = 128,
           std::size_t MaxThreads = 32, core::concepts::MeterLike M = core::NullMeter>
-class Iceoryx2Logger {
+class Iceoryx2Logger
+    : public detail::LoggerCore<
+          detail::Iceoryx2Sink<detail::ProducerFor<ShardCapacity, MessageCapacity, MaxThreads, M>>,
+          ShardCapacity, MessageCapacity, MaxThreads, M> {
     /// @brief Shard pool and hot-path producer used by this instantiation.
-    using Producer = detail::Producer<ShardCapacity, MessageCapacity, MaxThreads, M>;
+    using Producer = detail::ProducerFor<ShardCapacity, MessageCapacity, MaxThreads, M>;
     /// @brief Transport sink that renders and publishes each drained record.
     using Sink = detail::Iceoryx2Sink<Producer>;
 
-    /// @brief Per-thread shards plus the level/throttle control cells.
-    Producer producer_{};
     /// @brief Local iceoryx2 node, created by `initialize()` and outliving the worker.
     std::optional<com::Node> node_{};
-    /// @brief Background render/publish loop; sole consumer of every shard.
-    detail::AsyncWorker<Producer, Sink> worker_{};
     /// @brief Startup rejection text; empty when initialization succeeded.
     std::array<char, 512> diagnostic_{};
 
@@ -99,24 +98,6 @@ public:
     Iceoryx2Logger(Iceoryx2Logger&&) = delete;
     /// @brief Move assignment is deleted; shard rings are address-pinned.
     Iceoryx2Logger& operator=(Iceoryx2Logger&&) = delete;
-
-    /// @brief Report the per-shard ring capacity fixed at compile time.
-    ///
-    /// @return `ShardCapacity`; multiply by `max_threads()` for the aggregate pool
-    ///         capacity.
-    [[nodiscard]] static constexpr std::size_t capacity() noexcept { return ShardCapacity; }
-    /// @brief Report how many producer threads may register a shard.
-    ///
-    /// @return `MaxThreads`; further threads are dropped and counted as
-    ///         `slot_exhausted`.
-    [[nodiscard]] static constexpr std::size_t max_threads() noexcept { return MaxThreads; }
-    /// @brief Report the inline argument-blob size of each record.
-    ///
-    /// @return `MessageCapacity` in bytes; bounds the packed argument payload
-    ///         carried by a record.
-    [[nodiscard]] static constexpr std::size_t message_capacity() noexcept {
-        return MessageCapacity;
-    }
 
     /// @brief Initialize the transport: validate, create the node, start the writer.
     ///
@@ -141,7 +122,7 @@ public:
     ///       configuration", scenario "Invalid config is rejected".
     [[nodiscard]] core::Status initialize(const Iceoryx2LoggerConfig& cfg,
                                           M* meter = nullptr) noexcept {
-        if (const core::Status bound = producer_.bind_meter(meter); !bound) {
+        if (const core::Status bound = this->bind_meter(meter); !bound) {
             return bound;
         }
         if (!valid_config(cfg)) {
@@ -171,185 +152,13 @@ public:
         settings.max_subscribers = cfg.max_subscribers;
         settings.history_size = cfg.history_size;
 
-        producer_.set_level(cfg.initial_level);
-        producer_.set_spam_protection_config(cfg.spam_protection);
-        producer_.configure_throttle(cfg.throttle);
-        const core::Status calibrated = producer_.initialize(); // per-slot calibrate, cold
-        if (!calibrated) {
-            return calibrated;
+        const core::Status prepared = this->prepare(cfg.worker_poll_interval_us, cfg.initial_level,
+                                                    cfg.spam_protection, &cfg.throttle);
+        if (!prepared) {
+            return prepared;
         }
-        worker_.set_tuning(detail::WorkerTuning{.poll_interval_us = cfg.worker_poll_interval_us});
-        return worker_.start(producer_, cfg.worker_thread, settings, &producer_, &*node_);
+        return this->start_worker(cfg.worker_thread, settings, &this->producer_, &*node_);
     }
-
-    /// @brief Install the runtime threshold in the shared relaxed level cell.
-    ///
-    /// @param new_level Threshold applied to every producer thread; calls below
-    ///        it are filtered silently and consume no shard slot.
-    void set_level(core::LogLevel new_level) noexcept { producer_.set_level(new_level); }
-
-    /// @brief Bind or replace the producer's meter after initialization.
-    ///
-    /// Cold path; publishes one immutable counter table. A `core::NullMeter`
-    /// instantiation accepts any meter and creates no counters.
-    ///
-    /// @tparam Meter Meter type supplied by the caller.
-    /// @param meter Borrowed meter, or `nullptr` to leave counters unpublished.
-    /// @return Empty status, or the first provider error.
-    template <class Meter> [[nodiscard]] core::Status bind_meter(Meter* meter) noexcept {
-        if constexpr (std::is_same_v<M, core::NullMeter>) {
-            static_cast<void>(meter);
-            return {};
-        } else if constexpr (std::is_same_v<M, Meter>) {
-            return producer_.bind_meter(meter);
-        } else {
-            static_cast<void>(meter);
-            return std::unexpected(core::ErrorCode::InvalidArgument);
-        }
-    }
-    /// @brief Read the active threshold as a third-thread-safe snapshot.
-    ///
-    /// @return The level last installed through `set_level()`.
-    [[nodiscard]] core::LogLevel level() const noexcept { return producer_.level(); }
-
-    /// @brief Explicit-level entry: filter, throttle, pack and enqueue; never blocks.
-    ///
-    /// Accepted records land in the calling thread's own shard through a single
-    /// `try_push`; the worker renders and publishes them later.
-    ///
-    /// @tparam Args Argument types deduced from the trailing values; each must
-    ///         match the literal per `std::format_string<Args...>`.
-    /// @param level Severity to record; filtered against the active threshold.
-    /// @param fmt Checked format literal plus the caller's source location.
-    /// @param args Values packed into the record in declaration order; the fold
-    ///        expands left to right so the renderer reads them in format order.
-    /// @note Spec `logging/iceoryx2-logger`, requirement "Worker publishes frames
-    ///       off the hot path".
-    template <class... Args>
-    void log(core::LogLevel level, detail::format_param_t<Args...> fmt, Args&&... args) noexcept {
-        producer_.emit(level, fmt, std::forward<Args>(args)...);
-    }
-    /// @brief Enqueue a `Verbose` record subject to level and throttle.
-    ///
-    /// @tparam Args Argument types deduced from the trailing values.
-    /// @param fmt Checked format literal plus the caller's source location.
-    /// @param args Values packed into the record in declaration order.
-    template <class... Args>
-    void verbose(detail::format_param_t<Args...> fmt, Args&&... args) noexcept {
-        producer_.emit(core::LogLevel::Verbose, fmt, std::forward<Args>(args)...);
-    }
-    /// @brief Enqueue a `Debug` record subject to level and throttle.
-    ///
-    /// @tparam Args Argument types deduced from the trailing values.
-    /// @param fmt Checked format literal plus the caller's source location.
-    /// @param args Values packed into the record in declaration order.
-    template <class... Args>
-    void debug(detail::format_param_t<Args...> fmt, Args&&... args) noexcept {
-        producer_.emit(core::LogLevel::Debug, fmt, std::forward<Args>(args)...);
-    }
-    /// @brief Enqueue an `Info` record subject to level and throttle.
-    ///
-    /// @tparam Args Argument types deduced from the trailing values.
-    /// @param fmt Checked format literal plus the caller's source location.
-    /// @param args Values packed into the record in declaration order.
-    template <class... Args>
-    void info(detail::format_param_t<Args...> fmt, Args&&... args) noexcept {
-        producer_.emit(core::LogLevel::Info, fmt, std::forward<Args>(args)...);
-    }
-    /// @brief Enqueue a `Warning` record subject to level and throttle.
-    ///
-    /// @tparam Args Argument types deduced from the trailing values.
-    /// @param fmt Checked format literal plus the caller's source location.
-    /// @param args Values packed into the record in declaration order.
-    template <class... Args>
-    void warning(detail::format_param_t<Args...> fmt, Args&&... args) noexcept {
-        producer_.emit(core::LogLevel::Warning, fmt, std::forward<Args>(args)...);
-    }
-    /// @brief Enqueue an `Error` record subject to level and throttle.
-    ///
-    /// @tparam Args Argument types deduced from the trailing values.
-    /// @param fmt Checked format literal plus the caller's source location.
-    /// @param args Values packed into the record in declaration order.
-    template <class... Args>
-    void error(detail::format_param_t<Args...> fmt, Args&&... args) noexcept {
-        producer_.emit(core::LogLevel::Error, fmt, std::forward<Args>(args)...);
-    }
-    /// @brief Enqueue a `Fatal` record subject to level and throttle.
-    ///
-    /// @tparam Args Argument types deduced from the trailing values.
-    /// @param fmt Checked format literal plus the caller's source location.
-    /// @param args Values packed into the record in declaration order.
-    template <class... Args>
-    void fatal(detail::format_param_t<Args...> fmt, Args&&... args) noexcept {
-        producer_.emit(core::LogLevel::Fatal, fmt, std::forward<Args>(args)...);
-    }
-
-    /// @brief Control-plane barrier: drain every shard and publish the records.
-    ///
-    /// @return OK when every record accepted before the call has been published
-    ///         and the transport synchronized; `ErrorCode::NotInitialized` if the
-    ///         writer was never started, `ErrorCode::SystemError` on a publish or
-    ///         synchronization failure. Never inspect it via `.value()`.
-    /// @warning Not a hot-path call: it blocks outside the never-block guarantee
-    ///          that binds the record methods.
-    [[nodiscard]] core::Status flush() noexcept { return worker_.flush(); }
-
-    /// @brief Stop the publisher worker after a final drain; the logger stays alive.
-    ///
-    /// Flushes every record accepted before the call, then stops and joins the
-    /// consumer. The worker's shutdown path drains the shards and stops the
-    /// iceoryx2 sink, so no later sample is published. Storage, rings and drop
-    /// accounting stay alive; a repeated call returns OK without touching the sink.
-    ///
-    /// @return The flush status, or OK when the writer was never running.
-    /// @warning Cold path only; blocks until the consumer has drained.
-    /// @note Spec `logging/logger-quiescence`, requirement "Quiescence stops the
-    ///       consumer and keeps the logger alive" and requirement "Quiescence is
-    ///       terminal and idempotent".
-    [[nodiscard]] core::Status quiesce() noexcept {
-        if (!worker_.running()) {
-            return {};
-        }
-        const core::Status flushed = worker_.flush();
-        worker_.stop();
-        return flushed;
-    }
-
-    /// @brief Snapshot the aggregated drop counters across every shard.
-    ///
-    /// @return Per-cause totals (`rate_limited`, `buffer_full`, `slot_exhausted`)
-    ///         summed over all shards.
-    /// @note Third-thread diagnostic: a relaxed snapshot, not synchronization.
-    /// @note Spec `logging/multi-producer`, requirement "Sharded drop accounting
-    ///       without contention".
-    [[nodiscard]] DroppedStats dropped() const noexcept { return producer_.dropped(); }
-    /// @brief Report how many accepted records are still awaiting the worker.
-    ///
-    /// @return Aggregated shard occupancy at the moment of the call (a snapshot).
-    [[nodiscard]] std::size_t pending() const noexcept { return producer_.ring_size(); }
-
-    /// @brief Test whether the background worker reached its publish loop.
-    ///
-    /// @return `true` once the worker thread is running.
-    [[nodiscard]] bool writer_started() const noexcept { return worker_.writer_started(); }
-    /// @brief Report the first error observed while starting the worker.
-    ///
-    /// @return `ErrorCode::Ok` when the start phase was clean, otherwise the first
-    ///         failure (for example `SystemError` from a `Required` attribute).
-    [[nodiscard]] core::ErrorCode writer_start_code() const noexcept {
-        return worker_.writer_start_code();
-    }
-    /// @brief Report the detailed outcome of applying the worker thread spec.
-    ///
-    /// @return Reference to the per-attribute apply report owned by the worker;
-    ///         valid for the logger's lifetime.
-    [[nodiscard]] const core::ThreadApplyReport& writer_thread_report() const noexcept {
-        return worker_.writer_thread_report();
-    }
-    /// @brief Report the CPU mask the worker actually applied.
-    ///
-    /// @return Effective affinity mask (empty when affinity was inherited).
-    [[nodiscard]] std::uint64_t writer_mask() const noexcept { return worker_.writer_mask(); }
 
     /// @brief The startup diagnostic of the last rejected initialization.
     ///
@@ -377,14 +186,8 @@ public:
     ///       requirement "Iceoryx2 logger diagnostics"; never call this on a hot
     ///       path.
     [[nodiscard]] std::string to_string() const {
-        std::string out =
-            "Iceoryx2Logger(level=" + std::string(core::to_string(producer_.level())) +
-            ", shard_capacity=" + std::to_string(ShardCapacity) +
-            ", shards=" + std::to_string(MaxThreads) +
-            ", message_capacity=" + std::to_string(MessageCapacity) +
-            ", pending=" + std::to_string(producer_.ring_size()) +
-            ", dropped=" + producer_.dropped().to_string() +
-            ", writer_started=" + std::string(worker_.writer_started() ? "true" : "false");
+        std::string out = this->core_to_string("Iceoryx2Logger") + ", writer_started=" +
+                          std::string(this->writer_started() ? "true" : "false");
         if (diagnostic_[0] != '\0') {
             out += ", startup=" + std::string(diagnostic_.data());
         }
@@ -476,6 +279,7 @@ private:
 /// @tparam ShardCapacity Records per shard ring of the dumped logger.
 /// @tparam MessageCapacity Inline argument-blob size of its records.
 /// @tparam MaxThreads Number of per-thread shards it owns.
+/// @tparam M Meter type of the dumped logger.
 /// @param logger Instance to render; also names the worker state.
 /// @return The same text as `logger.to_string()`.
 /// @note Mandate 9 (`to_string`), and spec `logging/iceoryx2-logger`,
