@@ -9,16 +9,17 @@ directories and a log level into the application's existing settings pipeline.
 
 ### Requirement: Long and short option forms are supported
 
-The system SHALL accept `-gs/--global-settings`, `-ls/--local-settings`,
-`-lgl/--log-level`, `-an/--app-name`, `-ai/--app-id`, and `-h/--help`. Long options SHALL accept
-`--name value` and `--name=value`; short options SHALL accept `-o value`, `-ovalue`, and
-`-o=value`, including multi-character short names. The program name in `argv[0]` SHALL be skipped.
+The system SHALL accept `-s/--settings`, `-lgl/--log-level`, `-an/--app-name`,
+`-ai/--app-id`, and `-h/--help`. Long options SHALL accept `--name value` and
+`--name=value`; short options SHALL accept `-o value`, `-ovalue`, and `-o=value`,
+including multi-character short names. The program name in `argv[0]` SHALL be
+skipped.
 
 #### Scenario: Long options accept both value forms
 
-- **WHEN** the arguments contain `--global-settings /etc/nexigen` or
-  `--global-settings=/etc/nexigen`
-- **THEN** both forms yield the same global directory value
+- **WHEN** the arguments contain `--settings /etc/nexigen` or
+  `--settings=/etc/nexigen`
+- **THEN** both forms yield the same settings directory value
 
 #### Scenario: Short options accept all value forms
 
@@ -27,18 +28,21 @@ The system SHALL accept `-gs/--global-settings`, `-ls/--local-settings`,
 
 #### Scenario: Multi-character short names are recognized
 
-- **WHEN** the arguments contain `-gs /etc/nexigen` or `-ls./hil-config`
-- **THEN** the global and local directories are populated respectively
+- **WHEN** the arguments contain `-lgl warn` or `-an my-app`
+- **THEN** the log level and application name are populated respectively
 
 #### Scenario: App identifier accepts all value forms
 
-- **WHEN** the arguments contain `-ai CN_LOOP_1`, `-aiCN_LOOP_1`, or `--app-id=CN_LOOP_1`
+- **WHEN** the arguments contain `-ai CN_LOOP_1`, `-aiCN_LOOP_1`, or
+  `--app-id=CN_LOOP_1`
 - **THEN** all three forms yield the identifier `CN_LOOP_1`
 
 #### Scenario: Single-letter aliases are rejected
 
-- **WHEN** `-g`, `-l`, `-L`, or `-a` is supplied without a recognized multi-character name
-- **THEN** parsing returns `InvalidArgument` with a diagnostic naming the unknown option
+- **WHEN** `-g`, `-l`, `-L`, or `-a` is supplied without a recognized
+  multi-character name
+- **THEN** parsing returns `InvalidArgument` with a diagnostic naming the unknown
+  option
 
 #### Scenario: Program name is not parsed
 
@@ -75,98 +79,19 @@ The system SHALL accept `-an`/`--app-name` to name the application for telemetry
 
 ### Requirement: Option parsing honors the terminator
 
-The system SHALL treat a standalone `--` argument as the end of option parsing. Arguments after
-`--` SHALL be treated as positional arguments, and positional arguments SHALL be rejected.
+The system SHALL treat a standalone `--` argument as the end of option parsing.
+Arguments after `--` SHALL be treated as positional arguments, and positional
+arguments SHALL be rejected.
 
 #### Scenario: Arguments after the terminator are positional
 
-- **WHEN** the arguments are `--local-settings ./config -- extra`
+- **WHEN** the arguments are `--settings ./config -- extra`
 - **THEN** parsing returns `InvalidArgument` with a diagnostic naming `extra`
 
 #### Scenario: A bare terminator is accepted
 
 - **WHEN** the arguments end with `--` and no positional argument follows
 - **THEN** parsing succeeds
-
-### Requirement: Global and local directory shapes are validated
-
-`--global-settings` MUST accept a non-empty absolute directory path. `--local-settings` MUST
-accept a non-empty relative directory path. A relative global path, an absolute local path, an
-empty value, or a missing value MUST yield `ErrorCode::InvalidArgument` with a diagnostic naming
-the option.
-
-#### Scenario: Valid directory pair is accepted
-
-- **WHEN** the global directory is `/etc/nexigen` and the local directory is `./hil-config`
-- **THEN** parsing succeeds and records both directories unchanged
-
-#### Scenario: Relative global directory is rejected
-
-- **WHEN** `--global-settings ./config` is supplied
-- **THEN** parsing returns `InvalidArgument` with a diagnostic naming `--global-settings`
-
-#### Scenario: Absolute local directory is rejected
-
-- **WHEN** `--local-settings /etc/nexigen` is supplied
-- **THEN** parsing returns `InvalidArgument` with a diagnostic naming `--local-settings`
-
-#### Scenario: Empty directory value is rejected
-
-- **WHEN** `--global-settings=` or `--local-settings ""` is supplied
-- **THEN** parsing returns `InvalidArgument` with a diagnostic naming the option
-
-### Requirement: At least one settings directory is required
-
-At least one of `--global-settings` or `--local-settings` MUST be supplied, except when
-`-h`/`--help` short-circuits. When neither is present and help was not requested, parsing MUST
-fail with `ErrorCode::InvalidArgument` and a diagnostic whose message states that one settings
-directory is required. The documented application flow MUST print that diagnostic to stderr and
-exit with a non-zero status rather than loading built-in defaults.
-
-#### Scenario: Neither directory is supplied
-
-- **WHEN** parsing receives no `--global-settings` and no `--local-settings`
-- **THEN** parsing returns `InvalidArgument` with a diagnostic stating that one settings
-  directory is required
-
-#### Scenario: Only the global directory is supplied
-
-- **WHEN** only `--global-settings /etc/nexigen` is supplied
-- **THEN** parsing succeeds and the local source remains disabled
-
-#### Scenario: Only the local directory is supplied
-
-- **WHEN** only `--local-settings ./hil-config` is supplied
-- **THEN** parsing succeeds and the global source remains disabled
-
-#### Scenario: Documented flow terminates on the missing-directory error
-
-- **WHEN** the documented application entry point receives no settings directory
-- **THEN** it prints the diagnostic and usage text to stderr and returns a non-zero exit status
-  without calling the settings loader
-
-### Requirement: Fixed file names produce the four settings pairs
-
-When directories are supplied, the system SHALL join each directory with the fixed names
-`logging.json`, `metrics.json`, `tracing.json`, and `chrono.json` and populate the corresponding
-`AppSettingsPaths` global/local pairs. A trailing slash in a directory MUST NOT produce a
-double slash. An absent directory SHALL leave that source pair empty.
-
-#### Scenario: Both directories produce eight paths
-
-- **WHEN** the global directory is `/etc/nexigen` and the local directory `./hil-config`
-- **THEN** the logging, metrics, tracing, and chrono pairs point at the four fixed file names
-  under each directory
-
-#### Scenario: Trailing slash is normalized
-
-- **WHEN** the global directory is `/etc/nexigen/`
-- **THEN** the resulting global paths contain `/etc/nexigen/logging.json` and no `//`
-
-#### Scenario: Absent directory disables that source
-
-- **WHEN** only the local directory is supplied
-- **THEN** every global path is empty and only the four local paths are populated
 
 ### Requirement: Log level accepts canonical enumerator names
 
@@ -193,13 +118,14 @@ the option is omitted, no override SHALL be recorded.
 ### Requirement: CLI log level overrides loaded settings
 
 After settings are loaded, applying the parsed options to `Settings` SHALL set
-`logging.options.initial_log_level` to the CLI value when present, overriding global, local, and
-environment sources. When no CLI level is present, the loaded value MUST remain unchanged.
+`logging.options.initial_log_level` to the CLI value when present, overriding the
+settings file and environment sources. When no CLI level is present, the loaded
+value MUST remain unchanged.
 
 #### Scenario: CLI level wins over files and environment
 
-- **WHEN** a settings file or `NEXIGEN_LOG_LEVEL` selects `debug` and `--log-level warning` is
-  supplied
+- **WHEN** a settings file or `NEXIGEN_LOG_LEVEL` selects `debug` and
+  `--log-level warning` is supplied
 - **THEN** the applied settings carry `warning`
 
 #### Scenario: Absent CLI level preserves the loaded value
@@ -209,9 +135,10 @@ environment sources. When no CLI level is present, the loaded value MUST remain 
 
 ### Requirement: Help short-circuits with success
 
-When `-h` or `--help` is present, parsing SHALL succeed, set the help flag, and not require any
-other option to be valid. The library SHALL provide usage text naming every supported option and
-the fixed file names; the caller is responsible for printing it.
+When `-h` or `--help` is present, parsing SHALL succeed, set the help flag, and not
+require any other option to be valid. The library SHALL provide usage text naming
+every supported option and the fixed file names; the caller is responsible for
+printing it.
 
 #### Scenario: Help alone succeeds
 
@@ -226,14 +153,14 @@ the fixed file names; the caller is responsible for printing it.
 #### Scenario: Usage text lists the contract
 
 - **WHEN** the caller requests the usage text
-- **THEN** it names `-gs/--global-settings`, `-ls/--local-settings`, `-lgl/--log-level`,
-  `-h/--help`, and the four fixed JSON file names
+- **THEN** it names `-s/--settings`, `-lgl/--log-level`, `-h/--help`, and the four
+  fixed JSON file names
 
 ### Requirement: Unknown, missing, repeated, and positional arguments are handled
 
-Unknown options, options missing a required value, and positional arguments MUST yield
-`ErrorCode::InvalidArgument`. A repeated option SHALL keep the last supplied value. Every
-diagnostic SHALL identify the offending option or argument.
+Unknown options, options missing a required value, and positional arguments MUST
+yield `ErrorCode::InvalidArgument`. A repeated option SHALL keep the last supplied
+value. Every diagnostic SHALL identify the offending option or argument.
 
 #### Scenario: Unknown option is rejected
 
@@ -242,8 +169,8 @@ diagnostic SHALL identify the offending option or argument.
 
 #### Scenario: Missing value is rejected
 
-- **WHEN** `--global-settings` is the last argument
-- **THEN** parsing returns `InvalidArgument` with a diagnostic naming `--global-settings`
+- **WHEN** `--settings` is the last argument
+- **THEN** parsing returns `InvalidArgument` with a diagnostic naming `--settings`
 
 #### Scenario: Repeated option keeps the last value
 
@@ -374,3 +301,76 @@ unchanged.
 
 - **WHEN** `std::format("{}", options)` is evaluated for options with a set identifier
 - **THEN** the output equals `options.to_string()` and contains the identifier
+
+### Requirement: Settings directory shape is validated
+
+`--settings` MUST accept a non-empty directory path, either absolute or relative.
+An empty value, or a missing value, MUST yield `ErrorCode::InvalidArgument` with a
+diagnostic naming the option.
+
+#### Scenario: Absolute directory is accepted
+
+- **WHEN** `--settings /etc/nexigen` is supplied
+- **THEN** parsing succeeds and records that directory unchanged
+
+#### Scenario: Relative directory is accepted
+
+- **WHEN** `--settings ./hil-config` is supplied
+- **THEN** parsing succeeds and records that directory unchanged
+
+#### Scenario: Empty directory value is rejected
+
+- **WHEN** `--settings=` is supplied
+- **THEN** parsing returns `InvalidArgument` with a diagnostic naming `--settings`
+
+#### Scenario: Legacy pair flags are rejected
+
+- **WHEN** `--global-settings /etc/nexigen` or `--local-settings ./config` is
+  supplied
+- **THEN** parsing returns `InvalidArgument` with a diagnostic naming the unknown
+  option
+
+### Requirement: Settings directory is optional
+
+`--settings` SHALL be optional: without it, every file source stays disabled and
+the run uses built-in defaults plus environment overrides. With it, the file
+source of all four subsystems is enabled. `-h`/`--help` SHALL still short-circuit.
+
+#### Scenario: No settings directory runs on defaults and environment
+
+- **WHEN** parsing receives neither `--settings` nor any environment override
+- **THEN** parsing succeeds and every file source is disabled
+
+#### Scenario: Directory enables the file source
+
+- **WHEN** `--settings ./config` is supplied
+- **THEN** parsing succeeds and all four subsystem locations point into that
+  directory
+
+#### Scenario: Documented flow runs without a directory
+
+- **WHEN** the documented application entry point receives no settings directory
+- **THEN** it proceeds with defaults and environment overrides instead of failing
+
+### Requirement: Fixed file names produce the four settings locations
+
+When a directory is supplied, the system SHALL join it with the fixed names
+`logging.json`, `metrics.json`, `tracing.json`, and `chrono.json` and populate the
+corresponding `AppSettingsPaths` locations. A trailing slash in a directory MUST
+NOT produce a double slash. An absent directory SHALL leave every location empty.
+
+#### Scenario: One directory produces four paths
+
+- **WHEN** the settings directory is `/etc/nexigen`
+- **THEN** the logging, metrics, tracing, and chrono locations point at the four
+  fixed file names under that directory
+
+#### Scenario: Trailing slash is normalized
+
+- **WHEN** the settings directory is `/etc/nexigen/`
+- **THEN** the resulting paths contain `/etc/nexigen/logging.json` and no `//`
+
+#### Scenario: Absent directory disables the file source
+
+- **WHEN** no settings directory is supplied
+- **THEN** every subsystem location is empty

@@ -6,53 +6,6 @@ Loads explicitly supplied global and local JSON settings for the tracing provide
 
 ## Requirements
 
-### Requirement: Settings sources are explicit
-
-The system SHALL read tracing settings only from source paths supplied by the caller: an optional global JSON file and an optional local JSON file. It MUST NOT consult implicit paths, environment-dependent directories, or files discovered by scanning the filesystem.
-
-#### Scenario: Caller supplies both paths
-
-- **WHEN** `load_tracing_settings` is called with existing global and local paths
-- **THEN** both files are parsed in that order and the result reports `global_loaded` and `local_loaded` as true
-
-#### Scenario: Missing source is not a failure
-
-- **WHEN** either supplied path does not exist or an empty path is supplied
-- **THEN** the load completes with the corresponding loaded flag false, no diagnostic for that source, and the other source or defaults still apply
-
-#### Scenario: Empty paths yield defaults
-
-- **WHEN** both supplied paths are empty
-- **THEN** the result carries the default-constructed `TracerProviderConfig` values and reports neither source as loaded
-
-### Requirement: Tracing settings map every provider field
-
-`tracing::Settings` SHALL wrap `tracing::TracerProviderConfig` and read these JSON keys: `worker_thread`, `max_tracers`, `max_spans_per_window`, `window_ns`, `worker_poll_interval_us`, plus legacy `core_mask` as a compatibility input. Defaults SHALL equal the default-constructed `TracerProviderConfig`.
-
-#### Scenario: Tracing fields load from the global file
-
-- **WHEN** the global tracing file sets a complete worker thread spec, tracer limit, and span budget
-- **THEN** the merged `tracing::Settings::options` carries those values and `global_loaded` is true
-
-#### Scenario: Rate budget defaults to unlimited
-
-- **WHEN** neither file nor environment sets the span budget or window
-- **THEN** both remain zero, which the provider interprets as no rate limiting
-
-### Requirement: Merge precedence matches the other subsystems
-
-Merged tracing settings SHALL follow the precedence built-in defaults, then global file, then local file, then environment overrides, field by field: a field absent from a higher-priority source SHALL inherit the lower-priority value.
-
-#### Scenario: Local overrides global
-
-- **WHEN** the global tracing file sets `max_tracers` to 16 and the local file sets it to 32
-- **THEN** the merged value is 32
-
-#### Scenario: Environment overrides files
-
-- **WHEN** a tracing file sets `core_mask` to 1 and `NEXIGEN_TRACING_CORE_MASK` sets it to 4
-- **THEN** the merged `core_mask` is 4
-
 ### Requirement: Environment overrides are documented and typed
 
 The system SHALL support these overrides with strict parsing: `NEXIGEN_TRACING_CORE_MASK`, `NEXIGEN_TRACING_MAX_TRACERS`, `NEXIGEN_TRACING_MAX_SPANS_PER_WINDOW`, and `NEXIGEN_TRACING_WINDOW_NS`. Unset or empty variables SHALL leave the lower-priority value untouched; other fields are file-only.
@@ -89,29 +42,6 @@ The loader SHALL treat malformed JSON, wrong types, invalid ranges, and unparsab
 
 - **WHEN** a tracing file sets `sink.path` to an empty string
 - **THEN** the loader records no diagnostic and the merged sink remains unconfigured
-
-### Requirement: Sink object reads the file-sink keys
-
-The tracing `sink` object SHALL read `path`, `rotation`, `max_spans_per_window`, and `window_ns`. Keys absent from the `sink` object SHALL inherit the current value, and unknown keys SHALL be ignored.
-
-#### Scenario: Tracing sink loads from the global file
-
-- **WHEN** the global tracing file sets `sink.path`, `sink.rotation` to `Hourly`, and both rate limits
-- **THEN** the merged `tracing::Settings::sink` carries the path, `RotationPolicy::Hourly`, and both limits
-
-### Requirement: Sink fields merge with documented precedence
-
-The `sink` block SHALL merge field by field through defaults → global file → local file, exactly like provider fields. The documented environment overrides SHALL NOT modify `sink`; sink configuration SHALL be file-only.
-
-#### Scenario: Local sink path overrides global
-
-- **WHEN** the global tracing file sets `sink.path` to `a.jsonl` and the local file sets it to `b.jsonl`
-- **THEN** the merged tracing sink path is `b.jsonl`
-
-#### Scenario: Absent local sink field inherits global
-
-- **WHEN** the global tracing file sets `sink.max_spans_per_window` and the local file sets only `sink.path`
-- **THEN** the merged span budget keeps the global value and the path takes the local value
 
 ### Requirement: Invalid sink configuration degrades to best effort
 
@@ -150,16 +80,112 @@ Loading, validation, diagnostics, and serialization SHALL execute before provide
 - **WHEN** a provider is initialized from loaded settings and spans then run in a measured window
 - **THEN** no settings parsing, JSON access, or allocation occurs in the span path
 
-### Requirement: Worker thread settings preserve legacy affinity compatibility
+### Requirement: Settings source is explicit
 
-The tracing loader SHALL read canonical `worker_thread` fields and normalize legacy `core_mask` and `NEXIGEN_TRACING_CORE_MASK` into worker CPUs. Canonical fields SHALL win within one source, normal global → local → environment precedence SHALL remain, and the canonical thread object SHALL be file-only. Explicitly empty canonical CPUs SHALL clear a lower-priority pin.
+The system SHALL read tracing settings only from a source path supplied by the
+caller: an optional local JSON file. It MUST NOT consult implicit paths,
+environment-dependent directories, or files discovered by scanning the filesystem.
+Environment overrides remain a separate, documented layer.
 
-#### Scenario: Canonical worker fields merge across sources
+#### Scenario: Caller supplies the path
 
-- **WHEN** global settings provide legacy affinity and local settings provide a named RR worker on CPU 65
-- **THEN** the merged options contain the local name/policy/priority and CPU 65
+- **WHEN** `load_tracing_settings` is called with an existing settings file
+- **THEN** the file is parsed and the result reports `loaded` as true
+
+#### Scenario: Missing source is not a failure
+
+- **WHEN** the supplied path does not exist or an empty path is supplied
+- **THEN** the load completes with `loaded` false, no diagnostic for the missing
+  file, and defaults or environment overrides still apply
+
+#### Scenario: Empty path yields defaults
+
+- **WHEN** the supplied path is empty and no environment override is set
+- **THEN** the result carries default `TracerProviderConfig` values and reports
+  `loaded` as false
+
+### Requirement: Tracing provider fields map to the settings file
+
+`tracing::Settings` SHALL wrap `tracing::TracerProviderConfig` and read these JSON
+keys: `worker_thread`, `max_tracers`, `max_spans_per_window`, `window_ns`,
+`worker_poll_interval_us`, plus legacy `core_mask` as a compatibility input.
+Defaults SHALL equal the default-constructed `TracerProviderConfig`.
+
+#### Scenario: Tracing fields load from the settings file
+
+- **WHEN** the tracing settings file sets a complete worker thread spec, tracer
+  limit, and span budget
+- **THEN** the merged `tracing::Settings::options` carries those values and `loaded`
+  is true
+
+#### Scenario: Rate budget defaults to unlimited
+
+- **WHEN** neither file nor environment sets the span budget or window
+- **THEN** both remain zero, which the provider interprets as no rate limiting
+
+### Requirement: Merge precedence is file then environment
+
+Merged tracing settings SHALL follow the precedence built-in defaults, then the
+settings file, then environment overrides, field by field: a field absent from a
+higher-priority source SHALL inherit the lower-priority value.
+
+#### Scenario: Environment overrides the file
+
+- **WHEN** a tracing file sets `core_mask` to 1 and `NEXIGEN_TRACING_CORE_MASK` sets
+  it to 4
+- **THEN** the merged `core_mask` is 4
+
+#### Scenario: Absent environment keeps the file value
+
+- **WHEN** the file sets `max_tracers` and no environment override applies
+- **THEN** the merged value equals the file value
+
+### Requirement: Tracing sink reads the file-sink keys
+
+The tracing `sink` object SHALL read `path`, `rotation`, `max_spans_per_window`, and
+`window_ns`. Keys absent from the `sink` object SHALL inherit the current value, and
+unknown keys SHALL be ignored.
+
+#### Scenario: Tracing sink loads from the settings file
+
+- **WHEN** the tracing settings file sets `sink.path`, `sink.rotation` to `Hourly`,
+  and both rate limits
+- **THEN** the merged `tracing::Settings::sink` carries the path,
+  `RotationPolicy::Hourly`, and both limits
+
+### Requirement: Sink fields follow file precedence
+
+The `sink` block SHALL merge field by field through defaults → file, exactly like
+provider fields. The documented environment overrides SHALL NOT modify `sink`; sink
+configuration SHALL be file-only.
+
+#### Scenario: File sets the sink path
+
+- **WHEN** the tracing settings file sets `sink.path` to `b.jsonl`
+- **THEN** the merged tracing sink path is `b.jsonl`
+
+#### Scenario: Absent sink field keeps the default
+
+- **WHEN** the settings file sets only `sink.path`
+- **THEN** the merged span budget keeps its default and the path takes the file
+  value
+
+### Requirement: Worker thread settings normalize legacy affinity
+
+The tracing loader SHALL read canonical `worker_thread` fields and normalize legacy
+`core_mask` and `NEXIGEN_TRACING_CORE_MASK` into worker CPUs. Canonical fields SHALL
+win within the settings file, defaults → file → environment precedence SHALL
+remain, and the canonical thread object SHALL be file-only. Explicitly empty
+canonical CPUs SHALL clear a file-provided pin.
+
+#### Scenario: Canonical worker fields win in one file
+
+- **WHEN** the settings file provides legacy affinity and a named RR worker on
+  CPU 65
+- **THEN** the merged options contain the name/policy/priority and CPU 65
 
 #### Scenario: Legacy environment override remains effective
 
-- **WHEN** no higher-priority canonical setting exists and `NEXIGEN_TRACING_CORE_MASK=5`
-- **THEN** the merged worker CPU set equals the CPUs represented by mask 5 and the apply mode remains best effort
+- **WHEN** no canonical file setting exists and `NEXIGEN_TRACING_CORE_MASK=5`
+- **THEN** the merged worker CPU set equals the CPUs represented by mask 5 and the
+  apply mode remains best effort

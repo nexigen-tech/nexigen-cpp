@@ -8,17 +8,29 @@ Defines a declarative JSON manifest and a detached suite supervisor that launch,
 
 ### Requirement: Suite manifest has a fixed schema
 
-The manifest SHALL be a JSON object with `version: 1`, `suite_id`, `run_id`, absolute `run_dir` and `artifacts_path`, optional absolute `global_settings_path`, optional `execution_manager_name`, `log_level`, `suite_restart_attempts`, `suite_restart_delay_s`, and a non-empty `apps` array. Each entry SHALL define its identity, command and arguments, impact and restart policy, timeouts, an optional `app_id`, and optional environment, affinity, settings paths, and log level. When `app_id` is omitted the application name SHALL be used as the identifier.
+The manifest SHALL be a JSON object with `version: 1`, `suite_id`, `run_id`,
+absolute `run_dir` and `artifacts_path`, optional absolute `settings_path`,
+optional `execution_manager_name`, `log_level`, `suite_restart_attempts`,
+`suite_restart_delay_s`, and a non-empty `apps` array. Each entry SHALL define its
+identity, command and arguments, impact and restart policy, timeouts, an optional
+`app_id`, and optional environment, affinity, a `settings_path`, and log level.
+When `app_id` is omitted the application name SHALL be used as the identifier.
 
 #### Scenario: Complete manifest is accepted
 
-- **WHEN** every required suite and application field is supplied with a valid value
-- **THEN** the manifest is accepted and each application carries exactly the supplied command, arguments, environment, CPU list, timeouts, restart counts, settings paths, log level, impact level, and identifier
+- **WHEN** every required suite and application field is supplied with a valid
+  value
+- **THEN** the manifest is accepted and each application carries exactly the
+  supplied command, arguments, environment, CPU list, timeouts, restart counts,
+  settings path, log level, impact level, and identifier
 
 #### Scenario: Optional fields default deterministically
 
-- **WHEN** an application omits `env`, `cpus`, `global_settings_path`, `local_settings_path`, `log_level`, and `app_id`
-- **THEN** it launches with no additional environment entries, no CPU restriction, the suite global settings path, no local settings source, the suite log level, and its application name as identifier
+- **WHEN** an application omits `env`, `cpus`, `settings_path`, `log_level`, and
+  `app_id`
+- **THEN** it launches with no additional environment entries, no CPU
+  restriction, the suite settings directory, the suite log level, and its
+  application name as identifier
 
 #### Scenario: Explicit identifier overrides the application name
 
@@ -28,7 +40,8 @@ The manifest SHALL be a JSON object with `version: 1`, `suite_id`, `run_id`, abs
 #### Scenario: ExecutionManager name is optional
 
 - **WHEN** the manifest omits `execution_manager_name`
-- **THEN** the execution_manager uses its default execution_manager name for its own telemetry
+- **THEN** the execution_manager uses its default execution_manager name for its own
+  telemetry
 
 #### Scenario: Unknown fields are ignored
 
@@ -37,54 +50,64 @@ The manifest SHALL be a JSON object with `version: 1`, `suite_id`, `run_id`, abs
 
 ### Requirement: Suite manifest is validated before launch
 
-Manifest validation SHALL complete before any process starts. A malformed document, wrong `version`, missing required field, empty `apps`, duplicate `(app, instance)`, duplicate `app_id`, unsafe `suite_id`/`app`/`instance`, relative `run_dir` or `artifacts_path`, non-absolute `global_settings_path`, absolute or `..`-containing `local_settings_path`, unknown impact value, unknown log level, negative count or delay, invalid `app_id`, or invalid application CPU set MUST return `InvalidArgument` and start nothing. Application `cpus` SHALL parse into the shared `CpuSet` representation; duplicate, offline, negative, and unrepresentable IDs SHALL be rejected before launch.
+Manifest validation SHALL complete before any process starts. A malformed
+document, wrong `version`, missing required field, empty `apps`, duplicate
+`(app, instance)`, duplicate `app_id`, unsafe `suite_id`/`app`/`instance`,
+relative `run_dir` or `artifacts_path`, non-absolute suite `settings_path`, an
+application `settings_path` containing a `..` segment, unknown impact value,
+unknown log level, negative count or delay, invalid `app_id`, or invalid
+application CPU set MUST return `InvalidArgument` and start nothing. Application
+`cpus` SHALL parse into the shared `CpuSet` representation; duplicate, offline,
+negative, and unrepresentable IDs SHALL be rejected before launch.
 
 #### Scenario: Duplicate application identity is rejected
 
-- **WHEN** two entries share the same `app` and `instance`
-- **THEN** validation fails with `InvalidArgument` and no process is created
+- **WHEN** two entries share the same `(app, instance)` pair
+- **THEN** validation fails with `InvalidArgument`
 
 #### Scenario: Duplicate identifier is rejected
 
-- **WHEN** two entries resolve to the same `app_id`
-- **THEN** validation fails with `InvalidArgument` and no process is created
+- **WHEN** two applications resolve to the same `app_id`, explicitly or from the
+  application name
+- **THEN** validation fails with `InvalidArgument`
 
 #### Scenario: Identifier longer than sixteen bytes is rejected
 
-- **WHEN** an entry sets `app_id` to a 17-byte value, or omits it while its application name is
-  longer than 16 bytes
-- **THEN** validation fails with `InvalidArgument`, the offending entry is named, and the value is
-  not truncated
+- **WHEN** an `app_id` or resolved application name exceeds sixteen bytes
+- **THEN** validation fails with `InvalidArgument`
 
 #### Scenario: Identifier with forbidden characters is rejected
 
-- **WHEN** an `app_id` contains a space, quote, backslash, slash, dot, control byte, or non-ASCII
-  byte
+- **WHEN** an `app_id` contains a character outside `A-Z`, `a-z`, `0-9`, `_`, `-`
 - **THEN** validation fails with `InvalidArgument`
 
 #### Scenario: Unknown impact value is rejected
 
-- **WHEN** an entry sets `impact_on_app_suite_operability` to a value other than `failure`, `degrade`, or `not_impact`
+- **WHEN** an application sets an impact outside the canonical enumerators
 - **THEN** validation fails with `InvalidArgument`
 
 #### Scenario: Unsafe identity or relative run directory is rejected
 
-- **WHEN** `suite_id`, `app`, or `instance` contains path-unsafe characters, or `run_dir` or `artifacts_path` is not absolute
+- **WHEN** `suite_id`, `app`, or `instance` contains path-unsafe characters, or
+  `run_dir` or `artifacts_path` is not absolute
 - **THEN** validation fails with `InvalidArgument`
 
 #### Scenario: Invalid settings paths are rejected
 
-- **WHEN** a suite or application `global_settings_path` is not absolute, or a `local_settings_path` is absolute or contains a `..` segment
+- **WHEN** the suite `settings_path` is not absolute, or an application
+  `settings_path` contains a `..` segment
 - **THEN** validation fails with `InvalidArgument`
 
 #### Scenario: Unknown log level is rejected
 
-- **WHEN** the suite or an application sets `log_level` to a value other than the canonical lowercase logging levels
+- **WHEN** the suite or an application sets `log_level` to a value other than the
+  canonical lowercase logging levels
 - **THEN** validation fails with `InvalidArgument`
 
 #### Scenario: CPU index outside the online set is rejected
 
-- **WHEN** `cpus` contains a negative index, a duplicate, or an index greater than or equal to the online CPU count
+- **WHEN** `cpus` contains a negative index, a duplicate, or an index greater than
+  or equal to the online CPU count
 - **THEN** validation fails with `InvalidArgument`
 
 #### Scenario: CPU above 63 is not rejected merely for its width
@@ -95,7 +118,8 @@ Manifest validation SHALL complete before any process starts. A malformed docume
 #### Scenario: Validation failure starts nothing
 
 - **WHEN** any validation rule fails
-- **THEN** no instance directory, artifact directory, supervisor, or child process is created
+- **THEN** no instance directory, artifact directory, supervisor, or child process
+  is created
 
 ### Requirement: Suite metadata lives in a deterministic suite directory
 
@@ -313,45 +337,6 @@ Each manifest application SHALL be launched with exactly its `args`, its `env` a
 
 - **WHEN** an entry sets a non-zero `idle_timeout_s` and the application outlives it
 - **THEN** the application is terminated through the normal stop sequence and its impact policy applies
-
-### Requirement: Settings sources merge per application
-
-Each application SHALL load settings from defaults, then the suite `global_settings_path`, then its own `global_settings_path`, which replaces the suite value, then its `local_settings_path`, resolved relative to the manifest directory. The four fixed files are `logging.json`, `metrics.json`, `tracing.json`, and `chrono.json`. Absent files SHALL keep defaults; an unreadable supplied file SHALL fail the launch with `SystemError`, and invalid values SHALL fail it with `InvalidArgument`.
-
-#### Scenario: Suite global settings apply by default
-
-- **WHEN** an application has no settings override and the suite names a `global_settings_path`
-- **THEN** its merged settings carry the values from that directory's four files
-
-#### Scenario: Application global path replaces the suite path
-
-- **WHEN** an application sets its own `global_settings_path`
-- **THEN** its settings load from that directory instead of the suite directory
-
-#### Scenario: Local settings override global settings
-
-- **WHEN** both a global source and a `local_settings_path` set the same field
-- **THEN** the local value wins in the merged settings
-
-#### Scenario: Local path is resolved from the manifest directory
-
-- **WHEN** `local_settings_path` is `config/plant` and the manifest lives in `/etc/nexigen`
-- **THEN** the loader reads the four files from `/etc/nexigen/config/plant/`
-
-#### Scenario: Missing settings files keep defaults
-
-- **WHEN** a supplied settings directory does not contain one of the four files
-- **THEN** that subsystem keeps its built-in defaults and the launch continues
-
-#### Scenario: Unreadable settings file fails the launch
-
-- **WHEN** a supplied settings file exists but cannot be read
-- **THEN** that application's launch fails with `SystemError` and its impact policy applies
-
-#### Scenario: Invalid settings values fail the launch
-
-- **WHEN** a supplied settings file contains a wrong-typed or out-of-range value
-- **THEN** that application's launch fails with `InvalidArgument` and its impact policy applies
 
 ### Requirement: Effective log level applies to each application
 
@@ -818,3 +803,47 @@ indistinguishable to a daemon, which is an operator choice rather than an admiss
 
 - **WHEN** suite A is running with `CN_LOOP_1` and suite B is admitted with its own `CN_LOOP_1`
 - **THEN** suite B starts normally and no `Conflict` is reported
+
+### Requirement: Application settings directory merges over the suite directory
+
+Each application SHALL load settings from defaults, then the suite
+`settings_path`, then its own `settings_path`, which replaces the suite value. An
+application `settings_path` SHALL be absolute or resolved relative to the manifest
+directory. The four fixed files are `logging.json`, `metrics.json`,
+`tracing.json`, and `chrono.json`. Absent files SHALL keep defaults; an unreadable
+supplied file SHALL fail the launch with `SystemError`, and invalid values SHALL
+fail it with `InvalidArgument`.
+
+#### Scenario: Suite settings apply by default
+
+- **WHEN** an application has no settings override and the suite names a
+  `settings_path`
+- **THEN** its merged settings carry the values from that directory's four files
+
+#### Scenario: Application directory replaces the suite directory
+
+- **WHEN** an application sets its own `settings_path`
+- **THEN** its settings load from that directory instead of the suite directory
+
+#### Scenario: Application path is resolved from the manifest directory
+
+- **WHEN** an application `settings_path` is `config/plant` and the manifest lives
+  in `/etc/nexigen`
+- **THEN** the loader reads the four files from `/etc/nexigen/config/plant/`
+
+#### Scenario: Missing settings files keep defaults
+
+- **WHEN** a supplied settings directory does not contain one of the four files
+- **THEN** that subsystem keeps its built-in defaults and the launch continues
+
+#### Scenario: Unreadable settings file fails the launch
+
+- **WHEN** a supplied settings file exists but cannot be read
+- **THEN** that application's launch fails with `SystemError` and its impact policy
+  applies
+
+#### Scenario: Invalid settings values fail the launch
+
+- **WHEN** a supplied settings file contains a wrong-typed or out-of-range value
+- **THEN** that application's launch fails with `InvalidArgument` and its impact
+  policy applies
