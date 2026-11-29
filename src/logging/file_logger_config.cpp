@@ -28,8 +28,6 @@ namespace nexigen::logging {
 
 namespace {
 
-constexpr std::uint64_t kNanoseconds_per_second = 1'000'000'000ULL;
-
 [[nodiscard]] bool try_read_throttle_field(const nlohmann::json& j,
                                            FileLoggerConfig& out) noexcept {
     const auto it = j.find("throttle");
@@ -72,6 +70,7 @@ void to_json(nlohmann::json& j, const FileLoggerConfig& cfg) {
              {"max_records_per_window", cfg.throttle.max_records_per_window},
              {"window_ns", cfg.throttle.window_ns},
          }},
+        {"spam_protection", cfg.spam_protection},
         {"rotation",
          {
              {"kind", std::string(to_string(cfg.rotation.kind))},
@@ -97,6 +96,12 @@ void from_json(const nlohmann::json& j, FileLoggerConfig& out) noexcept {
         return;
     }
     if (!try_read_throttle_field(j, parsed)) {
+        return;
+    }
+    if (!core::detail::read_optional_object(j, "spam_protection", [&](const nlohmann::json& obj) {
+            from_json(obj, parsed.spam_protection);
+            return true;
+        })) {
         return;
     }
     if (!try_read_rotation_field(j, parsed)) {
@@ -133,13 +138,7 @@ core::Status apply_to(const Settings& settings, FileLoggerConfig& out) noexcept 
     out.max_file_size_bytes = options.max_file_size_bytes;
     out.worker_thread = options.worker_thread;
     out.worker_poll_interval_us = options.worker_poll_interval_us;
-
-    const std::uint64_t per_second = options.spam_protection.max_messages_per_sec_per_shard;
-    if (per_second != 0ULL) {
-        out.throttle.enabled = true;
-        out.throttle.max_records_per_window = per_second;
-        out.throttle.window_ns = kNanoseconds_per_second;
-    }
+    out.spam_protection = options.spam_protection;
     return {};
 }
 

@@ -295,6 +295,7 @@ void test_logging_settings_apply() {
     settings.options.worker_thread.set_cpus(
         core::CpuSet::from_core_mask((1ULL << 1U) | (1ULL << 3U)));
     settings.options.spam_protection.max_messages_per_sec_per_shard = 500U;
+    settings.options.spam_protection.enable_repeat_suppression = true;
     settings.options.worker_poll_interval_us = 5000U;
 
     FileLoggerConfig cfg{};
@@ -304,9 +305,9 @@ void test_logging_settings_apply() {
     NX_CHECK(cfg.initial_level == LogLevel::Warning);
     NX_CHECK(cfg.max_file_size_bytes == 4096ULL);
     NX_CHECK(cfg.worker_thread.cpus() == core::CpuSet::from_core_mask((1ULL << 1U) | (1ULL << 3U)));
-    NX_CHECK(cfg.throttle.enabled);
-    NX_CHECK(cfg.throttle.max_records_per_window == 500ULL);
-    NX_CHECK(cfg.throttle.window_ns == 1'000'000'000ULL);
+    NX_CHECK(!cfg.throttle.enabled);
+    NX_CHECK(cfg.spam_protection.max_messages_per_sec_per_shard == 500U);
+    NX_CHECK(cfg.spam_protection.enable_repeat_suppression);
 
     settings.options.worker_thread.set_cpus(core::CpuSet{});
     NX_CHECK(apply_to(settings, cfg).has_value());
@@ -316,6 +317,8 @@ void test_logging_settings_apply() {
     NX_CHECK(apply_to(settings, console_cfg).has_value());
     NX_CHECK(console_cfg.initial_level == LogLevel::Warning);
     NX_CHECK(console_cfg.worker_poll_interval_us == 5000U);
+    NX_CHECK(console_cfg.spam_protection.max_messages_per_sec_per_shard == 500U);
+    NX_CHECK(console_cfg.spam_protection.enable_repeat_suppression);
 
     // Capacity check: explicit overflow rejected, defaults ignored.
     settings.ring_capacity_set = true;

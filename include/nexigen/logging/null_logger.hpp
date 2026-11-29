@@ -80,6 +80,19 @@ public:
     /// @return The level last installed through `set_level()`.
     [[nodiscard]] core::LogLevel level() const noexcept { return levels_.level(); }
 
+    /// @brief Accept a meter binding without creating counters.
+    ///
+    /// `NullLogger` has no producer and no observable counters, so the binding
+    /// is a successful no-op.
+    ///
+    /// @tparam Meter Meter-like type; ignored.
+    /// @param meter Ignored.
+    /// @return An OK `Status`.
+    template <class Meter> [[nodiscard]] core::Status bind_meter(Meter* meter) noexcept {
+        static_cast<void>(meter);
+        return {};
+    }
+
     /// @brief Accept and discard one record; the shortest possible path.
     ///
     /// The format wrapper and every trailing argument are cast to `void` in pack

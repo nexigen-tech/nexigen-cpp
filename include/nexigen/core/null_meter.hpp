@@ -35,9 +35,9 @@ struct NullMeter {
     /// parameter pack matches the policy-shaped factory signature so the same
     /// `create_counter<>(...)` call compiles for `NullMeter` and `metrics::Meter`.
     ///
-    /// @tparam Policies Policy-shaped factory arguments; every pack is ignored.
+    /// @tparam Policies Policy-shaped factory arguments; every value pack is ignored.
     /// @return Pointer to a function-local static counter.
-    template <class... Policies>
+    template <auto... Policies>
     [[nodiscard]] static Result<Counter*> create_counter(std::string_view /*name*/,
                                                          std::string_view /*unit*/ = {}) noexcept {
         static Counter counter{};

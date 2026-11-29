@@ -25,6 +25,7 @@
 #include <cstring>
 #include <optional>
 #include <string>
+#include <type_traits>
 #include <string_view>
 #include <utility>
 
@@ -140,7 +141,9 @@ public:
     ///       configuration", scenario "Invalid config is rejected".
     [[nodiscard]] core::Status initialize(const Iceoryx2LoggerConfig& cfg,
                                           M* meter = nullptr) noexcept {
-        producer_.bind_meter(meter);
+        if (const core::Status bound = producer_.bind_meter(meter); !bound) {
+            return bound;
+        }
         if (!valid_config(cfg)) {
             return std::unexpected(core::ErrorCode::InvalidArgument);
         }
@@ -169,6 +172,7 @@ public:
         settings.history_size = cfg.history_size;
 
         producer_.set_level(cfg.initial_level);
+        producer_.set_spam_protection_config(cfg.spam_protection);
         producer_.configure_throttle(cfg.throttle);
         const core::Status calibrated = producer_.initialize(); // per-slot calibrate, cold
         if (!calibrated) {
@@ -183,6 +187,26 @@ public:
     /// @param new_level Threshold applied to every producer thread; calls below
     ///        it are filtered silently and consume no shard slot.
     void set_level(core::LogLevel new_level) noexcept { producer_.set_level(new_level); }
+
+    /// @brief Bind or replace the producer's meter after initialization.
+    ///
+    /// Cold path; publishes one immutable counter table. A `core::NullMeter`
+    /// instantiation accepts any meter and creates no counters.
+    ///
+    /// @tparam Meter Meter type supplied by the caller.
+    /// @param meter Borrowed meter, or `nullptr` to leave counters unpublished.
+    /// @return Empty status, or the first provider error.
+    template <class Meter> [[nodiscard]] core::Status bind_meter(Meter* meter) noexcept {
+        if constexpr (std::is_same_v<M, core::NullMeter>) {
+            static_cast<void>(meter);
+            return {};
+        } else if constexpr (std::is_same_v<M, Meter>) {
+            return producer_.bind_meter(meter);
+        } else {
+            static_cast<void>(meter);
+            return std::unexpected(core::ErrorCode::InvalidArgument);
+        }
+    }
     /// @brief Read the active threshold as a third-thread-safe snapshot.
     ///
     /// @return The level last installed through `set_level()`.
@@ -456,9 +480,10 @@ private:
 /// @return The same text as `logger.to_string()`.
 /// @note Mandate 9 (`to_string`), and spec `logging/iceoryx2-logger`,
 ///       requirement "Iceoryx2 logger diagnostics".
-template <std::size_t ShardCapacity, std::size_t MessageCapacity, std::size_t MaxThreads>
+template <std::size_t ShardCapacity, std::size_t MessageCapacity, std::size_t MaxThreads,
+          core::concepts::MeterLike M>
 [[nodiscard]] std::string
-to_string(const Iceoryx2Logger<ShardCapacity, MessageCapacity, MaxThreads>& logger) {
+to_string(const Iceoryx2Logger<ShardCapacity, MessageCapacity, MaxThreads, M>& logger) {
     return logger.to_string();
 }
 

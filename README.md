@@ -321,7 +321,7 @@ lock-free; the compiled units are cold-path only.
 
 ## 📡 `nexigen::logging` API
 
-Unified runtime configuration (`LoggerOptions` + `SpamProtectionConfig`) and wait-free anti-spam live in `<nexigen/logging/logger_options.hpp>`; see the API section below for per-sink usage. Hot-path anti-spam (repeat suppression + per-shard token-bucket rate limiting) is opt-in via `set_spam_protection_config()`.
+Unified runtime configuration (`LoggerOptions` + `SpamProtectionConfig`) and wait-free anti-spam live in `<nexigen/logging/logger_options.hpp>`; see the API section below for per-sink usage. Every async sink carries the policy in its construction config: the per-shard token bucket defaults to `100000` messages/s with `Fatal` always passing, while repeat suppression is **opt-in** (`enable_repeat_suppression = false`) because enabling it adds one FNV hash (~70 ns) to every accepted record. Settings JSON configures both. A logger created with a `metrics::Meter` exposes `accepted`, `dropped.rate_limited`, `dropped.buffer_full`, `dropped.slot_exhausted`, `suppressed_repeat_total`, and `suppressed_rate_total`; `App` late-binds meter `logging`/`1` after the provider starts.
 
 Zero-virtual logging built on the `concepts::Logger` structural contract (`set_level`/`level`,
 the variadic `log(LogLevel, FormatWithLocation<Args...>, Args&&...) noexcept -> void` entry
@@ -392,6 +392,11 @@ snapshot and the in-stream drop summary:
 | `dropped().buffer_full` | the calling thread's shard ring was full; the record was not enqueued |
 | `dropped().rate_limited` | throttle budget spent for the window (file sink); the next window opens with a drop-summary record reporting exact per-cause counts |
 | `dropped().slot_exhausted` | more distinct producer threads than `Max_threads`; extra threads' records are dropped (never blocking, never corrupting a registered shard) |
+
+Anti-spam outcomes are **suppressed**, not dropped from the ring: `suppressed_repeat_total`
+counts identical-message collapse (when enabled) and `suppressed_rate_total` counts the
+per-shard token bucket. Both are always paired with a metric even when no log record is
+emitted. The `dropped()` snapshot remains drop-only and unchanged.
 
 Every public type carries the project serialization contract too: cold-path
 `std::string to_string() const` + free `to_string(const T&)` for diagnostics (`Timestamp`,

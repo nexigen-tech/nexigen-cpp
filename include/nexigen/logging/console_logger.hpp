@@ -33,6 +33,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <type_traits>
 #include <utility>
 
 #include <nexigen/core/result.hpp>
@@ -134,8 +135,11 @@ public:
     ///       console output" and requirement "Console writer accepts a thread
     ///       specification".
     [[nodiscard]] core::Status initialize(Config cfg = Config{}, M* meter = nullptr) noexcept {
-        producer_.bind_meter(meter);
+        if (const core::Status bound = producer_.bind_meter(meter); !bound) {
+            return bound;
+        }
         producer_.set_level(cfg.initial_level);
+        producer_.set_spam_protection_config(cfg.spam_protection);
         const core::Status calibrated = producer_.initialize();
         if (!calibrated) {
             return calibrated;
@@ -180,6 +184,7 @@ public:
             }
         }
         cfg.worker_poll_interval_us = settings.options.worker_poll_interval_us;
+        cfg.spam_protection = settings.options.spam_protection;
         return initialize(cfg);
     }
 
@@ -190,6 +195,26 @@ public:
     /// @note Safe from any thread: a relaxed store, an observation rather than
     ///       synchronization.
     void set_level(core::LogLevel new_level) noexcept { producer_.set_level(new_level); }
+
+    /// @brief Bind or replace the producer's meter after initialization.
+    ///
+    /// Cold path; publishes one immutable counter table. A `core::NullMeter`
+    /// instantiation accepts any meter and creates no counters.
+    ///
+    /// @tparam Meter Meter type supplied by the caller.
+    /// @param meter Borrowed meter, or `nullptr` to leave counters unpublished.
+    /// @return Empty status, or the first provider error.
+    template <class Meter> [[nodiscard]] core::Status bind_meter(Meter* meter) noexcept {
+        if constexpr (std::is_same_v<M, core::NullMeter>) {
+            static_cast<void>(meter);
+            return {};
+        } else if constexpr (std::is_same_v<M, Meter>) {
+            return producer_.bind_meter(meter);
+        } else {
+            static_cast<void>(meter);
+            return std::unexpected(core::ErrorCode::InvalidArgument);
+        }
+    }
     /// @brief Read the active threshold as a third-thread-safe snapshot.
     ///
     /// @return The level last installed through `set_level()`.
@@ -374,9 +399,10 @@ public:
 /// @param logger Instance to render; safe to call from a third thread.
 /// @return The same text as `logger.to_string()`.
 /// @note Mandate 9 (`to_string`).
-template <std::size_t ShardCapacity, std::size_t MessageCapacity, std::size_t MaxThreads>
+template <std::size_t ShardCapacity, std::size_t MessageCapacity, std::size_t MaxThreads,
+          core::concepts::MeterLike M>
 [[nodiscard]] std::string
-to_string(const ConsoleLogger<ShardCapacity, MessageCapacity, MaxThreads>& logger) {
+to_string(const ConsoleLogger<ShardCapacity, MessageCapacity, MaxThreads, M>& logger) {
     return logger.to_string();
 }
 

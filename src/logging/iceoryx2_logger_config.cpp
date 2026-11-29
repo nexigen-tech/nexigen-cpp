@@ -48,6 +48,7 @@ void to_json(nlohmann::json& j, const Iceoryx2LoggerConfig& cfg) {
         {"throttle", nlohmann::json{{"enabled", cfg.throttle.enabled},
                                     {"max_records_per_window", cfg.throttle.max_records_per_window},
                                     {"window_ns", cfg.throttle.window_ns}}},
+        {"spam_protection", cfg.spam_protection},
         {"worker_thread", cfg.worker_thread},
         {"worker_poll_interval_us", cfg.worker_poll_interval_us},
     };
@@ -81,6 +82,9 @@ void from_json(const nlohmann::json& j, Iceoryx2LoggerConfig& out) noexcept {
     }
     core::detail::read_object(j, "throttle", [&parsed](const nlohmann::json& throttle) noexcept {
         parse_throttle(throttle, parsed.throttle);
+    });
+    core::detail::read_object(j, "spam_protection", [&parsed](const nlohmann::json& spam) noexcept {
+        from_json(spam, parsed.spam_protection);
     });
     core::detail::read_object(j, "worker_thread", [&parsed](const nlohmann::json& worker) noexcept {
         parse_worker_thread(worker, parsed.worker_thread);

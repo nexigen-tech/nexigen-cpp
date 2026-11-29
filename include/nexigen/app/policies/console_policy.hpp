@@ -12,6 +12,7 @@
 #include <nexigen/logging/console_logger.hpp>
 #include <nexigen/logging/settings.hpp>
 #include <nexigen/metrics/console_metric_sink.hpp>
+#include <nexigen/metrics/meter.hpp>
 #include <nexigen/metrics/metrics_settings.hpp>
 #include <nexigen/tracing/console_trace_sink.hpp>
 #include <nexigen/tracing/tracing_settings.hpp>
@@ -23,9 +24,10 @@ namespace nexigen::app::policies {
 /// Logs go to fd 1/2 by severity, metric batches and spans to their console
 /// sinks. Suitable for examples, smoke runs and interactive debugging.
 struct ConsolePolicy {
-    using Logger = logging::ConsoleLogger<>;        ///< Severity-routed console logger.
-    using MetricsSink = metrics::ConsoleMetricSink; ///< Console metric-batch sink.
-    using TraceSink = tracing::ConsoleTraceSink;    ///< Console span sink.
+    using Logger =
+        logging::ConsoleLogger<128, 128, 32, metrics::Meter>; ///< Severity-routed console logger.
+    using MetricsSink = metrics::ConsoleMetricSink;           ///< Console metric-batch sink.
+    using TraceSink = tracing::ConsoleTraceSink;              ///< Console span sink.
 
     /// @brief Construct and initialize the console logger.
     ///

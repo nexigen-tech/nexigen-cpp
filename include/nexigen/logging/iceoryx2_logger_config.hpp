@@ -13,6 +13,7 @@
 #include <nexigen/core/thread_management.hpp>
 #include <nexigen/core/worker_tuning.hpp>
 #include <nexigen/logging/log_service_capacity.hpp>
+#include <nexigen/logging/spam_protection_config.hpp>
 #include <nexigen/logging/throttle_config.hpp>
 
 namespace nexigen::logging {
@@ -38,6 +39,8 @@ struct Iceoryx2LoggerConfig {
     core::LogLevel initial_level{core::LogLevel::Info};
     /// @brief Window throttle policy; over-limit frames are dropped, never queued.
     ThrottleConfig throttle{};
+    /// @brief Anti-spam policy published to the producer before the writer starts.
+    SpamProtectionConfig spam_protection{};
     /// @brief Worker thread attributes; an empty CPU set inherits the creator's affinity.
     core::ThreadSpec worker_thread{};
     /// @brief Ceiling of the worker's idle sleep (backoff grows up to it); clamped to
@@ -58,6 +61,7 @@ struct Iceoryx2LoggerConfig {
         out += ", history=" + std::to_string(history_size);
         out += ", level=" + std::string(core::to_string(initial_level));
         out += ", throttle=" + throttle.to_string();
+        out += ", spam_protection=" + spam_protection.to_string();
         out += ", worker_thread=" + worker_thread.to_string();
         out += ", worker_poll_interval_us=" + std::to_string(worker_poll_interval_us) + ")";
         return out;

@@ -1123,6 +1123,9 @@ flowchart LR
 
     FRAME --> LOGD["nexigen-logd"]
     FRAME --> MD["nexigen-metricsd"]
+
+    APP["App startup<br/>late-bind logging/1"] -.-> SELF["Logger self-counters<br/>accepted · dropped.* · suppressed_*"]
+    SELF --> MD
     FRAME --> TD["nexigen-traced"]
 
     LOGD --> FILES[("hourly JSONL")]

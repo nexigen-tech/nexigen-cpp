@@ -293,7 +293,7 @@ void test_app_settings_directory_path() {
 
 void test_app_counter_capacity_gate() {
     const std::string dir = "/tmp/opencode/app-runtime-counter-" + std::to_string(::getpid());
-    write_settings_directory(dir, R"({"max_counters":1})");
+    write_settings_directory(dir, R"({"max_counters":7})");
     auto argv = args({"--global-settings", dir.c_str(), "--app-id", "CGATE"});
     auto created = TestApp::create(static_cast<int>(argv.size()), argv.data(), "runtime-counter",
                                    app::TimeBaseMode::Embedded);

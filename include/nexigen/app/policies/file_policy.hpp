@@ -12,6 +12,7 @@
 #include <nexigen/logging/file_logger.hpp>
 #include <nexigen/logging/settings.hpp>
 #include <nexigen/metrics/json_file_metric_sink.hpp>
+#include <nexigen/metrics/meter.hpp>
 #include <nexigen/metrics/metrics_settings.hpp>
 #include <nexigen/tracing/json_file_trace_sink.hpp>
 #include <nexigen/tracing/tracing_settings.hpp>
@@ -25,9 +26,10 @@ namespace nexigen::app::policies {
 /// their settings, with `app_name` stamped on every record. The application
 /// name comes from the infrastructure, not from the logging JSON.
 struct FilePolicy {
-    using Logger = logging::FileLogger<>;            ///< Rotating JSONL file logger.
-    using MetricsSink = metrics::JsonFileMetricSink; ///< JSONL metric-batch sink.
-    using TraceSink = tracing::JsonFileTraceSink;    ///< JSONL span sink.
+    using Logger =
+        logging::FileLogger<128, 128, 32, metrics::Meter>; ///< Rotating JSONL file logger.
+    using MetricsSink = metrics::JsonFileMetricSink;       ///< JSONL metric-batch sink.
+    using TraceSink = tracing::JsonFileTraceSink;          ///< JSONL span sink.
 
     /// @brief Construct and initialize the rotating file logger.
     ///

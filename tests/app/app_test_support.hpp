@@ -125,6 +125,16 @@ public:
 
     [[nodiscard]] core::Status flush() noexcept { return {}; }
 
+    /// @brief Accept a meter binding without counters (capture-only logger).
+    ///
+    /// @tparam Meter Meter type; ignored.
+    /// @param meter Ignored.
+    /// @return Empty status.
+    template <class Meter> [[nodiscard]] core::Status bind_meter(Meter* meter) noexcept {
+        static_cast<void>(meter);
+        return {};
+    }
+
     /// @brief Quiescence is trivial: records are captured synchronously.
     [[nodiscard]] core::Status quiesce() noexcept { return {}; }
 
@@ -256,6 +266,16 @@ public:
     template <class... Args>
     void fatal(logging::detail::format_param_t<Args...> fmt, Args&&... args) noexcept {
         log(core::LogLevel::Fatal, fmt, std::forward<Args>(args)...);
+    }
+
+    /// @brief Accept a meter binding without counters (sequencing-only logger).
+    ///
+    /// @tparam Meter Meter type; ignored.
+    /// @param meter Ignored.
+    /// @return Empty status.
+    template <class Meter> [[nodiscard]] core::Status bind_meter(Meter* meter) noexcept {
+        static_cast<void>(meter);
+        return {};
     }
 
     [[nodiscard]] core::Status flush() noexcept {

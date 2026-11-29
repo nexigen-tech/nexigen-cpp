@@ -63,6 +63,63 @@ using namespace nexigen::logging;
 namespace core = nexigen::core;     // also allow explicit core:: qualification in fixtures
 namespace chrono = nexigen::chrono; // and explicit chrono:: qualification (stamps)
 
+/// @brief Thread-safe meter fixture for producer and sink counter assertions.
+///
+/// Mirrors the six logging counters by name and records every increment with a
+/// relaxed atomic add, so multi-producer tests can read exact totals without a
+/// race. Creation accepts the policy-shaped template argument used by the
+/// producer (`create_counter<ConcurrencyPolicy::MultiThreaded>`).
+struct CountingMeter {
+    /// @brief One atomic counter slot.
+    struct Counter {
+        std::atomic<std::uint64_t> value{0}; ///< Accumulated events.
+        /// @brief Add `delta` events.
+        /// @param delta Number of events.
+        void add(std::uint64_t delta) noexcept {
+            value.fetch_add(delta, std::memory_order_relaxed);
+        }
+        /// @brief Add one event.
+        void inc() noexcept { add(1U); }
+    };
+
+    Counter accepted{};          ///< Accepted records.
+    Counter rate_limited{};      ///< Window-throttle drops.
+    Counter buffer_full{};       ///< Ring-full drops.
+    Counter slot_exhausted{};    ///< Shard-slot exhaustion drops.
+    Counter suppressed_repeat{}; ///< Repeat-suppressed records.
+    Counter suppressed_rate{};   ///< Token-bucket-suppressed records.
+
+    /// @brief Resolve one counter by metric name.
+    /// @tparam Policies Policy-shaped template arguments; ignored.
+    /// @param name Metric name.
+    /// @param unit Ignored.
+    /// @return Counter pointer, or `InvalidArgument` for an unknown name.
+    template <auto... Policies>
+    [[nodiscard]] Result<Counter*> create_counter(std::string_view name,
+                                                  std::string_view unit = {}) noexcept {
+        static_cast<void>(unit);
+        if (name == "accepted") return &accepted;
+        if (name == "dropped.rate_limited") return &rate_limited;
+        if (name == "dropped.buffer_full") return &buffer_full;
+        if (name == "dropped.slot_exhausted") return &slot_exhausted;
+        if (name == "suppressed_repeat_total") return &suppressed_repeat;
+        if (name == "suppressed_rate_total") return &suppressed_rate;
+        return std::unexpected(core::ErrorCode::InvalidArgument);
+    }
+
+    /// @brief Zero every counter.
+    void reset() noexcept {
+        accepted.value.store(0U, std::memory_order_relaxed);
+        rate_limited.value.store(0U, std::memory_order_relaxed);
+        buffer_full.value.store(0U, std::memory_order_relaxed);
+        slot_exhausted.value.store(0U, std::memory_order_relaxed);
+        suppressed_repeat.value.store(0U, std::memory_order_relaxed);
+        suppressed_rate.value.store(0U, std::memory_order_relaxed);
+    }
+};
+
+static_assert(core::concepts::MeterLike<CountingMeter>);
+
 // --- Compile-time claims (task 2.1 / spec logging/log-level): severity order
 // is the declaration order, and every lowercase name resolves in constexpr.
 static_assert(LogLevel::Verbose < LogLevel::Debug);

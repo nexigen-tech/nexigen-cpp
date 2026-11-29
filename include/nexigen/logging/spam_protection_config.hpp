@@ -3,7 +3,9 @@
 #pragma once
 
 #include <cstdint>
+#include <format>
 #include <string>
+#include <string_view>
 
 #include <nlohmann/json.hpp>
 
@@ -18,6 +20,10 @@ namespace nexigen::logging {
 /// that always bypasses the quota. The former byte-budget / max-count fields
 /// were removed because no engine path reads them.
 ///
+/// Repeat suppression is opt-in: enabling it adds one FNV hash to every accepted
+/// record on the producer hot path, so the default logger budget does not include
+/// that cost. Deployments that need it enable it through logging settings.
+///
 /// The struct is copyable vocabulary: `set_spam_protection_config()` publishes
 /// each consumed field with an atomic store, so a producer's hot path observes
 /// whole fields (a valid old or new value) and never blocks.
@@ -27,7 +33,10 @@ namespace nexigen::logging {
 /// @note Spec `logging/spam-protection`, requirement "Dynamic quota updates are race-free".
 struct SpamProtectionConfig {
     /// @brief Enables Level 1 repeat suppression (collapsing identical consecutive messages).
-    bool enable_repeat_suppression{true};
+    ///
+    /// Default `false` (opt-in): enabled suppression costs one FNV hash per
+    /// accepted record (~70 ns). Settings enable it explicitly.
+    bool enable_repeat_suppression{false};
     /// @brief Repeat-suppression collapse window in milliseconds.
     std::uint32_t repeat_suppression_window_ms{1000};
     /// @brief Level 2 quota of messages per second per producer shard; `0` = no limit.
@@ -72,3 +81,21 @@ void to_json(nlohmann::json& j, const SpamProtectionConfig& cfg);
 void from_json(const nlohmann::json& j, SpamProtectionConfig& out) noexcept;
 
 } // namespace nexigen::logging
+
+/// @brief `std::formatter` specialization: the policy formats as its diagnostic string.
+///
+/// @note Project mandate 11 (`std::formatter` for every public value type).
+template <>
+struct std::formatter<nexigen::logging::SpamProtectionConfig> : std::formatter<std::string_view> {
+    /// @brief Write the policy's diagnostic text into the format output.
+    ///
+    /// @tparam Ctx Format context type supplied by `std::format`.
+    /// @param cfg Policy to render.
+    /// @param ctx Format context receiving the text.
+    /// @return Iterator past the last written character.
+    template <class Ctx>
+    auto format(const nexigen::logging::SpamProtectionConfig& cfg, Ctx& ctx) const {
+        const std::string text = cfg.to_string();
+        return std::formatter<std::string_view>::format(text, ctx);
+    }
+};

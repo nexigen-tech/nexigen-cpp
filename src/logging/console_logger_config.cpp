@@ -29,6 +29,7 @@ void to_json(nlohmann::json& j, const ConsoleLoggerConfig& cfg) {
         {"initial_level", std::string(to_string(cfg.initial_level))},
         {"worker_thread", cfg.worker_thread},
         {"worker_poll_interval_us", cfg.worker_poll_interval_us},
+        {"spam_protection", cfg.spam_protection},
     };
 }
 
@@ -51,6 +52,12 @@ void from_json(const nlohmann::json& j, ConsoleLoggerConfig& out) noexcept {
         return;
     }
     parsed.worker_poll_interval_us = static_cast<std::uint32_t>(poll);
+    if (!core::detail::read_optional_object(j, "spam_protection", [&](const nlohmann::json& obj) {
+            from_json(obj, parsed.spam_protection);
+            return true;
+        })) {
+        return;
+    }
     out = parsed;
 }
 

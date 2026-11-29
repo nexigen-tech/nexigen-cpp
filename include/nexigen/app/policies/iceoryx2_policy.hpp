@@ -17,6 +17,7 @@
 #include <nexigen/logging/iceoryx2_logger.hpp>
 #include <nexigen/logging/settings.hpp>
 #include <nexigen/metrics/iceoryx2_metric_sink.hpp>
+#include <nexigen/metrics/meter.hpp>
 #include <nexigen/metrics/metrics_settings.hpp>
 #include <nexigen/tracing/iceoryx2_trace_sink.hpp>
 #include <nexigen/tracing/tracing_settings.hpp>
@@ -70,9 +71,10 @@ struct SharedNodeProvider {
 /// @note Requires `NEXIGEN_ENABLE_COM=ON` and the `*_com` link targets.
 template <char A, char B, char C, char D, class NodeProvider = SharedNodeProvider>
 struct Iceoryx2Policy {
-    using Logger = logging::Iceoryx2Logger<>;        ///< ICEORYX2 log-frame logger.
-    using MetricsSink = metrics::Iceoryx2MetricSink; ///< ICEORYX2 metric-frame sink.
-    using TraceSink = tracing::Iceoryx2TraceSink;    ///< ICEORYX2 span-frame sink.
+    using Logger =
+        logging::Iceoryx2Logger<128, 128, 32, metrics::Meter>; ///< ICEORYX2 log-frame logger.
+    using MetricsSink = metrics::Iceoryx2MetricSink;           ///< ICEORYX2 metric-frame sink.
+    using TraceSink = tracing::Iceoryx2TraceSink;              ///< ICEORYX2 span-frame sink.
 
     /// @brief Four-character fallback tag plus NUL.
     static constexpr char k_tag[5] = {A, B, C, D, '\0'};
@@ -107,6 +109,7 @@ struct Iceoryx2Policy {
         config.initial_level = settings.options.initial_log_level;
         config.worker_thread = settings.options.worker_thread;
         config.worker_poll_interval_us = settings.options.worker_poll_interval_us;
+        config.spam_protection = settings.options.spam_protection;
         out.emplace();
         return out->initialize(config);
     }

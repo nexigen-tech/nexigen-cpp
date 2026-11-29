@@ -93,6 +93,9 @@ concept InfrastructurePolicy =
         {
             Policy::emplace_trace_sink(trace_sink, tracing_settings, identity)
         } noexcept -> std::same_as<core::Status>;
+        {
+            logger->bind_meter(static_cast<metrics::Meter*>(nullptr))
+        } noexcept -> std::same_as<core::Status>;
     };
 
 namespace detail {
@@ -352,6 +355,9 @@ public:
         if (initialized_) {
             static_cast<void>(shutdown());
         }
+        // Release the logger before the provider that owns its counters, so a
+        // quiesced logger never holds pointers into a destroyed registry.
+        rollback();
     }
 
     /// @brief Claim signals, build components, and start the watcher.
@@ -408,6 +414,9 @@ public:
             return step;
         }
         if (const core::Status step = build_metrics(settings); !step) {
+            return step;
+        }
+        if (const core::Status step = bind_logging_meter(); !step) {
             return step;
         }
         if (const core::Status step = build_tracing(settings); !step) {
@@ -810,6 +819,31 @@ private:
         return {};
     }
 
+    /// @brief Bind the `logging`/`1` meter to the already-created logger.
+    ///
+    /// Runs after the metric provider starts and before tracing. The logger
+    /// publishes one immutable counter table; a failure is logged through the
+    /// ready logger and fails initialization.
+    ///
+    /// @return OK when the meter and all six counters were bound, otherwise the
+    ///         provider error after rollback.
+    /// @note Spec `app/application`, requirement "Logger self-metrics are bound
+    ///       after the metric provider starts".
+    [[nodiscard]] core::Status bind_logging_meter() noexcept {
+        if (!metrics_ || !logger_) {
+            return fail_logged(std::unexpected(core::ErrorCode::NotInitialized), "logging meter");
+        }
+        auto meter = metrics_->get_meter("logging", "1");
+        if (!meter.has_value()) {
+            return fail_logged(std::unexpected(meter.error()), "logging meter");
+        }
+        const core::Status bound = logger_->bind_meter(*meter);
+        if (!bound) {
+            return fail_logged(bound, "logging counters");
+        }
+        return {};
+    }
+
     /// @brief Build the trace sink and initialize the tracer provider.
     ///
     /// @param settings Merged tracing settings plus the application name.
@@ -947,13 +981,14 @@ private:
         signals_.stop();
         tracer_.reset();
         trace_sink_.reset();
-        metrics_.reset();
-        metrics_sink_.reset();
         diagnostics_.reset();
         logger_ready_ = false;
         // The logger drains through its sink, and its sink resolves UTC through
-        // the published time base: release it before detaching the clock.
+        // the published time base: release it before detaching the clock and
+        // before the provider whose counters it borrows.
         logger_.reset();
+        metrics_.reset();
+        metrics_sink_.reset();
         chrono::TimeBaseClock::detach();
         time_base_.reset();
         static_cast<void>(::pthread_sigmask(SIG_SETMASK, &previous_mask_, nullptr));

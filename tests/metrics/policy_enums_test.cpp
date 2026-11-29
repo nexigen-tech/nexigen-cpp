@@ -2,6 +2,17 @@
 
 #include "metrics_test_support.hpp"
 
+static_assert(std::is_same_v<nexigen::core::ConcurrencyPolicy, nexigen::metrics::ConcurrencyPolicy>,
+              "metrics must re-export the core concurrency policy");
+static_assert(nexigen::core::to_string(nexigen::core::ConcurrencyPolicy::MultiThreaded) ==
+              "MultiThreaded");
+constexpr bool core_concurrency_parse() {
+    nexigen::core::ConcurrencyPolicy value = nexigen::core::ConcurrencyPolicy::MultiThreaded;
+    return nexigen::core::from_string("SingleThreaded", value) &&
+           value == nexigen::core::ConcurrencyPolicy::SingleThreaded;
+}
+static_assert(core_concurrency_parse());
+
 namespace {
 
 void test_policy_names() {

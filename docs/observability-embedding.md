@@ -25,6 +25,11 @@ implementation, next to `nexigen::synchro`, `nexigen::com`, and `nexigen::app`.
   log owner. A COM publish failure uses `EventProducer`'s `publish_failed`
   counter; the CANopen runtime logs only the edge and creates no second
   publish-failure counter.
+- **Self-telemetry is bound late when the platform owns the provider.** `App`
+  creates the logger before the metric provider (the documented order), then
+  binds meter `logging`/`1` to the running logger. The binding publishes one
+  immutable counter table with a release store; the producer reads it with one
+  acquire load. Records emitted before the binding are accepted but uncounted.
 - **Errors are values.** Use `core::Result<T, E>`/`core::Status`; never throw.
   A telemetry failure never fails the data path unless startup declared it
   fatal.
@@ -94,8 +99,11 @@ loading, and shutdown.
 **Rules:**
 - Record the Tier 1 metric unconditionally.
 - Consult `logger.level()` before marking an episode as logged.
-- Delegate repeat suppression to one fixed-size gate per runtime; keep the
-  logger's `SpamProtection` enabled as the last line of defence.
+- Delegate semantic repeat suppression to one fixed-size gate per runtime.
+- Repeat suppression in `nexigen::logging` is opt-in and, when enabled, costs
+  one FNV hash (~70 ns) per accepted record. The per-shard token bucket is
+  always active (default `100000`/s, `Fatal` bypasses it) and is the cheap last
+  line of defence; it increments `suppressed_rate_total`.
 - Never format, allocate, or lock in the gate.
 
 **Code reference:**
@@ -114,6 +122,8 @@ telemetry on the producer path when nothing goes wrong.
 - Use `MultiThreaded` + `Readable` + `Cumulative` when a harvester may read
   concurrently with the producer.
 - No metric name construction, lookup, or string operation on the hot path.
+- Logging's own counters follow the same rule: `accepted`, `dropped.*`, and
+  `suppressed_*` are `MultiThreaded` instruments bound once after startup.
 
 **Code reference:**
 `include/nexigen/canopen/observability/detail/runtime_metrics.hpp` —

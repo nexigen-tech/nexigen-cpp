@@ -20,7 +20,7 @@ void test_logger_options() {
     NX_CHECK(o.worker_thread.cpus().empty());
     NX_CHECK(o.worker_poll_interval_us == 1000U);
     NX_CHECK(o.sync_flush_on_critical == true);
-    NX_CHECK(o.spam_protection.enable_repeat_suppression == true);
+    NX_CHECK(o.spam_protection.enable_repeat_suppression == false);
     NX_CHECK(o.spam_protection.repeat_suppression_window_ms == 1000U);
     NX_CHECK(o.spam_protection.max_messages_per_sec_per_shard == 100000U);
     NX_CHECK(o.spam_protection.bypass_min_level == LogLevel::Fatal);
@@ -66,6 +66,27 @@ void test_logger_options() {
     NX_CHECK(back.overflow_policy == OverflowPolicy::DropNewest);
     NX_CHECK(back.spam_protection.bypass_min_level == LogLevel::Fatal);
     NX_CHECK(back.spam_protection.max_messages_per_sec_per_shard == 100000U);
+    NX_CHECK(back.spam_protection.enable_repeat_suppression == false);
+    NX_CHECK(back.spam_protection.bypass_min_level == LogLevel::Fatal);
+
+    // SpamProtectionConfig round-trips and formats as its diagnostic string.
+    SpamProtectionConfig spam{};
+    spam.enable_repeat_suppression = true;
+    spam.repeat_suppression_window_ms = 7U;
+    spam.max_messages_per_sec_per_shard = 13U;
+    spam.bypass_min_level = LogLevel::Error;
+    nlohmann::json spam_json;
+    to_json(spam_json, spam);
+    NX_CHECK(spam_json["enable_repeat_suppression"] == true);
+    NX_CHECK(spam_json["bypass_min_level"] == "error");
+    SpamProtectionConfig spam_back{};
+    from_json(spam_json, spam_back);
+    NX_CHECK(spam_back.enable_repeat_suppression == true);
+    NX_CHECK(spam_back.repeat_suppression_window_ms == 7U);
+    NX_CHECK(spam_back.max_messages_per_sec_per_shard == 13U);
+    NX_CHECK(spam_back.bypass_min_level == LogLevel::Error);
+    NX_CHECK(std::format("{}", spam) == spam.to_string());
+    NX_CHECK(spam.to_string().find("bypass_min_level=error") != std::string::npos);
 
     // Non-default message_capacity round-trips exactly (uint32, no bit_ceil).
     nlohmann::json jmc;

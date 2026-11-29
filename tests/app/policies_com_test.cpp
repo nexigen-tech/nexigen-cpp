@@ -239,6 +239,61 @@ void test_iceoryx2_trace_frame() {
 
 } // namespace
 
+// --- Anti-spam policy mapping (change wire-logging-suppression) ---
+void test_iceoryx2_anti_spam_policy() {
+    const std::string service_name = "Nexigen/Log/nexigen";
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    const auto service = com::ServiceName::create(service_name.c_str());
+    NX_CHECK(service.has_value());
+    auto subscriber = com::Subscriber<logging::LogFrame, com::TransportHeader>::create(
+        *node, *service, logging::log_service_options());
+    NX_CHECK(subscriber.has_value());
+    if (!subscriber.has_value()) {
+        return;
+    }
+    // Drain retained history from earlier suites before installing the
+    // publisher under test.
+    for (int i = 0; i < 100; ++i) {
+        auto retained = subscriber->receive();
+        if (!retained.has_value() || !retained->has_value()) {
+            break;
+        }
+    }
+
+    logging::Settings settings{};
+    settings.options.initial_log_level = core::LogLevel::Info;
+    settings.options.spam_protection.enable_repeat_suppression = true;
+    settings.options.spam_protection.max_messages_per_sec_per_shard = 0;
+    std::optional<Policy::Logger> logger;
+    NX_CHECK(Policy::emplace_logger(logger, settings, policy_identity()).has_value());
+    NX_CHECK(logger.has_value());
+    if (!logger.has_value()) {
+        return;
+    }
+    for (int i = 0; i < 500 && !logger->writer_started(); ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds{1});
+    }
+    NX_CHECK(logger->writer_started());
+
+    for (int i = 0; i < 10; ++i) {
+        logger->info("same com policy line");
+    }
+    NX_CHECK(logger->flush().has_value());
+
+    std::size_t frames = 0U;
+    for (int i = 0; i < 200; ++i) {
+        auto received = subscriber->receive();
+        NX_CHECK(received.has_value());
+        if (received.has_value() && received->has_value()) {
+            ++frames;
+        } else {
+            std::this_thread::sleep_for(std::chrono::milliseconds{2});
+        }
+    }
+    NX_CHECK(frames == 1U);
+}
+
 int main() {
     run_suite("iceoryx2_policy_effective_id", test_effective_id);
     run_suite("iceoryx2_policy_diagnostics", test_iceoryx2_diagnostics);
@@ -246,6 +301,7 @@ int main() {
     run_suite("iceoryx2_policy_node_failure", test_iceoryx2_node_failure);
     run_suite("iceoryx2_policy_metric_frame", test_iceoryx2_metric_frame);
     run_suite("iceoryx2_policy_trace_frame", test_iceoryx2_trace_frame);
+    run_suite("iceoryx2_policy_anti_spam", test_iceoryx2_anti_spam_policy);
     std::printf("app policies com: %d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

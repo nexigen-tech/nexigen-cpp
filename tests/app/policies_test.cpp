@@ -28,6 +28,40 @@ static_assert(app::InfrastructurePolicy<app::policies::NullPolicy>);
 
 namespace {
 
+/// Logger without the binding hook: the policy contract must reject it.
+struct NoBindLogger {};
+
+struct NoBindPolicy {
+    using Logger = NoBindLogger;
+    using MetricsSink = nexigen::metrics::NullMetricSink;
+    using TraceSink = nexigen::tracing::NullTraceSink;
+    using Sink = nexigen::chrono::NullSink;
+
+    static core::Status emplace_logger(std::optional<Logger>&, const logging::Settings&,
+                                       const nexigen::app::TelemetryIdentity&) noexcept {
+        return {};
+    }
+    static core::Status emplace_metrics_sink(std::optional<MetricsSink>& out,
+                                             const nexigen::metrics::Settings&,
+                                             const nexigen::app::TelemetryIdentity&) noexcept {
+        out.emplace();
+        return {};
+    }
+    static core::Status emplace_trace_sink(std::optional<TraceSink>& out,
+                                           const nexigen::tracing::Settings&,
+                                           const nexigen::app::TelemetryIdentity&) noexcept {
+        out.emplace();
+        return {};
+    }
+};
+
+static_assert(!app::InfrastructurePolicy<NoBindPolicy>,
+              "a logger without bind_meter must not satisfy the policy contract");
+
+} // namespace
+
+namespace {
+
 const app::TelemetryIdentity& policy_identity() {
     static const app::TelemetryIdentity identity{"policy",
                                                  nexigen::core::AppId::from_literal("POL")};

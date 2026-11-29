@@ -298,7 +298,8 @@ void test_file_logger_soak() {
         cfg.app_name = "soak";
         cfg.base_dir = soak_base;
         cfg.file_name = "soak.jsonl";
-        cfg.rotation.kind = RotationSchedule::None; // clean accounting (no summaries)
+        cfg.rotation.kind = RotationSchedule::None;             // clean accounting (no summaries)
+        cfg.spam_protection.max_messages_per_sec_per_shard = 0; // soak measures ring drops only
         NX_CHECK(fls.initialize(cfg).has_value());
         wait_writer(fls);
 

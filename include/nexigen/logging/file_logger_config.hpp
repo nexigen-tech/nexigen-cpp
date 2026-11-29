@@ -4,7 +4,9 @@
 #pragma once
 
 #include <cstdint>
+#include <format>
 #include <string>
+#include <string_view>
 
 #include <nlohmann/json.hpp>
 
@@ -14,6 +16,7 @@
 #include <nexigen/core/log_level.hpp>
 #include <nexigen/logging/rotation_config.hpp>
 #include <nexigen/logging/settings.hpp>
+#include <nexigen/logging/spam_protection_config.hpp>
 #include <nexigen/logging/throttle_config.hpp>
 
 namespace nexigen::logging {
@@ -38,6 +41,11 @@ struct FileLoggerConfig {
     core::LogLevel initial_level{core::LogLevel::Info};
     /// @brief Window throttle policy; `enabled = false` adds no hot-path work.
     ThrottleConfig throttle{};
+    /// @brief Anti-spam policy published to the producer before the writer starts.
+    ///
+    /// Independent of `throttle`; settings-driven construction sets this and
+    /// leaves the throttle disabled.
+    SpamProtectionConfig spam_protection{};
     /// @brief Scheduled rotation policy; `None` keeps a single fixed directory.
     RotationConfig rotation{};
     /// @brief Writer thread attributes; an empty CPU set inherits the creator's affinity.
@@ -63,6 +71,7 @@ struct FileLoggerConfig {
         out += ", level=" + std::string(core::to_string(initial_level));
         out += ", max_file_size_bytes=" + std::to_string(max_file_size_bytes);
         out += ", throttle=" + throttle.to_string();
+        out += ", spam_protection=" + spam_protection.to_string();
         out += ", rotation=" + rotation.to_string();
         out += ", worker_thread=" + worker_thread.to_string();
         out += ", worker_poll_interval_us=" + std::to_string(worker_poll_interval_us) + ")";
@@ -111,3 +120,21 @@ void from_json(const nlohmann::json& j, FileLoggerConfig& out) noexcept;
 [[nodiscard]] core::Status apply_to(const Settings& settings, FileLoggerConfig& out) noexcept;
 
 } // namespace nexigen::logging
+
+/// @brief `std::formatter` specialization: the config formats as its diagnostic string.
+///
+/// @note Project mandate 11 (`std::formatter` for every public value type).
+template <>
+struct std::formatter<nexigen::logging::FileLoggerConfig> : std::formatter<std::string_view> {
+    /// @brief Write the config's diagnostic text into the format output.
+    ///
+    /// @tparam Ctx Format context type supplied by `std::format`.
+    /// @param cfg Config to render.
+    /// @param ctx Format context receiving the text.
+    /// @return Iterator past the last written character.
+    template <class Ctx>
+    auto format(const nexigen::logging::FileLoggerConfig& cfg, Ctx& ctx) const {
+        const std::string text = cfg.to_string();
+        return std::formatter<std::string_view>::format(text, ctx);
+    }
+};

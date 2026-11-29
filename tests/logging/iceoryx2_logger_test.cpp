@@ -5,6 +5,7 @@
 // без override operator new — iceoryx2 (Rust через FFI) аллоцирует через
 // системный malloc, а не C++ operator new, так что arena-счётчик логирования
 // здесь не применим.
+#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
@@ -662,6 +663,57 @@ void test_zero_subscriber() {
 
 } // namespace
 
+/// @brief Minimal meter fixture for the per-sink anti-spam test.
+struct IceMeter {
+    struct Counter {
+        std::atomic<std::uint64_t> value{0};
+        void add(std::uint64_t delta) noexcept {
+            value.fetch_add(delta, std::memory_order_relaxed);
+        }
+        void inc() noexcept { add(1U); }
+    };
+    Counter accepted{};
+    Counter rate_limited{};
+    Counter buffer_full{};
+    Counter slot_exhausted{};
+    Counter suppressed_repeat{};
+    Counter suppressed_rate{};
+
+    template <auto... Policies>
+    [[nodiscard]] core::Result<Counter*> create_counter(std::string_view name,
+                                                        std::string_view = {}) noexcept {
+        if (name == "accepted") return &accepted;
+        if (name == "dropped.rate_limited") return &rate_limited;
+        if (name == "dropped.buffer_full") return &buffer_full;
+        if (name == "dropped.slot_exhausted") return &slot_exhausted;
+        if (name == "suppressed_repeat_total") return &suppressed_repeat;
+        if (name == "suppressed_rate_total") return &suppressed_rate;
+        return std::unexpected(core::ErrorCode::InvalidArgument);
+    }
+};
+
+static_assert(core::concepts::MeterLike<IceMeter>);
+
+void test_anti_spam_policy() {
+    using Logger = logging::Iceoryx2Logger<128, 128, 32, IceMeter>;
+    IceMeter meter{};
+    Logger logger;
+    logging::Iceoryx2LoggerConfig cfg;
+    cfg.service_name = unique_service("Nexigen/Test/LogSuppress/");
+    cfg.initial_level = core::LogLevel::Info;
+    cfg.spam_protection.enable_repeat_suppression = true;
+    cfg.spam_protection.max_messages_per_sec_per_shard = 0;
+    NX_CHECK(logger.initialize(cfg, &meter).has_value());
+    wait_writer_started(logger);
+    NX_CHECK(logger.writer_started());
+    for (int i = 0; i < 10; ++i) {
+        logger.info("suppressed frame");
+    }
+    logger.info("different frame");
+    NX_CHECK(logger.quiesce().has_value());
+    NX_CHECK(meter.suppressed_repeat.value.load(std::memory_order_relaxed) == 9U);
+}
+
 int main() {
     run_suite("log_frame", test_log_frame);
     run_suite("log_service_opts", test_log_service_options);
@@ -674,6 +726,7 @@ int main() {
     run_suite("roundtrip", test_roundtrip);
     run_suite("drop_semantics", test_drop_semantics);
     run_suite("zero_subscriber", test_zero_subscriber);
+    run_suite("anti_spam", test_anti_spam_policy);
     std::printf("TOTAL %d checks, %d failed\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

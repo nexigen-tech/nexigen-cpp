@@ -56,6 +56,7 @@
 #include <source_location>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <utility>
 
 #include <sys/syscall.h>
@@ -75,6 +76,7 @@
 #include <nexigen/core/log_level.hpp>
 #include <nexigen/logging/log_record.hpp>
 #include <nexigen/logging/throttle_config.hpp>
+#include <nexigen/core/concurrency_policy.hpp>
 
 namespace nexigen::logging::detail {
 
@@ -124,41 +126,86 @@ class Producer {
     static_assert(ShardCapacity >= 1 && (ShardCapacity & (ShardCapacity - 1)) == 0,
                   "shard capacity must be a positive power of two");
     static_assert(MaxThreads >= 1, "shard pool must hold at least one slot");
-    using MeterCounter =
-        std::remove_cvref_t<decltype(**std::declval<M&>().template create_counter<>("", ""))>;
+    using MeterCounter = std::remove_cvref_t<
+        decltype(**std::declval<M&>()
+                       .template create_counter<core::ConcurrencyPolicy::MultiThreaded>("", ""))>;
+
+    /// @brief Immutable counter table published by `bind_meter`.
+    ///
+    /// One instance is owned by the producer; the atomic pointer below publishes
+    /// it with a release store, and the accepted path reads it with one acquire
+    /// load. All fields are `MultiThreaded` counters because every producer
+    /// thread records them.
+    struct alignas(64) Counters {
+        MeterCounter* accepted{nullptr};
+        MeterCounter* rate_limited{nullptr};
+        MeterCounter* buffer_full{nullptr};
+        MeterCounter* slot_exhausted{nullptr};
+        MeterCounter* suppressed_repeat{nullptr};
+        MeterCounter* suppressed_rate{nullptr};
+    };
 
 public:
-    void record_rate_limited() noexcept {
-        if (rate_limited_ != nullptr) {
-            rate_limited_->add(1U);
-        }
-    }
-
-    void record_buffer_full() noexcept {
-        if (buffer_full_ != nullptr) {
-            buffer_full_->add(1U);
-        }
-    }
-
     /// @brief Create the producer's counters from the supplied meter.
-    void bind_meter(M* meter) noexcept {
-        meter_ = meter;
-        if (meter_ == nullptr) {
-            return;
-        }
-        if (auto c = meter_->template create_counter<>("accepted", "1"); c.has_value()) {
-            accepted_ = *c;
-        }
-        if (auto c = meter_->template create_counter<>("dropped.rate_limited", "1");
-            c.has_value()) {
-            rate_limited_ = *c;
-        }
-        if (auto c = meter_->template create_counter<>("dropped.buffer_full", "1"); c.has_value()) {
-            buffer_full_ = *c;
-        }
-        if (auto c = meter_->template create_counter<>("dropped.slot_exhausted", "1");
-            c.has_value()) {
-            slot_exhausted_ = *c;
+    ///
+    /// Cold path. Builds one immutable table, then publishes it with a release
+    /// store; a failure leaves the table unpublished and returns the provider
+    /// error. `core::NullMeter` instantiations compile the whole body away.
+    ///
+    /// @param meter Borrowed meter, or `nullptr` to leave counters unpublished.
+    /// @return Empty status when every counter was created (or no meter was
+    ///         supplied), otherwise the first provider error.
+    /// @note Spec `logging/multi-producer`, requirement "Meter counters for
+    ///       accepted and dropped records".
+    [[nodiscard]] core::Status bind_meter(M* meter) noexcept {
+        if constexpr (std::is_same_v<M, core::NullMeter>) {
+            static_cast<void>(meter);
+            return {};
+        } else {
+            if (meter == nullptr) {
+                counters_.store(nullptr, std::memory_order_release);
+                return {};
+            }
+            Counters next{};
+            const auto create = [&](MeterCounter* Counters::* slot, std::string_view name) {
+                auto created =
+                    meter->template create_counter<core::ConcurrencyPolicy::MultiThreaded>(name,
+                                                                                           "1");
+                if (!created.has_value()) {
+                    return core::Status{std::unexpected(created.error())};
+                }
+                next.*slot = *created;
+                return core::Status{};
+            };
+            if (const core::Status status = create(&Counters::accepted, "accepted"); !status) {
+                return status;
+            }
+            if (const core::Status status = create(&Counters::rate_limited, "dropped.rate_limited");
+                !status) {
+                return status;
+            }
+            if (const core::Status status = create(&Counters::buffer_full, "dropped.buffer_full");
+                !status) {
+                return status;
+            }
+            if (const core::Status status =
+                    create(&Counters::slot_exhausted, "dropped.slot_exhausted");
+                !status) {
+                return status;
+            }
+            if (const core::Status status =
+                    create(&Counters::suppressed_repeat, "suppressed_repeat_total");
+                !status) {
+                return status;
+            }
+            if (const core::Status status =
+                    create(&Counters::suppressed_rate, "suppressed_rate_total");
+                !status) {
+                return status;
+            }
+            counters_storage_ = next;
+            counters_.store(&counters_storage_, std::memory_order_release);
+            return {};
         }
     }
 
@@ -171,11 +218,6 @@ public:
     /// `core/ShardPool` (core/shard_pool.hpp). Slot `s`'s producer end is
     /// touched ONLY by its owner thread; the worker consumes all shards.
     core::ShardPool<Record, ShardCapacity, MaxThreads> pool_{};
-    M* meter_{nullptr};
-    MeterCounter* accepted_{nullptr};
-    MeterCounter* rate_limited_{nullptr};
-    MeterCounter* buffer_full_{nullptr};
-    MeterCounter* slot_exhausted_{nullptr};
 
     /// @brief One stamp source per slot (design D6).
     ///
@@ -253,6 +295,46 @@ public:
         rec.function_name = "throttle_summary";
         rec.line = 0;
         rec.fmt = ""; // text lives in the blob (rendered verbatim)
+        rec.render = &render_text;
+        const std::size_t take = static_cast<std::size_t>(n) < MessageCapacity
+                                     ? static_cast<std::size_t>(n)
+                                     : MessageCapacity;
+        std::memcpy(rec.arg_payload_.data(), buf, take);
+        rec.arg_length = static_cast<std::uint16_t>(take);
+        rec.flags = static_cast<std::uint8_t>(
+            n > static_cast<int>(MessageCapacity) ? flag_args_truncated : 0U);
+        return true;
+    }
+
+    /// @brief Compose `[SUPPRESSED] Last message repeated N times`.
+    ///
+    /// Owner thread only, before the accepted replacement message is pushed.
+    /// The text lives in the record blob; `fmt` is empty and `render` is
+    /// `render_text`.
+    ///
+    /// @param count Number of suppressed occurrences in the finished run.
+    /// @param stamp Timestamp to publish with the summary.
+    /// @param rec Output record; overwritten only on success.
+    /// @return `true` when the record was composed.
+    /// @note Spec `logging/spam-protection`, requirement "Repeat suppression
+    ///       collapses identical messages", scenario "Suppressed summary is
+    ///       emitted on transition".
+    [[nodiscard]] static bool compose_repeat_summary_record(std::uint32_t count,
+                                                            const chrono::Timestamp stamp,
+                                                            Record& rec) noexcept {
+        char buf[128];
+        const int n = std::snprintf(buf, sizeof buf, "[SUPPRESSED] Last message repeated %u times",
+                                    static_cast<unsigned>(count));
+        if (n <= 0) {
+            return false;
+        }
+        rec = Record{};
+        rec.stamp = stamp;
+        rec.level = core::LogLevel::Warning;
+        rec.file_name = "<nexigen-logging>";
+        rec.function_name = "repeat_summary";
+        rec.line = 0;
+        rec.fmt = "";
         rec.render = &render_text;
         const std::size_t take = static_cast<std::size_t>(n) < MessageCapacity
                                      ? static_cast<std::size_t>(n)
@@ -534,9 +616,7 @@ public:
 
         const std::int32_t slot = pool_.claim_slot();
         if (slot < 0) {
-            if (slot_exhausted_ != nullptr) {
-                slot_exhausted_->add(1U);
-            }
+            bump_meter(&Counters::slot_exhausted);
             return; // slot-exhausted drop already counted (never blocks)
         }
 
@@ -559,7 +639,7 @@ public:
             }
             if (st.tokens_used >= policy_.max_records_per_window) {
                 bump(st.rate_limited);
-                record_rate_limited();
+                bump_meter(&Counters::rate_limited);
                 return;
             }
             ++st.tokens_used;
@@ -591,6 +671,7 @@ public:
         // Anti-spam Level 2: token-bucket rate limiter (wait-free).
         SpamShardState& spam_st = spam_state_[static_cast<std::size_t>(slot)];
         if (!spam_.check_rate_limit(spam_st, level, stamp.nanoseconds())) {
+            bump_meter(&Counters::suppressed_rate);
             return; // throttled
         }
 
@@ -602,17 +683,26 @@ public:
         if (spam_.repeat_suppression_enabled()) {
             const std::uint64_t msg_hash = message_hash(rec.file_name, rec.line, rec.fmt,
                                                         rec.arg_payload_.data(), rec.arg_length);
+            const std::uint32_t previous_repeat = spam_st.repeat_count;
             if (!spam_.check_repeat(spam_st, msg_hash, stamp.nanoseconds())) {
+                bump_meter(&Counters::suppressed_repeat);
                 return; // suppressed duplicate
+            }
+            if (previous_repeat > 1U) {
+                Record summary{};
+                if (compose_repeat_summary_record(previous_repeat, stamp, summary)) {
+                    summary.thread_id = tid;
+                    static_cast<void>(pool_.ring(static_cast<std::size_t>(slot)).try_push(summary));
+                }
             }
         }
 
         const core::Status pushed = pool_.ring(static_cast<std::size_t>(slot)).try_push(rec);
         if (!pushed) {
             bump(st.buffer_full);
-            record_buffer_full();
-        } else if (accepted_ != nullptr) {
-            accepted_->add(1U);
+            bump_meter(&Counters::buffer_full);
+        } else {
+            bump_meter(&Counters::accepted);
         }
     }
 
@@ -656,6 +746,29 @@ public:
     ///
     /// @return `true` when no shard holds a pending record.
     [[nodiscard]] bool ring_empty() const noexcept { return pool_.ring_empty(); }
+
+private:
+    /// @brief Advance one published meter counter, if a meter is bound.
+    ///
+    /// One acquire load of the immutable table; a `NullMeter` instantiation
+    /// compiles the load and the increment away entirely.
+    ///
+    /// @param slot Pointer-to-member selecting the counter to advance.
+    void bump_meter(MeterCounter* Counters::* slot) noexcept {
+        if constexpr (!std::is_same_v<M, core::NullMeter>) {
+            const Counters* published = counters_.load(std::memory_order_acquire);
+            if (published != nullptr) {
+                (published->*slot)->add(1U);
+            }
+        } else {
+            static_cast<void>(slot);
+        }
+    }
+
+    /// @brief Immutable table constructed by `bind_meter` before publication.
+    Counters counters_storage_{};
+    /// @brief Published table; null until `bind_meter` succeeds.
+    alignas(64) std::atomic<const Counters*> counters_{nullptr};
 };
 
 } // namespace nexigen::logging::detail

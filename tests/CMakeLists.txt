@@ -84,6 +84,7 @@ add_executable(nexigen_logging_tests
     logging/settings_test.cpp
     logging/worker_test.cpp
     logging/logger_counters_test.cpp
+    logging/suppression_test.cpp
     logging/quiescence_test.cpp)
 target_link_libraries(nexigen_logging_tests PRIVATE nexigen_logging Threads::Threads)
 # Ворота латентности ≤20 ns включаются только в Release/RelWithDebInfo (design D18):
@@ -208,7 +209,8 @@ add_executable(nexigen_app_tests
     app/telemetry_layout_test.cpp
     app/infrastructure_test.cpp
     app/time_base_e2e_test.cpp
-    app/policies_test.cpp)
+    app/policies_test.cpp
+    app/self_metrics_test.cpp)
 target_link_libraries(nexigen_app_tests PRIVATE nexigen_app nexigen_recorder Threads::Threads)
 
 add_test(NAME nexigen_app_tests COMMAND nexigen_app_tests)

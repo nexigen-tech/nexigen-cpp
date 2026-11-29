@@ -25,14 +25,18 @@ struct FakeMeter {
     Counter rate_limited{};
     Counter buffer_full{};
     Counter slot_exhausted{};
+    Counter suppressed_repeat{};
+    Counter suppressed_rate{};
 
-    template <class... Policies>
+    template <auto... Policies>
     [[nodiscard]] nexigen::core::Result<Counter*> create_counter(std::string_view name,
                                                                  std::string_view = {}) noexcept {
         if (name == "accepted") return &accepted;
         if (name == "dropped.rate_limited") return &rate_limited;
         if (name == "dropped.buffer_full") return &buffer_full;
         if (name == "dropped.slot_exhausted") return &slot_exhausted;
+        if (name == "suppressed_repeat_total") return &suppressed_repeat;
+        if (name == "suppressed_rate_total") return &suppressed_rate;
         return std::unexpected(nexigen::core::ErrorCode::InvalidArgument);
     }
 };
@@ -47,7 +51,7 @@ void test_logger_counters_body() {
 
     FakeMeter meter{};
     Producer producer{};
-    producer.bind_meter(&meter);
+    NX_CHECK(producer.bind_meter(&meter).has_value());
     NX_CHECK(producer.initialize().has_value());
     producer.set_level(LogLevel::Info);
 
