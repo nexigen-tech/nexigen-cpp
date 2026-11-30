@@ -26,6 +26,9 @@
 #include <nexigen/com/subscriber.hpp>
 #include <nexigen/com/transport_header.hpp>
 #include <nexigen/com/waitset.hpp>
+#include <nexigen/chrono/civil_time.hpp>
+#include <nexigen/chrono/timestamp.hpp>
+#include <nexigen/chrono/utc_offset.hpp>
 #include <nexigen/core/log_level.hpp>
 #include <nexigen/logging/iceoryx2_logger.hpp>
 #include <nexigen/logging/log_daemon_config.hpp>
@@ -40,6 +43,7 @@
 namespace com = nexigen::com;
 namespace logging = nexigen::logging;
 namespace core = nexigen::core;
+namespace chrono = nexigen::chrono;
 
 namespace {
 
@@ -243,10 +247,13 @@ std::string make_unique_service(const char* prefix) {
 }
 
 void write_logd_config(const std::string& cfg_path, const std::string& service,
-                       const std::string& log_dir) {
+                       const std::string& log_dir, unsigned flush_ms = 50U,
+                       std::uint64_t max_file_size_mb = 20U, std::uint32_t max_archive_files = 5U) {
     std::ofstream cfg_file(cfg_path, std::ios::out | std::ios::trunc);
     cfg_file << "{\"service_name\":\"" << service << "\",\"log_directory\":\"" << log_dir
-             << "\",\"min_log_level_storage\":\"verbose\",\"batch_flush_interval_ms\":50}";
+             << "\",\"min_log_level_storage\":\"verbose\",\"batch_flush_interval_ms\":" << flush_ms
+             << ",\"max_file_size_mb\":" << max_file_size_mb
+             << ",\"max_archive_files\":" << max_archive_files << "}";
 }
 
 void prepare_root(const std::string& root, const std::string& log_dir) {
@@ -368,6 +375,182 @@ bool publish_main_thread(const std::string& service, std::string_view msg,
         static_cast<void>(notifier->notify());
     }
     return sent.has_value();
+}
+
+// A single frame description for the richer daemon tests below: the message,
+// explicit monotonic timestamp, level and app code all matter.
+struct FrameSpec {
+    std::string message;
+    std::uint64_t timestamp_ns{123U};
+    core::LogLevel level{core::LogLevel::Info};
+    std::string_view app{"TEST"};
+    std::uint32_t thread_id{7U};
+};
+
+// Publish a batch of frames through one transport publisher, notifying the
+// daemon after each send. `repetitions` resends the same batch on that live
+// publisher, which matters because iceoryx2 connection setup can lag the first
+// send; keeping the publisher alive across retries avoids connection churn.
+bool publish_frames(const std::string& service, const std::vector<FrameSpec>& specs,
+                    int repetitions = 1,
+                    std::chrono::milliseconds interval = std::chrono::milliseconds(0)) {
+    auto node = com::Node::create();
+    if (!node) {
+        return false;
+    }
+    const auto name = com::ServiceName::create(service.c_str());
+    if (!name) {
+        return false;
+    }
+    auto publisher = com::Publisher<logging::LogFrame, com::TransportHeader>::create(
+        *node, *name, logging::log_service_options());
+    if (!publisher) {
+        return false;
+    }
+    const auto ev_name = com::ServiceName::create((service + "Event").c_str());
+    auto notifier = ev_name ? com::EventNotifier::create(*node, *ev_name)
+                            : com::Result<com::EventNotifier>{std::unexpected(com::Error::Unknown)};
+
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    for (int repetition = 0; repetition < repetitions; ++repetition) {
+        for (const FrameSpec& spec : specs) {
+            logging::LogFrame frame{};
+            frame.timestamp_ns = spec.timestamp_ns;
+            const std::size_t app_len =
+                spec.app.size() < sizeof(frame.app_id) ? spec.app.size() : sizeof(frame.app_id);
+            std::memcpy(frame.app_id, spec.app.data(), app_len);
+            frame.thread_id = spec.thread_id;
+            frame.pid = static_cast<std::uint32_t>(::getpid());
+            frame.log_level = spec.level;
+            const std::size_t n = spec.message.size() < sizeof(frame.payload)
+                                      ? spec.message.size()
+                                      : sizeof(frame.payload);
+            std::memcpy(frame.payload, spec.message.data(), n);
+            frame.payload_size = static_cast<std::uint16_t>(n);
+            frame.version = logging::LogFrame::format_version;
+
+            com::TransportHeader header{};
+            std::memcpy(header.app_id, "TEST", 4);
+            header.pid = static_cast<std::uint32_t>(::getpid());
+            header.sequence = 1U;
+            const auto sent = publisher->send_copy(frame, header);
+            if (!sent) {
+                return false;
+            }
+            if (notifier) {
+                static_cast<void>(notifier->notify());
+            }
+        }
+        if (repetition + 1 < repetitions && interval.count() > 0) {
+            std::this_thread::sleep_for(interval);
+        }
+    }
+    return true;
+}
+
+// Wait until the daemon has created its startup hour directory, which proves
+// its subscriber exists before the test creates a publisher.
+bool wait_for_log_subdir(const std::string& log_dir, int attempts = 100) {
+    for (int attempt = 0; attempt < attempts; ++attempt) {
+        std::error_code ec;
+        for (const auto& entry : std::filesystem::directory_iterator(log_dir, ec)) {
+            if (!ec && entry.is_directory()) {
+                return true;
+            }
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    }
+    return false;
+}
+
+// Wake the daemon through its event listener without publishing a frame. Used
+// by the shutdown-flush test so the loop can observe the stop flag without
+// waiting for a long batch-flush timer.
+bool notify_event(const std::string& service) {
+    auto node = com::Node::create();
+    if (!node) {
+        return false;
+    }
+    const auto name = com::ServiceName::create((service + "Event").c_str());
+    if (!name) {
+        return false;
+    }
+    auto notifier = com::EventNotifier::create(*node, *name);
+    if (!notifier) {
+        return false;
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    return notifier->notify().has_value();
+}
+
+// Wait until `path` exists and contains `needle`.
+bool wait_for_file_text(const std::string& path, std::string_view needle, int attempts = 50) {
+    for (int attempt = 0; attempt < attempts; ++attempt) {
+        if (std::filesystem::exists(path)) {
+            const std::string text = read_text_file(path);
+            if (text.find(needle) != std::string::npos) {
+                return true;
+            }
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+    return false;
+}
+
+// UTC hour directory label, e.g. "2026-11-21T14".
+std::string hour_label_of(std::int64_t utc_ns) {
+    const chrono::CivilTime civil = chrono::civil_from_utc_ns(utc_ns);
+    char buf[32];
+    std::snprintf(buf, sizeof(buf), "%04lld-%02d-%02dT%02d", static_cast<long long>(civil.year),
+                  static_cast<int>(civil.month), static_cast<int>(civil.day),
+                  static_cast<int>(civil.hour));
+    return buf;
+}
+
+// Parse "nexigen.<n>.jsonl" in a test helper.
+bool parse_test_archive_index(std::string_view name, std::uint64_t& index) {
+    constexpr std::string_view prefix = "nexigen.";
+    constexpr std::string_view suffix = ".jsonl";
+    if (name.size() <= prefix.size() + suffix.size() || name.substr(0, prefix.size()) != prefix ||
+        name.substr(name.size() - suffix.size()) != suffix) {
+        return false;
+    }
+    const std::string_view digits =
+        name.substr(prefix.size(), name.size() - prefix.size() - suffix.size());
+    if (digits.empty()) {
+        return false;
+    }
+    std::uint64_t value = 0;
+    for (const char c : digits) {
+        if (c < '0' || c > '9') {
+            return false;
+        }
+        value = value * 10U + static_cast<std::uint64_t>(c - '0');
+    }
+    index = value;
+    return true;
+}
+
+// Read the first JSON line from the first non-empty file under `log_dir`.
+std::string first_daemon_line(const std::string& log_dir, int attempts = 50) {
+    for (int attempt = 0; attempt < attempts; ++attempt) {
+        std::error_code ec;
+        for (const auto& entry : std::filesystem::recursive_directory_iterator(log_dir, ec)) {
+            if (ec) {
+                break;
+            }
+            if (!entry.is_regular_file() || entry.file_size() == 0U) {
+                continue;
+            }
+            const std::string content = read_text_file(entry.path().string());
+            const std::size_t newline = content.find('\n');
+            if (!content.empty()) {
+                return content.substr(0, newline);
+            }
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+    return {};
 }
 
 // Real-daemon end-to-end: spawn `nexigen-logd` and assert it writes a record
@@ -694,6 +877,390 @@ void test_real_daemon_rejects_bad_config() {
     }
 }
 
+// A hostile payload must still produce one valid JSON line, with quotes,
+// backslashes, control bytes and UTF-8 escaped by the shared writer.
+void test_real_daemon_escapes_payload() {
+    if (g_daemon_bin == nullptr || g_daemon_bin[0] == '\0') {
+        std::printf("  (skipped: no daemon binary path)\n");
+        return;
+    }
+    const std::string service = make_unique_service("Nexigen/Test/LogdEscape");
+    const std::string root = "/tmp/opencode/logd_escape_" + std::to_string(::getpid());
+    const std::string log_dir = root + "/logs";
+    prepare_root(root, log_dir);
+    write_logd_config(root + "/config.json", service, log_dir);
+    const pid_t pid = spawn_logd(g_daemon_bin, root + "/config.json", root + "/out");
+    NX_CHECK(pid >= 0);
+    if (pid < 0) {
+        return;
+    }
+    NX_CHECK(wait_for_log_subdir(log_dir));
+
+    std::string message = "q\"bs\\ tab\t nl\n ct";
+    message.push_back('\x01');
+    message += " кириллица";
+    NX_CHECK(
+        publish_frames(service, {FrameSpec{message, 123U}}, 40, std::chrono::milliseconds(100)));
+    const std::string line = first_daemon_line(log_dir, 50);
+    NX_CHECK(!line.empty());
+    const nlohmann::json parsed = nlohmann::json::parse(line, nullptr, false);
+    NX_CHECK(!parsed.is_discarded());
+    if (!parsed.is_discarded()) {
+        NX_CHECK(parsed.is_object());
+        NX_CHECK(parsed["message"].is_string());
+        if (parsed["message"].is_string()) {
+            NX_CHECK(parsed["message"].get<std::string>() == message);
+        }
+        NX_CHECK(parsed["app"].is_string() && parsed["app"].get<std::string>() == "TEST");
+        NX_CHECK(parsed["level"].is_string() && parsed["level"].get<std::string>() == "info");
+        NX_CHECK(parsed["thread_id"].is_number_unsigned());
+        NX_CHECK(parsed["thread_id"].get<std::uint32_t>() == 7U);
+        NX_CHECK(parsed["pid"].is_number_unsigned());
+        NX_CHECK(parsed["pid"].get<std::uint32_t>() == static_cast<std::uint32_t>(::getpid()));
+        NX_CHECK(parsed["mono_ns"].is_number_unsigned());
+        NX_CHECK(parsed["mono_ns"].get<std::uint64_t>() == 123U);
+        NX_CHECK(parsed["boot"].is_string());
+        NX_CHECK(parsed.contains("timestamp"));
+    }
+
+    stop_logd(pid);
+    cleanup_root(root);
+}
+
+// A frame keeps its own UTC hour: a delayed previous-hour frame lands in the
+// previous hour's file, and a buffered line is flushed to the file it belongs to
+// before the descriptor switches.
+void test_real_daemon_hour_rotation() {
+    if (g_daemon_bin == nullptr || g_daemon_bin[0] == '\0') {
+        std::printf("  (skipped: no daemon binary path)\n");
+        return;
+    }
+    const auto now = chrono::Timestamp::now();
+    NX_CHECK(now.has_value());
+    if (!now.has_value()) {
+        return;
+    }
+    std::int64_t offset_ns = 0;
+    NX_CHECK(chrono::sample_utc_offset(offset_ns));
+    const std::string service = make_unique_service("Nexigen/Test/LogdHour");
+    const std::string root = "/tmp/opencode/logd_hour_" + std::to_string(::getpid());
+    const std::string log_dir = root + "/logs";
+    prepare_root(root, log_dir);
+    write_logd_config(root + "/config.json", service, log_dir, 2000U);
+    const pid_t pid = spawn_logd(g_daemon_bin, root + "/config.json", root + "/out");
+    NX_CHECK(pid >= 0);
+    if (pid < 0) {
+        return;
+    }
+    NX_CHECK(wait_for_log_subdir(log_dir));
+
+    constexpr std::int64_t hour_ns = 3600LL * 1000LL * 1000LL * 1000LL;
+    const std::int64_t now_utc = chrono::utc_from_mono_ns(now->nanoseconds(), offset_ns);
+    const std::int64_t hour_a_start = ((now_utc - 3LL * hour_ns) / hour_ns) * hour_ns;
+    const std::int64_t utc_a = hour_a_start + 600LL * 1000LL * 1000LL * 1000LL;
+    const std::int64_t utc_b = utc_a + hour_ns;
+    const auto to_mono = [offset_ns](std::int64_t utc_ns) {
+        return static_cast<std::uint64_t>(utc_ns - offset_ns);
+    };
+    const std::string file_a = log_dir + "/" + hour_label_of(utc_a) + "/nexigen.jsonl";
+    const std::string file_b = log_dir + "/" + hour_label_of(utc_b) + "/nexigen.jsonl";
+
+    // Publish the newer hour first, then the delayed previous-hour frame, so a
+    // switch back to an earlier hour must also keep the files separate. Sending
+    // the pair repeatedly on one live publisher rides out iceoryx2 connection
+    // setup without filling the subscriber's connection table.
+    NX_CHECK(publish_frames(
+        service,
+        {FrameSpec{"hour-b-line", to_mono(utc_b)}, FrameSpec{"hour-a-line", to_mono(utc_a)}}, 40,
+        std::chrono::milliseconds(100)));
+    const bool saw_a = wait_for_file_text(file_a, "hour-a-line");
+    const bool saw_b = wait_for_file_text(file_b, "hour-b-line");
+    NX_CHECK(saw_a);
+    NX_CHECK(saw_b);
+    NX_CHECK(read_text_file(file_a).find("hour-b-line") == std::string::npos);
+    NX_CHECK(read_text_file(file_b).find("hour-a-line") == std::string::npos);
+
+    stop_logd(pid);
+    cleanup_root(root);
+}
+
+// Crossing max_file_size_mb must produce numbered archives and
+// max_archive_files must delete the oldest of them.
+void test_real_daemon_size_rotation() {
+    if (g_daemon_bin == nullptr || g_daemon_bin[0] == '\0') {
+        std::printf("  (skipped: no daemon binary path)\n");
+        return;
+    }
+    const auto now = chrono::Timestamp::now();
+    NX_CHECK(now.has_value());
+    if (!now.has_value()) {
+        return;
+    }
+    std::int64_t offset_ns = 0;
+    NX_CHECK(chrono::sample_utc_offset(offset_ns));
+    const std::string service = make_unique_service("Nexigen/Test/LogdSize");
+    const std::string root = "/tmp/opencode/logd_size_" + std::to_string(::getpid());
+    const std::string log_dir = root + "/logs";
+    prepare_root(root, log_dir);
+    write_logd_config(root + "/config.json", service, log_dir, 50U, 1U, 2U);
+    const pid_t pid = spawn_logd(g_daemon_bin, root + "/config.json", root + "/out");
+    NX_CHECK(pid >= 0);
+    if (pid < 0) {
+        return;
+    }
+    NX_CHECK(wait_for_log_subdir(log_dir));
+
+    constexpr std::int64_t hour_ns = 3600LL * 1000LL * 1000LL * 1000LL;
+    const std::int64_t now_utc = chrono::utc_from_mono_ns(now->nanoseconds(), offset_ns);
+    const std::int64_t hour_start = ((now_utc - 3LL * hour_ns) / hour_ns) * hour_ns;
+    const std::int64_t utc_frame = hour_start + 600LL * 1000LL * 1000LL * 1000LL;
+    const std::uint64_t mono_frame = static_cast<std::uint64_t>(utc_frame - offset_ns);
+    const std::string hour_dir = log_dir + "/" + hour_label_of(utc_frame);
+    const std::string active = hour_dir + "/nexigen.jsonl";
+    const std::string payload(211U, 'x');
+
+    std::vector<FrameSpec> frames(4000U, FrameSpec{payload, mono_frame});
+    const bool published = publish_frames(service, frames, 5, std::chrono::milliseconds(50));
+    NX_CHECK(published);
+
+    std::vector<std::uint64_t> archives;
+    for (int attempt = 0; attempt < 100; ++attempt) {
+        archives.clear();
+        std::error_code ec;
+        for (const auto& entry : std::filesystem::directory_iterator(hour_dir, ec)) {
+            if (ec) {
+                break;
+            }
+            std::uint64_t index = 0;
+            if (parse_test_archive_index(entry.path().filename().string(), index)) {
+                archives.push_back(index);
+            }
+        }
+        if (std::filesystem::exists(active) && archives.size() == 2U) {
+            break;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+    std::sort(archives.begin(), archives.end());
+    NX_CHECK(std::filesystem::exists(active));
+    NX_CHECK(archives.size() == 2U);
+    if (!archives.empty()) {
+        // At least one older archive was deleted, so the oldest survivor is > 1.
+        NX_CHECK(archives.front() > 1U);
+    }
+
+    stop_logd(pid);
+    cleanup_root(root);
+}
+
+// An uncreatable output directory must be visible on stderr and must not abort
+// the daemon.
+void test_real_daemon_storage_diagnostic() {
+    if (g_daemon_bin == nullptr || g_daemon_bin[0] == '\0') {
+        std::printf("  (skipped: no daemon binary path)\n");
+        return;
+    }
+    const std::string service = make_unique_service("Nexigen/Test/LogdStorage");
+    const std::string root = "/tmp/opencode/logd_storage_" + std::to_string(::getpid());
+    std::error_code ec;
+    std::filesystem::remove_all(root, ec);
+    std::filesystem::create_directories(root, ec);
+    {
+        // A regular file where the log directory's parent should be makes
+        // mkdir/open fail with ENOTDIR deterministically.
+        std::ofstream blocker(root + "/blocker");
+        blocker << "not a directory";
+    }
+    const std::string log_dir = root + "/blocker/logs";
+    write_logd_config(root + "/config.json", service, log_dir);
+    const pid_t pid = spawn_logd(g_daemon_bin, root + "/config.json", root + "/out");
+    NX_CHECK(pid >= 0);
+    if (pid < 0) {
+        cleanup_root(root);
+        return;
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    static_cast<void>(publish_frames(service, {FrameSpec{"storage-failure-line", 123U}}));
+
+    bool saw_diagnostic = false;
+    for (int attempt = 0; attempt < 50 && !saw_diagnostic; ++attempt) {
+        saw_diagnostic =
+            read_text_file(root + "/out").find("nexigen-logd: storage:") != std::string::npos;
+        if (!saw_diagnostic) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        }
+    }
+    NX_CHECK(saw_diagnostic);
+    NX_CHECK(::kill(pid, 0) == 0); // still draining, not crashed
+
+    stop_logd(pid);
+    cleanup_root(root);
+}
+
+// A non-object config root is rejected before any node/subscriber/thread.
+void test_real_daemon_rejects_non_object_config() {
+    if (g_daemon_bin == nullptr || g_daemon_bin[0] == '\0') {
+        std::printf("  (skipped: no daemon binary path)\n");
+        return;
+    }
+    const std::string root = "/tmp/opencode/logd_nonobject_" + std::to_string(::getpid());
+    std::error_code ec;
+    std::filesystem::remove_all(root, ec);
+    std::filesystem::create_directories(root, ec);
+    {
+        std::ofstream cfg_file(root + "/config.json", std::ios::out | std::ios::trunc);
+        cfg_file << "[]";
+    }
+    const pid_t pid = spawn_logd(g_daemon_bin, root + "/config.json", root + "/out");
+    NX_CHECK(pid >= 0);
+    if (pid >= 0) {
+        int status = 0;
+        const bool exited = wait_for_exit(pid, status);
+        NX_CHECK(exited);
+        if (!exited) {
+            ::kill(pid, SIGKILL);
+            ::waitpid(pid, &status, 0);
+        }
+        NX_CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 1);
+        NX_CHECK(read_text_file(root + "/out").find("config root must be a JSON object") !=
+                 std::string::npos);
+    }
+    cleanup_root(root);
+}
+
+// A line still buffered when SIGTERM arrives must be flushed by the shutdown
+// path, not lost with the buffer. A long flush interval keeps the second batch
+// buffered; an event notification wakes the loop so it can observe the stop flag
+// without waiting for the 60 s timer.
+void test_real_daemon_flushes_on_shutdown() {
+    if (g_daemon_bin == nullptr || g_daemon_bin[0] == '\0') {
+        std::printf("  (skipped: no daemon binary path)\n");
+        return;
+    }
+    const std::string service = make_unique_service("Nexigen/Test/LogdShutdown");
+    const std::string root = "/tmp/opencode/logd_shutdown_" + std::to_string(::getpid());
+    const std::string log_dir = root + "/logs";
+    prepare_root(root, log_dir);
+    write_logd_config(root + "/config.json", service, log_dir, 60'000U);
+    const pid_t pid = spawn_logd(g_daemon_bin, root + "/config.json", root + "/out");
+    NX_CHECK(pid >= 0);
+    if (pid < 0) {
+        return;
+    }
+    NX_CHECK(wait_for_log_subdir(log_dir));
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+
+    // The first batch proves the daemon is draining and moves its flush clock.
+    NX_CHECK(publish_frames(service, {FrameSpec{"shutdown-first-flushed", 123U}}, 20,
+                            std::chrono::milliseconds(50)));
+    NX_CHECK(logdir_contains(log_dir, "shutdown-first-flushed", 50));
+
+    // The second batch arrives well inside the 60 s window and stays buffered.
+    NX_CHECK(publish_frames(service, {FrameSpec{"shutdown-buffered-line", 123U}}, 40,
+                            std::chrono::milliseconds(50)));
+    NX_CHECK(!logdir_contains(log_dir, "shutdown-buffered-line", 2));
+
+    ::kill(pid, SIGTERM);
+    for (int attempt = 0; attempt < 20; ++attempt) {
+        static_cast<void>(notify_event(service));
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+
+    int status = 0;
+    const bool exited = wait_for_exit(pid, status);
+    NX_CHECK(exited);
+    if (!exited) {
+        ::kill(pid, SIGKILL);
+        ::waitpid(pid, &status, 0);
+    }
+    NX_CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+    NX_CHECK(logdir_contains(log_dir, "shutdown-buffered-line", 50));
+
+    cleanup_root(root);
+}
+
+// A write() failure after a successful open must be visible, counted, and must
+// not stop the daemon from switching to a healthy file. One hour file is a
+// symlink to /dev/full: open succeeds and every write fails with ENOSPC.
+void test_real_daemon_reports_write_failure() {
+    if (g_daemon_bin == nullptr || g_daemon_bin[0] == '\0') {
+        std::printf("  (skipped: no daemon binary path)\n");
+        return;
+    }
+    const auto now = chrono::Timestamp::now();
+    NX_CHECK(now.has_value());
+    if (!now.has_value()) {
+        return;
+    }
+    std::int64_t offset_ns = 0;
+    NX_CHECK(chrono::sample_utc_offset(offset_ns));
+    constexpr std::int64_t hour_ns = 3600LL * 1000LL * 1000LL * 1000LL;
+    const std::int64_t now_utc = chrono::utc_from_mono_ns(now->nanoseconds(), offset_ns);
+    const std::int64_t hour_start = ((now_utc - 3LL * hour_ns) / hour_ns) * hour_ns;
+    const std::int64_t failed_utc = hour_start + 600LL * 1000LL * 1000LL * 1000LL;
+    const std::uint64_t failed_mono = static_cast<std::uint64_t>(failed_utc - offset_ns);
+    const std::uint64_t next_mono = static_cast<std::uint64_t>(failed_utc + hour_ns - offset_ns);
+
+    const std::string service = make_unique_service("Nexigen/Test/LogdWriteFail");
+    const std::string root = "/tmp/opencode/logd_writefail_" + std::to_string(::getpid());
+    const std::string log_dir = root + "/logs";
+    prepare_root(root, log_dir);
+    const std::string failed_hour_dir = log_dir + "/" + hour_label_of(failed_utc);
+    std::error_code ec;
+    std::filesystem::create_directories(failed_hour_dir, ec);
+    NX_CHECK(!ec);
+    std::filesystem::create_symlink("/dev/full", failed_hour_dir + "/nexigen.jsonl", ec);
+    NX_CHECK(!ec);
+
+    write_logd_config(root + "/config.json", service, log_dir);
+    const pid_t pid = spawn_logd(g_daemon_bin, root + "/config.json", root + "/out");
+    NX_CHECK(pid >= 0);
+    if (pid < 0) {
+        cleanup_root(root);
+        return;
+    }
+    NX_CHECK(wait_for_log_subdir(log_dir));
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+
+    NX_CHECK(publish_frames(service, {FrameSpec{"write-failure-line", failed_mono}}, 20,
+                            std::chrono::milliseconds(50)));
+    bool saw_write_failure = false;
+    for (int attempt = 0; attempt < 50 && !saw_write_failure; ++attempt) {
+        saw_write_failure = read_text_file(root + "/out").find("nexigen-logd: storage: write ") !=
+                            std::string::npos;
+        if (!saw_write_failure) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        }
+    }
+    NX_CHECK(saw_write_failure);
+
+    // A later-hour frame switches descriptor to a real directory; it must be
+    // written despite the previous write failure.
+    NX_CHECK(publish_frames(service, {FrameSpec{"write-after-failure", next_mono}}, 20,
+                            std::chrono::milliseconds(50)));
+    NX_CHECK(logdir_contains(log_dir, "write-after-failure", 100));
+
+    ::kill(pid, SIGTERM);
+    int status = 0;
+    const bool exited = wait_for_exit(pid, status);
+    NX_CHECK(exited);
+    if (!exited) {
+        ::kill(pid, SIGKILL);
+        ::waitpid(pid, &status, 0);
+    }
+    NX_CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+    const std::string out = read_text_file(root + "/out");
+    const std::size_t counter_pos = out.find("storage_errors=");
+    NX_CHECK(counter_pos != std::string::npos);
+    if (counter_pos != std::string::npos) {
+        const unsigned long long errors =
+            std::strtoull(out.c_str() + counter_pos + std::strlen("storage_errors="), nullptr, 10);
+        NX_CHECK(errors > 0ULL);
+    }
+
+    cleanup_root(root);
+}
+
 } // namespace
 
 int main(int argc, char* argv[]) {
@@ -707,6 +1274,13 @@ int main(int argc, char* argv[]) {
     run_suite("real_daemon_bad_version", test_real_daemon_rejects_unknown_version);
     run_suite("real_daemon_old_shape", test_real_daemon_incompatible_shape);
     run_suite("real_daemon_bad_config", test_real_daemon_rejects_bad_config);
+    run_suite("real_daemon_escaping", test_real_daemon_escapes_payload);
+    run_suite("real_daemon_hour_rotation", test_real_daemon_hour_rotation);
+    run_suite("real_daemon_size_rotation", test_real_daemon_size_rotation);
+    run_suite("real_daemon_storage", test_real_daemon_storage_diagnostic);
+    run_suite("real_daemon_non_object", test_real_daemon_rejects_non_object_config);
+    run_suite("real_daemon_shutdown_flush", test_real_daemon_flushes_on_shutdown);
+    run_suite("real_daemon_write_failure", test_real_daemon_reports_write_failure);
     std::printf("TOTAL %d checks, %d failed\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }
