@@ -263,6 +263,24 @@ void test_producer_shard_limits() {
         ++tiny_popped;
     }
     NX_CHECK(tiny_popped == 2U); // both registered producers' records intact
+
+    // Snapshot aggregates per-shard drops from several shards.
+    static detail::Producer<4, 128, 4> aggregate{};
+    NX_CHECK(aggregate.initialize().has_value());
+    std::jthread a([&] {
+        for (int i = 0; i < 6; ++i) {
+            aggregate.emit(LogLevel::Info, "a");
+        }
+    });
+    std::jthread b([&] {
+        for (int i = 0; i < 6; ++i) {
+            aggregate.emit(LogLevel::Info, "b");
+        }
+    });
+    a.join();
+    b.join();
+    NX_CHECK(aggregate.dropped().buffer_full == 4U); // two drops on each shard
+    NX_CHECK(aggregate.pending_dropped().buffer_full == 4U);
     std::printf("producer: multi-thread isolation + exhaustion counting verified\n");
 }
 
@@ -275,6 +293,52 @@ void test_producer() {
     test_producer_concurrent_wrap();
     test_producer_multi_producer_isolation();
     test_producer_shard_limits();
+}
+
+// Owner summary push failure preserves the claim and retries it once.
+void test_producer_owner_summary_retry() {
+    static detail::Producer<2, 128, 1> retry{};
+    NX_CHECK(retry.initialize().has_value());
+    retry.set_level(LogLevel::Info);
+    retry.configure_throttle(ThrottleConfig{true, 1000ULL, 1'000'000ULL});
+    retry.emit(LogLevel::Info, "one");
+    retry.emit(LogLevel::Info, "two");
+    retry.emit(LogLevel::Info, "drop one"); // ring full: pending=1
+    NX_CHECK(retry.pending_dropped().buffer_full == 1U);
+
+    std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    retry.emit(LogLevel::Info, "drop two"); // summary push fails, then drop: pending=2
+    NX_CHECK(retry.pending_dropped().buffer_full == 2U);
+
+    LogRecord<128> out{};
+    std::size_t drained = 0;
+    while (retry.pop(out)) {
+        ++drained;
+    }
+    NX_CHECK(drained == 2U);
+
+    std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    retry.emit(LogLevel::Info, "retry tick"); // summary push succeeds
+    NX_CHECK(retry.pending_dropped().buffer_full == 0U);
+    NX_CHECK(retry.dropped().buffer_full == 2U);
+
+    std::size_t summaries = 0;
+    std::size_t popped = 0;
+    bool saw_buffer_full_two = false;
+    while (retry.pop(out)) {
+        ++popped;
+        char text[256];
+        const std::size_t n = out.render_into(text, sizeof text);
+        const std::string_view view(text, n);
+        if (view.find("Dropped ") != std::string_view::npos) {
+            ++summaries;
+            saw_buffer_full_two =
+                saw_buffer_full_two || view.find("buffer-full: 2") != std::string_view::npos;
+        }
+    }
+    NX_CHECK(popped == 2U); // summary + retry tick
+    NX_CHECK(summaries == 1U);
+    NX_CHECK(saw_buffer_full_two);
 }
 
 // --- producer_edge_cases suite (coverage gaps in producer.hpp):
@@ -335,6 +399,8 @@ void test_producer_edge_cases() {
         NX_CHECK(probe.find("buffer-full: 0"));
         prod2.configure_throttle(ThrottleConfig{});
     }
+
+    test_producer_owner_summary_retry();
 
     // Flush with no drops: no summary emitted.
     {

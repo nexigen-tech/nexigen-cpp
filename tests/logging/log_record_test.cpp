@@ -2,6 +2,10 @@
 
 #include "logging_test_support.hpp"
 
+static_assert(std::is_trivially_copyable_v<LogRecord<128>>);
+static_assert(alignof(LogRecord<128>) == 64);
+static_assert(sizeof(LogRecord<128>) % 64 == 0);
+
 namespace {
 
 template <class... Args> [[nodiscard]] std::string rendered(const char* lit, Args&&... args) {

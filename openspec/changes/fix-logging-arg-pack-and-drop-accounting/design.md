@@ -186,30 +186,33 @@ void restore_slot_exhausted(std::uint64_t count) noexcept {
 
 Owner summary (`emit_summary_if_needed`):
 
-1. Read pending `rate_limited`, `buffer_full`, `throttled_count`.
+1. Claim `rate_limited`, `buffer_full` and `throttled_count` with
+   `claim_reported()` (relaxed exchange to zero).
 2. `se = take_slot_exhausted_pending()`.
 3. If all four are zero, return.
 4. Compose the same text (it already accepts four counts). If composing fails,
-   restore `se` and return without touching the per-shard pending cells.
-5. `try_push`; on success reset the shard's pending `rate_limited`,
-   `buffer_full`, `throttled_count`; on failure preserve them and
-   `restore_slot_exhausted(se)`.
+   restore the per-shard claim and `se` and return.
+5. `try_push`; on failure restore the per-shard claim and `se`; on success the
+   claims are already consumed.
 
 Worker summary (`synthesize_flush_summary`):
 
 1. `se = take_slot_exhausted_pending()` once per flush.
-2. Scan shards for pending `rate_limited`, `buffer_full`, `throttled_count`.
-3. If all zero and `se == 0`, return false.
-4. Compose with the pending counts and `se`; reset the reported shard's pending
-   cells; return true.
+2. Scan shards; for each, claim `rate_limited`, `buffer_full` and
+   `throttled_count`.
+3. If all claimed counts and `se` are zero, restore `se` (no-op) and return
+   false.
+4. Compose with the claimed counts and `se`; on failure restore the shard claim
+   and `se`; on success return true.
 
-`reset_summary_cells(slot, rl, bf, th)` consumes exactly the reported pending
-counts with a relaxed CAS subtraction, not `store(0)`: an owner increment that
-lands after the summary read survives for the next summary, and a concurrent
-resetter that already consumed part of the count leaves the rest untouched. It
-never touches `*_total`. `reset_adopted_state` resets `window_start_ns`,
-`tokens_used`, `last_hash`, `repeat_count`, `repeat_window_start`, and the
-token window; it does **not** touch `throttled_count` or any total.
+Each summary claims the per-shard pending cells with a relaxed `exchange(0)`
+before composing: exactly one concurrent owner/worker summary owns a count, and
+an increment committed after the exchange stays pending for the next summary.
+If composing or the owner's `try_push` fails, `restore_summary_cells(slot, rl,
+bf, th)` adds every claimed count back. Cumulative totals are never touched.
+`reset_adopted_state` resets `window_start_ns`, `tokens_used`, `last_hash`,
+`repeat_count`, `repeat_window_start`, and the token window; it does **not**
+touch `throttled_count` or any total.
 
 ### D5: `DroppedStats` is cumulative and self-describing
 
@@ -240,7 +243,9 @@ monotonic total, so a summary reset no longer causes under-reporting.
 - `producer_test`/`async_worker_test`: repeated flush after one
   `slot_exhausted` produces one summary; `dropped()` cumulative does not
   decrease; `pending_dropped()` resets; slot adoption preserves
-  `throttled_count` and totals; TSan on the claim/restore path.
+  `throttled_count` and totals; a failed owner summary push retries; a
+  multi-shard snapshot sums both shards; concurrent owner/worker summaries
+  report every drop exactly once; TSan on the claim/restore path.
 - `logger_counters_test`: `throttled` meter remains separate from
   `rate_limited`.
 - `json_format_test`: `DroppedStats` JSON round-trip and `std::format`.

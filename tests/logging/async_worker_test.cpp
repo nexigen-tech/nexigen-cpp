@@ -11,6 +11,28 @@ namespace {
 // holds while owners keep emitting. TSan (task 4.2) is the verdict; these
 // assertions only check the final, barrier-ordered visible state.
 char g_flush_race_arena[16384]{};
+char g_summary_claim_arena[262144]{};
+
+/// @brief Sum every `buffer-full: N` value found in the sink stream.
+///
+/// @param text Captured sink text.
+/// @return Sum of the parsed values; malformed tails are ignored.
+std::uint64_t sum_buffer_full_reports(std::string_view text) noexcept {
+    constexpr std::string_view needle = "buffer-full: ";
+    std::uint64_t sum = 0;
+    std::size_t pos = 0;
+    while ((pos = text.find(needle, pos)) != std::string_view::npos) {
+        pos += needle.size();
+        std::uint64_t value = 0;
+        const auto parsed = std::from_chars(text.data() + pos, text.data() + text.size(), value);
+        if (parsed.ec != std::errc{}) {
+            continue;
+        }
+        sum += value;
+        pos = static_cast<std::size_t>(parsed.ptr - text.data());
+    }
+    return sum;
+}
 
 void test_flush_summary_race() {
     using P = detail::Producer<4, 128, 4>;
@@ -275,6 +297,58 @@ void test_drop_visibility() {
     std::printf("drop_visibility: worker-synthesized summary, all causes, resets verified\n");
 }
 
+// Owner window summaries and worker flush summaries race for the same pending
+// cells. Atomic claims must make every buffer-full drop appear exactly once.
+void test_summary_claim_race() {
+    using P = detail::Producer<4, 128, 1>;
+    using RecordT = LogRecord<128>;
+    static P prod{};
+    NX_CHECK(prod.initialize().has_value());
+    prod.set_level(LogLevel::Info);
+    prod.configure_throttle(ThrottleConfig{true, 1000ULL, 1'000'000ULL});
+
+    detail::AsyncWorker<P, LinesSink<RecordT>> worker{};
+    NX_CHECK(
+        worker.start(prod, core::ThreadSpec{}, g_summary_claim_arena, sizeof g_summary_claim_arena)
+            .has_value());
+    for (int i = 0; i < 5000 && !worker.writer_started(); ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    NX_CHECK(worker.writer_started());
+
+    std::atomic<bool> stop{false};
+    std::jthread owner([&] {
+        for (int iteration = 0; iteration < 20; ++iteration) {
+            for (int i = 0; i < 16; ++i) {
+                prod.emit(LogLevel::Info, "claim flood");
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            prod.emit(LogLevel::Info, "claim tick"); // crosses the 1 ms window
+        }
+    });
+    auto flusher = [&] {
+        while (!stop.load(std::memory_order_relaxed)) {
+            static_cast<void>(worker.flush());
+        }
+    };
+    std::jthread f1(flusher);
+    std::jthread f2(flusher);
+    owner.join();
+    stop.store(true, std::memory_order_release);
+    f1.join();
+    f2.join();
+
+    NX_CHECK(worker.flush().has_value());
+    worker.stop();
+    const LinesSink<RecordT> probe(g_summary_claim_arena, sizeof g_summary_claim_arena);
+    const std::uint64_t reported = sum_buffer_full_reports(
+        std::string_view(g_summary_claim_arena, sizeof g_summary_claim_arena));
+    NX_CHECK(probe.count("Dropped") >= 1U);
+    NX_CHECK(reported == prod.dropped().buffer_full);
+    std::printf("summary_claim_race: %llu buffer-full drops reported exactly once\n",
+                static_cast<unsigned long long>(reported));
+}
+
 } // namespace
 
 void suite_flush_summary_race() {
@@ -287,4 +361,8 @@ void suite_shutdown_drain_race() {
 
 void suite_drop_visibility() {
     run_suite("drop_visibility", test_drop_visibility);
+}
+
+void suite_summary_claim_race() {
+    run_suite("summary_claim_race", test_summary_claim_race);
 }

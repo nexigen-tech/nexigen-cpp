@@ -4,13 +4,16 @@
 
 ### Requirement: Sharded drop accounting without contention
 
-Ring-full drops, window-throttle drops, token-bucket throttled drops and
-slot-exhaustion drops SHALL be counted per shard by its own producer with
-relaxed atomic `fetch_add` operations on that shard's own pending cell and
-cumulative total (no cross-shard counter on the accepted path, no non-atomic
-read-modify-write). `dropped()` SHALL return the cumulative totals for
+Ring-full drops, window-throttle drops and token-bucket throttled drops SHALL
+be counted per shard by its own producer with relaxed atomic `fetch_add`
+operations on that shard's own pending cell and cumulative total (no
+cross-shard counter on the accepted path, no non-atomic read-modify-write).
+Slot-exhaustion drops SHALL be counted in the pool's global pending and
+cumulative exhaustion cells, because a thread that cannot claim a slot has no
+owning shard. `dropped()` SHALL return the cumulative totals for
 `rate_limited`, `buffer_full`, `slot_exhausted` and `throttled` aggregated over
-all shards; the result is a monotonic snapshot, not a linearized view.
+all shards and the global exhaustion cell; the result is a monotonic snapshot,
+not a linearized view.
 
 #### Scenario: Full shard drops only that shard's producer
 
@@ -22,9 +25,9 @@ all shards; the result is a monotonic snapshot, not a linearized view.
 
 - **WHEN** `dropped()` is called from any thread after drops on several shards,
   including token-bucket throttled drops
-- **THEN** the returned statistics are the sum over all shards for each of the
-  four causes, and a later summary reset of pending cells does not make the
-  cumulative totals decrease
+- **THEN** the returned statistics are the sum over all shards for the
+  per-shard causes plus the global slot-exhaustion total, and a later summary
+  reset of pending cells does not make the cumulative totals decrease
 
 #### Scenario: Consumer is the only resetter of reported cells
 
@@ -104,6 +107,13 @@ summary when no new drops happened in between. An owner summary whose
   synthesized and then stops, and a second flush barrier completes
 - **THEN** the second summary reports only the counts accumulated after the
   first summary
+
+#### Scenario: Owner and worker summaries do not double-report
+
+- **WHEN** an owner window summary and a worker flush summary claim the same
+  pending per-shard cells concurrently
+- **THEN** exactly one summary owns the counts, the other observes zero, and
+  the sink stream carries each drop exactly once
 
 #### Scenario: Failed owner push retries the same counts
 

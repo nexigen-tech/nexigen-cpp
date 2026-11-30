@@ -43,9 +43,9 @@
       and diagnostics; update `Iceoryx2Sink::dropped_delta()` to the monotonic
       total.
 - [x] 2.4 Rework `emit_summary_if_needed` and `synthesize_flush_summary` to
-      report pending cells plus the claimed `slot_exhausted` count, consume
-      only the reported pending counts with CAS subtraction, and restore the
-      claim when composing or an owner `try_push` fails.
+      claim the pending per-shard cells with atomic exchange plus the claimed
+      `slot_exhausted` count, and restore every claim when composing or an
+      owner `try_push` fails.
 - [x] 2.5 Stop `reset_adopted_state` from clearing `throttled_count` or any
       cumulative total; reset only the throttle/token windows and
       repeat-suppression state.
@@ -61,17 +61,18 @@
       no use-after-free; a string literal argument compiles; `long double`
       followed by `std::uint64_t` renders both; two `std::string_view`
       arguments fit the default 128-byte layout; truncation flag is set for
-      oversized strings.
+      oversized strings; compile-time record properties are asserted.
 - [x] 3.2 `tests/logging/async_worker_test.cpp` and `producer_test.cpp`: one
       `slot_exhausted` reports exactly once across two flushes; pending cells
       reset while cumulative totals do not; a failed owner summary push
-      preserves the counts; `dropped()` never decreases after a summary.
+      preserves the counts; concurrent owner/worker summaries claim every drop
+      once; a multi-shard snapshot sums both shards; `dropped()` never decreases
+      after a summary.
 - [x] 3.3 `tests/logging/suppression_test.cpp`/`spam_protection_test.cpp`:
       unreported `throttled_count` survives slot adoption and is reported once;
       `DroppedStats::throttled` and `suppressed_rate_total` agree; TSan run for
       the claim/restore and owner/consumer counter paths.
-- [x] 3.4 `tests/logging/json_format_test.cpp` and
-      `tests/logging/logger_options_test.cpp`: `DroppedStats` `to_string()`,
+- [x] 3.4 `tests/logging/json_format_test.cpp`: `DroppedStats` `to_string()`,
       `std::format`, JSON round-trip and hostile-input behavior preserve all
       four counts.
 - [x] 3.5 `tests/logging/latency_test.cpp`: accepted and metered medians stay

@@ -348,55 +348,53 @@ public:
         return true;
     }
 
-    /// @brief Subtract exactly the reported pending count from one dropper cell.
+    /// @brief Claim every pending count from one dropper cell.
     ///
-    /// A plain `store(0)` would erase an increment committed after the summary
-    /// read the cell. The CAS subtraction removes only the reported amount, so
-    /// a concurrent `fetch_add` remains for the next summary. If another
-    /// resetter already consumed the count, the cell is left untouched.
+    /// An atomic exchange takes the current count and leaves the cell zero, so
+    /// exactly one concurrent summary owns it. An increment committed after
+    /// the exchange stays pending for the next summary; no increment is lost.
     ///
     /// @param cell Per-shard pending drop cell.
-    /// @param reported Count the summary carried.
-    static void consume_reported(std::atomic<std::uint64_t>& cell,
-                                 std::uint64_t reported) noexcept {
-        if (reported == 0U) {
-            return;
-        }
-        std::uint64_t current = cell.load(std::memory_order_relaxed);
-        while (current >= reported) {
-            if (cell.compare_exchange_weak(current, current - reported, std::memory_order_relaxed,
-                                           std::memory_order_relaxed)) {
-                return;
-            }
+    /// @return Count claimed by this summary.
+    static std::uint64_t claim_reported(std::atomic<std::uint64_t>& cell) noexcept {
+        return cell.exchange(0U, std::memory_order_relaxed);
+    }
+
+    /// @brief Return a claimed count to its pending cell after a failed summary.
+    ///
+    /// @param cell Per-shard pending drop cell.
+    /// @param count Count claimed whose summary was not committed.
+    static void restore_reported(std::atomic<std::uint64_t>& cell, std::uint64_t count) noexcept {
+        if (count != 0U) {
+            cell.fetch_add(count, std::memory_order_relaxed);
         }
     }
 
-    /// @brief Consume the pending drop cells a summary carried for one shard.
+    /// @brief Return the pending counts a failed summary carried for one shard.
     ///
-    /// Cumulative totals and the global slot-exhaustion total stay untouched;
-    /// the pending slot-exhaustion claim is consumed by the summary path.
+    /// Cumulative totals and the global slot-exhaustion total stay untouched.
     ///
-    /// @param slot Shard slot whose per-cause cells were reported.
-    /// @param rl Reported rate-limited count.
-    /// @param bf Reported buffer-full count.
-    /// @param th Reported throttled count.
+    /// @param slot Shard slot whose summary failed.
+    /// @param rl Claimed rate-limited count.
+    /// @param bf Claimed buffer-full count.
+    /// @param th Claimed throttled count.
     /// @note Spec `logging/multi-producer`, requirement "Reported drop cells
     ///       reset after synthesis".
-    void reset_summary_cells(std::size_t slot, std::uint64_t rl, std::uint64_t bf,
-                             std::uint64_t th) noexcept {
+    void restore_summary_cells(std::size_t slot, std::uint64_t rl, std::uint64_t bf,
+                               std::uint64_t th) noexcept {
         core::ShardPoolState& st = pool_.state(slot);
-        consume_reported(st.rate_limited, rl);
-        consume_reported(st.buffer_full, bf);
-        consume_reported(spam_state_[slot].throttled_count, th);
+        restore_reported(st.rate_limited, rl);
+        restore_reported(st.buffer_full, bf);
+        restore_reported(spam_state_[slot].throttled_count, th);
     }
 
     /// @brief Push a drop summary into the owner's own ring when drops pend.
     ///
-    /// Owner thread only (its own slot). When any cause is non-zero, pulls the
-    /// per-cause counts, composes the summary record and `try_push`-es it into
-    /// the OWNER'S OWN ring. Called on window transitions and before a user
-    /// `try_push` when drops are pending. Counters reset only on push success,
-    /// preserving retry safety.
+    /// Owner thread only (its own slot). Claims the shard's pending counts with
+    /// atomic exchanges (so a concurrent worker flush cannot report the same
+    /// drops), composes the summary record and `try_push`-es it into the
+    /// OWNER'S OWN ring. A failed compose or push restores every claim, so the
+    /// next summary reports the counts exactly once.
     ///
     /// @param slot Caller's own shard slot.
     /// @param stamp Timestamp to publish with the summary.
@@ -407,24 +405,24 @@ public:
     ///       summaries are synthesized by the worker" for the flush path.
     void emit_summary_if_needed(std::size_t slot, const chrono::Timestamp stamp) noexcept {
         core::ShardPoolState& st = pool_.state(slot);
-        const std::uint64_t rl = st.rate_limited.load(std::memory_order_relaxed);
-        const std::uint64_t bf = st.buffer_full.load(std::memory_order_relaxed);
-        const std::uint64_t th = spam_state_[slot].throttled_count.load(std::memory_order_relaxed);
+        const std::uint64_t rl = claim_reported(st.rate_limited);
+        const std::uint64_t bf = claim_reported(st.buffer_full);
+        const std::uint64_t th = claim_reported(spam_state_[slot].throttled_count);
         const std::uint64_t se = pool_.take_slot_exhausted_pending();
         if ((rl | bf | se | th) == 0ULL) {
             return;
         }
         Record rec{};
         if (!compose_summary_record(rl, bf, se, th, stamp, rec)) {
+            restore_summary_cells(slot, rl, bf, th);
             pool_.restore_slot_exhausted(se);
             return;
         }
         rec.thread_id = cached_thread_id();
-        if (pool_.ring(slot).try_push(rec)) {
-            reset_summary_cells(slot, rl, bf, th); // Consume only on success.
-        } else {
-            // On failure: per-shard pending cells stay and the global claim is
-            // restored so the next attempt reports it exactly once.
+        if (!pool_.ring(slot).try_push(rec)) {
+            // On failure: per-shard pending cells and the global claim are
+            // restored so the next attempt reports them exactly once.
+            restore_summary_cells(slot, rl, bf, th);
             pool_.restore_slot_exhausted(se);
         }
     }
@@ -487,22 +485,23 @@ public:
     [[nodiscard]] bool synthesize_flush_summary(Record& out) noexcept {
         const std::uint64_t global_se = pool_.take_slot_exhausted_pending();
         for (std::size_t i = 0; i < MaxThreads; ++i) {
-            const core::ShardPoolState& st = pool_.state(i);
-            const std::uint64_t rl = st.rate_limited.load(std::memory_order_relaxed);
-            const std::uint64_t bf = st.buffer_full.load(std::memory_order_relaxed);
-            const std::uint64_t th = spam_state_[i].throttled_count.load(std::memory_order_relaxed);
+            core::ShardPoolState& st = pool_.state(i);
+            const std::uint64_t rl = claim_reported(st.rate_limited);
+            const std::uint64_t bf = claim_reported(st.buffer_full);
+            const std::uint64_t th = claim_reported(spam_state_[i].throttled_count);
             if ((rl | bf | th | global_se) != 0ULL) {
                 Record rec{};
                 if (!compose_summary_record(rl, bf, global_se, th, worker_stamp(), rec)) {
+                    restore_summary_cells(i, rl, bf, th);
                     pool_.restore_slot_exhausted(global_se);
                     return false;
                 }
                 rec.thread_id = cached_thread_id();
                 out = rec;
-                reset_summary_cells(i, rl, bf, th);
                 return true; // one summary per flush is enough
             }
         }
+        pool_.restore_slot_exhausted(global_se);
         return false;
     }
     /// @brief Record type consumed by the `detail::AsyncWorker`/Sink APIs.
