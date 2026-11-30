@@ -348,20 +348,46 @@ public:
         return true;
     }
 
-    /// @brief Zero the summary-backed drop cells of one shard (owner only).
+    /// @brief Subtract exactly the reported pending count from one dropper cell.
     ///
-    /// Clears the cells a composed summary's counts came from, except the global
-    /// slot-exhaustion counter, which stays cumulative by specification.
+    /// A plain `store(0)` would erase an increment committed after the summary
+    /// read the cell. The CAS subtraction removes only the reported amount, so
+    /// a concurrent `fetch_add` remains for the next summary. If another
+    /// resetter already consumed the count, the cell is left untouched.
     ///
-    /// @param slot Shard slot whose per-cause cells are reset.
-    /// @warning Owner thread only; `slot` must be the caller's own slot.
+    /// @param cell Per-shard pending drop cell.
+    /// @param reported Count the summary carried.
+    static void consume_reported(std::atomic<std::uint64_t>& cell,
+                                 std::uint64_t reported) noexcept {
+        if (reported == 0U) {
+            return;
+        }
+        std::uint64_t current = cell.load(std::memory_order_relaxed);
+        while (current >= reported) {
+            if (cell.compare_exchange_weak(current, current - reported, std::memory_order_relaxed,
+                                           std::memory_order_relaxed)) {
+                return;
+            }
+        }
+    }
+
+    /// @brief Consume the pending drop cells a summary carried for one shard.
+    ///
+    /// Cumulative totals and the global slot-exhaustion total stay untouched;
+    /// the pending slot-exhaustion claim is consumed by the summary path.
+    ///
+    /// @param slot Shard slot whose per-cause cells were reported.
+    /// @param rl Reported rate-limited count.
+    /// @param bf Reported buffer-full count.
+    /// @param th Reported throttled count.
     /// @note Spec `logging/multi-producer`, requirement "Reported drop cells
     ///       reset after synthesis".
-    void reset_summary_cells(std::size_t slot) noexcept {
+    void reset_summary_cells(std::size_t slot, std::uint64_t rl, std::uint64_t bf,
+                             std::uint64_t th) noexcept {
         core::ShardPoolState& st = pool_.state(slot);
-        st.rate_limited.store(0, std::memory_order_relaxed);
-        st.buffer_full.store(0, std::memory_order_relaxed);
-        spam_state_[slot].throttled_count.store(0, std::memory_order_relaxed);
+        consume_reported(st.rate_limited, rl);
+        consume_reported(st.buffer_full, bf);
+        consume_reported(spam_state_[slot].throttled_count, th);
     }
 
     /// @brief Push a drop summary into the owner's own ring when drops pend.
@@ -383,20 +409,24 @@ public:
         core::ShardPoolState& st = pool_.state(slot);
         const std::uint64_t rl = st.rate_limited.load(std::memory_order_relaxed);
         const std::uint64_t bf = st.buffer_full.load(std::memory_order_relaxed);
-        const std::uint64_t se = pool_.slot_exhausted();
         const std::uint64_t th = spam_state_[slot].throttled_count.load(std::memory_order_relaxed);
+        const std::uint64_t se = pool_.take_slot_exhausted_pending();
         if ((rl | bf | se | th) == 0ULL) {
             return;
         }
         Record rec{};
         if (!compose_summary_record(rl, bf, se, th, stamp, rec)) {
+            pool_.restore_slot_exhausted(se);
             return;
         }
         rec.thread_id = cached_thread_id();
         if (pool_.ring(slot).try_push(rec)) {
-            reset_summary_cells(slot); // Reset only on success (retry safety).
+            reset_summary_cells(slot, rl, bf, th); // Consume only on success.
+        } else {
+            // On failure: per-shard pending cells stay and the global claim is
+            // restored so the next attempt reports it exactly once.
+            pool_.restore_slot_exhausted(se);
         }
-        // On failure: counters preserved; summary retried at next opportunity.
     }
 
     /// @brief Commit one drop on the shard's own counter (owner only).
@@ -406,11 +436,14 @@ public:
     /// (flush-time drop summary), so every increment must survive as an atomic
     /// RMW.
     ///
-    /// @param counter Per-shard drop cell owned by the calling thread.
+    /// @param pending Per-shard pending drop cell owned by the calling thread.
+    /// @param total Per-shard cumulative drop cell owned by the calling thread.
     /// @note Spec `logging/multi-producer`, requirement "Sharded drop accounting
     ///       without contention".
-    static void bump(std::atomic<std::uint64_t>& counter) noexcept {
-        counter.fetch_add(1U, std::memory_order_relaxed);
+    static void bump(std::atomic<std::uint64_t>& pending,
+                     std::atomic<std::uint64_t>& total) noexcept {
+        pending.fetch_add(1U, std::memory_order_relaxed);
+        total.fetch_add(1U, std::memory_order_relaxed);
     }
 
 public:
@@ -452,7 +485,7 @@ public:
     ///       synthesized by the worker"; reset semantics are "Reported drop
     ///       cells reset after synthesis".
     [[nodiscard]] bool synthesize_flush_summary(Record& out) noexcept {
-        const std::uint64_t global_se = pool_.slot_exhausted();
+        const std::uint64_t global_se = pool_.take_slot_exhausted_pending();
         for (std::size_t i = 0; i < MaxThreads; ++i) {
             const core::ShardPoolState& st = pool_.state(i);
             const std::uint64_t rl = st.rate_limited.load(std::memory_order_relaxed);
@@ -461,11 +494,12 @@ public:
             if ((rl | bf | th | global_se) != 0ULL) {
                 Record rec{};
                 if (!compose_summary_record(rl, bf, global_se, th, worker_stamp(), rec)) {
+                    pool_.restore_slot_exhausted(global_se);
                     return false;
                 }
                 rec.thread_id = cached_thread_id();
                 out = rec;
-                reset_summary_cells(i);
+                reset_summary_cells(i, rl, bf, th);
                 return true; // one summary per flush is enough
             }
         }
@@ -643,7 +677,7 @@ public:
                 st.window_start_ns = ns; // first call opens window 0
             }
             if (st.tokens_used >= policy_.max_records_per_window) {
-                bump(st.rate_limited);
+                bump(st.rate_limited, st.rate_limited_total);
                 bump_meter(&Counters::rate_limited);
                 return;
             }
@@ -653,8 +687,10 @@ public:
         // Fixed-offset argument pack (design D5): compile-time layout, one
         // bounded memcpy per slot, no formatting, no allocation.
         [[maybe_unused]] constexpr auto offsets =
-            arg_offsets<MessageCapacity, std::remove_cvref_t<Args>...>();
+            arg_offsets<MessageCapacity, std::remove_cvref_t<Args>...>(); // empty pack has none
         constexpr std::size_t total = arg_total<MessageCapacity, std::remove_cvref_t<Args>...>();
+        [[maybe_unused]] constexpr std::size_t string_payload =
+            arg_string_payload<MessageCapacity, Args...>();
         static_assert(total <= MessageCapacity,
                       "format pack does not fit the inline blob: raise MessageCapacity");
 
@@ -669,7 +705,9 @@ public:
         rec.render = &render_impl<MessageCapacity, std::remove_cvref_t<Args>...>;
         std::size_t index = 0;
         std::uint8_t flags = 0;
-        ((pack_one<MessageCapacity>(rec.arg_payload_.data(), offsets[index++], args, flags)), ...);
+        ((pack_one<MessageCapacity>(rec.arg_payload_.data(), offsets[index++], args, flags,
+                                    string_payload)),
+         ...);
         rec.arg_length = static_cast<std::uint16_t>(total);
         rec.flags = flags;
 
@@ -704,7 +742,7 @@ public:
 
         const core::Status pushed = pool_.ring(static_cast<std::size_t>(slot)).try_push(rec);
         if (!pushed) {
-            bump(st.buffer_full);
+            bump(st.buffer_full, st.buffer_full_total);
             bump_meter(&Counters::buffer_full);
         } else {
             bump_meter(&Counters::accepted);
@@ -724,21 +762,43 @@ public:
     ///       active shard".
     [[nodiscard]] core::Status pop(Record& out) noexcept { return pool_.pop(out); }
 
-    /// @brief Third-thread snapshot of per-cause drop totals.
+    /// @brief Third-thread cumulative snapshot of per-cause drop totals.
     ///
     /// Relaxed aggregate over all shards plus the shared exhaustion counter. This
     /// is an observation, never synchronization: values may mix epochs, but each
-    /// counter is a valid whole value.
+    /// counter is a valid whole value. Summary resets never decrease these
+    /// totals.
     ///
-    /// @return Aggregated rate-limited, buffer-full and slot-exhausted counts.
+    /// @return Aggregated rate-limited, buffer-full, slot-exhausted and
+    ///         throttled cumulative counts.
     /// @note Spec `logging/multi-producer`, requirement "Sharded drop accounting
     ///       without contention"; project mandate 9 for the `DroppedStats`
     ///       diagnostic surface.
     [[nodiscard]] DroppedStats dropped() const noexcept {
         DroppedStats agg{};
+        agg.rate_limited = pool_.rate_limited_cumulative_total();
+        agg.buffer_full = pool_.buffer_full_cumulative_total();
+        agg.slot_exhausted = pool_.slot_exhausted();
+        for (const SpamShardState& state : spam_state_) {
+            agg.throttled += state.throttled_total.load(std::memory_order_relaxed);
+        }
+        return agg;
+    }
+    /// @brief Cold-path snapshot of drops not yet carried by a summary.
+    ///
+    /// Uses the primary per-shard cells that summaries reset, unlike the
+    /// monotonic `dropped()` totals. Test and diagnostic surface only.
+    ///
+    /// @return Pending rate-limited, buffer-full, slot-exhausted and throttled
+    ///         counts at the moment of the call.
+    [[nodiscard]] DroppedStats pending_dropped() const noexcept {
+        DroppedStats agg{};
         agg.rate_limited = pool_.rate_limited_total();
         agg.buffer_full = pool_.buffer_full_total();
-        agg.slot_exhausted = pool_.slot_exhausted();
+        agg.slot_exhausted = pool_.slot_exhausted_pending();
+        for (const SpamShardState& state : spam_state_) {
+            agg.throttled += state.throttled_count.load(std::memory_order_relaxed);
+        }
         return agg;
     }
     /// @brief Relaxed snapshot of all pending records across shards.
@@ -755,8 +815,10 @@ public:
 private:
     /// @brief Reset owner state when a slot is adopted by a new thread.
     ///
-    /// Drop counters stay cumulative (lifetime snapshot); stamps_ stay untouched
-    /// because the TSC anchor is process-global and last_ns_ is forward-only.
+    /// Pending drop cells and cumulative totals survive adoption so unreported
+    /// drops reach the next summary; only the throttle window, token window and
+    /// repeat-suppression state start clean. Stamps_ stay untouched because the
+    /// TSC anchor is process-global and last_ns_ is forward-only.
     ///
     /// @param slot Adopted shard slot.
     /// @param fresh Whether this call is the first after a claim.
@@ -773,7 +835,8 @@ private:
         adopted.repeat_window_start = 0U;
         adopted.tokens_used = 0U;
         adopted.window_start_ns = 0U;
-        adopted.throttled_count.store(0U, std::memory_order_relaxed);
+        // Drop cells (pending throttled_count and all totals) intentionally
+        // survive adoption: an unreported drop must reach the next summary.
     }
 
     /// @brief Advance one published meter counter, if a meter is bound.

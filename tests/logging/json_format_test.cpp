@@ -299,6 +299,42 @@ template <class Config> void expect_valid_round_trip(const Config& cfg) {
     NX_CHECK(document == recovered_unknown);
 }
 
+void test_dropped_stats_json() {
+    DroppedStats stats{};
+    stats.rate_limited = 1;
+    stats.buffer_full = 2;
+    stats.slot_exhausted = 3;
+    stats.throttled = 4;
+
+    nlohmann::json document;
+    to_json(document, stats);
+    NX_CHECK(document["rate_limited"] == 1U);
+    NX_CHECK(document["buffer_full"] == 2U);
+    NX_CHECK(document["slot_exhausted"] == 3U);
+    NX_CHECK(document["throttled"] == 4U);
+    NX_CHECK(document["total"] == 10U);
+
+    DroppedStats restored{};
+    from_json(document, restored);
+    NX_CHECK(restored.rate_limited == 1U);
+    NX_CHECK(restored.buffer_full == 2U);
+    NX_CHECK(restored.slot_exhausted == 3U);
+    NX_CHECK(restored.throttled == 4U);
+    NX_CHECK(restored.total() == 10U);
+
+    NX_CHECK(to_string(stats) == stats.to_string());
+    NX_CHECK(std::format("{}", stats) == stats.to_string());
+
+    // Hostile input leaves the target unchanged.
+    DroppedStats untouched{};
+    untouched.throttled = 7;
+    from_json(nlohmann::json{{"rate_limited", "lots"}, {"throttled", "many"}}, untouched);
+    NX_CHECK(untouched.rate_limited == 0U);
+    NX_CHECK(untouched.throttled == 7U);
+
+    std::printf("dropped_stats_json: four causes, total, formatter and JSON round-trip\n");
+}
+
 void test_config_json_strict_dialect() {
     // --- FileLoggerConfig: every nested policy rejects the whole document.
     {
@@ -508,6 +544,7 @@ void test_config_json_strict_dialect() {
 
 void suite_json() {
     run_suite("json", test_json);
+    run_suite("dropped_stats_json", test_dropped_stats_json);
 }
 
 void suite_logging_json_rejections() {

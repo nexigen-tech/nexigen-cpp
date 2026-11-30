@@ -45,11 +45,13 @@ namespace nexigen::core {
 ///       "Single-producer single-consumer contract": each cell belongs to one
 ///       producer slot.
 struct alignas(64) ShardPoolState {
-    std::atomic<std::uint64_t> rate_limited{}; ///< owner fetch_add, others load
-    std::atomic<std::uint64_t> buffer_full{};  ///< owner fetch_add, others load
-    std::uint64_t window_start_ns{};           ///< owner-only plain state
-    std::uint64_t tokens_used{};               ///< owner-only plain state
-    std::uint8_t pad_[32]{};                   ///< Padding so each cell owns whole cache lines.
+    std::atomic<std::uint64_t> rate_limited{};       ///< pending window drops, summary resets
+    std::atomic<std::uint64_t> buffer_full{};        ///< pending ring-full drops, summary resets
+    std::uint64_t window_start_ns{};                 ///< owner-only plain state
+    std::uint64_t tokens_used{};                     ///< owner-only plain state
+    std::atomic<std::uint64_t> rate_limited_total{}; ///< cumulative window drops
+    std::atomic<std::uint64_t> buffer_full_total{};  ///< cumulative ring-full drops
+    std::uint8_t pad_[16]{}; ///< Padding so each cell owns whole cache lines.
 };
 static_assert(sizeof(ShardPoolState) % 64 == 0, "shard pool state owns whole cache lines");
 
@@ -203,19 +205,60 @@ public:
     ///
     /// @return `true` when no shard reports a pending record.
     [[nodiscard]] bool ring_empty() const noexcept;
-    /// @brief Sum of the per-shard rate-limited drop counters.
+    /// @brief Sum of the per-shard primary rate-limited cells.
     ///
-    /// @return Counted rate-limit rejections across all shards.
+    /// @return Counted rate-limit rejections across all shards. Logging treats
+    ///         this cell as pending and resets it after a summary; tracing
+    ///         never resets it, so the same accessor is cumulative there.
     [[nodiscard]] std::uint64_t rate_limited_total() const noexcept;
-    /// @brief Sum of the per-shard buffer-full drop counters.
+    /// @brief Sum of the per-shard primary buffer-full cells.
     ///
-    /// @return Counted full-ring rejections across all shards.
+    /// @return Counted full-ring rejections across all shards. Same pending
+    ///         vs cumulative note as `rate_limited_total()`.
     [[nodiscard]] std::uint64_t buffer_full_total() const noexcept;
+    /// @brief Sum of the per-shard cumulative rate-limited totals.
+    ///
+    /// @return Monotonic rate-limit drop total across all shards.
+    [[nodiscard]] std::uint64_t rate_limited_cumulative_total() const noexcept;
+    /// @brief Sum of the per-shard cumulative buffer-full totals.
+    ///
+    /// @return Monotonic full-ring drop total across all shards.
+    [[nodiscard]] std::uint64_t buffer_full_cumulative_total() const noexcept;
     /// @brief Records dropped because no producer slot was available.
     ///
     /// @return Counted slot-exhaustion drops across the pool's lifetime.
     [[nodiscard]] std::uint64_t slot_exhausted() const noexcept {
         return exhausted_.slot_exhausted.load(std::memory_order_relaxed);
+    }
+    /// @brief Pending slot-exhaustion drops not yet carried by a summary.
+    ///
+    /// @return Relaxed snapshot of the claimable pending cell.
+    [[nodiscard]] std::uint64_t slot_exhausted_pending() const noexcept {
+        return exhausted_.slot_exhausted_pending.load(std::memory_order_relaxed);
+    }
+    /// @brief Claim every pending slot-exhaustion drop for one summary.
+    ///
+    /// Exchanges the pending cell to zero with a relaxed CAS loop. The caller
+    /// owns the returned count and must either report it exactly once or
+    /// restore it with `restore_slot_exhausted()` when composition/delivery
+    /// fails.
+    ///
+    /// @return Pending count claimed; 0 when another summary already took it.
+    [[nodiscard]] std::uint64_t take_slot_exhausted_pending() noexcept {
+        std::uint64_t expected = exhausted_.slot_exhausted_pending.load(std::memory_order_relaxed);
+        while (expected != 0U &&
+               !exhausted_.slot_exhausted_pending.compare_exchange_weak(
+                   expected, 0U, std::memory_order_relaxed, std::memory_order_relaxed)) {}
+        return expected;
+    }
+    /// @brief Return a claimed slot-exhaustion count to the pending cell.
+    ///
+    /// @param count Count returned by `take_slot_exhausted_pending()` whose
+    ///        summary was not committed.
+    void restore_slot_exhausted(std::uint64_t count) noexcept {
+        if (count != 0U) {
+            exhausted_.slot_exhausted_pending.fetch_add(count, std::memory_order_relaxed);
+        }
     }
 
     /// @brief Cold-path test/diagnostic accessor for one shard.
@@ -235,10 +278,11 @@ private:
         std::atomic<std::uint32_t> active{}; ///< Release `fetch_max` (CAS loop).
         std::uint8_t pad_[60]{};             ///< Padding to one cache line.
     };
-    /// @brief Pool-exhaustion counter, isolated on its own cache line.
+    /// @brief Pool-exhaustion counters, isolated on their own cache line.
     struct alignas(64) ExhaustedCell {
-        std::atomic<std::uint64_t> slot_exhausted{}; ///< Relaxed counted drops.
-        std::uint8_t pad_[56]{};                     ///< Padding to one cache line.
+        std::atomic<std::uint64_t> slot_exhausted{};         ///< Cumulative drops.
+        std::atomic<std::uint64_t> slot_exhausted_pending{}; ///< Claimable drops.
+        std::uint8_t pad_[48]{};                             ///< Padding to one cache line.
     };
     /// @brief One state cell per producer slot, isolated on a cache line.
     struct alignas(64) SlotStateBlock {
@@ -470,6 +514,7 @@ std::int32_t ShardPool<Record, ShardCapacity, MaxThreads>::claim_slot(bool* fres
     }
     if (target == nullptr) {
         exhausted_.slot_exhausted.fetch_add(1U, std::memory_order_relaxed);
+        exhausted_.slot_exhausted_pending.fetch_add(1U, std::memory_order_relaxed);
         return -1; // TLS-cache overflow: counted drop (never blocks)
     }
 
@@ -485,6 +530,7 @@ std::int32_t ShardPool<Record, ShardCapacity, MaxThreads>::claim_slot(bool* fres
     }
     if (claimed < 0) {
         exhausted_.slot_exhausted.fetch_add(1U, std::memory_order_relaxed);
+        exhausted_.slot_exhausted_pending.fetch_add(1U, std::memory_order_relaxed);
         return -1; // dropped: no slot (never blocks)
     }
     // Publish the high-water mark (release): the consumer's acquire-load of
@@ -612,6 +658,38 @@ std::uint64_t ShardPool<Record, ShardCapacity, MaxThreads>::buffer_full_total() 
     std::uint64_t total = 0;
     for (const ShardPoolState& state : state_) {
         total += state.buffer_full.load(std::memory_order_relaxed);
+    }
+    return total;
+}
+
+/// @brief Sum of the per-shard cumulative rate-limited totals (definition).
+///
+/// @tparam Record Element type stored in each shard ring.
+/// @tparam ShardCapacity Slots per ring.
+/// @tparam MaxThreads Maximum number of producer slots.
+/// @return Monotonic rate-limit drop total across all shards.
+template <class Record, std::size_t ShardCapacity, std::size_t MaxThreads>
+std::uint64_t
+ShardPool<Record, ShardCapacity, MaxThreads>::rate_limited_cumulative_total() const noexcept {
+    std::uint64_t total = 0;
+    for (const ShardPoolState& state : state_) {
+        total += state.rate_limited_total.load(std::memory_order_relaxed);
+    }
+    return total;
+}
+
+/// @brief Sum of the per-shard cumulative buffer-full totals (definition).
+///
+/// @tparam Record Element type stored in each shard ring.
+/// @tparam ShardCapacity Slots per ring.
+/// @tparam MaxThreads Maximum number of producer slots.
+/// @return Monotonic full-ring drop total across all shards.
+template <class Record, std::size_t ShardCapacity, std::size_t MaxThreads>
+std::uint64_t
+ShardPool<Record, ShardCapacity, MaxThreads>::buffer_full_cumulative_total() const noexcept {
+    std::uint64_t total = 0;
+    for (const ShardPoolState& state : state_) {
+        total += state.buffer_full_total.load(std::memory_order_relaxed);
     }
     return total;
 }

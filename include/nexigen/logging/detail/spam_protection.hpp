@@ -199,6 +199,7 @@ public:
                 max_messages_per_sec_per_shard_.load(std::memory_order_relaxed);
             state.tokens_used >= max_per_second) {
             state.throttled_count.fetch_add(1, std::memory_order_relaxed);
+            state.throttled_total.fetch_add(1, std::memory_order_relaxed);
             return false; // throttled
         }
         ++state.tokens_used;

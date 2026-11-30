@@ -29,6 +29,7 @@ void suite_worker_idle_tuning();
 void suite_logger_required_thread_failure();
 void suite_spam_protection();
 void suite_spam_config_race();
+void suite_throttled_slot_adoption();
 void suite_shutdown_drain_race();
 void suite_spam_window_rotation_errors();
 void suite_logging_json_rejections();
@@ -68,6 +69,7 @@ int main() {
     suite_logger_required_thread_failure();
     suite_spam_protection();
     suite_spam_config_race();
+    suite_throttled_slot_adoption();
     suite_shutdown_drain_race();
     suite_spam_window_rotation_errors();
     suite_logging_json_rejections();

@@ -188,7 +188,8 @@ void test_drop_visibility() {
         NX_CHECK(probe.find("buffer-full: 2"));
         NX_CHECK(probe.find("slot-exhausted: 0"));
         NX_CHECK(probe.find("throttled: 0"));
-        NX_CHECK(prod.dropped().buffer_full == 0); // reported cells reset
+        NX_CHECK(prod.pending_dropped().buffer_full == 0); // reported cells reset
+        NX_CHECK(prod.dropped().buffer_full == 2);         // cumulative total stays
         // A summary-less second flush does not re-report the same counts.
         NX_CHECK(worker.flush().has_value());
         NX_CHECK(probe.count("Dropped 2 record(s)") == 1);
@@ -216,7 +217,8 @@ void test_drop_visibility() {
         NX_CHECK(worker.flush().has_value());
         const LinesSink<LogRecord<128>> probe(arena, sizeof arena);
         NX_CHECK(probe.count("Dropped 2 record(s)") == 1);
-        NX_CHECK(prod2.dropped().buffer_full == 0);
+        NX_CHECK(prod2.pending_dropped().buffer_full == 0);
+        NX_CHECK(prod2.dropped().buffer_full == 2);
 
         // The worker keeps draining, so burst extra records through the
         // small ring (main thread racing the worker): TSan scheduling can
@@ -224,11 +226,11 @@ void test_drop_visibility() {
         // exact 2 — whatever pending buffer-full count accumulated (0..~30)
         // must surface as exactly ONE additional summary at the barrier
         // below and reset.
-        for (int i = 4; prod2.dropped().buffer_full < 2 && i < 32; ++i) {
+        for (int i = 4; prod2.pending_dropped().buffer_full < 2 && i < 32; ++i) {
             prod2.emit(LogLevel::Info, "extra {}", i);
         }
         const std::uint64_t pending =
-            prod2.dropped().buffer_full; // old 2 drops were already reported
+            prod2.pending_dropped().buffer_full; // old 2 drops were already reported
         NX_CHECK(worker.flush().has_value());
         if (pending != 0) {
             // One new summary carries exactly one cause group: "Dropped N
@@ -237,7 +239,7 @@ void test_drop_visibility() {
             NX_CHECK(probe.count("Dropped") == 2);
             NX_CHECK(probe.count("Dropped 4") == 0);
         }
-        NX_CHECK(prod2.dropped().buffer_full == 0);
+        NX_CHECK(prod2.pending_dropped().buffer_full == 0);
     }
 
     // Summary includes slot_exhausted: register beyond the pool, then flush.
@@ -263,6 +265,11 @@ void test_drop_visibility() {
         const LinesSink<LogRecord<128>> probe(arena, sizeof arena);
         NX_CHECK(probe.count("Dropped") == 1);
         NX_CHECK(probe.find("slot-exhausted: 1"));
+        NX_CHECK(prod3.pending_dropped().slot_exhausted == 0);
+        NX_CHECK(prod3.dropped().slot_exhausted == 1);
+        // The cumulative slot-exhausted total must not be re-reported.
+        NX_CHECK(worker.flush().has_value());
+        NX_CHECK(probe.count("Dropped") == 1);
     }
 
     std::printf("drop_visibility: worker-synthesized summary, all causes, resets verified\n");

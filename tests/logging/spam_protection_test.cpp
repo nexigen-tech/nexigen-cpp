@@ -150,6 +150,43 @@ void test_spam_config_race() {
                 "verified\n");
 }
 
+void test_throttled_survives_slot_adoption() {
+    using RecordT = LogRecord<128>;
+    static detail::Producer<4, 128, 1> prod{};
+    NX_CHECK(prod.initialize().has_value());
+    prod.set_level(LogLevel::Info);
+    SpamProtectionConfig cfg{};
+    cfg.max_messages_per_sec_per_shard = 1;
+    cfg.bypass_min_level = LogLevel::Fatal;
+    prod.set_spam_protection_config(cfg);
+
+    // Owner A: one accepted, one throttled, then exit and let the consumer
+    // free the now-draining slot.
+    std::jthread first([&] {
+        prod.emit(LogLevel::Info, "adoption first");
+        prod.emit(LogLevel::Info, "adoption throttled");
+    });
+    first.join();
+    RecordT rec{};
+    while (prod.pop(rec)) {}
+    NX_CHECK(prod.pending_dropped().throttled == 1U);
+
+    // Owner B adopts the same slot and logs once; the token window starts
+    // clean, but the unreported throttled count must survive adoption.
+    std::jthread second([&] { prod.emit(LogLevel::Info, "adoption second"); });
+    second.join();
+    while (prod.pop(rec)) {}
+    NX_CHECK(prod.pending_dropped().throttled == 1U);
+
+    RecordT summary{};
+    NX_CHECK(prod.synthesize_flush_summary(summary));
+    NX_CHECK(
+        std::string_view(summary.arg_payload_.data(), summary.arg_length).find("throttled: 1") !=
+        std::string_view::npos);
+    NX_CHECK(prod.pending_dropped().throttled == 0U);
+    NX_CHECK(prod.dropped().throttled == 1U);
+}
+
 } // namespace
 
 void suite_spam_protection() {
@@ -158,4 +195,8 @@ void suite_spam_protection() {
 
 void suite_spam_config_race() {
     run_suite("spam_config_race", test_spam_config_race);
+}
+
+void suite_throttled_slot_adoption() {
+    run_suite("throttled_slot_adoption", test_throttled_survives_slot_adoption);
 }

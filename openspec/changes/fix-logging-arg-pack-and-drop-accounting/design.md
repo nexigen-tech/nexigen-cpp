@@ -203,10 +203,13 @@ Worker summary (`synthesize_flush_summary`):
 4. Compose with the pending counts and `se`; reset the reported shard's pending
    cells; return true.
 
-`reset_summary_cells` resets only pending cells; it never touches
-`*_total`. `reset_adopted_state` resets `window_start_ns`, `tokens_used`,
-`last_hash`, `repeat_count`, `repeat_window_start`, and the token window; it
-does **not** touch `throttled_count` or any total.
+`reset_summary_cells(slot, rl, bf, th)` consumes exactly the reported pending
+counts with a relaxed CAS subtraction, not `store(0)`: an owner increment that
+lands after the summary read survives for the next summary, and a concurrent
+resetter that already consumed part of the count leaves the rest untouched. It
+never touches `*_total`. `reset_adopted_state` resets `window_start_ns`,
+`tokens_used`, `last_hash`, `repeat_count`, `repeat_window_start`, and the
+token window; it does **not** touch `throttled_count` or any total.
 
 ### D5: `DroppedStats` is cumulative and self-describing
 

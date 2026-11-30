@@ -174,7 +174,8 @@ void test_file_logger_throttling() {
         std::this_thread::sleep_for(std::chrono::milliseconds(220));
         flt.info("thr resumed");
         NX_CHECK(flt.flush().has_value());
-        NX_CHECK(flt.dropped().total() == 0ULL); // counters cleared by the summary
+        NX_CHECK(flt.pending_dropped().total() == 0ULL); // counters cleared by the summary
+        NX_CHECK(flt.dropped().total() == 7ULL);         // cumulative total stays
 
         char path[560];
         std::snprintf(path, sizeof path, "%s/thr.jsonl", thr_base);

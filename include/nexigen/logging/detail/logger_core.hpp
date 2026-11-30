@@ -319,12 +319,22 @@ public:
         return flushed;
     }
 
-    /// @brief Snapshot the aggregated drop counters across every shard.
+    /// @brief Snapshot the aggregated cumulative drop totals across every shard.
     ///
-    /// @return Per-cause totals (`rate_limited`, `buffer_full`,
-    ///         `slot_exhausted`) summed over all shards.
+    /// @return Per-cause cumulative totals (`rate_limited`, `buffer_full`,
+    ///         `slot_exhausted`, `throttled`) summed over all shards; monotonic
+    ///         across summary resets.
     /// @note Third-thread diagnostic: a relaxed snapshot, not synchronization.
     [[nodiscard]] DroppedStats dropped() const noexcept { return producer_.dropped(); }
+
+    /// @brief Snapshot drops not yet carried by an in-stream summary.
+    ///
+    /// @return Per-cause pending counts (`rate_limited`, `buffer_full`,
+    ///         `slot_exhausted`, `throttled`); summary resets clear these cells.
+    /// @note Cold-path test/diagnostic surface; not a monotonic counter.
+    [[nodiscard]] DroppedStats pending_dropped() const noexcept {
+        return producer_.pending_dropped();
+    }
 
     /// @brief Report how many accepted records are still awaiting the worker.
     ///

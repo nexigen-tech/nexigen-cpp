@@ -303,8 +303,9 @@ void test_producer_edge_cases() {
         NX_CHECK(probe.count("Dropped 3 record(s)") == 1);
         NX_CHECK(probe.find("rate-limited: 3"));
         NX_CHECK(probe.find("buffer-full: 0"));
-        NX_CHECK(prod.dropped().rate_limited == 0); // reported cell reset
-        prod.configure_throttle(ThrottleConfig{});  // reset
+        NX_CHECK(prod.pending_dropped().rate_limited == 0); // reported cell reset
+        NX_CHECK(prod.dropped().rate_limited == 3);         // cumulative total stays
+        prod.configure_throttle(ThrottleConfig{});          // reset
     }
 
     // Summary with both rate_limited and buffer_full causes in one line.

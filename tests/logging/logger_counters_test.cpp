@@ -63,6 +63,24 @@ void test_logger_counters_body() {
     NX_CHECK(meter.accepted.value == 1U);
     NX_CHECK(meter.buffer_full.value == 1U);
     NX_CHECK(meter.buffer_full.value == dropped.buffer_full);
+
+    // Token-bucket throttled drops advance both the pending/cumulative
+    // snapshot cells and the meter counter.
+    using ThrottleProducer = nexigen::logging::detail::Producer<4, 128, 1, FakeMeter>;
+    FakeMeter meter2{};
+    ThrottleProducer throttled{};
+    NX_CHECK(throttled.bind_meter(&meter2).has_value());
+    NX_CHECK(throttled.initialize().has_value());
+    throttled.set_level(LogLevel::Info);
+    throttled.set_spam_protection_config(SpamProtectionConfig{.enable_repeat_suppression = false,
+                                                              .max_messages_per_sec_per_shard = 1});
+    throttled.emit(LogLevel::Info, "one");
+    throttled.emit(LogLevel::Info, "two");
+    throttled.emit(LogLevel::Info, "three");
+    NX_CHECK(throttled.dropped().throttled == 2U);
+    NX_CHECK(throttled.pending_dropped().throttled == 2U);
+    NX_CHECK(meter2.suppressed_rate.value == 2U);
+    NX_CHECK(meter2.accepted.value == 1U);
 }
 
 void suite_logger_counters() {

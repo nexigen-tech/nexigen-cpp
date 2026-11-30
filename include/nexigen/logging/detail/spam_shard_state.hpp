@@ -38,8 +38,12 @@ struct alignas(64) SpamShardState {
     ///       after synthesis", scenario "Consumer is the only resetter of
     ///       reported cells".
     std::atomic<std::uint64_t> throttled_count{0};
+    /// @brief Cumulative token-bucket throttled drops; never reset.
+    std::atomic<std::uint64_t> throttled_total{0};
     /// @brief Explicit tail padding; never written, keeps the state one line.
-    std::uint8_t pad_[16]{};
+    std::uint8_t pad_[8]{};
 };
+
+static_assert(sizeof(SpamShardState) == 64, "spam shard state must own one cache line");
 
 } // namespace nexigen::logging::detail

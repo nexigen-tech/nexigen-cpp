@@ -15,9 +15,11 @@
 // literals live in the image, the location strings come from
 // std::source_location's static table, and argument bytes were copied into
 // the blob at emit time. Nothing here aliases caller memory that could die
-// before the record drains (string_view arguments are inlined by the packer).
+// before the record drains (string-like arguments are copied by the packer).
 //
-// Pinned layout for MessageCapacity = 200 (sizeof == 256 == 4 cache lines):
+// Pinned header layout; the payload size is the MessageCapacity template
+// argument and the whole record rounds up to alignas(64). The default
+// MessageCapacity = 128 gives sizeof == 192 (3 cache lines):
 //   0   stamp          chrono::Timestamp monotonic ns domain
 //   8   thread_id      uint32            cached SYS_gettid
 //   12  level          core::LogLevel (u8)     severity
@@ -29,8 +31,8 @@
 //   36  (padding)
 //   40  fmt            const char*       std::format_string literal (static)
 //   48  render         fn ptr            type-erased pack renderer
-//   56  arg_payload_   array<char, N>    inline argument blob (8-aligned)
-//  256  (tail padding to alignas(64))
+//   56  arg_payload_   array<char, N>    inline argument/blob scratch
+//  ...  tail padding to the next 64-byte boundary
 //
 // MULTI-PRODUCER CONTRACT: a record exists in exactly one shard owned by ONE
 // producer thread and drained by the logger's ONE consumer thread (the
