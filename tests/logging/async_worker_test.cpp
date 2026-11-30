@@ -349,6 +349,123 @@ void test_summary_claim_race() {
                 static_cast<unsigned long long>(reported));
 }
 
+// --- event_failure_reporting suite (change fix-ice-publish-observability):
+// the worker must turn a sink's on_event() failure into a single flush() error
+// without stopping the drain. The failing sink is in-process so the contract is
+// pinned without a live transport failure.
+/// @brief Sink whose `on_event()` and `flush()` can fail on demand.
+///
+/// Satisfies `detail::RecordSink<FailingSink, LogRecord<128>>`. Rejections and
+/// successful deliveries are counted; `start()`/`stop()` always answer OK. The
+/// flush failure uses a *different* code (`Conflict`) so a test can prove the
+/// earlier event failure (`SystemError`) actually wins.
+struct FailingSink {
+    std::atomic<bool>* fail_events{nullptr};        ///< When true, reject events.
+    std::atomic<bool>* fail_flush{nullptr};         ///< When true, fail flush with Conflict.
+    std::atomic<std::uint64_t>* delivered{nullptr}; ///< Count of accepted events.
+    std::atomic<std::uint64_t>* rejected{nullptr};  ///< Count of rejected events.
+
+    /// @brief Lifecycle start: nothing to set up.
+    [[nodiscard]] core::Status start() noexcept { return {}; }
+    /// @brief Accept or reject one record according to `fail_events`.
+    /// @return OK on delivery, `SystemError` when the flag is set.
+    core::Status on_event(const LogRecord<128>&) noexcept {
+        if (fail_events->load(std::memory_order_relaxed)) {
+            rejected->fetch_add(1U, std::memory_order_relaxed);
+            return std::unexpected(core::ErrorCode::SystemError);
+        }
+        delivered->fetch_add(1U, std::memory_order_relaxed);
+        return {};
+    }
+    /// @brief Sink-side flush: `Conflict` when `fail_flush` is set, then OK.
+    [[nodiscard]] core::Status flush() noexcept {
+        if (fail_flush->load(std::memory_order_relaxed)) {
+            return std::unexpected(core::ErrorCode::Conflict);
+        }
+        return {};
+    }
+    /// @brief Lifecycle stop: nothing to tear down.
+    void stop() noexcept {}
+};
+
+void test_event_failure_reporting() {
+    using P = detail::Producer<64, 128, 1>;
+    static P prod{};
+    NX_CHECK(prod.initialize().has_value());
+
+    std::atomic<bool> fail_events{false};
+    std::atomic<bool> fail_flush{false};
+    std::atomic<std::uint64_t> delivered{0};
+    std::atomic<std::uint64_t> rejected{0};
+
+    detail::AsyncWorker<P, FailingSink> worker{};
+    NX_CHECK(
+        worker.start(prod, core::ThreadSpec{}, &fail_events, &fail_flush, &delivered, &rejected)
+            .has_value());
+    for (int i = 0; i < 5000 && !worker.writer_started(); ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    NX_CHECK(worker.writer_started());
+
+    NX_CHECK(worker.flush().has_value()); // clean baseline before the failure
+
+    // First on_event failure is surfaced exactly once, and a later successful
+    // event before the barrier must not mask it.
+    fail_events.store(true, std::memory_order_relaxed);
+    prod.emit(LogLevel::Info, "first failure");
+    for (int i = 0; i < 5000 && rejected.load(std::memory_order_relaxed) == 0U; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    NX_CHECK(rejected.load(std::memory_order_relaxed) >= 1U);
+    fail_events.store(false, std::memory_order_relaxed);
+    prod.emit(LogLevel::Info, "success after failure");
+    const core::Status first = worker.flush();
+    NX_CHECK(!first.has_value());
+    NX_CHECK(first.error() == core::ErrorCode::SystemError);
+    NX_CHECK(worker.flush().has_value()); // the report was cleared
+
+    // Records after the failed event still reach the sink.
+    const std::uint64_t before = delivered.load(std::memory_order_relaxed);
+    prod.emit(LogLevel::Info, "after failure a");
+    prod.emit(LogLevel::Info, "after failure b");
+    NX_CHECK(worker.flush().has_value());
+    NX_CHECK(delivered.load(std::memory_order_relaxed) == before + 2U);
+
+    // A fresh failure after the clear is reported again.
+    fail_events.store(true, std::memory_order_relaxed);
+    prod.emit(LogLevel::Info, "second failure");
+    const core::Status second = worker.flush();
+    NX_CHECK(!second.has_value());
+    NX_CHECK(second.error() == core::ErrorCode::SystemError);
+    fail_events.store(false, std::memory_order_relaxed);
+    NX_CHECK(worker.flush().has_value());
+
+    // An earlier event failure wins over a later sink flush failure: the sink
+    // reports Conflict from flush(), the worker must still surface SystemError.
+    fail_events.store(true, std::memory_order_relaxed);
+    fail_flush.store(true, std::memory_order_relaxed);
+    prod.emit(LogLevel::Info, "event and flush failure");
+    const core::Status combined = worker.flush();
+    NX_CHECK(!combined.has_value());
+    NX_CHECK(combined.error() == core::ErrorCode::SystemError);
+    fail_events.store(false, std::memory_order_relaxed);
+    fail_flush.store(false, std::memory_order_relaxed);
+    NX_CHECK(worker.flush().has_value());
+
+    // Sanity: a flush-only failure is surfaced with its own code, so the
+    // precedence assertion above is not vacuous.
+    fail_flush.store(true, std::memory_order_relaxed);
+    const core::Status flush_only = worker.flush();
+    NX_CHECK(!flush_only.has_value());
+    NX_CHECK(flush_only.error() == core::ErrorCode::Conflict);
+    fail_flush.store(false, std::memory_order_relaxed);
+    NX_CHECK(worker.flush().has_value());
+
+    worker.stop();
+    std::printf("event_failure_reporting: failure surfaced once, cleared, "
+                "later success and flush failure do not mask it\n");
+}
+
 } // namespace
 
 void suite_flush_summary_race() {
@@ -365,4 +482,8 @@ void suite_drop_visibility() {
 
 void suite_summary_claim_race() {
     run_suite("summary_claim_race", test_summary_claim_race);
+}
+
+void suite_event_failure_reporting() {
+    run_suite("event_failure_reporting", test_event_failure_reporting);
 }

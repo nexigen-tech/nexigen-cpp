@@ -41,8 +41,9 @@
 //              publishes everything it had enqueued before asking;
 //   drained:   store(release) by the worker AFTER writes+fsync complete for
 //              all requests up to that sequence; acquire-load by the waiter;
-//   sync_error: last flush() result code (or 0), stored relaxed before
-//              the drained publication it explains.
+//   sync_error: last flush() result code (or 0), combining the latched first
+//              sink on_event() failure with the sink flush result; stored
+//              relaxed before the drained publication it explains.
 // flush() is therefore "all records accepted before this call are durable",
 // and it surfaces file-layer failures as ErrorCode::SystemError (spec
 // logging/file-logger "Flush surfaces write failure").
@@ -86,7 +87,11 @@ using core::WorkerTuning;
 /// thread, and answers flush barriers between sweeps.
 ///
 /// Sink contract: `core::concepts::LifecycleSink<Sink, record_type>` —
-/// `start()`/`on_event()`/`flush()`/`stop()`, all noexcept.
+/// `start()`/`on_event()`/`flush()`/`stop()`, all noexcept. The worker inspects
+/// the `Status` from every `on_event()` call: the first failure since the
+/// previous `flush()` is latched on the worker thread and surfaced by that
+/// flush as `ErrorCode::SystemError` (or the sink's exact code), then cleared.
+/// Draining continues after a failed event.
 ///
 /// @tparam Producer Sharded producer type; must expose `record_type`, `pop()`,
 ///         and `synthesize_flush_summary()`.
@@ -125,6 +130,14 @@ class AsyncWorker {
     WorkerTuning tuning_{};      ///< set_tuning() before start(); read by the worker only
     std::optional<Sink> sink_{}; ///< constructed by start()
 
+    /// @brief First sink event failure since the last flush, encoded as
+    ///        `ErrorCode + 1` (0 == none).
+    ///
+    /// Worker-thread only: the drain loops write it and `publish_sync` consumes
+    /// and clears it, all on the consumer thread, so a plain byte is sufficient.
+    /// Only the first failure is kept; later events do not replace it.
+    std::uint8_t pending_event_error_{0};
+
     /// @brief Worker-side hooks installed into `core::WorkerThread`.
     ///
     /// The thread wrapper applies the `ThreadSpec`, then calls `on_start()` and
@@ -151,6 +164,23 @@ class AsyncWorker {
 
     /// @brief Worker thread; declared LAST so it joins before `sink_`/`producer_` die.
     core::WorkerThread<Body> worker_{}; ///< LAST member: joins before sink_/producer_ die
+
+    /// @brief Latch the first sink event failure since the previous flush.
+    ///
+    /// Worker thread only. `on_event` already reports delivery failures; this
+    /// records the first one as `ErrorCode + 1` (0 == none) so `publish_sync`
+    /// can surface it through the flush barrier without a per-sink flag. Later
+    /// failures before the next flush do not replace the first one.
+    ///
+    /// @param event Status returned by `Sink::on_event`.
+    /// @note Spec `logging/multi-producer`, requirement "Consumer sink
+    ///       contract" (a sink event failure is surfaced by the next flush).
+    void latch_event_status(const core::Status& event) noexcept {
+        if (!event && pending_event_error_ == 0U) {
+            pending_event_error_ =
+                static_cast<std::uint8_t>(static_cast<std::uint8_t>(event.error()) + 1U);
+        }
+    }
 
     /// @brief Consumer body: batch drain, flush answers, idle backoff, shutdown.
     ///
@@ -183,7 +213,7 @@ class AsyncWorker {
         while (!st.stop_requested()) {
             std::size_t n = 0;
             while (n < 64 && producer_->pop(rec)) { // bounded batch
-                sink.on_event(rec);
+                latch_event_status(sink.on_event(rec));
                 ++n;
             }
             if (n != 0) {
@@ -201,7 +231,7 @@ class AsyncWorker {
             if (req > flush_.drained.load(std::memory_order_relaxed)) {
                 record_type summary{};
                 if (producer_->synthesize_flush_summary(summary)) {
-                    sink.on_event(summary);
+                    latch_event_status(sink.on_event(summary));
                 }
                 publish_sync(req);
             }
@@ -216,7 +246,7 @@ class AsyncWorker {
         // then let the sink close (spec: "Destruction does not lose accepted
         // records" — the join happens before any logger member dies).
         while (producer_->pop(rec)) {
-            sink.on_event(rec);
+            latch_event_status(sink.on_event(rec));
         }
         publish_sync(flush_.requested.load(std::memory_order_relaxed));
         sink.stop();
@@ -224,24 +254,29 @@ class AsyncWorker {
 
     /// @brief Synchronize the sink and publish the drained sequence.
     ///
-    /// Runs on the worker thread only. Calls `sink.flush()`, stores the
-    /// encoded result (`ErrorCode + 1`, or 0 for OK) with relaxed order, then
-    /// publishes `seq` with release so a waiter that acquire-loads it also sees
-    /// the error byte and every write the sync covered.
+    /// Runs on the worker thread only. Takes and clears the latched sink event
+    /// error, calls `sink.flush()`, and publishes the combined result (`ErrorCode
+    /// + 1`, or 0 for OK) with relaxed order. An earlier event failure wins over
+    /// a later flush failure. Then publishes `seq` with release so a waiter that
+    /// acquire-loads it also sees the error byte and every write the sync
+    /// covered. The next flush therefore starts from a clean latch.
     ///
     /// @param seq Request sequence being satisfied; stored into `flush_.drained`.
-    /// @note Spec `logging/file-logger`, requirement "Flush synchronizes the
+    /// @note Spec `logging/multi-producer`, requirement "Consumer sink contract"
+    ///       and `logging/file-logger`, requirement "Flush synchronizes the
     ///       file".
     void publish_sync(std::uint64_t seq) noexcept {
         if (!sink_.has_value()) {
             return;
         }
         Sink& sink = *sink_;
+        std::uint8_t error = pending_event_error_;
+        pending_event_error_ = 0U;
         const core::Status sync = sink.flush();
-        flush_.sync_error.store(
-            sync ? std::uint8_t{0}
-                 : static_cast<std::uint8_t>(static_cast<std::uint8_t>(sync.error()) + 1U),
-            std::memory_order_relaxed);
+        if (!sync && error == 0U) {
+            error = static_cast<std::uint8_t>(static_cast<std::uint8_t>(sync.error()) + 1U);
+        }
+        flush_.sync_error.store(error, std::memory_order_relaxed);
         flush_.drained.store(seq, std::memory_order_release);
     }
 
@@ -320,9 +355,10 @@ public:
     /// this thread never touches a foreign shard.
     ///
     /// @return OK when every record accepted before the call is durable; the
-    ///         last flush error for a file-layer failure;
-    ///         `ErrorCode::NotInitialized` when the worker is not running;
-    ///         `ErrorCode::SystemError` when the escape hatch fires.
+    ///         first sink `on_event()` failure since the previous flush (or the
+    ///         last flush error for a file-layer failure), reported once and
+    ///         then cleared; `ErrorCode::NotInitialized` when the worker is not
+    ///         running; `ErrorCode::SystemError` when the escape hatch fires.
     /// @warning This is a blocking control-plane call, explicitly outside the
     ///          never-block guarantee that binds producer logging.
     /// @note Spec `logging/multi-producer`, requirement "Drop summaries are

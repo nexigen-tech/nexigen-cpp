@@ -36,6 +36,7 @@ void suite_spam_window_rotation_errors();
 void suite_logging_json_rejections();
 void suite_drop_visibility();
 void suite_summary_claim_race();
+void suite_event_failure_reporting();
 void suite_producer_edge_cases();
 void suite_flush_summary_race();
 void suite_stress();
@@ -78,6 +79,7 @@ int main() {
     suite_logging_json_rejections();
     suite_drop_visibility();
     suite_summary_claim_race();
+    suite_event_failure_reporting();
     suite_producer_edge_cases();
     suite_flush_summary_race();
     suite_stress();
