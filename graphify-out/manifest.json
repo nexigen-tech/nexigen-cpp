@@ -1002,9 +1002,9 @@
     "semantic_hash": ""
   },
   "include/nexigen/logging/detail/async_worker.hpp": {
-    "mtime": 1796018563.3449476,
-    "seen": 1796019545.9410646,
-    "ast_hash": "e4b12a4108458033f0d599631535d23b",
+    "mtime": 1796057732.1600702,
+    "seen": 1796058011.9011166,
+    "ast_hash": "1c3c5875d6407871f9aba4bd2c987e8a",
     "semantic_hash": ""
   },
   "include/nexigen/logging/detail/bounded_sink.hpp": {
@@ -2808,9 +2808,9 @@
     "semantic_hash": ""
   },
   "tests/logging/async_worker_test.cpp": {
-    "mtime": 1796002748.4223535,
-    "seen": 1796003408.2275758,
-    "ast_hash": "05709e52b9e43cea442c9eb342ea0bbe",
+    "mtime": 1796059799.3269792,
+    "seen": 1796059916.2585323,
+    "ast_hash": "be763082edb2d5a59bd568d0fa12b034",
     "semantic_hash": ""
   },
   "tests/logging/composite_logger_test.cpp": {
@@ -2886,9 +2886,9 @@
     "semantic_hash": ""
   },
   "tests/logging/main.cpp": {
-    "mtime": 1796018426.97635,
-    "seen": 1796019545.9505844,
-    "ast_hash": "21b16a3b294db503072e894469acb6e6",
+    "mtime": 1796057767.292912,
+    "seen": 1796058011.9112132,
+    "ast_hash": "a8275b91896928ab30805fc271033760",
     "semantic_hash": ""
   },
   "tests/logging/null_logger_test.cpp": {
@@ -6840,9 +6840,9 @@
     "semantic_hash": ""
   },
   "openspec/specs/logging/logging-settings/spec.md": {
-    "mtime": 1795987873.6495,
-    "seen": 1795990651.3176975,
-    "ast_hash": "6a452a05a1a50df3cc97a0f63d364bc9",
+    "mtime": 1796056959.740743,
+    "seen": 1796058011.9387474,
+    "ast_hash": "ec862366a454debbaa3161c8b4fd3487",
     "semantic_hash": ""
   },
   "openspec/specs/logging/multi-producer/spec.md": {
@@ -11910,9 +11910,9 @@
     "semantic_hash": ""
   },
   "docs/articles/logging.md": {
-    "mtime": 1796018577.7119052,
-    "seen": 1796019545.9557583,
-    "ast_hash": "67ee98b2437398bc8ff2134a84766195",
+    "mtime": 1796057741.5570278,
+    "seen": 1796058011.9166067,
+    "ast_hash": "4ce892cb4673d76de731fad7e4831b34",
     "semantic_hash": ""
   },
   "openspec/changes/archive/2026-11-20-add-chrono-service-contract/design.md": {
@@ -12468,9 +12468,9 @@
     "semantic_hash": ""
   },
   "openspec/specs/logging/logger-quiescence/spec.md": {
-    "mtime": 1795288568.5667572,
-    "seen": 1795288681.3578596,
-    "ast_hash": "a9c544822bd1e2b01eeecc10ca4746ab",
+    "mtime": 1796056959.736743,
+    "seen": 1796058011.9387462,
+    "ast_hash": "d8259b748260bec4fe677f1419d5417c",
     "semantic_hash": ""
   },
   "include/nexigen/app/detail/bootstrap_diagnostics.hpp": {
@@ -16511,12 +16511,6 @@
     "ast_hash": "370b74c9b3ae9da6ac5ec99f28ec1521",
     "semantic_hash": ""
   },
-  "openspec/changes/fix-logging-startup-robustness/.openspec.yaml": {
-    "mtime": 1796018092.3563414,
-    "seen": 1796019545.9472613,
-    "ast_hash": "370b74c9b3ae9da6ac5ec99f28ec1521",
-    "semantic_hash": ""
-  },
   "openspec/changes/archive/2026-11-30-fix-log-daemon-write-path/design.md": {
     "mtime": 1796014311.783682,
     "seen": 1796019545.9744556,
@@ -16541,34 +16535,76 @@
     "ast_hash": "2052ebaa9482bd7ace4cb9a7f7946fd3",
     "semantic_hash": ""
   },
-  "openspec/changes/fix-logging-startup-robustness/design.md": {
+  "openspec/changes/archive/2026-11-30-fix-logging-startup-robustness/.openspec.yaml": {
+    "mtime": 1796018092.3563414,
+    "seen": 1796058011.9076216,
+    "ast_hash": "370b74c9b3ae9da6ac5ec99f28ec1521",
+    "semantic_hash": ""
+  },
+  "openspec/changes/fix-ice-publish-observability/.openspec.yaml": {
+    "mtime": 1796057514.6853113,
+    "seen": 1796058011.907692,
+    "ast_hash": "370b74c9b3ae9da6ac5ec99f28ec1521",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-11-30-fix-logging-startup-robustness/design.md": {
     "mtime": 1796018143.2301903,
-    "seen": 1796019545.9750972,
+    "seen": 1796058011.936646,
     "ast_hash": "c925da2fcd57467ba24fb56061dc17e3",
     "semantic_hash": ""
   },
-  "openspec/changes/fix-logging-startup-robustness/proposal.md": {
+  "openspec/changes/archive/2026-11-30-fix-logging-startup-robustness/proposal.md": {
     "mtime": 1796018110.1672885,
-    "seen": 1796019545.9750984,
+    "seen": 1796058011.9366477,
     "ast_hash": "45127d214356605201ed4810d2b6b9aa",
     "semantic_hash": ""
   },
-  "openspec/changes/fix-logging-startup-robustness/specs/logging/logger-quiescence/spec.md": {
+  "openspec/changes/archive/2026-11-30-fix-logging-startup-robustness/specs/logging/logger-quiescence/spec.md": {
     "mtime": 1796018124.7892451,
-    "seen": 1796019545.9750993,
+    "seen": 1796058011.9366488,
     "ast_hash": "c487274df7607e265ca7243f3271393d",
     "semantic_hash": ""
   },
-  "openspec/changes/fix-logging-startup-robustness/specs/logging/logging-settings/spec.md": {
+  "openspec/changes/archive/2026-11-30-fix-logging-startup-robustness/specs/logging/logging-settings/spec.md": {
     "mtime": 1796018119.6262605,
-    "seen": 1796019545.9751008,
+    "seen": 1796058011.93665,
     "ast_hash": "562e502e2ad14ce638245df54277136b",
     "semantic_hash": ""
   },
-  "openspec/changes/fix-logging-startup-robustness/tasks.md": {
+  "openspec/changes/archive/2026-11-30-fix-logging-startup-robustness/tasks.md": {
     "mtime": 1796019549.6360161,
-    "seen": 1796056668.545279,
+    "seen": 1796058011.9366508,
     "ast_hash": "8ce068a419f5fab19a0433c49222d2da",
+    "semantic_hash": ""
+  },
+  "openspec/changes/fix-ice-publish-observability/design.md": {
+    "mtime": 1796057571.7279418,
+    "seen": 1796058011.9371462,
+    "ast_hash": "c58bd8c16a239bc6c44c2b8dbd48a1c4",
+    "semantic_hash": ""
+  },
+  "openspec/changes/fix-ice-publish-observability/proposal.md": {
+    "mtime": 1796057522.9592576,
+    "seen": 1796058011.9371474,
+    "ast_hash": "af10d3bac2cf850ffd71e9a3f0965d35",
+    "semantic_hash": ""
+  },
+  "openspec/changes/fix-ice-publish-observability/specs/logging/iceoryx2-logger/spec.md": {
+    "mtime": 1796057545.465112,
+    "seen": 1796058011.9371488,
+    "ast_hash": "b05440aebb96c1773611fc4117642c31",
+    "semantic_hash": ""
+  },
+  "openspec/changes/fix-ice-publish-observability/specs/logging/multi-producer/spec.md": {
+    "mtime": 1796057539.3461516,
+    "seen": 1796058011.93715,
+    "ast_hash": "9ff7542ba0ae1bcdd7d711f904ffe448",
+    "semantic_hash": ""
+  },
+  "openspec/changes/fix-ice-publish-observability/tasks.md": {
+    "mtime": 1796058369.7755578,
+    "seen": 1796059916.2835097,
+    "ast_hash": "5fe43718b57ebf9db6a9d7a67f8dec88",
     "semantic_hash": ""
   }
 }
