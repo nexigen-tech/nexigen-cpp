@@ -86,15 +86,27 @@ requested value above them SHALL fail initialization with `InvalidArgument`.
 clamped by `core/worker-tuning`. The structure SHALL NOT carry options the engine
 does not read.
 
+The default capacity request SHALL match the default logger instantiations:
+`spsc_ring_buffer_capacity` `128`, `max_producer_threads` `32`,
+`message_capacity` `128`. These values are requests only; absent settings still
+do not participate in the capacity check.
+
 #### Scenario: Default-constructed options carry documented defaults
 
 - **WHEN** a `LoggerOptions` is default-constructed
 - **THEN** `log_root_directory` is `"./logs"`, `initial_log_level` is
   `LogLevel::Info`, `max_file_size_bytes` is `104857600` (0 = no limit),
-  `max_producer_threads` is `64`, `spsc_ring_buffer_capacity` is `65536`,
+  `max_producer_threads` is `32`, `spsc_ring_buffer_capacity` is `128`,
   `message_capacity` is `128`, `worker_poll_interval_us` is `1000`,
   `worker_thread` is the default inherited/best-effort spec, and
   `spam_protection` holds default `SpamProtectionConfig`
+
+#### Scenario: Default capacities fit the default logger
+
+- **WHEN** settings explicitly carry the default request values `128`, `32`
+  and `128` for ring, producer threads and message capacity
+- **THEN** `check_capacity` passes for a default `ConsoleLogger`,
+  `FileLogger` and `Iceoryx2Logger`
 
 #### Scenario: Explicit capacity above the instantiation is rejected
 
