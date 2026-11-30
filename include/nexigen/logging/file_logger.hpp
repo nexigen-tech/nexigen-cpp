@@ -59,6 +59,11 @@ namespace nexigen::logging {
 /// `slot_exhausted`. On the next window transition with pending drops the
 /// producer synthesizes one bounded warning record naming the exact counts.
 ///
+/// Delivery problems on the writer are surfaced by the inherited `flush()`: a
+/// record skipped because its JSON line exceeded the fixed scratch, a failed
+/// period open, or a failed size-segment open returns `ErrorCode::SystemError`
+/// from the next `flush()` and clears the pending flag for the call after it.
+///
 /// All ring, path and scratch storage exists after `initialize()`; steady-state
 /// operation allocates nothing. Non-copyable and non-movable because the shard
 /// rings must keep their addresses.

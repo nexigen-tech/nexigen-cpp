@@ -115,9 +115,11 @@ public:
     /// record crosses a boundary (opening the new descriptor before closing the
     /// old one), renders the deferred format into the sink's scratch, builds the
     /// strict JSON line, and appends it with a retry-on-`EINTR` write loop. A
-    /// line that does not fit the scratch is skipped and counted instead of
-    /// being half-written; an unwritten line marks a pending error for
-    /// `flush()`.
+    /// line that does not fit the scratch is skipped, counted, and returned as
+    /// `ErrorCode::SystemError` (no partial line is written) while also marking
+    /// a pending error for `flush()`. A failed period open or size-segment open
+    /// still writes the line to the live descriptor and marks the same pending
+    /// error, so the failure surfaces on the next `flush()`.
     ///
     /// @tparam Record Record type produced by the owning `Producer`.
     /// @param rec Drained record, owned by the worker for the duration of the
@@ -145,6 +147,10 @@ public:
                     fd_ = new_fd_;
                     active_key_ = key;
                     bytes_written_ = file_size(fd_);
+                } else {
+                    // The old descriptor is still live, so the line is still
+                    // delivered; latch the rotation failure for `flush()`.
+                    pending_write_error_ = 1U;
                 }
             }
         }
@@ -162,11 +168,17 @@ public:
             std::string_view(msg_, msg_len), line_);
         if (len == 0U) {
             ++malformed_; // overflowing/unrepresentable line skipped atomically
-            return {};    // (never a half-written line in the file)
+            // The record was not delivered; latch the loss and report it now.
+            pending_write_error_ = 1U;
+            return std::unexpected(core::ErrorCode::SystemError);
         }
         if (settings_.max_file_size_bytes != 0ULL && bytes_written_ > 0ULL &&
             bytes_written_ + len > settings_.max_file_size_bytes) {
-            rotate_segment(); // open-before-close; on failure the old fd stays live
+            if (!rotate_segment()) { // open-before-close; on failure the old fd stays live
+                // The line still goes to the old descriptor; surface the
+                // rotation failure on the next `flush()`.
+                pending_write_error_ = 1U;
+            }
         }
         if (!write_all(len)) {
             pending_write_error_ = 1U;
@@ -180,12 +192,17 @@ public:
     ///
     /// Re-samples the UTC offset (NTP tolerance, design D10) so wall-clock
     /// corrections reach subsequent records, fsyncs the active descriptor, and
-    /// reports any write/fsync failure accumulated since the previous call.
+    /// reports any delivery failure accumulated since the previous call. The
+    /// pending failure covers a failed write, a skipped scratch-overflow line,
+    /// and a failed period/segment open during rotation.
     ///
-    /// @return OK when no pending write failure and the fsync succeeded;
-    ///         `ErrorCode::SystemError` otherwise.
+    /// @return OK when no pending failure and the fsync succeeded;
+    ///         `ErrorCode::SystemError` otherwise. The report clears the pending
+    ///         flag, so the next call is OK unless a new failure occurred.
     /// @note Spec `logging/file-logger`, requirement "Flush synchronizes the
-    ///       file" (including the "Flush surfaces write failure" scenario).
+    ///       file" (including the "Flush surfaces write failure", "Flush
+    ///       surfaces a skipped line" and "Flush surfaces a rotation open
+    ///       failure" scenarios).
     [[nodiscard]] core::Status flush() noexcept {
         bool failed = pending_write_error_ != 0U;
         pending_write_error_ = 0U;
@@ -243,13 +260,15 @@ private:
     /// descriptor stays live and `segment_` rolls back, so the next size check
     /// retries instead of writing to a dead descriptor.
     ///
+    /// @return `true` when the next segment is live, `false` when the open
+    ///         failed and the old descriptor remains active.
     /// @note Spec `logging/file-logger`, requirement "Size-based file rotation".
-    void rotate_segment() noexcept {
+    [[nodiscard]] bool rotate_segment() noexcept {
         ++segment_;
         const core::Status opened = open_current();
         if (!opened) {
             --segment_;
-            return;
+            return false;
         }
         if (fd_ >= 0) {
             static_cast<void>(::fsync(fd_));
@@ -257,6 +276,7 @@ private:
         }
         fd_ = new_fd_;
         bytes_written_ = file_size(fd_);
+        return true;
     }
 
     /// @brief Read the current size of an open descriptor.

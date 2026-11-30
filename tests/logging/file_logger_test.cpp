@@ -25,6 +25,18 @@ template <class Logger> void wait_writer(Logger& lg) {
     NX_CHECK(lg.writer_started());
 }
 
+/// Fill a direct `FileSink` settings snapshot for a test-owned path.
+void fill_file_sink_settings(nexigen::logging::detail::FileSink::Settings& settings,
+                             const char* base, const char* file_name, RotationSchedule kind) {
+    std::snprintf(settings.app, sizeof settings.app, "%s", "sink");
+    settings.app_len = std::strlen(settings.app);
+    std::snprintf(settings.base_dir, sizeof settings.base_dir, "%s", base);
+    settings.base_len = std::strlen(settings.base_dir);
+    std::snprintf(settings.file_name, sizeof settings.file_name, "%s", file_name);
+    settings.file_name_len = std::strlen(settings.file_name);
+    settings.kind = kind;
+}
+
 /// A rejected configuration: InvalidArgument and no worker launched.
 void expect_invalid(Status status) {
     NX_CHECK(!status.has_value());
@@ -138,6 +150,180 @@ void test_file_logger_write_failure() {
         NX_CHECK(!f.has_value());
         NX_CHECK(f.error() == ErrorCode::SystemError); // spec: "Flush surfaces write failure"
     }
+}
+
+/// (c2) direct FileSink: an unrepresentable line is skipped, reported once,
+/// and never written partially (spec: "Unrepresentable line is skipped and
+/// reported").
+void test_file_sink_skipped_line() {
+    alignas(64) static char skip_base[512];
+    std::snprintf(skip_base, sizeof skip_base, "/tmp/opencode/nexigen-fs-skip-%d", ::getpid());
+
+    // Multi-kilobyte function name pushes the escaped line past the 4096-byte
+    // scratch while the rendered message stays empty.
+    static constexpr std::size_t long_len = 5000;
+    alignas(64) static char long_function[long_len + 1];
+    static const bool long_function_ready = [] {
+        std::memset(long_function, 'f', long_len);
+        long_function[long_len] = '\0';
+        return true;
+    }();
+    (void)long_function_ready;
+
+    nexigen::logging::detail::FileSink::Settings settings{};
+    fill_file_sink_settings(settings, skip_base, "app.jsonl", RotationSchedule::None);
+    nexigen::logging::detail::FileSink sink{settings};
+    NX_CHECK(sink.start().has_value());
+
+    LogRecord<> rec{};
+    rec.stamp = Timestamp::now().value_or(Timestamp{0});
+    rec.thread_id = 1U;
+    rec.level = LogLevel::Info;
+    rec.file_name = "file_logger_test.cpp";
+    rec.function_name = long_function;
+    rec.line = 1U;
+
+    const Status emitted = sink.on_event(rec);
+    NX_CHECK(!emitted.has_value());
+    if (!emitted.has_value()) {
+        NX_CHECK(emitted.error() == ErrorCode::SystemError);
+    }
+    const Status first = sink.flush();
+    NX_CHECK(!first.has_value());
+    if (!first.has_value()) {
+        NX_CHECK(first.error() == ErrorCode::SystemError);
+    }
+    NX_CHECK(sink.flush().has_value()); // the report cleared the pending flag
+
+    char path[560];
+    std::snprintf(path, sizeof path, "%s/app.jsonl", skip_base);
+    NX_CHECK(file_line_count(path) == 0U); // never a partial line
+
+    sink.stop();
+    std::error_code ignored;
+    std::filesystem::remove_all(skip_base, ignored);
+}
+
+/// (c3) direct FileSink: a failed period open during an hour switch latches
+/// the failure yet still delivers the line to the previous descriptor (spec:
+/// "Flush surfaces a rotation open failure").
+void test_file_sink_rotation_failure() {
+    alignas(64) static char rot_base[512];
+    std::snprintf(rot_base, sizeof rot_base, "/tmp/opencode/nexigen-fs-rot-%d", ::getpid());
+    alignas(64) static char rot_stash[512];
+    std::snprintf(rot_stash, sizeof rot_stash, "%.400s-old", rot_base);
+
+    nexigen::logging::detail::FileSink::Settings settings{};
+    fill_file_sink_settings(settings, rot_base, "app.jsonl", RotationSchedule::Hourly);
+    nexigen::logging::detail::FileSink sink{settings};
+    NX_CHECK(sink.start().has_value());
+
+    // Keep the old descriptor's directory reachable under a stash name, then
+    // replace the configured base path with a regular file so the next
+    // period's mkdirat fails with ENOTDIR.
+    std::error_code ignored;
+    std::filesystem::remove_all(rot_stash, ignored);
+    NX_CHECK(::rename(rot_base, rot_stash) == 0);
+    {
+        std::ofstream blocker{rot_base};
+        NX_CHECK(blocker.is_open());
+    }
+
+    LogRecord<> rec{};
+    const Timestamp now = Timestamp::now().value_or(Timestamp{0});
+    rec.stamp = Timestamp{now.nanoseconds() + 3'600'000'000'000ULL}; // jump one UTC hour
+    rec.thread_id = 1U;
+    rec.level = LogLevel::Info;
+    rec.file_name = "file_logger_test.cpp";
+    rec.function_name = "test_file_sink_rotation_failure";
+    rec.line = 1U;
+
+    const Status emitted = sink.on_event(rec);
+    NX_CHECK(emitted.has_value()); // delivered to the still-live old descriptor
+    const Status flushed = sink.flush();
+    NX_CHECK(!flushed.has_value());
+    if (!flushed.has_value()) {
+        NX_CHECK(flushed.error() == ErrorCode::SystemError);
+    }
+
+    // The line reached the previous period file under the renamed tree.
+    std::size_t files_with_one_line = 0;
+    DIR* d = ::opendir(rot_stash);
+    NX_CHECK(d != nullptr);
+    if (d != nullptr) {
+        while (const dirent* e = ::readdir(d)) {
+            const std::string_view name{e->d_name};
+            if (name == "." || name == "..") {
+                continue;
+            }
+            char path[560];
+            std::snprintf(path, sizeof path, "%s/%.*s/app.jsonl", rot_stash,
+                          static_cast<int>(name.size()), name.data());
+            if (file_line_count(path) == 1U) {
+                ++files_with_one_line;
+            }
+        }
+        ::closedir(d);
+    }
+    NX_CHECK(files_with_one_line == 1U);
+
+    sink.stop();
+    std::filesystem::remove_all(rot_stash, ignored);
+    std::filesystem::remove(rot_base, ignored);
+}
+
+/// (c4) direct FileSink: a failed size-segment open latches the failure yet
+/// still delivers the line to the previous segment (spec: "Flush surfaces a
+/// rotation open failure").
+void test_file_sink_size_rotation_failure() {
+    alignas(64) static char size_base[512];
+    std::snprintf(size_base, sizeof size_base, "/tmp/opencode/nexigen-fs-size-%d", ::getpid());
+    alignas(64) static char size_stash[512];
+    std::snprintf(size_stash, sizeof size_stash, "%.400s-old", size_base);
+
+    nexigen::logging::detail::FileSink::Settings settings{};
+    fill_file_sink_settings(settings, size_base, "app.jsonl", RotationSchedule::None);
+    settings.max_file_size_bytes = 1ULL; // every later record tries to rotate
+    nexigen::logging::detail::FileSink sink{settings};
+    NX_CHECK(sink.start().has_value());
+
+    LogRecord<> rec{};
+    rec.stamp = Timestamp::now().value_or(Timestamp{0});
+    rec.thread_id = 1U;
+    rec.level = LogLevel::Info;
+    rec.file_name = "file_logger_test.cpp";
+    rec.function_name = "test_file_sink_size_rotation_failure";
+    rec.line = 1U;
+    NX_CHECK(sink.on_event(rec).has_value()); // first write seeds the size counter
+
+    // Keep the old segment reachable under a stash name, then replace the
+    // configured base path with a regular file so app.1.jsonl cannot be opened.
+    std::error_code ignored;
+    std::filesystem::remove_all(size_stash, ignored);
+    NX_CHECK(::rename(size_base, size_stash) == 0);
+    {
+        std::ofstream blocker{size_base};
+        NX_CHECK(blocker.is_open());
+    }
+
+    const Status emitted = sink.on_event(rec); // rotation fails; old fd still writes
+    NX_CHECK(emitted.has_value());
+    const Status flushed = sink.flush();
+    NX_CHECK(!flushed.has_value());
+    if (!flushed.has_value()) {
+        NX_CHECK(flushed.error() == ErrorCode::SystemError);
+    }
+
+    char path[560];
+    std::snprintf(path, sizeof path, "%s/app.jsonl", size_stash);
+    NX_CHECK(file_line_count(path) == 2U); // both lines landed in the old segment
+    char next_path[560];
+    std::snprintf(next_path, sizeof next_path, "%s/app.1.jsonl", size_stash);
+    NX_CHECK(file_line_count(next_path) == SIZE_MAX); // the next segment never opened
+
+    sink.stop();
+    std::filesystem::remove_all(size_stash, ignored);
+    std::filesystem::remove(size_base, ignored);
 }
 
 /// (d) throttling: budget + RateLimited + automatic drop summary (6.2).
@@ -459,6 +645,9 @@ void test_file_logger() {
     test_file_logger_validation();
     test_file_logger_happy_path();
     test_file_logger_write_failure();
+    test_file_sink_skipped_line();
+    test_file_sink_rotation_failure();
+    test_file_sink_size_rotation_failure();
     test_file_logger_throttling();
     test_file_logger_rotation();
     test_file_logger_soak();

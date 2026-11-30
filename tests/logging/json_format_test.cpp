@@ -88,6 +88,48 @@ void test_json() {
     NX_CHECK(w.size() == 0); // nothing partial-written
 }
 
+// --- legacy file-line reader (spec logging/file-logger "Legacy lines remain
+// readable"): a line without mono_ns/boot is still accepted on timestamp alone.
+struct ParsedLogLine {
+    std::string timestamp; ///< Timestamp text the reader relies on.
+    bool has_mono = false; ///< Current-schema marker.
+    bool has_boot = false; ///< Current-schema marker.
+};
+
+[[nodiscard]] bool read_log_line(std::string_view line, ParsedLogLine& out) {
+    const nlohmann::json doc = nlohmann::json::parse(line, nullptr, false);
+    if (doc.is_discarded() || !doc.is_object()) {
+        return false;
+    }
+    const auto timestamp = doc.find("timestamp");
+    if (timestamp == doc.end() || !timestamp->is_string()) {
+        return false;
+    }
+    out.timestamp = timestamp->get<std::string>();
+    out.has_mono = doc.contains("mono_ns");
+    out.has_boot = doc.contains("boot");
+    return true;
+}
+
+void test_legacy_log_line_reader() {
+    constexpr std::string_view legacy =
+        R"({"timestamp":"2026-07-23T23:42:00.321841133Z","level":"warning","app":"hil","thread_id":1,"message":"[app.cpp:42] (void drive()) bus 3"})";
+    ParsedLogLine parsed{};
+    NX_CHECK(read_log_line(legacy, parsed));
+    NX_CHECK(!parsed.has_mono);
+    NX_CHECK(!parsed.has_boot);
+    NX_CHECK(parsed.timestamp == "2026-07-23T23:42:00.321841133Z");
+
+    // A current-schema line still parses through the same reader.
+    constexpr std::string_view current =
+        R"({"timestamp":"2026-07-23T23:42:00.321841133Z","mono_ns":9876543210,"boot":"0123456789abcdef","level":"info","app":"app","thread_id":2,"message":"m"})";
+    ParsedLogLine current_parsed{};
+    NX_CHECK(read_log_line(current, current_parsed));
+    NX_CHECK(current_parsed.has_mono);
+    NX_CHECK(current_parsed.has_boot);
+    NX_CHECK(current_parsed.timestamp == parsed.timestamp);
+}
+
 // --- affinity suite (task 5.3 / spec logging/file-logger core affinity).
 
 // --- JSON field-reader rejections (change refactor-logging-json-deserialization):
@@ -544,6 +586,7 @@ void test_config_json_strict_dialect() {
 
 void suite_json() {
     run_suite("json", test_json);
+    run_suite("legacy_log_reader", test_legacy_log_line_reader);
     run_suite("dropped_stats_json", test_dropped_stats_json);
 }
 
