@@ -2898,9 +2898,9 @@
     "semantic_hash": ""
   },
   "tests/logging/producer_test.cpp": {
-    "mtime": 1796002939.1813245,
-    "seen": 1796003408.2277975,
-    "ast_hash": "69640e0493ab08c455713d800d61e17f",
+    "mtime": 1796012655.0497632,
+    "seen": 1796013065.8234992,
+    "ast_hash": "cbebb477c302cef111fd888baca6c085",
     "semantic_hash": ""
   },
   "tests/logging/rotation_test.cpp": {

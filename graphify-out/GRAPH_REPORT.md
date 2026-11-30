@@ -1,7 +1,7 @@
 # Graph Report - nexigen-cpp  (2026-11-30)
 
 ## Corpus Check
-- 2723 files · ~1,877,022 words
+- 2723 files · ~1,877,065 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 43 file(s) not represented in the graph (top: (none) 26, .cmake 9, .jsonl 3)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `030175f0`
+- Built from commit: `c3cd9aa2`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -7574,7 +7574,7 @@ Cohesion: 0.07
 Nodes (18): Iceoryx2Sink, frame_, header_, last_dropped_total_, node_, notifier_, producer_, publisher_ (+10 more)
 
 ## Knowledge Gaps
-- **5654 isolated node(s):** `accepted`, `rate_limited`, `buffer_full`, `slot_exhausted`, `suppressed_repeat` (+5649 more)
+- **5654 isolated node(s):** `tid`, `last`, `order_ok`, `value`, `accepted` (+5649 more)
   These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 21275 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **564 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
@@ -7582,16 +7582,16 @@ Nodes (18): Iceoryx2Sink, frame_, header_, last_dropped_total_, node_, notifier_
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `LogLevel` connect `LogLevel` to `LogDaemonConfig`, `ADDED Requirements`, `log_level_test.cpp`, `SuiteManifest`, `ADDED Requirements`, `SpamProtection`, `ControlHost`, `Iceoryx2LoggerConfig`, `LogFrame`, `SpanKind`, `LoggerOptions`, `TimeContext`, `from_json`, `CanMessage`, `CompositeLogger`, `LogRecord`, `logview_model_test.cpp`, `ChronoWorker`, `RecordingSink`, `ErrorCode`, `core_test.cpp`, `SettingsSource`, `Логирование в nexigen: бюджет, запись и контракт`, `Stopwatch`, `ThrottleConfig`, `suite_supervisor.cpp`, `Requirements`, `ProviderConfig`, `SpscRingBuffer`, `execution_manager_logging.cpp`, `StartOptions`, `CaptureLogger`, `nexigen-exec/main.cpp`, `Proposal`, `size_t`, `CommandLineOptions`, `ADDED Requirements`, `SpamProtectionConfig`, `Decisions`, `CountingQuiesceLogger`, `FileLoggerConfig`, `LoggerCore`, `ADDED Requirements`, `ImportStats`, `FileSink`, `CanOpenLogPolicy`, `.chrono`, `Requirement: Runnable console logger example`, `color_manager.cpp`, `Requirement: Logger concept core surface`, `Requirements`, `ColorManager`, `Proposal`, `generator_test.cpp`, `.prepare`, `SuiteMetadata`, `enum_name`, `can_open_log_policy.cpp`, `ErrorGate`, `Requirements`, `Producer`, `ConsoleLoggerConfig`, `SequencedLogger`, `observability_test_support.cpp`, `ThreadSpec`, `format_param_t`?**
-  _High betweenness centrality (0.054) - this node is a cross-community bridge._
+  _High betweenness centrality (0.043) - this node is a cross-community bridge._
 - **Are the 8 inferred relationships involving `LogViewModel` (e.g. with `2.2 Компоненты` and `Context`) actually correct?**
   _`LogViewModel` has 8 INFERRED edges - model-reasoned connections that need verification._
-- **What connects `accepted`, `rate_limited`, `buffer_full` to the rest of the system?**
+- **What connects `tid`, `last`, `order_ok` to the rest of the system?**
   _5654 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `cstdint` be split into smaller, more focused modules?**
   _Cohesion score 0.026856991805445415 - nodes in this community are weakly interconnected._
-- **Why does `json` connect `json` to `cstdint`, `JsonFileMetricSink`, `RunIdentity`, `recorder_format.cpp`, `SyncPayload`, `SyncConfig`, `TimeBaseHistoryWriter`, `Iceoryx2TraceSink`, `CanMessage`, `json_field.hpp`, `Error`, `core_test.cpp`, `nexigen-metricsd/main.cpp`, `ServiceFlags`, `SpanFrame`, `cstddef`, `TimeDomain`, `JsonFileTraceSinkConfig`, `recorder_test.cpp`, `TimeBaseDaemonConfig`, `instance_lifecycle.cpp`, `StartOptions`, `synchro_test_support.hpp`, `smoke_test.cpp`, `format`, `Tracer`, `nexigen-export/main.cpp`, `event_system_test.cpp`, `MetricRecord`, `JsonFileSink`, `type_traits`, `export_cli_test.cpp`, `session_reader.cpp`, `AdjtimexStatus`, `chrono_test.cpp`, `payload_decoder.cpp`, `ScopedSpan`?**
-  _High betweenness centrality (0.034) - this node is a cross-community bridge._
+- **Why does `ThreadSpec` connect `ThreadSpec` to `LogDaemonConfig`, `MetricDaemonConfig`, `WorkerThread`, `CaptureThread`, `ExportWriter`, `SuiteManifest`, `Iceoryx2LoggerConfig`, `SyncConfig`, `LoggerOptions`, `SignalWatcher`, `settings_io.hpp`, `TimeBaseDaemonConfig`, `ProviderConfig`, `execution_manager_logging.cpp`, `apply_thread_spec_self`, `nexigen-exec/main.cpp`, `.has_requests`, `probe_thread_spec`, `from_json`, `sm_manifest.cpp`, `DaemonRuntimeConfig`, `CpuSet`, `SupervisedProcess`, `ThreadApplyReport`, `TraceDaemonConfig`, `LogViewModel`, `FileLoggerConfig`, `LoggerCore`, `Settings`, `CaptureThread`, `CaptureStats`, `MetricProviderConfig`, `TracerProviderConfig`, `AsyncWorker`, `SuiteMetadata`, `ConsoleLoggerConfig`, `LogViewConfig`?**
+  _High betweenness centrality (0.038) - this node is a cross-community bridge._
 - **Should `serialization_mandate.hpp` be split into smaller, more focused modules?**
   _Cohesion score 0.01738136077758719 - nodes in this community are weakly interconnected._
-- **Why does `ThreadSpec` connect `ThreadSpec` to `LogDaemonConfig`, `MetricDaemonConfig`, `WorkerThread`, `CaptureThread`, `ExportWriter`, `SuiteManifest`, `Iceoryx2LoggerConfig`, `SyncConfig`, `LoggerOptions`, `SignalWatcher`, `settings_io.hpp`, `TimeBaseDaemonConfig`, `ProviderConfig`, `execution_manager_logging.cpp`, `apply_thread_spec_self`, `nexigen-exec/main.cpp`, `.has_requests`, `probe_thread_spec`, `from_json`, `sm_manifest.cpp`, `DaemonRuntimeConfig`, `CpuSet`, `SupervisedProcess`, `ThreadApplyReport`, `TraceDaemonConfig`, `LogViewModel`, `FileLoggerConfig`, `LoggerCore`, `Settings`, `CaptureThread`, `CaptureStats`, `MetricProviderConfig`, `TracerProviderConfig`, `AsyncWorker`, `SuiteMetadata`, `ConsoleLoggerConfig`, `LogViewConfig`?**
-  _High betweenness centrality (0.029) - this node is a cross-community bridge._
+- **Why does `json` connect `json` to `cstdint`, `JsonFileMetricSink`, `RunIdentity`, `recorder_format.cpp`, `SyncPayload`, `SyncConfig`, `TimeBaseHistoryWriter`, `Iceoryx2TraceSink`, `CanMessage`, `json_field.hpp`, `Error`, `core_test.cpp`, `nexigen-metricsd/main.cpp`, `ServiceFlags`, `SpanFrame`, `cstddef`, `TimeDomain`, `JsonFileTraceSinkConfig`, `recorder_test.cpp`, `TimeBaseDaemonConfig`, `instance_lifecycle.cpp`, `StartOptions`, `synchro_test_support.hpp`, `smoke_test.cpp`, `format`, `Tracer`, `nexigen-export/main.cpp`, `event_system_test.cpp`, `MetricRecord`, `JsonFileSink`, `type_traits`, `export_cli_test.cpp`, `session_reader.cpp`, `AdjtimexStatus`, `chrono_test.cpp`, `payload_decoder.cpp`, `ScopedSpan`?**
+  _High betweenness centrality (0.025) - this node is a cross-community bridge._
