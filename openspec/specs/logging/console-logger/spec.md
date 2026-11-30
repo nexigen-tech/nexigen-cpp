@@ -69,12 +69,14 @@ Each console line SHALL contain the record's timestamp, lowercase severity name,
 ### Requirement: Flush drains asynchronously-accepted records
 
 `flush()` on a `ConsoleLogger` SHALL request completion of writer work and wait
-until the ring is empty and both streams are synchronized before returning OK;
-`flush` is a control-plane call (teardown/checkpoint), explicitly outside the
-never-block hot-path guarantee that binds `log` and the convenience methods. A
-write failure recorded since the previous `flush()` SHALL make this `flush()`
-return `ErrorCode::SystemError` and SHALL be cleared by that report; a closed
-stdout/stderr SHALL NOT terminate the process.
+until every record accepted before the barrier is written and both streams are
+synchronized before returning OK; it SHALL NOT wait for records accepted after
+the barrier. `flush` is a control-plane call (teardown/checkpoint), explicitly
+outside the never-block hot-path guarantee that binds `log` and the convenience
+methods. A write failure recorded since the previous `flush()` SHALL make this
+`flush()` return `ErrorCode::SystemError` and SHALL be cleared by that report; a
+closed stdout/stderr SHALL NOT terminate the process. Concurrent callers SHALL
+each receive the status of their own barrier.
 
 #### Scenario: Flush returns after the last record is visible
 
@@ -101,6 +103,12 @@ stdout/stderr SHALL NOT terminate the process.
 
 - **WHEN** a `flush()` reported a write failure and no later write fails
 - **THEN** the following `flush()` returns OK
+
+#### Scenario: Continuous production does not extend the barrier
+
+- **WHEN** a producer keeps enqueueing records while `flush()` is in progress
+- **THEN** the records accepted before the barrier are written before the call
+  returns, and records accepted afterwards remain for the next flush
 
 ### Requirement: Console logger diagnostic strings
 
