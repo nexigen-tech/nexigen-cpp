@@ -226,6 +226,11 @@ Record>`, delivering each drained record through `on_event(const Record&) noexce
 through `flush() noexcept -> core::Status`, and using `start`/`stop` for its lifecycle. The
 previous duck-typed `handle`/`synchronize` names SHALL NOT remain.
 
+The worker SHALL inspect the `Status` returned by `on_event`. The first non-OK status since the
+preceding flush SHALL be remembered; the next `flush()` SHALL return that error and clear it. The
+worker SHALL keep draining subsequent records after an event failure. If the subsequent
+`Sink::flush()` also fails, the earlier event failure wins.
+
 #### Scenario: Sink is checked at compile time
 
 - **WHEN** a logger is instantiated with a consumer sink
@@ -246,6 +251,18 @@ previous duck-typed `handle`/`synchronize` names SHALL NOT remain.
 
 - **WHEN** a sink owns setup or teardown
 - **THEN** the worker calls `start()` before the first record and `stop()` after the final drain
+
+#### Scenario: Sink event failure is surfaced by the next flush
+
+- **WHEN** `on_event()` returns a non-OK status for a drained record and a flush barrier follows
+- **THEN** the flush returns that error, no later successful event masks it, and the failure is
+  reported once
+
+#### Scenario: Failure report is cleared and draining continues
+
+- **WHEN** a flush reports an event failure and the sink accepts later records without a new
+  failure
+- **THEN** the next flush returns OK, and the later records were still delivered to the sink
 
 ### Requirement: Meter counters for accepted and dropped records
 
