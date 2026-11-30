@@ -104,6 +104,7 @@ add_executable(nexigen_logging_tests
     logging/spam_protection_test.cpp
     logging/async_worker_test.cpp
     logging/stress_test.cpp
+    logging/throughput_test.cpp
     logging/settings_test.cpp
     logging/worker_test.cpp
     logging/logger_counters_test.cpp

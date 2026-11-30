@@ -339,6 +339,10 @@ A consumer of finished telemetry that lives in the emitting process (console, fi
 _Avoid_: target, output
 _Contested_: four unrelated contract families use the name — log sinks, metric sinks, trace sinks and the chrono offset sink; they share the lifecycle shape, not the payload.
 
+**Batch boundary**:
+The optional `on_batch_end()` point the logging worker signals after a non-empty bounded drain and after the shutdown drain, so a sink can amortize complete-line writes or event notifications.
+_Avoid_: flush point, checkpoint
+
 **Binding**:
 A non-owning, type-erased reference that connects a producer to a sink or logger and must not outlive it.
 _Avoid_: hook, callback

@@ -17,6 +17,7 @@
 
 #include <unistd.h>
 
+#include <nexigen/com/event.hpp>
 #include <nexigen/com/node.hpp>
 #include <nexigen/com/publisher.hpp>
 #include <nexigen/com/sample.hpp>
@@ -564,7 +565,53 @@ void test_roundtrip() {
     NX_CHECK(got->payload().log_level == core::LogLevel::Info);
 }
 
+/// @brief Assert the batch boundary notifies once and a clean boundary stays quiet.
+///
+/// Also proves `on_event()` itself never notifies: the frames were published
+/// before this call and the listener must still be quiet at the batch boundary.
+///
+/// @tparam Sink Sink type exposing `on_batch_end()`.
+/// @param listener Event listener bound to the sink's companion event service.
+/// @param sink Ice sink whose batch boundary is under test.
+template <class Sink> void check_batch_notification(com::EventListener& listener, Sink& sink) {
+    // No notification may be pending before the batch boundary: if
+    // `on_event()` still notified per frame, these activations would be > 0.
+    std::uint64_t pre_activations = 0;
+    const auto pre = listener.try_wait([&pre_activations](com::EventId) { ++pre_activations; });
+    NX_CHECK(pre.has_value());
+    NX_CHECK(pre_activations == 0U); // on_event() does not notify per frame
+
+    sink.on_batch_end();
+    std::uint64_t activations = 0;
+    for (int attempt = 0; attempt < 100 && activations == 0; ++attempt) {
+        const auto drained = listener.try_wait([&activations](com::EventId) { ++activations; });
+        NX_CHECK(drained.has_value());
+        if (activations == 0) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+    }
+    NX_CHECK(activations >= 1U);
+    std::uint64_t quiet_activations = 0;
+    const auto quiet =
+        listener.try_wait([&quiet_activations](com::EventId) { ++quiet_activations; });
+    NX_CHECK(quiet.has_value());
+    NX_CHECK(quiet_activations == 0U); // no publish since the last boundary
+    sink.on_batch_end();               // clean boundary: still no notification
+    const auto still_quiet =
+        listener.try_wait([&quiet_activations](com::EventId) { ++quiet_activations; });
+    NX_CHECK(still_quiet.has_value());
+    NX_CHECK(quiet_activations == 0U);
+}
+
 // --- Drop semantics (task 4.2): ring overflow -> next frame carries the delta
+//
+// A rejected send_copy() is mapped to SystemError in the sink
+// (iceoryx2_sink.hpp:170-175) and surfaces through the worker's event-failure
+// latch. The COM transport has no deterministic delivery-failure injection
+// point (tests/com/com_test.cpp:163-170 pins the error mapping instead), so
+// that latch path is covered end-to-end by FailingSink in
+// tests/logging/async_worker_test.cpp (event_failure_reporting); this suite
+// covers the batch/drop behavior.
 void test_drop_semantics() {
     auto node = com::Node::create();
     NX_CHECK(node.has_value());
@@ -590,6 +637,16 @@ void test_drop_semantics() {
         *node, *name, logging::log_service_options());
     NX_CHECK(subscriber.has_value());
     if (!subscriber.has_value()) return;
+
+    // Event service companion opened by sink.start(); the listener proves the
+    // batch boundary emits at most one notification for the whole batch.
+    const std::string event_service = std::string("Nexigen/Test/DropSvc") + "Event";
+    const auto event_name = com::ServiceName::create(event_service.c_str());
+    NX_CHECK(event_name.has_value());
+    if (!event_name.has_value()) return;
+    auto listener = com::EventListener::create(*node, *event_name);
+    NX_CHECK(listener.has_value());
+    if (!listener.has_value()) return;
 
     std::vector<logging::LogFrame> frames;
     std::atomic<bool> drain_stop{false};
@@ -637,6 +694,8 @@ void test_drop_semantics() {
     NX_CHECK(frames.size() == 8);
     NX_CHECK(frames[0].dropped_counter == 2);
     NX_CHECK(frames[1].dropped_counter == 0);
+
+    check_batch_notification(*listener, sink);
 }
 
 // --- Zero-subscriber publication (task 4.3) ---

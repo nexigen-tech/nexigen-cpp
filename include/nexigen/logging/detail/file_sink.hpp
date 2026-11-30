@@ -13,6 +13,7 @@
 #include <unistd.h>
 
 #include <nexigen/core/result.hpp>
+#include <nexigen/core/sink_io.hpp>
 #include <nexigen/chrono/boot_identity.hpp>
 #include <nexigen/chrono/time_base_clock.hpp>
 #include <nexigen/chrono/timestamp.hpp>
@@ -109,17 +110,20 @@ public:
         return opened;
     }
 
-    /// @brief Write one drained record as a single JSON line.
+    /// @brief Render one drained record into the pending batch.
     ///
     /// Converts the monotonic stamp to UTC, switches period/segment when the
-    /// record crosses a boundary (opening the new descriptor before closing the
-    /// old one), renders the deferred format into the sink's scratch, builds the
-    /// strict JSON line, and appends it with a retry-on-`EINTR` write loop. A
-    /// line that does not fit the scratch is skipped, counted, and returned as
-    /// `ErrorCode::SystemError` (no partial line is written) while also marking
-    /// a pending error for `flush()`. A failed period open or size-segment open
-    /// still writes the line to the live descriptor and marks the same pending
-    /// error, so the failure surfaces on the next `flush()`.
+    /// record crosses a boundary (flushing the pending batch and opening the
+    /// new descriptor before closing the old one), renders the deferred format
+    /// into the sink's scratch, builds the strict JSON line, and appends the
+    /// complete line to the pre-allocated batch buffer. The batch is written
+    /// when it fills, before hour/size rotation, and on `on_batch_end()`/
+    /// `flush()`/`stop()`. A line that does not fit the scratch is skipped,
+    /// counted, and returned as `ErrorCode::SystemError` (no partial line is
+    /// written) while also marking a pending error for `flush()`. A failed
+    /// period open or size-segment open still appends the line to the live
+    /// descriptor's batch and marks the same pending error, so the failure
+    /// surfaces on the next `flush()`.
     ///
     /// @tparam Record Record type produced by the owning `Producer`.
     /// @param rec Drained record, owned by the worker for the duration of the
@@ -136,6 +140,9 @@ public:
         if (settings_.kind != RotationSchedule::None && utc.has_value()) {
             const std::int64_t key = period_key(settings_.kind, settings_.custom_ns, *utc);
             if (key != active_key_) {
+                // Drain the pending batch BEFORE the descriptor switch: every
+                // line stays in the period it was rendered for.
+                static_cast<void>(flush_batch());
                 last_utc_ns_ = *utc;
                 segment_ = 0;
                 const core::Status opened = open_current();
@@ -160,7 +167,7 @@ public:
         // line then escapes the RENDERED text (schema unchanged).
         const std::size_t msg_len = rec.render_into(msg_, msg_capacity);
 
-        std::size_t len = format_json_line(
+        const std::size_t len = format_json_line(
             utc.value_or(0), utc.has_value(), mono,
             std::string_view(boot_text_, chrono::boot_token_text_size), rec.level,
             std::string_view(settings_.app, settings_.app_len), rec.thread_id,
@@ -172,50 +179,76 @@ public:
             pending_write_error_ = 1U;
             return std::unexpected(core::ErrorCode::SystemError);
         }
-        if (settings_.max_file_size_bytes != 0ULL && bytes_written_ > 0ULL &&
-            bytes_written_ + len > settings_.max_file_size_bytes) {
-            if (!rotate_segment()) { // open-before-close; on failure the old fd stays live
+        // Size checks include bytes still sitting in the batch so the active
+        // file ceiling covers the pending batch as well.
+        if (settings_.max_file_size_bytes != 0ULL && (bytes_written_ + batch_used_) > 0ULL &&
+            bytes_written_ + batch_used_ + len > settings_.max_file_size_bytes) {
+            static_cast<void>(flush_batch()); // drain the current segment first
+            if (!rotate_segment()) {          // open-before-close; on failure the old fd stays live
                 // The line still goes to the old descriptor; surface the
                 // rotation failure on the next `flush()`.
                 pending_write_error_ = 1U;
             }
         }
-        if (!write_all(len)) {
-            pending_write_error_ = 1U;
-            return std::unexpected(core::ErrorCode::SystemError);
+        // A complete line is never split across batches: if it does not fit
+        // the remaining capacity, write the current batch and start a new one.
+        if (batch_used_ + len > batch_capacity) {
+            static_cast<void>(flush_batch());
         }
-        bytes_written_ += len;
+        std::memcpy(batch_buffer_ + batch_used_, line_, len);
+        batch_used_ += len;
         return {};
     }
 
-    /// @brief Flush hook: re-sample UTC, fsync, and surface accumulated failure.
+    /// @brief Batch boundary: write every complete line accumulated so far.
+    ///
+    /// Called by `detail::AsyncWorker` after each non-empty bounded batch and
+    /// after the shutdown drain. A failed write latches `pending_write_error_`
+    /// and clears the batch; the next `flush()` reports it once.
+    ///
+    /// @note Spec `logging/file-logger`, requirement "Asynchronous wait-free
+    ///       JSON-lines file output" (the writer may combine complete lines
+    ///       into one write attempt).
+    void on_batch_end() noexcept { static_cast<void>(flush_batch()); }
+
+    /// @brief Flush hook: drain the batch, re-sample UTC, fsync, report failure.
     ///
     /// Re-samples the UTC offset (NTP tolerance, design D10) so wall-clock
-    /// corrections reach subsequent records, fsyncs the active descriptor, and
-    /// reports any delivery failure accumulated since the previous call. The
-    /// pending failure covers a failed write, a skipped scratch-overflow line,
-    /// and a failed period/segment open during rotation.
+    /// corrections reach subsequent records, writes any pending complete-line
+    /// batch, fsyncs the active descriptor, and reports any delivery failure
+    /// accumulated since the previous call. The pending failure covers a failed
+    /// write, a skipped scratch-overflow line, and a failed period/segment open
+    /// during rotation.
     ///
     /// @return OK when no pending failure and the fsync succeeded;
     ///         `ErrorCode::SystemError` otherwise. The report clears the pending
     ///         flag, so the next call is OK unless a new failure occurred.
     /// @note Spec `logging/file-logger`, requirement "Flush synchronizes the
-    ///       file" (including the "Flush surfaces write failure", "Flush
-    ///       surfaces a skipped line" and "Flush surfaces a rotation open
-    ///       failure" scenarios).
+    ///       file" (including the "Flush drains the pending batch", "Flush
+    ///       surfaces write failure", "Flush surfaces a skipped line" and
+    ///       "Flush surfaces a rotation open failure" scenarios).
     [[nodiscard]] core::Status flush() noexcept {
         bool failed = pending_write_error_ != 0U;
-        pending_write_error_ = 0U;
-        if (fd_ >= 0 && ::fsync(fd_) != 0) {
+        if (fd_ >= 0) {
+            if (!flush_batch()) {
+                failed = true;
+            }
+            if (::fsync(fd_) != 0) {
+                failed = true;
+            }
+        } else if (batch_used_ != 0U) {
+            // No live descriptor: the pending lines cannot be delivered.
+            batch_used_ = 0U;
             failed = true;
         }
+        pending_write_error_ = 0U; // the report consumes everything observed here
         if (failed) {
             return std::unexpected(core::ErrorCode::SystemError);
         }
         return {};
     }
 
-    /// @brief Worker shutdown: fsync and close the active descriptor.
+    /// @brief Worker shutdown: drain the batch, fsync and close the descriptor.
     ///
     /// Idempotent: the descriptor is reset to `-1`, so a second call is a no-op.
     /// Called by the worker after its final drain and flush.
@@ -223,6 +256,7 @@ public:
     /// @note Spec `logging/file-logger`, requirement "Flush synchronizes the
     ///       file"; the worker calls this after its final drain and publish.
     void stop() noexcept {
+        static_cast<void>(flush_batch());
         if (fd_ >= 0) {
             static_cast<void>(::fsync(fd_));
             ::close(fd_);
@@ -294,28 +328,30 @@ private:
         return static_cast<std::uint64_t>(st.st_size);
     }
 
-    /// @brief Append the staged line to the active descriptor in full.
+    /// @brief Write the pending batch to the active descriptor in full.
     ///
-    /// Retries on `EINTR` and keeps writing until every byte is committed or a
-    /// real error occurs; never allocates and never blocks on anything but the
-    /// file itself.
+    /// Hands the whole complete-line batch to `core::sink_io::write_all`, which
+    /// retries `EINTR` and composes partial writes in file order. On success
+    /// `bytes_written_` advances by the batch size; on failure the pending error
+    /// is latched and the batch is dropped (the loss is reported by the next
+    /// `flush()`). Never allocates and never blocks on anything but the file.
     ///
-    /// @param bytes Number of valid bytes staged in `line_`.
-    /// @return `true` when all bytes were written, `false` on a write error.
-    /// @note Spec `logging/file-logger`, requirement "Strict JSON record schema"
-    ///       (one complete line per write attempt).
-    bool write_all(std::size_t bytes) noexcept {
-        std::size_t off = 0;
-        while (off < bytes) {
-            const ssize_t wrote = ::write(fd_, line_ + off, bytes - off);
-            if (wrote > 0) {
-                off += static_cast<std::size_t>(wrote);
-            } else if (errno == EINTR) {
-                continue;
-            } else {
-                return false;
-            }
+    /// @return `true` when the batch was empty or fully written, `false` on a
+    ///         write error or a missing descriptor.
+    /// @note Spec `logging/file-logger`, requirement "Asynchronous wait-free
+    ///       JSON-lines file output" (one write attempt per complete-line
+    ///       batch).
+    [[nodiscard]] bool flush_batch() noexcept {
+        if (batch_used_ == 0U) {
+            return true;
         }
+        const std::size_t bytes = batch_used_;
+        batch_used_ = 0U;
+        if (fd_ < 0 || !core::sink_io::write_all(fd_, batch_buffer_, bytes)) {
+            pending_write_error_ = 1U;
+            return false;
+        }
+        bytes_written_ += static_cast<std::uint64_t>(bytes);
         return true;
     }
 
@@ -335,8 +371,13 @@ private:
     RotationScratch paths_{}; ///< pre-allocated path buffers (D11)
     /// Render scratch capacity reserved for one deferred message.
     static constexpr std::size_t msg_capacity = 512;
+    /// Complete-line batch capacity; one full scratch line always fits.
+    static constexpr std::size_t batch_capacity = std::size_t{16} * 1024U;
     char msg_[msg_capacity]{};                       ///< pre-allocated render scratch (design D7)
     alignas(64) char line_[json_scratch_capacity]{}; ///< JSON staging scratch (D12)
+    /// Pre-allocated complete-line batch; `batch_used_` valid bytes.
+    alignas(64) char batch_buffer_[batch_capacity]{};
+    std::size_t batch_used_ = 0; ///< valid bytes pending in `batch_buffer_`
 };
 
 } // namespace nexigen::logging::detail

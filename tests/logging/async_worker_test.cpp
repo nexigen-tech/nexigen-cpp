@@ -466,6 +466,115 @@ void test_event_failure_reporting() {
                 "later success and flush failure do not mask it\n");
 }
 
+// --- batch_boundary suite (change add-logging-throughput-and-batching):
+// the worker signals an optional on_batch_end() hook after every non-empty
+// batch and after the shutdown drain. Sinks without the hook stay
+// source-compatible.
+/// @brief Sink that counts events and every `on_batch_end()` boundary.
+///
+/// Records the event count observed at each hook so a test can prove the hook
+/// follows a non-empty batch. Satisfies `detail::RecordSink` over
+/// `LogRecord<128>`; the hook is optional in the contract.
+struct BatchCountingSink {
+    std::atomic<std::uint64_t>* events{nullptr};         ///< Delivered events.
+    std::atomic<std::uint64_t>* hooks{nullptr};          ///< Batch-boundary calls.
+    std::atomic<std::uint64_t>* events_at_hook{nullptr}; ///< Event count at the last hook.
+
+    /// @brief Lifecycle start: nothing to set up.
+    [[nodiscard]] core::Status start() noexcept { return {}; }
+    /// @brief Count one delivered record.
+    core::Status on_event(const LogRecord<128>&) noexcept {
+        events->fetch_add(1U, std::memory_order_relaxed);
+        return {};
+    }
+    /// @brief Sink-side flush: always OK.
+    [[nodiscard]] core::Status flush() noexcept { return {}; }
+    /// @brief Lifecycle stop: nothing to tear down.
+    void stop() noexcept {}
+    /// @brief Batch boundary: snapshot the event count, then count the hook.
+    void on_batch_end() noexcept {
+        events_at_hook->store(events->load(std::memory_order_relaxed), std::memory_order_relaxed);
+        hooks->fetch_add(1U, std::memory_order_relaxed);
+    }
+};
+
+/// @brief Sink without `on_batch_end()`: the worker must still compile and run.
+struct NoHookSink {
+    std::atomic<std::uint64_t>* events{nullptr}; ///< Delivered events.
+
+    /// @brief Lifecycle start: nothing to set up.
+    [[nodiscard]] core::Status start() noexcept { return {}; }
+    /// @brief Count one delivered record.
+    core::Status on_event(const LogRecord<128>&) noexcept {
+        events->fetch_add(1U, std::memory_order_relaxed);
+        return {};
+    }
+    /// @brief Sink-side flush: always OK.
+    [[nodiscard]] core::Status flush() noexcept { return {}; }
+    /// @brief Lifecycle stop: nothing to tear down.
+    void stop() noexcept {}
+};
+
+template <class S>
+concept HasBatchEndHook = requires(S& sink) { sink.on_batch_end(); };
+static_assert(HasBatchEndHook<BatchCountingSink>,
+              "BatchCountingSink must expose the optional hook");
+static_assert(!HasBatchEndHook<NoHookSink>, "NoHookSink must not expose the optional hook");
+
+void test_batch_boundary() {
+    // A distinct shard capacity keeps this suite's thread-local pool cache
+    // separate from other Producer<64, ...> fixtures in the binary.
+    using P = detail::Producer<32, 128, 1>;
+    static P prod{};
+    NX_CHECK(prod.initialize().has_value());
+    std::atomic<std::uint64_t> events{0};
+    std::atomic<std::uint64_t> hooks{0};
+    std::atomic<std::uint64_t> events_at_hook{0};
+
+    detail::AsyncWorker<P, BatchCountingSink> worker{};
+    NX_CHECK(worker.start(prod, core::ThreadSpec{}, &events, &hooks, &events_at_hook).has_value());
+    for (int i = 0; i < 5000 && !worker.writer_started(); ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    NX_CHECK(worker.writer_started());
+
+    prod.emit(LogLevel::Info, "batch boundary");
+    for (int i = 0; i < 5000 && hooks.load(std::memory_order_relaxed) == 0U; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    NX_CHECK(events.load(std::memory_order_relaxed) == 1U);
+    NX_CHECK(hooks.load(std::memory_order_relaxed) >= 1U);
+    NX_CHECK(events_at_hook.load(std::memory_order_relaxed) == 1U); // non-empty batch
+
+    NX_CHECK(worker.flush().has_value());
+    const std::uint64_t hooks_before_stop = hooks.load(std::memory_order_relaxed);
+    worker.stop();
+    // One more boundary for the final shutdown drain, and it covers every
+    // event the worker delivered.
+    NX_CHECK(hooks.load(std::memory_order_relaxed) == hooks_before_stop + 1U);
+    NX_CHECK(events_at_hook.load(std::memory_order_relaxed) ==
+             events.load(std::memory_order_relaxed));
+
+    // A sink without the hook compiles against the same worker and still
+    // receives records; the `if constexpr` probe emits no call.
+    static P plain_prod{};
+    NX_CHECK(plain_prod.initialize().has_value());
+    std::atomic<std::uint64_t> plain_events{0};
+    detail::AsyncWorker<P, NoHookSink> plain{};
+    NX_CHECK(plain.start(plain_prod, core::ThreadSpec{}, &plain_events).has_value());
+    for (int i = 0; i < 5000 && !plain.writer_started(); ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    NX_CHECK(plain.writer_started());
+    plain_prod.emit(LogLevel::Info, "no hook");
+    NX_CHECK(plain.flush().has_value());
+    NX_CHECK(plain_events.load(std::memory_order_relaxed) == 1U);
+    plain.stop();
+
+    std::printf("batch_boundary: one hook per non-empty batch + shutdown boundary; "
+                "no-hook sink compiles and runs\n");
+}
+
 } // namespace
 
 void suite_flush_summary_race() {
@@ -486,4 +595,8 @@ void suite_summary_claim_race() {
 
 void suite_event_failure_reporting() {
     run_suite("event_failure_reporting", test_event_failure_reporting);
+}
+
+void suite_batch_boundary() {
+    run_suite("batch_boundary", test_batch_boundary);
 }

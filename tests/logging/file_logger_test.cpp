@@ -133,6 +133,66 @@ void test_file_logger_happy_path() {
     }
 }
 
+/// (b2) batching: many records through the batch path land exactly once, in
+/// order, and `flush()` drains a partially filled final batch.
+void test_file_logger_batch_order() {
+    alignas(64) static char batch_base[512];
+    std::snprintf(batch_base, sizeof batch_base, "/tmp/opencode/nexigen-fl-batch-%d", ::getpid());
+
+    static FileLogger<256, 128> flb{};
+    FileLoggerConfig cfg{};
+    cfg.app_name = "batch";
+    cfg.base_dir = batch_base;
+    cfg.file_name = "batch.jsonl";
+    cfg.rotation.kind = RotationSchedule::None;
+    cfg.spam_protection.max_messages_per_sec_per_shard = 0; // no drop summary
+    NX_CHECK(flb.initialize(cfg).has_value());
+    wait_writer(flb);
+
+    // 64 lines exercise the worker's batch boundary and leave the final batch
+    // partially filled for the flush to drain.
+    constexpr int kRecords = 64;
+    for (int i = 0; i < kRecords; ++i) {
+        flb.info("batch {}", i);
+    }
+    NX_CHECK(flb.flush().has_value()); // drains the partial final batch
+
+    char path[560];
+    std::snprintf(path, sizeof path, "%s/batch.jsonl", batch_base);
+    NX_CHECK(file_line_count(path) == static_cast<std::size_t>(kRecords));
+
+    char content[40096];
+    const std::size_t n = read_whole_file(path, content);
+    NX_CHECK(n != SIZE_MAX);
+    const std::string_view sv(content, n);
+    // Exactly one line per record and strict FIFO order.
+    NX_CHECK(sv.find("batch 0\"}") != std::string_view::npos);
+    NX_CHECK(sv.find("batch 63\"}") != std::string_view::npos);
+    std::size_t pos = 0;
+    std::size_t counted = 0;
+    for (int i = 0; i < kRecords; ++i) {
+        char needle[32];
+        const int len = std::snprintf(needle, sizeof needle, "batch %d\"}", i);
+        const std::size_t at =
+            sv.find(std::string_view(needle, static_cast<std::size_t>(len)), pos);
+        if (at == std::string_view::npos) {
+            break;
+        }
+        pos = at + static_cast<std::size_t>(len);
+        ++counted;
+    }
+    NX_CHECK(counted == static_cast<std::size_t>(kRecords));
+
+    // A later partially filled batch is drained by the next flush too.
+    flb.info("batch tail");
+    NX_CHECK(flb.flush().has_value());
+    NX_CHECK(file_line_count(path) == static_cast<std::size_t>(kRecords) + 1U);
+
+    NX_CHECK(flb.quiesce().has_value());
+    std::error_code ignored;
+    std::filesystem::remove_all(batch_base, ignored);
+}
+
 /// (c) flush surfaces a real write failure: /dev/full answers ENOSPC.
 void test_file_logger_write_failure() {
     // --- (c) flush surfaces a real write failure: /dev/full answers ENOSPC.
@@ -682,6 +742,7 @@ void test_file_logger_settings_initialize() {
 void test_file_logger() {
     test_file_logger_validation();
     test_file_logger_happy_path();
+    test_file_logger_batch_order();
     test_file_logger_write_failure();
     test_file_sink_skipped_line();
     test_file_sink_rotation_failure();

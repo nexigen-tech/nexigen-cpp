@@ -13,7 +13,11 @@ namespace nexigen::logging::detail {
 /// @brief Consumer sink accepted by `AsyncWorker`.
 ///
 /// A model type satisfies `core::concepts::LifecycleSink` over the producer's
-/// record type: `start`, `on_event`, `flush`, and `stop`.
+/// record type: `start`, `on_event`, `flush`, and `stop`. It MAY additionally
+/// expose `on_batch_end() noexcept`: the worker calls it after every non-empty
+/// bounded batch and after the shutdown drain, so a sink can amortize
+/// per-record work (coalesced writes/notifications) at the batch boundary. The
+/// hook stays optional — the record surface is unchanged for sinks without it.
 ///
 /// @tparam S Sink type under test.
 /// @tparam Record Record type delivered by the worker.

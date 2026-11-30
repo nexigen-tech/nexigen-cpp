@@ -37,6 +37,8 @@ void suite_logging_json_rejections();
 void suite_drop_visibility();
 void suite_summary_claim_race();
 void suite_event_failure_reporting();
+void suite_batch_boundary();
+void suite_throughput();
 void suite_producer_edge_cases();
 void suite_flush_summary_race();
 void suite_stress();
@@ -80,6 +82,8 @@ int main() {
     suite_drop_visibility();
     suite_summary_claim_race();
     suite_event_failure_reporting();
+    suite_batch_boundary();
+    suite_throughput();
     suite_producer_edge_cases();
     suite_flush_summary_race();
     suite_stress();

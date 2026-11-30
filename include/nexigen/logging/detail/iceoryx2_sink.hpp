@@ -31,9 +31,9 @@ namespace nexigen::logging::detail {
 /// Implements the duck-typed Sink contract (`start()` / `on_event(Record&)` /
 /// `flush()` / `stop()`) and is constructed in place by
 /// `AsyncWorker::start` on the worker thread. Unlike the file sink, it renders
-/// the message text, packs a fixed `LogFrame`, publishes it over pub-sub, then
-/// notifies the companion event service; final line formatting and disk I/O
-/// belong to the `LogDaemon` (out of scope).
+/// the message text, packs a fixed `LogFrame`, publishes it over pub-sub, and
+/// coalesces one event notification per worker batch; final line formatting and
+/// disk I/O belong to the `LogDaemon` (out of scope).
 ///
 /// @tparam Producer Producer type exposing `dropped()`, whose snapshot has
 ///         `total()`; read relaxed from the consumer thread only.
@@ -133,16 +133,20 @@ public:
     /// Deferred rendering executes here, on the consumer thread, into the
     /// frame payload, allocation-free. A frame has a single transport call
     /// (loan, copy, send); a failed publish drops that frame and never blocks
-    /// (`DiscardData`), and the event notify is best-effort.
+    /// (`DiscardData`). Notifications are coalesced at the batch boundary
+    /// (`on_batch_end()`): this method only marks the batch dirty.
+    /// The first successfully published frame in a batch carries the drop
+    /// delta since the previous batch; the rest carry zero.
     ///
     /// @tparam Record Record type exposing `render_into`, `stamp`,
     ///         `thread_id`, and `level`.
     /// @param rec Drained record; read only, never retained.
     /// @note Spec `logging/iceoryx2-logger`, requirement "Worker publishes
-    ///       frames off the hot path" and requirement "Log frame is a fixed
-    ///       zero-copy frame"; deferred rendering per `logging/log-record`,
-    ///       requirement "Consumer-side rendering of packed records".
-    ///       Publication works with zero subscribers.
+    ///       frames off the hot path", "Notifications coalesce per batch" and
+    ///       requirement "Drop count crosses the process boundary"; deferred
+    ///       rendering per `logging/log-record`, requirement "Consumer-side
+    ///       rendering of packed records". Publication works with zero
+    ///       subscribers.
     template <class Record> core::Status on_event(const Record& rec) noexcept {
         if (!publisher_.has_value()) {
             return {};
@@ -156,19 +160,39 @@ public:
         frame_.context_id = 0U; // reserved until per-context thresholds land (LOGC_003)
         frame_.payload_size = static_cast<std::uint16_t>(
             rendered < sizeof(frame_.payload) ? rendered : sizeof(frame_.payload));
-        frame_.dropped_counter = dropped_delta();
+        const std::uint64_t baseline = last_dropped_total_;
+        frame_.dropped_counter = batch_first_ ? dropped_delta() : 0U;
         std::memcpy(frame_.app_id, settings_.app_id, sizeof(frame_.app_id));
 
         header_.sequence += 1U;
         // One transport call: loan, copy and send. A failed publish drops the
         // frame and never blocks (DiscardData).
         if (!publisher_->send_copy(frame_, header_)) {
+            // The frame was not published: the pending delta still belongs to
+            // the next successfully published frame in this batch.
+            last_dropped_total_ = baseline;
             return std::unexpected(core::ErrorCode::SystemError);
         }
-        if (notifier_.has_value()) {
+        batch_first_ = false; // the delta was carried by this frame
+        batch_dirty_ = true;  // at least one publish awaits the next boundary
+        return {};
+    }
+
+    /// @brief Batch boundary: notify subscribers once for the whole batch.
+    ///
+    /// Sends a single event notification when at least one frame in the batch
+    /// was published successfully, then resets the batch state so the next
+    /// batch's first frame carries a fresh drop delta. A failed `notify()`
+    /// stays best-effort; it never turns a flush into a failure by itself.
+    ///
+    /// @note Spec `logging/iceoryx2-logger`, requirement "Worker publishes
+    ///       frames off the hot path" (notifications coalesce per batch).
+    void on_batch_end() noexcept {
+        if (batch_dirty_ && notifier_.has_value()) {
             static_cast<void>(notifier_->notify());
         }
-        return {};
+        batch_dirty_ = false;
+        batch_first_ = true;
     }
 
     /// @brief No-op synchronization: frame data is already in shared memory.
@@ -191,10 +215,12 @@ private:
     /// Reads the producer's relaxed `dropped().total()` snapshot, subtracts
     /// the previous baseline, then makes the current total the new baseline.
     /// Saturating: a summary-driven counter reset yields 0, never a bogus huge
-    /// delta.
+    /// delta. Called only for the first successfully published frame of a
+    /// batch (the caller restores the baseline when that publish fails).
     ///
-    /// @return Drops since the previous frame, clamped to `UINT32_MAX`; 0 when
-    ///         no producer is attached or the total went backwards.
+    /// @return Drops since the previous batch's first frame, clamped to
+    ///         `UINT32_MAX`; 0 when no producer is attached or the total went
+    ///         backwards.
     /// @note Spec `logging/iceoryx2-logger`, requirement "Drop count crosses
     ///       the process boundary"; consumer-thread only.
     [[nodiscard]] std::uint32_t dropped_delta() noexcept {
@@ -217,6 +243,10 @@ private:
     std::optional<com::EventNotifier> notifier_{};
     /// @brief Previous `dropped().total()` baseline for the frame delta.
     std::uint64_t last_dropped_total_{0};
+    /// @brief First successfully published frame in the batch carries the delta.
+    bool batch_first_{true};
+    /// @brief At least one frame was published since the last batch boundary.
+    bool batch_dirty_{false};
     /// @brief Cached OS pid published in every frame.
     std::uint32_t sink_pid_{0};
     /// @brief Reused frame storage; packed in place before each publication.

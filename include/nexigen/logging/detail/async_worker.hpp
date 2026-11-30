@@ -91,7 +91,10 @@ using core::WorkerTuning;
 /// the `Status` from every `on_event()` call: the first failure since the
 /// previous `flush()` is latched on the worker thread and surfaced by that
 /// flush as `ErrorCode::SystemError` (or the sink's exact code), then cleared.
-/// Draining continues after a failed event.
+/// Draining continues after a failed event. A sink MAY additionally expose
+/// `on_batch_end() noexcept`; the worker invokes it after every non-empty batch
+/// and after the shutdown drain, so batch-aware sinks can amortize work without
+/// changing the record surface.
 ///
 /// @tparam Producer Sharded producer type; must expose `record_type`, `pop()`,
 ///         and `synthesize_flush_summary()`.
@@ -165,6 +168,22 @@ class AsyncWorker {
     /// @brief Worker thread; declared LAST so it joins before `sink_`/`producer_` die.
     core::WorkerThread<Body> worker_{}; ///< LAST member: joins before sink_/producer_ die
 
+    /// @brief Signal an optional batch boundary to the sink.
+    ///
+    /// Sinks MAY expose `on_batch_end() noexcept`; the worker invokes it after
+    /// every non-empty bounded batch, after the flush-time summary record, and
+    /// after the shutdown drain. The `if constexpr` probe keeps sinks without
+    /// the hook source-compatible (the call compiles away).
+    ///
+    /// @param sink Consumer sink the batch was delivered to.
+    /// @note Spec `logging/multi-producer`, requirement "Consumer sink
+    ///       contract" (batch-aware sinks receive the batch boundary).
+    static void call_batch_end(Sink& sink) noexcept {
+        if constexpr (requires { sink.on_batch_end(); }) {
+            sink.on_batch_end();
+        }
+    }
+
     /// @brief Latch the first sink event failure since the previous flush.
     ///
     /// Worker thread only. `on_event` already reports delivery failures; this
@@ -191,8 +210,9 @@ class AsyncWorker {
     /// and only then starts sleeping. Sleeps start at the `WorkerTuning` floor
     /// (100 us) and double up to the clamped poll ceiling; the timer slack is
     /// widened once at loop entry so co-located idle workers coalesce
-    /// wake-ups. On stop it drains everything still queued, synchronizes once,
-    /// publishes the final sequence, and stops the sink.
+    /// wake-ups. On stop it drains everything still queued, signals one final
+    /// batch boundary, synchronizes once, publishes the final sequence, and
+    /// stops the sink.
     ///
     /// @param st Stop token polled once per sweep.
     /// @note Spec `logging/multi-producer`, requirement "Consumer drains every
@@ -218,6 +238,7 @@ class AsyncWorker {
             }
             if (n != 0) {
                 idle = 0;
+                call_batch_end(sink); // batch boundary, before the next sweep
                 continue;
             }
             // Ring empty at this instant: answer any flush request before
@@ -232,6 +253,7 @@ class AsyncWorker {
                 record_type summary{};
                 if (producer_->synthesize_flush_summary(summary)) {
                     latch_event_status(sink.on_event(summary));
+                    call_batch_end(sink); // the summary is its own non-empty batch
                 }
                 publish_sync(req);
             }
@@ -248,6 +270,7 @@ class AsyncWorker {
         while (producer_->pop(rec)) {
             latch_event_status(sink.on_event(rec));
         }
+        call_batch_end(sink); // final batch boundary before the closing flush
         publish_sync(flush_.requested.load(std::memory_order_relaxed));
         sink.stop();
     }
