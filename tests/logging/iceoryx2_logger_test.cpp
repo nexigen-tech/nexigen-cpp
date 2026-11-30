@@ -768,6 +768,69 @@ void test_core_parity() {
     NX_CHECK(logger.quiesce().has_value());
 }
 
+// --- Uniform settings overload and identity-preserving mapping (spec
+// logging/logging-settings "Settings initialization is uniform across loggers").
+void test_settings_initialize() {
+    logging::Settings settings{};
+    settings.options.initial_log_level = core::LogLevel::Warning;
+    settings.options.worker_poll_interval_us = 2000U;
+    settings.options.spam_protection.max_messages_per_sec_per_shard = 500U;
+
+    logging::Iceoryx2Logger<> logger;
+    NX_CHECK(logger.initialize(settings).has_value());
+    wait_writer_started(logger);
+    NX_CHECK(logger.writer_started());
+    NX_CHECK(logger.level() == core::LogLevel::Warning);
+    NX_CHECK(logger.quiesce().has_value());
+
+    // apply_to leaves the transport identity and ice-only limits untouched.
+    logging::Iceoryx2LoggerConfig cfg;
+    cfg.service_name = "Nexigen/Test/PreservedIdentity";
+    cfg.app_id = nexigen::core::AppId::from_literal("KEEP");
+    cfg.max_subscribers = logging::kLogServiceMaxSubscribers;
+    cfg.history_size = logging::kLogServiceHistoryDepth;
+    cfg.throttle = logging::ThrottleConfig{true, 5U, 1'000'000'000ULL};
+    NX_CHECK(logging::apply_to(settings, cfg).has_value());
+    NX_CHECK(cfg.service_name == "Nexigen/Test/PreservedIdentity");
+    NX_CHECK(cfg.app_id.text() == "KEEP");
+    NX_CHECK(cfg.max_subscribers == logging::kLogServiceMaxSubscribers);
+    NX_CHECK(cfg.history_size == logging::kLogServiceHistoryDepth);
+    NX_CHECK(cfg.throttle.enabled);
+    NX_CHECK(cfg.initial_level == core::LogLevel::Warning);
+    NX_CHECK(cfg.worker_poll_interval_us == 2000U);
+    NX_CHECK(cfg.spam_protection.max_messages_per_sec_per_shard == 500U);
+
+    // Capacity overflow is rejected before a node or worker is created.
+    logging::Settings too_big = settings;
+    too_big.ring_capacity_set = true;
+    too_big.options.spsc_ring_buffer_capacity = 128U; // > this logger's 64
+    logging::Iceoryx2Logger<64, 128> rejected;
+    const core::Status status = rejected.initialize(too_big);
+    NX_CHECK(!status.has_value());
+    if (!status.has_value()) {
+        NX_CHECK(status.error() == core::ErrorCode::InvalidArgument);
+    }
+    NX_CHECK(!rejected.writer_started());
+
+    // The documented 128/32/128 defaults are explicit requests here and fit a
+    // default Iceoryx2Logger<> (spec logging/logger-options, scenario "Default
+    // capacities fit the default logger").
+    logging::Settings defaults{};
+    defaults.ring_capacity_set = true;
+    defaults.options.spsc_ring_buffer_capacity = 128U;
+    defaults.max_threads_set = true;
+    defaults.options.max_producer_threads = 32U;
+    defaults.message_capacity_set = true;
+    defaults.options.message_capacity = 128U;
+    NX_CHECK((logging::check_capacity<logging::Iceoryx2Logger<>::capacity(),
+                                      logging::Iceoryx2Logger<>::max_threads(),
+                                      logging::Iceoryx2Logger<>::message_capacity()>(defaults)
+                  .has_value()));
+
+    std::printf("ice_settings: uniform settings overload, identity preservation and "
+                "capacity rejection verified\n");
+}
+
 int main() {
     run_suite("log_frame", test_log_frame);
     run_suite("log_service_opts", test_log_service_options);
@@ -783,6 +846,7 @@ int main() {
     run_suite("repeated_init", test_repeated_initialize);
     run_suite("anti_spam", test_anti_spam_policy);
     run_suite("core_parity", test_core_parity);
+    run_suite("settings_init", test_settings_initialize);
     std::printf("TOTAL %d checks, %d failed\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

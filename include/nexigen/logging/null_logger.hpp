@@ -26,9 +26,13 @@
 //
 // DROP SEMANTICS (record methods return void): with no observable output,
 // nothing can be filtered, dropped, or throttled — every call completes
-// silently and dropped() is permanently zero. flush() is trivially complete.
+// silently and dropped() is permanently zero. The zero snapshot and zero
+// pending count make the sink usable as a member of CompositeLogger, whose
+// aggregate diagnostics require both on every member. flush() is trivially
+// complete.
 #pragma once
 
+#include <cstddef>
 #include <format>
 #include <string>
 #include <utility>
@@ -37,6 +41,7 @@
 #include <nexigen/logging/concepts/logger_concept.hpp>
 #include <nexigen/logging/detail/format_param.hpp>
 #include <nexigen/logging/detail/level_control.hpp>
+#include <nexigen/logging/dropped_stats.hpp>
 #include <nexigen/core/log_level.hpp>
 
 namespace nexigen::logging {
@@ -52,8 +57,9 @@ namespace nexigen::logging {
 /// Any number of threads may call the record methods concurrently; nothing
 /// crosses a thread boundary except the relaxed level cell, which
 /// `set_level()`/`level()` read and write as snapshots (an observation, not
-/// synchronization). There is no consumer thread and no `dropped()` surface to
-/// aggregate, so `flush()` is trivially complete.
+/// synchronization). There is no consumer thread; `dropped()` always reports
+/// zero and `pending()` is always zero, so the sink participates in a
+/// composite's aggregate diagnostics. `flush()` is trivially complete.
 ///
 /// @note Spec `logging/null-logger`, requirement "Conforming no-op logger".
 /// @note Spec `logging/null-logger`, requirement "Calls compile away": under
@@ -174,6 +180,26 @@ public:
     /// @note Spec `logging/null-logger`, requirement "Conforming no-op logger":
     ///       `flush` returns OK immediately.
     [[nodiscard]] core::Status flush() noexcept { return {}; }
+
+    /// @brief Report the permanently empty drop snapshot.
+    ///
+    /// A null logger has no observable output, so no record can be dropped and
+    /// every per-cause counter stays zero for the sink's lifetime.
+    ///
+    /// @return A default-constructed `DroppedStats` (all fields and `total()`
+    ///         are zero).
+    /// @note Spec `logging/composite-logger`, requirement "Composite exposes
+    ///       aggregated diagnostics": the zero snapshot lets `NullLogger`
+    ///       participate in a composite fold.
+    [[nodiscard]] DroppedStats dropped() const noexcept { return DroppedStats{}; }
+
+    /// @brief Report the permanently empty pending-record count.
+    ///
+    /// @return `0`; the sink owns no ring and no consumer, so nothing is ever
+    ///         pending.
+    /// @note Spec `logging/composite-logger`, requirement "Composite exposes
+    ///       aggregated diagnostics".
+    [[nodiscard]] std::size_t pending() const noexcept { return 0U; }
 
     /// @brief Report a trivially complete quiescence.
     ///

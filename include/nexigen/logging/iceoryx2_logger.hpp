@@ -36,6 +36,7 @@
 #include <nexigen/logging/detail/logger_core.hpp>
 #include <nexigen/logging/iceoryx2_logger_config.hpp>
 #include <nexigen/logging/log_service_capacity.hpp>
+#include <nexigen/logging/settings.hpp>
 
 namespace nexigen::logging {
 
@@ -88,6 +89,9 @@ class Iceoryx2Logger
     std::array<char, 512> diagnostic_{};
 
 public:
+    /// @brief Construction-time configuration accepted by `initialize()`.
+    using Config = Iceoryx2LoggerConfig;
+
     /// @brief Construct the logger; `initialize()` must run before logging.
     Iceoryx2Logger() noexcept = default;
     /// @brief Copy construction is deleted; shard rings are address-pinned.
@@ -121,8 +125,7 @@ public:
     ///         thread start fails. Never inspect it via `.value()`.
     /// @note Spec `logging/iceoryx2-logger`, requirement "Iceoryx2 logger
     ///       configuration", scenario "Invalid config is rejected".
-    [[nodiscard]] core::Status initialize(const Iceoryx2LoggerConfig& cfg,
-                                          M* meter = nullptr) noexcept {
+    [[nodiscard]] core::Status initialize(const Config& cfg, M* meter = nullptr) noexcept {
         if (const core::Status idle = this->ensure_not_running(); !idle) {
             return idle;
         }
@@ -162,6 +165,37 @@ public:
             return prepared;
         }
         return this->start_worker(cfg.worker_thread, settings, &this->producer_, &*node_);
+    }
+
+    /// @brief Initialize from the merged settings file and environment.
+    ///
+    /// Runs the explicit capacity check, maps the common options into a temporary
+    /// `Iceoryx2LoggerConfig` through `apply_to` and delegates to the config
+    /// overload. The temporary starts from the config defaults, so this overload
+    /// uses the default service name and application id; a caller that needs a
+    /// specific transport identity (the app policy does) sets it on the config
+    /// and calls the config overload directly.
+    ///
+    /// @param settings Merged settings produced by the settings layer.
+    /// @param meter Optional borrowed meter for producer counters; `nullptr`
+    ///        (the default) disables counter creation.
+    /// @return OK once the worker is running; `ErrorCode::InvalidArgument` when an
+    ///         explicit capacity violates this instantiation, otherwise whatever
+    ///         the config overload reports.
+    /// @note Spec `logging/logging-settings`, requirement "Settings initialization
+    ///       is uniform across loggers".
+    [[nodiscard]] core::Status initialize(const Settings& settings, M* meter = nullptr) noexcept {
+        const core::Status capacity =
+            check_capacity<ShardCapacity, MaxThreads, MessageCapacity>(settings);
+        if (!capacity) {
+            return capacity;
+        }
+        Iceoryx2LoggerConfig cfg{};
+        const core::Status applied = apply_to(settings, cfg);
+        if (!applied) {
+            return applied;
+        }
+        return initialize(cfg, meter);
     }
 
     /// @brief The startup diagnostic of the last rejected initialization.

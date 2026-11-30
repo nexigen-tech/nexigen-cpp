@@ -41,6 +41,23 @@ struct DroppedStats {
         return rate_limited + buffer_full + slot_exhausted + throttled;
     }
 
+    /// @brief Accumulate another snapshot into this one, field by field.
+    ///
+    /// Used by composite loggers to fold every member's cumulative snapshot into
+    /// one total without reaching `get<>()` individually.
+    ///
+    /// @param other Snapshot to add; unchanged by the call.
+    /// @return `*this`, so folds can chain.
+    /// @note `constexpr` and `noexcept`: accumulation stays usable on cold-path
+    ///       diagnostic code without exceptions or allocation.
+    constexpr DroppedStats& operator+=(const DroppedStats& other) noexcept {
+        rate_limited += other.rate_limited;
+        buffer_full += other.buffer_full;
+        slot_exhausted += other.slot_exhausted;
+        throttled += other.throttled;
+        return *this;
+    }
+
     /// @brief Cold-path diagnostic rendering of the per-cause counts and their total.
     ///
     /// @return Text of the form `DroppedStats(rate_limited=<n>, buffer_full=<n>,

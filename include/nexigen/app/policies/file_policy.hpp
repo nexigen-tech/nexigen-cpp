@@ -43,7 +43,8 @@ struct FilePolicy {
                                        const logging::Settings& settings,
                                        const TelemetryIdentity& identity) noexcept {
         const core::Status capacity =
-            logging::check_capacity<Logger::capacity(), Logger::max_threads(), 128>(settings);
+            logging::check_capacity<Logger::capacity(), Logger::max_threads(),
+                                    Logger::message_capacity()>(settings);
         if (!capacity) {
             return capacity;
         }

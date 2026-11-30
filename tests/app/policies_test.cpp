@@ -116,6 +116,33 @@ void test_policy_diagnostics() {
     }
 }
 
+void test_console_policy_rejects_excess_capacity() {
+    logging::Settings log_settings{};
+    log_settings.ring_capacity_set = true;
+    log_settings.options.spsc_ring_buffer_capacity = 1U << 20U;
+    std::optional<app::policies::ConsolePolicy::Logger> logger;
+    const core::Status status =
+        app::policies::ConsolePolicy::emplace_logger(logger, log_settings, policy_identity());
+    NX_CHECK(!status.has_value());
+    NX_CHECK(status.error() == core::ErrorCode::InvalidArgument);
+    // The policy may have emplaced the storage, but no worker may be running.
+    if (logger.has_value()) {
+        NX_CHECK(!logger->writer_started());
+        NX_CHECK(logger->quiesce().has_value());
+    }
+
+    // A message capacity above the instantiation is also rejected.
+    logging::Settings too_many_messages{};
+    too_many_messages.message_capacity_set = true;
+    too_many_messages.options.message_capacity =
+        static_cast<std::uint32_t>(app::policies::ConsolePolicy::Logger::message_capacity() + 1U);
+    std::optional<app::policies::ConsolePolicy::Logger> second;
+    const core::Status message_status =
+        app::policies::ConsolePolicy::emplace_logger(second, too_many_messages, policy_identity());
+    NX_CHECK(!message_status.has_value());
+    NX_CHECK(message_status.error() == core::ErrorCode::InvalidArgument);
+}
+
 void test_file_policy_rejects_invalid_settings() {
     const std::string root = unique_path("app-policy-file-invalid");
     fs::remove_all(root);
@@ -129,6 +156,19 @@ void test_file_policy_rejects_invalid_settings() {
         app::policies::FilePolicy::emplace_logger(logger, log_settings, policy_identity());
     NX_CHECK(!capacity.has_value());
     NX_CHECK(capacity.error() == core::ErrorCode::InvalidArgument);
+
+    // The file policy uses the logger's actual message capacity.
+    logging::Settings message_settings{};
+    message_settings.options.log_root_directory = root;
+    message_settings.message_capacity_set = true;
+    message_settings.options.message_capacity =
+        static_cast<std::uint32_t>(app::policies::FilePolicy::Logger::message_capacity() + 1U);
+    std::optional<app::policies::FilePolicy::Logger> message_logger;
+    const core::Status message_status = app::policies::FilePolicy::emplace_logger(
+        message_logger, message_settings, policy_identity());
+    NX_CHECK(!message_status.has_value());
+    NX_CHECK(message_status.error() == core::ErrorCode::InvalidArgument);
+    NX_CHECK(!message_logger.has_value());
 
     metrics::Settings metrics_settings{};
     std::optional<app::policies::FilePolicy::MetricsSink> metric_sink;
@@ -273,6 +313,7 @@ void test_null_policy_has_no_output() {
 
 void run_app_policies_suites() {
     run_suite("policy_diagnostics", test_policy_diagnostics);
+    run_suite("console_policy_invalid", test_console_policy_rejects_excess_capacity);
     run_suite("file_policy_invalid", test_file_policy_rejects_invalid_settings);
     run_suite("file_policy_streams", test_file_policy_writes_three_streams);
     run_suite("null_policy_no_output", test_null_policy_has_no_output);

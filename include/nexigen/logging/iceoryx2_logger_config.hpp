@@ -13,6 +13,7 @@
 #include <nexigen/core/thread_management.hpp>
 #include <nexigen/core/worker_tuning.hpp>
 #include <nexigen/logging/log_service_capacity.hpp>
+#include <nexigen/logging/settings.hpp>
 #include <nexigen/logging/spam_protection_config.hpp>
 #include <nexigen/logging/throttle_config.hpp>
 
@@ -97,6 +98,37 @@ void to_json(nlohmann::json& j, const Iceoryx2LoggerConfig& cfg);
 /// @note Spec `logging/config-json`, requirement "Logger configuration JSON
 ///       rejects malformed documents".
 void from_json(const nlohmann::json& j, Iceoryx2LoggerConfig& out) noexcept;
+
+/// @brief Map merged settings onto an iceoryx2 logger construction config.
+///
+/// Copies the initial level and the worker poll interval, inherits the canonical
+/// `worker_thread` spec only when the merged settings carry one (clearing CPUs
+/// when that spec did not set them, same rule as console), and copies the
+/// anti-spam policy. The transport identity is NOT part of logging settings:
+/// `service_name`, `app_id`, `max_subscribers`, `history_size`, `throttle` and
+/// `rotation` already present in `out` are preserved, so the policy can set the
+/// service and application id first and then apply the common fields.
+///
+/// @param settings Merged settings produced by `load_logging_settings`.
+/// @param out Destination config, updated in place; it owns its own strings.
+/// @return Always an empty (success) `core::Status`; the signature keeps the
+///         uniform settings-mapping shape used by every sink.
+/// @note Spec `logging/logging-settings`, requirement "Merged settings apply to
+///       logger configuration", scenario "Iceoryx2 config receives common
+///       fields".
+[[nodiscard]] inline core::Status apply_to(const Settings& settings,
+                                           Iceoryx2LoggerConfig& out) noexcept {
+    out.initial_level = settings.options.initial_log_level;
+    if (settings.worker_thread_set) {
+        out.worker_thread = settings.options.worker_thread;
+        if (!settings.worker_cpus_set) {
+            out.worker_thread.set_cpus(core::CpuSet{});
+        }
+    }
+    out.worker_poll_interval_us = settings.options.worker_poll_interval_us;
+    out.spam_protection = settings.options.spam_protection;
+    return {};
+}
 
 } // namespace nexigen::logging
 

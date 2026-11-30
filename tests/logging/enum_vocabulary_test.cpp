@@ -136,6 +136,15 @@ void test_config_strings() {
     NX_CHECK(s.find("total=16") != std::string::npos);
     NX_CHECK(to_string(stats) == s);
 
+    DroppedStats accumulated{};
+    accumulated += stats;
+    accumulated += DroppedStats{.rate_limited = 1, .slot_exhausted = 2, .throttled = 3};
+    NX_CHECK(accumulated.rate_limited == 8U);
+    NX_CHECK(accumulated.buffer_full == 9U);
+    NX_CHECK(accumulated.slot_exhausted == 2U);
+    NX_CHECK(accumulated.throttled == 3U);
+    NX_CHECK(accumulated.total() == 22U);
+
     ConsoleLogger<>::Config console_cfg{.initial_level = LogLevel::Warning};
     console_cfg.worker_thread.set_cpus(core::CpuSet::from_core_mask(1ULL << 6U));
     NX_CHECK(console_cfg.worker_thread.set_name("console-worker").has_value());

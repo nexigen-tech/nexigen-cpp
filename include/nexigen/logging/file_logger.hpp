@@ -88,6 +88,9 @@ template <std::size_t ShardCapacity = 128, std::size_t MessageCapacity = 128,
 class FileLogger
     : public detail::LoggerCore<detail::FileSink, ShardCapacity, MessageCapacity, MaxThreads, M> {
 public:
+    /// @brief Construction-time configuration accepted by `initialize()`.
+    using Config = FileLoggerConfig;
+
     /// @brief Construct the logger; `initialize()` must run before logging.
     FileLogger() noexcept = default;
     /// @brief Copy construction is deleted; shard rings are address-pinned.
@@ -123,8 +126,7 @@ public:
     ///       affinity", scenario "Required failure rolls back initialization".
     /// @note Spec `logging/file-logger`, requirement "File logger config exposes
     ///       the poll ceiling".
-    [[nodiscard]] core::Status initialize(const FileLoggerConfig& cfg,
-                                          M* meter = nullptr) noexcept {
+    [[nodiscard]] core::Status initialize(const Config& cfg, M* meter = nullptr) noexcept {
         if (const core::Status idle = this->ensure_not_running(); !idle) {
             return idle;
         }

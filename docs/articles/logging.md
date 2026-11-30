@@ -341,9 +341,9 @@ JSON-диалект всех трёх sink-конфигов общий и стр
 | `log_root_directory` | `"./logs"` |
 | `initial_log_level` | `Info` |
 | `max_file_size_bytes` | 104857600 (100 МиБ) |
-| `spsc_ring_buffer_capacity` | 65536 |
+| `spsc_ring_buffer_capacity` | 128 |
 | `message_capacity` | 128 |
-| `max_producer_threads` | 64 |
+| `max_producer_threads` | 32 |
 | `worker_thread` | пустой spec (наследуется) |
 | `worker_poll_interval_us` | 1000 |
 | `spam_protection` | 1000 мс, 100000/с, bypass `Fatal`; в файловый сток уходит только пер/сек, как throttle |
@@ -353,6 +353,10 @@ JSON-диалект всех трёх sink-конфигов общий и стр
 Переменные окружения: `NEXIGEN_LOG_LEVEL`, `NEXIGEN_LOG_DIR`, `NEXIGEN_LOG_MAX_FILE_SIZE_BYTES`, `NEXIGEN_LOG_CPU_AFFINITY`, `NEXIGEN_LOG_RING_CAPACITY`, `NEXIGEN_LOG_MESSAGE_CAPACITY`, `NEXIGEN_LOG_MAX_PRODUCER_THREADS`. Невалидное значение — диагностика и сохранение прежнего значения.
 
 Ёмкости проверяются отдельно: `check_capacity<ShardCapacity, MaxThreads, MessageCapacity>(settings)` сравнивает явно заданные значения с compile-time лимитами конкретной инстанциации. Если конфиг просит больше, инициализация возвращает `InvalidArgument`, а не молча обрезает. Это важно, потому что `LoggerOptions` описывает движок, а не конкретный тип логгера: одна и та же настройка может быть валидной для `FileLogger<1024, 256, 64>` и невалидной для `FileLogger<>`.
+
+Все три асинхронных логгера имеют одну форму инициализации: `initialize(const Settings&, M* meter = nullptr)`. Перегрузка сначала вызывает `check_capacity`, затем мапит общие поля через `apply_to` и делегирует конфигурационному `initialize(Config, M*)`. У каждого логгера есть `using Config` (`ConsoleLoggerConfig`, `FileLoggerConfig`, `Iceoryx2LoggerConfig`), так что шаблонный код не зависит от конкретного sink. `apply_to(Settings, Iceoryx2LoggerConfig&)` переносит уровень, worker spec, poll interval и `spam_protection`, но сохраняет `service_name`, `app_id`, лимиты подписчиков/истории, throttle и rotation — политика приложения выставляет идентичность до маппинга.
+
+`CompositeLogger` тоже отдаёт агрегированные снимки: `dropped()` складывает `DroppedStats` всех членов, а `pending()` — их счётчики записей. Оба метода доступны только тогда, когда каждый член предоставляет такой снимок; пустой композит и `NullLogger` дают нули, а пользовательский член без снимков оставляет недоступным только агрегат, не ломая остальную поверхность логгера. Для деталей по конкретному члену по-прежнему нужен `get<>()`.
 
 Имя приложения в `logging::Settings` не входит: `app_name` — это поле app-уровня (`app::Settings`), которое политика приложения передаёт в `FileLoggerConfig` или `Iceoryx2LoggerConfig` при эмплейсе. Поэтому один и тот же logging.json можно переиспользовать для разных приложений, не переписывая имя.
 

@@ -286,6 +286,100 @@ void test_composite_failure_fold() {
     }
 }
 
+/// Member double carrying deterministic diagnostic snapshots, so aggregate
+/// dropped()/pending() folds are checkable without racing a background writer.
+struct SnapshotProbe : NullLogger {
+    DroppedStats stats{};
+    std::size_t pending_count{};
+
+    /// @brief Return the value configured through get<index>().
+    [[nodiscard]] DroppedStats dropped() const noexcept { return stats; }
+    /// @brief Return the value configured through get<index>().
+    [[nodiscard]] std::size_t pending() const noexcept { return pending_count; }
+};
+
+/// Conforming logger that deliberately has no drop/pending snapshots: it keeps
+/// the rest of the logger surface but must make the composite aggregates
+/// unavailable at compile time. The inherited snapshots are hidden, so the
+/// constraint's requires-expression sees no callable `dropped()`/`pending()`.
+struct SnapshotlessLogger : NullLogger {
+private:
+    using NullLogger::dropped;
+    using NullLogger::pending;
+};
+
+static_assert(nexigen::logging::concepts::Logger<SnapshotProbe>);
+static_assert(nexigen::logging::concepts::Logger<SnapshotlessLogger>);
+
+/// Availability probes: the inspected type must stay dependent for the call to
+/// be a substitution failure rather than an ill-formed concrete expression.
+template <class C>
+concept HasAggregateDropped = requires(const C& c) {
+    { c.dropped() } noexcept -> std::same_as<DroppedStats>;
+};
+template <class C>
+concept HasAggregatePending = requires(const C& c) {
+    { c.pending() } noexcept -> std::same_as<std::size_t>;
+};
+
+// Empty and Null composites expose zero snapshots.
+static_assert(HasAggregateDropped<CompositeLogger<>>);
+static_assert(HasAggregatePending<CompositeLogger<>>);
+static_assert(HasAggregateDropped<CompositeLogger<NullLogger>>);
+static_assert(HasAggregatePending<CompositeLogger<NullLogger>>);
+// A member without snapshots removes only the aggregate methods.
+static_assert(!HasAggregateDropped<CompositeLogger<SnapshotlessLogger>>);
+static_assert(!HasAggregatePending<CompositeLogger<SnapshotlessLogger>>);
+static_assert(requires(CompositeLogger<SnapshotlessLogger>& c) {
+    c.set_level(core::LogLevel::Info);
+    c.flush();
+});
+
+/// (g) aggregated dropped()/pending() (spec logging/composite-logger "Composite
+/// exposes aggregated diagnostics").
+void test_composite_diagnostics() {
+    {
+        static CompositeLogger<SnapshotProbe, SnapshotProbe> comp{};
+        comp.get<0>().stats = DroppedStats{
+            .rate_limited = 1U, .buffer_full = 2U, .slot_exhausted = 3U, .throttled = 4U};
+        comp.get<0>().pending_count = 5U;
+        comp.get<1>().stats = DroppedStats{
+            .rate_limited = 10U, .buffer_full = 20U, .slot_exhausted = 30U, .throttled = 40U};
+        comp.get<1>().pending_count = 7U;
+
+        const DroppedStats total = comp.dropped();
+        NX_CHECK(total.rate_limited == 11U);
+        NX_CHECK(total.buffer_full == 22U);
+        NX_CHECK(total.slot_exhausted == 33U);
+        NX_CHECK(total.throttled == 44U);
+        NX_CHECK(total.total() == 110U);
+        NX_CHECK(comp.pending() == 12U);
+    }
+
+    // Empty pack and NullLogger contribute zeros (not "unavailable").
+    {
+        static CompositeLogger<> empty{};
+        NX_CHECK(empty.dropped().total() == 0U);
+        NX_CHECK(empty.pending() == 0U);
+
+        static CompositeLogger<NullLogger> null{};
+        NX_CHECK(null.dropped().total() == 0U);
+        NX_CHECK(null.pending() == 0U);
+    }
+
+    // NullLogger can sit next to a snapshot-carrying member.
+    {
+        static CompositeLogger<NullLogger, SnapshotProbe> mixed{};
+        mixed.get<1>().stats = DroppedStats{.rate_limited = 2U, .throttled = 3U};
+        mixed.get<1>().pending_count = 4U;
+        NX_CHECK(mixed.dropped().total() == 5U);
+        NX_CHECK(mixed.pending() == 4U);
+    }
+
+    std::printf("composite: aggregated dropped/pending folds and constrained "
+                "availability verified\n");
+}
+
 /// Member double: a counter-free logger whose meter binding is observable and
 /// can be made to reject, so "every member is visited" and "the first failure
 /// wins" are checkable without a second meter implementation.
@@ -431,6 +525,7 @@ void test_composite() {
     test_composite_fanout();
     test_composite_nested();
     test_composite_failure_fold();
+    test_composite_diagnostics();
     test_composite_meter_binding();
     std::printf("composite: fan-out identity, propagation, sub-config, short-circuit, "
                 "empty pack, last-failure surfacing all verified\n");

@@ -51,11 +51,16 @@ struct LoggerOptions {
     /// @brief Size-based rotation threshold in bytes; `0` = no limit.
     std::uint64_t max_file_size_bytes{104857600ULL};
     /// @brief Requested shard ring capacity; validated against the compile-time capacity.
-    std::uint32_t spsc_ring_buffer_capacity{65536U};
+    ///
+    /// The default matches the default logger instantiations (`128`), so copying
+    /// the documented defaults into a settings file passes `check_capacity`.
+    std::uint32_t spsc_ring_buffer_capacity{128U};
     /// @brief Inline argument blob capacity: the maximum serialized bytes per record.
     std::uint32_t message_capacity{128U};
     /// @brief Number of producer shard slots reserved at initialization.
-    std::uint32_t max_producer_threads{64U};
+    ///
+    /// The default matches the default logger instantiations (`32`).
+    std::uint32_t max_producer_threads{32U};
     /// @brief Canonical attributes for the file-writer thread (empty CPU set = inherited).
     core::ThreadSpec worker_thread{};
     /// @brief Ceiling of the background writer's idle sleep, in microseconds (default 1 ms).

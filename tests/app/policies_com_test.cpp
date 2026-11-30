@@ -237,6 +237,32 @@ void test_iceoryx2_trace_frame() {
     }
 }
 
+void test_iceoryx2_policy_rejects_excess_capacity() {
+    logging::Settings settings{};
+    settings.ring_capacity_set = true;
+    settings.options.spsc_ring_buffer_capacity = 1U << 20U;
+    std::optional<Policy::Logger> logger;
+    const core::Status status = Policy::emplace_logger(logger, settings, policy_identity());
+    NX_CHECK(!status.has_value());
+    if (!status.has_value()) {
+        NX_CHECK(status.error() == core::ErrorCode::InvalidArgument);
+    }
+    NX_CHECK(!logger.has_value()); // rejected before construction, node or worker
+
+    logging::Settings message_settings{};
+    message_settings.message_capacity_set = true;
+    message_settings.options.message_capacity =
+        static_cast<std::uint32_t>(Policy::Logger::message_capacity() + 1U);
+    std::optional<Policy::Logger> message_logger;
+    const core::Status message_status =
+        Policy::emplace_logger(message_logger, message_settings, policy_identity());
+    NX_CHECK(!message_status.has_value());
+    if (!message_status.has_value()) {
+        NX_CHECK(message_status.error() == core::ErrorCode::InvalidArgument);
+    }
+    NX_CHECK(!message_logger.has_value());
+}
+
 } // namespace
 
 // --- Anti-spam policy mapping (change wire-logging-suppression) ---
@@ -301,6 +327,7 @@ int main() {
     run_suite("iceoryx2_policy_node_failure", test_iceoryx2_node_failure);
     run_suite("iceoryx2_policy_metric_frame", test_iceoryx2_metric_frame);
     run_suite("iceoryx2_policy_trace_frame", test_iceoryx2_trace_frame);
+    run_suite("iceoryx2_policy_capacity", test_iceoryx2_policy_rejects_excess_capacity);
     run_suite("iceoryx2_policy_anti_spam", test_iceoryx2_anti_spam_policy);
     std::printf("app policies com: %d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;

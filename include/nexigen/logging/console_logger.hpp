@@ -133,38 +133,35 @@ public:
 
     /// @brief Initialize from the merged settings file and environment.
     ///
-    /// Runs the explicit capacity check, then maps only the options the
-    /// console sink supports: the console sink is deliberately unpinned, so the
-    /// initial level, worker poll interval and shard/message capacities apply —
-    /// legacy file-logger affinity settings are never inherited.
+    /// Runs the explicit capacity check, maps the accepted settings through
+    /// `apply_to` (initial level, canonical worker spec, poll interval and
+    /// anti-spam policy) and delegates to the config overload. The console sink
+    /// is deliberately unpinned beyond an explicitly supplied worker spec.
     ///
     /// @param settings Merged settings; read-only views are copied into the config
     ///        before `initialize()` consumes it.
+    /// @param meter Optional borrowed meter for producer counters; `nullptr`
+    ///        (the default) disables counter creation.
     /// @return OK once the writer is running; `ErrorCode::InvalidArgument` when a
     ///         capacity violates this instantiation, otherwise whatever the
     ///         config overload reports.
     /// @note Spec `logging/console-logger`, requirement "Console writer accepts a
     ///       thread specification", scenario "Default console behavior is
     ///       unchanged".
-    /// @note Spec `logging/logging-settings`, requirement "Merged settings apply
-    ///       to logger configuration".
-    [[nodiscard]] core::Status initialize(const Settings& settings) noexcept {
+    /// @note Spec `logging/logging-settings`, requirement "Settings initialization
+    ///       is uniform across loggers".
+    [[nodiscard]] core::Status initialize(const Settings& settings, M* meter = nullptr) noexcept {
         const core::Status capacity =
             check_capacity<ShardCapacity, MaxThreads, MessageCapacity>(settings);
         if (!capacity) {
             return capacity;
         }
         Config cfg{};
-        cfg.initial_level = settings.options.initial_log_level;
-        if (settings.worker_thread_set) {
-            cfg.worker_thread = settings.options.worker_thread;
-            if (!settings.worker_cpus_set) {
-                cfg.worker_thread.set_cpus(core::CpuSet{});
-            }
+        const core::Status applied = apply_to(settings, cfg);
+        if (!applied) {
+            return applied;
         }
-        cfg.worker_poll_interval_us = settings.options.worker_poll_interval_us;
-        cfg.spam_protection = settings.options.spam_protection;
-        return initialize(cfg);
+        return initialize(cfg, meter);
     }
 
     /// @brief Render the logger's state for cold-path diagnostics.

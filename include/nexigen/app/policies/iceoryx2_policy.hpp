@@ -95,21 +95,34 @@ struct Iceoryx2Policy {
 
     /// @brief Construct and initialize the ICEORYX2 log-frame logger.
     ///
+    /// Runs the compile-time capacity check before touching the node, then maps
+    /// the common settings through `apply_to` while preserving the policy's
+    /// application id.
+    ///
     /// @param out Optional storage filled on success.
     /// @param settings Logging settings supplying level, worker and poll cadence.
     /// @param identity Run identity whose `app_id` is written into every frame.
-    /// @return Success, or the logger initialization failure.
+    /// @return `InvalidArgument` for excess capacities or a mapping failure
+    ///         before any node is created, otherwise Success or the logger
+    ///         initialization failure.
     ///
-    /// @note Spec `app/policies`, requirement "Stateless infrastructure policy".
+    /// @note Spec `app/policies`, requirement "Logger policies check compile-time
+    ///       capacities".
     static core::Status emplace_logger(std::optional<Logger>& out,
                                        const logging::Settings& settings,
                                        const TelemetryIdentity& identity) noexcept {
+        const core::Status capacity =
+            logging::check_capacity<Logger::capacity(), Logger::max_threads(),
+                                    Logger::message_capacity()>(settings);
+        if (!capacity) {
+            return capacity;
+        }
         logging::Iceoryx2LoggerConfig config{};
         config.app_id = effective_id(identity);
-        config.initial_level = settings.options.initial_log_level;
-        config.worker_thread = settings.options.worker_thread;
-        config.worker_poll_interval_us = settings.options.worker_poll_interval_us;
-        config.spam_protection = settings.options.spam_protection;
+        const core::Status applied = logging::apply_to(settings, config);
+        if (!applied) {
+            return applied;
+        }
         out.emplace();
         return out->initialize(config);
     }

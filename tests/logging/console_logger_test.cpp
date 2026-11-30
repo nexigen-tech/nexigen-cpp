@@ -202,6 +202,37 @@ void test_console_write_failure() {
     std::printf("console_write_failure: EPIPE reported, process survived\n");
 }
 
+// --- Uniform settings overload (spec logging/logging-settings "Settings
+// initialization is uniform across loggers").
+
+void test_console_settings_initialize() {
+    Settings settings{};
+    settings.options.initial_log_level = LogLevel::Warning;
+    settings.options.worker_poll_interval_us = 2000U;
+    settings.options.spam_protection.max_messages_per_sec_per_shard = 500U;
+
+    ConsoleLogger<64, 128> logger{};
+    NX_CHECK(logger.initialize(settings).has_value());
+    for (int i = 0; i < 1000 && !logger.writer_started(); ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    NX_CHECK(logger.writer_started());
+    NX_CHECK(logger.level() == LogLevel::Warning);
+    NX_CHECK(logger.quiesce().has_value());
+
+    // Capacity overflow is rejected before the worker starts.
+    Settings too_big = settings;
+    too_big.ring_capacity_set = true;
+    too_big.options.spsc_ring_buffer_capacity = 128U; // > this logger's 64
+    ConsoleLogger<64, 128> rejected{};
+    const Status status = rejected.initialize(too_big);
+    NX_CHECK(!status.has_value());
+    NX_CHECK(status.error() == ErrorCode::InvalidArgument);
+    NX_CHECK(!rejected.writer_started());
+
+    std::printf("console_settings: uniform settings overload and capacity rejection verified\n");
+}
+
 // --- JSON formatter suite (task 5.4 / spec logging/file-logger schema).
 
 } // namespace
@@ -209,4 +240,5 @@ void test_console_write_failure() {
 void suite_console() {
     run_suite("console", test_console);
     run_suite("console_write_failure", test_console_write_failure);
+    run_suite("console_settings", test_console_settings_initialize);
 }

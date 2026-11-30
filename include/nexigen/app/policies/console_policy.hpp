@@ -31,23 +31,23 @@ struct ConsolePolicy {
 
     /// @brief Construct and initialize the console logger.
     ///
-    /// @param out Optional storage filled on success.
-    /// @param settings Logging settings applied to `ConsoleLoggerConfig`.
-    ///        The identity parameter is intentionally unnamed: console frames
-    ///        carry no run identity.
-    /// @return Success, or the configuration/initialization failure.
+    /// Delegates to `Logger::initialize(settings)`, which runs the compile-time
+    /// capacity check before mapping the settings and starting the writer.
     ///
-    /// @note Spec `app/policies`, requirement "Stateless infrastructure policy".
+    /// @param out Optional storage filled on success.
+    /// @param settings Logging settings applied through the uniform settings
+    ///        overload. The identity parameter is intentionally unnamed: console
+    ///        frames carry no run identity.
+    /// @return Success, or `InvalidArgument` for excess capacities/configuration
+    ///         before the worker starts, otherwise the initialization failure.
+    ///
+    /// @note Spec `app/policies`, requirement "Logger policies check compile-time
+    ///       capacities".
     static core::Status emplace_logger(std::optional<Logger>& out,
                                        const logging::Settings& settings,
                                        const TelemetryIdentity& /*identity*/) noexcept {
-        logging::ConsoleLoggerConfig config{};
-        const core::Status applied = logging::apply_to(settings, config);
-        if (!applied) {
-            return applied;
-        }
         out.emplace();
-        return out->initialize(config);
+        return out->initialize(settings);
     }
 
     /// @brief Construct the stateless console metric sink.

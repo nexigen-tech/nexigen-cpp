@@ -641,6 +641,44 @@ void test_file_logger_time_base_source() {
 
 /// FileLogger cold path: validation, schema, write failure, throttling,
 /// rotation/affinity and the allocation-free soak (spec logging/file-logger).
+/// (k) uniform settings overload (spec logging/logging-settings "Settings
+/// initialization is uniform across loggers").
+void test_file_logger_settings_initialize() {
+    static_cast<void>(::mkdir(file_logger_base(), 0755)); // EEXIST tolerated
+    const std::string dir = std::string(file_logger_base()) + "/settings";
+    static_cast<void>(::mkdir(dir.c_str(), 0755)); // EEXIST tolerated
+    nexigen::tests::install_test_time_base();
+
+    Settings settings{};
+    settings.options.log_root_directory = dir;
+    settings.options.initial_log_level = LogLevel::Warning;
+    settings.options.worker_poll_interval_us = 2000U;
+    settings.options.spam_protection.max_messages_per_sec_per_shard = 500U;
+
+    static FileLogger<64, 128> logger{};
+    NX_CHECK(logger.initialize(settings).has_value());
+    wait_writer(logger);
+    NX_CHECK(logger.level() == LogLevel::Warning);
+    // Emit from a fresh thread: the per-thread shard-pool cache is bounded and
+    // this suite already ran several file loggers on the main thread.
+    std::thread producer([logger_ptr = &logger] { logger_ptr->warning("settings line"); });
+    producer.join();
+    NX_CHECK(logger.flush().has_value());
+    NX_CHECK(logger.quiesce().has_value());
+
+    // Capacity overflow is rejected before the worker starts.
+    Settings too_big = settings;
+    too_big.ring_capacity_set = true;
+    too_big.options.spsc_ring_buffer_capacity = 128U; // > this logger's 64
+    static FileLogger<64, 128> rejected{};
+    const Status status = rejected.initialize(too_big);
+    NX_CHECK(!status.has_value());
+    NX_CHECK(status.error() == ErrorCode::InvalidArgument);
+    NX_CHECK(!rejected.writer_started());
+
+    std::printf("file_settings: uniform settings overload and capacity rejection verified\n");
+}
+
 void test_file_logger() {
     test_file_logger_validation();
     test_file_logger_happy_path();
@@ -652,6 +690,7 @@ void test_file_logger() {
     test_file_logger_rotation();
     test_file_logger_soak();
     test_file_logger_time_base_source();
+    test_file_logger_settings_initialize();
 }
 } // namespace
 

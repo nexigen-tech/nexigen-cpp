@@ -43,12 +43,16 @@
 // across all members, outside the never-block guarantee of record methods.
 //
 // DROP SEMANTICS (record methods return void): each member counts its own
-// drops in its own dropped() snapshot (reachable via get<>()); the composite
-// adds no per-call reporting surface of its own — the old last-failure
-// fold disappears together with the Status return type.
+// drops in its own dropped() snapshot. The composite additionally folds every
+// member's cumulative snapshot and pending count into aggregate dropped() and
+// pending() diagnostics when every member provides them; get<>() remains the
+// way to inspect an individual member's pending cells. The record methods add
+// no per-call reporting surface of their own — the old last-failure fold
+// disappears together with the Status return type.
 #pragma once
 
 #include <cstddef>
+#include <concepts>
 #include <string>
 #include <type_traits>
 #include <utility>
@@ -58,6 +62,7 @@
 #include <nexigen/logging/concepts/logger_concept.hpp>
 #include <nexigen/logging/detail/format_param.hpp>
 #include <nexigen/logging/detail/level_control.hpp>
+#include <nexigen/logging/dropped_stats.hpp>
 #include <nexigen/core/log_level.hpp>
 
 namespace nexigen::logging {
@@ -254,6 +259,59 @@ public:
             result = core::sink_pack::combine(result, lg.flush());
         });
         return result;
+    }
+
+    /// @brief Fold every member's cumulative drop snapshot into one total.
+    ///
+    /// Each member is visited in pack order and its `dropped()` accumulated with
+    /// `DroppedStats::operator+=`, so every field (and `total()`) is the sum of
+    /// the members' same field. The empty pack returns an all-zero snapshot and
+    /// `NullLogger` contributes zeros.
+    ///
+    /// The method is constrained: it exists only when every member provides
+    /// `dropped()` with the `(const) noexcept -> DroppedStats` shape. A member
+    /// without that snapshot keeps the rest of the logger surface but makes this
+    /// aggregate unavailable at compile time (a `requires`-expression check is a
+    /// compile-time error, not a runtime zero).
+    ///
+    /// @return Aggregated cumulative drop snapshot across all members.
+    /// @note Cold path only; values are relaxed snapshots and may belong to
+    ///       slightly different instants.
+    /// @note Spec `logging/composite-logger`, requirement "Composite exposes
+    ///       aggregated diagnostics".
+    [[nodiscard]] DroppedStats dropped() const noexcept
+        requires(requires(const Loggers& lg) {
+            { lg.dropped() } noexcept -> std::same_as<DroppedStats>;
+        } && ...)
+    {
+        DroppedStats total{};
+        this->for_each([&total](const auto& lg) noexcept { total += lg.dropped(); });
+        return total;
+    }
+
+    /// @brief Fold every member's pending-record count into one total.
+    ///
+    /// Each member is visited in pack order and its `pending()` added, so the
+    /// result is the number of records still queued across the whole tree. The
+    /// empty pack returns zero and `NullLogger` contributes zero. Use `get<>()`
+    /// when an individual member's pending cells must be inspected.
+    ///
+    /// The method is constrained exactly like `dropped()`: it exists only when
+    /// every member provides `pending()` with the `(const) noexcept ->
+    /// std::size_t` shape; otherwise the aggregate call is a compile-time error.
+    ///
+    /// @return Sum of every member's pending-record count.
+    /// @note Cold path only; relaxed snapshots.
+    /// @note Spec `logging/composite-logger`, requirement "Composite exposes
+    ///       aggregated diagnostics".
+    [[nodiscard]] std::size_t pending() const noexcept
+        requires(requires(const Loggers& lg) {
+            { lg.pending() } noexcept -> std::same_as<std::size_t>;
+        } && ...)
+    {
+        std::size_t total = 0U;
+        this->for_each([&total](const auto& lg) noexcept { total += lg.pending(); });
+        return total;
     }
 
     /// @brief Quiesce every member, keeping the composite object alive.

@@ -289,6 +289,24 @@ void test_logging_settings_apply() {
     settings.options.max_producer_threads = 32U;
     settings.max_threads_set = true;
     NX_CHECK((check_capacity<128, 32, 128>(settings, &diagnostics).has_value()));
+
+    // The documented defaults 128/32/128 are explicit requests here and must
+    // pass for the default console and file instantiations (spec
+    // logging/logger-options, scenario "Default capacities fit the default
+    // logger").
+    Settings defaults{};
+    defaults.ring_capacity_set = true;
+    defaults.options.spsc_ring_buffer_capacity = 128U;
+    defaults.max_threads_set = true;
+    defaults.options.max_producer_threads = 32U;
+    defaults.message_capacity_set = true;
+    defaults.options.message_capacity = 128U;
+    NX_CHECK((check_capacity<ConsoleLogger<>::capacity(), ConsoleLogger<>::max_threads(),
+                             ConsoleLogger<>::message_capacity()>(defaults)
+                  .has_value()));
+    NX_CHECK((check_capacity<FileLogger<>::capacity(), FileLogger<>::max_threads(),
+                             FileLogger<>::message_capacity()>(defaults)
+                  .has_value()));
 }
 
 void test_logging_settings_full_coverage() {
@@ -382,8 +400,8 @@ void test_logging_settings_malformed_startup() {
         NX_CHECK(!out.ring_capacity_set && !out.max_threads_set && !out.message_capacity_set);
         NX_CHECK(out.diagnostics.size() == 3U);
         NX_CHECK((check_capacity<128, 32, 128>(out).has_value()));
-        NX_CHECK(out.options.spsc_ring_buffer_capacity == 65536U);
-        NX_CHECK(out.options.max_producer_threads == 64U);
+        NX_CHECK(out.options.spsc_ring_buffer_capacity == 128U);
+        NX_CHECK(out.options.max_producer_threads == 32U);
         NX_CHECK(out.options.message_capacity == 128U);
 
         // Re-initialization after quiescence is allowed and still accepts the
