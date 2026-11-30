@@ -8,7 +8,9 @@ Provides the persistent sink: an asynchronous wait-free file logger that emits s
 
 ### Requirement: Asynchronous wait-free JSON-lines file output
 
-`FileLogger` SHALL accept records through the shared hot-path pipeline (an array of per-thread `SpscRingBuffer` shards of `LogRecord` plus a background writer thread that renders deferred formats), SHALL satisfy `concepts::Logger`, and SHALL append each drained record as one line of JSON to a log file under a configured directory. Ring storage, path buffers, and formatting scratch space are fully allocated at construction/initialization.
+`FileLogger` SHALL accept records through the shared hot-path pipeline (an array of per-thread `SpscRingBuffer` shards of `LogRecord` plus a background writer thread that renders deferred formats), SHALL satisfy `concepts::Logger`, and SHALL append each drained record as one line of JSON to a log file under a configured directory. Ring storage, path buffers, formatting scratch and the batch buffer are fully allocated at construction/initialization.
+
+The writer MAY combine multiple complete newline-terminated lines into one write attempt; it SHALL drain the pending batch on the batch-end hook, when the buffer fills, before hour/size rotation, and on `flush()`/`stop()`. A line SHALL never be split across a batch boundary or written partially.
 
 #### Scenario: Accepted records land in the file
 
@@ -19,6 +21,11 @@ Provides the persistent sink: an asynchronous wait-free file logger that emits s
 
 - **WHEN** the writer thread is stalled mid-`write` or mid-rotation while producers keep logging
 - **THEN** producer calls still complete in bounded time (drops counted, not returned) and never block, spin, yield, sleep, or lock
+
+#### Scenario: Batched write keeps every line complete
+
+- **WHEN** several records are appended to one batch before a write
+- **THEN** every line remains a complete JSON object ending in a newline, and the batch contains no partial line
 
 ### Requirement: Background writer CPU core affinity
 
@@ -224,12 +231,17 @@ A record whose complete line cannot be represented in the fixed scratch SHALL be
 
 ### Requirement: Flush synchronizes the file
 
-`FileLogger::flush()` SHALL request the writer to drain the ring and `fsync` the active descriptor, waiting for completion before returning OK or an error status; as a control-plane call it sits outside the never-block guarantee that binds `log` and the convenience methods. A line skipped for scratch overflow, or a failed period-open or size-segment open since the previous `flush()`, SHALL make this `flush()` return `ErrorCode::SystemError`; that report SHALL clear the pending failure for the next call.
+`FileLogger::flush()` SHALL request the writer to drain the ring, flush any pending batch, and `fsync` the active descriptor, waiting for completion before returning OK or an error status; as a control-plane call it sits outside the never-block guarantee that binds `log` and the convenience methods. A line skipped for scratch overflow, or a failed period-open or size-segment open since the previous `flush()`, SHALL make this `flush()` return `ErrorCode::SystemError`; that report SHALL clear the pending failure for the next call.
 
 #### Scenario: Flushed data is durable
 
 - **WHEN** records are enqueued and `flush()` returns OK
 - **THEN** all previously accepted records are written to the file and synced
+
+#### Scenario: Flush drains the pending batch
+
+- **WHEN** records are still in the batch buffer when `flush()` is called
+- **THEN** the batch is written and `fsync`ed before the call returns
 
 #### Scenario: Flush surfaces write failure
 

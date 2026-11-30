@@ -231,6 +231,10 @@ preceding flush SHALL be remembered; the next `flush()` SHALL return that error 
 worker SHALL keep draining subsequent records after an event failure. If the subsequent
 `Sink::flush()` also fails, the earlier event failure wins.
 
+A sink MAY additionally expose `on_batch_end() noexcept`; the worker SHALL invoke it after every
+non-empty bounded batch and after the shutdown drain. Sinks without the hook and the record
+surface are unchanged.
+
 #### Scenario: Sink is checked at compile time
 
 - **WHEN** a logger is instantiated with a consumer sink
@@ -263,6 +267,11 @@ worker SHALL keep draining subsequent records after an event failure. If the sub
 - **WHEN** a flush reports an event failure and the sink accepts later records without a new
   failure
 - **THEN** the next flush returns OK, and the later records were still delivered to the sink
+
+#### Scenario: Batch-aware sink receives the batch boundary
+
+- **WHEN** a sink exposes `on_batch_end()` and the worker drains a non-empty bounded batch
+- **THEN** the hook is called once after the batch, and again after the final shutdown drain
 
 ### Requirement: Meter counters for accepted and dropped records
 
