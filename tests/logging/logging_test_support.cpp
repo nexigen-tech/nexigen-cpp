@@ -5,9 +5,12 @@
 namespace {
 // Allocation detector (design D18): the C++ free store is re-backed by a
 // fixed static bump arena; any operator new anywhere in the process bumps
-// g_alloc_used. 1 MiB covers std::jthread stop-state bookkeeping across every
-// logger the suite constructs; hot-path code must leave both counters flat.
-alignas(16) unsigned char g_arena[1 << 20]{};
+// g_alloc_used. 2 MiB covers std::jthread stop-state bookkeeping and the
+// ifstream buffers across every logger lifetime the suite constructs,
+// including initialize-after-quiescence restarts and the extra default-console
+// logger in the malformed-capacity settings test; hot-path code must leave both
+// counters flat.
+alignas(16) unsigned char g_arena[2 << 20]{};
 } // namespace
 
 std::size_t g_alloc_used = 0;

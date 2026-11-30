@@ -110,6 +110,7 @@ public:
     /// @return OK once the writer is running; `ErrorCode::InvalidArgument` for an
     ///         out-of-bounds path/name, a zero throttle window with throttling
     ///         enabled or a custom rotation with a zero period;
+    ///         `ErrorCode::Conflict` when the consumer is already running;
     ///         `ErrorCode::SystemError` when clock calibration or thread start
     ///         fails (a `Required` thread attribute rejection also rolls the
     ///         worker back). Never inspect it via `.value()`.
@@ -119,6 +120,9 @@ public:
     ///       the poll ceiling".
     [[nodiscard]] core::Status initialize(const FileLoggerConfig& cfg,
                                           M* meter = nullptr) noexcept {
+        if (const core::Status idle = this->ensure_not_running(); !idle) {
+            return idle;
+        }
         if (const core::Status bound = this->bind_meter(meter); !bound) {
             return bound;
         }

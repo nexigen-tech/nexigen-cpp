@@ -117,6 +117,11 @@ void sanitize_unsigned_field(const nlohmann::json& document, core::SettingsSourc
     }
 }
 
+/// @brief Validate one positive u32 field and track an accepted presence.
+///
+/// `set_flag` is set only when the value is present and parses in range; a
+/// rejected value records a diagnostic and leaves the flag unchanged, so the
+/// default value never becomes an explicit capacity request.
 void sanitize_positive_u32_field(const nlohmann::json& document, core::SettingsSource source,
                                  const char* key, bool& set_flag, const char* error_message,
                                  Settings& settings, nlohmann::json& clean) {
@@ -124,10 +129,10 @@ void sanitize_positive_u32_field(const nlohmann::json& document, core::SettingsS
     if (it == document.end()) {
         return;
     }
-    set_flag = true;
     std::uint64_t value = 0;
     if (unsigned_value(*it, value) && value > 0ULL && value <= 0xFFFFFFFFULL) {
         clean[key] = static_cast<std::uint32_t>(value);
+        set_flag = true; // accepted value only; a rejected one is not an explicit request
     } else {
         add_diagnostic(settings, source, key, error_message);
     }
@@ -164,6 +169,11 @@ void sanitize_flush_cpu_affinity_field(const nlohmann::json& document, core::Set
     }
 }
 
+/// @brief Validate a canonical worker spec before touching the presence flags.
+///
+/// The spec is parsed into a local first; only a fully accepted object sets
+/// `worker_thread_set` (and `worker_cpus_set` when it names `cpus`). A malformed
+/// spec is diagnosed and leaves every flag and the merged worker unchanged.
 void sanitize_worker_thread_field(const nlohmann::json& document, core::SettingsSource source,
                                   Settings& settings, nlohmann::json& clean) {
     const char* key = "worker_thread";
@@ -171,13 +181,13 @@ void sanitize_worker_thread_field(const nlohmann::json& document, core::Settings
     if (it == document.end()) {
         return;
     }
-    settings.worker_thread_set = true;
-    if (it->contains("cpus")) {
-        settings.worker_cpus_set = true;
-    }
     core::ThreadSpec worker = settings.options.worker_thread;
     if (core::parse_thread_spec_json(*it, worker)) {
         clean[key] = *it;
+        settings.worker_thread_set = true;
+        if (it->contains("cpus")) {
+            settings.worker_cpus_set = true;
+        }
     } else {
         add_diagnostic(settings, source, key,
                        "expected valid name/cpus/policy/priority/mode fields");
@@ -413,15 +423,19 @@ void apply_cpu_affinity_env(std::string_view value, Settings& settings) noexcept
     }
 }
 
+/// @brief Validate one positive u32 environment override and track presence.
+///
+/// The flag is set only for an accepted value; a malformed environment variable
+/// records a diagnostic, keeps the previous value and leaves the flag unchanged.
 void apply_positive_u32_env(std::string_view value, const char* field, bool& set_flag,
                             std::uint32_t& target, Settings& settings) noexcept {
     if (value.empty()) {
         return;
     }
-    set_flag = true;
     std::uint32_t parsed = 0;
     if (parse_u32(value, parsed) && parsed > 0U) {
         target = parsed;
+        set_flag = true; // accepted value only; a rejected one is not an explicit request
     } else {
         add_diagnostic(settings, core::SettingsSource::Environment, field,
                        "expected a positive 32-bit integer");

@@ -280,9 +280,10 @@ public:
     /// @param thread_spec Affinity/name/scheduling spec for the worker.
     /// @param sink_args Forwarded to the in-place `Sink` construction.
     /// @return OK once the thread exists; otherwise the thread-spec validation
-    ///         error or the worker start error. Pin and sink start results are
-    ///         published separately in the snapshot cell
-    ///         (`writer_started()`/`writer_start_code()`/`writer_mask()`).
+    ///         error, `ErrorCode::Conflict` when a consumer is already running
+    ///         (a live sink is never replaced), or the worker start error. Pin
+    ///         and sink start results are published separately in the snapshot
+    ///         cell (`writer_started()`/`writer_start_code()`/`writer_mask()`).
     /// @note Spec `logging/file-logger`, requirement "Background writer CPU core
     ///       affinity"; a failed worker start resets the sink so no half-built
     ///       object survives.
@@ -293,6 +294,11 @@ public:
         const core::Status valid = thread_spec.validate();
         if (!valid) {
             return valid;
+        }
+        if (worker_.joinable()) {
+            // Defense in depth: never replace a live sink under a running
+            // worker, even if a caller bypasses the logger-level guard.
+            return std::unexpected(core::ErrorCode::Conflict);
         }
         producer_ = &producer;
         sink_.emplace(std::forward<Args>(sink_args)...);

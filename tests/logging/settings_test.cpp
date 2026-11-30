@@ -115,7 +115,7 @@ void test_logging_settings_loader() {
         Settings out{};
         NX_CHECK(load_logging_settings(core::SettingsPath{}, out).has_value());
         NX_CHECK(!out.loaded);
-        NX_CHECK(!out.ring_capacity_set && !out.max_threads_set);
+        NX_CHECK(!out.ring_capacity_set && !out.max_threads_set && !out.message_capacity_set);
         NX_CHECK(out.diagnostics.empty());
         NX_CHECK(out.options.log_root_directory == "./logs");
     }
@@ -229,7 +229,7 @@ void test_logging_settings_loader() {
         Settings out{};
         const Status status = load_logging_settings(core::SettingsPath{}, out);
         NX_CHECK(!status.has_value());
-        NX_CHECK(out.ring_capacity_set); // presence tracked even when rejected
+        NX_CHECK(!out.ring_capacity_set); // a rejected value is not an explicit request
         NX_CHECK(!out.diagnostics.empty());
     }
     ring_env.clear();
@@ -339,6 +339,84 @@ void test_logging_settings_full_coverage() {
     static_cast<void>(std::remove(path.c_str()));
 }
 
+void test_logging_settings_malformed_startup() {
+    EnvGuard ring_env{"NEXIGEN_LOG_RING_CAPACITY"};
+    EnvGuard threads_env{"NEXIGEN_LOG_MAX_PRODUCER_THREADS"};
+    EnvGuard message_env{"NEXIGEN_LOG_MESSAGE_CAPACITY"};
+    ring_env.clear();
+    threads_env.clear();
+    message_env.clear();
+
+    const std::string path = unique_path("settings_malformed_capacity");
+    // One logger covers both malformed-source blocks; re-initialization after
+    // quiescence is allowed, which also keeps the test arena budget bounded.
+    ConsoleLogger<> logger{};
+
+    // 3.1: malformed file capacities are not explicit requests.
+    write_text(path, R"({"spsc_ring_buffer_capacity":"abc",)"
+                     R"("max_producer_threads":0,)"
+                     R"("message_capacity":4294967296})");
+    {
+        Settings out{};
+        const Status status = load_logging_settings(core::SettingsPath{path}, out);
+        NX_CHECK(!status.has_value());
+        NX_CHECK(status.error() == ErrorCode::InvalidArgument);
+        NX_CHECK(!out.ring_capacity_set && !out.max_threads_set && !out.message_capacity_set);
+        NX_CHECK(out.diagnostics.size() == 3U);
+        NX_CHECK((check_capacity<128, 32, 128>(out).has_value()));
+
+        // 3.4: a default console logger still initializes from that merge.
+        NX_CHECK(logger.initialize(out).has_value());
+        NX_CHECK(logger.quiesce().has_value());
+    }
+
+    // 3.2: malformed environment capacities leave every flag false too.
+    ring_env.set("abc");
+    threads_env.set("-3");
+    message_env.set("0");
+    {
+        Settings out{};
+        const Status status = load_logging_settings(core::SettingsPath{}, out);
+        NX_CHECK(!status.has_value());
+        NX_CHECK(status.error() == ErrorCode::InvalidArgument);
+        NX_CHECK(!out.ring_capacity_set && !out.max_threads_set && !out.message_capacity_set);
+        NX_CHECK(out.diagnostics.size() == 3U);
+        NX_CHECK((check_capacity<128, 32, 128>(out).has_value()));
+        NX_CHECK(out.options.spsc_ring_buffer_capacity == 65536U);
+        NX_CHECK(out.options.max_producer_threads == 64U);
+        NX_CHECK(out.options.message_capacity == 128U);
+
+        // Re-initialization after quiescence is allowed and still accepts the
+        // environment merge.
+        NX_CHECK(logger.initialize(out).has_value());
+        NX_CHECK(logger.quiesce().has_value());
+    }
+    ring_env.clear();
+    threads_env.clear();
+    message_env.clear();
+
+    // 3.3: a malformed canonical worker spec leaves both flags false and does
+    // not touch the console placement.
+    write_text(path, R"({"worker_thread":{"policy":"bogus","cpus":[1,3]}})");
+    {
+        Settings out{};
+        const Status status = load_logging_settings(core::SettingsPath{path}, out);
+        NX_CHECK(!status.has_value());
+        NX_CHECK(status.error() == ErrorCode::InvalidArgument);
+        NX_CHECK(!out.worker_thread_set && !out.worker_cpus_set);
+        NX_CHECK(out.diagnostics.size() == 1U);
+        NX_CHECK(out.diagnostics[0].field == "worker_thread");
+
+        ConsoleLoggerConfig cfg{};
+        cfg.worker_thread.set_cpus(core::CpuSet::from_core_mask(1ULL << 5U));
+        NX_CHECK(apply_to(out, cfg).has_value());
+        NX_CHECK(cfg.worker_thread.cpus().contains(5U)); // previous placement kept
+        NX_CHECK(cfg.worker_thread.cpus().count() == 1U);
+    }
+
+    static_cast<void>(std::remove(path.c_str()));
+}
+
 } // namespace
 
 void suite_settings_vocabulary() {
@@ -352,4 +430,7 @@ void suite_logging_settings_apply() {
 }
 void suite_settings_full_coverage() {
     run_suite("settings_full_coverage", test_logging_settings_full_coverage);
+}
+void suite_settings_malformed_startup() {
+    run_suite("settings_malformed_startup", test_logging_settings_malformed_startup);
 }

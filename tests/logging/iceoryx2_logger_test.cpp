@@ -661,6 +661,30 @@ void test_zero_subscriber() {
     NX_CHECK(std::format("{}", logger) == text);
 }
 
+// --- Repeated initialization is rejected without touching the live node/sink ---
+void test_repeated_initialize() {
+    const std::string service = unique_service("Nexigen/Test/LogRepeat");
+    logging::Iceoryx2Logger<> logger;
+    logging::Iceoryx2LoggerConfig cfg;
+    cfg.service_name = service;
+    cfg.app_id = nexigen::core::AppId::from_literal("RPT");
+    NX_CHECK(logger.initialize(cfg).has_value());
+    wait_writer_started(logger);
+    NX_CHECK(logger.writer_started());
+
+    const core::Status second = logger.initialize(cfg);
+    NX_CHECK(!second.has_value());
+    if (!second.has_value()) {
+        NX_CHECK(second.error() == core::ErrorCode::Conflict);
+    }
+
+    // The original worker and transport survive; the logger still flushes.
+    NX_CHECK(logger.writer_started());
+    logger.info("after repeated init");
+    NX_CHECK(logger.flush().has_value());
+    NX_CHECK(logger.quiesce().has_value());
+}
+
 } // namespace
 
 /// @brief Minimal meter fixture for the per-sink anti-spam test.
@@ -756,6 +780,7 @@ int main() {
     run_suite("roundtrip", test_roundtrip);
     run_suite("drop_semantics", test_drop_semantics);
     run_suite("zero_subscriber", test_zero_subscriber);
+    run_suite("repeated_init", test_repeated_initialize);
     run_suite("anti_spam", test_anti_spam_policy);
     run_suite("core_parity", test_core_parity);
     std::printf("TOTAL %d checks, %d failed\n", g_checks, g_failures);

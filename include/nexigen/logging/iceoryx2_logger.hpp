@@ -115,13 +115,17 @@ public:
     /// @return OK once the worker is running; `ErrorCode::InvalidArgument` for an
     ///         empty/oversized service name, a bad application id, zero
     ///         subscriber/history limits, an incoherent throttle policy or an
-    ///         invalid worker spec; `ErrorCode::SystemError` when node creation,
-    ///         clock calibration or thread start fails. Never inspect it via
-    ///         `.value()`.
+    ///         invalid worker spec; `ErrorCode::Conflict` when the consumer is
+    ///         already running (checked before node creation);
+    ///         `ErrorCode::SystemError` when node creation, clock calibration or
+    ///         thread start fails. Never inspect it via `.value()`.
     /// @note Spec `logging/iceoryx2-logger`, requirement "Iceoryx2 logger
     ///       configuration", scenario "Invalid config is rejected".
     [[nodiscard]] core::Status initialize(const Iceoryx2LoggerConfig& cfg,
                                           M* meter = nullptr) noexcept {
+        if (const core::Status idle = this->ensure_not_running(); !idle) {
+            return idle;
+        }
         if (const core::Status bound = this->bind_meter(meter); !bound) {
             return bound;
         }

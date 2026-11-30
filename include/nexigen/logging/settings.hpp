@@ -48,25 +48,38 @@ struct Settings {
     LoggerOptions options{};
     /// @brief Whether the settings file existed and was read.
     bool loaded{false};
-    /// @brief Whether `options.spsc_ring_buffer_capacity` was set explicitly.
+    /// @brief Whether `options.spsc_ring_buffer_capacity` was explicitly set
+    ///        and accepted.
     ///
-    /// Only explicitly present values participate in the compile-time capacity
-    /// check, so `LoggerOptions` defaults cannot reject a logger whose template
-    /// limits are smaller.
+    /// Only values present in a source and successfully parsed and range-checked
+    /// set this flag and participate in the compile-time capacity check. A
+    /// malformed value leaves it unchanged, so `LoggerOptions` defaults cannot
+    /// reject a logger whose template limits are smaller.
     bool ring_capacity_set{false};
-    /// @brief Whether `options.max_producer_threads` was set explicitly.
+    /// @brief Whether `options.max_producer_threads` was explicitly set and
+    ///        accepted.
+    ///
+    /// A rejected value leaves the flag unchanged, exactly like a malformed
+    /// capacity request.
     bool max_threads_set{false};
-    /// @brief Whether `options.message_capacity` was set explicitly.
+    /// @brief Whether `options.message_capacity` was explicitly set and
+    ///        accepted.
+    ///
+    /// A rejected value leaves the flag unchanged, exactly like a malformed
+    /// capacity request.
     bool message_capacity_set{false};
-    /// @brief Whether a canonical `worker_thread` spec was configured.
+    /// @brief Whether a canonical `worker_thread` spec was configured and
+    ///        parsed successfully.
     ///
     /// Console consumes canonical attributes but never inherits the legacy
-    /// file-only affinity list.
+    /// file-only affinity list. A malformed spec leaves this flag unchanged
+    /// instead of applying a partial worker.
     bool worker_thread_set{false};
-    /// @brief Whether canonical worker CPUs were configured explicitly.
+    /// @brief Whether canonical worker CPUs were configured explicitly and the
+    ///        whole worker spec parsed successfully.
     ///
     /// Distinguishes "no CPU constraint" from "canonical CPUs deliberately
-    /// cleared".
+    /// cleared". A malformed spec leaves both worker flags unchanged.
     bool worker_cpus_set{false};
     /// @brief Every non-fatal problem found while loading, in discovery order.
     std::vector<core::SettingsDiagnostic> diagnostics{};

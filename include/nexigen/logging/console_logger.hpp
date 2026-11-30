@@ -109,13 +109,17 @@ public:
     ///        (the default) disables counter creation.
     /// @return OK once the writer is running; `ErrorCode::SystemError` if clock
     ///         calibration or thread start fails, `ErrorCode::InvalidArgument` if
-    ///         the worker thread spec is invalid. The failure is propagated
+    ///         the worker thread spec is invalid, and `ErrorCode::Conflict` when
+    ///         the consumer is already running. The failure is propagated
     ///         unchanged from the first step that rejects; never inspect it via
     ///         `.value()`.
     /// @note Spec `logging/console-logger`, requirement "Asynchronous wait-free
     ///       console output" and requirement "Console writer accepts a thread
     ///       specification".
     [[nodiscard]] core::Status initialize(Config cfg = Config{}, M* meter = nullptr) noexcept {
+        if (const core::Status idle = this->ensure_not_running(); !idle) {
+            return idle;
+        }
         if (const core::Status bound = this->bind_meter(meter); !bound) {
             return bound;
         }

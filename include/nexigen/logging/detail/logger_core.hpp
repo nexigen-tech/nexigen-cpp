@@ -287,6 +287,26 @@ public:
         producer_.emit(core::LogLevel::Fatal, fmt, std::forward<Args>(args)...);
     }
 
+    /// @brief Reject initialization while the consumer thread is running.
+    ///
+    /// Cold-path guard for the concrete `initialize()` methods: a repeated call
+    /// is rejected before any meter binding, producer calibration, transport
+    /// node creation or sink construction, so the running logger stays intact.
+    /// A never-started logger and a logger quiesced through `quiesce()` both have
+    /// a joined worker and are allowed to initialize again.
+    ///
+    /// @return Empty status when the worker is not running; otherwise
+    ///         `ErrorCode::Conflict`.
+    /// @note Spec `logging/logger-quiescence`, requirement "Quiescence is
+    ///       terminal and idempotent", scenario "Initialize while running is
+    ///       rejected".
+    [[nodiscard]] core::Status ensure_not_running() const noexcept {
+        if (worker_.running()) {
+            return std::unexpected(core::ErrorCode::Conflict);
+        }
+        return {};
+    }
+
     /// @brief Control-plane barrier: drain every shard and flush the sink.
     ///
     /// For the console sink the barrier also reports a write failure recorded
@@ -309,6 +329,9 @@ public:
     /// repeated call returns OK without touching the sink.
     ///
     /// @return The flush status, or OK when the worker was never running.
+    /// @note A quiesced logger keeps a joined worker, so `ensure_not_running()`
+    ///       does not block a later `initialize()`; restart after quiescence
+    ///       remains allowed.
     /// @warning Cold path only; blocks until the consumer has drained.
     [[nodiscard]] core::Status quiesce() noexcept {
         if (!worker_.running()) {

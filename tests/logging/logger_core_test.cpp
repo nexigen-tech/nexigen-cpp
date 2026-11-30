@@ -100,6 +100,12 @@ void test_console_core_parity() {
     ConsoleLoggerConfig cfg{};
     cfg.initial_level = LogLevel::Info;
     NX_CHECK(logger.initialize(cfg).has_value());
+
+    // A repeated initialize is rejected without disturbing the running worker.
+    const core::Status second = logger.initialize(cfg);
+    NX_CHECK(!second.has_value());
+    NX_CHECK(second.error() == ErrorCode::Conflict);
+
     exercise_common(logger, 256, 128, "ConsoleLogger(");
 }
 
@@ -112,8 +118,23 @@ void test_file_core_parity() {
     cfg.file_name = "core.jsonl";
     cfg.rotation.kind = RotationSchedule::None;
     NX_CHECK(logger.initialize(cfg).has_value());
+
+    // The rejected second call leaves the live sink in place: the record
+    // written by exercise_common still reaches the original file.
+    const core::Status second = logger.initialize(cfg);
+    NX_CHECK(!second.has_value());
+    NX_CHECK(second.error() == ErrorCode::Conflict);
+
     exercise_common(logger, 256, 128, "FileLogger(");
     NX_CHECK(logger.to_string().find("writer_started=") != std::string::npos);
+
+    char path[640];
+    std::snprintf(path, sizeof path, "%s/core.jsonl", core_base());
+    char content[40096];
+    const std::size_t size = read_whole_file(path, content);
+    NX_CHECK(size != SIZE_MAX);
+    NX_CHECK(std::string_view(content, size).find("logger core parity 7") !=
+             std::string_view::npos);
 }
 
 /// (c) A real meter still binds through the inherited entry point.
