@@ -166,6 +166,8 @@ Each file line SHALL be a single JSON object with exactly this schema and field 
 
 timestamp format `YYYY-MM-DDTHH:MM:SS.nnnnnnnnnZ`; `mono_ns` is the record's canonical `CLOCK_MONOTONIC_RAW` instant; `boot` is the boot token; `<rendered message>` produced by the record's deferred formatting callback on the writer thread into a pre-allocated buffer, without heap allocation.
 
+A record whose complete line cannot be represented in the fixed scratch SHALL be counted and skipped without writing a partial line; the writer SHALL latch the loss and the next `flush()` SHALL report it as `ErrorCode::SystemError`.
+
 #### Scenario: Field order and shape are exact
 
 - **WHEN** a record from `src/app.cpp:42` in `void drive()` at level `Warning`, app `"hil"`, call `warning("bus {}", 3)` is drained
@@ -190,6 +192,11 @@ timestamp format `YYYY-MM-DDTHH:MM:SS.nnnnnnnnnZ`; `mono_ns` is the record's can
 
 - **WHEN** a format string or argument contains Cyrillic UTF-8 text
 - **THEN** the file line round-trips the same UTF-8 bytes inside valid JSON (no loss or corruption)
+
+#### Scenario: Unrepresentable line is skipped and reported
+
+- **WHEN** the escaped line, including the call-site function name, exceeds the fixed scratch
+- **THEN** no partial line is written, the skipped-line count advances, and the next `flush()` returns `ErrorCode::SystemError`
 
 ### Requirement: Nanosecond UTC timestamps via calibrated clocks
 
@@ -217,7 +224,7 @@ timestamp format `YYYY-MM-DDTHH:MM:SS.nnnnnnnnnZ`; `mono_ns` is the record's can
 
 ### Requirement: Flush synchronizes the file
 
-`FileLogger::flush()` SHALL request the writer to drain the ring and `fsync` the active descriptor, waiting for completion before returning OK or an error status; as a control-plane call it sits outside the never-block guarantee that binds `log` and the convenience methods.
+`FileLogger::flush()` SHALL request the writer to drain the ring and `fsync` the active descriptor, waiting for completion before returning OK or an error status; as a control-plane call it sits outside the never-block guarantee that binds `log` and the convenience methods. A line skipped for scratch overflow, or a failed period-open or size-segment open since the previous `flush()`, SHALL make this `flush()` return `ErrorCode::SystemError`; that report SHALL clear the pending failure for the next call.
 
 #### Scenario: Flushed data is durable
 
@@ -228,6 +235,16 @@ timestamp format `YYYY-MM-DDTHH:MM:SS.nnnnnnnnnZ`; `mono_ns` is the record's can
 
 - **WHEN** the underlying file/device fails while draining after `flush()` was requested
 - **THEN** `flush()` returns a failure `Status` carrying `ErrorCode::SystemError`
+
+#### Scenario: Flush surfaces a skipped line
+
+- **WHEN** a record was skipped because its JSON line exceeded the fixed scratch and no later failure occurs
+- **THEN** the next `flush()` returns `ErrorCode::SystemError` and the following flush returns OK
+
+#### Scenario: Flush surfaces a rotation open failure
+
+- **WHEN** a period open or size-segment open fails while the previous descriptor remains usable
+- **THEN** the line is still written to the live descriptor, the failure is latched, and the next `flush()` returns `ErrorCode::SystemError`
 
 ### Requirement: Rotation schedule vocabulary
 
