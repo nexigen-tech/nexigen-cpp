@@ -61,6 +61,14 @@ void test_producer_filter_and_fields() {
     NX_CHECK(prod.pop(out).has_value());
     const std::size_t ru_len = out.render_into(msg, sizeof msg);
     NX_CHECK(std::string_view(msg, ru_len) == "Прямой вызов метода debug. Давление: 0.0025");
+
+    // Real emit path accepts a string literal and a character array as packed
+    // string arguments.
+    char array_arg[] = "array argument";
+    prod.emit(LogLevel::Info, "lit={} arr={}", "literal argument", array_arg);
+    NX_CHECK(prod.pop(out).has_value());
+    const std::size_t la_len = out.render_into(msg, sizeof msg);
+    NX_CHECK(std::string_view(msg, la_len) == "lit=literal argument arr=array argument");
 }
 
 void test_producer_capacity_and_fifo() {
