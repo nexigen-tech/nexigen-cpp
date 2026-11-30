@@ -3,6 +3,7 @@
 #include <array>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -72,6 +73,29 @@ bool contains(std::string_view text, std::string_view needle) {
     return text.find(needle) != std::string_view::npos;
 }
 
+struct EnvGuard {
+    std::string name;
+    bool had{false};
+    std::string saved;
+
+    explicit EnvGuard(const char* variable_name) : name(variable_name) {
+        const char* const value = std::getenv(variable_name);
+        had = value != nullptr;
+        if (had) {
+            saved = value;
+        }
+    }
+    ~EnvGuard() {
+        if (had) {
+            static_cast<void>(::setenv(name.c_str(), saved.c_str(), 1));
+        } else {
+            static_cast<void>(::unsetenv(name.c_str()));
+        }
+    }
+    void set(const char* value) { static_cast<void>(::setenv(name.c_str(), value, 1)); }
+    void clear() { static_cast<void>(::unsetenv(name.c_str())); }
+};
+
 bool cpu_is_set(int cpu, const cpu_set_t& mask) {
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wsign-conversion"
@@ -92,6 +116,32 @@ int first_allowed_cpu() {
         }
     }
     return -1;
+}
+
+template <class Fn> std::string capture_stderr(Fn&& fn) {
+    int pipe_fds[2]{};
+    if (::pipe(pipe_fds) != 0) {
+        return {};
+    }
+    const int saved = ::dup(STDERR_FILENO);
+    if (saved < 0) {
+        ::close(pipe_fds[0]);
+        ::close(pipe_fds[1]);
+        return {};
+    }
+    static_cast<void>(::dup2(pipe_fds[1], STDERR_FILENO));
+    ::close(pipe_fds[1]);
+    fn();
+    static_cast<void>(::dup2(saved, STDERR_FILENO));
+    ::close(saved);
+    std::string out;
+    char buffer[1024];
+    ssize_t count = 0;
+    while ((count = ::read(pipe_fds[0], buffer, sizeof buffer)) > 0) {
+        out.append(buffer, static_cast<std::size_t>(count));
+    }
+    ::close(pipe_fds[0]);
+    return out;
 }
 
 void test_init_level_and_file() {
@@ -164,6 +214,130 @@ void test_settings_loader() {
     remove_tree(directory);
 }
 
+void test_environment_only_settings() {
+    EnvGuard level_env{"NEXIGEN_LOG_LEVEL"};
+    EnvGuard size_env{"NEXIGEN_LOG_MAX_FILE_SIZE_BYTES"};
+    EnvGuard affinity_env{"NEXIGEN_LOG_CPU_AFFINITY"};
+    level_env.clear();
+    size_env.clear();
+    affinity_env.clear();
+
+    const int cpu = first_allowed_cpu();
+    NX_CHECK(cpu >= 0);
+    if (cpu < 0) {
+        return;
+    }
+    const std::string affinity = std::to_string(cpu);
+    level_env.set("debug");
+    size_env.set("8192");
+    affinity_env.set(affinity.c_str());
+
+    logging::Settings settings{};
+    NX_CHECK(exec::load_execution_manager_logging_settings("", settings).has_value());
+    NX_CHECK(!settings.loaded);
+    NX_CHECK(settings.options.initial_log_level == core::LogLevel::Debug);
+    NX_CHECK(settings.options.max_file_size_bytes == 8192ULL);
+    NX_CHECK(settings.max_file_size_set);
+    NX_CHECK(settings.options.worker_thread.cpus().contains(static_cast<std::uint32_t>(cpu)));
+
+    level_env.clear();
+    size_env.clear();
+    affinity_env.clear();
+}
+
+void test_config_mapper() {
+    const int cpu = first_allowed_cpu();
+    NX_CHECK(cpu >= 0);
+    if (cpu < 0) {
+        return;
+    }
+
+    logging::Settings settings{};
+    settings.loaded = true;
+    settings.max_file_size_set = true;
+    settings.options.initial_log_level = core::LogLevel::Warning;
+    settings.options.max_file_size_bytes = 4096ULL;
+    settings.options.worker_poll_interval_us = 2500U;
+    settings.options.worker_thread.set_cpus(
+        core::CpuSet::from_core_mask(1ULL << static_cast<std::uint32_t>(cpu)));
+    settings.options.spam_protection.max_messages_per_sec_per_shard = 25U;
+    settings.options.spam_protection.enable_repeat_suppression = true;
+    settings.options.spam_protection.bypass_min_level = core::LogLevel::Error;
+
+    core::ThreadSpec resolved{};
+    resolved.set_cpus(core::CpuSet::from_core_mask(1ULL << static_cast<std::uint32_t>(cpu)));
+    NX_CHECK(resolved.set_name("em-logger").has_value());
+
+    logging::FileLoggerConfig config{};
+    NX_CHECK(exec::make_execution_manager_logger_config(settings, "/tmp/opencode/em-config",
+                                                        "suite-em", core::LogLevel::Debug, resolved,
+                                                        config)
+                 .has_value());
+    NX_CHECK(config.app_name == "suite-em");
+    NX_CHECK(config.base_dir == "/tmp/opencode/em-config");
+    NX_CHECK(config.file_name == "execution_manager.jsonl");
+    NX_CHECK(config.rotation.kind == logging::RotationSchedule::None);
+    NX_CHECK(config.initial_level == core::LogLevel::Debug);
+    NX_CHECK(config.worker_thread.name() == "em-logger");
+    NX_CHECK(config.worker_thread.cpus().count() == 1U);
+    NX_CHECK(config.worker_poll_interval_us == 2500U);
+    NX_CHECK(config.spam_protection.max_messages_per_sec_per_shard == 25U);
+    NX_CHECK(config.spam_protection.enable_repeat_suppression);
+    NX_CHECK(config.spam_protection.bypass_min_level == core::LogLevel::Error);
+    NX_CHECK(config.max_file_size_bytes == 4096ULL);
+    NX_CHECK(!config.throttle.enabled);
+
+    // An absent presence flag keeps the execution_manager unlimited default.
+    logging::Settings absent = settings;
+    absent.max_file_size_set = false;
+    NX_CHECK(exec::make_execution_manager_logger_config(absent, "/tmp/opencode/em-config", "",
+                                                        core::LogLevel::Info, resolved, config)
+                 .has_value());
+    NX_CHECK(config.max_file_size_bytes == 0ULL);
+    NX_CHECK(config.app_name == "nexigen-exec");
+
+    // An explicit zero is applied as unlimited through its presence flag.
+    logging::Settings zero = settings;
+    zero.max_file_size_set = true;
+    zero.options.max_file_size_bytes = 0ULL;
+    NX_CHECK(exec::make_execution_manager_logger_config(zero, "/tmp/opencode/em-config", "suite-em",
+                                                        core::LogLevel::Info, resolved, config)
+                 .has_value());
+    NX_CHECK(config.max_file_size_bytes == 0ULL);
+}
+
+void test_settings_diagnostic_warnings() {
+    exec::shutdown_execution_manager_logging();
+
+    logging::Settings settings{};
+    settings.diagnostics.push_back(core::SettingsDiagnostic{
+        core::SettingsSource::Local, "max_file_size_bytes", "expected a non-negative integer"});
+    settings.diagnostics.push_back(core::SettingsDiagnostic{
+        core::SettingsSource::Environment, "initial_log_level", "expected a known log level"});
+    const core::Status failed = std::unexpected(core::ErrorCode::InvalidArgument);
+
+    const std::string text =
+        capture_stderr([&] { exec::warn_logging_settings_diagnostics(settings, failed); });
+    NX_CHECK(contains(text, "event=logging_settings_invalid"));
+    NX_CHECK(contains(text, "source=local"));
+    NX_CHECK(contains(text, "field=max_file_size_bytes"));
+    NX_CHECK(contains(text, "source=environment"));
+    NX_CHECK(contains(text, "field=initial_log_level"));
+    NX_CHECK(contains(text, "expected a known log level"));
+
+    // A failure with no diagnostics still emits one fallback warning.
+    logging::Settings empty{};
+    const std::string fallback =
+        capture_stderr([&] { exec::warn_logging_settings_diagnostics(empty, failed); });
+    NX_CHECK(contains(fallback, "event=logging_settings_invalid"));
+    NX_CHECK(contains(fallback, "detail=using best-effort settings"));
+
+    // A successful load is silent.
+    const std::string quiet =
+        capture_stderr([&] { exec::warn_logging_settings_diagnostics(settings, core::Status{}); });
+    NX_CHECK(quiet.empty());
+}
+
 void test_fallback_directory() {
     exec::shutdown_execution_manager_logging();
     const std::string directory = unique_dir("fallback");
@@ -211,6 +385,14 @@ void test_affinity_and_logger_mask() {
     logger_thread.set_cpus(core::CpuSet::from_core_mask(1ULL << core));
     NX_CHECK(exec::init_execution_manager_logging(directory, settings, core::LogLevel::Info,
                                                   logger_thread)
+                 .has_value());
+    NX_CHECK(exec::execution_manager_logging_writer_mask() == (1ULL << core));
+    exec::shutdown_execution_manager_logging();
+
+    // A settings-only worker spec applies even when no file was loaded.
+    logging::Settings settings_only{};
+    settings_only.options.worker_thread.set_cpus(core::CpuSet::from_core_mask(1ULL << core));
+    NX_CHECK(exec::init_execution_manager_logging(directory, settings_only, core::LogLevel::Info)
                  .has_value());
     NX_CHECK(exec::execution_manager_logging_writer_mask() == (1ULL << core));
     exec::shutdown_execution_manager_logging();
@@ -342,6 +524,9 @@ int main() {
     run_suite("init_level_file", test_init_level_and_file);
     run_suite("reinit", test_reinit);
     run_suite("settings_loader", test_settings_loader);
+    run_suite("environment_only", test_environment_only_settings);
+    run_suite("config_mapper", test_config_mapper);
+    run_suite("diagnostic_warnings", test_settings_diagnostic_warnings);
     run_suite("fallback_directory", test_fallback_directory);
     run_suite("affinity_logger_mask", test_affinity_and_logger_mask);
     run_suite("state_write_warning", test_state_write_warning);

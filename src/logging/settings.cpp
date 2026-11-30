@@ -104,7 +104,7 @@ void sanitize_log_level_field(const nlohmann::json& document, core::SettingsSour
 
 void sanitize_unsigned_field(const nlohmann::json& document, core::SettingsSource source,
                              const char* key, const char* error_message, Settings& settings,
-                             nlohmann::json& clean) {
+                             nlohmann::json& clean, bool* set_flag = nullptr) {
     const auto it = document.find(key);
     if (it == document.end()) {
         return;
@@ -112,6 +112,9 @@ void sanitize_unsigned_field(const nlohmann::json& document, core::SettingsSourc
     std::uint64_t value = 0;
     if (unsigned_value(*it, value)) {
         clean[key] = value;
+        if (set_flag != nullptr) {
+            *set_flag = true; // accepted value only; a rejected one is not an explicit request
+        }
     } else {
         add_diagnostic(settings, source, key, error_message);
     }
@@ -196,8 +199,8 @@ void sanitize_worker_thread_field(const nlohmann::json& document, core::Settings
 
 void sanitize_spam_protection_unsigned_field(const nlohmann::json& parent,
                                              core::SettingsSource source, const char* key,
-                                             std::uint64_t max_value, bool& valid,
-                                             nlohmann::json& spam, Settings& settings) {
+                                             std::uint64_t max_value, nlohmann::json& spam,
+                                             Settings& settings) {
     const auto entry = parent.find(key);
     if (entry == parent.end()) {
         return;
@@ -206,14 +209,13 @@ void sanitize_spam_protection_unsigned_field(const nlohmann::json& parent,
     if (unsigned_value(*entry, value) && value <= max_value) {
         spam[key] = value;
     } else {
-        valid = false;
         add_diagnostic(settings, source, std::string("spam_protection.") + key,
                        "expected a non-negative integer in range");
     }
 }
 
 void sanitize_spam_protection_bool_field(const nlohmann::json& parent, core::SettingsSource source,
-                                         const char* key, bool& valid, nlohmann::json& spam,
+                                         const char* key, nlohmann::json& spam,
                                          Settings& settings) {
     const auto entry = parent.find(key);
     if (entry == parent.end()) {
@@ -222,14 +224,13 @@ void sanitize_spam_protection_bool_field(const nlohmann::json& parent, core::Set
     if (entry->is_boolean()) {
         spam[key] = entry->get<bool>();
     } else {
-        valid = false;
         add_diagnostic(settings, source, std::string("spam_protection.") + key,
                        "expected a boolean");
     }
 }
 
 void sanitize_spam_protection_level_field(const nlohmann::json& parent, core::SettingsSource source,
-                                          bool& valid, nlohmann::json& spam, Settings& settings) {
+                                          nlohmann::json& spam, Settings& settings) {
     const char* key = "bypass_min_level";
     const auto entry = parent.find(key);
     if (entry == parent.end()) {
@@ -240,7 +241,6 @@ void sanitize_spam_protection_level_field(const nlohmann::json& parent, core::Se
     if (text != nullptr && from_string(std::string_view(*text), level)) {
         spam[key] = *text;
     } else {
-        valid = false;
         add_diagnostic(settings, source, std::string("spam_protection.") + key,
                        "expected a known log level name");
     }
@@ -258,17 +258,15 @@ void sanitize_spam_protection_field(const nlohmann::json& document, core::Settin
         return;
     }
     nlohmann::json spam = nlohmann::json::object();
-    bool valid = true;
-    sanitize_spam_protection_bool_field(*it, source, "enable_repeat_suppression", valid, spam,
-                                        settings);
+    sanitize_spam_protection_bool_field(*it, source, "enable_repeat_suppression", spam, settings);
     sanitize_spam_protection_unsigned_field(*it, source, "repeat_suppression_window_ms",
-                                            0xFFFFFFFFULL, valid, spam, settings);
+                                            0xFFFFFFFFULL, spam, settings);
     sanitize_spam_protection_unsigned_field(*it, source, "max_messages_per_sec_per_shard",
-                                            0xFFFFFFFFULL, valid, spam, settings);
-    sanitize_spam_protection_level_field(*it, source, valid, spam, settings);
-    if (valid) {
-        clean[key] = std::move(spam);
-    }
+                                            0xFFFFFFFFULL, spam, settings);
+    sanitize_spam_protection_level_field(*it, source, spam, settings);
+    // Keep the accepted subfields even when a sibling was rejected, so one bad
+    // field never discards a valid quota.
+    clean[key] = std::move(spam);
 }
 
 /// Validate every known field of one document, keep only the valid ones in
@@ -289,7 +287,8 @@ void sanitize_document(const nlohmann::json& document, core::SettingsSource sour
         document, source, "initial_log_level", settings.options.initial_log_level,
         "expected one of verbose/debug/info/warning/error/fatal/off", settings, clean);
     sanitize_unsigned_field(document, source, "max_file_size_bytes",
-                            "expected a non-negative integer", settings, clean);
+                            "expected a non-negative integer", settings, clean,
+                            &settings.max_file_size_set);
     sanitize_positive_u32_field(document, source, "spsc_ring_buffer_capacity",
                                 settings.ring_capacity_set, "expected a positive 32-bit integer",
                                 settings, clean);
@@ -397,13 +396,16 @@ void apply_log_dir_env(std::string_view value, Settings& settings) noexcept {
 }
 
 void apply_u64_env(std::string_view value, const char* field, std::uint64_t& target,
-                   Settings& settings) noexcept {
+                   Settings& settings, bool* set_flag = nullptr) noexcept {
     if (value.empty()) {
         return;
     }
     std::uint64_t parsed = 0;
     if (parse_u64(value, parsed)) {
         target = parsed;
+        if (set_flag != nullptr) {
+            *set_flag = true; // accepted value only; a rejected one is not an explicit request
+        }
     } else {
         add_diagnostic(settings, core::SettingsSource::Environment, field,
                        "expected a non-negative integer");
@@ -462,7 +464,7 @@ void apply_environment(Settings& settings) noexcept {
     apply_log_level_env(env_value("NEXIGEN_LOG_LEVEL"), settings);
     apply_log_dir_env(env_value("NEXIGEN_LOG_DIR"), settings);
     apply_u64_env(env_value("NEXIGEN_LOG_MAX_FILE_SIZE_BYTES"), "max_file_size_bytes",
-                  settings.options.max_file_size_bytes, settings);
+                  settings.options.max_file_size_bytes, settings, &settings.max_file_size_set);
     apply_cpu_affinity_env(env_value("NEXIGEN_LOG_CPU_AFFINITY"), settings);
     apply_positive_u32_env(env_value("NEXIGEN_LOG_RING_CAPACITY"), "spsc_ring_buffer_capacity",
                            settings.ring_capacity_set, settings.options.spsc_ring_buffer_capacity,
@@ -483,6 +485,9 @@ std::string Settings::to_string() const {
         ", ring_capacity_set=" + std::string(ring_capacity_set ? "true" : "false") +
         ", max_threads_set=" + std::string(max_threads_set ? "true" : "false") +
         ", message_capacity_set=" + std::string(message_capacity_set ? "true" : "false") +
+        ", max_file_size_set=" + std::string(max_file_size_set ? "true" : "false") +
+        ", worker_thread_set=" + std::string(worker_thread_set ? "true" : "false") +
+        ", worker_cpus_set=" + std::string(worker_cpus_set ? "true" : "false") +
         ", options=" + options.to_string() + ", diagnostics=[";
     for (std::size_t i = 0; i < diagnostics.size(); ++i) {
         if (i != 0) {
@@ -507,6 +512,9 @@ void to_json(nlohmann::json& j, const Settings& settings) {
                        {"ring_capacity_set", settings.ring_capacity_set},
                        {"max_threads_set", settings.max_threads_set},
                        {"message_capacity_set", settings.message_capacity_set},
+                       {"max_file_size_set", settings.max_file_size_set},
+                       {"worker_thread_set", settings.worker_thread_set},
+                       {"worker_cpus_set", settings.worker_cpus_set},
                        {"options", std::move(options)},
                        {"diagnostics", std::move(diagnostics)}};
 }

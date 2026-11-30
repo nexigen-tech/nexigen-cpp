@@ -68,6 +68,15 @@ struct Settings {
     /// A rejected value leaves the flag unchanged, exactly like a malformed
     /// capacity request.
     bool message_capacity_set{false};
+    /// @brief Whether `options.max_file_size_bytes` was explicitly set and
+    ///        accepted.
+    ///
+    /// Only a value present in a source and successfully parsed sets this flag,
+    /// including an explicit `0` (unlimited). It distinguishes "no source
+    /// supplied a size limit" from the `LoggerOptions` default, so a consumer
+    /// can keep its own unlimited default. A rejected value leaves the flag
+    /// unchanged.
+    bool max_file_size_set{false};
     /// @brief Whether a canonical `worker_thread` spec was configured and
     ///        parsed successfully.
     ///

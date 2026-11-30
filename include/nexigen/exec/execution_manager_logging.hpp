@@ -14,6 +14,7 @@
 #include <nexigen/core/result.hpp>
 #include <nexigen/core/thread_management.hpp>
 #include <nexigen/core/log_level.hpp>
+#include <nexigen/logging/file_logger_config.hpp>
 #include <nexigen/logging/settings.hpp>
 
 namespace nexigen::exec {
@@ -21,19 +22,71 @@ namespace nexigen::exec {
 /// @brief Load `<settings_path>/logging.json` through the logging
 ///        settings pipeline.
 ///
-/// An empty path leaves defaults (no file loaded). A missing file keeps
-/// defaults; an unreadable or invalid file produces a warning and does not
-/// fail the command.
+/// An empty path disables only the file source: the environment overlay still
+/// applies, so `NEXIGEN_LOG_*` values reach the execution_manager without a
+/// settings file. A missing file keeps defaults; an unreadable or invalid file
+/// produces a diagnostic and does not fail the command.
 ///
 /// @param settings_path Absolute suite settings directory or empty.
-/// @param out Receives the normalized settings, including `initial_log_level`,
-///        logger worker affinity, maximum file size, and throttling.
+/// @param out Receives the merged settings, including `initial_log_level`,
+///        logger worker affinity, maximum file size, poll interval and
+///        anti-spam policy.
 /// @return Success or a `core::Status` describing why the file could not be
-///         applied.
-/// @note Spec `exec/logging`, requirement "Global logging settings supply
+///         applied; `out` still carries every valid merged field on failure.
+/// @note Spec `exec/logging`, requirement "Suite logging settings supply
 ///       operational fields".
 [[nodiscard]] core::Status load_execution_manager_logging_settings(std::string_view settings_path,
                                                                    logging::Settings& out) noexcept;
+
+/// @brief Build the execution_manager file-logger config from merged settings.
+///
+/// Copied out of `start_logger` so the mapping is testable without touching
+/// the filesystem. The override order is:
+///
+/// 1. copy `settings` and replace `log_root_directory` with `primary_dir`;
+/// 2. map through the shared `logging::apply_to` (level, worker spec, poll
+///    interval, maximum size and `spam_protection`);
+/// 3. override `app_name` (`execution_manager_name` or `nexigen-exec`),
+///    `base_dir`, `file_name` (`execution_manager.jsonl`),
+///    `rotation.kind = None` and `initial_level`;
+/// 4. override `worker_thread` with the already-resolved execution_manager
+///    spec;
+/// 5. clear `max_file_size_bytes` when `max_file_size_set` is false, so the
+///    execution_manager keeps its unlimited default.
+///
+/// `throttle` is left at its default disabled state: settings supply the
+/// anti-spam policy directly and never synthesize a file throttle.
+///
+/// @param settings Merged logging settings.
+/// @param primary_dir Execution_manager log directory; replaces the settings
+///        root and is owned by the execution_manager.
+/// @param execution_manager_name Application name recorded in every line;
+///        empty selects `nexigen-exec`.
+/// @param level Effective execution_manager level.
+/// @param logger_thread Already-resolved writer thread spec.
+/// @param out Destination config, overwritten in place.
+/// @return Empty `core::Status` on success, or the `apply_to` mapping failure.
+/// @note Spec `exec/logging`, requirement "Suite logging settings supply
+///       operational fields".
+[[nodiscard]] core::Status make_execution_manager_logger_config(
+    const logging::Settings& settings, std::string_view primary_dir,
+    std::string_view execution_manager_name, core::LogLevel level,
+    const core::ThreadSpec& logger_thread, logging::FileLoggerConfig& out) noexcept;
+
+/// @brief Report a logging-settings load failure through the warning channel.
+///
+/// Emits one warning per recorded diagnostic, naming its source, field and
+/// detail, or one fallback warning when the failure carries no diagnostics.
+/// Does nothing when `status` is success. Uses `warn_execution_manager`, so the
+/// warning goes to the execution_manager log when it is active and to standard
+/// error before initialization.
+///
+/// @param settings Merged settings carrying the diagnostics.
+/// @param status Result returned by `load_execution_manager_logging_settings`.
+/// @note Spec `exec/logging`, requirement "Suite logging settings supply
+///       operational fields".
+void warn_logging_settings_diagnostics(const logging::Settings& settings,
+                                       const core::Status& status) noexcept;
 
 /// @brief Initialize the process-local execution_manager logger.
 ///
@@ -46,7 +99,9 @@ namespace nexigen::exec {
 ///
 /// @param primary_dir Preferred log directory, normally
 ///        `<artifacts_path>/<suite_id>`.
-/// @param settings Logging settings supplying size limits and throttling.
+/// @param settings Merged logging settings supplying the level, worker spec,
+///        poll interval, size limit (only when `max_file_size_set`) and
+///        anti-spam policy.
 /// @param level Effective execution_manager level.
 /// @param logger_thread Logger worker placement; empty fields mean no request.
 /// @param execution_manager_name Application name recorded in every line.

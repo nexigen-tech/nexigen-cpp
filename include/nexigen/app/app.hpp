@@ -860,7 +860,8 @@ private:
     ///
     /// @param argc Argument count from `main`.
     /// @param argv Argument vector from `main`.
-    /// @param out Receives the merged settings on success.
+    /// @param out Receives the merged settings on success; diagnostics remain
+    ///        readable on failure.
     /// @return Success, `InvalidArgument` for malformed options, or the settings
     ///         loader failure unchanged.
     ///
@@ -894,6 +895,7 @@ private:
             }
             auto loaded = app::load_app_settings(*parsed, out);
             if (!loaded) {
+                print_settings_diagnostics(out);
                 std::fprintf(stderr, "app: settings failed: %s\n",
                              std::string(core::to_string(loaded.error())).c_str());
                 return loaded;
@@ -912,6 +914,28 @@ private:
             return parsed;
         }
         return {};
+    }
+
+    /// @brief Print every recorded subsystem diagnostic to standard error.
+    ///
+    /// Runs only on a settings-loading failure, before the fail-fast return, so
+    /// the operator sees which field was rejected instead of only the aggregate
+    /// error code. Each diagnostic is printed once in loader order.
+    ///
+    /// @param settings Loaded aggregate carrying the subsystem diagnostics.
+    /// @note Spec `app/runtime`, requirement "App bootstrap loads files or uses
+    ///       defaults".
+    static void print_settings_diagnostics(const app::Settings& settings) noexcept {
+        const auto print = [](const std::vector<core::SettingsDiagnostic>& diagnostics) {
+            for (const core::SettingsDiagnostic& diagnostic : diagnostics) {
+                std::fprintf(stderr, "app: settings diagnostic %s\n",
+                             diagnostic.to_string().c_str());
+            }
+        };
+        print(settings.logging.diagnostics);
+        print(settings.metrics.diagnostics);
+        print(settings.tracing.diagnostics);
+        print(settings.chrono.diagnostics);
     }
 
     /// @brief Apply one identity option value to the parsed options.

@@ -1348,6 +1348,38 @@ void test_suite_edge_paths() {
     remove_tree(log_artifacts);
     remove_tree(log_settings);
 
+    // An invalid field next to a valid one is non-fatal, and the merged level
+    // applies when the manifest omits it: the error level filters the Info start
+    // record while the suite still starts and stops.
+    const std::string mixed_root = unique_dir("suite_mixed_log");
+    const std::string mixed_artifacts = unique_dir("suite_mixed_log_artifacts");
+    const std::string mixed_settings = unique_dir("suite_mixed_settings");
+    std::filesystem::create_directories(mixed_root, error);
+    std::filesystem::create_directories(mixed_settings, error);
+    {
+        std::ofstream output(mixed_settings + "/logging.json", std::ios::binary | std::ios::trunc);
+        output << R"({"initial_log_level":"error","max_file_size_bytes":"oops"})";
+    }
+    exec::SuiteManifest mixed_log = base_manifest(mixed_root, mixed_artifacts);
+    mixed_log.suite_id = "mixed_log";
+    mixed_log.settings_path = mixed_settings;
+    exec::AppSpec mixed_log_app =
+        app_spec("alpha", "1", "/bin/true", exec::ImpactOnAppSuiteOperability::Degrade);
+    mixed_log_app.type = exec::ProcessType::Oneshot;
+    mixed_log.apps.push_back(mixed_log_app);
+    std::string mixed_log_dir;
+    NX_CHECK(exec::start_suite(mixed_log, mixed_log_dir).has_value());
+    if (!mixed_log_dir.empty()) {
+        const std::string mixed_log_path =
+            mixed_artifacts + "/" + mixed_log.suite_id + "/execution_manager.jsonl";
+        NX_CHECK(wait_until([&] { return file_exists(mixed_log_path); }, 5000));
+        NX_CHECK(exec::stop_suite(mixed_log_dir, 1).has_value());
+        NX_CHECK(!contains(read_text(mixed_log_path), "event=suite_started"));
+    }
+    remove_tree(mixed_root);
+    remove_tree(mixed_artifacts);
+    remove_tree(mixed_settings);
+
     // A live supervisor PID is terminated and a forced exit record is written.
     const pid_t live_supervisor = ::fork();
     if (live_supervisor == 0) {
@@ -1834,6 +1866,16 @@ void test_execution_manager_logging_and_affinity() {
     }
     exec::SuiteManifest manifest = base_manifest(root, artifacts);
     manifest.log_level = core::LogLevel::Debug;
+    // The settings file asks for a stricter level; the manifest must win, so
+    // the Info start record is still written at Debug.
+    const std::string settings = unique_dir("execution_manager_log_settings");
+    std::error_code error;
+    std::filesystem::create_directories(settings, error);
+    {
+        std::ofstream output(settings + "/logging.json", std::ios::binary | std::ios::trunc);
+        output << R"({"initial_log_level":"error"})";
+    }
+    manifest.settings_path = settings;
     manifest.execution_manager_control_thread.set_cpus(core::CpuSet::from_core_mask(1ULL << cpu));
     manifest.execution_manager_logger_thread.set_cpus(core::CpuSet::from_core_mask(1ULL << cpu));
     exec::AppSpec spec =
@@ -1846,6 +1888,7 @@ void test_execution_manager_logging_and_affinity() {
     if (!file_exists(suite_dir + "/suite.json")) {
         remove_tree(root);
         remove_tree(artifacts);
+        remove_tree(settings);
         return;
     }
 
@@ -1888,6 +1931,7 @@ void test_execution_manager_logging_and_affinity() {
 
     remove_tree(root);
     remove_tree(artifacts);
+    remove_tree(settings);
 }
 
 void test_required_affinity_failure() {

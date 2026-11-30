@@ -77,18 +77,34 @@ void test_settings_vocabulary() {
         NX_CHECK(std::format("{}", diag) == diag_text);
     }
 
-    // Settings: one loaded flag, JSON and formatter.
+    // Settings: every presence flag, JSON and formatter.
     Settings settings{};
     settings.loaded = true;
     settings.ring_capacity_set = true;
+    settings.max_threads_set = true;
+    settings.message_capacity_set = true;
+    settings.max_file_size_set = true;
+    settings.worker_thread_set = true;
+    settings.worker_cpus_set = true;
     settings.diagnostics.push_back(diag);
     const std::string settings_text = settings.to_string();
     NX_CHECK(settings_text.find("loaded=true") != std::string::npos);
     NX_CHECK(settings_text.find("ring_capacity_set=true") != std::string::npos);
+    NX_CHECK(settings_text.find("max_threads_set=true") != std::string::npos);
+    NX_CHECK(settings_text.find("message_capacity_set=true") != std::string::npos);
+    NX_CHECK(settings_text.find("max_file_size_set=true") != std::string::npos);
+    NX_CHECK(settings_text.find("worker_thread_set=true") != std::string::npos);
+    NX_CHECK(settings_text.find("worker_cpus_set=true") != std::string::npos);
     NX_CHECK(to_string(settings) == settings_text);
     nlohmann::json settings_json;
     to_json(settings_json, settings);
     NX_CHECK(settings_json["loaded"] == true);
+    NX_CHECK(settings_json["ring_capacity_set"] == true);
+    NX_CHECK(settings_json["max_threads_set"] == true);
+    NX_CHECK(settings_json["message_capacity_set"] == true);
+    NX_CHECK(settings_json["max_file_size_set"] == true);
+    NX_CHECK(settings_json["worker_thread_set"] == true);
+    NX_CHECK(settings_json["worker_cpus_set"] == true);
     NX_CHECK(!settings_json.contains("global_loaded"));
     NX_CHECK(settings_json["diagnostics"].size() == 1U);
     NX_CHECK(std::format("{}", settings) == settings_text);
@@ -116,6 +132,7 @@ void test_logging_settings_loader() {
         NX_CHECK(load_logging_settings(core::SettingsPath{}, out).has_value());
         NX_CHECK(!out.loaded);
         NX_CHECK(!out.ring_capacity_set && !out.max_threads_set && !out.message_capacity_set);
+        NX_CHECK(!out.max_file_size_set);
         NX_CHECK(out.diagnostics.empty());
         NX_CHECK(out.options.log_root_directory == "./logs");
     }
@@ -134,11 +151,50 @@ void test_logging_settings_loader() {
         NX_CHECK(out.options.log_root_directory == "/tmp/opencode/logs");
         NX_CHECK(out.options.initial_log_level == LogLevel::Warning);
         NX_CHECK(out.options.max_file_size_bytes == 1234ULL);
+        NX_CHECK(out.max_file_size_set);
         NX_CHECK(out.options.worker_thread.cpus() ==
                  core::CpuSet::from_core_mask((1ULL << 1U) | (1ULL << 3U)));
         NX_CHECK(!out.ring_capacity_set);
         NX_CHECK(out.diagnostics.empty());
     }
+
+    // Environment-only file size sets the presence flag.
+    size_env.set("512");
+    {
+        Settings out{};
+        NX_CHECK(load_logging_settings(core::SettingsPath{}, out).has_value());
+        NX_CHECK(out.options.max_file_size_bytes == 512ULL);
+        NX_CHECK(out.max_file_size_set);
+    }
+    size_env.clear();
+
+    // An explicit zero counts as present and requests unlimited size.
+    write_text(path, R"({"max_file_size_bytes":0})");
+    {
+        Settings out{};
+        NX_CHECK(load_logging_settings(core::SettingsPath{path}, out).has_value());
+        NX_CHECK(out.max_file_size_set);
+        NX_CHECK(out.options.max_file_size_bytes == 0ULL);
+    }
+
+    // A rejected size is not an explicit request; the default survives.
+    write_text(path, R"({"max_file_size_bytes":-1})");
+    {
+        Settings out{};
+        const Status status = load_logging_settings(core::SettingsPath{path}, out);
+        NX_CHECK(!status.has_value());
+        NX_CHECK(status.error() == ErrorCode::InvalidArgument);
+        NX_CHECK(!out.max_file_size_set);
+        NX_CHECK(out.options.max_file_size_bytes == 104857600ULL);
+        NX_CHECK(out.diagnostics.size() == 1U);
+        NX_CHECK(out.diagnostics[0].field == "max_file_size_bytes");
+    }
+
+    // Restore a valid file for the environment-merge block.
+    write_text(path, R"({"log_root_directory":"/tmp/opencode/logs",)"
+                     R"("initial_log_level":"warning",)"
+                     R"("max_file_size_bytes":1234,)"
+                     R"("flush_cpu_affinity":[1,3]})");
 
     // Environment overrides the file field by field.
     level_env.set("debug");
@@ -149,6 +205,7 @@ void test_logging_settings_loader() {
         NX_CHECK(load_logging_settings(core::SettingsPath{path}, out).has_value());
         NX_CHECK(out.options.initial_log_level == LogLevel::Debug);
         NX_CHECK(out.options.max_file_size_bytes == 77ULL);
+        NX_CHECK(out.max_file_size_set);
         NX_CHECK(out.options.log_root_directory == "/tmp/opencode/logs");
         NX_CHECK(out.ring_capacity_set);
     }
@@ -233,6 +290,17 @@ void test_logging_settings_loader() {
         NX_CHECK(!out.diagnostics.empty());
     }
     ring_env.clear();
+
+    size_env.set("abc");
+    {
+        Settings out{};
+        const Status status = load_logging_settings(core::SettingsPath{}, out);
+        NX_CHECK(!status.has_value());
+        NX_CHECK(!out.max_file_size_set); // a rejected value is not an explicit request
+        NX_CHECK(out.options.max_file_size_bytes == 104857600ULL);
+        NX_CHECK(out.diagnostics.size() == 1U);
+    }
+    size_env.clear();
 
     static_cast<void>(std::remove(path.c_str()));
 }
@@ -352,6 +420,20 @@ void test_logging_settings_full_coverage() {
         NX_CHECK(out.options.spam_protection.bypass_min_level == LogLevel::Error);
         NX_CHECK(out.diagnostics.empty());
         NX_CHECK(std::format("{}", out) == out.to_string());
+    }
+
+    // One invalid anti-spam subfield keeps the valid sibling quota.
+    write_text(path, R"({"spam_protection":{"max_messages_per_sec_per_shard":35,)"
+                     R"("bypass_min_level":"chatty"}})");
+    {
+        Settings out{};
+        const Status status = load_logging_settings(core::SettingsPath{path}, out);
+        NX_CHECK(!status.has_value());
+        NX_CHECK(status.error() == ErrorCode::InvalidArgument);
+        NX_CHECK(out.options.spam_protection.max_messages_per_sec_per_shard == 35U);
+        NX_CHECK(out.options.spam_protection.bypass_min_level == LogLevel::Fatal);
+        NX_CHECK(out.diagnostics.size() == 1U);
+        NX_CHECK(out.diagnostics[0].field == "spam_protection.bypass_min_level");
     }
 
     static_cast<void>(std::remove(path.c_str()));

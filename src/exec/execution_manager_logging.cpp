@@ -20,10 +20,9 @@
 
 namespace nexigen::exec {
 
-using detail::nanoseconds_per_second;
-using detail::sleep_ms;
-
 namespace {
+
+using detail::sleep_ms;
 
 using ExecutionManagerFileLogger = logging::FileLogger<64, 256, 4>;
 
@@ -63,9 +62,7 @@ void warn_stderr(std::string_view message) noexcept {
 resolve_logger_thread(const core::ThreadSpec& requested,
                       const logging::Settings& settings) noexcept {
     core::ThreadSpec resolved =
-        has_thread_request(requested)
-            ? requested
-            : (settings.loaded ? settings.options.worker_thread : core::ThreadSpec{});
+        has_thread_request(requested) ? requested : settings.options.worker_thread;
     const core::Status valid = resolved.validate();
     if (!valid) {
         if (resolved.apply_mode() == core::ThreadApplyMode::Required) {
@@ -101,22 +98,11 @@ void stop_logger(LoggingState& current) noexcept {
     }
     auto logger = std::make_unique<ExecutionManagerFileLogger>();
     logging::FileLoggerConfig config{};
-    config.app_name = current.execution_manager_name;
-    config.base_dir = base_dir;
-    config.file_name = "execution_manager.jsonl";
-    config.initial_level = current.level;
-    config.worker_thread = current.logger_thread;
-    config.rotation.kind = logging::RotationSchedule::None;
-    config.max_file_size_bytes =
-        current.settings.loaded ? current.settings.options.max_file_size_bytes : 0;
-    if (current.settings.loaded) {
-        const auto per_second =
-            current.settings.options.spam_protection.max_messages_per_sec_per_shard;
-        if (per_second != 0) {
-            config.throttle.enabled = true;
-            config.throttle.max_records_per_window = per_second;
-            config.throttle.window_ns = nanoseconds_per_second;
-        }
+    const core::Status mapped = make_execution_manager_logger_config(
+        current.settings, base_dir, current.execution_manager_name, current.level,
+        current.logger_thread, config);
+    if (!mapped) {
+        return mapped;
     }
 
     const core::Status initialized = logger->initialize(config);
@@ -139,12 +125,38 @@ void stop_logger(LoggingState& current) noexcept {
 
 core::Status load_execution_manager_logging_settings(std::string_view settings_path,
                                                      logging::Settings& out) noexcept {
-    out = logging::Settings{};
-    if (settings_path.empty()) {
-        return {};
-    }
-    const core::SettingsPath path{std::string(settings_path) + "/logging.json"};
+    // An empty path disables the file source only; the environment overlay
+    // still applies. `load_logging_settings` resets `out` itself.
+    const core::SettingsPath path{
+        settings_path.empty() ? std::string{} : std::string(settings_path) + "/logging.json"};
     return logging::load_logging_settings(path, out);
+}
+
+core::Status make_execution_manager_logger_config(const logging::Settings& settings,
+                                                  std::string_view primary_dir,
+                                                  std::string_view execution_manager_name,
+                                                  core::LogLevel level,
+                                                  const core::ThreadSpec& logger_thread,
+                                                  logging::FileLoggerConfig& out) noexcept {
+    logging::Settings normalized = settings;
+    normalized.options.log_root_directory = std::string(primary_dir);
+
+    const core::Status mapped = logging::apply_to(normalized, out);
+    if (!mapped) {
+        return mapped;
+    }
+
+    out.app_name = execution_manager_name.empty() ? std::string("nexigen-exec")
+                                                  : std::string(execution_manager_name);
+    out.base_dir = std::string(primary_dir);
+    out.file_name = "execution_manager.jsonl";
+    out.rotation.kind = logging::RotationSchedule::None;
+    out.initial_level = level;
+    out.worker_thread = logger_thread;
+    if (!settings.max_file_size_set) {
+        out.max_file_size_bytes = 0; // execution_manager keeps its unlimited default
+    }
+    return {};
 }
 
 core::Status init_execution_manager_logging(std::string_view primary_dir,
@@ -221,6 +233,22 @@ void warn_execution_manager(std::string_view message) noexcept {
         current.logger->log(core::LogLevel::Warning, "{}", message);
     } else {
         warn_stderr(message);
+    }
+}
+
+void warn_logging_settings_diagnostics(const logging::Settings& settings,
+                                       const core::Status& status) noexcept {
+    if (status) {
+        return;
+    }
+    if (settings.diagnostics.empty()) {
+        warn_execution_manager("event=logging_settings_invalid detail=using best-effort settings");
+        return;
+    }
+    for (const core::SettingsDiagnostic& diagnostic : settings.diagnostics) {
+        warn_execution_manager(
+            std::format("event=logging_settings_invalid source={} field={} detail={}",
+                        core::to_string(diagnostic.source), diagnostic.field, diagnostic.message));
     }
 }
 

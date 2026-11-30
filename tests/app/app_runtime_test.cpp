@@ -9,11 +9,14 @@
 #include <chrono>
 #include <csignal>
 #include <cstdint>
+#include <cstring>
 #include <filesystem>
 #include <string>
 #include <string_view>
 #include <thread>
 #include <vector>
+
+#include <unistd.h>
 
 #include <nexigen/app/app.hpp>
 #include <nexigen/app/policies/console_policy.hpp>
@@ -291,6 +294,41 @@ void test_app_settings_directory_path() {
     std::filesystem::remove_all(dir, error);
 }
 
+void test_app_settings_failure_prints_diagnostics() {
+    const std::string dir = "/tmp/opencode/app-runtime-bad-settings-" + std::to_string(::getpid());
+    write_settings_directory(dir, "{}");
+    write_text(dir + "/logging.json", R"({"initial_log_level":"chatty"})");
+
+    int pipe_fds[2]{};
+    NX_CHECK(::pipe(pipe_fds) == 0);
+    const int saved_err = ::dup(STDERR_FILENO);
+    NX_CHECK(saved_err >= 0);
+    NX_CHECK(::dup2(pipe_fds[1], STDERR_FILENO) == STDERR_FILENO);
+    ::close(pipe_fds[1]);
+
+    auto argv = args({"--settings", dir.c_str(), "--app-id", "BADCFG"});
+    auto created = TestApp::create(static_cast<int>(argv.size()), argv.data(), "runtime-bad",
+                                   app::TimeBaseMode::Embedded);
+    NX_CHECK(!created.has_value());
+    if (!created.has_value()) {
+        NX_CHECK(created.error() == core::ErrorCode::InvalidArgument);
+    }
+
+    NX_CHECK(::dup2(saved_err, STDERR_FILENO) == STDERR_FILENO);
+    ::close(saved_err);
+    char buffer[2048]{};
+    const ssize_t n = ::read(pipe_fds[0], buffer, sizeof buffer - 1U);
+    ::close(pipe_fds[0]);
+    NX_CHECK(n > 0);
+    if (n > 0) {
+        NX_CHECK(std::strstr(buffer, "initial_log_level") != nullptr);
+        NX_CHECK(std::strstr(buffer, "settings failed") != nullptr);
+    }
+
+    std::error_code error;
+    std::filesystem::remove_all(dir, error);
+}
+
 void test_app_counter_capacity_gate() {
     const std::string dir = "/tmp/opencode/app-runtime-counter-" + std::to_string(::getpid());
     write_settings_directory(dir, R"({"max_counters":7})");
@@ -468,6 +506,7 @@ void run_app_runtime_suites() {
     run_suite("app_runtime_help", test_app_help_and_short_identity);
     run_suite("app_runtime_sighup", test_app_sighup);
     run_suite("app_runtime_files", test_app_settings_directory_path);
+    run_suite("app_runtime_bad_settings", test_app_settings_failure_prints_diagnostics);
     run_suite("app_runtime_counter_gate", test_app_counter_capacity_gate);
     run_suite("app_runtime_external", test_app_external_base_missing);
     run_suite("app_runtime_single", test_app_second_instance_rejected);
