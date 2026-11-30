@@ -1077,6 +1077,141 @@ void test_shard_pool_lifecycle() {
     }
 }
 
+// --- SPSC relaxed position snapshots (change fix-flush-control-plane, task
+// 1.1): producer/consumer indices advance only on accepted operations and are
+// readable from a third thread without blocking or synchronization.
+void test_ring_positions() {
+    SpscRingBuffer<std::uint64_t, 8> ring{};
+    NX_CHECK(ring.producer_position() == 0U);
+    NX_CHECK(ring.consumer_position() == 0U);
+
+    NX_CHECK(ring.try_push(11U).has_value());
+    NX_CHECK(ring.producer_position() == 1U); // advanced on push
+    NX_CHECK(ring.consumer_position() == 0U);
+
+    std::uint64_t out = 0U;
+    NX_CHECK(ring.try_pop(out).has_value());
+    NX_CHECK(out == 11U);
+    NX_CHECK(ring.consumer_position() == 1U); // advanced on pop
+    NX_CHECK(ring.producer_position() == 1U);
+
+    // A rejected push advances nothing.
+    for (std::uint64_t v = 0U; v < 8U; ++v) {
+        NX_CHECK(ring.try_push(v).has_value());
+    }
+    const std::size_t full_position = ring.producer_position();
+    NX_CHECK(!ring.try_push(99U).has_value());
+    NX_CHECK(ring.producer_position() == full_position);
+    while (ring.try_pop(out)) {}
+
+    // Third thread: snapshots are readable while both endpoints are active.
+    static SpscRingBuffer<std::uint64_t, 8> shared{};
+    constexpr std::uint64_t kCount = 100'000U;
+    std::atomic<bool> stop_reader{false};
+    bool snapshots_ok = true;
+    std::jthread reader([&] {
+        std::size_t last_producer = 0U;
+        std::size_t last_consumer = 0U;
+        while (!stop_reader.load(std::memory_order_relaxed)) {
+            // Consumer head first, then producer tail: reading the tail after
+            // the head keeps `head <= tail` valid even as the producer advances
+            // between the two relaxed loads.
+            const std::size_t c = shared.consumer_position();
+            const std::size_t p = shared.producer_position();
+            if (p < last_producer || c < last_consumer || c > p) {
+                snapshots_ok = false;
+            }
+            last_producer = p;
+            last_consumer = c;
+        }
+    });
+    std::jthread producer([&] {
+        for (std::uint64_t v = 0U; v < kCount; ++v) {
+            while (!shared.try_push(v).has_value()) {}
+        }
+    });
+    std::jthread consumer([&] {
+        std::uint64_t taken = 0U;
+        while (taken < kCount) {
+            std::uint64_t value = 0U;
+            if (shared.try_pop(value).has_value()) {
+                ++taken;
+            }
+        }
+    });
+    producer.join();
+    consumer.join();
+    stop_reader.store(true, std::memory_order_relaxed);
+    reader.join();
+    NX_CHECK(snapshots_ok);
+    NX_CHECK(shared.producer_position() == kCount);
+    NX_CHECK(shared.consumer_position() == kCount);
+    std::printf("ring_positions: push/pop advance, third-thread snapshots monotonic\n");
+}
+
+// --- ShardPool flush targets (change fix-flush-control-plane, task 1.2): the
+// capture freezes accepted positions; `drained_to` ignores records accepted
+// after the snapshot, free shards start satisfied, and a draining slot keeps
+// its target until the consumer catches up.
+void test_shard_pool_flush_targets() {
+    using Pool = nexigen::core::ShardPool<std::uint64_t, 8, 4>;
+    Pool pool{};
+
+    // Free shards are captured at zero, so an empty pool is already drained.
+    const Pool::FlushTargets initial = pool.capture_flush_targets();
+    NX_CHECK(initial.size() == 4U);
+    NX_CHECK(pool.drained_to(initial));
+
+    const std::int32_t slot = pool.claim_slot();
+    NX_CHECK(slot == 0);
+    for (std::uint64_t v = 0U; v < 3U; ++v) {
+        NX_CHECK(pool.ring(0U).try_push(v).has_value());
+    }
+    const Pool::FlushTargets targets = pool.capture_flush_targets();
+    NX_CHECK(targets[0] == 3U); // free slots stay zero and satisfied
+    NX_CHECK(!pool.drained_to(targets));
+
+    // The producer keeps pushing after the snapshot; the captured target must
+    // not wait for those newer records.
+    for (std::uint64_t v = 3U; v < 6U; ++v) {
+        NX_CHECK(pool.ring(0U).try_push(v).has_value());
+    }
+    std::uint64_t out = 0U;
+    for (std::uint64_t expected = 0U; expected < 3U; ++expected) {
+        NX_CHECK(pool.pop(out).has_value());
+        NX_CHECK(out == expected);
+    }
+    NX_CHECK(pool.drained_to(targets)); // target met; three newer records remain
+    NX_CHECK(pool.ring(0U).size() == 3U);
+
+    const Pool::FlushTargets later = pool.capture_flush_targets();
+    NX_CHECK(later[0] == 6U); // a fresh capture covers the newer records
+    NX_CHECK(!pool.drained_to(later));
+    while (pool.pop(out).has_value()) {}
+    NX_CHECK(pool.drained_to(later));
+
+    // A draining slot: the owner exits with records pending, and its target
+    // stays unmet until the consumer drains the ring.
+    std::jthread owner([&] {
+        const std::int32_t draining_slot = pool.claim_slot();
+        NX_CHECK(draining_slot == 1);
+        NX_CHECK(pool.ring(1U).try_push(100U).has_value());
+        NX_CHECK(pool.ring(1U).try_push(101U).has_value());
+    });
+    owner.join();
+    NX_CHECK(pool.slot_state(1U) == Pool::SlotState::Draining);
+    const Pool::FlushTargets draining_targets = pool.capture_flush_targets();
+    NX_CHECK(draining_targets[1] == 2U);
+    NX_CHECK(!pool.drained_to(draining_targets));
+    NX_CHECK(pool.pop(out).has_value());
+    NX_CHECK(out == 100U);
+    NX_CHECK(!pool.drained_to(draining_targets));
+    NX_CHECK(pool.pop(out).has_value());
+    NX_CHECK(out == 101U);
+    NX_CHECK(pool.drained_to(draining_targets));
+    std::printf("shard_pool_flush_targets: capture, free slots, late records, draining\n");
+}
+
 // --- sink_pack suite (dedup-sink-plumbing): the variadic fan-out member
 // pack that composite sinks inherit. Runtime probes via NX_CHECK plus
 // compile-time contract probes via static_assert.
@@ -2529,11 +2664,13 @@ int main() {
     run_suite("enum_traits", test_enum_traits);
     run_suite("settings_fields", test_settings_fields);
     run_suite("ring_to_string", test_ring_to_string);
+    run_suite("ring_positions", test_ring_positions);
     run_suite("spsc_single_threaded", test_spsc_single_threaded);
     run_suite("spsc_stress_1m", test_spsc_stress);
     run_suite("spsc_visibility", test_spsc_visibility);
     run_suite("shard_pool_tls_cache", test_shard_pool_tls_cache);
     run_suite("shard_pool_lifecycle", test_shard_pool_lifecycle);
+    run_suite("shard_pool_flush_targets", test_shard_pool_flush_targets);
     run_suite("sink_pack", test_sink_pack);
     run_suite("sink_io", test_sink_io);
     run_suite("affinity_core", test_affinity_core);

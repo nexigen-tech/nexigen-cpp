@@ -214,6 +214,12 @@ public:
     /// @brief Record type stored in every shard and rendered by the sinks.
     using Record = LogRecord<MessageCapacity>;
 
+    /// @brief Per-shard producer positions captured at a flush barrier.
+    ///
+    /// Forwarded from the shard pool so the worker can name the type without
+    /// reaching into the pool template.
+    using FlushTargets = typename core::ShardPool<Record, ShardCapacity, MaxThreads>::FlushTargets;
+
     /// @brief Shard pool: one SPSC ring plus accounting cell per thread slot.
     ///
     /// Slot registration, exhaustion counting and the consumer drain live in
@@ -810,6 +816,28 @@ public:
     ///
     /// @return `true` when no shard holds a pending record.
     [[nodiscard]] bool ring_empty() const noexcept { return pool_.ring_empty(); }
+
+    /// @brief Capture the flush barrier target (cold control plane).
+    ///
+    /// Forwards to the shard pool: one relaxed producer position per shard.
+    /// Used by `detail::AsyncWorker` when it accepts a flush barrier.
+    ///
+    /// @return Snapshot of every shard's accepted sequence.
+    /// @note Spec `logging/multi-producer`, requirement "Flush barrier targets
+    ///       the accepted sequence".
+    [[nodiscard]] FlushTargets capture_flush_targets() const noexcept {
+        return pool_.capture_flush_targets();
+    }
+
+    /// @brief Whether every shard consumed at least a captured target (cold).
+    ///
+    /// @param targets Snapshot previously returned by `capture_flush_targets()`.
+    /// @return `true` when every shard's consumer head reached its target.
+    /// @note Spec `logging/multi-producer`, requirement "Flush barrier targets
+    ///       the accepted sequence".
+    [[nodiscard]] bool drained_to(const FlushTargets& targets) const noexcept {
+        return pool_.drained_to(targets);
+    }
 
 private:
     /// @brief Reset owner state when a slot is adopted by a new thread.

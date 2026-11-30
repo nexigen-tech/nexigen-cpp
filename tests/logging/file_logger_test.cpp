@@ -739,6 +739,68 @@ void test_file_logger_settings_initialize() {
     std::printf("file_settings: uniform settings overload and capacity rejection verified\n");
 }
 
+// --- continuous production does not extend the barrier (change
+// fix-flush-control-plane, task 3.1): a producer keeps enqueueing while
+// `flush()` runs; the marker accepted before the barrier is durable when it
+// returns, without waiting for the 10 s escape hatch, and later records are
+// drained by the next flush.
+void test_file_logger_continuous_flush() {
+    alignas(64) static char cont_base[512];
+    std::snprintf(cont_base, sizeof cont_base, "/tmp/opencode/nexigen-fl-cont-%d", ::getpid());
+
+    static FileLogger<4096, 128> cont{};
+    FileLoggerConfig cfg{};
+    cfg.app_name = "continuous";
+    cfg.base_dir = cont_base;
+    cfg.file_name = "continuous.jsonl";
+    cfg.rotation.kind = RotationSchedule::None;
+    cfg.spam_protection.max_messages_per_sec_per_shard = 0; // no drop summary
+    NX_CHECK(cont.initialize(cfg).has_value());
+    wait_writer(cont);
+
+    constexpr int kRecords = 2000;
+    constexpr int kMarker = kRecords / 2;
+    std::atomic<bool> marker_accepted{false};
+    std::jthread producer([&] {
+        for (int i = 0; i < kRecords; ++i) {
+            cont.info("stream {}", i);
+            if (i == kMarker) {
+                marker_accepted.store(true, std::memory_order_release);
+            }
+        }
+    });
+    for (int i = 0; i < 5000 && !marker_accepted.load(std::memory_order_acquire); ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    NX_CHECK(marker_accepted.load(std::memory_order_acquire));
+
+    // The producer is still running: a target-less barrier would starve here.
+    const auto started = std::chrono::steady_clock::now();
+    const core::Status first = cont.flush();
+    const auto elapsed = std::chrono::steady_clock::now() - started;
+    NX_CHECK(first.has_value());
+    NX_CHECK(elapsed < std::chrono::seconds(2));
+
+    char path[560];
+    std::snprintf(path, sizeof path, "%s/continuous.jsonl", cont_base);
+    alignas(64) static char content[1 << 20];
+    const std::size_t mid = read_whole_file(path, content);
+    NX_CHECK(mid != SIZE_MAX);
+    // The marker accepted before the barrier is already durable.
+    NX_CHECK(std::string_view(content, mid).find("stream 1000\"}") != std::string_view::npos);
+
+    producer.join();
+    // Later records are handled by the next flush: every accepted record is
+    // durable and none was lost.
+    NX_CHECK(cont.flush().has_value());
+    NX_CHECK(file_line_count(path) == static_cast<std::size_t>(kRecords));
+    NX_CHECK(cont.quiesce().has_value());
+
+    std::error_code ignored;
+    std::filesystem::remove_all(cont_base, ignored);
+    std::printf("file_continuous_flush: marker durable without the escape hatch, tail next\n");
+}
+
 void test_file_logger() {
     test_file_logger_validation();
     test_file_logger_happy_path();
@@ -752,6 +814,7 @@ void test_file_logger() {
     test_file_logger_soak();
     test_file_logger_time_base_source();
     test_file_logger_settings_initialize();
+    test_file_logger_continuous_flush();
 }
 } // namespace
 

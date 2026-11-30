@@ -275,7 +275,7 @@ inline std::size_t file_line_count(const char* path) {
 }
 
 // Read up to cap-1 bytes of a file (small fixtures).
-inline std::size_t read_whole_file(const char* path, char (&buf)[40096]) {
+template <std::size_t N> inline std::size_t read_whole_file(const char* path, char (&buf)[N]) {
     const int fdr = ::open(path, O_RDONLY | O_CLOEXEC);
     if (fdr < 0) {
         return SIZE_MAX;

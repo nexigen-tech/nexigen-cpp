@@ -11,42 +11,45 @@
 //
 // MULTI-PRODUCER CONTRACT: producers never wait on this thread; the sweep
 // fairness bound in pop() prevents one flooded shard from starving others.
-// flush()'s re-sweep runs until EVERY registered shard is momentarily empty
-// before publishing the drained sequence, so "all records accepted before
-// the request are durable" holds across the whole pool.
+// A flush barrier targets the per-shard producer positions captured when the
+// worker accepts it, so it completes after the records accepted before that
+// snapshot even while producers keep refilling the rings.
 //
 // IDLE BACKOFF: a consumer that busy-polls empty rings re-reads producers'
 // tail cache lines every iteration and slows them down through false sharing
 // — the never-block guarantee is the producers', and burning a pinned core
 // to poll is not free. The loop therefore does only a few failed sweeps
-// (WorkerTuning::spin_budget) before sleeping, and the sleep grows
-// geometrically (100 us, 200 us, ...) up to WorkerTuning::poll_interval_us
-// (LoggerOptions::worker_poll_interval_us, default 1 ms). Right after
-// activity the worker therefore reacts within ~100 us (bursts still fit the
-// shard rings); a long-idle worker wakes only once per poll interval, which
-// is what keeps many pinned loggers from saturating a shared core with
-// context switches.
+// (WorkerTuning::spin_budget) before waiting on the flush request counter,
+// and the wait timeout grows geometrically (100 us, 200 us, ...) up to
+// WorkerTuning::poll_interval_us (LoggerOptions::worker_poll_interval_us,
+// default 1 ms). A flush request (or stop) notifies that wait, so an idle
+// worker answers a barrier immediately instead of after the poll ceiling;
+// records still arrive through the bounded idle backoff.
 //
 // (Policy implemented by core::WorkerTuning, shared with the tracing consumer.)
 //
 // TIMER SLACK: the worker raises its own timer slack to half the poll
-// interval (never below the kernel's 50 us default). Idle sleeps of many
+// interval (never below the kernel's 50 us default). Idle waits of many
 // loggers pinned to one core then expire inside shared windows and are
 // coalesced by the kernel into one wake-up burst instead of N separate ones.
 // Slack only delays the worker's own wake-ups; producers never wait.
 //
 // FLUSH HANDSHAKE (two atomics in one padded cell, relaxed/acquire/release
-// as noted; the wait loop is control plane, so sleeping is allowed):
+// as noted; the wait loop is control plane, so blocking is allowed):
 //   requested: fetch_add(release) by the flushing thread — the release edge
-//              publishes everything it had enqueued before asking;
+//              publishes everything it had enqueued before asking; the idle
+//              condition variable wakes a worker waiting in backoff;
 //   drained:   store(release) by the worker AFTER writes+fsync complete for
-//              all requests up to that sequence; acquire-load by the waiter;
+//              the accepted target of that sequence; acquire-load (or the
+//              caller's condition-variable predicate) by the waiter;
 //   sync_error: last flush() result code (or 0), combining the latched first
 //              sink on_event() failure with the sink flush result; stored
 //              relaxed before the drained publication it explains.
-// flush() is therefore "all records accepted before this call are durable",
-// and it surfaces file-layer failures as ErrorCode::SystemError (spec
-// logging/file-logger "Flush surfaces write failure").
+// flush() serializes callers with a control-plane mutex, so each caller reads
+// the status of its own barrier. It is therefore "all records accepted before
+// this call are durable", and it surfaces file-layer failures as
+// ErrorCode::SystemError (spec logging/file-logger "Flush surfaces write
+// failure"). A stuck worker still hits the 10 s escape hatch.
 //
 // OWNERSHIP: start() takes a reference to the logger's Producer (stable:
 // loggers are non-movable by design) and constructs the Sink in place.
@@ -57,9 +60,11 @@
 
 #include <atomic>
 #include <chrono>
+#include <condition_variable>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <mutex>
 #include <optional>
 #include <thread>
 #include <utility>
@@ -109,11 +114,12 @@ class AsyncWorker {
     /// @brief Record type carried by the producer's shards.
     using record_type = typename Producer::record_type;
 
-    /// @brief Upper bound on flush sleep iterations before giving up.
+    /// @brief Escape-hatch deadline for one flush barrier.
     ///
-    /// Each iteration sleeps 200 us, so the escape hatch fires after roughly
-    /// 10 s of a worker that is gone or stuck.
-    static constexpr std::uint64_t flush_sleep_budget = 50'000; ///< * 200 us ~ 10 s escape hatch
+    /// A worker that is gone or stuck (or a sink that never returns) is
+    /// abandoned after this much wall-clock time; the caller returns
+    /// `ErrorCode::SystemError`. A healthy worker reaches a finite target.
+    static constexpr std::chrono::seconds flush_timeout{10};
 
     /// @brief Flush sequencing plus the last flush error, on one line.
     ///
@@ -128,6 +134,33 @@ class AsyncWorker {
         /// Padding so the cell owns exactly one cache line.
         std::uint8_t pad_[47]{};
     } flush_{};
+
+    /// @brief Serializes `flush()` callers so each owns its barrier status.
+    ///
+    /// Control plane only: held for the whole call, from the request through the
+    /// status read, so no other caller can request, publish or consume
+    /// `flush_.sync_error` while the owner waits. Never taken by a producer or by
+    /// the worker's record path.
+    std::mutex flush_mutex_{};
+
+    /// @brief Guards the caller's condition-variable wait handoff.
+    ///
+    /// Separate from `flush_mutex_` because `condition_variable::wait_until`
+    /// releases its mutex while blocked: serialization must survive the wait.
+    /// The worker takes it briefly before notifying so a publish cannot be lost
+    /// between the predicate check and the block.
+    std::mutex flush_wait_mutex_{};
+    /// @brief Wakes the (single, serialized) `flush()` caller on publish.
+    std::condition_variable flush_cv_{};
+
+    /// @brief Idle-wait mutex for the worker's timed backoff.
+    ///
+    /// Used only while the worker is idle: `flush()`/`stop()` acquire it briefly
+    /// before notifying, so a request cannot be lost between the worker's
+    /// predicate check and its wait. Never on the producer or record path.
+    std::mutex idle_mutex_{};
+    /// @brief Wakes the idle worker for a flush request, stop, or poll timeout.
+    std::condition_variable idle_cv_{};
 
     Producer* producer_{};       ///< owned by the logger; stable address
     WorkerTuning tuning_{};      ///< set_tuning() before start(); read by the worker only
@@ -201,24 +234,38 @@ class AsyncWorker {
         }
     }
 
+    /// @brief Wake a worker waiting in idle backoff, without losing the wake.
+    ///
+    /// Acquiring `idle_mutex_` synchronizes with the worker's predicate/wait
+    /// handoff: the request counter was already advanced before this call, so the
+    /// worker either observes it in the predicate or is already blocked and gets
+    /// the notification. Control plane only.
+    void wake_idle() noexcept {
+        { std::lock_guard<std::mutex> lock{idle_mutex_}; }
+        idle_cv_.notify_all();
+    }
+
     /// @brief Consumer body: batch drain, flush answers, idle backoff, shutdown.
     ///
-    /// Each sweep pops up to 64 records across all shards (the pool's own
-    /// round-robin gives at most 16 per shard), resetting the idle counter on
-    /// any progress. When the ring is momentarily empty it answers a pending
-    /// flush request — synthesizing at most one drop summary on this thread —
-    /// and only then starts sleeping. Sleeps start at the `WorkerTuning` floor
-    /// (100 us) and double up to the clamped poll ceiling; the timer slack is
-    /// widened once at loop entry so co-located idle workers coalesce
-    /// wake-ups. On stop it drains everything still queued, signals one final
-    /// batch boundary, synchronizes once, publishes the final sequence, and
-    /// stops the sink.
+    /// Each sweep first accepts a pending barrier by capturing the per-shard
+    /// producer positions. It then pops up to 64 records across all shards (the
+    /// pool's own round-robin gives at most 16 per shard), resetting the idle
+    /// counter on any progress. Once the shards reach the captured target the
+    /// worker synthesizes at most one drop summary on this thread, signals the
+    /// batch boundary, and publishes the sequence; records accepted after the
+    /// snapshot never extend that barrier. When the ring is momentarily empty it
+    /// starts waiting on the request counter instead of sleeping, so a flush or a
+    /// stop wakes it immediately. The timer slack is widened once at loop entry
+    /// so co-located idle workers coalesce wake-ups. On stop it drains everything
+    /// still queued, signals one final batch boundary, synchronizes once,
+    /// publishes the final sequence, and stops the sink.
     ///
     /// @param st Stop token polled once per sweep.
-    /// @note Spec `logging/multi-producer`, requirement "Consumer drains every
-    ///       active shard" and "Drop summaries are synthesized by the worker";
-    ///       idle policy is `logging/console-logger`, requirement "Background
-    ///       writer uses the shared idle-backoff policy".
+    /// @note Spec `logging/multi-producer`, requirements "Flush barrier targets
+    ///       the accepted sequence", "Flush wakes an idle worker", and "Consumer
+    ///       drains every active shard"; idle policy is
+    ///       `logging/console-logger`, requirement "Background writer uses the
+    ///       shared idle-backoff policy".
     void run_loop(std::stop_token st) noexcept {
         if (!sink_.has_value()) {
             return;
@@ -229,8 +276,29 @@ class AsyncWorker {
         WorkerTuning::apply_timer_slack(poll_max_us);
 
         record_type rec{};
+        typename Producer::FlushTargets targets{};
+        std::uint64_t active_seq = 0;
+        bool flush_active = false;
         std::uint64_t idle = 0;
         while (!st.stop_requested()) {
+            // Accept a pending barrier by snapshotting the accepted sequence at
+            // this instant. Any record accepted later is drained by the normal
+            // loop or the next barrier, never by this one.
+            if (!flush_active) {
+                const std::uint64_t req = flush_.requested.load(std::memory_order_acquire);
+                if (req > flush_.drained.load(std::memory_order_relaxed)) {
+                    targets = producer_->capture_flush_targets();
+                    active_seq = req;
+                    flush_active = true;
+                }
+            }
+            if (flush_active && producer_->drained_to(targets)) {
+                publish_barrier(sink, active_seq);
+                flush_active = false;
+                idle = 0;
+                continue;
+            }
+
             std::size_t n = 0;
             while (n < 64 && producer_->pop(rec)) { // bounded batch
                 latch_event_status(sink.on_event(rec));
@@ -239,29 +307,30 @@ class AsyncWorker {
             if (n != 0) {
                 idle = 0;
                 call_batch_end(sink); // batch boundary, before the next sweep
+                // Re-check after the batch: the target may have been reached.
+                if (flush_active && producer_->drained_to(targets)) {
+                    publish_barrier(sink, active_seq);
+                    flush_active = false;
+                }
                 continue;
             }
-            // Ring empty at this instant: answer any flush request before
-            // going idle. (All records accepted before the request were in
-            // the ring we just observed empty.) The flush-time drop summary
-            // (spec logging/multi-producer "Drop summaries are synthesized
-            // by the worker") is built HERE, on the consumer thread, and
-            // handed straight to the sink: no ring push, no foreign-thread
-            // producer work — a shard's ring is pushed only by its owner.
-            const std::uint64_t req = flush_.requested.load(std::memory_order_acquire);
-            if (req > flush_.drained.load(std::memory_order_relaxed)) {
-                record_type summary{};
-                if (producer_->synthesize_flush_summary(summary)) {
-                    latch_event_status(sink.on_event(summary));
-                    call_batch_end(sink); // the summary is its own non-empty batch
-                }
-                publish_sync(req);
-            }
+            // Ring momentarily empty and no barrier left to publish. Wait on the
+            // request counter (not a blind sleep) so a flush request or stop
+            // leaves the wait immediately; the timeout keeps the producer poll
+            // cadence for records that arrive while idle.
             if (++idle <= spin_budget) {
                 continue;
             }
-            std::this_thread::sleep_for(std::chrono::microseconds(
-                WorkerTuning::backoff_us(idle - spin_budget, poll_max_us)));
+            const std::uint64_t observed = flush_.requested.load(std::memory_order_acquire);
+            std::unique_lock<std::mutex> idle_lock{idle_mutex_};
+            idle_cv_.wait_for(idle_lock,
+                              std::chrono::microseconds(
+                                  WorkerTuning::backoff_us(idle - spin_budget, poll_max_us)),
+                              [&] {
+                                  return st.stop_requested() ||
+                                         flush_.requested.load(std::memory_order_acquire) !=
+                                             observed;
+                              });
         }
 
         // Shutdown: drain what is still queued, flush once, publish,
@@ -275,6 +344,26 @@ class AsyncWorker {
         sink.stop();
     }
 
+    /// @brief Answer one accepted barrier: summary, batch boundary, sync.
+    ///
+    /// Runs on the worker thread once the shards reached the captured target.
+    /// Synthesizes at most one drop summary (delivered straight to the sink, no
+    /// ring push), signals that summary as its own batch, then publishes the
+    /// sequence so the owning `flush()` caller can read its status.
+    ///
+    /// @param sink Consumer sink the summary is delivered to.
+    /// @param seq Barrier sequence being satisfied.
+    /// @note Spec `logging/multi-producer`, requirement "Drop summaries are
+    ///       synthesized by the worker".
+    void publish_barrier(Sink& sink, std::uint64_t seq) noexcept {
+        record_type summary{};
+        if (producer_->synthesize_flush_summary(summary)) {
+            latch_event_status(sink.on_event(summary));
+            call_batch_end(sink); // the summary is its own non-empty batch
+        }
+        publish_sync(seq);
+    }
+
     /// @brief Synchronize the sink and publish the drained sequence.
     ///
     /// Runs on the worker thread only. Takes and clears the latched sink event
@@ -282,7 +371,8 @@ class AsyncWorker {
     /// + 1`, or 0 for OK) with relaxed order. An earlier event failure wins over
     /// a later flush failure. Then publishes `seq` with release so a waiter that
     /// acquire-loads it also sees the error byte and every write the sync
-    /// covered. The next flush therefore starts from a clean latch.
+    /// covered, and notifies every serialized waiter. The next flush therefore
+    /// starts from a clean latch.
     ///
     /// @param seq Request sequence being satisfied; stored into `flush_.drained`.
     /// @note Spec `logging/multi-producer`, requirement "Consumer sink contract"
@@ -301,11 +391,26 @@ class AsyncWorker {
         }
         flush_.sync_error.store(error, std::memory_order_relaxed);
         flush_.drained.store(seq, std::memory_order_release);
+        {
+            std::lock_guard<std::mutex> lock{flush_wait_mutex_};
+        } // hand off to the waiting caller before announcing
+        flush_.drained.notify_all();
+        flush_cv_.notify_all();
     }
 
 public:
     /// @brief Default-construct an idle worker with no producer or sink.
     AsyncWorker() noexcept = default;
+    /// @brief Request stop, wake an idle worker, and join before members die.
+    ///
+    /// The worker may be waiting on the flush request counter; the notify makes
+    /// it observe the stop token promptly, and the join preserves the
+    /// drain/flush-before-member-destruction order.
+    ~AsyncWorker() noexcept {
+        worker_.request_stop();
+        wake_idle();
+        worker_.join();
+    }
     /// @brief Copying is deleted: the worker owns a thread and flush cell.
     AsyncWorker(const AsyncWorker&) = delete;
     /// @brief Copy assignment is deleted: the worker owns a thread and flush cell.
@@ -370,12 +475,15 @@ public:
 
     /// @brief Control-plane drain barrier; waits for sink-synchronized records.
     ///
-    /// Increments the request sequence with release (publishing everything this
-    /// thread enqueued before asking), then sleeps until the worker's release
-    /// store of a `drained` value at least that large is observed with acquire.
-    /// Waits at most `flush_sleep_budget` iterations of 200 us. The flush-time
-    /// drop summary is synthesized by the worker when it answers this barrier;
-    /// this thread never touches a foreign shard.
+    /// Serializes concurrent callers with `flush_mutex_`, increments the request
+    /// sequence with release (publishing everything this thread enqueued before
+    /// asking), notifies the idle worker, then waits on the drained counter until
+    /// the worker publishes at least that sequence with release. The worker
+    /// targets the per-shard accepted positions captured when it accepted the
+    /// barrier, so a continuously producing shard cannot extend this call.
+    /// Waits at most `flush_timeout` (10 s) before the escape hatch fires. Each
+    /// caller reads the status of its own barrier: no other flush can consume
+    /// the shared error cell while this call owns it.
     ///
     /// @return OK when every record accepted before the call is durable; the
     ///         first sink `on_event()` failure since the previous flush (or the
@@ -384,20 +492,24 @@ public:
     ///         running; `ErrorCode::SystemError` when the escape hatch fires.
     /// @warning This is a blocking control-plane call, explicitly outside the
     ///          never-block guarantee that binds producer logging.
-    /// @note Spec `logging/multi-producer`, requirement "Drop summaries are
-    ///       synthesized by the worker"; failure surfacing is
+    /// @note Spec `logging/multi-producer`, requirements "Flush barrier targets
+    ///       the accepted sequence", "Concurrent flush callers own their
+    ///       status", and "Flush wakes an idle worker"; failure surfacing is
     ///       `logging/file-logger`, requirement "Flush synchronizes the file".
     [[nodiscard]] core::Status flush() noexcept {
         if (!worker_.joinable()) {
             return std::unexpected(core::ErrorCode::NotInitialized); // not started yet
         }
+        std::lock_guard<std::mutex> serial{flush_mutex_};
         const std::uint64_t seq = flush_.requested.fetch_add(1U, std::memory_order_release) + 1U;
-        for (std::uint64_t spins = 0; flush_.drained.load(std::memory_order_acquire) < seq;
-             ++spins) {
-            if (spins >= flush_sleep_budget) { // worker gone/stuck: escape hatch
-                return std::unexpected(core::ErrorCode::SystemError);
-            }
-            std::this_thread::sleep_for(std::chrono::microseconds(200));
+        wake_idle();
+        const auto deadline = std::chrono::steady_clock::now() + flush_timeout;
+        std::unique_lock<std::mutex> wait_lock{flush_wait_mutex_};
+        const bool drained = flush_cv_.wait_until(wait_lock, deadline, [this, seq] {
+            return flush_.drained.load(std::memory_order_acquire) >= seq;
+        });
+        if (!drained) { // worker gone/stuck: escape hatch
+            return std::unexpected(core::ErrorCode::SystemError);
         }
         const std::uint8_t err = flush_.sync_error.load(std::memory_order_acquire);
         if (err != 0U) {
@@ -419,7 +531,8 @@ public:
 
     /// @brief Stop and join the consumer after its final drain; idempotent.
     ///
-    /// Requests the stop token and joins the thread. The worker's shutdown path
+    /// Requests the stop token, notifies the idle wait so the worker does not
+    /// sit out the poll ceiling, and joins the thread. The worker's shutdown path
     /// drains every queued record, answers the last flush barrier, and calls
     /// `Sink::stop()`, so the sink is closed exactly once. The worker object and
     /// its sink stay alive: this is a quiesce, not a destroy. Safe when no thread
@@ -427,8 +540,13 @@ public:
     ///
     /// @note Cold path only, outside the producer's never-block guarantee.
     /// @note Spec `logging/logger-quiescence`, requirement "Quiescence stops the
-    ///       consumer and keeps the logger alive".
-    void stop() noexcept { worker_.stop(); }
+    ///       consumer and keeps the logger alive"; `logging/multi-producer`,
+    ///       requirement "Flush wakes an idle worker" (stop wakes it as well).
+    void stop() noexcept {
+        worker_.request_stop();
+        wake_idle();
+        worker_.join();
+    }
 
     /// @brief Pollable start snapshot: has the worker published readiness?
     ///

@@ -112,6 +112,12 @@ public:
     /// @return The `MaxThreads` template argument.
     [[nodiscard]] static constexpr std::size_t max_threads() noexcept { return MaxThreads; }
 
+    /// @brief Per-shard producer positions captured at a flush barrier.
+    ///
+    /// One absolute ring index per shard: the value of each shard's
+    /// `producer_position()` when the target was captured.
+    using FlushTargets = std::array<std::size_t, MaxThreads>;
+
     /// @brief Resolve this thread's shard slot (producer hot path).
     ///
     /// `thread_local` cached: the first call per (thread, pool) claims a free
@@ -205,6 +211,29 @@ public:
     ///
     /// @return `true` when no shard reports a pending record.
     [[nodiscard]] bool ring_empty() const noexcept;
+    /// @brief Capture every shard's relaxed producer position (barrier target).
+    ///
+    /// Reads `producer_position()` on each shard, so the result is a
+    /// non-linearizable snapshot of the accepted sequence. A free or unused
+    /// shard contributes zero, which `drained_to()` treats as already satisfied.
+    /// Cold path only (flush control plane); no allocation, no blocking.
+    ///
+    /// @return One producer index per shard slot.
+    /// @note Spec `logging/multi-producer`, requirement "Flush barrier targets
+    ///       the accepted sequence".
+    [[nodiscard]] FlushTargets capture_flush_targets() const noexcept;
+    /// @brief Whether every shard consumed at least its captured target.
+    ///
+    /// Compares each shard's relaxed `consumer_position()` against the captured
+    /// target. A ring whose consumer already passed its target also satisfies
+    /// it, so records accepted after the snapshot never extend the barrier.
+    /// Cold path only (flush control plane).
+    ///
+    /// @param targets Snapshot previously returned by `capture_flush_targets()`.
+    /// @return `true` when every shard's consumer head is at least its target.
+    /// @note Spec `logging/multi-producer`, requirement "Flush barrier targets
+    ///       the accepted sequence".
+    [[nodiscard]] bool drained_to(const FlushTargets& targets) const noexcept;
     /// @brief Sum of the per-shard primary rate-limited cells.
     ///
     /// @return Counted rate-limit rejections across all shards. Logging treats
@@ -626,6 +655,40 @@ template <class Record, std::size_t ShardCapacity, std::size_t MaxThreads>
 bool ShardPool<Record, ShardCapacity, MaxThreads>::ring_empty() const noexcept {
     for (const auto& shard : shards_) {
         if (!shard.is_empty()) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/// @brief Capture every shard's relaxed producer position (definition).
+///
+/// @tparam Record Element type stored in each shard ring.
+/// @tparam ShardCapacity Slots per ring.
+/// @tparam MaxThreads Maximum number of producer slots.
+/// @return One producer index per shard slot.
+template <class Record, std::size_t ShardCapacity, std::size_t MaxThreads>
+typename ShardPool<Record, ShardCapacity, MaxThreads>::FlushTargets
+ShardPool<Record, ShardCapacity, MaxThreads>::capture_flush_targets() const noexcept {
+    FlushTargets targets{};
+    for (std::size_t slot = 0U; slot < MaxThreads; ++slot) {
+        targets[slot] = shards_[slot].producer_position();
+    }
+    return targets;
+}
+
+/// @brief Whether every shard consumed at least its captured target (definition).
+///
+/// @tparam Record Element type stored in each shard ring.
+/// @tparam ShardCapacity Slots per ring.
+/// @tparam MaxThreads Maximum number of producer slots.
+/// @param targets Snapshot previously returned by `capture_flush_targets()`.
+/// @return `true` when every shard's consumer head is at least its target.
+template <class Record, std::size_t ShardCapacity, std::size_t MaxThreads>
+bool ShardPool<Record, ShardCapacity, MaxThreads>::drained_to(
+    const FlushTargets& targets) const noexcept {
+    for (std::size_t slot = 0U; slot < MaxThreads; ++slot) {
+        if (shards_[slot].consumer_position() < targets[slot]) {
             return false;
         }
     }

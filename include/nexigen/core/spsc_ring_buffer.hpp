@@ -209,6 +209,34 @@ public:
         return {};
     }
 
+    /// @brief Relaxed snapshot of the producer's monotonic tail index.
+    ///
+    /// Readable from any thread (including the consumer and diagnostics code).
+    /// The value is one past the newest element the producer has published; it
+    /// is a non-linearizable observation, never a synchronization primitive, and
+    /// allocates or blocks nothing.
+    ///
+    /// @return Producer tail index at observation time.
+    /// @note Spec `core/spsc-ring-buffer`, requirement "Position snapshots for
+    ///       barrier targeting".
+    [[nodiscard]] std::size_t producer_position() const noexcept {
+        return producer_.tail.load(std::memory_order_relaxed);
+    }
+
+    /// @brief Relaxed snapshot of the consumer's monotonic head index.
+    ///
+    /// Readable from any thread (including the producer and diagnostics code).
+    /// The value is the oldest not-yet-consumed element; like
+    /// `producer_position()` it is a non-linearizable observation and never acts
+    /// as synchronization.
+    ///
+    /// @return Consumer head index at observation time.
+    /// @note Spec `core/spsc-ring-buffer`, requirement "Position snapshots for
+    ///       barrier targeting".
+    [[nodiscard]] std::size_t consumer_position() const noexcept {
+        return consumer_.head.load(std::memory_order_relaxed);
+    }
+
     /// @brief Snapshot count of stored elements.
     ///
     /// @return `tail - head` read with relaxed loads; not linearizable and valid

@@ -575,7 +575,274 @@ void test_batch_boundary() {
                 "no-hook sink compiles and runs\n");
 }
 
+// --- flush control plane (change fix-flush-control-plane, tasks 2.1-2.3): the
+// barrier targets accepted positions rather than an empty ring, concurrent
+// callers own their status, and an idle worker is woken by flush/stop instead
+// of waiting out the poll ceiling.
+
+/// @brief Sink that fails exactly one `flush()` call, then succeeds.
+///
+/// Armed with a one-shot flag: the first `flush()` consumes the flag and fails
+/// with `Conflict`, later calls are OK. Used to prove that two serialized
+/// callers each get their own barrier status (exactly one error, one OK).
+struct OneShotFlushFailSink {
+    std::atomic<bool>* fail_once{nullptr};        ///< Armed one-shot failure.
+    std::atomic<std::uint64_t>* flushes{nullptr}; ///< Total sink flush calls.
+
+    /// @brief Lifecycle start: nothing to set up.
+    [[nodiscard]] core::Status start() noexcept { return {}; }
+    /// @brief Accept every record.
+    core::Status on_event(const LogRecord<128>&) noexcept { return {}; }
+    /// @brief Fail the first armed call, then answer OK.
+    [[nodiscard]] core::Status flush() noexcept {
+        flushes->fetch_add(1U, std::memory_order_relaxed);
+        if (fail_once->exchange(false, std::memory_order_acq_rel)) {
+            return std::unexpected(core::ErrorCode::Conflict);
+        }
+        return {};
+    }
+    /// @brief Lifecycle stop: nothing to tear down.
+    void stop() noexcept {}
+};
+
+void test_concurrent_flush_status() {
+    using P = detail::Producer<32, 128, 1>;
+    static P prod{};
+    NX_CHECK(prod.initialize().has_value());
+
+    std::atomic<bool> fail_once{true};
+    std::atomic<std::uint64_t> flushes{0};
+    detail::AsyncWorker<P, OneShotFlushFailSink> worker{};
+    NX_CHECK(worker.start(prod, core::ThreadSpec{}, &fail_once, &flushes).has_value());
+    for (int i = 0; i < 5000 && !worker.writer_started(); ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    NX_CHECK(worker.writer_started());
+
+    std::atomic<int> errors{0};
+    std::atomic<int> ok{0};
+    std::atomic<bool> go{false};
+    const auto call = [&] {
+        while (!go.load(std::memory_order_acquire)) {
+            std::this_thread::yield();
+        }
+        const core::Status status = worker.flush();
+        if (status.has_value()) {
+            ok.fetch_add(1, std::memory_order_relaxed);
+        } else {
+            errors.fetch_add(1, std::memory_order_relaxed);
+        }
+    };
+    std::jthread first(call);
+    std::jthread second(call);
+    go.store(true, std::memory_order_release);
+    first.join();
+    second.join();
+
+    // Serialized callers: the armed failure reaches exactly one of them, and
+    // each barrier consumed exactly one sink flush.
+    NX_CHECK(errors.load() == 1);
+    NX_CHECK(ok.load() == 1);
+    NX_CHECK(flushes.load() == 2U);
+
+    // A later clean barrier is OK (the failure was not latched globally).
+    NX_CHECK(worker.flush().has_value());
+    NX_CHECK(flushes.load() == 3U);
+    worker.stop();
+    std::printf("concurrent_flush_status: one failure, one OK, per-caller status\n");
+}
+
+/// @brief Sink that counts events and blocks its first `flush()` call.
+///
+/// The first flush snapshots the delivered-event count, announces that it
+/// entered (`flush_entered`), and spins until `gate` opens. This lets a test
+/// enqueue a record after the barrier target was captured but before the
+/// barrier publishes, proving the late record is not part of this barrier.
+struct GatedFlushSink {
+    std::atomic<std::uint64_t>* events{nullptr};          ///< Delivered records.
+    std::atomic<std::uint64_t>* events_at_flush{nullptr}; ///< Events at first flush.
+    std::atomic<bool>* flush_entered{nullptr};            ///< First flush entered.
+    std::atomic<bool>* gate{nullptr};                     ///< Releases the first flush.
+
+    /// @brief Lifecycle start: nothing to set up.
+    [[nodiscard]] core::Status start() noexcept { return {}; }
+    /// @brief Count one delivered record.
+    core::Status on_event(const LogRecord<128>&) noexcept {
+        events->fetch_add(1U, std::memory_order_relaxed);
+        return {};
+    }
+    /// @brief Snapshot events, and block the first call until the gate opens.
+    [[nodiscard]] core::Status flush() noexcept {
+        events_at_flush->store(events->load(std::memory_order_relaxed), std::memory_order_relaxed);
+        bool expected = false;
+        if (flush_entered->compare_exchange_strong(expected, true, std::memory_order_acq_rel)) {
+            while (!gate->load(std::memory_order_acquire)) {
+                std::this_thread::yield();
+            }
+        }
+        return {};
+    }
+    /// @brief Lifecycle stop: nothing to tear down.
+    void stop() noexcept {}
+};
+
+void test_barrier_ignores_late_records() {
+    using P = detail::Producer<32, 128, 1>;
+    static P prod{};
+    NX_CHECK(prod.initialize().has_value());
+
+    std::atomic<std::uint64_t> events{0};
+    std::atomic<std::uint64_t> events_at_flush{0};
+    std::atomic<bool> flush_entered{false};
+    std::atomic<bool> gate{false};
+
+    detail::AsyncWorker<P, GatedFlushSink> worker{};
+    NX_CHECK(
+        worker.start(prod, core::ThreadSpec{}, &events, &events_at_flush, &flush_entered, &gate)
+            .has_value());
+    for (int i = 0; i < 5000 && !worker.writer_started(); ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    NX_CHECK(worker.writer_started());
+
+    // The early record is accepted before the barrier request, so the target
+    // covers it.
+    prod.emit(LogLevel::Info, "early");
+    std::atomic<int> flush_ok{0};
+    std::jthread flusher(
+        [&] { flush_ok.store(worker.flush().has_value() ? 1 : 0, std::memory_order_relaxed); });
+    for (int i = 0; i < 5000 && !flush_entered.load(std::memory_order_acquire); ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    NX_CHECK(flush_entered.load(std::memory_order_acquire));
+
+    // Enqueued after the target snapshot: this barrier must not wait for it.
+    prod.emit(LogLevel::Info, "late");
+    gate.store(true, std::memory_order_release);
+    flusher.join();
+    NX_CHECK(flush_ok.load() == 1);
+    NX_CHECK(events_at_flush.load() == 1U); // only the early record at publish time
+
+    // The late record is drained by the next barrier.
+    NX_CHECK(worker.flush().has_value());
+    NX_CHECK(events.load() == 2U);
+    worker.stop();
+    std::printf("barrier_ignores_late_records: target frozen before the late record\n");
+}
+
+/// @brief Sink that only counts delivered events.
+struct EventCountSink {
+    std::atomic<std::uint64_t>* events{nullptr}; ///< Delivered records.
+
+    /// @brief Lifecycle start: nothing to set up.
+    [[nodiscard]] core::Status start() noexcept { return {}; }
+    /// @brief Count one delivered record.
+    core::Status on_event(const LogRecord<128>&) noexcept {
+        events->fetch_add(1U, std::memory_order_relaxed);
+        return {};
+    }
+    /// @brief Sink-side flush: always OK.
+    [[nodiscard]] core::Status flush() noexcept { return {}; }
+    /// @brief Lifecycle stop: nothing to tear down.
+    void stop() noexcept {}
+};
+
+void test_sustained_producer_barrier() {
+    using P = detail::Producer<64, 128, 1>;
+    static P prod{};
+    NX_CHECK(prod.initialize().has_value());
+    std::atomic<std::uint64_t> events{0};
+
+    detail::AsyncWorker<P, EventCountSink> worker{};
+    NX_CHECK(worker.start(prod, core::ThreadSpec{}, &events).has_value());
+    for (int i = 0; i < 5000 && !worker.writer_started(); ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    NX_CHECK(worker.writer_started());
+
+    // A producer keeps the ring non-empty for the whole test. A barrier that
+    // waited for an empty ring would starve into the 10 s escape hatch.
+    std::atomic<bool> stop_producer{false};
+    std::jthread producer([&] {
+        std::uint64_t value = 0;
+        while (!stop_producer.load(std::memory_order_relaxed)) {
+            prod.emit(LogLevel::Info, "flood {}", value++);
+        }
+    });
+    bool all_fast = true;
+    for (int round = 0; round < 5; ++round) {
+        const auto started = std::chrono::steady_clock::now();
+        const core::Status status = worker.flush();
+        const auto elapsed = std::chrono::steady_clock::now() - started;
+        if (!status.has_value() || elapsed >= std::chrono::seconds(2)) {
+            all_fast = false;
+        }
+    }
+    stop_producer.store(true, std::memory_order_release);
+    producer.join();
+    NX_CHECK(all_fast);
+    NX_CHECK(worker.flush().has_value()); // final barrier drains the tail
+    worker.stop();
+    std::printf("sustained_producer_barrier: 5 barriers completed under flood\n");
+}
+
+void test_idle_flush_and_stop_wake() {
+    using P = detail::Producer<32, 128, 1>;
+    static P prod{};
+    NX_CHECK(prod.initialize().has_value());
+    std::atomic<std::uint64_t> events{0};
+
+    detail::AsyncWorker<P, EventCountSink> worker{};
+    // Max poll ceiling with no spin budget: once idle the worker sits in a
+    // 100 ms wait unless the request/stop notification wakes it.
+    core::WorkerTuning tuning{};
+    tuning.poll_interval_us = core::WorkerTuning::max_poll_interval_us;
+    tuning.spin_budget = 0U;
+    worker.set_tuning(tuning);
+    NX_CHECK(worker.start(prod, core::ThreadSpec{}, &events).has_value());
+    for (int i = 0; i < 5000 && !worker.writer_started(); ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    NX_CHECK(worker.writer_started());
+
+    // Settle into the long idle wait, then flush: the wake must beat the
+    // 100 ms poll ceiling (90 ms leaves scheduling headroom).
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    const auto flush_started = std::chrono::steady_clock::now();
+    NX_CHECK(worker.flush().has_value());
+    const auto flush_elapsed = std::chrono::steady_clock::now() - flush_started;
+    NX_CHECK(flush_elapsed < std::chrono::milliseconds(90));
+
+    // Same for stop: request_stop + wake must end the idle wait promptly.
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    const auto stop_started = std::chrono::steady_clock::now();
+    worker.stop();
+    const auto stop_elapsed = std::chrono::steady_clock::now() - stop_started;
+    NX_CHECK(stop_elapsed < std::chrono::milliseconds(90));
+    std::printf("idle_flush_and_stop_wake: flush=%lld us stop=%lld us (ceiling 100 ms)\n",
+                static_cast<long long>(
+                    std::chrono::duration_cast<std::chrono::microseconds>(flush_elapsed).count()),
+                static_cast<long long>(
+                    std::chrono::duration_cast<std::chrono::microseconds>(stop_elapsed).count()));
+}
+
 } // namespace
+
+void suite_concurrent_flush_status() {
+    run_suite("concurrent_flush_status", test_concurrent_flush_status);
+}
+
+void suite_barrier_ignores_late_records() {
+    run_suite("barrier_ignores_late_records", test_barrier_ignores_late_records);
+}
+
+void suite_sustained_producer_barrier() {
+    run_suite("sustained_producer_barrier", test_sustained_producer_barrier);
+}
+
+void suite_idle_flush_and_stop_wake() {
+    run_suite("idle_flush_and_stop_wake", test_idle_flush_and_stop_wake);
+}
 
 void suite_flush_summary_race() {
     run_suite("flush_summary_race", test_flush_summary_race);

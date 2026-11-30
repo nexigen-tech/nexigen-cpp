@@ -2,6 +2,8 @@
 
 #include "logging_test_support.hpp"
 
+#include <cerrno>
+
 namespace {
 
 // --- console logger suite (task 4.3 / spec logging/console-logger).
@@ -235,10 +237,114 @@ void test_console_settings_initialize() {
 
 // --- JSON formatter suite (task 5.4 / spec logging/file-logger schema).
 
+// --- continuous production does not extend the barrier (change
+// fix-flush-control-plane, task 3.2): the marker accepted before the barrier is
+// visible on the stream when `flush()` returns, and records accepted afterwards
+// are handled by the next flush.
+void test_console_continuous_flush() {
+    int out_pipe[2]{};
+    NX_CHECK(::pipe(out_pipe) == 0);
+    const int saved_out = ::dup(STDOUT_FILENO);
+    NX_CHECK(saved_out >= 0);
+    NX_CHECK(::dup2(out_pipe[1], STDOUT_FILENO) == STDOUT_FILENO);
+
+    alignas(64) static char out_buf[1 << 20];
+    std::mutex buf_mutex;
+    std::size_t total = 0;
+    // A concurrency reader keeps the pipe from filling: a full pipe would block
+    // the worker's write and turn any barrier into the escape hatch.
+    std::jthread reader([&] {
+        char chunk[4096];
+        for (;;) {
+            const ssize_t got = ::read(out_pipe[0], chunk, sizeof chunk);
+            if (got > 0) {
+                std::lock_guard<std::mutex> lock{buf_mutex};
+                const std::size_t count = static_cast<std::size_t>(got);
+                if (total + count <= sizeof out_buf) {
+                    std::memcpy(out_buf + total, chunk, count);
+                    total += count;
+                }
+                continue;
+            }
+            if (got < 0 && errno == EINTR) {
+                continue;
+            }
+            break; // EOF: the write end was closed
+        }
+    });
+    {
+        static ConsoleLogger<4096, 128> logger{};
+        ConsoleLogger<4096, 128>::Config cfg{};
+        cfg.initial_level = LogLevel::Verbose;
+        NX_CHECK(logger.initialize(cfg).has_value());
+        for (int i = 0; i < 5000 && !logger.writer_started(); ++i) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        NX_CHECK(logger.writer_started());
+
+        constexpr int kRecords = 2000;
+        constexpr int kMarker = kRecords / 2;
+        std::atomic<bool> marker_accepted{false};
+        std::jthread producer([&] {
+            for (int i = 0; i < kRecords; ++i) {
+                logger.info("stream {}", i);
+                if (i == kMarker) {
+                    marker_accepted.store(true, std::memory_order_release);
+                }
+            }
+        });
+        for (int i = 0; i < 5000 && !marker_accepted.load(std::memory_order_acquire); ++i) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        NX_CHECK(marker_accepted.load(std::memory_order_acquire));
+
+        // The producer is still running: the barrier must not wait for it.
+        const auto started = std::chrono::steady_clock::now();
+        const core::Status first = logger.flush();
+        const auto elapsed = std::chrono::steady_clock::now() - started;
+        NX_CHECK(first.has_value());
+        NX_CHECK(elapsed < std::chrono::seconds(2));
+
+        // The marker accepted before the barrier is already on the stream; the
+        // reader thread may lag the successful write by a scheduling step.
+        bool marker_visible = false;
+        for (int i = 0; i < 2000 && !marker_visible; ++i) {
+            {
+                std::lock_guard<std::mutex> lock{buf_mutex};
+                marker_visible =
+                    std::string_view(out_buf, total).find("stream 1000") != std::string_view::npos;
+            }
+            if (!marker_visible) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            }
+        }
+        NX_CHECK(marker_visible);
+
+        producer.join();
+        NX_CHECK(logger.flush().has_value()); // next flush carries the tail
+        NX_CHECK(logger.quiesce().has_value());
+    } // logger quiesced: no worker can write after this point
+
+    // Restore the terminal, close the write end, and let the reader hit EOF.
+    NX_CHECK(::dup2(saved_out, STDOUT_FILENO) == STDOUT_FILENO);
+    ::close(saved_out);
+    ::close(out_pipe[1]);
+    reader.join();
+    ::close(out_pipe[0]);
+    {
+        std::lock_guard<std::mutex> lock{buf_mutex};
+        out_buf[total] = '\0';
+        NX_CHECK(count_char(out_buf, total, '\n') == 2000U);
+        NX_CHECK(std::strstr(out_buf, "stream 1999") != nullptr);
+    }
+    std::printf("console_continuous_flush: marker visible before return, tail on next flush\n");
+}
+
 } // namespace
 
 void suite_console() {
     run_suite("console", test_console);
     run_suite("console_write_failure", test_console_write_failure);
     run_suite("console_settings", test_console_settings_initialize);
+    run_suite("console_continuous_flush", test_console_continuous_flush);
 }

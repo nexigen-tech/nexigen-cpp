@@ -292,6 +292,31 @@ void test_producer_shard_limits() {
     std::printf("producer: multi-thread isolation + exhaustion counting verified\n");
 }
 
+/// Producer flush-target forwarding: the captured target covers the producer's
+/// own accepted records, and records accepted afterwards do not extend it.
+void test_producer_flush_targets() {
+    detail::Producer<8, 128, 2> prod{};
+    NX_CHECK(prod.initialize().has_value());
+    prod.emit(LogLevel::Info, "target a");
+    prod.emit(LogLevel::Info, "target b");
+
+    const detail::Producer<8, 128, 2>::FlushTargets target = prod.capture_flush_targets();
+    NX_CHECK(!prod.drained_to(target));
+    LogRecord<128> rec{};
+    NX_CHECK(prod.pop(rec).has_value());
+    NX_CHECK(!prod.drained_to(target)); // one accepted record still pending
+    NX_CHECK(prod.pop(rec).has_value());
+    NX_CHECK(prod.drained_to(target)); // the producer's own accepts were covered
+
+    // A record accepted after the snapshot stays outside the captured target.
+    prod.emit(LogLevel::Info, "after snapshot");
+    NX_CHECK(prod.drained_to(target));
+    const detail::Producer<8, 128, 2>::FlushTargets later = prod.capture_flush_targets();
+    NX_CHECK(!prod.drained_to(later));
+    NX_CHECK(prod.pop(rec).has_value());
+    NX_CHECK(prod.drained_to(later));
+}
+
 /// Producer hot path: filtering, FIFO, zero-allocation, concurrent wrap,
 /// per-thread shard isolation and slot exhaustion (spec logging/multi-producer).
 void test_producer() {
@@ -301,6 +326,7 @@ void test_producer() {
     test_producer_concurrent_wrap();
     test_producer_multi_producer_isolation();
     test_producer_shard_limits();
+    test_producer_flush_targets();
 }
 
 // Owner summary push failure preserves the claim and retries it once.
