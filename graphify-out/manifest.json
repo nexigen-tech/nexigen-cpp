@@ -3168,9 +3168,9 @@
     "semantic_hash": ""
   },
   "tools/nexigen-logd/main.cpp": {
-    "mtime": 1796016832.290197,
-    "seen": 1796017076.8779225,
-    "ast_hash": "830c5a15a8784e3a825923ff70fc8f06",
+    "mtime": 1796095014.2863781,
+    "seen": 1796095182.2055316,
+    "ast_hash": "922e9cd7fb859b467face9b7f09d3953",
     "semantic_hash": ""
   },
   "tools/nexigen-phmd/main.cpp": {
@@ -6792,15 +6792,15 @@
     "semantic_hash": ""
   },
   "openspec/specs/logging/console-logger/spec.md": {
-    "mtime": 1796077259.0330942,
-    "seen": 1796078826.3022165,
-    "ast_hash": "0171b9e0b71a5fbb0df72974f050b6a0",
+    "mtime": 1796093519.782423,
+    "seen": 1796094743.0317926,
+    "ast_hash": "46ef3d0ce4b53dc761bc0714f3152115",
     "semantic_hash": ""
   },
   "openspec/specs/logging/file-logger/spec.md": {
-    "mtime": 1796077266.7770762,
-    "seen": 1796078826.3022177,
-    "ast_hash": "e0979f039f1de71c985dfeaed1280b25",
+    "mtime": 1796093523.208414,
+    "seen": 1796094743.0317936,
+    "ast_hash": "7cf43d7ddbf85925e306d168256a26e1",
     "semantic_hash": ""
   },
   "openspec/specs/logging/format-api/spec.md": {
@@ -6828,9 +6828,9 @@
     "semantic_hash": ""
   },
   "openspec/specs/logging/logger-concept/spec.md": {
-    "mtime": 1796013159.447772,
-    "seen": 1796015833.9318526,
-    "ast_hash": "bf31a33c7a1c66b11438cea86e9c65c3",
+    "mtime": 1796093515.2834349,
+    "seen": 1796094743.0318747,
+    "ast_hash": "ad67f7cf050c0c99bea4fb618b7b8a94",
     "semantic_hash": ""
   },
   "openspec/specs/logging/logger-options/spec.md": {
@@ -7080,15 +7080,15 @@
     "semantic_hash": ""
   },
   "tools/CMakeLists.txt": {
-    "mtime": 1795732297.2459517,
-    "seen": 1795733406.4748893,
-    "ast_hash": "f4a4db44871076e8c4d9558e002aa971",
+    "mtime": 1796095023.8783517,
+    "seen": 1796095182.232994,
+    "ast_hash": "8a2f6afa9664d546b36deb55a3a639db",
     "semantic_hash": ""
   },
   "tests/logging/log_daemon_test.cpp": {
-    "mtime": 1796016772.4173906,
-    "seen": 1796017076.8747158,
-    "ast_hash": "606a1f8ffa8a3d1e70c4612d3feeca4e",
+    "mtime": 1796094412.002022,
+    "seen": 1796094743.0046194,
+    "ast_hash": "91e8ae8d07de696e5b4287fc10a80238",
     "semantic_hash": ""
   },
   "include/nexigen/tracing/detail/trace_context.hpp": {
@@ -7146,9 +7146,9 @@
     "semantic_hash": ""
   },
   "openspec/specs/logging/log-daemon/spec.md": {
-    "mtime": 1796017529.9020128,
-    "seen": 1796019545.976629,
-    "ast_hash": "14a450ef636345d026a629a08cc686e9",
+    "mtime": 1796095279.4466457,
+    "seen": 1796095353.129856,
+    "ast_hash": "ab0d36b779343a6f19c38a436a12bb58",
     "semantic_hash": ""
   },
   "tests/tracing/trace_roundtrip_test.cpp": {
@@ -11910,9 +11910,9 @@
     "semantic_hash": ""
   },
   "docs/articles/logging.md": {
-    "mtime": 1796084597.310766,
-    "seen": 1796085541.8549604,
-    "ast_hash": "8b34c19bfaafe90a40dfa19bfd0f0ad4",
+    "mtime": 1796094088.0269003,
+    "seen": 1796094743.0099173,
+    "ast_hash": "aa67798fc986d1ee602c5c09dde06d66",
     "semantic_hash": ""
   },
   "openspec/changes/archive/2026-11-20-add-chrono-service-contract/design.md": {
@@ -16841,12 +16841,6 @@
     "ast_hash": "c01dc8e08c723ce90d13d4872e3d3bd3",
     "semantic_hash": ""
   },
-  "openspec/changes/polish-logging-api-observability/.openspec.yaml": {
-    "mtime": 1796083896.3694024,
-    "seen": 1796085541.8458648,
-    "ast_hash": "c01dc8e08c723ce90d13d4872e3d3bd3",
-    "semantic_hash": ""
-  },
   "openspec/changes/archive/2026-12-01-dedupe-logging-internals-and-sync-docs/design.md": {
     "mtime": 1796083476.7603812,
     "seen": 1796085541.8759181,
@@ -16877,40 +16871,94 @@
     "ast_hash": "a6e11eefa46722c8a3365c5c8773da72",
     "semantic_hash": ""
   },
-  "openspec/changes/polish-logging-api-observability/design.md": {
+  "openspec/changes/archive/2026-12-01-polish-logging-api-observability/.openspec.yaml": {
+    "mtime": 1796083896.3694024,
+    "seen": 1796094743.0013344,
+    "ast_hash": "c01dc8e08c723ce90d13d4872e3d3bd3",
+    "semantic_hash": ""
+  },
+  "tools/nexigen-logd/storage_exit_test.sh": {
+    "mtime": 1796094070.5569477,
+    "seen": 1796094743.0078523,
+    "ast_hash": "c16d734eb1313f048a56fa537aa1a70e",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-01-polish-logging-api-observability/design.md": {
     "mtime": 1796083941.068298,
-    "seen": 1796085541.8762753,
+    "seen": 1796094743.0303464,
     "ast_hash": "5320cbf009c868318f4ab2ca37d4e337",
     "semantic_hash": ""
   },
-  "openspec/changes/polish-logging-api-observability/proposal.md": {
+  "openspec/changes/archive/2026-12-01-polish-logging-api-observability/proposal.md": {
     "mtime": 1796083905.90938,
-    "seen": 1796085541.876277,
+    "seen": 1796094743.030348,
     "ast_hash": "c85dc7ba58f9abe43069c0f79c50740c",
     "semantic_hash": ""
   },
-  "openspec/changes/polish-logging-api-observability/specs/logging/console-logger/spec.md": {
+  "openspec/changes/archive/2026-12-01-polish-logging-api-observability/specs/logging/console-logger/spec.md": {
     "mtime": 1796083915.5253577,
-    "seen": 1796085541.876279,
+    "seen": 1796094743.0303493,
     "ast_hash": "626c8e1e6e42e4cef4fa61a17ce32948",
     "semantic_hash": ""
   },
-  "openspec/changes/polish-logging-api-observability/specs/logging/file-logger/spec.md": {
+  "openspec/changes/archive/2026-12-01-polish-logging-api-observability/specs/logging/file-logger/spec.md": {
     "mtime": 1796083918.6003504,
-    "seen": 1796085541.876281,
+    "seen": 1796094743.0303507,
     "ast_hash": "4414d448602cb518856199294d713d60",
     "semantic_hash": ""
   },
-  "openspec/changes/polish-logging-api-observability/specs/logging/logger-concept/spec.md": {
+  "openspec/changes/archive/2026-12-01-polish-logging-api-observability/specs/logging/logger-concept/spec.md": {
     "mtime": 1796083911.883366,
-    "seen": 1796085541.876283,
+    "seen": 1796094743.0303519,
     "ast_hash": "d011b8b4b4914b14b70d4337e84ba210",
     "semantic_hash": ""
   },
-  "openspec/changes/polish-logging-api-observability/tasks.md": {
+  "openspec/changes/archive/2026-12-01-polish-logging-api-observability/tasks.md": {
     "mtime": 1796085555.5625186,
-    "seen": 1796093445.579765,
+    "seen": 1796094743.0303528,
     "ast_hash": "8ac7a71db8a5e6a0438501f9c2607b5f",
+    "semantic_hash": ""
+  },
+  "tools/nexigen-logd/session_counters.hpp": {
+    "mtime": 1796094995.51743,
+    "seen": 1796095182.2055533,
+    "ast_hash": "a414419045e250f82e757b6fbb34c025",
+    "semantic_hash": ""
+  },
+  "tools/nexigen-logd/session_counters_test.cpp": {
+    "mtime": 1796095020.9753597,
+    "seen": 1796095182.2055557,
+    "ast_hash": "e5a3c79462c4e2868d04ea7e8fc052a4",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-01-fix-logd-storage-exit-status/.openspec.yaml": {
+    "mtime": 1796093764.6087773,
+    "seen": 1796095353.0992064,
+    "ast_hash": "c01dc8e08c723ce90d13d4872e3d3bd3",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-01-fix-logd-storage-exit-status/design.md": {
+    "mtime": 1796095029.9873347,
+    "seen": 1796095353.1282556,
+    "ast_hash": "9a7185b47732d2a9e46d13065857d71f",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-01-fix-logd-storage-exit-status/proposal.md": {
+    "mtime": 1796093773.4727533,
+    "seen": 1796095353.1282568,
+    "ast_hash": "081ea17e50afb1dc19d2aae948a4f1fb",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-01-fix-logd-storage-exit-status/specs/logging/log-daemon/spec.md": {
+    "mtime": 1796093779.5997365,
+    "seen": 1796095353.1282578,
+    "ast_hash": "210cd54b3fc530d8b98ca80f67ce18a6",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-01-fix-logd-storage-exit-status/tasks.md": {
+    "mtime": 1796095032.8563268,
+    "seen": 1796095353.1282597,
+    "ast_hash": "9eafd0e335da80e8e6bc5092e024e146",
     "semantic_hash": ""
   }
 }
