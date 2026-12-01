@@ -340,6 +340,200 @@ void test_console_continuous_flush() {
     std::printf("console_continuous_flush: marker visible before return, tail on next flush\n");
 }
 
+// --- Truncation visibility (change polish-logging-api-observability, design
+// D3/D6; spec logging/console-logger "Console truncation is counted and
+// reported", logging/logger-concept "Sink skips are observable").
+
+void test_console_truncation() {
+    // Capture stdout: Info routes there, and the console sink writes raw fd 1.
+    int out_pipe[2]{};
+    NX_CHECK(::pipe(out_pipe) == 0);
+    const int saved_out = ::dup(STDOUT_FILENO);
+    NX_CHECK(saved_out >= 0);
+    NX_CHECK(::dup2(out_pipe[1], STDOUT_FILENO) == STDOUT_FILENO);
+
+    // A message literal longer than the sink's 256-byte render scratch.
+    static constexpr char long_message[] =
+        "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm"
+        "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm"
+        "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm"
+        "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm";
+
+    {
+        static ConsoleLogger<64, 512> logger{};
+        ConsoleLogger<64, 512>::Config cfg{};
+        cfg.initial_level = LogLevel::Verbose;
+        NX_CHECK(logger.initialize(cfg).has_value());
+        for (int i = 0; i < 5000 && !logger.writer_started(); ++i) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        NX_CHECK(logger.writer_started());
+        NX_CHECK(logger.skipped_records() == 0U); // a clean logger reports zero
+
+        // A third thread reads the snapshot while the worker increments it; the
+        // counter is atomic, so TSan must accept the relaxed loads.
+        std::atomic<bool> stop_reader{false};
+        ConsoleLogger<64, 512>& running = logger; // automatic-storage reference for the reader
+        std::jthread reader([&running, &stop_reader] {
+            while (!stop_reader.load(std::memory_order_relaxed)) {
+                static_cast<void>(running.skipped_records());
+            }
+        });
+        for (int i = 0; i < 64; ++i) {
+            logger.info(long_message);
+        }
+        const core::Status first = logger.flush();
+        NX_CHECK(!first.has_value());
+        NX_CHECK(first.error() == core::ErrorCode::SystemError);
+        NX_CHECK(logger.skipped_records() == 64U);
+        NX_CHECK(logger.flush().has_value());      // the loss is reported once
+        NX_CHECK(logger.skipped_records() == 64U); // monotonic snapshot
+        stop_reader.store(true, std::memory_order_relaxed);
+        reader.join();
+        NX_CHECK(logger.quiesce().has_value());
+    }
+
+    // A long function name fills the assembled 512-byte line buffer. The line
+    // is still written truncated; the count grows and the next flush reports it.
+    {
+        static constexpr std::size_t long_len = 600;
+        alignas(64) static char long_function[long_len + 1];
+        static const bool ready = [] {
+            std::memset(long_function, 'f', long_len);
+            long_function[long_len] = '\0';
+            return true;
+        }();
+        (void)ready;
+
+        detail::ConsoleSink sink{};
+        LogRecord<> rec{};
+        rec.stamp = Timestamp::now().value_or(Timestamp{0});
+        rec.thread_id = 1U;
+        rec.level = LogLevel::Info;
+        rec.file_name = "console_logger_test.cpp";
+        rec.function_name = long_function;
+        rec.line = 1U;
+        rec.fmt = "";
+        rec.render = &detail::render_impl<128U>;
+        NX_CHECK(sink.on_event(rec).has_value());
+        NX_CHECK(sink.skipped_records() == 1U);
+        NX_CHECK(!sink.flush().has_value());
+        NX_CHECK(sink.flush().has_value());
+    }
+
+    NX_CHECK(::dup2(saved_out, STDOUT_FILENO) == STDOUT_FILENO);
+    ::close(saved_out);
+    ::close(out_pipe[1]);
+
+    alignas(64) static char out_buf[1 << 17];
+    const std::size_t out_len = read_all(out_pipe[0], out_buf, sizeof out_buf);
+    ::close(out_pipe[0]);
+    NX_CHECK(out_len > 0U); // the truncated lines were actually written
+    const std::string_view captured(out_buf, out_len);
+    NX_CHECK(captured.find("mmmmmmmm") != std::string_view::npos); // long message prefix
+    NX_CHECK(captured.find("ffffffff") != std::string_view::npos); // long-line function text
+    std::printf("console_truncation: %zu bytes of truncated output, skip counters verified\n",
+                out_len);
+}
+
+/// @brief Console sink wrapper that forces every drained record onto a long line.
+///
+/// Delegates to the real `detail::ConsoleSink`; only the record's
+/// `function_name` is replaced with a 600-byte literal so the assembled line
+/// fills the 512-byte buffer. The wrapper lets the test drive `AsyncWorker` with
+/// real producers instead of calling the sink directly.
+struct LongLineConsoleSink {
+    detail::ConsoleSink sink{};         ///< Real sink under test.
+    const char* long_function{nullptr}; ///< Static 600-byte function name.
+
+    /// @brief Construct around a static long function name.
+    explicit LongLineConsoleSink(const char* function) noexcept : long_function{function} {}
+    /// @brief Enter the sink contract.
+    [[nodiscard]] core::Status start() noexcept { return sink.start(); }
+    /// @brief Rewrite the location to force line truncation, then delegate.
+    core::Status on_event(const LogRecord<128>& rec) noexcept {
+        LogRecord<128> line = rec;
+        line.function_name = long_function;
+        return sink.on_event(line);
+    }
+    /// @brief Report a pending sink failure once.
+    [[nodiscard]] core::Status flush() noexcept { return sink.flush(); }
+    /// @brief Leave the sink contract.
+    void stop() noexcept { sink.stop(); }
+    /// @brief Forward the cumulative truncation snapshot.
+    [[nodiscard]] std::size_t skipped_records() const noexcept { return sink.skipped_records(); }
+};
+
+/// @brief Long lines truncate while two real producers keep logging.
+///
+/// Strengthens the "producers never block" scenario: two producer threads emit
+/// records into the worker's shards while the consumer assembles and writes
+/// truncated 512-byte lines. `/dev/null` keeps the write path exercised without
+/// pipe backpressure, so the timing bound measures producer enqueue latency.
+void test_console_concurrent_truncation() {
+    const int devnull = ::open("/dev/null", O_WRONLY);
+    NX_CHECK(devnull >= 0);
+    const int saved_out = ::dup(STDOUT_FILENO);
+    NX_CHECK(saved_out >= 0);
+    NX_CHECK(::dup2(devnull, STDOUT_FILENO) == STDOUT_FILENO);
+
+    static constexpr std::size_t long_len = 600;
+    alignas(64) static char long_function[long_len + 1];
+    static const bool ready = [] {
+        std::memset(long_function, 'f', long_len);
+        long_function[long_len] = '\0';
+        return true;
+    }();
+    (void)ready;
+
+    // Two producer threads fit this pool exactly; the worker is the only
+    // consumer, so the truncating sink still sees a single-threaded line buffer.
+    using P = detail::Producer<256, 128, 2>;
+    static P producer{};
+    NX_CHECK(producer.initialize().has_value());
+
+    detail::AsyncWorker<P, LongLineConsoleSink> worker{};
+    NX_CHECK(worker.start(producer, core::ThreadSpec{}, long_function).has_value());
+    for (int i = 0; i < 5000 && !worker.writer_started(); ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    NX_CHECK(worker.writer_started());
+
+    constexpr int kPerProducer = 250;
+    constexpr int kTotal = 2 * kPerProducer;
+    std::chrono::steady_clock::duration slowest{};
+    const auto produce = [&] {
+        const auto start = std::chrono::steady_clock::now();
+        for (int i = 0; i < kPerProducer; ++i) {
+            producer.emit(LogLevel::Info, "long line {}", i);
+        }
+        return std::chrono::steady_clock::now() - start;
+    };
+    std::chrono::steady_clock::duration first_elapsed{};
+    std::chrono::steady_clock::duration second_elapsed{};
+    std::jthread first([&] { first_elapsed = produce(); });
+    std::jthread second([&] { second_elapsed = produce(); });
+    first.join();
+    second.join();
+    slowest = first_elapsed > second_elapsed ? first_elapsed : second_elapsed;
+    NX_CHECK(slowest < std::chrono::seconds(2)); // producers never wait on the writer
+
+    const core::Status reported = worker.flush();
+    NX_CHECK(!reported.has_value());
+    NX_CHECK(reported.error() == core::ErrorCode::SystemError);
+    NX_CHECK(worker.skipped_records() == static_cast<std::size_t>(kTotal));
+    NX_CHECK(worker.flush().has_value()); // the loss is reported once
+    NX_CHECK(worker.skipped_records() == static_cast<std::size_t>(kTotal));
+    worker.stop();
+
+    NX_CHECK(::dup2(saved_out, STDOUT_FILENO) == STDOUT_FILENO);
+    ::close(saved_out);
+    ::close(devnull);
+    std::printf("console_concurrent_truncation: %d records, slowest producer %lld us\n", kTotal,
+                static_cast<long long>(
+                    std::chrono::duration_cast<std::chrono::microseconds>(slowest).count()));
+}
+
 } // namespace
 
 void suite_console() {
@@ -347,4 +541,6 @@ void suite_console() {
     run_suite("console_write_failure", test_console_write_failure);
     run_suite("console_settings", test_console_settings_initialize);
     run_suite("console_continuous_flush", test_console_continuous_flush);
+    run_suite("console_truncation", test_console_truncation);
+    run_suite("console_concurrent_truncation", test_console_concurrent_truncation);
 }

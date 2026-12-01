@@ -205,14 +205,18 @@ class AsyncWorker {
     ///
     /// Sinks MAY expose `on_batch_end() noexcept`; the worker invokes it after
     /// every non-empty bounded batch, after the flush-time summary record, and
-    /// after the shutdown drain. The `if constexpr` probe keeps sinks without
-    /// the hook source-compatible (the call compiles away).
+    /// after the shutdown drain. The `if constexpr` probe requires `noexcept`, so
+    /// a sink with a throwing hook is treated as having no hook and is never
+    /// called from the `noexcept` worker (spec contract); sinks without the hook
+    /// stay source-compatible.
     ///
     /// @param sink Consumer sink the batch was delivered to.
     /// @note Spec `logging/multi-producer`, requirement "Consumer sink
     ///       contract" (batch-aware sinks receive the batch boundary).
     static void call_batch_end(Sink& sink) noexcept {
-        if constexpr (requires { sink.on_batch_end(); }) {
+        if constexpr (requires {
+                          { sink.on_batch_end() } noexcept;
+                      }) {
             sink.on_batch_end();
         }
     }
@@ -529,7 +533,7 @@ public:
     /// @note Cold path only; used by logger quiescence to stay idempotent.
     [[nodiscard]] bool running() const noexcept { return worker_.joinable(); }
 
-    /// @brief Stop and join the consumer after its final drain; idempotent.
+    /// @brief Explicitly stop the consumer after its final drain; idempotent.
     ///
     /// Requests the stop token, notifies the idle wait so the worker does not
     /// sit out the poll ceiling, and joins the thread. The worker's shutdown path
@@ -546,6 +550,28 @@ public:
         worker_.request_stop();
         wake_idle();
         worker_.join();
+    }
+
+    /// @brief Snapshot the cumulative sink skips and truncations.
+    ///
+    /// Sinks MAY expose `std::size_t skipped_records() const noexcept`; the
+    /// `if constexpr` probe keeps sinks without the hook source-compatible and
+    /// reports zero for them. The sink object is constructed before the thread
+    /// starts and is never replaced while it runs, while the counters are
+    /// atomic, so a third-thread read is safe.
+    ///
+    /// @return Cumulative count, monotonic for the logger's lifetime; zero when
+    ///         no sink is emplaced or the sink tracks no skips.
+    /// @note Spec `logging/logger-concept`, requirement "Sink skips are
+    ///       observable".
+    [[nodiscard]] std::size_t skipped_records() const noexcept {
+        if (!sink_.has_value()) {
+            return 0;
+        }
+        if constexpr (requires { sink_->skipped_records(); }) {
+            return sink_->skipped_records();
+        }
+        return 0;
     }
 
     /// @brief Pollable start snapshot: has the worker published readiness?

@@ -7,12 +7,14 @@
 // здесь не применим.
 #include <atomic>
 #include <chrono>
+#include <concepts>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <optional>
 #include <string>
 #include <thread>
+#include <type_traits>
 #include <vector>
 
 #include <unistd.h>
@@ -42,6 +44,15 @@ namespace {
 
 static_assert(logging::concepts::QuiescableLogger<logging::Iceoryx2Logger<>>,
               "Iceoryx2Logger must satisfy the quiescence contract");
+
+/// @brief A logger exposing the uniform explicit-config initializer.
+template <class Logger>
+concept HasExplicitConfigInitializer =
+    requires(Logger& logger, const typename Logger::Config& cfg) {
+        { logger.initialize(cfg) } -> std::same_as<core::Status>;
+    };
+static_assert(HasExplicitConfigInitializer<logging::Iceoryx2Logger<>>,
+              "Iceoryx2Logger must accept an explicit Config");
 
 int g_checks = 0;
 int g_failures = 0;
@@ -201,6 +212,8 @@ void test_service_shape() {
     cfg.service_name = service;
     cfg.app_id = nexigen::core::AppId::from_literal("SHP");
     NX_CHECK(logger.initialize(cfg).has_value());
+    NX_CHECK(logger.startup_diagnostic().empty());
+    NX_CHECK(logger.skipped_records() == 0U); // transport sink tracks no skips
     wait_writer_started(logger);
     NX_CHECK(logger.writer_started());
 

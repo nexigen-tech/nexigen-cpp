@@ -430,7 +430,8 @@ int main() {
     file_cfg.rotation.kind = Rotation_schedule::Hourly;
     file_cfg.worker_thread.set_cpus(nexigen::core::CpuSet::from_core_mask(0x1ULL));
 
-    if (!app.get<ConsoleLogger<>>().initialize({}).has_value()) { return 1; }
+    ConsoleLogger_config console_cfg{}; // level defaults to Info, inherited worker placement
+    if (!app.get<ConsoleLogger<>>().initialize(console_cfg).has_value()) { return 1; }
     if (!app.get<FileLogger<>>().initialize(file_cfg).has_value()) { return 1; }
 
     // One set_level call re-thresholds the whole tree...

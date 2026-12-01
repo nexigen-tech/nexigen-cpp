@@ -48,6 +48,7 @@ void exercise_common(Logger& logger, std::size_t expected_capacity,
                      std::size_t expected_message_capacity, const char* expected_name) {
     wait_writer(logger);
     NX_CHECK(logger.writer_start_code() == ErrorCode::Ok);
+    NX_CHECK(logger.skipped_records() == 0U); // a clean sink tracks no skips
 
     // Compile-time capacities are shared through the core.
     NX_CHECK(Logger::capacity() == expected_capacity);
@@ -158,6 +159,52 @@ concept HasWriterMask = requires(T logger) { logger.writer_mask(); };
 template <class T>
 concept HasMessageCapacity = requires(T logger) { logger.message_capacity(); };
 
+/// @brief A logger exposing the uniform explicit-config initializer.
+template <class Logger>
+concept HasExplicitConfigInitializer =
+    requires(Logger& logger, const typename Logger::Config& cfg) {
+        { logger.initialize(cfg) } -> std::same_as<core::Status>;
+    };
+
+/// @brief A logger exposing a zero-argument config initializer.
+template <class Logger>
+concept HasZeroArgInitializer = requires(Logger& logger) { logger.initialize(); };
+
+static_assert(HasExplicitConfigInitializer<ConsoleLogger<>>,
+              "ConsoleLogger must accept an explicit Config");
+static_assert(HasExplicitConfigInitializer<FileLogger<>>,
+              "FileLogger must accept an explicit Config");
+static_assert(!HasZeroArgInitializer<ConsoleLogger<>>,
+              "ConsoleLogger must not expose a zero-argument initialize()");
+
+/// @brief Startup diagnostics: failures name their cause, success clears them.
+void test_startup_diagnostics() {
+    // An empty required base directory names the rejected field.
+    FileLogger<64, 128> file{};
+    FileLoggerConfig bad{};
+    const core::Status rejected = file.initialize(bad);
+    NX_CHECK(!rejected.has_value());
+    NX_CHECK(rejected.error() == ErrorCode::InvalidArgument);
+    NX_CHECK(file.startup_diagnostic() == "base_dir");
+    NX_CHECK(!file.writer_started());
+
+    // A valid console configuration initializes after a failed attempt and
+    // clears the previous diagnostic.
+    ConsoleLogger<64, 128> console{};
+    ConsoleLoggerConfig console_cfg{};
+    console_cfg.worker_thread.set_apply_mode(static_cast<ThreadApplyMode>(99)); // invalid mode
+    const core::Status bad_thread = console.initialize(console_cfg);
+    NX_CHECK(!bad_thread.has_value());
+    NX_CHECK(bad_thread.error() == ErrorCode::InvalidArgument);
+    NX_CHECK(console.startup_diagnostic() == "worker_thread");
+    NX_CHECK(!console.writer_started());
+
+    console_cfg.worker_thread = core::ThreadSpec{};
+    NX_CHECK(console.initialize(console_cfg).has_value());
+    NX_CHECK(console.startup_diagnostic().empty());
+    NX_CHECK(console.quiesce().has_value());
+}
+
 void test_non_async_types_unchanged() {
     static_assert(!HasWriterMask<NullLogger>,
                   "NullLogger must stay free of the async writer surface");
@@ -176,6 +223,7 @@ void suite_logger_core() {
         test_console_core_parity();
         test_file_core_parity();
         test_metered_core_binding();
+        test_startup_diagnostics();
         test_non_async_types_unchanged();
     });
 }

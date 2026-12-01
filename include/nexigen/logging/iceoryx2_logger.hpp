@@ -127,23 +127,24 @@ public:
     /// @note Spec `logging/iceoryx2-logger`, requirement "Iceoryx2 logger
     ///       configuration", scenario "Invalid config is rejected".
     [[nodiscard]] core::Status initialize(const Config& cfg, M* meter = nullptr) noexcept {
+        this->clear_startup_diagnostic();
         if (const core::Status idle = this->ensure_not_running(); !idle) {
-            return idle;
+            return this->fail(idle);
         }
         if (const core::Status bound = this->bind_meter(meter); !bound) {
-            return bound;
+            return this->fail(bound);
         }
-        if (!valid_config(cfg)) {
-            return std::unexpected(core::ErrorCode::InvalidArgument);
+        if (const std::string_view reason = config_error(cfg); !reason.empty()) {
+            return this->fail(std::unexpected(core::ErrorCode::InvalidArgument), reason);
         }
         const core::Status valid_thread = cfg.worker_thread.validate();
         if (!valid_thread) {
-            return valid_thread;
+            return this->fail(valid_thread, "worker_thread");
         }
 
         auto node = com::Node::create();
         if (!node) {
-            return std::unexpected(core::ErrorCode::SystemError);
+            return this->fail(std::unexpected(core::ErrorCode::SystemError));
         }
         node_.emplace(std::move(*node));
 
@@ -151,7 +152,8 @@ public:
         // before the worker starts: the transport would otherwise fail the
         // publisher creation with a generic error and no values.
         if (!verify_existing_service_shape(cfg.service_name)) {
-            return std::unexpected(core::ErrorCode::SystemError);
+            return this->fail(std::unexpected(core::ErrorCode::SystemError),
+                              std::string_view(diagnostic_.data()));
         }
 
         typename Sink::Settings settings{};
@@ -163,9 +165,10 @@ public:
         const core::Status prepared = this->prepare(cfg.worker_poll_interval_us, cfg.initial_level,
                                                     cfg.spam_protection, &cfg.throttle);
         if (!prepared) {
-            return prepared;
+            return this->fail(prepared);
         }
-        return this->start_worker(cfg.worker_thread, settings, &this->producer_, &*node_);
+        return this->fail(
+            this->start_worker(cfg.worker_thread, settings, &this->producer_, &*node_));
     }
 
     /// @brief Initialize from the merged settings file and environment.
@@ -186,32 +189,18 @@ public:
     /// @note Spec `logging/logging-settings`, requirement "Settings initialization
     ///       is uniform across loggers".
     [[nodiscard]] core::Status initialize(const Settings& settings, M* meter = nullptr) noexcept {
+        this->clear_startup_diagnostic();
         const core::Status capacity =
             check_capacity<ShardCapacity, MaxThreads, MessageCapacity>(settings);
         if (!capacity) {
-            return capacity;
+            return this->fail(capacity);
         }
         Iceoryx2LoggerConfig cfg{};
         const core::Status applied = apply_to(settings, cfg);
         if (!applied) {
-            return applied;
+            return this->fail(applied);
         }
         return initialize(cfg, meter);
-    }
-
-    /// @brief The startup diagnostic of the last rejected initialization.
-    ///
-    /// Set when `initialize()` rejects an existing log service whose capacity
-    /// shape differs from the shared contract, naming both shapes. Empty when
-    /// initialization succeeded or failed for another reason.
-    ///
-    /// @return Borrowed view of the logger-owned diagnostic buffer.
-    /// @note Cold path only; the text is stable for the logger's lifetime.
-    /// @note Spec `logging/iceoryx2-logger`, requirement "Log service capacity
-    ///       is a shared contract", scenario "Existing incompatible service is
-    ///       rejected".
-    [[nodiscard]] std::string_view startup_diagnostic() const noexcept {
-        return std::string_view(diagnostic_.data());
     }
 
     /// @brief Render the logger's state for cold-path diagnostics.
@@ -219,16 +208,17 @@ public:
     /// @return Threshold plus the shard-pool and writer snapshot — shard and
     ///         message capacities, shard count, aggregated pending records,
     ///         per-cause drop totals, whether the writer started, and the
-    ///         startup rejection text when initialization failed on an
-    ///         incompatible live service.
+    ///         startup rejection text when initialization failed (including an
+    ///         incompatible live service).
     /// @note Mandate 9 (`to_string`), and spec `logging/iceoryx2-logger`,
     ///       requirement "Iceoryx2 logger diagnostics"; never call this on a hot
     ///       path.
     [[nodiscard]] std::string to_string() const {
         std::string out = this->core_to_string("Iceoryx2Logger") + ", writer_started=" +
                           std::string(this->writer_started() ? "true" : "false");
-        if (diagnostic_[0] != '\0') {
-            out += ", startup=" + std::string(diagnostic_.data());
+        const std::string_view diagnostic = this->startup_diagnostic();
+        if (!diagnostic.empty()) {
+            out += ", startup=" + std::string(diagnostic);
         }
         out += ')';
         return out;
@@ -262,26 +252,38 @@ private:
         return false;
     }
 
-    /// @brief The complete configuration gate applied before the worker starts.
+    /// @brief Name the first rejected transport-config field, or return empty.
     ///
     /// @param cfg Configuration to check.
-    /// @return `true` when the service name fits 511 bytes, the application id
-    ///         is set, both subscriber and history limits are non-zero and
-    ///         the throttle budget is coherent; every rejection maps to
+    /// @return The first failing field name (`service_name`, `app_id`,
+    ///         `max_subscribers`, `history_size`, `throttle`), or an empty view
+    ///         when the config is valid. Every rejection maps to
     ///         `ErrorCode::InvalidArgument`.
     /// @note Spec `logging/iceoryx2-logger`, requirement "Iceoryx2 logger
-    ///       configuration", scenario "Invalid config is rejected".
-    [[nodiscard]] static bool valid_config(const Iceoryx2LoggerConfig& cfg) noexcept {
-        const bool throttle_ok =
-            !cfg.throttle.enabled ||
-            (cfg.throttle.max_records_per_window != 0ULL && cfg.throttle.window_ns != 0ULL);
+    ///       configuration", scenario "Invalid config is rejected";
+    ///       `logging/logger-concept`, requirement "Startup rejection is
+    ///       diagnosable".
+    [[nodiscard]] static std::string_view config_error(const Iceoryx2LoggerConfig& cfg) noexcept {
+        if (!detail::valid_required_text(cfg.service_name, 511U)) {
+            return "service_name";
+        }
+        if (cfg.app_id.empty()) {
+            return "app_id";
+        }
         // The service shape is a cross-process contract: an application cannot
         // require a different subscriber count or history depth than the shared
         // constants the daemon and the viewer use.
-        const bool capacity_ok = cfg.max_subscribers == kLogServiceMaxSubscribers &&
-                                 cfg.history_size == kLogServiceHistoryDepth;
-        return detail::valid_required_text(cfg.service_name, 511U) && !cfg.app_id.empty() &&
-               capacity_ok && throttle_ok;
+        if (cfg.max_subscribers != kLogServiceMaxSubscribers) {
+            return "max_subscribers";
+        }
+        if (cfg.history_size != kLogServiceHistoryDepth) {
+            return "history_size";
+        }
+        if (cfg.throttle.enabled &&
+            (cfg.throttle.max_records_per_window == 0ULL || cfg.throttle.window_ns == 0ULL)) {
+            return "throttle";
+        }
+        return {};
     }
 };
 

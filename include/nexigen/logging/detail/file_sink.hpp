@@ -2,6 +2,7 @@
 // descriptor (design D8-D15; spec logging/file-logger).
 #pragma once
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -174,7 +175,7 @@ public:
             std::string_view(rec.file_name), rec.line, std::string_view(rec.function_name),
             std::string_view(msg_, msg_len), line_);
         if (len == 0U) {
-            ++malformed_; // overflowing/unrepresentable line skipped atomically
+            malformed_.fetch_add(1U, std::memory_order_relaxed); // overflowing line skipped
             // The record was not delivered; latch the loss and report it now.
             pending_write_error_ = 1U;
             return std::unexpected(core::ErrorCode::SystemError);
@@ -210,6 +211,20 @@ public:
     ///       JSON-lines file output" (the writer may combine complete lines
     ///       into one write attempt).
     void on_batch_end() noexcept { static_cast<void>(flush_batch()); }
+
+    /// @brief Snapshot records skipped because their JSON line did not fit.
+    ///
+    /// Cumulative and monotonic for the sink's lifetime; a relaxed load because
+    /// this is a diagnostic snapshot, not synchronization. The loss itself is
+    /// still reported once by the next `flush()`.
+    ///
+    /// @return Number of unrepresentable lines skipped so far.
+    /// @note Spec `logging/logger-concept`, requirement "Sink skips are
+    ///       observable" and `logging/file-logger`, requirement "Strict JSON
+    ///       record schema".
+    [[nodiscard]] std::size_t skipped_records() const noexcept {
+        return malformed_.load(std::memory_order_relaxed);
+    }
 
     /// @brief Flush hook: drain the batch, re-sample UTC, fsync, report failure.
     ///
@@ -365,7 +380,8 @@ private:
     char boot_text_[chrono::boot_token_text_size + 1U]{}; ///< 16-hex boot token
     std::uint64_t segment_ = 0;       ///< size-based segment index (writer-only)
     std::uint64_t bytes_written_ = 0; ///< active segment size (writer-only)
-    std::uint64_t malformed_ = 0;     ///< formatter overflow skips (diagnostic)
+    /// @brief Formatter overflow skips; relaxed third-thread diagnostic snapshot.
+    std::atomic<std::uint64_t> malformed_{0};
     /// Set after a failed write and cleared by the next `flush()`.
     std::uint8_t pending_write_error_ = 0;
     RotationScratch paths_{}; ///< pre-allocated path buffers (D11)

@@ -122,6 +122,16 @@ void test_logger_options() {
     // std::formatter<LoggerOptions>.
     NX_CHECK(std::format("{}", o).find("log_root_directory") != std::string::npos);
 
+    // A default file config requests the same 100 MiB ceiling; explicit zero
+    // remains the unlimited request (spec logging/file-logger "Default file
+    // config matches the shared size default").
+    const FileLoggerConfig file_cfg{};
+    NX_CHECK(file_cfg.max_file_size_bytes == 104857600ULL);
+    NX_CHECK(file_cfg.to_string().find("max_file_size_bytes=104857600") != std::string::npos);
+    FileLoggerConfig unlimited{};
+    unlimited.max_file_size_bytes = 0ULL;
+    NX_CHECK(unlimited.max_file_size_bytes == 0ULL);
+
     std::printf("logger_options: defaults, JSON round-trip, formatter verified\n");
 }
 

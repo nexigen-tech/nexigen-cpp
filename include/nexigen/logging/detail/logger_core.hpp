@@ -82,6 +82,38 @@ protected:
     /// @brief Background drain loop; constructed by `start_worker()`.
     Worker worker_{};
 
+    /// @brief Startup rejection text; empty when initialization succeeded.
+    ///
+    /// Points at static storage (a literal or the core error-code table) or, for
+    /// `Iceoryx2Logger`, at its fixed shape-mismatch buffer. Cleared at the start
+    /// of every `initialize()` so a later success cannot expose stale text.
+    std::string_view startup_diagnostic_{};
+
+    /// @brief Clear the startup rejection after entering `initialize()`.
+    void clear_startup_diagnostic() noexcept { startup_diagnostic_ = {}; }
+
+    /// @brief Publish a stable startup rejection view.
+    ///
+    /// @param text Borrowed text that outlives the logger; never a temporary.
+    void set_startup_diagnostic(std::string_view text) noexcept { startup_diagnostic_ = text; }
+
+    /// @brief Return a failed status while recording why initialization failed.
+    ///
+    /// Cold path shared by the concrete `initialize()` methods. A status that
+    /// carries no error leaves the diagnostic untouched. The reason must point
+    /// at static storage (a field-name literal) or be empty, in which case the
+    /// canonical error-code name is recorded instead.
+    ///
+    /// @param status Failed status to return unchanged.
+    /// @param reason Field name or other stable reason, or an empty view.
+    /// @return The same `status`.
+    [[nodiscard]] core::Status fail(core::Status status, std::string_view reason = {}) noexcept {
+        if (!status) {
+            startup_diagnostic_ = reason.empty() ? core::to_string(status.error()) : reason;
+        }
+        return status;
+    }
+
     /// @brief Apply the shared producer policy and calibrate the shards.
     ///
     /// Cold path, called from a derived `initialize()` after meter binding and
@@ -210,6 +242,31 @@ public:
     ///
     /// @return The level last installed through `set_level()`.
     [[nodiscard]] core::LogLevel level() const noexcept { return producer_.level(); }
+
+    /// @brief Explain the last rejected `initialize()`.
+    ///
+    /// Empty after a successful initialization (or before the first attempt) and
+    /// non-empty after a rejection, naming the failing field or the canonical
+    /// error-code name. The view remains valid for the logger's lifetime.
+    ///
+    /// @return Borrowed startup rejection text; never allocates.
+    /// @note Cold path only; a stable view, not a synchronization primitive.
+    /// @note Spec `logging/logger-concept`, requirement "Startup rejection is
+    ///       diagnosable".
+    [[nodiscard]] std::string_view startup_diagnostic() const noexcept {
+        return startup_diagnostic_;
+    }
+
+    /// @brief Snapshot the cumulative sink skips and truncations.
+    ///
+    /// Forwarded to the sink's optional `skipped_records()` hook; a sink that
+    /// tracks no skips reports zero. File scratch overflow and console
+    /// rendered/line truncation increment the count.
+    ///
+    /// @return Monotonic cumulative count, readable from a third thread.
+    /// @note Spec `logging/logger-concept`, requirement "Sink skips are
+    ///       observable".
+    [[nodiscard]] std::size_t skipped_records() const noexcept { return worker_.skipped_records(); }
 
     /// @brief Explicit-level entry: filter, stamp, pack and enqueue; never blocks.
     ///

@@ -103,8 +103,9 @@ public:
     /// per-slot stamp sources and starts the background writer. No allocations
     /// beyond the `std::jthread` creation internals.
     ///
-    /// @param cfg Construction-time configuration; the default is `Info`, an
-    ///        inherited worker spec and the default poll ceiling.
+    /// @param cfg Construction-time configuration; the configuration is
+    ///        supplied explicitly, exactly like `FileLogger` and
+    ///        `Iceoryx2Logger`.
     /// @param meter Optional borrowed meter for producer counters; `nullptr`
     ///        (the default) disables counter creation.
     /// @return OK once the writer is running; `ErrorCode::SystemError` if clock
@@ -115,20 +116,25 @@ public:
     ///         `.value()`.
     /// @note Spec `logging/console-logger`, requirement "Asynchronous wait-free
     ///       console output" and requirement "Console writer accepts a thread
-    ///       specification".
-    [[nodiscard]] core::Status initialize(Config cfg = Config{}, M* meter = nullptr) noexcept {
+    ///       specification"; `logging/logger-concept`, requirement "Concrete
+    ///       async loggers expose one config initializer".
+    [[nodiscard]] core::Status initialize(const Config& cfg, M* meter = nullptr) noexcept {
+        this->clear_startup_diagnostic();
         if (const core::Status idle = this->ensure_not_running(); !idle) {
-            return idle;
+            return this->fail(idle);
         }
         if (const core::Status bound = this->bind_meter(meter); !bound) {
-            return bound;
+            return this->fail(bound);
+        }
+        if (const std::string_view reason = config_error(cfg); !reason.empty()) {
+            return this->fail(std::unexpected(core::ErrorCode::InvalidArgument), reason);
         }
         const core::Status prepared = this->prepare(cfg.worker_poll_interval_us, cfg.initial_level,
                                                     cfg.spam_protection, nullptr);
         if (!prepared) {
-            return prepared;
+            return this->fail(prepared);
         }
-        return this->start_worker(cfg.worker_thread);
+        return this->fail(this->start_worker(cfg.worker_thread));
     }
 
     /// @brief Initialize from the merged settings file and environment.
@@ -151,15 +157,16 @@ public:
     /// @note Spec `logging/logging-settings`, requirement "Settings initialization
     ///       is uniform across loggers".
     [[nodiscard]] core::Status initialize(const Settings& settings, M* meter = nullptr) noexcept {
+        this->clear_startup_diagnostic();
         const core::Status capacity =
             check_capacity<ShardCapacity, MaxThreads, MessageCapacity>(settings);
         if (!capacity) {
-            return capacity;
+            return this->fail(capacity);
         }
         Config cfg{};
         const core::Status applied = apply_to(settings, cfg);
         if (!applied) {
-            return applied;
+            return this->fail(applied);
         }
         return initialize(cfg, meter);
     }
@@ -174,6 +181,22 @@ public:
     ///       hot path.
     [[nodiscard]] std::string to_string() const {
         return this->core_to_string("ConsoleLogger") + ')';
+    }
+
+private:
+    /// @brief Name the first rejected console field, or return an empty view.
+    ///
+    /// The console config has one bounded field: the worker thread spec. Its
+    /// validation runs before the producer is calibrated so a rejection is
+    /// explainable through `startup_diagnostic()`.
+    ///
+    /// @param cfg Configuration to check.
+    /// @return `"worker_thread"` when the spec is invalid, otherwise empty.
+    /// @note Spec `logging/logger-concept`, requirement "Startup rejection is
+    ///       diagnosable".
+    [[nodiscard]] static std::string_view config_error(const Config& cfg) noexcept {
+        return cfg.worker_thread.validate() ? std::string_view{}
+                                            : std::string_view{"worker_thread"};
     }
 };
 

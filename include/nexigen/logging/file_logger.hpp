@@ -127,18 +127,19 @@ public:
     /// @note Spec `logging/file-logger`, requirement "File logger config exposes
     ///       the poll ceiling".
     [[nodiscard]] core::Status initialize(const Config& cfg, M* meter = nullptr) noexcept {
+        this->clear_startup_diagnostic();
         if (const core::Status idle = this->ensure_not_running(); !idle) {
-            return idle;
+            return this->fail(idle);
         }
         if (const core::Status bound = this->bind_meter(meter); !bound) {
-            return bound;
+            return this->fail(bound);
         }
-        if (!valid_config(cfg)) {
-            return std::unexpected(core::ErrorCode::InvalidArgument);
+        if (const std::string_view reason = config_error(cfg); !reason.empty()) {
+            return this->fail(std::unexpected(core::ErrorCode::InvalidArgument), reason);
         }
         const core::Status valid_thread = cfg.worker_thread.validate();
         if (!valid_thread) {
-            return valid_thread;
+            return this->fail(valid_thread, "worker_thread");
         }
 
         detail::FileSink::Settings settings{};
@@ -152,9 +153,9 @@ public:
         const core::Status prepared = this->prepare(cfg.worker_poll_interval_us, cfg.initial_level,
                                                     cfg.spam_protection, &cfg.throttle);
         if (!prepared) {
-            return prepared;
+            return this->fail(prepared);
         }
-        return this->start_worker(cfg.worker_thread, settings);
+        return this->fail(this->start_worker(cfg.worker_thread, settings));
     }
 
     /// @brief Initialize from the merged settings file and environment.
@@ -173,15 +174,16 @@ public:
     /// @note Spec `logging/logging-settings`, requirement "Merged settings apply
     ///       to logger configuration".
     [[nodiscard]] core::Status initialize(const Settings& settings, M* meter = nullptr) noexcept {
+        this->clear_startup_diagnostic();
         const core::Status capacity =
             check_capacity<ShardCapacity, MaxThreads, MessageCapacity>(settings);
         if (!capacity) {
-            return capacity;
+            return this->fail(capacity);
         }
         FileLoggerConfig cfg{};
         const core::Status applied = apply_to(settings, cfg);
         if (!applied) {
-            return applied;
+            return this->fail(applied);
         }
         return initialize(cfg, meter);
     }
@@ -200,23 +202,38 @@ public:
     }
 
 private:
-    /// @brief The complete configuration gate applied before the worker starts.
+    /// @brief Name the first rejected file-config field, or return an empty view.
+    ///
+    /// The complete configuration gate applied before the worker starts. Every
+    /// rejection names the offending field so `startup_diagnostic()` explains
+    /// which value was refused.
     ///
     /// @param cfg Configuration to check.
-    /// @return `true` when every bounded string fits, the throttle budget is
-    ///         coherent and a custom rotation carries a non-zero period; every
-    ///         rejection maps to `ErrorCode::InvalidArgument`.
+    /// @return The first failing field name (`base_dir`, `file_name`, `app_name`,
+    ///         `throttle`, `rotation`), or an empty view when the config is
+    ///         valid.
     /// @note Spec `logging/file-logger`, requirement "Hitch-free scheduled
-    ///       directory rotation" and requirement "Hot-path rate limiting".
-    [[nodiscard]] static bool valid_config(const FileLoggerConfig& cfg) noexcept {
-        const bool throttle_ok =
-            !cfg.throttle.enabled ||
-            (cfg.throttle.max_records_per_window != 0ULL && cfg.throttle.window_ns != 0ULL);
-        const bool rotation_ok =
-            cfg.rotation.kind != RotationSchedule::Custom || cfg.rotation.custom_ns != 0ULL;
-        return detail::valid_required_text(cfg.base_dir, 511U) &&
-               detail::valid_required_text(cfg.file_name, 63U) &&
-               detail::valid_optional_text(cfg.app_name, 63U) && throttle_ok && rotation_ok;
+    ///       directory rotation" and requirement "Hot-path rate limiting";
+    ///       `logging/logger-concept`, requirement "Startup rejection is
+    ///       diagnosable".
+    [[nodiscard]] static std::string_view config_error(const FileLoggerConfig& cfg) noexcept {
+        if (!detail::valid_required_text(cfg.base_dir, 511U)) {
+            return "base_dir";
+        }
+        if (!detail::valid_required_text(cfg.file_name, 63U)) {
+            return "file_name";
+        }
+        if (!detail::valid_optional_text(cfg.app_name, 63U)) {
+            return "app_name";
+        }
+        if (cfg.throttle.enabled &&
+            (cfg.throttle.max_records_per_window == 0ULL || cfg.throttle.window_ns == 0ULL)) {
+            return "throttle";
+        }
+        if (cfg.rotation.kind == RotationSchedule::Custom && cfg.rotation.custom_ns == 0ULL) {
+            return "rotation";
+        }
+        return {};
     }
 };
 

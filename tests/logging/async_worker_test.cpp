@@ -521,6 +521,35 @@ static_assert(HasBatchEndHook<BatchCountingSink>,
               "BatchCountingSink must expose the optional hook");
 static_assert(!HasBatchEndHook<NoHookSink>, "NoHookSink must not expose the optional hook");
 
+/// @brief Sink whose batch hook is not `noexcept`: the worker must treat it as absent.
+///
+/// The hook expression is valid, but the worker's probe also requires
+/// `noexcept`; a throwing hook is never called from the `noexcept` worker.
+struct ThrowingBatchSink {
+    std::atomic<std::uint64_t>* events{nullptr}; ///< Delivered events.
+    std::atomic<std::uint64_t>* hooks{nullptr};  ///< Must stay zero.
+
+    /// @brief Lifecycle start: nothing to set up.
+    [[nodiscard]] core::Status start() noexcept { return {}; }
+    /// @brief Count one delivered record.
+    core::Status on_event(const LogRecord<128>&) noexcept {
+        events->fetch_add(1U, std::memory_order_relaxed);
+        return {};
+    }
+    /// @brief Sink-side flush: always OK.
+    [[nodiscard]] core::Status flush() noexcept { return {}; }
+    /// @brief Lifecycle stop: nothing to tear down.
+    void stop() noexcept {}
+    /// @brief Non-noexcept batch hook: valid shape, rejected by the worker probe.
+    void on_batch_end() { hooks->fetch_add(1U, std::memory_order_relaxed); }
+};
+
+static_assert(HasBatchEndHook<ThrowingBatchSink>, "the hook expression itself is valid");
+static_assert(
+    !requires(ThrowingBatchSink& sink) {
+        { sink.on_batch_end() } noexcept;
+    }, "the throwing hook must not satisfy the worker's noexcept probe");
+
 void test_batch_boundary() {
     // A distinct shard capacity keeps this suite's thread-local pool cache
     // separate from other Producer<64, ...> fixtures in the binary.
@@ -569,7 +598,29 @@ void test_batch_boundary() {
     plain_prod.emit(LogLevel::Info, "no hook");
     NX_CHECK(plain.flush().has_value());
     NX_CHECK(plain_events.load(std::memory_order_relaxed) == 1U);
+    // A sink without the optional snapshot reports zero skipped records.
+    NX_CHECK(plain.skipped_records() == 0U);
+    NX_CHECK(worker.skipped_records() == 0U); // BatchCountingSink tracks no skips
     plain.stop();
+
+    // A non-noexcept hook is treated as absent: the records still arrive, but
+    // the worker never invokes the throwing boundary.
+    static P throwing_prod{};
+    NX_CHECK(throwing_prod.initialize().has_value());
+    std::atomic<std::uint64_t> throwing_events{0};
+    std::atomic<std::uint64_t> throwing_hooks{0};
+    detail::AsyncWorker<P, ThrowingBatchSink> throwing{};
+    NX_CHECK(throwing.start(throwing_prod, core::ThreadSpec{}, &throwing_events, &throwing_hooks)
+                 .has_value());
+    for (int i = 0; i < 5000 && !throwing.writer_started(); ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    NX_CHECK(throwing.writer_started());
+    throwing_prod.emit(LogLevel::Info, "throwing hook");
+    NX_CHECK(throwing.flush().has_value());
+    NX_CHECK(throwing_events.load(std::memory_order_relaxed) == 1U);
+    throwing.stop();
+    NX_CHECK(throwing_hooks.load(std::memory_order_relaxed) == 0U);
 
     std::printf("batch_boundary: one hook per non-empty batch + shutdown boundary; "
                 "no-hook sink compiles and runs\n");

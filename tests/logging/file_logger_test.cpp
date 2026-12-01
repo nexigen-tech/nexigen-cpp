@@ -248,12 +248,14 @@ void test_file_sink_skipped_line() {
     if (!emitted.has_value()) {
         NX_CHECK(emitted.error() == ErrorCode::SystemError);
     }
+    NX_CHECK(sink.skipped_records() == 1U); // cumulative overflow count
     const Status first = sink.flush();
     NX_CHECK(!first.has_value());
     if (!first.has_value()) {
         NX_CHECK(first.error() == ErrorCode::SystemError);
     }
-    NX_CHECK(sink.flush().has_value()); // the report cleared the pending flag
+    NX_CHECK(sink.flush().has_value());     // the report cleared the pending flag
+    NX_CHECK(sink.skipped_records() == 1U); // the diagnostic count is monotonic
 
     char path[560];
     std::snprintf(path, sizeof path, "%s/app.jsonl", skip_base);

@@ -51,7 +51,11 @@ struct FileLoggerConfig {
     /// @brief Writer thread attributes; an empty CPU set inherits the creator's affinity.
     core::ThreadSpec worker_thread{};
     /// @brief Size-based rotation threshold in bytes; `0` disables segment rotation.
-    std::uint64_t max_file_size_bytes{0};
+    ///
+    /// Defaults to the same 100 MiB ceiling as `LoggerOptions`; the
+    /// execution_manager overrides it to `0` when the settings did not request a
+    /// size explicitly.
+    std::uint64_t max_file_size_bytes{104857600ULL};
     /// @brief Ceiling of the worker's idle sleep (backoff grows up to it); clamped to
     ///        `[50, 100000]` us.
     ///
