@@ -44,6 +44,7 @@
 #include <nexigen/logging/concepts/logger_concept.hpp>
 #include <nexigen/logging/console_logger_config.hpp>
 #include <nexigen/logging/detail/console_sink.hpp>
+#include <nexigen/logging/detail/logger_cold_path.hpp>
 #include <nexigen/logging/detail/logger_core.hpp>
 #include <nexigen/logging/settings.hpp>
 
@@ -159,15 +160,11 @@ public:
     ///       is uniform across loggers".
     [[nodiscard]] core::Status initialize(const Settings& settings, M* meter = nullptr) noexcept {
         this->clear_startup_diagnostic();
-        const core::Status capacity =
-            check_capacity<ShardCapacity, MaxThreads, MessageCapacity>(settings);
-        if (!capacity) {
-            return this->fail(capacity);
-        }
         Config cfg{};
-        const core::Status applied = apply_to(settings, cfg);
-        if (!applied) {
-            return this->fail(applied);
+        if (const core::Status mapped =
+                detail::map_settings<ShardCapacity, MaxThreads, MessageCapacity>(settings, cfg);
+            !mapped) {
+            return this->fail(mapped);
         }
         return initialize(cfg, meter);
     }
@@ -183,14 +180,7 @@ public:
     ///       requirement "Diagnostic strings expose startup and skips". Never
     ///       call this on a hot path.
     [[nodiscard]] std::string to_string() const {
-        std::string out = this->core_to_string("ConsoleLogger") +
-                          ", skipped=" + std::to_string(this->skipped_records());
-        const std::string_view diagnostic = this->startup_diagnostic();
-        if (!diagnostic.empty()) {
-            out += ", startup=" + std::string(diagnostic);
-        }
-        out += ')';
-        return out;
+        return this->finish_to_string("ConsoleLogger", false);
     }
 
 private:

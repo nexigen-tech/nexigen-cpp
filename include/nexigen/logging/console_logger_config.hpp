@@ -13,6 +13,7 @@
 #include <nexigen/core/thread_management.hpp>
 #include <nexigen/core/worker_tuning.hpp>
 #include <nexigen/core/log_level.hpp>
+#include <nexigen/logging/detail/logger_cold_path.hpp>
 #include <nexigen/logging/settings.hpp>
 #include <nexigen/logging/spam_protection_config.hpp>
 
@@ -98,15 +99,9 @@ void from_json(const nlohmann::json& j, ConsoleLoggerConfig& out) noexcept;
 ///       "Merged settings apply to logger configuration".
 [[nodiscard]] inline core::Status apply_to(const Settings& settings,
                                            ConsoleLoggerConfig& out) noexcept {
-    out.initial_level = settings.options.initial_log_level;
-    if (settings.worker_thread_set) {
-        out.worker_thread = settings.options.worker_thread;
-        if (!settings.worker_cpus_set) {
-            out.worker_thread.set_cpus(core::CpuSet{});
-        }
-    }
-    out.worker_poll_interval_us = settings.options.worker_poll_interval_us;
-    out.spam_protection = settings.options.spam_protection;
+    detail::apply_common_settings(settings, out.initial_level, out.worker_poll_interval_us,
+                                  out.spam_protection);
+    detail::apply_canonical_worker_thread(settings, out.worker_thread);
     return {};
 }
 

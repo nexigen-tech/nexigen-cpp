@@ -24,6 +24,7 @@
 #include <nexigen/core/thread_management.hpp>
 #include <nexigen/logging/file_logger_config.hpp>
 #include <nexigen/core/log_level.hpp>
+#include <nexigen/logging/detail/logger_cold_path.hpp>
 #include <nexigen/logging/rotation_schedule.hpp>
 #include <nexigen/logging/settings.hpp>
 
@@ -74,11 +75,10 @@ core::Status apply_to(const Settings& settings, FileLoggerConfig& out) noexcept 
 
     out = FileLoggerConfig{};
     out.base_dir = options.log_root_directory;
-    out.initial_level = options.initial_log_level;
     out.max_file_size_bytes = options.max_file_size_bytes;
     out.worker_thread = options.worker_thread;
-    out.worker_poll_interval_us = options.worker_poll_interval_us;
-    out.spam_protection = options.spam_protection;
+    detail::apply_common_settings(settings, out.initial_level, out.worker_poll_interval_us,
+                                  out.spam_protection);
     return {};
 }
 

@@ -178,6 +178,31 @@ protected:
                ", dropped=" + producer_.dropped().to_string();
     }
 
+    /// @brief Render the suffix every logger shares after `core_to_string`.
+    ///
+    /// Appends `writer_started` (when requested), the cumulative skipped-record
+    /// count, the optional startup rejection and the closing parenthesis, so the
+    /// concrete loggers' `to_string()` bodies stay byte-identical to their
+    /// historical text while the shared suffix lives in one place.
+    ///
+    /// @param name Logger name shown as the prefix.
+    /// @param include_writer Whether the suffix carries `writer_started`.
+    /// @return Cold-path diagnostic text; allocates, never call it on a hot path.
+    [[nodiscard]] std::string finish_to_string(std::string_view name,
+                                               bool include_writer) const {
+        std::string out = core_to_string(name);
+        if (include_writer) {
+            out += ", writer_started=" + std::string(writer_started() ? "true" : "false");
+        }
+        out += ", skipped=" + std::to_string(skipped_records());
+        const std::string_view diagnostic = startup_diagnostic();
+        if (!diagnostic.empty()) {
+            out += ", startup=" + std::string(diagnostic);
+        }
+        out += ')';
+        return out;
+    }
+
 public:
     /// @brief Construct the shell; the derived logger owns initialization.
     LoggerCore() noexcept = default;

@@ -36,6 +36,7 @@
 #include <nexigen/logging/concepts/logger_concept.hpp>
 #include <nexigen/logging/detail/file_sink.hpp>
 #include <nexigen/logging/detail/fixed_text.hpp>
+#include <nexigen/logging/detail/logger_cold_path.hpp>
 #include <nexigen/logging/detail/logger_core.hpp>
 #include <nexigen/logging/file_logger_config.hpp>
 #include <nexigen/core/log_level.hpp>
@@ -175,15 +176,11 @@ public:
     ///       to logger configuration".
     [[nodiscard]] core::Status initialize(const Settings& settings, M* meter = nullptr) noexcept {
         this->clear_startup_diagnostic();
-        const core::Status capacity =
-            check_capacity<ShardCapacity, MaxThreads, MessageCapacity>(settings);
-        if (!capacity) {
-            return this->fail(capacity);
-        }
         FileLoggerConfig cfg{};
-        const core::Status applied = apply_to(settings, cfg);
-        if (!applied) {
-            return this->fail(applied);
+        if (const core::Status mapped =
+                detail::map_settings<ShardCapacity, MaxThreads, MessageCapacity>(settings, cfg);
+            !mapped) {
+            return this->fail(mapped);
         }
         return initialize(cfg, meter);
     }
@@ -200,15 +197,7 @@ public:
     ///       requirement "Diagnostic strings expose startup and skips". Never
     ///       call this on a hot path.
     [[nodiscard]] std::string to_string() const {
-        std::string out = this->core_to_string("FileLogger") + ", writer_started=" +
-                          std::string(this->writer_started() ? "true" : "false") +
-                          ", skipped=" + std::to_string(this->skipped_records());
-        const std::string_view diagnostic = this->startup_diagnostic();
-        if (!diagnostic.empty()) {
-            out += ", startup=" + std::string(diagnostic);
-        }
-        out += ')';
-        return out;
+        return this->finish_to_string("FileLogger", true);
     }
 
 private:
@@ -236,9 +225,9 @@ private:
         if (!detail::valid_optional_text(cfg.app_name, 63U)) {
             return "app_name";
         }
-        if (cfg.throttle.enabled &&
-            (cfg.throttle.max_records_per_window == 0ULL || cfg.throttle.window_ns == 0ULL)) {
-            return "throttle";
+        const std::string_view throttle = detail::throttle_error(cfg.throttle);
+        if (!throttle.empty()) {
+            return throttle;
         }
         if (cfg.rotation.kind == RotationSchedule::Custom && cfg.rotation.custom_ns == 0ULL) {
             return "rotation";

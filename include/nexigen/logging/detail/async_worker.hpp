@@ -177,6 +177,7 @@ class AsyncWorker {
         /// Padding so the cell owns exactly one cache line.
         std::uint8_t pad_[47]{};
     } flush_{};
+    static_assert(sizeof(FlushCell) == 64, "FlushCell must own exactly one cache line");
 
     /// @brief Serializes `flush()` callers so each owns its barrier status.
     ///
@@ -306,6 +307,110 @@ class AsyncWorker {
         flush_failure_.store(failure, std::memory_order_release);
     }
 
+    /// @brief Capture the accepted sequence for a pending flush barrier, if any.
+    ///
+    /// Reads the request counter; a request newer than the drained sequence (and
+    /// newer than an already-active target) snapshots every shard's accepted
+    /// positions and marks the barrier active. A newer request supersedes an
+    /// abandoned target, so a caller that timed out never blocks a later one.
+    ///
+    /// @param targets Output capture target, filled when a barrier is accepted.
+    /// @param active_seq Accepted barrier sequence, updated on acceptance.
+    /// @param flush_active Barrier-active flag, set on acceptance.
+    /// @note Spec `logging/multi-producer`, requirement "Flush barrier targets
+    ///       the accepted sequence".
+    void accept_pending_barrier(typename Producer::FlushTargets& targets,
+                                std::uint64_t& active_seq, bool& flush_active) noexcept {
+        const std::uint64_t req = flush_.requested.load(std::memory_order_acquire);
+        if (req > flush_.drained.load(std::memory_order_relaxed) &&
+            (!flush_active || req > active_seq)) {
+            targets = producer_->capture_flush_targets();
+            active_seq = req;
+            flush_active = true;
+        }
+    }
+
+    /// @brief Publish a barrier whose captured target was reached, if active.
+    ///
+    /// When a barrier is active and every shard consumed its captured target,
+    /// publishes the barrier and clears the active flag.
+    ///
+    /// @param sink Consumer sink the barrier summary is delivered to.
+    /// @param targets Captured flush targets to test against.
+    /// @param active_seq Barrier sequence to publish.
+    /// @param flush_active Barrier-active flag; cleared when the barrier fires.
+    /// @return `true` when a barrier was published.
+    /// @note Spec `logging/multi-producer`, requirement "Flush barrier targets
+    ///       the accepted sequence".
+    [[nodiscard]] bool publish_if_drained(Sink& sink,
+                                          const typename Producer::FlushTargets& targets,
+                                          std::uint64_t active_seq,
+                                          bool& flush_active) noexcept {
+        if (flush_active && producer_->drained_to(targets)) {
+            publish_barrier(sink, active_seq);
+            flush_active = false;
+            return true;
+        }
+        return false;
+    }
+
+    /// @brief Pop up to `record_batch_capacity` records into the sink.
+    ///
+    /// Drains the round-robin shard pool into the consumer sink, latching the
+    /// first event failure since the previous flush.
+    ///
+    /// @param sink Consumer sink receiving each drained record.
+    /// @param rec Reused record storage; filled on each successful pop.
+    /// @return Number of records delivered (0 when every shard is empty).
+    /// @note Spec `logging/multi-producer`, requirement "Consumer drains every
+    ///       active shard".
+    std::size_t drain_batch(Sink& sink, record_type& rec) noexcept {
+        std::size_t n = 0;
+        while (n < record_batch_capacity && producer_->pop(rec)) {
+            latch_event_status(sink.on_event(rec));
+            ++n;
+        }
+        return n;
+    }
+
+    /// @brief Idle backoff: wait on the request counter until work or stop.
+    ///
+    /// A flush request or stop wakes the wait immediately; the timeout keeps the
+    /// producer poll cadence for records that arrive while idle.
+    ///
+    /// @param st Stop token observed by the predicate.
+    /// @param observed Request counter value captured before waiting.
+    /// @param idle Consecutive empty-sweep count driving the geometric backoff.
+    /// @param poll_max_us Idle poll ceiling in microseconds.
+    /// @param spin_budget Failed sweeps tolerated before sleeping.
+    void wait_for_work(std::stop_token st, std::uint64_t observed, std::uint64_t idle,
+                       std::uint64_t poll_max_us, std::uint64_t spin_budget) noexcept {
+        std::unique_lock<std::mutex> idle_lock{idle_mutex_};
+        idle_cv_.wait_for(
+            idle_lock,
+            std::chrono::microseconds(WorkerTuning::backoff_us(idle - spin_budget, poll_max_us)),
+            [&] {
+                return st.stop_requested() ||
+                       flush_.requested.load(std::memory_order_acquire) != observed;
+            });
+    }
+
+    /// @brief Shutdown: drain, final batch boundary, sync, and stop the sink.
+    ///
+    /// Drains every record still queued, signals one final batch boundary,
+    /// synchronizes once and publishes the final sequence, then stops the sink.
+    ///
+    /// @param sink Consumer sink being closed.
+    /// @param rec Reused record storage for the final drain.
+    void drain_and_stop(Sink& sink, record_type& rec) noexcept {
+        while (producer_->pop(rec)) {
+            latch_event_status(sink.on_event(rec));
+        }
+        call_batch_end(sink);
+        publish_sync(flush_.requested.load(std::memory_order_relaxed));
+        sink.stop();
+    }
+
     /// @brief Consumer body: batch drain, flush answers, idle backoff, shutdown.
     ///
     /// Each sweep first accepts a pending barrier by capturing the per-shard
@@ -343,72 +448,24 @@ class AsyncWorker {
         bool flush_active = false;
         std::uint64_t idle = 0;
         while (!st.stop_requested()) {
-            // Accept a pending barrier by snapshotting the accepted sequence at
-            // this instant. Any record accepted later is drained by the normal
-            // loop or the next barrier, never by this one. A newer request may
-            // supersede an active target: after a caller timed out, the target
-            // it abandoned belongs to nobody, so the next request recaptures the
-            // current accepted positions instead of waiting for it. Without a
-            // newer request the active target keeps its original snapshot.
-            {
-                const std::uint64_t req = flush_.requested.load(std::memory_order_acquire);
-                if (req > flush_.drained.load(std::memory_order_relaxed) &&
-                    (!flush_active || req > active_seq)) {
-                    targets = producer_->capture_flush_targets();
-                    active_seq = req;
-                    flush_active = true;
-                }
-            }
-            if (flush_active && producer_->drained_to(targets)) {
-                publish_barrier(sink, active_seq);
-                flush_active = false;
+            accept_pending_barrier(targets, active_seq, flush_active);
+            if (publish_if_drained(sink, targets, active_seq, flush_active)) {
                 idle = 0;
                 continue;
             }
-
-            std::size_t n = 0;
-            while (n < record_batch_capacity && producer_->pop(rec)) { // bounded batch
-                latch_event_status(sink.on_event(rec));
-                ++n;
-            }
-            if (n != 0) {
+            if (drain_batch(sink, rec) != 0U) {
                 idle = 0;
-                call_batch_end(sink); // batch boundary, before the next sweep
-                // Re-check after the batch: the target may have been reached.
-                if (flush_active && producer_->drained_to(targets)) {
-                    publish_barrier(sink, active_seq);
-                    flush_active = false;
-                }
+                call_batch_end(sink);
+                static_cast<void>(publish_if_drained(sink, targets, active_seq, flush_active));
                 continue;
             }
-            // Ring momentarily empty and no barrier left to publish. Wait on the
-            // request counter (not a blind sleep) so a flush request or stop
-            // leaves the wait immediately; the timeout keeps the producer poll
-            // cadence for records that arrive while idle.
             if (++idle <= spin_budget) {
                 continue;
             }
             const std::uint64_t observed = flush_.requested.load(std::memory_order_acquire);
-            std::unique_lock<std::mutex> idle_lock{idle_mutex_};
-            idle_cv_.wait_for(idle_lock,
-                              std::chrono::microseconds(
-                                  WorkerTuning::backoff_us(idle - spin_budget, poll_max_us)),
-                              [&] {
-                                  return st.stop_requested() ||
-                                         flush_.requested.load(std::memory_order_acquire) !=
-                                             observed;
-                              });
+            wait_for_work(st, observed, idle, poll_max_us, spin_budget);
         }
-
-        // Shutdown: drain what is still queued, flush once, publish,
-        // then let the sink close (spec: "Destruction does not lose accepted
-        // records" — the join happens before any logger member dies).
-        while (producer_->pop(rec)) {
-            latch_event_status(sink.on_event(rec));
-        }
-        call_batch_end(sink); // final batch boundary before the closing flush
-        publish_sync(flush_.requested.load(std::memory_order_relaxed));
-        sink.stop();
+        drain_and_stop(sink, rec);
     }
 
     /// @brief Answer one accepted barrier: summary, batch boundary, sync.
