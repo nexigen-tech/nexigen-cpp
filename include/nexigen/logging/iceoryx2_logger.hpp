@@ -207,15 +207,17 @@ public:
     ///
     /// @return Threshold plus the shard-pool and writer snapshot — shard and
     ///         message capacities, shard count, aggregated pending records,
-    ///         per-cause drop totals, whether the writer started, and the
-    ///         startup rejection text when initialization failed (including an
-    ///         incompatible live service).
+    ///         per-cause drop totals, whether the writer started, the cumulative
+    ///         skipped-record count, and the startup rejection text when
+    ///         initialization failed (including an incompatible live service).
     /// @note Mandate 9 (`to_string`), and spec `logging/iceoryx2-logger`,
-    ///       requirement "Iceoryx2 logger diagnostics"; never call this on a hot
-    ///       path.
+    ///       requirement "Iceoryx2 logger diagnostics"; `logging/logger-concept`,
+    ///       requirement "Diagnostic strings expose startup and skips". Never
+    ///       call this on a hot path.
     [[nodiscard]] std::string to_string() const {
         std::string out = this->core_to_string("Iceoryx2Logger") + ", writer_started=" +
-                          std::string(this->writer_started() ? "true" : "false");
+                          std::string(this->writer_started() ? "true" : "false") +
+                          ", skipped=" + std::to_string(this->skipped_records());
         const std::string_view diagnostic = this->startup_diagnostic();
         if (!diagnostic.empty()) {
             out += ", startup=" + std::string(diagnostic);

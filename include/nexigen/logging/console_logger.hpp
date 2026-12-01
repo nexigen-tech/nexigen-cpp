@@ -37,6 +37,7 @@
 
 #include <cstddef>
 #include <string>
+#include <string_view>
 
 #include <nexigen/core/log_level.hpp>
 #include <nexigen/core/result.hpp>
@@ -174,13 +175,22 @@ public:
     /// @brief Render the logger's state for cold-path diagnostics.
     ///
     /// @return Threshold plus the shard-pool snapshot — shard and message
-    ///         capacities, shard count, aggregated pending records and per-cause
-    ///         drop totals.
+    ///         capacities, shard count, aggregated pending records, per-cause
+    ///         drop totals, the cumulative skipped-record count, and the startup
+    ///         rejection text when initialization failed.
     /// @note Mandate 9 (`to_string`), and spec `logging/console-logger`,
-    ///       requirement "Console logger diagnostic strings"; never call this on a
-    ///       hot path.
+    ///       requirement "Console logger diagnostic strings"; `logging/logger-concept`,
+    ///       requirement "Diagnostic strings expose startup and skips". Never
+    ///       call this on a hot path.
     [[nodiscard]] std::string to_string() const {
-        return this->core_to_string("ConsoleLogger") + ')';
+        std::string out = this->core_to_string("ConsoleLogger") +
+                          ", skipped=" + std::to_string(this->skipped_records());
+        const std::string_view diagnostic = this->startup_diagnostic();
+        if (!diagnostic.empty()) {
+            out += ", startup=" + std::string(diagnostic);
+        }
+        out += ')';
+        return out;
     }
 
 private:

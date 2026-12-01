@@ -129,6 +129,13 @@ void test_file_logger_happy_path() {
         NX_CHECK(fl_dump.find("FileLogger(level=info") != std::string::npos);
         NX_CHECK(fl_dump.find("shard_capacity=256") != std::string::npos);
         NX_CHECK(fl_dump.find("dropped=") != std::string::npos);
+        // A non-zero file skip is not reachable through the public FileLogger:
+        // the 512-byte render scratch keeps every JSON line below the 4096-byte
+        // overflow, which needs oversized source-location metadata. The counter
+        // itself is covered directly by test_file_sink_skipped_line, and the
+        // non-zero `skipped=` rendering is covered by ConsoleLogger's truncation
+        // test through the same shared skipped_records() path.
+        NX_CHECK(fl_dump.find("skipped=0") != std::string::npos);
         NX_CHECK(to_string(flh) == fl_dump);
     }
 }
@@ -264,6 +271,46 @@ void test_file_sink_skipped_line() {
     sink.stop();
     std::error_code ignored;
     std::filesystem::remove_all(skip_base, ignored);
+}
+
+/// (c2b) direct FileSink: `stop()` without a preceding `flush()` still drains
+/// the pending batch, so a direct user cannot lose a line at shutdown.
+void test_file_sink_stop_drains_without_flush() {
+    alignas(64) static char base[512];
+    std::snprintf(base, sizeof base, "/tmp/opencode/nexigen-fs-stop-%d", ::getpid());
+
+    nexigen::logging::detail::FileSink::Settings settings{};
+    fill_file_sink_settings(settings, base, "stop.jsonl", RotationSchedule::None);
+    {
+        nexigen::logging::detail::FileSink sink{settings};
+        NX_CHECK(sink.start().has_value());
+
+        LogRecord<> rec{};
+        rec.stamp = Timestamp::now().value_or(Timestamp{0});
+        rec.thread_id = 1U;
+        rec.level = LogLevel::Info;
+        rec.file_name = "file_logger_test.cpp";
+        rec.function_name = "test_file_sink_stop_drains_without_flush";
+        rec.line = 1U;
+        rec.fmt = "pending line";
+        rec.render = &nexigen::logging::detail::render_impl<128U>;
+
+        NX_CHECK(sink.on_event(rec).has_value());
+        // Deliberately no flush(): stop() must write the pending batch and sync
+        // it, while a worker's flush()-then-stop() path avoids the second fsync.
+        sink.stop();
+    }
+
+    char path[560];
+    std::snprintf(path, sizeof path, "%s/stop.jsonl", base);
+    NX_CHECK(file_line_count(path) == 1U);
+    alignas(64) static char content[4096];
+    const std::size_t n = read_whole_file(path, content);
+    NX_CHECK(n != SIZE_MAX);
+    NX_CHECK(std::string_view(content, n).find("pending line") != std::string_view::npos);
+
+    std::error_code ignored;
+    std::filesystem::remove_all(base, ignored);
 }
 
 /// (c3) direct FileSink: a failed period open during an hour switch latches
@@ -809,6 +856,7 @@ void test_file_logger() {
     test_file_logger_batch_order();
     test_file_logger_write_failure();
     test_file_sink_skipped_line();
+    test_file_sink_stop_drains_without_flush();
     test_file_sink_rotation_failure();
     test_file_sink_size_rotation_failure();
     test_file_logger_throttling();

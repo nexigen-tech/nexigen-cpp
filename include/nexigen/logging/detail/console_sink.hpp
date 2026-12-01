@@ -19,6 +19,7 @@
 #include <nexigen/core/result.hpp>
 #include <nexigen/core/log_level.hpp>
 #include <nexigen/core/sink_io.hpp>
+#include <nexigen/logging/detail/fixed_text.hpp>
 
 namespace nexigen::logging::detail {
 
@@ -93,10 +94,12 @@ class ConsoleSink {
     }
     /// @brief Bounded string-view appender, truncating at the line capacity.
     ///
-    /// @param sv Bytes to append; the copy stops at the last writable slot.
+    /// @param sv Bytes to append; the copy stops at the last writable slot and
+    ///        backs off to a UTF-8 code-point boundary when the buffer fills
+    ///        mid-sequence.
     void append_sv(std::string_view sv) noexcept {
         const std::size_t room = (len_ < line_capacity - 1) ? (line_capacity - 1 - len_) : 0;
-        const std::size_t take = sv.size() < room ? sv.size() : room;
+        const std::size_t take = utf8_safe_prefix(sv, room);
         for (std::size_t i = 0; i < take; ++i) {
             line_[len_++] = sv[i];
         }
@@ -209,17 +212,22 @@ public:
     /// @param rec Drained record; read only, never retained.
     /// @return OK unconditionally; write failures surface through `flush()`.
     /// @note Spec `logging/console-logger`, requirement "Console line content"
-    ///       and requirement "Stream routing by severity"; deferred rendering
-    ///       per `logging/log-record`, requirement "Consumer-side rendering of
-    ///       packed records". The level name goes through `to_string`
+    ///       and requirement "Stream routing by severity"; truncation follows
+    ///       requirement "Console truncation preserves UTF-8 boundaries". Deferred
+    ///       rendering per `logging/log-record`, requirement "Consumer-side
+    ///       rendering of packed records". The level name goes through `to_string`
     ///       (mandate 9).
     template <class Record> core::Status on_event(const Record& rec) noexcept {
         // Deferred formatting executes HERE (spec logging/log-record):
         // render_into writes the pack through the record's callback into
         // msg_ scratch, allocation-free and bounded, flagging truncation.
         line_truncated_ = false;
-        const std::size_t msg_len = rec.render_into(msg_, msg_capacity);
-        const bool render_truncated = rec.render_truncated();
+        const std::size_t raw_len = rec.render_into(msg_, msg_capacity);
+        const std::string_view rendered(msg_, raw_len);
+        // A filled render buffer may end mid-sequence: normalize it once so the
+        // appended prefix never carries a partial code point (design D2).
+        const std::size_t msg_len = utf8_safe_prefix(rendered, raw_len);
+        const bool render_truncated = rec.render_truncated() || msg_len != raw_len;
 
         len_ = 0;
         const std::uint64_t ns_total = rec.stamp.nanoseconds();
@@ -237,7 +245,7 @@ public:
         append_sv(std::string_view(rec.function_name != nullptr ? rec.function_name : ""));
         append_char(')');
         append_char(' ');
-        append_sv(std::string_view(msg_, msg_len));
+        append_sv(rendered.substr(0, msg_len));
         append_char('\n');
         // The truncated line is still written so console diagnostics stay
         // useful; the loss is counted once per record and latched for the next

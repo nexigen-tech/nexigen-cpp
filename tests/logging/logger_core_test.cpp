@@ -89,6 +89,8 @@ void exercise_common(Logger& logger, std::size_t expected_capacity,
     NX_CHECK(dump.find("shard_capacity=") != std::string::npos);
     NX_CHECK(dump.find("message_capacity=") != std::string::npos);
     NX_CHECK(dump.find("dropped=") != std::string::npos);
+    // The shared skipped snapshot is always rendered; a clean sink reports 0.
+    NX_CHECK(dump.find("skipped=" + std::to_string(logger.skipped_records())) != std::string::npos);
 
     // Quiescence is terminal and idempotent through the shared implementation.
     NX_CHECK(logger.quiesce().has_value());
@@ -187,6 +189,9 @@ void test_startup_diagnostics() {
     NX_CHECK(rejected.error() == ErrorCode::InvalidArgument);
     NX_CHECK(file.startup_diagnostic() == "base_dir");
     NX_CHECK(!file.writer_started());
+    const std::string file_failed = file.to_string();
+    NX_CHECK(file_failed.find("skipped=0") != std::string::npos);
+    NX_CHECK(file_failed.find("startup=base_dir") != std::string::npos);
 
     // A valid console configuration initializes after a failed attempt and
     // clears the previous diagnostic.
@@ -198,11 +203,29 @@ void test_startup_diagnostics() {
     NX_CHECK(bad_thread.error() == ErrorCode::InvalidArgument);
     NX_CHECK(console.startup_diagnostic() == "worker_thread");
     NX_CHECK(!console.writer_started());
+    const std::string console_failed = console.to_string();
+    NX_CHECK(console_failed.find("skipped=0") != std::string::npos);
+    NX_CHECK(console_failed.find("startup=worker_thread") != std::string::npos);
 
     console_cfg.worker_thread = core::ThreadSpec{};
     NX_CHECK(console.initialize(console_cfg).has_value());
     NX_CHECK(console.startup_diagnostic().empty());
+    NX_CHECK(console.to_string().find("startup=") == std::string::npos);
     NX_CHECK(console.quiesce().has_value());
+
+    // A successful file initialization also omits the startup field.
+    FileLogger<64, 128> file_ok{};
+    FileLoggerConfig file_cfg{};
+    file_cfg.app_name = "unit";
+    file_cfg.base_dir = core_base();
+    file_cfg.file_name = "startup.jsonl";
+    file_cfg.rotation.kind = RotationSchedule::None;
+    NX_CHECK(file_ok.initialize(file_cfg).has_value());
+    NX_CHECK(file_ok.startup_diagnostic().empty());
+    const std::string file_dump = file_ok.to_string();
+    NX_CHECK(file_dump.find("skipped=0") != std::string::npos);
+    NX_CHECK(file_dump.find("startup=") == std::string::npos);
+    NX_CHECK(file_ok.quiesce().has_value());
 }
 
 void test_non_async_types_unchanged() {

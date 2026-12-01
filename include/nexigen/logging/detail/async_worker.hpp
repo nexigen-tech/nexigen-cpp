@@ -383,8 +383,9 @@ class AsyncWorker {
     /// + 1`, or 0 for OK) with relaxed order. An earlier event failure wins over
     /// a later flush failure. Then publishes `seq` with release so a waiter that
     /// acquire-loads it also sees the error byte and every write the sync
-    /// covered, and notifies every serialized waiter. The next flush therefore
-    /// starts from a clean latch.
+    /// covered, and wakes every serialized waiter through `flush_cv_`. No thread
+    /// waits on `drained` directly, so the publication is not notified. The next
+    /// flush therefore starts from a clean latch.
     ///
     /// @param seq Request sequence being satisfied; stored into `flush_.drained`.
     /// @note Spec `logging/multi-producer`, requirement "Consumer sink contract"
@@ -406,7 +407,6 @@ class AsyncWorker {
         {
             std::lock_guard<std::mutex> lock{flush_wait_mutex_};
         } // hand off to the waiting caller before announcing
-        flush_.drained.notify_all();
         flush_cv_.notify_all();
     }
 

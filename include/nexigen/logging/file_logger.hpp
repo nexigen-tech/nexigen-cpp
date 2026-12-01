@@ -192,13 +192,23 @@ public:
     ///
     /// @return Threshold plus the shard-pool and writer snapshot — shard and
     ///         message capacities, shard count, aggregated pending records,
-    ///         per-cause drop totals and whether the writer started.
+    ///         per-cause drop totals, whether the writer started, the cumulative
+    ///         skipped-record count, and the startup rejection text when
+    ///         initialization failed.
     /// @note Mandate 9 (`to_string`), and spec `logging/file-logger`, requirement
-    ///       "File logger vocabulary diagnostic strings"; never call this on a
-    ///       hot path.
+    ///       "File logger vocabulary diagnostic strings"; `logging/logger-concept`,
+    ///       requirement "Diagnostic strings expose startup and skips". Never
+    ///       call this on a hot path.
     [[nodiscard]] std::string to_string() const {
-        return this->core_to_string("FileLogger") +
-               ", writer_started=" + std::string(this->writer_started() ? "true" : "false") + ')';
+        std::string out = this->core_to_string("FileLogger") + ", writer_started=" +
+                          std::string(this->writer_started() ? "true" : "false") +
+                          ", skipped=" + std::to_string(this->skipped_records());
+        const std::string_view diagnostic = this->startup_diagnostic();
+        if (!diagnostic.empty()) {
+            out += ", startup=" + std::string(diagnostic);
+        }
+        out += ')';
+        return out;
     }
 
 private:

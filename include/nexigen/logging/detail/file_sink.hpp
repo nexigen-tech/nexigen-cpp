@@ -107,6 +107,7 @@ public:
         if (opened) {
             fd_ = new_fd_; // promote the staged descriptor to active
             bytes_written_ = file_size(fd_);
+            dirty_ = false; // fresh descriptor has no unsynced bytes
         }
         return opened;
     }
@@ -155,6 +156,7 @@ public:
                     fd_ = new_fd_;
                     active_key_ = key;
                     bytes_written_ = file_size(fd_);
+                    dirty_ = false; // the old descriptor was fsynced and closed
                 } else {
                     // The old descriptor is still live, so the line is still
                     // delivered; latch the rotation failure for `flush()`.
@@ -231,9 +233,10 @@ public:
     /// Re-samples the UTC offset (NTP tolerance, design D10) so wall-clock
     /// corrections reach subsequent records, writes any pending complete-line
     /// batch, fsyncs the active descriptor, and reports any delivery failure
-    /// accumulated since the previous call. The pending failure covers a failed
-    /// write, a skipped scratch-overflow line, and a failed period/segment open
-    /// during rotation.
+    /// accumulated since the previous call. A successful fsync clears the dirty
+    /// flag so a following `stop()` need not repeat it (design D3). The pending
+    /// failure covers a failed write, a skipped scratch-overflow line, and a
+    /// failed period/segment open during rotation.
     ///
     /// @return OK when no pending failure and the fsync succeeded;
     ///         `ErrorCode::SystemError` otherwise. The report clears the pending
@@ -248,8 +251,10 @@ public:
             if (!flush_batch()) {
                 failed = true;
             }
-            if (::fsync(fd_) != 0) {
-                failed = true;
+            if (::fsync(fd_) == 0) {
+                dirty_ = false; // descriptor synchronized (design D3)
+            } else {
+                failed = true; // dirty_ stays set for the next attempt
             }
         } else if (batch_used_ != 0U) {
             // No live descriptor: the pending lines cannot be delivered.
@@ -263,20 +268,26 @@ public:
         return {};
     }
 
-    /// @brief Worker shutdown: drain the batch, fsync and close the descriptor.
+    /// @brief Worker shutdown: drain the batch, fsync only when dirty, close.
     ///
     /// Idempotent: the descriptor is reset to `-1`, so a second call is a no-op.
-    /// Called by the worker after its final drain and flush.
+    /// Called by the worker after its final drain and flush. The pending batch
+    /// is still drained so a direct sink user that never called `flush()` cannot
+    /// lose a line; the `fsync` is skipped when the worker's preceding `flush()`
+    /// already synchronized the descriptor (design D3).
     ///
     /// @note Spec `logging/file-logger`, requirement "Flush synchronizes the
     ///       file"; the worker calls this after its final drain and publish.
     void stop() noexcept {
         static_cast<void>(flush_batch());
         if (fd_ >= 0) {
-            static_cast<void>(::fsync(fd_));
+            if (dirty_) {
+                static_cast<void>(::fsync(fd_));
+            }
             ::close(fd_);
             fd_ = -1;
         }
+        dirty_ = false;
     }
 
 private:
@@ -325,6 +336,7 @@ private:
         }
         fd_ = new_fd_;
         bytes_written_ = file_size(fd_);
+        dirty_ = false; // the old descriptor was fsynced and closed
         return true;
     }
 
@@ -347,9 +359,11 @@ private:
     ///
     /// Hands the whole complete-line batch to `core::sink_io::write_all`, which
     /// retries `EINTR` and composes partial writes in file order. On success
-    /// `bytes_written_` advances by the batch size; on failure the pending error
-    /// is latched and the batch is dropped (the loss is reported by the next
-    /// `flush()`). Never allocates and never blocks on anything but the file.
+    /// `bytes_written_` advances by the batch size and `dirty_` is set (the
+    /// descriptor now needs an `fsync` before `stop()`); on failure the pending
+    /// error is latched and the batch is dropped (the loss is reported by the
+    /// next `flush()`). Never allocates and never blocks on anything but the
+    /// file.
     ///
     /// @return `true` when the batch was empty or fully written, `false` on a
     ///         write error or a missing descriptor.
@@ -367,6 +381,7 @@ private:
             return false;
         }
         bytes_written_ += static_cast<std::uint64_t>(bytes);
+        dirty_ = true; // unsynced bytes on fd_
         return true;
     }
 
@@ -380,6 +395,8 @@ private:
     char boot_text_[chrono::boot_token_text_size + 1U]{}; ///< 16-hex boot token
     std::uint64_t segment_ = 0;       ///< size-based segment index (writer-only)
     std::uint64_t bytes_written_ = 0; ///< active segment size (writer-only)
+    /// @brief Unsynced bytes on `fd_`; worker-only (design D3).
+    bool dirty_ = false;
     /// @brief Formatter overflow skips; relaxed third-thread diagnostic snapshot.
     std::atomic<std::uint64_t> malformed_{0};
     /// Set after a failed write and cleared by the next `flush()`.

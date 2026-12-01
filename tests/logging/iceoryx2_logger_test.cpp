@@ -214,6 +214,8 @@ void test_service_shape() {
     NX_CHECK(logger.initialize(cfg).has_value());
     NX_CHECK(logger.startup_diagnostic().empty());
     NX_CHECK(logger.skipped_records() == 0U); // transport sink tracks no skips
+    NX_CHECK(logger.to_string().find("skipped=0") != std::string::npos);
+    NX_CHECK(logger.to_string().find("startup=") == std::string::npos);
     wait_writer_started(logger);
     NX_CHECK(logger.writer_started());
 

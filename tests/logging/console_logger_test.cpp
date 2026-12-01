@@ -344,6 +344,39 @@ void test_console_continuous_flush() {
 // D3/D6; spec logging/console-logger "Console truncation is counted and
 // reported", logging/logger-concept "Sink skips are observable").
 
+/// @brief Strict-enough UTF-8 validity check for captured console output.
+///
+/// Rejects any line that ends with an incomplete multi-byte sequence, which is
+/// exactly the failure mode the byte-boundary truncation must not produce.
+bool valid_utf8(std::string_view text) noexcept {
+    std::size_t i = 0;
+    while (i < text.size()) {
+        const auto lead = static_cast<unsigned char>(text[i]);
+        std::size_t need = 0;
+        if ((lead & 0x80U) == 0U) {
+            need = 1;
+        } else if ((lead & 0xE0U) == 0xC0U) {
+            need = 2;
+        } else if ((lead & 0xF0U) == 0xE0U) {
+            need = 3;
+        } else if ((lead & 0xF8U) == 0xF0U) {
+            need = 4;
+        } else {
+            return false;
+        }
+        if (i + need > text.size()) {
+            return false;
+        }
+        for (std::size_t j = 1; j < need; ++j) {
+            if ((static_cast<unsigned char>(text[i + j]) & 0xC0U) != 0x80U) {
+                return false;
+            }
+        }
+        i += need;
+    }
+    return true;
+}
+
 void test_console_truncation() {
     // Capture stdout: Info routes there, and the console sink writes raw fd 1.
     int out_pipe[2]{};
@@ -388,6 +421,8 @@ void test_console_truncation() {
         NX_CHECK(logger.skipped_records() == 64U);
         NX_CHECK(logger.flush().has_value());      // the loss is reported once
         NX_CHECK(logger.skipped_records() == 64U); // monotonic snapshot
+        // The diagnostic string renders the current non-zero skip count.
+        NX_CHECK(logger.to_string().find("skipped=64") != std::string::npos);
         stop_reader.store(true, std::memory_order_relaxed);
         reader.join();
         NX_CHECK(logger.quiesce().has_value());
@@ -421,6 +456,76 @@ void test_console_truncation() {
         NX_CHECK(sink.flush().has_value());
     }
 
+    // A long multi-byte function field fills the same line buffer mid-sequence.
+    // The metadata prefix must also stop on a code-point boundary and count the
+    // loss once (spec scenario "Truncated metadata does not split a sequence").
+    {
+        static constexpr std::size_t char_count = 200;
+        alignas(64) static char long_field[1 + 3 * char_count + 1];
+        static const bool ready = [] {
+            std::size_t i = 0;
+            long_field[i++] = 'a'; // shifts the 3-byte code points off the prefix
+            for (std::size_t k = 0; k < char_count; ++k) {
+                long_field[i++] = static_cast<char>(0xE2); // "€" lead byte
+                long_field[i++] = static_cast<char>(0x82);
+                long_field[i++] = static_cast<char>(0xAC);
+            }
+            long_field[i] = '\0';
+            return true;
+        }();
+        (void)ready;
+
+        detail::ConsoleSink sink{};
+        LogRecord<> rec{};
+        // Fixed stamp makes the prefix length deterministic, so the 458-byte
+        // room for the function field ends inside a three-byte code point.
+        rec.stamp = Timestamp{1'234'567'890'123'456'789ULL};
+        rec.thread_id = 1U;
+        rec.level = LogLevel::Info;
+        rec.file_name = "console_logger_test.cpp";
+        rec.function_name = long_field;
+        rec.line = 1U;
+        rec.fmt = "";
+        rec.render = &detail::render_impl<128U>;
+        NX_CHECK(sink.on_event(rec).has_value());
+        NX_CHECK(sink.skipped_records() == 1U);
+        NX_CHECK(!sink.flush().has_value());
+        NX_CHECK(sink.flush().has_value());
+    }
+
+    // A long Cyrillic message fills the 256-byte render scratch mid-sequence.
+    // The written prefix must stop at a code-point boundary while the loss is
+    // still counted and reported once (design D2/D5).
+    {
+        alignas(64) static char cyrillic[1 + 2 * 160 + 1];
+        static const bool ready = [] {
+            std::size_t i = 0;
+            cyrillic[i++] = 'a'; // shifts the 2-byte pairs onto an odd boundary
+            for (int k = 0; k < 160; ++k) {
+                cyrillic[i++] = static_cast<char>(0xD0); // "П" lead byte
+                cyrillic[i++] = static_cast<char>(0x9F); // continuation byte
+            }
+            cyrillic[i] = '\0';
+            return true;
+        }();
+        (void)ready;
+
+        ConsoleLogger<64, 512> cyr{};
+        ConsoleLogger<64, 512>::Config cfg{};
+        cfg.initial_level = LogLevel::Verbose;
+        NX_CHECK(cyr.initialize(cfg).has_value());
+        for (int i = 0; i < 5000 && !cyr.writer_started(); ++i) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        NX_CHECK(cyr.writer_started());
+        cyr.info("{}", std::string_view(cyrillic));
+        const core::Status first = cyr.flush();
+        NX_CHECK(!first.has_value());
+        NX_CHECK(cyr.skipped_records() == 1U);
+        NX_CHECK(cyr.flush().has_value()); // the loss is reported once
+        NX_CHECK(cyr.quiesce().has_value());
+    }
+
     NX_CHECK(::dup2(saved_out, STDOUT_FILENO) == STDOUT_FILENO);
     ::close(saved_out);
     ::close(out_pipe[1]);
@@ -430,8 +535,11 @@ void test_console_truncation() {
     ::close(out_pipe[0]);
     NX_CHECK(out_len > 0U); // the truncated lines were actually written
     const std::string_view captured(out_buf, out_len);
-    NX_CHECK(captured.find("mmmmmmmm") != std::string_view::npos); // long message prefix
-    NX_CHECK(captured.find("ffffffff") != std::string_view::npos); // long-line function text
+    NX_CHECK(captured.find("mmmmmmmm") != std::string_view::npos);     // long message prefix
+    NX_CHECK(captured.find("ffffffff") != std::string_view::npos);     // long-line function text
+    NX_CHECK(captured.find("\xD0\x9F") != std::string_view::npos);     // Cyrillic prefix written
+    NX_CHECK(captured.find("\xE2\x82\xAC") != std::string_view::npos); // metadata prefix written
+    NX_CHECK(valid_utf8(captured)); // never a partial code point, even when cut
     std::printf("console_truncation: %zu bytes of truncated output, skip counters verified\n",
                 out_len);
 }
