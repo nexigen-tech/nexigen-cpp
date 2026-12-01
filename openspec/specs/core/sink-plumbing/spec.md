@@ -58,6 +58,26 @@ Every file-backed sink SHALL write through one shared write loop that completes 
 - **WHEN** the loop writes against a descriptor whose target rejects writes (live pipe with closed read end, or an invalid descriptor probe)
 - **THEN** the result is a first-failure error status (system error), and no bytes are reported as written
 
+### Requirement: Full-write failure observer
+
+The shared full-write loop SHALL accept an optional failure observer invoked once
+with the failing `errno` before returning its error status. The default observer
+SHALL be a no-op. A stream sink SHALL use the observer to consume a pending
+`SIGPIPE` on `EPIPE` instead of keeping a private write loop.
+
+#### Scenario: Observer sees the failing errno
+
+- **WHEN** the loop writes to a descriptor whose target rejects writes with
+  `EPIPE` and an observer is supplied
+- **THEN** the observer receives `EPIPE` once and the loop returns the shared
+  `SystemError` status
+
+#### Scenario: Default observer leaves file sinks unchanged
+
+- **WHEN** a file-backed sink calls the three-argument loop without an observer
+- **THEN** the write completes or fails exactly as before, with no observer call
+  required by the caller
+
 ### Requirement: Shared file-open policy
 
 Opening an output file SHALL use one shared policy owner: close-on-exec, create-if-missing, mode 0644, with the caller's append policy selecting appended writes vs truncating the existing file.

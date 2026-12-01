@@ -83,7 +83,7 @@ template <class OnFailure>
 write_all(int fd, const char* data, std::size_t bytes,
           OnFailure&& on_failure) noexcept {
     static_assert(std::is_nothrow_invocable_v<OnFailure&, int>);
-    // same loop; on a non-EINTR failure:
+    // same loop; on a failed write (negative, non-EINTR):
     //   on_failure(errno);
     //   return std::unexpected(core::ErrorCode::SystemError);
 }
@@ -102,9 +102,11 @@ calls the shared loop with:
 ```
 
 The observer runs once on the failing `write` before the status is returned.
-The syscall count, `EINTR` retry behavior and partial-write composition are
-unchanged; the only new abstraction is the `noexcept` callback. `SIGPIPE`
-masking and `sigtimedwait` consumption stay in `ConsoleSink`.
+A zero-length return carries no `errno`, so it still returns `SystemError` but
+does not call the observer (no errno value exists to report). The syscall count,
+`EINTR` retry behavior and partial-write composition are unchanged; the only new
+abstraction is the `noexcept` callback. `SIGPIPE` masking and `sigtimedwait`
+consumption stay in `ConsoleSink`.
 
 This is a cold-path API addition; no atomics, alignment or memory-order changes
 are involved.
