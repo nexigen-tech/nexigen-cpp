@@ -34,7 +34,7 @@ assertion observed. The throughput fixture was already fixed with
 
 ## Decisions
 
-### D1: Two small helpers in `logging_test_support.hpp`
+### D1: Two small helpers in a harness-free header
 
 ```cpp
 inline void reset_path(std::string_view path) {
@@ -49,25 +49,42 @@ inline std::string fresh_path(std::string_view prefix) {
 }
 ```
 
+They live in `tests/logging/logging_test_paths.hpp`, together with
+`unique_path`. `logging_test_support.hpp` includes that header, and
+`log_daemon_test.cpp` includes it directly: the daemon suite has its own
+`NX_CHECK`/`run_suite` harness and cannot include the full support header
+without macro collisions.
+
 `unique_path` remains the single PID-based naming convention. `fresh_path` adds
 pre-use cleanup; callers still remove the path after the test where practical.
 Both ignore filesystem errors: a cleanup problem must not make a logging test
 fail for the wrong reason.
 
-The support header gains `<filesystem>`; existing callers of `unique_path` are
-unaffected.
-
 ### D2: Apply to static per-run roots
 
 For static root functions (`file_logger_base`, `composite_base`, `core_base`,
-`quiesce_base`, `stress_base`, suppression/worker bases, rotation's local base),
-call `reset_path(base)` inside the one-time initializer, before `mkdir`/use.
-Because the base is static, this happens once per suite and cannot remove files a
-later test in the same run expects.
+`quiesce_base`, `stress_base`, suppression bases), call `reset_path(base)`
+inside the one-time initializer, before `mkdir`/use. Rotation's base and the
+worker bases are built in a per-test local instead, so their `reset_path(base)`
+runs once per test function. Either way the reset happens before any file this
+suite writes and cannot remove files a later test in the same run expects.
+
+The `file_logger_test` suite also owns sibling roots that are not descendants
+of `file_logger_base()` (`nexigen-fl-batch-`, `nexigen-fs-skip-`,
+`nexigen-fs-stop-`, `nexigen-fs-rot-`, `nexigen-fs-size-`, `nexigen-fl-cont-`
+and the `-tb-offset`/`-tb-uncal`/`-tb-wall` suffixes), so resetting the base
+cannot reach them; each gets its own `reset_path(path)` immediately after the
+path is built.
 
 For the soak and throughput leaf fixtures, use
 `const std::string base = fresh_path("...")` and remove it at the end. This also
 makes the tests safe if their assertion is reached independently.
+
+The soak burst can also cross `FileLoggerConfig::max_file_size_bytes` (100 MiB
+default) on a fast machine, which starts a second segment and makes a
+single-file line count read short even with a clean root. The soak fixture
+therefore sets `max_file_size_bytes = 0` so the whole run lands in one file;
+size rotation is covered by `test_file_size_rotation`.
 
 For `log_daemon_test` roots, call `reset_path(root)` immediately after building
 the per-test string and before writing config/output files; the existing
@@ -88,9 +105,12 @@ This pins the helper behavior without depending on PID reuse.
 ### D4: Verification
 
 - Run the logging suite twice; the second run must not inherit first-run files.
-- Pre-create a stale `nexigen-fl-<pid>/soak/soak.jsonl` for a fresh process? PID
-  cannot be chosen portably; instead the regression test plus the helper
-  coverage pins the mechanism.
+- The committed stale-path regression test is the deterministic guard for the
+  helpers. A PID cannot be chosen portably, so the end-to-end check was a
+  one-off fork/pipe replay used during verification only: a child was blocked
+  before `exec`, every per-PID logging fixture was polluted for that child's PID,
+  and the suite then ran on that PID. The pre-change binary failed 15 assertions;
+  the fixed binary reported 0. This replay harness is not a committed test.
 - Run Debug/Release, TSan/ASan and the usual clang/format gates.
 
 ## Risks / Trade-offs
