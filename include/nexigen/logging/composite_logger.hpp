@@ -62,6 +62,7 @@
 #include <nexigen/logging/concepts/logger_concept.hpp>
 #include <nexigen/logging/detail/format_param.hpp>
 #include <nexigen/logging/detail/level_control.hpp>
+#include <nexigen/logging/detail/logger_convenience.hpp>
 #include <nexigen/logging/dropped_stats.hpp>
 #include <nexigen/core/log_level.hpp>
 
@@ -95,7 +96,9 @@ namespace nexigen::logging {
 /// @note Spec `logging/multi-producer`, requirement "Pre-allocated per-thread
 ///       shard array".
 template <concepts::Logger... Loggers>
-class CompositeLogger final : public core::sink_pack::Fanout<Loggers...> {
+class CompositeLogger final
+    : public core::sink_pack::Fanout<Loggers...>,
+      public detail::LoggerConvenience<CompositeLogger<Loggers...>> {
     static_assert((std::is_default_constructible_v<Loggers> && ...),
                   "composite members must be default-constructible (tuple-built)");
 
@@ -183,61 +186,6 @@ public:
         }
         this->for_each(
             [&](auto& lg) noexcept { lg.log(record_level, fmt, std::forward<Args>(args)...); });
-    }
-
-    /// @brief Fan out a `Verbose` record to every member.
-    ///
-    /// @tparam Args Argument types deduced from the trailing values.
-    /// @param fmt Checked format literal plus the caller's source location.
-    /// @param args Values forwarded unchanged to each member.
-    template <class... Args>
-    void verbose(detail::format_param_t<Args...> fmt, Args&&... args) noexcept {
-        log(core::LogLevel::Verbose, fmt, std::forward<Args>(args)...);
-    }
-    /// @brief Fan out a `Debug` record to every member.
-    ///
-    /// @tparam Args Argument types deduced from the trailing values.
-    /// @param fmt Checked format literal plus the caller's source location.
-    /// @param args Values forwarded unchanged to each member.
-    template <class... Args>
-    void debug(detail::format_param_t<Args...> fmt, Args&&... args) noexcept {
-        log(core::LogLevel::Debug, fmt, std::forward<Args>(args)...);
-    }
-    /// @brief Fan out an `Info` record to every member.
-    ///
-    /// @tparam Args Argument types deduced from the trailing values.
-    /// @param fmt Checked format literal plus the caller's source location.
-    /// @param args Values forwarded unchanged to each member.
-    template <class... Args>
-    void info(detail::format_param_t<Args...> fmt, Args&&... args) noexcept {
-        log(core::LogLevel::Info, fmt, std::forward<Args>(args)...);
-    }
-    /// @brief Fan out a `Warning` record to every member.
-    ///
-    /// @tparam Args Argument types deduced from the trailing values.
-    /// @param fmt Checked format literal plus the caller's source location.
-    /// @param args Values forwarded unchanged to each member.
-    template <class... Args>
-    void warning(detail::format_param_t<Args...> fmt, Args&&... args) noexcept {
-        log(core::LogLevel::Warning, fmt, std::forward<Args>(args)...);
-    }
-    /// @brief Fan out an `Error` record to every member.
-    ///
-    /// @tparam Args Argument types deduced from the trailing values.
-    /// @param fmt Checked format literal plus the caller's source location.
-    /// @param args Values forwarded unchanged to each member.
-    template <class... Args>
-    void error(detail::format_param_t<Args...> fmt, Args&&... args) noexcept {
-        log(core::LogLevel::Error, fmt, std::forward<Args>(args)...);
-    }
-    /// @brief Fan out a `Fatal` record to every member.
-    ///
-    /// @tparam Args Argument types deduced from the trailing values.
-    /// @param fmt Checked format literal plus the caller's source location.
-    /// @param args Values forwarded unchanged to each member.
-    template <class... Args>
-    void fatal(detail::format_param_t<Args...> fmt, Args&&... args) noexcept {
-        log(core::LogLevel::Fatal, fmt, std::forward<Args>(args)...);
     }
 
     /// @brief Control-plane barrier across every member.

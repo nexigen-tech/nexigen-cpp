@@ -27,6 +27,7 @@
 #include <nexigen/core/result.hpp>
 #include <nexigen/logging/detail/async_worker.hpp>
 #include <nexigen/logging/detail/format_param.hpp>
+#include <nexigen/logging/detail/logger_convenience.hpp>
 #include <nexigen/logging/detail/producer.hpp>
 #include <nexigen/logging/dropped_stats.hpp>
 #include <nexigen/logging/spam_protection_config.hpp>
@@ -69,7 +70,8 @@ using ProducerFor = Producer<ShardCapacity, MessageCapacity, MaxThreads, M>;
 ///         logger) creates no counters and compiles the increments away.
 template <class Sink, std::size_t ShardCapacity, std::size_t MessageCapacity,
           std::size_t MaxThreads, core::concepts::MeterLike M>
-class LoggerCore {
+class LoggerCore
+    : public LoggerConvenience<LoggerCore<Sink, ShardCapacity, MessageCapacity, MaxThreads, M>> {
 protected:
     /// @brief Shard pool and hot-path producer used by this instantiation.
     using Producer = ProducerFor<ShardCapacity, MessageCapacity, MaxThreads, M>;
@@ -307,66 +309,6 @@ public:
     template <class... Args>
     void log(core::LogLevel level, detail::format_param_t<Args...> fmt, Args&&... args) noexcept {
         producer_.emit(level, fmt, std::forward<Args>(args)...);
-    }
-
-    /// @brief Enqueue a `Verbose` record; filtered by the same threshold.
-    ///
-    /// @tparam Args Argument types deduced from the trailing values.
-    /// @param fmt Checked format literal plus the caller's source location.
-    /// @param args Values packed into the record in declaration order.
-    template <class... Args>
-    void verbose(detail::format_param_t<Args...> fmt, Args&&... args) noexcept {
-        producer_.emit(core::LogLevel::Verbose, fmt, std::forward<Args>(args)...);
-    }
-
-    /// @brief Enqueue a `Debug` record; filtered by the same threshold.
-    ///
-    /// @tparam Args Argument types deduced from the trailing values.
-    /// @param fmt Checked format literal plus the caller's source location.
-    /// @param args Values packed into the record in declaration order.
-    template <class... Args>
-    void debug(detail::format_param_t<Args...> fmt, Args&&... args) noexcept {
-        producer_.emit(core::LogLevel::Debug, fmt, std::forward<Args>(args)...);
-    }
-
-    /// @brief Enqueue an `Info` record; filtered by the same threshold.
-    ///
-    /// @tparam Args Argument types deduced from the trailing values.
-    /// @param fmt Checked format literal plus the caller's source location.
-    /// @param args Values packed into the record in declaration order.
-    template <class... Args>
-    void info(detail::format_param_t<Args...> fmt, Args&&... args) noexcept {
-        producer_.emit(core::LogLevel::Info, fmt, std::forward<Args>(args)...);
-    }
-
-    /// @brief Enqueue a `Warning` record; filtered by the same threshold.
-    ///
-    /// @tparam Args Argument types deduced from the trailing values.
-    /// @param fmt Checked format literal plus the caller's source location.
-    /// @param args Values packed into the record in declaration order.
-    template <class... Args>
-    void warning(detail::format_param_t<Args...> fmt, Args&&... args) noexcept {
-        producer_.emit(core::LogLevel::Warning, fmt, std::forward<Args>(args)...);
-    }
-
-    /// @brief Enqueue an `Error` record; filtered by the same threshold.
-    ///
-    /// @tparam Args Argument types deduced from the trailing values.
-    /// @param fmt Checked format literal plus the caller's source location.
-    /// @param args Values packed into the record in declaration order.
-    template <class... Args>
-    void error(detail::format_param_t<Args...> fmt, Args&&... args) noexcept {
-        producer_.emit(core::LogLevel::Error, fmt, std::forward<Args>(args)...);
-    }
-
-    /// @brief Enqueue a `Fatal` record; filtered by the same threshold.
-    ///
-    /// @tparam Args Argument types deduced from the trailing values.
-    /// @param fmt Checked format literal plus the caller's source location.
-    /// @param args Values packed into the record in declaration order.
-    template <class... Args>
-    void fatal(detail::format_param_t<Args...> fmt, Args&&... args) noexcept {
-        producer_.emit(core::LogLevel::Fatal, fmt, std::forward<Args>(args)...);
     }
 
     /// @brief Reject initialization while the consumer thread is running.

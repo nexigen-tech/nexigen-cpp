@@ -41,6 +41,7 @@
 #include <nexigen/logging/concepts/logger_concept.hpp>
 #include <nexigen/logging/detail/format_param.hpp>
 #include <nexigen/logging/detail/level_control.hpp>
+#include <nexigen/logging/detail/logger_convenience.hpp>
 #include <nexigen/logging/dropped_stats.hpp>
 #include <nexigen/core/log_level.hpp>
 
@@ -64,7 +65,7 @@ namespace nexigen::logging {
 /// @note Spec `logging/null-logger`, requirement "Conforming no-op logger".
 /// @note Spec `logging/null-logger`, requirement "Calls compile away": under
 ///       `-O1` and above a discarded call leaves no residue in the emitted code.
-class NullLogger {
+class NullLogger : public detail::LoggerConvenience<NullLogger> {
 public:
     /// @brief Construct an inert logger whose stored threshold is `Info`.
     constexpr NullLogger() noexcept = default;
@@ -117,61 +118,6 @@ public:
     void log(core::LogLevel, detail::format_param_t<Args...> fmt, Args&&... args) noexcept {
         static_cast<void>(fmt);
         ((static_cast<void>(args)), ...);
-    }
-
-    /// @brief Discard a `Verbose` record without loading the level cell.
-    ///
-    /// @tparam Args Argument types deduced from the trailing values.
-    /// @param fmt Checked format literal plus the caller's source location.
-    /// @param args Values discarded unrendered.
-    template <class... Args>
-    void verbose(detail::format_param_t<Args...> fmt, Args&&... args) noexcept {
-        log(core::LogLevel::Verbose, fmt, std::forward<Args>(args)...);
-    }
-    /// @brief Discard a `Debug` record without loading the level cell.
-    ///
-    /// @tparam Args Argument types deduced from the trailing values.
-    /// @param fmt Checked format literal plus the caller's source location.
-    /// @param args Values discarded unrendered.
-    template <class... Args>
-    void debug(detail::format_param_t<Args...> fmt, Args&&... args) noexcept {
-        log(core::LogLevel::Debug, fmt, std::forward<Args>(args)...);
-    }
-    /// @brief Discard an `Info` record without loading the level cell.
-    ///
-    /// @tparam Args Argument types deduced from the trailing values.
-    /// @param fmt Checked format literal plus the caller's source location.
-    /// @param args Values discarded unrendered.
-    template <class... Args>
-    void info(detail::format_param_t<Args...> fmt, Args&&... args) noexcept {
-        log(core::LogLevel::Info, fmt, std::forward<Args>(args)...);
-    }
-    /// @brief Discard a `Warning` record without loading the level cell.
-    ///
-    /// @tparam Args Argument types deduced from the trailing values.
-    /// @param fmt Checked format literal plus the caller's source location.
-    /// @param args Values discarded unrendered.
-    template <class... Args>
-    void warning(detail::format_param_t<Args...> fmt, Args&&... args) noexcept {
-        log(core::LogLevel::Warning, fmt, std::forward<Args>(args)...);
-    }
-    /// @brief Discard an `Error` record without loading the level cell.
-    ///
-    /// @tparam Args Argument types deduced from the trailing values.
-    /// @param fmt Checked format literal plus the caller's source location.
-    /// @param args Values discarded unrendered.
-    template <class... Args>
-    void error(detail::format_param_t<Args...> fmt, Args&&... args) noexcept {
-        log(core::LogLevel::Error, fmt, std::forward<Args>(args)...);
-    }
-    /// @brief Discard a `Fatal` record without loading the level cell.
-    ///
-    /// @tparam Args Argument types deduced from the trailing values.
-    /// @param fmt Checked format literal plus the caller's source location.
-    /// @param args Values discarded unrendered.
-    template <class... Args>
-    void fatal(detail::format_param_t<Args...> fmt, Args&&... args) noexcept {
-        log(core::LogLevel::Fatal, fmt, std::forward<Args>(args)...);
     }
 
     /// @brief Report the trivially complete control-plane barrier.
