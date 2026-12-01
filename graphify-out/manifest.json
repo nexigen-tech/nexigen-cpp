@@ -2622,9 +2622,9 @@
     "semantic_hash": ""
   },
   "tests/app/app_test_support.hpp": {
-    "mtime": 1795981149.0803082,
-    "seen": 1795990651.2895432,
-    "ast_hash": "e71e5b535cf7aed670142006aace856f",
+    "mtime": 1796157119.94079,
+    "seen": 1796157465.479601,
+    "ast_hash": "0b25234af488fdd1f2ffe47ccc009443",
     "semantic_hash": ""
   },
   "tests/app/command_line_test.cpp": {
@@ -11232,9 +11232,9 @@
     "semantic_hash": ""
   },
   "tests/synchro/synchro_test_support.hpp": {
-    "mtime": 1795208246.6495113,
-    "seen": 1795248393.541099,
-    "ast_hash": "d3412b02f7f1c014efbfe052d0560e36",
+    "mtime": 1796157095.3238382,
+    "seen": 1796157465.4815006,
+    "ast_hash": "c0e5ab290d7ae1fc533f6defcb8c3458",
     "semantic_hash": ""
   },
   "initial_spec/synchro/sync_consumer_spec.md": {
@@ -12408,9 +12408,9 @@
     "semantic_hash": ""
   },
   "tests/logging/quiescence_test.cpp": {
-    "mtime": 1796143683.3932285,
-    "seen": 1796144464.7903569,
-    "ast_hash": "ec4f6bcf444cb60190a0c6416ea3ee1e",
+    "mtime": 1796157119.94079,
+    "seen": 1796157465.4808788,
+    "ast_hash": "c81d5417ed4ba634baf4a4160c4c9471",
     "semantic_hash": ""
   },
   "docs/adr/0001-time-source-policy.md": {
@@ -15996,9 +15996,9 @@
     "semantic_hash": ""
   },
   "tests/canopen/observability/observability_test_support.hpp": {
-    "mtime": 1795818359.1459582,
-    "seen": 1795819668.4048283,
-    "ast_hash": "f803f0758f2a6a640777668959184b4a",
+    "mtime": 1796157095.3238382,
+    "seen": 1796157465.4798973,
+    "ast_hash": "3c695c6c9c4b1bd4900780874a743795",
     "semantic_hash": ""
   },
   "tests/canopen/observability/runtime_metrics_test.cpp": {
@@ -17141,12 +17141,6 @@
     "ast_hash": "850b2de82c174a92bebb16939a73c6f0",
     "semantic_hash": ""
   },
-  "openspec/changes/extract-logger-convenience-mixin/.openspec.yaml": {
-    "mtime": 1796155467.9072068,
-    "seen": 1796156037.8951662,
-    "ast_hash": "850b2de82c174a92bebb16939a73c6f0",
-    "semantic_hash": ""
-  },
   "openspec/changes/archive/2026-12-01-dedupe-logging-cold-path/design.md": {
     "mtime": 1796153235.8847568,
     "seen": 1796156037.9242983,
@@ -17183,22 +17177,52 @@
     "ast_hash": "ff48712abc397efb6235032b4a9a7b5f",
     "semantic_hash": ""
   },
-  "openspec/changes/extract-logger-convenience-mixin/design.md": {
+  "openspec/changes/archive/2026-12-01-extract-logger-convenience-mixin/.openspec.yaml": {
+    "mtime": 1796155467.9072068,
+    "seen": 1796157465.4771948,
+    "ast_hash": "850b2de82c174a92bebb16939a73c6f0",
+    "semantic_hash": ""
+  },
+  "openspec/changes/migrate-test-loggers-to-convenience-mixin/.openspec.yaml": {
+    "mtime": 1796156893.189235,
+    "seen": 1796157465.4773743,
+    "ast_hash": "850b2de82c174a92bebb16939a73c6f0",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-01-extract-logger-convenience-mixin/design.md": {
     "mtime": 1796155480.198191,
-    "seen": 1796156037.9250987,
+    "seen": 1796157465.506475,
     "ast_hash": "8c39a5d098628a6c32c8e64ed54f563b",
     "semantic_hash": ""
   },
-  "openspec/changes/extract-logger-convenience-mixin/proposal.md": {
+  "openspec/changes/archive/2026-12-01-extract-logger-convenience-mixin/proposal.md": {
     "mtime": 1796155467.9062068,
-    "seen": 1796156037.9250998,
+    "seen": 1796157465.5064766,
     "ast_hash": "c8d1cabb08e222ca3116f604af87f29c",
     "semantic_hash": ""
   },
-  "openspec/changes/extract-logger-convenience-mixin/tasks.md": {
+  "openspec/changes/archive/2026-12-01-extract-logger-convenience-mixin/tasks.md": {
     "mtime": 1796155999.9932985,
-    "seen": 1796156037.9251003,
+    "seen": 1796157465.5064776,
     "ast_hash": "ad2a828dcfa5fe29dcea6aeacd36dacc",
+    "semantic_hash": ""
+  },
+  "openspec/changes/migrate-test-loggers-to-convenience-mixin/design.md": {
+    "mtime": 1796156901.9432178,
+    "seen": 1796157465.5072443,
+    "ast_hash": "ac17dbe2df05285ef53cc4d0043e9ff1",
+    "semantic_hash": ""
+  },
+  "openspec/changes/migrate-test-loggers-to-convenience-mixin/proposal.md": {
+    "mtime": 1796156893.189235,
+    "seen": 1796157465.5072458,
+    "ast_hash": "ba5b9351958a770462c5d9c2de7b531c",
+    "semantic_hash": ""
+  },
+  "openspec/changes/migrate-test-loggers-to-convenience-mixin/tasks.md": {
+    "mtime": 1796157423.5310793,
+    "seen": 1796157465.5072472,
+    "ast_hash": "b77c1cfbc02e09a7b15553c4add00aa1",
     "semantic_hash": ""
   }
 }
