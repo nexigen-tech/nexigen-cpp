@@ -253,6 +253,9 @@ public:
     /// @tparam Meter Meter type supplied by the caller.
     /// @param meter Borrowed meter, or `nullptr` to leave counters unpublished.
     /// @return Empty status, or the first provider error.
+    /// @note One-shot in effect: re-binding a real meter creates a fresh counter
+    ///       set and orphans the previous one, whose storage the metric provider
+    ///       owns for its lifetime (there is no public release API).
     template <class Meter> [[nodiscard]] core::Status bind_meter(Meter* meter) noexcept {
         if constexpr (std::is_same_v<M, core::NullMeter>) {
             static_cast<void>(meter);

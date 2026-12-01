@@ -159,6 +159,9 @@ public:
     ///         supplied), otherwise the first provider error.
     /// @note Spec `logging/multi-producer`, requirement "Meter counters for
     ///       accepted and dropped records".
+    /// @note One-shot in effect: re-binding a real meter creates a fresh counter
+    ///       set and orphans the previous one, whose storage the metric provider
+    ///       owns for its lifetime (there is no public release API).
     [[nodiscard]] core::Status bind_meter(M* meter) noexcept {
         if constexpr (std::is_same_v<M, core::NullMeter>) {
             static_cast<void>(meter);
