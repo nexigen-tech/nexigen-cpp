@@ -25,6 +25,7 @@
 #include <nexigen/core/result.hpp>
 #include <nexigen/logging/concepts/logger_concept.hpp>
 #include <nexigen/logging/detail/format_param.hpp>
+#include <nexigen/logging/detail/logger_convenience.hpp>
 #include <nexigen/metrics/metric_provider.hpp>
 #include <nexigen/metrics/meter.hpp>
 #include <nexigen/metrics/metric_provider_config.hpp>
@@ -106,7 +107,7 @@ std::mutex& captured_mutex() noexcept;
 std::size_t captured_level_count(nexigen::core::LogLevel level) noexcept;
 
 /// @brief Recording logger that formats immediately (test-only).
-class CaptureLogger {
+class CaptureLogger : public nexigen::logging::detail::LoggerConvenience<CaptureLogger> {
 public:
     /// @brief Store the active level.
     /// @param level New level.
@@ -127,31 +128,6 @@ public:
         std::lock_guard<std::mutex> guard{captured_mutex()};
         records.push_back(
             CapturedRecord{level, std::vformat(fmt.fmt.get(), std::make_format_args(args...))});
-    }
-
-    template <class... Args>
-    void verbose(nexigen::logging::detail::format_param_t<Args...> fmt, Args&&... args) noexcept {
-        log(nexigen::core::LogLevel::Verbose, fmt, std::forward<Args>(args)...);
-    }
-    template <class... Args>
-    void debug(nexigen::logging::detail::format_param_t<Args...> fmt, Args&&... args) noexcept {
-        log(nexigen::core::LogLevel::Debug, fmt, std::forward<Args>(args)...);
-    }
-    template <class... Args>
-    void info(nexigen::logging::detail::format_param_t<Args...> fmt, Args&&... args) noexcept {
-        log(nexigen::core::LogLevel::Info, fmt, std::forward<Args>(args)...);
-    }
-    template <class... Args>
-    void warning(nexigen::logging::detail::format_param_t<Args...> fmt, Args&&... args) noexcept {
-        log(nexigen::core::LogLevel::Warning, fmt, std::forward<Args>(args)...);
-    }
-    template <class... Args>
-    void error(nexigen::logging::detail::format_param_t<Args...> fmt, Args&&... args) noexcept {
-        log(nexigen::core::LogLevel::Error, fmt, std::forward<Args>(args)...);
-    }
-    template <class... Args>
-    void fatal(nexigen::logging::detail::format_param_t<Args...> fmt, Args&&... args) noexcept {
-        log(nexigen::core::LogLevel::Fatal, fmt, std::forward<Args>(args)...);
     }
 
     /// @brief Succeed without buffering.

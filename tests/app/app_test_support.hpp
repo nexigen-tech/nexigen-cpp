@@ -49,6 +49,7 @@
 #include <nexigen/chrono/timestamp.hpp>
 #include <nexigen/chrono/utc_offset.hpp>
 #include <nexigen/logging/file_logger.hpp>
+#include <nexigen/logging/detail/logger_convenience.hpp>
 #include <nexigen/metrics/json_file_metric_sink.hpp>
 #include <nexigen/metrics/null_metric_sink.hpp>
 #include <nexigen/tracing/json_file_trace_sink.hpp>
@@ -87,7 +88,7 @@ inline void run_suite(const char* name, void (*body)()) {
 // --- capture logger (test-only: formats immediately into a global vector) ---
 inline std::vector<std::string> g_log_lines;
 
-class CaptureLogger {
+class CaptureLogger : public logging::detail::LoggerConvenience<CaptureLogger> {
 public:
     void set_level(core::LogLevel level) noexcept { level_ = level; }
     [[nodiscard]] core::LogLevel level() const noexcept { return level_; }
@@ -96,31 +97,6 @@ public:
     void log(core::LogLevel, logging::detail::format_param_t<Args...> fmt,
              Args&&... args) noexcept {
         g_log_lines.push_back(std::vformat(fmt.fmt.get(), std::make_format_args(args...)));
-    }
-
-    template <class... Args>
-    void verbose(logging::detail::format_param_t<Args...> fmt, Args&&... args) noexcept {
-        log(core::LogLevel::Verbose, fmt, std::forward<Args>(args)...);
-    }
-    template <class... Args>
-    void debug(logging::detail::format_param_t<Args...> fmt, Args&&... args) noexcept {
-        log(core::LogLevel::Debug, fmt, std::forward<Args>(args)...);
-    }
-    template <class... Args>
-    void info(logging::detail::format_param_t<Args...> fmt, Args&&... args) noexcept {
-        log(core::LogLevel::Info, fmt, std::forward<Args>(args)...);
-    }
-    template <class... Args>
-    void warning(logging::detail::format_param_t<Args...> fmt, Args&&... args) noexcept {
-        log(core::LogLevel::Warning, fmt, std::forward<Args>(args)...);
-    }
-    template <class... Args>
-    void error(logging::detail::format_param_t<Args...> fmt, Args&&... args) noexcept {
-        log(core::LogLevel::Error, fmt, std::forward<Args>(args)...);
-    }
-    template <class... Args>
-    void fatal(logging::detail::format_param_t<Args...> fmt, Args&&... args) noexcept {
-        log(core::LogLevel::Fatal, fmt, std::forward<Args>(args)...);
     }
 
     [[nodiscard]] core::Status flush() noexcept { return {}; }
@@ -229,7 +205,7 @@ struct FailingFlushMetricSink {
 static_assert(metrics::concepts::MetricSink<FailingFlushMetricSink>);
 
 /// Logger recording the control-plane call sequence (ordering tests).
-class SequencedLogger {
+class SequencedLogger : public logging::detail::LoggerConvenience<SequencedLogger> {
 public:
     /// Events appended in call order: `log:<text>`, `flush`, `quiesce`.
     static inline std::vector<std::string> events;
@@ -241,31 +217,6 @@ public:
     void log(core::LogLevel, logging::detail::format_param_t<Args...> fmt,
              Args&&... args) noexcept {
         events.push_back("log:" + std::vformat(fmt.fmt.get(), std::make_format_args(args...)));
-    }
-
-    template <class... Args>
-    void verbose(logging::detail::format_param_t<Args...> fmt, Args&&... args) noexcept {
-        log(core::LogLevel::Verbose, fmt, std::forward<Args>(args)...);
-    }
-    template <class... Args>
-    void debug(logging::detail::format_param_t<Args...> fmt, Args&&... args) noexcept {
-        log(core::LogLevel::Debug, fmt, std::forward<Args>(args)...);
-    }
-    template <class... Args>
-    void info(logging::detail::format_param_t<Args...> fmt, Args&&... args) noexcept {
-        log(core::LogLevel::Info, fmt, std::forward<Args>(args)...);
-    }
-    template <class... Args>
-    void warning(logging::detail::format_param_t<Args...> fmt, Args&&... args) noexcept {
-        log(core::LogLevel::Warning, fmt, std::forward<Args>(args)...);
-    }
-    template <class... Args>
-    void error(logging::detail::format_param_t<Args...> fmt, Args&&... args) noexcept {
-        log(core::LogLevel::Error, fmt, std::forward<Args>(args)...);
-    }
-    template <class... Args>
-    void fatal(logging::detail::format_param_t<Args...> fmt, Args&&... args) noexcept {
-        log(core::LogLevel::Fatal, fmt, std::forward<Args>(args)...);
     }
 
     /// @brief Accept a meter binding without counters (sequencing-only logger).

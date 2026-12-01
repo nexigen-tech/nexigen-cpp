@@ -8,6 +8,7 @@
 #include <nexigen/logging/concepts/quiescable_logger_concept.hpp>
 #include <nexigen/logging/console_logger.hpp>
 #include <nexigen/logging/detail/async_worker.hpp>
+#include <nexigen/logging/detail/logger_convenience.hpp>
 #include <nexigen/logging/detail/producer.hpp>
 #include <nexigen/logging/file_logger.hpp>
 #include <nexigen/logging/null_logger.hpp>
@@ -125,7 +126,9 @@ void test_file_quiesce() {
 /// Two instantiations of the same type cannot be configured differently, so the
 /// failure mode is a template parameter and the counters are static per
 /// instantiation.
-template <bool Fail> class CountingQuiesceLogger {
+template <bool Fail>
+class CountingQuiesceLogger
+    : public nexigen::logging::detail::LoggerConvenience<CountingQuiesceLogger<Fail>> {
 public:
     static inline int quiesce_calls = 0;
 
@@ -135,30 +138,6 @@ public:
     template <class... Args>
     void log(core::LogLevel, nexigen::logging::detail::format_param_t<Args...>,
              Args&&...) noexcept {}
-    template <class... Args>
-    void verbose(nexigen::logging::detail::format_param_t<Args...> fmt, Args&&... args) noexcept {
-        log(core::LogLevel::Verbose, fmt, std::forward<Args>(args)...);
-    }
-    template <class... Args>
-    void debug(nexigen::logging::detail::format_param_t<Args...> fmt, Args&&... args) noexcept {
-        log(core::LogLevel::Debug, fmt, std::forward<Args>(args)...);
-    }
-    template <class... Args>
-    void info(nexigen::logging::detail::format_param_t<Args...> fmt, Args&&... args) noexcept {
-        log(core::LogLevel::Info, fmt, std::forward<Args>(args)...);
-    }
-    template <class... Args>
-    void warning(nexigen::logging::detail::format_param_t<Args...> fmt, Args&&... args) noexcept {
-        log(core::LogLevel::Warning, fmt, std::forward<Args>(args)...);
-    }
-    template <class... Args>
-    void error(nexigen::logging::detail::format_param_t<Args...> fmt, Args&&... args) noexcept {
-        log(core::LogLevel::Error, fmt, std::forward<Args>(args)...);
-    }
-    template <class... Args>
-    void fatal(nexigen::logging::detail::format_param_t<Args...> fmt, Args&&... args) noexcept {
-        log(core::LogLevel::Fatal, fmt, std::forward<Args>(args)...);
-    }
 
     [[nodiscard]] core::Status flush() noexcept { return {}; }
     [[nodiscard]] core::Status quiesce() noexcept {
