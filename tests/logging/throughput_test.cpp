@@ -75,10 +75,8 @@ private:
 };
 
 void test_throughput() {
-    const std::string base = unique_path("throughput-file");
-    // Collision-free fixture: a previous crashed run must not seed the new one.
-    std::error_code ignored;
-    std::filesystem::remove_all(base, ignored);
+    // Collision-free fixture: a stale entry from a crashed run is removed first.
+    const std::string base = fresh_path("throughput-file");
 
     // One shard big enough for the measured burst: no buffer-full drops, so
     // `kRecords` is exactly the end-to-end work the worker performs.
@@ -128,7 +126,8 @@ void test_throughput() {
     NX_CHECK(records_per_second > 0.0); // non-gated: print-only correctness
 #endif
 
-    std::filesystem::remove_all(base, ignored);
+    reset_path(base);
+    std::error_code ignored;
     NX_CHECK(!std::filesystem::exists(base, ignored)); // fixture cleaned up
 }
 

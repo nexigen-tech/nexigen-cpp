@@ -39,6 +39,7 @@
 #include <nexigen/logging/log_frame.hpp>
 
 #include "log_shape_test_support.hpp"
+#include "logging_test_paths.hpp"
 
 namespace com = nexigen::com;
 namespace logging = nexigen::logging;
@@ -257,8 +258,8 @@ void write_logd_config(const std::string& cfg_path, const std::string& service,
 }
 
 void prepare_root(const std::string& root, const std::string& log_dir) {
+    reset_path(root);
     std::error_code ec;
-    std::filesystem::remove_all(root, ec);
     std::filesystem::create_directories(log_dir, ec);
 }
 
@@ -329,8 +330,7 @@ void stop_logd(pid_t pid) {
 }
 
 void cleanup_root(const std::string& root) {
-    std::error_code ec;
-    std::filesystem::remove_all(root, ec);
+    reset_path(root);
 }
 
 // Publish one LogFrame from a main-thread publisher, mirroring how the metrics
@@ -757,8 +757,8 @@ void test_real_daemon_incompatible_shape() {
 /// exit status 1, `expected_text` on stderr, and `absent_path` never created.
 void expect_logd_config_rejected(const std::string& root, const std::string& config,
                                  std::string_view expected_text, const std::string& absent_path) {
+    reset_path(root);
     std::error_code ec;
-    std::filesystem::remove_all(root, ec);
     std::filesystem::create_directories(root, ec);
     {
         std::ofstream cfg_file(root + "/config.json", std::ios::out | std::ios::trunc);
@@ -797,8 +797,8 @@ void test_real_daemon_rejects_bad_config() {
         const std::string service = make_unique_service("Nexigen/Test/LogdBadConfig");
         const std::string root = "/tmp/opencode/logd_badcfg_" + std::to_string(::getpid());
         const std::string log_dir = root + "/logs";
+        reset_path(root);
         std::error_code ec;
-        std::filesystem::remove_all(root, ec);
         std::filesystem::create_directories(root, ec);
         {
             std::ofstream cfg_file(root + "/config.json", std::ios::out | std::ios::trunc);
@@ -827,8 +827,8 @@ void test_real_daemon_rejects_bad_config() {
     // Syntactically invalid JSON keeps a separate, path-named diagnostic.
     {
         const std::string root = "/tmp/opencode/logd_badjson_" + std::to_string(::getpid());
+        reset_path(root);
         std::error_code ec;
-        std::filesystem::remove_all(root, ec);
         std::filesystem::create_directories(root, ec);
         {
             std::ofstream cfg_file(root + "/config.json", std::ios::out | std::ios::trunc);
@@ -866,14 +866,13 @@ void test_real_daemon_rejects_bad_config() {
     {
         const std::string root = "/tmp/opencode/logd_relative_dir_" + std::to_string(::getpid());
         const std::string relative_dir = "relative-logs-" + std::to_string(::getpid());
-        std::error_code ec;
-        std::filesystem::remove_all(relative_dir, ec);
+        reset_path(relative_dir);
         expect_logd_config_rejected(
             root,
             "{\"service_name\":\"Nexigen/Test/LogdRelative\",\"log_directory\":\"" + relative_dir +
                 "\"}",
             "invalid config", relative_dir);
-        std::filesystem::remove_all(relative_dir, ec);
+        reset_path(relative_dir);
     }
 }
 
@@ -1062,8 +1061,8 @@ void test_real_daemon_storage_diagnostic() {
     }
     const std::string service = make_unique_service("Nexigen/Test/LogdStorage");
     const std::string root = "/tmp/opencode/logd_storage_" + std::to_string(::getpid());
+    reset_path(root);
     std::error_code ec;
-    std::filesystem::remove_all(root, ec);
     std::filesystem::create_directories(root, ec);
     {
         // A regular file where the log directory's parent should be makes
@@ -1104,8 +1103,8 @@ void test_real_daemon_rejects_non_object_config() {
         return;
     }
     const std::string root = "/tmp/opencode/logd_nonobject_" + std::to_string(::getpid());
+    reset_path(root);
     std::error_code ec;
-    std::filesystem::remove_all(root, ec);
     std::filesystem::create_directories(root, ec);
     {
         std::ofstream cfg_file(root + "/config.json", std::ios::out | std::ios::trunc);

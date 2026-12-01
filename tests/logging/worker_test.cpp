@@ -8,6 +8,7 @@ void test_logger_required_thread_failure() {
 #if defined(NEXIGEN_ENABLE_FAULT_INJECTION)
     char base[512];
     std::snprintf(base, sizeof base, "/tmp/opencode/nexigen-required-%d", ::getpid());
+    reset_path(base); // a recycled PID must not seed this run with stale files
 
     static FileLogger<128, 128> file_logger{};
     FileLoggerConfig cfg{};
@@ -80,6 +81,7 @@ void test_logger_required_thread_failure() {
 void test_worker_idle_tuning() {
     char base[512];
     std::snprintf(base, sizeof base, "/tmp/opencode/nexigen-idle-%d", ::getpid());
+    reset_path(base); // a recycled PID must not seed this run with stale files
 
     // Default (1 ms ceiling + coalescing slack): well below the former
     // 200 us poll (~2000 wake-ups per 500 ms).

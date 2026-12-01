@@ -18,6 +18,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <dirent.h>
+#include <filesystem>
 #include <fstream>
 #include <format>
 #include <limits>
@@ -36,6 +37,7 @@
 #include <nlohmann/json.hpp>
 
 #include "../support/test_temp.hpp"
+#include "logging_test_paths.hpp"
 
 #include <nexigen/core/result.hpp>
 #include <nexigen/core/detail/fault_injection.hpp>
@@ -391,17 +393,47 @@ struct EnvGuard {
     void clear() { static_cast<void>(::unsetenv(name.c_str())); }
 };
 
-inline std::string unique_path(std::string_view prefix) {
-    return "/tmp/opencode/" + std::string(prefix) + "_" +
-           std::to_string(static_cast<long long>(::getpid()));
-}
-
 inline void write_text(const std::string& path, std::string_view text) {
     std::ofstream out{path, std::ios::binary | std::ios::trunc};
     NX_CHECK(out.is_open());
     out.write(text.data(), static_cast<std::streamsize>(text.size()));
     out.close();
     NX_CHECK(out.good());
+}
+
+// Stale-path regression (change fix-logging-test-fixtures): prove the helpers
+// drop a previous run's entry at the path a new run will reuse. The PID-keyed
+// name is deterministic inside one process, so the test needs no PID reuse.
+inline void test_fixture_helpers() {
+    // 1. A stale directory with a file inside is removed.
+    const std::string stale_dir = unique_path("fixture_stale_dir");
+    reset_path(stale_dir);
+    NX_CHECK(::mkdir(stale_dir.c_str(), 0755) == 0);
+    write_text(stale_dir + "/stale.txt", "stale\n");
+    reset_path(stale_dir);
+    NX_CHECK(!std::filesystem::exists(stale_dir));
+
+    // 2. A stale regular file at the path is removed too.
+    const std::string stale_file = unique_path("fixture_stale_file");
+    reset_path(stale_file);
+    write_text(stale_file, "stale\n");
+    NX_CHECK(std::filesystem::exists(stale_file));
+    reset_path(stale_file);
+    NX_CHECK(!std::filesystem::exists(stale_file));
+
+    // 3. fresh_path returns the PID-keyed name with any stale entry removed.
+    NX_CHECK(::mkdir(stale_dir.c_str(), 0755) == 0);
+    write_text(stale_dir + "/stale.txt", "stale\n");
+    const std::string fresh = fresh_path("fixture_stale_dir");
+    NX_CHECK(fresh == stale_dir);
+    NX_CHECK(!std::filesystem::exists(fresh));
+
+    // 4. The returned path is usable and cleanup after use still works.
+    NX_CHECK(::mkdir(fresh.c_str(), 0755) == 0);
+    write_text(fresh + "/fresh.txt", "fresh\n");
+    NX_CHECK(std::filesystem::exists(fresh + "/fresh.txt"));
+    reset_path(fresh);
+    NX_CHECK(!std::filesystem::exists(fresh));
 }
 
 inline std::string basename_of(const std::string& path) {

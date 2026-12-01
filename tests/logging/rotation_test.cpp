@@ -57,6 +57,7 @@ void test_rotation() {
     alignas(64) static char base[512];
     std::snprintf(base, sizeof base, "/tmp/opencode/nexigen-rot-%d-%lld", ::getpid(),
                   static_cast<long long>(idx0 % 1'000'000));
+    reset_path(base); // a recycled PID must not seed this run with stale windows
     const std::string_view base_dir(base);
     constexpr std::uint64_t fast_period = 1'000'000ULL; // 1 ms
 
@@ -131,7 +132,7 @@ void test_rotation() {
 
 // --- size-based rotation (spec logging/file-logger "Size-based file rotation").
 void test_file_size_rotation() {
-    const std::string base = unique_path("settings_size_split");
+    const std::string base = fresh_path("settings_size_split");
     static_cast<void>(::mkdir(base.c_str(), 0755));
     {
         static FileLogger<64, 128, 1> logger{};
@@ -156,7 +157,7 @@ void test_file_size_rotation() {
 
     // Zero disables segmentation: one file, all records.
     {
-        const std::string zero_dir = unique_path("settings_size_zero");
+        const std::string zero_dir = fresh_path("settings_size_zero");
         static_cast<void>(::mkdir(zero_dir.c_str(), 0755));
         static FileLogger<64, 128, 1> logger{};
         FileLoggerConfig cfg{};
@@ -179,7 +180,7 @@ void test_file_size_rotation() {
 
     // A single line larger than the limit still lands exactly once.
     {
-        const std::string tiny_dir = unique_path("settings_size_tiny");
+        const std::string tiny_dir = fresh_path("settings_size_tiny");
         static_cast<void>(::mkdir(tiny_dir.c_str(), 0755));
         static FileLogger<64, 128, 1> logger{};
         FileLoggerConfig cfg{};
@@ -198,7 +199,7 @@ void test_file_size_rotation() {
 
     // Pre-existing content counts toward the limit and triggers a switch.
     {
-        const std::string old_dir = unique_path("settings_size_existing");
+        const std::string old_dir = fresh_path("settings_size_existing");
         static_cast<void>(::mkdir(old_dir.c_str(), 0755));
         write_text(old_dir + "/sz.jsonl", std::string(1000, 'x'));
         static FileLogger<64, 128, 1> logger{};
@@ -220,7 +221,7 @@ void test_file_size_rotation() {
     {
         detail::RotationScratch scratch{};
         int fd = -1;
-        const std::string dir = unique_path("settings_segment_paths");
+        const std::string dir = fresh_path("settings_segment_paths");
         static_cast<void>(::mkdir(dir.c_str(), 0755));
         NX_CHECK(
             detail::open_segment(RotationSchedule::None, 0, 0, dir, "app.jsonl", 2U, scratch, fd)

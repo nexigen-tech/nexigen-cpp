@@ -90,6 +90,7 @@ void test_file_applies_policy() {
     alignas(64) static char base[512];
     static const bool initialized = [] {
         std::snprintf(base, sizeof base, "/tmp/opencode/nexigen-suppression-%d", ::getpid());
+        reset_path(base); // a recycled PID must not seed this run with stale files
         return true;
     }();
     (void)initialized;
@@ -277,6 +278,7 @@ void test_multi_producer_counts_without_race() {
     alignas(64) static char base[512];
     static const bool initialized = [] {
         std::snprintf(base, sizeof base, "/tmp/opencode/nexigen-mp-%d", ::getpid());
+        reset_path(base); // a recycled PID must not seed this run with stale files
         return true;
     }();
     (void)initialized;

@@ -23,6 +23,7 @@ const char* composite_base() {
     alignas(64) static char base[512];
     static const bool initialized = [] {
         std::snprintf(base, sizeof base, "/tmp/opencode/nexigen-comp-%d", ::getpid());
+        reset_path(base); // a recycled PID must not seed this run with stale files
         static_cast<void>(::mkdir(base, 0755));
         return true;
     }();

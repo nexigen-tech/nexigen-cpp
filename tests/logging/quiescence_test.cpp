@@ -40,6 +40,7 @@ const char* quiesce_base() {
     alignas(64) static char base[512];
     static const bool initialized = [] {
         std::snprintf(base, sizeof base, "/tmp/opencode/nexigen-quiesce-%d", ::getpid());
+        reset_path(base); // a recycled PID must not seed this run with stale files
         return true;
     }();
     (void)initialized;

@@ -54,6 +54,7 @@ void suite_logger_quiescence();
 int main() {
     nexigen::tests::install_test_time_base("logging");
     run_suite("harness", test_harness);
+    run_suite("fixture_helpers", test_fixture_helpers);
     suite_levels();
     suite_fixed_text();
     suite_record();

@@ -12,6 +12,7 @@ const char* file_logger_base() {
     alignas(64) static char base[512];
     static const bool initialized = [] {
         std::snprintf(base, sizeof base, "/tmp/opencode/nexigen-fl-%d", ::getpid());
+        reset_path(base); // a recycled PID must not seed this run with stale files
         return true;
     }();
     (void)initialized;
@@ -145,6 +146,7 @@ void test_file_logger_happy_path() {
 void test_file_logger_batch_order() {
     alignas(64) static char batch_base[512];
     std::snprintf(batch_base, sizeof batch_base, "/tmp/opencode/nexigen-fl-batch-%d", ::getpid());
+    reset_path(batch_base); // a recycled PID must not seed this run with stale files
 
     static FileLogger<256, 128> flb{};
     FileLoggerConfig cfg{};
@@ -225,6 +227,7 @@ void test_file_logger_write_failure() {
 void test_file_sink_skipped_line() {
     alignas(64) static char skip_base[512];
     std::snprintf(skip_base, sizeof skip_base, "/tmp/opencode/nexigen-fs-skip-%d", ::getpid());
+    reset_path(skip_base); // a recycled PID must not seed this run with stale files
 
     // Multi-kilobyte function name pushes the escaped line past the 4096-byte
     // scratch while the rendered message stays empty.
@@ -278,6 +281,7 @@ void test_file_sink_skipped_line() {
 void test_file_sink_stop_drains_without_flush() {
     alignas(64) static char base[512];
     std::snprintf(base, sizeof base, "/tmp/opencode/nexigen-fs-stop-%d", ::getpid());
+    reset_path(base); // a recycled PID must not seed this run with stale files
 
     nexigen::logging::detail::FileSink::Settings settings{};
     fill_file_sink_settings(settings, base, "stop.jsonl", RotationSchedule::None);
@@ -319,6 +323,7 @@ void test_file_sink_stop_drains_without_flush() {
 void test_file_sink_rotation_failure() {
     alignas(64) static char rot_base[512];
     std::snprintf(rot_base, sizeof rot_base, "/tmp/opencode/nexigen-fs-rot-%d", ::getpid());
+    reset_path(rot_base); // a recycled PID must not seed this run with stale files
     alignas(64) static char rot_stash[512];
     std::snprintf(rot_stash, sizeof rot_stash, "%.400s-old", rot_base);
 
@@ -387,6 +392,7 @@ void test_file_sink_rotation_failure() {
 void test_file_sink_size_rotation_failure() {
     alignas(64) static char size_base[512];
     std::snprintf(size_base, sizeof size_base, "/tmp/opencode/nexigen-fs-size-%d", ::getpid());
+    reset_path(size_base); // a recycled PID must not seed this run with stale files
     alignas(64) static char size_stash[512];
     std::snprintf(size_stash, sizeof size_stash, "%.400s-old", size_base);
 
@@ -582,19 +588,19 @@ void test_file_logger_rotation() {
 /// (f) soak (6.4): producers flat-out against a formatting consumer —
 /// wait-free drops, zero allocation in BOTH threads across the window.
 void test_file_logger_soak() {
-    const char* flbase = file_logger_base();
-
     // --- (f) soak (6.4): producers flat-out against a formatting consumer —
     // wait-free drops, zero allocation in BOTH threads across the window.
     static FileLogger<1024, 128> fls{};
     {
-        alignas(64) static char soak_base[512];
-        std::snprintf(soak_base, sizeof soak_base, "%.500s/soak", flbase);
+        const std::string soak_base = fresh_path("file-soak");
         FileLoggerConfig cfg{};
         cfg.app_name = "soak";
         cfg.base_dir = soak_base;
         cfg.file_name = "soak.jsonl";
-        cfg.rotation.kind = RotationSchedule::None;             // clean accounting (no summaries)
+        cfg.rotation.kind = RotationSchedule::None; // clean accounting (no summaries)
+        // The burst can exceed the 100 MiB default size cap on a fast machine;
+        // one file keeps the whole run's line count below in a single segment.
+        cfg.max_file_size_bytes = 0ULL;
         cfg.spam_protection.max_messages_per_sec_per_shard = 0; // soak measures ring drops only
         NX_CHECK(fls.initialize(cfg).has_value());
         wait_writer(fls);
@@ -623,14 +629,16 @@ void test_file_logger_soak() {
 
         NX_CHECK(fls.flush().has_value());
         char path[560];
-        std::snprintf(path, sizeof path, "%s/soak.jsonl", soak_base);
-        // flush() pushes a drop summary record; line count = accepted + 1 summary.
+        std::snprintf(path, sizeof path, "%s/soak.jsonl", soak_base.c_str());
+        // flush() pushes a drop summary record; the count is the warmup line,
+        // every accepted record, and that one summary.
         NX_CHECK(file_line_count(path) == static_cast<std::size_t>(accepted) + 2U);
         std::printf("file_logger: soak attempts=%llu accepted=%llu dropped=%llu lines=%llu\n",
                     static_cast<unsigned long long>(attempts),
                     static_cast<unsigned long long>(accepted),
                     static_cast<unsigned long long>(fls.dropped().buffer_full),
                     static_cast<unsigned long long>(accepted));
+        reset_path(soak_base);
     }
 }
 
@@ -646,6 +654,7 @@ void test_file_logger_time_base_source() {
         FileLoggerConfig cfg{};
         cfg.app_name = "tb-offset";
         cfg.base_dir = std::string(file_logger_base()) + "-tb-offset";
+        reset_path(cfg.base_dir); // a recycled PID must not seed this run with stale files
         cfg.file_name = "app.jsonl";
         cfg.rotation.kind = RotationSchedule::None;
         NX_CHECK(logger.initialize(cfg).has_value());
@@ -693,6 +702,7 @@ void test_file_logger_time_base_source() {
         FileLoggerConfig cfg{};
         cfg.app_name = "tb-uncalibrated";
         cfg.base_dir = std::string(file_logger_base()) + "-tb-uncal";
+        reset_path(cfg.base_dir); // a recycled PID must not seed this run with stale files
         cfg.file_name = "app.jsonl";
         cfg.rotation.kind = RotationSchedule::None;
         NX_CHECK(logger.initialize(cfg).has_value());
@@ -718,6 +728,7 @@ void test_file_logger_time_base_source() {
         FileLoggerConfig cfg{};
         cfg.app_name = "tb-wall";
         cfg.base_dir = std::string(file_logger_base()) + "-tb-wall";
+        reset_path(cfg.base_dir); // a recycled PID must not seed this run with stale files
         cfg.file_name = "app.jsonl";
         cfg.rotation.kind = RotationSchedule::None;
         NX_CHECK(logger.initialize(cfg).has_value());
@@ -796,6 +807,7 @@ void test_file_logger_settings_initialize() {
 void test_file_logger_continuous_flush() {
     alignas(64) static char cont_base[512];
     std::snprintf(cont_base, sizeof cont_base, "/tmp/opencode/nexigen-fl-cont-%d", ::getpid());
+    reset_path(cont_base); // a recycled PID must not seed this run with stale files
 
     static FileLogger<4096, 128> cont{};
     FileLoggerConfig cfg{};
