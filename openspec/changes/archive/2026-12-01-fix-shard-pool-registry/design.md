@@ -87,8 +87,8 @@ cannot unlink/free the pool between the find and the slot update. If the pool is
 already gone, the scan never finds it and performs no write.
 
 `instance_id_` stays a plain value: it is written before registration under the
-lock and read under the drain lock; a reused address with a different instance id
-is rejected exactly as before.
+lock and read under the registry lock; a reused address with a different
+instance id is rejected exactly as before.
 
 ### D3: Tests
 
