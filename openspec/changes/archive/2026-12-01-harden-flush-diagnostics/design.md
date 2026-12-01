@@ -39,7 +39,7 @@ test-only `set_flush_timeout()` setter. `flush()` computes one deadline:
 
 ```cpp
 const auto deadline = steady_clock::now() + flush_timeout_;
-std::unique_lock<std::mutex> serial{flush_mutex_, std::defer_lock};
+std::unique_lock<std::timed_mutex> serial{flush_mutex_, std::defer_lock};
 if (!serial.try_lock_until(deadline)) {
     set_flush_failure(FlushFailure::Busy);
     return unexpected(SystemError);
@@ -55,6 +55,8 @@ if (!flush_cv_.wait_until(wait_lock, deadline, [this, seq] { ... })) {
 
 The caller that loses the serialization race spends only the remaining budget.
 The `flush_status` stays `SystemError`; the reason is in the diagnostic.
+`flush_mutex_` is a `std::timed_mutex`, because `try_lock_until` requires a
+TimedLockable mutex; `std::mutex` only offers a non-timed `lock()`.
 
 ### D2: Last flush failure diagnostic
 
@@ -119,7 +121,10 @@ Add a test sink whose `flush()` blocks on an atomic gate, and an
 - sink failure: returning `SystemError` from the sink sets the diagnostic to
   `SystemError`; a later clean flush clears it;
 - supersede: after the first timeout, a later request is accepted after the gate
-  is released and completes;
+  is released and completes; a second test parks the worker at a batch boundary
+  with an active, undrained target, then proves a newer request recaptures the
+  target and only its barrier is published (one `sink.flush()`, none for the
+  abandoned one);
 - logger surface: Console/File/Ice have `flush_diagnostic()` empty after a
   successful flush.
 
