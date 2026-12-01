@@ -88,6 +88,7 @@ add_executable(nexigen_logging_tests
     logging/main.cpp
     logging/logging_test_support.cpp
     logging/log_level_test.cpp
+    logging/fixed_text_test.cpp
     logging/log_record_test.cpp
     logging/producer_test.cpp
     logging/latency_test.cpp

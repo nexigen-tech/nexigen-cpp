@@ -5,6 +5,7 @@
 #include "../support/test_time_base.hpp"
 
 void suite_levels();
+void suite_fixed_text();
 void suite_record();
 void suite_producer();
 void suite_latency();
@@ -54,6 +55,7 @@ int main() {
     nexigen::tests::install_test_time_base("logging");
     run_suite("harness", test_harness);
     suite_levels();
+    suite_fixed_text();
     suite_record();
     suite_producer();
     suite_latency();

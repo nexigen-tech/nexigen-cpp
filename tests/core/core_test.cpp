@@ -1513,6 +1513,24 @@ void test_sink_io_epipe(int* pipe_fds, const sigset_t& old_mask) {
     // Closed-read-end failure probe: with SIGPIPE blocked, write reports
     // EPIPE — the loop maps any unexpected errno to SystemError.
     ::close(pipe_fds[0]);
+
+    // Observer overload (spec core/sink-plumbing, scenario "Observer sees the
+    // failing errno"): the callback receives EPIPE exactly once and the loop
+    // still returns SystemError.
+    int observed_error = 0;
+    int observer_calls = 0;
+    const nexigen::core::Status observed_probe = nexigen::core::sink_io::write_all(
+        pipe_fds[1], "tail", 4, [&observed_error, &observer_calls](int error) noexcept {
+            ++observer_calls;
+            observed_error = error;
+        });
+    NX_CHECK(!observed_probe.has_value());
+    NX_CHECK((observed_probe.error() == nexigen::core::ErrorCode::SystemError));
+    NX_CHECK(observer_calls == 1);
+    NX_CHECK(observed_error == EPIPE);
+
+    // Three-argument path (scenario "Default observer leaves file sinks
+    // unchanged"): the no-op observer changes nothing about the status.
     const nexigen::core::Status epipe_probe =
         nexigen::core::sink_io::write_all(pipe_fds[1], "tail", 4);
     NX_CHECK(!epipe_probe.has_value());

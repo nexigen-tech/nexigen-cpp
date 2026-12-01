@@ -31,6 +31,7 @@
 #include <nexigen/core/log_level.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/logging/concepts/logger_concept.hpp>
+#include <nexigen/logging/detail/fixed_text.hpp>
 #include <nexigen/logging/detail/iceoryx2_sink.hpp>
 #include <nexigen/logging/detail/log_service_shape.hpp>
 #include <nexigen/logging/detail/logger_core.hpp>
@@ -154,7 +155,7 @@ public:
         }
 
         typename Sink::Settings settings{};
-        copy_into(cfg.service_name, settings.service_name, settings.service_name_len);
+        detail::copy_into(cfg.service_name, settings.service_name, settings.service_name_len);
         std::memcpy(settings.app_id, cfg.app_id.data(), sizeof(settings.app_id));
         settings.max_subscribers = cfg.max_subscribers;
         settings.history_size = cfg.history_size;
@@ -261,16 +262,6 @@ private:
         return false;
     }
 
-    /// @brief Validate a required, non-empty bounded text field.
-    ///
-    /// @param value Candidate text (service name or application id).
-    /// @param max Largest accepted length in bytes, excluding the terminator.
-    /// @return `true` when `value` is non-empty, fits in `max` bytes and contains
-    ///         no embedded NUL.
-    [[nodiscard]] static bool valid_text(std::string_view value, std::size_t max) noexcept {
-        return !value.empty() && value.size() <= max && value.find('\0') == std::string_view::npos;
-    }
-
     /// @brief The complete configuration gate applied before the worker starts.
     ///
     /// @param cfg Configuration to check.
@@ -289,26 +280,8 @@ private:
         // constants the daemon and the viewer use.
         const bool capacity_ok = cfg.max_subscribers == kLogServiceMaxSubscribers &&
                                  cfg.history_size == kLogServiceHistoryDepth;
-        return valid_text(cfg.service_name, 511U) && !cfg.app_id.empty() && capacity_ok &&
-               throttle_ok;
-    }
-
-    /// @brief Copy a string view into a fixed sink buffer, NUL-terminating it.
-    ///
-    /// @tparam N Capacity of the destination buffer in bytes.
-    /// @param src Source text; may be longer than the buffer, in which case the
-    ///        copy is truncated to `N - 1` bytes.
-    /// @param dst Destination buffer of exactly `N` bytes.
-    /// @param len_out Receives the number of copied bytes (excluding the
-    ///        terminator).
-    template <std::size_t N>
-    static void copy_into(std::string_view src, char (&dst)[N], std::size_t& len_out) noexcept {
-        const std::size_t take = src.size() < N ? src.size() : N - 1U;
-        if (take > 0) {
-            std::memcpy(dst, src.data(), take); // NOLINT(bugprone-suspicious-stringview-data-usage)
-        }
-        dst[take] = '\0';
-        len_out = take;
+        return detail::valid_required_text(cfg.service_name, 511U) && !cfg.app_id.empty() &&
+               capacity_ok && throttle_ok;
     }
 };
 

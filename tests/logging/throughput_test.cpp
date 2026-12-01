@@ -20,21 +20,6 @@
 
 namespace {
 
-// Sanitizer detection (mirrors the diagnostics/latency harnesses): the numeric
-// throughput gate is compiled out under ASan/TSan.
-#ifndef NX_SANITIZER_BUILD
-#if defined(__has_feature)
-#if __has_feature(address_sanitizer) || __has_feature(thread_sanitizer)
-#define NX_SANITIZER_BUILD 1
-#endif
-#endif
-#endif
-#ifndef NX_SANITIZER_BUILD
-#if defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_THREAD__)
-#define NX_SANITIZER_BUILD 1
-#endif
-#endif
-
 /// Records emitted in the measured window. The ring can hold the whole burst,
 /// so the producer never drops and the measurement covers the sink path.
 constexpr std::uint64_t kRecords = 100'000;

@@ -15,9 +15,7 @@
 #pragma GCC diagnostic pop
 
 #include <cerrno>
-#include <charconv>
 #include <cstdint>
-#include <cstdlib>
 #include <cstring>
 #include <string>
 #include <string_view>
@@ -32,7 +30,9 @@ namespace {
 
 // Shared settings-io helpers (change fix-p2-observability-and-writers);
 // Imports stay inside the TU's anonymous namespace.
+using nexigen::core::settings_io::env_value;
 using nexigen::core::settings_io::FileRead;
+using nexigen::core::settings_io::parse_u64;
 using nexigen::core::settings_io::read_text_file;
 
 [[nodiscard]] const nlohmann::json::string_t* string_ptr(const nlohmann::json& value) noexcept {
@@ -304,16 +304,6 @@ void sanitize_document(const nlohmann::json& document, core::SettingsSource sour
     sanitize_spam_protection_field(document, source, settings, clean);
 }
 
-[[nodiscard]] bool parse_u64(std::string_view text, std::uint64_t& out) noexcept {
-    if (text.empty()) {
-        return false;
-    }
-    const char* const begin = text.data();
-    const char* const end = begin + text.size();
-    const auto result = std::from_chars(begin, end, out);
-    return result.ec == std::errc{} && result.ptr == end;
-}
-
 [[nodiscard]] bool parse_u32(std::string_view text, std::uint32_t& out) noexcept {
     std::uint64_t wide = 0;
     if (!parse_u64(text, wide) || wide > 0xFFFFFFFFULL) {
@@ -363,11 +353,6 @@ void sanitize_document(const nlohmann::json& document, core::SettingsSource sour
         pos = comma + 1;
     }
     return !out.empty();
-}
-
-[[nodiscard]] std::string_view env_value(const char* name) noexcept {
-    const char* const value = std::getenv(name);
-    return value == nullptr ? std::string_view{} : std::string_view{value};
 }
 
 void apply_log_level_env(std::string_view value, Settings& settings) noexcept {

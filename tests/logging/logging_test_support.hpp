@@ -57,6 +57,23 @@
 #include <nexigen/logging/settings.hpp>
 #include <nexigen/logging/null_logger.hpp>
 
+// Sanitizer detection shared by the numeric harnesses (latency/throughput):
+// timing gates are compiled out under ASan/TSan because instrumented runs are
+// not representative. `latency_test.cpp` and `throughput_test.cpp` both include
+// this header, so the definition lives here once.
+#ifndef NX_SANITIZER_BUILD
+#if defined(__has_feature)
+#if __has_feature(address_sanitizer) || __has_feature(thread_sanitizer)
+#define NX_SANITIZER_BUILD 1
+#endif
+#endif
+#endif
+#ifndef NX_SANITIZER_BUILD
+#if defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_THREAD__)
+#define NX_SANITIZER_BUILD 1
+#endif
+#endif
+
 using namespace nexigen::core;   // test TU: exercise core unqualified
 using namespace nexigen::chrono; // record stamps/clock reads come from the chrono module
 using namespace nexigen::logging;

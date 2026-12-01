@@ -29,13 +29,13 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <cstring>
 #include <string>
 #include <string_view>
 
 #include <nexigen/core/result.hpp>
 #include <nexigen/logging/concepts/logger_concept.hpp>
 #include <nexigen/logging/detail/file_sink.hpp>
+#include <nexigen/logging/detail/fixed_text.hpp>
 #include <nexigen/logging/detail/logger_core.hpp>
 #include <nexigen/logging/file_logger_config.hpp>
 #include <nexigen/core/log_level.hpp>
@@ -142,9 +142,9 @@ public:
         }
 
         detail::FileSink::Settings settings{};
-        copy_into(cfg.app_name, settings.app, settings.app_len);
-        copy_into(cfg.base_dir, settings.base_dir, settings.base_len);
-        copy_into(cfg.file_name, settings.file_name, settings.file_name_len);
+        detail::copy_into(cfg.app_name, settings.app, settings.app_len);
+        detail::copy_into(cfg.base_dir, settings.base_dir, settings.base_len);
+        detail::copy_into(cfg.file_name, settings.file_name, settings.file_name_len);
         settings.kind = cfg.rotation.kind;
         settings.custom_ns = cfg.rotation.custom_ns;
         settings.max_file_size_bytes = cfg.max_file_size_bytes;
@@ -200,29 +200,6 @@ public:
     }
 
 private:
-    /// @brief Validate a required path/name component.
-    ///
-    /// @param value Candidate text (directory or file name).
-    /// @param max Largest accepted length in bytes, excluding the terminator.
-    /// @return `true` when `value` is non-empty, fits in `max` bytes and contains
-    ///         no embedded NUL.
-    /// @note Spec `logging/file-logger`, requirement "Asynchronous wait-free
-    ///       JSON-lines file output": an invalid path rejects initialization.
-    [[nodiscard]] static bool valid_path(std::string_view value, std::size_t max) noexcept {
-        return !value.empty() && value.size() <= max && value.find('\0') == std::string_view::npos;
-    }
-
-    /// @brief Validate an optional text field (emptiness is allowed).
-    ///
-    /// @param value Candidate text, typically the application name.
-    /// @param max Largest accepted length in bytes, excluding the terminator.
-    /// @return `true` when `value` fits in `max` bytes and contains no embedded
-    ///         NUL; an empty view is valid.
-    [[nodiscard]] static bool valid_optional_text(std::string_view value,
-                                                  std::size_t max) noexcept {
-        return value.size() <= max && value.find('\0') == std::string_view::npos;
-    }
-
     /// @brief The complete configuration gate applied before the worker starts.
     ///
     /// @param cfg Configuration to check.
@@ -237,26 +214,9 @@ private:
             (cfg.throttle.max_records_per_window != 0ULL && cfg.throttle.window_ns != 0ULL);
         const bool rotation_ok =
             cfg.rotation.kind != RotationSchedule::Custom || cfg.rotation.custom_ns != 0ULL;
-        return valid_path(cfg.base_dir, 511U) && valid_path(cfg.file_name, 63U) &&
-               valid_optional_text(cfg.app_name, 63U) && throttle_ok && rotation_ok;
-    }
-
-    /// @brief Copy a string view into a fixed sink buffer, NUL-terminating it.
-    ///
-    /// @tparam N Capacity of the destination buffer in bytes.
-    /// @param src Source text; may be longer than the buffer, in which case the
-    ///        copy is truncated to `N - 1` bytes.
-    /// @param dst Destination buffer of exactly `N` bytes.
-    /// @param len_out Receives the number of copied bytes (excluding the
-    ///        terminator).
-    template <std::size_t N>
-    static void copy_into(std::string_view src, char (&dst)[N], std::size_t& len_out) noexcept {
-        const std::size_t take = src.size() < N ? src.size() : N - 1U;
-        if (take > 0) {
-            std::memcpy(dst, src.data(), take); // NOLINT(bugprone-suspicious-stringview-data-usage)
-        }
-        dst[take] = '\0';
-        len_out = take;
+        return detail::valid_required_text(cfg.base_dir, 511U) &&
+               detail::valid_required_text(cfg.file_name, 63U) &&
+               detail::valid_optional_text(cfg.app_name, 63U) && throttle_ok && rotation_ok;
     }
 };
 

@@ -215,7 +215,9 @@ public:
     ///
     /// Reads `producer_position()` on each shard, so the result is a
     /// non-linearizable snapshot of the accepted sequence. A free or unused
-    /// shard contributes zero, which `drained_to()` treats as already satisfied.
+    /// shard contributes its current producer position, which `drained_to()`
+    /// treats as already satisfied because the consumer head equals that
+    /// position while the slot is free.
     /// Cold path only (flush control plane); no allocation, no blocking.
     ///
     /// @return One producer index per shard slot.

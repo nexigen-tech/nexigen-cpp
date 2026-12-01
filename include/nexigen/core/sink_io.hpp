@@ -34,6 +34,7 @@
 #include <cerrno>
 #include <string>
 #include <string_view>
+#include <type_traits>
 
 #include <fcntl.h>
 #include <unistd.h>
@@ -58,19 +59,29 @@ namespace nexigen::core::sink_io {
     return ::open(path_buf.c_str(), flags, 0644);
 }
 
-/// @brief Write all bytes across partial transfers, in file order.
+/// @brief Write all bytes across partial transfers, invoking a failure observer.
 ///
-/// Retries `EINTR` without losing or duplicating data and maps every other
-/// failure to a first-failure status. Moved verbatim from the per-module sink
-/// copies; cold path only.
+/// Identical loop to the three-argument overload: retries `EINTR` without losing
+/// or duplicating data and reports every other failure. A failing `write` (a
+/// negative return other than `EINTR`) invokes `on_failure(errno)` exactly once
+/// before the error status is returned; a zero-length return has no `errno` and
+/// returns `SystemError` without an observer call.
 ///
+/// @tparam OnFailure Callable taking the failing `errno` as `int`; must be
+///         `noexcept`-invocable.
 /// @param fd Open descriptor to write to.
 /// @param data Bytes to write; must remain valid for the call.
 /// @param bytes Number of bytes at `data`.
+/// @param on_failure Observer notified once with the failing `errno`.
 /// @return `Status{}` once every byte was written; `SystemError` on the first
 ///         failed `write` call.
-/// @note Spec `core/sink-plumbing`, requirement "Shared full-write loop".
-[[nodiscard]] inline core::Status write_all(int fd, const char* data, std::size_t bytes) noexcept {
+/// @note Spec `core/sink-plumbing`, requirement "Full-write failure observer";
+///       stream sinks use it for the `EPIPE`/`SIGPIPE` hook.
+template <class OnFailure>
+[[nodiscard]] inline core::Status write_all(int fd, const char* data, std::size_t bytes,
+                                            OnFailure&& on_failure) noexcept {
+    static_assert(std::is_nothrow_invocable_v<OnFailure&, int>,
+                  "write_all's failure observer must be noexcept-invocable with the errno");
     std::size_t offset = 0;
     while (offset < bytes) {
         const ssize_t written = ::write(fd, data + offset, bytes - offset);
@@ -79,10 +90,31 @@ namespace nexigen::core::sink_io {
         } else if (written < 0 && errno == EINTR) {
             continue;
         } else {
+            if (written < 0) {
+                on_failure(errno);
+            }
             return std::unexpected(core::ErrorCode::SystemError);
         }
     }
     return {};
+}
+
+/// @brief Write all bytes across partial transfers, in file order.
+///
+/// Retries `EINTR` without losing or duplicating data and maps every other
+/// failure to a first-failure status. Moved verbatim from the per-module sink
+/// copies; cold path only. Delegates to the observer overload with a no-op, so
+/// file-backed callers keep their exact behavior without an observer.
+///
+/// @param fd Open descriptor to write to.
+/// @param data Bytes to write; must remain valid for the call.
+/// @param bytes Number of bytes at `data`.
+/// @return `Status{}` once every byte was written; `SystemError` on the first
+///         failed `write` call.
+/// @note Spec `core/sink-plumbing`, requirement "Shared full-write loop" and
+///       scenario "Default observer leaves file sinks unchanged".
+[[nodiscard]] inline core::Status write_all(int fd, const char* data, std::size_t bytes) noexcept {
+    return write_all(fd, data, bytes, [](int) noexcept {});
 }
 
 /// @brief Request durable persistence for an open descriptor.
