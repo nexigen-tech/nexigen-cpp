@@ -1002,9 +1002,9 @@
     "semantic_hash": ""
   },
   "include/nexigen/logging/detail/async_worker.hpp": {
-    "mtime": 1796085413.472713,
-    "seen": 1796085541.8395765,
-    "ast_hash": "f33b4a36b4f0e3d6903f4b5861073d49",
+    "mtime": 1796096159.276141,
+    "seen": 1796096625.2564263,
+    "ast_hash": "42f4c9e68b7300194725b22be7f7098b",
     "semantic_hash": ""
   },
   "include/nexigen/logging/detail/bounded_sink.hpp": {
@@ -1020,9 +1020,9 @@
     "semantic_hash": ""
   },
   "include/nexigen/logging/detail/file_sink.hpp": {
-    "mtime": 1796084465.1190753,
-    "seen": 1796085541.8396134,
-    "ast_hash": "abaa6200581fec9b509157e45613f73b",
+    "mtime": 1796095730.0704012,
+    "seen": 1796096625.2564778,
+    "ast_hash": "00255c7f3b06b1f96726263813ccf13c",
     "semantic_hash": ""
   },
   "include/nexigen/logging/detail/format_param.hpp": {
@@ -2838,9 +2838,9 @@
     "semantic_hash": ""
   },
   "tests/logging/iceoryx2_logger_test.cpp": {
-    "mtime": 1796084493.7720084,
-    "seen": 1796085541.8490472,
-    "ast_hash": "1eeae16d9fb290c79a5ef99f9a5af941",
+    "mtime": 1796095931.9848204,
+    "seen": 1796096625.266361,
+    "ast_hash": "5cefed7f884a013831aef1e43256f264",
     "semantic_hash": ""
   },
   "tests/logging/json_format_test.cpp": {
@@ -11910,9 +11910,9 @@
     "semantic_hash": ""
   },
   "docs/articles/logging.md": {
-    "mtime": 1796094088.0269003,
-    "seen": 1796094743.0099173,
-    "ast_hash": "aa67798fc986d1ee602c5c09dde06d66",
+    "mtime": 1796096164.581125,
+    "seen": 1796096625.272069,
+    "ast_hash": "997baf4621c3225fc9473aa674b0ea76",
     "semantic_hash": ""
   },
   "openspec/changes/archive/2026-11-20-add-chrono-service-contract/design.md": {
@@ -16644,9 +16644,9 @@
     "semantic_hash": ""
   },
   "tests/logging/throughput_test.cpp": {
-    "mtime": 1796078095.024173,
-    "seen": 1796078826.2756712,
-    "ast_hash": "509705d1b3e8288e493fb9a4eb653616",
+    "mtime": 1796096469.2053726,
+    "seen": 1796096625.2666404,
+    "ast_hash": "0ea24e17f6de86615fee1f8a7be42655",
     "semantic_hash": ""
   },
   "openspec/changes/archive/2026-11-30-unify-logging-api-surfaces/design.md": {
@@ -16959,6 +16959,30 @@
     "mtime": 1796095032.8563268,
     "seen": 1796095353.1282597,
     "ast_hash": "9eafd0e335da80e8e6bc5092e024e146",
+    "semantic_hash": ""
+  },
+  "openspec/changes/logging-throughput-followups/.openspec.yaml": {
+    "mtime": 1796095595.5877726,
+    "seen": 1796096625.263058,
+    "ast_hash": "850b2de82c174a92bebb16939a73c6f0",
+    "semantic_hash": ""
+  },
+  "openspec/changes/logging-throughput-followups/design.md": {
+    "mtime": 1796095632.4916708,
+    "seen": 1796096625.2937734,
+    "ast_hash": "34d68f05e0438b23221b100558b73eaa",
+    "semantic_hash": ""
+  },
+  "openspec/changes/logging-throughput-followups/proposal.md": {
+    "mtime": 1796095613.302724,
+    "seen": 1796096625.2937746,
+    "ast_hash": "407e2cec823f2a0e7a17eedc0daeae19",
+    "semantic_hash": ""
+  },
+  "openspec/changes/logging-throughput-followups/tasks.md": {
+    "mtime": 1796096585.5068667,
+    "seen": 1796096625.2937756,
+    "ast_hash": "4183ced6aae196cae7706117cb9ef6fa",
     "semantic_hash": ""
   }
 }

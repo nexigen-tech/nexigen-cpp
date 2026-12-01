@@ -114,6 +114,14 @@ class AsyncWorker {
     /// @brief Record type carried by the producer's shards.
     using record_type = typename Producer::record_type;
 
+    /// @brief Records drained per worker batch before the batch boundary.
+    ///
+    /// Measured baseline at 64 with the logging throughput benchmarks (Release,
+    /// `-O3 -march=native -flto`): file ~3.5–4.1M, console ~4.8M, iceoryx2
+    /// ~2.8–3.1M records/s. Changing the batch size is a separate measured
+    /// change, not a speculative tweak.
+    static constexpr std::size_t record_batch_capacity = 64;
+
     /// @brief Escape-hatch deadline for one flush barrier.
     ///
     /// A worker that is gone or stuck (or a sink that never returns) is
@@ -304,7 +312,7 @@ class AsyncWorker {
             }
 
             std::size_t n = 0;
-            while (n < 64 && producer_->pop(rec)) { // bounded batch
+            while (n < record_batch_capacity && producer_->pop(rec)) { // bounded batch
                 latch_event_status(sink.on_event(rec));
                 ++n;
             }

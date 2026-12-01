@@ -389,6 +389,8 @@ private:
     static constexpr std::size_t msg_capacity = 512;
     /// Complete-line batch capacity; one full scratch line always fits.
     static constexpr std::size_t batch_capacity = std::size_t{16} * 1024U;
+    static_assert(json_scratch_capacity <= batch_capacity,
+                  "one complete JSON line must always fit the file batch");
     char msg_[msg_capacity]{};                       ///< pre-allocated render scratch (design D7)
     alignas(64) char line_[json_scratch_capacity]{}; ///< JSON staging scratch (D12)
     /// Pre-allocated complete-line batch; `batch_used_` valid bytes.

@@ -757,6 +757,45 @@ void test_repeated_initialize() {
     NX_CHECK(logger.quiesce().has_value());
 }
 
+// --- End-to-end publish throughput (change logging-throughput-followups, D3)
+//
+// Zero subscribers: the measurement covers producer packing, ring drain, frame
+// rendering and send_copy without subscriber backpressure. The number is a
+// baseline; the COM suite already owns correctness/overflow coverage, and
+// transport timing is environment-heavy, so there is no numeric floor here.
+void test_throughput() {
+    constexpr std::uint64_t kRecords = 100'000;
+    // 131072 records/shard is ~24 MiB of ring storage: keep it off the stack.
+    static logging::Iceoryx2Logger<131072, 128, 1> logger;
+    logging::Iceoryx2LoggerConfig cfg;
+    cfg.service_name = unique_service("Nexigen/Test/LogThroughput");
+    cfg.app_id = nexigen::core::AppId::from_literal("TPUT");
+    cfg.spam_protection.max_messages_per_sec_per_shard = 0; // no rate limiting
+    NX_CHECK(logger.initialize(cfg).has_value());
+    wait_writer_started(logger);
+    NX_CHECK(logger.writer_started());
+
+    // Warm the TLS shard registration and the render/publish path.
+    logger.info("ice throughput warmup");
+    NX_CHECK(logger.flush().has_value());
+    const std::uint64_t drops_before = logger.dropped().buffer_full;
+
+    const auto started = std::chrono::steady_clock::now();
+    for (std::uint64_t i = 0; i < kRecords; ++i) {
+        logger.info("ice throughput payload {}", i);
+    }
+    const core::Status flushed = logger.flush();
+    const auto finished = std::chrono::steady_clock::now();
+    NX_CHECK(flushed.has_value());
+    NX_CHECK(logger.dropped().buffer_full == drops_before); // whole burst fit
+    NX_CHECK(logger.quiesce().has_value());
+
+    const double seconds = std::chrono::duration<double>(finished - started).count();
+    const double records_per_second = seconds > 0.0 ? static_cast<double>(kRecords) / seconds : 0.0;
+    std::printf("throughput: ice %.0f records/s (no subscribers)\n", records_per_second);
+    NX_CHECK(records_per_second > 0.0); // print-only correctness
+}
+
 } // namespace
 
 /// @brief Minimal meter fixture for the per-sink anti-spam test.
@@ -918,6 +957,7 @@ int main() {
     run_suite("repeated_init", test_repeated_initialize);
     run_suite("anti_spam", test_anti_spam_policy);
     run_suite("core_parity", test_core_parity);
+    run_suite("throughput", test_throughput);
     run_suite("settings_init", test_settings_initialize);
     std::printf("TOTAL %d checks, %d failed\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
