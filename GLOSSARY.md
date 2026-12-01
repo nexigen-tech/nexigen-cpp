@@ -403,6 +403,10 @@ _Avoid_: rate limit, dedup
 `nexigen-logd`, the central process that subscribes to log frames, renders the final JSON line and owns rotation and disk I/O.
 _Avoid_: log server
 
+**Flush diagnostic**:
+The last-attempt reason `flush_diagnostic()` reports on the async loggers — not initialized, busy, timed out, or the sink `ErrorCode` — cleared by the next successful flush.
+_Avoid_: flush error, flush status
+
 ### Metrics
 
 **Meter**:

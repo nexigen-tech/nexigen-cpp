@@ -76,6 +76,9 @@ void exercise_common(Logger& logger, std::size_t expected_capacity,
     logger.info("logger core parity {}", 7);
     logger.warning("logger core parity warning");
     NX_CHECK(logger.flush().has_value());
+    // The async loggers expose the last flush failure diagnostic; a clean flush
+    // leaves it empty (spec logging/logger-concept).
+    NX_CHECK(logger.flush_diagnostic().empty());
     NX_CHECK(logger.pending() == 0U);
 
     // Drop snapshot exposes every cause.
@@ -173,6 +176,12 @@ concept HasExplicitConfigInitializer =
 template <class Logger>
 concept HasZeroArgInitializer = requires(Logger& logger) { logger.initialize(); };
 
+/// @brief A logger exposing the async last-flush diagnostic.
+template <class T>
+concept HasFlushDiagnostic = requires(T logger) {
+    { logger.flush_diagnostic() } -> std::same_as<std::string_view>;
+};
+
 static_assert(HasExplicitConfigInitializer<ConsoleLogger<>>,
               "ConsoleLogger must accept an explicit Config");
 static_assert(HasExplicitConfigInitializer<FileLogger<>>,
@@ -238,6 +247,12 @@ void test_non_async_types_unchanged() {
     static_assert(HasMessageCapacity<ConsoleLogger<>>);
     static_assert(HasWriterMask<FileLogger<>>);
     static_assert(HasMessageCapacity<FileLogger<>>);
+    static_assert(HasFlushDiagnostic<ConsoleLogger<>>,
+                  "ConsoleLogger must expose the last flush diagnostic");
+    static_assert(HasFlushDiagnostic<FileLogger<>>,
+                  "FileLogger must expose the last flush diagnostic");
+    static_assert(!HasFlushDiagnostic<NullLogger>,
+                  "NullLogger must not gain the async flush diagnostic");
 }
 
 } // namespace

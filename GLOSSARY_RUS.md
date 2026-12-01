@@ -403,6 +403,10 @@ _Избегать_: rate limit, dedup
 `nexigen-logd`, центральный процесс, который подписывается на log frames, рендерит финальную JSON-строку и владеет ротацией и disk I/O.
 _Избегать_: log server
 
+**Flush diagnostic** (диагностика барьера):
+Причина последней попытки, которую `flush_diagnostic()` отдаёт у асинхронных логгеров — not initialized, busy, timeout или `ErrorCode` стока; очищается следующим успешным flush.
+_Избегать_: flush error, flush status
+
 ### Метрики
 
 **Meter** (измеритель):

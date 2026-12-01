@@ -378,6 +378,22 @@ public:
     ///          guarantee that binds the record methods.
     [[nodiscard]] core::Status flush() noexcept { return worker_.flush(); }
 
+    /// @brief Explain the last `flush()` attempt on this logger.
+    ///
+    /// Forwarded to the worker: empty after a successful flush and otherwise
+    /// naming the reason (not initialized, busy, timeout, or the sink error
+    /// code). The view points at static storage, stays valid for the logger's
+    /// lifetime and is readable from a third thread; it is a last-attempt
+    /// snapshot shared by every caller, not a per-caller history.
+    ///
+    /// @return Borrowed diagnostic text; never allocates.
+    /// @note Cold path only, like `flush()`.
+    /// @note Spec `logging/logger-concept`, requirement "Async loggers expose
+    ///       flush failure diagnostics".
+    [[nodiscard]] std::string_view flush_diagnostic() const noexcept {
+        return worker_.flush_diagnostic();
+    }
+
     /// @brief Stop the consumer after a final drain; the logger object stays alive.
     ///
     /// Flushes every record accepted before the call, then stops and joins the

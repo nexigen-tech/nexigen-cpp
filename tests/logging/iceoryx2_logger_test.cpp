@@ -871,6 +871,9 @@ void test_core_parity() {
 
     logger.info("core parity frame");
     NX_CHECK(logger.flush().has_value());
+    // The last flush failure diagnostic is part of the shared async surface and
+    // stays empty after a clean barrier (spec logging/logger-concept).
+    NX_CHECK(logger.flush_diagnostic().empty());
     NX_CHECK(logger.pending() == 0U);
     const std::string dump = logger.to_string();
     NX_CHECK(dump.find("Iceoryx2Logger(") == 0U);

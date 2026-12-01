@@ -49,7 +49,14 @@
 // the status of its own barrier. It is therefore "all records accepted before
 // this call are durable", and it surfaces file-layer failures as
 // ErrorCode::SystemError (spec logging/file-logger "Flush surfaces write
-// failure"). A stuck worker still hits the 10 s escape hatch.
+// failure"). One deadline bounds BOTH the mutex acquisition (try_lock_until)
+// and the barrier wait, so a second caller never inherits the first caller's
+// full budget. A stuck worker still hits the default 10 s escape hatch.
+//
+// LAST-FLUSH DIAGNOSTIC: a cold-path failure enum plus one error byte explain
+// why the latest attempt failed ("not initialized", busy, timeout, or the
+// sink ErrorCode); a successful flush clears it. The snapshot is shared by the
+// logger's callers, not a per-caller history.
 //
 // OWNERSHIP: start() takes a reference to the logger's Producer (stable:
 // loggers are non-movable by design) and constructs the Sink in place.
@@ -66,6 +73,7 @@
 #include <expected>
 #include <mutex>
 #include <optional>
+#include <string_view>
 #include <thread>
 #include <utility>
 
@@ -122,12 +130,39 @@ class AsyncWorker {
     /// change, not a speculative tweak.
     static constexpr std::size_t record_batch_capacity = 64;
 
-    /// @brief Escape-hatch deadline for one flush barrier.
+    /// @brief Default escape-hatch deadline for one flush barrier.
     ///
     /// A worker that is gone or stuck (or a sink that never returns) is
     /// abandoned after this much wall-clock time; the caller returns
     /// `ErrorCode::SystemError`. A healthy worker reaches a finite target.
-    static constexpr std::chrono::seconds flush_timeout{10};
+    /// `set_flush_timeout()` may shorten it for tests.
+    static constexpr std::chrono::seconds default_flush_timeout{10};
+
+    /// @brief Escape-hatch deadline for one flush barrier, as configured.
+    ///
+    /// Read on the control plane only, once per `flush()` call when its deadline
+    /// is computed; written through `set_flush_timeout()`.
+    std::chrono::steady_clock::duration flush_timeout_{default_flush_timeout};
+
+    /// @brief Why the latest flush attempt failed (empty on success).
+    ///
+    /// Cold-path discriminator behind `flush_diagnostic()`; never touched by
+    /// the producer, the worker drain or the sink data path.
+    enum class FlushFailure : std::uint8_t {
+        None,           ///< No pending failure (last attempt succeeded).
+        NotInitialized, ///< `flush()` ran before the worker started.
+        Busy,           ///< The serialization lock was not free by the deadline.
+        Timeout,        ///< The barrier was not published by the deadline.
+        SinkError       ///< The published barrier carried a sink error.
+    };
+
+    /// @brief Last flush failure reason, published release by the setter.
+    std::atomic<FlushFailure> flush_failure_{FlushFailure::None};
+    /// @brief `ErrorCode + 1` for `SinkError` (0 == no sink code).
+    ///
+    /// Stored relaxed BEFORE the enum is published with release, so an acquire
+    /// load of the enum also sees the accompanying code.
+    std::atomic<std::uint8_t> flush_failure_code_{0};
 
     /// @brief Flush sequencing plus the last flush error, on one line.
     ///
@@ -147,9 +182,10 @@ class AsyncWorker {
     ///
     /// Control plane only: held for the whole call, from the request through the
     /// status read, so no other caller can request, publish or consume
-    /// `flush_.sync_error` while the owner waits. Never taken by a producer or by
-    /// the worker's record path.
-    std::mutex flush_mutex_{};
+    /// `flush_.sync_error` while the owner waits. Timed so a second caller can
+    /// bound its acquisition by the same deadline as its barrier wait. Never
+    /// taken by a producer or by the worker's record path.
+    std::timed_mutex flush_mutex_{};
 
     /// @brief Guards the caller's condition-variable wait handoff.
     ///
@@ -257,6 +293,19 @@ class AsyncWorker {
         idle_cv_.notify_all();
     }
 
+    /// @brief Publish the reason for the latest flush attempt.
+    ///
+    /// Cold control plane only. The code cell is stored relaxed first, then the
+    /// reason with release, so `flush_diagnostic()`'s acquire load of the reason
+    /// also observes the matching code.
+    ///
+    /// @param failure Reason to publish; `None` clears the diagnostic.
+    /// @param code `ErrorCode + 1` for `SinkError`, otherwise ignored.
+    void set_flush_failure(FlushFailure failure, std::uint8_t code = 0U) noexcept {
+        flush_failure_code_.store(code, std::memory_order_relaxed);
+        flush_failure_.store(failure, std::memory_order_release);
+    }
+
     /// @brief Consumer body: batch drain, flush answers, idle backoff, shutdown.
     ///
     /// Each sweep first accepts a pending barrier by capturing the per-shard
@@ -274,10 +323,11 @@ class AsyncWorker {
     ///
     /// @param st Stop token polled once per sweep.
     /// @note Spec `logging/multi-producer`, requirements "Flush barrier targets
-    ///       the accepted sequence", "Flush wakes an idle worker", and "Consumer
-    ///       drains every active shard"; idle policy is
-    ///       `logging/console-logger`, requirement "Background writer uses the
-    ///       shared idle-backoff policy".
+    ///       the accepted sequence", "Flush wakes an idle worker", "Flush
+    ///       failures are bounded and diagnosable" (a newer request supersedes
+    ///       an abandoned target), and "Consumer drains every active shard";
+    ///       idle policy is `logging/console-logger`, requirement "Background
+    ///       writer uses the shared idle-backoff policy".
     void run_loop(std::stop_token st) noexcept {
         if (!sink_.has_value()) {
             return;
@@ -295,10 +345,15 @@ class AsyncWorker {
         while (!st.stop_requested()) {
             // Accept a pending barrier by snapshotting the accepted sequence at
             // this instant. Any record accepted later is drained by the normal
-            // loop or the next barrier, never by this one.
-            if (!flush_active) {
+            // loop or the next barrier, never by this one. A newer request may
+            // supersede an active target: after a caller timed out, the target
+            // it abandoned belongs to nobody, so the next request recaptures the
+            // current accepted positions instead of waiting for it. Without a
+            // newer request the active target keeps its original snapshot.
+            {
                 const std::uint64_t req = flush_.requested.load(std::memory_order_acquire);
-                if (req > flush_.drained.load(std::memory_order_relaxed)) {
+                if (req > flush_.drained.load(std::memory_order_relaxed) &&
+                    (!flush_active || req > active_seq)) {
                     targets = producer_->capture_flush_targets();
                     active_seq = req;
                     flush_active = true;
@@ -485,6 +540,18 @@ public:
         return {};
     }
 
+    /// @brief Install a shorter flush deadline (test hook, cold path only).
+    ///
+    /// Lets a suite exercise the busy/timeout escape hatches without waiting the
+    /// production default of `default_flush_timeout` (10 s). Each `flush()` reads
+    /// it once when it computes its deadline, so a caller already waiting keeps
+    /// the deadline it started with.
+    ///
+    /// @param timeout Deadline applied to the next `flush()` calls.
+    void set_flush_timeout(std::chrono::steady_clock::duration timeout) noexcept {
+        flush_timeout_ = timeout;
+    }
+
     /// @brief Control-plane drain barrier; waits for sink-synchronized records.
     ///
     /// Serializes concurrent callers with `flush_mutex_`, increments the request
@@ -493,39 +560,81 @@ public:
     /// the worker publishes at least that sequence with release. The worker
     /// targets the per-shard accepted positions captured when it accepted the
     /// barrier, so a continuously producing shard cannot extend this call.
-    /// Waits at most `flush_timeout` (10 s) before the escape hatch fires. Each
-    /// caller reads the status of its own barrier: no other flush can consume
-    /// the shared error cell while this call owns it.
+    /// ONE deadline bounds both the serialization wait (`try_lock_until`) and the
+    /// barrier wait (`wait_until`): a caller that loses the serialization race
+    /// spends only the remaining budget instead of blocking for the current
+    /// owner's full `flush_timeout_`. Each caller reads the status of its own
+    /// barrier: no other flush can consume the shared error cell while this call
+    /// owns it.
     ///
     /// @return OK when every record accepted before the call is durable; the
     ///         first sink `on_event()` failure since the previous flush (or the
     ///         last flush error for a file-layer failure), reported once and
     ///         then cleared; `ErrorCode::NotInitialized` when the worker is not
-    ///         running; `ErrorCode::SystemError` when the escape hatch fires.
+    ///         running; `ErrorCode::SystemError` when the serialization lock or
+    ///         the barrier is still pending at the deadline.
     /// @warning This is a blocking control-plane call, explicitly outside the
     ///          never-block guarantee that binds producer logging.
     /// @note Spec `logging/multi-producer`, requirements "Flush barrier targets
     ///       the accepted sequence", "Concurrent flush callers own their
-    ///       status", and "Flush wakes an idle worker"; failure surfacing is
-    ///       `logging/file-logger`, requirement "Flush synchronizes the file".
+    ///       status", "Flush wakes an idle worker", and "Flush failures are
+    ///       bounded and diagnosable"; failure surfacing is `logging/file-logger`,
+    ///       requirement "Flush synchronizes the file".
     [[nodiscard]] core::Status flush() noexcept {
         if (!worker_.joinable()) {
+            set_flush_failure(FlushFailure::NotInitialized);
             return std::unexpected(core::ErrorCode::NotInitialized); // not started yet
         }
-        std::lock_guard<std::mutex> serial{flush_mutex_};
+        const auto deadline = std::chrono::steady_clock::now() + flush_timeout_;
+        std::unique_lock<std::timed_mutex> serial{flush_mutex_, std::defer_lock};
+        if (!serial.try_lock_until(deadline)) { // another caller owns the deadline
+            set_flush_failure(FlushFailure::Busy);
+            return std::unexpected(core::ErrorCode::SystemError);
+        }
         const std::uint64_t seq = flush_.requested.fetch_add(1U, std::memory_order_release) + 1U;
         wake_idle();
-        const auto deadline = std::chrono::steady_clock::now() + flush_timeout;
         std::unique_lock<std::mutex> wait_lock{flush_wait_mutex_};
         const bool drained = flush_cv_.wait_until(wait_lock, deadline, [this, seq] {
             return flush_.drained.load(std::memory_order_acquire) >= seq;
         });
-        if (!drained) { // worker gone/stuck: escape hatch
+        if (!drained) { // worker gone/stuck: escape hatch inside the same budget
+            set_flush_failure(FlushFailure::Timeout);
             return std::unexpected(core::ErrorCode::SystemError);
         }
         const std::uint8_t err = flush_.sync_error.load(std::memory_order_acquire);
         if (err != 0U) {
+            set_flush_failure(FlushFailure::SinkError, err);
             return std::unexpected(static_cast<core::ErrorCode>(err - 1U));
+        }
+        set_flush_failure(FlushFailure::None);
+        return {};
+    }
+
+    /// @brief Explain the last flush attempt.
+    ///
+    /// Empty after a successful flush (or before the first attempt) and otherwise
+    /// names the reason: `"not initialized"`, `"another flush is in progress"`,
+    /// `"flush timed out"`, or the sink's `ErrorCode` spelling. The returned view
+    /// points at static storage and stays valid for the process lifetime; it is a
+    /// last-attempt snapshot readable from a third thread, not a per-caller
+    /// history.
+    ///
+    /// @return Borrowed diagnostic text; never allocates.
+    /// @note Spec `logging/logger-concept`, requirement "Async loggers expose
+    ///       flush failure diagnostics".
+    [[nodiscard]] std::string_view flush_diagnostic() const noexcept {
+        switch (flush_failure_.load(std::memory_order_acquire)) {
+            case FlushFailure::None:           return {};
+            case FlushFailure::NotInitialized: return "not initialized";
+            case FlushFailure::Busy:           return "another flush is in progress";
+            case FlushFailure::Timeout:        return "flush timed out";
+            case FlushFailure::SinkError:      {
+                const std::uint8_t code = flush_failure_code_.load(std::memory_order_relaxed);
+                if (code == 0U) {
+                    return {};
+                }
+                return core::to_string(static_cast<core::ErrorCode>(code - 1U));
+            }
         }
         return {};
     }

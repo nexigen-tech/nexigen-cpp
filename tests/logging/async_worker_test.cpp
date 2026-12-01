@@ -877,6 +877,274 @@ void test_idle_flush_and_stop_wake() {
                     std::chrono::duration_cast<std::chrono::microseconds>(stop_elapsed).count()));
 }
 
+// --- bounded flush diagnostics (change harden-flush-diagnostics): one deadline
+// bounds both the serialization lock and the barrier wait, the last failure is
+// readable, and a later request supersedes an abandoned target.
+
+/// @brief Wait until the worker published its drain loop.
+template <class Worker> void wait_worker_started(Worker& worker) {
+    for (int i = 0; i < 5000 && !worker.writer_started(); ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    NX_CHECK(worker.writer_started());
+}
+
+void test_flush_timeout_then_success() {
+    using P = detail::Producer<32, 128, 1>;
+    static P prod{};
+    NX_CHECK(prod.initialize().has_value());
+
+    std::atomic<std::uint64_t> events{0};
+    std::atomic<std::uint64_t> events_at_flush{0};
+    std::atomic<bool> flush_entered{false};
+    std::atomic<bool> gate{false};
+
+    detail::AsyncWorker<P, GatedFlushSink> worker{};
+    worker.set_flush_timeout(std::chrono::milliseconds(100));
+    NX_CHECK(
+        worker.start(prod, core::ThreadSpec{}, &events, &events_at_flush, &flush_entered, &gate)
+            .has_value());
+    wait_worker_started(worker);
+
+    // Nothing attempted yet: no diagnostic to report.
+    NX_CHECK(worker.flush_diagnostic().empty());
+
+    // The sink blocks the first flush; the injected deadline fires.
+    const auto started = std::chrono::steady_clock::now();
+    const core::Status timed_out = worker.flush();
+    const auto elapsed = std::chrono::steady_clock::now() - started;
+    NX_CHECK(!timed_out.has_value());
+    NX_CHECK(timed_out.error() == core::ErrorCode::SystemError);
+    NX_CHECK(elapsed >= std::chrono::milliseconds(50)); // used the injected deadline
+    NX_CHECK(elapsed < std::chrono::seconds(2));        // and nothing longer
+    NX_CHECK(worker.flush_diagnostic() == "flush timed out");
+
+    // Release the sink: the barrier publishes and the next request is accepted
+    // and completes, clearing the diagnostic.
+    gate.store(true, std::memory_order_release);
+    NX_CHECK(worker.flush().has_value());
+    NX_CHECK(worker.flush_diagnostic().empty());
+    worker.stop();
+    std::printf("flush_timeout_then_success: %lld us deadline, cleared by the next flush\n",
+                static_cast<long long>(
+                    std::chrono::duration_cast<std::chrono::microseconds>(elapsed).count()));
+}
+
+void test_flush_busy_caller_bounded() {
+    using P = detail::Producer<32, 128, 1>;
+    static P prod{};
+    NX_CHECK(prod.initialize().has_value());
+
+    std::atomic<std::uint64_t> events{0};
+    std::atomic<std::uint64_t> events_at_flush{0};
+    std::atomic<bool> flush_entered{false};
+    std::atomic<bool> gate{false};
+
+    detail::AsyncWorker<P, GatedFlushSink> worker{};
+    // The first caller budgets a long wait; it reads this before entering the
+    // sink, so the shorter deadline below only affects later callers.
+    worker.set_flush_timeout(std::chrono::seconds(1));
+    NX_CHECK(
+        worker.start(prod, core::ThreadSpec{}, &events, &events_at_flush, &flush_entered, &gate)
+            .has_value());
+    wait_worker_started(worker);
+
+    // First caller owns the serialization lock and waits inside the blocked sink.
+    std::atomic<int> first_result{0}; // 0 pending, 1 OK, 2 SystemError
+    std::jthread first([&] {
+        const core::Status status = worker.flush();
+        first_result.store(status.has_value() ? 1 : 2, std::memory_order_release);
+    });
+    for (int i = 0; i < 5000 && !flush_entered.load(std::memory_order_acquire); ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    NX_CHECK(flush_entered.load(std::memory_order_acquire));
+
+    // The first caller already computed its deadline, so shortening the member
+    // here (ordered after that read by the flush_entered handshake) gives the
+    // second caller a budget far shorter than the owner's remaining wait.
+    worker.set_flush_timeout(std::chrono::milliseconds(50));
+    const auto started = std::chrono::steady_clock::now();
+    const core::Status second = worker.flush();
+    const auto elapsed = std::chrono::steady_clock::now() - started;
+    NX_CHECK(!second.has_value());
+    NX_CHECK(second.error() == core::ErrorCode::SystemError);
+    NX_CHECK(elapsed < std::chrono::milliseconds(500)); // its own deadline only
+    NX_CHECK(!gate.load(std::memory_order_acquire));    // the first sink is still blocked
+    NX_CHECK(worker.flush_diagnostic() == "another flush is in progress");
+
+    // Release the sink: the owner's barrier completes normally.
+    gate.store(true, std::memory_order_release);
+    first.join();
+    NX_CHECK(first_result.load(std::memory_order_acquire) == 1);
+    NX_CHECK(worker.flush().has_value());
+    NX_CHECK(worker.flush_diagnostic().empty());
+    worker.stop();
+    std::printf("flush_busy_caller_bounded: second caller %lld us, busy diagnostic\n",
+                static_cast<long long>(
+                    std::chrono::duration_cast<std::chrono::microseconds>(elapsed).count()));
+}
+
+// --- supersede an abandoned target (spec logging/multi-producer, scenario "A
+// newer barrier supersedes an abandoned target"): with the worker parked at a
+// batch boundary and the old barrier target still undrained, a newer request
+// must recapture the target and publish only its own barrier. The sink flush
+// count is the observable: the abandoned barrier never reaches `sink.flush()`.
+
+/// @brief Sink that parks the worker at every batch boundary while `hold` is set.
+///
+/// `hold` freezes the drain after one batch; `releases` hands out one token per
+/// parked boundary so the test can resume the worker step by step. `flushes`
+/// counts the published barriers (every `publish_sync` calls `flush()`), which
+/// proves how many barrier sequences were satisfied.
+struct BatchGatedSink {
+    std::atomic<std::uint64_t>* flushes{nullptr}; ///< Published barrier count.
+    std::atomic<bool>* hold{nullptr};             ///< Park every boundary while true.
+    std::atomic<int>* entered{nullptr};           ///< Parked boundaries so far.
+    std::atomic<int>* releases{nullptr};          ///< Tokens that unpark one boundary.
+
+    /// @brief Lifecycle start: nothing to set up.
+    [[nodiscard]] core::Status start() noexcept { return {}; }
+    /// @brief Accept every record.
+    core::Status on_event(const LogRecord<128>&) noexcept { return {}; }
+    /// @brief Count one published barrier.
+    [[nodiscard]] core::Status flush() noexcept {
+        flushes->fetch_add(1U, std::memory_order_relaxed);
+        return {};
+    }
+    /// @brief Lifecycle stop: nothing to tear down.
+    void stop() noexcept {}
+    /// @brief Park the boundary until the test hands over a release token.
+    void on_batch_end() noexcept {
+        if (!hold->load(std::memory_order_acquire)) {
+            return;
+        }
+        entered->fetch_add(1, std::memory_order_release);
+        while (releases->load(std::memory_order_acquire) == 0) {
+            std::this_thread::yield();
+        }
+        releases->fetch_sub(1, std::memory_order_acq_rel);
+    }
+};
+
+void test_newer_barrier_supersedes_abandoned_target() {
+    using P = detail::Producer<512, 128, 1>;
+    static P prod{};
+    NX_CHECK(prod.initialize().has_value());
+
+    std::atomic<std::uint64_t> flushes{0};
+    std::atomic<bool> hold{true};
+    std::atomic<int> entered{0};
+    std::atomic<int> releases{0};
+
+    detail::AsyncWorker<P, BatchGatedSink> worker{};
+    worker.set_flush_timeout(std::chrono::milliseconds(50));
+    NX_CHECK(
+        worker.start(prod, core::ThreadSpec{}, &flushes, &hold, &entered, &releases).has_value());
+    wait_worker_started(worker);
+
+    const auto wait_entered = [&](int count) {
+        for (int i = 0; i < 5000 && entered.load(std::memory_order_acquire) < count; ++i) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        return entered.load(std::memory_order_acquire) >= count;
+    };
+
+    // Phase 1: the worker drains the seed records and parks at the first batch
+    // boundary, before any barrier exists.
+    for (int i = 0; i < 32; ++i) {
+        prod.emit(LogLevel::Info, "seed {}", i);
+    }
+    NX_CHECK(wait_entered(1));
+
+    // The first caller requests a barrier while the worker is parked, so the
+    // request is recorded; the caller's 50 ms deadline expires before release.
+    std::atomic<int> first_result{0}; // 0 pending, 1 OK, 2 SystemError
+    std::jthread first([&] {
+        const core::Status status = worker.flush();
+        first_result.store(status.has_value() ? 1 : 2, std::memory_order_release);
+    });
+    first.join();
+    NX_CHECK(first_result.load(std::memory_order_acquire) == 2);
+    NX_CHECK(worker.flush_diagnostic() == "flush timed out");
+
+    // Grow the target, then release phase 1: the worker accepts the abandoned
+    // barrier (target = all 332 accepted records) and parks again after one
+    // batch, with the target still undrained.
+    for (int i = 0; i < 300; ++i) {
+        prod.emit(LogLevel::Info, "tail {}", i);
+    }
+    releases.store(1, std::memory_order_release);
+    NX_CHECK(wait_entered(2));
+
+    // A newer request arrives while the old barrier is active and undrained.
+    // Give it room to observe the recaptured target (the worker is parked, so no
+    // caller holds the serialization lock at this point).
+    worker.set_flush_timeout(std::chrono::seconds(1));
+    std::atomic<int> second_result{0}; // 0 pending, 1 OK, 2 SystemError
+    std::jthread second([&] {
+        const core::Status status = worker.flush();
+        second_result.store(status.has_value() ? 1 : 2, std::memory_order_release);
+    });
+    std::this_thread::sleep_for(std::chrono::milliseconds(50)); // request recorded
+    hold.store(false, std::memory_order_release);
+    releases.store(1, std::memory_order_release);
+    second.join();
+
+    NX_CHECK(second_result.load(std::memory_order_acquire) == 1);
+    NX_CHECK(worker.flush_diagnostic().empty());
+    // The abandoned barrier never reached the sink: only the newer sequence was
+    // published, so exactly one synchronization happened for this work.
+    NX_CHECK(flushes.load(std::memory_order_acquire) == 1U);
+    NX_CHECK(prod.ring_empty());
+    worker.stop();
+    std::printf("newer_barrier_supersedes: one sink flush for the recaptured target\n");
+}
+
+void test_sink_failure_diagnostic() {
+    using P = detail::Producer<32, 128, 1>;
+    static P prod{};
+    NX_CHECK(prod.initialize().has_value());
+
+    std::atomic<bool> fail_events{false};
+    std::atomic<bool> fail_flush{false};
+    std::atomic<std::uint64_t> delivered{0};
+    std::atomic<std::uint64_t> rejected{0};
+
+    detail::AsyncWorker<P, FailingSink> worker{};
+    NX_CHECK(
+        worker.start(prod, core::ThreadSpec{}, &fail_events, &fail_flush, &delivered, &rejected)
+            .has_value());
+    wait_worker_started(worker);
+
+    NX_CHECK(worker.flush().has_value());
+    NX_CHECK(worker.flush_diagnostic().empty());
+
+    // A sink flush failure names its ErrorCode, and the following clean flush
+    // clears the diagnostic.
+    fail_flush.store(true, std::memory_order_relaxed);
+    const core::Status failed = worker.flush();
+    NX_CHECK(!failed.has_value());
+    NX_CHECK(failed.error() == core::ErrorCode::Conflict);
+    NX_CHECK(worker.flush_diagnostic() == core::to_string(core::ErrorCode::Conflict));
+    NX_CHECK(worker.flush_diagnostic().find("Conflict") != std::string_view::npos);
+    fail_flush.store(false, std::memory_order_relaxed);
+    NX_CHECK(worker.flush().has_value());
+    NX_CHECK(worker.flush_diagnostic().empty());
+
+    // A never-started worker names the not-initialized outcome.
+    detail::AsyncWorker<P, EventCountSink> idle{};
+    NX_CHECK(idle.flush_diagnostic().empty());
+    const core::Status not_started = idle.flush();
+    NX_CHECK(!not_started.has_value());
+    NX_CHECK(not_started.error() == core::ErrorCode::NotInitialized);
+    NX_CHECK(idle.flush_diagnostic() == "not initialized");
+
+    worker.stop();
+    std::printf(
+        "sink_failure_diagnostic: sink code named and cleared; idle names not-initialized\n");
+}
+
 } // namespace
 
 void suite_concurrent_flush_status() {
@@ -917,4 +1185,20 @@ void suite_event_failure_reporting() {
 
 void suite_batch_boundary() {
     run_suite("batch_boundary", test_batch_boundary);
+}
+
+void suite_flush_timeout_then_success() {
+    run_suite("flush_timeout_then_success", test_flush_timeout_then_success);
+}
+
+void suite_flush_busy_caller_bounded() {
+    run_suite("flush_busy_caller_bounded", test_flush_busy_caller_bounded);
+}
+
+void suite_newer_barrier_supersedes() {
+    run_suite("newer_barrier_supersedes", test_newer_barrier_supersedes_abandoned_target);
+}
+
+void suite_sink_failure_diagnostic() {
+    run_suite("sink_failure_diagnostic", test_sink_failure_diagnostic);
 }
