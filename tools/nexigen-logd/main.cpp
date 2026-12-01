@@ -46,7 +46,10 @@
 #include <nexigen/logging/log_frame.hpp>
 #include <nexigen/logging/log_service_options.hpp>
 
+#include "nexigen-logd/session_counters.hpp"
+
 namespace com = nexigen::com;
+namespace logd = nexigen::logd;
 namespace logging = nexigen::logging;
 namespace core = nexigen::core;
 namespace chrono = nexigen::chrono;
@@ -192,8 +195,7 @@ struct Sink {
     std::uint64_t max_file_bytes{0};        ///< active-file ceiling; 0 disables
     std::uint32_t max_archive_files{0};     ///< retained archives; 0 = unlimited
     std::uint64_t segment{0};               ///< last archive index in this hour
-    std::uint64_t storage_errors{0};        ///< storage failures seen by the daemon
-    std::uint64_t skipped_lines{0};         ///< lines that did not fit the scratch
+    logd::SessionCounters counters{};       ///< storage/skip accounting and exit rule
     char hour_dir[kHourDirCap]{};           ///< current hour directory
     char active_path[kActivePathCap]{};     ///< "<hour_dir>/nexigen.jsonl"
     char last_error_op[16]{};               ///< last reported storage operation
@@ -209,7 +211,7 @@ struct Sink {
 /// counter therefore tracks every dropped write/open, while stderr stays
 /// readable under a persistent failure.
 void report_storage(Sink& sink, std::string_view op, std::string_view path, int err) noexcept {
-    ++sink.storage_errors;
+    sink.counters.on_storage_failure();
     if (std::string_view(sink.last_error_op) == op &&
         std::string_view(sink.last_error_path) == path) {
         return;
@@ -475,7 +477,7 @@ void append_frame(const logging::LogFrame& frame, std::int64_t utc_offset_ns, Si
     std::size_t line_len =
         format_frame(frame, sink.buffer + sink.used, kBufSz - sink.used, utc_offset_ns);
     if (line_len == 0U) {
-        ++sink.skipped_lines;
+        sink.counters.on_skipped_line();
         return;
     }
     if (sink.max_file_bytes != 0U && sink.bytes_in_file > 0U &&
@@ -486,7 +488,7 @@ void append_frame(const logging::LogFrame& frame, std::int64_t utc_offset_ns, Si
         }
         line_len = format_frame(frame, sink.buffer, kBufSz, utc_offset_ns);
         if (line_len == 0U) {
-            ++sink.skipped_lines;
+            sink.counters.on_skipped_line();
             return;
         }
     }
@@ -758,6 +760,17 @@ void run_dispatch_loop(com::WaitSet& ws,
     }
 }
 
+/// @brief Run one daemon session until a stop signal or a transport failure.
+///
+/// @param cfg Validated daemon configuration.
+/// @return 0 after a graceful stop with no storage failure; 1 when startup,
+///         node, subscriber, listener or WaitSet setup fails, or when the
+///         storage-error counter is non-zero after the final flush and close.
+/// @note The `stopped (storage_errors=..., skipped_lines=...)` summary is
+///       printed before the status is computed, so a non-zero exit is always
+///       explained on stderr/stdout. Skipped oversized lines do not affect the
+///       status (spec `logging/log-daemon`, requirement "Daemon reports storage
+///       failures").
 int run_session(const logging::LogDaemonConfig& cfg) {
     if (!apply_main_thread_spec(cfg)) {
         return 1;
@@ -818,9 +831,9 @@ int run_session(const logging::LogDaemonConfig& cfg) {
 
     flush_and_close(sink);
     std::printf("nexigen-logd: stopped (storage_errors=%llu, skipped_lines=%llu)\n",
-                static_cast<unsigned long long>(sink.storage_errors),
-                static_cast<unsigned long long>(sink.skipped_lines));
-    return 0;
+                static_cast<unsigned long long>(sink.counters.storage_errors),
+                static_cast<unsigned long long>(sink.counters.skipped_lines));
+    return sink.counters.exit_status();
 }
 
 /// Load the configuration, install the stop handlers, then run one session.

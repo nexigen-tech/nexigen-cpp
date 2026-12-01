@@ -1179,9 +1179,11 @@ void test_real_daemon_flushes_on_shutdown() {
     cleanup_root(root);
 }
 
-// A write() failure after a successful open must be visible, counted, and must
-// not stop the daemon from switching to a healthy file. One hour file is a
-// symlink to /dev/full: open succeeds and every write fails with ENOSPC.
+// A write() failure after a successful open must be visible, counted, must not
+// stop the daemon from switching to a healthy file, and must make the graceful
+// shutdown exit non-zero (spec logging/log-daemon, "Daemon reports storage
+// failures"). One hour file is a symlink to /dev/full: open succeeds and every
+// write fails with ENOSPC.
 void test_real_daemon_reports_write_failure() {
     if (g_daemon_bin == nullptr || g_daemon_bin[0] == '\0') {
         std::printf("  (skipped: no daemon binary path)\n");
@@ -1248,7 +1250,8 @@ void test_real_daemon_reports_write_failure() {
         ::kill(pid, SIGKILL);
         ::waitpid(pid, &status, 0);
     }
-    NX_CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+    // Storage errors were counted, so the graceful stop must not look healthy.
+    NX_CHECK(WIFEXITED(status) && WEXITSTATUS(status) != 0);
     const std::string out = read_text_file(root + "/out");
     const std::size_t counter_pos = out.find("storage_errors=");
     NX_CHECK(counter_pos != std::string::npos);

@@ -230,6 +230,26 @@ if(NEXIGEN_ENABLE_COM)
     set_tests_properties(nexigen_logd_smoke PROPERTIES
         TIMEOUT 60 LABELS "tools")
 
+    # Exit status: a graceful stop with storage errors must be non-zero (spec
+    # logging/log-daemon, "Daemon reports storage failures").
+    add_test(NAME nexigen_logd_storage_exit
+        COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/nexigen-logd/storage_exit_test.sh
+                $<TARGET_FILE:nexigen-logd>)
+    set_tests_properties(nexigen_logd_storage_exit PROPERTIES
+        TIMEOUT 60 LABELS "tools")
+
+    # Unit: skipped lines stay reported but never change the exit status
+    # (scenario "Skipped lines alone keep the clean status").
+    add_executable(nexigen_logd_session_counters
+        nexigen-logd/session_counters_test.cpp)
+    target_include_directories(nexigen_logd_session_counters PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR})
+
+    add_test(NAME nexigen_logd_session_counters
+        COMMAND nexigen_logd_session_counters)
+    set_tests_properties(nexigen_logd_session_counters PROPERTIES
+        TIMEOUT 60 LABELS "tools")
+
     add_test(NAME nexigen_logd_required_spec
         COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/nexigen-logd/required_spec_test.sh
                 $<TARGET_FILE:nexigen-logd>)
