@@ -1077,6 +1077,33 @@ void test_shard_pool_lifecycle() {
     }
 }
 
+// --- ShardPool live-pool registry (change fix-shard-pool-registry, spec
+// logging/multi-producer "Live-pool registration is unbounded"): every live
+// pool must stay discoverable by TLS release, even beyond the removed 64-slot
+// table. Each exited producer must mark its slot Draining.
+void test_shard_pool_registry_unbounded() {
+    using One = nexigen::core::ShardPool<std::uint64_t, 8, 1>;
+    constexpr std::size_t kPools = 65U; // one more than the old fixed cap
+    std::array<One, kPools> pools{};    // all live before any producer thread runs
+    std::array<std::int32_t, kPools> slots{};
+
+    std::vector<std::jthread> producers;
+    producers.reserve(kPools);
+    for (std::size_t i = 0; i < kPools; ++i) {
+        producers.emplace_back([&pools, &slots, i] { slots[i] = pools[i].claim_slot(); });
+    }
+    for (std::jthread& producer : producers) {
+        producer.join();
+    }
+
+    for (std::size_t i = 0; i < kPools; ++i) {
+        NX_CHECK(slots[i] == 0); // every pool had a free slot for its producer
+        NX_CHECK(pools[i].slot_state(0U) == One::SlotState::Draining);
+    }
+    std::printf("shard_pool_registry: %zu live pools all released their exited owner's slot\n",
+                kPools);
+}
+
 // --- SPSC relaxed position snapshots (change fix-flush-control-plane, task
 // 1.1): producer/consumer indices advance only on accepted operations and are
 // readable from a third thread without blocking or synchronization.
@@ -2688,6 +2715,7 @@ int main() {
     run_suite("spsc_visibility", test_spsc_visibility);
     run_suite("shard_pool_tls_cache", test_shard_pool_tls_cache);
     run_suite("shard_pool_lifecycle", test_shard_pool_lifecycle);
+    run_suite("shard_pool_registry", test_shard_pool_registry_unbounded);
     run_suite("shard_pool_flush_targets", test_shard_pool_flush_targets);
     run_suite("sink_pack", test_sink_pack);
     run_suite("sink_io", test_sink_io);

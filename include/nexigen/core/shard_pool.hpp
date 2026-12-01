@@ -3,10 +3,11 @@
 // Both the logging Producer and the tracing TracerProvider build the same
 // multi-producer machinery: a fixed array of SPSC rings (one per thread, up to
 // MaxThreads), per-shard accounting cells, a slot-registration cell with a
-// thread_local claim cache, a pool-exhaustion counter, and a single-consumer
-// round-robin drain. ShardPool is that machinery, factored out of the two
-// hot paths so the wait-free invariants and memory orders live in exactly one
-// place.
+// thread_local claim cache, a pool-exhaustion counter, a single-consumer
+// round-robin drain, and a cold-path live-pool registry that keeps thread-exit
+// TLS release safe after a pool is destroyed. ShardPool is that machinery,
+// factored out of the two hot paths so the wait-free invariants and memory
+// orders live in exactly one place.
 //
 // WAIT-FREE CONTRACT: exactly MaxThreads distinct producer threads may call
 // claim_slot()/ring()/state() on one pool; each owns one ring. The single
@@ -28,6 +29,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <thread>
 
 #include <nexigen/core/result.hpp>
 #include <nexigen/core/spsc_ring_buffer.hpp>
@@ -63,6 +65,12 @@ static_assert(sizeof(ShardPoolState) % 64 == 0, "shard pool state owns whole cac
 /// `MaxThreads` distinct producer threads call `claim_slot()`/`ring()`/
 /// `state()`, each owning one ring; the single consumer calls `pop()`. Threads
 /// beyond the pool are dropped and counted, never blocked.
+///
+/// Live pools of one instantiation are tracked in an unbounded intrusive list
+/// behind a cold-path spinlock. Registration happens at construction, removal in
+/// the destructor, and the only reader is a producer thread's TLS destructor; no
+/// producer steady-state call (`claim_slot()`, `ring()`, `state()`, `pop()`)
+/// touches the list or its lock.
 ///
 /// @tparam Record Element type stored in each shard ring.
 /// @tparam ShardCapacity Slots per ring; `static_assert` requires a positive
@@ -301,9 +309,6 @@ public:
     }
 
 private:
-    /// @brief Maximum number of live pools of one instantiation in the registry.
-    static constexpr std::size_t max_live_pools{64U};
-
     /// @brief High-water mark of producer slots (consumer bound).
     struct alignas(64) RegistrationCell {
         std::atomic<std::uint32_t> active{}; ///< Release `fetch_max` (CAS loop).
@@ -325,6 +330,27 @@ private:
         ShardPool* owner_{nullptr};    ///< Pool that owns the cached slot.
         std::uint64_t instance_id_{0}; ///< Pool instance identity.
         std::int32_t slot_{-1};        ///< Cached slot, -1 when unset.
+    };
+
+    /// @brief Cold-path guard for the live-pool registry spinlock.
+    ///
+    /// Acquires `registry_lock_` with an acquire test-and-set, yielding while
+    /// another cold caller holds it, and releases it on scope exit. The lock is
+    /// a static `std::atomic_flag`, so it has no destructor and no static
+    /// destruction-order question; contention is limited to pool
+    /// construction/destruction and thread-exit TLS release.
+    class RegistryGuard {
+    public:
+        RegistryGuard() noexcept {
+            while (registry_lock_.test_and_set(std::memory_order_acquire)) {
+                std::this_thread::yield();
+            }
+        }
+        ~RegistryGuard() { registry_lock_.clear(std::memory_order_release); }
+        RegistryGuard(const RegistryGuard&) = delete;
+        RegistryGuard& operator=(const RegistryGuard&) = delete;
+        RegistryGuard(RegistryGuard&&) = delete;
+        RegistryGuard& operator=(RegistryGuard&&) = delete;
     };
 
     /// @brief Thread-local registration entry with destructor-driven release.
@@ -355,14 +381,24 @@ private:
     /// @brief Records drained from `drain_shard_` in the current sweep.
     std::uint32_t drain_shard_pops_{};
 
-    /// @brief Live-pool registry for destructor-safe TLS release.
-    inline static std::array<std::atomic<ShardPool*>, max_live_pools> live_pools_{};
+    /// @brief Intrusive registry link to the next live pool (cold path only).
+    ShardPool* registry_next_{nullptr};
+
+    /// @brief Live-pool registry head, guarded by `registry_lock_`.
+    ///
+    /// An unbounded intrusive list: a producer thread's TLS destructor scans it
+    /// to avoid touching a pool that has already been destroyed. Registration
+    /// happens at construction, removal at destruction, so the list only changes
+    /// off the producer steady-state path.
+    inline static ShardPool* registry_head_{nullptr};
+    /// @brief Cold-path spinlock over `registry_head_` and every `registry_next_`.
+    inline static std::atomic_flag registry_lock_{};
     /// @brief Source of process-unique pool instance ids.
     inline static std::atomic<std::uint64_t> next_instance_id_{1U};
 
-    /// @brief Register this pool in the live-pool table (cold path).
+    /// @brief Register this pool in the live-pool registry (cold path).
     void register_live() noexcept;
-    /// @brief Remove this pool from the live-pool table (cold path).
+    /// @brief Remove this pool from the live-pool registry (cold path).
     void unregister_live() noexcept;
     /// @brief Release a TLS slot only when its pool and instance are still live.
     /// @param owner Pool pointer recorded by the registration.
@@ -401,43 +437,53 @@ ShardPool<Record, ShardCapacity, MaxThreads>::~ShardPool() {
     unregister_live();
 }
 
-/// @brief Register this pool in the live-pool table (cold path).
+/// @brief Register this pool at the head of the live-pool registry (cold path).
 ///
-/// The table makes a producer thread's registration destructor safe when it
-/// runs after the pool was destroyed: the destructor scans this table and only
-/// touches a pool that is still registered.
+/// The registry makes a producer thread's registration destructor safe when it
+/// runs after the pool was destroyed: the destructor scans the list and only
+/// touches a pool that is still registered. Registration is unbounded — it never
+/// silently drops the pool at a fixed cap.
 ///
 /// @tparam Record Element type stored in each shard ring.
 /// @tparam ShardCapacity Slots per ring.
 /// @tparam MaxThreads Maximum number of producer slots.
 template <class Record, std::size_t ShardCapacity, std::size_t MaxThreads>
 void ShardPool<Record, ShardCapacity, MaxThreads>::register_live() noexcept {
-    for (auto& cell : live_pools_) {
-        ShardPool* expected = nullptr;
-        if (cell.compare_exchange_strong(expected, this, std::memory_order_release,
-                                         std::memory_order_relaxed)) {
-            return;
-        }
-    }
+    const RegistryGuard guard{};
+    registry_next_ = registry_head_;
+    registry_head_ = this;
 }
 
-/// @brief Remove this pool from the live-pool table (cold path).
+/// @brief Unlink this pool from the live-pool registry (cold path).
+///
+/// Holds the registry lock, so a concurrent `release_tls()` either sees this
+/// pool while it is still live and releases the slot under the same lock, or
+/// does not see it at all and writes nothing.
 ///
 /// @tparam Record Element type stored in each shard ring.
 /// @tparam ShardCapacity Slots per ring.
 /// @tparam MaxThreads Maximum number of producer slots.
 template <class Record, std::size_t ShardCapacity, std::size_t MaxThreads>
 void ShardPool<Record, ShardCapacity, MaxThreads>::unregister_live() noexcept {
-    for (auto& cell : live_pools_) {
-        ShardPool* expected = this;
-        if (cell.compare_exchange_strong(expected, nullptr, std::memory_order_release,
-                                         std::memory_order_relaxed)) {
+    const RegistryGuard guard{};
+    ShardPool** link = &registry_head_;
+    while (*link != nullptr) {
+        if (*link == this) {
+            *link = registry_next_;
+            registry_next_ = nullptr;
             return;
         }
+        link = &(*link)->registry_next_;
     }
 }
 
 /// @brief Release a TLS slot only when its pool and instance are still live.
+///
+/// Scans the live-pool list under the registry lock and keeps the lock while it
+/// dereferences the owner and calls `release_slot()`, so a destructor cannot
+/// unlink (and a later owner free the storage of) the pool between the find and
+/// the slot update. A destroyed pool is never found, so a stale TLS entry
+/// performs no write.
 ///
 /// @tparam Record Element type stored in each shard ring.
 /// @tparam ShardCapacity Slots per ring.
@@ -452,8 +498,8 @@ void ShardPool<Record, ShardCapacity, MaxThreads>::release_tls(ShardPool* owner,
     if (owner == nullptr || slot < 0) {
         return;
     }
-    for (auto& cell : live_pools_) {
-        ShardPool* pool = cell.load(std::memory_order_acquire);
+    const RegistryGuard guard{};
+    for (ShardPool* pool = registry_head_; pool != nullptr; pool = pool->registry_next_) {
         if (pool != owner) {
             continue;
         }
