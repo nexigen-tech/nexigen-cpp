@@ -25,9 +25,11 @@
 #include <string>
 
 #include <nexigen/metrics/concepts/metric_concept.hpp>
+#include <nexigen/metrics/detail/instrument_facade.hpp>
 #include <nexigen/metrics/detail/instrument_helpers.hpp>
 #include <nexigen/metrics/detail/layout.hpp>
 #include <nexigen/metrics/detail/probes.hpp>
+#include <nexigen/metrics/detail/seq_lock_bank.hpp>
 #include <nexigen/metrics/detail/thread_slot.hpp>
 #include <nexigen/metrics/metric_snapshot.hpp>
 #include <nexigen/metrics/policy_enums.hpp>
@@ -201,20 +203,10 @@ struct alignas(64) HistogramBank {
 /// producer is mid-record. Harvests read the inactive bank (ResetOnRead) or the
 /// active one (Cumulative) only while `seq` is stable. `alignas(64)` keeps each
 /// thread's slot on its own cache line.
-struct alignas(64) HistogramSlot {
-    /// @brief The two banks a reset-on-read harvest swaps between.
-    HistogramBank bank[2];
-    /// @brief Sequence handshake: odd during a record, even when stable.
-    std::atomic<std::uint32_t> seq{0};
-    /// @brief Index of the bank currently receiving samples.
-    std::atomic<std::uint8_t> active{0};
-};
+using HistogramSlot = SeqLockBank<HistogramBank>;
 
-/// @brief Bounded retry budget for the harvest sequence handshake.
-///
-/// A slot that stays busy for this many attempts is deferred to the next
-/// window with its contents untouched, so no sample is lost.
-inline constexpr int histogram_handshake_attempts = 64;
+// Layout pin: the migrated slot keeps the pre-extraction cache-line contract.
+static_assert(alignof(HistogramSlot) == 64, "a histogram slot must own one cache line");
 
 /// @brief Merged view of one or more banks in a common bucket layout.
 ///
@@ -302,25 +294,18 @@ struct HistogramMerge {
 ///          establishes happens-before.
 template <ConcurrencyPolicy Concurrency = ConcurrencyPolicy::SingleThreaded,
           AccessPolicy Access = AccessPolicy::Readable, ResetPolicy Reset = ResetPolicy::Cumulative>
-class ExplicitBucketHistogram {
-public:
-    /// @brief `MetricKind` tag consumed by the concept and registry.
-    static constexpr MetricKind kind = MetricKind::ExplicitHistogram;
-    /// @brief Concurrency policy this instantiation was created with.
-    static constexpr ConcurrencyPolicy concurrency = Concurrency;
-    /// @brief Access policy this instantiation was created with.
-    static constexpr AccessPolicy access = Access;
-    /// @brief Reset policy this instantiation was created with.
-    static constexpr ResetPolicy reset = Reset;
+class ExplicitBucketHistogram
+    : public detail::InstrumentFacade<ExplicitBucketHistogram<Concurrency, Access, Reset>,
+                                      MetricKind::ExplicitHistogram, Concurrency, Access, Reset> {
+    using Base = detail::InstrumentFacade<ExplicitBucketHistogram<Concurrency, Access, Reset>,
+                                         MetricKind::ExplicitHistogram, Concurrency, Access,
+                                         Reset>;
 
-    /// @brief Deleted: instruments are non-copyable registry-owned handles.
-    ExplicitBucketHistogram(const ExplicitBucketHistogram&) = delete;
-    /// @brief Deleted: instruments are non-copyable registry-owned handles.
-    ExplicitBucketHistogram& operator=(const ExplicitBucketHistogram&) = delete;
-    /// @brief Deleted: instruments live at a fixed registry address.
-    ExplicitBucketHistogram(ExplicitBucketHistogram&&) = delete;
-    /// @brief Deleted: instruments live at a fixed registry address.
-    ExplicitBucketHistogram& operator=(ExplicitBucketHistogram&&) = delete;
+public:
+    using Base::kind;
+    using Base::concurrency;
+    using Base::access;
+    using Base::reset;
 
     /// @brief Record one sample into its bucket and the running summary.
     ///
@@ -349,13 +334,7 @@ public:
                 return;
             }
             auto& target = slots_[slot];
-            const std::uint32_t marker = target.seq.load(std::memory_order_relaxed);
-            // Announce as a full barrier (xchg on x86): the update must not
-            // become visible before the announcement (design D9/D15).
-            target.seq.store(marker + 1U, std::memory_order_seq_cst);
-            const std::uint8_t bank = target.active.load(std::memory_order_relaxed);
-            target.bank[bank].apply(value, bucket);
-            target.seq.store(marker + 2U, std::memory_order_release);
+            target.record([&](auto& bank) noexcept { bank.apply(value, bucket); });
         }
     }
 
@@ -466,7 +445,10 @@ private:
     /// follows up with `install_bounds` before publishing the slot. The
     /// unnamed `MeterPasskey` argument proves factory authority and carries no
     /// state.
-    explicit ExplicitBucketHistogram(const MeterPasskey&) noexcept {}
+    explicit ExplicitBucketHistogram(const MeterPasskey& passkey) noexcept
+        : detail::InstrumentFacade<ExplicitBucketHistogram<Concurrency, Access, Reset>,
+                                   MetricKind::ExplicitHistogram, Concurrency, Access, Reset>(
+              passkey) {}
 
     /// @brief Install the validated bucket bounds (Meter cold path).
     ///
@@ -610,37 +592,22 @@ private:
     ///       explicit histogram recording".
     void merge_slot(std::size_t index, detail::HistogramMerge& merged) const noexcept {
         auto& slot = slots_[index];
-        const bool consuming = (Reset == ResetPolicy::ResetOnRead);
-        std::size_t bank_index = slot.active.load(std::memory_order_relaxed);
-        if (consuming) {
-            const std::uint8_t current = static_cast<std::uint8_t>(bank_index);
-            bank_index = slot.active.exchange(static_cast<std::uint8_t>(current ^ 1U),
-                                              std::memory_order_acq_rel);
+        const auto read_view = [](const detail::HistogramBank& bank) noexcept {
+            return bank.load_view();
+        };
+        if constexpr (Reset == ResetPolicy::ResetOnRead) {
+            const detail::HistogramBank::View view = slot.take(read_view, [](detail::HistogramBank& bank) noexcept {
+                bank.clear();
+            });
+            merged.absorb_view(view);
+        } else {
+            merged.absorb_view(slot.peek(read_view));
         }
-        for (int attempt = 0; attempt < detail::histogram_handshake_attempts; ++attempt) {
-            const std::uint32_t before = slot.seq.load(std::memory_order_acquire);
-            if ((before & 1U) != 0U) {
-                continue; // a producer is mid-record
-            }
-            const detail::HistogramBank::View view = slot.bank[bank_index].load_view();
-            // Keep the bank reads inside the checked window: compiler barrier
-            // only (x86 TSO already orders loads; design D9).
-            std::atomic_signal_fence(std::memory_order_acq_rel);
-            if (slot.seq.load(std::memory_order_acquire) == before) {
-                if (consuming) {
-                    // Safe to clear: post-exchange producers write the other
-                    // bank, and the stable check proved no straggler is live.
-                    slot.bank[bank_index].clear();
-                }
-                merged.absorb_view(view);
-                return;
-            }
-        }
-        // Deferred to a later window: the bank is left untouched (no loss).
     }
 
     /// @brief Identity of the owning registry slot (set by the Meter).
-    const MetricIdentity* identity_{nullptr};
+    ///        (Inherited from `detail::InstrumentFacade`.)
+    using Base::identity_;
 
     /// @brief Inline bucket upper bounds, installed once by the Meter.
     double bounds_[detail::max_explicit_bounds]{};

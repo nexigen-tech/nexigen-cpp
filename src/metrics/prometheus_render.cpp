@@ -1,6 +1,7 @@
 // nexigen::metrics — Prometheus text exposition renderer (change
 // add-metrics-daemon; design D6). Cold path; no allocation.
 
+#include <charconv>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -36,14 +37,13 @@ struct Appender {
 
     void u64(std::uint64_t value) noexcept {
         char text[24];
-        const int n =
-            std::snprintf(text, sizeof(text), "%llu", static_cast<unsigned long long>(value));
-        raw(text, n > 0 ? static_cast<std::size_t>(n) : 0U);
+        const auto result = std::to_chars(text, text + sizeof(text), value);
+        raw(text, static_cast<std::size_t>(result.ptr - text));
     }
     void i64(std::int64_t value) noexcept {
         char text[24];
-        const int n = std::snprintf(text, sizeof(text), "%lld", static_cast<long long>(value));
-        raw(text, n > 0 ? static_cast<std::size_t>(n) : 0U);
+        const auto result = std::to_chars(text, text + sizeof(text), value);
+        raw(text, static_cast<std::size_t>(result.ptr - text));
     }
     void dbl(double value) noexcept {
         char text[40];

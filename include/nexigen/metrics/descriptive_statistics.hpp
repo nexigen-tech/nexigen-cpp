@@ -31,9 +31,11 @@
 #include <string>
 
 #include <nexigen/metrics/concepts/metric_concept.hpp>
+#include <nexigen/metrics/detail/instrument_facade.hpp>
 #include <nexigen/metrics/detail/instrument_helpers.hpp>
 #include <nexigen/metrics/detail/layout.hpp>
 #include <nexigen/metrics/detail/probes.hpp>
+#include <nexigen/metrics/detail/seq_lock_bank.hpp>
 #include <nexigen/metrics/detail/thread_slot.hpp>
 #include <nexigen/metrics/detail/welford.hpp>
 #include <nexigen/metrics/metric_snapshot.hpp>
@@ -143,18 +145,10 @@ struct alignas(64) StatsBank {
 /// mid-record; `active` selects the bank the producer writes. A harvest swaps
 /// `active` and drains the bank it just took, so the swap never blocks a
 /// recording thread.
-struct alignas(64) StatsSlot {
-    StatsBank bank[2];                 ///< Active/shadow banks; `active` selects the recording one.
-    std::atomic<std::uint32_t> seq{0}; ///< Handshake sequence: odd while a record is in flight.
-    std::atomic<std::uint8_t> active{0}; ///< Index of the bank the producer records into.
-};
+using StatsSlot = SeqLockBank<StatsBank>;
 
-/// @brief Maximum handshake retries before a slot is deferred to the next window.
-///
-/// Deferring loses nothing: the samples stay in the bank and are reported by
-/// the following window. The bound keeps the harvest path predictable instead
-/// of spinning indefinitely under a busy producer.
-inline constexpr int stats_handshake_attempts = 64;
+// Layout pin: the migrated slot keeps the pre-extraction cache-line contract.
+static_assert(alignof(StatsSlot) == 64, "a statistics slot must own one cache line");
 
 } // namespace detail
 
@@ -191,25 +185,19 @@ inline constexpr int stats_handshake_attempts = 64;
 ///          `collect_now()` on the recording thread).
 template <ConcurrencyPolicy Concurrency = ConcurrencyPolicy::SingleThreaded,
           AccessPolicy Access = AccessPolicy::Readable, ResetPolicy Reset = ResetPolicy::Cumulative>
-class DescriptiveStatistics {
-public:
-    /// @brief Metric kind discriminant reported in every snapshot.
-    static constexpr MetricKind kind = MetricKind::DescriptiveStatistics;
-    /// @brief Concurrency policy this instantiation was built with.
-    static constexpr ConcurrencyPolicy concurrency = Concurrency;
-    /// @brief Access policy controlling whether the read side is exposed.
-    static constexpr AccessPolicy access = Access;
-    /// @brief Reset policy controlling cumulative versus windowed reporting.
-    static constexpr ResetPolicy reset = Reset;
+class DescriptiveStatistics
+    : public detail::InstrumentFacade<DescriptiveStatistics<Concurrency, Access, Reset>,
+                                      MetricKind::DescriptiveStatistics, Concurrency, Access,
+                                      Reset> {
+    using Base = detail::InstrumentFacade<DescriptiveStatistics<Concurrency, Access, Reset>,
+                                         MetricKind::DescriptiveStatistics, Concurrency, Access,
+                                         Reset>;
 
-    /// @brief Copy construction is deleted: instruments are registry-owned.
-    DescriptiveStatistics(const DescriptiveStatistics&) = delete;
-    /// @brief Copy assignment is deleted: instruments are registry-owned.
-    DescriptiveStatistics& operator=(const DescriptiveStatistics&) = delete;
-    /// @brief Move construction is deleted: instrument addresses are stable.
-    DescriptiveStatistics(DescriptiveStatistics&&) = delete;
-    /// @brief Move assignment is deleted: instrument addresses are stable.
-    DescriptiveStatistics& operator=(DescriptiveStatistics&&) = delete;
+public:
+    using Base::kind;
+    using Base::concurrency;
+    using Base::access;
+    using Base::reset;
 
     /// @brief Record one sample.
     ///
@@ -238,15 +226,7 @@ public:
                 return;
             }
             auto& target = slots_[slot];
-            const std::uint32_t marker = target.seq.load(std::memory_order_relaxed);
-            // Announce as a full barrier (xchg on x86): the update below must
-            // not become visible before the announcement, or the harvester's
-            // even-seq check can pass mid-record and tear the window (design
-            // D9/D15).
-            target.seq.store(marker + 1U, std::memory_order_seq_cst);
-            const std::uint8_t bank = target.active.load(std::memory_order_relaxed);
-            target.bank[bank].apply(value);
-            target.seq.store(marker + 2U, std::memory_order_release); // done
+            target.record([&](auto& bank) noexcept { bank.apply(value); });
         }
     }
 
@@ -363,7 +343,10 @@ private:
     /// The argument is intentionally unnamed: it only has to exist, and it can
     /// only be produced by `Meter`, so no other code path can construct an
     /// instrument.
-    explicit DescriptiveStatistics(const MeterPasskey&) noexcept {}
+    explicit DescriptiveStatistics(const MeterPasskey& passkey) noexcept
+        : detail::InstrumentFacade<DescriptiveStatistics<Concurrency, Access, Reset>,
+                                   MetricKind::DescriptiveStatistics, Concurrency, Access, Reset>(
+              passkey) {}
 
     /// @brief Type-erased harvest hook used by the provider's plain C function pointer.
     ///
@@ -425,29 +408,16 @@ private:
 
     /// @brief Read one slot without touching its window.
     ///
-    /// Spins at most `detail::stats_handshake_attempts` times waiting for a
-    /// stable even sequence.
+    /// Delegates to `SeqLockBank::peek`, which waits at most
+    /// `detail::seqlock_handshake_attempts` times for a stable even sequence.
     ///
     /// @param index Slot index below `detail::shard_count`.
     /// @return Moments observed during a stable window, or an empty state when
     ///         the bounded handshake gives up (the samples are deferred).
     [[nodiscard]] detail::WelfordState peek_slot(std::size_t index) const noexcept {
-        auto& slot = slots_[index];
-        for (int attempt = 0; attempt < detail::stats_handshake_attempts; ++attempt) {
-            const std::uint32_t before = slot.seq.load(std::memory_order_acquire);
-            if ((before & 1U) != 0U) {
-                continue; // a producer is mid-record
-            }
-            const std::uint8_t bank = slot.active.load(std::memory_order_relaxed);
-            const detail::WelfordState state = slot.bank[bank].load_state();
-            // Keep the bank reads inside the checked window: compiler barrier
-            // only (x86 TSO already orders loads; design D9).
-            std::atomic_signal_fence(std::memory_order_acq_rel);
-            if (slot.seq.load(std::memory_order_acquire) == before) {
-                return state;
-            }
-        }
-        return detail::WelfordState{}; // deferred to the next window
+        return slots_[index].peek([](const detail::StatsBank& bank) noexcept {
+            return bank.load_state();
+        });
     }
 
     /// @brief Read one slot; under `ResetOnRead` swap the active bank and clear it.
@@ -463,41 +433,18 @@ private:
     /// @note Spec `metrics/descriptive-statistics`, requirement "Reset-on-read
     ///       statistics windows".
     [[nodiscard]] detail::WelfordState take_slot(std::size_t index) const noexcept {
-        auto& slot = slots_[index];
         if constexpr (Reset == ResetPolicy::ResetOnRead) {
-            const std::uint8_t current = slot.active.load(std::memory_order_relaxed);
-            const std::uint8_t taken = slot.active.exchange(static_cast<std::uint8_t>(current ^ 1U),
-                                                            std::memory_order_acq_rel);
-            // Read and clear the taken bank only under a STABLE even sequence:
-            // an odd one means a producer is mid-record, and clearing under it
-            // would tear the multi-step apply (already-counted samples could be
-            // resurrected, the in-flight one lost). The before/after re-check
-            // proves the load observed no producer activity at all.
-            for (int attempt = 0; attempt < detail::stats_handshake_attempts; ++attempt) {
-                const std::uint32_t before = slot.seq.load(std::memory_order_acquire);
-                if ((before & 1U) != 0U) {
-                    continue;
-                }
-                const detail::WelfordState state = slot.bank[taken].load_state();
-                // Keep the bank reads inside the checked window: compiler
-                // barrier only (x86 TSO already orders loads; design D9).
-                std::atomic_signal_fence(std::memory_order_acq_rel);
-                if (slot.seq.load(std::memory_order_acquire) == before) {
-                    slot.bank[taken].clear();
-                    return state;
-                }
-            }
-            // Deferred to a later window: the bank is left untouched, so the
-            // racing record completes into it and is read exactly once at the
-            // swap that takes this bank again (no loss, no double count).
-            return detail::WelfordState{};
+            return slots_[index].take(
+                [](const detail::StatsBank& bank) noexcept { return bank.load_state(); },
+                [](detail::StatsBank& bank) noexcept { bank.clear(); });
         } else {
             return peek_slot(index);
         }
     }
 
     /// @brief Identity of the owning registry slot, set by the `Meter` at creation.
-    const MetricIdentity* identity_{nullptr};
+    ///        (Inherited from `detail::InstrumentFacade`.)
+    using Base::identity_;
 
     /// @brief Single-threaded moment cell; unused under `MultiThreaded`.
     mutable detail::WelfordState cell_{};

@@ -24,6 +24,7 @@
 #include <string>
 
 #include <nexigen/metrics/concepts/metric_concept.hpp>
+#include <nexigen/metrics/detail/instrument_facade.hpp>
 #include <nexigen/metrics/detail/instrument_helpers.hpp>
 #include <nexigen/metrics/detail/layout.hpp>
 #include <nexigen/metrics/detail/probes.hpp>
@@ -162,29 +163,19 @@ class CounterStorage<ConcurrencyPolicy::MultiThreaded, Reset>
 ///          `collect_now()` on the recording thread).
 template <ConcurrencyPolicy Concurrency = ConcurrencyPolicy::SingleThreaded,
           AccessPolicy Access = AccessPolicy::Readable, ResetPolicy Reset = ResetPolicy::Cumulative>
-class Counter {
+class Counter : public detail::InstrumentFacade<Counter<Concurrency, Access, Reset>,
+                                               MetricKind::Counter, Concurrency, Access, Reset> {
+    using Base = detail::InstrumentFacade<Counter<Concurrency, Access, Reset>, MetricKind::Counter,
+                                         Concurrency, Access, Reset>;
     static_assert(Concurrency == ConcurrencyPolicy::SingleThreaded ||
                       Concurrency == ConcurrencyPolicy::MultiThreaded,
                   "unknown concurrency policy");
 
 public:
-    /// @brief Metric kind discriminant reported in every snapshot.
-    static constexpr MetricKind kind = MetricKind::Counter;
-    /// @brief Concurrency policy this instantiation was built with.
-    static constexpr ConcurrencyPolicy concurrency = Concurrency;
-    /// @brief Access policy controlling whether the read side is exposed.
-    static constexpr AccessPolicy access = Access;
-    /// @brief Reset policy controlling cumulative versus windowed reporting.
-    static constexpr ResetPolicy reset = Reset;
-
-    /// @brief Copy construction is deleted: instruments are registry-owned.
-    Counter(const Counter&) = delete;
-    /// @brief Copy assignment is deleted: instruments are registry-owned.
-    Counter& operator=(const Counter&) = delete;
-    /// @brief Move construction is deleted: instrument addresses are stable.
-    Counter(Counter&&) = delete;
-    /// @brief Move assignment is deleted: instrument addresses are stable.
-    Counter& operator=(Counter&&) = delete;
+    using Base::kind;
+    using Base::concurrency;
+    using Base::access;
+    using Base::reset;
 
     /// @brief Record one event.
     ///
@@ -289,7 +280,9 @@ private:
     /// The argument is intentionally unnamed: it only has to exist, and it can
     /// only be produced by `Meter`, so no other code path can construct an
     /// instrument.
-    explicit Counter(const MeterPasskey&) noexcept {}
+    explicit Counter(const MeterPasskey& passkey) noexcept
+        : detail::InstrumentFacade<Counter<Concurrency, Access, Reset>, MetricKind::Counter,
+                                   Concurrency, Access, Reset>(passkey) {}
 
     /// @brief Type-erased harvest hook used by the provider's plain C function pointer.
     ///
@@ -302,7 +295,8 @@ private:
     }
 
     /// @brief Identity of the owning registry slot, set by the `Meter` at creation.
-    const MetricIdentity* identity_{nullptr};
+    ///        (Inherited from `detail::InstrumentFacade`.)
+    using Base::identity_;
 
     /// @brief Policy-selected storage; the only state of the instrument.
     detail::CounterStorage<Concurrency, Reset> storage_{};

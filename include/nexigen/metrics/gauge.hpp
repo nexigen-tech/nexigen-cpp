@@ -23,6 +23,7 @@
 #include <type_traits>
 
 #include <nexigen/metrics/concepts/metric_concept.hpp>
+#include <nexigen/metrics/detail/instrument_facade.hpp>
 #include <nexigen/metrics/detail/instrument_helpers.hpp>
 #include <nexigen/metrics/detail/layout.hpp>
 #include <nexigen/metrics/detail/probes.hpp>
@@ -206,29 +207,19 @@ public:
 template <typename ValueType = std::int64_t,
           ConcurrencyPolicy Concurrency = ConcurrencyPolicy::SingleThreaded,
           AccessPolicy Access = AccessPolicy::Readable, ResetPolicy Reset = ResetPolicy::Cumulative>
-class Gauge {
+class Gauge : public detail::InstrumentFacade<Gauge<ValueType, Concurrency, Access, Reset>,
+                                             MetricKind::Gauge, Concurrency, Access, Reset> {
     static_assert(std::is_same_v<ValueType, std::int64_t> || std::is_same_v<ValueType, double>,
                   "gauge values are std::int64_t or double");
     static_assert(std::is_trivially_copyable_v<ValueType>, "gauge values are trivially copyable");
+    using Base = detail::InstrumentFacade<Gauge<ValueType, Concurrency, Access, Reset>,
+                                         MetricKind::Gauge, Concurrency, Access, Reset>;
 
 public:
-    /// @brief Metric kind discriminant reported in every snapshot.
-    static constexpr MetricKind kind = MetricKind::Gauge;
-    /// @brief Concurrency policy this instantiation was built with.
-    static constexpr ConcurrencyPolicy concurrency = Concurrency;
-    /// @brief Access policy controlling whether the read side is exposed.
-    static constexpr AccessPolicy access = Access;
-    /// @brief Reset policy controlling cumulative versus windowed reporting.
-    static constexpr ResetPolicy reset = Reset;
-
-    /// @brief Copy construction is deleted: instruments are registry-owned.
-    Gauge(const Gauge&) = delete;
-    /// @brief Copy assignment is deleted: instruments are registry-owned.
-    Gauge& operator=(const Gauge&) = delete;
-    /// @brief Move construction is deleted: instrument addresses are stable.
-    Gauge(Gauge&&) = delete;
-    /// @brief Move assignment is deleted: instrument addresses are stable.
-    Gauge& operator=(Gauge&&) = delete;
+    using Base::kind;
+    using Base::concurrency;
+    using Base::access;
+    using Base::reset;
 
     /// @brief Assign the current value.
     ///
@@ -344,7 +335,9 @@ private:
     /// The argument is intentionally unnamed: it only has to exist, and it can
     /// only be produced by `Meter`, so no other code path can construct an
     /// instrument.
-    explicit Gauge(const MeterPasskey&) noexcept {}
+    explicit Gauge(const MeterPasskey& passkey) noexcept
+        : detail::InstrumentFacade<Gauge<ValueType, Concurrency, Access, Reset>, MetricKind::Gauge,
+                                   Concurrency, Access, Reset>(passkey) {}
 
     /// @brief Type-erased harvest hook used by the provider's plain C function pointer.
     ///
@@ -364,7 +357,8 @@ private:
     }
 
     /// @brief Identity of the owning registry slot, set by the `Meter` at creation.
-    const MetricIdentity* identity_{nullptr};
+    ///        (Inherited from `detail::InstrumentFacade`.)
+    using Base::identity_;
 
     /// @brief Policy-selected storage; the only state of the instrument.
     detail::GaugeStorage<ValueType, Concurrency, Reset> storage_{};

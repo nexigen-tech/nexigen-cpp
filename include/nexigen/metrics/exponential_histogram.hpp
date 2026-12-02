@@ -33,9 +33,11 @@
 #include <string>
 
 #include <nexigen/metrics/concepts/metric_concept.hpp>
+#include <nexigen/metrics/detail/instrument_facade.hpp>
 #include <nexigen/metrics/detail/instrument_helpers.hpp>
 #include <nexigen/metrics/detail/layout.hpp>
 #include <nexigen/metrics/detail/probes.hpp>
+#include <nexigen/metrics/detail/seq_lock_bank.hpp>
 #include <nexigen/metrics/detail/thread_slot.hpp>
 #include <nexigen/metrics/metric_snapshot.hpp>
 #include <nexigen/metrics/policy_enums.hpp>
@@ -461,20 +463,10 @@ struct alignas(64) ExponentialBank {
 /// `active` selects the bank receiving new samples; `seq` is odd while a
 /// producer is mid-record. `alignas(64)` keeps each thread's slot on its own
 /// cache line.
-struct alignas(64) ExponentialSlot {
-    /// @brief The two banks a reset-on-read harvest swaps between.
-    ExponentialBank bank[2];
-    /// @brief Sequence handshake: odd during a record, even when stable.
-    std::atomic<std::uint32_t> seq{0};
-    /// @brief Index of the bank currently receiving samples.
-    std::atomic<std::uint8_t> active{0};
-};
+using ExponentialSlot = SeqLockBank<ExponentialBank>;
 
-/// @brief Bounded retry budget for the harvest sequence handshake.
-///
-/// A slot that stays busy for this many attempts is deferred to the next window
-/// with its contents untouched, so no sample is lost.
-inline constexpr int exponential_handshake_attempts = 64;
+// Layout pin: the migrated slot keeps the pre-extraction cache-line contract.
+static_assert(alignof(ExponentialSlot) == 64, "an exponential slot must own one cache line");
 
 /// @brief Merged view of exponential buckets at a common scale.
 ///
@@ -595,25 +587,19 @@ inline void ExponentialBank::merge_view(const View& view, ExponentialMerge& merg
 ///          establishes happens-before.
 template <ConcurrencyPolicy Concurrency = ConcurrencyPolicy::SingleThreaded,
           AccessPolicy Access = AccessPolicy::Readable, ResetPolicy Reset = ResetPolicy::Cumulative>
-class ExponentialHistogram {
-public:
-    /// @brief `MetricKind` tag consumed by the concept and registry.
-    static constexpr MetricKind kind = MetricKind::ExponentialHistogram;
-    /// @brief Concurrency policy this instantiation was created with.
-    static constexpr ConcurrencyPolicy concurrency = Concurrency;
-    /// @brief Access policy this instantiation was created with.
-    static constexpr AccessPolicy access = Access;
-    /// @brief Reset policy this instantiation was created with.
-    static constexpr ResetPolicy reset = Reset;
+class ExponentialHistogram
+    : public detail::InstrumentFacade<ExponentialHistogram<Concurrency, Access, Reset>,
+                                      MetricKind::ExponentialHistogram, Concurrency, Access,
+                                      Reset> {
+    using Base = detail::InstrumentFacade<ExponentialHistogram<Concurrency, Access, Reset>,
+                                         MetricKind::ExponentialHistogram, Concurrency, Access,
+                                         Reset>;
 
-    /// @brief Deleted: instruments are non-copyable registry-owned handles.
-    ExponentialHistogram(const ExponentialHistogram&) = delete;
-    /// @brief Deleted: instruments are non-copyable registry-owned handles.
-    ExponentialHistogram& operator=(const ExponentialHistogram&) = delete;
-    /// @brief Deleted: instruments live at a fixed registry address.
-    ExponentialHistogram(ExponentialHistogram&&) = delete;
-    /// @brief Deleted: instruments live at a fixed registry address.
-    ExponentialHistogram& operator=(ExponentialHistogram&&) = delete;
+public:
+    using Base::kind;
+    using Base::concurrency;
+    using Base::access;
+    using Base::reset;
 
     /// @brief Record one sample into its bucket and the running summary.
     ///
@@ -660,12 +646,7 @@ public:
                 return;
             }
             auto& target = slots_[slot];
-            const std::uint32_t marker = target.seq.load(std::memory_order_relaxed);
-            // Announce as a full barrier (xchg on x86): the update must not
-            // become visible before the announcement (design D9/D15).
-            target.seq.store(marker + 1U, std::memory_order_seq_cst);
-            apply_to_bank(target.bank[target.active.load(std::memory_order_relaxed)], value);
-            target.seq.store(marker + 2U, std::memory_order_release);
+            target.record([&](auto& bank) noexcept { apply_to_bank(bank, value); });
         }
     }
 
@@ -824,8 +805,11 @@ private:
     ///
     /// @param scale Configured scale in `[0, max_exponential_scale]`, already
     ///        validated by the Meter.
-    explicit ExponentialHistogram(const MeterPasskey&, std::int32_t scale) noexcept
-        : scale_(scale) {
+    explicit ExponentialHistogram(const MeterPasskey& passkey, std::int32_t scale) noexcept
+        : detail::InstrumentFacade<ExponentialHistogram<Concurrency, Access, Reset>,
+                                   MetricKind::ExponentialHistogram, Concurrency, Access, Reset>(
+              passkey),
+          scale_(scale) {
         cell_.effective_scale.store(scale, std::memory_order_relaxed);
         for (auto& slot : slots_) {
             slot.bank[0].effective_scale.store(scale, std::memory_order_relaxed);
@@ -967,35 +951,19 @@ private:
     void merge_slot(std::size_t index, detail::ExponentialMerge& merged,
                     std::int32_t merged_scale) const noexcept {
         auto& slot = slots_[index];
-        const bool consuming = (Reset == ResetPolicy::ResetOnRead);
-        std::size_t bank_index = slot.active.load(std::memory_order_relaxed);
-        if (consuming) {
-            const std::uint8_t current = static_cast<std::uint8_t>(bank_index);
-            bank_index = slot.active.exchange(static_cast<std::uint8_t>(current ^ 1U),
-                                              std::memory_order_acq_rel);
+        const auto read_view = [](const detail::ExponentialBank& bank) noexcept {
+            return bank.load_view();
+        };
+        if constexpr (Reset == ResetPolicy::ResetOnRead) {
+            const detail::ExponentialBank::View view = slot.take(
+                read_view, [this](detail::ExponentialBank& bank) noexcept {
+                    bank.clear();
+                    bank.effective_scale.store(scale_, std::memory_order_relaxed);
+                });
+            detail::ExponentialBank::merge_view(view, merged, merged_scale);
+        } else {
+            detail::ExponentialBank::merge_view(slot.peek(read_view), merged, merged_scale);
         }
-        for (int attempt = 0; attempt < detail::exponential_handshake_attempts; ++attempt) {
-            const std::uint32_t before = slot.seq.load(std::memory_order_acquire);
-            if ((before & 1U) != 0U) {
-                continue; // a producer is mid-record
-            }
-            const detail::ExponentialBank::View view = slot.bank[bank_index].load_view();
-            // Keep the bank reads inside the checked window: compiler barrier
-            // only (x86 TSO already orders loads; design D9).
-            std::atomic_signal_fence(std::memory_order_acq_rel);
-            if (slot.seq.load(std::memory_order_acquire) == before) {
-                if (consuming) {
-                    // Safe to clear: post-exchange producers write the other
-                    // bank, and the stable check proved no straggler is live.
-                    slot.bank[bank_index].clear();
-                    slot.bank[bank_index].effective_scale.store(scale_,
-                                                                std::memory_order_relaxed);
-                }
-                detail::ExponentialBank::merge_view(view, merged, merged_scale);
-                return;
-            }
-        }
-        // Deferred to a later window: the bank is left untouched (no loss).
     }
 
     /// @brief Fill the four percentiles from the rendered bucket table.
@@ -1052,7 +1020,8 @@ private:
     }
 
     /// @brief Identity of the owning registry slot (set by the Meter).
-    const MetricIdentity* identity_{nullptr};
+    ///        (Inherited from `detail::InstrumentFacade`.)
+    using Base::identity_;
 
     /// @brief Configured (finest) scale reported by `to_string()` and snapshots.
     std::int32_t scale_{0};

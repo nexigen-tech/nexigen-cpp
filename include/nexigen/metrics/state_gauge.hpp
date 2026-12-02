@@ -26,6 +26,7 @@
 #include <string_view>
 
 #include <nexigen/metrics/concepts/metric_concept.hpp>
+#include <nexigen/metrics/detail/instrument_facade.hpp>
 #include <nexigen/metrics/detail/instrument_helpers.hpp>
 #include <nexigen/metrics/detail/layout.hpp>
 #include <nexigen/metrics/detail/probes.hpp>
@@ -305,29 +306,21 @@ private:
 ///          reads and harvests must not run concurrently with recording
 ///          unless the caller establishes happens-before (for example with
 ///          `collect_now()` on the recording thread).
-template <ConcurrencyPolicy Concurrency, AccessPolicy Access, ResetPolicy Reset> class StateGauge {
+template <ConcurrencyPolicy Concurrency, AccessPolicy Access, ResetPolicy Reset>
+class StateGauge
+    : public detail::InstrumentFacade<StateGauge<Concurrency, Access, Reset>, MetricKind::State,
+                                      Concurrency, Access, Reset> {
     static_assert(Concurrency == ConcurrencyPolicy::SingleThreaded ||
                       Concurrency == ConcurrencyPolicy::MultiThreaded,
                   "unknown concurrency policy");
+    using Base = detail::InstrumentFacade<StateGauge<Concurrency, Access, Reset>, MetricKind::State,
+                                         Concurrency, Access, Reset>;
 
 public:
-    /// @brief Metric kind discriminant reported in every snapshot.
-    static constexpr MetricKind kind = MetricKind::State;
-    /// @brief Concurrency policy this instantiation was built with.
-    static constexpr ConcurrencyPolicy concurrency = Concurrency;
-    /// @brief Access policy controlling whether the read side is exposed.
-    static constexpr AccessPolicy access = Access;
-    /// @brief Reset policy controlling cumulative versus windowed reporting.
-    static constexpr ResetPolicy reset = Reset;
-
-    /// @brief Copy construction is deleted: instruments are registry-owned.
-    StateGauge(const StateGauge&) = delete;
-    /// @brief Copy assignment is deleted: instruments are registry-owned.
-    StateGauge& operator=(const StateGauge&) = delete;
-    /// @brief Move construction is deleted: instrument addresses are stable.
-    StateGauge(StateGauge&&) = delete;
-    /// @brief Move assignment is deleted: instrument addresses are stable.
-    StateGauge& operator=(StateGauge&&) = delete;
+    using Base::kind;
+    using Base::concurrency;
+    using Base::access;
+    using Base::reset;
 
     /// @brief Record the current state.
     ///
@@ -428,7 +421,9 @@ private:
     /// The argument is intentionally unnamed: it only has to exist, and it can
     /// only be produced by `Meter`, so no other code path can construct an
     /// instrument.
-    explicit StateGauge(const MeterPasskey&) noexcept {}
+    explicit StateGauge(const MeterPasskey& passkey) noexcept
+        : detail::InstrumentFacade<StateGauge<Concurrency, Access, Reset>, MetricKind::State,
+                                   Concurrency, Access, Reset>(passkey) {}
 
     /// @brief Type-erased harvest hook used by the provider's plain C function pointer.
     ///
@@ -441,7 +436,8 @@ private:
     }
 
     /// @brief Identity of the owning registry slot, set by the `Meter` at creation.
-    const MetricIdentity* identity_{nullptr};
+    ///        (Inherited from `detail::InstrumentFacade`.)
+    using Base::identity_;
 
     /// @brief Policy-selected storage; the only state of the instrument.
     detail::StateStorage<Concurrency, Reset> storage_{};
