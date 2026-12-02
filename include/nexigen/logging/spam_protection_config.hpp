@@ -86,20 +86,3 @@ void from_json(const nlohmann::json& j, SpamProtectionConfig& out) noexcept;
 
 } // namespace nexigen::logging
 
-/// @brief `std::formatter` specialization: the policy formats as its diagnostic string.
-///
-/// @note Project mandate 11 (`std::formatter` for every public value type).
-template <>
-struct std::formatter<nexigen::logging::SpamProtectionConfig> : std::formatter<std::string_view> {
-    /// @brief Write the policy's diagnostic text into the format output.
-    ///
-    /// @tparam Ctx Format context type supplied by `std::format`.
-    /// @param cfg Policy to render.
-    /// @param ctx Format context receiving the text.
-    /// @return Iterator past the last written character.
-    template <class Ctx>
-    auto format(const nexigen::logging::SpamProtectionConfig& cfg, Ctx& ctx) const {
-        const std::string text = cfg.to_string();
-        return std::formatter<std::string_view>::format(text, ctx);
-    }
-};

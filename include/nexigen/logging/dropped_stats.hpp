@@ -101,24 +101,4 @@ void from_json(const nlohmann::json& j, DroppedStats& out) noexcept;
 
 } // namespace nexigen::logging
 
-/// @brief `std::formatter` specialization: the snapshot formats as its diagnostic string.
-///
-/// Forwards to `std::formatter<std::string_view>` after materializing
-/// `to_string()`, so every string format spec applies.
-///
-/// @note Project mandate 11 (`std::formatter` for every public value type);
-///       allocates the temporary diagnostic string, cold path only.
-template <>
-struct std::formatter<nexigen::logging::DroppedStats> : std::formatter<std::string_view> {
-    /// @brief Write the snapshot's diagnostic text into the format output.
-    ///
-    /// @tparam Ctx Format context type supplied by `std::format`.
-    /// @param stats Snapshot to render.
-    /// @param ctx Format context receiving the text.
-    /// @return Iterator past the last written character, as returned by the
-    ///         string formatter.
-    template <class Ctx> auto format(const nexigen::logging::DroppedStats& stats, Ctx& ctx) const {
-        const std::string text = stats.to_string();
-        return std::formatter<std::string_view>::format(text, ctx);
-    }
-};
+

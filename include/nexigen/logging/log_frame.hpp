@@ -132,22 +132,4 @@ void from_json(const nlohmann::json& j, LogFrame& out) noexcept;
 
 } // namespace nexigen::logging
 
-/// @brief `std::formatter` specialization: the frame formats as its diagnostic string.
-///
-/// Forwards to `std::formatter<std::string_view>` after materializing
-/// `to_string()`, so every string format spec applies.
-///
-/// @note Project mandate 11 (`std::formatter` for every public value type).
-template <> struct std::formatter<nexigen::logging::LogFrame> : std::formatter<std::string_view> {
-    /// @brief Write the frame's diagnostic text into the format output.
-    ///
-    /// @tparam Ctx Format context type supplied by `std::format`.
-    /// @param frame Frame to render.
-    /// @param ctx Format context receiving the text.
-    /// @return Iterator past the last written character, as returned by the string formatter.
-    /// @note Allocates the temporary diagnostic string; cold path only.
-    template <class Ctx> auto format(const nexigen::logging::LogFrame& frame, Ctx& ctx) const {
-        const std::string text = frame.to_string();
-        return std::formatter<std::string_view>::format(text, ctx);
-    }
-};
+
