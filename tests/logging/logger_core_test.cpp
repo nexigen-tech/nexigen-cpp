@@ -158,7 +158,8 @@ void test_metered_core_binding() {
     NX_CHECK(logger.quiesce().has_value());
 }
 
-/// (d) NullLogger and CompositeLogger must not gain the async diagnostics.
+/// (d) NullLogger and CompositeLogger keep the async writer surface out but
+/// expose the zero/aggregate flush diagnostic snapshots.
 template <class T>
 concept HasWriterMask = requires(T logger) { logger.writer_mask(); };
 
@@ -251,8 +252,10 @@ void test_non_async_types_unchanged() {
                   "ConsoleLogger must expose the last flush diagnostic");
     static_assert(HasFlushDiagnostic<FileLogger<>>,
                   "FileLogger must expose the last flush diagnostic");
-    static_assert(!HasFlushDiagnostic<NullLogger>,
-                  "NullLogger must not gain the async flush diagnostic");
+    static_assert(HasFlushDiagnostic<NullLogger>,
+                  "NullLogger must expose an empty flush diagnostic");
+    static_assert(HasFlushDiagnostic<CompositeLogger<NullLogger>>,
+                  "a composite must aggregate its members' flush diagnostics");
 }
 
 } // namespace

@@ -292,21 +292,33 @@ void test_composite_failure_fold() {
 struct SnapshotProbe : NullLogger {
     DroppedStats stats{};
     std::size_t pending_count{};
+    std::size_t skipped_count{};
+    std::string_view flush_text{};
+    std::string_view startup_text{};
 
     /// @brief Return the value configured through get<index>().
     [[nodiscard]] DroppedStats dropped() const noexcept { return stats; }
     /// @brief Return the value configured through get<index>().
     [[nodiscard]] std::size_t pending() const noexcept { return pending_count; }
+    /// @brief Return the value configured through get<index>().
+    [[nodiscard]] std::size_t skipped_records() const noexcept { return skipped_count; }
+    /// @brief Return the value configured through get<index>().
+    [[nodiscard]] std::string_view flush_diagnostic() const noexcept { return flush_text; }
+    /// @brief Return the value configured through get<index>().
+    [[nodiscard]] std::string_view startup_diagnostic() const noexcept { return startup_text; }
 };
 
-/// Conforming logger that deliberately has no drop/pending snapshots: it keeps
+/// Conforming logger that deliberately has no diagnostic snapshots: it keeps
 /// the rest of the logger surface but must make the composite aggregates
 /// unavailable at compile time. The inherited snapshots are hidden, so the
-/// constraint's requires-expression sees no callable `dropped()`/`pending()`.
+/// constraint's requires-expression sees no callable snapshot methods.
 struct SnapshotlessLogger : NullLogger {
 private:
     using NullLogger::dropped;
     using NullLogger::pending;
+    using NullLogger::skipped_records;
+    using NullLogger::flush_diagnostic;
+    using NullLogger::startup_diagnostic;
 };
 
 static_assert(nexigen::logging::concepts::Logger<SnapshotProbe>);
@@ -322,15 +334,36 @@ template <class C>
 concept HasAggregatePending = requires(const C& c) {
     { c.pending() } noexcept -> std::same_as<std::size_t>;
 };
+template <class C>
+concept HasAggregateSkipped = requires(const C& c) {
+    { c.skipped_records() } noexcept -> std::same_as<std::size_t>;
+};
+template <class C>
+concept HasAggregateFlushDiagnostic = requires(const C& c) {
+    { c.flush_diagnostic() } noexcept -> std::same_as<std::string_view>;
+};
+template <class C>
+concept HasAggregateStartupDiagnostic = requires(const C& c) {
+    { c.startup_diagnostic() } noexcept -> std::same_as<std::string_view>;
+};
 
 // Empty and Null composites expose zero snapshots.
 static_assert(HasAggregateDropped<CompositeLogger<>>);
 static_assert(HasAggregatePending<CompositeLogger<>>);
+static_assert(HasAggregateSkipped<CompositeLogger<>>);
+static_assert(HasAggregateFlushDiagnostic<CompositeLogger<>>);
+static_assert(HasAggregateStartupDiagnostic<CompositeLogger<>>);
 static_assert(HasAggregateDropped<CompositeLogger<NullLogger>>);
 static_assert(HasAggregatePending<CompositeLogger<NullLogger>>);
+static_assert(HasAggregateSkipped<CompositeLogger<NullLogger>>);
+static_assert(HasAggregateFlushDiagnostic<CompositeLogger<NullLogger>>);
+static_assert(HasAggregateStartupDiagnostic<CompositeLogger<NullLogger>>);
 // A member without snapshots removes only the aggregate methods.
 static_assert(!HasAggregateDropped<CompositeLogger<SnapshotlessLogger>>);
 static_assert(!HasAggregatePending<CompositeLogger<SnapshotlessLogger>>);
+static_assert(!HasAggregateSkipped<CompositeLogger<SnapshotlessLogger>>);
+static_assert(!HasAggregateFlushDiagnostic<CompositeLogger<SnapshotlessLogger>>);
+static_assert(!HasAggregateStartupDiagnostic<CompositeLogger<SnapshotlessLogger>>);
 static_assert(requires(CompositeLogger<SnapshotlessLogger>& c) {
     c.set_level(core::LogLevel::Info);
     c.flush();
@@ -347,6 +380,12 @@ void test_composite_diagnostics() {
         comp.get<1>().stats = DroppedStats{
             .rate_limited = 10U, .buffer_full = 20U, .slot_exhausted = 30U, .throttled = 40U};
         comp.get<1>().pending_count = 7U;
+        comp.get<0>().skipped_count = 3U;
+        comp.get<1>().skipped_count = 4U;
+        comp.get<0>().flush_text = "first";
+        comp.get<1>().flush_text = "second";
+        comp.get<0>().startup_text = "startup-first";
+        comp.get<1>().startup_text = "startup-second";
 
         const DroppedStats total = comp.dropped();
         NX_CHECK(total.rate_limited == 11U);
@@ -355,6 +394,18 @@ void test_composite_diagnostics() {
         NX_CHECK(total.throttled == 44U);
         NX_CHECK(total.total() == 110U);
         NX_CHECK(comp.pending() == 12U);
+        NX_CHECK(comp.skipped_records() == 7U);
+        NX_CHECK(comp.flush_diagnostic() == "first");
+        NX_CHECK(comp.startup_diagnostic() == "startup-first");
+    }
+
+    // First non-empty diagnostic wins when the first member is empty.
+    {
+        static CompositeLogger<SnapshotProbe, SnapshotProbe> comp{};
+        comp.get<1>().flush_text = "second";
+        comp.get<1>().startup_text = "startup-second";
+        NX_CHECK(comp.flush_diagnostic() == "second");
+        NX_CHECK(comp.startup_diagnostic() == "startup-second");
     }
 
     // Empty pack and NullLogger contribute zeros (not "unavailable").
@@ -362,10 +413,16 @@ void test_composite_diagnostics() {
         static CompositeLogger<> empty{};
         NX_CHECK(empty.dropped().total() == 0U);
         NX_CHECK(empty.pending() == 0U);
+        NX_CHECK(empty.skipped_records() == 0U);
+        NX_CHECK(empty.flush_diagnostic().empty());
+        NX_CHECK(empty.startup_diagnostic().empty());
 
         static CompositeLogger<NullLogger> null{};
         NX_CHECK(null.dropped().total() == 0U);
         NX_CHECK(null.pending() == 0U);
+        NX_CHECK(null.skipped_records() == 0U);
+        NX_CHECK(null.flush_diagnostic().empty());
+        NX_CHECK(null.startup_diagnostic().empty());
     }
 
     // NullLogger can sit next to a snapshot-carrying member.
@@ -373,8 +430,14 @@ void test_composite_diagnostics() {
         static CompositeLogger<NullLogger, SnapshotProbe> mixed{};
         mixed.get<1>().stats = DroppedStats{.rate_limited = 2U, .throttled = 3U};
         mixed.get<1>().pending_count = 4U;
+        mixed.get<1>().skipped_count = 4U;
+        mixed.get<1>().flush_text = "mixed-flush";
+        mixed.get<1>().startup_text = "mixed-startup";
         NX_CHECK(mixed.dropped().total() == 5U);
         NX_CHECK(mixed.pending() == 4U);
+        NX_CHECK(mixed.skipped_records() == 4U);
+        NX_CHECK(mixed.flush_diagnostic() == "mixed-flush");
+        NX_CHECK(mixed.startup_diagnostic() == "mixed-startup");
     }
 
     std::printf("composite: aggregated dropped/pending folds and constrained "

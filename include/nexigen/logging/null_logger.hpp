@@ -35,6 +35,7 @@
 #include <cstddef>
 #include <format>
 #include <string>
+#include <string_view>
 #include <utility>
 
 #include <nexigen/core/result.hpp>
@@ -146,6 +147,35 @@ public:
     /// @note Spec `logging/composite-logger`, requirement "Composite exposes
     ///       aggregated diagnostics".
     [[nodiscard]] std::size_t pending() const noexcept { return 0U; }
+
+    /// @brief Report the permanently empty skipped-record count.
+    ///
+    /// There is no sink to skip or truncate a record, so a `NullLogger`
+    /// contributes zero to a composite's skip fold.
+    ///
+    /// @return `0`.
+    /// @note Spec `logging/null-logger`, requirement "NullLogger exposes empty
+    ///       diagnostic snapshots".
+    [[nodiscard]] std::size_t skipped_records() const noexcept { return 0U; }
+
+    /// @brief Report the permanently empty flush diagnostic.
+    ///
+    /// `flush()` is always OK and there is no sink failure to explain.
+    ///
+    /// @return An empty view.
+    /// @note Spec `logging/null-logger`, requirement "NullLogger exposes empty
+    ///       diagnostic snapshots".
+    [[nodiscard]] std::string_view flush_diagnostic() const noexcept { return {}; }
+
+    /// @brief Report the permanently empty startup diagnostic.
+    ///
+    /// A null logger has no initialization gate and therefore no rejected
+    /// configuration to explain.
+    ///
+    /// @return An empty view.
+    /// @note Spec `logging/null-logger`, requirement "NullLogger exposes empty
+    ///       diagnostic snapshots".
+    [[nodiscard]] std::string_view startup_diagnostic() const noexcept { return {}; }
 
     /// @brief Report a trivially complete quiescence.
     ///

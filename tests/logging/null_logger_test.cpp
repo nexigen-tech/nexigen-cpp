@@ -50,6 +50,9 @@ void test_null_logger() {
     logger.info("packed {}", 42);
     logger.log(LogLevel::Fatal, "explicit");
     NX_CHECK(logger.flush().has_value());
+    NX_CHECK(logger.skipped_records() == 0U);
+    NX_CHECK(logger.flush_diagnostic().empty());
+    NX_CHECK(logger.startup_diagnostic().empty());
 
     // Level control still honored (stored/reported; behavior is uniform no-op).
     NX_CHECK(logger.level() == LogLevel::Info);

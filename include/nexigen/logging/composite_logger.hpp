@@ -54,6 +54,7 @@
 #include <cstddef>
 #include <concepts>
 #include <string>
+#include <string_view>
 #include <type_traits>
 #include <utility>
 
@@ -96,9 +97,8 @@ namespace nexigen::logging {
 /// @note Spec `logging/multi-producer`, requirement "Pre-allocated per-thread
 ///       shard array".
 template <concepts::Logger... Loggers>
-class CompositeLogger final
-    : public core::sink_pack::Fanout<Loggers...>,
-      public detail::LoggerConvenience<CompositeLogger<Loggers...>> {
+class CompositeLogger final : public core::sink_pack::Fanout<Loggers...>,
+                              public detail::LoggerConvenience<CompositeLogger<Loggers...>> {
     static_assert((std::is_default_constructible_v<Loggers> && ...),
                   "composite members must be default-constructible (tuple-built)");
 
@@ -260,6 +260,78 @@ public:
         std::size_t total = 0U;
         this->for_each([&total](const auto& lg) noexcept { total += lg.pending(); });
         return total;
+    }
+
+    /// @brief Fold every member's cumulative skipped-record count into one total.
+    ///
+    /// Each member is visited in pack order and its `skipped_records()` added.
+    /// The empty pack returns zero and `NullLogger` contributes zero. The
+    /// method exists only when every member provides the `(const) noexcept ->
+    /// std::size_t` snapshot; a member without it makes this aggregate
+    /// unavailable at compile time.
+    ///
+    /// @return Sum of every member's skipped/truncated record count.
+    /// @note Cold path only; cumulative snapshots.
+    /// @note Spec `logging/composite-logger`, requirement "Composite aggregates
+    ///       diagnostic snapshots".
+    [[nodiscard]] std::size_t skipped_records() const noexcept
+        requires(requires(const Loggers& lg) {
+            { lg.skipped_records() } noexcept -> std::same_as<std::size_t>;
+        } && ...)
+    {
+        std::size_t total = 0U;
+        this->for_each([&total](const auto& lg) noexcept { total += lg.skipped_records(); });
+        return total;
+    }
+
+    /// @brief Return the first non-empty member flush diagnostic in pack order.
+    ///
+    /// The empty pack and a pack of empty diagnostics return an empty view.
+    /// The returned view is borrowed from the member and remains valid while the
+    /// composite owns that member. The method exists only when every member
+    /// provides the `(const) noexcept -> std::string_view` snapshot.
+    ///
+    /// @return First non-empty member flush diagnostic, or an empty view.
+    /// @note Cold path only.
+    /// @note Spec `logging/composite-logger`, requirement "Composite aggregates
+    ///       diagnostic snapshots".
+    [[nodiscard]] std::string_view flush_diagnostic() const noexcept
+        requires(requires(const Loggers& lg) {
+            { lg.flush_diagnostic() } noexcept -> std::same_as<std::string_view>;
+        } && ...)
+    {
+        std::string_view result{};
+        this->for_each([&result](const auto& lg) noexcept {
+            if (result.empty()) {
+                result = lg.flush_diagnostic();
+            }
+        });
+        return result;
+    }
+
+    /// @brief Return the first non-empty member startup diagnostic in pack order.
+    ///
+    /// The empty pack and a pack of empty diagnostics return an empty view. The
+    /// view is borrowed from the member and remains valid while the composite
+    /// owns it. The method exists only when every member provides the `(const)
+    /// noexcept -> std::string_view` snapshot.
+    ///
+    /// @return First non-empty member startup diagnostic, or an empty view.
+    /// @note Cold path only.
+    /// @note Spec `logging/composite-logger`, requirement "Composite aggregates
+    ///       diagnostic snapshots".
+    [[nodiscard]] std::string_view startup_diagnostic() const noexcept
+        requires(requires(const Loggers& lg) {
+            { lg.startup_diagnostic() } noexcept -> std::same_as<std::string_view>;
+        } && ...)
+    {
+        std::string_view result{};
+        this->for_each([&result](const auto& lg) noexcept {
+            if (result.empty()) {
+                result = lg.startup_diagnostic();
+            }
+        });
+        return result;
     }
 
     /// @brief Quiesce every member, keeping the composite object alive.
