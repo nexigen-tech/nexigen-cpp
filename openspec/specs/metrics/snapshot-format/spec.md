@@ -34,6 +34,20 @@ Provides the cold-path JSON serialization bodies for metric snapshot value types
 - **WHEN** the JSON field `p99.9` is present as a number
 - **THEN** `HistogramSnapshot.p999` is updated
 
+### Requirement: Histogram snapshots distinguish configured and effective scale
+
+`HistogramSnapshot` SHALL carry both the configured scale and the effective scale in force. The configured scale SHALL be preserved across coarsening and reset, the effective scale SHALL be at most the configured scale, and both fields SHALL participate in the snapshot's diagnostics, formatter, and JSON round-trip.
+
+#### Scenario: Scale fields survive JSON
+
+- **WHEN** a histogram snapshot with configured scale 10 and effective scale 7 is serialized and parsed back under `JSON_NOEXCEPTION=1`
+- **THEN** both scale fields survive the round-trip unchanged
+
+#### Scenario: Diagnostics render both scales
+
+- **WHEN** `to_string()`, the free `to_string`, and `std::format` are applied to a coarsened snapshot
+- **THEN** the text names both the configured and effective scale
+
 ### Requirement: MetricRecord deserialization selects the union member by kind
 
 `MetricRecord::from_json` SHALL read `identity` and the four policy enums first, then deserialize exactly one payload object according to `kind`: `scalar` for `Counter`/`Gauge`, `statistics` for `DescriptiveStatistics`, `state` for `State`, and `histogram` for all histogram kinds. Only the active union member SHALL be touched.

@@ -84,7 +84,7 @@ With `ResetPolicy::Cumulative`, reads and harvests SHALL leave totals intact. Wi
 
 ### Requirement: Gauge recording surface
 
-`Gauge<ValueType, ConcurrencyPolicy, AccessPolicy, ResetPolicy>` SHALL support `set(ValueType) noexcept`, `add(ValueType) noexcept`, and `sub(ValueType) noexcept` for `std::int64_t` and `double` instantiations. `SingleThreaded` mode SHALL use plain storage; `MultiThreaded` mode SHALL use the per-thread shard scheme with `set` moving the aggregate to the target value as observed at call time.
+`Gauge<ValueType, ConcurrencyPolicy, AccessPolicy, ResetPolicy>` SHALL support `set`, `add`, and `sub` for `std::int64_t` and `double`. `add` and `sub` SHALL be defined across the full `std::int64_t` range: overflow SHALL wrap in two's complement instead of invoking signed overflow. `SingleThreaded` uses plain storage; `MultiThreaded` uses per-thread shards, and `set` moves the aggregate to the target observed at call time.
 
 #### Scenario: Single-threaded gauge operations are exact
 
@@ -100,6 +100,16 @@ With `ResetPolicy::Cumulative`, reads and harvests SHALL leave totals intact. Wi
 
 - **WHEN** a single writer calls `set(42)` on an otherwise idle `MultiThreaded` gauge and the gauge is read
 - **THEN** the aggregate equals `42`
+
+#### Scenario: Addition is defined at the upper range edge
+
+- **WHEN** a `std::int64_t` gauge holding `std::numeric_limits<std::int64_t>::max()` executes `add(1)`
+- **THEN** the aggregate wraps to `std::numeric_limits<std::int64_t>::min()` with no signed overflow
+
+#### Scenario: Subtraction is defined at the lower range edge
+
+- **WHEN** a `std::int64_t` gauge holding `0` executes `sub(std::numeric_limits<std::int64_t>::min())`
+- **THEN** the aggregate wraps to `std::numeric_limits<std::int64_t>::min()` with no signed overflow
 
 #### Scenario: Gauge hot-path latency gate
 

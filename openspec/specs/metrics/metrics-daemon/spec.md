@@ -39,6 +39,25 @@ The daemon SHALL keep, for each distinct `(app, meter name, metric name)` key, t
 - **WHEN** frames for two different metric names arrive from the same application
 - **THEN** the aggregate holds a distinct latest record for each metric name
 
+### Requirement: Aggregation capacity is explicit
+
+`MetricAggregator` SHALL bound the number of distinct `(app, meter name, metric name)` keys by its configured capacity. When the table is full, a frame for a new key SHALL be rejected and counted as overflow; it SHALL NOT overwrite the latest record of another key. Frames for an already-present key SHALL still update that key.
+
+#### Scenario: New key is rejected when full
+
+- **WHEN** the table holds exactly its capacity of distinct keys and a frame for a new key arrives
+- **THEN** the existing keys keep their latest records, the new key is not inserted, and the overflow count grows by one
+
+#### Scenario: Existing key still updates when full
+
+- **WHEN** the table is full and a frame for an existing key arrives
+- **THEN** that key's record is replaced and no overflow is counted
+
+#### Scenario: Capacity is reported
+
+- **WHEN** the aggregator is rendered for diagnostics after an overflow
+- **THEN** its size never exceeds the capacity and the overflow count is visible
+
 ### Requirement: Daemon renders Prometheus text exposition
 
 The daemon SHALL render each aggregated record into Prometheus text exposition lines: counters and gauges as `# TYPE`-tagged samples; `DescriptiveStatistics` as a `_mean`/`_stddev`/`_min`/`_max`/`_count` gauge family; histograms as a `# TYPE <name> histogram` with cumulative `_bucket{le="..."}` lines plus `_sum` and `_count`; and state records as a gauge with a `state` label valued `1`.
