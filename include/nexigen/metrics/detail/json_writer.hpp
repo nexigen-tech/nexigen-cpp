@@ -40,14 +40,15 @@ namespace nexigen::metrics::detail {
 ///       allocation-free"; project mandate 10 (JSON).
 using nexigen::core::FixedWriter;
 
-/// @brief Scratch size for one metric batch line — 16 KiB (design D13).
+/// @brief Scratch size for one metric batch line — 64 KiB (design D13).
 ///
-/// A batch can carry every counter, gauge and histogram of one harvest window,
-/// so the metrics budget is larger than the logging/tracing ones. A rendering
-/// that does not fit is a counted, whole-batch loss.
+/// A batch can carry every counter, gauge and histogram of one harvest window.
+/// A complete histogram record carries its 256 edges and 256 counts, so the
+/// budget grew from 16 KiB to 64 KiB. A rendering that does not fit is still a
+/// counted, whole-batch loss.
 ///
 /// @note Spec `metrics/metric-sinks`, scenario "Scratch overflow discards the
 ///       batch and counts it".
-inline constexpr std::size_t json_scratch_capacity = 16384;
+inline constexpr std::size_t json_scratch_capacity = 65536;
 
 } // namespace nexigen::metrics::detail

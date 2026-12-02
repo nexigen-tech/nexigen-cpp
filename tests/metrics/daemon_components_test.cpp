@@ -59,6 +59,35 @@ void test_aggregation_latest_wins() {
     NX_CHECK(aggregator.size() == 3U);
 }
 
+void test_aggregation_capacity() {
+    // A full table rejects the new key, keeps every existing key, and counts
+    // the overflow (spec metrics/metrics-daemon "Aggregation capacity is
+    // explicit").
+    metrics::detail::MetricAggregator aggregator{2};
+    NX_CHECK(aggregator.update(make_counter("LIDR", "a", 1)));
+    NX_CHECK(aggregator.update(make_counter("LIDR", "b", 2)));
+    NX_CHECK(aggregator.size() == 2U);
+    NX_CHECK(!aggregator.update(make_counter("LIDR", "c", 3)));
+    NX_CHECK(aggregator.overflow() == 1U);
+    NX_CHECK(aggregator.size() == 2U);
+
+    NX_CHECK(aggregator.update(make_counter("LIDR", "a", 5)));
+    NX_CHECK(aggregator.overflow() == 1U);
+    NX_CHECK(aggregator.to_string().find("overflow=1") != std::string::npos);
+
+    std::uint64_t a = 0;
+    std::uint64_t b = 0;
+    aggregator.for_each([&](const metrics::MetricFrame& frame) {
+        if (frame.record.identity.metric_name[0] == 'a') {
+            a = frame.record.scalar.counter;
+        } else if (frame.record.identity.metric_name[0] == 'b') {
+            b = frame.record.scalar.counter;
+        }
+    });
+    NX_CHECK(a == 5U);
+    NX_CHECK(b == 2U);
+}
+
 std::string http_request(std::uint16_t port, const char* path, int& status) {
     status = -1;
     const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
@@ -195,6 +224,7 @@ void test_http_front_thread_spec() {
 
 void test_daemon_components() {
     test_aggregation_latest_wins();
+    test_aggregation_capacity();
     test_exposition_and_http();
     test_history_append_and_rotation();
     test_http_front_thread_spec();

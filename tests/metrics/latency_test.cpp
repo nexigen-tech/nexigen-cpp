@@ -171,6 +171,38 @@ void test_latency_report(double st_inc, double mt_inc, double gauge_set, double 
 #endif
 }
 
+void test_latency_expo_wide() {
+    // A wide window forces one coarsening pass, then ResetOnRead restores the
+    // configured resolution: this gates the former up-to-64-step loop.
+    metrics::NullMetricSink sink;
+    metrics::MetricProviderConfig config{};
+    config.collect_interval = std::chrono::nanoseconds{0};
+    metrics::MetricProvider provider{config, sink};
+    const Result<metrics::Meter*> meter = provider.get_meter("bench-wide", "1.0");
+    NX_CHECK(meter.has_value());
+    if (!meter) {
+        return;
+    }
+    const auto wide = (*meter)->create_exponential_histogram<MT, Readable, ResetOnRead>("wide", 20);
+    NX_CHECK(wide.has_value());
+    if (!wide) {
+        return;
+    }
+    constexpr int batches = 21;
+    constexpr int ops = 2'000;
+    const double cycle = median_ns_per_op(
+        [&wide](int n) {
+            for (int i = 0; i < n; ++i) {
+                (*wide)->record(1e-9);
+                (*wide)->record(1e9);
+                static_cast<void>((*wide)->read());
+            }
+        },
+        batches, ops);
+    std::printf("  wide coarsen+reset cycle: %.2f ns\n", cycle);
+    NX_CHECK(cycle <= 100'000.0); // one coarsening pass + a 256-bucket snapshot
+}
+
 void test_latency_strict() {
     metrics::NullMetricSink sink;
     metrics::MetricProviderConfig config{};
@@ -205,6 +237,7 @@ void test_latency_strict() {
 
     test_latency_report(st_inc, mt_inc, gauge_set, gauge_add, stats_record, hist_record,
                         expo_record);
+    test_latency_expo_wide();
 }
 #endif
 

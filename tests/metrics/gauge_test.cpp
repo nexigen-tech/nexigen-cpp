@@ -99,6 +99,21 @@ void test_gauge() {
     (*windowed)->add(3);
     NX_CHECK((*windowed)->read() == 3);
 
+    // Full-range add/sub semantics: two's-complement wrap, no signed overflow.
+    (*int_gauge)->set(std::numeric_limits<std::int64_t>::max());
+    (*int_gauge)->add(1);
+    NX_CHECK((*int_gauge)->read() == std::numeric_limits<std::int64_t>::min());
+    (*int_gauge)->set(0);
+    (*int_gauge)->sub(std::numeric_limits<std::int64_t>::min());
+    NX_CHECK((*int_gauge)->read() == std::numeric_limits<std::int64_t>::min());
+
+    (*sharded)->set(std::numeric_limits<std::int64_t>::max());
+    (*sharded)->add(1);
+    NX_CHECK((*sharded)->read() == std::numeric_limits<std::int64_t>::min());
+    (*sharded)->set(0);
+    (*sharded)->sub(std::numeric_limits<std::int64_t>::min());
+    NX_CHECK((*sharded)->read() == std::numeric_limits<std::int64_t>::min());
+
     // The serialization surface.
     const std::string text = (*int_gauge)->to_string();
     NX_CHECK(!text.empty());

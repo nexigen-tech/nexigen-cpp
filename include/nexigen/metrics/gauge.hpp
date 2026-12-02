@@ -17,6 +17,7 @@
 #pragma once
 
 #include <atomic>
+#include <bit>
 #include <cstdint>
 #include <string>
 #include <type_traits>
@@ -83,9 +84,38 @@ public:
 
     /// @brief Move the stored value by `delta`.
     ///
+    /// For `std::int64_t` the addition is performed on the unsigned bit
+    /// representation, so an out-of-range result wraps in two's complement
+    /// instead of invoking signed overflow.
+    ///
     /// @param delta Signed change applied with plain arithmetic.
     /// @warning Single-writer: call from the instrument's recording thread.
-    void add(ValueType delta) noexcept { cell_ = static_cast<ValueType>(cell_ + delta); }
+    void add(ValueType delta) noexcept {
+        if constexpr (std::is_same_v<ValueType, std::int64_t>) {
+            cell_ = std::bit_cast<std::int64_t>(
+                static_cast<std::uint64_t>(std::bit_cast<std::uint64_t>(cell_)) +
+                static_cast<std::uint64_t>(std::bit_cast<std::uint64_t>(delta)));
+        } else {
+            cell_ = static_cast<ValueType>(cell_ + delta);
+        }
+    }
+
+    /// @brief Move the stored value down by `delta`.
+    ///
+    /// For `std::int64_t` the subtraction is performed on the unsigned bit
+    /// representation, so `sub(INT64_MIN)` is well-defined.
+    ///
+    /// @param delta Signed change subtracted with plain arithmetic.
+    /// @warning Single-writer: call from the instrument's recording thread.
+    void sub(ValueType delta) noexcept {
+        if constexpr (std::is_same_v<ValueType, std::int64_t>) {
+            cell_ = std::bit_cast<std::int64_t>(
+                static_cast<std::uint64_t>(std::bit_cast<std::uint64_t>(cell_)) -
+                static_cast<std::uint64_t>(std::bit_cast<std::uint64_t>(delta)));
+        } else {
+            cell_ = static_cast<ValueType>(cell_ - delta);
+        }
+    }
 
     /// @brief Read the stored value without changing it.
     ///
@@ -219,10 +249,11 @@ public:
 
     /// @brief Move the current value down by a signed delta.
     ///
-    /// @param delta Change subtracted from the current value, applied as
-    ///        `-delta` on the same recording path as `add()`.
+    /// @param delta Change subtracted from the current value, applied through
+    ///        the storage's defined subtract path (two's-complement wrap for
+    ///        `std::int64_t`, so `INT64_MIN` is well-defined).
     /// @note Spec `metrics/counter-gauge`, requirement "Gauge recording surface".
-    void sub(ValueType delta) noexcept { storage_.add(static_cast<ValueType>(-delta)); }
+    void sub(ValueType delta) noexcept { storage_.sub(delta); }
 
     /// @brief Current value, or the window activity under `ResetOnRead`.
     ///

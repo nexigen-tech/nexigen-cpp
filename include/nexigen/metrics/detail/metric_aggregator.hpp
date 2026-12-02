@@ -10,6 +10,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <format>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -36,18 +38,20 @@ public:
     /// @brief Record the latest frame for its key (insert or overwrite).
     ///
     /// Hashes the key, then linear-probes until it finds an empty slot (insert)
-    /// or the matching key (overwrite). A completely full table overwrites the
-    /// frame in the key's home slot rather than dropping the record silently.
+    /// or the matching key (overwrite). A full table rejects the new key and
+    /// counts the overflow instead of replacing another key's latest record.
     ///
     /// @param frame Latest frame for its `(app_id, meter_name, metric_name)` key.
+    /// @return `true` when the key was inserted or updated; `false` when the
+    ///         table is full and the key was not present.
     /// @warning Single-writer: must run only on the drain thread, with no
     ///          concurrent `for_each`.
-    /// @note Spec `metrics/metrics-daemon`, requirement "Daemon aggregates the
-    ///       latest record per metric".
-    void update(const MetricFrame& frame) noexcept {
+    /// @note Spec `metrics/metrics-daemon`, requirement "Aggregation capacity is
+    ///       explicit".
+    bool update(const MetricFrame& frame) noexcept {
         const std::size_t cap = slots_.size();
         if (cap == 0U) {
-            return;
+            return false;
         }
         std::size_t index = home_index(frame);
         for (std::size_t probe = 0; probe < cap; ++probe) {
@@ -56,16 +60,16 @@ public:
                 slot.used = true;
                 slot.frame = frame;
                 ++used_;
-                return;
+                return true;
             }
             if (same_key(slot.frame, frame)) {
                 slot.frame = frame;
-                return;
+                return true;
             }
             index = (index + 1U) % cap;
         }
-        // Table full: overwrite the home slot rather than dropping silently.
-        slots_[home_index(frame)].frame = frame;
+        ++overflow_;
+        return false;
     }
 
     /// @brief Visit each occupied slot in table order.
@@ -88,6 +92,21 @@ public:
     ///
     /// @return Number of distinct keys currently held.
     [[nodiscard]] std::uint32_t size() const noexcept { return used_; }
+
+    /// @brief Count the frames rejected because the table was full.
+    ///
+    /// @return Overflow count since construction.
+    /// @note Spec `metrics/metrics-daemon`, requirement "Aggregation capacity is
+    ///       explicit".
+    [[nodiscard]] std::uint32_t overflow() const noexcept { return overflow_; }
+
+    /// @brief Cold-path diagnostic rendering.
+    ///
+    /// @return Capacity, size and overflow count.
+    [[nodiscard]] std::string to_string() const {
+        return std::format("MetricAggregator(capacity={}, size={}, overflow={})", slots_.size(),
+                           used_, overflow_);
+    }
 
 private:
     /// One open-addressing cell: occupancy flag plus the latest frame.
@@ -141,6 +160,7 @@ private:
 
     std::vector<Slot> slots_;
     std::uint32_t used_{0};
+    std::uint32_t overflow_{0};
 };
 
 } // namespace nexigen::metrics::detail

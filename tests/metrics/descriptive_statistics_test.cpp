@@ -59,6 +59,21 @@ void test_statistics() {
     (*windowed)->record(5.0);
     NX_CHECK((*windowed)->read().count == 1U);
 
+    // Diagnostic JSON is non-consuming (spec metrics/descriptive-statistics
+    // "Instrument JSON does not consume the window").
+    const auto json_windowed =
+        (*meter)->create_statistics<ST, Readable, ResetOnRead>("json_windowed");
+    NX_CHECK(json_windowed.has_value());
+    if (json_windowed) {
+        (*json_windowed)->record(2.0);
+        (*json_windowed)->record(4.0);
+        const nlohmann::json encoded = **json_windowed;
+        NX_CHECK(encoded["statistics"]["count"] == 2U);
+        const metrics::StatisticsSnapshot after_json = (*json_windowed)->read();
+        NX_CHECK(after_json.count == 2U);
+        NX_CHECK((*json_windowed)->read().count == 0U);
+    }
+
     // The Welford core (design D9): the merge matches the single pass.
     metrics::detail::WelfordState whole{};
     metrics::detail::WelfordState part_a{};

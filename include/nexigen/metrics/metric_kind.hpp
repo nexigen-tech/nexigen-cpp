@@ -29,6 +29,14 @@ enum class MetricKind : std::uint8_t {
     State,                 ///< Last-writer-wins named state.
 };
 
+/// @brief Number of `MetricKind` enumerators.
+///
+/// Numeric values are append-only; the registry uses this count to size its
+/// per-kind descriptor table and to reject an out-of-range kind.
+inline constexpr std::size_t metric_kind_count = 6;
+static_assert(metric_kind_count == static_cast<std::size_t>(MetricKind::State) + 1,
+              "metric_kind_count must cover every MetricKind enumerator");
+
 } // namespace nexigen::metrics
 
 // Vocabulary table for core::enum_name/enum_value (change refactor-enum-traits-helper).

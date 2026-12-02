@@ -4,8 +4,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <limits>
 #include <new>
 #include <optional>
+
+#include <array>
 
 #include <nexigen/chrono/time_base_clock.hpp>
 #include <nexigen/chrono/timestamp.hpp>
@@ -16,6 +19,50 @@
 
 namespace nexigen::metrics {
 namespace {
+
+/// @brief Per-kind registry descriptor: object budget and configured capacity.
+///
+/// One row per `MetricKind`, indexed by the enum value, so the object size and
+/// the configuration field can never drift into different orders.
+struct KindInfo {
+    std::size_t object_size{0};
+    std::uint32_t MetricProviderConfig::*capacity{nullptr};
+};
+
+/// @brief The single kind descriptor table, in `MetricKind` enum order.
+constexpr std::array<KindInfo, metric_kind_count> kKindInfo{{
+    {detail::max_counter_size, &MetricProviderConfig::max_counters},
+    {detail::max_gauge_size, &MetricProviderConfig::max_gauges},
+    {detail::max_statistics_size, &MetricProviderConfig::max_statistics},
+    {detail::max_explicit_histogram_size, &MetricProviderConfig::max_explicit_histograms},
+    {detail::max_exponential_histogram_size, &MetricProviderConfig::max_exponential_histograms},
+    {detail::max_state_size, &MetricProviderConfig::max_states},
+}};
+static_assert(kKindInfo.size() == metric_kind_count,
+              "the kind descriptor table must cover every MetricKind");
+
+/// @brief Aligned registry block bytes for the given per-kind capacities.
+///
+/// Shared by `MetricProviderConfig::validate()` and the provider constructor so
+/// the validation and the allocation can never disagree.
+///
+/// @param capacities Per-kind capacities in enum order.
+/// @param record_capacity Total harvest record count.
+/// @param max_meters Meter capacity.
+/// @return Aligned byte count (fits `std::uint64_t` for every accepted config).
+std::uint64_t layout_bytes(const std::array<std::uint32_t, metric_kind_count>& capacities,
+                           std::uint64_t record_capacity, std::uint32_t max_meters) noexcept {
+    std::uint64_t total = 0U;
+    for (std::size_t i = 0; i < metric_kind_count; ++i) {
+        const std::size_t capacity = static_cast<std::size_t>(capacities[i]);
+        total += detail::align_up(capacity * sizeof(detail::SlotMeta));
+        total += detail::align_up(capacity * kKindInfo[i].object_size);
+    }
+    total += detail::align_up(static_cast<std::size_t>(max_meters) * sizeof(Meter*));
+    total += detail::align_up(static_cast<std::size_t>(max_meters) * detail::max_meter_size);
+    total += detail::align_up(static_cast<std::size_t>(record_capacity) * sizeof(MetricRecord));
+    return total;
+}
 
 /// Zero the header of a histogram payload (the bucket arrays are owned by the
 /// instrument's own snapshot, so only the scalar header is reset here).
@@ -36,57 +83,67 @@ void reset_histogram_header(HistogramSnapshot& snapshot) noexcept {
 
 } // namespace
 
-std::size_t MetricProvider::kind_index(MetricKind kind) noexcept {
-    switch (kind) {
-        case MetricKind::Counter:               return 0;
-        case MetricKind::Gauge:                 return 1;
-        case MetricKind::DescriptiveStatistics: return 2;
-        case MetricKind::ExplicitHistogram:     return 3;
-        case MetricKind::ExponentialHistogram:  return 4;
-        case MetricKind::State:                 return 5;
+namespace detail {
+
+std::uint64_t registry_block_bytes(const MetricProviderConfig& config) noexcept {
+    std::array<std::uint32_t, metric_kind_count> capacities{};
+    std::uint64_t records = 0U;
+    for (std::size_t i = 0; i < metric_kind_count; ++i) {
+        capacities[i] = config.*(kKindInfo[i].capacity);
+        records += capacities[i];
     }
-    return 0;
+    return layout_bytes(capacities, records, config.max_meters);
+}
+
+} // namespace detail
+
+std::size_t MetricProvider::kind_index(MetricKind kind) noexcept {
+    return static_cast<std::size_t>(kind);
 }
 
 std::size_t MetricProvider::kind_object_size(MetricKind kind) noexcept {
-    switch (kind) {
-        case MetricKind::Counter:               return detail::max_counter_size;
-        case MetricKind::Gauge:                 return detail::max_gauge_size;
-        case MetricKind::DescriptiveStatistics: return detail::max_statistics_size;
-        case MetricKind::ExplicitHistogram:     return detail::max_explicit_histogram_size;
-        case MetricKind::ExponentialHistogram:  return detail::max_exponential_histogram_size;
-        case MetricKind::State:                 return detail::max_state_size;
+    const std::size_t index = static_cast<std::size_t>(kind);
+    return index < metric_kind_count ? kKindInfo[index].object_size : 0U;
+}
+
+bool MetricProvider::compute_layout(const MetricProviderConfig& config,
+                                    std::array<std::uint32_t, metric_kind_count>& capacities,
+                                    std::size_t& total, std::uint32_t& record_capacity) noexcept {
+    std::uint64_t record_total = 0U;
+    for (std::size_t i = 0; i < metric_kind_count; ++i) {
+        capacities[i] = config.*(kKindInfo[i].capacity);
+        record_total += capacities[i];
     }
-    return 0;
+    if (record_total > std::numeric_limits<std::uint32_t>::max()) {
+        return false;
+    }
+    record_capacity = static_cast<std::uint32_t>(record_total);
+    const std::uint64_t bytes = layout_bytes(capacities, record_total, config.max_meters);
+    if (bytes > detail::max_registry_block_bytes ||
+        bytes > std::numeric_limits<std::size_t>::max()) {
+        return false;
+    }
+    total = static_cast<std::size_t>(bytes);
+    return true;
 }
 
 MetricProvider::MetricProvider(const MetricProviderConfig& config,
                                core::SinkBinding<MetricBatchSnapshot> binding,
                                core::DiagnosticBinding diagnostics)
     : config_(config), binding_(binding), diagnostics_(diagnostics) {
-    const std::uint32_t capacities[kind_count] = {config_.max_counters,
-                                                  config_.max_gauges,
-                                                  config_.max_states,
-                                                  config_.max_statistics,
-                                                  config_.max_explicit_histograms,
-                                                  config_.max_exponential_histograms};
-
-    // One aligned block: slot tables, object arenas, meter table, meter arena
-    // and the harvest buffer.
+    const core::Status config_status = config_.validate();
+    if (!config_status) {
+        startup_error_.store(config_status.error(), std::memory_order_relaxed);
+        return;
+    }
+    std::array<std::uint32_t, metric_kind_count> capacities{};
     std::size_t total = 0;
-    for (std::size_t i = 0; i < kind_count; ++i) {
-        total += detail::align_up(static_cast<std::size_t>(capacities[i]) * sizeof(SlotMeta));
-        total += detail::align_up(static_cast<std::size_t>(capacities[i]) *
-                                  kind_object_size(static_cast<MetricKind>(i)));
+    std::uint32_t record_capacity = 0;
+    if (!compute_layout(config_, capacities, total, record_capacity)) {
+        startup_error_.store(core::ErrorCode::InvalidArgument, std::memory_order_relaxed);
+        return;
     }
-    total += detail::align_up(static_cast<std::size_t>(config_.max_meters) * sizeof(Meter*));
-    total +=
-        detail::align_up(static_cast<std::size_t>(config_.max_meters) * detail::max_meter_size);
-    record_capacity_ = 0;
-    for (const std::uint32_t capacity : capacities) {
-        record_capacity_ += capacity;
-    }
-    total += detail::align_up(static_cast<std::size_t>(record_capacity_) * sizeof(MetricRecord));
+    record_capacity_ = record_capacity;
 
     block_ = static_cast<std::byte*>(
         ::operator new(total, std::align_val_t{detail::instrument_alignment}));
@@ -194,6 +251,9 @@ core::Result<Meter*> MetricProvider::get_meter(std::string_view name, std::strin
     if (!alive_.load(std::memory_order_acquire)) {
         return std::unexpected(core::ErrorCode::NotInitialized);
     }
+    if (block_ == nullptr) {
+        return std::unexpected(core::ErrorCode::NotInitialized);
+    }
     MetricIdentity identity{};
     if (!detail::copy_name(identity.meter_name, name)) {
         return std::unexpected(core::ErrorCode::InvalidArgument);
@@ -210,7 +270,7 @@ core::Result<Meter*> MetricProvider::get_meter(std::string_view name, std::strin
     // fully constructed one, and two racing creators consume exactly one
     // arena region. Cold path only; instrument hot paths never touch this
     // mutex.
-    std::lock_guard<std::mutex> lock(harvest_mutex_);
+    std::lock_guard<std::mutex> lock(registry_mutex_);
 
     // Idempotent lookup: the same name+version returns the same handle; the
     // same name with a different version is a conflict.
@@ -259,6 +319,9 @@ core::Status MetricProvider::reserve_slot(MetricKind kind, std::size_t object_si
                                           void (*destroy)(void*) noexcept, void*& object_out,
                                           SlotMeta*& meta_out) {
     if (!alive_.load(std::memory_order_acquire)) {
+        return std::unexpected(core::ErrorCode::NotInitialized);
+    }
+    if (block_ == nullptr) {
         return std::unexpected(core::ErrorCode::NotInitialized);
     }
     // An instrument name is unique inside its meter (across kinds too).
@@ -319,20 +382,31 @@ bool MetricProvider::has_duplicate(const MetricIdentity& meter_identity,
 }
 
 core::Status MetricProvider::collect_now() noexcept {
+    // Collections serialize on the delivery mutex, so one record buffer is not
+    // refilled while a batch is being delivered. The registry mutex is held only
+    // for the snapshot, so creation never waits for sink I/O.
+    std::lock_guard<std::mutex> delivery(delivery_mutex_);
+    MetricBatchSnapshot batch{};
     core::Status status{};
     {
-        std::lock_guard<std::mutex> lock(harvest_mutex_);
-        status = collect_locked();
+        std::lock_guard<std::mutex> registry(registry_mutex_);
+        status = snapshot_locked(batch);
+    }
+    if (status && binding_.on_event != nullptr) {
+        status = binding_.on_event(binding_.self, batch);
     }
     update_harvest_status(status);
     return status;
 }
 
-core::Status MetricProvider::collect_locked() noexcept {
+core::Status MetricProvider::snapshot_locked(MetricBatchSnapshot& batch) noexcept {
     if (sealed_.load(std::memory_order_acquire)) {
         return std::unexpected(core::ErrorCode::NotInitialized);
     }
     if (!alive_.load(std::memory_order_acquire)) {
+        return std::unexpected(core::ErrorCode::NotInitialized);
+    }
+    if (block_ == nullptr) {
         return std::unexpected(core::ErrorCode::NotInitialized);
     }
     std::uint32_t count = 0;
@@ -365,7 +439,6 @@ core::Status MetricProvider::collect_locked() noexcept {
         stamp = *now;
     }
 
-    MetricBatchSnapshot batch{};
     batch.stamp = stamp;
     const std::optional<std::int64_t> utc =
         chrono::TimeBaseClock::utc_from_canonical(static_cast<std::int64_t>(stamp.nanoseconds()));
@@ -376,11 +449,7 @@ core::Status MetricProvider::collect_locked() noexcept {
     batch.records = records_;
     batch.record_count = count;
     batch.record_capacity = record_capacity_;
-
-    if (binding_.on_event == nullptr) {
-        return {};
-    }
-    return binding_.on_event(binding_.self, batch);
+    return {};
 }
 
 void MetricProvider::emit_started() noexcept {

@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <format>
+#include <limits>
 #include <string>
 
 #include <nexigen/chrono/boot_identity.hpp>
@@ -47,6 +48,7 @@ std::string HistogramSnapshot::to_string() const {
     return "HistogramSnapshot(count=" + std::to_string(count) + ", sum=" + std::to_string(sum) +
            ", min=" + std::to_string(min) + ", max=" + std::to_string(max) +
            ", zeros=" + std::to_string(zero_count) + ", scale=" + std::to_string(effective_scale) +
+           ", configured_scale=" + std::to_string(configured_scale) +
            ", p50=" + std::to_string(p50) + ", p90=" + std::to_string(p90) +
            ", p99=" + std::to_string(p99) + ", p999=" + std::to_string(p999) +
            ", buckets=" + std::to_string(bucket_count) + ")";
@@ -200,6 +202,7 @@ void to_json(nlohmann::json& j, const HistogramSnapshot& snapshot) {
         {"ignored_samples", snapshot.ignored_samples},
         {"zero_count", snapshot.zero_count},
         {"effective_scale", snapshot.effective_scale},
+        {"configured_scale", snapshot.configured_scale},
         {"p50", snapshot.p50},
         {"p90", snapshot.p90},
         {"p99", snapshot.p99},
@@ -227,6 +230,10 @@ void read_histogram_scale(const nlohmann::json& j, HistogramSnapshot& out) noexc
     const auto scale_it = j.find("effective_scale");
     if (scale_it != j.end() && scale_it->is_number_integer()) {
         out.effective_scale = scale_it->get<std::int32_t>();
+    }
+    const auto configured_it = j.find("configured_scale");
+    if (configured_it != j.end() && configured_it->is_number_integer()) {
+        out.configured_scale = configured_it->get<std::int32_t>();
     }
 }
 
@@ -441,6 +448,26 @@ std::string nexigen::metrics::MetricProviderConfig::to_string() const {
 }
 
 namespace nexigen::metrics {
+
+core::Status MetricProviderConfig::validate() const noexcept {
+    const std::uint32_t capacities[metric_kind_count] = {
+        max_counters, max_gauges, max_statistics, max_explicit_histograms,
+        max_exponential_histograms, max_states};
+    std::uint64_t total = 0U;
+    for (const std::uint32_t capacity : capacities) {
+        if (capacity > max_instruments_per_kind) {
+            return std::unexpected(core::ErrorCode::InvalidArgument);
+        }
+        total += capacity;
+    }
+    if (total > std::numeric_limits<std::uint32_t>::max()) {
+        return std::unexpected(core::ErrorCode::InvalidArgument);
+    }
+    if (detail::registry_block_bytes(*this) > detail::max_registry_block_bytes) {
+        return std::unexpected(core::ErrorCode::InvalidArgument);
+    }
+    return {};
+}
 
 std::string to_string(const MetricProviderConfig& config) {
     return config.to_string();

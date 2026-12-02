@@ -34,6 +34,7 @@ struct HistogramSnapshot {
     std::uint64_t ignored_samples{0}; ///< Rejected (non-finite / negative) inputs.
     std::uint64_t zero_count{0};      ///< Zero samples (rank below every bucket).
     std::int32_t effective_scale{0};  ///< Scale in force (may be coarser than configured).
+    std::int32_t configured_scale{0}; ///< Scale requested at creation (0 for explicit histograms).
     double p50{0.0};                  ///< Median estimate from the bucket table.
     double p90{0.0};                  ///< 90th percentile estimate.
     double p99{0.0};                  ///< 99th percentile estimate.

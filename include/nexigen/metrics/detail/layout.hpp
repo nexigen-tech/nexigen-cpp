@@ -8,6 +8,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 
 namespace nexigen::metrics::detail {
 
@@ -28,7 +29,17 @@ inline constexpr std::size_t max_explicit_histogram_size = 49152;
 inline constexpr std::size_t max_exponential_histogram_size = 147456;
 
 /// @brief Worst-case byte size of one `Meter` object.
-inline constexpr std::size_t max_meter_size = 256;
+///
+/// `sizeof(Meter)` is 264 bytes today (identity + provider pointer); the bound
+/// is the 64-byte-aligned stride the meter arena reserves, so a `Meter` fits
+/// exactly one slot.
+inline constexpr std::size_t max_meter_size = 320;
+
+/// @brief Largest registry block the provider will allocate (1 GiB).
+///
+/// A configuration whose computed block exceeds this is rejected before
+/// `operator new`, so a bad capacity cannot provoke a multi-gigabyte request.
+inline constexpr std::uint64_t max_registry_block_bytes = 1ULL << 30U;
 
 /// @brief Round a byte count up to the instrument alignment.
 ///

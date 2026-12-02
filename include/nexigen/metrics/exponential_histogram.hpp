@@ -23,6 +23,7 @@
 // Scale 0..20 is supported; the configured scale is the finest resolution.
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <bit>
@@ -384,25 +385,45 @@ struct alignas(64) ExponentialBank {
                                               std::memory_order_relaxed)) {}
     }
 
-    /// @brief Halve the resolution: buckets collapse pairwise, the window widens.
+    /// @brief Coarsen the window by the number of steps needed in one pass.
     ///
-    /// Re-anchors `base_index` to the new coarser window and sums each pair of
-    /// adjacent buckets into one. Buckets that fall outside the new window fold
-    /// into its edge buckets, so the bucket totals still equal the sample count.
+    /// Computes how many halvings are required for the existing buckets and the
+    /// out-of-window index to fit one 256-bucket window, rebases every bucket
+    /// directly to that coarser scale in a single pass, and folds anything that
+    /// still falls outside into the edge buckets. One 2 KiB scratch array is
+    /// used for the pass; there is no per-step convergence loop.
     ///
     /// @param lowest_index Lowest bucket index that must remain representable
     ///        after coarsening.
     /// @note Spec `metrics/exponential-histogram`, requirement "Bounded bucket
     ///       storage and coarsening".
-    /// @note Scales down to 0; `apply_to_bank` folds into an edge bucket instead
-    ///       of coarsening further.
     void coarsen(std::int64_t lowest_index) noexcept {
         const std::int32_t scale = effective_scale.load(std::memory_order_relaxed);
+        if (scale <= 0) {
+            return;
+        }
         const std::int64_t base = base_index.load(std::memory_order_relaxed);
+        std::int32_t steps = 1;
+        if (base != unanchored_index) {
+            const std::int64_t low = (base < lowest_index) ? base : lowest_index;
+            const std::int64_t window_high =
+                base + static_cast<std::int64_t>(max_exponential_buckets - 1);
+            const std::int64_t high = (window_high > lowest_index) ? window_high : lowest_index;
+            for (; steps < scale; ++steps) {
+                const std::int64_t new_low =
+                    floor_div_pow2(low, static_cast<std::uint32_t>(steps));
+                const std::int64_t new_high =
+                    floor_div_pow2(high, static_cast<std::uint32_t>(steps));
+                if (new_high - new_low < static_cast<std::int64_t>(max_exponential_buckets)) {
+                    break;
+                }
+            }
+        }
         const std::int64_t anchor = (base == unanchored_index)
                                         ? lowest_index
                                         : ((base < lowest_index) ? base : lowest_index);
-        const std::int64_t new_base = floor_div_pow2(anchor, 1U);
+        const std::int64_t new_base =
+            floor_div_pow2(anchor, static_cast<std::uint32_t>(steps));
         std::uint64_t collapsed[max_exponential_buckets]{};
         if (base != unanchored_index) {
             for (std::size_t j = 0; j < max_exponential_buckets; ++j) {
@@ -411,7 +432,8 @@ struct alignas(64) ExponentialBank {
                     continue;
                 }
                 const std::int64_t index = base + static_cast<std::int64_t>(j);
-                const std::int64_t new_index = floor_div_pow2(index, 1U);
+                const std::int64_t new_index =
+                    floor_div_pow2(index, static_cast<std::uint32_t>(steps));
                 const std::int64_t position = new_index - new_base;
                 // Loss-free collapse: buckets falling outside the new window
                 // fold into the edge buckets (spec "coarsen without losing
@@ -430,7 +452,7 @@ struct alignas(64) ExponentialBank {
             buckets[j].store(collapsed[j], std::memory_order_relaxed);
         }
         base_index.store(new_base, std::memory_order_relaxed);
-        effective_scale.store(scale - 1, std::memory_order_relaxed);
+        effective_scale.store(scale - steps, std::memory_order_relaxed);
     }
 };
 
@@ -689,6 +711,7 @@ public:
             const detail::ExponentialBank::View cell_view = cell_.load_view();
             if (Reset == ResetPolicy::ResetOnRead) {
                 cell_.clear();
+                cell_.effective_scale.store(scale_, std::memory_order_relaxed);
             }
             detail::ExponentialBank::merge_view(cell_view, merged, merged_scale);
         } else {
@@ -711,6 +734,7 @@ public:
         snapshot.count = merged.total + zeros;
         snapshot.sum = merged.sum;
         snapshot.effective_scale = merged_scale;
+        snapshot.configured_scale = scale_;
 
         bool have_value = false;
         if (!merged.empty) {
@@ -837,31 +861,41 @@ private:
     /// @note Spec `metrics/exponential-histogram`, requirement "Bounded bucket
     ///       storage and coarsening".
     void apply_to_bank(detail::ExponentialBank& bank, double value) const noexcept {
-        for (int guard = 0; guard < 64; ++guard) {
-            const std::int32_t scale = bank.effective_scale.load(std::memory_order_relaxed);
-            const std::int64_t base = bank.base_index.load(std::memory_order_relaxed);
-            const std::int64_t index = detail::exponential_index(value, scale);
-            if (base == detail::unanchored_index) {
-                bank.base_index.store(index, std::memory_order_relaxed);
-                bank.apply(value, 0U);
-                return;
-            }
-            const std::int64_t position = index - base;
-            if (position >= 0 &&
-                position < static_cast<std::int64_t>(detail::max_exponential_buckets)) {
-                bank.apply(value, static_cast<std::size_t>(position));
-                return;
-            }
-            if (scale <= 0) {
-                // Cannot coarsen any further: fold into the nearest edge so the
-                // sample still counts (bucket totals stay exact).
-                const std::size_t edge =
-                    (position < 0) ? 0U : (detail::max_exponential_buckets - 1U);
-                bank.apply(value, edge);
-                return;
-            }
-            bank.coarsen(index);
+        const std::int32_t scale = bank.effective_scale.load(std::memory_order_relaxed);
+        const std::int64_t base = bank.base_index.load(std::memory_order_relaxed);
+        const std::int64_t index = detail::exponential_index(value, scale);
+        if (base == detail::unanchored_index) {
+            bank.base_index.store(index, std::memory_order_relaxed);
+            bank.apply(value, 0U);
+            return;
         }
+        const std::int64_t position = index - base;
+        if (position >= 0 && position < static_cast<std::int64_t>(detail::max_exponential_buckets)) {
+            bank.apply(value, static_cast<std::size_t>(position));
+            return;
+        }
+        if (scale <= 0) {
+            // Cannot coarsen any further: fold into the nearest edge so the
+            // sample still counts (bucket totals stay exact).
+            const std::size_t edge =
+                (position < 0) ? 0U : (detail::max_exponential_buckets - 1U);
+            bank.apply(value, edge);
+            return;
+        }
+        // One computed coarsening pass, then retry once at the new window.
+        bank.coarsen(index);
+        const std::int32_t new_scale = bank.effective_scale.load(std::memory_order_relaxed);
+        const std::int64_t new_base = bank.base_index.load(std::memory_order_relaxed);
+        const std::int64_t new_index = detail::exponential_index(value, new_scale);
+        const std::int64_t new_position = new_index - new_base;
+        if (new_position >= 0 &&
+            new_position < static_cast<std::int64_t>(detail::max_exponential_buckets)) {
+            bank.apply(value, static_cast<std::size_t>(new_position));
+            return;
+        }
+        const std::size_t edge =
+            (new_position < 0) ? 0U : (detail::max_exponential_buckets - 1U);
+        bank.apply(value, edge);
     }
 
     /// @brief Lowest bucket index in play, expressed at the merged scale.
@@ -954,6 +988,8 @@ private:
                     // Safe to clear: post-exchange producers write the other
                     // bank, and the stable check proved no straggler is live.
                     slot.bank[bank_index].clear();
+                    slot.bank[bank_index].effective_scale.store(scale_,
+                                                                std::memory_order_relaxed);
                 }
                 detail::ExponentialBank::merge_view(view, merged, merged_scale);
                 return;

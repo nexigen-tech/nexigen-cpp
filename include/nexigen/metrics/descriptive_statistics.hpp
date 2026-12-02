@@ -339,7 +339,15 @@ public:
     /// @note Spec `metrics/descriptive-statistics`, requirement "Statistics
     ///       serialization contract".
     friend void to_json(nlohmann::json& j, const DescriptiveStatistics& statistics) {
-        const StatisticsSnapshot snapshot = statistics.read();
+        StatisticsSnapshot snapshot{};
+        const detail::WelfordState state = statistics.observe_state();
+        snapshot.ignored_samples = statistics.ignored_.load(std::memory_order_relaxed);
+        snapshot.dropped_samples = statistics.dropped_.load(std::memory_order_relaxed);
+        snapshot.count = state.count;
+        snapshot.min = state.min;
+        snapshot.max = state.max;
+        snapshot.mean = state.mean;
+        snapshot.stddev = detail::population_std(state);
         j = detail::classification_json(
             DescriptiveStatistics::kind, DescriptiveStatistics::concurrency,
             DescriptiveStatistics::access, DescriptiveStatistics::reset);

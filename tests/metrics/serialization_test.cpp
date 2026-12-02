@@ -339,14 +339,20 @@ void test_sink_kind_matrix() {
         NX_CHECK(sink.on_event(null_batch).has_value());
         NX_CHECK(sink.on_event(make_batch(records, 0)).has_value());
 
-        metrics::MetricRecord many[120]{};
+        metrics::MetricRecord many[300]{};
+        const auto fill_name = [](char (&field)[metrics::max_name_length + 1U]) {
+            std::memset(field, 'a', sizeof(field) - 1U);
+            field[sizeof(field) - 1U] = '\0';
+        };
         for (auto& record : many) {
             record.kind = metrics::MetricKind::Counter;
-            std::memset(record.identity.meter_name, 'a', sizeof(record.identity.meter_name) - 1U);
-            record.identity.meter_name[sizeof(record.identity.meter_name) - 1U] = '\0';
+            fill_name(record.identity.meter_name);
+            fill_name(record.identity.meter_version);
+            fill_name(record.identity.metric_name);
+            fill_name(record.identity.unit);
             record.scalar.counter = 1;
         }
-        const Status overflow = sink.on_event(make_batch(many, 120));
+        const Status overflow = sink.on_event(make_batch(many, 300));
         NX_CHECK(!overflow.has_value());
         NX_CHECK(overflow.error() == ErrorCode::BufferFull);
     }

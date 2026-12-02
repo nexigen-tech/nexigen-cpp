@@ -13,6 +13,7 @@
 // never preempt the real-time threads.
 #pragma once
 
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -33,6 +34,7 @@
 #include <nexigen/metrics/concepts/metric_sink_concept.hpp>
 #include <nexigen/metrics/detail/instrument_helpers.hpp>
 #include <nexigen/metrics/detail/layout.hpp>
+#include <nexigen/metrics/detail/registry_slot.hpp>
 #include <nexigen/metrics/meter.hpp>
 #include <nexigen/metrics/metric_provider_config.hpp>
 #include <nexigen/core/sink_binding.hpp>
@@ -275,30 +277,7 @@ private:
                    core::DiagnosticBinding diagnostics);
 
     /// @brief One registry slot: identity, classification and harvest hooks.
-    ///
-    /// `object` points into the kind's arena; `harvest` and `destroy` are the
-    /// type-erased operations the provider needs without RTTI. `occupied` marks
-    /// a live slot.
-    struct SlotMeta {
-        /// @brief Identity (meter/metric name, version, unit).
-        MetricIdentity identity{};
-        /// @brief Instrument kind selecting arena and harvest semantics.
-        MetricKind kind{MetricKind::Counter};
-        /// @brief Concurrency policy reported in the harvested record.
-        ConcurrencyPolicy concurrency{ConcurrencyPolicy::SingleThreaded};
-        /// @brief Access policy reported in the harvested record.
-        AccessPolicy access{AccessPolicy::Readable};
-        /// @brief Reset policy reported in the harvested record.
-        ResetPolicy reset{ResetPolicy::Cumulative};
-        /// @brief Instrument object inside the kind's arena.
-        void* object{nullptr};
-        /// @brief Type-erased harvest hook writing a `MetricRecord`.
-        void (*harvest)(void*, MetricRecord&) noexcept {nullptr};
-        /// @brief Type-erased destructor run at provider shutdown.
-        void (*destroy)(void*) noexcept {nullptr};
-        /// @brief True while this slot names a live instrument.
-        bool occupied{false};
-    };
+    using SlotMeta = detail::SlotMeta;
 
     /// @brief One instrument kind: its slot table and its object arena.
     ///
@@ -319,7 +298,7 @@ private:
     };
 
     /// @brief Number of instrument kinds in `pools_`.
-    static constexpr std::size_t kind_count = 6;
+    static constexpr std::size_t kind_count = metric_kind_count;
 
     /// @brief Reserve a registry slot for a new instrument.
     ///
@@ -378,6 +357,23 @@ private:
     /// @return Size in bytes of the concrete instrument type.
     static std::size_t kind_object_size(MetricKind kind) noexcept;
 
+    /// @brief Compute the registry block layout from the configuration.
+    ///
+    /// Reads the per-kind capacities through the descriptor table, checks every
+    /// addition against `detail::max_registry_block_bytes`, and fills the
+    /// capacities, block size and record count. Returns `false` when the
+    /// configuration would overflow or exceed the documented ceiling.
+    ///
+    /// @param config Validated configuration.
+    /// @param capacities Receives the per-kind capacities in enum order.
+    /// @param total Receives the aligned block size.
+    /// @param record_capacity Receives the harvest record count.
+    /// @return `true` when the layout fits the block ceiling.
+    [[nodiscard]] static bool
+    compute_layout(const MetricProviderConfig& config,
+                   std::array<std::uint32_t, metric_kind_count>& capacities, std::size_t& total,
+                   std::uint32_t& record_capacity) noexcept;
+
     /// @brief Configuration copied at construction.
     MetricProviderConfig config_{};
     /// @brief Type-erased sink callbacks bound at construction.
@@ -416,8 +412,13 @@ private:
         void run(std::stop_token stop) noexcept { self->harvest_loop(stop); }
     };
 
-    /// @brief Serializes registry publication with harvesting and collection.
-    std::mutex harvest_mutex_{};
+    /// @brief Serializes registry publication and the record snapshot.
+    std::mutex registry_mutex_{};
+    /// @brief Serializes collection and sink delivery.
+    ///
+    /// Taken before `registry_mutex_` (lock order: delivery -> registry), so a
+    /// blocking sink delays collection but never meter/instrument creation.
+    std::mutex delivery_mutex_{};
     /// @brief Serializes condition-variable waits and explicit wakes.
     std::mutex wake_mutex_{};
     /// @brief Wakes the harvester early on shutdown or explicit collection.
@@ -452,10 +453,14 @@ private:
     /// @param status Result of the collection and sink delivery.
     void update_harvest_status(core::Status status) noexcept;
 
-    /// @brief Collection body executed under the harvest mutex.
+    /// @brief Snapshot body executed under the registry mutex.
     ///
-    /// @return The same status `collect_now()` returns.
-    [[nodiscard]] core::Status collect_locked() noexcept;
+    /// Fills `batch` with the current records; the caller delivers it after
+    /// releasing the registry mutex.
+    ///
+    /// @param batch Batch to fill with records, stamp, UTC and count.
+    /// @return `Ok`, or `NotInitialized` when the provider is sealed or invalid.
+    [[nodiscard]] core::Status snapshot_locked(MetricBatchSnapshot& batch) noexcept;
     /// @brief First startup error, published through `startup_status()`.
     std::atomic<core::ErrorCode> startup_error_{core::ErrorCode::Ok};
     /// @brief Harvest worker; declared LAST so it joins before the registry dies.
@@ -481,9 +486,9 @@ core::Result<Instrument*>
 Meter::create_instrument(MetricKind kind, std::string_view name, std::string_view unit,
                          ConcurrencyPolicy concurrency, AccessPolicy access, ResetPolicy reset,
                          Construct&& construct) {
-    // Publish the slot under the harvest lock (design D11): construction and
+    // Publish the slot under the registry lock (design D11): construction and
     // occupancy happen-before the background harvester can observe them.
-    std::lock_guard<std::mutex> lock(provider_->harvest_mutex_);
+    std::lock_guard<std::mutex> lock(provider_->registry_mutex_);
     MetricIdentity identity{};
     detail::copy_meter_identity(identity, identity_);
     if (!detail::copy_name(identity.metric_name, name)) {

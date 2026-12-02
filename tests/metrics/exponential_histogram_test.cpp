@@ -137,7 +137,13 @@ void test_exponential_histogram_snapshot(
     NX_CHECK(std::abs(snapshot.sum - 7.0) < 1e-12);
     NX_CHECK(snapshot.min == 0.0);
     NX_CHECK(snapshot.max == 4.0);
-    NX_CHECK(snapshot.effective_scale <= scale);
+    // 1, 2, and 4 span two octaves and therefore exceed the 256-bucket bank,
+    // so this snapshot coarsens: the effective scale drops below the configured
+    // scale (spec "Coarsening keeps the configured scale visible").
+    NX_CHECK(snapshot.effective_scale < scale);
+    NX_CHECK(snapshot.configured_scale == scale);
+    NX_CHECK(snapshot.effective_scale <= snapshot.configured_scale);
+    NX_CHECK(snapshot.to_string().find("configured_scale") != std::string::npos);
     NX_CHECK(snapshot.p50 <= snapshot.p90);
     NX_CHECK(snapshot.p90 <= snapshot.p99);
     NX_CHECK(snapshot.p99 <= snapshot.p999);
@@ -162,6 +168,7 @@ void test_exponential_histogram_wide(const Result<metrics::Meter*>& meter) {
         const metrics::HistogramSnapshot wide_snapshot = (*wide)->read();
         NX_CHECK(wide_snapshot.count == 5U);
         NX_CHECK(wide_snapshot.effective_scale < 20);
+        NX_CHECK(wide_snapshot.configured_scale == 20);
         std::uint64_t wide_total = 0;
         for (std::uint32_t i = 0; i < wide_snapshot.bucket_count; ++i) {
             wide_total += wide_snapshot.buckets_count[i];
@@ -206,6 +213,53 @@ void test_exponential_histogram_serialization(
     NX_CHECK(!text.empty());
     NX_CHECK(metrics::to_string(**histogram) == text);
     NX_CHECK(std::format("{}", **histogram) == text);
+
+    const metrics::HistogramSnapshot snapshot = (*histogram)->read();
+    // A cumulative histogram persists across reads: this is the same instrument
+    // that `test_exponential_histogram_snapshot` recorded 1, 2, 4 and a zero
+    // into, so the second observation still reports them (spec "Cumulative
+    // buckets persist").
+    NX_CHECK(snapshot.count == 4U);
+    NX_CHECK(snapshot.zero_count == 1U);
+    NX_CHECK(snapshot.ignored_samples == 2U);
+    const std::string snapshot_text = snapshot.to_string();
+    NX_CHECK(snapshot_text.find("configured_scale") != std::string::npos);
+    const nlohmann::json encoded = snapshot;
+    metrics::HistogramSnapshot back{};
+    metrics::from_json(encoded, back);
+    NX_CHECK(back.configured_scale == snapshot.configured_scale);
+    NX_CHECK(back.effective_scale == snapshot.effective_scale);
+    NX_CHECK(back.count == snapshot.count);
+}
+
+void test_exponential_histogram_reset_scale(const Result<metrics::Meter*>& meter) {
+    // ResetOnRead consumes the window and restores the configured resolution,
+    // with bucket totals still exact over repeated wide windows (spec
+    // metrics/exponential-histogram "Reset restores the configured resolution").
+    const auto reset =
+        (*meter)->create_exponential_histogram<ST, Readable, ResetOnRead>("reset_scale", 20);
+    NX_CHECK(reset.has_value());
+    if (!reset) {
+        return;
+    }
+    for (int round = 0; round < 4; ++round) {
+        (*reset)->record(1e-9);
+        (*reset)->record(1e9);
+        const metrics::HistogramSnapshot snapshot = (*reset)->read();
+        NX_CHECK(snapshot.count == 2U);
+        NX_CHECK(snapshot.configured_scale == 20);
+        NX_CHECK(snapshot.effective_scale < 20);
+        std::uint64_t total = snapshot.zero_count;
+        for (std::uint32_t i = 0; i < snapshot.bucket_count; ++i) {
+            total += snapshot.buckets_count[i];
+        }
+        NX_CHECK(total == snapshot.count);
+
+        const metrics::HistogramSnapshot empty = (*reset)->read();
+        NX_CHECK(empty.count == 0U);
+        NX_CHECK(empty.configured_scale == 20);
+        NX_CHECK(empty.effective_scale == 20);
+    }
 }
 
 // --- exponential histogram (spec metrics/exponential-histogram).
@@ -223,6 +277,20 @@ void test_exponential_histogram() {
     constexpr std::int32_t scale = 10;
     test_exponential_histogram_exact_powers(scale);
 
+    // A single sample never coarsens, so a fresh snapshot reports the
+    // configured scale as the effective scale (spec "Valid scale is accepted
+    // and reported").
+    const auto single =
+        (*meter)->create_exponential_histogram<ST, Readable, Cumulative>("single", scale);
+    NX_CHECK(single.has_value());
+    if (single) {
+        (*single)->record(1.0);
+        const metrics::HistogramSnapshot single_snapshot = (*single)->read();
+        NX_CHECK(single_snapshot.count == 1U);
+        NX_CHECK(single_snapshot.configured_scale == scale);
+        NX_CHECK(single_snapshot.effective_scale == scale);
+    }
+
     const auto histogram =
         (*meter)->create_exponential_histogram<ST, Readable, Cumulative>("latency", scale);
     test_exponential_histogram_created(histogram);
@@ -238,6 +306,8 @@ void test_exponential_histogram() {
     test_exponential_histogram_invalid_scale(meter);
 
     test_exponential_histogram_serialization(histogram);
+
+    test_exponential_histogram_reset_scale(meter);
 }
 
 // --- Composite member-injection construction (design D3): a composite owns

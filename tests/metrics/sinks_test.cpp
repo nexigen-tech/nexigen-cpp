@@ -250,10 +250,216 @@ void test_sinks_json_file(const char* path) {
 
 // --- JSON-lines file sink (spec metrics/metric-sinks; task 11.2) plus the
 // composite diagnostics surface (task 11.3).
+void test_sinks_json_full_schema() {
+    // Every record kind carries the complete payload (spec metrics/metric-sinks
+    // "JSON-file records carry the complete metric payload").
+    char path[] = "/tmp/nexigen_metrics_sink_full_XXXXXX";
+    const int made = ::mkstemp(path);
+    NX_CHECK(made >= 0);
+    ::close(made);
+
+    {
+        metrics::JsonFileMetricSinkConfig config{std::string(path), "", false};
+        metrics::JsonFileMetricSink sink{config};
+        metrics::MetricRecord records[6]{};
+        std::snprintf(records[0].identity.metric_name, sizeof(records[0].identity.metric_name),
+                      "counter");
+        records[0].kind = metrics::MetricKind::Counter;
+        records[0].concurrency = MT;
+        records[0].scalar.counter = 7;
+
+        std::snprintf(records[1].identity.metric_name, sizeof(records[1].identity.metric_name),
+                      "stats");
+        records[1].kind = metrics::MetricKind::DescriptiveStatistics;
+        records[1].concurrency = ST;
+        records[1].statistics.count = 3;
+        records[1].statistics.min = 1.0;
+        records[1].statistics.max = 5.0;
+        records[1].statistics.mean = 3.0;
+        records[1].statistics.stddev = 1.5;
+        records[1].statistics.ignored_samples = 2;
+        records[1].statistics.dropped_samples = 1;
+
+        std::snprintf(records[2].identity.metric_name, sizeof(records[2].identity.metric_name),
+                      "histogram");
+        records[2].kind = metrics::MetricKind::ExplicitHistogram;
+        records[2].concurrency = MT;
+        records[2].histogram.count = 9;
+        records[2].histogram.sum = 42.5;
+        records[2].histogram.min = 1.0;
+        records[2].histogram.max = 9.0;
+        records[2].histogram.p50 = 3.0;
+        records[2].histogram.p90 = 5.0;
+        records[2].histogram.p99 = 7.0;
+        records[2].histogram.p999 = 8.0;
+        records[2].histogram.configured_scale = 10;
+        records[2].histogram.effective_scale = 7;
+        records[2].histogram.ignored_samples = 3;
+        records[2].histogram.zero_count = 1;
+        records[2].histogram.bucket_count = 2;
+        records[2].histogram.buckets_lower[0] = 0.0;
+        records[2].histogram.buckets_lower[1] = 1.0;
+        records[2].histogram.buckets_count[0] = 4;
+        records[2].histogram.buckets_count[1] = 5;
+
+        std::snprintf(records[3].identity.metric_name, sizeof(records[3].identity.metric_name),
+                      "state");
+        records[3].kind = metrics::MetricKind::State;
+        records[3].concurrency = ST;
+        std::snprintf(records[3].state.value, sizeof(records[3].state.value), "running");
+
+        std::snprintf(records[4].identity.metric_name, sizeof(records[4].identity.metric_name),
+                      "gauge");
+        records[4].kind = metrics::MetricKind::Gauge;
+        records[4].concurrency = MT;
+        records[4].scalar.gauge_int = -11;
+        records[4].scalar.is_double = false;
+
+        std::snprintf(records[5].identity.metric_name, sizeof(records[5].identity.metric_name),
+                      "exp");
+        records[5].kind = metrics::MetricKind::ExponentialHistogram;
+        records[5].concurrency = MT;
+        records[5].histogram.count = 6;
+        records[5].histogram.sum = 21.0;
+        records[5].histogram.configured_scale = 10;
+        records[5].histogram.effective_scale = 7;
+        records[5].histogram.zero_count = 0;
+        records[5].histogram.ignored_samples = 0;
+        records[5].histogram.bucket_count = 2;
+        records[5].histogram.buckets_lower[0] = 0.0;
+        records[5].histogram.buckets_lower[1] = 4.0;
+        records[5].histogram.buckets_count[0] = 2;
+        records[5].histogram.buckets_count[1] = 4;
+
+        metrics::MetricBatchSnapshot batch{};
+        const auto stamp = chrono::Timestamp::now();
+        batch.stamp = stamp ? *stamp : chrono::Timestamp{};
+        batch.records = records;
+        batch.record_count = 6;
+        batch.record_capacity = 6;
+        NX_CHECK(sink.on_event(batch).has_value());
+        NX_CHECK(sink.flush().has_value());
+    }
+
+    std::ifstream input(path);
+    NX_CHECK(input.is_open());
+    std::string line;
+    NX_CHECK(static_cast<bool>(std::getline(input, line)));
+    const nlohmann::json parsed = nlohmann::json::parse(line, nullptr, false);
+    NX_CHECK(!parsed.is_discarded() && parsed.is_object());
+    if (parsed.is_object()) {
+        const auto records_it = parsed.find("records");
+        NX_CHECK(records_it != parsed.end() && records_it->is_array());
+        if (records_it != parsed.end() && records_it->is_array()) {
+            NX_CHECK(records_it->size() == 6U);
+            for (const auto& record : *records_it) {
+                NX_CHECK(record.contains("concurrency"));
+                NX_CHECK(record.contains("meter"));
+                NX_CHECK(record.contains("version"));
+                NX_CHECK(record.contains("kind"));
+                NX_CHECK(record.contains("access"));
+                NX_CHECK(record.contains("reset"));
+            }
+            for (const auto& record : *records_it) {
+                if (record["kind"] == "Counter") {
+                    NX_CHECK(record["value"] == 7U);
+                } else if (record["kind"] == "Gauge") {
+                    NX_CHECK(record["value"] == -11);
+                } else if (record["kind"] == "DescriptiveStatistics") {
+                    NX_CHECK(record["count"] == 3U);
+                    NX_CHECK(record["min"].get<double>() == 1.0);
+                    NX_CHECK(record["max"].get<double>() == 5.0);
+                    NX_CHECK(record["mean"].get<double>() == 3.0);
+                    NX_CHECK(record["std"].get<double>() == 1.5);
+                    NX_CHECK(record["ignored_samples"] == 2U);
+                    NX_CHECK(record["dropped_samples"] == 1U);
+                } else if (record["kind"] == "ExplicitHistogram") {
+                    NX_CHECK(record["count"] == 9U);
+                    NX_CHECK(record["sum"].get<double>() == 42.5);
+                    NX_CHECK(record["min"].get<double>() == 1.0);
+                    NX_CHECK(record["max"].get<double>() == 9.0);
+                    NX_CHECK(record["p50"].get<double>() == 3.0);
+                    NX_CHECK(record["p90"].get<double>() == 5.0);
+                    NX_CHECK(record["p99"].get<double>() == 7.0);
+                    NX_CHECK(record["p999"].get<double>() == 8.0);
+                    NX_CHECK(record["configured_scale"] == 10);
+                    NX_CHECK(record["effective_scale"] == 7);
+                    NX_CHECK(record["ignored_samples"] == 3U);
+                    NX_CHECK(record["zero_count"] == 1U);
+                    NX_CHECK(record["bucket_count"] == 2U);
+                    NX_CHECK(record["buckets_lower"].size() == 2U);
+                    NX_CHECK(record["buckets_count"].size() == 2U);
+                    NX_CHECK(record["buckets_count"][0] == 4U);
+                    NX_CHECK(record["buckets_count"][1] == 5U);
+                } else if (record["kind"] == "ExponentialHistogram") {
+                    NX_CHECK(record["count"] == 6U);
+                    NX_CHECK(record["sum"].get<double>() == 21.0);
+                    NX_CHECK(record["configured_scale"] == 10);
+                    NX_CHECK(record["effective_scale"] == 7);
+                    NX_CHECK(record["zero_count"] == 0U);
+                    NX_CHECK(record["ignored_samples"] == 0U);
+                    NX_CHECK(record["bucket_count"] == 2U);
+                    NX_CHECK(record["buckets_lower"].size() == 2U);
+                    NX_CHECK(record["buckets_count"].size() == 2U);
+                    NX_CHECK(record["buckets_count"][0] == 2U);
+                    NX_CHECK(record["buckets_count"][1] == 4U);
+                } else if (record["kind"] == "State") {
+                    NX_CHECK(record["value"] == "running");
+                }
+            }
+        }
+    }
+    ::unlink(path);
+}
+
+void test_sinks_json_bucket_count_clamped() {
+    // A caller-supplied record can claim more buckets than the snapshot arrays
+    // hold; the sink clamps before indexing (memory-safety hardening).
+    char path[] = "/tmp/nexigen_metrics_sink_clamp_XXXXXX";
+    const int made = ::mkstemp(path);
+    NX_CHECK(made >= 0);
+    ::close(made);
+    {
+        metrics::JsonFileMetricSinkConfig config{std::string(path), "", false};
+        metrics::JsonFileMetricSink sink{config};
+        metrics::MetricRecord record{};
+        std::snprintf(record.identity.metric_name, sizeof(record.identity.metric_name), "clamped");
+        record.kind = metrics::MetricKind::ExplicitHistogram;
+        record.histogram.bucket_count = 300; // beyond max_snapshot_buckets
+        for (std::size_t i = 0; i < metrics::max_snapshot_buckets; ++i) {
+            record.histogram.buckets_lower[i] = static_cast<double>(i);
+            record.histogram.buckets_count[i] = i;
+        }
+        metrics::MetricBatchSnapshot batch{};
+        const auto stamp = chrono::Timestamp::now();
+        batch.stamp = stamp ? *stamp : chrono::Timestamp{};
+        batch.records = &record;
+        batch.record_count = 1;
+        batch.record_capacity = 1;
+        NX_CHECK(sink.on_event(batch).has_value());
+        NX_CHECK(sink.flush().has_value());
+    }
+    std::ifstream input(path);
+    NX_CHECK(input.is_open());
+    std::string line;
+    NX_CHECK(static_cast<bool>(std::getline(input, line)));
+    const nlohmann::json parsed = nlohmann::json::parse(line, nullptr, false);
+    NX_CHECK(!parsed.is_discarded() && parsed.is_object());
+    if (parsed.is_object()) {
+        const auto& record = parsed["records"][0];
+        NX_CHECK(record["bucket_count"] == metrics::max_snapshot_buckets);
+        NX_CHECK(record["buckets_lower"].size() == metrics::max_snapshot_buckets);
+        NX_CHECK(record["buckets_count"].size() == metrics::max_snapshot_buckets);
+    }
+    ::unlink(path);
+}
+
 void test_sinks_json() {
     char path[] = "/tmp/nexigen_metrics_sink_XXXXXX";
     test_sinks_json_tempfile(path);
     test_sinks_json_file(path);
+    test_sinks_json_full_schema();
+    test_sinks_json_bucket_count_clamped();
     test_sinks_json_open_failure();
     test_sinks_json_composite();
     ::unlink(path);

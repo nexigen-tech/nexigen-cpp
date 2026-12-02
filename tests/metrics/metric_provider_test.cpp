@@ -93,6 +93,202 @@ void test_reset_window_race() {
     NX_CHECK(std::abs(merged.stddev - expected_std) < 1e-6);
 }
 
+// --- capacity limits: the configured capacity of every kind is honored, and
+// the next creation is BufferFull (spec metrics/metric-provider "Capacity
+// exhaustion is reported" and "Configured capacity is honored for every kind").
+void test_capacity_limits() {
+    metrics::NullMetricSink sink;
+    metrics::MetricProviderConfig config{};
+    config.collect_interval = std::chrono::nanoseconds{0};
+    metrics::MetricProvider provider{config, sink};
+
+    for (std::uint32_t i = 0; i < config.max_meters; ++i) {
+        char name[32];
+        std::snprintf(name, sizeof(name), "cap-meter-%u", i);
+        NX_CHECK(provider.get_meter(name, "1.0").has_value());
+    }
+    const Result<metrics::Meter*> over_meter = provider.get_meter("cap-meter-over", "1.0");
+    NX_CHECK(!over_meter.has_value());
+    NX_CHECK(over_meter.error() == ErrorCode::BufferFull);
+
+    const Result<metrics::Meter*> meter = provider.get_meter("cap-meter-0", "1.0");
+    NX_CHECK(meter.has_value());
+    if (!meter) {
+        return;
+    }
+
+    for (std::uint32_t i = 0; i < config.max_counters; ++i) {
+        char name[32];
+        std::snprintf(name, sizeof(name), "cap-counter-%u", i);
+        NX_CHECK((*meter)->create_counter<ST, Readable, Cumulative>(name).has_value());
+    }
+    NX_CHECK(!(*meter)->create_counter<ST, Readable, Cumulative>("cap-counter-over").has_value());
+
+    for (std::uint32_t i = 0; i < config.max_gauges; ++i) {
+        char name[32];
+        std::snprintf(name, sizeof(name), "cap-gauge-%u", i);
+        NX_CHECK((*meter)->create_gauge<std::int64_t, ST, Readable, Cumulative>(name).has_value());
+    }
+    NX_CHECK(
+        !(*meter)->create_gauge<std::int64_t, ST, Readable, Cumulative>("cap-gauge-over").has_value());
+
+    for (std::uint32_t i = 0; i < config.max_statistics; ++i) {
+        char name[32];
+        std::snprintf(name, sizeof(name), "cap-stats-%u", i);
+        NX_CHECK((*meter)->create_statistics<ST, Readable, Cumulative>(name).has_value());
+    }
+    NX_CHECK(!(*meter)->create_statistics<ST, Readable, Cumulative>("cap-stats-over").has_value());
+
+    for (std::uint32_t i = 0; i < config.max_states; ++i) {
+        char name[32];
+        std::snprintf(name, sizeof(name), "cap-state-%u", i);
+        NX_CHECK((*meter)->create_state<ST, Readable, Cumulative>(name).has_value());
+    }
+    NX_CHECK(!(*meter)->create_state<ST, Readable, Cumulative>("cap-state-over").has_value());
+
+    const std::array<double, 2> bounds{1.0, 2.0};
+    for (std::uint32_t i = 0; i < config.max_explicit_histograms; ++i) {
+        char name[32];
+        std::snprintf(name, sizeof(name), "cap-explicit-%u", i);
+        NX_CHECK((*meter)
+                     ->create_explicit_histogram<ST, Readable, Cumulative>(
+                         name, std::span<const double>{bounds})
+                     .has_value());
+    }
+    NX_CHECK(!(*meter)
+                  ->create_explicit_histogram<ST, Readable, Cumulative>(
+                      "cap-explicit-over", std::span<const double>{bounds})
+                  .has_value());
+
+    for (std::uint32_t i = 0; i < config.max_exponential_histograms; ++i) {
+        char name[32];
+        std::snprintf(name, sizeof(name), "cap-exp-%u", i);
+        NX_CHECK((*meter)->create_exponential_histogram<ST, Readable, Cumulative>(name, 8).has_value());
+    }
+    NX_CHECK(
+        !(*meter)->create_exponential_histogram<ST, Readable, Cumulative>("cap-exp-over", 8).has_value());
+}
+
+// --- configuration validation: invalid capacities fail before allocation and
+// leave the provider in a usable "not initialized" state (spec
+// metrics/metric-provider "Provider configuration is validated before
+// allocation").
+void test_config_validation() {
+    metrics::MetricProviderConfig valid{};
+    NX_CHECK(valid.validate().has_value());
+
+    metrics::MetricProviderConfig too_many{};
+    too_many.max_counters = metrics::MetricProviderConfig::max_instruments_per_kind + 1U;
+    NX_CHECK(!too_many.validate().has_value());
+    NX_CHECK(too_many.validate().error() == ErrorCode::InvalidArgument);
+
+    metrics::NullMetricSink sink;
+    metrics::MetricProvider rejected{too_many, sink};
+    NX_CHECK(!rejected.startup_status().has_value());
+    NX_CHECK(rejected.startup_status().error() == ErrorCode::InvalidArgument);
+    const Result<metrics::Meter*> no_meter = rejected.get_meter("x", "1");
+    NX_CHECK(!no_meter.has_value());
+    NX_CHECK(no_meter.error() == ErrorCode::NotInitialized);
+    NX_CHECK(!rejected.collect_now().has_value());
+
+    // The config-side checks now include the 1 GiB block ceiling, so the
+    // oversized set is rejected before the provider is constructed.
+    metrics::MetricProviderConfig too_large{};
+    too_large.max_exponential_histograms = metrics::MetricProviderConfig::max_instruments_per_kind;
+    NX_CHECK(!too_large.validate().has_value());
+    NX_CHECK(too_large.validate().error() == ErrorCode::InvalidArgument);
+    metrics::MetricProvider oversized{too_large, sink};
+    NX_CHECK(!oversized.startup_status().has_value());
+    NX_CHECK(oversized.startup_status().error() == ErrorCode::InvalidArgument);
+    NX_CHECK(!oversized.get_meter("y", "1").has_value());
+
+    metrics::MetricProviderConfig small{};
+    small.max_meters = 2;
+    small.max_counters = 3;
+    small.max_gauges = 1;
+    small.max_states = 1;
+    small.max_statistics = 1;
+    small.max_explicit_histograms = 1;
+    small.max_exponential_histograms = 1;
+    metrics::MetricProvider provider{small, sink};
+    NX_CHECK(provider.startup_status().has_value());
+    const Result<metrics::Meter*> meter = provider.get_meter("small", "1");
+    NX_CHECK(meter.has_value());
+    if (meter) {
+        NX_CHECK((*meter)->create_counter<ST, Readable, Cumulative>("a").has_value());
+        NX_CHECK((*meter)->create_counter<ST, Readable, Cumulative>("b").has_value());
+        NX_CHECK((*meter)->create_counter<ST, Readable, Cumulative>("c").has_value());
+        NX_CHECK(!(*meter)->create_counter<ST, Readable, Cumulative>("d").has_value());
+    }
+}
+
+class BlockingSink {
+public:
+    std::atomic<bool> entered{false};
+    std::atomic<bool> release{false};
+    std::atomic<std::uint32_t> batches{0};
+    std::atomic<std::uint32_t> last_count{0};
+    std::atomic<std::uint32_t> first_count{0};
+    std::atomic<std::uint32_t> second_count{0};
+
+    core::Status on_event(const metrics::MetricBatchSnapshot& batch) noexcept {
+        const std::uint32_t index = batches.fetch_add(1U, std::memory_order_relaxed);
+        last_count.store(batch.record_count, std::memory_order_relaxed);
+        if (index == 0U) {
+            first_count.store(batch.record_count, std::memory_order_relaxed);
+        } else if (index == 1U) {
+            second_count.store(batch.record_count, std::memory_order_relaxed);
+        }
+        entered.store(true, std::memory_order_release);
+        while (!release.load(std::memory_order_acquire)) {
+            std::this_thread::yield();
+        }
+        return {};
+    }
+
+    core::Status flush() noexcept { return {}; }
+};
+
+void test_delivery_outside_registry_lock() {
+    BlockingSink sink;
+    metrics::MetricProviderConfig config{};
+    config.collect_interval = std::chrono::nanoseconds{0};
+    metrics::MetricProvider provider{config, sink};
+
+    const Result<metrics::Meter*> meter = provider.get_meter("delivery", "1.0");
+    NX_CHECK(meter.has_value());
+    if (!meter) {
+        return;
+    }
+    NX_CHECK((*meter)->create_counter<ST, Readable, Cumulative>("before").has_value());
+
+    std::jthread first([&provider] { NX_CHECK(provider.collect_now().has_value()); });
+    for (int spin = 0; spin < 10'000'000 && !sink.entered.load(std::memory_order_acquire); ++spin) {
+        std::this_thread::yield();
+    }
+    NX_CHECK(sink.entered.load(std::memory_order_acquire));
+
+    // The registry lock is free while the sink blocks: a meter and an instrument
+    // can be created, and the delivered batch is the snapshot taken before them.
+    const Result<metrics::Meter*> during = provider.get_meter("during", "1.0");
+    NX_CHECK(during.has_value());
+    if (during) {
+        NX_CHECK((*during)->create_counter<ST, Readable, Cumulative>("inside").has_value());
+    }
+    NX_CHECK(sink.last_count.load(std::memory_order_relaxed) == 1U);
+
+    // A second collection waits on the delivery mutex and then delivers its own
+    // complete batch; the first buffer was not refilled under it.
+    std::jthread second([&provider] { NX_CHECK(provider.collect_now().has_value()); });
+    std::this_thread::yield();
+    sink.release.store(true, std::memory_order_release);
+    first.join();
+    second.join();
+    NX_CHECK(sink.batches.load(std::memory_order_relaxed) == 2U);
+    NX_CHECK(sink.first_count.load(std::memory_order_relaxed) == 1U);
+    NX_CHECK(sink.second_count.load(std::memory_order_relaxed) == 2U);
+}
+
 // --- get_meter races the harvest sweep (change fix-p1-races-process-
 // correctness, spec metrics/metric-provider "Meter publication is serialized
 // with harvesting", analysis #8): four creation threads hammer the identity
@@ -763,6 +959,18 @@ void test_provider_harvester() {
 // concurrent harvests never observe half-built instruments (TSan-clean).
 
 } // namespace
+
+void suite_capacity_limits() {
+    run_suite("capacity_limits", test_capacity_limits);
+}
+
+void suite_config_validation() {
+    run_suite("config_validation", test_config_validation);
+}
+
+void suite_delivery_outside_registry_lock() {
+    run_suite("delivery_outside_registry_lock", test_delivery_outside_registry_lock);
+}
 
 void suite_reset_window_race() {
     run_suite("reset_window_race", test_reset_window_race);

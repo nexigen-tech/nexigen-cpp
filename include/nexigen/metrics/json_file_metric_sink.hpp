@@ -10,6 +10,7 @@
 // flush() pushes the data to the file with fsync.
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
 #include <cstring>
 #include <fcntl.h>
@@ -160,78 +161,7 @@ public:
             if (i > 0U) {
                 static_cast<void>(writer.append_char(','));
             }
-            const MetricRecord& record = batch.records[i];
-            static_cast<void>(writer.append_sv("{\"meter\":\""));
-            static_cast<void>(writer.append_escaped(detail::view_name(record.identity.meter_name)));
-            static_cast<void>(writer.append_sv("\",\"version\":\""));
-            static_cast<void>(
-                writer.append_escaped(detail::view_name(record.identity.meter_version)));
-            static_cast<void>(writer.append_sv("\",\"metric\":\""));
-            static_cast<void>(
-                writer.append_escaped(detail::view_name(record.identity.metric_name)));
-            {
-                const std::string_view unit = detail::view_name(record.identity.unit);
-                if (!unit.empty()) {
-                    static_cast<void>(writer.append_sv("\",\"unit\":\""));
-                    static_cast<void>(writer.append_escaped(unit));
-                }
-            }
-            static_cast<void>(writer.append_sv("\",\"kind\":\""));
-            static_cast<void>(writer.append_escaped(metrics::to_string(record.kind)));
-            static_cast<void>(writer.append_sv("\",\"access\":\""));
-            static_cast<void>(writer.append_escaped(metrics::to_string(record.access)));
-            static_cast<void>(writer.append_sv("\",\"reset\":\""));
-            static_cast<void>(writer.append_escaped(metrics::to_string(record.reset)));
-            switch (record.kind) {
-                case MetricKind::Counter:
-                    static_cast<void>(writer.append_sv("\",\"value\":"));
-                    static_cast<void>(writer.append_u64(record.scalar.counter));
-                    break;
-                case MetricKind::Gauge:
-                    static_cast<void>(writer.append_sv("\",\"value\":"));
-                    if (record.scalar.is_double) {
-                        static_cast<void>(writer.append_double(record.scalar.gauge_double));
-                    } else {
-                        static_cast<void>(writer.append_i64(record.scalar.gauge_int));
-                    }
-                    break;
-                case MetricKind::DescriptiveStatistics:
-                    static_cast<void>(writer.append_sv("\",\"count\":"));
-                    static_cast<void>(writer.append_u64(record.statistics.count));
-                    static_cast<void>(writer.append_sv(",\"min\":"));
-                    static_cast<void>(writer.append_double(record.statistics.min));
-                    static_cast<void>(writer.append_sv(",\"max\":"));
-                    static_cast<void>(writer.append_double(record.statistics.max));
-                    static_cast<void>(writer.append_sv(",\"mean\":"));
-                    static_cast<void>(writer.append_double(record.statistics.mean));
-                    static_cast<void>(writer.append_sv(",\"std\":"));
-                    static_cast<void>(writer.append_double(record.statistics.stddev));
-                    break;
-                case MetricKind::State:
-                    static_cast<void>(writer.append_sv("\",\"value\":\""));
-                    static_cast<void>(writer.append_escaped(detail::view_name(record.state.value)));
-                    static_cast<void>(writer.append_sv("\""));
-                    break;
-                default:
-                    static_cast<void>(writer.append_sv("\",\"count\":"));
-                    static_cast<void>(writer.append_u64(record.histogram.count));
-                    static_cast<void>(writer.append_sv(",\"sum\":"));
-                    static_cast<void>(writer.append_double(record.histogram.sum));
-                    static_cast<void>(writer.append_sv(",\"min\":"));
-                    static_cast<void>(writer.append_double(record.histogram.min));
-                    static_cast<void>(writer.append_sv(",\"max\":"));
-                    static_cast<void>(writer.append_double(record.histogram.max));
-                    static_cast<void>(writer.append_sv(",\"p50\":"));
-                    static_cast<void>(writer.append_double(record.histogram.p50));
-                    static_cast<void>(writer.append_sv(",\"p90\":"));
-                    static_cast<void>(writer.append_double(record.histogram.p90));
-                    static_cast<void>(writer.append_sv(",\"p99\":"));
-                    static_cast<void>(writer.append_double(record.histogram.p99));
-                    static_cast<void>(writer.append_sv(",\"p999\":"));
-                    static_cast<void>(writer.append_double(record.histogram.p999));
-                    break;
-            }
-            static_cast<void>(writer.append_char('}'));
+            render_record(writer, batch.records[i]);
         }
         static_cast<void>(writer.append_sv("]}\n"));
         if (!writer.ok()) {
@@ -280,6 +210,127 @@ public:
     [[nodiscard]] bool is_open() const noexcept { return fd_ >= 0; }
 
 private:
+    /// @brief Render one record as a JSON object (no surrounding comma).
+    ///
+    /// Keeps the record schema in one place so every kind carries the same
+    /// identity, policy, and payload fields.
+    ///
+    /// @param writer Bounds-checked scratch writer.
+    /// @param record Record to render.
+    /// @note Spec `metrics/metric-sinks`, requirement "JSON-file records carry
+    ///       the complete metric payload".
+    static void render_record(detail::FixedWriter& writer, const MetricRecord& record) noexcept {
+        static_cast<void>(writer.append_sv("{\"meter\":\""));
+        static_cast<void>(writer.append_escaped(detail::view_name(record.identity.meter_name)));
+        static_cast<void>(writer.append_sv("\",\"version\":\""));
+        static_cast<void>(
+            writer.append_escaped(detail::view_name(record.identity.meter_version)));
+        static_cast<void>(writer.append_sv("\",\"metric\":\""));
+        static_cast<void>(writer.append_escaped(detail::view_name(record.identity.metric_name)));
+        const std::string_view unit = detail::view_name(record.identity.unit);
+        if (!unit.empty()) {
+            static_cast<void>(writer.append_sv("\",\"unit\":\""));
+            static_cast<void>(writer.append_escaped(unit));
+        }
+        static_cast<void>(writer.append_sv("\",\"kind\":\""));
+        static_cast<void>(writer.append_escaped(metrics::to_string(record.kind)));
+        static_cast<void>(writer.append_sv("\",\"concurrency\":\""));
+        static_cast<void>(writer.append_escaped(metrics::to_string(record.concurrency)));
+        static_cast<void>(writer.append_sv("\",\"access\":\""));
+        static_cast<void>(writer.append_escaped(metrics::to_string(record.access)));
+        static_cast<void>(writer.append_sv("\",\"reset\":\""));
+        static_cast<void>(writer.append_escaped(metrics::to_string(record.reset)));
+        switch (record.kind) {
+            case MetricKind::Counter:
+                static_cast<void>(writer.append_sv("\",\"value\":"));
+                static_cast<void>(writer.append_u64(record.scalar.counter));
+                break;
+            case MetricKind::Gauge:
+                static_cast<void>(writer.append_sv("\",\"value\":"));
+                if (record.scalar.is_double) {
+                    static_cast<void>(writer.append_double(record.scalar.gauge_double));
+                } else {
+                    static_cast<void>(writer.append_i64(record.scalar.gauge_int));
+                }
+                break;
+            case MetricKind::DescriptiveStatistics:
+                static_cast<void>(writer.append_sv("\",\"count\":"));
+                static_cast<void>(writer.append_u64(record.statistics.count));
+                static_cast<void>(writer.append_sv(",\"min\":"));
+                static_cast<void>(writer.append_double(record.statistics.min));
+                static_cast<void>(writer.append_sv(",\"max\":"));
+                static_cast<void>(writer.append_double(record.statistics.max));
+                static_cast<void>(writer.append_sv(",\"mean\":"));
+                static_cast<void>(writer.append_double(record.statistics.mean));
+                static_cast<void>(writer.append_sv(",\"std\":"));
+                static_cast<void>(writer.append_double(record.statistics.stddev));
+                static_cast<void>(writer.append_sv(",\"ignored_samples\":"));
+                static_cast<void>(writer.append_u64(record.statistics.ignored_samples));
+                static_cast<void>(writer.append_sv(",\"dropped_samples\":"));
+                static_cast<void>(writer.append_u64(record.statistics.dropped_samples));
+                break;
+            case MetricKind::State:
+                static_cast<void>(writer.append_sv("\",\"value\":\""));
+                static_cast<void>(writer.append_escaped(detail::view_name(record.state.value)));
+                static_cast<void>(writer.append_sv("\""));
+                break;
+            default:
+                // A caller-supplied record could claim more buckets than the
+                // snapshot arrays hold; clamp before indexing, exactly like the
+                // canonical `to_json` reader.
+                {
+                    const std::uint32_t bucket_count = std::min<std::uint32_t>(
+                        record.histogram.bucket_count,
+                        static_cast<std::uint32_t>(metrics::max_snapshot_buckets));
+                    static_cast<void>(writer.append_sv("\",\"count\":"));
+                    static_cast<void>(writer.append_u64(record.histogram.count));
+                    static_cast<void>(writer.append_sv(",\"sum\":"));
+                    static_cast<void>(writer.append_double(record.histogram.sum));
+                    static_cast<void>(writer.append_sv(",\"min\":"));
+                    static_cast<void>(writer.append_double(record.histogram.min));
+                    static_cast<void>(writer.append_sv(",\"max\":"));
+                    static_cast<void>(writer.append_double(record.histogram.max));
+                    static_cast<void>(writer.append_sv(",\"p50\":"));
+                    static_cast<void>(writer.append_double(record.histogram.p50));
+                    static_cast<void>(writer.append_sv(",\"p90\":"));
+                    static_cast<void>(writer.append_double(record.histogram.p90));
+                    static_cast<void>(writer.append_sv(",\"p99\":"));
+                    static_cast<void>(writer.append_double(record.histogram.p99));
+                    static_cast<void>(writer.append_sv(",\"p999\":"));
+                    static_cast<void>(writer.append_double(record.histogram.p999));
+                    static_cast<void>(writer.append_sv(",\"ignored_samples\":"));
+                    static_cast<void>(writer.append_u64(record.histogram.ignored_samples));
+                    static_cast<void>(writer.append_sv(",\"zero_count\":"));
+                    static_cast<void>(writer.append_u64(record.histogram.zero_count));
+                    static_cast<void>(writer.append_sv(",\"effective_scale\":"));
+                    static_cast<void>(writer.append_i64(record.histogram.effective_scale));
+                    static_cast<void>(writer.append_sv(",\"configured_scale\":"));
+                    static_cast<void>(writer.append_i64(record.histogram.configured_scale));
+                    static_cast<void>(writer.append_sv(",\"bucket_count\":"));
+                    static_cast<void>(writer.append_u64(bucket_count));
+                    static_cast<void>(writer.append_sv(",\"buckets_lower\":["));
+                    for (std::uint32_t bucket = 0; bucket < bucket_count; ++bucket) {
+                        if (bucket > 0U) {
+                            static_cast<void>(writer.append_char(','));
+                        }
+                        static_cast<void>(
+                            writer.append_double(record.histogram.buckets_lower[bucket]));
+                    }
+                    static_cast<void>(writer.append_sv("],\"buckets_count\":["));
+                    for (std::uint32_t bucket = 0; bucket < bucket_count; ++bucket) {
+                        if (bucket > 0U) {
+                            static_cast<void>(writer.append_char(','));
+                        }
+                        static_cast<void>(
+                            writer.append_u64(record.histogram.buckets_count[bucket]));
+                    }
+                    static_cast<void>(writer.append_char(']'));
+                }
+                break;
+        }
+        static_cast<void>(writer.append_char('}'));
+    }
+
     int fd_{-1};
     std::size_t discarded_batches_{0}; ///< batches over the JSON scratch (P2-18)
     char app_[64]{};

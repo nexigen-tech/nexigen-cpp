@@ -64,6 +64,15 @@ public:
         shards_[thread_slot(Kind)].value.fetch_add(delta, std::memory_order_relaxed);
     }
 
+    /// @brief Record a negative delta into this thread's shard.
+    ///
+    /// @param delta Value to subtract; `fetch_sub` defines the `std::int64_t`
+    ///        result in two's complement, so `INT64_MIN` is well-defined.
+    /// @note Wait-free: a single relaxed `fetch_sub`, no lock and no allocation.
+    void sub(ValueType delta) noexcept {
+        shards_[thread_slot(Kind)].value.fetch_sub(delta, std::memory_order_relaxed);
+    }
+
     /// @brief Aggregate every shard without modifying the window.
     ///
     /// @return Sum over all 33 cells at the time of the call; repeated calls

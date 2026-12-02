@@ -40,6 +40,8 @@ inline constexpr std::size_t shard_count = static_cast<std::size_t>(max_thread_s
 
 /// @brief Number of independent slot-index spaces, one per sharding kind.
 inline constexpr std::size_t slot_kind_count = 5;
+static_assert(slot_kind_count == metric_kind_count - 1U,
+              "State shares the counter slot space; every other kind must have one");
 
 /// @brief Map an instrument kind to its slot-index space.
 ///

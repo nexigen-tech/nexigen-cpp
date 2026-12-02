@@ -10,7 +10,9 @@
 
 #include <nlohmann/json.hpp>
 
+#include <nexigen/core/result.hpp>
 #include <nexigen/core/thread_management.hpp>
+#include <nexigen/metrics/metric_kind.hpp>
 
 namespace nexigen::metrics {
 
@@ -36,6 +38,23 @@ struct MetricProviderConfig {
     std::uint32_t max_explicit_histograms{16};    ///< Explicit-histogram capacity.
     std::uint32_t max_exponential_histograms{8};  ///< Exponential-histogram capacity.
 
+    /// @brief Maximum instruments the configuration may request of one kind.
+    static constexpr std::uint32_t max_instruments_per_kind{65'536U};
+
+    /// @brief Validate the capacity fields before the provider allocates.
+    ///
+    /// Rejects a per-kind capacity above `max_instruments_per_kind`, a
+    /// record-count total that does not fit `std::uint32_t`, and a computed
+    /// registry block above `detail::max_registry_block_bytes` (1 GiB). The
+    /// block size reuses the provider's own kind table and alignment, so
+    /// validation and allocation cannot disagree.
+    ///
+    /// @return `Ok` when the capacities are usable; otherwise
+    ///         `core::ErrorCode::InvalidArgument`.
+    /// @note Spec `metrics/metric-provider`, requirement "Provider configuration
+    ///       is validated before allocation".
+    [[nodiscard]] core::Status validate() const noexcept;
+
     /// @brief Render the configuration as a cold-path diagnostic string.
     ///
     /// @return Text describing the interval, worker spec, and capacities.
@@ -51,6 +70,22 @@ struct MetricProviderConfig {
 /// @note Spec `metrics/metric-provider`, requirement "Provider configuration
 ///       serialization"; diagnostic only (project mandate 9).
 [[nodiscard]] std::string to_string(const MetricProviderConfig& config);
+
+namespace detail {
+
+/// @brief Exact registry block bytes a configuration would request.
+///
+/// Uses the same per-kind descriptor table and alignment as the provider, so
+/// `MetricProviderConfig::validate()` can reject a configuration that would
+/// exceed the documented block ceiling before any allocation.
+///
+/// @param config Configuration to measure.
+/// @return Aligned byte count for the complete registry block.
+/// @note Spec `metrics/metric-provider`, requirement "Provider configuration is
+///       validated before allocation".
+[[nodiscard]] std::uint64_t registry_block_bytes(const MetricProviderConfig& config) noexcept;
+
+} // namespace detail
 
 /// @brief Write the provider configuration as JSON (cold path).
 ///
