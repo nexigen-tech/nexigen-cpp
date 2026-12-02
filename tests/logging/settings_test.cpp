@@ -312,6 +312,8 @@ void test_logging_settings_apply() {
     settings.options.max_file_size_bytes = 4096ULL;
     settings.options.worker_thread.set_cpus(
         core::CpuSet::from_core_mask((1ULL << 1U) | (1ULL << 3U)));
+    settings.worker_thread_set = true;
+    settings.worker_cpus_set = true;
     settings.options.spam_protection.max_messages_per_sec_per_shard = 500U;
     settings.options.spam_protection.enable_repeat_suppression = true;
     settings.options.worker_poll_interval_us = 5000U;

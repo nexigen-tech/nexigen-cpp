@@ -76,7 +76,7 @@ core::Status apply_to(const Settings& settings, FileLoggerConfig& out) noexcept 
     out = FileLoggerConfig{};
     out.base_dir = options.log_root_directory;
     out.max_file_size_bytes = options.max_file_size_bytes;
-    out.worker_thread = options.worker_thread;
+    detail::apply_canonical_worker_thread(settings, out.worker_thread);
     detail::apply_common_settings(settings, out.initial_level, out.worker_poll_interval_us,
                                   out.spam_protection);
     return {};

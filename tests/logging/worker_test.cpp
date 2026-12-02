@@ -135,7 +135,7 @@ void test_logging_worker_thread_settings() {
     EnvGuard affinity_env{"NEXIGEN_LOG_CPU_AFFINITY"};
     affinity_env.clear();
 
-    // Legacy file affinity reaches FileLogger but does not implicitly pin Console.
+    // Legacy file affinity does not implicitly pin FileLogger or Console.
     write_text(path, R"({"flush_cpu_affinity":[1,3]})");
     {
         Settings out{};
@@ -144,8 +144,7 @@ void test_logging_worker_thread_settings() {
         ConsoleLoggerConfig console_cfg{};
         NX_CHECK(apply_to(out, file_cfg).has_value());
         NX_CHECK(apply_to(out, console_cfg).has_value());
-        NX_CHECK(file_cfg.worker_thread.cpus().contains(1U));
-        NX_CHECK(file_cfg.worker_thread.cpus().contains(3U));
+        NX_CHECK(file_cfg.worker_thread.cpus().empty());
         NX_CHECK(console_cfg.worker_thread.cpus().empty());
     }
 
