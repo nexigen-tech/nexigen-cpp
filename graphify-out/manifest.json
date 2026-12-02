@@ -966,9 +966,9 @@
     "semantic_hash": ""
   },
   "include/nexigen/logging/composite_logger.hpp": {
-    "mtime": 1796155755.0547104,
-    "seen": 1796156037.8887284,
-    "ast_hash": "887cb6c5b3d4302eac6ac9a84192447f",
+    "mtime": 1796253118.114171,
+    "seen": 1796253182.6563954,
+    "ast_hash": "ee42417315d199183ff3ea4383f29528",
     "semantic_hash": ""
   },
   "include/nexigen/logging/concepts/logger_concept.hpp": {
@@ -1140,9 +1140,9 @@
     "semantic_hash": ""
   },
   "include/nexigen/logging/null_logger.hpp": {
-    "mtime": 1796155688.7868586,
-    "seen": 1796156037.8892589,
-    "ast_hash": "a18be0acb975168bb9b5944a1030e9c1",
+    "mtime": 1796252982.5420759,
+    "seen": 1796253182.656967,
+    "ast_hash": "f457beaea4018f5d2afb12280e3fb205",
     "semantic_hash": ""
   },
   "include/nexigen/logging/rotation_config.hpp": {
@@ -2814,9 +2814,9 @@
     "semantic_hash": ""
   },
   "tests/logging/composite_logger_test.cpp": {
-    "mtime": 1796143678.504202,
-    "seen": 1796144464.7901304,
-    "ast_hash": "4e350fac4f6ed0d4947002e7910e6e2a",
+    "mtime": 1796253010.452022,
+    "seen": 1796253182.6666193,
+    "ast_hash": "2ca7eed213fe3a51776bbc4a5507df77",
     "semantic_hash": ""
   },
   "tests/logging/console_logger_test.cpp": {
@@ -2892,9 +2892,9 @@
     "semantic_hash": ""
   },
   "tests/logging/null_logger_test.cpp": {
-    "mtime": 1795208611.1766047,
-    "seen": 1795248393.5407126,
-    "ast_hash": "2b5871636ace7b96831510f683698ae3",
+    "mtime": 1796253013.7620158,
+    "seen": 1796253182.6668599,
+    "ast_hash": "2097b182250b07a20ee7ab73bc8c894a",
     "semantic_hash": ""
   },
   "tests/logging/producer_test.cpp": {
@@ -16152,9 +16152,9 @@
     "semantic_hash": ""
   },
   "tests/logging/logger_core_test.cpp": {
-    "mtime": 1796150607.3528438,
-    "seen": 1796150963.609746,
-    "ast_hash": "371626d9acdba062278c8447ce1040c7",
+    "mtime": 1796253047.2629514,
+    "seen": 1796253182.6667817,
+    "ast_hash": "ce3f46f08500f3c09034e88c08aab80e",
     "semantic_hash": ""
   },
   "openspec/changes/archive/2026-11-29-add-composite-meter-binding/.openspec.yaml": {
@@ -17633,12 +17633,6 @@
     "ast_hash": "1a9fe0e187de49f5daacd00a229e320b",
     "semantic_hash": ""
   },
-  "openspec/changes/gate-metrics-generation-counter/.openspec.yaml": {
-    "mtime": 1796251386.7419791,
-    "seen": 1796252643.8370907,
-    "ast_hash": "165a8b6f2fc4283acd12b3ba0ef8142e",
-    "semantic_hash": ""
-  },
   "openspec/changes/archive/2026-12-03-metrics-change-detection-publishing/design.md": {
     "mtime": 1796250810.3741014,
     "seen": 1796252643.867472,
@@ -17663,22 +17657,64 @@
     "ast_hash": "fde4fb13d3ee8221889f628b60c91a84",
     "semantic_hash": ""
   },
-  "openspec/changes/gate-metrics-generation-counter/design.md": {
+  "openspec/changes/archive/2026-12-03-gate-metrics-generation-counter/.openspec.yaml": {
+    "mtime": 1796251386.7419791,
+    "seen": 1796253182.6632466,
+    "ast_hash": "165a8b6f2fc4283acd12b3ba0ef8142e",
+    "semantic_hash": ""
+  },
+  "openspec/changes/complete-composite-diagnostics/.openspec.yaml": {
+    "mtime": 1796252885.752262,
+    "seen": 1796253182.663298,
+    "ast_hash": "1a9fe0e187de49f5daacd00a229e320b",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-03-gate-metrics-generation-counter/design.md": {
     "mtime": 1796251410.6359327,
-    "seen": 1796252643.867577,
+    "seen": 1796253182.6941135,
     "ast_hash": "2d464e123387b047780f3c8906f47655",
     "semantic_hash": ""
   },
-  "openspec/changes/gate-metrics-generation-counter/proposal.md": {
+  "openspec/changes/archive/2026-12-03-gate-metrics-generation-counter/proposal.md": {
     "mtime": 1796251395.7479615,
-    "seen": 1796252643.867578,
+    "seen": 1796253182.6941152,
     "ast_hash": "28436a3cb0cee1ca33266ad82af91a2f",
     "semantic_hash": ""
   },
-  "openspec/changes/gate-metrics-generation-counter/tasks.md": {
-    "mtime": 1796252598.6107929,
-    "seen": 1796252643.8675792,
-    "ast_hash": "cd69f9be1dd8da1ab6bdf5e756791d39",
+  "openspec/changes/archive/2026-12-03-gate-metrics-generation-counter/tasks.md": {
+    "mtime": 1796252647.8897064,
+    "seen": 1796253182.694116,
+    "ast_hash": "8b943872d4d60b5d69212670855c053a",
+    "semantic_hash": ""
+  },
+  "openspec/changes/complete-composite-diagnostics/design.md": {
+    "mtime": 1796252916.484203,
+    "seen": 1796253182.6942983,
+    "ast_hash": "407b18ec11558ca1a23e07ac088a87c4",
+    "semantic_hash": ""
+  },
+  "openspec/changes/complete-composite-diagnostics/proposal.md": {
+    "mtime": 1796252892.8382485,
+    "seen": 1796253182.6943,
+    "ast_hash": "68d5bee60c2c289d8c6abfb8a400ceb1",
+    "semantic_hash": ""
+  },
+  "openspec/changes/complete-composite-diagnostics/specs/logging/composite-logger/spec.md": {
+    "mtime": 1796252899.5332355,
+    "seen": 1796253182.6943011,
+    "ast_hash": "1c3243724205df64d783dc1c50b12405",
+    "semantic_hash": ""
+  },
+  "openspec/changes/complete-composite-diagnostics/specs/logging/null-logger/spec.md": {
+    "mtime": 1796252903.0432289,
+    "seen": 1796253182.6943033,
+    "ast_hash": "8bcae51dda6910725724b9cccb1055b9",
+    "semantic_hash": ""
+  },
+  "openspec/changes/complete-composite-diagnostics/tasks.md": {
+    "mtime": 1796253140.3574748,
+    "seen": 1796253182.6943047,
+    "ast_hash": "710cd5dc0bd50bea30877ac47249b114",
     "semantic_hash": ""
   }
 }
