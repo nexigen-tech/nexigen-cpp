@@ -81,7 +81,8 @@ std::string MetricBatchSnapshot::to_string() const {
     std::string out = "MetricBatchSnapshot(stamp_ns=" + std::to_string(stamp.nanoseconds()) +
                       ", utc_ns=" + std::to_string(utc_ns) +
                       ", utc_resolved=" + (utc_resolved ? "true" : "false") +
-                      ", records=" + std::to_string(record_count) + ")";
+                      ", records=" + std::to_string(record_count) +
+                      ", omitted=" + std::to_string(omitted_count) + ")";
     return out;
 }
 
@@ -390,6 +391,7 @@ void to_json(nlohmann::json& j, const MetricBatchSnapshot& batch) {
         {"boot", std::string(std::string_view(boot_text, chrono::boot_token_text_size))},
         {"utc_resolved", batch.utc_resolved},
         {"record_count", batch.record_count},
+        {"omitted_count", batch.omitted_count},
         {"records", records},
     };
     if (batch.utc_resolved) {
@@ -429,6 +431,7 @@ void from_json(const nlohmann::json& j, MetricBatchSnapshot& out) noexcept {
         out.utc_resolved = j.contains("utc_ns");
     }
     core::detail::read_unsigned(j, "record_count", out.record_count);
+    core::detail::read_unsigned(j, "omitted_count", out.omitted_count);
     from_json_records_array(j, out);
 }
 
@@ -441,10 +444,10 @@ std::string nexigen::metrics::MetricProviderConfig::to_string() const {
     return std::format("MetricProviderConfig(collect_interval_ns={}, worker_thread={}, "
                        "max_meters={}, max_counters={}, max_gauges={}, max_states={}, "
                        "max_statistics={}, max_explicit_histograms={}, "
-                       "max_exponential_histograms={})",
+                       "max_exponential_histograms={}, publish_unchanged={})",
                        collect_interval.count(), worker_thread.to_string(), max_meters,
                        max_counters, max_gauges, max_states, max_statistics,
-                       max_explicit_histograms, max_exponential_histograms);
+                       max_explicit_histograms, max_exponential_histograms, publish_unchanged);
 }
 
 namespace nexigen::metrics {
@@ -484,6 +487,7 @@ void to_json(nlohmann::json& j, const MetricProviderConfig& config) {
         {"max_statistics", config.max_statistics},
         {"max_explicit_histograms", config.max_explicit_histograms},
         {"max_exponential_histograms", config.max_exponential_histograms},
+        {"publish_unchanged", config.publish_unchanged},
     };
 }
 
@@ -509,6 +513,7 @@ void from_json(const nlohmann::json& j, MetricProviderConfig& out) noexcept {
     core::detail::read_unsigned(j, "max_statistics", out.max_statistics);
     core::detail::read_unsigned(j, "max_explicit_histograms", out.max_explicit_histograms);
     core::detail::read_unsigned(j, "max_exponential_histograms", out.max_exponential_histograms);
+    static_cast<void>(core::detail::read_bool(j, "publish_unchanged", out.publish_unchanged));
 }
 
 } // namespace nexigen::metrics

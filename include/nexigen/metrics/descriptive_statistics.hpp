@@ -219,6 +219,7 @@ public:
         }
         if constexpr (Concurrency == ConcurrencyPolicy::SingleThreaded) {
             detail::welford_add(cell_, value);
+            ++generation_;
         } else {
             const std::uint8_t slot = detail::thread_slot(MetricKind::DescriptiveStatistics);
             if (slot == detail::fallback_slot) {
@@ -279,6 +280,22 @@ public:
         MetricRecord record = detail::make_record(kind, concurrency, access, reset, identity_);
         record.statistics = read();
         return record;
+    }
+
+    /// @brief Change counter: increments on every folded sample, never resets.
+    ///
+    /// @return The storage's aggregate generation (plain cell under
+    ///         `SingleThreaded`, summed slot generations under `MultiThreaded`).
+    [[nodiscard]] std::uint64_t generation() const noexcept {
+        if constexpr (Concurrency == ConcurrencyPolicy::SingleThreaded) {
+            return generation_;
+        } else {
+            std::uint64_t total = 0;
+            for (std::size_t i = 0; i < detail::shard_count; ++i) {
+                total += slots_[i].generation.load(std::memory_order_relaxed);
+            }
+            return total;
+        }
     }
 
     /// @brief Render the cold-path diagnostic string.
@@ -366,6 +383,15 @@ private:
         record.statistics.stddev = detail::population_std(state);
     }
 
+    /// @brief Type-erased generation accessor used by the provider's change
+    ///        detection.
+    ///
+    /// @param object Instrument addressed as `void*` by the registry slot.
+    /// @return The instrument's aggregate generation counter.
+    static std::uint64_t generation_thunk(void* object) noexcept {
+        return static_cast<const DescriptiveStatistics*>(object)->generation();
+    }
+
     /// @brief Non-destructive summary that never clears a window.
     ///
     /// @return Merged moments over every slot, or the single cell.
@@ -450,6 +476,8 @@ private:
     mutable detail::WelfordState cell_{};
     /// @brief Per-thread slots plus the shared fallback used under `MultiThreaded`.
     mutable detail::StatsSlot slots_[detail::shard_count]{};
+    /// @brief Change counter for the `SingleThreaded` cell (unused under MT).
+    mutable std::uint64_t generation_{0};
     /// @brief Samples rejected because they were NaN or infinite.
     std::atomic<std::uint64_t> ignored_{0};
     /// @brief Samples dropped because the recording thread had no exclusive slot.

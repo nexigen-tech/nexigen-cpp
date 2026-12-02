@@ -61,6 +61,7 @@ std::uint64_t layout_bytes(const std::array<std::uint32_t, metric_kind_count>& c
     total += detail::align_up(static_cast<std::size_t>(max_meters) * sizeof(Meter*));
     total += detail::align_up(static_cast<std::size_t>(max_meters) * detail::max_meter_size);
     total += detail::align_up(static_cast<std::size_t>(record_capacity) * sizeof(MetricRecord));
+    total += detail::align_up(static_cast<std::size_t>(record_capacity) * sizeof(std::uint32_t));
     return total;
 }
 
@@ -150,6 +151,7 @@ MetricProvider::MetricProvider(const MetricProviderConfig& config,
     block_size_ = total;
 
     std::size_t offset = 0;
+    std::uint32_t flat = 0;
     for (std::size_t i = 0; i < kind_count; ++i) {
         const std::size_t meta_bytes =
             detail::align_up(static_cast<std::size_t>(capacities[i]) * sizeof(SlotMeta));
@@ -162,6 +164,8 @@ MetricProvider::MetricProvider(const MetricProviderConfig& config,
         pools_[i].arena_size = arena_bytes;
         pools_[i].used = 0;
         pools_[i].slot_max = capacities[i];
+        pool_base_[i] = flat;
+        flat += capacities[i];
         offset += arena_bytes;
     }
     const std::size_t meter_table_bytes =
@@ -176,6 +180,9 @@ MetricProvider::MetricProvider(const MetricProviderConfig& config,
     meter_used_ = 0;
     offset += meter_arena_size_;
     records_ = reinterpret_cast<MetricRecord*>(block_ + offset);
+    offset += detail::align_up(static_cast<std::size_t>(record_capacity_) * sizeof(MetricRecord));
+    occupied_ = reinterpret_cast<std::uint32_t*>(block_ + offset);
+    occupied_count_ = 0;
 
     const core::Status valid_thread = config_.worker_thread.validate();
     if (!valid_thread) {
@@ -316,8 +323,9 @@ core::Status MetricProvider::reserve_slot(MetricKind kind, std::size_t object_si
                                           ConcurrencyPolicy concurrency, AccessPolicy access,
                                           ResetPolicy reset,
                                           void (*harvest)(void*, MetricRecord&) noexcept,
-                                          void (*destroy)(void*) noexcept, void*& object_out,
-                                          SlotMeta*& meta_out) {
+                                          void (*destroy)(void*) noexcept,
+                                          std::uint64_t (*generation)(void*) noexcept,
+                                          void*& object_out, SlotMeta*& meta_out) {
     if (!alive_.load(std::memory_order_acquire)) {
         return std::unexpected(core::ErrorCode::NotInitialized);
     }
@@ -330,9 +338,11 @@ core::Status MetricProvider::reserve_slot(MetricKind kind, std::size_t object_si
     }
     KindPool& pool = pools_[kind_index(kind)];
     SlotMeta* meta = nullptr;
+    std::uint32_t slot_index = 0;
     for (std::uint32_t i = 0; i < pool.slot_max; ++i) {
         if (!pool.meta[i].occupied) {
             meta = &pool.meta[i];
+            slot_index = i;
             break;
         }
     }
@@ -353,7 +363,12 @@ core::Status MetricProvider::reserve_slot(MetricKind kind, std::size_t object_si
     meta->object = object;
     meta->harvest = harvest;
     meta->destroy = destroy;
+    meta->generation = generation;
+    meta->last_generation = detail::unpublished_generation;
     meta->occupied = true;
+    // Publish the slot into the compact occupied list, preserving slot order so
+    // the delivered record order matches the pre-list scan order.
+    occupied_[occupied_count_++] = pool_base_[kind_index(kind)] + slot_index;
     object_out = object;
     meta_out = meta;
     return {};
@@ -409,28 +424,42 @@ core::Status MetricProvider::snapshot_locked(MetricBatchSnapshot& batch) noexcep
     if (block_ == nullptr) {
         return std::unexpected(core::ErrorCode::NotInitialized);
     }
+    const bool detect = !config_.publish_unchanged;
     std::uint32_t count = 0;
-    for (auto& pool : pools_) {
-        for (std::uint32_t i = 0; i < pool.slot_max; ++i) {
-            SlotMeta& meta = pool.meta[i];
-            if (!meta.occupied || meta.harvest == nullptr) {
+    std::uint32_t omitted = 0;
+    for (std::uint32_t f = 0; f < occupied_count_; ++f) {
+        const std::uint32_t flat = occupied_[f];
+        std::size_t k = 0;
+        while (k + 1 < kind_count && flat >= pool_base_[k + 1]) {
+            ++k;
+        }
+        SlotMeta& meta = pools_[k].meta[flat - pool_base_[k]];
+        if (meta.harvest == nullptr) {
+            continue;
+        }
+        if (detect) {
+            const std::uint64_t generation =
+                meta.generation != nullptr ? meta.generation(meta.object) : 0U;
+            if (generation == meta.last_generation) {
+                ++omitted;
                 continue;
             }
-            if (count >= record_capacity_) {
-                break;
-            }
-            MetricRecord& record = records_[count];
-            record.identity = meta.identity;
-            record.kind = meta.kind;
-            record.concurrency = meta.concurrency;
-            record.access = meta.access;
-            record.reset = meta.reset;
-            record.scalar = ScalarValue{};
-            record.statistics = StatisticsSnapshot{};
-            reset_histogram_header(record.histogram);
-            meta.harvest(meta.object, record);
-            ++count;
+            meta.last_generation = generation;
         }
+        if (count >= record_capacity_) {
+            break;
+        }
+        MetricRecord& record = records_[count];
+        record.identity = meta.identity;
+        record.kind = meta.kind;
+        record.concurrency = meta.concurrency;
+        record.access = meta.access;
+        record.reset = meta.reset;
+        record.scalar = ScalarValue{};
+        record.statistics = StatisticsSnapshot{};
+        reset_histogram_header(record.histogram);
+        meta.harvest(meta.object, record);
+        ++count;
     }
 
     chrono::Timestamp stamp{};
@@ -449,6 +478,7 @@ core::Status MetricProvider::snapshot_locked(MetricBatchSnapshot& batch) noexcep
     batch.records = records_;
     batch.record_count = count;
     batch.record_capacity = record_capacity_;
+    batch.omitted_count = omitted;
     return {};
 }
 

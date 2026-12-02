@@ -17,6 +17,8 @@ void suite_registry();
 void suite_capacity_limits();
 void suite_config_validation();
 void suite_delivery_outside_registry_lock();
+void suite_change_detection();
+void suite_change_detection_delivery_lock();
 void suite_counter();
 void suite_gauge();
 void suite_state_gauge();
@@ -67,6 +69,8 @@ int main() {
     suite_capacity_limits();
     suite_config_validation();
     suite_delivery_outside_registry_lock();
+    suite_change_detection();
+    suite_change_detection_delivery_lock();
     suite_counter();
     suite_gauge();
     suite_state_gauge();

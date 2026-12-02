@@ -628,6 +628,7 @@ public:
         }
         if constexpr (Concurrency == ConcurrencyPolicy::SingleThreaded) {
             apply_to_bank(cell_, value);
+            ++generation_;
         } else {
             const std::uint8_t slot = detail::thread_slot(MetricKind::ExponentialHistogram);
             if (slot == detail::fallback_slot) {
@@ -643,6 +644,7 @@ public:
                                ? detail::max_exponential_buckets - 1U
                                : static_cast<std::size_t>(position));
                 fallback_.apply_multi_at(clamped, value);
+                fallback_generation_.fetch_add(1U, std::memory_order_relaxed);
                 return;
             }
             auto& target = slots_[slot];
@@ -758,6 +760,23 @@ public:
         return record;
     }
 
+    /// @brief Change counter: increments on every folded sample, never resets.
+    ///
+    /// @return The storage's aggregate generation (plain cell under
+    ///         `SingleThreaded`, summed slot generations plus the fallback under
+    ///         `MultiThreaded`).
+    [[nodiscard]] std::uint64_t generation() const noexcept {
+        if constexpr (Concurrency == ConcurrencyPolicy::SingleThreaded) {
+            return generation_;
+        } else {
+            std::uint64_t total = fallback_generation_.load(std::memory_order_relaxed);
+            for (std::size_t i = 0; i < detail::shard_count; ++i) {
+                total += slots_[i].generation.load(std::memory_order_relaxed);
+            }
+            return total;
+        }
+    }
+
     /// @brief Cold-path diagnostic string; never resets a window.
     ///
     /// @return Implementation-defined text naming the kind, policies and
@@ -831,6 +850,15 @@ private:
     static void harvest_thunk(void* object, MetricRecord& record) noexcept {
         const auto& self = *static_cast<const ExponentialHistogram*>(object);
         record.histogram = self.read();
+    }
+
+    /// @brief Type-erased generation accessor used by the provider's change
+    ///        detection.
+    ///
+    /// @param object Instrument addressed as `void*` by the registry slot.
+    /// @return The instrument's aggregate generation counter.
+    static std::uint64_t generation_thunk(void* object) noexcept {
+        return static_cast<const ExponentialHistogram*>(object)->generation();
     }
 
     /// @brief Map a value into the bank's window, coarsening when it does not fit.
@@ -1032,6 +1060,10 @@ private:
     mutable detail::ExponentialSlot slots_[detail::shard_count]{};
     /// @brief Shared fixed-scale fallback bank beyond the shard pool.
     mutable detail::ExponentialBank fallback_{};
+    /// @brief Change counter for the `SingleThreaded` cell (unused under MT).
+    mutable std::uint64_t generation_{0};
+    /// @brief Change counter for the shared fallback bank (MultiThreaded only).
+    std::atomic<std::uint64_t> fallback_generation_{0};
     /// @brief Count of rejected negative/non-finite samples.
     mutable std::atomic<std::uint64_t> ignored_{0};
     /// @brief Count of accepted samples at exactly zero (both signed zeros).

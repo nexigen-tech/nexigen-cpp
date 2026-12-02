@@ -37,6 +37,14 @@ struct MetricProviderConfig {
     std::uint32_t max_statistics{32};             ///< Descriptive-statistics capacity.
     std::uint32_t max_explicit_histograms{16};    ///< Explicit-histogram capacity.
     std::uint32_t max_exponential_histograms{8};  ///< Exponential-histogram capacity.
+    /// @brief Deliver every registered metric in every batch (default `true`).
+    ///
+    /// When `false`, change-detection publishing is enabled: a harvest omits
+    /// instruments whose value has not changed since the previous batch and
+    /// reports the omitted count.
+    /// @note Spec `metrics/metric-provider`, requirement "Harvest
+    ///       change-detection publishing".
+    bool publish_unchanged{true};
 
     /// @brief Maximum instruments the configuration may request of one kind.
     static constexpr std::uint32_t max_instruments_per_kind{65'536U};

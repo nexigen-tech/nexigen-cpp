@@ -62,7 +62,8 @@ namespace detail {
 /// plain increment, and a different instrument on the same thread avoids the
 /// line because every cell is `alignas(64)`.
 struct alignas(64) CounterCell {
-    std::uint64_t value{0}; ///< Accumulated count, plain (non-atomic) storage.
+    std::uint64_t value{0};       ///< Accumulated count, plain (non-atomic) storage.
+    std::uint64_t generation{0};  ///< Change counter, bumped on every increment.
 };
 
 // Shard size invariant: one multi-threaded counter shard owns one cache line.
@@ -93,12 +94,20 @@ public:
     ///
     /// @param delta Number of events to add; applied with plain arithmetic.
     /// @warning Single-writer: call from the instrument's recording thread.
-    void add(std::uint64_t delta) noexcept { cell_.value += delta; }
+    void add(std::uint64_t delta) noexcept {
+        cell_.value += delta;
+        ++cell_.generation;
+    }
 
     /// @brief Read the stored count without changing it.
     ///
     /// @return Current accumulated count.
     [[nodiscard]] std::uint64_t observe() const noexcept { return cell_.value; }
+
+    /// @brief Change counter: increments on every `add`, never resets.
+    ///
+    /// @return Current generation of the single cell.
+    [[nodiscard]] std::uint64_t generation() const noexcept { return cell_.generation; }
 
     /// @brief Read the window and, under `ResetOnRead`, clear it.
     ///
@@ -235,6 +244,14 @@ public:
         return record;
     }
 
+    /// @brief Change counter: increments on every mutation, never resets.
+    ///
+    /// The harvest compares it to the last published value to decide whether an
+    /// unchanged counter can be omitted from a change-detecting batch.
+    ///
+    /// @return The storage's aggregate generation.
+    [[nodiscard]] std::uint64_t generation() const noexcept { return storage_.generation(); }
+
     /// @brief Render the cold-path diagnostic string.
     ///
     /// The text carries the kind, the policy classification and the current
@@ -292,6 +309,15 @@ private:
     static void harvest_thunk(void* object, MetricRecord& record) noexcept {
         const auto& self = *static_cast<const Counter*>(object);
         record.scalar.counter = self.storage_.take();
+    }
+
+    /// @brief Type-erased generation accessor used by the provider's change
+    ///        detection.
+    ///
+    /// @param object Instrument addressed as `void*` by the registry slot.
+    /// @return The instrument's aggregate generation counter.
+    static std::uint64_t generation_thunk(void* object) noexcept {
+        return static_cast<const Counter*>(object)->generation();
     }
 
     /// @brief Identity of the owning registry slot, set by the `Meter` at creation.

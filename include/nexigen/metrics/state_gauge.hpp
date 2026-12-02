@@ -62,6 +62,7 @@ namespace detail {
 /// operations are used; the instrument's single-writer contract covers it.
 struct alignas(64) StateCell {
     char value[max_state_length + 1]{}; ///< NUL-terminated state, never heap-allocated.
+    std::uint64_t generation{0};        ///< Change counter, bumped on every successful `set`.
 };
 
 /// @brief Multi-threaded state cell: a seqlock over atomic bytes, own cache line.
@@ -107,6 +108,7 @@ public:
         }
         std::memcpy(cell_.value, value.data(), value.size());
         cell_.value[value.size()] = '\0';
+        ++cell_.generation;
         return true;
     }
 
@@ -130,6 +132,11 @@ public:
     ///        receives a NUL-terminated copy.
     /// @return Length of the copied value in bytes, excluding the terminator.
     std::size_t observe(char (&dst)[max_state_length + 1]) const noexcept { return copy(dst); }
+
+    /// @brief Change counter: increments on every successful `set`.
+    ///
+    /// @return Current generation of the single cell.
+    [[nodiscard]] std::uint64_t generation() const noexcept { return cell_.generation; }
 
 private:
     /// @brief Copy the stored bytes into `dst`, stopping at the terminator.
@@ -197,6 +204,13 @@ public:
     /// @return Length of the copied value in bytes, excluding the terminator.
     std::size_t observe(char (&dst)[max_state_length + 1]) const noexcept {
         return copy_under_seqlock(dst);
+    }
+
+    /// @brief Change counter: the seqlock sequence advances on every `set`.
+    ///
+    /// @return Current seqlock sequence of the shared shard.
+    [[nodiscard]] std::uint64_t generation() const noexcept {
+        return shard_.seq.load(std::memory_order_relaxed);
     }
 
 private:
@@ -372,6 +386,11 @@ public:
         return record;
     }
 
+    /// @brief Change counter: increments on every successful `set`.
+    ///
+    /// @return The storage's aggregate generation.
+    [[nodiscard]] std::uint64_t generation() const noexcept { return storage_.generation(); }
+
     /// @brief Render the cold-path diagnostic string.
     ///
     /// The text carries the kind, the policy classification and the current
@@ -433,6 +452,15 @@ private:
     static void harvest_thunk(void* object, MetricRecord& record) noexcept {
         const auto& self = *static_cast<const StateGauge*>(object);
         static_cast<void>(self.storage_.take(record.state.value));
+    }
+
+    /// @brief Type-erased generation accessor used by the provider's change
+    ///        detection.
+    ///
+    /// @param object Instrument addressed as `void*` by the registry slot.
+    /// @return The instrument's aggregate generation counter.
+    static std::uint64_t generation_thunk(void* object) noexcept {
+        return static_cast<const StateGauge*>(object)->generation();
     }
 
     /// @brief Identity of the owning registry slot, set by the `Meter` at creation.

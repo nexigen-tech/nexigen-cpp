@@ -323,7 +323,8 @@ private:
     reserve_slot(MetricKind kind, std::size_t object_size, const MetricIdentity& identity,
                  ConcurrencyPolicy concurrency, AccessPolicy access, ResetPolicy reset,
                  void (*harvest)(void*, MetricRecord&) noexcept, void (*destroy)(void*) noexcept,
-                 void*& object_out, SlotMeta*& meta_out);
+                 std::uint64_t (*generation)(void*) noexcept, void*& object_out,
+                 SlotMeta*& meta_out);
 
     /// @brief True when the meter already owns an instrument with that name.
     ///
@@ -401,6 +402,16 @@ private:
     MetricRecord* records_{nullptr};
     /// @brief Capacity of `records_`.
     std::uint32_t record_capacity_{0};
+    /// @brief Compact occupied-slot index array (flat indices, in slot order).
+    ///
+    /// Lets `snapshot_locked` walk only the live slots (O(occupied)) instead of
+    /// scanning every pool slot (O(capacity)). Plain storage: mutated and read
+    /// only under `registry_mutex_`.
+    std::uint32_t* occupied_{nullptr};
+    /// @brief Number of live entries in `occupied_`.
+    std::uint32_t occupied_count_{0};
+    /// @brief Flat slot offset of each pool, for decoding a flat index.
+    std::array<std::uint32_t, kind_count> pool_base_{};
 
     /// @brief Adapts the provider to the owning `WorkerThread`.
     struct Body {
@@ -501,7 +512,7 @@ Meter::create_instrument(MetricKind kind, std::string_view name, std::string_vie
     MetricProvider::SlotMeta* meta = nullptr;
     const core::Status reserved = provider_->reserve_slot(
         kind, sizeof(Instrument), identity, concurrency, access, reset, &Instrument::harvest_thunk,
-        &detail::destroy_instrument<Instrument>, object, meta);
+        &detail::destroy_instrument<Instrument>, &Instrument::generation_thunk, object, meta);
     if (!reserved) {
         return std::unexpected(reserved.error());
     }

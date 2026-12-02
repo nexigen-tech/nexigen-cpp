@@ -81,7 +81,10 @@ public:
     ///
     /// @param value New value; stored with a plain assignment.
     /// @warning Single-writer: call from the instrument's recording thread.
-    void set(ValueType value) noexcept { cell_ = value; }
+    void set(ValueType value) noexcept {
+        cell_ = value;
+        ++generation_;
+    }
 
     /// @brief Move the stored value by `delta`.
     ///
@@ -99,6 +102,7 @@ public:
         } else {
             cell_ = static_cast<ValueType>(cell_ + delta);
         }
+        ++generation_;
     }
 
     /// @brief Move the stored value down by `delta`.
@@ -116,12 +120,18 @@ public:
         } else {
             cell_ = static_cast<ValueType>(cell_ - delta);
         }
+        ++generation_;
     }
 
     /// @brief Read the stored value without changing it.
     ///
     /// @return Current value.
     [[nodiscard]] ValueType observe() const noexcept { return cell_; }
+
+    /// @brief Change counter: increments on every `set`/`add`/`sub`.
+    ///
+    /// @return Current generation of the single cell.
+    [[nodiscard]] std::uint64_t generation() const noexcept { return generation_; }
 
     /// @brief Read the stored value and, under `ResetOnRead`, clear it to zero.
     ///
@@ -138,7 +148,8 @@ public:
     }
 
 private:
-    mutable ValueType cell_{}; ///< The single plain cell; mutable so `take()` can clear.
+    mutable ValueType cell_{};        ///< The single plain cell; mutable so `take()` can clear.
+    mutable std::uint64_t generation_{0}; ///< Change counter, bumped on every mutation.
 };
 
 /// @brief Multi-threaded gauge storage: per-thread shards plus a fallback.
@@ -290,6 +301,11 @@ public:
         return record;
     }
 
+    /// @brief Change counter: increments on every mutation, never resets.
+    ///
+    /// @return The storage's aggregate generation.
+    [[nodiscard]] std::uint64_t generation() const noexcept { return storage_.generation(); }
+
     /// @brief Render the cold-path diagnostic string.
     ///
     /// The text carries the kind, the policy classification and the current
@@ -354,6 +370,15 @@ private:
             record.scalar.gauge_int = static_cast<std::int64_t>(value);
             record.scalar.is_double = false;
         }
+    }
+
+    /// @brief Type-erased generation accessor used by the provider's change
+    ///        detection.
+    ///
+    /// @param object Instrument addressed as `void*` by the registry slot.
+    /// @return The instrument's aggregate generation counter.
+    static std::uint64_t generation_thunk(void* object) noexcept {
+        return static_cast<const Gauge*>(object)->generation();
     }
 
     /// @brief Identity of the owning registry slot, set by the `Meter` at creation.

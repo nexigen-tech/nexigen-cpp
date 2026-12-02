@@ -38,6 +38,12 @@ struct MetricBatchSnapshot {
     MetricRecord* records{nullptr};   ///< Borrowed record buffer; may be null.
     std::uint32_t record_count{0};    ///< Records written into `records`.
     std::uint32_t record_capacity{0}; ///< Capacity of the borrowed buffer.
+    /// @brief Occupied instruments omitted as unchanged by this batch.
+    ///
+    /// Zero when change-detection is disabled (`publish_unchanged == true`);
+    /// otherwise the number of live slots whose value had not changed since the
+    /// previous batch and were therefore not materialized into `records`.
+    std::uint32_t omitted_count{0};
 
     /// @brief Render the batch summary as a cold-path diagnostic string.
     ///

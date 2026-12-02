@@ -50,6 +50,12 @@ struct alignas(64) SeqLockBank {
     std::atomic<std::uint32_t> seq{0};
     /// @brief Index of the bank currently receiving samples.
     std::atomic<std::uint8_t> active{0};
+    /// @brief Monotonic change counter, bumped on every record through this slot.
+    ///
+    /// Sampled by the harvest (summed over slots) to detect "changed since last
+    /// publish"; a 64-bit counter, so aliasing needs 2^64 records. Relaxed only:
+    /// it is a change signal, and the value itself carries the data.
+    std::atomic<std::uint64_t> generation{0};
 
     /// @brief Record one sample: announce, apply, publish.
     ///
@@ -67,6 +73,7 @@ struct alignas(64) SeqLockBank {
         const std::uint8_t index = active.load(std::memory_order_relaxed);
         apply(bank[index]);
         seq.store(marker + 2U, std::memory_order_release); // done
+        generation.fetch_add(1U, std::memory_order_relaxed);
     }
 
     /// @brief Read the active bank without consuming it, under a stable sequence.

@@ -327,10 +327,12 @@ public:
         const std::size_t bucket = bucket_of(value);
         if constexpr (Concurrency == ConcurrencyPolicy::SingleThreaded) {
             cell_.apply(value, bucket);
+            ++generation_;
         } else {
             const std::uint8_t slot = detail::thread_slot(MetricKind::ExplicitHistogram);
             if (slot == detail::fallback_slot) {
                 fallback_.apply_multi(value, bucket);
+                fallback_generation_.fetch_add(1U, std::memory_order_relaxed);
                 return;
             }
             auto& target = slots_[slot];
@@ -401,6 +403,23 @@ public:
         MetricRecord record = detail::make_record(kind, concurrency, access, reset, identity_);
         record.histogram = read();
         return record;
+    }
+
+    /// @brief Change counter: increments on every folded sample, never resets.
+    ///
+    /// @return The storage's aggregate generation (plain cell under
+    ///         `SingleThreaded`, summed slot generations plus the fallback under
+    ///         `MultiThreaded`).
+    [[nodiscard]] std::uint64_t generation() const noexcept {
+        if constexpr (Concurrency == ConcurrencyPolicy::SingleThreaded) {
+            return generation_;
+        } else {
+            std::uint64_t total = fallback_generation_.load(std::memory_order_relaxed);
+            for (std::size_t i = 0; i < detail::shard_count; ++i) {
+                total += slots_[i].generation.load(std::memory_order_relaxed);
+            }
+            return total;
+        }
     }
 
     /// @brief Cold-path diagnostic string; never resets a window.
@@ -476,6 +495,15 @@ private:
     static void harvest_thunk(void* object, MetricRecord& record) noexcept {
         const auto& self = *static_cast<const ExplicitBucketHistogram*>(object);
         record.histogram = self.read();
+    }
+
+    /// @brief Type-erased generation accessor used by the provider's change
+    ///        detection.
+    ///
+    /// @param object Instrument addressed as `void*` by the registry slot.
+    /// @return The instrument's aggregate generation counter.
+    static std::uint64_t generation_thunk(void* object) noexcept {
+        return static_cast<const ExplicitBucketHistogram*>(object)->generation();
     }
 
     /// @brief Locate the bucket for a value with a binary search over the bounds.
@@ -620,6 +648,10 @@ private:
     mutable detail::HistogramSlot slots_[detail::shard_count]{};
     /// @brief Shared bank for threads beyond the shard pool.
     mutable detail::HistogramBank fallback_{};
+    /// @brief Change counter for the `SingleThreaded` cell (unused under MT).
+    mutable std::uint64_t generation_{0};
+    /// @brief Change counter for the shared fallback bank (MultiThreaded only).
+    std::atomic<std::uint64_t> fallback_generation_{0};
     /// @brief Count of non-finite samples rejected by `record()`.
     std::atomic<std::uint64_t> ignored_{0};
 };

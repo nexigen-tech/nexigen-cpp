@@ -31,6 +31,13 @@ namespace nexigen::metrics::detail {
 template <typename ValueType> struct alignas(64) ScalarShard {
     /// Atomic cell; relaxed operations only, since exactness comes from sharding.
     std::atomic<ValueType> value{0};
+    /// @brief Monotonic change counter, bumped on every mutation of this shard.
+    ///
+    /// Sampled by the harvest to detect "changed since last publish"; relaxed
+    /// because exactness comes from sharding and the value itself carries the
+    /// data. Lives on the shard's own cache line, so bumping it never contends
+    /// across threads.
+    std::atomic<std::uint64_t> generation{0};
 };
 
 /// @brief Multi-threaded scalar storage selected by the instrument kind.
@@ -61,7 +68,9 @@ public:
     ///       (spec `metrics/counter-gauge`, requirement "Counter multi-threaded
     ///       sharding").
     void add(ValueType delta) noexcept {
-        shards_[thread_slot(Kind)].value.fetch_add(delta, std::memory_order_relaxed);
+        auto& shard = shards_[thread_slot(Kind)];
+        shard.value.fetch_add(delta, std::memory_order_relaxed);
+        shard.generation.fetch_add(1U, std::memory_order_relaxed);
     }
 
     /// @brief Record a negative delta into this thread's shard.
@@ -70,7 +79,9 @@ public:
     ///        result in two's complement, so `INT64_MIN` is well-defined.
     /// @note Wait-free: a single relaxed `fetch_sub`, no lock and no allocation.
     void sub(ValueType delta) noexcept {
-        shards_[thread_slot(Kind)].value.fetch_sub(delta, std::memory_order_relaxed);
+        auto& shard = shards_[thread_slot(Kind)];
+        shard.value.fetch_sub(delta, std::memory_order_relaxed);
+        shard.generation.fetch_add(1U, std::memory_order_relaxed);
     }
 
     /// @brief Aggregate every shard without modifying the window.
@@ -123,6 +134,21 @@ public:
         for (std::size_t i = 1; i < shard_count; ++i) {
             shards_[i].value.store(ValueType{}, std::memory_order_relaxed);
         }
+        shards_[0].generation.fetch_add(1U, std::memory_order_relaxed);
+    }
+
+    /// @brief Sum of every shard's change counter.
+    ///
+    /// Monotonic across resets and reassignments, so a harvest can detect that
+    /// this instrument changed since the previous publish by comparing the sum.
+    ///
+    /// @return Aggregate generation across all `shard_count` cells.
+    [[nodiscard]] std::uint64_t generation() const noexcept {
+        std::uint64_t total = 0;
+        for (const auto& shard : shards_) {
+            total += shard.generation.load(std::memory_order_relaxed);
+        }
+        return total;
     }
 
 private:

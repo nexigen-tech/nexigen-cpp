@@ -289,6 +289,132 @@ void test_delivery_outside_registry_lock() {
     NX_CHECK(sink.second_count.load(std::memory_order_relaxed) == 2U);
 }
 
+// --- change-detection publishing (change metrics-change-detection-publishing;
+// spec metrics/metric-provider "Harvest change-detection publishing"): with
+// publish_unchanged == false, a harvest omits unchanged instruments and reports
+// the omitted count; the default keeps full publication.
+
+/// Sink that captures the last batch's counts and a copy of its records.
+class CapturingSink {
+public:
+    std::uint32_t last_record_count{0};
+    std::uint32_t last_omitted_count{0};
+    metrics::MetricRecord last_records[4]{};
+
+    core::Status on_event(const metrics::MetricBatchSnapshot& batch) noexcept {
+        last_record_count = batch.record_count;
+        last_omitted_count = batch.omitted_count;
+        const std::uint32_t n = batch.record_count < 4U ? batch.record_count : 4U;
+        for (std::uint32_t i = 0; i < n; ++i) {
+            if (batch.records != nullptr) {
+                last_records[i] = batch.records[i];
+            }
+        }
+        return {};
+    }
+
+    core::Status flush() noexcept { return {}; }
+};
+
+void test_change_detection() {
+    // 4.1 + 4.3: an unchanged counter is omitted and counted.
+    {
+        CapturingSink sink;
+        metrics::MetricProviderConfig config{};
+        config.collect_interval = std::chrono::nanoseconds{0};
+        config.publish_unchanged = false;
+        metrics::MetricProvider provider{config, sink};
+        const Result<metrics::Meter*> meter = provider.get_meter("cd", "1.0");
+        NX_CHECK(meter.has_value());
+        if (meter) {
+            NX_CHECK((*meter)->create_counter<ST, Readable, Cumulative>("counter").has_value());
+        }
+        NX_CHECK(provider.collect_now().has_value());
+        NX_CHECK(sink.last_record_count == 1U); // first publish materializes the slot
+        NX_CHECK(sink.last_omitted_count == 0U);
+        NX_CHECK(provider.collect_now().has_value());
+        NX_CHECK(sink.last_record_count == 0U); // unchanged -> omitted
+        NX_CHECK(sink.last_omitted_count == 1U);
+    }
+    // 4.2: a gauge that records a new value between harvests is published.
+    {
+        CapturingSink sink;
+        metrics::MetricProviderConfig config{};
+        config.collect_interval = std::chrono::nanoseconds{0};
+        config.publish_unchanged = false;
+        metrics::MetricProvider provider{config, sink};
+        const Result<metrics::Meter*> meter = provider.get_meter("cd", "1.0");
+        NX_CHECK(meter.has_value());
+        if (!meter) {
+            return;
+        }
+        const auto gauge = (*meter)->create_gauge<std::int64_t, ST, Readable, Cumulative>("g");
+        NX_CHECK(gauge.has_value());
+        if (gauge) {
+            NX_CHECK(provider.collect_now().has_value());
+            NX_CHECK(sink.last_record_count == 1U);
+            (*gauge)->add(5);
+            NX_CHECK(provider.collect_now().has_value());
+            NX_CHECK(sink.last_record_count == 1U);
+            NX_CHECK(sink.last_omitted_count == 0U);
+            NX_CHECK(sink.last_records[0].scalar.gauge_int == 5);
+            NX_CHECK(!sink.last_records[0].scalar.is_double);
+        }
+    }
+    // 4.4: the default (publish_unchanged unset) delivers every metric every batch.
+    {
+        CapturingSink sink;
+        metrics::MetricProviderConfig config{};
+        config.collect_interval = std::chrono::nanoseconds{0};
+        metrics::MetricProvider provider{config, sink};
+        const Result<metrics::Meter*> meter = provider.get_meter("cd", "1.0");
+        NX_CHECK(meter.has_value());
+        if (meter) {
+            NX_CHECK((*meter)->create_counter<ST, Readable, Cumulative>("counter").has_value());
+        }
+        NX_CHECK(provider.collect_now().has_value());
+        NX_CHECK(sink.last_record_count == 1U);
+        NX_CHECK(provider.collect_now().has_value());
+        NX_CHECK(sink.last_record_count == 1U); // default still publishes
+        NX_CHECK(sink.last_omitted_count == 0U);
+    }
+}
+
+void test_change_detection_delivery_lock() {
+    // 4.5: a blocking sink with change-detection enabled still lets creation
+    // proceed, and the delivered batch holds the records snapshotted before it.
+    BlockingSink sink;
+    metrics::MetricProviderConfig config{};
+    config.collect_interval = std::chrono::nanoseconds{0};
+    config.publish_unchanged = false;
+    metrics::MetricProvider provider{config, sink};
+    const Result<metrics::Meter*> meter = provider.get_meter("cdl", "1.0");
+    NX_CHECK(meter.has_value());
+    if (!meter) {
+        return;
+    }
+    NX_CHECK((*meter)->create_counter<ST, Readable, Cumulative>("before").has_value());
+
+    std::jthread first([&provider] { NX_CHECK(provider.collect_now().has_value()); });
+    for (int spin = 0; spin < 10'000'000 && !sink.entered.load(std::memory_order_acquire); ++spin) {
+        std::this_thread::yield();
+    }
+    NX_CHECK(sink.entered.load(std::memory_order_acquire));
+    // Creation proceeds while the sink blocks inside on_event.
+    const Result<metrics::Meter*> during = provider.get_meter("during", "1.0");
+    NX_CHECK(during.has_value());
+    if (during) {
+        NX_CHECK((*during)->create_counter<ST, Readable, Cumulative>("inside").has_value());
+    }
+    sink.release.store(true, std::memory_order_release);
+    first.join();
+    NX_CHECK(sink.last_count.load(std::memory_order_relaxed) == 1U);
+    // A second collection delivers the changed set (the new counter).
+    NX_CHECK(provider.collect_now().has_value());
+    NX_CHECK(sink.batches.load(std::memory_order_relaxed) == 2U);
+    NX_CHECK(sink.second_count.load(std::memory_order_relaxed) == 1U);
+}
+
 // --- get_meter races the harvest sweep (change fix-p1-races-process-
 // correctness, spec metrics/metric-provider "Meter publication is serialized
 // with harvesting", analysis #8): four creation threads hammer the identity
@@ -359,6 +485,16 @@ void test_provider_config() {
     NX_CHECK(back.worker_thread.cpus() == core::CpuSet::from_core_mask(0x3));
     NX_CHECK(back.max_meters == 7U && back.max_counters == 9U);
     NX_CHECK(back.max_gauges == 64U); // untouched fields keep defaults
+    NX_CHECK(j["publish_unchanged"] == true); // new flag serializes
+    NX_CHECK(back.publish_unchanged);         // default preserved through round-trip
+    {
+        metrics::MetricProviderConfig no_publish{};
+        no_publish.publish_unchanged = false;
+        const nlohmann::json nj = no_publish;
+        metrics::MetricProviderConfig parsed{};
+        metrics::from_json(nj, parsed);
+        NX_CHECK(!parsed.publish_unchanged);
+    }
 
     // to_string member/free agreement and std::format equality — and the
     // mask renders in real hex (P2-17): a mask of 10 must read `0xa`, not
@@ -970,6 +1106,14 @@ void suite_config_validation() {
 
 void suite_delivery_outside_registry_lock() {
     run_suite("delivery_outside_registry_lock", test_delivery_outside_registry_lock);
+}
+
+void suite_change_detection() {
+    run_suite("change_detection", test_change_detection);
+}
+
+void suite_change_detection_delivery_lock() {
+    run_suite("change_detection_delivery_lock", test_change_detection_delivery_lock);
 }
 
 void suite_reset_window_race() {

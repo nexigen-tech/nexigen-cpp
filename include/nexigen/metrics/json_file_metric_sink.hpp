@@ -153,7 +153,9 @@ public:
             writer.append_sv(std::string_view(boot_text_, chrono::boot_token_text_size)));
         static_cast<void>(writer.append_sv("\",\"app\":\""));
         static_cast<void>(writer.append_escaped(std::string_view(app_, app_len_)));
-        static_cast<void>(writer.append_sv("\",\"records\":["));
+        static_cast<void>(writer.append_sv("\",\"omitted_count\":"));
+        static_cast<void>(writer.append_u64(batch.omitted_count));
+        static_cast<void>(writer.append_sv(",\"records\":["));
         for (std::uint32_t i = 0; i < batch.record_count; ++i) {
             if (batch.records == nullptr) {
                 break;

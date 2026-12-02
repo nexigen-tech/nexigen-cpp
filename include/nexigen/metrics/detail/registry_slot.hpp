@@ -2,12 +2,20 @@
 #pragma once
 
 #include <cstdint>
+#include <limits>
 
 #include <nexigen/metrics/metric_identity.hpp>
 #include <nexigen/metrics/metric_record.hpp>
 #include <nexigen/metrics/policy_enums.hpp>
 
 namespace nexigen::metrics::detail {
+
+/// @brief Sentinel for `SlotMeta::last_generation` before the first publish.
+///
+/// A freshly published instrument must be delivered once even when it has not
+/// recorded anything; this value can never equal a real 64-bit generation, so
+/// the first harvest always publishes the slot.
+inline constexpr std::uint64_t unpublished_generation = std::numeric_limits<std::uint64_t>::max();
 
 /// @brief One registry slot: identity, classification and harvest hooks.
 ///
@@ -24,6 +32,11 @@ struct SlotMeta {
     void* object{nullptr};                              ///< Instrument object inside the kind's arena.
     void (*harvest)(void*, MetricRecord&) noexcept {nullptr}; ///< Type-erased harvest hook.
     void (*destroy)(void*) noexcept {nullptr};          ///< Type-erased destructor run at shutdown.
+    /// @brief Type-erased change-counter accessor, used by change-detection.
+    std::uint64_t (*generation)(void*) noexcept {nullptr};
+    /// @brief Generation at the previous publish; `unpublished_generation`
+    ///        until the first publish (mutated under the registry mutex only).
+    std::uint64_t last_generation{unpublished_generation};
     bool occupied{false};                               ///< True while this slot names a live instrument.
 };
 
