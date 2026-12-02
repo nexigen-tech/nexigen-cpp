@@ -24,6 +24,7 @@
 #include <string>
 
 #include <nexigen/metrics/concepts/metric_concept.hpp>
+#include <nexigen/metrics/detail/change_detection.hpp>
 #include <nexigen/metrics/detail/instrument_facade.hpp>
 #include <nexigen/metrics/detail/instrument_helpers.hpp>
 #include <nexigen/metrics/detail/layout.hpp>
@@ -96,7 +97,9 @@ public:
     /// @warning Single-writer: call from the instrument's recording thread.
     void add(std::uint64_t delta) noexcept {
         cell_.value += delta;
-        ++cell_.generation;
+        if (change_detection_active.load(std::memory_order_relaxed)) {
+            ++cell_.generation;
+        }
     }
 
     /// @brief Read the stored count without changing it.

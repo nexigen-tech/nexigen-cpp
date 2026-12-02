@@ -2,6 +2,8 @@
 
 #include "metrics_test_support.hpp"
 
+#include <nexigen/metrics/detail/change_detection.hpp>
+
 namespace {
 
 #ifdef NEXIGEN_METRICS_STRICT_LATENCY
@@ -161,10 +163,10 @@ void test_latency_report(double st_inc, double mt_inc, double gauge_set, double 
     static_cast<void>(st_inc);
     NX_CHECK(true);
 #else
-    NX_CHECK(st_inc <= 3.0);        // task 6.3 (+ change-detection generation counter)
-    NX_CHECK(mt_inc <= 12.0);       // task 6.3 (+ generation fetch_add on the shard)
-    NX_CHECK(gauge_set <= 15.0);    // task 6.3 (set passes over all 33 shards + generation)
-    NX_CHECK(gauge_add <= 12.0);    // task 6.3 (+ generation fetch_add on the shard)
+    NX_CHECK(st_inc <= 2.0);        // task 6.3 (pre-change-detection gate)
+    NX_CHECK(mt_inc <= 6.0);        // task 6.3 (generation bump gated off by default)
+    NX_CHECK(gauge_set <= 8.0);     // task 6.3 (set passes over all 33 shards)
+    NX_CHECK(gauge_add <= 6.0);     // task 6.3 (generation bump gated off by default)
     NX_CHECK(stats_record <= 25.0); // task 7.3
     NX_CHECK(hist_record <= 15.0);  // task 8.3
     NX_CHECK(expo_record <= 15.0);  // task 9.4
@@ -204,6 +206,11 @@ void test_latency_expo_wide() {
 }
 
 void test_latency_strict() {
+    // The change-detection suites run earlier in this binary and set the sticky
+    // flag; this suite is last and its provider uses the default
+    // publish_unchanged == true, so reset the flag to measure the default
+    // recording path exactly as a fresh default-config process would see it.
+    metrics::detail::change_detection_active.store(false, std::memory_order_relaxed);
     metrics::NullMetricSink sink;
     metrics::MetricProviderConfig config{};
     config.collect_interval = std::chrono::nanoseconds{0};

@@ -31,6 +31,7 @@
 #include <string>
 
 #include <nexigen/metrics/concepts/metric_concept.hpp>
+#include <nexigen/metrics/detail/change_detection.hpp>
 #include <nexigen/metrics/detail/instrument_facade.hpp>
 #include <nexigen/metrics/detail/instrument_helpers.hpp>
 #include <nexigen/metrics/detail/layout.hpp>
@@ -219,7 +220,9 @@ public:
         }
         if constexpr (Concurrency == ConcurrencyPolicy::SingleThreaded) {
             detail::welford_add(cell_, value);
-            ++generation_;
+            if (detail::change_detection_active.load(std::memory_order_relaxed)) {
+                ++generation_;
+            }
         } else {
             const std::uint8_t slot = detail::thread_slot(MetricKind::DescriptiveStatistics);
             if (slot == detail::fallback_slot) {

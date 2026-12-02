@@ -23,6 +23,8 @@
 #include <atomic>
 #include <cstdint>
 
+#include <nexigen/metrics/detail/change_detection.hpp>
+
 namespace nexigen::metrics::detail {
 
 /// @brief Bounded retry budget for the harvest sequence handshake.
@@ -73,7 +75,9 @@ struct alignas(64) SeqLockBank {
         const std::uint8_t index = active.load(std::memory_order_relaxed);
         apply(bank[index]);
         seq.store(marker + 2U, std::memory_order_release); // done
-        generation.fetch_add(1U, std::memory_order_relaxed);
+        if (change_detection_active.load(std::memory_order_relaxed)) {
+            generation.fetch_add(1U, std::memory_order_relaxed);
+        }
     }
 
     /// @brief Read the active bank without consuming it, under a stable sequence.

@@ -23,6 +23,7 @@
 #include <type_traits>
 
 #include <nexigen/metrics/concepts/metric_concept.hpp>
+#include <nexigen/metrics/detail/change_detection.hpp>
 #include <nexigen/metrics/detail/instrument_facade.hpp>
 #include <nexigen/metrics/detail/instrument_helpers.hpp>
 #include <nexigen/metrics/detail/layout.hpp>
@@ -83,7 +84,9 @@ public:
     /// @warning Single-writer: call from the instrument's recording thread.
     void set(ValueType value) noexcept {
         cell_ = value;
-        ++generation_;
+        if (change_detection_active.load(std::memory_order_relaxed)) {
+            ++generation_;
+        }
     }
 
     /// @brief Move the stored value by `delta`.
@@ -102,7 +105,9 @@ public:
         } else {
             cell_ = static_cast<ValueType>(cell_ + delta);
         }
-        ++generation_;
+        if (change_detection_active.load(std::memory_order_relaxed)) {
+            ++generation_;
+        }
     }
 
     /// @brief Move the stored value down by `delta`.
@@ -120,7 +125,9 @@ public:
         } else {
             cell_ = static_cast<ValueType>(cell_ - delta);
         }
-        ++generation_;
+        if (change_detection_active.load(std::memory_order_relaxed)) {
+            ++generation_;
+        }
     }
 
     /// @brief Read the stored value without changing it.

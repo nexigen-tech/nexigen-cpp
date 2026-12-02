@@ -26,6 +26,7 @@
 #include <string_view>
 
 #include <nexigen/metrics/concepts/metric_concept.hpp>
+#include <nexigen/metrics/detail/change_detection.hpp>
 #include <nexigen/metrics/detail/instrument_facade.hpp>
 #include <nexigen/metrics/detail/instrument_helpers.hpp>
 #include <nexigen/metrics/detail/layout.hpp>
@@ -108,7 +109,9 @@ public:
         }
         std::memcpy(cell_.value, value.data(), value.size());
         cell_.value[value.size()] = '\0';
-        ++cell_.generation;
+        if (change_detection_active.load(std::memory_order_relaxed)) {
+            ++cell_.generation;
+        }
         return true;
     }
 

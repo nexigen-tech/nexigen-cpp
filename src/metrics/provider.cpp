@@ -14,6 +14,7 @@
 #include <nexigen/chrono/timestamp.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/metrics/detail/affinity.hpp>
+#include <nexigen/metrics/detail/change_detection.hpp>
 #include <nexigen/metrics/detail/layout.hpp>
 #include <nexigen/metrics/metric_provider.hpp>
 
@@ -132,6 +133,9 @@ MetricProvider::MetricProvider(const MetricProviderConfig& config,
                                core::SinkBinding<MetricBatchSnapshot> binding,
                                core::DiagnosticBinding diagnostics)
     : config_(config), binding_(binding), diagnostics_(diagnostics) {
+    if (!config_.publish_unchanged) {
+        detail::change_detection_active.store(true, std::memory_order_relaxed);
+    }
     const core::Status config_status = config_.validate();
     if (!config_status) {
         startup_error_.store(config_status.error(), std::memory_order_relaxed);

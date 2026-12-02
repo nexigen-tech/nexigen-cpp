@@ -14,6 +14,7 @@
 #include <cstdint>
 #include <type_traits>
 
+#include <nexigen/metrics/detail/change_detection.hpp>
 #include <nexigen/metrics/detail/thread_slot.hpp>
 #include <nexigen/metrics/policy_enums.hpp>
 
@@ -70,7 +71,9 @@ public:
     void add(ValueType delta) noexcept {
         auto& shard = shards_[thread_slot(Kind)];
         shard.value.fetch_add(delta, std::memory_order_relaxed);
-        shard.generation.fetch_add(1U, std::memory_order_relaxed);
+        if (change_detection_active.load(std::memory_order_relaxed)) {
+            shard.generation.fetch_add(1U, std::memory_order_relaxed);
+        }
     }
 
     /// @brief Record a negative delta into this thread's shard.
@@ -81,7 +84,9 @@ public:
     void sub(ValueType delta) noexcept {
         auto& shard = shards_[thread_slot(Kind)];
         shard.value.fetch_sub(delta, std::memory_order_relaxed);
-        shard.generation.fetch_add(1U, std::memory_order_relaxed);
+        if (change_detection_active.load(std::memory_order_relaxed)) {
+            shard.generation.fetch_add(1U, std::memory_order_relaxed);
+        }
     }
 
     /// @brief Aggregate every shard without modifying the window.
@@ -134,7 +139,9 @@ public:
         for (std::size_t i = 1; i < shard_count; ++i) {
             shards_[i].value.store(ValueType{}, std::memory_order_relaxed);
         }
-        shards_[0].generation.fetch_add(1U, std::memory_order_relaxed);
+        if (change_detection_active.load(std::memory_order_relaxed)) {
+            shards_[0].generation.fetch_add(1U, std::memory_order_relaxed);
+        }
     }
 
     /// @brief Sum of every shard's change counter.
