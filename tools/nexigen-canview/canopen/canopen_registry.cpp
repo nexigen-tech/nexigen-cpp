@@ -3,22 +3,20 @@
 #include <format>
 #include <utility>
 
+#include <nexigen/canopen/eds_object.hpp>
+#include <nexigen/canopen/heartbeat_timeout.hpp>
 #include <nexigen/core/detail/json_field.hpp>
 #include <nexigen/core/enum_traits.hpp>
 
 namespace nexigen::canview {
 
+using canopen::EdsObject;
+
+/// @brief Heartbeat timeout for one dictionary.
 namespace {
 
 std::uint64_t heartbeat_timeout(const EdsDictionary& dictionary) noexcept {
-    const EdsObject* producer = dictionary.find(0x1017U, 0U);
-    if (producer != nullptr && producer->has_default && producer->default_value.valid) {
-        const std::uint64_t milliseconds = producer->default_value.value;
-        if (milliseconds > 0U) {
-            return milliseconds * 1'000'000ULL * 3ULL;
-        }
-    }
-    return 3'000'000'000ULL;
+    return canopen::heartbeat_timeout_ns(dictionary);
 }
 
 } // namespace

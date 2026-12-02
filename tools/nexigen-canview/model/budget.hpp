@@ -26,8 +26,9 @@ struct MemoryPlan {
     [[nodiscard]] std::string to_string() const;
 };
 
-/// @brief Fixed preallocated bytes outside the ring (`D11`, 43 MiB).
-inline constexpr std::uint64_t fixed_reserve_bytes{43ULL * 1024ULL * 1024ULL};
+/// @brief Fixed preallocated bytes outside the ring (`D11`, 44 MiB, including
+///        the 1 MiB sparse CANopen summary journal).
+inline constexpr std::uint64_t fixed_reserve_bytes{44ULL * 1024ULL * 1024ULL};
 
 /// @brief Additional reserve subtracted by the capacity formula (`D11`, 8 MiB).
 inline constexpr std::uint64_t capacity_extra_reserve_bytes{8ULL * 1024ULL * 1024ULL};

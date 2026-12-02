@@ -4,7 +4,11 @@
 
 #include <sys/stat.h>
 
+#include <nexigen/canopen/eds_parse_result.hpp>
+
 namespace nexigen::canview {
+
+using canopen::EdsParseResult;
 
 std::string EdsLoadResult::to_string() const {
     return std::format("EdsLoadResult(dictionary={}, diagnostics={}, cache={}, reloaded={}, "

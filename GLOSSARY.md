@@ -314,6 +314,21 @@ _Avoid_: status
 A payload is fixed-size, trivially copyable and pointer-free, which is what makes zero-copy transport possible.
 _Avoid_: serializable payload, POD
 
+### CANopen
+
+**PDO configuration tracker**:
+The core object that interprets successful SDO writes to the PDO mapping and communication objects and keeps one node's active mappings, COB-IDs, and epoch.
+_Avoid_: runtime, decoder, remapper
+_Contested_: "runtime" also names the viewer's per-node decode state (`CoNodeRuntime`), a ring of past configurations rather than the tracker itself.
+
+**Configuration epoch**:
+A monotonic counter incremented by every successful PDO configuration write, so a recorded frame names the configuration that was active when it was captured.
+_Avoid_: version, generation
+
+**Passive monitor**:
+The core object that consumes CAN frames in arrival order, resolves routes, assembles SDO, applies completed writes to the PDO configuration, and returns one structured result per frame without owning a transport, thread, or telemetry.
+_Avoid_: decoder, parser, runtime
+
 ### Telemetry delivery
 
 **Telemetry**:

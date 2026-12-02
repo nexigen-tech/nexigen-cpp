@@ -40,9 +40,10 @@
 #include <nexigen/chrono/time_base_clock.hpp>
 
 #include "canopen_decoder.hpp"
+#include "can_open_stats.hpp"
 #include "canopen_reindex.hpp"
 #include "canopen_registry.hpp"
-#include "cob_id_router.hpp"
+#include "router_bindings.hpp"
 #include "eds_library.hpp"
 #include "validate_for_view.hpp"
 #include "canview_config.hpp"
@@ -128,8 +129,10 @@ struct UiState {
     std::uint64_t rejected{0};
     std::unique_ptr<EdsLibrary> eds_library{};
     std::unique_ptr<CanOpenRegistry> registry{};
-    std::unique_ptr<CobIdRouter> router{};
+    const CobIdRouter* router{nullptr};
     std::unique_ptr<CanOpenDecoder> decoder{};
+    std::unique_ptr<CoSummaryRing> summary{};
+    CanOpenStats canopen_stats{};
     std::uint32_t filter_synced_id{0};
     char filter_text[96]{};
     char filter_id[24]{};
@@ -150,9 +153,8 @@ struct UiState {
     std::uint64_t export_previous_hw{0};
     std::uint64_t export_local_seq{0};
     std::uint16_t export_previous_channel{0};
-    bool export_has_previous{false};
-    std::unique_ptr<CanOpenRegistry> export_registry{};
-    std::unique_ptr<CobIdRouter> export_router{};
+    bool export_has_previous{false};    std::unique_ptr<CanOpenRegistry> export_registry{};
+    const CobIdRouter* export_router{nullptr};
     std::unique_ptr<CanOpenDecoder> export_decoder{};
     char export_path[256]{"/tmp/canview-export.jsonl"};
     int export_format{0};
@@ -226,6 +228,50 @@ std::string flags_text(std::uint8_t meta) {
     return out.empty() ? "-" : out;
 }
 
+struct CanopenIngest {
+    canopen::MonitorFrameResult result{};
+    std::uint16_t node_index{CanRecordView::no_node};
+};
+
+CanopenIngest ingest_canopen(UiState& state, const nexigen::hw::can::CanMessage& message,
+                             std::uint64_t now_ns) {
+    CanopenIngest out{};
+    if (state.decoder != nullptr) {
+        out.result = state.decoder->feed_frame(message, now_ns);
+    }
+    if (out.result.routed) {
+        out.node_index = out.result.slot;
+        state.canopen_stats.record_frame();
+        if (out.result.config_changed) {
+            state.canopen_stats.record_config_change();
+        }
+        if (out.result.completed_write.has_value()) {
+            state.canopen_stats.record_completed_write();
+        }
+        return out;
+    }
+    if (state.router != nullptr && !message.extended) {
+        if (const auto route = state.router->lookup(message.channel_id, message.can_id, false);
+            route.has_value()) {
+            out.node_index = route->slot;
+        }
+    }
+    return out;
+}
+
+void append_canopen_summary(UiState& state, std::uint64_t seq,
+                            const canopen::MonitorFrameResult& result) {
+    if (!result.completed_write.has_value() || state.summary == nullptr) {
+        return;
+    }
+    CoSummaryEntry entry{};
+    entry.index = result.completed_write->index;
+    entry.subindex = result.completed_write->subindex;
+    entry.kind = CoSummaryEntry::completed_write;
+    entry.size = result.completed_write->size;
+    state.summary->append(seq, entry);
+}
+
 void ingest_frame(UiState& state, const CanIngressRecord& record, std::uint64_t now_ns) {
     const ViewValidation validation = validate_for_view(record.msg);
     auto flags = static_cast<RecordFlags>(record.flags);
@@ -239,16 +285,12 @@ void ingest_frame(UiState& state, const CanIngressRecord& record, std::uint64_t 
     const std::uint8_t meta = record.kind == CanRecordKind::BusIdleHeartbeat
                                   ? pack_frame_meta(CanRecordKind::BusIdleHeartbeat, flags)
                                   : pack_frame_meta(CanRecordKind::Frame, flags);
-    std::uint16_t node_index = CanRecordView::no_node;
-    if (state.router != nullptr && !record.msg.extended) {
-        if (const auto route =
-                state.router->lookup(record.msg.channel_id, record.msg.can_id, false);
-            route.has_value()) {
-            node_index = route->slot;
-        }
-    }
-    const std::uint64_t seq =
-        state.ring->push(record.msg, 0, node_index, meta, record.time_epoch, record.co_map_epoch);
+    const CanopenIngest canopen_ingest = ingest_canopen(state, record.msg, now_ns);
+    const std::uint8_t map_epoch =
+        canopen_ingest.result.routed ? canopen_ingest.result.epoch : record.co_map_epoch;
+    const std::uint64_t seq = state.ring->push(record.msg, 0, canopen_ingest.node_index, meta,
+                                               record.time_epoch, map_epoch);
+    append_canopen_summary(state, seq, canopen_ingest.result);
     if (const auto view = state.ring->find(seq); view.has_value()) {
         state.time.observe(*view);
         state.model->ingest(seq);
@@ -290,6 +332,9 @@ void ingest_ingress(UiState& state, std::uint64_t now_ns) {
         ingest_frame(state, record, now_ns);
     }
     push_overflow(state, state.capture->take_pending_overflow());
+    if (state.decoder != nullptr) {
+        state.decoder->expire(now_ns);
+    }
 }
 
 void generate_mock(UiState& state, const CanViewConfig& /*config*/, std::uint64_t count) {
@@ -358,7 +403,6 @@ void refresh_registry_views(UiState& state) {
 
 void initialize_canopen(UiState& state, const CanViewConfig& config) {
     state.registry = std::make_unique<CanOpenRegistry>();
-    state.router = std::make_unique<CobIdRouter>();
     state.eds_library = std::make_unique<EdsLibrary>();
     if (state.plan.eds_enabled) {
         for (const SessionEdsBinding& binding_source : config.eds) {
@@ -371,8 +415,9 @@ void initialize_canopen(UiState& state, const CanViewConfig& config) {
             }
         }
     }
-    state.router->rebuild(*state.registry);
-    state.decoder = std::make_unique<CanOpenDecoder>(*state.registry, *state.router);
+    state.decoder = std::make_unique<CanOpenDecoder>(*state.registry);
+    state.router = &state.decoder->router();
+    state.summary = std::make_unique<CoSummaryRing>();
     state.reindexer = std::make_unique<CanOpenReindexer>();
     refresh_registry_views(state);
 }
@@ -815,7 +860,7 @@ void reload_eds(UiState& state) {
                 binding->eds_path, loaded.dictionary, loaded.dictionary->content_hash()));
         }
     }
-    state.router->rebuild(*state.registry);
+    state.decoder->rebuild();
     state.reindexer->begin(*state.ring, *state.router);
     refresh_registry_views(state);
     if (reloaded) {
@@ -853,7 +898,7 @@ void draw_binding_row(UiState& state, std::uint16_t slot, const NodeBinding& bin
     ImGui::SameLine();
     if (ImGui::Button("Remove")) {
         static_cast<void>(state.registry->unbind_slot(slot));
-        state.router->rebuild(*state.registry);
+        state.decoder->rebuild();
         state.reindexer->begin(*state.ring, *state.router);
         refresh_registry_views(state);
         state.status = "binding removed";
@@ -880,7 +925,7 @@ void apply_binding(UiState& state, std::uint16_t channel, std::uint8_t node,
         }
         return;
     }
-    state.router->rebuild(*state.registry);
+    state.decoder->rebuild();
     state.reindexer->begin(*state.ring, *state.router);
     refresh_registry_views(state);
     state.status = "binding added";
@@ -1227,6 +1272,7 @@ void draw_find_controls(UiState& state, CanView& view) {
                                     ? state.overwrite_matches.size()
                                     : view.find().count();
     ImGui::TextDisabled("%zu matches", matches);
+    ImGui::TextDisabled("%s", state.canopen_stats.to_string().c_str());
     if (state.router != nullptr && !state.router->conflicts().empty()) {
         ImGui::SeparatorText("COB-ID conflicts");
         for (const auto& conflict : state.router->conflicts()) {
@@ -1875,7 +1921,7 @@ void finish_export(UiState& state) {
     state.export_writer->finish();
     state.export_writer.reset();
     state.export_decoder.reset();
-    state.export_router.reset();
+    state.export_router = nullptr;
     state.export_registry.reset();
     state.status = "export complete";
 }
@@ -1940,10 +1986,8 @@ void begin_export(UiState& state, std::vector<std::uint64_t> seqs, std::string_v
     }
     if (state.registry != nullptr) {
         state.export_registry = std::make_unique<CanOpenRegistry>(*state.registry);
-        state.export_router = std::make_unique<CobIdRouter>();
-        state.export_router->rebuild(*state.export_registry);
-        state.export_decoder =
-            std::make_unique<CanOpenDecoder>(*state.export_registry, *state.export_router);
+        state.export_decoder = std::make_unique<CanOpenDecoder>(*state.export_registry);
+        state.export_router = &state.export_decoder->router();
     }
     state.status = std::string(label) + " exporting";
     pump_export(state);
@@ -2258,7 +2302,7 @@ DecodedSelection load_decoded(UiState& state, const std::optional<std::uint64_t>
         }
     }
     if (!out.decoded.has_value() && state.decoder != nullptr && record.has_value()) {
-        out.decoded = state.decoder->decode(*record, monotonic_ns());
+        out.decoded = state.decoder->present(*record, state.summary.get());
     }
     return out;
 }
@@ -2374,7 +2418,7 @@ void draw_export_controls(UiState& state, CanView& view) {
             state.export_writer->cancel();
             state.export_writer.reset();
             state.export_decoder.reset();
-            state.export_router.reset();
+            state.export_router = nullptr;
             state.export_registry.reset();
             state.status = "export cancelled";
         }
@@ -3092,7 +3136,7 @@ void shutdown_state(UiState& state) {
         state.export_writer->cancel();
         state.export_writer.reset();
         state.export_decoder.reset();
-        state.export_router.reset();
+        state.export_router = nullptr;
         state.export_registry.reset();
     }
     if (state.capture != nullptr) {

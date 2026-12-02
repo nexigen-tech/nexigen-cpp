@@ -1,14 +1,26 @@
-// nexigen-canview — NMT command and heartbeat decoding.
+// nexigen-canview — NMT command and heartbeat presentation.
 #pragma once
 
 #include <cstdint>
 
+#include <nexigen/canopen/heartbeat_event.hpp>
+#include <nexigen/canopen/nmt_command_event.hpp>
 #include <nexigen/hw/can/can_message.hpp>
 
 #include "canopen_registry.hpp"
 #include "co_decoded.hpp"
 
 namespace nexigen::canview {
+
+/// @brief Render one NMT command event without touching any registry.
+/// @param event Decoded command.
+/// @param out Decoded output.
+void render_nmt_event(const canopen::NmtCommandEvent& event, CoDecoded& out);
+
+/// @brief Render one heartbeat event without touching any registry.
+/// @param event Decoded heartbeat.
+/// @param out Decoded output.
+void render_heartbeat_event(const canopen::HeartbeatEvent& event, CoDecoded& out);
 
 /// @brief Decode an NMT command (`0x000`) and update the registry.
 /// @param message Frame.
@@ -26,10 +38,5 @@ bool decode_nmt(const nexigen::hw::can::CanMessage& message, CanOpenRegistry& re
 /// @return `true` when the frame is a heartbeat/boot-up.
 bool decode_heartbeat(const nexigen::hw::can::CanMessage& message, CanOpenRegistry& registry,
                       CoDecoded& out, std::uint64_t now_ns) noexcept;
-
-/// @brief Map a heartbeat state byte to an NMT state.
-/// @param state Heartbeat state.
-/// @return NMT state.
-[[nodiscard]] NmtState nmt_state_from_byte(std::uint8_t state) noexcept;
 
 } // namespace nexigen::canview

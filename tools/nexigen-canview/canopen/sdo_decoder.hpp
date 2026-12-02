@@ -9,11 +9,21 @@
 #include <nexigen/canopen/sdo_completed_write.hpp>
 
 #include "co_decoded.hpp"
-#include "eds_dictionary.hpp"
+
+#include <nexigen/canopen/eds_dictionary.hpp>
 
 namespace nexigen::canview {
 
+using canopen::EdsDictionary;
+
 using SdoCompletedWrite = canopen::SdoCompletedWrite;
+
+/// @brief Render one structured SDO event into the viewer presentation.
+/// @param event Event to render.
+/// @param dictionary Optional dictionary for object names.
+/// @param out Decoded output.
+void render_sdo_event(const canopen::SdoEvent& event, const EdsDictionary* dictionary,
+                      CoDecoded& out);
 
 /// @brief Decodes SDO traffic and renders the viewer presentation.
 class SdoDecoder {

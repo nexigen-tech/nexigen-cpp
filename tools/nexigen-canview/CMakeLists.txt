@@ -13,13 +13,15 @@ set(NEXIGEN_CANVIEW_MODEL_SOURCES
     canopen/canopen_registry.cpp
     canopen/co_decoded.cpp
     canopen/co_runtime.cpp
-    canopen/cob_id_router.cpp
+    canopen/router_bindings.cpp
     canopen/eds_library.cpp
     canopen/emcy_decoder.cpp
     canopen/nmt_decoder.cpp
     canopen/pdo_decoder.cpp
     canopen/sdo_decoder.cpp
     model/anchor_table.cpp
+    model/co_summary_ring.cpp
+    model/can_open_stats.cpp
     model/bit_activity.cpp
     model/bit_timing.cpp
     model/budget.cpp

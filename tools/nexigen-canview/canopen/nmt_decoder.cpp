@@ -1,97 +1,84 @@
 #include "nmt_decoder.hpp"
 
 #include <cstdio>
+#include <string>
 
 namespace nexigen::canview {
 
 namespace {
 
-NmtState command_state(std::uint8_t command) noexcept {
+const char* command_label(canopen::NmtCommand command) noexcept {
     switch (command) {
-        case 1U:    return NmtState::Operational;
-        case 2U:    return NmtState::Stopped;
-        case 0x80U: return NmtState::PreOperational;
-        case 0x81U:
-        case 0x82U: return NmtState::Unknown;
-        default:    return NmtState::Unknown;
-    }
-}
-
-const char* command_name(std::uint8_t command) noexcept {
-    switch (command) {
-        case 1U:    return "start";
-        case 2U:    return "stop";
-        case 0x80U: return "pre-operational";
-        case 0x81U: return "reset node";
-        case 0x82U: return "reset communication";
-        default:    return "unknown";
+        case canopen::NmtCommand::Start:              return "start";
+        case canopen::NmtCommand::Stop:               return "stop";
+        case canopen::NmtCommand::PreOperational:     return "pre-operational";
+        case canopen::NmtCommand::ResetNode:          return "reset node";
+        case canopen::NmtCommand::ResetCommunication: return "reset communication";
+        case canopen::NmtCommand::Unknown:
+        default:                                      return "unknown";
     }
 }
 
 } // namespace
 
-NmtState nmt_state_from_byte(std::uint8_t state) noexcept {
-    switch (state) {
-        case 0U:   return NmtState::BootUp;
-        case 4U:   return NmtState::Stopped;
-        case 5U:   return NmtState::Operational;
-        case 127U: return NmtState::PreOperational;
-        default:   return NmtState::Unknown;
-    }
+void render_nmt_event(const canopen::NmtCommandEvent& event, CoDecoded& out) {
+    out.service = CoService::Nmt;
+    out.status = CoDecodeStatus::Ok;
+    out.nmt_state = event.resulting_state;
+    out.node_id = event.target;
+    char text[96]{};
+    std::snprintf(text, sizeof(text), "NMT %s -> %s", command_label(event.command),
+                  std::string(canopen::to_string(event.resulting_state)).c_str());
+    out.set_text(text);
+}
+
+void render_heartbeat_event(const canopen::HeartbeatEvent& event, CoDecoded& out) {
+    out.service = CoService::Heartbeat;
+    out.status = CoDecodeStatus::Ok;
+    out.node_id = event.node_id;
+    out.nmt_state = event.state;
+    char text[64]{};
+    std::snprintf(text, sizeof(text), "heartbeat node %u: %s", event.node_id,
+                  std::string(canopen::to_string(event.state)).c_str());
+    out.set_text(text);
 }
 
 bool decode_nmt(const nexigen::hw::can::CanMessage& message, CanOpenRegistry& registry,
                 CoDecoded& out) noexcept {
-    if (message.can_id != 0x000U || message.dlc < 2U) {
+    const auto event = canopen::decode_nmt_command(message);
+    if (!event.has_value()) {
         return false;
     }
-    const std::uint8_t command = message.data[0];
-    const std::uint8_t target = message.data[1];
-    const NmtState state = command_state(command);
-    out.service = CoService::Nmt;
-    out.status = CoDecodeStatus::Ok;
-    out.nmt_state = state;
-    out.node_id = target;
-    if (target == 0U) {
+    if (event->target == 0U) {
         for (std::uint16_t slot = 0; slot < CanOpenRegistry::capacity; ++slot) {
             const NodeBinding* binding = registry.at(slot);
             if (binding != nullptr && binding->channel_id == message.channel_id) {
-                registry.set_nmt_state(slot, state);
+                registry.set_nmt_state(slot, event->resulting_state);
             }
         }
     } else {
-        const NodeBinding* binding = registry.find(message.channel_id, target);
+        const NodeBinding* binding = registry.find(message.channel_id, event->target);
         if (binding != nullptr) {
-            registry.set_nmt_state(binding->registry_slot, state);
+            registry.set_nmt_state(binding->registry_slot, event->resulting_state);
             out.slot = binding->registry_slot;
         }
     }
-    char text[96]{};
-    std::snprintf(text, sizeof(text), "NMT %s -> %s", command_name(command),
-                  std::string(to_string(state)).c_str());
-    out.set_text(text);
+    render_nmt_event(*event, out);
     return true;
 }
 
 bool decode_heartbeat(const nexigen::hw::can::CanMessage& message, CanOpenRegistry& registry,
                       CoDecoded& out, std::uint64_t now_ns) noexcept {
-    if (message.can_id < 0x701U || message.can_id > 0x77FU || message.dlc < 1U) {
+    const auto event = canopen::decode_heartbeat(message);
+    if (!event.has_value()) {
         return false;
     }
-    const auto node_id = static_cast<std::uint8_t>(message.can_id - 0x700U);
-    const NodeBinding* binding = registry.find(message.channel_id, node_id);
-    out.service = CoService::Heartbeat;
-    out.status = CoDecodeStatus::Ok;
-    out.node_id = node_id;
-    out.nmt_state = nmt_state_from_byte(message.data[0]);
+    const NodeBinding* binding = registry.find(message.channel_id, event->node_id);
     if (binding != nullptr) {
         out.slot = binding->registry_slot;
-        registry.observe_heartbeat(binding->registry_slot, out.nmt_state, now_ns);
+        registry.observe_heartbeat(binding->registry_slot, event->state, now_ns);
     }
-    char text[64]{};
-    std::snprintf(text, sizeof(text), "heartbeat node %u: %s", node_id,
-                  std::string(to_string(out.nmt_state)).c_str());
-    out.set_text(text);
+    render_heartbeat_event(*event, out);
     return true;
 }
 

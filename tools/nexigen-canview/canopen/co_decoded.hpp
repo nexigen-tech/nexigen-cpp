@@ -11,10 +11,15 @@
 #include <nexigen/core/enum_traits.hpp>
 #include <nexigen/core/serialization_mandate.hpp>
 
-#include "canopen_types.hpp"
-#include "eds_dictionary.hpp"
+#include <nexigen/canopen/co_service.hpp>
+#include <nexigen/canopen/eds_data_kind.hpp>
+#include <nexigen/canopen/nmt_state.hpp>
 
 namespace nexigen::canview {
+
+using canopen::CoService;
+using canopen::EdsDataKind;
+using canopen::NmtState;
 
 struct NodeBinding;
 

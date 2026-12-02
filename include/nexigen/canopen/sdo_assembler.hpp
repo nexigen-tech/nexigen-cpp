@@ -7,7 +7,6 @@
 #include <format>
 #include <optional>
 #include <string>
-#include <vector>
 
 #include <nexigen/canopen/sdo_completed_write.hpp>
 #include <nexigen/canopen/sdo_event.hpp>
@@ -26,6 +25,8 @@ public:
     static constexpr std::size_t max_transfer_bytes{4096U};
     /// @brief Segmented-transfer timeout.
     static constexpr std::uint64_t timeout_ns{1'000'000'000ULL};
+    /// @brief Fixed completed-write FIFO depth.
+    static constexpr std::size_t completed_capacity{16U};
 
     /// @brief Consume one SDO frame.
     /// @param message Frame.
@@ -51,11 +52,15 @@ public:
     /// @return Assembly count.
     [[nodiscard]] std::size_t active_assemblies() const noexcept;
 
+    /// @brief Completed writes dropped because the fixed FIFO was full.
+    /// @return Dropped count since construction.
+    [[nodiscard]] std::size_t completed_dropped() const noexcept { return completed_dropped_; }
+
     /// @brief Cold-path diagnostic rendering.
     /// @return One-line assembler summary.
     [[nodiscard]] std::string to_string() const {
-        return std::format("SdoAssembler(active={}, completed={})", active_assemblies(),
-                           completed_.size());
+        return std::format("SdoAssembler(active={}, completed={}, dropped={})",
+                           active_assemblies(), completed_count_, completed_dropped_);
     }
 
 private:
@@ -90,6 +95,8 @@ private:
                                       const nexigen::hw::can::CanMessage& message) noexcept;
     /// @brief Emit a pending write when both data and response are complete.
     void maybe_complete(std::size_t node, SdoEvent& out);
+    /// @brief Append one completed write to the fixed FIFO.
+    void queue_completed(const SdoCompletedWrite& write) noexcept;
     /// @brief Handle one download request.
     void handle_request(std::size_t node, const nexigen::hw::can::CanMessage& message,
                         std::uint8_t command, SdoEvent& out, std::uint64_t now_ns);
@@ -110,7 +117,10 @@ private:
 
     std::array<Assembly, 128> assemblies_{};     ///< Per-node assembly state.
     std::array<PendingWrite, 128> pending_{};    ///< Per-node pending write.
-    std::vector<SdoCompletedWrite> completed_{}; ///< Completed writes.
+    std::array<SdoCompletedWrite, completed_capacity> completed_{}; ///< Fixed FIFO.
+    std::size_t completed_head_{0};              ///< Oldest completed write.
+    std::size_t completed_count_{0};             ///< Retained completed writes.
+    std::size_t completed_dropped_{0};           ///< Overflow count.
 };
 
 } // namespace nexigen::canopen

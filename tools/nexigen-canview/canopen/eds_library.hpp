@@ -8,9 +8,17 @@
 #include <string>
 #include <vector>
 
-#include "eds_parser.hpp"
+#include <nexigen/canopen/eds_diagnostic.hpp>
+#include <nexigen/canopen/eds_dictionary.hpp>
+#include <nexigen/canopen/eds_limits.hpp>
+#include <nexigen/canopen/eds_parser.hpp>
 
 namespace nexigen::canview {
+
+using canopen::EdsDiagnostic;
+using canopen::EdsDictionary;
+using canopen::EdsLimits;
+using canopen::EdsParser;
 
 /// @brief Outcome of `EdsLibrary::load`.
 struct EdsLoadResult {

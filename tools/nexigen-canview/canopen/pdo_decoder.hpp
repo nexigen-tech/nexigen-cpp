@@ -6,9 +6,14 @@
 #include <nexigen/hw/can/can_message.hpp>
 
 #include "co_decoded.hpp"
-#include "eds_dictionary.hpp"
+
+#include <nexigen/canopen/eds_dictionary.hpp>
+#include <nexigen/canopen/eds_pdo_mapping.hpp>
 
 namespace nexigen::canview {
+
+using canopen::EdsDictionary;
+using canopen::EdsPdoMapping;
 
 /// @brief Unpack one PDO payload using a mapping snapshot.
 /// @param message Frame.

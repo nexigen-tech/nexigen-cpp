@@ -2,25 +2,14 @@
 
 #include <cstdio>
 
+#include <nexigen/canopen/eds_object.hpp>
+#include <nexigen/canopen/sdo_abort_code.hpp>
+
 namespace nexigen::canview {
 
-namespace {
+using canopen::EdsObject;
 
-const char* abort_name(std::uint32_t code) noexcept {
-    switch (code) {
-        case 0x05030000U: return "toggle bit not alternated";
-        case 0x05040000U: return "SDO protocol timeout";
-        case 0x06010000U: return "unsupported access";
-        case 0x06020000U: return "object does not exist";
-        case 0x06040041U: return "object not mappable";
-        case 0x06040042U: return "PDO length exceeded";
-        case 0x06090011U: return "subindex does not exist";
-        case 0x060A0023U: return "resource not available";
-        case 0x08000020U: return "data cannot be transferred";
-        case 0x08000022U: return "data cannot be transferred in this state";
-        default:          return "unknown abort";
-    }
-}
+namespace {
 
 void render_upload_response(const canopen::SdoEvent& event, const EdsDictionary* dictionary,
                             CoDecoded& out) {
@@ -52,8 +41,9 @@ void render_abort(const canopen::SdoEvent& event, CoDecoded& out) {
     out.error = true;
     out.abort_code = event.abort_code;
     char text[128]{};
-    std::snprintf(text, sizeof(text), "SDO abort 0x%08x: %s", event.abort_code,
-                  abort_name(event.abort_code));
+    std::snprintf(text, sizeof(text), "SDO abort 0x%08x: %.*s", event.abort_code,
+                  static_cast<int>(canopen::sdo_abort_code_name(event.abort_code).size()),
+                  canopen::sdo_abort_code_name(event.abort_code).data());
     out.set_text(text);
 }
 
@@ -65,7 +55,9 @@ void render_completed_write(const canopen::SdoEvent& event, CoDecoded& out) {
     out.set_text(text);
 }
 
-void apply_event(const canopen::SdoEvent& event, const EdsDictionary* dictionary, CoDecoded& out) {
+} // namespace
+
+void render_sdo_event(const canopen::SdoEvent& event, const EdsDictionary* dictionary, CoDecoded& out) {
     out.index = event.index;
     out.subindex = event.subindex;
     switch (event.kind) {
@@ -105,15 +97,13 @@ void apply_event(const canopen::SdoEvent& event, const EdsDictionary* dictionary
     }
 }
 
-} // namespace
-
 bool SdoDecoder::feed(const nexigen::hw::can::CanMessage& message, bool response, CoDecoded& out,
                       std::uint64_t now_ns, const EdsDictionary* dictionary) {
     canopen::SdoEvent event{};
     if (!assembler_.feed(message, response, now_ns, event)) {
         return false;
     }
-    apply_event(event, dictionary, out);
+    render_sdo_event(event, dictionary, out);
     return true;
 }
 

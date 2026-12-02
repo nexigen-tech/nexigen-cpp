@@ -1,40 +1,74 @@
-// nexigen-canview — CANopen decode orchestration.
+// nexigen-canview — CANopen presentation over the shared monitor.
 #pragma once
 
 #include <array>
 #include <cstdint>
 #include <optional>
 
+#include <nexigen/canopen/cob_id_route.hpp>
+#include <nexigen/canopen/cob_id_router.hpp>
+#include <nexigen/canopen/eds_dictionary.hpp>
+#include <nexigen/canopen/monitor.hpp>
+#include <nexigen/canopen/monitor_frame_result.hpp>
+#include <nexigen/canopen/pdo_config.hpp>
+#include <nexigen/hw/can/can_message.hpp>
+
 #include "can_record_view.hpp"
 #include "canopen_registry.hpp"
 #include "co_decoded.hpp"
 #include "co_runtime.hpp"
-#include "cob_id_router.hpp"
-#include "sdo_decoder.hpp"
+#include "co_summary_ring.hpp"
 
 namespace nexigen::canview {
 
-/// @brief Routes one CAN frame through NMT/EMCY/SDO/PDO decoders.
+using canopen::EdsDictionary;
+
+/// @brief Renders CAN frames through the shared passive monitor.
 class CanOpenDecoder {
 public:
-    /// @brief Bind the decoder to the registry and router.
+    /// @brief Bind the presenter to the registry.
     /// @param registry Bindings.
-    /// @param router Routes built from the registry.
-    CanOpenDecoder(CanOpenRegistry& registry, CobIdRouter& router);
+    explicit CanOpenDecoder(CanOpenRegistry& registry);
 
-    /// @brief Ensure every binding has a runtime.
-    void sync();
+    /// @brief Rebuild the monitor from the registry.
+    void rebuild();
+    /// @brief Alias for `rebuild()` kept for existing call sites.
+    void sync() { rebuild(); }
 
-    /// @brief Decode one record.
+    /// @brief Advance protocol state for one frame (ingest path).
+    /// @param message Frame to process.
+    /// @param now_ns Host monotonic time.
+    /// @return Monitor result with the configuration epoch.
+    canopen::MonitorFrameResult feed_frame(const nexigen::hw::can::CanMessage& message,
+                                           std::uint64_t now_ns);
+
+    /// @brief Decode one frame sequentially (feed plus render).
     /// @param record Record to decode.
     /// @param now_ns Host monotonic time.
     /// @return Decoded presentation.
     CoDecoded decode(const CanRecordView& record, std::uint64_t now_ns);
 
-    /// @brief Runtime of one binding.
+    /// @brief Render a recorded frame without advancing protocol state.
+    /// @param record Record to render.
+    /// @param journal Sparse presentation journal, or `nullptr`.
+    /// @return Decoded presentation.
+    CoDecoded present(const CanRecordView& record, const CoSummaryRing* journal);
+
+    /// @brief Drop SDO assemblies older than the timeout.
+    /// @param now_ns Host monotonic time.
+    void expire(std::uint64_t now_ns) noexcept;
+
+    /// @brief Configuration history of one binding.
     /// @param slot Registry slot.
     /// @return Runtime or `nullptr`.
     [[nodiscard]] const CoNodeRuntime* runtime(std::uint16_t slot) const noexcept;
+
+    /// @brief Shared protocol state.
+    /// @return Borrowed monitor.
+    [[nodiscard]] const canopen::Monitor& monitor() const noexcept { return monitor_; }
+    /// @brief Active routes.
+    /// @return Borrowed router.
+    [[nodiscard]] const canopen::CobIdRouter& router() const noexcept { return monitor_.router(); }
 
     /// @brief Colour policy.
     /// @return Current policy.
@@ -48,19 +82,37 @@ public:
     [[nodiscard]] std::uint32_t colour(const CoDecoded& decoded) const noexcept;
 
 private:
-    /// @brief Create or refresh the runtime for one slot.
+    /// @brief Create or refresh the configuration history for one slot.
     /// @return Runtime or `nullptr` when the binding has no dictionary.
     CoNodeRuntime* ensure_runtime(std::uint16_t slot);
-    /// @brief Decode SDO traffic and apply successful writes.
-    void decode_sdo(const CanRecordView& record, const CobIdRoute& route, CoDecoded& out,
-                    std::uint64_t now_ns);
+    /// @brief Append the monitor's configuration after a change.
+    /// @param slot Registry slot.
+    void append_config(std::uint16_t slot);
     /// @brief Decode a TPDO/RPDO payload.
-    void decode_pdo_record(const CanRecordView& record, const CobIdRoute& route, CoDecoded& out);
+    void decode_pdo_record(const CanRecordView& record, CoService service, std::uint8_t pdo,
+                           std::uint16_t slot, std::uint8_t epoch, CoDecoded& out);
+    /// @brief Render the result of a sequential monitor feed.
+    void render_result(const CanRecordView& record, const canopen::MonitorFrameResult& result,
+                       CoDecoded& out);
+    /// @brief Render NMT, heartbeat, EMCY, SYNC, or TIME.
+    /// @return `true` when the service was handled.
+    [[nodiscard]] bool render_result_stateless(const CanRecordView& record,
+                                               const canopen::MonitorFrameResult& result,
+                                               CoDecoded& out);
+    /// @brief Render SDO or PDO.
+    void render_result_data(const CanRecordView& record,
+                            const canopen::MonitorFrameResult& result, CoDecoded& out);
+    /// @brief Render one recorded frame without advancing protocol state.
+    void render_presented(const canopen::CobIdRoute& route, const CanRecordView& record,
+                          const CoSummaryRing* journal, CoDecoded& out);
+    /// @brief Render one recorded SDO frame.
+    void render_presented_sdo(const canopen::CobIdRoute& route, const CanRecordView& record,
+                              const CoSummaryRing* journal, CoDecoded& out);
 
     CanOpenRegistry* registry_{nullptr}; ///< Binding registry.
-    CobIdRouter* router_{nullptr};       ///< COB-ID router.
+    canopen::Monitor monitor_{};         ///< Shared protocol state.
     std::array<std::optional<CoNodeRuntime>, CanOpenRegistry::capacity> runtimes_{};
-    SdoDecoder sdo_{};                                 ///< SDO assembler.
+    std::array<const EdsDictionary*, CanOpenRegistry::capacity> dictionaries_{};
     NodeColourMode colour_mode_{NodeColourMode::Node}; ///< Colour policy.
 };
 

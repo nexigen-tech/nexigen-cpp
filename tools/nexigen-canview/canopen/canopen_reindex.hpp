@@ -6,7 +6,7 @@
 #include <string>
 
 #include "can_record_ring.hpp"
-#include "cob_id_router.hpp"
+#include "router_bindings.hpp"
 
 namespace nexigen::canview {
 

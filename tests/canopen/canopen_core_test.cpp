@@ -1,11 +1,17 @@
 // nexigen::canopen core primitives — transport-independent tests.
 #include <array>
+#include <atomic>
 #include <bit>
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <format>
 #include <initializer_list>
 #include <memory>
+#include <new>
+#include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -26,13 +32,86 @@
 #include <nexigen/canopen/eds_object.hpp>
 #include <nexigen/canopen/eds_parser.hpp>
 #include <nexigen/canopen/eds_pdo_mapping.hpp>
+#include <nexigen/canopen/emcy_code.hpp>
+#include <nexigen/canopen/emcy_event.hpp>
+#include <nexigen/canopen/heartbeat_event.hpp>
+#include <nexigen/canopen/heartbeat_timeout.hpp>
+#include <nexigen/canopen/monitor.hpp>
+#include <nexigen/canopen/monitor_frame_result.hpp>
+#include <nexigen/canopen/nmt_command.hpp>
+#include <nexigen/canopen/nmt_command_event.hpp>
 #include <nexigen/canopen/nmt_state.hpp>
+#include <nexigen/canopen/pdo_config.hpp>
+#include <nexigen/canopen/pdo_config_tracker.hpp>
 #include <nexigen/canopen/pdo_decode.hpp>
 #include <nexigen/canopen/pdo_decode_result.hpp>
+#include <nexigen/canopen/sdo_abort_code.hpp>
 #include <nexigen/canopen/sdo_assembler.hpp>
 #include <nexigen/canopen/sdo_completed_write.hpp>
 #include <nexigen/canopen/sdo_event_kind.hpp>
 #include <nexigen/hw/can/can_message.hpp>
+
+namespace {
+
+std::atomic<bool> g_allocation_armed{false};
+std::atomic<std::uint64_t> g_allocation_count{0};
+
+} // namespace
+
+void* operator new(std::size_t size) {
+    if (g_allocation_armed.load(std::memory_order_relaxed)) {
+        g_allocation_count.fetch_add(1U, std::memory_order_relaxed);
+    }
+    void* memory = std::malloc(size == 0U ? 1U : size);
+    if (memory == nullptr) {
+        std::abort();
+    }
+    return memory;
+}
+
+void* operator new[](std::size_t size) {
+    if (g_allocation_armed.load(std::memory_order_relaxed)) {
+        g_allocation_count.fetch_add(1U, std::memory_order_relaxed);
+    }
+    void* memory = std::malloc(size == 0U ? 1U : size);
+    if (memory == nullptr) {
+        std::abort();
+    }
+    return memory;
+}
+
+void* operator new(std::size_t size, const std::nothrow_t&) noexcept {
+    if (g_allocation_armed.load(std::memory_order_relaxed)) {
+        g_allocation_count.fetch_add(1U, std::memory_order_relaxed);
+    }
+    return std::malloc(size == 0U ? 1U : size);
+}
+
+void* operator new[](std::size_t size, const std::nothrow_t&) noexcept {
+    if (g_allocation_armed.load(std::memory_order_relaxed)) {
+        g_allocation_count.fetch_add(1U, std::memory_order_relaxed);
+    }
+    return std::malloc(size == 0U ? 1U : size);
+}
+
+void operator delete(void* memory) noexcept { std::free(memory); }
+void operator delete[](void* memory) noexcept { std::free(memory); }
+void operator delete(void* memory, std::size_t) noexcept { std::free(memory); }
+void operator delete[](void* memory, std::size_t) noexcept { std::free(memory); }
+
+namespace {
+
+void allocation_counter_arm() noexcept {
+    g_allocation_count.store(0U, std::memory_order_relaxed);
+    g_allocation_armed.store(true, std::memory_order_release);
+}
+
+std::uint64_t allocation_counter_disarm() noexcept {
+    g_allocation_armed.store(false, std::memory_order_release);
+    return g_allocation_count.load(std::memory_order_relaxed);
+}
+
+} // namespace
 
 namespace {
 
@@ -440,6 +519,329 @@ void test_cob_id_router() {
     }
 }
 
+void test_protocol_decoders() {
+    check_enum(co::NmtCommand::Start, "Start");
+    check_enum(co::NmtCommand::Stop, "Stop");
+    check_enum(co::NmtCommand::PreOperational, "PreOperational");
+    check_enum(co::NmtCommand::ResetNode, "ResetNode");
+    check_enum(co::NmtCommand::ResetCommunication, "ResetCommunication");
+    check_enum(co::NmtCommand::Unknown, "Unknown");
+
+    auto command = co::decode_nmt_command(make_message(0x000U, {1U, 0U}));
+    CO_CHECK(command.has_value());
+    if (command.has_value()) {
+        CO_CHECK(command->command == co::NmtCommand::Start);
+        CO_CHECK(command->target == 0U);
+        CO_CHECK(command->resulting_state == co::NmtState::Operational);
+        CO_CHECK(!command->to_string().empty());
+        const nlohmann::json encoded = *command;
+        co::NmtCommandEvent decoded{};
+        co::from_json(encoded, decoded);
+        CO_CHECK(decoded.command == command->command);
+        CO_CHECK(decoded.target == command->target);
+        CO_CHECK(decoded.resulting_state == command->resulting_state);
+        co::NmtCommandEvent untouched = *command;
+        co::from_json(nlohmann::json{123}, untouched);
+        CO_CHECK(untouched.command == command->command);
+    }
+    const auto stop = co::decode_nmt_command(make_message(0x000U, {2U, 7U}));
+    CO_CHECK(stop.has_value() && stop->command == co::NmtCommand::Stop && stop->target == 7U);
+    const auto pre = co::decode_nmt_command(make_message(0x000U, {0x80U, 0U}));
+    CO_CHECK(pre.has_value() && pre->command == co::NmtCommand::PreOperational &&
+             pre->resulting_state == co::NmtState::PreOperational);
+    const auto reset = co::decode_nmt_command(make_message(0x000U, {0x81U, 0U}));
+    CO_CHECK(reset.has_value() && reset->command == co::NmtCommand::ResetNode);
+    CO_CHECK(!co::decode_nmt_command(make_message(0x001U, {1U, 0U})).has_value());
+    CO_CHECK(!co::decode_nmt_command(make_message(0x000U, {1U})).has_value());
+
+    auto heartbeat = co::decode_heartbeat(make_message(0x702U, {5U}));
+    CO_CHECK(heartbeat.has_value());
+    if (heartbeat.has_value()) {
+        CO_CHECK(heartbeat->node_id == 2U);
+        CO_CHECK(heartbeat->state == co::NmtState::Operational);
+        CO_CHECK(!heartbeat->boot_up);
+        const nlohmann::json encoded = *heartbeat;
+        co::HeartbeatEvent decoded{};
+        co::from_json(encoded, decoded);
+        CO_CHECK(decoded.node_id == heartbeat->node_id);
+        CO_CHECK(decoded.state == heartbeat->state);
+        CO_CHECK(!decoded.to_string().empty());
+    }
+    const auto boot = co::decode_heartbeat(make_message(0x702U, {0U}));
+    CO_CHECK(boot.has_value() && boot->boot_up && boot->state == co::NmtState::BootUp);
+    CO_CHECK(!co::decode_heartbeat(make_message(0x700U, {5U})).has_value());
+
+    auto emcy = co::decode_emcy(make_message(0x082U, {0x00U, 0x10U, 0x01U, 1U, 2U, 3U, 4U, 5U}));
+    CO_CHECK(emcy.has_value());
+    if (emcy.has_value()) {
+        CO_CHECK(emcy->node_id == 2U);
+        CO_CHECK(emcy->error_code == 0x1000U);
+        CO_CHECK(emcy->error_register == 0x01U);
+        CO_CHECK(emcy->producer_size == 5U);
+        CO_CHECK(emcy->producer_data[0] == 1U && emcy->producer_data[4] == 5U);
+        CO_CHECK(!emcy->to_string().empty());
+        const nlohmann::json encoded = *emcy;
+        co::EmcyEvent decoded{};
+        co::from_json(encoded, decoded);
+        CO_CHECK(decoded.node_id == emcy->node_id);
+        CO_CHECK(decoded.error_code == emcy->error_code);
+        CO_CHECK(decoded.error_register == emcy->error_register);
+        CO_CHECK(decoded.producer_size == emcy->producer_size);
+        CO_CHECK(decoded.producer_data[0] == 1U && decoded.producer_data[4] == 5U);
+        co::EmcyEvent untouched = *emcy;
+        co::from_json(nlohmann::json{123}, untouched);
+        CO_CHECK(untouched.error_code == emcy->error_code);
+    }
+    CO_CHECK(!co::decode_emcy(make_message(0x080U, {0U, 0U, 0U})).has_value());
+
+    CO_CHECK(co::emcy_code_name(0x1000U) == "Generic error");
+    CO_CHECK(co::emcy_code_name(0x1234U).empty());
+    CO_CHECK(co::sdo_abort_code_name(0x06020000U) == "object does not exist");
+    CO_CHECK(co::sdo_abort_code_name(0x12345678U) == "unknown abort");
+
+    const auto dictionary = make_dictionary();
+    CO_CHECK(dictionary != nullptr);
+    if (dictionary != nullptr) {
+        CO_CHECK(co::heartbeat_timeout_ns(*dictionary) == 3'000'000'000ULL);
+    }
+    co::EdsDictionary empty{};
+    CO_CHECK(co::heartbeat_timeout_ns(empty) == 3'000'000'000ULL);
+
+    CO_CHECK(co::nmt_state_from_byte(0U) == co::NmtState::BootUp);
+    CO_CHECK(co::nmt_state_from_byte(4U) == co::NmtState::Stopped);
+    CO_CHECK(co::nmt_state_from_byte(5U) == co::NmtState::Operational);
+    CO_CHECK(co::nmt_state_from_byte(127U) == co::NmtState::PreOperational);
+    CO_CHECK(co::nmt_state_from_byte(3U) == co::NmtState::Unknown);
+}
+
+void test_pdo_config() {
+    const auto dictionary = make_dictionary();
+    CO_CHECK(dictionary != nullptr);
+    if (dictionary == nullptr) {
+        return;
+    }
+
+    co::PdoConfigTracker tracker;
+    tracker.init(*dictionary, 2U);
+    CO_CHECK(tracker.initialized());
+    const co::PdoConfig& initial = tracker.current();
+    CO_CHECK(initial.valid);
+    CO_CHECK(initial.epoch == 0U);
+    CO_CHECK(initial.tpdo_cob[0] == 0x302U);
+    CO_CHECK(initial.rpdo_cob[0] == 0x202U);
+    CO_CHECK(initial.tpdo[0].count == 3U);
+    CO_CHECK(initial.tpdo[0].entries[0].index == 0x2000U);
+
+    const std::array<std::uint8_t, 4> mapping{0x20U, 0x00U, 0x00U, 0x20U};
+    const auto mapping_write = tracker.apply_write(0x1A00U, 1U, mapping.data(), mapping.size());
+    CO_CHECK(mapping_write.changed);
+    CO_CHECK(mapping_write.epoch == 1U);
+    CO_CHECK(tracker.current().tpdo[0].entries[0].index == 0x2000U);
+    CO_CHECK(tracker.current().tpdo[0].entries[0].bits == 32U);
+
+    const std::array<std::uint8_t, 4> cob{0x23U, 0x01U, 0x00U, 0x00U};
+    const auto cob_write = tracker.apply_write(0x1800U, 1U, cob.data(), cob.size());
+    CO_CHECK(cob_write.changed && cob_write.cob_changed);
+    CO_CHECK(cob_write.transmit && cob_write.pdo == 1U);
+    CO_CHECK(cob_write.old_cob == 0x302U && cob_write.new_cob == 0x123U);
+    CO_CHECK(!cob_write.disabled);
+    CO_CHECK(tracker.current().tpdo_cob[0] == 0x123U);
+    CO_CHECK(tracker.current_epoch() == 2U);
+
+    const std::array<std::uint8_t, 4> disabled{0x00U, 0x00U, 0x00U, 0x80U};
+    const auto disabled_write =
+        tracker.apply_write(0x1800U, 1U, disabled.data(), disabled.size());
+    CO_CHECK(disabled_write.changed && disabled_write.disabled);
+    CO_CHECK(disabled_write.new_cob == 0U);
+    CO_CHECK(tracker.current().tpdo_cob[0] == 0U);
+
+    const std::uint32_t before = tracker.current_epoch();
+    const std::array<std::uint8_t, 3> short_data{1U, 2U, 3U};
+    CO_CHECK(!tracker.apply_write(0x1A00U, 1U, short_data.data(), short_data.size()).changed);
+    CO_CHECK(!tracker.apply_write(0x9999U, 1U, cob.data(), cob.size()).changed);
+    CO_CHECK(!tracker.apply_write(0x1A00U, 0U, cob.data(), cob.size()).changed);
+    CO_CHECK(!tracker.apply_write(0x1A00U, 9U, cob.data(), cob.size()).changed);
+    CO_CHECK(tracker.current_epoch() == before);
+
+    const std::array<std::uint8_t, 4> too_wide{0x00U, 0x08U, 0x00U, 0x00U};
+    CO_CHECK(!tracker.apply_write(0x1800U, 1U, too_wide.data(), too_wide.size()).changed);
+    CO_CHECK(tracker.current_epoch() == before);
+
+    const nlohmann::json encoded = tracker.current();
+    co::PdoConfig decoded{};
+    co::from_json(encoded, decoded);
+    CO_CHECK(decoded.epoch == tracker.current().epoch);
+    CO_CHECK(decoded.valid == tracker.current().valid);
+    CO_CHECK(decoded.tpdo_cob[0] == tracker.current().tpdo_cob[0]);
+    CO_CHECK(decoded.rpdo_cob[0] == tracker.current().rpdo_cob[0]);
+    CO_CHECK(decoded.tpdo[0].count == tracker.current().tpdo[0].count);
+    CO_CHECK(decoded.tpdo[0].entries[0].index == tracker.current().tpdo[0].entries[0].index);
+    CO_CHECK(!tracker.to_string().empty());
+    CO_CHECK(tracker.to_string().find("node=2") != std::string::npos);
+    CO_CHECK(tracker.to_string().find("epoch=") != std::string::npos);
+    co::PdoConfig untouched{};
+    co::from_json(nlohmann::json{123}, untouched);
+    CO_CHECK(untouched.epoch == 0U);
+    CO_CHECK(!co::PdoConfigWrite{}.to_string().empty());
+}
+
+void monitor_check_decoding(co::Monitor& monitor) {
+    auto result = monitor.feed(make_message(0x000U, {1U, 0U}), 0U);
+    CO_CHECK(result.routed && result.service == co::CoService::Nmt);
+    CO_CHECK(result.nmt.has_value() && result.nmt->command == co::NmtCommand::Start);
+    result = monitor.feed(make_message(0x702U, {5U}), 0U);
+    CO_CHECK(result.heartbeat.has_value() && result.heartbeat->node_id == 2U);
+    result = monitor.feed(make_message(0x082U, {0x00U, 0x10U, 0x01U, 0U, 0U, 0U, 0U, 0U}), 0U);
+    CO_CHECK(result.emcy.has_value() && result.emcy->error_code == 0x1000U);
+    result = monitor.feed(make_message(0x555U, {0U}), 0U);
+    CO_CHECK(!result.routed && result.slot == co::MonitorFrameResult::no_route);
+    CO_CHECK(!co::MonitorFrameResult{}.to_string().empty());
+
+    allocation_counter_arm();
+    for (std::uint64_t index = 0U; index < 64U; ++index) {
+        static_cast<void>(monitor.feed(make_message(0x302U, {0U, 1U, 2U, 3U}), index));
+    }
+    CO_CHECK(allocation_counter_disarm() == 0U);
+}
+
+void monitor_check_remap(co::Monitor& monitor) {
+    static_cast<void>(
+        monitor.feed(make_message(0x602U, {0x23U, 0x00U, 0x1AU, 0x01U, 0x20U, 0x00U, 0x00U, 0x20U}),
+                     0U));
+    auto result = monitor.feed(make_message(0x582U, {0x60U, 0x00U, 0x1AU, 0x01U, 0U, 0U, 0U, 0U}), 1U);
+    CO_CHECK(result.config_changed);
+    CO_CHECK(result.epoch == 1U);
+    CO_CHECK(result.completed_write.has_value());
+    if (result.completed_write.has_value()) {
+        CO_CHECK(result.completed_write->index == 0x1A00U);
+        CO_CHECK(result.completed_write->size == 4U);
+        CO_CHECK(!result.completed_write->to_string().empty());
+    }
+    CO_CHECK(monitor.config(0U) != nullptr);
+    if (monitor.config(0U) != nullptr) {
+        CO_CHECK(monitor.config(0U)->tpdo[0].entries[0].index == 0x2000U);
+    }
+
+    static_cast<void>(
+        monitor.feed(make_message(0x602U, {0x23U, 0x00U, 0x18U, 0x01U, 0x23U, 0x01U, 0x00U, 0x00U}),
+                     2U));
+    static_cast<void>(
+        monitor.feed(make_message(0x582U, {0x60U, 0x00U, 0x18U, 0x01U, 0U, 0U, 0U, 0U}), 3U));
+    CO_CHECK(monitor.router().lookup(1U, 0x123U, false).has_value());
+    CO_CHECK(!monitor.router().lookup(1U, 0x302U, false).has_value());
+
+    static_cast<void>(
+        monitor.feed(make_message(0x602U, {0x23U, 0x00U, 0x18U, 0x01U, 0x23U, 0x01U, 0x00U, 0x80U}),
+                     4U));
+    static_cast<void>(
+        monitor.feed(make_message(0x582U, {0x60U, 0x00U, 0x18U, 0x01U, 0U, 0U, 0U, 0U}), 5U));
+    CO_CHECK(!monitor.router().lookup(1U, 0x123U, false).has_value());
+    if (monitor.config(0U) != nullptr) {
+        CO_CHECK(monitor.config(0U)->tpdo_cob[0] == 0U);
+    }
+
+    CO_CHECK(monitor.feed(make_message(0x582U, {0x41U, 0x00U, 0x10U, 0x00U, 0x0AU, 0U, 0U, 0U}), 6U)
+                 .routed);
+    CO_CHECK(monitor.feed(make_message(0x583U, {0x41U, 0x00U, 0x10U, 0x00U, 0x0AU, 0U, 0U, 0U}), 6U)
+                 .routed);
+    CO_CHECK(monitor.active_assemblies() == 2U);
+    CO_CHECK(monitor.feed(make_message(0x582U, {0x00U, 0U, 0U, 0U, 0U, 0U, 0U, 0U}), 7U).routed);
+    CO_CHECK(monitor.feed(make_message(0x583U, {0x00U, 0U, 0U, 0U, 0U, 0U, 0U, 0U}), 7U).routed);
+    CO_CHECK(monitor.active_assemblies() == 0U);
+
+    // Interleaved configuration: node 3 remaps independently of node 2.
+    const std::uint8_t node2_epoch =
+        monitor.config(0U) != nullptr ? monitor.config(0U)->epoch : 0U;
+    static_cast<void>(monitor.feed(
+        make_message(0x603U, {0x23U, 0x00U, 0x18U, 0x01U, 0x33U, 0x01U, 0x00U, 0x00U}), 7U));
+    static_cast<void>(
+        monitor.feed(make_message(0x583U, {0x60U, 0x00U, 0x18U, 0x01U, 0U, 0U, 0U, 0U}), 7U));
+    CO_CHECK(monitor.config(1U) != nullptr && monitor.config(1U)->tpdo_cob[0] == 0x133U);
+    CO_CHECK(monitor.config(0U) != nullptr && monitor.config(0U)->epoch == node2_epoch);
+    CO_CHECK(monitor.to_string().find("epoch=") != std::string::npos);
+}
+
+void monitor_check_expiry(co::Monitor& monitor) {
+    CO_CHECK(monitor.feed(make_message(0x602U, {0x21U, 0x00U, 0x20U, 0x00U, 0x0AU, 0U, 0U, 0U}), 8U)
+                 .routed);
+    CO_CHECK(monitor.active_assemblies() == 1U);
+    monitor.expire(8U + co::SdoAssembler::timeout_ns + 1U);
+    CO_CHECK(monitor.active_assemblies() == 0U);
+    const auto late =
+        monitor.feed(make_message(0x582U, {0x60U, 0x00U, 0x20U, 0x00U, 0U, 0U, 0U, 0U}), 9U);
+    CO_CHECK(late.routed && !late.completed_write.has_value());
+}
+
+void monitor_check_rebuild(co::Monitor& monitor, std::span<const co::CobIdBinding> bindings) {
+    const std::uint8_t epoch = monitor.config(0U) != nullptr ? monitor.config(0U)->epoch : 0xFFU;
+    monitor.rebuild(bindings);
+    CO_CHECK(monitor.config(1U) == nullptr);
+    CO_CHECK(monitor.config(0U) != nullptr && monitor.config(0U)->epoch == epoch);
+    const auto removed = monitor.feed(make_message(0x133U, {0U, 1U, 2U, 3U}), 10U);
+    CO_CHECK(!removed.routed);
+    const auto kept = monitor.feed(make_message(0x702U, {5U}), 10U);
+    CO_CHECK(kept.routed);
+}
+
+void test_monitor() {
+    static_assert(sizeof(co::Monitor) > 100'000U, "Monitor must be heap-allocated");
+    const auto dictionary = make_dictionary();
+    CO_CHECK(dictionary != nullptr);
+    if (dictionary == nullptr) {
+        return;
+    }
+
+    std::array<co::CobIdBinding, 2> bindings{};
+    bindings[0].slot = 0U;
+    bindings[0].channel_id = 1U;
+    bindings[0].node_id = 2U;
+    bindings[0].dictionary = dictionary.get();
+    bindings[1].slot = 1U;
+    bindings[1].channel_id = 1U;
+    bindings[1].node_id = 3U;
+    bindings[1].dictionary = dictionary.get();
+
+    auto monitor = std::make_unique<co::Monitor>();
+    monitor->rebuild(std::span<const co::CobIdBinding>{bindings.data(), bindings.size()});
+    CO_CHECK(!monitor->to_string().empty());
+    monitor_check_decoding(*monitor);
+    monitor_check_remap(*monitor);
+    monitor_check_expiry(*monitor);
+    monitor_check_rebuild(*monitor, std::span<const co::CobIdBinding>{bindings.data(), 1U});
+}
+
+void test_monitor_throughput() {
+    const auto dictionary = make_dictionary();
+    CO_CHECK(dictionary != nullptr);
+    if (dictionary == nullptr) {
+        return;
+    }
+    std::array<co::CobIdBinding, 1> bindings{};
+    bindings[0].slot = 0U;
+    bindings[0].channel_id = 1U;
+    bindings[0].node_id = 2U;
+    bindings[0].dictionary = dictionary.get();
+    auto monitor = std::make_unique<co::Monitor>();
+    monitor->rebuild(std::span<const co::CobIdBinding>{bindings.data(), bindings.size()});
+
+    const auto frame = make_message(0x302U, {0U, 1U, 2U, 3U});
+    constexpr std::uint64_t iterations = 200'000U;
+    const auto started = std::chrono::steady_clock::now();
+    std::uint64_t routed = 0U;
+    for (std::uint64_t index = 0U; index < iterations; ++index) {
+        if (monitor->feed(frame, index).routed) {
+            ++routed;
+        }
+    }
+    const auto elapsed = std::chrono::duration_cast<std::chrono::nanoseconds>(
+        std::chrono::steady_clock::now() - started);
+    CO_CHECK(routed == iterations);
+    CO_CHECK(elapsed < std::chrono::seconds(2));
+    std::printf("monitor throughput: %llu frames in %lld ns\n",
+                static_cast<unsigned long long>(iterations),
+                static_cast<long long>(elapsed.count()));
+}
+
 } // namespace
 
 int main() {
@@ -448,6 +850,10 @@ int main() {
     test_pdo_unpack();
     test_sdo_assembler();
     test_cob_id_router();
+    test_protocol_decoders();
+    test_pdo_config();
+    test_monitor();
+    test_monitor_throughput();
     std::printf("canopen core tests: %d failures\n", failures);
     return failures == 0 ? 0 : 1;
 }

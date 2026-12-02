@@ -4,10 +4,12 @@
 #include <cstddef>
 #include <cstdint>
 #include <format>
+#include <optional>
 #include <string>
 #include <string_view>
 
 #include <nexigen/canopen/sdo_event_kind.hpp>
+#include <nexigen/hw/can/can_message.hpp>
 
 namespace nexigen::canopen {
 
@@ -36,6 +38,18 @@ struct SdoEvent {
 [[nodiscard]] inline std::string to_string(const SdoEvent& event) {
     return event.to_string();
 }
+
+/// @brief Classify one SDO frame without maintaining transfer state.
+///
+/// Stateless companion to `SdoAssembler::feed` for presentation of a recorded
+/// frame: it derives the event kind, direction, index, subindex, abort code,
+/// expedited value, or segmented size directly from the frame bytes.
+///
+/// @param message Frame to inspect.
+/// @param response Whether the frame came from `0x580 + node`.
+/// @return Event, or `std::nullopt` when the frame is not SDO.
+[[nodiscard]] std::optional<SdoEvent>
+decode_sdo_frame(const nexigen::hw::can::CanMessage& message, bool response) noexcept;
 
 /// @brief Serialize one SDO event.
 void to_json(nlohmann::json& j, const SdoEvent& event);

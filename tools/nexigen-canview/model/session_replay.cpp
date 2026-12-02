@@ -28,8 +28,7 @@ void OfflineCanopen::build(const ImportResult& result, EdsLibrary* library) {
             warnings_.push_back("binding rejected for node " + std::to_string(binding.node_id));
         }
     }
-    router_.rebuild(registry_);
-    decoder_ = std::make_unique<CanOpenDecoder>(registry_, router_);
+    decoder_ = std::make_unique<CanOpenDecoder>(registry_);
 }
 
 OfflineDecoded OfflineCanopen::decode(const SessionRecord& record) const {

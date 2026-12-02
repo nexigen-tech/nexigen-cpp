@@ -2,9 +2,15 @@
 
 #include <cstdio>
 
+#include <nexigen/canopen/eds_data_type_info.hpp>
+#include <nexigen/canopen/eds_object.hpp>
 #include <nexigen/canopen/pdo_decode.hpp>
 
 namespace nexigen::canview {
+
+using canopen::EdsDataTypeInfo;
+using canopen::EdsObject;
+using canopen::eds_data_type;
 
 namespace {
 

@@ -13,10 +13,13 @@
 
 #include <nexigen/core/result.hpp>
 
-#include "canopen_types.hpp"
-#include "eds_dictionary.hpp"
+#include <nexigen/canopen/eds_dictionary.hpp>
+#include <nexigen/canopen/nmt_state.hpp>
 
 namespace nexigen::canview {
+
+using canopen::EdsDictionary;
+using canopen::NmtState;
 
 /// @brief One `(channel_id, node_id)` EDS binding.
 struct NodeBinding {

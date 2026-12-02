@@ -11,13 +11,17 @@
 #include <cstdio>
 
 #include <nexigen/hw/can/can_message.hpp>
+#include <nexigen/canopen/eds_parser.hpp>
 
 #include "canopen_decoder.hpp"
+#include "can_open_stats.hpp"
 #include "canopen_registry.hpp"
+#include "co_summary_ring.hpp"
 #include "session_record.hpp"
 #include "co_runtime.hpp"
-#include "cob_id_router.hpp"
-#include "eds_parser.hpp"
+
+#include <nexigen/canopen/pdo_config_tracker.hpp>
+#include "router_bindings.hpp"
 #include "emcy_decoder.hpp"
 #include "pdo_decoder.hpp"
 #include "record_meta.hpp"
@@ -28,6 +32,7 @@
 namespace {
 
 namespace canview = nexigen::canview;
+namespace co = nexigen::canopen;
 namespace hwcan = nexigen::hw::can;
 
 constexpr std::string_view kEds = R"([1000]
@@ -71,7 +76,7 @@ DataType=0x0009
 )";
 
 std::shared_ptr<const canview::EdsDictionary> make_dictionary() {
-    auto parsed = canview::EdsParser::parse(kEds, "decode.eds");
+    auto parsed = co::EdsParser::parse(kEds, "decode.eds");
     if (!parsed.ok()) {
         return nullptr;
     }
@@ -113,7 +118,7 @@ struct Fixture {
         if (bound.has_value()) {
             slot = *bound;
         }
-        router.rebuild(registry);
+        rebuild_router(router, registry);
     }
 
     [[nodiscard]] bool valid() const { return dictionary != nullptr; }
@@ -125,25 +130,25 @@ void test_nmt_and_heartbeat() {
     if (!fixture.valid()) {
         return;
     }
-    canview::CanOpenDecoder decoder{fixture.registry, fixture.router};
+    auto decoder = std::make_unique<canview::CanOpenDecoder>(fixture.registry);
     auto message = make_message(0x000U, {1U, 0U});
-    auto decoded = decoder.decode(make_view(message), 1'000U);
+    auto decoded = decoder->decode(make_view(message), 1'000U);
     NX_CHECK(decoded.service == canview::CoService::Nmt);
     NX_CHECK(decoded.status == canview::CoDecodeStatus::Ok);
     NX_CHECK(fixture.registry.find(1U, 2U)->nmt_state == canview::NmtState::Operational);
 
     message = make_message(0x702U, {5U});
-    decoded = decoder.decode(make_view(message), 2'000U);
+    decoded = decoder->decode(make_view(message), 2'000U);
     NX_CHECK(decoded.service == canview::CoService::Heartbeat);
     NX_CHECK(decoded.nmt_state == canview::NmtState::Operational);
     NX_CHECK(fixture.registry.find(1U, 2U)->heartbeat_seen);
 
     message = make_message(0x702U, {0U});
-    decoded = decoder.decode(make_view(message), 3'000U);
+    decoded = decoder->decode(make_view(message), 3'000U);
     NX_CHECK(decoded.nmt_state == canview::NmtState::BootUp);
 
     message = make_message(0x000U, {2U, 2U});
-    decoded = decoder.decode(make_view(message), 4'000U);
+    decoded = decoder->decode(make_view(message), 4'000U);
     NX_CHECK(fixture.registry.find(1U, 2U)->nmt_state == canview::NmtState::Stopped);
 }
 
@@ -153,16 +158,16 @@ void test_emcy_and_sync() {
     if (!fixture.valid()) {
         return;
     }
-    canview::CanOpenDecoder decoder{fixture.registry, fixture.router};
+    auto decoder = std::make_unique<canview::CanOpenDecoder>(fixture.registry);
     auto message = make_message(0x082U, {0x00U, 0x10U, 0x01U, 0U, 0U, 0U, 0U, 0U});
-    auto decoded = decoder.decode(make_view(message), 0U);
+    auto decoded = decoder->decode(make_view(message), 0U);
     NX_CHECK(decoded.service == canview::CoService::Emcy);
     NX_CHECK(decoded.error);
     NX_CHECK(decoded.signal_count == 3U);
     NX_CHECK(std::string(decoded.text.data()).find("Generic error") != std::string::npos);
 
     message = make_message(0x080U, {0U});
-    decoded = decoder.decode(make_view(message), 0U);
+    decoded = decoder->decode(make_view(message), 0U);
     NX_CHECK(decoded.service == canview::CoService::Sync);
     NX_CHECK(!decoded.error);
 }
@@ -173,9 +178,9 @@ void test_sdo_upload() {
     if (!fixture.valid()) {
         return;
     }
-    canview::CanOpenDecoder decoder{fixture.registry, fixture.router};
+    auto decoder = std::make_unique<canview::CanOpenDecoder>(fixture.registry);
     auto message = make_message(0x582U, {0x43U, 0x00U, 0x10U, 0x00U, 0x78U, 0x56U, 0x34U, 0x12U});
-    auto decoded = decoder.decode(make_view(message), 0U);
+    auto decoded = decoder->decode(make_view(message), 0U);
     NX_CHECK(decoded.service == canview::CoService::SdoResponse);
     NX_CHECK(decoded.index == 0x1000U);
     NX_CHECK(decoded.signal_count == 1U);
@@ -186,17 +191,17 @@ void test_sdo_upload() {
 
     // Segmented upload: initiate size 10, then two segments.
     message = make_message(0x582U, {0x41U, 0x00U, 0x10U, 0x00U, 0x0AU, 0U, 0U, 0U});
-    decoded = decoder.decode(make_view(message), 0U);
+    decoded = decoder->decode(make_view(message), 0U);
     NX_CHECK(decoded.status == canview::CoDecodeStatus::Ok);
     message = make_message(0x582U, {0x02U, 'h', 'e', 'l', 'l', 'o', ' ', 'w'});
-    decoded = decoder.decode(make_view(message), 0U);
+    decoded = decoder->decode(make_view(message), 0U);
     NX_CHECK(decoded.status == canview::CoDecodeStatus::Ok);
     message = make_message(0x582U, {0x00U, 'o', 'r', 'l', 'd', 0U, 0U, 0U});
-    decoded = decoder.decode(make_view(message), 0U);
+    decoded = decoder->decode(make_view(message), 0U);
     NX_CHECK(std::string(decoded.text.data()).find("complete") != std::string::npos);
 
     message = make_message(0x582U, {0x41U, 0x00U, 0x10U, 0x00U, 0x88U, 0x13U, 0U, 0U});
-    decoded = decoder.decode(make_view(message), 0U);
+    decoded = decoder->decode(make_view(message), 0U);
     NX_CHECK(decoded.status == canview::CoDecodeStatus::TooLarge);
 }
 
@@ -254,19 +259,19 @@ void test_sdo_write_and_abort() {
     NX_CHECK(timing_out.active_assemblies() == 0U);
 
     // A successful mapping write changes the runtime epoch.
-    canview::CanOpenDecoder decoder{fixture.registry, fixture.router};
+    auto decoder = std::make_unique<canview::CanOpenDecoder>(fixture.registry);
     auto write_request =
         make_message(0x602U, {0x23U, 0x00U, 0x1AU, 0x01U, 0x20U, 0x00U, 0x00U, 0x20U});
-    static_cast<void>(decoder.decode(make_view(write_request), 0U));
+    static_cast<void>(decoder->decode(make_view(write_request), 0U));
     auto write_response = make_message(0x582U, {0x60U, 0x00U, 0x1AU, 0x01U, 0U, 0U, 0U, 0U});
-    static_cast<void>(decoder.decode(make_view(write_response), 1U));
-    const canview::CoNodeRuntime* runtime = decoder.runtime(fixture.slot);
+    static_cast<void>(decoder->decode(make_view(write_response), 1U));
+    const canview::CoNodeRuntime* runtime = decoder->runtime(fixture.slot);
     NX_CHECK(runtime != nullptr);
     if (runtime != nullptr) {
         NX_CHECK(runtime->current_epoch() == 1U);
     }
     auto aborted = make_message(0x582U, {0x80U, 0x00U, 0x1AU, 0x01U, 0x00U, 0x00U, 0x02U, 0x06U});
-    const auto abort_decoded = decoder.decode(make_view(aborted, 1U), 2U);
+    const auto abort_decoded = decoder->decode(make_view(aborted, 1U), 2U);
     NX_CHECK(abort_decoded.status == canview::CoDecodeStatus::Aborted);
     if (runtime != nullptr) {
         NX_CHECK(runtime->current_epoch() == 1U);
@@ -368,28 +373,24 @@ void test_remap_epochs() {
     if (dictionary == nullptr) {
         return;
     }
-    canview::CanOpenRegistry registry;
-    const auto slot = registry.bind(1U, 2U, "Drive", 0U, dictionary, "decode.eds");
-    NX_CHECK(slot.has_value());
-    if (!slot) {
-        return;
-    }
-    canview::CobIdRouter router;
-    router.rebuild(registry);
+    co::PdoConfigTracker tracker;
+    tracker.init(*dictionary, 2U);
+    NX_CHECK(tracker.current().tpdo_cob[0] == 0x302U);
+
     canview::CoNodeRuntime runtime;
-    runtime.init(*dictionary, 1U, 2U, *slot);
-    NX_CHECK(runtime.current().tpdo_cob[0] == 0x302U);
-    NX_CHECK(router.lookup(1U, 0x302U, false).has_value());
+    runtime.seed(tracker.current());
+    NX_CHECK(runtime.current_epoch() == 0U);
+    NX_CHECK(runtime.retained_epochs() == 1U);
 
     const std::array<std::uint8_t, 4> cob_id{0x23U, 0x01U, 0x00U, 0x00U};
-    NX_CHECK(runtime.apply_write(0x1800U, 1U, cob_id.data(), cob_id.size(), &router));
+    NX_CHECK(tracker.apply_write(0x1800U, 1U, cob_id.data(), cob_id.size()).changed);
+    runtime.append(tracker.current());
     NX_CHECK(runtime.current_epoch() == 1U);
     NX_CHECK(runtime.current().tpdo_cob[0] == 0x123U);
-    NX_CHECK(router.lookup(1U, 0x123U, false).has_value());
-    NX_CHECK(!router.lookup(1U, 0x302U, false).has_value());
 
     const std::array<std::uint8_t, 4> mapping{0x20U, 0x00U, 0x00U, 0x20U};
-    NX_CHECK(runtime.apply_write(0x1A00U, 1U, mapping.data(), mapping.size(), &router));
+    NX_CHECK(tracker.apply_write(0x1A00U, 1U, mapping.data(), mapping.size()).changed);
+    runtime.append(tracker.current());
     NX_CHECK(runtime.current_epoch() == 2U);
     bool stale = false;
     const canview::PdoSnapshot* old = runtime.snapshot(0U, stale);
@@ -403,7 +404,8 @@ void test_remap_epochs() {
 
     for (std::uint8_t index = 0U; index < 20U; ++index) {
         const std::array<std::uint8_t, 4> value{0x20U, 0x00U, 0x00U, 0x20U};
-        NX_CHECK(runtime.apply_write(0x1A00U, 1U, value.data(), value.size(), &router));
+        NX_CHECK(tracker.apply_write(0x1A00U, 1U, value.data(), value.size()).changed);
+        runtime.append(tracker.current());
     }
     NX_CHECK(runtime.retained_epochs() == canview::CoNodeRuntime::snapshot_count);
     NX_CHECK(runtime.snapshot(0U, stale) != nullptr && stale);
@@ -463,15 +465,148 @@ void test_presentation() {
     if (!fixture.valid()) {
         return;
     }
-    canview::CanOpenDecoder decoder{fixture.registry, fixture.router};
+    auto decoder = std::make_unique<canview::CanOpenDecoder>(fixture.registry);
     auto message = make_message(0x082U, {0x00U, 0x10U, 0x01U, 0U, 0U, 0U, 0U, 0U});
-    const auto decoded = decoder.decode(make_view(message), 0U);
-    NX_CHECK(decoder.colour(decoded) == 0xFF00FF00U);
-    decoder.set_colour_mode(canview::NodeColourMode::Criticality);
-    NX_CHECK(decoder.colour(decoded) == 0xFFE53935U);
+    const auto decoded = decoder->decode(make_view(message), 0U);
+    NX_CHECK(decoder->colour(decoded) == 0xFF00FF00U);
+    decoder->set_colour_mode(canview::NodeColourMode::Criticality);
+    NX_CHECK(decoder->colour(decoded) == 0xFFE53935U);
     NX_CHECK(!canview::co_inspector_text(decoded).empty());
     NX_CHECK(canview::to_string(canview::CoDecodeStatus::Aborted) == "Aborted");
     NX_CHECK(canview::to_string(canview::NodeColourMode::Criticality) == "Criticality");
+}
+
+void test_summary_ring() {
+    canview::CoSummaryRing ring;
+    canview::CoSummaryEntry entry{};
+    entry.index = 0x2000U;
+    entry.subindex = 1U;
+    entry.kind = canview::CoSummaryEntry::completed_write;
+    entry.size = 4U;
+    ring.append(10U, entry);
+    ring.append(11U, entry);
+    NX_CHECK(ring.size() == 2U);
+    const auto* found = ring.find(10U);
+    NX_CHECK(found != nullptr);
+    if (found != nullptr) {
+        NX_CHECK(found->index == 0x2000U);
+        NX_CHECK(found->size == 4U);
+        NX_CHECK(found->kind == canview::CoSummaryEntry::completed_write);
+    }
+    NX_CHECK(ring.find(9U) == nullptr);
+    NX_CHECK(ring.find(12U) == nullptr);
+    ring.clear();
+    NX_CHECK(ring.size() == 0U && ring.find(10U) == nullptr);
+
+    for (std::uint64_t seq = 0U; seq < canview::CoSummaryRing::capacity + 8U; ++seq) {
+        canview::CoSummaryEntry item{};
+        item.index = static_cast<std::uint16_t>(seq & 0xFFFFU);
+        ring.append(seq, item);
+    }
+    NX_CHECK(ring.size() == canview::CoSummaryRing::capacity);
+    NX_CHECK(ring.find(7U) == nullptr);
+    NX_CHECK(ring.find(8U) != nullptr);
+    NX_CHECK(ring.find(canview::CoSummaryRing::capacity + 7U) != nullptr);
+}
+
+void test_ingest_epochs() {
+    Fixture fixture;
+    NX_CHECK(fixture.valid());
+    if (!fixture.valid()) {
+        return;
+    }
+    auto decoder = std::make_unique<canview::CanOpenDecoder>(fixture.registry);
+    const auto request =
+        make_message(0x602U, {0x23U, 0x00U, 0x1AU, 0x01U, 0x10U, 0x00U, 0x01U, 0x20U});
+    NX_CHECK(decoder->feed_frame(request, 0U).routed);
+    const auto response = make_message(0x582U, {0x60U, 0x00U, 0x1AU, 0x01U, 0U, 0U, 0U, 0U});
+    const auto write = decoder->feed_frame(response, 1U);
+    NX_CHECK(write.config_changed);
+    NX_CHECK(write.epoch == 1U);
+    NX_CHECK(write.completed_write.has_value());
+
+    static_cast<void>(decoder->feed_frame(make_message(0x702U, {5U}), 2U));
+    const canview::NodeBinding* binding = fixture.registry.find(1U, 2U);
+    NX_CHECK(binding != nullptr && binding->nmt_state == canview::NmtState::Operational);
+
+    const auto message = make_message(0x302U, {0x78U, 0x56U, 0x34U, 0x12U});
+    auto old_record = make_view(message, 0U);
+    const auto old = decoder->present(old_record, nullptr);
+    NX_CHECK(old.status == canview::CoDecodeStatus::Partial);
+    NX_CHECK(old.slot == fixture.slot);
+    if (old.signal_count == 1U) {
+        NX_CHECK(old.signals[0].bits == 32U);
+        NX_CHECK(old.signals[0].raw == 0x12345678U);
+    }
+
+    auto new_record = make_view(message, 1U);
+    const auto fresh = decoder->present(new_record, nullptr);
+    NX_CHECK(fresh.status == canview::CoDecodeStatus::Partial);
+    if (fresh.signal_count >= 1U) {
+        NX_CHECK(fresh.signals[0].bits == 16U);
+    }
+
+    // Sequential decode (export/replay path) uses the monitor's current epoch,
+    // not the record's capture-time epoch.
+    auto sequential_view = make_view(message);
+    const auto sequential = decoder->decode(sequential_view, 3U);
+    NX_CHECK(sequential.status == canview::CoDecodeStatus::Partial);
+    if (sequential.signal_count >= 1U) {
+        NX_CHECK(sequential.signals[0].bits == 16U);
+    }
+}
+
+void test_sdo_present() {
+    Fixture fixture;
+    NX_CHECK(fixture.valid());
+    if (!fixture.valid()) {
+        return;
+    }
+    auto decoder = std::make_unique<canview::CanOpenDecoder>(fixture.registry);
+    static_cast<void>(
+        decoder->feed_frame(make_message(0x602U, {0x2FU, 0x00U, 0x20U, 0x00U, 0x2AU, 0U, 0U, 0U}), 0U));
+    const auto response = make_message(0x582U, {0x60U, 0x00U, 0x20U, 0x00U, 0U, 0U, 0U, 0U});
+    const auto write = decoder->feed_frame(response, 1U);
+    NX_CHECK(write.completed_write.has_value());
+    if (!write.completed_write.has_value()) {
+        return;
+    }
+
+    canview::CoSummaryRing journal;
+    canview::CoSummaryEntry entry{};
+    entry.index = write.completed_write->index;
+    entry.subindex = write.completed_write->subindex;
+    entry.kind = canview::CoSummaryEntry::completed_write;
+    entry.size = write.completed_write->size;
+    journal.append(42U, entry);
+
+    auto view = make_view(response);
+    view.seq = 42U;
+    const auto decoded = decoder->present(view, &journal);
+    NX_CHECK(decoded.status == canview::CoDecodeStatus::Ok);
+    NX_CHECK(std::string(decoded.text.data()).find("SDO write") != std::string::npos);
+    NX_CHECK(std::string(decoded.text.data()).find("1 bytes") != std::string::npos);
+
+    auto access = make_message(0x582U, {0x43U, 0x00U, 0x10U, 0x00U, 0x78U, 0x56U, 0x34U, 0x12U});
+    auto access_view = make_view(access);
+    const auto read = decoder->present(access_view, nullptr);
+    NX_CHECK(read.status == canview::CoDecodeStatus::Ok);
+    NX_CHECK(read.signal_count == 1U);
+    if (read.signal_count == 1U) {
+        NX_CHECK(read.signals[0].raw == 0x12345678U);
+    }
+}
+
+void test_can_open_stats() {
+    canview::CanOpenStats stats;
+    NX_CHECK(stats.frames() == 0U);
+    stats.record_frame();
+    stats.record_config_change();
+    stats.record_completed_write();
+    NX_CHECK(stats.frames() == 1U);
+    NX_CHECK(stats.config_changes() == 1U);
+    NX_CHECK(stats.completed_writes() == 1U);
+    NX_CHECK(!stats.to_string().empty());
 }
 
 } // namespace
@@ -487,6 +622,10 @@ void run_canopen_decode_tests() {
     test_remap_epochs();
     test_canopen_vocabulary();
     test_presentation();
+    test_summary_ring();
+    test_ingest_epochs();
+    test_sdo_present();
+    test_can_open_stats();
 }
 
 } // namespace canview_test

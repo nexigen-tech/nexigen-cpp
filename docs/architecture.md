@@ -1077,10 +1077,12 @@ flowchart LR
     ST["nexigen/hw/can/&lt;ch&gt;/status"] --> CAP
     CAP --> Q["Ingress SPSC<br/>65 536 × 128 B"]
     Q --> HIST["CanRecordRing<br/>126 B/slot · absolute seq"]
-    EDS["EDS library<br/>32 files · 32 MiB"] --> CORE["nexigen_canopen<br/>EDS/DCF · PDO unpack<br/>SDO codec/assembly<br/>COB-ID routing"]
-    CORE --> DEC["CanOpenDecoder<br/>NMT · EMCY · PDO/SDO presentation"]
-    CORE --> ROUTE["CobIdRouter<br/>32 × 2 048 routes"]
-    ROUTE --> DEC
+    EDS["EDS library<br/>32 files · 32 MiB"] --> CORE["nexigen_canopen<br/>EDS/DCF · PDO unpack<br/>SDO codec/assembly<br/>PDO config tracker"]
+    CORE --> MON["canopen::Monitor<br/>frame-order protocol state<br/>routes · SDO assembly"]
+    MON --> DEC["CanOpenDecoder<br/>NMT · EMCY · PDO/SDO presentation"]
+    MON --> ROUTE["CobIdRouter<br/>32 × 2 048 routes"]
+    MON --> CFG["config snapshots<br/>16 epochs per binding"]
+    CFG --> DEC
     HIST --> VIEWS["CanView<br/>All / Channel / Node"]
     HIST --> HEAT["Heatmap 2 048 columns<br/>Bit activity 4 096 frames"]
     DEC --> VIEWS
@@ -1100,10 +1102,13 @@ CANopen remapping применяется только после успешно�
 recompute не чаще 250 мс), а ввод пользователя немедленно её будит.
 
 CANopen-примитивы (`EDS/DCF`, распаковка PDO, SDO-кодек и сборка сегментов,
-COB-ID routing) вынесены в transport-independent `nexigen_canopen`. Viewer
-остаётся владельцем `EdsLibrary`, `CanOpenRegistry`, NMT/EMCY-презентации и
-динамических эпох маппинга; он вызывает общий core и не дублирует разбор
-протокола. Тот же core будет использовать будущий `nexigen-canopend`.
+COB-ID routing) вынесены в transport-independent `nexigen_canopen`. Тот же core
+владеет пассивным `canopen::Monitor`: он продвигает состояние протокола в порядке
+кадров, разрешает маршруты через биндинги, собирает SDO и применяет успешные
+записи к конфигурации PDO узла. Viewer остаётся владельцем `EdsLibrary`,
+`CanOpenRegistry`, презентации и 16-эпоховой истории конфигураций; он вызывает
+общий core и не дублирует разбор протокола. Тот же `Monitor` будет использовать
+будущий `nexigen-canopend`.
 
 Будущий CANopen bus runtime добавляет наблюдаемость поверх core, не внутрь
 него: core возвращает `Status`/`Result`/структурированные события, а runtime

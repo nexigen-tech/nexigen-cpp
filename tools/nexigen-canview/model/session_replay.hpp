@@ -10,7 +10,7 @@
 #include "can_record_ring.hpp"
 #include "canopen_decoder.hpp"
 #include "canopen_registry.hpp"
-#include "cob_id_router.hpp"
+#include "router_bindings.hpp"
 #include "eds_library.hpp"
 #include "session_import.hpp"
 
@@ -62,7 +62,6 @@ public:
 
 private:
     CanOpenRegistry registry_{};                ///< Reconstructed bindings.
-    CobIdRouter router_{};                      ///< Routes built from the bindings.
     std::unique_ptr<CanOpenDecoder> decoder_{}; ///< Decoder over the bindings.
     std::vector<std::string> warnings_{};       ///< Build warnings.
     std::vector<std::pair<std::uint16_t, std::uint8_t>>

@@ -7,21 +7,27 @@
 #include <string>
 #include <string_view>
 
+#include <nexigen/canopen/eds_access.hpp>
+#include <nexigen/canopen/eds_data_kind.hpp>
+#include <nexigen/canopen/eds_data_type_info.hpp>
+#include <nexigen/canopen/eds_limits.hpp>
+#include <nexigen/canopen/eds_parse_result.hpp>
+#include <nexigen/canopen/eds_parser.hpp>
+#include <nexigen/canopen/eds_pdo_mapping.hpp>
 #include <nexigen/hw/can/can_message.hpp>
 
 #include "can_record_ring.hpp"
 #include "canopen_registry.hpp"
 #include "canopen_reindex.hpp"
-#include "canopen_types.hpp"
-#include "cob_id_router.hpp"
 #include "eds_library.hpp"
-#include "eds_parser.hpp"
+#include "router_bindings.hpp"
 #include "suite.hpp"
 #include "support/check.hpp"
 
 namespace {
 
 namespace canview = nexigen::canview;
+namespace co = nexigen::canopen;
 namespace hwcan = nexigen::hw::can;
 
 constexpr std::string_view kEds = R"([FileInfo]
@@ -75,8 +81,8 @@ SubNumber=3
 CompactSubObj=3
 )";
 
-canview::EdsParseResult parse_reference() {
-    return canview::EdsParser::parse(kEds, "test.eds");
+co::EdsParseResult parse_reference() {
+    return co::EdsParser::parse(kEds, "test.eds");
 }
 
 std::uint64_t push_frame(canview::CanRecordRing& ring, std::uint16_t channel, std::uint32_t can_id,
@@ -108,7 +114,7 @@ void test_eds_parser() {
     if (heartbeat != nullptr) {
         NX_CHECK(heartbeat->name == "Producer heartbeat time");
         NX_CHECK(heartbeat->data_type == 0x0006U);
-        NX_CHECK(heartbeat->access == canview::EdsAccess::ReadWrite);
+        NX_CHECK(heartbeat->access == co::EdsAccess::ReadWrite);
         NX_CHECK(heartbeat->has_default);
         NX_CHECK(heartbeat->default_value.value == 1000U);
     }
@@ -122,7 +128,7 @@ void test_eds_parser() {
     const auto& mappings = dictionary.mappings();
     NX_CHECK(!mappings.empty());
     if (!mappings.empty()) {
-        const canview::EdsPdoMapping& mapping = mappings.front();
+        const co::EdsPdoMapping& mapping = mappings.front();
         NX_CHECK(mapping.transmit);
         NX_CHECK(mapping.pdo == 1U);
         NX_CHECK(mapping.count == 2U);
@@ -145,27 +151,27 @@ void test_eds_parser() {
         }
     }
 
-    NX_CHECK(canview::eds_data_type(0x0006U).bits == 16U);
-    NX_CHECK(canview::eds_data_type(0x0004U).signed_value);
-    NX_CHECK(canview::eds_data_type(0x0008U).kind == canview::EdsDataKind::Real);
-    NX_CHECK(canview::eds_data_type(0x9999U).kind == canview::EdsDataKind::Unknown);
-    NX_CHECK(canview::parse_eds_access("rww") == canview::EdsAccess::ReadWriteOutput);
+    NX_CHECK(co::eds_data_type(0x0006U).bits == 16U);
+    NX_CHECK(co::eds_data_type(0x0004U).signed_value);
+    NX_CHECK(co::eds_data_type(0x0008U).kind == co::EdsDataKind::Real);
+    NX_CHECK(co::eds_data_type(0x9999U).kind == co::EdsDataKind::Unknown);
+    NX_CHECK(co::parse_eds_access("rww") == co::EdsAccess::ReadWriteOutput);
 
-    const auto malformed = canview::EdsParser::parse(
+    const auto malformed = co::EdsParser::parse(
         "[2000]\nParameterName=Test\nthis line has no equals\nObjectType=not-a-number\n",
         "bad.eds");
     NX_CHECK(malformed.ok());
     NX_CHECK(malformed.diagnostics.size() >= 2U);
     NX_CHECK(!malformed.diagnostics.front().to_string().empty());
 
-    canview::EdsLimits tiny{};
+    co::EdsLimits tiny{};
     tiny.max_objects = 2U;
-    NX_CHECK(!canview::EdsParser::parse(kEds, "tiny.eds", tiny).ok());
+    NX_CHECK(!co::EdsParser::parse(kEds, "tiny.eds", tiny).ok());
 
-    canview::EdsLimits name_limit{};
+    co::EdsLimits name_limit{};
     name_limit.max_name_bytes = 4U;
     const auto truncated =
-        canview::EdsParser::parse("[2000]\nParameterName=LongName\n", "name.eds", name_limit);
+        co::EdsParser::parse("[2000]\nParameterName=LongName\n", "name.eds", name_limit);
     NX_CHECK(truncated.ok());
     NX_CHECK(!truncated.diagnostics.empty());
     if (truncated.ok()) {
@@ -173,9 +179,9 @@ void test_eds_parser() {
         NX_CHECK(object != nullptr && object->name.size() == 4U);
     }
 
-    canview::EdsLimits size_limit{};
+    co::EdsLimits size_limit{};
     size_limit.max_file_bytes = 16U;
-    NX_CHECK(!canview::EdsParser::parse(kEds, "size.eds", size_limit).ok());
+    NX_CHECK(!co::EdsParser::parse(kEds, "size.eds", size_limit).ok());
 }
 
 void write_file(const std::string& path, std::string_view content) {
@@ -207,7 +213,7 @@ void test_eds_library() {
     canview::EdsLibrary small_budget(8U);
     NX_CHECK(small_budget.load(path).failed);
 
-    canview::EdsLimits tiny{};
+    co::EdsLimits tiny{};
     tiny.max_file_bytes = 32U;
     canview::EdsLibrary limited(1024U, tiny);
     NX_CHECK(limited.load(path).failed);
@@ -216,7 +222,7 @@ void test_eds_library() {
     NX_CHECK(keeping_old.load(path).dictionary != nullptr);
     const std::string bigger = std::string(kEds) + std::string(5000U, ' ');
     write_file("/tmp/opencode/canview-eds-big.eds", bigger);
-    canview::EdsLimits small_file{};
+    co::EdsLimits small_file{};
     small_file.max_file_bytes = 1024U;
     canview::EdsLibrary old_keep(1024U * 1024U, small_file);
     write_file("/tmp/opencode/canview-eds-cache.eds", kEds);
@@ -231,7 +237,7 @@ void test_eds_library() {
 }
 
 std::shared_ptr<const canview::EdsDictionary> make_dictionary(std::string_view content) {
-    auto parsed = canview::EdsParser::parse(content, "memory.eds");
+    auto parsed = co::EdsParser::parse(content, "memory.eds");
     if (!parsed.ok()) {
         return nullptr;
     }
@@ -296,12 +302,12 @@ void test_router() {
     const auto slot = registry.bind(1U, 2U, "Drive", 0U, dictionary, "test.eds");
     NX_CHECK(slot.has_value());
     canview::CobIdRouter router;
-    router.rebuild(registry);
+    rebuild_router(router, registry);
 
     const auto tpdo = router.lookup(1U, 0x302U, false);
     NX_CHECK(tpdo.has_value());
     if (tpdo.has_value()) {
-        NX_CHECK(tpdo->service == canview::CoService::Tpdo);
+        NX_CHECK(tpdo->service == co::CoService::Tpdo);
         NX_CHECK(tpdo->pdo == 1U);
         NX_CHECK(tpdo->custom);
         NX_CHECK(tpdo->slot == *slot);
@@ -327,7 +333,7 @@ COB-ID=0x302
     auto conflict_dictionary = make_dictionary(conflicting);
     NX_CHECK(conflict_dictionary != nullptr);
     NX_CHECK(registry.bind(1U, 3U, "Other", 0U, conflict_dictionary, "conflict.eds").has_value());
-    router.rebuild(registry);
+    rebuild_router(router, registry);
     NX_CHECK(!router.conflicts().empty());
     const auto kept = router.lookup(1U, 0x302U, false);
     NX_CHECK(kept.has_value());
@@ -346,7 +352,7 @@ COB-ID=0x80000000
     canview::CanOpenRegistry disabled_registry;
     NX_CHECK(disabled_registry.bind(1U, 4U, "", 0U, disabled_dictionary, "").has_value());
     canview::CobIdRouter disabled_router;
-    disabled_router.rebuild(disabled_registry);
+    rebuild_router(disabled_router, disabled_registry);
     NX_CHECK(!disabled_router.lookup(1U, 0x184U, false).has_value());
 }
 
@@ -369,7 +375,7 @@ void test_reindex() {
         return;
     }
     canview::CobIdRouter router;
-    router.rebuild(registry);
+    rebuild_router(router, registry);
     canview::CanOpenReindexer reindexer;
     reindexer.begin(*ring, router);
     NX_CHECK(reindexer.active());
@@ -386,7 +392,7 @@ void test_reindex() {
     NX_CHECK(reindexer.progress().ratio() == 1.0);
 
     NX_CHECK(registry.unbind(1U, 2U));
-    router.rebuild(registry);
+    rebuild_router(router, registry);
     reindexer.begin(*ring, router);
     while (reindexer.active()) {
         static_cast<void>(reindexer.step(*ring, 2U));

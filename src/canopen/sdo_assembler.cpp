@@ -60,13 +60,24 @@ void SdoAssembler::maybe_complete(std::size_t node, SdoEvent& out) {
     write.subindex = pending.subindex;
     write.size = pending.length;
     std::memcpy(write.data.data(), pending.data.data(), pending.length);
-    completed_.push_back(write);
+    queue_completed(write);
 
     out.kind = SdoEventKind::CompletedWrite;
     out.index = pending.index;
     out.subindex = pending.subindex;
     out.size = pending.length;
     pending = PendingWrite{};
+}
+
+void SdoAssembler::queue_completed(const SdoCompletedWrite& write) noexcept {
+    if (completed_count_ < completed_capacity) {
+        completed_[(completed_head_ + completed_count_) % completed_capacity] = write;
+        ++completed_count_;
+        return;
+    }
+    completed_[completed_head_] = write;
+    completed_head_ = (completed_head_ + 1U) % completed_capacity;
+    ++completed_dropped_;
 }
 
 void SdoAssembler::handle_request(std::size_t node, const nexigen::hw::can::CanMessage& message,
@@ -265,11 +276,12 @@ bool SdoAssembler::feed(const nexigen::hw::can::CanMessage& message, bool respon
 }
 
 std::optional<SdoCompletedWrite> SdoAssembler::take_completed() {
-    if (completed_.empty()) {
+    if (completed_count_ == 0U) {
         return std::nullopt;
     }
-    SdoCompletedWrite write = completed_.front();
-    completed_.erase(completed_.begin());
+    SdoCompletedWrite write = completed_[completed_head_];
+    completed_head_ = (completed_head_ + 1U) % completed_capacity;
+    --completed_count_;
     return write;
 }
 
@@ -285,7 +297,8 @@ void SdoAssembler::expire(std::uint64_t now_ns) noexcept {
 void SdoAssembler::reset() noexcept {
     assemblies_ = {};
     pending_ = {};
-    completed_.clear();
+    completed_head_ = 0U;
+    completed_count_ = 0U;
 }
 
 std::size_t SdoAssembler::active_assemblies() const noexcept {

@@ -20,7 +20,6 @@
 #include "session_import.hpp"
 #include "session_record.hpp"
 #include "eds_library.hpp"
-#include "eds_parser.hpp"
 #include "session_replay.hpp"
 #include "suite.hpp"
 #include "support/check.hpp"

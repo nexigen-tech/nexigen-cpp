@@ -63,4 +63,9 @@ inline void from_json(const nlohmann::json& j, NmtState& value) noexcept {
     core::mandate::enum_from_json(j, value);
 }
 
+/// @brief Map a heartbeat state byte to an NMT state.
+/// @param state Heartbeat state byte.
+/// @return Mapped state, or `Unknown` for an unrecognised byte.
+[[nodiscard]] NmtState nmt_state_from_byte(std::uint8_t state) noexcept;
+
 } // namespace nexigen::canopen
