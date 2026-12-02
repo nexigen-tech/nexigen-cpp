@@ -594,9 +594,9 @@
     "semantic_hash": ""
   },
   "include/nexigen/core/shard_pool.hpp": {
-    "mtime": 1796147642.9159133,
-    "seen": 1796148550.9410088,
-    "ast_hash": "04d9abbe9f0654acdcb25379115b957d",
+    "mtime": 1796228653.2625203,
+    "seen": 1796229989.882159,
+    "ast_hash": "d193abf8493167e065a3ebc6c2f9004a",
     "semantic_hash": ""
   },
   "include/nexigen/core/sink_io.hpp": {
@@ -1050,9 +1050,9 @@
     "semantic_hash": ""
   },
   "include/nexigen/logging/detail/producer.hpp": {
-    "mtime": 1796158224.1164353,
-    "seen": 1796189457.6656055,
-    "ast_hash": "cb5c9c0e664b271202abfea31f9535b3",
+    "mtime": 1796228608.229559,
+    "seen": 1796229989.884083,
+    "ast_hash": "cb5cf071e0246b72fe24d00b1ddee5c8",
     "semantic_hash": ""
   },
   "include/nexigen/logging/detail/rotation.hpp": {
@@ -17249,12 +17249,6 @@
     "ast_hash": "8515ea53c5437b2534795da50d066517",
     "semantic_hash": ""
   },
-  "openspec/changes/unify-apply-to-merge-semantics/.openspec.yaml": {
-    "mtime": 1796190249.9511428,
-    "seen": 1796190710.971569,
-    "ast_hash": "215815ba222d63e06887d4b234c84815",
-    "semantic_hash": ""
-  },
   "openspec/changes/archive/2026-12-02-unify-file-logger-worker-thread-rule/design.md": {
     "mtime": 1796188831.563791,
     "seen": 1796190711.003048,
@@ -17279,21 +17273,51 @@
     "ast_hash": "4d94cc2842f0ea0b24b4454aaf10620d",
     "semantic_hash": ""
   },
-  "openspec/changes/unify-apply-to-merge-semantics/design.md": {
+  "openspec/changes/archive/2026-12-02-reduce-emit-and-claim-slot-complexity/.openspec.yaml": {
+    "mtime": 1796228159.8427296,
+    "seen": 1796229989.8903759,
+    "ast_hash": "215815ba222d63e06887d4b234c84815",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-02-unify-apply-to-merge-semantics/.openspec.yaml": {
+    "mtime": 1796190249.9511428,
+    "seen": 1796229989.8903773,
+    "ast_hash": "215815ba222d63e06887d4b234c84815",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-02-reduce-emit-and-claim-slot-complexity/design.md": {
+    "mtime": 1796229605.1918535,
+    "seen": 1796229989.9205668,
+    "ast_hash": "6802f4412f784b94f8d3ab42ba968856",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-02-reduce-emit-and-claim-slot-complexity/proposal.md": {
+    "mtime": 1796228178.2254646,
+    "seen": 1796229989.920568,
+    "ast_hash": "74b0ca9201fa5deb06b0b399db29aa31",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-02-reduce-emit-and-claim-slot-complexity/tasks.md": {
+    "mtime": 1796229100.7645688,
+    "seen": 1796229989.9205692,
+    "ast_hash": "3e1f6809ce71c45af2542201c83f133d",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-02-unify-apply-to-merge-semantics/design.md": {
     "mtime": 1796190262.1481042,
-    "seen": 1796190711.0031025,
+    "seen": 1796229989.92057,
     "ast_hash": "e509a9d1e7e36df3d31d00df0865b0ab",
     "semantic_hash": ""
   },
-  "openspec/changes/unify-apply-to-merge-semantics/proposal.md": {
+  "openspec/changes/archive/2026-12-02-unify-apply-to-merge-semantics/proposal.md": {
     "mtime": 1796190249.9511428,
-    "seen": 1796190711.0031035,
+    "seen": 1796229989.9205713,
     "ast_hash": "033cbdf92570af9ab9d6e330ebbfa6ff",
     "semantic_hash": ""
   },
-  "openspec/changes/unify-apply-to-merge-semantics/tasks.md": {
+  "openspec/changes/archive/2026-12-02-unify-apply-to-merge-semantics/tasks.md": {
     "mtime": 1796190672.9108763,
-    "seen": 1796190711.0031044,
+    "seen": 1796229989.9205725,
     "ast_hash": "0b01c5c2f2469b304473e823462e92e7",
     "semantic_hash": ""
   }

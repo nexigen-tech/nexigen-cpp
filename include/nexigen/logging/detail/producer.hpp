@@ -671,25 +671,8 @@ public:
 
         const std::uint32_t tid = cached_thread_id();
         const chrono::Timestamp stamp = stamps_[slot_index].sample();
-        if (policy_.enabled) {
-            // Windowed budget (design D9): shard-owned plain state, one
-            // unsigned compare per steady call; transitions (rare) catch up
-            // with one integer division and may synthesize the drop summary.
-            const std::uint64_t ns = stamp.nanoseconds();
-            if (st.window_start_ns != 0ULL && ns - st.window_start_ns >= policy_.window_ns) {
-                const std::uint64_t skipped = (ns - st.window_start_ns) / policy_.window_ns;
-                st.window_start_ns += skipped * policy_.window_ns;
-                st.tokens_used = 0;
-                emit_summary_if_needed(static_cast<std::size_t>(slot), stamp);
-            } else if (st.window_start_ns == 0ULL) {
-                st.window_start_ns = ns; // first call opens window 0
-            }
-            if (st.tokens_used >= policy_.max_records_per_window) {
-                bump(st.rate_limited, st.rate_limited_total);
-                bump_meter(&Counters::rate_limited);
-                return;
-            }
-            ++st.tokens_used;
+        if (!account_window_budget(st, stamp, slot_index)) {
+            return; // rate-limited drop already counted
         }
 
         // Fixed-offset argument pack (design D5): compile-time layout, one
@@ -719,36 +702,11 @@ public:
         rec.arg_length = static_cast<std::uint16_t>(total);
         rec.flags = flags;
 
-        // Anti-spam Level 2: token-bucket rate limiter (wait-free).
-        SpamShardState& spam_st = spam_state_[static_cast<std::size_t>(slot)];
-        if (!spam_.check_rate_limit(spam_st, level, stamp.nanoseconds())) {
-            bump_meter(&Counters::suppressed_rate);
-            return; // throttled
+        if (!apply_suppression(rec, level, stamp, tid, slot_index)) {
+            return; // suppressed (rate or repeat) drop already counted
         }
 
-        // Anti-spam Level 1: repeat suppression (hash includes packed args).
-        // The FNV hash costs ~70 ns (serial dependent-multiply chain), so it is
-        // computed ONLY when suppression is armed. The default is off, and a
-        // disabled suppression never reads the hash (check_repeat short-circuits
-        // on the same flag), so the hot path must not pay for it.
-        if (spam_.repeat_suppression_enabled()) {
-            const std::uint64_t msg_hash = message_hash(rec.file_name, rec.line, rec.fmt,
-                                                        rec.arg_payload_.data(), rec.arg_length);
-            const std::uint32_t previous_repeat = spam_st.repeat_count;
-            if (!spam_.check_repeat(spam_st, msg_hash, stamp.nanoseconds())) {
-                bump_meter(&Counters::suppressed_repeat);
-                return; // suppressed duplicate
-            }
-            if (previous_repeat > 1U) {
-                Record summary{};
-                if (compose_repeat_summary_record(previous_repeat, stamp, summary)) {
-                    summary.thread_id = tid;
-                    static_cast<void>(pool_.ring(static_cast<std::size_t>(slot)).try_push(summary));
-                }
-            }
-        }
-
-        const core::Status pushed = pool_.ring(static_cast<std::size_t>(slot)).try_push(rec);
+        const core::Status pushed = pool_.ring(slot_index).try_push(rec);
         if (!pushed) {
             bump(st.buffer_full, st.buffer_full_total);
             bump_meter(&Counters::buffer_full);
@@ -884,6 +842,86 @@ private:
         } else {
             static_cast<void>(slot);
         }
+    }
+
+    /// @brief Account the windowed throttle budget (phase helper, design D1).
+    ///
+    /// Advances the window, resets tokens and synthesizes the drop summary on a
+    /// boundary, then rejects the record (both rate-limited counters bumped)
+    /// when the window is exhausted. Returns `true` to continue emission.
+    ///
+    /// @param st Shard-owned accounting state.
+    /// @param stamp This record's shard stamp.
+    /// @param slot_index This producer's slot.
+    /// @return `false` when the record must be dropped as rate-limited.
+    bool account_window_budget(core::ShardPoolState& st, const chrono::Timestamp& stamp,
+                               std::size_t slot_index) noexcept {
+        if (!policy_.enabled) {
+            return true;
+        }
+        // Windowed budget (design D9): shard-owned plain state, one unsigned
+        // compare per steady call; transitions (rare) catch up with one integer
+        // division and may synthesize the drop summary.
+        const std::uint64_t ns = stamp.nanoseconds();
+        if (st.window_start_ns != 0ULL && ns - st.window_start_ns >= policy_.window_ns) {
+            const std::uint64_t skipped = (ns - st.window_start_ns) / policy_.window_ns;
+            st.window_start_ns += skipped * policy_.window_ns;
+            st.tokens_used = 0;
+            emit_summary_if_needed(slot_index, stamp);
+        } else if (st.window_start_ns == 0ULL) {
+            st.window_start_ns = ns; // first call opens window 0
+        }
+        if (st.tokens_used >= policy_.max_records_per_window) {
+            bump(st.rate_limited, st.rate_limited_total);
+            bump_meter(&Counters::rate_limited);
+            return false;
+        }
+        ++st.tokens_used;
+        return true;
+    }
+
+    /// @brief Apply anti-spam rate limiting and repeat suppression (design D1).
+    ///
+    /// Returns `false` (after bumping the matching suppressed counter) when the
+    /// record must be dropped. Synthesizes the repeat summary when a burst ends.
+    ///
+    /// @param rec The fully packed record (filename/line/fmt/args already set).
+    /// @param level Severity of the record.
+    /// @param stamp This record's shard stamp.
+    /// @param tid Cached producer thread id, reused for the repeat summary.
+    /// @param slot_index This producer's slot.
+    /// @return `false` when the record must be dropped as suppressed.
+    bool apply_suppression(Record& rec, core::LogLevel level, const chrono::Timestamp& stamp,
+                           std::uint32_t tid, std::size_t slot_index) noexcept {
+        // Anti-spam Level 2: token-bucket rate limiter (wait-free).
+        SpamShardState& spam_st = spam_state_[slot_index];
+        if (!spam_.check_rate_limit(spam_st, level, stamp.nanoseconds())) {
+            bump_meter(&Counters::suppressed_rate);
+            return false; // throttled
+        }
+
+        // Anti-spam Level 1: repeat suppression (hash includes packed args).
+        // The FNV hash costs ~70 ns (serial dependent-multiply chain), so it is
+        // computed ONLY when suppression is armed. The default is off, and a
+        // disabled suppression never reads the hash (check_repeat short-circuits
+        // on the same flag), so the hot path must not pay for it.
+        if (spam_.repeat_suppression_enabled()) {
+            const std::uint64_t msg_hash = message_hash(rec.file_name, rec.line, rec.fmt,
+                                                        rec.arg_payload_.data(), rec.arg_length);
+            const std::uint32_t previous_repeat = spam_st.repeat_count;
+            if (!spam_.check_repeat(spam_st, msg_hash, stamp.nanoseconds())) {
+                bump_meter(&Counters::suppressed_repeat);
+                return false; // suppressed duplicate
+            }
+            if (previous_repeat > 1U) {
+                Record summary{};
+                if (compose_repeat_summary_record(previous_repeat, stamp, summary)) {
+                    summary.thread_id = tid;
+                    static_cast<void>(pool_.ring(slot_index).try_push(summary));
+                }
+            }
+        }
+        return true;
     }
 
     /// @brief Immutable table constructed by `bind_meter` before publication.

@@ -407,6 +407,39 @@ private:
     static void release_tls(ShardPool* owner, std::uint64_t instance_id,
                             std::int32_t slot) noexcept;
 
+    /// @brief Per-thread (pool → slot) claim cache — 8 distinct pools per thread.
+    ///
+    /// Equivalent to the former function-local `thread_local` in `claim_slot`:
+    /// one array per (thread, template instantiation). A cache entry is trivial,
+    /// so an exhausted thread never installs the non-trivial registration (and
+    /// therefore never allocates its TLS destructor).
+    inline static thread_local ThreadCache cache_[8]{};
+    /// @brief Per-thread destructor-backed registration cells, index-aligned
+    /// with `cache_`.
+    inline static thread_local ThreadRegistration registrations_[8]{};
+
+    /// @brief Steady-path TLS-cache lookup (phase helper, design D2).
+    ///
+    /// Returns the cached slot (≥ 0) on a hit; clears a stale entry and returns
+    /// `-1` otherwise (miss).
+    [[nodiscard]] std::int32_t lookup_cached_slot() noexcept;
+    /// @brief Reserve a free TLS-cache entry (phase helper, design D2).
+    ///
+    /// Returns the entry, or `nullptr` on overflow after counting the
+    /// `slot_exhausted` drop. The entry cleared by `lookup_cached_slot` is
+    /// reused, preserving a thread's own index.
+    [[nodiscard]] ThreadCache* reserve_cache_entry() noexcept;
+    /// @brief Claim a free slot via the `Free → Active` CAS scan (design D2).
+    ///
+    /// Returns the claimed slot, or `-1` with the `slot_exhausted` drop counted
+    /// when the pool is exhausted.
+    [[nodiscard]] std::int32_t claim_free_slot() noexcept;
+    /// @brief Publish the slot high-water mark with a release store (design D2).
+    void publish_active_high_water(std::int32_t claimed) noexcept;
+    /// @brief Install the destructor-backed registration and cache entry
+    /// (design D2).
+    void install_registration(std::int32_t claimed, ThreadCache* target) noexcept;
+
     static_assert(sizeof(RegistrationCell) == 64);
     static_assert(sizeof(ExhaustedCell) == 64);
 };
@@ -555,14 +588,33 @@ std::int32_t ShardPool<Record, ShardCapacity, MaxThreads>::claim_slot(bool* fres
     if (fresh != nullptr) {
         *fresh = false;
     }
+    if (const std::int32_t cached = lookup_cached_slot(); cached >= 0) {
+        return cached; // steady path: TLS only, no shared atomics
+    }
+    ThreadCache* target = reserve_cache_entry();
+    if (target == nullptr) {
+        return -1; // TLS-cache overflow: counted drop (never blocks)
+    }
+    const std::int32_t claimed = claim_free_slot();
+    if (claimed < 0) {
+        return -1; // dropped: no slot (never blocks)
+    }
+    publish_active_high_water(claimed);
+    install_registration(claimed, target);
+    if (fresh != nullptr) {
+        *fresh = true;
+    }
+    return claimed;
+}
+
+/// @brief Steady-path TLS-cache lookup (out-of-line, see declaration).
+template <class Record, std::size_t ShardCapacity, std::size_t MaxThreads>
+std::int32_t ShardPool<Record, ShardCapacity, MaxThreads>::lookup_cached_slot() noexcept {
     // Per-thread (pool → slot) cache. 8 distinct pools per thread: the
     // realistic population is logging · metrics · tracing · chrono plus
     // headroom overflow — analysis #10 showed the old size-4 map pushed 5+-
-    // pool threads into a per-record global-slot burn. The cache entry itself
-    // is trivial: an exhausted thread never installs the non-trivial
-    // registration (and therefore never allocates its TLS destructor).
-    thread_local ThreadCache cache[8]{}; // 8 distinct pools per thread
-    for (ThreadCache& entry : cache) {
+    // pool threads into a per-record global-slot burn.
+    for (ThreadCache& entry : cache_) {
         if (entry.owner_ == this) {
             if (entry.instance_id_ == instance_id_ && entry.slot_ >= 0) {
                 return entry.slot_; // steady path: TLS only, no shared atomics
@@ -573,45 +625,51 @@ std::int32_t ShardPool<Record, ShardCapacity, MaxThreads>::claim_slot(bool* fres
             break;
         }
     }
+    return -1;
+}
+
+/// @brief Reserve a free TLS-cache entry (out-of-line, see declaration).
+template <class Record, std::size_t ShardCapacity, std::size_t MaxThreads>
+typename ShardPool<Record, ShardCapacity, MaxThreads>::ThreadCache*
+ShardPool<Record, ShardCapacity, MaxThreads>::reserve_cache_entry() noexcept {
     // Overflow guard (spec logging/multi-producer "Thread-local slot
     // registration", TLS-cache-exhaustion scenario): a thread logged into
-    // more distinct pools than its cache holds must NOT register per record
-    // — the old path burned one global slot number per emit until the pool
-    // was exhausted and every record dropped silently. The counted
-    // slot_exhausted drop is the honest bounded behavior; previously cached
-    // pools on this thread keep their wait-free steady path.
-    ThreadCache* target = nullptr;
-    std::size_t target_index = 0U;
+    // more distinct pools than its cache holds must NOT register per record —
+    // the old path burned one global slot number per emit until the pool was
+    // exhausted and every record dropped silently. The counted slot_exhausted
+    // drop is the honest bounded behavior.
     for (std::size_t index = 0U; index < 8U; ++index) {
-        if (cache[index].owner_ == nullptr) {
-            target = &cache[index];
-            target_index = index;
-            break;
+        if (cache_[index].owner_ == nullptr) {
+            return &cache_[index];
         }
     }
-    if (target == nullptr) {
-        exhausted_.slot_exhausted.fetch_add(1U, std::memory_order_relaxed);
-        exhausted_.slot_exhausted_pending.fetch_add(1U, std::memory_order_relaxed);
-        return -1; // TLS-cache overflow: counted drop (never blocks)
-    }
+    exhausted_.slot_exhausted.fetch_add(1U, std::memory_order_relaxed);
+    exhausted_.slot_exhausted_pending.fetch_add(1U, std::memory_order_relaxed);
+    return nullptr;
+}
 
-    std::int32_t claimed = -1;
+/// @brief Claim a free slot via the `Free → Active` CAS scan (out-of-line).
+template <class Record, std::size_t ShardCapacity, std::size_t MaxThreads>
+std::int32_t ShardPool<Record, ShardCapacity, MaxThreads>::claim_free_slot() noexcept {
     for (std::size_t slot = 0U; slot < MaxThreads; ++slot) {
         SlotState expected = SlotState::Free;
         if (slot_states_.state[slot].compare_exchange_strong(expected, SlotState::Active,
                                                              std::memory_order_acq_rel,
                                                              std::memory_order_relaxed)) {
-            claimed = static_cast<std::int32_t>(slot);
-            break;
+            return static_cast<std::int32_t>(slot);
         }
     }
-    if (claimed < 0) {
-        exhausted_.slot_exhausted.fetch_add(1U, std::memory_order_relaxed);
-        exhausted_.slot_exhausted_pending.fetch_add(1U, std::memory_order_relaxed);
-        return -1; // dropped: no slot (never blocks)
-    }
-    // Publish the high-water mark (release): the consumer's acquire-load of
-    // active() must not order *before* the slot it will drain exists.
+    exhausted_.slot_exhausted.fetch_add(1U, std::memory_order_relaxed);
+    exhausted_.slot_exhausted_pending.fetch_add(1U, std::memory_order_relaxed);
+    return -1;
+}
+
+/// @brief Publish the slot high-water mark with a release store (out-of-line).
+template <class Record, std::size_t ShardCapacity, std::size_t MaxThreads>
+void ShardPool<Record, ShardCapacity, MaxThreads>::publish_active_high_water(
+    std::int32_t claimed) noexcept {
+    // The consumer's acquire-load of active() must not order *before* the slot
+    // it will drain exists.
     const std::uint32_t wanted = static_cast<std::uint32_t>(claimed) + 1U;
     std::uint32_t current = registration_.active.load(std::memory_order_relaxed);
     while (wanted > current &&
@@ -619,20 +677,22 @@ std::int32_t ShardPool<Record, ShardCapacity, MaxThreads>::claim_slot(bool* fres
                                                        std::memory_order_relaxed)) {
         // bounded: current strictly increases per retry, ≤ MaxThreads contenders
     }
+}
+
+/// @brief Install the destructor-backed registration and cache entry (out-of-line).
+template <class Record, std::size_t ShardCapacity, std::size_t MaxThreads>
+void ShardPool<Record, ShardCapacity, MaxThreads>::install_registration(
+    std::int32_t claimed, ThreadCache* target) noexcept {
     // Install the destructor-backed registration only after a free slot was
     // found. A thread that finds the pool exhausted returns above without
     // touching this array, so it never allocates a TLS destructor.
-    thread_local ThreadRegistration registrations[8]{};
-    registrations[target_index].owner_ = this;
-    registrations[target_index].instance_id_ = instance_id_;
-    registrations[target_index].slot_ = claimed;
+    const std::size_t index = static_cast<std::size_t>(target - cache_);
+    registrations_[index].owner_ = this;
+    registrations_[index].instance_id_ = instance_id_;
+    registrations_[index].slot_ = claimed;
     target->owner_ = this;
     target->instance_id_ = instance_id_;
     target->slot_ = claimed;
-    if (fresh != nullptr) {
-        *fresh = true;
-    }
-    return claimed;
 }
 
 /// @brief Out-of-line definition of `ShardPool::pop`; see the declaration.
