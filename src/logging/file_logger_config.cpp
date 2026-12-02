@@ -73,7 +73,6 @@ core::Status apply_to(const Settings& settings, FileLoggerConfig& out) noexcept 
         return std::unexpected(core::ErrorCode::InvalidArgument);
     }
 
-    out = FileLoggerConfig{};
     out.base_dir = options.log_root_directory;
     out.max_file_size_bytes = options.max_file_size_bytes;
     detail::apply_canonical_worker_thread(settings, out.worker_thread);
