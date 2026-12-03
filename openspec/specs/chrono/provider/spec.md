@@ -60,7 +60,7 @@ The stamper bank SHALL hold a compile-time-sized pool of sources. An `acquire()`
 
 ### Requirement: Calibration gates issuance
 
-`Provider` SHALL provide `prepare() noexcept -> core::Status` that calibrates every bank source on the cold calling thread, and `acquire()` before a completed `prepare()` SHALL report `NotInitialized`. A calibration failure SHALL surface through `prepare()` as the sampleable clock error and leave the provider safe to prepare again.
+`Provider` SHALL provide `prepare() noexcept -> core::Status` that arms the issuance gate, and `acquire()` before a completed `prepare()` SHALL report `NotInitialized`. Each source SHALL be calibrated on the cold acquiring thread when issued, and a calibration failure SHALL surface through `acquire()` as the sampleable clock error.
 
 #### Scenario: Prepared provider issues calibrated sources
 
@@ -74,8 +74,8 @@ The stamper bank SHALL hold a compile-time-sized pool of sources. An `acquire()`
 
 #### Scenario: Calibration failure is surfaced and retrievable
 
-- **WHEN** one of the calibration clock reads fails
-- **THEN** `prepare()` reports the failure and a retried `prepare()` may calibrate the bank and succeed
+- **WHEN** a source's calibration clock read fails during `acquire()`
+- **THEN** `acquire()` reports the failure and a later `acquire()` may calibrate another source and succeed
 
 ### Requirement: UTC offset authority
 

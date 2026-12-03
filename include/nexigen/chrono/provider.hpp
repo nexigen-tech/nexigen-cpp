@@ -123,46 +123,33 @@ public:
         }
     }
 
-    /// @brief Calibrate every bank source on the cold calling thread.
+    /// @brief Arm the issuance gate.
     ///
-    /// The first calibration failure is returned and leaves the bank
-    /// unprepared, so a later retry may succeed. On success the prepared flag
-    /// is published with release semantics for `acquire()`'s acquire load.
+    /// Calibration is deferred to `acquire()`: calibrating the whole bank up
+    /// front costs `MaxSources` x 2 ms of serial sleep for sources that are
+    /// never issued. `prepare()` only publishes the gate with release semantics
+    /// for `acquire()`'s acquire load.
     ///
-    /// @return Success when every source calibrated, otherwise the first
-    ///         sampleable clock error (typically `core::ErrorCode::SystemError`).
+    /// @return Always success; calibration failures surface through `acquire()`.
     /// @note Spec `chrono/provider`, requirement "Calibration gates issuance".
     ///       Cold path only; allocates nothing.
     [[nodiscard]] core::Status prepare() noexcept {
-        core::ErrorCode first = core::ErrorCode::Ok;
-        for (auto& source : bank_) {
-            const core::Status calibrated = source.calibrate();
-            if (!calibrated && first == core::ErrorCode::Ok) {
-                first = calibrated.error();
-            }
-        }
-        calibration_failed_.store(first != core::ErrorCode::Ok, std::memory_order_relaxed);
-        prepared_.store(first == core::ErrorCode::Ok, std::memory_order_release);
-        if (first != core::ErrorCode::Ok) {
-            if (calibration_failed_counter_ != nullptr) {
-                calibration_failed_counter_->add(1U);
-            }
-            return std::unexpected(first);
-        }
+        prepared_.store(true, std::memory_order_release);
         return {};
     }
 
-    /// @brief Issue one pre-calibrated per-source stamper (cold path).
+    /// @brief Calibrate and issue one per-source stamper (cold path).
     ///
     /// The slot index is claimed with a relaxed `fetch_add`: the counter only
-    /// provides uniqueness, and the stamper data itself is published by the
-    /// release store / acquire load on `prepared_`. An overdraft still consumes
-    /// an index but reports exhaustion.
+    /// provides uniqueness. The claimed source is calibrated on the acquiring
+    /// thread before it is returned, so a calibration failure surfaces here. An
+    /// overdraft still consumes an index but reports exhaustion.
     ///
-    /// @return A pointer to the next bank slot on success,
+    /// @return A pointer to the calibrated bank slot on success,
     ///         `core::ErrorCode::NotInitialized` before a completed
-    ///         `prepare()`, or `core::ErrorCode::ResourceExhausted` when the
-    ///         bank is fully issued.
+    ///         `prepare()`, `core::ErrorCode::ResourceExhausted` when the bank
+    ///         is fully issued, or the sampleable clock error when calibration
+    ///         fails.
     /// @note Spec `chrono/provider`, requirement "Stamper concept and
     ///       issuance"; requirement "Fixed stamper bank capacity".
     /// @warning The returned pointer is owned by the provider and stays valid
@@ -178,7 +165,16 @@ public:
             }
             return std::unexpected(core::ErrorCode::ResourceExhausted);
         }
-        return &bank_[slot];
+        Stamper& source = bank_[slot];
+        const core::Status calibrated = source.calibrate();
+        if (!calibrated) {
+            calibration_failed_.store(true, std::memory_order_relaxed);
+            if (calibration_failed_counter_ != nullptr) {
+                calibration_failed_counter_->add(1U);
+            }
+            return std::unexpected(calibrated.error());
+        }
+        return &source;
     }
 
     /// @brief Sample a fresh signed `realtime` minus `monotonic_raw` offset.

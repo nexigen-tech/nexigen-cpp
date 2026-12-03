@@ -23,6 +23,7 @@
 #include <nexigen/chrono/snapshot.hpp>
 #include <nexigen/chrono/concepts/sink_concept.hpp>
 #include <nexigen/core/result.hpp>
+#include <nexigen/core/sink_io.hpp>
 
 namespace nexigen::chrono {
 
@@ -64,7 +65,7 @@ public:
         append_str(" realtime_offset_ns=");
         append_i64(snapshot.realtime_offset_ns);
         append_char('\n');
-        if (!write_all()) {
+        if (!core::sink_io::write_all(fd_, line_, len_).has_value()) {
             return std::unexpected(core::ErrorCode::SystemError);
         }
         return {};
@@ -137,25 +138,6 @@ private:
         if (result.ec == std::errc{}) {
             append_str(std::string_view(digits, static_cast<std::size_t>(result.ptr - digits)));
         }
-    }
-
-    /// @brief Write the buffered line completely, retrying partial writes and `EINTR`.
-    ///
-    /// @return `true` when every buffered byte reached the descriptor; `false`
-    ///         on an unrecoverable write error.
-    [[nodiscard]] bool write_all() noexcept {
-        std::size_t offset = 0;
-        while (offset < len_) {
-            const ssize_t written = ::write(fd_, line_ + offset, len_ - offset);
-            if (written > 0) {
-                offset += static_cast<std::size_t>(written);
-            } else if (written < 0 && errno == EINTR) {
-                continue;
-            } else {
-                return false;
-            }
-        }
-        return true;
     }
 
     int fd_;                     ///< Borrowed destination descriptor.

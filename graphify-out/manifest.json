@@ -312,9 +312,9 @@
     "semantic_hash": ""
   },
   "include/nexigen/chrono/console_sink.hpp": {
-    "mtime": 1795208193.4622445,
-    "seen": 1795248393.531605,
-    "ast_hash": "58506a74b4ebacf68f5789654a0fb3df",
+    "mtime": 1796338867.7647746,
+    "seen": 1796339005.9514825,
+    "ast_hash": "cab10911fa2570d8841a408fba8877f8",
     "semantic_hash": ""
   },
   "include/nexigen/chrono/detail/affinity.hpp": {
@@ -348,9 +348,9 @@
     "semantic_hash": ""
   },
   "include/nexigen/chrono/provider.hpp": {
-    "mtime": 1795301618.1094806,
-    "seen": 1795301740.4205182,
-    "ast_hash": "13cbee0a1784ad6d5ca72ad5f693b8a5",
+    "mtime": 1796338914.8166604,
+    "seen": 1796339005.9517047,
+    "ast_hash": "46668c0302024d231f355764f7c63fa1",
     "semantic_hash": ""
   },
   "include/nexigen/chrono/provider_config.hpp": {
@@ -378,9 +378,9 @@
     "semantic_hash": ""
   },
   "include/nexigen/chrono/stamp_source.hpp": {
-    "mtime": 1794516347.045391,
-    "seen": 1794517299.3879023,
-    "ast_hash": "e5cfe940b3542fa3e6186daf214b3e85",
+    "mtime": 1796338867.7587745,
+    "seen": 1796339005.951774,
+    "ast_hash": "2a36a6a0577d5c97e143ae4df64a47e2",
     "semantic_hash": ""
   },
   "include/nexigen/chrono/timestamp.hpp": {
@@ -396,9 +396,9 @@
     "semantic_hash": ""
   },
   "include/nexigen/chrono/worker.hpp": {
-    "mtime": 1794516407.8562407,
-    "seen": 1794517299.3879156,
-    "ast_hash": "bd32909f9d048599ecde4372654df727",
+    "mtime": 1796338867.7517745,
+    "seen": 1796339005.952073,
+    "ast_hash": "8a5106c56a156ffde69a344def178cd6",
     "semantic_hash": ""
   },
   "include/nexigen/com/callback_progression.hpp": {
@@ -11688,9 +11688,9 @@
     "semantic_hash": ""
   },
   "include/nexigen/chrono/adjtimex_status.hpp": {
-    "mtime": 1796338283.7301893,
-    "seen": 1796338425.4592304,
-    "ast_hash": "39ea60a0541c388700461f7d2235265f",
+    "mtime": 1796338435.6758213,
+    "seen": 1796339005.9513743,
+    "ast_hash": "dec1bb4df1eeae340919083a000a76a0",
     "semantic_hash": ""
   },
   "include/nexigen/chrono/daemon_runtime.hpp": {
@@ -18069,6 +18069,30 @@
     "mtime": 1796337506.9281564,
     "seen": 1796338140.0227828,
     "ast_hash": "169e3711b736e5d5b7e6999ce210c663",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-04-fix-chronod-p6/.openspec.yaml": {
+    "mtime": 1796338553.4865358,
+    "seen": 1796339005.9621754,
+    "ast_hash": "f44e1a8852e2ecb79861401730bda795",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-04-fix-chronod-p6/design.md": {
+    "mtime": 1796338553.4835358,
+    "seen": 1796339005.9937449,
+    "ast_hash": "5cc9d11d4e627392b14c541ff8c8e502",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-04-fix-chronod-p6/proposal.md": {
+    "mtime": 1796338553.4835358,
+    "seen": 1796339005.9937463,
+    "ast_hash": "f39b60c9959755fb753365912abb6323",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-04-fix-chronod-p6/tasks.md": {
+    "mtime": 1796338553.488006,
+    "seen": 1796339005.9937472,
+    "ast_hash": "ac4070114025deff63ca068035565ad3",
     "semantic_hash": ""
   }
 }

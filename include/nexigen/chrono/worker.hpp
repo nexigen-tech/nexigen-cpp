@@ -212,6 +212,10 @@ private:
     void snapshot_loop(std::stop_token stop) noexcept {
         log(core::LogLevel::Info, "chrono worker started");
 
+        // The wait uses std::chrono::steady_clock because
+        // condition_variable::wait_until needs a std::chrono clock; CLOCK_MONOTONIC's
+        // NTP slew (parts-per-billion) is negligible for the snapshot cadence, and
+        // the snapshot's own stamp is sampled from CLOCK_MONOTONIC_RAW by the provider.
         auto next = std::chrono::steady_clock::now() + config_.collect_interval;
         while (!stop.stop_requested()) {
             {

@@ -102,17 +102,18 @@ public:
 #if defined(__x86_64__)
         if (calibrated_) {
             const std::uint64_t ticks = __rdtsc();
-            std::uint64_t delta = ticks - tsc_anchor_;
-            if (delta > reanchor_ticks_) {
-                reanchor(ticks);
-                delta = ticks - tsc_anchor_; // reanchor pairs with this very tick
+            if (ticks - tsc_anchor_ > reanchor_ticks_) {
+                reanchor(ticks); // may disarm the fast path on a clock failure
             }
-            std::uint64_t ns = mono_anchor_ns_ + ((delta * scale_) >> 20);
-            if (ns < last_ns_) {
-                ns = last_ns_;
+            if (calibrated_) {
+                const std::uint64_t delta = ticks - tsc_anchor_;
+                std::uint64_t ns = mono_anchor_ns_ + ((delta * scale_) >> 20);
+                if (ns < last_ns_) {
+                    ns = last_ns_;
+                }
+                last_ns_ = ns;
+                return Timestamp{ns};
             }
-            last_ns_ = ns;
-            return Timestamp{ns};
         }
 #endif
         const core::Result<Timestamp> now = Timestamp::now();
@@ -166,7 +167,12 @@ private:
             mono_anchor_ns_ = static_cast<std::uint64_t>(ts.tv_sec) * 1'000'000'000ULL +
                               static_cast<std::uint64_t>(ts.tv_nsec);
             tsc_anchor_ = ticks;
+            return;
         }
+        // A failed re-anchor leaves a stale anchor whose delta would grow without
+        // bound and overflow the fixed-point product; disarm the fast path so
+        // sample() falls back to the direct clock.
+        calibrated_ = false;
     }
 
     /// @brief Default re-anchor window in ticks (~2^42, about 24 min at 3 GHz).
