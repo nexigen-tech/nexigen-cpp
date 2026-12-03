@@ -2544,15 +2544,15 @@
     "semantic_hash": ""
   },
   "src/metrics/provider.cpp": {
-    "mtime": 1796315691.8737786,
-    "seen": 1796316570.9339395,
-    "ast_hash": "2a1175e0cbd15f99e857f44b16e2ebc5",
+    "mtime": 1796318353.3776345,
+    "seen": 1796319248.5777044,
+    "ast_hash": "54e6b474bbefc64ade6b0aa31e4d1a75",
     "semantic_hash": ""
   },
   "src/metrics/snapshot_format.cpp": {
-    "mtime": 1796316126.3700216,
-    "seen": 1796316570.9339406,
-    "ast_hash": "5eb656624ac7b4edb5e1da75e158d68a",
+    "mtime": 1796318281.592993,
+    "seen": 1796319248.577706,
+    "ast_hash": "41c0d8c244f52d3f48363d3cb788add1",
     "semantic_hash": ""
   },
   "src/phm/fault_storage.cpp": {
@@ -6900,9 +6900,9 @@
     "semantic_hash": ""
   },
   "openspec/specs/metrics/metric-provider/spec.md": {
-    "mtime": 1796275962.1080053,
-    "seen": 1796277829.659123,
-    "ast_hash": "34824fba57269d3edd144770d7f7ba2d",
+    "mtime": 1796317791.82389,
+    "seen": 1796319248.6082397,
+    "ast_hash": "35e01a7aa896e5dea1808161df70aa86",
     "semantic_hash": ""
   },
   "openspec/specs/metrics/metric-sinks/spec.md": {
@@ -6924,9 +6924,9 @@
     "semantic_hash": ""
   },
   "openspec/specs/metrics/snapshot-format/spec.md": {
-    "mtime": 1796244821.5838711,
-    "seen": 1796247087.6108654,
-    "ast_hash": "15271da2e5666b9cf6ca75b8ef7435cc",
+    "mtime": 1796317791.82389,
+    "seen": 1796319248.6083014,
+    "ast_hash": "9b084bc618afd256e2f9e1e096631d83",
     "semantic_hash": ""
   },
   "openspec/specs/metrics/state-gauge/spec.md": {
@@ -17753,46 +17753,10 @@
     "ast_hash": "4b44864cd0a50e71487e92385b86bd26",
     "semantic_hash": ""
   },
-  "openspec/changes/add-metrics-typed-access/.openspec.yaml": {
-    "mtime": 1796314595.503953,
-    "seen": 1796316570.9283717,
-    "ast_hash": "1a9fe0e187de49f5daacd00a229e320b",
-    "semantic_hash": ""
-  },
   "openspec/changes/archive/2026-12-03-add-metrics-sink-json-reader/.openspec.yaml": {
     "mtime": 1796277057.810346,
     "seen": 1796316570.9320107,
     "ast_hash": "1a9fe0e187de49f5daacd00a229e320b",
-    "semantic_hash": ""
-  },
-  "openspec/changes/add-metrics-typed-access/design.md": {
-    "mtime": 1796317153.1009126,
-    "seen": 1796317656.098473,
-    "ast_hash": "0fe9c865983ca657873a5f72d8c1b057",
-    "semantic_hash": ""
-  },
-  "openspec/changes/add-metrics-typed-access/proposal.md": {
-    "mtime": 1796315559.7312796,
-    "seen": 1796316570.9423535,
-    "ast_hash": "ea85d1381a4733897561d7175b1d5fa3",
-    "semantic_hash": ""
-  },
-  "openspec/changes/add-metrics-typed-access/specs/metrics/metric-provider/spec.md": {
-    "mtime": 1796314656.9012656,
-    "seen": 1796316570.9423547,
-    "ast_hash": "b979e848921b48f9429d894eed0c9ae0",
-    "semantic_hash": ""
-  },
-  "openspec/changes/add-metrics-typed-access/specs/metrics/snapshot-format/spec.md": {
-    "mtime": 1796315588.1821716,
-    "seen": 1796316570.9423559,
-    "ast_hash": "693107ff4c14b54b396743a12bde5d59",
-    "semantic_hash": ""
-  },
-  "openspec/changes/add-metrics-typed-access/tasks.md": {
-    "mtime": 1796316578.917999,
-    "seen": 1796317656.0985332,
-    "ast_hash": "79785d1fba8f708393145b609ca84274",
     "semantic_hash": ""
   },
   "openspec/changes/archive/2026-12-03-add-metrics-sink-json-reader/design.md": {
@@ -17817,6 +17781,78 @@
     "mtime": 1796277833.001729,
     "seen": 1796316570.9642985,
     "ast_hash": "8f2c2e480841d8589dcb31bfa1f5e551",
+    "semantic_hash": ""
+  },
+  "include/nexigen/metrics/detail/kind_registry.hpp": {
+    "mtime": 1796318254.4540398,
+    "seen": 1796319248.5699043,
+    "ast_hash": "74f16b23784d66ee3e42d14f0d633fc1",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-03-add-metrics-typed-access/.openspec.yaml": {
+    "mtime": 1796314595.503953,
+    "seen": 1796319248.5757985,
+    "ast_hash": "1a9fe0e187de49f5daacd00a229e320b",
+    "semantic_hash": ""
+  },
+  "openspec/changes/refactor-metrics-config-validation/.openspec.yaml": {
+    "mtime": 1796318135.8612452,
+    "seen": 1796319248.575901,
+    "ast_hash": "165a8b6f2fc4283acd12b3ba0ef8142e",
+    "semantic_hash": ""
+  },
+  "src/metrics/metric_provider_config.cpp": {
+    "mtime": 1796318273.6210067,
+    "seen": 1796319248.5776775,
+    "ast_hash": "f927dfad281ef436ac3cef6289387cfc",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-03-add-metrics-typed-access/design.md": {
+    "mtime": 1796317153.1009126,
+    "seen": 1796319248.60606,
+    "ast_hash": "0fe9c865983ca657873a5f72d8c1b057",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-03-add-metrics-typed-access/proposal.md": {
+    "mtime": 1796315559.7312796,
+    "seen": 1796319248.6060615,
+    "ast_hash": "ea85d1381a4733897561d7175b1d5fa3",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-03-add-metrics-typed-access/specs/metrics/metric-provider/spec.md": {
+    "mtime": 1796314656.9012656,
+    "seen": 1796319248.6060631,
+    "ast_hash": "b979e848921b48f9429d894eed0c9ae0",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-03-add-metrics-typed-access/specs/metrics/snapshot-format/spec.md": {
+    "mtime": 1796315588.1821716,
+    "seen": 1796319248.6060638,
+    "ast_hash": "693107ff4c14b54b396743a12bde5d59",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-03-add-metrics-typed-access/tasks.md": {
+    "mtime": 1796316578.917999,
+    "seen": 1796319248.606065,
+    "ast_hash": "79785d1fba8f708393145b609ca84274",
+    "semantic_hash": ""
+  },
+  "openspec/changes/refactor-metrics-config-validation/design.md": {
+    "mtime": 1796318155.2192116,
+    "seen": 1796319248.6064434,
+    "ast_hash": "cc656193bfc7e86e3c57e33a3f9a99a4",
+    "semantic_hash": ""
+  },
+  "openspec/changes/refactor-metrics-config-validation/proposal.md": {
+    "mtime": 1796318143.2232323,
+    "seen": 1796319248.606445,
+    "ast_hash": "97d4ad8c30bc0cdde857ae35e3ff126b",
+    "semantic_hash": ""
+  },
+  "openspec/changes/refactor-metrics-config-validation/tasks.md": {
+    "mtime": 1796319179.3568218,
+    "seen": 1796319248.606446,
+    "ast_hash": "9cc734f10a9f882f7aa2ab15cd580718",
     "semantic_hash": ""
   }
 }
