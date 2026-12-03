@@ -14,6 +14,10 @@
 namespace nexigen::chrono {
 namespace {
 
+/// @brief Baseline UTC-offset uncertainty (1 ms) used until the realtime filter
+/// produces its own estimate.
+constexpr std::uint64_t kUtcUncertaintyBaselineNs = 1'000'000ULL;
+
 /// @brief Copy a string view into the fixed boot-UUID storage.
 ///
 /// @param out Destination buffer.
@@ -194,19 +198,14 @@ void TimeBasePublisher::apply_adjtimex_flags(TimeBaseBlock& staged) noexcept {
     if (!discipline) {
         return;
     }
-    if (!discipline->pll_engaged) {
-        // Without a disciplined PLL the kernel has no opinion to report; the
-        // leap-table-derived `tai_available`/`tai_synchronized` bits stand.
-        return;
-    }
-    if (discipline->unsynchronized) {
+    const AdjtimexVerdict verdict = adjtimex_verdict(*discipline);
+    if (verdict.clear_ptp_stack_ready) {
         staged.service_flags.clear(ServiceFlag::PtpStackReady);
     }
-    if (discipline->pll_engaged && discipline->freq_ppb != 0) {
+    if (verdict.slew_active) {
         staged.service_flags.set(ServiceFlag::SlewActive);
     }
-    constexpr std::int64_t step_threshold_ns = 1'000'000;
-    if (discipline->offset_ns > step_threshold_ns || discipline->offset_ns < -step_threshold_ns) {
+    if (verdict.step_detected) {
         staged.service_flags.set(ServiceFlag::StepDetected);
     }
 }
@@ -436,8 +435,10 @@ void TimeBasePublisher::publish(std::uint64_t now_ns) noexcept {
 
     TimeBaseBlock staged{};
     staged.boot_token = boot_token_;
-    staged.utc_offset_ns = utc_offset_ns_;
-    staged.utc_unc_ns = utc_unc_ns_;
+    // The hub-to-UTC offset is derived from the Realtime row in
+    // `sample_system_domains` below; the uncertainty starts at a conservative
+    // baseline and is widened by the realtime filter afterwards.
+    staged.utc_unc_ns = kUtcUncertaintyBaselineNs;
     staged.service_flags = base_flags_;
     staged.sync_mode = sync_mode_;
 
@@ -534,11 +535,17 @@ void TimeBasePublisher::mark_lost(std::uint64_t now_ns) noexcept {
     }
     TimeBaseBlock staged{};
     staged.boot_token = boot_token_;
-    staged.utc_offset_ns = utc_offset_ns_;
-    staged.utc_unc_ns = utc_unc_ns_;
+    staged.utc_unc_ns = kUtcUncertaintyBaselineNs;
     staged.service_flags = base_flags_;
     staged.domain_count = static_cast<std::uint16_t>(last_count_);
     staged.rows = last_;
+    // The hub-to-UTC offset is the Realtime row's anchor pair, exactly as
+    // `sample_system_domains` publishes it; a lost base keeps the last value.
+    const DomainCoefficient* const realtime = staged.find(k_realtime_domain_id);
+    if (realtime != nullptr) {
+        staged.utc_offset_ns = static_cast<std::int64_t>(realtime->native_anchor) -
+                               realtime->canonical_anchor_ns;
+    }
     staged.sync_mode = sync_mode_;
     staged.status = TimeBaseStatus::Lost;
     staged.last_snapshot = last_snapshot_;

@@ -46,6 +46,35 @@ struct AdjtimexStatus {
 /// @brief Free-helper mirror of `AdjtimexStatus::to_string`.
 [[nodiscard]] std::string to_string(const AdjtimexStatus& status);
 
+/// @brief Verdict derived from one observed kernel discipline.
+///
+/// Maps `adjtimex` state onto the flags the publisher applies: a PTP stack that
+/// is no longer ready, an active slew, and a detected step. Pure data, no clock
+/// access.
+struct AdjtimexVerdict {
+    bool clear_ptp_stack_ready{false}; ///< The kernel reports unsynchronized.
+    bool slew_active{false};           ///< A non-zero frequency correction is applied.
+    bool step_detected{false};         ///< The offset exceeds the step threshold.
+};
+
+/// @brief Classify an observed kernel discipline into a flag verdict.
+///
+/// @param discipline Observed `adjtimex` status.
+/// @return The verdict to apply; every flag is false when the PLL is not engaged.
+[[nodiscard]] constexpr AdjtimexVerdict adjtimex_verdict(
+    const AdjtimexStatus& discipline) noexcept {
+    AdjtimexVerdict verdict{};
+    if (!discipline.pll_engaged) {
+        return verdict;
+    }
+    verdict.clear_ptp_stack_ready = discipline.unsynchronized;
+    verdict.slew_active = discipline.freq_ppb != 0;
+    constexpr std::int64_t step_threshold_ns = 1'000'000;
+    verdict.step_detected =
+        discipline.offset_ns > step_threshold_ns || discipline.offset_ns < -step_threshold_ns;
+    return verdict;
+}
+
 /// @brief Serialize the status as JSON (cold path only).
 void to_json(nlohmann::json& j, const AdjtimexStatus& status);
 

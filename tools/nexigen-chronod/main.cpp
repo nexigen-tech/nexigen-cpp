@@ -32,7 +32,6 @@
 #include <nexigen/chrono/time_base_host_domain.hpp>
 #include <nexigen/chrono/time_base_publisher.hpp>
 #include <nexigen/chrono/timestamp.hpp>
-#include <nexigen/chrono/utc_offset.hpp>
 #include <nexigen/recorder/session_writer.hpp>
 #include <nexigen/recorder/time_base_session_bridge.hpp>
 #include <nexigen/core/result.hpp>
@@ -406,11 +405,6 @@ int main(int argc, char** argv) {
             return;
         }
         const std::uint64_t canonical = now->nanoseconds();
-        std::int64_t utc_offset = 0;
-        static_cast<void>(chrono::sample_utc_offset(utc_offset));
-        const std::uint64_t horizon =
-            static_cast<std::uint64_t>(config.publish_interval.count() * 2);
-        publisher.set_utc_calibration(utc_offset, 1'000'000ULL, canonical + horizon);
         publisher.publish(canonical);
         record_published_block(session_bridge, segment);
     };

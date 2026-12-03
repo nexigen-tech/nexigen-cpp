@@ -245,6 +245,7 @@ std::optional<DomainInstant> TimeBaseClient::convert(DomainInstant from, std::ui
     if (from.domain_id == to_domain) {
         const DomainCoefficient* const row = block_.find(from.domain_id);
         if (row == nullptr || row->lock == LockState::Unsupported ||
+            !contains_native(*row, from.value) ||
             (from.epoch != 0U && from.epoch != row->epoch) ||
             (to_epoch != 0U && to_epoch != row->epoch)) {
             return std::nullopt;

@@ -1030,6 +1030,11 @@ void test_time_base_client() {
     }
     const auto same = client.convert(from_tsc, k_host_counter_domain_id);
     NX_CHECK(same.has_value() && same->value == from_tsc.value);
+    // A same-domain conversion also respects the native validity window.
+    NX_CHECK(!client
+                  .convert(DomainInstant{k_host_counter_domain_id, 5U, 0U},
+                           k_host_counter_domain_id)
+                  .has_value());
     NX_CHECK(
         !client.convert(DomainInstant{k_host_counter_domain_id, 99U, 1U}, k_monotonic_raw_domain_id)
              .has_value());
@@ -1497,6 +1502,15 @@ void test_time_base_step_detection() {
     NX_CHECK(!block.service_flags.has(ServiceFlag::StepDetected));
     NX_CHECK(block.service_flags.has(ServiceFlag::TaiAvailable));
     NX_CHECK(block.service_flags.has(ServiceFlag::TaiSynchronized));
+    // The published hub-to-UTC offset is the Realtime row's anchor pair (single
+    // writer, no separate sampled offset).
+    const DomainCoefficient* const realtime_row = block.find(k_realtime_domain_id);
+    NX_CHECK(realtime_row != nullptr);
+    if (realtime_row != nullptr) {
+        NX_CHECK(block.utc_offset_ns ==
+                 static_cast<std::int64_t>(realtime_row->native_anchor) -
+                     realtime_row->canonical_anchor_ns);
+    }
 
     // A two second realtime jump is a step, not a slew.
     clock.raw_ns += 100'000'000ULL;
@@ -2363,6 +2377,33 @@ void test_adjtimex_status() {
 #endif
 }
 
+void test_adjtimex_verdict() {
+    AdjtimexStatus discipline{};
+    // Without a disciplined PLL the kernel has no opinion: no flags.
+    const AdjtimexVerdict idle = adjtimex_verdict(discipline);
+    NX_CHECK(!idle.clear_ptp_stack_ready);
+    NX_CHECK(!idle.slew_active);
+    NX_CHECK(!idle.step_detected);
+
+    discipline.pll_engaged = true;
+    const AdjtimexVerdict engaged = adjtimex_verdict(discipline);
+    NX_CHECK(!engaged.clear_ptp_stack_ready);
+    NX_CHECK(!engaged.slew_active);
+    NX_CHECK(!engaged.step_detected);
+
+    discipline.unsynchronized = true;
+    discipline.freq_ppb = 100;
+    discipline.offset_ns = 2'000'000; // above the 1 ms step threshold
+    const AdjtimexVerdict verdict = adjtimex_verdict(discipline);
+    NX_CHECK(verdict.clear_ptp_stack_ready);
+    NX_CHECK(verdict.slew_active);
+    NX_CHECK(verdict.step_detected);
+
+    // A small offset within the threshold is not a step.
+    discipline.offset_ns = 500'000;
+    NX_CHECK(!adjtimex_verdict(discipline).step_detected);
+}
+
 void test_time_sync_monitor_guards() {
     TimeSyncMonitor monitor{};
     // A monotonic value that cannot be represented as int64 is rejected.
@@ -2898,6 +2939,7 @@ int main() {
     run_suite("kalman2_overflow_safety", test_kalman2_overflow_safety);
     run_suite("kalman2_sigma", test_kalman2_sigma);
     run_suite("adjtimex_status", test_adjtimex_status);
+    run_suite("adjtimex_verdict", test_adjtimex_verdict);
     run_suite("time_sync_monitor_guards", test_time_sync_monitor_guards);
     run_suite("daemon_runtime", test_daemon_runtime);
     run_suite("time_base_contract_gaps", test_time_base_contract_gaps);

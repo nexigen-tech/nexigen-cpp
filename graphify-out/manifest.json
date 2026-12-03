@@ -11328,9 +11328,9 @@
     "semantic_hash": ""
   },
   "include/nexigen/chrono/detail/time_base_seqlock.hpp": {
-    "mtime": 1796335384.3806996,
-    "seen": 1796335453.8986547,
-    "ast_hash": "1872ddcf128e66657df3b0813c081aa9",
+    "mtime": 1796338376.4499648,
+    "seen": 1796338425.4594667,
+    "ast_hash": "6fc7beb87bc9ae3228cd5cd47b9f2d08",
     "semantic_hash": ""
   },
   "include/nexigen/chrono/domain_coefficient.hpp": {
@@ -11400,9 +11400,9 @@
     "semantic_hash": ""
   },
   "include/nexigen/chrono/time_base_publisher.hpp": {
-    "mtime": 1796336866.6608114,
-    "seen": 1796336983.9999828,
-    "ast_hash": "cc8a197d878af66b7fba48b29a486d21",
+    "mtime": 1796338057.6087456,
+    "seen": 1796338139.980616,
+    "ast_hash": "7934121f6f5af941ead7653303678de7",
     "semantic_hash": ""
   },
   "include/nexigen/chrono/time_base_status.hpp": {
@@ -11436,9 +11436,9 @@
     "semantic_hash": ""
   },
   "src/chrono/time_base_client.cpp": {
-    "mtime": 1795366983.2123559,
-    "seen": 1795378087.7328687,
-    "ast_hash": "52c99d068e029b0add603849094d4a7a",
+    "mtime": 1796338283.7301893,
+    "seen": 1796338425.4713721,
+    "ast_hash": "a562888c983b8de7393f25015ff732a5",
     "semantic_hash": ""
   },
   "src/chrono/time_base_clock.cpp": {
@@ -11478,9 +11478,9 @@
     "semantic_hash": ""
   },
   "src/chrono/time_base_publisher.cpp": {
-    "mtime": 1796337327.3646164,
-    "seen": 1796337387.8930352,
-    "ast_hash": "26346d168b02890895814b8f48b8ad09",
+    "mtime": 1796338283.7301893,
+    "seen": 1796338425.4714541,
+    "ast_hash": "ac8e02a564eff1a4ffbf2f4f47663ccd",
     "semantic_hash": ""
   },
   "src/chrono/time_base_segment.cpp": {
@@ -11514,15 +11514,15 @@
     "semantic_hash": ""
   },
   "tests/chrono/time_base_test.cpp": {
-    "mtime": 1796337327.3726163,
-    "seen": 1796337387.8950624,
-    "ast_hash": "1b26129516366214a72a94de1960b556",
+    "mtime": 1796338323.1330938,
+    "seen": 1796338425.4734795,
+    "ast_hash": "0921b7c0eb3edff845e703f4e36da58f",
     "semantic_hash": ""
   },
   "tools/nexigen-chronod/main.cpp": {
-    "mtime": 1796337327.3546164,
-    "seen": 1796337387.8989518,
-    "ast_hash": "71d7f4987923db0e56369ff61ce6f49f",
+    "mtime": 1796338057.6117456,
+    "seen": 1796338139.9975274,
+    "ast_hash": "3116694846496931941b78e0644e0870",
     "semantic_hash": ""
   },
   "tools/nexigen-chronod/smoke_test.sh": {
@@ -11688,9 +11688,9 @@
     "semantic_hash": ""
   },
   "include/nexigen/chrono/adjtimex_status.hpp": {
-    "mtime": 1795152687.0520928,
-    "seen": 1795248393.5315428,
-    "ast_hash": "95da7b89096d4455af6c138606639911",
+    "mtime": 1796338283.7301893,
+    "seen": 1796338425.4592304,
+    "ast_hash": "39ea60a0541c388700461f7d2235265f",
     "semantic_hash": ""
   },
   "include/nexigen/chrono/daemon_runtime.hpp": {
@@ -18045,6 +18045,30 @@
     "mtime": 1796337048.8536236,
     "seen": 1796337387.9662378,
     "ast_hash": "b990a9297f294bd0c85da1b47feba727",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-04-fix-chronod-p5/.openspec.yaml": {
+    "mtime": 1796337506.9281564,
+    "seen": 1796338139.9909742,
+    "ast_hash": "f44e1a8852e2ecb79861401730bda795",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-04-fix-chronod-p5/design.md": {
+    "mtime": 1796337506.9251564,
+    "seen": 1796338140.02278,
+    "ast_hash": "64f1a9b00926aec49bd0cad4357d8ac2",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-04-fix-chronod-p5/proposal.md": {
+    "mtime": 1796337506.9251564,
+    "seen": 1796338140.0227818,
+    "ast_hash": "77de029a90dec6416155454966338dda",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-04-fix-chronod-p5/tasks.md": {
+    "mtime": 1796337506.9281564,
+    "seen": 1796338140.0227828,
+    "ast_hash": "169e3711b736e5d5b7e6999ce210c663",
     "semantic_hash": ""
   }
 }

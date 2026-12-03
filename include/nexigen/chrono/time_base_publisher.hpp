@@ -127,18 +127,6 @@ public:
     /// @param flags Observed runtime flags (`rt_sched_applied`, ...).
     void set_service_flags(ServiceFlags flags) noexcept { base_flags_ = flags; }
 
-    /// @brief Replace the hub-to-UTC calibration fields.
-    ///
-    /// @param offset_ns Signed `UTC - hub` offset.
-    /// @param unc_ns Offset uncertainty.
-    /// @param valid_to_canonical Last hub instant the offset covers.
-    void set_utc_calibration(std::int64_t offset_ns, std::uint64_t unc_ns,
-                             std::uint64_t valid_to_canonical) noexcept {
-        utc_offset_ns_ = offset_ns;
-        utc_unc_ns_ = unc_ns;
-        static_cast<void>(valid_to_canonical);
-    }
-
     /// @brief Current aggregate status.
     ///
     /// @return Last published status.
@@ -290,8 +278,6 @@ private:
     detail::Kalman2 tai_filter_{};                    ///< TAI offset/drift.
     detail::Kalman2 realtime_filter_{};               ///< REALTIME offset/drift.
     std::uint64_t last_filter_ns_{0};                 ///< Previous filter update instant.
-    std::int64_t utc_offset_ns_{0};                   ///< Hub -> UTC offset.
-    std::uint64_t utc_unc_ns_{0};                     ///< Offset uncertainty.
     TimeBaseStatus status_{TimeBaseStatus::NotReady}; ///< Last status.
     SyncMode policy_mode_{SyncMode::Standalone};      ///< Deployment policy.
     SyncMode sync_mode_{SyncMode::Standalone};        ///< Published (derived) mode.

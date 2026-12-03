@@ -36,6 +36,10 @@ void __tsan_acquire(void* address);
 /// @brief ThreadSanitizer release annotation.
 /// @param address Address the writer releases.
 void __tsan_release(void* address);
+/// @brief Ignore the current thread's accesses (seqlock body copy).
+void __tsan_ignore_thread_begin();
+/// @brief Stop ignoring the current thread's accesses.
+void __tsan_ignore_thread_end();
 } // extern "C"
 #endif
 
@@ -56,6 +60,20 @@ inline void seqlock_release(const void* address) noexcept {
     __tsan_release(const_cast<void*>(address));
 #else
     static_cast<void>(address);
+#endif
+}
+
+/// @brief Begin a region whose benign seqlock accesses TSan must ignore.
+inline void seqlock_ignore_begin() noexcept {
+#if defined(__SANITIZE_THREAD__)
+    __tsan_ignore_thread_begin();
+#endif
+}
+
+/// @brief End an ignored seqlock region.
+inline void seqlock_ignore_end() noexcept {
+#if defined(__SANITIZE_THREAD__)
+    __tsan_ignore_thread_end();
 #endif
 }
 
@@ -102,22 +120,22 @@ public:
 
         generation.fetch_add(1U, std::memory_order_release); // odd: writing
 
-        // Field-by-field copy, deliberately NOT a memcpy: the memcpy interceptor
-        // is not silenced by no_sanitize_thread and would report a benign seqlock
-        // race against the reader. Keep this list in sync with TimeBaseBlock.
-        block_.magic = staged.magic;
-        block_.version = staged.version;
-        block_.capacity = staged.capacity;
-        block_.status = staged.status;
-        block_.sync_mode = staged.sync_mode;
-        block_.service_flags = staged.service_flags;
-        block_.domain_count = staged.domain_count;
-        block_.boot_token = staged.boot_token;
-        block_.tai_offset_ns = staged.tai_offset_ns;
-        block_.utc_offset_ns = staged.utc_offset_ns;
-        block_.utc_unc_ns = staged.utc_unc_ns;
-        block_.rows = staged.rows;
-        block_.last_snapshot = staged.last_snapshot;
+        // Copy the body around the two atomic words, mirroring the reader, so a
+        // new block field is never silently dropped. The memcpy interceptor is
+        // silenced around the copy: the seqlock protocol makes the benign race
+        // detectable-and-retryable, not a data race.
+        seqlock_ignore_begin();
+        char* const destination = reinterpret_cast<char*>(&block_);
+        const char* const source = reinterpret_cast<const char*>(&staged);
+        std::memcpy(destination, source, offsetof(TimeBaseBlock, generation));
+        std::memcpy(destination + offsetof(TimeBaseBlock, generation) + sizeof(std::uint64_t),
+                    source + offsetof(TimeBaseBlock, generation) + sizeof(std::uint64_t),
+                    offsetof(TimeBaseBlock, heartbeat_ns) - offsetof(TimeBaseBlock, generation) -
+                        sizeof(std::uint64_t));
+        std::memcpy(destination + offsetof(TimeBaseBlock, reserved1),
+                    source + offsetof(TimeBaseBlock, reserved1),
+                    sizeof(TimeBaseBlock) - offsetof(TimeBaseBlock, reserved1));
+        seqlock_ignore_end();
 
         generation.fetch_add(1U, std::memory_order_release); // even: stable
         seqlock_release(&block_);
