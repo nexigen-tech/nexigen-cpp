@@ -2,6 +2,7 @@
 
 #include "tracing_test_support.hpp"
 #include <filesystem>
+#include <utility>
 #include "../support/test_time_base.hpp"
 
 namespace {
@@ -152,6 +153,28 @@ void test_sinks_console() {
             NX_CHECK(!dead_sink.on_event(crafted_record(3'000'000'000ULL, "again"))
                           .has_value()); // still usable, still SystemError
             dead_sink.stop();
+        }
+
+        // Move-assignment must not close the borrowed descriptor: wrap two
+        // pipe write ends, move-assign, then confirm the previous descriptor
+        // is still open and writable.
+        {
+            int first[2] = {-1, -1};
+            int second[2] = {-1, -1};
+            NX_CHECK(::pipe(first) == 0);
+            NX_CHECK(::pipe(second) == 0);
+            tracing::ConsoleTraceSink target{first[1]};
+            tracing::ConsoleTraceSink source{second[1]};
+            target = std::move(source);
+            NX_CHECK(target.descriptor() == second[1]);
+            NX_CHECK(source.descriptor() == -1);
+            NX_CHECK(::fcntl(first[1], F_GETFD) >= 0); // borrowed fd still open
+            const char byte = 'x';
+            NX_CHECK(::write(first[1], &byte, 1) == 1);
+            static_cast<void>(::close(first[0]));
+            static_cast<void>(::close(first[1]));
+            static_cast<void>(::close(second[0]));
+            static_cast<void>(::close(second[1]));
         }
 
         // Diagnostics: to_string/formatter/to_json (no from_json — pinned

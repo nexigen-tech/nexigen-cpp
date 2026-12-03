@@ -2,8 +2,9 @@
 // (change add-iceoryx2-trace-sink; spec tracing/iceoryx2-trace-sink "Sink
 // configuration and diagnostics").
 //
-// Strictly non-throwing under `JSON_NOEXCEPTION=1`: the object is parsed into a
-// local and assigned only on success. nlohmann/json headers trigger
+// Strictly non-throwing under `JSON_NOEXCEPTION=1`: fields are updated in place
+// so a missing or wrongly typed field keeps its prior value. nlohmann/json
+// headers trigger
 // -Wnull-dereference under -O3 (pre-existing upstream issue); suppress for
 // this cold-path TU only.
 #pragma GCC diagnostic push
@@ -13,7 +14,6 @@
 
 #include <cstdint>
 #include <string>
-#include <utility>
 
 #include <nexigen/core/detail/json_field.hpp>
 #include <nexigen/tracing/iceoryx2_trace_sink_config.hpp>
@@ -32,19 +32,14 @@ void from_json(const nlohmann::json& j, Iceoryx2TraceSinkConfig& out) noexcept {
     if (!j.is_object()) {
         return;
     }
-    Iceoryx2TraceSinkConfig parsed{};
-    core::detail::read_string(j, "service_name", parsed.service_name);
+    core::detail::read_string(j, "service_name", out.service_name);
     std::string app_text;
     if (core::detail::read_string(j, "app_id", app_text)) {
         if (auto id = core::AppId::create(app_text); id) {
-            parsed.app_id = *id;
-        } else {
-            parsed.app_id = core::AppId{};
+            out.app_id = *id;
         }
     }
-    core::detail::read_unsigned(j, "subscriber_max_buffer_depth",
-                                parsed.subscriber_max_buffer_depth);
-    out = std::move(parsed);
+    core::detail::read_unsigned(j, "subscriber_max_buffer_depth", out.subscriber_max_buffer_depth);
 }
 
 } // namespace nexigen::tracing

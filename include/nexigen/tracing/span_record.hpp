@@ -341,6 +341,29 @@ struct alignas(8) SpanAttribute {
         return std::string_view(value.view.data, value.view.length);
     }
 
+    /// @brief Clamp a zero-copy long string value into the inline arm.
+    ///
+    /// A `String` attribute stored as a zero-copy `view` is clipped to the
+    /// 23-byte inline capacity and rewritten as `inline_text`, because wire
+    /// frames cannot carry the pointer. Non-string and already-inline
+    /// attributes are left untouched.
+    /// @note Spec `tracing/span-context`, requirement "Span attribute string
+    ///       storage"; non-allocating, fixed-offset copy (cold path).
+    void make_inline() noexcept {
+        if (type != SpanAttributeType::String || text_inline) {
+            return;
+        }
+        const std::string_view text = text_view();
+        const std::size_t take = text.size() < attribute_inline_text_capacity
+                                     ? text.size()
+                                     : attribute_inline_text_capacity;
+        for (std::size_t i = 0; i < take; ++i) {
+            value.inline_text.text[i] = text[i];
+        }
+        value.inline_text.length = static_cast<std::uint8_t>(take);
+        text_inline = true;
+    }
+
     /// @brief Cold-path diagnostic (mandate 9).
     ///
     /// @return `key=value` style text for logs, diagnostics and tests.

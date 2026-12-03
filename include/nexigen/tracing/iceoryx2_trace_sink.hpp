@@ -289,23 +289,6 @@ private:
         return hash;
     }
 
-    /// Long string attributes are stored zero-copy in the in-process record as
-    /// a pointer; the wire frame cannot carry it, so clip to the inline bound.
-    static void clamp_attribute(SpanAttribute& attribute) noexcept {
-        if (attribute.type != SpanAttributeType::String || attribute.text_inline) {
-            return;
-        }
-        const std::string_view text = attribute.text_view();
-        const std::size_t take = text.size() < attribute_inline_text_capacity
-                                     ? text.size()
-                                     : attribute_inline_text_capacity;
-        for (std::size_t i = 0; i < take; ++i) {
-            attribute.value.inline_text.text[i] = text[i];
-        }
-        attribute.value.inline_text.length = static_cast<std::uint8_t>(take);
-        attribute.text_inline = true;
-    }
-
     void map_into_frame(const SpanRecord& record) noexcept {
         frame_.trace_id = record.trace_id;
         frame_.span_id = record.span_id;
@@ -326,7 +309,7 @@ private:
         std::memcpy(frame_.name, record.name, sizeof(frame_.name));
         for (std::size_t i = 0; i < MaxAttributes; ++i) {
             frame_.attributes[i] = record.attributes[i];
-            clamp_attribute(frame_.attributes[i]);
+            frame_.attributes[i].make_inline();
         }
         frame_.sequence = sequence_++;
         const auto now = chrono::Timestamp::now();

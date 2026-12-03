@@ -2,8 +2,9 @@
 // (change add-trace-daemon; spec tracing/trace-daemon "Trace daemon
 // configuration diagnostics").
 //
-// Strictly non-throwing under `JSON_NOEXCEPTION=1`: the object is parsed into a
-// local and assigned only on success. nlohmann/json headers trigger
+// Strictly non-throwing under `JSON_NOEXCEPTION=1`: fields are updated in place
+// so a missing or wrongly typed field keeps its prior value. nlohmann/json
+// headers trigger
 // -Wnull-dereference under -O3 (pre-existing upstream issue); suppress for
 // this cold-path TU only.
 #pragma GCC diagnostic push
@@ -13,7 +14,6 @@
 
 #include <cstdint>
 #include <string>
-#include <utility>
 
 #include <nexigen/core/detail/json_field.hpp>
 #include <nexigen/core/thread_management.hpp>
@@ -42,24 +42,21 @@ void from_json(const nlohmann::json& j, TraceDaemonConfig& out) noexcept {
     if (!j.is_object()) {
         return;
     }
-    TraceDaemonConfig parsed{};
-    core::detail::read_string(j, "service_name", parsed.service_name);
-    core::detail::read_string(j, "recovery_service_name", parsed.recovery_service_name);
-    core::detail::read_string(j, "recovery_event_name", parsed.recovery_event_name);
-    core::detail::read_unsigned(j, "subscriber_max_buffer_depth",
-                                parsed.subscriber_max_buffer_depth);
-    core::detail::read_unsigned(j, "drain_interval_ms", parsed.drain_interval_ms);
-    core::detail::read_unsigned(j, "ring_capacity_records", parsed.ring_capacity_records);
-    core::detail::read_string(j, "dump_directory", parsed.dump_directory);
-    core::detail::read_unsigned(j, "max_dump_files", parsed.max_dump_files);
-    core::detail::read_bool(j, "trigger_on_recovery", parsed.trigger_on_recovery);
-    core::detail::read_string(j, "app_name", parsed.app_name);
-    core::detail::read_string(j, "time_base_segment_name", parsed.time_base_segment_name);
+    core::detail::read_string(j, "service_name", out.service_name);
+    core::detail::read_string(j, "recovery_service_name", out.recovery_service_name);
+    core::detail::read_string(j, "recovery_event_name", out.recovery_event_name);
+    core::detail::read_unsigned(j, "subscriber_max_buffer_depth", out.subscriber_max_buffer_depth);
+    core::detail::read_unsigned(j, "drain_interval_ms", out.drain_interval_ms);
+    core::detail::read_unsigned(j, "ring_capacity_records", out.ring_capacity_records);
+    core::detail::read_string(j, "dump_directory", out.dump_directory);
+    core::detail::read_unsigned(j, "max_dump_files", out.max_dump_files);
+    core::detail::read_bool(j, "trigger_on_recovery", out.trigger_on_recovery);
+    core::detail::read_string(j, "app_name", out.app_name);
+    core::detail::read_string(j, "time_base_segment_name", out.time_base_segment_name);
     core::detail::read_object(j, "bg_cpu_affinity",
-                              [&parsed](const nlohmann::json& affinity) noexcept {
-                                  from_json(affinity, parsed.bg_cpu_affinity);
+                              [&out](const nlohmann::json& affinity) noexcept {
+                                  from_json(affinity, out.bg_cpu_affinity);
                               });
-    out = std::move(parsed);
 }
 
 } // namespace nexigen::tracing

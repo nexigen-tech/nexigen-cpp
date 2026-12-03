@@ -64,23 +64,6 @@ namespace nexigen::tracing::detail {
 /// @note Spec `tracing/trace-daemon`, requirements "Daemon drains spans
 ///       through a blocking wait set", "A recovery notification triggers one
 ///       snapshot", and "Lifecycle and steady-state I/O"; design D1–D9.
-/// @brief Resolve one snapshot instant to UTC, falling back once per session.
-///
-/// Resolve one snapshot instant through the attached published base.
-///
-/// The daemon stores no raw offset: an instant outside the base's validity
-/// window is unresolved and fails the snapshot instead of fabricating UTC.
-/// No `CLOCK_REALTIME` read happens here.
-///
-/// @param mono_ns Canonical monotonic instant of the snapshot.
-/// @return UTC nanoseconds for the snapshot name and header, or `nullopt`.
-/// @note Spec `tracing/trace-daemon`, requirement "Snapshot UTC resolution
-///       requires the time base"; cold path only.
-[[nodiscard]] inline std::optional<std::int64_t>
-resolve_snapshot_utc(std::uint64_t mono_ns) noexcept {
-    return chrono::TimeBaseClock::utc_from_canonical(static_cast<std::int64_t>(mono_ns));
-}
-
 class TraceDaemonSession {
 public:
     /// @brief Store the configuration; no port, thread, or directory is
@@ -544,10 +527,25 @@ private:
         return true;
     }
 
+    /// @brief Resolve one snapshot instant to UTC through the attached time base.
+    ///
+    /// The session stores no raw offset: an instant outside the base's validity
+    /// window is unresolved and fails the snapshot instead of fabricating UTC.
+    /// No `CLOCK_REALTIME` read happens here.
+    ///
+    /// @param mono_ns Canonical monotonic instant of the snapshot.
+    /// @return UTC nanoseconds for the snapshot name and header, or `nullopt`.
+    /// @note Spec `tracing/trace-daemon`, requirement "Snapshot UTC resolution
+    ///       requires the time base"; cold path only.
+    [[nodiscard]] static std::optional<std::int64_t>
+    resolve_snapshot_utc(std::uint64_t mono_ns) noexcept {
+        return chrono::TimeBaseClock::utc_from_canonical(static_cast<std::int64_t>(mono_ns));
+    }
+
     /// @brief Freeze the ring into one snapshot file.
     ///
-    /// Samples the monotonic trigger time, converts it to UTC with the offset
-    /// captured at startup, then probes `incident_trace_*` names with collision
+    /// Samples the monotonic trigger time, converts it to UTC through the
+    /// attached time base, then probes `incident_trace_*` names with collision
     /// suffixes `0..999` until an unused path is found. Writes the dump through
     /// `write_trace_dump` (temp + fsync + rename), records the final path, and
     /// prunes the directory to `max_dump_files` best-effort.
@@ -559,14 +557,15 @@ private:
     ///         name exists or the write fails.
     /// @note Spec `tracing/trace-daemon`, requirements "A snapshot is a
     ///       versioned binary record" and "Snapshot retention is bounded";
-    ///       design D4–D6. Cold path.
+    ///       design D4–D6. UTC comes from the attached time base; cold path.
     [[nodiscard]] core::Status write_snapshot(std::string_view group) noexcept {
         if (!ring_) {
             return std::unexpected(core::ErrorCode::NotInitialized);
         }
         const auto now = chrono::Timestamp::now();
         const std::uint64_t trigger_ts_ns = now.has_value() ? now->nanoseconds() : 0ULL;
-        const std::optional<std::int64_t> utc = resolve_snapshot_utc(trigger_ts_ns);
+        const std::optional<std::int64_t> utc =
+            TraceDaemonSession::resolve_snapshot_utc(trigger_ts_ns);
         if (!utc) {
             return std::unexpected(core::ErrorCode::NotInitialized);
         }

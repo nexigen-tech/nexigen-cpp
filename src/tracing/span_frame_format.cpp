@@ -15,22 +15,6 @@
 namespace nexigen::tracing {
 namespace {
 
-/// Truncate a zero-copy long string attribute into the inline arm. The wire
-/// frame must not carry a pointer, so anything over 23 bytes is clipped.
-void force_inline_string(SpanAttribute& attribute) noexcept {
-    if (attribute.type != SpanAttributeType::String || attribute.text_inline) {
-        return;
-    }
-    const std::string_view text = attribute.text_view();
-    const std::size_t take =
-        text.size() < attribute_inline_text_capacity ? text.size() : attribute_inline_text_capacity;
-    for (std::size_t i = 0; i < take; ++i) {
-        attribute.value.inline_text.text[i] = text[i];
-    }
-    attribute.value.inline_text.length = static_cast<std::uint8_t>(take);
-    attribute.text_inline = true;
-}
-
 void read_name(const nlohmann::json& j, char (&out)[SpanFrame::name_capacity + 1]) noexcept {
     const auto it = j.find("name");
     if (it == j.end() || !it->is_string()) {
@@ -197,7 +181,7 @@ void read_attributes(const nlohmann::json& j, SpanFrame& out) noexcept {
                 break;
             }
             nlohmann::from_json(element, out.attributes[count]);
-            force_inline_string(out.attributes[count]);
+            out.attributes[count].make_inline();
             ++count;
         }
     }

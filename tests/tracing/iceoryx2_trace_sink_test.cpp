@@ -133,6 +133,30 @@ void test_concept_and_diagnostics() {
     NX_CHECK(sink.flush().has_value());
 }
 
+void test_config_partial_json() {
+    tracing::Iceoryx2TraceSinkConfig config;
+    config.service_name = "Nexigen/Test/PartialConfig";
+    config.app_id = nexigen::core::AppId::from_literal("KEEP");
+    config.subscriber_max_buffer_depth = 123U;
+
+    // A valid object that omits subscriber_max_buffer_depth updates only the
+    // present field; the omitted one keeps its prior value (not the default).
+    nlohmann::json partial = nlohmann::json::object();
+    partial["service_name"] = "Nexigen/Test/PartialUpdated";
+    tracing::from_json(partial, config);
+    NX_CHECK(config.service_name == "Nexigen/Test/PartialUpdated");
+    NX_CHECK(config.subscriber_max_buffer_depth == 123U);
+    NX_CHECK(config.app_id == nexigen::core::AppId::from_literal("KEEP"));
+
+    // A malformed app_id keeps the prior value instead of resetting to empty.
+    nlohmann::json malformed = nlohmann::json::object();
+    malformed["app_id"] = "bad id!";
+    tracing::from_json(malformed, config);
+    NX_CHECK(config.app_id == nexigen::core::AppId::from_literal("KEEP"));
+    NX_CHECK(config.service_name == "Nexigen/Test/PartialUpdated");
+    NX_CHECK(config.subscriber_max_buffer_depth == 123U);
+}
+
 void test_publish_roundtrip() {
     auto node = com::Node::create();
     NX_CHECK(node.has_value());
@@ -518,6 +542,7 @@ void test_notification() {
 
 void test_sink() {
     test_concept_and_diagnostics();
+    test_config_partial_json();
     test_notification();
     test_publish_roundtrip();
     test_memo_cache();

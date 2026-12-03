@@ -160,7 +160,8 @@ Forming and publishing one frame SHALL stay within a median of 400 nanoseconds p
 bytes, and the subscriber buffer depth. It SHALL reject an empty or oversized service name and an
 empty, oversized, or malformed application code before creating any port. The configuration and the
 sink SHALL provide cold-path `to_string`, `std::formatter`, and non-throwing JSON; the sink SHALL
-serialize its state and deliberately omit deserialization.
+serialize its state and deliberately omit deserialization. Missing or wrongly typed fields SHALL keep
+their prior value.
 
 #### Scenario: Invalid configuration is rejected
 
@@ -171,6 +172,11 @@ serialize its state and deliberately omit deserialization.
 
 - **WHEN** a valid configuration is serialized and parsed back
 - **THEN** every field equals the original value
+
+#### Scenario: Missing fields keep their prior value
+
+- **WHEN** a configuration holding non-default values is parsed from a valid JSON object that omits some fields
+- **THEN** the omitted fields keep their prior values and the present fields are updated
 
 #### Scenario: Sink diagnostics round-trip and format
 

@@ -239,6 +239,21 @@ void test_config() {
     const std::string before = untouched.dump_directory;
     tracing::from_json(nlohmann::json{"nope"}, untouched);
     NX_CHECK(untouched.dump_directory == before);
+
+    // A valid object that omits fields updates only the present ones; the
+    // omitted fields keep the destination's prior values (not the defaults).
+    TraceDaemonConfig partial = config;
+    partial.service_name = "Nexigen/Test/PartialDaemon";
+    partial.drain_interval_ms = 7U;
+    partial.max_dump_files = 99U;
+    partial.trigger_on_recovery = false;
+    tracing::from_json(nlohmann::json{{"service_name", "Nexigen/Test/PartialUpdated"}}, partial);
+    NX_CHECK(partial.service_name == "Nexigen/Test/PartialUpdated");
+    NX_CHECK(partial.recovery_service_name == config.recovery_service_name);
+    NX_CHECK(partial.drain_interval_ms == 7U);
+    NX_CHECK(partial.ring_capacity_records == config.ring_capacity_records);
+    NX_CHECK(partial.max_dump_files == 99U);
+    NX_CHECK(!partial.trigger_on_recovery);
 }
 
 void test_ring() {
@@ -714,30 +729,11 @@ void test_trigger_requires_base() {
     session.stop();
 }
 
-void test_snapshot_utc_resolution() {
-    using nexigen::tracing::detail::resolve_snapshot_utc;
-
-    // Without a published base the instant is unresolved and no wall-clock
-    // sample is taken anywhere.
-    nexigen::chrono::TimeBaseClock::detach();
-    g_realtime_reads.store(0, std::memory_order_relaxed);
-    NX_CHECK(!resolve_snapshot_utc(2'000'000'000ULL).has_value());
-    NX_CHECK(!resolve_snapshot_utc(3'000'000'000ULL).has_value());
-    NX_CHECK(g_realtime_reads.load() == 0);
-
-    // A published base is authoritative.
-    nexigen::tests::install_test_time_base("trace-daemon-utc");
-    const auto now = nexigen::chrono::Timestamp::now();
-    NX_CHECK(now.has_value());
-    if (now) {
-        const auto expected = nexigen::chrono::TimeBaseClock::utc_from_canonical(
-            static_cast<std::int64_t>(now->nanoseconds()));
-        NX_CHECK(expected.has_value());
-        const auto resolved = resolve_snapshot_utc(now->nanoseconds());
-        NX_CHECK(resolved.has_value());
-        NX_CHECK(resolved.has_value() && *resolved == *expected);
-    }
-}
+// Snapshot UTC resolution is covered end-to-end: `test_session_e2e` asserts the
+// snapshot name equals the published-base UTC of the trigger instant, and
+// `test_trigger_requires_base` asserts an unresolvable instant fails the dump
+// without reading the wall clock. `resolve_snapshot_utc` is private to the
+// session, so it has no standalone unit test.
 
 int main() {
     nexigen::tests::install_test_time_base("trace-daemon");
@@ -752,7 +748,6 @@ int main() {
     run_suite("configured_time_base", test_session_uses_configured_time_base_name);
     run_suite("requires_time_base", test_session_requires_time_base);
     run_suite("trigger_requires_base", test_trigger_requires_base);
-    run_suite("snapshot_utc", test_snapshot_utc_resolution);
     std::printf("total: %d checks, %d failed\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

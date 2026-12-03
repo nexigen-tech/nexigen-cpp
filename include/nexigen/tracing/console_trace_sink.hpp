@@ -70,17 +70,14 @@ public:
     /// @warning A moved-from sink must not be used for delivery.
     ConsoleTraceSink(ConsoleTraceSink&& other) noexcept : fd_(other.fd_) { other.fd_ = -1; }
 
-    /// @brief Move-assign the descriptor, closing the previous one.
+    /// @brief Move-assign the borrowed descriptor.
     ///
     /// @param other Source sink; set to `fd_ == -1` afterwards.
     /// @return This sink.
-    /// @warning Self-assignment is a no-op; the previous descriptor is closed
-    ///          when it differs from the source.
+    /// @warning Self-assignment is a no-op. The descriptor is borrowed, never
+    ///          owned, so this sink never closes the previous one.
     ConsoleTraceSink& operator=(ConsoleTraceSink&& other) noexcept {
         if (this != &other) {
-            if (fd_ >= 0 && fd_ != other.fd_) {
-                static_cast<void>(::close(fd_));
-            }
             fd_ = other.fd_;
             other.fd_ = -1;
         }
@@ -252,6 +249,8 @@ private:
         return true;
     }
 
+    /// Borrowed destination descriptor (stdout by default); never closed by
+    /// the sink, including on move-assignment.
     int fd_;
     char line_[line_capacity]{};
     std::size_t len_{0};
