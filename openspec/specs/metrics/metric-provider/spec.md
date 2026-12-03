@@ -315,7 +315,7 @@ The provider SHALL snapshot harvested records while holding the registry lock an
 
 ### Requirement: Harvest change-detection publishing
 
-`MetricProviderConfig` SHALL expose a `publish_unchanged` flag, defaulting to `true`. With `true`, every batch SHALL contain every registered metric. With `false`, a harvest SHALL include only instruments whose value changed since the previous batch and SHALL report per batch how many records were published and how many were omitted as unchanged.
+`MetricProviderConfig` SHALL expose a `publish_unchanged` flag, defaulting to `true`. With `true`, every batch SHALL contain every registered metric. With `false`, a harvest SHALL include only instruments whose value changed since the previous batch and SHALL report per batch how many records were published and how many were omitted as unchanged. Changes to a record's diagnostic counters (`ignored_samples`, `dropped_samples`, or `zero_count`) SHALL count as a change.
 
 #### Scenario: Unchanged instruments are omitted
 
@@ -341,6 +341,11 @@ The provider SHALL snapshot harvested records while holding the registry lock an
 
 - **WHEN** change-detection is enabled and a sink blocks inside `on_event` while another thread creates a meter or instrument
 - **THEN** creation completes without waiting for the sink, and the delivered batch still contains the records snapshotted before the delivery
+
+#### Scenario: Diagnostic counter changes are published
+
+- **WHEN** change-detection is enabled and, between two harvests, an instrument records only samples that update a diagnostic counter (an exponential-histogram zero, or a statistics NaN or dropped sample)
+- **THEN** the next batch includes that instrument with the updated counter, and the omitted count does not include it
 
 ### Requirement: Meter and counter model the core concepts
 
