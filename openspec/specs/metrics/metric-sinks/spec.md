@@ -124,7 +124,7 @@ Defines the sink contract the provider harvests into, plus the null, console, JS
 
 ### Requirement: JSON-file records carry the complete metric payload
 
-Every record written by `JsonFileMetricSink` SHALL carry the complete payload of its `MetricRecord`: identity, kind, concurrency, access, reset, and the kind-specific fields. Existing field names SHALL remain stable; new fields are additive. Histogram records SHALL include the bucket edges, bucket counts, zero count, ignored samples, and both configured and effective scale. Statistics records SHALL include ignored and dropped samples.
+Every record written by `JsonFileMetricSink` SHALL carry the complete payload of its `MetricRecord`: identity, kind, concurrency, access, reset, and the kind-specific fields. Existing field names SHALL remain stable; new fields are additive. Histogram records SHALL include the bucket edges, bucket counts, zero count, ignored samples, and both configured and effective scale. Statistics records SHALL include ignored and dropped samples. A double gauge value SHALL be written with a decimal point so its `int`/`double` type survives a JSON parse.
 
 #### Scenario: Histogram record is complete
 
@@ -145,6 +145,20 @@ Every record written by `JsonFileMetricSink` SHALL carry the complete payload of
 
 - **WHEN** every record kind is serialized through the sink and the line is parsed as JSON
 - **THEN** every added field is present with the batch value and type: numeric fields are numbers and bucket arrays are arrays of the expected length
+
+#### Scenario: Double gauge preserves its type
+
+- **WHEN** a batch contains a double gauge whose value is a whole number (for example `5.0`)
+- **THEN** the record writes that value with a decimal point, so a JSON parse reads it as a float, not an integer
+
+### Requirement: Sink records round-trip through the flat reader
+
+A flat-schema reader, `from_json_sink_record`, SHALL parse a `JsonFileMetricSink` record back into a `MetricRecord`, recovering the identity, the policy classification, and the kind-specific payload. A gauge `value` SHALL be read as `gauge_int` when the JSON number is an integer and as `gauge_double` otherwise, restoring `is_double`.
+
+#### Scenario: Sink record round-trips
+
+- **WHEN** a sink record is parsed with `from_json_sink_record`
+- **THEN** the resulting `MetricRecord` matches the original record, including `is_double` for a whole-number double gauge
 
 ### Requirement: Metric batches carry the application name
 
