@@ -15,56 +15,11 @@
 #include <nexigen/core/result.hpp>
 #include <nexigen/metrics/detail/affinity.hpp>
 #include <nexigen/metrics/detail/change_detection.hpp>
-#include <nexigen/metrics/detail/layout.hpp>
+#include <nexigen/metrics/detail/kind_registry.hpp>
 #include <nexigen/metrics/metric_provider.hpp>
 
 namespace nexigen::metrics {
 namespace {
-
-/// @brief Per-kind registry descriptor: object budget and configured capacity.
-///
-/// One row per `MetricKind`, indexed by the enum value, so the object size and
-/// the configuration field can never drift into different orders.
-struct KindInfo {
-    std::size_t object_size{0};
-    std::uint32_t MetricProviderConfig::*capacity{nullptr};
-};
-
-/// @brief The single kind descriptor table, in `MetricKind` enum order.
-constexpr std::array<KindInfo, metric_kind_count> kKindInfo{{
-    {detail::max_counter_size, &MetricProviderConfig::max_counters},
-    {detail::max_gauge_size, &MetricProviderConfig::max_gauges},
-    {detail::max_statistics_size, &MetricProviderConfig::max_statistics},
-    {detail::max_explicit_histogram_size, &MetricProviderConfig::max_explicit_histograms},
-    {detail::max_exponential_histogram_size, &MetricProviderConfig::max_exponential_histograms},
-    {detail::max_state_size, &MetricProviderConfig::max_states},
-}};
-static_assert(kKindInfo.size() == metric_kind_count,
-              "the kind descriptor table must cover every MetricKind");
-
-/// @brief Aligned registry block bytes for the given per-kind capacities.
-///
-/// Shared by `MetricProviderConfig::validate()` and the provider constructor so
-/// the validation and the allocation can never disagree.
-///
-/// @param capacities Per-kind capacities in enum order.
-/// @param record_capacity Total harvest record count.
-/// @param max_meters Meter capacity.
-/// @return Aligned byte count (fits `std::uint64_t` for every accepted config).
-std::uint64_t layout_bytes(const std::array<std::uint32_t, metric_kind_count>& capacities,
-                           std::uint64_t record_capacity, std::uint32_t max_meters) noexcept {
-    std::uint64_t total = 0U;
-    for (std::size_t i = 0; i < metric_kind_count; ++i) {
-        const std::size_t capacity = static_cast<std::size_t>(capacities[i]);
-        total += detail::align_up(capacity * sizeof(detail::SlotMeta));
-        total += detail::align_up(capacity * kKindInfo[i].object_size);
-    }
-    total += detail::align_up(static_cast<std::size_t>(max_meters) * sizeof(Meter*));
-    total += detail::align_up(static_cast<std::size_t>(max_meters) * detail::max_meter_size);
-    total += detail::align_up(static_cast<std::size_t>(record_capacity) * sizeof(MetricRecord));
-    total += detail::align_up(static_cast<std::size_t>(record_capacity) * sizeof(std::uint32_t));
-    return total;
-}
 
 /// Zero the header of a histogram payload (the bucket arrays are owned by the
 /// instrument's own snapshot, so only the scalar header is reset here).
@@ -85,27 +40,13 @@ void reset_histogram_header(HistogramSnapshot& snapshot) noexcept {
 
 } // namespace
 
-namespace detail {
-
-std::uint64_t registry_block_bytes(const MetricProviderConfig& config) noexcept {
-    std::array<std::uint32_t, metric_kind_count> capacities{};
-    std::uint64_t records = 0U;
-    for (std::size_t i = 0; i < metric_kind_count; ++i) {
-        capacities[i] = config.*(kKindInfo[i].capacity);
-        records += capacities[i];
-    }
-    return layout_bytes(capacities, records, config.max_meters);
-}
-
-} // namespace detail
-
 std::size_t MetricProvider::kind_index(MetricKind kind) noexcept {
     return static_cast<std::size_t>(kind);
 }
 
 std::size_t MetricProvider::kind_object_size(MetricKind kind) noexcept {
     const std::size_t index = static_cast<std::size_t>(kind);
-    return index < metric_kind_count ? kKindInfo[index].object_size : 0U;
+    return index < metric_kind_count ? detail::kKindInfo[index].object_size : 0U;
 }
 
 bool MetricProvider::compute_layout(const MetricProviderConfig& config,
@@ -113,14 +54,14 @@ bool MetricProvider::compute_layout(const MetricProviderConfig& config,
                                     std::size_t& total, std::uint32_t& record_capacity) noexcept {
     std::uint64_t record_total = 0U;
     for (std::size_t i = 0; i < metric_kind_count; ++i) {
-        capacities[i] = config.*(kKindInfo[i].capacity);
+        capacities[i] = config.*(detail::kKindInfo[i].capacity);
         record_total += capacities[i];
     }
     if (record_total > std::numeric_limits<std::uint32_t>::max()) {
         return false;
     }
     record_capacity = static_cast<std::uint32_t>(record_total);
-    const std::uint64_t bytes = layout_bytes(capacities, record_total, config.max_meters);
+    const std::uint64_t bytes = detail::layout_bytes(capacities, record_total, config.max_meters);
     if (bytes > detail::max_registry_block_bytes ||
         bytes > std::numeric_limits<std::size_t>::max()) {
         return false;
