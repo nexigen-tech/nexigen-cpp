@@ -37,8 +37,8 @@ enum class TimeSyncStatus : std::uint8_t {
 /// @brief Canonical name of a time-sync status.
 ///
 /// @param value Status to name.
-/// @return Stable English name (`Ok`, `Stepped`, `GoingBackwards`,
-///         `RateExceeded`) borrowed from the vocabulary table.
+/// @return Stable snake_case name (`ok`, `stepped`, `going_backwards`,
+///         `rate_exceeded`) borrowed from the vocabulary table.
 /// @note Spec `chrono/time-sync`, requirement "Monitor diagnostics".
 [[nodiscard]] constexpr std::string_view to_string(TimeSyncStatus value) noexcept {
     return core::enum_name(value);
@@ -88,10 +88,10 @@ template <> struct EnumTraits<nexigen::chrono::TimeSyncStatus> {
     /// @brief Append-only rows in enumerator order.
     /// @note Spec `chrono/time-sync`, requirement "Monitor diagnostics".
     static constexpr std::array<Entry, 4> entries{{
-        {nexigen::chrono::TimeSyncStatus::Ok, "Ok"},
-        {nexigen::chrono::TimeSyncStatus::Stepped, "Stepped"},
-        {nexigen::chrono::TimeSyncStatus::GoingBackwards, "GoingBackwards"},
-        {nexigen::chrono::TimeSyncStatus::RateExceeded, "RateExceeded"},
+        {nexigen::chrono::TimeSyncStatus::Ok, "ok"},
+        {nexigen::chrono::TimeSyncStatus::Stepped, "stepped"},
+        {nexigen::chrono::TimeSyncStatus::GoingBackwards, "going_backwards"},
+        {nexigen::chrono::TimeSyncStatus::RateExceeded, "rate_exceeded"},
     }};
 };
 

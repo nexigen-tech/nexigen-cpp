@@ -1993,7 +1993,7 @@ void test_time_sync() {
     NX_CHECK(TimeSyncMonitor::classify(0, 200'000, 1'000'000, tight) == TimeSyncStatus::Stepped);
 
     const TimeSyncSample sample{TimeSyncStatus::Stepped, 123, 456, 789};
-    NX_CHECK(sample.to_string().find("Stepped") != std::string::npos);
+    NX_CHECK(sample.to_string().find("stepped") != std::string::npos);
     NX_CHECK(std::format("{}", sample) == sample.to_string());
     NX_CHECK(policy.to_string().find("max_step_ns=1000000") != std::string::npos);
 

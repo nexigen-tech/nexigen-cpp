@@ -8,6 +8,7 @@
 #pragma GCC diagnostic pop
 
 #include <cstdint>
+#include <limits>
 
 #include <nexigen/chrono/console_sink.hpp>
 
@@ -19,10 +20,15 @@ void to_json(nlohmann::json& j, const ConsoleSink& sink) {
 
 void from_json(const nlohmann::json& j, ConsoleSink& sink) noexcept {
     const auto it = j.find("fd");
-    if (it != j.end() && it->is_number_integer()) {
-        const auto value = it->get<std::int64_t>();
-        sink = ConsoleSink{static_cast<int>(value)};
+    if (it == j.end() || !it->is_number_integer()) {
+        return;
     }
+    const auto value = it->get<std::int64_t>();
+    if (value < static_cast<std::int64_t>(std::numeric_limits<int>::min()) ||
+        value > static_cast<std::int64_t>(std::numeric_limits<int>::max())) {
+        return; // out of range: leave the sink unchanged instead of truncating
+    }
+    sink = ConsoleSink{static_cast<int>(value)};
 }
 
 } // namespace nexigen::chrono

@@ -2658,9 +2658,9 @@
     "semantic_hash": ""
   },
   "tests/chrono/chrono_test.cpp": {
-    "mtime": 1795985352.2487524,
-    "seen": 1795990651.289874,
-    "ast_hash": "bb0e44854e3c3c756ed2eed6daf9a38e",
+    "mtime": 1796339435.1184742,
+    "seen": 1796339497.0444713,
+    "ast_hash": "01d13f4446ee5c3b7895b45f12ae065d",
     "semantic_hash": ""
   },
   "tests/com/com_test.cpp": {
@@ -6576,9 +6576,9 @@
     "semantic_hash": ""
   },
   "openspec/specs/chrono/provider/spec.md": {
-    "mtime": 1795257473.123799,
-    "seen": 1795261645.5917845,
-    "ast_hash": "4a9c517ec8079abe0673d30408fe384e",
+    "mtime": 1796339120.576162,
+    "seen": 1796339497.074879,
+    "ast_hash": "c519148896b7e029fb085ba198aaacb8",
     "semantic_hash": ""
   },
   "openspec/specs/chrono/stamp-source/spec.md": {
@@ -7548,9 +7548,9 @@
     "semantic_hash": ""
   },
   "src/chrono/console_sink.cpp": {
-    "mtime": 1794430233.4266725,
-    "seen": 1794441260.9740133,
-    "ast_hash": "75b6892e992047d55da0679c1b86377c",
+    "mtime": 1796339435.1254742,
+    "seen": 1796339497.0422218,
+    "ast_hash": "b8f0fea9770b43f4ea8288e570c82942",
     "semantic_hash": ""
   },
   "src/chrono/json_file_sink_config.cpp": {
@@ -9942,9 +9942,9 @@
     "semantic_hash": ""
   },
   "include/nexigen/chrono/time_sync_status.hpp": {
-    "mtime": 1795152637.899918,
-    "seen": 1795248393.5319626,
-    "ast_hash": "a1082275af503c7b0aade555eeecea81",
+    "mtime": 1796339435.1254742,
+    "seen": 1796339497.0312624,
+    "ast_hash": "ecc54f71face97ca751704598c5beb20",
     "semantic_hash": ""
   },
   "include/nexigen/phm/checkpoint_claim.hpp": {
@@ -18093,6 +18093,36 @@
     "mtime": 1796338553.488006,
     "seen": 1796339005.9937472,
     "ast_hash": "ac4070114025deff63ca068035565ad3",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-04-fix-chronod-p7/.openspec.yaml": {
+    "mtime": 1796339075.4012716,
+    "seen": 1796339497.0417173,
+    "ast_hash": "9566e1dbb53008dade3cbf3062a418f6",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-04-fix-chronod-p7/design.md": {
+    "mtime": 1796339092.585099,
+    "seen": 1796339497.0746229,
+    "ast_hash": "99547ca45dbf9106239b52eded5d18e8",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-04-fix-chronod-p7/proposal.md": {
+    "mtime": 1796339092.5612528,
+    "seen": 1796339497.0746253,
+    "ast_hash": "e7e7d0117e2b33a45c7c0943701b3365",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-04-fix-chronod-p7/specs/chrono/provider/spec.md": {
+    "mtime": 1796339106.616196,
+    "seen": 1796339497.0746274,
+    "ast_hash": "7f83913ef16df3a4ed507e4d400ebfc5",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-04-fix-chronod-p7/tasks.md": {
+    "mtime": 1796339092.585099,
+    "seen": 1796339497.074628,
+    "ast_hash": "99092f1eee7866e30636f2150db12eac",
     "semantic_hash": ""
   }
 }
