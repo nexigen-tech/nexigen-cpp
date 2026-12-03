@@ -1302,9 +1302,9 @@
     "semantic_hash": ""
   },
   "include/nexigen/metrics/json_file_metric_sink.hpp": {
-    "mtime": 1796248373.6658397,
-    "seen": 1796250456.1986885,
-    "ast_hash": "75831044958b4fd80f0e6800fa23df32",
+    "mtime": 1796277328.3114479,
+    "seen": 1796277829.6204252,
+    "ast_hash": "f39000a2344cf1ef3127d730a59e5c1e",
     "semantic_hash": ""
   },
   "include/nexigen/metrics/json_file_metric_sink_config.hpp": {
@@ -1350,9 +1350,9 @@
     "semantic_hash": ""
   },
   "include/nexigen/metrics/metric_record.hpp": {
-    "mtime": 1794513864.0495644,
-    "seen": 1794516334.6655283,
-    "ast_hash": "76a88fef8e4b1c178671bafdd61e2f98",
+    "mtime": 1796277378.80728,
+    "seen": 1796277829.6205518,
+    "ast_hash": "e2cb8e7dd8b7fb73ba209d68f004ae9e",
     "semantic_hash": ""
   },
   "include/nexigen/metrics/metric_snapshot.hpp": {
@@ -2550,9 +2550,9 @@
     "semantic_hash": ""
   },
   "src/metrics/snapshot_format.cpp": {
-    "mtime": 1796248361.0258663,
-    "seen": 1796250456.2062428,
-    "ast_hash": "63a565f6ed6a49f02bb623d2c040c34d",
+    "mtime": 1796277390.7982402,
+    "seen": 1796277829.62799,
+    "ast_hash": "3dfa6592fae152e1352ba7e908665055",
     "semantic_hash": ""
   },
   "src/phm/fault_storage.cpp": {
@@ -3024,9 +3024,9 @@
     "semantic_hash": ""
   },
   "tests/metrics/sinks_test.cpp": {
-    "mtime": 1796244068.3953948,
-    "seen": 1796244617.5136561,
-    "ast_hash": "e0237cd930443cd45c59b9f3475b2877",
+    "mtime": 1796278485.7504706,
+    "seen": 1796278545.7500854,
+    "ast_hash": "28f5f4353d51bb0996efff68bcde4936",
     "semantic_hash": ""
   },
   "tests/metrics/state_gauge_test.cpp": {
@@ -6900,9 +6900,9 @@
     "semantic_hash": ""
   },
   "openspec/specs/metrics/metric-provider/spec.md": {
-    "mtime": 1796250975.5847797,
-    "seen": 1796252643.869424,
-    "ast_hash": "018e42a724c5175970e026b525f74fd9",
+    "mtime": 1796275962.1080053,
+    "seen": 1796277829.659123,
+    "ast_hash": "34824fba57269d3edd144770d7f7ba2d",
     "semantic_hash": ""
   },
   "openspec/specs/metrics/metric-sinks/spec.md": {
@@ -17687,12 +17687,6 @@
     "ast_hash": "1a9fe0e187de49f5daacd00a229e320b",
     "semantic_hash": ""
   },
-  "openspec/changes/fix-metrics-change-detection-diagnostics/.openspec.yaml": {
-    "mtime": 1796253390.87329,
-    "seen": 1796255452.4239578,
-    "ast_hash": "1a9fe0e187de49f5daacd00a229e320b",
-    "semantic_hash": ""
-  },
   "openspec/changes/archive/2026-12-03-complete-composite-diagnostics/design.md": {
     "mtime": 1796252916.484203,
     "seen": 1796255452.4563122,
@@ -17723,28 +17717,64 @@
     "ast_hash": "710cd5dc0bd50bea30877ac47249b114",
     "semantic_hash": ""
   },
-  "openspec/changes/fix-metrics-change-detection-diagnostics/design.md": {
+  "openspec/changes/add-metrics-sink-json-reader/.openspec.yaml": {
+    "mtime": 1796277057.810346,
+    "seen": 1796277829.6224632,
+    "ast_hash": "1a9fe0e187de49f5daacd00a229e320b",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-03-fix-metrics-change-detection-diagnostics/.openspec.yaml": {
+    "mtime": 1796253390.87329,
+    "seen": 1796277829.6260836,
+    "ast_hash": "1a9fe0e187de49f5daacd00a229e320b",
+    "semantic_hash": ""
+  },
+  "openspec/changes/add-metrics-sink-json-reader/design.md": {
+    "mtime": 1796277138.5300777,
+    "seen": 1796277829.6357608,
+    "ast_hash": "862ac5377f3dfa37f55b52f2956ed23f",
+    "semantic_hash": ""
+  },
+  "openspec/changes/add-metrics-sink-json-reader/proposal.md": {
+    "mtime": 1796277078.4372773,
+    "seen": 1796277829.635762,
+    "ast_hash": "97b1e09edc230285279afd2fe04c7f14",
+    "semantic_hash": ""
+  },
+  "openspec/changes/add-metrics-sink-json-reader/specs/metrics/metric-sinks/spec.md": {
+    "mtime": 1796277104.2211916,
+    "seen": 1796277829.635763,
+    "ast_hash": "bfb460bcc58cab026615fce4ec8e92af",
+    "semantic_hash": ""
+  },
+  "openspec/changes/add-metrics-sink-json-reader/tasks.md": {
+    "mtime": 1796277833.001729,
+    "seen": 1796278545.7560108,
+    "ast_hash": "8f2c2e480841d8589dcb31bfa1f5e551",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-03-fix-metrics-change-detection-diagnostics/design.md": {
     "mtime": 1796253454.338168,
-    "seen": 1796255452.456536,
+    "seen": 1796277829.6568494,
     "ast_hash": "97a21e1c96a64e33e840106a2815219d",
     "semantic_hash": ""
   },
-  "openspec/changes/fix-metrics-change-detection-diagnostics/proposal.md": {
+  "openspec/changes/archive/2026-12-03-fix-metrics-change-detection-diagnostics/proposal.md": {
     "mtime": 1796253404.2632642,
-    "seen": 1796255452.4565372,
+    "seen": 1796277829.6568506,
     "ast_hash": "9c27fa78161d22455117781c63a019b3",
     "semantic_hash": ""
   },
-  "openspec/changes/fix-metrics-change-detection-diagnostics/specs/metrics/metric-provider/spec.md": {
+  "openspec/changes/archive/2026-12-03-fix-metrics-change-detection-diagnostics/specs/metrics/metric-provider/spec.md": {
     "mtime": 1796253415.1902432,
-    "seen": 1796255452.4565384,
+    "seen": 1796277829.6568525,
     "ast_hash": "0ae5bb43fab6d5938d3a5fe1983b3767",
     "semantic_hash": ""
   },
-  "openspec/changes/fix-metrics-change-detection-diagnostics/tasks.md": {
-    "mtime": 1796255410.1344745,
-    "seen": 1796255452.4565394,
-    "ast_hash": "706152ad151e58f26857c0aa158c70a7",
+  "openspec/changes/archive/2026-12-03-fix-metrics-change-detection-diagnostics/tasks.md": {
+    "mtime": 1796255455.4683895,
+    "seen": 1796277829.6568544,
+    "ast_hash": "4e663595d38b541bef3e514fc7b5f868",
     "semantic_hash": ""
   }
 }
