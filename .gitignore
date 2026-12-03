@@ -121,3 +121,5 @@ graphify-out/.graphify_*
 # Personal session-log analyzer skill; the project skills live beside it and are
 # tracked, so ignore only this directory.
 .opencode/skills/session_analyzer/
+# LibreOffice lock files (`.~lock.<name>#`) left while a document is open.
+.~lock*
