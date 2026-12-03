@@ -412,6 +412,140 @@ void test_sinks_json_full_schema() {
     ::unlink(path);
 }
 
+void test_sinks_json_round_trip() {
+    // Flat sink records round-trip through from_json_sink_record, including the
+    // whole-number double gauge that must keep is_double (spec metric-sinks
+    // "Sink records round-trip through the flat reader").
+    char path[] = "/tmp/nexigen_metrics_sink_round_trip_XXXXXX";
+    const int made = ::mkstemp(path);
+    NX_CHECK(made >= 0);
+    ::close(made);
+
+    metrics::MetricRecord records[7]{};
+    for (auto& record : records) {
+        std::snprintf(record.identity.meter_name, sizeof(record.identity.meter_name),
+                      "round_trip");
+        std::snprintf(record.identity.meter_version, sizeof(record.identity.meter_version), "1.0");
+    }
+
+    std::snprintf(records[0].identity.metric_name, sizeof(records[0].identity.metric_name),
+                  "counter");
+    std::snprintf(records[0].identity.unit, sizeof(records[0].identity.unit), "count");
+    records[0].kind = metrics::MetricKind::Counter;
+    records[0].concurrency = MT;
+    records[0].reset = ResetOnRead;
+    records[0].scalar.counter = 42;
+
+    std::snprintf(records[1].identity.metric_name, sizeof(records[1].identity.metric_name),
+                  "gauge_int");
+    records[1].kind = metrics::MetricKind::Gauge;
+    records[1].concurrency = ST;
+    records[1].scalar.gauge_int = -7;
+    records[1].scalar.is_double = false;
+
+    std::snprintf(records[2].identity.metric_name, sizeof(records[2].identity.metric_name),
+                  "gauge_whole");
+    records[2].kind = metrics::MetricKind::Gauge;
+    records[2].concurrency = MT;
+    records[2].scalar.gauge_double = 5.0;
+    records[2].scalar.is_double = true;
+
+    std::snprintf(records[3].identity.metric_name, sizeof(records[3].identity.metric_name),
+                  "gauge_fractional");
+    records[3].kind = metrics::MetricKind::Gauge;
+    records[3].concurrency = MT;
+    records[3].scalar.gauge_double = 5.5;
+    records[3].scalar.is_double = true;
+
+    std::snprintf(records[4].identity.metric_name, sizeof(records[4].identity.metric_name),
+                  "statistics");
+    records[4].kind = metrics::MetricKind::DescriptiveStatistics;
+    records[4].concurrency = ST;
+    records[4].statistics.count = 5;
+    records[4].statistics.min = -1.0;
+    records[4].statistics.max = 2.0;
+    records[4].statistics.mean = 0.5;
+    records[4].statistics.stddev = 1.5;
+    records[4].statistics.ignored_samples = 2;
+    records[4].statistics.dropped_samples = 3;
+
+    std::snprintf(records[5].identity.metric_name, sizeof(records[5].identity.metric_name),
+                  "histogram");
+    records[5].kind = metrics::MetricKind::ExplicitHistogram;
+    records[5].concurrency = MT;
+    records[5].reset = ResetOnRead;
+    records[5].histogram.count = 9;
+    records[5].histogram.sum = 42.5;
+    records[5].histogram.min = 1.0;
+    records[5].histogram.max = 9.0;
+    records[5].histogram.p50 = 3.0;
+    records[5].histogram.p90 = 5.0;
+    records[5].histogram.p99 = 7.0;
+    records[5].histogram.p999 = 8.0;
+    records[5].histogram.ignored_samples = 3;
+    records[5].histogram.zero_count = 1;
+    records[5].histogram.effective_scale = 7;
+    records[5].histogram.configured_scale = 10;
+    records[5].histogram.bucket_count = 2;
+    records[5].histogram.buckets_lower[0] = 0.0;
+    records[5].histogram.buckets_lower[1] = 1.0;
+    records[5].histogram.buckets_count[0] = 4;
+    records[5].histogram.buckets_count[1] = 5;
+
+    std::snprintf(records[6].identity.metric_name, sizeof(records[6].identity.metric_name),
+                  "state");
+    records[6].kind = metrics::MetricKind::State;
+    records[6].concurrency = ST;
+    std::snprintf(records[6].state.value, sizeof(records[6].state.value), "running");
+
+    {
+        metrics::JsonFileMetricSinkConfig config{std::string(path), "", false};
+        metrics::JsonFileMetricSink sink{config};
+        metrics::MetricBatchSnapshot batch{};
+        const auto stamp = chrono::Timestamp::now();
+        batch.stamp = stamp ? *stamp : chrono::Timestamp{};
+        batch.records = records;
+        batch.record_count = 7;
+        batch.record_capacity = 7;
+        NX_CHECK(sink.on_event(batch).has_value());
+        NX_CHECK(sink.flush().has_value());
+    }
+
+    std::ifstream input(path);
+    NX_CHECK(input.is_open());
+    std::string line;
+    NX_CHECK(static_cast<bool>(std::getline(input, line)));
+    const nlohmann::json parsed = nlohmann::json::parse(line, nullptr, false);
+    NX_CHECK(!parsed.is_discarded() && parsed.is_object());
+    if (parsed.is_object()) {
+        const auto records_it = parsed.find("records");
+        NX_CHECK(records_it != parsed.end() && records_it->is_array());
+        if (records_it != parsed.end() && records_it->is_array()) {
+            NX_CHECK(records_it->size() == 7U);
+            std::size_t index = 0;
+            for (const auto& entry : *records_it) {
+                metrics::MetricRecord back{};
+                metrics::from_json_sink_record(entry, back);
+                if (index < 7U) {
+                    const nlohmann::json expected = records[index];
+                    const nlohmann::json actual = back;
+                    NX_CHECK(expected == actual);
+                    NX_CHECK(back.kind == records[index].kind);
+                    if (records[index].kind == metrics::MetricKind::Gauge) {
+                        NX_CHECK(back.scalar.is_double == records[index].scalar.is_double);
+                    }
+                }
+                ++index;
+            }
+            // The whole-number double gauge stays a JSON float, so the reader
+            // recovers gauge_double instead of gauge_int.
+            NX_CHECK((*records_it)[2]["value"].is_number_float());
+            NX_CHECK((*records_it)[2]["value"].get<double>() == 5.0);
+        }
+    }
+    ::unlink(path);
+}
+
 void test_sinks_json_bucket_count_clamped() {
     // A caller-supplied record can claim more buckets than the snapshot arrays
     // hold; the sink clamps before indexing (memory-safety hardening).
@@ -459,6 +593,7 @@ void test_sinks_json() {
     test_sinks_json_tempfile(path);
     test_sinks_json_file(path);
     test_sinks_json_full_schema();
+    test_sinks_json_round_trip();
     test_sinks_json_bucket_count_clamped();
     test_sinks_json_open_failure();
     test_sinks_json_composite();

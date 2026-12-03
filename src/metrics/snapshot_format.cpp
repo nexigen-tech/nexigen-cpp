@@ -281,6 +281,55 @@ void from_json(const nlohmann::json& j, HistogramSnapshot& out) noexcept {
     read_histogram_buckets(j, out);
 }
 
+namespace {
+
+/// @brief Copy one flat sink identity field into a fixed name buffer.
+void read_sink_name(const nlohmann::json& j, const char* key,
+                    char (&dst)[max_name_length + 1]) noexcept {
+    const auto it = j.find(key);
+    if (it == j.end() || !it->is_string()) {
+        return;
+    }
+    const auto* const text = it->get_ptr<const nlohmann::json::string_t*>();
+    if (text != nullptr) {
+        static_cast<void>(detail::copy_name(dst, std::string_view(*text)));
+    }
+}
+
+/// @brief Read the flat sink identity (`meter`/`version`/`metric`/`unit`).
+void read_sink_identity(const nlohmann::json& j, MetricIdentity& out) noexcept {
+    read_sink_name(j, "meter", out.meter_name);
+    read_sink_name(j, "version", out.meter_version);
+    read_sink_name(j, "metric", out.metric_name);
+    read_sink_name(j, "unit", out.unit);
+}
+
+/// @brief Read the flat sink gauge payload, restoring `is_double`.
+void read_sink_gauge(const nlohmann::json& j, ScalarValue& out) noexcept {
+    const auto it = j.find("value");
+    if (it == j.end()) {
+        return;
+    }
+    if (it->is_number_integer()) {
+        static_cast<void>(core::detail::to_signed(*it, out.gauge_int));
+        out.is_double = false;
+    } else if (it->is_number_float()) {
+        out.gauge_double = it->get<double>();
+        out.is_double = true;
+    }
+}
+
+/// @brief Read the flat sink histogram payload (`p999`, not `p99.9`).
+void read_sink_histogram(const nlohmann::json& j, HistogramSnapshot& out) noexcept {
+    read_histogram_fields(j, out);
+    static_cast<void>(core::detail::read_number(j, "p999", out.p999));
+    read_histogram_scale(j, out);
+    read_histogram_bucket_count(j, out);
+    read_histogram_buckets(j, out);
+}
+
+} // namespace
+
 void to_json(nlohmann::json& j, const StateValue& value) {
     j = nlohmann::json{{"value", std::string(detail::view_name(value.value))}};
 }
@@ -373,6 +422,34 @@ void from_json(const nlohmann::json& j, MetricRecord& out) noexcept {
     }
     from_json_record_header(j, out);
     from_json_payload(j, out);
+}
+
+void from_json_sink_record(const nlohmann::json& j, MetricRecord& out) noexcept {
+    if (!j.is_object()) {
+        return;
+    }
+    read_sink_identity(j, out.identity);
+    core::mandate::read_enum(j, "kind", out.kind);
+    core::mandate::read_enum(j, "concurrency", out.concurrency);
+    core::mandate::read_enum(j, "access", out.access);
+    core::mandate::read_enum(j, "reset", out.reset);
+    switch (out.kind) {
+        case MetricKind::Counter:
+            static_cast<void>(core::detail::read_counter(j, "value", out.scalar.counter));
+            break;
+        case MetricKind::Gauge:
+            read_sink_gauge(j, out.scalar);
+            break;
+        case MetricKind::DescriptiveStatistics:
+            from_json(j, out.statistics);
+            break;
+        case MetricKind::State:
+            from_json(j, out.state);
+            break;
+        default:
+            read_sink_histogram(j, out.histogram);
+            break;
+    }
 }
 
 void to_json(nlohmann::json& j, const MetricBatchSnapshot& batch) {

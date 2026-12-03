@@ -11,6 +11,7 @@
 #pragma once
 
 #include <algorithm>
+#include <charconv>
 #include <cstdint>
 #include <cstring>
 #include <fcntl.h>
@@ -212,6 +213,32 @@ public:
     [[nodiscard]] bool is_open() const noexcept { return fd_ >= 0; }
 
 private:
+    /// @brief Append a gauge double, keeping its type visible in the JSON text.
+    ///
+    /// `std::to_chars` writes the shortest round-trip form, so a whole-number
+    /// double (`5.0`) would render as `5` and read back as an integer. Appending
+    /// `.0` when the text has no `.`, `e` or `E` keeps the JSON number a float
+    /// while every other value stays shortest. Histogram and statistics doubles
+    /// keep `append_double`: their field names already imply `double`.
+    ///
+    /// @param writer Bounds-checked scratch writer.
+    /// @param value Gauge value to render.
+    /// @note Spec `metrics/metric-sinks`, scenario "Double gauge preserves its
+    ///       type".
+    static void append_gauge_double(detail::FixedWriter& writer, double value) noexcept {
+        char digits[40];
+        const auto result = std::to_chars(digits, digits + sizeof(digits), value);
+        if (result.ec != std::errc{}) {
+            static_cast<void>(writer.append_double(value));
+            return;
+        }
+        const std::string_view text(digits, static_cast<std::size_t>(result.ptr - digits));
+        static_cast<void>(writer.append_sv(text));
+        if (text.find_first_of(".eE") == std::string_view::npos) {
+            static_cast<void>(writer.append_sv(".0"));
+        }
+    }
+
     /// @brief Render one record as a JSON object (no surrounding comma).
     ///
     /// Keeps the record schema in one place so every kind carries the same
@@ -250,7 +277,7 @@ private:
             case MetricKind::Gauge:
                 static_cast<void>(writer.append_sv("\",\"value\":"));
                 if (record.scalar.is_double) {
-                    static_cast<void>(writer.append_double(record.scalar.gauge_double));
+                    append_gauge_double(writer, record.scalar.gauge_double);
                 } else {
                     static_cast<void>(writer.append_i64(record.scalar.gauge_int));
                 }

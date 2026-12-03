@@ -84,6 +84,22 @@ void to_json(nlohmann::json& j, const MetricRecord& record);
 ///       `JSON_NOEXCEPTION=1`.
 void from_json(const nlohmann::json& j, MetricRecord& out) noexcept;
 
+/// @brief Parse a flat `JsonFileMetricSink` record without throwing.
+///
+/// Reads the sink's flat schema (`meter`/`version`/`metric`/`unit`, the four
+/// policies, and the kind-specific payload) instead of the canonical nested
+/// `identity` + payload layout. A gauge `value` becomes `gauge_int` when the
+/// JSON number is an integer and `gauge_double` otherwise, restoring
+/// `is_double`.
+///
+/// @param j JSON object written by `JsonFileMetricSink`.
+/// @param out Destination, fields updated independently.
+/// @note Spec `metrics/metric-sinks`, requirement "Sink records round-trip
+///       through the flat reader".
+/// @note Cold-path JSON only (project mandate 10); safe under
+///       `JSON_NOEXCEPTION=1`.
+void from_json_sink_record(const nlohmann::json& j, MetricRecord& out) noexcept;
+
 } // namespace nexigen::metrics
 
 /// @brief `std::formatter` for `MetricRecord`, rendering its diagnostic text.
