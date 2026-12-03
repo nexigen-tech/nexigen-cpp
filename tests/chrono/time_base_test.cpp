@@ -44,6 +44,7 @@
 #include <nexigen/chrono/adjtimex_status.hpp>
 #include <nexigen/chrono/time_sync_monitor.hpp>
 #include <nexigen/chrono/daemon_runtime.hpp>
+#include <nexigen/chrono/detail/deadline.hpp>
 #include <nexigen/chrono/detail/domain_map.hpp>
 #include <nexigen/chrono/detail/kalman2.hpp>
 #include <nexigen/chrono/tai_deadline.hpp>
@@ -533,7 +534,6 @@ void test_time_base_daemon_config() {
     TimeBaseDaemonConfig config{};
     NX_CHECK(config.segment_name == "/nexigen-timebase");
     NX_CHECK(config.publish_interval == std::chrono::milliseconds{100});
-    NX_CHECK(config.fit_window == std::chrono::seconds{10});
     NX_CHECK(config.publish_tsc);
     NX_CHECK(config.domains.empty());
     NX_CHECK(!config.to_string().empty());
@@ -576,7 +576,6 @@ void test_time_base_daemon_config() {
     const std::string valid = write_temp_text(R"({
         "segment_name": "/nexigen-timebase-loaded",
         "publish_interval_ns": 500000000,
-        "fit_window_ns": 2000000000,
         "publish_tsc": false,
         "domains": [{"name": "fpga0", "uuid": "u", "access": "/dev/ptp2"}]
     })");
@@ -1400,12 +1399,19 @@ void test_time_base_publisher() {
     }
     NX_CHECK(saw_gap);
 
-    // Shutdown publishes a final Lost block.
+    // Shutdown publishes a final Lost block and records a Lost gap in the
+    // history (symmetric with the recorder session's gap=1 for a Lost base).
+    const std::size_t before_lost = history.entries.size();
     publisher.mark_lost(now + 21'000'000'000ULL);
     NX_CHECK(publisher.status() == TimeBaseStatus::Lost);
     NX_CHECK(reader.read(snapshot));
     NX_CHECK(snapshot.status == TimeBaseStatus::Lost);
     NX_CHECK(snapshot.heartbeat_ns == now + 21'000'000'000ULL);
+    NX_CHECK(history.entries.size() == before_lost + 1U);
+    if (history.entries.size() == before_lost + 1U) {
+        NX_CHECK(history.entries.back().gap);
+        NX_CHECK(history.entries.back().status == TimeBaseStatus::Lost);
+    }
 }
 
 // --- realtime step/slew verdicts (spec chrono/time-base "Time-base status";
@@ -2255,6 +2261,84 @@ void test_kalman2() {
     NX_CHECK(quiet.predict_offset_ns(0U) == 5);
 }
 
+void test_kalman2_overflow_safety() {
+    using nexigen::chrono::detail::Kalman2;
+    using nexigen::chrono::detail::Kalman2Config;
+
+    // A huge measurement prior drives p00 high enough that the naive
+    // `p00_ << 20` gain computation would overflow int64. The 128-bit gain path
+    // must stay exact and keep the filter bounded.
+    Kalman2Config config{};
+    config.measurement_ns2 = 10'000'000'000LL; // 1e10 ns^2 -> p00 ~ 4e13 in Q12
+    config.process_offset_ns2 = 1'000'000LL;
+    config.process_drift_q12 = 1LL << 20;
+    Kalman2 filter{config};
+    filter.reset(0);
+
+    // The first update runs with the oversized prior covariance, exercising the
+    // wide gain computation.
+    filter.update(1'000'000LL, 100'000'000ULL);
+    NX_CHECK(filter.initialized());
+    NX_CHECK(filter.offset_variance_ns2() >= 0);
+    NX_CHECK(filter.offset_variance_ns2() < config.measurement_ns2);
+    NX_CHECK(filter.offset_ns() >= 0);
+
+    // Many more updates must not wrap the covariance or the offset.
+    for (std::int64_t i = 0; i < 500; ++i) {
+        filter.update(i * 1'000LL, 100'000'000ULL);
+    }
+    NX_CHECK(filter.offset_variance_ns2() >= 0);
+    NX_CHECK(filter.offset_ns() >= 0);
+}
+
+void test_kalman2_sigma() {
+    using nexigen::chrono::detail::Kalman2;
+    using nexigen::chrono::detail::Kalman2Config;
+
+    // A square variance yields an exact integer standard deviation.
+    Kalman2Config config{};
+    config.measurement_ns2 = 1'000'000; // sigma = 1000 ns
+    Kalman2 filter{config};
+    filter.reset(0);
+    NX_CHECK(filter.offset_variance_ns2() == 1'000'000);
+    NX_CHECK(filter.offset_sigma_ns() == 1000);
+
+    // A non-square variance floors to the integer square root.
+    Kalman2Config odd{};
+    odd.measurement_ns2 = 999'999; // floor(sqrt) = 999
+    Kalman2 f2{odd};
+    f2.reset(0);
+    NX_CHECK(f2.offset_variance_ns2() == 999'999);
+    NX_CHECK(f2.offset_sigma_ns() == 999);
+}
+
+void test_deadline_arithmetic() {
+    using nexigen::chrono::detail::deadline_less;
+    using nexigen::chrono::detail::next_deadline;
+
+    const ::timespec a{10, 500'000'000L};
+    const ::timespec b{10, 500'000'001L};
+    const ::timespec c{11, 0L};
+    NX_CHECK(deadline_less(a, b));
+    NX_CHECK(deadline_less(b, c));
+    NX_CHECK(!deadline_less(a, a));
+
+    // Steady state: prev + interval lands exactly on now (not strictly behind).
+    const ::timespec steady = next_deadline(a, {10, 600'000'000L}, 0L, 100'000'000L);
+    NX_CHECK(steady.tv_sec == 10);
+    NX_CHECK(steady.tv_nsec == 600'000'000L);
+
+    // Backlog: prev + interval is behind now, so the deadline restarts from now.
+    const ::timespec behind = next_deadline(a, {11, 0L}, 0L, 100'000'000L);
+    NX_CHECK(behind.tv_sec == 11);
+    NX_CHECK(behind.tv_nsec == 100'000'000L);
+
+    // Carry: the nanosecond field wraps into the next second.
+    const ::timespec carry = next_deadline({10, 900'000'000L}, {10, 900'000'000L}, 0L, 200'000'000L);
+    NX_CHECK(carry.tv_sec == 11);
+    NX_CHECK(carry.tv_nsec == 100'000'000L);
+}
+
 // --- kernel discipline and daemon runtime bootstrap (spec chrono/time-base
 // "Time-base status", "Real-time daemon execution"; design D-E, D-H).
 
@@ -2811,11 +2895,14 @@ int main() {
     run_suite("sync_mode_transitions", test_sync_mode_transitions);
     run_suite("domain_map_saturation", test_domain_map_saturation);
     run_suite("kalman2", test_kalman2);
+    run_suite("kalman2_overflow_safety", test_kalman2_overflow_safety);
+    run_suite("kalman2_sigma", test_kalman2_sigma);
     run_suite("adjtimex_status", test_adjtimex_status);
     run_suite("time_sync_monitor_guards", test_time_sync_monitor_guards);
     run_suite("daemon_runtime", test_daemon_runtime);
     run_suite("time_base_contract_gaps", test_time_base_contract_gaps);
     run_suite("tai_deadline", test_tai_deadline);
+    run_suite("deadline_arithmetic", test_deadline_arithmetic);
     run_suite("publisher_holdover", test_publisher_holdover_paths);
     run_suite("allocation_free_paths", test_allocation_free_paths);
 

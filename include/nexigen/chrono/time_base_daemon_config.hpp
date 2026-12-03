@@ -83,9 +83,6 @@ struct TimeBaseDaemonConfig {
     /// Publication cadence; the heartbeat is refreshed once per interval.
     std::chrono::nanoseconds publish_interval{std::chrono::milliseconds{100}};
 
-    /// Window the estimator keeps for a device domain map.
-    std::chrono::nanoseconds fit_window{std::chrono::seconds{10}};
-
     /// A residual above this bound marks a device domain `Holdover`.
     std::uint64_t max_residual_ns{50'000};
 

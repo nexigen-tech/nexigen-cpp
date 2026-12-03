@@ -12,7 +12,6 @@
 #include <csignal>
 #include <cstdint>
 #include <cstdio>
-#include <fstream>
 #include <memory>
 #include <optional>
 #include <string>
@@ -22,17 +21,18 @@
 
 #include <sys/mman.h>
 
+#include <nexigen/chrono/boot_identity.hpp>
 #include <nexigen/chrono/daemon_runtime.hpp>
+#include <nexigen/chrono/detail/deadline.hpp>
 #include <nexigen/chrono/detail/time_base_segment.hpp>
 #include <nexigen/chrono/json_file_sink_config.hpp>
-#include <nexigen/chrono/null_sink.hpp>
 #include <nexigen/chrono/phc_cross_timestamp.hpp>
-#include <nexigen/chrono/provider.hpp>
 #include <nexigen/chrono/time_base_daemon_config.hpp>
 #include <nexigen/chrono/time_base_history_writer.hpp>
 #include <nexigen/chrono/time_base_host_domain.hpp>
 #include <nexigen/chrono/time_base_publisher.hpp>
 #include <nexigen/chrono/timestamp.hpp>
+#include <nexigen/chrono/utc_offset.hpp>
 #include <nexigen/recorder/session_writer.hpp>
 #include <nexigen/recorder/time_base_session_bridge.hpp>
 #include <nexigen/core/result.hpp>
@@ -40,7 +40,7 @@
 
 namespace {
 
-std::sig_atomic_t g_stop = 0;
+volatile std::sig_atomic_t g_stop = 0;
 
 void handle_signal(int) {
     g_stop = 1;
@@ -53,40 +53,6 @@ void print_usage() {
                 "  --segment   POSIX shared-memory name (default from configuration)\n"
                 "  --history   history JSONL path (default from configuration)\n"
                 "  --once      publish one generation and exit (smoke tests)\n");
-}
-
-std::string read_boot_uuid() {
-    std::ifstream file{"/proc/sys/kernel/random/boot_id"};
-    std::string uuid;
-    if (file.is_open()) {
-        std::getline(file, uuid);
-    }
-    return uuid;
-}
-
-std::uint64_t boot_token_from_uuid(std::string_view uuid) noexcept {
-    std::uint64_t token = 0;
-    int nibbles = 0;
-    for (const char character : uuid) {
-        if (character == '-') {
-            continue;
-        }
-        int value = -1;
-        if (character >= '0' && character <= '9') {
-            value = character - '0';
-        } else if (character >= 'a' && character <= 'f') {
-            value = character - 'a' + 10;
-        } else if (character >= 'A' && character <= 'F') {
-            value = character - 'A' + 10;
-        } else {
-            break;
-        }
-        token = (token << 4U) | static_cast<std::uint64_t>(value);
-        if (++nibbles == 16) {
-            break;
-        }
-    }
-    return token;
 }
 
 struct Options {
@@ -154,13 +120,17 @@ void run_loop(Publish& publish_once, std::chrono::nanoseconds interval) {
     const long interval_rem = static_cast<long>(interval.count() % 1'000'000'000LL);
     while (g_stop == 0) {
         publish_once();
-        next.tv_sec += interval_sec;
-        next.tv_nsec += interval_rem;
-        while (next.tv_nsec >= 1'000'000'000L) {
-            next.tv_nsec -= 1'000'000'000L;
-            ++next.tv_sec;
-        }
-        while (::clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &next, nullptr) == EINTR) {}
+        ::timespec now{};
+        static_cast<void>(::clock_gettime(CLOCK_MONOTONIC, &now));
+        // Never chase a backlog: next_deadline drops a missed deadline and
+        // schedules the next one from now.
+        next = nexigen::chrono::detail::next_deadline(next, now, interval_sec, interval_rem);
+        // A stop signal interrupts the wait promptly instead of re-sleeping to
+        // the full deadline.
+        int sleep_status = 0;
+        do {
+            sleep_status = ::clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &next, nullptr);
+        } while (sleep_status == EINTR && g_stop == 0);
     }
 }
 
@@ -279,9 +249,9 @@ bind_declared_devices(nexigen::chrono::TimeBasePublisher& publisher,
                          domain.name.c_str(), std::string(chrono::to_string(domain.mode)).c_str());
         }
         if (ok) {
-            ++next_device_id;
             ++bound;
         }
+        ++next_device_id; // id tracks the declared index, not the success count
     }
     return bound;
 }
@@ -376,8 +346,9 @@ int main(int argc, char** argv) {
         return config_status;
     }
 
-    const std::string boot_uuid = read_boot_uuid();
-    const std::uint64_t boot_token = boot_token_from_uuid(boot_uuid);
+    const chrono::BootIdentity boot_identity = chrono::read_boot_identity();
+    const std::string boot_uuid{boot_identity.uuid.data()};
+    const std::uint64_t boot_token = boot_identity.token;
 
     // Open the heap-allocating writers before `mlockall`, so their buffers are
     // part of the locked set instead of failing against RLIMIT_MEMLOCK later.
@@ -392,12 +363,6 @@ int main(int argc, char** argv) {
     std::optional<recorder::SessionWriter> session_writer{};
     std::optional<recorder::TimeBaseSessionBridge> session_bridge{};
     setup_session_recording(config, boot_uuid, boot_token, session_writer, session_bridge);
-
-    chrono::DaemonRuntimeReport runtime_report{};
-    if (!apply_runtime(config, runtime_report)) {
-        close_session(session_writer);
-        return 1;
-    }
 
     auto created = chrono::detail::TimeBaseSegment::create(config.segment_name, boot_token);
     if (!created) {
@@ -419,20 +384,30 @@ int main(int argc, char** argv) {
     DeviceStorage device_storage{};
     static_cast<void>(bind_declared_devices(publisher, config, device_storage));
 
+    // Apply the RT thread spec and lock memory now that every heap allocation
+    // (config copy, device backends, writers) is done; allocations after
+    // `MCL_FUTURE` could otherwise fail against a tight RLIMIT_MEMLOCK.
+    chrono::DaemonRuntimeReport runtime_report{};
+    if (!apply_runtime(config, runtime_report)) {
+        close_session(session_writer);
+        return 1;
+    }
+
     publisher.measure(std::chrono::milliseconds{2});
     publisher.set_sync_mode(config.sync_mode);
     publisher.set_service_flags(runtime_flags(config, runtime_report));
 
-    // The platform's single clock authority lives in this process. Application
-    // processes hold no provider: they attach to the block below.
-    chrono::NullSink utc_sink{};
-    chrono::Provider<> provider{chrono::ProviderConfig{}, utc_sink};
-
     auto publish_once = [&]() {
         const core::Result<chrono::Timestamp> now = chrono::Timestamp::now();
-        const std::uint64_t canonical =
-            now ? now->nanoseconds() : (publisher.generation() * 1'000'000'000ULL);
-        const std::int64_t utc_offset = provider.utc_offset();
+        if (!now) {
+            // A failed clock read must not fabricate an instant: skip this tick
+            // so the heartbeat goes stale and clients fail over to holdover/lost
+            // instead of trusting a made-up calibration.
+            return;
+        }
+        const std::uint64_t canonical = now->nanoseconds();
+        std::int64_t utc_offset = 0;
+        static_cast<void>(chrono::sample_utc_offset(utc_offset));
         const std::uint64_t horizon =
             static_cast<std::uint64_t>(config.publish_interval.count() * 2);
         publisher.set_utc_calibration(utc_offset, 1'000'000ULL, canonical + horizon);

@@ -102,6 +102,9 @@ public:
 
         generation.fetch_add(1U, std::memory_order_release); // odd: writing
 
+        // Field-by-field copy, deliberately NOT a memcpy: the memcpy interceptor
+        // is not silenced by no_sanitize_thread and would report a benign seqlock
+        // race against the reader. Keep this list in sync with TimeBaseBlock.
         block_.magic = staged.magic;
         block_.version = staged.version;
         block_.capacity = staged.capacity;

@@ -126,11 +126,7 @@ bool TimeBaseEstimator::is_significant_change(const DomainCoefficient& candidate
         candidate.lock != published.lock || candidate.domain_class != published.domain_class) {
         return true;
     }
-    const std::uint64_t scale_difference =
-        magnitude(static_cast<std::int64_t>(candidate.scale_fwd_q32) -
-                  static_cast<std::int64_t>(published.scale_fwd_q32));
-    if (scale_difference > 0U &&
-        scale_difference * 1'000'000U > published.scale_fwd_q32) { // > 1 ppm
+    if (detail::scale_moved_ppm(candidate.scale_fwd_q32, published.scale_fwd_q32)) {
         return true;
     }
     // Anchor drift is judged in canonical nanoseconds through the published map.

@@ -76,6 +76,14 @@ public:
     /// @note Design D-D.
     [[nodiscard]] std::int64_t offset_variance_ns2() const noexcept { return p00_ >> 12U; }
 
+    /// @brief Current offset uncertainty (standard deviation) in nanoseconds.
+    ///
+    /// Integer square root of `offset_variance_ns2()`; the publish loop uses it
+    /// to widen the published `utc_unc_ns` in matching units.
+    /// @return `floor(sqrt(offset_variance_ns2()))`, or `0` when uninitialized.
+    /// @note Design D-D.
+    [[nodiscard]] std::int64_t offset_sigma_ns() const noexcept;
+
     /// @brief The active tuning.
     /// @return Borrowed view of the process/measurement noise bound at
     ///         construction.

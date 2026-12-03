@@ -152,4 +152,35 @@ struct int128 {
     return static_cast<std::int64_t>(shifted);
 }
 
+/// @brief Multiply two signed 64-bit values, then shift right.
+///
+/// Both operands are signed; the product sign is the XOR of the operand signs
+/// and the magnitudes are multiplied in 128 bits before the shift. The result
+/// is clamped to the int64 range.
+///
+/// @param lhs Signed multiplicand.
+/// @param rhs Signed multiplier.
+/// @param shift Right shift applied after the product.
+/// @return `(lhs * rhs) >> shift`, clamped to the int64 range.
+[[nodiscard]] inline std::int64_t mul_shift_i64_signed(std::int64_t lhs, std::int64_t rhs,
+                                                       unsigned shift) noexcept {
+    const bool negative = (lhs < 0) != (rhs < 0);
+    const std::uint64_t left =
+        lhs < 0 ? static_cast<std::uint64_t>(-(lhs + 1)) + 1U : static_cast<std::uint64_t>(lhs);
+    const std::uint64_t right =
+        rhs < 0 ? static_cast<std::uint64_t>(-(rhs + 1)) + 1U : static_cast<std::uint64_t>(rhs);
+    const std::uint64_t shifted = shift_right_u128(multiply_u64(left, right), shift);
+    if (negative) {
+        constexpr std::uint64_t limit = 1ULL << 63U;
+        if (shifted >= limit) {
+            return std::numeric_limits<std::int64_t>::min();
+        }
+        return -static_cast<std::int64_t>(shifted);
+    }
+    if (shifted > static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max())) {
+        return std::numeric_limits<std::int64_t>::max();
+    }
+    return static_cast<std::int64_t>(shifted);
+}
+
 } // namespace nexigen::core::detail

@@ -280,7 +280,7 @@ private:
             return false;
         }
     }
-    return true;
+    return have_reference; // no CPU sampled -> do not certify the counter
 }
 
 } // namespace

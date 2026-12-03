@@ -125,12 +125,14 @@ core::Result<TimeBaseSegment> TimeBaseSegment::create(std::string_view name,
     // Force the read bits regardless of the daemon's umask.
     static_cast<void>(::fchmod(fd, 0644));
     if (::ftruncate(fd, static_cast<off_t>(sizeof(TimeBaseBlock))) != 0) {
+        ::shm_unlink(owned_name.c_str()); // drop the segment we created and now own
         ::close(fd);
         return std::unexpected(core::ErrorCode::SystemError);
     }
     void* const mapping =
         ::mmap(nullptr, sizeof(TimeBaseBlock), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
     if (mapping == MAP_FAILED) {
+        ::shm_unlink(owned_name.c_str()); // drop the segment we created and now own
         ::close(fd);
         return std::unexpected(core::ErrorCode::SystemError);
     }

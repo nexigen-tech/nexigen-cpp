@@ -76,4 +76,19 @@ inline constexpr unsigned domain_scale_shift = 32U;
                                                   scale_fwd_q32);
 }
 
+/// @brief Whether a domain scale moved by more than one part per million.
+///
+/// `difference > published / 1e6` is exactly `difference * 1e6 > published`
+/// without the 64-bit overflow the product could suffer for a pathological
+/// scale.
+///
+/// @param candidate Newly sampled Q32 scale.
+/// @param published Last published Q32 scale.
+/// @return `true` when the scales differ by more than 1 ppm of `published`.
+[[nodiscard]] inline bool scale_moved_ppm(std::uint64_t candidate, std::uint64_t published) noexcept {
+    const std::uint64_t difference =
+        candidate > published ? candidate - published : published - candidate;
+    return difference > published / 1'000'000U;
+}
+
 } // namespace nexigen::chrono::detail

@@ -256,6 +256,19 @@ private:
     /// @return Pointer to the stored row, or `nullptr`.
     [[nodiscard]] const DomainCoefficient* last_row(std::uint16_t domain_id) const noexcept;
 
+    /// @brief Append gap, changed, and removed entries to the history.
+    ///
+    /// Runs after the block is published, so the history never carries a
+    /// generation that did not reach shared memory. Reads the previous
+    /// `last_`/`last_publish_ns_`, which the caller updates afterwards.
+    ///
+    /// @param staged Newly published block.
+    /// @param status Aggregate status of this publication.
+    /// @param next_generation Generation the block was published under.
+    /// @param now_ns Hub instant of the publication.
+    void record_history_changes(const TimeBaseBlock& staged, TimeBaseStatus status,
+                                std::uint64_t next_generation, std::uint64_t now_ns) noexcept;
+
     detail::TimeBaseSegment* segment_{nullptr}; ///< Borrowed mapped segment.
     detail::TimeBaseWriter writer_;             ///< Block writer over the mapping.
     TimeBaseDaemonConfig config_{};             ///< Copied configuration.

@@ -38,15 +38,6 @@ void set_uuid(std::array<char, 37>& out, std::string_view uuid) noexcept {
     return std::string_view{uuid.data(), length};
 }
 
-/// @brief Absolute difference of two unsigned scales.
-///
-/// @param lhs First value.
-/// @param rhs Second value.
-/// @return Non-negative difference.
-[[nodiscard]] std::uint64_t scale_difference(std::uint64_t lhs, std::uint64_t rhs) noexcept {
-    return lhs > rhs ? lhs - rhs : rhs - lhs;
-}
-
 /// @brief Copy a device name into a row's fixed-size field.
 ///
 /// @param row Destination row.
@@ -243,10 +234,12 @@ void TimeBasePublisher::feed_system_filters(TimeBaseBlock& staged, std::uint64_t
         }
     }
     if (realtime_filter_.initialized()) {
-        const std::uint64_t variance =
-            static_cast<std::uint64_t>(realtime_filter_.offset_variance_ns2());
-        if (variance > staged.utc_unc_ns * staged.utc_unc_ns) {
-            staged.utc_unc_ns = variance;
+        // Widen the published uncertainty only when the filter's standard
+        // deviation exceeds it; both sides are nanoseconds.
+        const std::uint64_t sigma =
+            static_cast<std::uint64_t>(realtime_filter_.offset_sigma_ns());
+        if (sigma > staged.utc_unc_ns) {
+            staged.utc_unc_ns = sigma;
         }
     }
 }
@@ -353,9 +346,7 @@ bool TimeBasePublisher::row_changed(const DomainCoefficient& candidate,
         candidate.lock != published.lock) {
         return true;
     }
-    const std::uint64_t difference =
-        scale_difference(candidate.scale_fwd_q32, published.scale_fwd_q32);
-    if (difference != 0U && difference * 1'000'000U > published.scale_fwd_q32) { // > 1 ppm
+    if (detail::scale_moved_ppm(candidate.scale_fwd_q32, published.scale_fwd_q32)) {
         return true;
     }
     if (candidate.domain_class == TimeDomainClass::DeviceClock) {
@@ -463,6 +454,27 @@ void TimeBasePublisher::publish(std::uint64_t now_ns) noexcept {
     finalize_publication(staged, status, sampled);
     const std::uint64_t next_generation = generation_ + 2U;
 
+    // Commit the block before recording history, so the append-only history
+    // never carries a generation that did not reach shared memory: a crash
+    // between the two would otherwise leave a future generation that a restart
+    // reuses, producing a duplicate entry.
+    staged.status = status;
+    staged.generation = next_generation;
+    fill_snapshot(staged, now_ns, next_generation, status);
+    writer_.publish(staged, now_ns);
+
+    record_history_changes(staged, status, next_generation, now_ns);
+
+    last_ = staged.rows;
+    last_count_ = staged.domain_count;
+    status_ = status;
+    generation_ = next_generation;
+    last_publish_ns_ = now_ns;
+}
+
+void TimeBasePublisher::record_history_changes(const TimeBaseBlock& staged, TimeBaseStatus status,
+                                               std::uint64_t next_generation,
+                                               std::uint64_t now_ns) noexcept {
     // An interval longer than three publish periods means the daemon was not
     // running; record that explicitly instead of letting the analysis bridge it.
     if (last_publish_ns_ != 0U && now_ns > last_publish_ns_ &&
@@ -514,17 +526,6 @@ void TimeBasePublisher::publish(std::uint64_t now_ns) noexcept {
         set_uuid(entry.boot_uuid, uuid_view(boot_uuid_));
         static_cast<void>(append_history(entry));
     }
-
-    last_ = staged.rows;
-    last_count_ = staged.domain_count;
-    status_ = status;
-    generation_ = next_generation;
-    last_publish_ns_ = now_ns;
-
-    staged.status = status;
-    staged.generation = next_generation;
-    fill_snapshot(staged, now_ns, next_generation, status);
-    writer_.publish(staged, now_ns);
 }
 
 void TimeBasePublisher::mark_lost(std::uint64_t now_ns) noexcept {
@@ -547,6 +548,17 @@ void TimeBasePublisher::mark_lost(std::uint64_t now_ns) noexcept {
     staged.generation = generation_;
     status_ = TimeBaseStatus::Lost;
     writer_.publish(staged, now_ns);
+
+    // Record the clean shutdown as an explicit gap so the history file is
+    // symmetric with the recorder session, which stores gap=1 for a Lost base.
+    TimeBaseHistoryEntry entry{};
+    entry.generation = generation_;
+    entry.status = TimeBaseStatus::Lost;
+    entry.sync_mode = sync_mode_;
+    entry.service_flags = base_flags_;
+    entry.gap = true;
+    set_uuid(entry.boot_uuid, uuid_view(boot_uuid_));
+    static_cast<void>(append_history(entry));
 }
 
 } // namespace nexigen::chrono

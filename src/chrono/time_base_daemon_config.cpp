@@ -43,7 +43,7 @@ bool read_duration(const nlohmann::json& document, const char* key,
 /// @param document Parsed configuration object.
 /// @return `true` when every recognized duration is a non-negative integer.
 [[nodiscard]] bool valid_duration_fields(const nlohmann::json& document) {
-    for (const char* key : {"publish_interval_ns", "fit_window_ns", "holdover_window_ns"}) {
+    for (const char* key : {"publish_interval_ns", "holdover_window_ns"}) {
         const auto it = document.find(key);
         if (it != document.end() && (!it->is_number_integer() || it->get<std::int64_t>() < 0)) {
             return false;
@@ -58,7 +58,6 @@ bool read_duration(const nlohmann::json& document, const char* key,
 /// @return `true` when every duration, threshold, thread spec and domain name is usable.
 [[nodiscard]] bool valid_config(const TimeBaseDaemonConfig& config) {
     if (config.publish_interval <= std::chrono::nanoseconds{0} ||
-        config.fit_window <= std::chrono::nanoseconds{0} ||
         config.holdover_window < std::chrono::nanoseconds{0}) {
         return false;
     }
@@ -115,10 +114,10 @@ void from_json(const nlohmann::json& j, HardwareDomainConfig& out) noexcept {
 
 std::string TimeBaseDaemonConfig::to_string() const {
     return std::format(
-        "TimeBaseDaemonConfig(segment_name={}, publish_interval_ns={}, fit_window_ns={}, "
+        "TimeBaseDaemonConfig(segment_name={}, publish_interval_ns={}, "
         "max_residual_ns={}, publish_tsc={}, sync_mode={}, holdover_window_ns={}, "
         "history_path={}, record_session_path={}, domains={})",
-        segment_name, publish_interval.count(), fit_window.count(), max_residual_ns, publish_tsc,
+        segment_name, publish_interval.count(), max_residual_ns, publish_tsc,
         sync_mode, holdover_window.count(), history_path, record_session_path, domains.size());
 }
 
@@ -130,7 +129,6 @@ void to_json(nlohmann::json& j, const TimeBaseDaemonConfig& config) {
     j = nlohmann::json{
         {"segment_name", config.segment_name},
         {"publish_interval_ns", config.publish_interval.count()},
-        {"fit_window_ns", config.fit_window.count()},
         {"max_residual_ns", config.max_residual_ns},
         {"publish_tsc", config.publish_tsc},
         {"sync_mode", config.sync_mode},
@@ -152,7 +150,6 @@ void from_json(const nlohmann::json& j, TimeBaseDaemonConfig& out) noexcept {
     }
     core::detail::read_string(j, "segment_name", out.segment_name);
     static_cast<void>(read_duration(j, "publish_interval_ns", out.publish_interval));
-    static_cast<void>(read_duration(j, "fit_window_ns", out.fit_window));
     std::uint64_t max_residual = out.max_residual_ns;
     if (core::detail::read_counter(j, "max_residual_ns", max_residual)) {
         out.max_residual_ns = max_residual;
