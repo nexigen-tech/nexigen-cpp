@@ -621,6 +621,7 @@ public:
         }
         if (value == 0.0) {
             zero_count_.fetch_add(1U, std::memory_order_relaxed);
+            zero_generation_.fetch_add(1U, std::memory_order_relaxed);
             return;
         }
         if (value < 0.0) {
@@ -763,16 +764,23 @@ public:
         return record;
     }
 
-    /// @brief Change counter: increments on every folded sample, never resets.
+    /// @brief Change counter: advances on every published-observable mutation.
+    ///
+    /// Combines the folded-sample generations with the cumulative ignored-sample
+    /// counter and the monotonic zero generation, so a rejected sample or a
+    /// recorded zero also registers as a change. Never resets, even though
+    /// `zero_count_` does under `ResetOnRead`.
     ///
     /// @return The storage's aggregate generation (plain cell under
     ///         `SingleThreaded`, summed slot generations plus the fallback under
     ///         `MultiThreaded`).
     [[nodiscard]] std::uint64_t generation() const noexcept {
+        const std::uint64_t diagnostics = ignored_.load(std::memory_order_relaxed) +
+                                          zero_generation_.load(std::memory_order_relaxed);
         if constexpr (Concurrency == ConcurrencyPolicy::SingleThreaded) {
-            return generation_;
+            return generation_ + diagnostics;
         } else {
-            std::uint64_t total = fallback_generation_.load(std::memory_order_relaxed);
+            std::uint64_t total = diagnostics + fallback_generation_.load(std::memory_order_relaxed);
             for (std::size_t i = 0; i < detail::shard_count; ++i) {
                 total += slots_[i].generation.load(std::memory_order_relaxed);
             }
@@ -1071,6 +1079,12 @@ private:
     mutable std::atomic<std::uint64_t> ignored_{0};
     /// @brief Count of accepted samples at exactly zero (both signed zeros).
     mutable std::atomic<std::uint64_t> zero_count_{0};
+    /// @brief Monotonic change counter for accepted zeros.
+    ///
+    /// `zero_count_` is exchanged back to zero under `ResetOnRead`, so it cannot
+    /// feed `generation()` without making it non-monotonic. This counter never
+    /// resets, so a zero recorded after a reset still advances `generation()`.
+    std::atomic<std::uint64_t> zero_generation_{0};
 };
 
 static_assert(sizeof(ExponentialHistogram<ConcurrencyPolicy::MultiThreaded, AccessPolicy::Readable,

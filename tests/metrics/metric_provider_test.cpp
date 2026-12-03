@@ -378,6 +378,166 @@ void test_change_detection() {
         NX_CHECK(sink.last_record_count == 1U); // default still publishes
         NX_CHECK(sink.last_omitted_count == 0U);
     }
+    // 3.1: an exponential histogram that records only zeros between harvests is
+    // published with an updated zero_count (spec "Diagnostic counter changes are
+    // published").
+    {
+        CapturingSink sink;
+        metrics::MetricProviderConfig config{};
+        config.collect_interval = std::chrono::nanoseconds{0};
+        config.publish_unchanged = false;
+        metrics::MetricProvider provider{config, sink};
+        const Result<metrics::Meter*> meter = provider.get_meter("cd", "1.0");
+        NX_CHECK(meter.has_value());
+        if (!meter) {
+            return;
+        }
+        const auto histogram =
+            (*meter)->create_exponential_histogram<ST, Readable, Cumulative>("expo_zeros", 10);
+        NX_CHECK(histogram.has_value());
+        if (histogram) {
+            NX_CHECK(provider.collect_now().has_value());
+            NX_CHECK(sink.last_record_count == 1U); // first publish materializes
+            (*histogram)->record(0.0);
+            NX_CHECK(provider.collect_now().has_value());
+            NX_CHECK(sink.last_record_count == 1U);
+            NX_CHECK(sink.last_omitted_count == 0U);
+            NX_CHECK(sink.last_records[0].histogram.zero_count == 1U);
+        }
+    }
+    // 3.2 (single-threaded): a statistics instrument that records only NaN is
+    // published with the updated ignored counter.
+    {
+        CapturingSink sink;
+        metrics::MetricProviderConfig config{};
+        config.collect_interval = std::chrono::nanoseconds{0};
+        config.publish_unchanged = false;
+        metrics::MetricProvider provider{config, sink};
+        const Result<metrics::Meter*> meter = provider.get_meter("cd", "1.0");
+        NX_CHECK(meter.has_value());
+        if (!meter) {
+            return;
+        }
+        const auto statistics = (*meter)->create_statistics<ST, Readable, Cumulative>("stats_nan");
+        NX_CHECK(statistics.has_value());
+        if (statistics) {
+            NX_CHECK(provider.collect_now().has_value());
+            NX_CHECK(sink.last_record_count == 1U);
+            (*statistics)->record(std::nan(""));
+            NX_CHECK(provider.collect_now().has_value());
+            NX_CHECK(sink.last_record_count == 1U);
+            NX_CHECK(sink.last_omitted_count == 0U);
+            NX_CHECK(sink.last_records[0].statistics.ignored_samples == 1U);
+        }
+    }
+    // 3.2 (multi-threaded dropped sample) lives in its own late suite:
+    // per-kind thread slots are never recycled, so consuming 32 statistics
+    // slots here would starve the later race suites.
+    // 3.3: a ResetOnRead statistics window is omitted when idle after a published
+    // window and published again after recording.
+    {
+        CapturingSink sink;
+        metrics::MetricProviderConfig config{};
+        config.collect_interval = std::chrono::nanoseconds{0};
+        config.publish_unchanged = false;
+        metrics::MetricProvider provider{config, sink};
+        const Result<metrics::Meter*> meter = provider.get_meter("cd", "1.0");
+        NX_CHECK(meter.has_value());
+        if (!meter) {
+            return;
+        }
+        const auto statistics =
+            (*meter)->create_statistics<ST, Readable, ResetOnRead>("stats_window");
+        NX_CHECK(statistics.has_value());
+        if (statistics) {
+            NX_CHECK(provider.collect_now().has_value());
+            NX_CHECK(sink.last_record_count == 1U); // first publish materializes
+            NX_CHECK(provider.collect_now().has_value());
+            NX_CHECK(sink.last_record_count == 0U); // idle -> omitted
+            NX_CHECK(sink.last_omitted_count == 1U);
+            (*statistics)->record(1.0);
+            NX_CHECK(provider.collect_now().has_value());
+            NX_CHECK(sink.last_record_count == 1U); // window published
+            NX_CHECK(provider.collect_now().has_value());
+            NX_CHECK(sink.last_record_count == 0U); // idle after published -> omitted
+            NX_CHECK(sink.last_omitted_count == 1U);
+            (*statistics)->record(2.0);
+            NX_CHECK(provider.collect_now().has_value());
+            NX_CHECK(sink.last_record_count == 1U); // recorded again -> published
+        }
+    }
+    // 3.3 (exponential): zero_count is exchanged back to zero under ResetOnRead,
+    // but the monotonic zero generation still publishes a new zero after the
+    // reset, and an idle window is omitted.
+    {
+        CapturingSink sink;
+        metrics::MetricProviderConfig config{};
+        config.collect_interval = std::chrono::nanoseconds{0};
+        config.publish_unchanged = false;
+        metrics::MetricProvider provider{config, sink};
+        const Result<metrics::Meter*> meter = provider.get_meter("cd", "1.0");
+        NX_CHECK(meter.has_value());
+        if (!meter) {
+            return;
+        }
+        const auto histogram =
+            (*meter)->create_exponential_histogram<ST, Readable, ResetOnRead>("expo_window", 10);
+        NX_CHECK(histogram.has_value());
+        if (histogram) {
+            NX_CHECK(provider.collect_now().has_value());
+            NX_CHECK(sink.last_record_count == 1U);
+            NX_CHECK(provider.collect_now().has_value());
+            NX_CHECK(sink.last_record_count == 0U); // idle -> omitted
+            NX_CHECK(sink.last_omitted_count == 1U);
+            (*histogram)->record(0.0);
+            NX_CHECK(provider.collect_now().has_value());
+            NX_CHECK(sink.last_record_count == 1U);
+            NX_CHECK(sink.last_records[0].histogram.zero_count == 1U);
+            NX_CHECK(provider.collect_now().has_value());
+            NX_CHECK(sink.last_record_count == 0U); // idle after published -> omitted
+            NX_CHECK(sink.last_omitted_count == 1U);
+            (*histogram)->record(0.0); // zero_count was reset, generation must still advance
+            NX_CHECK(provider.collect_now().has_value());
+            NX_CHECK(sink.last_record_count == 1U);
+            NX_CHECK(sink.last_records[0].histogram.zero_count == 1U);
+        }
+    }
+}
+
+// 3.2 (multi-threaded dropped sample): 33 recording threads guarantee at least
+// one lands beyond the 32 exclusive statistics slots, so a dropped sample alone
+// must publish. Registered last in `main()`: per-kind thread slots are never
+// recycled, so this deliberately exhausts the statistics pool only after every
+// slot-sensitive suite has run.
+void test_change_detection_dropped() {
+    CapturingSink sink;
+    metrics::MetricProviderConfig config{};
+    config.collect_interval = std::chrono::nanoseconds{0};
+    config.publish_unchanged = false;
+    metrics::MetricProvider provider{config, sink};
+    const Result<metrics::Meter*> meter = provider.get_meter("cd", "1.0");
+    NX_CHECK(meter.has_value());
+    if (!meter) {
+        return;
+    }
+    const auto statistics = (*meter)->create_statistics<MT, Readable, Cumulative>("stats_dropped");
+    NX_CHECK(statistics.has_value());
+    if (!statistics) {
+        return;
+    }
+    NX_CHECK(provider.collect_now().has_value());
+    NX_CHECK(sink.last_record_count == 1U); // first publish materializes
+    {
+        std::vector<std::jthread> pool;
+        pool.reserve(33);
+        for (int t = 0; t < 33; ++t) {
+            pool.emplace_back([&statistics] { (*statistics)->record(1.0); });
+        }
+    } // joined
+    NX_CHECK(provider.collect_now().has_value());
+    NX_CHECK(sink.last_record_count == 1U); // a dropped sample alone publishes
+    NX_CHECK(sink.last_omitted_count == 0U);
+    NX_CHECK(sink.last_records[0].statistics.dropped_samples >= 1U);
 }
 
 void test_change_detection_delivery_lock() {
@@ -1114,6 +1274,10 @@ void suite_change_detection() {
 
 void suite_change_detection_delivery_lock() {
     run_suite("change_detection_delivery_lock", test_change_detection_delivery_lock);
+}
+
+void suite_change_detection_dropped() {
+    run_suite("change_detection_dropped", test_change_detection_dropped);
 }
 
 void suite_reset_window_race() {

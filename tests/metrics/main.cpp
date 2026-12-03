@@ -19,6 +19,7 @@ void suite_config_validation();
 void suite_delivery_outside_registry_lock();
 void suite_change_detection();
 void suite_change_detection_delivery_lock();
+void suite_change_detection_dropped();
 void suite_counter();
 void suite_gauge();
 void suite_state_gauge();
@@ -104,6 +105,8 @@ int main() {
     suite_explicit_histogram_mt();
     suite_exponential_histogram_mt();
     suite_latency();
+    // Last: deliberately exhausts the statistics thread-slot pool.
+    suite_change_detection_dropped();
     nexigen::tests::detach_test_time_base();
     const int failures = g_failures;
     std::printf("total: %d checks, %d failed\n", g_checks, failures);

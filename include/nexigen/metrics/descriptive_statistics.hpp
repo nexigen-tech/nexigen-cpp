@@ -285,15 +285,23 @@ public:
         return record;
     }
 
-    /// @brief Change counter: increments on every folded sample, never resets.
+    /// @brief Change counter: advances on every published-observable mutation.
+    ///
+    /// Combines the folded-sample generations with the cumulative diagnostic
+    /// counters, so a dropped sample also registers as a change. Never resets.
     ///
     /// @return The storage's aggregate generation (plain cell under
     ///         `SingleThreaded`, summed slot generations under `MultiThreaded`).
     [[nodiscard]] std::uint64_t generation() const noexcept {
+        // Cumulative diagnostics are never reset, so folding them keeps the
+        // aggregate monotonic while making a NaN/negative or dropped sample a
+        // published change (spec "Harvest change-detection publishing").
+        const std::uint64_t diagnostics = ignored_.load(std::memory_order_relaxed) +
+                                          dropped_.load(std::memory_order_relaxed);
         if constexpr (Concurrency == ConcurrencyPolicy::SingleThreaded) {
-            return generation_;
+            return generation_ + diagnostics;
         } else {
-            std::uint64_t total = 0;
+            std::uint64_t total = diagnostics;
             for (std::size_t i = 0; i < detail::shard_count; ++i) {
                 total += slots_[i].generation.load(std::memory_order_relaxed);
             }
