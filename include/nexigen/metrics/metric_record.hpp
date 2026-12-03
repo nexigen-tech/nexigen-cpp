@@ -2,6 +2,7 @@
 // metrics/metric-provider "Record and batch snapshot serialization").
 #pragma once
 
+#include <cstdlib>
 #include <format>
 #include <string>
 #include <string_view>
@@ -11,12 +12,26 @@
 
 #include <nexigen/metrics/histogram_snapshot.hpp>
 #include <nexigen/metrics/metric_identity.hpp>
+#include <nexigen/metrics/metric_value.hpp>
 #include <nexigen/metrics/policy_enums.hpp>
 #include <nexigen/metrics/scalar_value.hpp>
 #include <nexigen/metrics/state_value.hpp>
 #include <nexigen/metrics/statistics_snapshot.hpp>
 
 namespace nexigen::metrics {
+
+namespace detail {
+
+/// @brief Abort the process when a payload accessor sees a mismatched kind.
+///
+/// Unconditional in every build: the accessors are the type-safe entry point,
+/// and reading a non-active union member would otherwise be undefined behavior.
+/// `-fno-exceptions` makes `std::abort` the matching cold-path failure mode.
+[[noreturn]] inline void reject_payload_access() noexcept {
+    std::abort();
+}
+
+} // namespace detail
 
 /// @brief One harvested metric: identity, classification, and payload.
 ///
@@ -42,6 +57,127 @@ struct MetricRecord {
         HistogramSnapshot histogram;   ///< Active for both histogram kinds.
         StateValue state;              ///< Active for `State`.
     };
+
+    /// @brief Access the scalar payload of a counter or gauge record.
+    ///
+    /// @return Scalar payload reference.
+    /// @warning Aborts the process when `kind` is not `Counter` or `Gauge`.
+    /// @note Spec `metrics/snapshot-format`, requirement "MetricRecord exposes
+    ///       type-safe payload accessors".
+    [[nodiscard]] ScalarValue& scalar_value() noexcept {
+        if (kind != MetricKind::Counter && kind != MetricKind::Gauge) {
+            detail::reject_payload_access();
+        }
+        return scalar;
+    }
+
+    /// @brief Const overload of `scalar_value()`.
+    ///
+    /// @return Const scalar payload reference.
+    /// @warning Aborts the process when `kind` is not `Counter` or `Gauge`.
+    /// @note Spec `metrics/snapshot-format`, requirement "MetricRecord exposes
+    ///       type-safe payload accessors".
+    [[nodiscard]] const ScalarValue& scalar_value() const noexcept {
+        if (kind != MetricKind::Counter && kind != MetricKind::Gauge) {
+            detail::reject_payload_access();
+        }
+        return scalar;
+    }
+
+    /// @brief Access the statistics payload of a descriptive-statistics record.
+    ///
+    /// @return Statistics payload reference.
+    /// @warning Aborts the process when `kind` is not `DescriptiveStatistics`.
+    /// @note Spec `metrics/snapshot-format`, requirement "MetricRecord exposes
+    ///       type-safe payload accessors".
+    [[nodiscard]] StatisticsSnapshot& statistics_value() noexcept {
+        if (kind != MetricKind::DescriptiveStatistics) {
+            detail::reject_payload_access();
+        }
+        return statistics;
+    }
+
+    /// @brief Const overload of `statistics_value()`.
+    ///
+    /// @return Const statistics payload reference.
+    /// @warning Aborts the process when `kind` is not `DescriptiveStatistics`.
+    /// @note Spec `metrics/snapshot-format`, requirement "MetricRecord exposes
+    ///       type-safe payload accessors".
+    [[nodiscard]] const StatisticsSnapshot& statistics_value() const noexcept {
+        if (kind != MetricKind::DescriptiveStatistics) {
+            detail::reject_payload_access();
+        }
+        return statistics;
+    }
+
+    /// @brief Access the histogram payload of either histogram record.
+    ///
+    /// @return Histogram payload reference.
+    /// @warning Aborts the process when `kind` is not a histogram kind.
+    /// @note Spec `metrics/snapshot-format`, requirement "MetricRecord exposes
+    ///       type-safe payload accessors".
+    [[nodiscard]] HistogramSnapshot& histogram_value() noexcept {
+        if (kind != MetricKind::ExplicitHistogram && kind != MetricKind::ExponentialHistogram) {
+            detail::reject_payload_access();
+        }
+        return histogram;
+    }
+
+    /// @brief Const overload of `histogram_value()`.
+    ///
+    /// @return Const histogram payload reference.
+    /// @warning Aborts the process when `kind` is not a histogram kind.
+    /// @note Spec `metrics/snapshot-format`, requirement "MetricRecord exposes
+    ///       type-safe payload accessors".
+    [[nodiscard]] const HistogramSnapshot& histogram_value() const noexcept {
+        if (kind != MetricKind::ExplicitHistogram && kind != MetricKind::ExponentialHistogram) {
+            detail::reject_payload_access();
+        }
+        return histogram;
+    }
+
+    /// @brief Access the state payload of a state-gauge record.
+    ///
+    /// @return State payload reference.
+    /// @warning Aborts the process when `kind` is not `State`.
+    /// @note Spec `metrics/snapshot-format`, requirement "MetricRecord exposes
+    ///       type-safe payload accessors".
+    [[nodiscard]] StateValue& state_value() noexcept {
+        if (kind != MetricKind::State) {
+            detail::reject_payload_access();
+        }
+        return state;
+    }
+
+    /// @brief Const overload of `state_value()`.
+    ///
+    /// @return Const state payload reference.
+    /// @warning Aborts the process when `kind` is not `State`.
+    /// @note Spec `metrics/snapshot-format`, requirement "MetricRecord exposes
+    ///       type-safe payload accessors".
+    [[nodiscard]] const StateValue& state_value() const noexcept {
+        if (kind != MetricKind::State) {
+            detail::reject_payload_access();
+        }
+        return state;
+    }
+
+    /// @brief Return the active payload as a uniform `MetricValue`.
+    ///
+    /// @return Value holding the member selected by `kind`.
+    /// @note Spec `metrics/snapshot-format`, requirement "MetricRecord exposes
+    ///       type-safe payload accessors".
+    [[nodiscard]] MetricValue value() const {
+        switch (kind) {
+            case MetricKind::Counter: return MetricValue{scalar.counter};
+            case MetricKind::Gauge:
+                return scalar.is_double ? MetricValue{scalar.gauge_double}
+                                        : MetricValue{scalar.gauge_int};
+            case MetricKind::DescriptiveStatistics: return MetricValue{statistics};
+            case MetricKind::State:                  return MetricValue{state};
+            default:                                 return MetricValue{histogram};
+        }
+    }
 
     /// @brief Render the record as a cold-path diagnostic string.
     ///

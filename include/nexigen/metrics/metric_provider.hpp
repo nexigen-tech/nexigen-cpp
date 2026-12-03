@@ -20,6 +20,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -171,6 +172,20 @@ public:
     /// @note Spec `metrics/metric-provider`, requirement "Provider control
     ///       plane".
     [[nodiscard]] core::Status collect_now() noexcept;
+
+    /// @brief Look up an instrument's current record by metric name.
+    ///
+    /// Walks the occupied registry slots under the registry mutex and harvests
+    /// the first slot whose metric name matches. Cold path only; the snapshot
+    /// consumes a `ResetOnRead` window exactly like `read()` and never
+    /// allocates.
+    ///
+    /// @param name Metric name to match.
+    /// @return The matching instrument's current record, or `std::nullopt` when
+    ///         no occupied instrument has that name.
+    /// @note Spec `metrics/metric-provider`, requirement "Lookup instrument by
+    ///       name".
+    [[nodiscard]] std::optional<MetricRecord> find_metric(std::string_view name) noexcept;
 
     /// @brief Flush the bound sink.
     ///

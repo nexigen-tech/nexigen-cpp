@@ -15,6 +15,7 @@
 #include <format>
 #include <limits>
 #include <string>
+#include <type_traits>
 
 #include <nexigen/chrono/boot_identity.hpp>
 
@@ -345,6 +346,137 @@ void from_json(const nlohmann::json& j, StateValue& out) noexcept {
     const auto* const text = it->get_ptr<const nlohmann::json::string_t*>();
     if (text != nullptr) {
         static_cast<void>(detail::copy_name(out.value, std::string_view(*text)));
+    }
+}
+
+std::string MetricValue::to_string() const {
+    return std::visit(
+        [](const auto& value) -> std::string {
+            using T = std::decay_t<decltype(value)>;
+            if constexpr (std::is_same_v<T, std::uint64_t>) {
+                return "MetricValue(counter=" + std::to_string(value) + ")";
+            } else if constexpr (std::is_same_v<T, std::int64_t>) {
+                return "MetricValue(gauge_int=" + std::to_string(value) + ")";
+            } else if constexpr (std::is_same_v<T, double>) {
+                return "MetricValue(gauge_double=" + std::to_string(value) + ")";
+            } else if constexpr (std::is_same_v<T, StatisticsSnapshot>) {
+                return "MetricValue(statistics=" + value.to_string() + ")";
+            } else if constexpr (std::is_same_v<T, HistogramSnapshot>) {
+                return "MetricValue(histogram=" + value.to_string() + ")";
+            } else {
+                return "MetricValue(state=" + value.to_string() + ")";
+            }
+        },
+        static_cast<const detail::MetricValueVariant&>(*this));
+}
+
+void to_json(nlohmann::json& j, const MetricValue& value) {
+    std::visit(
+        [&j](const auto& item) {
+            using T = std::decay_t<decltype(item)>;
+            if constexpr (std::is_same_v<T, std::uint64_t>) {
+                j = nlohmann::json{{"type", "counter"}, {"value", item}};
+            } else if constexpr (std::is_same_v<T, std::int64_t>) {
+                j = nlohmann::json{{"type", "gauge_int"}, {"value", item}};
+            } else if constexpr (std::is_same_v<T, double>) {
+                j = nlohmann::json{{"type", "gauge_double"}, {"value", item}};
+            } else if constexpr (std::is_same_v<T, StatisticsSnapshot>) {
+                j = nlohmann::json{{"type", "statistics"}, {"value", item}};
+            } else if constexpr (std::is_same_v<T, HistogramSnapshot>) {
+                j = nlohmann::json{{"type", "histogram"}, {"value", item}};
+            } else {
+                j = nlohmann::json{{"type", "state"}, {"value", item}};
+            }
+        },
+        static_cast<const detail::MetricValueVariant&>(value));
+}
+
+namespace {
+
+using MetricValueParser = void (*)(const nlohmann::json&, MetricValue&) noexcept;
+
+void parse_metric_value_counter(const nlohmann::json& value, MetricValue& out) noexcept {
+    std::uint64_t parsed = 0;
+    if (core::detail::to_unsigned(value, parsed)) {
+        out = MetricValue{parsed};
+    }
+}
+
+void parse_metric_value_gauge_int(const nlohmann::json& value, MetricValue& out) noexcept {
+    std::int64_t parsed = 0;
+    if (core::detail::to_signed(value, parsed)) {
+        out = MetricValue{parsed};
+    }
+}
+
+void parse_metric_value_gauge_double(const nlohmann::json& value, MetricValue& out) noexcept {
+    if (value.is_number()) {
+        out = MetricValue{value.get<double>()};
+    }
+}
+
+void parse_metric_value_statistics(const nlohmann::json& value, MetricValue& out) noexcept {
+    if (!value.is_object()) {
+        return;
+    }
+    StatisticsSnapshot parsed{};
+    from_json(value, parsed);
+    out = MetricValue{parsed};
+}
+
+void parse_metric_value_histogram(const nlohmann::json& value, MetricValue& out) noexcept {
+    if (!value.is_object()) {
+        return;
+    }
+    HistogramSnapshot parsed{};
+    from_json(value, parsed);
+    out = MetricValue{parsed};
+}
+
+void parse_metric_value_state(const nlohmann::json& value, MetricValue& out) noexcept {
+    if (!value.is_object()) {
+        return;
+    }
+    StateValue parsed{};
+    from_json(value, parsed);
+    out = MetricValue{parsed};
+}
+
+struct MetricValueTagEntry {
+    std::string_view name;
+    MetricValueParser parse;
+};
+
+constexpr MetricValueTagEntry metric_value_tag_entries[] = {
+    {"counter", &parse_metric_value_counter},
+    {"gauge_int", &parse_metric_value_gauge_int},
+    {"gauge_double", &parse_metric_value_gauge_double},
+    {"statistics", &parse_metric_value_statistics},
+    {"histogram", &parse_metric_value_histogram},
+    {"state", &parse_metric_value_state},
+};
+
+} // namespace
+
+void from_json(const nlohmann::json& j, MetricValue& out) noexcept {
+    if (!j.is_object()) {
+        return;
+    }
+    const auto type_it = j.find("type");
+    const auto value_it = j.find("value");
+    if (type_it == j.end() || !type_it->is_string() || value_it == j.end()) {
+        return;
+    }
+    const auto* const type = type_it->get_ptr<const nlohmann::json::string_t*>();
+    if (type == nullptr) {
+        return;
+    }
+    const std::string_view tag(*type);
+    for (const auto& entry : metric_value_tag_entries) {
+        if (entry.name == tag) {
+            entry.parse(*value_it, out);
+            return;
+        }
     }
 }
 

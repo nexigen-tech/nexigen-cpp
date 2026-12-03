@@ -1229,10 +1229,60 @@ void test_provider_harvester_stale() {
     }
 }
 
+void test_provider_find_metric() {
+    metrics::NullMetricSink sink;
+    metrics::MetricProviderConfig config{};
+    config.collect_interval = std::chrono::nanoseconds{0};
+    metrics::MetricProvider provider{config, sink};
+    const Result<metrics::Meter*> meter = provider.get_meter("lookup", "1.0");
+    NX_CHECK(meter.has_value());
+    if (!meter) {
+        return;
+    }
+    const auto counter = (*meter)->create_counter<ST, Readable, Cumulative>("hits");
+    const auto gauge = (*meter)->create_gauge<double, ST, Readable, Cumulative>("load");
+    const auto state = (*meter)->create_state<ST, Readable, Cumulative>("mode");
+    NX_CHECK(counter.has_value() && gauge.has_value() && state.has_value());
+    if (!counter || !gauge || !state) {
+        return;
+    }
+    (*counter)->add(7);
+    (*gauge)->set(2.5);
+    static_cast<void>((*state)->set("running"));
+
+    const std::optional<metrics::MetricRecord> found_counter = provider.find_metric("hits");
+    NX_CHECK(found_counter.has_value());
+    if (found_counter) {
+        NX_CHECK(found_counter->kind == metrics::MetricKind::Counter);
+        NX_CHECK(metrics::detail::view_name(found_counter->identity.metric_name) == "hits");
+        NX_CHECK(found_counter->scalar_value().counter == 7U);
+        NX_CHECK(std::get<std::uint64_t>(found_counter->value()) == 7U);
+    }
+
+    const std::optional<metrics::MetricRecord> found_gauge = provider.find_metric("load");
+    NX_CHECK(found_gauge.has_value());
+    if (found_gauge) {
+        NX_CHECK(found_gauge->kind == metrics::MetricKind::Gauge);
+        NX_CHECK(found_gauge->scalar_value().is_double);
+        NX_CHECK(found_gauge->scalar_value().gauge_double == 2.5);
+    }
+
+    const std::optional<metrics::MetricRecord> found_state = provider.find_metric("mode");
+    NX_CHECK(found_state.has_value());
+    if (found_state) {
+        NX_CHECK(found_state->kind == metrics::MetricKind::State);
+        NX_CHECK(metrics::detail::view_name(found_state->state_value().value) == "running");
+    }
+
+    NX_CHECK(!provider.find_metric("missing").has_value());
+}
+
 void test_provider_harvester() {
     // 10 ms fixed-rate spacing, worker pinning, and background delivery
     // (task 12.1). Documented tolerance: the fixed-rate loop may drift under
     // CI scheduling, so every observed gap must stay within [2 ms, 50 ms].
+    test_provider_find_metric();
+
     int first_cpu = -1;
     int denied_cpu = -1;
     test_provider_harvester_cpus(first_cpu, denied_cpu);

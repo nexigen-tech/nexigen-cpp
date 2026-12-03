@@ -2,6 +2,9 @@
 
 #include "metrics_test_support.hpp"
 
+#include <csignal>
+#include <sys/wait.h>
+
 namespace {
 
 template <class T>
@@ -391,6 +394,142 @@ void test_sink_kind_matrix() {
     ::unlink(path);
 }
 
+/// @brief Run `call` in a child process and report whether it aborted.
+///
+/// The checked accessors abort on a mismatched kind, which cannot be caught
+/// in-process; rejection is unconditional in every build.
+template <class Fn> bool accessor_aborts(Fn&& call) {
+    const pid_t child = ::fork();
+    if (child == 0) {
+        call();
+        ::_exit(0);
+    }
+    if (child < 0) {
+        return false;
+    }
+    int status = 0;
+    if (::waitpid(child, &status, 0) != child) {
+        return false;
+    }
+    return WIFSIGNALED(status) && WTERMSIG(status) == SIGABRT;
+}
+
+void test_typed_accessors() {
+    metrics::MetricRecord record{};
+    record.kind = metrics::MetricKind::Counter;
+    record.scalar.counter = 11;
+    NX_CHECK(record.scalar_value().counter == 11U);
+    NX_CHECK(std::get<std::uint64_t>(record.value()) == 11U);
+
+    record.kind = metrics::MetricKind::Gauge;
+    record.scalar.gauge_int = -4;
+    record.scalar.is_double = false;
+    NX_CHECK(record.scalar_value().gauge_int == -4);
+    NX_CHECK(std::get<std::int64_t>(record.value()) == -4);
+
+    record.scalar.gauge_double = 2.5;
+    record.scalar.is_double = true;
+    NX_CHECK(record.scalar_value().gauge_double == 2.5);
+    NX_CHECK(std::get<double>(record.value()) == 2.5);
+
+    record.kind = metrics::MetricKind::DescriptiveStatistics;
+    record.statistics.count = 3;
+    record.statistics.mean = 1.5;
+    NX_CHECK(record.statistics_value().count == 3U);
+    NX_CHECK(std::get<metrics::StatisticsSnapshot>(record.value()).mean == 1.5);
+
+    record.kind = metrics::MetricKind::ExplicitHistogram;
+    record.histogram.count = 5;
+    record.histogram.bucket_count = 1;
+    record.histogram.buckets_lower[0] = 1.0;
+    record.histogram.buckets_count[0] = 5;
+    NX_CHECK(record.histogram_value().count == 5U);
+    NX_CHECK(std::get<metrics::HistogramSnapshot>(record.value()).bucket_count == 1U);
+
+    record.kind = metrics::MetricKind::State;
+    std::snprintf(record.state.value, sizeof(record.state.value), "running");
+    NX_CHECK(metrics::detail::view_name(record.state_value().value) == "running");
+    NX_CHECK(metrics::detail::view_name(std::get<metrics::StateValue>(record.value()).value) ==
+             "running");
+    const metrics::MetricRecord& const_record = record;
+    NX_CHECK(metrics::detail::view_name(const_record.state_value().value) == "running");
+
+    metrics::MetricRecord counter_record{};
+    counter_record.kind = metrics::MetricKind::Counter;
+    NX_CHECK(
+        accessor_aborts([&counter_record] { static_cast<void>(counter_record.statistics_value()); }));
+    NX_CHECK(
+        accessor_aborts([&counter_record] { static_cast<void>(counter_record.histogram_value()); }));
+    NX_CHECK(accessor_aborts([&counter_record] { static_cast<void>(counter_record.state_value()); }));
+
+    metrics::MetricRecord statistics_record{};
+    statistics_record.kind = metrics::MetricKind::DescriptiveStatistics;
+    NX_CHECK(
+        accessor_aborts([&statistics_record] { static_cast<void>(statistics_record.scalar_value()); }));
+
+    metrics::MetricRecord histogram_record{};
+    histogram_record.kind = metrics::MetricKind::ExplicitHistogram;
+    NX_CHECK(
+        accessor_aborts([&histogram_record] { static_cast<void>(histogram_record.scalar_value()); }));
+
+    metrics::MetricRecord state_record{};
+    state_record.kind = metrics::MetricKind::State;
+    NX_CHECK(accessor_aborts([&state_record] { static_cast<void>(state_record.scalar_value()); }));
+}
+
+void test_metric_value() {
+    auto round_trip = [](const metrics::MetricValue& value) {
+        const nlohmann::json before = value;
+        metrics::MetricValue after{};
+        metrics::from_json(before, after);
+        NX_CHECK(before == nlohmann::json(after));
+        NX_CHECK(!value.to_string().empty());
+        NX_CHECK(metrics::to_string(value) == value.to_string());
+        NX_CHECK(std::format("{}", value) == value.to_string());
+    };
+
+    const metrics::MetricValue counter{std::uint64_t{9}};
+    NX_CHECK(std::holds_alternative<std::uint64_t>(counter));
+    NX_CHECK(std::get<std::uint64_t>(counter) == 9U);
+    NX_CHECK(counter.to_string().find("counter=9") != std::string::npos);
+    round_trip(counter);
+
+    const metrics::MetricValue gauge_int{std::int64_t{-3}};
+    NX_CHECK(std::get<std::int64_t>(gauge_int) == -3);
+    NX_CHECK(gauge_int.to_string().find("gauge_int=-3") != std::string::npos);
+    round_trip(gauge_int);
+
+    const metrics::MetricValue gauge_double{2.5};
+    NX_CHECK(std::get<double>(gauge_double) == 2.5);
+    NX_CHECK(gauge_double.to_string().find("gauge_double=") != std::string::npos);
+    round_trip(gauge_double);
+
+    metrics::StatisticsSnapshot statistics{};
+    statistics.count = 4;
+    statistics.mean = 1.5;
+    const metrics::MetricValue statistics_value{statistics};
+    NX_CHECK(std::get<metrics::StatisticsSnapshot>(statistics_value).count == 4U);
+    NX_CHECK(statistics_value.to_string().find("statistics=") != std::string::npos);
+    round_trip(statistics_value);
+
+    metrics::HistogramSnapshot histogram{};
+    histogram.count = 6;
+    histogram.bucket_count = 1;
+    histogram.buckets_lower[0] = 1.0;
+    histogram.buckets_count[0] = 6;
+    const metrics::MetricValue histogram_value{histogram};
+    NX_CHECK(std::get<metrics::HistogramSnapshot>(histogram_value).count == 6U);
+    NX_CHECK(histogram_value.to_string().find("histogram=") != std::string::npos);
+    round_trip(histogram_value);
+
+    metrics::StateValue state{};
+    std::snprintf(state.value, sizeof(state.value), "idle");
+    const metrics::MetricValue state_value{state};
+    NX_CHECK(metrics::detail::view_name(std::get<metrics::StateValue>(state_value).value) == "idle");
+    NX_CHECK(state_value.to_string().find("state=") != std::string::npos);
+    round_trip(state_value);
+}
+
 // --- snapshot serialization matrix (change improve-test-coverage):
 // every value type round-trips through to_json/from_json and to_string.
 void test_snapshot_serialization_full() {
@@ -598,6 +737,9 @@ void test_snapshot_serialization_full() {
         NX_CHECK(metrics::to_string(record) == record.to_string());
         NX_CHECK(metrics::to_string(identity) == identity.to_string());
     }
+
+    test_typed_accessors();
+    test_metric_value();
 }
 
 } // namespace

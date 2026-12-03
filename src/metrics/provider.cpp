@@ -418,6 +418,36 @@ core::Status MetricProvider::collect_now() noexcept {
     return status;
 }
 
+std::optional<MetricRecord> MetricProvider::find_metric(std::string_view name) noexcept {
+    std::lock_guard<std::mutex> lock(registry_mutex_);
+    if (block_ == nullptr || !alive_.load(std::memory_order_acquire)) {
+        return std::nullopt;
+    }
+    for (std::uint32_t f = 0; f < occupied_count_; ++f) {
+        const std::uint32_t flat = occupied_[f];
+        std::size_t k = 0;
+        while (k + 1 < kind_count && flat >= pool_base_[k + 1]) {
+            ++k;
+        }
+        SlotMeta& meta = pools_[k].meta[flat - pool_base_[k]];
+        if (meta.harvest == nullptr) {
+            continue;
+        }
+        if (detail::view_name(meta.identity.metric_name) != name) {
+            continue;
+        }
+        MetricRecord record{};
+        record.identity = meta.identity;
+        record.kind = meta.kind;
+        record.concurrency = meta.concurrency;
+        record.access = meta.access;
+        record.reset = meta.reset;
+        meta.harvest(meta.object, record);
+        return record;
+    }
+    return std::nullopt;
+}
+
 core::Status MetricProvider::snapshot_locked(MetricBatchSnapshot& batch) noexcept {
     if (sealed_.load(std::memory_order_acquire)) {
         return std::unexpected(core::ErrorCode::NotInitialized);
