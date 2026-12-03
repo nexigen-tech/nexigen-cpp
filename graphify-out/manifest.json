@@ -1224,9 +1224,9 @@
     "semantic_hash": ""
   },
   "include/nexigen/metrics/descriptive_statistics.hpp": {
-    "mtime": 1796251572.728617,
-    "seen": 1796252643.83026,
-    "ast_hash": "a786bc29acea2fa3536d9273932eddd8",
+    "mtime": 1796253548.0969872,
+    "seen": 1796255452.4175746,
+    "ast_hash": "dc6ff1c8f01f9b519ceecacca91ad324",
     "semantic_hash": ""
   },
   "include/nexigen/metrics/detail/affinity.hpp": {
@@ -1278,15 +1278,15 @@
     "semantic_hash": ""
   },
   "include/nexigen/metrics/explicit_histogram.hpp": {
-    "mtime": 1796251572.728617,
-    "seen": 1796252643.8305366,
-    "ast_hash": "15cb2413ec73738159f12e68ebfbfd7a",
+    "mtime": 1796253550.7979822,
+    "seen": 1796255452.4178584,
+    "ast_hash": "93031bb17279a4216fb7da76d7b2e8a9",
     "semantic_hash": ""
   },
   "include/nexigen/metrics/exponential_histogram.hpp": {
-    "mtime": 1796251572.728617,
-    "seen": 1796252643.830538,
-    "ast_hash": "9ab0fb979898e84c4033124a478e4743",
+    "mtime": 1796253560.3049638,
+    "seen": 1796255452.4178596,
+    "ast_hash": "95a5aed18fdcf660e8aadea0afa09a88",
     "semantic_hash": ""
   },
   "include/nexigen/metrics/gauge.hpp": {
@@ -2976,9 +2976,9 @@
     "semantic_hash": ""
   },
   "tests/metrics/main.cpp": {
-    "mtime": 1796248486.608602,
-    "seen": 1796250456.2081769,
-    "ast_hash": "efbfe08e7f7495c3aca89e04c48ad151",
+    "mtime": 1796253699.1626966,
+    "seen": 1796255452.4289186,
+    "ast_hash": "e49b7078a6a32467918e72910a891e19",
     "semantic_hash": ""
   },
   "tests/metrics/meter_test.cpp": {
@@ -2994,9 +2994,9 @@
     "semantic_hash": ""
   },
   "tests/metrics/metric_provider_test.cpp": {
-    "mtime": 1796248479.6396167,
-    "seen": 1796250456.2082305,
-    "ast_hash": "02b166d2eb7acbd02a312eeb38a6dd1a",
+    "mtime": 1796253699.1626966,
+    "seen": 1796255452.4289756,
+    "ast_hash": "db04137ece6d3efaf9da8bd1aacd3caa",
     "semantic_hash": ""
   },
   "tests/metrics/metrics_test_support.cpp": {
@@ -6786,9 +6786,9 @@
     "semantic_hash": ""
   },
   "openspec/specs/logging/composite-logger/spec.md": {
-    "mtime": 1796065176.748348,
-    "seen": 1796067098.0838273,
-    "ast_hash": "2a96f591c8dfcb4aacd54d898b433e9f",
+    "mtime": 1796253285.5644927,
+    "seen": 1796255452.4578907,
+    "ast_hash": "d6fb79947fab26245c10f3ac355540a4",
     "semantic_hash": ""
   },
   "openspec/specs/logging/console-logger/spec.md": {
@@ -6852,9 +6852,9 @@
     "semantic_hash": ""
   },
   "openspec/specs/logging/null-logger/spec.md": {
-    "mtime": 1792924938.6980464,
-    "seen": 1794351957.9659345,
-    "ast_hash": "a063e1dc11ffb499db8b4c7747bace04",
+    "mtime": 1796253289.511485,
+    "seen": 1796255452.4580996,
+    "ast_hash": "71e28618d9a0e2fddec9aeca3a9c8225",
     "semantic_hash": ""
   },
   "openspec/specs/logging/spam-protection/spec.md": {
@@ -17663,12 +17663,6 @@
     "ast_hash": "165a8b6f2fc4283acd12b3ba0ef8142e",
     "semantic_hash": ""
   },
-  "openspec/changes/complete-composite-diagnostics/.openspec.yaml": {
-    "mtime": 1796252885.752262,
-    "seen": 1796253182.663298,
-    "ast_hash": "1a9fe0e187de49f5daacd00a229e320b",
-    "semantic_hash": ""
-  },
   "openspec/changes/archive/2026-12-03-gate-metrics-generation-counter/design.md": {
     "mtime": 1796251410.6359327,
     "seen": 1796253182.6941135,
@@ -17687,34 +17681,70 @@
     "ast_hash": "8b943872d4d60b5d69212670855c053a",
     "semantic_hash": ""
   },
-  "openspec/changes/complete-composite-diagnostics/design.md": {
+  "openspec/changes/archive/2026-12-03-complete-composite-diagnostics/.openspec.yaml": {
+    "mtime": 1796252885.752262,
+    "seen": 1796255452.423852,
+    "ast_hash": "1a9fe0e187de49f5daacd00a229e320b",
+    "semantic_hash": ""
+  },
+  "openspec/changes/fix-metrics-change-detection-diagnostics/.openspec.yaml": {
+    "mtime": 1796253390.87329,
+    "seen": 1796255452.4239578,
+    "ast_hash": "1a9fe0e187de49f5daacd00a229e320b",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-03-complete-composite-diagnostics/design.md": {
     "mtime": 1796252916.484203,
-    "seen": 1796253182.6942983,
+    "seen": 1796255452.4563122,
     "ast_hash": "407b18ec11558ca1a23e07ac088a87c4",
     "semantic_hash": ""
   },
-  "openspec/changes/complete-composite-diagnostics/proposal.md": {
+  "openspec/changes/archive/2026-12-03-complete-composite-diagnostics/proposal.md": {
     "mtime": 1796252892.8382485,
-    "seen": 1796253182.6943,
+    "seen": 1796255452.4563136,
     "ast_hash": "68d5bee60c2c289d8c6abfb8a400ceb1",
     "semantic_hash": ""
   },
-  "openspec/changes/complete-composite-diagnostics/specs/logging/composite-logger/spec.md": {
+  "openspec/changes/archive/2026-12-03-complete-composite-diagnostics/specs/logging/composite-logger/spec.md": {
     "mtime": 1796252899.5332355,
-    "seen": 1796253182.6943011,
+    "seen": 1796255452.4563143,
     "ast_hash": "1c3243724205df64d783dc1c50b12405",
     "semantic_hash": ""
   },
-  "openspec/changes/complete-composite-diagnostics/specs/logging/null-logger/spec.md": {
+  "openspec/changes/archive/2026-12-03-complete-composite-diagnostics/specs/logging/null-logger/spec.md": {
     "mtime": 1796252903.0432289,
-    "seen": 1796253182.6943033,
+    "seen": 1796255452.4563153,
     "ast_hash": "8bcae51dda6910725724b9cccb1055b9",
     "semantic_hash": ""
   },
-  "openspec/changes/complete-composite-diagnostics/tasks.md": {
+  "openspec/changes/archive/2026-12-03-complete-composite-diagnostics/tasks.md": {
     "mtime": 1796253140.3574748,
-    "seen": 1796253182.6943047,
+    "seen": 1796255452.4563162,
     "ast_hash": "710cd5dc0bd50bea30877ac47249b114",
+    "semantic_hash": ""
+  },
+  "openspec/changes/fix-metrics-change-detection-diagnostics/design.md": {
+    "mtime": 1796253454.338168,
+    "seen": 1796255452.456536,
+    "ast_hash": "97a21e1c96a64e33e840106a2815219d",
+    "semantic_hash": ""
+  },
+  "openspec/changes/fix-metrics-change-detection-diagnostics/proposal.md": {
+    "mtime": 1796253404.2632642,
+    "seen": 1796255452.4565372,
+    "ast_hash": "9c27fa78161d22455117781c63a019b3",
+    "semantic_hash": ""
+  },
+  "openspec/changes/fix-metrics-change-detection-diagnostics/specs/metrics/metric-provider/spec.md": {
+    "mtime": 1796253415.1902432,
+    "seen": 1796255452.4565384,
+    "ast_hash": "0ae5bb43fab6d5938d3a5fe1983b3767",
+    "semantic_hash": ""
+  },
+  "openspec/changes/fix-metrics-change-detection-diagnostics/tasks.md": {
+    "mtime": 1796255410.1344745,
+    "seen": 1796255452.4565394,
+    "ast_hash": "706152ad151e58f26857c0aa158c70a7",
     "semantic_hash": ""
   }
 }
