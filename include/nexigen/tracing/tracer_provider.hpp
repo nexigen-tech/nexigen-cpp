@@ -89,6 +89,12 @@ namespace detail {
 ///       concept".
 using SinkBinding = core::SinkBinding<SpanRecord>;
 
+/// @brief Test-only seam reaching `TracerProvider`'s private liveness flag.
+///
+/// Forward-declared here so `TracerProvider` can befriend it; defined only in
+/// the tracing test TU and never instantiated in production builds.
+struct TracingTestSeam;
+
 } // namespace detail
 
 /// @brief The registry root and the only source of tracers.
@@ -432,16 +438,6 @@ public:
         return worker_.report();
     }
 
-#if defined(NEXIGEN_TRACING_TESTING)
-    /// @brief Test-only seam: simulate a consumer that stopped without sealing.
-    ///
-    /// Keeps the worker joinable so `flush()` reaches its liveness check rather
-    /// than the pre-initialization `NotInitialized` branch.
-    void mark_consumer_stopped_for_test() noexcept {
-        consuming_.store(false, std::memory_order_release);
-    }
-#endif
-
     /// @brief Compile-time shard capacity (`ShardCapacity`).
     ///
     /// @return Records per per-thread shard.
@@ -465,6 +461,9 @@ public:
 private:
     friend class Tracer<ShardCapacity, MaxThreads>;
     friend class ScopedSpan<ShardCapacity, MaxThreads>;
+    // Test-only access to the consumer-liveness flag (defined in the tracing
+    // test TU; never instantiated in production builds).
+    friend struct detail::TracingTestSeam;
 
     /// @brief Provider-owned instrument callbacks; no pointer leaves this component.
     struct CounterBlock {

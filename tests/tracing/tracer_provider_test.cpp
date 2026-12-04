@@ -2,6 +2,23 @@
 
 #include "tracing_test_support.hpp"
 
+namespace nexigen::tracing::detail {
+
+/// @brief Test-only seam reaching `TracerProvider`'s private liveness flag.
+///
+/// A friend of `TracerProvider` (declared in `tracer_provider.hpp`); used only
+/// by `provider_flush_consumer_stopped` to simulate a consumer that died
+/// without sealing. Defined here so the production header stays test-free.
+struct TracingTestSeam {
+    template <std::size_t ShardCapacity, std::size_t MaxThreads>
+    static void simulate_consumer_stopped(
+        TracerProvider<ShardCapacity, MaxThreads>& provider) noexcept {
+        provider.consuming_.store(false, std::memory_order_release);
+    }
+};
+
+} // namespace nexigen::tracing::detail
+
 namespace {
 
 void provider_lifecycle() {
@@ -605,7 +622,7 @@ void provider_flush_consumer_stopped() {
     auto* provider =
         new (static_cast<void*>(storage)) Provider(tracing::TracerProviderConfig{}, sink);
     NX_CHECK(provider->initialize().has_value());
-    provider->mark_consumer_stopped_for_test();
+    tracing::detail::TracingTestSeam::simulate_consumer_stopped(*provider);
 
     const auto reinit = provider->initialize();
     NX_CHECK(!reinit.has_value() && reinit.error() == core::ErrorCode::SystemError);
