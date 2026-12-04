@@ -21,6 +21,7 @@
 #include <nexigen/core/detail/json_field.hpp>
 
 #include <nexigen/tracing/detail/attribute_format.hpp>
+#include <nexigen/tracing/detail/location_intern.hpp>
 #include <nexigen/tracing/span_context.hpp>
 #include <nexigen/tracing/span_record.hpp>
 #include <nexigen/tracing/trace_header.hpp>
@@ -91,6 +92,7 @@ public:
             }
         }
         if (used_ >= slot_count_max) {
+            detail::location_drop_count.fetch_add(1U, std::memory_order_relaxed);
             return nullptr;
         }
         char* const slot = slots_[used_++];

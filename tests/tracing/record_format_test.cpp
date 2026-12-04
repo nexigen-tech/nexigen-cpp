@@ -2,6 +2,8 @@
 
 #include "tracing_test_support.hpp"
 
+#include <nexigen/tracing/detail/location_intern.hpp>
+
 #include <atomic>
 #include <cmath>
 #include <thread>
@@ -318,9 +320,11 @@ void test_location_intern() {
     }
 
     // The fixed-size table reports overflow; a reused destination is cleared
-    // instead of keeping a stale location pointer.
+    // instead of keeping a stale location pointer. The overflow is also counted
+    // so the loss is observable.
     {
         tracing::SpanRecord record{};
+        const std::uint64_t drops_before = tracing::detail::location_drops();
         bool overflowed = false;
         for (int i = 0; i < 200 && !overflowed; ++i) {
             const std::string file = "cap-file-" + std::to_string(i);
@@ -329,6 +333,7 @@ void test_location_intern() {
             overflowed = record.file_name == nullptr || record.function_name == nullptr;
         }
         NX_CHECK(overflowed);
+        NX_CHECK(tracing::detail::location_drops() > drops_before);
 
         record.file_name = "stale";
         record.function_name = "stale";

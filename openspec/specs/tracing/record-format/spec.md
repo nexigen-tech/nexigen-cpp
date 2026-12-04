@@ -50,7 +50,7 @@ Provides the cold-path JSON serialization bodies for all tracing value types: id
 
 ### Requirement: SpanRecord deserialization delegates to substructure helpers
 
-`SpanRecord::from_json` SHALL be composed of helpers that deserialize logical substructures: header fields (`trace_id`, `span_id`, `parent_span_id`, `kind`, `status`, `flags`, `attribute_count`, `thread_id`, `start_ns`, `end_ns`), name, location fields (`file`, `function`, `line`, `column`), and the attribute array. Each helper SHALL ignore missing or wrong-typed fields and SHALL not mutate the destination on malformed input for its own fields. A valid attribute with an empty key SHALL round-trip, and a malformed attribute element SHALL be skipped without mutating the destination.
+`SpanRecord::from_json` SHALL be composed of helpers that deserialize logical substructures: header fields (`trace_id`, `span_id`, `parent_span_id`, `kind`, `status`, `flags`, `attribute_count`, `thread_id`, `start_ns`, `end_ns`), name, location fields (`file`, `function`, `line`, `column`), and the attribute array. Each helper SHALL ignore missing or wrong-typed fields and SHALL not mutate the destination on malformed input for its own fields. A valid attribute with an empty key SHALL round-trip, and a malformed attribute element SHALL be skipped without mutating the destination. A location string that cannot be interned because the intern table is full SHALL be dropped and SHALL be counted through a process-wide diagnostic counter.
 
 #### Scenario: Header helper parses timing fields
 
@@ -61,6 +61,11 @@ Provides the cold-path JSON serialization bodies for all tracing value types: id
 
 - **WHEN** `file` and `function` strings fit the intern table
 - **THEN** stable process-static pointers are stored and remain valid for the process lifetime
+
+#### Scenario: Location intern overflow is counted
+
+- **WHEN** more than the intern table capacity of distinct `file`/`function` strings are deserialized
+- **THEN** the overflowed locations are dropped and the diagnostic drop counter increments
 
 #### Scenario: Attribute array helper respects the maximum
 
