@@ -390,12 +390,28 @@ void test_app_settings_full_coverage() {
         NX_CHECK(
             !tracing::load_tracing_settings(core::SettingsPath{tracing_path}, tracing).has_value());
         NX_CHECK(tracing.diagnostics.size() >= 4U);
+        // The out-of-range max_tracers diagnostic names the unified 1..64 range.
+        bool saw_range = false;
+        for (const auto& diagnostic : tracing.diagnostics) {
+            if (diagnostic.field == "max_tracers") {
+                saw_range = diagnostic.message.find("1..64") != std::string::npos;
+            }
+        }
+        NX_CHECK(saw_range);
     }
     write_text(tracing_path, R"({"max_tracers":0})");
     {
         tracing::Settings tracing{};
         NX_CHECK(
             !tracing::load_tracing_settings(core::SettingsPath{tracing_path}, tracing).has_value());
+        // Zero is out of range too, and reports the same unified message.
+        bool saw_range = false;
+        for (const auto& diagnostic : tracing.diagnostics) {
+            if (diagnostic.field == "max_tracers") {
+                saw_range = diagnostic.message.find("1..64") != std::string::npos;
+            }
+        }
+        NX_CHECK(saw_range);
     }
     write_text(metrics_path, R"({"collect_interval_ns":18446744073709551615})");
     {

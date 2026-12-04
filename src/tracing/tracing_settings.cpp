@@ -69,14 +69,16 @@ void read_worker_thread(const char* key, const nlohmann::json& document,
 
 void read_max_tracers(const char* key, const nlohmann::json& document, core::SettingsSource source,
                       std::vector<core::SettingsDiagnostic>& diagnostics, Settings& out) {
-    std::uint64_t value = out.options.max_tracers;
-    const std::size_t before = diagnostics.size();
-    io::read_uint(document, key, 64ULL, value, diagnostics, source);
-    if (diagnostics.size() == before && value > 0ULL) {
-        out.options.max_tracers = static_cast<std::uint32_t>(value);
-    } else if (diagnostics.size() == before) {
-        add_diagnostic(diagnostics, source, key, "expected 1..64");
+    const auto it = document.find(key);
+    if (it == document.end()) {
+        return;
     }
+    std::uint64_t value = 0;
+    if (!io::unsigned_value(*it, value) || value < 1ULL || value > max_tracers_limit) {
+        add_diagnostic(diagnostics, source, key, "expected an integer in 1..64");
+        return;
+    }
+    out.options.max_tracers = static_cast<std::uint32_t>(value);
 }
 
 void read_max_spans_per_window(const char* key, const nlohmann::json& document,
@@ -192,8 +194,8 @@ void apply_env_mask(const char* env_name, const char* field,
 
 void apply_env_max_tracers(const char* env_name, const char* field,
                            std::vector<core::SettingsDiagnostic>& diagnostics, Settings& out) {
-    io::read_env_range_u32(env_name, field, 1ULL, 64ULL, diagnostics, out.options.max_tracers,
-                           "expected an integer in 1..64");
+    io::read_env_range_u32(env_name, field, 1ULL, max_tracers_limit, diagnostics,
+                           out.options.max_tracers, "expected an integer in 1..64");
 }
 
 void apply_env_max_spans(const char* env_name, const char* field,

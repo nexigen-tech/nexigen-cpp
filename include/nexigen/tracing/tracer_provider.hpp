@@ -708,7 +708,7 @@ private:
     ///        `min(config.max_tracers, tracer_pool_capacity)`.
     ///
     /// The configuration sizes usage, the compile-time constant sizes storage.
-    static constexpr std::size_t tracer_pool_capacity = 64;
+    static constexpr std::size_t tracer_pool_capacity = max_tracers_limit;
     /// @brief One tracer-pool slot: inline scope-name storage plus occupancy.
     struct TracerSlot {
         char name[SpanRecord::name_capacity + 1]{}; ///< inline scope-name storage

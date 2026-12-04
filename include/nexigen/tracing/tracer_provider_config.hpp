@@ -3,6 +3,7 @@
 // tracer_provider.hpp).
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <format>
 #include <string>
@@ -14,6 +15,18 @@
 #include <nexigen/core/worker_tuning.hpp>
 
 namespace nexigen::tracing {
+
+/// @brief Maximum accepted `max_tracers` value: the provider's compile-time
+///        tracer-pool capacity.
+///
+/// The settings loader validates `max_tracers` against this single bound
+/// (`[1, max_tracers_limit]`), and `TracerProvider` sizes its pool storage from
+/// it, so the configured limit can never exceed the physical pool.
+///
+/// @note Spec `tracing/tracing-settings`, requirement "Invalid input degrades
+///       to best effort"; spec `tracing/tracer-provider`, requirement "Provider
+///       and tracer factory hierarchy".
+inline constexpr std::size_t max_tracers_limit = 64;
 
 /// @brief Configuration of `TracerProvider`.
 ///

@@ -17,7 +17,7 @@ The system SHALL support these overrides with strict parsing: `NEXIGEN_TRACING_C
 
 ### Requirement: Invalid input degrades to best effort
 
-The loader SHALL treat malformed JSON, wrong types, invalid ranges, and unparsable values as diagnostics while keeping the last valid or default value. A missing file is not a diagnostic. The loader MUST populate its output and MUST NOT abort, throw, or require the caller to stop provider initialization.
+The loader SHALL treat malformed JSON, wrong types, invalid ranges, and unparsable values as diagnostics while keeping the last valid or default value. A missing file is not a diagnostic. The loader MUST populate its output and MUST NOT abort, throw, or require the caller to stop provider initialization. The `max_tracers` field SHALL be validated against a single named bound (`max_tracers_limit`, the provider's tracer-pool capacity): a value outside `[1, max_tracers_limit]` SHALL be rejected with one diagnostic naming the range.
 
 #### Scenario: Malformed tracing JSON keeps defaults
 
@@ -27,7 +27,12 @@ The loader SHALL treat malformed JSON, wrong types, invalid ranges, and unparsab
 #### Scenario: Out-of-range value is rejected
 
 - **WHEN** a tracing file sets `max_tracers` above the provider's documented limit
-- **THEN** a diagnostic is recorded and the previous/default value is kept
+- **THEN** a diagnostic naming the `1..max_tracers_limit` range is recorded and the previous/default value is kept
+
+#### Scenario: Zero max_tracers is rejected
+
+- **WHEN** a tracing file sets `max_tracers` to 0
+- **THEN** a diagnostic naming the `1..max_tracers_limit` range is recorded and the previous/default value is kept
 
 ### Requirement: Tracing settings carry a sink member
 
