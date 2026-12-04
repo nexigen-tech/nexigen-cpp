@@ -97,6 +97,11 @@ public:
         app_len_ = take;
     }
 
+    /// @brief Close the active file on scope exit (RAII).
+    ///
+    /// Equivalent to `stop()`: rotation/rate-limit counters stay in the object.
+    ~JsonFileTraceSink() { stop(); }
+
     /// @brief Copy construction is deleted: the sink owns a descriptor.
     JsonFileTraceSink(const JsonFileTraceSink&) = delete;
     /// @brief Copy assignment is deleted: the sink owns a descriptor.

@@ -670,6 +670,8 @@ void test_provider_quiesce() {
     NX_CHECK(!late.has_value() && late.error() == core::ErrorCode::NotInitialized);
     const auto late_flush = provider->flush();
     NX_CHECK(!late_flush.has_value() && late_flush.error() == core::ErrorCode::NotInitialized);
+    const auto late_init = provider->initialize();
+    NX_CHECK(!late_init.has_value() && late_init.error() == core::ErrorCode::NotInitialized);
 
     // A span started on an existing handle after quiescence is inactive.
     auto inactive = (*tracer)->start_span("late-span", tracing::SpanKind::Internal);

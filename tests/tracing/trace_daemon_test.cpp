@@ -19,6 +19,7 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include <cerrno>
@@ -277,6 +278,24 @@ void test_ring() {
     ring.push(make_frame(9U, 9000U, "after_clear"));
     NX_CHECK(ring.count() == 1U);
     NX_CHECK(ring.at(0U).sequence == 9U);
+
+    // Move leaves the source empty and safe to reuse; a moved-from ring must
+    // never retain capacity with a null slot buffer.
+    tdetail::SpanRing source{2U};
+    source.push(make_frame(11U, 11'000U, "source"));
+    tdetail::SpanRing moved{std::move(source)};
+    NX_CHECK(source.capacity() == 0U);
+    NX_CHECK(source.empty());
+    source.push(make_frame(12U, 12'000U, "moved-from")); // no-op, not null deref
+    NX_CHECK(source.empty());
+    NX_CHECK(moved.count() == 1U);
+    NX_CHECK(moved.at(0U).sequence == 11U);
+
+    tdetail::SpanRing target{1U};
+    target = std::move(moved);
+    NX_CHECK(moved.capacity() == 0U);
+    NX_CHECK(target.count() == 1U);
+    NX_CHECK(target.at(0U).sequence == 11U);
 
     // Per-push allocation freedom: the ring's storage exists before this window.
     const std::size_t before = arena_used();

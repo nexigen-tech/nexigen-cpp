@@ -1,4 +1,5 @@
 // nexigen::tracing — provider-owned meter counters.
+#include <atomic>
 #include <cstdint>
 #include <cstdio>
 #include <string_view>
@@ -71,4 +72,30 @@ void test_provider_counters() {
     other.join();
     NX_CHECK(slot_meter.slot_exhausted.value == 1U);
     static_cast<void>(held);
+
+    // Control-plane writes are independent: concurrent enable/sampling changes
+    // must not lose each other's bit (CAS loop, not load-modify-store). Four
+    // rounds make the stress regression catch a lost update reliably.
+    for (int round = 0; round < 4; ++round) {
+        provider.set_enabled(true);
+        provider.set_sampling(nexigen::tracing::SamplingDecision::RecordAndSample);
+        std::atomic<bool> go{false};
+        std::thread disable([&provider, &go] {
+            while (!go.load(std::memory_order_acquire)) {}
+            for (int i = 0; i < 50'000; ++i) {
+                provider.set_enabled(false);
+            }
+        });
+        std::thread drop([&provider, &go] {
+            while (!go.load(std::memory_order_acquire)) {}
+            for (int i = 0; i < 50'000; ++i) {
+                provider.set_sampling(nexigen::tracing::SamplingDecision::Drop);
+            }
+        });
+        go.store(true, std::memory_order_release);
+        disable.join();
+        drop.join();
+        NX_CHECK(!provider.is_enabled());
+        NX_CHECK(provider.sampling() == nexigen::tracing::SamplingDecision::Drop);
+    }
 }

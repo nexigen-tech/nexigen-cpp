@@ -28,6 +28,7 @@
 #include <system_error>
 
 #include <charconv>
+#include <cmath>
 
 namespace nexigen::core {
 
@@ -97,10 +98,17 @@ public:
 
     /// @brief Append a `double` in `std::to_chars` shortest form.
     ///
+    /// Non-finite values (`NaN`, `±Infinity`) cannot be represented in JSON,
+    /// so they append the literal `null` (the same choice nlohmann::json makes
+    /// when it serializes a non-finite number).
+    ///
     /// @param value Number to render.
     /// @return `true` when the digits fit; `false` on conversion failure or
     ///         overflow.
     bool append_double(double value) noexcept {
+        if (!std::isfinite(value)) {
+            return append_sv("null");
+        }
         char digits[40];
         const auto result = std::to_chars(digits, digits + sizeof(digits), value);
         if (result.ec != std::errc{}) {

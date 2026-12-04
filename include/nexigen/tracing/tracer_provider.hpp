@@ -263,10 +263,13 @@ public:
     /// @note Spec `tracing/tracer-provider`, requirement "Dynamic runtime
     ///       control".
     void set_enabled(bool enabled) noexcept {
-        const std::uint8_t current = control_.state.load(std::memory_order_relaxed);
-        const std::uint8_t composed =
-            static_cast<std::uint8_t>((current & 0xFEU) | (enabled ? 0x1U : 0x0U));
-        control_.state.store(composed, std::memory_order_relaxed);
+        std::uint8_t current = control_.state.load(std::memory_order_relaxed);
+        std::uint8_t desired = 0U;
+        do {
+            desired = static_cast<std::uint8_t>((current & control_enabled_clear_mask) |
+                                                (enabled ? control_enabled_bit : 0x0U));
+        } while (!control_.state.compare_exchange_weak(current, desired, std::memory_order_relaxed,
+                                                       std::memory_order_relaxed));
     }
     /// @brief Whether recording is currently enabled (relaxed snapshot).
     ///
@@ -285,10 +288,16 @@ public:
     /// @note Spec `tracing/tracer-provider`, requirement "Dynamic runtime
     ///       control".
     void set_sampling(SamplingDecision decision) noexcept {
-        const std::uint8_t current = control_.state.load(std::memory_order_relaxed);
-        const unsigned sampled = static_cast<unsigned>(decision) << 1U;
-        const std::uint8_t composed = static_cast<std::uint8_t>((current & 0xF9U) | sampled);
-        control_.state.store(composed, std::memory_order_relaxed);
+        const unsigned sampled = static_cast<unsigned>(decision) << control_sampling_shift;
+        const std::uint8_t sampled_bits =
+            static_cast<std::uint8_t>(sampled & control_sampling_mask);
+        std::uint8_t current = control_.state.load(std::memory_order_relaxed);
+        std::uint8_t desired = 0U;
+        do {
+            desired =
+                static_cast<std::uint8_t>((current & control_sampling_clear_mask) | sampled_bits);
+        } while (!control_.state.compare_exchange_weak(current, desired, std::memory_order_relaxed,
+                                                       std::memory_order_relaxed));
     }
     /// @brief The sampling decision currently configured (relaxed snapshot).
     ///
@@ -503,8 +512,16 @@ private:
     /// @brief Byte layout of `control_.state`: bit0 enabled, bits 1-2 the
     ///        `SamplingDecision`, the rest reserved (D9).
     static constexpr std::uint8_t control_enabled_bit = 0x1U;
+    /// @brief Mask of the enable bit (all other bits preserved).
+    static constexpr std::uint8_t control_enabled_clear_mask =
+        static_cast<std::uint8_t>(~control_enabled_bit);
     /// @brief Shift of the sampling decision inside `control_.state`.
     static constexpr std::uint8_t control_sampling_shift = 1U;
+    /// @brief Mask of the two sampling-decision bits.
+    static constexpr std::uint8_t control_sampling_mask = 0x6U;
+    /// @brief Mask clearing the two sampling-decision bits.
+    static constexpr std::uint8_t control_sampling_clear_mask =
+        static_cast<std::uint8_t>(~control_sampling_mask);
 
     /// @brief Claim (or recall) this thread's shard slot.
     ///
@@ -783,6 +800,9 @@ TracerProvider<ShardCapacity, MaxThreads>::TracerProvider(
 
 template <std::size_t ShardCapacity, std::size_t MaxThreads>
 core::Status TracerProvider<ShardCapacity, MaxThreads>::initialize() noexcept {
+    if (sealed_.load(std::memory_order_acquire) || !alive_.load(std::memory_order_acquire)) {
+        return std::unexpected(core::ErrorCode::NotInitialized);
+    }
     if (worker_.joinable()) {
         return {}; // idempotent: already initialized
     }

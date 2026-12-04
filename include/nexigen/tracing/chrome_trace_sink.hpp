@@ -67,6 +67,11 @@ public:
     ///       Perfetto-compatible output".
     explicit ChromeTraceSink(const ChromeTraceSinkConfig& config) noexcept : config_(config) {}
 
+    /// @brief Close the descriptor on scope exit (RAII).
+    ///
+    /// Equivalent to `stop()`: writes the footer when the sink is still open.
+    ~ChromeTraceSink() { stop(); }
+
     /// @brief Copy construction is deleted: the sink owns a descriptor.
     ChromeTraceSink(const ChromeTraceSink&) = delete;
     /// @brief Copy assignment is deleted: the sink owns a descriptor.
@@ -93,11 +98,16 @@ public:
     ///
     /// @return Success once the header is written; `SystemError` when the path
     ///         cannot be opened or the header write fails. An unopenable path
-    ///         leaves no partial file content.
+    ///         leaves no partial file content, and a failed header write closes
+    ///         the descriptor.
     /// @note Spec `tracing/trace-sinks`, requirement "ChromeTraceSink
     ///       Perfetto-compatible output".
     [[nodiscard]] core::Status start() noexcept {
         pid_ = static_cast<std::uint64_t>(::getpid());
+        if (fd_ >= 0) {
+            static_cast<void>(::close(fd_)); // restart: never leak the old trace
+            fd_ = -1;
+        }
         // Truncating open (append=false shares the policy with O_TRUNC).
         fd_ = core::sink_io::open_output(config_.path, /*append=*/false);
         if (fd_ < 0) {
@@ -107,6 +117,8 @@ public:
         base_ns_ = 0;
         first_event_ = true;
         if (!write_bytes("{\"traceEvents\":[")) {
+            static_cast<void>(::close(fd_));
+            fd_ = -1;
             return std::unexpected(core::ErrorCode::SystemError);
         }
         return {};
@@ -147,7 +159,6 @@ public:
         if (!first_event_) {
             static_cast<void>(writer.append_char(','));
         }
-        first_event_ = false;
         static_cast<void>(writer.append_sv("\n{\"name\":\""));
         static_cast<void>(writer.append_escaped(record.name_view()));
         static_cast<void>(writer.append_sv("\",\"cat\":\""));
@@ -200,6 +211,7 @@ public:
         if (!write_bytes(static_cast<const char*>(scratch_), writer.size())) {
             return std::unexpected(core::ErrorCode::SystemError);
         }
+        first_event_ = false;
         return {};
     }
 

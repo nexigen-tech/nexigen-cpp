@@ -2,6 +2,7 @@
 
 #include "metrics_test_support.hpp"
 
+#include <cmath>
 #include <csignal>
 #include <sys/wait.h>
 
@@ -240,6 +241,17 @@ void test_writer_bounds_full() {
     metrics::detail::FixedWriter escaped{tiny, sizeof tiny};
     NX_CHECK(!escaped.append_escaped("\x01")); // escape expansion overflows
     NX_CHECK(!escaped.ok());
+
+    // Shared writer contract: non-finite doubles serialize as JSON null, never
+    // as the invalid nan/inf literals.
+    char nonfinite[8]{};
+    metrics::detail::FixedWriter nan_writer{nonfinite, sizeof nonfinite};
+    NX_CHECK(nan_writer.append_double(std::numeric_limits<double>::quiet_NaN()));
+    NX_CHECK(std::string_view(nonfinite) == "null");
+    char infinity[8]{};
+    metrics::detail::FixedWriter inf_writer{infinity, sizeof infinity};
+    NX_CHECK(inf_writer.append_double(std::numeric_limits<double>::infinity()));
+    NX_CHECK(std::string_view(infinity) == "null");
 }
 
 void test_sink_kind_matrix() {

@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <utility>
 
 #include <nexigen/tracing/span_frame.hpp>
 
@@ -49,9 +50,35 @@ public:
     /// @brief Copy assignment is deleted: the ring owns unique storage.
     SpanRing& operator=(const SpanRing&) = delete;
     /// @brief Move construction transfers the slot buffer and counters.
-    SpanRing(SpanRing&&) noexcept = default;
+    ///
+    /// The source is left empty (`capacity() == 0`) and safe to reuse; a
+    /// moved-from ring therefore never keeps a non-zero capacity with a null
+    /// slot pointer.
+    SpanRing(SpanRing&& other) noexcept
+        : slots_(std::move(other.slots_)), capacity_(other.capacity_), head_(other.head_),
+          count_(other.count_), overwritten_(other.overwritten_) {
+        other.capacity_ = 0U;
+        other.head_ = 0U;
+        other.count_ = 0U;
+        other.overwritten_ = 0U;
+    }
     /// @brief Move assignment transfers the slot buffer and counters.
-    SpanRing& operator=(SpanRing&&) noexcept = default;
+    ///
+    /// The source is left empty (`capacity() == 0`) and safe to reuse.
+    SpanRing& operator=(SpanRing&& other) noexcept {
+        if (this != &other) {
+            slots_ = std::move(other.slots_);
+            capacity_ = other.capacity_;
+            head_ = other.head_;
+            count_ = other.count_;
+            overwritten_ = other.overwritten_;
+            other.capacity_ = 0U;
+            other.head_ = 0U;
+            other.count_ = 0U;
+            other.overwritten_ = 0U;
+        }
+        return *this;
+    }
 
     /// @brief Configured slot count.
     ///
@@ -79,7 +106,7 @@ public:
     /// @note Spec `tracing/trace-daemon`, requirement "The ring overwrites the
     ///       oldest frames". Allocates nothing.
     void push(const SpanFrame& frame) noexcept {
-        if (capacity_ == 0U) {
+        if (capacity_ == 0U || !slots_) {
             return;
         }
         slots_[head_] = frame;

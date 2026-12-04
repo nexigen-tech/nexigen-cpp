@@ -2,6 +2,8 @@
 
 #include "tracing_test_support.hpp"
 
+#include <cmath>
+
 namespace {
 
 // --- extended trace writer/sink coverage (change improve-test-coverage):
@@ -33,6 +35,21 @@ void test_trace_writer_bounds_full() {
     tracing::detail::FixedWriter escaped{tiny, sizeof tiny};
     NX_CHECK(!escaped.append_escaped("\x01"));
     NX_CHECK(!escaped.ok());
+
+    // Non-finite doubles have no JSON literal: they render as null exactly
+    // like nlohmann::json, so a JSONL/Chrome line stays parseable.
+    char nonfinite[8]{};
+    tracing::detail::FixedWriter nan_writer{nonfinite, sizeof nonfinite};
+    NX_CHECK(nan_writer.append_double(std::numeric_limits<double>::quiet_NaN()));
+    NX_CHECK(std::string_view(nonfinite) == "null");
+    char infinity[8]{};
+    tracing::detail::FixedWriter inf_writer{infinity, sizeof infinity};
+    NX_CHECK(inf_writer.append_double(std::numeric_limits<double>::infinity()));
+    NX_CHECK(std::string_view(infinity) == "null");
+    char negative_infinity[8]{};
+    tracing::detail::FixedWriter neg_inf_writer{negative_infinity, sizeof negative_infinity};
+    NX_CHECK(neg_inf_writer.append_double(-std::numeric_limits<double>::infinity()));
+    NX_CHECK(std::string_view(negative_infinity) == "null");
 }
 
 void test_trace_writer_escape_matrix() {
@@ -214,8 +231,8 @@ void test_record_serialization_full() {
         tracing::to_json(json, crafted_record(1'000'000'000ULL, "max-attributes"));
         nlohmann::json attributes = nlohmann::json::array();
         for (int i = 0; i < 6; ++i) {
-            attributes.push_back(nlohmann::json{
-                {"key", "k" + std::to_string(i)}, {"type", "Int64"}, {"value", i}});
+            attributes.push_back(
+                nlohmann::json{{"key", "k" + std::to_string(i)}, {"type", "Int64"}, {"value", i}});
         }
         json["attributes"] = attributes;
         tracing::SpanRecord back{};

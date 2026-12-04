@@ -1,7 +1,10 @@
 // Split from tracing_test.cpp: nexigen::tracing sinks.
 
 #include "tracing_test_support.hpp"
+#include <cmath>
+#include <cstdio>
 #include <filesystem>
+#include <limits>
 #include <utility>
 #include "../support/test_time_base.hpp"
 
@@ -14,6 +17,20 @@ static_assert(tracing::concepts::TraceSink<tracing::NullTraceSink>);
 static_assert(tracing::concepts::TraceSink<tracing::CompositeTraceSink<>>);
 static_assert(tracing::concepts::TraceSink<
               tracing::CompositeTraceSink<tracing::ConsoleTraceSink, tracing::NullTraceSink>>);
+
+/// Count this process's open descriptors; the directory iterator's own fd is
+/// included in both samples, so before/after comparisons cancel it out.
+std::size_t open_fd_count() {
+    std::error_code error;
+    std::size_t count = 0U;
+    std::filesystem::directory_iterator it("/proc/self/fd", error);
+    const std::filesystem::directory_iterator end;
+    while (!error && it != end) {
+        ++count;
+        it.increment(error);
+    }
+    return count;
+}
 
 // Compile-failure proof for task 7.4 (spec composite "Members are reachable
 // by index and type" — out-of-range/absent access fails compilation) and
@@ -210,6 +227,10 @@ template <typename HourMidUtc, typename MonoForUtc>
 void test_sinks_jsonl_open_failure(const HourMidUtc& hour_mid_utc, const MonoForUtc& mono_for_utc);
 void test_sinks_config_diagnostics();
 void test_sinks_chrome();
+void test_sinks_chrome_overflow();
+void test_sinks_fd_raii();
+template <typename HourMidUtc, typename MonoForUtc>
+void test_sinks_nonfinite_double(const HourMidUtc& hour_mid_utc, const MonoForUtc& mono_for_utc);
 template <typename HourMidUtc, typename MonoForUtc>
 void test_sinks_composite(const HourMidUtc& hour_mid_utc, const MonoForUtc& mono_for_utc);
 
@@ -255,6 +276,12 @@ void test_sinks() {
     test_sinks_config_diagnostics();
 
     test_sinks_chrome();
+
+    test_sinks_chrome_overflow();
+
+    test_sinks_fd_raii();
+
+    test_sinks_nonfinite_double(hour_mid_utc, mono_for_utc);
 
     test_sinks_composite(hour_mid_utc, mono_for_utc);
 }
@@ -741,6 +768,111 @@ void test_sinks_chrome() {
         const core::Status bad_start = bad_sink.start();
         NX_CHECK(!bad_start.has_value());
         NX_CHECK(bad_start.error() == core::ErrorCode::SystemError);
+    }
+}
+
+void test_sinks_chrome_overflow() {
+    // Regression: an event whose scratch overflows before the first successful
+    // write must not leave a leading comma in the next event (invalid JSON).
+    const std::string path = std::string(sink_tmp_dir) + "/chrome-overflow.json";
+    static_cast<void>(::unlink(path.c_str()));
+    tracing::ChromeTraceSinkConfig config{};
+    config.path = path;
+    tracing::ChromeTraceSink sink{config};
+    NX_CHECK(sink.start().has_value());
+
+    static char huge[9000];
+    for (char& byte : huge) {
+        byte = 'x';
+    }
+    tracing::SpanRecord big{};
+    std::snprintf(big.name, sizeof(big.name), "big");
+    big.attribute_count = 1;
+    NX_CHECK(big.attributes[0].store("payload", std::string_view(huge, sizeof huge)));
+    const core::Status overflow = sink.on_event(big);
+    NX_CHECK(!overflow.has_value() && overflow.error() == core::ErrorCode::BufferFull);
+
+    tracing::SpanRecord small{};
+    std::snprintf(small.name, sizeof(small.name), "small");
+    NX_CHECK(sink.on_event(small).has_value());
+    sink.stop();
+
+    const std::string content = read_file(path.c_str());
+    const nlohmann::json trace = nlohmann::json::parse(content);
+    NX_CHECK(trace.at("traceEvents").is_array());
+    NX_CHECK(trace.at("traceEvents").size() == 1U);
+    NX_CHECK(trace.at("traceEvents")[0].at("name").get<std::string>() == "small");
+}
+
+void test_sinks_fd_raii() {
+    // File sinks own their descriptors: destruction and a repeated start must
+    // close/swap them instead of leaking.
+    const std::string chrome_path = std::string(sink_tmp_dir) + "/chrome-raii.json";
+    const std::string jsonl_path = std::string(sink_tmp_dir) + "/jsonl-raii.jsonl";
+    static_cast<void>(::unlink(chrome_path.c_str()));
+    static_cast<void>(::unlink(jsonl_path.c_str()));
+
+    const std::size_t before = open_fd_count();
+    {
+        tracing::ChromeTraceSinkConfig config{};
+        config.path = chrome_path;
+        for (int i = 0; i < 8; ++i) {
+            tracing::ChromeTraceSink sink{config};
+            NX_CHECK(sink.start().has_value());
+        } // destructor closes each descriptor
+        tracing::ChromeTraceSink sink{config};
+        NX_CHECK(sink.start().has_value());
+        NX_CHECK(sink.start().has_value()); // restart swaps, never leaks
+        sink.stop();
+    }
+    {
+        tracing::JsonFileTraceSinkConfig config{};
+        config.path = jsonl_path;
+        for (int i = 0; i < 8; ++i) {
+            tracing::JsonFileTraceSink sink{config};
+            NX_CHECK(sink.start().has_value());
+        } // destructor closes each descriptor
+    }
+    NX_CHECK(open_fd_count() == before);
+}
+
+template <typename HourMidUtc, typename MonoForUtc>
+void test_sinks_nonfinite_double(const HourMidUtc& hour_mid_utc, const MonoForUtc& mono_for_utc) {
+    // Non-finite doubles serialize as JSON null (never as nan/inf literals) in
+    // both line-oriented formats.
+    const std::uint64_t start = mono_for_utc(hour_mid_utc(0));
+    const auto make_nonfinite = [&](const char* name) {
+        tracing::SpanRecord record = crafted_record(start, name);
+        record.attribute_count = 1;
+        static_cast<void>(
+            record.attributes[0].store("value", std::numeric_limits<double>::quiet_NaN()));
+        return record;
+    };
+
+    {
+        const std::string path = std::string(sink_tmp_dir) + "/jsonl-nonfinite.jsonl";
+        static_cast<void>(::unlink(path.c_str()));
+        tracing::JsonFileTraceSinkConfig config{};
+        config.path = path;
+        tracing::JsonFileTraceSink sink{config};
+        NX_CHECK(sink.start().has_value());
+        NX_CHECK(sink.on_event(make_nonfinite("jsonl-nonfinite")).has_value());
+        sink.stop();
+        const nlohmann::json parsed = nlohmann::json::parse(read_file(path.c_str()));
+        NX_CHECK(parsed.at("attributes").at(0).at("value").is_null());
+    }
+
+    {
+        const std::string path = std::string(sink_tmp_dir) + "/chrome-nonfinite.json";
+        static_cast<void>(::unlink(path.c_str()));
+        tracing::ChromeTraceSinkConfig config{};
+        config.path = path;
+        tracing::ChromeTraceSink sink{config};
+        NX_CHECK(sink.start().has_value());
+        NX_CHECK(sink.on_event(make_nonfinite("chrome-nonfinite")).has_value());
+        sink.stop();
+        const nlohmann::json parsed = nlohmann::json::parse(read_file(path.c_str()));
+        NX_CHECK(parsed.at("traceEvents").at(0).at("args").at("value").is_null());
     }
 }
 
