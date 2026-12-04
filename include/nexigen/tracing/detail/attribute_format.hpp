@@ -1,10 +1,29 @@
-// nexigen::tracing — shared cold-path rendering of one span attribute's value.
+// nexigen::tracing — shared cold-path helpers for span attribute serialization.
 #pragma once
+
+#include <atomic>
+#include <cstdint>
 
 #include <nexigen/tracing/detail/json_writer.hpp>
 #include <nexigen/tracing/span_record.hpp>
 
 namespace nexigen::tracing::detail {
+
+/// @brief Process-wide count of over-capacity string attributes dropped by
+///        deserialization.
+///
+/// `parse_attribute_value` rejects a `String` value longer than the 23-byte
+/// inline capacity (a producer-owned zero-copy view cannot be rebound), and
+/// increments this counter so the loss is observable. Relaxed only: it is a
+/// diagnostic lifetime total, read by tests and tooling, never on a hot path.
+inline std::atomic<std::uint64_t> attribute_string_drop_count{0};
+
+/// @brief Current over-capacity string-attribute drop count.
+///
+/// @return The process-wide total, read with relaxed ordering.
+[[nodiscard]] inline std::uint64_t attribute_string_drops() noexcept {
+    return attribute_string_drop_count.load(std::memory_order_relaxed);
+}
 
 /// @brief Append the JSON representation of a `SpanAttribute`'s active value arm.
 ///

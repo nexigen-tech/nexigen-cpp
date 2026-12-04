@@ -163,8 +163,10 @@ void test_record_serialization_full() {
         NX_CHECK(attribute.store("long", std::string_view{"long-enough-string-value"}));
         tracing::to_json(json, attribute);
         tracing::SpanAttribute long_back{};
+        const std::uint64_t drops_before = tracing::detail::attribute_string_drops();
         tracing::from_json(json, long_back);
         NX_CHECK(long_back.type != tracing::SpanAttributeType::String);
+        NX_CHECK(tracing::detail::attribute_string_drops() == drops_before + 1U);
     }
     {
         tracing::SpanRecord record = crafted_record(1'000'000'000ULL, "serialize");

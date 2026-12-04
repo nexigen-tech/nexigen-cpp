@@ -20,6 +20,7 @@
 #include <nlohmann/json.hpp>
 #include <nexigen/core/detail/json_field.hpp>
 
+#include <nexigen/tracing/detail/attribute_format.hpp>
 #include <nexigen/tracing/span_context.hpp>
 #include <nexigen/tracing/span_record.hpp>
 #include <nexigen/tracing/trace_header.hpp>
@@ -114,7 +115,25 @@ LocationIntern& location_intern() noexcept {
     return table;
 }
 
-/// Reads an unsigned JSON number into `out` when present and valid.
+/// Shared JSON writer for `TraceId`/`SpanId`: 16-char padded lowercase hex.
+void to_json_hex_id(nlohmann::json& j, std::uint64_t value) {
+    char hex[16];
+    format_hex16(value, hex);
+    j = std::string(hex, 16U);
+}
+
+/// Shared JSON reader for `TraceId`/`SpanId`: 1..16 any-case hex digits.
+template <class Id>
+void from_json_hex_id(const nlohmann::json& j, Id& out) noexcept {
+    const auto* const text = j.get_ptr<const nlohmann::json::string_t*>();
+    if (text == nullptr) {
+        return; // non-string input: value untouched (no abort under -fno-exceptions)
+    }
+    std::uint64_t value = 0;
+    if (parse_hex16(std::string_view(*text), value)) {
+        out = Id{value};
+    }
+}
 
 } // namespace
 
@@ -147,37 +166,19 @@ std::string to_string(const SpanId& id) {
 }
 
 void to_json(nlohmann::json& j, const TraceId& id) {
-    char hex[16];
-    format_hex16(id.value(), hex);
-    j = std::string(hex, 16U);
+    to_json_hex_id(j, id.value());
 }
 
 void from_json(const nlohmann::json& j, TraceId& out) noexcept {
-    const auto* const text = j.get_ptr<const nlohmann::json::string_t*>();
-    if (text == nullptr) {
-        return; // non-string input: value untouched (no abort under -fno-exceptions)
-    }
-    std::uint64_t value = 0;
-    if (parse_hex16(std::string_view(*text), value)) {
-        out = TraceId{value};
-    }
+    from_json_hex_id(j, out);
 }
 
 void to_json(nlohmann::json& j, const SpanId& id) {
-    char hex[16];
-    format_hex16(id.value(), hex);
-    j = std::string(hex, 16U);
+    to_json_hex_id(j, id.value());
 }
 
 void from_json(const nlohmann::json& j, SpanId& out) noexcept {
-    const auto* const text = j.get_ptr<const nlohmann::json::string_t*>();
-    if (text == nullptr) {
-        return;
-    }
-    std::uint64_t value = 0;
-    if (parse_hex16(std::string_view(*text), value)) {
-        out = SpanId{value};
-    }
+    from_json_hex_id(j, out);
 }
 
 // --- SpanContext ------------------------------------------------------------
@@ -304,8 +305,10 @@ void to_json(nlohmann::json& j, const SpanAttribute& attribute) {
             const std::string_view text_view(*text);
             // Inline-representable strings restore exactly; LONGER strings
             // are producer-owned views that deserialization cannot rebind —
-            // the attribute stays untouched (documented bound).
+            // the attribute stays untouched (documented bound). The drop is
+            // counted so the loss is observable.
             if (text_view.size() > attribute_inline_text_capacity) {
+                detail::attribute_string_drop_count.fetch_add(1U, std::memory_order_relaxed);
                 return false;
             }
             static_cast<void>(staged.store(key_view, text_view));
