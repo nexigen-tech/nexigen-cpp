@@ -175,3 +175,12 @@ Live sink classes SHALL provide member and free `to_string()` and `std::formatte
 
 - **WHEN** `to_string()` and `std::format` are evaluated for each sink class and a translation unit attempts `from_json` into a sink
 - **THEN** both render the sink's configuration and state, and the deserialization fails at compile time
+
+### Requirement: Complexity of decomposed functions stays within the project target
+
+Every function introduced or modified by this refactor SHALL have cyclomatic complexity ≤ 12 as measured by lizard over `src/tracing/sink_format.cpp`.
+
+#### Scenario: Post-refactor lizard report
+
+- **WHEN** lizard is run over `src/tracing/sink_format.cpp`
+- **THEN** no function in the file exceeds complexity 12

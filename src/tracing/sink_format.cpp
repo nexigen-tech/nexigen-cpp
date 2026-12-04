@@ -41,6 +41,80 @@ void append_utc_or_null(detail::FixedWriter& writer, std::optional<std::int64_t>
 
 /// Zero-padded decimal append into a char buffer (fixed-width fields).
 
+/// Append the identity fields of one span (app, ids, kind, status, thread id).
+void append_identity_fields(detail::FixedWriter& writer, const SpanRecord& record,
+                            std::string_view app) noexcept {
+    static_cast<void>(writer.append_sv("{\"app\":\""));
+    static_cast<void>(writer.append_escaped(app));
+    static_cast<void>(writer.append_sv("\",\"trace_id\":\""));
+    static_cast<void>(writer.append_hex16(record.trace_id.value()));
+    static_cast<void>(writer.append_sv("\",\"span_id\":\""));
+    static_cast<void>(writer.append_hex16(record.span_id.value()));
+    static_cast<void>(writer.append_sv("\",\"parent_span_id\":\""));
+    static_cast<void>(writer.append_hex16(record.parent_span_id.value()));
+    static_cast<void>(writer.append_sv("\",\"kind\":\""));
+    static_cast<void>(writer.append_sv(tracing::to_string(record.kind)));
+    static_cast<void>(writer.append_sv("\",\"status\":\""));
+    static_cast<void>(writer.append_sv(tracing::to_string(record.status)));
+    static_cast<void>(writer.append_sv("\",\"thread_id\":"));
+    static_cast<void>(writer.append_u64(record.thread_id));
+}
+
+/// Append the timing fields (start/end UTC, mono stamps, boot token, duration).
+void append_timing_fields(detail::FixedWriter& writer, const SpanRecord& record,
+                          std::string_view boot_text, std::optional<std::int64_t> utc,
+                          std::optional<std::int64_t> end_utc) noexcept {
+    static_cast<void>(writer.append_sv(",\"start\":"));
+    append_utc_or_null(writer, utc);
+    static_cast<void>(writer.append_sv(",\"end\":"));
+    append_utc_or_null(writer, end_utc);
+    static_cast<void>(writer.append_sv(",\"start_mono_ns\":"));
+    static_cast<void>(writer.append_u64(record.start.nanoseconds()));
+    static_cast<void>(writer.append_sv(",\"end_mono_ns\":"));
+    static_cast<void>(writer.append_u64(record.end.nanoseconds()));
+    static_cast<void>(writer.append_sv(",\"boot\":\""));
+    static_cast<void>(writer.append_sv(boot_text));
+    static_cast<void>(writer.append_sv("\",\"duration_ns\":"));
+    static_cast<void>(writer.append_u64(record.duration_ns()));
+}
+
+/// Append the name and source-location fields of one span.
+void append_location_fields(detail::FixedWriter& writer, const SpanRecord& record) noexcept {
+    static_cast<void>(writer.append_sv(",\"name\":\""));
+    static_cast<void>(writer.append_escaped(record.name_view()));
+    static_cast<void>(writer.append_sv("\",\"file\":\""));
+    static_cast<void>(writer.append_escaped(record.file_name != nullptr
+                                                ? std::string_view(record.file_name)
+                                                : std::string_view{}));
+    static_cast<void>(writer.append_sv("\",\"function\":\""));
+    static_cast<void>(writer.append_escaped(record.function_name != nullptr
+                                                ? std::string_view(record.function_name)
+                                                : std::string_view{}));
+    static_cast<void>(writer.append_sv("\",\"line\":"));
+    static_cast<void>(writer.append_u64(record.line));
+    static_cast<void>(writer.append_sv(",\"column\":"));
+    static_cast<void>(writer.append_u64(record.column));
+}
+
+/// Append the attribute array and the closing `}\n` of one span line.
+void append_attributes(detail::FixedWriter& writer, const SpanRecord& record) noexcept {
+    static_cast<void>(writer.append_sv(",\"attributes\":["));
+    for (std::size_t i = 0; i < record.attribute_count && i < MaxAttributes; ++i) {
+        const SpanAttribute& attr = record.attributes[i];
+        if (i > 0U) {
+            static_cast<void>(writer.append_char(','));
+        }
+        static_cast<void>(writer.append_sv("{\"key\":\""));
+        static_cast<void>(writer.append_escaped(attr.key_view()));
+        static_cast<void>(writer.append_sv("\",\"type\":\""));
+        static_cast<void>(writer.append_sv(tracing::to_string(attr.type)));
+        static_cast<void>(writer.append_sv("\",\"value\":"));
+        detail::append_attribute_value(writer, attr);
+        static_cast<void>(writer.append_char('}'));
+    }
+    static_cast<void>(writer.append_sv("]}\n"));
+}
+
 } // namespace
 
 // --- ConsoleTraceSink -------------------------------------------------------
@@ -131,66 +205,17 @@ std::string_view JsonFileTraceSink::window_filename(std::int64_t utc_ns) noexcep
 
 core::Status JsonFileTraceSink::write_record_line(const SpanRecord& record,
                                                   std::optional<std::int64_t> utc) noexcept {
-    const std::uint64_t start_mono = record.start.nanoseconds();
     const std::uint64_t end_mono = record.end.nanoseconds();
     const std::optional<std::int64_t> end_utc =
         chrono::TimeBaseClock::utc_from_canonical(static_cast<std::int64_t>(end_mono));
 
     detail::FixedWriter writer{scratch_, detail::json_scratch_capacity};
-    static_cast<void>(writer.append_sv("{\"app\":\""));
-    static_cast<void>(writer.append_escaped(std::string_view(app_, app_len_)));
-    static_cast<void>(writer.append_sv("\",\"trace_id\":\""));
-    static_cast<void>(writer.append_hex16(record.trace_id.value()));
-    static_cast<void>(writer.append_sv("\",\"span_id\":\""));
-    static_cast<void>(writer.append_hex16(record.span_id.value()));
-    static_cast<void>(writer.append_sv("\",\"parent_span_id\":\""));
-    static_cast<void>(writer.append_hex16(record.parent_span_id.value()));
-    static_cast<void>(writer.append_sv("\",\"kind\":\""));
-    static_cast<void>(writer.append_sv(tracing::to_string(record.kind)));
-    static_cast<void>(writer.append_sv("\",\"status\":\""));
-    static_cast<void>(writer.append_sv(tracing::to_string(record.status)));
-    static_cast<void>(writer.append_sv("\",\"thread_id\":"));
-    static_cast<void>(writer.append_u64(record.thread_id));
-    static_cast<void>(writer.append_sv(",\"start\":"));
-    append_utc_or_null(writer, utc);
-    static_cast<void>(writer.append_sv(",\"end\":"));
-    append_utc_or_null(writer, end_utc);
-    static_cast<void>(writer.append_sv(",\"start_mono_ns\":"));
-    static_cast<void>(writer.append_u64(start_mono));
-    static_cast<void>(writer.append_sv(",\"end_mono_ns\":"));
-    static_cast<void>(writer.append_u64(end_mono));
-    static_cast<void>(writer.append_sv(",\"boot\":\""));
-    static_cast<void>(writer.append_sv(std::string_view(boot_text_, chrono::boot_token_text_size)));
-    static_cast<void>(writer.append_sv("\",\"duration_ns\":"));
-    static_cast<void>(writer.append_u64(record.duration_ns()));
-    static_cast<void>(writer.append_sv(",\"name\":\""));
-    static_cast<void>(writer.append_escaped(record.name_view()));
-    static_cast<void>(writer.append_sv("\",\"file\":\""));
-    static_cast<void>(writer.append_escaped(
-        record.file_name != nullptr ? std::string_view(record.file_name) : std::string_view{}));
-    static_cast<void>(writer.append_sv("\",\"function\":\""));
-    static_cast<void>(writer.append_escaped(record.function_name != nullptr
-                                                ? std::string_view(record.function_name)
-                                                : std::string_view{}));
-    static_cast<void>(writer.append_sv("\",\"line\":"));
-    static_cast<void>(writer.append_u64(record.line));
-    static_cast<void>(writer.append_sv(",\"column\":"));
-    static_cast<void>(writer.append_u64(record.column));
-    static_cast<void>(writer.append_sv(",\"attributes\":["));
-    for (std::size_t i = 0; i < record.attribute_count && i < MaxAttributes; ++i) {
-        const SpanAttribute& attr = record.attributes[i];
-        if (i > 0U) {
-            static_cast<void>(writer.append_char(','));
-        }
-        static_cast<void>(writer.append_sv("{\"key\":\""));
-        static_cast<void>(writer.append_escaped(attr.key_view()));
-        static_cast<void>(writer.append_sv("\",\"type\":\""));
-        static_cast<void>(writer.append_sv(tracing::to_string(attr.type)));
-        static_cast<void>(writer.append_sv("\",\"value\":"));
-        detail::append_attribute_value(writer, attr);
-        static_cast<void>(writer.append_char('}'));
-    }
-    static_cast<void>(writer.append_sv("]}\n"));
+    append_identity_fields(writer, record, std::string_view(app_, app_len_));
+    append_timing_fields(writer, record,
+                         std::string_view(boot_text_, chrono::boot_token_text_size), utc, end_utc);
+    append_location_fields(writer, record);
+    append_attributes(writer, record);
+
     if (!writer.ok()) {
         // The line does not fit the scratch: nothing partial is written
         // (spec "Open and write failures are visible" — no invalid JSON),

@@ -17,6 +17,7 @@
 #include <cstring>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -207,6 +208,107 @@ static_assert(offsetof(TraceDumpHeader, boot_token) == 88);
     return name;
 }
 
+/// @brief Fill the fixed snapshot header from the ring and trigger metadata.
+///
+/// Extracted from `write_trace_dump` to keep its complexity within budget; the
+/// caller still owns the header storage and the file write.
+///
+/// @param header Destination header (zero-initialized by the caller).
+/// @param ring Source ring; read through `count()`, `at()`, `empty()`, and
+///        `overwritten()`.
+/// @param trigger_group PHM function group, truncated to at most 31 chars + NUL.
+/// @param trigger_ts_ns Monotonic trigger time recorded in the header.
+/// @param recovery_triggered Sets header bit 0 when `true`.
+void build_trace_dump_header(TraceDumpHeader& header, const SpanRing& ring,
+                             std::string_view trigger_group, std::uint64_t trigger_ts_ns,
+                             bool recovery_triggered) noexcept {
+    std::memcpy(header.magic, trace_dump_magic.data(), trace_dump_magic.size());
+    header.version = trace_dump_format_version;
+    header.header_size = static_cast<std::uint16_t>(trace_dump_header_size);
+    header.flags = recovery_triggered ? 1U : 0U;
+    header.frame_count = ring.count();
+    if (!ring.empty()) {
+        header.first_start_ns = ring.at(0U).start_ns;
+        header.last_end_ns = ring.at(ring.count() - 1U).end_ns;
+    }
+    header.ring_overwrites = ring.overwritten();
+    const std::size_t group_size = trigger_group.size() < trace_dump_trigger_group_size - 1U
+                                       ? trigger_group.size()
+                                       : trace_dump_trigger_group_size - 1U;
+    std::memcpy(header.trigger_group, trigger_group.data(), group_size);
+    header.trigger_group[group_size] = '\0';
+    header.trigger_ts_ns = trigger_ts_ns;
+    header.boot_token = chrono::current_boot_token();
+}
+
+/// @brief Write the ring's retained frames in fixed batches of 64.
+///
+/// Extracted from `write_trace_dump`; the fixed batch avoids per-frame
+/// allocation on the dump path.
+///
+/// @param fd Open file descriptor positioned after the header.
+/// @param ring Source ring; read through `count()` and `at()`.
+/// @return Success, or `core::ErrorCode::SystemError` when a write fails.
+[[nodiscard]] inline core::Status write_frame_batches(int fd, const SpanRing& ring) noexcept {
+    std::array<SpanFrame, 64U> batch{};
+    std::size_t index = 0U;
+    while (index < ring.count()) {
+        const std::size_t take = std::min(batch.size(), ring.count() - index);
+        for (std::size_t i = 0; i < take; ++i) {
+            batch[i] = ring.at(index + i);
+        }
+        core::Status status = core::sink_io::write_all(
+            fd, reinterpret_cast<const char*>(batch.data()), take * sizeof(SpanFrame));
+        if (!status) {
+            return status;
+        }
+        index += take;
+    }
+    return {};
+}
+
+/// @brief Whether a directory entry name matches `incident_trace_*.nxtr`.
+///
+/// Extracted from `prune_dumps`; the prefix/suffix predicate in one place.
+///
+/// @param name Directory entry name (no directory component).
+/// @return `true` when the name carries the snapshot prefix and suffix.
+[[nodiscard]] inline bool is_incident_trace_name(std::string_view name) noexcept {
+    constexpr std::string_view prefix = "incident_trace_";
+    constexpr std::string_view suffix = ".nxtr";
+    return name.size() > prefix.size() + suffix.size() &&
+           name.substr(0, prefix.size()) == prefix &&
+           name.substr(name.size() - suffix.size()) == suffix;
+}
+
+/// @brief Collision-aware sort key for an `incident_trace_*.nxtr` name.
+///
+/// Returns `(timestamp, collision, full_name)` so plain `<` sorts
+/// chronologically with numeric collision ordering (a non-numeric collision
+/// parses as `0`). Extracted from `prune_dumps`.
+///
+/// @param name Snapshot file name (no directory component).
+/// @return The three-way sort key.
+[[nodiscard]] inline std::tuple<std::string_view, std::uint32_t, std::string_view>
+incident_trace_sort_key(std::string_view name) noexcept {
+    constexpr std::string_view prefix = "incident_trace_";
+    constexpr std::string_view suffix = ".nxtr";
+    const std::string_view body{name.data() + prefix.size(),
+                                name.size() - prefix.size() - suffix.size()};
+    const std::size_t dash = body.rfind('-');
+    if (dash == std::string_view::npos) {
+        return {body, 0U, name};
+    }
+    std::uint32_t collision = 0U;
+    const char* const begin = body.data() + dash + 1U;
+    const char* const end = body.data() + body.size();
+    const auto parsed = std::from_chars(begin, end, collision);
+    if (parsed.ec != std::errc{} || parsed.ptr != end) {
+        collision = 0U;
+    }
+    return {body.substr(0U, dash), collision, name};
+}
+
 /// @brief Write one snapshot atomically: temp file, fill, fsync, rename.
 ///
 /// Serializes the 96-byte header (magic, version, flags, frame count, first
@@ -238,23 +340,7 @@ static_assert(offsetof(TraceDumpHeader, boot_token) == 88);
 write_trace_dump(std::string_view final_path, const SpanRing& ring, std::string_view trigger_group,
                  std::uint64_t trigger_ts_ns, bool recovery_triggered = true) noexcept {
     TraceDumpHeader header{};
-    std::memcpy(header.magic, trace_dump_magic.data(), trace_dump_magic.size());
-    header.version = trace_dump_format_version;
-    header.header_size = static_cast<std::uint16_t>(trace_dump_header_size);
-    header.flags = recovery_triggered ? 1U : 0U;
-    header.frame_count = ring.count();
-    if (!ring.empty()) {
-        header.first_start_ns = ring.at(0U).start_ns;
-        header.last_end_ns = ring.at(ring.count() - 1U).end_ns;
-    }
-    header.ring_overwrites = ring.overwritten();
-    const std::size_t group_size = trigger_group.size() < trace_dump_trigger_group_size - 1U
-                                       ? trigger_group.size()
-                                       : trace_dump_trigger_group_size - 1U;
-    std::memcpy(header.trigger_group, trigger_group.data(), group_size);
-    header.trigger_group[group_size] = '\0';
-    header.trigger_ts_ns = trigger_ts_ns;
-    header.boot_token = chrono::current_boot_token();
+    build_trace_dump_header(header, ring, trigger_group, trigger_ts_ns, recovery_triggered);
 
     std::string tmp_path{final_path};
     tmp_path += ".tmp";
@@ -275,19 +361,9 @@ write_trace_dump(std::string_view final_path, const SpanRing& ring, std::string_
         return fail();
     }
 
-    std::array<SpanFrame, 64U> batch{};
-    std::size_t index = 0U;
-    while (index < ring.count()) {
-        const std::size_t take = std::min(batch.size(), ring.count() - index);
-        for (std::size_t i = 0; i < take; ++i) {
-            batch[i] = ring.at(index + i);
-        }
-        status = core::sink_io::write_all(fd, reinterpret_cast<const char*>(batch.data()),
-                                          take * sizeof(SpanFrame));
-        if (!status) {
-            return fail();
-        }
-        index += take;
+    status = write_frame_batches(fd, ring);
+    if (!status) {
+        return fail();
     }
 
     if (!core::sink_io::fsync_fd(fd)) {
@@ -327,11 +403,7 @@ write_trace_dump(std::string_view final_path, const SpanRing& ring, std::string_
     std::vector<std::string> names;
     while (const dirent* entry = ::readdir(dir)) {
         const std::string_view name{entry->d_name};
-        constexpr std::string_view prefix = "incident_trace_";
-        constexpr std::string_view suffix = ".nxtr";
-        if (name.size() <= prefix.size() + suffix.size() ||
-            name.substr(0, prefix.size()) != prefix ||
-            name.substr(name.size() - suffix.size()) != suffix) {
+        if (!is_incident_trace_name(name)) {
             continue;
         }
         names.emplace_back(name);
@@ -342,34 +414,8 @@ write_trace_dump(std::string_view final_path, const SpanRing& ring, std::string_
     }
     // Sort by timestamp first, then by the numeric collision suffix. Plain
     // lexicographic order would rank "...-10" before "...-2".
-    const auto key = [](const std::string& name) noexcept {
-        constexpr std::string_view prefix = "incident_trace_";
-        constexpr std::string_view suffix = ".nxtr";
-        const std::string_view body{name.data() + prefix.size(),
-                                    name.size() - prefix.size() - suffix.size()};
-        const std::size_t dash = body.rfind('-');
-        if (dash == std::string_view::npos) {
-            return std::pair<std::string_view, std::uint32_t>{body, 0U};
-        }
-        std::uint32_t collision = 0U;
-        const char* const begin = body.data() + dash + 1U;
-        const char* const end = body.data() + body.size();
-        const auto parsed = std::from_chars(begin, end, collision);
-        if (parsed.ec != std::errc{} || parsed.ptr != end) {
-            collision = 0U;
-        }
-        return std::pair<std::string_view, std::uint32_t>{body.substr(0U, dash), collision};
-    };
-    std::sort(names.begin(), names.end(), [&key](const std::string& lhs, const std::string& rhs) {
-        const auto lhs_key = key(lhs);
-        const auto rhs_key = key(rhs);
-        if (lhs_key.first != rhs_key.first) {
-            return lhs_key.first < rhs_key.first;
-        }
-        if (lhs_key.second != rhs_key.second) {
-            return lhs_key.second < rhs_key.second;
-        }
-        return lhs < rhs;
+    std::sort(names.begin(), names.end(), [](const std::string& lhs, const std::string& rhs) {
+        return incident_trace_sort_key(lhs) < incident_trace_sort_key(rhs);
     });
     std::uint32_t removed = 0U;
     const std::size_t excess = names.size() - static_cast<std::size_t>(max_files);

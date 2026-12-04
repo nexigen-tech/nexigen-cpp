@@ -56,6 +56,47 @@
 #include <nexigen/tracing/span_enums.hpp>
 #include <nexigen/tracing/span_record.hpp>
 
+namespace nexigen::tracing::detail {
+
+/// @brief The trace id and parent span id selected for a new span.
+///
+/// Pure resolution result: the caller (`start_span`) still owns span-id
+/// generation, the active-stack push, and the prvalue guard construction.
+struct ResolvedTrace {
+    TraceId trace_id{};
+    SpanId parent_span_id{};
+};
+
+/// @brief Resolve the trace id and parent span id a new span inherits.
+///
+/// An explicit `parent` wins over the thread's active stack; an over-deep stack
+/// (`can_push == false`) records a bounded root; an empty stack falls back to
+/// the propagated `current_trace_context()`; otherwise a fresh root is minted.
+/// Pure: reads the thread-local stack and trace context, mutates nothing.
+[[nodiscard]] inline ResolvedTrace
+resolve_trace_parent(const SpanContext* parent, bool can_push,
+                     const ActiveSpanStack& stack) noexcept {
+    ResolvedTrace resolved{};
+    if (parent != nullptr) {
+        resolved.trace_id = parent->trace_id;
+        resolved.parent_span_id = parent->span_id;
+    } else if (!can_push) {
+        resolved.trace_id = TraceId::generate(); // bounded root
+    } else if (const ActiveFrame* top = stack.top(); top != nullptr) {
+        resolved.trace_id = top->trace_id; // inherit the active trace
+        resolved.parent_span_id = top->span_id;
+    } else if (const TraceContext& context = current_trace_context();
+               !context.trace_id.is_unset()) {
+        resolved.trace_id = context.trace_id;
+        resolved.parent_span_id = context.source_span_id;
+    } else {
+        resolved.trace_id = TraceId::generate(); // fresh root
+    }
+    return resolved;
+}
+
+} // namespace nexigen::tracing::detail
+
 namespace nexigen::tracing {
 
 /// @brief The provider that alone constructs and owns tracer handles.
@@ -204,25 +245,9 @@ public:
 
         // (6) Configured span-rate budget: rejected before any queue
         // interaction; rate_limited counts exactly the rejected spans.
-        if (provider.rate_policy_enabled()) {
-            auto& state = provider.state(static_cast<std::size_t>(slot));
-            const std::uint64_t ns = start.nanoseconds();
-            if (state.window_start_ns != 0ULL &&
-                ns - state.window_start_ns >= provider.rate_window_ns()) {
-                const std::uint64_t skipped =
-                    (ns - state.window_start_ns) / provider.rate_window_ns();
-                state.window_start_ns += skipped * provider.rate_window_ns();
-                state.tokens_used = 0;
-            } else if (state.window_start_ns == 0ULL) {
-                state.window_start_ns = ns; // first span opens window 0
-            }
-            if (state.tokens_used >= provider.rate_max_spans()) {
-                state.rate_limited.store(state.rate_limited.load(std::memory_order_relaxed) + 1U,
-                                         std::memory_order_relaxed);
-                return ScopedSpan<ShardCapacity, MaxThreads>{SpanPasskey{}, nullptr,
-                                                             core::ErrorCode::Ok};
-            }
-            ++state.tokens_used;
+        if (provider.rate_policy_enabled() && consume_rate_budget(provider, slot, start)) {
+            return ScopedSpan<ShardCapacity, MaxThreads>{SpanPasskey{}, nullptr,
+                                                         core::ErrorCode::Ok};
         }
 
         // (7) Ids and parent: explicit parent wins over the stack; an empty
@@ -230,40 +255,22 @@ public:
         // BOUNDED ROOT (fresh trace id, zero parent, no push — design D7).
         detail::ActiveSpanStack& stack = detail::active_span_stack();
         const bool can_push = stack.depth() < detail::max_span_depth;
-        TraceId trace_id{};
-        SpanId parent_span_id{};
-        if (parent != nullptr) {
-            trace_id = parent->trace_id;
-            parent_span_id = parent->span_id;
-        } else if (!can_push) {
-            trace_id = TraceId::generate(); // bounded root
-        } else if (const detail::ActiveFrame* top = stack.top(); top != nullptr) {
-            trace_id = top->trace_id; // inherit the active trace
-            parent_span_id = top->span_id;
-        } else if (const TraceContext& context = current_trace_context();
-                   !context.trace_id.is_unset()) {
-            // Cross-process fallback (change add-trace-propagation): a trace
-            // received from another process via TraceHeader links the first
-            // local span. The context is NOT consumed — subsequent same-thread
-            // spans keep the same trace.
-            trace_id = context.trace_id;
-            parent_span_id = context.source_span_id;
-        } else {
-            trace_id = TraceId::generate(); // fresh root
-        }
+        const detail::ResolvedTrace resolved =
+            detail::resolve_trace_parent(parent, can_push, stack);
         const SpanId span_id = SpanId::generate();
         // A sampled span pushes ITS OWN frame (explicit-parent children
         // become the local parent for subsequent same-thread spans).
         const std::uint8_t stack_index =
-            can_push ? stack.push(detail::ActiveFrame{trace_id, span_id}) : detail::max_span_depth;
+            can_push ? stack.push(detail::ActiveFrame{resolved.trace_id, span_id})
+                     : detail::max_span_depth;
 
         // (8) Construct the guard as a PRVALUE (C++17 guaranteed elision —
         // constructed directly in the caller's storage, no copy, no move)
         // with the record filled inline by the constructor.
         provider.counters_.started_hit();
         return ScopedSpan<ShardCapacity, MaxThreads>{
-            SpanPasskey{},  &provider, slot,  stack_index, sampling, trace_id, span_id,
-            parent_span_id, kind,      start, tid,         name,     location};
+            SpanPasskey{}, &provider, slot, stack_index, sampling, resolved.trace_id, span_id,
+            resolved.parent_span_id, kind, start, tid, name, location};
     }
 
     /// @brief The scope name this tracer was created with.
@@ -287,6 +294,41 @@ private:
     // The provider owns this handle's pool slot; the guard consumes its finish path.
     friend class TracerProvider<ShardCapacity, MaxThreads>;
     friend class ScopedSpan<ShardCapacity, MaxThreads>;
+
+    /// @brief Consume the configured span-rate budget for one span.
+    ///
+    /// Advances the shard's sliding window and returns `true` when the span
+    /// must be dropped (rate limited). Extracted from `start_span` to keep its
+    /// complexity within budget; the provider's private members are reachable
+    /// through the `Tracer`↔`TracerProvider` friendship.
+    ///
+    /// @param provider Owning provider (complete at instantiation: callers
+    ///        include the full provider definition).
+    /// @param slot Shard slot previously returned by `this_thread_slot()`.
+    /// @param start Start stamp sampled for this span.
+    /// @return `true` when the span is rate limited and must be dropped.
+    [[nodiscard]] static bool consume_rate_budget(
+        TracerProvider<ShardCapacity, MaxThreads>& provider, std::int8_t slot,
+        chrono::Timestamp start) noexcept {
+        auto& state = provider.state(static_cast<std::size_t>(slot));
+        const std::uint64_t ns = start.nanoseconds();
+        if (state.window_start_ns != 0ULL &&
+            ns - state.window_start_ns >= provider.rate_window_ns()) {
+            const std::uint64_t skipped =
+                (ns - state.window_start_ns) / provider.rate_window_ns();
+            state.window_start_ns += skipped * provider.rate_window_ns();
+            state.tokens_used = 0;
+        } else if (state.window_start_ns == 0ULL) {
+            state.window_start_ns = ns; // first span opens window 0
+        }
+        if (state.tokens_used >= provider.rate_max_spans()) {
+            state.rate_limited.store(state.rate_limited.load(std::memory_order_relaxed) + 1U,
+                                     std::memory_order_relaxed);
+            return true;
+        }
+        ++state.tokens_used;
+        return false;
+    }
 
     /// @brief Factory-only construction.
     ///
