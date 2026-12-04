@@ -36,6 +36,7 @@
 #include <nexigen/core/sink_io.hpp>
 #include <nexigen/tracing/chrome_trace_sink_config.hpp>
 #include <nexigen/tracing/concepts/tracer_concept.hpp>
+#include <nexigen/tracing/detail/attribute_format.hpp>
 #include <nexigen/tracing/detail/json_writer.hpp>
 #include <nexigen/tracing/span_record.hpp>
 
@@ -183,26 +184,7 @@ public:
             static_cast<void>(writer.append_sv(",\""));
             static_cast<void>(writer.append_escaped(attr.key_view()));
             static_cast<void>(writer.append_sv("\":"));
-            switch (attr.type) {
-                case SpanAttributeType::Int64:
-                    static_cast<void>(writer.append_i64(attr.value.i64));
-                    break;
-                case SpanAttributeType::Uint64:
-                    static_cast<void>(writer.append_u64(attr.value.u64));
-                    break;
-                case SpanAttributeType::Double:
-                    static_cast<void>(writer.append_double(attr.value.f64));
-                    break;
-                case SpanAttributeType::Bool:
-                    static_cast<void>(writer.append_sv(attr.value.b ? "true" : "false"));
-                    break;
-                case SpanAttributeType::String:
-                    static_cast<void>(writer.append_char('"'));
-                    static_cast<void>(writer.append_escaped(attr.text_view()));
-                    static_cast<void>(writer.append_char('"'));
-                    break;
-                default: static_cast<void>(writer.append_sv("null")); break;
-            }
+            detail::append_attribute_value(writer, attr);
         }
         static_cast<void>(writer.append_sv("}}"));
         if (!writer.ok()) {

@@ -13,6 +13,7 @@
 #include <nexigen/chrono/utc_offset.hpp>
 #include <nexigen/tracing/chrome_trace_sink.hpp>
 #include <nexigen/tracing/console_trace_sink.hpp>
+#include <nexigen/tracing/detail/attribute_format.hpp>
 #include <nexigen/tracing/detail/json_writer.hpp>
 #include <nexigen/tracing/detail/text_format.hpp>
 #include <nexigen/tracing/json_file_trace_sink.hpp>
@@ -186,26 +187,7 @@ core::Status JsonFileTraceSink::write_record_line(const SpanRecord& record,
         static_cast<void>(writer.append_sv("\",\"type\":\""));
         static_cast<void>(writer.append_sv(tracing::to_string(attr.type)));
         static_cast<void>(writer.append_sv("\",\"value\":"));
-        switch (attr.type) {
-            case SpanAttributeType::Int64:
-                static_cast<void>(writer.append_i64(attr.value.i64));
-                break;
-            case SpanAttributeType::Uint64:
-                static_cast<void>(writer.append_u64(attr.value.u64));
-                break;
-            case SpanAttributeType::Double:
-                static_cast<void>(writer.append_double(attr.value.f64));
-                break;
-            case SpanAttributeType::Bool:
-                static_cast<void>(writer.append_sv(attr.value.b ? "true" : "false"));
-                break;
-            case SpanAttributeType::String:
-                static_cast<void>(writer.append_char('"'));
-                static_cast<void>(writer.append_escaped(attr.text_view()));
-                static_cast<void>(writer.append_char('"'));
-                break;
-            default: static_cast<void>(writer.append_sv("null")); break;
-        }
+        detail::append_attribute_value(writer, attr);
         static_cast<void>(writer.append_char('}'));
     }
     static_cast<void>(writer.append_sv("]}\n"));
