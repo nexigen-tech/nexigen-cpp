@@ -31,7 +31,7 @@ array is absent or not an array.
 #### Scenario: Missing attribute array preserves the declared count
 
 - **WHEN** frame JSON declares `attribute_count` but omits `attributes` or supplies a non-array
-- **THEN** the parsed frame keeps the declared count and leaves the attribute slots untouched
+- **THEN** the parsed frame keeps the declared count and clears stale attribute slots
 
 #### Scenario: Publisher identity travels with the span
 

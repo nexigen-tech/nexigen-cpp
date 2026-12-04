@@ -66,7 +66,7 @@ Defines the span sinks: console rendering, rotating rate-limited JSONL files wit
 
 ### Requirement: JsonFileTraceSink rotation and rate limiting
 
-`JsonFileTraceSink` SHALL support hourly and daily rotation policies: when the UTC window of incoming spans changes, the sink closes the current file and opens the next, named by the configured path prefix plus the window's UTC hour or date; and SHALL support an output rate limit — a configurable maximum spans per window — where spans beyond the budget are not written and counted, and a drop summary line with the exact count is emitted at the window boundary before further records land.
+`JsonFileTraceSink` SHALL support hourly and daily rotation policies: when the UTC window of incoming spans changes, the sink closes the current file and opens the next, named by the configured path prefix plus the window's UTC hour or date; and SHALL support an output rate limit — a configurable maximum spans per window — where spans beyond the budget are not written and counted, and a drop summary line with the exact count is emitted at the window boundary before further records land. Only spans that were successfully written SHALL consume the per-window budget; a scratch overflow or failed write SHALL NOT consume a token.
 
 #### Scenario: Rotation files are named by their UTC window
 
@@ -83,11 +83,15 @@ Defines the span sinks: console rendering, rotating rate-limited JSONL files wit
 - **WHEN** a burst exceeding the configured per-window budget is drained and the window then rolls over
 - **THEN** only the budgeted spans are written as JSON lines, the excess is not written, and the file contains a drop summary line naming the exact dropped count before any subsequent window's records
 
+#### Scenario: A failed write does not consume rate budget
+
+- **WHEN** a span overflows the JSONL scratch and the next span fits the per-window budget
+- **THEN** the overflowing span is discarded without consuming a token, the next span is written, and only a following span is rate-limited
+
 #### Scenario: Unthrottled sinks write everything
 
 - **WHEN** no rate limit is configured
 - **THEN** every drained span lands in the file and no summary lines appear
-
 ### Requirement: ChromeTraceSink Perfetto-compatible output
 
 `ChromeTraceSink` SHALL produce a Chrome Trace Event format JSON file: a single parseable JSON object whose `traceEvents` array holds one complete (`"ph": "X"`) event per span with `name`, `cat` (the span kind's canonical name), `ts` and `dur` in integer microseconds, `pid`, `tid`, and an `args` object carrying the trace id, span id, parent span id as hexadecimal strings and every span attribute — so the file loads and renders an execution timeline in Perfetto (`ui.perfetto.dev`).

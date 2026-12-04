@@ -52,7 +52,7 @@ The daemon SHALL report `Running` through the application state reporter after i
 
 ### Requirement: Trace daemon configuration
 
-`TraceDaemonConfig` SHALL carry the span and recovery service names, recovery event name, subscriber depth, drain interval, ring capacity in records, dump directory, maximum dump count, recovery-trigger flag, application name, published time-base segment name, and background thread specification. It SHALL reject empty service/recovery/event names or names longer than 255 bytes, an out-of-range interval, non-positive ring capacity, a relative dump directory, a zero dump limit, or an empty, relative, or over-511-byte time-base segment name.
+`TraceDaemonConfig` SHALL carry the span and recovery service names, recovery event name, subscriber depth, drain interval, ring capacity in records, dump directory, maximum dump count, recovery-trigger flag, application name, published time-base segment name, and background thread specification. It SHALL reject empty service/recovery/event names or names longer than 255 bytes, an out-of-range interval, non-positive ring capacity, a relative dump directory, a zero dump limit, or an empty, relative, or over-255-byte time-base segment name.
 
 #### Scenario: Invalid configuration is rejected before startup
 

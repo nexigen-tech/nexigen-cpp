@@ -607,6 +607,9 @@ void provider_flush_consumer_stopped() {
     NX_CHECK(provider->initialize().has_value());
     provider->mark_consumer_stopped_for_test();
 
+    const auto reinit = provider->initialize();
+    NX_CHECK(!reinit.has_value() && reinit.error() == core::ErrorCode::SystemError);
+
     const auto start = std::chrono::steady_clock::now();
     const core::Status flushed = provider->flush();
     const auto elapsed = std::chrono::steady_clock::now() - start;

@@ -228,6 +228,12 @@ void test_config() {
     invalid = config;
     invalid.time_base_segment_name = "relative-timebase";
     NX_CHECK(!invalid.validate().has_value());
+    invalid = config;
+    invalid.time_base_segment_name = "/" + std::string(255U, 't'); // 256 bytes
+    NX_CHECK(!invalid.validate().has_value());
+    invalid = config;
+    invalid.time_base_segment_name = "/" + std::string(254U, 't'); // 255 bytes
+    NX_CHECK(invalid.validate().has_value());
 
     nlohmann::json json{};
     tracing::to_json(json, config);

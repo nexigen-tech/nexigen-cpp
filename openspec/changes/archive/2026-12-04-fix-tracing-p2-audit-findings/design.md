@@ -36,19 +36,19 @@ The JSONL sink increments `tokens_used_` only after `write_record_line` succeeds
 
 ### D4 — `SpanFrame` JSON and mapping hygiene
 
-`read_attributes` returns without touching `attribute_count` when `attributes` is absent or not an array, matching `SpanRecord`. `map_into_frame` zeroes `reserved[]` before publication; it already overwrites every attribute slot from the source record.
+`read_attributes` keeps the declared `attribute_count` when `attributes` is absent or not an array, but clears all attribute slots so a reused frame cannot expose stale values. `map_into_frame` zeroes `reserved[]` before publication; it already overwrites every attribute slot from the source record.
 
 ### D5 — Flush liveness uses an explicit consumer flag
 
-A `consuming_` atomic is set before/after worker startup success and cleared when `consume_loop` exits. `flush()` checks it on every spin, so a stopped consumer fails fast instead of waiting the 10-second escape hatch. The existing `worker_.joinable()` check still reports NotInitialized before initialization. A `NEXIGEN_TRACING_TESTING`-guarded `mark_consumer_stopped_for_test()` seam drives the branch without adding a production API.
+A `consuming_` atomic is set before/after worker startup success and cleared when `consume_loop` exits. `flush()` checks it on every spin, so a stopped consumer fails fast instead of waiting the 10-second escape hatch. A repeated `initialize()` on a joinable-but-dead worker returns `SystemError`. The existing `worker_.joinable()` check still reports NotInitialized before initialization. A `NEXIGEN_TRACING_TESTING`-guarded `mark_consumer_stopped_for_test()` seam drives both branches without adding a production API.
 
 ### D6 — Service-name bounds match iceoryx2
 
-The transport limit is 255 bytes. `TraceDaemonConfig` applies 255 to the three service/recovery/event names. `Iceoryx2TraceSinkConfig` applies 250 to the service name because the sink appends `"Event"` for its companion notifier. This preserves the “reject before ports” contract.
+The transport limit is 255 bytes. `TraceDaemonConfig` applies 255 to the three service/recovery/event names and to the published time-base segment name (a POSIX shared-memory name). `Iceoryx2TraceSinkConfig` applies 250 to the service name because the sink appends `"Event"` for its companion notifier. This preserves the “reject before ports” contract.
 
 ### D7 — Roll back mlock on startup failure
 
-The daemon tracks whether `mlockall` succeeded. On a later startup failure, `fail()` calls `munlockall()` before returning. This is process-wide; the daemon is a standalone process, and a successful long-running session still keeps the lock. A test reads `/proc/self/status` `VmLck` before and after a forced startup failure when the environment permits `mlockall`.
+The daemon tracks whether `mlockall` succeeded. On a later startup failure, `fail()` calls `munlockall()` before returning. The session documents that memory locking is session-owned: this is process-wide, so the daemon process must not rely on locks installed by another component. A test reads `/proc/self/status` `VmLck` before and after a forced startup failure when the environment permits `mlockall`.
 
 ## Risks / Trade-offs
 

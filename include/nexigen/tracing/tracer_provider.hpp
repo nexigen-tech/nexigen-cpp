@@ -820,6 +820,9 @@ core::Status TracerProvider<ShardCapacity, MaxThreads>::initialize() noexcept {
         return std::unexpected(core::ErrorCode::NotInitialized);
     }
     if (worker_.joinable()) {
+        if (!consuming_.load(std::memory_order_acquire)) {
+            return std::unexpected(core::ErrorCode::SystemError); // consumer died
+        }
         return {}; // idempotent: already initialized
     }
     core::Status status = config_.worker_thread.validate();

@@ -13,7 +13,9 @@ trivially-copyable record carrying span identity, kind, status, flags, attribute
 start and end timestamps, source-location hashes, line and column, an inline 47-character name, up
 to four attributes, a 16-byte application code, process id, sequence, publish timestamp, and
 `format_version` 2. It SHALL satisfy `com::concepts::Message`, contain no pointers, and pin its
-layout at compile time.
+layout at compile time. During mapping, its reserved tail SHALL be zeroed rather than carrying bytes
+from a previous span. JSON parsing SHALL preserve a declared `attribute_count` when the `attributes`
+array is absent or not an array.
 
 #### Scenario: Layout is pinned
 
@@ -24,6 +26,16 @@ layout at compile time.
 
 - **WHEN** a frame is inspected field by field
 - **THEN** every source-location field holds a hash value, never a process address, and the span name is stored inline
+
+#### Scenario: Reserved tail is cleared on mapping
+
+- **WHEN** a sink publishes consecutive spans through one reusable frame scratch
+- **THEN** the published frame's reserved bytes are all zero
+
+#### Scenario: Missing attribute array preserves the declared count
+
+- **WHEN** frame JSON declares `attribute_count` but omits `attributes` or supplies a non-array
+- **THEN** the parsed frame keeps the declared count and clears stale attribute slots
 
 #### Scenario: Publisher identity travels with the span
 
@@ -59,7 +71,6 @@ layout at compile time.
 
 - **WHEN** a frame holding attributes is parsed from JSON whose attribute array contains a malformed element
 - **THEN** the malformed element is skipped, the valid attributes round-trip in order, and the frame's other fields are unchanged
-
 ### Requirement: Source locations cross processes as hashes
 
 Source file and function references SHALL be carried as stable 64-bit FNV-1a hashes, because the in-process record points into program-static storage that is not valid in another process. The hash function and its seed SHALL be fixed so two independently built processes agree on the value for identical text.
@@ -114,7 +125,7 @@ Repeated source locations SHALL reuse a previously computed hash instead of reha
 
 ### Requirement: Publication never blocks and drops are counted
 
-When no shared-memory slot is available, the sink SHALL discard the frame, increment a dropped-frame counter, and return a successful status so the tracing worker keeps draining. The subscriber buffer depth SHALL be requested from configuration at service creation. Diagnostics SHALL expose the published and dropped totals.
+When no shared-memory slot is available, the sink SHALL discard the frame, increment a dropped-frame counter, and return a successful status so the tracing worker keeps draining. The subscriber buffer depth SHALL be requested from configuration at service creation. Diagnostics SHALL expose the published and dropped totals. A frame SHALL count as published only when `send_copy` succeeds and no receiver loses it; `published()` and `dropped()` SHALL be disjoint, and their sum SHALL equal the number of `on_event` attempts.
 
 #### Scenario: Saturated transport drops without blocking
 
@@ -126,14 +137,23 @@ When no shared-memory slot is available, the sink SHALL discard the frame, incre
 - **WHEN** the sink diagnostic text is rendered
 - **THEN** it names the service, the application code, the published total, and the dropped total
 
+#### Scenario: Publish and drop counters are disjoint
+
+- **WHEN** three spans are delivered and one is lost or rejected
+- **THEN** `published() + dropped()` equals three and the lost span is counted only once
 ### Requirement: Sequence numbers make gaps observable
 
-Each published frame SHALL carry the next value of a per-sink sequence counter starting at zero. A consumer SHALL detect a missing frame from a non-consecutive sequence carrying the same application code and process id. The sink SHALL NOT require an event notification per span; consumers drain the queue on their own interval.
+Each published frame SHALL carry the next value of a per-sink sequence counter starting at zero. The transport header attached to the sample SHALL carry the same sequence value. A consumer SHALL detect a missing frame from a non-consecutive sequence carrying the same application code and process id. The sink SHALL NOT require an event notification per span; consumers drain the queue on their own interval.
 
 #### Scenario: Consecutive publications increment the sequence
 
 - **WHEN** three frames are published successfully in a row
 - **THEN** their sequences are `n`, `n+1`, and `n+2`
+
+#### Scenario: Header and frame sequences agree
+
+- **WHEN** a published sample is received
+- **THEN** its transport header sequence equals its frame sequence
 
 #### Scenario: A dropped frame leaves a gap
 
@@ -144,7 +164,6 @@ Each published frame SHALL carry the next value of a per-sink sequence counter s
 
 - **WHEN** no spans are delivered to the sink
 - **THEN** the sink emits no per-span event traffic and the consumer can rely on interval draining
-
 ### Requirement: Per-span formation stays within its budget
 
 Forming and publishing one frame SHALL stay within a median of 400 nanoseconds per span in the strict Release x86-64 configuration, covering mapping, hashing (including cache misses), timestamping, and publication. The measurement SHALL report the median and tail percentiles; the gate SHALL be compiled out in Debug and sanitizer builds.
@@ -162,7 +181,8 @@ Forming and publishing one frame SHALL stay within a median of 400 nanoseconds p
 ### Requirement: Sink configuration and diagnostics
 
 `Iceoryx2TraceSinkConfig` SHALL carry the service name, a non-empty application code of at most 16
-bytes, and the subscriber buffer depth. It SHALL reject an empty or oversized service name and an
+bytes, and the subscriber buffer depth. It SHALL reject an empty service name, a service name longer
+than 250 bytes (so the companion `<service>Event` fits the transport's 255-byte limit), and an
 empty, oversized, or malformed application code before creating any port. The configuration and the
 sink SHALL provide cold-path `to_string`, `std::formatter`, and non-throwing JSON; the sink SHALL
 serialize its state and deliberately omit deserialization. Missing or wrongly typed fields SHALL keep
@@ -170,8 +190,13 @@ their prior value.
 
 #### Scenario: Invalid configuration is rejected
 
-- **WHEN** the service name is empty, or the application code is empty, malformed, or longer than 16 bytes
+- **WHEN** the service name is empty or longer than 250 bytes, or the application code is empty, malformed, or longer than 16 bytes
 - **THEN** validation fails before any publisher or subscriber port is created
+
+#### Scenario: Companion event name fits the transport
+
+- **WHEN** the service name is 250 bytes
+- **THEN** the combined `<service>Event` name fits the transport limit; a 251-byte service name is rejected before startup
 
 #### Scenario: Configuration round-trips through JSON
 
@@ -187,7 +212,6 @@ their prior value.
 
 - **WHEN** the sink's `to_string`, `to_json`, and `std::format("{}", sink)` are evaluated
 - **THEN** the text and JSON name the service, application code, published, dropped, and hash-cache counters, the formatter matches `to_string`, and no `from_json` exists for the live sink
-
 ### Requirement: Trace transport is optional
 
 The core tracing library SHALL remain usable without iceoryx2. The sink and its wire type SHALL be available only in the communication-enabled build, and enabling them SHALL NOT change the recorded span layout or add work to span recording.

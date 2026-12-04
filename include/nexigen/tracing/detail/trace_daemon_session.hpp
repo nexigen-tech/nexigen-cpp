@@ -104,7 +104,9 @@ public:
     ///         a directory, port, waitset, time-base, or readiness-report
     ///         failure.
     /// @warning Call once, from the thread that will run the loop, because the
-    ///          thread spec is applied to the caller.
+    ///          thread spec is applied to the caller. If startup fails after a
+    ///          successful `mlockall`, rollback calls `munlockall`; the daemon
+    ///          process must treat memory locking as session-owned.
     /// @note Spec `tracing/trace-daemon`, requirements "Lifecycle and
     ///       steady-state I/O" and "Trace daemon configuration"; design D1–D9.
     [[nodiscard]] core::Status start() noexcept {

@@ -175,13 +175,19 @@ void test_span_frame_serialization() {
     NX_CHECK(parsed.attributes[1].text_view() == "front");
 
     // A header-only frame keeps the declared count when the attributes array is
-    // absent, matching SpanRecord's helper semantics.
+    // absent, matching SpanRecord's helper semantics, but clears stale slots.
     {
         SpanFrame header_only{};
+        NX_CHECK(header_only.attributes[0].store("stale", 1));
+        header_only.attribute_count = 1U;
         tracing::from_json(nlohmann::json{{"attribute_count", 2U}}, header_only);
         NX_CHECK(header_only.attribute_count == 2U);
+        NX_CHECK(header_only.attributes[0].key_view().empty());
+        NX_CHECK(header_only.attributes[0].type == tracing::SpanAttributeType::Int64);
+        NX_CHECK(header_only.attributes[0].value.i64 == 0);
         tracing::from_json(nlohmann::json{{"attributes", "not-an-array"}}, header_only);
         NX_CHECK(header_only.attribute_count == 2U);
+        NX_CHECK(header_only.attributes[0].key_view().empty());
     }
 
     // A shorter application code must not inherit stale tail bytes from the

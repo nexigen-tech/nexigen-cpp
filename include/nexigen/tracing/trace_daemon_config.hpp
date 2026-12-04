@@ -36,8 +36,9 @@ struct TraceDaemonConfig {
     std::uint32_t max_dump_files{8};                             ///< retained snapshots, > 0
     bool trigger_on_recovery{true};                              ///< dump on PHM notification
     std::string app_name{"TRCD"};                                ///< readiness channel (≤ 63 B)
-    std::string time_base_segment_name{"/nexigen-timebase"};     ///< published time-base segment
-    core::ThreadSpec bg_cpu_affinity{};                          ///< empty = inherited placement
+    std::string time_base_segment_name{
+        "/nexigen-timebase"};           ///< published time-base segment (≤ 255 B)
+    core::ThreadSpec bg_cpu_affinity{}; ///< empty = inherited placement
 
 private:
     [[nodiscard]] core::Status validate_names() const noexcept {
@@ -55,7 +56,7 @@ private:
             return std::unexpected(core::ErrorCode::InvalidArgument);
         }
         if (time_base_segment_name.empty() || time_base_segment_name.front() != '/' ||
-            time_base_segment_name.size() > 511U) {
+            time_base_segment_name.size() > 255U) {
             return std::unexpected(core::ErrorCode::InvalidArgument);
         }
         return {};

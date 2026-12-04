@@ -175,7 +175,12 @@ void read_identity_numbers(const nlohmann::json& j, SpanFrame& out) noexcept {
 void read_attributes(const nlohmann::json& j, SpanFrame& out) noexcept {
     const auto attributes = j.find("attributes");
     if (attributes == j.end() || !attributes->is_array()) {
-        return; // missing/non-array: keep the header's attribute_count
+        // Keep the header's declared count but never retain stale slots from a
+        // previously parsed/reused frame.
+        for (auto& attribute : out.attributes) {
+            attribute = SpanAttribute{};
+        }
+        return;
     }
     std::uint8_t count = 0U;
     for (const auto& element : *attributes) {
