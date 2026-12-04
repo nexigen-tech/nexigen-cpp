@@ -196,9 +196,12 @@ public:
                 ++dropped_in_window_; // not written, exactly counted
                 return {};
             }
-            ++tokens_used_;
         }
-        return write_record_line(record, utc);
+        const core::Status status = write_record_line(record, utc);
+        if (status && utc.has_value() && max_per_window_ != 0ULL && window_ns_ != 0ULL) {
+            ++tokens_used_; // consume the budget only for a written record
+        }
+        return status;
     }
 
     /// @brief Synchronize the active file with `fsync`.

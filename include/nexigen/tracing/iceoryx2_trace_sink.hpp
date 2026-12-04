@@ -312,6 +312,7 @@ private:
         frame_.line = record.line;
         frame_.column = record.column;
         std::memcpy(frame_.name, record.name, sizeof(frame_.name));
+        std::memset(frame_.reserved, 0, sizeof(frame_.reserved));
         for (std::size_t i = 0; i < MaxAttributes; ++i) {
             frame_.attributes[i] = record.attributes[i];
             frame_.attributes[i].make_inline();

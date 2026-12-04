@@ -1,0 +1,3 @@
+schema: spec-driven
+created: 2026-12-04
+goal: Harden tracing cold paths and startup validation without changing wire layouts.

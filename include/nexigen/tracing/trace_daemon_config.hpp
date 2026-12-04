@@ -26,9 +26,9 @@ namespace nexigen::tracing {
 /// @note Spec `tracing/trace-daemon`, requirement "Trace daemon
 ///       configuration".
 struct TraceDaemonConfig {
-    std::string service_name{"nexigen/trace/stream"};            ///< span subscription (≤ 511 B)
-    std::string recovery_service_name{"Nexigen/SM/Recovery"};    ///< PHM→SM notification
-    std::string recovery_event_name{"Nexigen/SM/RecoveryEvent"}; ///< notification wake
+    std::string service_name{"nexigen/trace/stream"};            ///< span subscription (≤ 255 B)
+    std::string recovery_service_name{"Nexigen/SM/Recovery"};    ///< PHM→SM notification (≤ 255 B)
+    std::string recovery_event_name{"Nexigen/SM/RecoveryEvent"}; ///< notification wake (≤ 255 B)
     std::uint64_t subscriber_max_buffer_depth{4096};             ///< span queue depth (0 = default)
     std::uint32_t drain_interval_ms{20};                         ///< WaitSet interval, 5..1000
     std::uint64_t ring_capacity_records{65'536};                 ///< flight-recorder slots, > 0
@@ -41,13 +41,14 @@ struct TraceDaemonConfig {
 
 private:
     [[nodiscard]] core::Status validate_names() const noexcept {
-        if (service_name.empty() || service_name.size() > 511U) {
+        constexpr std::size_t max_service_name_size = 255U;
+        if (service_name.empty() || service_name.size() > max_service_name_size) {
             return std::unexpected(core::ErrorCode::InvalidArgument);
         }
-        if (recovery_service_name.empty() || recovery_service_name.size() > 511U) {
+        if (recovery_service_name.empty() || recovery_service_name.size() > max_service_name_size) {
             return std::unexpected(core::ErrorCode::InvalidArgument);
         }
-        if (recovery_event_name.empty() || recovery_event_name.size() > 511U) {
+        if (recovery_event_name.empty() || recovery_event_name.size() > max_service_name_size) {
             return std::unexpected(core::ErrorCode::InvalidArgument);
         }
         if (app_name.empty() || app_name.size() > 63U) {
@@ -63,7 +64,7 @@ private:
 public:
     /// @brief Validate every field before the daemon creates any resource.
     ///
-    /// Rejects an empty or oversized service/recovery/event name (`> 511`
+    /// Rejects an empty or oversized service/recovery/event name (`> 255`
     /// bytes), an empty or oversized application name (`> 63` bytes), a drain
     /// interval outside `[5, 1000]` ms, a zero ring capacity, a relative or
     /// empty dump directory, and a zero dump-file limit.

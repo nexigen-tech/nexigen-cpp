@@ -124,6 +124,8 @@ public:
         if (::mlockall(MCL_CURRENT | MCL_FUTURE) != 0) {
             mlock_failed_ = true;
             std::fprintf(stderr, "nexigen-traced: mlockall failed: %s\n", std::strerror(errno));
+        } else {
+            mlock_applied_ = true;
         }
         apply_affinity();
         // A published base is a hard startup dependency: snapshots must name
@@ -295,6 +297,10 @@ private:
     [[nodiscard]] core::Status fail(core::ErrorCode code) noexcept {
         stop();
         ring_.reset(); // startup failed: do not expose a half-initialized ring
+        if (mlock_applied_) {
+            static_cast<void>(::munlockall());
+            mlock_applied_ = false;
+        }
         return std::unexpected(code);
     }
 
@@ -636,6 +642,8 @@ private:
     std::uint64_t trigger_errors_{0U};
     /// `mlockall` was denied at startup (non-fatal).
     bool mlock_failed_{false};
+    /// `mlockall` succeeded and must be rolled back on a later startup failure.
+    bool mlock_applied_{false};
     /// `start()` completed successfully.
     bool started_{false};
 };

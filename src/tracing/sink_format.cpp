@@ -3,7 +3,6 @@
 // configuration value types, plus the JSONL line/window rendering. All of
 // this runs on the consumer thread or at configuration time — never on a
 // producer hot path.
-#include <charconv>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -15,6 +14,7 @@
 #include <nexigen/tracing/chrome_trace_sink.hpp>
 #include <nexigen/tracing/console_trace_sink.hpp>
 #include <nexigen/tracing/detail/json_writer.hpp>
+#include <nexigen/tracing/detail/text_format.hpp>
 #include <nexigen/tracing/json_file_trace_sink.hpp>
 
 namespace nexigen::tracing {
@@ -39,20 +39,6 @@ void append_utc_or_null(detail::FixedWriter& writer, std::optional<std::int64_t>
 }
 
 /// Zero-padded decimal append into a char buffer (fixed-width fields).
-void append_padded(char* out, std::size_t& len, std::int64_t value, std::size_t width) noexcept {
-    char digits[24];
-    const auto result = std::to_chars(digits, digits + sizeof(digits), value);
-    if (result.ec != std::errc{}) {
-        return;
-    }
-    const std::size_t digits_len = static_cast<std::size_t>(result.ptr - digits);
-    for (std::size_t i = digits_len; i < width; ++i) {
-        out[len++] = '0';
-    }
-    for (std::size_t i = 0; i < digits_len && len < 64U; ++i) {
-        out[len++] = digits[i];
-    }
-}
 
 } // namespace
 
@@ -116,12 +102,14 @@ std::string_view JsonFileTraceSink::window_filename(std::int64_t utc_ns) noexcep
     const chrono::CivilTime civil = chrono::civil_from_utc_ns(utc_ns);
     char label[16];
     std::size_t label_len = 0;
-    append_padded(label, label_len, civil.year, 4U);
-    append_padded(label, label_len, civil.month, 2U);
-    append_padded(label, label_len, civil.day, 2U);
+    detail::append_padded_decimal(label, sizeof label, label_len, civil.year, 4U);
+    detail::append_padded_decimal(label, sizeof label, label_len, civil.month, 2U);
+    detail::append_padded_decimal(label, sizeof label, label_len, civil.day, 2U);
     if (rotation_ == RotationPolicy::Hourly) {
-        label[label_len++] = 'T';
-        append_padded(label, label_len, civil.hour, 2U);
+        if (label_len < sizeof label) {
+            label[label_len++] = 'T';
+        }
+        detail::append_padded_decimal(label, sizeof label, label_len, civil.hour, 2U);
     }
     // "<prefix>.<label>" into the build buffer; empty view when it does
     // not fit (open_for_window maps that to InvalidArgument).

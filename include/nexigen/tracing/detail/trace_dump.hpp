@@ -10,12 +10,14 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include <cerrno>
@@ -134,8 +136,21 @@ static_assert(offsetof(TraceDumpHeader, boot_token) == 88);
 /// @note Spec `tracing/trace-daemon`, requirement "Snapshot retention is
 ///       bounded". Called once at daemon startup.
 [[nodiscard]] inline core::Status create_directories(std::string_view path) noexcept {
-    if (path.empty() || path.front() != '/') {
+    if (path.empty() || path.front() != '/' || path.find('\0') != std::string_view::npos) {
         return std::unexpected(core::ErrorCode::InvalidArgument);
+    }
+    // Reject parent traversal before creating anything. The daemon config is
+    // trusted input, but the helper is also a public cold-path utility.
+    for (std::size_t start = 1U; start <= path.size();) {
+        const std::size_t slash = path.find('/', start);
+        const std::size_t end = slash == std::string_view::npos ? path.size() : slash;
+        if (path.substr(start, end - start) == "..") {
+            return std::unexpected(core::ErrorCode::InvalidArgument);
+        }
+        if (slash == std::string_view::npos) {
+            break;
+        }
+        start = slash + 1U;
     }
     std::string current{"/"};
     current.reserve(path.size());
@@ -325,7 +340,37 @@ write_trace_dump(std::string_view final_path, const SpanRing& ring, std::string_
     if (names.size() <= static_cast<std::size_t>(max_files)) {
         return 0U;
     }
-    std::sort(names.begin(), names.end());
+    // Sort by timestamp first, then by the numeric collision suffix. Plain
+    // lexicographic order would rank "...-10" before "...-2".
+    const auto key = [](const std::string& name) noexcept {
+        constexpr std::string_view prefix = "incident_trace_";
+        constexpr std::string_view suffix = ".nxtr";
+        const std::string_view body{name.data() + prefix.size(),
+                                    name.size() - prefix.size() - suffix.size()};
+        const std::size_t dash = body.rfind('-');
+        if (dash == std::string_view::npos) {
+            return std::pair<std::string_view, std::uint32_t>{body, 0U};
+        }
+        std::uint32_t collision = 0U;
+        const char* const begin = body.data() + dash + 1U;
+        const char* const end = body.data() + body.size();
+        const auto parsed = std::from_chars(begin, end, collision);
+        if (parsed.ec != std::errc{} || parsed.ptr != end) {
+            collision = 0U;
+        }
+        return std::pair<std::string_view, std::uint32_t>{body.substr(0U, dash), collision};
+    };
+    std::sort(names.begin(), names.end(), [&key](const std::string& lhs, const std::string& rhs) {
+        const auto lhs_key = key(lhs);
+        const auto rhs_key = key(rhs);
+        if (lhs_key.first != rhs_key.first) {
+            return lhs_key.first < rhs_key.first;
+        }
+        if (lhs_key.second != rhs_key.second) {
+            return lhs_key.second < rhs_key.second;
+        }
+        return lhs < rhs;
+    });
     std::uint32_t removed = 0U;
     const std::size_t excess = names.size() - static_cast<std::size_t>(max_files);
     for (std::size_t i = 0; i < excess; ++i) {

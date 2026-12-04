@@ -7,6 +7,7 @@
 #include <limits>
 #include <utility>
 #include "../support/test_time_base.hpp"
+#include <nexigen/tracing/detail/text_format.hpp>
 
 namespace {
 
@@ -123,6 +124,20 @@ static_assert(tracing::concepts::TraceSink<CountingSink>);
 [[nodiscard]] bool iso_shape(std::string_view s) {
     return s.size() == 30U && s[4] == '-' && s[7] == '-' && s[10] == 'T' && s[13] == ':' &&
            s[16] == ':' && s[19] == '.' && s[29] == 'Z';
+}
+
+void test_sinks_text_format() {
+    char label[4]{};
+    std::size_t length = 0U;
+    tracing::detail::append_padded_decimal(label, sizeof label, length, 12'345, 8U);
+    NX_CHECK(length == sizeof label);
+    NX_CHECK(std::string_view(label, length) == "0001");
+
+    char normal[8]{};
+    length = 0U;
+    tracing::detail::append_padded_decimal(normal, sizeof normal, length, 7, 2U);
+    NX_CHECK(length == 2U);
+    NX_CHECK(std::string_view(normal, length) == "07");
 }
 
 void test_sinks_console() {
@@ -299,6 +314,8 @@ void test_sinks() {
     static_cast<void>(::mkdir(sink_tmp_dir, 0755));
 
     test_sinks_console();
+
+    test_sinks_text_format();
 
     // Shared UTC facts for the crafted-window tests below.
     std::int64_t utc_offset = 0;
@@ -632,6 +649,30 @@ void test_sinks_jsonl_rate_limit(const HourMidUtc& hour_mid_utc, const MonoForUt
         // The over-budget spans were never written.
         NX_CHECK(content.find("over-1") == std::string::npos);
         NX_CHECK(content.find("over-2") == std::string::npos);
+
+        // A scratch overflow must not consume the rate budget: the next small
+        // record is written, and only the following one is dropped.
+        const std::string retry_path = std::string(sink_tmp_dir) + "/jsonl-rate-retry.jsonl";
+        static_cast<void>(::unlink(retry_path.c_str()));
+        tracing::JsonFileTraceSinkConfig retry_config{};
+        retry_config.path = retry_path;
+        retry_config.rotation = tracing::RotationPolicy::None;
+        retry_config.max_spans_per_window = 1;
+        retry_config.window_ns = 60'000'000'000ULL;
+        tracing::JsonFileTraceSink retry_sink{retry_config};
+        NX_CHECK(retry_sink.start().has_value());
+        tracing::SpanRecord oversized = crafted_record(w0, "too-big");
+        const std::string huge_text(20'000U, 'x');
+        NX_CHECK(oversized.attributes[0].store("long", std::string_view(huge_text)));
+        oversized.attribute_count = 1U;
+        const core::Status overflow = retry_sink.on_event(oversized);
+        NX_CHECK(!overflow.has_value() && overflow.error() == core::ErrorCode::BufferFull);
+        NX_CHECK(retry_sink.on_event(crafted_record(w0 + 1'000, "after-retry")).has_value());
+        NX_CHECK(retry_sink.on_event(crafted_record(w0 + 2'000, "over-budget")).has_value());
+        retry_sink.stop();
+        const std::string retry_content = read_file(retry_path.c_str());
+        NX_CHECK(retry_content.find("after-retry") != std::string::npos);
+        NX_CHECK(retry_content.find("over-budget") == std::string::npos);
 
         // Unthrottled sinks write everything and no summaries appear.
         const std::string all_path = std::string(sink_tmp_dir) + "/jsonl-all.jsonl";

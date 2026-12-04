@@ -162,7 +162,7 @@ void test_concept_and_diagnostics() {
         const auto bad_start = bad_sink.start();
         NX_CHECK(!bad_start.has_value() && bad_start.error() == core::ErrorCode::InvalidArgument);
 
-        bad.service_name.assign(507U, 'a'); // "a..." + "Event" > 511 bytes
+        bad.service_name.assign(507U, 'a'); // far beyond the 250-byte allowance
         tracing::Iceoryx2TraceSink too_long{bad, &*node};
         const auto too_long_start = too_long.start();
         NX_CHECK(!too_long_start.has_value() &&
@@ -179,7 +179,8 @@ void test_concept_and_diagnostics() {
         NX_CHECK(!prefix_start.has_value() && prefix_start.error() == core::ErrorCode::SystemError);
         NX_CHECK(!prefix_sink.started());
 
-        // Service name fits (<=255) but the companion "<service>Event" does not.
+        // 251-byte service name exceeds the config's 250-byte allowance so the
+        // companion "<service>Event" still fits the transport's 255-byte cap.
         tracing::Iceoryx2TraceSinkConfig companion = config;
         companion.service_name.assign(251U, 'a');
         tracing::Iceoryx2TraceSink companion_sink{companion, &*node};
@@ -278,6 +279,8 @@ void test_publish_roundtrip() {
     NX_CHECK(frame.sequence == 0U);
     NX_CHECK(frame.publish_ts_ns != 0U);
     NX_CHECK(frame.version == tracing::SpanFrame::format_version);
+    NX_CHECK(std::all_of(frame.reserved, frame.reserved + sizeof frame.reserved,
+                         [](std::uint8_t byte) { return byte == 0U; }));
 
     NX_CHECK(sink.flush().has_value());
     NX_CHECK(sink.published() == 1U);
@@ -600,10 +603,47 @@ void test_notification() {
     sink.stop();
 }
 
+void test_idle_no_notifications() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    tracing::Iceoryx2TraceSinkConfig config;
+    config.service_name =
+        "Nexigen/Test/TraceIdle" + std::to_string(static_cast<unsigned long>(::getpid()));
+    config.app_id = nexigen::core::AppId::from_literal("TEST");
+    tracing::Iceoryx2TraceSink sink{config, &*node};
+    NX_CHECK(sink.start().has_value());
+
+    const auto event_name = com::ServiceName::create((config.service_name + "Event").c_str());
+    NX_CHECK(event_name.has_value());
+    if (!event_name.has_value()) {
+        sink.stop();
+        return;
+    }
+    auto listener = com::EventListener::create(*node, *event_name);
+    NX_CHECK(listener.has_value());
+    if (!listener.has_value()) {
+        sink.stop();
+        return;
+    }
+
+    std::uint64_t activations = 0;
+    for (int attempt = 0; attempt < 20; ++attempt) {
+        const auto drained = listener->try_wait([&activations](com::EventId) { ++activations; });
+        NX_CHECK(drained.has_value());
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    NX_CHECK(activations == 0U);
+    sink.stop();
+}
+
 void test_sink() {
     test_concept_and_diagnostics();
     test_config_partial_json();
     test_notification();
+    test_idle_no_notifications();
     test_publish_roundtrip();
     test_memo_cache();
     test_overflow_and_gap();

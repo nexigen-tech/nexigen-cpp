@@ -214,6 +214,15 @@ void test_config() {
     invalid.max_dump_files = 0U;
     NX_CHECK(!invalid.validate().has_value());
     invalid = config;
+    invalid.service_name = std::string(256U, 's');
+    NX_CHECK(!invalid.validate().has_value());
+    invalid = config;
+    invalid.recovery_service_name = std::string(256U, 's');
+    NX_CHECK(!invalid.validate().has_value());
+    invalid = config;
+    invalid.recovery_event_name = std::string(256U, 's');
+    NX_CHECK(!invalid.validate().has_value());
+    invalid = config;
     invalid.time_base_segment_name.clear();
     NX_CHECK(!invalid.validate().has_value());
     invalid = config;
@@ -394,6 +403,22 @@ void test_naming_and_pruning() {
     NX_CHECK(!std::filesystem::exists(dir + "/" + names[0]));
     NX_CHECK(!std::filesystem::exists(dir + "/" + names[1]));
     NX_CHECK(std::filesystem::exists(dir + "/" + names[2]));
+
+    // Parent traversal is rejected before any directory is created.
+    const std::string traversal =
+        "/tmp/nexigen-traversal-" + std::to_string(static_cast<long>(::getpid())) + "/../x";
+    NX_CHECK(!tdetail::create_directories(traversal).has_value());
+
+    // Collision suffixes sort numerically: -10 is newer than -2 and survives.
+    const std::string collision_dir = make_dir("retention-collision");
+    const std::string old_collision = collision_dir + "/incident_trace_20260101T000000Z-2.nxtr";
+    const std::string new_collision = collision_dir + "/incident_trace_20260101T000000Z-10.nxtr";
+    for (const std::string& path : {old_collision, new_collision}) {
+        std::ofstream(path.c_str(), std::ios::binary).put('\0');
+    }
+    NX_CHECK(tdetail::prune_dumps(collision_dir, 1U) == 1U);
+    NX_CHECK(!std::filesystem::exists(old_collision));
+    NX_CHECK(std::filesystem::exists(new_collision));
     NX_CHECK(std::filesystem::exists(dir + "/" + names[3]));
     NX_CHECK(std::filesystem::exists(dir + "/" + names[4]));
     NX_CHECK(std::filesystem::exists(dir + "/unrelated.txt"));
@@ -655,12 +680,15 @@ void test_mlock_best_effort() {
     // Lower the memlock limit and probe whether the kernel denies mlockall in
     // this environment. Root/CAP_IPC_LOCK may bypass the limit; the guarantee
     // under test is that a denial does not abort startup.
+    rlimit original{};
+    NX_CHECK(::getrlimit(RLIMIT_MEMLOCK, &original) == 0);
     rlimit limit{};
     limit.rlim_cur = 0U;
     limit.rlim_max = 0U;
     const bool lowered = ::setrlimit(RLIMIT_MEMLOCK, &limit) == 0;
     const bool denied = ::mlockall(MCL_CURRENT) != 0;
     if (!lowered || !denied) {
+        static_cast<void>(::setrlimit(RLIMIT_MEMLOCK, &original));
         return; // privileged environment: cannot exercise the denial path
     }
 
@@ -669,6 +697,43 @@ void test_mlock_best_effort() {
     NX_CHECK(session.start().has_value());
     NX_CHECK(session.mlock_failed());
     session.stop();
+    static_cast<void>(::setrlimit(RLIMIT_MEMLOCK, &original));
+}
+
+long process_locked_kb() {
+    std::ifstream status("/proc/self/status");
+    std::string line;
+    while (std::getline(status, line)) {
+        if (line.rfind("VmLck:", 0) == 0) {
+            return std::strtol(line.c_str() + 6, nullptr, 10);
+        }
+    }
+    return -1L;
+}
+
+void test_session_mlock_rollback() {
+    // Only meaningful when the environment permits mlockall; otherwise the
+    // failure path is already covered by test_mlock_best_effort.
+    if (::mlockall(MCL_CURRENT | MCL_FUTURE) != 0) {
+        return;
+    }
+    static_cast<void>(::munlockall());
+    const long before = process_locked_kb();
+    NX_CHECK(before >= 0L);
+
+    nexigen::chrono::TimeBaseClock::detach();
+    E2eContext context = make_e2e_context("mlock-rollback", true);
+    context.config.time_base_segment_name = "/nexigen-missing-timebase-" +
+                                            std::to_string(static_cast<long>(::getpid())) +
+                                            "-mlock-rollback";
+    tdetail::TraceDaemonSession session{context.config};
+    const core::Status started = session.start();
+    NX_CHECK(!started.has_value());
+    NX_CHECK(!session.started());
+    NX_CHECK(!session.mlock_failed()); // mlockall succeeded and rollback ran
+    NX_CHECK(process_locked_kb() <= before);
+    session.stop();
+    nexigen::tests::install_test_time_base("trace-daemon");
 }
 
 } // namespace
@@ -814,6 +879,7 @@ int main() {
     run_suite("session_e2e", test_session_e2e);
     run_suite("trigger_disabled", test_trigger_disabled);
     run_suite("mlock_best_effort", test_mlock_best_effort);
+    run_suite("mlock_rollback", test_session_mlock_rollback);
     run_suite("configured_time_base", test_session_uses_configured_time_base_name);
     run_suite("start_failures", test_session_start_failures);
     run_suite("requires_time_base", test_session_requires_time_base);

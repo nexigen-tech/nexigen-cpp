@@ -196,6 +196,7 @@ add_executable(nexigen_tracing_tests
     tracing/record_format_test.cpp
     tracing/trace_propagation_test.cpp)
 target_link_libraries(nexigen_tracing_tests PRIVATE nexigen_tracing Threads::Threads)
+target_compile_definitions(nexigen_tracing_tests PRIVATE NEXIGEN_TRACING_TESTING)
 # Ворота латентности (≤20 ns lifecycle / ≤2 ns short-circuit) включаются
 # только в Release/RelWithDebInfo (design D14): числа под Debug/санитайзерами
 # нерепрезентативны, тест тогда проверяет только корректность.

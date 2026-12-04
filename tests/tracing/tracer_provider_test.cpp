@@ -598,6 +598,25 @@ void provider_flush() {
     }
 }
 
+void provider_flush_consumer_stopped() {
+    using Provider = tracing::TracerProvider<64, 32>;
+    tracing::NullTraceSink sink{};
+    alignas(Provider) static std::byte storage[sizeof(Provider)];
+    auto* provider =
+        new (static_cast<void*>(storage)) Provider(tracing::TracerProviderConfig{}, sink);
+    NX_CHECK(provider->initialize().has_value());
+    provider->mark_consumer_stopped_for_test();
+
+    const auto start = std::chrono::steady_clock::now();
+    const core::Status flushed = provider->flush();
+    const auto elapsed = std::chrono::steady_clock::now() - start;
+    NX_CHECK(!flushed.has_value());
+    NX_CHECK(flushed.error() == core::ErrorCode::SystemError);
+    NX_CHECK(elapsed < std::chrono::seconds(1));
+
+    std::destroy_at(provider);
+}
+
 void provider_shutdown() {
     using Provider = tracing::TracerProvider<64, 32>;
     tracing::NullTraceSink null_sink{};
@@ -848,6 +867,7 @@ void test_provider() {
     provider_drop_counters();
     provider_rate_budget();
     provider_flush();
+    provider_flush_consumer_stopped();
     provider_shutdown();
     test_provider_quiesce();
     test_provider_diagnostics();

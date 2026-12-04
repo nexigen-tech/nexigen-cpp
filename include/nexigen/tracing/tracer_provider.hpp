@@ -432,6 +432,16 @@ public:
         return worker_.report();
     }
 
+#if defined(NEXIGEN_TRACING_TESTING)
+    /// @brief Test-only seam: simulate a consumer that stopped without sealing.
+    ///
+    /// Keeps the worker joinable so `flush()` reaches its liveness check rather
+    /// than the pre-initialization `NotInitialized` branch.
+    void mark_consumer_stopped_for_test() noexcept {
+        consuming_.store(false, std::memory_order_release);
+    }
+#endif
+
     /// @brief Compile-time shard capacity (`ShardCapacity`).
     ///
     /// @return Records per per-thread shard.
@@ -729,6 +739,12 @@ private:
     ///        span start — handle-after-death detection (`NotInitialized`).
     std::atomic<bool> alive_{true};
 
+    /// @brief Whether the consumer loop is currently running (flush liveness).
+    ///
+    /// Set before the worker starts and cleared when `consume_loop` exits, so a
+    /// concurrent `flush()` can fail fast instead of waiting the full timeout.
+    std::atomic<bool> consuming_{false};
+
     /// @brief Set once `quiesce()` completed; makes the destructor skip the
     ///        drain and gates the control plane.
     ///
@@ -819,8 +835,10 @@ core::Status TracerProvider<ShardCapacity, MaxThreads>::initialize() noexcept {
         status = worker_.start(config_.worker_thread, Body{this});
     }
     if (status) {
+        consuming_.store(true, std::memory_order_release);
         emit_started();
     } else {
+        consuming_.store(false, std::memory_order_release);
         update_delivery_status(status);
     }
     return status;
@@ -1020,6 +1038,7 @@ void TracerProvider<ShardCapacity, MaxThreads>::consume_loop(std::stop_token sto
     }
 
     shutdown_drain(record);
+    consuming_.store(false, std::memory_order_release);
 }
 
 template <std::size_t ShardCapacity, std::size_t MaxThreads>
@@ -1047,6 +1066,9 @@ core::Status TracerProvider<ShardCapacity, MaxThreads>::flush() noexcept {
     const std::uint64_t sequence = flush_.requested.fetch_add(1U, std::memory_order_release) + 1U;
     for (std::uint64_t spins = 0; flush_.drained.load(std::memory_order_acquire) < sequence;
          ++spins) {
+        if (!consuming_.load(std::memory_order_acquire)) {
+            return std::unexpected(core::ErrorCode::SystemError); // consumer gone
+        }
         if (spins >= 50'000) { // worker gone/stuck: escape hatch (~10 s)
             return std::unexpected(core::ErrorCode::SystemError);
         }

@@ -174,6 +174,16 @@ void test_span_frame_serialization() {
     NX_CHECK(parsed.attributes[0].value.i64 == 9);
     NX_CHECK(parsed.attributes[1].text_view() == "front");
 
+    // A header-only frame keeps the declared count when the attributes array is
+    // absent, matching SpanRecord's helper semantics.
+    {
+        SpanFrame header_only{};
+        tracing::from_json(nlohmann::json{{"attribute_count", 2U}}, header_only);
+        NX_CHECK(header_only.attribute_count == 2U);
+        tracing::from_json(nlohmann::json{{"attributes", "not-an-array"}}, header_only);
+        NX_CHECK(header_only.attribute_count == 2U);
+    }
+
     // A shorter application code must not inherit stale tail bytes from the
     // frame being overwritten.
     SpanFrame reused{};
@@ -239,6 +249,12 @@ void test_trace_sink_config() {
     invalid.service_name = std::string(512U, 's');
     NX_CHECK(!invalid.validate().has_value());
 
+    invalid = config;
+    invalid.service_name = std::string(251U, 's'); // > 255 - len("Event")
+    NX_CHECK(!invalid.validate().has_value());
+
+    config.service_name = std::string(250U, 's'); // 250 + "Event" == 255
+    NX_CHECK(config.validate().has_value());
     config.service_name = "Nexigen/Test/TraceSinkConfig";
     config.app_id = nexigen::core::AppId::from_literal("LIDR");
     config.subscriber_max_buffer_depth = 4096U;
