@@ -693,6 +693,53 @@ void test_session_uses_configured_time_base_name() {
     nexigen::tests::install_test_time_base("trace-daemon");
 }
 
+void test_session_start_failures() {
+    // wait_and_process() before start is NotInitialized.
+    {
+        tdetail::TraceDaemonSession session{TraceDaemonConfig{}};
+        const core::Status waited = session.wait_and_process();
+        NX_CHECK(!waited.has_value());
+        NX_CHECK(waited.error() == core::ErrorCode::NotInitialized);
+    }
+
+    // Unwritable dump directory: startup fails before any port exists.
+    {
+        E2eContext context = make_e2e_context("bad-dump-dir", false);
+        context.config.dump_directory =
+            "/proc/nexigen-traced-" + std::to_string(static_cast<long>(::getpid()));
+        tdetail::TraceDaemonSession session{context.config};
+        const core::Status started = session.start();
+        NX_CHECK(!started.has_value());
+        NX_CHECK(!session.started());
+        NX_CHECK(session.ring() == nullptr);
+        session.stop();
+    }
+
+    // Invalid span service name reaches ServiceName::create().
+    {
+        E2eContext context = make_e2e_context("bad-span-name", false);
+        context.config.service_name = "iox2://reserved";
+        tdetail::TraceDaemonSession session{context.config};
+        const core::Status started = session.start();
+        NX_CHECK(!started.has_value());
+        NX_CHECK(!session.started());
+        NX_CHECK(session.ring() == nullptr);
+        session.stop();
+    }
+
+    // Invalid recovery event name reaches the waitset/event-listener path.
+    {
+        E2eContext context = make_e2e_context("bad-event-name", false);
+        context.config.recovery_event_name = "iox2://reserved";
+        tdetail::TraceDaemonSession session{context.config};
+        const core::Status started = session.start();
+        NX_CHECK(!started.has_value());
+        NX_CHECK(!session.started());
+        NX_CHECK(session.ring() == nullptr);
+        session.stop();
+    }
+}
+
 void test_session_requires_time_base() {
     nexigen::chrono::TimeBaseClock::detach();
     E2eContext context = make_e2e_context("requires-base", true);
@@ -768,6 +815,7 @@ int main() {
     run_suite("trigger_disabled", test_trigger_disabled);
     run_suite("mlock_best_effort", test_mlock_best_effort);
     run_suite("configured_time_base", test_session_uses_configured_time_base_name);
+    run_suite("start_failures", test_session_start_failures);
     run_suite("requires_time_base", test_session_requires_time_base);
     run_suite("trigger_requires_base", test_trigger_requires_base);
     std::printf("total: %d checks, %d failed\n", g_checks, g_failures);

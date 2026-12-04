@@ -32,6 +32,31 @@ std::size_t open_fd_count() {
     return count;
 }
 
+/// Capture one ConsoleTraceSink line through a pipe: start/flush are included,
+/// the write end is closed before reading, and the helper returns exactly the
+/// bytes the sink produced.
+std::string capture_console(const tracing::SpanRecord& record) {
+    int fds[2] = {-1, -1};
+    NX_CHECK(::pipe(fds) == 0);
+    tracing::ConsoleTraceSink sink{fds[1]};
+    NX_CHECK(sink.start().has_value());
+    NX_CHECK(sink.on_event(record).has_value());
+    NX_CHECK(sink.flush().has_value());
+    NX_CHECK(::close(fds[1]) == 0);
+
+    std::string output;
+    char buffer[4096];
+    for (;;) {
+        const ssize_t got = ::read(fds[0], buffer, sizeof buffer);
+        if (got <= 0) {
+            break;
+        }
+        output.append(buffer, static_cast<std::size_t>(got));
+    }
+    static_cast<void>(::close(fds[0]));
+    return output;
+}
+
 // Compile-failure proof for task 7.4 (spec composite "Members are reachable
 // by index and type" — out-of-range/absent access fails compilation) and
 // task 7.1 (live sinks refuse deserialization). Verified by running the
@@ -105,62 +130,71 @@ void test_sinks_console() {
     {
         // Content through a pipe fixture: one line per span carrying ids,
         // parent, kind, status, name, duration, and every attribute.
-        int fds[2] = {-1, -1};
-        NX_CHECK(::pipe(fds) == 0);
-        tracing::ConsoleTraceSink sink{fds[1]};
-        NX_CHECK(sink.start().has_value());
-        NX_CHECK(sink.on_event(crafted_record(1'000'000'000ULL, "query")).has_value());
-        NX_CHECK(sink.flush().has_value()); // no-op success
-        // Read the line back from the pipe.
-        char pipe_buffer[2048];
-        std::size_t total = 0;
-        while (total == 0U) {
-            const ssize_t got = ::read(fds[0], pipe_buffer + total, sizeof(pipe_buffer) - total);
-            if (got <= 0) {
-                break;
-            }
-            total += static_cast<std::size_t>(got);
-        }
-        const std::string_view line(pipe_buffer, total);
-        NX_CHECK(line.find("[trace 0123456789abcdef]") != std::string_view::npos);
-        NX_CHECK(line.find("span=fedcba9876543210") != std::string_view::npos);
-        NX_CHECK(line.find("parent=0000000000000001") != std::string_view::npos);
-        NX_CHECK(line.find("kind=Server") != std::string_view::npos);
-        NX_CHECK(line.find("status=Ok") != std::string_view::npos);
-        NX_CHECK(line.find("name=\"query\"") != std::string_view::npos);
-        NX_CHECK(line.find("dur=1500ns") != std::string_view::npos);
-        NX_CHECK(line.find("tid=4242") != std::string_view::npos);
-        NX_CHECK(line.find("retries=3") != std::string_view::npos);
-        NX_CHECK(line.find("ratio=0.15625") != std::string_view::npos);
-        NX_CHECK(line.find("ok=true") != std::string_view::npos);
-        NX_CHECK(line.find("tag=\"hil\"") != std::string_view::npos);
+        const std::string line = capture_console(crafted_record(1'000'000'000ULL, "query"));
+        NX_CHECK(line.find("[trace 0123456789abcdef]") != std::string::npos);
+        NX_CHECK(line.find("span=fedcba9876543210") != std::string::npos);
+        NX_CHECK(line.find("parent=0000000000000001") != std::string::npos);
+        NX_CHECK(line.find("kind=Server") != std::string::npos);
+        NX_CHECK(line.find("status=Ok") != std::string::npos);
+        NX_CHECK(line.find("name=\"query\"") != std::string::npos);
+        NX_CHECK(line.find("dur=1500ns") != std::string::npos);
+        NX_CHECK(line.find("tid=4242") != std::string::npos);
+        NX_CHECK(line.find("retries=3") != std::string::npos);
+        NX_CHECK(line.find("ratio=0.15625") != std::string::npos);
+        NX_CHECK(line.find("ok=true") != std::string::npos);
+        NX_CHECK(line.find("tag=\"hil\"") != std::string::npos);
         NX_CHECK(!line.empty() && line.back() == '\n');
-        static_cast<void>(::close(fds[0]));
-        static_cast<void>(::close(fds[1]));
 
         // Control bytes are escaped, so a span name cannot inject a second
         // line (or a terminal escape) into the console stream.
         {
-            int escaped_fds[2] = {-1, -1};
-            NX_CHECK(::pipe(escaped_fds) == 0);
-            tracing::ConsoleTraceSink escaped_sink{escaped_fds[1]};
-            NX_CHECK(
-                escaped_sink.on_event(crafted_record(1'500'000'000ULL, "line\nbreak")).has_value());
-            NX_CHECK(::close(escaped_fds[1]) == 0);
-            char escaped_buffer[2048];
-            std::size_t escaped_total = 0;
-            while (escaped_total < sizeof(escaped_buffer)) {
-                const ssize_t got = ::read(escaped_fds[0], escaped_buffer + escaped_total,
-                                           sizeof(escaped_buffer) - escaped_total);
-                if (got <= 0) {
-                    break;
-                }
-                escaped_total += static_cast<std::size_t>(got);
-            }
-            const std::string escaped_text(escaped_buffer, escaped_total);
+            const std::string escaped_text =
+                capture_console(crafted_record(1'500'000'000ULL, "line\nbreak"));
             NX_CHECK(escaped_text.find("name=\"line\\nbreak\"") != std::string::npos);
             NX_CHECK(escaped_text.find('\n') == escaped_text.size() - 1U);
-            static_cast<void>(::close(escaped_fds[0]));
+        }
+
+        // Every escaped class in a string attribute: quote, backslash, tab, CR,
+        // C0 control, and DEL.
+        {
+            const std::string tricky =
+                std::string("q\"b\\t") + '\t' + "c\rx" + '\x01' + "y" + '\x7f';
+            tracing::SpanRecord escape_record = crafted_record(1'700'000'000ULL, "escapes");
+            NX_CHECK(escape_record.attributes[3].store("esc", std::string_view(tricky)));
+            const std::string output = capture_console(escape_record);
+            NX_CHECK(output.find("\\\"") != std::string::npos);  // quote
+            NX_CHECK(output.find("\\\\") != std::string::npos);  // backslash
+            NX_CHECK(output.find("\\t") != std::string::npos);   // tab
+            NX_CHECK(output.find("\\r") != std::string::npos);   // carriage return
+            NX_CHECK(output.find("\\x01") != std::string::npos); // C0
+            NX_CHECK(output.find("\\x7f") != std::string::npos); // DEL
+            NX_CHECK(output.find('\n') == output.size() - 1U);
+        }
+
+        // Large attribute text exactly fills the 1024-byte console line and
+        // still ends with the newline. A much larger zero-copy value is
+        // truncated to the buffer without a trailing newline.
+        {
+            tracing::SpanRecord empty_record = crafted_record(1'800'000'000ULL, "long-name");
+            NX_CHECK(empty_record.attributes[0].store("long", std::string_view{}));
+            empty_record.attribute_count = 1U;
+            const std::size_t base = capture_console(empty_record).size();
+            NX_CHECK(base < 1024U);
+            const std::size_t fill = 1024U - base;
+
+            const std::string long_text(fill, 'x');
+            NX_CHECK(empty_record.attributes[0].store("long", std::string_view(long_text)));
+            const std::string bounded = capture_console(empty_record);
+            NX_CHECK(bounded.size() == 1024U);
+            NX_CHECK(bounded.back() == '\n');
+
+            tracing::SpanRecord huge_record = crafted_record(1'900'000'000ULL, "huge-name");
+            const std::string huge_text(20'000U, 'x');
+            NX_CHECK(huge_record.attributes[0].store("long", std::string_view(huge_text)));
+            huge_record.attribute_count = 1U;
+            const std::string truncated = capture_console(huge_record);
+            NX_CHECK(truncated.size() == 1024U);
+            NX_CHECK(truncated.back() != '\n');
         }
 
         // Zero allocation per delivered record. /dev/null: a real write
@@ -793,6 +827,20 @@ void test_sinks_chrome() {
         const core::Status bad_start = bad_sink.start();
         NX_CHECK(!bad_start.has_value());
         NX_CHECK(bad_start.error() == core::ErrorCode::SystemError);
+
+        // Header write failure: /dev/full accepts open() but rejects writes.
+        // The sink must report SystemError and must not leak the descriptor.
+        if (::access("/dev/full", W_OK) == 0) {
+            tracing::ChromeTraceSinkConfig full_config{};
+            full_config.path = "/dev/full";
+            const std::size_t fds_before = open_fd_count();
+            tracing::ChromeTraceSink full_sink{full_config};
+            const core::Status full_start = full_sink.start();
+            NX_CHECK(!full_start.has_value());
+            NX_CHECK(full_start.error() == core::ErrorCode::SystemError);
+            NX_CHECK(!full_sink.is_open());
+            NX_CHECK(open_fd_count() == fds_before);
+        }
     }
 }
 

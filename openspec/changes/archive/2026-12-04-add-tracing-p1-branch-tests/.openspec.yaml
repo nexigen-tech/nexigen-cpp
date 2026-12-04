@@ -1,0 +1,5 @@
+schema: spec-driven
+created: 2026-12-04
+skip_specs: true
+goal: Close the remaining P1 branch coverage gaps without production behavior
+  changes.

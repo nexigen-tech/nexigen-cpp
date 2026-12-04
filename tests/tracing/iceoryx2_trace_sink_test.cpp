@@ -102,6 +102,27 @@ std::uint32_t receive_frames(com::Subscriber<tracing::SpanFrame, com::TransportH
     return received;
 }
 
+/// Receive one sample and capture both the frame payload and the transport
+/// header, so tests can assert sequence/accounting invariants across both.
+bool receive_frame_with_header(
+    com::Subscriber<tracing::SpanFrame, com::TransportHeader>& subscriber,
+    tracing::SpanFrame& frame, com::TransportHeader& header) {
+    for (int attempt = 0; attempt < 1000; ++attempt) {
+        auto got = subscriber.receive();
+        NX_CHECK(got.has_value());
+        if (!got.has_value()) {
+            return false;
+        }
+        if (got->has_value()) {
+            frame = (*got)->payload();
+            header = (*got)->user_header();
+            return true;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    return false;
+}
+
 void test_concept_and_diagnostics() {
     auto node = com::Node::create();
     NX_CHECK(node.has_value());
@@ -150,6 +171,21 @@ void test_concept_and_diagnostics() {
         tracing::Iceoryx2TraceSink null_node_sink{config, nullptr};
         const auto null_start = null_node_sink.start();
         NX_CHECK(!null_start.has_value() && null_start.error() == core::ErrorCode::SystemError);
+
+        tracing::Iceoryx2TraceSinkConfig internal_prefix = config;
+        internal_prefix.service_name = "iox2://reserved";
+        tracing::Iceoryx2TraceSink prefix_sink{internal_prefix, &*node};
+        const auto prefix_start = prefix_sink.start();
+        NX_CHECK(!prefix_start.has_value() && prefix_start.error() == core::ErrorCode::SystemError);
+        NX_CHECK(!prefix_sink.started());
+
+        // Service name fits (<=255) but the companion "<service>Event" does not.
+        tracing::Iceoryx2TraceSinkConfig companion = config;
+        companion.service_name.assign(251U, 'a');
+        tracing::Iceoryx2TraceSink companion_sink{companion, &*node};
+        const auto companion_start = companion_sink.start();
+        NX_CHECK(!companion_start.has_value());
+        NX_CHECK(!companion_sink.started());
     }
 }
 
@@ -209,8 +245,11 @@ void test_publish_roundtrip() {
     NX_CHECK(sink.on_event(record).has_value());
 
     tracing::SpanFrame frame{};
-    NX_CHECK(receive_frames(*subscriber, &frame, 1U) == 1U);
+    com::TransportHeader header{};
+    NX_CHECK(receive_frame_with_header(*subscriber, frame, header));
 
+    NX_CHECK(header.sequence == frame.sequence);
+    NX_CHECK(header.app_id_text() == "LIDR");
     NX_CHECK(frame.trace_id == record.trace_id);
     NX_CHECK(frame.span_id == record.span_id);
     NX_CHECK(frame.parent_span_id == record.parent_span_id);
