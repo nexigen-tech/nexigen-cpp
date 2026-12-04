@@ -180,8 +180,14 @@ void read_attributes(const nlohmann::json& j, SpanFrame& out) noexcept {
             if (count >= MaxAttributes) {
                 break;
             }
-            nlohmann::from_json(element, out.attributes[count]);
-            out.attributes[count].make_inline();
+            SpanAttribute staged{};
+            // Explicit parse signal: a malformed element is skipped and a
+            // fresh staging value never leaks a previous frame's attributes.
+            if (!parse_attribute(element, staged)) {
+                continue;
+            }
+            staged.make_inline(); // wire frames cannot carry a pointer
+            out.attributes[count] = staged;
             ++count;
         }
     }

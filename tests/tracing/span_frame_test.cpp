@@ -188,6 +188,30 @@ void test_span_frame_serialization() {
     tracing::from_json(nlohmann::json{{"name", 5}, {"attributes", "nope"}, {"pid", -1}}, hostile);
     NX_CHECK(hostile.name_view().empty());
     NX_CHECK(hostile.attribute_count == 0U);
+
+    // Regression: a malformed element is skipped (never counted) and leaves
+    // the valid attributes in order; the frame's other fields are unchanged.
+    {
+        nlohmann::json with_bad{};
+        tracing::to_json(with_bad, frame);
+        with_bad["attributes"] =
+            nlohmann::json::array({nlohmann::json{{"key", "bad"},
+                                                  {"type", "Int64"},
+                                                  {"value", "not-a-number"}},
+                                   nlohmann::json{{"key", "bogus"}, {"type", "Bogus"}, {"value", 1}},
+                                   nlohmann::json{{"key", "frame"}, {"type", "Int64"}, {"value", 9}},
+                                   nlohmann::json{
+                                       {"key", "camera"}, {"type", "String"}, {"value", "front"}}});
+        SpanFrame parsed_bad{};
+        tracing::from_json(with_bad, parsed_bad);
+        NX_CHECK(parsed_bad.attribute_count == 2U);
+        NX_CHECK(parsed_bad.attributes[0].key_view() == "frame");
+        NX_CHECK(parsed_bad.attributes[0].value.i64 == 9);
+        NX_CHECK(parsed_bad.attributes[1].text_view() == "front");
+        NX_CHECK(parsed_bad.name_view() == frame.name_view());
+        NX_CHECK(parsed_bad.pid == frame.pid);
+        NX_CHECK(parsed_bad.sequence == frame.sequence);
+    }
 }
 
 void test_trace_sink_config() {

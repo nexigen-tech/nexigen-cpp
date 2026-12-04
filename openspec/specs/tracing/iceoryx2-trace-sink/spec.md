@@ -55,6 +55,11 @@ layout at compile time.
 - **WHEN** `to_string()`, `std::format("{}", frame)`, and the ADL JSON round-trip are evaluated
 - **THEN** the text names the identifiers, span name, application code, and sequence, the formatter output equals the member output, and every JSON field round-trips
 
+#### Scenario: Attribute array round-trips cleanly
+
+- **WHEN** a frame holding attributes is parsed from JSON whose attribute array contains a malformed element
+- **THEN** the malformed element is skipped, the valid attributes round-trip in order, and the frame's other fields are unchanged
+
 ### Requirement: Source locations cross processes as hashes
 
 Source file and function references SHALL be carried as stable 64-bit FNV-1a hashes, because the in-process record points into program-static storage that is not valid in another process. The hash function and its seed SHALL be fixed so two independently built processes agree on the value for identical text.

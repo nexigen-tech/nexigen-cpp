@@ -178,6 +178,54 @@ void test_record_serialization_full() {
         NX_CHECK(dropped_back.total() == 6U);
         NX_CHECK(dropped.to_string().find("total=6") != std::string::npos);
     }
+    // Regression: a valid empty-key Int64 attribute looks exactly like the
+    // default staging value, so the old heuristic dropped it. It must
+    // round-trip in place and keep the following attributes ordered.
+    {
+        tracing::SpanRecord record = crafted_record(1'000'000'000ULL, "empty-key");
+        NX_CHECK(record.attributes[0].store(std::string_view{}, std::int64_t{42}));
+        nlohmann::json json;
+        tracing::to_json(json, record);
+        tracing::SpanRecord back{};
+        tracing::from_json(json, back);
+        NX_CHECK(back.attribute_count == record.attribute_count);
+        NX_CHECK(back.attributes[0].key_view().empty());
+        NX_CHECK(back.attributes[0].type == tracing::SpanAttributeType::Int64);
+        NX_CHECK(back.attributes[0].value.i64 == 42);
+        NX_CHECK(back.attributes[1].key_view() == "ratio");
+    }
+    // Regression: an integer-valued element with an unknown type tag is
+    // malformed and must be skipped, not accepted as the staged default.
+    {
+        nlohmann::json json;
+        tracing::to_json(json, crafted_record(1'000'000'000ULL, "unknown-type"));
+        json["attributes"] = nlohmann::json::array(
+            {nlohmann::json{{"key", "bogus"}, {"type", "Bogus"}, {"value", 1}},
+             nlohmann::json{{"key", "kept"}, {"type", "Int64"}, {"value", 7}}});
+        tracing::SpanRecord back{};
+        tracing::from_json(json, back);
+        NX_CHECK(back.attribute_count == 1U);
+        NX_CHECK(back.attributes[0].key_view() == "kept");
+        NX_CHECK(back.attributes[0].value.i64 == 7);
+    }
+    // The array helper stores at most MaxAttributes elements.
+    {
+        nlohmann::json json;
+        tracing::to_json(json, crafted_record(1'000'000'000ULL, "max-attributes"));
+        nlohmann::json attributes = nlohmann::json::array();
+        for (int i = 0; i < 6; ++i) {
+            attributes.push_back(nlohmann::json{
+                {"key", "k" + std::to_string(i)}, {"type", "Int64"}, {"value", i}});
+        }
+        json["attributes"] = attributes;
+        tracing::SpanRecord back{};
+        tracing::from_json(json, back);
+        NX_CHECK(back.attribute_count == tracing::MaxAttributes);
+        for (std::size_t i = 0; i < tracing::MaxAttributes; ++i) {
+            NX_CHECK(back.attributes[i].key_view() == "k" + std::to_string(i));
+            NX_CHECK(back.attributes[i].value.i64 == static_cast<std::int64_t>(i));
+        }
+    }
     // Wrong-typed readers leave the whole value untouched.
     {
         tracing::SpanId span{7};

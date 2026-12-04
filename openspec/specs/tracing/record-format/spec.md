@@ -50,7 +50,7 @@ Provides the cold-path JSON serialization bodies for all tracing value types: id
 
 ### Requirement: SpanRecord deserialization delegates to substructure helpers
 
-`SpanRecord::from_json` SHALL be composed of helpers that deserialize logical substructures: header fields (`trace_id`, `span_id`, `parent_span_id`, `kind`, `status`, `flags`, `attribute_count`, `thread_id`, `start_ns`, `end_ns`), name, location fields (`file`, `function`, `line`, `column`), and the attribute array. Each helper SHALL ignore missing or wrong-typed fields and SHALL not mutate the destination on malformed input for its own fields.
+`SpanRecord::from_json` SHALL be composed of helpers that deserialize logical substructures: header fields (`trace_id`, `span_id`, `parent_span_id`, `kind`, `status`, `flags`, `attribute_count`, `thread_id`, `start_ns`, `end_ns`), name, location fields (`file`, `function`, `line`, `column`), and the attribute array. Each helper SHALL ignore missing or wrong-typed fields and SHALL not mutate the destination on malformed input for its own fields. A valid attribute with an empty key SHALL round-trip, and a malformed attribute element SHALL be skipped without mutating the destination.
 
 #### Scenario: Header helper parses timing fields
 
@@ -66,6 +66,16 @@ Provides the cold-path JSON serialization bodies for all tracing value types: id
 
 - **WHEN** the JSON array contains more than `MaxAttributes` elements
 - **THEN** only the first `MaxAttributes` are stored and `attribute_count` is set accordingly
+
+#### Scenario: Attribute array helper preserves an empty-key attribute
+
+- **WHEN** a JSON attribute element has `"key"="", "type"="Int64", "value"=42`
+- **THEN** the parsed attribute stores the empty key, type `Int64`, and value `42` instead of being dropped
+
+#### Scenario: Attribute array helper skips malformed elements
+
+- **WHEN** the JSON attribute array contains an element that does not parse cleanly (missing key, unknown type, or mismatched value type)
+- **THEN** that element is skipped, the remaining valid attributes are stored in order, and `attribute_count` reflects only the valid ones
 
 ### Requirement: TracerProviderConfig deserialization uses safe nlohmann accessors
 

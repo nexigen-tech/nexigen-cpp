@@ -310,39 +310,52 @@ void to_json(nlohmann::json& j, const SpanAttribute& attribute) {
     }
 }
 
-void from_json(const nlohmann::json& j, SpanAttribute& out) noexcept {
+[[nodiscard]] bool parse_attribute(const nlohmann::json& j, SpanAttribute& out) noexcept {
     if (!j.is_object()) {
-        return; // wrong shape: untouched
+        return false; // wrong shape: untouched
     }
     const auto key = j.find("key");
     if (key == j.end() || !key->is_string()) {
-        return;
+        return false;
     }
     const auto* const key_text = key->get_ptr<const nlohmann::json::string_t*>();
     if (key_text == nullptr) {
-        return;
+        return false;
     }
     const std::string_view key_view(*key_text);
     if (key_view.size() > attribute_key_capacity) {
-        return; // oversized key: rejected whole, nothing changes
+        return false; // oversized key: rejected whole, nothing changes
     }
     const auto type_field = j.find("type");
     if (type_field == j.end() || !type_field->is_string()) {
-        return;
+        return false;
     }
-    SpanAttributeType parsed_type = out.type;
-    nlohmann::from_json(*type_field, parsed_type);
+    const auto* const type_text = type_field->get_ptr<const nlohmann::json::string_t*>();
+    if (type_text == nullptr) {
+        return false;
+    }
+    // An unknown tag is a malformed element, not a silent fallback to the
+    // destination's current type: reject the whole attribute.
+    SpanAttributeType parsed_type{};
+    if (!from_string(std::string_view(*type_text), parsed_type)) {
+        return false;
+    }
     const auto value_field = j.find("value");
     if (value_field == j.end()) {
-        return;
+        return false;
     }
     // Parse into a staging attribute; commit only on a clean field parse so a
     // wrong-typed value leaves the WHOLE attribute untouched.
     SpanAttribute staged = out;
     if (!parse_attribute_value(*value_field, parsed_type, staged, key_view)) {
-        return;
+        return false;
     }
     out = staged;
+    return true;
+}
+
+void from_json(const nlohmann::json& j, SpanAttribute& out) noexcept {
+    static_cast<void>(parse_attribute(j, out));
 }
 
 // --- SpanRecord -------------------------------------------------------------
@@ -493,11 +506,9 @@ void from_json_attributes(const nlohmann::json& j, SpanRecord& out) noexcept {
             break;
         }
         SpanAttribute staged{};
-        nlohmann::from_json(element, staged);
-        // A parsed attribute always carries a key and the correct tag; a
-        // default-constructed staging slot means the element did not parse
-        // cleanly — skipped without touching the rest.
-        if (staged.key_view().empty() && staged.type == SpanAttributeType::Int64) {
+        // The explicit parse signal tells a valid empty-key attribute apart
+        // from an element that did not parse; malformed elements are skipped.
+        if (!parse_attribute(element, staged)) {
             continue;
         }
         out.attributes[count] = staged;

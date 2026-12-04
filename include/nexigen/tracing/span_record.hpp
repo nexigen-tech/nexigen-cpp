@@ -504,6 +504,22 @@ void to_json(nlohmann::json& j, const SpanAttribute& attribute);
 ///       is all-or-nothing".
 void from_json(const nlohmann::json& j, SpanAttribute& out) noexcept;
 
+/// @brief Parse one attribute and report whether the commit happened.
+///
+/// The staging-commit core of `from_json(SpanAttribute&)`: `out` is left
+/// untouched unless every field (string key, known tag, matching value type)
+/// parses cleanly. Array readers use the return value instead of inferring
+/// success from a default-looking value, so a valid empty-key attribute
+/// round-trips and a malformed element is skipped.
+///
+/// @param j JSON object to read.
+/// @param out Destination; updated only when the whole attribute parses.
+/// @return `true` when `out` was committed; `false` when `out` is unchanged.
+/// @note `from_json(SpanAttribute&)` discards the result and keeps its
+///       all-or-nothing contract. Cold path only; never throws under
+///       `JSON_NOEXCEPTION=1`.
+[[nodiscard]] bool parse_attribute(const nlohmann::json& j, SpanAttribute& out) noexcept;
+
 /// @brief ADL JSON writer for a record: hex ids, canonical kind/status, ns
 ///        timestamps, location, name and the typed attribute array.
 ///
