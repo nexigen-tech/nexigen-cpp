@@ -168,21 +168,24 @@ public:
             return std::unexpected(core::ErrorCode::NotInitialized);
         }
         map_into_frame(record);
+        header_.sequence = frame_.sequence;
+        ++sequence_;
         const std::uint64_t lost_before = publisher_->lost_samples();
-        header_.sequence += 1U;
         if (!publisher_->send_copy(frame_, header_)) {
             ++dropped_;
             return {};
         }
-        ++published_;
         if (notifier_.has_value()) {
             static_cast<void>(notifier_->notify());
         }
         if (publisher_->lost_samples() != lost_before) {
             // At least one receiver's queue was full: the DiscardData policy
-            // dropped this sample for that receiver while send() succeeded.
+            // dropped this sample for that receiver, so it is not fully
+            // published. `published + dropped` stays equal to attempts.
             ++dropped_;
+            return {};
         }
+        ++published_;
         return {};
     }
 
@@ -218,15 +221,17 @@ public:
     /// @return The `::getpid()` value cached at construction.
     [[nodiscard]] std::uint32_t pid() const noexcept { return pid_; }
 
-    /// @brief Read the number of frames successfully published.
+    /// @brief Read the number of frames fully published.
     ///
-    /// @return Published-frame counter (worker-confined plain state).
+    /// A frame counts here only when `send_copy` succeeded and no receiver
+    /// lost the sample; `published() + dropped()` equals the number of
+    /// `on_event` attempts. Worker-confined plain state.
     [[nodiscard]] std::uint64_t published() const noexcept { return published_; }
 
-    /// @brief Read the number of discarded frames.
+    /// @brief Read the number of attempts that were not fully published.
     ///
-    /// @return Dropped-frame counter, including full-slot and full-receiver
-    ///         discards.
+    /// Includes send failures and per-receiver `DiscardData` losses, so it is
+    /// disjoint from `published()`.
     [[nodiscard]] std::uint64_t dropped() const noexcept { return dropped_; }
 
     /// @brief Read the source-hash memo cache hit count.
@@ -311,7 +316,7 @@ private:
             frame_.attributes[i] = record.attributes[i];
             frame_.attributes[i].make_inline();
         }
-        frame_.sequence = sequence_++;
+        frame_.sequence = sequence_;
         const auto now = chrono::Timestamp::now();
         frame_.publish_ts_ns = now.has_value() ? now->nanoseconds() : 0ULL;
     }

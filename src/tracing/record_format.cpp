@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <format>
 #include <limits>
+#include <mutex>
 #include <string>
 #include <string_view>
 
@@ -64,8 +65,10 @@ void format_hex16(std::uint64_t value, char (&out)[16]) noexcept {
 /// file_name/function_name are pointers into PROGRAM-STATIC storage on the
 /// producer side; deserialization cannot rebind that, so restored texts are
 /// interned here (first-fit by content, capped, never allocating) and the
-/// pointers stay stable for the process lifetime. Distinct texts beyond the
-/// cap leave the field unchanged — a documented bound, cold-path only.
+/// pointers stay stable for the process lifetime. Access is serialized because
+/// cold-path deserialization may run on several threads. Distinct texts beyond
+/// the cap are reported as `nullptr` (the caller clears the field) — a
+/// documented bound, cold-path only.
 class LocationIntern {
 public:
     LocationIntern() noexcept {
@@ -80,6 +83,7 @@ public:
         if (text.empty() || text.size() >= slot_capacity) {
             return nullptr;
         }
+        const std::lock_guard<std::mutex> lock{mutex_};
         for (std::size_t i = 0; i < used_; ++i) {
             if (std::string_view(slots_[i]) == text) {
                 return slots_[i]; // already interned
@@ -99,6 +103,7 @@ public:
 private:
     static constexpr std::size_t slot_capacity = 128; ///< file/function names
     static constexpr std::size_t slot_count_max = 64;
+    std::mutex mutex_{};
     std::array<char, slot_count_max * slot_capacity> storage_{};
     std::array<char*, slot_count_max> slots_{};
     std::size_t used_{0};
@@ -473,22 +478,16 @@ void from_json_location(const nlohmann::json& j, SpanRecord& out) noexcept {
         const auto* const text = file->get_ptr<const nlohmann::json::string_t*>();
         if (text != nullptr) {
             // Restored location text is interned into stable process-static
-            // storage (see LocationIntern): pointers stay valid, texts that
-            // do not fit leave the field unchanged.
-            const char* const interned = location_intern().intern(std::string_view(*text));
-            if (interned != nullptr) {
-                out.file_name = interned;
-            }
+            // storage (see LocationIntern): pointers stay valid; a text that
+            // does not fit is cleared instead of retaining a stale pointer.
+            out.file_name = location_intern().intern(std::string_view(*text));
         }
     }
     const auto function = j.find("function");
     if (function != j.end() && function->is_string()) {
         const auto* const text = function->get_ptr<const nlohmann::json::string_t*>();
         if (text != nullptr) {
-            const char* const interned = location_intern().intern(std::string_view(*text));
-            if (interned != nullptr) {
-                out.function_name = interned;
-            }
+            out.function_name = location_intern().intern(std::string_view(*text));
         }
     }
     static_cast<void>(core::detail::read_unsigned(j, "line", out.line));

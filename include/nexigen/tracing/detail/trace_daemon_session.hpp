@@ -99,14 +99,18 @@ public:
     /// every already-opened resource is closed again through `stop()`.
     ///
     /// @return Success when the daemon is running; the configuration's
-    ///         validation status for a bad config; otherwise
-    ///         `core::ErrorCode::SystemError` for a directory, port, waitset,
-    ///         or readiness-report failure.
+    ///         validation status for a bad config; `Conflict` when the session
+    ///         is already started; otherwise `core::ErrorCode::SystemError` for
+    ///         a directory, port, waitset, time-base, or readiness-report
+    ///         failure.
     /// @warning Call once, from the thread that will run the loop, because the
     ///          thread spec is applied to the caller.
     /// @note Spec `tracing/trace-daemon`, requirements "Lifecycle and
     ///       steady-state I/O" and "Trace daemon configuration"; design D1–D9.
     [[nodiscard]] core::Status start() noexcept {
+        if (started_) {
+            return std::unexpected(core::ErrorCode::Conflict);
+        }
         const core::Status valid = config_.validate();
         if (!valid) {
             return valid;
@@ -128,7 +132,7 @@ public:
             const core::Status attached =
                 chrono::TimeBaseClock::attach(config_.time_base_segment_name);
             if (!attached) {
-                return attached;
+                return fail(attached.error());
             }
         }
 
@@ -290,6 +294,7 @@ private:
     /// @note Internal helper used by the startup path to roll back resources.
     [[nodiscard]] core::Status fail(core::ErrorCode code) noexcept {
         stop();
+        ring_.reset(); // startup failed: do not expose a half-initialized ring
         return std::unexpected(code);
     }
 

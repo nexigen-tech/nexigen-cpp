@@ -25,21 +25,27 @@ namespace nexigen::tracing {
 /// @note Spec `tracing/iceoryx2-trace-sink`, requirement "Sink configuration
 ///       and diagnostics".
 struct Iceoryx2TraceSinkConfig {
-    std::string service_name{"nexigen/trace/stream"};      ///< subscription (≤ 511 B)
+    std::string service_name{"nexigen/trace/stream"};      ///< subscription (≤ 506 B + "Event")
     core::AppId app_id{core::AppId::from_literal("TRCE")}; ///< canonical application code
     std::uint64_t subscriber_max_buffer_depth{1024};       ///< 0 = service default (2)
 
     /// @brief Validate the configuration before any transport port exists.
     ///
-    /// Rejects an empty or oversized service name (`> 511` bytes) and an empty
-    /// application code.
+    /// Rejects an empty service name or one too long for its companion
+    /// `<service>Event` notifier (`> 506` bytes), and an empty application
+    /// code.
     ///
     /// @return Success when all fields are in range, otherwise
     ///         `core::ErrorCode::InvalidArgument`.
     /// @note Spec `tracing/iceoryx2-trace-sink`, requirement "Sink configuration
     ///       and diagnostics".
     [[nodiscard]] core::Status validate() const noexcept {
-        if (service_name.empty() || service_name.size() > 511U) {
+        // The sink also creates the companion "<service>Event" notifier; the
+        // combined name must fit the transport's 511-byte bound.
+        constexpr std::size_t event_suffix_size = 5U; // "Event"
+        constexpr std::size_t max_service_name_size = 511U;
+        if (service_name.empty() ||
+            service_name.size() > max_service_name_size - event_suffix_size) {
             return std::unexpected(core::ErrorCode::InvalidArgument);
         }
         if (app_id.empty()) {

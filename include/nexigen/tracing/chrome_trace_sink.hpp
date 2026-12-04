@@ -104,23 +104,23 @@ public:
     ///       Perfetto-compatible output".
     [[nodiscard]] core::Status start() noexcept {
         pid_ = static_cast<std::uint64_t>(::getpid());
-        if (fd_ >= 0) {
-            static_cast<void>(::close(fd_)); // restart: never leak the old trace
-            fd_ = -1;
-        }
-        // Truncating open (append=false shares the policy with O_TRUNC).
-        fd_ = core::sink_io::open_output(config_.path, /*append=*/false);
-        if (fd_ < 0) {
+        // Open and write the new header BEFORE closing the previous descriptor:
+        // a failed restart must not leave the old sink half-shut.
+        const int next = core::sink_io::open_output(config_.path, /*append=*/false);
+        if (next < 0) {
             return std::unexpected(core::ErrorCode::SystemError);
         }
+        if (!write_bytes_to(next, "{\"traceEvents\":[")) {
+            static_cast<void>(::close(next));
+            return std::unexpected(core::ErrorCode::SystemError);
+        }
+        if (fd_ >= 0) {
+            static_cast<void>(::close(fd_));
+        }
+        fd_ = next;
         base_set_ = false;
         base_ns_ = 0;
         first_event_ = true;
-        if (!write_bytes("{\"traceEvents\":[")) {
-            static_cast<void>(::close(fd_));
-            fd_ = -1;
-            return std::unexpected(core::ErrorCode::SystemError);
-        }
         return {};
     }
 
@@ -269,7 +269,19 @@ private:
     /// loop is the shared sink_io implementation; the bool result maps its
     /// core::Status into this sink's existing bool contract.
     [[nodiscard]] bool write_bytes(const char* bytes, std::size_t length) noexcept {
-        return core::sink_io::write_all(fd_, bytes, length).has_value();
+        return write_bytes_to(fd_, bytes, length);
+    }
+
+    /// Write to an explicit descriptor (start publishes the header before
+    /// swapping `fd_`, so a failed restart keeps the previous sink intact).
+    template <std::size_t Length>
+    [[nodiscard]] static bool write_bytes_to(int fd, const char (&bytes)[Length]) noexcept {
+        return write_bytes_to(fd, bytes, Length - 1U);
+    }
+
+    [[nodiscard]] static bool write_bytes_to(int fd, const char* bytes,
+                                             std::size_t length) noexcept {
+        return core::sink_io::write_all(fd, bytes, length).has_value();
     }
 
     ChromeTraceSinkConfig config_;

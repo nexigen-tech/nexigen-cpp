@@ -131,6 +131,26 @@ void test_concept_and_diagnostics() {
     const auto record = make_record(0U);
     NX_CHECK(!sink.on_event(record).has_value());
     NX_CHECK(sink.flush().has_value());
+
+    // Startup failures are visible: invalid config, an absent node, and a
+    // service name whose companion "<service>Event" would exceed the bound.
+    {
+        tracing::Iceoryx2TraceSinkConfig bad = config;
+        bad.service_name.clear();
+        tracing::Iceoryx2TraceSink bad_sink{bad, &*node};
+        const auto bad_start = bad_sink.start();
+        NX_CHECK(!bad_start.has_value() && bad_start.error() == core::ErrorCode::InvalidArgument);
+
+        bad.service_name.assign(507U, 'a'); // "a..." + "Event" > 511 bytes
+        tracing::Iceoryx2TraceSink too_long{bad, &*node};
+        const auto too_long_start = too_long.start();
+        NX_CHECK(!too_long_start.has_value() &&
+                 too_long_start.error() == core::ErrorCode::InvalidArgument);
+
+        tracing::Iceoryx2TraceSink null_node_sink{config, nullptr};
+        const auto null_start = null_node_sink.start();
+        NX_CHECK(!null_start.has_value() && null_start.error() == core::ErrorCode::SystemError);
+    }
 }
 
 void test_config_partial_json() {
@@ -323,7 +343,8 @@ void test_overflow_and_gap() {
     NX_CHECK(sink.on_event(make_record(2U)).has_value()); // seq 2, delivered
     tracing::SpanFrame third{};
     NX_CHECK(receive_frames(*subscriber, &third, 1U) == 1U);
-    NX_CHECK(third.sequence == 2U); // the dropped 1 is an observable gap
+    NX_CHECK(third.sequence == 2U);                    // the dropped 1 is an observable gap
+    NX_CHECK(sink.published() + sink.dropped() == 3U); // counters are disjoint
     NX_CHECK(sink.flush().has_value());
     sink.stop();
 }

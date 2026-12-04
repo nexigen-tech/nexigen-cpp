@@ -528,6 +528,8 @@ void test_session_e2e() {
     NX_CHECK(session.ring() != nullptr);
     NX_CHECK(session.ring()->capacity() == config.ring_capacity_records);
     NX_CHECK(session.to_string().find(config.service_name) != std::string::npos);
+    const auto second_start = session.start();
+    NX_CHECK(!second_start.has_value() && second_start.error() == core::ErrorCode::Conflict);
 
     std::uint64_t readiness_id = 999U;
     std::uint64_t readiness_activations = 0U;
@@ -702,6 +704,7 @@ void test_session_requires_time_base() {
     const core::Status started = session.start();
     NX_CHECK(!started.has_value());
     NX_CHECK(!session.started());
+    NX_CHECK(session.ring() == nullptr);    // startup rollback released the ring
     NX_CHECK(g_realtime_reads.load() == 0); // no startup wall-clock sample
     session.stop();
     nexigen::tests::install_test_time_base("trace-daemon");

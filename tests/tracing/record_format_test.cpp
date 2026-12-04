@@ -2,7 +2,9 @@
 
 #include "tracing_test_support.hpp"
 
+#include <atomic>
 #include <cmath>
+#include <thread>
 
 namespace {
 
@@ -289,6 +291,52 @@ void test_record_serialization_full() {
     }
 }
 
+void test_location_intern() {
+    // Parallel restores exercise the LocationIntern lock (TSan catches a
+    // regression). The table starts with only the few entries earlier tests
+    // interned, so 16 fresh names comfortably fit.
+    {
+        std::atomic<int> failures{0};
+        const auto restore = [&failures](int base) {
+            for (int i = 0; i < 4; ++i) {
+                tracing::SpanRecord record{};
+                const std::string file = "conc-file-" + std::to_string(base * 4 + i);
+                const std::string function = "conc-fn-" + std::to_string(base * 4 + i);
+                tracing::from_json(nlohmann::json{{"file", file}, {"function", function}}, record);
+                if (record.file_name == nullptr || record.function_name == nullptr) {
+                    ++failures;
+                }
+            }
+        };
+        std::thread first(restore, 0);
+        std::thread second(restore, 1);
+        first.join();
+        second.join();
+        NX_CHECK(failures.load() == 0);
+    }
+
+    // The fixed-size table reports overflow; a reused destination is cleared
+    // instead of keeping a stale location pointer.
+    {
+        tracing::SpanRecord record{};
+        bool overflowed = false;
+        for (int i = 0; i < 200 && !overflowed; ++i) {
+            const std::string file = "cap-file-" + std::to_string(i);
+            const std::string function = "cap-fn-" + std::to_string(i);
+            tracing::from_json(nlohmann::json{{"file", file}, {"function", function}}, record);
+            overflowed = record.file_name == nullptr || record.function_name == nullptr;
+        }
+        NX_CHECK(overflowed);
+
+        record.file_name = "stale";
+        record.function_name = "stale";
+        tracing::from_json(nlohmann::json{{"file", "cap-extra"}, {"function", "cap-extra"}},
+                           record);
+        NX_CHECK(record.file_name == nullptr);
+        NX_CHECK(record.function_name == nullptr);
+    }
+}
+
 } // namespace
 
 void suite_writer_bounds_full() {
@@ -301,4 +349,5 @@ void suite_writer_escape_matrix() {
 
 void suite_serialization_full() {
     run_suite("serialization_full", test_record_serialization_full);
+    run_suite("location_intern", test_location_intern);
 }

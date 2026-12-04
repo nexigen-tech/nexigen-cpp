@@ -82,6 +82,11 @@ void test_span_frame_layout() {
     frame.name[SpanFrame::name_capacity] = '\0';
     NX_CHECK(frame.name_view().size() == SpanFrame::name_capacity);
 
+    // Missing NUL from a peer: the view stays bounded by the array.
+    frame.name[SpanFrame::name_capacity] = 'x';
+    NX_CHECK(frame.name_view().size() == SpanFrame::name_capacity);
+    frame.name[SpanFrame::name_capacity] = '\0';
+
     // app_id is a NUL-trimmed 4-byte view.
     frame.app_id[0] = 'L';
     frame.app_id[1] = 'I';

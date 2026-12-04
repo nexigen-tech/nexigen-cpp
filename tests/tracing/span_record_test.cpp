@@ -157,6 +157,18 @@ void test_span_record() {
         NX_CHECK(attr_record.attribute_count == 0U);
         NX_CHECK(attr_record.trace_id == before.trace_id);
     }
+
+    // Bounded views never read past the fixed arrays when a peer/caller
+    // leaves a field without a NUL terminator.
+    {
+        tracing::SpanAttribute raw_key{};
+        std::memset(raw_key.key, 'k', sizeof raw_key.key);
+        NX_CHECK(raw_key.key_view().size() == tracing::attribute_key_capacity);
+
+        SpanRecord raw_name{};
+        std::memset(raw_name.name, 'n', sizeof raw_name.name);
+        NX_CHECK(raw_name.name_view().size() == SpanRecord::name_capacity);
+    }
 }
 
 // --- parent_stack suite (task 4.1 / design D7; spec tracing/span-context

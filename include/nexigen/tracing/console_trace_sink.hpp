@@ -109,14 +109,14 @@ public:
         append_sv(" status=");
         append_sv(tracing::to_string(record.status));
         append_sv(" name=\"");
-        append_sv(record.name_view()); // name is bounded inline text
+        append_console_text(record.name_view());
         append_sv("\" dur=");
         append_u64(record.duration_ns());
         append_sv("ns tid=");
         append_u64(record.thread_id);
         append_sv(" at=");
-        append_sv(record.file_name != nullptr ? std::string_view(record.file_name)
-                                              : std::string_view{});
+        append_console_text(record.file_name != nullptr ? std::string_view(record.file_name)
+                                                        : std::string_view{});
         append_char(':');
         append_u64(record.line);
         if (record.attribute_count > 0U) {
@@ -126,7 +126,7 @@ public:
                     append_sv(", ");
                 }
                 const SpanAttribute& attr = record.attributes[i];
-                append_sv(attr.key_view());
+                append_console_text(attr.key_view());
                 append_char('=');
                 switch (attr.type) {
                     case SpanAttributeType::Int64:  append_i64(attr.value.i64); break;
@@ -135,7 +135,7 @@ public:
                     case SpanAttributeType::Bool:   append_sv(attr.value.b ? "true" : "false"); break;
                     case SpanAttributeType::String:
                         append_char('"');
-                        append_sv(attr.text_view()); // bounded render (view may be long)
+                        append_console_text(attr.text_view()); // bounded render
                         append_char('"');
                         break;
                     default: append_sv("Unknown"); break;
@@ -197,6 +197,34 @@ private:
         const std::size_t take = text.size() < room ? text.size() : room;
         for (std::size_t i = 0; i < take; ++i) {
             line_[len_++] = text[i];
+        }
+    }
+
+    /// Append human-readable text with control bytes escaped, so a span name
+    /// or attribute cannot inject newlines / terminal escapes into the line.
+    void append_console_text(std::string_view text) noexcept {
+        constexpr char hex[] = "0123456789abcdef";
+        for (const char c : text) {
+            if (len_ >= line_capacity) {
+                return;
+            }
+            const auto byte = static_cast<unsigned char>(c);
+            switch (c) {
+                case '\\': append_sv("\\\\"); break;
+                case '"':  append_sv("\\\""); break;
+                case '\n': append_sv("\\n"); break;
+                case '\r': append_sv("\\r"); break;
+                case '\t': append_sv("\\t"); break;
+                default:
+                    if (byte < 0x20U || byte == 0x7FU) {
+                        const char escaped[4] = {'\\', 'x', hex[(byte >> 4U) & 0xFU],
+                                                 hex[byte & 0xFU]};
+                        append_sv(std::string_view(escaped, sizeof escaped));
+                    } else {
+                        append_char(c);
+                    }
+                    break;
+            }
         }
     }
 

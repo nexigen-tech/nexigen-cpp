@@ -99,7 +99,7 @@ struct alignas(64) SpanFrame {
     ///
     /// @return View over `name`, without the NUL; never allocates.
     [[nodiscard]] std::string_view name_view() const noexcept {
-        return std::string_view{name, std::char_traits<char>::length(name)};
+        return std::string_view{name, detail::bounded_text_length(name, name_capacity)};
     }
 
     /// @brief The application code as a non-NUL-terminated view (trimmed at NUL).

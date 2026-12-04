@@ -64,6 +64,23 @@
 #include <nexigen/core/enum_traits.hpp>
 namespace nexigen::tracing {
 
+namespace detail {
+
+/// @brief Length of a bounded C string, capped at `capacity`.
+///
+/// Public record fields are fixed arrays and may be filled by a caller or a
+/// peer process without a terminating NUL; this helper never reads past the
+/// declared capacity.
+inline std::size_t bounded_text_length(const char* text, std::size_t capacity) noexcept {
+    std::size_t length = 0U;
+    while (length < capacity && text[length] != '\0') {
+        ++length;
+    }
+    return length;
+}
+
+} // namespace detail
+
 /// @brief Inline attribute capacity per span (request-mandated spelling, design D3).
 ///
 /// A span carries at most four attributes; a fifth `set_attribute` is rejected
@@ -324,7 +341,7 @@ struct alignas(8) SpanAttribute {
     /// @return View over `key`, without the terminator; empty for a default
     ///         attribute.
     [[nodiscard]] std::string_view key_view() const noexcept {
-        return std::string_view(key, std::char_traits<char>::length(key));
+        return std::string_view(key, detail::bounded_text_length(key, attribute_key_capacity));
     }
 
     /// @brief The stored text value as a view (inline or view arm).
@@ -427,7 +444,7 @@ struct alignas(64) SpanRecord {
     ///
     /// @return View over `name`, without the NUL; never allocates.
     [[nodiscard]] std::string_view name_view() const noexcept {
-        return std::string_view(name, std::char_traits<char>::length(name));
+        return std::string_view(name, detail::bounded_text_length(name, name_capacity));
     }
 
     /// @brief The end-minus-start duration in nanoseconds (monotonic domain).

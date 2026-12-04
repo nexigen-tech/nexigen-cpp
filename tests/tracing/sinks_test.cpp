@@ -138,6 +138,31 @@ void test_sinks_console() {
         static_cast<void>(::close(fds[0]));
         static_cast<void>(::close(fds[1]));
 
+        // Control bytes are escaped, so a span name cannot inject a second
+        // line (or a terminal escape) into the console stream.
+        {
+            int escaped_fds[2] = {-1, -1};
+            NX_CHECK(::pipe(escaped_fds) == 0);
+            tracing::ConsoleTraceSink escaped_sink{escaped_fds[1]};
+            NX_CHECK(
+                escaped_sink.on_event(crafted_record(1'500'000'000ULL, "line\nbreak")).has_value());
+            NX_CHECK(::close(escaped_fds[1]) == 0);
+            char escaped_buffer[2048];
+            std::size_t escaped_total = 0;
+            while (escaped_total < sizeof(escaped_buffer)) {
+                const ssize_t got = ::read(escaped_fds[0], escaped_buffer + escaped_total,
+                                           sizeof(escaped_buffer) - escaped_total);
+                if (got <= 0) {
+                    break;
+                }
+                escaped_total += static_cast<std::size_t>(got);
+            }
+            const std::string escaped_text(escaped_buffer, escaped_total);
+            NX_CHECK(escaped_text.find("name=\"line\\nbreak\"") != std::string::npos);
+            NX_CHECK(escaped_text.find('\n') == escaped_text.size() - 1U);
+            static_cast<void>(::close(escaped_fds[0]));
+        }
+
         // Zero allocation per delivered record. /dev/null: a real write
         // destination that can never block (a pipe would fill after ~460
         // lines with no reader).
