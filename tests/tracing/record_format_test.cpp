@@ -249,6 +249,23 @@ void test_record_serialization_full() {
             NX_CHECK(back.attributes[i].value.i64 == static_cast<std::int64_t>(i));
         }
     }
+    // A reused record clears stale attribute slots when a reset is declared
+    // (spec "Attribute array helper clears stale slots when a reset is declared").
+    {
+        tracing::SpanRecord record{};
+        tracing::from_json(nlohmann::json{
+            {"attributes", nlohmann::json::array(
+                {nlohmann::json{{"key", "a"}, {"type", "Int64"}, {"value", 1}}})}},
+            record);
+        NX_CHECK(record.attribute_count == 1U);
+        NX_CHECK(record.attributes[0].key_view() == "a");
+
+        // Declared count but no attributes array: slots cleared, count kept.
+        tracing::from_json(nlohmann::json{{"attribute_count", 2U}}, record);
+        NX_CHECK(record.attribute_count == 2U);
+        NX_CHECK(record.attributes[0].key_view().empty());
+        NX_CHECK(record.attributes[1].key_view().empty());
+    }
     // Wrong-typed readers leave the whole value untouched.
     {
         tracing::SpanId span{7};

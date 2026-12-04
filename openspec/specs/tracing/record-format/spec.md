@@ -50,7 +50,7 @@ Provides the cold-path JSON serialization bodies for all tracing value types: id
 
 ### Requirement: SpanRecord deserialization delegates to substructure helpers
 
-`SpanRecord::from_json` SHALL be composed of helpers that deserialize logical substructures: header fields (`trace_id`, `span_id`, `parent_span_id`, `kind`, `status`, `flags`, `attribute_count`, `thread_id`, `start_ns`, `end_ns`), name, location fields (`file`, `function`, `line`, `column`), and the attribute array. Each helper SHALL ignore missing or wrong-typed fields and SHALL not mutate the destination on malformed input for its own fields. A valid attribute with an empty key SHALL round-trip, and a malformed attribute element SHALL be skipped without mutating the destination. A location string that cannot be interned because the intern table is full SHALL be dropped and SHALL be counted through a process-wide diagnostic counter.
+`SpanRecord::from_json` SHALL be composed of helpers that deserialize logical substructures: header fields (`trace_id`, `span_id`, `parent_span_id`, `kind`, `status`, `flags`, `attribute_count`, `thread_id`, `start_ns`, `end_ns`), name, location fields (`file`, `function`, `line`, `column`), and the attribute array. Each helper SHALL ignore missing or wrong-typed fields and SHALL not mutate the destination on malformed input for its own fields. A valid attribute with an empty key SHALL round-trip, and a malformed attribute element SHALL be skipped without mutating the destination. A location string that cannot be interned because the intern table is full SHALL be dropped and SHALL be counted through a process-wide diagnostic counter. When the `attributes` field is a non-array, or the `attributes` array is omitted while `attribute_count` is declared, the attribute slots SHALL be cleared while the declared `attribute_count` is preserved.
 
 #### Scenario: Header helper parses timing fields
 
@@ -66,6 +66,11 @@ Provides the cold-path JSON serialization bodies for all tracing value types: id
 
 - **WHEN** more than the intern table capacity of distinct `file`/`function` strings are deserialized
 - **THEN** the overflowed locations are dropped and the diagnostic drop counter increments
+
+#### Scenario: Attribute array helper clears stale slots when a reset is declared
+
+- **WHEN** a reused record is deserialized from JSON that declares `attribute_count` without an `attributes` array, or supplies a non-array `attributes` field
+- **THEN** the attribute slots are cleared and the declared `attribute_count` is preserved
 
 #### Scenario: Attribute array helper respects the maximum
 

@@ -450,13 +450,12 @@ void from_json_header(const nlohmann::json& j, SpanRecord& out) noexcept {
     static_cast<void>(core::detail::read_unsigned(j, "flags", out.flags));
     static_cast<void>(core::detail::read_unsigned(j, "attribute_count", out.attribute_count));
     static_cast<void>(core::detail::read_unsigned(j, "thread_id", out.thread_id));
-    const auto start_ns = j.find("start_ns");
-    if (start_ns != j.end() && start_ns->is_number_unsigned()) {
-        out.start = chrono::Timestamp{start_ns->get<std::uint64_t>()};
+    std::uint64_t number = 0U;
+    if (core::detail::read_unsigned(j, "start_ns", number)) {
+        out.start = chrono::Timestamp{number};
     }
-    const auto end_ns = j.find("end_ns");
-    if (end_ns != j.end() && end_ns->is_number_unsigned()) {
-        out.end = chrono::Timestamp{end_ns->get<std::uint64_t>()};
+    if (core::detail::read_unsigned(j, "end_ns", number)) {
+        out.end = chrono::Timestamp{number};
     }
 }
 
@@ -502,6 +501,17 @@ void from_json_location(const nlohmann::json& j, SpanRecord& out) noexcept {
 void from_json_attributes(const nlohmann::json& j, SpanRecord& out) noexcept {
     const auto attributes = j.find("attributes");
     if (attributes == j.end() || !attributes->is_array()) {
+        // Match SpanFrame::read_attributes: clear stale slots only when the
+        // JSON signals an attribute reset — a present non-array `attributes`,
+        // or a declared `attribute_count` without the array.
+        const bool present_non_array = attributes != j.end();
+        std::uint64_t count = 0U;
+        const bool declares_count = core::detail::read_unsigned(j, "attribute_count", count);
+        if (present_non_array || declares_count) {
+            for (auto& attribute : out.attributes) {
+                attribute = SpanAttribute{};
+            }
+        }
         return;
     }
     std::uint8_t count = 0;
