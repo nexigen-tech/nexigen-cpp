@@ -592,7 +592,8 @@ Header-only hot paths + compiled cold paths, C++23, no exceptions/RTTI, zero hea
 allocation on recording and harvest paths. Link the `nexigen::metrics` (alias of
 `nexigen_metrics`) STATIC target — it brings `nexigen_core` and `nexigen_chrono`
 transitively — and include what you use. Deep dive with copy-paste recipes:
-[`docs/metrics-guide.md`](docs/metrics-guide.md); design context:
+[`docs/metrics-guide.md`](docs/metrics-guide.md); the narrative tour and traps:
+[`docs/metrics.md`](docs/metrics.md); design context:
 [`docs/architecture.md`](docs/architecture.md).
 
 * **`<nexigen/metrics/policy_enums.hpp>`** — the policy vocabulary every instrument

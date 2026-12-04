@@ -90,6 +90,8 @@ MetricProvider (fixed arenas + harvester)
 ## Читать дальше
 
 - [`docs/architecture.md`](../architecture.md), раздел 4.5 — карта типов и провайдера.
+- [`metrics.md`](../metrics.md) — полная статья: модель, политики, подводные камни
+  (по-русски: [`metrics-rus.md`](../metrics-rus.md)).
 - [`platform.md`](platform.md) — место `metrics` в наблюдаемости.
 - [`app.md`](app.md) — `Meter` и порядок shutdown.
 - [`logging.md`](logging.md), [`tracing.md`](tracing.md) — родственные конвейеры.

@@ -3,7 +3,9 @@
 Practical, copy-paste-first guide to the metrics subsystem. The behaviour
 contract lives in the `openspec/specs/metrics/*` capabilities; the public API
 surface is summarised in the [README](../README.md#-nexigenmetrics-api) and the
-design rationale in [architecture.md](architecture.md).
+design rationale in [architecture.md](architecture.md). For the mental model,
+the policy trade-offs and the traps in narrative form, read
+[`metrics.md`](metrics.md) (Russian: [`metrics-rus.md`](metrics-rus.md)).
 
 ## 1. Quick start
 
