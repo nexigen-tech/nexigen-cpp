@@ -104,6 +104,84 @@ void count_records_in_memory(const std::byte* data, std::size_t size, std::uint6
     }
 }
 
+enum class ScanAction : std::uint8_t { Skip, CountMessage, CountChannel, Chunk, Stop };
+
+[[nodiscard]] constexpr ScanAction action_for(std::uint8_t opcode) noexcept {
+    switch (opcode) {
+        case 0x02U: // footer
+        case 0x0FU: // data end
+            return ScanAction::Stop;
+        case 0x05U: // message
+            return ScanAction::CountMessage;
+        case 0x04U: // channel
+            return ScanAction::CountChannel;
+        case 0x06U: // chunk
+            return ScanAction::Chunk;
+        default: return ScanAction::Skip;
+    }
+}
+
+/// @brief Fixed prefix of an MCAP chunk record.
+struct ChunkHeader {
+    std::uint64_t start{0};
+    std::uint64_t end{0};
+    std::uint64_t uncompressed{0};
+    std::uint32_t crc{0};
+    std::uint32_t compression_size{0};
+};
+
+[[nodiscard]] bool read_chunk_header(std::ifstream& input, ChunkHeader& header) {
+    return read_u64(input, header.start) && read_u64(input, header.end) &&
+           read_u64(input, header.uncompressed) && read_u32(input, header.crc) &&
+           read_u32(input, header.compression_size);
+}
+
+/// @brief Read the compression field and either decode or skip the record block.
+[[nodiscard]] bool read_chunk_records(std::ifstream& input, std::uint32_t compression_size,
+                                      std::uint64_t& messages, std::uint64_t& channels) {
+    std::string compression(compression_size, '\0');
+    input.read(compression.data(), static_cast<std::streamsize>(compression_size));
+    if (input.gcount() != static_cast<std::streamsize>(compression_size)) {
+        return false;
+    }
+    std::uint64_t records_size = 0;
+    if (!read_u64(input, records_size)) {
+        return false;
+    }
+    if (!compression.empty()) {
+        return skip_bytes(input, records_size);
+    }
+    std::vector<std::byte> records(static_cast<std::size_t>(records_size));
+    input.read(reinterpret_cast<char*>(records.data()), static_cast<std::streamsize>(records_size));
+    if (input.gcount() != static_cast<std::streamsize>(records_size)) {
+        return false;
+    }
+    count_records_in_memory(records.data(), records.size(), messages, channels);
+    return true;
+}
+
+/// @brief Consume one chunk record and count the messages/channels inside it.
+///
+/// @param length Declared record length, used to skip the chunk remainder.
+/// @param content_start Stream position where the record body started.
+/// @return False on malformed input; the caller maps that to a clean stop.
+[[nodiscard]] bool scan_chunk_record(std::ifstream& input, std::uint64_t length,
+                                     std::streamoff content_start, std::uint64_t& messages,
+                                     std::uint64_t& channels) {
+    ChunkHeader header{};
+    if (!read_chunk_header(input, header)) {
+        return false;
+    }
+    if (!read_chunk_records(input, header.compression_size, messages, channels)) {
+        return false;
+    }
+    const std::streamoff consumed = input.tellg() - content_start;
+    if (consumed < 0 || static_cast<std::uint64_t>(consumed) > length) {
+        return false;
+    }
+    return skip_bytes(input, length - static_cast<std::uint64_t>(consumed));
+}
+
 [[nodiscard]] bool scan_mcap(std::ifstream& input, std::uint64_t& messages,
                              std::uint64_t& channels) {
     char magic[8]{};
@@ -121,67 +199,16 @@ void count_records_in_memory(const std::byte* data, std::size_t size, std::uint6
             return true;
         }
         const std::streamoff content_start = input.tellg();
-        if (opcode == 0x02U) {
-            return true;
-        }
-        if (opcode == 0x0FU) {
-            return true;
-        }
-        if (opcode == 0x05U) {
-            ++messages;
-            if (!skip_bytes(input, length)) {
-                return true;
-            }
-            continue;
-        }
-        if (opcode == 0x04U) {
-            ++channels;
-            if (!skip_bytes(input, length)) {
-                return true;
-            }
-            continue;
-        }
-        if (opcode == 0x06U) {
-            std::uint64_t start = 0;
-            std::uint64_t end = 0;
-            std::uint64_t uncompressed = 0;
-            std::uint32_t crc = 0;
-            std::uint32_t compression_size = 0;
-            if (!read_u64(input, start) || !read_u64(input, end) ||
-                !read_u64(input, uncompressed) || !read_u32(input, crc) ||
-                !read_u32(input, compression_size)) {
-                return true;
-            }
-            std::string compression(compression_size, '\0');
-            input.read(compression.data(), static_cast<std::streamsize>(compression_size));
-            if (input.gcount() != static_cast<std::streamsize>(compression_size)) {
-                return true;
-            }
-            std::uint64_t records_size = 0;
-            if (!read_u64(input, records_size)) {
-                return true;
-            }
-            if (compression.empty()) {
-                std::vector<std::byte> records(static_cast<std::size_t>(records_size));
-                input.read(reinterpret_cast<char*>(records.data()),
-                           static_cast<std::streamsize>(records_size));
-                if (input.gcount() != static_cast<std::streamsize>(records_size)) {
+        switch (action_for(opcode)) {
+            case ScanAction::Stop:         return true;
+            case ScanAction::CountMessage: ++messages; break;
+            case ScanAction::CountChannel: ++channels; break;
+            case ScanAction::Chunk:
+                if (!scan_chunk_record(input, length, content_start, messages, channels)) {
                     return true;
                 }
-                count_records_in_memory(records.data(), records.size(), messages, channels);
-            } else {
-                if (!skip_bytes(input, records_size)) {
-                    return true;
-                }
-            }
-            const std::streamoff consumed = input.tellg() - content_start;
-            if (consumed < 0 || static_cast<std::uint64_t>(consumed) > length) {
-                return true;
-            }
-            if (!skip_bytes(input, length - static_cast<std::uint64_t>(consumed))) {
-                return true;
-            }
-            continue;
+                continue;
+            case ScanAction::Skip: break;
         }
         if (!skip_bytes(input, length)) {
             return true;

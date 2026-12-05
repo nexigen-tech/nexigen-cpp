@@ -12,11 +12,8 @@ namespace nexigen::bench {
 CustomRecWriter::CustomRecWriter(Sink& record_sink, Sink& index_sink, std::size_t buffer_size,
                                  std::uint64_t index_stride,
                                  std::uint64_t index_interval_ns) noexcept
-    : record_sink_(record_sink)
-    , index_sink_(index_sink)
-    , buffer_(buffer_size)
-    , index_stride_(index_stride)
-    , index_interval_ns_(index_interval_ns) {}
+    : record_sink_(record_sink), index_sink_(index_sink), buffer_(buffer_size),
+      index_stride_(index_stride), index_interval_ns_(index_interval_ns) {}
 
 void CustomRecWriter::append(const void* data, std::size_t size) noexcept {
     if (failed_) {
@@ -69,8 +66,7 @@ void CustomRecWriter::write(const std::byte* payload, std::size_t size, std::uin
     header.payload_size = static_cast<std::uint32_t>(size);
     header.mono_ns = ingest_ns;
     header.sequence = sequence;
-    header.header_crc32c =
-        crc32c_fast(&header, offsetof(PrototypeRecordHeader, header_crc32c));
+    header.header_crc32c = crc32c_fast(&header, offsetof(PrototypeRecordHeader, header_crc32c));
     header.payload_crc32c = crc32c_fast(payload, size);
 
     if (interval_records_ == 0U) {
@@ -118,6 +114,44 @@ constexpr std::uint32_t kMaxPayload = 64U * 1024U * 1024U;
     return input.gcount() == static_cast<std::streamsize>(sizeof(header));
 }
 
+[[nodiscard]] bool header_ok(const PrototypeRecordHeader& header) noexcept {
+    return header.magic == kRecordMagic && header.payload_size <= kMaxPayload &&
+           header.header_crc32c ==
+               crc32c_fast(&header, offsetof(PrototypeRecordHeader, header_crc32c));
+}
+
+/// @brief Walk the record stream, filling `verify` flags and the message count.
+///
+/// @param flag_short_payload When true a truncated payload marks the payload CRC
+///        as failed (verify path); the recovery path only stops scanning.
+/// @return False on the first malformed record.
+[[nodiscard]] bool scan_records(std::ifstream& input, CustomVerify& verify,
+                                bool flag_short_payload) {
+    std::vector<std::byte> payload;
+    PrototypeRecordHeader header{};
+    while (read_record_header(input, header)) {
+        if (!header_ok(header)) {
+            verify.header_crc_ok = false;
+            return false;
+        }
+        payload.resize(header.payload_size);
+        input.read(reinterpret_cast<char*>(payload.data()),
+                   static_cast<std::streamsize>(payload.size()));
+        if (input.gcount() != static_cast<std::streamsize>(payload.size())) {
+            if (flag_short_payload) {
+                verify.payload_crc_ok = false;
+            }
+            return false;
+        }
+        if (header.payload_crc32c != crc32c_fast(payload.data(), payload.size())) {
+            verify.payload_crc_ok = false;
+            return false;
+        }
+        ++verify.messages;
+    }
+    return true;
+}
+
 } // namespace
 
 core::Result<CustomVerify> verify_custom_rec(const std::string& rec_path,
@@ -130,28 +164,7 @@ core::Result<CustomVerify> verify_custom_rec(const std::string& rec_path,
     verify.header_crc_ok = true;
     verify.payload_crc_ok = true;
     verify.index_ok = true;
-    std::vector<std::byte> payload;
-    PrototypeRecordHeader header{};
-    while (read_record_header(input, header)) {
-        if (header.magic != kRecordMagic || header.payload_size > kMaxPayload ||
-            header.header_crc32c !=
-                crc32c_fast(&header, offsetof(PrototypeRecordHeader, header_crc32c))) {
-            verify.header_crc_ok = false;
-            break;
-        }
-        payload.resize(header.payload_size);
-        input.read(reinterpret_cast<char*>(payload.data()),
-                   static_cast<std::streamsize>(payload.size()));
-        if (input.gcount() != static_cast<std::streamsize>(payload.size())) {
-            verify.payload_crc_ok = false;
-            break;
-        }
-        if (header.payload_crc32c != crc32c_fast(payload.data(), payload.size())) {
-            verify.payload_crc_ok = false;
-            break;
-        }
-        ++verify.messages;
-    }
+    static_cast<void>(scan_records(input, verify, true));
 
     std::ifstream index(idx_path, std::ios::binary);
     if (!index) {
@@ -190,29 +203,8 @@ core::Result<CustomVerify> recover_custom_rec(const std::string& rec_path) noexc
     verify.header_crc_ok = true;
     verify.payload_crc_ok = true;
     verify.index_ok = true;
-    std::vector<std::byte> payload;
-    PrototypeRecordHeader header{};
-    while (read_record_header(input, header)) {
-        if (header.magic != kRecordMagic || header.payload_size > kMaxPayload ||
-            header.header_crc32c !=
-                crc32c_fast(&header, offsetof(PrototypeRecordHeader, header_crc32c))) {
-            verify.header_crc_ok = false;
-            break;
-        }
-        payload.resize(header.payload_size);
-        input.read(reinterpret_cast<char*>(payload.data()),
-                   static_cast<std::streamsize>(payload.size()));
-        if (input.gcount() != static_cast<std::streamsize>(payload.size())) {
-            break;
-        }
-        if (header.payload_crc32c != crc32c_fast(payload.data(), payload.size())) {
-            verify.payload_crc_ok = false;
-            break;
-        }
-        ++verify.messages;
-    }
+    static_cast<void>(scan_records(input, verify, false));
     return verify;
 }
 
 } // namespace nexigen::bench
-

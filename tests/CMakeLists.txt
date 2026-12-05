@@ -728,7 +728,8 @@ if(NEXIGEN_COMPLEXITY_PYTHON)
                 "${PROJECT_SOURCE_DIR}/include"
                 "${PROJECT_SOURCE_DIR}/src"
                 "${PROJECT_SOURCE_DIR}/tests"
-                "${PROJECT_SOURCE_DIR}/tools")
+                "${PROJECT_SOURCE_DIR}/tools"
+                "${PROJECT_SOURCE_DIR}/benchmarks")
     set_tests_properties(nexigen_complexity_gate PROPERTIES
         SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 300)
 

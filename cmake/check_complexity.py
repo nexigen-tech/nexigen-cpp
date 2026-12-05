@@ -4,9 +4,10 @@
 Usage:
     check_complexity.py [--threshold N] [dir ...]
 
-Scans the given directories (default: include/ src/ tests/ tools/) with lizard
-and fails on every C++ function whose cyclomatic complexity exceeds the
-threshold (default 15). Daemon entry points under tools/ are in scope.
+Scans the given directories (default: include/ src/ tests/ tools/ benchmarks/) with
+lizard and fails on every C++ function whose cyclomatic complexity exceeds the
+threshold (default 15). Daemon entry points under tools/ and the measurement
+runners under benchmarks/ are in scope.
 
 Known false positives are filtered by identifier, not by line content: lizard
 parses ``class alignas(64) T { ... }`` as a function named ``alignas`` and sums
@@ -27,7 +28,7 @@ import subprocess
 import sys
 
 DEFAULT_THRESHOLD = 15
-DEFAULT_DIRS = ["include", "src", "tests", "tools"]
+DEFAULT_DIRS = ["include", "src", "tests", "tools", "benchmarks"]
 SKIP_EXIT = 77
 
 

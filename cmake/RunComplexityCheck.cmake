@@ -46,6 +46,7 @@ execute_process(
         "${NEXIGEN_SOURCE_DIR}/src"
         "${NEXIGEN_SOURCE_DIR}/tests"
         "${NEXIGEN_SOURCE_DIR}/tools"
+        "${NEXIGEN_SOURCE_DIR}/benchmarks"
     WORKING_DIRECTORY "${NEXIGEN_SOURCE_DIR}"
     RESULT_VARIABLE result
     ECHO_ERROR_VARIABLE
