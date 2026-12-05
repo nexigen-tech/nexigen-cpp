@@ -19,6 +19,16 @@ Rules:
 - The rule applies to local builds only; leave CI parallelism in `.github/workflows/ci.yml` (`CMAKE_BUILD_PARALLEL_LEVEL`) unchanged.
 - Multiple trees can be built at once: `scripts/build.sh build-asan-com build-release-com build-verify-lto` or `--all`; per-build logs go to `<build-dir>/build-script.log`.
 
+## Quality gates
+
+- `scripts/install-git-hooks.sh` enables the pre-commit/pre-push hooks
+  (`core.hooksPath=.githooks`). Pre-commit formats staged C++ files and runs the
+  five fast static gates; pre-push re-runs the gates over the whole tree.
+- The shared runner is `scripts/run-quality-gates.sh`; `SKIP_QUALITY_GATES=1`
+  bypasses it. Details and the coverage ladder are in
+  `docs/agents/quality-gates.md`.
+- `scripts/validate.sh --tier coverage` enforces the per-module coverage floors.
+
 ## Observability
 
 Design observability in the same step as a new entity or feature, not as a

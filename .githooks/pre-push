@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Pre-push: run the fast static gates over the whole tree, so a commit made
+# with SKIP_QUALITY_GATES=1 cannot leave the machine unnoticed.
+exec "$(git rev-parse --show-toplevel)/scripts/run-quality-gates.sh"

@@ -431,24 +431,24 @@ void test_typed_accessors() {
     record.kind = metrics::MetricKind::Counter;
     record.scalar.counter = 11;
     NX_CHECK(record.scalar_value().counter == 11U);
-    NX_CHECK(std::get<std::uint64_t>(record.value()) == 11U);
+    NX_CHECK(std::get<std::uint64_t>(record.value()) == 11U); // NX_ALLOW_VALUE
 
     record.kind = metrics::MetricKind::Gauge;
     record.scalar.gauge_int = -4;
     record.scalar.is_double = false;
     NX_CHECK(record.scalar_value().gauge_int == -4);
-    NX_CHECK(std::get<std::int64_t>(record.value()) == -4);
+    NX_CHECK(std::get<std::int64_t>(record.value()) == -4); // NX_ALLOW_VALUE
 
     record.scalar.gauge_double = 2.5;
     record.scalar.is_double = true;
     NX_CHECK(record.scalar_value().gauge_double == 2.5);
-    NX_CHECK(std::get<double>(record.value()) == 2.5);
+    NX_CHECK(std::get<double>(record.value()) == 2.5); // NX_ALLOW_VALUE
 
     record.kind = metrics::MetricKind::DescriptiveStatistics;
     record.statistics.count = 3;
     record.statistics.mean = 1.5;
     NX_CHECK(record.statistics_value().count == 3U);
-    NX_CHECK(std::get<metrics::StatisticsSnapshot>(record.value()).mean == 1.5);
+    NX_CHECK(std::get<metrics::StatisticsSnapshot>(record.value()).mean == 1.5); // NX_ALLOW_VALUE
 
     record.kind = metrics::MetricKind::ExplicitHistogram;
     record.histogram.count = 5;
@@ -456,33 +456,35 @@ void test_typed_accessors() {
     record.histogram.buckets_lower[0] = 1.0;
     record.histogram.buckets_count[0] = 5;
     NX_CHECK(record.histogram_value().count == 5U);
-    NX_CHECK(std::get<metrics::HistogramSnapshot>(record.value()).bucket_count == 1U);
+    const auto histogram = std::get<metrics::HistogramSnapshot>(record.value()); // NX_ALLOW_VALUE
+    NX_CHECK(histogram.bucket_count == 1U);
 
     record.kind = metrics::MetricKind::State;
     std::snprintf(record.state.value, sizeof(record.state.value), "running");
     NX_CHECK(metrics::detail::view_name(record.state_value().value) == "running");
-    NX_CHECK(metrics::detail::view_name(std::get<metrics::StateValue>(record.value()).value) ==
-             "running");
+    const auto state_value = std::get<metrics::StateValue>(record.value()); // NX_ALLOW_VALUE
+    NX_CHECK(metrics::detail::view_name(state_value.value) == "running");
     const metrics::MetricRecord& const_record = record;
     NX_CHECK(metrics::detail::view_name(const_record.state_value().value) == "running");
 
     metrics::MetricRecord counter_record{};
     counter_record.kind = metrics::MetricKind::Counter;
+    NX_CHECK(accessor_aborts(
+        [&counter_record] { static_cast<void>(counter_record.statistics_value()); }));
+    NX_CHECK(accessor_aborts(
+        [&counter_record] { static_cast<void>(counter_record.histogram_value()); }));
     NX_CHECK(
-        accessor_aborts([&counter_record] { static_cast<void>(counter_record.statistics_value()); }));
-    NX_CHECK(
-        accessor_aborts([&counter_record] { static_cast<void>(counter_record.histogram_value()); }));
-    NX_CHECK(accessor_aborts([&counter_record] { static_cast<void>(counter_record.state_value()); }));
+        accessor_aborts([&counter_record] { static_cast<void>(counter_record.state_value()); }));
 
     metrics::MetricRecord statistics_record{};
     statistics_record.kind = metrics::MetricKind::DescriptiveStatistics;
-    NX_CHECK(
-        accessor_aborts([&statistics_record] { static_cast<void>(statistics_record.scalar_value()); }));
+    NX_CHECK(accessor_aborts(
+        [&statistics_record] { static_cast<void>(statistics_record.scalar_value()); }));
 
     metrics::MetricRecord histogram_record{};
     histogram_record.kind = metrics::MetricKind::ExplicitHistogram;
-    NX_CHECK(
-        accessor_aborts([&histogram_record] { static_cast<void>(histogram_record.scalar_value()); }));
+    NX_CHECK(accessor_aborts(
+        [&histogram_record] { static_cast<void>(histogram_record.scalar_value()); }));
 
     metrics::MetricRecord state_record{};
     state_record.kind = metrics::MetricKind::State;
@@ -537,7 +539,8 @@ void test_metric_value() {
     metrics::StateValue state{};
     std::snprintf(state.value, sizeof(state.value), "idle");
     const metrics::MetricValue state_value{state};
-    NX_CHECK(metrics::detail::view_name(std::get<metrics::StateValue>(state_value).value) == "idle");
+    NX_CHECK(metrics::detail::view_name(std::get<metrics::StateValue>(state_value).value) ==
+             "idle");
     NX_CHECK(state_value.to_string().find("state=") != std::string::npos);
     round_trip(state_value);
 }

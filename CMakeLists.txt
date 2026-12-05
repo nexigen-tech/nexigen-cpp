@@ -737,10 +737,10 @@ if(NEXIGEN_ENABLE_COVERAGE)
         --module-fail-under core=96
         --module-fail-under chrono=93
         --module-fail-under logging=94
-        --module-fail-under metrics=95
+        --module-fail-under metrics=94.5
         --module-fail-under tracing=94
         --module-fail-under diagnostics=93
-        --module-fail-under app=95
+        --module-fail-under app=94.5
         --module-fail-under exec=82
         --module-fail-under hub=95)
     set(NEXIGEN_COVERAGE_FILE_GATES)

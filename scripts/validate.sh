@@ -9,18 +9,19 @@
 #       then Debug build+tests, then Release/ASAN/TSAN configs in parallel
 #       (requires the per-test isolation of design D4; keeps --serial mode
 #       reproducing the pre-change sequential behavior)
-#   --ccn-threshold 20   the user-approved CCN allowance (default 20)
+#   scripts/validate.sh --tier coverage
+#       configure a coverage tree, build it and run the `coverage` target, which
+#       enforces the per-module line-coverage floors from CMakeLists.txt
+#   --ccn-threshold 15   the CCN allowance (default 15, same as the gate)
 #   --j 16               ctest parallelism inside configs (default 16)
 #
 # Every step logs into its own file and prints wall seconds, so loops compare
 # against the Nov-9 session baselines (Release incremental rebuild 16.9 min,
 # ASAN 14.7, TSAN 12.2 with the serial pre-change pipeline).
 #
-# Gate posture: naming/complexity/result-value scan the whole tree, while the
-# tree carries pre-existing violations outside the current working set
-# (tools/* naming, record_format_test .value()). The ladder treats violations
-# belonging to THE WORKING SET (diff+untracked C++ files) as failures and
-# baseline dirt as notices, matching the manual practice.
+# Gate posture: the static gates run over the whole tree and are green on a
+# clean HEAD. Complexity uses the same threshold and directory set as
+# `cmake/check_complexity.py` (CCN 15 over include src tests tools benchmarks).
 set -u
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -30,12 +31,13 @@ TIER="module"
 MODULES=""
 SERIAL=0
 JOBS=16
-CCN_THRESHOLD=20
+CCN_THRESHOLD=15
 TESTS_BUILD_DIR="build-verify"
+COVERAGE_BUILD_DIR="build-coverage"
 FAILED=()
 
 usage() {
-    sed -n '2,20p' "${BASH_SOURCE[0]}"
+    sed -n '2,23p' "${BASH_SOURCE[0]}"
     exit 0
 }
 
@@ -51,8 +53,8 @@ while [ $# -gt 0 ]; do
     esac
 done
 case "$TIER" in
-    module|ci) ;;
-    *) echo "--tier must be module|ci, got: $TIER" >&2; exit 2 ;;
+    module|ci|coverage) ;;
+    *) echo "--tier must be module|ci|coverage, got: $TIER" >&2; exit 2 ;;
 esac
 
 # --- helpers ----------------------------------------------------------------
@@ -125,8 +127,9 @@ gate_filtered naming "${TESTS_BUILD_DIR}/validate-naming.log" \
 timed safety_traceability "${TESTS_BUILD_DIR}/validate-safety-traceability.log" \
     python3 cmake/check_safety_traceability.py
 timed complexity "${TESTS_BUILD_DIR}/validate-complexity.log" \
-    python3 cmake/check_complexity.py --threshold "${CCN_THRESHOLD}" include src
-gate_filtered result_value "${TESTS_BUILD_DIR}/validate-result-value.log" \
+    python3 cmake/check_complexity.py --threshold "${CCN_THRESHOLD}" \
+        include src tests tools benchmarks
+timed result_value "${TESTS_BUILD_DIR}/validate-result-value.log" \
     python3 cmake/check_result_value.py
 
 format_files="$(cpp_changed_files | tr '\n' ' ')"
@@ -147,7 +150,19 @@ else
     echo "▶ clang-format: no working-set C++ files"
 fi
 
-if [ "$TIER" = "ci" ]; then
+if [ "$TIER" = "coverage" ]; then
+    # Coverage tier: configure with gcov, build, then run the gated `coverage`
+    # target. Its --module-fail-under floors are the regression ratchet.
+    timed coverage-configure "${COVERAGE_BUILD_DIR}/validate-coverage-configure.log" \
+        cmake -S "$ROOT" -B "$COVERAGE_BUILD_DIR" \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DNEXIGEN_BUILD_TESTS=ON \
+            -DNEXIGEN_ENABLE_COVERAGE=ON \
+            -DNEXIGEN_ENABLE_FAULT_INJECTION=ON \
+            -DNEXIGEN_ENABLE_COM=OFF
+    timed coverage "${COVERAGE_BUILD_DIR}/validate-coverage.log" \
+        cmake --build "$COVERAGE_BUILD_DIR" --target coverage -j "${JOBS}"
+elif [ "$TIER" = "ci" ]; then
     # Debug tier: build once, then test with the soaked parallel ctest (D4).
     timed debug-build "${TESTS_BUILD_DIR}/validate-debug-build.log" \
         cmake --build "${TESTS_BUILD_DIR}"

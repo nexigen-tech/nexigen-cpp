@@ -150,6 +150,11 @@ void test_infrastructure_required_thread_rollback() {
         // application only starts the logging, metrics and tracing workers.
         if (failed_worker == 0) {
             configure(settings.logging.options.worker_thread);
+            // The canonical worker rule only inherits a programmatic spec when
+            // the merged-settings presence flags say it was explicit (see
+            // logging/detail/logger_cold_path.hpp).
+            settings.logging.worker_thread_set = true;
+            settings.logging.worker_cpus_set = true;
         } else if (failed_worker == 1) {
             settings.metrics.options.collect_interval = std::chrono::nanoseconds{1'000'000};
             configure(settings.metrics.options.worker_thread);

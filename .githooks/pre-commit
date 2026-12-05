@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Pre-commit: format the staged C++ files and run the fast static gates.
+# Bypass with SKIP_QUALITY_GATES=1 (the pre-push hook re-checks the tree).
+exec "$(git rev-parse --show-toplevel)/scripts/run-quality-gates.sh" --format-staged
