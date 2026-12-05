@@ -29,7 +29,7 @@ struct CanPublisherStats {
 class CanPublisher {
 public:
     /// @brief Bind a borrowed producer and channel id.
-    /// @param producer App-owned producer for the channel tx service.
+    /// @param producer Application-owned producer for the channel tx service.
     /// @param channel_id Numeric channel binding.
     CanPublisher(com::EventProducer<CanMessageBatch>* producer, std::uint16_t channel_id) noexcept
         : producer_(producer), channel_id_(channel_id) {

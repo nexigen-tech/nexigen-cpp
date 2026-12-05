@@ -19,7 +19,7 @@
 
 namespace nexigen::app::policies {
 
-/// @brief Infrastructure policy that writes all telemetry to the console.
+/// @brief TelemetryCore policy that writes all telemetry to the console.
 ///
 /// Logs go to fd 1/2 by severity, metric batches and spans to their console
 /// sinks. Suitable for examples, smoke runs and interactive debugging.

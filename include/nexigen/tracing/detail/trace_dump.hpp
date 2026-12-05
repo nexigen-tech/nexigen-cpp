@@ -124,6 +124,45 @@ static_assert(offsetof(TraceDumpHeader, trigger_group) == 48);
 static_assert(offsetof(TraceDumpHeader, trigger_ts_ns) == 80);
 static_assert(offsetof(TraceDumpHeader, boot_token) == 88);
 
+/// @brief Validate an absolute directory path before creating anything.
+///
+/// @param path Candidate path.
+/// @return `InvalidArgument` for an empty/relative path, an embedded NUL, or a
+///         `..` component; otherwise OK.
+[[nodiscard]] inline core::Status validate_directory_path(std::string_view path) noexcept {
+    if (path.empty() || path.front() != '/' || path.find('\0') != std::string_view::npos) {
+        return std::unexpected(core::ErrorCode::InvalidArgument);
+    }
+    for (std::size_t start = 1U; start <= path.size();) {
+        const std::size_t slash = path.find('/', start);
+        const std::size_t end = slash == std::string_view::npos ? path.size() : slash;
+        if (path.substr(start, end - start) == "..") {
+            return std::unexpected(core::ErrorCode::InvalidArgument);
+        }
+        if (slash == std::string_view::npos) {
+            break;
+        }
+        start = slash + 1U;
+    }
+    return {};
+}
+
+/// @brief Create one directory, tolerating an existing entry.
+///
+/// @param directory Non-empty absolute directory path.
+/// @return OK when created or already present; `SystemError` on any other
+///         `mkdir` failure.
+[[nodiscard]] inline core::Status make_directory(std::string_view directory) noexcept {
+    if (directory.empty()) {
+        return {};
+    }
+    const std::string text{directory};
+    if (::mkdir(text.c_str(), 0755) != 0 && errno != EEXIST) {
+        return std::unexpected(core::ErrorCode::SystemError);
+    }
+    return {};
+}
+
 /// @brief Create an absolute directory tree (`mkdir -p`), tolerating existing
 /// entries.
 ///
@@ -137,21 +176,8 @@ static_assert(offsetof(TraceDumpHeader, boot_token) == 88);
 /// @note Spec `tracing/trace-daemon`, requirement "Snapshot retention is
 ///       bounded". Called once at daemon startup.
 [[nodiscard]] inline core::Status create_directories(std::string_view path) noexcept {
-    if (path.empty() || path.front() != '/' || path.find('\0') != std::string_view::npos) {
-        return std::unexpected(core::ErrorCode::InvalidArgument);
-    }
-    // Reject parent traversal before creating anything. The daemon config is
-    // trusted input, but the helper is also a public cold-path utility.
-    for (std::size_t start = 1U; start <= path.size();) {
-        const std::size_t slash = path.find('/', start);
-        const std::size_t end = slash == std::string_view::npos ? path.size() : slash;
-        if (path.substr(start, end - start) == "..") {
-            return std::unexpected(core::ErrorCode::InvalidArgument);
-        }
-        if (slash == std::string_view::npos) {
-            break;
-        }
-        start = slash + 1U;
+    if (const core::Status valid = validate_directory_path(path); !valid) {
+        return valid;
     }
     std::string current{"/"};
     current.reserve(path.size());
@@ -164,18 +190,15 @@ static_assert(offsetof(TraceDumpHeader, boot_token) == 88);
         while (!directory.empty() && directory.back() == '/') {
             directory.pop_back();
         }
-        if (!directory.empty() && ::mkdir(directory.c_str(), 0755) != 0 && errno != EEXIST) {
-            return std::unexpected(core::ErrorCode::SystemError);
+        if (const core::Status made = make_directory(directory); !made) {
+            return made;
         }
     }
     std::string final_directory{path};
     while (final_directory.size() > 1U && final_directory.back() == '/') {
         final_directory.pop_back();
     }
-    if (::mkdir(final_directory.c_str(), 0755) != 0 && errno != EEXIST) {
-        return std::unexpected(core::ErrorCode::SystemError);
-    }
-    return {};
+    return make_directory(final_directory);
 }
 
 /// @brief Build a snapshot file name from a UTC timestamp.
@@ -276,8 +299,7 @@ void build_trace_dump_header(TraceDumpHeader& header, const SpanRing& ring,
 [[nodiscard]] inline bool is_incident_trace_name(std::string_view name) noexcept {
     constexpr std::string_view prefix = "incident_trace_";
     constexpr std::string_view suffix = ".nxtr";
-    return name.size() > prefix.size() + suffix.size() &&
-           name.substr(0, prefix.size()) == prefix &&
+    return name.size() > prefix.size() + suffix.size() && name.substr(0, prefix.size()) == prefix &&
            name.substr(name.size() - suffix.size()) == suffix;
 }
 

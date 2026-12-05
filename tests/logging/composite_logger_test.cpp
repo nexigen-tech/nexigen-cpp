@@ -465,7 +465,7 @@ struct BindProbeLogger : NullLogger {
 
 static_assert(nexigen::logging::concepts::Logger<BindProbeLogger>);
 
-/// The policy-facing meter hook, in the shape `InfrastructurePolicy` checks.
+/// The policy-facing meter hook, in the shape `TelemetryCorePolicy` checks.
 template <class T>
 concept MeterBindable = requires(T& logger) {
     {

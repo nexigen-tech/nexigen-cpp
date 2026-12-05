@@ -1,4 +1,4 @@
-// nexigen::app — minimal Infrastructure example.
+// nexigen::app — minimal TelemetryCore example.
 //
 // No application class, no settings files, no signal helper: one main()
 // creates the heap-only infrastructure with a stateless policy, initializes
@@ -11,7 +11,7 @@
 #include <string_view>
 #include <utility>
 
-#include <nexigen/app/infrastructure.hpp>
+#include <nexigen/app/telemetry_core.hpp>
 #include <nexigen/chrono/null_sink.hpp>
 #include <nexigen/logging/console_logger.hpp>
 #include <nexigen/metrics/console_metric_sink.hpp>
@@ -67,16 +67,16 @@ int main() {
         return fail("local time base could not be created");
     }
 
-    auto created = app::make_infrastructure<SimplePolicy, 256, 8>();
+    auto created = app::make_telemetry_core<SimplePolicy, 256, 8>();
     if (!created.has_value()) {
-        return fail("make_infrastructure failed");
+        return fail("make_telemetry_core failed");
     }
     auto infra = std::move(*created);
 
     app::Settings settings{};
     settings.chrono.segment_name = time_base.name();
     if (!infra->initialize(settings).has_value()) {
-        return fail("Infrastructure::initialize failed");
+        return fail("TelemetryCore::initialize failed");
     }
 
     (*infra->logger())->info("infrastructure ready");
@@ -105,17 +105,17 @@ int main() {
 
     auto span = (*tracer)->start_span("loop", tracing::SpanKind::Internal);
     int count = 0;
-    const app::InfrastructureStopReason reason = infra->run([&] {
+    const app::StopReason reason = infra->run([&] {
         (*ticks)->inc();
         ++count;
         if (count == 3) {
-            infra->request_stop(app::InfrastructureStopReason::Requested);
+            infra->request_stop(app::StopReason::Requested);
         }
     });
     static_cast<void>(span.set_attribute("ticks", static_cast<std::int64_t>(count)));
     static_cast<void>(span.end());
 
-    if (reason != app::InfrastructureStopReason::Requested) {
+    if (reason != app::StopReason::Requested) {
         return fail("run() did not return Requested");
     }
     if (!infra->shutdown().has_value()) {

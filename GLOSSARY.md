@@ -29,8 +29,8 @@ _Avoid_: binary, program
 The manifest-driven 16-byte code stamped into every telemetry frame (`CN_LOOP_1`), unique within its suite, defaulting to the application name, and delivered to the child as `--app-id`. It is an attribution label, not an authentication credential.
 _Avoid_: tag, app tag, app name
 
-**App Runtime**:
-The `app::App<Policy>` facade that owns settings bootstrap, time-base mode, Infrastructure lifecycle, metric handles, one event input, its optional output, and shutdown for a minimal application.
+**Application Runtime**:
+The `app::Application<Policy>` facade that owns settings bootstrap, time-base mode, the `TelemetryCore` lifecycle, optional PHM/SM/EM supervision, metric handles, one event input, its optional output, and shutdown for a minimal application.
 _Avoid_: app class, application framework
 
 **Instance**:
@@ -111,9 +111,9 @@ _Avoid_: health, heartbeat
 
 ### Application runtime
 
-**Infrastructure**:
-The application-side runtime facade that owns the logger, metric provider, tracer provider, time-base attachment and signal handling, and shuts them down in a fixed order.
-_Avoid_: runtime, context
+**TelemetryCore**:
+The application-side telemetry and time kernel that owns the logger, metric provider, tracer provider, time-base attachment and signal handling, and shuts them down in a fixed order.
+_Avoid_: infrastructure, runtime, context
 
 **Bootstrap**:
 The pre-logger diagnostics buffer that collects initialization warnings until a logger exists, then hands them over.
@@ -159,7 +159,7 @@ _Contested_: four different documents are called a manifest — the Suite manife
 
 **Policy**:
 A named rule that decides one behavioural choice, either as a compile-time template argument or as a startup setting.
-_Contested_: metrics policies (`access`, `concurrency`, `reset`) are compile-time instrument properties; synchronization policies (`start`, `late event`, `past target`) are runtime strategies; and `Infrastructure`'s `Policy` is a stateless type list of the telemetry components. Three unrelated uses of the word.
+_Contested_: metrics policies (`access`, `concurrency`, `reset`) are compile-time instrument properties; synchronization policies (`start`, `late event`, `past target`) are runtime strategies; and `TelemetryCore`'s `Policy` is a stateless type list of the telemetry components. Three unrelated uses of the word.
 
 ### Time
 

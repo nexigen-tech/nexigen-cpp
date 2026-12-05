@@ -1,6 +1,6 @@
 #pragma once
 
-// Shared body of the Infrastructure wait-loop examples. The policy chooses
+// Shared body of the TelemetryCore wait-loop examples. The policy chooses
 // where telemetry goes; the wait loop stays the same.
 
 #include <chrono>
@@ -16,7 +16,7 @@
 #include <thread>
 #include <utility>
 
-#include <nexigen/app/infrastructure.hpp>
+#include <nexigen/app/telemetry_core.hpp>
 #include <nexigen/chrono/timestamp.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/metrics/policy_enums.hpp>
@@ -51,9 +51,9 @@ inline int fail(std::string_view app_name, std::string_view message) {
 
 } // namespace wait_loop_detail
 
-/// @brief Run the wait-loop workload with a chosen Infrastructure policy.
+/// @brief Run the wait-loop workload with a chosen TelemetryCore policy.
 ///
-/// @tparam Policy Stateless Infrastructure policy (console/file/iceoryx2/null).
+/// @tparam Policy Stateless TelemetryCore policy (console/file/iceoryx2/null).
 /// @param app_name Application name used for settings and log prefix.
 /// @return Process exit code.
 template <class Policy> int run_wait_loop(std::string_view app_name) {
@@ -67,26 +67,26 @@ template <class Policy> int run_wait_loop(std::string_view app_name) {
         return fail(app_name, "local time base could not be created");
     }
 
-    auto created = app::make_infrastructure<Policy, 256, 8>();
+    auto created = app::make_telemetry_core<Policy, 256, 8>();
     if (!created.has_value()) {
-        return fail(app_name, "make_infrastructure failed");
+        return fail(app_name, "make_telemetry_core failed");
     }
     auto infra = std::move(*created);
 
     app::Settings settings = app::Settings::create(std::string(app_name));
     settings.chrono.segment_name = time_base.name();
     if (!infra->initialize(settings).has_value()) {
-        return fail(app_name, "Infrastructure::initialize failed");
+        return fail(app_name, "TelemetryCore::initialize failed");
     }
 
     const auto logger = infra->logger();
     if (!logger.has_value()) {
-        return fail(app_name, "Infrastructure::logger failed");
+        return fail(app_name, "TelemetryCore::logger failed");
     }
 
     const auto meter = infra->meter(app_name, "1.0");
     if (!meter.has_value()) {
-        return fail(app_name, "Infrastructure::meter failed");
+        return fail(app_name, "TelemetryCore::meter failed");
     }
     const auto events_counter =
         (*meter)
@@ -99,7 +99,7 @@ template <class Policy> int run_wait_loop(std::string_view app_name) {
     const std::string tracer_scope = std::string(app_name) + ".events";
     const auto tracer = infra->tracer_for(tracer_scope);
     if (!tracer.has_value()) {
-        return fail(app_name, "Infrastructure::tracer_for failed");
+        return fail(app_name, "TelemetryCore::tracer_for failed");
     }
 
     std::mutex mutex;
@@ -134,14 +134,14 @@ template <class Policy> int run_wait_loop(std::string_view app_name) {
     });
 
     std::uint64_t processed = 0;
-    const app::InfrastructureStopReason reason = infra->run([&] {
+    const app::StopReason reason = infra->run([&] {
         Event event{};
         {
             std::unique_lock lock(mutex);
             cv.wait_for(lock, kWaitTimeout, [&] { return !queue.empty() || producer_done; });
             if (queue.empty()) {
                 if (producer_done) {
-                    infra->request_stop(app::InfrastructureStopReason::Requested);
+                    infra->request_stop(app::StopReason::Requested);
                     return false;
                 }
                 return true; // timeout: let run() check signals/time base
@@ -167,9 +167,9 @@ template <class Policy> int run_wait_loop(std::string_view app_name) {
     (*logger)->info("wait loop finished: processed={}", processed);
     const core::Status shutdown = infra->shutdown();
     if (!shutdown.has_value()) {
-        return fail(app_name, "Infrastructure::shutdown failed");
+        return fail(app_name, "TelemetryCore::shutdown failed");
     }
-    if (reason != app::InfrastructureStopReason::Requested) {
+    if (reason != app::StopReason::Requested) {
         return fail(app_name, "run() did not return Requested");
     }
 

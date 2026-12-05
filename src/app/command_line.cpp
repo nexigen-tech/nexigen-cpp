@@ -195,7 +195,8 @@ constexpr std::string_view kUsage =
     "Value forms: --name value, --name=value, -name value, -namevalue, -name=value.\n"
     "Use -- to end option parsing; positional arguments are rejected.\n"
     "The settings directory is optional; without it defaults and NEXIGEN_* overrides apply.\n"
-    "Each directory may contain logging.json, metrics.json, tracing.json and chrono.json.\n";
+    "Each directory may contain logging.json, metrics.json, tracing.json, chrono.json\n"
+    "and supervision.json.\n";
 
 } // namespace
 
@@ -462,6 +463,7 @@ AppSettingsPaths make_app_settings_paths(const CommandLineOptions& options) noex
     paths.metrics.file = join_path(options.settings_dir, "metrics.json");
     paths.tracing.file = join_path(options.settings_dir, "tracing.json");
     paths.chrono.file = join_path(options.settings_dir, "chrono.json");
+    paths.supervision.file = join_path(options.settings_dir, "supervision.json");
     return paths;
 }
 

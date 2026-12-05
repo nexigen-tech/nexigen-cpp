@@ -24,7 +24,7 @@
 
 #include <unistd.h>
 
-#include <nexigen/app/infrastructure.hpp>
+#include <nexigen/app/telemetry_core.hpp>
 #include "../../app/time_base_fixture.hpp"
 #include <nexigen/chrono/null_sink.hpp>
 #include <nexigen/com/node.hpp>
@@ -73,7 +73,7 @@ constexpr std::uint64_t kDefaultPeriodMs = 1000;
 
 // Shared telemetry node: the iceoryx2 metric/trace sinks borrow a com::Node that
 // must outlive them. A function-local static lives for the process lifetime,
-// which outlives the heap-allocated Infrastructure (a single instance per run).
+// which outlives the heap-allocated TelemetryCore (a single instance per run).
 com::Node* telemetry_node() noexcept {
     static std::optional<com::Node> node = []() -> std::optional<com::Node> {
         auto created = com::Node::create();
@@ -308,10 +308,9 @@ std::optional<int> prepare_command_line(int argc, char* argv[], std::vector<std:
     return std::nullopt;
 }
 
-using Infrastructure = app::Infrastructure<SuitePolicy, 256, 8>;
+using TelemetryCore = app::TelemetryCore<SuitePolicy, 256, 8>;
 
-core::Status initialize_infrastructure(Infrastructure& infra,
-                                       const app::CommandLineOptions& options,
+core::Status initialize_infrastructure(TelemetryCore& infra, const app::CommandLineOptions& options,
                                        app::Settings& loaded) {
     static nexigen::examples::LocalTimeBase time_base{"suite2"};
     const core::Status loaded_status = app::load_app_settings(options, loaded);
@@ -364,16 +363,16 @@ int main(int argc, char* argv[]) {
         return *early_exit;
     }
 
-    auto created = app::make_infrastructure<SuitePolicy, 256, 8>();
+    auto created = app::make_telemetry_core<SuitePolicy, 256, 8>();
     if (!created.has_value()) {
-        return fail("make_infrastructure failed");
+        return fail("make_telemetry_core failed");
     }
     auto infra = std::move(*created);
 
     app::Settings loaded{};
     const core::Status initialized = initialize_infrastructure(*infra, options, loaded);
     if (!initialized) {
-        return fail_status("Infrastructure::initialize", initialized);
+        return fail_status("TelemetryCore::initialize", initialized);
     }
 
     (*infra->logger())->info("generator ready (period_ms={})", period_ms);
@@ -381,7 +380,7 @@ int main(int argc, char* argv[]) {
     const auto meter = infra->meter("generator", "1.0");
     if (!meter.has_value()) {
         static_cast<void>(infra->shutdown());
-        return fail_status("Infrastructure::meter", meter);
+        return fail_status("TelemetryCore::meter", meter);
     }
     const auto counter =
         (*meter)->create_counter<kMultiThreaded, kReadable, kResetOnRead>("samples_sent");
@@ -396,7 +395,7 @@ int main(int argc, char* argv[]) {
     const auto tracer = infra->tracer_for("generator.loop");
     if (!tracer.has_value()) {
         static_cast<void>(infra->shutdown());
-        return fail_status("Infrastructure::tracer_for", tracer);
+        return fail_status("TelemetryCore::tracer_for", tracer);
     }
 
     auto node = com::Node::create();
@@ -425,7 +424,7 @@ int main(int argc, char* argv[]) {
     const auto period = std::chrono::milliseconds(period_ms > 0U ? period_ms : 1U);
     auto next_sample = start;
 
-    const app::InfrastructureStopReason reason = infra->run([&]() -> bool {
+    const app::StopReason reason = infra->run([&]() -> bool {
         const auto now = std::chrono::steady_clock::now();
         if (now >= deadline) {
             return false;
@@ -473,7 +472,7 @@ int main(int argc, char* argv[]) {
 
     const core::Status shutdown_status = infra->shutdown();
     if (!shutdown_status) {
-        return fail_status("Infrastructure::shutdown", shutdown_status);
+        return fail_status("TelemetryCore::shutdown", shutdown_status);
     }
 
     std::printf("ex_generator: done (samples=%llu, reason=%s)\n",

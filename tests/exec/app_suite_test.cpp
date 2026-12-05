@@ -26,7 +26,7 @@
 #include "../support/test_temp.hpp"
 
 #include <nexigen/core/integrity/sha256.hpp>
-#include <nexigen/app/infrastructure_stop_reason.hpp>
+#include <nexigen/app/stop_reason.hpp>
 #include <nexigen/chrono/detail/time_base_segment.hpp>
 #include <nexigen/chrono/detail/time_base_seqlock.hpp>
 #include <nexigen/chrono/time_base_host_domain.hpp>

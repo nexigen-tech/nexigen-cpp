@@ -232,7 +232,8 @@ add_executable(nexigen_app_tests
     app/command_line_test.cpp
     app/app_settings_test.cpp
     app/telemetry_layout_test.cpp
-    app/infrastructure_test.cpp
+    app/telemetry_core_test.cpp
+    app/supervision_channels_test.cpp
     app/time_base_e2e_test.cpp
     app/policies_test.cpp
     app/self_metrics_test.cpp)

@@ -19,7 +19,7 @@
 
 #include <unistd.h>
 
-#include <nexigen/app/infrastructure_stop_reason.hpp>
+#include <nexigen/app/stop_reason.hpp>
 #include <nexigen/chrono/boot_identity.hpp>
 #include <nexigen/chrono/detail/time_base_segment.hpp>
 #include <nexigen/chrono/detail/time_base_seqlock.hpp>
@@ -85,10 +85,10 @@ struct E2ePolicy {
     }
 };
 
-using E2eInfra = app::Infrastructure<E2ePolicy, 64, 4>;
+using E2eInfra = app::TelemetryCore<E2ePolicy, 64, 4>;
 
 [[nodiscard]] std::unique_ptr<E2eInfra> make_e2e_infra() {
-    auto created = app::make_infrastructure<E2ePolicy, 64, 4>();
+    auto created = app::make_telemetry_core<E2ePolicy, 64, 4>();
     NX_CHECK(created.has_value());
     return created.has_value() ? std::move(*created) : nullptr;
 }
@@ -305,8 +305,8 @@ void test_e2e_time_base_loss() {
         // The daemon stops publishing: the heartbeat freezes and the client
         // must move through holdover to lost without a retry.
         std::this_thread::sleep_for(std::chrono::milliseconds{90});
-        const app::InfrastructureStopReason reason = infra->run([] {});
-        NX_CHECK(reason == app::InfrastructureStopReason::TimeBaseLost);
+        const app::StopReason reason = infra->run([] {});
+        NX_CHECK(reason == app::StopReason::TimeBaseLost);
         NX_CHECK(app::time_base_lost_exit_code == 75);
         NX_CHECK(infra->shutdown().has_value());
     }

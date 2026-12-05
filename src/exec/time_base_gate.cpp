@@ -6,7 +6,7 @@
 #include <string>
 #include <string_view>
 
-#include <nexigen/app/infrastructure_stop_reason.hpp>
+#include <nexigen/app/stop_reason.hpp>
 #include <nexigen/chrono/time_base_client.hpp>
 #include <nexigen/exec/detail/time_base_gate.hpp>
 

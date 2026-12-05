@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-#include <nexigen/app/app.hpp>
+#include <nexigen/app/application.hpp>
 #include <nexigen/app/policies/console_policy.hpp>
 #include <nexigen/hw/can/can_channel_status.hpp>
 #include <nexigen/hw/can/can_service_names.hpp>
@@ -18,7 +18,7 @@
 namespace app = nexigen::app;
 namespace can = nexigen::hw::can;
 
-using Runtime = app::App<app::policies::ConsolePolicy>;
+using Runtime = app::Application<app::policies::ConsolePolicy>;
 
 int main(int argc, char** argv) {
     auto parsed = can::parse_tool_options(argc, argv);

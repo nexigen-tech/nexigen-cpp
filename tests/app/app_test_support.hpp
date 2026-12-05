@@ -37,9 +37,9 @@
 #include "../support/test_temp.hpp"
 
 #include <nexigen/app/command_line.hpp>
-#include <nexigen/app/infrastructure.hpp>
+#include <nexigen/app/telemetry_core.hpp>
 #include <nexigen/app/app_settings.hpp>
-#include <nexigen/app/infrastructure_stop_reason.hpp>
+#include <nexigen/app/stop_reason.hpp>
 #include <nexigen/app/telemetry_layout.hpp>
 #include <nexigen/chrono/json_file_sink.hpp>
 #include <nexigen/chrono/null_sink.hpp>
@@ -486,19 +486,19 @@ struct FailChronoPolicy {
     }
 };
 
-template <class Policy> using TestInfra = app::Infrastructure<Policy, 64, 4>;
+template <class Policy> using TestInfra = app::TelemetryCore<Policy, 64, 4>;
 
 template <class Policy> [[nodiscard]] std::unique_ptr<TestInfra<Policy>> make_test_infra() {
-    auto created = app::make_infrastructure<Policy, 64, 4>();
+    auto created = app::make_telemetry_core<Policy, 64, 4>();
     NX_CHECK(created.has_value());
     return created.has_value() ? std::move(*created) : nullptr;
 }
 
 // --- default time-base fixture ---------------------------------------------
-// Every application test initializes an Infrastructure, which requires a
+// Every application test initializes an TelemetryCore, which requires a
 // published time base. This fixture publishes a pid-unique segment per test
 // process, so concurrent binaries never share a block; tests that initialize
-// Infrastructure take the name from `test_settings()`. The heartbeat is
+// TelemetryCore take the name from `test_settings()`. The heartbeat is
 // published far in the future so the client never enters holdover during an
 // unrelated test; the dedicated time-base suites exercise the real windows
 // with their own segments.

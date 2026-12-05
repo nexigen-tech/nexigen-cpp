@@ -293,7 +293,7 @@ void test_command_line_parser_usage() {
     const std::string_view usage = app::command_line_usage();
     for (const std::string_view token :
          {"-s", "--settings", "-lgl", "--log-level", "-h", "--help", "verbose", "off",
-          "logging.json", "metrics.json", "tracing.json", "chrono.json"}) {
+          "logging.json", "metrics.json", "tracing.json", "chrono.json", "supervision.json"}) {
         NX_CHECK(usage.find(token) != std::string_view::npos);
     }
     NX_CHECK(usage.find("--global-settings") == std::string_view::npos);
@@ -324,6 +324,7 @@ void test_command_line_mapping() {
     NX_CHECK(paths.metrics.file == "/etc/nexigen/metrics.json");
     NX_CHECK(paths.tracing.file == "/etc/nexigen/tracing.json");
     NX_CHECK(paths.chrono.file == "/etc/nexigen/chrono.json");
+    NX_CHECK(paths.supervision.file == "/etc/nexigen/supervision.json");
 
     options.settings_dir = "/etc/nexigen/";
     paths = app::make_app_settings_paths(options);
@@ -331,7 +332,9 @@ void test_command_line_mapping() {
     NX_CHECK(paths.metrics.file == "/etc/nexigen/metrics.json");
     NX_CHECK(paths.tracing.file == "/etc/nexigen/tracing.json");
     NX_CHECK(paths.chrono.file == "/etc/nexigen/chrono.json");
+    NX_CHECK(paths.supervision.file == "/etc/nexigen/supervision.json");
     NX_CHECK(paths.logging.file.find("//") == std::string::npos);
+    NX_CHECK(paths.supervision.file.find("//") == std::string::npos);
 
     options.settings_dir.clear();
     paths = app::make_app_settings_paths(options);
@@ -339,6 +342,7 @@ void test_command_line_mapping() {
     NX_CHECK(paths.metrics.file.empty());
     NX_CHECK(paths.tracing.file.empty());
     NX_CHECK(paths.chrono.file.empty());
+    NX_CHECK(paths.supervision.file.empty());
 
     app::Settings settings{};
     settings.logging.options.initial_log_level = core::LogLevel::Debug;

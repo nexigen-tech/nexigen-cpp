@@ -8,6 +8,7 @@
 #include <nlohmann/json.hpp>
 
 #include <nexigen/app/app_settings_paths.hpp>
+#include <nexigen/app/supervision_settings.hpp>
 #include <nexigen/chrono/settings.hpp>
 #include <nexigen/core/app_id.hpp>
 #include <nexigen/core/settings_source.hpp>
@@ -18,12 +19,12 @@
 
 namespace nexigen::app {
 
-/// @brief One merged value consumed by `Infrastructure::initialize`.
+/// @brief One merged value consumed by `TelemetryCore::initialize`.
 ///
-/// Aggregates the four subsystem settings with the application name and the
-/// signal-watcher thread spec. The loader builds it on the cold path; no tick,
-/// producer, snapshot, or sink path reads it. An empty `app_name` means that
-/// no application identity is imposed.
+/// Aggregates the five subsystem settings with the application name, the
+/// signal-watcher thread spec, and the application identifier. The loader builds it on the cold
+/// path; no tick, producer, snapshot, or sink path reads it. An empty `app_name` means that no
+/// application identity is imposed.
 ///
 /// @note Spec `app/settings`, requirement "App settings aggregate every
 ///       subsystem".
@@ -37,9 +38,11 @@ struct Settings {
     chrono::Settings chrono{};        ///< Merged chrono settings.
     core::ThreadSpec signal_thread{}; ///< signal-watcher spec (empty = inherited)
     /// Canonical telemetry identifier (supplied from the CLI; unset = the
-    /// policy keeps its own fallback). Appended last so existing aggregate
-    /// initializers keep their positional meaning.
+    /// policy keeps its own fallback).
     core::AppId app_id{};
+    /// Merged supervision overrides; appended last so existing aggregate
+    /// initializers keep their positional meaning.
+    SupervisionSettings supervision{};
 
     /// @brief Stable named construction path that keeps `Settings` an aggregate.
     ///
@@ -74,8 +77,8 @@ struct Settings {
 
 /// @brief Write the aggregate as JSON (cold path).
 ///
-/// @param j Output JSON object covering `app_name`, `signal_thread` and the
-///        four subsystem members.
+/// @param j Output JSON object covering `app_name`, `signal_thread`, and the
+///        five subsystem members.
 /// @param settings Aggregate to serialize.
 /// @note Spec `app/settings`, requirement "App settings are serializable";
 ///       JSON only (project mandate 10).
@@ -83,12 +86,12 @@ struct Settings {
 ///       four subsystem loaders, so the overload is pinned absent.
 void to_json(nlohmann::json& j, const Settings& settings);
 
-/// @brief Load logging, metrics, tracing and chrono through their loaders.
+/// @brief Load logging, metrics, tracing, chrono, and supervision through their loaders.
 ///
-/// Delegates to the four subsystem loaders and always populates `out`
+/// Delegates to the five subsystem loaders and always populates `out`
 /// best-effort, so a partially bad file still yields usable settings.
 ///
-/// @param paths The four explicit subsystem settings locations.
+/// @param paths The five explicit subsystem settings locations.
 /// @param out Destination aggregate, usable after the call.
 /// @return `SystemError` when a supplied file could not be read; otherwise
 ///         `InvalidArgument` when any diagnostic exists; otherwise OK.

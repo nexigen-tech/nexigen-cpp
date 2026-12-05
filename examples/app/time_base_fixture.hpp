@@ -1,6 +1,6 @@
 // nexigen::examples — compatibility alias for the app library's embedded base.
 //
-// The implementation moved to app::detail::EmbeddedTimeBase so App<Policy>
+// The implementation moved to app::detail::EmbeddedTimeBase so Application<Policy>
 // Embedded mode and the examples share one publisher. The alias keeps existing
 // example code unchanged.
 #pragma once

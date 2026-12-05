@@ -43,7 +43,7 @@
   `start()`/`stop()`, и связываются общим `core::SinkBinding<Event>`.
   Компонент получает `Meter` и создаёт инструменты сам; указатели на
   инструменты не передаются в другие модули. Выданные хэндлы — заимствованные:
-  они memory-safe, пока жив объект `Infrastructure` (до его разрушения), а
+  они memory-safe, пока жив объект `TelemetryCore` (до его разрушения), а
   `shutdown()` останавливает подсистемы (quiesce) и не освобождает их память.
   Полный контракт — ADR `docs/adr/0002-telemetry-handle-lifetime.md`.
 
@@ -60,7 +60,7 @@
 | L2 | `nexigen::tracing` | `nexigen_tracing` | STATIC | 35 | `TracerProvider`, `ScopedSpan`, контекст трассировки, sinks, кадры и daemon-сессия |
 | L2 | `nexigen::diagnostics` | `nexigen_diagnostics` | STATIC | 5 | `Stopwatch`, `ScopedStopwatch`, снимки интервалов |
 | L2 | `nexigen::recorder` | `nexigen_recorder` | STATIC | 15 | Raw session storage: `.nxrec`/`.nxidx`/`.nxvid` + `session.json`, writer/reader, CRC-32C, rotation/retention, dataset inventory, video refs |
-| L3 | `nexigen::app` | `nexigen_app` | STATIC | 11 | Командная строка, настройки, `Infrastructure`, телеметрическая раскладка, `signalfd` |
+| L3 | `nexigen::app` | `nexigen_app` | STATIC | 16 | Командная строка, настройки, `TelemetryCore`, `Application`, надзор, телеметрическая раскладка, `signalfd` |
 | L3 | `nexigen::exec` | `nexigen_exec` | STATIC | 56 | Suite/instance lifecycle, супервизия процессов, Function Groups, манифесты, platform controls |
 | L3 | `nexigen::hub` | `nexigen_hub` | STATIC | 15 | Discovery, ограниченные потоки с gap-маркерами, HTTP/SSE-сервер, web UI |
 | L3 | `nexigen::phm` | `nexigen_phm` | STATIC, gate | 31 | Platform Health Management: супервизия, checkpoints, claims, recovery, watchdog |
@@ -98,7 +98,7 @@ flowchart TB
     end
 
     subgraph L3["L3 · платформенные сервисы"]
-        APP["app<br/>CLI · settings · telemetry layout · Infrastructure"]
+        APP["app<br/>CLI · settings · telemetry layout · TelemetryCore · supervision"]
         EXEC["exec<br/>suite · instances · supervision · Function Groups"]
         HUB["hub<br/>discovery · streaming · HTTP/SSE"]
         PHM["phm<br/>supervision · recovery · watchdog"]
@@ -300,7 +300,7 @@ TSC, эталонные часы процесса, периодические с
   статус `not_ready/ready/degraded/lost`. Демон владеет единственным
   `chrono::Provider`, снимает им UTC-смещение и передаёт его в
   `TimeBasePublisher`; приложения провайдера не создают. Собирается на
-  `chrono` напрямую, без `app::Infrastructure`, и работает при
+  `chrono` напрямую, без `app::TelemetryCore`, и работает при
   `NEXIGEN_ENABLE_COM=OFF`.
 
   Режимы синхронизации: `Standalone` — мастер локальный осциллятор/RTC;
@@ -634,31 +634,39 @@ sequenceDiagram
 - `RunIdentity`, `telemetry_layout` (load/validate/resolve), `TelemetryPaths` —
   идентичность запуска из `NEXIGEN_*` окружения и пути трёх JSONL-потоков
   (metrics, traces, chrono).
-- `Infrastructure<Policy>` — heap-only сервис, создаваемый только через
-  `make_infrastructure<Policy>()`. Владеет логгером, метриками,
+- `TelemetryCore<Policy>` — heap-only сервис, создаваемый только через
+  `make_telemetry_core<Policy>()`. Владеет логгером, метриками,
   трассировкой и chrono в безопасном порядке, монопольно владеет
   обработкой `SIGINT`/`SIGTERM`/`SIGHUP` через `signalfd`, выполняет
   `run(tick)`, фиксирует причину остановки и детерминированно освобождает
   ресурсы в обратном порядке. Второй инициализированный экземпляр получает
   `ErrorCode::Conflict`.
-- `App<Policy>` — фасад для минимальных приложений: `create` → instruments/ports
+- `Application<Policy>` — фасад для минимальных приложений: `create` → instruments/ports
   → `run` → `shutdown`; поддерживает `External`/`Embedded` time base, один вход
-  и опциональный выход, диагностику объявлений и `SIGPIPE`.
+  и опциональный выход, диагностику объявлений и `SIGPIPE`. При непустом
+  `NEXIGEN_FUNCTION_GROUP` он дополнительно открывает надзорные каналы PHM
+  (checkpoint/health), EM (readiness) и SM (group state + trigger) и отдаёт их
+  через `supervised()`, `report_checkpoint`, `report_health`, `report_ready`,
+  `group_state` и `trigger`; без переменной приложение остаётся обычным
+  рантаймом без надзорных хэндлов.
 
 ```mermaid
 flowchart TD
-    CLI["CLI / defaults"] --> CREATE["App::create"]
+    CLI["CLI / defaults"] --> CREATE["Application::create"]
     CREATE --> TB{"TimeBaseMode"}
     TB -->|External| EXT["attach published base"]
     TB -->|Embedded| EMB["publish local base"]
-    EXT --> INIT["Infrastructure::initialize"]
+    EXT --> INIT["TelemetryCore::initialize"]
     EMB --> INIT
     INIT --> DECL["counter / gauge / subscribe / publish"]
-    DECL --> GATE{"diagnostics empty?"}
+    DECL --> SUP{"NEXIGEN_FUNCTION_GROUP set?"}
+    SUP -->|yes| HANDLES["open PHM + EM + SM supervision handles"]
+    SUP -->|no| GATE
+    HANDLES --> GATE{"diagnostics empty?"}
     GATE -->|no| INVALID["InvalidArgument"]
-    GATE -->|yes| RUN["App::run (WaitSet 100 ms)"]
+    GATE -->|yes| RUN["Application::run / run(tick)"]
     RUN --> STOP{"stop reason"}
-    STOP --> SHUT["App::shutdown + SIGPIPE restore"]
+    STOP --> SHUT["Application::shutdown + supervision release + SIGPIPE restore"]
     SHUT --> CODE["exit_code: 0 / 75"]
 ```
 
@@ -667,7 +675,7 @@ flowchart TD
 `tracer.quiesce()` → `metrics.quiesce()` → `logger.flush()` →
 `logger.quiesce()` → `TimeBaseClock::detach()`. `shutdown()` не уничтожает
 провайдеры и sink'и: память освобождает только деструктор
-`Infrastructure`, поэтому уже выданные хэндлы остаются memory-safe до конца
+`TelemetryCore`, поэтому уже выданные хэндлы остаются memory-safe до конца
 `main`. После shutdown запись метрик принимается и не собирается, спаны
 отвечают `NotInitialized`, записи лога дропаются, а `meter()`/`tracer_for()`
 закрыты. Ошибки quiesce трассировки и метрик логируются, пока логгер ещё
@@ -677,7 +685,7 @@ flowchart TD
 sequenceDiagram
     autonumber
     participant U as main
-    participant I as Infrastructure
+    participant I as TelemetryCore
     participant C as chrono (time base)
     participant L as logger
     participant M as metrics
@@ -695,7 +703,7 @@ sequenceDiagram
     I->>M: quiesce (stop -> collect -> flush -> seal)
     I->>L: flush + quiesce (последним)
     I->>C: detach
-    U->>I: ~Infrastructure
+    U->>I: ~TelemetryCore
     I->>T: destroy (storage)
     I->>M: destroy (storage)
     I->>L: destroy (storage)
@@ -916,7 +924,7 @@ MCAP или FFmpeg; всё, что нужно для чтения, лежит в
 ```mermaid
 flowchart TB
     subgraph PROC["Процессы приложений"]
-        APP["Application<br/>app::Infrastructure::run(tick)"]
+        APP["Application<br/>Application::run(tick) + app::TelemetryCore"]
         ENT["phm::SupervisedEntity<br/>checkpoints · claims · health"]
         APP --- ENT
     end

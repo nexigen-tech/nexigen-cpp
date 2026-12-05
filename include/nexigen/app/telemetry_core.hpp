@@ -1,13 +1,13 @@
 // nexigen::app — heap-only infrastructure service (change
 // rework-app-as-infrastructure; spec app/application).
 //
-// Composition replaces the old CRTP App: an application owns an
-// Infrastructure through make_infrastructure<Policy>() and uses it as a
+// Composition replaces the old CRTP Application: an application owns an
+// TelemetryCore through make_telemetry_core<Policy>() and uses it as a
 // provider of logging, metrics and tracing. The constructor is private, so
 // automatic/static objects are impossible; the factory allocates once on the
 // heap (cold path) and reports allocation failure as ErrorCode::SystemError.
 //
-// Process-global signal ownership: only one Infrastructure (of any Policy)
+// Process-global signal ownership: only one TelemetryCore (of any Policy)
 // may be initialized at a time. A second initialize returns
 // ErrorCode::Conflict; rollback and shutdown release ownership.
 #pragma once
@@ -35,7 +35,7 @@
 #include <nexigen/app/command_line.hpp>
 #include <nexigen/app/detail/bootstrap_diagnostics.hpp>
 #include <nexigen/app/detail/diagnostic_forwarder.hpp>
-#include <nexigen/app/infrastructure_stop_reason.hpp>
+#include <nexigen/app/stop_reason.hpp>
 #include <nexigen/app/telemetry_identity.hpp>
 #include <nexigen/chrono/time_base_client.hpp>
 #include <nexigen/chrono/time_base_clock.hpp>
@@ -55,11 +55,11 @@ namespace nexigen::app {
 
 /// @brief Forward declaration of the heap-only infrastructure service.
 ///
-/// @tparam Policy Stateless policy type satisfying `InfrastructurePolicy`.
+/// @tparam Policy Stateless policy type satisfying `TelemetryCorePolicy`.
 /// @tparam TracerCapacity Ring capacity forwarded to `tracing::TracerProvider`.
 /// @tparam TracerThreads Per-thread lane count forwarded to the tracer provider.
-template <class Policy, std::size_t TracerCapacity = 1024, std::size_t TracerThreads = 32>
-class Infrastructure;
+template <class Policy, std::size_t TracerCapacity = 256, std::size_t TracerThreads = 8>
+class TelemetryCore;
 
 /// @brief Stateless policy contract: component types plus static emplacement hooks.
 ///
@@ -73,9 +73,9 @@ class Infrastructure;
 /// @tparam Policy Candidate policy type checked for the nested aliases and the
 ///         three static hooks.
 /// @note Spec `app/application`, requirement "Stateless infrastructure policy".
-/// @note Cold path only: the hooks run once during `Infrastructure::initialize`.
+/// @note Cold path only: the hooks run once during `TelemetryCore::initialize`.
 template <class Policy>
-concept InfrastructurePolicy =
+concept TelemetryCorePolicy =
     requires(std::optional<typename Policy::Logger>& logger,
              std::optional<typename Policy::MetricsSink>& metrics_sink,
              std::optional<typename Policy::TraceSink>& trace_sink,
@@ -102,7 +102,7 @@ namespace detail {
 
 /// @brief Non-template process-global signal ownership token.
 ///
-/// Holds the address of the one initialized `Infrastructure` (of any policy),
+/// Holds the address of the one initialized `TelemetryCore` (of any policy),
 /// or null. `alignas(64)` keeps the contended CAS off neighbouring state; this
 /// is control-plane state only, never touched by a tick or sink.
 ///
@@ -112,7 +112,7 @@ alignas(64) inline std::atomic<const void*> signal_owner{nullptr};
 
 /// @brief Dedicated `signalfd` watcher translating signals into stop requests.
 ///
-/// The owning `Infrastructure` blocks `SIGINT`, `SIGTERM` and `SIGHUP` before
+/// The owning `TelemetryCore` blocks `SIGINT`, `SIGTERM` and `SIGHUP` before
 /// any worker starts; this watcher is then the only consumer of those signals
 /// and calls `Target::request_stop` with `Sigint`, `Sigterm` or `Sighup`.
 /// Application code never runs here. The type is non-copyable and non-movable because it directly
@@ -149,7 +149,7 @@ public:
     /// a descriptor or thread is created. On a worker-start failure the
     /// descriptor and dispatch state are rolled back.
     ///
-    /// @tparam Target Type providing `request_stop(InfrastructureStopReason)`.
+    /// @tparam Target Type providing `request_stop(StopReason)`.
     /// @param target Receiver of the translated stop request; must outlive the
     ///        watcher.
     /// @param mask Signal mask to consume; the caller must already have blocked
@@ -275,11 +275,11 @@ private:
                 continue;
             }
             if (info.ssi_signo == static_cast<std::uint32_t>(SIGINT)) {
-                target->request_stop(InfrastructureStopReason::Sigint);
+                target->request_stop(StopReason::Sigint);
             } else if (info.ssi_signo == static_cast<std::uint32_t>(SIGTERM)) {
-                target->request_stop(InfrastructureStopReason::Sigterm);
+                target->request_stop(StopReason::Sigterm);
             } else if (info.ssi_signo == static_cast<std::uint32_t>(SIGHUP)) {
-                target->request_stop(InfrastructureStopReason::Sighup);
+                target->request_stop(StopReason::Sighup);
             }
         }
     }
@@ -294,8 +294,8 @@ private:
 
 /// @brief Heap-only infrastructure service composing logging, metrics, tracing and time.
 ///
-/// An application owns exactly one `Infrastructure` through
-/// `make_infrastructure<Policy>()` and uses it as the provider of logging,
+/// An application owns exactly one `TelemetryCore` through
+/// `make_telemetry_core<Policy>()` and uses it as the provider of logging,
 /// metrics, tracing and chrono. The constructor is private, so automatic and
 /// static objects are impossible; the factory allocates once on the cold path.
 /// Only one infrastructure (of any policy) may hold process-global signal
@@ -304,15 +304,14 @@ private:
 /// and ordered so that reverse-declaration teardown releases each dependency
 /// after its users.
 ///
-/// @tparam Policy Stateless policy type constrained by `InfrastructurePolicy`.
+/// @tparam Policy Stateless policy type constrained by `TelemetryCorePolicy`.
 /// @tparam TracerCapacity Ring capacity of the `tracing::TracerProvider`.
 /// @tparam TracerThreads Per-thread lane count of the tracer provider.
 /// @note Spec `app/application`, requirement "Heap-only infrastructure factory".
 /// @note Spec `app/application`, requirement "Stateless infrastructure policy".
 /// @note Spec `app/application`, requirement "Initialization follows a fixed
 ///       order".
-template <class Policy, std::size_t TracerCapacity, std::size_t TracerThreads>
-class Infrastructure {
+template <class Policy, std::size_t TracerCapacity, std::size_t TracerThreads> class TelemetryCore {
 public:
     /// @brief Logger component type produced by `Policy::emplace_logger`.
     using Logger = typename Policy::Logger;
@@ -325,7 +324,7 @@ public:
     /// @brief Tracer handle type returned by `tracer_for`.
     using TracerType = tracing::Tracer<TracerCapacity, TracerThreads>;
 
-    static_assert(InfrastructurePolicy<Policy>,
+    static_assert(TelemetryCorePolicy<Policy>,
                   "Policy must declare Logger/MetricsSink/TraceSink and static emplace hooks");
     static_assert(logging::concepts::Logger<Logger>,
                   "Policy::Logger must satisfy nexigen::logging::concepts::Logger");
@@ -339,19 +338,19 @@ public:
     // (change add-time-base-service)
 
     /// @brief Copying is impossible: the infrastructure owns threads and signals.
-    Infrastructure(const Infrastructure&) = delete;
+    TelemetryCore(const TelemetryCore&) = delete;
     /// @brief Copy assignment is impossible: the infrastructure owns threads and signals.
-    Infrastructure& operator=(const Infrastructure&) = delete;
+    TelemetryCore& operator=(const TelemetryCore&) = delete;
     /// @brief Moving is impossible: the infrastructure owns threads and signals.
-    Infrastructure(Infrastructure&&) = delete;
+    TelemetryCore(TelemetryCore&&) = delete;
     /// @brief Move assignment is impossible: the infrastructure owns threads and signals.
-    Infrastructure& operator=(Infrastructure&&) = delete;
+    TelemetryCore& operator=(TelemetryCore&&) = delete;
 
     /// @brief Shut down when initialization succeeded; otherwise do nothing.
     ///
     /// Faults are swallowed because a destructor cannot report them; call
     /// `shutdown()` explicitly to observe the flush status.
-    ~Infrastructure() {
+    ~TelemetryCore() {
         if (initialized_) {
             static_cast<void>(shutdown());
         }
@@ -479,17 +478,17 @@ public:
     ///       request".
     /// @note Signal delivery is observed through the watcher thread's atomic
     ///       stop reason, not through the caller's signal mask.
-    template <class Tick> [[nodiscard]] InfrastructureStopReason run(Tick&& tick) noexcept {
+    template <class Tick> [[nodiscard]] StopReason run(Tick&& tick) noexcept {
         while (!stop_requested()) {
             const core::Result<chrono::Timestamp> now = chrono::Timestamp::now();
             if (!now || !time_base_ ||
                 time_base_->on_tick(now->nanoseconds()) == chrono::ClientState::Lost) {
-                request_stop(InfrastructureStopReason::TimeBaseLost);
+                request_stop(StopReason::TimeBaseLost);
                 break;
             }
             if constexpr (std::is_invocable_r_v<bool, Tick&>) {
                 if (!tick()) {
-                    request_stop(InfrastructureStopReason::Requested);
+                    request_stop(StopReason::Requested);
                     break;
                 }
             } else {
@@ -506,11 +505,11 @@ public:
     ///
     /// @param reason Cause to record; ignored when `None`.
     /// @note Spec `app/application`, scenario "First stop reason wins".
-    void request_stop(InfrastructureStopReason reason) noexcept {
-        if (reason == InfrastructureStopReason::None) {
+    void request_stop(StopReason reason) noexcept {
+        if (reason == StopReason::None) {
             return;
         }
-        InfrastructureStopReason expected = InfrastructureStopReason::None;
+        StopReason expected = StopReason::None;
         static_cast<void>(stop_reason_.compare_exchange_strong(
             expected, reason, std::memory_order_acq_rel, std::memory_order_relaxed));
     }
@@ -521,14 +520,14 @@ public:
     /// @note Spec `app/application`, requirement "Run loop observes the stop
     ///       request". Acquire load; allocation-free and lock-free.
     [[nodiscard]] bool stop_requested() const noexcept {
-        return stop_reason_.load(std::memory_order_acquire) != InfrastructureStopReason::None;
+        return stop_reason_.load(std::memory_order_acquire) != StopReason::None;
     }
 
     /// @brief The recorded stop cause.
     ///
     /// @return The first reason recorded, or `None` when no stop was requested.
     /// @note Spec `app/application`, scenario "First stop reason wins".
-    [[nodiscard]] InfrastructureStopReason stop_reason() const noexcept {
+    [[nodiscard]] StopReason stop_reason() const noexcept {
         return stop_reason_.load(std::memory_order_acquire);
     }
 
@@ -539,7 +538,7 @@ public:
     /// flushes the logger once more, and quiesces the logger. Tracer and metric
     /// quiescence failures are logged while the logger is still active. The time
     /// base is detached only after the last sink delivery. Storage and sinks are
-    /// **not** destroyed here: handles stay valid until the `Infrastructure`
+    /// **not** destroyed here: handles stay valid until the `TelemetryCore`
     /// object is destroyed. Repeated calls after the first perform no work.
     ///
     /// @return OK, or the first failure encountered; the remaining steps still
@@ -597,7 +596,7 @@ public:
     ///         `initialize` and after `shutdown()` began.
     /// @warning The returned handle stays valid while this infrastructure is
     ///          alive, but the accessor is closed after shutdown.
-    /// @note Spec `app/application`, requirement "Infrastructure exposes logger,
+    /// @note Spec `app/application`, requirement "TelemetryCore exposes logger,
     ///       metric and tracer factories".
     [[nodiscard]] core::Result<Logger*> logger() noexcept {
         if (!initialized_) {
@@ -612,7 +611,7 @@ public:
     ///         successful `initialize` and after `shutdown()` began.
     /// @warning Instruments created from it are owned by this provider; the
     ///          returned handle stays valid until the infrastructure is destroyed.
-    /// @note Spec `app/application`, requirement "Infrastructure exposes logger,
+    /// @note Spec `app/application`, requirement "TelemetryCore exposes logger,
     ///       metric and tracer factories".
     [[nodiscard]] core::Result<metrics::MetricProvider*> metrics() noexcept {
         if (!initialized_) {
@@ -626,7 +625,7 @@ public:
     /// @return The provider built at initialization. `NotInitialized` before a
     ///         successful `initialize` and after `shutdown()` began.
     /// @warning The returned handle stays valid until the infrastructure is destroyed.
-    /// @note Spec `app/application`, requirement "Infrastructure exposes logger,
+    /// @note Spec `app/application`, requirement "TelemetryCore exposes logger,
     ///       metric and tracer factories".
     [[nodiscard]] core::Result<TracerProvider*> tracer() noexcept {
         if (!initialized_) {
@@ -640,7 +639,7 @@ public:
     /// @return Reference to the client handle attached at initialization.
     /// @warning Only valid after a successful `initialize`; the handle reports
     ///          the current status and the coefficients of the required domains.
-    /// @note Spec `app/application`, requirement "Infrastructure exposes logger,
+    /// @note Spec `app/application`, requirement "TelemetryCore exposes logger,
     ///       metric and tracer factories".
     [[nodiscard]] chrono::TimeBaseClient& chrono() noexcept { return *time_base_; }
 
@@ -652,7 +651,7 @@ public:
     ///         `initialize` and after `shutdown()` began, otherwise the
     ///         provider's status. Handles issued earlier stay valid until the
     ///         infrastructure is destroyed.
-    /// @note Spec `app/application`, requirement "Infrastructure exposes logger,
+    /// @note Spec `app/application`, requirement "TelemetryCore exposes logger,
     ///       metric and tracer factories".
     [[nodiscard]] core::Result<metrics::Meter*> meter(std::string_view name,
                                                       std::string_view version) noexcept {
@@ -669,7 +668,7 @@ public:
     ///         `initialize` and after `shutdown()` began, otherwise the
     ///         provider's status. Handles issued earlier stay memory-safe until
     ///         the infrastructure is destroyed.
-    /// @note Spec `app/application`, requirement "Infrastructure exposes logger,
+    /// @note Spec `app/application`, requirement "TelemetryCore exposes logger,
     ///       metric and tracer factories".
     [[nodiscard]] core::Result<TracerType*> tracer_for(std::string_view scope) noexcept {
         if (!initialized_) {
@@ -679,8 +678,8 @@ public:
     }
 
 private:
-    /// @brief Private constructor: only `make_infrastructure` may allocate one.
-    Infrastructure() noexcept = default;
+    /// @brief Private constructor: only `make_telemetry_core` may allocate one.
+    TelemetryCore() noexcept = default;
 
     /// @brief Factory access to the private constructor.
     ///
@@ -690,7 +689,7 @@ private:
     /// @return The allocated infrastructure, or `SystemError` on allocation
     ///         failure.
     template <class P, std::size_t C, std::size_t T>
-    friend core::Result<std::unique_ptr<Infrastructure<P, C, T>>> make_infrastructure() noexcept;
+    friend core::Result<std::unique_ptr<TelemetryCore<P, C, T>>> make_telemetry_core() noexcept;
 
     /// @brief Roll back a partially built infrastructure and surface the status.
     ///
@@ -918,23 +917,15 @@ private:
             return;
         }
         switch (stop_reason()) {
-            case InfrastructureStopReason::Sigint:
-                logger_->warning("shutdown reason: sigint (2)");
-                break;
-            case InfrastructureStopReason::Sigterm:
-                logger_->warning("shutdown reason: sigterm (15)");
-                break;
-            case InfrastructureStopReason::Sighup:
-                logger_->warning("shutdown reason: sighup (1)");
-                break;
-            case InfrastructureStopReason::Requested:
-                logger_->info("shutdown reason: requested");
-                break;
-            case InfrastructureStopReason::TimeBaseLost:
+            case StopReason::Sigint:    logger_->warning("shutdown reason: sigint (2)"); break;
+            case StopReason::Sigterm:   logger_->warning("shutdown reason: sigterm (15)"); break;
+            case StopReason::Sighup:    logger_->warning("shutdown reason: sighup (1)"); break;
+            case StopReason::Requested: logger_->info("shutdown reason: requested"); break;
+            case StopReason::TimeBaseLost:
                 logger_->warning("shutdown reason: time_base_lost");
                 break;
-            case InfrastructureStopReason::None:
-            default:                             logger_->info("shutdown reason: none"); break;
+            case StopReason::None:
+            default:               logger_->info("shutdown reason: none"); break;
         }
     }
 
@@ -1019,16 +1010,16 @@ private:
     bool logger_ready_{false};                  ///< Policy logger successfully initialized.
     std::atomic<bool> shutdown_started_{false}; ///< One-shot shutdown latch.
     /// @brief First recorded stop cause; cache-line isolated from the latch.
-    alignas(64) std::atomic<InfrastructureStopReason> stop_reason_{InfrastructureStopReason::None};
+    alignas(64) std::atomic<StopReason> stop_reason_{StopReason::None};
 };
 
-/// @brief Heap-only factory for an `Infrastructure`.
+/// @brief Heap-only factory for an `TelemetryCore`.
 ///
-/// The private constructor makes automatic and static `Infrastructure` objects
+/// The private constructor makes automatic and static `TelemetryCore` objects
 /// impossible: this factory is the only construction path and it allocates once
 /// on the cold path.
 ///
-/// @tparam Policy Stateless policy type satisfying `InfrastructurePolicy`.
+/// @tparam Policy Stateless policy type satisfying `TelemetryCorePolicy`.
 /// @tparam TracerCapacity Ring capacity of the tracer provider.
 /// @tparam TracerThreads Per-thread lane count of the tracer provider.
 /// @return A fully constructed infrastructure on the heap, or `SystemError` when
@@ -1036,10 +1027,10 @@ private:
 /// @note Spec `app/application`, requirement "Heap-only infrastructure factory".
 /// @note The returned pointer must be initialized before use and destroyed
 ///       before the process exits so `shutdown()` can flush.
-template <class Policy, std::size_t TracerCapacity = 1024, std::size_t TracerThreads = 32>
-[[nodiscard]] core::Result<std::unique_ptr<Infrastructure<Policy, TracerCapacity, TracerThreads>>>
-make_infrastructure() noexcept {
-    using Type = Infrastructure<Policy, TracerCapacity, TracerThreads>;
+template <class Policy, std::size_t TracerCapacity = 256, std::size_t TracerThreads = 8>
+[[nodiscard]] core::Result<std::unique_ptr<TelemetryCore<Policy, TracerCapacity, TracerThreads>>>
+make_telemetry_core() noexcept {
+    using Type = TelemetryCore<Policy, TracerCapacity, TracerThreads>;
     Type* const raw = new (std::nothrow) Type{};
     if (raw == nullptr) {
         return std::unexpected(core::ErrorCode::SystemError);

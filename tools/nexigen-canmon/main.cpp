@@ -8,7 +8,7 @@
 
 #include <nlohmann/json.hpp>
 
-#include <nexigen/app/app.hpp>
+#include <nexigen/app/application.hpp>
 #include <nexigen/app/policies/console_policy.hpp>
 #include <nexigen/hw/can/can_channel_status.hpp>
 #include <nexigen/hw/can/can_message.hpp>

@@ -22,9 +22,9 @@
 
 namespace fs = std::filesystem;
 
-static_assert(app::InfrastructurePolicy<app::policies::ConsolePolicy>);
-static_assert(app::InfrastructurePolicy<app::policies::FilePolicy>);
-static_assert(app::InfrastructurePolicy<app::policies::NullPolicy>);
+static_assert(app::TelemetryCorePolicy<app::policies::ConsolePolicy>);
+static_assert(app::TelemetryCorePolicy<app::policies::FilePolicy>);
+static_assert(app::TelemetryCorePolicy<app::policies::NullPolicy>);
 
 namespace {
 
@@ -55,7 +55,7 @@ struct NoBindPolicy {
     }
 };
 
-static_assert(!app::InfrastructurePolicy<NoBindPolicy>,
+static_assert(!app::TelemetryCorePolicy<NoBindPolicy>,
               "a logger without bind_meter must not satisfy the policy contract");
 
 } // namespace

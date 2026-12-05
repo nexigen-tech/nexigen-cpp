@@ -1,6 +1,6 @@
 // nexigen::app — runnable file-logging example.
 //
-// One main() creates a heap-only Infrastructure with a FileLogger policy,
+// One main() creates a heap-only TelemetryCore with a FileLogger policy,
 // writes a flat JSONL file, exercises a second producer thread, flushes and
 // verifies the produced file. The time base is the in-process fixture used by
 // the other app examples; production applications attach to nexigen-chronod.
@@ -21,7 +21,7 @@
 #include <thread>
 #include <utility>
 
-#include <nexigen/app/infrastructure.hpp>
+#include <nexigen/app/telemetry_core.hpp>
 #include <nexigen/chrono/null_sink.hpp>
 #include <nexigen/core/log_level.hpp>
 #include <nexigen/core/result.hpp>
@@ -45,7 +45,7 @@ constexpr std::string_view kOutputDir = "./nexigen-logging-example";
 /// Stateless policy: one FileLogger, flat directory, no rotation.
 ///
 /// The metrics and tracing sinks are null on purpose: this example is about
-/// logging, and the Infrastructure still requires all three components.
+/// logging, and the TelemetryCore still requires all three components.
 struct FilePolicy {
     using Logger = logging::FileLogger<>;
     using MetricsSink = metrics::NullMetricSink;
@@ -109,9 +109,9 @@ int main() {
         return fail("local time base could not be created");
     }
 
-    auto created = app::make_infrastructure<FilePolicy, 256, 8>();
+    auto created = app::make_telemetry_core<FilePolicy, 256, 8>();
     if (!created.has_value()) {
-        return fail("make_infrastructure failed");
+        return fail("make_telemetry_core failed");
     }
     auto infra = std::move(*created);
 
@@ -123,7 +123,7 @@ int main() {
 
     const core::Status initialized = infra->initialize(settings);
     if (!initialized) {
-        return fail("Infrastructure::initialize failed");
+        return fail("TelemetryCore::initialize failed");
     }
 
     (*infra->logger())->info("infrastructure ready: app={}", std::string_view{"logging-example"});
@@ -135,13 +135,13 @@ int main() {
     producer.join();
 
     std::uint32_t ticks = 0;
-    const app::InfrastructureStopReason reason = infra->run([&] {
+    const app::StopReason reason = infra->run([&] {
         (*infra->logger())->info("tick {}", ++ticks);
         if (ticks == 3) {
-            infra->request_stop(app::InfrastructureStopReason::Requested);
+            infra->request_stop(app::StopReason::Requested);
         }
     });
-    if (reason != app::InfrastructureStopReason::Requested) {
+    if (reason != app::StopReason::Requested) {
         return fail("run() did not return Requested");
     }
 
@@ -153,7 +153,7 @@ int main() {
 
     const core::Status shutdown = infra->shutdown();
     if (!shutdown) {
-        return fail("Infrastructure::shutdown failed");
+        return fail("TelemetryCore::shutdown failed");
     }
 
     const std::string path = std::string(kOutputDir) + "/app.jsonl";

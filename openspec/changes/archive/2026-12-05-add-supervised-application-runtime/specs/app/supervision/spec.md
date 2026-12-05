@@ -45,7 +45,7 @@ A non-empty `supervision` settings field SHALL replace the corresponding derived
 
 ### Requirement: Supervision handles are constructed once and fail-fast
 
-When supervision is enabled, `Application::create` SHALL open the checkpoint and health channels, the readiness reporter, and the group-state reader plus trigger client on the application node exactly once; a failure to open any required channel SHALL fail `create` and roll back the components created so far.
+When supervision is enabled, `Application::create` SHALL open the checkpoint and health channels, the readiness reporter, and the group-state reader plus trigger client on the application node exactly once; a failure to open any required channel SHALL fail `create` with an `ApplicationCreateError` carrying the original `com::Error` and roll back the components created so far.
 
 #### Scenario: All handles open on success
 
@@ -55,7 +55,7 @@ When supervision is enabled, `Application::create` SHALL open the checkpoint and
 #### Scenario: A channel failure fails create
 
 - **WHEN** the checkpoint channel cannot be opened
-- **THEN** `create` returns the transport error and rolls back the node and telemetry components
+- **THEN** `create` returns an `ApplicationCreateError` carrying the transport error and rolls back the node and telemetry components
 
 ### Requirement: Application exposes supervision reporting
 

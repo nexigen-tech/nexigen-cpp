@@ -8,19 +8,20 @@ Defines the application-level settings pipeline: the aggregate `Settings` value 
 
 ### Requirement: App settings aggregate every subsystem
 
-The system SHALL provide `Settings` with `logging`, `metrics`, `tracing`, and
-`chrono` members (of type `logging::Settings`, `metrics::Settings`,
-`tracing::Settings`, and `chrono::Settings` respectively), `AppSettingsPaths`
-carrying the four single settings locations (one `core::SettingsPath` per
-subsystem), and `load_app_settings(paths, out)` that loads all four by delegating
-to the four subsystem loaders. The aggregate status SHALL be `SystemError` if any
-supplied file could not be read, otherwise `InvalidArgument` if any diagnostic was
+The system SHALL provide `Settings` with `logging`, `metrics`, `tracing`,
+`chrono`, and `supervision` members (of type `logging::Settings`,
+`metrics::Settings`, `tracing::Settings`, `chrono::Settings`, and
+`app::SupervisionSettings` respectively), `AppSettingsPaths` carrying the five
+single settings locations (one `core::SettingsPath` per subsystem), and
+`load_app_settings(paths, out)` that loads all five by delegating to the five
+subsystem loaders. The aggregate status SHALL be `SystemError` if any supplied
+file could not be read, otherwise `InvalidArgument` if any diagnostic was
 recorded, otherwise OK.
 
 #### Scenario: One call loads all three subsystems
 
-- **WHEN** `load_app_settings` receives four valid settings locations
-- **THEN** the output contains merged options for all four and the status is OK
+- **WHEN** `load_app_settings` receives five valid settings locations
+- **THEN** the output contains merged options for all five and the status is OK
 
 #### Scenario: Worst status is reported
 
@@ -53,8 +54,8 @@ recorded, otherwise OK.
 `std::formatter` specialization. `AppSettingsPaths` SHALL provide non-throwing ADL
 `to_json`/`from_json`; the aggregate `Settings` SHALL provide `to_json` only and
 SHALL NOT provide `from_json`, because it is reconstructed by the loader. `Settings`
-serialization SHALL include the `metrics`, `tracing`, and `chrono` members, whose
-own serialization is provided by their modules.
+serialization SHALL include the `metrics`, `tracing`, `chrono`, and `supervision`
+members, whose own serialization is provided by their modules.
 
 #### Scenario: Metrics settings render and serialize
 
@@ -76,7 +77,7 @@ own serialization is provided by their modules.
 
 ### Requirement: Settings loading is cold path only
 
-App settings loading, validation, diagnostics, and serialization SHALL execute before `App::initialize` (or inside it before workers start) and SHALL NOT be called from a tick, producer, or worker hot path. Steady-state ticking SHALL retain zero allocation and no locking.
+App settings loading, validation, diagnostics, and serialization SHALL execute before `Application::initialize` (or inside it before workers start) and SHALL NOT be called from a tick, producer, or worker hot path. Steady-state ticking SHALL retain zero allocation and no locking.
 
 #### Scenario: Tick path stays allocation-free
 
@@ -85,7 +86,7 @@ App settings loading, validation, diagnostics, and serialization SHALL execute b
 
 ### Requirement: Application settings carry the signal-watcher thread spec
 
-`app::Settings` SHALL carry a `signal_thread` field of type `core::ThreadSpec`. `Infrastructure` SHALL start the signal watcher through a `WorkerThread` that applies this spec on its own thread before polling the signalfd. An empty spec SHALL preserve inherited attributes. The field SHALL participate in the settings diagnostic and JSON serialization.
+`app::Settings` SHALL carry a `signal_thread` field of type `core::ThreadSpec`. `TelemetryCore` SHALL start the signal watcher through a `WorkerThread` that applies this spec on its own thread before polling the signalfd. An empty spec SHALL preserve inherited attributes. The field SHALL participate in the settings diagnostic and JSON serialization.
 
 #### Scenario: Empty spec preserves inheritance
 
@@ -121,10 +122,31 @@ unset; an unset identifier SHALL mean the selected policy keeps its own fallback
 
 #### Scenario: Identifier reaches every sink
 
-- **WHEN** `Infrastructure` initializes a policy with a `Settings` carrying `RECV`
+- **WHEN** `TelemetryCore` initializes a policy with a `Settings` carrying `RECV`
 - **THEN** the logger, metric sink, and trace sink are configured with `RECV`
 
 #### Scenario: Identifier renders and serializes
 
 - **WHEN** a `Settings` with a set `app_id` is rendered with `to_string()`, `std::format("{}", settings)`, and `to_json`
 - **THEN** the text and JSON include the identifier, and the formatter output equals `to_string()`
+
+### Requirement: Supervision settings are serializable
+
+`SupervisionSettings` SHALL provide member and free `to_string()`, a `std::formatter`
+specialization, and non-throwing ADL `to_json`/`from_json` under `JSON_NOEXCEPTION=1`. A missing
+`supervision.json` file SHALL leave the settings unloaded with empty fields and no diagnostic.
+
+#### Scenario: Supervision settings render and serialize
+
+- **WHEN** a populated `SupervisionSettings` is rendered with `to_string()`, `std::format("{}", s)`, and `to_json`
+- **THEN** the text and JSON name every field (checkpoint, health, claim, function group, trigger) and the formatter output equals `to_string()`
+
+#### Scenario: Missing file leaves supervision unloaded
+
+- **WHEN** no `supervision.json` is present
+- **THEN** the loader records `loaded = false`, leaves every field empty, and reports no diagnostic
+
+#### Scenario: Hostile JSON leaves settings unchanged
+
+- **WHEN** `from_json` receives a non-object, wrong field types, or extra fields
+- **THEN** the target keeps its previous values, no exception escapes under `JSON_NOEXCEPTION=1`, and no field is corrupted

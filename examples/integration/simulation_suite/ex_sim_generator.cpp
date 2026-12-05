@@ -11,7 +11,7 @@
 //   1. read the bounded-workload / period environment overrides;
 //   2. parse the standard app command line (standalone mode adds local settings);
 //   3. create one com::Node and lend it to the telemetry policy;
-//   4. build and initialize Infrastructure (time base -> logger -> metrics ->
+//   4. build and initialize TelemetryCore (time base -> logger -> metrics ->
 //      tracing -> signal watcher);
 //   5. create the generator's instruments, tracer, publisher and event notifier;
 //   6. connect the platform link (readiness, checkpoints, group state);
@@ -61,8 +61,8 @@ constexpr std::string_view k_health_service = "Nexigen/PHM/Simulation/vector_gen
 /// @brief Standalone fallback tag; the suite manifest uses `SIM_GEN`.
 using Policy = SimTelemetryPolicy<'G', 'E', 'N', '0'>;
 
-/// @brief Infrastructure instantiation used by the generator.
-using Infrastructure = app::Infrastructure<Policy, 256, 8>;
+/// @brief TelemetryCore instantiation used by the generator.
+using TelemetryCore = app::TelemetryCore<Policy, 256, 8>;
 
 using metrics::AccessPolicy;
 using metrics::ConcurrencyPolicy;
@@ -110,10 +110,10 @@ int main(int argc, char* argv[]) {
     install_shared_node(*node);
 
     // The constructor is private; the factory allocates the heap-only
-    // Infrastructure. initialize() below performs the actual subsystem setup.
-    auto created = app::make_infrastructure<Policy, 256, 8>();
+    // TelemetryCore. initialize() below performs the actual subsystem setup.
+    auto created = app::make_telemetry_core<Policy, 256, 8>();
     if (!created.has_value()) {
-        print_error(k_tag, "make_infrastructure failed");
+        print_error(k_tag, "make_telemetry_core failed");
         return 1;
     }
     auto infra = std::move(*created);
@@ -121,7 +121,7 @@ int main(int argc, char* argv[]) {
     app::Settings loaded{};
     const core::Status initialized = initialize_infrastructure(*infra, options, loaded, k_tag);
     if (!initialized) {
-        return fail_status(k_tag, "Infrastructure::initialize", initialized);
+        return fail_status(k_tag, "TelemetryCore::initialize", initialized);
     }
 
     (*infra->logger())->info("generator ready (period_ms={})", period_ms);
@@ -133,7 +133,7 @@ int main(int argc, char* argv[]) {
     const auto meter = infra->meter("generator", "1.0");
     if (!meter.has_value()) {
         static_cast<void>(infra->shutdown());
-        return fail_status(k_tag, "Infrastructure::meter", meter);
+        return fail_status(k_tag, "TelemetryCore::meter", meter);
     }
     const auto counter =
         (*meter)->create_counter<k_multi_threaded, k_readable, k_reset_on_read>("vectors_sent");
@@ -156,7 +156,7 @@ int main(int argc, char* argv[]) {
     const auto tracer = infra->tracer_for("generator.loop");
     if (!tracer.has_value()) {
         static_cast<void>(infra->shutdown());
-        return fail_status(k_tag, "Infrastructure::tracer_for", tracer);
+        return fail_status(k_tag, "TelemetryCore::tracer_for", tracer);
     }
 
     // The user header carries the per-vector trace context, so the receiver can
@@ -223,7 +223,7 @@ int main(int argc, char* argv[]) {
     std::string last_state{};
     auto next_publish = start;
 
-    const app::InfrastructureStopReason reason = infra->run([&]() -> bool {
+    const app::StopReason reason = infra->run([&]() -> bool {
         const auto now = std::chrono::steady_clock::now();
         if (now >= deadline) {
             return false;
@@ -304,10 +304,10 @@ int main(int argc, char* argv[]) {
     });
 
     // shutdown() drains tracing, metrics and the logger in dependency order;
-    // the Infrastructure object is destroyed afterwards by its unique_ptr.
+    // the TelemetryCore object is destroyed afterwards by its unique_ptr.
     const core::Status shutdown_status = infra->shutdown();
     if (!shutdown_status) {
-        return fail_status(k_tag, "Infrastructure::shutdown", shutdown_status);
+        return fail_status(k_tag, "TelemetryCore::shutdown", shutdown_status);
     }
     std::printf("%.*s: done (vectors=%llu, reason=%s)\n", static_cast<int>(k_tag.size()),
                 k_tag.data(), static_cast<unsigned long long>(sequence),

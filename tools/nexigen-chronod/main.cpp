@@ -5,7 +5,7 @@
 // the canonical and (when validated) TSC domain rows into a POSIX shared-memory
 // block under a seqlock, appends every change to the history stream, and
 // refreshes the heartbeat once per interval. It is deliberately built on
-// nexigen::chrono directly, never on app::Infrastructure, because applications
+// nexigen::chrono directly, never on app::TelemetryCore, because applications
 // depend on this daemon and must not be part of its bootstrap.
 #include <atomic>
 #include <chrono>

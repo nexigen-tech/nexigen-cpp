@@ -10,7 +10,7 @@
 // Execution flow:
 //   1. read workload/spin/RT environment overrides;
 //   2. parse the standard app command line and load settings;
-//   3. create the shared node and initialize Infrastructure;
+//   3. create the shared node and initialize TelemetryCore;
 //   4. create the receive counter, latency gauge and tracer;
 //   5. open the vector subscription and its wake-up event;
 //   6. connect the platform link and report readiness;
@@ -53,8 +53,8 @@ constexpr std::string_view k_health_service = "Nexigen/PHM/Simulation/vector_rec
 /// @brief Standalone fallback tag; the suite manifest uses `SIM_RECV`.
 using Policy = SimTelemetryPolicy<'R', 'E', 'C', 'V'>;
 
-/// @brief Infrastructure instantiation used by the receiver.
-using Infrastructure = app::Infrastructure<Policy, 256, 8>;
+/// @brief TelemetryCore instantiation used by the receiver.
+using TelemetryCore = app::TelemetryCore<Policy, 256, 8>;
 
 using metrics::AccessPolicy;
 using metrics::ConcurrencyPolicy;
@@ -90,10 +90,10 @@ int main(int argc, char* argv[]) {
     }
     install_shared_node(*node);
 
-    // Heap-only Infrastructure: create it first, initialize it after settings.
-    auto created = app::make_infrastructure<Policy, 256, 8>();
+    // Heap-only TelemetryCore: create it first, initialize it after settings.
+    auto created = app::make_telemetry_core<Policy, 256, 8>();
     if (!created.has_value()) {
-        print_error(k_tag, "make_infrastructure failed");
+        print_error(k_tag, "make_telemetry_core failed");
         return 1;
     }
     auto infra = std::move(*created);
@@ -101,7 +101,7 @@ int main(int argc, char* argv[]) {
     app::Settings loaded{};
     const core::Status initialized = initialize_infrastructure(*infra, options, loaded, k_tag);
     if (!initialized) {
-        return fail_status(k_tag, "Infrastructure::initialize", initialized);
+        return fail_status(k_tag, "TelemetryCore::initialize", initialized);
     }
 
     (*infra->logger())->info("receiver ready");
@@ -122,7 +122,7 @@ int main(int argc, char* argv[]) {
     const auto meter = infra->meter("receiver", "1.0");
     if (!meter.has_value()) {
         static_cast<void>(infra->shutdown());
-        return fail_status(k_tag, "Infrastructure::meter", meter);
+        return fail_status(k_tag, "TelemetryCore::meter", meter);
     }
     const auto counter =
         (*meter)->create_counter<k_multi_threaded, k_readable, k_reset_on_read>("vectors_received");
@@ -138,7 +138,7 @@ int main(int argc, char* argv[]) {
     const auto tracer = infra->tracer_for("receiver.loop");
     if (!tracer.has_value()) {
         static_cast<void>(infra->shutdown());
-        return fail_status(k_tag, "Infrastructure::tracer_for", tracer);
+        return fail_status(k_tag, "TelemetryCore::tracer_for", tracer);
     }
 
     // The user header carries the producer's trace context; the shared receive
@@ -182,14 +182,14 @@ int main(int argc, char* argv[]) {
 
     // crash_at = time_point::max() and crash_due = nullptr: this receiver never
     // self-terminates, unlike the flaky variant.
-    const app::InfrastructureStopReason reason = run_receiver_loop(
+    const app::StopReason reason = run_receiver_loop(
         *infra, *subscriber, link, *tracer, *counter, *latency, deadline,
         std::chrono::steady_clock::time_point::max(), nullptr, &*vector_event, spin);
 
     // Normal drain path: tracing -> metrics -> logger, then detach the time base.
     const core::Status shutdown_status = infra->shutdown();
     if (!shutdown_status) {
-        return fail_status(k_tag, "Infrastructure::shutdown", shutdown_status);
+        return fail_status(k_tag, "TelemetryCore::shutdown", shutdown_status);
     }
     std::printf("%.*s: done (reason=%s)\n", static_cast<int>(k_tag.size()), k_tag.data(),
                 std::string(app::to_string(reason)).c_str());

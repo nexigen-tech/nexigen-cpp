@@ -1,4 +1,4 @@
-// nexigen::examples — quickstart via app::App<Policy> (change
+// nexigen::examples — quickstart via app::Application<Policy> (change
 // add-app-runtime-facade; spec examples/app-quickstart).
 //
 // Receives one Signal on Nexigen/Example/Quickstart/In, doubles it, publishes
@@ -7,7 +7,7 @@
 // Manager; --app-id is required for telemetry and event attribution.
 #include <cstdint>
 
-#include <nexigen/app/app.hpp>
+#include <nexigen/app/application.hpp>
 #include <nexigen/app/policies/iceoryx2_policy.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/tracing/scoped_span.hpp>
@@ -27,7 +27,8 @@ using Policy = app::policies::Iceoryx2Policy<'Q', 'S', 'T', 'R'>;
 } // namespace
 
 int main(int argc, char** argv) {
-    auto created = app::App<Policy>::create(argc, argv, "quickstart", app::TimeBaseMode::Embedded);
+    auto created =
+        app::Application<Policy>::create(argc, argv, "quickstart", app::TimeBaseMode::Embedded);
     if (!created) return 1;
     if (!*created) return 0;
     auto app = std::move(*created);

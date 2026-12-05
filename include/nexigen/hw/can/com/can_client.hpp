@@ -10,7 +10,7 @@
 #include <utility>
 #include <vector>
 
-#include <nexigen/app/app.hpp>
+#include <nexigen/app/application.hpp>
 #include <nexigen/com/event_header.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/hw/can/can_channel_config.hpp>
@@ -34,12 +34,12 @@ struct CanClientChannelStats {
     std::uint64_t losses{0};          ///< Transport loss reports.
 };
 
-/// @brief Application-side multi-channel CAN client built on `App<Policy>`.
+/// @brief Application-side multi-channel CAN client built on `Application<Policy>`.
 ///
 /// One process can subscribe to `rx`/`status` for several channels and publish
-/// `tx` to several channels. All callbacks run on the App `run()` thread.
+/// `tx` to several channels. All callbacks run on the Application `run()` thread.
 ///
-/// @tparam Policy Infrastructure policy used by the underlying App.
+/// @tparam Policy TelemetryCore policy used by the underlying Application.
 template <class Policy> class CanClient {
 private:
     struct ChannelCounters {
@@ -59,22 +59,24 @@ private:
     }
 
 public:
-    /// @brief Create a client and its App runtime.
+    /// @brief Create a client and its Application runtime.
     /// @param argc Argument count from `main`.
     /// @param argv Argument vector from `main`.
     /// @param app_name Fallback application name.
     /// @param channels Channel configurations.
     /// @param mode External or Embedded time base.
-    /// @return The client, `InvalidArgument` for bad channels/identity, or a
-    ///         successful null pointer for `--help`.
-    [[nodiscard]] static core::Result<std::unique_ptr<CanClient>>
+    /// @return The client, or an `app::ApplicationCreateError` carrying the
+    ///         application-level code (and the original `com::Error` for
+    ///         supervision failures), or a successful null pointer for
+    ///         `--help`.
+    [[nodiscard]] static core::Result<std::unique_ptr<CanClient>, app::ApplicationCreateError>
     create(int argc, const char* const argv[], std::string_view app_name,
            std::span<const CanChannelConfig> channels,
            app::TimeBaseMode mode = app::TimeBaseMode::External) noexcept {
         if (core::Status valid = validate_channels(channels); !valid) {
-            return std::unexpected(valid.error());
+            return std::unexpected(app::ApplicationCreateError{valid.error()});
         }
-        auto created = app::App<Policy>::create(argc, argv, app_name, mode);
+        auto created = app::Application<Policy>::create(argc, argv, app_name, mode);
         if (!created) {
             return std::unexpected(created.error());
         }
@@ -94,7 +96,7 @@ public:
     /// @tparam Callback Callable with `(const CanMessage&)` or
     ///         `(const com::EventHeader&, const CanMessage&)`.
     /// @param channel Channel name.
-    /// @param callback Callback invoked on the App run thread.
+    /// @param callback Callback invoked on the Application run thread.
     /// @return `true` when the subscription was attached.
     template <class Callback>
     bool subscribe(std::string_view channel, Callback&& callback) noexcept {
@@ -184,7 +186,7 @@ public:
     /// @brief Subscribe to one channel's `status` stream.
     /// @tparam Callback Callable with `(const CanChannelStatus&)`.
     /// @param channel Channel name.
-    /// @param callback Callback invoked on the App run thread.
+    /// @param callback Callback invoked on the Application run thread.
     /// @return `true` when the subscription was attached.
     template <class Callback>
     bool subscribe_status(std::string_view channel, Callback&& callback) noexcept {
@@ -244,9 +246,9 @@ public:
         return borrowed;
     }
 
-    /// @brief Run the underlying App until a stop is requested.
-    /// @return Stop reason or the App error.
-    [[nodiscard]] core::Result<app::InfrastructureStopReason> run() noexcept {
+    /// @brief Run the underlying Application until a stop is requested.
+    /// @return Stop reason or the Application error.
+    [[nodiscard]] core::Result<app::StopReason> run() noexcept {
         if (started_ || run_completed_ || shutdown_done_ || app_ == nullptr) {
             return std::unexpected(core::ErrorCode::Conflict);
         }
@@ -257,7 +259,7 @@ public:
         return reason;
     }
 
-    /// @brief Drain the App runtime.
+    /// @brief Drain the Application runtime.
     /// @return First shutdown failure.
     [[nodiscard]] core::Status shutdown() noexcept {
         if (shutdown_done_) {
@@ -267,7 +269,7 @@ public:
         return app_ != nullptr ? app_->shutdown() : core::Status{};
     }
 
-    /// @brief Collected App and CAN diagnostics.
+    /// @brief Collected Application and CAN diagnostics.
     /// @return Borrowed diagnostic span.
     [[nodiscard]] std::span<const core::SettingsDiagnostic> diagnostics() const noexcept {
         return app_->diagnostics();
@@ -314,7 +316,8 @@ public:
     }
 
 private:
-    explicit CanClient(std::unique_ptr<app::App<Policy>> app) noexcept : app_(std::move(app)) {}
+    explicit CanClient(std::unique_ptr<app::Application<Policy>> app) noexcept
+        : app_(std::move(app)) {}
 
     [[nodiscard]] const CanChannelConfig* find(std::string_view channel) const noexcept {
         for (const auto& config : channels_) {
@@ -325,7 +328,7 @@ private:
         return nullptr;
     }
 
-    std::unique_ptr<app::App<Policy>> app_{};
+    std::unique_ptr<app::Application<Policy>> app_{};
     std::vector<CanChannelConfig> channels_{};
     std::vector<std::pair<std::string, std::unique_ptr<CanPublisher>>> publishers_{};
     std::vector<std::pair<std::string, std::unique_ptr<ChannelCounters>>> counters_{};
@@ -335,7 +338,7 @@ private:
 };
 
 /// @brief Free helper mirroring `CanClient::to_string`.
-/// @tparam Policy Infrastructure policy.
+/// @tparam Policy TelemetryCore policy.
 /// @param client Client to render.
 /// @return Human-readable summary.
 template <class Policy>

@@ -25,7 +25,7 @@
 
 #include <unistd.h>
 
-#include <nexigen/app/infrastructure.hpp>
+#include <nexigen/app/telemetry_core.hpp>
 #include "../../app/time_base_fixture.hpp"
 #include <nexigen/chrono/null_sink.hpp>
 #include <nexigen/com/error.hpp>
@@ -378,13 +378,13 @@ inline int fail_status(std::string_view tag, std::string_view action, const Resu
 
 /// @brief Initialize the infrastructure, printing every settings diagnostic.
 ///
-/// @param infra Infrastructure to initialize.
+/// @param infra TelemetryCore to initialize.
 /// @param options Parsed command line.
 /// @param loaded Receives the loaded settings.
 /// @param tag Executable tag.
 /// @return The initialization status.
-template <class Infrastructure>
-[[nodiscard]] core::Status initialize_infrastructure(Infrastructure& infra,
+template <class TelemetryCore>
+[[nodiscard]] core::Status initialize_infrastructure(TelemetryCore& infra,
                                                      const app::CommandLineOptions& options,
                                                      app::Settings& loaded, std::string_view tag) {
     // The example owns a local time-base segment instead of requiring a

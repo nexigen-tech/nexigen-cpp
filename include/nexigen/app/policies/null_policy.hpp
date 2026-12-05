@@ -18,7 +18,7 @@
 
 namespace nexigen::app::policies {
 
-/// @brief Infrastructure policy with no observable output.
+/// @brief TelemetryCore policy with no observable output.
 ///
 /// Useful for benchmarks, unit tests and shadow runs: the call shape stays
 /// identical, but every logger/metric/trace record is discarded.

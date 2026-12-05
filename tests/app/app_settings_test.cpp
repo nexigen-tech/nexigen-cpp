@@ -485,7 +485,7 @@ void test_app_settings_full_coverage() {
     const std::string tracing_text = aggregate.tracing.to_string();
     NX_CHECK(tracing_text.find("Settings") != std::string::npos);
     NX_CHECK(std::format("{}", aggregate.tracing) == tracing_text);
-    const app::AppSettingsPaths path_texts{{"g-log"}, {"g-met"}, {"g-tra"}, {"g-chr"}};
+    const app::AppSettingsPaths path_texts{{"g-log"}, {"g-met"}, {"g-tra"}, {"g-chr"}, {"g-sup"}};
     NX_CHECK(path_texts.to_string().find("g-met") != std::string::npos);
     NX_CHECK(std::format("{}", path_texts).find("g-tra") != std::string::npos);
     NX_CHECK(aggregate.to_string().find("Settings") != std::string::npos);
@@ -496,15 +496,18 @@ void test_app_settings_full_coverage() {
     nlohmann::json json;
     app::to_json(json, aggregate);
     NX_CHECK(json.contains("logging") && json.contains("metrics") && json.contains("tracing"));
+    NX_CHECK(json.contains("chrono") && json.contains("supervision"));
     NX_CHECK(json["signal_thread"]["name"] == "sig");
     NX_CHECK(json["signal_thread"]["cpus"][0] == 0U);
     app::to_json(json, path_texts);
     NX_CHECK(json["metrics"]["file"] == "g-met");
+    NX_CHECK(json["supervision"]["file"] == "g-sup");
     {
         app::AppSettingsPaths round_trip{};
         const nlohmann::json paths_json = path_texts;
         app::from_json(paths_json, round_trip);
         NX_CHECK(round_trip.chrono.file == "g-chr");
+        NX_CHECK(round_trip.supervision.file == "g-sup");
     }
 
     // Aggregate worst status: clean logging + unreadable metrics.
@@ -536,9 +539,120 @@ void test_settings_compatibility() {
     NX_CHECK(document.at("app_id") == "CN_LOOP_1");
 }
 
+void test_supervision_settings() {
+    // Defaults: every override empty, claim off, not loaded, no diagnostic.
+    app::SupervisionSettings settings{};
+    NX_CHECK(settings.checkpoint_service.empty());
+    NX_CHECK(settings.health_service.empty());
+    NX_CHECK(settings.claim.channel.empty());
+    NX_CHECK(settings.claim.event.empty());
+    NX_CHECK(settings.claim.interval == std::chrono::milliseconds{1000});
+    NX_CHECK(!settings.loaded);
+    NX_CHECK(settings.diagnostics.empty());
+
+    settings.checkpoint_service = "Nexigen/PHM/SIM_RECV";
+    settings.health_service = "Nexigen/PHM/SIM_RECV/health";
+    settings.claim.channel = "Nexigen/PHM/Claim";
+    settings.claim.event = "Nexigen/PHM/ClaimEvent";
+    settings.claim.interval = std::chrono::milliseconds{250};
+    settings.function_group = "Simulation";
+    settings.trigger_service = "Nexigen/SM/TriggerIn";
+    settings.loaded = true;
+
+    const std::string text = settings.to_string();
+    for (const std::string_view token :
+         {"SupervisionSettings", "checkpoint_service", "health_service", "claim", "function_group",
+          "trigger_service", "loaded", "diagnostics"}) {
+        NX_CHECK(text.find(token) != std::string::npos);
+    }
+    NX_CHECK(std::format("{}", settings) == text);
+    NX_CHECK(std::format("{}", settings.claim) == settings.claim.to_string());
+
+    nlohmann::json json;
+    app::to_json(json, settings);
+    NX_CHECK(json["checkpoint_service"] == "Nexigen/PHM/SIM_RECV");
+    NX_CHECK(json["health_service"] == "Nexigen/PHM/SIM_RECV/health");
+    NX_CHECK(json["claim"]["channel"] == "Nexigen/PHM/Claim");
+    NX_CHECK(json["claim"]["event"] == "Nexigen/PHM/ClaimEvent");
+    NX_CHECK(json["claim"]["interval_ms"] == 250);
+    NX_CHECK(json["function_group"] == "Simulation");
+    NX_CHECK(json["trigger_service"] == "Nexigen/SM/TriggerIn");
+    NX_CHECK(json["loaded"] == true);
+
+    app::SupervisionSettings round_trip{};
+    app::from_json(json, round_trip);
+    NX_CHECK(round_trip.checkpoint_service == settings.checkpoint_service);
+    NX_CHECK(round_trip.health_service == settings.health_service);
+    NX_CHECK(round_trip.claim.channel == settings.claim.channel);
+    NX_CHECK(round_trip.claim.event == settings.claim.event);
+    NX_CHECK(round_trip.claim.interval == settings.claim.interval);
+    NX_CHECK(round_trip.function_group == settings.function_group);
+    NX_CHECK(round_trip.trigger_service == settings.trigger_service);
+
+    // Hostile JSON never corrupts the target under JSON_NOEXCEPTION=1.
+    const app::SupervisionSettings before = round_trip;
+    app::from_json(nlohmann::json{nullptr}, round_trip);
+    NX_CHECK(round_trip.to_string() == before.to_string());
+    app::from_json(nlohmann::json{{"checkpoint_service", 1}}, round_trip);
+    NX_CHECK(round_trip.to_string() == before.to_string());
+    app::from_json(nlohmann::json{{"claim", "not-an-object"}}, round_trip);
+    NX_CHECK(round_trip.to_string() == before.to_string());
+    app::from_json(nlohmann::json{{"claim", {{"interval_ms", -4}}}}, round_trip);
+    NX_CHECK(round_trip.to_string() == before.to_string());
+    app::from_json(nlohmann::json{{"unknown", 7}}, round_trip);
+    NX_CHECK(round_trip.to_string() == before.to_string());
+
+    // Missing file: unloaded, empty, no diagnostic.
+    const std::string base = unique_path("supervision_missing");
+    app::SupervisionSettings missing{};
+    missing.checkpoint_service = "stale";
+    NX_CHECK(
+        app::load_supervision_settings(core::SettingsPath{base + ".json"}, missing).has_value());
+    NX_CHECK(!missing.loaded);
+    NX_CHECK(missing.checkpoint_service.empty());
+    NX_CHECK(missing.diagnostics.empty());
+
+    // Present file: every override merged and loaded.
+    const std::string path = base + ".json";
+    write_text(path, R"({"checkpoint_service":"Nexigen/PHM/OVR",)"
+                     R"("health_service":"Nexigen/PHM/OVR/health",)"
+                     R"("claim":{"channel":"Nexigen/PHM/Claim","event":"Nexigen/PHM/ClaimEvent",)"
+                     R"("interval_ms":321},)"
+                     R"("function_group":"Simulation","trigger_service":"Nexigen/SM/TriggerIn"})");
+    app::SupervisionSettings loaded{};
+    NX_CHECK(app::load_supervision_settings(core::SettingsPath{path}, loaded).has_value());
+    NX_CHECK(loaded.loaded);
+    NX_CHECK(loaded.checkpoint_service == "Nexigen/PHM/OVR");
+    NX_CHECK(loaded.claim.interval == std::chrono::milliseconds{321});
+    NX_CHECK(loaded.function_group == "Simulation");
+    NX_CHECK(loaded.diagnostics.empty());
+
+    // The aggregate loader delegates to the supervision loader.
+    app::AppSettingsPaths aggregate_paths{};
+    aggregate_paths.supervision.file = path;
+    app::Settings aggregate{};
+    NX_CHECK(app::load_app_settings(aggregate_paths, aggregate).has_value());
+    NX_CHECK(aggregate.supervision.loaded);
+    NX_CHECK(aggregate.supervision.checkpoint_service == "Nexigen/PHM/OVR");
+
+    // A rejected field keeps the previous value and reports InvalidArgument.
+    write_text(path, R"({"checkpoint_service":3,"health_service":"Nexigen/PHM/OK/health"})");
+    app::SupervisionSettings degraded{};
+    const core::Status status = app::load_supervision_settings(core::SettingsPath{path}, degraded);
+    NX_CHECK(!status.has_value());
+    NX_CHECK(status.error() == core::ErrorCode::InvalidArgument);
+    NX_CHECK(degraded.checkpoint_service.empty());
+    NX_CHECK(degraded.health_service == "Nexigen/PHM/OK/health");
+    NX_CHECK(!degraded.diagnostics.empty());
+    NX_CHECK(degraded.diagnostics[0].field == "checkpoint_service");
+
+    static_cast<void>(std::remove(path.c_str()));
+}
+
 void run_app_settings_suites() {
     run_suite("settings", test_settings_loaders);
     run_suite("settings_sink", test_settings_sink);
     run_suite("settings_full", test_app_settings_full_coverage);
     run_suite("settings_compat", test_settings_compatibility);
+    run_suite("settings_supervision", test_supervision_settings);
 }

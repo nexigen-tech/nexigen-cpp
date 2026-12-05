@@ -42,8 +42,8 @@ const app::TelemetryIdentity& policy_identity() {
     return identity;
 }
 
-static_assert(app::InfrastructurePolicy<Policy>);
-static_assert(app::InfrastructurePolicy<FailingPolicy>);
+static_assert(app::TelemetryCorePolicy<Policy>);
+static_assert(app::TelemetryCorePolicy<FailingPolicy>);
 
 void test_effective_id() {
     const app::TelemetryIdentity fallback{"name", nexigen::core::AppId{}};

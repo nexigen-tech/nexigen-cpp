@@ -40,7 +40,7 @@ inline constexpr std::chrono::milliseconds k_state_poll_period{200};
 
 /// @brief How long one spin slice runs before the loop yields to the harness.
 ///
-/// Bounding the slice keeps `Infrastructure::run` able to observe a stop
+/// Bounding the slice keeps `TelemetryCore::run` able to observe a stop
 /// request even though the receiver never blocks in spin mode.
 inline constexpr std::chrono::milliseconds k_spin_slice{20};
 
@@ -119,7 +119,7 @@ int drain_once(Subscriber& subscriber, auto* tracer, auto& logger, Counter* coun
 
 /// @brief Run the receiver loop until the deadline.
 ///
-/// @tparam Infrastructure Concrete infrastructure type.
+/// @tparam TelemetryCore Concrete infrastructure type.
 /// @tparam Subscriber Concrete subscriber type.
 /// @tparam Counter Concrete counter pointer type.
 /// @tparam Gauge Concrete gauge pointer type.
@@ -139,13 +139,13 @@ int drain_once(Subscriber& subscriber, auto* tracer, auto& logger, Counter* coun
 /// @param spin Busy-wait on the subscription instead of blocking on the event,
 ///        trading a full core for the shortest possible wake-to-read path.
 /// @return The infrastructure stop reason.
-template <class Infrastructure, class Subscriber, class Counter, class Gauge>
-[[nodiscard]] app::InfrastructureStopReason run_receiver_loop(
-    Infrastructure& infra, Subscriber& subscriber, PlatformLink& link, auto* tracer,
+template <class TelemetryCore, class Subscriber, class Counter, class Gauge>
+[[nodiscard]] app::StopReason run_receiver_loop(
+    TelemetryCore& infra, Subscriber& subscriber, PlatformLink& link, auto* tracer,
     Counter* counter, Gauge* latency, std::chrono::steady_clock::time_point deadline,
     std::chrono::steady_clock::time_point crash_at = std::chrono::steady_clock::time_point::max(),
     bool* crash_due = nullptr, com::EventListener* listener = nullptr, bool spin = false) {
-    // The receiver runs inside Infrastructure::run(), whose signal watcher
+    // The receiver runs inside TelemetryCore::run(), whose signal watcher
     // already owns SIGINT/SIGTERM. Creating the WaitSet without its own signal
     // handling avoids two competing handlers for the same process.
     std::optional<com::WaitSet> waitset{};

@@ -1,4 +1,4 @@
-// ex_app_wait_loop_iceoryx2 — Infrastructure wait loop, all telemetry to iceoryx2.
+// ex_app_wait_loop_iceoryx2 — TelemetryCore wait loop, all telemetry to iceoryx2.
 //
 // The same wait-loop body as ex_app_wait_loop.cpp, but the policy publishes
 // logs, metric batches and spans as fixed frames over iceoryx2. Build with

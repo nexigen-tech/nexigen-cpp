@@ -30,7 +30,7 @@
 
 #include <unistd.h>
 
-#include <nexigen/app/infrastructure.hpp>
+#include <nexigen/app/telemetry_core.hpp>
 #include <nexigen/chrono/json_file_sink.hpp>
 
 #include "../app/time_base_fixture.hpp"
@@ -371,12 +371,11 @@ std::optional<int> prepare_command_line(int argc, char* argv[], std::vector<std:
 
 /// The concrete infrastructure this example builds (one logger, one meter tree,
 /// one tracer, one chrono sink).
-using Infrastructure = app::Infrastructure<SuitePolicy, 256, 8>;
+using TelemetryCore = app::TelemetryCore<SuitePolicy, 256, 8>;
 
 /// Initialize the infrastructure and report every settings diagnostic on
 /// failure; the caller surfaces the status.
-core::Status initialize_infrastructure(Infrastructure& infra,
-                                       const app::CommandLineOptions& options,
+core::Status initialize_infrastructure(TelemetryCore& infra, const app::CommandLineOptions& options,
                                        app::Settings& loaded) {
     // The platform time base is the daemon in production. A standalone demo has
     // no supervisor to start it, so the example publishes an equivalent local
@@ -460,16 +459,16 @@ int main(int argc, char* argv[]) {
         return *early_exit;
     }
 
-    auto created = app::make_infrastructure<SuitePolicy, 256, 8>();
+    auto created = app::make_telemetry_core<SuitePolicy, 256, 8>();
     if (!created.has_value()) {
-        return fail("make_infrastructure failed");
+        return fail("make_telemetry_core failed");
     }
     auto infra = std::move(*created);
 
     app::Settings loaded{};
     const core::Status initialized = initialize_infrastructure(*infra, options, loaded);
     if (!initialized) {
-        return fail_status("Infrastructure::initialize", initialized);
+        return fail_status("TelemetryCore::initialize", initialized);
     }
 
     (*infra->logger())->info("suite app ready (role={})", role_name(config.role));
@@ -477,7 +476,7 @@ int main(int argc, char* argv[]) {
     const auto meter = infra->meter("suite-app", "1.0");
     if (!meter.has_value()) {
         static_cast<void>(infra->shutdown());
-        return fail_status("Infrastructure::meter", meter);
+        return fail_status("TelemetryCore::meter", meter);
     }
 
     const auto counter = (*meter)->create_counter<kMultiThreaded, kReadable, kResetOnRead>("ticks");
@@ -503,7 +502,7 @@ int main(int argc, char* argv[]) {
     const auto tracer = infra->tracer_for("suite-app.loop");
     if (!tracer.has_value()) {
         static_cast<void>(infra->shutdown());
-        return fail_status("Infrastructure::tracer_for", tracer);
+        return fail_status("TelemetryCore::tracer_for", tracer);
     }
 
     auto root_span = (*tracer)->start_span("suite-run", tracing::SpanKind::Internal);
@@ -522,7 +521,7 @@ int main(int argc, char* argv[]) {
     auto next_batch = start + kBatchPeriod;
     auto prev = start;
 
-    const app::InfrastructureStopReason reason = infra->run([&]() -> bool {
+    const app::StopReason reason = infra->run([&]() -> bool {
         const auto now = std::chrono::steady_clock::now();
         if (now >= deadline) {
             if (config.role == DemoRole::Failure) {
@@ -571,7 +570,7 @@ int main(int argc, char* argv[]) {
 
     const core::Status shutdown_status = infra->shutdown();
     if (!shutdown_status) {
-        return fail_status("Infrastructure::shutdown", shutdown_status);
+        return fail_status("TelemetryCore::shutdown", shutdown_status);
     }
 
     std::printf("ex_suite_app: %s (ticks=%llu, batches=%llu, reason=%s)\n",

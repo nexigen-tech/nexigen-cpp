@@ -21,7 +21,7 @@ namespace nexigen::app {
 ///
 /// The struct is a borrowed cold-path value: `app_name` points at the
 /// `Settings` string, and `app_id` is an inline 16-byte value. It is consumed
-/// once during `Infrastructure::initialize` and never stored.
+/// once during `TelemetryCore::initialize` and never stored.
 ///
 /// @note Spec `app/policies`, requirement "Iceoryx2 policy publishes all
 ///       telemetry as fixed frames".

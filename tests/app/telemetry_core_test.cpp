@@ -1,4 +1,4 @@
-// Split from app_test.cpp: nexigen::app Infrastructure lifecycle and signal handling.
+// Split from app_test.cpp: nexigen::app TelemetryCore lifecycle and signal handling.
 
 #include "app_test_support.hpp"
 
@@ -53,13 +53,13 @@ void test_infrastructure_lifecycle() {
     }
 
     int ticks = 0;
-    const app::InfrastructureStopReason reason = app->run([&] {
+    const app::StopReason reason = app->run([&] {
         ++ticks;
         if (ticks == 3) {
-            app->request_stop(app::InfrastructureStopReason::Requested);
+            app->request_stop(app::StopReason::Requested);
         }
     });
-    NX_CHECK(reason == app::InfrastructureStopReason::Requested);
+    NX_CHECK(reason == app::StopReason::Requested);
     NX_CHECK(ticks == 3);
 
     NX_CHECK(app->shutdown().has_value());
@@ -85,7 +85,7 @@ void test_infrastructure_failures() {
     NX_CHECK(bool_app != nullptr);
     if (bool_app) {
         NX_CHECK(bool_app->initialize(test_settings()).has_value());
-        NX_CHECK(bool_app->run([] { return false; }) == app::InfrastructureStopReason::Requested);
+        NX_CHECK(bool_app->run([] { return false; }) == app::StopReason::Requested);
         NX_CHECK(bool_app->shutdown().has_value());
     }
 
@@ -221,11 +221,11 @@ void test_infrastructure_signals() {
         }
         static_cast<void>(::kill(::getpid(), SIGINT));
     }};
-    const app::InfrastructureStopReason reason = int_app->run([&running] {
+    const app::StopReason reason = int_app->run([&running] {
         running.store(true, std::memory_order_release);
         std::this_thread::sleep_for(std::chrono::milliseconds{1});
     });
-    NX_CHECK(reason == app::InfrastructureStopReason::Sigint);
+    NX_CHECK(reason == app::StopReason::Sigint);
     NX_CHECK(int_app->shutdown().has_value());
     raiser.join();
     int logged = 0;
@@ -249,11 +249,11 @@ void test_infrastructure_signals() {
         }
         static_cast<void>(::kill(::getpid(), SIGTERM));
     }};
-    const app::InfrastructureStopReason term_reason = term_app->run([&term_running] {
+    const app::StopReason term_reason = term_app->run([&term_running] {
         term_running.store(true, std::memory_order_release);
         std::this_thread::sleep_for(std::chrono::milliseconds{1});
     });
-    NX_CHECK(term_reason == app::InfrastructureStopReason::Sigterm);
+    NX_CHECK(term_reason == app::StopReason::Sigterm);
     NX_CHECK(term_app->shutdown().has_value());
     term_raiser.join();
 
@@ -271,11 +271,11 @@ void test_infrastructure_signals() {
         }
         static_cast<void>(::kill(::getpid(), SIGHUP));
     }};
-    const app::InfrastructureStopReason hup_reason = hup_app->run([&hup_running] {
+    const app::StopReason hup_reason = hup_app->run([&hup_running] {
         hup_running.store(true, std::memory_order_release);
         std::this_thread::sleep_for(std::chrono::milliseconds{1});
     });
-    NX_CHECK(hup_reason == app::InfrastructureStopReason::Sighup);
+    NX_CHECK(hup_reason == app::StopReason::Sighup);
     NX_CHECK(hup_app->shutdown().has_value());
     hup_raiser.join();
     int hup_logged = 0;
@@ -296,14 +296,14 @@ void test_infrastructure_tick_allocation() {
     NX_CHECK(infra->initialize(test_settings()).has_value());
     int ticks = 0;
     [[maybe_unused]] const std::size_t before = ::mallinfo2().uordblks;
-    const app::InfrastructureStopReason reason = infra->run([&] {
+    const app::StopReason reason = infra->run([&] {
         ++ticks;
         if (ticks == 1000) {
-            infra->request_stop(app::InfrastructureStopReason::Requested);
+            infra->request_stop(app::StopReason::Requested);
         }
     });
     [[maybe_unused]] const std::size_t after = ::mallinfo2().uordblks;
-    NX_CHECK(reason == app::InfrastructureStopReason::Requested);
+    NX_CHECK(reason == app::StopReason::Requested);
 #ifndef NX_SANITIZER_BUILD
     NX_CHECK(after == before);
 #endif
@@ -319,7 +319,7 @@ void test_watcher_empty_spec_inherits() {
     NX_CHECK(::pthread_sigmask(SIG_BLOCK, &blocked, &previous) == 0);
 
     struct WatchTarget {
-        void request_stop(app::InfrastructureStopReason) const noexcept {}
+        void request_stop(app::StopReason) const noexcept {}
     };
     std::uint64_t inherited = 0U;
     NX_CHECK(core::affinity::self_affinity(inherited).has_value());
@@ -347,7 +347,7 @@ void test_watcher_required_failure() {
     NX_CHECK(::pthread_sigmask(SIG_BLOCK, &blocked, &previous) == 0);
 
     struct WatchTarget {
-        void request_stop(app::InfrastructureStopReason) const noexcept {}
+        void request_stop(app::StopReason) const noexcept {}
     };
     core::ThreadSpec failing_spec{};
     NX_CHECK(failing_spec.set_scheduler(core::SchedulingPolicy::FIFO, 1).has_value());
@@ -377,7 +377,7 @@ void test_infrastructure_conflict() {
     // fix-p2-observability-and-writers): a second start on the same
     // watcher returns Conflict and installs no extra signalfd — the
     // previous implementation leaked an fd and a thread from every retry
-    // (reachable through the detail API, not through Infrastructure).
+    // (reachable through the detail API, not through TelemetryCore).
     {
         sigset_t previous{};
         sigset_t blocked{};
@@ -390,7 +390,7 @@ void test_infrastructure_conflict() {
         // The watcher never fires (SIGUSR2 stays blocked, nothing raises
         // it); the target stub only answers the type requirement.
         struct WatchTarget {
-            void request_stop(app::InfrastructureStopReason) const noexcept {}
+            void request_stop(app::StopReason) const noexcept {}
         };
         core::ThreadSpec watcher_spec{};
         NX_CHECK(watcher_spec.set_name("sig-watch").has_value());
@@ -471,11 +471,11 @@ void test_infrastructure_stop_and_mask() {
         NX_CHECK(first != nullptr);
         if (first) {
             NX_CHECK(first->initialize(test_settings()).has_value());
-            first->request_stop(app::InfrastructureStopReason::None);
+            first->request_stop(app::StopReason::None);
             NX_CHECK(!first->stop_requested());
-            first->request_stop(app::InfrastructureStopReason::Requested);
-            first->request_stop(app::InfrastructureStopReason::Sigint);
-            NX_CHECK(first->stop_reason() == app::InfrastructureStopReason::Requested);
+            first->request_stop(app::StopReason::Requested);
+            first->request_stop(app::StopReason::Sigint);
+            NX_CHECK(first->stop_reason() == app::StopReason::Requested);
             NX_CHECK(first->shutdown().has_value());
         }
     }
@@ -484,9 +484,9 @@ void test_infrastructure_stop_and_mask() {
         NX_CHECK(second != nullptr);
         if (second) {
             NX_CHECK(second->initialize(test_settings()).has_value());
-            second->request_stop(app::InfrastructureStopReason::Sigint);
-            second->request_stop(app::InfrastructureStopReason::Requested);
-            NX_CHECK(second->stop_reason() == app::InfrastructureStopReason::Sigint);
+            second->request_stop(app::StopReason::Sigint);
+            second->request_stop(app::StopReason::Requested);
+            NX_CHECK(second->stop_reason() == app::StopReason::Sigint);
             NX_CHECK(second->shutdown().has_value());
         }
     }
@@ -558,8 +558,8 @@ void test_time_base_loss() {
     }
     NX_CHECK(app->initialize(settings).has_value());
     int ticks = 0;
-    const app::InfrastructureStopReason reason = app->run([&] { ++ticks; });
-    NX_CHECK(reason == app::InfrastructureStopReason::TimeBaseLost);
+    const app::StopReason reason = app->run([&] { ++ticks; });
+    NX_CHECK(reason == app::StopReason::TimeBaseLost);
     NX_CHECK(ticks == 0);
     NX_CHECK(app->shutdown().has_value());
 }

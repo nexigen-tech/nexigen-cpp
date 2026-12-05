@@ -10,7 +10,7 @@
 //     entry, also re-published on an interval from report_checkpoint.
 //
 // Created on the application's com::Node and called from the
-// Infrastructure::run(tick) loop; no Infrastructure policy changes.
+// TelemetryCore::run(tick) loop; no TelemetryCore policy changes.
 #pragma once
 
 #include <chrono>

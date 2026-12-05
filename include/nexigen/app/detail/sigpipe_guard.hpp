@@ -3,7 +3,7 @@
 //
 // A console application writing to a closed terminal or pipe must not be killed
 // by SIGPIPE before its SIGHUP/SIGTERM drain path runs. The guard saves the
-// current disposition, installs SIG_IGN for the App lifetime, and restores it
+// current disposition, installs SIG_IGN for the Application lifetime, and restores it
 // after telemetry quiescence.
 #pragma once
 

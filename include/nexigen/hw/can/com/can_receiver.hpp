@@ -29,7 +29,7 @@ namespace nexigen::hw::can {
 /// channel publishes from that ring.
 class CanReceiver final : public ICanMessageSink {
 public:
-    /// @brief Bind a driver, configurations and App-owned producers.
+    /// @brief Bind a driver, configurations and Application-owned producers.
     /// @param driver Driver that must outlive the receiver.
     /// @param configs Channel configurations.
     /// @param producers One message producer per configuration, in the same order.

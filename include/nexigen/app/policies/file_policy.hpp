@@ -19,7 +19,7 @@
 
 namespace nexigen::app::policies {
 
-/// @brief Infrastructure policy that writes all telemetry to JSONL files.
+/// @brief TelemetryCore policy that writes all telemetry to JSONL files.
 ///
 /// The logger uses `logging::Settings::options.log_root_directory` (hourly
 /// rotation by default); metric and trace sinks use the `sink` objects from

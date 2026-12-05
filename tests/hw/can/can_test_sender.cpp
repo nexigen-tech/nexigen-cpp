@@ -6,7 +6,7 @@
 #include <thread>
 #include <vector>
 
-#include <nexigen/app/app.hpp>
+#include <nexigen/app/application.hpp>
 #include <nexigen/app/policies/console_policy.hpp>
 #include <nexigen/hw/can/can_service_names.hpp>
 #include <nexigen/hw/can/can_tool_options.hpp>
@@ -17,7 +17,7 @@ namespace can = nexigen::hw::can;
 
 namespace {
 
-using Runtime = app::App<app::policies::ConsolePolicy>;
+using Runtime = app::Application<app::policies::ConsolePolicy>;
 
 std::uint64_t env_u64(const char* name, std::uint64_t fallback) {
     const char* value = std::getenv(name);
@@ -86,7 +86,7 @@ int main(int argc, char** argv) {
         return 1;
     }
     std::vector<const char*> app_argv{"can-test-sender", "--app-id", parsed->app_id.c_str()};
-    auto created = app::App<app::policies::ConsolePolicy>::create(
+    auto created = app::Application<app::policies::ConsolePolicy>::create(
         static_cast<int>(app_argv.size()), app_argv.data(), "can-test-sender",
         parsed->embedded ? app::TimeBaseMode::Embedded : app::TimeBaseMode::External);
     if (!created || !*created) {

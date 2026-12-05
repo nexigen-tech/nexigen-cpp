@@ -20,7 +20,7 @@
 #include <unistd.h>
 
 #include <nexigen/core/result.hpp>
-#include <nexigen/app/infrastructure_stop_reason.hpp>
+#include <nexigen/app/stop_reason.hpp>
 #include <nexigen/app/run_identity.hpp>
 #include <nexigen/chrono/time_base_client.hpp>
 #include <nexigen/exec/detail/time_base_gate.hpp>

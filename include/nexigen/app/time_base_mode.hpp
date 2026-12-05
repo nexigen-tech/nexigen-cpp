@@ -1,4 +1,4 @@
-// nexigen::app — time-base selection for App<Policy> (change
+// nexigen::app — time-base selection for Application<Policy> (change
 // add-app-runtime-facade; spec app/runtime "Time base is external by default
 // and embeddable explicitly").
 #pragma once
@@ -14,7 +14,7 @@
 
 namespace nexigen::app {
 
-/// @brief Where an App<Policy> gets its published time base.
+/// @brief Where an Application<Policy> gets its published time base.
 ///
 /// `External` is the production default: attach to the segment published by
 /// `nexigen-chronod` and fail when it is absent. `Embedded` is an explicit

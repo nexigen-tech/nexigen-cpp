@@ -9,6 +9,7 @@ void run_app_command_line_suites();
 void run_app_settings_suites();
 void run_app_telemetry_layout_suites();
 void run_app_infrastructure_suites();
+void run_app_supervision_channels_suites();
 void run_app_time_base_e2e_suites();
 void run_app_policies_suites();
 void suite_logging_self_metrics();
@@ -19,6 +20,7 @@ int main() {
     run_app_settings_suites();
     run_app_telemetry_layout_suites();
     run_app_infrastructure_suites();
+    run_app_supervision_channels_suites();
     run_app_time_base_e2e_suites();
     run_app_policies_suites();
     suite_logging_self_metrics();

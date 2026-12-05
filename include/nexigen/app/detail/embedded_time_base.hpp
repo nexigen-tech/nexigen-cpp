@@ -3,9 +3,9 @@
 // default and embeddable explicitly").
 //
 // Production applications attach to the daemon's published segment. The
-// App<Policy> Embedded mode needs a self-contained publisher for examples and
+// Application<Policy> Embedded mode needs a self-contained publisher for examples and
 // smoke tests, so this helper creates the same shared-memory layout and
-// publishes one Ready block before Infrastructure initialization. It is
+// publishes one Ready block before TelemetryCore initialization. It is
 // deliberately in detail/: it is an example/test facility, not a production
 // time source.
 #pragma once

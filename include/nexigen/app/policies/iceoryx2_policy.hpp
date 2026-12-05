@@ -30,7 +30,7 @@ namespace nexigen::app::policies {
 /// borrowed node, so the policy keeps one shared node alive for the process.
 /// The node is created lazily on the first call and is intentionally never
 /// destroyed before process exit: sinks and providers may outlive `main`'s
-/// stack objects only up to the `Infrastructure` destructor, which is earlier.
+/// stack objects only up to the `TelemetryCore` destructor, which is earlier.
 [[nodiscard]] inline com::Node* iceoryx2_shared_node() noexcept {
     static std::optional<com::Node> node = []() -> std::optional<com::Node> {
         auto created = com::Node::create();
@@ -53,7 +53,7 @@ struct SharedNodeProvider {
     [[nodiscard]] static com::Node* get() noexcept { return iceoryx2_shared_node(); }
 };
 
-/// @brief Infrastructure policy that publishes all telemetry to iceoryx2.
+/// @brief TelemetryCore policy that publishes all telemetry to iceoryx2.
 ///
 /// Logs become `LogFrame`s on `Nexigen/Log/nexigen`; metric batches and spans
 /// become `MetricFrame`/`SpanFrame`s on `nexigen/metrics/stream` and
@@ -87,7 +87,7 @@ struct Iceoryx2Policy {
 
     /// @brief Effective identifier: runtime value when set, tag otherwise.
     ///
-    /// @param identity Identity supplied by `Infrastructure`.
+    /// @param identity Identity supplied by `TelemetryCore`.
     /// @return The runtime id, or the compile-time tag when no id was set.
     [[nodiscard]] static core::AppId effective_id(const TelemetryIdentity& identity) noexcept {
         return identity.app_id.empty() ? core::AppId::from_literal(k_tag) : identity.app_id;

@@ -10,7 +10,7 @@
 // Execution flow:
 //   1. read workload/spin/RT and crash-period environment overrides;
 //   2. parse the standard app command line and load settings;
-//   3. create the shared node and initialize Infrastructure;
+//   3. create the shared node and initialize TelemetryCore;
 //   4. create the same instruments and tracer as the healthy receiver;
 //   5. open the subscription, wake-up event and platform link;
 //   6. run the shared receiver loop with a crash deadline;
@@ -57,8 +57,8 @@ constexpr std::uint64_t k_default_exit_after_s = 15;
 /// @brief Standalone fallback tag; the suite manifest uses `SIM_FLKY`.
 using Policy = SimTelemetryPolicy<'F', 'L', 'K', 'Y'>;
 
-/// @brief Infrastructure instantiation used by the flaky receiver.
-using Infrastructure = app::Infrastructure<Policy, 256, 8>;
+/// @brief TelemetryCore instantiation used by the flaky receiver.
+using TelemetryCore = app::TelemetryCore<Policy, 256, 8>;
 
 using metrics::AccessPolicy;
 using metrics::ConcurrencyPolicy;
@@ -94,9 +94,9 @@ int main(int argc, char* argv[]) {
     }
     install_shared_node(*node);
 
-    auto created = app::make_infrastructure<Policy, 256, 8>();
+    auto created = app::make_telemetry_core<Policy, 256, 8>();
     if (!created.has_value()) {
-        print_error(k_tag, "make_infrastructure failed");
+        print_error(k_tag, "make_telemetry_core failed");
         return 1;
     }
     auto infra = std::move(*created);
@@ -104,7 +104,7 @@ int main(int argc, char* argv[]) {
     app::Settings loaded{};
     const core::Status initialized = initialize_infrastructure(*infra, options, loaded, k_tag);
     if (!initialized) {
-        return fail_status(k_tag, "Infrastructure::initialize", initialized);
+        return fail_status(k_tag, "TelemetryCore::initialize", initialized);
     }
 
     (*infra->logger())->info("flaky receiver ready (exit_after_s={})", exit_after_s);
@@ -123,7 +123,7 @@ int main(int argc, char* argv[]) {
     const auto meter = infra->meter("flaky_receiver", "1.0");
     if (!meter.has_value()) {
         static_cast<void>(infra->shutdown());
-        return fail_status(k_tag, "Infrastructure::meter", meter);
+        return fail_status(k_tag, "TelemetryCore::meter", meter);
     }
     const auto counter =
         (*meter)->create_counter<k_multi_threaded, k_readable, k_reset_on_read>("vectors_received");
@@ -139,7 +139,7 @@ int main(int argc, char* argv[]) {
     const auto tracer = infra->tracer_for("flaky_receiver.loop");
     if (!tracer.has_value()) {
         static_cast<void>(infra->shutdown());
-        return fail_status(k_tag, "Infrastructure::tracer_for", tracer);
+        return fail_status(k_tag, "TelemetryCore::tracer_for", tracer);
     }
 
     const auto service = com::ServiceName::create(std::string(k_vector_service).c_str());
@@ -181,7 +181,7 @@ int main(int argc, char* argv[]) {
     const auto crash_at = start + std::chrono::seconds{exit_after_s};
     bool crash_due = false;
 
-    const app::InfrastructureStopReason reason =
+    const app::StopReason reason =
         run_receiver_loop(*infra, *subscriber, link, *tracer, *counter, *latency, deadline,
                           crash_at, &crash_due, &*vector_event, spin);
 
@@ -192,7 +192,7 @@ int main(int argc, char* argv[]) {
         (*infra->logger())->warning("flaky receiver terminating on schedule");
         const core::Status crash_shutdown = infra->shutdown();
         if (!crash_shutdown) {
-            return fail_status(k_tag, "Infrastructure::shutdown", crash_shutdown);
+            return fail_status(k_tag, "TelemetryCore::shutdown", crash_shutdown);
         }
         std::printf("%.*s: simulated crash after %llu s\n", static_cast<int>(k_tag.size()),
                     k_tag.data(), static_cast<unsigned long long>(exit_after_s));
@@ -202,7 +202,7 @@ int main(int argc, char* argv[]) {
 
     const core::Status shutdown_status = infra->shutdown();
     if (!shutdown_status) {
-        return fail_status(k_tag, "Infrastructure::shutdown", shutdown_status);
+        return fail_status(k_tag, "TelemetryCore::shutdown", shutdown_status);
     }
     std::printf("%.*s: done (reason=%s)\n", static_cast<int>(k_tag.size()), k_tag.data(),
                 std::string(app::to_string(reason)).c_str());

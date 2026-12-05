@@ -4,7 +4,7 @@
 // sink", tracing/trace-sinks "JsonFileTraceSink JSONL output"; design D-J).
 //
 // Telemetry renderers (log, metric and trace sinks) do not own a time-base
-// client: the application's `Infrastructure` attaches the authoritative client
+// client: the application's `TelemetryCore` attaches the authoritative client
 // and binds the same segment here, so every renderer derives UTC from the
 // published calibration instead of sampling `CLOCK_REALTIME`.
 //

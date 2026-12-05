@@ -12,7 +12,7 @@
 #include <unistd.h>
 #include <vector>
 
-#include <nexigen/app/app.hpp>
+#include <nexigen/app/application.hpp>
 #include <nexigen/app/policies/console_policy.hpp>
 #include <nexigen/chrono/timestamp.hpp>
 #include <nexigen/hw/can/can_message.hpp>
@@ -27,7 +27,7 @@ namespace can = nexigen::hw::can;
 namespace {
 
 using Policy = app::policies::ConsolePolicy;
-using Runtime = app::App<Policy>;
+using Runtime = app::Application<Policy>;
 
 struct VirtualChannel {
     std::string name;

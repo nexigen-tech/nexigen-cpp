@@ -1,4 +1,4 @@
-// nexigen::app — command-line driven Infrastructure example.
+// nexigen::app — command-line driven TelemetryCore example.
 //
 // One main() prepares its own local settings and output directories, writes
 // four local settings files, parses the standard command-line options, loads
@@ -22,7 +22,7 @@
 
 #include <unistd.h>
 
-#include <nexigen/app/infrastructure.hpp>
+#include <nexigen/app/telemetry_core.hpp>
 #include <nexigen/chrono/json_file_sink.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/logging/file_logger.hpp>
@@ -372,7 +372,7 @@ bool scan_trace_shape(std::string_view path, std::uint64_t& edges, std::uint64_t
 }
 
 } // namespace
-using Infrastructure = app::Infrastructure<CliFilePolicy, 256, 8>;
+using TelemetryCore = app::TelemetryCore<CliFilePolicy, 256, 8>;
 using CliTracer = tracing::Tracer<256, 8>;
 using CliCounter =
     metrics::Counter<metrics::ConcurrencyPolicy::MultiThreaded, metrics::AccessPolicy::Readable>;
@@ -423,7 +423,7 @@ std::optional<int> prepare_command_line(int argc, char* argv[], std::vector<std:
 
 /// Trace 1 of 3: startup. The tracer exists only after initialize(), so the
 /// root covers the post-initialization phases with explicit-parent children.
-bool run_startup_trace(Infrastructure& infra, CliTracer& tracer,
+bool run_startup_trace(TelemetryCore& infra, CliTracer& tracer,
                        const app::CommandLineOptions& options, const app::Settings& loaded,
                        CliCounter*& counter, CliGauge*& gauge) {
     // Trace 1 of 3: startup. The tracer exists only after initialize(), so the
@@ -442,7 +442,7 @@ bool run_startup_trace(Infrastructure& infra, CliTracer& tracer,
             const auto meter = infra.meter("cli-example", "1.0");
             if (!meter.has_value()) {
                 static_cast<void>(infra.shutdown());
-                static_cast<void>(fail_status("Infrastructure::meter", meter));
+                static_cast<void>(fail_status("TelemetryCore::meter", meter));
                 return false;
             }
             const auto made_counter =
@@ -488,7 +488,7 @@ bool run_startup_trace(Infrastructure& infra, CliTracer& tracer,
 /// Trace 2 of 3: tick-loop. Each outer iteration opens one Producer batch span
 /// for up to 2 s of paced ticks and closes it with a nested Consumer collect
 /// child (the per-batch collection report).
-void run_tick_loop(Infrastructure& infra, CliTracer& tracer, CliCounter& counter, CliGauge& gauge,
+void run_tick_loop(TelemetryCore& infra, CliTracer& tracer, CliCounter& counter, CliGauge& gauge,
                    std::string_view settings_dir, std::uint64_t& ticks, std::uint64_t& batches) {
     // Trace 2 of 3: tick-loop. Each outer iteration opens one Producer batch
     // span for up to 2 s of paced ticks and closes it with a nested Consumer
@@ -548,7 +548,7 @@ void run_tick_loop(Infrastructure& infra, CliTracer& tracer, CliCounter& counter
 
 /// Trace 3 of 3: shutdown. The final collection pair and the last log write run
 /// under explicit-parent children before shutdown flushes the sinks.
-bool run_shutdown_trace(Infrastructure& infra, CliTracer& tracer, std::uint64_t ticks) {
+bool run_shutdown_trace(TelemetryCore& infra, CliTracer& tracer, std::uint64_t ticks) {
     bool workload_ok = true;
     // Trace 3 of 3: shutdown. The final collection pair and the last log write
     // run under explicit-parent children before shutdown flushes the sinks.
@@ -633,9 +633,9 @@ int main(int argc, char* argv[]) {
         return *early_exit;
     }
 
-    auto created = app::make_infrastructure<CliFilePolicy, 256, 8>();
+    auto created = app::make_telemetry_core<CliFilePolicy, 256, 8>();
     if (!created.has_value()) {
-        return fail("make_infrastructure failed");
+        return fail("make_telemetry_core failed");
     }
     auto infra = std::move(*created);
 
@@ -654,7 +654,7 @@ int main(int argc, char* argv[]) {
     const core::Status initialized = infra->initialize(loaded);
     if (!initialized) {
         print_loaded_diagnostics(loaded);
-        return fail_status("Infrastructure::initialize", initialized);
+        return fail_status("TelemetryCore::initialize", initialized);
     }
 
     (*infra->logger())->info("cli settings example ready");
@@ -664,7 +664,7 @@ int main(int argc, char* argv[]) {
     const auto tracer = infra->tracer_for("cli-example.loop");
     if (!tracer.has_value()) {
         static_cast<void>(infra->shutdown());
-        return fail_status("Infrastructure::tracer_for", tracer);
+        return fail_status("TelemetryCore::tracer_for", tracer);
     }
 
     CliCounter* counter = nullptr;
@@ -684,7 +684,7 @@ int main(int argc, char* argv[]) {
         return 1;
     }
     if (!shutdown_status) {
-        return fail_status("Infrastructure::shutdown", shutdown_status);
+        return fail_status("TelemetryCore::shutdown", shutdown_status);
     }
     ArtifactCounts counts;
     if (!verify_artifacts(counts)) {

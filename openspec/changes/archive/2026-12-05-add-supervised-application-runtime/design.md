@@ -60,10 +60,12 @@ Resolution for each channel, in order (mirrors the `app/telemetry-layout` rule "
 | health | `Nexigen/PHM/<app_id>/health` | `health_service` |
 | function group | env `NEXIGEN_FUNCTION_GROUP` | `function_group` |
 | trigger | `Nexigen/SM/TriggerIn` (fixed) | `trigger_service` |
-| claim (identity) | none (off) | `claim` (`phm::ClaimConfig`) |
+| claim (identity) | none (off) | `claim` (`SupervisionSettings::Claim`) |
 | EM readiness | `Nexigen/EM/State/<app_name>` (always derived) | — |
 
 Non-empty explicit fields win; otherwise the convention applies; otherwise that part of supervision is left off. This mirrors how EM readiness and SM group-state are already derived (PHM checkpoint/health were the outlier carrying explicit names). The override exists for two cases only: non-standard naming schemes and migration of existing explicit `service_name` values.
+
+The `claim` override is stored as the app-local `SupervisionSettings::Claim` (channel, event, interval) rather than a raw `phm::ClaimConfig`. The app settings aggregate is part of the COM-free `nexigen_app` surface, while `phm::ClaimConfig` carries `com::ServiceName` values; `Application::create` therefore converts the app-local value into a `phm::ClaimConfig` once, on the cold path, when it opens the supervision handles.
 
 ### D5 — `Application` is a leaf-app runtime; EM interaction is `ApplicationStateReporter` only
 
@@ -71,7 +73,7 @@ Non-empty explicit fields win; otherwise the convention applies; otherwise that 
 
 ### D6 — Both run entries: `run()` and `run(tick)`
 
-`run()` stays subscription-driven (dispatch callbacks, bounded wait, observes stop/time-base). `run(tick)` is the cyclic entry: `tick()` is invoked each iteration and subscriptions are drained each cycle, so a cyclic application can also receive events; the tick owns pacing. The exact interleaving (drain order, wait) is pinned in the `app/runtime` delta.
+`run()` stays subscription-driven (dispatch callbacks, bounded wait, observes stop/time-base). `run(tick)` is the cyclic entry: subscriptions are drained first, then `tick()` is invoked, and the loop performs no wait, so the tick owns pacing. This is the chosen interleaving (drain → tick, no wait); a cyclic application can therefore also receive events while pacing itself.
 
 ### D7 — `app_id` uniqueness grounds the convention
 
@@ -79,7 +81,7 @@ Because `validate_unique_app_ids` rejects duplicate `app_id` within a suite, `Ne
 
 ### D8 — Supervision lifecycle joins the existing fixed order
 
-Handles are created on the already-created `com::Node` after `TelemetryCore::initialize` succeeds; any handle-creation failure rolls back and fails `create` (fail-fast, consistent with the telemetry path). Teardown is reverse order: supervision handles release after telemetry quiescence and before the node.
+Handles are created on the already-created `com::Node` after `TelemetryCore::initialize` succeeds; any handle-creation failure rolls back and fails `create` (fail-fast, consistent with the telemetry path). The failure is an `ApplicationCreateError` that maps the control-flow code and preserves the original `com::Error`. Teardown is reverse order: supervision handles release after telemetry quiescence and before the node.
 
 ### D9 — No new concurrent/atomic component
 

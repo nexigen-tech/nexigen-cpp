@@ -41,7 +41,7 @@ struct CanToolOptions {
     bool inject_burst{false};                 ///< Emit a three-frame burst.
 };
 
-/// @brief Parse CAN tool options without consuming App identity options.
+/// @brief Parse CAN tool options without consuming Application identity options.
 /// @param argc Argument count from `main`.
 /// @param argv Argument vector from `main`.
 /// @return Parsed options, or `InvalidArgument` with a diagnostic.

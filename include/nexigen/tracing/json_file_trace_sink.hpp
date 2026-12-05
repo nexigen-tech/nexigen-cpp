@@ -173,32 +173,17 @@ public:
         if (fd_ < 0) {
             return std::unexpected(core::ErrorCode::SystemError);
         }
-        if (utc.has_value() && max_per_window_ != 0ULL && window_ns_ != 0ULL) {
-            if (window_start_utc_ == INT64_MIN) {
-                window_start_utc_ = *utc; // first record opens window 0
-            } else if (*utc - window_start_utc_ >= static_cast<std::int64_t>(window_ns_)) {
-                // Window boundary: the exact drop summary BEFORE further
-                // records land (spec "Rate limiting drops with an exact
-                // summary").
-                if (dropped_in_window_ != 0ULL) {
-                    const core::Status summary = write_drop_summary();
-                    if (!summary) {
-                        return summary;
-                    }
-                }
-                window_start_utc_ += static_cast<std::int64_t>(
-                    (static_cast<std::uint64_t>(*utc - window_start_utc_) / window_ns_) *
-                    window_ns_);
-                tokens_used_ = 0;
-                dropped_in_window_ = 0;
+        const bool budget = utc.has_value() && budget_active();
+        if (budget) {
+            if (const core::Status window = update_rate_window(*utc); !window) {
+                return window;
             }
-            if (tokens_used_ >= max_per_window_) {
-                ++dropped_in_window_; // not written, exactly counted
-                return {};
+            if (!consume_budget()) {
+                return {}; // deliberately dropped and exactly counted
             }
         }
         const core::Status status = write_record_line(record, utc);
-        if (status && utc.has_value() && max_per_window_ != 0ULL && window_ns_ != 0ULL) {
+        if (status && budget) {
             ++tokens_used_; // consume the budget only for a written record
         }
         return status;
@@ -351,6 +336,54 @@ private:
     /// calibration covers the span's instants.
     [[nodiscard]] core::Status write_record_line(const SpanRecord& record,
                                                  std::optional<std::int64_t> utc) noexcept;
+
+    /// @brief Whether the per-window token budget is configured.
+    ///
+    /// @return `true` when both the budget and the window width are non-zero.
+    [[nodiscard]] bool budget_active() const noexcept {
+        return max_per_window_ != 0ULL && window_ns_ != 0ULL;
+    }
+
+    /// @brief Advance the rate-limit window for one UTC instant.
+    ///
+    /// Opens window 0 on the first record, writes the exact drop summary before
+    /// crossing a window boundary, and resets the token counters.
+    ///
+    /// @param utc_ns UTC instant of the incoming span.
+    /// @return OK, or the drop-summary write failure.
+    [[nodiscard]] core::Status update_rate_window(std::int64_t utc_ns) noexcept {
+        if (window_start_utc_ == INT64_MIN) {
+            window_start_utc_ = utc_ns; // first record opens window 0
+            return {};
+        }
+        if (utc_ns - window_start_utc_ < static_cast<std::int64_t>(window_ns_)) {
+            return {};
+        }
+        // Window boundary: the exact drop summary BEFORE further records land
+        // (spec "Rate limiting drops with an exact summary").
+        if (dropped_in_window_ != 0ULL) {
+            if (const core::Status summary = write_drop_summary(); !summary) {
+                return summary;
+            }
+        }
+        window_start_utc_ += static_cast<std::int64_t>(
+            (static_cast<std::uint64_t>(utc_ns - window_start_utc_) / window_ns_) * window_ns_);
+        tokens_used_ = 0;
+        dropped_in_window_ = 0;
+        return {};
+    }
+
+    /// @brief Consume one token or count a deliberate drop.
+    ///
+    /// @return `true` when the record may be written; `false` when the budget is
+    ///         exhausted and the record was counted.
+    [[nodiscard]] bool consume_budget() noexcept {
+        if (tokens_used_ >= max_per_window_) {
+            ++dropped_in_window_; // not written, exactly counted
+            return false;
+        }
+        return true;
+    }
 
     [[nodiscard]] core::Status write_all(std::size_t bytes) noexcept {
         return core::sink_io::write_all(fd_, scratch_, bytes);

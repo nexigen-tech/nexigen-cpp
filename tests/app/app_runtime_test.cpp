@@ -1,4 +1,4 @@
-// Tests for app::App<Policy> (change add-app-runtime-facade; spec app/runtime).
+// Tests for app::Application<Policy> (change add-app-runtime-facade; spec app/runtime).
 //
 // COM-gated: the runtime owns one event input and an optional event output, so
 // these tests build only with NEXIGEN_ENABLE_COM=ON.
@@ -18,18 +18,27 @@
 
 #include <unistd.h>
 
-#include <nexigen/app/app.hpp>
+#include <nexigen/app/application.hpp>
 #include <nexigen/app/policies/console_policy.hpp>
 #include <nexigen/com/event_channel.hpp>
+#include <nexigen/com/field.hpp>
 #include <nexigen/com/node.hpp>
+#include <nexigen/com/server.hpp>
 #include <nexigen/com/service_name.hpp>
 #include <nexigen/com/subscriber.hpp>
 #include <nexigen/com/transport_header.hpp>
+#include <nexigen/phm/health_state.hpp>
+#include <nexigen/sm/group_state_payload.hpp>
+#include <nexigen/sm/transition_result.hpp>
+#include <nexigen/sm/trigger_request.hpp>
+#include <nexigen/sm/trigger_response.hpp>
 
 namespace {
 
 namespace com = nexigen::com;
 namespace core = nexigen::core;
+namespace phm = nexigen::phm;
+namespace sm = nexigen::sm;
 
 struct RuntimeSignal {
     std::uint64_t sequence{};
@@ -41,7 +50,7 @@ struct OtherSignal {
 };
 
 using TestPolicy = app::policies::ConsolePolicy;
-using TestApp = app::App<TestPolicy>;
+using TestApp = app::Application<TestPolicy>;
 
 std::string unique_service(std::string_view suffix) {
     return "Nexigen/Test/AppRuntime/" + std::to_string(::getpid()) + "/" + std::string(suffix);
@@ -133,7 +142,7 @@ void test_app_lifecycle_and_sigpipe() {
     const auto reason = app->run();
     NX_CHECK(reason.has_value());
     if (reason.has_value()) {
-        NX_CHECK(*reason == app::InfrastructureStopReason::Sigterm);
+        NX_CHECK(*reason == app::StopReason::Sigterm);
     }
     NX_CHECK(app->shutdown().has_value());
     stopper.join();
@@ -399,7 +408,7 @@ void test_app_sighup() {
     const auto reason = app->run();
     NX_CHECK(reason.has_value());
     if (reason.has_value()) {
-        NX_CHECK(*reason == app::InfrastructureStopReason::Sighup);
+        NX_CHECK(*reason == app::StopReason::Sighup);
         NX_CHECK(app::exit_code(*reason) == 0);
     }
     NX_CHECK(app->shutdown().has_value());
@@ -427,7 +436,7 @@ void test_app_multiple_subscriptions() {
     const auto reason = app->run();
     NX_CHECK(reason.has_value());
     if (reason.has_value()) {
-        NX_CHECK(*reason == app::InfrastructureStopReason::Sigterm);
+        NX_CHECK(*reason == app::StopReason::Sigterm);
     }
     NX_CHECK(app->shutdown().has_value());
     stopper.join();
@@ -497,6 +506,309 @@ void test_app_diagnostic_gate() {
     NX_CHECK(app->shutdown().has_value());
 }
 
+void test_app_cyclic_run_tick() {
+    auto argv = args({"--app-id", "CYCLIC"});
+    auto created = TestApp::create(static_cast<int>(argv.size()), argv.data(), "runtime-cyclic",
+                                   app::TimeBaseMode::Embedded);
+    NX_CHECK(created.has_value());
+    if (!created.has_value() || !*created) {
+        return;
+    }
+    auto app = std::move(*created);
+    int ticks = 0;
+    const auto reason = app->run([&ticks]() {
+        ++ticks;
+        return ticks < 3;
+    });
+    NX_CHECK(reason.has_value());
+    if (reason.has_value()) {
+        NX_CHECK(*reason == app::StopReason::Requested);
+    }
+    NX_CHECK(ticks == 3);
+    NX_CHECK(app->shutdown().has_value());
+}
+
+void test_app_cyclic_run_subscriptions() {
+    auto argv = args({"--app-id", "CYCLIO"});
+    auto created = TestApp::create(static_cast<int>(argv.size()), argv.data(), "runtime-cyclio",
+                                   app::TimeBaseMode::Embedded);
+    NX_CHECK(created.has_value());
+    if (!created.has_value() || !*created) {
+        return;
+    }
+    auto app = std::move(*created);
+    const std::string in_service = unique_service("cyclic-in");
+    std::atomic<std::uint64_t> received{0};
+    std::atomic<std::uint64_t> ticks{0};
+    NX_CHECK(app->subscribe<RuntimeSignal>(in_service, [&received](const RuntimeSignal& signal) {
+        received.store(signal.sequence + 1U, std::memory_order_release);
+    }));
+    std::jthread sender{[&in_service] { send_runtime_input_once(in_service); }};
+    const auto reason = app->run([&ticks] { ticks.fetch_add(1U, std::memory_order_relaxed); });
+    NX_CHECK(reason.has_value());
+    if (reason.has_value()) {
+        NX_CHECK(*reason == app::StopReason::Sigterm);
+    }
+    NX_CHECK(received.load(std::memory_order_acquire) == 43U);
+    NX_CHECK(ticks.load(std::memory_order_relaxed) > 0U);
+    NX_CHECK(app->shutdown().has_value());
+    sender.join();
+}
+
+sm::GroupStatePayload group_payload(std::string_view state) {
+    sm::GroupStatePayload payload{};
+    std::snprintf(payload.state, sizeof payload.state, "%.*s", static_cast<int>(state.size()),
+                  state.data());
+    return payload;
+}
+
+std::optional<com::Field<sm::GroupStatePayload>> make_group_state_field(std::string_view group) {
+    auto node = com::Node::create();
+    if (!node) {
+        return std::nullopt;
+    }
+    const std::string service = "Nexigen/SM/State/" + std::string(group);
+    auto name = com::ServiceName::create(service.c_str());
+    if (!name) {
+        return std::nullopt;
+    }
+    auto field = com::Field<sm::GroupStatePayload>::create(*node, *name, group_payload("Off"));
+    if (!field) {
+        return std::nullopt;
+    }
+    return std::optional<com::Field<sm::GroupStatePayload>>{std::move(*field)};
+}
+
+void test_supervision_gate_and_reporting() {
+    EnvGuard function_group{"NEXIGEN_FUNCTION_GROUP"};
+
+    // Unsupervised: no handles, every reporting method reports InvalidState.
+    function_group.clear();
+    {
+        auto argv = args({"--app-id", "UNSUPV"});
+        auto created = TestApp::create(static_cast<int>(argv.size()), argv.data(), "runtime-unsup",
+                                       app::TimeBaseMode::Embedded);
+        NX_CHECK(created.has_value());
+        if (!created.has_value() || !*created) {
+            return;
+        }
+        auto app = std::move(*created);
+        NX_CHECK(!app->supervised());
+        NX_CHECK(app->report_checkpoint(1).error() == com::Error::InvalidState);
+        NX_CHECK(app->report_health(phm::HealthState::Ok).error() == com::Error::InvalidState);
+        NX_CHECK(app->report_ready().error() == com::Error::InvalidState);
+        NX_CHECK(app->group_state().error() == com::Error::InvalidState);
+        NX_CHECK(app->trigger("Running", "tester").error() == com::Error::InvalidState);
+        NX_CHECK(app->shutdown().has_value());
+    }
+
+    // Supervised: the local field stands in for a running SM publication.
+    function_group.set("Simulation");
+    auto field = make_group_state_field("Simulation");
+    NX_CHECK(field.has_value());
+    if (!field.has_value()) {
+        return;
+    }
+    auto argv = args({"--app-id", "SUPV", "--app-name", "supervised_app"});
+    auto created = TestApp::create(static_cast<int>(argv.size()), argv.data(), "runtime-sup",
+                                   app::TimeBaseMode::Embedded);
+    NX_CHECK(created.has_value());
+    if (!created.has_value() || !*created) {
+        return;
+    }
+    auto app = std::move(*created);
+    NX_CHECK(app->supervised());
+    NX_CHECK(app->report_checkpoint(2).has_value());
+    NX_CHECK(app->report_health(phm::HealthState::Warning).has_value());
+    NX_CHECK(app->report_ready().has_value());
+
+    auto state = app->group_state();
+    NX_CHECK(state.has_value());
+    if (state.has_value()) {
+        NX_CHECK(std::string_view(state->state) == "Off");
+    }
+    NX_CHECK(field->set(group_payload("Running")).has_value());
+    state = app->group_state();
+    NX_CHECK(state.has_value());
+    if (state.has_value()) {
+        NX_CHECK(std::string_view(state->state) == "Running");
+    }
+
+    // The trigger client forwards to the request-response transport; with no
+    // SM server the call reports its bounded timeout instead of blocking.
+    const auto response = app->trigger("Running", "tester", std::chrono::milliseconds{10});
+    NX_CHECK(!response.has_value());
+    if (!response.has_value()) {
+        NX_CHECK(response.error() == com::Error::Timeout);
+    }
+    // A name that cannot fit the fixed request buffer is rejected locally.
+    NX_CHECK(app->trigger(std::string(40, 'x'), "tester").error() == com::Error::InvalidArgument);
+    NX_CHECK(app->shutdown().has_value());
+}
+
+void test_supervision_rollback_on_checkpoint_failure() {
+    EnvGuard function_group{"NEXIGEN_FUNCTION_GROUP"};
+    function_group.set("Simulation");
+    auto field = make_group_state_field("Simulation");
+    NX_CHECK(field.has_value());
+    if (!field.has_value()) {
+        return;
+    }
+
+    const std::string dir =
+        "/tmp/opencode/app-runtime-supervision-bad-" + std::to_string(::getpid());
+    write_settings_directory(dir, "{}");
+    // A service name longer than the transport limit makes checkpoint-channel
+    // creation fail; every other handle would have opened.
+    write_text(dir + "/supervision.json",
+               R"({"checkpoint_service":")" + std::string(300, 'a') + R"("})");
+    auto argv = args({"--settings", dir.c_str(), "--app-id", "ROLLBK"});
+    auto created = TestApp::create(static_cast<int>(argv.size()), argv.data(), "runtime-rollbk",
+                                   app::TimeBaseMode::Embedded);
+    NX_CHECK(!created.has_value());
+    if (!created.has_value()) {
+        NX_CHECK(created.error() == core::ErrorCode::InvalidArgument ||
+                 created.error() == core::ErrorCode::SystemError);
+        NX_CHECK(created.error().has_transport_error());
+        if (created.error().has_transport_error()) {
+            NX_CHECK(*created.error().transport == com::Error::InvalidArgument);
+        }
+        NX_CHECK(created.error().to_string().find("transport=") != std::string::npos);
+    }
+
+    // Rollback released signal ownership and the node: a fresh unsupervised
+    // create succeeds instead of returning Conflict.
+    function_group.clear();
+    auto retry_argv = args({"--app-id", "ROLLBK"});
+    auto retry = TestApp::create(static_cast<int>(retry_argv.size()), retry_argv.data(),
+                                 "runtime-rollbk-retry", app::TimeBaseMode::Embedded);
+    NX_CHECK(retry.has_value());
+    if (retry.has_value() && *retry) {
+        NX_CHECK((*retry)->shutdown().has_value());
+    }
+    std::error_code error;
+    std::filesystem::remove_all(dir, error);
+}
+
+void test_supervision_trigger_response() {
+    EnvGuard function_group{"NEXIGEN_FUNCTION_GROUP"};
+    function_group.set("Simulation");
+    auto field = make_group_state_field("Simulation");
+    NX_CHECK(field.has_value());
+    if (!field.has_value()) {
+        return;
+    }
+
+    const std::string dir = "/tmp/opencode/app-runtime-trigger-" + std::to_string(::getpid());
+    write_settings_directory(dir, "{}");
+    const std::string trigger_service = unique_service("trigger");
+    write_text(dir + "/supervision.json",
+               std::string(R"({"trigger_service":")") + trigger_service + R"("})");
+
+    auto server_node = com::Node::create();
+    auto trigger_name = com::ServiceName::create(trigger_service.c_str());
+    NX_CHECK(server_node.has_value());
+    NX_CHECK(trigger_name.has_value());
+    if (!server_node || !trigger_name) {
+        std::error_code cleanup_error;
+        std::filesystem::remove_all(dir, cleanup_error);
+        return;
+    }
+    auto server =
+        com::Server<sm::TriggerRequest, sm::TriggerResponse>::create(*server_node, *trigger_name);
+    NX_CHECK(server.has_value());
+    if (!server.has_value()) {
+        std::error_code cleanup_error;
+        std::filesystem::remove_all(dir, cleanup_error);
+        return;
+    }
+
+    std::atomic<bool> served{false};
+    sm::TriggerRequest seen{};
+    std::jthread responder{[&](std::stop_token token) {
+        while (!token.stop_requested() && !served.load(std::memory_order_acquire)) {
+            auto received = server->receive();
+            if (received && received->has_value()) {
+                seen = (*received)->payload();
+                static_cast<void>(
+                    (*received)->send_copy(sm::TriggerResponse{sm::TransitionResult::Success}));
+                served.store(true, std::memory_order_release);
+                return;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds{1});
+        }
+    }};
+
+    auto argv = args({"--settings", dir.c_str(), "--app-id", "TRIGSRV"});
+    auto created = TestApp::create(static_cast<int>(argv.size()), argv.data(), "runtime-trigger",
+                                   app::TimeBaseMode::Embedded);
+    NX_CHECK(created.has_value());
+    if (!created.has_value() || !*created) {
+        responder.join();
+        std::error_code cleanup_error;
+        std::filesystem::remove_all(dir, cleanup_error);
+        return;
+    }
+    auto app = std::move(*created);
+    NX_CHECK(app->supervised());
+
+    const auto response = app->trigger("Running", "tester", std::chrono::milliseconds{1000});
+    NX_CHECK(response.has_value());
+    if (response.has_value()) {
+        NX_CHECK(response->result == sm::TransitionResult::Success);
+    }
+    NX_CHECK(served.load(std::memory_order_acquire));
+    NX_CHECK(std::string_view(seen.function_group) == "Simulation");
+    NX_CHECK(std::string_view(seen.target_state) == "Running");
+    NX_CHECK(std::string_view(seen.requester_id) == "tester");
+    NX_CHECK(app->shutdown().has_value());
+    responder.join();
+    std::error_code cleanup_error;
+    std::filesystem::remove_all(dir, cleanup_error);
+}
+
+void test_supervision_tick_allocation() {
+    EnvGuard function_group{"NEXIGEN_FUNCTION_GROUP"};
+    function_group.set("Simulation");
+    auto field = make_group_state_field("Simulation");
+    NX_CHECK(field.has_value());
+    if (!field.has_value()) {
+        return;
+    }
+    auto argv = args({"--app-id", "SUPALLOC"});
+    auto created = TestApp::create(static_cast<int>(argv.size()), argv.data(), "runtime-supalloc",
+                                   app::TimeBaseMode::Embedded);
+    NX_CHECK(created.has_value());
+    if (!created.has_value() || !*created) {
+        return;
+    }
+    auto app = std::move(*created);
+    NX_CHECK(app->supervised());
+
+    // Warm the claim/group paths once so the measured loop covers steady state.
+    static_cast<void>(app->report_checkpoint(1));
+    static_cast<void>(app->report_health(phm::HealthState::Ok));
+    static_cast<void>(app->group_state());
+
+    int ticks = 0;
+    [[maybe_unused]] const std::size_t before = ::mallinfo2().uordblks;
+    const auto reason = app->run([&] {
+        ++ticks;
+        static_cast<void>(app->report_checkpoint(static_cast<std::uint32_t>(ticks)));
+        static_cast<void>(app->group_state());
+        return ticks < 1000;
+    });
+    [[maybe_unused]] const std::size_t after = ::mallinfo2().uordblks;
+    NX_CHECK(reason.has_value());
+    if (reason.has_value()) {
+        NX_CHECK(*reason == app::StopReason::Requested);
+    }
+#ifndef NX_SANITIZER_BUILD
+    NX_CHECK(after == before);
+#endif
+    NX_CHECK(app->shutdown().has_value());
+}
+
 } // namespace
 
 void run_app_runtime_suites() {
@@ -515,6 +827,12 @@ void run_app_runtime_suites() {
     run_suite("app_runtime_second", test_app_multiple_subscriptions);
     run_suite("app_runtime_limits", test_app_subscription_limits);
     run_suite("app_runtime_diagnostics", test_app_diagnostic_gate);
+    run_suite("app_runtime_cyclic", test_app_cyclic_run_tick);
+    run_suite("app_runtime_cyclic_subscriptions", test_app_cyclic_run_subscriptions);
+    run_suite("app_runtime_supervision", test_supervision_gate_and_reporting);
+    run_suite("app_runtime_supervision_rollback", test_supervision_rollback_on_checkpoint_failure);
+    run_suite("app_runtime_supervision_trigger", test_supervision_trigger_response);
+    run_suite("app_runtime_supervision_alloc", test_supervision_tick_allocation);
 }
 
 int main() {
