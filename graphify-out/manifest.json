@@ -1,8 +1,8 @@
 {
   ".github/workflows/ci.yml": {
-    "mtime": 1795255613.873751,
-    "seen": 1795261645.5601346,
-    "ast_hash": "137710ee64127882544c20df0600e398",
+    "mtime": 1796499083.7655916,
+    "seen": 1796500491.568316,
+    "ast_hash": "dba91b363327e568ceba30b43e85d6fc",
     "semantic_hash": ""
   },
   ".opencode/skills/cpp-project-analizer/analyzer.py": {
@@ -12,9 +12,9 @@
     "semantic_hash": ""
   },
   "cmake/check_complexity.py": {
-    "mtime": 1794423550.5105424,
-    "seen": 1794424344.3025043,
-    "ast_hash": "12083f14f6c869336eb6ddd6ae6db55c",
+    "mtime": 1796499083.7695916,
+    "seen": 1796500491.5687015,
+    "ast_hash": "03cb466f2063c9fa54b135c44497cb4a",
     "semantic_hash": ""
   },
   "cmake/check_naming.py": {
@@ -2280,9 +2280,9 @@
     "semantic_hash": ""
   },
   "scripts/validate.sh": {
-    "mtime": 1794751554.7812605,
-    "seen": 1794756430.7505393,
-    "ast_hash": "1f10932b43def8dcd2c3e311f9f1236b",
+    "mtime": 1796500444.7209203,
+    "seen": 1796500491.5847795,
+    "ast_hash": "700172f14634bf7247d5a3ef86de1c85",
     "semantic_hash": ""
   },
   "src/app/app_settings.cpp": {
@@ -2466,8 +2466,8 @@
     "semantic_hash": ""
   },
   "src/logging/file_logger_config.cpp": {
-    "mtime": 1796190378.2437384,
-    "seen": 1796190710.9732754,
+    "mtime": 1796499889.883014,
+    "seen": 1796500491.5864973,
     "ast_hash": "574ebaa263f136f7a63d4a9612a124b4",
     "semantic_hash": ""
   },
@@ -2976,9 +2976,9 @@
     "semantic_hash": ""
   },
   "tests/metrics/serialization_test.cpp": {
-    "mtime": 1796404646.199083,
-    "seen": 1796404842.693742,
-    "ast_hash": "f9695f32874c8a024ba173e8a6bf169b",
+    "mtime": 1796499290.473057,
+    "seen": 1796500491.5893557,
+    "ast_hash": "a945979aec621848d04b0773c0bdf7e6",
     "semantic_hash": ""
   },
   "tests/metrics/sinks_test.cpp": {
@@ -3294,15 +3294,15 @@
     "semantic_hash": ""
   },
   "AGENTS.md": {
-    "mtime": 1795852344.7666945,
-    "seen": 1795948433.854726,
-    "ast_hash": "ed0cbfc8e25288fc25a01ea9920ce254",
+    "mtime": 1796499281.317203,
+    "seen": 1796500491.5951314,
+    "ast_hash": "c6864aa9b384afb224f66df0de4c1602",
     "semantic_hash": ""
   },
   "CMakeLists.txt": {
-    "mtime": 1795818303.2560976,
-    "seen": 1795819668.4103765,
-    "ast_hash": "033093382c1f9f41249104cbe0e5b6e7",
+    "mtime": 1796500222.1383631,
+    "seen": 1796500491.5951328,
+    "ast_hash": "cd142761d9c2e2154db3eac36c1b321e",
     "semantic_hash": ""
   },
   "README.md": {
@@ -7026,9 +7026,9 @@
     "semantic_hash": ""
   },
   "tests/CMakeLists.txt": {
-    "mtime": 1796485339.7607903,
-    "seen": 1796488496.9857445,
-    "ast_hash": "00fb1aa02622aad20b6f1107e8c285d1",
+    "mtime": 1796499083.7655916,
+    "seen": 1796500491.6272943,
+    "ast_hash": "96e238d193f685d7efb54270600148f9",
     "semantic_hash": ""
   },
   "tests/packaging/consumer/CMakeLists.txt": {
@@ -10320,9 +10320,9 @@
     "semantic_hash": ""
   },
   "benchmarks/recorder/custom_writer.cpp": {
-    "mtime": 1794861991.0798023,
-    "seen": 1794869257.9156883,
-    "ast_hash": "c4129dcbb7ccc3a4236d20c42c85829f",
+    "mtime": 1796499290.4557216,
+    "seen": 1796500491.5684376,
+    "ast_hash": "c26fbcc729c9c0454a98316b73a881ef",
     "semantic_hash": ""
   },
   "benchmarks/recorder/custom_writer.hpp": {
@@ -10332,15 +10332,15 @@
     "semantic_hash": ""
   },
   "benchmarks/recorder/main.cpp": {
-    "mtime": 1794863357.7723627,
-    "seen": 1794869257.9156907,
-    "ast_hash": "c9ec9204d43cd686371ce52a72ba4abc",
+    "mtime": 1796499290.4631445,
+    "seen": 1796500491.5684564,
+    "ast_hash": "94d9572886ca3450249515dc6a591059",
     "semantic_hash": ""
   },
   "benchmarks/recorder/mcap_adapter.cpp": {
-    "mtime": 1794861987.8918123,
-    "seen": 1794869257.9156926,
-    "ast_hash": "847ae596eefca9d3f9d8fb34e31a5493",
+    "mtime": 1796499290.4658988,
+    "seen": 1796500491.5684583,
+    "ast_hash": "99aa8094e885600dc9a35fb00d8fcc0d",
     "semantic_hash": ""
   },
   "benchmarks/recorder/mcap_adapter.hpp": {
@@ -18420,9 +18420,9 @@
     "semantic_hash": ""
   },
   "tests/app/telemetry_core_test.cpp": {
-    "mtime": 1796484806.3417635,
-    "seen": 1796488496.9491823,
-    "ast_hash": "3e46d370c90f6ca2b426fd506b23215c",
+    "mtime": 1796499889.883014,
+    "seen": 1796500491.5875127,
+    "ast_hash": "c0bd392252fb35478f389376a157b4a4",
     "semantic_hash": ""
   },
   "openspec/changes/archive/2026-12-04-fix-tracing-p2-audit-findings/README.md": {
@@ -18801,6 +18801,126 @@
     "mtime": 1796497694.9693928,
     "seen": 1796498154.5193079,
     "ast_hash": "d350ddf1cf9838019d6ff844a2e50f75",
+    "semantic_hash": ""
+  },
+  ".githooks/pre-commit": {
+    "mtime": 1796499256.7844508,
+    "seen": 1796500491.5683048,
+    "ast_hash": "b8c1ba697ebf076c913dbe73528e1eba",
+    "semantic_hash": ""
+  },
+  ".githooks/pre-push": {
+    "mtime": 1796499256.7863224,
+    "seen": 1796500491.568311,
+    "ast_hash": "9715c3d99355b7735d70b298f0033909",
+    "semantic_hash": ""
+  },
+  "benchmarks/recorder/run_common.hpp": {
+    "mtime": 1796499290.4744067,
+    "seen": 1796500491.5686023,
+    "ast_hash": "1b904dde152983091602baf731389415",
+    "semantic_hash": ""
+  },
+  "openspec/changes/add-precommit-quality-gates/.openspec.yaml": {
+    "mtime": 1796498842.9970725,
+    "seen": 1796500491.5797038,
+    "ast_hash": "55b61bbe7eb67970f23050bb3cebcb7b",
+    "semantic_hash": ""
+  },
+  "openspec/changes/refactor-benchmark-complexity/.openspec.yaml": {
+    "mtime": 1796498842.9950724,
+    "seen": 1796500491.584744,
+    "ast_hash": "55b61bbe7eb67970f23050bb3cebcb7b",
+    "semantic_hash": ""
+  },
+  "scripts/install-git-hooks.sh": {
+    "mtime": 1796499256.7863224,
+    "seen": 1796500491.5847769,
+    "ast_hash": "15a91b0472a5477542e9051e08779810",
+    "semantic_hash": ""
+  },
+  "scripts/run-quality-gates.sh": {
+    "mtime": 1796499256.7844508,
+    "seen": 1796500491.5847783,
+    "ast_hash": "77d47de1ecbf2568cd3c118018d2ee41",
+    "semantic_hash": ""
+  },
+  "docs/agents/quality-gates.md": {
+    "mtime": 1796499281.316203,
+    "seen": 1796500491.5954123,
+    "ast_hash": "fbb29f7f2a5f8b0525c815bede77106b",
+    "semantic_hash": ""
+  },
+  "docs/exec-manifest-rus.md": {
+    "mtime": 1796498940.807877,
+    "seen": 1796500491.5958662,
+    "ast_hash": "066a1e62945b5a3154b8b8c37ba6e447",
+    "semantic_hash": ""
+  },
+  "docs/exec-manifest.md": {
+    "mtime": 1796498915.2952614,
+    "seen": 1796500491.5958676,
+    "ast_hash": "0032c5bc07dd137a834f42597910f53a",
+    "semantic_hash": ""
+  },
+  "docs/exec-rus.md": {
+    "mtime": 1796498196.2463636,
+    "seen": 1796500491.5958686,
+    "ast_hash": "8efe038ab0a49b118c92a92928830b5f",
+    "semantic_hash": ""
+  },
+  "docs/exec.md": {
+    "mtime": 1796498163.2233515,
+    "seen": 1796500491.5958695,
+    "ast_hash": "65c055cef15616eeed53769167f9db7a",
+    "semantic_hash": ""
+  },
+  "docs/execution-manager-rus.md": {
+    "mtime": 1796498577.4886024,
+    "seen": 1796500491.5958705,
+    "ast_hash": "1591ae46566e5fe240efc20e937a0c4b",
+    "semantic_hash": ""
+  },
+  "docs/execution-manager.md": {
+    "mtime": 1796498549.8186579,
+    "seen": 1796500491.5958712,
+    "ast_hash": "6670442d449fb39b4d4daa4b1495baff",
+    "semantic_hash": ""
+  },
+  "openspec/changes/add-precommit-quality-gates/design.md": {
+    "mtime": 1796499940.2239156,
+    "seen": 1796500491.596906,
+    "ast_hash": "6ab9133404948a16fc0da5ce80d4b742",
+    "semantic_hash": ""
+  },
+  "openspec/changes/add-precommit-quality-gates/proposal.md": {
+    "mtime": 1796499953.24389,
+    "seen": 1796500491.596907,
+    "ast_hash": "c4e099594614c7befc62b54d0b881be1",
+    "semantic_hash": ""
+  },
+  "openspec/changes/add-precommit-quality-gates/tasks.md": {
+    "mtime": 1796500448.0209136,
+    "seen": 1796500491.596908,
+    "ast_hash": "74457a55b99f74c55219c8c263c3f1a6",
+    "semantic_hash": ""
+  },
+  "openspec/changes/refactor-benchmark-complexity/design.md": {
+    "mtime": 1796499940.2239156,
+    "seen": 1796500491.6241884,
+    "ast_hash": "ccd343147f254bd7a63501ff104ee78d",
+    "semantic_hash": ""
+  },
+  "openspec/changes/refactor-benchmark-complexity/proposal.md": {
+    "mtime": 1796499950.1038961,
+    "seen": 1796500491.6241908,
+    "ast_hash": "a113d9a60dd6a8d8483de61b3c20acfa",
+    "semantic_hash": ""
+  },
+  "openspec/changes/refactor-benchmark-complexity/tasks.md": {
+    "mtime": 1796499940.2269154,
+    "seen": 1796500491.624192,
+    "ast_hash": "369e720b42354500b3918269bf210601",
     "semantic_hash": ""
   }
 }
