@@ -238,6 +238,40 @@ std::size_t OverwriteTable::evict_lru() {
     return victim;
 }
 
+std::size_t OverwriteTable::find_row(const OverwriteKey& key) const noexcept {
+    if (slots_.empty()) {
+        return rows_.size();
+    }
+    const std::size_t mask = slots_.size() - 1U;
+    const std::size_t start = probe(key);
+    for (std::size_t step = 0; step < slots_.size(); ++step) {
+        const std::int32_t value = slots_[(start + step) & mask];
+        if (value == -1) {
+            break;
+        }
+        if (value >= 0 && rows_[static_cast<std::size_t>(value)].key == key) {
+            return static_cast<std::size_t>(value);
+        }
+    }
+    return rows_.size();
+}
+
+std::size_t OverwriteTable::ensure_row(const OverwriteKey& key) {
+    std::size_t row_index = find_row(key);
+    if (row_index != rows_.size()) {
+        return row_index;
+    }
+    if (rows_.size() < capacity_) {
+        rows_.push_back(OverwriteRow{});
+        row_index = rows_.size() - 1U;
+    } else {
+        row_index = evict_lru();
+    }
+    rows_[row_index].key = key;
+    index_insert(row_index);
+    return row_index;
+}
+
 OverwriteRow* OverwriteTable::update(const CanRecordView& record, std::uint64_t now_ns,
                                      std::int64_t anomaly_threshold_ns) noexcept {
     if (disabled_ || record.message == nullptr || !record.is_frame() ||
@@ -250,31 +284,7 @@ OverwriteRow* OverwriteTable::update(const CanRecordView& record, std::uint64_t 
     key.extended = record.message->extended;
     key.kind = record.message->kind;
 
-    const std::size_t mask = slots_.empty() ? 0U : slots_.size() - 1U;
-    std::size_t row_index = rows_.size();
-    if (!slots_.empty()) {
-        const std::size_t start = probe(key);
-        for (std::size_t step = 0; step < slots_.size(); ++step) {
-            const std::int32_t value = slots_[(start + step) & mask];
-            if (value == -1) {
-                break;
-            }
-            if (value >= 0 && rows_[static_cast<std::size_t>(value)].key == key) {
-                row_index = static_cast<std::size_t>(value);
-                break;
-            }
-        }
-    }
-    if (row_index == rows_.size()) {
-        if (rows_.size() < capacity_) {
-            rows_.push_back(OverwriteRow{});
-            row_index = rows_.size() - 1U;
-        } else {
-            row_index = evict_lru();
-        }
-        rows_[row_index].key = key;
-        index_insert(row_index);
-    }
+    const std::size_t row_index = ensure_row(key);
     OverwriteRow& row = rows_[row_index];
     row.last_seq = record.seq;
     row.latest = *record.message;

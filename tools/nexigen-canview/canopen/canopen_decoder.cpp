@@ -17,7 +17,9 @@
 
 namespace nexigen::canview {
 
-CanOpenDecoder::CanOpenDecoder(CanOpenRegistry& registry) : registry_(&registry) { rebuild(); }
+CanOpenDecoder::CanOpenDecoder(CanOpenRegistry& registry) : registry_(&registry) {
+    rebuild();
+}
 
 void CanOpenDecoder::rebuild() {
     std::array<canopen::CobIdBinding, CanOpenRegistry::capacity> bindings{};
@@ -86,41 +88,55 @@ std::uint32_t CanOpenDecoder::colour(const CoDecoded& decoded) const noexcept {
     return co_colour(decoded, binding, colour_mode_);
 }
 
-canopen::MonitorFrameResult
-CanOpenDecoder::feed_frame(const nexigen::hw::can::CanMessage& message, std::uint64_t now_ns) {
+void CanOpenDecoder::apply_nmt(const nexigen::hw::can::CanMessage& message,
+                               const canopen::MonitorFrameResult& result) noexcept {
+    if (!result.nmt.has_value()) {
+        return;
+    }
+    if (result.nmt->target != 0U) {
+        const NodeBinding* binding = registry_->find(message.channel_id, result.nmt->target);
+        if (binding != nullptr) {
+            registry_->set_nmt_state(binding->registry_slot, result.nmt->resulting_state);
+        }
+        return;
+    }
+    for (std::uint16_t slot = 0U; slot < CanOpenRegistry::capacity; ++slot) {
+        const NodeBinding* binding = registry_->at(slot);
+        if (binding != nullptr && binding->channel_id == message.channel_id) {
+            registry_->set_nmt_state(slot, result.nmt->resulting_state);
+        }
+    }
+}
+
+void CanOpenDecoder::apply_heartbeat(const nexigen::hw::can::CanMessage& message,
+                                     const canopen::MonitorFrameResult& result,
+                                     std::uint64_t now_ns) noexcept {
+    if (!result.heartbeat.has_value()) {
+        return;
+    }
+    const NodeBinding* binding = registry_->find(message.channel_id, result.heartbeat->node_id);
+    if (binding != nullptr) {
+        registry_->observe_heartbeat(binding->registry_slot, result.heartbeat->state, now_ns);
+    }
+}
+
+canopen::MonitorFrameResult CanOpenDecoder::feed_frame(const nexigen::hw::can::CanMessage& message,
+                                                       std::uint64_t now_ns) {
     const canopen::MonitorFrameResult result = monitor_.feed(message, now_ns);
     if (!result.routed) {
         return result;
     }
-    if (result.nmt.has_value()) {
-        if (result.nmt->target == 0U) {
-            for (std::uint16_t slot = 0U; slot < CanOpenRegistry::capacity; ++slot) {
-                const NodeBinding* binding = registry_->at(slot);
-                if (binding != nullptr && binding->channel_id == message.channel_id) {
-                    registry_->set_nmt_state(slot, result.nmt->resulting_state);
-                }
-            }
-        } else {
-            const NodeBinding* binding = registry_->find(message.channel_id, result.nmt->target);
-            if (binding != nullptr) {
-                registry_->set_nmt_state(binding->registry_slot, result.nmt->resulting_state);
-            }
-        }
-    }
-    if (result.heartbeat.has_value()) {
-        const NodeBinding* binding =
-            registry_->find(message.channel_id, result.heartbeat->node_id);
-        if (binding != nullptr) {
-            registry_->observe_heartbeat(binding->registry_slot, result.heartbeat->state, now_ns);
-        }
-    }
+    apply_nmt(message, result);
+    apply_heartbeat(message, result, now_ns);
     if (result.config_changed) {
         append_config(result.slot);
     }
     return result;
 }
 
-void CanOpenDecoder::expire(std::uint64_t now_ns) noexcept { monitor_.expire(now_ns); }
+void CanOpenDecoder::expire(std::uint64_t now_ns) noexcept {
+    monitor_.expire(now_ns);
+}
 
 void CanOpenDecoder::decode_pdo_record(const CanRecordView& record, CoService service,
                                        std::uint8_t pdo, std::uint16_t slot, std::uint8_t epoch,
@@ -153,9 +169,24 @@ void CanOpenDecoder::decode_pdo_record(const CanRecordView& record, CoService se
     out.set_text(text);
 }
 
-bool CanOpenDecoder::render_result_stateless(const CanRecordView& record,
-                                             const canopen::MonitorFrameResult& result,
-                                             CoDecoded& out) {
+namespace {
+
+bool render_control_marker(CoService service, CoDecoded& out) {
+    if (service == CoService::Sync) {
+        out.status = CoDecodeStatus::Ok;
+        out.set_text("SYNC");
+        return true;
+    }
+    if (service == CoService::Time) {
+        out.status = CoDecodeStatus::Ok;
+        out.set_text("TIME");
+        return true;
+    }
+    return false;
+}
+
+bool render_stateless_event(const CanRecordView& record, const canopen::MonitorFrameResult& result,
+                            CoDecoded& out) {
     switch (result.service) {
         case CoService::Nmt:
             if (result.nmt.has_value()) {
@@ -168,22 +199,37 @@ bool CanOpenDecoder::render_result_stateless(const CanRecordView& record,
             }
             return true;
         case CoService::Emcy: static_cast<void>(decode_emcy(*record.message, out)); return true;
-        case CoService::Sync:
-            out.status = CoDecodeStatus::Ok;
-            out.set_text("SYNC");
-            return true;
-        case CoService::Time:
-            out.status = CoDecodeStatus::Ok;
-            out.set_text("TIME");
-            return true;
-        case CoService::SdoRequest:
-        case CoService::SdoResponse:
-        case CoService::Tpdo:
-        case CoService::Rpdo:
-        case CoService::Unknown:
-        default:
-            return false;
+        default:              return false;
     }
+}
+
+bool render_presented_event(const nexigen::hw::can::CanMessage& message, CoService service,
+                            CoDecoded& out) {
+    switch (service) {
+        case CoService::Nmt:
+            if (const auto event = canopen::decode_nmt_command(message); event.has_value()) {
+                render_nmt_event(*event, out);
+            }
+            return true;
+        case CoService::Heartbeat:
+            if (const auto event = canopen::decode_heartbeat(message); event.has_value()) {
+                render_heartbeat_event(*event, out);
+            }
+            return true;
+        case CoService::Emcy: static_cast<void>(decode_emcy(message, out)); return true;
+        default:              return false;
+    }
+}
+
+} // namespace
+
+bool CanOpenDecoder::render_result_stateless(const CanRecordView& record,
+                                             const canopen::MonitorFrameResult& result,
+                                             CoDecoded& out) {
+    if (render_control_marker(result.service, out)) {
+        return true;
+    }
+    return render_stateless_event(record, result, out);
 }
 
 void CanOpenDecoder::render_result_data(const CanRecordView& record,
@@ -232,8 +278,8 @@ CoDecoded CanOpenDecoder::decode(const CanRecordView& record, std::uint64_t now_
 }
 
 void CanOpenDecoder::render_presented_sdo(const canopen::CobIdRoute& route,
-                                          const CanRecordView& record,
-                                          const CoSummaryRing* journal, CoDecoded& out) {
+                                          const CanRecordView& record, const CoSummaryRing* journal,
+                                          CoDecoded& out) {
     const NodeBinding* binding =
         route.slot < CanOpenRegistry::capacity ? registry_->at(route.slot) : nullptr;
     const EdsDictionary* dictionary = binding != nullptr ? binding->dictionary.get() : nullptr;
@@ -252,41 +298,24 @@ void CanOpenDecoder::render_presented_sdo(const canopen::CobIdRoute& route,
     render_sdo_event(*event, dictionary, out);
 }
 
-void CanOpenDecoder::render_presented(const canopen::CobIdRoute& route,
-                                      const CanRecordView& record,
+void CanOpenDecoder::render_presented(const canopen::CobIdRoute& route, const CanRecordView& record,
                                       const CoSummaryRing* journal, CoDecoded& out) {
     const nexigen::hw::can::CanMessage& message = *record.message;
-    switch (route.service) {
-        case CoService::Nmt:
-            if (const auto event = canopen::decode_nmt_command(message); event.has_value()) {
-                render_nmt_event(*event, out);
-            }
-            break;
-        case CoService::Heartbeat:
-            if (const auto event = canopen::decode_heartbeat(message); event.has_value()) {
-                render_heartbeat_event(*event, out);
-            }
-            break;
-        case CoService::Emcy: static_cast<void>(decode_emcy(message, out)); break;
-        case CoService::Sync:
-        case CoService::Time:
-            out.status = CoDecodeStatus::Ok;
-            out.set_text(route.service == CoService::Sync ? "SYNC" : "TIME");
-            break;
-        case CoService::SdoRequest:
-        case CoService::SdoResponse:
-            render_presented_sdo(route, record, journal, out);
-            break;
-        case CoService::Tpdo:
-        case CoService::Rpdo:
-            decode_pdo_record(record, route.service, route.pdo, route.slot,
-                              record.co_map_epoch, out);
-            break;
-        case CoService::Unknown:
-        default:
-            out.status = CoDecodeStatus::Unavailable;
-            break;
+    if (render_control_marker(route.service, out)) {
+        return;
     }
+    if (render_presented_event(message, route.service, out)) {
+        return;
+    }
+    if (route.service == CoService::SdoRequest || route.service == CoService::SdoResponse) {
+        render_presented_sdo(route, record, journal, out);
+        return;
+    }
+    if (route.service == CoService::Tpdo || route.service == CoService::Rpdo) {
+        decode_pdo_record(record, route.service, route.pdo, route.slot, record.co_map_epoch, out);
+        return;
+    }
+    out.status = CoDecodeStatus::Unavailable;
 }
 
 CoDecoded CanOpenDecoder::present(const CanRecordView& record, const CoSummaryRing* journal) {

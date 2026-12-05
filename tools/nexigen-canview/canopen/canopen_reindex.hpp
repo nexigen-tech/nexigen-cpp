@@ -60,6 +60,9 @@ public:
     [[nodiscard]] std::uint64_t cleared() const noexcept { return cleared_; }
 
 private:
+    /// @brief Re-resolve and store the node index of one record.
+    void reindex_seq(CanRecordRing& ring, std::uint64_t seq) noexcept;
+
     const CobIdRouter* router_{nullptr}; ///< Routes used by the pass.
     std::uint64_t start_{0};             ///< Head captured by the pass.
     std::uint64_t scan_{0};              ///< Next absolute sequence.

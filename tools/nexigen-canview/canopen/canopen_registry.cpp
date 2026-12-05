@@ -64,29 +64,20 @@ std::uint16_t CanOpenRegistry::slot_for(std::uint16_t channel_id,
     return static_cast<std::uint16_t>(capacity);
 }
 
-nexigen::core::Result<std::uint16_t>
-CanOpenRegistry::bind(std::uint16_t channel_id, std::uint8_t node_id, std::string alias,
-                      std::uint32_t colour, std::shared_ptr<const EdsDictionary> dictionary,
-                      std::string eds_path, bool replace) {
-    if (node_id == 0U || node_id > 127U) {
-        return std::unexpected(nexigen::core::ErrorCode::InvalidArgument);
-    }
-    const std::uint16_t existing = slot_for(channel_id, node_id);
-    if (existing < capacity && !replace) {
-        return std::unexpected(nexigen::core::ErrorCode::Conflict);
-    }
-    std::uint16_t slot = existing;
-    if (slot >= capacity) {
-        for (std::size_t candidate = 0; candidate < slots_.size(); ++candidate) {
-            if (!slots_[candidate].has_value()) {
-                slot = static_cast<std::uint16_t>(candidate);
-                break;
-            }
+std::uint16_t CanOpenRegistry::free_slot() const noexcept {
+    for (std::size_t candidate = 0; candidate < slots_.size(); ++candidate) {
+        if (!slots_[candidate].has_value()) {
+            return static_cast<std::uint16_t>(candidate);
         }
     }
-    if (slot >= capacity) {
-        return std::unexpected(nexigen::core::ErrorCode::ResourceExhausted);
-    }
+    return static_cast<std::uint16_t>(capacity);
+}
+
+namespace {
+
+NodeBinding make_binding(std::uint16_t slot, std::uint16_t channel_id, std::uint8_t node_id,
+                         std::string alias, std::uint32_t colour,
+                         std::shared_ptr<const EdsDictionary> dictionary, std::string eds_path) {
     NodeBinding binding{};
     binding.registry_slot = slot;
     binding.channel_id = channel_id;
@@ -98,10 +89,31 @@ CanOpenRegistry::bind(std::uint16_t channel_id, std::uint8_t node_id, std::strin
     binding.eds_hash = binding.dictionary != nullptr ? binding.dictionary->content_hash() : 0U;
     binding.heartbeat_timeout_ns =
         binding.dictionary != nullptr ? heartbeat_timeout(*binding.dictionary) : 3'000'000'000ULL;
+    return binding;
+}
+
+} // namespace
+
+nexigen::core::Result<std::uint16_t>
+CanOpenRegistry::bind(std::uint16_t channel_id, std::uint8_t node_id, std::string alias,
+                      std::uint32_t colour, std::shared_ptr<const EdsDictionary> dictionary,
+                      std::string eds_path, bool replace) {
+    if (node_id == 0U || node_id > 127U) {
+        return std::unexpected(nexigen::core::ErrorCode::InvalidArgument);
+    }
+    const std::uint16_t existing = slot_for(channel_id, node_id);
+    if (existing < capacity && !replace) {
+        return std::unexpected(nexigen::core::ErrorCode::Conflict);
+    }
+    const std::uint16_t slot = existing < capacity ? existing : free_slot();
+    if (slot >= capacity) {
+        return std::unexpected(nexigen::core::ErrorCode::ResourceExhausted);
+    }
     if (existing >= capacity) {
         ++size_;
     }
-    slots_[slot] = std::move(binding);
+    slots_[slot] = make_binding(slot, channel_id, node_id, std::move(alias), colour,
+                                std::move(dictionary), std::move(eds_path));
     ++revision_;
     return slot;
 }

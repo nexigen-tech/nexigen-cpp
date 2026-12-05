@@ -88,6 +88,12 @@ private:
     /// @brief Append the monitor's configuration after a change.
     /// @param slot Registry slot.
     void append_config(std::uint16_t slot);
+    /// @brief Apply an NMT event to the registry bindings.
+    void apply_nmt(const nexigen::hw::can::CanMessage& message,
+                   const canopen::MonitorFrameResult& result) noexcept;
+    /// @brief Apply a heartbeat event to the matching binding.
+    void apply_heartbeat(const nexigen::hw::can::CanMessage& message,
+                         const canopen::MonitorFrameResult& result, std::uint64_t now_ns) noexcept;
     /// @brief Decode a TPDO/RPDO payload.
     void decode_pdo_record(const CanRecordView& record, CoService service, std::uint8_t pdo,
                            std::uint16_t slot, std::uint8_t epoch, CoDecoded& out);
@@ -100,8 +106,8 @@ private:
                                                const canopen::MonitorFrameResult& result,
                                                CoDecoded& out);
     /// @brief Render SDO or PDO.
-    void render_result_data(const CanRecordView& record,
-                            const canopen::MonitorFrameResult& result, CoDecoded& out);
+    void render_result_data(const CanRecordView& record, const canopen::MonitorFrameResult& result,
+                            CoDecoded& out);
     /// @brief Render one recorded frame without advancing protocol state.
     void render_presented(const canopen::CobIdRoute& route, const CanRecordView& record,
                           const CoSummaryRing* journal, CoDecoded& out);

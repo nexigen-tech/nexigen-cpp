@@ -48,42 +48,64 @@ void HeatmapWindow::ensure_column(std::size_t index) {
     }
 }
 
+std::optional<std::uint64_t>
+HeatmapWindow::time_value(const CanRecordView& record, HeatmapAxis axis, const TimeContext* context,
+                          std::optional<std::uint64_t>& utc_base) const noexcept {
+    std::uint64_t value = record.message->hardware_timestamp_ns;
+    if (axis != HeatmapAxis::Utc) {
+        return value;
+    }
+    if (context == nullptr) {
+        return std::nullopt;
+    }
+    const auto utc = TimePresenter::utc_ns(record, *context);
+    if (!utc.has_value()) {
+        return std::nullopt;
+    }
+    value = static_cast<std::uint64_t>(*utc);
+    if (!utc_base.has_value()) {
+        utc_base = value;
+    }
+    return value;
+}
+
+std::optional<std::uint64_t>
+HeatmapWindow::range_base(HeatmapAxis axis, std::uint64_t value, std::size_t channel,
+                          std::uint64_t range_start, std::uint64_t range_end,
+                          const std::optional<std::uint64_t>& utc_base,
+                          std::array<std::uint64_t, channels>& channel_base,
+                          std::array<bool, channels>& channel_started) const noexcept {
+    if (axis == HeatmapAxis::Utc) {
+        return *utc_base;
+    }
+    if (axis == HeatmapAxis::HardwareLanes) {
+        if (!channel_started[channel]) {
+            channel_base[channel] = value;
+            channel_started[channel] = true;
+        }
+        return channel_base[channel];
+    }
+    if (value < range_start || value >= range_end) {
+        return std::nullopt;
+    }
+    return range_start;
+}
+
 std::optional<std::size_t> HeatmapWindow::column_for(
     const CanRecordView& record, std::size_t channel, HeatmapAxis axis, const TimeContext* context,
     std::uint64_t range_start, std::uint64_t range_end, std::uint64_t step,
     std::array<std::uint64_t, channels>& channel_base, std::array<bool, channels>& channel_started,
     std::optional<std::uint64_t>& utc_base) const noexcept {
-    const nexigen::hw::can::CanMessage& message = *record.message;
-    std::uint64_t value = message.hardware_timestamp_ns;
-    if (axis == HeatmapAxis::Utc) {
-        if (context == nullptr) {
-            return std::nullopt;
-        }
-        const auto utc = TimePresenter::utc_ns(record, *context);
-        if (!utc.has_value()) {
-            return std::nullopt;
-        }
-        value = static_cast<std::uint64_t>(*utc);
-        if (!utc_base.has_value()) {
-            utc_base = value;
-        }
-    }
-    std::uint64_t base = range_start;
-    if (axis == HeatmapAxis::Utc) {
-        base = *utc_base;
-    } else if (axis == HeatmapAxis::HardwareLanes) {
-        if (!channel_started[channel]) {
-            channel_base[channel] = value;
-            channel_started[channel] = true;
-        }
-        base = channel_base[channel];
-    } else if (value < range_start || value >= range_end) {
+    const auto value = time_value(record, axis, context, utc_base);
+    if (!value.has_value()) {
         return std::nullopt;
     }
-    if (value < base) {
+    const auto base = range_base(axis, *value, channel, range_start, range_end, utc_base,
+                                 channel_base, channel_started);
+    if (!base.has_value() || *value < *base) {
         return std::nullopt;
     }
-    const std::uint64_t column = (value - base) / step;
+    const std::uint64_t column = (*value - *base) / step;
     if (column >= max_columns) {
         return std::nullopt;
     }

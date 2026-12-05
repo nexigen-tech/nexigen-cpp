@@ -57,30 +57,32 @@ void render_completed_write(const canopen::SdoEvent& event, CoDecoded& out) {
 
 } // namespace
 
-void render_sdo_event(const canopen::SdoEvent& event, const EdsDictionary* dictionary, CoDecoded& out) {
-    out.index = event.index;
-    out.subindex = event.subindex;
+namespace {
+
+void render_sdo_request(const canopen::SdoEvent& event, CoDecoded& out) {
+    out.status = CoDecodeStatus::Ok;
     switch (event.kind) {
-        case canopen::SdoEventKind::UploadRequest:
-            out.status = CoDecodeStatus::Ok;
-            out.set_text("SDO upload request");
-            return;
+        case canopen::SdoEventKind::UploadRequest: out.set_text("SDO upload request"); return;
         case canopen::SdoEventKind::ExpeditedWriteRequest:
-            out.status = CoDecodeStatus::Ok;
             out.set_text("SDO expedited write request");
             return;
         case canopen::SdoEventKind::SegmentedDownloadRequest:
-            out.status = CoDecodeStatus::Ok;
             out.set_text("SDO segmented download request");
             return;
+        case canopen::SdoEventKind::DownloadSegment:
+            out.set_text("SDO segmented download segment");
+            return;
+        default: return;
+    }
+}
+
+void render_sdo_response(const canopen::SdoEvent& event, const EdsDictionary* dictionary,
+                         CoDecoded& out) {
+    switch (event.kind) {
         case canopen::SdoEventKind::UploadResponse:
             render_upload_response(event, dictionary, out);
             return;
         case canopen::SdoEventKind::DownloadResponse: return;
-        case canopen::SdoEventKind::DownloadSegment:
-            out.status = CoDecodeStatus::Ok;
-            out.set_text("SDO segmented download segment");
-            return;
         case canopen::SdoEventKind::UploadSegment:
             out.status = CoDecodeStatus::Ok;
             out.set_text(event.last ? "SDO segmented upload complete"
@@ -92,8 +94,37 @@ void render_sdo_event(const canopen::SdoEvent& event, const EdsDictionary* dicti
             out.status = CoDecodeStatus::TooLarge;
             out.set_text("SDO segmented transfer exceeds 4096 bytes");
             return;
-        case canopen::SdoEventKind::None:
-        default:                          return;
+        default: return;
+    }
+}
+
+} // namespace
+
+bool is_sdo_request(canopen::SdoEventKind kind) {
+    return kind == canopen::SdoEventKind::UploadRequest ||
+           kind == canopen::SdoEventKind::ExpeditedWriteRequest ||
+           kind == canopen::SdoEventKind::SegmentedDownloadRequest ||
+           kind == canopen::SdoEventKind::DownloadSegment;
+}
+
+bool is_sdo_response(canopen::SdoEventKind kind) {
+    return kind == canopen::SdoEventKind::UploadResponse ||
+           kind == canopen::SdoEventKind::DownloadResponse ||
+           kind == canopen::SdoEventKind::UploadSegment ||
+           kind == canopen::SdoEventKind::CompletedWrite || kind == canopen::SdoEventKind::Abort ||
+           kind == canopen::SdoEventKind::TooLarge;
+}
+
+void render_sdo_event(const canopen::SdoEvent& event, const EdsDictionary* dictionary,
+                      CoDecoded& out) {
+    out.index = event.index;
+    out.subindex = event.subindex;
+    if (is_sdo_request(event.kind)) {
+        render_sdo_request(event, out);
+        return;
+    }
+    if (is_sdo_response(event.kind)) {
+        render_sdo_response(event, dictionary, out);
     }
 }
 

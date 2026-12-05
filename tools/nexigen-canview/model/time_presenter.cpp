@@ -57,6 +57,46 @@ std::int64_t drift_adjusted_offset(const AnchorEvent& anchor, std::uint64_t hard
     return anchor.utc_offset_ns + static_cast<std::int64_t>(correction);
 }
 
+TimeCell delta_per_can_id(const CanRecordView& record) noexcept {
+    if (!record.is_frame()) {
+        return unavailable_cell("not a received frame");
+    }
+    TimeCell cell{};
+    format_signed(record.delta_same_id_ns, cell);
+    cell.available = true;
+    return cell;
+}
+
+TimeCell delta_previous_visible(const CanRecordView& record, const CanRecordView* previous,
+                                std::uint16_t channel, const TimeContext& context) noexcept {
+    if (previous == nullptr || previous->message == nullptr || !has_hardware_time(*previous)) {
+        return unavailable_cell("no previous visible record");
+    }
+    if (!context.assume_shared_timebase && previous->message->channel_id != channel) {
+        return unavailable_cell("previous record is on another channel");
+    }
+    const auto current = static_cast<std::int64_t>(record.message->hardware_timestamp_ns);
+    TimeCell cell{};
+    format_signed(current - static_cast<std::int64_t>(previous->message->hardware_timestamp_ns),
+                  cell);
+    cell.available = true;
+    return cell;
+}
+
+TimeCell delta_from_t0(std::uint16_t channel, std::int64_t current, const CanView& view,
+                       const TimeContext& context) noexcept {
+    if (!view.has_t0()) {
+        return unavailable_cell("T0 is not set");
+    }
+    if (!context.assume_shared_timebase && view.t0_channel() != channel) {
+        return unavailable_cell("T0 belongs to another channel");
+    }
+    TimeCell cell{};
+    format_signed(current - view.t0_ns(), cell);
+    cell.available = true;
+    return cell;
+}
+
 } // namespace
 
 void TimeContext::observe(const CanRecordView& record) noexcept {
@@ -156,38 +196,13 @@ TimeCell TimePresenter::delta(const CanRecordView& record, const CanRecordView* 
     }
     const auto current = static_cast<std::int64_t>(record.message->hardware_timestamp_ns);
     const std::uint16_t channel = record.message->channel_id;
-    std::int64_t value = 0;
     switch (mode) {
-        case DeltaMode::PerCanId:
-            if (!record.is_frame()) {
-                return unavailable_cell("not a received frame");
-            }
-            value = record.delta_same_id_ns;
-            break;
+        case DeltaMode::PerCanId: return delta_per_can_id(record);
         case DeltaMode::PreviousVisible:
-            if (previous == nullptr || previous->message == nullptr ||
-                !has_hardware_time(*previous)) {
-                return unavailable_cell("no previous visible record");
-            }
-            if (!context.assume_shared_timebase && previous->message->channel_id != channel) {
-                return unavailable_cell("previous record is on another channel");
-            }
-            value = current - static_cast<std::int64_t>(previous->message->hardware_timestamp_ns);
-            break;
-        case DeltaMode::FromT0:
-            if (!view.has_t0()) {
-                return unavailable_cell("T0 is not set");
-            }
-            if (!context.assume_shared_timebase && view.t0_channel() != channel) {
-                return unavailable_cell("T0 belongs to another channel");
-            }
-            value = current - view.t0_ns();
-            break;
+            return delta_previous_visible(record, previous, channel, context);
+        case DeltaMode::FromT0: return delta_from_t0(channel, current, view, context);
     }
-    TimeCell cell{};
-    format_signed(value, cell);
-    cell.available = true;
-    return cell;
+    return unavailable_cell();
 }
 
 bool TimePresenter::is_anomalous(std::int64_t delta_ns, std::int64_t threshold_ns) noexcept {

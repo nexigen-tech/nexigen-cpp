@@ -153,7 +153,8 @@ struct UiState {
     std::uint64_t export_previous_hw{0};
     std::uint64_t export_local_seq{0};
     std::uint16_t export_previous_channel{0};
-    bool export_has_previous{false};    std::unique_ptr<CanOpenRegistry> export_registry{};
+    bool export_has_previous{false};
+    std::unique_ptr<CanOpenRegistry> export_registry{};
     const CobIdRouter* export_router{nullptr};
     std::unique_ptr<CanOpenDecoder> export_decoder{};
     char export_path[256]{"/tmp/canview-export.jsonl"};
@@ -520,22 +521,21 @@ void observe_time(UiState& state) {
     check_shared_timebase(state);
 }
 
-void apply_import(UiState& state, ImportResult imported) {
+bool reject_import(UiState& state, const ImportResult& imported) {
     if (imported.unsupported_format) {
         state.import_banner = "CSV is not a session format";
         state.import_banner_warning = true;
-        return;
+        return true;
     }
     if (imported.malformed > 0U && imported.records.empty()) {
         state.import_banner = "cannot open session";
         state.import_banner_warning = true;
-        return;
+        return true;
     }
-    merge_import_channels(state, imported);
-    state.show_configure = state.channels.empty();
-    state.offline_index.clear();
-    static_cast<void>(replay_into_ring(imported, *state.ring));
-    observe_time(state);
+    return false;
+}
+
+void build_offline_index(UiState& state, const ImportResult& imported) {
     std::uint64_t record_seq = 0U;
     for (std::size_t index = 0; index < imported.records.size(); ++index) {
         const auto type = imported.records[index].type;
@@ -543,16 +543,31 @@ void apply_import(UiState& state, ImportResult imported) {
             state.offline_index[record_seq++] = index;
         }
     }
+}
+
+void set_import_banner(UiState& state, const ImportResult& imported) {
     if (imported.cancelled) {
         state.import_banner =
             "import cancelled; " + std::to_string(imported.records.size()) + " records kept";
-        state.import_banner_warning = true;
     } else {
         state.import_banner = imported.mixed_boot
                                   ? "warning: mixed boot sessions; deltas are not comparable"
                                   : "session imported";
     }
     state.import_banner_warning = imported.cancelled || imported.mixed_boot;
+}
+
+void apply_import(UiState& state, ImportResult imported) {
+    if (reject_import(state, imported)) {
+        return;
+    }
+    merge_import_channels(state, imported);
+    state.show_configure = state.channels.empty();
+    state.offline_index.clear();
+    static_cast<void>(replay_into_ring(imported, *state.ring));
+    observe_time(state);
+    build_offline_index(state, imported);
+    set_import_banner(state, imported);
     state.import_result = std::move(imported);
     state.offline = std::make_unique<OfflineCanopen>();
     state.offline->build(*state.import_result, state.eds_library.get());
@@ -728,6 +743,35 @@ void open_rename_modal(UiState& state, const CanView& view) {
     state.rename_modal = true;
 }
 
+void draw_import_button(UiState& state) {
+    ImGui::SameLine();
+    if (ImGui::Button("Import session")) {
+        state.show_import = true;
+    }
+}
+
+void draw_view_toolbar_buttons(UiState& state, CanView& view) {
+    const bool paused = view.paused();
+    if (ImGui::Button(paused ? "Resume" : "Pause")) {
+        view.set_paused(!view.paused());
+        state.status = view.paused() ? "view paused" : "view resumed";
+    }
+    ImGui::SameLine();
+    ImGui::TextDisabled("%s", paused ? "PAUSED" : "LIVE");
+    ImGui::SameLine();
+    if (ImGui::Button("Clone LIVE")) {
+        open_clone_modal(state, view, false);
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Clone PAUSED")) {
+        open_clone_modal(state, view, true);
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Rename")) {
+        open_rename_modal(state, view);
+    }
+}
+
 void draw_toolbar_actions(UiState& state) {
     CanView* focused = state.model->ensure_focused();
     if (focused == nullptr) {
@@ -736,29 +780,8 @@ void draw_toolbar_actions(UiState& state) {
         }
         return;
     }
-    const bool paused = focused->paused();
-    if (ImGui::Button(paused ? "Resume" : "Pause")) {
-        focused->set_paused(!focused->paused());
-        state.status = focused->paused() ? "view paused" : "view resumed";
-    }
-    ImGui::SameLine();
-    ImGui::TextDisabled("%s", paused ? "PAUSED" : "LIVE");
-    ImGui::SameLine();
-    if (ImGui::Button("Clone LIVE")) {
-        open_clone_modal(state, *focused, false);
-    }
-    ImGui::SameLine();
-    if (ImGui::Button("Clone PAUSED")) {
-        open_clone_modal(state, *focused, true);
-    }
-    ImGui::SameLine();
-    if (ImGui::Button("Rename")) {
-        open_rename_modal(state, *focused);
-    }
-    ImGui::SameLine();
-    if (ImGui::Button("Import session")) {
-        state.show_import = true;
-    }
+    draw_view_toolbar_buttons(state, *focused);
+    draw_import_button(state);
 }
 
 void draw_toolbar(UiState& state, const CanViewConfig& /*config*/, const CliOptions& options) {
@@ -1130,43 +1153,58 @@ void apply_filter(UiState& state, CanView& view) {
     state.status = "filter applied";
 }
 
+[[nodiscard]] CanRecordView overwrite_row_record(UiState& state, const OverwriteRow& row) {
+    CanRecordView record{};
+    record.seq = row.last_seq;
+    record.message = &row.latest;
+    record.meta = pack_frame_meta(CanRecordKind::Frame);
+    if (state.router == nullptr || record.message->extended) {
+        return record;
+    }
+    if (const auto route =
+            state.router->lookup(record.message->channel_id, record.message->can_id, false);
+        route.has_value()) {
+        record.co_node_index = route->slot;
+    }
+    return record;
+}
+
+void apply_overwrite_find(UiState& state, CanView& view) {
+    FilterCriteria matcher{};
+    matcher.show_bus_idle = true;
+    matcher.show_gaps = true;
+    matcher.kind_mask = 0xFFU;
+    matcher.origin_mask = 0xFFU;
+    matcher.set_text(state.find_text);
+    for (const auto& row : state.overwrite.rows()) {
+        const CanRecordView record = overwrite_row_record(state, row);
+        if (view.filter().matches(record) && matcher.matches(record)) {
+            state.overwrite_matches.push_back(row.key);
+        }
+    }
+    if (!state.overwrite_matches.empty()) {
+        static_cast<void>(state.overwrite.toggle_key(state.overwrite_matches.front()));
+    }
+}
+
+void apply_trace_find(UiState& state, CanView& view) {
+    view.find().set_query(state.find_text);
+    view.find().begin_rebuild(view.index());
+    if (view.find().rebuilding()) {
+        return;
+    }
+    if (const auto match = view.find().current(); match.has_value()) {
+        view.select_only(*match);
+    }
+}
+
 void apply_find(UiState& state, CanView& view) {
     state.overwrite_matches.clear();
     state.overwrite_cursor = 0U;
     if (view.table_mode() == TableMode::Overwrite) {
-        FilterCriteria matcher{};
-        matcher.show_bus_idle = true;
-        matcher.show_gaps = true;
-        matcher.kind_mask = 0xFFU;
-        matcher.origin_mask = 0xFFU;
-        matcher.set_text(state.find_text);
-        for (const auto& row : state.overwrite.rows()) {
-            CanRecordView record{};
-            record.seq = row.last_seq;
-            record.message = &row.latest;
-            record.meta = pack_frame_meta(CanRecordKind::Frame);
-            if (record.message != nullptr && state.router != nullptr && !record.message->extended) {
-                if (const auto route = state.router->lookup(record.message->channel_id,
-                                                            record.message->can_id, false);
-                    route.has_value()) {
-                    record.co_node_index = route->slot;
-                }
-            }
-            if (view.filter().matches(record) && matcher.matches(record)) {
-                state.overwrite_matches.push_back(row.key);
-            }
-        }
-        if (!state.overwrite_matches.empty()) {
-            static_cast<void>(state.overwrite.toggle_key(state.overwrite_matches.front()));
-        }
+        apply_overwrite_find(state, view);
     } else {
-        view.find().set_query(state.find_text);
-        view.find().begin_rebuild(view.index());
-        if (!view.find().rebuilding()) {
-            if (const auto match = view.find().current(); match.has_value()) {
-                view.select_only(*match);
-            }
-        }
+        apply_trace_find(state, view);
     }
     state.status = "find applied";
 }
@@ -1242,8 +1280,7 @@ void draw_filter_controls(UiState& state, CanView& view) {
     }
 }
 
-void draw_find_controls(UiState& state, CanView& view) {
-    ImGui::SeparatorText("Find");
+void draw_find_input(UiState& state, CanView& view) {
     ImGui::SetNextItemWidth(180.0F);
     if (state.focus_find) {
         ImGui::SetKeyboardFocusHere();
@@ -1256,6 +1293,9 @@ void draw_find_controls(UiState& state, CanView& view) {
     if (ImGui::IsItemFocused() && ImGui::IsKeyPressed(ImGuiKey_Enter)) {
         apply_find(state, view);
     }
+}
+
+void draw_find_buttons(UiState& state, CanView& view) {
     ImGui::SameLine();
     if (ImGui::Button("Find")) {
         apply_find(state, view);
@@ -1268,18 +1308,29 @@ void draw_find_controls(UiState& state, CanView& view) {
     if (ImGui::Button("Prev")) {
         find_step(state, view, false);
     }
+}
+
+void draw_cobid_conflicts(const UiState& state) {
+    if (state.router == nullptr || state.router->conflicts().empty()) {
+        return;
+    }
+    ImGui::SeparatorText("COB-ID conflicts");
+    for (const auto& conflict : state.router->conflicts()) {
+        ImGui::Text("ch%u 0x%x kept %u rejected %u", conflict.channel_id, conflict.can_id,
+                    conflict.kept_slot, conflict.rejected_slot);
+    }
+}
+
+void draw_find_controls(UiState& state, CanView& view) {
+    ImGui::SeparatorText("Find");
+    draw_find_input(state, view);
+    draw_find_buttons(state, view);
     const std::size_t matches = view.table_mode() == TableMode::Overwrite
                                     ? state.overwrite_matches.size()
                                     : view.find().count();
     ImGui::TextDisabled("%zu matches", matches);
     ImGui::TextDisabled("%s", state.canopen_stats.to_string().c_str());
-    if (state.router != nullptr && !state.router->conflicts().empty()) {
-        ImGui::SeparatorText("COB-ID conflicts");
-        for (const auto& conflict : state.router->conflicts()) {
-            ImGui::Text("ch%u 0x%x kept %u rejected %u", conflict.channel_id, conflict.can_id,
-                        conflict.kept_slot, conflict.rejected_slot);
-        }
-    }
+    draw_cobid_conflicts(state);
 }
 
 void draw_filter_find(UiState& state, CanView& view) {
@@ -1450,13 +1501,8 @@ void capture_table_widths(CanView& view, TableMode mode) {
     view.set_table_widths(mode, std::span<const float>{widths.data(), count});
 }
 
-void check_shared_timebase(UiState& state) {
-    if (!state.time.assume_shared_timebase || state.shared_time_warning) {
-        return;
-    }
-    std::uint64_t minimum = 0U;
-    std::uint64_t maximum = 0U;
-    std::size_t count = 0U;
+void session_start_range(const UiState& state, std::uint64_t& minimum, std::uint64_t& maximum,
+                         std::size_t& count) {
     for (std::size_t channel = 0; channel < TimeContext::channels; ++channel) {
         if (!state.time.session_started[channel]) {
             continue;
@@ -1470,7 +1516,21 @@ void check_shared_timebase(UiState& state) {
         }
         ++count;
     }
-    if (count > 1U && maximum > minimum && maximum - minimum > 1'000'000'000ULL) {
+}
+
+bool shared_timebase_diverges(std::uint64_t minimum, std::uint64_t maximum, std::size_t count) {
+    return count > 1U && maximum > minimum && maximum - minimum > 1'000'000'000ULL;
+}
+
+void check_shared_timebase(UiState& state) {
+    if (!state.time.assume_shared_timebase || state.shared_time_warning) {
+        return;
+    }
+    std::uint64_t minimum = 0U;
+    std::uint64_t maximum = 0U;
+    std::size_t count = 0U;
+    session_start_range(state, minimum, maximum, count);
+    if (shared_timebase_diverges(minimum, maximum, count)) {
         state.shared_time_warning = true;
         state.status = "warning: channel hardware clocks diverge";
     }
@@ -1715,7 +1775,7 @@ void draw_scroll_controls(UiState& state, CanView& view) {
     }
 }
 
-bool draw_trace_controls(UiState& state, CanView& view) {
+void draw_view_state_controls(UiState& state, CanView& view) {
     if (ImGui::Button(view.paused() ? "Resume" : "Pause")) {
         view.set_paused(!view.paused());
         state.status = view.paused() ? "view paused" : "view resumed";
@@ -1724,6 +1784,9 @@ bool draw_trace_controls(UiState& state, CanView& view) {
     ImGui::TextDisabled("%s", view.paused() ? "PAUSED" : "LIVE");
     ImGui::SameLine();
     draw_scroll_controls(state, view);
+}
+
+void draw_table_mode_controls(CanView& view) {
     ImGui::SameLine();
     if (ImGui::Button("Trace")) {
         view.set_table_mode(TableMode::Trace);
@@ -1732,6 +1795,9 @@ bool draw_trace_controls(UiState& state, CanView& view) {
     if (ImGui::Button("Overwrite")) {
         view.set_table_mode(TableMode::Overwrite);
     }
+}
+
+void draw_time_display_controls(CanView& view) {
     ImGui::SameLine();
     bool auto_scroll = view.auto_scroll();
     if (ImGui::Checkbox("Auto-scroll", &auto_scroll)) {
@@ -1752,25 +1818,27 @@ bool draw_trace_controls(UiState& state, CanView& view) {
     if (ImGui::Combo("Delta", &delta, "Previous\0Per ID\0T0\0")) {
         view.set_delta_mode(static_cast<DeltaMode>(delta));
     }
-    if (view.table_mode() == TableMode::Trace) {
-        ImGui::SameLine();
-        if (ImGui::Button("Save selected")) {
-            export_trace_selection(state, view);
-        }
+}
+
+void draw_trace_export_controls(UiState& state, CanView& view) {
+    if (view.table_mode() != TableMode::Trace) {
+        return;
     }
+    ImGui::SameLine();
+    if (ImGui::Button("Save selected")) {
+        export_trace_selection(state, view);
+    }
+}
+
+bool draw_trace_controls(UiState& state, CanView& view) {
+    draw_view_state_controls(state, view);
+    draw_table_mode_controls(view);
+    draw_time_display_controls(view);
+    draw_trace_export_controls(state, view);
     return view.table_mode() == TableMode::Overwrite;
 }
 
-void draw_trace(UiState& state, CanView& view, const CanViewConfig& config) {
-    if (draw_trace_controls(state, view)) {
-        return;
-    }
-    if (ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows) &&
-        ImGui::GetIO().MouseWheel != 0.0F) {
-        view.set_auto_scroll(false);
-    }
-    const bool show_hw = view.time_columns() != TimeColumnMode::UtcOnly;
-    const bool show_utc = view.time_columns() != TimeColumnMode::HwOnly;
+bool begin_trace_table(UiState& state, CanView& view, bool show_hw, bool show_utc) {
     ImGuiTableFlags flags = table_flags(
         view, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY |
                   ImGuiTableFlags_Resizable | ImGuiTableFlags_SizingFixedFit);
@@ -1779,7 +1847,7 @@ void draw_trace(UiState& state, CanView& view, const CanViewConfig& config) {
     ImGui::PushStyleColor(ImGuiCol_TableBorderLight, ImVec4(0.16F, 0.18F, 0.22F, 1.0F));
     if (!ImGui::BeginTable("trace", column_count, flags)) {
         ImGui::PopStyleColor(2);
-        return;
+        return false;
     }
     ImGui::TableSetupScrollFreeze(0, 1);
     const std::span<const float> widths = take_table_layout(view, TableMode::Trace);
@@ -1790,6 +1858,11 @@ void draw_trace(UiState& state, CanView& view, const CanViewConfig& config) {
         ImGui::SetScrollY(static_cast<float>(*state.scroll_request) * row_height);
         state.scroll_request.reset();
     }
+    return true;
+}
+
+void draw_trace_rows(UiState& state, CanView& view, const CanViewConfig& config, bool show_hw,
+                     bool show_utc) {
     std::optional<CanRecordView> previous{};
     ImGuiListClipper clipper;
     clipper.Begin(static_cast<int>(view.display_count()), ImGui::GetTextLineHeightWithSpacing());
@@ -1812,6 +1885,22 @@ void draw_trace(UiState& state, CanView& view, const CanViewConfig& config) {
             }
         }
     }
+}
+
+void draw_trace(UiState& state, CanView& view, const CanViewConfig& config) {
+    if (draw_trace_controls(state, view)) {
+        return;
+    }
+    if (ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows) &&
+        ImGui::GetIO().MouseWheel != 0.0F) {
+        view.set_auto_scroll(false);
+    }
+    const bool show_hw = view.time_columns() != TimeColumnMode::UtcOnly;
+    const bool show_utc = view.time_columns() != TimeColumnMode::HwOnly;
+    if (!begin_trace_table(state, view, show_hw, show_utc)) {
+        return;
+    }
+    draw_trace_rows(state, view, config, show_hw, show_utc);
     if (view.auto_scroll()) {
         ImGui::SetScrollY(ImGui::GetScrollMaxY());
     }
@@ -2098,7 +2187,7 @@ void draw_overwrite_payload(const OverwriteRow& row, std::uint64_t now_ns) {
     }
 }
 
-void draw_overwrite(UiState& state, CanView& view) {
+void draw_overwrite_controls(UiState& state, CanView& view) {
     if (ImGui::Button("Save selected")) {
         export_selected_keys(state, false);
     }
@@ -2113,6 +2202,10 @@ void draw_overwrite(UiState& state, CanView& view) {
             view.set_table_mode(TableMode::Trace);
         }
     }
+}
+
+[[nodiscard]] std::vector<const OverwriteRow*> collect_visible_overwrite_rows(const UiState& state,
+                                                                              const CanView& view) {
     std::vector<const OverwriteRow*> visible;
     visible.reserve(state.overwrite.rows().size());
     for (const auto& row : state.overwrite.rows()) {
@@ -2120,6 +2213,62 @@ void draw_overwrite(UiState& state, CanView& view) {
             visible.push_back(&row);
         }
     }
+    return visible;
+}
+
+void draw_overwrite_row(UiState& state, CanView& view, const OverwriteRow& row,
+                        const std::vector<const OverwriteRow*>& visible, std::uint64_t now_ns) {
+    ImGui::PushID(static_cast<int>(row.key.channel_id));
+    ImGui::PushID(static_cast<int>(row.key.can_id));
+    ImGui::PushID(row.key.extended ? 1 : 0);
+    ImGui::PushID(static_cast<int>(row.key.kind));
+    ImGui::TableNextRow();
+    ImGui::TableSetColumnIndex(0);
+    const bool selected = state.overwrite.is_key_selected(row.key);
+    if (ImGui::Selectable("##row", selected, ImGuiSelectableFlags_SpanAllColumns)) {
+        const ImGuiIO& io = ImGui::GetIO();
+        if (io.KeyShift) {
+            select_overwrite_range(state, visible, row.key);
+        } else if (io.KeyCtrl) {
+            static_cast<void>(state.overwrite.toggle_key(row.key));
+            state.overwrite_anchor = row.key;
+        } else {
+            state.overwrite.clear_selection();
+            state.overwrite.select_key(row.key);
+            state.overwrite_anchor = row.key;
+        }
+        view.select_only(row.last_seq);
+    }
+    ImGui::SameLine();
+    ImGui::Text("%u", row.key.channel_id);
+    ImGui::TableSetColumnIndex(1);
+    ImGui::Text("0x%x", row.key.can_id);
+    ImGui::TableSetColumnIndex(2);
+    ImGui::Text("%llu", static_cast<unsigned long long>(row.count));
+    const auto stats = row.stats(now_ns);
+    ImGui::TableSetColumnIndex(3);
+    ImGui::Text("%llu", static_cast<unsigned long long>(stats.msg_per_s));
+    ImGui::TableSetColumnIndex(4);
+    ImGui::Text("%lld", static_cast<long long>(stats.delta_cur));
+    ImGui::TableSetColumnIndex(5);
+    ImGui::Text("%lld", static_cast<long long>(stats.delta_min));
+    ImGui::TableSetColumnIndex(6);
+    ImGui::Text("%lld", static_cast<long long>(stats.delta_max));
+    ImGui::TableSetColumnIndex(7);
+    ImGui::Text("%lld", static_cast<long long>(stats.delta_avg));
+    ImGui::TableSetColumnIndex(8);
+    ImGui::Text("%lld", static_cast<long long>(stats.jitter));
+    ImGui::TableSetColumnIndex(9);
+    draw_overwrite_payload(row, now_ns);
+    ImGui::PopID();
+    ImGui::PopID();
+    ImGui::PopID();
+    ImGui::PopID();
+}
+
+void draw_overwrite(UiState& state, CanView& view) {
+    draw_overwrite_controls(state, view);
+    const std::vector<const OverwriteRow*> visible = collect_visible_overwrite_rows(state, view);
     const std::uint64_t now_ns = monotonic_ns();
     ImGuiTableFlags flags =
         table_flags(view, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg |
@@ -2132,56 +2281,34 @@ void draw_overwrite(UiState& state, CanView& view) {
     ImGui::TableSetupScrollFreeze(0, 1);
     ImGui::TableHeadersRow();
     for (const OverwriteRow* entry : visible) {
-        const OverwriteRow& row = *entry;
-        ImGui::PushID(static_cast<int>(row.key.channel_id));
-        ImGui::PushID(static_cast<int>(row.key.can_id));
-        ImGui::PushID(row.key.extended ? 1 : 0);
-        ImGui::PushID(static_cast<int>(row.key.kind));
-        ImGui::TableNextRow();
-        ImGui::TableSetColumnIndex(0);
-        const bool selected = state.overwrite.is_key_selected(row.key);
-        if (ImGui::Selectable("##row", selected, ImGuiSelectableFlags_SpanAllColumns)) {
-            const ImGuiIO& io = ImGui::GetIO();
-            if (io.KeyShift) {
-                select_overwrite_range(state, visible, row.key);
-            } else if (io.KeyCtrl) {
-                static_cast<void>(state.overwrite.toggle_key(row.key));
-                state.overwrite_anchor = row.key;
-            } else {
-                state.overwrite.clear_selection();
-                state.overwrite.select_key(row.key);
-                state.overwrite_anchor = row.key;
-            }
-            view.select_only(row.last_seq);
-        }
-        ImGui::SameLine();
-        ImGui::Text("%u", row.key.channel_id);
-        ImGui::TableSetColumnIndex(1);
-        ImGui::Text("0x%x", row.key.can_id);
-        ImGui::TableSetColumnIndex(2);
-        ImGui::Text("%llu", static_cast<unsigned long long>(row.count));
-        const auto stats = row.stats(now_ns);
-        ImGui::TableSetColumnIndex(3);
-        ImGui::Text("%llu", static_cast<unsigned long long>(stats.msg_per_s));
-        ImGui::TableSetColumnIndex(4);
-        ImGui::Text("%lld", static_cast<long long>(stats.delta_cur));
-        ImGui::TableSetColumnIndex(5);
-        ImGui::Text("%lld", static_cast<long long>(stats.delta_min));
-        ImGui::TableSetColumnIndex(6);
-        ImGui::Text("%lld", static_cast<long long>(stats.delta_max));
-        ImGui::TableSetColumnIndex(7);
-        ImGui::Text("%lld", static_cast<long long>(stats.delta_avg));
-        ImGui::TableSetColumnIndex(8);
-        ImGui::Text("%lld", static_cast<long long>(stats.jitter));
-        ImGui::TableSetColumnIndex(9);
-        draw_overwrite_payload(row, now_ns);
-        ImGui::PopID();
-        ImGui::PopID();
-        ImGui::PopID();
-        ImGui::PopID();
+        draw_overwrite_row(state, view, *entry, visible, now_ns);
     }
     capture_table_widths(view, TableMode::Overwrite);
     ImGui::EndTable();
+}
+
+void request_view_close(UiState& state, const CanView& view) {
+    if (state.model->views().size() > 1U) {
+        state.close_view = view.id();
+    } else {
+        state.status = "at least one view must remain open";
+    }
+}
+
+void draw_view_context_menu(UiState& state, CanView& view) {
+    if (!ImGui::BeginPopupContextWindow("view-context")) {
+        return;
+    }
+    if (ImGui::MenuItem("Rename...")) {
+        open_rename_modal(state, view);
+    }
+    if (ImGui::MenuItem("Clone LIVE")) {
+        open_clone_modal(state, view, false);
+    }
+    if (ImGui::MenuItem("Clone PAUSED")) {
+        open_clone_modal(state, view, true);
+    }
+    ImGui::EndPopup();
 }
 
 void draw_view(UiState& state, CanView& view, const CanViewConfig& config) {
@@ -2194,29 +2321,14 @@ void draw_view(UiState& state, CanView& view, const CanViewConfig& config) {
     if (!ImGui::Begin(title.c_str(), &open, ImGuiWindowFlags_NoCollapse)) {
         ImGui::End();
         if (!open) {
-            if (state.model->views().size() > 1U) {
-                state.close_view = view.id();
-            } else {
-                state.status = "at least one view must remain open";
-            }
+            request_view_close(state, view);
         }
         return;
     }
     if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows)) {
         state.model->focus(view.id());
     }
-    if (ImGui::BeginPopupContextWindow("view-context")) {
-        if (ImGui::MenuItem("Rename...")) {
-            open_rename_modal(state, view);
-        }
-        if (ImGui::MenuItem("Clone LIVE")) {
-            open_clone_modal(state, view, false);
-        }
-        if (ImGui::MenuItem("Clone PAUSED")) {
-            open_clone_modal(state, view, true);
-        }
-        ImGui::EndPopup();
-    }
+    draw_view_context_menu(state, view);
     if (view.orphaned()) {
         ImGui::TextColored(ImVec4(1.0F, 0.55F, 0.2F, 1.0F), "binding missing; view orphaned");
     }
@@ -2226,11 +2338,7 @@ void draw_view(UiState& state, CanView& view, const CanViewConfig& config) {
     }
     ImGui::End();
     if (!open) {
-        if (state.model->views().size() > 1U) {
-            state.close_view = view.id();
-        } else {
-            state.status = "at least one view must remain open";
-        }
+        request_view_close(state, view);
     }
 }
 
@@ -2307,33 +2415,51 @@ DecodedSelection load_decoded(UiState& state, const std::optional<std::uint64_t>
     return out;
 }
 
-void draw_canopen_tab(const DecodedSelection& selection, const NodeBinding* binding) {
-    if (!selection.decoded.has_value() ||
-        selection.decoded->status == CoDecodeStatus::Unavailable ||
-        selection.decoded->status == CoDecodeStatus::Invalid) {
-        ImGui::TextDisabled("no CANopen route for this record");
+bool canopen_tab_available(const DecodedSelection& selection) {
+    return selection.decoded.has_value() &&
+           selection.decoded->status != CoDecodeStatus::Unavailable &&
+           selection.decoded->status != CoDecodeStatus::Invalid;
+}
+
+void draw_canopen_source(const DecodedSelection& selection) {
+    if (!selection.source.has_value()) {
         return;
     }
-    if (selection.source.has_value()) {
-        ImGui::Text("source: %s", *selection.source == OfflineDecodeSource::Exported
-                                      ? "exported"
-                                      : "rebuilt from EDS");
-        if (selection.hash_mismatch) {
-            ImGui::TextColored(ImVec4(1.0F, 0.7F, 0.2F, 1.0F), "EDS hash mismatch");
-        }
+    ImGui::Text("source: %s", *selection.source == OfflineDecodeSource::Exported
+                                  ? "exported"
+                                  : "rebuilt from EDS");
+    if (selection.hash_mismatch) {
+        ImGui::TextColored(ImVec4(1.0F, 0.7F, 0.2F, 1.0F), "EDS hash mismatch");
     }
-    if (binding != nullptr) {
-        const std::uint64_t now_ns = monotonic_ns();
-        const std::uint64_t age = binding->heartbeat_seen && now_ns > binding->last_heartbeat_ns
-                                      ? now_ns - binding->last_heartbeat_ns
-                                      : 0U;
-        ImGui::Text("NMT %s heartbeat %s age %llu ms", to_string(binding->nmt_state).data(),
-                    binding->stale(now_ns) ? "stale" : "fresh", age / 1'000'000ULL);
+}
+
+void draw_canopen_nmt(const NodeBinding* binding) {
+    if (binding == nullptr) {
+        return;
     }
+    const std::uint64_t now_ns = monotonic_ns();
+    const std::uint64_t age = binding->heartbeat_seen && now_ns > binding->last_heartbeat_ns
+                                  ? now_ns - binding->last_heartbeat_ns
+                                  : 0U;
+    ImGui::Text("NMT %s heartbeat %s age %llu ms", to_string(binding->nmt_state).data(),
+                binding->stale(now_ns) ? "stale" : "fresh", age / 1'000'000ULL);
+}
+
+void draw_canopen_decoded(const DecodedSelection& selection) {
     ImGui::TextWrapped("%s", co_inspector_text(*selection.decoded).c_str());
     if (selection.decoded->mapping_stale) {
         ImGui::TextColored(ImVec4(1.0F, 0.7F, 0.2F, 1.0F), "mapping epoch stale");
     }
+}
+
+void draw_canopen_tab(const DecodedSelection& selection, const NodeBinding* binding) {
+    if (!canopen_tab_available(selection)) {
+        ImGui::TextDisabled("no CANopen route for this record");
+        return;
+    }
+    draw_canopen_source(selection);
+    draw_canopen_nmt(binding);
+    draw_canopen_decoded(selection);
 }
 
 const NodeBinding* inspector_binding(UiState& state, const std::optional<CanRecordView>& record,
@@ -2547,30 +2673,35 @@ void rebuild_heatmap(UiState& state, const CanViewConfig& /*config*/) {
                           newest + 1U, state.heatmap_channel, timings);
 }
 
-void draw_heatmap_controls(UiState& state) {
-    if (!state.channels.empty()) {
-        int selected = -1;
-        for (std::size_t index = 0; index < state.channels.size(); ++index) {
-            if (state.channels[index].channel_id == state.heatmap_channel) {
-                selected = static_cast<int>(index);
-            }
+int heatmap_channel_index(const UiState& state) {
+    for (std::size_t index = 0; index < state.channels.size(); ++index) {
+        if (state.channels[index].channel_id == state.heatmap_channel) {
+            return static_cast<int>(index);
         }
-        ImGui::SetNextItemWidth(140.0F);
-        if (ImGui::BeginCombo("Channel",
-                              selected >= 0
-                                  ? state.channels[static_cast<std::size_t>(selected)].name.c_str()
-                                  : "?")) {
-            for (std::size_t index = 0; index < state.channels.size(); ++index) {
-                const bool active = state.channels[index].channel_id == state.heatmap_channel;
-                if (ImGui::Selectable(state.channels[index].name.c_str(), active)) {
-                    state.heatmap_channel = state.channels[index].channel_id;
-                    state.last_heatmap_ns = 0U;
-                }
-            }
-            ImGui::EndCombo();
-        }
-        ImGui::SameLine();
     }
+    return -1;
+}
+
+void draw_heatmap_channel_combo(UiState& state) {
+    const int selected = heatmap_channel_index(state);
+    ImGui::SetNextItemWidth(140.0F);
+    if (!ImGui::BeginCombo("Channel",
+                           selected >= 0
+                               ? state.channels[static_cast<std::size_t>(selected)].name.c_str()
+                               : "?")) {
+        return;
+    }
+    for (std::size_t index = 0; index < state.channels.size(); ++index) {
+        const bool active = state.channels[index].channel_id == state.heatmap_channel;
+        if (ImGui::Selectable(state.channels[index].name.c_str(), active)) {
+            state.heatmap_channel = state.channels[index].channel_id;
+            state.last_heatmap_ns = 0U;
+        }
+    }
+    ImGui::EndCombo();
+}
+
+void draw_heatmap_axis_controls(UiState& state) {
     int axis = static_cast<int>(state.heatmap.axis());
     if (ImGui::Combo("Axis", &axis, "UTC\0HW lanes\0Shared HW\0")) {
         state.heatmap.set_axis(static_cast<HeatmapAxis>(axis));
@@ -2586,6 +2717,9 @@ void draw_heatmap_controls(UiState& state) {
         state.heatmap.step_coarser();
         state.last_heatmap_ns = 0U;
     }
+}
+
+void draw_heatmap_follow(UiState& state) {
     ImGui::SameLine();
     bool follow = state.heatmap.follow();
     if (ImGui::Checkbox("Follow", &follow)) {
@@ -2596,10 +2730,18 @@ void draw_heatmap_controls(UiState& state) {
                 static_cast<double>(state.heatmap.requested_step_ns()) / 1'000'000.0);
 }
 
-void draw_heatmap_plot(UiState& state) {
+void draw_heatmap_controls(UiState& state) {
+    if (!state.channels.empty()) {
+        draw_heatmap_channel_combo(state);
+        ImGui::SameLine();
+    }
+    draw_heatmap_axis_controls(state);
+    draw_heatmap_follow(state);
+}
+
+[[nodiscard]] std::vector<double> collect_heatmap_values(UiState& state, std::size_t& missing) {
     std::vector<double> values(state.heatmap.column_count(),
                                std::numeric_limits<double>::quiet_NaN());
-    std::size_t missing = 0U;
     for (std::size_t column = 0; column < values.size(); ++column) {
         const auto load = state.heatmap.load(column, state.heatmap_channel);
         if (load.missing_bitrate && !load.measured_available) {
@@ -2608,32 +2750,57 @@ void draw_heatmap_plot(UiState& state) {
         }
         values[column] = load.estimated_available ? load.estimated : load.measured;
     }
-    if (missing > 0U) {
-        ImGui::TextColored(ImVec4(1.0F, 0.7F, 0.2F, 1.0F),
-                           "n/a: %zu column(s) have no configured bitrate", missing);
+    return values;
+}
+
+void draw_heatmap_missing_warning(std::size_t missing) {
+    if (missing == 0U) {
+        return;
     }
+    ImGui::TextColored(ImVec4(1.0F, 0.7F, 0.2F, 1.0F),
+                       "n/a: %zu column(s) have no configured bitrate", missing);
+}
+
+void handle_heatmap_click(UiState& state, std::size_t column) {
+    const auto target = state.heatmap.click_record(column);
+    if (!target.has_value()) {
+        return;
+    }
+    if (CanView* focused = state.model->focused(); focused != nullptr) {
+        static_cast<void>(focused->focus_record(*target));
+    }
+}
+
+void draw_heatmap_hover(UiState& state, std::size_t column_count) {
+    if (!ImPlot::IsPlotHovered()) {
+        return;
+    }
+    const double mouse = ImPlot::GetPlotMousePos().x;
+    if (mouse < 0.0 || mouse >= static_cast<double>(column_count)) {
+        return;
+    }
+    const auto column = static_cast<std::size_t>(mouse);
+    const auto load = state.heatmap.load(column, state.heatmap_channel);
+    if (load.missing_bitrate && !load.measured_available) {
+        ImGui::SetTooltip("n/a: missing bitrate");
+        return;
+    }
+    if (ImGui::IsMouseClicked(0)) {
+        handle_heatmap_click(state, column);
+    }
+}
+
+void draw_heatmap_plot(UiState& state) {
+    std::size_t missing = 0U;
+    const std::vector<double> values = collect_heatmap_values(state, missing);
+    draw_heatmap_missing_warning(missing);
     if (!ImPlot::BeginPlot("Bus load", ImVec2(-1, 180))) {
         return;
     }
     ImPlot::PlotHeatmap("load", values.data(), 1, static_cast<int>(values.size()), 0.0, 1.0,
                         nullptr, ImPlotPoint{0.0, 0.0},
                         ImPlotPoint{static_cast<double>(values.size()), 1.0});
-    if (ImPlot::IsPlotHovered()) {
-        const double mouse = ImPlot::GetPlotMousePos().x;
-        if (mouse >= 0.0 && mouse < static_cast<double>(values.size())) {
-            const auto column = static_cast<std::size_t>(mouse);
-            const auto load = state.heatmap.load(column, state.heatmap_channel);
-            if (load.missing_bitrate && !load.measured_available) {
-                ImGui::SetTooltip("n/a: missing bitrate");
-            } else if (ImGui::IsMouseClicked(0)) {
-                if (const auto target = state.heatmap.click_record(column); target.has_value()) {
-                    if (CanView* focused = state.model->focused(); focused != nullptr) {
-                        static_cast<void>(focused->focus_record(*target));
-                    }
-                }
-            }
-        }
-    }
+    draw_heatmap_hover(state, values.size());
     ImPlot::EndPlot();
 }
 
@@ -2652,6 +2819,40 @@ void draw_heatmap(UiState& state, const CanViewConfig& config) {
     ImGui::End();
 }
 
+void draw_clone_fields(UiState& state) {
+    ImGui::SetNextItemWidth(320.0F);
+    ImGui::InputText("Tab title", state.clone_title, sizeof(state.clone_title));
+    ImGui::Checkbox("Selection", &state.clone_options.selection);
+    ImGui::Checkbox("Bookmarks", &state.clone_options.bookmarks);
+    ImGui::Checkbox("T0", &state.clone_options.t0);
+    ImGui::Checkbox("Filter", &state.clone_options.filter);
+    ImGui::Checkbox("Table/time", &state.clone_options.table_time);
+}
+
+void create_clone(UiState& state) {
+    CanView* focused = state.model->focused();
+    if (focused == nullptr) {
+        return;
+    }
+    std::string title = state.clone_title;
+    if (title.empty()) {
+        title = state.clone_paused ? "PAUSED clone" : "LIVE clone";
+    }
+    CloneAdjustments adjustments{};
+    const auto clone = state.model->clone_view(focused->id(), state.clone_paused, std::move(title),
+                                               state.clone_options, ViewDefaults{}, &adjustments);
+    state.status = clone.has_value() ? "clone created" : "clone limit reached";
+    if (clone.has_value()) {
+        state.model->focus(*clone);
+        state.focus_request = *clone;
+        state.status = state.clone_paused ? "paused clone created" : "live clone created";
+    }
+    state.clone_summary = adjustments.any() ? adjustments.to_string() : "";
+    if (!state.clone_summary.empty()) {
+        state.status += ": " + state.clone_summary;
+    }
+}
+
 void draw_clone_modal(UiState& state) {
     if (!state.clone_modal) {
         return;
@@ -2661,35 +2862,9 @@ void draw_clone_modal(UiState& state) {
         if (ImGui::IsWindowAppearing()) {
             ImGui::SetKeyboardFocusHere();
         }
-        ImGui::SetNextItemWidth(320.0F);
-        ImGui::InputText("Tab title", state.clone_title, sizeof(state.clone_title));
-        ImGui::Checkbox("Selection", &state.clone_options.selection);
-        ImGui::Checkbox("Bookmarks", &state.clone_options.bookmarks);
-        ImGui::Checkbox("T0", &state.clone_options.t0);
-        ImGui::Checkbox("Filter", &state.clone_options.filter);
-        ImGui::Checkbox("Table/time", &state.clone_options.table_time);
+        draw_clone_fields(state);
         if (ImGui::Button("Create")) {
-            if (CanView* focused = state.model->focused(); focused != nullptr) {
-                std::string title = state.clone_title;
-                if (title.empty()) {
-                    title = state.clone_paused ? "PAUSED clone" : "LIVE clone";
-                }
-                CloneAdjustments adjustments{};
-                const auto clone =
-                    state.model->clone_view(focused->id(), state.clone_paused, std::move(title),
-                                            state.clone_options, ViewDefaults{}, &adjustments);
-                state.status = clone.has_value() ? "clone created" : "clone limit reached";
-                if (clone.has_value()) {
-                    state.model->focus(*clone);
-                    state.focus_request = *clone;
-                    state.status =
-                        state.clone_paused ? "paused clone created" : "live clone created";
-                }
-                state.clone_summary = adjustments.any() ? adjustments.to_string() : "";
-                if (!state.clone_summary.empty()) {
-                    state.status += ": " + state.clone_summary;
-                }
-            }
+            create_clone(state);
             state.clone_modal = false;
             ImGui::CloseCurrentPopup();
         }
@@ -2700,6 +2875,45 @@ void draw_clone_modal(UiState& state) {
         }
         ImGui::EndPopup();
     }
+}
+
+void apply_rename(UiState& state) {
+    CanView* focused = state.model->focused();
+    if (focused == nullptr) {
+        state.status = "rename failed: no focused view";
+        return;
+    }
+    const auto renamed = state.model->rename_view(focused->id(), state.rename_title);
+    if (renamed) {
+        state.status = "view renamed";
+        state.rename_modal = false;
+        return;
+    }
+    state.status = "rename failed: empty title";
+}
+
+/// @brief Draw the rename input and its actions.
+/// @return `true` when the modal should close.
+bool draw_rename_actions(UiState& state) {
+    ImGui::SetNextItemWidth(320.0F);
+    const bool submitted =
+        ImGui::InputText("Tab title", state.rename_title, sizeof(state.rename_title),
+                         ImGuiInputTextFlags_EnterReturnsTrue);
+    const bool valid = state.rename_title[0] != '\0';
+    if (!valid) {
+        ImGui::BeginDisabled();
+    }
+    if ((ImGui::Button("Apply") || (submitted && valid)) && valid) {
+        apply_rename(state);
+    }
+    if (!valid) {
+        ImGui::EndDisabled();
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Cancel")) {
+        state.rename_modal = false;
+    }
+    return !state.rename_modal;
 }
 
 void draw_rename_modal(UiState& state) {
@@ -2711,42 +2925,14 @@ void draw_rename_modal(UiState& state) {
         if (ImGui::IsWindowAppearing()) {
             ImGui::SetKeyboardFocusHere();
         }
-        ImGui::SetNextItemWidth(320.0F);
-        const bool submitted =
-            ImGui::InputText("Tab title", state.rename_title, sizeof(state.rename_title),
-                             ImGuiInputTextFlags_EnterReturnsTrue);
-        const bool valid = state.rename_title[0] != '\0';
-        if (!valid) {
-            ImGui::BeginDisabled();
-        }
-        if ((ImGui::Button("Apply") || (submitted && valid)) && valid) {
-            CanView* focused = state.model->focused();
-            if (focused == nullptr) {
-                state.status = "rename failed: no focused view";
-            } else {
-                const auto renamed = state.model->rename_view(focused->id(), state.rename_title);
-                if (renamed) {
-                    state.status = "view renamed";
-                    state.rename_modal = false;
-                    ImGui::CloseCurrentPopup();
-                } else {
-                    state.status = "rename failed: empty title";
-                }
-            }
-        }
-        if (!valid) {
-            ImGui::EndDisabled();
-        }
-        ImGui::SameLine();
-        if (ImGui::Button("Cancel")) {
-            state.rename_modal = false;
+        if (draw_rename_actions(state)) {
             ImGui::CloseCurrentPopup();
         }
         ImGui::EndPopup();
     }
 }
 
-void handle_view_hotkeys(CanView& view, UiState& state) {
+void handle_toggle_hotkeys(CanView& view) {
     if (ImGui::IsKeyPressed(ImGuiKey_Space)) {
         view.set_paused(!view.paused());
     }
@@ -2754,22 +2940,43 @@ void handle_view_hotkeys(CanView& view, UiState& state) {
         view.set_table_mode(view.table_mode() == TableMode::Trace ? TableMode::Overwrite
                                                                   : TableMode::Trace);
     }
-    if (ImGui::IsKeyPressed(ImGuiKey_F2)) {
-        if (const auto seq = view.last_selected(); seq.has_value()) {
-            static_cast<void>(view.toggle_bookmark(*seq));
-        }
+}
+
+void handle_bookmark_hotkey(CanView& view) {
+    if (!ImGui::IsKeyPressed(ImGuiKey_F2)) {
+        return;
     }
-    if (ImGui::IsKeyPressed(ImGuiKey_T)) {
-        if (const auto seq = view.last_selected(); seq.has_value()) {
-            if (const auto record = view.source().find(*seq); record.has_value()) {
-                view.set_t0(*record);
-            }
-        }
+    if (const auto seq = view.last_selected(); seq.has_value()) {
+        static_cast<void>(view.toggle_bookmark(*seq));
     }
-    if (ImGui::IsKeyPressed(ImGuiKey_G)) {
-        view.set_table_mode(TableMode::Trace);
-        static_cast<void>(state.overwrite.consume_gap());
+}
+
+void handle_t0_hotkey(CanView& view) {
+    if (!ImGui::IsKeyPressed(ImGuiKey_T)) {
+        return;
     }
+    const auto seq = view.last_selected();
+    if (!seq.has_value()) {
+        return;
+    }
+    if (const auto record = view.source().find(*seq); record.has_value()) {
+        view.set_t0(*record);
+    }
+}
+
+void handle_gap_hotkey(UiState& state, CanView& view) {
+    if (!ImGui::IsKeyPressed(ImGuiKey_G)) {
+        return;
+    }
+    view.set_table_mode(TableMode::Trace);
+    static_cast<void>(state.overwrite.consume_gap());
+}
+
+void handle_view_hotkeys(CanView& view, UiState& state) {
+    handle_toggle_hotkeys(view);
+    handle_bookmark_hotkey(view);
+    handle_t0_hotkey(view);
+    handle_gap_hotkey(state, view);
 }
 
 bool nav_record_matches(const CanView& view, const CanRecordView& record, bool want_error) {
@@ -2823,33 +3030,55 @@ void handle_nav_hotkeys(UiState& state, CanView& view) {
     }
 }
 
-void handle_clipboard_hotkeys(UiState& state, CanView& view) {
-    const ImGuiIO& io = ImGui::GetIO();
-    if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_C)) {
-        const auto seq = state.hovered_seq.has_value() ? state.hovered_seq : view.last_selected();
-        if (seq.has_value()) {
-            if (const auto record = view.source().find(*seq);
-                record.has_value() && record->message != nullptr) {
-                const std::string text = trace_record_text(state, *record);
-                ImGui::SetClipboardText(text.c_str());
-                state.status = "record copied";
-            }
-        }
-    }
-    if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_F)) {
-        state.focus_find = true;
-    }
-    if (!io.KeyCtrl || !ImGui::IsKeyPressed(ImGuiKey_A)) {
+void copy_hovered_record(UiState& state, CanView& view) {
+    const auto seq = state.hovered_seq.has_value() ? state.hovered_seq : view.last_selected();
+    if (!seq.has_value()) {
         return;
     }
+    const auto record = view.source().find(*seq);
+    if (!record.has_value() || record->message == nullptr) {
+        return;
+    }
+    const std::string text = trace_record_text(state, *record);
+    ImGui::SetClipboardText(text.c_str());
+    state.status = "record copied";
+}
+
+void focus_find(UiState& state, CanView& /*view*/) {
+    state.focus_find = true;
+}
+
+void select_all_visible(UiState& state, CanView& view) {
     if (view.table_mode() == TableMode::Overwrite) {
         for (const auto& row : state.overwrite.rows()) {
             if (overwrite_row_visible(state, view, row)) {
                 state.overwrite.select_key(row.key);
             }
         }
-    } else {
-        view.select_all_displayed();
+        return;
+    }
+    view.select_all_displayed();
+}
+
+struct ClipboardHotkey {
+    ImGuiKey key;
+    void (*action)(UiState&, CanView&);
+};
+
+void handle_clipboard_hotkeys(UiState& state, CanView& view) {
+    const ImGuiIO& io = ImGui::GetIO();
+    if (!io.KeyCtrl) {
+        return;
+    }
+    static constexpr std::array<ClipboardHotkey, 3> hotkeys{{
+        {ImGuiKey_C, copy_hovered_record},
+        {ImGuiKey_F, focus_find},
+        {ImGuiKey_A, select_all_visible},
+    }};
+    for (const auto& hotkey : hotkeys) {
+        if (ImGui::IsKeyPressed(hotkey.key)) {
+            hotkey.action(state, view);
+        }
     }
 }
 
@@ -3066,57 +3295,73 @@ void build_dock_layout(ImGuiID dockspace_id, UiState& state) {
     ImGui::DockBuilderFinish(dockspace_id);
 }
 
+namespace {
+
+void workspace_pump(UiState& state, std::uint64_t now) {
+    observe_resources(state, now);
+    ingest_ingress(state, now);
+    step_background(state);
+    state.hovered_seq.reset();
+}
+
+void workspace_draw(UiState& state, const CliOptions& options, const CanViewConfig& config,
+                    GLFWwindow* window, std::uint64_t now) {
+    begin_frame();
+    const ImGuiID dockspace_id = ImGui::DockSpaceOverViewport(
+        0, ImGui::GetMainViewport(), ImGuiDockNodeFlags_PassthruCentralNode);
+    if (!state.dock_built) {
+        if (state.layout_needs_build) {
+            build_dock_layout(dockspace_id, state);
+        }
+        state.dock_built = true;
+    }
+    if (ImGui::IsAnyItemActive() || ImGui::GetIO().WantTextInput) {
+        state.guard.note_input();
+    }
+    if (state.guard.recompute_due(now)) {
+        state.model->step_rebuilds();
+    }
+    handle_hotkeys(state);
+    draw_toolbar(state, config, options);
+    draw_channels(state, config);
+    draw_clone_modal(state);
+    draw_rename_modal(state);
+    for (const auto& entry : state.model->views()) {
+        draw_view(state, *entry, config);
+    }
+    if (state.close_view.has_value()) {
+        static_cast<void>(state.model->remove_view(*state.close_view));
+        state.close_view.reset();
+    }
+    draw_inspector(state);
+    draw_status(state, config);
+    draw_heatmap(state, config);
+    end_frame(window);
+}
+
+void workspace_pace(const UiState& state, const CliOptions& options, std::uint64_t now) {
+    const std::uint64_t target_fps = state.guard.mode() == ResourceMode::Eco
+                                         ? std::max(5U, std::min(10U, options.ui_fps / 2U))
+                                         : options.ui_fps;
+    const std::uint64_t target_ns = 1'000'000'000ULL / target_fps;
+    const std::uint64_t elapsed_ns = monotonic_ns() - now;
+    if (elapsed_ns < target_ns) {
+        std::this_thread::sleep_for(std::chrono::nanoseconds(target_ns - elapsed_ns));
+    }
+}
+
+} // namespace
+
 std::size_t workspace_loop(UiState& state, const CliOptions& options, const CanViewConfig& config,
                            GLFWwindow* window) {
     std::size_t frames = 0U;
     while (!glfwWindowShouldClose(window) && !g_stop.load(std::memory_order_relaxed)) {
         glfwPollEvents();
         const std::uint64_t now = monotonic_ns();
-        observe_resources(state, now);
-        ingest_ingress(state, now);
-        step_background(state);
-        state.hovered_seq.reset();
-        begin_frame();
-        const ImGuiID dockspace_id = ImGui::DockSpaceOverViewport(
-            0, ImGui::GetMainViewport(), ImGuiDockNodeFlags_PassthruCentralNode);
-        if (!state.dock_built) {
-            if (state.layout_needs_build) {
-                build_dock_layout(dockspace_id, state);
-            }
-            state.dock_built = true;
-        }
-        if (ImGui::IsAnyItemActive() || ImGui::GetIO().WantTextInput) {
-            state.guard.note_input();
-        }
-        const bool recompute = state.guard.recompute_due(now);
-        if (recompute) {
-            state.model->step_rebuilds();
-        }
-        handle_hotkeys(state);
-        draw_toolbar(state, config, options);
-        draw_channels(state, config);
-        draw_clone_modal(state);
-        draw_rename_modal(state);
-        for (const auto& entry : state.model->views()) {
-            draw_view(state, *entry, config);
-        }
-        if (state.close_view.has_value()) {
-            static_cast<void>(state.model->remove_view(*state.close_view));
-            state.close_view.reset();
-        }
-        draw_inspector(state);
-        draw_status(state, config);
-        draw_heatmap(state, config);
-        end_frame(window);
+        workspace_pump(state, now);
+        workspace_draw(state, options, config, window, now);
         ++frames;
-        const std::uint64_t target_fps = state.guard.mode() == ResourceMode::Eco
-                                             ? std::max(5U, std::min(10U, options.ui_fps / 2U))
-                                             : options.ui_fps;
-        const std::uint64_t target_ns = 1'000'000'000ULL / target_fps;
-        const std::uint64_t elapsed_ns = monotonic_ns() - now;
-        if (elapsed_ns < target_ns) {
-            std::this_thread::sleep_for(std::chrono::nanoseconds(target_ns - elapsed_ns));
-        }
+        workspace_pace(state, options, now);
         if (options.ui_smoke && frames >= 2U) {
             break;
         }
@@ -3144,22 +3389,15 @@ void shutdown_state(UiState& state) {
     }
 }
 
-int run_gui(const CliOptions& options, CanViewConfig& config) {
-    UiState state{};
-    if (!initialize(state, options, config)) {
-        std::fprintf(stderr, "canview: %s\n", state.status.c_str());
-        return 1;
-    }
-    if (options.ui_actions_test || options.ui_view_test || options.ui_focus_test ||
-        options.ui_input_test) {
-        return run_model_script(options, state);
-    }
-    const float scale = resolve_scale(options);
-    const std::string layout_path = layout_ini_path();
-    state.layout_needs_build = !layout_has_docking(layout_path);
-    GLFWwindow* window = nullptr;
+bool is_model_script(const CliOptions& options) {
+    return options.ui_actions_test || options.ui_view_test || options.ui_focus_test ||
+           options.ui_input_test;
+}
+
+bool open_window(GLFWwindow*& window, const CliOptions& options, float scale,
+                 const std::string& layout_path) {
     if (!init_window(window, scale, options.ui_smoke || options.ui_splash_test, layout_path)) {
-        return 1;
+        return false;
     }
     std::signal(SIGINT, on_signal);
     std::signal(SIGTERM, on_signal);
@@ -3168,22 +3406,54 @@ int run_gui(const CliOptions& options, CanViewConfig& config) {
     if (options.ui_scale > 0.0F) {
         std::printf("UI_SCALE scale=%.2f\n", static_cast<double>(options.ui_scale));
     }
-    std::optional<SplashImage> splash;
+    return true;
+}
+
+std::optional<SplashImage> load_splash() {
     if (auto loaded = SplashImage::load_embedded(); loaded) {
-        splash.emplace(std::move(*loaded));
+        return std::optional<SplashImage>{std::move(*loaded)};
     }
+    return std::nullopt;
+}
+
+void run_workspace(UiState& state, const CliOptions& options, const CanViewConfig& config,
+                   GLFWwindow* window) {
+    std::optional<SplashImage> splash = load_splash();
     const bool splash_only = show_splash(window, options, splash);
     splash.reset();
-    if (!splash_only) {
-        const std::size_t frames = workspace_loop(state, options, config, window);
-        if (options.ui_smoke) {
-            std::printf("UI_SMOKE views=%zu frames=%zu ready=1\n", state.model->views().size(),
-                        frames);
-        }
+    if (splash_only) {
+        return;
     }
+    const std::size_t frames = workspace_loop(state, options, config, window);
+    if (options.ui_smoke) {
+        std::printf("UI_SMOKE views=%zu frames=%zu ready=1\n", state.model->views().size(), frames);
+    }
+}
+
+void finish_gui(UiState& state, CanViewConfig& config, GLFWwindow* window) {
     shutdown_state(state);
     config.views = state.model->to_json();
     shutdown_window(window);
+}
+
+int run_gui(const CliOptions& options, CanViewConfig& config) {
+    UiState state{};
+    if (!initialize(state, options, config)) {
+        std::fprintf(stderr, "canview: %s\n", state.status.c_str());
+        return 1;
+    }
+    if (is_model_script(options)) {
+        return run_model_script(options, state);
+    }
+    const float scale = resolve_scale(options);
+    const std::string layout_path = layout_ini_path();
+    state.layout_needs_build = !layout_has_docking(layout_path);
+    GLFWwindow* window = nullptr;
+    if (!open_window(window, options, scale, layout_path)) {
+        return 1;
+    }
+    run_workspace(state, options, config, window);
+    finish_gui(state, config, window);
     return 0;
 }
 

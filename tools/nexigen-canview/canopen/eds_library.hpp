@@ -75,6 +75,9 @@ public:
     [[nodiscard]] std::uint64_t budget_bytes() const noexcept { return budget_bytes_; }
 
 private:
+    /// @brief Check the file-count and byte-budget limits before parsing.
+    [[nodiscard]] bool accept_file(bool replacing, std::size_t previous_bytes, std::size_t size,
+                                   EdsLoadResult& result) const;
     /// @brief One cached file.
     /// @brief One value/name row.
 

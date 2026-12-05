@@ -27,13 +27,34 @@ bool EdsLibrary::stat_file(const std::string& path, std::size_t& size,
     return true;
 }
 
+namespace {
+
+void set_load_failure(EdsLoadResult& result, std::string message) {
+    result.diagnostics.push_back(EdsDiagnostic{0U, std::move(message)});
+    result.failed = true;
+}
+
+} // namespace
+
+bool EdsLibrary::accept_file(bool replacing, std::size_t previous_bytes, std::size_t size,
+                             EdsLoadResult& result) const {
+    if (!replacing && cache_.size() >= max_files) {
+        set_load_failure(result, "EDS file limit reached");
+        return false;
+    }
+    if (total_bytes_ - previous_bytes + size > budget_bytes_) {
+        set_load_failure(result, "EDS memory budget exceeded");
+        return false;
+    }
+    return true;
+}
+
 EdsLoadResult EdsLibrary::load(const std::string& path) {
     EdsLoadResult result{};
     std::size_t size = 0U;
     std::int64_t mtime = 0;
     if (!stat_file(path, size, mtime)) {
-        result.diagnostics.push_back(EdsDiagnostic{0U, "cannot stat '" + path + "'"});
-        result.failed = true;
+        set_load_failure(result, "cannot stat '" + path + "'");
         return result;
     }
 
@@ -45,15 +66,8 @@ EdsLoadResult EdsLibrary::load(const std::string& path) {
     }
 
     const bool replacing = cached != cache_.end();
-    if (!replacing && cache_.size() >= max_files) {
-        result.diagnostics.push_back(EdsDiagnostic{0U, "EDS file limit reached"});
-        result.failed = true;
-        return result;
-    }
     const std::uint64_t previous_bytes = replacing ? cached->second.size : 0U;
-    if (total_bytes_ - previous_bytes + size > budget_bytes_) {
-        result.diagnostics.push_back(EdsDiagnostic{0U, "EDS memory budget exceeded"});
-        result.failed = true;
+    if (!accept_file(replacing, previous_bytes, size, result)) {
         return result;
     }
 

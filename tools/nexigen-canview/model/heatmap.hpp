@@ -135,6 +135,17 @@ public:
 private:
     /// @brief Ensure `columns_` covers an index.
     void ensure_column(std::size_t index);
+    /// @brief Resolve the timestamp of one record on the selected axis.
+    [[nodiscard]] std::optional<std::uint64_t>
+    time_value(const CanRecordView& record, HeatmapAxis axis, const TimeContext* context,
+               std::optional<std::uint64_t>& utc_base) const noexcept;
+    /// @brief Resolve the origin used to bucket one record.
+    [[nodiscard]] std::optional<std::uint64_t>
+    range_base(HeatmapAxis axis, std::uint64_t value, std::size_t channel,
+               std::uint64_t range_start, std::uint64_t range_end,
+               const std::optional<std::uint64_t>& utc_base,
+               std::array<std::uint64_t, channels>& channel_base,
+               std::array<bool, channels>& channel_started) const noexcept;
     /// @brief Resolve the column of one record on the selected axis.
     [[nodiscard]] std::optional<std::size_t>
     column_for(const CanRecordView& record, std::size_t channel, HeatmapAxis axis,

@@ -185,6 +185,11 @@ private:
     /// @brief Evict the least-recently-touched row.
     /// @return Row index reused by the caller.
     std::size_t evict_lru();
+    /// @brief Find the row for a key, or `rows_.size()` when absent.
+    [[nodiscard]] std::size_t find_row(const OverwriteKey& key) const noexcept;
+    /// @brief Find or create the row for a key.
+    /// @return Index of the existing or newly inserted row.
+    std::size_t ensure_row(const OverwriteKey& key);
     /// @brief Drop a key from the selection list.
     void drop_selected(const OverwriteKey& key) noexcept;
 

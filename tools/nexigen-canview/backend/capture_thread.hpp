@@ -28,6 +28,7 @@
 #include "can_ingress_record.hpp"
 #include "capture_stats.hpp"
 #include "can_queues.hpp"
+#include "record_meta.hpp"
 #include "model/sequence_tracker.hpp"
 #include "model/view_channel.hpp"
 
@@ -118,6 +119,12 @@ public:
     [[nodiscard]] std::string to_string() const { return stats().to_string(); }
 
 private:
+    /// @brief Validate the thread specification before creating transport objects.
+    [[nodiscard]] nexigen::core::Status validate_start() noexcept;
+    /// @brief Create the transport node and consumer set.
+    [[nodiscard]] nexigen::core::Status open_transport() noexcept;
+    /// @brief Create and attach every channel's consumers.
+    [[nodiscard]] nexigen::core::Status start_all_channels() noexcept;
     using MessageConsumer =
         nexigen::com::EventConsumer<nexigen::hw::can::CanMessageBatch,
                                     std::function<void(const nexigen::com::EventHeader&,
@@ -148,6 +155,19 @@ private:
     /// @brief Create and attach both consumers for one channel.
     /// @return `true` when the channel started.
     [[nodiscard]] bool start_channel(std::size_t index) noexcept;
+    /// @brief Create and attach the rx message consumer.
+    /// @return `true` when the consumer is attached.
+    [[nodiscard]] bool start_message_consumer(std::size_t index) noexcept;
+    /// @brief Create and attach the channel-status consumer.
+    /// @return `true` when the consumer is attached.
+    [[nodiscard]] bool start_status_consumer(std::size_t index) noexcept;
+    /// @brief Map one sequence observation to record flags and counters.
+    [[nodiscard]] RecordFlags classify_outcome(SequenceOutcome outcome) noexcept;
+    /// @brief Publish a time anchor when the estimator produces one.
+    void publish_anchor(ChannelState& state, const nexigen::com::EventHeader& header,
+                        const nexigen::hw::can::CanMessage& message) noexcept;
+    /// @brief Count one ingress record by kind.
+    void count_ingress_kind(CanRecordKind kind) noexcept;
     /// @brief Frame callback.
     void on_message(std::size_t index, const nexigen::com::EventHeader& header,
                     const nexigen::hw::can::CanMessage& message) noexcept;

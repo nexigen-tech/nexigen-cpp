@@ -102,6 +102,9 @@ struct FilterCriteria {
     [[nodiscard]] std::string to_string() const;
 
 private:
+    /// @brief Hex-pattern branch of `text_matches`.
+    [[nodiscard]] bool hex_text_matches(const CanRecordView& record) const noexcept;
+
     std::array<std::uint8_t, max_query_bytes> hex_{}; ///< Parsed hex pattern.
     std::uint8_t hex_length_{0};                      ///< Valid pattern bytes.
     bool hex_mode_{false};                            ///< Query is a byte sequence.

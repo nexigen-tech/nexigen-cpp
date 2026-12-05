@@ -81,6 +81,10 @@ public:
 private:
     /// @brief Recompute mode from the current counters.
     void evaluate() noexcept;
+    /// @brief Enter ECO when a threshold is crossed in NORMAL mode.
+    void enter_eco_if_needed(bool cpu_entry, bool storm_entry) noexcept;
+    /// @brief Refresh trigger or exit ECO while already in ECO mode.
+    void update_eco_state(bool cpu_entry, bool storm_entry) noexcept;
 
     ResourceGuardConfig config_{};            ///< Thresholds.
     ResourceMode mode_{ResourceMode::Normal}; ///< Current mode.

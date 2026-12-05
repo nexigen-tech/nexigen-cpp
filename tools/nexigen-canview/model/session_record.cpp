@@ -13,6 +13,37 @@ std::string enum_text(auto value) {
     return std::string(to_string(value));
 }
 
+void read_message_scalars(const nlohmann::json& j, nexigen::hw::can::CanMessage& message) noexcept {
+    static_cast<void>(core::detail::read_unsigned(j, "channel", message.channel_id));
+    static_cast<void>(core::detail::read_unsigned(j, "can_id", message.can_id));
+    static_cast<void>(core::detail::read_bool(j, "extended", message.extended));
+    static_cast<void>(core::detail::read_unsigned(j, "dlc", message.dlc));
+    static_cast<void>(core::detail::read_unsigned(j, "hw_seq", message.hardware_sequence));
+    static_cast<void>(core::detail::read_unsigned(j, "idle_ns", message.idle_duration_ns));
+    if (const auto it = j.find("kind"); it != j.end()) {
+        from_json(*it, message.kind);
+    }
+    if (const auto it = j.find("origin"); it != j.end()) {
+        from_json(*it, message.origin);
+    }
+    if (const auto it = j.find("ts_source"); it != j.end()) {
+        from_json(*it, message.timestamp_source);
+    }
+}
+
+void read_message_optional_fields(const nlohmann::json& j,
+                                  nexigen::hw::can::CanMessage& message) noexcept {
+    if (const auto it = j.find("frame_flags"); it != j.end() && it->is_number_unsigned()) {
+        message.frame_flags.bits = it->get<std::uint16_t>();
+    }
+    if (const auto it = j.find("error_flags"); it != j.end() && it->is_number_unsigned()) {
+        message.error_flags.bits = it->get<std::uint32_t>();
+    }
+    if (const auto it = j.find("data"); it != j.end() && it->is_string()) {
+        static_cast<void>(payload_from_hex(it->get_ref<const std::string&>(), message));
+    }
+}
+
 } // namespace
 
 std::string payload_to_hex(const nexigen::hw::can::CanMessage& message) {
@@ -45,21 +76,32 @@ std::string payload_to_grouped_hex(const nexigen::hw::can::CanMessage& message) 
     return out;
 }
 
+bool is_hex_separator(char character) noexcept {
+    return character == ' ' || character == '\t' || character == ':';
+}
+
+int hex_value(char character) noexcept {
+    if (character >= '0' && character <= '9') {
+        return character - '0';
+    }
+    if (character >= 'a' && character <= 'f') {
+        return character - 'a' + 10;
+    }
+    if (character >= 'A' && character <= 'F') {
+        return character - 'A' + 10;
+    }
+    return -1;
+}
+
 bool payload_from_hex(std::string_view text, nexigen::hw::can::CanMessage& message) noexcept {
     std::size_t count = 0U;
     int high = -1;
     for (const char character : text) {
-        if (character == ' ' || character == '\t' || character == ':') {
+        if (is_hex_separator(character)) {
             continue;
         }
-        int value = -1;
-        if (character >= '0' && character <= '9') {
-            value = character - '0';
-        } else if (character >= 'a' && character <= 'f') {
-            value = character - 'a' + 10;
-        } else if (character >= 'A' && character <= 'F') {
-            value = character - 'A' + 10;
-        } else {
+        const int value = hex_value(character);
+        if (value < 0) {
             return count > 0U;
         }
         if (high < 0) {
@@ -205,30 +247,8 @@ void from_json(const nlohmann::json& j, SessionFrameRecord& record) noexcept {
     static_cast<void>(core::detail::read_string(j, "utc_source", record.utc_source));
 
     nexigen::hw::can::CanMessage& message = record.message;
-    static_cast<void>(core::detail::read_unsigned(j, "channel", message.channel_id));
-    static_cast<void>(core::detail::read_unsigned(j, "can_id", message.can_id));
-    static_cast<void>(core::detail::read_bool(j, "extended", message.extended));
-    static_cast<void>(core::detail::read_unsigned(j, "dlc", message.dlc));
-    static_cast<void>(core::detail::read_unsigned(j, "hw_seq", message.hardware_sequence));
-    static_cast<void>(core::detail::read_unsigned(j, "idle_ns", message.idle_duration_ns));
-    if (const auto it = j.find("kind"); it != j.end()) {
-        from_json(*it, message.kind);
-    }
-    if (const auto it = j.find("origin"); it != j.end()) {
-        from_json(*it, message.origin);
-    }
-    if (const auto it = j.find("ts_source"); it != j.end()) {
-        from_json(*it, message.timestamp_source);
-    }
-    if (const auto it = j.find("frame_flags"); it != j.end() && it->is_number_unsigned()) {
-        message.frame_flags.bits = it->get<std::uint16_t>();
-    }
-    if (const auto it = j.find("error_flags"); it != j.end() && it->is_number_unsigned()) {
-        message.error_flags.bits = it->get<std::uint32_t>();
-    }
-    if (const auto it = j.find("data"); it != j.end() && it->is_string()) {
-        static_cast<void>(payload_from_hex(it->get_ref<const std::string&>(), message));
-    }
+    read_message_scalars(j, message);
+    read_message_optional_fields(j, message);
     if (message.hardware_timestamp_ns == 0U) {
         message.hardware_timestamp_ns = record.hw_ts_ns;
     }

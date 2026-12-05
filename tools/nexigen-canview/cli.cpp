@@ -1,5 +1,6 @@
 #include "cli.hpp"
 
+#include <array>
 #include <charconv>
 #include <cstdint>
 #include <format>
@@ -52,59 +53,75 @@ bool take_float(int argc, char* argv[], int& index, float& out) {
     return true;
 }
 
+void apply_help(CliOptions& options) {
+    options.help = true;
+}
+void apply_version(CliOptions& options) {
+    options.version = true;
+}
+void apply_headless(CliOptions& options) {
+    options.headless = true;
+}
+void apply_json(CliOptions& options) {
+    options.json = true;
+}
+void apply_shared_timebase(CliOptions& options) {
+    options.shared_timebase = true;
+    options.shared_given = true;
+}
+void apply_errors_only(CliOptions& options) {
+    options.errors_only = true;
+}
+void apply_show_bus_idle(CliOptions& options) {
+    options.show_bus_idle = true;
+}
+void apply_ui_smoke(CliOptions& options) {
+    options.ui_smoke = true;
+    options.headless = false;
+}
+void apply_ui_actions(CliOptions& options) {
+    options.ui_actions_test = true;
+}
+void apply_ui_input(CliOptions& options) {
+    options.ui_input_test = true;
+}
+void apply_ui_view(CliOptions& options) {
+    options.ui_view_test = true;
+}
+void apply_ui_focus(CliOptions& options) {
+    options.ui_focus_test = true;
+}
+void apply_ui_splash(CliOptions& options) {
+    options.ui_splash_test = true;
+}
+
+struct FlagSpec {
+    std::string_view name;
+    void (*apply)(CliOptions&);
+};
+
+constexpr std::array<FlagSpec, 13> flag_specs{{
+    {"--help", apply_help},
+    {"--version", apply_version},
+    {"--headless", apply_headless},
+    {"--json", apply_json},
+    {"--shared-timebase", apply_shared_timebase},
+    {"--errors-only", apply_errors_only},
+    {"--show-bus-idle", apply_show_bus_idle},
+    {"--ui-smoke", apply_ui_smoke},
+    {"--ui-actions-test", apply_ui_actions},
+    {"--ui-input-test", apply_ui_input},
+    {"--ui-view-test", apply_ui_view},
+    {"--ui-focus-test", apply_ui_focus},
+    {"--ui-splash-test", apply_ui_splash},
+}};
+
 ParseOutcome parse_flag(std::string_view arg, CliOptions& options) {
-    if (arg == "--help") {
-        options.help = true;
-        return ParseOutcome::Ok;
-    }
-    if (arg == "--version") {
-        options.version = true;
-        return ParseOutcome::Ok;
-    }
-    if (arg == "--headless") {
-        options.headless = true;
-        return ParseOutcome::Ok;
-    }
-    if (arg == "--json") {
-        options.json = true;
-        return ParseOutcome::Ok;
-    }
-    if (arg == "--shared-timebase") {
-        options.shared_timebase = true;
-        options.shared_given = true;
-        return ParseOutcome::Ok;
-    }
-    if (arg == "--errors-only") {
-        options.errors_only = true;
-        return ParseOutcome::Ok;
-    }
-    if (arg == "--show-bus-idle") {
-        options.show_bus_idle = true;
-        return ParseOutcome::Ok;
-    }
-    if (arg == "--ui-smoke") {
-        options.ui_smoke = true;
-        options.headless = false;
-        return ParseOutcome::Ok;
-    }
-    if (arg == "--ui-actions-test") {
-        options.ui_actions_test = true;
-        return ParseOutcome::Ok;
-    }
-    if (arg == "--ui-input-test") {
-        options.ui_input_test = true;
-        return ParseOutcome::Ok;
-    }
-    if (arg == "--ui-view-test") {
-        options.ui_view_test = true;
-        return ParseOutcome::Ok;
-    }
-    if (arg == "--ui-focus-test") {
-        options.ui_focus_test = true;
-        return ParseOutcome::Ok;
-    }
-    if (arg == "--ui-splash-test") {
-        options.ui_splash_test = true;
+    for (const auto& spec : flag_specs) {
+        if (arg != spec.name) {
+            continue;
+        }
+        spec.apply(options);
         return ParseOutcome::Ok;
     }
     return ParseOutcome::NotHandled;
@@ -233,95 +250,143 @@ ParseOutcome parse_channel(int argc, char* argv[], int& index, CliOptions& optio
     return ParseOutcome::Ok;
 }
 
-ParseOutcome parse_eds(int argc, char* argv[], int& index, CliOptions& options) {
-    std::string value;
-    if (!take_string(argc, argv, index, value)) {
-        return ParseOutcome::Error;
-    }
+bool parse_u64_part(std::string_view text, std::uint64_t& out) {
+    const auto result = std::from_chars(text.data(), text.data() + text.size(), out);
+    return result.ec == std::errc{} && result.ptr == text.data() + text.size();
+}
+
+[[nodiscard]] std::optional<SessionEdsBinding> parse_eds_value(std::string_view value) {
     const std::size_t first = value.find(':');
     const std::size_t second =
         first == std::string::npos ? std::string::npos : value.find(':', first + 1U);
     if (first == std::string::npos || second == std::string::npos || second + 1U >= value.size()) {
-        return ParseOutcome::Error;
+        return std::nullopt;
     }
-    auto parse_part = [](std::string_view text, std::uint64_t& out) {
-        const auto result = std::from_chars(text.data(), text.data() + text.size(), out);
-        return result.ec == std::errc{} && result.ptr == text.data() + text.size();
-    };
     std::uint64_t channel = 0;
     std::uint64_t node = 0;
-    if (!parse_part(std::string_view(value.data(), first), channel) ||
-        !parse_part(std::string_view(value.data() + first + 1U, second - first - 1U), node) ||
-        channel > 0xFFFFU || node == 0U || node > 127U) {
-        return ParseOutcome::Error;
+    if (!parse_u64_part(value.substr(0U, first), channel) ||
+        !parse_u64_part(value.substr(first + 1U, second - first - 1U), node) || channel > 0xFFFFU ||
+        node == 0U || node > 127U) {
+        return std::nullopt;
     }
     SessionEdsBinding binding{};
     binding.channel_id = static_cast<std::uint16_t>(channel);
     binding.node_id = static_cast<std::uint8_t>(node);
     binding.path = value.substr(second + 1U);
-    options.eds.push_back(std::move(binding));
+    return binding;
+}
+
+ParseOutcome parse_eds(int argc, char* argv[], int& index, CliOptions& options) {
+    std::string value;
+    if (!take_string(argc, argv, index, value)) {
+        return ParseOutcome::Error;
+    }
+    auto binding = parse_eds_value(value);
+    if (!binding.has_value()) {
+        return ParseOutcome::Error;
+    }
+    options.eds.push_back(std::move(*binding));
     return ParseOutcome::Ok;
+}
+
+ParseOutcome apply_views(int argc, char* argv[], int& index, CliOptions& options) {
+    std::uint64_t value = 0;
+    if (!take_u64(argc, argv, index, value) || value == 0U || value > 8U) {
+        return ParseOutcome::Error;
+    }
+    options.view_count = static_cast<std::uint32_t>(value);
+    options.views_given = true;
+    return ParseOutcome::Ok;
+}
+
+ParseOutcome apply_memory_mb(int argc, char* argv[], int& index, CliOptions& options) {
+    std::uint64_t value = 0;
+    if (!take_u64(argc, argv, index, value) || value < 16U || value > 16'384U) {
+        return ParseOutcome::Error;
+    }
+    options.memory_mb = static_cast<std::uint32_t>(value);
+    options.memory_given = true;
+    return ParseOutcome::Ok;
+}
+
+ParseOutcome apply_ui_fps(int argc, char* argv[], int& index, CliOptions& options) {
+    std::uint64_t value = 0;
+    if (!take_u64(argc, argv, index, value) || value < 5U || value > 120U) {
+        return ParseOutcome::Error;
+    }
+    options.ui_fps = static_cast<std::uint32_t>(value);
+    return ParseOutcome::Ok;
+}
+
+ParseOutcome apply_max_records(int argc, char* argv[], int& index, CliOptions& options) {
+    return take_u64(argc, argv, index, options.max_records) ? ParseOutcome::Ok
+                                                            : ParseOutcome::Error;
+}
+
+ParseOutcome apply_mock(int argc, char* argv[], int& index, CliOptions& options) {
+    return take_u64(argc, argv, index, options.mock_records) ? ParseOutcome::Ok
+                                                             : ParseOutcome::Error;
+}
+
+ParseOutcome apply_soak(int argc, char* argv[], int& index, CliOptions& options) {
+    return take_u64(argc, argv, index, options.soak_seconds) ? ParseOutcome::Ok
+                                                             : ParseOutcome::Error;
+}
+
+ParseOutcome apply_rate(int argc, char* argv[], int& index, CliOptions& options) {
+    std::uint64_t value = 0;
+    if (!take_u64(argc, argv, index, value) || value == 0U) {
+        return ParseOutcome::Error;
+    }
+    options.mock_rate = value;
+    return ParseOutcome::Ok;
+}
+
+ParseOutcome apply_ui_scale(int argc, char* argv[], int& index, CliOptions& options) {
+    if (!take_float(argc, argv, index, options.ui_scale) || options.ui_scale < 0.5F ||
+        options.ui_scale > 4.0F) {
+        return ParseOutcome::Error;
+    }
+    return ParseOutcome::Ok;
+}
+
+struct ValueOptionSpec {
+    std::string_view name;
+    ParseOutcome (*apply)(int, char*[], int&, CliOptions&);
+};
+
+template <std::size_t N>
+ParseOutcome parse_value_option(std::string_view arg, int argc, char* argv[], int& index,
+                                CliOptions& options, const std::array<ValueOptionSpec, N>& specs) {
+    for (const auto& spec : specs) {
+        if (arg != spec.name) {
+            continue;
+        }
+        return spec.apply(argc, argv, index, options);
+    }
+    return ParseOutcome::NotHandled;
 }
 
 ParseOutcome parse_limit_option(std::string_view arg, int argc, char* argv[], int& index,
                                 CliOptions& options) {
-    std::uint64_t value = 0;
-    if (arg == "--views") {
-        if (!take_u64(argc, argv, index, value) || value == 0U || value > 8U) {
-            return ParseOutcome::Error;
-        }
-        options.view_count = static_cast<std::uint32_t>(value);
-        options.views_given = true;
-        return ParseOutcome::Ok;
-    }
-    if (arg == "--memory-mb") {
-        if (!take_u64(argc, argv, index, value) || value < 16U || value > 16'384U) {
-            return ParseOutcome::Error;
-        }
-        options.memory_mb = static_cast<std::uint32_t>(value);
-        options.memory_given = true;
-        return ParseOutcome::Ok;
-    }
-    if (arg == "--ui-fps") {
-        if (!take_u64(argc, argv, index, value) || value < 5U || value > 120U) {
-            return ParseOutcome::Error;
-        }
-        options.ui_fps = static_cast<std::uint32_t>(value);
-        return ParseOutcome::Ok;
-    }
-    return ParseOutcome::NotHandled;
+    constexpr std::array<ValueOptionSpec, 3> specs{{
+        {"--views", apply_views},
+        {"--memory-mb", apply_memory_mb},
+        {"--ui-fps", apply_ui_fps},
+    }};
+    return parse_value_option(arg, argc, argv, index, options, specs);
 }
 
 ParseOutcome parse_run_option(std::string_view arg, int argc, char* argv[], int& index,
                               CliOptions& options) {
-    std::uint64_t value = 0;
-    if (arg == "--max-records") {
-        return take_u64(argc, argv, index, options.max_records) ? ParseOutcome::Ok
-                                                                : ParseOutcome::Error;
-    }
-    if (arg == "--mock") {
-        return take_u64(argc, argv, index, options.mock_records) ? ParseOutcome::Ok
-                                                                 : ParseOutcome::Error;
-    }
-    if (arg == "--soak") {
-        return take_u64(argc, argv, index, options.soak_seconds) ? ParseOutcome::Ok
-                                                                 : ParseOutcome::Error;
-    }
-    if (arg == "--rate") {
-        if (!take_u64(argc, argv, index, value) || value == 0U) {
-            return ParseOutcome::Error;
-        }
-        options.mock_rate = value;
-        return ParseOutcome::Ok;
-    }
-    if (arg == "--ui-scale") {
-        if (!take_float(argc, argv, index, options.ui_scale) || options.ui_scale < 0.5F ||
-            options.ui_scale > 4.0F) {
-            return ParseOutcome::Error;
-        }
-        return ParseOutcome::Ok;
-    }
-    return ParseOutcome::NotHandled;
+    constexpr std::array<ValueOptionSpec, 5> specs{{
+        {"--max-records", apply_max_records},
+        {"--mock", apply_mock},
+        {"--soak", apply_soak},
+        {"--rate", apply_rate},
+        {"--ui-scale", apply_ui_scale},
+    }};
+    return parse_value_option(arg, argc, argv, index, options, specs);
 }
 
 ParseOutcome parse_range_option(std::string_view arg, int argc, char* argv[], int& index,

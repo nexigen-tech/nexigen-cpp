@@ -103,6 +103,15 @@ private:
     /// @brief Recompute drift from the window endpoints.
     /// @return Drift in ppb.
     [[nodiscard]] std::int32_t compute_drift() const noexcept;
+    /// @brief Whether a sample starts a new epoch.
+    [[nodiscard]] bool begins_new_epoch(std::uint8_t source, std::int64_t offset) const noexcept;
+    /// @brief Store the first sample of a new epoch and publish it.
+    void reset_epoch(std::uint8_t source, std::uint64_t hardware_ns, std::int64_t offset) noexcept;
+    /// @brief Whether a new offset or the publish period warrants an event.
+    [[nodiscard]] bool should_publish(std::int64_t minimum,
+                                      std::uint64_t hardware_ns) const noexcept;
+    /// @brief Build the published anchor event.
+    [[nodiscard]] AnchorEvent make_event(std::uint64_t hardware_ns) const noexcept;
 
     std::uint16_t channel_id_{0};              ///< Channel identity.
     UtcLookup lookup_{&default_utc_lookup};    ///< UTC lookup.

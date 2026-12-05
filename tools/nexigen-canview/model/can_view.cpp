@@ -118,6 +118,64 @@ void CanView::rebuild_all() {
     }
 }
 
+void CanView::copy_table_settings(const CanView& other) noexcept {
+    table_mode_ = other.table_mode_;
+    timestamp_mode_ = other.timestamp_mode_;
+    delta_mode_ = other.delta_mode_;
+    time_columns_ = other.time_columns_;
+    anomaly_threshold_ns_ = other.anomaly_threshold_ns_;
+    auto_scroll_ = other.auto_scroll_;
+    trace_widths_ = other.trace_widths_;
+    trace_width_count_ = other.trace_width_count_;
+    overwrite_widths_ = other.overwrite_widths_;
+    overwrite_width_count_ = other.overwrite_width_count_;
+    table_layout_pending_ = trace_width_count_ > 0U || overwrite_width_count_ > 0U;
+    table_layout_copied_ = true;
+}
+
+void CanView::copy_selection_from(const CanView& other, CloneAdjustments& adjustments) noexcept {
+    selection_.clear();
+    for (std::uint64_t seq = other.source_->head(); seq < other.source_->tail(); ++seq) {
+        if (!other.is_selected(seq)) {
+            continue;
+        }
+        if (source_->find(seq).has_value()) {
+            selection_.set(slot_of(seq), true);
+        } else {
+            ++adjustments.selection_dropped;
+        }
+    }
+}
+
+void CanView::copy_bookmarks_from(const CanView& other, CloneAdjustments& adjustments) noexcept {
+    bookmarks_.clear();
+    for (std::uint64_t seq = other.source_->head(); seq < other.source_->tail(); ++seq) {
+        if (!other.is_bookmarked(seq)) {
+            continue;
+        }
+        if (source_->find(seq).has_value()) {
+            bookmarks_.set(slot_of(seq), true);
+        } else {
+            ++adjustments.bookmarks_dropped;
+        }
+    }
+}
+
+void CanView::copy_t0_from(const CanView& other, CloneAdjustments& adjustments) noexcept {
+    if (!other.has_t0()) {
+        return;
+    }
+    const std::uint64_t seq = *other.t0_seq();
+    if (source_->find(seq).has_value()) {
+        t0_seq_ = seq;
+        t0_ns_ = other.t0_ns_;
+        t0_channel_ = other.t0_channel_;
+        return;
+    }
+    clear_t0();
+    adjustments.t0_cleared = true;
+}
+
 CloneAdjustments CanView::copy_state_from(const CanView& other,
                                           const CloneOptions& options) noexcept {
     CloneAdjustments adjustments{};
@@ -125,56 +183,16 @@ CloneAdjustments CanView::copy_state_from(const CanView& other,
         index_.criteria() = other.index_.criteria();
     }
     if (options.table_time) {
-        table_mode_ = other.table_mode_;
-        timestamp_mode_ = other.timestamp_mode_;
-        delta_mode_ = other.delta_mode_;
-        time_columns_ = other.time_columns_;
-        anomaly_threshold_ns_ = other.anomaly_threshold_ns_;
-        auto_scroll_ = other.auto_scroll_;
-        trace_widths_ = other.trace_widths_;
-        trace_width_count_ = other.trace_width_count_;
-        overwrite_widths_ = other.overwrite_widths_;
-        overwrite_width_count_ = other.overwrite_width_count_;
-        table_layout_pending_ = trace_width_count_ > 0U || overwrite_width_count_ > 0U;
-        table_layout_copied_ = true;
+        copy_table_settings(other);
     }
-
     if (options.selection) {
-        selection_.clear();
-        for (std::uint64_t seq = other.source_->head(); seq < other.source_->tail(); ++seq) {
-            if (!other.is_selected(seq)) {
-                continue;
-            }
-            if (source_->find(seq).has_value()) {
-                selection_.set(slot_of(seq), true);
-            } else {
-                ++adjustments.selection_dropped;
-            }
-        }
+        copy_selection_from(other, adjustments);
     }
     if (options.bookmarks) {
-        bookmarks_.clear();
-        for (std::uint64_t seq = other.source_->head(); seq < other.source_->tail(); ++seq) {
-            if (!other.is_bookmarked(seq)) {
-                continue;
-            }
-            if (source_->find(seq).has_value()) {
-                bookmarks_.set(slot_of(seq), true);
-            } else {
-                ++adjustments.bookmarks_dropped;
-            }
-        }
+        copy_bookmarks_from(other, adjustments);
     }
-    if (options.t0 && other.has_t0()) {
-        const std::uint64_t seq = *other.t0_seq();
-        if (source_->find(seq).has_value()) {
-            t0_seq_ = seq;
-            t0_ns_ = other.t0_ns_;
-            t0_channel_ = other.t0_channel_;
-        } else {
-            clear_t0();
-            adjustments.t0_cleared = true;
-        }
+    if (options.t0) {
+        copy_t0_from(other, adjustments);
     }
     return adjustments;
 }

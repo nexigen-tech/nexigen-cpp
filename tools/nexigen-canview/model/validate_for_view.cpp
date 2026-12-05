@@ -6,39 +6,54 @@ namespace hwcan = nexigen::hw::can;
 
 namespace {
 
+bool check_classic_length(const hwcan::CanMessage& message, const char*& reason) noexcept {
+    if (message.dlc > 8U) {
+        reason = "classic length exceeds 8 bytes";
+        return false;
+    }
+    return true;
+}
+
+bool check_fd_length(const hwcan::CanMessage& message, const char*& reason) noexcept {
+    if (!is_legal_fd_length(message.dlc)) {
+        reason = "illegal CAN FD payload length";
+        return false;
+    }
+    return true;
+}
+
+bool check_remote_length(const hwcan::CanMessage& message, const char*& reason) noexcept {
+    if (message.dlc > 8U) {
+        reason = "remote requested length exceeds 8 bytes";
+        return false;
+    }
+    return true;
+}
+
+bool check_no_payload(const hwcan::CanMessage& message, const char*& reason) noexcept {
+    if (message.dlc != 0U) {
+        reason = "error/overload record carries a payload";
+        return false;
+    }
+    return true;
+}
+
+bool check_bus_idle(const hwcan::CanMessage& message, const char*& reason) noexcept {
+    if (message.dlc != 0U || message.can_id != 0U) {
+        reason = "bus-idle record carries an identifier or payload";
+        return false;
+    }
+    return true;
+}
+
 bool check_length(const hwcan::CanMessage& message, const char*& reason) noexcept {
     switch (message.kind) {
-        case hwcan::CanMessageKind::ClassicData:
-            if (message.dlc > 8U) {
-                reason = "classic length exceeds 8 bytes";
-                return false;
-            }
-            return true;
-        case hwcan::CanMessageKind::FdData:
-            if (!is_legal_fd_length(message.dlc)) {
-                reason = "illegal CAN FD payload length";
-                return false;
-            }
-            return true;
-        case hwcan::CanMessageKind::Remote:
-            if (message.dlc > 8U) {
-                reason = "remote requested length exceeds 8 bytes";
-                return false;
-            }
-            return true;
+        case hwcan::CanMessageKind::ClassicData: return check_classic_length(message, reason);
+        case hwcan::CanMessageKind::FdData:      return check_fd_length(message, reason);
+        case hwcan::CanMessageKind::Remote:      return check_remote_length(message, reason);
         case hwcan::CanMessageKind::Error:
-        case hwcan::CanMessageKind::Overload:
-            if (message.dlc != 0U) {
-                reason = "error/overload record carries a payload";
-                return false;
-            }
-            return true;
-        case hwcan::CanMessageKind::BusIdle:
-            if (message.dlc != 0U || message.can_id != 0U) {
-                reason = "bus-idle record carries an identifier or payload";
-                return false;
-            }
-            return true;
+        case hwcan::CanMessageKind::Overload:    return check_no_payload(message, reason);
+        case hwcan::CanMessageKind::BusIdle:     return check_bus_idle(message, reason);
     }
     reason = "unknown message kind";
     return false;

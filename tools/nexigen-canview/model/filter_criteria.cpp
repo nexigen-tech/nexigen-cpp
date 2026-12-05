@@ -147,28 +147,32 @@ bool FilterCriteria::is_error_like(const CanRecordView& record) noexcept {
            has_flag(record.meta, RecordFlags::InvalidStruct);
 }
 
+bool FilterCriteria::hex_text_matches(const CanRecordView& record) const noexcept {
+    if (record.message == nullptr || hex_length_ > record.message->dlc) {
+        return false;
+    }
+    for (std::size_t start = 0; start + hex_length_ <= record.message->dlc; ++start) {
+        bool equal = true;
+        for (std::size_t offset = 0; offset < hex_length_; ++offset) {
+            if (record.message->data[start + offset] != hex_[offset]) {
+                equal = false;
+                break;
+            }
+        }
+        if (equal) {
+            return true;
+        }
+    }
+    return false;
+}
+
 bool FilterCriteria::text_matches(const CanRecordView& record,
                                   const FilterLabels& labels) const noexcept {
     if (text.empty()) {
         return true;
     }
     if (hex_mode_) {
-        if (record.message == nullptr || hex_length_ > record.message->dlc) {
-            return false;
-        }
-        for (std::size_t start = 0; start + hex_length_ <= record.message->dlc; ++start) {
-            bool equal = true;
-            for (std::size_t offset = 0; offset < hex_length_; ++offset) {
-                if (record.message->data[start + offset] != hex_[offset]) {
-                    equal = false;
-                    break;
-                }
-            }
-            if (equal) {
-                return true;
-            }
-        }
-        return false;
+        return hex_text_matches(record);
     }
     if (record.message != nullptr && data_text_contains(*record.message, text)) {
         return true;

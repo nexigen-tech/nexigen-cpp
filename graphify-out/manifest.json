@@ -6516,9 +6516,9 @@
     "semantic_hash": ""
   },
   "openspec/specs/app/application/spec.md": {
-    "mtime": 1795958086.5438533,
-    "seen": 1795958151.677993,
-    "ast_hash": "a7bdbde72bf26efbd5627093138ad45c",
+    "mtime": 1796489982.9288168,
+    "seen": 1796494361.7269957,
+    "ast_hash": "78266c379e55d309a13a7b7510d746ac",
     "semantic_hash": ""
   },
   "openspec/specs/app/command-line/spec.md": {
@@ -6528,9 +6528,9 @@
     "semantic_hash": ""
   },
   "openspec/specs/app/settings/spec.md": {
-    "mtime": 1795987873.6493454,
-    "seen": 1795990651.3163042,
-    "ast_hash": "41fdb45bc239931ca9168514a43b4703",
+    "mtime": 1796489982.9305573,
+    "seen": 1796494361.7270439,
+    "ast_hash": "7d7234b41bb684aeaafac61fdb808460",
     "semantic_hash": ""
   },
   "openspec/specs/app/telemetry-layout/spec.md": {
@@ -13140,9 +13140,9 @@
     "semantic_hash": ""
   },
   "openspec/specs/app/runtime/spec.md": {
-    "mtime": 1796073946.093816,
-    "seen": 1796073992.5349557,
-    "ast_hash": "d41ee36082dfd542c9f93c6d32fe16f1",
+    "mtime": 1796489982.929999,
+    "seen": 1796494361.7270417,
+    "ast_hash": "e8c905f340cce2ec53dafd0e94801ea2",
     "semantic_hash": ""
   },
   "openspec/specs/examples/app-quickstart/spec.md": {
@@ -14418,33 +14418,33 @@
     "semantic_hash": ""
   },
   "tools/nexigen-canview/backend/anchor_estimator.cpp": {
-    "mtime": 1795548297.121698,
-    "seen": 1795548451.8953245,
-    "ast_hash": "38b57c44173079f646c0cd33f3d0c407",
+    "mtime": 1796494311.3888528,
+    "seen": 1796494361.6927922,
+    "ast_hash": "b4aff5844e9ba29c7452c8fcc5d2fd47",
     "semantic_hash": ""
   },
   "tools/nexigen-canview/backend/anchor_estimator.hpp": {
-    "mtime": 1795548297.1225433,
-    "seen": 1795548451.8953264,
-    "ast_hash": "ee1a4af9943d9b427bbdfd5203df9c4f",
+    "mtime": 1796494311.3950126,
+    "seen": 1796494361.6927938,
+    "ast_hash": "16d835663717da4809ef7210086e7de5",
     "semantic_hash": ""
   },
   "tools/nexigen-canview/backend/capture_thread.cpp": {
-    "mtime": 1795711491.8570118,
-    "seen": 1795711875.149088,
-    "ast_hash": "313da948e7cb12919b1646b6cb1215f5",
+    "mtime": 1796494240.8023865,
+    "seen": 1796494361.6927958,
+    "ast_hash": "520768397ba87f368252c151fd2d849a",
     "semantic_hash": ""
   },
   "tools/nexigen-canview/backend/capture_thread.hpp": {
-    "mtime": 1795633444.3692558,
-    "seen": 1795633478.5512643,
-    "ast_hash": "416d76239e6d3b19db7408a0cf4eae17",
+    "mtime": 1796494236.780394,
+    "seen": 1796494361.692798,
+    "ast_hash": "10fd0158cc90d1411f624b105a44edd4",
     "semantic_hash": ""
   },
   "tools/nexigen-canview/cli.cpp": {
-    "mtime": 1795639190.3309715,
-    "seen": 1795711875.1495671,
-    "ast_hash": "2005d32968eaaa7933ebc188fff8946e",
+    "mtime": 1796494311.419629,
+    "seen": 1796494361.6930242,
+    "ast_hash": "6c2d63314f2fcef1c81b2f05a01a2c28",
     "semantic_hash": ""
   },
   "tools/nexigen-canview/cli.hpp": {
@@ -14574,9 +14574,9 @@
     "semantic_hash": ""
   },
   "tools/nexigen-canview/model/validate_for_view.cpp": {
-    "mtime": 1795548028.4493148,
-    "seen": 1795548451.895359,
-    "ast_hash": "1eeb23381936f9914d1aa468975ef5a0",
+    "mtime": 1796494311.4509916,
+    "seen": 1796494361.694002,
+    "ast_hash": "58ae819ee69864f049540382270fab6d",
     "semantic_hash": ""
   },
   "tools/nexigen-canview/model/validate_for_view.hpp": {
@@ -14706,15 +14706,15 @@
     "semantic_hash": ""
   },
   "tools/nexigen-canview/model/can_view.cpp": {
-    "mtime": 1795672118.3929224,
-    "seen": 1795711875.1498654,
-    "ast_hash": "c9f46b03444c2fcae9c69f879beae4d8",
+    "mtime": 1796494311.4221485,
+    "seen": 1796494361.6933827,
+    "ast_hash": "48c8c6ff0e4f68cd394287ee5df0a2b0",
     "semantic_hash": ""
   },
   "tools/nexigen-canview/model/can_view.hpp": {
-    "mtime": 1795716483.3910794,
-    "seen": 1795716664.4515464,
-    "ast_hash": "b7ac5aefcbc5efea59d0706673c3b42c",
+    "mtime": 1796493091.9292371,
+    "seen": 1796494361.693384,
+    "ast_hash": "72413de366b34509d8bbd2b220273710",
     "semantic_hash": ""
   },
   "tools/nexigen-canview/model/can_view_model.cpp": {
@@ -14730,15 +14730,15 @@
     "semantic_hash": ""
   },
   "tools/nexigen-canview/model/filter_criteria.cpp": {
-    "mtime": 1795548863.7715683,
-    "seen": 1795549095.2266881,
-    "ast_hash": "89cf6a50e8206cdab32cfdbd18ecd543",
+    "mtime": 1796493163.424128,
+    "seen": 1796494361.693538,
+    "ast_hash": "b1fc68a7293ebe45eed866832d5e642e",
     "semantic_hash": ""
   },
   "tools/nexigen-canview/model/filter_criteria.hpp": {
-    "mtime": 1795548863.7665374,
-    "seen": 1795549095.2266896,
-    "ast_hash": "4e7bb3b2e21038d9f91f4c35ad73af0e",
+    "mtime": 1796493160.286133,
+    "seen": 1796494361.6935396,
+    "ast_hash": "c8bef06be80d257db926a1c48ca750bb",
     "semantic_hash": ""
   },
   "tools/nexigen-canview/model/find_state.cpp": {
@@ -14754,15 +14754,15 @@
     "semantic_hash": ""
   },
   "tools/nexigen-canview/model/overwrite_table.cpp": {
-    "mtime": 1795555291.233627,
-    "seen": 1795555963.7850485,
-    "ast_hash": "ad3cca9573b5ba71f2644f564047d0bd",
+    "mtime": 1796493228.0830297,
+    "seen": 1796494361.6936307,
+    "ast_hash": "1eba1e6466d632c950b755127c18b82d",
     "semantic_hash": ""
   },
   "tools/nexigen-canview/model/overwrite_table.hpp": {
-    "mtime": 1795555300.3217428,
-    "seen": 1795555963.78505,
-    "ast_hash": "0fad693717b5d5a0c5dc5fbd52b08987",
+    "mtime": 1796493223.196037,
+    "seen": 1796494361.6936324,
+    "ast_hash": "dd16f1e7eeaa1d1a9e0e4ec3db9d1889",
     "semantic_hash": ""
   },
   "tools/nexigen-canview/model/record_source.hpp": {
@@ -14796,9 +14796,9 @@
     "semantic_hash": ""
   },
   "tools/nexigen-canview/model/time_presenter.cpp": {
-    "mtime": 1795586278.2686725,
-    "seen": 1795586704.6845767,
-    "ast_hash": "7489d9718adacf2646744a56745ebbd8",
+    "mtime": 1796494311.4501693,
+    "seen": 1796494361.693968,
+    "ast_hash": "c01c3f4086b187658f1a6815d63d2a4a",
     "semantic_hash": ""
   },
   "tools/nexigen-canview/model/time_presenter.hpp": {
@@ -14832,39 +14832,39 @@
     "semantic_hash": ""
   },
   "tools/nexigen-canview/canopen/canopen_registry.cpp": {
-    "mtime": 1796233573.2921247,
-    "seen": 1796236075.2306616,
-    "ast_hash": "05f960c7e517b6e3133dd35fe003545e",
+    "mtime": 1796494162.5325336,
+    "seen": 1796494361.6928039,
+    "ast_hash": "9bb6fdc6d232af796d07a985885058c0",
     "semantic_hash": ""
   },
   "tools/nexigen-canview/canopen/canopen_registry.hpp": {
-    "mtime": 1796233468.3094046,
-    "seen": 1796236075.230679,
-    "ast_hash": "d31d3c50ead47d32720f1b7b6a1ae4e5",
+    "mtime": 1796494158.522541,
+    "seen": 1796494361.6928062,
+    "ast_hash": "fa9a5dbbc1db328e9a071a9e50ee45e8",
     "semantic_hash": ""
   },
   "tools/nexigen-canview/canopen/canopen_reindex.cpp": {
-    "mtime": 1795549433.8961153,
-    "seen": 1795549604.1778994,
-    "ast_hash": "d23c77b8b3f86e29dc0bd105db8c97df",
+    "mtime": 1796493802.7891538,
+    "seen": 1796494361.6928082,
+    "ast_hash": "3a8aaa6430eeb40ee15aeb532a8efb04",
     "semantic_hash": ""
   },
   "tools/nexigen-canview/canopen/canopen_reindex.hpp": {
-    "mtime": 1796233480.6963716,
-    "seen": 1796236075.2306967,
-    "ast_hash": "429b41a3bf6a2ee7050a9641bd08f676",
+    "mtime": 1796493799.3961592,
+    "seen": 1796494361.6928103,
+    "ast_hash": "92bdc82cf5edccf06ada1daaec5ab4a4",
     "semantic_hash": ""
   },
   "tools/nexigen-canview/canopen/eds_library.cpp": {
-    "mtime": 1796233573.2891247,
-    "seen": 1796236075.2307162,
-    "ast_hash": "4c55ef8c5a79fb1f55353f72d3c71e03",
+    "mtime": 1796494149.4325583,
+    "seen": 1796494361.6928835,
+    "ast_hash": "302d03f322358686c29de1b10978f2e6",
     "semantic_hash": ""
   },
   "tools/nexigen-canview/canopen/eds_library.hpp": {
-    "mtime": 1796233480.6963716,
-    "seen": 1796236075.2307174,
-    "ast_hash": "28de2e6cd5a80423fb73560d058f5b5b",
+    "mtime": 1796494145.302566,
+    "seen": 1796494361.692885,
+    "ast_hash": "fb850a288ac6a16c8067220644dc7464",
     "semantic_hash": ""
   },
   "tools/nexigen-canview/tests/canopen_test.cpp": {
@@ -14874,15 +14874,15 @@
     "semantic_hash": ""
   },
   "tools/nexigen-canview/canopen/canopen_decoder.cpp": {
-    "mtime": 1796236698.0960517,
-    "seen": 1796237588.801979,
-    "ast_hash": "a7f64aa325de90227f015984e34ada03",
+    "mtime": 1796494311.4053566,
+    "seen": 1796494361.6928003,
+    "ast_hash": "1551b87ca0723ee5a71df2509d53c02c",
     "semantic_hash": ""
   },
   "tools/nexigen-canview/canopen/canopen_decoder.hpp": {
-    "mtime": 1796236698.0880518,
-    "seen": 1796237588.8019817,
-    "ast_hash": "dc19492c7e342551a7626289eaac4c22",
+    "mtime": 1796494311.4065154,
+    "seen": 1796494361.6928017,
+    "ast_hash": "32eed4b61222d7fbd3ce5addd596d5c3",
     "semantic_hash": ""
   },
   "tools/nexigen-canview/canopen/co_decoded.cpp": {
@@ -14934,9 +14934,9 @@
     "semantic_hash": ""
   },
   "tools/nexigen-canview/canopen/pdo_decoder.cpp": {
-    "mtime": 1796233573.2891247,
-    "seen": 1796236075.2307227,
-    "ast_hash": "de1911e5a70c01cc22496d00f6773dec",
+    "mtime": 1796493834.1531062,
+    "seen": 1796494361.6929529,
+    "ast_hash": "e959c0fe02df9481de4038d4cb5475b6",
     "semantic_hash": ""
   },
   "tools/nexigen-canview/canopen/pdo_decoder.hpp": {
@@ -14946,9 +14946,9 @@
     "semantic_hash": ""
   },
   "tools/nexigen-canview/canopen/sdo_decoder.cpp": {
-    "mtime": 1796233904.4362419,
-    "seen": 1796236075.2307272,
-    "ast_hash": "a8b29e9e069d17920fd3c6412d87ca54",
+    "mtime": 1796494311.4155695,
+    "seen": 1796494361.693004,
+    "ast_hash": "783ce28906de827e8dd0825a306a82a4",
     "semantic_hash": ""
   },
   "tools/nexigen-canview/canopen/sdo_decoder.hpp": {
@@ -14994,9 +14994,9 @@
     "semantic_hash": ""
   },
   "tools/nexigen-canview/model/canview_config.cpp": {
-    "mtime": 1795584033.018984,
-    "seen": 1795584622.6773195,
-    "ast_hash": "1f8498ea8a4b433445c1ccb278e6af87",
+    "mtime": 1796494217.4774303,
+    "seen": 1796494361.6934183,
+    "ast_hash": "5d8cdcc5581a947b41678e3c955d1400",
     "semantic_hash": ""
   },
   "tools/nexigen-canview/model/canview_config.hpp": {
@@ -15018,15 +15018,15 @@
     "semantic_hash": ""
   },
   "tools/nexigen-canview/model/heatmap.cpp": {
-    "mtime": 1795559811.747349,
-    "seen": 1795560111.0394573,
-    "ast_hash": "b817d1356b5954bc67531463a761fa2a",
+    "mtime": 1796494311.4337075,
+    "seen": 1796494361.6935933,
+    "ast_hash": "5fd3de9ec92a9883989711f69b9b1a6e",
     "semantic_hash": ""
   },
   "tools/nexigen-canview/model/heatmap.hpp": {
-    "mtime": 1795559817.3977563,
-    "seen": 1795560111.0394595,
-    "ast_hash": "cc92759c838fffb5bbc3bb1e5dc22f15",
+    "mtime": 1796494110.4066315,
+    "seen": 1796494361.6935947,
+    "ast_hash": "2e150c82af66316bfd9b754dcfef6c72",
     "semantic_hash": ""
   },
   "tools/nexigen-canview/model/session_export.cpp": {
@@ -15042,9 +15042,9 @@
     "semantic_hash": ""
   },
   "tools/nexigen-canview/model/session_import.cpp": {
-    "mtime": 1795584318.0992568,
-    "seen": 1795584622.6777508,
-    "ast_hash": "806d4abec8843eef0f567428e51f83a1",
+    "mtime": 1796493178.3801055,
+    "seen": 1796494361.6937854,
+    "ast_hash": "1e3699f6d20394b6b97a03205cb5a8da",
     "semantic_hash": ""
   },
   "tools/nexigen-canview/model/session_import.hpp": {
@@ -15054,9 +15054,9 @@
     "semantic_hash": ""
   },
   "tools/nexigen-canview/model/session_record.cpp": {
-    "mtime": 1795639534.1421733,
-    "seen": 1795711875.1503778,
-    "ast_hash": "47982f251042fc781cca20ac82b41c4b",
+    "mtime": 1796494311.448297,
+    "seen": 1796494361.6938038,
+    "ast_hash": "dbabcb13ed13bd4345a43c46afbd6f35",
     "semantic_hash": ""
   },
   "tools/nexigen-canview/model/session_record.hpp": {
@@ -15120,9 +15120,9 @@
     "semantic_hash": ""
   },
   "tools/nexigen-canview/ui/canview_window.cpp": {
-    "mtime": 1796235326.3746107,
-    "seen": 1796236075.2319849,
-    "ast_hash": "6e4a98dcef723407d390dde3adbb7163",
+    "mtime": 1796494311.484611,
+    "seen": 1796494361.6944559,
+    "ast_hash": "e5f9f6e64f6061436191fdad3487e4f8",
     "semantic_hash": ""
   },
   "tools/nexigen-canview/ui/canview_window.hpp": {
@@ -15174,15 +15174,15 @@
     "semantic_hash": ""
   },
   "tools/nexigen-canview/model/resource_guard.cpp": {
-    "mtime": 1795555329.2380486,
-    "seen": 1795555963.7850835,
-    "ast_hash": "b21278c614c9ab601f659aa36d745264",
+    "mtime": 1796493145.5451555,
+    "seen": 1796494361.6936834,
+    "ast_hash": "a6990cb8fcb7e295872d4b7c3a714710",
     "semantic_hash": ""
   },
   "tools/nexigen-canview/model/resource_guard.hpp": {
-    "mtime": 1795555329.2379806,
-    "seen": 1795555963.7850845,
-    "ast_hash": "2e8624f87f21835debdfa411255de07e",
+    "mtime": 1796493141.6871612,
+    "seen": 1796494361.6936855,
+    "ast_hash": "4a07b27d193e06080c28e44db0648bfb",
     "semantic_hash": ""
   },
   "tools/nexigen-canview/model/resource_mode.hpp": {
@@ -18348,8 +18348,8 @@
     "semantic_hash": ""
   },
   "include/nexigen/app/application.hpp": {
-    "mtime": 1796489129.337552,
-    "seen": 1796489580.3275628,
+    "mtime": 1796491090.180361,
+    "seen": 1796494361.6721995,
     "ast_hash": "1c7dd813bc9e7e163a12852b9a2a8555",
     "semantic_hash": ""
   },
@@ -18387,12 +18387,6 @@
     "mtime": 1796417939.2555518,
     "seen": 1796488496.941556,
     "ast_hash": "b62876340d0af03cad0647541030e329",
-    "semantic_hash": ""
-  },
-  "openspec/changes/add-supervised-application-runtime/.openspec.yaml": {
-    "mtime": 1796483639.9175656,
-    "seen": 1796488496.941977,
-    "ast_hash": "49ad51c3af418886b29339fd7ce960a5",
     "semantic_hash": ""
   },
   "openspec/changes/archive/2026-12-04-fix-tracing-p2-audit-findings/.openspec.yaml": {
@@ -18471,48 +18465,6 @@
     "mtime": 1796484806.3417635,
     "seen": 1796488496.9491823,
     "ast_hash": "3e46d370c90f6ca2b426fd506b23215c",
-    "semantic_hash": ""
-  },
-  "openspec/changes/add-supervised-application-runtime/design.md": {
-    "mtime": 1796489158.0948608,
-    "seen": 1796489580.353438,
-    "ast_hash": "85ad5b92c29a1f43a65c6c514630ff09",
-    "semantic_hash": ""
-  },
-  "openspec/changes/add-supervised-application-runtime/proposal.md": {
-    "mtime": 1796483889.6008124,
-    "seen": 1796488496.9574997,
-    "ast_hash": "ae5fccbb9e558c0fc71d10823b21469e",
-    "semantic_hash": ""
-  },
-  "openspec/changes/add-supervised-application-runtime/specs/app/application/spec.md": {
-    "mtime": 1796484464.7520592,
-    "seen": 1796488496.9575007,
-    "ast_hash": "ac25a9c192142d9c423c5ec137f11308",
-    "semantic_hash": ""
-  },
-  "openspec/changes/add-supervised-application-runtime/specs/app/runtime/spec.md": {
-    "mtime": 1796484456.1800854,
-    "seen": 1796488496.9575016,
-    "ast_hash": "a0c630cb42c5161b8282ea46e023f4d3",
-    "semantic_hash": ""
-  },
-  "openspec/changes/add-supervised-application-runtime/specs/app/settings/spec.md": {
-    "mtime": 1796484449.029107,
-    "seen": 1796488496.9575026,
-    "ast_hash": "685b790f485c2d11c9471ea1cc6157c6",
-    "semantic_hash": ""
-  },
-  "openspec/changes/add-supervised-application-runtime/specs/app/supervision/spec.md": {
-    "mtime": 1796489542.0568953,
-    "seen": 1796489580.353529,
-    "ast_hash": "aaa9e4ed6652d0b36b1fbf9f58ab9335",
-    "semantic_hash": ""
-  },
-  "openspec/changes/add-supervised-application-runtime/tasks.md": {
-    "mtime": 1796486541.8547077,
-    "seen": 1796488496.9575045,
-    "ast_hash": "908766c3f3c8249fb3c27fcd49c90352",
     "semantic_hash": ""
   },
   "openspec/changes/archive/2026-12-04-fix-tracing-p2-audit-findings/README.md": {
@@ -18753,6 +18705,120 @@
     "mtime": 1796489229.9528337,
     "seen": 1796489580.3275657,
     "ast_hash": "7b7296965a1b4578d50f27675bd2a2ab",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-05-add-supervised-application-runtime/.openspec.yaml": {
+    "mtime": 1796483639.9175656,
+    "seen": 1796494361.6869838,
+    "ast_hash": "49ad51c3af418886b29339fd7ce960a5",
+    "semantic_hash": ""
+  },
+  "openspec/changes/decompose-canview-ccn/.openspec.yaml": {
+    "mtime": 1796492559.418039,
+    "seen": 1796494361.6871192,
+    "ast_hash": "55b61bbe7eb67970f23050bb3cebcb7b",
+    "semantic_hash": ""
+  },
+  "docs/application-implementation-fragments.md": {
+    "mtime": 1796491096.0045938,
+    "seen": 1796494361.6975508,
+    "ast_hash": "c27fcc369d24c38ca5c3241dea3f1fde",
+    "semantic_hash": ""
+  },
+  "docs/application-rus.md": {
+    "mtime": 1796491154.3773122,
+    "seen": 1796494361.6975527,
+    "ast_hash": "0c116356631a7593c487708e6941466a",
+    "semantic_hash": ""
+  },
+  "docs/application.md": {
+    "mtime": 1796491128.5095305,
+    "seen": 1796494361.697554,
+    "ast_hash": "8a23182eabdb80fa17b39471cb1d1811",
+    "semantic_hash": ""
+  },
+  "docs/telemetry-core-implementation-fragments.md": {
+    "mtime": 1796490669.5175004,
+    "seen": 1796494361.6982849,
+    "ast_hash": "b65f7a663f2fc784dd6645361edcac0b",
+    "semantic_hash": ""
+  },
+  "docs/telemetry-core-rus.md": {
+    "mtime": 1796490740.0118978,
+    "seen": 1796494361.6982863,
+    "ast_hash": "cda316a5879f50d177e7fe5c09b3fb72",
+    "semantic_hash": ""
+  },
+  "docs/telemetry-core.md": {
+    "mtime": 1796490705.1824176,
+    "seen": 1796494361.6982872,
+    "ast_hash": "4c33e2e36feee3b86681f326b4bcc41d",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-05-add-supervised-application-runtime/design.md": {
+    "mtime": 1796489158.0948608,
+    "seen": 1796494361.7264473,
+    "ast_hash": "85ad5b92c29a1f43a65c6c514630ff09",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-05-add-supervised-application-runtime/proposal.md": {
+    "mtime": 1796483889.6008124,
+    "seen": 1796494361.7264495,
+    "ast_hash": "ae5fccbb9e558c0fc71d10823b21469e",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-05-add-supervised-application-runtime/specs/app/application/spec.md": {
+    "mtime": 1796484464.7520592,
+    "seen": 1796494361.7264502,
+    "ast_hash": "ac25a9c192142d9c423c5ec137f11308",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-05-add-supervised-application-runtime/specs/app/runtime/spec.md": {
+    "mtime": 1796484456.1800854,
+    "seen": 1796494361.7264512,
+    "ast_hash": "a0c630cb42c5161b8282ea46e023f4d3",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-05-add-supervised-application-runtime/specs/app/settings/spec.md": {
+    "mtime": 1796484449.029107,
+    "seen": 1796494361.7264528,
+    "ast_hash": "685b790f485c2d11c9471ea1cc6157c6",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-05-add-supervised-application-runtime/specs/app/supervision/spec.md": {
+    "mtime": 1796489542.0568953,
+    "seen": 1796494361.7264538,
+    "ast_hash": "aaa9e4ed6652d0b36b1fbf9f58ab9335",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-05-add-supervised-application-runtime/tasks.md": {
+    "mtime": 1796486541.8547077,
+    "seen": 1796494361.7264547,
+    "ast_hash": "908766c3f3c8249fb3c27fcd49c90352",
+    "semantic_hash": ""
+  },
+  "openspec/changes/decompose-canview-ccn/design.md": {
+    "mtime": 1796494285.9933016,
+    "seen": 1796494361.7269921,
+    "ast_hash": "2c315cadbdd2087e0304668a537a5da3",
+    "semantic_hash": ""
+  },
+  "openspec/changes/decompose-canview-ccn/proposal.md": {
+    "mtime": 1796493757.1242235,
+    "seen": 1796494361.726993,
+    "ast_hash": "102b36bc4f2c92115d3c732cc79861ac",
+    "semantic_hash": ""
+  },
+  "openspec/changes/decompose-canview-ccn/tasks.md": {
+    "mtime": 1796494323.3312316,
+    "seen": 1796494361.7269943,
+    "ast_hash": "6f0d42cd76215084220903f618855ea8",
+    "semantic_hash": ""
+  },
+  "openspec/specs/app/supervision/spec.md": {
+    "mtime": 1796489982.9309034,
+    "seen": 1796494361.727045,
+    "ast_hash": "a82ec04d36324c6a4af9404fb824d7c0",
     "semantic_hash": ""
   }
 }

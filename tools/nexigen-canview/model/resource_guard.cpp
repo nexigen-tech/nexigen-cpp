@@ -56,29 +56,39 @@ void ResourceGuard::evaluate() noexcept {
     const bool cpu_entry = above_windows_ >= config_.entry_windows;
     const bool storm_entry =
         last_rate_ > config_.storm_rate || rate_ewma_ > static_cast<double>(config_.storm_rate);
+    if (mode_ == ResourceMode::Normal) {
+        enter_eco_if_needed(cpu_entry, storm_entry);
+        return;
+    }
+    update_eco_state(cpu_entry, storm_entry);
+}
+
+void ResourceGuard::enter_eco_if_needed(bool cpu_entry, bool storm_entry) noexcept {
+    if (cpu_entry && storm_entry) {
+        mode_ = ResourceMode::Eco;
+        trigger_ = EcoTrigger::Both;
+    } else if (cpu_entry) {
+        mode_ = ResourceMode::Eco;
+        trigger_ = EcoTrigger::Cpu;
+    } else if (storm_entry) {
+        mode_ = ResourceMode::Eco;
+        trigger_ = EcoTrigger::Storm;
+    }
+}
+
+void ResourceGuard::update_eco_state(bool cpu_entry, bool storm_entry) noexcept {
     const bool cpu_exit =
         last_cpu_percent_ < static_cast<double>(config_.cpu_limit_percent) * config_.exit_ratio;
     const bool storm_exit =
         rate_ewma_ < static_cast<double>(config_.storm_rate) * config_.exit_ratio;
-    if (mode_ == ResourceMode::Normal) {
-        if (cpu_entry && storm_entry) {
-            mode_ = ResourceMode::Eco;
-            trigger_ = EcoTrigger::Both;
-        } else if (cpu_entry) {
-            mode_ = ResourceMode::Eco;
-            trigger_ = EcoTrigger::Cpu;
-        } else if (storm_entry) {
-            mode_ = ResourceMode::Eco;
-            trigger_ = EcoTrigger::Storm;
-        }
-        return;
-    }
     if (below_windows_ >= config_.exit_windows && storm_exit) {
         mode_ = ResourceMode::Normal;
         trigger_ = EcoTrigger::None;
         above_windows_ = 0;
         below_windows_ = 0;
-    } else if (storm_entry && cpu_entry) {
+        return;
+    }
+    if (storm_entry && cpu_entry) {
         trigger_ = EcoTrigger::Both;
     } else if (storm_entry) {
         trigger_ = EcoTrigger::Storm;

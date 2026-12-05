@@ -25,6 +25,27 @@ void CanOpenReindexer::begin(const CanRecordRing& ring, const CobIdRouter& route
     active_ = target_ > scan_;
 }
 
+void CanOpenReindexer::reindex_seq(CanRecordRing& ring, std::uint64_t seq) noexcept {
+    const auto record = ring.find(seq);
+    if (!record.has_value() || record->message == nullptr || !record->is_frame()) {
+        return;
+    }
+    const auto route = router_->lookup(record->message->channel_id, record->message->can_id,
+                                       record->message->extended);
+    const std::uint16_t slot = route.has_value() ? route->slot : CanRecordView::no_node;
+    if (record->co_node_index == slot) {
+        return;
+    }
+    if (!ring.set_co_node_index(seq, slot)) {
+        return;
+    }
+    if (slot == CanRecordView::no_node) {
+        ++cleared_;
+        return;
+    }
+    ++assigned_;
+}
+
 ReindexProgress CanOpenReindexer::step(CanRecordRing& ring, std::size_t max_records) noexcept {
     if (!active_ || router_ == nullptr) {
         return progress();
@@ -39,25 +60,8 @@ ReindexProgress CanOpenReindexer::step(CanRecordRing& ring, std::size_t max_reco
                 break;
             }
         }
-        const std::uint64_t seq = scan_++;
+        reindex_seq(ring, scan_++);
         ++examined;
-        const auto record = ring.find(seq);
-        if (!record.has_value() || record->message == nullptr || !record->is_frame()) {
-            continue;
-        }
-        const auto route = router_->lookup(record->message->channel_id, record->message->can_id,
-                                           record->message->extended);
-        const std::uint16_t slot = route.has_value() ? route->slot : CanRecordView::no_node;
-        if (record->co_node_index == slot) {
-            continue;
-        }
-        if (ring.set_co_node_index(seq, slot)) {
-            if (slot == CanRecordView::no_node) {
-                ++cleared_;
-            } else {
-                ++assigned_;
-            }
-        }
     }
     return progress();
 }

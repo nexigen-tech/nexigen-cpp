@@ -133,6 +133,9 @@ private:
     /// @return Registry slot or `capacity`.
     [[nodiscard]] std::uint16_t slot_for(std::uint16_t channel_id,
                                          std::uint8_t node_id) const noexcept;
+    /// @brief Find the first empty slot.
+    /// @return Free slot or `capacity`.
+    [[nodiscard]] std::uint16_t free_slot() const noexcept;
 
     std::array<std::optional<NodeBinding>, capacity> slots_{}; ///< Binding storage.
     std::size_t size_{0};                                      ///< Binding count.

@@ -103,13 +103,7 @@ nexigen::core::Status save_config(const std::string& path, const CanViewConfig& 
     return {};
 }
 
-void apply_cli_overrides(CanViewConfig& config, const CliOptions& options) noexcept {
-    if (!options.channels.empty()) {
-        config.channels = options.channels;
-    }
-    for (const auto& binding : options.eds) {
-        config.eds.push_back(binding);
-    }
+void apply_size_overrides(CanViewConfig& config, const CliOptions& options) noexcept {
     if (options.views_given) {
         config.view_count = options.view_count;
     }
@@ -119,6 +113,9 @@ void apply_cli_overrides(CanViewConfig& config, const CliOptions& options) noexc
     if (options.shared_given) {
         config.shared_timebase = options.shared_timebase;
     }
+}
+
+void apply_display_overrides(CanViewConfig& config, const CliOptions& options) noexcept {
     if (options.columns_given) {
         config.defaults.time_columns = options.time_columns;
     }
@@ -128,6 +125,9 @@ void apply_cli_overrides(CanViewConfig& config, const CliOptions& options) noexc
     if (options.delta_given) {
         config.defaults.delta_mode = options.delta_mode;
     }
+}
+
+void apply_filter_overrides(CanViewConfig& config, const CliOptions& options) noexcept {
     config.filter.errors_only = options.errors_only;
     config.filter.show_bus_idle = options.show_bus_idle;
     if (!options.filter_text.empty()) {
@@ -138,6 +138,18 @@ void apply_cli_overrides(CanViewConfig& config, const CliOptions& options) noexc
         config.filter.id_mask = options.filter_mask;
         config.filter.id_filter_active = true;
     }
+}
+
+void apply_cli_overrides(CanViewConfig& config, const CliOptions& options) noexcept {
+    if (!options.channels.empty()) {
+        config.channels = options.channels;
+    }
+    for (const auto& binding : options.eds) {
+        config.eds.push_back(binding);
+    }
+    apply_size_overrides(config, options);
+    apply_display_overrides(config, options);
+    apply_filter_overrides(config, options);
 }
 
 void to_json(nlohmann::json& j, const CanViewConfig& config) {
@@ -171,6 +183,51 @@ void to_json(nlohmann::json& j, const CanViewConfig& config) {
                        {"views", config.views}};
 }
 
+void read_channels(const nlohmann::json& j, CanViewConfig& config) {
+    const auto it = j.find("channels");
+    if (it == j.end() || !it->is_array()) {
+        return;
+    }
+    config.channels.clear();
+    for (const auto& entry : *it) {
+        CanViewChannel channel{};
+        from_json(entry, channel);
+        config.channels.push_back(std::move(channel));
+    }
+}
+
+void read_eds_bindings(const nlohmann::json& j, CanViewConfig& config) {
+    const auto it = j.find("eds");
+    if (it == j.end() || !it->is_array()) {
+        return;
+    }
+    config.eds.clear();
+    for (const auto& entry : *it) {
+        SessionEdsBinding binding{};
+        static_cast<void>(core::detail::read_unsigned(entry, "channel_id", binding.channel_id));
+        static_cast<void>(core::detail::read_unsigned(entry, "node_id", binding.node_id));
+        static_cast<void>(core::detail::read_string(entry, "alias", binding.alias));
+        static_cast<void>(core::detail::read_string(entry, "path", binding.path));
+        static_cast<void>(core::detail::read_unsigned(entry, "hash", binding.hash));
+        static_cast<void>(core::detail::read_unsigned(entry, "colour", binding.colour));
+        config.eds.push_back(std::move(binding));
+    }
+}
+
+void read_defaults(const nlohmann::json& j, CanViewConfig& config) {
+    const auto it = j.find("defaults");
+    if (it == j.end() || !it->is_object()) {
+        return;
+    }
+    core::mandate::read_enum(*it, "table_mode", config.defaults.table_mode);
+    core::mandate::read_enum(*it, "timestamp_mode", config.defaults.timestamp_mode);
+    core::mandate::read_enum(*it, "delta_mode", config.defaults.delta_mode);
+    core::mandate::read_enum(*it, "time_columns", config.defaults.time_columns);
+    static_cast<void>(core::detail::read_bool(*it, "auto_scroll", config.defaults.auto_scroll));
+    static_cast<void>(core::detail::read_signed(*it, "anomaly_threshold_ns",
+                                                config.defaults.anomaly_threshold_ns));
+}
+
 void from_json(const nlohmann::json& j, CanViewConfig& config) noexcept {
     if (!j.is_object()) {
         return;
@@ -179,36 +236,9 @@ void from_json(const nlohmann::json& j, CanViewConfig& config) noexcept {
     static_cast<void>(core::detail::read_unsigned(j, "memory_mb", config.memory_mb));
     static_cast<void>(core::detail::read_unsigned(j, "view_count", config.view_count));
     static_cast<void>(core::detail::read_bool(j, "shared_timebase", config.shared_timebase));
-    if (const auto it = j.find("channels"); it != j.end() && it->is_array()) {
-        config.channels.clear();
-        for (const auto& entry : *it) {
-            CanViewChannel channel{};
-            from_json(entry, channel);
-            config.channels.push_back(std::move(channel));
-        }
-    }
-    if (const auto it = j.find("eds"); it != j.end() && it->is_array()) {
-        config.eds.clear();
-        for (const auto& entry : *it) {
-            SessionEdsBinding binding{};
-            static_cast<void>(core::detail::read_unsigned(entry, "channel_id", binding.channel_id));
-            static_cast<void>(core::detail::read_unsigned(entry, "node_id", binding.node_id));
-            static_cast<void>(core::detail::read_string(entry, "alias", binding.alias));
-            static_cast<void>(core::detail::read_string(entry, "path", binding.path));
-            static_cast<void>(core::detail::read_unsigned(entry, "hash", binding.hash));
-            static_cast<void>(core::detail::read_unsigned(entry, "colour", binding.colour));
-            config.eds.push_back(std::move(binding));
-        }
-    }
-    if (const auto it = j.find("defaults"); it != j.end() && it->is_object()) {
-        core::mandate::read_enum(*it, "table_mode", config.defaults.table_mode);
-        core::mandate::read_enum(*it, "timestamp_mode", config.defaults.timestamp_mode);
-        core::mandate::read_enum(*it, "delta_mode", config.defaults.delta_mode);
-        core::mandate::read_enum(*it, "time_columns", config.defaults.time_columns);
-        static_cast<void>(core::detail::read_bool(*it, "auto_scroll", config.defaults.auto_scroll));
-        static_cast<void>(core::detail::read_signed(*it, "anomaly_threshold_ns",
-                                                    config.defaults.anomaly_threshold_ns));
-    }
+    read_channels(j, config);
+    read_eds_bindings(j, config);
+    read_defaults(j, config);
     if (const auto it = j.find("filter"); it != j.end()) {
         from_json(*it, config.filter);
     }

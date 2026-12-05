@@ -409,6 +409,11 @@ public:
     [[nodiscard]] std::string to_string() const;
 
 private:
+    void copy_table_settings(const CanView& other) noexcept;
+    void copy_selection_from(const CanView& other, CloneAdjustments& adjustments) noexcept;
+    void copy_bookmarks_from(const CanView& other, CloneAdjustments& adjustments) noexcept;
+    void copy_t0_from(const CanView& other, CloneAdjustments& adjustments) noexcept;
+
     [[nodiscard]] std::size_t slot_of(std::uint64_t seq) const noexcept { return seq & slot_mask_; }
 
     std::uint32_t id_{0};                      ///< Stable identity.

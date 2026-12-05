@@ -24,6 +24,48 @@ CoDecodeStatus map_status(canopen::PdoDecodeStatus status) noexcept {
     }
 }
 
+void format_unknown_signal(const canopen::PdoSignal& source, CoSignal& signal) {
+    signal.name = nullptr;
+    signal.kind = EdsDataKind::Unknown;
+    std::snprintf(signal.text.data(), signal.text.size(), "0x%04x:%u", source.index,
+                  source.subindex);
+    std::snprintf(signal.name_storage.data(), signal.name_storage.size(), "0x%04x:%u (unknown)",
+                  source.index, source.subindex);
+    signal.name = signal.name_storage.data();
+}
+
+void format_signal_text(const canopen::PdoSignal& source, const EdsDataTypeInfo& type,
+                        CoSignal& signal) {
+    if (type.kind == EdsDataKind::Real) {
+        std::snprintf(signal.text.data(), signal.text.size(), "%g", signal.real);
+        return;
+    }
+    if (type.kind == EdsDataKind::String) {
+        std::size_t written = 0U;
+        for (std::size_t byte = 0U; byte < source.byte_count && written + 1U < signal.text.size();
+             ++byte) {
+            const auto value = source.bytes[byte];
+            if (value >= 0x20U && value <= 0x7EU) {
+                signal.text[written++] = static_cast<char>(value);
+            }
+        }
+        signal.text[written] = '\0';
+        return;
+    }
+    if (type.signed_value) {
+        std::snprintf(signal.text.data(), signal.text.size(), "%lld",
+                      static_cast<long long>(signal.signed_value));
+        return;
+    }
+    if (type.kind == EdsDataKind::Boolean) {
+        std::snprintf(signal.text.data(), signal.text.size(), "%s",
+                      signal.raw != 0U ? "true" : "false");
+        return;
+    }
+    std::snprintf(signal.text.data(), signal.text.size(), "%llu",
+                  static_cast<unsigned long long>(signal.raw));
+}
+
 CoSignal convert_signal(const canopen::PdoSignal& source, const EdsDictionary* dictionary) {
     CoSignal signal{};
     signal.bits = source.bits;
@@ -36,41 +78,14 @@ CoSignal convert_signal(const canopen::PdoSignal& source, const EdsDictionary* d
     const EdsObject* object =
         dictionary != nullptr ? dictionary->find(source.index, source.subindex) : nullptr;
     if (source.unknown_object || object == nullptr) {
-        signal.name = nullptr;
-        signal.kind = EdsDataKind::Unknown;
-        std::snprintf(signal.text.data(), signal.text.size(), "0x%04x:%u", source.index,
-                      source.subindex);
-        std::snprintf(signal.name_storage.data(), signal.name_storage.size(), "0x%04x:%u (unknown)",
-                      source.index, source.subindex);
-        signal.name = signal.name_storage.data();
+        format_unknown_signal(source, signal);
         return signal;
     }
 
     signal.name = object->name.c_str();
     const EdsDataTypeInfo& type = eds_data_type(object->data_type);
     signal.kind = type.kind;
-    if (type.kind == EdsDataKind::Real) {
-        std::snprintf(signal.text.data(), signal.text.size(), "%g", signal.real);
-    } else if (type.kind == EdsDataKind::String) {
-        std::size_t written = 0U;
-        for (std::size_t byte = 0U; byte < source.byte_count && written + 1U < signal.text.size();
-             ++byte) {
-            const auto value = source.bytes[byte];
-            if (value >= 0x20U && value <= 0x7EU) {
-                signal.text[written++] = static_cast<char>(value);
-            }
-        }
-        signal.text[written] = '\0';
-    } else if (type.signed_value) {
-        std::snprintf(signal.text.data(), signal.text.size(), "%lld",
-                      static_cast<long long>(signal.signed_value));
-    } else if (type.kind == EdsDataKind::Boolean) {
-        std::snprintf(signal.text.data(), signal.text.size(), "%s",
-                      signal.raw != 0U ? "true" : "false");
-    } else {
-        std::snprintf(signal.text.data(), signal.text.size(), "%llu",
-                      static_cast<unsigned long long>(signal.raw));
-    }
+    format_signal_text(source, type, signal);
     return signal;
 }
 } // namespace

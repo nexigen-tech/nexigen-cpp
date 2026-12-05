@@ -182,6 +182,42 @@ bool process_document(ImportResult& result, const nlohmann::json& object, bool& 
     return true;
 }
 
+/// @brief Classify one line and feed a well-formed document to `process_document`.
+/// @return `false` when parsing must stop (cancelled, CSV, record cap).
+bool process_line(std::string_view raw, bool last_line_incomplete, ImportResult& result,
+                  std::size_t max_line, std::size_t max_records, bool& header_seen,
+                  std::optional<std::uint64_t>& first_boot, std::uint64_t& local_seq,
+                  bool& first_json, const std::atomic<bool>* cancelled) {
+    if (cancelled != nullptr && cancelled->load(std::memory_order_relaxed)) {
+        result.cancelled = true;
+        return false;
+    }
+    if (looks_like_csv(raw)) {
+        result.unsupported_format = true;
+        ++result.malformed;
+        return false;
+    }
+    if (raw.size() > max_line) {
+        ++result.malformed;
+        return true;
+    }
+    if (!nlohmann::json::accept(raw)) {
+        if (last_line_incomplete) {
+            result.partial_tail = true;
+        } else {
+            ++result.malformed;
+        }
+        return true;
+    }
+    const nlohmann::json object = nlohmann::json::parse(raw);
+    if (!object.is_object()) {
+        ++result.malformed;
+        return true;
+    }
+    return process_document(result, object, header_seen, first_boot, local_seq, max_records,
+                            first_json);
+}
+
 } // namespace
 
 const SessionStatusRecord* SessionImporter::status_for(const ImportResult& result,
@@ -217,34 +253,8 @@ ImportResult SessionImporter::parse(std::string_view content, std::size_t max_li
         if (raw.empty()) {
             continue;
         }
-        if (cancelled != nullptr && cancelled->load(std::memory_order_relaxed)) {
-            result.cancelled = true;
-            break;
-        }
-        if (looks_like_csv(raw)) {
-            result.unsupported_format = true;
-            ++result.malformed;
-            break;
-        }
-        if (raw.size() > max_line) {
-            ++result.malformed;
-            continue;
-        }
-        if (!nlohmann::json::accept(raw)) {
-            if (last_line_incomplete) {
-                result.partial_tail = true;
-            } else {
-                ++result.malformed;
-            }
-            continue;
-        }
-        const nlohmann::json object = nlohmann::json::parse(raw);
-        if (!object.is_object()) {
-            ++result.malformed;
-            continue;
-        }
-        if (!process_document(result, object, header_seen, first_boot, local_seq, max_records,
-                              first_json)) {
+        if (!process_line(raw, last_line_incomplete, result, max_line, max_records, header_seen,
+                          first_boot, local_seq, first_json, cancelled)) {
             break;
         }
     }

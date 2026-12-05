@@ -92,19 +92,8 @@ nexigen::core::Status CaptureThread::validate_profiles() {
     return {};
 }
 
-bool CaptureThread::start_channel(std::size_t index) noexcept {
-    if (!node_.has_value() || !set_.has_value()) {
-        return false;
-    }
+bool CaptureThread::start_message_consumer(std::size_t index) noexcept {
     ChannelState& state = channels_[index];
-    state = ChannelState{};
-    state.profile = profiles_[index];
-    state.anchor = AnchorEstimator(state.profile.channel_id);
-    if (!fail_channel_for_tests_.empty() && state.profile.name == fail_channel_for_tests_) {
-        last_failure_ = std::format("channel '{}': injected start failure", state.profile.name);
-        return false;
-    }
-
     auto rx_service = hwcan::rx_service(state.profile.name);
     if (!rx_service) {
         last_failure_ = std::format("channel '{}': rx service name is invalid", state.profile.name);
@@ -137,7 +126,11 @@ bool CaptureThread::start_channel(std::size_t index) noexcept {
         message_consumers_[index].reset();
         return false;
     }
+    return true;
+}
 
+bool CaptureThread::start_status_consumer(std::size_t index) noexcept {
+    ChannelState& state = channels_[index];
     auto status_service = hwcan::status_service(state.profile.name);
     if (!status_service) {
         static_cast<void>(set_->detach(*message_consumers_[index]));
@@ -183,7 +176,22 @@ bool CaptureThread::start_channel(std::size_t index) noexcept {
     return true;
 }
 
-nexigen::core::Status CaptureThread::start() noexcept {
+bool CaptureThread::start_channel(std::size_t index) noexcept {
+    if (!node_.has_value() || !set_.has_value()) {
+        return false;
+    }
+    ChannelState& state = channels_[index];
+    state = ChannelState{};
+    state.profile = profiles_[index];
+    state.anchor = AnchorEstimator(state.profile.channel_id);
+    if (!fail_channel_for_tests_.empty() && state.profile.name == fail_channel_for_tests_) {
+        last_failure_ = std::format("channel '{}': injected start failure", state.profile.name);
+        return false;
+    }
+    return start_message_consumer(index) && start_status_consumer(index);
+}
+
+nexigen::core::Status CaptureThread::validate_start() noexcept {
     if (worker_.joinable()) {
         return std::unexpected(nexigen::core::ErrorCode::InvalidArgument);
     }
@@ -200,6 +208,10 @@ nexigen::core::Status CaptureThread::start() noexcept {
         last_failure_ = "thread specification is invalid";
         return std::unexpected(validated.error());
     }
+    return {};
+}
+
+nexigen::core::Status CaptureThread::open_transport() noexcept {
     auto node = nexigen::com::Node::create();
     if (!node) {
         last_error_.store(1);
@@ -208,13 +220,16 @@ nexigen::core::Status CaptureThread::start() noexcept {
     }
     node_ = std::move(*node);
     set_.emplace(*node_);
-    if (!*set_) {
-        last_error_.store(static_cast<int>(set_->status().error()));
-        last_failure_ = "event consumer set could not be created";
-        stop();
-        return std::unexpected(nexigen::core::ErrorCode::SystemError);
+    if (*set_) {
+        return {};
     }
+    last_error_.store(static_cast<int>(set_->status().error()));
+    last_failure_ = "event consumer set could not be created";
+    stop();
+    return std::unexpected(nexigen::core::ErrorCode::SystemError);
+}
 
+nexigen::core::Status CaptureThread::start_all_channels() noexcept {
     active_channels_ = 0U;
     failed_channels_ = 0U;
     for (std::size_t index = 0U; index < profiles_.size(); ++index) {
@@ -224,12 +239,28 @@ nexigen::core::Status CaptureThread::start() noexcept {
             ++failed_channels_;
         }
     }
-    if (active_channels_ == 0U) {
-        if (last_failure_.empty()) {
-            last_failure_ = "no channel could start";
-        }
-        stop();
-        return std::unexpected(nexigen::core::ErrorCode::NotInitialized);
+    if (active_channels_ != 0U) {
+        return {};
+    }
+    if (last_failure_.empty()) {
+        last_failure_ = "no channel could start";
+    }
+    stop();
+    return std::unexpected(nexigen::core::ErrorCode::NotInitialized);
+}
+
+nexigen::core::Status CaptureThread::start() noexcept {
+    const nexigen::core::Status validated = validate_start();
+    if (!validated) {
+        return validated;
+    }
+    const nexigen::core::Status transport = open_transport();
+    if (!transport) {
+        return transport;
+    }
+    const nexigen::core::Status channels = start_all_channels();
+    if (!channels) {
+        return channels;
     }
     worker_ = std::jthread([this](std::stop_token token) { run(token); });
     return {};
@@ -291,6 +322,41 @@ void CaptureThread::run(std::stop_token token) noexcept {
     }
 }
 
+RecordFlags CaptureThread::classify_outcome(SequenceOutcome outcome) noexcept {
+    if (outcome == SequenceOutcome::Gap) {
+        hardware_gaps_.fetch_add(1, std::memory_order_relaxed);
+        return RecordFlags::None;
+    }
+    if (outcome == SequenceOutcome::Duplicate || outcome == SequenceOutcome::Reorder) {
+        duplicates_.fetch_add(1, std::memory_order_relaxed);
+        return RecordFlags::DuplicateReorder;
+    }
+    if (outcome == SequenceOutcome::Reset || outcome == SequenceOutcome::SequenceReset) {
+        resets_.fetch_add(1, std::memory_order_relaxed);
+        return RecordFlags::SequenceReset;
+    }
+    return RecordFlags::None;
+}
+
+void CaptureThread::publish_anchor(ChannelState& state, const nexigen::com::EventHeader& header,
+                                   const nexigen::hw::can::CanMessage& message) noexcept {
+    const auto anchor = state.anchor.observe(header, message);
+    if (!anchor.has_value()) {
+        return;
+    }
+    if (!anchors_->try_push(*anchor)) {
+        overflow_.fetch_add(1, std::memory_order_relaxed);
+    }
+}
+
+void CaptureThread::count_ingress_kind(CanRecordKind kind) noexcept {
+    if (kind == CanRecordKind::BusIdleHeartbeat) {
+        bus_idle_.fetch_add(1, std::memory_order_relaxed);
+        return;
+    }
+    received_.fetch_add(1, std::memory_order_relaxed);
+}
+
 void CaptureThread::on_message(std::size_t index, const nexigen::com::EventHeader& header,
                                const nexigen::hw::can::CanMessage& message) noexcept {
     ChannelState& state = channels_[index];
@@ -306,26 +372,8 @@ void CaptureThread::on_message(std::size_t index, const nexigen::com::EventHeade
     // Structural validation is deliberately not on the hot path: the UI
     // applies `validate_for_view()` while writing history and marks
     // `InvalidStruct`/`TimestampInvalid` there.
-    auto record_flags = RecordFlags::None;
-    if (observation.outcome == SequenceOutcome::Gap) {
-        hardware_gaps_.fetch_add(1, std::memory_order_relaxed);
-    }
-    if (observation.outcome == SequenceOutcome::Duplicate ||
-        observation.outcome == SequenceOutcome::Reorder) {
-        record_flags = record_flags | RecordFlags::DuplicateReorder;
-        duplicates_.fetch_add(1, std::memory_order_relaxed);
-    }
-    if (observation.outcome == SequenceOutcome::Reset ||
-        observation.outcome == SequenceOutcome::SequenceReset) {
-        record_flags = record_flags | RecordFlags::SequenceReset;
-        resets_.fetch_add(1, std::memory_order_relaxed);
-    }
-
-    if (const auto anchor = state.anchor.observe(header, message); anchor.has_value()) {
-        if (!anchors_->try_push(*anchor)) {
-            overflow_.fetch_add(1, std::memory_order_relaxed);
-        }
-    }
+    const RecordFlags record_flags = classify_outcome(observation.outcome);
+    publish_anchor(state, header, message);
 
     CanIngressRecord record{};
     record.msg = message;
@@ -336,11 +384,7 @@ void CaptureThread::on_message(std::size_t index, const nexigen::com::EventHeade
     record.time_epoch = state.anchor.epoch();
     record.anchor_source = state.anchor.source();
 
-    if (record.kind == CanRecordKind::BusIdleHeartbeat) {
-        bus_idle_.fetch_add(1, std::memory_order_relaxed);
-    } else {
-        received_.fetch_add(1, std::memory_order_relaxed);
-    }
+    count_ingress_kind(record.kind);
     static_cast<void>(push_record(record));
 }
 
