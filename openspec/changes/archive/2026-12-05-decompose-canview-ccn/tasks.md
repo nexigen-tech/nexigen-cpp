@@ -28,7 +28,7 @@
 - [x] 4.2 Confirm the tool mean CCN <= 3.0 over the production directories with `lizard` (measured 2831 CCN / 947 functions = 2.989); the `nexigen_complexity_gate` stays green at its threshold-15 contract (no mean check was added, per the review decision)
 - [x] 4.3 Run `clang-format --dry-run --Werror` on every touched file; verify clean
 - [x] 4.4 Run `graphify update .`; verify the graph rebuilds without error
-- [ ] 4.5 Build and pass 100% of unit tests under Debug, Release (`-O3 -march=native -flto` with latency gates), ThreadSanitizer (`-DNEXIGEN_ENABLE_TSAN=ON`), and AddressSanitizer (`-DNEXIGEN_ENABLE_ASAN=ON`); verify all four configurations are green
+- [x] 4.5 Build and pass 100% of unit tests under Debug, Release (`-O3 -march=native -flto` with latency gates), ThreadSanitizer (`-DNEXIGEN_ENABLE_TSAN=ON`), and AddressSanitizer (`-DNEXIGEN_ENABLE_ASAN=ON`); verify all four configurations are green
 
 ## Workflow follow-up
 
