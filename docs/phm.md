@@ -1,0 +1,320 @@
+# nexigen::phm — the Platform Health Manager
+
+`nexigen::phm` is the **Platform Health Management** layer: the health daemon
+(`nexigen-phmd`), the application-side client, and the vocabulary they share.
+It watches a set of supervised applications through three complementary checks —
+**Alive**, **Logical**, and **Deadline** — aggregates each process into a
+four-state status machine, and acts on failure through a recovery ladder that
+ends at a hardware watchdog. Everything runs over the iceoryx2 event pattern:
+no sockets, no serialization on the hot path.
+
+This article covers the structure (the daemon, the client, the types) and the
+functions (the supervision engine, the channels, the recovery and watchdog
+surfaces).
+
+---
+
+## The three participants
+
+A healthy nexigen deployment involves three kinds of process, and `nexigen::phm`
+is the middle one:
+
+- **Supervised applications** publish *checkpoints* (an id per control-flow
+  step) and a *health state* through the client.
+- **The PHM daemon** (`nexigen-phmd`) listens, runs the supervision state
+  machines, and decides when to recover.
+- **The Execution Manager** and **State Manager** carry out recovery: the EM
+  restarts a process, and the SM drives a Function Group to `SafeState`.
+
+The daemon is the single writer of its state: it runs a WaitSet-driven loop that
+blocks on iceoryx2 activations plus an interval tick, so the wait consumes 0%
+CPU and the engine needs no locks.
+
+---
+
+## The supervision model
+
+The `Supervisor` engine holds one headless state machine per manifest process,
+fed by checkpoint activations and interval ticks. All hot paths are O(1) in the
+manifest size: small linear scans over pre-allocated vectors, no allocation, no
+locks.
+
+```cpp
+// include/nexigen/phm/supervisor.hpp
+class Supervisor {
+public:
+    explicit Supervisor(PhmManifest manifest);
+    void on_checkpoint(std::size_t index, std::uint32_t checkpoint_id,
+                       Clock::time_point now) noexcept;      // feed a checkpoint
+    void on_alive_tick(std::size_t index, Clock::time_point now) noexcept; // interval tick
+    void on_execution_state(std::size_t index, EmLifecycleState state,
+                            std::string_view function_group = {}) noexcept;
+    [[nodiscard]] SupervisionStatus status(std::size_t index) const noexcept;
+    [[nodiscard]] FaultKind last_fault(std::size_t index) const noexcept;
+    [[nodiscard]] bool exhausted(std::size_t index) const noexcept;
+};
+```
+
+### Alive supervision
+
+The daemon expects at least one checkpoint per *alive window*. With a declared
+expected count, the window fails when the count leaves the inclusive
+`[expected - min_margin, expected + max_margin]` range; without one, the legacy
+"at least one since the last tick" rule applies. A checkpoint arriving faster
+than `alive_min_margin_ms` after the previous one is ignored entirely — that is
+the **babbling-idiot protection**: a flooding process cannot keep the window
+artificially alive.
+
+### Logical supervision
+
+Each checkpoint is validated against the manifest's directed transition graph:
+a checkpoint is accepted only if an edge `from -> to` exists from the previous
+checkpoint. The engine also tracks **fork/join regions**: a fork pushes a frame,
+each branch entry sets a bit, and a join pops the frame only after every branch
+was entered. An out-of-order join, a join with unentered branches, or a fork past
+the fixed stack depth is a logical failure.
+
+### Deadline supervision
+
+Each `source -> target` pair declares an inclusive `[min_ms, max_ms]` window. The
+engine starts a clock when `source` arrives and, when `target` arrives, records a
+failure if the elapsed time falls outside the window.
+
+---
+
+## The status machine
+
+The three checks feed one per-process machine:
+
+```cpp
+// include/nexigen/phm/supervision_status.hpp
+enum class SupervisionStatus : std::uint8_t {
+    Ok,        // all checks pass
+    Failed,    // a single failure within the tolerance
+    Expired,   // failures exceeded the tolerance; recovery is triggered
+    Exhausted, // restart budget spent; escalate instead of restarting again
+};
+```
+
+A failure within `failed_supervision_cycles_tolerance` yields `Failed`; a streak
+beyond it yields `Expired` (which triggers recovery); and `Exhausted` means the
+restart budget is spent, so the process escalates instead of restarting again.
+
+The machine is **lifecycle-armed**: the daemon also consumes the Execution
+Manager's process-lifecycle events.
+
+```cpp
+// include/nexigen/phm/em_lifecycle.hpp
+enum class EmLifecycleState : std::uint8_t {
+    Unknown,      // pre-change: follow checkpoints as before
+    Running,      // arm supervision, clear failures and deadline clocks
+    Terminating,  // suspend: a deliberate stop is not a fault
+    Terminated,   // suspend
+    Failed,       // restart budget spent -> Exhausted
+};
+```
+
+This is the mechanism that lets PHM tell a deliberate stop from an Alive failure.
+
+---
+
+## The health channel
+
+The channel is the transport contract. A state travels as an iceoryx2 event id,
+so the daemon receives the transition with no socket and no serialization step.
+
+```cpp
+// include/nexigen/phm/health_state.hpp
+enum class HealthState : std::uint8_t { Ok, Warning, Error, Critical };
+
+// include/nexigen/phm/health_channel.hpp
+class HealthChannel {
+public:
+    [[nodiscard]] static com::Result<HealthChannel> create(com::Node& node,
+                                                           const com::ServiceName& name) noexcept;
+    [[nodiscard]] com::Status set_state(HealthState state) noexcept; // hot path
+};
+
+// include/nexigen/phm/checkpoint.hpp
+class CheckpointEmitter {
+public:
+    [[nodiscard]] static com::Result<CheckpointEmitter> create(com::Node& node,
+                                                               const com::ServiceName& name) noexcept;
+    [[nodiscard]] com::Status emit(std::uint32_t checkpoint_id) noexcept; // hot path
+};
+```
+
+`CheckpointEmitter::emit` publishes an event whose id *is* the checkpoint id; the
+daemon's listener receives it as an activation. `HealthChannel::set_state`
+publishes a `HealthState` transition the same way. Both are non-blocking, so a
+slow listener never stalls the emitting thread. The `create` factories are
+fault-injectable (`Phm_checkpoint_channel`, `Phm_health_channel`).
+
+---
+
+## The application-side client
+
+`SupervisedEntity` bundles the client surface an application uses from its tick
+loop:
+
+```cpp
+// include/nexigen/phm/supervised_entity.hpp
+class SupervisedEntity {
+    // report_checkpoint(id)  -> alive / logical / deadline progress
+    // report_health(state)   -> unrecoverable fault reporting
+    // current_group_state(g) -> non-blocking read of the SM-published Function Group state
+    // claim_identity()       -> optional identity claim for a gated manifest entry
+};
+```
+
+`current_group_state` reads the State Manager's published Function Group state
+through the Field pattern, so the application can react to a `SafeState`
+transition in its own tick.
+
+---
+
+## Identity
+
+Checkpoint streams are gated on identity. A process claims its pid over a
+dedicated channel; the daemon verifies the pid's owner through `/proc`, gates
+checkpoints on that claim, and raises a security event when a claim does not
+match. `ClaimConfig` (in `supervised_entity.hpp`) declares the claim channel and
+event, and the entity re-publishes the claim at most once per interval so a
+daemon restart self-heals without a handshake.
+
+---
+
+## The manifest
+
+The daemon reads one declarative JSON manifest at startup (JSON only; YAML is a
+future converter).
+
+```cpp
+// include/nexigen/phm/phm_manifest.hpp
+struct PhmManifest {
+    std::vector<SupervisedProcess> processes{};
+    core::ThreadSpec bg_thread{};             // fallback infrastructure thread
+    core::ThreadSpec fault_storage_thread{};  // fault-log writer spec
+    WatchdogConfig watchdog{};                // hardware watchdog (disabled by default)
+    std::uint64_t recovery_timeout_ms{1000};  // SM ack timeout (0 rejected)
+};
+
+struct SupervisedProcess {
+    std::string name{};                       // application name
+    std::string service_name{};               // iceoryx2 checkpoint service id
+    std::uint64_t alive_reference_cycle_ms{0};// alive window length
+    std::uint64_t alive_min_margin_ms{0};     // min spacing (babbling-idiot)
+    std::uint64_t alive_max_margin_ms{0};     // max gap in window
+    std::uint64_t failed_supervision_cycles_tolerance{0};
+    std::int64_t alive_expected_indications{0}; // expected count (0 = at-least-one)
+    std::int64_t alive_min_margin_cycles{0};
+    std::int64_t alive_max_margin_cycles{0};
+    bool safety_critical{false};              // escalate directly to SafeState
+    std::optional<std::uint32_t> expected_uid{}; // gate checkpoints on a verified claim
+    std::vector<std::uint32_t> checkpoints{};
+    std::vector<CheckpointTransition> transitions{};  // logical graph
+    std::vector<LogicalFork> logical_forks{};         // fork/join regions
+    std::vector<DeadlinePair> deadlines{};            // source->target [min,max]
+    std::vector<RecoveryRule> recovery_rules{};       // actions on Expired
+};
+```
+
+`validate_phm_manifest` is a cold-path check before supervision starts: it
+rejects non-negative count violations, ill-formed fork regions, and a watchdog
+feed period that is not positive and at most half the timeout.
+
+---
+
+## Recovery
+
+Recovery is a ladder of escalating actions:
+
+```cpp
+// include/nexigen/phm/recovery_action.hpp
+enum class RecoveryAction : std::uint8_t {
+    RestartProcess,           // ask the EM to restart the failed process
+    SwitchFunctionGroupState, // escalate: move the Function Group to SafeState
+    TriggerWatchdogReset,     // escalate: hard-reset via the hardware watchdog
+};
+```
+
+- **RestartProcess** is local recovery over a PHM→EM request-response channel.
+- **SwitchFunctionGroupState** escalates through the StateClient interface.
+- **TriggerWatchdogReset** is the last resort: local actuation via the watchdog.
+
+A `safety_critical` process escalates directly to SafeState; an empty recovery
+rule list escalates the safety-critical default. `FaultKind` labels the recorded
+fault so an operator can tell an aliveness gap from a determinism violation:
+
+```cpp
+// include/nexigen/phm/fault_kind.hpp
+enum class FaultKind : std::uint8_t {
+    AliveFailure, LogicalFailure, DeadlineFailure, UnknownGroup
+};
+```
+
+Faults are stored **non-blocking** (`fault_storage.hpp`, with an optional
+SHA-256 verification path in `fault_log_verify.hpp`).
+
+---
+
+## The watchdog
+
+The daemon owns a hardware watchdog and ties the feed policy to supervision
+results, so an unrecoverable supervision failure or a missed loop hard-resets
+the platform.
+
+```cpp
+// include/nexigen/phm/watchdog.hpp
+class Watchdog {
+public:
+    [[nodiscard]] static core::Result<Watchdog> create(WatchdogDevice& device,
+                                                       const WatchdogConfig& config) noexcept;
+    void tick(Clock::time_point now, bool any_expired) noexcept; // feed when healthy
+    void stop_feeding() noexcept; // let the hardware timeout fire
+    void disarm() noexcept;       // magic close on shutdown
+};
+```
+
+`tick` feeds the device once per cycle when the system is healthy and the loop
+kept its period; feeding stops while any process is `Expired` or the loop missed
+its feed period, and resumes on the next healthy cycle. `stop_feeding` stops the
+feed without disarming so the hardware timeout fires — the watchdog reset is
+local actuation, not an EM request. `disarm` performs the magic close on a clean
+shutdown.
+
+---
+
+## Key invariants and gotchas
+
+- **WaitSet-driven loop** — the daemon blocks on activations and an interval
+  tick; the wait consumes 0% CPU and the engine needs no locks (single writer).
+- **O(1) hot paths** — small linear scans over pre-allocated vectors; the
+  per-cycle cost does not depend on the checkpoint flood rate.
+- **No sockets, no serialization** — checkpoint ids and health states travel as
+  iceoryx2 event ids.
+- **Babbling-idiot protection** — a checkpoint faster than `alive_min_margin_ms`
+  is ignored entirely.
+- **Lifecycle-armed supervision** — `Terminating`/`Terminated` suspend a process
+  so a deliberate stop is never reported as a fault.
+- **Exhaustion escalates** — a spent restart budget escalates instead of
+  restarting again.
+- **Identity gate** — checkpoints are accepted only after a verified pid claim
+  (with `/proc` owner verification); a mismatch raises a security event.
+
+---
+
+## Code map
+
+| Concern | Header / source |
+|---|---|
+| Supervision engine | `include/nexigen/phm/supervisor.hpp`, `src/phm/supervisor.cpp` |
+| Status / fault / action / lifecycle vocab | `supervision_status.hpp`, `fault_kind.hpp`, `recovery_action.hpp`, `em_lifecycle.hpp` |
+| Health channel + checkpoint | `health_channel.hpp`, `checkpoint.hpp`, `health_state.hpp` |
+| App-side client | `supervised_entity.hpp` |
+| Manifest | `phm_manifest.hpp`, `logical_fork.hpp`, `src/phm/phm_manifest.cpp` |
+| Identity | `checkpoint_identity.hpp`, `checkpoint_claim.hpp`, `claim_publisher.hpp`, `claim_registry.hpp`, `src/phm/checkpoint_identity.cpp` |
+| Recovery | `recovery.hpp`, `recovery_ack.hpp`, `recovery_ack_tracker.hpp`, `recovery_request.hpp`, `recovery_response.hpp`, `recovery_reason.hpp`, `recovery_outcome.hpp` |
+| Watchdog | `watchdog.hpp`, `watchdog_config.hpp`, `watchdog_device.hpp`, `watchdog_state.hpp`, `posix_watchdog_device.hpp`, `src/phm/watchdog.cpp`, `src/phm/posix_watchdog_device.cpp` |
+| Fault storage | `fault_storage.hpp`, `fault_log_verify.hpp`, `src/phm/fault_storage.cpp`, `src/phm/fault_log_verify.cpp` |
+| Security events | `security_event.hpp`, `security_event_kind.hpp` |
