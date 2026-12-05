@@ -84,7 +84,9 @@ namespace nexigen::exec {
 /// @param value Attribution to serialize.
 /// @note Spec `exec/instance-lifecycle`, requirement "exit.json captures exit
 ///       metadata"; project mandate 10.
-void to_json(nlohmann::json& j, TerminatedBy value);
+inline void to_json(nlohmann::json& j, TerminatedBy value) {
+    core::mandate::enum_to_json(j, value);
+}
 
 /// @brief Parse a termination attribution from JSON without throwing.
 ///
@@ -95,6 +97,8 @@ void to_json(nlohmann::json& j, TerminatedBy value);
 ///        known name.
 /// @note Spec `exec/instance-lifecycle`, requirement "exit.json captures exit
 ///       metadata"; project mandate 10.
-void from_json(const nlohmann::json& j, TerminatedBy& value) noexcept;
+inline void from_json(const nlohmann::json& j, TerminatedBy& value) noexcept {
+    core::mandate::enum_from_json(j, value);
+}
 
 } // namespace nexigen::exec

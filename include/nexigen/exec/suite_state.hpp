@@ -102,7 +102,9 @@ namespace nexigen::exec {
 /// @param value State to serialize.
 /// @note Spec `exec/app-suite`, requirement "Suite types follow the
 ///       serialization contract"; project mandate 10.
-void to_json(nlohmann::json& j, SuiteState value);
+inline void to_json(nlohmann::json& j, SuiteState value) {
+    core::mandate::enum_to_json(j, value);
+}
 
 /// @brief Parse an aggregate suite state from JSON without throwing.
 ///
@@ -112,6 +114,8 @@ void to_json(nlohmann::json& j, SuiteState value);
 /// @param value Target state; untouched when the document is not a known name.
 /// @note Spec `exec/app-suite`, requirement "Suite types follow the
 ///       serialization contract"; project mandate 10.
-void from_json(const nlohmann::json& j, SuiteState& value) noexcept;
+inline void from_json(const nlohmann::json& j, SuiteState& value) noexcept {
+    core::mandate::enum_from_json(j, value);
+}
 
 } // namespace nexigen::exec

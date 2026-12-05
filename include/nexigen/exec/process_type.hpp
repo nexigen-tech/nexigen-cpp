@@ -92,7 +92,9 @@ namespace nexigen::exec {
 /// @param value Process type to serialize.
 /// @note Spec `exec/process-types`, requirement "Process termination behavior
 ///       is declared"; project mandate 10.
-void to_json(nlohmann::json& j, ProcessType value);
+inline void to_json(nlohmann::json& j, ProcessType value) {
+    core::mandate::enum_to_json(j, value);
+}
 
 /// @brief Parse a process type from JSON without throwing.
 ///
@@ -103,6 +105,8 @@ void to_json(nlohmann::json& j, ProcessType value);
 ///        known name.
 /// @note Spec `exec/process-types`, requirement "Process termination behavior
 ///       is declared"; project mandate 10.
-void from_json(const nlohmann::json& j, ProcessType& value) noexcept;
+inline void from_json(const nlohmann::json& j, ProcessType& value) noexcept {
+    core::mandate::enum_from_json(j, value);
+}
 
 } // namespace nexigen::exec

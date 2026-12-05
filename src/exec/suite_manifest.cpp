@@ -280,7 +280,7 @@ void read_time_base(const nlohmann::json& j, SuiteManifest& manifest) {
     }
 }
 
-void from_json(const nlohmann::json& j, SuiteManifest& manifest) noexcept {
+void read_suite_identity(const nlohmann::json& j, SuiteManifest& manifest) {
     static_cast<void>(core::detail::read_unsigned(j, "version", manifest.version));
     static_cast<void>(core::detail::read_string(j, "suite_id", manifest.suite_id));
     static_cast<void>(
@@ -290,6 +290,9 @@ void from_json(const nlohmann::json& j, SuiteManifest& manifest) noexcept {
     static_cast<void>(core::detail::read_string(j, "settings_path", manifest.settings_path));
     static_cast<void>(core::detail::read_string(j, "artifacts_path", manifest.artifacts_path));
     static_cast<void>(read_log_level(j, "log_level", manifest.log_level));
+}
+
+void read_suite_restart(const nlohmann::json& j, SuiteManifest& manifest) {
     static_cast<void>(
         core::detail::read_unsigned(j, "suite_restart_attempts", manifest.suite_restart_attempts));
     static_cast<void>(
@@ -304,61 +307,97 @@ void from_json(const nlohmann::json& j, SuiteManifest& manifest) noexcept {
                           manifest.execution_manager_control_thread);
     read_canonical_thread(j, "execution_manager_logger_thread",
                           manifest.execution_manager_logger_thread);
-    if (const auto it = j.find("function_groups"); it != j.end() && it->is_array()) {
-        std::vector<FunctionGroupConfig> groups;
-        groups.reserve(it->size());
-        for (const auto& entry : *it) {
-            if (!entry.is_object()) {
-                continue;
-            }
-            FunctionGroupConfig group;
-            static_cast<void>(core::detail::read_string(entry, "name", group.name));
-            static_cast<void>(read_string_array(entry, "states", group.states));
-            static_cast<void>(
-                core::detail::read_string(entry, "initial_state", group.initial_state));
-            groups.push_back(std::move(group));
-        }
-        manifest.function_groups = std::move(groups);
+}
+
+void read_function_groups(const nlohmann::json& j, SuiteManifest& manifest) {
+    const auto it = j.find("function_groups");
+    if (it == j.end() || !it->is_array()) {
+        return;
     }
-    if (const auto it = j.find("resource_groups"); it != j.end() && it->is_array()) {
-        std::vector<ResourceGroupConfig> groups;
-        groups.reserve(it->size());
-        for (const auto& entry : *it) {
-            ResourceGroupConfig group;
-            from_json(entry, group);
-            groups.push_back(std::move(group));
+    std::vector<FunctionGroupConfig> groups;
+    groups.reserve(it->size());
+    for (const auto& entry : *it) {
+        if (!entry.is_object()) {
+            continue;
         }
-        manifest.resource_groups = std::move(groups);
+        FunctionGroupConfig group;
+        static_cast<void>(core::detail::read_string(entry, "name", group.name));
+        static_cast<void>(read_string_array(entry, "states", group.states));
+        static_cast<void>(core::detail::read_string(entry, "initial_state", group.initial_state));
+        groups.push_back(std::move(group));
     }
+    manifest.function_groups = std::move(groups);
+}
+
+void read_resource_groups(const nlohmann::json& j, SuiteManifest& manifest) {
+    const auto it = j.find("resource_groups");
+    if (it == j.end() || !it->is_array()) {
+        return;
+    }
+    std::vector<ResourceGroupConfig> groups;
+    groups.reserve(it->size());
+    for (const auto& entry : *it) {
+        ResourceGroupConfig group;
+        from_json(entry, group);
+        groups.push_back(std::move(group));
+    }
+    manifest.resource_groups = std::move(groups);
+}
+
+void read_trusted_platform(const nlohmann::json& j, SuiteManifest& manifest) {
     if (const auto it = j.find("trusted_platform"); it != j.end()) {
         from_json(*it, manifest.trusted_platform);
     }
+}
+
+void read_settings_digests(const nlohmann::json& j, SuiteManifest& manifest) {
     static_cast<void>(core::detail::collect_array_into<SettingsDigest>(
         j, "settings_digests", manifest.settings_digests,
         [](const nlohmann::json& item, SettingsDigest& digest) noexcept {
             from_json(item, digest);
             return true;
         }));
-    if (const auto it = j.find("function_group_port_mapping"); it != j.end() && it->is_array()) {
-        std::vector<FunctionGroupPortMapping> mappings;
-        mappings.reserve(it->size());
-        for (const auto& entry : *it) {
-            FunctionGroupPortMapping mapping;
-            from_json(entry, mapping);
-            mappings.push_back(std::move(mapping));
-        }
-        manifest.function_group_port_mapping = std::move(mappings);
+}
+
+void read_port_mapping(const nlohmann::json& j, SuiteManifest& manifest) {
+    const auto it = j.find("function_group_port_mapping");
+    if (it == j.end() || !it->is_array()) {
+        return;
     }
-    if (const auto it = j.find("apps"); it != j.end() && it->is_array()) {
-        std::vector<AppSpec> apps;
-        apps.reserve(it->size());
-        for (const auto& entry : *it) {
-            AppSpec app;
-            from_json(entry, app);
-            apps.push_back(std::move(app));
-        }
-        manifest.apps = std::move(apps);
+    std::vector<FunctionGroupPortMapping> mappings;
+    mappings.reserve(it->size());
+    for (const auto& entry : *it) {
+        FunctionGroupPortMapping mapping;
+        from_json(entry, mapping);
+        mappings.push_back(std::move(mapping));
     }
+    manifest.function_group_port_mapping = std::move(mappings);
+}
+
+void read_suite_apps(const nlohmann::json& j, SuiteManifest& manifest) {
+    const auto it = j.find("apps");
+    if (it == j.end() || !it->is_array()) {
+        return;
+    }
+    std::vector<AppSpec> apps;
+    apps.reserve(it->size());
+    for (const auto& entry : *it) {
+        AppSpec app;
+        from_json(entry, app);
+        apps.push_back(std::move(app));
+    }
+    manifest.apps = std::move(apps);
+}
+
+void from_json(const nlohmann::json& j, SuiteManifest& manifest) noexcept {
+    read_suite_identity(j, manifest);
+    read_suite_restart(j, manifest);
+    read_function_groups(j, manifest);
+    read_resource_groups(j, manifest);
+    read_trusted_platform(j, manifest);
+    read_settings_digests(j, manifest);
+    read_port_mapping(j, manifest);
+    read_suite_apps(j, manifest);
     read_time_base(j, manifest);
 }
 
@@ -762,40 +801,54 @@ validate_dependency_entries(const AppSpec& app, const SuiteManifest& manifest,
     return {};
 }
 
+[[nodiscard]] bool valid_resource_group(const SuiteManifest& manifest, std::size_t index) {
+    const ResourceGroupConfig& group = manifest.resource_groups[index];
+    if (!valid_control_id(group.name)) {
+        return false;
+    }
+    if (!group.working_dir.empty() && !absolute_path(group.working_dir)) {
+        return false;
+    }
+    if (group.cpu_quota_us > 0U &&
+        (group.cpu_period_us < 1000U || group.cpu_period_us > 1000000U)) {
+        return false;
+    }
+    for (std::size_t j = index + 1; j < manifest.resource_groups.size(); ++j) {
+        if (manifest.resource_groups[j].name == group.name) {
+            return false;
+        }
+    }
+    return true;
+}
+
+[[nodiscard]] bool app_group_reference_exists(const SuiteManifest& manifest, const AppSpec& app) {
+    return std::any_of(
+        manifest.resource_groups.begin(), manifest.resource_groups.end(),
+        [&app](const ResourceGroupConfig& group) { return group.name == app.resource_group; });
+}
+
+[[nodiscard]] core::Status validate_group_references(const SuiteManifest& manifest) noexcept {
+    for (const AppSpec& app : manifest.apps) {
+        if (app.resource_group.empty()) {
+            continue;
+        }
+        if (!app_group_reference_exists(manifest, app)) {
+            return invalid_argument();
+        }
+    }
+    return {};
+}
+
 [[nodiscard]] core::Status validate_resource_groups(const SuiteManifest& manifest) noexcept {
     if (!manifest.cgroup_root.empty() && !absolute_path(manifest.cgroup_root)) {
         return invalid_argument();
     }
     for (std::size_t i = 0; i < manifest.resource_groups.size(); ++i) {
-        const ResourceGroupConfig& group = manifest.resource_groups[i];
-        if (!valid_control_id(group.name)) {
-            return invalid_argument();
-        }
-        if (!group.working_dir.empty() && !absolute_path(group.working_dir)) {
-            return invalid_argument();
-        }
-        if (group.cpu_quota_us > 0U &&
-            (group.cpu_period_us < 1000U || group.cpu_period_us > 1000000U)) {
-            return invalid_argument();
-        }
-        for (std::size_t j = i + 1; j < manifest.resource_groups.size(); ++j) {
-            if (manifest.resource_groups[j].name == group.name) {
-                return invalid_argument();
-            }
-        }
-    }
-    for (const AppSpec& app : manifest.apps) {
-        if (app.resource_group.empty()) {
-            continue;
-        }
-        const bool found = std::any_of(
-            manifest.resource_groups.begin(), manifest.resource_groups.end(),
-            [&app](const ResourceGroupConfig& group) { return group.name == app.resource_group; });
-        if (!found) {
+        if (!valid_resource_group(manifest, i)) {
             return invalid_argument();
         }
     }
-    return {};
+    return validate_group_references(manifest);
 }
 
 [[nodiscard]] core::Status validate_trusted_policy(const SuiteManifest& manifest) noexcept {

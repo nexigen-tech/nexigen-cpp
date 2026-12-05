@@ -129,28 +129,42 @@ core::Status MachineManifest::resolve_references() noexcept {
     return {};
 }
 
+[[nodiscard]] bool valid_machine_function_groups(const Machine& machine) {
+    for (std::size_t g = 0; g < machine.function_groups.size(); ++g) {
+        const MachineFunctionGroup& group = machine.function_groups[g];
+        if (group.name.empty() || group.id.empty() || duplicate_function_group(machine, g)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+[[nodiscard]] bool valid_machine_processes(const Machine& machine) {
+    for (std::size_t p = 0; p < machine.processes.size(); ++p) {
+        const MachineProcess& process = machine.processes[p];
+        if (process.name.empty() || process.executable.empty() || duplicate_process(machine, p) ||
+            machine.find_function_group(process.function_group) == nullptr) {
+            return false;
+        }
+    }
+    return true;
+}
+
+[[nodiscard]] bool valid_machine_entry(const MachineManifest& manifest, std::size_t index) {
+    const Machine& machine = manifest.machines[index];
+    if (machine.name.empty() || duplicate_machine(manifest.machines, index)) {
+        return false;
+    }
+    return valid_machine_function_groups(machine) && valid_machine_processes(machine);
+}
+
 core::Status MachineManifest::validate() const noexcept {
     if (machines.empty()) {
         return std::unexpected(core::ErrorCode::InvalidArgument);
     }
     for (std::size_t m = 0; m < machines.size(); ++m) {
-        const Machine& machine = machines[m];
-        if (machine.name.empty() || duplicate_machine(machines, m)) {
+        if (!valid_machine_entry(*this, m)) {
             return std::unexpected(core::ErrorCode::InvalidArgument);
-        }
-        for (std::size_t g = 0; g < machine.function_groups.size(); ++g) {
-            const MachineFunctionGroup& group = machine.function_groups[g];
-            if (group.name.empty() || group.id.empty() || duplicate_function_group(machine, g)) {
-                return std::unexpected(core::ErrorCode::InvalidArgument);
-            }
-        }
-        for (std::size_t p = 0; p < machine.processes.size(); ++p) {
-            const MachineProcess& process = machine.processes[p];
-            if (process.name.empty() || process.executable.empty() ||
-                duplicate_process(machine, p) ||
-                machine.find_function_group(process.function_group) == nullptr) {
-                return std::unexpected(core::ErrorCode::InvalidArgument);
-            }
         }
     }
     return {};

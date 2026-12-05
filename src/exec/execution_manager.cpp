@@ -349,11 +349,11 @@ struct StartLayout {
     std::string exit_path{};
 };
 
-[[nodiscard]] core::Status resolve_start_layout(const app::RunIdentity& identity,
-                                                std::string_view app_name,
-                                                const StartOptions& options,
-                                                StartLayout& out) noexcept {
-    app::RunIdentity resolved = identity;
+/// @brief Resolve and validate the instance directory.
+[[nodiscard]] core::Status resolve_instance_identity(const app::RunIdentity& identity,
+                                                     std::string_view app_name,
+                                                     app::RunIdentity& resolved) noexcept {
+    resolved = identity;
     if (resolved.instance_dir.empty()) {
         if (resolved.run_dir.empty() || app_name.empty() || resolved.instance_id.empty()) {
             return std::unexpected(core::ErrorCode::InvalidArgument);
@@ -367,11 +367,13 @@ struct StartLayout {
     if (resolved.instance_dir.empty() || resolved.instance_dir.size() > max_path_bytes) {
         return std::unexpected(core::ErrorCode::InvalidArgument);
     }
-    const core::Status valid = app::validate_run_identity(resolved);
-    if (!valid) {
-        return valid;
-    }
+    return app::validate_run_identity(resolved);
+}
 
+/// @brief Fill the layout paths and reject a live, unfinished instance.
+[[nodiscard]] core::Status resolve_instance_paths(app::RunIdentity resolved,
+                                                  const StartOptions& options,
+                                                  StartLayout& out) noexcept {
     out.instance_dir = resolved.instance_dir;
     out.stream_root = options.artifact_dir.empty() ? out.instance_dir : options.artifact_dir;
     if (out.stream_root.size() > max_path_bytes) {
@@ -386,6 +388,18 @@ struct StartLayout {
     }
     out.resolved = std::move(resolved);
     return {};
+}
+
+[[nodiscard]] core::Status resolve_start_layout(const app::RunIdentity& identity,
+                                                std::string_view app_name,
+                                                const StartOptions& options,
+                                                StartLayout& out) noexcept {
+    app::RunIdentity resolved;
+    if (const core::Status status = resolve_instance_identity(identity, app_name, resolved);
+        !status) {
+        return status;
+    }
+    return resolve_instance_paths(std::move(resolved), options, out);
 }
 
 [[nodiscard]] core::Status prepare_start_layout(const StartLayout& layout,
@@ -501,25 +515,27 @@ struct SupervisorContext {
 [[nodiscard]] int apply_child_credentials(const StartOptions& options) noexcept;
 [[nodiscard]] int apply_child_resources(const StartOptions& options) noexcept;
 
-[[noreturn]] void launch_application_child(SupervisorContext& context, int setup_pipe[2]) {
-    // --- Application child ---
-    static_cast<void>(::close(context.report_fd));
-    static_cast<void>(::close(setup_pipe[0]));
-    static_cast<void>(reset_execution_manager_affinity());
-    auto fail_setup = [&](std::int32_t setup_status) {
-        // SIGPIPE shielded (spec process-supervision; analysis #23 —
-        // the parent may already have closed the pipe on a failure).
-        static_cast<void>(
-            detail::write_all_no_sigpipe(setup_pipe[1], &setup_status, sizeof(setup_status)));
-        static_cast<void>(::close(setup_pipe[1]));
-        child_exit(126);
-    };
+/// @brief Report a child setup failure and exit.
+[[noreturn]] void child_fail_setup(int setup_fd, std::int32_t setup_status) {
+    // SIGPIPE shielded (spec process-supervision; analysis #23 —
+    // the parent may already have closed the pipe on a failure).
+    static_cast<void>(detail::write_all_no_sigpipe(setup_fd, &setup_status, sizeof(setup_status)));
+    static_cast<void>(::close(setup_fd));
+    child_exit(126);
+}
+
+/// @brief Move the child into a new session.
+void start_child_session(int setup_fd) {
     if (::setsid() < 0) {
-        fail_setup(1);
+        child_fail_setup(setup_fd, 1);
     }
+}
+
+/// @brief Point stdin/stdout/stderr at the configured descriptors.
+void redirect_child_stdio(const SupervisorContext& context, int setup_fd) {
     if (::dup2(context.null_fd, STDIN_FILENO) < 0 || ::dup2(context.stdout_fd, STDOUT_FILENO) < 0 ||
         ::dup2(context.stderr_fd, STDERR_FILENO) < 0) {
-        fail_setup(1);
+        child_fail_setup(setup_fd, 1);
     }
     if (context.null_fd > STDERR_FILENO) {
         static_cast<void>(::close(context.null_fd));
@@ -530,18 +546,21 @@ struct SupervisorContext {
     if (context.stderr_fd > STDERR_FILENO) {
         static_cast<void>(::close(context.stderr_fd));
     }
+}
 
+/// @brief Apply affinity and environment entries to the child.
+void apply_child_environment(const SupervisorContext& context, int setup_fd) {
     if (!context.options->cpus.empty()) {
         cpu_set_t mask;
         core::thread_management_detail::fill_native_cpu_set(context.options->cpus, mask);
         if (::sched_setaffinity(0, sizeof(mask), &mask) != 0) {
-            fail_setup(2);
+            child_fail_setup(setup_fd, 2);
         }
     }
 
     for (const auto& [key, value] : context.options->env) {
         if (::setenv(key.c_str(), value.c_str(), 1) != 0) {
-            fail_setup(3);
+            child_fail_setup(setup_fd, 3);
         }
     }
 
@@ -554,18 +573,25 @@ struct SupervisorContext {
     if (!context.log_level.empty()) {
         static_cast<void>(::setenv("NEXIGEN_LOG_LEVEL", context.log_level.c_str(), 1));
     }
+}
 
+/// @brief Apply the child-only resource and privilege setup.
+void apply_child_setup(const SupervisorContext& context, int setup_fd) {
     detail::coverage_flush();
     if (const int resource_status = apply_child_resources(*context.options); resource_status != 0) {
-        fail_setup(resource_status);
+        child_fail_setup(setup_fd, resource_status);
     }
     if (const int privileged_status = apply_child_privileged_setup(*context.options);
         privileged_status != 0) {
-        fail_setup(privileged_status);
+        child_fail_setup(setup_fd, privileged_status);
     }
     // Capture the child-setup counters (credentials and capability drop) before
     // exec replaces the image, so the coverage gate can see these branches.
     detail::coverage_flush();
+}
+
+/// @brief Replace the child image and report an exec failure.
+[[noreturn]] void exec_child(const SupervisorContext& context, int setup_fd) {
     // POSIX declares execvp's `argv` as `char* const[]`, but it never
     // mutates the argument strings. Cast away the inner const once, here,
     // instead of per-element in the argv construction above.
@@ -576,10 +602,21 @@ struct SupervisorContext {
     // so the supervisor observes EOF as success. On exec failure the fd
     // is still ours — report status 4 (exec) before dying.
     const std::int32_t exec_status = 4;
-    static_cast<void>(
-        detail::write_all_no_sigpipe(setup_pipe[1], &exec_status, sizeof(exec_status)));
-    static_cast<void>(::close(setup_pipe[1]));
+    static_cast<void>(detail::write_all_no_sigpipe(setup_fd, &exec_status, sizeof(exec_status)));
+    static_cast<void>(::close(setup_fd));
     child_exit(127);
+}
+
+[[noreturn]] void launch_application_child(SupervisorContext& context, int setup_pipe[2]) {
+    // --- Application child ---
+    static_cast<void>(::close(context.report_fd));
+    static_cast<void>(::close(setup_pipe[0]));
+    static_cast<void>(reset_execution_manager_affinity());
+    start_child_session(setup_pipe[1]);
+    redirect_child_stdio(context, setup_pipe[1]);
+    apply_child_environment(context, setup_pipe[1]);
+    apply_child_setup(context, setup_pipe[1]);
+    exec_child(context, setup_pipe[1]);
 }
 
 [[nodiscard]] bool await_exec_handshake(int setup_read_fd) noexcept {
@@ -708,25 +745,39 @@ struct StopSignalTarget {
     std::int32_t pid{0};
 };
 
+/// @brief Finalize the idempotent stop path when exit.json already exists.
+void resolve_completed_stop(const std::string& resource_path, core::Status& early_status) noexcept {
+    // Idempotent path: nothing to signal, but success still requires the
+    // whole group to be gone, as the stop contract promises. A recycled
+    // PID (identity-gate mismatch) says nothing about THIS instance —
+    // foreign group liveness implies a foreign process, not a stop
+    // failure (spec process-supervision "Identity is verified before
+    // signals are sent").
+    ResourceMetadata completed_metadata{};
+    if (!read_json_into(resource_path, completed_metadata)) {
+        return;
+    }
+    if (completed_metadata.pid > 0 &&
+        identity_matches(completed_metadata.pid, completed_metadata.proc_start_ticks) &&
+        group_alive(completed_metadata.pid)) {
+        early_status = std::unexpected(core::ErrorCode::SystemError);
+    }
+}
+
+/// @brief Wait out a supervisor that is finishing its own exit.json write.
+[[nodiscard]] bool wait_for_supervisor_exit(const std::string& exit_path) noexcept {
+    const std::uint64_t wait_end = monotonic_now_ns() + nanoseconds_per_second;
+    while (monotonic_now_ns() < wait_end && !file_exists(exit_path)) {
+        sleep_ms(poll_interval_ms);
+    }
+    return file_exists(exit_path);
+}
+
 [[nodiscard]] std::optional<StopSignalTarget>
 resolve_stop_state(const std::string& resource_path, const std::string& exit_path,
                    core::Status& early_status) noexcept {
     if (file_exists(exit_path)) {
-        // Idempotent path: nothing to signal, but success still requires the
-        // whole group to be gone, as the stop contract promises. A recycled
-        // PID (identity-gate mismatch) says nothing about THIS instance —
-        // foreign group liveness implies a foreign process, not a stop
-        // failure (spec process-supervision "Identity is verified before
-        // signals are sent").
-        ResourceMetadata completed_metadata{};
-        if (!read_json_into(resource_path, completed_metadata)) {
-            return std::nullopt;
-        }
-        if (completed_metadata.pid > 0 &&
-            identity_matches(completed_metadata.pid, completed_metadata.proc_start_ticks) &&
-            group_alive(completed_metadata.pid)) {
-            early_status = std::unexpected(core::ErrorCode::SystemError);
-        }
+        resolve_completed_stop(resource_path, early_status);
         return std::nullopt;
     }
 
@@ -756,11 +807,7 @@ resolve_stop_state(const std::string& resource_path, const std::string& exit_pat
 
     if (!process_alive(pid) && !group_alive(pid)) {
         // The supervisor may be in the middle of writing exit.json.
-        const std::uint64_t wait_end = monotonic_now_ns() + nanoseconds_per_second;
-        while (monotonic_now_ns() < wait_end && !file_exists(exit_path)) {
-            sleep_ms(poll_interval_ms);
-        }
-        if (!file_exists(exit_path)) {
+        if (!wait_for_supervisor_exit(exit_path)) {
             write_fallback_exit(exit_path, resource, std::nullopt, TerminatedBy::Unknown);
         }
         return std::nullopt;
@@ -964,6 +1011,63 @@ resolve_stop_state(const std::string& resource_path, const std::string& exit_pat
     return 0;
 }
 
+/// @brief Validate the start request before touching the filesystem.
+[[nodiscard]] core::Status validate_start_request(const std::vector<std::string>& command,
+                                                  const StartOptions& options) {
+    if (const core::Status valid = validate_start_inputs(command, options); !valid) {
+        return valid;
+    }
+    if (const core::Status trust = verify_executable_trust(command, options); !trust) {
+        return trust;
+    }
+    if (options.require_non_root && ::geteuid() == 0 && !options.uid.has_value()) {
+        return std::unexpected(core::ErrorCode::SecurityError);
+    }
+    return {};
+}
+
+/// @brief Close the start log descriptors after a failed launch.
+void close_start_fds(int stdout_fd, int stderr_fd, int null_fd) noexcept {
+    static_cast<void>(::close(stdout_fd));
+    static_cast<void>(::close(stderr_fd));
+    static_cast<void>(::close(null_fd));
+}
+
+/// @brief Create the close-on-exec report pipe, cleaning up logs on failure.
+[[nodiscard]] core::Status open_report_pipe(int pipe_fds[2], int stdout_fd, int stderr_fd,
+                                            int null_fd) {
+    if (core::fault_injection::fault(core::fault_injection::FaultPoint::ExecutionManager_pipe2) ||
+        ::pipe2(pipe_fds, O_CLOEXEC) != 0) {
+        close_start_fds(stdout_fd, stderr_fd, null_fd);
+        return std::unexpected(core::ErrorCode::SystemError);
+    }
+    return {};
+}
+
+/// @brief Assemble the context handed to the forked supervisor.
+[[nodiscard]] SupervisorContext
+make_supervisor_context(int report_fd, int stdout_fd, int stderr_fd, int null_fd,
+                        const StartOptions& options, const StartLayout& layout,
+                        const std::vector<const char*>& argv, std::uint64_t timeout_s,
+                        std::string app_name, ResourceMetadata metadata) {
+    SupervisorContext context;
+    context.report_fd = report_fd;
+    context.stdout_fd = stdout_fd;
+    context.stderr_fd = stderr_fd;
+    context.null_fd = null_fd;
+    context.options = &options;
+    context.resolved = &layout.resolved;
+    context.instance_dir = &layout.instance_dir;
+    context.argv = &argv;
+    context.timeout_s = timeout_s;
+    context.app_name = std::move(app_name);
+    context.metadata = metadata;
+    if (options.log_level.has_value()) {
+        context.log_level = std::string(core::to_string(*options.log_level));
+    }
+    return context;
+}
+
 } // namespace
 
 std::string StartOptions::to_string() const {
@@ -989,14 +1093,8 @@ core::Status ExecutionManager::start(const app::RunIdentity& identity, std::stri
 core::Status ExecutionManager::start(const app::RunIdentity& identity, std::string_view app_name,
                                      const std::vector<std::string>& command,
                                      std::uint64_t timeout_s, const StartOptions& options) {
-    if (const core::Status valid = validate_start_inputs(command, options); !valid) {
+    if (const core::Status valid = validate_start_request(command, options); !valid) {
         return valid;
-    }
-    if (const core::Status trust = verify_executable_trust(command, options); !trust) {
-        return trust;
-    }
-    if (options.require_non_root && ::geteuid() == 0 && !options.uid.has_value()) {
-        return std::unexpected(core::ErrorCode::SecurityError);
     }
     if (const core::Status working = prepare_working_directory(options); !working) {
         return working;
@@ -1011,8 +1109,9 @@ core::Status ExecutionManager::start(const app::RunIdentity& identity, std::stri
     int stdout_fd = -1;
     int stderr_fd = -1;
     int null_fd = -1;
-    const core::Status logs = open_start_logs(layout.stream_root, stdout_fd, stderr_fd, null_fd);
-    if (!logs) {
+    if (const core::Status logs =
+            open_start_logs(layout.stream_root, stdout_fd, stderr_fd, null_fd);
+        !logs) {
         return logs;
     }
 
@@ -1022,29 +1121,14 @@ core::Status ExecutionManager::start(const app::RunIdentity& identity, std::stri
     ResourceMetadata metadata = ResourceMetadata::from_identity(layout.resolved, app_name, 0, 0);
 
     int pipe_fds[2]{-1, -1};
-    if (core::fault_injection::fault(core::fault_injection::FaultPoint::ExecutionManager_pipe2) ||
-        ::pipe2(pipe_fds, O_CLOEXEC) != 0) {
-        static_cast<void>(::close(stdout_fd));
-        static_cast<void>(::close(stderr_fd));
-        static_cast<void>(::close(null_fd));
-        return std::unexpected(core::ErrorCode::SystemError);
+    if (const core::Status pipe = open_report_pipe(pipe_fds, stdout_fd, stderr_fd, null_fd);
+        !pipe) {
+        return pipe;
     }
 
-    SupervisorContext context;
-    context.report_fd = pipe_fds[1];
-    context.stdout_fd = stdout_fd;
-    context.stderr_fd = stderr_fd;
-    context.null_fd = null_fd;
-    context.options = &options;
-    context.resolved = &layout.resolved;
-    context.instance_dir = &layout.instance_dir;
-    context.argv = &argv;
-    context.timeout_s = timeout_s;
-    context.app_name = app_name_arg;
-    context.metadata = metadata;
-    if (options.log_level.has_value()) {
-        context.log_level = std::string(core::to_string(*options.log_level));
-    }
+    SupervisorContext context =
+        make_supervisor_context(pipe_fds[1], stdout_fd, stderr_fd, null_fd, options, layout, argv,
+                                timeout_s, app_name_arg, metadata);
 
     const pid_t supervisor =
         core::fault_injection::fault(core::fault_injection::FaultPoint::ExecutionManager_fork)
@@ -1053,9 +1137,7 @@ core::Status ExecutionManager::start(const app::RunIdentity& identity, std::stri
     if (supervisor < 0) {
         static_cast<void>(::close(pipe_fds[0]));
         static_cast<void>(::close(pipe_fds[1]));
-        static_cast<void>(::close(stdout_fd));
-        static_cast<void>(::close(stderr_fd));
-        static_cast<void>(::close(null_fd));
+        close_start_fds(stdout_fd, stderr_fd, null_fd);
         return std::unexpected(core::ErrorCode::SystemError);
     }
 
@@ -1066,9 +1148,7 @@ core::Status ExecutionManager::start(const app::RunIdentity& identity, std::stri
 
     // --- Start caller ---
     static_cast<void>(::close(pipe_fds[1]));
-    static_cast<void>(::close(stdout_fd));
-    static_cast<void>(::close(stderr_fd));
-    static_cast<void>(::close(null_fd));
+    close_start_fds(stdout_fd, stderr_fd, null_fd);
 
     return read_start_report(pipe_fds[0], supervisor);
 }

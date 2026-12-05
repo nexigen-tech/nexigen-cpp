@@ -263,6 +263,16 @@ private:
     /// @return `InProgress`, `Success`, or a terminal failure.
     [[nodiscard]] StateResult advance_transition(std::size_t index) noexcept;
 
+    /// @brief Commit a satisfied transition.
+    [[nodiscard]] StateResult complete_transition(std::size_t index,
+                                                  GroupTransition& transition) noexcept;
+    /// @brief Detect and record a failed target application.
+    [[nodiscard]] bool transition_failed(std::size_t index, GroupTransition& transition) noexcept;
+    /// @brief Effective restart budget across the transition's target apps.
+    [[nodiscard]] std::uint32_t restart_budget(const GroupTransition& transition) const noexcept;
+    /// @brief Stop and restart applications that have not started yet.
+    void restart_attempting_apps(std::size_t index, GroupTransition& transition) noexcept;
+
     /// @brief Stop applications that are not needed or that change configuration.
     ///
     /// @param index Group index.

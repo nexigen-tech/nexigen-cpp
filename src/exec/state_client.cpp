@@ -405,6 +405,50 @@ StateResult StateClient::start_transition(std::size_t index, std::string_view ta
     return StateResult::Success;
 }
 
+StateResult StateClient::complete_transition(std::size_t index,
+                                             GroupTransition& transition) noexcept {
+    registry_->set_state(index, transition.requested);
+    transition = GroupTransition{};
+    return StateResult::Success;
+}
+
+bool StateClient::transition_failed(std::size_t index, GroupTransition& transition) noexcept {
+    for (const std::string& app_name : transition.target_apps) {
+        if (tracker_->state(app_name) != AppState::Failed) {
+            continue;
+        }
+        log_execution_manager(core::LogLevel::Error,
+                              std::format("event=transition_failed group={} state={} app={}",
+                                          registry_->group_name(index), transition.requested,
+                                          app_name));
+        registry_->set_undefined(index);
+        transition = GroupTransition{};
+        return true;
+    }
+    return false;
+}
+
+std::uint32_t StateClient::restart_budget(const GroupTransition& transition) const noexcept {
+    std::uint32_t budget = 0;
+    for (const std::string& app_name : transition.target_apps) {
+        const StateDependentStartupConfig* config =
+            registry_->config_of(app_name, transition.requested);
+        if (config != nullptr && config->restart_attempts > budget) {
+            budget = config->restart_attempts;
+        }
+    }
+    return budget;
+}
+
+void StateClient::restart_attempting_apps(std::size_t index, GroupTransition& transition) noexcept {
+    for (const std::string& app_name : transition.target_apps) {
+        if (!tracker_->ready(app_name) && tracker_->state(app_name) != AppState::Exited) {
+            static_cast<void>(stop_app(index, app_name));
+            static_cast<void>(start_app(index, app_name, transition.requested));
+        }
+    }
+}
+
 StateResult StateClient::advance_transition(std::size_t index) noexcept {
     GroupTransition& transition = transitions_[index];
     if (!transition.active) {
@@ -412,44 +456,21 @@ StateResult StateClient::advance_transition(std::size_t index) noexcept {
     }
     launch_ready_apps(index);
     if (tracker_ == nullptr || tracker_->run_confirmed(transition.target_apps)) {
-        registry_->set_state(index, transition.requested);
-        transition = GroupTransition{};
-        return StateResult::Success;
+        return complete_transition(index, transition);
     }
-    for (const std::string& app_name : transition.target_apps) {
-        if (tracker_->state(app_name) == AppState::Failed) {
-            log_execution_manager(core::LogLevel::Error,
-                                  std::format("event=transition_failed group={} state={} app={}",
-                                              registry_->group_name(index), transition.requested,
-                                              app_name));
-            registry_->set_undefined(index);
-            transition = GroupTransition{};
-            return StateResult::UnexpectedTermination;
-        }
+    if (transition_failed(index, transition)) {
+        return StateResult::UnexpectedTermination;
     }
     const std::uint64_t now = detail::monotonic_now_ns();
     if (now < transition.deadline_ns) {
         return StateResult::InProgress;
     }
-    std::uint32_t restart_budget = 0;
-    for (const std::string& app_name : transition.target_apps) {
-        if (const StateDependentStartupConfig* config =
-                registry_->config_of(app_name, transition.requested);
-            config != nullptr && config->restart_attempts > restart_budget) {
-            restart_budget = config->restart_attempts;
-        }
-    }
-    if (transition.attempts <= restart_budget) {
+    if (transition.attempts <= restart_budget(transition)) {
         log_execution_manager(core::LogLevel::Warning,
                               std::format("event=transition_timeout group={} state={} attempt={}",
                                           registry_->group_name(index), transition.requested,
                                           transition.attempts));
-        for (const std::string& app_name : transition.target_apps) {
-            if (!tracker_->ready(app_name) && tracker_->state(app_name) != AppState::Exited) {
-                static_cast<void>(stop_app(index, app_name));
-                static_cast<void>(start_app(index, app_name, transition.requested));
-            }
-        }
+        restart_attempting_apps(index, transition);
         ++transition.attempts;
         transition.deadline_ns =
             now + max_startup_timeout_ms(*registry_, transition.target_apps, transition.requested) *

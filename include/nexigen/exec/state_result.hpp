@@ -89,14 +89,18 @@ namespace nexigen::exec {
 /// @param j Destination JSON value.
 /// @param value Result to serialize.
 /// @note Spec `exec/state-client`, requirement "StateClient command reception".
-void to_json(nlohmann::json& j, StateResult value);
+inline void to_json(nlohmann::json& j, StateResult value) {
+    core::mandate::enum_to_json(j, value);
+}
 
 /// @brief Parse a state result from JSON without throwing.
 ///
 /// @param j Source JSON value.
 /// @param value Target; unchanged on failure.
 /// @note Spec `exec/state-client`, requirement "StateClient command reception".
-void from_json(const nlohmann::json& j, StateResult& value) noexcept;
+inline void from_json(const nlohmann::json& j, StateResult& value) noexcept {
+    core::mandate::enum_from_json(j, value);
+}
 
 } // namespace nexigen::exec
 

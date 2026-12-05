@@ -45,6 +45,46 @@ struct XmlNode {
     return std::string(text.substr(begin, end - begin));
 }
 
+[[nodiscard]] bool decode_numeric_entity(std::string_view entity, char& out) {
+    if (entity.size() <= 1U || entity[0] != '#') {
+        return false;
+    }
+    int base = 10;
+    std::size_t start = 1U;
+    if (entity[1] == 'x' || entity[1] == 'X') {
+        base = 16;
+        start = 2U;
+    }
+    const std::uint32_t value = static_cast<std::uint32_t>(
+        std::strtoul(std::string(entity.substr(start)).c_str(), nullptr, base));
+    out = static_cast<char>(value & 0xffU);
+    return true;
+}
+
+[[nodiscard]] bool decode_entity(std::string_view entity, char& out) {
+    if (entity == "amp") {
+        out = '&';
+        return true;
+    }
+    if (entity == "lt") {
+        out = '<';
+        return true;
+    }
+    if (entity == "gt") {
+        out = '>';
+        return true;
+    }
+    if (entity == "quot") {
+        out = '"';
+        return true;
+    }
+    if (entity == "apos") {
+        out = '\'';
+        return true;
+    }
+    return decode_numeric_entity(entity, out);
+}
+
 [[nodiscard]] std::string decode_entities(std::string_view raw) {
     std::string out;
     out.reserve(raw.size());
@@ -59,26 +99,9 @@ struct XmlNode {
             continue;
         }
         const std::string_view entity = raw.substr(i + 1, semicolon - i - 1);
-        if (entity == "amp") {
-            out.push_back('&');
-        } else if (entity == "lt") {
-            out.push_back('<');
-        } else if (entity == "gt") {
-            out.push_back('>');
-        } else if (entity == "quot") {
-            out.push_back('"');
-        } else if (entity == "apos") {
-            out.push_back('\'');
-        } else if (entity.size() > 1 && entity[0] == '#') {
-            std::uint32_t value = 0;
-            if (entity[1] == 'x' || entity[1] == 'X') {
-                value = static_cast<std::uint32_t>(
-                    std::strtoul(std::string(entity.substr(2)).c_str(), nullptr, 16));
-            } else {
-                value = static_cast<std::uint32_t>(
-                    std::strtoul(std::string(entity.substr(1)).c_str(), nullptr, 10));
-            }
-            out.push_back(static_cast<char>(value & 0xffU));
+        char decoded = 0;
+        if (decode_entity(entity, decoded)) {
+            out.push_back(decoded);
         } else {
             out.append(raw.substr(i, semicolon - i + 1));
         }

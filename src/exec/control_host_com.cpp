@@ -61,50 +61,13 @@ class ComControlHost final : public ControlHost {
 public:
     ComControlHost(com::Node node, const SuiteManifest& manifest, const app::RunIdentity& identity)
         : node_(std::move(node)), registry_(manifest), identity_(identity) {
-        for (const FunctionGroupConfig& group : manifest.function_groups) {
-            if (is_root_function_group(group.name)) {
-                has_machine_group_ = true;
-                break;
-            }
-        }
-        published_.reserve(manifest.apps.size());
-        for (const AppSpec& app : manifest.apps) {
-            published_.push_back(
-                PublishedLifecycle{app.app, app.function_group, ProcessState::Idle});
-        }
-        const auto lifecycle_name = com::ServiceName::create(lifecycle_service_name);
-        const auto lifecycle_event = com::ServiceName::create(lifecycle_event_name);
-        if (lifecycle_name && lifecycle_event) {
-            auto publisher = LifecyclePublisher::create(*node_, *lifecycle_name, 64);
-            auto event = com::EventNotifier::create(*node_, *lifecycle_event);
-            if (publisher && event) {
-                lifecycle_publisher_.emplace(std::move(*publisher));
-                lifecycle_event_.emplace(std::move(*event));
-            }
-        }
-        const auto query_name = com::ServiceName::create(root_query_service_name);
-        if (query_name) {
-            auto server = RootQueryServer::create(*node_, *query_name);
-            if (server) {
-                query_server_.emplace(std::move(*server));
-            }
-        }
-        const auto recovery_name = com::ServiceName::create(recovery_service_name);
-        if (recovery_name) {
-            auto handler = RecoveryHandler::create(*node_, *recovery_name, manifest);
-            if (handler) {
-                recovery_.emplace(std::move(*handler));
-            }
-        }
+        detect_machine_group(manifest);
+        init_published(manifest);
+        init_lifecycle_channels();
+        init_root_query();
+        init_recovery(manifest);
         open_health_channel();
-        const auto name = com::ServiceName::create(control_service_name);
-        if (!name) {
-            return;
-        }
-        auto client = StateClient::create(*node_, *name, registry_, manager_, identity_, &tracker_);
-        if (client) {
-            client_.emplace(std::move(*client));
-        }
+        init_state_client();
     }
 
     /// @brief Whether the StateClient was created successfully.
@@ -269,6 +232,77 @@ public:
     }
 
 private:
+    /// @brief Detect whether the manifest has a machine (root) function group.
+    void detect_machine_group(const SuiteManifest& manifest) noexcept {
+        for (const FunctionGroupConfig& group : manifest.function_groups) {
+            if (is_root_function_group(group.name)) {
+                has_machine_group_ = true;
+                return;
+            }
+        }
+    }
+
+    /// @brief Seed the per-application published lifecycle rows.
+    void init_published(const SuiteManifest& manifest) {
+        published_.reserve(manifest.apps.size());
+        for (const AppSpec& app : manifest.apps) {
+            published_.push_back(
+                PublishedLifecycle{app.app, app.function_group, ProcessState::Idle});
+        }
+    }
+
+    /// @brief Create the lifecycle publisher and wake event, if available.
+    void init_lifecycle_channels() {
+        const auto lifecycle_name = com::ServiceName::create(lifecycle_service_name);
+        const auto lifecycle_event = com::ServiceName::create(lifecycle_event_name);
+        if (!lifecycle_name || !lifecycle_event) {
+            return;
+        }
+        auto publisher = LifecyclePublisher::create(*node_, *lifecycle_name, 64);
+        auto event = com::EventNotifier::create(*node_, *lifecycle_event);
+        if (!publisher || !event) {
+            return;
+        }
+        lifecycle_publisher_.emplace(std::move(*publisher));
+        lifecycle_event_.emplace(std::move(*event));
+    }
+
+    /// @brief Create the initial root-state query server, if available.
+    void init_root_query() {
+        const auto query_name = com::ServiceName::create(root_query_service_name);
+        if (!query_name) {
+            return;
+        }
+        auto server = RootQueryServer::create(*node_, *query_name);
+        if (server) {
+            query_server_.emplace(std::move(*server));
+        }
+    }
+
+    /// @brief Create the recovery handler, if available.
+    void init_recovery(const SuiteManifest& manifest) {
+        const auto recovery_name = com::ServiceName::create(recovery_service_name);
+        if (!recovery_name) {
+            return;
+        }
+        auto handler = RecoveryHandler::create(*node_, *recovery_name, manifest);
+        if (handler) {
+            recovery_.emplace(std::move(*handler));
+        }
+    }
+
+    /// @brief Create the state-command client; absence leaves the host invalid.
+    void init_state_client() {
+        const auto name = com::ServiceName::create(control_service_name);
+        if (!name) {
+            return;
+        }
+        auto client = StateClient::create(*node_, *name, registry_, manager_, identity_, &tracker_);
+        if (client) {
+            client_.emplace(std::move(*client));
+        }
+    }
+
     /// @brief Open the EM→PHM heartbeat channel; absence disables the signal.
     void open_health_channel() noexcept {
         const auto health_name = com::ServiceName::create(health_service_name);

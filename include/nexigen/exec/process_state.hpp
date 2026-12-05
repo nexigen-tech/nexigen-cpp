@@ -88,14 +88,18 @@ namespace nexigen::exec {
 /// @param j Destination JSON value.
 /// @param value State to serialize.
 /// @note Spec `exec/process-types`, requirement "Process lifecycle states".
-void to_json(nlohmann::json& j, ProcessState value);
+inline void to_json(nlohmann::json& j, ProcessState value) {
+    core::mandate::enum_to_json(j, value);
+}
 
 /// @brief Parse a process state from JSON without throwing.
 ///
 /// @param j Source JSON value.
 /// @param value Target; unchanged on failure.
 /// @note Spec `exec/process-types`, requirement "Process lifecycle states".
-void from_json(const nlohmann::json& j, ProcessState& value) noexcept;
+inline void from_json(const nlohmann::json& j, ProcessState& value) noexcept {
+    core::mandate::enum_from_json(j, value);
+}
 
 } // namespace nexigen::exec
 
