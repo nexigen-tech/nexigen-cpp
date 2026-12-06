@@ -8,6 +8,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <nexigen/com/service_naming.hpp>
 #include <nexigen/core/affinity.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/core/settings_diagnostic.hpp>
@@ -26,7 +27,10 @@ namespace nexigen::logging {
 /// @note Spec `logging/log-daemon`, requirement "LogDaemon configuration".
 struct LogDaemonConfig {
     /// @brief Pub/sub service to subscribe to (at most 511 bytes).
-    std::string service_name{"Nexigen/Log/nexigen"};
+    ///
+    /// Run-scoped (`Nexigen/<run_id>/Log`) when `NEXIGEN_RUN_ID` is set, else the
+    /// historical default below.
+    std::string service_name{com::run_scoped_service("Log", "Nexigen/Log/nexigen")};
     /// @brief Absolute root of the output tree (at most 511 bytes).
     std::string log_directory{"/var/log/nexigen"};
     /// @brief Size-based rotation threshold in megabytes; `0` disables size rotation.
@@ -134,5 +138,3 @@ parse_log_daemon_config(const nlohmann::json& j, LogDaemonConfig& out,
 void from_json(const nlohmann::json& j, LogDaemonConfig& out) noexcept;
 
 } // namespace nexigen::logging
-
-

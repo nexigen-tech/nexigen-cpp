@@ -4,11 +4,14 @@
 #include <span>
 #include <chrono>
 #include <csignal>
+#include <cstddef>
 #include <cstdio>
 #include <optional>
 #include <thread>
 #include <utility>
 #include <vector>
+
+#include <nlohmann/json.hpp>
 
 #include <nexigen/app/policies/console_policy.hpp>
 #include <nexigen/com/event_channel.hpp>
@@ -18,6 +21,7 @@
 #include <nexigen/hw/can/can_message_batch.hpp>
 #include <nexigen/hw/can/can_service_names.hpp>
 #include <nexigen/hw/can/com/can_client.hpp>
+#include <nexigen/hw/can/com/can_message_batch_schema.hpp>
 #include <nexigen/hw/can/com/can_transport.hpp>
 
 namespace app = nexigen::app;
@@ -346,11 +350,47 @@ void test_rejections() {
     check(!bad.has_value(), "duplicate channels rejected");
 }
 
+/// Producer-announced `CanMessageBatch` schema (change
+/// recorder-producer-schema-publication): the descriptor is generated from the
+/// struct layout, so offsets, counts, and the blob size match the type.
+void test_can_message_batch_schema() {
+    const com::SchemaDescriptor descriptor = can::can_message_batch_schema();
+    check(descriptor.name_view() == "nexigen.hw.can.CanMessageBatch", "schema name");
+    check(descriptor.encoding_view() == "nexigen.pod.v1", "schema encoding");
+
+    const std::string text(reinterpret_cast<const char*>(descriptor.data.data()),
+                           descriptor.data_size);
+    const nlohmann::json document = nlohmann::json::parse(text, nullptr, false);
+    check(document.is_object() && document.contains("fields"), "schema has fields");
+    const auto& fields = document["fields"];
+    check(fields.is_array() && fields.size() == 5U, "schema field count");
+
+    check(fields[0]["name"] == "first_sequence", "first_sequence name");
+    check(fields[0]["offset"].get<std::size_t>() == offsetof(can::CanMessageBatch, first_sequence),
+          "first_sequence offset");
+    check(fields[1]["name"] == "channel_id", "channel_id name");
+    check(fields[1]["offset"].get<std::size_t>() == offsetof(can::CanMessageBatch, channel_id),
+          "channel_id offset");
+    check(fields[2]["name"] == "count", "count name");
+    check(fields[2]["offset"].get<std::size_t>() == offsetof(can::CanMessageBatch, count),
+          "count offset");
+    check(fields[3]["name"] == "reserved", "reserved name");
+    check(fields[3]["offset"].get<std::size_t>() == offsetof(can::CanMessageBatch, reserved),
+          "reserved offset");
+    check(fields[4]["name"] == "messages", "messages name");
+    check(fields[4]["offset"].get<std::size_t>() == offsetof(can::CanMessageBatch, messages),
+          "messages offset");
+    check(fields[4]["count"].get<std::size_t>() == sizeof(can::CanMessageBatch::messages),
+          "messages blob size");
+    check(fields[4]["element_size"].get<std::size_t>() == 1U, "messages blob element size");
+}
+
 } // namespace
 
 int main() {
     run_client_test();
     test_rejections();
+    test_can_message_batch_schema();
     std::printf("hw can client: %d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;
 }

@@ -883,6 +883,15 @@ public:
         return borrowed;
     }
 
+    /// @brief The application's transport node.
+    ///
+    /// Ports and producers created on behalf of this application (for example a
+    /// schema channel opened by an event producer) borrow this node to create
+    /// their service. The node lives for the Application's lifetime.
+    ///
+    /// @return A reference to the owned `com::Node`.
+    [[nodiscard]] com::Node& node() noexcept { return *node_; }
+
     /// @brief Application logger handle.
     ///
     /// @return The policy-created logger, or the failure returned by

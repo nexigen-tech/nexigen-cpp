@@ -51,6 +51,7 @@
 #include <nexigen/com/server.hpp>
 #include <nexigen/com/service_manifest.hpp>
 #include <nexigen/com/service_name.hpp>
+#include <nexigen/com/service_naming.hpp>
 #include <nexigen/com/subscriber.hpp>
 #include <nexigen/com/schema_descriptor.hpp>
 #include <nexigen/com/schema_publisher.hpp>
@@ -1580,9 +1581,77 @@ void test_schema_publisher() {
     NX_CHECK(received);
 }
 
+/// Per-suite service naming (change recorder-producer-schema-publication): the
+/// helper derives `Nexigen/<run_id>/<stream>` from `NEXIGEN_RUN_ID` and falls
+/// back to the caller's default when the variable is unset.
+void test_service_naming() {
+    static_cast<void>(::unsetenv("NEXIGEN_RUN_ID"));
+    NX_CHECK(com::run_scoped_service("Log", "Nexigen/Log/nexigen") == "Nexigen/Log/nexigen");
+    NX_CHECK(com::run_scoped_service("Metrics", "nexigen/metrics/stream") ==
+             "nexigen/metrics/stream");
+    NX_CHECK(com::run_scoped_service("Tracing", "nexigen/trace/stream") == "nexigen/trace/stream");
+
+    static_cast<void>(::setenv("NEXIGEN_RUN_ID", "run-42", 1));
+    NX_CHECK(com::run_scoped_service("Log", "Nexigen/Log/nexigen") == "Nexigen/run-42/Log");
+    NX_CHECK(com::run_scoped_service("Metrics", "nexigen/metrics/stream") ==
+             "Nexigen/run-42/Metrics");
+    NX_CHECK(com::run_scoped_service("Tracing", "nexigen/trace/stream") ==
+             "Nexigen/run-42/Tracing");
+    NX_CHECK(com::run_scoped_service("Schema", "") == "Nexigen/run-42/Schema");
+    static_cast<void>(::unsetenv("NEXIGEN_RUN_ID"));
+}
+
+/// Run-scoped schema announcement (change recorder-producer-schema-publication):
+/// a producer re-announces its schema descriptor on `Nexigen/<run_id>/Schema`,
+/// so a run-scoped recorder embeds the layout and decodes the payload.
+void test_schema_publisher_run_scoped() {
+    static_cast<void>(::setenv("NEXIGEN_RUN_ID", "run-42", 1));
+    const std::string service = com::run_scoped_service("Schema", "");
+    static_cast<void>(::unsetenv("NEXIGEN_RUN_ID"));
+    NX_CHECK(service == "Nexigen/run-42/Schema");
+
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    const auto name = com::ServiceName::create(service.c_str());
+    NX_CHECK(name.has_value());
+
+    auto publisher = com::Publisher<com::SchemaDescriptor>::create(*node, *name);
+    NX_CHECK(publisher.has_value());
+
+    const std::string_view data = R"({"type":"object","fields":[]})";
+    com::SchemaDescriptor descriptor =
+        com::make_schema_descriptor("nexigen.hw.can.CanMessageBatch", "nexigen.pod.v1", data);
+    NX_CHECK(descriptor.name_view() == "nexigen.hw.can.CanMessageBatch");
+    NX_CHECK(descriptor.encoding_view() == "nexigen.pod.v1");
+
+    com::SchemaPublisher announcer(&*publisher, descriptor, std::chrono::milliseconds(20));
+    std::this_thread::sleep_for(std::chrono::milliseconds(30));
+    auto subscriber = com::Subscriber<com::SchemaDescriptor>::create(*node, *name);
+    NX_CHECK(subscriber.has_value());
+
+    bool received = false;
+    for (int i = 0; i < 200 && !received; ++i) {
+        const auto got = subscriber->receive();
+        NX_CHECK(got.has_value());
+        if (got->has_value()) {
+            const auto& payload = (*got)->payload();
+            NX_CHECK(payload.name_view() == "nexigen.hw.can.CanMessageBatch");
+            NX_CHECK(payload.encoding_view() == "nexigen.pod.v1");
+            NX_CHECK(payload.data_size == static_cast<std::uint32_t>(data.size()));
+            NX_CHECK(std::string_view(reinterpret_cast<const char*>(payload.data.data()),
+                                      payload.data_size) == data);
+            received = true;
+        } else {
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+    }
+    NX_CHECK(received);
+}
+
 int main() {
     run_suite("error", test_error);
     run_suite("service_name", test_service_name);
+    run_suite("service_naming", test_service_naming);
     run_suite("node", test_node);
     run_suite("message_concept", test_message_concept);
     run_suite("pub_sub_roundtrip", test_pub_sub_roundtrip);
@@ -1595,6 +1664,7 @@ int main() {
     run_suite("raw_subscriber", test_raw_subscriber);
     run_suite("schema_descriptor", test_schema_descriptor);
     run_suite("schema_publisher", test_schema_publisher);
+    run_suite("schema_publisher_run_scoped", test_schema_publisher_run_scoped);
     run_suite("event", test_event);
     run_suite("waitset", test_waitset);
     run_suite("field", test_field);

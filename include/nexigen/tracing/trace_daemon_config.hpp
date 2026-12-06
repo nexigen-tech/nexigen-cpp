@@ -10,6 +10,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <nexigen/com/service_naming.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/core/thread_management.hpp>
 
@@ -26,7 +27,8 @@ namespace nexigen::tracing {
 /// @note Spec `tracing/trace-daemon`, requirement "Trace daemon
 ///       configuration".
 struct TraceDaemonConfig {
-    std::string service_name{"nexigen/trace/stream"};            ///< span subscription (≤ 255 B)
+    std::string service_name{com::run_scoped_service(
+        "Tracing", "nexigen/trace/stream")};                     ///< span subscription (≤ 255 B)
     std::string recovery_service_name{"Nexigen/SM/Recovery"};    ///< PHM→SM notification (≤ 255 B)
     std::string recovery_event_name{"Nexigen/SM/RecoveryEvent"}; ///< notification wake (≤ 255 B)
     std::uint64_t subscriber_max_buffer_depth{4096};             ///< span queue depth (0 = default)

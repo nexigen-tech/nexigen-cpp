@@ -8,6 +8,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <nexigen/com/service_naming.hpp>
 #include <nexigen/core/app_id.hpp>
 #include <nexigen/core/log_level.hpp>
 #include <nexigen/core/thread_management.hpp>
@@ -30,7 +31,10 @@ namespace nexigen::logging {
 /// @note Spec `logging/iceoryx2-logger`, requirement "Iceoryx2 logger configuration".
 struct Iceoryx2LoggerConfig {
     /// @brief Pub/sub service name the daemon subscribes to (at most 511 bytes).
-    std::string service_name{"Nexigen/Log/nexigen"};
+    ///
+    /// Run-scoped (`Nexigen/<run_id>/Log`) when `NEXIGEN_RUN_ID` is set, else the
+    /// historical default below.
+    std::string service_name{com::run_scoped_service("Log", "Nexigen/Log/nexigen")};
     /// @brief Canonical application code copied into `LogFrame::app_id`.
     core::AppId app_id{core::AppId::from_literal("NEXG")};
     /// @brief Maximum subscriber/receiver pool size; must equal the shared log-service contract.

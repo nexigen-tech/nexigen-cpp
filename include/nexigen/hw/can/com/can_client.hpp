@@ -20,6 +20,7 @@
 #include <nexigen/hw/can/can_message_batch.hpp>
 #include <nexigen/hw/can/com/can_transport.hpp>
 #include <nexigen/hw/can/can_service_names.hpp>
+#include <nexigen/hw/can/com/can_message_batch_schema.hpp>
 #include <nexigen/hw/can/com/can_publisher.hpp>
 
 namespace nexigen::hw::can {
@@ -240,7 +241,8 @@ public:
         if (producer == nullptr) {
             return std::unexpected(core::ErrorCode::SystemError);
         }
-        auto publisher = std::make_unique<CanPublisher>(producer, config->channel_id);
+        auto publisher = std::make_unique<CanPublisher>(producer, config->channel_id, app_->node(),
+                                                        can_message_batch_schema());
         auto* borrowed = publisher.get();
         publishers_.emplace_back(std::string(channel), std::move(publisher));
         return borrowed;

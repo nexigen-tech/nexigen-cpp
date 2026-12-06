@@ -5,12 +5,17 @@
 #include <chrono>
 #include <cstdint>
 #include <format>
+#include <optional>
 #include <string>
 #include <string_view>
 
 #include <nexigen/chrono/timestamp.hpp>
 #include <nexigen/com/event_producer.hpp>
+#include <nexigen/com/node.hpp>
 #include <nexigen/com/publish_outcome.hpp>
+#include <nexigen/com/schema_descriptor.hpp>
+#include <nexigen/com/schema_publisher.hpp>
+#include <nexigen/com/service_naming.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/hw/can/can_message.hpp>
 #include <nexigen/hw/can/can_message_batch.hpp>
@@ -28,12 +33,18 @@ struct CanPublisherStats {
 /// @brief Borrowed CAN publisher for one channel.
 class CanPublisher {
 public:
-    /// @brief Bind a borrowed producer and channel id.
+    /// @brief Bind a borrowed producer, channel id, and run-scoped schema.
     /// @param producer Application-owned producer for the channel tx service.
     /// @param channel_id Numeric channel binding.
-    CanPublisher(com::EventProducer<CanMessageBatch>* producer, std::uint16_t channel_id) noexcept
+    /// @param node Transport node the schema channel is opened on; must outlive
+    ///        this publisher.
+    /// @param schema `CanMessageBatch` schema descriptor announced on the run's
+    ///        schema channel (re-announced on an interval).
+    CanPublisher(com::EventProducer<CanMessageBatch>* producer, std::uint16_t channel_id,
+                 com::Node& node, com::SchemaDescriptor schema) noexcept
         : producer_(producer), channel_id_(channel_id) {
         worker_ = std::jthread([this](std::stop_token token) { publish_loop(token); });
+        announce_schema(node, std::move(schema));
     }
 
     /// @brief Stop the publish worker.
@@ -154,12 +165,42 @@ private:
         batch.channel_id = channel_id_;
     }
 
+    /// @brief Announce this channel's payload schema on the run's schema channel.
+    ///
+    /// Best-effort and cold-path: when `NEXIGEN_RUN_ID` is set, opens
+    /// `Nexigen/<run_id>/Schema` and re-announces the descriptor on an interval
+    /// so a late run-scoped recorder still embeds it. A no-op when unscoped; a
+    /// failure (invalid name, service creation) is ignored — the recorder simply
+    /// records the payload under the generic envelope.
+    ///
+    /// @param node Transport node the schema channel is opened on.
+    /// @param schema Descriptor to re-announce.
+    void announce_schema(com::Node& node, com::SchemaDescriptor schema) noexcept {
+        if (com::run_id_from_env().empty()) {
+            return;
+        }
+        const std::string service = com::run_scoped_service("Schema", "");
+        auto name = com::ServiceName::create(service.c_str());
+        if (!name) {
+            return;
+        }
+        auto port = com::Publisher<com::SchemaDescriptor>::create(node, *name);
+        if (!port) {
+            return;
+        }
+        schema_port_.emplace(std::move(*port));
+        schema_announcer_.emplace(&*schema_port_, std::move(schema));
+    }
+
     com::EventProducer<CanMessageBatch>* producer_{nullptr};
     std::uint16_t channel_id_{0};
     detail::SpscRing<CanMessage, 1024> ring_{};
     std::atomic<std::uint64_t> sent_{0};
     std::atomic<std::uint64_t> failed_{0};
     std::uint64_t next_sequence_{0};
+    std::optional<com::Publisher<com::SchemaDescriptor>>
+        schema_port_{};                                      ///< Run-scoped schema port.
+    std::optional<com::SchemaPublisher> schema_announcer_{}; ///< Re-announcer borrowing the port.
     std::jthread worker_{};
 };
 
