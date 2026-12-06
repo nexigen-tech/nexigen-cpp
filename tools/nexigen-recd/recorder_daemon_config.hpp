@@ -26,6 +26,10 @@ struct RecorderDaemonConfig {
     std::string service_metrics{"Nexigen/Metrics/nexigen"};
     std::string service_traces{"Nexigen/Tracing/nexigen"};
     std::vector<std::string> event_services{};
+    /// @brief Optional run scope. When set, service names are derived as
+    ///        `Nexigen/<run_id>/<stream>` and the configured service_* names are
+    ///        ignored; when empty, the configured defaults apply.
+    std::string run_id{};
     bool logs{true};
     bool metrics{true};
     bool traces{true};
@@ -35,10 +39,10 @@ struct RecorderDaemonConfig {
 
     [[nodiscard]] std::string to_string() const {
         return std::format(
-            "RecorderDaemonConfig(root={}, log={}, metrics={}, traces={}, events={}, "
+            "RecorderDaemonConfig(root={}, log={}, metrics={}, traces={}, events={}, run_id={}, "
             "max_segment_bytes={}, retention_bytes={})",
-            session_root, service_log, service_metrics, service_traces, events, max_segment_bytes,
-            retention_bytes);
+            session_root, service_log, service_metrics, service_traces, events, run_id,
+            max_segment_bytes, retention_bytes);
     }
 };
 
@@ -52,6 +56,7 @@ inline void to_json(nlohmann::json& j, const RecorderDaemonConfig& config) {
                        {"service_metrics", config.service_metrics},
                        {"service_traces", config.service_traces},
                        {"event_services", config.event_services},
+                       {"run_id", config.run_id},
                        {"logs", config.logs},
                        {"metrics", config.metrics},
                        {"traces", config.traces},
@@ -86,6 +91,7 @@ inline void from_json(const nlohmann::json& j, RecorderDaemonConfig& config) noe
     if (const auto it = j.find("event_services"); it != j.end() && it->is_array()) {
         config.event_services = it->get<std::vector<std::string>>();
     }
+    read_string("run_id", config.run_id);
     read_bool("logs", config.logs);
     read_bool("metrics", config.metrics);
     read_bool("traces", config.traces);

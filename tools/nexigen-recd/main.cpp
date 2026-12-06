@@ -53,6 +53,35 @@ using namespace nexigen;
 
 using Options = recorder::RecorderDaemonConfig;
 
+/// @brief Whether a run id is a safe iceoryx2 service-name segment.
+[[nodiscard]] bool safe_run_id(std::string_view id) noexcept {
+    if (id.empty()) {
+        return true; // no scope: defaults apply
+    }
+    for (const char c : id) {
+        const bool ok =
+            std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '.' || c == '-' || c == '_';
+        if (!ok) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/// @brief Effective service name: `Nexigen/<run_id>/<stream>` when run-scoped,
+///        otherwise the configured fallback.
+[[nodiscard]] std::string scoped_service(const Options& options, std::string_view stream,
+                                         const std::string& fallback) {
+    if (options.run_id.empty()) {
+        return fallback;
+    }
+    std::string name = "Nexigen/";
+    name += options.run_id;
+    name += '/';
+    name += stream;
+    return name;
+}
+
 using LogSub = com::Subscriber<logging::LogFrame, com::TransportHeader>;
 using MetricSub = com::Subscriber<metrics::MetricFrame, com::TransportHeader>;
 using TraceSub = com::Subscriber<tracing::SpanFrame, com::TransportHeader>;
@@ -95,11 +124,12 @@ bool apply_flag(const std::array<FlagOption, N>& options, std::string_view arg) 
 }
 
 [[nodiscard]] bool parse_options(int argc, char** argv, Options& out) {
-    const std::array<std::pair<std::string_view, std::string*>, 4> value_options{{
+    const std::array<std::pair<std::string_view, std::string*>, 5> value_options{{
         {"--session-root", &out.session_root},
         {"--service-log", &out.service_log},
         {"--service-metrics", &out.service_metrics},
         {"--service-traces", &out.service_traces},
+        {"--run-id", &out.run_id},
     }};
     const std::array<FlagOption, 7> flag_options{{
         {"--logs", &out.logs, true},
@@ -145,14 +175,14 @@ bool apply_flag(const std::array<FlagOption, N>& options, std::string_view arg) 
             return false;
         }
     }
-    return out.logs || out.metrics || out.traces || out.events;
+    return (out.logs || out.metrics || out.traces || out.events) && safe_run_id(out.run_id);
 }
 
 void usage(std::FILE* out) {
     std::fprintf(out, "usage: nexigen-recd [--session-root DIR] [--service-log NAME] "
                       "[--service-metrics NAME] [--service-traces NAME] "
-                      "[--event-service NAME]... [--logs] [--metrics] [--traces] [--events] "
-                      "[--max-bytes N]\n");
+                      "[--event-service NAME]... [--run-id ID] [--logs] [--metrics] [--traces] "
+                      "[--events] [--max-bytes N]\n");
 }
 
 [[nodiscard]] std::string channel_topic(std::string_view stream, std::string_view app) {
@@ -407,6 +437,7 @@ void drain_events(std::vector<com::RawSubscriber>& subs,
         "recd-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
     settings.max_segment_bytes = options.max_segment_bytes;
     settings.retention_max_bytes = options.retention_bytes;
+    settings.run_id = options.run_id;
     char boot_text[17]{};
     const chrono::BootIdentity identity = chrono::read_boot_identity();
     settings.boot_token = std::string(chrono::format_boot_token(identity.token, boot_text));
@@ -422,7 +453,13 @@ void drain_events(std::vector<com::RawSubscriber>& subs,
 
 std::vector<com::RawSubscriber> open_event_subscribers(const Options& options) {
     std::vector<com::RawSubscriber> subs;
-    for (const auto& service : options.event_services) {
+    std::vector<std::string> services;
+    if (!options.run_id.empty()) {
+        services.push_back(scoped_service(options, "Events", ""));
+    } else {
+        services = options.event_services;
+    }
+    for (const auto& service : services) {
         const auto name = com::ServiceName::create(service.c_str());
         if (!name) {
             continue;
@@ -471,6 +508,22 @@ struct WakeupSources {
     }
 };
 
+/// @brief Attach the event wake-up listeners for the run's event service(s).
+[[nodiscard]] bool add_event_wakeups(WakeupSources& out, com::Node& node, const Options& options) {
+    if (!options.events) {
+        return true;
+    }
+    if (!options.run_id.empty()) {
+        return out.add(node, scoped_service(options, "Events", ""));
+    }
+    for (const auto& service : options.event_services) {
+        if (!out.add(node, service)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 [[nodiscard]] std::optional<WakeupSources> open_wakeup_sources(const Options& options,
                                                                com::Node& node) {
     WakeupSources out;
@@ -480,28 +533,27 @@ struct WakeupSources {
     }
     out.waitset.emplace(std::move(*created));
 
-    std::size_t expected = 1U + options.event_services.size();
+    std::size_t expected = 1U + (options.run_id.empty() ? options.event_services.size() : 1U);
     expected += options.logs ? 1U : 0U;
     expected += options.metrics ? 1U : 0U;
     expected += options.traces ? 1U : 0U;
     out.listeners.reserve(expected);
     out.guards.reserve(expected);
 
-    if (options.logs && !out.add(node, options.service_log + "Event")) {
+    if (options.logs &&
+        !out.add(node, scoped_service(options, "Log", options.service_log) + "Event")) {
         return std::nullopt;
     }
-    if (options.metrics && !out.add(node, options.service_metrics + "Event")) {
+    if (options.metrics &&
+        !out.add(node, scoped_service(options, "Metrics", options.service_metrics) + "Event")) {
         return std::nullopt;
     }
-    if (options.traces && !out.add(node, options.service_traces + "Event")) {
+    if (options.traces &&
+        !out.add(node, scoped_service(options, "Tracing", options.service_traces) + "Event")) {
         return std::nullopt;
     }
-    if (options.events) {
-        for (const auto& service : options.event_services) {
-            if (!out.add(node, service)) {
-                return std::nullopt;
-            }
-        }
+    if (!add_event_wakeups(out, node, options)) {
+        return std::nullopt;
     }
     auto timer = out.waitset->attach_interval(std::chrono::milliseconds(100));
     if (!timer) {
@@ -545,9 +597,12 @@ int run(const Options& options) {
         std::fprintf(stderr, "nexigen-recd: cannot create transport node\n");
         return 1;
     }
-    const auto log_name = com::ServiceName::create(options.service_log.c_str());
-    const auto metric_name = com::ServiceName::create(options.service_metrics.c_str());
-    const auto trace_name = com::ServiceName::create(options.service_traces.c_str());
+    const auto log_name =
+        com::ServiceName::create(scoped_service(options, "Log", options.service_log).c_str());
+    const auto metric_name = com::ServiceName::create(
+        scoped_service(options, "Metrics", options.service_metrics).c_str());
+    const auto trace_name = com::ServiceName::create(
+        scoped_service(options, "Tracing", options.service_traces).c_str());
     if (!log_name || !metric_name || !trace_name) {
         std::fprintf(stderr, "nexigen-recd: invalid service name\n");
         return 1;

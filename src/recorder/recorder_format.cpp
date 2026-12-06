@@ -555,7 +555,8 @@ void to_json(nlohmann::json& j, const StorageSettings& settings) {
                        {"video_crc", settings.video_crc},
                        {"boot_token", settings.boot_token},
                        {"boot_uuid", settings.boot_uuid},
-                       {"time_base_epoch", settings.time_base_epoch}};
+                       {"time_base_epoch", settings.time_base_epoch},
+                       {"run_id", settings.run_id}};
 }
 
 void from_json(const nlohmann::json& j, StorageSettings& settings) noexcept {
@@ -580,6 +581,7 @@ void from_json(const nlohmann::json& j, StorageSettings& settings) noexcept {
     read_string(j, "boot_token", settings.boot_token);
     read_string(j, "boot_uuid", settings.boot_uuid);
     read_uint(j, "time_base_epoch", settings.time_base_epoch);
+    read_string(j, "run_id", settings.run_id);
 }
 
 // Schema / channel / segment / manifest -------------------------------------
@@ -750,6 +752,7 @@ void to_json(nlohmann::json& j, const SessionManifest& manifest) {
                        {"boot_token", manifest.boot_token},
                        {"boot_uuid", manifest.boot_uuid},
                        {"time_base_epoch", manifest.time_base_epoch},
+                       {"run_id", manifest.run_id},
                        {"settings", manifest.settings},
                        {"schemas", manifest.schemas},
                        {"channels", manifest.channels},
@@ -765,6 +768,7 @@ void from_json(const nlohmann::json& j, SessionManifest& manifest) noexcept {
     read_string(j, "boot_token", manifest.boot_token);
     read_string(j, "boot_uuid", manifest.boot_uuid);
     read_uint(j, "time_base_epoch", manifest.time_base_epoch);
+    read_string(j, "run_id", manifest.run_id);
     if (j.is_object()) {
         const auto settings = j.find("settings");
         if (settings != j.end() && settings->is_object()) {

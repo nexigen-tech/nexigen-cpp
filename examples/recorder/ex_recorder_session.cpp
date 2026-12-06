@@ -65,6 +65,7 @@ int main() {
     recorder::StorageSettings settings{};
     settings.session_root = root.string();
     settings.session_id = std::string(kSessionId);
+    settings.run_id = "run-demo";      // run-scoped video: the encoder names its run
     settings.max_segment_records = 10; // deterministic rotation
     settings.index_stride_bytes = 4096;
     settings.index_interval_ns = 1'000'000;

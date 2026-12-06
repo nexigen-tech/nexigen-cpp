@@ -52,6 +52,7 @@
 #include <nexigen/com/service_manifest.hpp>
 #include <nexigen/com/service_name.hpp>
 #include <nexigen/com/subscriber.hpp>
+#include <nexigen/com/schema_descriptor.hpp>
 #include <nexigen/com/transport_header.hpp>
 #include <nexigen/com/wait_set_attachment_id.hpp>
 #include <nexigen/com/wait_set_guard.hpp>
@@ -1493,6 +1494,51 @@ void test_e2e_none_guard() {
     NX_CHECK(protected_publisher.has_value());
 }
 
+/// Producer-announced schema descriptor (change recorder-suite-scoped-capture):
+/// a fixed-size descriptor round-trips as an ordinary pub-sub message so a
+/// type-agnostic consumer can learn a payload type's schema.
+void test_schema_descriptor() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    const auto name = com::ServiceName::create("Nexigen/Test/SchemaDescriptor");
+    NX_CHECK(name.has_value());
+
+    auto publisher = com::Publisher<com::SchemaDescriptor>::create(*node, *name);
+    NX_CHECK(publisher.has_value());
+    auto subscriber = com::Subscriber<com::SchemaDescriptor>::create(*node, *name);
+    NX_CHECK(subscriber.has_value());
+
+    com::SchemaDescriptor descriptor{};
+    const std::string type_name = "nexigen.hw.can.CanMessageBatch";
+    std::memcpy(descriptor.name, type_name.c_str(), type_name.size());
+    const std::string encoding = "jsonschema";
+    std::memcpy(descriptor.encoding, encoding.c_str(), encoding.size());
+    const std::string data = R"({"type":"object"})";
+    descriptor.data_size = static_cast<std::uint32_t>(data.size());
+    std::memcpy(descriptor.data.data(), data.data(), data.size());
+
+    auto loaned = publisher->loan_uninit();
+    NX_CHECK(loaned.has_value());
+    auto sample = loaned->write_payload(descriptor);
+    NX_CHECK(publisher->send(std::move(sample)).has_value());
+
+    for (int i = 0; i < 500; ++i) {
+        const auto got = subscriber->receive();
+        NX_CHECK(got.has_value());
+        if (got->has_value()) {
+            const auto& roundtrip = (*got)->payload();
+            NX_CHECK(roundtrip.name_view() == type_name);
+            NX_CHECK(roundtrip.encoding_view() == encoding);
+            NX_CHECK(roundtrip.data_size == static_cast<std::uint32_t>(data.size()));
+            NX_CHECK(std::string_view(reinterpret_cast<const char*>(roundtrip.data.data()),
+                                      roundtrip.data_size) == data);
+            return;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    NX_CHECK(false); // descriptor never received
+}
+
 int main() {
     run_suite("error", test_error);
     run_suite("service_name", test_service_name);
@@ -1506,6 +1552,7 @@ int main() {
     run_suite("custom_header", test_custom_header);
     run_suite("transport_header", test_transport_header);
     run_suite("raw_subscriber", test_raw_subscriber);
+    run_suite("schema_descriptor", test_schema_descriptor);
     run_suite("event", test_event);
     run_suite("waitset", test_waitset);
     run_suite("field", test_field);

@@ -432,6 +432,7 @@ core::Result<SessionWriter> SessionWriter::create(const StorageSettings& setting
     impl->manifest.boot_token = settings.boot_token;
     impl->manifest.boot_uuid = settings.boot_uuid;
     impl->manifest.time_base_epoch = settings.time_base_epoch;
+    impl->manifest.run_id = settings.run_id;
     impl->manifest.settings = settings;
     impl->manifest.settings.session_id = impl->manifest.session_id;
     std::string layout = settings.session_layout;

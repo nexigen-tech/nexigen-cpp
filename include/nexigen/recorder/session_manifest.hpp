@@ -40,6 +40,7 @@ struct SessionManifest {
     std::string boot_token{};                         ///< 16-hex kernel boot token
     std::string boot_uuid{};                          ///< full kernel boot UUID
     std::uint64_t time_base_epoch{0};                 ///< time-base epoch binding
+    std::string run_id{};                             ///< run the session was recorded under
     StorageSettings settings{};                       ///< effective storage settings
     std::vector<SchemaDeclare> schemas{};             ///< full embedded schema table
     std::vector<ChannelDeclare> channels{};           ///< channel table

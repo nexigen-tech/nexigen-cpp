@@ -57,6 +57,8 @@ struct StorageSettings {
     std::string boot_uuid{};
     /// Time-base daemon epoch/generation the session was recorded under.
     std::uint64_t time_base_epoch{0};
+    /// Run scope the session was recorded under; empty = unscoped.
+    std::string run_id{};
 
     /// @brief Validate every limit and the format before any file is created.
     /// @return `Ok`, or `InvalidArgument`/`UnsupportedFormat` for a rejected value.
