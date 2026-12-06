@@ -1,17 +1,43 @@
 // Test-only producer: announces two event payload schemas on the run-scoped
-// schema channel (`Nexigen/<run_id>/Schema`) so the nexigen-recd schema smoke
-// test can verify the recorder embeds every producer-announced schema.
+// schema channel (`Nexigen/<run_id>/Schema`) and publishes one CanMessageBatch
+// event on `Nexigen/<run_id>/Events`, so the nexigen-recd schema smoke test can
+// verify the recorder embeds schemas and decodes the matching event.
 #include <chrono>
 #include <cstdio>
 #include <thread>
 
+#include <nexigen/com/event_channel.hpp>
 #include <nexigen/com/node.hpp>
 #include <nexigen/com/publisher.hpp>
 #include <nexigen/com/schema_descriptor.hpp>
 #include <nexigen/com/service_name.hpp>
 #include <nexigen/com/service_naming.hpp>
+#include <nexigen/hw/can/can_message_batch.hpp>
 #include <nexigen/hw/can/com/can_message_batch_schema.hpp>
+#include <nexigen/hw/can/com/can_transport.hpp>
 #include <nexigen/synchro/sync_payload_schema.hpp>
+
+namespace {
+
+nexigen::hw::can::CanMessageBatch make_event_payload() {
+    using namespace nexigen;
+    hw::can::CanMessageBatch batch{};
+    batch.channel_id = 1U;
+    batch.first_sequence = 1U;
+    batch.count = 1U;
+    hw::can::CanMessage message{};
+    message.kind = hw::can::CanMessageKind::ClassicData;
+    message.channel_id = 1U;
+    message.can_id = 0x123U;
+    message.dlc = 8U;
+    message.data[0] = 0x42U;
+    message.timestamp_source = hw::can::CanTimestampSource::Simulated;
+    message.hardware_timestamp_ns = 1'000'000U;
+    batch.messages[0] = message;
+    return batch;
+}
+
+} // namespace
 
 int main() {
     using namespace nexigen;
@@ -32,15 +58,45 @@ int main() {
     if (!publisher) {
         return 1;
     }
+    const std::string events_service = com::run_scoped_service("Events", "");
+    auto events_name = com::ServiceName::create(events_service.c_str());
+    if (!events_name.has_value()) {
+        return 1;
+    }
+    auto events = com::EventChannel<hw::can::CanMessageBatch>::create(
+        *node, *events_name, hw::can::batch_channel_config());
+    if (!events.has_value()) {
+        return 1;
+    }
+    auto event_producer = events->producer("SCHEMA");
+    if (!event_producer.has_value()) {
+        return 1;
+    }
+
     const com::SchemaDescriptor batch = hw::can::can_message_batch_schema();
     const com::SchemaDescriptor sync = synchro::sync_payload_schema();
 
     // Re-announce both descriptors every 200 ms from one thread (a Publisher is
-    // single-threaded) and hold long enough for a late recorder to subscribe.
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(2500);
+    // single-threaded), then publish one matching event once a late recorder has
+    // had time to subscribe and embed the schemas.
+    const auto started = std::chrono::steady_clock::now();
+    const auto deadline = started + std::chrono::milliseconds(3000);
+    bool event_published = false;
     while (std::chrono::steady_clock::now() < deadline) {
         static_cast<void>(publisher->send_copy(batch));
         static_cast<void>(publisher->send_copy(sync));
+        if (!event_published &&
+            std::chrono::steady_clock::now() - started >= std::chrono::milliseconds(1200)) {
+            const hw::can::CanMessageBatch payload = make_event_payload();
+            const hw::can::CanMessage& first = payload.messages[0];
+            const auto outcome =
+                event_producer->publish(payload, hw::can::event_rx, hw::can::event_time(first),
+                                        hw::can::hardware_metadata(first));
+            if (!outcome.has_value()) {
+                return 1;
+            }
+            event_published = true;
+        }
         std::this_thread::sleep_for(std::chrono::milliseconds(200));
     }
     return 0;

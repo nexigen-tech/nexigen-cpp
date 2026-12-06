@@ -6570,9 +6570,9 @@
     "semantic_hash": ""
   },
   "openspec/specs/com/publish-subscribe/spec.md": {
-    "mtime": 1796570596.8606849,
-    "seen": 1796573099.6351385,
-    "ast_hash": "efee3e2c20f6eab004944a07c4c81c6e",
+    "mtime": 1796576458.6057189,
+    "seen": 1796580834.1739824,
+    "ast_hash": "5af46e19ef934ed4ea31791550ba1383",
     "semantic_hash": ""
   },
   "openspec/specs/com/request-response/spec.md": {
@@ -11076,9 +11076,9 @@
     "semantic_hash": ""
   },
   "include/nexigen/synchro/sync_payload.hpp": {
-    "mtime": 1795033623.4604738,
-    "seen": 1795033743.8014503,
-    "ast_hash": "664d4bace926fff886eb04311a4f881a",
+    "mtime": 1796580455.0185,
+    "seen": 1796580834.1340399,
+    "ast_hash": "d79946ac5f7ffca75cfabc1c90bc06a4",
     "semantic_hash": ""
   },
   "include/nexigen/synchro/sync_runner.hpp": {
@@ -11820,9 +11820,9 @@
     "semantic_hash": ""
   },
   "tools/nexigen-recd/main.cpp": {
-    "mtime": 1796546851.3883655,
-    "seen": 1796573099.605631,
-    "ast_hash": "43dc481c6e51c65c8ac63112b820dae1",
+    "mtime": 1796580672.6967385,
+    "seen": 1796580834.1472273,
+    "ast_hash": "9f99719304b58e2350f30962c1c6611a",
     "semantic_hash": ""
   },
   "tools/nexigen-recd/recorder_daemon_config.hpp": {
@@ -13134,9 +13134,9 @@
     "semantic_hash": ""
   },
   "include/nexigen/hw/can/can_channel_status.hpp": {
-    "mtime": 1795376562.7539651,
-    "seen": 1795378087.7262769,
-    "ast_hash": "844c13c341638a33079ebe89ddfd2a89",
+    "mtime": 1796580455.0185,
+    "seen": 1796580834.130783,
+    "ast_hash": "a622237956e8c66431f4d79f2688777f",
     "semantic_hash": ""
   },
   "include/nexigen/hw/can/can_channel_tracker.hpp": {
@@ -15174,9 +15174,9 @@
     "semantic_hash": ""
   },
   "include/nexigen/hw/can/can_message_batch.hpp": {
-    "mtime": 1795631182.910818,
-    "seen": 1795631704.5264328,
-    "ast_hash": "6639498e680d78d9884db79dc1992f62",
+    "mtime": 1796580446.780517,
+    "seen": 1796580834.130893,
+    "ast_hash": "4bc501787e149545002cfa610db735c7",
     "semantic_hash": ""
   },
   "openspec/changes/archive/2026-11-25-add-can-monitor-view/.openspec.yaml": {
@@ -18984,15 +18984,15 @@
     "semantic_hash": ""
   },
   "include/nexigen/hw/can/com/can_channel_status_schema.hpp": {
-    "mtime": 1796571975.786213,
-    "seen": 1796573099.5881312,
-    "ast_hash": "d130c293aa65bafb42c12b24a871ca3b",
+    "mtime": 1796580478.3514516,
+    "seen": 1796580834.1309862,
+    "ast_hash": "2a104744b30ba91ac2937e9df271a6cf",
     "semantic_hash": ""
   },
   "include/nexigen/hw/can/com/can_message_batch_schema.hpp": {
-    "mtime": 1796566441.461292,
-    "seen": 1796573099.588133,
-    "ast_hash": "6342b4acd3439a9e7b775b58645f69a3",
+    "mtime": 1796580478.3514516,
+    "seen": 1796580834.1310055,
+    "ast_hash": "b46fafcc2ddbf569dbee6a5af20d09a9",
     "semantic_hash": ""
   },
   "include/nexigen/recorder/schema_layout.hpp": {
@@ -19002,9 +19002,9 @@
     "semantic_hash": ""
   },
   "include/nexigen/synchro/sync_payload_schema.hpp": {
-    "mtime": 1796572824.5020845,
-    "seen": 1796573099.5912006,
-    "ast_hash": "b1ba2db3f47b3a57750d4bdab4887251",
+    "mtime": 1796580478.3514516,
+    "seen": 1796580834.1340413,
+    "ast_hash": "f34dfa80ea30c9342d233cf75b816e59",
     "semantic_hash": ""
   },
   "openspec/changes/archive/2026-12-06-background-core-pool/.openspec.yaml": {
@@ -19031,22 +19031,16 @@
     "ast_hash": "7922cb2ce1cbfdde2f52957bbaa23009",
     "semantic_hash": ""
   },
-  "openspec/changes/event-schema-announcer/.openspec.yaml": {
-    "mtime": 1796571431.8985736,
-    "seen": 1796573099.596765,
-    "ast_hash": "7922cb2ce1cbfdde2f52957bbaa23009",
-    "semantic_hash": ""
-  },
   "tests/tools/recd_schema_producer.cpp": {
-    "mtime": 1796572909.291867,
-    "seen": 1796573099.6015263,
-    "ast_hash": "6dab67b9c2447a712a0093f1ced08f8d",
+    "mtime": 1796580694.6730022,
+    "seen": 1796580834.143699,
+    "ast_hash": "97eee40ddfe584d33df24f64b05a651e",
     "semantic_hash": ""
   },
   "tests/tools/recd_schema_smoke.sh": {
-    "mtime": 1796572909.291867,
-    "seen": 1796573099.6015272,
-    "ast_hash": "05a9c437f1f0d2d59b1d62ce3407c9d9",
+    "mtime": 1796580694.6730022,
+    "seen": 1796580834.1437004,
+    "ast_hash": "dbd9ade282a928bc3e0cd167b36e002e",
     "semantic_hash": ""
   },
   "openspec/changes/archive/2026-12-06-background-core-pool/design.md": {
@@ -19235,34 +19229,70 @@
     "ast_hash": "3115f1657bd2cfb4590149458f6c4c18",
     "semantic_hash": ""
   },
-  "openspec/changes/event-schema-announcer/design.md": {
-    "mtime": 1796576106.8399303,
-    "seen": 1796576247.5057998,
-    "ast_hash": "31b1c2ba093fe7518cb26410dfff0d3f",
-    "semantic_hash": ""
-  },
-  "openspec/changes/event-schema-announcer/proposal.md": {
-    "mtime": 1796576110.0519283,
-    "seen": 1796576247.5058022,
-    "ast_hash": "ae256c40e2e3683a2ad4b1b8a38568a6",
-    "semantic_hash": ""
-  },
-  "openspec/changes/event-schema-announcer/specs/com/publish-subscribe/spec.md": {
-    "mtime": 1796571495.895412,
-    "seen": 1796573099.6347346,
-    "ast_hash": "f821edfb2884db9abbd59e57749fc12d",
-    "semantic_hash": ""
-  },
-  "openspec/changes/event-schema-announcer/tasks.md": {
-    "mtime": 1796576106.8349302,
-    "seen": 1796576247.5058303,
-    "ast_hash": "d36a11fd5a953278e12854d5b9db7404",
-    "semantic_hash": ""
-  },
   "openspec/specs/recorder/schema-codegen/spec.md": {
     "mtime": 1796565250.760456,
     "seen": 1796573099.6370835,
     "ast_hash": "5444e23fb4b5df0ca8cd5b0c5be85386",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-06-event-schema-announcer/.openspec.yaml": {
+    "mtime": 1796571431.8985736,
+    "seen": 1796580834.1393862,
+    "ast_hash": "7922cb2ce1cbfdde2f52957bbaa23009",
+    "semantic_hash": ""
+  },
+  "openspec/changes/event-schema-type-name/.openspec.yaml": {
+    "mtime": 1796580326.069768,
+    "seen": 1796580834.1394532,
+    "ast_hash": "7922cb2ce1cbfdde2f52957bbaa23009",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-06-event-schema-announcer/design.md": {
+    "mtime": 1796576106.8399303,
+    "seen": 1796580834.173273,
+    "ast_hash": "31b1c2ba093fe7518cb26410dfff0d3f",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-06-event-schema-announcer/proposal.md": {
+    "mtime": 1796576110.0519283,
+    "seen": 1796580834.1732745,
+    "ast_hash": "ae256c40e2e3683a2ad4b1b8a38568a6",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-06-event-schema-announcer/specs/com/publish-subscribe/spec.md": {
+    "mtime": 1796571495.895412,
+    "seen": 1796580834.173276,
+    "ast_hash": "f821edfb2884db9abbd59e57749fc12d",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-06-event-schema-announcer/tasks.md": {
+    "mtime": 1796576106.8349302,
+    "seen": 1796580834.1732771,
+    "ast_hash": "d36a11fd5a953278e12854d5b9db7404",
+    "semantic_hash": ""
+  },
+  "openspec/changes/event-schema-type-name/design.md": {
+    "mtime": 1796581811.9245753,
+    "seen": 1796581833.0592136,
+    "ast_hash": "4453eb38a70f2f40f476896890594328",
+    "semantic_hash": ""
+  },
+  "openspec/changes/event-schema-type-name/proposal.md": {
+    "mtime": 1796580670.0490534,
+    "seen": 1796580834.1736042,
+    "ast_hash": "cd79b38f38fc592d306b9972622385c7",
+    "semantic_hash": ""
+  },
+  "openspec/changes/event-schema-type-name/specs/com/publish-subscribe/spec.md": {
+    "mtime": 1796580342.5387337,
+    "seen": 1796580834.1736052,
+    "ast_hash": "4b341990bd04e30a537863f05edc8c2b",
+    "semantic_hash": ""
+  },
+  "openspec/changes/event-schema-type-name/tasks.md": {
+    "mtime": 1796580839.7487009,
+    "seen": 1796581833.0592568,
+    "ast_hash": "0db969421cefba99e383e3cb575ddb83",
     "semantic_hash": ""
   }
 }

@@ -14,6 +14,11 @@ namespace nexigen::hw::can {
 
 /// @brief Health snapshot of one CAN channel.
 struct CanChannelStatus {
+    /// @brief Stable transport payload type name (iceoryx2 `IOX2_TYPE_NAME`).
+    /// @note Equals the announced schema descriptor name so the recorder matches
+    ///       each event to its schema. No object storage.
+    static constexpr const char* IOX2_TYPE_NAME = "nexigen.hw.can.CanChannelStatus";
+
     CanChannelState state{CanChannelState::Unknown}; ///< Current state.
     std::uint32_t tx_error_counter{0};               ///< Transmit error counter.
     std::uint32_t rx_error_counter{0};               ///< Receive error counter.

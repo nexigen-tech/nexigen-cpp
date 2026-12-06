@@ -35,7 +35,7 @@ namespace nexigen::synchro {
     }};
     const std::string fields_json = nexigen::recorder::schema::fields_to_json(fields);
     const std::string data = "{\"type\":\"object\",\"fields\":" + fields_json + "}";
-    return com::make_schema_descriptor("nexigen.synchro.SyncPayload", "nexigen.pod.v1", data);
+    return com::make_schema_descriptor(SyncPayload::IOX2_TYPE_NAME, "nexigen.pod.v1", data);
 }
 
 } // namespace nexigen::synchro

@@ -25,6 +25,11 @@ struct alignas(8) CanMessageBatch {
     /// @brief Maximum messages in one batch.
     static constexpr std::size_t max_messages{100U};
 
+    /// @brief Stable transport payload type name (iceoryx2 `IOX2_TYPE_NAME`).
+    /// @note Equals the announced schema descriptor name so the recorder matches
+    ///       each event to its schema. No object storage.
+    static constexpr const char* IOX2_TYPE_NAME = "nexigen.hw.can.CanMessageBatch";
+
     std::uint64_t first_sequence{0};                 ///< Logical sequence of the first message.
     std::uint16_t channel_id{0};                     ///< Channel shared by every message.
     std::uint16_t count{0};                          ///< Number of valid entries in `messages`.

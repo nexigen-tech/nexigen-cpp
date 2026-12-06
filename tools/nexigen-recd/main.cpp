@@ -480,19 +480,26 @@ void drain_events(std::vector<com::RawSubscriber>& subs,
             }
             com::EventHeader header{};
             std::memcpy(&header, sample.user_header.data(), sizeof(header));
-            std::vector<std::byte> payload(sizeof(header) + sample.payload.size());
-            std::memcpy(payload.data(), &header, sizeof(header));
-            std::memcpy(payload.data() + sizeof(header), sample.payload.data(),
-                        sample.payload.size());
             std::string suffix = sanitize_topic(raw.service_name());
             const auto app = header.app_id_text();
             if (!app.empty()) {
                 suffix = sanitize_topic(app);
             }
+            // An announced schema describes the payload itself, so the sample
+            // payload is recorded verbatim. The generic envelope schema only
+            // exists for unannounced types and addresses the EventHeader at
+            // offset 0 followed by the payload.
             std::uint32_t channel = rec.event_channel_for(sample.payload_type);
+            std::vector<std::byte> envelope{};
+            std::span<const std::byte> recorded_payload = sample.payload;
             if (channel == 0U) {
                 rec.warn_unannounced_event(sample.payload_type);
                 channel = rec.channel_for("event", suffix, rec.event_schema(sample.payload.size()));
+                envelope.resize(sizeof(header) + sample.payload.size());
+                std::memcpy(envelope.data(), &header, sizeof(header));
+                std::memcpy(envelope.data() + sizeof(header), sample.payload.data(),
+                            sample.payload.size());
+                recorded_payload = std::span<const std::byte>(envelope);
             }
             if (const auto gap = trackers[index].observe(header.producer_epoch, header.sequence_id);
                 gap.has_value()) {
@@ -500,9 +507,9 @@ void drain_events(std::vector<com::RawSubscriber>& subs,
                                           recorder::GapReason::IoxRingOverflow, header.timestamp_ns,
                                           header.sequence_id));
             }
-            static_cast<void>(rec.frame(recorder::RecordType::ComPayload, channel,
-                                        std::span<const std::byte>(payload), header.timestamp_ns,
-                                        header.sequence_id, header.producer_epoch));
+            static_cast<void>(rec.frame(recorder::RecordType::ComPayload, channel, recorded_payload,
+                                        header.timestamp_ns, header.sequence_id,
+                                        header.producer_epoch));
         }
     }
 }

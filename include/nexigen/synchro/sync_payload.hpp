@@ -30,6 +30,11 @@ namespace nexigen::synchro {
 ///       channel configuration".
 /// @note Mandate 9: `to_string` is cold-path diagnostics only.
 struct alignas(8) SyncPayload {
+    /// @brief Stable transport payload type name (iceoryx2 `IOX2_TYPE_NAME`).
+    /// @note Equals the announced schema descriptor name so the recorder matches
+    ///       each event to its schema. No object storage.
+    static constexpr const char* IOX2_TYPE_NAME = "nexigen.synchro.SyncPayload";
+
     std::uint64_t cycle_number{0};      ///< Cycle index since generator start, zero-based.
     std::uint32_t phase_index{0};       ///< Phase index inside the cycle, zero-based.
     std::uint32_t phases_total{0};      ///< Phases per cycle declared by the producer.

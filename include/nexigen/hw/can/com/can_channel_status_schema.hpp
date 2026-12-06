@@ -41,7 +41,7 @@ namespace nexigen::hw::can {
     }};
     const std::string fields_json = nexigen::recorder::schema::fields_to_json(fields);
     const std::string data = "{\"type\":\"object\",\"fields\":" + fields_json + "}";
-    return com::make_schema_descriptor("nexigen.hw.can.CanChannelStatus", "nexigen.pod.v1", data);
+    return com::make_schema_descriptor(CanChannelStatus::IOX2_TYPE_NAME, "nexigen.pod.v1", data);
 }
 
 } // namespace nexigen::hw::can
