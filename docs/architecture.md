@@ -1546,7 +1546,10 @@ converter; MCAP/FFmpeg are converter-only dependencies. Модульный об�
 
 ```mermaid
 flowchart LR
-    P[producers / encoders] --> W[nexigen_recorder single writer]
+    EP[event producers] --> SA[com::SchemaAnnouncer]
+    SA --> SC["Nexigen/&lt;run_id&gt;/Schema"]
+    SC --> W[nexigen_recorder single writer]
+    P[producers / encoders] --> W
     W --> R[.nxrec records + schemas + CRC-32C]
     W --> I[.nxidx sparse index]
     W --> V[.nxvid aligned frames]

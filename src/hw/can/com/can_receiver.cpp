@@ -4,7 +4,8 @@
 
 namespace nexigen::hw::can {
 
-CanReceiver::CanReceiver(CanDriver& driver, std::span<const CanChannelConfig> configs,
+CanReceiver::CanReceiver(CanDriver& driver, com::Node& node,
+                         std::span<const CanChannelConfig> configs,
                          std::span<com::EventProducer<CanMessageBatch>*> producers,
                          std::span<com::EventProducer<CanChannelStatus>*> status_producers) noexcept
     : driver_(&driver) {
@@ -19,6 +20,8 @@ CanReceiver::CanReceiver(CanDriver& driver, std::span<const CanChannelConfig> co
         }
         channels_.push_back(std::move(channel));
     }
+    batch_schema_announcer_.emplace(node, can_message_batch_schema());
+    status_schema_announcer_.emplace(node, can_channel_status_schema());
 }
 
 core::Status CanReceiver::start() noexcept {

@@ -98,7 +98,7 @@ int main(int argc, char** argv) {
     if (!status_producers) {
         return 1;
     }
-    can::CanTransmitter transmitter{*driver, parsed->channels, *status_producers};
+    can::CanTransmitter transmitter{*driver, runtime->node(), parsed->channels, *status_producers};
     if (!subscribe_tx(*runtime, parsed->channels, transmitter)) {
         return 1;
     }

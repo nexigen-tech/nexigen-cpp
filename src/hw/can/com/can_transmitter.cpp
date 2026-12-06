@@ -8,7 +8,7 @@
 namespace nexigen::hw::can {
 
 CanTransmitter::CanTransmitter(
-    CanDriver& driver, std::span<const CanChannelConfig> configs,
+    CanDriver& driver, com::Node& node, std::span<const CanChannelConfig> configs,
     std::span<com::EventProducer<CanChannelStatus>*> status_producers) noexcept
     : driver_(&driver) {
     channels_.reserve(configs.size());
@@ -20,6 +20,7 @@ CanTransmitter::CanTransmitter(
         }
         channels_.push_back(std::move(channel));
     }
+    status_schema_announcer_.emplace(node, can_channel_status_schema());
 }
 
 core::Status CanTransmitter::start() noexcept {

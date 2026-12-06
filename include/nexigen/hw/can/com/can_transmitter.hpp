@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <format>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -13,6 +14,8 @@
 
 #include <nexigen/chrono/timestamp.hpp>
 #include <nexigen/com/event_producer.hpp>
+#include <nexigen/com/node.hpp>
+#include <nexigen/com/schema_announcer.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/hw/can/can_channel_status.hpp>
 #include <nexigen/hw/can/can_channel_tracker.hpp>
@@ -20,6 +23,7 @@
 #include <nexigen/hw/can/can_driver.hpp>
 #include <nexigen/hw/can/can_message.hpp>
 #include <nexigen/hw/can/can_message_batch.hpp>
+#include <nexigen/hw/can/com/can_channel_status_schema.hpp>
 #include <nexigen/hw/can/detail/can_message_ring.hpp>
 
 namespace nexigen::hw::can {
@@ -27,11 +31,15 @@ namespace nexigen::hw::can {
 /// @brief iceoryx2-to-driver bridge for a set of channels.
 class CanTransmitter {
 public:
-    /// @brief Bind a driver and channel configurations.
+    /// @brief Bind a driver, transport node, and channel configurations.
     /// @param driver Driver that must outlive the transmitter.
+    /// @param node Transport node used for the run-scoped schema channel; must
+    ///        outlive the transmitter.
     /// @param configs Channel configurations.
     /// @param status_producers Optional status producers aligned with `configs`.
-    CanTransmitter(CanDriver& driver, std::span<const CanChannelConfig> configs,
+    /// @note The transmitter owns one `com::SchemaAnnouncer` for
+    ///       `CanChannelStatus`; it is a no-op when `NEXIGEN_RUN_ID` is unset.
+    CanTransmitter(CanDriver& driver, com::Node& node, std::span<const CanChannelConfig> configs,
                    std::span<com::EventProducer<CanChannelStatus>*> status_producers = {}) noexcept;
 
     /// @brief Open every channel and start one submit worker per channel.
@@ -121,6 +129,7 @@ private:
     std::vector<std::unique_ptr<Channel>> channels_{};
     std::vector<std::jthread> workers_{};
     std::atomic<std::uint64_t> submitted_{0};
+    std::optional<com::SchemaAnnouncer> status_schema_announcer_{}; ///< `CanChannelStatus` schema.
 };
 
 /// @brief Free helper mirroring `CanTransmitter::to_string`.

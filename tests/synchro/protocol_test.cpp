@@ -2,6 +2,7 @@
 // (change add-synchro-event-sync; spec synchro/protocol).
 #include "synchro_test_support.hpp"
 
+#include <cstddef>
 #include <string>
 #include <type_traits>
 
@@ -24,6 +25,7 @@
 #include <nexigen/synchro/sync_error_kind.hpp>
 #include <nexigen/synchro/sync_generator_stats.hpp>
 #include <nexigen/synchro/sync_payload.hpp>
+#include <nexigen/synchro/sync_payload_schema.hpp>
 #include <nexigen/synchro/sync_state.hpp>
 
 namespace {
@@ -92,6 +94,39 @@ void test_payload_layout() {
     from_json(hostile, untouched);
     NX_CHECK_EQ(untouched.cycle_number, 7U);
     NX_CHECK_EQ(untouched.phase_index, 3U);
+}
+
+/// Producer-announced `SyncPayload` schema (change event-schema-announcer): the
+/// descriptor is generated from the struct layout, so every field name and
+/// offset matches the type and the 32-byte envelope.
+void test_sync_payload_schema() {
+    static_assert(sizeof(synchro::SyncPayload) == 32U);
+
+    const com::SchemaDescriptor descriptor = synchro::sync_payload_schema();
+    NX_CHECK(descriptor.name_view() == "nexigen.synchro.SyncPayload");
+    NX_CHECK(descriptor.encoding_view() == "nexigen.pod.v1");
+
+    const std::string text(reinterpret_cast<const char*>(descriptor.data.data()),
+                           descriptor.data_size);
+    const nlohmann::json document = nlohmann::json::parse(text, nullptr, false);
+    NX_CHECK(document.is_object() && document.contains("fields"));
+    const auto& fields = document["fields"];
+    NX_CHECK(fields.is_array() && fields.size() == 5U);
+
+    NX_CHECK(fields[0]["name"] == "cycle_number");
+    NX_CHECK(fields[0]["offset"].get<std::size_t>() ==
+             offsetof(synchro::SyncPayload, cycle_number));
+    NX_CHECK(fields[1]["name"] == "phase_index");
+    NX_CHECK(fields[1]["offset"].get<std::size_t>() == offsetof(synchro::SyncPayload, phase_index));
+    NX_CHECK(fields[2]["name"] == "phases_total");
+    NX_CHECK(fields[2]["offset"].get<std::size_t>() ==
+             offsetof(synchro::SyncPayload, phases_total));
+    NX_CHECK(fields[3]["name"] == "scheduled_time_ns");
+    NX_CHECK(fields[3]["offset"].get<std::size_t>() ==
+             offsetof(synchro::SyncPayload, scheduled_time_ns));
+    NX_CHECK(fields[4]["name"] == "cycle_period_ns");
+    NX_CHECK(fields[4]["offset"].get<std::size_t>() ==
+             offsetof(synchro::SyncPayload, cycle_period_ns));
 }
 
 void test_channel_validation() {
@@ -339,6 +374,7 @@ void test_stats_and_context_serialization() {
 
 void run_protocol_suite() {
     run_suite("payload layout", test_payload_layout);
+    run_suite("payload schema", test_sync_payload_schema);
     run_suite("channel validation", test_channel_validation);
     run_suite("config validation", test_config_validation);
     run_suite("enum roundtrips", test_enum_roundtrips);

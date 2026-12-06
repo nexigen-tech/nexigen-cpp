@@ -43,7 +43,8 @@ int main(int argc, char** argv) {
         return 1;
     }
     can::VendorCanDriver driver{};
-    can::CanReceiver receiver{driver, parsed->channels, *producers, *status_producers};
+    can::CanReceiver receiver{driver, runtime->node(), parsed->channels, *producers,
+                              *status_producers};
     if (auto started = receiver.start(); !started) {
         std::fprintf(stderr, "canrx-hw: %s (fill VendorCanDriver)\n",
                      std::string(nexigen::core::to_string(started.error())).c_str());

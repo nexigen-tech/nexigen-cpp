@@ -4,10 +4,12 @@
 #include <array>
 #include <cstdio>
 #include <format>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
 
+#include <nexigen/com/node.hpp>
 #include <nexigen/hw/can/can_channel_config.hpp>
 #include <nexigen/hw/can/can_message_batch.hpp>
 #include <nexigen/hw/can/com/can_receiver.hpp>
@@ -62,6 +64,19 @@ can::CanMessageBatch make_packet(std::uint16_t channel_id, std::size_t count,
     return packet;
 }
 
+/// @brief Process-wide transport node for the receivers/transmitters under test.
+nexigen::com::Node& test_node() {
+    static std::optional<nexigen::com::Node> node = []() -> std::optional<nexigen::com::Node> {
+        auto created = nexigen::com::Node::create();
+        check(created.has_value(), "transport node created");
+        if (!created.has_value()) {
+            return std::nullopt;
+        }
+        return std::optional<nexigen::com::Node>{std::move(*created)};
+    }();
+    return *node;
+}
+
 template <class Predicate> bool wait_for(Predicate predicate) {
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds{800};
     while (std::chrono::steady_clock::now() < deadline) {
@@ -78,7 +93,7 @@ void test_packet_admission() {
     can::CanChannelConfig config = channel("can0", 1);
     config.fd_enabled = true;
     const std::vector<can::CanChannelConfig> configs{config};
-    can::CanTransmitter transmitter{driver, configs};
+    can::CanTransmitter transmitter{driver, test_node(), configs};
     check(transmitter.start().has_value(), "packet transmitter starts");
     can::CanMessageBatch packet = make_packet(1U, can::CanMessageBatch::max_messages);
     for (std::size_t index = 0; index < packet.count; ++index) {
@@ -142,7 +157,7 @@ void test_packet_admission() {
 void test_packet_rejection() {
     can::test::FakeCanDriver driver{};
     const std::vector<can::CanChannelConfig> configs{channel("can0", 1)};
-    can::CanTransmitter transmitter{driver, configs};
+    can::CanTransmitter transmitter{driver, test_node(), configs};
 
     can::CanMessageBatch empty{};
     empty.channel_id = 1U;
@@ -191,7 +206,7 @@ void test_packet_rejection() {
 void test_full_queue_accounting() {
     can::test::FakeCanDriver driver{};
     const std::vector<can::CanChannelConfig> configs{channel("can0", 1)};
-    can::CanTransmitter transmitter{driver, configs};
+    can::CanTransmitter transmitter{driver, test_node(), configs};
     const can::CanMessageBatch packet = make_packet(1U, can::CanMessageBatch::max_messages);
     for (int attempt = 0; attempt < 15; ++attempt) {
         check(transmitter.enqueue_batch("can0", packet).has_value(), "ring slot admitted");
@@ -206,7 +221,7 @@ void test_backpressure_accounting() {
     can::test::FakeCanDriver driver{};
     driver.submit_status = std::unexpected(nexigen::core::ErrorCode::SystemError);
     const std::vector<can::CanChannelConfig> configs{channel("can0", 1)};
-    can::CanTransmitter transmitter{driver, configs};
+    can::CanTransmitter transmitter{driver, test_node(), configs};
     check(transmitter.start().has_value(), "backpressure transmitter starts");
     const can::CanMessageBatch packet = make_packet(1U, 50U);
     check(transmitter.enqueue_batch("can0", packet).has_value(), "backpressure packet admitted");
@@ -220,7 +235,7 @@ void test_backpressure_accounting() {
 void test_single_message_compat() {
     can::test::FakeCanDriver driver{};
     const std::vector<can::CanChannelConfig> configs{channel("can0", 1)};
-    can::CanTransmitter transmitter{driver, configs};
+    can::CanTransmitter transmitter{driver, test_node(), configs};
     check(transmitter.start().has_value(), "single transmitter starts");
     can::CanMessage message = make_message(1U, 0x123U, 0U);
     message.origin = can::CanMessageOrigin::Unknown;
@@ -246,7 +261,7 @@ int main() {
     can::test::FakeCanDriver driver{};
     driver.fail_open_at = 1;
     const std::vector<can::CanChannelConfig> configs{channel("can0", 1), channel("can1", 2)};
-    can::CanTransmitter transmitter{driver, configs};
+    can::CanTransmitter transmitter{driver, test_node(), configs};
     const auto started = transmitter.start();
     check(!started.has_value(), "second open fails");
     check(driver.opened.empty(), "first channel rolled back");
@@ -254,14 +269,14 @@ int main() {
     can::test::FakeCanDriver receiver_driver{};
     receiver_driver.fail_open_at = 1;
     std::array<nexigen::com::EventProducer<can::CanMessageBatch>*, 2> producers{nullptr, nullptr};
-    can::CanReceiver receiver{receiver_driver, configs, producers};
+    can::CanReceiver receiver{receiver_driver, test_node(), configs, producers};
     check(!receiver.start().has_value(), "receiver second open fails");
     check(receiver_driver.opened.empty(), "receiver first channel rolled back");
 
     const std::vector<can::CanChannelConfig> one{channel("can0", 1)};
     driver.fail_open_at = -1;
     driver.open_attempts = 0;
-    can::CanTransmitter retry{driver, one};
+    can::CanTransmitter retry{driver, test_node(), one};
     check(retry.start().has_value(), "retry transmitter starts");
     can::CanMessage message = make_message(1U, 0x123U, 0U);
     check(retry.enqueue("can0", message).has_value(), "retry enqueue");

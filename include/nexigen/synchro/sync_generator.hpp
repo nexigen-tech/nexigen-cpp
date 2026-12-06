@@ -39,6 +39,7 @@
 #include <nexigen/com/error.hpp>
 #include <nexigen/com/node.hpp>
 #include <nexigen/com/publish_outcome.hpp>
+#include <nexigen/com/schema_announcer.hpp>
 #include <nexigen/com/service_name.hpp>
 #include <nexigen/com/timestamp_domain.hpp>
 #include <nexigen/core/result.hpp>
@@ -56,6 +57,7 @@
 #include <nexigen/synchro/sync_error.hpp>
 #include <nexigen/synchro/sync_generator_stats.hpp>
 #include <nexigen/synchro/sync_payload.hpp>
+#include <nexigen/synchro/sync_payload_schema.hpp>
 #include <nexigen/synchro/sync_schedule.hpp>
 #include <nexigen/synchro/sync_state.hpp>
 
@@ -130,7 +132,7 @@ public:
         }
 
         auto* raw = new (std::nothrow)
-            SyncGenerator(config, logger, meter, std::move(*producer), *registered, stop_fd);
+            SyncGenerator(node, config, logger, meter, std::move(*producer), *registered, stop_fd);
         if (raw == nullptr) {
             ::close(stop_fd);
             return std::unexpected(make_lifecycle_error(core::ErrorCode::ResourceExhausted));
@@ -248,11 +250,19 @@ private:
     };
 
     /// @brief Private constructor; `create()` is the only entry point.
-    SyncGenerator(const SyncConfig& config, Logger& logger, metrics::Meter& meter,
+    /// @param node Transport node used for the run-scoped schema channel.
+    /// @param config Validated generator configuration.
+    /// @param logger Borrowed logger receiving lifecycle records.
+    /// @param meter Borrowed dedicated meter.
+    /// @param producer Owned payload producer.
+    /// @param metrics Registered instrument pointers.
+    /// @param stop_fd Wake eventfd.
+    SyncGenerator(com::Node& node, const SyncConfig& config, Logger& logger, metrics::Meter& meter,
                   com::EventProducer<SyncPayload> producer, const SyncMetrics& metrics,
                   int stop_fd) noexcept
         : config_(config), logger_(&logger), meter_(&meter), metrics_(metrics),
-          producer_(std::move(producer)), stop_fd_(stop_fd) {}
+          producer_(std::move(producer)),
+          schema_announcer_(std::in_place, node, sync_payload_schema()), stop_fd_(stop_fd) {}
 
     /// @brief Register the five generator instruments on the dedicated meter.
     /// @param meter Meter that must outlive the generator.
@@ -654,8 +664,9 @@ private:
     metrics::Meter* meter_{nullptr};           ///< Borrowed dedicated meter; never owned.
     SyncMetrics metrics_{};                    ///< Raw instrument pointers.
     com::EventProducer<SyncPayload> producer_; ///< Owned transport endpoint.
-    std::optional<SyncSchedule> schedule_{};   ///< Resolved grid of the active lifecycle.
-    StatsStorage stats_{};                     ///< Worker-written atomic counters.
+    std::optional<com::SchemaAnnouncer> schema_announcer_{}; ///< `SyncPayload` schema announcer.
+    std::optional<SyncSchedule> schedule_{}; ///< Resolved grid of the active lifecycle.
+    StatsStorage stats_{};                   ///< Worker-written atomic counters.
     alignas(64) std::atomic<SyncState> state_{
         SyncState::Stopped};            ///< Cross-thread lifecycle state.
     int stop_fd_{-1};                   ///< Wake eventfd (`EFD_NONBLOCK | EFD_CLOEXEC`).

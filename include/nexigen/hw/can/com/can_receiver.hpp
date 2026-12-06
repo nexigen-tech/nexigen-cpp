@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <format>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -11,6 +12,8 @@
 #include <vector>
 
 #include <nexigen/com/event_producer.hpp>
+#include <nexigen/com/node.hpp>
+#include <nexigen/com/schema_announcer.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/hw/can/can_channel_config.hpp>
 #include <nexigen/hw/can/can_driver.hpp>
@@ -18,6 +21,8 @@
 #include <nexigen/hw/can/can_channel_tracker.hpp>
 #include <nexigen/hw/can/can_message.hpp>
 #include <nexigen/hw/can/can_message_batch.hpp>
+#include <nexigen/hw/can/com/can_channel_status_schema.hpp>
+#include <nexigen/hw/can/com/can_message_batch_schema.hpp>
 #include <nexigen/hw/can/com/can_transport.hpp>
 #include <nexigen/hw/can/detail/can_message_ring.hpp>
 
@@ -29,12 +34,17 @@ namespace nexigen::hw::can {
 /// channel publishes from that ring.
 class CanReceiver final : public ICanMessageSink {
 public:
-    /// @brief Bind a driver, configurations and Application-owned producers.
+    /// @brief Bind a driver, transport node, configurations, and producers.
     /// @param driver Driver that must outlive the receiver.
+    /// @param node Transport node used for the run-scoped schema channel; must
+    ///        outlive the receiver.
     /// @param configs Channel configurations.
     /// @param producers One message producer per configuration, in the same order.
     /// @param status_producers Optional status producers in the same order.
-    CanReceiver(CanDriver& driver, std::span<const CanChannelConfig> configs,
+    /// @note The receiver owns one `com::SchemaAnnouncer` for `CanMessageBatch`
+    ///       and one for `CanChannelStatus`; both are no-ops when
+    ///       `NEXIGEN_RUN_ID` is unset.
+    CanReceiver(CanDriver& driver, com::Node& node, std::span<const CanChannelConfig> configs,
                 std::span<com::EventProducer<CanMessageBatch>*> producers,
                 std::span<com::EventProducer<CanChannelStatus>*> status_producers = {}) noexcept;
 
@@ -77,6 +87,8 @@ private:
     std::vector<std::unique_ptr<Channel>> channels_{};
     std::vector<std::jthread> workers_{};
     std::atomic<std::uint64_t> published_{0};
+    std::optional<com::SchemaAnnouncer> batch_schema_announcer_{};  ///< `CanMessageBatch` schema.
+    std::optional<com::SchemaAnnouncer> status_schema_announcer_{}; ///< `CanChannelStatus` schema.
 };
 
 /// @brief Free helper mirroring `CanReceiver::to_string`.

@@ -30,7 +30,10 @@ inline constexpr std::size_t kSchemaNameBytes = 64;
 /// @brief Capacity of `SchemaDescriptor::encoding`.
 inline constexpr std::size_t kSchemaEncodingBytes = 24;
 /// @brief Capacity of the inline descriptor bytes.
-inline constexpr std::size_t kSchemaDescriptorDataBytes = 512;
+///
+/// Fits every first-class event layout: `CanChannelStatus` needs 991 bytes of
+/// `nexigen.pod.v1` JSON, while `CanMessageBatch` needs 456.
+inline constexpr std::size_t kSchemaDescriptorDataBytes = 1024;
 
 /// @brief Fixed-size payload-schema descriptor announced by a producer.
 ///

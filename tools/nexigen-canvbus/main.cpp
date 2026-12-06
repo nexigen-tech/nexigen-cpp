@@ -18,7 +18,9 @@
 #include <nexigen/hw/can/can_message.hpp>
 #include <nexigen/hw/can/can_message_batch.hpp>
 #include <nexigen/hw/can/can_service_names.hpp>
+#include <nexigen/com/schema_announcer.hpp>
 #include <nexigen/hw/can/can_tool_options.hpp>
+#include <nexigen/hw/can/com/can_message_batch_schema.hpp>
 #include <nexigen/hw/can/com/can_transport.hpp>
 
 namespace app = nexigen::app;
@@ -262,6 +264,10 @@ int main(int argc, char** argv) {
     if (!setup_channels(*runtime, *parsed, channels, rng)) {
         return 1;
     }
+    // Announce the simulated payload schema on the run-scoped schema channel so
+    // a recorder can decode the batches. A no-op when NEXIGEN_RUN_ID is unset.
+    nexigen::com::SchemaAnnouncer schema_announcer{runtime->node(),
+                                                   can::can_message_batch_schema()};
     std::jthread heartbeat{
         [&channels, &parsed](std::stop_token token) { heartbeat_loop(channels, *parsed, token); }};
     std::jthread duration{[&parsed](std::stop_token token) {

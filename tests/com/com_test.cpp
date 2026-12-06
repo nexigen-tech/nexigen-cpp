@@ -53,6 +53,7 @@
 #include <nexigen/com/service_name.hpp>
 #include <nexigen/com/service_naming.hpp>
 #include <nexigen/com/subscriber.hpp>
+#include <nexigen/com/schema_announcer.hpp>
 #include <nexigen/com/schema_descriptor.hpp>
 #include <nexigen/com/schema_publisher.hpp>
 #include <nexigen/com/transport_header.hpp>
@@ -1601,6 +1602,98 @@ void test_service_naming() {
     static_cast<void>(::unsetenv("NEXIGEN_RUN_ID"));
 }
 
+/// Reusable schema announcer (change event-schema-announcer): a producer hands
+/// its payload descriptor to one payload-type-agnostic announcer, which opens
+/// the run-scoped schema channel and re-announces so a late subscriber learns
+/// the schema without a handshake.
+void test_schema_announcer() {
+    static_cast<void>(::setenv("NEXIGEN_RUN_ID", "run-42", 1));
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        static_cast<void>(::unsetenv("NEXIGEN_RUN_ID"));
+        return;
+    }
+
+    const std::string_view data = R"({"type":"object","fields":[]})";
+    const com::SchemaDescriptor descriptor =
+        com::make_schema_descriptor("nexigen.synchro.SyncPayload", "nexigen.pod.v1", data);
+
+    com::SchemaAnnouncer announcer(*node, descriptor, std::chrono::milliseconds(20));
+    static_cast<void>(::unsetenv("NEXIGEN_RUN_ID"));
+    NX_CHECK(announcer.active());
+    NX_CHECK(std::format("{}", announcer) == announcer.to_string());
+
+    const auto name = com::ServiceName::create("Nexigen/run-42/Schema");
+    NX_CHECK(name.has_value());
+    if (!name.has_value()) {
+        return;
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(30));
+    auto subscriber = com::Subscriber<com::SchemaDescriptor>::create(*node, *name);
+    NX_CHECK(subscriber.has_value());
+    if (!subscriber.has_value()) {
+        return;
+    }
+
+    bool received = false;
+    for (int i = 0; i < 200 && !received; ++i) {
+        const auto got = subscriber->receive();
+        NX_CHECK(got.has_value());
+        if (got->has_value()) {
+            const auto& payload = (*got)->payload();
+            NX_CHECK(payload.name_view() == "nexigen.synchro.SyncPayload");
+            NX_CHECK(payload.encoding_view() == "nexigen.pod.v1");
+            NX_CHECK(payload.data_size == static_cast<std::uint32_t>(data.size()));
+            received = true;
+        } else {
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+    }
+    NX_CHECK(received);
+}
+
+/// Unscoped schema announcement (change event-schema-announcer): without a run
+/// id the announcer opens no schema channel, publishes nothing, and leaves the
+/// producer's existing behavior untouched.
+void test_schema_announcer_unscoped() {
+    static_cast<void>(::unsetenv("NEXIGEN_RUN_ID"));
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+
+    const std::string_view data = R"({"type":"object","fields":[]})";
+    const com::SchemaDescriptor descriptor =
+        com::make_schema_descriptor("nexigen.synchro.SyncPayload", "nexigen.pod.v1", data);
+
+    com::SchemaAnnouncer announcer(*node, descriptor, std::chrono::milliseconds(20));
+    NX_CHECK(!announcer.active());
+    NX_CHECK(announcer.to_string().find("active=false") != std::string::npos);
+
+    // No port was opened, so nothing appears on the run-scoped schema channel.
+    const auto name = com::ServiceName::create("Nexigen/run-unscoped/Schema");
+    NX_CHECK(name.has_value());
+    if (!name.has_value()) {
+        return;
+    }
+    auto subscriber = com::Subscriber<com::SchemaDescriptor>::create(*node, *name);
+    NX_CHECK(subscriber.has_value());
+    if (!subscriber.has_value()) {
+        return;
+    }
+    for (int i = 0; i < 20; ++i) {
+        const auto got = subscriber->receive();
+        NX_CHECK(got.has_value());
+        if (got->has_value()) {
+            NX_CHECK(false); // unscoped announcer must not publish
+            return;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+}
+
 /// Run-scoped schema announcement (change recorder-producer-schema-publication):
 /// a producer re-announces its schema descriptor on `Nexigen/<run_id>/Schema`,
 /// so a run-scoped recorder embeds the layout and decodes the payload.
@@ -1664,6 +1757,8 @@ int main() {
     run_suite("raw_subscriber", test_raw_subscriber);
     run_suite("schema_descriptor", test_schema_descriptor);
     run_suite("schema_publisher", test_schema_publisher);
+    run_suite("schema_announcer", test_schema_announcer);
+    run_suite("schema_announcer_unscoped", test_schema_announcer_unscoped);
     run_suite("schema_publisher_run_scoped", test_schema_publisher_run_scoped);
     run_suite("event", test_event);
     run_suite("waitset", test_waitset);

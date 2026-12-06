@@ -20,6 +20,7 @@
 #include <nexigen/hw/can/can_channel_status.hpp>
 #include <nexigen/hw/can/can_message_batch.hpp>
 #include <nexigen/hw/can/can_service_names.hpp>
+#include <nexigen/hw/can/com/can_channel_status_schema.hpp>
 #include <nexigen/hw/can/com/can_client.hpp>
 #include <nexigen/hw/can/com/can_message_batch_schema.hpp>
 #include <nexigen/hw/can/com/can_transport.hpp>
@@ -385,12 +386,68 @@ void test_can_message_batch_schema() {
     check(fields[4]["element_size"].get<std::size_t>() == 1U, "messages blob element size");
 }
 
+/// Producer-announced `CanChannelStatus` schema (change
+/// event-schema-announcer): the descriptor is generated from the struct layout,
+/// so every field name and offset matches the type.
+void test_can_channel_status_schema() {
+    const com::SchemaDescriptor descriptor = can::can_channel_status_schema();
+    check(descriptor.name_view() == "nexigen.hw.can.CanChannelStatus", "status schema name");
+    check(descriptor.encoding_view() == "nexigen.pod.v1", "status schema encoding");
+
+    const std::string text(reinterpret_cast<const char*>(descriptor.data.data()),
+                           descriptor.data_size);
+    const nlohmann::json document = nlohmann::json::parse(text, nullptr, false);
+    check(document.is_object() && document.contains("fields"), "status schema has fields");
+    const auto& fields = document["fields"];
+    check(fields.is_array() && fields.size() == 11U, "status schema field count");
+
+    check(fields[0]["name"] == "state", "state name");
+    check(fields[0]["offset"].get<std::size_t>() == offsetof(can::CanChannelStatus, state),
+          "state offset");
+    check(fields[1]["name"] == "tx_error_counter", "tx_error_counter name");
+    check(fields[1]["offset"].get<std::size_t>() ==
+              offsetof(can::CanChannelStatus, tx_error_counter),
+          "tx_error_counter offset");
+    check(fields[2]["name"] == "rx_error_counter", "rx_error_counter name");
+    check(fields[2]["offset"].get<std::size_t>() ==
+              offsetof(can::CanChannelStatus, rx_error_counter),
+          "rx_error_counter offset");
+    check(fields[3]["name"] == "bus_off_count", "bus_off_count name");
+    check(fields[3]["offset"].get<std::size_t>() == offsetof(can::CanChannelStatus, bus_off_count),
+          "bus_off_count offset");
+    check(fields[4]["name"] == "error_frame_count", "error_frame_count name");
+    check(fields[4]["offset"].get<std::size_t>() ==
+              offsetof(can::CanChannelStatus, error_frame_count),
+          "error_frame_count offset");
+    check(fields[5]["name"] == "rx_count", "rx_count name");
+    check(fields[5]["offset"].get<std::size_t>() == offsetof(can::CanChannelStatus, rx_count),
+          "rx_count offset");
+    check(fields[6]["name"] == "tx_count", "tx_count name");
+    check(fields[6]["offset"].get<std::size_t>() == offsetof(can::CanChannelStatus, tx_count),
+          "tx_count offset");
+    check(fields[7]["name"] == "dropped_count", "dropped_count name");
+    check(fields[7]["offset"].get<std::size_t>() == offsetof(can::CanChannelStatus, dropped_count),
+          "dropped_count offset");
+    check(fields[8]["name"] == "sequence_gap_count", "sequence_gap_count name");
+    check(fields[8]["offset"].get<std::size_t>() ==
+              offsetof(can::CanChannelStatus, sequence_gap_count),
+          "sequence_gap_count offset");
+    check(fields[9]["name"] == "last_error_flags", "last_error_flags name");
+    check(fields[9]["offset"].get<std::size_t>() ==
+              offsetof(can::CanChannelStatus, last_error_flags),
+          "last_error_flags offset");
+    check(fields[10]["name"] == "timestamp_ns", "timestamp_ns name");
+    check(fields[10]["offset"].get<std::size_t>() == offsetof(can::CanChannelStatus, timestamp_ns),
+          "timestamp_ns offset");
+}
+
 } // namespace
 
 int main() {
     run_client_test();
     test_rejections();
     test_can_message_batch_schema();
+    test_can_channel_status_schema();
     std::printf("hw can client: %d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;
 }

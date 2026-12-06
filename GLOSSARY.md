@@ -314,6 +314,10 @@ _Avoid_: status
 A payload is fixed-size, trivially copyable and pointer-free, which is what makes zero-copy transport possible.
 _Avoid_: serializable payload, POD
 
+**Schema announcer**:
+The producer-owned component that opens the run-scoped `Nexigen/<run_id>/Schema` service and periodically re-announces one payload type's descriptor, so a late recorder learns the layout without a handshake. It is payload-type-agnostic: it takes a descriptor, not a payload type.
+_Avoid_: schema publisher (the periodic re-announce worker it owns), schema registry
+
 ### CANopen
 
 **PDO configuration tracker**:

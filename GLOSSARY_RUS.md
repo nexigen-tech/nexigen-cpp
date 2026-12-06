@@ -314,6 +314,10 @@ _Избегать_: status
 Payload фиксированного размера, trivially copyable и pointer-free — именно это делает zero-copy transport возможным.
 _Избегать_: serializable payload, POD
 
+**Schema announcer** (анонсер схемы):
+Компонент, принадлежащий producer'у, который открывает run-scoped сервис `Nexigen/<run_id>/Schema` и периодически повторно анонсирует descriptor одного payload-типа, чтобы поздно стартовавший recorder узнал раскладку без handshake. Он payload-type-agnostic: принимает descriptor, а не тип payload'а.
+_Избегать_: schema publisher (это только worker периодического повторного анонса), schema registry
+
 ### CANopen
 
 **PDO configuration tracker** (трекер конфигурации PDO):

@@ -23,5 +23,7 @@ wait "$rpid" 2>/dev/null || true
 wait "$ppid" 2>/dev/null || true
 session="$(find "$root" -mindepth 1 -maxdepth 1 -type d | head -1)"
 [ -n "$session" ] || exit 1
-"$exporter" inspect "$session" | grep -q "name=nexigen.hw.can.CanMessageBatch" || exit 1
+"$exporter" inspect "$session" >"$root/inspect.txt" || exit 1
+grep -q "name=nexigen.hw.can.CanMessageBatch" "$root/inspect.txt" || exit 1
+grep -q "name=nexigen.synchro.SyncPayload" "$root/inspect.txt" || exit 1
 exit 0
