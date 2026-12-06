@@ -670,7 +670,11 @@ flowchart TD
     SHUT --> CODE["exit_code: 0 / 75"]
 ```
 
-**Порядок и остановка.** Инициализация: time base → логгер → метрики →
+**Порядок и остановка.** `TelemetryCore` получает `background_cpus` из
+`app::Settings` (файл `application.json`), и каждый фоновый поток — writer
+логгера, harvester метрик, worker трассировки и signal watcher — применяет
+только affinity из этого пула (`SCHED_OTHER`, без policy/priority). Поток
+`run`/tick не пинится. Инициализация: time base → логгер → метрики →
 трассировка → watcher. Остановка: watcher → финальная запись в лог →
 `tracer.quiesce()` → `metrics.quiesce()` → `logger.flush()` →
 `logger.quiesce()` → `TimeBaseClock::detach()`. `shutdown()` не уничтожает
@@ -777,6 +781,33 @@ time base, а startup-offset — только как fallback, отчитыва�
   без выделений для одного execution-потока.
 - `root_function_group`/`root_state_query` — словарь имён и состояний RootFG
   и payload результата начального перехода.
+
+**Фоновый пул ядер.** Единый пул задаётся в манифесте
+(`background_cpu_affinity`), приложение может его переопределить
+(`AppSpec::background_cpu_affinity`). Execution Manager разрешает пул на
+приложение, проверяет `pool ⊆ cpus` (или `ResourceGroupConfig::cpus`) и пишет
+результат в `settings/application.json` как `background_cpus`. Приложение
+применяет набор к фоновым потокам через `core::WorkerThread`; собственные
+`worker_thread`-поля логгера, метрик и трассировки удалены, размещение больше
+не задаётся тремя файлами настроек.
+
+```mermaid
+flowchart LR
+    MAN["SuiteManifest<br/>background_cpu_affinity"] --> RES["resolve per app<br/>app override wins"]
+    RES --> VAL{"pool ⊆ app cpus<br/>(or group cpus)?"}
+    VAL -->|no| REJ["InvalidArgument<br/>nothing starts"]
+    VAL -->|yes| APPJ["instance settings/application.json<br/>background_cpus"]
+    APPJ --> CORE["TelemetryCore::initialize"]
+    CORE --> LW["logger writer"]
+    CORE --> MH["metrics harvester"]
+    CORE --> TW["tracing worker"]
+    CORE --> SW["signal watcher"]
+    LW --> SPEC["WorkerThread spec:<br/>cpus only · SCHED_OTHER"]
+    MH --> SPEC
+    TW --> SPEC
+    SW --> SPEC
+    SPEC --> BUD["same cgroup<br/>cpu_quota_us caps total CPU"]
+```
 
 **Границы.** `nexigen_exec` не содержит COM-символов и собирается при
 выключенном gate. `state_client.cpp`, `control_host_com.cpp` и

@@ -9,6 +9,7 @@
 
 #include <nexigen/app/telemetry_identity.hpp>
 #include <nexigen/core/result.hpp>
+#include <nexigen/core/thread_management.hpp>
 #include <nexigen/logging/file_logger.hpp>
 #include <nexigen/logging/settings.hpp>
 #include <nexigen/metrics/json_file_metric_sink.hpp>
@@ -36,12 +37,14 @@ struct FilePolicy {
     /// @param out Optional storage filled on success.
     /// @param settings Logging settings, including the log root directory.
     /// @param identity Run identity supplying `app_name` for every record.
+    /// @param background_cpus Application background pool applied to the writer.
     /// @return Success, or a capacity/configuration/initialization failure.
     ///
     /// @note Spec `app/policies`, requirement "Stateless infrastructure policy".
     static core::Status emplace_logger(std::optional<Logger>& out,
                                        const logging::Settings& settings,
-                                       const TelemetryIdentity& identity) noexcept {
+                                       const TelemetryIdentity& identity,
+                                       const core::CpuSet& background_cpus = {}) noexcept {
         const core::Status capacity =
             logging::check_capacity<Logger::capacity(), Logger::max_threads(),
                                     Logger::message_capacity()>(settings);
@@ -54,6 +57,7 @@ struct FilePolicy {
             return applied;
         }
         config.app_name = std::string(identity.app_name);
+        config.background_cpus = background_cpus;
         out.emplace();
         return out->initialize(config);
     }

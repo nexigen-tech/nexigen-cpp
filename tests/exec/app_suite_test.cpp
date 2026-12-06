@@ -324,6 +324,7 @@ void test_enums_and_serialization() {
     first_config(spec).env = {{"A", "1"}, {"B", "2"}};
     spec.cpus = core::CpuSet::from_core_mask(1ULL);
     NX_CHECK(spec.cpus.add(64).has_value());
+    spec.background_cpu_affinity = core::CpuSet::from_core_mask(0b10ULL);
     first_config(spec).restart_attempts = 3;
     first_config(spec).restart_delay_s = 4;
     spec.log_level = core::LogLevel::Warning;
@@ -337,6 +338,7 @@ void test_enums_and_serialization() {
     NX_CHECK(first_config(spec_round).args.size() == 2 && first_config(spec_round).args[1] == "b");
     NX_CHECK(first_config(spec_round).env.size() == 2);
     NX_CHECK(spec_round.cpus.count() == 2U && spec_round.cpus.contains(64U));
+    NX_CHECK(spec_round.background_cpu_affinity == core::CpuSet::from_core_mask(0b10ULL));
     NX_CHECK(spec_round.log_level == core::LogLevel::Warning);
     NX_CHECK(spec_round.type == exec::ProcessType::Oneshot);
     NX_CHECK(spec_json["type"] == "oneshot");
@@ -360,6 +362,7 @@ void test_enums_and_serialization() {
             .has_value());
     manifest.execution_manager_control_thread.set_apply_mode(core::ThreadApplyMode::Required);
     manifest.execution_manager_logger_thread.set_cpus(core::CpuSet::from_core_mask(2));
+    manifest.background_cpu_affinity = core::CpuSet::from_core_mask(0b100ULL);
     manifest.apps.push_back(spec);
     nlohmann::json manifest_json;
     exec::to_json(manifest_json, manifest);
@@ -371,6 +374,7 @@ void test_enums_and_serialization() {
     NX_CHECK(manifest_round.execution_manager_control_thread.name() == "control");
     NX_CHECK(manifest_round.execution_manager_control_thread.scheduler_configured());
     NX_CHECK(manifest_round.execution_manager_logger_thread.cpus().count() == 1U);
+    NX_CHECK(manifest_round.background_cpu_affinity == core::CpuSet::from_core_mask(0b100ULL));
     NX_CHECK(manifest_round.apps.size() == 1);
 
     exec::SuiteStatus status{};
@@ -634,6 +638,43 @@ void test_manifest_validation() {
     bad = manifest;
     static_cast<void>(bad.apps.front().cpus.add(1023));
     NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
+
+    // Background core pool: inherited from the suite, overridable per app, and
+    // required to stay inside the application's CPU set.
+    exec::SuiteManifest pooled = manifest;
+    pooled.apps.front().cpus = core::CpuSet::from_core_mask(0b11ULL);
+    pooled.background_cpu_affinity = core::CpuSet::from_core_mask(0b01ULL);
+    NX_CHECK(exec::validate_suite_manifest(pooled).has_value());
+
+    pooled.background_cpu_affinity = core::CpuSet::from_core_mask(0b100ULL);
+    NX_CHECK(failed_with(exec::validate_suite_manifest(pooled), core::ErrorCode::InvalidArgument));
+
+    pooled.apps.front().background_cpu_affinity = core::CpuSet::from_core_mask(0b10ULL);
+    NX_CHECK(exec::validate_suite_manifest(pooled).has_value());
+    NX_CHECK(exec::resolved_background_cpus(pooled, pooled.apps.front()) ==
+             core::CpuSet::from_core_mask(0b10ULL));
+
+    pooled.apps.front().background_cpu_affinity = core::CpuSet::from_core_mask(0b100ULL);
+    NX_CHECK(failed_with(exec::validate_suite_manifest(pooled), core::ErrorCode::InvalidArgument));
+
+    pooled.apps.front().background_cpu_affinity = core::CpuSet{};
+    pooled.background_cpu_affinity = core::CpuSet{};
+    NX_CHECK(exec::validate_suite_manifest(pooled).has_value());
+    NX_CHECK(exec::resolved_background_cpus(pooled, pooled.apps.front()).empty());
+
+    // A joined resource group supplies the application CPU set when the app
+    // does not name one itself.
+    exec::SuiteManifest grouped = manifest;
+    exec::ResourceGroupConfig group{};
+    group.name = "bg-group";
+    group.cpus = core::CpuSet::from_core_mask(0b11ULL);
+    grouped.resource_groups.push_back(group);
+    grouped.apps.front().resource_group = "bg-group";
+    grouped.apps.front().cpus = core::CpuSet{};
+    grouped.background_cpu_affinity = core::CpuSet::from_core_mask(0b10ULL);
+    NX_CHECK(exec::validate_suite_manifest(grouped).has_value());
+    grouped.background_cpu_affinity = core::CpuSet::from_core_mask(0b100ULL);
+    NX_CHECK(failed_with(exec::validate_suite_manifest(grouped), core::ErrorCode::InvalidArgument));
 
     bad = manifest;
     bad.execution_manager_control_thread.set_cpus(invalid_cpu_set());
@@ -1103,9 +1144,14 @@ void test_cgroup_budgets() {
     group.cpu_period_us = 100000U;
     group.memory_max_mb = 16U;
     manifest.resource_groups.push_back(group);
+    const int background_cpu = first_allowed_cpu();
+    if (background_cpu >= 0) {
+        manifest.background_cpu_affinity = core::CpuSet{};
+        NX_CHECK(manifest.background_cpu_affinity.add(background_cpu).has_value());
+    }
     NX_CHECK(exec::validate_suite_manifest(manifest).has_value());
 
-    // JSON round-trip preserves the budgets.
+    // JSON round-trip preserves the budgets and the background pool.
     nlohmann::json document;
     exec::to_json(document, manifest);
     exec::SuiteManifest parsed{};
@@ -1115,6 +1161,7 @@ void test_cgroup_budgets() {
     NX_CHECK(parsed.resource_groups[0].cpu_period_us == 100000U);
     NX_CHECK(parsed.resource_groups[0].memory_max_mb == 16U);
     NX_CHECK(parsed.cgroup_root == manifest.cgroup_root);
+    NX_CHECK(parsed.background_cpu_affinity == manifest.background_cpu_affinity);
 
     // Preparation writes the kernel limits.
     NX_CHECK(exec::prepare_resource_groups(manifest).has_value());
@@ -1156,6 +1203,11 @@ void test_start_status_stop() {
     const std::string root = unique_dir("lifecycle");
     const std::string artifacts = unique_dir("lifecycle_artifacts");
     exec::SuiteManifest manifest = two_app_manifest(root, artifacts);
+    const int background_cpu = first_allowed_cpu();
+    if (background_cpu >= 0) {
+        manifest.background_cpu_affinity = core::CpuSet{};
+        NX_CHECK(manifest.background_cpu_affinity.add(background_cpu).has_value());
+    }
     std::string suite_dir;
     NX_CHECK(exec::start_suite(manifest, suite_dir).has_value());
     if (!file_exists(suite_dir + "/suite.json")) {
@@ -1198,6 +1250,18 @@ void test_start_status_stop() {
     if (logging_document) {
         NX_CHECK((*logging_document)["log_root_directory"] == alpha.artifact_dir);
         NX_CHECK((*logging_document)["sink"]["path"] == alpha.artifact_dir + "/app.jsonl");
+    }
+
+    if (background_cpu >= 0) {
+        const core::Result<nlohmann::json> application_document =
+            exec::read_json_file(alpha.instance_dir + "/settings/application.json");
+        NX_CHECK(application_document.has_value());
+        if (application_document) {
+            const auto& cpus = (*application_document)["background_cpus"];
+            NX_CHECK(cpus.is_array());
+            NX_CHECK(cpus.size() == 1U);
+            NX_CHECK(cpus.at(0) == static_cast<std::uint64_t>(background_cpu));
+        }
     }
 
     NX_CHECK(exec::stop_suite(suite_dir, 2).has_value());

@@ -43,8 +43,8 @@ struct Iceoryx2LoggerConfig {
     ThrottleConfig throttle{};
     /// @brief Anti-spam policy published to the producer before the writer starts.
     SpamProtectionConfig spam_protection{};
-    /// @brief Worker thread attributes; an empty CPU set inherits the creator's affinity.
-    core::ThreadSpec worker_thread{};
+    /// @brief Background core pool; an empty set inherits the creator's affinity.
+    core::CpuSet background_cpus{};
     /// @brief Ceiling of the worker's idle sleep (backoff grows up to it); clamped to
     ///        `[50, 100000]` us.
     ///
@@ -64,7 +64,7 @@ struct Iceoryx2LoggerConfig {
         out += ", level=" + std::string(core::to_string(initial_level));
         out += ", throttle=" + throttle.to_string();
         out += ", spam_protection=" + spam_protection.to_string();
-        out += ", worker_thread=" + worker_thread.to_string();
+        out += ", background_cpus=" + background_cpus.to_string();
         out += ", worker_poll_interval_us=" + std::to_string(worker_poll_interval_us) + ")";
         return out;
     }
@@ -102,10 +102,9 @@ void from_json(const nlohmann::json& j, Iceoryx2LoggerConfig& out) noexcept;
 
 /// @brief Map merged settings onto an iceoryx2 logger construction config.
 ///
-/// Copies the initial level and the worker poll interval, inherits the canonical
-/// `worker_thread` spec only when the merged settings carry one (clearing CPUs
-/// when that spec did not set them, same rule as console), and copies the
-/// anti-spam policy. The transport identity is NOT part of logging settings:
+/// Copies the initial level, the worker poll interval, and the anti-spam
+/// policy. Background placement is applied separately from the application-level
+/// `background_cpus` pool. The transport identity is NOT part of logging settings:
 /// `service_name`, `app_id`, `max_subscribers`, `history_size`, `throttle` and
 /// `rotation` already present in `out` are preserved, so the policy can set the
 /// service and application id first and then apply the common fields.
@@ -121,10 +120,7 @@ void from_json(const nlohmann::json& j, Iceoryx2LoggerConfig& out) noexcept;
                                            Iceoryx2LoggerConfig& out) noexcept {
     detail::apply_common_settings(settings, out.initial_level, out.worker_poll_interval_us,
                                   out.spam_protection);
-    detail::apply_canonical_worker_thread(settings, out.worker_thread);
     return {};
 }
 
 } // namespace nexigen::logging
-
-

@@ -129,8 +129,9 @@ void test_capacity_limits() {
         std::snprintf(name, sizeof(name), "cap-gauge-%u", i);
         NX_CHECK((*meter)->create_gauge<std::int64_t, ST, Readable, Cumulative>(name).has_value());
     }
-    NX_CHECK(
-        !(*meter)->create_gauge<std::int64_t, ST, Readable, Cumulative>("cap-gauge-over").has_value());
+    NX_CHECK(!(*meter)
+                  ->create_gauge<std::int64_t, ST, Readable, Cumulative>("cap-gauge-over")
+                  .has_value());
 
     for (std::uint32_t i = 0; i < config.max_statistics; ++i) {
         char name[32];
@@ -163,10 +164,12 @@ void test_capacity_limits() {
     for (std::uint32_t i = 0; i < config.max_exponential_histograms; ++i) {
         char name[32];
         std::snprintf(name, sizeof(name), "cap-exp-%u", i);
-        NX_CHECK((*meter)->create_exponential_histogram<ST, Readable, Cumulative>(name, 8).has_value());
+        NX_CHECK(
+            (*meter)->create_exponential_histogram<ST, Readable, Cumulative>(name, 8).has_value());
     }
-    NX_CHECK(
-        !(*meter)->create_exponential_histogram<ST, Readable, Cumulative>("cap-exp-over", 8).has_value());
+    NX_CHECK(!(*meter)
+                  ->create_exponential_histogram<ST, Readable, Cumulative>("cap-exp-over", 8)
+                  .has_value());
 }
 
 // --- configuration validation: invalid capacities fail before allocation and
@@ -631,20 +634,20 @@ void test_get_meter_harvest_race() {
 void test_provider_config() {
     metrics::MetricProviderConfig config{};
     config.collect_interval = std::chrono::nanoseconds{10'000'000}; // 10 ms
-    config.worker_thread.set_cpus(core::CpuSet::from_core_mask(0x3));
+    config.background_cpus = core::CpuSet::from_core_mask(0x3);
     config.max_meters = 7;
     config.max_counters = 9;
 
     // JSON round-trip: the interval serializes in nanoseconds.
     nlohmann::json j = config;
     NX_CHECK(j["collect_interval_ns"] == 10'000'000);
-    NX_CHECK(j["worker_thread"]["cpus"].size() == 2U);
+    NX_CHECK(j["background_cpus"].size() == 2U);
     metrics::MetricProviderConfig back{};
     metrics::from_json(j, back);
     NX_CHECK(back.collect_interval == std::chrono::nanoseconds{10'000'000});
-    NX_CHECK(back.worker_thread.cpus() == core::CpuSet::from_core_mask(0x3));
+    NX_CHECK(back.background_cpus == core::CpuSet::from_core_mask(0x3));
     NX_CHECK(back.max_meters == 7U && back.max_counters == 9U);
-    NX_CHECK(back.max_gauges == 64U); // untouched fields keep defaults
+    NX_CHECK(back.max_gauges == 64U);         // untouched fields keep defaults
     NX_CHECK(j["publish_unchanged"] == true); // new flag serializes
     NX_CHECK(back.publish_unchanged);         // default preserved through round-trip
     {
@@ -656,22 +659,19 @@ void test_provider_config() {
         NX_CHECK(!parsed.publish_unchanged);
     }
 
-    // to_string member/free agreement and std::format equality — and the
-    // mask renders in real hex (P2-17): a mask of 10 must read `0xa`, not
-    // the former "0x10" decimal-in-hex-prefix artifact.
+    // to_string member/free agreement and std::format equality.
     {
-        metrics::MetricProviderConfig hex_probe{};
-        hex_probe.worker_thread.set_cpus(core::CpuSet::from_core_mask(0xA));
-        const std::string probe_text = hex_probe.to_string();
-        NX_CHECK(probe_text.find("worker_thread=") != std::string::npos);
-        NX_CHECK(probe_text.find("priority=99") == std::string::npos);
-        hex_probe.worker_thread.set_cpus(core::CpuSet::from_core_mask(0xFFFFFFFF00000000ULL));
-        NX_CHECK(hex_probe.to_string().find("worker_thread=") != std::string::npos);
+        metrics::MetricProviderConfig probe{};
+        probe.background_cpus = core::CpuSet::from_core_mask(0xA);
+        const std::string probe_text = probe.to_string();
+        NX_CHECK(probe_text.find("background_cpus=") != std::string::npos);
+        probe.background_cpus = core::CpuSet::from_core_mask(0xFFFFFFFF00000000ULL);
+        NX_CHECK(probe.to_string().find("background_cpus=") != std::string::npos);
     }
     NX_CHECK(metrics::to_string(config) == config.to_string());
     NX_CHECK(std::format("{}", config) == config.to_string());
     NX_CHECK(config.to_string().find("collect_interval_ns=10000000") != std::string::npos);
-    NX_CHECK(config.to_string().find("worker_thread=") != std::string::npos);
+    NX_CHECK(config.to_string().find("background_cpus=") != std::string::npos);
 
     // InvalidArgument / NotInitialized paths.
     metrics::NullMetricSink sink;
@@ -741,41 +741,22 @@ private:
 } // namespace
 
 #if defined(NEXIGEN_ENABLE_FAULT_INJECTION)
-bool metrics_fail_scheduler(nexigen::core::fault_injection::FaultPoint point) noexcept {
-    return point == nexigen::core::fault_injection::FaultPoint::Thread_set_scheduler;
+bool metrics_fail_affinity(nexigen::core::fault_injection::FaultPoint point) noexcept {
+    return point == nexigen::core::fault_injection::FaultPoint::Thread_set_affinity;
 }
 #endif
 
 void test_provider_required_thread_failure() {
 #if defined(NEXIGEN_ENABLE_FAULT_INJECTION)
-    // Required constructor startup publishes the failure synchronously and
-    // never enters the harvest loop.
+    // Background placement is affinity-only and best-effort: a rejected
+    // affinity call is published on the startup snapshot while the harvester
+    // keeps collecting.
     {
         SpacingSink sink;
         metrics::MetricProviderConfig config{};
         config.collect_interval = std::chrono::nanoseconds{1'000'000};
-        NX_CHECK(config.worker_thread.set_scheduler(core::SchedulingPolicy::FIFO, 1).has_value());
-        config.worker_thread.set_apply_mode(core::ThreadApplyMode::Required);
-        nexigen::core::fault_injection::set_fault_hook(metrics_fail_scheduler);
-        metrics::MetricProvider provider{config, sink};
-        nexigen::core::fault_injection::set_fault_hook(nullptr);
-        const Status startup = provider.startup_status();
-        NX_CHECK(!startup.has_value());
-        NX_CHECK(startup.error() == ErrorCode::SystemError);
-        NX_CHECK(provider.worker_thread_report().failed() ==
-                 core::ThreadApplyReport::scheduler_mask);
-        std::this_thread::sleep_for(std::chrono::milliseconds{10});
-        NX_CHECK(sink.samples_ns_.empty()); // no background harvest ran
-    }
-
-    // Best effort exposes the same failure but keeps periodic collection.
-    {
-        SpacingSink sink;
-        metrics::MetricProviderConfig config{};
-        config.collect_interval = std::chrono::nanoseconds{1'000'000};
-        NX_CHECK(config.worker_thread.set_scheduler(core::SchedulingPolicy::FIFO, 1).has_value());
-        config.worker_thread.set_apply_mode(core::ThreadApplyMode::BestEffort);
-        nexigen::core::fault_injection::set_fault_hook(metrics_fail_scheduler);
+        config.background_cpus = core::CpuSet::from_core_mask(1ULL);
+        nexigen::core::fault_injection::set_fault_hook(metrics_fail_affinity);
         metrics::MetricProvider provider{config, sink};
         Status startup{};
         for (int i = 0; i < 100 && startup.has_value(); ++i) {
@@ -786,19 +767,18 @@ void test_provider_required_thread_failure() {
         NX_CHECK(!startup.has_value());
         NX_CHECK(startup.error() == ErrorCode::SystemError);
         NX_CHECK(provider.worker_thread_report().failed() ==
-                 core::ThreadApplyReport::scheduler_mask);
+                 core::ThreadApplyReport::affinity_mask);
         std::this_thread::sleep_for(std::chrono::milliseconds{10});
         NX_CHECK(!sink.samples_ns_.empty());
     }
 
-    // Disabled harvesting performs no application even with a required spec.
+    // Disabled harvesting performs no application at all.
     {
         SpacingSink sink;
         metrics::MetricProviderConfig config{};
         config.collect_interval = std::chrono::nanoseconds{0};
-        NX_CHECK(config.worker_thread.set_scheduler(core::SchedulingPolicy::FIFO, 1).has_value());
-        config.worker_thread.set_apply_mode(core::ThreadApplyMode::Required);
-        nexigen::core::fault_injection::set_fault_hook(metrics_fail_scheduler);
+        config.background_cpus = core::CpuSet::from_core_mask(1ULL);
+        nexigen::core::fault_injection::set_fault_hook(metrics_fail_affinity);
         metrics::MetricProvider provider{config, sink};
         nexigen::core::fault_injection::set_fault_hook(nullptr);
         NX_CHECK(provider.startup_status().has_value());
@@ -817,42 +797,27 @@ void test_metrics_worker_thread_settings() {
         file << text;
         NX_CHECK(file.good());
     };
+    // Legacy placement inputs are ignored; the app-level pool is not a
+    // metrics settings field.
     write(path, R"({"core_mask":5,"worker_thread":{"name":"metrics-worker",)"
                 R"("policy":"fifo","priority":30,"mode":"required","cpus":[64,65]}})");
 
     metrics::Settings merged{};
     NX_CHECK(load_metrics_settings(core::SettingsPath{path}, merged).has_value());
     NX_CHECK(merged.loaded);
-    NX_CHECK(merged.options.worker_thread.name() == "metrics-worker");
-    NX_CHECK(merged.options.worker_thread.policy() == core::SchedulingPolicy::FIFO);
-    NX_CHECK(merged.options.worker_thread.priority() == 30);
-    NX_CHECK(merged.options.worker_thread.apply_mode() == core::ThreadApplyMode::Required);
-    NX_CHECK(merged.options.worker_thread.cpus().count() == 2U);
-    NX_CHECK(merged.options.worker_thread.cpus().contains(64U));
-    NX_CHECK(merged.options.worker_thread.cpus().contains(65U));
-
-    write(path, R"({"core_mask":5,"worker_thread":{"cpus":[]}})");
-    NX_CHECK(load_metrics_settings(core::SettingsPath{path}, merged).has_value());
-    NX_CHECK(merged.options.worker_thread.cpus().empty());
+    NX_CHECK(merged.diagnostics.empty());
+    NX_CHECK(merged.options.background_cpus.empty());
 
     NX_CHECK(::setenv("NEXIGEN_METRICS_CORE_MASK", "3", 1) == 0);
-    write(path, R"({"worker_thread":{"name":"metrics-worker","policy":"fifo",)"
-                R"("priority":30,"mode":"required"}})");
     NX_CHECK(load_metrics_settings(core::SettingsPath{path}, merged).has_value());
-    NX_CHECK(merged.options.worker_thread.cpus() == core::CpuSet::from_core_mask(3));
-    NX_CHECK(merged.options.worker_thread.name() == "metrics-worker");
+    NX_CHECK(merged.diagnostics.empty());
+    NX_CHECK(merged.options.background_cpus.empty());
     NX_CHECK(::unsetenv("NEXIGEN_METRICS_CORE_MASK") == 0);
 
     nlohmann::json json;
     to_json(json, merged);
-    NX_CHECK(json.contains("worker_thread"));
+    NX_CHECK(!json.contains("worker_thread"));
     NX_CHECK(!json.contains("core_mask"));
-    NX_CHECK(json["worker_thread"]["name"] == "metrics-worker");
-
-    write(path, R"({"worker_thread":{"cpus":[64,64]}})");
-    NX_CHECK(!load_metrics_settings(core::SettingsPath{path}, merged).has_value());
-    write(path, R"({"worker_thread":{"policy":"fifo","priority":0}})");
-    NX_CHECK(!load_metrics_settings(core::SettingsPath{path}, merged).has_value());
 
     static_cast<void>(std::remove(path));
 }
@@ -879,7 +844,7 @@ void test_provider_harvester_spacing(int first_cpu) {
         sink.expect_cpu(first_cpu);
         metrics::MetricProviderConfig config{};
         config.collect_interval = std::chrono::nanoseconds{10'000'000};
-        config.worker_thread.set_cpus(core::CpuSet::from_core_mask(std::uint64_t{1} << first_cpu));
+        config.background_cpus = core::CpuSet::from_core_mask(std::uint64_t{1} << first_cpu);
         {
             metrics::MetricProvider provider{config, sink};
             NX_CHECK(provider.startup_status().has_value());
@@ -948,7 +913,7 @@ void test_provider_harvester_denied(int denied_cpu) {
         SpacingSink sink;
         metrics::MetricProviderConfig config{};
         config.collect_interval = std::chrono::nanoseconds{1'000'000};
-        config.worker_thread.set_cpus(core::CpuSet::from_core_mask(std::uint64_t{1} << denied_cpu));
+        config.background_cpus = core::CpuSet::from_core_mask(std::uint64_t{1} << denied_cpu);
         metrics::MetricProvider provider{config, sink};
         const Status startup = provider.startup_status();
         NX_CHECK(!startup.has_value());
@@ -962,7 +927,6 @@ void test_provider_harvester_zero_mask() {
         SpacingSink sink;
         metrics::MetricProviderConfig config{};
         config.collect_interval = std::chrono::nanoseconds{0};
-        config.worker_thread = core::ThreadSpec{};
         metrics::MetricProvider provider{config, sink};
         NX_CHECK(provider.startup_status().has_value());
     }

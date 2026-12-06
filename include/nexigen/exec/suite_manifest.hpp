@@ -71,9 +71,12 @@ struct SuiteManifest {
     std::string manifest_path{};                         ///< Absolute manifest path.
     core::ThreadSpec execution_manager_control_thread{}; ///< Control-thread placement.
     core::ThreadSpec execution_manager_logger_thread{};  ///< Logger-worker placement.
-    std::vector<ResourceGroupConfig> resource_groups{};  ///< Named resource limits.
-    TrustedPlatformConfig trusted_platform{};            ///< Executable digest policy.
-    std::vector<SettingsDigest> settings_digests{};      ///< Optional settings-file integrity.
+    /// Suite-wide background core pool; empty means no background pinning.
+    /// An application may override it through `AppSpec::background_cpu_affinity`.
+    core::CpuSet background_cpu_affinity{};
+    std::vector<ResourceGroupConfig> resource_groups{}; ///< Named resource limits.
+    TrustedPlatformConfig trusted_platform{};           ///< Executable digest policy.
+    std::vector<SettingsDigest> settings_digests{};     ///< Optional settings-file integrity.
     std::string cgroup_root{}; ///< cgroup v2 mount; empty = /sys/fs/cgroup.
     /// Authorized `(requester, Function Group)` pairs; empty = accept all.
     std::vector<FunctionGroupPortMapping> function_group_port_mapping{};
@@ -97,6 +100,47 @@ struct SuiteManifest {
 /// @return The same text as `value.to_string()`.
 [[nodiscard]] inline std::string to_string(const SuiteManifest& value) {
     return value.to_string();
+}
+
+/// @brief The CPU set an application is restricted to by the manifest.
+///
+/// Mirrors launch resolution: the application's own `cpus` wins; otherwise a
+/// joined resource group's `cpus` applies. Empty means unrestricted.
+///
+/// @param manifest Manifest owning the application.
+/// @param app Application entry to resolve.
+/// @return The application CPU set, or an empty set when unrestricted.
+/// @note Spec `exec/app-suite`, requirement "Background core pool is validated
+///       against the application CPUs".
+[[nodiscard]] inline core::CpuSet effective_app_cpus(const SuiteManifest& manifest,
+                                                     const AppSpec& app) noexcept {
+    if (!app.cpus.empty()) {
+        return app.cpus;
+    }
+    if (!app.resource_group.empty()) {
+        for (const ResourceGroupConfig& group : manifest.resource_groups) {
+            if (group.name == app.resource_group) {
+                return group.cpus;
+            }
+        }
+    }
+    return {};
+}
+
+/// @brief Resolve the background core pool for one application.
+///
+/// A non-empty per-application override wins; otherwise the suite pool is
+/// inherited. An empty result means no background pinning is requested.
+///
+/// @param manifest Manifest owning the application.
+/// @param app Application entry to resolve.
+/// @return The resolved background CPU set.
+/// @note Spec `exec/app-suite`, requirement "Background core pool is declared
+///       per suite and per application".
+[[nodiscard]] inline core::CpuSet resolved_background_cpus(const SuiteManifest& manifest,
+                                                           const AppSpec& app) noexcept {
+    return app.background_cpu_affinity.empty() ? manifest.background_cpu_affinity
+                                               : app.background_cpu_affinity;
 }
 
 /// @brief Serialize the manifest into its JSON document.

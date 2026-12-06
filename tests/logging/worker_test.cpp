@@ -10,68 +10,40 @@ void test_logger_required_thread_failure() {
     std::snprintf(base, sizeof base, "/tmp/opencode/nexigen-required-%d", ::getpid());
     reset_path(base); // a recycled PID must not seed this run with stale files
 
+    // Background placement is affinity-only and best-effort: a rejected
+    // affinity call leaves the writer running and records the partial apply.
+    const auto fail_affinity = [](nexigen::core::fault_injection::FaultPoint point) noexcept {
+        return point == nexigen::core::fault_injection::FaultPoint::Thread_set_affinity;
+    };
+
     static FileLogger<128, 128> file_logger{};
     FileLoggerConfig cfg{};
     cfg.base_dir = base;
     cfg.rotation.kind = RotationSchedule::None;
-    NX_CHECK(cfg.worker_thread.set_scheduler(core::SchedulingPolicy::FIFO, 1).has_value());
-    cfg.worker_thread.set_apply_mode(core::ThreadApplyMode::Required);
-    nexigen::core::fault_injection::set_fault_hook(logger_fail_scheduler);
-    const Status file_failed = file_logger.initialize(cfg);
-    nexigen::core::fault_injection::set_fault_hook(nullptr);
-    NX_CHECK(!file_failed.has_value());
-    NX_CHECK(file_failed.error() == ErrorCode::SystemError);
-    NX_CHECK(!file_logger.writer_started());
-    NX_CHECK(file_logger.flush().error() == ErrorCode::NotInitialized);
-
-    // The same object is safely reusable after the joined/reset failure.
-    cfg.worker_thread.clear_scheduler();
-    cfg.worker_thread.set_apply_mode(core::ThreadApplyMode::BestEffort);
+    cfg.background_cpus = core::CpuSet::from_core_mask(1ULL);
+    nexigen::core::fault_injection::set_fault_hook(fail_affinity);
     NX_CHECK(file_logger.initialize(cfg).has_value());
+    nexigen::core::fault_injection::set_fault_hook(nullptr);
     for (int i = 0; i < 5000 && !file_logger.writer_started(); ++i) {
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
     NX_CHECK(file_logger.writer_started());
-    file_logger.info("after required rollback");
+    NX_CHECK(file_logger.writer_start_code() == ErrorCode::SystemError);
+    NX_CHECK(file_logger.writer_thread_report().failed() == core::ThreadApplyReport::affinity_mask);
+    file_logger.info("after best-effort affinity failure");
     NX_CHECK(file_logger.flush().has_value());
-
-    // Best effort keeps the worker alive and exposes the partial application.
-    static FileLogger<128, 128> partial_logger{};
-    FileLoggerConfig partial_cfg = cfg;
-    partial_cfg.file_name = "partial.jsonl";
-    NX_CHECK(partial_cfg.worker_thread.set_scheduler(core::SchedulingPolicy::FIFO, 1).has_value());
-    partial_cfg.worker_thread.set_apply_mode(core::ThreadApplyMode::BestEffort);
-    nexigen::core::fault_injection::set_fault_hook(logger_fail_scheduler);
-    NX_CHECK(partial_logger.initialize(partial_cfg).has_value());
-    for (int i = 0; i < 5000 && !partial_logger.writer_started(); ++i) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
-    }
-    nexigen::core::fault_injection::set_fault_hook(nullptr);
-    NX_CHECK(partial_logger.writer_started());
-    NX_CHECK(partial_logger.writer_start_code() == ErrorCode::SystemError);
-    NX_CHECK(partial_logger.writer_thread_report().failed() ==
-             core::ThreadApplyReport::scheduler_mask);
-    NX_CHECK(partial_logger.flush().has_value());
 
     static ConsoleLogger<32, 128> console_logger{};
     ConsoleLoggerConfig console_cfg{};
-    NX_CHECK(console_cfg.worker_thread.set_scheduler(core::SchedulingPolicy::FIFO, 1).has_value());
-    console_cfg.worker_thread.set_apply_mode(core::ThreadApplyMode::Required);
-    nexigen::core::fault_injection::set_fault_hook(logger_fail_scheduler);
-    const Status console_failed = console_logger.initialize(console_cfg);
-    nexigen::core::fault_injection::set_fault_hook(nullptr);
-    NX_CHECK(!console_failed.has_value());
-    NX_CHECK(console_failed.error() == ErrorCode::SystemError);
-    NX_CHECK(!console_logger.writer_started());
-    NX_CHECK(console_logger.flush().error() == ErrorCode::NotInitialized);
-
-    console_cfg.worker_thread.clear_scheduler();
-    console_cfg.worker_thread.set_apply_mode(core::ThreadApplyMode::BestEffort);
+    console_cfg.background_cpus = core::CpuSet::from_core_mask(1ULL);
+    nexigen::core::fault_injection::set_fault_hook(fail_affinity);
     NX_CHECK(console_logger.initialize(console_cfg).has_value());
+    nexigen::core::fault_injection::set_fault_hook(nullptr);
     for (int i = 0; i < 5000 && !console_logger.writer_started(); ++i) {
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
     NX_CHECK(console_logger.writer_started());
+    NX_CHECK(console_logger.writer_start_code() == ErrorCode::SystemError);
     NX_CHECK(console_logger.flush().has_value());
 #else
     std::printf("logger_required_thread_failure: fault injection disabled; skipped\n");
@@ -135,63 +107,33 @@ void test_logging_worker_thread_settings() {
     EnvGuard affinity_env{"NEXIGEN_LOG_CPU_AFFINITY"};
     affinity_env.clear();
 
-    // Legacy file affinity does not implicitly pin FileLogger or Console.
-    write_text(path, R"({"flush_cpu_affinity":[1,3]})");
-    {
-        Settings out{};
-        NX_CHECK(load_logging_settings(core::SettingsPath{path}, out).has_value());
-        FileLoggerConfig file_cfg{};
-        ConsoleLoggerConfig console_cfg{};
-        NX_CHECK(apply_to(out, file_cfg).has_value());
-        NX_CHECK(apply_to(out, console_cfg).has_value());
-        NX_CHECK(file_cfg.worker_thread.cpus().empty());
-        NX_CHECK(console_cfg.worker_thread.cpus().empty());
-    }
-
-    // Canonical fields win over legacy placement within the same document.
+    // Background placement is not a logging settings field: every legacy
+    // placement input is ignored, and configs start with an empty pool.
     write_text(path, R"({"flush_cpu_affinity":[1,3],)"
+                     R"("core_mask":5,)"
                      R"("worker_thread":{"name":"file-worker","policy":"rr",)"
                      R"("priority":40,"mode":"required","cpus":[64,65]}})");
     Settings merged{};
     NX_CHECK(load_logging_settings(core::SettingsPath{path}, merged).has_value());
-    NX_CHECK(merged.options.worker_thread.name() == "file-worker");
-    NX_CHECK(merged.options.worker_thread.policy() == core::SchedulingPolicy::RR);
-    NX_CHECK(merged.options.worker_thread.priority() == 40);
-    NX_CHECK(merged.options.worker_thread.apply_mode() == core::ThreadApplyMode::Required);
-    NX_CHECK(merged.options.worker_thread.cpus().count() == 2U);
-    NX_CHECK(merged.options.worker_thread.cpus().contains(64U));
-    NX_CHECK(merged.options.worker_thread.cpus().contains(65U));
-    NX_CHECK(!merged.options.worker_thread.cpus().contains(1U));
-
+    NX_CHECK(merged.diagnostics.empty());
     FileLoggerConfig file_cfg{};
     ConsoleLoggerConfig console_cfg{};
     NX_CHECK(apply_to(merged, file_cfg).has_value());
     NX_CHECK(apply_to(merged, console_cfg).has_value());
-    NX_CHECK(file_cfg.worker_thread == merged.options.worker_thread);
-    NX_CHECK(console_cfg.worker_thread == merged.options.worker_thread);
+    NX_CHECK(file_cfg.background_cpus.empty());
+    NX_CHECK(console_cfg.background_cpus.empty());
 
-    // Canonical empty CPUs explicitly clear the legacy pin.
-    write_text(path, R"({"flush_cpu_affinity":[1,3],"worker_thread":{"cpus":[]}})");
-    NX_CHECK(load_logging_settings(core::SettingsPath{path}, merged).has_value());
-    NX_CHECK(merged.options.worker_thread.cpus().empty());
-    NX_CHECK(merged.options.worker_thread.policy() == core::SchedulingPolicy::Other);
-
-    // The legacy environment override changes only CPUs.
-    write_text(path, R"({"worker_thread":{"name":"file-worker","policy":"rr",)"
-                     R"("priority":40,"mode":"required"}})");
+    // The legacy environment override is ignored too.
     affinity_env.set("2,70");
     NX_CHECK(load_logging_settings(core::SettingsPath{path}, merged).has_value());
-    NX_CHECK(merged.options.worker_thread.cpus().contains(2U));
-    NX_CHECK(merged.options.worker_thread.cpus().contains(70U));
-    NX_CHECK(merged.options.worker_thread.cpus().count() == 2U);
-    NX_CHECK(merged.options.worker_thread.name() == "file-worker");
+    NX_CHECK(merged.diagnostics.empty());
+    NX_CHECK(apply_to(merged, file_cfg).has_value());
+    NX_CHECK(file_cfg.background_cpus.empty());
     affinity_env.clear();
 
-    // Duplicate IDs and invalid scheduling are diagnostics, never truncation.
-    write_text(path, R"({"worker_thread":{"cpus":[64,64]}})");
-    NX_CHECK(!load_logging_settings(core::SettingsPath{path}, merged).has_value());
-    write_text(path, R"({"worker_thread":{"policy":"fifo","priority":0}})");
-    NX_CHECK(!load_logging_settings(core::SettingsPath{path}, merged).has_value());
+    // An explicit application pool reaches the config through the app layer.
+    file_cfg.background_cpus = core::CpuSet::from_core_mask(0b11ULL);
+    NX_CHECK(file_cfg.background_cpus.count() == 2U);
 
     static_cast<void>(std::remove(path.c_str()));
 }

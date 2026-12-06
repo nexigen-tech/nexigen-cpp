@@ -218,7 +218,7 @@ void test_logging_json_rejections() {
         cfg.rotation.custom_ns = 77ULL;
         cfg.max_file_size_bytes = 555ULL;
         cfg.worker_poll_interval_us = 88U;
-        NX_CHECK(cfg.worker_thread.set_name("sentinel-worker").has_value());
+        NX_CHECK(cfg.background_cpus.add(0).has_value());
 
         const auto unchanged = cfg;
 
@@ -246,9 +246,9 @@ void test_logging_json_rejections() {
         from_json(nlohmann::json{{"rotation", {{"kind", 7}}}}, cfg);
         NX_CHECK(cfg.rotation.kind == unchanged.rotation.kind);
 
-        // Worker thread parse failure.
-        from_json(nlohmann::json{{"worker_thread", {{"policy", 7}}}}, cfg);
-        NX_CHECK(cfg.worker_thread.name() == unchanged.worker_thread.name());
+        // CPU-set parse failure.
+        from_json(nlohmann::json{{"background_cpus", {1, 1}}}, cfg);
+        NX_CHECK(cfg.background_cpus == unchanged.background_cpus);
 
         // Unsigned fields with wrong type or range overflow.
         from_json(nlohmann::json{{"max_file_size_bytes", "x"}}, cfg);
@@ -281,12 +281,12 @@ void test_logging_json_rejections() {
         ConsoleLoggerConfig cfg{};
         cfg.initial_level = LogLevel::Warning;
         cfg.worker_poll_interval_us = 55U;
-        NX_CHECK(cfg.worker_thread.cpus().empty());
+        NX_CHECK(cfg.background_cpus.empty());
 
         from_json(nlohmann::json{{"initial_level", 7}}, cfg);
         NX_CHECK(cfg.initial_level == LogLevel::Warning);
-        from_json(nlohmann::json{{"worker_thread", {{"cpus", "bad"}}}}, cfg);
-        NX_CHECK(cfg.worker_thread.cpus().empty());
+        from_json(nlohmann::json{{"background_cpus", {1, 1}}}, cfg);
+        NX_CHECK(cfg.background_cpus.empty());
         from_json(nlohmann::json{{"worker_poll_interval_us", 0x1'0000'0000ULL}}, cfg);
         NX_CHECK(cfg.worker_poll_interval_us == 55U);
 
@@ -394,8 +394,7 @@ void test_config_json_strict_dialect() {
         file.spam_protection.bypass_min_level = LogLevel::Error;
         file.rotation.kind = RotationSchedule::Custom;
         file.rotation.custom_ns = 77ULL;
-        NX_CHECK(file.worker_thread.set_name("dialect-worker").has_value());
-        file.worker_thread.set_cpus(CpuSet::from_core_mask(0b1010ULL));
+        file.background_cpus = CpuSet::from_core_mask(0b1010ULL);
         file.max_file_size_bytes = 555ULL;
         file.worker_poll_interval_us = 88U;
 
@@ -424,12 +423,12 @@ void test_config_json_strict_dialect() {
                 {"nested spam enum",
                  nlohmann::json{{"spam_protection", {{"bypass_min_level", "chatty"}}},
                                 {"base_dir", "/should-not-apply"}}},
-                {"nested worker type",
-                 nlohmann::json{{"worker_thread", 5}, {"file_name", "should-not-apply.jsonl"}}},
-                {"nested worker field",
-                 nlohmann::json{{"worker_thread", {{"cpus", "bad"}}}, {"initial_level", "fatal"}}},
-                {"nested worker enum", nlohmann::json{{"worker_thread", {{"mode", "sometimes"}}},
-                                                      {"max_file_size_bytes", 123'456ULL}}},
+                {"nested cpus type",
+                 nlohmann::json{{"background_cpus", 5}, {"file_name", "should-not-apply.jsonl"}}},
+                {"nested cpus field",
+                 nlohmann::json{{"background_cpus", {1, 1}}, {"initial_level", "fatal"}}},
+                {"nested cpus string",
+                 nlohmann::json{{"background_cpus", "bad"}, {"max_file_size_bytes", 123'456ULL}}},
                 {"non-object", nlohmann::json(3)},
                 {"non-object array", nlohmann::json::array()},
             });
@@ -440,8 +439,7 @@ void test_config_json_strict_dialect() {
     {
         ConsoleLoggerConfig console{};
         console.initial_level = LogLevel::Warning;
-        NX_CHECK(console.worker_thread.set_name("console-worker").has_value());
-        console.worker_thread.set_cpus(CpuSet::from_core_mask(0b11ULL));
+        console.background_cpus = CpuSet::from_core_mask(0b11ULL);
         console.worker_poll_interval_us = 44U;
         console.spam_protection.enable_repeat_suppression = true;
         console.spam_protection.bypass_min_level = LogLevel::Warning;
@@ -453,10 +451,10 @@ void test_config_json_strict_dialect() {
                  nlohmann::json{{"initial_level", 7}, {"worker_poll_interval_us", 999ULL}}},
                 {"level name",
                  nlohmann::json{{"initial_level", "chatty"}, {"worker_poll_interval_us", 999ULL}}},
-                {"worker type",
-                 nlohmann::json{{"worker_thread", "bad"}, {"initial_level", "error"}}},
-                {"worker field", nlohmann::json{{"worker_thread", {{"cpus", "bad"}}},
-                                                {"worker_poll_interval_us", 999ULL}}},
+                {"cpus type",
+                 nlohmann::json{{"background_cpus", "bad"}, {"initial_level", "error"}}},
+                {"cpus field",
+                 nlohmann::json{{"background_cpus", {1, 1}}, {"worker_poll_interval_us", 999ULL}}},
                 {"poll type",
                  nlohmann::json{{"worker_poll_interval_us", "x"}, {"initial_level", "error"}}},
                 {"poll overflow", nlohmann::json{{"worker_poll_interval_us", 4'294'967'296ULL},
@@ -482,7 +480,7 @@ void test_config_json_strict_dialect() {
         ice.throttle.max_records_per_window = 3ULL;
         ice.throttle.window_ns = 11ULL;
         ice.spam_protection.bypass_min_level = LogLevel::Error;
-        NX_CHECK(ice.worker_thread.set_name("ice-worker").has_value());
+        ice.background_cpus = CpuSet::from_core_mask(1ULL);
         ice.worker_poll_interval_us = 33U;
 
         expect_rejected_documents(
@@ -502,7 +500,7 @@ void test_config_json_strict_dialect() {
                 {"spam enum", nlohmann::json{{"spam_protection", {{"bypass_min_level", "chatty"}}},
                                              {"service_name", "should-not-apply"}}},
                 {"worker field",
-                 nlohmann::json{{"worker_thread", {{"policy", 7}}}, {"initial_level", "error"}}},
+                 nlohmann::json{{"background_cpus", {1, 1}}, {"initial_level", "error"}}},
                 {"poll overflow", nlohmann::json{{"worker_poll_interval_us", 4'294'967'296ULL},
                                                  {"initial_level", "error"}}},
                 {"non-object", nlohmann::json("nope")},

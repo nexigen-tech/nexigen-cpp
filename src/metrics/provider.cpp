@@ -129,11 +129,10 @@ MetricProvider::MetricProvider(const MetricProviderConfig& config,
     occupied_ = reinterpret_cast<std::uint32_t*>(block_ + offset);
     occupied_count_ = 0;
 
-    const core::Status valid_thread = config_.worker_thread.validate();
-    if (!valid_thread) {
-        startup_error_.store(valid_thread.error(), std::memory_order_relaxed);
-    } else if (config_.collect_interval > std::chrono::nanoseconds{0}) {
-        const core::Status started = worker_.start(config_.worker_thread, Body{this});
+    if (config_.collect_interval > std::chrono::nanoseconds{0}) {
+        core::ThreadSpec worker_spec{};
+        worker_spec.set_cpus(config_.background_cpus);
+        const core::Status started = worker_.start(worker_spec, Body{this}, worker_stack_size);
         if (!started) {
             startup_error_.store(started.error(), std::memory_order_relaxed);
         }
@@ -263,14 +262,11 @@ core::Result<Meter*> MetricProvider::get_meter(std::string_view name, std::strin
     return meter;
 }
 
-core::Status MetricProvider::reserve_slot(MetricKind kind, std::size_t object_size,
-                                          const MetricIdentity& identity,
-                                          ConcurrencyPolicy concurrency, AccessPolicy access,
-                                          ResetPolicy reset,
-                                          void (*harvest)(void*, MetricRecord&) noexcept,
-                                          void (*destroy)(void*) noexcept,
-                                          std::uint64_t (*generation)(void*) noexcept,
-                                          void*& object_out, SlotMeta*& meta_out) {
+core::Status MetricProvider::reserve_slot(
+    MetricKind kind, std::size_t object_size, const MetricIdentity& identity,
+    ConcurrencyPolicy concurrency, AccessPolicy access, ResetPolicy reset,
+    void (*harvest)(void*, MetricRecord&) noexcept, void (*destroy)(void*) noexcept,
+    std::uint64_t (*generation)(void*) noexcept, void*& object_out, SlotMeta*& meta_out) {
     if (!alive_.load(std::memory_order_acquire)) {
         return std::unexpected(core::ErrorCode::NotInitialized);
     }
@@ -572,7 +568,7 @@ core::Status MetricProvider::startup_status() const noexcept {
 std::string MetricProvider::to_string() const {
     std::string out =
         "MetricProvider(collect_interval_ns=" + std::to_string(config_.collect_interval.count()) +
-        ", worker_thread=" + config_.worker_thread.to_string() +
+        ", background_cpus=" + config_.background_cpus.to_string() +
         ", meters=" + std::to_string(meter_capacity_) +
         ", records=" + std::to_string(record_capacity_) +
         ", block_bytes=" + std::to_string(block_size_) + ")";

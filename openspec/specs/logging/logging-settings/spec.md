@@ -10,11 +10,10 @@ Reads an explicitly supplied logging settings file, merges it with environment o
 
 The system SHALL apply these environment overrides, each parsed with the same
 validation as the JSON field it replaces: `NEXIGEN_LOG_LEVEL`, `NEXIGEN_LOG_DIR`,
-`NEXIGEN_LOG_MAX_FILE_SIZE_BYTES`, `NEXIGEN_LOG_CPU_AFFINITY`,
-`NEXIGEN_LOG_RING_CAPACITY`, `NEXIGEN_LOG_MAX_PRODUCER_THREADS`, and
-`NEXIGEN_LOG_MESSAGE_CAPACITY`. Environment values SHALL override the settings
-file field by field; unset variables SHALL leave the file or default value
-untouched.
+`NEXIGEN_LOG_MAX_FILE_SIZE_BYTES`, `NEXIGEN_LOG_RING_CAPACITY`,
+`NEXIGEN_LOG_MAX_PRODUCER_THREADS`, and `NEXIGEN_LOG_MESSAGE_CAPACITY`.
+Environment values SHALL override the settings file field by field; unset
+variables SHALL leave the file or default value untouched.
 
 #### Scenario: Level override parses enum names
 
@@ -23,8 +22,8 @@ untouched.
 
 #### Scenario: Affinity override accepts a core list
 
-- **WHEN** `NEXIGEN_LOG_CPU_AFFINITY=0,2-3`
-- **THEN** the merged worker CPU set contains core ids 0, 2, and 3
+- **WHEN** `NEXIGEN_LOG_CPU_AFFINITY` is set in the environment
+- **THEN** the value is ignored and no worker affinity is applied from it
 
 #### Scenario: Unset variables do not erase file values
 
@@ -47,11 +46,10 @@ populate merged settings and MUST NOT abort, throw, or require the caller to sto
 logger initialization.
 
 Presence flags for `spsc_ring_buffer_capacity`, `max_producer_threads`,
-`message_capacity`, `max_file_size_bytes`, `worker_thread` and the canonical
-worker CPU set SHALL be set only when the corresponding field was present and
-successfully parsed and validated. A rejected value SHALL leave its flag false,
-so the default value does not become an explicit capacity or size request and a
-malformed worker spec is not partially applied.
+`message_capacity`, and `max_file_size_bytes` SHALL be set only when the
+corresponding field was present and successfully parsed and validated. A rejected
+value SHALL leave its flag false, so the default value does not become an
+explicit capacity or size request.
 
 A malformed subfield inside `spam_protection` SHALL be diagnosed independently;
 accepted sibling subfields SHALL still merge and SHALL NOT be discarded with the
@@ -77,11 +75,8 @@ bad one.
 
 #### Scenario: Malformed worker spec leaves worker flags false
 
-- **WHEN** `worker_thread` contains an invalid name, CPU list, policy, priority
-  or mode
-- **THEN** a diagnostic is recorded, `worker_thread_set` and `worker_cpus_set`
-  remain false, and a console logger stays unpinned instead of applying a
-  partially parsed spec
+- **WHEN** a settings file still supplies a `worker_thread` object
+- **THEN** the loader ignores it and no worker placement flag is set
 
 #### Scenario: Missing files produce no diagnostics
 
@@ -110,8 +105,7 @@ because it is reconstructed by the loader rather than deserialized. The shared
 `SettingsDiagnostic` and `SettingsPath` serialization contract SHALL be provided
 by `core/settings-vocabulary`. `to_string()` and `to_json` SHALL name every
 presence flag: `loaded`, `ring_capacity_set`, `max_threads_set`,
-`message_capacity_set`, `max_file_size_set`, `worker_thread_set` and
-`worker_cpus_set`.
+`message_capacity_set`, and `max_file_size_set`.
 
 #### Scenario: Diagnostic renders its source and field
 
@@ -136,8 +130,8 @@ presence flag: `loaded`, `ring_capacity_set`, `max_threads_set`,
 - **WHEN** a `Settings` with every presence flag set is rendered with
   `to_string()` and `to_json`
 - **THEN** both outputs name `loaded`, `ring_capacity_set`, `max_threads_set`,
-  `message_capacity_set`, `max_file_size_set`, `worker_thread_set` and
-  `worker_cpus_set`, and the formatter output equals `to_string()`
+  `message_capacity_set`, and `max_file_size_set`, and the formatter output
+  equals `to_string()`
 
 ### Requirement: Settings status does not gate merged fields
 
@@ -197,40 +191,37 @@ size.
 The system SHALL provide apply helpers that populate a `FileLoggerConfig`, a
 `ConsoleLoggerConfig` and an `Iceoryx2LoggerConfig` from merged settings. The
 file mapping SHALL transfer the log level, log root directory, maximum file
-size, worker thread spec, worker poll interval, and `spam_protection`; the
-console mapping SHALL transfer the initial level, an explicitly supplied
-canonical worker thread spec, the worker poll interval, and `spam_protection`;
-the iceoryx2 mapping SHALL transfer the initial level, an explicitly supplied
-canonical worker thread spec, the worker poll interval, and `spam_protection`,
-while preserving the configured service name and application identifier. The
-file throttle (`FileLoggerConfig::throttle`) SHALL NOT be synthesized from
-`spam_protection`: it remains an independent policy for callers that configure
-the file logger directly, so settings users get one anti-spam policy instead of
-two overlapping rate limiters. The application name SHALL be supplied separately
-through the app layer, not through logging settings. Returned string views SHALL
-remain valid while the source `logging::Settings` is alive.
+size, worker poll interval, and `spam_protection`; the console mapping SHALL
+transfer the initial level, the worker poll interval, and `spam_protection`; the
+iceoryx2 mapping SHALL transfer the initial level, the worker poll interval, and
+`spam_protection`, while preserving the configured service name and application
+identifier. The file throttle (`FileLoggerConfig::throttle`) SHALL NOT be
+synthesized from `spam_protection`: it remains an independent policy for callers
+that configure the file logger directly, so settings users get one anti-spam
+policy instead of two overlapping rate limiters. The application name SHALL be
+supplied separately through the app layer, not through logging settings.
+Returned string views SHALL remain valid while the source `logging::Settings` is
+alive.
 
 #### Scenario: File config receives every mapped field
 
 - **WHEN** merged settings set level `warning`, root `/var/log/hil`, max file
-  size `4096`, a worker thread on CPUs `{1, 64}` with RR priority 40, worker
-  poll interval `5000`, and an anti-spam policy with a `5000` message quota
-- **THEN** the applied `FileLoggerConfig` carries those values, including the
-  complete worker spec, `worker_poll_interval_us == 5000`, and
+  size `4096`, worker poll interval `5000`, and an anti-spam policy with a
+  `5000` message quota
+- **THEN** the applied `FileLoggerConfig` carries those values, including
+  `worker_poll_interval_us == 5000`, and
   `spam_protection.max_messages_per_sec_per_shard == 5000`
 
 #### Scenario: Console config receives the poll interval
 
-- **WHEN** merged settings set a canonical worker thread spec, worker poll
-  interval, and anti-spam policy
+- **WHEN** merged settings set worker poll interval and anti-spam policy
 - **THEN** the applied `ConsoleLogger` config carries those values, including
   the anti-spam policy
 
 #### Scenario: Iceoryx2 config receives common fields
 
-- **WHEN** merged settings set a level, worker spec, poll interval and
-  anti-spam policy while the iceoryx2 service name and application id are set
-  separately
+- **WHEN** merged settings set a level, poll interval and anti-spam policy while
+  the iceoryx2 service name and application id are set separately
 - **THEN** the applied `Iceoryx2LoggerConfig` carries the common settings and
   preserves the separately supplied service name and application id
 
@@ -243,8 +234,9 @@ remain valid while the source `logging::Settings` is alive.
 
 #### Scenario: Empty affinity means OS placement
 
-- **WHEN** the merged file-worker CPU set is empty
-- **THEN** the applied `FileLoggerConfig` requests no affinity operation
+- **WHEN** a `FileLoggerConfig` is built from merged settings
+- **THEN** the config carries no worker affinity request and the OS places the
+  writer thread
 
 #### Scenario: Absent anti-spam settings keep the default policy
 
@@ -341,42 +333,6 @@ Loading, validation, diagnostics, and config application SHALL execute before lo
 
 - **WHEN** a logger is initialized from loaded settings and producers then log in a measured window
 - **THEN** the existing zero steady-state allocation and wait-free latency tests still pass without new allocations attributed to settings
-
-### Requirement: Canonical and legacy worker settings merge deterministically
-
-The logging loader SHALL read canonical `worker_thread` fields and normalize legacy
-affinity inputs into the file-worker CPU set. Canonical fields SHALL override
-legacy fields within the settings file; defaults, then the file, then environment
-precedence SHALL remain. Canonical thread fields SHALL be file-only, legacy
-environment affinity SHALL remain supported, and an explicitly empty canonical CPU
-array SHALL clear a file-provided pin.
-
-#### Scenario: Legacy environment affinity remains compatible
-
-- **WHEN** `NEXIGEN_LOG_CPU_AFFINITY=2,64-65` is applied without a canonical file
-  value
-- **THEN** the merged file-worker CPU set contains CPUs 2, 64, and 65 and no uint64
-  mask is formed
-
-#### Scenario: Canonical fields override legacy fields in one source
-
-- **WHEN** the settings file supplies both legacy affinity and
-  `worker_thread.cpus`
-- **THEN** the canonical CPU set wins while omitted name/policy/mode fields inherit
-  normally
-
-#### Scenario: Explicit empty canonical CPUs clear affinity
-
-- **WHEN** the settings file supplies affinity and also sets
-  `worker_thread.cpus` to `[]`
-- **THEN** the merged file worker has an empty CPU set and preserves inherited
-  placement
-
-#### Scenario: Console does not inherit legacy file affinity
-
-- **WHEN** only legacy `flush_cpu_affinity` is supplied
-- **THEN** console configuration remains unpinned unless its own canonical worker
-  spec is supplied
 
 ### Requirement: Settings source is explicit
 

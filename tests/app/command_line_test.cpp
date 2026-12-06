@@ -325,6 +325,7 @@ void test_command_line_mapping() {
     NX_CHECK(paths.tracing.file == "/etc/nexigen/tracing.json");
     NX_CHECK(paths.chrono.file == "/etc/nexigen/chrono.json");
     NX_CHECK(paths.supervision.file == "/etc/nexigen/supervision.json");
+    NX_CHECK(paths.application.file == "/etc/nexigen/application.json");
 
     options.settings_dir = "/etc/nexigen/";
     paths = app::make_app_settings_paths(options);
@@ -333,6 +334,7 @@ void test_command_line_mapping() {
     NX_CHECK(paths.tracing.file == "/etc/nexigen/tracing.json");
     NX_CHECK(paths.chrono.file == "/etc/nexigen/chrono.json");
     NX_CHECK(paths.supervision.file == "/etc/nexigen/supervision.json");
+    NX_CHECK(paths.application.file == "/etc/nexigen/application.json");
     NX_CHECK(paths.logging.file.find("//") == std::string::npos);
     NX_CHECK(paths.supervision.file.find("//") == std::string::npos);
 

@@ -87,20 +87,6 @@ Provides the cold-path JSON serialization bodies for all tracing value types: id
 - **WHEN** the JSON attribute array contains an element that does not parse cleanly (missing key, unknown type, or mismatched value type)
 - **THEN** that element is skipped, the remaining valid attributes are stored in order, and `attribute_count` reflects only the valid ones
 
-### Requirement: TracerProviderConfig deserialization uses safe nlohmann accessors
-
-`TracerProviderConfig::from_json` SHALL read numeric fields with type checks and clamps, SHALL prefer the canonical `worker_thread` object over the legacy `core_mask`, and SHALL leave unspecified fields at their current values.
-
-#### Scenario: Legacy core_mask is accepted when canonical worker_thread is absent
-
-- **WHEN** only `core_mask` is present as an unsigned number
-- **THEN** `worker_thread.cpus` is set from the mask and other fields keep their defaults
-
-#### Scenario: Out-of-range poll interval is clamped
-
-- **WHEN** `worker_poll_interval_us` exceeds `UINT32_MAX`
-- **THEN** the field is clamped to `UINT32_MAX`
-
 ### Requirement: DroppedStats deserialization is non-throwing and partial-field safe
 
 `DroppedStats::from_json` SHALL ignore missing or non-numeric fields and SHALL only update counters for valid unsigned numbers.
@@ -136,3 +122,25 @@ Every function introduced or modified by this refactor SHALL have cyclomatic com
 
 - **WHEN** lizard is run over `src/tracing/record_format.cpp`
 - **THEN** no function in the file exceeds complexity 15
+
+### Requirement: TracerProviderConfig reads the background pool safely
+
+`TracerProviderConfig::from_json` SHALL read numeric fields with type checks and
+clamps, SHALL read an optional `background_cpus` CPU array into the provider's
+background pool, and SHALL ignore the legacy `worker_thread` object and
+`core_mask` value. It SHALL leave unspecified fields at their current values.
+
+#### Scenario: Background CPU array sets the pool
+
+- **WHEN** `background_cpus` is present as a valid CPU array
+- **THEN** the parsed provider config carries that set and other fields keep their current values
+
+#### Scenario: Legacy core_mask is ignored
+
+- **WHEN** only `core_mask` is present as an unsigned number
+- **THEN** the background pool stays unchanged instead of deriving CPUs from the mask
+
+#### Scenario: Out-of-range poll interval is clamped
+
+- **WHEN** `worker_poll_interval_us` exceeds `UINT32_MAX`
+- **THEN** the field is clamped to `UINT32_MAX`

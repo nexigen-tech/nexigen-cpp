@@ -192,6 +192,15 @@ constexpr std::uint64_t poll_interval_ms = 20;
         return tracing_status;
     }
 
+    // The resolved background core pool is delivered as a dedicated app-level
+    // file: the child reads it into `app::Settings::background_cpus` and applies
+    // it to every background thread it owns.
+    nlohmann::json application_json{{"background_cpus", options.background_cpus}};
+    const core::Status application_status = write("application.json", application_json);
+    if (!application_status) {
+        return application_status;
+    }
+
     // The time-base history is suite-level (nexigen-chronod); no per-instance
     // chrono settings file is generated.
     return {};
@@ -1072,13 +1081,13 @@ make_supervisor_context(int report_fd, int stdout_fd, int stderr_fd, int null_fd
 
 std::string StartOptions::to_string() const {
     return std::format("StartOptions(app_id={}, artifact_dir={}, settings_dir={}, "
-                       "log_level={}, env={}, cpus={}, memory_limit_bytes={}, "
+                       "log_level={}, env={}, cpus={}, background_cpus={}, memory_limit_bytes={}, "
                        "working_dir={}, digest={}, uid={}, gid={}, require_non_root={}, cgroup={})",
                        app_id.text(), artifact_dir, settings_dir,
                        log_level.has_value() ? std::string(core::to_string(*log_level))
                                              : std::string("inherit"),
-                       env.size(), cpus.count(), memory_limit_bytes, working_dir,
-                       expected_executable_digest.empty() ? "none" : "set",
+                       env.size(), cpus.count(), background_cpus.count(), memory_limit_bytes,
+                       working_dir, expected_executable_digest.empty() ? "none" : "set",
                        uid.has_value() ? std::to_string(*uid) : std::string("inherit"),
                        gid.has_value() ? std::to_string(*gid) : std::string("inherit"),
                        require_non_root, cgroup_path.empty() ? std::string("none") : cgroup_path);

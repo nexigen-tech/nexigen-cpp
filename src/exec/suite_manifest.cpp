@@ -70,12 +70,12 @@ constexpr std::uint64_t max_delay_seconds = 86400;
 std::string AppSpec::to_string() const {
     return std::format(
         "AppSpec(app={}, instance={}, app_id={}, command={}, function_group={}, "
-        "startup_configs={}, cpus={}, idle_timeout_s={}, impact={}, type={}, reporting={}, "
-        "settings_path={}, log_level={}, uid={}, gid={}, "
+        "startup_configs={}, cpus={}, background_cpu_affinity={}, idle_timeout_s={}, impact={}, "
+        "type={}, reporting={}, settings_path={}, log_level={}, uid={}, gid={}, "
         "allow_rt_priority={})",
         app, instance, app_id, command, function_group, startup_configs.size(), cpus.count(),
-        idle_timeout_s, nexigen::exec::to_string(impact), nexigen::exec::to_string(type), reporting,
-        settings_path,
+        background_cpu_affinity.count(), idle_timeout_s, nexigen::exec::to_string(impact),
+        nexigen::exec::to_string(type), reporting, settings_path,
         log_level.has_value() ? std::string(core::to_string(*log_level)) : std::string("inherit"),
         uid.has_value() ? std::to_string(*uid) : std::string("inherit"),
         gid.has_value() ? std::to_string(*gid) : std::string("inherit"), allow_rt_priority);
@@ -90,14 +90,14 @@ std::string SuiteManifest::to_string() const {
     return std::format("SuiteManifest(version={}, suite_id={}, run_id={}, run_dir={}, "
                        "settings_path={}, artifacts_path={}, log_level={}, "
                        "suite_restart_attempts={}, suite_restart_delay_s={}, time_base={}, "
-                       "apps={})",
+                       "background_cpu_affinity={}, apps={})",
                        version, suite_id, run_id, run_dir, settings_path, artifacts_path,
                        log_level.has_value() ? std::string(core::to_string(*log_level))
                                              : std::string("inherit"),
                        suite_restart_attempts, suite_restart_delay_s,
                        time_base_process.empty() ? std::string("none")
                                                  : time_base_process + "@" + time_base_segment,
-                       apps.size());
+                       background_cpu_affinity.count(), apps.size());
 }
 
 std::string SuiteAppMetadata::to_string() const {
@@ -151,6 +151,7 @@ void to_json(nlohmann::json& j, const AppSpec& spec) {
         {"function_group", spec.function_group},
         {"startup_configs", std::move(startup_configs)},
         {"cpus", spec.cpus},
+        {"background_cpu_affinity", spec.background_cpu_affinity},
         {"idle_timeout_s", spec.idle_timeout_s},
         {"impact_on_app_suite_operability", std::string(to_string(spec.impact))},
         {"type", std::string(to_string(spec.type))},
@@ -186,6 +187,7 @@ void from_json(const nlohmann::json& j, AppSpec& spec) noexcept {
         spec.startup_configs = std::move(parsed);
     }
     static_cast<void>(read_cpu_set(j, "cpus", spec.cpus));
+    static_cast<void>(read_cpu_set(j, "background_cpu_affinity", spec.background_cpu_affinity));
     static_cast<void>(core::detail::read_unsigned(j, "idle_timeout_s", spec.idle_timeout_s));
     read_enum(j, "impact_on_app_suite_operability", spec.impact);
     read_enum(j, "type", spec.type);
@@ -252,6 +254,7 @@ void to_json(nlohmann::json& j, const SuiteManifest& manifest) {
         {"manifest_path", manifest.manifest_path},
         {"execution_manager_control_thread", manifest.execution_manager_control_thread},
         {"execution_manager_logger_thread", manifest.execution_manager_logger_thread},
+        {"background_cpu_affinity", manifest.background_cpu_affinity},
         {"resource_groups", std::move(resource_groups)},
         {"trusted_platform", std::move(trusted)},
         {"settings_digests", std::move(settings_digests)},
@@ -299,6 +302,7 @@ void read_suite_restart(const nlohmann::json& j, SuiteManifest& manifest) {
         core::detail::read_unsigned(j, "suite_restart_delay_s", manifest.suite_restart_delay_s));
     static_cast<void>(core::detail::read_string(j, "manifest_path", manifest.manifest_path));
     static_cast<void>(core::detail::read_string(j, "cgroup_root", manifest.cgroup_root));
+    static_cast<void>(read_cpu_set(j, "background_cpu_affinity", manifest.background_cpu_affinity));
     read_legacy_execution_manager_cpus(j, "execution_manager_control_cpus",
                                        manifest.execution_manager_control_thread);
     read_legacy_execution_manager_cpus(j, "execution_manager_logger_cpus",
@@ -436,6 +440,7 @@ void to_json(nlohmann::json& j, const SuiteMetadata& metadata) {
         {"manifest_path", metadata.manifest_path},
         {"execution_manager_control_thread", metadata.execution_manager_control_thread},
         {"execution_manager_logger_thread", metadata.execution_manager_logger_thread},
+        {"background_cpu_affinity", metadata.background_cpu_affinity},
         {"apps", std::move(apps)},
     };
 }
@@ -464,6 +469,7 @@ void from_json(const nlohmann::json& j, SuiteMetadata& metadata) noexcept {
                           metadata.execution_manager_control_thread);
     read_canonical_thread(j, "execution_manager_logger_thread",
                           metadata.execution_manager_logger_thread);
+    static_cast<void>(read_cpu_set(j, "background_cpu_affinity", metadata.background_cpu_affinity));
     if (const auto it = j.find("apps"); it != j.end() && it->is_array()) {
         std::vector<SuiteAppMetadata> apps;
         apps.reserve(it->size());
@@ -915,6 +921,48 @@ validate_dependency_entries(const AppSpec& app, const SuiteManifest& manifest,
     return cpus_within_online(app.cpus) ? core::Status{} : invalid_argument();
 }
 
+/// @brief Whether every member of `subset` is a member of `superset`.
+///
+/// @param subset Set to test.
+/// @param superset Allowed upper bound.
+/// @return `true` when the subset is contained; an empty subset is contained.
+[[nodiscard]] bool cpu_set_subset(const core::CpuSet& subset,
+                                  const core::CpuSet& superset) noexcept {
+    if (subset.empty()) {
+        return true;
+    }
+    for (std::uint32_t cpu = 0; cpu <= core::CpuSet::max_cpu_id; ++cpu) {
+        if (subset.contains(cpu) && !superset.contains(cpu)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/// @brief Validate the resolved background pool of one application.
+///
+/// The pool must be online and, when the application is restricted to a CPU
+/// set, a subset of that set. An unrestricted application accepts any online
+/// pool.
+///
+/// @param manifest Manifest owning the application.
+/// @param app Application entry to check.
+/// @return OK, or `InvalidArgument` for an offline or out-of-bounds pool.
+/// @note Spec `exec/app-suite`, requirement "Background core pool is validated
+///       against the application CPUs".
+[[nodiscard]] core::Status validate_app_background_pool(const SuiteManifest& manifest,
+                                                        const AppSpec& app) noexcept {
+    const core::CpuSet pool = resolved_background_cpus(manifest, app);
+    if (!cpus_within_online(pool)) {
+        return invalid_argument();
+    }
+    const core::CpuSet allowed = effective_app_cpus(manifest, app);
+    if (!allowed.empty() && !cpu_set_subset(pool, allowed)) {
+        return invalid_argument();
+    }
+    return {};
+}
+
 [[nodiscard]] core::Status validate_app_paths(const AppSpec& app,
                                               const SuiteManifest& manifest) noexcept {
     const std::string instance_dir = instance_dir_path(manifest.run_dir, app.app, app.instance);
@@ -976,6 +1024,9 @@ validate_dependency_entries(const AppSpec& app, const SuiteManifest& manifest,
         return status;
     }
     if (const core::Status status = validate_app_cpu_set(app); !status) {
+        return status;
+    }
+    if (const core::Status status = validate_app_background_pool(manifest, app); !status) {
         return status;
     }
     return validate_app_paths(app, manifest);
@@ -1165,6 +1216,9 @@ core::Status validate_suite_manifest(const SuiteManifest& manifest) noexcept {
     if (!core::mandate::read_optional_enum(entry, "type", parsed_type)) {
         return false;
     }
+    if (!valid_json_cpu_array(entry, "background_cpu_affinity")) {
+        return false;
+    }
     return valid_json_log_level(entry, "log_level");
 }
 
@@ -1199,7 +1253,8 @@ core::Status validate_suite_manifest(const SuiteManifest& manifest) noexcept {
         return false;
     }
     if (!valid_json_cpu_array(document, "execution_manager_control_cpus") ||
-        !valid_json_cpu_array(document, "execution_manager_logger_cpus")) {
+        !valid_json_cpu_array(document, "execution_manager_logger_cpus") ||
+        !valid_json_cpu_array(document, "background_cpu_affinity")) {
         return false;
     }
     if (!valid_json_thread_specs(document)) {

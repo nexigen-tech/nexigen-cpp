@@ -684,7 +684,7 @@ void test_snapshot_serialization_full() {
         metrics::MetricProviderConfig legacy_back{};
         metrics::from_json(legacy, legacy_back);
         NX_CHECK(legacy_back.max_counters == 12U);
-        NX_CHECK(legacy_back.worker_thread.cpus().contains(0U));
+        NX_CHECK(legacy_back.background_cpus.empty()); // legacy placement ignored
     }
     // Hostile shapes leave targets untouched.
     {

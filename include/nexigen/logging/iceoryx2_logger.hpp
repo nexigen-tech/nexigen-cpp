@@ -23,6 +23,7 @@
 #include <array>
 #include <cstdint>
 #include <cstring>
+#include <cstddef>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -93,6 +94,11 @@ class Iceoryx2Logger
 public:
     /// @brief Construction-time configuration accepted by `initialize()`.
     using Config = Iceoryx2LoggerConfig;
+    /// @brief Worker stack for the foreign-runtime (iceoryx2 FFI) start path.
+    ///
+    /// The Rust service builder uses more stack than the small background
+    /// default, so this sink opts into a 1 MiB stack explicitly.
+    static constexpr std::size_t worker_stack_size = 1U * 1024U * 1024U;
 
     /// @brief Construct the logger; `initialize()` must run before logging.
     Iceoryx2Logger() noexcept = default;
@@ -121,7 +127,7 @@ public:
     /// @return OK once the worker is running; `ErrorCode::InvalidArgument` for an
     ///         empty/oversized service name, a bad application id, zero
     ///         subscriber/history limits, an incoherent throttle policy or an
-    ///         invalid worker spec; `ErrorCode::Conflict` when the consumer is
+    ///         invalid configuration; `ErrorCode::Conflict` when the consumer is
     ///         already running (checked before node creation);
     ///         `ErrorCode::SystemError` when node creation, clock calibration or
     ///         thread start fails. Never inspect it via `.value()`.
@@ -137,10 +143,6 @@ public:
         }
         if (const std::string_view reason = config_error(cfg); !reason.empty()) {
             return this->fail(std::unexpected(core::ErrorCode::InvalidArgument), reason);
-        }
-        const core::Status valid_thread = cfg.worker_thread.validate();
-        if (!valid_thread) {
-            return this->fail(valid_thread, "worker_thread");
         }
 
         auto node = com::Node::create();
@@ -169,7 +171,8 @@ public:
             return this->fail(prepared);
         }
         return this->fail(
-            this->start_worker(cfg.worker_thread, settings, &this->producer_, &*node_));
+            this->start_worker_with_stack(detail::background_thread_spec(cfg.background_cpus),
+                                          worker_stack_size, settings, &this->producer_, &*node_));
     }
 
     /// @brief Initialize from the merged settings file and environment.

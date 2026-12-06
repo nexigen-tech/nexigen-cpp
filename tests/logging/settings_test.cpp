@@ -84,8 +84,6 @@ void test_settings_vocabulary() {
     settings.max_threads_set = true;
     settings.message_capacity_set = true;
     settings.max_file_size_set = true;
-    settings.worker_thread_set = true;
-    settings.worker_cpus_set = true;
     settings.diagnostics.push_back(diag);
     const std::string settings_text = settings.to_string();
     NX_CHECK(settings_text.find("loaded=true") != std::string::npos);
@@ -93,8 +91,6 @@ void test_settings_vocabulary() {
     NX_CHECK(settings_text.find("max_threads_set=true") != std::string::npos);
     NX_CHECK(settings_text.find("message_capacity_set=true") != std::string::npos);
     NX_CHECK(settings_text.find("max_file_size_set=true") != std::string::npos);
-    NX_CHECK(settings_text.find("worker_thread_set=true") != std::string::npos);
-    NX_CHECK(settings_text.find("worker_cpus_set=true") != std::string::npos);
     NX_CHECK(to_string(settings) == settings_text);
     nlohmann::json settings_json;
     to_json(settings_json, settings);
@@ -103,8 +99,8 @@ void test_settings_vocabulary() {
     NX_CHECK(settings_json["max_threads_set"] == true);
     NX_CHECK(settings_json["message_capacity_set"] == true);
     NX_CHECK(settings_json["max_file_size_set"] == true);
-    NX_CHECK(settings_json["worker_thread_set"] == true);
-    NX_CHECK(settings_json["worker_cpus_set"] == true);
+    NX_CHECK(!settings_json.contains("worker_thread_set"));
+    NX_CHECK(!settings_json.contains("worker_cpus_set"));
     NX_CHECK(!settings_json.contains("global_loaded"));
     NX_CHECK(settings_json["diagnostics"].size() == 1U);
     NX_CHECK(std::format("{}", settings) == settings_text);
@@ -152,8 +148,7 @@ void test_logging_settings_loader() {
         NX_CHECK(out.options.initial_log_level == LogLevel::Warning);
         NX_CHECK(out.options.max_file_size_bytes == 1234ULL);
         NX_CHECK(out.max_file_size_set);
-        NX_CHECK(out.options.worker_thread.cpus() ==
-                 core::CpuSet::from_core_mask((1ULL << 1U) | (1ULL << 3U)));
+        // Legacy affinity is ignored without a diagnosis.
         NX_CHECK(!out.ring_capacity_set);
         NX_CHECK(out.diagnostics.empty());
     }
@@ -310,10 +305,6 @@ void test_logging_settings_apply() {
     settings.options.initial_log_level = LogLevel::Warning;
     settings.options.log_root_directory = "/var/log/hil";
     settings.options.max_file_size_bytes = 4096ULL;
-    settings.options.worker_thread.set_cpus(
-        core::CpuSet::from_core_mask((1ULL << 1U) | (1ULL << 3U)));
-    settings.worker_thread_set = true;
-    settings.worker_cpus_set = true;
     settings.options.spam_protection.max_messages_per_sec_per_shard = 500U;
     settings.options.spam_protection.enable_repeat_suppression = true;
     settings.options.worker_poll_interval_us = 5000U;
@@ -324,14 +315,15 @@ void test_logging_settings_apply() {
     NX_CHECK(cfg.base_dir == "/var/log/hil");
     NX_CHECK(cfg.initial_level == LogLevel::Warning);
     NX_CHECK(cfg.max_file_size_bytes == 4096ULL);
-    NX_CHECK(cfg.worker_thread.cpus() == core::CpuSet::from_core_mask((1ULL << 1U) | (1ULL << 3U)));
+    NX_CHECK(cfg.background_cpus.empty());
     NX_CHECK(!cfg.throttle.enabled);
     NX_CHECK(cfg.spam_protection.max_messages_per_sec_per_shard == 500U);
     NX_CHECK(cfg.spam_protection.enable_repeat_suppression);
 
-    settings.options.worker_thread.set_cpus(core::CpuSet{});
+    // The application layer supplies the pool; apply_to never invents one.
+    cfg.background_cpus = core::CpuSet::from_core_mask(0b11ULL);
     NX_CHECK(apply_to(settings, cfg).has_value());
-    NX_CHECK(cfg.worker_thread.cpus().empty());
+    NX_CHECK(cfg.background_cpus == core::CpuSet::from_core_mask(0b11ULL));
 
     ConsoleLogger<>::Config console_cfg{};
     NX_CHECK(apply_to(settings, console_cfg).has_value());
@@ -413,8 +405,6 @@ void test_logging_settings_full_coverage() {
         NX_CHECK(out.options.max_file_size_bytes == 42ULL);
         NX_CHECK(out.options.spsc_ring_buffer_capacity == 64U);
         NX_CHECK(out.options.max_producer_threads == 8U);
-        NX_CHECK(out.options.worker_thread.cpus() ==
-                 core::CpuSet::from_core_mask((1ULL << 0U) | (1ULL << 63U)));
         NX_CHECK(out.options.worker_poll_interval_us == 250U);
         NX_CHECK(!out.options.spam_protection.enable_repeat_suppression);
         NX_CHECK(out.options.spam_protection.repeat_suppression_window_ms == 10U);
@@ -497,23 +487,20 @@ void test_logging_settings_malformed_startup() {
     threads_env.clear();
     message_env.clear();
 
-    // 3.3: a malformed canonical worker spec leaves both flags false and does
-    // not touch the console placement.
+    // A malformed legacy worker spec is ignored rather than diagnosed: the
+    // field is no longer part of the logging settings schema.
     write_text(path, R"({"worker_thread":{"policy":"bogus","cpus":[1,3]}})");
     {
         Settings out{};
         const Status status = load_logging_settings(core::SettingsPath{path}, out);
-        NX_CHECK(!status.has_value());
-        NX_CHECK(status.error() == ErrorCode::InvalidArgument);
-        NX_CHECK(!out.worker_thread_set && !out.worker_cpus_set);
-        NX_CHECK(out.diagnostics.size() == 1U);
-        NX_CHECK(out.diagnostics[0].field == "worker_thread");
+        NX_CHECK(status.has_value());
+        NX_CHECK(out.diagnostics.empty());
 
         ConsoleLoggerConfig cfg{};
-        cfg.worker_thread.set_cpus(core::CpuSet::from_core_mask(1ULL << 5U));
+        cfg.background_cpus = core::CpuSet::from_core_mask(1ULL << 5U);
         NX_CHECK(apply_to(out, cfg).has_value());
-        NX_CHECK(cfg.worker_thread.cpus().contains(5U)); // previous placement kept
-        NX_CHECK(cfg.worker_thread.cpus().count() == 1U);
+        NX_CHECK(cfg.background_cpus.contains(5U)); // previous pool kept
+        NX_CHECK(cfg.background_cpus.count() == 1U);
     }
 
     static_cast<void>(std::remove(path.c_str()));

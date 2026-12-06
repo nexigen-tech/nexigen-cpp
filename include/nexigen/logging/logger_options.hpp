@@ -61,8 +61,6 @@ struct LoggerOptions {
     ///
     /// The default matches the default logger instantiations (`32`).
     std::uint32_t max_producer_threads{32U};
-    /// @brief Canonical attributes for the file-writer thread (empty CPU set = inherited).
-    core::ThreadSpec worker_thread{};
     /// @brief Ceiling of the background writer's idle sleep, in microseconds (default 1 ms).
     std::uint32_t worker_poll_interval_us{1000U};
     /// @brief Anti-spam quotas and suppression policy consumed by the producer hot path.
@@ -70,8 +68,9 @@ struct LoggerOptions {
 
     /// @brief Cold-path diagnostic rendering of every option field.
     ///
-    /// @return Non-empty text containing each field name and its value, including the
-    ///         complete worker thread spec.
+    /// @return Non-empty text containing each field name and its value. Background
+    ///         placement is not part of `LoggerOptions`; the app-level
+    ///         `background_cpus` pool supplies it.
     /// @note Project mandate 9 (`to_string` on every public value type); the body lives in
     ///       `logger_options.cpp`.
     [[nodiscard]] std::string to_string() const;
@@ -87,8 +86,9 @@ struct LoggerOptions {
 
 // --- ADL JSON for LoggerOptions (cold path; definition in
 //     src/logging/logger_options.cpp) ---
-/// @brief ADL JSON writer: serializes every option field, worker spec included.
+/// @brief ADL JSON writer: serializes every option field.
 ///
+/// Background placement is deliberately absent (it is app-level).
 /// @param j Destination JSON object; overwritten with the options' field map.
 /// @param opts Options to serialize.
 /// @note Project mandate 10 (JSON for every configuration value type).

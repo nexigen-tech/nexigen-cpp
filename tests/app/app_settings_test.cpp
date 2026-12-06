@@ -27,14 +27,14 @@ void test_settings_loaders() {
     metrics::Settings metrics{};
     NX_CHECK(metrics::load_metrics_settings(core::SettingsPath{metrics_path}, metrics).has_value());
     NX_CHECK(metrics.loaded);
-    NX_CHECK(metrics.options.worker_thread.cpus() == core::CpuSet::from_core_mask(1ULL));
+    NX_CHECK(metrics.options.background_cpus.empty()); // legacy core_mask ignored
     NX_CHECK(metrics.options.max_counters == 128U);
     NX_CHECK(metrics.options.collect_interval == std::chrono::nanoseconds{50'000'000});
 
-    // Environment overrides the file field.
+    // The legacy environment mask is ignored too.
     metrics_mask_env.set("4");
     NX_CHECK(metrics::load_metrics_settings(core::SettingsPath{metrics_path}, metrics).has_value());
-    NX_CHECK(metrics.options.worker_thread.cpus() == core::CpuSet::from_core_mask(4ULL));
+    NX_CHECK(metrics.options.background_cpus.empty());
     metrics_mask_env.clear();
 
     // Malformed file: InvalidArgument, defaults, diagnostics.
@@ -75,7 +75,7 @@ void test_settings_loaders() {
                              R"("max_spans_per_window":100,"window_ns":1000})");
     NX_CHECK(tracing::load_tracing_settings(core::SettingsPath{tracing_path}, tracing).has_value());
     NX_CHECK(tracing.loaded);
-    NX_CHECK(tracing.options.worker_thread.cpus() == core::CpuSet::from_core_mask(2ULL));
+    NX_CHECK(tracing.options.background_cpus.empty()); // legacy core_mask ignored
     NX_CHECK(tracing.options.max_tracers == 16U);
     NX_CHECK(tracing.options.max_spans_per_window == 100ULL);
     NX_CHECK(tracing.options.window_ns == 1000ULL);
@@ -122,11 +122,11 @@ void test_settings_loaders() {
     NX_CHECK(app::load_app_settings(paths, app_settings).has_value());
 
     const std::string text = app_settings.metrics.to_string();
-    NX_CHECK(text.find("worker_thread=") != std::string::npos);
+    NX_CHECK(text.find("worker_thread=") == std::string::npos);
     NX_CHECK(std::format("{}", app_settings.metrics) == text);
     nlohmann::json json;
     metrics::to_json(json, app_settings.metrics);
-    NX_CHECK(json["worker_thread"]["cpus"][0] == 0U);
+    NX_CHECK(!json.contains("worker_thread") && !json.contains("core_mask"));
     NX_CHECK(app_settings.tracing.to_string().find("max_tracers") != std::string::npos);
 
     // Serialization with non-empty diagnostics (loop branches).
@@ -354,7 +354,7 @@ void test_app_settings_full_coverage() {
         NX_CHECK(
             metrics::load_metrics_settings(core::SettingsPath{metrics_path}, metrics).has_value());
         NX_CHECK(metrics.options.collect_interval == std::chrono::nanoseconds{123456});
-        NX_CHECK(metrics.options.worker_thread.cpus() == core::CpuSet::from_core_mask(3ULL));
+        NX_CHECK(metrics.options.background_cpus.empty());
         NX_CHECK(metrics.options.max_meters == 1U);
         NX_CHECK(metrics.options.max_counters == 2U);
         NX_CHECK(metrics.options.max_gauges == 3U);
@@ -364,7 +364,7 @@ void test_app_settings_full_coverage() {
         tracing::Settings tracing{};
         NX_CHECK(
             tracing::load_tracing_settings(core::SettingsPath{tracing_path}, tracing).has_value());
-        NX_CHECK(tracing.options.worker_thread.cpus() == core::CpuSet::from_core_mask(7ULL));
+        NX_CHECK(tracing.options.background_cpus.empty());
         NX_CHECK(tracing.options.max_tracers == 64U);
         NX_CHECK(tracing.options.max_spans_per_window == 77ULL);
         NX_CHECK(tracing.options.window_ns == 88ULL);
@@ -378,7 +378,7 @@ void test_app_settings_full_coverage() {
         metrics::Settings metrics{};
         NX_CHECK(
             !metrics::load_metrics_settings(core::SettingsPath{metrics_path}, metrics).has_value());
-        NX_CHECK(metrics.diagnostics.size() >= 8U);
+        NX_CHECK(metrics.diagnostics.size() >= 7U);
         NX_CHECK(metrics.options.collect_interval == std::chrono::nanoseconds{0});
     }
 
@@ -389,7 +389,7 @@ void test_app_settings_full_coverage() {
         tracing::Settings tracing{};
         NX_CHECK(
             !tracing::load_tracing_settings(core::SettingsPath{tracing_path}, tracing).has_value());
-        NX_CHECK(tracing.diagnostics.size() >= 4U);
+        NX_CHECK(tracing.diagnostics.size() >= 3U);
         // The out-of-range max_tracers diagnostic names the unified 1..64 range.
         bool saw_range = false;
         for (const auto& diagnostic : tracing.diagnostics) {
@@ -447,8 +447,9 @@ void test_app_settings_full_coverage() {
         NX_CHECK(metrics::load_metrics_settings(core::SettingsPath{}, metrics).has_value());
         NX_CHECK(tracing::load_tracing_settings(core::SettingsPath{}, tracing).has_value());
         NX_CHECK(metrics.options.collect_interval == std::chrono::nanoseconds{50'000'000});
-        NX_CHECK(metrics.options.worker_thread.cpus() == core::CpuSet::from_core_mask(9ULL));
-        NX_CHECK(tracing.options.worker_thread.cpus() == core::CpuSet::from_core_mask(10ULL));
+        // Legacy core-mask variables are ignored.
+        NX_CHECK(metrics.options.background_cpus.empty());
+        NX_CHECK(tracing.options.background_cpus.empty());
         NX_CHECK(tracing.options.max_tracers == 32U);
         NX_CHECK(tracing.options.max_spans_per_window == 100ULL);
         NX_CHECK(tracing.options.window_ns == 200ULL);
@@ -464,8 +465,8 @@ void test_app_settings_full_coverage() {
         tracing::Settings tracing{};
         NX_CHECK(!metrics::load_metrics_settings(core::SettingsPath{}, metrics).has_value());
         NX_CHECK(!tracing::load_tracing_settings(core::SettingsPath{}, tracing).has_value());
-        NX_CHECK(metrics.diagnostics.size() >= 2U);
-        NX_CHECK(tracing.diagnostics.size() >= 4U);
+        NX_CHECK(metrics.diagnostics.size() == 1U); // interval only
+        NX_CHECK(tracing.diagnostics.size() == 3U); // tracers/spans/window only
     }
     interval_env.clear();
     metrics_mask_env.clear();
@@ -490,15 +491,13 @@ void test_app_settings_full_coverage() {
     NX_CHECK(std::format("{}", path_texts).find("g-tra") != std::string::npos);
     NX_CHECK(aggregate.to_string().find("Settings") != std::string::npos);
     NX_CHECK(std::format("{}", aggregate).find("Settings") != std::string::npos);
-    NX_CHECK(aggregate.signal_thread.set_name("sig").has_value());
-    aggregate.signal_thread.set_cpus(nexigen::core::CpuSet::from_core_mask(1ULL));
-    NX_CHECK(aggregate.to_string().find("signal_thread") != std::string::npos);
+    NX_CHECK(aggregate.background_cpus.add(1).has_value());
+    NX_CHECK(aggregate.to_string().find("background_cpus") != std::string::npos);
     nlohmann::json json;
     app::to_json(json, aggregate);
     NX_CHECK(json.contains("logging") && json.contains("metrics") && json.contains("tracing"));
     NX_CHECK(json.contains("chrono") && json.contains("supervision"));
-    NX_CHECK(json["signal_thread"]["name"] == "sig");
-    NX_CHECK(json["signal_thread"]["cpus"][0] == 0U);
+    NX_CHECK(json["background_cpus"][0] == 1U);
     app::to_json(json, path_texts);
     NX_CHECK(json["metrics"]["file"] == "g-met");
     NX_CHECK(json["supervision"]["file"] == "g-sup");
@@ -520,12 +519,35 @@ void test_app_settings_full_coverage() {
 
     static_cast<void>(std::remove(metrics_path.c_str()));
     static_cast<void>(std::remove(tracing_path.c_str()));
+
+    // Application-level background pool loader.
+    const std::string application_path = base + "_application.json";
+    app::Settings application{};
+    NX_CHECK(app::load_application_settings(core::SettingsPath{}, application).has_value());
+    NX_CHECK(application.background_cpus.empty());
+    write_text(application_path, R"({"background_cpus":[1,3]})");
+    NX_CHECK(app::load_application_settings(core::SettingsPath{application_path}, application)
+                 .has_value());
+    NX_CHECK(application.background_cpus.count() == 2U);
+    NX_CHECK(application.background_cpus.contains(1U));
+    NX_CHECK(application.background_cpus.contains(3U));
+    write_text(application_path, R"({"background_cpus":[1,1]})");
+    NX_CHECK(!app::load_application_settings(core::SettingsPath{application_path}, application)
+                  .has_value());
+    write_text(application_path, "{");
+    NX_CHECK(!app::load_application_settings(core::SettingsPath{application_path}, application)
+                  .has_value());
+    application.background_cpus = core::CpuSet{};
+    NX_CHECK(app::load_application_settings(
+                 core::SettingsPath{"/tmp/opencode/nexigen-absent-application.json"}, application)
+                 .has_value());
+    static_cast<void>(std::remove(application_path.c_str()));
 }
 
 void test_settings_compatibility() {
     static_assert(std::is_aggregate_v<app::Settings>);
-    // Legacy positional initialization (pre-signal_thread member order) still
-    // compiles because the new field is appended last.
+    // Legacy positional initialization (the five subsystem members) still
+    // compiles because every new field keeps its default.
     [[maybe_unused]] app::Settings positional{
         std::string{"legacy"}, nexigen::logging::Settings{}, nexigen::metrics::Settings{},
         nexigen::tracing::Settings{}, nexigen::chrono::Settings{}};

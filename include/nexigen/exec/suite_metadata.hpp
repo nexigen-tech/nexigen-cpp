@@ -44,7 +44,9 @@ struct SuiteMetadata {
     std::string manifest_path{};                         ///< Absolute path of the source manifest.
     core::ThreadSpec execution_manager_control_thread{}; ///< Recorded control-thread spec.
     core::ThreadSpec execution_manager_logger_thread{};  ///< Recorded logger-thread spec.
-    std::vector<SuiteAppMetadata> apps{};                ///< Per-application placement records.
+    /// Recorded suite background core pool for the EM's own logger.
+    core::CpuSet background_cpu_affinity{};
+    std::vector<SuiteAppMetadata> apps{}; ///< Per-application placement records.
 
     /// @brief Cold-path diagnostic rendering of the suite record.
     ///

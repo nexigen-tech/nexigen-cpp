@@ -32,7 +32,7 @@ void to_json(nlohmann::json& j, const Iceoryx2LoggerConfig& cfg) {
         {"history_size", cfg.history_size},
         {"initial_level", std::string(to_string(cfg.initial_level))},
         {"spam_protection", cfg.spam_protection},
-        {"worker_thread", cfg.worker_thread},
+        {"background_cpus", cfg.background_cpus},
         {"worker_poll_interval_us", cfg.worker_poll_interval_us},
     };
     detail::write_throttle_json(j["throttle"], cfg.throttle);
@@ -50,7 +50,7 @@ void from_json(const nlohmann::json& j, Iceoryx2LoggerConfig& out) noexcept {
         !detail::read_optional_level(j, "initial_level", parsed.initial_level) ||
         !detail::read_optional_throttle(j, "throttle", parsed.throttle) ||
         !detail::read_optional_spam(j, "spam_protection", parsed.spam_protection) ||
-        !detail::read_optional_worker(j, "worker_thread", parsed.worker_thread) ||
+        !detail::read_optional_cpu_set(j, "background_cpus", parsed.background_cpus) ||
         !detail::read_optional_poll(j, "worker_poll_interval_us", parsed.worker_poll_interval_us)) {
         return;
     }

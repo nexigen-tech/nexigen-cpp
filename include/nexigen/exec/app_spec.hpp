@@ -46,7 +46,10 @@ struct AppSpec {
     std::string function_group{};
     /// One or more state-dependent launch configurations for that group.
     std::vector<StateDependentStartupConfig> startup_configs{};
-    core::CpuSet cpus{};             ///< Affinity request; empty means unrestricted.
+    core::CpuSet cpus{}; ///< Affinity request; empty means unrestricted.
+    /// Per-application override of the suite background core pool; empty means
+    /// inherit `SuiteManifest::background_cpu_affinity`.
+    core::CpuSet background_cpu_affinity{};
     std::uint64_t idle_timeout_s{0}; ///< Run time before the stop sequence; 0 = no timeout.
     /// Failure impact reported to the app suite (`Report`/`Degrade`/... ).
     ImpactOnAppSuiteOperability impact{ImpactOnAppSuiteOperability::Degrade};

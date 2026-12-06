@@ -57,6 +57,7 @@ SuiteLaunchPlan resolve_suite_launch(const SuiteManifest& manifest, const AppSpe
     plan.options.log_level = spec.log_level.has_value() ? spec.log_level : manifest.log_level;
     plan.options.env = config.env;
     plan.options.cpus = spec.cpus;
+    plan.options.background_cpus = resolved_background_cpus(manifest, spec);
     plan.options.expected_executable_digest = spec.executable_digest;
     plan.options.uid = spec.uid;
     plan.options.gid = spec.gid;

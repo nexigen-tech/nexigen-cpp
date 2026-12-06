@@ -9,6 +9,7 @@
 
 #include <nexigen/app/telemetry_identity.hpp>
 #include <nexigen/core/result.hpp>
+#include <nexigen/core/thread_management.hpp>
 #include <nexigen/logging/null_logger.hpp>
 #include <nexigen/logging/settings.hpp>
 #include <nexigen/metrics/metrics_settings.hpp>
@@ -36,7 +37,8 @@ struct NullPolicy {
     ///
     /// @note Spec `app/policies`, requirement "Stateless infrastructure policy".
     static core::Status emplace_logger(std::optional<Logger>& out, const logging::Settings&,
-                                       const TelemetryIdentity&) noexcept {
+                                       const TelemetryIdentity&,
+                                       const core::CpuSet& = {}) noexcept {
         out.emplace();
         return {};
     }

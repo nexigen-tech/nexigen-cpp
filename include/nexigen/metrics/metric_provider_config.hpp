@@ -16,12 +16,14 @@
 
 namespace nexigen::metrics {
 
-/// @brief Provider configuration: collection period, affinity, and capacities.
+/// @brief Provider configuration: collection period, background pool, and capacities.
 ///
 /// A zero `collect_interval` disables the background harvester, leaving
-/// `collect_now()` as the only trigger. Capacities are reserved once at
-/// initialization, so the registry never grows during recording or harvesting.
-/// The type is a plain value aggregate; the provider copies it at construction.
+/// `collect_now()` as the only trigger. `background_cpus` is the app-level pool
+/// applied once at startup; it carries affinity only. Capacities are reserved
+/// once at initialization, so the registry never grows during recording or
+/// harvesting. The type is a plain value aggregate; the provider copies it at
+/// construction.
 ///
 /// @note Spec `metrics/metric-provider`, requirement "Background harvesting and
 ///       collection period".
@@ -29,14 +31,15 @@ namespace nexigen::metrics {
 ///       metric registry".
 struct MetricProviderConfig {
     std::chrono::nanoseconds collect_interval{0}; ///< Harvest period; zero disables.
-    core::ThreadSpec worker_thread{};             ///< Harvester thread name/affinity/scheduling.
-    std::uint32_t max_meters{16};                 ///< Meter capacity.
-    std::uint32_t max_counters{64};               ///< Counter capacity.
-    std::uint32_t max_gauges{64};                 ///< Gauge capacity.
-    std::uint32_t max_states{16};                 ///< State-gauge capacity.
-    std::uint32_t max_statistics{32};             ///< Descriptive-statistics capacity.
-    std::uint32_t max_explicit_histograms{16};    ///< Explicit-histogram capacity.
-    std::uint32_t max_exponential_histograms{8};  ///< Exponential-histogram capacity.
+    /// Background core pool for the harvester; empty inherits the app placement.
+    core::CpuSet background_cpus{};
+    std::uint32_t max_meters{16};                ///< Meter capacity.
+    std::uint32_t max_counters{64};              ///< Counter capacity.
+    std::uint32_t max_gauges{64};                ///< Gauge capacity.
+    std::uint32_t max_states{16};                ///< State-gauge capacity.
+    std::uint32_t max_statistics{32};            ///< Descriptive-statistics capacity.
+    std::uint32_t max_explicit_histograms{16};   ///< Explicit-histogram capacity.
+    std::uint32_t max_exponential_histograms{8}; ///< Exponential-histogram capacity.
     /// @brief Deliver every registered metric in every batch (default `true`).
     ///
     /// When `false`, change-detection publishing is enabled: a harvest omits
@@ -65,7 +68,7 @@ struct MetricProviderConfig {
 
     /// @brief Render the configuration as a cold-path diagnostic string.
     ///
-    /// @return Text describing the interval, worker spec, and capacities.
+    /// @return Text describing the interval, background pool, and capacities.
     /// @note Spec `metrics/metric-provider`, requirement "Provider configuration
     ///       serialization"; diagnostic only (project mandate 9).
     [[nodiscard]] std::string to_string() const;
@@ -97,18 +100,17 @@ namespace detail {
 
 /// @brief Write the provider configuration as JSON (cold path).
 ///
-/// @param j Output JSON object with the interval in nanoseconds, the complete
-///        worker thread spec, and every capacity.
+/// @param j Output JSON object with the interval in nanoseconds, the background
+///        CPU set, and every capacity.
 /// @param config Configuration to serialize.
 /// @note Spec `metrics/metric-provider`, requirement "Provider configuration
 ///       serialization"; JSON only (project mandate 10).
 void to_json(nlohmann::json& j, const MetricProviderConfig& config);
 /// @brief Parse a provider configuration from JSON without throwing.
 ///
-/// Reads numeric fields with type checks, prefers the canonical `worker_thread`
-/// object over the legacy `core_mask`, clamps `collect_interval_ns` to a
+/// Reads numeric fields with type checks, clamps `collect_interval_ns` to a
 /// representable `std::chrono::nanoseconds` range, and leaves unspecified
-/// capacities unchanged.
+/// capacities unchanged. Legacy placement inputs are ignored.
 ///
 /// @param j JSON object to read.
 /// @param out Destination, fields updated independently.

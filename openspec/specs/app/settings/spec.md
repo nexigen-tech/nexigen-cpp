@@ -9,19 +9,20 @@ Defines the application-level settings pipeline: the aggregate `Settings` value 
 ### Requirement: App settings aggregate every subsystem
 
 The system SHALL provide `Settings` with `logging`, `metrics`, `tracing`,
-`chrono`, and `supervision` members (of type `logging::Settings`,
-`metrics::Settings`, `tracing::Settings`, `chrono::Settings`, and
-`app::SupervisionSettings` respectively), `AppSettingsPaths` carrying the five
-single settings locations (one `core::SettingsPath` per subsystem), and
-`load_app_settings(paths, out)` that loads all five by delegating to the five
-subsystem loaders. The aggregate status SHALL be `SystemError` if any supplied
-file could not be read, otherwise `InvalidArgument` if any diagnostic was
-recorded, otherwise OK.
+`chrono`, `supervision`, and `background_cpus` members (the first five of type
+`logging::Settings`, `metrics::Settings`, `tracing::Settings`, `chrono::Settings`,
+and `app::SupervisionSettings` respectively, and `background_cpus` of type
+`core::CpuSet`), `AppSettingsPaths` carrying the six single settings locations
+(one `core::SettingsPath` per subsystem plus the application location), and
+`load_app_settings(paths, out)` that loads all six by delegating to the five
+subsystem loaders plus the application loader. The aggregate status SHALL be
+`SystemError` if any supplied file could not be read, otherwise
+`InvalidArgument` if any diagnostic was recorded, otherwise OK.
 
 #### Scenario: One call loads all three subsystems
 
-- **WHEN** `load_app_settings` receives five valid settings locations
-- **THEN** the output contains merged options for all five and the status is OK
+- **WHEN** `load_app_settings` receives six valid settings locations
+- **THEN** the output contains merged options for all six and the status is OK
 
 #### Scenario: Worst status is reported
 
@@ -84,25 +85,6 @@ App settings loading, validation, diagnostics, and serialization SHALL execute b
 - **WHEN** an application runs ticks after settings were loaded
 - **THEN** the tick loop performs no settings parsing, JSON access, or allocation
 
-### Requirement: Application settings carry the signal-watcher thread spec
-
-`app::Settings` SHALL carry a `signal_thread` field of type `core::ThreadSpec`. `TelemetryCore` SHALL start the signal watcher through a `WorkerThread` that applies this spec on its own thread before polling the signalfd. An empty spec SHALL preserve inherited attributes. The field SHALL participate in the settings diagnostic and JSON serialization.
-
-#### Scenario: Empty spec preserves inheritance
-
-- **WHEN** `signal_thread` is left at its default
-- **THEN** the signal watcher applies no attributes and keeps the process's inherited placement
-
-#### Scenario: Explicit spec is applied by the watcher
-
-- **WHEN** `signal_thread` names a CPU and a scheduler
-- **THEN** the signal watcher thread runs with those attributes while the caller's thread is unchanged
-
-#### Scenario: The spec round-trips through settings JSON
-
-- **WHEN** `Settings` with a non-empty `signal_thread` is serialized
-- **THEN** the JSON contains the thread spec and parsing it back preserves every field
-
 ### Requirement: Application identifier is app-level
 
 `Settings` SHALL carry an `app_id` member holding the application's canonical 16-byte telemetry
@@ -150,3 +132,29 @@ specialization, and non-throwing ADL `to_json`/`from_json` under `JSON_NOEXCEPTI
 
 - **WHEN** `from_json` receives a non-object, wrong field types, or extra fields
 - **THEN** the target keeps its previous values, no exception escapes under `JSON_NOEXCEPTION=1`, and no field is corrupted
+
+### Requirement: Application settings carry the background core pool
+
+`app::Settings` SHALL carry a `background_cpus` field of type `core::CpuSet`
+naming the CPUs shared by the application's background threads. `TelemetryCore`
+SHALL apply this set to the signal watcher, and to the logger, metrics, and
+tracing background threads, before any of them starts. An empty set SHALL
+preserve inherited attributes. The field SHALL participate in the settings
+diagnostic and JSON serialization.
+
+#### Scenario: Empty pool preserves inheritance
+
+- **WHEN** `background_cpus` is left at its default
+- **THEN** the signal watcher applies no affinity and keeps the process's
+  inherited placement
+
+#### Scenario: Explicit pool is applied to the watcher
+
+- **WHEN** `background_cpus` names one or more CPUs
+- **THEN** the signal watcher thread runs with that affinity while the caller's
+  thread is unchanged
+
+#### Scenario: The pool round-trips through settings JSON
+
+- **WHEN** `Settings` with a non-empty `background_cpus` is serialized
+- **THEN** the JSON contains the CPU set and parsing it back preserves the set

@@ -14,8 +14,9 @@ its documented best-effort behavior.
 `from_json` for `ConsoleLoggerConfig`, `FileLoggerConfig`,
 `Iceoryx2LoggerConfig` and their nested `ThrottleConfig`, `RotationConfig` and
 `SpamProtectionConfig` SHALL reject the whole document when any known field is
-malformed: wrong type, out-of-range value, or unknown enum name. The target SHALL
-be left unchanged and no exception SHALL escape under `JSON_NOEXCEPTION=1`.
+malformed: wrong type, out-of-range value, or unknown enum name. A malformed
+`background_cpus` array SHALL also reject the document. The target SHALL be left
+unchanged and no exception SHALL escape under `JSON_NOEXCEPTION=1`.
 
 #### Scenario: Malformed scalar rejects the document
 
@@ -25,8 +26,8 @@ be left unchanged and no exception SHALL escape under `JSON_NOEXCEPTION=1`.
 
 #### Scenario: Malformed nested object rejects the document
 
-- **WHEN** `throttle`, `rotation`, `spam_protection` or `worker_thread` carries a
-  malformed field
+- **WHEN** `throttle`, `rotation`, `spam_protection` or `background_cpus` carries a
+  malformed value
 - **THEN** the parent config is left unchanged instead of applying the valid
   siblings
 

@@ -27,7 +27,7 @@ namespace nexigen::logging {
 void to_json(nlohmann::json& j, const ConsoleLoggerConfig& cfg) {
     j = nlohmann::json{
         {"initial_level", std::string(to_string(cfg.initial_level))},
-        {"worker_thread", cfg.worker_thread},
+        {"background_cpus", cfg.background_cpus},
         {"worker_poll_interval_us", cfg.worker_poll_interval_us},
         {"spam_protection", cfg.spam_protection},
     };
@@ -39,7 +39,7 @@ void from_json(const nlohmann::json& j, ConsoleLoggerConfig& out) noexcept {
     }
     ConsoleLoggerConfig parsed = out;
     if (!detail::read_optional_level(j, "initial_level", parsed.initial_level) ||
-        !detail::read_optional_worker(j, "worker_thread", parsed.worker_thread) ||
+        !detail::read_optional_cpu_set(j, "background_cpus", parsed.background_cpus) ||
         !detail::read_optional_poll(j, "worker_poll_interval_us", parsed.worker_poll_interval_us) ||
         !detail::read_optional_spam(j, "spam_protection", parsed.spam_protection)) {
         return;

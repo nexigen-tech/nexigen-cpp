@@ -12,43 +12,27 @@ void test_tracing_worker_thread_settings() {
         file << text;
         NX_CHECK(file.good());
     };
+    // Legacy placement inputs are ignored; the app-level pool is not a tracing
+    // settings field.
     write(path, R"({"core_mask":5,"worker_thread":{"name":"trace-worker",)"
                 R"("policy":"rr","priority":40,"mode":"required","cpus":[64,65]}})");
 
     tracing::Settings merged{};
     NX_CHECK(load_tracing_settings(core::SettingsPath{path}, merged).has_value());
     NX_CHECK(merged.loaded);
-    NX_CHECK(merged.options.worker_thread.name() == "trace-worker");
-    NX_CHECK(merged.options.worker_thread.policy() == core::SchedulingPolicy::RR);
-    NX_CHECK(merged.options.worker_thread.priority() == 40);
-    NX_CHECK(merged.options.worker_thread.apply_mode() == core::ThreadApplyMode::Required);
-    NX_CHECK(merged.options.worker_thread.cpus().contains(64U));
-    NX_CHECK(merged.options.worker_thread.cpus().contains(65U));
-    NX_CHECK(merged.options.worker_thread.cpus().count() == 2U);
-
-    // Explicitly empty canonical CPUs clear the legacy pin.
-    write(path, R"({"core_mask":5,"worker_thread":{"cpus":[]}})");
-    NX_CHECK(load_tracing_settings(core::SettingsPath{path}, merged).has_value());
-    NX_CHECK(merged.options.worker_thread.cpus().empty());
+    NX_CHECK(merged.diagnostics.empty());
+    NX_CHECK(merged.options.background_cpus.empty());
 
     NX_CHECK(::setenv("NEXIGEN_TRACING_CORE_MASK", "3", 1) == 0);
-    write(path, R"({"worker_thread":{"name":"trace-worker","policy":"rr",)"
-                R"("priority":40,"mode":"required"}})");
     NX_CHECK(load_tracing_settings(core::SettingsPath{path}, merged).has_value());
-    NX_CHECK(merged.options.worker_thread.cpus() == core::CpuSet::from_core_mask(3));
-    NX_CHECK(merged.options.worker_thread.name() == "trace-worker");
+    NX_CHECK(merged.diagnostics.empty());
+    NX_CHECK(merged.options.background_cpus.empty());
     NX_CHECK(::unsetenv("NEXIGEN_TRACING_CORE_MASK") == 0);
 
     nlohmann::json json;
     to_json(json, merged);
-    NX_CHECK(json.contains("worker_thread"));
+    NX_CHECK(!json.contains("worker_thread"));
     NX_CHECK(!json.contains("core_mask"));
-    NX_CHECK(json["worker_thread"]["name"] == "trace-worker");
-
-    write(path, R"({"worker_thread":{"cpus":[64,64]}})");
-    NX_CHECK(!load_tracing_settings(core::SettingsPath{path}, merged).has_value());
-    write(path, R"({"worker_thread":{"policy":"fifo","priority":0}})");
-    NX_CHECK(!load_tracing_settings(core::SettingsPath{path}, merged).has_value());
 
     static_cast<void>(std::remove(path));
 }
@@ -69,44 +53,16 @@ void test_tracing_required_thread_failure() {
     const std::uint64_t core = allowed != 0ULL ? (allowed & (~allowed + 1ULL)) : 0ULL;
     NX_CHECK(core != 0ULL);
 
-    // Required affinity failure joins and resets the worker. The same provider
-    // can initialize again once the injected error is removed.
+    // Background placement is affinity-only and best-effort: a rejected
+    // affinity call is published on the start snapshot while the consumer
+    // keeps running.
     {
         tracing::NullTraceSink sink{};
         tracing::TracerProviderConfig config{};
-        config.worker_thread.set_cpus(core::CpuSet::from_core_mask(core));
-        NX_CHECK(config.worker_thread.set_name("trace-worker").has_value());
-        config.worker_thread.set_apply_mode(core::ThreadApplyMode::Required);
+        config.background_cpus = core::CpuSet::from_core_mask(core);
         alignas(Provider) static std::byte storage[sizeof(Provider)];
         auto* provider = new (static_cast<void*>(storage)) Provider(config, sink);
         g_tracing_fault_point = nexigen::core::fault_injection::FaultPoint::Thread_set_affinity;
-        nexigen::core::fault_injection::set_fault_hook(tracing_fault_hook);
-        const Status failed = provider->initialize();
-        nexigen::core::fault_injection::set_fault_hook(nullptr);
-        NX_CHECK(!failed.has_value());
-        NX_CHECK(failed.error() == core::ErrorCode::SystemError);
-        NX_CHECK(!provider->worker_started());
-        NX_CHECK(provider->flush().error() == core::ErrorCode::NotInitialized);
-
-        NX_CHECK(provider->initialize().has_value());
-        for (int i = 0; i < 2000 && !provider->worker_started(); ++i) {
-            std::this_thread::sleep_for(std::chrono::microseconds(500));
-        }
-        NX_CHECK(provider->worker_started());
-        NX_CHECK(provider->worker_start_code() == core::ErrorCode::Ok);
-        NX_CHECK(provider->flush().has_value());
-        std::destroy_at(provider);
-    }
-
-    // Best effort publishes a scheduler failure and continues the pipeline.
-    {
-        tracing::NullTraceSink sink{};
-        tracing::TracerProviderConfig config{};
-        NX_CHECK(config.worker_thread.set_scheduler(core::SchedulingPolicy::FIFO, 1).has_value());
-        config.worker_thread.set_apply_mode(core::ThreadApplyMode::BestEffort);
-        alignas(Provider) static std::byte storage[sizeof(Provider)];
-        auto* provider = new (static_cast<void*>(storage)) Provider(config, sink);
-        g_tracing_fault_point = nexigen::core::fault_injection::FaultPoint::Thread_set_scheduler;
         nexigen::core::fault_injection::set_fault_hook(tracing_fault_hook);
         NX_CHECK(provider->initialize().has_value());
         for (int i = 0; i < 2000 && !provider->worker_started(); ++i) {
@@ -116,7 +72,7 @@ void test_tracing_required_thread_failure() {
         NX_CHECK(provider->worker_started());
         NX_CHECK(provider->worker_start_code() == core::ErrorCode::SystemError);
         NX_CHECK(provider->worker_thread_report().failed() ==
-                 core::ThreadApplyReport::scheduler_mask);
+                 core::ThreadApplyReport::affinity_mask);
         NX_CHECK(provider->flush().has_value());
         std::destroy_at(provider);
     }

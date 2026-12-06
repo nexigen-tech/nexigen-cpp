@@ -31,8 +31,8 @@ namespace nexigen::logging {
 struct ConsoleLoggerConfig {
     /// @brief Severity threshold applied at initialization.
     core::LogLevel initial_level{core::LogLevel::Info};
-    /// @brief Writer thread attributes; an empty CPU set inherits the creator's affinity.
-    core::ThreadSpec worker_thread{};
+    /// @brief Background core pool; an empty set inherits the creator's affinity.
+    core::CpuSet background_cpus{};
     /// @brief Ceiling of the worker's idle sleep; clamped to `[50, 100000]` us.
     std::uint32_t worker_poll_interval_us{core::WorkerTuning::default_poll_interval_us};
     /// @brief Anti-spam policy published to the producer before the writer starts.
@@ -41,11 +41,11 @@ struct ConsoleLoggerConfig {
     /// @brief Cold-path diagnostic rendering of the initial threshold and worker settings.
     ///
     /// @return Text of the form `ConsoleLogger::Config(level=<name>,
-    ///         worker_thread=<spec>, worker_poll_interval_us=<n>)`.
+    ///         background_cpus=<set>, worker_poll_interval_us=<n>)`.
     /// @note Project mandate 9 (`to_string` on every public value type).
     [[nodiscard]] std::string to_string() const {
         return "ConsoleLogger::Config(level=" + std::string(core::to_string(initial_level)) +
-               ", worker_thread=" + worker_thread.to_string() +
+               ", background_cpus=" + background_cpus.to_string() +
                ", worker_poll_interval_us=" + std::to_string(worker_poll_interval_us) +
                ", spam_protection=" + spam_protection.to_string() + ")";
     }
@@ -86,10 +86,8 @@ void from_json(const nlohmann::json& j, ConsoleLoggerConfig& out) noexcept;
 
 /// @brief Map merged settings onto a console logger construction config.
 ///
-/// Copies the initial level and the worker poll interval, and inherits the
-/// canonical `worker_thread` spec only when the merged settings carry one;
-/// without an explicit CPU set the inherited affinity is cleared so the OS
-/// places the thread.
+/// Copies the initial level and the worker poll interval. Background placement
+/// is applied separately from the application-level `background_cpus` pool.
 ///
 /// @param settings Merged settings produced by `load_logging_settings`.
 /// @param out Destination config, overwritten in place; it owns its own strings.
@@ -101,9 +99,7 @@ void from_json(const nlohmann::json& j, ConsoleLoggerConfig& out) noexcept;
                                            ConsoleLoggerConfig& out) noexcept {
     detail::apply_common_settings(settings, out.initial_level, out.worker_poll_interval_us,
                                   out.spam_protection);
-    detail::apply_canonical_worker_thread(settings, out.worker_thread);
     return {};
 }
 
 } // namespace nexigen::logging
-

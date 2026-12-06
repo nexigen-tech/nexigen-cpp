@@ -184,7 +184,7 @@ void test_record_serialization_full() {
     }
     {
         tracing::TracerProviderConfig config{};
-        config.worker_thread.set_cpus(core::CpuSet::from_core_mask(3));
+        config.background_cpus = core::CpuSet::from_core_mask(3);
         config.max_tracers = 8;
         config.max_spans_per_window = 10;
         config.window_ns = 11;
@@ -193,6 +193,16 @@ void test_record_serialization_full() {
         tracing::TracerProviderConfig back{};
         tracing::from_json(json, back);
         NX_CHECK(back.max_tracers == 8U);
+        NX_CHECK(back.background_cpus == config.background_cpus);
+        // Legacy placement inputs are ignored; only background_cpus applies.
+        tracing::TracerProviderConfig legacy{};
+        legacy.background_cpus = core::CpuSet::from_core_mask(1);
+        tracing::from_json(nlohmann::json{{"core_mask", 5U}}, legacy);
+        NX_CHECK(legacy.background_cpus == core::CpuSet::from_core_mask(1));
+        const nlohmann::json legacy_worker{
+            {"worker_thread", {{"name", "legacy"}, {"cpus", {1, 2}}}}};
+        tracing::from_json(legacy_worker, legacy);
+        NX_CHECK(legacy.background_cpus == core::CpuSet::from_core_mask(1));
         NX_CHECK(config.to_string().find("max_tracers") != std::string::npos);
         tracing::DroppedStats dropped{1, 2, 3};
         tracing::to_json(json, dropped);
@@ -253,9 +263,9 @@ void test_record_serialization_full() {
     // (spec "Attribute array helper clears stale slots when a reset is declared").
     {
         tracing::SpanRecord record{};
-        tracing::from_json(nlohmann::json{
-            {"attributes", nlohmann::json::array(
-                {nlohmann::json{{"key", "a"}, {"type", "Int64"}, {"value", 1}}})}},
+        tracing::from_json(
+            nlohmann::json{{"attributes", nlohmann::json::array({nlohmann::json{
+                                              {"key", "a"}, {"type", "Int64"}, {"value", 1}}})}},
             record);
         NX_CHECK(record.attribute_count == 1U);
         NX_CHECK(record.attributes[0].key_view() == "a");

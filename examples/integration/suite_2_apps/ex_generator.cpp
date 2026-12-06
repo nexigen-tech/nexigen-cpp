@@ -102,7 +102,6 @@ struct SuitePolicy {
         config.app_id =
             identity.app_id.empty() ? nexigen::core::AppId::from_literal("GENS") : identity.app_id;
         config.initial_level = settings.options.initial_log_level;
-        config.worker_thread = settings.options.worker_thread;
         config.worker_poll_interval_us = settings.options.worker_poll_interval_us;
         out.emplace();
         return out->initialize(config);

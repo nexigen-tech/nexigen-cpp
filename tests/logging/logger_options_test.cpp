@@ -16,18 +16,17 @@ void test_logger_options() {
     NX_CHECK(o.spsc_ring_buffer_capacity == 128U);
     NX_CHECK(o.message_capacity == 128U);
     NX_CHECK(o.max_producer_threads == 32U);
-    NX_CHECK(o.worker_thread.cpus().empty());
     NX_CHECK(o.worker_poll_interval_us == 1000U);
     NX_CHECK(o.spam_protection.enable_repeat_suppression == false);
     NX_CHECK(o.spam_protection.repeat_suppression_window_ms == 1000U);
     NX_CHECK(o.spam_protection.max_messages_per_sec_per_shard == 100000U);
     NX_CHECK(o.spam_protection.bypass_min_level == LogLevel::Fatal);
 
-    // to_string renders every field (including the worker thread spec).
+    // to_string renders every field; background placement is not one of them.
     const std::string s = o.to_string();
     NX_CHECK(s.find("log_root_directory") != std::string::npos);
     NX_CHECK(s.find("message_capacity") != std::string::npos);
-    NX_CHECK(s.find("worker_thread") != std::string::npos);
+    NX_CHECK(s.find("worker_thread") == std::string::npos);
     NX_CHECK(s.find("spam_protection") != std::string::npos);
     NX_CHECK(to_string(o) == s);
 
@@ -50,31 +49,16 @@ void test_logger_options() {
     NX_CHECK(back.spam_protection.enable_repeat_suppression == false);
     NX_CHECK(back.spam_protection.bypass_min_level == LogLevel::Fatal);
 
-    // Worker thread JSON and diagnostics round-trip: a non-default name, a CPU
-    // above 63, FIFO priority and Required mode must survive to_string/format
-    // and non-throwing JSON (spec logging/logger-options, scenario "Worker
-    // thread JSON and diagnostics round-trip").
-    LoggerOptions worker_opts{};
-    NX_CHECK(worker_opts.worker_thread.set_name("options-worker").has_value());
-    core::CpuSet worker_cpus{};
-    NX_CHECK(worker_cpus.add(0).has_value());
-    NX_CHECK(worker_cpus.add(70).has_value());
-    worker_opts.worker_thread.set_cpus(worker_cpus);
-    NX_CHECK(worker_opts.worker_thread.set_scheduler(core::SchedulingPolicy::FIFO, 40).has_value());
-    worker_opts.worker_thread.set_apply_mode(core::ThreadApplyMode::Required);
-
-    const std::string worker_text = worker_opts.to_string();
-    NX_CHECK(worker_text.find("name=options-worker") != std::string::npos);
-    NX_CHECK(worker_text.find("0,70") != std::string::npos);
-    NX_CHECK(worker_text.find("policy=fifo") != std::string::npos);
-    NX_CHECK(worker_text.find("mode=required") != std::string::npos);
-    NX_CHECK(std::format("{}", worker_opts) == worker_text);
-
-    nlohmann::json worker_json;
-    to_json(worker_json, worker_opts);
-    LoggerOptions worker_back{};
-    from_json(worker_json, worker_back);
-    NX_CHECK(worker_back.worker_thread == worker_opts.worker_thread);
+    // Legacy worker placement in JSON is ignored: background placement is
+    // app-level and never part of LoggerOptions.
+    nlohmann::json legacy;
+    to_json(legacy, o);
+    legacy["worker_thread"] = nlohmann::json{{"name", "options-worker"}, {"cpus", {0, 70}}};
+    legacy["core_mask"] = 5;
+    LoggerOptions legacy_back{};
+    from_json(legacy, legacy_back);
+    NX_CHECK(legacy_back.log_root_directory == o.log_root_directory);
+    NX_CHECK(legacy_back.initial_log_level == o.initial_log_level);
 
     // SpamProtectionConfig round-trips and formats as its diagnostic string.
     SpamProtectionConfig spam{};

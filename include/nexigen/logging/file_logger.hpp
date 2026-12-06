@@ -7,7 +7,7 @@
 // Everything expensive and OS-touching — UTC calibration, DEFERRED FORMAT
 // RENDERING, JSON escaping, directory rotation, fsync, and CPU affinity —
 // lives on one background std::jthread (detail::AsyncWorker) that pins
-// itself first thing (worker_thread) and then round-robin drains ALL
+// itself first thing (background_cpus) and then round-robin drains ALL
 // producer shards in batches into "<base_dir>/<period-label>/<file_name>".
 //
 // Drop story (spec): over-throttle -> rate-limited counter; ring-full ->
@@ -138,10 +138,6 @@ public:
         if (const std::string_view reason = config_error(cfg); !reason.empty()) {
             return this->fail(std::unexpected(core::ErrorCode::InvalidArgument), reason);
         }
-        const core::Status valid_thread = cfg.worker_thread.validate();
-        if (!valid_thread) {
-            return this->fail(valid_thread, "worker_thread");
-        }
 
         detail::FileSink::Settings settings{};
         detail::copy_into(cfg.app_name, settings.app, settings.app_len);
@@ -156,7 +152,8 @@ public:
         if (!prepared) {
             return this->fail(prepared);
         }
-        return this->fail(this->start_worker(cfg.worker_thread, settings));
+        return this->fail(
+            this->start_worker(detail::background_thread_spec(cfg.background_cpus), settings));
     }
 
     /// @brief Initialize from the merged settings file and environment.

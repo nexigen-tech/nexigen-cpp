@@ -32,7 +32,7 @@ struct LoggingState {
     std::string execution_manager_name{"nexigen-exec"};
     logging::Settings settings{};
     core::LogLevel level{core::LogLevel::Info};
-    core::ThreadSpec logger_thread{};
+    core::CpuSet background_cpus{};
     bool configured{false};
 };
 
@@ -58,27 +58,22 @@ void warn_stderr(std::string_view message) noexcept {
            spec.apply_mode() == core::ThreadApplyMode::Required;
 }
 
-[[nodiscard]] core::Result<core::ThreadSpec>
-resolve_logger_thread(const core::ThreadSpec& requested,
-                      const logging::Settings& settings) noexcept {
-    core::ThreadSpec resolved =
-        has_thread_request(requested) ? requested : settings.options.worker_thread;
-    const core::Status valid = resolved.validate();
-    if (!valid) {
-        if (resolved.apply_mode() == core::ThreadApplyMode::Required) {
-            return std::unexpected(valid.error());
-        }
-        warn_stderr("logger thread spec is invalid; worker attributes disabled");
-        return core::ThreadSpec{};
+/// @brief Validate the shared background pool before the writer starts.
+///
+/// An offline CPU disables placement with a warning instead of failing logging:
+/// background placement is best-effort and never blocks suite supervision.
+///
+/// @param cpus Pool resolved from the manifest.
+/// @return The accepted pool; empty when it names an offline CPU.
+[[nodiscard]] core::CpuSet resolve_background_cpus(const core::CpuSet& cpus) noexcept {
+    if (cpus.empty()) {
+        return {};
     }
-    if (!detail::cpus_within_online(resolved.cpus())) {
-        if (resolved.apply_mode() == core::ThreadApplyMode::Required) {
-            return std::unexpected(core::ErrorCode::InvalidArgument);
-        }
-        warn_stderr("logger CPU set is invalid; affinity disabled");
-        resolved.set_cpus(core::CpuSet{});
+    if (!detail::cpus_within_online(cpus)) {
+        warn_stderr("logger background CPU set is invalid; affinity disabled");
+        return {};
     }
-    return resolved;
+    return cpus;
 }
 
 void stop_logger(LoggingState& current) noexcept {
@@ -100,7 +95,7 @@ void stop_logger(LoggingState& current) noexcept {
     logging::FileLoggerConfig config{};
     const core::Status mapped = make_execution_manager_logger_config(
         current.settings, base_dir, current.execution_manager_name, current.level,
-        current.logger_thread, config);
+        current.background_cpus, config);
     if (!mapped) {
         return mapped;
     }
@@ -136,7 +131,7 @@ core::Status make_execution_manager_logger_config(const logging::Settings& setti
                                                   std::string_view primary_dir,
                                                   std::string_view execution_manager_name,
                                                   core::LogLevel level,
-                                                  const core::ThreadSpec& logger_thread,
+                                                  const core::CpuSet& background_cpus,
                                                   logging::FileLoggerConfig& out) noexcept {
     logging::Settings normalized = settings;
     normalized.options.log_root_directory = std::string(primary_dir);
@@ -152,7 +147,7 @@ core::Status make_execution_manager_logger_config(const logging::Settings& setti
     out.file_name = "execution_manager.jsonl";
     out.rotation.kind = logging::RotationSchedule::None;
     out.initial_level = level;
-    out.worker_thread = logger_thread;
+    out.background_cpus = background_cpus;
     if (!settings.max_file_size_set) {
         out.max_file_size_bytes = 0; // execution_manager keeps its unlimited default
     }
@@ -161,7 +156,7 @@ core::Status make_execution_manager_logger_config(const logging::Settings& setti
 
 core::Status init_execution_manager_logging(std::string_view primary_dir,
                                             const logging::Settings& settings, core::LogLevel level,
-                                            const core::ThreadSpec& logger_thread,
+                                            const core::CpuSet& background_cpus,
                                             std::string_view execution_manager_name) noexcept {
     shutdown_execution_manager_logging();
 
@@ -171,11 +166,7 @@ core::Status init_execution_manager_logging(std::string_view primary_dir,
     current.execution_manager_name = execution_manager_name.empty()
                                          ? std::string("nexigen-exec")
                                          : std::string(execution_manager_name);
-    const core::Result<core::ThreadSpec> resolved = resolve_logger_thread(logger_thread, settings);
-    if (!resolved) {
-        return std::unexpected(resolved.error());
-    }
-    current.logger_thread = *resolved;
+    current.background_cpus = resolve_background_cpus(background_cpus);
 
     core::Status primary = start_logger(current, primary_dir);
     if (primary) {
@@ -276,7 +267,7 @@ void shutdown_execution_manager_logging() noexcept {
     current.base_dir.clear();
     current.execution_manager_name = "nexigen-exec";
     current.settings = logging::Settings{};
-    current.logger_thread = core::ThreadSpec{};
+    current.background_cpus = core::CpuSet{};
 }
 
 core::Status apply_execution_manager_thread_spec(const core::ThreadSpec& spec,

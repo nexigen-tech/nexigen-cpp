@@ -294,7 +294,7 @@ int main() {
     const std::uint64_t core_mask = derive_core_mask();
     metrics::MetricProviderConfig config{};
     config.collect_interval = std::chrono::nanoseconds{50'000'000}; // 50 ms
-    config.worker_thread.set_cpus(core::CpuSet::from_core_mask(core_mask));
+    config.background_cpus = core::CpuSet::from_core_mask(core_mask);
     std::printf("== HIL telemetry pipeline (core_mask=0x%llx) ==\n",
                 static_cast<unsigned long long>(core_mask));
 

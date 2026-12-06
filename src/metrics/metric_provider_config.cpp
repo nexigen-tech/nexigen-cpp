@@ -17,19 +17,22 @@
 namespace nexigen::metrics {
 
 std::string MetricProviderConfig::to_string() const {
-    return std::format("MetricProviderConfig(collect_interval_ns={}, worker_thread={}, "
+    return std::format("MetricProviderConfig(collect_interval_ns={}, background_cpus={}, "
                        "max_meters={}, max_counters={}, max_gauges={}, max_states={}, "
                        "max_statistics={}, max_explicit_histograms={}, "
                        "max_exponential_histograms={}, publish_unchanged={})",
-                       collect_interval.count(), worker_thread.to_string(), max_meters,
+                       collect_interval.count(), background_cpus.to_string(), max_meters,
                        max_counters, max_gauges, max_states, max_statistics,
                        max_explicit_histograms, max_exponential_histograms, publish_unchanged);
 }
 
 core::Status MetricProviderConfig::validate() const noexcept {
-    const std::uint32_t capacities[metric_kind_count] = {
-        max_counters, max_gauges, max_statistics, max_explicit_histograms,
-        max_exponential_histograms, max_states};
+    const std::uint32_t capacities[metric_kind_count] = {max_counters,
+                                                         max_gauges,
+                                                         max_statistics,
+                                                         max_explicit_histograms,
+                                                         max_exponential_histograms,
+                                                         max_states};
     std::uint64_t total = 0U;
     for (const std::uint32_t capacity : capacities) {
         if (capacity > max_instruments_per_kind) {
@@ -53,7 +56,7 @@ std::string to_string(const MetricProviderConfig& config) {
 void to_json(nlohmann::json& j, const MetricProviderConfig& config) {
     j = nlohmann::json{
         {"collect_interval_ns", config.collect_interval.count()},
-        {"worker_thread", config.worker_thread},
+        {"background_cpus", config.background_cpus},
         {"max_meters", config.max_meters},
         {"max_counters", config.max_counters},
         {"max_gauges", config.max_gauges},
@@ -72,14 +75,13 @@ void from_json(const nlohmann::json& j, MetricProviderConfig& out) noexcept {
     std::int64_t interval = out.collect_interval.count();
     core::detail::read_signed(j, "collect_interval_ns", interval);
     out.collect_interval = std::chrono::nanoseconds{interval};
-    const auto mask_it = j.find("core_mask");
-    if (mask_it != j.end() && mask_it->is_number_unsigned()) {
-        out.worker_thread.set_cpus(core::CpuSet::from_core_mask(mask_it->get<std::uint64_t>()));
+    // Background placement is app-level; legacy `core_mask`/`worker_thread`
+    // keys are ignored.
+    core::CpuSet cpus = out.background_cpus;
+    if (const auto it = j.find("background_cpus"); it != j.end()) {
+        static_cast<void>(core::parse_cpu_set_json(*it, cpus));
     }
-    const auto worker_it = j.find("worker_thread");
-    if (worker_it != j.end()) {
-        static_cast<void>(core::parse_thread_spec_json(*worker_it, out.worker_thread));
-    }
+    out.background_cpus = cpus;
     core::detail::read_unsigned(j, "max_meters", out.max_meters);
     core::detail::read_unsigned(j, "max_counters", out.max_counters);
     core::detail::read_unsigned(j, "max_gauges", out.max_gauges);

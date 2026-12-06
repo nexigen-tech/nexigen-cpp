@@ -161,6 +161,22 @@ protected:
         return worker_.start(producer_, thread, std::forward<SinkArgs>(sink_args)...);
     }
 
+    /// @brief Start the consumer with an explicit stack size.
+    ///
+    /// @tparam SinkArgs Sink constructor argument types.
+    /// @param thread Thread spec applied by the worker itself.
+    /// @param stack_size Thread stack size in bytes; `0` selects the default.
+    /// @param sink_args Forwarded to the in-place `Sink` construction.
+    /// @return OK once the thread exists; otherwise the spec/start error.
+    template <class... SinkArgs>
+        requires std::constructible_from<Sink, SinkArgs...>
+    [[nodiscard]] core::Status start_worker_with_stack(const core::ThreadSpec& thread,
+                                                       std::size_t stack_size,
+                                                       SinkArgs&&... sink_args) noexcept {
+        return worker_.start_with_stack(producer_, thread, stack_size,
+                                        std::forward<SinkArgs>(sink_args)...);
+    }
+
     /// @brief Render the diagnostics every logger shares.
     ///
     /// Produces `"<name>(level=..., shard_capacity=..., shards=...,
@@ -190,8 +206,7 @@ protected:
     /// @param name Logger name shown as the prefix.
     /// @param include_writer Whether the suffix carries `writer_started`.
     /// @return Cold-path diagnostic text; allocates, never call it on a hot path.
-    [[nodiscard]] std::string finish_to_string(std::string_view name,
-                                               bool include_writer) const {
+    [[nodiscard]] std::string finish_to_string(std::string_view name, bool include_writer) const {
         std::string out = core_to_string(name);
         if (include_writer) {
             out += ", writer_started=" + std::string(writer_started() ? "true" : "false");

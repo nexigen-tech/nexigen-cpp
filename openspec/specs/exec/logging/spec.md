@@ -51,18 +51,18 @@ The execution_manager SHALL write `execution_manager.jsonl` under `<artifacts_pa
 
 ### Requirement: Manifest configures execution_manager thread affinity
 
-The manifest MAY carry canonical `execution_manager_control_thread` and
-`execution_manager_logger_thread` specs and legacy
-`execution_manager_control_cpus`/`execution_manager_logger_cpus` lists. The
-execution_manager SHALL apply the control spec on its CLI/suite-supervisor calling
-thread before the control loop and the logger spec through the normal logger
-worker startup. Canonical specs SHALL take precedence over legacy
-execution_manager lists; logger affinity falls back to the suite logging worker
-settings when neither is supplied. Empty CPU sets mean no affinity request.
-Application processes and per-instance supervisors MUST NOT inherit a
-execution_manager control pin, and a child without explicit `cpus` SHALL retain
-the existing full-online-CPU reset behavior. ExecutionManager SHALL only apply
-supplied values, never calculate an RT schedule.
+The manifest MAY carry a canonical `execution_manager_control_thread` spec and
+legacy `execution_manager_control_cpus` lists. The execution_manager SHALL apply
+the control spec on its CLI/suite-supervisor calling thread before the control
+loop. The execution_manager logger worker SHALL take its placement from the suite
+`background_cpu_affinity` pool, not from `execution_manager_logger_thread` or the
+suite logging worker settings; the logger spec remains parseable for manifest
+compatibility but no longer selects worker placement. Canonical control specs
+SHALL take precedence over legacy control lists. Empty CPU sets and an empty
+background pool mean no affinity request. Application processes and per-instance
+supervisors MUST NOT inherit an execution_manager control pin, and a child
+without explicit `cpus` SHALL retain the existing full-online-CPU reset behavior.
+ExecutionManager SHALL only apply supplied values, never calculate an RT schedule.
 
 #### Scenario: Control thread is pinned
 
@@ -73,15 +73,16 @@ supplied values, never calculate an RT schedule.
 
 #### Scenario: Logger worker is pinned
 
-- **WHEN** `execution_manager_logger_thread` supplies a name, CPUs above 63, and
-  scheduler attributes
-- **THEN** the FileLogger worker applies the complete spec before writing
+- **WHEN** the manifest supplies a suite `background_cpu_affinity`
+- **THEN** the execution_manager FileLogger worker applies that CPU set before
+  writing and requests no scheduler policy or priority
 
 #### Scenario: Logger falls back to global affinity
 
-- **WHEN** no canonical or legacy execution_manager logger placement is supplied
-  and the suite logging settings file supplies worker affinity
-- **THEN** the logger worker uses that setting's CPU set
+- **WHEN** no suite background pool and no execution_manager logger placement is
+  supplied
+- **THEN** the logger worker keeps inherited placement and logging settings do
+  not pin it
 
 #### Scenario: Applications keep their own affinity
 
@@ -92,32 +93,55 @@ supplied values, never calculate an RT schedule.
 
 #### Scenario: Empty lists mean no pinning
 
-- **WHEN** both execution_manager thread specs have empty CPU sets and the logging
-  settings file has no affinity
+- **WHEN** the control spec has an empty CPU set and the suite background pool is
+  empty
 - **THEN** the control thread and logger worker retain inherited placement
 
 ### Requirement: Suite metadata preserves execution_manager affinity
 
-`suite.json` SHALL record the canonical execution_manager control and logger thread specs so `--suite-dir` can apply the same configuration without the manifest. It SHALL continue reading legacy recorded CPU lists as compatibility inputs. The specs SHALL follow the project's `to_string`, formatter, and non-throwing JSON round-trip mandates through their containing metadata.
+`suite.json` SHALL record the canonical execution_manager control and logger
+thread specs and the suite `background_cpu_affinity` pool so `--suite-dir` can
+apply the same configuration without the manifest. The logger spec SHALL remain a
+compatibility record; `--suite-dir` SHALL use the recorded background pool for the
+logger worker. It SHALL continue reading legacy recorded CPU lists as
+compatibility inputs. The specs SHALL follow the project's `to_string`,
+formatter, and non-throwing JSON round-trip mandates through their containing
+metadata.
 
 #### Scenario: Suite directory reproduces affinity
 
-- **WHEN** `--suite-dir` reads a `suite.json` with named execution_manager control/logger specs on CPUs above 63
-- **THEN** the CLI applies the recorded control spec and the logger uses the recorded worker spec
+- **WHEN** `--suite-dir` reads a `suite.json` with a named execution_manager
+  control spec on CPUs above 63 and a background pool
+- **THEN** the CLI applies the recorded control spec and the logger uses the
+  recorded background pool
 
 #### Scenario: Legacy suite metadata remains readable
 
-- **WHEN** an older `suite.json` contains only `execution_manager_control_cpus` and `execution_manager_logger_cpus`
-- **THEN** those lists are normalized into best-effort thread specs
+- **WHEN** an older `suite.json` contains only `execution_manager_control_cpus`
+  and `execution_manager_logger_cpus`
+- **THEN** those lists are normalized into best-effort thread specs and the
+  logger worker keeps inherited placement
 
 #### Scenario: Missing execution_manager lists mean no pinning
 
 - **WHEN** recorded suite metadata has no execution_manager thread configuration
+  and no background pool
 - **THEN** `--suite-dir` leaves both threads with inherited attributes
 
 ### Requirement: Affinity failures are non-fatal warnings
 
-Under the default `BestEffort` mode, an out-of-range CPU index, duplicate entry, unsupported logger index, scheduler rejection, or kernel affinity rejection SHALL produce a warning/startup report and SHALL NOT stop supervision or change application affinity. The warning SHALL report the actual per-attribute application outcome from the `ThreadApplyReport` — which of name, affinity, and scheduler were requested, applied, and failed, plus the first error — and SHALL NOT claim the thread is "unpinned" or name an "invalid cpus" field when a non-CPU attribute failed or when some attributes applied successfully. A failure explicitly configured as `Required` SHALL instead abort execution_manager initialization before applications launch; execution_manager MUST NOT silently continue with an unapplied required RT configuration.
+Under the default `BestEffort` mode, an out-of-range CPU index, duplicate entry,
+scheduler rejection, or kernel affinity rejection for the execution_manager
+control thread or its legacy affinity helpers SHALL produce a warning/startup
+report and SHALL NOT stop supervision or change application affinity. The warning
+SHALL report the actual per-attribute application outcome from the
+`ThreadApplyReport` — which of name, affinity, and scheduler were requested,
+applied, and failed, plus the first error — and SHALL NOT claim the thread is
+"unpinned" or name an "invalid cpus" field when a non-CPU attribute failed or when
+some attributes applied successfully. A failure explicitly configured as
+`Required` SHALL instead abort execution_manager initialization before
+applications launch; execution_manager MUST NOT silently continue with an
+unapplied required RT configuration.
 
 #### Scenario: Invalid control CPU is ignored
 
@@ -126,8 +150,8 @@ Under the default `BestEffort` mode, an out-of-range CPU index, duplicate entry,
 
 #### Scenario: Invalid logger CPU is ignored
 
-- **WHEN** best-effort logger placement contains an index the logger cannot use
-- **THEN** a warning/startup report is recorded and the logger runs without pinning
+- **WHEN** a best-effort suite background pool contains an index the logger cannot use
+- **THEN** a warning is recorded and the logger runs without pinning
 
 #### Scenario: Kernel rejection is ignored
 
@@ -146,7 +170,7 @@ Under the default `BestEffort` mode, an out-of-range CPU index, duplicate entry,
 
 #### Scenario: Required control or logger failure aborts initialization
 
-- **WHEN** a required execution_manager attribute cannot be applied during suite start
+- **WHEN** a required execution_manager control attribute or legacy helper cannot be applied during suite start
 - **THEN** initialization returns `SystemError` before applications launch and no non-RT fallback is presented as success
 
 #### Scenario: Applications are not affected by a failed pin
@@ -332,43 +356,44 @@ file with no environment level SHALL fall through to `info`. Per-application
 
 When merged logging settings are available from `<settings_path>/logging.json` or
 the environment, the execution_manager SHALL map them through the shared
-`apply_to` helper for `initial_log_level`, worker affinity (canonical
-`worker_thread` or legacy `flush_cpu_affinity`), `worker_poll_interval_us` and
+`apply_to` helper for `initial_log_level`, `worker_poll_interval_us` and
 `spam_protection`. It SHALL then override the application name, base directory,
 file name, scheduled rotation and effective level, and SHALL apply
 `max_file_size_bytes` only when `max_file_size_set` is true; otherwise size
-segmentation stays disabled. It SHALL NOT synthesize `FileLoggerConfig::throttle`
-from `spam_protection`. `loaded` SHALL NOT gate any field. An invalid field SHALL
-keep its default while valid fields still apply; each diagnostic and an
-unreadable file SHALL produce a warning and SHALL NOT fail the command. Path, file
-name and scheduled rotation SHALL remain execution_manager-specific.
+segmentation stays disabled. Logger placement SHALL NOT come from logging
+settings: the execution_manager logger uses the suite background pool. It SHALL
+NOT synthesize `FileLoggerConfig::throttle` from `spam_protection`. `loaded` SHALL
+NOT gate any field. An invalid field SHALL keep its default while valid fields
+still apply; each diagnostic and an unreadable file SHALL produce a warning and
+SHALL NOT fail the command. Path, file name and scheduled rotation SHALL remain
+execution_manager-specific.
 
 #### Scenario: Operational fields are applied
 
-- **WHEN** the settings file sets a debug level, a logger worker thread spec, a
-  poll interval, a maximum size, and an anti-spam quota
+- **WHEN** the settings file sets a debug level, a poll interval, a maximum size,
+  and an anti-spam quota
 - **THEN** execution_manager logging uses those values while still writing
   `execution_manager.jsonl` under the execution_manager path
 
 #### Scenario: Legacy affinity remains readable
 
 - **WHEN** the settings file supplies only `flush_cpu_affinity`
-- **THEN** the execution_manager normalizes it into the logger worker CPU set with
-  best-effort application
+- **THEN** the document is read without failing and the value applies no logger
+  placement; the suite background pool remains the only source
 
 #### Scenario: Environment-only operational fields apply
 
-- **WHEN** no settings file exists and `NEXIGEN_LOG_LEVEL`,
-  `NEXIGEN_LOG_MAX_FILE_SIZE_BYTES` and `NEXIGEN_LOG_CPU_AFFINITY` are set
-- **THEN** the execution_manager applies the environment level, size and affinity
-  while keeping its own path, file name and rotation
+- **WHEN** no settings file exists and `NEXIGEN_LOG_LEVEL` and
+  `NEXIGEN_LOG_MAX_FILE_SIZE_BYTES` are set
+- **THEN** the execution_manager applies the environment level and size while
+  keeping its own path, file name, rotation and background pool
 
 #### Scenario: Missing settings file keeps execution_manager defaults
 
 - **WHEN** no logging settings file exists and no logging environment override is
   set
-- **THEN** execution_manager logging uses the manifest level or `info`, no logger
-  pinning or scheduler request, no size limit, no synthesized throttle, and the
+- **THEN** execution_manager logging uses the manifest level or `info`, the suite
+  background pool for placement, no size limit, no synthesized throttle, and the
   default anti-spam policy
 
 #### Scenario: Invalid settings file is non-fatal

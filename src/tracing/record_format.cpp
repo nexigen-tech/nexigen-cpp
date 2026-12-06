@@ -125,8 +125,7 @@ void to_json_hex_id(nlohmann::json& j, std::uint64_t value) {
 }
 
 /// Shared JSON reader for `TraceId`/`SpanId`: 1..16 any-case hex digits.
-template <class Id>
-void from_json_hex_id(const nlohmann::json& j, Id& out) noexcept {
+template <class Id> void from_json_hex_id(const nlohmann::json& j, Id& out) noexcept {
     const auto* const text = j.get_ptr<const nlohmann::json::string_t*>();
     if (text == nullptr) {
         return; // non-string input: value untouched (no abort under -fno-exceptions)
@@ -546,10 +545,10 @@ void from_json(const nlohmann::json& j, SpanRecord& out) noexcept {
 // bodies here so the hot headers stay free of cold serialization machinery).
 
 std::string TracerProviderConfig::to_string() const {
-    return std::format("TracerProviderConfig(worker_thread={}, "
+    return std::format("TracerProviderConfig(background_cpus={}, "
                        "max_tracers={}, max_spans_per_window={}, "
                        "window_ns={}, worker_poll_interval_us={})",
-                       worker_thread.to_string(), max_tracers, max_spans_per_window, window_ns,
+                       background_cpus.to_string(), max_tracers, max_spans_per_window, window_ns,
                        worker_poll_interval_us);
 }
 
@@ -559,7 +558,7 @@ std::string to_string(const TracerProviderConfig& config) {
 
 void to_json(nlohmann::json& j, const TracerProviderConfig& config) {
     j = nlohmann::json{
-        {"worker_thread", config.worker_thread},
+        {"background_cpus", config.background_cpus},
         {"max_tracers", config.max_tracers},
         {"max_spans_per_window", config.max_spans_per_window},
         {"window_ns", config.window_ns},
@@ -571,13 +570,14 @@ void from_json(const nlohmann::json& j, TracerProviderConfig& out) noexcept {
     if (!j.is_object()) {
         return;
     }
-    const auto core_mask = j.find("core_mask");
-    if (core_mask != j.end() && core_mask->is_number_unsigned()) {
-        out.worker_thread.set_cpus(core::CpuSet::from_core_mask(core_mask->get<std::uint64_t>()));
-    }
-    const auto worker = j.find("worker_thread");
-    if (worker != j.end()) {
-        static_cast<void>(core::parse_thread_spec_json(*worker, out.worker_thread));
+    // Background placement is app-level; legacy `core_mask`/`worker_thread`
+    // keys are ignored.
+    const auto background = j.find("background_cpus");
+    if (background != j.end()) {
+        core::CpuSet cpus = out.background_cpus;
+        if (core::parse_cpu_set_json(*background, cpus)) {
+            out.background_cpus = cpus;
+        }
     }
     static_cast<void>(core::detail::read_unsigned(j, "max_tracers", out.max_tracers));
     static_cast<void>(

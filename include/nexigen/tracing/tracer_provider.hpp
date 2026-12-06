@@ -133,6 +133,13 @@ class alignas(64) TracerProvider {
     static_assert(MaxThreads <= 127, "span-record slot field is int8 (MaxThreads must fit)");
 
 public:
+    /// @brief Consumer stack size: foreign sinks may cross into iceoryx2 FFI.
+    ///
+    /// The small 256 KiB background default is not enough for a sink whose
+    /// start/event path enters the Rust runtime, so the provider reserves
+    /// 1 MiB per consumer thread.
+    static constexpr std::size_t worker_stack_size = 1U * 1024U * 1024U;
+
     /// @brief The record type this provider transports (`SpanRecord`).
     using Record = SpanRecord;
     /// @brief Alias of `Record` used by the sink-facing signatures.
@@ -148,7 +155,7 @@ public:
     /// @tparam Sink Concrete sink type, constrained to satisfy
     ///         `concepts::TraceSink` (all members `noexcept`, status-returning
     ///         delivery).
-    /// @param config Provider configuration (worker spec, tracer limit, rate
+    /// @param config Provider configuration (background pool, tracer limit, rate
     ///        budget, poll interval) copied by value into the provider.
     /// @param sink Sink to bind; must outlive this provider.
     /// @param meter Optional borrowed meter for provider counters; `nullptr`
@@ -223,7 +230,7 @@ public:
     /// before the sink starts and before the first delivery.
     ///
     /// @return Success when calibrated and launched (or already launched);
-    ///         otherwise the worker-thread validation error or the clock
+    ///         otherwise the clock
     ///         calibration `SystemError`/status failure, with no worker left
     ///         running.
     /// @note Spec `tracing/tracer-provider`, requirement "CPU-pinned background
@@ -824,17 +831,17 @@ core::Status TracerProvider<ShardCapacity, MaxThreads>::initialize() noexcept {
         }
         return {}; // idempotent: already initialized
     }
-    core::Status status = config_.worker_thread.validate();
-    if (status) {
-        for (auto& stamp : stamps_) {
-            status = stamp.calibrate();
-            if (!status) {
-                break;
-            }
+    core::ThreadSpec worker_spec{};
+    worker_spec.set_cpus(config_.background_cpus);
+    core::Status status{};
+    for (auto& stamp : stamps_) {
+        status = stamp.calibrate();
+        if (!status) {
+            break;
         }
     }
     if (status) {
-        status = worker_.start(config_.worker_thread, Body{this});
+        status = worker_.start(worker_spec, Body{this}, worker_stack_size);
     }
     if (status) {
         consuming_.store(true, std::memory_order_release);
@@ -915,9 +922,7 @@ TracerProvider<ShardCapacity, MaxThreads>::~TracerProvider() {
         // publishes + stops the sink, all while this object is still whole
         // (the worker member is declared last and joins before the pool dies).
         worker_.stop();
-    } else if (!sealed_.load(std::memory_order_relaxed) && binding_.on_event != nullptr &&
-               !(config_.worker_thread.apply_mode() == core::ThreadApplyMode::Required &&
-                 worker_.report().first_error() != core::ErrorCode::Ok)) {
+    } else if (!sealed_.load(std::memory_order_relaxed) && binding_.on_event != nullptr) {
         // Never initialized: no worker ever touched the sink — drain inline
         // on the destroying thread so accepted records are not lost (no
         // concurrent consumer exists by construction).
@@ -1116,7 +1121,7 @@ std::string TracerProvider<ShardCapacity, MaxThreads>::to_string() const {
     std::string out = "TracerProvider(shard_capacity=";
     out += std::to_string(ShardCapacity);
     out += ", max_threads=" + std::to_string(MaxThreads);
-    out += ", worker_thread=" + config_.worker_thread.to_string();
+    out += ", background_cpus=" + config_.background_cpus.to_string();
     out += ", worker_poll_interval_us=" + std::to_string(config_.worker_poll_interval_us);
     out += ", tracer_limit=" + std::to_string(tracer_limit_);
     out += ", enabled=" + std::string(is_enabled() ? "true" : "false");

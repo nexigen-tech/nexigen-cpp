@@ -162,7 +162,7 @@ public:
     /// @note Spec `app/application`, requirement "SIGINT and SIGTERM request a
     ///       graceful stop".
     /// @note Spec `app/settings`, requirement "Application settings carry the
-    ///       signal-watcher thread spec".
+    ///       background core pool".
     /// @warning `Target` and `mask` must outlive the watcher; the mask must be
     ///          blocked by the caller before any worker thread exists.
     template <class Target>
@@ -422,8 +422,9 @@ public:
             return step;
         }
 
-        if (const core::Status status = signals_.start(this, mask, settings.signal_thread);
-            !status) {
+        core::ThreadSpec signal_spec{};
+        signal_spec.set_cpus(settings.background_cpus);
+        if (const core::Status status = signals_.start(this, mask, signal_spec); !status) {
             return fail(status);
         }
 
@@ -770,8 +771,16 @@ private:
         }
 
         const TelemetryIdentity identity{settings.app_name, settings.app_id};
-        const core::Status logger_status =
-            Policy::emplace_logger(logger_, settings.logging, identity);
+        core::Status logger_status;
+        if constexpr (requires {
+                          Policy::emplace_logger(logger_, settings.logging, identity,
+                                                 settings.background_cpus);
+                      }) {
+            logger_status = Policy::emplace_logger(logger_, settings.logging, identity,
+                                                   settings.background_cpus);
+        } else {
+            logger_status = Policy::emplace_logger(logger_, settings.logging, identity);
+        }
         if (const core::Status step = emplace_checked(logger_status, logger_.has_value()); !step) {
             return step;
         }
@@ -784,19 +793,18 @@ private:
         return {};
     }
 
-    /// @brief Build the metrics sink and provider, applying the startup gate.
+    /// @brief Build the metrics sink and provider.
     ///
-    /// When the provider's worker thread spec uses `ThreadApplyMode::Required`,
-    /// the provider's startup status must be OK or the step fails and rolls back;
-    /// otherwise a best-effort partial application is accepted.
+    /// The resolved application background pool is copied into the provider
+    /// configuration; the provider applies it to its own harvester thread. A
+    /// zero collect interval leaves the harvester disabled.
     ///
     /// @param settings Merged metrics settings plus the application name.
-    /// @return OK when the provider exists and any required startup check
-    ///         passed; otherwise the failing status after rollback.
-    /// @note Spec `app/application`, scenario "Required worker-attribute failure
-    ///       starts no non-RT fallback".
-    /// @note Spec `app/application`, scenario "Best-effort partial application
-    ///       does not trigger rollback".
+    /// @return OK when the provider exists; otherwise the failing status after
+    ///         rollback.
+    /// @note Spec `app/runtime`, requirement "Application configures its
+    ///       background threads from the pool".
+    /// @note Cold path only.
     [[nodiscard]] core::Status build_metrics(const Settings& settings) noexcept {
         const TelemetryIdentity identity{settings.app_name, settings.app_id};
         const core::Status sink_status =
@@ -807,14 +815,9 @@ private:
         if (!metrics_sink_.has_value()) {
             return fail_logged(std::unexpected(core::ErrorCode::InvalidArgument), "metrics sink");
         }
-        metrics_.emplace(settings.metrics.options, *metrics_sink_, diagnostics_binding());
-        if (settings.metrics.options.worker_thread.apply_mode() ==
-            core::ThreadApplyMode::Required) {
-            const core::Status startup = metrics_->startup_status();
-            if (!startup) {
-                return fail_logged(startup, "metrics");
-            }
-        }
+        metrics::MetricProviderConfig options = settings.metrics.options;
+        options.background_cpus = settings.background_cpus;
+        metrics_.emplace(options, *metrics_sink_, diagnostics_binding());
         return {};
     }
 
@@ -860,7 +863,9 @@ private:
         if (!trace_sink_.has_value()) {
             return fail_logged(std::unexpected(core::ErrorCode::InvalidArgument), "tracing sink");
         }
-        tracer_.emplace(settings.tracing.options, *trace_sink_, diagnostics_binding());
+        tracing::TracerProviderConfig options = settings.tracing.options;
+        options.background_cpus = settings.background_cpus;
+        tracer_.emplace(options, *trace_sink_, diagnostics_binding());
         const core::Status started = tracer_->initialize();
         if (!started) {
             return fail_logged(started, "tracing");

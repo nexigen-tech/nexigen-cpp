@@ -136,15 +136,15 @@ public:
         if (!prepared) {
             return this->fail(prepared);
         }
-        return this->fail(this->start_worker(cfg.worker_thread));
+        return this->fail(this->start_worker(detail::background_thread_spec(cfg.background_cpus)));
     }
 
     /// @brief Initialize from the merged settings file and environment.
     ///
     /// Runs the explicit capacity check, maps the accepted settings through
-    /// `apply_to` (initial level, canonical worker spec, poll interval and
+    /// `apply_to` (initial level, poll interval and
     /// anti-spam policy) and delegates to the config overload. The console sink
-    /// is deliberately unpinned beyond an explicitly supplied worker spec.
+    /// is deliberately unpinned beyond the application background pool.
     ///
     /// @param settings Merged settings; read-only views are copied into the config
     ///        before `initialize()` consumes it.
@@ -169,6 +169,33 @@ public:
         return initialize(cfg, meter);
     }
 
+    /// @brief Initialize from merged settings and the app-level background pool.
+    ///
+    /// Maps the merged settings exactly like the settings overload, then sets
+    /// the config's `background_cpus` before delegating to the config overload.
+    /// The console sink has no other placement source.
+    ///
+    /// @param settings Merged settings; read-only views are copied into the config.
+    /// @param background_cpus Application background core pool; empty preserves
+    ///        inherited placement.
+    /// @param meter Optional borrowed meter for producer counters.
+    /// @return OK once the writer is running, otherwise the config overload's failure.
+    /// @note Spec `app/runtime`, requirement "Application configures its
+    ///       background threads from the pool".
+    [[nodiscard]] core::Status initialize(const Settings& settings,
+                                          const core::CpuSet& background_cpus,
+                                          M* meter = nullptr) noexcept {
+        this->clear_startup_diagnostic();
+        Config cfg{};
+        if (const core::Status mapped =
+                detail::map_settings<ShardCapacity, MaxThreads, MessageCapacity>(settings, cfg);
+            !mapped) {
+            return this->fail(mapped);
+        }
+        cfg.background_cpus = background_cpus;
+        return initialize(cfg, meter);
+    }
+
     /// @brief Render the logger's state for cold-path diagnostics.
     ///
     /// @return Threshold plus the shard-pool snapshot — shard and message
@@ -186,17 +213,16 @@ public:
 private:
     /// @brief Name the first rejected console field, or return an empty view.
     ///
-    /// The console config has one bounded field: the worker thread spec. Its
-    /// validation runs before the producer is calibrated so a rejection is
-    /// explainable through `startup_diagnostic()`.
+    /// The console config has no bounded field left after background placement
+    /// moved to the application pool, so this always accepts the config.
     ///
-    /// @param cfg Configuration to check.
-    /// @return `"worker_thread"` when the spec is invalid, otherwise empty.
+    /// @param cfg Configuration to check (unused).
+    /// @return An empty view.
     /// @note Spec `logging/logger-concept`, requirement "Startup rejection is
     ///       diagnosable".
     [[nodiscard]] static std::string_view config_error(const Config& cfg) noexcept {
-        return cfg.worker_thread.validate() ? std::string_view{}
-                                            : std::string_view{"worker_thread"};
+        static_cast<void>(cfg);
+        return {};
     }
 };
 

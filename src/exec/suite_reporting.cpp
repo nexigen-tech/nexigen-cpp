@@ -108,6 +108,7 @@ SuiteMetadata build_suite_metadata(const SuiteManifest& manifest, std::int32_t p
     metadata.manifest_path = manifest.manifest_path;
     metadata.execution_manager_control_thread = manifest.execution_manager_control_thread;
     metadata.execution_manager_logger_thread = manifest.execution_manager_logger_thread;
+    metadata.background_cpu_affinity = manifest.background_cpu_affinity;
     metadata.apps.reserve(manifest.apps.size());
     for (const AppSpec& app : manifest.apps) {
         SuiteAppMetadata entry{};

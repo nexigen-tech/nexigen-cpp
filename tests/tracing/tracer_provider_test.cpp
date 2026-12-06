@@ -11,8 +11,8 @@ namespace nexigen::tracing::detail {
 /// without sealing. Defined here so the production header stays test-free.
 struct TracingTestSeam {
     template <std::size_t ShardCapacity, std::size_t MaxThreads>
-    static void simulate_consumer_stopped(
-        TracerProvider<ShardCapacity, MaxThreads>& provider) noexcept {
+    static void
+    simulate_consumer_stopped(TracerProvider<ShardCapacity, MaxThreads>& provider) noexcept {
         provider.consuming_.store(false, std::memory_order_release);
     }
 };
@@ -134,7 +134,7 @@ void provider_serialization() {
     // Config + DroppedStats trios (spec "Provider serialization surfaces").
     {
         tracing::TracerProviderConfig config{};
-        config.worker_thread.set_cpus(core::CpuSet::from_core_mask(0x5));
+        config.background_cpus = core::CpuSet::from_core_mask(0x5);
         config.max_tracers = 8;
         config.max_spans_per_window = 1000;
         config.window_ns = 500'000'000;
@@ -143,7 +143,7 @@ void provider_serialization() {
         const nlohmann::json j = config;
         tracing::TracerProviderConfig back{};
         nlohmann::from_json(j, back);
-        NX_CHECK(back.worker_thread.cpus() == core::CpuSet::from_core_mask(0x5) &&
+        NX_CHECK(back.background_cpus == core::CpuSet::from_core_mask(0x5) &&
                  back.max_tracers == 8 && back.max_spans_per_window == 1000 &&
                  back.window_ns == 500'000'000);
         NX_CHECK(back.worker_poll_interval_us == 1000U); // default round-trips
@@ -263,7 +263,7 @@ void provider_affinity() {
         }
         RecordingSink sink{};
         tracing::TracerProviderConfig config{};
-        config.worker_thread.set_cpus(core::CpuSet::from_core_mask(core));
+        config.background_cpus = core::CpuSet::from_core_mask(core);
         alignas(Provider) static std::byte storage[sizeof(Provider)];
         auto* provider = new (static_cast<void*>(storage)) Provider(config, sink);
         NX_CHECK(provider->initialize().has_value());
@@ -332,8 +332,8 @@ void provider_pin_failure() {
         RecordingSink sink{};
         tracing::TracerProviderConfig config{};
         const std::uint64_t rejected = failing.load(std::memory_order_relaxed);
-        config.worker_thread.set_cpus(
-            core::CpuSet::from_core_mask(rejected != 0ULL ? rejected : 1ULL)); // pinnable fallback
+        config.background_cpus =
+            core::CpuSet::from_core_mask(rejected != 0ULL ? rejected : 1ULL); // pinnable fallback
         alignas(Provider) static std::byte storage[sizeof(Provider)];
         auto* provider = new (static_cast<void*>(storage)) Provider(config, sink);
         NX_CHECK(provider->initialize().has_value());

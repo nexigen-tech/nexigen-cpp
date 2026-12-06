@@ -76,15 +76,6 @@ Provides the cold-path JSON serialization bodies for metric snapshot value types
 - **WHEN** `out.records` is null
 - **THEN** the `records` JSON array is ignored and no write occurs
 
-### Requirement: MetricProviderConfig deserialization uses safe nlohmann accessors
-
-`MetricProviderConfig::from_json` SHALL read numeric fields with type checks, SHALL prefer the canonical `worker_thread` object over the legacy `core_mask`, SHALL clamp `collect_interval_ns` to a representable `std::chrono::nanoseconds` range, and SHALL leave unspecified capacities unchanged.
-
-#### Scenario: Legacy core_mask sets worker CPUs
-
-- **WHEN** only `core_mask` is present as an unsigned number
-- **THEN** `worker_thread.cpus` is set from the mask
-
 ### Requirement: All deserialization is exception-free under `JSON_NOEXCEPTION=1`
 
 Every `from_json` overload in this unit SHALL use `is_*` guards and pointer accessors rather than exceptions. A wrong shape SHALL be a silent no-op for the affected fields.
@@ -139,3 +130,22 @@ Every function introduced or modified by this refactor SHALL have cyclomatic com
 
 - **WHEN** `to_string()` and `std::format` are applied to a `MetricValue`
 - **THEN** they name the held alternative and its value
+
+### Requirement: MetricProviderConfig reads the background pool safely
+
+`MetricProviderConfig::from_json` SHALL read numeric fields with type checks,
+SHALL read an optional `background_cpus` CPU array into the provider's background
+pool, and SHALL ignore the legacy `worker_thread` object and `core_mask` value.
+It SHALL clamp `collect_interval_ns` to a representable
+`std::chrono::nanoseconds` range and SHALL leave unspecified capacities
+unchanged.
+
+#### Scenario: Background CPU array sets the pool
+
+- **WHEN** `background_cpus` is present as a valid CPU array
+- **THEN** the parsed provider config carries that set and other fields keep their current values
+
+#### Scenario: Legacy core_mask is ignored
+
+- **WHEN** only `core_mask` is present as an unsigned number
+- **THEN** the background pool stays unchanged instead of deriving CPUs from the mask

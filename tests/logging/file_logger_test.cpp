@@ -506,6 +506,56 @@ void test_file_logger_throttling() {
     }
 }
 
+/// (e2) background pool CPU above 63 and affinity-only placement.
+void test_file_logger_high_cpu() {
+    FileLoggerConfig cfg{};
+    cfg.base_dir = std::string(file_logger_base()) + "/high-cpu";
+    cfg.rotation.kind = RotationSchedule::None;
+    NX_CHECK(cfg.background_cpus.add(70).has_value());
+
+    // The CPU set survives configuration JSON even when the host cannot run on
+    // CPU 70; the writer must not truncate it to a 64-bit mask.
+    const nlohmann::json document = cfg;
+    FileLoggerConfig parsed{};
+    from_json(document, parsed);
+    NX_CHECK(parsed.background_cpus.contains(70U));
+    NX_CHECK(parsed.background_cpus == cfg.background_cpus);
+
+    cpu_set_t allowed;
+    CPU_ZERO(&allowed);
+    if (::sched_getaffinity(0, sizeof(allowed), &allowed) != 0) {
+        return;
+    }
+    int high = -1;
+    for (int cpu = 64; cpu < CPU_SETSIZE && high < 0; ++cpu) {
+        if (CPU_ISSET(static_cast<std::size_t>(cpu), &allowed)) {
+            high = cpu;
+        }
+    }
+    if (high < 0) {
+        std::printf("file_logger_high_cpu: no permitted CPU above 63; runtime apply skipped\n");
+        return;
+    }
+
+    static FileLogger<128, 128> logger{};
+    FileLoggerConfig runtime_cfg{};
+    runtime_cfg.base_dir = std::string(file_logger_base()) + "/high-cpu-runtime";
+    runtime_cfg.file_name = "app.jsonl";
+    runtime_cfg.rotation.kind = RotationSchedule::None;
+    NX_CHECK(runtime_cfg.background_cpus.add(high).has_value());
+    NX_CHECK(logger.initialize(runtime_cfg).has_value());
+    wait_writer(logger);
+    NX_CHECK(logger.writer_start_code() == ErrorCode::Ok);
+    NX_CHECK((logger.writer_thread_report().requested() & core::ThreadApplyReport::affinity_mask) !=
+             0U);
+    NX_CHECK((logger.writer_thread_report().requested() &
+              core::ThreadApplyReport::scheduler_mask) == 0U);
+    NX_CHECK((logger.writer_thread_report().applied() & core::ThreadApplyReport::affinity_mask) !=
+             0U);
+    NX_CHECK(logger.writer_thread_report().failed() == 0U);
+    NX_CHECK(logger.flush().has_value());
+}
+
 /// (e) rotation + affinity during a live stream (6.3).
 void test_file_logger_rotation() {
     const char* flbase = file_logger_base();
@@ -529,7 +579,7 @@ void test_file_logger_rotation() {
         cfg.file_name = "app.jsonl";
         cfg.rotation.kind = RotationSchedule::Custom;
         cfg.rotation.custom_ns = 150'000'000ULL; // 150 ms windows
-        cfg.worker_thread.set_cpus(core::CpuSet::from_core_mask(target));
+        cfg.background_cpus = core::CpuSet::from_core_mask(target);
         NX_CHECK(flr.initialize(cfg).has_value());
         wait_writer(flr);
         NX_CHECK(flr.writer_start_code() == ErrorCode::Ok);
@@ -538,6 +588,8 @@ void test_file_logger_rotation() {
             NX_CHECK(flr.writer_mask() == target);
             NX_CHECK((flr.writer_thread_report().applied() &
                       core::ThreadApplyReport::affinity_mask) != 0U);
+            NX_CHECK((flr.writer_thread_report().requested() &
+                      core::ThreadApplyReport::scheduler_mask) == 0U);
             NX_CHECK(flr.writer_thread_report().failed() == 0U);
         } else {
             std::printf("rotation test: single permitted core, mask assertion skipped\n");
@@ -872,6 +924,7 @@ void test_file_logger() {
     test_file_sink_rotation_failure();
     test_file_sink_size_rotation_failure();
     test_file_logger_throttling();
+    test_file_logger_high_cpu();
     test_file_logger_rotation();
     test_file_logger_soak();
     test_file_logger_time_base_source();

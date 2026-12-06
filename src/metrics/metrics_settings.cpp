@@ -63,17 +63,6 @@ void read_collect_interval(const char* key, const nlohmann::json& document,
     io::read_duration_ns(document, key, source, diagnostics, out.options.collect_interval);
 }
 
-void read_core_mask(const char* key, const nlohmann::json& document, core::SettingsSource source,
-                    std::vector<core::SettingsDiagnostic>& diagnostics, Settings& out) {
-    io::read_core_mask_into(document, key, source, diagnostics, out.options.worker_thread);
-}
-
-void read_worker_thread(const char* key, const nlohmann::json& document,
-                        core::SettingsSource source,
-                        std::vector<core::SettingsDiagnostic>& diagnostics, Settings& out) {
-    io::read_worker_spec(document, key, source, diagnostics, out.options.worker_thread);
-}
-
 void read_max_meters(const char* key, const nlohmann::json& document, core::SettingsSource source,
                      std::vector<core::SettingsDiagnostic>& diagnostics, Settings& out) {
     io::read_bounded_u32(document, key, source, diagnostics, out.options.max_meters);
@@ -122,8 +111,6 @@ void read_sink_append(const char* key, const nlohmann::json& sink, core::Setting
 
 constexpr io::ReadField<Settings> document_fields[] = {
     {"collect_interval_ns", &read_collect_interval},
-    {"core_mask", &read_core_mask},
-    {"worker_thread", &read_worker_thread},
     {"max_meters", &read_max_meters},
     {"max_counters", &read_max_counters},
     {"max_gauges", &read_max_gauges},
@@ -144,10 +131,6 @@ void write_loaded(nlohmann::json& object, const char* key, const Settings& setti
 
 void write_collect_interval(nlohmann::json& object, const char* key, const Settings& settings) {
     object[key] = settings.options.collect_interval.count();
-}
-
-void write_worker_thread(nlohmann::json& object, const char* key, const Settings& settings) {
-    object[key] = settings.options.worker_thread;
 }
 
 void write_max_meters(nlohmann::json& object, const char* key, const Settings& settings) {
@@ -183,7 +166,6 @@ void write_sink(nlohmann::json& object, const char* key, const Settings& setting
 constexpr io::WriteField<Settings> json_fields[] = {
     {"loaded", &write_loaded},
     {"collect_interval_ns", &write_collect_interval},
-    {"worker_thread", &write_worker_thread},
     {"max_meters", &write_max_meters},
     {"max_counters", &write_max_counters},
     {"max_gauges", &write_max_gauges},
@@ -208,14 +190,8 @@ void apply_env_interval(const char* env_name, const char* field,
     io::read_env_duration_ns(env_name, field, diagnostics, out.options.collect_interval);
 }
 
-void apply_env_mask(const char* env_name, const char* field,
-                    std::vector<core::SettingsDiagnostic>& diagnostics, Settings& out) {
-    io::read_env_core_mask(env_name, field, diagnostics, out.options.worker_thread);
-}
-
 constexpr io::EnvField<Settings> env_fields[] = {
     {"NEXIGEN_METRICS_COLLECT_INTERVAL_NS", "collect_interval_ns", &apply_env_interval},
-    {"NEXIGEN_METRICS_CORE_MASK", "core_mask", &apply_env_mask},
 };
 
 void apply_metrics_environment(Settings& out) {

@@ -44,13 +44,12 @@ namespace nexigen::exec {
 /// the filesystem. The override order is:
 ///
 /// 1. copy `settings` and replace `log_root_directory` with `primary_dir`;
-/// 2. map through the shared `logging::apply_to` (level, worker spec, poll
+/// 2. map through the shared `logging::apply_to` (level, poll
 ///    interval, maximum size and `spam_protection`);
 /// 3. override `app_name` (`execution_manager_name` or `nexigen-exec`),
 ///    `base_dir`, `file_name` (`execution_manager.jsonl`),
 ///    `rotation.kind = None` and `initial_level`;
-/// 4. override `worker_thread` with the already-resolved execution_manager
-///    spec;
+/// 4. set `background_cpus` to the shared suite background pool;
 /// 5. clear `max_file_size_bytes` when `max_file_size_set` is false, so the
 ///    execution_manager keeps its unlimited default.
 ///
@@ -63,7 +62,7 @@ namespace nexigen::exec {
 /// @param execution_manager_name Application name recorded in every line;
 ///        empty selects `nexigen-exec`.
 /// @param level Effective execution_manager level.
-/// @param logger_thread Already-resolved writer thread spec.
+/// @param background_cpus Shared suite background core pool.
 /// @param out Destination config, overwritten in place.
 /// @return Empty `core::Status` on success, or the `apply_to` mapping failure.
 /// @note Spec `exec/logging`, requirement "Suite logging settings supply
@@ -71,7 +70,7 @@ namespace nexigen::exec {
 [[nodiscard]] core::Status make_execution_manager_logger_config(
     const logging::Settings& settings, std::string_view primary_dir,
     std::string_view execution_manager_name, core::LogLevel level,
-    const core::ThreadSpec& logger_thread, logging::FileLoggerConfig& out) noexcept;
+    const core::CpuSet& background_cpus, logging::FileLoggerConfig& out) noexcept;
 
 /// @brief Report a logging-settings load failure through the warning channel.
 ///
@@ -90,8 +89,8 @@ void warn_logging_settings_diagnostics(const logging::Settings& settings,
 
 /// @brief Initialize the process-local execution_manager logger.
 ///
-/// `level` is the already-resolved effective level; an explicit
-/// `logger_thread` overrides the file's worker affinity. The primary directory
+/// `level` is the already-resolved effective level; the shared
+/// `background_cpus` pool places the writer thread. The primary directory
 /// is tried first, then `<cwd>/.nexigen-exec`. The file name is always
 /// `execution_manager.jsonl`, scheduled rotation stays disabled, and the
 /// application name comes from `execution_manager_name` (default
@@ -99,11 +98,10 @@ void warn_logging_settings_diagnostics(const logging::Settings& settings,
 ///
 /// @param primary_dir Preferred log directory, normally
 ///        `<artifacts_path>/<suite_id>`.
-/// @param settings Merged logging settings supplying the level, worker spec,
-///        poll interval, size limit (only when `max_file_size_set`) and
-///        anti-spam policy.
+/// @param settings Merged logging settings supplying the level, poll interval,
+///        size limit (only when `max_file_size_set`) and anti-spam policy.
 /// @param level Effective execution_manager level.
-/// @param logger_thread Logger worker placement; empty fields mean no request.
+/// @param background_cpus Shared suite background core pool.
 /// @param execution_manager_name Application name recorded in every line.
 /// @return Success, or `SystemError` when neither location can be opened
 ///         (logging stays inactive and diagnostics continue on stderr).
@@ -114,12 +112,12 @@ void warn_logging_settings_diagnostics(const logging::Settings& settings,
 /// @note Spec `exec/logging`, requirement "Logging is best-effort".
 [[nodiscard]] core::Status
 init_execution_manager_logging(std::string_view primary_dir, const logging::Settings& settings,
-                               core::LogLevel level, const core::ThreadSpec& logger_thread = {},
+                               core::LogLevel level, const core::CpuSet& background_cpus = {},
                                std::string_view execution_manager_name = {}) noexcept;
 
 /// @brief Flush and destroy the logger so no worker thread survives a fork.
 ///
-/// The stored directory, settings, level, and thread spec are retained for
+/// The stored directory, settings, level, and background pool are retained for
 /// `resume_execution_manager_logging`.
 ///
 /// @note Spec `exec/logging`, requirement "Logger lifecycle is fork-safe".

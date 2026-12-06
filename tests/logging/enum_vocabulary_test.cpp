@@ -100,13 +100,9 @@ void test_config_strings() {
         .initial_level = LogLevel::Debug,
         .throttle = throttle,
         .rotation = rotation,
-        .worker_thread = core::ThreadSpec{},
+        .background_cpus = core::CpuSet::from_core_mask(1ULL << 6U),
         .max_file_size_bytes = 8192ULL,
     };
-    NX_CHECK(cfg.worker_thread.set_name("file-worker").has_value());
-    cfg.worker_thread.set_cpus(core::CpuSet::from_core_mask(1ULL << 6U));
-    NX_CHECK(cfg.worker_thread.set_scheduler(core::SchedulingPolicy::RR, 40).has_value());
-    cfg.worker_thread.set_apply_mode(core::ThreadApplyMode::Required);
     s = cfg.to_string();
     NX_CHECK(s.find("ХилСимулятор") != std::string::npos);
     NX_CHECK(s.find("/var/log/nexigen") != std::string::npos);
@@ -115,9 +111,7 @@ void test_config_strings() {
     NX_CHECK(s.find("max_records_per_window=1000") != std::string::npos);
     NX_CHECK(s.find("max_file_size_bytes=8192") != std::string::npos);
     NX_CHECK(s.find("custom_ns=42") != std::string::npos);
-    NX_CHECK(s.find("worker_thread=") != std::string::npos);
-    NX_CHECK(s.find("file-worker") != std::string::npos);
-    NX_CHECK(s.find("policy=rr") != std::string::npos);
+    NX_CHECK(s.find("background_cpus=6") != std::string::npos);
     NX_CHECK(to_string(cfg) == s);
     NX_CHECK(std::format("{}", cfg) == s);
     FileLoggerConfig cfg_back{};
@@ -125,7 +119,7 @@ void test_config_strings() {
     NX_CHECK(cfg_back.app_name == cfg.app_name);
     NX_CHECK(cfg_back.base_dir == cfg.base_dir);
     NX_CHECK(cfg_back.file_name == cfg.file_name);
-    NX_CHECK(cfg_back.worker_thread == cfg.worker_thread);
+    NX_CHECK(cfg_back.background_cpus == cfg.background_cpus);
     NX_CHECK(cfg_back.rotation.custom_ns == cfg.rotation.custom_ns);
     NX_CHECK(cfg_back.throttle.max_records_per_window == cfg.throttle.max_records_per_window);
 
@@ -146,17 +140,16 @@ void test_config_strings() {
     NX_CHECK(accumulated.total() == 22U);
 
     ConsoleLogger<>::Config console_cfg{.initial_level = LogLevel::Warning};
-    console_cfg.worker_thread.set_cpus(core::CpuSet::from_core_mask(1ULL << 6U));
-    NX_CHECK(console_cfg.worker_thread.set_name("console-worker").has_value());
+    console_cfg.background_cpus = core::CpuSet::from_core_mask(1ULL << 6U);
     s = console_cfg.to_string();
     NX_CHECK(s.find("warning") != std::string::npos);
-    NX_CHECK(s.find("console-worker") != std::string::npos);
+    NX_CHECK(s.find("background_cpus=6") != std::string::npos);
     NX_CHECK(to_string(console_cfg) == s); // ADL friend form
     NX_CHECK(std::format("{}", console_cfg) == s);
     ConsoleLogger<>::Config console_back{};
     from_json(nlohmann::json(console_cfg), console_back);
     NX_CHECK(console_back.initial_level == console_cfg.initial_level);
-    NX_CHECK(console_back.worker_thread == console_cfg.worker_thread);
+    NX_CHECK(console_back.background_cpus == console_cfg.background_cpus);
 
     std::printf("config_strings: throttle/rotation/filelogger/dropped/console-config "
                 "dumps render every field\n");

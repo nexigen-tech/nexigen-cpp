@@ -31,16 +31,17 @@ inline constexpr std::size_t max_tracers_limit = 64;
 /// @brief Configuration of `TracerProvider`.
 ///
 /// A plain value type consumed once when a provider is constructed: the
-/// background consumer's CPU-affinity/thread attributes, the effective tracer
-/// pool limit, the optional span-rate budget (two zeros = unlimited), and the
-/// idle-poll ceiling. Full serialization trio: member and free `to_string`,
-/// non-throwing JSON round-trip, and `std::formatter`.
+/// background consumer's app-level CPU pool (affinity only), the effective
+/// tracer pool limit, the optional span-rate budget (two zeros = unlimited),
+/// and the idle-poll ceiling. Full serialization trio: member and free
+/// `to_string`, non-throwing JSON round-trip, and `std::formatter`.
 ///
 /// @note Spec `tracing/tracer-provider`, requirements "CPU-pinned background
 ///       consumer", "Dynamic runtime control", and "Provider serialization
 ///       surfaces".
 struct TracerProviderConfig {
-    core::ThreadSpec worker_thread{};      ///< empty = inherited worker attributes.
+    /// Application background core pool; empty inherits the app placement.
+    core::CpuSet background_cpus{};
     std::uint32_t max_tracers{16};         ///< effective pool limit (≤ 64).
     std::uint64_t max_spans_per_window{0}; ///< 0 = no rate limiting.
     std::uint64_t window_ns{0};            ///< 0 = no rate limiting.
@@ -51,7 +52,7 @@ struct TracerProviderConfig {
 
     /// @brief Render the configuration as a cold-path diagnostic string.
     ///
-    /// @return Text naming the worker specification, tracer limit, rate budget,
+    /// @return Text naming the background CPU set, tracer limit, rate budget,
     ///         and poll interval.
     /// @note Spec `tracing/tracer-provider`, requirement "Provider serialization
     ///       surfaces"; project mandate 9 (`to_string`).

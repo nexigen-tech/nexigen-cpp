@@ -9,6 +9,7 @@
 
 #include <nexigen/app/telemetry_identity.hpp>
 #include <nexigen/core/result.hpp>
+#include <nexigen/core/thread_management.hpp>
 #include <nexigen/logging/console_logger.hpp>
 #include <nexigen/logging/settings.hpp>
 #include <nexigen/metrics/console_metric_sink.hpp>
@@ -38,6 +39,7 @@ struct ConsolePolicy {
     /// @param settings Logging settings applied through the uniform settings
     ///        overload. The identity parameter is intentionally unnamed: console
     ///        frames carry no run identity.
+    /// @param background_cpus Application background pool applied to the writer.
     /// @return Success, or `InvalidArgument` for excess capacities/configuration
     ///         before the worker starts, otherwise the initialization failure.
     ///
@@ -45,9 +47,10 @@ struct ConsolePolicy {
     ///       capacities".
     static core::Status emplace_logger(std::optional<Logger>& out,
                                        const logging::Settings& settings,
-                                       const TelemetryIdentity& /*identity*/) noexcept {
+                                       const TelemetryIdentity& /*identity*/,
+                                       const core::CpuSet& background_cpus = {}) noexcept {
         out.emplace();
-        return out->initialize(settings);
+        return out->initialize(settings, background_cpus);
     }
 
     /// @brief Construct the stateless console metric sink.

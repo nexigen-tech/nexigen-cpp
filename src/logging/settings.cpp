@@ -141,62 +141,6 @@ void sanitize_positive_u32_field(const nlohmann::json& document, core::SettingsS
     }
 }
 
-void sanitize_core_mask_field(const nlohmann::json& document, core::SettingsSource source,
-                              Settings& settings, nlohmann::json& clean) {
-    const char* key = "core_mask";
-    const auto it = document.find(key);
-    if (it == document.end()) {
-        return;
-    }
-    std::uint64_t value = 0;
-    if (unsigned_value(*it, value)) {
-        clean[key] = value;
-    } else {
-        add_diagnostic(settings, source, key, "expected a non-negative 64-bit mask");
-    }
-}
-
-void sanitize_flush_cpu_affinity_field(const nlohmann::json& document, core::SettingsSource source,
-                                       Settings& settings, nlohmann::json& clean) {
-    const char* key = "flush_cpu_affinity";
-    const auto it = document.find(key);
-    if (it == document.end()) {
-        return;
-    }
-    core::CpuSet cpus{};
-    if (core::parse_cpu_set_json(*it, cpus)) {
-        clean[key] = *it;
-    } else {
-        add_diagnostic(settings, source, key,
-                       "expected a unique array of CPU ids between 0 and 1023");
-    }
-}
-
-/// @brief Validate a canonical worker spec before touching the presence flags.
-///
-/// The spec is parsed into a local first; only a fully accepted object sets
-/// `worker_thread_set` (and `worker_cpus_set` when it names `cpus`). A malformed
-/// spec is diagnosed and leaves every flag and the merged worker unchanged.
-void sanitize_worker_thread_field(const nlohmann::json& document, core::SettingsSource source,
-                                  Settings& settings, nlohmann::json& clean) {
-    const char* key = "worker_thread";
-    const auto it = document.find(key);
-    if (it == document.end()) {
-        return;
-    }
-    core::ThreadSpec worker = settings.options.worker_thread;
-    if (core::parse_thread_spec_json(*it, worker)) {
-        clean[key] = *it;
-        settings.worker_thread_set = true;
-        if (it->contains("cpus")) {
-            settings.worker_cpus_set = true;
-        }
-    } else {
-        add_diagnostic(settings, source, key,
-                       "expected valid name/cpus/policy/priority/mode fields");
-    }
-}
-
 void sanitize_spam_protection_unsigned_field(const nlohmann::json& parent,
                                              core::SettingsSource source, const char* key,
                                              std::uint64_t max_value, nlohmann::json& spam,
@@ -296,9 +240,9 @@ void sanitize_document(const nlohmann::json& document, core::SettingsSource sour
                                 "expected a positive 32-bit integer", settings, clean);
     sanitize_positive_u32_field(document, source, "message_capacity", settings.message_capacity_set,
                                 "expected a positive 32-bit integer", settings, clean);
-    sanitize_core_mask_field(document, source, settings, clean);
-    sanitize_flush_cpu_affinity_field(document, source, settings, clean);
-    sanitize_worker_thread_field(document, source, settings, clean);
+    // Background placement is intentionally absent: `worker_thread`,
+    // `core_mask`, and `flush_cpu_affinity` are ignored. The app-level
+    // `background_cpus` pool is the only source.
     sanitize_unsigned_field(document, source, "worker_poll_interval_us",
                             "expected a 32-bit unsigned integer", settings, clean);
     sanitize_spam_protection_field(document, source, settings, clean);
@@ -311,48 +255,6 @@ void sanitize_document(const nlohmann::json& document, core::SettingsSource sour
     }
     out = static_cast<std::uint32_t>(wide);
     return true;
-}
-
-/// "0,2-3" -> CpuSet{0, 2, 3}. Rejects empty tokens, inverted ranges,
-/// duplicates, and ids above 1023.
-[[nodiscard]] bool parse_affinity(std::string_view text, core::CpuSet& out) noexcept {
-    out = core::CpuSet{};
-    std::size_t pos = 0;
-    while (pos <= text.size()) {
-        const std::size_t comma = text.find(',', pos);
-        const std::string_view token =
-            comma == std::string_view::npos ? text.substr(pos) : text.substr(pos, comma - pos);
-        if (token.empty()) {
-            return false;
-        }
-        const std::size_t dash = token.find('-');
-        std::uint64_t first = 0;
-        std::uint64_t last = 0;
-        if (dash == std::string_view::npos) {
-            if (!parse_u64(token, first)) {
-                return false;
-            }
-            last = first;
-        } else {
-            if (!parse_u64(token.substr(0, dash), first) ||
-                !parse_u64(token.substr(dash + 1), last) || first > last) {
-                return false;
-            }
-        }
-        if (last > core::CpuSet::max_cpu_id) {
-            return false;
-        }
-        for (std::uint64_t cpu = first; cpu <= last; ++cpu) {
-            if (!out.add(static_cast<std::int64_t>(cpu))) {
-                return false;
-            }
-        }
-        if (comma == std::string_view::npos) {
-            break;
-        }
-        pos = comma + 1;
-    }
-    return !out.empty();
 }
 
 void apply_log_level_env(std::string_view value, Settings& settings) noexcept {
@@ -397,19 +299,6 @@ void apply_u64_env(std::string_view value, const char* field, std::uint64_t& tar
     }
 }
 
-void apply_cpu_affinity_env(std::string_view value, Settings& settings) noexcept {
-    if (value.empty()) {
-        return;
-    }
-    core::CpuSet cpus{};
-    if (parse_affinity(value, cpus)) {
-        settings.options.worker_thread.set_cpus(cpus);
-    } else {
-        add_diagnostic(settings, core::SettingsSource::Environment, "flush_cpu_affinity",
-                       "expected a unique comma-separated list of ids/ranges between 0 and 1023");
-    }
-}
-
 /// @brief Validate one positive u32 environment override and track presence.
 ///
 /// The flag is set only for an accepted value; a malformed environment variable
@@ -450,7 +339,8 @@ void apply_environment(Settings& settings) noexcept {
     apply_log_dir_env(env_value("NEXIGEN_LOG_DIR"), settings);
     apply_u64_env(env_value("NEXIGEN_LOG_MAX_FILE_SIZE_BYTES"), "max_file_size_bytes",
                   settings.options.max_file_size_bytes, settings, &settings.max_file_size_set);
-    apply_cpu_affinity_env(env_value("NEXIGEN_LOG_CPU_AFFINITY"), settings);
+    // NEXIGEN_LOG_CPU_AFFINITY is deliberately ignored: background placement is
+    // app-level (`background_cpus`).
     apply_positive_u32_env(env_value("NEXIGEN_LOG_RING_CAPACITY"), "spsc_ring_buffer_capacity",
                            settings.ring_capacity_set, settings.options.spsc_ring_buffer_capacity,
                            settings);
@@ -471,8 +361,6 @@ std::string Settings::to_string() const {
         ", max_threads_set=" + std::string(max_threads_set ? "true" : "false") +
         ", message_capacity_set=" + std::string(message_capacity_set ? "true" : "false") +
         ", max_file_size_set=" + std::string(max_file_size_set ? "true" : "false") +
-        ", worker_thread_set=" + std::string(worker_thread_set ? "true" : "false") +
-        ", worker_cpus_set=" + std::string(worker_cpus_set ? "true" : "false") +
         ", options=" + options.to_string() + ", diagnostics=[";
     for (std::size_t i = 0; i < diagnostics.size(); ++i) {
         if (i != 0) {
@@ -498,8 +386,6 @@ void to_json(nlohmann::json& j, const Settings& settings) {
                        {"max_threads_set", settings.max_threads_set},
                        {"message_capacity_set", settings.message_capacity_set},
                        {"max_file_size_set", settings.max_file_size_set},
-                       {"worker_thread_set", settings.worker_thread_set},
-                       {"worker_cpus_set", settings.worker_cpus_set},
                        {"options", std::move(options)},
                        {"diagnostics", std::move(diagnostics)}};
 }

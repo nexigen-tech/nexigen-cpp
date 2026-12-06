@@ -8,12 +8,16 @@ Loads an explicitly supplied JSON settings file for the tracing provider, merges
 
 ### Requirement: Environment overrides are documented and typed
 
-The system SHALL support these overrides with strict parsing: `NEXIGEN_TRACING_CORE_MASK`, `NEXIGEN_TRACING_MAX_TRACERS`, `NEXIGEN_TRACING_MAX_SPANS_PER_WINDOW`, and `NEXIGEN_TRACING_WINDOW_NS`. Unset or empty variables SHALL leave the lower-priority value untouched; other fields are file-only.
+The system SHALL support these overrides with strict parsing:
+`NEXIGEN_TRACING_MAX_TRACERS`, `NEXIGEN_TRACING_MAX_SPANS_PER_WINDOW`, and
+`NEXIGEN_TRACING_WINDOW_NS`. Unset or empty variables SHALL leave the
+lower-priority value untouched; other fields are file-only.
 
 #### Scenario: Invalid override is a diagnostic
 
 - **WHEN** `NEXIGEN_TRACING_MAX_TRACERS=many`
-- **THEN** the loader records an environment diagnostic, keeps the previous value, and returns `InvalidArgument`
+- **THEN** the loader records an environment diagnostic, keeps the previous
+  value, and returns `InvalidArgument`
 
 ### Requirement: Invalid input degrades to best effort
 
@@ -112,16 +116,15 @@ Environment overrides remain a separate, documented layer.
 ### Requirement: Tracing provider fields map to the settings file
 
 `tracing::Settings` SHALL wrap `tracing::TracerProviderConfig` and read these JSON
-keys: `worker_thread`, `max_tracers`, `max_spans_per_window`, `window_ns`,
-`worker_poll_interval_us`, plus legacy `core_mask` as a compatibility input.
-Defaults SHALL equal the default-constructed `TracerProviderConfig`.
+keys: `max_tracers`, `max_spans_per_window`, `window_ns`,
+`worker_poll_interval_us`. Defaults SHALL equal the default-constructed
+`TracerProviderConfig`.
 
 #### Scenario: Tracing fields load from the settings file
 
-- **WHEN** the tracing settings file sets a complete worker thread spec, tracer
-  limit, and span budget
-- **THEN** the merged `tracing::Settings::options` carries those values and `loaded`
-  is true
+- **WHEN** the tracing settings file sets a tracer limit and span budget
+- **THEN** the merged `tracing::Settings::options` carries those values and
+  `loaded` is true
 
 #### Scenario: Rate budget defaults to unlimited
 
@@ -174,23 +177,3 @@ configuration SHALL be file-only.
 - **WHEN** the settings file sets only `sink.path`
 - **THEN** the merged span budget keeps its default and the path takes the file
   value
-
-### Requirement: Worker thread settings normalize legacy affinity
-
-The tracing loader SHALL read canonical `worker_thread` fields and normalize legacy
-`core_mask` and `NEXIGEN_TRACING_CORE_MASK` into worker CPUs. Canonical fields SHALL
-win within the settings file, defaults → file → environment precedence SHALL
-remain, and the canonical thread object SHALL be file-only. Explicitly empty
-canonical CPUs SHALL clear a file-provided pin.
-
-#### Scenario: Canonical worker fields win in one file
-
-- **WHEN** the settings file provides legacy affinity and a named RR worker on
-  CPU 65
-- **THEN** the merged options contain the name/policy/priority and CPU 65
-
-#### Scenario: Legacy environment override remains effective
-
-- **WHEN** no canonical file setting exists and `NEXIGEN_TRACING_CORE_MASK=5`
-- **THEN** the merged worker CPU set equals the CPUs represented by mask 5 and the
-  apply mode remains best effort

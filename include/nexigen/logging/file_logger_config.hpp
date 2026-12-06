@@ -48,8 +48,8 @@ struct FileLoggerConfig {
     SpamProtectionConfig spam_protection{};
     /// @brief Scheduled rotation policy; `None` keeps a single fixed directory.
     RotationConfig rotation{};
-    /// @brief Writer thread attributes; an empty CPU set inherits the creator's affinity.
-    core::ThreadSpec worker_thread{};
+    /// @brief Background core pool; an empty set inherits the creator's affinity.
+    core::CpuSet background_cpus{};
     /// @brief Size-based rotation threshold in bytes; `0` disables segment rotation.
     ///
     /// Defaults to the same 100 MiB ceiling as `LoggerOptions`; the
@@ -65,7 +65,7 @@ struct FileLoggerConfig {
     /// @brief Cold-path diagnostic rendering of every policy field, with sub-structs inlined.
     ///
     /// @return Text containing the app/base/file names, level, size limit, throttle, rotation,
-    ///         worker spec, and poll ceiling.
+    ///         background CPUs, and poll ceiling.
     /// @note Project mandate 9 (`to_string` on every public value type).
     [[nodiscard]] std::string to_string() const {
         std::string out = "FileLoggerConfig(app=";
@@ -77,7 +77,7 @@ struct FileLoggerConfig {
         out += ", throttle=" + throttle.to_string();
         out += ", spam_protection=" + spam_protection.to_string();
         out += ", rotation=" + rotation.to_string();
-        out += ", worker_thread=" + worker_thread.to_string();
+        out += ", background_cpus=" + background_cpus.to_string();
         out += ", worker_poll_interval_us=" + std::to_string(worker_poll_interval_us) + ")";
         return out;
     }
@@ -115,7 +115,7 @@ void from_json(const nlohmann::json& j, FileLoggerConfig& out) noexcept;
 
 /// @brief Map merged settings onto a file logger construction config.
 ///
-/// Copies the mapped level, worker spec, poll ceiling, size limit, throttle, and
+/// Copies the mapped level, poll ceiling, size limit, throttle, and
 /// rotation policy; the destination owns its strings.
 ///
 /// @param settings Merged settings produced by `load_logging_settings`.
@@ -128,4 +128,3 @@ void from_json(const nlohmann::json& j, FileLoggerConfig& out) noexcept;
 [[nodiscard]] core::Status apply_to(const Settings& settings, FileLoggerConfig& out) noexcept;
 
 } // namespace nexigen::logging
-

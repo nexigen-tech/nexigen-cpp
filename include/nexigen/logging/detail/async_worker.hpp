@@ -319,8 +319,8 @@ class AsyncWorker {
     /// @param flush_active Barrier-active flag, set on acceptance.
     /// @note Spec `logging/multi-producer`, requirement "Flush barrier targets
     ///       the accepted sequence".
-    void accept_pending_barrier(typename Producer::FlushTargets& targets,
-                                std::uint64_t& active_seq, bool& flush_active) noexcept {
+    void accept_pending_barrier(typename Producer::FlushTargets& targets, std::uint64_t& active_seq,
+                                bool& flush_active) noexcept {
         const std::uint64_t req = flush_.requested.load(std::memory_order_acquire);
         if (req > flush_.drained.load(std::memory_order_relaxed) &&
             (!flush_active || req > active_seq)) {
@@ -344,8 +344,7 @@ class AsyncWorker {
     ///       the accepted sequence".
     [[nodiscard]] bool publish_if_drained(Sink& sink,
                                           const typename Producer::FlushTargets& targets,
-                                          std::uint64_t active_seq,
-                                          bool& flush_active) noexcept {
+                                          std::uint64_t active_seq, bool& flush_active) noexcept {
         if (flush_active && producer_->drained_to(targets)) {
             publish_barrier(sink, active_seq);
             flush_active = false;
@@ -578,6 +577,42 @@ public:
         requires std::constructible_from<Sink, Args...>
     [[nodiscard]] core::Status start(Producer& producer, const core::ThreadSpec& thread_spec,
                                      Args&&... sink_args) noexcept {
+        return start_impl(producer, thread_spec, 0U, std::forward<Args>(sink_args)...);
+    }
+
+    /// @brief Start the worker with an explicit stack size.
+    ///
+    /// Used by sinks that cross into a foreign runtime at startup and need more
+    /// stack than the small background default. The size is fixed for the
+    /// worker's lifetime.
+    ///
+    /// @tparam Args Sink constructor argument types.
+    /// @param producer Producer owned by the logger; stable address.
+    /// @param thread_spec Attributes applied by the worker on its own thread.
+    /// @param stack_size Thread stack size in bytes; `0` selects the small
+    ///        background default.
+    /// @param sink_args Forwarded to the in-place `Sink` construction.
+    /// @return OK once the thread exists, otherwise the spec/start error.
+    template <class... Args>
+        requires std::constructible_from<Sink, Args...>
+    [[nodiscard]] core::Status
+    start_with_stack(Producer& producer, const core::ThreadSpec& thread_spec,
+                     std::size_t stack_size, Args&&... sink_args) noexcept {
+        return start_impl(producer, thread_spec, stack_size, std::forward<Args>(sink_args)...);
+    }
+
+    /// @brief Shared start body for the default and explicit-stack entrances.
+    ///
+    /// @tparam Args Sink constructor argument types.
+    /// @param producer Producer owned by the logger; stable address.
+    /// @param thread_spec Attributes applied by the worker.
+    /// @param stack_size Thread stack size in bytes; `0` selects the default.
+    /// @param sink_args Forwarded to the in-place `Sink` construction.
+    /// @return OK once the thread exists, otherwise the spec/start error.
+    template <class... Args>
+        requires std::constructible_from<Sink, Args...>
+    [[nodiscard]] core::Status start_impl(Producer& producer, const core::ThreadSpec& thread_spec,
+                                          std::size_t stack_size, Args&&... sink_args) noexcept {
         const core::Status valid = thread_spec.validate();
         if (!valid) {
             return valid;
@@ -589,7 +624,7 @@ public:
         }
         producer_ = &producer;
         sink_.emplace(std::forward<Args>(sink_args)...);
-        const core::Status started = worker_.start(thread_spec, Body{this});
+        const core::Status started = worker_.start(thread_spec, Body{this}, stack_size);
         if (!started) {
             sink_.reset(); // the worker never ran the start hook
             return started;

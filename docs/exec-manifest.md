@@ -35,6 +35,7 @@ struct SuiteManifest {
     std::string manifest_path{};                         // absolute manifest path
     core::ThreadSpec execution_manager_control_thread{}; // EM control-thread placement
     core::ThreadSpec execution_manager_logger_thread{};  // EM logger-thread placement
+    core::CpuSet background_cpu_affinity{};              // suite background core pool
     std::vector<ResourceGroupConfig> resource_groups{};  // named resource limits
     TrustedPlatformConfig trusted_platform{};            // executable-digest policy
     std::vector<SettingsDigest> settings_digests{};      // settings-file integrity
@@ -66,6 +67,7 @@ struct AppSpec {
     std::string function_group{};      // the Function Group it belongs to
     std::vector<StateDependentStartupConfig> startup_configs{}; // per-state launch config
     core::CpuSet cpus{};               // affinity request (empty = unrestricted)
+    core::CpuSet background_cpu_affinity{}; // per-app override of the suite pool
     std::uint64_t idle_timeout_s{0};   // stop sequence after this many seconds (0 = none)
     ImpactOnAppSuiteOperability impact{ImpactOnAppSuiteOperability::Degrade};
     ProcessType type{ProcessType::Daemon};
@@ -156,9 +158,56 @@ struct FunctionGroupPortMapping { // "function_group_port_mapping"
 };
 ```
 
+### Background core pool and CPU budget
+
+The suite declares one background core pool, and each application may override
+it:
+
+```json
+{
+  "background_cpu_affinity": [10],
+  "apps": [
+    {
+      "app": "collector",
+      "cpus": [8, 9, 10],
+      "background_cpu_affinity": [9],
+      "resource_group": "bounded"
+    }
+  ],
+  "resource_groups": [
+    {
+      "name": "bounded",
+      "cpus": [8, 9, 10],
+      "cpu_quota_us": 50000,
+      "cpu_period_us": 100000
+    }
+  ]
+}
+```
+
+The Execution Manager resolves the pool per application (the app override wins,
+otherwise the suite value), validates that every CPU is a member of that
+application's `cpus` (or the joined resource group's `cpus`), and writes the
+resolved set into the instance's `settings/application.json` as
+`background_cpus`. The child applies it to its logger writer, metrics harvester,
+tracing worker, and signal watcher; those threads stay on `SCHED_OTHER` and the
+application's own run thread is untouched.
+
+A background thread is a normal child thread, so it is charged to the same
+cgroup as the rest of the process. `cpu_quota_us` / `cpu_period_us` therefore
+cap the **sum** of the application's CPU time, background threads included.
+To verify a budget on a running suite, read the child's cgroup accounting:
+
+```bash
+cat /sys/fs/cgroup/<suite>/<app>/<instance>/cpu.stat   # usage_usec / throttled_usec
+cat /sys/fs/cgroup/<suite>/<app>/<instance>/cpu.max    # "<quota> <period>"
+```
+
+For a `background_cpu_affinity` that is not a subset of the application CPUs the
+manifest is rejected with `InvalidArgument` and nothing starts.
+
 ---
 
-## Validation, before anything runs
 
 `validate_suite_manifest` is pure — no I/O, no fork — and rejects, in order, a
 wrong version, missing required fields, an empty `apps` array, duplicate

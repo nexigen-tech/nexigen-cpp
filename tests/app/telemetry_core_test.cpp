@@ -3,6 +3,110 @@
 #include "app_test_support.hpp"
 
 #include <limits>
+#include <set>
+#include <algorithm>
+#include <filesystem>
+
+namespace {
+
+/// @brief Policy with a real file logger so the writer thread exists.
+struct BackgroundPoolPolicy {
+    using Logger = logging::FileLogger<128, 128, 32>;
+    using MetricsSink = metrics::NullMetricSink;
+    using TraceSink = tracing::NullTraceSink;
+
+    static core::Status emplace_logger(std::optional<Logger>& out,
+                                       const logging::Settings& settings,
+                                       const nexigen::app::TelemetryIdentity&,
+                                       const core::CpuSet& background_cpus = {}) noexcept {
+        logging::FileLoggerConfig config{};
+        if (const core::Status mapped = logging::apply_to(settings, config); !mapped) {
+            return mapped;
+        }
+        config.background_cpus = background_cpus;
+        config.rotation.kind = logging::RotationSchedule::None;
+        out.emplace();
+        return out->initialize(config);
+    }
+    static core::Status emplace_metrics_sink(std::optional<MetricsSink>& out,
+                                             const metrics::Settings&,
+                                             const nexigen::app::TelemetryIdentity&) noexcept {
+        out.emplace();
+        return {};
+    }
+    static core::Status emplace_trace_sink(std::optional<TraceSink>& out, const tracing::Settings&,
+                                           const nexigen::app::TelemetryIdentity&) noexcept {
+        out.emplace();
+        return {};
+    }
+};
+
+[[nodiscard]] std::vector<pid_t> task_ids() {
+    std::vector<pid_t> ids;
+    DIR* const directory = ::opendir("/proc/self/task");
+    if (directory == nullptr) {
+        return ids;
+    }
+    while (dirent* const entry = ::readdir(directory)) {
+        const long parsed = std::strtol(entry->d_name, nullptr, 10);
+        if (parsed > 0) {
+            ids.push_back(static_cast<pid_t>(parsed));
+        }
+    }
+    static_cast<void>(::closedir(directory));
+    return ids;
+}
+
+[[nodiscard]] bool task_affinity_equals(pid_t tid, const cpu_set_t& expected) noexcept {
+    cpu_set_t current;
+    CPU_ZERO(&current);
+    if (::sched_getaffinity(tid, sizeof(current), &current) != 0) {
+        return false;
+    }
+    return CPU_EQUAL(&current, &expected) != 0;
+}
+
+/// @brief Count newly created threads whose affinity equals `expected`.
+///
+/// Polls `/proc/self/task` for up to `timeout_ms` so a just-created worker has
+/// time to publish its affinity.
+[[nodiscard]] std::size_t count_fresh_tasks_with_affinity(const std::vector<pid_t>& before,
+                                                          const cpu_set_t& expected,
+                                                          int timeout_ms = 3000) {
+    std::size_t matched = 0;
+    for (int spins = 0; spins < timeout_ms; ++spins) {
+        const std::vector<pid_t> current = task_ids();
+        matched = 0;
+        for (const pid_t tid : current) {
+            if (std::find(before.begin(), before.end(), tid) == before.end() &&
+                task_affinity_equals(tid, expected)) {
+                ++matched;
+            }
+        }
+        if (matched >= 4U) {
+            break;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    return matched;
+}
+
+/// @brief Count newly created threads using a specific scheduler policy.
+///
+/// Runs after the affinity wait, so the four background workers already exist.
+[[nodiscard]] std::size_t count_fresh_tasks_with_scheduler(const std::vector<pid_t>& before,
+                                                           int policy) {
+    std::size_t matched = 0;
+    for (const pid_t tid : task_ids()) {
+        if (std::find(before.begin(), before.end(), tid) == before.end() &&
+            ::sched_getscheduler(tid) == policy) {
+            ++matched;
+        }
+    }
+    return matched;
+}
+
+} // namespace
 
 void test_infrastructure_lifecycle() {
     auto app = make_test_infra<TestPolicy>();
@@ -138,73 +242,25 @@ void test_infrastructure_required_thread_rollback() {
     }
     NX_CHECK(first_cpu >= 0);
 
-    auto settings_for = [&](int failed_worker) {
+    // Background placement is affinity-only and best-effort. A rejected
+    // affinity call on every background thread must not roll back a valid
+    // initialization, and shutdown stays idempotent.
+    auto infra = make_test_infra<RtPolicy>();
+    NX_CHECK(infra != nullptr);
+    if (infra) {
         app::Settings settings = test_settings();
         settings.app_name = "rt-test";
         settings.logging.options.log_root_directory = "/tmp/opencode/app-rt-logs";
-        auto configure = [&](core::ThreadSpec& spec) {
-            spec.set_cpus(core::CpuSet::from_core_mask(std::uint64_t{1} << first_cpu));
-            spec.set_apply_mode(core::ThreadApplyMode::Required);
-        };
-        // The chrono provider/worker now lives in nexigen-chronod, so the
-        // application only starts the logging, metrics and tracing workers.
-        if (failed_worker == 0) {
-            configure(settings.logging.options.worker_thread);
-            // The canonical worker rule only inherits a programmatic spec when
-            // the merged-settings presence flags say it was explicit (see
-            // logging/detail/logger_cold_path.hpp).
-            settings.logging.worker_thread_set = true;
-            settings.logging.worker_cpus_set = true;
-        } else if (failed_worker == 1) {
-            settings.metrics.options.collect_interval = std::chrono::nanoseconds{1'000'000};
-            configure(settings.metrics.options.worker_thread);
-        } else {
-            configure(settings.tracing.options.worker_thread);
-        }
-        return settings;
-    };
-
-    for (int failed_worker = 0; failed_worker < 3; ++failed_worker) {
-        auto infra = make_test_infra<RtPolicy>();
-        NX_CHECK(infra != nullptr);
-        if (!infra) {
-            continue;
-        }
-        app::Settings settings = settings_for(failed_worker);
+        settings.metrics.options.collect_interval = std::chrono::nanoseconds{1'000'000};
+        settings.background_cpus = core::CpuSet::from_core_mask(std::uint64_t{1} << first_cpu);
         auto fail_affinity = [](nexigen::core::fault_injection::FaultPoint point) noexcept {
             return point == nexigen::core::fault_injection::FaultPoint::Thread_set_affinity;
         };
         nexigen::core::fault_injection::set_fault_hook(fail_affinity);
-        const core::Status failed = infra->initialize(settings);
-        nexigen::core::fault_injection::set_fault_hook(nullptr);
-        NX_CHECK(!failed.has_value());
-        NX_CHECK(failed.error() == core::ErrorCode::SystemError);
-        NX_CHECK(infra->shutdown().has_value()); // rollback is idempotent
-
-        // Signal ownership and component state were released, so the same
-        // settings succeed once the injected error is removed.
         NX_CHECK(infra->initialize(settings).has_value());
+        nexigen::core::fault_injection::set_fault_hook(nullptr);
         NX_CHECK(infra->shutdown().has_value());
-    }
-
-    // Explicit best effort does not roll back partial startup.
-    {
-        auto infra = make_test_infra<RtPolicy>();
-        NX_CHECK(infra != nullptr);
-        if (infra) {
-            app::Settings settings = test_settings();
-            settings.app_name = "best-effort-test";
-            settings.logging.options.log_root_directory = "/tmp/opencode/app-rt-logs";
-            settings.logging.options.worker_thread.set_cpus(
-                core::CpuSet::from_core_mask(std::uint64_t{1} << first_cpu));
-            auto fail_affinity = [](nexigen::core::fault_injection::FaultPoint point) noexcept {
-                return point == nexigen::core::fault_injection::FaultPoint::Thread_set_affinity;
-            };
-            nexigen::core::fault_injection::set_fault_hook(fail_affinity);
-            NX_CHECK(infra->initialize(settings).has_value());
-            nexigen::core::fault_injection::set_fault_hook(nullptr);
-            NX_CHECK(infra->shutdown().has_value());
-        }
+        NX_CHECK(infra->shutdown().has_value()); // idempotent
     }
 #else
     std::printf("infrastructure_required_thread_rollback: fault injection disabled; skipped\n");
@@ -729,6 +785,78 @@ void test_infrastructure_logs_startup_failures() {
     NX_CHECK(chrono_index != std::string::npos);
     NX_CHECK(metrics_index != std::string::npos);
     NX_CHECK(chrono_index < metrics_index);
+}
+
+void test_infrastructure_background_pool() {
+    cpu_set_t allowed;
+    CPU_ZERO(&allowed);
+    NX_CHECK(::sched_getaffinity(0, sizeof(allowed), &allowed) == 0);
+    int first_cpu = -1;
+    for (int cpu = 0; cpu < CPU_SETSIZE && first_cpu < 0; ++cpu) {
+        if (CPU_ISSET(static_cast<std::size_t>(cpu), &allowed)) {
+            first_cpu = cpu;
+        }
+    }
+    NX_CHECK(first_cpu >= 0);
+    if (first_cpu < 0) {
+        return;
+    }
+
+    const std::string directory = unique_path("app-background-pool");
+    std::error_code error;
+    std::filesystem::create_directories(directory, error);
+    NX_CHECK(!error);
+
+    auto settings = test_settings();
+    settings.app_name = "background-pool";
+    settings.logging.options.log_root_directory = directory;
+    settings.metrics.options.collect_interval = std::chrono::nanoseconds{1'000'000};
+    settings.tracing.options.max_tracers = 4;
+    settings.background_cpus =
+        core::CpuSet::from_core_mask(std::uint64_t{1} << static_cast<std::uint32_t>(first_cpu));
+
+    auto infra = make_test_infra<BackgroundPoolPolicy>();
+    NX_CHECK(infra != nullptr);
+    if (!infra) {
+        std::filesystem::remove_all(directory, error);
+        return;
+    }
+
+    // Every background thread — logger writer, metrics harvester, tracing
+    // worker, and signal watcher — inherits the pool; the run thread does not.
+    const std::vector<pid_t> before = task_ids();
+    NX_CHECK(infra->initialize(settings).has_value());
+    cpu_set_t expected;
+    CPU_ZERO(&expected);
+    CPU_SET(static_cast<std::size_t>(first_cpu), &expected);
+    NX_CHECK(count_fresh_tasks_with_affinity(before, expected) >= 4U);
+    NX_CHECK(count_fresh_tasks_with_scheduler(before, SCHED_OTHER) >= 4U);
+    cpu_set_t run_thread_after;
+    CPU_ZERO(&run_thread_after);
+    NX_CHECK(::sched_getaffinity(0, sizeof(run_thread_after), &run_thread_after) == 0);
+    NX_CHECK(CPU_EQUAL(&allowed, &run_thread_after) != 0);
+    NX_CHECK(infra->shutdown().has_value());
+
+    // An empty pool requests no placement: every background thread keeps the
+    // process's inherited affinity. TelemetryCore is one-shot after shutdown,
+    // so a fresh instance hosts the second scenario.
+    settings.background_cpus = core::CpuSet{};
+    auto empty_infra = make_test_infra<BackgroundPoolPolicy>();
+    NX_CHECK(empty_infra != nullptr);
+    if (!empty_infra) {
+        std::filesystem::remove_all(directory, error);
+        return;
+    }
+    const std::vector<pid_t> before_empty = task_ids();
+    NX_CHECK(empty_infra->initialize(settings).has_value());
+    NX_CHECK(count_fresh_tasks_with_affinity(before_empty, allowed) >= 4U);
+    NX_CHECK(empty_infra->shutdown().has_value());
+
+    std::filesystem::remove_all(directory, error);
+}
+
+void suite_background_pool() {
+    run_suite("background_pool", test_infrastructure_background_pool);
 }
 
 void run_app_infrastructure_suites() {

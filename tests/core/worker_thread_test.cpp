@@ -12,6 +12,8 @@
 
 #include <nlohmann/json.hpp>
 
+#include <pthread.h>
+
 #include <nexigen/core/affinity.hpp>
 #include <nexigen/core/detail/fault_injection.hpp>
 #include <nexigen/core/thread_management.hpp>
@@ -112,6 +114,27 @@ struct CvBody {
         std::unique_lock<std::mutex> lock(state->mutex);
         state->condition.wait(lock, stop, [] { return false; });
         state->exited.store(true, std::memory_order_release);
+    }
+};
+
+/// Records the native stack size of the worker thread.
+struct StackBody {
+    std::atomic<std::size_t>* observed{nullptr};
+    std::atomic<bool>* ran{nullptr};
+
+    void run(std::stop_token) noexcept {
+        std::size_t size = 0U;
+        pthread_attr_t attributes;
+        if (::pthread_getattr_np(::pthread_self(), &attributes) == 0) {
+            static_cast<void>(::pthread_attr_getstacksize(&attributes, &size));
+            static_cast<void>(::pthread_attr_destroy(&attributes));
+        }
+        if (observed != nullptr) {
+            observed->store(size, std::memory_order_release);
+        }
+        if (ran != nullptr) {
+            ran->store(true, std::memory_order_release);
+        }
     }
 };
 
@@ -331,6 +354,37 @@ void test_stop_wakes_cv() {
     NX_CHECK(!worker.joinable());
 }
 
+void test_stack_size() {
+    using Worker = core::WorkerThread<StackBody>;
+    std::atomic<std::size_t> observed{0U};
+    std::atomic<bool> ran{false};
+    Worker worker{};
+    StackBody body{&observed, &ran};
+    NX_CHECK(worker.start(core::ThreadSpec{}, body).has_value());
+    NX_CHECK(wait_flag(ran));
+    worker.stop();
+    NX_CHECK(observed.load() == Worker::default_stack_size);
+
+    std::atomic<std::size_t> explicit_observed{0U};
+    std::atomic<bool> explicit_ran{false};
+    constexpr std::size_t explicit_size = 512U * 1024U;
+    Worker explicit_worker{};
+    StackBody explicit_body{&explicit_observed, &explicit_ran};
+    NX_CHECK(explicit_worker.start(core::ThreadSpec{}, explicit_body, explicit_size).has_value());
+    NX_CHECK(wait_flag(explicit_ran));
+    explicit_worker.stop();
+    NX_CHECK(explicit_observed.load() == explicit_size);
+
+    std::atomic<std::size_t> zero_observed{0U};
+    std::atomic<bool> zero_ran{false};
+    Worker zero_worker{};
+    StackBody zero_body{&zero_observed, &zero_ran};
+    NX_CHECK(zero_worker.start(core::ThreadSpec{}, zero_body, 0U).has_value());
+    NX_CHECK(wait_flag(zero_ran));
+    zero_worker.stop();
+    NX_CHECK(zero_observed.load() == Worker::default_stack_size);
+}
+
 void test_cpu_mask() {
     const std::uint64_t available = first_core_mask();
     if (available == 0U) {
@@ -431,6 +485,7 @@ void test_worker_thread() {
     test_required_failure();
     test_best_effort_partial();
     test_stop_wakes_cv();
+    test_stack_size();
     test_cpu_mask();
     test_diagnostics();
     test_probe_helper();

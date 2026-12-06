@@ -14,27 +14,29 @@
 
 #include <nexigen/app/app_settings.hpp>
 
+#include <nexigen/core/settings_io.hpp>
+
 namespace nexigen::app {
 
 std::string AppSettingsPaths::to_string() const {
     return "AppSettingsPaths(logging=" + logging.to_string() + ", metrics=" + metrics.to_string() +
            ", tracing=" + tracing.to_string() + ", chrono=" + chrono.to_string() +
-           ", supervision=" + supervision.to_string() + ")";
+           ", supervision=" + supervision.to_string() + ", application=" + application.to_string() +
+           ")";
 }
 
 std::string Settings::to_string() const {
     return "Settings(app_name=\"" + app_name + "\", app_id=\"" + app_id.to_string() +
-           "\", signal_thread=" + signal_thread.to_string() + ", logging=" + logging.to_string() +
-           ", metrics=" + metrics.to_string() + ", tracing=" + tracing.to_string() +
-           ", chrono=" + chrono.to_string() + ", supervision=" + supervision.to_string() + ")";
+           "\", background_cpus=" + background_cpus.to_string() +
+           ", logging=" + logging.to_string() + ", metrics=" + metrics.to_string() +
+           ", tracing=" + tracing.to_string() + ", chrono=" + chrono.to_string() +
+           ", supervision=" + supervision.to_string() + ")";
 }
 
 void to_json(nlohmann::json& j, const AppSettingsPaths& paths) {
-    j = nlohmann::json{{"logging", paths.logging},
-                       {"metrics", paths.metrics},
-                       {"tracing", paths.tracing},
-                       {"chrono", paths.chrono},
-                       {"supervision", paths.supervision}};
+    j = nlohmann::json{{"logging", paths.logging},         {"metrics", paths.metrics},
+                       {"tracing", paths.tracing},         {"chrono", paths.chrono},
+                       {"supervision", paths.supervision}, {"application", paths.application}};
 }
 
 void to_json(nlohmann::json& j, const Settings& settings) {
@@ -48,22 +50,25 @@ void to_json(nlohmann::json& j, const Settings& settings) {
     to_json(chrono_json, settings.chrono);
     nlohmann::json supervision_json;
     to_json(supervision_json, settings.supervision);
-    j = nlohmann::json{
-        {"app_name", settings.app_name},           {"app_id", settings.app_id},
-        {"signal_thread", settings.signal_thread}, {"logging", std::move(logging_json)},
-        {"metrics", std::move(metrics_json)},      {"tracing", std::move(tracing_json)},
-        {"chrono", std::move(chrono_json)},        {"supervision", std::move(supervision_json)}};
+    j = nlohmann::json{{"app_name", settings.app_name},
+                       {"app_id", settings.app_id},
+                       {"background_cpus", settings.background_cpus},
+                       {"logging", std::move(logging_json)},
+                       {"metrics", std::move(metrics_json)},
+                       {"tracing", std::move(tracing_json)},
+                       {"chrono", std::move(chrono_json)},
+                       {"supervision", std::move(supervision_json)}};
 }
 
 namespace {
 
-/// @brief Combine the five subsystem loader statuses into one aggregate.
+/// @brief Combine the six subsystem loader statuses into one aggregate.
 ///
 /// @param statuses One status per subsystem loader.
 /// @return `SystemError` when any loader could not read a supplied file,
 ///         otherwise `InvalidArgument` when any loader recorded a diagnostic,
 ///         otherwise OK.
-[[nodiscard]] core::Status aggregate_loader_status(const core::Status (&statuses)[5]) noexcept {
+[[nodiscard]] core::Status aggregate_loader_status(const core::Status (&statuses)[6]) noexcept {
     bool failed = false;
     bool system_error = false;
     for (const core::Status& status : statuses) {
@@ -83,14 +88,39 @@ namespace {
 
 } // namespace
 
+core::Status load_application_settings(const core::SettingsPath& path, Settings& out) noexcept {
+    std::string text;
+    switch (core::settings_io::read_text_file(path.file, text)) {
+        case core::settings_io::FileRead::Absent: return {};
+        case core::settings_io::FileRead::Failed:
+            return std::unexpected(core::ErrorCode::SystemError);
+        case core::settings_io::FileRead::Ok: break;
+    }
+    const nlohmann::json document = nlohmann::json::parse(text, nullptr, false);
+    if (document.is_discarded() || !document.is_object()) {
+        return std::unexpected(core::ErrorCode::InvalidArgument);
+    }
+    const auto it = document.find("background_cpus");
+    if (it == document.end()) {
+        out.background_cpus = core::CpuSet{};
+        return {};
+    }
+    core::CpuSet parsed = out.background_cpus;
+    if (!core::parse_cpu_set_json(*it, parsed)) {
+        return std::unexpected(core::ErrorCode::InvalidArgument);
+    }
+    out.background_cpus = parsed;
+    return {};
+}
+
 core::Status load_app_settings(const AppSettingsPaths& paths, Settings& out) noexcept {
     out = Settings{};
-    const core::Status statuses[5] = {
-        logging::load_logging_settings(paths.logging, out.logging),
-        metrics::load_metrics_settings(paths.metrics, out.metrics),
-        tracing::load_tracing_settings(paths.tracing, out.tracing),
-        chrono::load_chrono_settings(paths.chrono, out.chrono),
-        load_supervision_settings(paths.supervision, out.supervision)};
+    const core::Status statuses[6] = {logging::load_logging_settings(paths.logging, out.logging),
+                                      metrics::load_metrics_settings(paths.metrics, out.metrics),
+                                      tracing::load_tracing_settings(paths.tracing, out.tracing),
+                                      chrono::load_chrono_settings(paths.chrono, out.chrono),
+                                      load_supervision_settings(paths.supervision, out.supervision),
+                                      load_application_settings(paths.application, out)};
     return aggregate_loader_status(statuses);
 }
 

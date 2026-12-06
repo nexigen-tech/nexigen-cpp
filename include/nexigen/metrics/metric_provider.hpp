@@ -69,6 +69,13 @@ namespace nexigen::metrics {
 ///          outlive the provider.
 class MetricProvider {
 public:
+    /// @brief Harvester stack size: foreign sinks may cross into iceoryx2 FFI.
+    ///
+    /// The small 256 KiB background default is enough for the pure C++ loop but
+    /// not for a sink whose `start`/`on_event` enters the Rust runtime, so the
+    /// provider reserves 1 MiB per harvester thread.
+    static constexpr std::size_t worker_stack_size = 1U * 1024U * 1024U;
+
     /// @brief Bind a sink and start the provider.
     ///
     /// Wraps the typed sink in a `SinkBinding` of plain function pointers and
@@ -77,7 +84,7 @@ public:
     ///
     /// @tparam Sink Concrete sink type satisfying the `MetricSink` concept; its
     ///         `on_event` and `flush` must be callable without throwing.
-    /// @param config Provider configuration (capacities, interval, worker spec).
+    /// @param config Provider configuration (capacities, interval, background pool).
     /// @param sink Sink receiving batches; it MUST outlive the provider.
     /// @note Spec `metrics/metric-provider`, requirement "Background harvesting
     ///       and collection period".

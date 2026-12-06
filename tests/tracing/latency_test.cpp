@@ -52,7 +52,7 @@ void test_latency() {
     test_latency_setup(bench_core, lo, hi, pinned, original_set);
 
     tracing::TracerProviderConfig bench_config{};
-    bench_config.worker_thread.set_cpus(core::CpuSet::from_core_mask(bench_core));
+    bench_config.background_cpus = core::CpuSet::from_core_mask(bench_core);
     auto* bench = new (static_cast<void*>(bench_storage)) BenchProvider(bench_config, null_sink);
     NX_CHECK(bench->initialize().has_value());
     const auto bench_tracer = bench->get_tracer("latency");

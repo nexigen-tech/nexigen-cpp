@@ -204,21 +204,11 @@ void test_startup_diagnostics() {
     NX_CHECK(file_failed.find("skipped=0") != std::string::npos);
     NX_CHECK(file_failed.find("startup=base_dir") != std::string::npos);
 
-    // A valid console configuration initializes after a failed attempt and
-    // clears the previous diagnostic.
+    // A valid console configuration initializes and exposes no startup
+    // diagnostic. Background placement is app-level, so there is no console
+    // thread-spec rejection path left.
     ConsoleLogger<64, 128> console{};
     ConsoleLoggerConfig console_cfg{};
-    console_cfg.worker_thread.set_apply_mode(static_cast<ThreadApplyMode>(99)); // invalid mode
-    const core::Status bad_thread = console.initialize(console_cfg);
-    NX_CHECK(!bad_thread.has_value());
-    NX_CHECK(bad_thread.error() == ErrorCode::InvalidArgument);
-    NX_CHECK(console.startup_diagnostic() == "worker_thread");
-    NX_CHECK(!console.writer_started());
-    const std::string console_failed = console.to_string();
-    NX_CHECK(console_failed.find("skipped=0") != std::string::npos);
-    NX_CHECK(console_failed.find("startup=worker_thread") != std::string::npos);
-
-    console_cfg.worker_thread = core::ThreadSpec{};
     NX_CHECK(console.initialize(console_cfg).has_value());
     NX_CHECK(console.startup_diagnostic().empty());
     NX_CHECK(console.to_string().find("startup=") == std::string::npos);

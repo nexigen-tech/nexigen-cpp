@@ -70,7 +70,7 @@ struct CliLogTarget {
     logging::Settings settings{};
     core::LogLevel level{core::LogLevel::Info};
     core::ThreadSpec control_thread{};
-    core::ThreadSpec logger_thread{};
+    core::CpuSet background_cpus{};
 };
 
 [[nodiscard]] std::string working_directory() {
@@ -92,7 +92,7 @@ struct CliLogTarget {
     CliLogTarget target{};
     target.primary_dir = manifest.artifacts_path + "/" + manifest.suite_id;
     target.control_thread = manifest.execution_manager_control_thread;
-    target.logger_thread = manifest.execution_manager_logger_thread;
+    target.background_cpus = manifest.background_cpu_affinity;
     const core::Status loaded =
         exec::load_execution_manager_logging_settings(manifest.settings_path, target.settings);
     if (!loaded) {
@@ -114,7 +114,7 @@ struct CliLogTarget {
     exec::from_json(*document, metadata);
     target.primary_dir = metadata.artifacts_path + "/" + metadata.suite_id;
     target.control_thread = metadata.execution_manager_control_thread;
-    target.logger_thread = metadata.execution_manager_logger_thread;
+    target.background_cpus = metadata.background_cpu_affinity;
     const core::Status loaded =
         exec::load_execution_manager_logging_settings(metadata.settings_path, target.settings);
     if (!loaded) {
@@ -128,13 +128,10 @@ struct CliLogTarget {
 
 [[nodiscard]] core::Status activate_logging(const CliLogTarget& target) {
     const core::Status initialized = exec::init_execution_manager_logging(
-        target.primary_dir, target.settings, target.level, target.logger_thread);
+        target.primary_dir, target.settings, target.level, target.background_cpus);
     if (!initialized) {
         exec::warn_execution_manager(
             "event=logging_unavailable detail=execution_manager.jsonl not writable");
-        if (target.logger_thread.apply_mode() == core::ThreadApplyMode::Required) {
-            return initialized;
-        }
     }
     return {};
 }

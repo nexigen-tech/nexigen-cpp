@@ -14,6 +14,7 @@
 #include <nexigen/com/node.hpp>
 #include <nexigen/app/telemetry_identity.hpp>
 #include <nexigen/core/result.hpp>
+#include <nexigen/core/thread_management.hpp>
 #include <nexigen/logging/iceoryx2_logger.hpp>
 #include <nexigen/logging/settings.hpp>
 #include <nexigen/metrics/iceoryx2_metric_sink.hpp>
@@ -102,6 +103,7 @@ struct Iceoryx2Policy {
     /// @param out Optional storage filled on success.
     /// @param settings Logging settings supplying level, worker and poll cadence.
     /// @param identity Run identity whose `app_id` is written into every frame.
+    /// @param background_cpus Application background pool applied to the writer.
     /// @return `InvalidArgument` for excess capacities or a mapping failure
     ///         before any node is created, otherwise Success or the logger
     ///         initialization failure.
@@ -110,7 +112,8 @@ struct Iceoryx2Policy {
     ///       capacities".
     static core::Status emplace_logger(std::optional<Logger>& out,
                                        const logging::Settings& settings,
-                                       const TelemetryIdentity& identity) noexcept {
+                                       const TelemetryIdentity& identity,
+                                       const core::CpuSet& background_cpus = {}) noexcept {
         const core::Status capacity =
             logging::check_capacity<Logger::capacity(), Logger::max_threads(),
                                     Logger::message_capacity()>(settings);
@@ -119,6 +122,7 @@ struct Iceoryx2Policy {
         }
         logging::Iceoryx2LoggerConfig config{};
         config.app_id = effective_id(identity);
+        config.background_cpus = background_cpus;
         const core::Status applied = logging::apply_to(settings, config);
         if (!applied) {
             return applied;

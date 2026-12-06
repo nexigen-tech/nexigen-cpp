@@ -189,6 +189,31 @@ namespace nexigen::logging::detail {
                                               });
 }
 
+/// @brief Read an optional CPU set, rejecting a malformed array.
+///
+/// Uses `core::parse_cpu_set_json`'s all-or-nothing semantics.
+///
+/// @param document JSON object to probe; a non-object is treated as "absent".
+/// @param key Field name to look up.
+/// @param out Destination, assigned only when the field is present and valid.
+/// @return `true` when the key is absent or the array parses; `false` when the
+///         key is present and malformed.
+/// @note Spec `logging/config-json`, requirement "Logger configuration JSON
+///       rejects malformed documents".
+[[nodiscard]] inline bool read_optional_cpu_set(const nlohmann::json& document, const char* key,
+                                                core::CpuSet& out) noexcept {
+    const auto it = document.find(key);
+    if (it == document.end()) {
+        return true;
+    }
+    core::CpuSet parsed = out;
+    if (!core::parse_cpu_set_json(*it, parsed)) {
+        return false;
+    }
+    out = parsed;
+    return true;
+}
+
 /// @brief Read an optional 32-bit unsigned poll ceiling.
 ///
 /// Absent is valid; a wrong-typed or out-of-range value rejects the document.

@@ -128,6 +128,15 @@ cat > "${manifest}" <<EOF
   "log_level": "debug",
   "execution_manager_control_thread": { "cpus": [2], "name": "em-ctrl" },
   "execution_manager_logger_thread": { "cpus": [3], "name": "em-log" },
+  "background_cpu_affinity": [10],
+  "resource_groups": [
+    {
+      "name": "demo-budget",
+      "cpus": [8, 9, 10],
+      "cpu_quota_us": 50000,
+      "cpu_period_us": 100000
+    }
+  ],
   "function_groups": [
     { "name": "RootFG", "states": ["Off", "Startup", "Verify", "Run", "Shutdown", "Restart"], "initial_state": "Startup" },
     { "name": "demo", "states": ["Off", "Running"], "initial_state": "Running" }
@@ -146,7 +155,8 @@ cat > "${manifest}" <<EOF
           "env": {"NEXIGEN_RUN_FOREVER": "1"}
         }
       ],
-      "cpus": [8, 9],
+      "cpus": [8, 9, 10],
+      "resource_group": "demo-budget",
       "impact_on_app_suite_operability": "not_impact"
     },
     {
@@ -163,7 +173,8 @@ cat > "${manifest}" <<EOF
           "dependencies": [{ "process": "receiver", "state": "running" }]
         }
       ],
-      "cpus": [6, 7],
+      "cpus": [6, 7, 10],
+      "resource_group": "demo-budget",
       "impact_on_app_suite_operability": "not_impact"
     }
   ]

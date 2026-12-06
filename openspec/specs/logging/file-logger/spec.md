@@ -27,35 +27,6 @@ The writer MAY combine multiple complete newline-terminated lines into one write
 - **WHEN** several records are appended to one batch before a write
 - **THEN** every line remains a complete JSON object ending in a newline, and the batch contains no partial line
 
-### Requirement: Background writer CPU core affinity
-
-`FileLoggerConfig` SHALL carry a `ThreadSpec` for its background writer instead of a uint64 core mask. The writer SHALL apply that spec to itself before opening/starting the sink and before its drain loop, supporting CPUs above 63, naming, and Other/FIFO/RR scheduling. An empty CPU set SHALL preserve inherited affinity. Best-effort failures SHALL remain visible in the startup report without stopping the writer; a `Required` failure SHALL make `initialize()` fail before the drain loop starts and SHALL roll back the partially initialized worker.
-
-#### Scenario: Pinned writer reports the configured mask
-
-- **WHEN** a logger is configured with valid CPUs, a name, and scheduler attributes
-- **THEN** the writer applies them before its first file write and its startup report records the result
-
-#### Scenario: CPU above 63 is supported
-
-- **WHEN** the writer spec contains a permitted CPU above 63
-- **THEN** that CPU is applied without conversion to a uint64 mask
-
-#### Scenario: Best-effort failure remains non-fatal and visible
-
-- **WHEN** a requested affinity or RT scheduler operation is rejected under `BestEffort`
-- **THEN** `writer_start_code()`/the thread report exposes the failure and the writer continues draining with the successfully applied attributes
-
-#### Scenario: Required failure rolls back initialization
-
-- **WHEN** any requested attribute fails under `Required`
-- **THEN** `initialize()` returns `SystemError`, the worker is stopped and joined before its drain loop, the sink is not started, and destruction or reinitialization is safe
-
-#### Scenario: Unpinned configuration is valid
-
-- **WHEN** no CPU set is configured
-- **THEN** the logger starts with inherited affinity and no pinning call is required to succeed
-
 ### Requirement: Hot-path rate limiting
 
 `FileLogger` SHALL support a configurable rate limit (maximum accepted records per time window), enforced per producer shard from lock-free state and the monotonic clock in O(1). A call exceeding the limit SHALL be dropped immediately without blocking and SHALL increment that shard's rate-limited drop counter; ring-full drops SHALL keep their own buffer-full counter. The two drop causes SHALL be counted separately and exposed through `dropped()`.
@@ -293,17 +264,24 @@ status of their own barrier.
 
 ### Requirement: File logger vocabulary diagnostic strings
 
-`Throttle_config`, `Rotation_config`, `FileLogger_config`, and `Dropped_stats` SHALL each provide a cold-path `std::string to_string() const` (plus matching free `to_string(const T&)`) rendering every field (enabled flag, budgets and windows, schedule and custom period, app/base_dir/file_name/level/max_file_size_bytes/worker_thread/worker_poll_interval_us, per-cause drop totals) for configuration dumps and test evidence. `FileLoggerConfig` SHALL also provide non-throwing JSON round-trip and formatter coverage for its thread spec.
+`Throttle_config`, `Rotation_config`, `FileLogger_config`, and `Dropped_stats`
+SHALL each provide a cold-path `std::string to_string() const` (plus matching
+free `to_string(const T&)`) rendering every field (enabled flag, budgets and
+windows, schedule and custom period,
+app/base_dir/file_name/level/max_file_size_bytes/background_cpus/worker_poll_interval_us,
+per-cause drop totals) for configuration dumps and test evidence.
+`FileLoggerConfig` SHALL also provide non-throwing JSON round-trip and formatter
+coverage for its background CPU set.
 
 #### Scenario: Config dump is complete
 
 - **WHEN** `to_string()` is called on a populated `FileLogger_config`
-- **THEN** the returned string contains the app name, base directory, file name, level name, maximum file size, throttle window, rotation schedule name, worker thread spec, and worker poll interval
+- **THEN** the returned string contains the app name, base directory, file name, level name, maximum file size, throttle window, rotation schedule name, background CPU set, and worker poll interval
 
 #### Scenario: Config thread spec round-trips
 
-- **WHEN** a config whose worker uses a name, a CPU above 63, and RR priority is serialized and parsed under `JSON_NOEXCEPTION=1`
-- **THEN** every worker attribute is recovered and `std::format("{}", config)` equals `to_string()`
+- **WHEN** a config with a background CPU set is serialized and parsed under `JSON_NOEXCEPTION=1`
+- **THEN** the CPU set is recovered and `std::format("{}", config)` equals `to_string()`
 
 #### Scenario: Drop snapshot renders
 
@@ -397,23 +375,57 @@ SHALL remain the unlimited-size request.
 - **WHEN** `max_file_size_bytes` is explicitly set to `0`
 - **THEN** size-based segmentation stays disabled for that logger
 
-### Requirement: Legacy affinity does not implicitly pin the file writer
+### Requirement: File writer placement comes from the application pool
 
-The library `FileLogger` SHALL map its background writer's CPU affinity only
-from the canonical `worker_thread` spec. Legacy file-logger affinity inputs —
-the `core_mask` key, the `flush_cpu_affinity` key, and the
-`NEXIGEN_LOG_CPU_AFFINITY` environment variable — SHALL NOT implicitly pin the
-file writer.
+`FileLoggerConfig` SHALL carry a `core::CpuSet background_cpus`; the writer
+SHALL apply it to itself before opening the sink and before its drain loop.
+Placement SHALL be affinity-only: the writer keeps `SCHED_OTHER` and requests no
+name, policy, or priority. An empty set SHALL preserve inherited affinity. A
+rejected affinity call SHALL remain visible in the startup report without
+stopping the writer.
+
+#### Scenario: Pinned writer reports the configured mask
+
+- **WHEN** a logger is configured with a valid background CPU set
+- **THEN** the writer applies it before its first file write and its startup report records the result
+
+#### Scenario: CPU above 63 is supported
+
+- **WHEN** the background pool contains a permitted CPU above 63
+- **THEN** that CPU is applied without conversion to a uint64 mask
+
+#### Scenario: Best-effort failure remains non-fatal and visible
+
+- **WHEN** a requested affinity operation is rejected
+- **THEN** `writer_start_code()`/the thread report exposes the failure and the writer continues draining with inherited placement
+
+#### Scenario: No scheduler request is made
+
+- **WHEN** a non-empty background pool is applied
+- **THEN** the writer keeps the time-sharing scheduler and its inherited priority
+
+#### Scenario: Unpinned configuration is valid
+
+- **WHEN** no background CPU set is configured
+- **THEN** the logger starts with inherited affinity and no pinning call is required to succeed
+
+### Requirement: Logging files carry no background placement
+
+The removed `worker_thread` settings object and the legacy file-logger affinity
+inputs (`core_mask`, `flush_cpu_affinity`, `NEXIGEN_LOG_CPU_AFFINITY`) SHALL NOT
+pin the file writer.
 
 #### Scenario: Legacy affinity is ignored by the file writer
 
-- **WHEN** `NEXIGEN_LOG_CPU_AFFINITY=0,2` is set and no canonical `worker_thread`
-  is configured
-- **THEN** the library `FileLogger` writer starts with inherited placement and
-  issues no pinning request
+- **WHEN** `NEXIGEN_LOG_CPU_AFFINITY=0,2` is set
+- **THEN** the library `FileLogger` writer starts with inherited placement and issues no pinning request
 
-#### Scenario: Canonical worker spec still pins the file writer
+#### Scenario: Worker thread settings object is ignored
 
-- **WHEN** the settings carry a `worker_thread` object with an explicit `cpus`
-  list
+- **WHEN** a settings file still supplies a `worker_thread` object with CPUs
+- **THEN** the file writer keeps inherited placement and the object pins nothing
+
+#### Scenario: Background pool pins the file writer
+
+- **WHEN** the application supplies `background_cpus` with an explicit CPU list
 - **THEN** the library `FileLogger` writer applies that CPU set

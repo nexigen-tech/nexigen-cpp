@@ -22,6 +22,7 @@
 #include <nexigen/logging/settings.hpp>
 #include <nexigen/exec/instance_lifecycle.hpp>
 #include <nexigen/exec/execution_manager_logging.hpp>
+#include <nexigen/exec/suite_metadata.hpp>
 
 namespace core = nexigen::core;
 namespace logging = nexigen::logging;
@@ -198,7 +199,7 @@ void test_settings_loader() {
     NX_CHECK(exec::load_execution_manager_logging_settings(directory, settings).has_value());
     NX_CHECK(settings.loaded);
     NX_CHECK(settings.options.initial_log_level == core::LogLevel::Debug);
-    NX_CHECK(settings.options.worker_thread.cpus().count() == 1U);
+    NX_CHECK(settings.diagnostics.empty()); // legacy affinity ignored
     NX_CHECK(settings.options.max_file_size_bytes == 4096ULL);
 
     {
@@ -238,7 +239,7 @@ void test_environment_only_settings() {
     NX_CHECK(settings.options.initial_log_level == core::LogLevel::Debug);
     NX_CHECK(settings.options.max_file_size_bytes == 8192ULL);
     NX_CHECK(settings.max_file_size_set);
-    NX_CHECK(settings.options.worker_thread.cpus().contains(static_cast<std::uint32_t>(cpu)));
+    NX_CHECK(settings.diagnostics.empty()); // legacy affinity ignored
 
     level_env.clear();
     size_env.clear();
@@ -258,19 +259,15 @@ void test_config_mapper() {
     settings.options.initial_log_level = core::LogLevel::Warning;
     settings.options.max_file_size_bytes = 4096ULL;
     settings.options.worker_poll_interval_us = 2500U;
-    settings.options.worker_thread.set_cpus(
-        core::CpuSet::from_core_mask(1ULL << static_cast<std::uint32_t>(cpu)));
     settings.options.spam_protection.max_messages_per_sec_per_shard = 25U;
     settings.options.spam_protection.enable_repeat_suppression = true;
     settings.options.spam_protection.bypass_min_level = core::LogLevel::Error;
 
-    core::ThreadSpec resolved{};
-    resolved.set_cpus(core::CpuSet::from_core_mask(1ULL << static_cast<std::uint32_t>(cpu)));
-    NX_CHECK(resolved.set_name("em-logger").has_value());
+    const core::CpuSet pool = core::CpuSet::from_core_mask(1ULL << static_cast<std::uint32_t>(cpu));
 
     logging::FileLoggerConfig config{};
     NX_CHECK(exec::make_execution_manager_logger_config(settings, "/tmp/opencode/em-config",
-                                                        "suite-em", core::LogLevel::Debug, resolved,
+                                                        "suite-em", core::LogLevel::Debug, pool,
                                                         config)
                  .has_value());
     NX_CHECK(config.app_name == "suite-em");
@@ -278,8 +275,7 @@ void test_config_mapper() {
     NX_CHECK(config.file_name == "execution_manager.jsonl");
     NX_CHECK(config.rotation.kind == logging::RotationSchedule::None);
     NX_CHECK(config.initial_level == core::LogLevel::Debug);
-    NX_CHECK(config.worker_thread.name() == "em-logger");
-    NX_CHECK(config.worker_thread.cpus().count() == 1U);
+    NX_CHECK(config.background_cpus == pool);
     NX_CHECK(config.worker_poll_interval_us == 2500U);
     NX_CHECK(config.spam_protection.max_messages_per_sec_per_shard == 25U);
     NX_CHECK(config.spam_protection.enable_repeat_suppression);
@@ -291,7 +287,7 @@ void test_config_mapper() {
     logging::Settings absent = settings;
     absent.max_file_size_set = false;
     NX_CHECK(exec::make_execution_manager_logger_config(absent, "/tmp/opencode/em-config", "",
-                                                        core::LogLevel::Info, resolved, config)
+                                                        core::LogLevel::Info, pool, config)
                  .has_value());
     NX_CHECK(config.max_file_size_bytes == 0ULL);
     NX_CHECK(config.app_name == "nexigen-exec");
@@ -301,7 +297,7 @@ void test_config_mapper() {
     zero.max_file_size_set = true;
     zero.options.max_file_size_bytes = 0ULL;
     NX_CHECK(exec::make_execution_manager_logger_config(zero, "/tmp/opencode/em-config", "suite-em",
-                                                        core::LogLevel::Info, resolved, config)
+                                                        core::LogLevel::Info, pool, config)
                  .has_value());
     NX_CHECK(config.max_file_size_bytes == 0ULL);
 }
@@ -381,20 +377,41 @@ void test_affinity_and_logger_mask() {
 
     const std::string directory = unique_dir("mask");
     const logging::Settings settings{};
-    core::ThreadSpec logger_thread{};
-    logger_thread.set_cpus(core::CpuSet::from_core_mask(1ULL << core));
-    NX_CHECK(exec::init_execution_manager_logging(directory, settings, core::LogLevel::Info,
-                                                  logger_thread)
+    const core::CpuSet pool = core::CpuSet::from_core_mask(1ULL << core);
+    NX_CHECK(exec::init_execution_manager_logging(directory, settings, core::LogLevel::Info, pool)
                  .has_value());
     NX_CHECK(exec::execution_manager_logging_writer_mask() == (1ULL << core));
     exec::shutdown_execution_manager_logging();
+    remove_tree(directory);
+}
 
-    // A settings-only worker spec applies even when no file was loaded.
-    logging::Settings settings_only{};
-    settings_only.options.worker_thread.set_cpus(core::CpuSet::from_core_mask(1ULL << core));
-    NX_CHECK(exec::init_execution_manager_logging(directory, settings_only, core::LogLevel::Info)
+/// @brief Metadata records the pool, and that recorded pool places the logger.
+void test_suite_metadata_background_pool() {
+    const int cpu = first_allowed_cpu();
+    NX_CHECK(cpu >= 0);
+    if (cpu < 0) {
+        return;
+    }
+    exec::SuiteMetadata metadata{};
+    metadata.suite_id = "meta";
+    metadata.run_id = "run-meta";
+    metadata.run_dir = "/tmp/opencode";
+    metadata.artifacts_path = "/tmp/opencode";
+    metadata.background_cpu_affinity = core::CpuSet::from_core_mask(1ULL << cpu);
+
+    nlohmann::json document;
+    exec::to_json(document, metadata);
+    exec::SuiteMetadata parsed{};
+    exec::from_json(document, parsed);
+    NX_CHECK(parsed.background_cpu_affinity == metadata.background_cpu_affinity);
+
+    // `--suite-dir` feeds exactly this recorded set into the logger target.
+    const std::string directory = unique_dir("metadata-pool");
+    const logging::Settings settings{};
+    NX_CHECK(exec::init_execution_manager_logging(directory, settings, core::LogLevel::Info,
+                                                  parsed.background_cpu_affinity)
                  .has_value());
-    NX_CHECK(exec::execution_manager_logging_writer_mask() == (1ULL << core));
+    NX_CHECK(exec::execution_manager_logging_writer_mask() == (1ULL << cpu));
     exec::shutdown_execution_manager_logging();
     remove_tree(directory);
 }
@@ -440,24 +457,15 @@ void test_inactive_and_invalid_config() {
     const std::string directory = unique_dir("invalid_config");
     logging::Settings settings{};
     settings.loaded = true;
-    settings.options.worker_thread = core::ThreadSpec{};
-    NX_CHECK(exec::init_execution_manager_logging(directory, settings, core::LogLevel::Info)
-                 .has_value());
-    exec::shutdown_execution_manager_logging();
-
-    settings.options.worker_thread = core::ThreadSpec{};
     NX_CHECK(exec::init_execution_manager_logging(directory, settings, core::LogLevel::Info)
                  .has_value());
     exec::shutdown_execution_manager_logging();
 
     if (cpu >= 0) {
-        settings.options.worker_thread = core::ThreadSpec{};
-        NX_CHECK(exec::init_execution_manager_logging(directory, settings, core::LogLevel::Info)
-                     .has_value());
-        exec::shutdown_execution_manager_logging();
-        settings.options.worker_thread.set_cpus(core::CpuSet::from_core_mask(1ULL << cpu));
-        NX_CHECK(exec::init_execution_manager_logging(directory, settings, core::LogLevel::Info)
-                     .has_value());
+        const core::CpuSet pool = core::CpuSet::from_core_mask(1ULL << cpu);
+        NX_CHECK(
+            exec::init_execution_manager_logging(directory, settings, core::LogLevel::Info, pool)
+                .has_value());
         NX_CHECK(exec::execution_manager_logging_writer_mask() == (1ULL << cpu));
         exec::shutdown_execution_manager_logging();
     }
@@ -529,6 +537,7 @@ int main() {
     run_suite("diagnostic_warnings", test_settings_diagnostic_warnings);
     run_suite("fallback_directory", test_fallback_directory);
     run_suite("affinity_logger_mask", test_affinity_and_logger_mask);
+    run_suite("metadata_background_pool", test_suite_metadata_background_pool);
     run_suite("state_write_warning", test_state_write_warning);
     run_suite("inactive_invalid_config", test_inactive_and_invalid_config);
     run_suite("thread_spec_report", test_thread_spec_report_diagnostics);

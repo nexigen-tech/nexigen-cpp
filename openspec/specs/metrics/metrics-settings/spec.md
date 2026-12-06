@@ -9,37 +9,38 @@ Loads an explicitly supplied JSON settings file for the metrics provider, merges
 ### Requirement: Metrics settings map every provider field
 
 `metrics::Settings` SHALL wrap `metrics::MetricProviderConfig` and read these JSON
-keys: `collect_interval_ns`, `worker_thread`, `max_meters`, `max_counters`,
-`max_gauges`, `max_statistics`, `max_explicit_histograms`,
-`max_exponential_histograms`, plus legacy `core_mask` as a compatibility input.
+keys: `collect_interval_ns`, `max_meters`, `max_counters`, `max_gauges`,
+`max_statistics`, `max_explicit_histograms`, `max_exponential_histograms`.
 Defaults SHALL equal the default-constructed `MetricProviderConfig`.
 
 #### Scenario: Metrics fields load from the local file
 
-- **WHEN** the metrics settings file sets a collection interval, every capacity,
-  and a complete worker thread spec
+- **WHEN** the metrics settings file sets a collection interval and every
+  capacity
 - **THEN** the merged `metrics::Settings::options` carries those values and
   `loaded` is true
 
 #### Scenario: Defaults survive an absent file
 
 - **WHEN** no metrics file sets a field
-- **THEN** the corresponding `MetricProviderConfig` default is preserved, including
-  inherited best-effort worker attributes
+- **THEN** the corresponding `MetricProviderConfig` default is preserved
 
 ### Requirement: Environment overrides are documented and typed
 
-The system SHALL support these overrides with strict parsing: `NEXIGEN_METRICS_COLLECT_INTERVAL_NS` and `NEXIGEN_METRICS_CORE_MASK`. Unset or empty variables SHALL leave the lower-priority value untouched; other fields are file-only.
+The system SHALL support the `NEXIGEN_METRICS_COLLECT_INTERVAL_NS` override with
+strict parsing. Unset or empty variables SHALL leave the lower-priority value
+untouched; other fields are file-only.
 
 #### Scenario: Interval override parses nanoseconds
 
 - **WHEN** `NEXIGEN_METRICS_COLLECT_INTERVAL_NS=50000000`
-- **THEN** the merged metrics interval is 50 ms and `0` remains the documented "harvester disabled" value
+- **THEN** the merged metrics interval is 50 ms and `0` remains the documented
+  "harvester disabled" value
 
 #### Scenario: Invalid override is a diagnostic
 
-- **WHEN** `NEXIGEN_METRICS_CORE_MASK=many`
-- **THEN** the loader records an environment diagnostic, keeps the previous value, and returns `InvalidArgument`
+- **WHEN** `NEXIGEN_METRICS_CORE_MASK` is set in the environment
+- **THEN** the value is ignored and no worker affinity is applied from it
 
 ### Requirement: Invalid input degrades to best effort
 
@@ -172,28 +173,3 @@ configuration SHALL be file-only.
 - **WHEN** a metrics file sets `sink.path` and
   `NEXIGEN_METRICS_COLLECT_INTERVAL_NS` is also set
 - **THEN** the interval override applies to `options` and the sink path is unchanged
-
-### Requirement: Worker thread settings normalize legacy affinity
-
-The metrics loader SHALL read canonical `worker_thread` fields and normalize legacy
-`core_mask` and `NEXIGEN_METRICS_CORE_MASK` into worker CPUs. Canonical fields SHALL
-win within the settings file, defaults → file → environment precedence SHALL
-remain. The canonical thread object SHALL be file-only, and an explicitly empty
-canonical CPU array SHALL clear a file-provided pin.
-
-#### Scenario: Canonical worker fields win in one file
-
-- **WHEN** the settings file provides legacy affinity and a named FIFO worker on
-  CPU 70
-- **THEN** the merged options contain the name/policy/priority and CPU 70
-
-#### Scenario: Legacy environment override remains effective
-
-- **WHEN** no canonical file setting exists and `NEXIGEN_METRICS_CORE_MASK=5`
-- **THEN** the merged worker CPU set equals the CPUs represented by mask 5 and the
-  apply mode remains best effort
-
-#### Scenario: Empty canonical CPUs clear inherited affinity
-
-- **WHEN** the settings file explicitly sets `worker_thread.cpus` to `[]`
-- **THEN** the merged worker has no affinity request

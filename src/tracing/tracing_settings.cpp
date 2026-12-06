@@ -55,17 +55,7 @@ namespace {
 // One line per field (max_tracers keeps its bespoke 1..64 rule); the key
 // arrives from the table, shared meanings live in core::settings_io. Table
 // order = the exact sequence merge_tracing_document used to read fields.
-
-void read_core_mask(const char* key, const nlohmann::json& document, core::SettingsSource source,
-                    std::vector<core::SettingsDiagnostic>& diagnostics, Settings& out) {
-    io::read_core_mask_into(document, key, source, diagnostics, out.options.worker_thread);
-}
-
-void read_worker_thread(const char* key, const nlohmann::json& document,
-                        core::SettingsSource source,
-                        std::vector<core::SettingsDiagnostic>& diagnostics, Settings& out) {
-    io::read_worker_spec(document, key, source, diagnostics, out.options.worker_thread);
-}
+// Background placement is app-level and is not a tracing settings field.
 
 void read_max_tracers(const char* key, const nlohmann::json& document, core::SettingsSource source,
                       std::vector<core::SettingsDiagnostic>& diagnostics, Settings& out) {
@@ -123,9 +113,10 @@ void read_sink_window_ns(const char* key, const nlohmann::json& sink, core::Sett
 }
 
 constexpr io::ReadField<Settings> document_fields[] = {
-    {"core_mask", &read_core_mask},     {"worker_thread", &read_worker_thread},
-    {"max_tracers", &read_max_tracers}, {"max_spans_per_window", &read_max_spans_per_window},
-    {"window_ns", &read_window_ns},     {"worker_poll_interval_us", &read_poll_interval},
+    {"max_tracers", &read_max_tracers},
+    {"max_spans_per_window", &read_max_spans_per_window},
+    {"window_ns", &read_window_ns},
+    {"worker_poll_interval_us", &read_poll_interval},
 };
 
 constexpr io::SinkReadField<Settings> sink_fields[] = {
@@ -138,10 +129,6 @@ constexpr io::SinkReadField<Settings> sink_fields[] = {
 // --- write hooks: the to_json slots, same table pattern (design D4). -------
 void write_loaded(nlohmann::json& object, const char* key, const Settings& settings) {
     object[key] = settings.loaded;
-}
-
-void write_worker_thread(nlohmann::json& object, const char* key, const Settings& settings) {
-    object[key] = settings.options.worker_thread;
 }
 
 void write_max_tracers(nlohmann::json& object, const char* key, const Settings& settings) {
@@ -169,7 +156,6 @@ void write_sink(nlohmann::json& object, const char* key, const Settings& setting
 
 constexpr io::WriteField<Settings> json_fields[] = {
     {"loaded", &write_loaded},
-    {"worker_thread", &write_worker_thread},
     {"max_tracers", &write_max_tracers},
     {"max_spans_per_window", &write_max_spans},
     {"window_ns", &write_window_ns},
@@ -185,11 +171,6 @@ void merge_tracing_document(const nlohmann::json& document, core::SettingsSource
     }
     io::read_fields(document, source, document_fields, out);
     io::read_sink_fields(document, source, sink_fields, out);
-}
-
-void apply_env_mask(const char* env_name, const char* field,
-                    std::vector<core::SettingsDiagnostic>& diagnostics, Settings& out) {
-    io::read_env_core_mask(env_name, field, diagnostics, out.options.worker_thread);
 }
 
 void apply_env_max_tracers(const char* env_name, const char* field,
@@ -209,7 +190,6 @@ void apply_env_window_ns(const char* env_name, const char* field,
 }
 
 constexpr io::EnvField<Settings> env_fields[] = {
-    {"NEXIGEN_TRACING_CORE_MASK", "core_mask", &apply_env_mask},
     {"NEXIGEN_TRACING_MAX_TRACERS", "max_tracers", &apply_env_max_tracers},
     {"NEXIGEN_TRACING_MAX_SPANS_PER_WINDOW", "max_spans_per_window", &apply_env_max_spans},
     {"NEXIGEN_TRACING_WINDOW_NS", "window_ns", &apply_env_window_ns},

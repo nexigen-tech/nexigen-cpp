@@ -3,7 +3,7 @@
 // D1-D3).
 //
 // ConsoleLogger, FileLogger and Iceoryx2Logger each carried the same
-// settings→config prefix, the same canonical worker-thread rule, the same
+// settings→config prefix, the same background-pool rule, the same
 // throttle validation and the same capacity-check-plus-apply sequence. This
 // header holds those helpers once so a cross-cutting fix lands in one place.
 //
@@ -29,9 +29,8 @@ namespace nexigen::logging::detail {
 ///
 /// Writes `initial_log_level`, `worker_poll_interval_us` and `spam_protection`
 /// from the merged settings into the destination config's scalar fields. The
-/// canonical worker-thread rule is intentionally separate
-/// (`apply_canonical_worker_thread`) because `FileLoggerConfig` copies its
-/// `worker_thread` directly instead.
+/// background pool is applied by the application layer, not by a logger
+/// settings file, so no placement is copied here.
 ///
 /// @param settings Merged settings produced by `load_logging_settings`.
 /// @param level Destination initial threshold.
@@ -46,24 +45,19 @@ inline void apply_common_settings(const Settings& settings, core::LogLevel& leve
     spam_protection = settings.options.spam_protection;
 }
 
-/// @brief Apply the canonical worker-thread rule shared by console and iceoryx2.
+/// @brief Build the background-thread spec from the application-level pool.
 ///
-/// Inherits the merged `worker_thread` only when the settings carried an
-/// explicit canonical spec (`worker_thread_set`); without an explicit CPU set
-/// (`worker_cpus_set`) the inherited affinity is cleared so the OS places the
-/// worker thread. A missing spec leaves `worker_thread` untouched (its default).
+/// Background placement is affinity-only: the spec carries the CPU set and no
+/// scheduler policy, priority, or name, so the worker keeps `SCHED_OTHER` and
+/// the OS chooses the rest.
 ///
-/// @param settings Merged settings produced by `load_logging_settings`.
-/// @param worker_thread Destination worker thread spec.
-/// @note Cold path only. `FileLoggerConfig` does not use this rule.
-inline void apply_canonical_worker_thread(const Settings& settings,
-                                          core::ThreadSpec& worker_thread) noexcept {
-    if (settings.worker_thread_set) {
-        worker_thread = settings.options.worker_thread;
-        if (!settings.worker_cpus_set) {
-            worker_thread.set_cpus(core::CpuSet{});
-        }
-    }
+/// @param cpus Application background core pool; empty preserves inheritance.
+/// @return A `ThreadSpec` with only the CPU set requested.
+/// @note Cold path only.
+[[nodiscard]] inline core::ThreadSpec background_thread_spec(const core::CpuSet& cpus) noexcept {
+    core::ThreadSpec spec{};
+    spec.set_cpus(cpus);
+    return spec;
 }
 
 /// @brief Name the first invalid throttle field, or return an empty view.
@@ -77,8 +71,7 @@ inline void apply_canonical_worker_thread(const Settings& settings,
 ///         otherwise an empty view.
 /// @note Cold path only.
 [[nodiscard]] inline std::string_view throttle_error(const ThrottleConfig& cfg) noexcept {
-    if (cfg.enabled &&
-        (cfg.max_records_per_window == 0ULL || cfg.window_ns == 0ULL)) {
+    if (cfg.enabled && (cfg.max_records_per_window == 0ULL || cfg.window_ns == 0ULL)) {
         return "throttle";
     }
     return {};

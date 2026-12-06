@@ -464,6 +464,7 @@ AppSettingsPaths make_app_settings_paths(const CommandLineOptions& options) noex
     paths.tracing.file = join_path(options.settings_dir, "tracing.json");
     paths.chrono.file = join_path(options.settings_dir, "chrono.json");
     paths.supervision.file = join_path(options.settings_dir, "supervision.json");
+    paths.application.file = join_path(options.settings_dir, "application.json");
     return paths;
 }
 

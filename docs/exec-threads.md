@@ -149,18 +149,21 @@ The important distinction is *whose* attributes are being set.
 
 ### The EM's own threads
 
-The Execution Manager has two background threads, and their placement is declared
-in the manifest as full `ThreadSpec` objects:
+The Execution Manager has two background threads. The control thread keeps a
+full `ThreadSpec`; the logger thread follows the suite background pool, the same
+source every application uses:
 
 ```cpp
 // include/nexigen/exec/suite_manifest.hpp  (PhmManifest is analogous)
 core::ThreadSpec execution_manager_control_thread{}; // EM control-thread placement
-core::ThreadSpec execution_manager_logger_thread{};  // EM logger-thread placement
+core::CpuSet background_cpu_affinity{};              // EM logger + app background pool
 ```
 
-These go through `core::WorkerThread`, which calls `apply_thread_spec_self` on the
-worker before running its body — so the EM's control and logger threads get the
+The control thread goes through `core::WorkerThread`, which calls
+`apply_thread_spec_self` on the worker before running its body — so it gets the
 full policy + priority + affinity treatment (with rollback in `required` mode).
+`execution_manager_logger_thread` is retained for legacy manifests but no longer
+selects the logger worker placement.
 
 ### The child processes
 
@@ -192,6 +195,14 @@ if (!context.options->cpus.empty()) {
    `CAP_SYS_NICE` stays in the child's capability bounding set. By default the
    child drops `CAP_SYS_NICE`, so it cannot raise its own scheduler to a
    real-time policy; `allow_rt_priority: true` opts back in.
+
+4. **The background core pool** — `background_cpu_affinity` (per suite, with an
+   optional per-app override) is validated as a subset of the application's CPU
+   set and written to `settings/application.json` as `background_cpus`. The
+   application applies it to its logger writer, metrics harvester, tracing
+   worker, and signal watcher. The pool is affinity-only (`SCHED_OTHER`); it does
+   not touch the application's run thread. Because those threads live in the
+   same process and cgroup, `cpu_quota_us` still caps their combined CPU time.
 
 So the split is: the EM **threads** take a full `ThreadSpec` (policy, priority,
 affinity, name, mode); the **children** take affinity + cgroup + the RT

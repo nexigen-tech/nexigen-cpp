@@ -77,19 +77,6 @@ struct Settings {
     /// can keep its own unlimited default. A rejected value leaves the flag
     /// unchanged.
     bool max_file_size_set{false};
-    /// @brief Whether a canonical `worker_thread` spec was configured and
-    ///        parsed successfully.
-    ///
-    /// Console consumes canonical attributes but never inherits the legacy
-    /// file-only affinity list. A malformed spec leaves this flag unchanged
-    /// instead of applying a partial worker.
-    bool worker_thread_set{false};
-    /// @brief Whether canonical worker CPUs were configured explicitly and the
-    ///        whole worker spec parsed successfully.
-    ///
-    /// Distinguishes "no CPU constraint" from "canonical CPUs deliberately
-    /// cleared". A malformed spec leaves both worker flags unchanged.
-    bool worker_cpus_set{false};
     /// @brief Every non-fatal problem found while loading, in discovery order.
     std::vector<core::SettingsDiagnostic> diagnostics{};
 

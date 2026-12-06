@@ -1,11 +1,11 @@
-// nexigen::app — the five explicit settings locations (spec app/settings).
+// nexigen::app — the six explicit settings locations (spec app/settings).
 #pragma once
 #include <string>
 #include <nlohmann/json.hpp>
 #include <nexigen/core/settings_paths.hpp>
 namespace nexigen::app {
 
-/// @brief The five explicit settings locations of one settings load.
+/// @brief The six explicit settings locations of one settings load.
 ///
 /// Each member carries the single file consumed by one subsystem loader. An
 /// empty location disables the file source for that subsystem; the command-line
@@ -20,8 +20,10 @@ struct AppSettingsPaths {
     core::SettingsPath tracing{};     ///< Tracing settings file.
     core::SettingsPath chrono{};      ///< Chrono settings file.
     core::SettingsPath supervision{}; ///< Supervision override settings file.
+    /// Application-level settings file carrying `background_cpus`.
+    core::SettingsPath application{};
 
-    /// @brief Render the five locations as a cold-path diagnostic string.
+    /// @brief Render the six locations as a cold-path diagnostic string.
     ///
     /// @return Text naming every configured settings file.
     /// @note Spec `app/settings`, requirement "App settings are serializable";
@@ -69,5 +71,6 @@ inline void from_json(const nlohmann::json& j, AppSettingsPaths& paths) noexcept
     read("tracing", paths.tracing);
     read("chrono", paths.chrono);
     read("supervision", paths.supervision);
+    read("application", paths.application);
 }
 } // namespace nexigen::app

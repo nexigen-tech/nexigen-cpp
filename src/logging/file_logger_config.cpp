@@ -37,7 +37,7 @@ void to_json(nlohmann::json& j, const FileLoggerConfig& cfg) {
         {"file_name", cfg.file_name},
         {"initial_level", std::string(to_string(cfg.initial_level))},
         {"spam_protection", cfg.spam_protection},
-        {"worker_thread", cfg.worker_thread},
+        {"background_cpus", cfg.background_cpus},
         {"max_file_size_bytes", cfg.max_file_size_bytes},
         {"worker_poll_interval_us", cfg.worker_poll_interval_us},
     };
@@ -57,7 +57,7 @@ void from_json(const nlohmann::json& j, FileLoggerConfig& out) noexcept {
         !detail::read_optional_throttle(j, "throttle", parsed.throttle) ||
         !detail::read_optional_spam(j, "spam_protection", parsed.spam_protection) ||
         !detail::read_optional_rotation(j, "rotation", parsed.rotation) ||
-        !detail::read_optional_worker(j, "worker_thread", parsed.worker_thread) ||
+        !detail::read_optional_cpu_set(j, "background_cpus", parsed.background_cpus) ||
         !core::detail::read_optional_unsigned(j, "max_file_size_bytes",
                                               parsed.max_file_size_bytes) ||
         !detail::read_optional_poll(j, "worker_poll_interval_us", parsed.worker_poll_interval_us)) {
@@ -75,7 +75,6 @@ core::Status apply_to(const Settings& settings, FileLoggerConfig& out) noexcept 
 
     out.base_dir = options.log_root_directory;
     out.max_file_size_bytes = options.max_file_size_bytes;
-    detail::apply_canonical_worker_thread(settings, out.worker_thread);
     detail::apply_common_settings(settings, out.initial_level, out.worker_poll_interval_us,
                                   out.spam_protection);
     return {};
