@@ -1,9 +1,17 @@
 // nexigen::recorder — built-in schema descriptors.
 #include <nexigen/recorder/builtin_schemas.hpp>
 
+#include <array>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
+
+#include <nexigen/chrono/time_snapshot.hpp>
+#include <nexigen/logging/log_frame.hpp>
+#include <nexigen/recorder/schema_layout.hpp>
+#include <nexigen/recorder/wire_types.hpp>
+#include <nexigen/tracing/span_frame.hpp>
 
 #include "crc32c_fast.hpp"
 
@@ -24,22 +32,36 @@ namespace {
     return schema;
 }
 
+/// @brief Build a descriptor whose field list is generated from the type layout.
+[[nodiscard]] SchemaDeclare make_schema(std::uint32_t id, std::string name,
+                                        std::span<const schema::FieldDescriptor> fields) {
+    return make_schema(id, std::move(name), schema::fields_to_json(fields));
+}
+
 } // namespace
 
 std::vector<SchemaDeclare> builtin_schemas() {
     std::vector<SchemaDeclare> schemas;
-    schemas.push_back(make_schema(
-        1, "nexigen.log.LogFrame",
-        R"([{"name":"timestamp_ns","type":"u64","offset":0,"element_size":8,"count":1,"stride":8},)"
-        R"({"name":"app_id","type":"char[16]","offset":8,"element_size":1,"count":16,"stride":1},)"
-        R"({"name":"context_id","type":"u32","offset":24,"element_size":4,"count":1,"stride":4},)"
-        R"({"name":"thread_id","type":"u32","offset":28,"element_size":4,"count":1,"stride":4},)"
-        R"({"name":"pid","type":"u32","offset":32,"element_size":4,"count":1,"stride":4},)"
-        R"({"name":"dropped_counter","type":"u32","offset":36,"element_size":4,"count":1,"stride":4},)"
-        R"({"name":"payload_size","type":"u16","offset":40,"element_size":2,"count":1,"stride":2},)"
-        R"({"name":"format_version","type":"u16","offset":42,"element_size":2,"count":1,"stride":2},)"
-        R"({"name":"log_level","type":"u8","offset":44,"element_size":1,"count":1,"stride":1},)"
-        R"({"name":"payload","type":"u8[211]","offset":45,"element_size":1,"count":211,"stride":1}])"));
+
+    // LogFrame and SpanFrame are generated from their layout — compile-time
+    // `offsetof` needs only the headers, not linking. MetricFrame stays
+    // hand-written: its descriptor is a computed union flattening (renamed
+    // members, computed percentiles) that `offsetof` cannot express.
+    {
+        constexpr std::array<schema::FieldDescriptor, 10> log_fields{{
+            NEXIGEN_SCHEMA_FIELD(logging::LogFrame, timestamp_ns, "timestamp_ns", "u64"),
+            NEXIGEN_SCHEMA_FIELD(logging::LogFrame, app_id, "app_id", "char[16]"),
+            NEXIGEN_SCHEMA_FIELD(logging::LogFrame, context_id, "context_id", "u32"),
+            NEXIGEN_SCHEMA_FIELD(logging::LogFrame, thread_id, "thread_id", "u32"),
+            NEXIGEN_SCHEMA_FIELD(logging::LogFrame, pid, "pid", "u32"),
+            NEXIGEN_SCHEMA_FIELD(logging::LogFrame, dropped_counter, "dropped_counter", "u32"),
+            NEXIGEN_SCHEMA_FIELD(logging::LogFrame, payload_size, "payload_size", "u16"),
+            NEXIGEN_SCHEMA_FIELD(logging::LogFrame, version, "format_version", "u16"),
+            NEXIGEN_SCHEMA_FIELD(logging::LogFrame, log_level, "log_level", "u8"),
+            NEXIGEN_SCHEMA_FIELD(logging::LogFrame, payload, "payload", "u8[211]"),
+        }};
+        schemas.push_back(make_schema(1, "nexigen.log.LogFrame", log_fields));
+    }
     schemas.push_back(make_schema(
         2, "nexigen.metrics.MetricFrame",
         R"([{"name":"app_id","type":"char[16]","offset":0,"element_size":1,"count":16,"stride":1},)"
@@ -79,78 +101,102 @@ std::vector<SchemaDeclare> builtin_schemas() {
         R"({"name":"histogram_buckets_lower","type":"f64[256]","offset":392,"element_size":8,"count":256,"stride":8},)"
         R"({"name":"histogram_buckets_count","type":"u64[256]","offset":2440,"element_size":8,"count":256,"stride":8},)"
         R"({"name":"state_value","type":"char[64]","offset":296,"element_size":1,"count":64,"stride":1}])"));
-    schemas.push_back(make_schema(
-        3, "nexigen.tracing.SpanFrame",
-        R"([{"name":"trace_id","type":"u64","offset":0,"element_size":8,"count":1,"stride":8},)"
-        R"({"name":"span_id","type":"u64","offset":8,"element_size":8,"count":1,"stride":8},)"
-        R"({"name":"parent_span_id","type":"u64","offset":16,"element_size":8,"count":1,"stride":8},)"
-        R"({"name":"start_ns","type":"u64","offset":32,"element_size":8,"count":1,"stride":8},)"
-        R"({"name":"end_ns","type":"u64","offset":40,"element_size":8,"count":1,"stride":8},)"
-        R"({"name":"name","type":"char[48]","offset":72,"element_size":1,"count":48,"stride":1},)"
-        R"({"name":"app_id","type":"char[16]","offset":312,"element_size":1,"count":16,"stride":1}])"));
-    schemas.push_back(make_schema(
-        4, "nexigen.recorder.GapMarker",
-        R"([{"name":"first_lost_sequence","type":"u64","offset":0,"element_size":8,"count":1,"stride":8},)"
-        R"({"name":"lost_count","type":"u64","offset":8,"element_size":8,"count":1,"stride":8},)"
-        R"({"name":"reason","type":"u16","offset":16,"element_size":2,"count":1,"stride":2}])"));
-    schemas.push_back(make_schema(
-        5, "nexigen.recorder.TimeSync",
-        R"([{"name":"mono_ns","type":"u64","offset":0,"element_size":8,"count":1,"stride":8},)"
-        R"({"name":"utc_offset_ns","type":"i64","offset":8,"element_size":8,"count":1,"stride":8}])"));
-    schemas.push_back(make_schema(
-        6, "nexigen.recorder.VideoFrameRef",
-        R"([{"name":"vid_offset","type":"u64","offset":0,"element_size":8,"count":1,"stride":8},)"
-        R"({"name":"capture_mono_ns","type":"u64","offset":8,"element_size":8,"count":1,"stride":8},)"
-        R"({"name":"source_sequence","type":"u64","offset":16,"element_size":8,"count":1,"stride":8},)"
-        R"({"name":"config_epoch","type":"u64","offset":24,"element_size":8,"count":1,"stride":8},)"
-        R"({"name":"vid_size","type":"u32","offset":32,"element_size":4,"count":1,"stride":4},)"
-        R"({"name":"vid_crc32c","type":"u32","offset":36,"element_size":4,"count":1,"stride":4},)"
-        R"({"name":"width","type":"u32","offset":40,"element_size":4,"count":1,"stride":4},)"
-        R"({"name":"height","type":"u32","offset":44,"element_size":4,"count":1,"stride":4},)"
-        R"({"name":"codec","type":"u16","offset":48,"element_size":2,"count":1,"stride":2},)"
-        R"({"name":"bitstream","type":"u16","offset":50,"element_size":2,"count":1,"stride":2},)"
-        R"({"name":"vid_segment_seq","type":"u32","offset":52,"element_size":4,"count":1,"stride":4}])"));
-    schemas.push_back(make_schema(
-        7, "nexigen.recorder.VideoStreamConfig",
-        R"([{"name":"codec","type":"u16","offset":0,"element_size":2,"count":1,"stride":2},)"
-        R"({"name":"bitstream","type":"u16","offset":2,"element_size":2,"count":1,"stride":2},)"
-        R"({"name":"width","type":"u32","offset":4,"element_size":4,"count":1,"stride":4},)"
-        R"({"name":"height","type":"u32","offset":8,"element_size":4,"count":1,"stride":4},)"
-        R"({"name":"config_epoch","type":"u64","offset":24,"element_size":8,"count":1,"stride":8},)"
-        R"({"name":"extradata","type":"u8[1024]","offset":32,"element_size":1,"count":1024,"stride":1}])"));
-    schemas.push_back(make_schema(
-        8, "nexigen.recorder.TimeBase",
-        R"([{"name":"generation","type":"u64","offset":0,"element_size":8,"count":1,"stride":8},)"
-        R"({"name":"time_base_epoch","type":"u64","offset":8,"element_size":8,"count":1,"stride":8},)"
-        R"({"name":"boot_token","type":"u64","offset":16,"element_size":8,"count":1,"stride":8},)"
-        R"({"name":"layout","type":"u32","offset":24,"element_size":4,"count":1,"stride":4},)"
-        R"({"name":"status","type":"u8","offset":28,"element_size":1,"count":1,"stride":1},)"
-        R"({"name":"sync_mode","type":"u8","offset":29,"element_size":1,"count":1,"stride":1},)"
-        R"({"name":"gap","type":"u8","offset":30,"element_size":1,"count":1,"stride":1},)"
-        R"({"name":"service_flags","type":"u32","offset":32,"element_size":4,"count":1,"stride":4},)"
-        R"({"name":"tai_offset_ns","type":"i64","offset":40,"element_size":8,"count":1,"stride":8},)"
-        R"({"name":"utc_offset_ns","type":"i64","offset":48,"element_size":8,"count":1,"stride":8},)"
-        R"({"name":"utc_unc_ns","type":"u64","offset":56,"element_size":8,"count":1,"stride":8},)"
-        R"({"name":"domain_count","type":"u16","offset":64,"element_size":2,"count":1,"stride":2},)"
-        R"({"name":"boot_uuid","type":"char[37]","offset":68,"element_size":1,"count":37,"stride":1},)"
-        R"({"name":"rows","type":"u8[4096]","offset":128,"element_size":1,"count":4096,"stride":1}])"));
-    schemas.push_back(make_schema(
-        9, "nexigen.recorder.TimeSnapshot",
-        R"([{"name":"generation","type":"u64","offset":0,"element_size":8,"count":1,"stride":8},)"
-        R"({"name":"boot_token","type":"u64","offset":8,"element_size":8,"count":1,"stride":8},)"
-        R"({"name":"status","type":"u8","offset":16,"element_size":1,"count":1,"stride":1},)"
-        R"({"name":"sync_mode","type":"u8","offset":17,"element_size":1,"count":1,"stride":1},)"
-        R"({"name":"service_flags","type":"u32","offset":20,"element_size":4,"count":1,"stride":4},)"
-        R"({"name":"monotonic_raw_ns","type":"u64","offset":24,"element_size":8,"count":1,"stride":8},)"
-        R"({"name":"monotonic_ns","type":"u64","offset":32,"element_size":8,"count":1,"stride":8},)"
-        R"({"name":"tai_ns","type":"u64","offset":40,"element_size":8,"count":1,"stride":8},)"
-        R"({"name":"realtime_ns","type":"u64","offset":48,"element_size":8,"count":1,"stride":8},)"
-        R"({"name":"tai_offset_ns","type":"i64","offset":56,"element_size":8,"count":1,"stride":8},)"
-        R"({"name":"utc_offset_ns","type":"i64","offset":64,"element_size":8,"count":1,"stride":8},)"
-        R"({"name":"unc_ns","type":"u64","offset":72,"element_size":8,"count":1,"stride":8},)"
-        R"({"name":"domain_count","type":"u32","offset":80,"element_size":4,"count":1,"stride":4},)"
-        R"({"name":"domains","type":"u8[768]","offset":88,"element_size":1,"count":768,"stride":1},)"
-        R"({"name":"reserved2","type":"u8[40]","offset":856,"element_size":1,"count":40,"stride":1}])"));
+    {
+        constexpr std::array<schema::FieldDescriptor, 7> span_fields{{
+            NEXIGEN_SCHEMA_FIELD(tracing::SpanFrame, trace_id, "trace_id", "u64"),
+            NEXIGEN_SCHEMA_FIELD(tracing::SpanFrame, span_id, "span_id", "u64"),
+            NEXIGEN_SCHEMA_FIELD(tracing::SpanFrame, parent_span_id, "parent_span_id", "u64"),
+            NEXIGEN_SCHEMA_FIELD(tracing::SpanFrame, start_ns, "start_ns", "u64"),
+            NEXIGEN_SCHEMA_FIELD(tracing::SpanFrame, end_ns, "end_ns", "u64"),
+            NEXIGEN_SCHEMA_FIELD(tracing::SpanFrame, name, "name", "char[48]"),
+            NEXIGEN_SCHEMA_FIELD(tracing::SpanFrame, app_id, "app_id", "char[16]"),
+        }};
+        schemas.push_back(make_schema(3, "nexigen.tracing.SpanFrame", span_fields));
+    }
+
+    // Generated descriptors (offsets/sizes derived from the type layout).
+    {
+        constexpr std::array<schema::FieldDescriptor, 3> gap_fields{{
+            NEXIGEN_SCHEMA_FIELD(GapMarkerPayload, first_lost_sequence, "first_lost_sequence",
+                                 "u64"),
+            NEXIGEN_SCHEMA_FIELD(GapMarkerPayload, lost_count, "lost_count", "u64"),
+            NEXIGEN_SCHEMA_FIELD(GapMarkerPayload, reason, "reason", "u16"),
+        }};
+        schemas.push_back(make_schema(4, "nexigen.recorder.GapMarker", gap_fields));
+    }
+    {
+        constexpr std::array<schema::FieldDescriptor, 2> sync_fields{{
+            NEXIGEN_SCHEMA_FIELD(TimeSyncPayload, mono_ns, "mono_ns", "u64"),
+            NEXIGEN_SCHEMA_FIELD(TimeSyncPayload, utc_offset_ns, "utc_offset_ns", "i64"),
+        }};
+        schemas.push_back(make_schema(5, "nexigen.recorder.TimeSync", sync_fields));
+    }
+    {
+        constexpr std::array<schema::FieldDescriptor, 11> ref_fields{{
+            NEXIGEN_SCHEMA_FIELD(VideoFrameRef, vid_offset, "vid_offset", "u64"),
+            NEXIGEN_SCHEMA_FIELD(VideoFrameRef, capture_mono_ns, "capture_mono_ns", "u64"),
+            NEXIGEN_SCHEMA_FIELD(VideoFrameRef, source_sequence, "source_sequence", "u64"),
+            NEXIGEN_SCHEMA_FIELD(VideoFrameRef, config_epoch, "config_epoch", "u64"),
+            NEXIGEN_SCHEMA_FIELD(VideoFrameRef, vid_size, "vid_size", "u32"),
+            NEXIGEN_SCHEMA_FIELD(VideoFrameRef, vid_crc32c, "vid_crc32c", "u32"),
+            NEXIGEN_SCHEMA_FIELD(VideoFrameRef, width, "width", "u32"),
+            NEXIGEN_SCHEMA_FIELD(VideoFrameRef, height, "height", "u32"),
+            NEXIGEN_SCHEMA_FIELD(VideoFrameRef, codec, "codec", "u16"),
+            NEXIGEN_SCHEMA_FIELD(VideoFrameRef, bitstream, "bitstream", "u16"),
+            NEXIGEN_SCHEMA_FIELD(VideoFrameRef, vid_segment_seq, "vid_segment_seq", "u32"),
+        }};
+        schemas.push_back(make_schema(6, "nexigen.recorder.VideoFrameRef", ref_fields));
+    }
+    {
+        constexpr std::array<schema::FieldDescriptor, 6> vs_config_fields{{
+            NEXIGEN_SCHEMA_FIELD(VideoStreamConfig, codec, "codec", "u16"),
+            NEXIGEN_SCHEMA_FIELD(VideoStreamConfig, bitstream, "bitstream", "u16"),
+            NEXIGEN_SCHEMA_FIELD(VideoStreamConfig, width, "width", "u32"),
+            NEXIGEN_SCHEMA_FIELD(VideoStreamConfig, height, "height", "u32"),
+            NEXIGEN_SCHEMA_FIELD(VideoStreamConfig, config_epoch, "config_epoch", "u64"),
+            NEXIGEN_SCHEMA_FIELD(VideoStreamConfig, extradata, "extradata", "u8[1024]"),
+        }};
+        schemas.push_back(make_schema(7, "nexigen.recorder.VideoStreamConfig", vs_config_fields));
+    }
+    {
+        constexpr std::array<schema::FieldDescriptor, 14> time_base_fields{{
+            NEXIGEN_SCHEMA_FIELD(TimeBasePayload, generation, "generation", "u64"),
+            NEXIGEN_SCHEMA_FIELD(TimeBasePayload, time_base_epoch, "time_base_epoch", "u64"),
+            NEXIGEN_SCHEMA_FIELD(TimeBasePayload, boot_token, "boot_token", "u64"),
+            NEXIGEN_SCHEMA_FIELD(TimeBasePayload, layout, "layout", "u32"),
+            NEXIGEN_SCHEMA_FIELD(TimeBasePayload, status, "status", "u8"),
+            NEXIGEN_SCHEMA_FIELD(TimeBasePayload, sync_mode, "sync_mode", "u8"),
+            NEXIGEN_SCHEMA_FIELD(TimeBasePayload, gap, "gap", "u8"),
+            NEXIGEN_SCHEMA_FIELD(TimeBasePayload, service_flags, "service_flags", "u32"),
+            NEXIGEN_SCHEMA_FIELD(TimeBasePayload, tai_offset_ns, "tai_offset_ns", "i64"),
+            NEXIGEN_SCHEMA_FIELD(TimeBasePayload, utc_offset_ns, "utc_offset_ns", "i64"),
+            NEXIGEN_SCHEMA_FIELD(TimeBasePayload, utc_unc_ns, "utc_unc_ns", "u64"),
+            NEXIGEN_SCHEMA_FIELD(TimeBasePayload, domain_count, "domain_count", "u16"),
+            NEXIGEN_SCHEMA_FIELD(TimeBasePayload, boot_uuid, "boot_uuid", "char[37]"),
+            NEXIGEN_SCHEMA_BLOB(TimeBasePayload, rows, "rows", "u8[4096]"),
+        }};
+        schemas.push_back(make_schema(8, "nexigen.recorder.TimeBase", time_base_fields));
+    }
+    {
+        constexpr std::array<schema::FieldDescriptor, 15> snapshot_fields{{
+            NEXIGEN_SCHEMA_FIELD(chrono::TimeSnapshot, generation, "generation", "u64"),
+            NEXIGEN_SCHEMA_FIELD(chrono::TimeSnapshot, boot_token, "boot_token", "u64"),
+            NEXIGEN_SCHEMA_FIELD(chrono::TimeSnapshot, status, "status", "u8"),
+            NEXIGEN_SCHEMA_FIELD(chrono::TimeSnapshot, sync_mode, "sync_mode", "u8"),
+            NEXIGEN_SCHEMA_FIELD(chrono::TimeSnapshot, service_flags, "service_flags", "u32"),
+            NEXIGEN_SCHEMA_FIELD(chrono::TimeSnapshot, monotonic_raw_ns, "monotonic_raw_ns", "u64"),
+            NEXIGEN_SCHEMA_FIELD(chrono::TimeSnapshot, monotonic_ns, "monotonic_ns", "u64"),
+            NEXIGEN_SCHEMA_FIELD(chrono::TimeSnapshot, tai_ns, "tai_ns", "u64"),
+            NEXIGEN_SCHEMA_FIELD(chrono::TimeSnapshot, realtime_ns, "realtime_ns", "u64"),
+            NEXIGEN_SCHEMA_FIELD(chrono::TimeSnapshot, tai_offset_ns, "tai_offset_ns", "i64"),
+            NEXIGEN_SCHEMA_FIELD(chrono::TimeSnapshot, utc_offset_ns, "utc_offset_ns", "i64"),
+            NEXIGEN_SCHEMA_FIELD(chrono::TimeSnapshot, unc_ns, "unc_ns", "u64"),
+            NEXIGEN_SCHEMA_FIELD(chrono::TimeSnapshot, domain_count, "domain_count", "u32"),
+            NEXIGEN_SCHEMA_BLOB(chrono::TimeSnapshot, domains, "domains", "u8[768]"),
+            NEXIGEN_SCHEMA_FIELD(chrono::TimeSnapshot, reserved2, "reserved2", "u8[40]"),
+        }};
+        schemas.push_back(make_schema(9, "nexigen.recorder.TimeSnapshot", snapshot_fields));
+    }
     return schemas;
 }
 
