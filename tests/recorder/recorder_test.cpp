@@ -2255,6 +2255,7 @@ void test_time_base_history() {
     settings.boot_token = "0123456789abcdef";
     settings.boot_uuid = "01234567-89ab-cdef-0123-456789abcdef";
     settings.time_base_epoch = 42;
+    settings.run_id = "run-42";
     auto writer = nexigen::recorder::SessionWriter::create(settings);
     NX_CHECK(writer.has_value());
     if (writer.has_value()) {
@@ -2270,6 +2271,7 @@ void test_time_base_history() {
             NX_CHECK(manifest.boot_token == "0123456789abcdef");
             NX_CHECK(manifest.boot_uuid == "01234567-89ab-cdef-0123-456789abcdef");
             NX_CHECK(manifest.time_base_epoch == 42U);
+            NX_CHECK(manifest.run_id == "run-42");
             struct State {
                 bool base_found{false};
                 bool snapshot_found{false};

@@ -53,6 +53,7 @@
 #include <nexigen/com/service_name.hpp>
 #include <nexigen/com/subscriber.hpp>
 #include <nexigen/com/schema_descriptor.hpp>
+#include <nexigen/com/schema_publisher.hpp>
 #include <nexigen/com/transport_header.hpp>
 #include <nexigen/com/wait_set_attachment_id.hpp>
 #include <nexigen/com/wait_set_guard.hpp>
@@ -1539,6 +1540,46 @@ void test_schema_descriptor() {
     NX_CHECK(false); // descriptor never received
 }
 
+/// Schema re-announcement (change recorder-suite-scoped-capture): a late
+/// subscriber still learns the schema because the publisher re-announces it on
+/// an interval — no handshake.
+void test_schema_publisher() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    const auto name = com::ServiceName::create("Nexigen/Test/SchemaPublisher");
+    NX_CHECK(name.has_value());
+
+    auto publisher = com::Publisher<com::SchemaDescriptor>::create(*node, *name);
+    NX_CHECK(publisher.has_value());
+
+    com::SchemaDescriptor descriptor{};
+    const std::string type_name = "nexigen.hw.can.CanMessageBatch";
+    std::memcpy(descriptor.name, type_name.c_str(), type_name.size());
+    const std::string encoding = "jsonschema";
+    std::memcpy(descriptor.encoding, encoding.c_str(), encoding.size());
+
+    // Re-announce every 20 ms; the announcer owns its worker thread.
+    com::SchemaPublisher announcer(&*publisher, descriptor, std::chrono::milliseconds(20));
+
+    // A late subscriber connects after the announcer has already published.
+    std::this_thread::sleep_for(std::chrono::milliseconds(30));
+    auto subscriber = com::Subscriber<com::SchemaDescriptor>::create(*node, *name);
+    NX_CHECK(subscriber.has_value());
+
+    bool received = false;
+    for (int i = 0; i < 200 && !received; ++i) {
+        const auto got = subscriber->receive();
+        NX_CHECK(got.has_value());
+        if (got->has_value()) {
+            NX_CHECK((*got)->payload().name_view() == type_name);
+            received = true;
+        } else {
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+    }
+    NX_CHECK(received);
+}
+
 int main() {
     run_suite("error", test_error);
     run_suite("service_name", test_service_name);
@@ -1553,6 +1594,7 @@ int main() {
     run_suite("transport_header", test_transport_header);
     run_suite("raw_subscriber", test_raw_subscriber);
     run_suite("schema_descriptor", test_schema_descriptor);
+    run_suite("schema_publisher", test_schema_publisher);
     run_suite("event", test_event);
     run_suite("waitset", test_waitset);
     run_suite("field", test_field);

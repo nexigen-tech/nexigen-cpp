@@ -26,6 +26,7 @@
 #include <nexigen/com/event_header.hpp>
 #include <nexigen/com/node.hpp>
 #include <nexigen/com/raw_subscriber.hpp>
+#include <nexigen/com/schema_descriptor.hpp>
 #include <nexigen/com/service_name.hpp>
 #include <nexigen/com/subscriber.hpp>
 #include <nexigen/com/transport_header.hpp>
@@ -85,6 +86,7 @@ using Options = recorder::RecorderDaemonConfig;
 using LogSub = com::Subscriber<logging::LogFrame, com::TransportHeader>;
 using MetricSub = com::Subscriber<metrics::MetricFrame, com::TransportHeader>;
 using TraceSub = com::Subscriber<tracing::SpanFrame, com::TransportHeader>;
+using SchemaSub = com::Subscriber<com::SchemaDescriptor>;
 
 [[nodiscard]] bool take_value(int argc, char** argv, int& index, std::string& out) {
     if (index + 1 >= argc) {
@@ -278,6 +280,62 @@ public:
         return *channel;
     }
 
+    /// @brief Announce a producer-published payload schema and get its channel.
+    ///
+    /// Declares the descriptor as a schema and a per-type channel so later
+    /// events of that type are schema-decodable (no opaque envelope).
+    [[nodiscard]] std::uint32_t announce_event_schema(const com::SchemaDescriptor& descriptor) {
+        const std::string type(descriptor.name_view());
+        for (const auto& [name, channel] : announced_events_) {
+            if (name == type) {
+                return channel;
+            }
+        }
+        const std::uint32_t schema_id = 200U + static_cast<std::uint32_t>(announced_events_.size());
+        recorder::SchemaDeclare schema{};
+        schema.id = schema_id;
+        schema.name = type;
+        schema.encoding = std::string(descriptor.encoding_view());
+        schema.data.assign(descriptor.bytes().begin(), descriptor.bytes().end());
+        schema.data_crc32c = descriptor.data_crc32c;
+        if (!writer_.declare_schema(schema).has_value()) {
+            return 0U;
+        }
+        const auto channel = writer_.declare_channel("event." + sanitize_topic(type), schema_id,
+                                                     recorder::DatasetKind::Telemetry,
+                                                     std::string(descriptor.encoding_view()));
+        if (!channel.has_value()) {
+            return 0U;
+        }
+        announced_events_.emplace_back(type, *channel);
+        return *channel;
+    }
+
+    /// @brief Channel for a previously announced payload type, or 0.
+    [[nodiscard]] std::uint32_t event_channel_for(std::string_view type) const noexcept {
+        for (const auto& [name, channel] : announced_events_) {
+            if (name == type) {
+                return channel;
+            }
+        }
+        return 0U;
+    }
+
+    /// @brief Emit a one-time diagnostic when an event type has no announced
+    ///        schema (it is recorded under the generic envelope instead).
+    void warn_unannounced_event(std::string_view type) {
+        for (const auto& name : warned_types_) {
+            if (name == type) {
+                return;
+            }
+        }
+        warned_types_.emplace_back(type);
+        std::fprintf(stderr,
+                     "nexigen-recd: no announced schema for payload type '%.*s' — "
+                     "recorded under the generic event envelope\n",
+                     static_cast<int>(type.size()), type.data());
+    }
+
     [[nodiscard]] bool gap(std::uint32_t channel, std::uint64_t first, std::uint64_t count,
                            recorder::GapReason reason, std::uint64_t event_ns,
                            std::uint64_t sequence) {
@@ -310,6 +368,8 @@ private:
     std::vector<std::string> topics_{};
     std::vector<std::uint32_t> channels_{};
     std::vector<std::pair<std::size_t, std::uint32_t>> event_schemas_{};
+    std::vector<std::pair<std::string, std::uint32_t>> announced_events_{};
+    std::vector<std::string> warned_types_{};
 };
 
 void drain_logs(LogSub& sub, Recorder& rec) {
@@ -391,6 +451,20 @@ void drain_traces(TraceSub& sub, Recorder& rec) {
     }
 }
 
+/// @brief Drain producer-announced payload schemas into the session.
+///
+/// Each descriptor becomes a `SchemaDeclare` plus a per-type channel, so later
+/// events of that type are schema-decodable (no opaque envelope).
+void drain_schemas(SchemaSub& sub, Recorder& rec) {
+    while (true) {
+        const auto got = sub.receive();
+        if (!got.has_value() || !got->has_value()) {
+            return;
+        }
+        static_cast<void>(rec.announce_event_schema((*got)->payload()));
+    }
+}
+
 void drain_events(std::vector<com::RawSubscriber>& subs,
                   std::vector<recorder::EventGapTracker>& trackers, Recorder& rec) {
     for (std::size_t index = 0; index < subs.size(); ++index) {
@@ -415,8 +489,11 @@ void drain_events(std::vector<com::RawSubscriber>& subs,
             if (!app.empty()) {
                 suffix = sanitize_topic(app);
             }
-            const std::uint32_t channel =
-                rec.channel_for("event", suffix, rec.event_schema(sample.payload.size()));
+            std::uint32_t channel = rec.event_channel_for(sample.payload_type);
+            if (channel == 0U) {
+                rec.warn_unannounced_event(sample.payload_type);
+                channel = rec.channel_for("event", suffix, rec.event_schema(sample.payload.size()));
+            }
             if (const auto gap = trackers[index].observe(header.producer_epoch, header.sequence_id);
                 gap.has_value()) {
                 static_cast<void>(rec.gap(channel, gap->first_lost_sequence, gap->lost_count,
@@ -564,11 +641,13 @@ struct WakeupSources {
 }
 
 void drain_streams(const Options& options, LogSub& log_sub, MetricSub& metric_sub,
-                   TraceSub& trace_sub, std::vector<com::RawSubscriber>& event_subs,
+                   TraceSub& trace_sub, std::optional<SchemaSub>& schema_sub,
+                   std::vector<com::RawSubscriber>& event_subs,
                    std::vector<recorder::EventGapTracker>& event_trackers, Recorder& rec) {
     if (options.logs) drain_logs(log_sub, rec);
     if (options.metrics) drain_metrics(metric_sub, rec);
     if (options.traces) drain_traces(trace_sub, rec);
+    if (schema_sub.has_value()) drain_schemas(*schema_sub, rec);
     if (options.events) drain_events(event_subs, event_trackers, rec);
 }
 
@@ -578,6 +657,24 @@ void sync_if_due(Recorder& rec, std::chrono::steady_clock::time_point& last_sync
         static_cast<void>(rec.time_sync());
         last_sync = now;
     }
+}
+
+/// @brief Open the run's schema channel subscriber, or nullopt when unscoped.
+[[nodiscard]] std::optional<SchemaSub> open_schema_subscriber(const Options& options,
+                                                              com::Node& node) {
+    if (options.run_id.empty() || !options.events) {
+        return std::nullopt;
+    }
+    const auto name = com::ServiceName::create(scoped_service(options, "Schema", "").c_str());
+    if (!name) {
+        return std::nullopt;
+    }
+    auto sub = SchemaSub::create(node, *name);
+    if (!sub.has_value()) {
+        std::fprintf(stderr, "nexigen-recd: schema service not available\n");
+        return std::nullopt;
+    }
+    return std::optional<SchemaSub>(std::move(*sub));
 }
 
 int run(const Options& options) {
@@ -616,6 +713,7 @@ int run(const Options& options) {
     }
 
     std::vector<com::RawSubscriber> event_subs = open_event_subscribers(options);
+    std::optional<SchemaSub> schema_sub = open_schema_subscriber(options, *node);
     auto wakeups = open_wakeup_sources(options, *node);
     if (!wakeups.has_value()) {
         std::fprintf(stderr, "nexigen-recd: cannot open waitset attachments\n");
@@ -628,8 +726,8 @@ int run(const Options& options) {
     while (g_stop == 0) {
         const auto status = wakeups->waitset->wait_and_process([&](com::WaitSetAttachmentId) {
             wakeups->drain_notifications();
-            drain_streams(options, *log_sub, *metric_sub, *trace_sub, event_subs, event_trackers,
-                          rec);
+            drain_streams(options, *log_sub, *metric_sub, *trace_sub, schema_sub, event_subs,
+                          event_trackers, rec);
             sync_if_due(rec, last_sync);
             return com::CallbackProgression::Continue;
         });
@@ -639,7 +737,8 @@ int run(const Options& options) {
             break;
         }
     }
-    drain_streams(options, *log_sub, *metric_sub, *trace_sub, event_subs, event_trackers, rec);
+    drain_streams(options, *log_sub, *metric_sub, *trace_sub, schema_sub, event_subs,
+                  event_trackers, rec);
     static_cast<void>(rec.writer().close());
     return clean ? 0 : 1;
 }
