@@ -1197,6 +1197,19 @@ void test_cgroup_budgets() {
     short_period.resource_groups[0].cpu_period_us = 500U;
     NX_CHECK(!exec::validate_suite_manifest(short_period).has_value());
 
+    // A budgeted group name must fit the execution-time metric name; a
+    // non-budgeted group keeps the old unrestricted length.
+    exec::SuiteManifest long_name = two_app_manifest(root, artifacts);
+    exec::ResourceGroupConfig long_group{};
+    long_group.name = std::string(39U, 'a');
+    long_group.cpu_quota_us = 50000U;
+    long_name.resource_groups.push_back(long_group);
+    NX_CHECK(exec::validate_suite_manifest(long_name).has_value());
+    long_name.resource_groups[0].name = std::string(40U, 'a');
+    NX_CHECK(!exec::validate_suite_manifest(long_name).has_value());
+    long_name.resource_groups[0].cpu_quota_us = 0U;
+    NX_CHECK(exec::validate_suite_manifest(long_name).has_value());
+
     std::filesystem::remove_all(root, error);
     std::filesystem::remove_all(artifacts, error);
 }

@@ -1,0 +1,609 @@
+// nexigen::exec execution-time budget tests — cpu.stat parsing, throttled-state
+// tracking, the per-group meter, and the edge-triggered supervisor tick
+// (change execution-time-budgets; spec exec/execution-time-supervision).
+//
+// Cgroup verification uses a manifest-declared cgroup root instead of
+// /sys/fs/cgroup: the suite already treats that root as a plain filesystem path
+// (see test_cgroup_budgets in app_suite_test.cpp), which lets an unprivileged
+// test exercise cpu.max and cpu.stat without creating a real kernel cgroup.
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <format>
+#include <fstream>
+#include <iterator>
+#include <memory>
+#include <string>
+#include <string_view>
+#include <system_error>
+#include <utility>
+#include <vector>
+
+#include <errno.h>
+#include <signal.h>
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+#include <nexigen/core/result.hpp>
+#include <nexigen/exec/cgroup_budget.hpp>
+#include <nexigen/exec/detail/cpu_stat.hpp>
+#include <nexigen/exec/detail/execution_time_monitor.hpp>
+#include <nexigen/exec/detail/throttle_tracker.hpp>
+#include <nexigen/exec/execution_manager_logging.hpp>
+#include <nexigen/exec/execution_manager_metric_sink.hpp>
+#include <nexigen/exec/execution_manager_metrics.hpp>
+#include <nexigen/exec/suite_manifest.hpp>
+#include <nexigen/logging/settings.hpp>
+
+namespace core = nexigen::core;
+namespace exec = nexigen::exec;
+namespace detail = nexigen::exec::detail;
+namespace logging = nexigen::logging;
+namespace metrics = nexigen::metrics;
+
+namespace {
+
+int g_checks = 0;
+int g_failures = 0;
+
+#define NX_CHECK(...)                                                                              \
+    do {                                                                                           \
+        ++g_checks;                                                                                \
+        if (!(__VA_ARGS__)) {                                                                      \
+            ++g_failures;                                                                          \
+            std::fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #__VA_ARGS__);            \
+        }                                                                                          \
+    } while (false)
+
+void run_suite(const char* name, void (*body)()) {
+    const int before_checks = g_checks;
+    const int before_failures = g_failures;
+    body();
+    std::printf("[%-22s] %d checks, %d failed\n", name, g_checks - before_checks,
+                g_failures - before_failures);
+}
+
+std::string unique_dir(std::string_view tag) {
+    static int counter = 0;
+    ++counter;
+    return "/tmp/opencode/nexigen_exec_time_" + std::string(tag) + "_" +
+           std::to_string(static_cast<long long>(::getpid())) + "_" + std::to_string(counter);
+}
+
+void remove_tree(const std::string& path) {
+    std::error_code error;
+    static_cast<void>(std::filesystem::remove_all(path, error));
+}
+
+void write_text(const std::string& path, std::string_view text) {
+    std::ofstream output(path, std::ios::binary | std::ios::trunc);
+    output << text;
+}
+
+std::string read_text(const std::string& path) {
+    std::ifstream input(path, std::ios::binary);
+    if (!input.is_open()) {
+        return {};
+    }
+    return std::string(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>());
+}
+
+bool contains(std::string_view text, std::string_view needle) {
+    return text.find(needle) != std::string_view::npos;
+}
+
+int count_occurrences(std::string_view text, std::string_view needle) {
+    int count = 0;
+    for (std::size_t position = text.find(needle); position != std::string_view::npos;
+         position = text.find(needle, position + needle.size())) {
+        ++count;
+    }
+    return count;
+}
+
+exec::ResourceGroupConfig cpu_group(std::string name, std::uint64_t quota_us) {
+    exec::ResourceGroupConfig group{};
+    group.name = std::move(name);
+    group.cpu_quota_us = quota_us;
+    group.cpu_period_us = 100000U;
+    return group;
+}
+
+exec::SuiteManifest manifest_with(const std::string& cgroup_root) {
+    exec::SuiteManifest manifest{};
+    manifest.version = 1U;
+    manifest.suite_id = "timing";
+    manifest.cgroup_root = cgroup_root;
+    return manifest;
+}
+
+void write_stat(const std::string& cgroup_path, std::uint64_t nr_throttled,
+                std::uint64_t throttled_usec) {
+    std::error_code error;
+    std::filesystem::create_directories(cgroup_path, error);
+    write_text(cgroup_path + "/cpu.stat", "usage_usec 1000\n"
+                                          "user_usec 600\n"
+                                          "system_usec 400\n"
+                                          "nr_periods 20\n"
+                                          "nr_throttled " +
+                                              std::to_string(nr_throttled) + "\nthrottled_usec " +
+                                              std::to_string(throttled_usec) + "\n");
+}
+
+// --- 1.1: cpu.stat reader ---------------------------------------------------
+
+void test_cpu_stat_parsing() {
+    detail::CpuStat stat{};
+    NX_CHECK(detail::parse_cpu_stat("usage_usec 1000\n"
+                                    "nr_periods 3\n"
+                                    "nr_throttled 7\n"
+                                    "throttled_usec 1234\n",
+                                    stat)
+                 .has_value());
+    NX_CHECK(stat.nr_throttled == 7U);
+    NX_CHECK(stat.throttled_usec == 1234U);
+    NX_CHECK(contains(stat.to_string(), "nr_throttled=7"));
+    NX_CHECK(std::format("{}", stat) == stat.to_string());
+
+    // Missing keys and malformed values are rejected.
+    detail::CpuStat untouched{};
+    NX_CHECK(!detail::parse_cpu_stat("nr_throttled 1\n", untouched).has_value());
+    NX_CHECK(
+        !detail::parse_cpu_stat("nr_throttled 1\nthrottled_usec fast\n", untouched).has_value());
+    NX_CHECK(!detail::parse_cpu_stat("nr_throttled 1x\nthrottled_usec 2\n", untouched).has_value());
+    NX_CHECK(untouched.nr_throttled == 0U && untouched.throttled_usec == 0U);
+}
+
+void test_cpu_stat_file_and_zero_diff() {
+    const std::string root = unique_dir("stat");
+    const std::string cgroup = root + "/cg/nexigen/timing/budgeted";
+    write_stat(cgroup, 4U, 900U);
+
+    detail::CpuStat first{};
+    detail::CpuStat second{};
+    NX_CHECK(detail::read_cpu_stat(cgroup, first).has_value());
+    NX_CHECK(detail::read_cpu_stat(cgroup, second).has_value());
+    NX_CHECK(first.nr_throttled == 4U);
+    NX_CHECK(first.throttled_usec == 900U);
+    NX_CHECK(second.nr_throttled == first.nr_throttled);
+    NX_CHECK(second.throttled_usec == first.throttled_usec);
+
+    // A repeated read reports a zero diff through the tracker.
+    exec::SuiteManifest manifest = manifest_with(root + "/cg");
+    manifest.resource_groups.push_back(cpu_group("budgeted", 50000U));
+    detail::ThrottleTracker tracker = detail::ThrottleTracker::from_manifest(manifest);
+    NX_CHECK(!tracker.observe("budgeted", first).advanced);
+    const detail::ThrottleTracker::Delta repeated = tracker.observe("budgeted", second);
+    NX_CHECK(repeated.tracked);
+    NX_CHECK(!repeated.advanced);
+    NX_CHECK(repeated.advance_usec == 0U);
+
+    // A missing file is a status error, not an empty sample.
+    detail::CpuStat missing{};
+    NX_CHECK(!detail::read_cpu_stat(root + "/cg/absent", missing).has_value());
+    NX_CHECK(!detail::read_cpu_stat("", missing).has_value());
+
+    remove_tree(root);
+}
+
+// --- 1.2: throttled-state tracking ------------------------------------------
+
+void test_throttle_tracker() {
+    exec::SuiteManifest manifest = manifest_with("/sys/fs/cgroup");
+    manifest.resource_groups.push_back(cpu_group("budgeted", 50000U));
+    exec::ResourceGroupConfig memory_only{};
+    memory_only.name = "memory_only";
+    memory_only.memory_max_mb = 16U;
+    manifest.resource_groups.push_back(memory_only);
+
+    detail::ThrottleTracker tracker = detail::ThrottleTracker::from_manifest(manifest);
+    NX_CHECK(tracker.tracked_group_count() == 1U);
+    NX_CHECK(tracker.tracks("budgeted"));
+    NX_CHECK(!tracker.tracks("memory_only"));
+    NX_CHECK(!tracker.tracks("absent"));
+
+    // A non-budgeted group is skipped and never gains state.
+    const detail::ThrottleTracker::Delta skipped =
+        tracker.observe("memory_only", detail::CpuStat{5U, 1000U});
+    NX_CHECK(!skipped.tracked);
+    NX_CHECK(!skipped.advanced);
+    NX_CHECK(!tracker.tracks("memory_only"));
+
+    // First sample is a baseline, the next advance is the entering edge.
+    NX_CHECK(!tracker.observe("budgeted", detail::CpuStat{0U, 0U}).advanced);
+    const detail::ThrottleTracker::Delta entered =
+        tracker.observe("budgeted", detail::CpuStat{1U, 250U});
+    NX_CHECK(entered.advanced);
+    NX_CHECK(entered.entered);
+    NX_CHECK(!entered.recovered);
+    NX_CHECK(entered.advance_usec == 250U);
+    NX_CHECK(tracker.throttled("budgeted"));
+
+    // Sustained throttling: still advancing, but not a new edge.
+    const detail::ThrottleTracker::Delta sustained =
+        tracker.observe("budgeted", detail::CpuStat{2U, 400U});
+    NX_CHECK(sustained.advanced);
+    NX_CHECK(!sustained.entered);
+    NX_CHECK(sustained.advance_usec == 150U);
+
+    // Recovery clears the edge without reporting an advance.
+    const detail::ThrottleTracker::Delta recovered =
+        tracker.observe("budgeted", detail::CpuStat{2U, 400U});
+    NX_CHECK(!recovered.advanced);
+    NX_CHECK(recovered.recovered);
+    NX_CHECK(!tracker.throttled("budgeted"));
+
+    // A later advance logs again.
+    const detail::ThrottleTracker::Delta reentered =
+        tracker.observe("budgeted", detail::CpuStat{3U, 700U});
+    NX_CHECK(reentered.entered);
+    NX_CHECK(reentered.advance_usec == 300U);
+    NX_CHECK(contains(tracker.to_string(), "groups=1"));
+}
+
+// --- 2.1: execution-manager meter -------------------------------------------
+
+void test_metrics_surface() {
+    exec::ExecutionManagerMetrics metrics{4U};
+    NX_CHECK(!metrics.has_group("budgeted"));
+    NX_CHECK(metrics.throttled_usec("budgeted") == 0U);
+    NX_CHECK(exec::ExecutionManagerMetrics::metric_name("motion") ==
+             "exec.cpu.throttled_usec.motion");
+
+    NX_CHECK(metrics.register_group("budgeted").has_value());
+    NX_CHECK(metrics.has_group("budgeted"));
+    NX_CHECK(metrics.throttled_usec("budgeted") == 0U);
+
+    metrics.add_throttled_usec("budgeted", 300U);
+    metrics.add_throttled_usec("budgeted", 200U);
+    NX_CHECK(metrics.throttled_usec("budgeted") == 500U);
+    NX_CHECK(contains(metrics.to_string(), "budgeted=500"));
+    NX_CHECK(std::format("{}", metrics) == metrics.to_string());
+
+    // Unknown groups are ignored, duplicates and invalid names are rejected.
+    metrics.add_throttled_usec("absent", 100U);
+    NX_CHECK(metrics.throttled_usec("absent") == 0U);
+    const auto duplicate = metrics.register_group("budgeted");
+    NX_CHECK(!duplicate.has_value());
+    NX_CHECK(duplicate.error().code == core::ErrorCode::InvalidArgument);
+    NX_CHECK(duplicate.error().group == "budgeted");
+    NX_CHECK(!metrics.register_group("").has_value());
+    NX_CHECK(metrics.register_group(std::string(39U, 'a')).has_value());
+    NX_CHECK(!metrics.register_group(std::string(40U, 'a')).has_value());
+    NX_CHECK(!metrics.register_group(std::string(64U, 'a')).has_value());
+}
+
+// --- 2.1: transport sink publishing -----------------------------------------
+
+class RecordingMetricSink final : public exec::ExecutionManagerMetricSink {
+public:
+    [[nodiscard]] core::Status start() noexcept override {
+        ++starts;
+        started_ = true;
+        return {};
+    }
+
+    [[nodiscard]] core::Status
+    on_event(const metrics::MetricBatchSnapshot& batch) noexcept override {
+        ++batches;
+        last_records = batch.record_count;
+        if (batch.records != nullptr && batch.record_count > 0U) {
+            last_counter = batch.records[0].scalar.counter;
+        }
+        return {};
+    }
+
+    [[nodiscard]] core::Status flush() noexcept override { return {}; }
+
+    [[nodiscard]] bool active() const noexcept override { return started_; }
+
+    int starts{0};
+    int batches{0};
+    std::uint32_t last_records{0};
+    std::uint64_t last_counter{0};
+
+private:
+    bool started_{false};
+};
+
+RecordingMetricSink* g_recording_sink = nullptr;
+
+std::unique_ptr<exec::ExecutionManagerMetricSink> make_recording_sink(std::string_view /*run_id*/) {
+    auto sink = std::make_unique<RecordingMetricSink>();
+    g_recording_sink = sink.get();
+    return sink;
+}
+
+struct RecordingSinkGuard {
+    RecordingSinkGuard() { exec::set_execution_manager_metric_sink_factory(&make_recording_sink); }
+    ~RecordingSinkGuard() {
+        exec::set_execution_manager_metric_sink_factory(nullptr);
+        g_recording_sink = nullptr;
+    }
+    [[nodiscard]] RecordingMetricSink* sink() const noexcept { return g_recording_sink; }
+};
+
+void test_metric_sink_publish() {
+    RecordingSinkGuard guard;
+    exec::ExecutionManagerMetrics metrics{1U, "run-42"};
+    NX_CHECK(metrics.register_group("g").has_value());
+    metrics.add_throttled_usec("g", 700U);
+    // The sink stays unstarted until the registrar calls start(); publishing
+    // before that is a no-op.
+    NX_CHECK(contains(metrics.to_string(), "sink_active=false"));
+    NX_CHECK(metrics.publish().has_value());
+    NX_CHECK(guard.sink() != nullptr);
+    NX_CHECK(guard.sink()->batches == 0);
+    NX_CHECK(metrics.start().has_value());
+    NX_CHECK(guard.sink()->starts == 1);
+    NX_CHECK(contains(metrics.to_string(), "sink_active=true"));
+    NX_CHECK(metrics.publish().has_value());
+    NX_CHECK(guard.sink()->batches == 1);
+    NX_CHECK(guard.sink()->last_records == 1U);
+    NX_CHECK(guard.sink()->last_counter == 700U);
+}
+
+void test_monitor_publishes_on_tick() {
+    const std::string root = unique_dir("sink_tick");
+    const std::string cgroup_root = root + "/cg";
+    exec::SuiteManifest manifest = manifest_with(cgroup_root);
+    manifest.resource_groups.push_back(cpu_group("budgeted", 50000U));
+    const std::string cgroup_path =
+        exec::resource_group_cgroup_path(manifest, manifest.resource_groups[0]);
+    write_stat(cgroup_path, 0U, 0U);
+
+    RecordingSinkGuard guard;
+    detail::ExecutionTimeMonitor monitor{};
+    NX_CHECK(monitor.initialize(manifest).has_value());
+    NX_CHECK(guard.sink() != nullptr);
+    NX_CHECK(guard.sink()->starts == 1);
+    // Initialization primes the baseline and starts the transport without
+    // publishing a zero batch.
+    NX_CHECK(guard.sink()->batches == 0);
+
+    write_stat(cgroup_path, 1U, 500U);
+    monitor.sample();
+    NX_CHECK(monitor.throttled_usec("budgeted") == 500U);
+    NX_CHECK(guard.sink()->batches == 1);
+    NX_CHECK(guard.sink()->last_counter == 500U);
+
+    remove_tree(root);
+}
+
+void test_no_budgeted_groups_no_transport() {
+    RecordingSinkGuard guard;
+    exec::SuiteManifest manifest = manifest_with("/tmp/opencode/unused-cgroup");
+    detail::ExecutionTimeMonitor monitor{};
+    NX_CHECK(monitor.initialize(manifest).has_value());
+    NX_CHECK(guard.sink() != nullptr);
+    NX_CHECK(guard.sink()->starts == 0);
+    NX_CHECK(guard.sink()->batches == 0);
+}
+
+// --- 2.2 + 3.1: edge-triggered log while the counter grows ------------------
+
+void test_tick_detection_with_budgeted_suite() {
+    const std::string root = unique_dir("tick");
+    const std::string cgroup_root = root + "/cg";
+    const std::string log_dir = root + "/logs";
+    std::error_code error;
+    std::filesystem::create_directories(log_dir, error);
+
+    exec::SuiteManifest manifest = manifest_with(cgroup_root);
+    manifest.resource_groups.push_back(cpu_group("budgeted", 50000U));
+    exec::ResourceGroupConfig plain{};
+    plain.name = "plain";
+    manifest.resource_groups.push_back(plain);
+
+    // A real suite start prepares the same cgroup shape from cpu_quota_us.
+    NX_CHECK(exec::prepare_resource_groups(manifest).has_value());
+    const std::string cgroup_path =
+        exec::resource_group_cgroup_path(manifest, manifest.resource_groups[0]);
+    NX_CHECK(std::filesystem::exists(cgroup_path + "/cpu.max"));
+
+    // The non-budgeted group has a cpu.stat but must never be read or counted.
+    write_stat(exec::resource_group_cgroup_path(manifest, manifest.resource_groups[1]), 9U, 9000U);
+    // The budgeted cgroup starts at zero; initialization primes the baseline.
+    write_stat(cgroup_path, 0U, 0U);
+
+    logging::Settings settings{};
+    NX_CHECK(
+        exec::init_execution_manager_logging(log_dir, settings, core::LogLevel::Info).has_value());
+    NX_CHECK(exec::execution_manager_logging_active());
+
+    detail::ExecutionTimeMonitor monitor{};
+    NX_CHECK(monitor.initialize(manifest).has_value());
+    NX_CHECK(monitor.group_count() == 1U);
+    NX_CHECK(monitor.tracks("budgeted"));
+    NX_CHECK(!monitor.tracks("plain"));
+    NX_CHECK(monitor.throttled_usec("plain") == 0U);
+
+    const std::string log_path = exec::execution_manager_logging_path();
+    const auto flush = [&] {
+        NX_CHECK(exec::flush_execution_manager_logging().has_value());
+        return read_text(log_path);
+    };
+
+    // The baseline was taken during initialization: cumulative zero counters
+    // are not a violation and no record exists yet.
+    NX_CHECK(monitor.throttled_usec("budgeted") == 0U);
+    NX_CHECK(count_occurrences(flush(), "event=execution_time_budget_violation") == 0);
+
+    // Entering throttling: counter grows and exactly one record appears. This
+    // first post-initialization sample diffs against the startup baseline.
+    write_stat(cgroup_path, 1U, 500U);
+    monitor.sample();
+    NX_CHECK(monitor.throttled_usec("budgeted") == 500U);
+    NX_CHECK(monitor.throttled("budgeted"));
+    NX_CHECK(count_occurrences(flush(), "event=execution_time_budget_violation") == 1);
+
+    // Sustained throttling: the counter keeps growing, the log does not.
+    write_stat(cgroup_path, 2U, 900U);
+    monitor.sample();
+    NX_CHECK(monitor.throttled_usec("budgeted") == 900U);
+    NX_CHECK(count_occurrences(flush(), "event=execution_time_budget_violation") == 1);
+
+    // Recovery clears the edge and stays silent.
+    monitor.sample();
+    NX_CHECK(monitor.throttled_usec("budgeted") == 900U);
+    NX_CHECK(!monitor.throttled("budgeted"));
+    NX_CHECK(count_occurrences(flush(), "event=execution_time_budget_violation") == 1);
+
+    // Throttling again produces the second record.
+    write_stat(cgroup_path, 3U, 1500U);
+    monitor.sample();
+    NX_CHECK(monitor.throttled_usec("budgeted") == 1500U);
+    const std::string log_text = flush();
+    NX_CHECK(count_occurrences(log_text, "event=execution_time_budget_violation") == 2);
+    NX_CHECK(contains(log_text, "group=budgeted"));
+    NX_CHECK(contains(log_text, "advance_usec=600"));
+
+    exec::shutdown_execution_manager_logging();
+    remove_tree(root);
+}
+
+// --- 3.1: a real delegated cgroup throttles a budgeted group ---------------
+
+/// @brief Pick a writable cgroup v2 base with the CPU controller available.
+///
+/// Prefers the caller's systemd user-service subtree (delegated to the user)
+/// and falls back to the cgroup root. Returns an empty string when no candidate
+/// exposes `cpu` or accepts a child cgroup, which is the normal case in a
+/// container without cgroup delegation.
+std::string delegated_cgroup_base() {
+    const std::string uid = std::to_string(static_cast<long long>(::getuid()));
+    const std::vector<std::string> candidates{
+        "/sys/fs/cgroup/user.slice/user-" + uid + ".slice/user@" + uid + ".service",
+        "/sys/fs/cgroup",
+    };
+    for (const std::string& candidate : candidates) {
+        std::error_code error;
+        if (!std::filesystem::is_directory(candidate, error)) {
+            continue;
+        }
+        if (!contains(read_text(candidate + "/cgroup.controllers"), "cpu")) {
+            continue;
+        }
+        write_text(candidate + "/cgroup.subtree_control", "+cpu");
+        const std::string probe =
+            candidate + "/nexigen-cg-probe-" + std::to_string(static_cast<long long>(::getpid()));
+        std::filesystem::create_directory(probe, error);
+        if (error) {
+            continue;
+        }
+        std::filesystem::remove(probe, error);
+        return candidate;
+    }
+    return {};
+}
+
+/// @brief Whether the opt-in real-cgroup CI run must not skip.
+///
+/// @return `true` when `NEXIGEN_REQUIRE_REAL_CGROUP` is set.
+[[nodiscard]] bool real_cgroup_required() noexcept {
+    return std::getenv("NEXIGEN_REQUIRE_REAL_CGROUP") != nullptr;
+}
+
+/// @brief Report an unavailable real cgroup, failing the opt-in run.
+///
+/// @param reason Why the real hierarchy is unavailable.
+void report_missing_real_cgroup(const char* reason) {
+    if (real_cgroup_required()) {
+        std::fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, reason);
+        ++g_checks;
+        ++g_failures;
+        return;
+    }
+    std::printf("(%s: skipped)\n", reason);
+}
+
+void test_real_cgroup_throttling() {
+    const std::string base = delegated_cgroup_base();
+    if (base.empty()) {
+        report_missing_real_cgroup("no delegated cgroup with cpu controller");
+        return;
+    }
+
+    const std::string suite_id = "nx" + std::to_string(static_cast<long long>(::getpid()));
+    const std::string suite_path = base + "/nexigen/" + suite_id;
+    std::error_code error;
+    std::filesystem::create_directories(suite_path, error);
+    // The leaf's cpu.max exists only when every ancestor has the controller
+    // enabled; deployments do this, and the test mirrors that one-time setup.
+    write_text(base + "/nexigen/cgroup.subtree_control", "+cpu");
+    write_text(suite_path + "/cgroup.subtree_control", "+cpu");
+
+    exec::SuiteManifest manifest = manifest_with(base);
+    manifest.suite_id = suite_id;
+    manifest.resource_groups.push_back(cpu_group("budgeted", 1000U));
+    const std::string cgroup_path =
+        exec::resource_group_cgroup_path(manifest, manifest.resource_groups[0]);
+    const bool prepared = exec::prepare_resource_groups(manifest).has_value() &&
+                          std::filesystem::exists(cgroup_path + "/cpu.max", error);
+    if (!prepared) {
+        report_missing_real_cgroup("cpu controller is not writable");
+        std::filesystem::remove_all(suite_path, error);
+        std::filesystem::remove(base + "/nexigen", error);
+        return;
+    }
+
+    const std::string log_dir = unique_dir("real_logs");
+    std::filesystem::create_directories(log_dir, error);
+    logging::Settings settings{};
+    NX_CHECK(
+        exec::init_execution_manager_logging(log_dir, settings, core::LogLevel::Info).has_value());
+
+    detail::ExecutionTimeMonitor monitor{};
+    NX_CHECK(monitor.initialize(manifest).has_value());
+    // Initialization primed the baseline from the fresh cgroup.
+    NX_CHECK(monitor.throttled_usec("budgeted") == 0U);
+
+    const pid_t child = ::fork();
+    if (child == 0) {
+        ::execl("/bin/sh", "sh", "-c", "while :; do :; done", static_cast<char*>(nullptr));
+        ::_exit(127);
+    }
+    NX_CHECK(child > 0);
+    if (child > 0) {
+        write_text(cgroup_path + "/cgroup.procs", std::to_string(static_cast<long long>(child)));
+        ::usleep(300'000U);
+        monitor.sample();
+        NX_CHECK(monitor.throttled_usec("budgeted") > 0U);
+        NX_CHECK(monitor.throttled("budgeted"));
+        NX_CHECK(exec::flush_execution_manager_logging().has_value());
+        const std::string log_text = read_text(exec::execution_manager_logging_path());
+        NX_CHECK(count_occurrences(log_text, "event=execution_time_budget_violation") == 1);
+        NX_CHECK(contains(log_text, "group=budgeted"));
+
+        static_cast<void>(::kill(child, SIGKILL));
+        int status = 0;
+        while (::waitpid(child, &status, 0) < 0 && errno == EINTR) {}
+    }
+
+    // Empty the cgroup before removing it from the hierarchy.
+    write_text(cgroup_path + "/cgroup.kill", "1");
+    exec::shutdown_execution_manager_logging();
+    std::filesystem::remove(cgroup_path, error);
+    std::filesystem::remove(suite_path, error);
+    std::filesystem::remove(base + "/nexigen", error);
+    remove_tree(log_dir);
+}
+
+} // namespace
+
+int main() {
+    run_suite("cpu_stat_parse", test_cpu_stat_parsing);
+    run_suite("cpu_stat_file", test_cpu_stat_file_and_zero_diff);
+    run_suite("throttle_tracker", test_throttle_tracker);
+    run_suite("metrics_surface", test_metrics_surface);
+    run_suite("metric_sink", test_metric_sink_publish);
+    run_suite("monitor_sink", test_monitor_publishes_on_tick);
+    run_suite("no_groups_sink", test_no_budgeted_groups_no_transport);
+    run_suite("tick_detection", test_tick_detection_with_budgeted_suite);
+    run_suite("real_cgroup", test_real_cgroup_throttling);
+
+    std::printf("total: %d checks, %d failed\n", g_checks, g_failures);
+    return g_failures == 0 ? 0 : 1;
+}

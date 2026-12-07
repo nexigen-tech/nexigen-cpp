@@ -91,6 +91,10 @@ _Избегать_: verified binary
 Именованная cgroup, к лимитам и бюджету которой Application присоединяется при запуске.
 _Избегать_: pool, partition
 
+**Execution-time budget violation** (нарушение бюджета времени исполнения):
+Тик супервизора, на котором продвинулись throttled-счётчики `cpu.stat` бюджетной группы ресурсов, то есть ядро ограничило группу за превышение `cpu_quota_us`; сообщается как монотонный счётчик `exec.cpu.throttled_usec.<group>` и одна edge-triggered запись `execution_time_budget_violation` в лог.
+_Избегать_: CPU overrun (это причина, а не наблюдаемое throttling)
+
 ### Состояние приложения
 
 **`AppState`**:

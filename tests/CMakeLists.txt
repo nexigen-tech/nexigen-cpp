@@ -436,6 +436,14 @@ target_link_libraries(nexigen_exec_logging_tests PRIVATE nexigen_exec Threads::T
 add_test(NAME nexigen_exec_logging_tests COMMAND nexigen_exec_logging_tests)
 set_tests_properties(nexigen_exec_logging_tests PROPERTIES TIMEOUT 300)
 
+# Юнит-тесты обнаружения execution-time budget violation: cpu.stat, throttled
+# state, per-group meter и edge-triggered log на tick'е супервизора.
+add_executable(nexigen_exec_time_budgets_tests exec/execution_time_budgets_test.cpp)
+target_link_libraries(nexigen_exec_time_budgets_tests PRIVATE nexigen_exec Threads::Threads)
+
+add_test(NAME nexigen_exec_time_budgets_tests COMMAND nexigen_exec_time_budgets_tests)
+set_tests_properties(nexigen_exec_time_budgets_tests PROPERTIES TIMEOUT 300)
+
 # Юнит-тесты nexigen::com — словарь ошибок, имена сервисов, Node и концепт
 # Message<T>. Только при NEXIGEN_ENABLE_COM=ON (зависимость от iceoryx2).
 if(NEXIGEN_ENABLE_COM)
@@ -503,6 +511,16 @@ if(NEXIGEN_ENABLE_COM)
 
     add_test(NAME nexigen_suite_control_tests COMMAND nexigen_suite_control_tests)
     set_tests_properties(nexigen_suite_control_tests PROPERTIES TIMEOUT 600 RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+
+    # Execution-time metric sink (change execution-time-budgets): the COM
+    # factory publishes a counter frame on the run-scoped metrics service.
+    add_executable(nexigen_exec_time_budgets_com_tests exec/execution_time_budgets_com_test.cpp)
+    target_link_libraries(nexigen_exec_time_budgets_com_tests PRIVATE
+        nexigen_exec_control nexigen_com Threads::Threads)
+    target_compile_definitions(nexigen_exec_time_budgets_com_tests PRIVATE NEXIGEN_ENABLE_COM=1)
+
+    add_test(NAME nexigen_exec_time_budgets_com_tests COMMAND nexigen_exec_time_budgets_com_tests)
+    set_tests_properties(nexigen_exec_time_budgets_com_tests PROPERTIES TIMEOUT 60 RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
 
     # End-to-end trace propagation: com custom header + tracing context
     # (change add-trace-propagation).
@@ -718,6 +736,7 @@ foreach(_nexigen_test
         nexigen_app_suite_tests
         nexigen_child_process_tests
         nexigen_exec_logging_tests
+        nexigen_exec_time_budgets_tests
         nexigen_com_tests
         nexigen_com_latency_tests
         nexigen_phm_tests
@@ -725,6 +744,7 @@ foreach(_nexigen_test
         nexigen_state_client_tests
         nexigen_em_orchestration_tests
         nexigen_suite_control_tests
+        nexigen_exec_time_budgets_com_tests
         nexigen_trace_roundtrip_tests
         nexigen_logging_com_tests
         nexigen_logging_com_daemon_tests

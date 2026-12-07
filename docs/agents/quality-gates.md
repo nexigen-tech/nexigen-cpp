@@ -65,3 +65,12 @@ one only together with new tests.
 `.github/workflows/ci.yml` runs the same scripts (the `Complexity` job builds
 the `complexity-check` target, and the coverage job runs the gated target), so a
 green local hook is the same verdict as CI, one round-trip earlier.
+
+### Opt-in real-cgroup job
+
+`nexigen_exec_time_budgets_tests` runs its real-hierarchy check on a delegated
+cgroup v2 subtree when one is available and skips otherwise, so the default
+container CI stays portable. Dispatch the `real-cgroup` job manually
+(`workflow_dispatch` with `real_cgroup: true`) on a runner carrying the
+`nexigen-cgroup` label; it sets `NEXIGEN_REQUIRE_REAL_CGROUP=1`, which turns an
+unavailable delegation into a test failure instead of a skip.

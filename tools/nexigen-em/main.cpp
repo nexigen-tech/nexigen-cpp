@@ -16,6 +16,7 @@
 #include <nexigen/core/result.hpp>
 #include <nexigen/exec/control_host.hpp>
 #include <nexigen/exec/execution_manager.hpp>
+#include <nexigen/exec/execution_manager_metric_sink.hpp>
 #include <nexigen/exec/machine_manifest.hpp>
 #include <nexigen/exec/manifest_accessor.hpp>
 #include <nexigen/exec/suite_manifest.hpp>
@@ -109,6 +110,7 @@ void apply_string_option(std::string_view argument, std::string value, Options& 
 
 int main(int argc, char* argv[]) {
     exec::install_control_host_factory();
+    exec::install_execution_manager_metric_sink_factory();
 
     Options options{};
     int exit_code = 0;

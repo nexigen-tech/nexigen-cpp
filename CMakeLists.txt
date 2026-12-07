@@ -444,6 +444,7 @@ file(GLOB NEXIGEN_EXEC_SOURCES CONFIGURE_DEPENDS
 # which builds with the gate OFF.
 list(FILTER NEXIGEN_EXEC_SOURCES EXCLUDE REGEX "state_client\\.cpp$")
 list(FILTER NEXIGEN_EXEC_SOURCES EXCLUDE REGEX "control_host_com\\.cpp$")
+list(FILTER NEXIGEN_EXEC_SOURCES EXCLUDE REGEX "execution_manager_metric_sink_com\\.cpp$")
 list(FILTER NEXIGEN_EXEC_SOURCES EXCLUDE REGEX "recovery_handler\\.cpp$")
 
 add_library(nexigen_exec STATIC ${NEXIGEN_EXEC_SOURCES})
@@ -454,7 +455,10 @@ target_include_directories(nexigen_exec PUBLIC
     $<INSTALL_INTERFACE:include>
 )
 target_compile_definitions(nexigen_exec PUBLIC $<$<PLATFORM_ID:Linux>:_GNU_SOURCE>)
-target_link_libraries(nexigen_exec PUBLIC nexigen_core nexigen_app PRIVATE Threads::Threads)
+# The suite supervisor owns its logger and meter at the runtime boundary
+# (change execution-time-budgets); `metrics` supplies the instrument registry.
+target_link_libraries(nexigen_exec PUBLIC nexigen_core nexigen_app nexigen_metrics
+    PRIVATE Threads::Threads)
 
 # =============================================================================
 # nexigen::hub — read-only observatory library.
@@ -581,6 +585,7 @@ if(NEXIGEN_ENABLE_COM)
     # into nexigen_exec (which stays COM-free).
     add_library(nexigen_exec_control STATIC
         "${CMAKE_CURRENT_SOURCE_DIR}/src/exec/control_host_com.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/exec/execution_manager_metric_sink_com.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/exec/recovery_handler.cpp")
     target_include_directories(nexigen_exec_control PUBLIC
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
@@ -588,7 +593,8 @@ if(NEXIGEN_ENABLE_COM)
     )
     target_compile_definitions(nexigen_exec_control PUBLIC
         $<$<PLATFORM_ID:Linux>:_GNU_SOURCE>)
-    target_link_libraries(nexigen_exec_control PUBLIC nexigen_state_client nexigen_com)
+    target_link_libraries(nexigen_exec_control PUBLIC nexigen_state_client nexigen_com
+        PRIVATE nexigen_metrics_com)
 
     # nexigen::logging_com — Iceoryx2Logger (change add-iceoryx2-logger):
     # header-only logger поверх nexigen::com. Гейт отдельным INTERFACE-таргетом,
@@ -800,6 +806,7 @@ if(NEXIGEN_ENABLE_COVERAGE)
             nexigen_exec_tests
             nexigen_app_suite_tests
             nexigen_exec_logging_tests
+            nexigen_exec_time_budgets_tests
             nexigen_hub_tests
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
         USES_TERMINAL

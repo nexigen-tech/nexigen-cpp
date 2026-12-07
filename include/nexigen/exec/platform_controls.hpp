@@ -3,6 +3,7 @@
 // exec/trusted-executable, exec/state-client-access-control).
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <format>
 #include <string>
@@ -13,6 +14,17 @@
 #include <nexigen/core/thread_management.hpp>
 
 namespace nexigen::exec {
+
+/// @brief Maximum resource-group name of a group with a CPU quota, in bytes.
+///
+/// The execution-time supervision counter is named
+/// `exec.cpu.throttled_usec.<group>`, and the metrics registry caps names at 63
+/// characters. The 24-character prefix therefore leaves 39 bytes for the group
+/// name; manifest validation rejects longer budgeted names before the suite
+/// starts.
+///
+/// @note Spec `exec/resource-groups`, requirement "Budget validation".
+inline constexpr std::size_t max_budgeted_group_name_length = 39U;
 
 /// @brief One named resource group.
 struct ResourceGroupConfig {

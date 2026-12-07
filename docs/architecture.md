@@ -783,6 +783,12 @@ time base, а startup-offset — только как fallback, отчитыва�
   CPU/memory, CPU set, working folder), `cgroup_budget`,
   `sha256_file`/`executable_digest`, `SettingsDigest`,
   `TrustedPlatformConfig`, `uid`/`gid` и сброс `CAP_SYS_NICE`.
+- Execution-time supervision: `ExecutionTimeMonitor` читает `cpu.stat` на
+  tick'е супервизора, пишет `exec.cpu.throttled_usec.<group>` в meter EM и
+  логирует вход в throttling (`execution_time_budget_violation`).
+- `ExecutionManagerMetricSink` — COM-свободная фабричная граница метрик;
+  `nexigen_exec_control` устанавливает iceoryx2-сенк в поставляемых
+  исполняемых файлах.
 - `DeterministicClient` — фиксированный такт, seeded splitmix64 и работа
   без выделений для одного execution-потока.
 - `root_function_group`/`root_state_query` — словарь имён и состояний RootFG
@@ -815,16 +821,45 @@ flowchart LR
     SPEC --> BUD["same cgroup<br/>cpu_quota_us caps total CPU"]
 ```
 
+**Execution-time supervision.** Каждый тик detached-супервизора
+(`supervisor_tick`, `suite_poll_interval_ms`) читает `cpu.stat` только у групп
+с ненулевым `cpu_quota_us`. Разница монотонных счётчиков
+`nr_throttled`/`throttled_usec` попадает в метрику EM
+`exec.cpu.throttled_usec.<group>`, а переход «не throttled → throttled»
+пишет ровно одну запись в `execution_manager.jsonl`; пока группа остаётся
+throttled, счётчик растёт без новых записей, а тик без прироста снова
+взводит edge. Baseline снимается при инициализации до запуска приложений,
+поэтому throttling на старте не теряется. В COM-сборке sink создаётся
+незапущенным: `initialize()` сначала регистрирует все счётчики, затем вызывает
+`start()`, и только после этого `publish()` на том же тике отправляет батч в
+iceoryx2-сервис `Nexigen/<run_id>/Metrics`, который читает `nexigen-metricsd`;
+без COM остаётся in-process счётчик и edge-лог.
+
+```mermaid
+flowchart LR
+    TICK["supervisor_tick<br/>suite_poll_interval_ms"] --> BUDGET{"group<br/>cpu_quota_us > 0?"}
+    BUDGET -->|no| SKIP["skip<br/>cpu.stat never read"]
+    BUDGET -->|yes| STAT["read cgroup/cpu.stat<br/>nr_throttled · throttled_usec"]
+    STAT --> DIFF{"counters<br/>advanced?"}
+    DIFF -->|no| REARM["re-arm the edge<br/>recovered"]
+    DIFF -->|yes| METER["EM meter (multi-threaded)<br/>exec.cpu.throttled_usec.group<br/>+= Δ throttled_usec"]
+    METER --> SINK["publish iceoryx2 batch<br/>Nexigen/&lt;run_id&gt;/Metrics"]
+    METER --> EDGE{"entered<br/>throttling?"}
+    EDGE -->|yes| LOG["execution_manager.jsonl<br/>event=execution_time_budget_violation"]
+    EDGE -->|no| SILENT["counter grows<br/>no new log"]
+```
+
 **Границы.** `nexigen_exec` не содержит COM-символов и собирается при
-выключенном gate. `state_client.cpp`, `control_host_com.cpp` и
-`recovery_handler.cpp` вынесены в отдельные цели, подключаемые только к
-инструментам при `NEXIGEN_ENABLE_COM=ON`.
+выключенном gate. `state_client.cpp`, `control_host_com.cpp`,
+`execution_manager_metric_sink_com.cpp` и `recovery_handler.cpp` вынесены в
+отдельные цели, подключаемые только к инструментам при
+`NEXIGEN_ENABLE_COM=ON`.
 
-**Зависимости.** `core`, `app`; COM-части — `com`.
+**Зависимости.** `core`, `app`, `metrics`; COM-части — `com`, `metrics_com`.
 
-**Capabilities (18):** `application-state`, `app-suite`,
-`deterministic-execution`, `function-group-state`, `instance-lifecycle`,
-`logging`, `machine-manifest`, `manifest-accessor`,
+**Capabilities (19):** `application-state`, `app-suite`,
+`deterministic-execution`, `execution-time-supervision`, `function-group-state`,
+`instance-lifecycle`, `logging`, `machine-manifest`, `manifest-accessor`,
 `process-lifecycle-events`, `process-supervision`, `process-types`,
 `resource-groups`, `root-function-group`, `state-client`,
 `state-client-access-control`, `state-request-ids`, `trusted-executable`,
@@ -1023,7 +1058,8 @@ flowchart TB
     LOGD --> DISK
     MD --> DISK
     TD -.->|"dump on PHM event"| DISK
-    EM -->|"suite metadata"| DISK
+    EM -->|"suite metadata<br/>execution_manager.jsonl"| DISK
+    EM -->|"exec.cpu.throttled_usec"| BUS
     DISK --> HUB
     HUB --> UI
     MD -->|"Prometheus /metrics"| UI

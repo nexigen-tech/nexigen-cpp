@@ -819,6 +819,9 @@ validate_dependency_entries(const AppSpec& app, const SuiteManifest& manifest,
         (group.cpu_period_us < 1000U || group.cpu_period_us > 1000000U)) {
         return false;
     }
+    if (group.cpu_quota_us > 0U && group.name.size() > max_budgeted_group_name_length) {
+        return false;
+    }
     for (std::size_t j = index + 1; j < manifest.resource_groups.size(); ++j) {
         if (manifest.resource_groups[j].name == group.name) {
             return false;

@@ -27,6 +27,7 @@
 #include <nexigen/exec/app_state.hpp>
 #include <nexigen/exec/child_process.hpp>
 #include <nexigen/exec/control_host.hpp>
+#include <nexigen/exec/detail/execution_time_monitor.hpp>
 #include <nexigen/exec/detail/path_utils.hpp>
 #include <nexigen/exec/detail/suite_launch_plan.hpp>
 #include <nexigen/exec/detail/suite_reporting.hpp>
@@ -77,6 +78,7 @@ struct RuntimeSuite {
     std::unique_ptr<ControlHost> control{};
     std::vector<PendingGroupState> pending_states{};
     UnrecoverableState unrecoverable{};
+    ExecutionTimeMonitor execution_time{};
     bool dirty{false};
 };
 
@@ -891,6 +893,8 @@ void supervisor_tick(RuntimeSuite& suite, const SuiteManifest& manifest, std::ui
         advance_suite_apps(suite, now);
     }
 
+    suite.execution_time.sample();
+
     if (suite.dirty) {
         write_suite_status(suite);
         suite.dirty = false;
@@ -898,6 +902,30 @@ void supervisor_tick(RuntimeSuite& suite, const SuiteManifest& manifest, std::ui
 }
 
 } // namespace
+
+/// Register the execution-time budget meter and fix the budgeted probe set.
+///
+/// Runs before the control transport opens. A registration failure writes a
+/// failing start report and names the offending group on standard error, so the
+/// suite fails to start instead of running without its execution-time metric.
+void initialize_suite_execution_time(RuntimeSuite& suite, const SuiteManifest& manifest,
+                                     int report_fd) {
+    const core::Result<void, ExecutionManagerMetrics::RegistrationFailure> initialized =
+        suite.execution_time.initialize(manifest);
+    if (initialized.has_value()) {
+        return;
+    }
+    const ExecutionManagerMetrics::RegistrationFailure& failure = initialized.error();
+    const std::string group{failure.group};
+    std::fprintf(stderr, "nexigen-exec: %s\n",
+                 std::format("event=execution_time_meter_unavailable group={} code={}", group,
+                             core::to_string(failure.code))
+                     .c_str());
+    StartReport report{0, static_cast<std::int32_t>(core::ErrorCode::SystemError)};
+    static_cast<void>(write_start_report(report_fd, report));
+    static_cast<void>(::close(report_fd));
+    child_exit(1);
+}
 
 /// Prepare paths, start time, unrecoverable hooks, and suite.json.
 void initialize_suite_runtime(RuntimeSuite& suite, const SuiteManifest& manifest,
@@ -998,6 +1026,7 @@ void run_suite_supervisor(const SuiteManifest& manifest, const std::string& suit
 
     RuntimeSuite suite{};
     initialize_suite_runtime(suite, manifest, suite_dir, report_fd);
+    initialize_suite_execution_time(suite, manifest, report_fd);
     initialize_runtime_apps(suite, manifest);
     install_suite_control(suite, manifest);
     start_suite_and_report(suite, manifest, report_fd);

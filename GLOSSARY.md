@@ -91,6 +91,10 @@ _Avoid_: verified binary
 The named cgroup whose limits and budget an Application joins at launch.
 _Avoid_: pool, partition
 
+**Execution-time budget violation**:
+A supervisor tick in which a budgeted resource group's `cpu.stat` throttled counters advanced, so the kernel throttled the group for exceeding its `cpu_quota_us`; reported as the monotonic `exec.cpu.throttled_usec.<group>` counter and one edge-triggered `execution_time_budget_violation` log record.
+_Avoid_: CPU overrun (that names the cause, not the observed throttling)
+
 ### Application state
 
 **`AppState`**:

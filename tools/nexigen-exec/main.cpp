@@ -18,6 +18,7 @@
 #include <nexigen/exec/machine_manifest.hpp>
 #ifdef NEXIGEN_ENABLE_COM
 #include <nexigen/exec/control_host.hpp>
+#include <nexigen/exec/execution_manager_metric_sink.hpp>
 #endif
 #include <nexigen/exec/instance_lifecycle.hpp>
 #include <nexigen/exec/execution_manager.hpp>
@@ -696,6 +697,7 @@ int cmd_status(int argc, char* argv[]) {
 int main(int argc, char* argv[]) {
 #ifdef NEXIGEN_ENABLE_COM
     exec::install_control_host_factory();
+    exec::install_execution_manager_metric_sink_factory();
 #endif
     if (argc < 2) {
         print_usage(stderr);
