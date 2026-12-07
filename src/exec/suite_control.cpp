@@ -24,6 +24,7 @@
 #include <nexigen/exec/detail/suite_reporting.hpp>
 #include <nexigen/exec/detail/suite_supervisor.hpp>
 #include <nexigen/exec/detail/sys_helpers.hpp>
+#include <nexigen/exec/admission_control.hpp>
 #include <nexigen/exec/instance_file_io.hpp>
 #include <nexigen/exec/instance_layout.hpp>
 #include <nexigen/exec/cgroup_budget.hpp>
@@ -107,9 +108,13 @@ using detail::suite_poll_interval_ms;
     child_exit(0);
 }
 
-core::Status start_suite(const SuiteManifest& manifest, std::string& suite_dir_out) {
+core::Status start_suite(const SuiteManifest& manifest, std::string& suite_dir_out,
+                         const MachineCapacity& capacity) {
     if (const core::Status valid = validate_suite_manifest(manifest); !valid) {
         return valid;
+    }
+    if (const core::Status admitted = validate_admission(manifest, capacity); !admitted) {
+        return admitted;
     }
     if (const core::Status threads = preflight_suite_threads(manifest); !threads) {
         return threads;

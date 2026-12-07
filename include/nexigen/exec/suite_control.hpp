@@ -8,6 +8,7 @@
 #include <string_view>
 
 #include <nexigen/core/result.hpp>
+#include <nexigen/exec/machine_capacity.hpp>
 #include <nexigen/exec/suite_manifest.hpp>
 
 namespace nexigen::exec {
@@ -23,16 +24,22 @@ namespace nexigen::exec {
 ///
 /// @param manifest Parsed and validated suite manifest.
 /// @param suite_dir_out Receives the absolute suite directory on success.
-/// @return Success, `InvalidArgument` for an invalid manifest, `Conflict` when
-///         the suite is already running, or `SystemError` when the supervisor
-///         cannot be created or reports a failed start.
+/// @param capacity Effective machine capacity for admission; the host default
+///        is used when the caller has no Machine Manifest override.
+/// @return Success, `InvalidArgument` for an invalid manifest or a budget set
+///         that exceeds `capacity`, `Conflict` when the suite is already
+///         running, or `SystemError` when the supervisor cannot be created or
+///         reports a failed start. A rejected manifest starts nothing and
+///         publishes no `resource.json`.
 /// @note Spec `exec/app-suite`, requirement "Suite launch is detached".
 /// @note Spec `exec/app-suite`, requirement "`start_suite` is split into
 ///       validation, conflict check, and supervisor launch".
 /// @note Spec `exec/app-suite`, requirement "Manifest launch settings reach
 ///       each child".
+/// @note Spec `exec/admission-control`, scenario "Rejection starts nothing".
 /// @warning Cold path only; forks and performs file I/O.
-[[nodiscard]] core::Status start_suite(const SuiteManifest& manifest, std::string& suite_dir_out);
+[[nodiscard]] core::Status start_suite(const SuiteManifest& manifest, std::string& suite_dir_out,
+                                       const MachineCapacity& capacity = MachineCapacity::host());
 
 /// @brief Request a final suite stop and wait for the recorded outcome.
 ///

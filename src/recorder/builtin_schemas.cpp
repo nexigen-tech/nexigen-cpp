@@ -132,7 +132,8 @@ std::vector<SchemaDeclare> builtin_schemas() {
         schemas.push_back(make_schema(5, "nexigen.recorder.TimeSync", sync_fields));
     }
     {
-        constexpr std::array<schema::FieldDescriptor, 11> ref_fields{{
+        constexpr std::array<schema::FieldDescriptor, 12> ref_fields{{
+            NEXIGEN_SCHEMA_FIELD(VideoFrameRef, stream_name, "stream_name", "char[64]"),
             NEXIGEN_SCHEMA_FIELD(VideoFrameRef, vid_offset, "vid_offset", "u64"),
             NEXIGEN_SCHEMA_FIELD(VideoFrameRef, capture_mono_ns, "capture_mono_ns", "u64"),
             NEXIGEN_SCHEMA_FIELD(VideoFrameRef, source_sequence, "source_sequence", "u64"),
@@ -148,12 +149,15 @@ std::vector<SchemaDeclare> builtin_schemas() {
         schemas.push_back(make_schema(6, "nexigen.recorder.VideoFrameRef", ref_fields));
     }
     {
-        constexpr std::array<schema::FieldDescriptor, 6> vs_config_fields{{
+        constexpr std::array<schema::FieldDescriptor, 9> vs_config_fields{{
+            NEXIGEN_SCHEMA_FIELD(VideoStreamConfig, stream_name, "stream_name", "char[64]"),
+            NEXIGEN_SCHEMA_FIELD(VideoStreamConfig, stream_name_size, "stream_name_size", "u16"),
             NEXIGEN_SCHEMA_FIELD(VideoStreamConfig, codec, "codec", "u16"),
             NEXIGEN_SCHEMA_FIELD(VideoStreamConfig, bitstream, "bitstream", "u16"),
             NEXIGEN_SCHEMA_FIELD(VideoStreamConfig, width, "width", "u32"),
             NEXIGEN_SCHEMA_FIELD(VideoStreamConfig, height, "height", "u32"),
             NEXIGEN_SCHEMA_FIELD(VideoStreamConfig, config_epoch, "config_epoch", "u64"),
+            NEXIGEN_SCHEMA_FIELD(VideoStreamConfig, extradata_size, "extradata_size", "u16"),
             NEXIGEN_SCHEMA_FIELD(VideoStreamConfig, extradata, "extradata", "u8[1024]"),
         }};
         schemas.push_back(make_schema(7, "nexigen.recorder.VideoStreamConfig", vs_config_fields));

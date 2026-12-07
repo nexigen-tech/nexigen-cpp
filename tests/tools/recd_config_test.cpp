@@ -25,6 +25,9 @@ int main() {
     config.service_metrics = "Metrics";
     config.service_traces = "Traces";
     config.event_services = {"EventA", "EventB"};
+    config.video_services = {"VideoA"};
+    config.video_raw_services = {"VideoRawA", "VideoRawB"};
+    config.video_frame_buffer_bytes = 123456U;
     config.logs = true;
     config.metrics = false;
     config.traces = true;
@@ -40,6 +43,9 @@ int main() {
     CHECK(decoded.service_metrics == config.service_metrics);
     CHECK(decoded.service_traces == config.service_traces);
     CHECK(decoded.event_services == config.event_services);
+    CHECK(decoded.video_services == config.video_services);
+    CHECK(decoded.video_raw_services == config.video_raw_services);
+    CHECK(decoded.video_frame_buffer_bytes == config.video_frame_buffer_bytes);
     CHECK(decoded.logs == config.logs);
     CHECK(decoded.metrics == config.metrics);
     CHECK(decoded.traces == config.traces);

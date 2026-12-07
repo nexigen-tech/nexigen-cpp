@@ -26,10 +26,12 @@
 #include <nexigen/com/event_header.hpp>
 #include <nexigen/com/node.hpp>
 #include <nexigen/com/raw_subscriber.hpp>
+#include <nexigen/com/schema_announcer.hpp>
 #include <nexigen/com/schema_descriptor.hpp>
 #include <nexigen/com/service_name.hpp>
 #include <nexigen/com/subscriber.hpp>
 #include <nexigen/com/transport_header.hpp>
+#include <nexigen/com/video_frame.hpp>
 #include <nexigen/com/wait_set_guard.hpp>
 #include <nexigen/com/waitset.hpp>
 #include <nexigen/logging/log_frame.hpp>
@@ -41,6 +43,7 @@
 
 #include "event_gap_tracker.hpp"
 #include "recorder_daemon_config.hpp"
+#include "video_drain.hpp"
 
 namespace {
 
@@ -125,7 +128,53 @@ bool apply_flag(const std::array<FlagOption, N>& options, std::string_view arg) 
     return false;
 }
 
-[[nodiscard]] bool parse_options(int argc, char** argv, Options& out) {
+enum class OptionMatch { NotHandled, Handled, Failed };
+
+/// @brief Apply a repeated string option (`--event-service`, video topics).
+[[nodiscard]] OptionMatch handle_repeated_option(std::string_view arg, int argc, char** argv,
+                                                 int& index, Options& out) {
+    if (arg != "--event-service" && arg != "--video-service" && arg != "--video-raw-service") {
+        return OptionMatch::NotHandled;
+    }
+    std::string value;
+    if (!take_value(argc, argv, index, value)) {
+        return OptionMatch::Failed;
+    }
+    if (arg == "--event-service") {
+        out.event_services.push_back(std::move(value));
+        out.events = true;
+    } else if (arg == "--video-service") {
+        out.video_services.push_back(std::move(value));
+    } else {
+        out.video_raw_services.push_back(std::move(value));
+    }
+    return OptionMatch::Handled;
+}
+
+/// @brief Apply a numeric option (`--max-bytes`, retention, video bound).
+[[nodiscard]] OptionMatch handle_u64_option(std::string_view arg, int argc, char** argv, int& index,
+                                            Options& out) {
+    if (arg != "--max-bytes" && arg != "--retention-bytes" && arg != "--video-max-bytes") {
+        return OptionMatch::NotHandled;
+    }
+    std::string value;
+    if (!take_value(argc, argv, index, value)) {
+        return OptionMatch::Failed;
+    }
+    const auto parsed = std::strtoull(value.c_str(), nullptr, 10);
+    if (arg == "--max-bytes") {
+        out.max_segment_bytes = parsed;
+    } else if (arg == "--retention-bytes") {
+        out.retention_bytes = parsed;
+    } else {
+        out.video_frame_buffer_bytes = parsed;
+    }
+    return OptionMatch::Handled;
+}
+
+/// @brief Apply a single value option (`--session-root`, services, run id).
+[[nodiscard]] bool handle_value_option(std::string_view arg, int argc, char** argv, int& index,
+                                       Options& out) {
     const std::array<std::pair<std::string_view, std::string*>, 5> value_options{{
         {"--session-root", &out.session_root},
         {"--service-log", &out.service_log},
@@ -133,58 +182,61 @@ bool apply_flag(const std::array<FlagOption, N>& options, std::string_view arg) 
         {"--service-traces", &out.service_traces},
         {"--run-id", &out.run_id},
     }};
-    const std::array<FlagOption, 7> flag_options{{
+    std::string* target = find_value_option(value_options, arg);
+    if (target == nullptr) {
+        return false;
+    }
+    return take_value(argc, argv, index, *target);
+}
+
+using FlagOptions = std::array<FlagOption, 8>;
+
+/// @brief Apply one CLI token through the repeated/numeric/value/flag families.
+[[nodiscard]] OptionMatch handle_option(std::string_view arg, int argc, char** argv, int& index,
+                                        Options& out, const FlagOptions& flags) {
+    const OptionMatch repeated = handle_repeated_option(arg, argc, argv, index, out);
+    if (repeated != OptionMatch::NotHandled) {
+        return repeated;
+    }
+    const OptionMatch numeric = handle_u64_option(arg, argc, argv, index, out);
+    if (numeric != OptionMatch::NotHandled) {
+        return numeric;
+    }
+    if (handle_value_option(arg, argc, argv, index, out) || apply_flag(flags, arg)) {
+        return OptionMatch::Handled;
+    }
+    return OptionMatch::NotHandled;
+}
+
+[[nodiscard]] bool parse_options(int argc, char** argv, Options& out) {
+    const FlagOptions flag_options{{
         {"--logs", &out.logs, true},
         {"--metrics", &out.metrics, true},
         {"--traces", &out.traces, true},
         {"--events", &out.events, true},
+        {"--video", &out.video, true},
         {"--no-logs", &out.logs, false},
         {"--no-metrics", &out.metrics, false},
         {"--no-traces", &out.traces, false},
     }};
 
     for (int i = 1; i < argc; ++i) {
-        const std::string_view arg = argv[i];
-        if (arg == "--event-service") {
-            std::string value;
-            if (!take_value(argc, argv, i, value)) {
-                return false;
-            }
-            out.event_services.push_back(std::move(value));
-            out.events = true;
-            continue;
-        }
-        if (arg == "--max-bytes" || arg == "--retention-bytes") {
-            std::string value;
-            if (!take_value(argc, argv, i, value)) {
-                return false;
-            }
-            const auto parsed = std::strtoull(value.c_str(), nullptr, 10);
-            if (arg == "--max-bytes") {
-                out.max_segment_bytes = parsed;
-            } else {
-                out.retention_bytes = parsed;
-            }
-            continue;
-        }
-        if (std::string* target = find_value_option(value_options, arg); target != nullptr) {
-            if (!take_value(argc, argv, i, *target)) {
-                return false;
-            }
-            continue;
-        }
-        if (!apply_flag(flag_options, arg)) {
+        if (handle_option(argv[i], argc, argv, i, out, flag_options) != OptionMatch::Handled) {
             return false;
         }
     }
-    return (out.logs || out.metrics || out.traces || out.events) && safe_run_id(out.run_id);
+    return (out.logs || out.metrics || out.traces || out.events || out.video ||
+            !out.video_services.empty() || !out.video_raw_services.empty()) &&
+           safe_run_id(out.run_id) && (!out.video || !out.run_id.empty());
 }
 
 void usage(std::FILE* out) {
     std::fprintf(out, "usage: nexigen-recd [--session-root DIR] [--service-log NAME] "
                       "[--service-metrics NAME] [--service-traces NAME] "
-                      "[--event-service NAME]... [--run-id ID] [--logs] [--metrics] [--traces] "
-                      "[--events] [--max-bytes N]\n");
+                      "[--event-service NAME]... [--video-service NAME]... "
+                      "[--video-raw-service NAME]... [--video] [--run-id ID] [--logs] "
+                      "[--metrics] [--traces] [--events] [--max-bytes N] "
+                      "[--retention-bytes N] [--video-max-bytes N]\n");
 }
 
 [[nodiscard]] std::string channel_topic(std::string_view stream, std::string_view app) {
@@ -455,13 +507,18 @@ void drain_traces(TraceSub& sub, Recorder& rec) {
 ///
 /// Each descriptor becomes a `SchemaDeclare` plus a per-type channel, so later
 /// events of that type are schema-decodable (no opaque envelope).
-void drain_schemas(SchemaSub& sub, Recorder& rec) {
+void drain_schemas(SchemaSub& sub, Recorder& rec,
+                   std::optional<recorder::VideoDrain>& video_drain) {
     while (true) {
         const auto got = sub.receive();
         if (!got.has_value() || !got->has_value()) {
             return;
         }
-        static_cast<void>(rec.announce_event_schema((*got)->payload()));
+        const auto& descriptor = (*got)->payload();
+        if (video_drain.has_value() && video_drain->adopt_schema(descriptor)) {
+            continue;
+        }
+        static_cast<void>(rec.announce_event_schema(descriptor));
     }
 }
 
@@ -521,6 +578,7 @@ void drain_events(std::vector<com::RawSubscriber>& subs,
         "recd-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
     settings.max_segment_bytes = options.max_segment_bytes;
     settings.retention_max_bytes = options.retention_bytes;
+    settings.video_frame_buffer_bytes = options.video_frame_buffer_bytes;
     settings.run_id = options.run_id;
     char boot_text[17]{};
     const chrono::BootIdentity identity = chrono::read_boot_identity();
@@ -650,12 +708,14 @@ struct WakeupSources {
 void drain_streams(const Options& options, LogSub& log_sub, MetricSub& metric_sub,
                    TraceSub& trace_sub, std::optional<SchemaSub>& schema_sub,
                    std::vector<com::RawSubscriber>& event_subs,
-                   std::vector<recorder::EventGapTracker>& event_trackers, Recorder& rec) {
+                   std::vector<recorder::EventGapTracker>& event_trackers, Recorder& rec,
+                   std::optional<recorder::VideoDrain>& video_drain) {
     if (options.logs) drain_logs(log_sub, rec);
     if (options.metrics) drain_metrics(metric_sub, rec);
     if (options.traces) drain_traces(trace_sub, rec);
-    if (schema_sub.has_value()) drain_schemas(*schema_sub, rec);
+    if (schema_sub.has_value()) drain_schemas(*schema_sub, rec, video_drain);
     if (options.events) drain_events(event_subs, event_trackers, rec);
+    if (video_drain.has_value()) static_cast<void>(video_drain->drain());
 }
 
 void sync_if_due(Recorder& rec, std::chrono::steady_clock::time_point& last_sync) {
@@ -669,19 +729,84 @@ void sync_if_due(Recorder& rec, std::chrono::steady_clock::time_point& last_sync
 /// @brief Open the run's schema channel subscriber, or nullopt when unscoped.
 [[nodiscard]] std::optional<SchemaSub> open_schema_subscriber(const Options& options,
                                                               com::Node& node) {
-    if (options.run_id.empty() || !options.events) {
+    if (options.run_id.empty() ||
+        (!options.events && !options.video && options.video_services.empty() &&
+         options.video_raw_services.empty())) {
         return std::nullopt;
     }
     const auto name = com::ServiceName::create(scoped_service(options, "Schema", "").c_str());
     if (!name) {
         return std::nullopt;
     }
-    auto sub = SchemaSub::create(node, *name);
+    com::PublishSubscribeOptions schema_options{};
+    schema_options.max_publishers = com::kSchemaMaxPublishers;
+    auto sub = SchemaSub::create(node, *name, schema_options);
+    if (!sub.has_value()) {
+        // A producer may have created the service first with the transport's
+        // default one-publisher slot; open it with that layout instead.
+        sub = SchemaSub::create(node, *name);
+    }
     if (!sub.has_value()) {
         std::fprintf(stderr, "nexigen-recd: schema service not available\n");
         return std::nullopt;
     }
     return std::optional<SchemaSub>(std::move(*sub));
+}
+
+/// @brief Open every configured video topic, or leave `out` empty.
+/// @return `false` when a configured topic cannot be subscribed.
+[[nodiscard]] bool open_video_drain(const Options& options, com::Node& node,
+                                    recorder::SessionWriter& writer,
+                                    std::optional<recorder::VideoDrain>& out) {
+    if (!options.video && options.video_services.empty() && options.video_raw_services.empty()) {
+        return true;
+    }
+    std::vector<recorder::VideoSubscription> subscriptions;
+    subscriptions.reserve(options.video_services.size() + options.video_raw_services.size());
+    for (const auto& service : options.video_services) {
+        subscriptions.push_back(recorder::VideoSubscription{service, false});
+    }
+    for (const auto& service : options.video_raw_services) {
+        subscriptions.push_back(recorder::VideoSubscription{service, true});
+    }
+    // Run-scoped discovery enumerates `Video/<name>` from schema announcements;
+    // an explicit topic list keeps working for ad-hoc recordings.
+    const std::string_view discovery_run_id =
+        options.video ? std::string_view(options.run_id) : std::string_view{};
+    auto created = recorder::VideoDrain::create(node, writer, subscriptions,
+                                                options.video_frame_buffer_bytes, discovery_run_id);
+    if (!created.has_value()) {
+        return false;
+    }
+    out.emplace(std::move(*created));
+    return true;
+}
+
+/// @brief Open the three frame-stream subscribers in one step.
+struct FrameServices {
+    LogSub log;
+    MetricSub metric;
+    TraceSub trace;
+};
+
+[[nodiscard]] std::optional<FrameServices> open_frame_services(const Options& options,
+                                                               com::Node& node) {
+    const auto log_name =
+        com::ServiceName::create(scoped_service(options, "Log", options.service_log).c_str());
+    const auto metric_name = com::ServiceName::create(
+        scoped_service(options, "Metrics", options.service_metrics).c_str());
+    const auto trace_name = com::ServiceName::create(
+        scoped_service(options, "Tracing", options.service_traces).c_str());
+    if (!log_name || !metric_name || !trace_name) {
+        return std::nullopt;
+    }
+    auto log_sub = LogSub::create(node, *log_name, logging::log_service_options());
+    auto metric_sub = MetricSub::create(node, *metric_name);
+    auto trace_sub = TraceSub::create(node, *trace_name);
+    if (!log_sub || !metric_sub || !trace_sub) {
+        return std::nullopt;
+    }
+    return FrameServices{std::move(*log_sub), std::move(*metric_sub), std::move(*trace_sub)};
 }
 
 int run(const Options& options) {
@@ -701,26 +826,21 @@ int run(const Options& options) {
         std::fprintf(stderr, "nexigen-recd: cannot create transport node\n");
         return 1;
     }
-    const auto log_name =
-        com::ServiceName::create(scoped_service(options, "Log", options.service_log).c_str());
-    const auto metric_name = com::ServiceName::create(
-        scoped_service(options, "Metrics", options.service_metrics).c_str());
-    const auto trace_name = com::ServiceName::create(
-        scoped_service(options, "Tracing", options.service_traces).c_str());
-    if (!log_name || !metric_name || !trace_name) {
-        std::fprintf(stderr, "nexigen-recd: invalid service name\n");
-        return 1;
-    }
-    auto log_sub = LogSub::create(*node, *log_name, logging::log_service_options());
-    auto metric_sub = MetricSub::create(*node, *metric_name);
-    auto trace_sub = TraceSub::create(*node, *trace_name);
-    if (!log_sub || !metric_sub || !trace_sub) {
+    auto frames = open_frame_services(options, *node);
+    if (!frames.has_value()) {
         std::fprintf(stderr, "nexigen-recd: cannot open frame services\n");
         return 1;
     }
 
     std::vector<com::RawSubscriber> event_subs = open_event_subscribers(options);
     std::optional<SchemaSub> schema_sub = open_schema_subscriber(options, *node);
+
+    std::optional<recorder::VideoDrain> video_drain;
+    if (!open_video_drain(options, *node, rec.writer(), video_drain)) {
+        std::fprintf(stderr, "nexigen-recd: cannot open video topics\n");
+        return 1;
+    }
+
     auto wakeups = open_wakeup_sources(options, *node);
     if (!wakeups.has_value()) {
         std::fprintf(stderr, "nexigen-recd: cannot open waitset attachments\n");
@@ -733,8 +853,8 @@ int run(const Options& options) {
     while (g_stop == 0) {
         const auto status = wakeups->waitset->wait_and_process([&](com::WaitSetAttachmentId) {
             wakeups->drain_notifications();
-            drain_streams(options, *log_sub, *metric_sub, *trace_sub, schema_sub, event_subs,
-                          event_trackers, rec);
+            drain_streams(options, frames->log, frames->metric, frames->trace, schema_sub,
+                          event_subs, event_trackers, rec, video_drain);
             sync_if_due(rec, last_sync);
             return com::CallbackProgression::Continue;
         });
@@ -744,8 +864,8 @@ int run(const Options& options) {
             break;
         }
     }
-    drain_streams(options, *log_sub, *metric_sub, *trace_sub, schema_sub, event_subs,
-                  event_trackers, rec);
+    drain_streams(options, frames->log, frames->metric, frames->trace, schema_sub, event_subs,
+                  event_trackers, rec, video_drain);
     static_cast<void>(rec.writer().close());
     return clean ? 0 : 1;
 }
@@ -753,6 +873,10 @@ int run(const Options& options) {
 } // namespace
 
 int main(int argc, char** argv) {
+    if (argc > 1 && (std::strcmp(argv[1], "--help") == 0 || std::strcmp(argv[1], "-h") == 0)) {
+        usage(stdout);
+        return 0;
+    }
     Options options{};
     if (!parse_options(argc, argv, options)) {
         usage(stderr);

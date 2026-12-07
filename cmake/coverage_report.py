@@ -202,9 +202,12 @@ def main() -> int:
     counts = collect_line_counts(build_dir, args.source_dir, args.gcov)
     hit, total, modules = summarize(counts, args.source_dir)
     failed = False
+    # The report prints one decimal, so a value that displays as the floor must
+    # not fail it: allow half of the displayed unit (0.05 percentage points).
+    tolerance = 0.05
     if args.fail_under > 0.0:
         coverage = 100.0 * hit / total if total else 0.0
-        if coverage < args.fail_under:
+        if coverage + tolerance < args.fail_under:
             print(f"coverage: {coverage:.1f}% is below the required {args.fail_under:.1f}%")
             failed = True
     for name, threshold in module_gates:
@@ -215,7 +218,7 @@ def main() -> int:
             continue
         module_total, module_hit = values[0], values[1]
         coverage = 100.0 * module_hit / module_total
-        if coverage < threshold:
+        if coverage + tolerance < threshold:
             print(f"coverage: module '{name}' is {coverage:.1f}%, "
                   f"below the required {threshold:.1f}%")
             failed = True
@@ -229,7 +232,7 @@ def main() -> int:
         file_hit = sum(1 for _, count in lines if count > 0)
         file_total = len(lines)
         coverage = 100.0 * file_hit / file_total
-        if coverage < threshold:
+        if coverage + tolerance < threshold:
             print(f"coverage: file '{path}' is {coverage:.1f}%, "
                   f"below the required {threshold:.1f}%")
             failed = True

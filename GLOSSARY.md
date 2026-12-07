@@ -311,8 +311,32 @@ The finer result of a successful send: delivered with a wake-up versus accepted 
 _Avoid_: status
 
 **Message contract**:
-A payload is fixed-size, trivially copyable and pointer-free, which is what makes zero-copy transport possible.
+The fixed-size payload path: a payload is trivially copyable and pointer-free, which is what makes zero-copy transport possible.
 _Avoid_: serializable payload, POD
+
+**Variable-size payload**:
+A bounded publish-subscribe sample whose byte length travels with it: the publisher declares `max_payload_bytes` and the subscriber receives exactly the sample bytes. Used for large or compressed streams such as video frames.
+_Avoid_: dynamic payload, resizable message
+
+**Video drain**:
+The recorder path that subscribes to configured video topics as `com` variable-size payloads, parses each frame header, and writes the bitstream into `.nxvid`.
+_Avoid_: video push, encoder callback
+
+**Named video stream**:
+A video stream with a producer-declared `safe_id` name (`[A-Za-z0-9._-]`, non-empty, no `..`, bounded) that is published on its own `Nexigen/<run_id>/Video/<stream_name>` service and repeated in the per-epoch `VideoStreamConfig` descriptor.
+_Avoid_: video channel, camera id
+
+**Stream registry**:
+The viewer's ordered live+offline inventory: live entries expire after the announcement TTL, offline entries persist for the opened session, and display aliases resolve to wire names.
+_Avoid_: stream cache, camera list
+
+**Latest-frame hand-off**:
+The wait-free single-producer/single-consumer path that carries only the newest decoded frame slot from capture/decode to render; overwritten frames are counted as drops, so a slow consumer is visible rather than blocking the source.
+_Avoid_: frame queue, double buffer
+
+**ECO mode**:
+The viewer's reduced render rate (15 fps by default) entered when sampled CPU or incoming rate exceeds the configured limit and left with hysteresis when pressure drops.
+_Avoid_: throttle, low-power mode
 
 **Schema announcer**:
 The producer-owned component that opens the run-scoped `Nexigen/<run_id>/Schema` service and periodically re-announces one payload type's descriptor, so a late recorder learns the layout without a handshake. It is payload-type-agnostic: it takes a descriptor, not a payload type.

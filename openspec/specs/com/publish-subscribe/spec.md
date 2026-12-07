@@ -453,3 +453,40 @@ An event payload type SHALL carry a stable, human-readable type name equal to th
 
 - **WHEN** a recorder embeds a `CanMessageBatch` schema and then receives a `CanMessageBatch` event
 - **THEN** the event records into the `CanMessageBatch` channel and decodes into the schema's fields, not the generic envelope
+
+### Requirement: Variable-size payload publication
+
+`com` SHALL support a bounded variable-size payload for messages whose length varies per sample, such as compressed video frames. A publisher SHALL declare a maximum payload size and publish samples whose actual byte length is carried with the sample, and a subscriber SHALL receive the exact bytes and length of each sample without padding.
+
+#### Scenario: a variable-length sample round-trips
+
+- **WHEN** a publisher sends samples of differing lengths up to the declared maximum
+- **THEN** a subscriber receives each sample's exact bytes and length
+
+#### Scenario: an oversized sample is rejected
+
+- **WHEN** a producer attempts to publish a sample larger than the declared maximum
+- **THEN** the publication fails without corrupting the service
+
+### Requirement: Named video stream services
+
+A video producer SHALL publish each named stream on its own service
+`Nexigen/<run_id>/Video/<stream_name>`, and SHALL carry the same `stream_name` in
+the stream configuration descriptor it announces on the schema channel. The name
+SHALL be a valid `safe_id` (`[A-Za-z0-9._-]`, non-empty, no `..`, bounded) so it
+embeds in the service name without ambiguity.
+
+#### Scenario: Each stream uses its own service
+
+- **WHEN** a producer publishes streams `up_right_front_cam` and `rear`
+- **THEN** it uses `Nexigen/<run_id>/Video/up_right_front_cam` and `Nexigen/<run_id>/Video/rear`
+
+#### Scenario: The descriptor carries the name
+
+- **WHEN** a producer announces a stream configuration
+- **THEN** the announced descriptor names the same `stream_name` as its service
+
+#### Scenario: Invalid name is rejected
+
+- **WHEN** a producer attempts a stream name containing `/` or `..`
+- **THEN** service creation fails with an invalid-argument error

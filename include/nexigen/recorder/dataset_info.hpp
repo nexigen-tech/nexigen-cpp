@@ -75,7 +75,8 @@ struct DatasetSegmentInfo {
 struct DatasetInfo {
     std::uint32_t channel_id{0};                         ///< Declared channel id.
     DatasetKind kind{DatasetKind::Telemetry};            ///< Telemetry, opaque, or video.
-    std::string name{};                                  ///< topic or stream name
+    std::string name{};                                  ///< topic or service name
+    std::string stream_name{};                           ///< declared video stream name
     std::uint32_t schema_id{0};                          ///< Referenced schema id.
     std::string schema_name{};                           ///< Embedded schema name.
     std::string schema_encoding{};                       ///< `jsonschema`/`protobuf`/...

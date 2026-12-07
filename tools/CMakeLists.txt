@@ -6,6 +6,10 @@ if(NEXIGEN_BUILD_CANVIEW)
     add_subdirectory(nexigen-canview)
 endif()
 
+if(NEXIGEN_BUILD_VIDEOVIEW)
+    add_subdirectory(nexigen-videoview)
+endif()
+
 # nexigen-exec binary — links nexigen_exec + nexigen_app + nexigen_core.
 add_executable(nexigen-exec nexigen-exec/main.cpp)
 target_link_libraries(nexigen-exec PRIVATE nexigen_exec nexigen_app Threads::Threads)
@@ -204,8 +208,7 @@ if(NEXIGEN_ENABLE_COM)
         nexigen_recorder nexigen_com nexigen_chrono Threads::Threads)
 
     add_test(NAME nexigen_recd_help COMMAND nexigen-recd --help)
-    set_tests_properties(nexigen_recd_help PROPERTIES
-        WILL_FAIL TRUE TIMEOUT 60 LABELS "tools")
+    set_tests_properties(nexigen_recd_help PROPERTIES TIMEOUT 60 LABELS "tools")
 
     # nexigen-logd — Log Daemon (change add-log-daemon).
     add_executable(nexigen-logd nexigen-logd/main.cpp)

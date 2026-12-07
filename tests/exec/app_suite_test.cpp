@@ -33,7 +33,9 @@
 #include <nexigen/chrono/time_base_status.hpp>
 #include <nexigen/chrono/timestamp.hpp>
 #include <nexigen/exec/detail/time_base_gate.hpp>
+#include <nexigen/exec/admission_control.hpp>
 #include <nexigen/exec/cgroup_budget.hpp>
+#include <nexigen/exec/machine_capacity.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/exec/app_suite.hpp>
 #include <nexigen/exec/control_host.hpp>
@@ -1197,6 +1199,168 @@ void test_cgroup_budgets() {
 
     std::filesystem::remove_all(root, error);
     std::filesystem::remove_all(artifacts, error);
+}
+
+exec::ResourceGroupConfig cpu_budget(std::string name, std::uint64_t quota_us,
+                                     std::uint64_t period_us) {
+    exec::ResourceGroupConfig group{};
+    group.name = std::move(name);
+    group.cpu_quota_us = quota_us;
+    group.cpu_period_us = period_us;
+    return group;
+}
+
+exec::ResourceGroupConfig pinned_cpu_budget(std::string name, std::uint64_t quota_us,
+                                            std::uint64_t period_us, std::uint32_t cpu) {
+    exec::ResourceGroupConfig group = cpu_budget(std::move(name), quota_us, period_us);
+    static_cast<void>(group.cpus.add(cpu));
+    return group;
+}
+
+void test_machine_capacity() {
+    const exec::MachineCapacity host = exec::MachineCapacity::host();
+    const long cpus = ::sysconf(_SC_NPROCESSORS_ONLN);
+    const long pages = ::sysconf(_SC_PHYS_PAGES);
+    const long page_size = ::sysconf(_SC_PAGESIZE);
+    NX_CHECK(host.cpu_count > 0U);
+    NX_CHECK(host.memory_bytes > 0U);
+    if (cpus > 0) {
+        NX_CHECK(host.cpu_count == static_cast<std::uint32_t>(cpus));
+    }
+    if (pages > 0 && page_size > 0) {
+        NX_CHECK(host.memory_bytes ==
+                 static_cast<std::uint64_t>(pages) * static_cast<std::uint64_t>(page_size));
+    }
+    NX_CHECK(host.to_string().find("cpu_count") != std::string::npos);
+    NX_CHECK(std::format("{}", host) == host.to_string());
+
+    exec::Machine machine{};
+    machine.name = "Host";
+    NX_CHECK(machine.capacity().cpu_count == host.cpu_count);
+    NX_CHECK(machine.capacity().memory_bytes == host.memory_bytes);
+
+    machine.cpu_count = 2U;
+    machine.memory_mb = 1024U;
+    NX_CHECK(machine.capacity().cpu_count == 2U);
+    NX_CHECK(machine.capacity().memory_bytes == 1024ULL * 1024ULL * 1024ULL);
+
+    nlohmann::json document;
+    exec::to_json(document, machine);
+    NX_CHECK(document.at("cpu_count") == 2U);
+    NX_CHECK(document.at("memory_mb") == 1024U);
+    exec::Machine parsed{};
+    exec::from_json(document, parsed);
+    NX_CHECK(parsed.cpu_count == 2U);
+    NX_CHECK(parsed.memory_mb == 1024U);
+    NX_CHECK(machine.to_string().find("cpu_count=2") != std::string::npos);
+    NX_CHECK(machine.to_string().find("memory_mb=1024") != std::string::npos);
+    NX_CHECK(std::format("{}", machine) == machine.to_string());
+
+    machine.cpu_count = 0U;
+    machine.memory_mb = 0U;
+    NX_CHECK(machine.capacity().cpu_count == host.cpu_count);
+    NX_CHECK(machine.capacity().memory_bytes == host.memory_bytes);
+}
+
+void test_admission_control() {
+    const std::string root = unique_dir("admission");
+    const std::string artifacts = unique_dir("admission_artifacts");
+    const std::uint64_t mib = 1024ULL * 1024ULL;
+    const exec::MachineCapacity one_cpu{1U, 4ULL * 1024ULL * mib};
+    const exec::MachineCapacity two_cpus{2U, 4ULL * 1024ULL * mib};
+
+    const exec::SuiteManifest empty = two_app_manifest(root, artifacts);
+    NX_CHECK(exec::validate_admission(empty, exec::MachineCapacity{0U, 0U}).has_value());
+
+    // A single full budget is admitted on a single CPU.
+    exec::SuiteManifest single = empty;
+    single.resource_groups.push_back(cpu_budget("one", 100000U, 100000U));
+    NX_CHECK(exec::validate_admission(single, one_cpu).has_value());
+
+    // Two full budgets cannot share one CPU.
+    exec::SuiteManifest two_on_one = single;
+    two_on_one.resource_groups.push_back(cpu_budget("two", 100000U, 100000U));
+    NX_CHECK(failed_with(exec::validate_admission(two_on_one, one_cpu),
+                         core::ErrorCode::InvalidArgument));
+
+    // Disjoint pins use two CPUs.
+    exec::SuiteManifest disjoint = empty;
+    disjoint.resource_groups.push_back(pinned_cpu_budget("first", 100000U, 100000U, 0U));
+    disjoint.resource_groups.push_back(pinned_cpu_budget("second", 100000U, 100000U, 1U));
+    NX_CHECK(exec::validate_admission(disjoint, two_cpus).has_value());
+
+    // Overlapping pins over-subscribe one CPU even on a two-CPU machine.
+    exec::SuiteManifest overlapping = empty;
+    overlapping.resource_groups.push_back(pinned_cpu_budget("first", 100000U, 100000U, 0U));
+    overlapping.resource_groups.push_back(pinned_cpu_budget("second", 100000U, 100000U, 0U));
+    NX_CHECK(failed_with(exec::validate_admission(overlapping, two_cpus),
+                         core::ErrorCode::InvalidArgument));
+
+    // An unpinned group is charged to every CPU, so it collides with a pin.
+    exec::SuiteManifest unpinned_plus_pin = empty;
+    unpinned_plus_pin.resource_groups.push_back(cpu_budget("anywhere", 100000U, 100000U));
+    unpinned_plus_pin.resource_groups.push_back(pinned_cpu_budget("pinned", 100000U, 100000U, 1U));
+    NX_CHECK(failed_with(exec::validate_admission(unpinned_plus_pin, two_cpus),
+                         core::ErrorCode::InvalidArgument));
+
+    // Two half budgets fill, but do not exceed, one CPU.
+    exec::SuiteManifest halves = empty;
+    halves.resource_groups.push_back(cpu_budget("half-a", 50000U, 100000U));
+    halves.resource_groups.push_back(cpu_budget("half-b", 50000U, 100000U));
+    NX_CHECK(exec::validate_admission(halves, one_cpu).has_value());
+
+    // Memory budgets are summed against physical memory.
+    exec::SuiteManifest memory_fits = empty;
+    memory_fits.resource_groups.push_back(cpu_budget("mem", 0U, 100000U));
+    memory_fits.resource_groups[0].memory_max_mb = 2048U;
+    NX_CHECK(exec::validate_admission(memory_fits, one_cpu).has_value());
+
+    exec::SuiteManifest memory_over = memory_fits;
+    memory_over.resource_groups[0].memory_max_mb = 4097U;
+    NX_CHECK(failed_with(exec::validate_admission(memory_over, one_cpu),
+                         core::ErrorCode::InvalidArgument));
+
+    exec::SuiteManifest memory_unknown = memory_fits;
+    memory_unknown.resource_groups[0].memory_max_mb = 1U;
+    NX_CHECK(failed_with(exec::validate_admission(memory_unknown, exec::MachineCapacity{1U, 0U}),
+                         core::ErrorCode::InvalidArgument));
+
+    // A Machine Manifest override wins over the host query.
+    exec::Machine machine{};
+    machine.name = "Host";
+    machine.cpu_count = 1U;
+    machine.memory_mb = 4096U;
+    machine.function_groups.push_back({"default", "FG_Default", {"Off", "Running"}});
+    for (const exec::AppSpec& app : memory_fits.apps) {
+        exec::MachineProcess process{};
+        process.name = app.app;
+        process.executable = app.command;
+        process.function_group = app.function_group;
+        process.function_group_ref = "/Host/FunctionGroups/FG_Default";
+        machine.processes.push_back(std::move(process));
+    }
+    exec::MachineManifest manifest_with_override{};
+    manifest_with_override.machines.push_back(machine);
+    NX_CHECK(
+        exec::validate_execution_against_machine(memory_fits, manifest_with_override).has_value());
+    machine.memory_mb = 1U;
+    manifest_with_override.machines.front() = machine;
+    NX_CHECK(
+        failed_with(exec::validate_execution_against_machine(memory_fits, manifest_with_override),
+                    core::ErrorCode::InvalidArgument));
+
+    // Rejection happens before the suite directory is created.
+    exec::SuiteManifest rejected = two_on_one;
+    std::string suite_dir;
+    NX_CHECK(failed_with(exec::start_suite(rejected, suite_dir, one_cpu),
+                         core::ErrorCode::InvalidArgument));
+    NX_CHECK(suite_dir.empty());
+    NX_CHECK(!file_exists(root + "/.suite"));
+    NX_CHECK(!file_exists(root + "/alpha/1/resource.json"));
+    NX_CHECK(!file_exists(root + "/beta/1/resource.json"));
+
+    remove_tree(root);
+    remove_tree(artifacts);
 }
 
 void test_start_status_stop() {
@@ -2696,6 +2860,8 @@ int main() {
     run_suite("settings_digests", test_settings_digests);
     run_suite("app_credentials", test_app_credentials);
     run_suite("cgroup_budgets", test_cgroup_budgets);
+    run_suite("machine_capacity", test_machine_capacity);
+    run_suite("admission_control", test_admission_control);
     run_suite("start_status_stop", test_start_status_stop);
     run_suite("initial_state", test_initial_state_selection);
     run_suite("suite_edge_paths", test_suite_edge_paths);

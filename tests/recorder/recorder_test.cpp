@@ -74,8 +74,8 @@ template <class E> void check_recorder_enum_vocabulary() {
 void test_wire_layout() {
     static_assert(sizeof(nexigen::recorder::RecordHeader) == 48U);
     static_assert(sizeof(nexigen::recorder::IndexEntry) == 64U);
-    static_assert(sizeof(nexigen::recorder::VideoFrameRef) == 64U);
-    static_assert(sizeof(nexigen::recorder::VideoStreamConfig) == 1056U);
+    static_assert(sizeof(nexigen::recorder::VideoFrameRef) == 120U);
+    static_assert(sizeof(nexigen::recorder::VideoStreamConfig) == 1120U);
     static_assert(sizeof(nexigen::recorder::SegmentFooter) == 64U);
     static_assert(sizeof(nexigen::recorder::GapMarkerPayload) == 24U);
     static_assert(sizeof(nexigen::recorder::TimeSyncPayload) == 16U);
@@ -87,6 +87,24 @@ void test_wire_layout() {
     NX_CHECK(nexigen::recorder::to_string(nexigen::recorder::RecordType::TimeSnapshot) ==
              "TimeSnapshot");
     NX_CHECK(static_cast<std::uint16_t>(nexigen::recorder::RecordType::TimeSnapshot) == 12U);
+
+    // Format v2 payloads decode with an empty name, which the inventory
+    // surfaces as `unnamed` (change video-streams, task 2.1).
+    std::array<std::byte, nexigen::recorder::kVideoFrameRefLegacyBytes> legacy_ref{};
+    nexigen::recorder::VideoFrameRef decoded_ref{};
+    decoded_ref.set_stream_name("stale");
+    NX_CHECK(nexigen::recorder::decode_video_frame_ref(legacy_ref, decoded_ref));
+    NX_CHECK(decoded_ref.stream_name_view().empty());
+
+    std::array<std::byte, nexigen::recorder::kVideoStreamConfigLegacyBytes> legacy_config{};
+    legacy_config[20] = std::byte{3}; // extradata_size = 3 in the v2 header.
+    legacy_config[32] = std::byte{0xAA};
+    nexigen::recorder::VideoStreamConfig decoded_config{};
+    decoded_config.set_stream_name("stale");
+    NX_CHECK(nexigen::recorder::decode_video_stream_config(legacy_config, decoded_config));
+    NX_CHECK(decoded_config.stream_name_view().empty());
+    NX_CHECK(decoded_config.extradata_size == 3U);
+    NX_CHECK(decoded_config.extradata[0] == 0xAAU);
 }
 
 void test_settings_roundtrip() {
@@ -190,10 +208,12 @@ void test_write_read_roundtrip() {
     config.extradata[1] = 2;
     config.extradata[2] = 3;
     config.config_epoch = 1;
+    config.set_stream_name("up_right_front_cam");
 
     std::vector<std::byte> frame(5000);
     for (std::uint64_t i = 0; i < 5; ++i) {
         nexigen::recorder::VideoFrameRef reference{};
+        reference.set_stream_name("up_right_front_cam");
         reference.capture_mono_ns = 1'000'000 + i * 20'000'000;
         reference.source_sequence = i;
         reference.config_epoch = 1;
@@ -232,6 +252,7 @@ void test_write_read_roundtrip() {
         NX_CHECK(video.records == 5);
         NX_CHECK(video.payload_bytes == 5U * frame.size());
         NX_CHECK(video.codec == nexigen::recorder::VideoCodec::H265);
+        NX_CHECK(video.stream_name == "up_right_front_cam");
         NX_CHECK(!video.segments.empty());
     }
 
@@ -271,6 +292,7 @@ void test_write_read_roundtrip() {
                  .has_value());
     NX_CHECK(ranged == 2);
     if (!references.empty()) {
+        NX_CHECK(references[0].stream_name_view() == "up_right_front_cam");
         NX_CHECK(references[0].vid_offset % nexigen::recorder::kVideoAlignment == 0U);
         NX_CHECK(references[0].vid_crc32c != 0U);
         const auto bytes = reader->read_video(references[0]);
@@ -412,6 +434,7 @@ void test_video_gap() {
         "test/camera", 2, nexigen::recorder::DatasetKind::Video, "nexigen.pod");
     NX_CHECK(second_id.has_value() && *second_id == 2);
     nexigen::recorder::VideoStreamConfig config{};
+    config.set_stream_name("up_right_front_cam");
     config.codec = static_cast<std::uint16_t>(nexigen::recorder::VideoCodec::H265);
     config.bitstream = static_cast<std::uint16_t>(nexigen::recorder::BitstreamFormat::AnnexB);
     config.width = 1920;
@@ -420,10 +443,28 @@ void test_video_gap() {
     std::vector<std::byte> frame(1024);
     for (const std::uint64_t sequence : {0ULL, 2ULL}) {
         nexigen::recorder::VideoFrameRef reference{};
+        reference.set_stream_name("up_right_front_cam");
         reference.source_sequence = sequence;
         reference.capture_mono_ns = sequence * 20'000'000;
         reference.config_epoch = 1;
         NX_CHECK(writer->append_video(1, config, reference, frame).has_value());
+    }
+    // A contiguous sequence on the second stream must not inherit the first
+    // stream's gap (change video-streams, task 2.3).
+    nexigen::recorder::VideoStreamConfig rear_config{};
+    rear_config.set_stream_name("rear");
+    rear_config.codec = config.codec;
+    rear_config.bitstream = config.bitstream;
+    rear_config.width = config.width;
+    rear_config.height = config.height;
+    rear_config.config_epoch = 1;
+    for (const std::uint64_t sequence : {0ULL, 1ULL}) {
+        nexigen::recorder::VideoFrameRef reference{};
+        reference.set_stream_name("rear");
+        reference.source_sequence = sequence;
+        reference.capture_mono_ns = sequence * 20'000'000;
+        reference.config_epoch = 1;
+        NX_CHECK(writer->append_video(2, rear_config, reference, frame).has_value());
     }
     NX_CHECK(writer->close().has_value());
     auto reader = nexigen::recorder::SessionReader::open(root + "/sess");
@@ -451,6 +492,15 @@ void test_video_gap() {
                 NX_CHECK(found->config_epochs.size() == 1 && found->config_epochs[0] == 1);
                 NX_CHECK(found->segments.size() == 1 && found->segments[0].closed);
                 NX_CHECK(found->segments[0].gaps == 1);
+                NX_CHECK(found->stream_name == "up_right_front_cam");
+            }
+            const auto rear = std::find_if(
+                datasets->begin(), datasets->end(),
+                [](const nexigen::recorder::DatasetInfo& info) { return info.channel_id == 2; });
+            NX_CHECK(rear != datasets->end());
+            if (rear != datasets->end()) {
+                NX_CHECK(rear->gaps == 0U);
+                NX_CHECK(rear->stream_name == "rear");
             }
         }
     }

@@ -71,8 +71,19 @@ public:
     [[nodiscard]] std::string_view service_name() const noexcept { return service_name_text_; }
 
     /// @brief Payload size in bytes reported by the service.
-    /// @return Payload size in bytes.
+    ///
+    /// For a fixed-size service this is the whole payload size. For a
+    /// variable-size service it is the element size; each sample's actual bytes
+    /// are reported by `Sample::payload` (spec `com/publish-subscribe`,
+    /// requirement "Variable-size payload publication").
+    /// @return Payload or element size in bytes.
     [[nodiscard]] std::size_t payload_size() const noexcept { return payload_size_; }
+
+    /// @brief Whether the service carries a bounded variable-size payload.
+    /// @return `true` for a dynamic-payload service.
+    /// @note Spec `com/publish-subscribe`, requirement "Variable-size payload
+    ///       publication".
+    [[nodiscard]] bool variable_size() const noexcept { return dynamic_payload_; }
 
 private:
     RawSubscriber() = default;
@@ -85,6 +96,7 @@ private:
     void* sample_{nullptr};       ///< iox2_sample_h borrowed by the last receive
     std::size_t payload_size_{0};
     std::size_t user_header_size_{0};
+    bool dynamic_payload_{false}; ///< Service carries a variable-size payload.
     std::string payload_type_{};
     std::string service_name_text_{};
 };

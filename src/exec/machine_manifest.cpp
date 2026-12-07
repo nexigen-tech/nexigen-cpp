@@ -8,10 +8,13 @@
 #include <utility>
 
 #include <nexigen/core/detail/json_field.hpp>
+#include <nexigen/exec/admission_control.hpp>
 
 namespace nexigen::exec {
 
 namespace {
+
+constexpr std::uint64_t k_bytes_per_mib = 1024ULL * 1024ULL;
 
 [[nodiscard]] bool duplicate_machine(const std::vector<Machine>& machines,
                                      std::size_t index) noexcept {
@@ -96,9 +99,25 @@ const MachineProcess* Machine::find_process(std::string_view process_name) const
     return nullptr;
 }
 
+MachineCapacity Machine::capacity() const noexcept {
+    MachineCapacity resolved = MachineCapacity::host();
+    if (cpu_count > 0U) {
+        resolved.cpu_count = cpu_count;
+    }
+    if (memory_mb > 0U) {
+        if (memory_mb > UINT64_MAX / k_bytes_per_mib) {
+            resolved.memory_bytes = UINT64_MAX;
+        } else {
+            resolved.memory_bytes = memory_mb * k_bytes_per_mib;
+        }
+    }
+    return resolved;
+}
+
 std::string Machine::to_string() const {
-    return std::format("Machine(name={}, function_groups={}, processes={})", name,
-                       function_groups.size(), processes.size());
+    return std::format(
+        "Machine(name={}, cpu_count={}, memory_mb={}, function_groups={}, processes={})", name,
+        cpu_count, memory_mb, function_groups.size(), processes.size());
 }
 
 const Machine* MachineManifest::find_machine(std::string_view name) const noexcept {
@@ -192,7 +211,7 @@ core::Status validate_execution_against_machine(const SuiteManifest& execution,
             return std::unexpected(core::ErrorCode::InvalidArgument);
         }
     }
-    return {};
+    return validate_admission(execution, machine->capacity());
 }
 
 std::string MachineManifest::to_string() const {
@@ -263,12 +282,16 @@ void to_json(nlohmann::json& j, const Machine& value) {
         processes.push_back(std::move(entry));
     }
     j = nlohmann::json{{"name", value.name},
+                       {"cpu_count", value.cpu_count},
+                       {"memory_mb", value.memory_mb},
                        {"function_groups", std::move(groups)},
                        {"processes", std::move(processes)}};
 }
 
 void from_json(const nlohmann::json& j, Machine& value) noexcept {
     static_cast<void>(core::detail::read_string(j, "name", value.name));
+    static_cast<void>(core::detail::read_optional_unsigned(j, "cpu_count", value.cpu_count));
+    static_cast<void>(core::detail::read_optional_unsigned(j, "memory_mb", value.memory_mb));
     if (const auto it = j.find("function_groups"); it != j.end() && it->is_array()) {
         std::vector<MachineFunctionGroup> groups;
         for (const auto& entry : *it) {

@@ -327,7 +327,7 @@ private:
            key == "idle_timeout_s" || key == "startup_timeout_ms" ||
            key == "termination_timeout_ms" || key == "restart_attempts" ||
            key == "restart_delay_s" || key == "memory_limit_mb" || key == "priority" ||
-           key == "cpu";
+           key == "cpu" || key == "cpu_count" || key == "memory_mb";
 }
 
 [[nodiscard]] bool is_bool_key(std::string_view key) noexcept {

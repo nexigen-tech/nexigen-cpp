@@ -11,6 +11,9 @@
 #include <string>
 #include <string_view>
 
+#include <nexigen/com/error.hpp>
+#include <nexigen/com/safe_id.hpp>
+
 namespace nexigen::com {
 
 /// @brief `NEXIGEN_RUN_ID` from the environment, or empty when unset.
@@ -46,6 +49,40 @@ namespace nexigen::com {
     name += '/';
     name += stream;
     return name;
+}
+
+/// @brief Service name of one named video stream under a run.
+///
+/// Yields `Nexigen/<run_id>/Video/<stream_name>`. Both segments must be valid
+/// `safe_id` values so the name embeds without ambiguity; an empty or malformed
+/// run id or stream name is rejected with `Error::InvalidArgument`.
+///
+/// @param run_id Run identity embedded in the service path.
+/// @param stream_name Producer-declared stream name.
+/// @return The per-stream service name, or `Error::InvalidArgument`.
+/// @note Cold path; allocates the returned `std::string`.
+[[nodiscard]] inline Result<std::string> video_stream_service(std::string_view run_id,
+                                                              std::string_view stream_name) {
+    if (!is_safe_id(run_id) || !is_safe_stream_name(stream_name)) {
+        return std::unexpected(Error::InvalidArgument);
+    }
+    std::string name = "Nexigen/";
+    name += run_id;
+    name += "/Video/";
+    name += stream_name;
+    return name;
+}
+
+/// @brief Service name of one named video stream for the current run.
+///
+/// Convenience over `video_stream_service` using `NEXIGEN_RUN_ID`.
+///
+/// @param stream_name Producer-declared stream name.
+/// @return The per-stream service name, or `Error::InvalidArgument` when the
+///         environment carries no valid run id or the name is malformed.
+[[nodiscard]] inline Result<std::string>
+video_stream_service_for_env(std::string_view stream_name) {
+    return video_stream_service(run_id_from_env(), stream_name);
 }
 
 } // namespace nexigen::com

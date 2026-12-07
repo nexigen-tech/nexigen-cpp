@@ -686,10 +686,24 @@ if(NEXIGEN_BUILD_CANVIEW AND NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
     message(FATAL_ERROR "❌ NEXIGEN_BUILD_CANVIEW is supported on Linux only.")
 endif()
 
+# Realtime named video viewer (change video-streams): Linux-only GUI tool over
+# per-stream `Video/<name>` services. Requires COM for the capture backend.
+option(NEXIGEN_BUILD_VIDEOVIEW "Build the nexigen-videoview realtime video viewer" OFF)
+option(NEXIGEN_VIDEOVIEW_GUI
+    "Build the nexigen-videoview GLFW/ImGui window (needs X11/OpenGL development packages)"
+    ON)
+if(NEXIGEN_BUILD_VIDEOVIEW AND NOT NEXIGEN_ENABLE_COM)
+    message(FATAL_ERROR "❌ NEXIGEN_BUILD_VIDEOVIEW requires NEXIGEN_ENABLE_COM=ON.")
+endif()
+if(NEXIGEN_BUILD_VIDEOVIEW AND NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    message(FATAL_ERROR "❌ NEXIGEN_BUILD_VIDEOVIEW is supported on Linux only.")
+endif()
+
 # Shared ImGui/GLFW/ImPlot targets: fetched once for every GUI tool that is
 # enabled. Headless builds never reach this block.
 if((NEXIGEN_BUILD_LOGVIEW AND NEXIGEN_LOGVIEW_GUI)
-   OR (NEXIGEN_BUILD_CANVIEW AND NEXIGEN_CANVIEW_GUI))
+   OR (NEXIGEN_BUILD_CANVIEW AND NEXIGEN_CANVIEW_GUI)
+   OR (NEXIGEN_BUILD_VIDEOVIEW AND NEXIGEN_VIDEOVIEW_GUI))
     include(GuiDependencies)
 endif()
 
@@ -698,7 +712,7 @@ option(NEXIGEN_BUILD_STORAGE_BENCHMARKS
     "Build the opt-in recorder storage-format benchmarks (MCAP vs .nxrec)" OFF)
 
 if(NEXIGEN_BUILD_TESTS OR NEXIGEN_BUILD_EXAMPLES OR NEXIGEN_BUILD_LOGVIEW
-   OR NEXIGEN_BUILD_CANVIEW)
+   OR NEXIGEN_BUILD_CANVIEW OR NEXIGEN_BUILD_VIDEOVIEW)
     enable_testing()
 endif()
 

@@ -310,6 +310,7 @@ struct FixtureChannels {
 [[nodiscard]] bool append_video_frames(nexigen::recorder::SessionWriter& writer,
                                        std::uint32_t channel_id) {
     nexigen::recorder::VideoStreamConfig config{};
+    config.set_stream_name("camera");
     config.codec = static_cast<std::uint16_t>(nexigen::recorder::VideoCodec::H265);
     config.bitstream = static_cast<std::uint16_t>(nexigen::recorder::BitstreamFormat::AnnexB);
     config.width = 1920;
@@ -330,6 +331,7 @@ struct FixtureChannels {
     for (const auto& spec : specs) {
         const auto frame = make_frame(spec.size, spec.seed);
         nexigen::recorder::VideoFrameRef reference{};
+        reference.set_stream_name("camera");
         reference.capture_mono_ns = spec.capture_ns;
         reference.source_sequence = spec.sequence;
         reference.config_epoch = 1;
@@ -616,6 +618,7 @@ void test_list_and_inspect() {
     NX_CHECK(video != nullptr);
     if (video != nullptr) {
         NX_CHECK((*video)["kind"] == "Video");
+        NX_CHECK((*video)["stream_name"] == "camera");
         NX_CHECK((*video)["schema_name"] == "nexigen.video.FrameRef");
         NX_CHECK((*video)["records"] == 2U);
         NX_CHECK((*video)["gaps"] == 0U);
@@ -631,7 +634,7 @@ void test_list_and_inspect() {
 
     const auto inspect = run_exporter({"inspect", g_session});
     NX_CHECK_RUN("inspect", inspect, inspect.code == 0);
-    NX_CHECK(inspect.out.find("format=Raw version=2 session=sess domain=MonotonicRaw "
+    NX_CHECK(inspect.out.find("format=Raw version=3 session=sess domain=MonotonicRaw "
                               "clean=true") != std::string::npos);
     NX_CHECK(inspect.out.find("dataset id=2 kind=Video codec=H265 bitstream=AnnexB") !=
              std::string::npos);
@@ -641,7 +644,7 @@ void test_list_and_inspect() {
     const auto manifest = parse_json(inspect_json.out);
     NX_CHECK(manifest.is_object());
     NX_CHECK(manifest["format"] == "Raw");
-    NX_CHECK(manifest["version"] == 2U);
+    NX_CHECK(manifest["version"] == 3U);
     NX_CHECK(manifest["time_domain"] == "MonotonicRaw");
     NX_CHECK(manifest["clean_close"] == true);
     NX_CHECK(manifest["segments"].size() == 1U);
@@ -758,6 +761,96 @@ void test_perfetto() {
     }
 }
 
+[[nodiscard]] bool write_two_named_streams(const std::string& root) {
+    nexigen::recorder::StorageSettings settings{};
+    settings.session_root = root;
+    settings.session_id = "sess";
+    settings.max_segment_bytes = 1U << 20U;
+    settings.write_buffer_bytes = 4096;
+    settings.index_buffer_bytes = 4096;
+    settings.index_stride_bytes = 1024;
+    settings.video_frame_buffer_bytes = 8192;
+    settings.max_record_bytes = 4096;
+    settings.min_free_bytes = 0;
+    auto writer = nexigen::recorder::SessionWriter::create(settings);
+    if (!writer.has_value()) {
+        return false;
+    }
+    nexigen::recorder::SchemaDeclare video{};
+    video.id = 2;
+    video.name = "nexigen.video.FrameRef";
+    video.encoding = "jsonschema";
+    video.data = json_bytes(R"({"type":"object","fields":[]})");
+    if (!writer->declare_schema(video).has_value()) {
+        return false;
+    }
+    struct StreamSpec {
+        const char* service;
+        const char* name;
+        std::uint8_t seed;
+    };
+    const std::array<StreamSpec, 2> streams{{
+        {"Nexigen/run-42/Video/up_right_front_cam", "up_right_front_cam", 0x11},
+        {"Nexigen/run-42/Video/rear", "rear", 0x77},
+    }};
+    for (const auto& spec : streams) {
+        const auto channel = writer->declare_channel(
+            spec.service, 2, nexigen::recorder::DatasetKind::Video, "nexigen.pod");
+        if (!channel.has_value()) {
+            return false;
+        }
+        nexigen::recorder::VideoStreamConfig config{};
+        config.set_stream_name(spec.name);
+        config.codec = static_cast<std::uint16_t>(nexigen::recorder::VideoCodec::RawRgb24);
+        config.bitstream = static_cast<std::uint16_t>(nexigen::recorder::BitstreamFormat::Raw);
+        config.width = 320;
+        config.height = 240;
+        config.config_epoch = 1;
+        for (std::uint64_t sequence = 0; sequence < 2U; ++sequence) {
+            nexigen::recorder::VideoFrameRef reference{};
+            reference.set_stream_name(spec.name);
+            reference.capture_mono_ns = 1'000'000U + sequence * 20'000'000U;
+            reference.source_sequence = sequence;
+            reference.config_epoch = 1;
+            const auto frame = make_frame(128U, static_cast<std::uint8_t>(spec.seed + sequence));
+            if (!writer->append_video(*channel, config, reference, frame).has_value()) {
+                return false;
+            }
+        }
+    }
+    return writer->close().has_value();
+}
+
+void test_multiple_video_streams() {
+    const std::string root = g_root + "/two-streams";
+    NX_CHECK(write_two_named_streams(root));
+    const std::string session = root + "/sess";
+    const auto list = run_exporter({"list", session});
+    NX_CHECK_RUN("two-streams-list", list, list.code == 0);
+    NX_CHECK(list.out.find("name=Nexigen/run-42/Video/up_right_front_cam") != std::string::npos);
+    NX_CHECK(list.out.find("stream=up_right_front_cam") != std::string::npos);
+    NX_CHECK(list.out.find("name=Nexigen/run-42/Video/rear") != std::string::npos);
+    NX_CHECK(list.out.find("stream=rear") != std::string::npos);
+
+    const auto front_info = run_exporter({"info", session, "--dataset", "up_right_front_cam"});
+    NX_CHECK_RUN("two-streams-info-front", front_info, front_info.code == 0);
+    NX_CHECK(front_info.out.find("stream=up_right_front_cam") != std::string::npos);
+    const auto rear_info = run_exporter({"info", session, "--dataset", "rear"});
+    NX_CHECK_RUN("two-streams-info-rear", rear_info, rear_info.code == 0);
+    NX_CHECK(rear_info.out.find("stream=rear") != std::string::npos);
+
+    const std::string front_path = g_root + "/front.raw";
+    const auto front =
+        run_exporter({"video", session, "--dataset", "up_right_front_cam", "--output", front_path});
+    NX_CHECK_RUN("two-streams-video-front", front, front.code == 0);
+    NX_CHECK(file_size(front_path) == 256U);
+    const std::string rear_path = g_root + "/rear.raw";
+    const auto rear = run_exporter({"video", session, "--dataset", "rear", "--output", rear_path});
+    NX_CHECK_RUN("two-streams-video-rear", rear, rear.code == 0);
+    NX_CHECK(file_size(rear_path) == 256U);
+    NX_CHECK(read_file(front_path) != read_file(rear_path));
+}
+
 void test_video() {
     const std::string path = g_root + "/frames.h265";
     const auto result = run_exporter({"video", g_session, "--dataset", "2", "--output", path});
@@ -774,11 +867,20 @@ void test_video() {
     const auto sidecar = parse_lines(read_file(path + ".timestamps.jsonl"));
     NX_CHECK(sidecar.size() == 2U);
     if (sidecar.size() == 2U) {
+        NX_CHECK(sidecar[0]["stream_name"] == "camera");
         NX_CHECK(sidecar[0]["capture_mono_ns"] == 1'000'000U);
         NX_CHECK(sidecar[0]["size"] == 256U);
         NX_CHECK(sidecar[1]["capture_mono_ns"] == 21'000'000U);
         NX_CHECK(sidecar[1]["size"] == 400U);
     }
+
+    // A recorded stream is selectable by its stream name, not only by id or
+    // full service path (change video-streams).
+    const std::string by_name_path = g_root + "/frames-by-name.h265";
+    const auto by_name =
+        run_exporter({"video", g_session, "--dataset", "camera", "--output", by_name_path});
+    NX_CHECK_RUN("video-by-stream-name", by_name, by_name.code == 0);
+    NX_CHECK(file_size(by_name_path) == 256U + 400U);
 
     const std::string ranged_path = g_root + "/frames-range.h265";
     const auto ranged =
@@ -1317,6 +1419,7 @@ int main(int argc, char** argv) {
     test_jsonl_and_ranges();
     test_perfetto();
     test_video();
+    test_multiple_video_streams();
     test_format_rejections();
     test_verify();
     test_relocated_session();

@@ -361,6 +361,12 @@ TSC, эталонные часы процесса, периодические с
 - `Node` — участие процесса в коммуникационной фабрике.
 - `Publisher<T>`/`Subscriber<T>` — публикация и подписка без копирования;
   `Sample<T>`/`SampleMut<T>` — read-only и loaned-представления слота.
+- `VariablePublisher<T>`/`VariableSubscriber<T>` — bounded variable-size
+  payload: издатель объявляет `max_payload_bytes`, каждый sample несёт явную
+  длину, подписчик получает ровно эти байты. `RawSubscriber` понимает оба
+  варианта (fixed-size и dynamic). `com::VideoFrameHeader` +
+  `make_video_frame_schema_descriptor()` — контракт видео-кадра, который
+  источник публикует как обычный `com`-поток.
 - `Client<Req, Resp>`/`Server<Req, Resp>` — request/response;
   `PendingResponse` — отложенный ответ.
 - `Event`/`EventId` — уведомления; `Field<T>` — последнее опубликованное
@@ -926,10 +932,11 @@ MCAP или FFmpeg; всё, что нужно для чтения, лежит в
   Производители передают записи через SPSC `RecordShard`, переполнение
   превращается в `GapMarker` (`IoBackpressure`).
 - **Формат.** Каждая запись покрыта CRC-32C; метаданные — `RecordHeader`
-  (48 B), `VideoFrameRef` (64 B), `VideoStreamConfig` (1056 B),
+  (48 B), `VideoFrameRef` (120 B), `VideoStreamConfig` (1120 B),
   `SegmentFooter` (64 B). Видео хранится как непрозрачные байты с
   необязательным per-frame CRC; запись не декодирует и не перекодирует
-  битстрим.
+  битстрим. `VideoFrameRef` и `VideoStreamConfig` несут `stream_name`;
+  сессия формата v2 читается с fallback-именем `unnamed`.
 - **Ротация и восстановление.** Сегмент закрывается по байтам (`.nxrec` +
   `.nxvid`), длительности или числу записей; `circular` удаляет только
   закрытые триплеты, `stop` финализирует и останавливает приём,
@@ -940,8 +947,28 @@ MCAP или FFmpeg; всё, что нужно для чтения, лежит в
   `VideoFrameRef`. `nexigen-export` — on-demand CLI: `inspect`, `list`,
   `info`, `extract`, `verify`; выходы JSONL, Perfetto, MCAP (опционально)
   и elementary video. MP4/MKV отложены до `nexigen_media`.
+- **Именованные видео-потоки через `com`.** Каждый источник публикует
+  именованный поток на своём сервисе
+  `Nexigen/<run_id>/Video/<stream_name>`; `stream_name` — `safe_id`
+  (`[A-Za-z0-9._-]`, непустой, без `..`, ограничен). `nexigen-recd` либо
+  подписывается на явные топики (`--video-service`, `--video-raw-service`,
+  `--video-max-bytes`), либо в run-scoped режиме (`--video`) открывает
+  каждый `Video/<name>` по schema-анонсу. Sample = 48-байтный
+  `VideoFrameHeader` (`capture_mono_ns`, `source_sequence`, `config_epoch`,
+  codec/bitstream, W×H) + байты битстрима. Drain выводит
+  `VideoStreamConfig` при смене `config_epoch` и пишет кадр в `.nxvid`
+  через `SessionWriter::append_video`; источник аннонсирует схему
+  `nexigen.recorder.VideoFrame` и конфигурацию
+  `nexigen.recorder.VideoStreamConfig` (stream name, codec, bitstream,
+  размеры, timebase, extradata) на schema-канале для каждого
+  `config_epoch`. `nexigen-videoview` подписывается на выбранный
+  `Video/<name>`, декодирует raw-кодеки на capture-потоке и отдаёт кадры в
+  render-поток через latest-frame hand-off. Библиотека `nexigen_recorder`
+  при этом остаётся COM-free; зависимость от `com` есть только у демона и
+  viewer backend.
 
-**Зависимости.** `core`, `chrono`; MCAP — только в `nexigen-export`.
+**Зависимости.** `core`, `chrono`; `nexigen-recd` дополнительно `com`;
+MCAP — только в `nexigen-export`.
 
 **Capabilities (3):** `recorder/raw-storage`, `recorder/video-storage`,
 `recorder/export`.
@@ -1174,6 +1201,36 @@ flowchart LR
     RT -.->|"deferred"| PHM["nexigen_phm<br/>bus-off · heartbeat · EMCY"]
 ```
 
+### 5.1d Просмотр именованных видео-потоков (`nexigen-videoview`)
+
+`nexigen-videoview` — realtime viewer поверх per-stream
+`Video/<name>`-сервисов. Live-режим наполняет список метаданными из
+schema-анонсов (без декодирования кадров), Replay-режим — инвентарём
+`SessionReader::datasets()` открытой сессии. Активен ровно один поток:
+capture-поток владеет подпиской, декодирует raw-кодеки (RGB24/BGR24/NV12/
+YUV420p/Bayer8) и публикует кадр в latest-frame hand-off; render-поток только
+загружает последний кадр в GL-текстуру и рисует aspect-fit. Сжатые кодеки
+(H264/H265/AV1/JPEG XS) отклоняются явным статусом.
+
+```mermaid
+flowchart LR
+    SVC["Nexigen/&lt;run&gt;/Video/&lt;name&gt;"] --> CAP["LiveCaptureThread<br/>VariableSubscriber · parse_video_frame"]
+    CAP --> DEC["raw decode<br/>RGB24 · BGR24 · NV12<br/>YUV420p · Bayer8"]
+    DEC --> HOF["FrameHandoff<br/>latest wins · drop oldest"]
+    SES["SessionReader<br/>.nxvid frames"] --> REP["ReplayThread<br/>bounded lookahead"]
+    REP --> HOF
+    HOF --> UI["render loop<br/>glTexSubImage2D · aspect-fit"]
+    UI --> PANES["PaneSpec table<br/>Streams · Video · Controls · Stats"]
+    GUARD["ResourceGuard<br/>ECO @ reduced fps"] --> UI
+```
+
+Список ограничен `max_streams`; live-запись удаляется после TTL без
+schema-анонса (по умолчанию 5 s), offline-записи живут, пока открыта сессия.
+Hand-off и декод не аллоцируют на горячем пути; бюджет памяти задаётся
+`max_memory_mb` (по умолчанию 256 MiB, 1080p double-buffer). Метрики
+владеет сам tool: drops (hand-off + decode rejections), decode latency,
+hand-off depth и transport errors; `com`/`logging` счётчики не дублируются.
+
 ### 5.2 Телеметрический конвейер
 
 ```mermaid
@@ -1218,7 +1275,9 @@ flowchart LR
 flowchart TD
     MAN["Suite manifest<br/>JSON или ARXML"] --> ACCESSOR["ManifestAccessor<br/>определение формата · разрешение ссылок"]
     ACCESSOR --> VALID["SuiteManifest<br/>from_json + validate"]
-    VALID --> ID["AppSpec.app_id<br/>1..16 · уникален в suite<br/>default = app"]
+    VALID --> ADMIT["admission gate<br/>capacity = host или Machine Manifest<br/>CPU per-CPU · memory resident"]
+    ADMIT --> ID["AppSpec.app_id<br/>1..16 · уникален в suite<br/>default = app"]
+    ADMIT -->|"бюджет превышает capacity"| REJECT["InvalidArgument<br/>ничего не запускается<br/>resource.json не публикуется"]
     ID --> PRE["preflight потоков<br/>CPU-маски · приоритеты"]
     PRE --> SUP["Detached suite supervisor"]
     SUP --> HOST["ControlHost<br/>COM-граница"]
@@ -1238,7 +1297,10 @@ flowchart TD
 Порядок выполнения:
 
 1. `nexigen-exec start --config` или `nexigen-em --config` загружают
-   манифест, проверяют его и при необходимости сверяют с Machine Manifest.
+   манифест, проверяют его, затем пропускают ресурсные бюджеты через admission
+   gate (capacity берётся из хоста или из Machine Manifest) и при необходимости
+   сверяют манифест с Machine Manifest. Отказ возвращает `InvalidArgument` до
+   создания suite-каталога и запуска процессов.
 2. Запускается detached-супервизор; при COM-сборке он устанавливает
    `ControlHost` и создаёт `StateClient` с трекером готовности.
 3. Супервизор входит в `initial_state` через тот же движок переходов, что
@@ -1368,10 +1430,12 @@ flowchart LR
 | `nexigen-sm` | COM | State Manager: арбитраж, публикация состояний, TriggerIn, UCM, аудит |
 | `nexigen-phmd` | COM | супервизия, recovery, faults, watchdog; `--verify-fault-log` |
 | `nexigen-logd` | COM | приём `LogFrame`, форматирование и почасовая JSONL-запись |
+| `nexigen-recd` | COM | запись сессии: логи, метрики, трейсы, события, CAN и именованные видео-потоки (`--video` discovery или `--video-service`/`--video-raw-service`) |
 | `nexigen-metricsd` | COM | агрегация метрик, Prometheus HTTP, квотируемая JSONL-история |
 | `nexigen-traced` | COM | RAM-ring спанов и аварийный снимок по событию PHM |
 | `nexigen-logview` | COM + `NEXIGEN_BUILD_LOGVIEW` | интерактивный просмотр живого `LogFrame`-потока: ImGui/GLFW, независимые dock-вкладки `All`/source, LIVE/PAUSED clone, ограниченная история, фильтры, find, bookmarks, time/delta modes, экспорт/импорт, ECO |
 | `nexigen-canview` | COM + `NEXIGEN_BUILD_CANVIEW` | read-only CAN/CAN-FD монитор: до 8 каналов, ring 126 B/slot, Trace/Overwrite, CANopen EDS/SDO/PDO, heatmap ImPlot, bit activity, JSONL v1, offline replay, ECO |
+| `nexigen-videoview` | COM + `NEXIGEN_BUILD_VIDEOVIEW` | realtime просмотр именованных видео-потоков: общий список Live/Replay, один активный поток, raw-декод RGB24/BGR24/NV12/YUV420p/Bayer8, aspect-fit ImGui/OpenGL, latest-frame hand-off, ECO |
 
 Инструменты при `NEXIGEN_BUILD_TOOLS=ON` собираются вместе с библиотекой;
 COM-зависимые инструменты появляются только при включённом gate.
@@ -1511,6 +1575,11 @@ ctest --test-dir build/debug --output-on-failure
   (ImGui/ImPlot/GLFW/OpenGL3) и headless-модель с тестами;
 - `NEXIGEN_CANVIEW_GUI` — по умолчанию `ON`; `OFF` оставляет headless CLI,
   модель и тесты без X11/OpenGL-зависимостей;
+- `NEXIGEN_BUILD_VIDEOVIEW` — по умолчанию `OFF`, требует
+  `NEXIGEN_ENABLE_COM=ON`; собирает Linux-only GUI `nexigen-videoview`
+  (ImGui/GLFW/OpenGL3) и headless-модель с тестами;
+- `NEXIGEN_VIDEOVIEW_GUI` — по умолчанию `ON`; `OFF` оставляет headless CLI,
+  модель, transport-тесты и golden-тест панелей без X11/OpenGL;
 - `NEXIGEN_ENABLE_MCAP` — по умолчанию `OFF`; добавляет MCAP-выход только
   в `nexigen-export` и не попадает в `nexigen_recorder`;
 - `NEXIGEN_BUILD_STORAGE_BENCHMARKS` — по умолчанию `OFF`; собирает

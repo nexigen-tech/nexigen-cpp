@@ -5,6 +5,8 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cstddef>
@@ -57,6 +59,14 @@
 #include <nexigen/com/schema_descriptor.hpp>
 #include <nexigen/com/schema_publisher.hpp>
 #include <nexigen/com/transport_header.hpp>
+#include <nexigen/com/video_frame.hpp>
+#include <nexigen/com/video_frame_schema.hpp>
+#include <nexigen/com/video_stream_config.hpp>
+#include <nexigen/com/variable_payload_options.hpp>
+#include <nexigen/com/variable_publisher.hpp>
+#include <nexigen/com/variable_sample.hpp>
+#include <nexigen/com/variable_sample_mut.hpp>
+#include <nexigen/com/variable_subscriber.hpp>
 #include <nexigen/com/wait_set_attachment_id.hpp>
 #include <nexigen/com/wait_set_guard.hpp>
 #include <nexigen/com/waitset.hpp>
@@ -893,6 +903,304 @@ void test_pub_sub_type_mismatch() {
     auto bad_subscriber = com::Subscriber<OtherPayload>::create(*node, *name);
     NX_CHECK(!bad_subscriber.has_value());
     NX_CHECK(bad_subscriber.error() == com::Error::IncompatibleTypeLayout);
+}
+
+/// @brief Variable-size payload: exact bytes round-trip, oversized rejected.
+/// @note Spec `com/publish-subscribe`, requirement "Variable-size payload
+///       publication".
+void test_variable_payload_roundtrip() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    const auto name = com::ServiceName::create("Nexigen/Test/VariablePayload");
+    NX_CHECK(name.has_value());
+
+    com::VariablePayloadOptions options{};
+    options.max_payload_bytes = 256U;
+    options.type_name = "Nexigen/Test/VariablePayload.Type";
+    auto publisher = com::VariablePublisher<>::create(*node, *name, options);
+    NX_CHECK(publisher.has_value());
+    if (!publisher.has_value()) {
+        return;
+    }
+    auto subscriber = com::VariableSubscriber<>::create(*node, *name, options);
+    NX_CHECK(subscriber.has_value());
+    if (!subscriber.has_value()) {
+        return;
+    }
+    NX_CHECK(publisher->max_payload_bytes() == 256U);
+
+    std::vector<std::byte> first(17U);
+    std::vector<std::byte> second(200U);
+    for (std::size_t i = 0; i < first.size(); ++i) {
+        first[i] = static_cast<std::byte>(0x11U + (i & 0x0FU));
+    }
+    for (std::size_t i = 0; i < second.size(); ++i) {
+        second[i] = static_cast<std::byte>(0x80U + (i & 0x0FU));
+    }
+    NX_CHECK(publisher->send_copy(first).has_value());
+    NX_CHECK(publisher->send_copy(second).has_value());
+
+    std::vector<std::vector<std::byte>> received{};
+    for (int attempt = 0; attempt < 500 && received.size() < 2U; ++attempt) {
+        const auto got = subscriber->receive();
+        NX_CHECK(got.has_value());
+        if (got->has_value()) {
+            const auto bytes = (*got)->payload();
+            received.emplace_back(bytes.begin(), bytes.end());
+        } else {
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+    }
+    NX_CHECK(received.size() == 2U);
+    if (received.size() == 2U) {
+        const bool in_order = received[0] == first && received[1] == second;
+        const bool reversed = received[0] == second && received[1] == first;
+        NX_CHECK(in_order || reversed);
+    }
+
+    // An oversized sample is rejected without corrupting the service: the next
+    // valid sample still round-trips.
+    std::vector<std::byte> oversized(257U, std::byte{0xEE});
+    const auto rejected = publisher->send_copy(oversized);
+    NX_CHECK(!rejected.has_value());
+    NX_CHECK(rejected.error() == com::Error::InvalidArgument);
+    const auto oversized_loan = publisher->loan(257U);
+    NX_CHECK(!oversized_loan.has_value());
+    NX_CHECK(oversized_loan.error() == com::Error::InvalidArgument);
+    NX_CHECK(publisher->send_copy(first).has_value());
+
+    std::vector<std::byte> after{};
+    for (int attempt = 0; attempt < 500 && after.empty(); ++attempt) {
+        const auto got = subscriber->receive();
+        NX_CHECK(got.has_value());
+        if (got->has_value()) {
+            const auto bytes = (*got)->payload();
+            after.assign(bytes.begin(), bytes.end());
+        } else {
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+    }
+    NX_CHECK(after == first);
+
+    const std::string text = publisher->to_string();
+    NX_CHECK(text.find("VariablePublisher") != std::string::npos);
+    NX_CHECK(com::to_string(*publisher) == text);
+    NX_CHECK(std::format("{}", *publisher) == text);
+    NX_CHECK(std::format("{}", options).find("VariablePayloadOptions") != std::string::npos);
+}
+
+/// @brief RawSubscriber accepts a variable-size service and exposes the exact
+///        sample bytes plus the runtime payload type.
+/// @note Spec `com/publish-subscribe`, requirement "Variable-size payload
+///       publication" and "Raw introspection subscriber".
+void test_raw_subscriber_variable() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    const auto name = com::ServiceName::create("Nexigen/Test/RawVariable");
+    NX_CHECK(name.has_value());
+
+    com::VariablePayloadOptions options{};
+    options.max_payload_bytes = 128U;
+    options.type_name = "Nexigen/Test/RawVariable.Type";
+    com::PublishSubscribeOptions service_options{};
+    service_options.subscriber_max_buffer_size = 8U;
+    service_options.subscriber_buffer_size = 8U;
+    auto publisher = com::VariablePublisher<>::create(*node, *name, options, service_options);
+    NX_CHECK(publisher.has_value());
+    if (!publisher.has_value()) {
+        return;
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+
+    // Service discovery can lag creation by a few milliseconds; retry the
+    // introspection port instead of failing the whole exchange.
+    std::optional<com::RawSubscriber> raw{};
+    com::Error last_error = com::Error::Ok;
+    for (int attempt = 0; attempt < 200 && !raw.has_value(); ++attempt) {
+        auto created = com::RawSubscriber::create(*name);
+        if (created.has_value()) {
+            raw.emplace(std::move(*created));
+        } else {
+            last_error = created.error();
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+    }
+    NX_CHECK(raw.has_value());
+    if (!raw.has_value()) {
+        std::fprintf(stderr, "raw variable last error: %s\n",
+                     std::string(com::to_string(last_error)).c_str());
+        return;
+    }
+    NX_CHECK(raw->variable_size());
+    NX_CHECK(raw->payload_type() == options.type_name);
+
+    std::vector<std::byte> payload(64U);
+    for (std::size_t i = 0; i < payload.size(); ++i) {
+        payload[i] = static_cast<std::byte>(i);
+    }
+    NX_CHECK(publisher->send_copy(payload).has_value());
+
+    std::vector<std::byte> received{};
+    for (int attempt = 0; attempt < 500 && received.empty(); ++attempt) {
+        const auto sample = raw->receive();
+        NX_CHECK(sample.has_value());
+        if (sample->has_value()) {
+            received.assign((*sample)->payload.begin(), (*sample)->payload.end());
+        } else {
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+    }
+    NX_CHECK(received == payload);
+}
+
+/// @brief Video frame payload layout and its producer-announced schema.
+/// @note Spec `com/publish-subscribe`, requirements "Producer-announced payload
+///       schema" and "Payload type name identity".
+void test_video_frame_schema() {
+    static_assert(sizeof(com::VideoFrameHeader) == 48U);
+    static_assert(offsetof(com::VideoFrameHeader, capture_mono_ns) == 0U);
+    static_assert(offsetof(com::VideoFrameHeader, source_sequence) == 8U);
+    static_assert(offsetof(com::VideoFrameHeader, config_epoch) == 16U);
+    static_assert(offsetof(com::VideoFrameHeader, width) == 24U);
+    static_assert(offsetof(com::VideoFrameHeader, height) == 28U);
+    static_assert(offsetof(com::VideoFrameHeader, codec) == 32U);
+    static_assert(offsetof(com::VideoFrameHeader, bitstream) == 34U);
+    static_assert(offsetof(com::VideoFrameHeader, frame_bytes) == 36U);
+    static_assert(offsetof(com::VideoFrameHeader, reserved) == 40U);
+    NX_CHECK(com::kVideoFrameHeaderBytes == 48U);
+
+    const com::SchemaDescriptor descriptor = com::make_video_frame_schema_descriptor();
+    NX_CHECK(descriptor.name_view() == com::kVideoFrameTypeName);
+    NX_CHECK(descriptor.encoding_view() == "nexigen.pod.v1");
+    NX_CHECK(descriptor.data_size > 0U);
+    const auto parsed = nlohmann::json::parse(descriptor.bytes().begin(), descriptor.bytes().end());
+    NX_CHECK(parsed.is_array());
+    if (parsed.is_array()) {
+        const auto& fields = parsed;
+        NX_CHECK(fields.size() == 10U);
+        NX_CHECK(fields[0]["name"] == "capture_mono_ns");
+        NX_CHECK(fields[0]["offset"] == 0U);
+        NX_CHECK(fields[1]["name"] == "source_sequence");
+        NX_CHECK(fields[1]["offset"] == 8U);
+        NX_CHECK(fields[2]["name"] == "config_epoch");
+        NX_CHECK(fields[2]["offset"] == 16U);
+        NX_CHECK(fields[3]["name"] == "width");
+        NX_CHECK(fields[3]["offset"] == 24U);
+        NX_CHECK(fields[4]["name"] == "height");
+        NX_CHECK(fields[4]["offset"] == 28U);
+        NX_CHECK(fields[5]["name"] == "codec");
+        NX_CHECK(fields[5]["offset"] == 32U);
+        NX_CHECK(fields[6]["name"] == "bitstream");
+        NX_CHECK(fields[6]["offset"] == 34U);
+        NX_CHECK(fields[7]["name"] == "frame_bytes");
+        NX_CHECK(fields[7]["offset"] == 36U);
+        NX_CHECK(fields[9]["name"] == "payload");
+        NX_CHECK(fields[9]["offset"] == 48U);
+    }
+
+    // The header and bitstream occupy one sample whose length is explicit.
+    com::VideoFrameHeader header{};
+    header.capture_mono_ns = 1234U;
+    header.source_sequence = 7U;
+    header.config_epoch = 3U;
+    header.width = 640U;
+    header.height = 480U;
+    header.codec = 2U;
+    header.bitstream = 1U;
+    const std::array<std::byte, 5> bitstream{std::byte{1}, std::byte{2}, std::byte{3}, std::byte{4},
+                                             std::byte{5}};
+    std::array<std::byte, com::kVideoFrameHeaderBytes + bitstream.size()> sample{};
+    NX_CHECK(com::write_video_frame(sample, header, bitstream).has_value());
+    const auto view = com::parse_video_frame(sample);
+    NX_CHECK(view.has_value());
+    if (view.has_value()) {
+        NX_CHECK(view->header.capture_mono_ns == 1234U);
+        NX_CHECK(view->header.frame_bytes == bitstream.size());
+        NX_CHECK(view->bytes.size() == bitstream.size());
+        NX_CHECK(std::equal(view->bytes.begin(), view->bytes.end(), bitstream.begin()));
+    }
+    const auto truncated = com::parse_video_frame(std::span<const std::byte>(sample).first(10U));
+    NX_CHECK(!truncated.has_value());
+
+    // Producer-announced stream configuration carries codec values and extradata.
+    com::VideoStreamConfigDescriptor announced{};
+    NX_CHECK(announced.set_stream_name("up_right_front_cam").has_value());
+    announced.codec = 2U;
+    announced.bitstream = 1U;
+    announced.width = 640U;
+    announced.height = 480U;
+    announced.config_epoch = 7U;
+    announced.extradata_size = 4U;
+    announced.extradata[0] = 0x00U;
+    announced.extradata[1] = 0x00U;
+    announced.extradata[2] = 0x00U;
+    announced.extradata[3] = 0x01U;
+    const com::SchemaDescriptor config_descriptor =
+        com::make_video_stream_config_descriptor(announced);
+    NX_CHECK(config_descriptor.name_view() == com::kVideoStreamConfigTypeName);
+    NX_CHECK(config_descriptor.encoding_view() == com::kVideoStreamConfigEncoding);
+    const auto parsed_config = com::parse_video_stream_config_descriptor(config_descriptor);
+    NX_CHECK(parsed_config.has_value());
+    if (parsed_config.has_value()) {
+        NX_CHECK(parsed_config->codec == announced.codec);
+        NX_CHECK(parsed_config->bitstream == announced.bitstream);
+        NX_CHECK(parsed_config->width == announced.width);
+        NX_CHECK(parsed_config->height == announced.height);
+        NX_CHECK(parsed_config->config_epoch == announced.config_epoch);
+        NX_CHECK(parsed_config->stream_name_view() == "up_right_front_cam");
+        NX_CHECK(parsed_config->extradata_size == announced.extradata_size);
+        NX_CHECK(std::equal(announced.extradata.begin(),
+                            announced.extradata.begin() + announced.extradata_size,
+                            parsed_config->extradata.begin()));
+    }
+    com::SchemaDescriptor wrong_name = config_descriptor;
+    wrong_name.name[0] = 'X';
+    NX_CHECK(!com::parse_video_stream_config_descriptor(wrong_name).has_value());
+
+    // A v1 descriptor and an invalid stream name are rejected instead of
+    // silently misread (change video-streams).
+    com::VideoStreamConfigDescriptor invalid{};
+    NX_CHECK(!invalid.set_stream_name("cam/1").has_value());
+    NX_CHECK(!invalid.set_stream_name("..").has_value());
+    NX_CHECK(!invalid.set_stream_name("").has_value());
+    NX_CHECK(invalid.set_stream_name("rear").has_value());
+    const com::SchemaDescriptor invalid_name = com::make_video_stream_config_descriptor(invalid);
+    NX_CHECK(com::parse_video_stream_config_descriptor(invalid_name).has_value());
+    com::SchemaDescriptor v1_encoding = invalid_name;
+    constexpr std::string_view v1 = "nexigen.video.config.v1";
+    std::memset(v1_encoding.encoding, 0, sizeof(v1_encoding.encoding));
+    std::memcpy(v1_encoding.encoding, v1.data(), v1.size());
+    NX_CHECK(!com::parse_video_stream_config_descriptor(v1_encoding).has_value());
+}
+
+/// Shared `safe_id` vocabulary and per-stream service naming (change
+/// video-streams, spec com/publish-subscribe "Named video stream services").
+void test_safe_id_and_video_naming() {
+    NX_CHECK(com::is_safe_id("up_right_front_cam"));
+    NX_CHECK(com::is_safe_id("rear"));
+    NX_CHECK(com::is_safe_id("cam-1.front"));
+    NX_CHECK(!com::is_safe_id(""));
+    NX_CHECK(!com::is_safe_id("cam/1"));
+    NX_CHECK(!com::is_safe_id(".."));
+    NX_CHECK(!com::is_safe_id("a..b"));
+    NX_CHECK(!com::is_safe_id(std::string(129U, 'a')));
+    NX_CHECK(com::is_safe_stream_name("rear"));
+
+    auto exact = com::video_stream_service("run-42", "up_right_front_cam");
+    NX_CHECK(exact.has_value());
+    if (exact.has_value()) {
+        NX_CHECK(*exact == "Nexigen/run-42/Video/up_right_front_cam");
+    }
+    NX_CHECK(!com::video_stream_service("", "rear").has_value());
+    NX_CHECK(!com::video_stream_service("run/42", "rear").has_value());
+    NX_CHECK(!com::video_stream_service("run-42", "re/ar").has_value());
+    static_cast<void>(::setenv("NEXIGEN_RUN_ID", "run-42", 1));
+    const auto from_env = com::video_stream_service_for_env("rear");
+    NX_CHECK(from_env.has_value());
+    if (from_env.has_value()) {
+        NX_CHECK(*from_env == "Nexigen/run-42/Video/rear");
+    }
+    static_cast<void>(::unsetenv("NEXIGEN_RUN_ID"));
 }
 
 void test_pub_sub_two_process() { // The parent process is the subscriber, the forked child is the
@@ -1745,12 +2053,16 @@ int main() {
     run_suite("error", test_error);
     run_suite("service_name", test_service_name);
     run_suite("service_naming", test_service_naming);
+    run_suite("safe_id_and_video_naming", test_safe_id_and_video_naming);
     run_suite("node", test_node);
     run_suite("message_concept", test_message_concept);
     run_suite("pub_sub_roundtrip", test_pub_sub_roundtrip);
     run_suite("pub_sub_overflow", test_pub_sub_overflow);
     run_suite("pub_sub_send_copy", test_pub_sub_send_copy);
     run_suite("pub_sub_type_mismatch", test_pub_sub_type_mismatch);
+    run_suite("variable_payload_roundtrip", test_variable_payload_roundtrip);
+    run_suite("raw_subscriber_variable", test_raw_subscriber_variable);
+    run_suite("video_frame_schema", test_video_frame_schema);
     run_suite("pub_sub_two_process", test_pub_sub_two_process);
     run_suite("custom_header", test_custom_header);
     run_suite("transport_header", test_transport_header);

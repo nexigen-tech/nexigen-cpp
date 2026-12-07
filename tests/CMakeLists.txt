@@ -602,6 +602,17 @@ if(NEXIGEN_ENABLE_COM)
         set_tests_properties(nexigen_recd_schema_smoke PROPERTIES TIMEOUT 60 LABELS "tools")
     endif()
 
+    add_executable(nexigen_recd_video_producer tools/recd_video_producer.cpp)
+    target_link_libraries(nexigen_recd_video_producer PRIVATE nexigen_com Threads::Threads)
+    if(NEXIGEN_BUILD_TOOLS)
+        add_test(NAME nexigen_recd_video_smoke
+            COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tools/recd_video_smoke.sh
+                    $<TARGET_FILE:nexigen-recd>
+                    $<TARGET_FILE:nexigen_recd_video_producer>
+                    $<TARGET_FILE:nexigen-export>)
+        set_tests_properties(nexigen_recd_video_smoke PROPERTIES TIMEOUT 60 LABELS "tools")
+    endif()
+
     add_test(NAME nexigen_metrics_com_tests COMMAND nexigen_metrics_com_tests)
     set_tests_properties(nexigen_metrics_com_tests PROPERTIES TIMEOUT 600)
 
@@ -773,3 +784,15 @@ target_link_libraries(nexigen_recorder_tests PRIVATE nexigen_recorder Threads::T
 
 add_test(NAME nexigen_recorder_tests COMMAND nexigen_recorder_tests)
 set_tests_properties(nexigen_recorder_tests PROPERTIES TIMEOUT 300 LABELS "recorder")
+
+# Video drain path (change video-as-com-stream): a frame published on a
+# variable-size com topic lands in .nxvid and reads back byte-exact.
+if(NEXIGEN_ENABLE_COM)
+    add_executable(nexigen_recorder_video_drain_tests recorder/video_drain_test.cpp)
+    target_include_directories(nexigen_recorder_video_drain_tests PRIVATE ${CMAKE_SOURCE_DIR}/tools)
+    target_link_libraries(nexigen_recorder_video_drain_tests
+        PRIVATE nexigen_recorder nexigen_com Threads::Threads)
+    add_test(NAME nexigen_recorder_video_drain_tests COMMAND nexigen_recorder_video_drain_tests)
+    set_tests_properties(nexigen_recorder_video_drain_tests
+        PROPERTIES TIMEOUT 300 LABELS "recorder;com")
+endif()

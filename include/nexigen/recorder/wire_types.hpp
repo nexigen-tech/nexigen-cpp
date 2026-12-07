@@ -16,7 +16,10 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
+#include <span>
 #include <string>
+#include <string_view>
 #include <type_traits>
 
 #include <nlohmann/json.hpp>
@@ -30,7 +33,16 @@
 namespace nexigen::recorder {
 
 /// @brief On-disk format major version written into the manifest and footer.
-inline constexpr std::uint16_t kFormatVersion = 2;
+///
+/// Version 3 adds the stream name to `VideoStreamConfig` and `VideoFrameRef`;
+/// a version-2 session reads back with the `unnamed` fallback.
+inline constexpr std::uint16_t kFormatVersion = 3;
+/// @brief Previous on-disk version, still readable with the `unnamed` fallback.
+inline constexpr std::uint16_t kFormatVersionLegacy = 2;
+/// @brief Size of the pre-name `VideoFrameRef` payload (format version 2).
+inline constexpr std::size_t kVideoFrameRefLegacyBytes = 64U;
+/// @brief Size of the pre-name `VideoStreamConfig` payload (format version 2).
+inline constexpr std::size_t kVideoStreamConfigLegacyBytes = 1056U;
 /// @brief Magic at the start of every `.nxrec` record header: "RCD1".
 inline constexpr std::uint32_t kRecordMagic = 0x52434431U; // "RCD1"
 /// @brief Magic at both ends of a clean `SegmentFooter`: "FTR1".
@@ -50,6 +62,10 @@ inline constexpr std::size_t kMaxSchemas = 64U;
 /// @note Spec `recorder/video-storage`, requirement "Self-contained video codec
 ///       configuration".
 inline constexpr std::size_t kVideoExtradataBytes = 1024U;
+/// @brief Capacity of the stored video stream name.
+/// @note Matches `com::VideoStreamConfigDescriptor`; a name that does not fit
+///       is truncated by the storage layer and the producer rejects it earlier.
+inline constexpr std::size_t kVideoStreamNameBytes = 64U;
 
 /// @brief 48-byte prefix of every `.nxrec` record.
 ///
@@ -130,13 +146,31 @@ struct alignas(8) VideoFrameRef {
     std::uint16_t codec{0};           ///< `VideoCodec` tag.
     std::uint16_t bitstream{0};       ///< `BitstreamFormat` tag.
     std::uint32_t vid_segment_seq{0}; ///< Manifest sequence of the `.nxvid` segment.
-    std::uint64_t reserved{0};        ///< Reserved; zero in v1.
+    std::array<char, kVideoStreamNameBytes> stream_name{}; ///< Producer stream name.
+
+    /// @brief Borrow the stream name as a view.
+    /// @return Text up to the first NUL or the array capacity.
+    [[nodiscard]] std::string_view stream_name_view() const noexcept {
+        std::size_t size = 0;
+        while (size < stream_name.size() && stream_name[size] != '\0') {
+            ++size;
+        }
+        return std::string_view(stream_name.data(), size);
+    }
+
+    /// @brief Copy a stream name into the bounded wire field (truncating).
+    /// @param name Name to store.
+    void set_stream_name(std::string_view name) noexcept {
+        stream_name.fill('\0');
+        std::memcpy(stream_name.data(), name.data(),
+                    name.size() < stream_name.size() ? name.size() : stream_name.size());
+    }
 
     /// @brief Cold-path diagnostic rendering.
     /// @return Human-readable frame-reference summary.
     [[nodiscard]] std::string to_string() const;
 };
-static_assert(sizeof(VideoFrameRef) == 64U);
+static_assert(sizeof(VideoFrameRef) == 120U);
 static_assert(alignof(VideoFrameRef) == 8U);
 static_assert(std::is_trivially_copyable_v<VideoFrameRef>);
 
@@ -156,15 +190,34 @@ struct alignas(8) VideoStreamConfig {
     std::uint32_t timebase_num{1};                              ///< Timebase numerator (default 1).
     std::uint32_t timebase_den{1'000'000'000};                  ///< Timebase denominator (ns).
     std::uint16_t extradata_size{0};                            ///< Valid bytes in `extradata`.
-    std::uint16_t reserved0{0};                                 ///< Reserved; zero in v1.
+    std::uint16_t stream_name_size{0};                          ///< Valid bytes in `stream_name`.
     std::uint64_t config_epoch{0};                              ///< Encoder configuration epoch.
+    std::array<char, kVideoStreamNameBytes> stream_name{};      ///< Producer stream name.
     std::array<std::uint8_t, kVideoExtradataBytes> extradata{}; ///< Codec extradata.
+
+    /// @brief Borrow the stream name as a view.
+    /// @return Text up to `stream_name_size`, clamped to the array capacity.
+    [[nodiscard]] std::string_view stream_name_view() const noexcept {
+        const std::size_t size =
+            stream_name_size < stream_name.size() ? stream_name_size : stream_name.size();
+        return std::string_view(stream_name.data(), size);
+    }
+
+    /// @brief Copy a stream name into the bounded wire field (truncating).
+    /// @param name Name to store.
+    void set_stream_name(std::string_view name) noexcept {
+        stream_name.fill('\0');
+        const std::size_t size =
+            name.size() < stream_name.size() ? name.size() : stream_name.size();
+        std::memcpy(stream_name.data(), name.data(), size);
+        stream_name_size = static_cast<std::uint16_t>(size);
+    }
 
     /// @brief Cold-path diagnostic rendering.
     /// @return Human-readable stream-configuration summary.
     [[nodiscard]] std::string to_string() const;
 };
-static_assert(sizeof(VideoStreamConfig) == 1056U);
+static_assert(sizeof(VideoStreamConfig) == 1120U);
 static_assert(alignof(VideoStreamConfig) == 8U);
 static_assert(std::is_trivially_copyable_v<VideoStreamConfig>);
 
@@ -351,6 +404,74 @@ struct alignas(8) SegmentFooter {
 static_assert(sizeof(SegmentFooter) == 64U);
 static_assert(alignof(SegmentFooter) == 8U);
 static_assert(std::is_trivially_copyable_v<SegmentFooter>);
+
+/// @brief Decode a stored `VideoFrameRef`, accepting the pre-name v2 layout.
+///
+/// A version-2 payload has no stream name; it decodes with an empty name so the
+/// inventory can surface the `unnamed` fallback.
+///
+/// @param payload Record payload bytes.
+/// @param reference Destination reference.
+/// @return `true` when the payload is a current or legacy frame reference.
+[[nodiscard]] inline bool decode_video_frame_ref(std::span<const std::byte> payload,
+                                                 VideoFrameRef& reference) noexcept {
+    if (payload.size() == sizeof(VideoFrameRef)) {
+        std::memcpy(&reference, payload.data(), sizeof(reference));
+        return true;
+    }
+    if (payload.size() == kVideoFrameRefLegacyBytes) {
+        reference = VideoFrameRef{};
+        std::memcpy(&reference, payload.data(), payload.size());
+        reference.stream_name.fill('\0');
+        return true;
+    }
+    return false;
+}
+
+/// @brief Decode a stored `VideoStreamConfig`, accepting the pre-name v2 layout.
+///
+/// @param payload Record payload bytes.
+/// @param config Destination configuration.
+/// @return `true` when the payload is a current or legacy stream configuration.
+[[nodiscard]] inline bool decode_video_stream_config(std::span<const std::byte> payload,
+                                                     VideoStreamConfig& config) noexcept {
+    if (payload.size() == sizeof(VideoStreamConfig)) {
+        std::memcpy(&config, payload.data(), sizeof(config));
+        return true;
+    }
+    if (payload.size() == kVideoStreamConfigLegacyBytes) {
+        // The fixed header through `config_epoch` is unchanged; extradata moved
+        // from offset 32 to 96 when the name was inserted.
+        struct LegacyHeader {
+            std::uint16_t codec{0};
+            std::uint16_t bitstream{0};
+            std::uint32_t width{0};
+            std::uint32_t height{0};
+            std::uint32_t timebase_num{1};
+            std::uint32_t timebase_den{1'000'000'000};
+            std::uint16_t extradata_size{0};
+            std::uint16_t reserved{0};
+            std::uint64_t config_epoch{0};
+        };
+        static_assert(sizeof(LegacyHeader) == 32U);
+        LegacyHeader header{};
+        std::memcpy(&header, payload.data(), sizeof(header));
+        config = VideoStreamConfig{};
+        config.codec = header.codec;
+        config.bitstream = header.bitstream;
+        config.width = header.width;
+        config.height = header.height;
+        config.timebase_num = header.timebase_num;
+        config.timebase_den = header.timebase_den;
+        config.extradata_size = header.extradata_size;
+        config.config_epoch = header.config_epoch;
+        config.stream_name.fill('\0');
+        config.stream_name_size = 0;
+        std::memcpy(config.extradata.data(), payload.data() + 32U, kVideoExtradataBytes);
+        return true;
+    }
+    return false;
+}
 
 /// @brief Cold-path JSON serialization for the binary wire structs.
 ///

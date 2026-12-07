@@ -45,11 +45,11 @@ constexpr std::uint32_t kMaxReaderPayload = 64U * 1024U * 1024U;
 
 [[nodiscard]] std::uint64_t event_of(const RecordHeader& header,
                                      std::span<const std::byte> payload) noexcept {
-    if (header.type == static_cast<std::uint16_t>(RecordType::VideoFrameRef) &&
-        payload.size() == sizeof(VideoFrameRef)) {
+    if (header.type == static_cast<std::uint16_t>(RecordType::VideoFrameRef)) {
         VideoFrameRef reference{};
-        std::memcpy(&reference, payload.data(), sizeof(reference));
-        return reference.capture_mono_ns;
+        if (decode_video_frame_ref(payload, reference)) {
+            return reference.capture_mono_ns;
+        }
     }
     return header.commit_mono_ns;
 }
@@ -211,13 +211,14 @@ struct VideoCheck {
 
 bool video_check_visitor(void* context, const RecordHeader& header,
                          std::span<const std::byte> payload, std::uint64_t /*offset*/) {
-    if (header.type != static_cast<std::uint16_t>(RecordType::VideoFrameRef) ||
-        payload.size() != sizeof(VideoFrameRef)) {
+    if (header.type != static_cast<std::uint16_t>(RecordType::VideoFrameRef)) {
         return true;
     }
     auto& state = *static_cast<VideoCheck*>(context);
     VideoFrameRef reference{};
-    std::memcpy(&reference, payload.data(), sizeof(reference));
+    if (!decode_video_frame_ref(payload, reference)) {
+        return true;
+    }
     if (reference.vid_crc32c != 0U) {
         const auto bytes = state.reader->read_video(reference);
         state.ok = state.ok && bytes.has_value();
@@ -270,11 +271,10 @@ bool video_check_visitor(void* context, const RecordHeader& header,
         if (header.payload_crc32c != detail::crc32c(payload.data(), payload.size())) {
             return VerifyFailure{segment.seq, where.offset, header.channel_id};
         }
-        if (header.type == static_cast<std::uint16_t>(RecordType::VideoFrameRef) &&
-            payload.size() == sizeof(VideoFrameRef)) {
+        if (header.type == static_cast<std::uint16_t>(RecordType::VideoFrameRef)) {
             VideoFrameRef reference{};
-            std::memcpy(&reference, payload.data(), sizeof(reference));
-            if (reference.vid_crc32c != 0U && !reader.read_video(reference).has_value()) {
+            if (decode_video_frame_ref(payload, reference) && reference.vid_crc32c != 0U &&
+                !reader.read_video(reference).has_value()) {
                 return VerifyFailure{segment.seq, where.offset, header.channel_id};
             }
         }
@@ -457,6 +457,11 @@ namespace {
     info.channel_id = channel.id;
     info.kind = channel.kind;
     info.name = channel.topic;
+    if (channel.kind == DatasetKind::Video) {
+        // A pre-name (format v2) recording has no stream name; expose the
+        // explicit fallback so readers never see an empty identity.
+        info.stream_name = "unnamed";
+    }
     info.schema_id = channel.schema_id;
     info.message_encoding = channel.message_encoding;
     info.native_domain = channel.native_domain;
@@ -475,6 +480,32 @@ namespace {
 
 void add_epoch(DatasetInfo& dataset, std::uint64_t epoch);
 
+/// @brief Apply the video-specific fields of one frame reference.
+void apply_video_fields(DatasetInfo& dataset, std::span<const std::byte> payload,
+                        std::uint64_t& payload_bytes) {
+    VideoFrameRef reference{};
+    if (!decode_video_frame_ref(payload, reference)) {
+        return;
+    }
+    if (!reference.stream_name_view().empty()) {
+        dataset.stream_name = std::string(reference.stream_name_view());
+    }
+    if (reference.codec != static_cast<std::uint16_t>(VideoCodec::Unknown)) {
+        dataset.codec = static_cast<VideoCodec>(reference.codec);
+    }
+    if (reference.bitstream != static_cast<std::uint16_t>(BitstreamFormat::Unknown)) {
+        dataset.bitstream = static_cast<BitstreamFormat>(reference.bitstream);
+    }
+    if (reference.width != 0U) {
+        dataset.width = reference.width;
+    }
+    if (reference.height != 0U) {
+        dataset.height = reference.height;
+    }
+    add_epoch(dataset, reference.config_epoch);
+    payload_bytes = reference.vid_size;
+}
+
 void apply_record(DatasetInfo& dataset, const RecordHeader& header,
                   std::span<const std::byte> payload, std::uint64_t event,
                   std::uint64_t record_offset, const SegmentInfo& segment) {
@@ -484,24 +515,8 @@ void apply_record(DatasetInfo& dataset, const RecordHeader& header,
         ++dataset.gaps;
     }
     std::uint64_t payload_bytes = header.payload_size;
-    if (header.type == static_cast<std::uint16_t>(RecordType::VideoFrameRef) &&
-        payload.size() == sizeof(VideoFrameRef)) {
-        VideoFrameRef reference{};
-        std::memcpy(&reference, payload.data(), sizeof(reference));
-        if (reference.codec != static_cast<std::uint16_t>(VideoCodec::Unknown)) {
-            dataset.codec = static_cast<VideoCodec>(reference.codec);
-        }
-        if (reference.bitstream != static_cast<std::uint16_t>(BitstreamFormat::Unknown)) {
-            dataset.bitstream = static_cast<BitstreamFormat>(reference.bitstream);
-        }
-        if (reference.width != 0U) {
-            dataset.width = reference.width;
-        }
-        if (reference.height != 0U) {
-            dataset.height = reference.height;
-        }
-        add_epoch(dataset, reference.config_epoch);
-        payload_bytes = reference.vid_size;
+    if (header.type == static_cast<std::uint16_t>(RecordType::VideoFrameRef)) {
+        apply_video_fields(dataset, payload, payload_bytes);
     }
     dataset.payload_bytes += payload_bytes;
     if (dataset.records == 1U) {
@@ -551,16 +566,18 @@ void add_epoch(DatasetInfo& dataset, std::uint64_t epoch) {
 
 void process_video_config(std::span<const std::byte> payload, std::vector<DatasetInfo>& datasets,
                           std::uint32_t channel_id) {
-    if (payload.size() != sizeof(VideoStreamConfig)) {
+    VideoStreamConfig config{};
+    if (!decode_video_stream_config(payload, config)) {
         return;
     }
-    VideoStreamConfig config{};
-    std::memcpy(&config, payload.data(), sizeof(config));
     const auto dataset =
         std::find_if(datasets.begin(), datasets.end(),
                      [&](const DatasetInfo& value) { return value.channel_id == channel_id; });
     if (dataset == datasets.end()) {
         return;
+    }
+    if (!config.stream_name_view().empty()) {
+        dataset->stream_name = std::string(config.stream_name_view());
     }
     dataset->extradata_size = config.extradata_size;
     dataset->codec = static_cast<VideoCodec>(config.codec);

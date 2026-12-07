@@ -449,6 +449,7 @@ enum class StartScan { Scanned, Missing_value, Unknown };
         return cli_fail("start", "suite", config, std::string(core::to_string(loaded.error())),
                         "manifest failed");
     }
+    exec::MachineCapacity capacity = exec::MachineCapacity::host();
     if (!machine.empty()) {
         exec::MachineManifest machine_manifest{};
         const core::Status loaded_machine =
@@ -468,6 +469,7 @@ enum class StartScan { Scanned, Missing_value, Unknown };
             return cli_fail("start", "suite", config, "machine reference mismatch",
                             "machine validation failed");
         }
+        capacity = machine_manifest.machines.front().capacity();
     }
     const CliLogTarget log_target = manifest_log_target(manifest);
     if (!apply_control_affinity(log_target)) {
@@ -476,7 +478,7 @@ enum class StartScan { Scanned, Missing_value, Unknown };
     }
     std::string target;
     exec::ExecutionManager suite_runner;
-    const core::Status started = suite_runner.start_suite(manifest, target);
+    const core::Status started = suite_runner.start_suite(manifest, target, capacity);
     if (!activate_logging(log_target)) {
         return cli_fail("start", "suite", target, "required logger attributes failed",
                         "logger start failed");

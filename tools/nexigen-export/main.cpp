@@ -44,6 +44,7 @@ using nexigen::recorder::DatasetInfo;
 using nexigen::recorder::RecordHeader;
 using nexigen::recorder::RecordType;
 using nexigen::recorder::SessionReader;
+using nexigen::recorder::decode_video_frame_ref;
 using nexigen::recorder::VideoFrameRef;
 
 struct Options {
@@ -192,7 +193,8 @@ void print_usage(std::FILE* stream) {
         return nullptr;
     }
     for (const auto& dataset : datasets) {
-        if (std::to_string(dataset.channel_id) == selection || dataset.name == selection) {
+        if (std::to_string(dataset.channel_id) == selection || dataset.name == selection ||
+            (!dataset.stream_name.empty() && dataset.stream_name == selection)) {
             return &dataset;
         }
     }
@@ -213,7 +215,12 @@ void print_usage(std::FILE* stream) {
 void print_available(const std::vector<DatasetInfo>& datasets) {
     std::fprintf(stderr, "nexigen-export: available datasets:");
     for (const auto& dataset : datasets) {
-        std::fprintf(stderr, " %u(%s)", dataset.channel_id, dataset.name.c_str());
+        if (dataset.stream_name.empty()) {
+            std::fprintf(stderr, " %u(%s)", dataset.channel_id, dataset.name.c_str());
+        } else {
+            std::fprintf(stderr, " %u(%s/%s)", dataset.channel_id, dataset.name.c_str(),
+                         dataset.stream_name.c_str());
+        }
     }
     std::fprintf(stderr, "\n");
 }
@@ -634,13 +641,14 @@ struct VideoContext {
 
 bool video_visitor(void* context, const RecordHeader& header, std::span<const std::byte> payload,
                    std::uint64_t /*offset*/) {
-    if (header.type != static_cast<std::uint16_t>(RecordType::VideoFrameRef) ||
-        payload.size() != sizeof(VideoFrameRef)) {
+    if (header.type != static_cast<std::uint16_t>(RecordType::VideoFrameRef)) {
         return true;
     }
     auto& state = *static_cast<VideoContext*>(context);
     VideoFrameRef reference{};
-    std::memcpy(&reference, payload.data(), sizeof(reference));
+    if (!decode_video_frame_ref(payload, reference)) {
+        return true;
+    }
     const auto bytes = state.reader->read_video(reference);
     if (!bytes.has_value()) {
         state.failed = true;
@@ -653,6 +661,7 @@ bool video_visitor(void* context, const RecordHeader& header, std::span<const st
         return false;
     }
     nlohmann::json line{};
+    line["stream_name"] = reference.stream_name_view();
     line["offset"] = reference.vid_offset;
     line["size"] = reference.vid_size;
     line["capture_mono_ns"] = reference.capture_mono_ns;
@@ -733,11 +742,11 @@ int run_list(const SessionReader& reader, const Options& options) {
         return 0;
     }
     for (const auto& dataset : *datasets) {
-        std::printf("id=%u kind=%s name=%s schema=%s codec=%s records=%llu gaps=%llu bytes=%llu "
-                    "event=[%llu, %llu] segments=%zu closed=%s\n",
+        std::printf("id=%u kind=%s name=%s stream=%s schema=%s codec=%s records=%llu gaps=%llu "
+                    "bytes=%llu event=[%llu, %llu] segments=%zu closed=%s\n",
                     dataset.channel_id,
                     std::string(nexigen::recorder::to_string(dataset.kind)).c_str(),
-                    dataset.name.c_str(), dataset.schema_name.c_str(),
+                    dataset.name.c_str(), dataset.stream_name.c_str(), dataset.schema_name.c_str(),
                     std::string(nexigen::recorder::to_string(dataset.codec)).c_str(),
                     static_cast<unsigned long long>(dataset.records),
                     static_cast<unsigned long long>(dataset.gaps),

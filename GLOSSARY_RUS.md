@@ -311,8 +311,32 @@ _Избегать_: drop
 _Избегать_: status
 
 **Message contract** (контракт сообщения):
-Payload фиксированного размера, trivially copyable и pointer-free — именно это делает zero-copy transport возможным.
+Путь payload'а фиксированного размера: payload trivially copyable и pointer-free — именно это делает zero-copy transport возможным.
 _Избегать_: serializable payload, POD
+
+**Variable-size payload** (payload переменного размера):
+Bounded publish-subscribe sample, у которого длина в байтах передаётся вместе с ним: publisher объявляет `max_payload_bytes`, а subscriber получает ровно байты sample'а. Используется для больших или сжатых потоков, например видео-кадров.
+_Избегать_: dynamic payload, resizable message
+
+**Video drain** (видео-drain):
+Путь recorder'а, который подписывается на настроенные видео-топики как на `com` variable-size payload'ы, разбирает заголовок каждого кадра и пишет битстрим в `.nxvid`.
+_Избегать_: video push, encoder callback
+
+**Named video stream** (именованный видео-поток):
+Видео-поток с объявленным producer'ом именем `safe_id` (`[A-Za-z0-9._-]`, непустым, без `..`, ограниченным), который публикуется на собственном сервисе `Nexigen/<run_id>/Video/<stream_name>` и повторяется в per-epoch descriptor'е `VideoStreamConfig`.
+_Избегать_: video channel, camera id
+
+**Stream registry** (реестр потоков):
+Упорядоченный live+offline инвентарь viewer'а: live-записи истекают по TTL после последнего анонса, offline-записи живут, пока открыта сессия, а display-алиасы разрешаются в wire-имена.
+_Избегать_: stream cache, camera list
+
+**Latest-frame hand-off** (hand-off последнего кадра):
+Wait-free single-producer/single-consumer путь, который переносит только слот с самым свежим декодированным кадром из capture/decode в render; перезаписанные кадры считаются drops, поэтому медленный consumer виден, а не блокирует источник.
+_Избегать_: frame queue, double buffer
+
+**ECO mode** (режим ECO):
+Пониженная частота отрисовки viewer'а (15 fps по умолчанию), включаемая, когда sampled CPU или входящий rate превышает настроенный предел, и снимаемая с гистерезисом при падении давления.
+_Избегать_: throttle, low-power mode
 
 **Schema announcer** (анонсер схемы):
 Компонент, принадлежащий producer'у, который открывает run-scoped сервис `Nexigen/<run_id>/Schema` и периодически повторно анонсирует descriptor одного payload-типа, чтобы поздно стартовавший recorder узнал раскладку без handshake. Он payload-type-agnostic: принимает descriptor, а не тип payload'а.

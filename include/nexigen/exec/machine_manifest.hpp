@@ -11,6 +11,7 @@
 #include <nlohmann/json.hpp>
 
 #include <nexigen/core/result.hpp>
+#include <nexigen/exec/machine_capacity.hpp>
 #include <nexigen/exec/suite_manifest.hpp>
 
 namespace nexigen::exec {
@@ -44,6 +45,8 @@ struct MachineFunctionGroup {
 /// @brief One Machine with its Function Groups and processes.
 struct Machine {
     std::string name{};                                  ///< Machine name.
+    std::uint32_t cpu_count{0};                          ///< Capacity override; 0 = host query.
+    std::uint64_t memory_mb{0};                          ///< Capacity override; 0 = host query.
     std::vector<MachineFunctionGroup> function_groups{}; ///< Declared Function Groups.
     std::vector<MachineProcess> processes{};             ///< Declared processes.
 
@@ -59,6 +62,20 @@ struct Machine {
     /// @param name Process name.
     /// @return The matching process, or `nullptr` when none matches.
     [[nodiscard]] const MachineProcess* find_process(std::string_view name) const noexcept;
+
+    /// @brief Resolve the capacity used by admission for this machine.
+    ///
+    /// Starts from `MachineCapacity::host()` and replaces each field with the
+    /// declared override when it is non-zero: `cpu_count` and `memory_mb` are
+    /// per-machine escapes for cross-compiled or deployed targets whose host
+    /// query would answer for the wrong machine.
+    ///
+    /// @return Effective capacity; a zero override field keeps the host value.
+    /// @note Cold path only.
+    /// @note Spec `exec/machine-manifest`, scenario "Zero capacity means the
+    ///       host default".
+    /// @note Spec `exec/admission-control`, scenario "A manifest override wins".
+    [[nodiscard]] MachineCapacity capacity() const noexcept;
 
     /// @brief Cold-path diagnostic rendering.
     ///

@@ -124,6 +124,7 @@ int main(int argc, char* argv[]) {
                      std::string(core::to_string(loaded.error())).c_str());
         return exit_failure;
     }
+    exec::MachineCapacity capacity = exec::MachineCapacity::host();
     if (!options.machine.empty()) {
         exec::MachineManifest machine{};
         const core::Status machine_loaded =
@@ -137,6 +138,7 @@ int main(int argc, char* argv[]) {
             std::fprintf(stderr, "nexigen-em: machine reference mismatch\n");
             return exit_failure;
         }
+        capacity = machine.machines.front().capacity();
     }
     if (manifest.function_groups.empty()) {
         std::fprintf(stderr, "nexigen-em: manifest declares no function groups\n");
@@ -151,7 +153,7 @@ int main(int argc, char* argv[]) {
 
     exec::ExecutionManager manager;
     std::string suite_dir;
-    const core::Status started = manager.start_suite(manifest, suite_dir);
+    const core::Status started = manager.start_suite(manifest, suite_dir, capacity);
     if (!started) {
         std::fprintf(stderr, "nexigen-em: start failed: %s\n",
                      std::string(core::to_string(started.error())).c_str());

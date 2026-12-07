@@ -23,10 +23,13 @@ void test_logger_required_thread_failure() {
     cfg.background_cpus = core::CpuSet::from_core_mask(1ULL);
     nexigen::core::fault_injection::set_fault_hook(fail_affinity);
     NX_CHECK(file_logger.initialize(cfg).has_value());
-    nexigen::core::fault_injection::set_fault_hook(nullptr);
+    // The worker applies its thread attributes asynchronously; keep the hook
+    // installed until it has published readiness so coverage/slow builds do not
+    // clear it before the affinity call.
     for (int i = 0; i < 5000 && !file_logger.writer_started(); ++i) {
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
+    nexigen::core::fault_injection::set_fault_hook(nullptr);
     NX_CHECK(file_logger.writer_started());
     NX_CHECK(file_logger.writer_start_code() == ErrorCode::SystemError);
     NX_CHECK(file_logger.writer_thread_report().failed() == core::ThreadApplyReport::affinity_mask);
@@ -38,10 +41,10 @@ void test_logger_required_thread_failure() {
     console_cfg.background_cpus = core::CpuSet::from_core_mask(1ULL);
     nexigen::core::fault_injection::set_fault_hook(fail_affinity);
     NX_CHECK(console_logger.initialize(console_cfg).has_value());
-    nexigen::core::fault_injection::set_fault_hook(nullptr);
     for (int i = 0; i < 5000 && !console_logger.writer_started(); ++i) {
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
+    nexigen::core::fault_injection::set_fault_hook(nullptr);
     NX_CHECK(console_logger.writer_started());
     NX_CHECK(console_logger.writer_start_code() == ErrorCode::SystemError);
     NX_CHECK(console_logger.flush().has_value());

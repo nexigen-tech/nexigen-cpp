@@ -288,14 +288,15 @@ void from_json(const nlohmann::json& j, IndexEntry& value) {
 }
 
 std::string VideoFrameRef::to_string() const {
-    return std::format("VideoFrameRef(seg={}, offset={}, size={}, crc=0x{:08X}, codec={}, "
-                       "bitstream={}, {}x{}, capture={}, source_seq={}, epoch={})",
-                       vid_segment_seq, vid_offset, vid_size, vid_crc32c, codec, bitstream, width,
-                       height, capture_mono_ns, source_sequence, config_epoch);
+    return std::format("VideoFrameRef(stream={}, seg={}, offset={}, size={}, crc=0x{:08X}, "
+                       "codec={}, bitstream={}, {}x{}, capture={}, source_seq={}, epoch={})",
+                       stream_name_view(), vid_segment_seq, vid_offset, vid_size, vid_crc32c, codec,
+                       bitstream, width, height, capture_mono_ns, source_sequence, config_epoch);
 }
 
 void to_json(nlohmann::json& j, const VideoFrameRef& value) {
-    j = nlohmann::json{{"vid_offset", value.vid_offset},
+    j = nlohmann::json{{"stream_name", value.stream_name_view()},
+                       {"vid_offset", value.vid_offset},
                        {"capture_mono_ns", value.capture_mono_ns},
                        {"source_sequence", value.source_sequence},
                        {"config_epoch", value.config_epoch},
@@ -309,6 +310,12 @@ void to_json(nlohmann::json& j, const VideoFrameRef& value) {
 }
 
 void from_json(const nlohmann::json& j, VideoFrameRef& value) {
+    if (j.is_object()) {
+        const auto it = j.find("stream_name");
+        if (it != j.end() && it->is_string()) {
+            value.set_stream_name(it->get<std::string>());
+        }
+    }
     read_uint(j, "vid_offset", value.vid_offset);
     read_uint(j, "capture_mono_ns", value.capture_mono_ns);
     read_uint(j, "source_sequence", value.source_sequence);
@@ -323,14 +330,15 @@ void from_json(const nlohmann::json& j, VideoFrameRef& value) {
 }
 
 std::string VideoStreamConfig::to_string() const {
-    return std::format("VideoStreamConfig(codec={}, bitstream={}, {}x{}, timebase={}/{}, "
-                       "extradata={}, epoch={})",
-                       codec, bitstream, width, height, timebase_num, timebase_den, extradata_size,
-                       config_epoch);
+    return std::format("VideoStreamConfig(stream={}, codec={}, bitstream={}, {}x{}, "
+                       "timebase={}/{}, extradata={}, epoch={})",
+                       stream_name_view(), codec, bitstream, width, height, timebase_num,
+                       timebase_den, extradata_size, config_epoch);
 }
 
 void to_json(nlohmann::json& j, const VideoStreamConfig& value) {
-    j = nlohmann::json{{"codec", value.codec},
+    j = nlohmann::json{{"stream_name", value.stream_name_view()},
+                       {"codec", value.codec},
                        {"bitstream", value.bitstream},
                        {"width", value.width},
                        {"height", value.height},
@@ -342,6 +350,12 @@ void to_json(nlohmann::json& j, const VideoStreamConfig& value) {
 }
 
 void from_json(const nlohmann::json& j, VideoStreamConfig& value) {
+    if (j.is_object()) {
+        const auto it = j.find("stream_name");
+        if (it != j.end() && it->is_string()) {
+            value.set_stream_name(it->get<std::string>());
+        }
+    }
     read_uint(j, "codec", value.codec);
     read_uint(j, "bitstream", value.bitstream);
     read_uint(j, "width", value.width);
@@ -715,7 +729,7 @@ void from_json(const nlohmann::json& j, SegmentInfo& segment) noexcept {
 core::Status SessionManifest::validate() const noexcept {
     // There is no dual-layout runtime: a session written by the retired payload
     // contract is rejected wholesale instead of being decoded into garbage.
-    if (version != kFormatVersion) {
+    if (version != kFormatVersion && version != kFormatVersionLegacy) {
         return std::unexpected(core::ErrorCode::UnsupportedFormat);
     }
     if (format != RecorderFormat::Raw || session_id.empty() || !safe_session_id(session_id)) {
@@ -894,10 +908,10 @@ void from_json(const nlohmann::json& j, DatasetSegmentInfo& segment) noexcept {
 }
 
 std::string DatasetInfo::to_string() const {
-    return std::format("DatasetInfo(id={}, name={}, kind={}, schema={}, codec={}, records={}, "
-                       "gaps={}, bytes={}, event=[{}, {}], offset=[{}, {}], video={}x{}, "
-                       "extradata={}, epochs={}, closed={})",
-                       channel_id, name, recorder::to_string(kind), schema_name,
+    return std::format("DatasetInfo(id={}, name={}, stream={}, kind={}, schema={}, codec={}, "
+                       "records={}, gaps={}, bytes={}, event=[{}, {}], offset=[{}, {}], "
+                       "video={}x{}, extradata={}, epochs={}, closed={})",
+                       channel_id, name, stream_name, recorder::to_string(kind), schema_name,
                        recorder::to_string(codec), records, gaps, payload_bytes, first_event_ns,
                        last_event_ns, first_rec_offset, last_rec_offset, width, height,
                        extradata_size, config_epochs.size(), closed ? "true" : "false");
@@ -907,6 +921,7 @@ void to_json(nlohmann::json& j, const DatasetInfo& dataset) {
     j = nlohmann::json{{"channel_id", dataset.channel_id},
                        {"kind", dataset.kind},
                        {"name", dataset.name},
+                       {"stream_name", dataset.stream_name},
                        {"schema_id", dataset.schema_id},
                        {"schema_name", dataset.schema_name},
                        {"schema_encoding", dataset.schema_encoding},
@@ -936,6 +951,7 @@ void from_json(const nlohmann::json& j, DatasetInfo& dataset) noexcept {
     read_uint(j, "channel_id", dataset.channel_id);
     read_enum_field(j, "kind", dataset.kind);
     read_string(j, "name", dataset.name);
+    read_string(j, "stream_name", dataset.stream_name);
     read_uint(j, "schema_id", dataset.schema_id);
     read_string(j, "schema_name", dataset.schema_name);
     read_string(j, "schema_encoding", dataset.schema_encoding);

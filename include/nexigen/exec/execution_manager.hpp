@@ -14,6 +14,7 @@
 
 #include <nexigen/app/run_identity.hpp>
 #include <nexigen/core/result.hpp>
+#include <nexigen/exec/machine_capacity.hpp>
 #include <nexigen/exec/start_options.hpp>
 #include <nexigen/exec/suite_manifest.hpp>
 
@@ -97,11 +98,16 @@ public:
     ///
     /// @param manifest Parsed and validated suite manifest.
     /// @param suite_dir_out Receives the absolute suite directory on success.
-    /// @return Success, `InvalidArgument`, `Conflict` when the suite is already
+    /// @param capacity Effective machine capacity for admission; defaults to
+    ///        the host query.
+    /// @return Success, `InvalidArgument` for an invalid manifest or a budget
+    ///         set that exceeds `capacity`, `Conflict` when the suite is already
     ///         running, or `SystemError` when the supervisor cannot be created.
     /// @note Spec `exec/app-suite`, requirement "Suite launch is detached".
-    [[nodiscard]] core::Status start_suite(const SuiteManifest& manifest,
-                                           std::string& suite_dir_out);
+    /// @note Spec `exec/admission-control`, scenario "Rejection starts nothing".
+    [[nodiscard]] core::Status
+    start_suite(const SuiteManifest& manifest, std::string& suite_dir_out,
+                const MachineCapacity& capacity = MachineCapacity::host());
 
     /// @brief Send SIGTERM, wait, then SIGKILL, and finalize `exit.json`.
     ///
