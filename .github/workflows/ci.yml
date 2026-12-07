@@ -7,6 +7,8 @@ on:
       - master
       - learning-enhancement
   pull_request:
+  schedule:
+    - cron: "0 3 * * *"
   workflow_dispatch:
     inputs:
       real_cgroup:
@@ -59,7 +61,7 @@ jobs:
             build_type: RelWithDebInfo
             cmake_args: "-DNEXIGEN_ENABLE_TSAN=ON"
             container_options: "--security-opt seccomp=unconfined"
-          - name: ASan
+          - name: ASan+UBSan
             build_type: Debug
             cmake_args: "-DNEXIGEN_ENABLE_ASAN=ON"
             container_options: ""
@@ -82,6 +84,9 @@ jobs:
         run: cmake --build "build/${{ matrix.name }}" --parallel 2
 
       - name: Test
+        env:
+          ASAN_OPTIONS: detect_leaks=1:abort_on_error=1
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1:print_summary=1
         run: ctest --test-dir "build/${{ matrix.name }}" --output-on-failure
 
   real-cgroup:
@@ -133,23 +138,20 @@ jobs:
       - name: Test
         run: ctest --test-dir build/clang --output-on-failure
 
-      - name: clang-tidy
-        run: |
-          git ls-files 'src/*.cpp' \
-            | xargs -n 1 -P 2 clang-tidy -p build/clang -quiet
-
-      - name: Fuzz HTTP parser
+      - name: Fuzz targets (corpus replay)
         run: |
           cmake -S . -B build/fuzz -G Ninja \
             -DCMAKE_BUILD_TYPE=Debug \
             -DCMAKE_CXX_COMPILER=clang++ \
             -DNEXIGEN_BUILD_TESTS=OFF \
             -DNEXIGEN_BUILD_EXAMPLES=OFF \
-            -DNEXIGEN_BUILD_TOOLS=OFF \
+            -DNEXIGEN_BUILD_TOOLS=ON \
+            -DNEXIGEN_ENABLE_MCAP=ON \
             -DNEXIGEN_BUILD_FUZZERS=ON
-          cmake --build build/fuzz --target nexigen_http_parse_fuzz --parallel 2
-          ./build/fuzz/nexigen_http_parse_fuzz -runs=20000 \
-            tests/fuzz/corpus/http_parse
+          cmake --build build/fuzz --parallel 2
+          for target in http_parse eds_sdo nxrec_reader mcap_chunk settings_json schema_descriptor; do
+            ./build/fuzz/nexigen_${target}_fuzz -runs=20000 tests/fuzz/corpus/${target}
+          done
 
       - name: Package smoke test
         run: ./tests/packaging/smoke_test.sh build/clang
@@ -204,7 +206,7 @@ jobs:
             -DCMAKE_BUILD_TYPE=Debug \
             -DNEXIGEN_ENABLE_COVERAGE=ON \
             -DNEXIGEN_ENABLE_FAULT_INJECTION=ON \
-            -DNEXIGEN_COVERAGE_FAIL_UNDER=92
+            -DNEXIGEN_COVERAGE_RATCHET="$PWD/quality/ratchet.tsv"
 
       - name: Run coverage gate
         run: cmake --build build/coverage --target coverage --parallel 2
@@ -241,12 +243,54 @@ jobs:
       # so the daemon-side claim path is exercised in this container too.
       - name: Test
         run: |
-          ctest --test-dir build/com --output-on-failure --repeat until-pass:2
+          ctest --test-dir build/com --output-on-failure
 
       - name: Recorder smoke
         run: |
           ctest --test-dir build/com --output-on-failure \
             -R "nexigen_recd_smoke|nexigen_event_gap_tracker_tests|nexigen_com_metrics_tests|nexigen_recd_config_tests"
+
+  viewers:
+    name: Viewers (headless)
+    runs-on: ubuntu-24.04
+    container:
+      image: gcc:15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            ca-certificates cmake curl git ninja-build python3
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Configure
+        run: |
+          cmake -S . -B build/viewers -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DNEXIGEN_ENABLE_COM=ON \
+            -DNEXIGEN_BUILD_CANVIEW=ON \
+            -DNEXIGEN_BUILD_LOGVIEW=ON \
+            -DNEXIGEN_BUILD_VIDEOVIEW=ON \
+            -DNEXIGEN_CANVIEW_GUI=OFF \
+            -DNEXIGEN_LOGVIEW_GUI=OFF \
+            -DNEXIGEN_VIDEOVIEW_GUI=OFF
+
+      - name: Build
+        run: |
+          cmake --build build/viewers --parallel 2 \
+            --target nexigen-canview nexigen-logview nexigen-videoview \
+                     nexigen_canview_tests \
+                     nexigen_logview_tests nexigen_logview_transport_tests \
+                     nexigen_videoview_tests nexigen_videoview_transport_tests
+
+      - name: Test headless, transport and CLI contracts
+        run: |
+          ctest --test-dir build/viewers --output-on-failure \
+            -R "^nexigen_(canview|logview|videoview)_.*"
 
   coverage-com:
     name: Coverage (COM)
@@ -273,7 +317,7 @@ jobs:
             -DNEXIGEN_ENABLE_COVERAGE=ON \
             -DNEXIGEN_ENABLE_FAULT_INJECTION=ON \
             -DNEXIGEN_ENABLE_COM=ON \
-            -DNEXIGEN_COVERAGE_FAIL_UNDER=91
+            -DNEXIGEN_COVERAGE_RATCHET="$PWD/quality/ratchet.tsv"
 
       - name: Run coverage gate
         run: |
@@ -282,6 +326,322 @@ jobs:
           chmod -R a+rwX build/coverage-com
           umask 000
           cmake --build build/coverage-com --target coverage --parallel 2
+
+  flake-nightly:
+    name: Flake report (nightly)
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    container:
+      image: gcc:15
+      options: --cap-add=SYS_NICE
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            ca-certificates cmake curl git ninja-build python3
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Configure with the quarantine enabled
+        run: |
+          cmake -S . -B build/flake -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DNEXIGEN_ENABLE_COM=ON \
+            -DNEXIGEN_RUN_QUARANTINE=ON
+
+      - name: Build
+        run: cmake --build build/flake --parallel 2
+
+      # 20 runs of the quarantined set plus a fixed suite sample; the gate reads
+      # the report and compares it with the flake.rate ceiling.
+      - name: Run the flake report
+        run: scripts/run-flake-report.sh build/flake 20
+
+      - name: Enforce the flake policy
+        run: python3 cmake/check_flake_policy.py --root .
+
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: flake-report
+          path: quality/flake-report.tsv
+          if-no-files-found: warn
+
+  tidy:
+    name: clang-tidy
+    runs-on: ubuntu-24.04
+    container:
+      image: gcc:15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            ca-certificates clang clang-tidy cmake curl git ninja-build python3
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Configure
+        run: |
+          cmake -S . -B build/tidy -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DCMAKE_CXX_COMPILER=clang++ \
+            -DNEXIGEN_ENABLE_COM=ON \
+            -DNEXIGEN_BUILD_TESTS=ON \
+            -DNEXIGEN_BUILD_TOOLS=ON \
+            -DNEXIGEN_BUILD_EXAMPLES=OFF
+
+      # Generated transport headers must exist before the analyzer parses the
+      # COM translation units.
+      - name: Build generated inputs
+        run: cmake --build build/tidy --parallel 2
+
+      - name: Run clang-tidy (include/, src/, tests/, tools/)
+        run: |
+          python3 cmake/check_tidy.py \
+            --root . --build-dir build/tidy --scope all --jobs 2
+
+  analyzer-nightly:
+    name: Static analyzer (nightly)
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    container:
+      image: gcc:15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            ca-certificates cmake curl git ninja-build python3
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Configure
+        run: |
+          cmake -S . -B build/analyzer -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DNEXIGEN_ENABLE_COM=ON \
+            -DNEXIGEN_BUILD_TESTS=OFF \
+            -DNEXIGEN_BUILD_TOOLS=OFF \
+            -DNEXIGEN_BUILD_EXAMPLES=OFF
+
+      # The C bindings and generated headers must exist before the analyzer
+      # parses the COM translation units.
+      - name: Build generated inputs
+        run: cmake --build build/analyzer --parallel 2
+
+      - name: Run -fanalyzer over src/
+        run: |
+          python3 cmake/check_fanalyzer.py \
+            --root . --build-dir build/analyzer --jobs 2
+
+  fuzz-nightly:
+    name: Fuzz matrix (nightly)
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    container:
+      image: gcc:15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            ca-certificates clang cmake curl git ninja-build python3
+
+      - name: Configure fuzzers
+        run: |
+          cmake -S . -B build/fuzz -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DCMAKE_CXX_COMPILER=clang++ \
+            -DNEXIGEN_BUILD_TESTS=OFF \
+            -DNEXIGEN_BUILD_EXAMPLES=OFF \
+            -DNEXIGEN_BUILD_TOOLS=ON \
+            -DNEXIGEN_ENABLE_MCAP=ON \
+            -DNEXIGEN_BUILD_FUZZERS=ON
+
+      - name: Build fuzzers
+        run: cmake --build build/fuzz --parallel 2
+
+      - name: Run the matrix
+        run: scripts/run-fuzz-matrix.sh build/fuzz 30
+
+      - name: Enforce the fuzz status
+        run: python3 cmake/check_fuzz_status.py --root .
+
+      - name: Upload the status
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-status
+          path: quality/fuzz-status.tsv
+          if-no-files-found: warn
+
+  mutation-nightly:
+    name: Mutation testing (nightly)
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    container:
+      image: gcc:15
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            ca-certificates clang cmake curl git gnupg ninja-build python3 wget
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Mull (LLVM 18 plugin)
+        run: |
+          curl -1sLf 'https://dl.cloudsmith.io/public/mull-project/mull-stable/setup.deb.sh' | bash
+          apt-get install -y mull-18
+
+      - name: Configure with the Mull plugin
+        run: |
+          cmake -S . -B build/mutation -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DCMAKE_C_COMPILER=clang \
+            -DCMAKE_CXX_COMPILER=clang++ \
+            -DCMAKE_C_FLAGS="-fpass-plugin=/usr/lib/mull-ir-frontend-18 -grecord-command-line" \
+            -DCMAKE_CXX_FLAGS="-fpass-plugin=/usr/lib/mull-ir-frontend-18 -grecord-command-line" \
+            -DNEXIGEN_ENABLE_COM=ON \
+            -DNEXIGEN_BUILD_TESTS=ON \
+            -DNEXIGEN_BUILD_TOOLS=OFF \
+            -DNEXIGEN_BUILD_EXAMPLES=OFF
+
+      - name: Build the critical test binaries
+        run: |
+          cmake --build build/mutation --parallel 2 \
+            --target nexigen_core_tests nexigen_chrono_tests nexigen_com_tests
+
+      - name: Run Mull
+        run: scripts/run-mutation.sh build/mutation
+
+      - name: Enforce the mutation ratchet
+        run: python3 cmake/check_mutation.py --root .
+
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mutation-report
+          path: |
+            quality/mutation.tsv
+            build/mutation/mutation-*.log
+          if-no-files-found: warn
+
+  supply-chain:
+    name: Supply chain (SBOM + OSV)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    container:
+      image: gcc:15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Python and osv-scanner
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates curl python3
+          curl -sSfL -o /usr/local/bin/osv-scanner \
+            https://github.com/google/osv-scanner/releases/latest/download/osv-scanner_linux_amd64
+          chmod +x /usr/local/bin/osv-scanner
+
+      - name: Generate the SBOM and scan it
+        run: scripts/run-release-artifacts.sh
+
+      - name: Enforce the supply-chain gate
+        run: |
+          python3 cmake/check_supply_chain.py --root . \
+            --require-osv
+
+      - name: Upload the artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: supply-chain
+          path: |
+            quality/sbom.cdx.json
+            quality/osv.json
+          if-no-files-found: warn
+
+  abi:
+    name: ABI (shared libs)
+    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    container:
+      image: gcc:15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install build dependencies
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            abigail-tools ca-certificates cmake git ninja-build
+
+      - name: Compare against the previous tag
+        run: |
+          base="$(git describe --tags --abbrev=0 'HEAD^' 2>/dev/null || true)"
+          if [ -z "$base" ]; then
+            echo "abi: no previous tag; skipping the first release"
+            exit 0
+          fi
+          scripts/run-abi-check.sh "$base" HEAD
+          python3 cmake/check_supply_chain.py --root . --require-abi
+
+      - name: Upload the ABI report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: abi-report
+          path: quality/abi-report.txt
+          if-no-files-found: warn
+
+  release-bar:
+    name: Release bar (aggregate)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Python
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends python3
+
+      - name: Run the aggregate gate (static gates)
+        run: python3 cmake/release_bar.py --skip-heavy
+
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-bar
+          path: quality/release-bar.tsv
+          if-no-files-found: warn
 
   openspec:
     name: OpenSpec

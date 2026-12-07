@@ -94,7 +94,7 @@ public:
     VideoDrain(const VideoDrain&) = delete;
     VideoDrain& operator=(const VideoDrain&) = delete;
     VideoDrain(VideoDrain&&) noexcept = default;
-    VideoDrain& operator=(VideoDrain&&) noexcept = default;
+    VideoDrain& operator=(VideoDrain&&) noexcept = delete;
 
     /// @brief Adopt a producer-announced video schema descriptor.
     ///

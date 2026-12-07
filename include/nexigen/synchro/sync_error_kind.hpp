@@ -27,6 +27,33 @@ enum class SyncErrorKind : std::uint8_t {
     Lifecycle,     ///< The requested operation is invalid in the current state.
 };
 
+} // namespace nexigen::synchro
+
+namespace nexigen::core {
+
+/// @brief Vocabulary table binding `SyncErrorKind` to canonical names.
+template <> struct EnumTraits<nexigen::synchro::SyncErrorKind> {
+    /// @brief One value/name pair.
+    struct Entry {
+        nexigen::synchro::SyncErrorKind value; ///< Enumerator.
+        std::string_view name;                 ///< Canonical name.
+    };
+    /// @brief Canonical table in declaration order.
+    static constexpr std::array<Entry, 7> entries{{
+        {nexigen::synchro::SyncErrorKind::InvalidConfig, "InvalidConfig"},
+        {nexigen::synchro::SyncErrorKind::Transport, "Transport"},
+        {nexigen::synchro::SyncErrorKind::Metrics, "Metrics"},
+        {nexigen::synchro::SyncErrorKind::Clock, "Clock"},
+        {nexigen::synchro::SyncErrorKind::EventFd, "EventFd"},
+        {nexigen::synchro::SyncErrorKind::Thread, "Thread"},
+        {nexigen::synchro::SyncErrorKind::Lifecycle, "Lifecycle"},
+    }};
+};
+
+} // namespace nexigen::core
+
+namespace nexigen::synchro {
+
 /// @brief Canonical name of an error kind.
 /// @param value Kind to render.
 /// @return Static-storage canonical spelling. Never allocates.
@@ -63,25 +90,4 @@ inline void from_json(const nlohmann::json& j, SyncErrorKind& value) noexcept {
 
 } // namespace nexigen::synchro
 
-namespace nexigen::core {
-
-/// @brief Vocabulary table binding `SyncErrorKind` to canonical names.
-template <> struct EnumTraits<nexigen::synchro::SyncErrorKind> {
-    /// @brief One value/name pair.
-    struct Entry {
-        nexigen::synchro::SyncErrorKind value; ///< Enumerator.
-        std::string_view name;                 ///< Canonical name.
-    };
-    /// @brief Canonical table in declaration order.
-    static constexpr std::array<Entry, 7> entries{{
-        {nexigen::synchro::SyncErrorKind::InvalidConfig, "InvalidConfig"},
-        {nexigen::synchro::SyncErrorKind::Transport, "Transport"},
-        {nexigen::synchro::SyncErrorKind::Metrics, "Metrics"},
-        {nexigen::synchro::SyncErrorKind::Clock, "Clock"},
-        {nexigen::synchro::SyncErrorKind::EventFd, "EventFd"},
-        {nexigen::synchro::SyncErrorKind::Thread, "Thread"},
-        {nexigen::synchro::SyncErrorKind::Lifecycle, "Lifecycle"},
-    }};
-};
-
-} // namespace nexigen::core
+namespace nexigen::core {} // namespace nexigen::core

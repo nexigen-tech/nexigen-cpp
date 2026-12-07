@@ -1,0 +1,227 @@
+# Spec Delta
+
+## Purpose
+
+Defines the quality bar a nexigen release must clear: ten named gates, the rule
+that no gate is lowered without an ADR, and the verification depth, traceability,
+build-budget and supply-chain checks that make the bar enforceable rather than
+aspirational.
+
+## ADDED Requirements
+
+### Requirement: The release bar is ten named gates
+
+A release SHALL claim the 9.5 quality bar only when all ten gates are green on
+`HEAD`: coverage, measurement integrity, flake rate, static depth, fuzzing,
+mutation, scenario-to-test traceability, safety positions, maintainability and
+vocabulary, and supply chain. The gates SHALL be runnable as one command and
+each SHALL name its owner.
+
+#### Scenario: All gates green
+
+- **WHEN** every gate exits zero on `HEAD`
+- **THEN** the release may claim the bar and the gate report lists ten green gates
+
+#### Scenario: One gate red
+
+- **WHEN** any gate exits non-zero
+- **THEN** the bar is not met and the failing gate is named in the report
+
+### Requirement: Gates are not lowered without a decision record
+
+Every gate threshold SHALL be declared in one machine-readable place. Lowering a
+threshold SHALL require an accepted ADR; a lower value without one SHALL fail the
+gate.
+
+#### Scenario: Silent lowering is rejected
+
+- **WHEN** a threshold is reduced without a matching ADR
+- **THEN** the ratchet check exits non-zero and names the threshold and both values
+
+#### Scenario: Recorded decision is accepted
+
+- **WHEN** an accepted ADR records the new threshold and its rationale
+- **THEN** the ratchet check accepts the value
+
+### Requirement: Local and CI verdicts agree
+
+Every gate SHALL be executable locally through the shared runner with the same
+thresholds CI uses, so a local pass predicts a CI pass.
+
+#### Scenario: Parity holds
+
+- **WHEN** the shared runner is executed on a clean tree
+- **THEN** it reaches the same verdict as CI for every gate
+
+#### Scenario: Drift is rejected
+
+- **WHEN** a threshold in the local configuration differs from the CI configuration
+- **THEN** the parity check exits non-zero and names the gate
+
+### Requirement: Flaky tests are quarantined, not retried
+
+No gate SHALL retry a failing test to obtain a pass. A test observed failing
+intermittently SHALL be listed in a quarantine file with an owner and a deadline,
+and the measured flake rate SHALL stay below 0.5 % per 1 000 runs.
+
+#### Scenario: Retry masking is rejected
+
+- **WHEN** a gate command contains a repeat-until-pass retry
+- **THEN** the gate check exits non-zero
+
+#### Scenario: Expired quarantine is rejected
+
+- **WHEN** a quarantined test is past its deadline
+- **THEN** the gate exits non-zero and names the test and its owner
+
+#### Scenario: Flake-rate ceiling
+
+- **WHEN** the measured flake rate reaches 0.5 % per 1 000 runs
+- **THEN** the gate exits non-zero
+
+### Requirement: Static analysis covers the maintained tree
+
+clang-tidy SHALL analyze `include/`, `src/`, `tests/` and `tools/`, and UBSan and
+GCC `-fanalyzer` SHALL run in a nightly job. Any finding SHALL fail the gate.
+
+#### Scenario: A finding fails the gate
+
+- **WHEN** a file in any maintained directory violates a configured check
+- **THEN** the gate exits non-zero and names the file, line and check
+
+#### Scenario: Nightly sanitizer finding fails
+
+- **WHEN** a nightly UBSan or `-fanalyzer` run reports a finding
+- **THEN** the gate exits non-zero and names the translation unit
+
+#### Scenario: Clean tree passes
+
+- **WHEN** every configured check reports no finding
+- **THEN** the gate exits zero
+
+### Requirement: Fuzzing covers parser and wire-format surfaces
+
+Six fuzz targets SHALL exist: the HTTP parser, CANopen SDO/EDS, the nxrec/nxvid
+reader, MCAP chunk decoding, settings JSON and schema descriptors. Each SHALL
+ship a committed corpus and SHALL remain crash-free for 30 days.
+
+#### Scenario: Every target runs
+
+- **WHEN** the fuzz matrix executes
+- **THEN** all six targets build and replay their committed corpora
+
+#### Scenario: A crash fails the gate
+
+- **WHEN** a target crashes or reports a sanitizer error
+- **THEN** the gate exits non-zero and names the target
+
+#### Scenario: Thirty days clean satisfies the bar
+
+- **WHEN** a target has recorded no crash for 30 days
+- **THEN** that target satisfies its part of the bar
+
+### Requirement: Mutation score is measured on the critical modules
+
+Mutation testing SHALL run on `core`, `chrono` and `com`, and each module SHALL
+score at least 65 %. A lower score SHALL fail the gate.
+
+#### Scenario: Low score is rejected
+
+- **WHEN** a module scores below 65 %
+- **THEN** the gate exits non-zero and names the module and its score
+
+#### Scenario: All modules meet the floor
+
+- **WHEN** all three modules score at least 65 %
+- **THEN** the gate exits zero
+
+### Requirement: Capabilities are bound to tests and scenario binding ratchets
+
+A generated matrix SHALL map every maintained capability to at least one
+existing test identifier, and the gate SHALL fail on an unmapped capability or a
+binding to a test that does not exist. Scenario-level binding SHALL be reported
+as a share that may only rise, with 100 % as its declared target.
+
+#### Scenario: Unmapped capability fails
+
+- **WHEN** a maintained capability has no test identifier
+- **THEN** the gate exits non-zero and names the capability
+
+#### Scenario: Dangling test identifier fails
+
+- **WHEN** a binding names a test that is absent from the registered test list
+- **THEN** the gate exits non-zero and names the capability and the test
+
+#### Scenario: Scenario share falls
+
+- **WHEN** the bound share of scenarios is lower than the previous measurement
+- **THEN** the gate exits non-zero and reports both values
+
+#### Scenario: Declared target is reached
+
+- **WHEN** every scenario carries a binding
+- **THEN** the gate exits zero and reports the share per capability
+
+### Requirement: Safety positions are honest and dated
+
+The safety-traceability gate SHALL be green, and every `partial` row SHALL carry
+an owner and a target date or an accepted deviation, as defined by
+`quality/safety-traceability`.
+
+#### Scenario: Safety gate red
+
+- **WHEN** the safety-traceability gate exits non-zero
+- **THEN** the release bar is not met
+
+#### Scenario: Safety gate green
+
+- **WHEN** the safety-traceability gate exits zero
+- **THEN** this gate is satisfied
+
+### Requirement: Maintainability and vocabulary budgets are enforced
+
+The fan-in of every public header outside the declared foundational set SHALL
+stay at or below 150, the header-to-`.cpp` ratio at or below 1.4, cyclomatic
+complexity at or below 15, and no term SHALL carry more than one meaning across
+modules without a glossary entry that disambiguates it.
+
+#### Scenario: Fan-in ceiling
+
+- **WHEN** a public header outside the foundational set is included by more than 150 maintained files
+- **THEN** the budget gate exits non-zero and names the header
+
+#### Scenario: Foundational set is capped
+
+- **WHEN** the foundational header list grows beyond eight entries or an entry loses its reason
+- **THEN** the budget gate exits non-zero
+
+#### Scenario: Header-ratio ceiling
+
+- **WHEN** the header-to-`.cpp` ratio exceeds 1.4
+- **THEN** the budget gate exits non-zero and reports both counts
+
+#### Scenario: Overloaded term without a glossary entry
+
+- **WHEN** a maintained symbol reuses a contested term the glossary marks as avoided
+- **THEN** the vocabulary gate exits non-zero and names the symbol and the glossary entry
+
+### Requirement: Supply chain artifacts are gated
+
+The release pipeline SHALL produce a CycloneDX SBOM, scan dependencies with OSV
+and compare exported symbols across releases. A high-severity vulnerability or an
+ABI break SHALL fail the gate.
+
+#### Scenario: SBOM is produced
+
+- **WHEN** a release artifact is built
+- **THEN** a CycloneDX SBOM is emitted alongside it
+
+#### Scenario: High-severity finding fails
+
+- **WHEN** the OSV scan reports a high-severity vulnerability
+- **THEN** the gate exits non-zero and names the component
+
+#### Scenario: ABI break fails
+
+- **WHEN** the symbol comparison reports a removed or changed exported symbol
+- **THEN** the gate exits non-zero and names the symbol

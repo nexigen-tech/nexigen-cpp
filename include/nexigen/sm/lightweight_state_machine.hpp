@@ -30,6 +30,26 @@ enum class LsmActionType : std::uint8_t {
     PublishState,
 };
 
+} // namespace nexigen::sm
+
+namespace nexigen::core {
+
+template <> struct EnumTraits<nexigen::sm::LsmActionType> {
+    struct Entry {
+        nexigen::sm::LsmActionType value;
+        std::string_view name;
+    };
+    static constexpr std::array<Entry, 3> entries{{
+        {nexigen::sm::LsmActionType::None, "None"},
+        {nexigen::sm::LsmActionType::RequestFunctionGroupState, "RequestFunctionGroupState"},
+        {nexigen::sm::LsmActionType::PublishState, "PublishState"},
+    }};
+};
+
+} // namespace nexigen::core
+
+namespace nexigen::sm {
+
 /// @brief One declarative action.
 struct LsmAction {
     LsmActionType type{LsmActionType::None}; ///< Kind of side effect.
@@ -190,21 +210,7 @@ void from_json(const nlohmann::json& j, LightweightStateMachineConfig& value) no
 
 } // namespace nexigen::sm
 
-namespace nexigen::core {
-
-template <> struct EnumTraits<nexigen::sm::LsmActionType> {
-    struct Entry {
-        nexigen::sm::LsmActionType value;
-        std::string_view name;
-    };
-    static constexpr std::array<Entry, 3> entries{{
-        {nexigen::sm::LsmActionType::None, "None"},
-        {nexigen::sm::LsmActionType::RequestFunctionGroupState, "RequestFunctionGroupState"},
-        {nexigen::sm::LsmActionType::PublishState, "PublishState"},
-    }};
-};
-
-} // namespace nexigen::core
+namespace nexigen::core {} // namespace nexigen::core
 
 template <> struct std::formatter<nexigen::sm::LsmActionType> : std::formatter<std::string_view> {
     template <class Ctx> auto format(const nexigen::sm::LsmActionType value, Ctx& ctx) const {

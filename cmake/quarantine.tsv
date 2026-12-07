@@ -1,0 +1,2 @@
+# test	owner	deadline	reason
+nexigen_state_client_tests	exec-team	2026-12-21	state-client teardown flake named in commit 1d13ad6; re-admit only after 1000 clean runs

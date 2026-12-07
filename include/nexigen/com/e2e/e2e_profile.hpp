@@ -29,6 +29,31 @@ enum class E2eProfile : std::uint8_t {
     P07,  ///< CRC-32, 32-bit counter.
 };
 
+} // namespace nexigen::com
+
+namespace nexigen::core {
+
+/// @brief `E2eProfile` vocabulary table.
+template <> struct EnumTraits<nexigen::com::E2eProfile> {
+    /// @brief One value/name pair of the vocabulary table.
+    struct Entry {
+        nexigen::com::E2eProfile value; ///< Enumerator.
+        std::string_view name;          ///< Canonical name.
+    };
+    /// @brief Canonical table; exactly one entry per enumerator.
+    static constexpr std::array<Entry, 5> entries{{
+        {nexigen::com::E2eProfile::None, "None"},
+        {nexigen::com::E2eProfile::P04, "P04"},
+        {nexigen::com::E2eProfile::P05, "P05"},
+        {nexigen::com::E2eProfile::P06, "P06"},
+        {nexigen::com::E2eProfile::P07, "P07"},
+    }};
+};
+
+} // namespace nexigen::core
+
+namespace nexigen::com {
+
 /// @brief Canonical name of an E2E profile.
 ///
 /// @param value Profile to render.
@@ -71,26 +96,7 @@ inline void from_json(const nlohmann::json& j, E2eProfile& out) noexcept {
 
 } // namespace nexigen::com
 
-namespace nexigen::core {
-
-/// @brief `E2eProfile` vocabulary table.
-template <> struct EnumTraits<nexigen::com::E2eProfile> {
-    /// @brief One value/name pair of the vocabulary table.
-    struct Entry {
-        nexigen::com::E2eProfile value; ///< Enumerator.
-        std::string_view name;          ///< Canonical name.
-    };
-    /// @brief Canonical table; exactly one entry per enumerator.
-    static constexpr std::array<Entry, 5> entries{{
-        {nexigen::com::E2eProfile::None, "None"},
-        {nexigen::com::E2eProfile::P04, "P04"},
-        {nexigen::com::E2eProfile::P05, "P05"},
-        {nexigen::com::E2eProfile::P06, "P06"},
-        {nexigen::com::E2eProfile::P07, "P07"},
-    }};
-};
-
-} // namespace nexigen::core
+namespace nexigen::core {} // namespace nexigen::core
 
 /// @brief `std::formatter` for an E2E profile (project mandate 11).
 template <> struct std::formatter<nexigen::com::E2eProfile> : std::formatter<std::string_view> {

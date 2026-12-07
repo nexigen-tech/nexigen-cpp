@@ -20,6 +20,28 @@ enum class PastTargetPolicy : std::uint8_t {
     RealignToNextCycle, ///< Warn and start on the next cycle boundary after now.
 };
 
+} // namespace nexigen::synchro
+
+namespace nexigen::core {
+
+/// @brief Vocabulary table binding `PastTargetPolicy` to canonical names.
+template <> struct EnumTraits<nexigen::synchro::PastTargetPolicy> {
+    /// @brief One value/name pair.
+    struct Entry {
+        nexigen::synchro::PastTargetPolicy value; ///< Enumerator.
+        std::string_view name;                    ///< Canonical name.
+    };
+    /// @brief Canonical table.
+    static constexpr std::array<Entry, 2> entries{{
+        {nexigen::synchro::PastTargetPolicy::Reject, "Reject"},
+        {nexigen::synchro::PastTargetPolicy::RealignToNextCycle, "RealignToNextCycle"},
+    }};
+};
+
+} // namespace nexigen::core
+
+namespace nexigen::synchro {
+
 /// @brief Canonical name of a past-target policy.
 /// @param value Policy to render.
 /// @return Static-storage canonical spelling. Never allocates.
@@ -55,20 +77,4 @@ inline void from_json(const nlohmann::json& j, PastTargetPolicy& value) noexcept
 
 } // namespace nexigen::synchro
 
-namespace nexigen::core {
-
-/// @brief Vocabulary table binding `PastTargetPolicy` to canonical names.
-template <> struct EnumTraits<nexigen::synchro::PastTargetPolicy> {
-    /// @brief One value/name pair.
-    struct Entry {
-        nexigen::synchro::PastTargetPolicy value; ///< Enumerator.
-        std::string_view name;                    ///< Canonical name.
-    };
-    /// @brief Canonical table.
-    static constexpr std::array<Entry, 2> entries{{
-        {nexigen::synchro::PastTargetPolicy::Reject, "Reject"},
-        {nexigen::synchro::PastTargetPolicy::RealignToNextCycle, "RealignToNextCycle"},
-    }};
-};
-
-} // namespace nexigen::core
+namespace nexigen::core {} // namespace nexigen::core

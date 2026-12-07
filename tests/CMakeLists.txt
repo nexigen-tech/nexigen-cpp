@@ -74,6 +74,13 @@ target_link_libraries(nexigen_chrono_counters_tests PRIVATE nexigen_chrono Threa
 add_test(NAME nexigen_chrono_counters_tests COMMAND nexigen_chrono_counters_tests)
 set_tests_properties(nexigen_chrono_tests PROPERTIES TIMEOUT 600)
 
+# Глубина ветвей chrono (change quality-9-5): cold-path JSON, boot identity,
+# дисциплина adjtimex, D1-D3 backend'ы и Kalman-сатурация.
+add_executable(nexigen_chrono_branch_tests chrono/branch_depth_test.cpp)
+target_link_libraries(nexigen_chrono_branch_tests PRIVATE nexigen_chrono Threads::Threads)
+add_test(NAME nexigen_chrono_branch_tests COMMAND nexigen_chrono_branch_tests)
+set_tests_properties(nexigen_chrono_branch_tests PROPERTIES TIMEOUT 300)
+
 # Time-base service (change add-time-base-service): vocabularies, shared-memory
 # block layout, seqlock, segment lifecycle and client contract.
 add_executable(nexigen_chrono_time_base_tests chrono/time_base_test.cpp)
@@ -423,6 +430,15 @@ target_link_libraries(nexigen_app_suite_tests PRIVATE nexigen_exec Threads::Thre
 add_test(NAME nexigen_app_suite_tests COMMAND nexigen_app_suite_tests)
 set_tests_properties(nexigen_app_suite_tests PROPERTIES TIMEOUT 900)
 
+# Юнит-тесты Function Group registry, dependency/root-state JSON и Machine
+# Manifest (change quality-9-5, coverage depth): без COM, чтобы не-COM
+# coverage-сборка не считала эти TU нулевыми.
+add_executable(nexigen_exec_registry_tests exec/registry_test.cpp)
+target_link_libraries(nexigen_exec_registry_tests PRIVATE nexigen_exec Threads::Threads)
+
+add_test(NAME nexigen_exec_registry_tests COMMAND nexigen_exec_registry_tests)
+set_tests_properties(nexigen_exec_registry_tests PROPERTIES TIMEOUT 300)
+
 # Юнит-тесты ChildProcess — жизненный цикл одного дочернего приложения.
 add_executable(nexigen_child_process_tests exec/child_process_test.cpp)
 target_link_libraries(nexigen_child_process_tests PRIVATE nexigen_exec Threads::Threads)
@@ -452,6 +468,18 @@ if(NEXIGEN_ENABLE_COM)
 
     add_test(NAME nexigen_com_tests COMMAND nexigen_com_tests)
     set_tests_properties(nexigen_com_tests PROPERTIES TIMEOUT 600)
+
+    add_executable(nexigen_error_mapping_tests com/error_mapping_test.cpp)
+    target_link_libraries(nexigen_error_mapping_tests PRIVATE nexigen_com)
+
+    add_test(NAME nexigen_error_mapping_tests COMMAND nexigen_error_mapping_tests)
+    set_tests_properties(nexigen_error_mapping_tests PROPERTIES TIMEOUT 60)
+
+    add_executable(nexigen_com_branch_tests com/branch_depth_test.cpp)
+    target_link_libraries(nexigen_com_branch_tests PRIVATE nexigen_com)
+
+    add_test(NAME nexigen_com_branch_tests COMMAND nexigen_com_branch_tests)
+    set_tests_properties(nexigen_com_branch_tests PROPERTIES TIMEOUT 60)
 
     add_executable(nexigen_event_system_tests com/event_system_test.cpp)
     target_link_libraries(nexigen_event_system_tests PRIVATE nexigen_com Threads::Threads)
@@ -726,6 +754,7 @@ include(Pch)
 foreach(_nexigen_test
         nexigen_core_tests
         nexigen_chrono_tests
+        nexigen_chrono_branch_tests
         nexigen_logging_tests
         nexigen_metrics_tests
         nexigen_tracing_tests
@@ -734,6 +763,7 @@ foreach(_nexigen_test
         nexigen_app_policies_com_tests
         nexigen_exec_tests
         nexigen_app_suite_tests
+        nexigen_exec_registry_tests
         nexigen_child_process_tests
         nexigen_exec_logging_tests
         nexigen_exec_time_budgets_tests

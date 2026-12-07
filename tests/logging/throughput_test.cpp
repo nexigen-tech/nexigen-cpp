@@ -28,11 +28,11 @@ constexpr std::uint64_t kRecords = 100'000;
 /// ~3.5–4.1M records/s (up to ~4.3M on quieter runs), so 1M keeps more than 3x
 /// headroom while still catching a return to per-record writes or a broken
 /// worker loop. The printed number remains the useful benchmark.
-constexpr std::uint64_t kFloorRecordsPerSecond = 1'000'000;
+[[maybe_unused]] constexpr std::uint64_t kFloorRecordsPerSecond = 1'000'000;
 /// Strict-configuration console floor (records/s). The console path is
 /// syscall-bound (one `write` per line), so the gate is deliberately
 /// conservative; the printed number is the useful benchmark.
-constexpr std::uint64_t kConsoleFloorRecordsPerSecond = 100'000;
+[[maybe_unused]] constexpr std::uint64_t kConsoleFloorRecordsPerSecond = 100'000;
 
 /// @brief Scope guard routing fd 1 to `/dev/null` for a measured window.
 ///

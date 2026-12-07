@@ -31,6 +31,36 @@ enum class RecoveryOutcome : std::uint8_t {
     Rejected,   ///< Refused; escalate with the paired reason.
 };
 
+} // namespace nexigen::phm
+
+namespace nexigen::core {
+
+/// @brief Vocabulary table binding `phm::RecoveryOutcome` to its canonical
+///        names.
+///
+/// Consumed by `core::enum_name`/`core::enum_value`; entry order is the
+/// canonical round-trip order.
+///
+/// @note Mandate 9. Spec `phm/recovery`, requirement "Recovery outcome
+///       vocabulary".
+template <> struct EnumTraits<nexigen::phm::RecoveryOutcome> {
+    /// @brief One value/name pair of the vocabulary table.
+    struct Entry {
+        nexigen::phm::RecoveryOutcome value; ///< Enumerator.
+        std::string_view name;               ///< Canonical enumerator name.
+    };
+    /// @brief Canonical table; exactly one entry per enumerator.
+    static constexpr std::array<Entry, 3> entries{{
+        {nexigen::phm::RecoveryOutcome::Accepted, "Accepted"},
+        {nexigen::phm::RecoveryOutcome::InProgress, "InProgress"},
+        {nexigen::phm::RecoveryOutcome::Rejected, "Rejected"},
+    }};
+};
+
+} // namespace nexigen::core
+
+namespace nexigen::phm {
+
 /// @brief Canonical name of a recovery outcome.
 ///
 /// @param value Outcome to render; an out-of-range cast renders `Unknown`.
@@ -78,28 +108,4 @@ inline void from_json(const nlohmann::json& j, RecoveryOutcome& out) noexcept {
 
 } // namespace nexigen::phm
 
-namespace nexigen::core {
-
-/// @brief Vocabulary table binding `phm::RecoveryOutcome` to its canonical
-///        names.
-///
-/// Consumed by `core::enum_name`/`core::enum_value`; entry order is the
-/// canonical round-trip order.
-///
-/// @note Mandate 9. Spec `phm/recovery`, requirement "Recovery outcome
-///       vocabulary".
-template <> struct EnumTraits<nexigen::phm::RecoveryOutcome> {
-    /// @brief One value/name pair of the vocabulary table.
-    struct Entry {
-        nexigen::phm::RecoveryOutcome value; ///< Enumerator.
-        std::string_view name;               ///< Canonical enumerator name.
-    };
-    /// @brief Canonical table; exactly one entry per enumerator.
-    static constexpr std::array<Entry, 3> entries{{
-        {nexigen::phm::RecoveryOutcome::Accepted, "Accepted"},
-        {nexigen::phm::RecoveryOutcome::InProgress, "InProgress"},
-        {nexigen::phm::RecoveryOutcome::Rejected, "Rejected"},
-    }};
-};
-
-} // namespace nexigen::core
+namespace nexigen::core {} // namespace nexigen::core

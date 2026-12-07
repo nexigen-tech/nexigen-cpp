@@ -406,10 +406,9 @@ void test_console_truncation() {
         // A third thread reads the snapshot while the worker increments it; the
         // counter is atomic, so TSan must accept the relaxed loads.
         std::atomic<bool> stop_reader{false};
-        ConsoleLogger<64, 512>& running = logger; // automatic-storage reference for the reader
-        std::jthread reader([&running, &stop_reader] {
+        std::jthread reader([&stop_reader] {
             while (!stop_reader.load(std::memory_order_relaxed)) {
-                static_cast<void>(running.skipped_records());
+                static_cast<void>(logger.skipped_records());
             }
         });
         for (int i = 0; i < 64; ++i) {

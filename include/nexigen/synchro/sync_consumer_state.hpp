@@ -21,6 +21,28 @@ enum class SyncConsumerState : std::uint8_t {
     Locked,   ///< The last accepted event arrived inside the watchdog window.
 };
 
+} // namespace nexigen::synchro
+
+namespace nexigen::core {
+
+/// @brief Vocabulary table binding `SyncConsumerState` to canonical names.
+template <> struct EnumTraits<nexigen::synchro::SyncConsumerState> {
+    /// @brief One value/name pair.
+    struct Entry {
+        nexigen::synchro::SyncConsumerState value; ///< Enumerator.
+        std::string_view name;                     ///< Canonical name.
+    };
+    /// @brief Canonical table in declaration order.
+    static constexpr std::array<Entry, 2> entries{{
+        {nexigen::synchro::SyncConsumerState::Unsynced, "Unsynced"},
+        {nexigen::synchro::SyncConsumerState::Locked, "Locked"},
+    }};
+};
+
+} // namespace nexigen::core
+
+namespace nexigen::synchro {
+
 /// @brief Canonical name of a consumer state.
 /// @param value State to render.
 /// @return Static-storage canonical spelling. Never allocates.
@@ -58,20 +80,4 @@ inline void from_json(const nlohmann::json& j, SyncConsumerState& value) noexcep
 
 } // namespace nexigen::synchro
 
-namespace nexigen::core {
-
-/// @brief Vocabulary table binding `SyncConsumerState` to canonical names.
-template <> struct EnumTraits<nexigen::synchro::SyncConsumerState> {
-    /// @brief One value/name pair.
-    struct Entry {
-        nexigen::synchro::SyncConsumerState value; ///< Enumerator.
-        std::string_view name;                     ///< Canonical name.
-    };
-    /// @brief Canonical table in declaration order.
-    static constexpr std::array<Entry, 2> entries{{
-        {nexigen::synchro::SyncConsumerState::Unsynced, "Unsynced"},
-        {nexigen::synchro::SyncConsumerState::Locked, "Locked"},
-    }};
-};
-
-} // namespace nexigen::core
+namespace nexigen::core {} // namespace nexigen::core

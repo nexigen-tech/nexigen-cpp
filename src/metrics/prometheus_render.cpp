@@ -22,10 +22,10 @@ struct Appender {
     bool ok{true};
 
     void raw(const char* data, std::size_t size) noexcept {
-        if (!ok) {
+        if (!ok || size == 0U) {
             return;
         }
-        if (size > cap - used) {
+        if (out == nullptr || size > cap - used) {
             ok = false;
             return;
         }

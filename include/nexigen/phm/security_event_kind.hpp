@@ -25,6 +25,26 @@ enum class SecurityEventKind : std::uint8_t {
     ClaimRejected, ///< A claim was foreign, unreadable, or named no process.
 };
 
+} // namespace nexigen::phm
+
+namespace nexigen::core {
+
+/// @brief `SecurityEventKind` vocabulary table.
+template <> struct EnumTraits<nexigen::phm::SecurityEventKind> {
+    /// @brief One row of the security-event vocabulary.
+    struct Entry {
+        nexigen::phm::SecurityEventKind value; ///< Enumerator.
+        std::string_view name;                 ///< Canonical name.
+    };
+    static constexpr std::array<Entry, 1> entries{{
+        {nexigen::phm::SecurityEventKind::ClaimRejected, "ClaimRejected"},
+    }};
+};
+
+} // namespace nexigen::core
+
+namespace nexigen::phm {
+
 /// @brief Canonical name of a security-event kind.
 ///
 /// @param value Kind to name.
@@ -66,21 +86,7 @@ inline void from_json(const nlohmann::json& j, SecurityEventKind& out) noexcept 
 
 } // namespace nexigen::phm
 
-namespace nexigen::core {
-
-/// @brief `SecurityEventKind` vocabulary table.
-template <> struct EnumTraits<nexigen::phm::SecurityEventKind> {
-    /// @brief One row of the security-event vocabulary.
-    struct Entry {
-        nexigen::phm::SecurityEventKind value; ///< Enumerator.
-        std::string_view name;                 ///< Canonical name.
-    };
-    static constexpr std::array<Entry, 1> entries{{
-        {nexigen::phm::SecurityEventKind::ClaimRejected, "ClaimRejected"},
-    }};
-};
-
-} // namespace nexigen::core
+namespace nexigen::core {} // namespace nexigen::core
 
 /// @brief `std::formatter` for a security-event kind (project mandate 11).
 ///

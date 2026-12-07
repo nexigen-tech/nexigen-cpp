@@ -1,0 +1,2 @@
+# header	reason
+include/nexigen/core/result.hpp	ubiquitous Result/Status vocabulary; forcing it under the fan-in ceiling would re-export it per module and worsen the header ratio

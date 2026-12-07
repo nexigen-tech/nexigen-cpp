@@ -24,6 +24,28 @@ enum class StartMode : std::uint8_t {
     AtTarget,  ///< Start at the configured or runtime target instant.
 };
 
+} // namespace nexigen::synchro
+
+namespace nexigen::core {
+
+/// @brief Vocabulary table binding `StartMode` to canonical names.
+template <> struct EnumTraits<nexigen::synchro::StartMode> {
+    /// @brief One value/name pair.
+    struct Entry {
+        nexigen::synchro::StartMode value; ///< Enumerator.
+        std::string_view name;             ///< Canonical name.
+    };
+    /// @brief Canonical table.
+    static constexpr std::array<Entry, 2> entries{{
+        {nexigen::synchro::StartMode::NextCycle, "NextCycle"},
+        {nexigen::synchro::StartMode::AtTarget, "AtTarget"},
+    }};
+};
+
+} // namespace nexigen::core
+
+namespace nexigen::synchro {
+
 /// @brief Canonical name of a start mode.
 /// @param value Mode to render.
 /// @return Static-storage canonical spelling; out-of-table values render the
@@ -60,20 +82,4 @@ inline void from_json(const nlohmann::json& j, StartMode& value) noexcept {
 
 } // namespace nexigen::synchro
 
-namespace nexigen::core {
-
-/// @brief Vocabulary table binding `StartMode` to canonical names.
-template <> struct EnumTraits<nexigen::synchro::StartMode> {
-    /// @brief One value/name pair.
-    struct Entry {
-        nexigen::synchro::StartMode value; ///< Enumerator.
-        std::string_view name;             ///< Canonical name.
-    };
-    /// @brief Canonical table.
-    static constexpr std::array<Entry, 2> entries{{
-        {nexigen::synchro::StartMode::NextCycle, "NextCycle"},
-        {nexigen::synchro::StartMode::AtTarget, "AtTarget"},
-    }};
-};
-
-} // namespace nexigen::core
+namespace nexigen::core {} // namespace nexigen::core

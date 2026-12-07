@@ -11,7 +11,16 @@
 #       reproducing the pre-change sequential behavior)
 #   scripts/validate.sh --tier coverage
 #       configure a coverage tree, build it and run the `coverage` target, which
-#       enforces the per-module line-coverage floors from CMakeLists.txt
+#       enforces the per-module line-coverage floors from the ratchet file
+#   scripts/validate.sh --tier viewers
+#       configure a COM tree with the three realtime viewers GUI-disabled and run
+#       their headless, transport and CLI-contract tests (requires the Rust
+#       toolchain; no OpenGL window is opened)
+#   scripts/validate.sh --tier sanitize
+#       configure an ASan+UBSan Debug tree and run the full unit-test suite
+#   scripts/validate.sh --tier tidy
+#       configure a Clang tree with the COM module, then run clang-tidy over
+#       include/ and src/ against the expiring baseline (needs clang-tidy)
 #   --ccn-threshold 15   the CCN allowance (default 15, same as the gate)
 #   --j 16               ctest parallelism inside configs (default 16)
 #
@@ -34,10 +43,13 @@ JOBS=16
 CCN_THRESHOLD=15
 TESTS_BUILD_DIR="build-verify"
 COVERAGE_BUILD_DIR="build-coverage"
+VIEWERS_BUILD_DIR="build-viewers"
+SANITIZE_BUILD_DIR="build-sanitize"
+TIDY_BUILD_DIR="build-tidy"
 FAILED=()
 
 usage() {
-    sed -n '2,23p' "${BASH_SOURCE[0]}"
+    sed -n '2,34p' "${BASH_SOURCE[0]}"
     exit 0
 }
 
@@ -53,8 +65,8 @@ while [ $# -gt 0 ]; do
     esac
 done
 case "$TIER" in
-    module|ci|coverage) ;;
-    *) echo "--tier must be module|ci|coverage, got: $TIER" >&2; exit 2 ;;
+    module|ci|coverage|viewers|sanitize|tidy) ;;
+    *) echo "--tier must be module|ci|coverage|viewers|sanitize|tidy, got: $TIER" >&2; exit 2 ;;
 esac
 
 # --- helpers ----------------------------------------------------------------
@@ -153,6 +165,7 @@ fi
 if [ "$TIER" = "coverage" ]; then
     # Coverage tier: configure with gcov, build, then run the gated `coverage`
     # target. Its --module-fail-under floors are the regression ratchet.
+    mkdir -p "$COVERAGE_BUILD_DIR"
     timed coverage-configure "${COVERAGE_BUILD_DIR}/validate-coverage-configure.log" \
         cmake -S "$ROOT" -B "$COVERAGE_BUILD_DIR" \
             -DCMAKE_BUILD_TYPE=Debug \
@@ -162,6 +175,63 @@ if [ "$TIER" = "coverage" ]; then
             -DNEXIGEN_ENABLE_COM=OFF
     timed coverage "${COVERAGE_BUILD_DIR}/validate-coverage.log" \
         cmake --build "$COVERAGE_BUILD_DIR" --target coverage -j "${JOBS}"
+elif [ "$TIER" = "viewers" ]; then
+    # Viewers tier: the same configuration as the CI `viewers` job - COM plus
+    # all three headless builds, no OpenGL window. Mirrors the coverage job's
+    # headless test selection so a local pass predicts the CI verdict.
+    mkdir -p "$VIEWERS_BUILD_DIR"
+    timed viewers-configure "${VIEWERS_BUILD_DIR}/validate-viewers-configure.log" \
+        cmake -S "$ROOT" -B "$VIEWERS_BUILD_DIR" -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DNEXIGEN_ENABLE_COM=ON \
+            -DNEXIGEN_BUILD_CANVIEW=ON \
+            -DNEXIGEN_BUILD_LOGVIEW=ON \
+            -DNEXIGEN_BUILD_VIDEOVIEW=ON \
+            -DNEXIGEN_CANVIEW_GUI=OFF \
+            -DNEXIGEN_LOGVIEW_GUI=OFF \
+            -DNEXIGEN_VIDEOVIEW_GUI=OFF
+    timed viewers-build "${VIEWERS_BUILD_DIR}/validate-viewers-build.log" \
+        cmake --build "$VIEWERS_BUILD_DIR" -j "${JOBS}" \
+            --target nexigen-canview nexigen-logview nexigen-videoview \
+                     nexigen_canview_tests \
+                     nexigen_logview_tests nexigen_logview_transport_tests \
+                     nexigen_videoview_tests nexigen_videoview_transport_tests
+    timed viewers-ctest "${VIEWERS_BUILD_DIR}/validate-viewers-ctest.log" \
+        ctest --test-dir "$VIEWERS_BUILD_DIR" -j "${JOBS}" --output-on-failure \
+            -R "^nexigen_(canview|logview|videoview)_.*"
+elif [ "$TIER" = "sanitize" ]; then
+    # Sanitizer tier: ASan already links UBSan in Sanitizers.cmake. A local pass
+    # is the same verdict as the CI ASan/UBSan matrix entry.
+    mkdir -p "$SANITIZE_BUILD_DIR"
+    timed sanitize-configure "${SANITIZE_BUILD_DIR}/validate-sanitize-configure.log" \
+        cmake -S "$ROOT" -B "$SANITIZE_BUILD_DIR" -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DNEXIGEN_ENABLE_ASAN=ON \
+            -DNEXIGEN_ENABLE_FAULT_INJECTION=ON \
+            -DNEXIGEN_ENABLE_COM=OFF
+    timed sanitize-build "${SANITIZE_BUILD_DIR}/validate-sanitize-build.log" \
+        cmake --build "$SANITIZE_BUILD_DIR" -j "${JOBS}"
+    timed sanitize-ctest "${SANITIZE_BUILD_DIR}/validate-sanitize-ctest.log" \
+        env ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 \
+            UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 \
+            ctest --test-dir "$SANITIZE_BUILD_DIR" -j "${JOBS}" --output-on-failure
+elif [ "$TIER" = "tidy" ]; then
+    # Tidy tier: a Clang compilation database with the COM module, then the
+    # same baseline gate as CI over include/, src/, tests/ and tools/.
+    mkdir -p "$TIDY_BUILD_DIR"
+    timed tidy-configure "${TIDY_BUILD_DIR}/validate-tidy-configure.log" \
+        cmake -S "$ROOT" -B "$TIDY_BUILD_DIR" -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DCMAKE_CXX_COMPILER=clang++ \
+            -DNEXIGEN_ENABLE_COM=ON \
+            -DNEXIGEN_BUILD_TESTS=ON \
+            -DNEXIGEN_BUILD_TOOLS=ON \
+            -DNEXIGEN_BUILD_EXAMPLES=OFF
+    timed tidy-build "${TIDY_BUILD_DIR}/validate-tidy-build.log" \
+        cmake --build "$TIDY_BUILD_DIR" -j "${JOBS}"
+    timed tidy "${TIDY_BUILD_DIR}/validate-tidy.log" \
+        python3 cmake/check_tidy.py --root "$ROOT" --build-dir "$TIDY_BUILD_DIR" \
+            --scope all --jobs "${JOBS}"
 elif [ "$TIER" = "ci" ]; then
     # Debug tier: build once, then test with the soaked parallel ctest (D4).
     timed debug-build "${TESTS_BUILD_DIR}/validate-debug-build.log" \

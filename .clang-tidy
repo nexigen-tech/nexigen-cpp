@@ -33,5 +33,5 @@ Checks: >
   clang-analyzer-optin.cplusplus.*,
   clang-analyzer-optin.portability.*
 WarningsAsErrors: '*'
-HeaderFilterRegex: '.*/(include|src)/.*'
+HeaderFilterRegex: '^.*/nexigen-cpp/(include|src)/.*'
 FormatStyle: none

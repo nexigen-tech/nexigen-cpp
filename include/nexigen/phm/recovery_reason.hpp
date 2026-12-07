@@ -36,6 +36,43 @@ enum class RecoveryReason : std::uint8_t {
     SystemError,       ///< An unexpected failure prevented the action.
 };
 
+} // namespace nexigen::phm
+
+namespace nexigen::core {
+
+/// @brief Vocabulary table binding `phm::RecoveryReason` to its canonical
+///        names.
+///
+/// Consumed by `core::enum_name`/`core::enum_value`; entry order is the
+/// canonical round-trip order.
+///
+/// @note Mandate 9. Spec `phm/recovery`, requirement "Recovery outcome
+///       vocabulary".
+template <> struct EnumTraits<nexigen::phm::RecoveryReason> {
+    /// @brief One value/name pair of the vocabulary table.
+    struct Entry {
+        nexigen::phm::RecoveryReason value; ///< Enumerator.
+        std::string_view name;              ///< Canonical enumerator name.
+    };
+    /// @brief Canonical table; exactly one entry per enumerator.
+    static constexpr std::array<Entry, 10> entries{{
+        {nexigen::phm::RecoveryReason::None, "None"},
+        {nexigen::phm::RecoveryReason::UnknownProcess, "UnknownProcess"},
+        {nexigen::phm::RecoveryReason::UnknownGroup, "UnknownGroup"},
+        {nexigen::phm::RecoveryReason::NotOperational, "NotOperational"},
+        {nexigen::phm::RecoveryReason::AlreadyRestarting, "AlreadyRestarting"},
+        {nexigen::phm::RecoveryReason::InvalidAction, "InvalidAction"},
+        {nexigen::phm::RecoveryReason::NoSafeState, "NoSafeState"},
+        {nexigen::phm::RecoveryReason::EmUnavailable, "EmUnavailable"},
+        {nexigen::phm::RecoveryReason::EmRejected, "EmRejected"},
+        {nexigen::phm::RecoveryReason::SystemError, "SystemError"},
+    }};
+};
+
+} // namespace nexigen::core
+
+namespace nexigen::phm {
+
 /// @brief Canonical name of a rejection reason.
 ///
 /// @param value Reason to render; an out-of-range cast renders `Unknown`.
@@ -83,35 +120,4 @@ inline void from_json(const nlohmann::json& j, RecoveryReason& out) noexcept {
 
 } // namespace nexigen::phm
 
-namespace nexigen::core {
-
-/// @brief Vocabulary table binding `phm::RecoveryReason` to its canonical
-///        names.
-///
-/// Consumed by `core::enum_name`/`core::enum_value`; entry order is the
-/// canonical round-trip order.
-///
-/// @note Mandate 9. Spec `phm/recovery`, requirement "Recovery outcome
-///       vocabulary".
-template <> struct EnumTraits<nexigen::phm::RecoveryReason> {
-    /// @brief One value/name pair of the vocabulary table.
-    struct Entry {
-        nexigen::phm::RecoveryReason value; ///< Enumerator.
-        std::string_view name;              ///< Canonical enumerator name.
-    };
-    /// @brief Canonical table; exactly one entry per enumerator.
-    static constexpr std::array<Entry, 10> entries{{
-        {nexigen::phm::RecoveryReason::None, "None"},
-        {nexigen::phm::RecoveryReason::UnknownProcess, "UnknownProcess"},
-        {nexigen::phm::RecoveryReason::UnknownGroup, "UnknownGroup"},
-        {nexigen::phm::RecoveryReason::NotOperational, "NotOperational"},
-        {nexigen::phm::RecoveryReason::AlreadyRestarting, "AlreadyRestarting"},
-        {nexigen::phm::RecoveryReason::InvalidAction, "InvalidAction"},
-        {nexigen::phm::RecoveryReason::NoSafeState, "NoSafeState"},
-        {nexigen::phm::RecoveryReason::EmUnavailable, "EmUnavailable"},
-        {nexigen::phm::RecoveryReason::EmRejected, "EmRejected"},
-        {nexigen::phm::RecoveryReason::SystemError, "SystemError"},
-    }};
-};
-
-} // namespace nexigen::core
+namespace nexigen::core {} // namespace nexigen::core

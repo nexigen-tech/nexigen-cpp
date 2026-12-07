@@ -1,0 +1,7 @@
+[FileInfo]
+FileName=minimal.eds
+[DeviceInfo]
+VendorName=nexigen
+[ObjectDictionary]
+1A00sub0=1
+1A00sub1=0x60000108

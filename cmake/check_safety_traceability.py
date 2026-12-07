@@ -47,6 +47,7 @@ Usage
 from __future__ import annotations
 
 import argparse
+import datetime as _dt
 import re
 import sys
 import tempfile
@@ -58,7 +59,8 @@ MATRIX_PATH = "docs/safety/traceability.md"
 SPEC_ROOT = "openspec/specs"
 PROVENANCE_MARKERS = ("document 986", "R24-11", "44 pages", "source sha256")
 STATUSES = ("supported", "partial", "not-implemented", "out-of-scope")
-COLUMNS = ("ID", "Summary", "Status", "Capability", "Evidence", "Note")
+COLUMNS = ("ID", "Summary", "Status", "Capability", "Evidence", "Note", "Owner",
+           "Target date")
 ID_PATTERN = re.compile(r"RS_[A-Z]+_\d+")
 TOKEN_PATTERN = re.compile(r"`([^`]+)`")
 
@@ -102,7 +104,7 @@ def parse_catalog(text: str) -> tuple[list[str], list[str]]:
 
 
 def parse_matrix(text: str) -> tuple[list[list[str]], list[str]]:
-    """Return (rows, errors) for one matrix text; rows are six-cell lists."""
+    """Return (rows, errors) for one matrix text; rows are eight-cell lists."""
     errors: list[str] = []
     rows: list[list[str]] = []
     header_seen = False
@@ -123,7 +125,8 @@ def parse_matrix(text: str) -> tuple[list[list[str]], list[str]]:
             continue
         rows.append(cells)
     if not header_seen:
-        errors.append("matrix: missing the | ID | Summary | Status | Capability | Evidence | Note | header")
+        errors.append("matrix: missing the | ID | Summary | Status | Capability | Evidence | Note | "
+                         "Owner | Target date | header")
     return rows, errors
 
 
@@ -152,8 +155,10 @@ def _check_evidence(cell: str, root: Path, requirement: str, errors: list[str]) 
             errors.append(f"matrix: {requirement} evidence path is missing: {token}")
 
 
-def scan(catalog_text: str, matrix_text: str, root: Path) -> tuple[list[str], Counter[str]]:
+def scan(catalog_text: str, matrix_text: str, root: Path,
+         today: _dt.date | None = None) -> tuple[list[str], Counter[str]]:
     """Validate one catalog/matrix pair; return (errors, status counts)."""
+    today = today or _dt.date.today()
     catalog_ids, errors = parse_catalog(catalog_text)
     rows, matrix_errors = parse_matrix(matrix_text)
     errors.extend(matrix_errors)
@@ -166,7 +171,7 @@ def scan(catalog_text: str, matrix_text: str, root: Path) -> tuple[list[str], Co
     seen: set[str] = set()
     counts: Counter[str] = Counter()
     for cells in rows:
-        requirement, _summary, status, capability, evidence, note = cells
+        requirement, _summary, status, capability, evidence, note, owner, target = cells
         if requirement in seen:
             errors.append(f"matrix: duplicate identifier: {requirement}")
         seen.add(requirement)
@@ -188,6 +193,20 @@ def scan(catalog_text: str, matrix_text: str, root: Path) -> tuple[list[str], Co
             )
         if status == "out-of-scope" and "boundary:" not in note:
             errors.append(f"matrix: {requirement} is out-of-scope without boundary:")
+        if status in ("partial", "not-implemented") and "deviation:" not in note:
+            if owner in ("", "-"):
+                errors.append(f"matrix: {requirement} is {status} without an owner")
+            if target in ("", "-"):
+                errors.append(f"matrix: {requirement} is {status} without a target date")
+                continue
+            try:
+                target_date = _dt.date.fromisoformat(target)
+            except ValueError:
+                errors.append(f"matrix: {requirement} target date '{target}' is not an ISO date")
+                continue
+            if target_date < today:
+                errors.append(
+                    f"matrix: {requirement} (owner {owner}) target date {target} has passed")
 
     for requirement in catalog_ids:
         if requirement not in seen:
@@ -195,7 +214,7 @@ def scan(catalog_text: str, matrix_text: str, root: Path) -> tuple[list[str], Co
     return errors, counts
 
 
-def run(root: Path) -> int:
+def run(root: Path, today: _dt.date | None = None) -> int:
     catalog = root / CATALOG_PATH
     matrix = root / MATRIX_PATH
     try:
@@ -208,7 +227,7 @@ def run(root: Path) -> int:
     except OSError as error:
         print(f"safety traceability: cannot read {MATRIX_PATH}: {error}", file=sys.stderr)
         return 2
-    errors, counts = scan(catalog_text, matrix_text, root)
+    errors, counts = scan(catalog_text, matrix_text, root, today)
     if errors:
         for message in errors:
             print(message)
@@ -225,19 +244,22 @@ _GOOD_CATALOG = (
     "# fixture | document 986 | release R24-11 | 44 pages | source sha256 00\n"
     "id\ttitle\tlevel\n"
     "RS_TEST_00001\tSupported row\ttop-level\n"
-    "RS_TEST_00002\tGap row\tfunctional\n"
+    "RS_TEST_00002\tPartial row\tfunctional\n"
+    "RS_TEST_00003\tGap row\tfunctional\n"
 )
 
 _GOOD_MATRIX = (
-    "| ID | Summary | Status | Capability | Evidence | Note |\n"
-    "|---|---|---|---|---|---|\n"
-    "| RS_TEST_00001 | Supported | supported | `x/cap` | `tests/x/cap_test.cpp` | - |\n"
-    "| RS_TEST_00002 | Gap | not-implemented | - | - | closing: some-change |\n"
+    "| ID | Summary | Status | Capability | Evidence | Note | Owner | Target date |\n"
+    "|---|---|---|---|---|---|---|---|\n"
+    "| RS_TEST_00001 | Supported | supported | `x/cap` | `tests/x/cap_test.cpp` | - | - | - |\n"
+    "| RS_TEST_00002 | Partial | partial | `x/cap` | `tests/x/cap_test.cpp` | gap | platform-team | 2027-03-31 |\n"
+    "| RS_TEST_00003 | Gap | not-implemented | - | - | closing: some-change | platform-team | 2027-03-31 |\n"
 )
 
 
-def _expect(description: str, catalog: str, matrix: str, root: Path, needle: str) -> bool:
-    errors, _counts = scan(catalog, matrix, root)
+def _expect(description: str, catalog: str, matrix: str, root: Path, needle: str,
+            today: _dt.date) -> bool:
+    errors, _counts = scan(catalog, matrix, root, today)
     if not errors:
         print(f"self-test FAILED: {description}: expected a violation, got none")
         return False
@@ -248,6 +270,7 @@ def _expect(description: str, catalog: str, matrix: str, root: Path, needle: str
 
 
 def self_test() -> int:
+    today = _dt.date(2026, 12, 8)
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
         (root / "openspec/specs/x/cap").mkdir(parents=True)
@@ -257,28 +280,28 @@ def self_test() -> int:
 
         cases: list[tuple[str, str, str, str]] = []
 
-        errors, counts = scan(_GOOD_CATALOG, _GOOD_MATRIX, root)
+        errors, counts = scan(_GOOD_CATALOG, _GOOD_MATRIX, root, today)
         if errors:
             print(f"self-test FAILED: valid fixture produced {errors}")
             return 1
-        if counts["supported"] != 1 or counts["not-implemented"] != 1:
+        if counts["supported"] != 1 or counts["partial"] != 1 or counts["not-implemented"] != 1:
             print("self-test FAILED: valid fixture produced wrong status counts")
             return 1
 
         missing = _GOOD_MATRIX.replace(
-            "| RS_TEST_00002 | Gap | not-implemented | - | - | closing: some-change |\n", ""
+            "| RS_TEST_00003 | Gap | not-implemented | - | - | closing: some-change | platform-team | 2027-03-31 |\n", ""
         )
-        cases.append(("missing row", _GOOD_CATALOG, missing, "missing row for RS_TEST_00002"))
+        cases.append(("missing row", _GOOD_CATALOG, missing, "missing row for RS_TEST_00003"))
 
         unknown = _GOOD_MATRIX + (
-            "| RS_TEST_09999 | Extra | out-of-scope | - | - | boundary: none |\n"
+            "| RS_TEST_09999 | Extra | out-of-scope | - | - | boundary: none | - | - |\n"
         )
         cases.append(("unknown id", _GOOD_CATALOG, unknown, "unknown identifier: RS_TEST_09999"))
 
         duplicate = _GOOD_MATRIX + (
-            "| RS_TEST_00002 | Gap again | not-implemented | - | - | closing: x |\n"
+            "| RS_TEST_00003 | Gap again | not-implemented | - | - | closing: x | platform-team | 2027-03-31 |\n"
         )
-        cases.append(("duplicate row", _GOOD_CATALOG, duplicate, "duplicate identifier: RS_TEST_00002"))
+        cases.append(("duplicate row", _GOOD_CATALOG, duplicate, "duplicate identifier: RS_TEST_00003"))
 
         catalog_duplicate = _GOOD_CATALOG + "RS_TEST_00001\tAgain\ttop-level\n"
         cases.append(("duplicate catalog id", catalog_duplicate, _GOOD_MATRIX, "duplicate identifier: RS_TEST_00001"))
@@ -286,37 +309,60 @@ def self_test() -> int:
         bad_status = _GOOD_MATRIX.replace("| supported |", "| done |")
         cases.append(("invalid status", _GOOD_CATALOG, bad_status, "invalid status 'done'"))
 
-        dangling_cap = _GOOD_MATRIX.replace("`x/cap`", "`x/missing`")
+        dangling_cap = _GOOD_MATRIX.replace("`x/cap`", "`x/missing`", 1)
         cases.append(("dangling capability", _GOOD_CATALOG, dangling_cap, "capability spec is missing"))
 
-        dangling_evidence = _GOOD_MATRIX.replace("`tests/x/cap_test.cpp`", "`tests/x/missing.cpp`")
+        dangling_evidence = _GOOD_MATRIX.replace("`tests/x/cap_test.cpp`", "`tests/x/missing.cpp`", 1)
         cases.append(("dangling evidence", _GOOD_CATALOG, dangling_evidence, "evidence path is missing"))
 
-        partial_without_note = _GOOD_MATRIX.replace("| supported |", "| partial |")
-        cases.append(("partial without limitation", _GOOD_CATALOG, partial_without_note, "states no limitation"))
+        partial_without_note = _GOOD_MATRIX.replace("| gap |", "| - |")
+        cases.append(("partial without limitation", _GOOD_CATALOG, partial_without_note,
+                      "states no limitation"))
 
-        gap_without_owner = _GOOD_MATRIX.replace("closing: some-change", "-")
-        cases.append(("gap without owner", _GOOD_CATALOG, gap_without_owner, "without closing: or deviation:"))
+        gap_without_closing = _GOOD_MATRIX.replace("closing: some-change", "-")
+        cases.append(("gap without closing", _GOOD_CATALOG, gap_without_closing,
+                      "without closing: or deviation:"))
+
+        partial_without_owner = _GOOD_MATRIX.replace("| platform-team | 2027-03-31 |", "| - | 2027-03-31 |", 1)
+        cases.append(("partial without owner", _GOOD_CATALOG, partial_without_owner,
+                      "without an owner"))
+
+        partial_without_date = _GOOD_MATRIX.replace("| platform-team | 2027-03-31 |", "| platform-team | - |", 1)
+        cases.append(("partial without date", _GOOD_CATALOG, partial_without_date,
+                      "without a target date"))
+
+        expired = _GOOD_MATRIX.replace("| platform-team | 2027-03-31 |", "| platform-team | 2020-01-01 |", 1)
+        cases.append(("expired target date", _GOOD_CATALOG, expired, "has passed"))
+
+        accepted_deviation = _GOOD_MATRIX.replace(
+            "| RS_TEST_00003 | Gap | not-implemented | - | - | closing: some-change | platform-team | 2027-03-31 |",
+            "| RS_TEST_00003 | Gap | not-implemented | - | - | deviation: accepted | - | - |")
+        deviation_errors, _deviation_counts = scan(_GOOD_CATALOG, accepted_deviation, root, today)
+        if deviation_errors:
+            print(f"self-test FAILED: accepted deviation was rejected: {deviation_errors}")
+            return 1
 
         scope_without_boundary = (
-            "| ID | Summary | Status | Capability | Evidence | Note |\n"
-            "|---|---|---|---|---|---|\n"
-            "| RS_TEST_00001 | Supported | out-of-scope | - | - | - |\n"
-            "| RS_TEST_00002 | Gap | not-implemented | - | - | closing: x |\n"
+            "| ID | Summary | Status | Capability | Evidence | Note | Owner | Target date |\n"
+            "|---|---|---|---|---|---|---|---|\n"
+            "| RS_TEST_00001 | Supported | out-of-scope | - | - | - | - | - |\n"
+            "| RS_TEST_00002 | Partial | partial | `x/cap` | `tests/x/cap_test.cpp` | gap | platform-team | 2027-03-31 |\n"
+            "| RS_TEST_00003 | Gap | not-implemented | - | - | closing: x | platform-team | 2027-03-31 |\n"
         )
-        cases.append(("scope without boundary", _GOOD_CATALOG, scope_without_boundary, "without boundary:"))
+        cases.append(("scope without boundary", _GOOD_CATALOG, scope_without_boundary,
+                      "without boundary:"))
 
         bad_provenance = _GOOD_CATALOG.replace("44 pages", "44")
         cases.append(("unpinned provenance", bad_provenance, _GOOD_MATRIX, "provenance header"))
 
         bad_header = _GOOD_MATRIX.replace(
-            "| ID | Summary | Status | Capability | Evidence | Note |", "| ID | Status |"
-        )
+            "| ID | Summary | Status | Capability | Evidence | Note | Owner | Target date |",
+            "| ID | Status |")
         cases.append(("missing table header", _GOOD_CATALOG, bad_header, "missing the | ID |"))
 
         failures = 0
         for description, catalog, matrix, needle in cases:
-            if not _expect(description, catalog, matrix, root, needle):
+            if not _expect(description, catalog, matrix, root, needle, today):
                 failures += 1
         if failures:
             return 1

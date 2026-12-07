@@ -34,6 +34,36 @@ enum class HealthState : std::uint8_t {
     Critical, ///< Safety-relevant fault.
 };
 
+} // namespace nexigen::phm
+
+namespace nexigen::core {
+
+/// @brief Vocabulary table binding `phm::HealthState` to its canonical names.
+///
+/// Consumed by `core::enum_name`/`core::enum_value`; entry order is the
+/// canonical round-trip order.
+///
+/// @note Mandate 9. Spec `phm/health-channel`, requirement "Health channel
+///       states".
+template <> struct EnumTraits<nexigen::phm::HealthState> {
+    /// @brief One value/name pair of the vocabulary table.
+    struct Entry {
+        nexigen::phm::HealthState value; ///< Enumerator.
+        std::string_view name;           ///< Canonical enumerator name.
+    };
+    /// @brief Canonical table; exactly one entry per enumerator.
+    static constexpr std::array<Entry, 4> entries{{
+        {nexigen::phm::HealthState::Ok, "Ok"},
+        {nexigen::phm::HealthState::Warning, "Warning"},
+        {nexigen::phm::HealthState::Error, "Error"},
+        {nexigen::phm::HealthState::Critical, "Critical"},
+    }};
+};
+
+} // namespace nexigen::core
+
+namespace nexigen::phm {
+
 /// @brief Canonical name of a health state.
 ///
 /// @param value Health state to render; an out-of-range cast renders `Unknown`.
@@ -82,28 +112,4 @@ inline void from_json(const nlohmann::json& j, HealthState& out) noexcept {
 
 } // namespace nexigen::phm
 
-namespace nexigen::core {
-
-/// @brief Vocabulary table binding `phm::HealthState` to its canonical names.
-///
-/// Consumed by `core::enum_name`/`core::enum_value`; entry order is the
-/// canonical round-trip order.
-///
-/// @note Mandate 9. Spec `phm/health-channel`, requirement "Health channel
-///       states".
-template <> struct EnumTraits<nexigen::phm::HealthState> {
-    /// @brief One value/name pair of the vocabulary table.
-    struct Entry {
-        nexigen::phm::HealthState value; ///< Enumerator.
-        std::string_view name;           ///< Canonical enumerator name.
-    };
-    /// @brief Canonical table; exactly one entry per enumerator.
-    static constexpr std::array<Entry, 4> entries{{
-        {nexigen::phm::HealthState::Ok, "Ok"},
-        {nexigen::phm::HealthState::Warning, "Warning"},
-        {nexigen::phm::HealthState::Error, "Error"},
-        {nexigen::phm::HealthState::Critical, "Critical"},
-    }};
-};
-
-} // namespace nexigen::core
+namespace nexigen::core {} // namespace nexigen::core

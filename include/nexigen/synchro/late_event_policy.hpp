@@ -23,6 +23,28 @@ enum class LateEventPolicy : std::uint8_t {
     DeliverWithFlag, ///< Deliver with `SyncContext::is_late` set.
 };
 
+} // namespace nexigen::synchro
+
+namespace nexigen::core {
+
+/// @brief Vocabulary table binding `LateEventPolicy` to canonical names.
+template <> struct EnumTraits<nexigen::synchro::LateEventPolicy> {
+    /// @brief One value/name pair.
+    struct Entry {
+        nexigen::synchro::LateEventPolicy value; ///< Enumerator.
+        std::string_view name;                   ///< Canonical name.
+    };
+    /// @brief Canonical table.
+    static constexpr std::array<Entry, 2> entries{{
+        {nexigen::synchro::LateEventPolicy::DropAndWarn, "DropAndWarn"},
+        {nexigen::synchro::LateEventPolicy::DeliverWithFlag, "DeliverWithFlag"},
+    }};
+};
+
+} // namespace nexigen::core
+
+namespace nexigen::synchro {
+
 /// @brief Canonical name of a late-event policy.
 /// @param value Policy to render.
 /// @return Static-storage canonical spelling. Never allocates.
@@ -58,20 +80,4 @@ inline void from_json(const nlohmann::json& j, LateEventPolicy& value) noexcept 
 
 } // namespace nexigen::synchro
 
-namespace nexigen::core {
-
-/// @brief Vocabulary table binding `LateEventPolicy` to canonical names.
-template <> struct EnumTraits<nexigen::synchro::LateEventPolicy> {
-    /// @brief One value/name pair.
-    struct Entry {
-        nexigen::synchro::LateEventPolicy value; ///< Enumerator.
-        std::string_view name;                   ///< Canonical name.
-    };
-    /// @brief Canonical table.
-    static constexpr std::array<Entry, 2> entries{{
-        {nexigen::synchro::LateEventPolicy::DropAndWarn, "DropAndWarn"},
-        {nexigen::synchro::LateEventPolicy::DeliverWithFlag, "DeliverWithFlag"},
-    }};
-};
-
-} // namespace nexigen::core
+namespace nexigen::core {} // namespace nexigen::core

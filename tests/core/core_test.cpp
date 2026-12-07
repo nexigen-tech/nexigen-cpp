@@ -68,6 +68,12 @@
 #endif
 
 // --- Compile-time claims (design.md D4): to_string resolves per enumerator.
+// @scenario core/result#Name of a known code is resolvable at compile time
+// @scenario core/result#Success is representable
+// @scenario core/result#Conflict is distinguishable from NotInitialized
+// @scenario core/result#Conflict has stable value and naming
+// @scenario core/result#Conflict formats by name
+// @scenario core/result#ResourceExhausted has stable value and naming
 static_assert(nexigen::core::to_string(nexigen::core::ErrorCode::Ok) == "Ok");
 static_assert(nexigen::core::to_string(nexigen::core::ErrorCode::BufferFull) == "BufferFull");
 static_assert(nexigen::core::to_string(nexigen::core::ErrorCode::BufferEmpty) == "BufferEmpty");

@@ -1,0 +1,8 @@
+# term	scope	deadline	reason
+machine_manifest	-	2027-03-31	P3-38(b) rename-machine-manifest is a separate change; see TODO.md
+app_state	-	2027-03-31	existing glossary alias (ProcessState is canonical); rename pending a separate change
+process_state	-	2027-03-31	existing glossary alias (AppState is canonical); rename pending a separate change
+log_record	-	2027-03-31	existing glossary alias (Diagnostic event is canonical); rename pending
+start_policy	-	2027-03-31	existing glossary alias (Start mode is canonical); rename pending
+sync_state	-	2027-03-31	existing glossary alias (Lock state is canonical); rename pending
+supervision_status	-	2027-03-31	existing glossary alias (Health state is canonical); rename pending

@@ -32,6 +32,28 @@ enum class ProcessLifecycleState : std::uint8_t {
     Failed,      ///< The restart budget is spent; no further launch will happen.
 };
 
+} // namespace nexigen::exec
+
+namespace nexigen::core {
+
+/// @brief `ProcessLifecycleState` vocabulary table.
+template <> struct EnumTraits<nexigen::exec::ProcessLifecycleState> {
+    struct Entry {
+        nexigen::exec::ProcessLifecycleState value;
+        std::string_view name;
+    };
+    static constexpr std::array<Entry, 4> entries{{
+        {nexigen::exec::ProcessLifecycleState::Running, "Running"},
+        {nexigen::exec::ProcessLifecycleState::Terminating, "Terminating"},
+        {nexigen::exec::ProcessLifecycleState::Terminated, "Terminated"},
+        {nexigen::exec::ProcessLifecycleState::Failed, "Failed"},
+    }};
+};
+
+} // namespace nexigen::core
+
+namespace nexigen::exec {
+
 /// @brief Canonical name of a lifecycle state.
 [[nodiscard]] constexpr std::string_view to_string(ProcessLifecycleState value) noexcept {
     return core::enum_name(value);
@@ -84,23 +106,7 @@ void from_json(const nlohmann::json& j, ProcessLifecycleEvent& event) noexcept;
 } // namespace nexigen::exec
 
 // Vocabulary table for core::enum_name/enum_value.
-namespace nexigen::core {
-
-/// @brief `ProcessLifecycleState` vocabulary table.
-template <> struct EnumTraits<nexigen::exec::ProcessLifecycleState> {
-    struct Entry {
-        nexigen::exec::ProcessLifecycleState value;
-        std::string_view name;
-    };
-    static constexpr std::array<Entry, 4> entries{{
-        {nexigen::exec::ProcessLifecycleState::Running, "Running"},
-        {nexigen::exec::ProcessLifecycleState::Terminating, "Terminating"},
-        {nexigen::exec::ProcessLifecycleState::Terminated, "Terminated"},
-        {nexigen::exec::ProcessLifecycleState::Failed, "Failed"},
-    }};
-};
-
-} // namespace nexigen::core
+namespace nexigen::core {} // namespace nexigen::core
 
 /// @brief `std::formatter` for the lifecycle state (project mandate 11).
 template <>

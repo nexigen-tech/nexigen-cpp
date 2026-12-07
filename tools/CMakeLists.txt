@@ -245,6 +245,7 @@ if(NEXIGEN_ENABLE_COM)
     # (scenario "Skipped lines alone keep the clean status").
     add_executable(nexigen_logd_session_counters
         nexigen-logd/session_counters_test.cpp)
+    target_link_libraries(nexigen_logd_session_counters PRIVATE nexigen_options)
     target_include_directories(nexigen_logd_session_counters PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR})
 

@@ -1671,7 +1671,38 @@ flowchart LR
 
 Подробности: [recorder.md](recorder.md).
 
-## 11. Источники
+## 11. Quality gates
+
+Релизная планка — десять именованных гейтов, которые локально и в CI читают
+один `quality/ratchet.tsv` и запускаются одной командой:
+
+```bash
+python3 cmake/release_bar.py            # полный прогон, включая coverage
+python3 cmake/release_bar.py --skip-heavy  # без повторного coverage
+```
+
+| Гейт | Что проверяет |
+|---|---|
+| coverage | строки и ветви по модулям, честный знаменатель, зрители |
+| measurement | `check_ratchet.py` и self-test отчёта покрытия |
+| flake | запрет `until-pass`, сроки карантина, flake-rate |
+| static-depth | `scripts/run-quality-gates.sh`: naming, CCN, result, JSON, vocabulary, traceability, budget |
+| fuzzing | шесть целей и 48-часовой/30-дневный статус `quality/fuzz-status.tsv` |
+| mutation | Mull по `core`/`chrono`/`com`, score против ratchet |
+| traceability | capability → тест и scenario-map ratchet |
+| safety | матрица `docs/safety/traceability.md` с owner/date |
+| maintainability | fan-in ≤150, header/cpp ratio, foundational cap |
+| supply-chain | CycloneDX SBOM, OSV, ABI (release artifacts) |
+
+Порог не понижается без ADR; `cmake/check_ratchet.py` валит такую попытку.
+Coverage-знаменатель — скомпилированный набор (`compile_commands.json`), а
+не только исполненные файлы; устаревшие `.gcno` прежней конфигурации не
+учитываются. Viewer-вьюеры собираются headless в CI и получают отдельные
+бакеты. Тяжёлые тиры (`--tier sanitize`, `--tier tidy`, `--tier viewers`,
+ночные fuzz/mutation/analyzer) и их prerequisites описаны в
+[docs/agents/quality-gates.md](agents/quality-gates.md).
+
+## 12. Источники
 
 - Публичные заголовки: `include/nexigen/`.
 - Контракты: `openspec/specs/`.

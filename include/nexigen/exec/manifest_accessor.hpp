@@ -29,6 +29,25 @@ enum class ManifestFormat : std::uint8_t {
     Arxml,
 };
 
+} // namespace nexigen::exec
+
+namespace nexigen::core {
+
+template <> struct EnumTraits<nexigen::exec::ManifestFormat> {
+    struct Entry {
+        nexigen::exec::ManifestFormat value;
+        std::string_view name;
+    };
+    static constexpr std::array<Entry, 2> entries{{
+        {nexigen::exec::ManifestFormat::Json, "Json"},
+        {nexigen::exec::ManifestFormat::Arxml, "Arxml"},
+    }};
+};
+
+} // namespace nexigen::core
+
+namespace nexigen::exec {
+
 [[nodiscard]] constexpr std::string_view to_string(ManifestFormat value) noexcept {
     return core::enum_name(value);
 }
@@ -99,20 +118,7 @@ public:
 
 } // namespace nexigen::exec
 
-namespace nexigen::core {
-
-template <> struct EnumTraits<nexigen::exec::ManifestFormat> {
-    struct Entry {
-        nexigen::exec::ManifestFormat value;
-        std::string_view name;
-    };
-    static constexpr std::array<Entry, 2> entries{{
-        {nexigen::exec::ManifestFormat::Json, "Json"},
-        {nexigen::exec::ManifestFormat::Arxml, "Arxml"},
-    }};
-};
-
-} // namespace nexigen::core
+namespace nexigen::core {} // namespace nexigen::core
 
 template <>
 struct std::formatter<nexigen::exec::ManifestFormat> : std::formatter<std::string_view> {

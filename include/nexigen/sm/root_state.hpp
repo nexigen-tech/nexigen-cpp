@@ -39,6 +39,38 @@ enum class RootFG : std::uint8_t {
     Restart,  ///< Fast reboot; returns to `Startup` without passing through `Off`.
 };
 
+} // namespace nexigen::sm
+
+namespace nexigen::core {
+
+/// @brief Vocabulary table mapping `RootFG` enumerators to their names.
+///
+/// Backs `core::enum_name`/`enum_value`, hence `to_string`, `from_string`, and
+/// the JSON adapters. The table is `constexpr` static storage and lookup is a
+/// linear scan over six rows, so no allocation occurs.
+///
+/// @note Spec `sm/state-machine`, requirement "State machines execution".
+template <> struct EnumTraits<nexigen::sm::RootFG> {
+    /// @brief One enumerator/name pair of the vocabulary table.
+    struct Entry {
+        nexigen::sm::RootFG value; ///< Enumerator being named.
+        std::string_view name;     ///< Canonical PascalCase spelling.
+    };
+    /// @brief Canonical enumerator table, in declaration order.
+    static constexpr std::array<Entry, 6> entries{{
+        {nexigen::sm::RootFG::Off, "Off"},
+        {nexigen::sm::RootFG::Startup, "Startup"},
+        {nexigen::sm::RootFG::Verify, "Verify"},
+        {nexigen::sm::RootFG::Run, "Run"},
+        {nexigen::sm::RootFG::Shutdown, "Shutdown"},
+        {nexigen::sm::RootFG::Restart, "Restart"},
+    }};
+};
+
+} // namespace nexigen::core
+
+namespace nexigen::sm {
+
 /// @brief Canonical name of a RootFG state.
 ///
 /// @param value Enumerator to render.
@@ -85,33 +117,7 @@ inline void from_json(const nlohmann::json& j, RootFG& out) noexcept {
 } // namespace nexigen::sm
 
 // Vocabulary table for core::enum_name/enum_value (change refactor-enum-traits-helper).
-namespace nexigen::core {
-
-/// @brief Vocabulary table mapping `RootFG` enumerators to their names.
-///
-/// Backs `core::enum_name`/`enum_value`, hence `to_string`, `from_string`, and
-/// the JSON adapters. The table is `constexpr` static storage and lookup is a
-/// linear scan over six rows, so no allocation occurs.
-///
-/// @note Spec `sm/state-machine`, requirement "State machines execution".
-template <> struct EnumTraits<nexigen::sm::RootFG> {
-    /// @brief One enumerator/name pair of the vocabulary table.
-    struct Entry {
-        nexigen::sm::RootFG value; ///< Enumerator being named.
-        std::string_view name;     ///< Canonical PascalCase spelling.
-    };
-    /// @brief Canonical enumerator table, in declaration order.
-    static constexpr std::array<Entry, 6> entries{{
-        {nexigen::sm::RootFG::Off, "Off"},
-        {nexigen::sm::RootFG::Startup, "Startup"},
-        {nexigen::sm::RootFG::Verify, "Verify"},
-        {nexigen::sm::RootFG::Run, "Run"},
-        {nexigen::sm::RootFG::Shutdown, "Shutdown"},
-        {nexigen::sm::RootFG::Restart, "Restart"},
-    }};
-};
-
-} // namespace nexigen::core
+namespace nexigen::core {} // namespace nexigen::core
 
 /// @brief `std::formatter` for `RootFG` (project mandate 11).
 ///

@@ -49,10 +49,13 @@ if [ "$FORMAT_STAGED" -eq 1 ]; then
     fi
 fi
 
-for gate in check_complexity check_naming check_result_value check_safety_traceability; do
+for gate in check_complexity check_naming check_result_value check_safety_traceability check_ratchet check_flake_policy check_traceability check_vocabulary check_build_budget; do
     echo "quality gates: ${gate}"
     python3 "cmake/${gate}.py" || exit 1
 done
+
+echo "quality gates: scenario_map"
+python3 cmake/gen_scenario_map.py --check || exit 1
 
 echo "quality gates: check_json_field_vocabulary"
 python3 cmake/check_json_field_vocabulary.py --root . || exit 1

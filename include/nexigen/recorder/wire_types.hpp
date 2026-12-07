@@ -313,7 +313,7 @@ inline constexpr std::uint32_t kTimeBasePayloadLayout = 0x32504254U; // "TBP2"
 ///
 /// @note Spec `recorder/raw-storage`, requirement "Time-base history
 ///       persistence"; design D-G and D-I.
-struct alignas(8) TimeBasePayload {
+struct alignas(64) TimeBasePayload {
     std::uint64_t generation{0};                  ///< Daemon publication generation.
     std::uint64_t time_base_epoch{0};             ///< Daemon lifetime epoch binding.
     std::uint64_t boot_token{0};                  ///< 64-bit boot token.

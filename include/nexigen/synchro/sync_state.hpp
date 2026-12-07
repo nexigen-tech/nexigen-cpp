@@ -25,6 +25,30 @@ enum class SyncState : std::uint8_t {
     Faulted,         ///< The worker stopped because of a clock, eventfd, or thread fault.
 };
 
+} // namespace nexigen::synchro
+
+namespace nexigen::core {
+
+/// @brief Vocabulary table binding `SyncState` to canonical names.
+template <> struct EnumTraits<nexigen::synchro::SyncState> {
+    /// @brief One value/name pair.
+    struct Entry {
+        nexigen::synchro::SyncState value; ///< Enumerator.
+        std::string_view name;             ///< Canonical name.
+    };
+    /// @brief Canonical table in declaration order.
+    static constexpr std::array<Entry, 4> entries{{
+        {nexigen::synchro::SyncState::Stopped, "Stopped"},
+        {nexigen::synchro::SyncState::WaitingForStart, "WaitingForStart"},
+        {nexigen::synchro::SyncState::Running, "Running"},
+        {nexigen::synchro::SyncState::Faulted, "Faulted"},
+    }};
+};
+
+} // namespace nexigen::core
+
+namespace nexigen::synchro {
+
 /// @brief Canonical name of a generator state.
 /// @param value State to render.
 /// @return Static-storage canonical spelling. Never allocates.
@@ -62,22 +86,4 @@ inline void from_json(const nlohmann::json& j, SyncState& value) noexcept {
 
 } // namespace nexigen::synchro
 
-namespace nexigen::core {
-
-/// @brief Vocabulary table binding `SyncState` to canonical names.
-template <> struct EnumTraits<nexigen::synchro::SyncState> {
-    /// @brief One value/name pair.
-    struct Entry {
-        nexigen::synchro::SyncState value; ///< Enumerator.
-        std::string_view name;             ///< Canonical name.
-    };
-    /// @brief Canonical table in declaration order.
-    static constexpr std::array<Entry, 4> entries{{
-        {nexigen::synchro::SyncState::Stopped, "Stopped"},
-        {nexigen::synchro::SyncState::WaitingForStart, "WaitingForStart"},
-        {nexigen::synchro::SyncState::Running, "Running"},
-        {nexigen::synchro::SyncState::Faulted, "Faulted"},
-    }};
-};
-
-} // namespace nexigen::core
+namespace nexigen::core {} // namespace nexigen::core

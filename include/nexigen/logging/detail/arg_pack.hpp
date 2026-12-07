@@ -170,13 +170,13 @@ template <std::size_t MessageCapacity, class... Pack> struct ArgLayout {
     /// @return Array index-aligned with `Pack`.
     [[nodiscard]] static constexpr std::array<std::size_t, sizeof...(Pack)>
     make_offsets() noexcept {
-        std::array<std::size_t, sizeof...(Pack)> offsets{};
+        std::array<std::size_t, sizeof...(Pack)> result{};
         [[maybe_unused]] std::size_t cursor = 0U;
         [[maybe_unused]] std::size_t index = 0U;
-        ((offsets[index++] = cursor,
+        ((result[index++] = cursor,
           cursor += is_string_like_v<Pack> ? string_slot : scalar_slot<Pack>()),
          ...);
-        return offsets;
+        return result;
     }
 
     /// @brief Byte offset of every argument's slot.

@@ -34,6 +34,36 @@ enum class SupervisionStatus : std::uint8_t {
     Exhausted, ///< Recovery budget spent; escalate instead of restarting again.
 };
 
+} // namespace nexigen::phm
+
+namespace nexigen::core {
+
+/// @brief Vocabulary table binding `phm::SupervisionStatus` to its canonical
+///        names.
+///
+/// Consumed by `core::enum_name`/`core::enum_value`; entry order is the
+/// canonical round-trip order.
+///
+/// @note Mandate 9. Spec `phm/supervision`, requirement "Status aggregation".
+template <> struct EnumTraits<nexigen::phm::SupervisionStatus> {
+    /// @brief One value/name pair of the vocabulary table.
+    struct Entry {
+        nexigen::phm::SupervisionStatus value; ///< Enumerator.
+        std::string_view name;                 ///< Canonical enumerator name.
+    };
+    /// @brief Canonical table; exactly one entry per enumerator.
+    static constexpr std::array<Entry, 4> entries{{
+        {nexigen::phm::SupervisionStatus::Ok, "Ok"},
+        {nexigen::phm::SupervisionStatus::Failed, "Failed"},
+        {nexigen::phm::SupervisionStatus::Expired, "Expired"},
+        {nexigen::phm::SupervisionStatus::Exhausted, "Exhausted"},
+    }};
+};
+
+} // namespace nexigen::core
+
+namespace nexigen::phm {
+
 /// @brief Canonical name of a supervision status.
 ///
 /// @param value Status to render; an out-of-range cast renders `Unknown`.
@@ -81,28 +111,4 @@ inline void from_json(const nlohmann::json& j, SupervisionStatus& out) noexcept 
 
 } // namespace nexigen::phm
 
-namespace nexigen::core {
-
-/// @brief Vocabulary table binding `phm::SupervisionStatus` to its canonical
-///        names.
-///
-/// Consumed by `core::enum_name`/`core::enum_value`; entry order is the
-/// canonical round-trip order.
-///
-/// @note Mandate 9. Spec `phm/supervision`, requirement "Status aggregation".
-template <> struct EnumTraits<nexigen::phm::SupervisionStatus> {
-    /// @brief One value/name pair of the vocabulary table.
-    struct Entry {
-        nexigen::phm::SupervisionStatus value; ///< Enumerator.
-        std::string_view name;                 ///< Canonical enumerator name.
-    };
-    /// @brief Canonical table; exactly one entry per enumerator.
-    static constexpr std::array<Entry, 4> entries{{
-        {nexigen::phm::SupervisionStatus::Ok, "Ok"},
-        {nexigen::phm::SupervisionStatus::Failed, "Failed"},
-        {nexigen::phm::SupervisionStatus::Expired, "Expired"},
-        {nexigen::phm::SupervisionStatus::Exhausted, "Exhausted"},
-    }};
-};
-
-} // namespace nexigen::core
+namespace nexigen::core {} // namespace nexigen::core

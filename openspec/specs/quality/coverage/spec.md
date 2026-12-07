@@ -30,19 +30,26 @@ their image, so work performed in those children contributes to line coverage.
 ### Requirement: ExecutionManager and hub coverage gates
 
 The coverage report SHALL score execution_manager and hub module line coverage separately,
-and both modules SHALL remain at or above 90%.
+and each module SHALL remain at or above the floor recorded for it in the single
+quality ratchet (`quality/ratchet.tsv`). Lowering a floor SHALL require an
+accepted ADR that names the gate.
 
 #### Scenario: ExecutionManager stays above the gate
 
 - **WHEN** the coverage target runs after the full unit-test suite
-- **THEN** the execution_manager module reports at least 90.0% line coverage
+- **THEN** the execution_manager module reports at least its declared floor
 
 #### Scenario: Hub stays above the gate
 
 - **WHEN** the coverage target runs after the full unit-test suite
-- **THEN** the hub module reports at least 90.0% line coverage
+- **THEN** the hub module reports at least its declared floor
 
 #### Scenario: Coverage gate fails a regression
 
 - **WHEN** module coverage falls below the configured gate
 - **THEN** the coverage target exits non-zero
+
+#### Scenario: A lowered floor without an ADR is rejected
+
+- **WHEN** a module floor is lower than the previous declaration and no accepted ADR names that gate
+- **THEN** the ratchet check exits non-zero and names the module, the old value and the new value

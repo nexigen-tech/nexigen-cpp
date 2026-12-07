@@ -1,6 +1,6 @@
 # Quality gates
 
-The repository has five fast static gates and one measured coverage gate. All of
+The repository has eleven fast static gates and one measured coverage gate. All of
 them already run in CI; this page describes the local wiring so a commit cannot
 carry a violation that CI later rejects.
 
@@ -23,6 +23,12 @@ It is idempotent.
 | Result value (`.value()`) | `cmake/check_result_value.py` | tracked C++ sources |
 | JSON field vocabulary | `cmake/check_json_field_vocabulary.py` | `--root .` |
 | Safety traceability | `cmake/check_safety_traceability.py` | mandate table |
+| Quality ratchet | `cmake/check_ratchet.py` | `quality/ratchet.tsv` |
+| Flake policy | `cmake/check_flake_policy.py` | retries, `cmake/quarantine.tsv`, `quality/flake-report.tsv` |
+| Capability binding | `cmake/check_traceability.py` | `quality/traceability.tsv` |
+| Scenario binding | `cmake/gen_scenario_map.py --check` | `// @scenario` annotations, `quality/scenario-map.tsv` |
+| Vocabulary | `cmake/check_vocabulary.py` | `GLOSSARY.md` aliases, `cmake/vocabulary-allowlist.tsv` |
+| Build budget | `cmake/check_build_budget.py` | `quality/build-budget.tsv`, `quality/foundational-headers.txt` |
 | Coverage floors | `cmake --build <dir> --target coverage` | per-module line coverage |
 
 `benchmarks/` is part of the complexity contract: the storage benchmark is a
@@ -33,12 +39,127 @@ the CCN budget.
 ## Hooks
 
 - `pre-commit` — `clang-format --dry-run --Werror` over the staged C++ files,
-  then the five static gates over the whole tree.
-- `pre-push` — the same five static gates over the whole tree (no build, no
+  then the seven static gates over the whole tree.
+- `pre-push` — the same seven static gates over the whole tree (no build, no
   formatter).
 
 The hooks and `scripts/validate.sh` share the same runner:
 `scripts/run-quality-gates.sh`.
+
+## Heavy tiers
+
+These tiers are optional locally and run in CI nightly or on a separate job.
+Every one of them is documented so the local command reproduces the CI verdict.
+
+### Sanitizers
+
+```sh
+scripts/validate.sh --tier sanitize --j 64
+```
+
+Configures `build-sanitize` with `-DNEXIGEN_ENABLE_ASAN=ON` (the target links
+`-fsanitize=address,undefined`), builds the full tree, and runs the whole suite
+with `ASAN_OPTIONS=detect_leaks=1:abort_on_error=1` and
+`UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1`. The CI `ASan+UBSan` matrix
+entry runs the same configuration and environment. No extra tooling is needed.
+
+### clang-tidy
+
+```sh
+scripts/validate.sh --tier tidy --j 64
+```
+
+Configures `build-tidy` with Clang and `-DNEXIGEN_ENABLE_COM=ON`, builds the
+tree (tests and tools included so their headers are instantiated), and runs
+`cmake/check_tidy.py --scope all` over every `src/`, `tests/` and `tools/`
+translation unit. The script
+uses the compilation database, so `include/` findings surface through the TUs
+that include them.
+
+A new finding fails the job. Existing findings are listed in
+`cmake/tidy-baseline.tsv` with a deadline (currently 2027-03-31); an expired
+entry fails too. There are 368 accepted entries today (65 in include/src, 303 in
+tests/tools). Prerequisites: `clang++`, `clang-tidy`, `cargo`.
+
+### Build budget
+
+```sh
+python3 cmake/check_build_budget.py --root .
+python3 cmake/measure_build_budget.py --build-dir build-tidy --samples 5
+```
+
+Two budgets are enforced. A public header under `include/nexigen/` may be
+included by at most 150 maintained files; `quality/foundational-headers.txt`
+exempts at most eight ubiquitous headers, each with a written reason
+(`core/result.hpp` is the only entry). Adding an exemption requires review and
+a reason; the cap is part of the gate.
+
+The header-to-`.cpp` ratio is public non-`detail/` headers divided by `src/` +
+`tools/` translation units. `quality/build-budget.tsv` records the current
+ceiling and the 1.4 target with its date; a regression above the ceiling fails
+immediately, and missing the target after the date fails. The incremental
+compile p95 is measured with Clang `-ftime-trace` over a fixed translation-unit
+sample and written to the same file.
+
+### Supply chain
+
+```sh
+scripts/run-release-artifacts.sh
+scripts/run-abi-check.sh <previous-tag> HEAD
+python3 cmake/check_supply_chain.py --root . --require-osv --require-abi
+```
+
+`cmake/gen_sbom.py` reads the `FetchContent_Declare` pins and emits a
+CycloneDX 1.5 document (`quality/sbom.cdx.json`) with every vendored dependency
+(name, tag or commit, hash/reference) plus the probed system packages.
+`scripts/run-release-artifacts.sh` runs `osv-scanner` over it when the tool is
+installed. `scripts/run-abi-check.sh` builds two revisions with
+`BUILD_SHARED_LIBS=ON` and compares every `libnexigen_*.so` with `abidiff`; a
+removed/changed symbol is written to `quality/abi-report.txt` and fails.
+
+The gate fails on a missing pinned component, a high/critical OSV finding, or a
+removed symbol; a missing OSV/ABI report is `SKIP` locally and `FAIL` in the
+nightly/tag jobs (`--require-osv` / `--require-abi`). Prerequisites:
+`osv-scanner`, `abigail-tools` (`abidiff`), `clang`/`gcc`, `cmake`, `ninja`.
+
+### Mutation testing
+
+```sh
+scripts/run-mutation.sh build/mutation
+python3 cmake/check_mutation.py --root .
+```
+
+Configures a Clang build with Mull's compiler plugin
+(`-fpass-plugin=/usr/lib/mull-ir-frontend-18 -grecord-command-line`), builds
+`nexigen_core_tests`, `nexigen_chrono_tests` and `nexigen_com_tests`, and runs
+`mull-runner` on each. The script writes `quality/mutation.tsv`
+(`module`, `mutants`, `killed`, `score`, `last_run`); the gate compares the score
+with the `mutation.score` rows in `quality/ratchet.tsv` and fails a report older
+than seven days.
+
+Prerequisites: `mull-18` (Cloudsmith repository, LLVM 18 plugin), `clang`,
+`cargo` (the `com` target links iceoryx2). The CI `mutation-nightly` job installs
+Mull and runs the same commands. Trimming a module from the job requires an ADR
+that names the module and the reason; silently dropping one fails the
+`mutation.score` coverage of the ratchet.
+
+### Static analyzer
+
+```sh
+python3 cmake/check_fanalyzer.py --build-dir build-cov-com-honest --jobs 16
+```
+
+Re-compiles every `src/` translation unit from the compilation database with
+GCC `-fanalyzer -fsyntax-only` and fails on any `[-Wanalyzer-*]` diagnostic.
+Accepted findings live in `cmake/analyzer-baseline.tsv`
+(`path<TAB>line<TAB>check<TAB>deadline<TAB>reason`); an entry whose deadline has
+passed fails the gate. The nightly `analyzer-nightly` job configures a COM build,
+builds the generated transport headers, and runs this script.
+
+### Viewers
+
+See the viewer tier above: it needs `cargo` because the viewers link
+`nexigen::com`, but no display.
 
 ## Bypass
 
@@ -50,6 +171,42 @@ This skips both stages. The pre-push hook still runs the whole-tree gates, so an
 emergency commit cannot be pushed without the checks unless the variable is set
 again.
 
+## The ratchet
+
+`quality/ratchet.tsv` is the only place a quality threshold lives. CMake, CI and
+this page read it; none of them repeats a number. The format is strict TSV:
+
+```
+# gate	scope	floor	target	target_date	adr
+coverage.total	-	92.0	95.0	2027-03-31	-
+coverage.module	exec	82.0	88.0	2027-03-31	-
+```
+
+Rules enforced by `cmake/check_ratchet.py` (in the pre-commit hook and CI):
+
+- the header and every row are exactly six tab-separated fields, with no inline
+  comment and no trailing whitespace, so CMake (`file(STRINGS)`) and Python
+  (`csv`/`split`) parse the same bytes;
+- `target` must be at least `floor`, and a target above the floor needs a
+  `target_date`;
+- `floor` and `target` may only rise relative to the revision the gate loads as
+  its baseline (default: the file at `HEAD`);
+- an `adr` value is `-` or a file under `docs/adr/` whose text mentions the
+  gate. A decrease is accepted **only** when its row names that ADR.
+
+The escape hatch is therefore a decision record, never a silent edit:
+
+```sh
+# deliberately lower a floor
+$EDITOR quality/ratchet.tsv        # set adr to 0009-<decision>.md
+$EDITOR docs/adr/0009-<decision>.md  # name the gate and record the measured value
+python3 cmake/check_ratchet.py --root .
+```
+
+CI never passes a floor: the coverage jobs configure with
+`-DNEXIGEN_COVERAGE_RATCHET=<path>` and CMake builds
+`NEXIGEN_COVERAGE_MODULE_GATES` from the rows whose scope is built.
+
 ## Coverage
 
 ```sh
@@ -57,8 +214,55 @@ scripts/validate.sh --tier coverage
 ```
 
 Configures `build-coverage` with `-DNEXIGEN_ENABLE_COVERAGE=ON`, builds it, and
-runs the `coverage` target. Its `--module-fail-under` values are a ratchet: raise
-one only together with new tests.
+runs the `coverage` target. Every floor comes from `quality/ratchet.tsv`; the
+target passes `--require-exclusion`, so a compiled file that produced no gcov
+data fails the run unless a row in `cmake/coverage-exclusions.tsv` declares it.
+
+The denominator is the compiled source set, not the set of files gcov happened
+to touch: a built file that no test executes scores 0 %. The report prints line
+and branch percentages per module (gcov runs with `-b`), and the `coverage.branch`
+rows gate branch coverage just like `coverage.module` gates lines. A module with
+a declared branch floor but no branch data fails instead of passing silently.
+The report prints the declared exclusions with their file/line counts and their
+reason.
+
+## Viewers tier
+
+```sh
+scripts/validate.sh --tier viewers --j 64
+```
+
+Configures `build-viewers` with `-DNEXIGEN_ENABLE_COM=ON`, all three
+`NEXIGEN_BUILD_*VIEW=ON`, and all three `*_GUI=OFF`, then builds the viewer
+binaries and headless test executables and runs every
+`nexigen_{canview,logview,videoview}_*` test. It needs the Rust toolchain
+(`cargo`) because the viewers link `nexigen::com`; it never opens a window.
+The CI `viewers` job runs the same configure/build/test triple, and the coverage
+job scores `canview`, `logview` and `videoview` as separate buckets.
+
+## Flakes and quarantine
+
+No gate retries a test. `cmake/check_flake_policy.py` fails the hook when
+`CMakeLists.txt` or a workflow reintroduces a `--repeat until-pass` retry.
+
+A test that is observed failing intermittently goes into `cmake/quarantine.tsv`
+with four tab-separated fields:
+
+```
+# test	owner	deadline	reason
+nexigen_state_client_tests	exec-team	2026-12-21	state-client teardown flake
+```
+
+CMake reads the file into `CTEST_CUSTOM_TESTS_IGNORE`, so the normal ctest run
+skips the test; a past deadline fails the gate and names the test and owner.
+The nightly `flake-nightly` job configures with
+`-DNEXIGEN_RUN_QUARANTINE=ON` (which stops ignoring the entries), runs the
+quarantined set plus a fixed suite sample 20 times with
+`scripts/run-flake-report.sh`, writes `quality/flake-report.tsv`, and fails when
+the measured rate exceeds the `flake.rate` ceiling from `quality/ratchet.tsv`.
+
+Re-admit a quarantined test only after the fix has run 1 000 times clean; update
+or remove its row at the same time.
 
 ## CI
 

@@ -33,6 +33,35 @@ enum class FaultKind : std::uint8_t {
     UnknownGroup,    ///< Escalation target unknown; the watchdog path took over.
 };
 
+} // namespace nexigen::phm
+
+namespace nexigen::core {
+
+/// @brief Vocabulary table binding `phm::FaultKind` to its canonical names.
+///
+/// Consumed by `core::enum_name`/`core::enum_value`; entry order is the
+/// canonical round-trip order.
+///
+/// @note Mandate 9. Spec `phm/recovery`, requirement "Fault storage".
+template <> struct EnumTraits<nexigen::phm::FaultKind> {
+    /// @brief One value/name pair of the vocabulary table.
+    struct Entry {
+        nexigen::phm::FaultKind value; ///< Enumerator.
+        std::string_view name;         ///< Canonical enumerator name.
+    };
+    /// @brief Canonical table; exactly one entry per enumerator.
+    static constexpr std::array<Entry, 4> entries{{
+        {nexigen::phm::FaultKind::AliveFailure, "AliveFailure"},
+        {nexigen::phm::FaultKind::LogicalFailure, "LogicalFailure"},
+        {nexigen::phm::FaultKind::DeadlineFailure, "DeadlineFailure"},
+        {nexigen::phm::FaultKind::UnknownGroup, "UnknownGroup"},
+    }};
+};
+
+} // namespace nexigen::core
+
+namespace nexigen::phm {
+
 /// @brief Canonical name of a fault kind.
 ///
 /// @param value Fault kind to render; an out-of-range cast renders `Unknown`.
@@ -81,27 +110,4 @@ inline void from_json(const nlohmann::json& j, FaultKind& out) noexcept {
 
 } // namespace nexigen::phm
 
-namespace nexigen::core {
-
-/// @brief Vocabulary table binding `phm::FaultKind` to its canonical names.
-///
-/// Consumed by `core::enum_name`/`core::enum_value`; entry order is the
-/// canonical round-trip order.
-///
-/// @note Mandate 9. Spec `phm/recovery`, requirement "Fault storage".
-template <> struct EnumTraits<nexigen::phm::FaultKind> {
-    /// @brief One value/name pair of the vocabulary table.
-    struct Entry {
-        nexigen::phm::FaultKind value; ///< Enumerator.
-        std::string_view name;         ///< Canonical enumerator name.
-    };
-    /// @brief Canonical table; exactly one entry per enumerator.
-    static constexpr std::array<Entry, 4> entries{{
-        {nexigen::phm::FaultKind::AliveFailure, "AliveFailure"},
-        {nexigen::phm::FaultKind::LogicalFailure, "LogicalFailure"},
-        {nexigen::phm::FaultKind::DeadlineFailure, "DeadlineFailure"},
-        {nexigen::phm::FaultKind::UnknownGroup, "UnknownGroup"},
-    }};
-};
-
-} // namespace nexigen::core
+namespace nexigen::core {} // namespace nexigen::core

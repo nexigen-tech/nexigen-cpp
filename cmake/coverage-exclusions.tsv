@@ -1,0 +1,9 @@
+# path-glob	reason
+tools/*/ui/*_window.cpp	requires an OpenGL window; covered only by the opt-in gui smoke tests
+tools/*/ui/*_window.hpp	requires an OpenGL window; covered only by the opt-in gui smoke tests
+tools/*/ui/splash_image.cpp	requires an OpenGL window; covered only by the opt-in gui smoke tests
+tools/*/ui/splash_image.hpp	requires an OpenGL window; covered only by the opt-in gui smoke tests
+tools/*/ui/theme.cpp	requires an OpenGL window; covered only by the opt-in gui smoke tests
+tools/*/ui/theme.hpp	requires an OpenGL window; covered only by the opt-in gui smoke tests
+tools/nexigen-videoview/ui/video_fit.hpp	requires an OpenGL window; covered only by the opt-in gui smoke tests
+tools/nexigen-*/assets/**	data, not code

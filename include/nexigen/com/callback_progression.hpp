@@ -30,6 +30,32 @@ enum class CallbackProgression : std::uint8_t {
     Stop,     ///< Return from wait_and_process.
 };
 
+} // namespace nexigen::com
+
+namespace nexigen::core {
+
+/// @brief Vocabulary table binding `CallbackProgression` to its canonical names.
+///
+/// Consumed by `core::enum_name` / `core::enum_value`.
+///
+/// @note Spec `com/waitset`, requirement "WaitSet diagnostics".
+template <> struct EnumTraits<nexigen::com::CallbackProgression> {
+    /// @brief One value/name pair of the vocabulary table.
+    struct Entry {
+        nexigen::com::CallbackProgression value; ///< Enumerator.
+        std::string_view name;                   ///< Canonical enumerator name.
+    };
+    /// @brief Canonical table; exactly one entry per enumerator.
+    static constexpr std::array<Entry, 2> entries{{
+        {nexigen::com::CallbackProgression::Continue, "Continue"},
+        {nexigen::com::CallbackProgression::Stop, "Stop"},
+    }};
+};
+
+} // namespace nexigen::core
+
+namespace nexigen::com {
+
 /// @brief Canonical name of a progression value.
 ///
 /// @param value Progression to render.
@@ -75,24 +101,4 @@ inline void from_json(const nlohmann::json& j, CallbackProgression& out) noexcep
 } // namespace nexigen::com
 
 // Vocabulary table for core::enum_name/enum_value (change refactor-enum-traits-helper).
-namespace nexigen::core {
-
-/// @brief Vocabulary table binding `CallbackProgression` to its canonical names.
-///
-/// Consumed by `core::enum_name` / `core::enum_value`.
-///
-/// @note Spec `com/waitset`, requirement "WaitSet diagnostics".
-template <> struct EnumTraits<nexigen::com::CallbackProgression> {
-    /// @brief One value/name pair of the vocabulary table.
-    struct Entry {
-        nexigen::com::CallbackProgression value; ///< Enumerator.
-        std::string_view name;                   ///< Canonical enumerator name.
-    };
-    /// @brief Canonical table; exactly one entry per enumerator.
-    static constexpr std::array<Entry, 2> entries{{
-        {nexigen::com::CallbackProgression::Continue, "Continue"},
-        {nexigen::com::CallbackProgression::Stop, "Stop"},
-    }};
-};
-
-} // namespace nexigen::core
+namespace nexigen::core {} // namespace nexigen::core

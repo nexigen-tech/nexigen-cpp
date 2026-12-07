@@ -27,6 +27,26 @@ enum class UpdateAction : std::uint8_t {
     Cancel,
 };
 
+} // namespace nexigen::sm
+
+namespace nexigen::core {
+
+template <> struct EnumTraits<nexigen::sm::UpdateAction> {
+    struct Entry {
+        nexigen::sm::UpdateAction value;
+        std::string_view name;
+    };
+    static constexpr std::array<Entry, 3> entries{{
+        {nexigen::sm::UpdateAction::Start, "Start"},
+        {nexigen::sm::UpdateAction::Complete, "Complete"},
+        {nexigen::sm::UpdateAction::Cancel, "Cancel"},
+    }};
+};
+
+} // namespace nexigen::core
+
+namespace nexigen::sm {
+
 /// @brief Outcome of one UCM request.
 enum class UpdateResult : std::uint8_t {
     Accepted,
@@ -36,6 +56,29 @@ enum class UpdateResult : std::uint8_t {
     InvalidState,
     EmFailure,
 };
+
+} // namespace nexigen::sm
+
+namespace nexigen::core {
+
+template <> struct EnumTraits<nexigen::sm::UpdateResult> {
+    struct Entry {
+        nexigen::sm::UpdateResult value;
+        std::string_view name;
+    };
+    static constexpr std::array<Entry, 6> entries{{
+        {nexigen::sm::UpdateResult::Accepted, "Accepted"},
+        {nexigen::sm::UpdateResult::Rejected, "Rejected"},
+        {nexigen::sm::UpdateResult::Busy, "Busy"},
+        {nexigen::sm::UpdateResult::InvalidGroup, "InvalidGroup"},
+        {nexigen::sm::UpdateResult::InvalidState, "InvalidState"},
+        {nexigen::sm::UpdateResult::EmFailure, "EmFailure"},
+    }};
+};
+
+} // namespace nexigen::core
+
+namespace nexigen::sm {
 
 /// @brief One UCM update request.
 struct UpdateRequest {
@@ -103,36 +146,7 @@ void from_json(const nlohmann::json& j, UpdateResponse& value) noexcept;
 
 } // namespace nexigen::sm
 
-namespace nexigen::core {
-
-template <> struct EnumTraits<nexigen::sm::UpdateAction> {
-    struct Entry {
-        nexigen::sm::UpdateAction value;
-        std::string_view name;
-    };
-    static constexpr std::array<Entry, 3> entries{{
-        {nexigen::sm::UpdateAction::Start, "Start"},
-        {nexigen::sm::UpdateAction::Complete, "Complete"},
-        {nexigen::sm::UpdateAction::Cancel, "Cancel"},
-    }};
-};
-
-template <> struct EnumTraits<nexigen::sm::UpdateResult> {
-    struct Entry {
-        nexigen::sm::UpdateResult value;
-        std::string_view name;
-    };
-    static constexpr std::array<Entry, 6> entries{{
-        {nexigen::sm::UpdateResult::Accepted, "Accepted"},
-        {nexigen::sm::UpdateResult::Rejected, "Rejected"},
-        {nexigen::sm::UpdateResult::Busy, "Busy"},
-        {nexigen::sm::UpdateResult::InvalidGroup, "InvalidGroup"},
-        {nexigen::sm::UpdateResult::InvalidState, "InvalidState"},
-        {nexigen::sm::UpdateResult::EmFailure, "EmFailure"},
-    }};
-};
-
-} // namespace nexigen::core
+namespace nexigen::core {} // namespace nexigen::core
 
 template <> struct std::formatter<nexigen::sm::UpdateAction> : std::formatter<std::string_view> {
     template <class Ctx> auto format(const nexigen::sm::UpdateAction value, Ctx& ctx) const {

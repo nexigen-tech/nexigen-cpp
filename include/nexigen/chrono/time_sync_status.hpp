@@ -34,6 +34,31 @@ enum class TimeSyncStatus : std::uint8_t {
     RateExceeded,   ///< Slew faster than `max_rate_ppm` over the window.
 };
 
+} // namespace nexigen::chrono
+
+namespace nexigen::core {
+
+/// @brief `TimeSyncStatus` vocabulary table.
+template <> struct EnumTraits<nexigen::chrono::TimeSyncStatus> {
+    /// @brief One row of the status vocabulary.
+    struct Entry {
+        nexigen::chrono::TimeSyncStatus value; ///< Enumerator.
+        std::string_view name;                 ///< Canonical name.
+    };
+    /// @brief Append-only rows in enumerator order.
+    /// @note Spec `chrono/time-sync`, requirement "Monitor diagnostics".
+    static constexpr std::array<Entry, 4> entries{{
+        {nexigen::chrono::TimeSyncStatus::Ok, "ok"},
+        {nexigen::chrono::TimeSyncStatus::Stepped, "stepped"},
+        {nexigen::chrono::TimeSyncStatus::GoingBackwards, "going_backwards"},
+        {nexigen::chrono::TimeSyncStatus::RateExceeded, "rate_exceeded"},
+    }};
+};
+
+} // namespace nexigen::core
+
+namespace nexigen::chrono {
+
 /// @brief Canonical name of a time-sync status.
 ///
 /// @param value Status to name.
@@ -76,26 +101,7 @@ inline void from_json(const nlohmann::json& j, TimeSyncStatus& out) noexcept {
 
 } // namespace nexigen::chrono
 
-namespace nexigen::core {
-
-/// @brief `TimeSyncStatus` vocabulary table.
-template <> struct EnumTraits<nexigen::chrono::TimeSyncStatus> {
-    /// @brief One row of the status vocabulary.
-    struct Entry {
-        nexigen::chrono::TimeSyncStatus value; ///< Enumerator.
-        std::string_view name;                 ///< Canonical name.
-    };
-    /// @brief Append-only rows in enumerator order.
-    /// @note Spec `chrono/time-sync`, requirement "Monitor diagnostics".
-    static constexpr std::array<Entry, 4> entries{{
-        {nexigen::chrono::TimeSyncStatus::Ok, "ok"},
-        {nexigen::chrono::TimeSyncStatus::Stepped, "stepped"},
-        {nexigen::chrono::TimeSyncStatus::GoingBackwards, "going_backwards"},
-        {nexigen::chrono::TimeSyncStatus::RateExceeded, "rate_exceeded"},
-    }};
-};
-
-} // namespace nexigen::core
+namespace nexigen::core {} // namespace nexigen::core
 
 /// @brief `std::formatter` for a time-sync status (project mandate 11).
 ///

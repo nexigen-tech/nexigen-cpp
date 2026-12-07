@@ -1732,6 +1732,149 @@ void test_wake_from_thread() {
     }
 }
 
+void test_consumer_set_event_while_waiting() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    auto channels = make_channel_pair(*node);
+    NX_CHECK(channels.has_value());
+    if (!channels.has_value()) {
+        return;
+    }
+    auto& channel = channels->data;
+    std::size_t received = 0;
+    auto consumer =
+        channel.consumer([&received](const com::EventHeader&, const Pod&) { ++received; },
+                         [](const com::LossInfo&) {});
+    auto producer = channel.producer();
+    NX_CHECK(consumer.has_value() && producer.has_value());
+    if (!consumer.has_value() || !producer.has_value()) {
+        return;
+    }
+    com::EventConsumerSet<1> set{*node};
+    NX_CHECK(static_cast<bool>(set));
+    NX_CHECK(set.attach(*consumer).has_value());
+
+    std::thread publisher([&producer] {
+        std::this_thread::sleep_for(std::chrono::milliseconds{30});
+        static_cast<void>(producer->publish_now(Pod{5U, 0U}, 5U));
+    });
+    const auto outcome = set.wait();
+    publisher.join();
+    NX_CHECK(outcome.has_value());
+    if (outcome.has_value()) {
+        NX_CHECK(*outcome == com::WaitOutcome::Events);
+    }
+    NX_CHECK(received == 1U);
+}
+
+void test_consumer_wait_after_publication() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    auto channels = make_channel_pair(*node);
+    NX_CHECK(channels.has_value());
+    if (!channels.has_value()) {
+        return;
+    }
+    auto& channel = channels->data;
+    std::size_t received = 0;
+    auto consumer =
+        channel.consumer([&received](const com::EventHeader&, const Pod&) { ++received; },
+                         [](const com::LossInfo&) {});
+    auto producer = channel.producer();
+    NX_CHECK(consumer.has_value() && producer.has_value());
+    if (!consumer.has_value() || !producer.has_value()) {
+        return;
+    }
+
+    std::thread publisher([&producer] {
+        std::this_thread::sleep_for(std::chrono::milliseconds{30});
+        static_cast<void>(producer->publish_now(Pod{6U, 0U}, 6U));
+    });
+    const auto waited = consumer->wait();
+    publisher.join();
+    NX_CHECK(waited.has_value());
+    NX_CHECK(received == 1U);
+}
+
+void test_consumer_create_failures() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    auto name = make_name("consumer-create-failures");
+    NX_CHECK(name.has_value());
+    if (!name.has_value()) {
+        return;
+    }
+    auto on_event = [](const com::EventHeader&, const Pod&) {};
+    auto on_loss = [](const com::LossInfo&) {};
+
+    com::ChannelConfig invalid{};
+    invalid.max_consumers = 0U;
+    auto rejected = com::EventConsumer<Pod, decltype(on_event), decltype(on_loss)>::create(
+        *node, *name, invalid, on_event, on_loss);
+    NX_CHECK(!rejected.has_value());
+
+    com::ChannelConfig config{};
+    config.max_consumers = 1U;
+    config.max_publishers = 1U;
+    config.queue_size = 4U;
+    config.history_size = 0U;
+    auto channel = com::EventChannel<Pod>::create(*node, *name, config);
+    NX_CHECK(channel.has_value());
+    if (!channel.has_value()) {
+        return;
+    }
+    auto producer = channel->producer();
+    NX_CHECK(producer.has_value());
+
+    auto incompatible = com::EventConsumer<Pod, decltype(on_event), decltype(on_loss)>::create(
+        *node, *name, config, on_event, on_loss);
+    NX_CHECK(incompatible.has_value());
+
+    auto other_on_event = [](const com::EventHeader&, const Other&) {};
+    auto other = com::EventConsumer<Other, decltype(other_on_event), decltype(on_loss)>::create(
+        *node, *name, config, other_on_event, on_loss);
+    NX_CHECK(!other.has_value()); // payload type mismatch on the existing service
+}
+
+void test_consumer_set_invalid() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    auto channels = make_channel_pair(*node);
+    NX_CHECK(channels.has_value());
+    if (!channels.has_value()) {
+        return;
+    }
+    auto& channel = channels->data;
+    std::size_t received = 0;
+    auto consumer =
+        channel.consumer([&received](const com::EventHeader&, const Pod&) { ++received; },
+                         [](const com::LossInfo&) {});
+    NX_CHECK(consumer.has_value());
+    if (!consumer.has_value()) {
+        return;
+    }
+
+    com::EventConsumerSet<1> set{*node};
+    NX_CHECK(static_cast<bool>(set));
+    NX_CHECK(set.attach(*consumer).has_value());
+    NX_CHECK(!set.attach(*consumer).has_value()); // already attached
+    NX_CHECK(set.detach(*consumer).has_value());
+    NX_CHECK(!set.detach(*consumer).has_value()); // no longer attached
+    NX_CHECK(set.drain_all().has_value());        // no attachments
+}
+
 void test_endpoint_limits() {
     auto node = com::Node::create();
     NX_CHECK(node.has_value());
@@ -1962,6 +2105,10 @@ int main() {
     test_notify_outcome_mapping();
     test_allocation_free_hot_paths();
     test_wake_from_thread();
+    test_consumer_set_event_while_waiting();
+    test_consumer_wait_after_publication();
+    test_consumer_create_failures();
+    test_consumer_set_invalid();
     test_idle_wait_no_spin();
     test_fired_consumer_wait_no_spin();
     test_activation_failure_surfaced();

@@ -25,6 +25,29 @@ enum class WatchdogState : std::uint8_t {
     Stopped,  ///< Feeding was stopped; the hardware timeout will reset the machine.
 };
 
+} // namespace nexigen::phm
+
+namespace nexigen::core {
+
+/// @brief `WatchdogState` vocabulary table.
+template <> struct EnumTraits<nexigen::phm::WatchdogState> {
+    /// @brief One value/name pair of the vocabulary table.
+    struct Entry {
+        nexigen::phm::WatchdogState value; ///< Enumerator.
+        std::string_view name;             ///< Canonical enumerator name.
+    };
+    /// @brief Canonical table; exactly one entry per enumerator.
+    static constexpr std::array<Entry, 3> entries{{
+        {nexigen::phm::WatchdogState::Disabled, "Disabled"},
+        {nexigen::phm::WatchdogState::Armed, "Armed"},
+        {nexigen::phm::WatchdogState::Stopped, "Stopped"},
+    }};
+};
+
+} // namespace nexigen::core
+
+namespace nexigen::phm {
+
 /// @brief Canonical name of a watchdog state.
 ///
 /// @param value State to render; an out-of-range cast renders `Unknown`.
@@ -67,24 +90,7 @@ inline void from_json(const nlohmann::json& j, WatchdogState& out) noexcept {
 
 } // namespace nexigen::phm
 
-namespace nexigen::core {
-
-/// @brief `WatchdogState` vocabulary table.
-template <> struct EnumTraits<nexigen::phm::WatchdogState> {
-    /// @brief One value/name pair of the vocabulary table.
-    struct Entry {
-        nexigen::phm::WatchdogState value; ///< Enumerator.
-        std::string_view name;             ///< Canonical enumerator name.
-    };
-    /// @brief Canonical table; exactly one entry per enumerator.
-    static constexpr std::array<Entry, 3> entries{{
-        {nexigen::phm::WatchdogState::Disabled, "Disabled"},
-        {nexigen::phm::WatchdogState::Armed, "Armed"},
-        {nexigen::phm::WatchdogState::Stopped, "Stopped"},
-    }};
-};
-
-} // namespace nexigen::core
+namespace nexigen::core {} // namespace nexigen::core
 
 /// @brief `std::formatter` for a watchdog state (project mandate 11).
 template <> struct std::formatter<nexigen::phm::WatchdogState> : std::formatter<std::string_view> {

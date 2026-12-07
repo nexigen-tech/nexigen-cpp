@@ -23,6 +23,30 @@ enum class E2eStatus : std::uint8_t {
     Error,         ///< Length, data id, or checksum failure; sequence state untouched.
 };
 
+} // namespace nexigen::com
+
+namespace nexigen::core {
+
+/// @brief `E2eStatus` vocabulary table.
+template <> struct EnumTraits<nexigen::com::E2eStatus> {
+    /// @brief One value/name pair of the vocabulary table.
+    struct Entry {
+        nexigen::com::E2eStatus value; ///< Enumerator.
+        std::string_view name;         ///< Canonical name.
+    };
+    /// @brief Canonical table; exactly one entry per enumerator.
+    static constexpr std::array<Entry, 4> entries{{
+        {nexigen::com::E2eStatus::Ok, "Ok"},
+        {nexigen::com::E2eStatus::Repeated, "Repeated"},
+        {nexigen::com::E2eStatus::WrongSequence, "WrongSequence"},
+        {nexigen::com::E2eStatus::Error, "Error"},
+    }};
+};
+
+} // namespace nexigen::core
+
+namespace nexigen::com {
+
 /// @brief Canonical name of an E2E status.
 ///
 /// @param value Status to render.
@@ -63,25 +87,7 @@ inline void from_json(const nlohmann::json& j, E2eStatus& out) noexcept {
 
 } // namespace nexigen::com
 
-namespace nexigen::core {
-
-/// @brief `E2eStatus` vocabulary table.
-template <> struct EnumTraits<nexigen::com::E2eStatus> {
-    /// @brief One value/name pair of the vocabulary table.
-    struct Entry {
-        nexigen::com::E2eStatus value; ///< Enumerator.
-        std::string_view name;         ///< Canonical name.
-    };
-    /// @brief Canonical table; exactly one entry per enumerator.
-    static constexpr std::array<Entry, 4> entries{{
-        {nexigen::com::E2eStatus::Ok, "Ok"},
-        {nexigen::com::E2eStatus::Repeated, "Repeated"},
-        {nexigen::com::E2eStatus::WrongSequence, "WrongSequence"},
-        {nexigen::com::E2eStatus::Error, "Error"},
-    }};
-};
-
-} // namespace nexigen::core
+namespace nexigen::core {} // namespace nexigen::core
 
 /// @brief `std::formatter` for an E2E status (project mandate 11).
 template <> struct std::formatter<nexigen::com::E2eStatus> : std::formatter<std::string_view> {

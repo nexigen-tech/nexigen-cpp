@@ -25,7 +25,7 @@ using obs::CanOpenLogPolicy;
 
 /// @brief Monotonic timestamp in nanoseconds for benchmark samples.
 /// @return Clock reading as a double.
-[[nodiscard]] inline double now_ns() noexcept {
+[[maybe_unused, nodiscard]] inline double now_ns() noexcept {
     timespec stamp{};
     clock_gettime(CLOCK_MONOTONIC_RAW, &stamp);
     return static_cast<double>(stamp.tv_sec) * 1e9 + static_cast<double>(stamp.tv_nsec);

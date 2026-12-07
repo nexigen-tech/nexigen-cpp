@@ -32,6 +32,38 @@ enum class TransitionResult : std::uint8_t {
     ActionFailed,       ///< An LSM action failed after error recovery.
 };
 
+} // namespace nexigen::sm
+
+namespace nexigen::core {
+
+/// @brief Vocabulary table mapping `TransitionResult` enumerators to names.
+///
+/// Backs `core::enum_name`/`enum_value`, hence `to_string`, `from_string`, and
+/// the JSON adapters. The table is `constexpr` static storage and lookup is a
+/// linear scan over four rows, so no allocation occurs.
+///
+/// @note Spec `sm/state-machine`, requirement "Transition result vocabulary".
+template <> struct EnumTraits<nexigen::sm::TransitionResult> {
+    /// @brief One enumerator/name pair of the vocabulary table.
+    struct Entry {
+        nexigen::sm::TransitionResult value; ///< Enumerator being named.
+        std::string_view name;               ///< Canonical PascalCase spelling.
+    };
+    /// @brief Canonical enumerator table, in declaration order.
+    static constexpr std::array<Entry, 6> entries{{
+        {nexigen::sm::TransitionResult::Success, "Success"},
+        {nexigen::sm::TransitionResult::RejectedByPriority, "RejectedByPriority"},
+        {nexigen::sm::TransitionResult::RejectedByUpdate, "RejectedByUpdate"},
+        {nexigen::sm::TransitionResult::InvalidGraph, "InvalidGraph"},
+        {nexigen::sm::TransitionResult::Timeout, "Timeout"},
+        {nexigen::sm::TransitionResult::ActionFailed, "ActionFailed"},
+    }};
+};
+
+} // namespace nexigen::core
+
+namespace nexigen::sm {
+
 /// @brief Canonical name of a transition result.
 ///
 /// @param value Enumerator to render.
@@ -80,30 +112,4 @@ inline void from_json(const nlohmann::json& j, TransitionResult& out) noexcept {
 } // namespace nexigen::sm
 
 // Vocabulary table for core::enum_name/enum_value (change refactor-enum-traits-helper).
-namespace nexigen::core {
-
-/// @brief Vocabulary table mapping `TransitionResult` enumerators to names.
-///
-/// Backs `core::enum_name`/`enum_value`, hence `to_string`, `from_string`, and
-/// the JSON adapters. The table is `constexpr` static storage and lookup is a
-/// linear scan over four rows, so no allocation occurs.
-///
-/// @note Spec `sm/state-machine`, requirement "Transition result vocabulary".
-template <> struct EnumTraits<nexigen::sm::TransitionResult> {
-    /// @brief One enumerator/name pair of the vocabulary table.
-    struct Entry {
-        nexigen::sm::TransitionResult value; ///< Enumerator being named.
-        std::string_view name;               ///< Canonical PascalCase spelling.
-    };
-    /// @brief Canonical enumerator table, in declaration order.
-    static constexpr std::array<Entry, 6> entries{{
-        {nexigen::sm::TransitionResult::Success, "Success"},
-        {nexigen::sm::TransitionResult::RejectedByPriority, "RejectedByPriority"},
-        {nexigen::sm::TransitionResult::RejectedByUpdate, "RejectedByUpdate"},
-        {nexigen::sm::TransitionResult::InvalidGraph, "InvalidGraph"},
-        {nexigen::sm::TransitionResult::Timeout, "Timeout"},
-        {nexigen::sm::TransitionResult::ActionFailed, "ActionFailed"},
-    }};
-};
-
-} // namespace nexigen::core
+namespace nexigen::core {} // namespace nexigen::core

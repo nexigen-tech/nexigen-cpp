@@ -29,6 +29,35 @@ enum class RecoveryAction : std::uint8_t {
     TriggerWatchdogReset,     ///< Escalate: hard-reset via the hardware watchdog.
 };
 
+} // namespace nexigen::phm
+
+namespace nexigen::core {
+
+/// @brief Vocabulary table binding `phm::RecoveryAction` to its canonical names.
+///
+/// Consumed by `core::enum_name`/`core::enum_value`; entry order is the
+/// canonical round-trip order.
+///
+/// @note Mandate 9. Spec `phm/recovery`, requirement "Recovery action
+///       vocabulary".
+template <> struct EnumTraits<nexigen::phm::RecoveryAction> {
+    /// @brief One value/name pair of the vocabulary table.
+    struct Entry {
+        nexigen::phm::RecoveryAction value; ///< Enumerator.
+        std::string_view name;              ///< Canonical enumerator name.
+    };
+    /// @brief Canonical table; exactly one entry per enumerator.
+    static constexpr std::array<Entry, 3> entries{{
+        {nexigen::phm::RecoveryAction::RestartProcess, "RestartProcess"},
+        {nexigen::phm::RecoveryAction::SwitchFunctionGroupState, "SwitchFunctionGroupState"},
+        {nexigen::phm::RecoveryAction::TriggerWatchdogReset, "TriggerWatchdogReset"},
+    }};
+};
+
+} // namespace nexigen::core
+
+namespace nexigen::phm {
+
 /// @brief Canonical name of a recovery action.
 ///
 /// @param value Action to render; an out-of-range cast renders `Unknown`.
@@ -76,27 +105,4 @@ inline void from_json(const nlohmann::json& j, RecoveryAction& out) noexcept {
 
 } // namespace nexigen::phm
 
-namespace nexigen::core {
-
-/// @brief Vocabulary table binding `phm::RecoveryAction` to its canonical names.
-///
-/// Consumed by `core::enum_name`/`core::enum_value`; entry order is the
-/// canonical round-trip order.
-///
-/// @note Mandate 9. Spec `phm/recovery`, requirement "Recovery action
-///       vocabulary".
-template <> struct EnumTraits<nexigen::phm::RecoveryAction> {
-    /// @brief One value/name pair of the vocabulary table.
-    struct Entry {
-        nexigen::phm::RecoveryAction value; ///< Enumerator.
-        std::string_view name;              ///< Canonical enumerator name.
-    };
-    /// @brief Canonical table; exactly one entry per enumerator.
-    static constexpr std::array<Entry, 3> entries{{
-        {nexigen::phm::RecoveryAction::RestartProcess, "RestartProcess"},
-        {nexigen::phm::RecoveryAction::SwitchFunctionGroupState, "SwitchFunctionGroupState"},
-        {nexigen::phm::RecoveryAction::TriggerWatchdogReset, "TriggerWatchdogReset"},
-    }};
-};
-
-} // namespace nexigen::core
+namespace nexigen::core {} // namespace nexigen::core
