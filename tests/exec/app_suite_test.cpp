@@ -35,7 +35,7 @@
 #include <nexigen/exec/detail/time_base_gate.hpp>
 #include <nexigen/exec/admission_control.hpp>
 #include <nexigen/exec/cgroup_budget.hpp>
-#include <nexigen/exec/machine_capacity.hpp>
+#include <nexigen/exec/host_capacity.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/exec/app_suite.hpp>
 #include <nexigen/exec/control_host.hpp>
@@ -1230,8 +1230,8 @@ exec::ResourceGroupConfig pinned_cpu_budget(std::string name, std::uint64_t quot
     return group;
 }
 
-void test_machine_capacity() {
-    const exec::MachineCapacity host = exec::MachineCapacity::host();
+void test_host_capacity() {
+    const exec::HostCapacity host = exec::HostCapacity::query();
     const long cpus = ::sysconf(_SC_NPROCESSORS_ONLN);
     const long pages = ::sysconf(_SC_PHYS_PAGES);
     const long page_size = ::sysconf(_SC_PAGESIZE);
@@ -1279,11 +1279,11 @@ void test_admission_control() {
     const std::string root = unique_dir("admission");
     const std::string artifacts = unique_dir("admission_artifacts");
     const std::uint64_t mib = 1024ULL * 1024ULL;
-    const exec::MachineCapacity one_cpu{1U, 4ULL * 1024ULL * mib};
-    const exec::MachineCapacity two_cpus{2U, 4ULL * 1024ULL * mib};
+    const exec::HostCapacity one_cpu{1U, 4ULL * 1024ULL * mib};
+    const exec::HostCapacity two_cpus{2U, 4ULL * 1024ULL * mib};
 
     const exec::SuiteManifest empty = two_app_manifest(root, artifacts);
-    NX_CHECK(exec::validate_admission(empty, exec::MachineCapacity{0U, 0U}).has_value());
+    NX_CHECK(exec::validate_admission(empty, exec::HostCapacity{0U, 0U}).has_value());
 
     // A single full budget is admitted on a single CPU.
     exec::SuiteManifest single = empty;
@@ -1335,7 +1335,7 @@ void test_admission_control() {
 
     exec::SuiteManifest memory_unknown = memory_fits;
     memory_unknown.resource_groups[0].memory_max_mb = 1U;
-    NX_CHECK(failed_with(exec::validate_admission(memory_unknown, exec::MachineCapacity{1U, 0U}),
+    NX_CHECK(failed_with(exec::validate_admission(memory_unknown, exec::HostCapacity{1U, 0U}),
                          core::ErrorCode::InvalidArgument));
 
     // A Machine Manifest override wins over the host query.
@@ -2873,7 +2873,7 @@ int main() {
     run_suite("settings_digests", test_settings_digests);
     run_suite("app_credentials", test_app_credentials);
     run_suite("cgroup_budgets", test_cgroup_budgets);
-    run_suite("machine_capacity", test_machine_capacity);
+    run_suite("host_capacity", test_host_capacity);
     run_suite("admission_control", test_admission_control);
     run_suite("start_status_stop", test_start_status_stop);
     run_suite("initial_state", test_initial_state_selection);

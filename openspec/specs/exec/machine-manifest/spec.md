@@ -1,7 +1,7 @@
 # exec/machine-manifest Specification
 
 ## Purpose
-TBD - created by archiving change p3-arxml-machine-manifest. Update Purpose after archive.
+Declares the deployment machines, their Function Groups and their processes, and resolves the references an Execution Manifest uses during admission.
 
 ## Requirements
 
@@ -92,7 +92,7 @@ value SHALL mean "use the host default". Both fields SHALL round-trip through
 `to_json`/`from_json` and SHALL participate in `to_string()` and
 `std::format`.
 
-#### Scenario: Machine capacity round-trips
+#### Scenario: Host capacity round-trips
 
 - **WHEN** a machine with `cpu_count` and `memory_mb` passes through `to_json`,
   `from_json`, `to_string`, and `std::format`

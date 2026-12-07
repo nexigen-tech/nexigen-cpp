@@ -126,7 +126,7 @@ int main(int argc, char* argv[]) {
                      std::string(core::to_string(loaded.error())).c_str());
         return exit_failure;
     }
-    exec::MachineCapacity capacity = exec::MachineCapacity::host();
+    exec::HostCapacity capacity = exec::HostCapacity::query();
     if (!options.machine.empty()) {
         exec::MachineManifest machine{};
         const core::Status machine_loaded =

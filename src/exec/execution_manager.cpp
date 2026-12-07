@@ -1164,7 +1164,7 @@ core::Status ExecutionManager::start(const app::RunIdentity& identity, std::stri
 
 core::Status ExecutionManager::start_suite(const SuiteManifest& manifest,
                                            std::string& suite_dir_out,
-                                           const MachineCapacity& capacity) {
+                                           const HostCapacity& capacity) {
     return ::nexigen::exec::start_suite(manifest, suite_dir_out, capacity);
 }
 

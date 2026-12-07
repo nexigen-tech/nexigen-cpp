@@ -30,7 +30,7 @@ constexpr std::uint64_t k_bytes_per_mib = 1024ULL * 1024ULL;
 /// @note Spec `exec/admission-control`, scenario "An unpinned group is charged
 ///       to every CPU".
 [[nodiscard]] bool cpu_budgets_fit(const SuiteManifest& manifest,
-                                   const MachineCapacity& capacity) noexcept {
+                                   const HostCapacity& capacity) noexcept {
     long double unpinned = 0.0L;
     std::array<long double, core::CpuSet::max_cpu_id + 1U> pinned{};
     bool has_cpu_budget_any = false;
@@ -76,9 +76,9 @@ constexpr std::uint64_t k_bytes_per_mib = 1024ULL * 1024ULL;
 /// @brief Reject when the declared resident-memory budgets exceed capacity.
 ///
 /// @note Spec `exec/admission-control`, requirement "Memory budgets are
-///       admitted against machine memory".
+///       admitted against host memory".
 [[nodiscard]] bool memory_budgets_fit(const SuiteManifest& manifest,
-                                      const MachineCapacity& capacity) noexcept {
+                                      const HostCapacity& capacity) noexcept {
     std::uint64_t total_bytes = 0U;
     for (const ResourceGroupConfig& group : manifest.resource_groups) {
         if (group.memory_max_mb == 0U) {
@@ -98,7 +98,7 @@ constexpr std::uint64_t k_bytes_per_mib = 1024ULL * 1024ULL;
 } // namespace
 
 core::Status validate_admission(const SuiteManifest& manifest,
-                                const MachineCapacity& capacity) noexcept {
+                                const HostCapacity& capacity) noexcept {
     if (!cpu_budgets_fit(manifest, capacity)) {
         return std::unexpected(core::ErrorCode::InvalidArgument);
     }

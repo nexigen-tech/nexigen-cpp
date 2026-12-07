@@ -1,4 +1,4 @@
-// nexigen::exec — machine capacity model (change resource-admission-control;
+// nexigen::exec — host capacity model (change resource-admission-control;
 // spec exec/admission-control).
 //
 // COLD PATH ONLY. Admission resolves the capacity once, before any process
@@ -15,12 +15,12 @@ namespace nexigen::exec {
 /// @brief CPU count and total memory available on one machine.
 ///
 /// Admission compares a manifest's declared budgets against this value.
-/// `MachineCapacity::host()` resolves the online CPU count and physical memory
+/// `HostCapacity::query()` resolves the online CPU count and physical memory
 /// from the host; a Machine Manifest may override either field per machine.
 ///
-/// @note Spec `exec/admission-control`, requirement "Machine capacity is
+/// @note Spec `exec/admission-control`, requirement "Host capacity is
 ///       resolved from the host or the manifest".
-struct MachineCapacity {
+struct HostCapacity {
     std::uint32_t cpu_count{0};    ///< Online CPUs; 0 means the host query failed.
     std::uint64_t memory_bytes{0}; ///< Physical memory in bytes; 0 means unknown.
 
@@ -35,7 +35,7 @@ struct MachineCapacity {
     /// @note Cold path only; calls `sysconf`.
     /// @note Spec `exec/admission-control`, scenario "Host capacity is the
     ///       default".
-    [[nodiscard]] static MachineCapacity host() noexcept;
+    [[nodiscard]] static HostCapacity query() noexcept;
 
     /// @brief Cold-path diagnostic rendering.
     ///
@@ -44,15 +44,14 @@ struct MachineCapacity {
 };
 
 /// @brief Free helper (project mandate 9).
-[[nodiscard]] inline std::string to_string(const MachineCapacity& value) {
+[[nodiscard]] inline std::string to_string(const HostCapacity& value) {
     return value.to_string();
 }
 
 } // namespace nexigen::exec
 
-template <>
-struct std::formatter<nexigen::exec::MachineCapacity> : std::formatter<std::string_view> {
-    template <class Ctx> auto format(const nexigen::exec::MachineCapacity& value, Ctx& ctx) const {
+template <> struct std::formatter<nexigen::exec::HostCapacity> : std::formatter<std::string_view> {
+    template <class Ctx> auto format(const nexigen::exec::HostCapacity& value, Ctx& ctx) const {
         return std::formatter<std::string_view>::format(value.to_string(), ctx);
     }
 };

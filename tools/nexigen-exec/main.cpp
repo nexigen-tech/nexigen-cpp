@@ -450,7 +450,7 @@ enum class StartScan { Scanned, Missing_value, Unknown };
         return cli_fail("start", "suite", config, std::string(core::to_string(loaded.error())),
                         "manifest failed");
     }
-    exec::MachineCapacity capacity = exec::MachineCapacity::host();
+    exec::HostCapacity capacity = exec::HostCapacity::query();
     if (!machine.empty()) {
         exec::MachineManifest machine_manifest{};
         const core::Status loaded_machine =

@@ -5,9 +5,9 @@ The platform refuses to launch a suite whose declared resource budgets exceed th
 
 ## Requirements
 
-### Requirement: Machine capacity is resolved from the host or the manifest
+### Requirement: Host capacity is resolved from the host or the manifest
 
-The platform SHALL resolve machine capacity as an online CPU count and a total
+The platform SHALL resolve host capacity as an online CPU count and a total
 memory in bytes. When no override is supplied, the capacity SHALL be queried from
 the host (online CPU count and physical memory). A Machine Manifest MAY supply a
 per-machine override, and a supplied value SHALL win over the host value.
@@ -58,20 +58,20 @@ set is empty or contains that CPU SHALL NOT exceed `1.0`.
 - **WHEN** a group declares a budget with an empty CPU set
 - **THEN** its bandwidth counts against every CPU index
 
-### Requirement: Memory budgets are admitted against machine memory
+### Requirement: Memory budgets are admitted against host memory
 
 Before any process starts, the EM SHALL reject the manifest with
 `InvalidArgument` when the sum of `memory_max_mb` over budgeted groups exceeds
-the machine memory.
+the host memory.
 
 #### Scenario: A memory budget within capacity is admitted
 
-- **WHEN** the sum of memory budgets is below the machine memory
+- **WHEN** the sum of memory budgets is below the host memory
 - **THEN** validation accepts the manifest
 
 #### Scenario: Memory budgets over capacity are rejected
 
-- **WHEN** the sum of memory budgets exceeds the machine memory
+- **WHEN** the sum of memory budgets exceeds the host memory
 - **THEN** validation returns `InvalidArgument`
 
 ### Requirement: Admission is a cold-path validation gate

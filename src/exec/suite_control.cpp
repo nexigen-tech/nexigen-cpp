@@ -109,7 +109,7 @@ using detail::suite_poll_interval_ms;
 }
 
 core::Status start_suite(const SuiteManifest& manifest, std::string& suite_dir_out,
-                         const MachineCapacity& capacity) {
+                         const HostCapacity& capacity) {
     if (const core::Status valid = validate_suite_manifest(manifest); !valid) {
         return valid;
     }

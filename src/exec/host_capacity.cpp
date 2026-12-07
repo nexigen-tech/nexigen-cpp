@@ -1,5 +1,5 @@
-// nexigen::exec — machine capacity model (change resource-admission-control).
-#include <nexigen/exec/machine_capacity.hpp>
+// nexigen::exec — host capacity model (change resource-admission-control).
+#include <nexigen/exec/host_capacity.hpp>
 
 #include <cstdint>
 #include <format>
@@ -10,8 +10,8 @@
 
 namespace nexigen::exec {
 
-MachineCapacity MachineCapacity::host() noexcept {
-    MachineCapacity capacity{};
+HostCapacity HostCapacity::query() noexcept {
+    HostCapacity capacity{};
     const long cpus = detail::online_cpu_count();
     capacity.cpu_count = cpus > 0 ? static_cast<std::uint32_t>(cpus) : 0U;
 
@@ -27,8 +27,8 @@ MachineCapacity MachineCapacity::host() noexcept {
     return capacity;
 }
 
-std::string MachineCapacity::to_string() const {
-    return std::format("MachineCapacity(cpu_count={}, memory_bytes={})", cpu_count, memory_bytes);
+std::string HostCapacity::to_string() const {
+    return std::format("HostCapacity(cpu_count={}, memory_bytes={})", cpu_count, memory_bytes);
 }
 
 } // namespace nexigen::exec

@@ -7,12 +7,12 @@
 #pragma once
 
 #include <nexigen/core/result.hpp>
-#include <nexigen/exec/machine_capacity.hpp>
+#include <nexigen/exec/host_capacity.hpp>
 #include <nexigen/exec/suite_manifest.hpp>
 
 namespace nexigen::exec {
 
-/// @brief Reject a suite whose declared budgets exceed machine capacity.
+/// @brief Reject a suite whose declared budgets exceed host capacity.
 ///
 /// The manifest's resource-group budgets are admitted against `capacity`:
 ///
@@ -27,14 +27,14 @@ namespace nexigen::exec {
 /// additive gate over the already-validated resource groups.
 ///
 /// @param manifest Suite manifest with syntactically valid resource groups.
-/// @param capacity Effective machine capacity (host or manifest override).
+/// @param capacity Effective host capacity (host or manifest override).
 /// @return Success when every budget fits, otherwise `InvalidArgument`.
 /// @note Cold path only; no allocation on a hot path and no I/O.
 /// @note Spec `exec/admission-control`, requirement "CPU budgets are admitted
 ///       per CPU".
 /// @note Spec `exec/admission-control`, requirement "Memory budgets are
-///       admitted against machine memory".
+///       admitted against host memory".
 [[nodiscard]] core::Status validate_admission(const SuiteManifest& manifest,
-                                              const MachineCapacity& capacity) noexcept;
+                                              const HostCapacity& capacity) noexcept;
 
 } // namespace nexigen::exec

@@ -99,8 +99,8 @@ const MachineProcess* Machine::find_process(std::string_view process_name) const
     return nullptr;
 }
 
-MachineCapacity Machine::capacity() const noexcept {
-    MachineCapacity resolved = MachineCapacity::host();
+HostCapacity Machine::capacity() const noexcept {
+    HostCapacity resolved = HostCapacity::query();
     if (cpu_count > 0U) {
         resolved.cpu_count = cpu_count;
     }

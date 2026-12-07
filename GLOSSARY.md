@@ -157,6 +157,19 @@ A set of tunable knobs passed to one constructor or command line (`PublishSubscr
 _Avoid_: settings, config
 _Contested_: overlaps with Config; prefer `Options` for knobs of one component and `Config` for the resolved configuration of a subsystem.
 
+**Release bar**:
+The ten named quality gates (coverage, measurement, flake, static depth, fuzzing, mutation, traceability, safety, maintainability, supply chain) that a release must pass; every threshold is read from `quality/ratchet.tsv`.
+_Avoid_: quality score, quality number
+
+**Host capacity**:
+The online CPU count and physical memory of the physical host that runs a Suite; `HostCapacity::query()` resolves it and a Machine Manifest may override either field per deployment target.
+_Avoid_: machine capacity, machine_capacity, MachineCapacity
+
+**Deployment manifest**:
+The agreed target name for the Machine Manifest (P3-38(b)); the code still uses `machine_manifest` until the separate rename lands.
+_Avoid_: machine manifest, machine_manifest
+_Contested_: AUTOSAR calls the document the Machine Manifest; the code keeps that spelling while the rename is pending.
+
 **Manifest**:
 A declarative JSON document read once at startup that configures a subsystem's topology.
 _Contested_: four different documents are called a manifest — the Suite manifest (Applications, Function Groups, states), the Machine manifest (deployment machines and their processes), the SM manifest (state machines, transitions, priorities) and the PHM health manifest (supervised processes, checkpoints, recovery rules). Always qualify which one.

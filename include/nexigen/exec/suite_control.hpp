@@ -8,7 +8,7 @@
 #include <string_view>
 
 #include <nexigen/core/result.hpp>
-#include <nexigen/exec/machine_capacity.hpp>
+#include <nexigen/exec/host_capacity.hpp>
 #include <nexigen/exec/suite_manifest.hpp>
 
 namespace nexigen::exec {
@@ -24,7 +24,7 @@ namespace nexigen::exec {
 ///
 /// @param manifest Parsed and validated suite manifest.
 /// @param suite_dir_out Receives the absolute suite directory on success.
-/// @param capacity Effective machine capacity for admission; the host default
+/// @param capacity Effective host capacity for admission; the host default
 ///        is used when the caller has no Machine Manifest override.
 /// @return Success, `InvalidArgument` for an invalid manifest or a budget set
 ///         that exceeds `capacity`, `Conflict` when the suite is already
@@ -39,7 +39,7 @@ namespace nexigen::exec {
 /// @note Spec `exec/admission-control`, scenario "Rejection starts nothing".
 /// @warning Cold path only; forks and performs file I/O.
 [[nodiscard]] core::Status start_suite(const SuiteManifest& manifest, std::string& suite_dir_out,
-                                       const MachineCapacity& capacity = MachineCapacity::host());
+                                       const HostCapacity& capacity = HostCapacity::query());
 
 /// @brief Request a final suite stop and wait for the recorded outcome.
 ///

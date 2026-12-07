@@ -11,7 +11,7 @@
 #include <nlohmann/json.hpp>
 
 #include <nexigen/core/result.hpp>
-#include <nexigen/exec/machine_capacity.hpp>
+#include <nexigen/exec/host_capacity.hpp>
 #include <nexigen/exec/suite_manifest.hpp>
 
 namespace nexigen::exec {
@@ -65,7 +65,7 @@ struct Machine {
 
     /// @brief Resolve the capacity used by admission for this machine.
     ///
-    /// Starts from `MachineCapacity::host()` and replaces each field with the
+    /// Starts from `HostCapacity::query()` and replaces each field with the
     /// declared override when it is non-zero: `cpu_count` and `memory_mb` are
     /// per-machine escapes for cross-compiled or deployed targets whose host
     /// query would answer for the wrong machine.
@@ -75,7 +75,7 @@ struct Machine {
     /// @note Spec `exec/machine-manifest`, scenario "Zero capacity means the
     ///       host default".
     /// @note Spec `exec/admission-control`, scenario "A manifest override wins".
-    [[nodiscard]] MachineCapacity capacity() const noexcept;
+    [[nodiscard]] HostCapacity capacity() const noexcept;
 
     /// @brief Cold-path diagnostic rendering.
     ///

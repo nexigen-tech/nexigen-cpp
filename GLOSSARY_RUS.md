@@ -157,6 +157,19 @@ _Спорное_: некоторые компоненты называют св�
 _Избегать_: settings, config
 _Спорное_: пересекается с Config; предпочитайте `Options` для ручек одного компонента и `Config` для разрешённой конфигурации подсистемы.
 
+**Release bar** (релизная планка):
+Десять именованных гейтов качества (coverage, measurement, flake, static depth, fuzzing, mutation, traceability, safety, maintainability, supply chain), которые обязан пройти релиз; все пороги читаются из `quality/ratchet.tsv`.
+_Избегать_: quality score, quality number
+
+**Host capacity** (ёмкость хоста):
+Число онлайн-CPU и физическая память физического хоста, на котором выполняется Suite; `HostCapacity::query()` запрашивает их, а Machine Manifest может переопределить любое поле для целевой машины развёртывания.
+_Избегать_: machine capacity, machine_capacity, MachineCapacity
+
+**Deployment manifest** (манифест развёртывания):
+Согласованное целевое имя для Machine Manifest (P3-38(b)); в коде пока используется `machine_manifest` до отдельного переименования.
+_Избегать_: machine manifest, machine_manifest
+_Спорное_: AUTOSAR называет документ Machine Manifest; код сохраняет это написание, пока переименование не выполнено.
+
 **Manifest** (манифест):
 Декларативный JSON-документ, читаемый один раз при старте, который конфигурирует топологию подсистемы.
 _Спорное_: четыре разных документа называют манифестом — Suite manifest (Applications, Function Groups, states), Machine manifest (машины развёртывания и их процессы), SM manifest (state machines, transitions, priorities) и PHM health manifest (наблюдаемые процессы, checkpoints, recovery rules). Всегда уточняйте, какой именно.
