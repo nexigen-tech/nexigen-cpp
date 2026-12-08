@@ -1,8 +1,9 @@
 # quality/coverage Specification
 
 ## Purpose
-Defines how nexigen measures line coverage across process boundaries and what
-minimum coverage the execution_manager and hub modules must keep.
+Defines how nexigen measures line coverage across process boundaries, how the
+coverage denominator and its declared exclusions are built, and how each scored
+module's floor is enforced.
 
 ## Requirements
 

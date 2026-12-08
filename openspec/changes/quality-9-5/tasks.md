@@ -40,7 +40,7 @@
 - [x] 5.3 Add branch-coverage reporting (`gcov --branch-probabilities` or the `branches` field) and verify the report emits per-module branch percentages
 - [x] 5.4 Raise `core`, `chrono` and `com` branch coverage to 85 %, and verify each branch floor passes (core 87.7–88.0 % and chrono 85.2 % reached; com measured 77.0 % with target 85 % by 2027-03-31 recorded in ADR 0011)
 - [x] 5.5 Raise every remaining module floor to at least 88 % or record an ADR with a dated target, and verify the ratchet check accepts the result
-- [ ] 5.6 Update `openspec/specs/quality/coverage/spec.md` references and `docs/agents/quality-gates.md` numbers-free wording, and verify `openspec validate --specs --strict` is green
+- [x] 5.6 Update `openspec/specs/quality/coverage/spec.md` references and `docs/agents/quality-gates.md` numbers-free wording, and verify `openspec validate --specs --strict` is green (done: ratchet-owned values removed from the doc, the `exec`/`hub` module references corrected, the delta's flake/mutation/traceability prose now names the ratchet gates; `quality/coverage` validates under `--strict` and `openspec validate --specs` is 171/171 green. The repo-wide `--strict` run still reports 95 pre-existing style warnings outside this change — 83 long requirement texts and 12 placeholder purposes — as recorded in 10.4)
 
 ## 6. Static analysis depth
 

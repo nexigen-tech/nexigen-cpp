@@ -62,7 +62,8 @@ thresholds CI uses, so a local pass predicts a CI pass.
 
 No gate SHALL retry a failing test to obtain a pass. A test observed failing
 intermittently SHALL be listed in a quarantine file with an owner and a deadline,
-and the measured flake rate SHALL stay below 0.5 % per 1 000 runs.
+and the measured flake rate SHALL stay below the `flake.rate` ceiling recorded in
+the quality ratchet.
 
 #### Scenario: Retry masking is rejected
 
@@ -76,7 +77,7 @@ and the measured flake rate SHALL stay below 0.5 % per 1 000 runs.
 
 #### Scenario: Flake-rate ceiling
 
-- **WHEN** the measured flake rate reaches 0.5 % per 1 000 runs
+- **WHEN** the measured flake rate reaches the `flake.rate` ceiling
 - **THEN** the gate exits non-zero
 
 ### Requirement: Static analysis covers the maintained tree
@@ -123,16 +124,17 @@ ship a committed corpus and SHALL remain crash-free for 30 days.
 ### Requirement: Mutation score is measured on the critical modules
 
 Mutation testing SHALL run on `core`, `chrono` and `com`, and each module SHALL
-score at least 65 %. A lower score SHALL fail the gate.
+meet its `mutation.score` floor in the quality ratchet. A lower score SHALL fail
+the gate.
 
 #### Scenario: Low score is rejected
 
-- **WHEN** a module scores below 65 %
+- **WHEN** a module scores below its `mutation.score` floor
 - **THEN** the gate exits non-zero and names the module and its score
 
 #### Scenario: All modules meet the floor
 
-- **WHEN** all three modules score at least 65 %
+- **WHEN** all three modules meet their `mutation.score` floors
 - **THEN** the gate exits zero
 
 ### Requirement: Capabilities are bound to tests and scenario binding ratchets
@@ -140,7 +142,7 @@ score at least 65 %. A lower score SHALL fail the gate.
 A generated matrix SHALL map every maintained capability to at least one
 existing test identifier, and the gate SHALL fail on an unmapped capability or a
 binding to a test that does not exist. Scenario-level binding SHALL be reported
-as a share that may only rise, with 100 % as its declared target.
+as a share that may only rise, with its declared target in the quality ratchet.
 
 #### Scenario: Unmapped capability fails
 

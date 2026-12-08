@@ -1,8 +1,8 @@
 # Quality gates
 
-The repository has eleven fast static gates and one measured coverage gate. All of
-them already run in CI; this page describes the local wiring so a commit cannot
-carry a violation that CI later rejects.
+The repository has a set of fast static gates and one measured coverage gate. All
+of them already run in CI; this page describes the local wiring so a commit
+cannot carry a violation that CI later rejects.
 
 ## Install
 
@@ -39,8 +39,8 @@ the CCN budget.
 ## Hooks
 
 - `pre-commit` — `clang-format --dry-run --Werror` over the staged C++ files,
-  then the seven static gates over the whole tree.
-- `pre-push` — the same seven static gates over the whole tree (no build, no
+  then the static gates over the whole tree.
+- `pre-push` — the same static gates over the whole tree (no build, no
   formatter).
 
 The hooks and `scripts/validate.sh` share the same runner:
@@ -77,9 +77,9 @@ uses the compilation database, so `include/` findings surface through the TUs
 that include them.
 
 A new finding fails the job. Existing findings are listed in
-`cmake/tidy-baseline.tsv` with a deadline (currently 2027-03-31); an expired
-entry fails too. There are 368 accepted entries today (65 in include/src, 303 in
-tests/tools). Prerequisites: `clang++`, `clang-tidy`, `cargo`.
+`cmake/tidy-baseline.tsv` with a deadline recorded in that file; an expired
+entry fails too. The accepted entries are split between the library sources and
+the test/tool sources. Prerequisites: `clang++`, `clang-tidy`, `cargo`.
 
 ### Build budget
 
@@ -96,7 +96,7 @@ a reason; the cap is part of the gate.
 
 The header-to-`.cpp` ratio is public non-`detail/` headers divided by `src/` +
 `tools/` translation units. `quality/build-budget.tsv` records the current
-ceiling and the 1.4 target with its date; a regression above the ceiling fails
+ceiling and the ratio target with its date; a regression above the ceiling fails
 immediately, and missing the target after the date fails. The incremental
 compile p95 is measured with Clang `-ftime-trace` over a fixed translation-unit
 sample and written to the same file.
@@ -178,8 +178,8 @@ this page read it; none of them repeats a number. The format is strict TSV:
 
 ```
 # gate	scope	floor	target	target_date	adr
-coverage.total	-	92.0	95.0	2027-03-31	-
-coverage.module	exec	82.0	88.0	2027-03-31	-
+coverage.total	-	<floor>	<target>	<target_date>	-
+coverage.module	exec	<floor>	<target>	<target_date>	<adr or ->
 ```
 
 Rules enforced by `cmake/check_ratchet.py` (in the pre-commit hook and CI):

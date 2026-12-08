@@ -8,8 +8,9 @@ Every library module SHALL be scored by line coverage separately, and its floor
 SHALL come from the single ratchet file rather than from prose or from a build
 constant. The coverage target SHALL exit non-zero when any scored module falls
 below its declared floor. A floor SHALL NOT decrease unless an accepted ADR
-names the gate and records the measured value. The execution_manager and hub
-modules SHALL be subject to this same rule as every other scored module.
+names the gate and records the measured value. The `exec` (Execution Manager)
+and `hub` modules SHALL be subject to this same rule as every other scored
+module.
 
 #### Scenario: ExecutionManager stays above the gate
 
