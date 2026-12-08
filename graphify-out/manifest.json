@@ -2580,9 +2580,9 @@
     "semantic_hash": ""
   },
   "tests/app/app_settings_test.cpp": {
-    "mtime": 1796514204.858796,
-    "seen": 1796515795.0623305,
-    "ast_hash": "036a0752a2e92bf5fabc01b8e851b460",
+    "mtime": 1796750246.5696726,
+    "seen": 1796751012.5596867,
+    "ast_hash": "35bee1ae1c91dc31e3c8d4b1786dda47",
     "semantic_hash": ""
   },
   "tests/app/app_test_support.hpp": {
@@ -2592,9 +2592,9 @@
     "semantic_hash": ""
   },
   "tests/app/command_line_test.cpp": {
-    "mtime": 1796515825.6003962,
-    "seen": 1796515969.8621902,
-    "ast_hash": "76fbdcadf978f11b1ca0efdee6033cf7",
+    "mtime": 1796750198.7037842,
+    "seen": 1796751012.559701,
+    "ast_hash": "a220050815a7c7d64ff26796607d885f",
     "semantic_hash": ""
   },
   "tests/app/main.cpp": {
@@ -2610,9 +2610,9 @@
     "semantic_hash": ""
   },
   "tests/app/telemetry_layout_test.cpp": {
-    "mtime": 1795804446.3105187,
-    "seen": 1795806986.5156472,
-    "ast_hash": "8151b76224c999f3e755db6e6d48c699",
+    "mtime": 1796750202.4587755,
+    "seen": 1796751012.5598469,
+    "ast_hash": "7d46213f20f3284c943ee476cda0fd5d",
     "semantic_hash": ""
   },
   "tests/chrono/chrono_test.cpp": {
@@ -6924,9 +6924,9 @@
     "semantic_hash": ""
   },
   "openspec/specs/quality/coverage/spec.md": {
-    "mtime": 1796676101.9852085,
-    "seen": 1796692162.4966457,
-    "ast_hash": "b8dca8dec89ee1ddad9d43e89304a9b4",
+    "mtime": 1796708318.9553754,
+    "seen": 1796751012.5956442,
+    "ast_hash": "520a099536b83c969b3b5dc8263ad5d8",
     "semantic_hash": ""
   },
   "openspec/specs/quality/reproducible-builds/spec.md": {
@@ -18810,9 +18810,9 @@
     "semantic_hash": ""
   },
   "docs/agents/quality-gates.md": {
-    "mtime": 1796686825.2588718,
-    "seen": 1796692162.4630384,
-    "ast_hash": "866bd5963055cd77df3afbb3b7644a80",
+    "mtime": 1796708312.7203972,
+    "seen": 1796751012.5670679,
+    "ast_hash": "eaef011ff08ae8efa5b47682d60b94a0",
     "semantic_hash": ""
   },
   "docs/exec-manifest-rus.md": {
@@ -20075,12 +20075,6 @@
     "ast_hash": "1f8eb7163a79ec669eda0c8d386fa18e",
     "semantic_hash": ""
   },
-  "openspec/changes/raise-tools-coverage/.openspec.yaml": {
-    "mtime": 1796687970.801748,
-    "seen": 1796692162.4519584,
-    "ast_hash": "8331061996dfdff34134b3f495b21dd1",
-    "semantic_hash": ""
-  },
   "scripts/run-abi-check.sh": {
     "mtime": 1796686803.283246,
     "seen": 1796692162.4520082,
@@ -20274,15 +20268,15 @@
     "semantic_hash": ""
   },
   "openspec/changes/quality-9-5/specs/quality/coverage/spec.md": {
-    "mtime": 1796672458.9542184,
-    "seen": 1796692162.4939275,
-    "ast_hash": "8bb045cc10faff14a9d60d9a0129f8fb",
+    "mtime": 1796708318.9553754,
+    "seen": 1796751012.5934682,
+    "ast_hash": "163b5597016b6cc5c0bf8d268f389103",
     "semantic_hash": ""
   },
   "openspec/changes/quality-9-5/specs/quality/definition-of-done/spec.md": {
-    "mtime": 1796672524.539607,
-    "seen": 1796692162.493929,
-    "ast_hash": "5541bb1ca4823768bacceed5c69f83bf",
+    "mtime": 1796708349.8182678,
+    "seen": 1796751012.5934694,
+    "ast_hash": "c7efa31283e99c82c5da7f61e24100e4",
     "semantic_hash": ""
   },
   "openspec/changes/quality-9-5/specs/quality/safety-traceability/spec.md": {
@@ -20292,33 +20286,9 @@
     "semantic_hash": ""
   },
   "openspec/changes/quality-9-5/tasks.md": {
-    "mtime": 1796686825.259032,
-    "seen": 1796692162.4939315,
-    "ast_hash": "9d70199ca8a3d0f670dbaf9c5b636c02",
-    "semantic_hash": ""
-  },
-  "openspec/changes/raise-tools-coverage/design.md": {
-    "mtime": 1796689874.4406712,
-    "seen": 1796692162.493933,
-    "ast_hash": "4e70d7bf1f1246ea79d8737d19534dc3",
-    "semantic_hash": ""
-  },
-  "openspec/changes/raise-tools-coverage/proposal.md": {
-    "mtime": 1796688015.5456712,
-    "seen": 1796692162.4939344,
-    "ast_hash": "637120708fa210f99bc1b69cd60470c9",
-    "semantic_hash": ""
-  },
-  "openspec/changes/raise-tools-coverage/specs/quality/coverage/spec.md": {
-    "mtime": 1796688053.5976062,
-    "seen": 1796692162.4939356,
-    "ast_hash": "9d1994034642c16597c9ce47f2b3dfa7",
-    "semantic_hash": ""
-  },
-  "openspec/changes/raise-tools-coverage/tasks.md": {
-    "mtime": 1796692077.2489436,
-    "seen": 1796692162.4939375,
-    "ast_hash": "09e8737ca77118745cd475e6ac0c7636",
+    "mtime": 1796708373.2081861,
+    "seen": 1796751012.5934916,
+    "ast_hash": "9dcb86a4ab86f25b9821631059561367",
     "semantic_hash": ""
   },
   "openspec/specs/exec/execution-time-supervision/spec.md": {
@@ -20337,6 +20307,60 @@
     "mtime": 1796683208.71542,
     "seen": 1796692162.4973774,
     "ast_hash": "2f1c218ae8dcbf34154f228d98a82688",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-08-raise-tools-coverage/.openspec.yaml": {
+    "mtime": 1796687970.801748,
+    "seen": 1796751012.5570896,
+    "ast_hash": "8331061996dfdff34134b3f495b21dd1",
+    "semantic_hash": ""
+  },
+  "openspec/changes/raise-app-coverage/.openspec.yaml": {
+    "mtime": 1796749680.151032,
+    "seen": 1796751012.5571249,
+    "ast_hash": "7b2e17d4cd51ed5a52dc3f077a824db2",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-08-raise-tools-coverage/design.md": {
+    "mtime": 1796689874.4406712,
+    "seen": 1796751012.5933242,
+    "ast_hash": "4e70d7bf1f1246ea79d8737d19534dc3",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-08-raise-tools-coverage/proposal.md": {
+    "mtime": 1796688015.5456712,
+    "seen": 1796751012.5933254,
+    "ast_hash": "637120708fa210f99bc1b69cd60470c9",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-08-raise-tools-coverage/specs/quality/coverage/spec.md": {
+    "mtime": 1796688053.5976062,
+    "seen": 1796751012.5933263,
+    "ast_hash": "9d1994034642c16597c9ce47f2b3dfa7",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-08-raise-tools-coverage/tasks.md": {
+    "mtime": 1796692077.2489436,
+    "seen": 1796751012.593327,
+    "ast_hash": "09e8737ca77118745cd475e6ac0c7636",
+    "semantic_hash": ""
+  },
+  "openspec/changes/raise-app-coverage/design.md": {
+    "mtime": 1796749717.1309419,
+    "seen": 1796751012.5934925,
+    "ast_hash": "101f63dbd7ed8f9319cd918312aecfaf",
+    "semantic_hash": ""
+  },
+  "openspec/changes/raise-app-coverage/proposal.md": {
+    "mtime": 1796749707.3169658,
+    "seen": 1796751012.5934932,
+    "ast_hash": "a5f1bb871d4437cb1f8f3d3aab5ffde7",
+    "semantic_hash": ""
+  },
+  "openspec/changes/raise-app-coverage/tasks.md": {
+    "mtime": 1796750972.4417367,
+    "seen": 1796751012.593494,
+    "ast_hash": "926a6bd14eb38104bb923de183b302e0",
     "semantic_hash": ""
   }
 }

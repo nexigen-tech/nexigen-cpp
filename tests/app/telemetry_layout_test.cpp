@@ -40,6 +40,17 @@ void test_telemetry_layout() {
     NX_CHECK(app::derive_instance_dir("/var/nexigen/runs/r1/", "controller", "i42") ==
              "/var/nexigen/runs/r1/controller/i42");
 
+    // A trailing slash on an explicit instance directory is trimmed before the
+    // telemetry filename is appended.
+    {
+        app::RunIdentity trailing{};
+        trailing.instance_dir = "/var/nexigen/runs/r1/controller/i42/";
+        app::TelemetryPaths trimmed{};
+        NX_CHECK(app::resolve_telemetry_paths(trailing, "", "", trimmed).has_value());
+        NX_CHECK(trimmed.metrics == "/var/nexigen/runs/r1/controller/i42/metrics.jsonl");
+        NX_CHECK(trimmed.traces == "/var/nexigen/runs/r1/controller/i42/traces.jsonl");
+    }
+
     // An explicit instance directory is read as-is.
     instance_dir_env.set("/tmp/explicit-instance");
     {

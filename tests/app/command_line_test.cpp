@@ -400,6 +400,12 @@ void test_command_line_serialization() {
     NX_CHECK(defaulted_diagnostic.option.empty());
     NX_CHECK(defaulted_diagnostic.message.empty());
 
+    // A mistyped message leaves the diagnostic unchanged.
+    app::CommandLineDiagnostic bad_message{"keep-option", "keep-message"};
+    app::from_json(nlohmann::json{{"message", 7}}, bad_message);
+    NX_CHECK(bad_message.option == "keep-option");
+    NX_CHECK(bad_message.message == "keep-message");
+
     nlohmann::json options_json;
     app::to_json(options_json, options);
     NX_CHECK(options_json["settings_dir"] == "/etc/nexigen");
@@ -434,6 +440,11 @@ void test_command_line_serialization() {
     NX_CHECK(kept_options.log_level == core::LogLevel::Warning);
     app::from_json(nlohmann::json{{"log_level", "chatty"}}, kept_options);
     NX_CHECK(kept_options.settings_dir == "/keep");
+    NX_CHECK(kept_options.log_level == core::LogLevel::Warning);
+    app::from_json(nlohmann::json{{"app_id", 7}}, kept_options);
+    NX_CHECK(kept_options.settings_dir == "/keep");
+    NX_CHECK(kept_options.app_id.empty());
+    app::from_json(nlohmann::json{{"log_level", 7}}, kept_options);
     NX_CHECK(kept_options.log_level == core::LogLevel::Warning);
 
     app::CommandLineOptions non_object_options{};
@@ -474,6 +485,17 @@ void test_command_line_serialization() {
                    unchanged_error);
     NX_CHECK(unchanged_error.diagnostics.size() == 1U);
     NX_CHECK(unchanged_error.diagnostics[0].option == "--log-level");
+
+    // An unparsable error code leaves the whole error unchanged.
+    app::from_json(nlohmann::json{{"code", "NotACode"}}, unchanged_error);
+    NX_CHECK(unchanged_error.code == core::ErrorCode::Conflict);
+    NX_CHECK(unchanged_error.diagnostics.size() == 1U);
+
+    // A mistyped diagnostic message leaves the whole error unchanged.
+    app::from_json(nlohmann::json{{"diagnostics", nlohmann::json::array({{{"message", 7}}})}},
+                   unchanged_error);
+    NX_CHECK(unchanged_error.diagnostics.size() == 1U);
+    NX_CHECK(unchanged_error.diagnostics[0].message == "bad level");
 
     app::CommandLineError defaulted_error{core::ErrorCode::Conflict, {diagnostic}};
     app::from_json(nlohmann::json::object(), defaulted_error);
@@ -671,9 +693,39 @@ void test_command_line_app_id() {
     NX_CHECK(std::format("{}", kept) == kept.to_string());
 }
 
+void test_command_line_app_name() {
+    const auto separated = parse_args({"-s", "/etc/nexigen", "--app-name", "sim"});
+    NX_CHECK(separated.has_value());
+    if (separated) {
+        NX_CHECK(separated->app_name == "sim");
+    }
+
+    const auto short_form = parse_args({"-an", "sim"});
+    NX_CHECK(short_form.has_value());
+    if (short_form) {
+        NX_CHECK(short_form->app_name == "sim");
+    }
+
+    const auto equals = parse_args({"--app-name=sim"});
+    NX_CHECK(equals.has_value());
+    if (equals) {
+        NX_CHECK(equals->app_name == "sim");
+        app::Settings settings{};
+        app::apply_to(*equals, settings);
+        NX_CHECK(settings.app_name == "sim");
+    }
+
+    const auto omitted = parse_args({"-s", "/etc/nexigen"});
+    NX_CHECK(omitted.has_value());
+    if (omitted) {
+        NX_CHECK(omitted->app_name.empty());
+    }
+}
+
 void run_app_command_line_suites() {
     run_suite("command_line", test_command_line_parser);
     run_suite("command_line_app_id", test_command_line_app_id);
+    run_suite("command_line_app_name", test_command_line_app_name);
     run_suite("cli_mapping", test_command_line_mapping);
     run_suite("cli_serialization", test_command_line_serialization);
     run_suite("cli_loading", test_command_line_loading);

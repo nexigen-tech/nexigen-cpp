@@ -537,6 +537,21 @@ void test_app_settings_full_coverage() {
     write_text(application_path, "{");
     NX_CHECK(!app::load_application_settings(core::SettingsPath{application_path}, application)
                   .has_value());
+
+    // A present directory is FileRead::Failed -> SystemError, not Absent.
+    const core::Status failed_status =
+        app::load_application_settings(core::SettingsPath{"/tmp/opencode"}, application);
+    NX_CHECK(!failed_status.has_value());
+    NX_CHECK(failed_status.error() == core::ErrorCode::SystemError);
+
+    // A valid document without `background_cpus` resets the pool to the default.
+    application.background_cpus = core::CpuSet{};
+    NX_CHECK(application.background_cpus.add(5).has_value());
+    write_text(application_path, R"({"unrelated":true})");
+    NX_CHECK(app::load_application_settings(core::SettingsPath{application_path}, application)
+                 .has_value());
+    NX_CHECK(application.background_cpus.empty());
+
     application.background_cpus = core::CpuSet{};
     NX_CHECK(app::load_application_settings(
                  core::SettingsPath{"/tmp/opencode/nexigen-absent-application.json"}, application)
@@ -667,6 +682,41 @@ void test_supervision_settings() {
     NX_CHECK(degraded.health_service == "Nexigen/PHM/OK/health");
     NX_CHECK(!degraded.diagnostics.empty());
     NX_CHECK(degraded.diagnostics[0].field == "checkpoint_service");
+
+    // A non-object claim reports the expected-object diagnostic.
+    write_text(path, R"({"claim":"not-an-object"})");
+    app::SupervisionSettings bad_claim{};
+    const core::Status claim_status =
+        app::load_supervision_settings(core::SettingsPath{path}, bad_claim);
+    NX_CHECK(!claim_status.has_value());
+    NX_CHECK(claim_status.error() == core::ErrorCode::InvalidArgument);
+    NX_CHECK(bad_claim.diagnostics.size() == 1U);
+    NX_CHECK(bad_claim.diagnostics[0].field == "claim");
+    NX_CHECK(bad_claim.diagnostics[0].message == "expected a JSON object");
+
+    // A non-object document reports the document diagnostic.
+    write_text(path, R"("not-an-object")");
+    app::SupervisionSettings bad_document{};
+    const core::Status document_status =
+        app::load_supervision_settings(core::SettingsPath{path}, bad_document);
+    NX_CHECK(!document_status.has_value());
+    NX_CHECK(document_status.error() == core::ErrorCode::InvalidArgument);
+    NX_CHECK(bad_document.diagnostics.size() == 1U);
+    NX_CHECK(bad_document.diagnostics[0].field.empty());
+    NX_CHECK(bad_document.diagnostics[0].message == "document is not a JSON object");
+
+    // Multiple diagnostics render "; "-separated and serialize as an array.
+    app::SupervisionSettings multi{};
+    multi.diagnostics.push_back({core::SettingsSource::Local, "first", "one"});
+    multi.diagnostics.push_back({core::SettingsSource::Local, "second", "two"});
+    const std::string multi_text = multi.to_string();
+    NX_CHECK(multi_text.find("one); SettingsDiagnostic") != std::string::npos);
+    NX_CHECK(multi_text.find("two") != std::string::npos);
+    nlohmann::json multi_json;
+    app::to_json(multi_json, multi);
+    NX_CHECK(multi_json["diagnostics"].size() == 2U);
+    NX_CHECK(multi_json["diagnostics"][0]["field"] == "first");
+    NX_CHECK(multi_json["diagnostics"][1]["field"] == "second");
 
     static_cast<void>(std::remove(path.c_str()));
 }
