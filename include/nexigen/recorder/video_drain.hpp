@@ -32,10 +32,9 @@
 #include <nexigen/com/video_stream_config.hpp>
 #include <nexigen/recorder/schema_declare.hpp>
 #include <nexigen/recorder/session_writer.hpp>
+#include <nexigen/recorder/video_drain_stats.hpp>
+#include <nexigen/recorder/video_subscription.hpp>
 #include <nexigen/recorder/wire_types.hpp>
-
-#include "video_drain_stats.hpp"
-#include "video_subscription.hpp"
 
 namespace nexigen::recorder {
 

@@ -16,7 +16,8 @@ coverage.module	sm	83.9	88.0	2027-03-31	0010-honest-coverage-baseline.md
 coverage.module	canview	89.2	89.2	-	-
 coverage.module	logview	85.5	88.0	2027-03-31	-
 coverage.module	videoview	85.3	88.0	2027-03-31	-
-coverage.module	tools	16.9	88.0	2027-03-31	0010-honest-coverage-baseline.md
+coverage.module	tools	47.5	88.0	2027-03-31	0010-honest-coverage-baseline.md
+coverage.module	tools-hw	0.0	88.0	2027-03-31	0014-hardware-tool-glue-floor.md
 coverage.module	canopen	85.4	88.0	2027-03-31	0013-remaining-module-floors.md
 coverage.module	hw	57.2	88.0	2027-03-31	0013-remaining-module-floors.md
 coverage.module	recorder	95.1	95.1	-	-

@@ -38,12 +38,11 @@
 #include <nexigen/logging/log_service_options.hpp>
 #include <nexigen/metrics/metric_frame.hpp>
 #include <nexigen/recorder/builtin_schemas.hpp>
+#include <nexigen/recorder/event_gap_tracker.hpp>
+#include <nexigen/recorder/recorder_daemon_config.hpp>
 #include <nexigen/recorder/session_writer.hpp>
+#include <nexigen/recorder/video_drain.hpp>
 #include <nexigen/tracing/span_frame.hpp>
-
-#include "event_gap_tracker.hpp"
-#include "recorder_daemon_config.hpp"
-#include "video_drain.hpp"
 
 namespace {
 

@@ -40,6 +40,12 @@ from collections import defaultdict
 
 SCORED_PREFIXES = ("include/", "src/", "tools/")
 SOURCE_SUFFIXES = (".cpp", ".cc", ".cxx", ".c")
+# Tool entry points that only link the vendor-driver scaffold. They need vendor
+# hardware that CI lacks, so they are scored as their own bucket with a dated
+# floor instead of dragging the coverable `tools` target (change
+# raise-tools-coverage; `canvbus` and `canmon` are software-only and stay in
+# `tools`).
+HARDWARE_TOOLS = ("nexigen-canrx-hw", "nexigen-cantx-hw")
 # The report prints one decimal, so a value that displays as the floor must not
 # fail it: allow half of the displayed unit (0.05 percentage points).
 TOLERANCE = 0.05
@@ -214,6 +220,11 @@ def summarize(counts: dict, branches: dict, source_dir: str) -> tuple[
         if len(parts) >= 2 and parts[0] == "src":
             return parts[1]
         if len(parts) >= 2 and parts[0] == "tools":
+            # Hardware-dependent CAN entry points are their own bucket: they
+            # only link the vendor driver scaffold, so CI cannot execute them
+            # and they must not lower the coverable `tools` target.
+            if parts[1] in HARDWARE_TOOLS:
+                return "tools-hw"
             if parts[1] in ("nexigen-canview", "nexigen-logview", "nexigen-videoview"):
                 return parts[1].removeprefix("nexigen-")
             return "tools"
@@ -249,6 +260,7 @@ def summarize(counts: dict, branches: dict, source_dir: str) -> tuple[
         "logview",
         "videoview",
         "tools",
+        "tools-hw",
     ]
     modules = [module for module in preferred if module in totals]
     modules += sorted(

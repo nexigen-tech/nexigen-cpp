@@ -810,7 +810,7 @@ if(NEXIGEN_ENABLE_COVERAGE)
         core chrono logging metrics tracing diagnostics app exec hub canopen hw recorder)
     set(_nexigen_coverage_total_scope "-")
     if(NEXIGEN_ENABLE_COM)
-        list(APPEND _nexigen_coverage_scopes com phm sm tools synchro)
+        list(APPEND _nexigen_coverage_scopes com phm sm tools tools-hw synchro)
         set(_nexigen_coverage_total_scope com)
     endif()
     # The realtime viewers are scored as their own buckets when their headless
@@ -867,10 +867,16 @@ if(NEXIGEN_ENABLE_COVERAGE)
         COMMAND ${CMAKE_COMMAND} --build ${CMAKE_BINARY_DIR} --parallel
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cmake/coverage_report.py
                 --clean-only --build-dir ${CMAKE_BINARY_DIR}
+        # Tool entry-point glue tests count toward coverage too: the
+        # deterministic argument-help, hostile-config, required-spec,
+        # safety-section, usage, identity and safety-loop tests drive each
+        # daemon's argument parsing and config validation. Hardware-only help
+        # tests and the serialized live-daemon smoke tests are excluded by the
+        # declared denylist (change raise-tools-coverage, design D2).
         COMMAND ${CMAKE_CTEST_COMMAND} --test-dir ${CMAKE_BINARY_DIR}
                 --output-on-failure
-                -R "^(nexigen_.*_tests|nexigen_phmd_.*|nexigen_(canview|logview|videoview)_.*)$"
-                -E "_cli_tests$"
+                -R "^(nexigen_.*_tests|nexigen_(exec|hub|chronod|phmd|sm|em|logd|metricsd|traced|recd|export|canrx|cantx|canmon|canvbus)_.*|nexigen_(canview|logview|videoview)_.*)$"
+                -E "(^nexigen_.*_hw_help$|^nexigen_(chronod|em|logd|metricsd|traced|recd|recd_schema|recd_video)_smoke$|_cli_tests$)"
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cmake/coverage_report.py
                 --build-dir ${CMAKE_BINARY_DIR}
                 --source-dir ${CMAKE_CURRENT_SOURCE_DIR}

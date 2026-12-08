@@ -615,16 +615,9 @@ if(NEXIGEN_ENABLE_COM)
     target_link_libraries(nexigen_metrics_com_tests PRIVATE
         nexigen_metrics_com Threads::Threads)
 
-    add_executable(nexigen_recd_config_tests tools/recd_config_test.cpp)
-    target_include_directories(nexigen_recd_config_tests PRIVATE ${CMAKE_SOURCE_DIR}/tools)
-    target_link_libraries(nexigen_recd_config_tests PRIVATE nexigen_core)
-    add_test(NAME nexigen_recd_config_tests COMMAND nexigen_recd_config_tests)
-    set_tests_properties(nexigen_recd_config_tests PROPERTIES TIMEOUT 60 LABELS "tools")
-
-    add_executable(nexigen_event_gap_tracker_tests tools/event_gap_tracker_test.cpp)
-    target_include_directories(nexigen_event_gap_tracker_tests PRIVATE ${CMAKE_SOURCE_DIR}/tools)
-    add_test(NAME nexigen_event_gap_tracker_tests COMMAND nexigen_event_gap_tracker_tests)
-    set_tests_properties(nexigen_event_gap_tracker_tests PROPERTIES TIMEOUT 60 LABELS "tools")
+    # The recorder daemon configuration and event gap tracker moved into
+    # nexigen::recorder (change raise-tools-coverage, design D3); their tests
+    # are part of nexigen_recorder_tests now.
 
     add_executable(nexigen_recd_producer tools/recd_producer.cpp)
     target_link_libraries(nexigen_recd_producer PRIVATE nexigen_com Threads::Threads)
@@ -839,7 +832,6 @@ set_tests_properties(nexigen_recorder_tests PROPERTIES TIMEOUT 300 LABELS "recor
 # variable-size com topic lands in .nxvid and reads back byte-exact.
 if(NEXIGEN_ENABLE_COM)
     add_executable(nexigen_recorder_video_drain_tests recorder/video_drain_test.cpp)
-    target_include_directories(nexigen_recorder_video_drain_tests PRIVATE ${CMAKE_SOURCE_DIR}/tools)
     target_link_libraries(nexigen_recorder_video_drain_tests
         PRIVATE nexigen_recorder nexigen_com Threads::Threads)
     add_test(NAME nexigen_recorder_video_drain_tests COMMAND nexigen_recorder_video_drain_tests)

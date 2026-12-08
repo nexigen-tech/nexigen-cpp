@@ -27,6 +27,8 @@
 #include <nexigen/recorder/payload_decoder.hpp>
 #include <nexigen/core/integrity/sha256.hpp>
 #include <nexigen/core/integrity/crc32c.hpp>
+#include <nexigen/recorder/event_gap_tracker.hpp>
+#include <nexigen/recorder/recorder_daemon_config.hpp>
 #include <nexigen/recorder/session_manifest.hpp>
 #include <nexigen/recorder/session_reader.hpp>
 #include <nexigen/recorder/session_writer.hpp>
@@ -3921,6 +3923,84 @@ void test_export_selection_roundtrip() {
 
 } // namespace
 
+// Recorder daemon configuration (moved into nexigen::recorder by change
+// raise-tools-coverage): JSON round-trip, hostile typing and the diagnostic
+// rendering.
+void test_recorder_daemon_config() {
+    using nexigen::recorder::RecorderDaemonConfig;
+    RecorderDaemonConfig config{};
+    config.session_root = "/tmp/sessions";
+    config.service_log = "Log";
+    config.service_metrics = "Metrics";
+    config.service_traces = "Traces";
+    config.event_services = {"EventA", "EventB"};
+    config.video_services = {"VideoA"};
+    config.video_raw_services = {"VideoRawA", "VideoRawB"};
+    config.video_frame_buffer_bytes = 123456U;
+    config.logs = true;
+    config.metrics = false;
+    config.traces = true;
+    config.events = true;
+    config.max_segment_bytes = 4096U;
+    config.retention_bytes = 8192U;
+
+    const nlohmann::json encoded = config;
+    RecorderDaemonConfig decoded{};
+    nlohmann::json::parse(encoded.dump()).get_to(decoded);
+    NX_CHECK(decoded.session_root == config.session_root);
+    NX_CHECK(decoded.service_log == config.service_log);
+    NX_CHECK(decoded.service_metrics == config.service_metrics);
+    NX_CHECK(decoded.service_traces == config.service_traces);
+    NX_CHECK(decoded.event_services == config.event_services);
+    NX_CHECK(decoded.video_services == config.video_services);
+    NX_CHECK(decoded.video_raw_services == config.video_raw_services);
+    NX_CHECK(decoded.video_frame_buffer_bytes == config.video_frame_buffer_bytes);
+    NX_CHECK(decoded.logs == config.logs);
+    NX_CHECK(decoded.metrics == config.metrics);
+    NX_CHECK(decoded.traces == config.traces);
+    NX_CHECK(decoded.events == config.events);
+    NX_CHECK(decoded.max_segment_bytes == config.max_segment_bytes);
+    NX_CHECK(decoded.retention_bytes == config.retention_bytes);
+
+    RecorderDaemonConfig hostile = decoded;
+    const nlohmann::json bad = {{"session_root", 1}, {"logs", "yes"}, {"retention_bytes", -1}};
+    nexigen::recorder::from_json(bad, hostile);
+    NX_CHECK(hostile.session_root == decoded.session_root);
+    NX_CHECK(hostile.logs == decoded.logs);
+    NX_CHECK(hostile.retention_bytes == decoded.retention_bytes);
+
+    // A non-object document leaves the target untouched.
+    nexigen::recorder::from_json(nlohmann::json::array({"ignored"}), hostile);
+    NX_CHECK(hostile.session_root == decoded.session_root);
+
+    NX_CHECK(config.to_string().find("RecorderDaemonConfig") != std::string::npos);
+    NX_CHECK(std::format("{}", config).find("Log") != std::string::npos);
+}
+
+// Event sequence/epoch gap tracking (moved into nexigen::recorder by change
+// raise-tools-coverage): baselines, skips, duplicates and epoch restarts.
+void test_event_gap_tracker() {
+    nexigen::recorder::EventGapTracker tracker{};
+
+    NX_CHECK(!tracker.observe(7U, 1U).has_value()); // first sample is a baseline
+    const auto gap = tracker.observe(7U, 4U);
+    NX_CHECK(gap.has_value());
+    if (gap.has_value()) {
+        NX_CHECK(gap->first_lost_sequence == 2U);
+        NX_CHECK(gap->lost_count == 2U);
+    }
+    NX_CHECK(!tracker.observe(7U, 5U).has_value());
+    NX_CHECK(!tracker.observe(7U, 5U).has_value()); // duplicate is not a gap
+
+    NX_CHECK(!tracker.observe(8U, 0U).has_value()); // new epoch is not a gap
+    const auto epoch_gap = tracker.observe(8U, 3U);
+    NX_CHECK(epoch_gap.has_value());
+    if (epoch_gap.has_value()) {
+        NX_CHECK(epoch_gap->first_lost_sequence == 1U);
+        NX_CHECK(epoch_gap->lost_count == 2U);
+    }
+}
+
 int main() {
     test_wire_layout();
     test_settings_roundtrip();
@@ -3960,6 +4040,8 @@ int main() {
     test_reader_video_and_manifest_errors();
     test_payload_decoder_extended();
     test_time_base_session_bridge();
+    test_recorder_daemon_config();
+    test_event_gap_tracker();
     std::printf("recorder tests: %d checks, %d failed\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }
