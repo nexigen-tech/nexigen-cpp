@@ -627,10 +627,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install Python
+      - name: Install Python and lizard
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends python3
+          apt-get install -y --no-install-recommends python3 python3-pip
+          python3 -m pip install lizard
 
       - name: Run the aggregate gate (static gates)
         run: python3 cmake/release_bar.py --skip-heavy

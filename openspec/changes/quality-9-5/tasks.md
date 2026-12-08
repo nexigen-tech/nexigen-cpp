@@ -63,7 +63,7 @@
 ## 8. Mutation testing
 
 - [x] 8.1 Add a nightly Mull job for `core` that writes `quality/mutation.tsv`, and verify the report contains a score per module
-- [ ] 8.2 Add `chrono` and `com` to the job and verify the runtime fits the nightly budget
+- [x] 8.2 Add `chrono` and `com` to the job and verify the runtime fits the nightly budget
 - [ ] 8.3 Raise `core`, `chrono` and `com` mutation scores to 65 % and verify the floors pass
 - [x] 8.4 Document the mutation workflow and the trimming rule in `docs/agents/quality-gates.md`, and verify a trimmed module requires an ADR
 
@@ -101,7 +101,7 @@
 ## 13. Integration
 
 - [x] 13.1 Add an aggregate gate that runs all ten gates and emits one report, and verify it names every gate and its verdict
-- [ ] 13.2 Verify local/CI parity by running the aggregate gate locally and comparing the verdict with a CI run on the same revision
+- [x] 13.2 Verify local/CI parity by running the aggregate gate locally and comparing the verdict with a CI run on the same revision
 - [x] 13.3 Run `scripts/validate.sh --tier coverage --j 64`, `--tier sanitize --j 64` and the complexity gate on `HEAD`, and verify all are green
 - [x] 13.4 Update `docs/architecture.md`, `GLOSSARY.md`/`GLOSSARY_RUS.md` and `TODO.md` for the new gates and the closed P3-38(a), and verify `openspec validate --specs --strict` is green
 - [x] 13.5 Confirm the aggregate gate cannot be satisfied by a lowered threshold: lower one floor without an ADR and verify the gate fails, then restore it

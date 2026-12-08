@@ -1,8 +1,8 @@
 {
   ".github/workflows/ci.yml": {
-    "mtime": 1796686818.835078,
-    "seen": 1796692162.4332871,
-    "ast_hash": "28c770aa343074d19afc0d477bdc4368",
+    "mtime": 1796754559.7174892,
+    "seen": 1796754946.4637587,
+    "ast_hash": "f5beaf14f6da91357ba537b25dfb0444",
     "semantic_hash": ""
   },
   ".opencode/skills/cpp-project-analizer/analyzer.py": {
@@ -20286,9 +20286,9 @@
     "semantic_hash": ""
   },
   "openspec/changes/quality-9-5/tasks.md": {
-    "mtime": 1796708373.2081861,
-    "seen": 1796751012.5934916,
-    "ast_hash": "9dcb86a4ab86f25b9821631059561367",
+    "mtime": 1796754886.029595,
+    "seen": 1796754946.5222757,
+    "ast_hash": "d4299790c4cee270f80584bb7c500f28",
     "semantic_hash": ""
   },
   "openspec/specs/exec/execution-time-supervision/spec.md": {
@@ -20315,12 +20315,6 @@
     "ast_hash": "8331061996dfdff34134b3f495b21dd1",
     "semantic_hash": ""
   },
-  "openspec/changes/raise-app-coverage/.openspec.yaml": {
-    "mtime": 1796749680.151032,
-    "seen": 1796751012.5571249,
-    "ast_hash": "7b2e17d4cd51ed5a52dc3f077a824db2",
-    "semantic_hash": ""
-  },
   "openspec/changes/archive/2026-12-08-raise-tools-coverage/design.md": {
     "mtime": 1796689874.4406712,
     "seen": 1796751012.5933242,
@@ -20345,22 +20339,52 @@
     "ast_hash": "09e8737ca77118745cd475e6ac0c7636",
     "semantic_hash": ""
   },
-  "openspec/changes/raise-app-coverage/design.md": {
+  "openspec/changes/archive/2026-12-08-raise-app-coverage/.openspec.yaml": {
+    "mtime": 1796749680.151032,
+    "seen": 1796754946.480282,
+    "ast_hash": "7b2e17d4cd51ed5a52dc3f077a824db2",
+    "semantic_hash": ""
+  },
+  "openspec/changes/verify-release-bar/.openspec.yaml": {
+    "mtime": 1796752701.2862906,
+    "seen": 1796754946.480353,
+    "ast_hash": "7b2e17d4cd51ed5a52dc3f077a824db2",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-08-raise-app-coverage/design.md": {
     "mtime": 1796749717.1309419,
-    "seen": 1796751012.5934925,
+    "seen": 1796754946.5219955,
     "ast_hash": "101f63dbd7ed8f9319cd918312aecfaf",
     "semantic_hash": ""
   },
-  "openspec/changes/raise-app-coverage/proposal.md": {
+  "openspec/changes/archive/2026-12-08-raise-app-coverage/proposal.md": {
     "mtime": 1796749707.3169658,
-    "seen": 1796751012.5934932,
+    "seen": 1796754946.5219967,
     "ast_hash": "a5f1bb871d4437cb1f8f3d3aab5ffde7",
     "semantic_hash": ""
   },
-  "openspec/changes/raise-app-coverage/tasks.md": {
+  "openspec/changes/archive/2026-12-08-raise-app-coverage/tasks.md": {
     "mtime": 1796750972.4417367,
-    "seen": 1796751012.593494,
+    "seen": 1796754946.521998,
     "ast_hash": "926a6bd14eb38104bb923de183b302e0",
+    "semantic_hash": ""
+  },
+  "openspec/changes/verify-release-bar/design.md": {
+    "mtime": 1796754876.86762,
+    "seen": 1796754946.5222764,
+    "ast_hash": "7372d4b9e45c16c3f7018bf766376ac6",
+    "semantic_hash": ""
+  },
+  "openspec/changes/verify-release-bar/proposal.md": {
+    "mtime": 1796752706.869277,
+    "seen": 1796754946.5222776,
+    "ast_hash": "4c94e133b55baa68edc6ba7976706ff9",
+    "semantic_hash": ""
+  },
+  "openspec/changes/verify-release-bar/tasks.md": {
+    "mtime": 1796754897.9855623,
+    "seen": 1796754946.5222783,
+    "ast_hash": "4333b97784b1968a0983c6a5ab3c04fc",
     "semantic_hash": ""
   }
 }
