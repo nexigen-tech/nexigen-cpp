@@ -64,7 +64,7 @@
 
 - [x] 8.1 Add a nightly Mull job for `core` that writes `quality/mutation.tsv`, and verify the report contains a score per module
 - [x] 8.2 Add `chrono` and `com` to the job and verify the runtime fits the nightly budget
-- [ ] 8.3 Raise `core`, `chrono` and `com` mutation scores to 65 % and verify the floors pass
+- [x] 8.3 Raise `core`, `chrono` and `com` mutation scores to 65 % and verify the floors pass
 - [x] 8.4 Document the mutation workflow and the trimming rule in `docs/agents/quality-gates.md`, and verify a trimmed module requires an ADR
 
 ## 9. Traceability and safety positions
