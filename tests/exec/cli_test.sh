@@ -175,8 +175,26 @@ expect_exit 2 start
 expect_exit 2 start --config "$MANIFEST" -- /bin/true
 expect_exit 2 start --unknown
 expect_exit 2 start --timeout
-expect_exit 2 start --timeout not-a-number -- /bin/true
-expect_exit 2 start --timeout 999999999999999999999999 -- /bin/true
+expect_exit 2 start --config
+expect_exit 2 start --manifest-sha256
+expect_exit 2 start --machine
+expect_exit 2 start --log-level
+expect_exit 2 stop
+expect_exit 2
+expect_exit 2 start --timeout
+expect_exit 2 start --config
+expect_exit 2 start --manifest-sha256
+expect_exit 2 start --machine
+expect_exit 2 start --log-level
+expect_exit 2 stop
+expect_exit 2 not-a-number -- /bin/true
+expect_exit 2 start --timeout
+expect_exit 2 start --config
+expect_exit 2 start --manifest-sha256
+expect_exit 2 start --machine
+expect_exit 2 start --log-level
+expect_exit 2 stop
+expect_exit 2 999999999999999999999999 -- /bin/true
 expect_exit 2 start --run-id
 expect_exit 2 start --app
 expect_exit 2 start --instance
@@ -210,6 +228,12 @@ expect_exit 2 status --bogus "$ROOT"
 expect_exit 2 stop "$ROOT" extra
 expect_exit 2 status "$ROOT" extra
 expect_exit 2 bogus
+
+# A positional command without the `--` separator is accepted.
+POSITIONAL_INSTANCE="$ROOT/instance-positional/1"
+"$BIN" start --run-id cli-positional --app pos-app --instance 1 \
+    --instance-dir "$POSITIONAL_INSTANCE" /bin/true >/dev/null
+"$BIN" stop "$POSITIONAL_INSTANCE" --grace 1 >/dev/null
 
 # A machine that does not match the suite is rejected before start.
 expect_exit 1 start --config "$MANIFEST" --machine "$ARXML_MACHINE"
@@ -441,6 +465,70 @@ DIGEST_CODE=$?
 set -e
 [ "$DIGEST_CODE" -ne 0 ]
 grep -q "suite start failed" "$ROOT/digest.out"
+
+# Missing values for every value option.
+expect_exit 2 start --run-id
+expect_exit 2 start --app
+expect_exit 2 start --instance
+expect_exit 2 start --run-dir
+expect_exit 2 start --instance-dir
+expect_exit 2 start --timeout
+expect_exit 2 start --config
+expect_exit 2 start --manifest-sha256
+expect_exit 2 start --machine
+expect_exit 2 start --log-level
+expect_exit 2 stop
+expect_exit 2
+expect_exit 2 stop --grace
+expect_exit 2 stop --config
+expect_exit 2 stop --suite-dir
+expect_exit 2 status --config
+expect_exit 2 status --suite-dir
+
+# Suite options conflict with each other and with an instance directory.
+expect_exit 2 start --config "$MANIFEST" --suite-dir "$ROOT"
+expect_exit 2 stop --config "$MANIFEST" --suite-dir "$ROOT"
+expect_exit 2 stop --config "$MANIFEST" "$ROOT/conflict"
+expect_exit 2 bogus
+
+# A positional command without the `--` separator is accepted.
+POSITIONAL_INSTANCE="$ROOT/instance-positional/1"
+"$BIN" start --run-id cli-positional --app pos-app --instance 1 \
+    --instance-dir "$POSITIONAL_INSTANCE" /bin/true >/dev/null
+"$BIN" stop "$POSITIONAL_INSTANCE" --grace 1 >/dev/null
+
+# An unreadable suite target fails the stop/status commands.
+expect_exit 1 stop --suite-dir "$ROOT/no-such-suite"
+expect_exit 0 status --suite-dir "$ROOT/no-such-suite"
+expect_exit 1 status ""
+
+# Invalid logging settings fall back to defaults with a warning, for both the
+# manifest path and the suite-directory path.
+mkdir -p "$ROOT/badsettings"
+printf '{bad json' >"$ROOT/badsettings/logging.json"
+BAD_SETTINGS_MANIFEST="$ROOT/bad-settings-manifest.json"
+cat >"$BAD_SETTINGS_MANIFEST" <<EOF
+{"version":1,"suite_id":"badset","run_id":"r","run_dir":"$ROOT",
+ "artifacts_path":"$ART","settings_path":"$ROOT/badsettings","log_level":"info",
+ "suite_restart_attempts":0,"suite_restart_delay_s":0,
+ "function_groups":[{"name":"fg","states":["Off","Running"],"initial_state":"Running"}],
+ "apps":[{"app":"set_app","instance":"1","command":"/bin/true","type":"oneshot",
+          "reporting":false,"function_group":"fg",
+          "startup_configs":[{"state":"Running","args":[],"restart_attempts":0,
+                              "restart_delay_s":0}],
+          "impact_on_app_suite_operability":"not_impact"}]}
+EOF
+"$BIN" start --config "$BAD_SETTINGS_MANIFEST" >"$ROOT/badset.out" 2>&1
+grep -q "started:" "$ROOT/badset.out"
+"$BIN" stop --config "$BAD_SETTINGS_MANIFEST" --grace 1 >/dev/null
+
+BAD_SUITE="$ROOT/bad-suite"
+mkdir -p "$BAD_SUITE"
+cat >"$BAD_SUITE/suite.json" <<EOF
+{"suite_id":"badset","run_id":"r","run_dir":"$ROOT","artifacts_path":"$ART",
+ "settings_path":"$ROOT/badsettings"}
+EOF
+expect_exit 0 stop --suite-dir "$BAD_SUITE"
 
 rm -rf "$ARXML_ROOT" "$ARXML_ART"
 

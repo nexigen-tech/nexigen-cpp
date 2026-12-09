@@ -25,6 +25,8 @@ expect_exit() {
     fi
 }
 
+MON="${3:?usage: can_tool_cli_test.sh <canrx> <cantx> <canmon> <canvbus>}"
+MON_EXTRA=("$MON")
 for bin in "$@"; do
     expect_exit 0 "$bin" --help
     expect_exit 1 "$bin"
@@ -33,6 +35,11 @@ for bin in "$@"; do
     expect_exit 1 "$bin" --app-id X --channel can0=vcan0
     expect_exit 1 "$bin" --app-id X --channel can0=vcan0 --backend hardware
 done
+
+# Monitor filter parsing: invalid names are rejected, valid names are accepted.
+expect_exit 1 "$MON" --app-id X --channel can0=vcan0 --backend virtual --filter-kind Bogus
+expect_exit 1 "$MON" --app-id X --channel can0=vcan0 --backend virtual --filter-origin Bogus
+expect_exit 1 "$MON" --app-id X --channel can0=vcan0 --backend virtual --filter-id nope
 
 # A second receiver with the same application identity is rejected by the
 # runtime bootstrap path while the first is live.
