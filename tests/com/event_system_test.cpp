@@ -1870,6 +1870,9 @@ void test_consumer_set_invalid() {
     NX_CHECK(static_cast<bool>(set));
     NX_CHECK(set.attach(*consumer).has_value());
     NX_CHECK(!set.attach(*consumer).has_value()); // already attached
+    com::EventConsumerSet<1> other{*node};
+    NX_CHECK(static_cast<bool>(other));
+    NX_CHECK(!other.attach(*consumer).has_value()); // attached to another set
     NX_CHECK(set.detach(*consumer).has_value());
     NX_CHECK(!set.detach(*consumer).has_value()); // no longer attached
     NX_CHECK(set.drain_all().has_value());        // no attachments

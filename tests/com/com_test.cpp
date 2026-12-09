@@ -1886,6 +1886,42 @@ void test_e2e_config() {
                                          nullptr, false),
                    zero_id);
     NX_CHECK(!com::valid_service_manifest(zero_id));
+
+    // A provided service with a protected profile but no data id reports the
+    // provided-service validation message.
+    com::ServiceManifest zero_provided;
+    com::from_json(nlohmann::json::parse(R"({
+        "provided_services": [
+            { "service_name": "x", "e2e": { "profile": "P04", "data_id": 0,
+                                            "max_delta_counter": 4 } }
+        ]
+    })",
+                                         nullptr, false),
+                   zero_provided);
+    std::string provided_error;
+    NX_CHECK(!com::valid_service_manifest(zero_provided, provided_error));
+    NX_CHECK(provided_error.find("provided service") != std::string::npos);
+
+    // Diagnostics render commas and the required-service e2e block serializes.
+    com::ServiceManifest two;
+    com::from_json(nlohmann::json::parse(R"({
+        "provided_services": [
+            { "service_name": "a" },
+            { "service_name": "b" }
+        ],
+        "required_services": [
+            { "service_name": "c", "e2e": { "profile": "P04", "data_id": 1,
+                                            "max_delta_counter": 2 } },
+            { "service_name": "d" }
+        ]
+    })",
+                                         nullptr, false),
+                   two);
+    NX_CHECK(com::valid_service_manifest(two));
+    NX_CHECK(two.to_string().find("], required=[") != std::string::npos);
+    nlohmann::json two_json;
+    com::to_json(two_json, two);
+    NX_CHECK(two_json["required_services"][0].contains("e2e"));
 }
 
 struct E2eBlob64 {
