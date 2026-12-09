@@ -58,6 +58,10 @@ expect_exit 1 --config "$DIR/empty.json"
 expect_exit 1 --config "$DIR/no_off.json"
 expect_exit 1 --config "$DIR/good.json" --config-sha256 "$(printf '0%.0s' $(seq 1 64))"
 
+# The application name falls back to NEXIGEN_APP_NAME when no flag is given.
+NEXIGEN_APP_NAME=sm-env "$BIN" --config "$DIR/absent.json" >"$DIR/env.out" 2>&1
+[ $? -eq 1 ] || { echo "env app-name run must fail on the missing manifest" >&2; exit 1; }
+
 # A valid manifest enters Startup/Run and leaves through the graceful path.
 "$BIN" --config "$DIR/good.json" --audit-log "$DIR/audit.log" \
     --rt-core 0 --priority 85 --app-name sm-cli \

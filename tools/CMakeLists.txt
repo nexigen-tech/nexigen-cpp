@@ -198,6 +198,17 @@ if(NEXIGEN_ENABLE_COM)
     set_tests_properties(nexigen_sm_trigger PROPERTIES
         TIMEOUT 60 LABELS "tools" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
 
+    # Scripted EM mock for the pending-transition acknowledgement branches
+    # (change raise-aggregate-coverage, task 5.2).
+    add_executable(nexigen-sm-em-mock ${CMAKE_SOURCE_DIR}/tests/tools/sm_em_mock.cpp)
+    target_link_libraries(nexigen-sm-em-mock PRIVATE nexigen_com Threads::Threads)
+    add_test(NAME nexigen_sm_em_ack
+        COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/nexigen-sm/em_ack_test.sh
+                $<TARGET_FILE:nexigen-sm> $<TARGET_FILE:nexigen-sm-trigger-helper>
+                $<TARGET_FILE:nexigen-sm-em-mock>)
+    set_tests_properties(nexigen_sm_em_ack PROPERTIES
+        TIMEOUT 120 LABELS "tools" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+
     # CAN hardware tools — virtual backend in this change; the vendor hardware
     # adapter is supplied by the interface module.
     add_executable(nexigen-canrx nexigen-canrx/main.cpp)
