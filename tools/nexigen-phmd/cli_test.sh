@@ -56,9 +56,20 @@ expect_exit 1 --manifest "$DIR/bad-service.json"
 expect_exit 1 --manifest "$DIR/runtime.json" \
     --manifest-sha256 0000000000000000000000000000000000000000000000000000000000000000
 
+# The app name falls back to NEXIGEN_APP_NAME when no flag is given.
+NEXIGEN_APP_NAME=phmd-env "$BIN" --manifest "$DIR/absent.json" >"$DIR/env.out" 2>&1
+[ $? -eq 1 ] || { echo "env app-name run must fail on the missing manifest" >&2; exit 1; }
+
+# An enabled watchdog whose device cannot negotiate a timeout is fatal.
+printf 'device' >"$DIR/fake-watchdog"
+printf '{"processes":[{"name":"dummy","service_name":"Nexigen/Test/PhmdWatchdog","checkpoints":[1]}],"watchdog":{"enabled":true,"device":"%s/fake-watchdog","timeout_ms":1000}}' \
+    "$DIR" >"$DIR/watchdog.json"
+expect_exit 1 --manifest "$DIR/watchdog.json"
+
 # A live daemon accepts the optional placement and fault-log flags and stops
 # cleanly on SIGTERM.
-"$BIN" --manifest "$DIR/runtime.json" --core 0 --priority 85 \
+MASK="$(python3 -c 'import os; print(hex(1 << sorted(os.sched_getaffinity(0))[0]))')"
+"$BIN" --manifest "$DIR/runtime.json" --core "$MASK" --priority 85 --app-name phmd-cli \
     --fault-log "$DIR/fault.log" >"$DIR/live.out" 2>&1 &
 PID=$!
 for _ in $(seq 1 100); do

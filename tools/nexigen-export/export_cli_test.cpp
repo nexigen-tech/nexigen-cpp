@@ -642,6 +642,76 @@ void test_error_contract() {
     }
 }
 
+/// Corrupt artifacts and dataset selection errors (task 5.2).
+void test_corrupt_artifacts() {
+    {
+        const auto missing = run_exporter({"extract", g_session, "--dataset", "nope", "--format",
+                                           "jsonl", "--output", g_root + "/nope.jsonl"});
+        NX_CHECK_RUN("extract-missing", missing, missing.code == 1);
+        NX_CHECK(missing.err.find("dataset not found") != std::string::npos);
+    }
+    {
+        const auto telemetry = run_exporter({"extract", g_session, "--dataset", "1", "--format",
+                                             "elementary", "--output", g_root + "/t.h265"});
+        NX_CHECK_RUN("elementary-telemetry", telemetry, telemetry.code == 1);
+    }
+    // A corrupt video blob fails extraction and verification but not listing.
+    {
+        const std::string root = g_root + "/corrupt-video";
+        NX_CHECK(copy_tree(g_session, root));
+        std::filesystem::path vid{};
+        std::error_code error;
+        for (const auto& entry : std::filesystem::recursive_directory_iterator(root, error)) {
+            if (entry.path().extension() == ".nxvid") {
+                vid = entry.path();
+                break;
+            }
+        }
+        NX_CHECK(!vid.empty());
+        if (!vid.empty()) {
+            std::fstream file(vid, std::ios::in | std::ios::out | std::ios::binary);
+            NX_CHECK(file.good());
+            file.seekg(-1, std::ios::end);
+            char byte = 0;
+            file.read(&byte, 1);
+            byte = static_cast<char>(byte ^ 0x5A);
+            file.seekp(-1, std::ios::end);
+            file.write(&byte, 1);
+            file.close();
+
+            const std::string session = root + "/sess";
+            const auto extracted = run_exporter({"extract", session, "--dataset", "2", "--format",
+                                                 "elementary", "--output", g_root + "/bad.h265"});
+            NX_CHECK_RUN("corrupt-video-extract", extracted, extracted.code == 1);
+            const auto listed = run_exporter({"list", session});
+            NX_CHECK_RUN("corrupt-video-list", listed, listed.code == 1);
+            const auto verified = run_exporter({"verify", session});
+            NX_CHECK_RUN("corrupt-video-verify", verified, verified.code == 1);
+        }
+    }
+    // A truncated record segment prevents inventory building.
+    {
+        const std::string root = g_root + "/corrupt-rec";
+        NX_CHECK(copy_tree(g_session, root));
+        std::filesystem::path rec{};
+        std::error_code error;
+        for (const auto& entry : std::filesystem::recursive_directory_iterator(root, error)) {
+            if (entry.path().extension() == ".nxrec") {
+                rec = entry.path();
+                break;
+            }
+        }
+        NX_CHECK(!rec.empty());
+        if (!rec.empty()) {
+            std::ofstream file(rec, std::ios::binary | std::ios::trunc);
+            file.write("\0\0\0\0", 4);
+            file.close();
+            const auto listed = run_exporter({"list", root + "/sess"});
+            NX_CHECK_RUN("corrupt-rec-list", listed, listed.code == 1);
+        }
+    }
+}
+
 void test_list_and_inspect() {
     const auto list = run_exporter({"list", g_session});
     NX_CHECK_RUN("list", list, list.code == 0);
@@ -1458,6 +1528,7 @@ int main(int argc, char** argv) {
 
     test_help_and_usage();
     test_error_contract();
+    test_corrupt_artifacts();
     test_list_and_inspect();
     test_info();
     test_jsonl_and_ranges();

@@ -136,6 +136,15 @@ if(NEXIGEN_ENABLE_COM)
     add_test(NAME nexigen_phmd_cli
         COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/nexigen-phmd/cli_test.sh
                 $<TARGET_FILE:nexigen-phmd>)
+    add_executable(nexigen-phmd-checkpoint-helper
+        ${CMAKE_SOURCE_DIR}/tests/tools/phmd_checkpoint_helper.cpp)
+    target_link_libraries(nexigen-phmd-checkpoint-helper PRIVATE
+        nexigen_phm nexigen_com Threads::Threads)
+    add_test(NAME nexigen_phmd_checkpoints
+        COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/nexigen-phmd/checkpoint_test.sh
+                $<TARGET_FILE:nexigen-phmd> $<TARGET_FILE:nexigen-phmd-checkpoint-helper>)
+    set_tests_properties(nexigen_phmd_checkpoints PROPERTIES
+        TIMEOUT 120 LABELS "tools" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
     set_tests_properties(nexigen_phmd_cli PROPERTIES
         TIMEOUT 60 LABELS "tools" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
 
