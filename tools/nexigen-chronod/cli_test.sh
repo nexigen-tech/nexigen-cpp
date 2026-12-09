@@ -34,6 +34,29 @@ printf '{"segment_name":"bad","history_path":"relative","publish_interval_ms":0}
     >"$DIR/invalid.json"
 expect_exit 1 --settings "$DIR/invalid.json"
 
+# A regular file stands in for a PHC device: the clock opens and binds, and the
+# generation still publishes (the cross-timestamp read fails later).
+printf 'fake-phc' >"$DIR/fake-phc"
+printf '{"segment_name":"/nexigen-chronod-cli-phc-file","history_path":"%s/phcf.jsonl","domains":[{"name":"phc0","uuid":"x","access":"%s/fake-phc","mode":"phc_cross_timestamp"}]}' \
+    "$DIR" "$DIR" >"$DIR/phcfile.json"
+expect_exit 0 --once --settings "$DIR/phcfile.json"
+
+# A simulated register-pair domain binds its D1-D3 backend.
+printf '{"segment_name":"/nexigen-chronod-cli-sim","history_path":"%s/sim.jsonl","domains":[{"name":"sim0","uuid":"y","access":"","mode":"register_pair","simulate":true}]}' \
+    "$DIR" >"$DIR/sim.json"
+expect_exit 0 --once --settings "$DIR/sim.json"
+
+# A manual-pair domain has no vendor backend here and is reported, not fatal.
+printf '{"segment_name":"/nexigen-chronod-cli-manual","history_path":"%s/manual.jsonl","domains":[{"name":"man0","uuid":"z","access":"","mode":"manual_pair"}]}' \
+    "$DIR" >"$DIR/manual.json"
+expect_exit 0 --once --settings "$DIR/manual.json"
+
+# An unwritable history path and an uncreatable recording session are reported
+# while the generation still publishes.
+printf '{"segment_name":"/nexigen-chronod-cli-io","history_path":"/proc/nexigen-history.jsonl","record_session_path":"/proc/nexigen-chronod-session"}' \
+    >"$DIR/io.json"
+expect_exit 0 --once --settings "$DIR/io.json"
+
 # A required main-thread specification that cannot be applied is fatal.
 printf '{"segment_name":"/nexigen-chronod-cli-thread","history_path":"%s/thread.jsonl","main_thread":{"cpus":[999],"mode":"required"}}' \
     "$DIR" >"$DIR/thread.json"

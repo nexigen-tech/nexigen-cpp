@@ -364,6 +364,16 @@ if(NEXIGEN_ENABLE_COM)
     set_tests_properties(nexigen_metricsd_smoke PROPERTIES
         TIMEOUT 60 LABELS "tools" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
 
+    add_executable(nexigen-metricsd-frames-producer
+        ${CMAKE_SOURCE_DIR}/tests/tools/metricsd_frames_producer.cpp)
+    target_link_libraries(nexigen-metricsd-frames-producer PRIVATE
+        nexigen_metrics_com nexigen_com Threads::Threads)
+    add_test(NAME nexigen_metricsd_frames
+        COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/nexigen-metricsd/frames_test.sh
+                $<TARGET_FILE:nexigen-metricsd> $<TARGET_FILE:nexigen-metricsd-frames-producer>)
+    set_tests_properties(nexigen_metricsd_frames PROPERTIES
+        TIMEOUT 120 LABELS "tools" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+
     add_test(NAME nexigen_metricsd_cli
         COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/nexigen-metricsd/cli_test.sh
                 $<TARGET_FILE:nexigen-metricsd>)
