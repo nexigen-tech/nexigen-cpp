@@ -42,7 +42,8 @@ expect_exit 1 --once --settings "$DIR/thread.json"
 # A missing PHC device is reported and the generation still publishes degraded.
 printf '{"segment_name":"/nexigen-chronod-cli-phc","history_path":"%s/phc.jsonl","domains":[{"name":"phc0","uuid":"x","access":"/dev/nexigen-nonexistent","mode":"phc"}]}' \
     "$DIR" >"$DIR/phc.json"
-expect_exit 0 --once --settings "$DIR/phc.json"
+expect_exit 0 --once --settings "$DIR/phc.json" \
+    --segment /nexigen-chronod-cli-override --history "$DIR/override.jsonl"
 
 if [ -n "$PROBE" ]; then
     timeout 10 "$PROBE" >"$DIR/out" 2>&1

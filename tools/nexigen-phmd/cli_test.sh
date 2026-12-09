@@ -56,4 +56,18 @@ expect_exit 1 --manifest "$DIR/bad-service.json"
 expect_exit 1 --manifest "$DIR/runtime.json" \
     --manifest-sha256 0000000000000000000000000000000000000000000000000000000000000000
 
+# A live daemon accepts the optional placement and fault-log flags and stops
+# cleanly on SIGTERM.
+"$BIN" --manifest "$DIR/runtime.json" --core 0 --priority 85 \
+    --fault-log "$DIR/fault.log" >"$DIR/live.out" 2>&1 &
+PID=$!
+for _ in $(seq 1 100); do
+    grep -q "ready" "$DIR/live.out" && break
+    sleep 0.1
+done
+kill -TERM "$PID" 2>/dev/null || true
+wait "$PID" 2>/dev/null
+LIVE_STATUS=$?
+[ "$LIVE_STATUS" -eq 0 ] || { echo "phmd live run exited $LIVE_STATUS" >&2; cat "$DIR/live.out" >&2; exit 1; }
+
 echo "phmd cli checks passed"

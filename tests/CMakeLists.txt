@@ -329,6 +329,16 @@ if(NEXIGEN_ENABLE_COM)
     add_test(NAME nexigen_app_runtime_com_tests COMMAND nexigen_app_runtime_com_tests)
     set_tests_properties(nexigen_app_runtime_com_tests PROPERTIES TIMEOUT 600)
 
+    # Shared CAN tool producer/subscription helpers (task 5.2).
+    if(TARGET nexigen_hw_can_com)
+        add_executable(nexigen_can_tool_common_tests tools/can_tool_common_test.cpp)
+        target_link_libraries(nexigen_can_tool_common_tests PRIVATE
+            nexigen_app nexigen_hw_can_com nexigen_com nexigen_logging nexigen_metrics
+            nexigen_tracing Threads::Threads)
+        add_test(NAME nexigen_can_tool_common_tests COMMAND nexigen_can_tool_common_tests)
+        set_tests_properties(nexigen_can_tool_common_tests PROPERTIES TIMEOUT 120)
+    endif()
+
     if(NEXIGEN_BUILD_TOOLS)
         add_executable(nexigen_can_test_sender hw/can/can_test_sender.cpp)
         target_link_libraries(nexigen_can_test_sender PRIVATE nexigen_hw_can_com)

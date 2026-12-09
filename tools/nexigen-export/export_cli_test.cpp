@@ -599,6 +599,49 @@ void test_help_and_usage() {
     NX_CHECK(late_help.out.find("usage:") != std::string::npos);
 }
 
+/// Output-format contracts and value-option edge cases (change
+/// raise-aggregate-coverage, task 5.2).
+void test_error_contract() {
+    // A malformed --end and a value option without its value are usage errors.
+    {
+        const auto bad_end = run_exporter({"extract", g_session, "--dataset", "1", "--end", "x"});
+        NX_CHECK_RUN("bad-end", bad_end, bad_end.code == 2);
+        const auto missing = run_exporter({"extract", g_session, "--dataset"});
+        NX_CHECK_RUN("missing-value", missing, missing.code == 2);
+        NX_CHECK(missing.err.find("missing value") != std::string::npos);
+    }
+    // Output formats that stream to a file require an explicit --output.
+    {
+        const auto perfetto =
+            run_exporter({"extract", g_session, "--dataset", "2", "--format", "perfetto"});
+        NX_CHECK_RUN("perfetto-no-output", perfetto, perfetto.code == 2);
+        const auto elementary =
+            run_exporter({"extract", g_session, "--dataset", "2", "--format", "elementary"});
+        NX_CHECK_RUN("elementary-no-output", elementary, elementary.code == 2);
+    }
+    // An unwritable output path fails after parsing.
+    {
+        const auto unwritable = run_exporter({"extract", g_session, "--dataset", "1", "--format",
+                                              "jsonl", "--output", "/proc/nexigen-export-out"});
+        NX_CHECK_RUN("unwritable", unwritable, unwritable.code == 1);
+    }
+    if (g_mcap_enabled) {
+        const auto mcap =
+            run_exporter({"extract", g_session, "--dataset", "1", "--format", "mcap"});
+        NX_CHECK_RUN("mcap-no-output", mcap, mcap.code == 1);
+        const auto mcap_unwritable =
+            run_exporter({"extract", g_session, "--dataset", "1", "--format", "mcap", "--output",
+                          "/proc/nexigen-export.mcap"});
+        NX_CHECK_RUN("mcap-unwritable", mcap_unwritable, mcap_unwritable.code == 1);
+    }
+    // Unknown formats fall through to the usage contract.
+    {
+        const auto bad_format = run_exporter({"extract", g_session, "--dataset", "1", "--format",
+                                              "bogus", "--output", g_root + "/bogus.out"});
+        NX_CHECK_RUN("bad-format", bad_format, bad_format.code == 3);
+    }
+}
+
 void test_list_and_inspect() {
     const auto list = run_exporter({"list", g_session});
     NX_CHECK_RUN("list", list, list.code == 0);
@@ -1414,6 +1457,7 @@ int main(int argc, char** argv) {
     }
 
     test_help_and_usage();
+    test_error_contract();
     test_list_and_inspect();
     test_info();
     test_jsonl_and_ranges();

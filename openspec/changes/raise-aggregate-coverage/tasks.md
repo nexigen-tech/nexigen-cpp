@@ -26,6 +26,8 @@
 
 - [x] 5.1 Add tests for the last uncovered branches in `metrics`, `recorder`, `chrono`, `tracing`, `phm`, `logging`, and `hub`. Verify each module rises to its target (96–98 %).
 
+- [ ] 5.2 Add tests for the remaining `tools`, `app`, `com` and `sm` paths: raise `tools` to ≥ 94 % and `app`/`com`/`sm` to ≥ 97 %, then re-run coverage and confirm the aggregate reaches 95 % with the tail modules already above 96 %.
+
 ## 6. Verify aggregate and raise the floor
 
 - [ ] 6.1 Re-run the COM coverage target and confirm the aggregate `TOTAL` is at or above 95 % with the hardware tail inside the 5 % budget. Verify the report.

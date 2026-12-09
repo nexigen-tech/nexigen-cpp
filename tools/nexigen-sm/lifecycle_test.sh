@@ -60,6 +60,7 @@ expect_exit 1 --config "$DIR/good.json" --config-sha256 "$(printf '0%.0s' $(seq 
 
 # A valid manifest enters Startup/Run and leaves through the graceful path.
 "$BIN" --config "$DIR/good.json" --audit-log "$DIR/audit.log" \
+    --rt-core 0 --priority 85 --app-name sm-cli \
     >"$DIR/live.out" 2>&1 &
 PID=$!
 for _ in $(seq 1 100); do
