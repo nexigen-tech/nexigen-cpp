@@ -489,6 +489,56 @@ void test_typed_accessors() {
     metrics::MetricRecord state_record{};
     state_record.kind = metrics::MetricKind::State;
     NX_CHECK(accessor_aborts([&state_record] { static_cast<void>(state_record.scalar_value()); }));
+
+    // The const overloads reject the same mismatches.
+    const metrics::MetricRecord const_counter = counter_record;
+    NX_CHECK(
+        accessor_aborts([&const_counter] { static_cast<void>(const_counter.statistics_value()); }));
+    NX_CHECK(
+        accessor_aborts([&const_counter] { static_cast<void>(const_counter.histogram_value()); }));
+    NX_CHECK(accessor_aborts([&const_counter] { static_cast<void>(const_counter.state_value()); }));
+    const metrics::MetricRecord const_statistics = statistics_record;
+    NX_CHECK(accessor_aborts(
+        [&const_statistics] { static_cast<void>(const_statistics.scalar_value()); }));
+    NX_CHECK(accessor_aborts(
+        [&const_statistics] { static_cast<void>(const_statistics.histogram_value()); }));
+    NX_CHECK(accessor_aborts(
+        [&const_statistics] { static_cast<void>(const_statistics.state_value()); }));
+    const metrics::MetricRecord const_histogram = histogram_record;
+    NX_CHECK(
+        accessor_aborts([&const_histogram] { static_cast<void>(const_histogram.scalar_value()); }));
+    NX_CHECK(accessor_aborts(
+        [&const_histogram] { static_cast<void>(const_histogram.statistics_value()); }));
+    NX_CHECK(
+        accessor_aborts([&const_histogram] { static_cast<void>(const_histogram.state_value()); }));
+    const metrics::MetricRecord const_state = state_record;
+    NX_CHECK(accessor_aborts([&const_state] { static_cast<void>(const_state.scalar_value()); }));
+    NX_CHECK(
+        accessor_aborts([&const_state] { static_cast<void>(const_state.statistics_value()); }));
+    NX_CHECK(accessor_aborts([&const_state] { static_cast<void>(const_state.histogram_value()); }));
+
+    // value() selects the active arm for every kind, including both gauge
+    // representations and both histogram kinds.
+    metrics::MetricRecord uniform{};
+    uniform.kind = metrics::MetricKind::Counter;
+    uniform.scalar.counter = 3;
+    NX_CHECK(std::holds_alternative<std::uint64_t>(uniform.value())); // NX_ALLOW_VALUE
+    uniform.kind = metrics::MetricKind::Gauge;
+    uniform.scalar.is_double = false;
+    uniform.scalar.gauge_int = -3;
+    NX_CHECK(std::holds_alternative<std::int64_t>(uniform.value())); // NX_ALLOW_VALUE
+    uniform.scalar.is_double = true;
+    uniform.scalar.gauge_double = 2.5;
+    NX_CHECK(std::holds_alternative<double>(uniform.value())); // NX_ALLOW_VALUE
+    uniform.kind = metrics::MetricKind::DescriptiveStatistics;
+    NX_CHECK(
+        std::holds_alternative<metrics::StatisticsSnapshot>(uniform.value())); // NX_ALLOW_VALUE
+    uniform.kind = metrics::MetricKind::State;
+    NX_CHECK(std::holds_alternative<metrics::StateValue>(uniform.value())); // NX_ALLOW_VALUE
+    uniform.kind = metrics::MetricKind::ExplicitHistogram;
+    NX_CHECK(std::holds_alternative<metrics::HistogramSnapshot>(uniform.value())); // NX_ALLOW_VALUE
+    uniform.kind = metrics::MetricKind::ExponentialHistogram;
+    NX_CHECK(std::holds_alternative<metrics::HistogramSnapshot>(uniform.value())); // NX_ALLOW_VALUE
 }
 
 void test_metric_value() {
@@ -751,6 +801,94 @@ void test_snapshot_serialization_full() {
         NX_CHECK(!metrics::to_string(batch).empty());
         NX_CHECK(metrics::to_string(record) == record.to_string());
         NX_CHECK(metrics::to_string(identity) == identity.to_string());
+    }
+
+    // Reader guards: non-object roots, malformed bucket arrays and clamped
+    // capacities leave the target's scalars untouched.
+    {
+        metrics::StatisticsSnapshot stats{};
+        stats.count = 9;
+        metrics::from_json(nlohmann::json(3), stats);
+        NX_CHECK(stats.count == 9U);
+
+        metrics::HistogramSnapshot hist{};
+        hist.count = 9;
+        hist.bucket_count = 2;
+        metrics::from_json(nlohmann::json(3), hist);
+        NX_CHECK(hist.count == 9U);
+        metrics::from_json(nlohmann::json{{"bucket_count", 2U},
+                                          {"buckets_lower", {1.0, "x", 2.0}},
+                                          {"buckets_count", {1U, "x"}}},
+                           hist);
+        NX_CHECK(hist.bucket_count == 2U);
+        metrics::from_json(nlohmann::json{{"bucket_count", 1'000'000U},
+                                          {"buckets_lower", nlohmann::json::array()},
+                                          {"buckets_count", nlohmann::json::array()}},
+                           hist);
+        NX_CHECK(hist.bucket_count <= 4096U);
+
+        metrics::StateValue state{};
+        metrics::from_json(nlohmann::json(3), state);
+        metrics::from_json(nlohmann::json{{"value", 5}}, state);
+        metrics::ScalarValue scalar{};
+        metrics::from_json(nlohmann::json(3), scalar);
+
+        metrics::MetricValue value{std::uint64_t{1}};
+        metrics::from_json(nlohmann::json(3), value);
+        NX_CHECK(std::holds_alternative<std::uint64_t>(value));
+
+        metrics::MetricBatchSnapshot null_batch{};
+        metrics::from_json(nlohmann::json{{"records", nlohmann::json::array()}}, null_batch);
+        metrics::MetricRecord one[1]{};
+        metrics::MetricBatchSnapshot batch{};
+        batch.records = one;
+        batch.record_capacity = 1;
+        batch.record_count = 2;
+        metrics::from_json(nlohmann::json{{"records", nlohmann::json::array(
+                                                          {nlohmann::json{{"kind", "Counter"}},
+                                                           nlohmann::json{{"kind", "Counter"}}})}},
+                           batch);
+        NX_CHECK(batch.record_count <= 1U);
+        metrics::from_json(nlohmann::json(3), batch);
+    }
+
+    // MetricValue parse guards: a missing value or a non-object payload leaves
+    // the variant untouched.
+    {
+        metrics::MetricValue keep{std::uint64_t{1}};
+        metrics::from_json(nlohmann::json{{"type", "counter"}}, keep);
+        NX_CHECK(std::holds_alternative<std::uint64_t>(keep));
+        for (const char* tag : {"statistics", "histogram", "state"}) {
+            metrics::from_json(nlohmann::json{{"type", tag}, {"value", 5}}, keep);
+            NX_CHECK(std::holds_alternative<std::uint64_t>(keep));
+        }
+        metrics::from_json(nlohmann::json{{"type", "gauge_double"}, {"value", 2.5}}, keep);
+        NX_CHECK(std::holds_alternative<double>(keep));
+    }
+
+    // Record payload guards: non-object sub-documents are ignored.
+    {
+        metrics::MetricRecord payload{};
+        payload.kind = metrics::MetricKind::DescriptiveStatistics;
+        metrics::from_json(nlohmann::json{{"kind", "DescriptiveStatistics"}, {"statistics", 5}},
+                           payload);
+        payload.kind = metrics::MetricKind::State;
+        metrics::from_json(nlohmann::json{{"kind", "State"}, {"state", 5}}, payload);
+        payload.kind = metrics::MetricKind::ExplicitHistogram;
+        metrics::from_json(nlohmann::json{{"kind", "ExplicitHistogram"}, {"histogram", 5}},
+                           payload);
+    }
+
+    // A null record buffer serializes as an empty records array, and the free
+    // StateValue to_string mirrors the member.
+    {
+        metrics::MetricBatchSnapshot null_batch{};
+        null_batch.record_count = 1;
+        nlohmann::json batch_json;
+        metrics::to_json(batch_json, null_batch);
+        NX_CHECK(batch_json["records"].empty());
+        metrics::StateValue state_value{};
+        NX_CHECK(!metrics::to_string(state_value).empty());
     }
 
     test_typed_accessors();

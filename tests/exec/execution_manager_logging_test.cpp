@@ -1,6 +1,7 @@
 // nexigen::exec logging tests — facade, settings, fallback, and affinity.
 #include <chrono>
 #include <array>
+#include <span>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -526,6 +527,115 @@ void test_thread_spec_report_diagnostics() {
 #endif
 }
 
+/// Initialization failure paths: invalid background pool, an unwritable primary
+/// directory, a totally unavailable fallback, and a missing current directory.
+void test_initialization_failures() {
+    exec::shutdown_execution_manager_logging();
+    const logging::Settings settings{};
+
+    // An offline pool disables placement but must not fail logging.
+    {
+        const std::string directory = unique_dir("offline_pool");
+        const std::array<std::uint32_t, 1> offline_cpus{1000U};
+        const core::CpuSet offline = *core::CpuSet::from_cpus(offline_cpus);
+        NX_CHECK(
+            exec::init_execution_manager_logging(directory, settings, core::LogLevel::Info, offline)
+                .has_value());
+        NX_CHECK(!exec::execution_manager_logging_path().empty());
+        exec::shutdown_execution_manager_logging();
+        remove_tree(directory);
+    }
+
+    // A primary directory we cannot write to falls back to the working tree.
+    {
+        const std::string directory = unique_dir("unwritable_primary");
+        std::error_code error;
+        std::filesystem::create_directories(directory, error);
+        std::filesystem::permissions(
+            directory, std::filesystem::perms::owner_read | std::filesystem::perms::owner_exec,
+            std::filesystem::perm_options::replace, error);
+        char previous[4096]{};
+        NX_CHECK(::getcwd(previous, sizeof(previous)) != nullptr);
+        const std::string work = unique_dir("unwritable_cwd");
+        std::filesystem::create_directories(work, error);
+        NX_CHECK(::chdir(work.c_str()) == 0);
+        NX_CHECK(exec::init_execution_manager_logging(directory, settings, core::LogLevel::Info)
+                     .has_value());
+        NX_CHECK(exec::execution_manager_logging_path() ==
+                 work + "/.nexigen-exec/execution_manager.jsonl");
+        exec::shutdown_execution_manager_logging();
+        NX_CHECK(::chdir(previous) == 0);
+        remove_tree(work);
+        std::filesystem::permissions(directory, std::filesystem::perms::owner_all,
+                                     std::filesystem::perm_options::replace, error);
+        remove_tree(directory);
+    }
+
+    // Both the primary directory and the working-tree fallback unavailable:
+    // logging degrades to stderr instead of failing the caller.
+    {
+        const std::string directory = unique_dir("read_only_cwd");
+        std::error_code error;
+        std::filesystem::create_directories(directory, error);
+        std::filesystem::permissions(
+            directory, std::filesystem::perms::owner_read | std::filesystem::perms::owner_exec,
+            std::filesystem::perm_options::replace, error);
+        char previous[4096]{};
+        NX_CHECK(::getcwd(previous, sizeof(previous)) != nullptr);
+        NX_CHECK(::chdir(directory.c_str()) == 0);
+        const auto status = exec::init_execution_manager_logging("/proc/nexigen_exec_log_denied",
+                                                                 settings, core::LogLevel::Info);
+        NX_CHECK(!status.has_value());
+        NX_CHECK(exec::execution_manager_logging_path().empty());
+        exec::shutdown_execution_manager_logging();
+        NX_CHECK(::chdir(previous) == 0);
+        std::filesystem::permissions(directory, std::filesystem::perms::owner_all,
+                                     std::filesystem::perm_options::replace, error);
+        remove_tree(directory);
+    }
+
+    // getcwd() fails when the current directory has been removed; the fallback
+    // directory is then the fixed /tmp location.
+    {
+        const std::string directory = unique_dir("vanished_cwd");
+        std::error_code error;
+        std::filesystem::create_directories(directory, error);
+        char previous[4096]{};
+        NX_CHECK(::getcwd(previous, sizeof(previous)) != nullptr);
+        NX_CHECK(::chdir(directory.c_str()) == 0);
+        NX_CHECK(::rmdir(directory.c_str()) == 0);
+        NX_CHECK(exec::init_execution_manager_logging("/proc/nexigen_exec_log_denied", settings,
+                                                      core::LogLevel::Info)
+                     .has_value());
+        NX_CHECK(exec::execution_manager_logging_path() ==
+                 "/tmp/.nexigen-exec/execution_manager.jsonl");
+        exec::shutdown_execution_manager_logging();
+        NX_CHECK(::chdir(previous) == 0);
+        remove_tree("/tmp/.nexigen-exec");
+    }
+}
+
+/// Thread-spec and affinity edge inputs: empty affinity, and a Required mode
+/// naming an offline CPU.
+void test_thread_spec_edges() {
+    NX_CHECK(exec::apply_execution_manager_affinity(std::span<const std::uint32_t>{}).has_value());
+
+    const std::array<std::uint32_t, 1> offline_cpus{1000U};
+    const core::CpuSet offline = *core::CpuSet::from_cpus(offline_cpus);
+    core::ThreadSpec required{};
+    required.set_cpus(offline);
+    required.set_apply_mode(core::ThreadApplyMode::Required);
+    core::ThreadApplyReport report{};
+    NX_CHECK(!exec::apply_execution_manager_thread_spec(required, report, "edge").has_value());
+
+    core::ThreadSpec best_effort{};
+    best_effort.set_cpus(offline);
+    best_effort.set_apply_mode(core::ThreadApplyMode::BestEffort);
+    core::ThreadApplyReport best_effort_report{};
+    NX_CHECK(exec::apply_execution_manager_thread_spec(best_effort, best_effort_report, "edge")
+                 .has_value());
+}
+
 } // namespace
 
 int main() {
@@ -541,6 +651,8 @@ int main() {
     run_suite("state_write_warning", test_state_write_warning);
     run_suite("inactive_invalid_config", test_inactive_and_invalid_config);
     run_suite("thread_spec_report", test_thread_spec_report_diagnostics);
+    run_suite("initialization_failures", test_initialization_failures);
+    run_suite("thread_spec_edges", test_thread_spec_edges);
 
     std::printf("total: %d checks, %d failed\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;

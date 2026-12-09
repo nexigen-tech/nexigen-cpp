@@ -5,6 +5,7 @@
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
+#include <fstream>
 #include <cstdlib>
 #include <format>
 #include <initializer_list>
@@ -94,10 +95,18 @@ void* operator new[](std::size_t size, const std::nothrow_t&) noexcept {
     return std::malloc(size == 0U ? 1U : size);
 }
 
-void operator delete(void* memory) noexcept { std::free(memory); }
-void operator delete[](void* memory) noexcept { std::free(memory); }
-void operator delete(void* memory, std::size_t) noexcept { std::free(memory); }
-void operator delete[](void* memory, std::size_t) noexcept { std::free(memory); }
+void operator delete(void* memory) noexcept {
+    std::free(memory);
+}
+void operator delete[](void* memory) noexcept {
+    std::free(memory);
+}
+void operator delete(void* memory, std::size_t) noexcept {
+    std::free(memory);
+}
+void operator delete[](void* memory, std::size_t) noexcept {
+    std::free(memory);
+}
 
 namespace {
 
@@ -326,6 +335,183 @@ void test_eds_parser() {
     }
 }
 
+void test_eds_parser_edges() {
+    // Size and line limits.
+    {
+        co::EdsLimits limits{};
+        limits.max_file_bytes = 4U;
+        const auto result = co::EdsParser::parse("[2000]\n", "big.eds", limits);
+        CO_CHECK(!result.ok());
+        CO_CHECK(!result.diagnostics.empty());
+    }
+    {
+        co::EdsLimits limits{};
+        limits.max_line_bytes = 8U;
+        const auto result =
+            co::EdsParser::parse("[2000]\nParameterName=Long\n", "long.eds", limits);
+        CO_CHECK(result.ok());
+        CO_CHECK(!result.diagnostics.empty());
+    }
+
+    // Invalid numeric fields and a section with every field malformed.
+    {
+        const auto parsed = co::EdsParser::parse(
+            "[2000]\nObjectType=z\nDataType=0x10000\nPDOMapping=z\nSubNumber=300\n"
+            "CompactSubObj=300\nDefaultValue=z\n",
+            "bad-fields.eds");
+        CO_CHECK(parsed.ok());
+        CO_CHECK(parsed.diagnostics.size() >= 4U);
+    }
+
+    // Section spellings: subindex, case-insensitive separator, too-short and
+    // out-of-range indices, and invalid subindex text.
+    {
+        const auto parsed = co::EdsParser::parse(
+            "[2000sub1]\nParameterName=Sub\n\n[2001SUB2]\nParameterName=Upper\n\n"
+            "[20]\nParameterName=Short\n\n[2002subxyz]\nParameterName=BadSub\n\n"
+            "[10000]\nParameterName=TooBig\n",
+            "sections.eds");
+        CO_CHECK(parsed.ok());
+        if (parsed.ok()) {
+            CO_CHECK(parsed.dictionary->find(0x2000U, 1U) != nullptr);
+            CO_CHECK(parsed.dictionary->find(0x2001U, 2U) != nullptr);
+            CO_CHECK(parsed.dictionary->find(0x2002U, 0U) == nullptr);
+        }
+    }
+}
+
+void test_eds_parser_values() {
+    // $NODEID numeric forms.
+    {
+        const auto plus = co::EdsParser::parse("[1018]\nCOB-ID=$NODEID+0x80\n", "node-plus.eds");
+        CO_CHECK(plus.ok());
+        if (plus.ok()) {
+            const auto* object = plus.dictionary->find(0x1018U, 0U);
+            CO_CHECK(object != nullptr && object->has_cob_id);
+            if (object != nullptr) {
+                CO_CHECK(object->cob_id.node_relative);
+                CO_CHECK(object->cob_id.resolve(5U) == 0x85U);
+            }
+        }
+        const auto bare = co::EdsParser::parse("[1018]\nCOB-ID=$NODEID\n", "node.eds");
+        CO_CHECK(bare.ok());
+        if (bare.ok()) {
+            const auto* object = bare.dictionary->find(0x1018U, 0U);
+            CO_CHECK(object != nullptr && object->has_cob_id && object->cob_id.node_relative);
+        }
+        const auto bad = co::EdsParser::parse("[1018]\nCOB-ID=$NODEID-x\n", "node-bad.eds");
+        CO_CHECK(bad.ok());
+        if (bad.ok()) {
+            const auto* object = bad.dictionary->find(0x1018U, 0U);
+            CO_CHECK(object != nullptr && !object->has_cob_id);
+        }
+    }
+
+    // Special sections are ignored; compact subobjects expand and honour the
+    // object budget.
+    {
+        const auto parsed =
+            co::EdsParser::parse("[DeviceInfo]\nVendorName=Acme\n[2000]\nParameterName=Compact\n"
+                                 "CompactSubObj=3\n",
+                                 "compact.eds");
+        CO_CHECK(parsed.ok());
+        if (parsed.ok()) {
+            CO_CHECK(parsed.dictionary->object_count() >= 3U);
+            CO_CHECK(parsed.dictionary->find(0x2000U, 1U) != nullptr);
+            CO_CHECK(parsed.dictionary->find(0x2000U, 2U) != nullptr);
+        }
+        co::EdsLimits limits{};
+        limits.max_objects = 2U;
+        const auto limited =
+            co::EdsParser::parse("[2000]\nCompactSubObj=10\n", "limited.eds", limits);
+        CO_CHECK(!limited.ok());
+    }
+}
+
+void test_eds_parser_load_errors() {
+    // File loading errors and diagnostic rendering.
+    {
+        co::EdsLimits limits{};
+        const auto missing = co::EdsParser::load("/tmp/opencode/definitely-absent.eds", limits);
+        CO_CHECK(!missing.ok());
+        CO_CHECK(!missing.diagnostics.empty());
+        const co::EdsDiagnostic zero{0U, "message"};
+        const co::EdsDiagnostic seven{7U, "message"};
+        CO_CHECK(zero.to_string() == "message");
+        CO_CHECK(seven.to_string() == "line 7: message");
+        CO_CHECK(!co::to_string(limits).empty());
+
+        // A file larger than the configured budget is rejected before parsing.
+        const std::string large = "/tmp/opencode/eds-large-" +
+                                  std::to_string(static_cast<long long>(::getpid())) + ".eds";
+        {
+            std::ofstream output(large, std::ios::binary);
+            output << "[2000]\nParameterName=LongEnough\n";
+        }
+        co::EdsLimits small{};
+        small.max_file_bytes = 8U;
+        const auto oversized = co::EdsParser::load(large, small);
+        CO_CHECK(!oversized.ok());
+        CO_CHECK(!oversized.diagnostics.empty());
+        std::error_code remove_error;
+        static_cast<void>(std::filesystem::remove(large, remove_error));
+    }
+}
+
+void test_eds_parser_misc() {
+    // $NODEID with no offset digits or an invalid hex offset leaves the
+    // numeric field unset; a bare $NODEID is a valid node-relative value.
+    {
+        const auto parsed =
+            co::EdsParser::parse("[1018]\nCOB-ID=$NODEID+\n[1019]\nCOB-ID=$NODEID+0xZZ\n"
+                                 "[101A]\nDefaultValue=$NODEID\n",
+                                 "node-forms.eds");
+        CO_CHECK(parsed.ok());
+        if (parsed.ok()) {
+            const auto* first = parsed.dictionary->find(0x1018U, 0U);
+            const auto* second = parsed.dictionary->find(0x1019U, 0U);
+            const auto* third = parsed.dictionary->find(0x101AU, 0U);
+            CO_CHECK(first != nullptr && !first->has_cob_id);
+            CO_CHECK(second != nullptr && !second->has_cob_id);
+            CO_CHECK(third != nullptr && third->has_default && third->default_value.node_relative);
+        }
+    }
+
+    // PDO defaults skip disabled and out-of-range COB-IDs.
+    {
+        const auto dictionary = co::EdsParser::parse(
+            "[1800sub1]\nCOB-ID=0x80000202\n[1801sub1]\nCOB-ID=$NODEID+0x800\n",
+            "pdo-defaults.eds");
+        CO_CHECK(dictionary.ok());
+        if (dictionary.ok()) {
+            co::PdoConfigTracker tracker{};
+            tracker.init(*dictionary.dictionary, 2U);
+            CO_CHECK(tracker.current().tpdo_cob[0] == 0U);
+            CO_CHECK(tracker.current().tpdo_cob[1] == 0x282U);
+        }
+    }
+
+    // Empty numeric fields, unknown object types/keys and malformed sections
+    // stay diagnostics instead of aborting the parse.
+    {
+        const auto parsed = co::EdsParser::parse(
+            "[2000]\nObjectType=\n[2001]\nObjectType=5\n[2002]\nUnknownKey=value\n"
+            "[2000sub]\nParameterName=EmptySub\n[abc]\nParameterName=NoIndex\n"
+            "[2003]\nParameterName=Trim\t\n",
+            "edges.eds");
+        CO_CHECK(parsed.ok());
+        if (parsed.ok()) {
+            const auto* unknown_type = parsed.dictionary->find(0x2001U, 0U);
+            CO_CHECK(unknown_type != nullptr && unknown_type->type == co::EdsObjectType::Unknown);
+            const auto* trimmed = parsed.dictionary->find(0x2003U, 0U);
+            CO_CHECK(trimmed != nullptr && trimmed->name == "Trim");
+        }
+        co::EdsLimits limits{};
+        const auto directory = co::EdsParser::load("/tmp/opencode", limits);
+        CO_CHECK(!directory.ok());
+    }
+}
+
 void test_pdo_unpack() {
     auto dictionary = make_dictionary();
     CO_CHECK(dictionary != nullptr);
@@ -454,6 +640,116 @@ void test_sdo_assembler() {
     CO_CHECK(event.kind == co::SdoEventKind::TooLarge);
 }
 
+void test_sdo_assembler_edges() {
+    co::SdoAssembler assembler{};
+    co::SdoEvent event{};
+
+    // Short frames, non-SDO IDs and segment frames without an active assembly.
+    CO_CHECK(!assembler.feed(make_message(0x582U, {0x40U, 0U, 0U}), true, 0U, event));
+    CO_CHECK(!assembler.feed(make_message(0x582U, {0x00U, 'x', 'y', 'z'}), true, 0U, event));
+    CO_CHECK(!assembler.feed(make_message(0x582U, {0x00U, 'x', 'y', 'z'}), false, 0U, event));
+    CO_CHECK(assembler.active_assemblies() == 0U);
+
+    // A download response without a pending write is still a valid event.
+    CO_CHECK(assembler.feed(make_message(0x582U, {0x60U, 0U, 0x20U, 0U}), true, 0U, event));
+    CO_CHECK(event.kind == co::SdoEventKind::DownloadResponse);
+    CO_CHECK(!assembler.take_completed().has_value());
+
+    // Unknown response/request command forms are accepted but classify as None.
+    CO_CHECK(assembler.feed(make_message(0x582U, {0x20U, 0U, 0x20U, 0U}), true, 0U, event));
+    CO_CHECK(event.kind == co::SdoEventKind::None);
+    CO_CHECK(!assembler.feed(make_message(0x602U, {0x60U, 0U, 0x20U, 0U}), false, 0U, event));
+
+    // Segmented upload with no declared size: appending past the transfer
+    // budget fails with TooLarge and clears the assembly.
+    CO_CHECK(assembler.feed(make_message(0x582U, {0x41U, 0U, 0x10U, 0U, 0U, 0U, 0U, 0U}), true, 0U,
+                            event));
+    CO_CHECK(event.kind == co::SdoEventKind::UploadResponse && event.segmented);
+    bool overflowed = false;
+    for (std::size_t index = 0U; index < 700U && !overflowed; ++index) {
+        if (!assembler.feed(make_message(0x582U, {0x02U, 1U, 2U, 3U, 4U, 5U, 6U, 7U}), true, index,
+                            event)) {
+            break;
+        }
+        overflowed = event.kind == co::SdoEventKind::TooLarge;
+    }
+    CO_CHECK(overflowed);
+    CO_CHECK(assembler.active_assemblies() == 0U);
+
+    // A stalled assembly expires and later segments are ignored.
+    CO_CHECK(assembler.feed(make_message(0x582U, {0x41U, 0U, 0x10U, 0U, 0U, 0U, 0U, 0U}), true, 0U,
+                            event));
+    CO_CHECK(assembler.active_assemblies() == 1U);
+    assembler.expire(co::SdoAssembler::timeout_ns + 1U);
+    CO_CHECK(assembler.active_assemblies() == 0U);
+    CO_CHECK(!assembler.feed(make_message(0x582U, {0x00U, 1U, 2U, 3U}), true, 0U, event));
+
+    // A valid segmented upload completes after the expected byte count.
+    assembler.reset();
+    CO_CHECK(assembler.feed(make_message(0x582U, {0x41U, 0U, 0x10U, 0U, 0x0AU, 0U, 0U, 0U}), true,
+                            0U, event));
+    CO_CHECK(event.kind == co::SdoEventKind::UploadResponse && event.segmented);
+    CO_CHECK(
+        assembler.feed(make_message(0x582U, {0x02U, 1U, 2U, 3U, 4U, 5U, 6U, 7U}), true, 1U, event));
+    CO_CHECK(event.kind == co::SdoEventKind::UploadSegment && !event.last);
+    CO_CHECK(assembler.feed(make_message(0x582U, {0x00U, 8U, 9U, 10U}), true, 2U, event));
+    CO_CHECK(event.kind == co::SdoEventKind::UploadSegment && event.last);
+    CO_CHECK(assembler.active_assemblies() == 0U);
+
+    // A segmented download request assembles the client bytes and completes on
+    // the server acknowledgement.
+    assembler.reset();
+    CO_CHECK(assembler.feed(make_message(0x602U, {0x21U, 0U, 0x20U, 0U, 0x0AU, 0U, 0U, 0U}), false,
+                            0U, event));
+    CO_CHECK(event.kind == co::SdoEventKind::SegmentedDownloadRequest && event.segmented);
+    CO_CHECK(assembler.feed(make_message(0x602U, {0x02U, 1U, 2U, 3U, 4U, 5U, 6U, 7U}), false, 1U,
+                            event));
+    CO_CHECK(event.kind == co::SdoEventKind::DownloadSegment && !event.last);
+    CO_CHECK(assembler.feed(make_message(0x602U, {0x00U, 8U, 9U, 10U}), false, 2U, event));
+    CO_CHECK(event.kind == co::SdoEventKind::DownloadSegment && event.last);
+    CO_CHECK(assembler.feed(make_message(0x582U, {0x60U, 0U, 0x20U, 0U}), true, 3U, event));
+    CO_CHECK(event.kind == co::SdoEventKind::CompletedWrite);
+    const auto download_completed = assembler.take_completed();
+    CO_CHECK(download_completed.has_value());
+    if (download_completed.has_value()) {
+        CO_CHECK(download_completed->size == 10U);
+        CO_CHECK(download_completed->data[0] == 1U && download_completed->data[9] == 10U);
+    }
+
+    // An abort clears an in-flight transfer.
+    assembler.reset();
+    CO_CHECK(assembler.feed(make_message(0x602U, {0x21U, 0U, 0x20U, 0U, 0x0AU, 0U, 0U, 0U}), false,
+                            0U, event));
+    CO_CHECK(
+        assembler.feed(make_message(0x602U, {0x80U, 0U, 0x20U, 0U, 0x00U, 0x00U, 0x02U, 0x06U}),
+                       false, 1U, event));
+    CO_CHECK(event.kind == co::SdoEventKind::Abort);
+    CO_CHECK(assembler.active_assemblies() == 0U);
+
+    // Completed-write FIFO overflow reports the drop count and keeps the
+    // newest entries.
+    assembler.reset();
+    for (std::uint32_t index = 0U; index < co::SdoAssembler::completed_capacity + 2U; ++index) {
+        const auto write =
+            make_message(0x602U, {0x2FU, static_cast<std::uint8_t>(index), 0x20U, 0x00U,
+                                  static_cast<std::uint8_t>(index), 0U, 0U, 0U});
+        CO_CHECK(assembler.feed(write, false, index, event));
+        const auto ack =
+            make_message(0x582U, {0x60U, static_cast<std::uint8_t>(index), 0x20U, 0x00U});
+        CO_CHECK(assembler.feed(ack, true, index, event));
+    }
+    CO_CHECK(assembler.completed_dropped() == 2U);
+    std::size_t taken = 0U;
+    while (assembler.take_completed().has_value()) {
+        ++taken;
+    }
+    CO_CHECK(taken == co::SdoAssembler::completed_capacity);
+
+    assembler.reset();
+    CO_CHECK(assembler.active_assemblies() == 0U);
+    CO_CHECK(assembler.completed_dropped() == 2U);
+}
+
 void test_cob_id_router() {
     auto dictionary = make_dictionary();
     CO_CHECK(dictionary != nullptr);
@@ -516,6 +812,38 @@ void test_cob_id_router() {
             CO_CHECK(default_tpdo->service == co::CoService::Tpdo);
             CO_CHECK(default_tpdo->pdo == 1U && !default_tpdo->custom);
         }
+    }
+
+    // Erase and clear the public route table (change raise-aggregate-coverage).
+    router.erase_route(1U, 0x302U);
+    CO_CHECK(!router.lookup(1U, 0x302U, false).has_value());
+    router.clear();
+    CO_CHECK(router.conflicts().empty());
+    CO_CHECK(!router.lookup(1U, 0x202U, false).has_value());
+
+    // Dynamic set_route conflict/range handling and duplicate rebuilds.
+    {
+        co::CobIdRouter dynamic{};
+        co::CobIdRoute first{};
+        first.slot = 1U;
+        first.service = co::CoService::Tpdo;
+        first.pdo = 1U;
+        dynamic.set_route(1U, 0x300U, first);
+        CO_CHECK(dynamic.lookup(1U, 0x300U, false).has_value());
+        co::CobIdRoute second = first;
+        second.slot = 2U;
+        dynamic.set_route(1U, 0x300U, second);
+        CO_CHECK(!dynamic.conflicts().empty());
+        dynamic.set_route(1U, 0x800U, first);
+        dynamic.erase_route(1U, 0x800U);
+        dynamic.erase_route(1U, 0x300U);
+        CO_CHECK(!dynamic.lookup(1U, 0x300U, false).has_value());
+        dynamic.clear();
+        CO_CHECK(dynamic.to_string().find("routes=0") != std::string::npos);
+
+        std::array<co::CobIdBinding, 2> duplicate{binding, binding};
+        dynamic.rebuild(duplicate);
+        CO_CHECK(dynamic.conflicts().empty());
     }
 }
 
@@ -649,8 +977,7 @@ void test_pdo_config() {
     CO_CHECK(tracker.current_epoch() == 2U);
 
     const std::array<std::uint8_t, 4> disabled{0x00U, 0x00U, 0x00U, 0x80U};
-    const auto disabled_write =
-        tracker.apply_write(0x1800U, 1U, disabled.data(), disabled.size());
+    const auto disabled_write = tracker.apply_write(0x1800U, 1U, disabled.data(), disabled.size());
     CO_CHECK(disabled_write.changed && disabled_write.disabled);
     CO_CHECK(disabled_write.new_cob == 0U);
     CO_CHECK(tracker.current().tpdo_cob[0] == 0U);
@@ -666,6 +993,25 @@ void test_pdo_config() {
     const std::array<std::uint8_t, 4> too_wide{0x00U, 0x08U, 0x00U, 0x00U};
     CO_CHECK(!tracker.apply_write(0x1800U, 1U, too_wide.data(), too_wide.size()).changed);
     CO_CHECK(tracker.current_epoch() == before);
+
+    // Out-of-range PDO slots, wrong subindexes, null data and an uninitialised
+    // tracker leave the configuration untouched.
+    CO_CHECK(!tracker.apply_write(0x1A05U, 1U, cob.data(), cob.size()).changed);
+    CO_CHECK(!tracker.apply_write(0x1805U, 1U, cob.data(), cob.size()).changed);
+    CO_CHECK(!tracker.apply_write(0x1800U, 2U, cob.data(), cob.size()).changed);
+    CO_CHECK(!tracker.apply_write(0x1A00U, 1U, nullptr, 4U).changed);
+    co::PdoConfigTracker uninitialised{};
+    CO_CHECK(!uninitialised.initialized());
+    CO_CHECK(!uninitialised.apply_write(0x1A00U, 1U, cob.data(), cob.size()).changed);
+    CO_CHECK(uninitialised.current_epoch() == 0U);
+
+    // RPDO mapping and COB-ID writes take the receive branch.
+    const std::array<std::uint8_t, 4> rpdo_cob{0x02U, 0x02U, 0x00U, 0x00U};
+    const auto rpdo_write = tracker.apply_write(0x1400U, 1U, rpdo_cob.data(), rpdo_cob.size());
+    CO_CHECK(rpdo_write.changed && rpdo_write.cob_changed && !rpdo_write.transmit);
+    const auto rpdo_mapping = tracker.apply_write(0x1600U, 1U, mapping.data(), mapping.size());
+    CO_CHECK(rpdo_mapping.changed);
+    CO_CHECK(tracker.current().rpdo[0].entries[0].bits == 32U);
 
     const nlohmann::json encoded = tracker.current();
     co::PdoConfig decoded{};
@@ -705,10 +1051,10 @@ void monitor_check_decoding(co::Monitor& monitor) {
 }
 
 void monitor_check_remap(co::Monitor& monitor) {
-    static_cast<void>(
-        monitor.feed(make_message(0x602U, {0x23U, 0x00U, 0x1AU, 0x01U, 0x20U, 0x00U, 0x00U, 0x20U}),
-                     0U));
-    auto result = monitor.feed(make_message(0x582U, {0x60U, 0x00U, 0x1AU, 0x01U, 0U, 0U, 0U, 0U}), 1U);
+    static_cast<void>(monitor.feed(
+        make_message(0x602U, {0x23U, 0x00U, 0x1AU, 0x01U, 0x20U, 0x00U, 0x00U, 0x20U}), 0U));
+    auto result =
+        monitor.feed(make_message(0x582U, {0x60U, 0x00U, 0x1AU, 0x01U, 0U, 0U, 0U, 0U}), 1U);
     CO_CHECK(result.config_changed);
     CO_CHECK(result.epoch == 1U);
     CO_CHECK(result.completed_write.has_value());
@@ -722,17 +1068,15 @@ void monitor_check_remap(co::Monitor& monitor) {
         CO_CHECK(monitor.config(0U)->tpdo[0].entries[0].index == 0x2000U);
     }
 
-    static_cast<void>(
-        monitor.feed(make_message(0x602U, {0x23U, 0x00U, 0x18U, 0x01U, 0x23U, 0x01U, 0x00U, 0x00U}),
-                     2U));
+    static_cast<void>(monitor.feed(
+        make_message(0x602U, {0x23U, 0x00U, 0x18U, 0x01U, 0x23U, 0x01U, 0x00U, 0x00U}), 2U));
     static_cast<void>(
         monitor.feed(make_message(0x582U, {0x60U, 0x00U, 0x18U, 0x01U, 0U, 0U, 0U, 0U}), 3U));
     CO_CHECK(monitor.router().lookup(1U, 0x123U, false).has_value());
     CO_CHECK(!monitor.router().lookup(1U, 0x302U, false).has_value());
 
-    static_cast<void>(
-        monitor.feed(make_message(0x602U, {0x23U, 0x00U, 0x18U, 0x01U, 0x23U, 0x01U, 0x00U, 0x80U}),
-                     4U));
+    static_cast<void>(monitor.feed(
+        make_message(0x602U, {0x23U, 0x00U, 0x18U, 0x01U, 0x23U, 0x01U, 0x00U, 0x80U}), 4U));
     static_cast<void>(
         monitor.feed(make_message(0x582U, {0x60U, 0x00U, 0x18U, 0x01U, 0U, 0U, 0U, 0U}), 5U));
     CO_CHECK(!monitor.router().lookup(1U, 0x123U, false).has_value());
@@ -750,8 +1094,7 @@ void monitor_check_remap(co::Monitor& monitor) {
     CO_CHECK(monitor.active_assemblies() == 0U);
 
     // Interleaved configuration: node 3 remaps independently of node 2.
-    const std::uint8_t node2_epoch =
-        monitor.config(0U) != nullptr ? monitor.config(0U)->epoch : 0U;
+    const std::uint8_t node2_epoch = monitor.config(0U) != nullptr ? monitor.config(0U)->epoch : 0U;
     static_cast<void>(monitor.feed(
         make_message(0x603U, {0x23U, 0x00U, 0x18U, 0x01U, 0x33U, 0x01U, 0x00U, 0x00U}), 7U));
     static_cast<void>(
@@ -781,6 +1124,118 @@ void monitor_check_rebuild(co::Monitor& monitor, std::span<const co::CobIdBindin
     CO_CHECK(!removed.routed);
     const auto kept = monitor.feed(make_message(0x702U, {5U}), 10U);
     CO_CHECK(kept.routed);
+}
+
+void test_sdo_names() {
+    CO_CHECK(co::sdo_abort_code_name(0x05030000U) == "toggle bit not alternated");
+    CO_CHECK(co::sdo_abort_code_name(0x05040000U) == "SDO protocol timeout");
+    CO_CHECK(co::sdo_abort_code_name(0x06010000U) == "unsupported access");
+    CO_CHECK(co::sdo_abort_code_name(0x06040041U) == "object not mappable");
+    CO_CHECK(co::sdo_abort_code_name(0x06040042U) == "PDO length exceeded");
+    CO_CHECK(co::sdo_abort_code_name(0x06090011U) == "subindex does not exist");
+    CO_CHECK(co::sdo_abort_code_name(0x060A0023U) == "resource not available");
+    CO_CHECK(co::sdo_abort_code_name(0x08000020U) == "data cannot be transferred");
+    CO_CHECK(co::sdo_abort_code_name(0x08000022U) == "data cannot be transferred in this state");
+    CO_CHECK(co::sdo_abort_code_name(0x00000000U) == "unknown abort");
+    CO_CHECK(co::parse_eds_access("ro") == co::EdsAccess::ReadOnly);
+    CO_CHECK(co::parse_eds_access("RO") == co::EdsAccess::ReadOnly);
+    CO_CHECK(co::parse_eds_access("wo") == co::EdsAccess::WriteOnly);
+    CO_CHECK(co::parse_eds_access("WO") == co::EdsAccess::WriteOnly);
+    CO_CHECK(co::parse_eds_access("rw") == co::EdsAccess::ReadWrite);
+    CO_CHECK(co::parse_eds_access("rwr") == co::EdsAccess::ReadWriteInput);
+    CO_CHECK(co::parse_eds_access("RWR") == co::EdsAccess::ReadWriteInput);
+    CO_CHECK(co::parse_eds_access("RWW") == co::EdsAccess::ReadWriteOutput);
+    CO_CHECK(co::parse_eds_access("const") == co::EdsAccess::Constant);
+    CO_CHECK(co::parse_eds_access("CONST") == co::EdsAccess::Constant);
+    CO_CHECK(co::parse_eds_access("bogus") == co::EdsAccess::Unknown);
+}
+
+void test_sdo_response_frames() {
+    const auto abort = co::decode_sdo_frame(
+        make_message(0x580U, {0x80U, 0x00U, 0x20U, 0x00U, 0x22U, 0x00U, 0x00U, 0x08U}), true);
+    CO_CHECK(abort.has_value() && abort->kind == co::SdoEventKind::Abort);
+    if (abort.has_value()) {
+        CO_CHECK(abort->abort_code == 0x08000022U);
+        CO_CHECK(abort->index == 0x2000U);
+    }
+    const auto short_abort =
+        co::decode_sdo_frame(make_message(0x580U, {0x80U, 0x01U, 0x10U, 0x00U}), true);
+    CO_CHECK(short_abort.has_value() && short_abort->abort_code == 0U);
+    CO_CHECK(!co::decode_sdo_frame(make_message(0x580U, {0x80U, 0x01U}), true).has_value());
+    const auto download =
+        co::decode_sdo_frame(make_message(0x580U, {0x60U, 0x00U, 0x20U, 0x00U}), true);
+    CO_CHECK(download.has_value() && download->kind == co::SdoEventKind::DownloadResponse);
+    const auto expedited = co::decode_sdo_frame(
+        make_message(0x580U, {0x43U, 0x00U, 0x20U, 0x00U, 0x11U, 0x22U, 0x33U, 0x44U}), true);
+    CO_CHECK(expedited.has_value() && expedited->kind == co::SdoEventKind::UploadResponse);
+    if (expedited.has_value()) {
+        CO_CHECK(expedited->value == 0x44332211U);
+        CO_CHECK(expedited->value_bytes == 4U);
+        CO_CHECK(!expedited->segmented);
+    }
+    const auto shorter = co::decode_sdo_frame(
+        make_message(0x580U, {0x47U, 0x00U, 0x20U, 0x00U, 0x11U, 0x22U, 0x33U, 0x00U}), true);
+    CO_CHECK(shorter.has_value() && shorter->value_bytes == 3U && shorter->value == 0x332211U);
+    const auto segmented =
+        co::decode_sdo_frame(make_message(0x580U, {0x41U, 0x00U, 0x20U, 0x00U}), true);
+    CO_CHECK(segmented.has_value() && segmented->kind == co::SdoEventKind::UploadResponse &&
+             segmented->segmented);
+    const auto segment_last =
+        co::decode_sdo_frame(make_message(0x580U, {0x00U, 0x00U, 0x20U, 0x00U}), true);
+    CO_CHECK(segment_last.has_value() && segment_last->kind == co::SdoEventKind::UploadSegment &&
+             segment_last->last);
+    const auto segment_more =
+        co::decode_sdo_frame(make_message(0x580U, {0x02U, 0x00U, 0x20U, 0x00U}), true);
+    CO_CHECK(segment_more.has_value() && segment_more->kind == co::SdoEventKind::UploadSegment &&
+             !segment_more->last);
+    CO_CHECK(!co::decode_sdo_frame(make_message(0x580U, {0x20U, 0x00U, 0x20U, 0x00U}), true)
+                  .has_value());
+    CO_CHECK(!co::decode_sdo_frame(make_message(0x580U, {0x40U, 0x00U, 0x20U, 0x00U}), true)
+                  .has_value());
+}
+
+void test_sdo_request_frames() {
+    const auto upload =
+        co::decode_sdo_frame(make_message(0x620U, {0x40U, 0x00U, 0x20U, 0x00U}), false);
+    CO_CHECK(upload.has_value() && upload->kind == co::SdoEventKind::UploadRequest);
+    const auto write =
+        co::decode_sdo_frame(make_message(0x620U, {0x23U, 0x00U, 0x20U, 0x00U}), false);
+    CO_CHECK(write.has_value() && write->kind == co::SdoEventKind::ExpeditedWriteRequest);
+    const auto segmented_write = co::decode_sdo_frame(
+        make_message(0x620U, {0x21U, 0x00U, 0x20U, 0x00U, 0x00U, 0x01U, 0x00U, 0x00U}), false);
+    CO_CHECK(segmented_write.has_value() &&
+             segmented_write->kind == co::SdoEventKind::SegmentedDownloadRequest);
+    const auto too_large = co::decode_sdo_frame(
+        make_message(0x620U, {0x21U, 0x00U, 0x20U, 0x00U, 0x00U, 0x20U, 0x00U, 0x00U}), false);
+    CO_CHECK(too_large.has_value() && too_large->kind == co::SdoEventKind::TooLarge);
+    const auto short_segment =
+        co::decode_sdo_frame(make_message(0x620U, {0x21U, 0x00U, 0x20U, 0x00U}), false);
+    CO_CHECK(short_segment.has_value() &&
+             short_segment->kind == co::SdoEventKind::SegmentedDownloadRequest);
+    const auto request_segment =
+        co::decode_sdo_frame(make_message(0x620U, {0x00U, 0x00U, 0x20U, 0x00U}), false);
+    CO_CHECK(request_segment.has_value() &&
+             request_segment->kind == co::SdoEventKind::DownloadSegment && request_segment->last);
+    CO_CHECK(!co::decode_sdo_frame(make_message(0x620U, {0x60U, 0x00U, 0x20U, 0x00U}), false)
+                  .has_value());
+}
+
+void test_sdo_event_json() {
+    const auto expedited = co::decode_sdo_frame(
+        make_message(0x580U, {0x43U, 0x00U, 0x20U, 0x00U, 0x11U, 0x22U, 0x33U, 0x44U}), true);
+    CO_CHECK(expedited.has_value());
+    if (!expedited.has_value()) {
+        return;
+    }
+    const nlohmann::json encoded = *expedited;
+    CO_CHECK(encoded["kind"] == "UploadResponse");
+    co::SdoEvent decoded{};
+    co::from_json(encoded, decoded);
+    CO_CHECK(decoded.kind == expedited->kind && decoded.value == expedited->value);
+    co::SdoEvent untouched = *expedited;
+    co::from_json(nlohmann::json{123}, untouched);
+    CO_CHECK(untouched.kind == expedited->kind);
+    CO_CHECK(!expedited->to_string().empty());
 }
 
 void test_monitor() {
@@ -847,10 +1302,19 @@ void test_monitor_throughput() {
 int main() {
     test_vocabulary();
     test_eds_parser();
+    test_eds_parser_edges();
+    test_eds_parser_values();
+    test_eds_parser_load_errors();
+    test_eds_parser_misc();
     test_pdo_unpack();
     test_sdo_assembler();
+    test_sdo_assembler_edges();
     test_cob_id_router();
     test_protocol_decoders();
+    test_sdo_names();
+    test_sdo_response_frames();
+    test_sdo_request_frames();
+    test_sdo_event_json();
     test_pdo_config();
     test_monitor();
     test_monitor_throughput();

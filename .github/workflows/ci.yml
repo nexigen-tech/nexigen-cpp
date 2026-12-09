@@ -317,6 +317,7 @@ jobs:
             -DNEXIGEN_ENABLE_COVERAGE=ON \
             -DNEXIGEN_ENABLE_FAULT_INJECTION=ON \
             -DNEXIGEN_ENABLE_COM=ON \
+            -DNEXIGEN_ENABLE_MCAP=ON \
             -DNEXIGEN_COVERAGE_RATCHET="$PWD/quality/ratchet.tsv"
 
       - name: Run coverage gate

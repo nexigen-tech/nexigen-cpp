@@ -361,6 +361,19 @@ if(NEXIGEN_ENABLE_COM)
         nexigen_set_script_test_timeout(can_heartbeat_smoke 30)
     endif()
 
+    if(NEXIGEN_BUILD_TOOLS)
+        # Shared parser/error contract for the four coverable CAN entry points
+        # (change raise-aggregate-coverage, task 2.3).
+        add_test(NAME nexigen_can_tool_cli
+            COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tools/can_tool_cli_test.sh
+                $<TARGET_FILE:nexigen-canrx>
+                $<TARGET_FILE:nexigen-cantx>
+                $<TARGET_FILE:nexigen-canmon>
+                $<TARGET_FILE:nexigen-canvbus>)
+        set_tests_properties(nexigen_can_tool_cli PROPERTIES
+            TIMEOUT 120 LABELS "tools;can" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+    endif()
+
     add_executable(nexigen_hw_can_bridge_tests hw/can/can_bridge_test.cpp)
     target_link_libraries(nexigen_hw_can_bridge_tests PRIVATE nexigen_hw_can_com Threads::Threads)
     add_test(NAME nexigen_hw_can_bridge_tests COMMAND nexigen_hw_can_bridge_tests)
@@ -438,6 +451,48 @@ target_link_libraries(nexigen_exec_registry_tests PRIVATE nexigen_exec Threads::
 
 add_test(NAME nexigen_exec_registry_tests COMMAND nexigen_exec_registry_tests)
 set_tests_properties(nexigen_exec_registry_tests PROPERTIES TIMEOUT 300)
+
+# Stop-path primitives: group signalling, settle polling and exit-record
+# finalization (change raise-aggregate-coverage, task 3.2).
+add_executable(nexigen_instance_stop_tests exec/instance_stop_test.cpp)
+target_link_libraries(nexigen_instance_stop_tests PRIVATE nexigen_exec Threads::Threads)
+add_test(NAME nexigen_instance_stop_tests COMMAND nexigen_instance_stop_tests)
+set_tests_properties(nexigen_instance_stop_tests PROPERTIES TIMEOUT 120)
+
+# Instance layout and atomic JSON file I/O error branches (change
+# raise-aggregate-coverage, task 3.2).
+add_executable(nexigen_instance_io_tests exec/instance_io_test.cpp)
+target_link_libraries(nexigen_instance_io_tests PRIVATE nexigen_exec Threads::Threads)
+add_test(NAME nexigen_instance_io_tests COMMAND nexigen_instance_io_tests)
+set_tests_properties(nexigen_instance_io_tests PROPERTIES TIMEOUT 120)
+
+# Pure suite planning helpers: initial state and dependency-ordered
+# termination (change raise-aggregate-coverage, task 3.2).
+add_executable(nexigen_suite_helpers_tests exec/suite_helpers_test.cpp)
+target_link_libraries(nexigen_suite_helpers_tests PRIVATE nexigen_exec Threads::Threads)
+add_test(NAME nexigen_suite_helpers_tests COMMAND nexigen_suite_helpers_tests)
+set_tests_properties(nexigen_suite_helpers_tests PROPERTIES TIMEOUT 120)
+
+# Low-level supervisor helpers: pipe I/O, liveness, /proc identity and the
+# start-report handshake (change raise-aggregate-coverage, task 3.2).
+add_executable(nexigen_sys_helpers_tests exec/sys_helpers_test.cpp)
+target_link_libraries(nexigen_sys_helpers_tests PRIVATE nexigen_exec Threads::Threads)
+add_test(NAME nexigen_sys_helpers_tests COMMAND nexigen_sys_helpers_tests)
+set_tests_properties(nexigen_sys_helpers_tests PROPERTIES TIMEOUT 120)
+
+# Cold child-setup primitives: cgroup, capabilities, credentials, resources
+# (change raise-aggregate-coverage, task 3.2).
+add_executable(nexigen_child_setup_tests exec/child_setup_test.cpp)
+target_link_libraries(nexigen_child_setup_tests PRIVATE nexigen_exec Threads::Threads)
+add_test(NAME nexigen_child_setup_tests COMMAND nexigen_child_setup_tests)
+set_tests_properties(nexigen_child_setup_tests PROPERTIES TIMEOUT 120)
+
+# ARXML parser and manifest-detection edge paths (change
+# raise-aggregate-coverage, task 3.1).
+add_executable(nexigen_exec_manifest_accessor_tests exec/manifest_accessor_test.cpp)
+target_link_libraries(nexigen_exec_manifest_accessor_tests PRIVATE nexigen_exec Threads::Threads)
+add_test(NAME nexigen_exec_manifest_accessor_tests COMMAND nexigen_exec_manifest_accessor_tests)
+set_tests_properties(nexigen_exec_manifest_accessor_tests PROPERTIES TIMEOUT 120)
 
 # Юнит-тесты ChildProcess — жизненный цикл одного дочернего приложения.
 add_executable(nexigen_child_process_tests exec/child_process_test.cpp)
@@ -522,6 +577,15 @@ if(NEXIGEN_ENABLE_COM)
 
     add_test(NAME nexigen_state_client_tests COMMAND nexigen_state_client_tests)
     set_tests_properties(nexigen_state_client_tests PROPERTIES TIMEOUT 600)
+
+    # Branch-focused StateClient coverage (change raise-aggregate-coverage,
+    # task 3.2): deterministic handlers and tracker, no child processes.
+    add_executable(nexigen_state_client_branch_tests exec/state_client_branch_test.cpp)
+    target_link_libraries(nexigen_state_client_branch_tests PRIVATE
+        nexigen_state_client nexigen_com Threads::Threads)
+    add_test(NAME nexigen_state_client_branch_tests
+             COMMAND nexigen_state_client_branch_tests)
+    set_tests_properties(nexigen_state_client_branch_tests PROPERTIES TIMEOUT 300)
 
     # Юнит-тесты оркестрации EM (change add-em-orchestration).
     add_executable(nexigen_em_orchestration_tests exec/em_orchestration_test.cpp)
@@ -627,7 +691,15 @@ if(NEXIGEN_ENABLE_COM)
                     $<TARGET_FILE:nexigen-recd>
                     $<TARGET_FILE:nexigen_recd_producer>
                     $<TARGET_FILE:nexigen-export>)
-        set_tests_properties(nexigen_recd_smoke PROPERTIES TIMEOUT 60 LABELS "tools")
+        set_tests_properties(nexigen_recd_smoke PROPERTIES TIMEOUT 60 LABELS "tools" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+
+        # Option parsing, unavailable-service and lifecycle contract for the
+        # collector entry point (change raise-aggregate-coverage, task 2.1).
+        add_test(NAME nexigen_recd_cli
+            COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tools/recd_cli_test.sh
+                    $<TARGET_FILE:nexigen-recd>)
+        set_tests_properties(nexigen_recd_cli PROPERTIES
+            TIMEOUT 60 LABELS "tools" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
     endif()
 
     add_executable(nexigen_recd_schema_producer tools/recd_schema_producer.cpp)
@@ -638,7 +710,7 @@ if(NEXIGEN_ENABLE_COM)
                     $<TARGET_FILE:nexigen-recd>
                     $<TARGET_FILE:nexigen_recd_schema_producer>
                     $<TARGET_FILE:nexigen-export>)
-        set_tests_properties(nexigen_recd_schema_smoke PROPERTIES TIMEOUT 60 LABELS "tools")
+        set_tests_properties(nexigen_recd_schema_smoke PROPERTIES TIMEOUT 60 LABELS "tools" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
     endif()
 
     add_executable(nexigen_recd_video_producer tools/recd_video_producer.cpp)
@@ -649,7 +721,7 @@ if(NEXIGEN_ENABLE_COM)
                     $<TARGET_FILE:nexigen-recd>
                     $<TARGET_FILE:nexigen_recd_video_producer>
                     $<TARGET_FILE:nexigen-export>)
-        set_tests_properties(nexigen_recd_video_smoke PROPERTIES TIMEOUT 60 LABELS "tools")
+        set_tests_properties(nexigen_recd_video_smoke PROPERTIES TIMEOUT 60 LABELS "tools" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
     endif()
 
     add_test(NAME nexigen_metrics_com_tests COMMAND nexigen_metrics_com_tests)
@@ -716,7 +788,7 @@ if(NEXIGEN_BUILD_TOOLS)
     add_test(NAME nexigen_run_cli_tests
              COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/exec/cli_test.sh
                      $<TARGET_FILE:nexigen-exec>)
-    set_tests_properties(nexigen_run_cli_tests PROPERTIES TIMEOUT 300)
+    set_tests_properties(nexigen_run_cli_tests PROPERTIES TIMEOUT 300 RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
 endif()
 
 add_executable(nexigen_hub_tests

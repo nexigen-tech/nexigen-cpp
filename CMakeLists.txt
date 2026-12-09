@@ -867,16 +867,18 @@ if(NEXIGEN_ENABLE_COVERAGE)
         COMMAND ${CMAKE_COMMAND} --build ${CMAKE_BINARY_DIR} --parallel
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cmake/coverage_report.py
                 --clean-only --build-dir ${CMAKE_BINARY_DIR}
-        # Tool entry-point glue tests count toward coverage too: the
+        # Tool entry-point glue tests count toward coverage too. The
         # deterministic argument-help, hostile-config, required-spec,
-        # safety-section, usage, identity and safety-loop tests drive each
-        # daemon's argument parsing and config validation. Hardware-only help
-        # tests and the serialized live-daemon smoke tests are excluded by the
-        # declared denylist (change raise-tools-coverage, design D2).
+        # safety-section, usage, identity, safety-loop, CLI and live-daemon
+        # lifecycle tests drive each daemon's argument parsing, validation,
+        # startup and shutdown. Live COM services stay serialized via
+        # RUN_SERIAL/RESOURCE_LOCK, and the coverage target itself runs tests
+        # without parallelism. Only hardware-only help stays excluded (change
+        # raise-tools-coverage, design D2; change raise-aggregate-coverage).
         COMMAND ${CMAKE_CTEST_COMMAND} --test-dir ${CMAKE_BINARY_DIR}
                 --output-on-failure
-                -R "^(nexigen_.*_tests|nexigen_(exec|hub|chronod|phmd|sm|em|logd|metricsd|traced|recd|export|canrx|cantx|canmon|canvbus)_.*|nexigen_(canview|logview|videoview)_.*)$"
-                -E "(^nexigen_.*_hw_help$|^nexigen_(chronod|em|logd|metricsd|traced|recd|recd_schema|recd_video)_smoke$|_cli_tests$)"
+                -R "^(nexigen_.*_tests|nexigen_(exec|hub|chronod|phmd|sm|em|logd|metricsd|traced|recd|export|canrx|cantx|canmon|canvbus)_.*|nexigen_(canview|logview|videoview)_.*|can_virtual_e2e|can_fault_seed_smoke|can_heartbeat_smoke)$"
+                -E "(^nexigen_.*_hw_help$)"
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cmake/coverage_report.py
                 --build-dir ${CMAKE_BINARY_DIR}
                 --source-dir ${CMAKE_CURRENT_SOURCE_DIR}

@@ -293,6 +293,22 @@ void test_http_fault_injection() {
         NX_CHECK(!server.start("127.0.0.1:0").has_value());
         g_hub_fault_enabled = false;
     }
+    // The IPv6 listener has its own socket/bind path; fault it the same way
+    // when the host supports AF_INET6.
+    const int probe = ::socket(AF_INET6, SOCK_STREAM, 0);
+    if (probe >= 0) {
+        static_cast<void>(::close(probe));
+        for (const auto point : {core::fault_injection::FaultPoint::Hub_socket,
+                                 core::fault_injection::FaultPoint::Hub_bind,
+                                 core::fault_injection::FaultPoint::Hub_epoll,
+                                 core::fault_injection::FaultPoint::Hub_eventfd}) {
+            g_hub_fault_point = point;
+            g_hub_fault_enabled = true;
+            hub::HttpServer server(discovery, streaming);
+            NX_CHECK(!server.start("[::1]:0").has_value());
+            g_hub_fault_enabled = false;
+        }
+    }
     core::fault_injection::set_fault_hook(nullptr);
 }
 #endif

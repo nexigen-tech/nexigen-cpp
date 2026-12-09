@@ -428,6 +428,47 @@ void test_logging_settings_full_coverage() {
         NX_CHECK(out.diagnostics[0].field == "spam_protection.bypass_min_level");
     }
 
+    // A negative window and a non-boolean flag each add a diagnostic while
+    // the sibling fields keep their defaults.
+    write_text(path, R"({"spam_protection":{"repeat_suppression_window_ms":-1,)"
+                     R"("enable_repeat_suppression":"yes"}})");
+    {
+        Settings out{};
+        NX_CHECK(!load_logging_settings(core::SettingsPath{path}, out).has_value());
+        NX_CHECK(out.diagnostics.size() == 2U);
+    }
+    // A non-object spam section and a non-object document are rejected whole.
+    write_text(path, R"({"spam_protection":[]})");
+    {
+        Settings out{};
+        NX_CHECK(!load_logging_settings(core::SettingsPath{path}, out).has_value());
+        NX_CHECK(out.diagnostics.size() == 1U);
+        NX_CHECK(out.diagnostics[0].field == "spam_protection");
+    }
+    write_text(path, R"([])");
+    {
+        Settings out{};
+        NX_CHECK(!load_logging_settings(core::SettingsPath{path}, out).has_value());
+        NX_CHECK(out.diagnostics.size() == 1U);
+    }
+    // An empty or over-long root directory is rejected by the file schema.
+    write_text(path, R"({"log_root_directory":""})");
+    {
+        Settings out{};
+        NX_CHECK(!load_logging_settings(core::SettingsPath{path}, out).has_value());
+        NX_CHECK(out.diagnostics.size() == 1U);
+    }
+    // The environment path limit is enforced with a diagnostic.
+    const std::string long_dir(600, 'd');
+    dir_env.set(long_dir.c_str());
+    {
+        Settings out{};
+        NX_CHECK(!load_logging_settings(core::SettingsPath{}, out).has_value());
+        NX_CHECK(!out.diagnostics.empty());
+        NX_CHECK(out.diagnostics.back().field == "log_root_directory");
+    }
+    dir_env.clear();
+
     static_cast<void>(std::remove(path.c_str()));
 }
 

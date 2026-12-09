@@ -3227,6 +3227,14 @@ void test_session_reader_error_paths() {
     NX_CHECK(failure.segment_seq == segment.seq);
     write_bytes(original);
 
+    // A segment shorter than its footer cannot be verified.
+    auto truncated_segment = original;
+    truncated_segment.resize(sizeof(RecordHeader));
+    write_bytes(truncated_segment);
+    NX_CHECK(!reader->verify(records, gaps, &failure).has_value());
+    NX_CHECK(failure.segment_seq == segment.seq);
+    write_bytes(original);
+
     // A missing segment file is diagnosed.
     std::filesystem::rename(rec, rec + ".gone", error);
     NX_CHECK(!error);
@@ -3636,6 +3644,49 @@ void test_payload_decoder_edges() {
     for (const auto& descriptor : wire_descriptors) {
         static_cast<void>(nexigen::recorder::decode_payload("protobuf", descriptor, {}, payload));
     }
+
+    // Inner FileDescriptorProto wire types after the required name field.
+    const std::array<std::vector<std::uint8_t>, 3> inner_wire_descriptors{{
+        {0x0AU, 0x07U, 0x0AU, 0x03U, 'a', 'b', 'c', 0x10U, 0x01U}, // varint field
+        {0x0AU, 0x0EU, 0x0AU, 0x03U, 'a', 'b', 'c', 0x11U, 1U, 2U, 3U, 4U, 5U, 6U, 7U, 8U},
+        {0x0AU, 0x0AU, 0x0AU, 0x03U, 'a', 'b', 'c', 0x15U, 1U, 2U, 3U, 4U},
+    }};
+    for (const auto& descriptor : inner_wire_descriptors) {
+        NX_CHECK(
+            nexigen::recorder::decode_payload("protobuf", descriptor, {}, payload).has_value());
+    }
+    const std::array<std::vector<std::uint8_t>, 5> bad_inner_descriptors{{
+        {0x0AU, 0x06U, 0x0AU, 0x03U, 'a', 'b', 'c', 0x1BU},             // unknown wire
+        {0x0AU, 0x09U, 0x0AU, 0x03U, 'a', 'b', 'c', 0x11U, 1U, 2U, 3U}, // fixed64 cut
+        {0x0AU, 0x08U, 0x0AU, 0x03U, 'a', 'b', 'c', 0x15U, 1U, 2U},     // fixed32 cut
+        {0x0AU, 0x07U, 0x0AU, 0x03U, 'a', 'b', 'c', 0x10U, 0x80U},      // varint cut
+        {0x0AU, 0x03U, 0x0AU, 0x05U, 'a'},                              // length overrun
+    }};
+    for (const auto& descriptor : bad_inner_descriptors) {
+        NX_CHECK(
+            !nexigen::recorder::decode_payload("protobuf", descriptor, {}, payload).has_value());
+    }
+
+    // FlatBuffers reflection schema boundaries: bad root, vtable and sizes.
+    const auto flatbuffer_view = [&](std::initializer_list<std::uint8_t> bytes) {
+        const std::vector<std::uint8_t> descriptor(bytes);
+        return nexigen::recorder::decode_payload("flatbuffer", descriptor, {}, payload);
+    };
+    NX_CHECK(!flatbuffer_view({0, 0, 0, 0, 0, 0, 0, 0}).has_value());    // root < 4
+    NX_CHECK(!flatbuffer_view({0x10, 0, 0, 0, 0, 0, 0, 0}).has_value()); // root past end
+    // soffset at root=8 points the vtable past the buffer.
+    NX_CHECK(!flatbuffer_view({0x08, 0, 0, 0, 0, 0, 0, 0, 0x9C, 0xFF, 0xFF, 0xFF}).has_value());
+    // root=8, soffset=4 -> vtable at 4; vary the vtable/object sizes.
+    NX_CHECK(!flatbuffer_view({0x08, 0, 0, 0, 0x02, 0, 0, 0, 0x04, 0, 0, 0, 0, 0, 0, 0})
+                  .has_value()); // vtable_bytes < 4
+    NX_CHECK(!flatbuffer_view({0x08, 0, 0, 0, 0x05, 0, 0x06, 0, 0x04, 0, 0, 0, 0, 0, 0, 0})
+                  .has_value()); // odd vtable_bytes
+    NX_CHECK(!flatbuffer_view({0x08, 0, 0, 0, 0x20, 0, 0x06, 0, 0x04, 0, 0, 0, 0, 0, 0, 0})
+                  .has_value()); // vtable past end
+    NX_CHECK(!flatbuffer_view({0x08, 0, 0, 0, 0x06, 0, 0x02, 0, 0x04, 0, 0, 0, 0, 0, 0, 0})
+                  .has_value()); // object_bytes < 4
+    NX_CHECK(
+        flatbuffer_view({0x08, 0, 0, 0, 0x06, 0, 0x06, 0, 0x04, 0, 0, 0, 0, 0, 0, 0}).has_value());
 
     const std::array<std::uint8_t, 2> short_flatbuffer{0x00U, 0xFFU};
     const auto flat =

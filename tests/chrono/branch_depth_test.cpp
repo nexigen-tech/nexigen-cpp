@@ -726,6 +726,9 @@ void test_daemon_config() {
     NX_CHECK(!chrono::load_time_base_daemon_config(path, loaded).has_value());
     NX_CHECK(write_text(path, R"({"time_sync":{"min_window_ns":-1}})"));
     NX_CHECK(!chrono::load_time_base_daemon_config(path, loaded).has_value());
+    // A declared domain without a name is rejected by validation.
+    NX_CHECK(write_text(path, R"({"domains":[{"name":""}]})"));
+    NX_CHECK(!chrono::load_time_base_daemon_config(path, loaded).has_value());
     NX_CHECK(write_text(path, R"({"time_sync":{"max_step_ns":"x"}})"));
     NX_CHECK(chrono::load_time_base_daemon_config(path, loaded).has_value());
     NX_CHECK(write_text(path, R"({"domains":[{"uuid":"u"}]})"));

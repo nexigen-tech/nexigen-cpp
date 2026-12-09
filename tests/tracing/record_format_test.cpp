@@ -157,6 +157,8 @@ void test_record_serialization_full() {
         NX_CHECK(attribute.store("u", std::uint64_t{7}));
         NX_CHECK(attribute.store("d", 1.5));
         NX_CHECK(attribute.store("b", true));
+        NX_CHECK(attribute.store("u64", std::uint64_t{42}));
+        NX_CHECK(attribute.to_string().find("u64") != std::string::npos);
         NX_CHECK(attribute.store("s", std::string_view{"short-value"}));
         tracing::to_json(json, attribute);
         tracing::from_json(json, attr_back);
@@ -171,6 +173,41 @@ void test_record_serialization_full() {
         NX_CHECK(tracing::detail::attribute_string_drops() == drops_before + 1U);
     }
     {
+        // Uppercase hex is accepted; empty and over-long ids leave the value.
+        tracing::TraceId upper{};
+        tracing::from_json(nlohmann::json("ABCDEF"), upper);
+        NX_CHECK(upper.to_string() == "0000000000abcdef");
+        tracing::TraceId untouched{0x1234};
+        tracing::from_json(nlohmann::json(""), untouched);
+        tracing::from_json(nlohmann::json("0123456789abcdef0"), untouched);
+        NX_CHECK(untouched.to_string() == "0000000000001234");
+        NX_CHECK(tracing::to_string(upper) == "0000000000abcdef");
+
+        // An unknown attribute tag renders as Unknown/null instead of aborting.
+        tracing::SpanAttribute bogus{};
+        bogus.type = static_cast<tracing::SpanAttributeType>(200U);
+        NX_CHECK(bogus.to_string().find("Unknown") != std::string::npos);
+        nlohmann::json bogus_json;
+        tracing::to_json(bogus_json, bogus);
+        NX_CHECK(bogus_json["value"].is_null());
+
+        // Malformed attribute documents are rejected whole.
+        tracing::SpanAttribute stable{};
+        NX_CHECK(stable.store("k", std::int64_t{5}));
+        const tracing::SpanAttribute before = stable;
+        for (const auto& bad : std::vector<nlohmann::json>{
+                 nlohmann::json(7),
+                 nlohmann::json{{"type", "string"}},
+                 nlohmann::json{{"key", "k"}, {"type", "bogus"}},
+                 nlohmann::json{{"key", std::string(80, 'k')}, {"type", "string"}},
+             }) {
+            tracing::SpanAttribute target = before;
+            tracing::from_json(bad, target);
+            NX_CHECK(target.type == before.type);
+            NX_CHECK(target.key_view() == before.key_view());
+        }
+    }
+    {
         tracing::SpanRecord record = crafted_record(1'000'000'000ULL, "serialize");
         nlohmann::json json;
         tracing::to_json(json, record);
@@ -181,6 +218,15 @@ void test_record_serialization_full() {
         NX_CHECK(record.to_string().find("serialize") != std::string::npos);
         tracing::from_json(nlohmann::json(42), back);
         NX_CHECK(back.name_view() == record.name_view());
+
+        // A non-string name is ignored, and a location that cannot be interned
+        // is cleared instead of keeping a stale pointer.
+        tracing::from_json(nlohmann::json{{"name", 5}}, back);
+        NX_CHECK(back.name_view() == record.name_view());
+        tracing::from_json(nlohmann::json{{"file", std::string(200, 'f')}}, back);
+        NX_CHECK(back.file_name == nullptr);
+        tracing::from_json(nlohmann::json{{"function", std::string(200, 'g')}}, back);
+        NX_CHECK(back.function_name == nullptr);
     }
     {
         tracing::TracerProviderConfig config{};

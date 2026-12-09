@@ -156,6 +156,292 @@ cat > "$ARXML_MACHINE" <<EOF
 EOF
 "$BIN" start --config "$ARXML_MANIFEST" --machine "$ARXML_MACHINE" | grep -q "started:"
 "$BIN" stop --config "$ARXML_MANIFEST" --grace 1 | grep -q "stopped:"
+
+# --- argument and manifest error contract (change raise-aggregate-coverage) ---
+expect_exit() {
+    local want="$1"
+    shift
+    set +e
+    "$BIN" "$@" >/dev/null 2>&1
+    local got=$?
+    set -e
+    if [ "$got" -ne "$want" ]; then
+        echo "expected exit $want, got $got: nexigen-exec $*" >&2
+        exit 1
+    fi
+}
+
+expect_exit 2 start
+expect_exit 2 start --config "$MANIFEST" -- /bin/true
+expect_exit 2 start --unknown
+expect_exit 2 start --timeout
+expect_exit 2 start --timeout not-a-number -- /bin/true
+expect_exit 2 start --timeout 999999999999999999999999 -- /bin/true
+expect_exit 2 start --run-id
+expect_exit 2 start --app
+expect_exit 2 start --instance
+expect_exit 2 start --run-dir
+expect_exit 2 start --instance-dir
+expect_exit 2 start --manifest-sha256
+expect_exit 2 stop
+expect_exit 2 stop --grace
+expect_exit 2 stop --config "$MANIFEST" --suite-dir "$ROOT/.suite/cli"
+expect_exit 2 stop --unknown "$ROOT"
+expect_exit 2 status
+expect_exit 2 status --json
+expect_exit 2 status --config "$MANIFEST" --suite-dir "$ROOT/.suite/cli"
+expect_exit 2 status --config
+expect_exit 2 status --suite-dir
+expect_exit 2 status --unknown "$ROOT"
+expect_exit 1 start --app Derived --instance 1 -- /bin/true
+expect_exit 1 start --config "$ROOT/absent-manifest.json"
+expect_exit 1 start --config "$MANIFEST" --machine "$ROOT/absent-machine.json"
+expect_exit 1 stop "$ROOT/absent-instance"
+expect_exit 0 status "$ROOT/absent-instance"
+expect_exit 1 stop --suite-dir "$ROOT/absent-suite"
+expect_exit 0 status --suite-dir "$ROOT/absent-suite"
+
+# Help/unknown/arity for every subcommand.
+expect_exit 0 start --help
+expect_exit 0 stop --help
+expect_exit 0 status --help
+expect_exit 2 stop --bogus "$ROOT"
+expect_exit 2 status --bogus "$ROOT"
+expect_exit 2 stop "$ROOT" extra
+expect_exit 2 status "$ROOT" extra
+expect_exit 2 bogus
+
+# A machine that does not match the suite is rejected before start.
+expect_exit 1 start --config "$MANIFEST" --machine "$ARXML_MACHINE"
+expect_exit 1 stop --config "$ROOT/absent-manifest.json"
+expect_exit 1 status --config "$ROOT/absent-manifest.json"
+
+# Single-instance lifecycle with an explicit instance directory.
+INSTANCE_DIR="$ROOT/instance-app/1"
+"$BIN" start --run-id cli-run --app instance-app --instance 1 \
+    --instance-dir "$INSTANCE_DIR" -- /bin/sh -c "exec sleep 30" >/dev/null
+"$BIN" status "$INSTANCE_DIR" | grep -q "running"
+"$BIN" stop "$INSTANCE_DIR" --grace 1 >/dev/null
+"$BIN" status "$INSTANCE_DIR" | grep -q "stopped"
+
+# A suite whose application cannot be launched reports the app failure while
+# the suite stays running (impact=not_impact).
+FAIL_MANIFEST="$ROOT/fail-manifest.json"
+cat >"$FAIL_MANIFEST" <<EOF
+{
+  "version": 1,
+  "suite_id": "fail",
+  "run_id": "run-fail",
+  "run_dir": "$ROOT",
+  "artifacts_path": "$ART",
+  "log_level": "info",
+  "suite_restart_attempts": 0,
+  "suite_restart_delay_s": 0,
+  "function_groups": [
+    { "name": "fg", "states": ["Off", "Running"], "initial_state": "Running" }
+  ],
+  "apps": [
+    {
+      "app": "bad_app",
+      "instance": "1",
+      "command": "/nonexistent/nexigen/cli-app",
+      "function_group": "fg",
+      "startup_configs": [
+        { "state": "Running", "args": [], "restart_attempts": 0, "restart_delay_s": 0 }
+      ],
+      "impact_on_app_suite_operability": "not_impact"
+    }
+  ]
+}
+EOF
+"$BIN" start --config "$FAIL_MANIFEST" | grep -q "started:"
+if ! "$BIN" status --config "$FAIL_MANIFEST" | grep -q "bad_app/1: failed"; then
+    echo "failed application was not reported by status" >&2
+    "$BIN" status --config "$FAIL_MANIFEST" >&2
+    exit 1
+fi
+"$BIN" stop --config "$FAIL_MANIFEST" --grace 1 | grep -q "stopped:"
+
+# Restart retries, dependency failures and whole-suite failure impact.
+RESTART_MANIFEST="$ROOT/restart-manifest.json"
+cat >"$RESTART_MANIFEST" <<EOF
+{"version":1,"suite_id":"restart","run_id":"r","run_dir":"$ROOT",
+ "artifacts_path":"$ART","log_level":"info","suite_restart_attempts":0,
+ "suite_restart_delay_s":0,
+ "function_groups":[{"name":"fg","states":["Off","Running"],"initial_state":"Running"}],
+ "apps":[{"app":"r_app","instance":"1","command":"/bin/false","function_group":"fg",
+          "startup_configs":[{"state":"Running","args":[],"restart_attempts":1,
+                              "restart_delay_s":0}],
+          "impact_on_app_suite_operability":"not_impact"}]}
+EOF
+"$BIN" start --config "$RESTART_MANIFEST" | grep -q "started:"
+for _ in {1..50}; do
+    "$BIN" status --config "$RESTART_MANIFEST" | grep -q "failed attempt=2" && break
+    sleep 0.1
+done
+"$BIN" status --config "$RESTART_MANIFEST" | grep -q "failed attempt=2"
+"$BIN" stop --config "$RESTART_MANIFEST" --grace 1 >/dev/null
+
+DEPENDENCY_MANIFEST="$ROOT/dependency-manifest.json"
+cat >"$DEPENDENCY_MANIFEST" <<EOF
+{"version":1,"suite_id":"dep","run_id":"r","run_dir":"$ROOT",
+ "artifacts_path":"$ART","log_level":"info","suite_restart_attempts":0,
+ "suite_restart_delay_s":0,
+ "function_groups":[{"name":"fg","states":["Off","Running"],"initial_state":"Running"}],
+ "apps":[
+  {"app":"dep_a","instance":"1","command":"/bin/false","function_group":"fg",
+   "startup_configs":[{"state":"Running","args":[],"restart_attempts":0,
+                       "restart_delay_s":0}],
+   "impact_on_app_suite_operability":"not_impact"},
+  {"app":"dep_b","instance":"1","command":"/bin/true","function_group":"fg",
+   "startup_configs":[{"state":"Running","args":[],"restart_attempts":0,
+                       "restart_delay_s":0,
+                       "dependencies":[{"process":"dep_a","state":"Terminated"}]}],
+   "impact_on_app_suite_operability":"not_impact"}]}
+EOF
+"$BIN" start --config "$DEPENDENCY_MANIFEST" | grep -q "started:"
+for _ in {1..50}; do
+    "$BIN" status --config "$DEPENDENCY_MANIFEST" | grep -q "dep_a/1: failed" && break
+    sleep 0.1
+done
+"$BIN" status --config "$DEPENDENCY_MANIFEST" | grep -q "dep_a/1: failed"
+"$BIN" stop --config "$DEPENDENCY_MANIFEST" --grace 1 >/dev/null
+
+FAILURE_MANIFEST="$ROOT/failure-manifest.json"
+cat >"$FAILURE_MANIFEST" <<EOF
+{"version":1,"suite_id":"fail2","run_id":"r","run_dir":"$ROOT",
+ "artifacts_path":"$ART","log_level":"info","suite_restart_attempts":1,
+ "suite_restart_delay_s":0,
+ "function_groups":[{"name":"fg","states":["Off","Running"],"initial_state":"Running"}],
+ "apps":[{"app":"f_app","instance":"1","command":"/bin/false","function_group":"fg",
+          "startup_configs":[{"state":"Running","args":[],"restart_attempts":0,
+                              "restart_delay_s":0}],
+          "impact_on_app_suite_operability":"failure"}]}
+EOF
+"$BIN" start --config "$FAILURE_MANIFEST" | grep -q "started:"
+for _ in {1..50}; do
+    "$BIN" status --config "$FAILURE_MANIFEST" | grep -q "suite: failed" && break
+    sleep 0.1
+done
+"$BIN" status --config "$FAILURE_MANIFEST" | grep -q "suite: failed"
+"$BIN" stop --config "$FAILURE_MANIFEST" --grace 1 >/dev/null
+
+# Idle-timeout supervision: the detached supervisor force-stops a long-running
+# child once the configured timeout elapses and records the attribution.
+TIMEOUT_INSTANCE="$ROOT/instance-timeout/1"
+"$BIN" start --run-id cli-timeout --app timeout-app --instance 1 \
+    --instance-dir "$TIMEOUT_INSTANCE" --timeout 1 -- /bin/sh -c "exec sleep 30" >/dev/null
+for _ in {1..100}; do
+    [ -f "$TIMEOUT_INSTANCE/exit.json" ] && break
+    sleep 0.1
+done
+grep -q '"execution_manager"' "$TIMEOUT_INSTANCE/exit.json"
+"$BIN" status "$TIMEOUT_INSTANCE" | grep -q "stopped"
+
+# A child that exits before its deadline exercises the polling completion
+# branch; a child that ignores SIGTERM exercises the forced-kill fallback.
+FAST_INSTANCE="$ROOT/instance-fast/1"
+"$BIN" start --run-id cli-fast --app fast-app --instance 1 \
+    --instance-dir "$FAST_INSTANCE" --timeout 5 -- /bin/sh -c "exit 0" >/dev/null
+for _ in {1..100}; do
+    [ -f "$FAST_INSTANCE/exit.json" ] && break
+    sleep 0.1
+done
+"$BIN" status "$FAST_INSTANCE" | grep -q "exited"
+
+STUBBORN_INSTANCE="$ROOT/instance-stubborn/1"
+"$BIN" start --run-id cli-stubborn --app stubborn-app --instance 1 \
+    --instance-dir "$STUBBORN_INSTANCE" --timeout 1 -- /bin/sh -c "trap '' TERM; sleep 30" >/dev/null
+for _ in {1..150}; do
+    [ -f "$STUBBORN_INSTANCE/exit.json" ] && break
+    sleep 0.1
+done
+grep -q '"execution_manager"' "$STUBBORN_INSTANCE/exit.json"
+"$BIN" status "$STUBBORN_INSTANCE" | grep -q "stopped"
+
+# A daemon that terminates on a signal and a oneshot that exits cleanly take
+# the two abnormal/normal exit-classification branches.
+SIGNAL_MANIFEST="$ROOT/signal-manifest.json"
+cat >"$SIGNAL_MANIFEST" <<EOF
+{"version":1,"suite_id":"signal","run_id":"r","run_dir":"$ROOT",
+ "artifacts_path":"$ART","log_level":"info","suite_restart_attempts":0,
+ "suite_restart_delay_s":0,
+ "function_groups":[{"name":"fg","states":["Off","Running"],"initial_state":"Running"}],
+ "apps":[{"app":"sig_app","instance":"1","command":"/bin/sh","function_group":"fg",
+          "reporting":false,
+          "startup_configs":[{"state":"Running","args":["-c","kill -TERM \$\$"],
+                              "restart_attempts":0,"restart_delay_s":0}],
+          "impact_on_app_suite_operability":"not_impact"}]}
+EOF
+"$BIN" start --config "$SIGNAL_MANIFEST" | grep -q "started:"
+for _ in {1..50}; do
+    "$BIN" status --config "$SIGNAL_MANIFEST" | grep -q "sig_app/1: failed" && break
+    sleep 0.1
+done
+"$BIN" status --config "$SIGNAL_MANIFEST" | grep -q "sig_app/1: failed"
+"$BIN" stop --config "$SIGNAL_MANIFEST" --grace 1 >/dev/null
+
+ONESHOT_MANIFEST="$ROOT/oneshot-manifest.json"
+cat >"$ONESHOT_MANIFEST" <<EOF
+{"version":1,"suite_id":"oneshot","run_id":"r","run_dir":"$ROOT",
+ "artifacts_path":"$ART","log_level":"info","suite_restart_attempts":0,
+ "suite_restart_delay_s":0,
+ "function_groups":[{"name":"fg","states":["Off","Running"],"initial_state":"Running"}],
+ "apps":[{"app":"one_app","instance":"1","command":"/bin/true","type":"oneshot",
+          "reporting":false,"function_group":"fg",
+          "startup_configs":[{"state":"Running","args":[],"restart_attempts":0,
+                              "restart_delay_s":0}],
+          "impact_on_app_suite_operability":"not_impact"}]}
+EOF
+"$BIN" start --config "$ONESHOT_MANIFEST" | grep -q "started:"
+for _ in {1..50}; do
+    "$BIN" status --config "$ONESHOT_MANIFEST" | grep -q "one_app/1: exited" && break
+    sleep 0.1
+done
+"$BIN" status --config "$ONESHOT_MANIFEST" | grep -q "one_app/1: exited"
+"$BIN" stop --config "$ONESHOT_MANIFEST" --grace 1 >/dev/null
+
+# The supervisor refuses to run when its control thread spec cannot be applied
+# (Required + offline CPU) or when a declared settings digest does not match.
+CTRL_MANIFEST="$ROOT/control-thread-manifest.json"
+cat >"$CTRL_MANIFEST" <<EOF
+{"version":1,"suite_id":"ctrl","run_id":"r","run_dir":"$ROOT",
+ "artifacts_path":"$ART","log_level":"info",
+ "execution_manager_control_thread":{"name":"em","cpus":[1000],"mode":"required"},
+ "function_groups":[{"name":"fg","states":["Off","Running"],"initial_state":"Running"}],
+ "apps":[{"app":"ctrl_app","instance":"1","command":"/bin/true","type":"oneshot",
+          "reporting":false,"function_group":"fg",
+          "startup_configs":[{"state":"Running","args":[],"restart_attempts":0,
+                              "restart_delay_s":0}],
+          "impact_on_app_suite_operability":"not_impact"}]}
+EOF
+set +e
+"$BIN" start --config "$CTRL_MANIFEST" >"$ROOT/ctrl.out" 2>&1
+CTRL_CODE=$?
+set -e
+[ "$CTRL_CODE" -ne 0 ]
+
+DIGEST_SOURCE="$ROOT/digest-source.json"
+printf '{}' >"$DIGEST_SOURCE"
+DIGEST_MANIFEST="$ROOT/digest-manifest.json"
+cat >"$DIGEST_MANIFEST" <<EOF
+{"version":1,"suite_id":"digest","run_id":"r","run_dir":"$ROOT",
+ "artifacts_path":"$ART","log_level":"info",
+ "settings_digests":[{"path":"$DIGEST_SOURCE","sha256":"$(printf '0%.0s' {1..64})"}],
+ "function_groups":[{"name":"fg","states":["Off","Running"],"initial_state":"Running"}],
+ "apps":[{"app":"digest_app","instance":"1","command":"/bin/true","type":"oneshot",
+          "reporting":false,"function_group":"fg",
+          "startup_configs":[{"state":"Running","args":[],"restart_attempts":0,
+                              "restart_delay_s":0}],
+          "impact_on_app_suite_operability":"not_impact"}]}
+EOF
+set +e
+"$BIN" start --config "$DIGEST_MANIFEST" >"$ROOT/digest.out" 2>&1
+DIGEST_CODE=$?
+set -e
+[ "$DIGEST_CODE" -ne 0 ]
+grep -q "suite start failed" "$ROOT/digest.out"
+
 rm -rf "$ARXML_ROOT" "$ARXML_ART"
 
 echo "cli checks passed"

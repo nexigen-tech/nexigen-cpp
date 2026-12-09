@@ -1,0 +1,114 @@
+#!/usr/bin/env bash
+# nexigen-recd CLI and lifecycle contract (change raise-aggregate-coverage,
+# task 2.1): option parsing rejects incomplete/invalid runs, unavailable
+# services fail cleanly, and a configured run starts and stops on SIGTERM with
+# exit 0.
+set -uo pipefail
+
+BIN="${1:?usage: recd_cli_test.sh <nexigen-recd>}"
+DIR="$(mktemp -d)"
+PID=""
+cleanup() {
+    if [ -n "$PID" ] && kill -0 "$PID" 2>/dev/null; then
+        kill -KILL "$PID" 2>/dev/null || true
+    fi
+    rm -rf "$DIR"
+}
+trap cleanup EXIT
+
+expect_exit() {
+    local want="$1"
+    shift
+    timeout 5 "$BIN" "$@" >"$DIR/out" 2>&1
+    local got=$?
+    if [ "$got" -ne "$want" ]; then
+        echo "expected exit $want, got $got: $BIN $*" >&2
+        cat "$DIR/out" >&2
+        exit 1
+    fi
+}
+
+# Usage errors: parse_options returns false and main prints usage with exit 2.
+expect_exit 2 --bogus
+expect_exit 2 --session-root
+expect_exit 2 --event-service
+expect_exit 2 --video-service
+expect_exit 2 --video-raw-service
+expect_exit 2 --max-bytes
+expect_exit 2 --retention-bytes
+expect_exit 2 --video-max-bytes
+expect_exit 2 --run-id "bad id"
+expect_exit 2 --video
+expect_exit 2 --no-logs --no-metrics --no-traces
+
+# Unavailable explicit services take the documented failure paths.
+expect_exit 1 --event-service "not a valid service name" --no-logs --no-metrics --no-traces
+expect_exit 1 --video-service "not a valid service name" --no-logs --no-metrics --no-traces
+expect_exit 1 --video-raw-service "not a valid service name" --no-logs --no-metrics --no-traces
+
+# Session creation failure is reported with exit 1.
+expect_exit 1 --session-root /proc/nexigen-recd --no-logs --no-metrics --no-traces \
+    --event-service Nexigen/Test/RecdImpossible
+
+# A configured collector starts, creates a session and stops cleanly.
+run_lifecycle() {
+    local root="$1"
+    shift
+    "$BIN" "$@" --session-root "$root" >"$DIR/live.out" 2>&1 &
+    PID=$!
+    for _ in $(seq 1 50); do
+        if find "$root" -mindepth 1 -maxdepth 1 -type d -print -quit 2>/dev/null | grep -q .; then
+            break
+        fi
+        sleep 0.1
+    done
+    if ! find "$root" -mindepth 1 -maxdepth 1 -type d -print -quit 2>/dev/null | grep -q .; then
+        echo "collector did not create a session for: $*" >&2
+        cat "$DIR/live.out" >&2
+        exit 1
+    fi
+    kill -TERM "$PID"
+    wait "$PID"
+    local status=$?
+    PID=""
+    if [ "$status" -ne 0 ]; then
+        echo "collector exited with $status after SIGTERM: $*" >&2
+        cat "$DIR/live.out" >&2
+        exit 1
+    fi
+}
+
+"$BIN" --session-root "$DIR/sessions" --logs --metrics --traces \
+    --max-bytes 4096 --retention-bytes 65536 --video-max-bytes 65536 \
+    >"$DIR/live.out" 2>&1 &
+PID=$!
+for _ in $(seq 1 50); do
+    if find "$DIR/sessions" -mindepth 1 -maxdepth 1 -type d -print -quit 2>/dev/null | grep -q .; then
+        break
+    fi
+    sleep 0.1
+done
+if ! find "$DIR/sessions" -mindepth 1 -maxdepth 1 -type d -print -quit 2>/dev/null | grep -q .; then
+    echo "collector did not create a session" >&2
+    cat "$DIR/live.out" >&2
+    exit 1
+fi
+kill -TERM "$PID"
+wait "$PID"
+STATUS=$?
+PID=""
+if [ "$STATUS" -ne 0 ]; then
+    echo "collector exited with $STATUS after SIGTERM" >&2
+    cat "$DIR/live.out" >&2
+    exit 1
+fi
+
+# Explicit video topic and run-scoped discovery wiring.
+run_lifecycle "$DIR/video-explicit" --video-service Nexigen/Test/RecdVideo \
+    --no-logs --no-metrics --no-traces
+run_lifecycle "$DIR/video-discovery" --video --run-id recd-cli-run \
+    --no-logs --no-metrics --no-traces
+run_lifecycle "$DIR/events" --event-service Nexigen/Test/RecdEvent \
+    --no-logs --no-metrics --no-traces
+
+echo "recd cli checks passed"

@@ -46,6 +46,9 @@ SOURCE_SUFFIXES = (".cpp", ".cc", ".cxx", ".c")
 # raise-tools-coverage; `canvbus` and `canmon` are software-only and stay in
 # `tools`).
 HARDWARE_TOOLS = ("nexigen-canrx-hw", "nexigen-cantx-hw")
+# Shared glue included only by the hardware CAN entry points above; it belongs
+# to the same deferred bucket (change raise-aggregate-coverage).
+HARDWARE_TOOL_FILES = ("tools/detail/can_tool_common.hpp",)
 # The report prints one decimal, so a value that displays as the floor must not
 # fail it: allow half of the displayed unit (0.05 percentage points).
 TOLERANCE = 0.05
@@ -220,6 +223,8 @@ def summarize(counts: dict, branches: dict, source_dir: str) -> tuple[
         if len(parts) >= 2 and parts[0] == "src":
             return parts[1]
         if len(parts) >= 2 and parts[0] == "tools":
+            if rel in HARDWARE_TOOL_FILES:
+                return "tools-hw"
             # Hardware-dependent CAN entry points are their own bucket: they
             # only link the vendor driver scaffold, so CI cannot execute them
             # and they must not lower the coverable `tools` target.

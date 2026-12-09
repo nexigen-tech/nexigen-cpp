@@ -64,4 +64,49 @@ kill "$HUB_PID"
 wait "$HUB_PID" 2>/dev/null || true
 HUB_PID=""
 
+# Option and listen error contract (change raise-aggregate-coverage).
+expect_exit() {
+    local want="$1"
+    shift
+    set +e
+    "$BIN" "$@" >"$OUT" 2>&1
+    local got=$?
+    set -e
+    if [ "$got" -ne "$want" ]; then
+        echo "expected exit $want, got $got: nexigen-hub $*" >&2
+        cat "$OUT" >&2
+        exit 1
+    fi
+}
+
+expect_exit 2 --ring-records
+expect_exit 2 --ring-records not-a-number --run-dir "$ROOT"
+expect_exit 2 --ring-bytes
+expect_exit 2 --ring-bytes not-a-number --run-dir "$ROOT"
+expect_exit 2 --max-line-bytes
+expect_exit 2 --max-line-bytes not-a-number --run-dir "$ROOT"
+expect_exit 2 --listen
+expect_exit 2 --run-dir
+expect_exit 2 --unknown
+expect_exit 1 --run-dir "$ROOT/absent"
+expect_exit 1 --run-dir "$ROOT" --listen 999.999.999.999:0
+expect_exit 1 --run-dir "$ROOT" --listen 127.0.0.1
+
+# A bare `localhost` host is classified as loopback and starts without the
+# non-loopback warning.
+"$BIN" --run-dir "$ROOT" --listen localhost:0 --ring-records 16 >"$OUT" 2>&1 &
+HUB_PID=$!
+for _ in {1..150}; do
+    grep -q "listening on" "$OUT" && break
+    sleep 0.1
+done
+if grep -q "warning: listening on non-loopback" "$OUT"; then
+    echo "localhost must not warn (loopback)" >&2
+    exit 1
+fi
+grep -q "listening on http://localhost:" "$OUT"
+kill "$HUB_PID"
+wait "$HUB_PID" 2>/dev/null || true
+HUB_PID=""
+
 echo "hub cli checks passed"

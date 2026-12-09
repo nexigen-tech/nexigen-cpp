@@ -262,6 +262,87 @@ void test_exponential_histogram_reset_scale(const Result<metrics::Meter*>& meter
     }
 }
 
+// --- Merge/coarsen edge branches (task 5.1): unanchored frames, negative
+// inds, out-of-window folding and min/max seeding.
+void test_exponential_histogram_merge_edges() {
+    using metrics::detail::ExponentialBank;
+    using metrics::detail::ExponentialMerge;
+
+    // Boundary rendering clamps an out-of-range scale at both ends, and the
+    // floor division rounds negative indices toward negative infinity.
+    NX_CHECK(metrics::detail::bucket_lower_edge(-3, -1) ==
+             metrics::detail::bucket_lower_edge(-3, 0));
+    NX_CHECK(metrics::detail::bucket_lower_edge(5, metrics::detail::boundary_master_bits + 3) ==
+             metrics::detail::bucket_lower_edge(5, metrics::detail::boundary_master_bits));
+    NX_CHECK(metrics::detail::floor_div_pow2(-5, 1) == -3);
+    NX_CHECK(metrics::detail::floor_div_pow2(5, 0) == 5);
+
+    // An empty view leaves the frame unanchored and empty.
+    {
+        const ExponentialBank::View view{};
+        ExponentialMerge merged{};
+        ExponentialBank::merge_view(view, merged, 0);
+        NX_CHECK(merged.base == metrics::detail::unanchored_index);
+        NX_CHECK(merged.empty);
+        NX_CHECK(merged.total == 0U);
+    }
+
+    // The first anchored view seeds the base and min/max; later views update
+    // them and fold buckets outside the window into the edge buckets.
+    {
+        ExponentialBank::View first{};
+        first.base_index = 0;
+        first.count = 2U;
+        first.sum = 3.0;
+        first.minimum = 1.0;
+        first.maximum = 2.0;
+        first.buckets[0] = 1U;
+        first.buckets[metrics::detail::max_exponential_buckets - 1] = 1U;
+        ExponentialMerge merged{};
+        ExponentialBank::merge_view(first, merged, 0);
+        NX_CHECK(merged.base == 0);
+        NX_CHECK(!merged.empty);
+        NX_CHECK(merged.minimum == 1.0 && merged.maximum == 2.0);
+
+        // A window starting below the frame folds into the low edge bucket.
+        ExponentialBank::View below{};
+        below.base_index = -5;
+        below.count = 2U;
+        below.sum = 1.0;
+        below.minimum = 0.5;
+        below.maximum = 3.0;
+        below.buckets[0] = 1U;
+        ExponentialBank::merge_view(below, merged, 0);
+        NX_CHECK(merged.minimum == 0.5 && merged.maximum == 3.0);
+        NX_CHECK(merged.buckets[0] == 2U);
+        NX_CHECK(merged.total == 4U);
+
+        // A window beyond the frame folds into the high edge bucket.
+        ExponentialBank::View above{};
+        above.base_index = static_cast<std::int64_t>(metrics::detail::max_exponential_buckets) + 10;
+        above.count = 1U;
+        above.sum = 1.0;
+        above.minimum = 3.0;
+        above.maximum = 4.0;
+        above.buckets[0] = 1U;
+        ExponentialBank::merge_view(above, merged, 0);
+        NX_CHECK(merged.buckets[metrics::detail::max_exponential_buckets - 1] == 2U);
+        NX_CHECK(merged.maximum == 4.0);
+
+        // A finer bank is rebased down; values inside the frame keep min/max.
+        ExponentialBank::View finer{};
+        finer.base_index = 0;
+        finer.effective_scale = 2;
+        finer.count = 1U;
+        finer.sum = 1.0;
+        finer.minimum = 2.0;
+        finer.maximum = 2.0;
+        finer.buckets[4] = 1U;
+        ExponentialBank::merge_view(finer, merged, 0);
+        NX_CHECK(merged.minimum == 0.5 && merged.maximum == 4.0);
+    }
+}
+
 // --- exponential histogram (spec metrics/exponential-histogram).
 void test_exponential_histogram() {
     metrics::NullMetricSink sink;
@@ -273,6 +354,7 @@ void test_exponential_histogram() {
     }
 
     test_exponential_histogram_probes();
+    test_exponential_histogram_merge_edges();
 
     constexpr std::int32_t scale = 10;
     test_exponential_histogram_exact_powers(scale);

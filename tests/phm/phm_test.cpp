@@ -12,7 +12,9 @@
 #include <cstring>
 #include <unistd.h>
 #include <cstdio>
+#include <filesystem>
 #include <format>
+#include <fstream>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -694,6 +696,76 @@ void test_recovery_timeout() {
         }
     }
     NX_CHECK(observed);
+
+    // Every rule fails: a watchdog reset without a feeding hook is rejected and
+    // the client escalates the process once to SM.
+    phm::SupervisedProcess fallback;
+    fallback.name = "fallback";
+    fallback.recovery_rules = {{phm::RecoveryAction::RestartProcess, ""},
+                               {phm::RecoveryAction::TriggerWatchdogReset, ""}};
+    NX_CHECK(client->apply_rule(fallback, "powertrain", std::chrono::milliseconds{20}).has_value());
+
+    // A single watchdog rule with a feeding hook succeeds without SM traffic.
+    bool fed = false;
+    phm::SupervisedProcess fed_process;
+    fed_process.name = "fed";
+    fed_process.recovery_rules = {{phm::RecoveryAction::TriggerWatchdogReset, ""}};
+    NX_CHECK(client
+                 ->apply_rule(fed_process, "powertrain", std::chrono::milliseconds{20},
+                              [&fed] { fed = true; })
+                 .has_value());
+    NX_CHECK(fed);
+    NX_CHECK(client->last_action() == phm::RecoveryAction::TriggerWatchdogReset);
+}
+
+/// Malformed recovery documents leave the target untouched (non-object,
+/// missing field, unknown enum name).
+void test_recovery_json_guards() {
+    phm::RecoveryRequest request{};
+    request.action = phm::RecoveryAction::RestartProcess;
+    std::snprintf(request.name, sizeof request.name, "keep");
+    std::snprintf(request.function_group, sizeof request.function_group, "group");
+    phm::from_json(nlohmann::json(7), request);
+    NX_CHECK(std::string_view(request.name) == "keep");
+    phm::from_json(nlohmann::json{{"action", "Bogus"}}, request);
+    NX_CHECK(std::string_view(request.name) == "keep");
+    phm::from_json(nlohmann::json{{"action", "RestartProcess"}}, request);
+    NX_CHECK(std::string_view(request.name) == "keep");
+    phm::from_json(nlohmann::json{{"action", "RestartProcess"}, {"name", "app"}}, request);
+    NX_CHECK(std::string_view(request.name) == "keep");
+    phm::from_json(
+        nlohmann::json{{"action", "RestartProcess"}, {"name", "app"}, {"function_group", "fg"}},
+        request);
+    NX_CHECK(std::string_view(request.name) == "app");
+    NX_CHECK(request.action == phm::RecoveryAction::RestartProcess);
+
+    phm::RecoveryResponse response{};
+    response.outcome = phm::RecoveryOutcome::Accepted;
+    response.reason = phm::RecoveryReason::None;
+    phm::from_json(nlohmann::json(7), response);
+    NX_CHECK(response.outcome == phm::RecoveryOutcome::Accepted);
+    phm::from_json(nlohmann::json{{"outcome", "Bogus"}}, response);
+    NX_CHECK(response.outcome == phm::RecoveryOutcome::Accepted);
+    phm::from_json(nlohmann::json{{"outcome", "Rejected"}}, response);
+    NX_CHECK(response.outcome == phm::RecoveryOutcome::Accepted);
+    phm::from_json(nlohmann::json{{"outcome", "Rejected"}, {"reason", "Nope"}}, response);
+    NX_CHECK(response.outcome == phm::RecoveryOutcome::Accepted);
+    phm::from_json(nlohmann::json{{"outcome", "Rejected"}, {"reason", "NotOperational"}}, response);
+    NX_CHECK(response.outcome == phm::RecoveryOutcome::Rejected);
+    NX_CHECK(response.reason == phm::RecoveryReason::NotOperational);
+
+    phm::RecoveryAck ack{};
+    ack.outcome = phm::RecoveryOutcome::InProgress;
+    phm::from_json(nlohmann::json(7), ack);
+    NX_CHECK(ack.outcome == phm::RecoveryOutcome::InProgress);
+    phm::from_json(nlohmann::json{{"outcome", "Bogus"}}, ack);
+    NX_CHECK(ack.outcome == phm::RecoveryOutcome::InProgress);
+    phm::from_json(nlohmann::json{{"outcome", "Accepted"}}, ack);
+    NX_CHECK(ack.outcome == phm::RecoveryOutcome::InProgress);
+    phm::from_json(nlohmann::json{{"outcome", "Accepted"}, {"reason", "Bogus"}}, ack);
+    NX_CHECK(ack.outcome == phm::RecoveryOutcome::InProgress);
+    phm::from_json(nlohmann::json{{"outcome", "Accepted"}, {"reason", "None"}}, ack);
+    NX_CHECK(ack.outcome == phm::RecoveryOutcome::Accepted);
 }
 
 void test_recovery_ack_budget() {
@@ -830,6 +902,16 @@ void test_supervision_exhaustion() {
     supervisor.on_execution_state(0, phm::EmLifecycleState::Running, "motion_control");
     NX_CHECK(supervisor.status(0) == phm::SupervisionStatus::Ok);
     NX_CHECK(!supervisor.exhausted(0));
+
+    // Accessors expose the manifest-backed process list.
+    NX_CHECK(supervisor.process_count() == 1U);
+    NX_CHECK(supervisor.process(0).name == "brake");
+
+    // A deliberate EM stop is never recorded as a supervision fault.
+    supervisor.on_execution_state(0, phm::EmLifecycleState::Terminating, "motion_control");
+    supervisor.on_checkpoint(0, 1U, now + std::chrono::milliseconds(900));
+    supervisor.on_alive_tick(0, now + std::chrono::milliseconds(950));
+    NX_CHECK(supervisor.status(0) == phm::SupervisionStatus::Ok);
 }
 
 void test_manifest() {
@@ -1155,6 +1237,36 @@ void test_watchdog() {
         NX_CHECK(!created.has_value());
     }
 
+    // A regular file stands in for /dev/watchdog: open/feed/disarm work while
+    // the ioctl-based timeout negotiation reports an unsupported device.
+    {
+        const std::string fake_path =
+            "/tmp/opencode/phm_watchdog_fake_" + std::to_string(static_cast<long>(::getpid()));
+        {
+            std::ofstream out(fake_path, std::ios::binary | std::ios::trunc);
+            out << "seed";
+        }
+        phm::PosixWatchdogDevice device;
+        NX_CHECK(!device.set_timeout(1000U).has_value()); // not initialised
+        NX_CHECK(!device.feed().has_value());
+        NX_CHECK(device.disarm().has_value()); // no-op without an fd
+        NX_CHECK(device.open(fake_path).has_value());
+        NX_CHECK(!device.open(fake_path).has_value());    // already open
+        NX_CHECK(!device.set_timeout(1000U).has_value()); // ioctl unsupported
+        NX_CHECK(device.feed().has_value());
+        NX_CHECK(device.disarm().has_value());
+        NX_CHECK(!device.feed().has_value());  // disarmed after magic close
+        NX_CHECK(device.disarm().has_value()); // second disarm is a no-op
+        NX_CHECK(device.open(fake_path).has_value());
+        NX_CHECK(!device.open("/proc/nexigen-no-watchdog").has_value());
+        // The destructor disarms an open device.
+        {
+            phm::PosixWatchdogDevice scoped;
+            NX_CHECK(scoped.open(fake_path).has_value());
+        }
+        std::filesystem::remove(fake_path);
+    }
+
     // Real-device smoke test is opt-in; a developer machine must not reset.
     {
         const char* path = std::getenv("NEXIGEN_WATCHDOG_DEVICE");
@@ -1263,6 +1375,20 @@ void test_fault_log() {
         NX_CHECK(report.intact == 2U);
     }
 
+    // Token-level corruption: wrong CRC length, non-hex CRC, non-decimal
+    // sequence, and over-long field counts are all reported corrupted.
+    {
+        const std::string path = base + "_tokens.log";
+        write_text_file(path, "AliveFailure 0 1 2 3 000000000\n"
+                              "AliveFailure 0 1 2 3 00ZZZZZZ\n"
+                              "AliveFailure 0 1 2 x 00000000\n"
+                              "AliveFailure 0 1 2 3 4 00000000\n");
+        phm::FaultLogReport report{};
+        NX_CHECK(phm::verify_fault_log(path, report).has_value());
+        NX_CHECK(report.corrupted == 4U);
+        NX_CHECK(report.intact == 0U);
+    }
+
     // Pre-change four-field lines are accepted as legacy and unverified.
     {
         const std::string path = base + "_legacy.log";
@@ -1274,6 +1400,27 @@ void test_fault_log() {
     }
 
     static_cast<void>(std::remove(intact_path.c_str()));
+}
+
+/// LogicalFork serialization: empty/multi-branch diagnostics and the
+/// non-object guard.
+void test_logical_fork_serialization() {
+    phm::LogicalFork fork{};
+    fork.fork_id = 10;
+    fork.branch_entries = {11, 12};
+    fork.join_id = 13;
+    NX_CHECK(fork.to_string().find("branches=[11,12]") != std::string::npos);
+    nlohmann::json json;
+    phm::to_json(json, fork);
+    phm::LogicalFork back{};
+    phm::from_json(json, back);
+    NX_CHECK(back.fork_id == 10U);
+    NX_CHECK(back.branch_entries.size() == 2U);
+    NX_CHECK(back.join_id == 13U);
+    phm::from_json(nlohmann::json(7), back);
+    NX_CHECK(back.fork_id == 10U);
+    phm::LogicalFork empty{};
+    NX_CHECK(empty.to_string().find("branches=[]") != std::string::npos);
 }
 
 void test_identity() {
@@ -1732,11 +1879,13 @@ int main() {
     run_suite("supervision", test_supervision);
     run_suite("recovery", test_recovery);
     run_suite("recovery_payloads", test_recovery_payloads);
+    run_suite("recovery_json_guards", test_recovery_json_guards);
     run_suite("recovery_ack_budget", test_recovery_ack_budget);
     run_suite("manifest", test_manifest);
     run_suite("supervision_exhaustion", test_supervision_exhaustion);
     run_suite("watchdog", test_watchdog);
     run_suite("fault_log", test_fault_log);
+    run_suite("logical_fork_serialization", test_logical_fork_serialization);
     run_suite("identity", test_identity);
     run_suite("thread_spec", test_thread_spec);
     run_suite("supervised_entity", test_supervised_entity);

@@ -30,7 +30,9 @@
 #include <nexigen/app/app_settings.hpp>
 #include <nexigen/core/detail/fault_injection.hpp>
 #include <nexigen/logging/logger_options.hpp>
+#include <nexigen/exec/detail/child_setup.hpp>
 #include <nexigen/exec/detail/cpu_validation.hpp>
+#include <nexigen/exec/detail/instance_stop.hpp>
 #include <nexigen/exec/detail/path_utils.hpp>
 #include <nexigen/exec/detail/sys_helpers.hpp>
 #include <nexigen/exec/executable_digest.hpp>
@@ -44,10 +46,12 @@
 namespace nexigen::exec {
 
 using detail::absolute_path;
+using detail::attribution;
 using detail::child_exit;
 using detail::cpus_within_online;
 using detail::file_exists;
 using detail::group_alive;
+using detail::finalize_stop;
 using detail::identity_matches;
 using detail::max_path_bytes;
 using detail::monotonic_now_ns;
@@ -57,6 +61,10 @@ using detail::proc_start_ticks;
 using detail::read_all;
 using detail::read_start_report;
 using detail::redirect_to_null;
+using detail::rewrite_terminated_by;
+using detail::send_group_signal;
+using detail::wait_for_exit_or_settle;
+using detail::write_fallback_exit;
 using detail::sleep_ms;
 using detail::StartReport;
 using detail::validate_env_entries;
@@ -298,54 +306,6 @@ struct SuperviseResult {
     return wait_child_deadline(child, status, timeout_s, start_mono_ns);
 }
 
-[[nodiscard]] TerminatedBy attribution(bool execution_manager_stopped, bool reaped,
-                                       int status) noexcept {
-    if (execution_manager_stopped) {
-        return TerminatedBy::ExecutionManager;
-    }
-    if (!reaped) {
-        return TerminatedBy::Unknown;
-    }
-    if (WIFEXITED(status)) {
-        return TerminatedBy::Self;
-    }
-    if (WIFSIGNALED(status)) {
-        const int signal_number = WTERMSIG(status);
-        if (signal_number == SIGTERM || signal_number == SIGKILL) {
-            return TerminatedBy::ExecutionManager;
-        }
-    }
-    return TerminatedBy::Unknown;
-}
-
-void rewrite_terminated_by(const std::string& exit_path, TerminatedBy value) noexcept {
-    ExitMetadata metadata{};
-    if (!read_json_into(exit_path, metadata)) {
-        return;
-    }
-    metadata.terminated_by = value;
-    nlohmann::json updated;
-    to_json(updated, metadata);
-    static_cast<void>(write_json_file(exit_path, updated));
-}
-
-void write_fallback_exit(const std::string& exit_path, const ResourceMetadata& resource,
-                         std::optional<std::int32_t> signal_number,
-                         TerminatedBy attribution_value) noexcept {
-    const std::uint64_t now = monotonic_now_ns();
-    std::uint64_t uptime = 0;
-    if (now != 0 && resource.start_time_mono_ns != 0 && now >= resource.start_time_mono_ns) {
-        uptime = (now - resource.start_time_mono_ns) / nanoseconds_per_second;
-    }
-    ExitMetadata metadata;
-    metadata.signal = signal_number;
-    metadata.uptime_s = uptime;
-    metadata.terminated_by = attribution_value;
-    nlohmann::json document;
-    to_json(document, metadata);
-    static_cast<void>(write_json_file(exit_path, document));
-}
-
 void reap_child(pid_t child) noexcept {
     int status = 0;
     while (::waitpid(child, &status, 0) < 0 && errno == EINTR) {}
@@ -518,12 +478,6 @@ struct SupervisorContext {
     return true;
 }
 
-[[nodiscard]] int apply_child_cgroup(const StartOptions& options) noexcept;
-[[nodiscard]] int apply_child_capabilities(const StartOptions& options) noexcept;
-[[nodiscard]] int apply_child_privileged_setup(const StartOptions& options) noexcept;
-[[nodiscard]] int apply_child_credentials(const StartOptions& options) noexcept;
-[[nodiscard]] int apply_child_resources(const StartOptions& options) noexcept;
-
 /// @brief Report a child setup failure and exit.
 [[noreturn]] void child_fail_setup(int setup_fd, std::int32_t setup_status) {
     // SIGPIPE shielded (spec process-supervision; analysis #23 —
@@ -587,10 +541,11 @@ void apply_child_environment(const SupervisorContext& context, int setup_fd) {
 /// @brief Apply the child-only resource and privilege setup.
 void apply_child_setup(const SupervisorContext& context, int setup_fd) {
     detail::coverage_flush();
-    if (const int resource_status = apply_child_resources(*context.options); resource_status != 0) {
+    if (const int resource_status = detail::apply_child_resources(*context.options);
+        resource_status != 0) {
         child_fail_setup(setup_fd, resource_status);
     }
-    if (const int privileged_status = apply_child_privileged_setup(*context.options);
+    if (const int privileged_status = detail::apply_child_privileged_setup(*context.options);
         privileged_status != 0) {
         child_fail_setup(setup_fd, privileged_status);
     }
@@ -825,51 +780,6 @@ resolve_stop_state(const std::string& resource_path, const std::string& exit_pat
     return StopSignalTarget{resource, pid};
 }
 
-[[nodiscard]] core::Status send_instance_signal(std::int32_t pid, int signal, bool& sent_signal,
-                                                std::optional<std::int32_t>& last_signal) noexcept {
-    if (::kill(-static_cast<pid_t>(pid), signal) == 0) {
-        sent_signal = true;
-        last_signal = signal;
-        return {};
-    }
-    if (errno != ESRCH) {
-        return std::unexpected(core::ErrorCode::SystemError);
-    }
-    return {};
-}
-
-[[nodiscard]] bool wait_for_exit_or_settle(std::uint64_t deadline_ns, const std::string& exit_path,
-                                           std::int32_t pid) noexcept {
-    while (monotonic_now_ns() < deadline_ns) {
-        if (file_exists(exit_path) && !group_alive(pid)) {
-            return true;
-        }
-        sleep_ms(poll_interval_ms);
-    }
-    return false;
-}
-
-[[nodiscard]] core::Status finalize_stop(const std::string& exit_path, std::int32_t pid,
-                                         const ResourceMetadata& resource, bool sent_signal,
-                                         std::optional<std::int32_t> last_signal) noexcept {
-    if (file_exists(exit_path)) {
-        if (sent_signal) {
-            rewrite_terminated_by(exit_path, TerminatedBy::ExecutionManager);
-        }
-        if (group_alive(pid)) {
-            return std::unexpected(core::ErrorCode::SystemError);
-        }
-        return {};
-    }
-
-    write_fallback_exit(exit_path, resource, last_signal,
-                        sent_signal ? TerminatedBy::ExecutionManager : TerminatedBy::Unknown);
-    if (group_alive(pid)) {
-        return std::unexpected(core::ErrorCode::SystemError);
-    }
-    return {};
-}
-
 [[nodiscard]] core::Status validate_start_inputs(const std::vector<std::string>& command,
                                                  const StartOptions& options) noexcept {
     if (command.empty() || command.front().empty()) {
@@ -909,124 +819,13 @@ resolve_stop_state(const std::string& resource_path, const std::string& exit_pat
     return argv;
 }
 
-[[nodiscard]] core::Status verify_executable_trust(const std::vector<std::string>& command,
-                                                   const StartOptions& options) noexcept {
-    if (options.expected_executable_digest.empty()) {
-        return {};
-    }
-    if (command.front().empty() || command.front().front() != '/') {
-        return std::unexpected(core::ErrorCode::SecurityError);
-    }
-    const auto digest = sha256_file(command.front());
-    if (!digest || ::strcasecmp(digest->c_str(), options.expected_executable_digest.c_str()) != 0) {
-        return std::unexpected(core::ErrorCode::SecurityError);
-    }
-    return {};
-}
-
-[[nodiscard]] core::Status prepare_working_directory(const StartOptions& options) noexcept {
-    if (options.working_dir.empty()) {
-        return {};
-    }
-    return create_artifact_dir(options.working_dir);
-}
-
-/// @brief Move the child into its prepared cgroup; returns a setup-failure code.
-///
-/// cgroup v2 moves the calling process when `0` is written to `cgroup.procs`.
-/// The join happens before the credential drop, while the child still has the
-/// supervisor's permissions, which is what a delegated hierarchy expects.
-[[nodiscard]] int apply_child_cgroup(const StartOptions& options) noexcept {
-    if (options.cgroup_path.empty()) {
-        return 0;
-    }
-    const std::string path = options.cgroup_path + "/cgroup.procs";
-    const int fd = ::open(path.c_str(), O_WRONLY | O_CLOEXEC);
-    if (fd < 0) {
-        return 11;
-    }
-    constexpr char zero = '0';
-    const ssize_t written = ::write(fd, &zero, 1);
-    static_cast<void>(::close(fd));
-    return written == 1 ? 0 : 11;
-}
-
-/// @brief Join the prepared cgroup and drop credentials; setup-failure code.
-[[nodiscard]] int apply_child_privileged_setup(const StartOptions& options) noexcept {
-    if (const int cgroup = apply_child_cgroup(options); cgroup != 0) {
-        return cgroup;
-    }
-    if (const int capabilities = apply_child_capabilities(options); capabilities != 0) {
-        return capabilities;
-    }
-    return apply_child_credentials(options);
-}
-
-/// @brief Drop CAP_SYS_NICE from the bounding set unless RT priority is opted in.
-///
-/// Only a privileged child can (and needs to) drop from the bounding set; a
-/// non-root application cannot use the capability to escalate priority anyway,
-/// so the call is skipped there. A failed drop on a privileged child is fatal.
-[[nodiscard]] int apply_child_capabilities(const StartOptions& options) noexcept {
-    if (options.allow_rt_priority || ::geteuid() != 0) {
-        return 0;
-    }
-    if (core::fault_injection::fault(
-            core::fault_injection::FaultPoint::ExecutionManager_capability) ||
-        ::prctl(PR_CAPBSET_DROP, static_cast<unsigned long>(CAP_SYS_NICE), 0UL, 0UL, 0UL) != 0) {
-        return 12;
-    }
-    return 0;
-}
-
-/// @brief Drop to the configured user; returns a setup-failure code.
-///
-/// Supplementary groups are cleared only when the child is privileged: a
-/// non-root process may not call `setgroups`, and dropping to its own user is
-/// a supported no-op. The drop is verified before `exec`.
-[[nodiscard]] int apply_child_credentials(const StartOptions& options) noexcept {
-    if (!options.uid.has_value()) {
-        return 0;
-    }
-    const std::uint32_t uid = *options.uid;
-    const std::uint32_t gid = options.gid.value_or(*options.uid);
-    if (::geteuid() == 0 && ::setgroups(0, nullptr) != 0) {
-        return 7;
-    }
-    if (::setgid(gid) != 0) {
-        return 8;
-    }
-    if (::setuid(uid) != 0) {
-        return 9;
-    }
-    if (::getuid() != uid || ::geteuid() != uid || ::getgid() != gid) {
-        return 10;
-    }
-    return 0;
-}
-
-/// @brief Apply the child-only resource limits; returns a setup-failure code.
-[[nodiscard]] int apply_child_resources(const StartOptions& options) noexcept {
-    if (!options.working_dir.empty() && ::chdir(options.working_dir.c_str()) != 0) {
-        return 5;
-    }
-    if (options.memory_limit_bytes != 0U) {
-        const rlimit limit{static_cast<rlim_t>(options.memory_limit_bytes),
-                           static_cast<rlim_t>(options.memory_limit_bytes)};
-        if (::setrlimit(RLIMIT_AS, &limit) != 0) {
-            return 6;
-        }
-    }
-    return 0;
-}
-
 /// @brief Validate the start request before touching the filesystem.
 [[nodiscard]] core::Status validate_start_request(const std::vector<std::string>& command,
                                                   const StartOptions& options) {
     if (const core::Status valid = validate_start_inputs(command, options); !valid) {
         return valid;
     }
-    if (const core::Status trust = verify_executable_trust(command, options); !trust) {
+    if (const core::Status trust = detail::verify_executable_trust(command, options); !trust) {
         return trust;
     }
     if (options.require_non_root && ::geteuid() == 0 && !options.uid.has_value()) {
@@ -1105,7 +904,7 @@ core::Status ExecutionManager::start(const app::RunIdentity& identity, std::stri
     if (const core::Status valid = validate_start_request(command, options); !valid) {
         return valid;
     }
-    if (const core::Status working = prepare_working_directory(options); !working) {
+    if (const core::Status working = detail::prepare_working_directory(options); !working) {
         return working;
     }
 
@@ -1186,7 +985,7 @@ core::Status ExecutionManager::stop(std::string_view instance_dir, std::uint64_t
     bool sent_signal = false;
     std::optional<std::int32_t> last_signal;
     if (const core::Status sig_status =
-            send_instance_signal(target->pid, SIGTERM, sent_signal, last_signal);
+            send_group_signal(target->pid, SIGTERM, sent_signal, last_signal);
         !sig_status) {
         return sig_status;
     }
@@ -1196,7 +995,7 @@ core::Status ExecutionManager::stop(std::string_view instance_dir, std::uint64_t
 
     if (group_alive(target->pid) || !file_exists(exit_path)) {
         if (const core::Status sig_status =
-                send_instance_signal(target->pid, SIGKILL, sent_signal, last_signal);
+                send_group_signal(target->pid, SIGKILL, sent_signal, last_signal);
             !sig_status) {
             return sig_status;
         }

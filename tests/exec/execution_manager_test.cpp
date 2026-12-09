@@ -975,6 +975,38 @@ void test_sigkill_after_grace() {
     remove_tree(root);
 }
 
+// --- Idle timeout escalates to SIGKILL for a TERM-ignoring child ---
+void test_idle_timeout_sigkill() {
+    const std::string root = unique_dir("timeout-kill");
+    const app::RunIdentity identity = identity_for(root);
+    const std::vector<std::string> command{"/bin/sh", "-c", "trap '' TERM; exec sleep 60"};
+
+    exec::ExecutionManager execution_manager;
+    const core::Status started = execution_manager.start(identity, k_test_app, command, 1);
+    NX_CHECK(started.has_value());
+    if (!started) {
+        remove_tree(root);
+        reap_supervisors();
+        return;
+    }
+
+    NX_CHECK(wait_until(
+        [&] {
+            struct stat status{};
+            return ::stat((identity.instance_dir + "/exit.json").c_str(), &status) == 0;
+        },
+        15000));
+
+    const exec::ExitMetadata exit_metadata = read_exit(identity.instance_dir);
+    NX_CHECK(exit_metadata.terminated_by == exec::TerminatedBy::ExecutionManager);
+    NX_CHECK(exit_metadata.signal.has_value());
+    NX_CHECK(*exit_metadata.signal == SIGKILL);
+    NX_CHECK(!exit_metadata.exit_code.has_value());
+
+    reap_supervisors();
+    remove_tree(root);
+}
+
 // --- Error and unknown paths ---
 // --- Start options validation and the suite-style settings path ---
 void test_start_options() {
@@ -1028,6 +1060,53 @@ void test_start_options() {
         static_cast<void>(bad.cpus.add(1023));
         NX_CHECK(invalid(bad));
     }
+
+    // Privilege-drop validation: uid/gid zero and gid without uid are refused.
+    bad = {};
+    bad.uid = 0U;
+    NX_CHECK(invalid(bad));
+    bad = {};
+    bad.gid = 0U;
+    NX_CHECK(invalid(bad));
+    bad = {};
+    bad.gid = 12345U;
+    NX_CHECK(invalid(bad));
+
+    // An executable digest mismatch is a security failure, not InvalidArgument.
+    bad = {};
+    bad.expected_executable_digest = std::string(64, '0');
+    NX_CHECK(failed_with(execution_manager.start(identity, k_test_app, command, 0, bad),
+                         core::ErrorCode::SecurityError));
+
+    // A missing cgroup and an impossible working directory fail the start.
+    bad = {};
+    bad.cgroup_path = "/nonexistent/nexigen-cgroup";
+    NX_CHECK(failed_with(execution_manager.start(identity, k_test_app, command, 0, bad),
+                         core::ErrorCode::SystemError));
+    bad = {};
+    bad.working_dir = "/proc/nexigen-no-working-dir";
+    NX_CHECK(failed_with(execution_manager.start(identity, k_test_app, command, 0, bad),
+                         core::ErrorCode::SystemError));
+
+    // A read-only artifact directory passes layout creation but fails when the
+    // child log files are opened.
+    const std::string read_only = unique_dir("options_read_only");
+    std::filesystem::create_directories(read_only, error);
+    std::filesystem::permissions(
+        read_only, std::filesystem::perms::owner_read | std::filesystem::perms::owner_exec,
+        std::filesystem::perm_options::replace, error);
+    bad = {};
+    bad.artifact_dir = read_only;
+    NX_CHECK(failed_with(execution_manager.start(identity, k_test_app, command, 0, bad),
+                         core::ErrorCode::SystemError));
+    std::filesystem::permissions(read_only, std::filesystem::perms::owner_all,
+                                 std::filesystem::perm_options::replace, error);
+
+    // An over-long instance directory is rejected before the layout is built.
+    app::RunIdentity long_identity = identity;
+    long_identity.instance_dir = "/" + std::string(600, 'b');
+    NX_CHECK(failed_with(execution_manager.start(long_identity, k_test_app, command, 0),
+                         core::ErrorCode::InvalidArgument));
 
     exec::StartOptions options;
     options.artifact_dir = artifacts;
@@ -1289,6 +1368,20 @@ void test_error_paths() {
     NX_CHECK(failed_with(execution_manager.start(stderr_blocked, k_test_app, command, 0),
                          core::ErrorCode::SystemError));
 
+    // Each generated settings file is written in turn; blocking any one with a
+    // directory fails the preparation phase.
+    for (const char* name : {"logging.json", "metrics.json", "tracing.json"}) {
+        const std::string settings_root = unique_dir(std::string("errors_settings_") + name);
+        NX_CHECK(exec::create_instance_dir(settings_root + "/test_app/instance-1").has_value());
+        std::filesystem::create_directories(settings_root + "/test_app/instance-1/settings/" + name,
+                                            io_error);
+        app::RunIdentity blocked{"run-1", settings_root, "instance-1",
+                                 settings_root + "/test_app/instance-1"};
+        NX_CHECK(failed_with(execution_manager.start(blocked, k_test_app, command, 0),
+                             core::ErrorCode::SystemError));
+        remove_tree(settings_root);
+    }
+
     // A stream file that cannot be created fails the preparation phase.
     const std::string stream_root = unique_dir("errors_stream");
     NX_CHECK(exec::create_instance_dir(stream_root + "/test_app/instance-1").has_value());
@@ -1500,6 +1593,7 @@ int main() {
     run_suite("graceful_sigterm", test_graceful_sigterm);
     run_suite("session_isolation", test_execution_manager_session_isolation);
     run_suite("idle_timeout", test_idle_timeout);
+    run_suite("idle_timeout_sigkill", test_idle_timeout_sigkill);
     run_suite("sigkill_after_grace", test_sigkill_after_grace);
     run_suite("start_options", test_start_options);
     run_suite("platform_controls_start", test_platform_controls_start);

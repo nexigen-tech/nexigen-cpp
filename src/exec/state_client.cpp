@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <cstdio>
 
+#include <nexigen/exec/detail/state_client_helpers.hpp>
 #include <nexigen/exec/detail/sys_helpers.hpp>
 #include <nexigen/exec/execution_manager_logging.hpp>
 #include <nexigen/exec/exit_metadata.hpp>
@@ -28,21 +29,6 @@ namespace {
         }
     }
     return names;
-}
-
-[[nodiscard]] bool configs_equal(const StateDependentStartupConfig* left,
-                                 const StateDependentStartupConfig* right) noexcept {
-    if (left == right) {
-        return true;
-    }
-    if (left == nullptr || right == nullptr) {
-        return false;
-    }
-    return left->args == right->args && left->env == right->env &&
-           left->startup_timeout_ms == right->startup_timeout_ms &&
-           left->termination_timeout_ms == right->termination_timeout_ms &&
-           left->restart_attempts == right->restart_attempts &&
-           left->restart_delay_s == right->restart_delay_s;
 }
 
 void collect_termination_order(const FunctionGroupRegistry& registry,
@@ -250,10 +236,7 @@ StateResult StateClient::start_app(std::size_t index, std::string_view app_name,
     if (start_handler_) {
         step = start_handler_(app_name, state);
     } else {
-        std::vector<std::string> command = registry_->command_vector(app_name, state);
-        if (command.empty()) {
-            command.emplace_back(app_name);
-        }
+        std::vector<std::string> command = detail::start_command(*registry_, app_name, state);
         app::RunIdentity start_identity = identity_;
         start_identity.instance_dir = instance_dir_for(app_name);
         step = manager_->start(start_identity, app_name, command);
@@ -268,16 +251,6 @@ StateResult StateClient::start_app(std::size_t index, std::string_view app_name,
         pending_exits_.push_back(std::string(app_name));
     }
     (void)index;
-    return StateResult::Success;
-}
-
-StateResult StateClient::start_group(std::size_t index, std::string_view state) noexcept {
-    for (const std::string& app_name : registry_->apps_in_state(index, state)) {
-        if (const StateResult step = start_app(index, app_name, state);
-            step != StateResult::Success) {
-            return step;
-        }
-    }
     return StateResult::Success;
 }
 
@@ -318,8 +291,8 @@ StateResult StateClient::stop_unneeded(std::size_t index, std::string_view curre
     for (const std::string& app_name : current_apps) {
         const bool needed =
             std::find(target_apps.begin(), target_apps.end(), app_name) != target_apps.end();
-        const bool changed = !configs_equal(registry_->config_of(app_name, current),
-                                            registry_->config_of(app_name, target));
+        const bool changed = !detail::startup_configs_equal(registry_->config_of(app_name, current),
+                                                            registry_->config_of(app_name, target));
         if ((!needed || changed) && stop_app(index, app_name) != StateResult::Success) {
             return StateResult::OperationFailed;
         }

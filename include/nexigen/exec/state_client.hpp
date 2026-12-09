@@ -309,13 +309,6 @@ private:
     /// @return `Success` when every stop succeeded; `OperationFailed` otherwise.
     [[nodiscard]] StateResult stop_group(std::size_t index) noexcept;
 
-    /// @brief Start every application configured for one state.
-    ///
-    /// @param index Group index.
-    /// @param state Target state.
-    /// @return `Success` when every start succeeded; `OperationFailed` otherwise.
-    [[nodiscard]] StateResult start_group(std::size_t index, std::string_view state) noexcept;
-
     /// @brief Whether a bound application must not be started again.
     ///
     /// A ready daemon, an already-exited or failed process, and a oneshot

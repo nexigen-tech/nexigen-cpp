@@ -99,6 +99,87 @@ void test_app_requires_identity() {
     }
 }
 
+void test_app_identity_option_forms() {
+    // Adjacent short forms of the identity parser (no settings directory).
+    {
+        auto argv = args({"-aiFORM1", "-anform-one", "-lgldebug"});
+        auto created = TestApp::create(static_cast<int>(argv.size()), argv.data(), "runtime",
+                                       app::TimeBaseMode::Embedded);
+        NX_CHECK(created.has_value());
+        if (created.has_value() && *created) {
+            NX_CHECK((*created)->shutdown().has_value());
+        }
+    }
+    // '=' long forms.
+    {
+        auto argv = args({"--app-id=FORM2", "--app-name=form-two", "--log-level=warning"});
+        auto created = TestApp::create(static_cast<int>(argv.size()), argv.data(), "runtime",
+                                       app::TimeBaseMode::Embedded);
+        NX_CHECK(created.has_value());
+        if (created.has_value() && *created) {
+            NX_CHECK((*created)->shutdown().has_value());
+        }
+    }
+    // Missing value, unknown option and an unknown log level are rejected by
+    // the identity parser before any transport is created.
+    {
+        auto argv = args({"--app-id"});
+        auto created = TestApp::create(static_cast<int>(argv.size()), argv.data(), "runtime",
+                                       app::TimeBaseMode::Embedded);
+        NX_CHECK(!created.has_value());
+    }
+    {
+        auto argv = args({"--app-id", "FORM3", "--bogus"});
+        auto created = TestApp::create(static_cast<int>(argv.size()), argv.data(), "runtime",
+                                       app::TimeBaseMode::Embedded);
+        NX_CHECK(!created.has_value());
+    }
+    {
+        auto argv = args({"--app-id", "FORM4", "--log-level", "bogus"});
+        auto created = TestApp::create(static_cast<int>(argv.size()), argv.data(), "runtime",
+                                       app::TimeBaseMode::Embedded);
+        NX_CHECK(!created.has_value());
+    }
+    {
+        auto argv = args({"--app-id", "FORM5", "--", "positional"});
+        auto created = TestApp::create(static_cast<int>(argv.size()), argv.data(), "runtime",
+                                       app::TimeBaseMode::Embedded);
+        NX_CHECK(!created.has_value());
+    }
+    {
+        auto argv = args({"--app-id=bad!"});
+        auto created = TestApp::create(static_cast<int>(argv.size()), argv.data(), "runtime",
+                                       app::TimeBaseMode::Embedded);
+        NX_CHECK(!created.has_value());
+    }
+    {
+        auto argv = args({"-lglbogus", "--app-id", "FORM6"});
+        auto created = TestApp::create(static_cast<int>(argv.size()), argv.data(), "runtime",
+                                       app::TimeBaseMode::Embedded);
+        NX_CHECK(!created.has_value());
+    }
+    // Separated short aliases exercise apply_identity_value.
+    {
+        auto argv = args({"-ai", "SEP1", "-an", "sep-one", "-lgl", "info"});
+        auto created = TestApp::create(static_cast<int>(argv.size()), argv.data(), "runtime",
+                                       app::TimeBaseMode::Embedded);
+        NX_CHECK(created.has_value());
+        if (created.has_value() && *created) {
+            NX_CHECK((*created)->shutdown().has_value());
+        }
+    }
+    // A trailing bare `--` is accepted by the identity parser.
+    {
+        auto argv = args({"--app-id=FORM7", "--"});
+        auto created = TestApp::create(static_cast<int>(argv.size()), argv.data(), "runtime",
+                                       app::TimeBaseMode::Embedded);
+        NX_CHECK(created.has_value());
+        if (created.has_value() && *created) {
+            NX_CHECK((*created)->shutdown().has_value());
+        }
+    }
+}
+
 void test_app_lifecycle_and_sigpipe() {
     struct sigaction before{};
     NX_CHECK(::sigaction(SIGPIPE, nullptr, &before) == 0);
@@ -256,6 +337,18 @@ void test_app_help_and_short_identity() {
     NX_CHECK(help.has_value());
     if (help.has_value()) {
         NX_CHECK(*help == nullptr);
+    }
+
+    // --help through the settings-directory branch prints usage and returns a
+    // null application without loading the directory.
+    const std::string dir = "/tmp/opencode/app-help-settings-" + std::to_string(::getpid());
+    write_settings_directory(dir, "{}");
+    auto dir_help_argv = args({"--settings", dir.c_str(), "--help"});
+    auto dir_help = TestApp::create(static_cast<int>(dir_help_argv.size()), dir_help_argv.data(),
+                                    "runtime", app::TimeBaseMode::Embedded);
+    NX_CHECK(dir_help.has_value());
+    if (dir_help.has_value()) {
+        NX_CHECK(*dir_help == nullptr);
     }
 
     auto id_argv = args({"-aiADJACENT"});
@@ -484,6 +577,71 @@ void test_app_output_config_and_loss_overload() {
     NX_CHECK(app->shutdown().has_value());
 }
 
+void test_app_subscribe_with_config_overloads() {
+    auto argv = args({"--app-id", "CFGSUB"});
+    auto created = TestApp::create(static_cast<int>(argv.size()), argv.data(), "runtime-cfgsub",
+                                   app::TimeBaseMode::Embedded);
+    NX_CHECK(created.has_value());
+    if (!created.has_value() || !*created) {
+        return;
+    }
+    auto app = std::move(*created);
+    com::ChannelConfig config{};
+    config.max_publishers = 2U;
+    NX_CHECK(app->subscribe_with_config<RuntimeSignal>(
+        unique_service("cfg-payload"), [](const RuntimeSignal&) {}, config));
+    NX_CHECK(app->subscribe_with_config<RuntimeSignal>(
+        unique_service("cfg-header"), [](const com::EventHeader&, const RuntimeSignal&) {},
+        config));
+    NX_CHECK(app->subscribe_with_config<RuntimeSignal>(
+        unique_service("cfg-loss"), [](const RuntimeSignal&) {}, [](const com::LossInfo&) {},
+        config));
+    NX_CHECK(app->subscribe_with_config<RuntimeSignal>(
+        unique_service("cfg-loss-header"), [](const com::EventHeader&, const RuntimeSignal&) {},
+        [](const com::LossInfo&) {}, config));
+    // Invalid names and channel limits take the diagnostic paths.
+    NX_CHECK(!app->subscribe_with_config<RuntimeSignal>("", [](const RuntimeSignal&) {}, config));
+    NX_CHECK(app->publish<RuntimeSignal>("") == nullptr);
+    NX_CHECK(app->publish<RuntimeSignal>("", com::ChannelConfig{}) == nullptr);
+    NX_CHECK(!app->subscribe<RuntimeSignal>(
+        "", [](const RuntimeSignal&) {}, [](const com::LossInfo&) {}));
+    com::ChannelConfig invalid{};
+    invalid.queue_size = 0U;
+    NX_CHECK(!app->subscribe_with_config<RuntimeSignal>(
+        unique_service("cfg-bad"), [](const RuntimeSignal&) {}, invalid));
+    // Fill the subscription table, then both overloads reject the 17th.
+    for (std::size_t i = 4U; i < TestApp::max_subscriptions; ++i) {
+        NX_CHECK(app->subscribe_with_config<RuntimeSignal>(
+            unique_service("cfg-fill" + std::to_string(i)), [](const RuntimeSignal&) {}, config));
+    }
+    NX_CHECK(!app->subscribe_with_config<RuntimeSignal>(
+        unique_service("cfg-over"), [](const RuntimeSignal&) {}, config));
+    NX_CHECK(!app->subscribe_with_config<RuntimeSignal>(
+        unique_service("cfg-over-loss"), [](const RuntimeSignal&) {}, [](const com::LossInfo&) {},
+        config));
+    NX_CHECK(!app->subscribe<RuntimeSignal>(
+        unique_service("plain-over"), [](const RuntimeSignal&) {}, [](const com::LossInfo&) {}));
+    NX_CHECK(!app->diagnostics().empty());
+    NX_CHECK(app->shutdown().has_value());
+}
+
+void test_app_after_shutdown_and_type_mismatch() {
+    {
+        auto argv = args({"--app-id", "DONE1"});
+        auto created = TestApp::create(static_cast<int>(argv.size()), argv.data(), "runtime-done",
+                                       app::TimeBaseMode::Embedded);
+        NX_CHECK(created.has_value());
+        if (!created.has_value() || !*created) {
+            return;
+        }
+        auto app = std::move(*created);
+        NX_CHECK(app->shutdown().has_value());
+        NX_CHECK(!app->run().has_value());
+        NX_CHECK(!app->run([] {}).has_value());
+        NX_CHECK(app->shutdown().has_value());
+    }
+}
+
 void test_app_diagnostic_gate() {
     auto argv = args({"--app-id", "DIAG"});
     auto created = TestApp::create(static_cast<int>(argv.size()), argv.data(), "runtime-diag",
@@ -497,6 +655,10 @@ void test_app_diagnostic_gate() {
         return;
     }
     NX_CHECK(!app->subscribe<RuntimeSignal>("", [](const RuntimeSignal&) {}));
+    NX_CHECK(app->counter("") == nullptr);
+    NX_CHECK(app->gauge("") == nullptr);
+    const std::array<double, 1> bounds{1.0};
+    NX_CHECK(app->histogram("", bounds) == nullptr);
     const auto reason = app->run();
     NX_CHECK(!reason.has_value());
     if (!reason.has_value()) {
@@ -814,6 +976,7 @@ void test_supervision_tick_allocation() {
 void run_app_runtime_suites() {
     run_suite("app_runtime_time_base", test_time_base_mode_serialization);
     run_suite("app_runtime_identity", test_app_requires_identity);
+    run_suite("app_runtime_identity_forms", test_app_identity_option_forms);
     run_suite("app_runtime_lifecycle", test_app_lifecycle_and_sigpipe);
     run_suite("app_runtime_help", test_app_help_and_short_identity);
     run_suite("app_runtime_sighup", test_app_sighup);
@@ -823,6 +986,8 @@ void run_app_runtime_suites() {
     run_suite("app_runtime_external", test_app_external_base_missing);
     run_suite("app_runtime_single", test_app_second_instance_rejected);
     run_suite("app_runtime_outcfg", test_app_output_config_and_loss_overload);
+    run_suite("app_runtime_cfgsub", test_app_subscribe_with_config_overloads);
+    run_suite("app_runtime_done", test_app_after_shutdown_and_type_mismatch);
     run_suite("app_runtime_ports", test_app_input_and_output);
     run_suite("app_runtime_second", test_app_multiple_subscriptions);
     run_suite("app_runtime_limits", test_app_subscription_limits);

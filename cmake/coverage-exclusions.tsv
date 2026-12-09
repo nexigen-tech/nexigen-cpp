@@ -7,3 +7,4 @@ tools/*/ui/theme.cpp	requires an OpenGL window; covered only by the opt-in gui s
 tools/*/ui/theme.hpp	requires an OpenGL window; covered only by the opt-in gui smoke tests
 tools/nexigen-videoview/ui/video_fit.hpp	requires an OpenGL window; covered only by the opt-in gui smoke tests
 tools/nexigen-*/assets/**	data, not code
+tools/nexigen-export/mcap_impl.cpp	header-only MCAP implementation TU (`MCAP_IMPLEMENTATION`); no executable lines to score

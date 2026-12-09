@@ -29,6 +29,7 @@
 #include <nexigen/exec/control_host.hpp>
 #include <nexigen/exec/detail/execution_time_monitor.hpp>
 #include <nexigen/exec/detail/path_utils.hpp>
+#include <nexigen/exec/detail/suite_helpers.hpp>
 #include <nexigen/exec/detail/suite_launch_plan.hpp>
 #include <nexigen/exec/detail/suite_reporting.hpp>
 #include <nexigen/exec/detail/suite_supervisor.hpp>
@@ -81,28 +82,6 @@ struct RuntimeSuite {
     ExecutionTimeMonitor execution_time{};
     bool dirty{false};
 };
-
-[[nodiscard]] std::string initial_state_for_group(const SuiteManifest& manifest,
-                                                  std::string_view group_name) {
-    for (const FunctionGroupConfig& group : manifest.function_groups) {
-        if (group.name != group_name) {
-            continue;
-        }
-        if (is_root_function_group(group.name)) {
-            return std::string(root_function_group_initial_state(group.initial_state));
-        }
-        if (!group.initial_state.empty()) {
-            return group.initial_state;
-        }
-        for (const std::string& state : group.states) {
-            if (state != "Off") {
-                return state;
-            }
-        }
-        return "Off";
-    }
-    return "Off";
-}
 
 [[nodiscard]] const StateDependentStartupConfig& active_config(const RuntimeApp& app) noexcept {
     const StateDependentStartupConfig* config = find_startup_config(app.spec, app.active_state);
@@ -162,16 +141,6 @@ void write_suite_exit(RuntimeSuite& suite, SuiteState state, std::string_view re
     write_suite_status(suite);
 }
 
-[[nodiscard]] const RuntimeApp* find_runtime_app(const RuntimeSuite& suite,
-                                                 std::string_view name) noexcept {
-    for (const RuntimeApp& app : suite.apps) {
-        if (app.spec.app == name) {
-            return &app;
-        }
-    }
-    return nullptr;
-}
-
 [[nodiscard]] RuntimeApp* find_runtime_app(RuntimeSuite& suite, std::string_view name) noexcept {
     for (RuntimeApp& app : suite.apps) {
         if (app.spec.app == name) {
@@ -183,17 +152,13 @@ void write_suite_exit(RuntimeSuite& suite, SuiteState state, std::string_view re
 
 void collect_stop_order(const RuntimeSuite& suite, const RuntimeApp& app,
                         std::vector<std::string>& visited, std::vector<std::string>& order) {
-    if (std::find(visited.begin(), visited.end(), app.spec.app) != visited.end()) {
-        return;
-    }
-    visited.push_back(app.spec.app);
-    for (const ExecutionDependency& dependency : active_config(app).dependencies) {
-        if (const RuntimeApp* target = find_runtime_app(suite, dependency.process);
-            target != nullptr) {
-            collect_stop_order(suite, *target, visited, order);
+    for (const std::string& name :
+         detail::termination_order(*suite.manifest, app.spec, app.active_state)) {
+        if (std::find(visited.begin(), visited.end(), name) == visited.end()) {
+            visited.push_back(name);
+            order.push_back(name);
         }
     }
-    order.push_back(app.spec.app);
 }
 
 void stop_all(RuntimeSuite& suite) {
@@ -319,16 +284,28 @@ void trigger_suite_restart(RuntimeSuite& suite) {
 }
 
 /// The manifest's time-base daemon is alive (or no binding is declared).
+[[nodiscard]] const RuntimeApp* find_app_by_name(const RuntimeSuite& suite,
+                                                 std::string_view name) noexcept;
+
+[[nodiscard]] ProcessState tracked_state_of(const RuntimeSuite& suite,
+                                            std::string_view name) noexcept {
+    return suite.control != nullptr ? suite.control->process_state(name) : ProcessState::Idle;
+}
+
+[[nodiscard]] AppState app_state_of(const RuntimeSuite& suite, std::string_view name) noexcept {
+    const RuntimeApp* app = find_app_by_name(suite, name);
+    return app != nullptr ? app->state : AppState::Unknown;
+}
+
+[[nodiscard]] std::string_view active_state_of(const RuntimeSuite& suite,
+                                               std::string_view name) noexcept {
+    const RuntimeApp* app = find_app_by_name(suite, name);
+    return app != nullptr ? std::string_view(app->active_state) : std::string_view{};
+}
+
 [[nodiscard]] bool time_base_daemon_running(const RuntimeSuite& suite) noexcept {
-    if (suite.manifest == nullptr || suite.manifest->time_base_process.empty()) {
-        return true;
-    }
-    for (const RuntimeApp& candidate : suite.apps) {
-        if (candidate.spec.app == suite.manifest->time_base_process) {
-            return candidate.state == AppState::Running;
-        }
-    }
-    return false;
+    return detail::time_base_daemon_running(
+        *suite.manifest, [&](std::string_view name) { return app_state_of(suite, name); });
 }
 
 void handle_abnormal(RuntimeSuite& suite, RuntimeApp& app, int exit_code) {
@@ -367,27 +344,19 @@ void handle_abnormal(RuntimeSuite& suite, RuntimeApp& app, int exit_code) {
     return nullptr;
 }
 
-[[nodiscard]] bool dependency_satisfied(const RuntimeSuite& suite, const RuntimeApp& dependency,
-                                        ProcessState required) noexcept {
-    if (suite.control != nullptr) {
-        return suite.control->process_state(dependency.spec.app) == required;
-    }
-    if (required == ProcessState::Terminated) {
-        return dependency.state == AppState::Exited;
-    }
-    return dependency.state == AppState::Running;
-}
-
 /// All declared dependencies have reached their required state; an unknown
 /// dependency is never ready (the dependent fails visibly instead of launching
 /// blind).
 [[nodiscard]] bool dependencies_ready(const RuntimeSuite& suite, const RuntimeApp& app) noexcept {
+    if (!detail::dependencies_ready(
+            *suite.manifest, app.spec, app.active_state,
+            [&](std::string_view name) { return tracked_state_of(suite, name); },
+            [&](std::string_view name) { return app_state_of(suite, name); },
+            suite.control != nullptr)) {
+        return false;
+    }
     for (const ExecutionDependency& dependency : active_config(app).dependencies) {
-        const RuntimeApp* dep = find_app_by_name(suite, dependency.process);
-        if (dep == nullptr || !dependency_satisfied(suite, *dep, dependency.state)) {
-            return false;
-        }
-        if (suite.manifest != nullptr && !suite.manifest->time_base_process.empty() &&
+        if (!suite.manifest->time_base_process.empty() &&
             dependency.process == suite.manifest->time_base_process &&
             !detail::time_base_ready(suite.manifest->time_base_segment)) {
             return false; // daemon is Running but the base is not Ready yet
@@ -398,39 +367,24 @@ void handle_abnormal(RuntimeSuite& suite, RuntimeApp& app, int exit_code) {
 
 /// A dependency that failed or exited can never satisfy a Running dependency.
 [[nodiscard]] bool dependency_failed(const RuntimeSuite& suite, const RuntimeApp& app) noexcept {
-    for (const ExecutionDependency& dependency : active_config(app).dependencies) {
-        const RuntimeApp* dep = find_app_by_name(suite, dependency.process);
-        if (dep == nullptr) {
-            continue;
-        }
-        if (dep->state == AppState::Failed ||
-            (dep->state == AppState::Exited && dependency.state == ProcessState::Running)) {
-            return true;
-        }
-    }
-    return false;
+    return detail::dependency_failed(
+        *suite.manifest, app.spec, app.active_state,
+        [&](std::string_view name) { return app_state_of(suite, name); });
 }
 
 /// The longest configured dependency startup timeout (0 = unset).
 [[nodiscard]] std::uint64_t max_dependency_startup_ns(const RuntimeSuite& suite,
                                                       const RuntimeApp& app) noexcept {
-    std::uint64_t max_ms = 0;
-    for (const ExecutionDependency& dependency : active_config(app).dependencies) {
-        const RuntimeApp* dep = find_app_by_name(suite, dependency.process);
-        if (dep != nullptr) {
-            const auto& config = active_config(*dep);
-            if (config.startup_timeout_ms > max_ms) {
-                max_ms = config.startup_timeout_ms;
-            }
-        }
-    }
-    return max_ms * 1'000'000U; // milliseconds to nanoseconds.
+    return detail::max_dependency_startup_ns(
+        *suite.manifest, app.spec, app.active_state,
+        [&](std::string_view name) { return active_state_of(suite, name); });
 }
 
 void launch_all(RuntimeSuite& suite) {
     const std::uint64_t now = monotonic_now_ns();
     for (RuntimeApp& app : suite.apps) {
-        app.active_state = initial_state_for_group(*suite.manifest, app.spec.function_group);
+        app.active_state =
+            detail::initial_state_for_group(*suite.manifest, app.spec.function_group);
         if (find_startup_config(app.spec, app.active_state) == nullptr) {
             app.state = AppState::Stopped;
             suite.dirty = true;
@@ -502,8 +456,8 @@ void start_suite_apps(RuntimeSuite& suite) {
     suite.pending_states.clear();
     suite.pending_states.reserve(suite.manifest->function_groups.size());
     for (const FunctionGroupConfig& group : suite.manifest->function_groups) {
-        suite.pending_states.push_back(
-            PendingGroupState{group.name, initial_state_for_group(*suite.manifest, group.name)});
+        suite.pending_states.push_back(PendingGroupState{
+            group.name, detail::initial_state_for_group(*suite.manifest, group.name)});
     }
     advance_pending_states(suite);
 }
@@ -772,13 +726,17 @@ void initialize_runtime_apps(RuntimeSuite& suite, const SuiteManifest& manifest)
 [[nodiscard]] core::Status suite_start_process(RuntimeSuite& suite, std::string_view app_name,
                                                std::string_view state_name) {
     RuntimeApp* app = find_runtime_app(suite, app_name);
-    if (app == nullptr) {
-        return std::unexpected(core::ErrorCode::InvalidArgument);
+    const bool config_found =
+        app != nullptr && find_startup_config(app->spec, state_name) != nullptr;
+    switch (detail::start_request_outcome(app != nullptr, config_found)) {
+        case detail::StartRequestOutcome::UnknownApp:
+            return std::unexpected(core::ErrorCode::InvalidArgument);
+        case detail::StartRequestOutcome::NothingToLaunch:
+            app->active_state = std::string(state_name);
+            return {}; // Not configured for this state: nothing to launch.
+        case detail::StartRequestOutcome::Launch: break;
     }
     app->active_state = std::string(state_name);
-    if (find_startup_config(app->spec, app->active_state) == nullptr) {
-        return {}; // Not configured for this state: nothing to launch.
-    }
     if (!launch_app(suite, *app)) {
         return std::unexpected(core::ErrorCode::SystemError);
     }
@@ -813,19 +771,14 @@ void initialize_runtime_apps(RuntimeSuite& suite, const SuiteManifest& manifest)
 /// application may not already be restarting. A failed relaunch hands the
 /// process to the retry policy so the budget is exhausted visibly.
 [[nodiscard]] core::Status suite_restart_process(RuntimeSuite& suite, std::string_view app_name) {
-    if (!accepts_recovery_restart(suite.state)) {
-        return std::unexpected(core::ErrorCode::Conflict);
-    }
     RuntimeApp* app = find_runtime_app(suite, app_name);
-    if (app == nullptr) {
-        return std::unexpected(core::ErrorCode::InvalidArgument);
-    }
-    if (app->state == AppState::Restarting) {
-        return std::unexpected(core::ErrorCode::Conflict);
-    }
-    const StateDependentStartupConfig& restart_config = active_config(*app);
-    if (app->restarts_used >= restart_config.restart_attempts) {
-        return std::unexpected(core::ErrorCode::Conflict);
+    const bool restarting = app != nullptr && app->state == AppState::Restarting;
+    const bool budget_exhausted =
+        app != nullptr && app->restarts_used >= active_config(*app).restart_attempts;
+    if (const core::Status precheck =
+            detail::restart_precheck(suite.state, app != nullptr, restarting, budget_exhausted);
+        !precheck) {
+        return precheck;
     }
     if (app->child_pid > 0 || app->is_running()) {
         const core::Status stopped = app->stop(termination_grace_s(active_config(*app)));
@@ -967,20 +920,12 @@ void install_suite_control(RuntimeSuite& suite, const SuiteManifest& manifest) {
     suite.control->set_restart_handler(
         [&suite](std::string_view app) { return suite_restart_process(suite, app); });
     suite.control->set_recovery_admission([&suite](std::string_view app) {
-        if (!accepts_recovery_restart(suite.state)) {
-            return nexigen::phm::RecoveryReason::NotOperational;
-        }
-        RuntimeApp* target = find_runtime_app(suite, app);
-        if (target == nullptr) {
-            return nexigen::phm::RecoveryReason::UnknownProcess;
-        }
-        if (target->state == AppState::Restarting) {
-            return nexigen::phm::RecoveryReason::AlreadyRestarting;
-        }
-        if (target->restarts_used >= active_config(*target).restart_attempts) {
-            return nexigen::phm::RecoveryReason::AlreadyRestarting;
-        }
-        return nexigen::phm::RecoveryReason::None;
+        const RuntimeApp* target = find_app_by_name(suite, app);
+        const bool restarting = target != nullptr && target->state == AppState::Restarting;
+        const bool budget_exhausted =
+            target != nullptr && target->restarts_used >= active_config(*target).restart_attempts;
+        return detail::recovery_admission_reason(suite.state, target != nullptr, restarting,
+                                                 budget_exhausted);
     });
 }
 

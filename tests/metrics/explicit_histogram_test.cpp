@@ -26,6 +26,7 @@ void test_explicit_histogram() {
     (*histogram)->record(1.5);
     (*histogram)->record(4.0);
     (*histogram)->record(100.0);
+    NX_CHECK((*histogram)->generation() >= 4U);
     const metrics::HistogramSnapshot snapshot = (*histogram)->read();
     NX_CHECK(snapshot.count == 4U);
     NX_CHECK(std::abs(snapshot.sum - 106.5) < 1e-12);
@@ -177,6 +178,7 @@ void test_explicit_histogram_mt_windowed(const Result<metrics::Meter*>& meter,
             while (active.load(std::memory_order_relaxed) > 0) {
                 windowed_total += (*windowed)->read().count;
             }
+            NX_CHECK((*windowed)->generation() > 0U);
         }
         int empty_windows = 0;
         while (empty_windows < 2) {

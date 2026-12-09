@@ -71,6 +71,25 @@ void test_state_gauge() {
     NX_CHECK(j["kind"] == "State");
     NX_CHECK(j["value"] == "active");
 
+    // The single-cell generation advances on every accepted set.
+    const std::uint64_t before_generation = (*state)->generation();
+    NX_CHECK((*state)->set("gen"));
+    NX_CHECK((*state)->generation() == before_generation + 1U);
+
+    // A multi-threaded reset window clears through the seqlock, and the
+    // generation tracks the published sequence.
+    const auto mt_window = (*meter)->create_state<MT, Readable, ResetOnRead>("state_mt_window");
+    NX_CHECK(mt_window.has_value());
+    if (mt_window) {
+        NX_CHECK((*mt_window)->set("one"));
+        const std::uint64_t first_generation = (*mt_window)->generation();
+        NX_CHECK((*mt_window)->read() == "one");
+        NX_CHECK((*mt_window)->read().empty());
+        NX_CHECK((*mt_window)->set("two"));
+        NX_CHECK((*mt_window)->generation() >= first_generation + 2U);
+        NX_CHECK((*mt_window)->read() == "two");
+    }
+
     // Multi-threaded last-writer-wins: two writers race distinct full-length
     // values while a reader never observes a torn mix.
     const auto mt = (*meter)->create_state<MT, Readable, Cumulative>("state_mt");

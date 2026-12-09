@@ -40,6 +40,7 @@ void suite_prometheus_render();
 void suite_metric_daemon_config();
 void suite_iceoryx2_metric_sink_config();
 void suite_daemon_components();
+void suite_provider_limits();
 void suite_provider_harvester();
 void suite_provider_utc_resolution();
 void suite_provider_diagnostics();
@@ -92,6 +93,7 @@ int main() {
     suite_metric_daemon_config();
     suite_iceoryx2_metric_sink_config();
     suite_daemon_components();
+    suite_provider_limits();
     suite_provider_harvester();
     suite_provider_utc_resolution();
     suite_provider_diagnostics();

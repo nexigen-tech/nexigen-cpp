@@ -51,7 +51,13 @@ add_test(NAME nexigen_chronod_smoke
             $<TARGET_FILE:nexigen_chronod_live_probe>
             $<TARGET_FILE:nexigen-export>)
 set_tests_properties(nexigen_chronod_smoke PROPERTIES
-    TIMEOUT 60 LABELS "tools")
+    TIMEOUT 60 LABELS "tools" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+
+add_test(NAME nexigen_chronod_cli
+    COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/nexigen-chronod/cli_test.sh
+            $<TARGET_FILE:nexigen-chronod> $<TARGET_FILE:nexigen_chronod_live_probe>)
+set_tests_properties(nexigen_chronod_cli PROPERTIES
+    TIMEOUT 60 LABELS "tools" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
 
 if(NEXIGEN_ENABLE_COM)
     # nexigen-phmd — Platform Health Management daemon (change add-phm).
@@ -115,10 +121,22 @@ if(NEXIGEN_ENABLE_COM)
         COMMAND nexigen_em_smoke_tests $<TARGET_FILE:nexigen-em>)
     set_tests_properties(nexigen_em_smoke PROPERTIES TIMEOUT 60 LABELS "tools" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
 
+    add_test(NAME nexigen_em_cli
+        COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/nexigen-em/cli_test.sh
+                $<TARGET_FILE:nexigen-em>)
+    set_tests_properties(nexigen_em_cli PROPERTIES
+        TIMEOUT 60 LABELS "tools" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+
     add_test(NAME nexigen_phmd_required_spec
         COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/nexigen-phmd/required_spec_test.sh
                 $<TARGET_FILE:nexigen-phmd>)
     set_tests_properties(nexigen_phmd_required_spec PROPERTIES
+        TIMEOUT 60 LABELS "tools" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+
+    add_test(NAME nexigen_phmd_cli
+        COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/nexigen-phmd/cli_test.sh
+                $<TARGET_FILE:nexigen-phmd>)
+    set_tests_properties(nexigen_phmd_cli PROPERTIES
         TIMEOUT 60 LABELS "tools" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
 
     add_test(NAME nexigen_phmd_safety_sections
@@ -161,6 +179,24 @@ if(NEXIGEN_ENABLE_COM)
                 $<TARGET_FILE:nexigen-sm>)
     set_tests_properties(nexigen_sm_required_spec PROPERTIES
         TIMEOUT 60 LABELS "tools")
+
+    # CLI/manifest validation plus the Startup -> Run -> SIGTERM path behind
+    # main.cpp (change raise-aggregate-coverage, task 2.3).
+    add_test(NAME nexigen_sm_lifecycle
+        COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/nexigen-sm/lifecycle_test.sh
+                $<TARGET_FILE:nexigen-sm>)
+    set_tests_properties(nexigen_sm_lifecycle PROPERTIES
+        TIMEOUT 60 LABELS "tools" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+
+    add_executable(nexigen-sm-trigger-helper ${CMAKE_SOURCE_DIR}/tests/tools/sm_trigger_helper.cpp)
+    target_link_libraries(nexigen-sm-trigger-helper PRIVATE
+        nexigen_sm nexigen_com Threads::Threads)
+
+    add_test(NAME nexigen_sm_trigger
+        COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/nexigen-sm/trigger_test.sh
+                $<TARGET_FILE:nexigen-sm> $<TARGET_FILE:nexigen-sm-trigger-helper>)
+    set_tests_properties(nexigen_sm_trigger PROPERTIES
+        TIMEOUT 60 LABELS "tools" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
 
     # CAN hardware tools — virtual backend in this change; the vendor hardware
     # adapter is supplied by the interface module.
@@ -231,7 +267,7 @@ if(NEXIGEN_ENABLE_COM)
         COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/nexigen-logd/smoke_test.sh
                 $<TARGET_FILE:nexigen-logd>)
     set_tests_properties(nexigen_logd_smoke PROPERTIES
-        TIMEOUT 60 LABELS "tools")
+        TIMEOUT 60 LABELS "tools" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
 
     # Exit status: a graceful stop with storage errors must be non-zero (spec
     # logging/log-daemon, "Daemon reports storage failures").
@@ -260,6 +296,12 @@ if(NEXIGEN_ENABLE_COM)
     set_tests_properties(nexigen_logd_required_spec PROPERTIES
         TIMEOUT 60 LABELS "tools")
 
+    add_test(NAME nexigen_logd_cli
+        COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/nexigen-logd/cli_test.sh
+                $<TARGET_FILE:nexigen-logd>)
+    set_tests_properties(nexigen_logd_cli PROPERTIES
+        TIMEOUT 60 LABELS "tools" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+
     # nexigen-metricsd — Metrics Daemon (change add-metrics-daemon).
     add_executable(nexigen-metricsd nexigen-metricsd/main.cpp)
     target_link_libraries(nexigen-metricsd PRIVATE nexigen_metrics_com Threads::Threads)
@@ -279,7 +321,13 @@ if(NEXIGEN_ENABLE_COM)
         COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/nexigen-metricsd/smoke_test.sh
                 $<TARGET_FILE:nexigen-metricsd>)
     set_tests_properties(nexigen_metricsd_smoke PROPERTIES
-        TIMEOUT 60 LABELS "tools")
+        TIMEOUT 60 LABELS "tools" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+
+    add_test(NAME nexigen_metricsd_cli
+        COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/nexigen-metricsd/cli_test.sh
+                $<TARGET_FILE:nexigen-metricsd>)
+    set_tests_properties(nexigen_metricsd_cli PROPERTIES
+        TIMEOUT 60 LABELS "tools" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
 
     # nexigen-traced — Trace Daemon (change add-trace-daemon).
     add_executable(nexigen-traced nexigen-traced/main.cpp)
@@ -300,7 +348,13 @@ if(NEXIGEN_ENABLE_COM)
                 $<TARGET_FILE:nexigen-traced>
                 $<TARGET_FILE:nexigen_traced_timebase_fixture>)
     set_tests_properties(nexigen_traced_smoke PROPERTIES
-        TIMEOUT 60 LABELS "tools")
+        TIMEOUT 60 LABELS "tools" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+
+    add_test(NAME nexigen_traced_cli
+        COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/nexigen-traced/cli_test.sh
+                $<TARGET_FILE:nexigen-traced>)
+    set_tests_properties(nexigen_traced_cli PROPERTIES
+        TIMEOUT 60 LABELS "tools" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
 
     install(TARGETS nexigen-phmd nexigen-sm nexigen-em nexigen-traced
             RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
@@ -319,6 +373,11 @@ target_include_directories(nexigen-export PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 
 add_test(NAME nexigen_export_help COMMAND nexigen-export --help)
 set_tests_properties(nexigen_export_help PROPERTIES TIMEOUT 60 LABELS "tools")
+
+add_test(NAME nexigen_export_cli_errors
+    COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/nexigen-export/cli_errors_test.sh
+            $<TARGET_FILE:nexigen-export>)
+set_tests_properties(nexigen_export_cli_errors PROPERTIES TIMEOUT 60 LABELS "tools")
 
 # Optional MCAP output for nexigen-export. MCAP stays out of nexigen_recorder;
 # its implementation TU is compiled with exceptions and linked only here.
@@ -349,8 +408,26 @@ if(NEXIGEN_ENABLE_MCAP)
     target_compile_definitions(nx_mcap_export_impl PRIVATE
         JSON_NOEXCEPTION=1 _GNU_SOURCE _POSIX_C_SOURCE=200809L)
     target_compile_options(nx_mcap_export_impl PRIVATE -fexceptions)
+    if(NEXIGEN_ENABLE_COVERAGE)
+        # The adapter object library is exception-enabled and does not link
+        # nexigen_options, so add the instrumentation flags explicitly; the
+        # final executables get gcov from nexigen_options.
+        target_compile_options(nx_mcap_export_impl PRIVATE --coverage)
+        target_compile_definitions(nx_mcap_export_impl PRIVATE NEXIGEN_ENABLE_COVERAGE=1)
+    endif()
     target_link_libraries(nexigen-export PRIVATE nx_mcap_export nx_mcap_export_impl)
     target_compile_definitions(nexigen-export PRIVATE NEXIGEN_HAS_MCAP=1)
+
+    # MCAP adapter edge paths (change raise-aggregate-coverage, task 2.2):
+    # create/verify error returns, moved-from guards, schema/channel defaults,
+    # opaque writes and the post-error latch.
+    add_executable(nexigen_export_mcap_tests nexigen-export/mcap_output_test.cpp)
+    target_link_libraries(nexigen_export_mcap_tests PRIVATE
+        nexigen_core nx_mcap_export nx_mcap_export_impl Threads::Threads)
+    target_include_directories(nexigen_export_mcap_tests PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/nexigen-export)
+    add_test(NAME nexigen_export_mcap COMMAND nexigen_export_mcap_tests)
+    set_tests_properties(nexigen_export_mcap PROPERTIES TIMEOUT 60 LABELS "tools;recorder")
 endif()
 
 install(TARGETS nexigen-export RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")

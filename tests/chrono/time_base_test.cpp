@@ -176,6 +176,11 @@ void test_domain_kind() {
     NX_CHECK(!parsed_from_text.has(ServiceFlag::PhcPresent));
     from_json(nlohmann::json(static_cast<std::uint64_t>(5)), parsed_from_text);
     NX_CHECK(parsed_from_text.bits == 5U);
+    // Array form skips non-string entries and keeps the string names.
+    from_json(nlohmann::json::array({5, "phc_present", true, "tai_synchronized"}),
+              parsed_from_text);
+    NX_CHECK(parsed_from_text.has(ServiceFlag::PhcPresent));
+    NX_CHECK(parsed_from_text.has(ServiceFlag::TaiSynchronized));
     ServiceFlags cleared{};
     cleared.set(ServiceFlag::PhcPresent);
     cleared.clear(ServiceFlag::PhcPresent);
@@ -264,6 +269,7 @@ void test_time_base_serialization() {
 
     NX_CHECK(!coefficient.to_string().empty());
     NX_CHECK(std::format("{}", coefficient) == coefficient.to_string());
+    NX_CHECK(to_string(coefficient) == coefficient.to_string());
 
     nlohmann::json row_json;
     to_json(row_json, coefficient);
@@ -302,6 +308,7 @@ void test_time_base_serialization() {
     snapshot.domains[0].epoch = 3U;
     snapshot.domains[0].value = 7'000U;
     NX_CHECK(!snapshot.to_string().empty());
+    NX_CHECK(to_string(snapshot) == snapshot.to_string());
     const nlohmann::json snapshot_json = snapshot;
     TimeSnapshot snapshot_back{};
     from_json(snapshot_json, snapshot_back);
@@ -320,6 +327,7 @@ void test_time_base_serialization() {
 
     NX_CHECK(!block.to_string().empty());
     NX_CHECK(std::format("{}", block) == block.to_string());
+    NX_CHECK(to_string(block) == block.to_string());
 
     nlohmann::json block_json;
     to_json(block_json, block);
@@ -337,6 +345,7 @@ void test_time_base_serialization() {
     entry.set_boot_uuid("01234567-89ab-cdef-0123-456789abcdef");
     NX_CHECK(entry.boot_uuid_view() == "01234567-89ab-cdef-0123-456789abcdef");
     NX_CHECK(std::format("{}", entry) == entry.to_string());
+    NX_CHECK(to_string(entry) == entry.to_string());
 
     nlohmann::json entry_json;
     to_json(entry_json, entry);
@@ -476,6 +485,19 @@ void test_time_base_segment() {
     NX_CHECK(!second.has_value());
     if (!second) {
         NX_CHECK(second.error() == nexigen::core::ErrorCode::Conflict);
+    }
+
+    // An empty shared segment is rejected as corrupt instead of mapped.
+    {
+        const std::string empty_name = name + "-empty";
+        const int empty_fd = ::shm_open(empty_name.c_str(), O_CREAT | O_RDWR, 0644);
+        NX_CHECK(empty_fd >= 0);
+        if (empty_fd >= 0) {
+            ::close(empty_fd);
+        }
+        auto empty = TimeBaseSegment::attach(empty_name);
+        NX_CHECK(!empty.has_value());
+        ::shm_unlink(empty_name.c_str());
     }
 
     // Clean shutdown unlinks the name.
@@ -670,6 +692,17 @@ void test_host_domains() {
     FakeHostState state{};
     HostClockSource source = fake_source(state);
     TimeBaseBlock block{};
+
+    // A source with no callbacks is reported as Lost, and the scale probe
+    // rejects the same incomplete source without touching a clock.
+    {
+        const HostClockSource missing{};
+        TimeBaseBlock lost_block{};
+        const HostDomainResult lost =
+            sample_host_domains(missing, lost_block, 0U, 0U, 1ULL << 32U, false);
+        NX_CHECK(lost.status == TimeBaseStatus::Lost);
+        NX_CHECK(measure_counter_scale(missing, std::chrono::milliseconds{1}) == 0U);
+    }
 
     // Canonical only when TSC publication is disabled.
     HostDomainResult result =
@@ -1031,10 +1064,9 @@ void test_time_base_client() {
     const auto same = client.convert(from_tsc, k_host_counter_domain_id);
     NX_CHECK(same.has_value() && same->value == from_tsc.value);
     // A same-domain conversion also respects the native validity window.
-    NX_CHECK(!client
-                  .convert(DomainInstant{k_host_counter_domain_id, 5U, 0U},
-                           k_host_counter_domain_id)
-                  .has_value());
+    NX_CHECK(
+        !client.convert(DomainInstant{k_host_counter_domain_id, 5U, 0U}, k_host_counter_domain_id)
+             .has_value());
     NX_CHECK(
         !client.convert(DomainInstant{k_host_counter_domain_id, 99U, 1U}, k_monotonic_raw_domain_id)
              .has_value());
@@ -1507,9 +1539,8 @@ void test_time_base_step_detection() {
     const DomainCoefficient* const realtime_row = block.find(k_realtime_domain_id);
     NX_CHECK(realtime_row != nullptr);
     if (realtime_row != nullptr) {
-        NX_CHECK(block.utc_offset_ns ==
-                 static_cast<std::int64_t>(realtime_row->native_anchor) -
-                     realtime_row->canonical_anchor_ns);
+        NX_CHECK(block.utc_offset_ns == static_cast<std::int64_t>(realtime_row->native_anchor) -
+                                            realtime_row->canonical_anchor_ns);
     }
 
     // A two second realtime jump is a step, not a slew.
@@ -2348,7 +2379,8 @@ void test_deadline_arithmetic() {
     NX_CHECK(behind.tv_nsec == 100'000'000L);
 
     // Carry: the nanosecond field wraps into the next second.
-    const ::timespec carry = next_deadline({10, 900'000'000L}, {10, 900'000'000L}, 0L, 200'000'000L);
+    const ::timespec carry =
+        next_deadline({10, 900'000'000L}, {10, 900'000'000L}, 0L, 200'000'000L);
     NX_CHECK(carry.tv_sec == 11);
     NX_CHECK(carry.tv_nsec == 100'000'000L);
 }

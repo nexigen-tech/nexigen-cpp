@@ -48,6 +48,12 @@ void test_rotation() {
                                    static_cast<long long>(idx0));
     NX_CHECK(epos > 0);
     NX_CHECK(std::strcmp(label, expect_label) == 0 && std::strlen(label) == llen);
+    // A custom index that wraps below zero renders the sign; a zero period is
+    // a config error surfaced elsewhere and keeps the key at zero.
+    NX_CHECK(detail::period_label(RotationSchedule::Custom, 1U, -1, label) == 8);
+    NX_CHECK(std::strcmp(label, "epoch--1") == 0);
+    NX_CHECK(detail::period_key(RotationSchedule::Custom, 0U, t) == 0);
+
     // None: key 0, no label.
     NX_CHECK(detail::period_key(RotationSchedule::None, 0, t) == 0);
     NX_CHECK(detail::period_label(RotationSchedule::None, 0, t, label) == 0);

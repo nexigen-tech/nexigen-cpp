@@ -142,6 +142,37 @@ void test_prometheus_overflow() {
     NX_CHECK(n == 0U); // did not fit: caller keeps its previous length
 }
 
+void test_prometheus_edges() {
+    // Labels escape quotes, backslashes and newlines.
+    auto escaped = make_frame("escaped_total");
+    escaped.record.kind = metrics::MetricKind::Counter;
+    escaped.record.scalar.counter = 1;
+    escaped.app_id[0] = '"';
+    escaped.app_id[1] = '\\';
+    escaped.app_id[2] = '\n';
+    escaped.app_id[3] = 'x';
+    const std::string quoted = render(escaped);
+    NX_CHECK(contains(quoted, "app=\"\\\"\\\\\\nx\""));
+
+    // An empty metric name renders nothing, and a null/short buffer is a no-op.
+    auto unnamed = make_frame("");
+    unnamed.record.kind = metrics::MetricKind::Counter;
+    NX_CHECK(render(unnamed).empty());
+    char small[8];
+    NX_CHECK(metrics::detail::render_prometheus(escaped, nullptr, 0U, sizeof(small)) == 0U);
+    NX_CHECK(metrics::detail::render_prometheus(escaped, small, 9U, sizeof(small)) == 9U);
+
+    // The histogram fallback arm renders both histogram kinds.
+    auto histogram = make_frame("latency_seconds");
+    histogram.record.kind = metrics::MetricKind::ExponentialHistogram;
+    histogram.record.histogram.count = 1U;
+    histogram.record.histogram.p50 = 0.5;
+    histogram.record.histogram.bucket_count = 1U;
+    histogram.record.histogram.buckets_lower[0] = 0.0;
+    histogram.record.histogram.buckets_count[0] = 1U;
+    NX_CHECK(contains(render(histogram), "latency_seconds"));
+}
+
 void test_prometheus_render() {
     test_prometheus_counter();
     test_prometheus_gauge();
@@ -149,6 +180,7 @@ void test_prometheus_render() {
     test_prometheus_histogram();
     test_prometheus_state();
     test_prometheus_overflow();
+    test_prometheus_edges();
 }
 
 } // namespace

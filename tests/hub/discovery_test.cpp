@@ -383,8 +383,85 @@ void test_discovery_containment() {
                 "state unknown, missing root tolerated\n");
 }
 
+void test_discovery_skips_malformed_suites() {
+    Fixture fixture("discovery_malformed");
+    hub::Discovery discovery;
+    std::vector<std::string> roots{fixture.root};
+    NX_CHECK(discovery.initialize(roots).has_value());
+
+    // A suite directory without suite.json, a plain file under .suite, and an
+    // empty suite id are skipped without failing the scan.
+    make_dirs(fixture.root + "/.suite/nodoc");
+    write_text(fixture.root + "/.suite/notadir", "x");
+    const std::string empty_dir = fixture.root + "/.suite/emptyid";
+    make_dirs(empty_dir);
+    write_json(empty_dir + "/suite.json", nlohmann::json::object());
+    NX_CHECK(discovery.rescan().has_value());
+
+    bool empty_suite = false;
+    for (const auto& run : discovery.tree().runs) {
+        for (const auto& entry : run.suites) {
+            if (entry.suite_id.empty()) {
+                empty_suite = true;
+            }
+        }
+    }
+    NX_CHECK(!empty_suite);
+
+    // An uninitialised discovery ignores inotify work.
+    hub::Discovery uninitialised;
+    uninitialised.handle_inotify();
+    NX_CHECK(!uninitialised.dirty());
+
+    // An attempt directory lacking resource.json reports the instance state as
+    // unknown instead of failing the scan; a zero pid does the same.
+    make_dirs(fixture.artifacts + "/hil/alpha/1/attempt-0009");
+    write_text(fixture.artifacts + "/hil/alpha/1/attempt-0009/stdout.log", "line\n");
+    NX_CHECK(discovery.rescan().has_value());
+    write_json(fixture.artifacts + "/hil/alpha/1/attempt-0009/resource.json",
+               nlohmann::json{{"pid", 0}});
+    NX_CHECK(discovery.rescan().has_value());
+
+    // An unreadable suite document is skipped.
+    const std::string bad_dir = fixture.root + "/.suite/badjson";
+    make_dirs(bad_dir);
+    write_text(bad_dir + "/suite.json", "{ bad json");
+    NX_CHECK(discovery.rescan().has_value());
+
+    // Two instances of one app share the app container (upsert reuse).
+    const std::string dup_dir = fixture.root + "/.suite/dup";
+    make_dirs(dup_dir);
+    write_json(dup_dir + "/suite.json",
+               nlohmann::json{
+                   {"suite_id", "dup"},
+                   {"run_id", "r"},
+                   {"run_dir", fixture.root},
+                   {"artifacts_path", fixture.artifacts},
+                   {"apps",
+                    nlohmann::json::array({nlohmann::json{{"app", "alpha"}, {"instance", "1"}},
+                                           nlohmann::json{{"app", "alpha"}, {"instance", "2"}}})}});
+    NX_CHECK(discovery.rescan().has_value());
+    for (const auto& run : discovery.tree().runs) {
+        for (const auto& suite : run.suites) {
+            if (suite.suite_id == "dup") {
+                NX_CHECK(suite.apps.size() == 1U);
+            }
+        }
+    }
+
+    // Stream-kind vocabulary: canonical names and the unknown fallback.
+    hub::StreamKind kind = hub::StreamKind::App;
+    NX_CHECK(hub::to_string(kind) == "app");
+    NX_CHECK(hub::from_string("app", kind));
+    hub::StreamKind rejected = hub::StreamKind::App;
+    NX_CHECK(!hub::from_string("bogus", rejected));
+    NX_CHECK(rejected == hub::StreamKind::App);
+    NX_CHECK(hub::to_string(static_cast<hub::StreamKind>(99)) == "unknown");
+}
+
 void run_hub_discovery_suites() {
     run_suite("discovery", test_discovery);
     run_suite("discovery_containment", test_discovery_containment);
     run_suite("discovery_states", test_discovery_states);
+    run_suite("discovery_malformed", test_discovery_skips_malformed_suites);
 }

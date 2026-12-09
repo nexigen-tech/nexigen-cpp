@@ -37,10 +37,9 @@ void report_write_failure(std::string_view path, int error) noexcept {
 }
 
 /// mkdir -p for absolute paths. Every existing component must be a directory.
+/// Callers validate `absolute_path` and the length limit first, so the first
+/// component always starts at the leading `/` and is never empty.
 [[nodiscard]] bool make_directories(std::string_view path) noexcept {
-    if (!absolute_path(path)) {
-        return false;
-    }
     std::string current;
     current.reserve(path.size());
     for (std::size_t index = 1; index <= path.size(); ++index) {
@@ -48,9 +47,6 @@ void report_write_failure(std::string_view path, int error) noexcept {
             continue;
         }
         current.assign(path.substr(0, index));
-        if (current.empty()) {
-            continue;
-        }
         if (::mkdir(current.c_str(), 0700) != 0 && errno != EEXIST) {
             return false;
         }

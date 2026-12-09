@@ -625,6 +625,86 @@ void test_root_lifecycle_client() {
     }
 }
 
+void test_ucm_vocabulary() {
+    sm::UpdateRequest request{};
+    std::snprintf(request.function_group, sizeof(request.function_group), "%s", "drive");
+    std::snprintf(request.update_id, sizeof(request.update_id), "%s", "update-7");
+    std::snprintf(request.target_state, sizeof(request.target_state), "%s", "Run");
+    request.action = sm::UpdateAction::Complete;
+
+    const std::string request_text = request.to_string();
+    NX_CHECK(request_text.find("drive") != std::string::npos);
+    NX_CHECK(request_text.find("update-7") != std::string::npos);
+    NX_CHECK(request_text.find("Complete") != std::string::npos);
+    NX_CHECK(request_text.find("Run") != std::string::npos);
+
+    nlohmann::json request_json = request;
+    NX_CHECK(request_json["function_group"] == "drive");
+    NX_CHECK(request_json["update_id"] == "update-7");
+    NX_CHECK(request_json["action"] == "Complete");
+    NX_CHECK(request_json["target_state"] == "Run");
+
+    sm::UpdateRequest decoded{};
+    from_json(request_json, decoded);
+    NX_CHECK(std::string_view(decoded.function_group) == "drive");
+    NX_CHECK(std::string_view(decoded.update_id) == "update-7");
+    NX_CHECK(decoded.action == sm::UpdateAction::Complete);
+    NX_CHECK(std::string_view(decoded.target_state) == "Run");
+
+    // Hostile documents keep the defaults and never abort: wrong types, an
+    // unknown action, and a name longer than the fixed buffer.
+    sm::UpdateRequest hostile = decoded;
+    from_json(nlohmann::json{{"function_group", 4}, {"action", "Bogus"}, {"target_state", false}},
+              hostile);
+    NX_CHECK(std::string_view(hostile.function_group) == "drive");
+    NX_CHECK(hostile.action == sm::UpdateAction::Complete);
+    NX_CHECK(std::string_view(hostile.target_state) == "Run");
+    const std::string long_name(80, 'x');
+    from_json(nlohmann::json{{"update_id", long_name}}, hostile);
+    NX_CHECK(std::string_view(hostile.update_id).size() == sm::k_ucm_name_length - 1U);
+
+    sm::UpdateResponse response{};
+    response.result = sm::UpdateResult::Busy;
+    std::snprintf(response.function_group, sizeof(response.function_group), "%s", "drive");
+    std::snprintf(response.active_update_id, sizeof(response.active_update_id), "%s", "u9");
+    const std::string response_text = response.to_string();
+    NX_CHECK(response_text.find("Busy") != std::string::npos);
+    NX_CHECK(response_text.find("u9") != std::string::npos);
+
+    nlohmann::json response_json = response;
+    NX_CHECK(response_json["result"] == "Busy");
+    sm::UpdateResponse decoded_response{};
+    from_json(response_json, decoded_response);
+    NX_CHECK(decoded_response.result == sm::UpdateResult::Busy);
+    NX_CHECK(std::string_view(decoded_response.function_group) == "drive");
+    NX_CHECK(std::string_view(decoded_response.active_update_id) == "u9");
+    from_json(nlohmann::json{{"result", 1}, {"active_update_id", "short"}}, decoded_response);
+    NX_CHECK(decoded_response.result == sm::UpdateResult::Busy);
+    NX_CHECK(std::string_view(decoded_response.active_update_id) == "short");
+
+    // Enum vocabulary, JSON and the std::formatter contract.
+    NX_CHECK(sm::to_string(sm::UpdateAction::Start) == "Start");
+    NX_CHECK(sm::to_string(sm::UpdateResult::InvalidGroup) == "InvalidGroup");
+    sm::UpdateAction action = sm::UpdateAction::Cancel;
+    NX_CHECK(!sm::from_string("Nope", action));
+    NX_CHECK(sm::from_string("Start", action));
+    NX_CHECK(action == sm::UpdateAction::Start);
+    sm::UpdateResult result = sm::UpdateResult::Rejected;
+    NX_CHECK(!sm::from_string("Nope", result));
+    NX_CHECK(sm::from_string("EmFailure", result));
+    NX_CHECK(result == sm::UpdateResult::EmFailure);
+    nlohmann::json action_json = sm::UpdateAction::Complete;
+    NX_CHECK(action_json == "Complete");
+    sm::UpdateAction parsed_action = sm::UpdateAction::Start;
+    from_json(action_json, parsed_action);
+    NX_CHECK(parsed_action == sm::UpdateAction::Complete);
+    nlohmann::json result_json = sm::UpdateResult::InvalidState;
+    NX_CHECK(result_json == "InvalidState");
+    NX_CHECK(std::format("{}", sm::UpdateAction::Cancel) == "Cancel");
+    NX_CHECK(std::format("{}", request) == request_text);
+    NX_CHECK(std::format("{}", response) == response_text);
+}
+
 void test_ucm_coordination() {
     auto node = com::Node::create();
     NX_CHECK(node.has_value());
@@ -941,6 +1021,7 @@ int main() {
     run_suite("manifest", test_manifest);
     run_suite("thread_spec", test_thread_spec);
     run_suite("root_lifecycle", test_root_lifecycle_client);
+    run_suite("ucm_vocabulary", test_ucm_vocabulary);
     run_suite("ucm_coordination", test_ucm_coordination);
     run_suite("lightweight_state_machine", test_lightweight_state_machine);
     run_suite("lsm_runtime", test_lsm_runtime);

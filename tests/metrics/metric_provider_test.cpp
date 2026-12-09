@@ -814,6 +814,13 @@ void test_metrics_worker_thread_settings() {
     NX_CHECK(merged.options.background_cpus.empty());
     NX_CHECK(::unsetenv("NEXIGEN_METRICS_CORE_MASK") == 0);
 
+    // A non-object settings document is rejected with one diagnostic.
+    write(path, "[]");
+    metrics::Settings rejected{};
+    NX_CHECK(!load_metrics_settings(core::SettingsPath{path}, rejected).has_value());
+    NX_CHECK(!rejected.diagnostics.empty());
+    NX_CHECK(rejected.diagnostics.back().field.empty());
+
     nlohmann::json json;
     to_json(json, merged);
     NX_CHECK(!json.contains("worker_thread"));
@@ -1304,6 +1311,44 @@ void suite_get_meter_harvest_race() {
 
 void suite_provider_config() {
     run_suite("provider_config", test_provider_config);
+}
+
+/// Capacity and lifecycle limits: oversized names, zero-sized pools and a
+/// sealed provider all report a bounded error instead of misbehaving.
+void test_provider_limits() {
+    metrics::NullMetricSink sink;
+
+    {
+        metrics::MetricProvider provider{metrics::MetricProviderConfig{}, sink};
+        NX_CHECK(!provider.get_meter(std::string(200, 'm'), "1.0").has_value());
+    }
+    {
+        metrics::MetricProviderConfig config{};
+        config.max_meters = 0;
+        metrics::MetricProvider provider{config, sink};
+        NX_CHECK(!provider.get_meter("m", "1.0").has_value());
+    }
+    {
+        metrics::MetricProviderConfig config{};
+        config.max_counters = 0;
+        metrics::MetricProvider provider{config, sink};
+        const Result<metrics::Meter*> meter = provider.get_meter("m", "1.0");
+        if (meter.has_value()) {
+            const auto counter = (*meter)->create_counter<MT, Readable, Cumulative>("c");
+            NX_CHECK(!counter.has_value());
+        }
+    }
+    {
+        metrics::MetricProvider provider{metrics::MetricProviderConfig{}, sink};
+        NX_CHECK(provider.quiesce().has_value());
+        NX_CHECK(!provider.collect_now().has_value());
+        NX_CHECK(!provider.flush().has_value());
+        NX_CHECK(!provider.get_meter("sealed", "1.0").has_value());
+    }
+}
+
+void suite_provider_limits() {
+    run_suite("provider_limits", test_provider_limits);
 }
 
 void suite_provider_harvester() {

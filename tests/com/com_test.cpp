@@ -70,6 +70,7 @@
 #include <nexigen/com/wait_set_attachment_id.hpp>
 #include <nexigen/com/wait_set_guard.hpp>
 #include <nexigen/com/waitset.hpp>
+#include <nexigen/core/null_meter.hpp>
 #include <nexigen/core/serialization_mandate.hpp>
 
 namespace com = nexigen::com;
@@ -543,6 +544,35 @@ void test_field() {
     NX_CHECK(ltext.find("FieldListener") != std::string::npos);
     NX_CHECK(com::to_string(*listener) == ltext);
     NX_CHECK(std::format("{}", *listener) == ltext);
+
+    // Single-writer and missing-service rejection plus the self-move guard
+    // (change raise-aggregate-coverage, task 4.3).
+    NX_CHECK(!com::Field<PodPayload>::create(*node, *name, PodPayload{}).has_value());
+    const auto missing = com::ServiceName::create("Nexigen/Test/NoSuchField");
+    NX_CHECK(missing.has_value());
+    NX_CHECK(!com::FieldListener<PodPayload>::open(*node, *missing).has_value());
+    auto& same_field = *field;
+    *field = std::move(same_field);
+    NX_CHECK(field->get().x == 7);
+    auto& same_listener = *listener;
+    *listener = std::move(same_listener);
+    NX_CHECK(listener->get().x == 7);
+
+    // Move construction transfers the handles; the moved-to objects stay usable.
+    com::Field<PodPayload> moved_field(std::move(*field));
+    NX_CHECK(moved_field.get().x == 7);
+    com::FieldListener<PodPayload> moved_listener(std::move(*listener));
+    NX_CHECK(moved_listener.get().x == 7);
+
+    // Move assignment between distinct fields releases the destination handles.
+    const auto other_name = com::ServiceName::create("Nexigen/Test/FieldMove");
+    NX_CHECK(other_name.has_value());
+    auto other_field = com::Field<PodPayload>::create(*node, *other_name, PodPayload{1, 0, 0.0});
+    NX_CHECK(other_field.has_value());
+    if (other_field.has_value()) {
+        *other_field = std::move(moved_field);
+        NX_CHECK(other_field->get().x == 7);
+    }
 }
 
 /// Synchronous round-trip: the server receives the request bytes and the client
@@ -886,6 +916,23 @@ void test_pub_sub_send_copy() {
     const std::uint64_t lost_before = slow_publisher->lost_samples();
     NX_CHECK(slow_publisher->send_copy(PodPayload{9, 9, 9.0}).has_value());
     NX_CHECK(slow_publisher->lost_samples() > lost_before);
+
+    // Meter binding, move construction/assignment and the self-assignment
+    // guard (change raise-aggregate-coverage, task 4.3).
+    const auto metered_name = com::ServiceName::create("Nexigen/Test/SendCopyMetered");
+    NX_CHECK(metered_name.has_value());
+    nexigen::core::NullMeter meter{};
+    auto metered = com::Publisher<PodPayload>::create(*node, *metered_name,
+                                                      com::PublishSubscribeOptions{}, &meter);
+    NX_CHECK(metered.has_value());
+    if (metered.has_value()) {
+        NX_CHECK(metered->send_copy(PodPayload{4, 5, 6.0}).has_value());
+        com::Publisher<PodPayload> moved(std::move(*metered));
+        *metered = std::move(moved);
+        auto& same = *metered;
+        *metered = std::move(same);
+        NX_CHECK(metered->to_string().find("sent=1") != std::string::npos);
+    }
 }
 
 void test_pub_sub_type_mismatch() {
@@ -989,6 +1036,94 @@ void test_variable_payload_roundtrip() {
     NX_CHECK(std::format("{}", options).find("VariablePayloadOptions") != std::string::npos);
 }
 
+/// @brief Variable subscriber with every service option, a meter and move
+///        assignment (change raise-aggregate-coverage, task 4.3).
+void test_variable_subscriber_options_and_meter() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    const auto name = com::ServiceName::create("Nexigen/Test/VariableOptions");
+    NX_CHECK(name.has_value());
+
+    com::VariablePayloadOptions options{};
+    options.max_payload_bytes = 128U;
+    options.type_name = "Nexigen/Test/VariableOptions.Type";
+    com::PublishSubscribeOptions service_options{};
+    service_options.max_subscribers = 2U;
+    service_options.max_publishers = 2U;
+    service_options.max_nodes = 4U;
+    service_options.subscriber_max_buffer_size = 4U;
+    service_options.subscriber_buffer_size = 4U;
+    service_options.history_size = 1U;
+    service_options.subscriber_history_request = 1U;
+    service_options.enable_safe_overflow = true;
+
+    nexigen::core::NullMeter meter{};
+    auto publisher =
+        com::VariablePublisher<>::create(*node, *name, options, service_options, &meter);
+    NX_CHECK(publisher.has_value());
+    if (!publisher.has_value()) {
+        return;
+    }
+    auto subscriber =
+        com::VariableSubscriber<>::create(*node, *name, options, service_options, &meter);
+    NX_CHECK(subscriber.has_value());
+    if (!subscriber.has_value()) {
+        return;
+    }
+    NX_CHECK(subscriber->to_string().find("VariableSubscriber") != std::string::npos);
+    NX_CHECK(com::to_string(*subscriber) == subscriber->to_string());
+
+    // Move construction and assignment transfer the transport handle.
+    com::VariableSubscriber<> moved(std::move(*subscriber));
+    *subscriber = std::move(moved);
+    NX_CHECK(subscriber->to_string().find("received=") != std::string::npos);
+
+    // A sent sample is received and counted through the bound meter.
+    const std::vector<std::byte> payload(32U, std::byte{0x5A});
+    NX_CHECK(publisher->send_copy(payload).has_value());
+    bool received = false;
+    for (int attempt = 0; attempt < 200 && !received; ++attempt) {
+        const auto got = subscriber->receive();
+        NX_CHECK(got.has_value());
+        if (got->has_value()) {
+            received = (*got)->payload().size() == payload.size();
+        } else {
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+    }
+    NX_CHECK(received);
+    NX_CHECK(subscriber->to_string().find("received=") != std::string::npos);
+
+    // Eviction telemetry: a second subscriber raises the peak, then leaving
+    // makes the next delivery a lost sample for that slot.
+    {
+        {
+            auto extra =
+                com::VariableSubscriber<>::create(*node, *name, options, service_options, &meter);
+            NX_CHECK(extra.has_value());
+            std::this_thread::sleep_for(std::chrono::milliseconds(120));
+            NX_CHECK(publisher->send_copy(payload).has_value());
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(120));
+        NX_CHECK(publisher->send_copy(payload).has_value());
+        NX_CHECK(publisher->to_string().find("lost=") != std::string::npos);
+    }
+
+    // Invalid publisher options are rejected before transport state exists.
+    com::VariablePayloadOptions bad_publisher{};
+    bad_publisher.max_payload_bytes = 0U;
+    NX_CHECK(!com::VariablePublisher<>::create(*node, *name, bad_publisher).has_value());
+
+    // Invalid options and an unmatchable runtime type are rejected.
+    com::VariablePayloadOptions bad_bound{};
+    bad_bound.max_payload_bytes = 0U;
+    bad_bound.type_name = "Nexigen/Test/VariableOptions.Bad";
+    NX_CHECK(!com::VariableSubscriber<>::create(*node, *name, bad_bound).has_value());
+    com::VariablePayloadOptions bad_type{};
+    bad_type.max_payload_bytes = 8U;
+    NX_CHECK(!com::VariableSubscriber<>::create(*node, *name, bad_type).has_value());
+}
+
 /// @brief RawSubscriber accepts a variable-size service and exposes the exact
 ///        sample bytes plus the runtime payload type.
 /// @note Spec `com/publish-subscribe`, requirement "Variable-size payload
@@ -1051,6 +1186,21 @@ void test_raw_subscriber_variable() {
         }
     }
     NX_CHECK(received == payload);
+
+    // Explicit buffer sizing and move construction/assignment.
+    auto buffered = com::RawSubscriber::create(*name, 4U);
+    NX_CHECK(buffered.has_value());
+    if (buffered.has_value()) {
+        com::RawSubscriber moved(std::move(*buffered));
+        *buffered = std::move(moved);
+        NX_CHECK(buffered->payload_type() == options.type_name);
+    }
+    com::RawSubscriber moved_raw(std::move(*raw));
+    *raw = std::move(moved_raw);
+    NX_CHECK(raw->payload_type() == options.type_name);
+    auto& same = *raw;
+    *raw = std::move(same);
+    NX_CHECK(raw->variable_size());
 }
 
 /// @brief Video frame payload layout and its producer-announced schema.
@@ -2061,6 +2211,7 @@ int main() {
     run_suite("pub_sub_send_copy", test_pub_sub_send_copy);
     run_suite("pub_sub_type_mismatch", test_pub_sub_type_mismatch);
     run_suite("variable_payload_roundtrip", test_variable_payload_roundtrip);
+    run_suite("variable_subscriber_options", test_variable_subscriber_options_and_meter);
     run_suite("raw_subscriber_variable", test_raw_subscriber_variable);
     run_suite("video_frame_schema", test_video_frame_schema);
     run_suite("pub_sub_two_process", test_pub_sub_two_process);

@@ -1,0 +1,60 @@
+// Test-only TriggerIn client for the nexigen-sm daemon (change
+// raise-aggregate-coverage, task 2.3). Sends one request to the standard
+// Nexigen/SM/TriggerIn service and compares the arbitration result.
+#include <chrono>
+#include <cstdio>
+#include <cstring>
+#include <string>
+#include <string_view>
+
+#include <nexigen/com/client.hpp>
+#include <nexigen/com/node.hpp>
+#include <nexigen/com/service_name.hpp>
+#include <nexigen/sm/trigger_request.hpp>
+#include <nexigen/sm/trigger_response.hpp>
+
+namespace com = nexigen::com;
+namespace sm = nexigen::sm;
+
+namespace {
+
+void set_name(char* buffer, std::size_t size, std::string_view value) {
+    std::snprintf(buffer, size, "%.*s", static_cast<int>(value.size()), value.data());
+}
+
+} // namespace
+
+int main(int argc, char* argv[]) {
+    if (argc != 5) {
+        std::fprintf(stderr, "usage: sm_trigger_helper <group> <target> <requester> <expected>\n");
+        return 2;
+    }
+    auto node = com::Node::create();
+    if (!node) {
+        std::fprintf(stderr, "node creation failed\n");
+        return 2;
+    }
+    const auto name = com::ServiceName::create("Nexigen/SM/TriggerIn");
+    if (!name) {
+        std::fprintf(stderr, "service name rejected\n");
+        return 2;
+    }
+    auto client = com::Client<sm::TriggerRequest, sm::TriggerResponse>::create(*node, *name);
+    if (!client) {
+        std::fprintf(stderr, "client creation failed\n");
+        return 2;
+    }
+    sm::TriggerRequest request{};
+    set_name(request.function_group, sizeof(request.function_group), argv[1]);
+    set_name(request.target_state, sizeof(request.target_state), argv[2]);
+    set_name(request.requester_id, sizeof(request.requester_id), argv[3]);
+
+    const auto answer = client->call(request, std::chrono::milliseconds(3000));
+    if (!answer) {
+        std::fprintf(stderr, "trigger call failed\n");
+        return 2;
+    }
+    const std::string result(sm::to_string(answer->result));
+    std::printf("%s\n", result.c_str());
+    return result == argv[4] ? 0 : 1;
+}

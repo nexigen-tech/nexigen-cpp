@@ -1875,6 +1875,34 @@ void test_consumer_set_invalid() {
     NX_CHECK(set.drain_all().has_value());        // no attachments
 }
 
+void test_consumer_set_timeout_and_text() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    com::EventConsumerSet<1> set{*node};
+    NX_CHECK(static_cast<bool>(set));
+    if (!set) {
+        return;
+    }
+    // No attachment and no wake: wait_for reports Timeout.
+    const auto timed = set.wait_for(std::chrono::milliseconds{5});
+    NX_CHECK(timed.has_value());
+    if (timed.has_value()) {
+        NX_CHECK(*timed == com::WaitOutcome::Timeout);
+    }
+    // A coalesced wake-up is observed by the blocking wait.
+    set.wake_up();
+    const auto woken = set.wait();
+    NX_CHECK(woken.has_value());
+    if (woken.has_value()) {
+        NX_CHECK(*woken == com::WaitOutcome::WokenUp);
+    }
+    NX_CHECK(set.to_string().find("EventConsumerSet") != std::string::npos);
+    NX_CHECK(set.size() == 0U);
+}
+
 void test_endpoint_limits() {
     auto node = com::Node::create();
     NX_CHECK(node.has_value());
@@ -2109,6 +2137,7 @@ int main() {
     test_consumer_wait_after_publication();
     test_consumer_create_failures();
     test_consumer_set_invalid();
+    test_consumer_set_timeout_and_text();
     test_idle_wait_no_spin();
     test_fired_consumer_wait_no_spin();
     test_activation_failure_surfaced();
