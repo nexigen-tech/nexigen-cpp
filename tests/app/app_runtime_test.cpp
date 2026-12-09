@@ -215,6 +215,8 @@ void test_app_lifecycle_and_sigpipe() {
     NX_CHECK(app->gauge("last_value") != nullptr);
     const double bounds[] = {1.0, 2.0, 3.0};
     NX_CHECK(app->histogram("latency", std::span<const double>{bounds}) != nullptr);
+    NX_CHECK(app->logger().has_value());
+    NX_CHECK(app->tracer_for("runtime").has_value());
 
     std::jthread stopper{[] {
         std::this_thread::sleep_for(std::chrono::milliseconds{100});
@@ -460,6 +462,60 @@ void test_app_counter_capacity_gate() {
         NX_CHECK(named);
     }
     NX_CHECK(app->shutdown().has_value());
+    std::error_code error;
+    std::filesystem::remove_all(dir, error);
+}
+
+/// Gauge and histogram capacity gates fail like the counter gate: the handle
+/// is null, the diagnostic names it, and run() refuses to start.
+void test_app_gauge_histogram_capacity_gates() {
+    const auto run_gate = [&](const char* tag, const char* metrics, bool gauge_case) {
+        const std::string dir =
+            "/tmp/opencode/app-runtime-" + std::string(tag) + "-" + std::to_string(::getpid());
+        write_settings_directory(dir, metrics);
+        auto argv = args({"--settings", dir.c_str(), "--app-id", gauge_case ? "GGATE" : "HGATE"});
+        auto created = TestApp::create(static_cast<int>(argv.size()), argv.data(), tag,
+                                       app::TimeBaseMode::Embedded);
+        NX_CHECK(created.has_value());
+        if (!created.has_value() || !*created) {
+            std::error_code cleanup_error;
+            std::filesystem::remove_all(dir, cleanup_error);
+            return;
+        }
+        auto app = std::move(*created);
+        const double bounds[] = {1.0, 2.0};
+        void* first = gauge_case ? static_cast<void*>(app->gauge("first"))
+                                 : static_cast<void*>(app->histogram("first", bounds));
+        NX_CHECK(first != nullptr);
+        void* handle = gauge_case ? static_cast<void*>(app->gauge("value"))
+                                  : static_cast<void*>(app->histogram("latency", bounds));
+        NX_CHECK(handle == nullptr);
+        const auto reason = app->run();
+        NX_CHECK(!reason.has_value());
+        if (!reason.has_value()) {
+            NX_CHECK(reason.error() == core::ErrorCode::InvalidArgument);
+        }
+        bool named = false;
+        for (const auto& diagnostic : app->diagnostics()) {
+            named = named || diagnostic.field == (gauge_case ? "value" : "latency");
+        }
+        NX_CHECK(named);
+        NX_CHECK(app->shutdown().has_value());
+        std::error_code error;
+        std::filesystem::remove_all(dir, error);
+    };
+    run_gate("gauge-gate", R"({"max_gauges":1})", true);
+    run_gate("histogram-gate", R"({"max_explicit_histograms":1})", false);
+}
+
+/// An unusable metrics capacity configuration is rejected at create time.
+void test_app_invalid_metrics_capacity() {
+    const std::string dir = "/tmp/opencode/app-runtime-nometer-" + std::to_string(::getpid());
+    write_settings_directory(dir, R"({"max_meters":0})");
+    auto argv = args({"--settings", dir.c_str(), "--app-id", "NOMETER"});
+    auto created = TestApp::create(static_cast<int>(argv.size()), argv.data(), "runtime-nometer",
+                                   app::TimeBaseMode::Embedded);
+    NX_CHECK(!created.has_value());
     std::error_code error;
     std::filesystem::remove_all(dir, error);
 }
@@ -808,6 +864,53 @@ void test_supervision_gate_and_reporting() {
     NX_CHECK(app->shutdown().has_value());
 }
 
+/// Supervision channel construction fails fast on unusable service names.
+void test_supervision_channel_failures() {
+    EnvGuard function_group{"NEXIGEN_FUNCTION_GROUP"};
+    function_group.set("Simulation");
+
+    // An over-long function group makes the group-state service name invalid.
+    {
+        const std::string long_group(300, 'G');
+        EnvGuard long_env{"NEXIGEN_FUNCTION_GROUP"};
+        long_env.set(long_group.c_str());
+        auto argv = args({"--app-id", "BADGRP", "--app-name", "bad_group_app"});
+        auto created = TestApp::create(static_cast<int>(argv.size()), argv.data(), "runtime-badgrp",
+                                       app::TimeBaseMode::Embedded);
+        NX_CHECK(!created.has_value());
+    }
+
+    // An over-long application name is rejected before any transport opens.
+    {
+        const std::string long_name(200, 'A');
+        auto argv = args({"--app-id", "LONGNAME", "--app-name", long_name.c_str()});
+        auto created = TestApp::create(static_cast<int>(argv.size()), argv.data(), "runtime-long",
+                                       app::TimeBaseMode::Embedded);
+        NX_CHECK(!created.has_value());
+    }
+
+    // Over-long claim channel/event overrides are rejected while enabling
+    // supervision.
+    const auto claim_case = [&](bool channel_case) {
+        const std::string dir = "/tmp/opencode/app-runtime-claim-" + std::to_string(::getpid()) +
+                                (channel_case ? "-channel" : "-event");
+        write_settings_directory(dir, "{}");
+        const std::string long_value(300, 'C');
+        nlohmann::json supervision{{"claim",
+                                    {{"channel", channel_case ? long_value : "Nexigen/Claim"},
+                                     {"event", channel_case ? "Nexigen/ClaimEvent" : long_value}}}};
+        write_text(dir + "/supervision.json", supervision.dump());
+        auto argv = args({"--settings", dir.c_str(), "--app-id", "CLAIM"});
+        auto created = TestApp::create(static_cast<int>(argv.size()), argv.data(), "runtime-claim",
+                                       app::TimeBaseMode::Embedded);
+        NX_CHECK(!created.has_value());
+        std::error_code error;
+        std::filesystem::remove_all(dir, error);
+    };
+    claim_case(true);
+    claim_case(false);
+}
+
 void test_supervision_rollback_on_checkpoint_failure() {
     EnvGuard function_group{"NEXIGEN_FUNCTION_GROUP"};
     function_group.set("Simulation");
@@ -983,6 +1086,8 @@ void run_app_runtime_suites() {
     run_suite("app_runtime_files", test_app_settings_directory_path);
     run_suite("app_runtime_bad_settings", test_app_settings_failure_prints_diagnostics);
     run_suite("app_runtime_counter_gate", test_app_counter_capacity_gate);
+    run_suite("app_runtime_gauge_histogram_gates", test_app_gauge_histogram_capacity_gates);
+    run_suite("app_runtime_invalid_metrics", test_app_invalid_metrics_capacity);
     run_suite("app_runtime_external", test_app_external_base_missing);
     run_suite("app_runtime_single", test_app_second_instance_rejected);
     run_suite("app_runtime_outcfg", test_app_output_config_and_loss_overload);
@@ -995,6 +1100,7 @@ void run_app_runtime_suites() {
     run_suite("app_runtime_cyclic", test_app_cyclic_run_tick);
     run_suite("app_runtime_cyclic_subscriptions", test_app_cyclic_run_subscriptions);
     run_suite("app_runtime_supervision", test_supervision_gate_and_reporting);
+    run_suite("app_runtime_supervision_failures", test_supervision_channel_failures);
     run_suite("app_runtime_supervision_rollback", test_supervision_rollback_on_checkpoint_failure);
     run_suite("app_runtime_supervision_trigger", test_supervision_trigger_response);
     run_suite("app_runtime_supervision_alloc", test_supervision_tick_allocation);
