@@ -62,6 +62,15 @@ expect_exit 1 --config "$DIR/good.json" --config-sha256 "$(printf '0%.0s' $(seq 
 NEXIGEN_APP_NAME=sm-env "$BIN" --config "$DIR/absent.json" >"$DIR/env.out" 2>&1
 [ $? -eq 1 ] || { echo "env app-name run must fail on the missing manifest" >&2; exit 1; }
 
+# A manifest that loads but cannot form a StateManager (application group
+# without Off) is rejected before transport setup.
+cat >"$DIR/app_no_off.json" <<'JSON'
+{"function_groups":[{"name":"FG","states":["Startup","Running"],
+ "allowed_transitions":[{"from":"Startup","to":"Running"}],
+ "application_group":true,"transition_max_time_ms":500,"preparation_timeout_ms":100}]}
+JSON
+expect_exit 1 --config "$DIR/app_no_off.json"
+
 # A valid manifest enters Startup/Run and leaves through the graceful path.
 "$BIN" --config "$DIR/good.json" --audit-log "$DIR/audit.log" \
     --rt-core 0 --priority 85 --app-name sm-cli \

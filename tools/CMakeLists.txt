@@ -209,6 +209,27 @@ if(NEXIGEN_ENABLE_COM)
     set_tests_properties(nexigen_sm_em_ack PROPERTIES
         TIMEOUT 120 LABELS "tools" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
 
+    # EM-gated RootFG startup, synchronous fallback and LSM runtime creation
+    # (change raise-aggregate-coverage, task 5.2).
+    add_test(NAME nexigen_sm_root_lifecycle
+        COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/nexigen-sm/root_lifecycle_test.sh
+                $<TARGET_FILE:nexigen-sm> $<TARGET_FILE:nexigen-sm-em-mock>
+                $<TARGET_FILE:nexigen-sm-trigger-helper>)
+    set_tests_properties(nexigen_sm_root_lifecycle PROPERTIES
+        TIMEOUT 120 LABELS "tools" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+
+    # PHM-style recovery notification through the EM emergency channel
+    # (change raise-aggregate-coverage, task 5.2).
+    add_executable(nexigen-sm-recovery-helper ${CMAKE_SOURCE_DIR}/tests/tools/sm_recovery_helper.cpp)
+    target_link_libraries(nexigen-sm-recovery-helper PRIVATE
+        nexigen_sm nexigen_com Threads::Threads)
+    add_test(NAME nexigen_sm_recovery
+        COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/nexigen-sm/recovery_test.sh
+                $<TARGET_FILE:nexigen-sm> $<TARGET_FILE:nexigen-sm-em-mock>
+                $<TARGET_FILE:nexigen-sm-recovery-helper>)
+    set_tests_properties(nexigen_sm_recovery PROPERTIES
+        TIMEOUT 120 LABELS "tools" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+
     # CAN hardware tools — virtual backend in this change; the vendor hardware
     # adapter is supplied by the interface module.
     add_executable(nexigen-canrx nexigen-canrx/main.cpp)

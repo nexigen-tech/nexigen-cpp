@@ -5,13 +5,16 @@
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <optional>
 #include <string_view>
 #include <thread>
 
 #include <nexigen/com/node.hpp>
 #include <nexigen/com/server.hpp>
 #include <nexigen/com/service_name.hpp>
+#include <nexigen/exec/root_state_query.hpp>
 #include <nexigen/exec/state_ack.hpp>
 #include <nexigen/exec/state_command.hpp>
 #include <nexigen/exec/state_result.hpp>
@@ -22,48 +25,126 @@ namespace exec = nexigen::exec;
 namespace {
 
 using Server = com::Server<exec::StateCommand, exec::StateAck>;
+using QueryServer = com::Server<std::monostate, exec::InitialRootStateTransitionResultResponse>;
 
-bool serve_one(Server& server, std::string_view scenario, std::uint64_t& count) {
+struct Args {
+    std::string_view scenario{};
+    std::string_view root_mode{"success"};
+    std::chrono::seconds duration{};
+};
+
+std::optional<Args> parse_args(int argc, char* argv[]) {
+    if (argc < 3 || argc > 4) {
+        std::fprintf(
+            stderr, "usage: sm_em_mock <inprogress|canceled|rejected|success|verify_fail|run_fail> "
+                    "<seconds> [success|invalid|failed|none]\n");
+        return std::nullopt;
+    }
+    Args args{};
+    args.scenario = argv[1];
+    args.duration = std::chrono::seconds{std::strtoll(argv[2], nullptr, 10)};
+    if (args.duration <= std::chrono::seconds{0}) {
+        return std::nullopt;
+    }
+    if (argc == 4) {
+        args.root_mode = argv[3];
+    }
+    return args;
+}
+
+exec::StateResult configured_command_result(std::string_view scenario, std::string_view target,
+                                            std::uint64_t count) {
+    if (count == 0U && scenario == "inprogress") {
+        return exec::StateResult::InProgress;
+    }
+    if (count == 0U && scenario == "canceled") {
+        return exec::StateResult::OperationCanceled;
+    }
+    if (count == 0U && scenario == "rejected") {
+        return exec::StateResult::OperationFailed;
+    }
+    if (scenario == "verify_fail" && target == "Verify") {
+        return exec::StateResult::OperationFailed;
+    }
+    if (scenario == "run_fail" && target == "Run") {
+        return exec::StateResult::OperationFailed;
+    }
+    return exec::StateResult::Success;
+}
+
+bool serve_command(Server& server, std::string_view scenario, std::uint64_t& count) {
     auto received = server.receive();
     if (!received.has_value() || !received->has_value()) {
         return false;
     }
+    const exec::StateCommand& command = (*received)->payload();
+    const exec::StateResult result =
+        configured_command_result(scenario, command.target_state, count);
     exec::StateAck ack{};
-    if (count == 0U && scenario == "inprogress") {
-        ack.accepted = 1U;
-        ack.result = exec::StateResult::InProgress;
-    } else if (count == 0U && scenario == "canceled") {
-        ack.accepted = 1U;
-        ack.result = exec::StateResult::OperationCanceled;
-    } else if (count == 0U && scenario == "rejected") {
-        ack.accepted = 0U;
-        ack.result = exec::StateResult::OperationFailed;
-    } else {
-        ack.accepted = 1U;
-        ack.result = exec::StateResult::Success;
-    }
+    ack.accepted = result == exec::StateResult::OperationFailed ? 0U : 1U;
+    ack.result = result;
     static_cast<void>((*received)->send_copy(ack));
     ++count;
-    std::printf("ack %s request_id=%llu\n", std::string(exec::to_string(ack.result)).c_str(),
-                static_cast<unsigned long long>((*received)->payload().request_id));
+    std::printf("ack %s target=%s request_id=%llu\n",
+                std::string(exec::to_string(ack.result)).c_str(), command.target_state,
+                static_cast<unsigned long long>(command.request_id));
     std::fflush(stdout);
     return true;
+}
+
+exec::StateResult root_result(std::string_view root_mode) {
+    if (root_mode == "invalid") {
+        return exec::StateResult::InvalidArgument;
+    }
+    if (root_mode == "failed") {
+        return exec::StateResult::OperationFailed;
+    }
+    return exec::StateResult::Success;
+}
+
+bool serve_query(QueryServer& server, std::string_view root_mode, std::uint64_t& count) {
+    auto received = server.receive();
+    if (!received.has_value() || !received->has_value()) {
+        return false;
+    }
+    exec::InitialRootStateTransitionResultResponse response{};
+    response.result = root_result(root_mode);
+    static_cast<void>((*received)->send_copy(response));
+    ++count;
+    std::printf("query %s\n", std::string(exec::to_string(response.result)).c_str());
+    std::fflush(stdout);
+    return true;
+}
+
+int run_servers(Server& command_server, Server& emergency_server, QueryServer* query_server,
+                const Args& args) {
+    std::uint64_t count = 0U;
+    std::uint64_t query_count = 0U;
+    std::printf("ready\n");
+    std::fflush(stdout);
+
+    const auto deadline = std::chrono::steady_clock::now() + args.duration;
+    while (std::chrono::steady_clock::now() < deadline) {
+        const bool command = serve_command(command_server, args.scenario, count);
+        const bool emergency = serve_command(emergency_server, args.scenario, count);
+        const bool query =
+            query_server != nullptr && serve_query(*query_server, args.root_mode, query_count);
+        if (!command && !emergency && !query) {
+            std::this_thread::sleep_for(std::chrono::milliseconds{1});
+        }
+    }
+    std::printf("acks=%llu queries=%llu\n", static_cast<unsigned long long>(count),
+                static_cast<unsigned long long>(query_count));
+    return 0;
 }
 
 } // namespace
 
 int main(int argc, char* argv[]) {
-    if (argc != 3) {
-        std::fprintf(stderr,
-                     "usage: sm_em_mock <inprogress|canceled|rejected|success> <seconds>\n");
+    const std::optional<Args> args = parse_args(argc, argv);
+    if (!args.has_value()) {
         return 2;
     }
-    const std::string_view scenario = argv[1];
-    const auto duration = std::chrono::seconds{std::strtoll(argv[2], nullptr, 10)};
-    if (duration <= std::chrono::seconds{0}) {
-        return 2;
-    }
-
     auto node = com::Node::create();
     if (!node) {
         std::fprintf(stderr, "node creation failed\n");
@@ -82,18 +163,21 @@ int main(int argc, char* argv[]) {
         return 2;
     }
 
-    std::uint64_t count = 0U;
-    std::printf("ready\n");
-    std::fflush(stdout);
-
-    const auto deadline = std::chrono::steady_clock::now() + duration;
-    while (std::chrono::steady_clock::now() < deadline) {
-        const bool command = serve_one(*command_server, scenario, count);
-        const bool emergency = serve_one(*emergency_server, scenario, count);
-        if (!command && !emergency) {
-            std::this_thread::sleep_for(std::chrono::milliseconds{1});
+    std::optional<QueryServer> query_server{};
+    if (args->root_mode != "none") {
+        const auto query_name =
+            com::ServiceName::create("Nexigen/EM/InitialRootStateTransitionResult");
+        if (!query_name) {
+            std::fprintf(stderr, "query service name rejected\n");
+            return 2;
         }
+        auto created = QueryServer::create(*node, *query_name);
+        if (!created) {
+            std::fprintf(stderr, "query server creation failed\n");
+            return 2;
+        }
+        query_server.emplace(std::move(*created));
     }
-    std::printf("acks=%llu\n", static_cast<unsigned long long>(count));
-    return 0;
+    return run_servers(*command_server, *emergency_server, query_server ? &*query_server : nullptr,
+                       *args);
 }
