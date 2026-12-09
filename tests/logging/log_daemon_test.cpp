@@ -1052,6 +1052,130 @@ void test_real_daemon_size_rotation() {
     cleanup_root(root);
 }
 
+// Malformed archive names in the period directory must not break rotation:
+// only `nexigen.<digits>.jsonl` participates in the index/retention scan.
+void test_real_daemon_archive_name_edges() {
+    if (g_daemon_bin == nullptr || g_daemon_bin[0] == '\0') {
+        std::printf("  (skipped: no daemon binary path)\n");
+        return;
+    }
+    const auto now = chrono::Timestamp::now();
+    NX_CHECK(now.has_value());
+    if (!now.has_value()) {
+        return;
+    }
+    std::int64_t offset_ns = 0;
+    NX_CHECK(chrono::sample_utc_offset(offset_ns));
+    const std::string service = make_unique_service("Nexigen/Test/LogdNames");
+    const std::string root = "/tmp/opencode/logd_names_" + std::to_string(::getpid());
+    const std::string log_dir = root + "/logs";
+    prepare_root(root, log_dir);
+    write_logd_config(root + "/config.json", service, log_dir, 50U, 1U, 2U);
+    const pid_t pid = spawn_logd(g_daemon_bin, root + "/config.json", root + "/out");
+    NX_CHECK(pid >= 0);
+    if (pid < 0) {
+        return;
+    }
+    NX_CHECK(wait_for_log_subdir(log_dir));
+
+    constexpr std::int64_t hour_ns = 3600LL * 1000LL * 1000LL * 1000LL;
+    const std::int64_t now_utc = chrono::utc_from_mono_ns(now->nanoseconds(), offset_ns);
+    const std::int64_t hour_start = ((now_utc - 3LL * hour_ns) / hour_ns) * hour_ns;
+    const std::int64_t utc_frame = hour_start + 600LL * 1000LL * 1000LL * 1000LL;
+    const std::uint64_t mono_frame = static_cast<std::uint64_t>(utc_frame - offset_ns);
+    const std::string hour_dir = log_dir + "/" + hour_label_of(utc_frame);
+    std::error_code error;
+    std::filesystem::create_directories(hour_dir, error);
+
+    const std::vector<std::string> malformed{"nexigen.bad.jsonl", "nexigen..jsonl",
+                                             "nexigen.7x.jsonl",  "other.log",
+                                             "nexigen.2.txt",     "nexigen.0.jsonl"};
+    for (const std::string& name : malformed) {
+        std::ofstream file(hour_dir + "/" + name, std::ios::binary | std::ios::trunc);
+        file << "seed";
+    }
+
+    const std::string payload(211U, 'n');
+    std::vector<FrameSpec> frames(4000U, FrameSpec{payload, mono_frame});
+    NX_CHECK(publish_frames(service, frames, 5, std::chrono::milliseconds(50)));
+
+    std::vector<std::uint64_t> archives;
+    for (int attempt = 0; attempt < 100; ++attempt) {
+        archives.clear();
+        for (const auto& entry : std::filesystem::directory_iterator(hour_dir, error)) {
+            std::uint64_t index = 0;
+            if (parse_test_archive_index(entry.path().filename().string(), index)) {
+                archives.push_back(index);
+            }
+        }
+        if (archives.size() >= 2U) {
+            break;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds{100});
+    }
+    NX_CHECK(archives.size() >= 2U);
+    for (const std::string& name : malformed) {
+        if (name == "nexigen.0.jsonl") {
+            continue; // a valid archive may be rotated or pruned
+        }
+        NX_CHECK(std::filesystem::exists(hour_dir + "/" + name));
+    }
+    NX_CHECK(kill(pid, 0) == 0);
+
+    stop_logd(pid);
+    cleanup_root(root);
+}
+
+// A read-only period directory makes size rotation fail; the daemon must
+// report the storage failure and keep running instead of losing the stream.
+void test_real_daemon_rotation_failure() {
+    if (g_daemon_bin == nullptr || g_daemon_bin[0] == '\0') {
+        std::printf("  (skipped: no daemon binary path)\n");
+        return;
+    }
+    const auto now = chrono::Timestamp::now();
+    NX_CHECK(now.has_value());
+    if (!now.has_value()) {
+        return;
+    }
+    std::int64_t offset_ns = 0;
+    NX_CHECK(chrono::sample_utc_offset(offset_ns));
+    const std::string service = make_unique_service("Nexigen/Test/LogdRotateFail");
+    const std::string root = "/tmp/opencode/logd_rotfail_" + std::to_string(::getpid());
+    const std::string log_dir = root + "/logs";
+    prepare_root(root, log_dir);
+    write_logd_config(root + "/config.json", service, log_dir, 50U, 1U, 5U);
+    const pid_t pid = spawn_logd(g_daemon_bin, root + "/config.json", root + "/out");
+    NX_CHECK(pid >= 0);
+    if (pid < 0) {
+        return;
+    }
+    NX_CHECK(wait_for_log_subdir(log_dir));
+
+    constexpr std::int64_t hour_ns = 3600LL * 1000LL * 1000LL * 1000LL;
+    const std::int64_t now_utc = chrono::utc_from_mono_ns(now->nanoseconds(), offset_ns);
+    const std::int64_t hour_start = ((now_utc - 3LL * hour_ns) / hour_ns) * hour_ns;
+    const std::int64_t utc_frame = hour_start + 600LL * 1000LL * 1000LL * 1000LL;
+    const std::uint64_t mono_frame = static_cast<std::uint64_t>(utc_frame - offset_ns);
+    const std::string hour_dir = log_dir + "/" + hour_label_of(utc_frame);
+    std::error_code error;
+    std::filesystem::create_directories(hour_dir, error);
+    std::filesystem::permissions(
+        hour_dir, std::filesystem::perms::owner_read | std::filesystem::perms::owner_exec,
+        std::filesystem::perm_options::replace, error);
+
+    const std::string payload(211U, 'r');
+    std::vector<FrameSpec> frames(4000U, FrameSpec{payload, mono_frame});
+    NX_CHECK(publish_frames(service, frames, 5, std::chrono::milliseconds(50)));
+    std::this_thread::sleep_for(std::chrono::milliseconds{200});
+    NX_CHECK(kill(pid, 0) == 0);
+
+    std::filesystem::permissions(hour_dir, std::filesystem::perms::owner_all,
+                                 std::filesystem::perm_options::replace, error);
+    stop_logd(pid);
+    cleanup_root(root);
+}
+
 // An uncreatable output directory must be visible on stderr and must not abort
 // the daemon.
 void test_real_daemon_storage_diagnostic() {
@@ -1279,6 +1403,8 @@ int main(int argc, char* argv[]) {
     run_suite("real_daemon_escaping", test_real_daemon_escapes_payload);
     run_suite("real_daemon_hour_rotation", test_real_daemon_hour_rotation);
     run_suite("real_daemon_size_rotation", test_real_daemon_size_rotation);
+    run_suite("real_daemon_archive_names", test_real_daemon_archive_name_edges);
+    run_suite("real_daemon_rotation_failure", test_real_daemon_rotation_failure);
     run_suite("real_daemon_storage", test_real_daemon_storage_diagnostic);
     run_suite("real_daemon_non_object", test_real_daemon_rejects_non_object_config);
     run_suite("real_daemon_shutdown_flush", test_real_daemon_flushes_on_shutdown);

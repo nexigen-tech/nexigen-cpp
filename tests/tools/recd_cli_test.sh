@@ -108,6 +108,10 @@ run_lifecycle "$DIR/video-explicit" --video-service Nexigen/Test/RecdVideo \
     --no-logs --no-metrics --no-traces
 run_lifecycle "$DIR/video-discovery" --video --run-id recd-cli-run \
     --no-logs --no-metrics --no-traces
+run_lifecycle "$DIR/video-raw" --video-raw-service Nexigen/Test/RecdVideoRaw \
+    --no-logs --no-metrics --no-traces
+run_lifecycle "$DIR/run-scoped-events" --events --run-id recd-cli-run \
+    --no-logs --no-metrics --no-traces
 run_lifecycle "$DIR/events" --event-service Nexigen/Test/RecdEvent \
     --no-logs --no-metrics --no-traces
 
