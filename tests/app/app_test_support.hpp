@@ -43,9 +43,8 @@
 #include <nexigen/app/telemetry_layout.hpp>
 #include <nexigen/chrono/json_file_sink.hpp>
 #include <nexigen/chrono/null_sink.hpp>
-#include <nexigen/chrono/detail/time_base_segment.hpp>
-#include <nexigen/chrono/detail/time_base_seqlock.hpp>
 #include <nexigen/chrono/time_base_host_domain.hpp>
+#include <nexigen/chrono/time_base_access.hpp>
 #include <nexigen/chrono/timestamp.hpp>
 #include <nexigen/chrono/utc_offset.hpp>
 #include <nexigen/logging/file_logger.hpp>
@@ -506,14 +505,15 @@ template <class Policy> [[nodiscard]] std::unique_ptr<TestInfra<Policy>> make_te
 class DefaultTimeBaseFixture {
 public:
     DefaultTimeBaseFixture() {
-        auto created = chrono::detail::TimeBaseSegment::create(std::string(name()), 0x7465U);
+        auto created =
+            chrono::time_base_access::TimeBaseSegment::create(std::string(name()), 0x7465U);
         if (created) {
             segment_.emplace(std::move(*created));
             publish();
             return;
         }
         if (created.error() == core::ErrorCode::Conflict) {
-            auto attached = chrono::detail::TimeBaseSegment::attach(std::string(name()));
+            auto attached = chrono::time_base_access::TimeBaseSegment::attach(std::string(name()));
             if (attached) {
                 segment_.emplace(std::move(*attached));
             }
@@ -578,11 +578,11 @@ private:
         block.rows[2].valid_to_native = block.rows[2].native_anchor + 3'600'000'000'000ULL;
         block.rows[2].valid_from_canonical = mono;
         block.rows[2].valid_to_canonical = mono + 3'600'000'000'000ULL;
-        chrono::detail::TimeBaseWriter writer{*segment_->block()};
+        chrono::time_base_access::TimeBaseWriter writer{*segment_->block()};
         writer.publish(block, mono + 3'600'000'000'000ULL);
     }
 
-    std::optional<chrono::detail::TimeBaseSegment> segment_{};
+    std::optional<chrono::time_base_access::TimeBaseSegment> segment_{};
 };
 
 inline DefaultTimeBaseFixture g_default_time_base{};

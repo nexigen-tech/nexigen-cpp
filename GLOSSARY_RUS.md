@@ -831,6 +831,24 @@ _Избегать_: drop policy
 Жизненный цикл endpoint: `Stopped`, `WaitingForStart`, `Running`, `Faulted`.
 _Избегать_: status
 
+### Слои модулей
+
+**Contracts module** (модуль общих контрактов):
+Header-only модуль ранга 2 `nexigen::contracts` (`include/nexigen/contracts/`), который владеет plain payload'ами состояний, recovery, групп и триггеров, отправляемыми более чем одним из `exec`, `sm`, `phm`, `app` и `tracing`.
+_Избегать_: shared types, common module
+
+**Rank** (ранг):
+Целочисленная позиция модуля в `cmake/layering.tsv`. Файл в `include/` или `src/` может включать только свой модуль и модули строго меньшего ранга; включение модуля того же ранга — нарушение.
+_Избегать_: layer level, tier
+
+**Shim header** (форвардинг-заголовок):
+Заголовок на старом пути, всё содержимое которого — маркер `// nexigen-shim: forwards to <header>`, форвардящий include и `using`-алиасы. Код репозитория его не включает; это делают только compatibility-тест и packaging consumer до конца задокументированного окна депрекации.
+_Избегать_: forwarding header, alias header
+
+**Layering baseline** (baseline слоёв):
+`cmake/layering-baseline.tsv` — датированный список уже существовавших rank- и foreign-`detail`-нарушений и ceilings `core/detail` по модулям, который может только сокращаться. Новое нарушение, устаревшая строка или истёкший deadline валят гейт слоёв.
+_Избегать_: ignore list, exceptions file
+
 ### Словарь ошибок и статусов
 
 **Result** (результат):

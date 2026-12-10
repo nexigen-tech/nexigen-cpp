@@ -2,6 +2,28 @@
 
 - [ ] Полноценный пульт управления (дашборд) для `nexigen-hub` — отдельный вид в веб-интерфейсе с live-карточками/графиками метрик (автообновление последних значений, sparkline/гистограммы) поверх текущего структурированного рендера по `kind` в `src/hub/web_assets.cpp`.
 
+## Слои модулей — follow-up после `layering-contracts`
+
+Решение и гейт: [docs/adr/0015-module-layering.md](docs/adr/0015-module-layering.md),
+`cmake/check_layering.py`, `cmake/layering.tsv`.
+Каждый пункт — отдельная openspec-смена; ссылается на ADR 0015.
+
+- [ ] `split-core-runtime` — отделить vocabulary-типы `core` от runtime-механизмов
+  (`thread_management`, `shard_pool`, `worker_thread`, `spsc_ring_buffer`), чтобы
+  `core` оставался рангом 0 без рантайма. См. [ADR 0015](docs/adr/0015-module-layering.md).
+- [ ] `decompose-exec` — разбить `exec` на подобласти manifest/layout,
+  supervision и state control; разделить `application.hpp` и `telemetry_core.hpp`.
+  См. [ADR 0015](docs/adr/0015-module-layering.md).
+- [ ] `per-module-cmake` — `src/<module>/CMakeLists.txt` с явными link-рёбрами
+  вместо одного корневого `CMakeLists.txt`. См. [ADR 0015](docs/adr/0015-module-layering.md).
+- [ ] `promote-core-shared-utilities` — публичные `core/json_field.hpp`,
+  `core/fault_injection.hpp`, `core/int128.hpp` вместо `core/detail`-включений,
+  после чего удалить `core-detail-count` строки из `cmake/layering-baseline.tsv`.
+  См. [ADR 0015](docs/adr/0015-module-layering.md).
+- [ ] Удалить форвардинг-shim'ы `exec/`, `phm/`, `sm/` после окна депрекации
+  (один tagged release), вместе с `tests/contracts/shim_compat_test.cpp`.
+  См. [ADR 0015](docs/adr/0015-module-layering.md).
+
 ## Анализ кода (2026-11-03)
 
 Детали, координаты файлов и строки: [docs/code-analysis-2026-11-03.md](docs/code-analysis-2026-11-03.md).

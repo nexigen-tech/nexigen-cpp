@@ -143,6 +143,8 @@ timed complexity "${TESTS_BUILD_DIR}/validate-complexity.log" \
         include src tests tools benchmarks
 timed result_value "${TESTS_BUILD_DIR}/validate-result-value.log" \
     python3 cmake/check_result_value.py
+gate_filtered layering "${TESTS_BUILD_DIR}/validate-layering.log" \
+    python3 cmake/check_layering.py
 
 format_files="$(cpp_changed_files | tr '\n' ' ')"
 if [ -n "${format_files// }" ]; then

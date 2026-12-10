@@ -50,7 +50,7 @@
 #include <nexigen/chrono/settings.hpp>
 #include <nexigen/chrono/snapshot.hpp>
 #include <nexigen/chrono/time_domain.hpp>
-#include <nexigen/chrono/detail/domain_map.hpp>
+#include <nexigen/chrono/domain_map.hpp>
 #include <nexigen/core/detail/int128.hpp>
 #include <nexigen/chrono/composite_sink.hpp>
 #include <nexigen/chrono/concepts/logger_concept.hpp>
@@ -589,9 +589,9 @@ void test_int128_and_maps() {
     using nexigen::core::detail::multiply_u64;
     using nexigen::core::detail::mul_shift_i64;
     using nexigen::core::detail::shift_right_u128;
-    using nexigen::chrono::detail::map_forward;
-    using nexigen::chrono::detail::map_reverse;
-    using nexigen::chrono::detail::reciprocal_scale_q32;
+    using nexigen::chrono::map_forward;
+    using nexigen::chrono::map_reverse;
+    using nexigen::chrono::reciprocal_scale_q32;
 
     const auto product = multiply_u64(0xFFFF'FFFF'FFFF'FFFFULL, 2U);
     NX_CHECK(shift_right_u128(product, 0U) == 0xFFFF'FFFF'FFFF'FFFEULL);

@@ -171,22 +171,22 @@ bool LightweightStateMachine::reset_to(std::string_view state) noexcept {
     return true;
 }
 
-core::Result<TransitionResult> LightweightStateMachine::request(std::string_view target,
-                                                                std::string_view requester_id) {
+core::Result<nexigen::contracts::TransitionResult>
+LightweightStateMachine::request(std::string_view target, std::string_view requester_id) {
     const auto transition =
         std::find_if(config_.transitions.begin(), config_.transitions.end(),
                      [&](const LsmTransition& candidate) {
                          return candidate.from == current_ && candidate.to == target;
                      });
     if (transition == config_.transitions.end()) {
-        return TransitionResult::InvalidGraph;
+        return nexigen::contracts::TransitionResult::InvalidGraph;
     }
     if (const core::Status actions = run_actions(transition->actions, requester_id); !actions) {
         recover(target, requester_id);
         return std::unexpected(actions.error());
     }
     current_ = std::string(target);
-    return TransitionResult::Success;
+    return nexigen::contracts::TransitionResult::Success;
 }
 
 std::string LightweightStateMachine::to_string() const {

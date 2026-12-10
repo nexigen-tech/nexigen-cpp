@@ -4,7 +4,7 @@
 #include <limits>
 #include <optional>
 
-#include <nexigen/chrono/detail/domain_map.hpp>
+#include <nexigen/chrono/domain_map.hpp>
 #include <nexigen/chrono/domain_coefficient.hpp>
 #include <nexigen/chrono/time_domain.hpp>
 #include <nexigen/recorder/time_base_resolver.hpp>
@@ -83,9 +83,9 @@ snapshot_forward(const std::vector<TimeBasePayload>& entries, const chrono::Time
         if (row == nullptr) {
             continue;
         }
-        return chrono::detail::map_forward(native, value->value,
-                                           static_cast<std::int64_t>(snapshot.monotonic_raw_ns),
-                                           row->scale_fwd_q32);
+        return chrono::map_forward(native, value->value,
+                                   static_cast<std::int64_t>(snapshot.monotonic_raw_ns),
+                                   row->scale_fwd_q32);
     }
     return std::nullopt;
 }

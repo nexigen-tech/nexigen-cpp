@@ -12,11 +12,11 @@
 
 #include <nexigen/app/run_identity.hpp>
 #include <nexigen/core/result.hpp>
-#include <nexigen/exec/app_state.hpp>
+#include <nexigen/contracts/app_state.hpp>
 #include <nexigen/exec/process_state.hpp>
-#include <nexigen/exec/state_result.hpp>
+#include <nexigen/contracts/state_result.hpp>
 #include <nexigen/exec/suite_manifest.hpp>
-#include <nexigen/phm/recovery_reason.hpp>
+#include <nexigen/contracts/recovery_reason.hpp>
 
 namespace nexigen::exec {
 
@@ -32,7 +32,7 @@ using ProcessHandler = std::function<core::Status(std::string_view app, std::str
 /// Returns `RecoveryReason::None` when the suite can take the restart, or the
 /// reason it cannot. The suite supervisor installs it because only it knows the
 /// suite state.
-using RecoveryAdmissionFn = std::function<nexigen::phm::RecoveryReason(std::string_view app)>;
+using RecoveryAdmissionFn = std::function<nexigen::contracts::RecoveryReason(std::string_view app)>;
 
 /// @brief Readiness/transition surface shared by the suite supervisor and the
 ///        COM host.
@@ -53,8 +53,8 @@ public:
     /// @param group Function Group name.
     /// @param state Target state name.
     /// @return Transition result; `InProgress` means retry later.
-    [[nodiscard]] virtual StateResult request_state(std::string_view group,
-                                                    std::string_view state) noexcept = 0;
+    [[nodiscard]] virtual nexigen::contracts::StateResult
+    request_state(std::string_view group, std::string_view state) noexcept = 0;
 
     /// @brief Current state of one Function Group (`Undefined` after failure).
     ///
@@ -130,7 +130,8 @@ public:
     /// @return The reported application state, or `Unknown` for an unknown name.
     /// @note Spec `exec/application-state`, requirement "Report application
     ///       state".
-    [[nodiscard]] virtual AppState app_state(std::string_view app) const noexcept = 0;
+    [[nodiscard]] virtual nexigen::contracts::AppState
+    app_state(std::string_view app) const noexcept = 0;
 
     /// @brief Notify the host that the supervisor launched/restarted a process.
     ///

@@ -14,12 +14,12 @@
 #include <vector>
 
 #include <nexigen/core/result.hpp>
-#include <nexigen/exec/app_state.hpp>
+#include <nexigen/contracts/app_state.hpp>
 #include <nexigen/exec/app_spec.hpp>
 #include <nexigen/exec/process_state.hpp>
 #include <nexigen/exec/suite_manifest.hpp>
 #include <nexigen/exec/suite_state.hpp>
-#include <nexigen/phm/recovery_reason.hpp>
+#include <nexigen/contracts/recovery_reason.hpp>
 
 namespace nexigen::exec::detail {
 
@@ -49,7 +49,7 @@ enum class StartRequestOutcome : std::uint8_t {
 /// @param restarting Whether the app is already restarting.
 /// @param budget_exhausted Whether the restart budget is spent.
 /// @return `None` when the restart may proceed, otherwise the rejection reason.
-[[nodiscard]] nexigen::phm::RecoveryReason
+[[nodiscard]] nexigen::contracts::RecoveryReason
 recovery_admission_reason(SuiteState state, bool app_found, bool restarting,
                           bool budget_exhausted) noexcept;
 
@@ -75,7 +75,7 @@ recovery_admission_reason(SuiteState state, bool app_found, bool restarting,
 /// @param required Required process state.
 /// @param has_control Whether `tracked` is authoritative.
 /// @return `true` when the dependency satisfies the requirement.
-[[nodiscard]] bool dependency_satisfied(ProcessState tracked, AppState fallback,
+[[nodiscard]] bool dependency_satisfied(ProcessState tracked, nexigen::contracts::AppState fallback,
                                         ProcessState required, bool has_control) noexcept;
 
 /// @brief Whether every dependency of one application is ready.
@@ -86,11 +86,11 @@ recovery_admission_reason(SuiteState state, bool app_found, bool restarting,
 /// @param fallback App-state lookup.
 /// @param has_control Whether `tracked` is authoritative.
 /// @return `false` for a missing or unsatisfied dependency.
-[[nodiscard]] bool dependencies_ready(const SuiteManifest& manifest, const AppSpec& app,
-                                      std::string_view state,
-                                      const std::function<ProcessState(std::string_view)>& tracked,
-                                      const std::function<AppState(std::string_view)>& fallback,
-                                      bool has_control);
+[[nodiscard]] bool
+dependencies_ready(const SuiteManifest& manifest, const AppSpec& app, std::string_view state,
+                   const std::function<ProcessState(std::string_view)>& tracked,
+                   const std::function<nexigen::contracts::AppState(std::string_view)>& fallback,
+                   bool has_control);
 
 /// @brief Whether one dependency failed or exited before satisfying the request.
 /// @param manifest Suite manifest.
@@ -98,9 +98,9 @@ recovery_admission_reason(SuiteState state, bool app_found, bool restarting,
 /// @param state Group state whose startup configuration supplies dependencies.
 /// @param state_of App-state lookup.
 /// @return `true` when a dependency is Failed, or Exited while Running was required.
-[[nodiscard]] bool dependency_failed(const SuiteManifest& manifest, const AppSpec& app,
-                                     std::string_view state,
-                                     const std::function<AppState(std::string_view)>& state_of);
+[[nodiscard]] bool
+dependency_failed(const SuiteManifest& manifest, const AppSpec& app, std::string_view state,
+                  const std::function<nexigen::contracts::AppState(std::string_view)>& state_of);
 
 /// @brief Longest configured startup timeout across one application's dependencies.
 /// @param manifest Suite manifest.
@@ -116,9 +116,9 @@ max_dependency_startup_ns(const SuiteManifest& manifest, const AppSpec& app, std
 /// @param manifest Suite manifest.
 /// @param state_of App-state lookup.
 /// @return `true` when no daemon is declared or the declared one is Running.
-[[nodiscard]] bool
-time_base_daemon_running(const SuiteManifest& manifest,
-                         const std::function<AppState(std::string_view)>& state_of);
+[[nodiscard]] bool time_base_daemon_running(
+    const SuiteManifest& manifest,
+    const std::function<nexigen::contracts::AppState(std::string_view)>& state_of);
 
 /// @brief Dependency-ordered termination list for one application.
 /// @param manifest Suite manifest.

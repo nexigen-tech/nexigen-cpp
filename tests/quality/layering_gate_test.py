@@ -1,0 +1,185 @@
+#!/usr/bin/env python3
+"""Scenario tests for cmake/check_layering.py (spec quality/module-layering)."""
+
+from __future__ import annotations
+
+import contextlib
+import importlib.util
+import io
+import tempfile
+import unittest
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+SPEC = importlib.util.spec_from_file_location(
+    "check_layering", REPO_ROOT / "cmake" / "check_layering.py")
+layering = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(layering)
+
+TABLE = "# module\trank\tnote\ncore\t0\tvocabulary\nlow\t1\tlower\nmid\t1\tsibling\nhigh\t2\tupper\nmetrics\t2\ttelemetry\n"
+TODAY = "2026-12-10"
+BASELINE_HEADER = layering.BASELINE_HEADER + "\n"
+
+
+class GateTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        for module in ("core", "low", "mid", "high", "metrics"):
+            (self.root / "include" / "nexigen" / module).mkdir(parents=True)
+        (self.root / "src").mkdir()
+        (self.root / "tools").mkdir()
+        (self.root / "cmake").mkdir()
+        (self.root / "cmake" / "layering.tsv").write_text(TABLE, encoding="utf-8")
+        self.baseline = []
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def write(self, rel: str, text: str) -> None:
+        path = self.root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+    def run_gate(self) -> tuple[int, str]:
+        baseline_path = self.root / "cmake" / "layering-baseline.tsv"
+        baseline_path.write_text(BASELINE_HEADER + "".join(self.baseline),
+                                 encoding="utf-8")
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            code = layering.run(self.root, self.root / "cmake" / "layering.tsv",
+                                baseline_path, layering._dt.date.fromisoformat(TODAY))
+        return code, output.getvalue()
+
+    def assert_fails(self, needle: str) -> None:
+        code, output = self.run_gate()
+        self.assertEqual(code, 1, output)
+        self.assertIn(needle, output)
+
+    def assert_passes(self) -> None:
+        code, output = self.run_gate()
+        self.assertEqual(code, 0, output)
+
+    def test_upward_include_fails(self) -> None:
+        self.write("include/nexigen/low/a.hpp",
+                   "#pragma once\n#include <nexigen/high/b.hpp>\n")
+        self.assert_fails("include/nexigen/low/a.hpp:2: low -> high (nexigen/high/b.hpp)")
+
+    def test_same_rank_include_fails(self) -> None:
+        self.write("include/nexigen/low/a.hpp",
+                   "#pragma once\n#include <nexigen/mid/b.hpp>\n")
+        self.assert_fails("low -> mid")
+
+    def test_downward_include_passes(self) -> None:
+        self.write("include/nexigen/high/a.hpp",
+                   "#pragma once\n#include <nexigen/low/b.hpp>\n")
+        self.assert_passes()
+
+    def test_unranked_module_is_rejected(self) -> None:
+        (self.root / "include" / "nexigen" / "mystery").mkdir()
+        self.assert_fails("unranked module")
+
+    def test_foreign_detail_include_fails(self) -> None:
+        self.write("include/nexigen/high/a.hpp",
+                   "#pragma once\n#include <nexigen/low/detail/b.hpp>\n")
+        self.assert_fails("high -> low (nexigen/low/detail/b.hpp)")
+
+    def test_daemon_may_include_its_own_module_detail(self) -> None:
+        self.write("tools/nexigen-metricsd/main.cpp",
+                   "#include <nexigen/metrics/detail/x.hpp>\n")
+        self.assert_passes()
+
+    def test_daemon_foreign_detail_include_fails(self) -> None:
+        self.write("tools/nexigen-metricsd/main.cpp",
+                   "#include <nexigen/low/detail/x.hpp>\n")
+        self.assert_fails("nexigen-metricsd -> low (nexigen/low/detail/x.hpp)")
+
+    def test_core_detail_include_needs_a_count_row(self) -> None:
+        self.write("include/nexigen/low/a.hpp",
+                   "#pragma once\n#include <nexigen/core/detail/json_field.hpp>\n")
+        self.assert_fails("core/detail include(s) with no core-detail-count baseline row")
+        self.baseline = ["low\t1\tcore-detail-count\tnexigen/core/detail\t2027-03-31"
+                         "\tmoved with the payload\n"]
+        self.assert_passes()
+
+    def test_core_detail_count_may_not_grow(self) -> None:
+        self.write("include/nexigen/low/a.hpp",
+                   "#pragma once\n#include <nexigen/core/detail/json_field.hpp>\n")
+        self.baseline = ["low\t0\tcore-detail-count\tnexigen/core/detail\t2027-03-31"
+                         "\tmoved with the payload\n"]
+        self.assert_fails("core/detail includes grew from 0 to 1")
+
+    def test_shim_forwards_without_failing(self) -> None:
+        self.write("include/nexigen/low/new.hpp", "#pragma once\nstruct New {};\n")
+        self.write("include/nexigen/high/old.hpp",
+                   "// nexigen-shim: forwards to nexigen/low/new.hpp\n"
+                   "#pragma once\n#include <nexigen/low/new.hpp>\n"
+                   "namespace nexigen::high { using low::New; }\n")
+        self.assert_passes()
+
+    def test_shim_internal_use_fails(self) -> None:
+        self.write("include/nexigen/low/new.hpp", "#pragma once\nstruct New {};\n")
+        self.write("include/nexigen/high/old.hpp",
+                   "// nexigen-shim: forwards to nexigen/low/new.hpp\n"
+                   "#pragma once\n#include <nexigen/low/new.hpp>\n"
+                   "namespace nexigen::high { using low::New; }\n")
+        self.write("include/nexigen/low/use.hpp",
+                   "#pragma once\n#include <nexigen/high/old.hpp>\n")
+        self.baseline = ["include/nexigen/low/use.hpp\t2\trank\tnexigen/high/old.hpp"
+                         "\t2027-03-31\ttemporarily accepted\n"]
+        self.assert_fails("low -> shim (nexigen/high/old.hpp)")
+
+    def test_shim_compat_test_may_include_a_shim(self) -> None:
+        self.write("include/nexigen/low/new.hpp", "#pragma once\nstruct New {};\n")
+        self.write("include/nexigen/high/old.hpp",
+                   "// nexigen-shim: forwards to nexigen/low/new.hpp\n"
+                   "#pragma once\n#include <nexigen/low/new.hpp>\n"
+                   "namespace nexigen::high { using low::New; }\n")
+        self.write("tests/contracts/shim_compat_test.cpp",
+                   "#include <nexigen/high/old.hpp>\n")
+        self.assert_passes()
+
+    def test_shim_with_extra_content_fails(self) -> None:
+        self.write("include/nexigen/low/new.hpp", "#pragma once\nstruct New {};\n")
+        self.write("include/nexigen/high/old.hpp",
+                   "// nexigen-shim: forwards to nexigen/low/new.hpp\n"
+                   "#pragma once\n#include <nexigen/low/new.hpp>\n"
+                   "struct Extra {};\n")
+        self.assert_fails("marked shim contains content of its own")
+
+    def test_new_violation_is_not_covered_by_the_baseline(self) -> None:
+        self.write("include/nexigen/low/a.hpp",
+                   "#pragma once\n#include <nexigen/high/b.hpp>\n")
+        self.assert_fails("not in the baseline")
+
+    def test_baselined_violation_passes(self) -> None:
+        self.write("include/nexigen/low/a.hpp",
+                   "#pragma once\n#include <nexigen/high/b.hpp>\n")
+        self.baseline = ["include/nexigen/low/a.hpp\t2\trank\tnexigen/high/b.hpp"
+                         "\t2027-03-31\taccepted at the gate introduction\n"]
+        self.assert_passes()
+
+    def test_line_drift_does_not_invalidate_the_row(self) -> None:
+        self.write("include/nexigen/low/a.hpp",
+                   "#pragma once\n\n\n#include <nexigen/high/b.hpp>\n")
+        self.baseline = ["include/nexigen/low/a.hpp\t2\trank\tnexigen/high/b.hpp"
+                         "\t2027-03-31\taccepted at the gate introduction\n"]
+        code, output = self.run_gate()
+        self.assertEqual(code, 0, output)
+        self.assertIn("moved to line 4", output)
+
+    def test_fixed_violation_leaves_a_stale_row(self) -> None:
+        self.baseline = ["include/nexigen/low/a.hpp\t2\trank\tnexigen/high/b.hpp"
+                         "\t2027-03-31\taccepted at the gate introduction\n"]
+        self.assert_fails("stale row")
+
+    def test_expired_row_fails(self) -> None:
+        self.write("include/nexigen/low/a.hpp",
+                   "#pragma once\n#include <nexigen/high/b.hpp>\n")
+        self.baseline = ["include/nexigen/low/a.hpp\t2\trank\tnexigen/high/b.hpp"
+                         "\t2020-01-01\texpired\n"]
+        self.assert_fails("row expired on 2020-01-01")
+
+
+if __name__ == "__main__":
+    unittest.main()

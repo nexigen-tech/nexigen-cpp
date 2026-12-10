@@ -30,7 +30,7 @@ core::Status ChildProcess::launch(const app::RunIdentity& identity,
     const core::Status started =
         execution_manager.start(identity, spec.app, command, spec.idle_timeout_s, options);
     if (!started) {
-        state = AppState::Failed;
+        state = nexigen::contracts::AppState::Failed;
         child_pid = 0;
         supervisor_pid = 0;
         launch_failed = true;
@@ -43,7 +43,7 @@ core::Status ChildProcess::launch(const app::RunIdentity& identity,
         child_pid = resource.pid;
         supervisor_pid = resource.ppid;
     }
-    state = AppState::Running;
+    state = nexigen::contracts::AppState::Running;
     exit_consumed = false;
     launch_failed = false;
     next_restart_ns = 0;
@@ -51,7 +51,8 @@ core::Status ChildProcess::launch(const app::RunIdentity& identity,
 }
 
 core::Status ChildProcess::stop(std::uint64_t grace_s) noexcept {
-    if (state != AppState::Running && state != AppState::Restarting && child_pid <= 0 &&
+    if (state != nexigen::contracts::AppState::Running &&
+        state != nexigen::contracts::AppState::Restarting && child_pid <= 0 &&
         supervisor_pid <= 0) {
         return {};
     }
@@ -60,14 +61,15 @@ core::Status ChildProcess::stop(std::uint64_t grace_s) noexcept {
 }
 
 bool ChildProcess::is_running() const noexcept {
-    return state == AppState::Running || state == AppState::Restarting;
+    return state == nexigen::contracts::AppState::Running ||
+           state == nexigen::contracts::AppState::Restarting;
 }
 
 std::string ChildProcess::to_string() const {
     return std::format("ChildProcess(app={}, instance={}, pid={}, supervisor_pid={}, state={}, "
                        "attempt={}, restarts_used={})",
                        spec.app, spec.instance, child_pid, supervisor_pid,
-                       nexigen::exec::to_string(state), attempt, restarts_used);
+                       nexigen::contracts::to_string(state), attempt, restarts_used);
 }
 
 void to_json(nlohmann::json& j, const ChildProcess& child) {

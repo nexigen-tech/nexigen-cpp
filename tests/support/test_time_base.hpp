@@ -15,8 +15,7 @@
 
 #include <unistd.h>
 
-#include <nexigen/chrono/detail/time_base_segment.hpp>
-#include <nexigen/chrono/detail/time_base_seqlock.hpp>
+#include <nexigen/chrono/time_base_access.hpp>
 #include <nexigen/chrono/time_base_clock.hpp>
 #include <nexigen/chrono/time_base_host_domain.hpp>
 #include <nexigen/chrono/timestamp.hpp>
@@ -31,7 +30,7 @@ namespace nexigen::tests {
 ///
 /// @param suffix Distinguishes the segment from other binaries of the run.
 inline void install_test_time_base(std::string_view suffix = "module") {
-    static std::optional<nexigen::chrono::detail::TimeBaseSegment> segment;
+    static std::optional<nexigen::chrono::time_base_access::TimeBaseSegment> segment;
     static std::string name;
     struct DetachAtExit {
         ~DetachAtExit() { nexigen::chrono::TimeBaseClock::detach(); }
@@ -46,7 +45,7 @@ inline void install_test_time_base(std::string_view suffix = "module") {
     }
     name = "/nexigen-test-tb-" + std::to_string(static_cast<long>(::getpid())) + "-" +
            std::string(suffix);
-    auto created = nexigen::chrono::detail::TimeBaseSegment::create(name, 0x7465U);
+    auto created = nexigen::chrono::time_base_access::TimeBaseSegment::create(name, 0x7465U);
     if (!created) {
         return;
     }
@@ -95,7 +94,7 @@ inline void install_test_time_base(std::string_view suffix = "module") {
     // See the rows[0] note: the canonical window starts at the epoch.
     block.rows[1].valid_from_canonical = 0;
     block.rows[1].valid_to_canonical = mono + 604'800'000'000'000ULL;
-    nexigen::chrono::detail::TimeBaseWriter{*segment->block()}.publish(
+    nexigen::chrono::time_base_access::TimeBaseWriter{*segment->block()}.publish(
         block, mono + 604'800'000'000'000ULL);
     static_cast<void>(nexigen::chrono::TimeBaseClock::attach(name));
 }
@@ -110,9 +109,10 @@ inline void install_test_time_base(std::string_view suffix = "module") {
 /// @param utc_offset Signed canonical-to-UTC offset published in the block.
 /// @param calibrated When `false`, no Realtime row is published.
 /// @return The published segment, or `std::nullopt` when creation fails.
-[[nodiscard]] inline std::optional<nexigen::chrono::detail::TimeBaseSegment>
+[[nodiscard]] inline std::optional<nexigen::chrono::time_base_access::TimeBaseSegment>
 create_test_time_base(std::string_view name, std::int64_t utc_offset = 0, bool calibrated = true) {
-    auto created = nexigen::chrono::detail::TimeBaseSegment::create(std::string(name), 0x7465U);
+    auto created =
+        nexigen::chrono::time_base_access::TimeBaseSegment::create(std::string(name), 0x7465U);
     if (!created) {
         return std::nullopt;
     }
@@ -157,9 +157,9 @@ create_test_time_base(std::string_view name, std::int64_t utc_offset = 0, bool c
         block.rows[1].valid_from_canonical = 0;
         block.rows[1].valid_to_canonical = mono + 604'800'000'000'000ULL;
     }
-    nexigen::chrono::detail::TimeBaseWriter{*created->block()}.publish(
+    nexigen::chrono::time_base_access::TimeBaseWriter{*created->block()}.publish(
         block, mono + 604'800'000'000'000ULL);
-    return std::optional<nexigen::chrono::detail::TimeBaseSegment>{std::move(*created)};
+    return std::optional<nexigen::chrono::time_base_access::TimeBaseSegment>{std::move(*created)};
 }
 
 /// @brief Publish a custom Ready block and bind it to `TimeBaseClock`.

@@ -50,7 +50,7 @@ void test_model_serialization() {
     suite.state = exec::SuiteState::Running;
     hub::HubApp app{};
     app.app = "alpha";
-    app.state = exec::AppState::Running;
+    app.state = nexigen::contracts::AppState::Running;
     hub::HubInstance instance{};
     instance.instance = "1";
     hub::HubAttempt attempt{};

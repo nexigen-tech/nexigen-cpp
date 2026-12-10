@@ -29,13 +29,13 @@
 #include <nexigen/com/server.hpp>
 #include <nexigen/com/service_name.hpp>
 #include <nexigen/core/result.hpp>
-#include <nexigen/exec/application_state.hpp>
+#include <nexigen/contracts/application_state.hpp>
 #include <nexigen/exec/control_host.hpp>
 #include <nexigen/exec/execution_manager.hpp>
 #include <nexigen/exec/execution_state_tracker.hpp>
 #include <nexigen/exec/function_group_registry.hpp>
-#include <nexigen/exec/state_ack.hpp>
-#include <nexigen/exec/state_command.hpp>
+#include <nexigen/contracts/state_ack.hpp>
+#include <nexigen/contracts/state_command.hpp>
 
 namespace nexigen::exec {
 
@@ -110,8 +110,8 @@ public:
     /// @param group Function Group name.
     /// @param target Target state name.
     /// @return Transition result.
-    [[nodiscard]] StateResult request_state(std::string_view group,
-                                            std::string_view target) noexcept;
+    [[nodiscard]] nexigen::contracts::StateResult request_state(std::string_view group,
+                                                                std::string_view target) noexcept;
 
     /// @brief Execute one received `SetState` command.
     ///
@@ -121,7 +121,8 @@ public:
     ///
     /// @param command Command to execute.
     /// @return Transition result.
-    [[nodiscard]] StateResult execute(const StateCommand& command) noexcept;
+    [[nodiscard]] nexigen::contracts::StateResult
+    execute(const nexigen::contracts::StateCommand& command) noexcept;
 
     /// @brief Current state of one Function Group.
     ///
@@ -207,8 +208,10 @@ private:
     /// @param identity Run identity for instance directory derivation.
     /// @param tracker Optional readiness/completion tracker.
     /// @param state_channels Per-application readiness listeners.
-    StateClient(com::ServiceName name, com::Server<StateCommand, StateAck> server,
-                com::Server<StateCommand, StateAck> emergency_server,
+    StateClient(com::ServiceName name,
+                com::Server<nexigen::contracts::StateCommand, nexigen::contracts::StateAck> server,
+                com::Server<nexigen::contracts::StateCommand, nexigen::contracts::StateAck>
+                    emergency_server,
                 FunctionGroupRegistry* registry, ExecutionManager* manager,
                 app::RunIdentity identity, ExecutionStateTracker* tracker,
                 std::vector<StateChannel> state_channels) noexcept;
@@ -219,7 +222,8 @@ private:
     /// @return `true` when a command was received and acknowledged, `false`
     ///         when none was pending, or a com error.
     [[nodiscard]] com::Result<bool>
-    serve_from(com::Server<StateCommand, StateAck>& server) noexcept;
+    serve_from(com::Server<nexigen::contracts::StateCommand, nexigen::contracts::StateAck>&
+                   server) noexcept;
 
     /// @brief Execute one `SetState` command through the transition engine.
     ///
@@ -234,8 +238,8 @@ private:
     /// @note Spec `exec/state-client`, requirement "Function Group execution".
     /// @note Spec `exec/state-client-access-control`, requirement
     ///       "Function-Group-port authorization".
-    [[nodiscard]] StateResult execute_impl(const StateCommand& command,
-                                           bool enforce_access) noexcept;
+    [[nodiscard]] nexigen::contracts::StateResult
+    execute_impl(const nexigen::contracts::StateCommand& command, bool enforce_access) noexcept;
 
     /// @brief Start or replace one group transition.
     ///
@@ -243,8 +247,8 @@ private:
     /// @param target Requested state.
     /// @param request_id Requester id; 0 = no cancellation semantics.
     /// @return Transition result for the new request.
-    [[nodiscard]] StateResult begin_transition(std::size_t index, std::string_view target,
-                                               std::uint64_t request_id) noexcept;
+    [[nodiscard]] nexigen::contracts::StateResult
+    begin_transition(std::size_t index, std::string_view target, std::uint64_t request_id) noexcept;
 
     /// @brief Execute a transition once the request-id checks passed.
     ///
@@ -253,19 +257,19 @@ private:
     /// @param request_id Requester id.
     /// @param current Effective source state.
     /// @return Transition result.
-    [[nodiscard]] StateResult start_transition(std::size_t index, std::string_view target,
-                                               std::uint64_t request_id,
-                                               std::string_view current) noexcept;
+    [[nodiscard]] nexigen::contracts::StateResult
+    start_transition(std::size_t index, std::string_view target, std::uint64_t request_id,
+                     std::string_view current) noexcept;
 
     /// @brief Advance an in-flight transition.
     ///
     /// @param index Group index.
     /// @return `InProgress`, `Success`, or a terminal failure.
-    [[nodiscard]] StateResult advance_transition(std::size_t index) noexcept;
+    [[nodiscard]] nexigen::contracts::StateResult advance_transition(std::size_t index) noexcept;
 
     /// @brief Commit a satisfied transition.
-    [[nodiscard]] StateResult complete_transition(std::size_t index,
-                                                  GroupTransition& transition) noexcept;
+    [[nodiscard]] nexigen::contracts::StateResult
+    complete_transition(std::size_t index, GroupTransition& transition) noexcept;
     /// @brief Detect and record a failed target application.
     [[nodiscard]] bool transition_failed(std::size_t index, GroupTransition& transition) noexcept;
     /// @brief Effective restart budget across the transition's target apps.
@@ -279,15 +283,16 @@ private:
     /// @param current Current/in-flight state.
     /// @param target Requested state.
     /// @return `Success` or `OperationFailed`.
-    [[nodiscard]] StateResult stop_unneeded(std::size_t index, std::string_view current,
-                                            std::string_view target) noexcept;
+    [[nodiscard]] nexigen::contracts::StateResult
+    stop_unneeded(std::size_t index, std::string_view current, std::string_view target) noexcept;
 
     /// @brief Stop one application using the current state's termination timeout.
     ///
     /// @param index Group index.
     /// @param app_name Application name.
     /// @return `Success` or `OperationFailed`.
-    [[nodiscard]] StateResult stop_app(std::size_t index, std::string_view app_name) noexcept;
+    [[nodiscard]] nexigen::contracts::StateResult stop_app(std::size_t index,
+                                                           std::string_view app_name) noexcept;
 
     /// @brief Start one application in one state.
     ///
@@ -295,8 +300,8 @@ private:
     /// @param app_name Application name.
     /// @param state Target state.
     /// @return `Success` or `OperationFailed`.
-    [[nodiscard]] StateResult start_app(std::size_t index, std::string_view app_name,
-                                        std::string_view state) noexcept;
+    [[nodiscard]] nexigen::contracts::StateResult
+    start_app(std::size_t index, std::string_view app_name, std::string_view state) noexcept;
 
     /// @brief Start target applications whose dependencies are satisfied.
     ///
@@ -307,7 +312,7 @@ private:
     ///
     /// @param index Group index.
     /// @return `Success` when every stop succeeded; `OperationFailed` otherwise.
-    [[nodiscard]] StateResult stop_group(std::size_t index) noexcept;
+    [[nodiscard]] nexigen::contracts::StateResult stop_group(std::size_t index) noexcept;
 
     /// @brief Whether a bound application must not be started again.
     ///
@@ -333,14 +338,16 @@ private:
     /// @return `<run_dir>/<app_name>/<instance_id>` from the stored identity.
     [[nodiscard]] std::string instance_dir_for(std::string_view app_name) const;
 
-    com::ServiceName service_name_;                        ///< Ordinary service name.
-    com::Server<StateCommand, StateAck> server_;           ///< Ordinary command server.
-    com::Server<StateCommand, StateAck> emergency_server_; ///< Emergency SafeState server.
-    FunctionGroupRegistry* registry_{nullptr};             ///< Borrowed group registry.
-    ExecutionManager* manager_{nullptr};                   ///< Borrowed execution manager.
-    app::RunIdentity identity_;                            ///< Run identity for instance paths.
-    ExecutionStateTracker* tracker_{nullptr};              ///< Optional readiness tracker.
-    std::vector<StateChannel> state_channels_{};           ///< Per-application readiness channels.
+    com::ServiceName service_name_; ///< Ordinary service name.
+    com::Server<nexigen::contracts::StateCommand, nexigen::contracts::StateAck>
+        server_; ///< Ordinary command server.
+    com::Server<nexigen::contracts::StateCommand, nexigen::contracts::StateAck>
+        emergency_server_;                          ///< Emergency SafeState server.
+    FunctionGroupRegistry* registry_{nullptr};      ///< Borrowed group registry.
+    ExecutionManager* manager_{nullptr};            ///< Borrowed execution manager.
+    app::RunIdentity identity_;                     ///< Run identity for instance paths.
+    ExecutionStateTracker* tracker_{nullptr};       ///< Optional readiness tracker.
+    std::vector<StateChannel> state_channels_{};    ///< Per-application readiness channels.
     std::vector<std::string> pending_exits_{};      ///< Started processes awaiting `exit.json`.
     std::vector<GroupTransition> transitions_{};    ///< One transition state per group.
     std::vector<std::uint64_t> last_request_ids_{}; ///< Last accepted id per group.

@@ -111,21 +111,27 @@ void test_dependency_predicates() {
     gamma.startup_configs.front().dependencies.front().state = exec::ProcessState::Running;
     manifest.apps.push_back(std::move(gamma));
 
-    NX_CHECK(exec::detail::dependency_satisfied(
-        exec::ProcessState::Running, exec::AppState::Unknown, exec::ProcessState::Running, true));
+    NX_CHECK(exec::detail::dependency_satisfied(exec::ProcessState::Running,
+                                                nexigen::contracts::AppState::Unknown,
+                                                exec::ProcessState::Running, true));
     NX_CHECK(!exec::detail::dependency_satisfied(exec::ProcessState::Terminated,
-                                                 exec::AppState::Running,
+                                                 nexigen::contracts::AppState::Running,
                                                  exec::ProcessState::Running, true));
-    NX_CHECK(exec::detail::dependency_satisfied(exec::ProcessState::Idle, exec::AppState::Running,
+    NX_CHECK(exec::detail::dependency_satisfied(exec::ProcessState::Idle,
+                                                nexigen::contracts::AppState::Running,
                                                 exec::ProcessState::Running, false));
-    NX_CHECK(exec::detail::dependency_satisfied(exec::ProcessState::Idle, exec::AppState::Exited,
+    NX_CHECK(exec::detail::dependency_satisfied(exec::ProcessState::Idle,
+                                                nexigen::contracts::AppState::Exited,
                                                 exec::ProcessState::Terminated, false));
-    NX_CHECK(!exec::detail::dependency_satisfied(exec::ProcessState::Idle, exec::AppState::Running,
+    NX_CHECK(!exec::detail::dependency_satisfied(exec::ProcessState::Idle,
+                                                 nexigen::contracts::AppState::Running,
                                                  exec::ProcessState::Terminated, false));
 
     const auto running_tracked = [](std::string_view) { return exec::ProcessState::Running; };
     const auto terminated_tracked = [](std::string_view) { return exec::ProcessState::Terminated; };
-    const auto ready_fallback = [](std::string_view) { return exec::AppState::Running; };
+    const auto ready_fallback = [](std::string_view) {
+        return nexigen::contracts::AppState::Running;
+    };
     NX_CHECK(exec::detail::dependencies_ready(manifest, manifest.apps[1], "Running",
                                               terminated_tracked, ready_fallback, true));
     NX_CHECK(!exec::detail::dependencies_ready(manifest, manifest.apps[1], "Running",
@@ -133,9 +139,9 @@ void test_dependency_predicates() {
     NX_CHECK(exec::detail::dependencies_ready(manifest, manifest.apps[1], "Nope", running_tracked,
                                               ready_fallback, true));
 
-    const auto failed = [](std::string_view) { return exec::AppState::Failed; };
-    const auto exited = [](std::string_view) { return exec::AppState::Exited; };
-    const auto running = [](std::string_view) { return exec::AppState::Running; };
+    const auto failed = [](std::string_view) { return nexigen::contracts::AppState::Failed; };
+    const auto exited = [](std::string_view) { return nexigen::contracts::AppState::Exited; };
+    const auto running = [](std::string_view) { return nexigen::contracts::AppState::Running; };
     NX_CHECK(exec::detail::dependency_failed(manifest, manifest.apps[1], "Running", failed));
     NX_CHECK(exec::detail::dependency_failed(manifest, manifest.apps[2], "Running", exited));
     NX_CHECK(!exec::detail::dependency_failed(manifest, manifest.apps[0], "Running", failed));
@@ -169,17 +175,22 @@ void test_request_decisions() {
              StartRequestOutcome::NothingToLaunch);
     NX_CHECK(exec::detail::start_request_outcome(false, false) == StartRequestOutcome::UnknownApp);
 
-    using nexigen::phm::RecoveryReason;
-    NX_CHECK(exec::detail::recovery_admission_reason(exec::SuiteState::Running, true, false,
-                                                     false) == RecoveryReason::None);
-    NX_CHECK(exec::detail::recovery_admission_reason(exec::SuiteState::Failed, true, false,
-                                                     false) == RecoveryReason::NotOperational);
-    NX_CHECK(exec::detail::recovery_admission_reason(exec::SuiteState::Running, false, false,
-                                                     false) == RecoveryReason::UnknownProcess);
-    NX_CHECK(exec::detail::recovery_admission_reason(exec::SuiteState::Running, true, true,
-                                                     false) == RecoveryReason::AlreadyRestarting);
-    NX_CHECK(exec::detail::recovery_admission_reason(exec::SuiteState::Running, true, false,
-                                                     true) == RecoveryReason::AlreadyRestarting);
+    using nexigen::contracts::RecoveryReason;
+    NX_CHECK(
+        exec::detail::recovery_admission_reason(exec::SuiteState::Running, true, false, false) ==
+        nexigen::contracts::RecoveryReason::None);
+    NX_CHECK(
+        exec::detail::recovery_admission_reason(exec::SuiteState::Failed, true, false, false) ==
+        nexigen::contracts::RecoveryReason::NotOperational);
+    NX_CHECK(
+        exec::detail::recovery_admission_reason(exec::SuiteState::Running, false, false, false) ==
+        nexigen::contracts::RecoveryReason::UnknownProcess);
+    NX_CHECK(
+        exec::detail::recovery_admission_reason(exec::SuiteState::Running, true, true, false) ==
+        nexigen::contracts::RecoveryReason::AlreadyRestarting);
+    NX_CHECK(
+        exec::detail::recovery_admission_reason(exec::SuiteState::Running, true, false, true) ==
+        nexigen::contracts::RecoveryReason::AlreadyRestarting);
 
     NX_CHECK(
         exec::detail::restart_precheck(exec::SuiteState::Running, true, false, false).has_value());

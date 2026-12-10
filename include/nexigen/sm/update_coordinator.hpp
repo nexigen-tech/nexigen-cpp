@@ -14,8 +14,8 @@
 #include <nexigen/com/client.hpp>
 #include <nexigen/com/server.hpp>
 #include <nexigen/core/result.hpp>
-#include <nexigen/exec/state_ack.hpp>
-#include <nexigen/exec/state_command.hpp>
+#include <nexigen/contracts/state_ack.hpp>
+#include <nexigen/contracts/state_command.hpp>
 #include <nexigen/sm/state_manager.hpp>
 #include <nexigen/sm/ucm.hpp>
 
@@ -31,9 +31,10 @@ public:
     /// @param manager SM arbiter; borrowed, must outlive the coordinator.
     /// @param em_client EM `StateCommand` client; borrowed.
     /// @param requester_id Requester identity sent to the EM.
-    UpdateCoordinator(StateManager& manager,
-                      com::Client<exec::StateCommand, exec::StateAck>& em_client,
-                      std::string requester_id) noexcept;
+    UpdateCoordinator(
+        StateManager& manager,
+        com::Client<nexigen::contracts::StateCommand, nexigen::contracts::StateAck>& em_client,
+        std::string requester_id) noexcept;
 
     /// @brief Handle one UCM request.
     ///
@@ -75,12 +76,13 @@ private:
     void handle_finish(const UpdateRequest& request, UpdateResponse& response) noexcept;
 
     /// @brief Send one EM state request and wait for a terminal result.
-    [[nodiscard]] com::Result<exec::StateResult>
+    [[nodiscard]] com::Result<nexigen::contracts::StateResult>
     request_em(std::string_view group, std::string_view target,
                std::chrono::milliseconds timeout) noexcept;
 
     StateManager* manager_{nullptr};
-    com::Client<exec::StateCommand, exec::StateAck>* em_client_{nullptr};
+    com::Client<nexigen::contracts::StateCommand, nexigen::contracts::StateAck>* em_client_{
+        nullptr};
     std::string requester_id_{};
     std::uint64_t next_request_id_{1};
     bool active_{false};
@@ -98,10 +100,9 @@ private:
 /// @param requester_id Requester identity.
 /// @return `RejectedByUpdate` when the group is locked, otherwise the normal
 ///         arbitration result.
-[[nodiscard]] TransitionResult request_with_update_lock(StateManager& manager,
-                                                        const UpdateCoordinator* update,
-                                                        std::size_t index, std::string_view target,
-                                                        std::string_view requester_id) noexcept;
+[[nodiscard]] nexigen::contracts::TransitionResult
+request_with_update_lock(StateManager& manager, const UpdateCoordinator* update, std::size_t index,
+                         std::string_view target, std::string_view requester_id) noexcept;
 
 } // namespace nexigen::sm
 

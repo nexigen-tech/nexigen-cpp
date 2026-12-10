@@ -21,7 +21,7 @@
 #include <nexigen/logging/console_logger.hpp>
 #include <nexigen/metrics/console_metric_sink.hpp>
 #include <nexigen/phm/health_state.hpp>
-#include <nexigen/sm/group_state_payload.hpp>
+#include <nexigen/contracts/group_state_payload.hpp>
 #include <nexigen/tracing/console_trace_sink.hpp>
 
 namespace {
@@ -33,7 +33,6 @@ namespace chrono = nexigen::chrono;
 namespace logging = nexigen::logging;
 namespace metrics = nexigen::metrics;
 namespace phm = nexigen::phm;
-namespace sm = nexigen::sm;
 namespace tracing = nexigen::tracing;
 
 struct SimplePolicy {
@@ -69,8 +68,8 @@ int fail(std::string_view message) {
     return 1;
 }
 
-sm::GroupStatePayload group_payload(std::string_view state) {
-    sm::GroupStatePayload payload{};
+nexigen::contracts::GroupStatePayload group_payload(std::string_view state) {
+    nexigen::contracts::GroupStatePayload payload{};
     std::snprintf(payload.state, sizeof payload.state, "%.*s", static_cast<int>(state.size()),
                   state.data());
     return payload;
@@ -81,7 +80,8 @@ sm::GroupStatePayload group_payload(std::string_view state) {
 /// A real deployment runs `nexigen-sm`, which publishes every Function Group
 /// state; the example owns the writer so it can run standalone and drive a
 /// SafeState transition.
-std::optional<com::Field<sm::GroupStatePayload>> make_group_state_field(std::string_view group) {
+std::optional<com::Field<nexigen::contracts::GroupStatePayload>>
+make_group_state_field(std::string_view group) {
     auto node = com::Node::create();
     if (!node) {
         return std::nullopt;
@@ -91,11 +91,12 @@ std::optional<com::Field<sm::GroupStatePayload>> make_group_state_field(std::str
     if (!name) {
         return std::nullopt;
     }
-    auto field = com::Field<sm::GroupStatePayload>::create(*node, *name, group_payload("Off"));
+    auto field = com::Field<nexigen::contracts::GroupStatePayload>::create(*node, *name,
+                                                                           group_payload("Off"));
     if (!field) {
         return std::nullopt;
     }
-    return std::optional<com::Field<sm::GroupStatePayload>>{std::move(*field)};
+    return std::optional<com::Field<nexigen::contracts::GroupStatePayload>>{std::move(*field)};
 }
 
 } // namespace

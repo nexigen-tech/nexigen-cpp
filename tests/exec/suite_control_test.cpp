@@ -22,25 +22,25 @@
 #include <nexigen/com/service_name.hpp>
 #include <nexigen/com/subscriber.hpp>
 #include <nexigen/core/result.hpp>
-#include <nexigen/exec/application_state.hpp>
+#include <nexigen/contracts/application_state.hpp>
 #include <nexigen/exec/control_host.hpp>
 #include <nexigen/exec/execution_dependency.hpp>
 #include <nexigen/exec/execution_manager.hpp>
 #include <nexigen/exec/instance_file_io.hpp>
-#include <nexigen/exec/root_state_query.hpp>
+#include <nexigen/contracts/root_state_query.hpp>
 #include <nexigen/exec/process_lifecycle.hpp>
 #include <nexigen/exec/process_state.hpp>
 #include <nexigen/exec/process_type.hpp>
 #include <nexigen/exec/recovery_handler.hpp>
-#include <nexigen/exec/state_ack.hpp>
-#include <nexigen/exec/state_command.hpp>
-#include <nexigen/exec/state_result.hpp>
+#include <nexigen/contracts/state_ack.hpp>
+#include <nexigen/contracts/state_command.hpp>
+#include <nexigen/contracts/state_result.hpp>
 #include <nexigen/exec/suite_control.hpp>
 #include <nexigen/exec/suite_manifest.hpp>
 #include <nexigen/exec/suite_state.hpp>
 #include <nexigen/exec/suite_status.hpp>
-#include <nexigen/phm/recovery_request.hpp>
-#include <nexigen/phm/recovery_response.hpp>
+#include <nexigen/contracts/recovery_request.hpp>
+#include <nexigen/contracts/recovery_response.hpp>
 
 namespace app = nexigen::app;
 namespace com = nexigen::com;
@@ -146,10 +146,12 @@ void test_control_host() {
     }
 
     // Unknown group is rejected.
-    NX_CHECK(host->request_state("missing", "Run") == exec::StateResult::InvalidArgument);
+    NX_CHECK(host->request_state("missing", "Run") ==
+             nexigen::contracts::StateResult::InvalidArgument);
 
     // The reporting service starts; the dependent client waits for readiness.
-    NX_CHECK(host->request_state("ready_group", "Run") == exec::StateResult::InProgress);
+    NX_CHECK(host->request_state("ready_group", "Run") ==
+             nexigen::contracts::StateResult::InProgress);
     NX_CHECK(started.size() == 1U && started.front() == "service");
     NX_CHECK(host->transition_active("ready_group"));
     NX_CHECK(host->group_state("ready_group") == "Off");
@@ -168,17 +170,17 @@ void test_control_host() {
 
     auto reporter_node = com::Node::create();
     NX_CHECK(reporter_node.has_value());
-    auto reporter = exec::ApplicationStateReporter::create(*reporter_node, "service");
+    auto reporter = nexigen::contracts::ApplicationStateReporter::create(*reporter_node, "service");
     NX_CHECK(reporter.has_value());
     if (reporter) {
-        NX_CHECK(reporter->report(exec::AppState::Running).has_value());
+        NX_CHECK(reporter->report(nexigen::contracts::AppState::Running).has_value());
     }
     for (int i = 0; i < 100 && !host->ready("service"); ++i) {
         host->poll();
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
     NX_CHECK(host->ready("service"));
-    NX_CHECK(host->app_state("service") == exec::AppState::Running);
+    NX_CHECK(host->app_state("service") == nexigen::contracts::AppState::Running);
 
     // A running application accepts the recovery restart and the callback runs
     // exactly once.
@@ -186,13 +188,13 @@ void test_control_host() {
     NX_CHECK(restarts == 1);
 
     // Readiness releases the dependent and confirms the target state.
-    NX_CHECK(host->request_state("ready_group", "Run") == exec::StateResult::Success);
+    NX_CHECK(host->request_state("ready_group", "Run") == nexigen::contracts::StateResult::Success);
     NX_CHECK(host->group_state("ready_group") == "Run");
     NX_CHECK(!host->transition_active("ready_group"));
     NX_CHECK(started.size() == 2U && started[1] == "client");
 
     // Off stops in reverse dependency order: client before service.
-    NX_CHECK(host->request_state("ready_group", "Off") == exec::StateResult::Success);
+    NX_CHECK(host->request_state("ready_group", "Off") == nexigen::contracts::StateResult::Success);
     NX_CHECK(host->group_state("ready_group") == "Off");
     NX_CHECK(stopped.size() == 2U);
     NX_CHECK(stopped.size() == 2U && stopped[0] == "client" && stopped[1] == "service");
@@ -202,7 +204,8 @@ void test_control_host() {
     host->reset_groups();
     NX_CHECK(!host->transition_active("ready_group"));
     NX_CHECK(host->group_state("ready_group") == "Off");
-    NX_CHECK(host->request_state("ready_group", "Run") == exec::StateResult::InProgress);
+    NX_CHECK(host->request_state("ready_group", "Run") ==
+             nexigen::contracts::StateResult::InProgress);
     NX_CHECK(started.size() == 3U && started[2] == "service");
 
     exec::set_control_host_factory(nullptr);
@@ -279,13 +282,14 @@ void test_lifecycle_publication() {
     std::vector<std::string> lifecycle;
     std::vector<std::string> lifecycle_groups;
 
-    NX_CHECK(host->request_state("ready_group", "Run") == exec::StateResult::InProgress);
+    NX_CHECK(host->request_state("ready_group", "Run") ==
+             nexigen::contracts::StateResult::InProgress);
     auto reporter_node = com::Node::create();
     NX_CHECK(reporter_node.has_value());
-    auto reporter = exec::ApplicationStateReporter::create(*reporter_node, "service");
+    auto reporter = nexigen::contracts::ApplicationStateReporter::create(*reporter_node, "service");
     NX_CHECK(reporter.has_value());
     if (reporter) {
-        NX_CHECK(reporter->report(exec::AppState::Running).has_value());
+        NX_CHECK(reporter->report(nexigen::contracts::AppState::Running).has_value());
     }
     for (int i = 0; i < 100 && !host->ready("service"); ++i) {
         host->poll();
@@ -308,12 +312,12 @@ void test_lifecycle_publication() {
     drain_lifecycle(*subscriber, lifecycle);
     NX_CHECK(lifecycle_seen(lifecycle, "service", "Failed"));
 
-    NX_CHECK(host->request_state("ready_group", "Run") == exec::StateResult::Success);
+    NX_CHECK(host->request_state("ready_group", "Run") == nexigen::contracts::StateResult::Success);
     host->poll();
     drain_lifecycle(*subscriber, lifecycle);
     NX_CHECK(lifecycle_seen(lifecycle, "client", "Running"));
 
-    NX_CHECK(host->request_state("ready_group", "Off") == exec::StateResult::Success);
+    NX_CHECK(host->request_state("ready_group", "Off") == nexigen::contracts::StateResult::Success);
     host->poll();
     drain_lifecycle(*subscriber, lifecycle);
     NX_CHECK(lifecycle_order_ok(lifecycle, "service"));
@@ -401,18 +405,18 @@ void test_lifecycle_publication() {
 }
 
 /// Send SetState until the transition confirms or the attempts run out.
-[[nodiscard]] std::optional<exec::StateAck>
-request_state(com::Client<exec::StateCommand, exec::StateAck>& client, const char* group_name,
-              const char* target) {
-    std::optional<exec::StateAck> ack;
+[[nodiscard]] std::optional<nexigen::contracts::StateAck>
+request_state(com::Client<nexigen::contracts::StateCommand, nexigen::contracts::StateAck>& client,
+              const char* group_name, const char* target) {
+    std::optional<nexigen::contracts::StateAck> ack;
     for (int i = 0; i < 200; ++i) {
-        exec::StateCommand command{};
+        nexigen::contracts::StateCommand command{};
         std::snprintf(command.function_group, sizeof(command.function_group), "%s", group_name);
         std::snprintf(command.target_state, sizeof(command.target_state), "%s", target);
         const auto response = client.call(command, std::chrono::milliseconds(500));
         if (response) {
             ack = *response;
-            if (ack->result == exec::StateResult::Success) {
+            if (ack->result == nexigen::contracts::StateResult::Success) {
                 break;
             }
         }
@@ -436,7 +440,7 @@ void test_machinefg_off_initial() {
     if (host == nullptr) {
         return;
     }
-    NX_CHECK(host->request_state("RootFG", "Off") == exec::StateResult::Success);
+    NX_CHECK(host->request_state("RootFG", "Off") == nexigen::contracts::StateResult::Success);
     NX_CHECK(host->group_state("RootFG") == "Off");
 
     auto node = com::Node::create();
@@ -444,10 +448,10 @@ void test_machinefg_off_initial() {
     const auto query_name = com::ServiceName::create("Nexigen/EM/InitialRootStateTransitionResult");
     NX_CHECK(query_name.has_value());
     auto query =
-        com::Client<std::monostate, exec::InitialRootStateTransitionResultResponse>::create(
-            *node, *query_name);
+        com::Client<std::monostate, nexigen::contracts::InitialRootStateTransitionResultResponse>::
+            create(*node, *query_name);
     NX_CHECK(query.has_value());
-    exec::StateResult result = exec::StateResult::InProgress;
+    nexigen::contracts::StateResult result = nexigen::contracts::StateResult::InProgress;
     std::thread poller([&host] {
         for (int i = 0; i < 100; ++i) {
             host->poll();
@@ -459,15 +463,16 @@ void test_machinefg_off_initial() {
         result = response->result;
     }
     poller.join();
-    NX_CHECK(result == exec::StateResult::Success);
+    NX_CHECK(result == nexigen::contracts::StateResult::Success);
     exec::set_control_host_factory(nullptr);
 }
 
 /// Wait until the EM reports a terminal initial RootFG result.
-[[nodiscard]] exec::StateResult wait_for_initial_machine_result(
-    com::Client<std::monostate, exec::InitialRootStateTransitionResultResponse>& query) {
-    exec::StateResult result = exec::StateResult::InProgress;
-    for (int i = 0; i < 100 && result == exec::StateResult::InProgress; ++i) {
+[[nodiscard]] nexigen::contracts::StateResult wait_for_initial_machine_result(
+    com::Client<std::monostate, nexigen::contracts::InitialRootStateTransitionResultResponse>&
+        query) {
+    nexigen::contracts::StateResult result = nexigen::contracts::StateResult::InProgress;
+    for (int i = 0; i < 100 && result == nexigen::contracts::StateResult::InProgress; ++i) {
         const auto response = query.call(std::monostate{}, std::chrono::milliseconds(200));
         if (response) {
             result = response->result;
@@ -478,10 +483,11 @@ void test_machinefg_off_initial() {
 }
 
 /// Switch the application group Off and wait until both apps are Stopped.
-[[nodiscard]] bool stop_group_and_wait(const std::string& suite_dir,
-                                       com::Client<exec::StateCommand, exec::StateAck>& client) {
+[[nodiscard]] bool stop_group_and_wait(
+    const std::string& suite_dir,
+    com::Client<nexigen::contracts::StateCommand, nexigen::contracts::StateAck>& client) {
     const auto stopped = request_state(client, "e2e_group", "Off");
-    if (!stopped || stopped->result != exec::StateResult::Success) {
+    if (!stopped || stopped->result != nexigen::contracts::StateResult::Success) {
         return false;
     }
     for (int i = 0; i < 100; ++i) {
@@ -496,7 +502,7 @@ void test_machinefg_off_initial() {
                 continue;
             }
             saw_group_app = true;
-            all_stopped = all_stopped && app.state == exec::AppState::Stopped;
+            all_stopped = all_stopped && app.state == nexigen::contracts::AppState::Stopped;
         }
         if (all_stopped && saw_group_app) {
             return true;
@@ -544,16 +550,16 @@ void test_suite_control_path() {
     const auto query_name = com::ServiceName::create("Nexigen/EM/InitialRootStateTransitionResult");
     NX_CHECK(query_name.has_value());
     auto query =
-        com::Client<std::monostate, exec::InitialRootStateTransitionResultResponse>::create(
-            *node, *query_name);
+        com::Client<std::monostate, nexigen::contracts::InitialRootStateTransitionResultResponse>::
+            create(*node, *query_name);
     NX_CHECK(query.has_value());
-    NX_CHECK(wait_for_initial_machine_result(*query) == exec::StateResult::Success);
+    NX_CHECK(wait_for_initial_machine_result(*query) == nexigen::contracts::StateResult::Success);
 
-    auto reporter = exec::ApplicationStateReporter::create(*node, "provider");
+    auto reporter = nexigen::contracts::ApplicationStateReporter::create(*node, "provider");
     NX_CHECK(reporter.has_value());
     for (int i = 0; i < 200 && !std::filesystem::exists(marker); ++i) {
         if (reporter) {
-            NX_CHECK(reporter->report(exec::AppState::Running).has_value());
+            NX_CHECK(reporter->report(nexigen::contracts::AppState::Running).has_value());
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(25));
     }
@@ -561,21 +567,25 @@ void test_suite_control_path() {
 
     const auto service = com::ServiceName::create("Nexigen/EM/StateCommand");
     NX_CHECK(service.has_value());
-    auto client = com::Client<exec::StateCommand, exec::StateAck>::create(*node, *service);
+    auto client =
+        com::Client<nexigen::contracts::StateCommand, nexigen::contracts::StateAck>::create(
+            *node, *service);
     NX_CHECK(client.has_value());
 
     // RootFG Off is EM-owned and rejected over the public channel.
     {
-        exec::StateCommand off{};
+        nexigen::contracts::StateCommand off{};
         std::snprintf(off.function_group, sizeof(off.function_group), "%s", "RootFG");
         std::snprintf(off.target_state, sizeof(off.target_state), "%s", "Off");
         const auto ack = client->call(off, std::chrono::milliseconds(500));
-        NX_CHECK(ack.has_value() && ack->result == exec::StateResult::InvalidTransition);
+        NX_CHECK(ack.has_value() &&
+                 ack->result == nexigen::contracts::StateResult::InvalidTransition);
     }
 
     // The initial Run confirms through the same transition engine.
     const auto confirmed = request_state(*client, "e2e_group", "Run");
-    NX_CHECK(confirmed.has_value() && confirmed->result == exec::StateResult::Success);
+    NX_CHECK(confirmed.has_value() &&
+             confirmed->result == nexigen::contracts::StateResult::Success);
 
     // A state command switches the group off and stops both processes.
     NX_CHECK(stop_group_and_wait(suite_dir, *client));
@@ -586,7 +596,6 @@ void test_suite_control_path() {
 }
 
 void test_recovery_handler() {
-    namespace phm = nexigen::phm;
     const auto name = com::ServiceName::create("Nexigen/Test/ExecRecovery");
     NX_CHECK(name.has_value());
     auto node = com::Node::create();
@@ -598,15 +607,15 @@ void test_recovery_handler() {
         return;
     }
 
-    phm::RecoveryRequest request{};
-    request.action = phm::RecoveryAction::RestartProcess;
+    nexigen::contracts::RecoveryRequest request{};
+    request.action = nexigen::contracts::RecoveryAction::RestartProcess;
     std::snprintf(request.name, sizeof(request.name), "%s", "service");
 
     // No callback installed: rejected with a reason.
     NX_CHECK(handler->to_string().find("restart=unset") != std::string::npos);
     const auto no_callback = handler->handle(request);
-    NX_CHECK(no_callback.outcome == phm::RecoveryOutcome::Rejected);
-    NX_CHECK(no_callback.reason == phm::RecoveryReason::SystemError);
+    NX_CHECK(no_callback.outcome == nexigen::contracts::RecoveryOutcome::Rejected);
+    NX_CHECK(no_callback.reason == nexigen::contracts::RecoveryReason::SystemError);
 
     std::string restarted;
     handler->set_restart([&restarted](std::string_view app) -> core::Status {
@@ -615,8 +624,8 @@ void test_recovery_handler() {
     });
     // Admission answers before the restart runs: the callback has not fired yet.
     const auto admitted = handler->handle(request);
-    NX_CHECK(admitted.outcome == phm::RecoveryOutcome::Accepted);
-    NX_CHECK(admitted.reason == phm::RecoveryReason::None);
+    NX_CHECK(admitted.outcome == nexigen::contracts::RecoveryOutcome::Accepted);
+    NX_CHECK(admitted.reason == nexigen::contracts::RecoveryReason::None);
     NX_CHECK(admitted.request_id == request.request_id);
     NX_CHECK(restarted.empty());
     NX_CHECK(handler->pending() == 1U);
@@ -626,32 +635,33 @@ void test_recovery_handler() {
     NX_CHECK(handler->to_string().find("restart=set") != std::string::npos);
 
     // An application outside the suite is rejected.
-    phm::RecoveryRequest unknown = request;
+    nexigen::contracts::RecoveryRequest unknown = request;
     std::snprintf(unknown.name, sizeof(unknown.name), "%s", "ghost");
     const auto ghost = handler->handle(unknown);
-    NX_CHECK(ghost.outcome == phm::RecoveryOutcome::Rejected);
-    NX_CHECK(ghost.reason == phm::RecoveryReason::UnknownProcess);
+    NX_CHECK(ghost.outcome == nexigen::contracts::RecoveryOutcome::Rejected);
+    NX_CHECK(ghost.reason == nexigen::contracts::RecoveryReason::UnknownProcess);
 
     // The watchdog belongs to PHM, so the EM rejects the action.
-    phm::RecoveryRequest watchdog = request;
-    watchdog.action = phm::RecoveryAction::TriggerWatchdogReset;
+    nexigen::contracts::RecoveryRequest watchdog = request;
+    watchdog.action = nexigen::contracts::RecoveryAction::TriggerWatchdogReset;
     const auto rejected_action = handler->handle(watchdog);
-    NX_CHECK(rejected_action.outcome == phm::RecoveryOutcome::Rejected);
-    NX_CHECK(rejected_action.reason == phm::RecoveryReason::InvalidAction);
+    NX_CHECK(rejected_action.outcome == nexigen::contracts::RecoveryOutcome::Rejected);
+    NX_CHECK(rejected_action.reason == nexigen::contracts::RecoveryReason::InvalidAction);
 
     // A failed restart no longer surfaces in the answer: admission succeeded,
     // and the outcome arrives through lifecycle events.
     handler->set_restart([](std::string_view) -> core::Status {
         return std::unexpected(core::ErrorCode::SystemError);
     });
-    NX_CHECK(handler->handle(request).outcome == phm::RecoveryOutcome::Accepted);
+    NX_CHECK(handler->handle(request).outcome == nexigen::contracts::RecoveryOutcome::Accepted);
     NX_CHECK(handler->run_pending() == 1U);
 
     // The installed admission check moves the refusal before the answer.
-    handler->set_validate([](std::string_view) { return phm::RecoveryReason::NotOperational; });
+    handler->set_validate(
+        [](std::string_view) { return nexigen::contracts::RecoveryReason::NotOperational; });
     const auto blocked = handler->handle(request);
-    NX_CHECK(blocked.outcome == phm::RecoveryOutcome::Rejected);
-    NX_CHECK(blocked.reason == phm::RecoveryReason::NotOperational);
+    NX_CHECK(blocked.outcome == nexigen::contracts::RecoveryOutcome::Rejected);
+    NX_CHECK(blocked.reason == nexigen::contracts::RecoveryReason::NotOperational);
     handler->set_validate({});
 
     // A suite that is not operational rejects recovery (teardown race).
@@ -666,13 +676,14 @@ void test_recovery_handler() {
         restarted = std::string(app);
         return {};
     });
-    auto client = com::Client<phm::RecoveryRequest, phm::RecoveryResponse>::create(*node, *name);
+    auto client = com::Client<nexigen::contracts::RecoveryRequest,
+                              nexigen::contracts::RecoveryResponse>::create(*node, *name);
     NX_CHECK(client.has_value());
     if (!client) {
         return;
     }
     std::atomic<bool> done{false};
-    phm::RecoveryResponse answer{};
+    nexigen::contracts::RecoveryResponse answer{};
     std::thread caller([&] {
         const auto response = client->call(request, std::chrono::milliseconds(2000));
         if (response.has_value()) {
@@ -686,7 +697,7 @@ void test_recovery_handler() {
     }
     caller.join();
     NX_CHECK(done.load(std::memory_order_acquire));
-    NX_CHECK(answer.outcome == phm::RecoveryOutcome::Accepted);
+    NX_CHECK(answer.outcome == nexigen::contracts::RecoveryOutcome::Accepted);
 }
 
 } // namespace

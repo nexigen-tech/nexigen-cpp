@@ -17,13 +17,13 @@
 #include <nexigen/app/run_identity.hpp>
 #include <nexigen/com/client.hpp>
 #include <nexigen/com/node.hpp>
-#include <nexigen/exec/application_state.hpp>
+#include <nexigen/contracts/application_state.hpp>
 #include <nexigen/com/service_name.hpp>
 #include <nexigen/exec/execution_manager.hpp>
 #include <nexigen/exec/function_group_registry.hpp>
-#include <nexigen/exec/state_ack.hpp>
+#include <nexigen/contracts/state_ack.hpp>
 #include <nexigen/exec/state_client.hpp>
-#include <nexigen/exec/state_command.hpp>
+#include <nexigen/contracts/state_command.hpp>
 #include <nexigen/exec/suite_manifest.hpp>
 
 namespace com = nexigen::com;
@@ -57,8 +57,8 @@ void remove_test_dir(const std::string& dir) noexcept {
     return std::string(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>());
 }
 
-exec::StateCommand make_command(const char* group, const char* target) {
-    exec::StateCommand command{};
+nexigen::contracts::StateCommand make_command(const char* group, const char* target) {
+    nexigen::contracts::StateCommand command{};
     std::snprintf(command.function_group, sizeof(command.function_group), "%s", group);
     std::snprintf(command.target_state, sizeof(command.target_state), "%s", target);
     return command;
@@ -112,9 +112,12 @@ void test_state_client() {
     // Mock SM clients: ordinary + emergency channels.
     const auto emergency_name = com::ServiceName::create("Nexigen/Test/StateCommandEmergency");
     NX_CHECK(emergency_name.has_value());
-    auto client = com::Client<exec::StateCommand, exec::StateAck>::create(*node, *name);
+    auto client =
+        com::Client<nexigen::contracts::StateCommand, nexigen::contracts::StateAck>::create(*node,
+                                                                                            *name);
     auto emergency_client =
-        com::Client<exec::StateCommand, exec::StateAck>::create(*node, *emergency_name);
+        com::Client<nexigen::contracts::StateCommand, nexigen::contracts::StateAck>::create(
+            *node, *emergency_name);
     NX_CHECK(client.has_value());
     NX_CHECK(emergency_client.has_value());
 
@@ -155,8 +158,8 @@ void test_state_client() {
 
     // SafeState priority: an emergency command overtakes a queued ordinary one.
     {
-        exec::StateAck ordinary_result{0};
-        exec::StateAck emergency_result{0};
+        nexigen::contracts::StateAck ordinary_result{0};
+        nexigen::contracts::StateAck emergency_result{0};
         std::atomic<bool> ordinary_done{false};
         std::atomic<bool> emergency_done{false};
         std::thread ordinary_sender([&] {
@@ -244,12 +247,14 @@ void test_run_confirmation() {
     auto state_client =
         exec::StateClient::create(*node, *name, registry, manager, identity, &tracker);
     NX_CHECK(state_client.has_value());
-    auto client = com::Client<exec::StateCommand, exec::StateAck>::create(*node, *name);
+    auto client =
+        com::Client<nexigen::contracts::StateCommand, nexigen::contracts::StateAck>::create(*node,
+                                                                                            *name);
     NX_CHECK(client.has_value());
 
     // The application reports readiness over its real Nexigen/EM/State/<app>
     // event channel; the StateClient listener feeds the tracker.
-    auto reporter = exec::ApplicationStateReporter::create(*node, "daemon_app");
+    auto reporter = nexigen::contracts::ApplicationStateReporter::create(*node, "daemon_app");
     NX_CHECK(reporter.has_value());
 
     auto request = [&](const char* target) {
@@ -268,23 +273,25 @@ void test_run_confirmation() {
     };
 
     // A daemon that never reports readiness blocks the Run confirmation.
-    exec::StateAck blocked = request("Run").value_or(exec::StateAck{0});
+    nexigen::contracts::StateAck blocked = request("Run").value_or(nexigen::contracts::StateAck{0});
     NX_CHECK(blocked.accepted == 1U);
-    NX_CHECK(blocked.result == exec::StateResult::InProgress);
+    NX_CHECK(blocked.result == nexigen::contracts::StateResult::InProgress);
     NX_CHECK(registry.group_state(0) == "Off");
-    NX_CHECK(tracker.state("daemon_app") != exec::AppState::Running);
+    NX_CHECK(tracker.state("daemon_app") != nexigen::contracts::AppState::Running);
 
     // Once every bound daemon has reported, the switch is confirmed.
-    NX_CHECK(reporter->report(exec::AppState::Running).has_value());
-    for (int i = 0; i < 50 && tracker.state("daemon_app") != exec::AppState::Running; ++i) {
+    NX_CHECK(reporter->report(nexigen::contracts::AppState::Running).has_value());
+    for (int i = 0; i < 50 && tracker.state("daemon_app") != nexigen::contracts::AppState::Running;
+         ++i) {
         const auto served = state_client->serve_once();
         NX_CHECK(served.has_value());
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
-    NX_CHECK(tracker.state("daemon_app") == exec::AppState::Running);
-    exec::StateAck confirmed = request("Run").value_or(exec::StateAck{0});
+    NX_CHECK(tracker.state("daemon_app") == nexigen::contracts::AppState::Running);
+    nexigen::contracts::StateAck confirmed =
+        request("Run").value_or(nexigen::contracts::StateAck{0});
     NX_CHECK(confirmed.accepted == 1U);
-    NX_CHECK(confirmed.result == exec::StateResult::Success);
+    NX_CHECK(confirmed.result == nexigen::contracts::StateResult::Success);
     NX_CHECK(registry.group_state(0) == "Run");
 
     remove_test_dir(run_dir);
@@ -336,7 +343,9 @@ void test_state_transitions() {
     auto state_client =
         exec::StateClient::create(*node, *name, registry, manager, identity, &tracker);
     NX_CHECK(state_client.has_value());
-    auto client = com::Client<exec::StateCommand, exec::StateAck>::create(*node, *name);
+    auto client =
+        com::Client<nexigen::contracts::StateCommand, nexigen::contracts::StateAck>::create(*node,
+                                                                                            *name);
     NX_CHECK(client.has_value());
 
     auto request = [&](const char* target) {
@@ -355,24 +364,25 @@ void test_state_transitions() {
     };
 
     const auto active = request("Active");
-    NX_CHECK(active.has_value() && active->result == exec::StateResult::Success);
+    NX_CHECK(active.has_value() && active->result == nexigen::contracts::StateResult::Success);
     NX_CHECK(registry.group_state(0) == "Active");
     NX_CHECK(app_running(manager, run_dir, "both_app"));
     NX_CHECK(app_running(manager, run_dir, "active_app"));
 
     const auto active_again = request("Active");
-    NX_CHECK(active_again.has_value() && active_again->result == exec::StateResult::Success);
+    NX_CHECK(active_again.has_value() &&
+             active_again->result == nexigen::contracts::StateResult::Success);
     NX_CHECK(registry.group_state(0) == "Active");
 
     const auto fallback = request("Fallback");
-    NX_CHECK(fallback.has_value() && fallback->result == exec::StateResult::Success);
+    NX_CHECK(fallback.has_value() && fallback->result == nexigen::contracts::StateResult::Success);
     NX_CHECK(registry.group_state(0) == "Fallback");
     NX_CHECK(app_running(manager, run_dir, "both_app"));
     NX_CHECK(!app_running(manager, run_dir, "active_app"));
     NX_CHECK(app_running(manager, run_dir, "fallback_app"));
 
     const auto parking = request("Parking");
-    NX_CHECK(parking.has_value() && parking->result == exec::StateResult::Success);
+    NX_CHECK(parking.has_value() && parking->result == nexigen::contracts::StateResult::Success);
     NX_CHECK(registry.group_state(0) == "Parking");
     NX_CHECK(!app_running(manager, run_dir, "both_app"));
     NX_CHECK(!app_running(manager, run_dir, "fallback_app"));
@@ -413,7 +423,9 @@ void test_transition_undefined() {
     auto state_client =
         exec::StateClient::create(*node, *name, registry, manager, identity, &tracker);
     NX_CHECK(state_client.has_value());
-    auto client = com::Client<exec::StateCommand, exec::StateAck>::create(*node, *name);
+    auto client =
+        com::Client<nexigen::contracts::StateCommand, nexigen::contracts::StateAck>::create(*node,
+                                                                                            *name);
     NX_CHECK(client.has_value());
 
     auto request = [&](const char* target) {
@@ -432,10 +444,11 @@ void test_transition_undefined() {
     };
 
     const auto started = request("Run");
-    NX_CHECK(started.has_value() && started->result == exec::StateResult::InProgress);
+    NX_CHECK(started.has_value() && started->result == nexigen::contracts::StateResult::InProgress);
     std::this_thread::sleep_for(std::chrono::milliseconds(50));
     const auto failed = request("Run");
-    NX_CHECK(failed.has_value() && failed->result == exec::StateResult::UnexpectedTermination);
+    NX_CHECK(failed.has_value() &&
+             failed->result == nexigen::contracts::StateResult::UnexpectedTermination);
     NX_CHECK(registry.group_state(0) == "Undefined");
 
     remove_test_dir(run_dir);
@@ -488,7 +501,9 @@ void test_dependency_order() {
     auto state_client =
         exec::StateClient::create(*node, *name, registry, manager, identity, &tracker);
     NX_CHECK(state_client.has_value());
-    auto client = com::Client<exec::StateCommand, exec::StateAck>::create(*node, *name);
+    auto client =
+        com::Client<nexigen::contracts::StateCommand, nexigen::contracts::StateAck>::create(*node,
+                                                                                            *name);
     NX_CHECK(client.has_value());
 
     auto request = [&](const char* target) {
@@ -507,7 +522,7 @@ void test_dependency_order() {
     };
 
     const auto started = request("Run");
-    NX_CHECK(started.has_value() && started->result == exec::StateResult::InProgress);
+    NX_CHECK(started.has_value() && started->result == nexigen::contracts::StateResult::InProgress);
     NX_CHECK(!app_running(manager, run_dir, "service"));
     for (int i = 0; i < 50; ++i) {
         const auto served = state_client->serve_once();
@@ -515,7 +530,8 @@ void test_dependency_order() {
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
     const auto confirmed = request("Run");
-    NX_CHECK(confirmed.has_value() && confirmed->result == exec::StateResult::Success);
+    NX_CHECK(confirmed.has_value() &&
+             confirmed->result == nexigen::contracts::StateResult::Success);
     NX_CHECK(app_running(manager, run_dir, "service"));
 
     remove_test_dir(run_dir);
@@ -566,9 +582,11 @@ void test_readiness_dependency() {
     auto state_client =
         exec::StateClient::create(*node, *name, registry, manager, identity, &tracker);
     NX_CHECK(state_client.has_value());
-    auto reporter = exec::ApplicationStateReporter::create(*node, "service");
+    auto reporter = nexigen::contracts::ApplicationStateReporter::create(*node, "service");
     NX_CHECK(reporter.has_value());
-    auto client = com::Client<exec::StateCommand, exec::StateAck>::create(*node, *name);
+    auto client =
+        com::Client<nexigen::contracts::StateCommand, nexigen::contracts::StateAck>::create(*node,
+                                                                                            *name);
     NX_CHECK(client.has_value());
 
     auto request = [&](const char* target) {
@@ -587,16 +605,18 @@ void test_readiness_dependency() {
     };
 
     const auto started = request("Run");
-    NX_CHECK(started.has_value() && started->result == exec::StateResult::InProgress);
+    NX_CHECK(started.has_value() && started->result == nexigen::contracts::StateResult::InProgress);
     NX_CHECK(!app_running(manager, run_dir, "client"));
-    NX_CHECK(reporter->report(exec::AppState::Running).has_value());
-    for (int i = 0; i < 50 && tracker.state("service") != exec::AppState::Running; ++i) {
+    NX_CHECK(reporter->report(nexigen::contracts::AppState::Running).has_value());
+    for (int i = 0; i < 50 && tracker.state("service") != nexigen::contracts::AppState::Running;
+         ++i) {
         const auto served = state_client->serve_once();
         NX_CHECK(served.has_value());
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
     const auto confirmed = request("Run");
-    NX_CHECK(confirmed.has_value() && confirmed->result == exec::StateResult::Success);
+    NX_CHECK(confirmed.has_value() &&
+             confirmed->result == nexigen::contracts::StateResult::Success);
     NX_CHECK(app_running(manager, run_dir, "client"));
 
     remove_test_dir(run_dir);
@@ -633,7 +653,9 @@ void test_daemon_exit_detection() {
     auto state_client =
         exec::StateClient::create(*node, *name, registry, manager, identity, &tracker);
     NX_CHECK(state_client.has_value());
-    auto client = com::Client<exec::StateCommand, exec::StateAck>::create(*node, *name);
+    auto client =
+        com::Client<nexigen::contracts::StateCommand, nexigen::contracts::StateAck>::create(*node,
+                                                                                            *name);
     NX_CHECK(client.has_value());
 
     auto request = [&](const char* target) {
@@ -652,13 +674,14 @@ void test_daemon_exit_detection() {
     };
 
     const auto started = request("Run");
-    NX_CHECK(started.has_value() && started->result == exec::StateResult::Success);
-    for (int i = 0; i < 50 && tracker.state("quick_daemon") != exec::AppState::Failed; ++i) {
+    NX_CHECK(started.has_value() && started->result == nexigen::contracts::StateResult::Success);
+    for (int i = 0; i < 50 && tracker.state("quick_daemon") != nexigen::contracts::AppState::Failed;
+         ++i) {
         const auto served = state_client->serve_once();
         NX_CHECK(served.has_value());
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
-    NX_CHECK(tracker.state("quick_daemon") == exec::AppState::Failed);
+    NX_CHECK(tracker.state("quick_daemon") == nexigen::contracts::AppState::Failed);
     NX_CHECK(tracker.process_state("quick_daemon") == exec::ProcessState::Terminated);
 
     remove_test_dir(run_dir);
@@ -697,7 +720,9 @@ void test_termination_timeout() {
     auto state_client =
         exec::StateClient::create(*node, *name, registry, manager, identity, &tracker);
     NX_CHECK(state_client.has_value());
-    auto client = com::Client<exec::StateCommand, exec::StateAck>::create(*node, *name);
+    auto client =
+        com::Client<nexigen::contracts::StateCommand, nexigen::contracts::StateAck>::create(*node,
+                                                                                            *name);
     NX_CHECK(client.has_value());
 
     auto request = [&](const char* target) {
@@ -716,9 +741,9 @@ void test_termination_timeout() {
     };
 
     const auto started = request("Run");
-    NX_CHECK(started.has_value() && started->result == exec::StateResult::Success);
+    NX_CHECK(started.has_value() && started->result == nexigen::contracts::StateResult::Success);
     const auto stopped = request("Off");
-    NX_CHECK(stopped.has_value() && stopped->result == exec::StateResult::Success);
+    NX_CHECK(stopped.has_value() && stopped->result == nexigen::contracts::StateResult::Success);
     NX_CHECK(registry.group_state(0) == "Off");
     NX_CHECK(!app_running(manager, run_dir, "stubborn"));
 
@@ -759,7 +784,9 @@ void test_transition_timeout() {
     auto state_client =
         exec::StateClient::create(*node, *name, registry, manager, identity, &tracker);
     NX_CHECK(state_client.has_value());
-    auto client = com::Client<exec::StateCommand, exec::StateAck>::create(*node, *name);
+    auto client =
+        com::Client<nexigen::contracts::StateCommand, nexigen::contracts::StateAck>::create(*node,
+                                                                                            *name);
     NX_CHECK(client.has_value());
 
     auto request = [&](const char* target) {
@@ -778,13 +805,14 @@ void test_transition_timeout() {
     };
 
     const auto started = request("Run");
-    NX_CHECK(started.has_value() && started->result == exec::StateResult::InProgress);
+    NX_CHECK(started.has_value() && started->result == nexigen::contracts::StateResult::InProgress);
     std::this_thread::sleep_for(std::chrono::milliseconds(30));
     const auto retried = request("Run");
-    NX_CHECK(retried.has_value() && retried->result == exec::StateResult::InProgress);
+    NX_CHECK(retried.has_value() && retried->result == nexigen::contracts::StateResult::InProgress);
     std::this_thread::sleep_for(std::chrono::milliseconds(30));
     const auto failed = request("Run");
-    NX_CHECK(failed.has_value() && failed->result == exec::StateResult::OperationFailed);
+    NX_CHECK(failed.has_value() &&
+             failed->result == nexigen::contracts::StateResult::OperationFailed);
     NX_CHECK(registry.group_state(0) == "Undefined");
 
     remove_test_dir(run_dir);
@@ -843,7 +871,9 @@ void test_reverse_termination_order() {
     auto state_client =
         exec::StateClient::create(*node, *name, registry, manager, identity, &tracker);
     NX_CHECK(state_client.has_value());
-    auto client = com::Client<exec::StateCommand, exec::StateAck>::create(*node, *name);
+    auto client =
+        com::Client<nexigen::contracts::StateCommand, nexigen::contracts::StateAck>::create(*node,
+                                                                                            *name);
     NX_CHECK(client.has_value());
 
     auto request = [&](const char* target) {
@@ -862,11 +892,11 @@ void test_reverse_termination_order() {
     };
 
     const auto started = request("Run");
-    NX_CHECK(started.has_value() && started->result == exec::StateResult::Success);
+    NX_CHECK(started.has_value() && started->result == nexigen::contracts::StateResult::Success);
     NX_CHECK(app_running(manager, run_dir, "provider"));
     NX_CHECK(app_running(manager, run_dir, "consumer"));
     const auto stopped = request("Off");
-    NX_CHECK(stopped.has_value() && stopped->result == exec::StateResult::Success);
+    NX_CHECK(stopped.has_value() && stopped->result == nexigen::contracts::StateResult::Success);
 
     const std::string order = read_text_file(marker);
     NX_CHECK(order.find("consumer") < order.find("provider"));
@@ -905,7 +935,9 @@ void test_transition_cancellation() {
     auto state_client =
         exec::StateClient::create(*node, *name, registry, manager, identity, &tracker);
     NX_CHECK(state_client.has_value());
-    auto client = com::Client<exec::StateCommand, exec::StateAck>::create(*node, *name);
+    auto client =
+        com::Client<nexigen::contracts::StateCommand, nexigen::contracts::StateAck>::create(*node,
+                                                                                            *name);
     NX_CHECK(client.has_value());
 
     auto request = [&](const char* target) {
@@ -924,9 +956,9 @@ void test_transition_cancellation() {
     };
 
     const auto running = request("Run");
-    NX_CHECK(running.has_value() && running->result == exec::StateResult::InProgress);
+    NX_CHECK(running.has_value() && running->result == nexigen::contracts::StateResult::InProgress);
     const auto parking = request("Parking");
-    NX_CHECK(parking.has_value() && parking->result == exec::StateResult::Success);
+    NX_CHECK(parking.has_value() && parking->result == nexigen::contracts::StateResult::Success);
     NX_CHECK(registry.group_state(0) == "Parking");
     NX_CHECK(!app_running(manager, run_dir, "blocking_app"));
 
@@ -978,11 +1010,13 @@ void test_process_handlers() {
             return {};
         });
 
-    NX_CHECK(state_client->request_state("handler_group", "Run") == exec::StateResult::Success);
+    NX_CHECK(state_client->request_state("handler_group", "Run") ==
+             nexigen::contracts::StateResult::Success);
     NX_CHECK(started.size() == 1U && started.front() == "handler_app");
     NX_CHECK(registry.group_state(0) == "Run");
 
-    NX_CHECK(state_client->request_state("handler_group", "Off") == exec::StateResult::Success);
+    NX_CHECK(state_client->request_state("handler_group", "Off") ==
+             nexigen::contracts::StateResult::Success);
     NX_CHECK(stopped.size() == 1U && stopped.front() == "handler_app");
     NX_CHECK(registry.group_state(0) == "Off");
 
@@ -1023,7 +1057,8 @@ void test_instance_directory_uses_manifest_instance() {
         exec::StateClient::create(*node, *name, registry, manager, identity, &tracker);
     NX_CHECK(state_client.has_value());
 
-    NX_CHECK(state_client->request_state("instance_group", "Run") == exec::StateResult::Success);
+    NX_CHECK(state_client->request_state("instance_group", "Run") ==
+             nexigen::contracts::StateResult::Success);
     NX_CHECK(std::filesystem::exists(run_dir + "/instance_app/node7/resource.json"));
     NX_CHECK(!std::filesystem::exists(run_dir + "/instance_app/generic/resource.json"));
 
@@ -1075,9 +1110,11 @@ void test_root_function_group() {
         exec::StateClient::create(*node, *name, registry, manager, identity, &tracker);
     NX_CHECK(state_client.has_value());
 
-    NX_CHECK(state_client->request_state("RootFG", "Off") == exec::StateResult::InvalidTransition);
+    NX_CHECK(state_client->request_state("RootFG", "Off") ==
+             nexigen::contracts::StateResult::InvalidTransition);
     NX_CHECK(registry.group_state(0) == "Off");
-    NX_CHECK(state_client->request_state("RootFG", "Startup") == exec::StateResult::Success);
+    NX_CHECK(state_client->request_state("RootFG", "Startup") ==
+             nexigen::contracts::StateResult::Success);
     NX_CHECK(registry.group_state(0) == "Startup");
 
     state_client->shutdown_machine();
@@ -1122,17 +1159,17 @@ void test_access_control() {
         exec::StateClient::create(*node, *name, registry, manager, identity, &tracker);
     NX_CHECK(state_client.has_value());
 
-    exec::StateCommand command{};
+    nexigen::contracts::StateCommand command{};
     std::snprintf(command.function_group, sizeof(command.function_group), "%s", "auth_group");
     std::snprintf(command.target_state, sizeof(command.target_state), "%s", "Run");
-    NX_CHECK(state_client->execute(command) == exec::StateResult::AccessDenied);
+    NX_CHECK(state_client->execute(command) == nexigen::contracts::StateResult::AccessDenied);
     NX_CHECK(registry.group_state(0) == "Off");
 
     std::snprintf(command.requester_id, sizeof(command.requester_id), "%s", "other");
-    NX_CHECK(state_client->execute(command) == exec::StateResult::AccessDenied);
+    NX_CHECK(state_client->execute(command) == nexigen::contracts::StateResult::AccessDenied);
 
     std::snprintf(command.requester_id, sizeof(command.requester_id), "%s", "sm");
-    NX_CHECK(state_client->execute(command) == exec::StateResult::Success);
+    NX_CHECK(state_client->execute(command) == nexigen::contracts::StateResult::Success);
     NX_CHECK(registry.group_state(0) == "Run");
 
     remove_test_dir(run_dir);
@@ -1178,7 +1215,7 @@ void test_request_ids() {
     NX_CHECK(state_client.has_value());
 
     auto command = [](const char* target, std::uint64_t request_id) {
-        exec::StateCommand cmd{};
+        nexigen::contracts::StateCommand cmd{};
         std::snprintf(cmd.function_group, sizeof(cmd.function_group), "%s", "req_group");
         std::snprintf(cmd.target_state, sizeof(cmd.target_state), "%s", target);
         std::snprintf(cmd.requester_id, sizeof(cmd.requester_id), "%s", "sm");
@@ -1186,16 +1223,25 @@ void test_request_ids() {
         return cmd;
     };
 
-    NX_CHECK(state_client->execute(command("Run", 1)) == exec::StateResult::InProgress);
-    NX_CHECK(state_client->execute(command("Run", 1)) == exec::StateResult::InProgress);
-    NX_CHECK(state_client->execute(command("Run", 2)) == exec::StateResult::InProgress);
-    NX_CHECK(state_client->execute(command("Run", 1)) == exec::StateResult::OperationCanceled);
-    NX_CHECK(state_client->execute(command("Parking", 3)) == exec::StateResult::Success);
+    NX_CHECK(state_client->execute(command("Run", 1)) ==
+             nexigen::contracts::StateResult::InProgress);
+    NX_CHECK(state_client->execute(command("Run", 1)) ==
+             nexigen::contracts::StateResult::InProgress);
+    NX_CHECK(state_client->execute(command("Run", 2)) ==
+             nexigen::contracts::StateResult::InProgress);
+    NX_CHECK(state_client->execute(command("Run", 1)) ==
+             nexigen::contracts::StateResult::OperationCanceled);
+    NX_CHECK(state_client->execute(command("Parking", 3)) ==
+             nexigen::contracts::StateResult::Success);
     NX_CHECK(registry.group_state(0) == "Parking");
-    NX_CHECK(state_client->execute(command("Parking", 2)) == exec::StateResult::OperationCanceled);
-    NX_CHECK(state_client->execute(command("Parking", 4)) == exec::StateResult::Success);
-    NX_CHECK(state_client->execute(command("Parking", 0)) == exec::StateResult::Success);
-    NX_CHECK(state_client->execute(command("Run", 5)) == exec::StateResult::InProgress);
+    NX_CHECK(state_client->execute(command("Parking", 2)) ==
+             nexigen::contracts::StateResult::OperationCanceled);
+    NX_CHECK(state_client->execute(command("Parking", 4)) ==
+             nexigen::contracts::StateResult::Success);
+    NX_CHECK(state_client->execute(command("Parking", 0)) ==
+             nexigen::contracts::StateResult::Success);
+    NX_CHECK(state_client->execute(command("Run", 5)) ==
+             nexigen::contracts::StateResult::InProgress);
 
     remove_test_dir(run_dir);
 }
@@ -1235,17 +1281,17 @@ void test_update_state() {
     NX_CHECK(state_client.has_value());
 
     auto command = [](const char* target) {
-        exec::StateCommand cmd{};
+        nexigen::contracts::StateCommand cmd{};
         std::snprintf(cmd.function_group, sizeof(cmd.function_group), "%s", "update_group");
         std::snprintf(cmd.target_state, sizeof(cmd.target_state), "%s", target);
         return cmd;
     };
     const auto first = state_client->execute(command("Run"));
-    NX_CHECK(first == exec::StateResult::Success);
+    NX_CHECK(first == nexigen::contracts::StateResult::Success);
     NX_CHECK(registry.group_state(0) == "Run");
-    NX_CHECK(state_client->execute(command("Update")) == exec::StateResult::Success);
+    NX_CHECK(state_client->execute(command("Update")) == nexigen::contracts::StateResult::Success);
     NX_CHECK(registry.group_state(0) == "Update");
-    NX_CHECK(state_client->execute(command("Run")) == exec::StateResult::Success);
+    NX_CHECK(state_client->execute(command("Run")) == nexigen::contracts::StateResult::Success);
     NX_CHECK(registry.group_state(0) == "Run");
 
     remove_test_dir(run_dir);

@@ -10,7 +10,7 @@
 #include <nlohmann/json.hpp>
 
 #include <nexigen/hub/hub_instance.hpp>
-#include <nexigen/exec/app_state.hpp>
+#include <nexigen/contracts/app_state.hpp>
 
 namespace nexigen::hub {
 
@@ -19,9 +19,10 @@ namespace nexigen::hub {
 /// The application state is the aggregate reported by the execution_manager
 /// metadata; the hub never infers it from process names or command lines.
 struct HubApp {
-    std::string app{};                             ///< Application name.
-    exec::AppState state{exec::AppState::Unknown}; ///< Aggregate application state.
-    std::vector<HubInstance> instances{};          ///< Instances in discovery order.
+    std::string app{}; ///< Application name.
+    nexigen::contracts::AppState state{
+        nexigen::contracts::AppState::Unknown}; ///< Aggregate application state.
+    std::vector<HubInstance> instances{};       ///< Instances in discovery order.
 
     /// @brief Render the application as a diagnostic string.
     ///

@@ -26,7 +26,7 @@
 #include <nexigen/exec/function_group_registry.hpp>
 #include <nexigen/exec/machine_manifest.hpp>
 #include <nexigen/exec/manifest_accessor.hpp>
-#include <nexigen/exec/root_state_query.hpp>
+#include <nexigen/contracts/root_state_query.hpp>
 #include <nexigen/exec/suite_manifest.hpp>
 
 namespace core = nexigen::core;
@@ -245,29 +245,29 @@ void test_execution_dependency_json() {
 }
 
 void test_root_state_query_json() {
-    exec::InitialRootStateTransitionResultResponse response;
-    response.result = exec::StateResult::OperationFailed;
+    nexigen::contracts::InitialRootStateTransitionResultResponse response;
+    response.result = nexigen::contracts::StateResult::OperationFailed;
     NX_CHECK(response.to_string().find("operation_failed") != std::string::npos);
-    NX_CHECK(exec::to_string(response) == response.to_string());
+    NX_CHECK(nexigen::contracts::to_string(response) == response.to_string());
 
     nlohmann::json encoded;
-    exec::to_json(encoded, response);
+    nexigen::contracts::to_json(encoded, response);
     NX_CHECK(encoded["result"] == "operation_failed");
 
-    exec::InitialRootStateTransitionResultResponse parsed;
-    exec::from_json(encoded, parsed);
-    NX_CHECK(parsed.result == exec::StateResult::OperationFailed);
+    nexigen::contracts::InitialRootStateTransitionResultResponse parsed;
+    nexigen::contracts::from_json(encoded, parsed);
+    NX_CHECK(parsed.result == nexigen::contracts::StateResult::OperationFailed);
 
-    exec::InitialRootStateTransitionResultResponse kept;
-    kept.result = exec::StateResult::Success;
-    exec::from_json(nlohmann::json::array(), kept);
-    NX_CHECK(kept.result == exec::StateResult::Success);
-    exec::from_json(nlohmann::json{{"result", 42}}, kept);
-    NX_CHECK(kept.result == exec::StateResult::Success);
-    exec::from_json(nlohmann::json{{"result", "bogus"}}, kept);
-    NX_CHECK(kept.result == exec::StateResult::Success);
-    exec::from_json(nlohmann::json::object(), kept);
-    NX_CHECK(kept.result == exec::StateResult::Success);
+    nexigen::contracts::InitialRootStateTransitionResultResponse kept;
+    kept.result = nexigen::contracts::StateResult::Success;
+    nexigen::contracts::from_json(nlohmann::json::array(), kept);
+    NX_CHECK(kept.result == nexigen::contracts::StateResult::Success);
+    nexigen::contracts::from_json(nlohmann::json{{"result", 42}}, kept);
+    NX_CHECK(kept.result == nexigen::contracts::StateResult::Success);
+    nexigen::contracts::from_json(nlohmann::json{{"result", "bogus"}}, kept);
+    NX_CHECK(kept.result == nexigen::contracts::StateResult::Success);
+    nexigen::contracts::from_json(nlohmann::json::object(), kept);
+    NX_CHECK(kept.result == nexigen::contracts::StateResult::Success);
 }
 
 exec::Machine valid_machine() {

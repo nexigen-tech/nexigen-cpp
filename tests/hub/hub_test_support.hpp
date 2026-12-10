@@ -190,7 +190,7 @@ struct Fixture {
         app_status.instance_dir = instance_dir;
         app_status.artifact_dir = attempt_dir;
         app_status.attempt = 1;
-        app_status.state = exec::AppState::Running;
+        app_status.state = nexigen::contracts::AppState::Running;
         status.apps.push_back(app_status);
         nlohmann::json status_json;
         exec::to_json(status_json, status);

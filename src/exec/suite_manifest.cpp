@@ -21,7 +21,7 @@
 #include <nexigen/core/result.hpp>
 #include <nexigen/core/log_level.hpp>
 #include <nexigen/exec/app_spec.hpp>
-#include <nexigen/exec/app_state.hpp>
+#include <nexigen/contracts/app_state.hpp>
 #include <nexigen/exec/detail/cpu_validation.hpp>
 #include <nexigen/exec/detail/path_utils.hpp>
 #include <nexigen/exec/detail/sys_helpers.hpp>
@@ -124,7 +124,7 @@ std::string SuiteAppStatus::to_string() const {
     return std::format("SuiteAppStatus(app={}, instance={}, instance_dir={}, "
                        "artifact_dir={}, attempt={}, state={}, restarts_used={})",
                        app, instance, instance_dir, artifact_dir, attempt,
-                       nexigen::exec::to_string(state), restarts_used);
+                       nexigen::contracts::to_string(state), restarts_used);
 }
 
 std::string SuiteStatus::to_string() const {

@@ -831,6 +831,24 @@ _Avoid_: drop policy
 The endpoint lifecycle: `Stopped`, `WaitingForStart`, `Running`, `Faulted`.
 _Avoid_: status
 
+### Module layering
+
+**Contracts module**:
+The header-only rank-2 module `nexigen::contracts` (`include/nexigen/contracts/`) that owns the plain state, recovery, group and trigger payloads exchanged by more than one of `exec`, `sm`, `phm`, `app` and `tracing`.
+_Avoid_: shared types, common module
+
+**Rank**:
+The integer module position declared in `cmake/layering.tsv`. A source file under `include/` or `src/` may include only its own module and strictly lower ranks; a same-rank include is a violation.
+_Avoid_: layer level, tier
+
+**Shim header**:
+A header left at a pre-move path whose whole content is the marker `// nexigen-shim: forwards to <header>`, the forwarding include, and `using` aliases. Repository code must not include one; only the compatibility test and the packaging consumer do until the documented deprecation window ends.
+_Avoid_: forwarding header, alias header
+
+**Layering baseline**:
+`cmake/layering-baseline.tsv`, the dated, shrink-only record of pre-existing rank and foreign-`detail` violations plus per-module `core/detail` ceilings. A new violation, a stale row, or a row past its deadline fails the layering gate.
+_Avoid_: ignore list, exceptions file
+
 ### Error and status vocabulary
 
 **Result**:

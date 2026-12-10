@@ -4,7 +4,7 @@
 //
 // One blocking poll/accept loop on its own thread; `GET <endpoint>` returns the
 // current exposition snapshot, every other path returns 404. Request-line
-// parsing reuses the pure hub::detail helpers. No SSE, no discovery coupling.
+// parsing reuses the pure core::http_parse helpers. No SSE, no discovery coupling.
 #pragma once
 
 #include <atomic>
@@ -22,7 +22,7 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
-#include <nexigen/hub/detail/http_parse.hpp>
+#include <nexigen/core/http_parse.hpp>
 #include <nexigen/metrics/detail/exposition_buffer.hpp>
 
 namespace nexigen::metrics::detail {
@@ -32,7 +32,7 @@ namespace nexigen::metrics::detail {
 /// One blocking `poll`/`accept` loop on its own thread: a `GET` to the
 /// configured endpoint returns the current exposition snapshot with status 200
 /// and the Prometheus text content type; every other path returns 404.
-/// Request-line parsing reuses the pure `hub::detail` helpers. No SSE and no
+/// Request-line parsing reuses the pure `core::http_parse` helpers. No SSE and no
 /// discovery coupling. Owns its listening socket and closes it on destruction.
 ///
 /// @note Spec `metrics/metrics-daemon`, requirement "Daemon serves GET /metrics
@@ -198,9 +198,11 @@ private:
             }
         }
 
-        hub::detail::RequestLine line{};
-        const auto error = hub::detail::parse_request_line(std::string_view(request, used), line);
-        const bool matched = error == hub::detail::RequestLineError::None && line.path == endpoint_;
+        core::http_parse::RequestLine line{};
+        const auto error =
+            core::http_parse::parse_request_line(std::string_view(request, used), line);
+        const bool matched =
+            error == core::http_parse::RequestLineError::None && line.path == endpoint_;
         if (!matched) {
             static constexpr char not_found[] =
                 "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";

@@ -13,8 +13,8 @@
 
 #include <nexigen/com/client.hpp>
 #include <nexigen/core/result.hpp>
-#include <nexigen/exec/state_ack.hpp>
-#include <nexigen/exec/state_command.hpp>
+#include <nexigen/contracts/state_ack.hpp>
+#include <nexigen/contracts/state_command.hpp>
 #include <nexigen/sm/lightweight_state_machine.hpp>
 #include <nexigen/sm/sm_manifest.hpp>
 #include <nexigen/sm/state_manager.hpp>
@@ -37,7 +37,7 @@ public:
     ///         when a manifest group is unknown or its machine cannot be built.
     [[nodiscard]] static core::Result<LsmRuntime>
     create(const SmManifest& manifest, StateManager& manager,
-           com::Client<exec::StateCommand, exec::StateAck>& em_client,
+           com::Client<nexigen::contracts::StateCommand, nexigen::contracts::StateAck>& em_client,
            StatePublication& publication);
 
     /// @brief Move construction; the sink and bindings move with the runtime.
@@ -60,8 +60,9 @@ public:
     /// @param target Requested state.
     /// @param requester_id Originating requester id.
     /// @return `Success`, `InvalidGraph`, or `ActionFailed` after recovery.
-    [[nodiscard]] TransitionResult request(std::size_t group_index, std::string_view target,
-                                           std::string_view requester_id) noexcept;
+    [[nodiscard]] nexigen::contracts::TransitionResult
+    request(std::size_t group_index, std::string_view target,
+            std::string_view requester_id) noexcept;
 
     /// @brief Cold-path diagnostic rendering.
     ///

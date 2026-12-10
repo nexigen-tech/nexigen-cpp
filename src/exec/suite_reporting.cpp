@@ -11,7 +11,7 @@
 #include <nlohmann/json.hpp>
 
 #include <nexigen/core/result.hpp>
-#include <nexigen/exec/app_state.hpp>
+#include <nexigen/contracts/app_state.hpp>
 #include <nexigen/exec/detail/path_utils.hpp>
 #include <nexigen/exec/detail/suite_reporting.hpp>
 #include <nexigen/exec/detail/sys_helpers.hpp>
@@ -47,19 +47,20 @@ namespace {
     return SuiteState::Unknown;
 }
 
-[[nodiscard]] AppState live_status_to_app_state(std::string_view state, AppState recorded,
-                                                bool have_recorded) noexcept {
+[[nodiscard]] nexigen::contracts::AppState
+live_status_to_app_state(std::string_view state, nexigen::contracts::AppState recorded,
+                         bool have_recorded) noexcept {
     if (state == "running") {
-        return AppState::Running;
+        return nexigen::contracts::AppState::Running;
     }
     if (state == "stopped") {
-        return AppState::Stopped;
+        return nexigen::contracts::AppState::Stopped;
     }
     if (state == "exited") {
-        return AppState::Exited;
+        return nexigen::contracts::AppState::Exited;
     }
-    if (!have_recorded || recorded == AppState::Unknown) {
-        return AppState::Unknown;
+    if (!have_recorded || recorded == nexigen::contracts::AppState::Unknown) {
+        return nexigen::contracts::AppState::Unknown;
     }
     return recorded;
 }
@@ -77,7 +78,8 @@ namespace {
             break;
         }
     }
-    const bool sticky = entry.state == AppState::Failed || entry.state == AppState::Restarting;
+    const bool sticky = entry.state == nexigen::contracts::AppState::Failed ||
+                        entry.state == nexigen::contracts::AppState::Restarting;
     if (!sticky) {
         std::string state;
         ExecutionManager execution_manager;
@@ -158,13 +160,13 @@ void write_terminal_suite_state(const SuiteMetadata& metadata, std::string_view 
             entry.app = app.app;
             entry.instance = app.instance;
             entry.instance_dir = app.instance_dir;
-            entry.state = AppState::Stopped;
+            entry.state = nexigen::contracts::AppState::Stopped;
             status.apps.push_back(std::move(entry));
         }
     }
     status.state = SuiteState::Stopped;
     for (SuiteAppStatus& app : status.apps) {
-        app.state = AppState::Stopped;
+        app.state = nexigen::contracts::AppState::Stopped;
     }
     write_suite_status_file(status, state_path);
 

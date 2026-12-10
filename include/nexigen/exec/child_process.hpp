@@ -16,7 +16,7 @@
 #include <nexigen/app/run_identity.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/exec/app_spec.hpp>
-#include <nexigen/exec/app_state.hpp>
+#include <nexigen/contracts/app_state.hpp>
 #include <nexigen/exec/start_options.hpp>
 
 namespace nexigen::exec {
@@ -89,11 +89,11 @@ public:
 
     // --- Runtime state (public value-type fields) ---
 
-    AppSpec spec{};                          ///< Manifest entry for this app.
-    std::string active_state{};              ///< Function Group State currently selected.
-    std::string instance_dir{};              ///< Control directory.
-    std::string artifact_dir{};              ///< Stream directory for this attempt.
-    AppState state{AppState::Unknown};       ///< Lifecycle state.
+    AppSpec spec{};             ///< Manifest entry for this app.
+    std::string active_state{}; ///< Function Group State currently selected.
+    std::string instance_dir{}; ///< Control directory.
+    std::string artifact_dir{}; ///< Stream directory for this attempt.
+    nexigen::contracts::AppState state{nexigen::contracts::AppState::Unknown}; ///< Lifecycle state.
     std::uint32_t attempt{0};                ///< 1-based attempt counter.
     std::uint32_t restarts_used{0};          ///< Restarts consumed.
     std::uint64_t next_restart_ns{0};        ///< 0 = no retry scheduled.

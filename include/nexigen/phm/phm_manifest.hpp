@@ -19,7 +19,7 @@
 
 #include <nexigen/core/thread_management.hpp>
 #include <nexigen/phm/logical_fork.hpp>
-#include <nexigen/phm/recovery_action.hpp>
+#include <nexigen/contracts/recovery_action.hpp>
 #include <nexigen/phm/watchdog_config.hpp>
 
 namespace nexigen::phm {
@@ -75,7 +75,8 @@ struct DeadlinePair {
 ///       "SafeState escalation"; Spec `phm/manifest`, requirement "Declarative
 ///       health manifest".
 struct RecoveryRule {
-    RecoveryAction action{RecoveryAction::RestartProcess}; ///< Strategy on `Expired`.
+    nexigen::contracts::RecoveryAction action{
+        nexigen::contracts::RecoveryAction::RestartProcess}; ///< Strategy on `Expired`.
     std::string function_group{}; ///< Only used by SwitchFunctionGroupState.
 
     /// @brief Cold-path diagnostic naming the action and function group.

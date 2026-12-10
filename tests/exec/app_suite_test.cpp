@@ -27,10 +27,9 @@
 
 #include <nexigen/core/integrity/sha256.hpp>
 #include <nexigen/app/stop_reason.hpp>
-#include <nexigen/chrono/detail/time_base_segment.hpp>
-#include <nexigen/chrono/detail/time_base_seqlock.hpp>
 #include <nexigen/chrono/time_base_host_domain.hpp>
 #include <nexigen/chrono/time_base_status.hpp>
+#include <nexigen/chrono/time_base_access.hpp>
 #include <nexigen/chrono/timestamp.hpp>
 #include <nexigen/exec/detail/time_base_gate.hpp>
 #include <nexigen/exec/admission_control.hpp>
@@ -49,7 +48,7 @@
 #include <nexigen/exec/detail/suite_launch_plan.hpp>
 #include <nexigen/exec/manifest_accessor.hpp>
 #include <nexigen/exec/machine_manifest.hpp>
-#include <nexigen/exec/state_result.hpp>
+#include <nexigen/contracts/state_result.hpp>
 #include <nexigen/exec/unrecoverable_state.hpp>
 
 namespace core = nexigen::core;
@@ -281,21 +280,25 @@ void test_enums_and_serialization() {
     NX_CHECK(exec::to_string(static_cast<exec::ProcessState>(0x7f)) == "unknown");
 
     for (const auto value :
-         {exec::StateResult::Success, exec::StateResult::InProgress,
-          exec::StateResult::OperationFailed, exec::StateResult::OperationCanceled,
-          exec::StateResult::UnexpectedTermination, exec::StateResult::InvalidTransition,
-          exec::StateResult::InvalidArgument, exec::StateResult::AccessDenied}) {
-        const std::string_view text = exec::to_string(value);
-        exec::StateResult parsed = static_cast<exec::StateResult>(0xff);
-        NX_CHECK(exec::from_string(text, parsed));
+         {nexigen::contracts::StateResult::Success, nexigen::contracts::StateResult::InProgress,
+          nexigen::contracts::StateResult::OperationFailed,
+          nexigen::contracts::StateResult::OperationCanceled,
+          nexigen::contracts::StateResult::UnexpectedTermination,
+          nexigen::contracts::StateResult::InvalidTransition,
+          nexigen::contracts::StateResult::InvalidArgument,
+          nexigen::contracts::StateResult::AccessDenied}) {
+        const std::string_view text = nexigen::contracts::to_string(value);
+        nexigen::contracts::StateResult parsed = static_cast<nexigen::contracts::StateResult>(0xff);
+        NX_CHECK(nexigen::contracts::from_string(text, parsed));
         NX_CHECK(parsed == value);
         NX_CHECK(std::format("{}", value) == text);
         nlohmann::json json;
-        exec::to_json(json, value);
-        exec::from_json(json, parsed);
+        nexigen::contracts::to_json(json, value);
+        nexigen::contracts::from_json(json, parsed);
         NX_CHECK(parsed == value);
     }
-    NX_CHECK(exec::to_string(static_cast<exec::StateResult>(0x7f)) == "unknown");
+    NX_CHECK(nexigen::contracts::to_string(static_cast<nexigen::contracts::StateResult>(0x7f)) ==
+             "unknown");
 
     for (const auto value :
          {exec::SuiteState::Running, exec::SuiteState::Degraded, exec::SuiteState::Failed,
@@ -309,14 +312,15 @@ void test_enums_and_serialization() {
         NX_CHECK(state_json.is_string());
     }
     for (const auto value :
-         {exec::AppState::Running, exec::AppState::Restarting, exec::AppState::Exited,
-          exec::AppState::Stopped, exec::AppState::Failed, exec::AppState::Unknown}) {
-        exec::AppState parsed = static_cast<exec::AppState>(0xff);
-        NX_CHECK(exec::from_string(exec::to_string(value), parsed));
+         {nexigen::contracts::AppState::Running, nexigen::contracts::AppState::Restarting,
+          nexigen::contracts::AppState::Exited, nexigen::contracts::AppState::Stopped,
+          nexigen::contracts::AppState::Failed, nexigen::contracts::AppState::Unknown}) {
+        nexigen::contracts::AppState parsed = static_cast<nexigen::contracts::AppState>(0xff);
+        NX_CHECK(nexigen::contracts::from_string(nexigen::contracts::to_string(value), parsed));
         NX_CHECK(parsed == value);
-        NX_CHECK(std::format("{}", value) == exec::to_string(value));
+        NX_CHECK(std::format("{}", value) == nexigen::contracts::to_string(value));
         nlohmann::json state_json;
-        exec::to_json(state_json, value);
+        nexigen::contracts::to_json(state_json, value);
         NX_CHECK(state_json.is_string());
     }
 
@@ -390,7 +394,7 @@ void test_enums_and_serialization() {
     app_status.instance = "1";
     app_status.artifact_dir = "/artifacts/s/app/1/attempt-0002";
     app_status.attempt = 2;
-    app_status.state = exec::AppState::Failed;
+    app_status.state = nexigen::contracts::AppState::Failed;
     app_status.restarts_used = 1;
     status.apps.push_back(app_status);
     nlohmann::json status_json;
@@ -400,7 +404,7 @@ void test_enums_and_serialization() {
     NX_CHECK(status_round.state == exec::SuiteState::Degraded);
     NX_CHECK(status_round.apps.size() == 1);
     NX_CHECK(status_round.apps[0].attempt == 2);
-    NX_CHECK(status_round.apps[0].state == exec::AppState::Failed);
+    NX_CHECK(status_round.apps[0].state == nexigen::contracts::AppState::Failed);
 
     exec::AppSpec hostile = spec;
     exec::from_json(nlohmann::json::array(), hostile);
@@ -1444,7 +1448,7 @@ void test_start_status_stop() {
     NX_CHECK(exec::stop_suite(suite_dir, 2).has_value());
     status = read_status(suite_dir);
     NX_CHECK(status.state == exec::SuiteState::Stopped);
-    NX_CHECK(find_app(status, "alpha").state == exec::AppState::Stopped);
+    NX_CHECK(find_app(status, "alpha").state == nexigen::contracts::AppState::Stopped);
     NX_CHECK(file_exists(suite_dir + "/suite-exit.json"));
     NX_CHECK(exec::stop_suite(suite_dir, 0).has_value());
 
@@ -1468,7 +1472,7 @@ void test_initial_state_selection() {
         NX_CHECK(wait_until(
             [&] {
                 return find_app(read_status(suite_dir), "initial_app").state ==
-                       exec::AppState::Running;
+                       nexigen::contracts::AppState::Running;
             },
             5000));
         NX_CHECK(exec::stop_suite(suite_dir, 2).has_value());
@@ -1487,7 +1491,8 @@ void test_initial_state_selection() {
     std::string off_dir;
     NX_CHECK(exec::start_suite(off_manifest, off_dir).has_value());
     if (file_exists(off_dir + "/suite.json")) {
-        NX_CHECK(find_app(read_status(off_dir), "off_app").state == exec::AppState::Stopped);
+        NX_CHECK(find_app(read_status(off_dir), "off_app").state ==
+                 nexigen::contracts::AppState::Stopped);
         NX_CHECK(exec::stop_suite(off_dir, 2).has_value());
     }
     remove_tree(off_root);
@@ -1841,12 +1846,12 @@ void test_not_impact_retries_new_attempts() {
         [&] {
             const exec::SuiteStatus status = read_status(suite_dir);
             const exec::SuiteAppStatus app = find_app(status, "crash");
-            return app.state == exec::AppState::Failed && app.attempt == 3;
+            return app.state == nexigen::contracts::AppState::Failed && app.attempt == 3;
         },
         15000));
     const exec::SuiteStatus status = read_status(suite_dir);
     NX_CHECK(status.state == exec::SuiteState::Running);
-    NX_CHECK(find_app(status, "crash").state == exec::AppState::Failed);
+    NX_CHECK(find_app(status, "crash").state == nexigen::contracts::AppState::Failed);
     NX_CHECK(file_exists(exec::attempt_dir_path(artifacts, manifest.suite_id, "crash", "1", 1) +
                          "/stdout.log"));
     NX_CHECK(file_exists(exec::attempt_dir_path(artifacts, manifest.suite_id, "crash", "1", 2) +
@@ -1904,7 +1909,7 @@ void test_failure_impact_restarts_suite() {
     }
     // Unrecoverable State (spec exec/process-types): the failure path must
     // terminate the still-running managed process and invoke the project hook.
-    NX_CHECK(find_app(status, "healthy").state == exec::AppState::Stopped);
+    NX_CHECK(find_app(status, "healthy").state == nexigen::contracts::AppState::Stopped);
     const std::string log_path = artifacts + "/" + manifest.suite_id + "/execution_manager.jsonl";
     NX_CHECK(wait_until([&] { return contains(read_text(log_path), "event=unrecoverable_state"); },
                         5000));
@@ -1936,13 +1941,13 @@ void test_clean_exit_is_final() {
     NX_CHECK(wait_until(
         [&] {
             const exec::SuiteAppStatus app = find_app(read_status(suite_dir), "clean");
-            return app.state == exec::AppState::Exited;
+            return app.state == nexigen::contracts::AppState::Exited;
         },
         10000));
     const exec::SuiteStatus status = read_status(suite_dir);
     NX_CHECK(status.state == exec::SuiteState::Running);
     NX_CHECK(find_app(status, "clean").attempt == 1);
-    NX_CHECK(find_app(status, "clean").state == exec::AppState::Exited);
+    NX_CHECK(find_app(status, "clean").state == nexigen::contracts::AppState::Exited);
     NX_CHECK(exec::stop_suite(suite_dir, 2).has_value());
 
     remove_tree(root);
@@ -1971,10 +1976,13 @@ void test_daemon_exit_is_unexpected() {
     // A daemon exiting 0 without a stop request is an unexpected
     // self-termination, not a normal exit.
     NX_CHECK(wait_until(
-        [&] { return find_app(read_status(suite_dir), "daemon").state == exec::AppState::Failed; },
+        [&] {
+            return find_app(read_status(suite_dir), "daemon").state ==
+                   nexigen::contracts::AppState::Failed;
+        },
         10000));
     const exec::SuiteStatus status = read_status(suite_dir);
-    NX_CHECK(find_app(status, "daemon").state == exec::AppState::Failed);
+    NX_CHECK(find_app(status, "daemon").state == nexigen::contracts::AppState::Failed);
     NX_CHECK(find_app(status, "daemon").attempt == 1);
     NX_CHECK(exec::stop_suite(suite_dir, 2).has_value());
 
@@ -1988,73 +1996,75 @@ void test_execution_state_tracker() {
     tracker.register_process("setup", exec::ProcessType::Oneshot);
     NX_CHECK(tracker.process_count() == 2U);
     NX_CHECK(!tracker.ready("sensor"));
-    NX_CHECK(tracker.state("sensor") == exec::AppState::Unknown);
+    NX_CHECK(tracker.state("sensor") == nexigen::contracts::AppState::Unknown);
     NX_CHECK(!tracker.run_confirmed());
 
     // A daemon that never reports stays non-running; a oneshot does not report.
-    NX_CHECK(!tracker.report_execution_state("setup", exec::AppState::Running));
-    NX_CHECK(!tracker.report_execution_state("missing", exec::AppState::Running));
-    NX_CHECK(tracker.state("setup") == exec::AppState::Unknown);
+    NX_CHECK(!tracker.report_execution_state("setup", nexigen::contracts::AppState::Running));
+    NX_CHECK(!tracker.report_execution_state("missing", nexigen::contracts::AppState::Running));
+    NX_CHECK(tracker.state("setup") == nexigen::contracts::AppState::Unknown);
 
     // A daemon reporting Run reaches running but the oneshot still blocks.
     tracker.on_launch("sensor");
-    NX_CHECK(tracker.report_execution_state("sensor", exec::AppState::Running));
+    NX_CHECK(tracker.report_execution_state("sensor", nexigen::contracts::AppState::Running));
     NX_CHECK(tracker.ready("sensor"));
-    NX_CHECK(tracker.state("sensor") == exec::AppState::Running);
+    NX_CHECK(tracker.state("sensor") == nexigen::contracts::AppState::Running);
     NX_CHECK(!tracker.run_confirmed());
 
     NX_CHECK(tracker.on_exit("setup", 0));
-    NX_CHECK(tracker.state("setup") == exec::AppState::Exited);
+    NX_CHECK(tracker.state("setup") == nexigen::contracts::AppState::Exited);
     NX_CHECK(tracker.run_confirmed());
     const std::vector<std::string> bound{"sensor", "setup"};
     NX_CHECK(tracker.run_confirmed(bound));
 
     // A daemon exiting without a stop request is a failure.
     NX_CHECK(!tracker.on_exit("sensor", 0));
-    NX_CHECK(tracker.state("sensor") == exec::AppState::Failed);
+    NX_CHECK(tracker.state("sensor") == nexigen::contracts::AppState::Failed);
     NX_CHECK(!tracker.run_confirmed());
 
     // A requested stop resets readiness; re-registration keeps the record.
     tracker.on_stop("sensor");
-    NX_CHECK(tracker.state("sensor") == exec::AppState::Unknown);
+    NX_CHECK(tracker.state("sensor") == nexigen::contracts::AppState::Unknown);
     tracker.register_process("sensor", exec::ProcessType::Daemon);
     NX_CHECK(tracker.process_count() == 2U);
 
     // A relaunch resets a stale `Exited` oneshot so the new launch must exit
     // again before the switch can be confirmed.
-    NX_CHECK(tracker.state("setup") == exec::AppState::Exited);
+    NX_CHECK(tracker.state("setup") == nexigen::contracts::AppState::Exited);
     tracker.on_start("setup");
-    NX_CHECK(tracker.state("setup") == exec::AppState::Unknown);
+    NX_CHECK(tracker.state("setup") == nexigen::contracts::AppState::Unknown);
     NX_CHECK(!tracker.run_confirmed());
     tracker.on_launch("sensor");
-    NX_CHECK(tracker.report_execution_state("sensor", exec::AppState::Running));
+    NX_CHECK(tracker.report_execution_state("sensor", nexigen::contracts::AppState::Running));
     NX_CHECK(tracker.on_exit("setup", 0));
     NX_CHECK(tracker.run_confirmed());
 
     // A non-zero oneshot exit is a failure too.
     tracker.register_process("setup2", exec::ProcessType::Oneshot);
     NX_CHECK(!tracker.on_exit("setup2", 3));
-    NX_CHECK(tracker.state("setup2") == exec::AppState::Failed);
+    NX_CHECK(tracker.state("setup2") == nexigen::contracts::AppState::Failed);
     NX_CHECK(std::format("{}", tracker) == tracker.to_string());
 
     // Reporting and non-reporting are independent of termination behavior.
     tracker.register_process("reporting_daemon", exec::ProcessType::Daemon, true);
     tracker.on_launch("reporting_daemon");
     NX_CHECK(tracker.process_state("reporting_daemon") == exec::ProcessState::Starting);
-    NX_CHECK(tracker.report_execution_state("reporting_daemon", exec::AppState::Running));
+    NX_CHECK(
+        tracker.report_execution_state("reporting_daemon", nexigen::contracts::AppState::Running));
     NX_CHECK(tracker.process_state("reporting_daemon") == exec::ProcessState::Running);
 
     tracker.register_process("nonreporting_daemon", exec::ProcessType::Daemon, false);
     tracker.on_launch("nonreporting_daemon");
     NX_CHECK(tracker.process_state("nonreporting_daemon") == exec::ProcessState::Running);
-    NX_CHECK(tracker.state("nonreporting_daemon") == exec::AppState::Running);
-    NX_CHECK(!tracker.report_execution_state("nonreporting_daemon", exec::AppState::Running));
+    NX_CHECK(tracker.state("nonreporting_daemon") == nexigen::contracts::AppState::Running);
+    NX_CHECK(!tracker.report_execution_state("nonreporting_daemon",
+                                             nexigen::contracts::AppState::Running));
 
     tracker.on_stop("reporting_daemon");
     NX_CHECK(tracker.process_state("reporting_daemon") == exec::ProcessState::Terminating);
     tracker.on_reaped("reporting_daemon");
     NX_CHECK(tracker.process_state("reporting_daemon") == exec::ProcessState::Terminated);
-    NX_CHECK(tracker.state("reporting_daemon") == exec::AppState::Exited);
+    NX_CHECK(tracker.state("reporting_daemon") == nexigen::contracts::AppState::Exited);
     NX_CHECK(!tracker.on_exit("nonreporting_daemon", 0));
     NX_CHECK(tracker.process_state("nonreporting_daemon") == exec::ProcessState::Terminated);
 
@@ -2151,7 +2161,7 @@ void test_execution_manager_logging_and_affinity() {
 
     const exec::SuiteStatus status = read_status(suite_dir);
     const exec::SuiteAppStatus app = find_app(status, "logged");
-    NX_CHECK(app.state == exec::AppState::Running);
+    NX_CHECK(app.state == nexigen::contracts::AppState::Running);
     const auto resource = exec::read_json_file(app.instance_dir + "/resource.json");
     NX_CHECK(resource.has_value());
     if (resource) {
@@ -2654,14 +2664,15 @@ void test_time_base_dependency_orders_start() {
     manifest.apps.push_back(std::move(alpha));
     manifest.apps.push_back(std::move(beta));
 
-    auto created = nexigen::chrono::detail::TimeBaseSegment::create(manifest.time_base_segment, 1U);
+    auto created =
+        nexigen::chrono::time_base_access::TimeBaseSegment::create(manifest.time_base_segment, 1U);
     NX_CHECK(created.has_value());
     if (!created) {
         remove_tree(root);
         remove_tree(artifacts);
         return;
     }
-    nexigen::chrono::detail::TimeBaseSegment segment = std::move(*created);
+    nexigen::chrono::time_base_access::TimeBaseSegment segment = std::move(*created);
 
     std::string suite_dir;
     NX_CHECK(exec::start_suite(manifest, suite_dir).has_value());
@@ -2690,8 +2701,8 @@ void test_time_base_dependency_orders_start() {
         block.rows[0].valid_to_native = now->nanoseconds() + 60'000'000'000ULL;
         block.rows[0].valid_from_canonical = now->nanoseconds();
         block.rows[0].valid_to_canonical = now->nanoseconds() + 60'000'000'000ULL;
-        nexigen::chrono::detail::TimeBaseWriter{*segment.block()}.publish(block,
-                                                                          now->nanoseconds());
+        nexigen::chrono::time_base_access::TimeBaseWriter{*segment.block()}.publish(
+            block, now->nanoseconds());
     }
 
     // Once the base reports Ready, the dependent starts under the configured
@@ -2724,14 +2735,15 @@ void test_time_base_retry_hold() {
     manifest.apps.push_back(std::move(alpha));
     manifest.apps.push_back(std::move(beta));
 
-    auto created = nexigen::chrono::detail::TimeBaseSegment::create(manifest.time_base_segment, 1U);
+    auto created =
+        nexigen::chrono::time_base_access::TimeBaseSegment::create(manifest.time_base_segment, 1U);
     NX_CHECK(created.has_value());
     if (!created) {
         remove_tree(root);
         remove_tree(artifacts);
         return;
     }
-    nexigen::chrono::detail::TimeBaseSegment segment = std::move(*created);
+    nexigen::chrono::time_base_access::TimeBaseSegment segment = std::move(*created);
 
     std::string suite_dir;
     NX_CHECK(exec::start_suite(manifest, suite_dir).has_value());
@@ -2764,8 +2776,8 @@ void test_time_base_retry_hold() {
         block.rows[0].valid_to_native = now->nanoseconds() + 60'000'000'000ULL;
         block.rows[0].valid_from_canonical = now->nanoseconds();
         block.rows[0].valid_to_canonical = now->nanoseconds() + 60'000'000'000ULL;
-        nexigen::chrono::detail::TimeBaseWriter{*segment.block()}.publish(block,
-                                                                          now->nanoseconds());
+        nexigen::chrono::time_base_access::TimeBaseWriter{*segment.block()}.publish(
+            block, now->nanoseconds());
     }
 
     for (int attempt = 0; attempt < 100 && read_text(root + "/beta.runs").size() < 2U; ++attempt) {
@@ -2808,13 +2820,13 @@ void test_launch_settings_path_resolution() {
 
 void test_time_base_gate() {
     const std::string name = "/nexigen-tb-gate-" + std::to_string(static_cast<long>(::getpid()));
-    auto created = nexigen::chrono::detail::TimeBaseSegment::create(name, 1U);
+    auto created = nexigen::chrono::time_base_access::TimeBaseSegment::create(name, 1U);
     NX_CHECK(created.has_value());
     if (!created) {
         return;
     }
-    nexigen::chrono::detail::TimeBaseSegment segment = std::move(*created);
-    nexigen::chrono::detail::TimeBaseWriter writer{*segment.block()};
+    nexigen::chrono::time_base_access::TimeBaseSegment segment = std::move(*created);
+    nexigen::chrono::time_base_access::TimeBaseWriter writer{*segment.block()};
 
     const auto now = nexigen::chrono::Timestamp::now();
     NX_CHECK(now.has_value());

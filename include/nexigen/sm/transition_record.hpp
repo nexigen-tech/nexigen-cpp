@@ -11,7 +11,7 @@
 #include <format>
 #include <string>
 
-#include <nexigen/sm/transition_result.hpp>
+#include <nexigen/contracts/transition_result.hpp>
 
 namespace nexigen::sm {
 
@@ -29,12 +29,13 @@ inline constexpr std::size_t k_audit_name_length = 32;
 ///
 /// @note Spec `sm/telemetry`, requirement "Transition audit log".
 struct TransitionRecord {
-    std::uint64_t timestamp_ns{0};                      ///< Monotonic event timestamp.
-    char function_group[k_audit_name_length]{};         ///< Affected group name.
-    char old_state[k_audit_name_length]{};              ///< State before the request.
-    char new_state[k_audit_name_length]{};              ///< Requested or applied state.
-    char requester_id[k_audit_name_length]{};           ///< Requester identity.
-    TransitionResult result{TransitionResult::Success}; ///< Arbitration outcome.
+    std::uint64_t timestamp_ns{0};              ///< Monotonic event timestamp.
+    char function_group[k_audit_name_length]{}; ///< Affected group name.
+    char old_state[k_audit_name_length]{};      ///< State before the request.
+    char new_state[k_audit_name_length]{};      ///< Requested or applied state.
+    char requester_id[k_audit_name_length]{};   ///< Requester identity.
+    nexigen::contracts::TransitionResult result{
+        nexigen::contracts::TransitionResult::Success}; ///< Arbitration outcome.
 
     /// @brief Render the record as a diagnostic string.
     ///
@@ -47,7 +48,8 @@ struct TransitionRecord {
             "TransitionRecord(timestamp_ns={}, function_group={}, old_state={}, new_state={}, "
             "requester_id={}, result={})",
             timestamp_ns, std::string(function_group), std::string(old_state),
-            std::string(new_state), std::string(requester_id), nexigen::sm::to_string(result));
+            std::string(new_state), std::string(requester_id),
+            nexigen::contracts::to_string(result));
     }
 };
 

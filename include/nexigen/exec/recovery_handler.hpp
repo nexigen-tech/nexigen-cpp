@@ -18,9 +18,9 @@
 #include <nexigen/com/server.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/exec/suite_manifest.hpp>
-#include <nexigen/phm/recovery_reason.hpp>
-#include <nexigen/phm/recovery_request.hpp>
-#include <nexigen/phm/recovery_response.hpp>
+#include <nexigen/contracts/recovery_reason.hpp>
+#include <nexigen/contracts/recovery_request.hpp>
+#include <nexigen/contracts/recovery_response.hpp>
 
 namespace nexigen::exec {
 
@@ -44,7 +44,7 @@ public:
     ///
     /// @param app Application name from the request.
     /// @return `None` when the restart may be queued, or the reason it cannot.
-    using ValidateFn = std::function<nexigen::phm::RecoveryReason(std::string_view app)>;
+    using ValidateFn = std::function<nexigen::contracts::RecoveryReason(std::string_view app)>;
 
     /// @brief Open the recovery service.
     ///
@@ -85,8 +85,8 @@ public:
     /// @note Spec `exec/process-supervision`, requirements "Recovery restart is
     ///       admitted asynchronously" and "Recovery response carries a
     ///       rejection reason".
-    [[nodiscard]] nexigen::phm::RecoveryResponse
-    handle(const nexigen::phm::RecoveryRequest& request) noexcept;
+    [[nodiscard]] nexigen::contracts::RecoveryResponse
+    handle(const nexigen::contracts::RecoveryRequest& request) noexcept;
 
     /// @brief Receive and answer one pending request, if any.
     ///
@@ -114,20 +114,22 @@ public:
 private:
     /// @brief One admitted restart waiting for the control thread.
     struct PendingRestart {
-        char app[nexigen::phm::k_recovery_name_length]{}; ///< NUL-terminated application name.
+        char
+            app[nexigen::contracts::k_recovery_name_length]{}; ///< NUL-terminated application name.
     };
 
     /// @brief Capacity of the admitted-restart queue.
     static constexpr std::size_t k_pending_capacity = 8;
 
     RecoveryHandler(
-        com::Server<nexigen::phm::RecoveryRequest, nexigen::phm::RecoveryResponse> server,
+        com::Server<nexigen::contracts::RecoveryRequest, nexigen::contracts::RecoveryResponse>
+            server,
         const SuiteManifest& manifest) noexcept;
 
     /// @brief Queue one admitted application name.
     [[nodiscard]] bool enqueue(std::string_view app) noexcept;
 
-    com::Server<nexigen::phm::RecoveryRequest, nexigen::phm::RecoveryResponse> server_;
+    com::Server<nexigen::contracts::RecoveryRequest, nexigen::contracts::RecoveryResponse> server_;
     const SuiteManifest* manifest_; ///< Suite manifest; must outlive the handler.
     RestartFn restart_{};           ///< Installed restart callback.
     ValidateFn validate_{};         ///< Installed admission check.

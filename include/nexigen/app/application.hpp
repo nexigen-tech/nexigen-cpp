@@ -52,7 +52,7 @@
 #include <nexigen/core/app_id.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/core/settings_diagnostic.hpp>
-#include <nexigen/exec/application_state.hpp>
+#include <nexigen/contracts/application_state.hpp>
 #include <nexigen/metrics/counter.hpp>
 #include <nexigen/metrics/explicit_histogram.hpp>
 #include <nexigen/metrics/gauge.hpp>
@@ -60,9 +60,9 @@
 #include <nexigen/metrics/policy_enums.hpp>
 #include <nexigen/phm/health_state.hpp>
 #include <nexigen/phm/supervised_entity.hpp>
-#include <nexigen/sm/group_state_payload.hpp>
-#include <nexigen/sm/trigger_request.hpp>
-#include <nexigen/sm/trigger_response.hpp>
+#include <nexigen/contracts/group_state_payload.hpp>
+#include <nexigen/contracts/trigger_request.hpp>
+#include <nexigen/contracts/trigger_response.hpp>
 
 namespace nexigen::app {
 
@@ -370,7 +370,7 @@ public:
         if (!readiness_reporter_) {
             return std::unexpected(com::Error::InvalidState);
         }
-        return readiness_reporter_->report(exec::AppState::Running);
+        return readiness_reporter_->report(nexigen::contracts::AppState::Running);
     }
 
     /// @brief Read the current SM Function Group state without blocking.
@@ -379,7 +379,7 @@ public:
     ///         `com::Error::InvalidState` when supervision is disabled.
     /// @note Spec `app/supervision`, requirement "Application exposes
     ///       supervision reporting"; the reader never polls the state machine.
-    [[nodiscard]] com::Result<sm::GroupStatePayload> group_state() const noexcept {
+    [[nodiscard]] com::Result<nexigen::contracts::GroupStatePayload> group_state() const noexcept {
         if (!group_state_reader_) {
             return std::unexpected(com::Error::InvalidState);
         }
@@ -398,13 +398,13 @@ public:
     ///       supervision reporting".
     /// @warning Blocks up to @p timeout; do not call it from a real-time tick
     ///          when the SM may be slow.
-    [[nodiscard]] com::Result<sm::TriggerResponse>
+    [[nodiscard]] com::Result<nexigen::contracts::TriggerResponse>
     trigger(std::string_view target_state, std::string_view requester_id,
             std::chrono::milliseconds timeout = std::chrono::milliseconds{100}) noexcept {
         if (!trigger_client_) {
             return std::unexpected(com::Error::InvalidState);
         }
-        sm::TriggerRequest request{};
+        nexigen::contracts::TriggerRequest request{};
         if (!fill_name(request.function_group, channels_.function_group) ||
             !fill_name(request.target_state, target_state) ||
             !fill_name(request.requester_id, requester_id)) {
@@ -1026,7 +1026,7 @@ private:
         }
         supervised_entity_.emplace(std::move(*entity));
 
-        auto reporter = exec::ApplicationStateReporter::create(*node_, app_name_);
+        auto reporter = nexigen::contracts::ApplicationStateReporter::create(*node_, app_name_);
         if (!reporter) {
             return std::unexpected(transport_error(reporter.error()));
         }
@@ -1036,7 +1036,8 @@ private:
         if (!group_name) {
             return std::unexpected(transport_error(group_name.error()));
         }
-        auto reader = com::FieldListener<sm::GroupStatePayload>::open(*node_, *group_name);
+        auto reader =
+            com::FieldListener<nexigen::contracts::GroupStatePayload>::open(*node_, *group_name);
         if (!reader) {
             return std::unexpected(transport_error(reader.error()));
         }
@@ -1047,7 +1048,8 @@ private:
             return std::unexpected(transport_error(trigger_name.error()));
         }
         auto client =
-            com::Client<sm::TriggerRequest, sm::TriggerResponse>::create(*node_, *trigger_name);
+            com::Client<nexigen::contracts::TriggerRequest,
+                        nexigen::contracts::TriggerResponse>::create(*node_, *trigger_name);
         if (!client) {
             return std::unexpected(transport_error(client.error()));
         }
@@ -1427,9 +1429,13 @@ private:
     std::optional<com::EventConsumerSet<max_subscriptions>> consumer_set_{}; ///< Input WaitSet.
     SupervisionChannels channels_{}; ///< Resolved supervision service names.
     std::optional<phm::SupervisedEntity> supervised_entity_{}; ///< PHM checkpoint/health handle.
-    std::optional<exec::ApplicationStateReporter> readiness_reporter_{}; ///< EM readiness.
-    std::optional<com::FieldListener<sm::GroupStatePayload>> group_state_reader_{}; ///< SM state.
-    std::optional<com::Client<sm::TriggerRequest, sm::TriggerResponse>> trigger_client_{}; ///< SM.
+    std::optional<nexigen::contracts::ApplicationStateReporter>
+        readiness_reporter_{}; ///< EM readiness.
+    std::optional<com::FieldListener<nexigen::contracts::GroupStatePayload>>
+        group_state_reader_{}; ///< SM state.
+    std::optional<
+        com::Client<nexigen::contracts::TriggerRequest, nexigen::contracts::TriggerResponse>>
+        trigger_client_{};                                   ///< SM.
     std::vector<std::unique_ptr<OutputPortBase>> outputs_{}; ///< Type-erased output ports.
     std::vector<core::SettingsDiagnostic> diagnostics_{};    ///< Retained cold-path failures.
     std::unique_ptr<detail::SigpipeGuard> sigpipe_{};        ///< Process-global SIGPIPE guard.

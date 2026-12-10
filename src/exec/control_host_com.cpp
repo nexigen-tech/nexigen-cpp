@@ -24,7 +24,7 @@
 #include <nexigen/exec/execution_state_tracker.hpp>
 #include <nexigen/exec/function_group_registry.hpp>
 #include <nexigen/exec/root_function_group.hpp>
-#include <nexigen/exec/root_state_query.hpp>
+#include <nexigen/contracts/root_state_query.hpp>
 #include <nexigen/exec/process_lifecycle.hpp>
 #include <nexigen/exec/recovery_handler.hpp>
 #include <nexigen/exec/state_client.hpp>
@@ -47,7 +47,8 @@ constexpr const char* recovery_service_name = "Nexigen/PHM/Recovery";
 /// @brief EM→PHM health heartbeat (checkpoint id 1), mirroring SM's channel.
 constexpr const char* health_service_name = "Nexigen/EM/Health";
 
-using RootQueryServer = com::Server<std::monostate, InitialRootStateTransitionResultResponse>;
+using RootQueryServer =
+    com::Server<std::monostate, nexigen::contracts::InitialRootStateTransitionResultResponse>;
 using LifecyclePublisher = com::Publisher<ProcessLifecycleEvent>;
 
 /// @brief Last lifecycle state published for one application.
@@ -88,24 +89,24 @@ public:
         publish_lifecycle_changes();
     }
 
-    [[nodiscard]] StateResult request_state(std::string_view group,
-                                            std::string_view state) noexcept override {
+    [[nodiscard]] nexigen::contracts::StateResult
+    request_state(std::string_view group, std::string_view state) noexcept override {
         if (!client_) {
-            return StateResult::InvalidArgument;
+            return nexigen::contracts::StateResult::InvalidArgument;
         }
         // The suite supervisor is the EM-internal caller: it may request the
         // EM-owned RootFG Off state. External SetState still rejects it.
         if (has_machine_group_ && is_root_function_group(group) && state == k_root_state_off) {
             client_->shutdown_machine();
             if (!initial_machine_settled_) {
-                initial_machine_result_ = StateResult::Success;
+                initial_machine_result_ = nexigen::contracts::StateResult::Success;
                 initial_machine_settled_ = true;
             }
-            return StateResult::Success;
+            return nexigen::contracts::StateResult::Success;
         }
-        const StateResult result = client_->request_state(group, state);
+        const nexigen::contracts::StateResult result = client_->request_state(group, state);
         if (has_machine_group_ && !initial_machine_settled_ && is_root_function_group(group) &&
-            result != StateResult::InProgress) {
+            result != nexigen::contracts::StateResult::InProgress) {
             initial_machine_result_ = result;
             initial_machine_settled_ = true;
         }
@@ -125,7 +126,7 @@ public:
             client_->reset_groups();
         }
         initial_machine_settled_ = false;
-        initial_machine_result_ = StateResult::InvalidArgument;
+        initial_machine_result_ = nexigen::contracts::StateResult::InvalidArgument;
     }
 
     void shutdown_machine() noexcept override {
@@ -168,13 +169,13 @@ public:
     }
 
     /// @brief Side-effect-free admission check for one recovery restart.
-    [[nodiscard]] nexigen::phm::RecoveryReason admit_recovery(std::string_view app) noexcept {
+    [[nodiscard]] nexigen::contracts::RecoveryReason admit_recovery(std::string_view app) noexcept {
         if (!restart_handler_) {
-            return nexigen::phm::RecoveryReason::SystemError;
+            return nexigen::contracts::RecoveryReason::SystemError;
         }
         if (recovery_admission_) {
-            const nexigen::phm::RecoveryReason verdict = recovery_admission_(app);
-            if (verdict != nexigen::phm::RecoveryReason::None) {
+            const nexigen::contracts::RecoveryReason verdict = recovery_admission_(app);
+            if (verdict != nexigen::contracts::RecoveryReason::None) {
                 return verdict;
             }
         }
@@ -182,9 +183,9 @@ public:
         const PublishedLifecycle* entry = published_for(app);
         const ProcessState published = entry != nullptr ? entry->last : ProcessState::Idle;
         if (tracked == ProcessState::Starting || published == ProcessState::Terminating) {
-            return nexigen::phm::RecoveryReason::AlreadyRestarting;
+            return nexigen::contracts::RecoveryReason::AlreadyRestarting;
         }
-        return nexigen::phm::RecoveryReason::None;
+        return nexigen::contracts::RecoveryReason::None;
     }
 
     [[nodiscard]] core::Status restart_process(std::string_view app) noexcept override {
@@ -211,7 +212,8 @@ public:
         return tracker_.process_state(app);
     }
 
-    [[nodiscard]] AppState app_state(std::string_view app) const noexcept override {
+    [[nodiscard]] nexigen::contracts::AppState
+    app_state(std::string_view app) const noexcept override {
         return tracker_.state(app);
     }
 
@@ -390,11 +392,11 @@ private:
         if (!received || !received->has_value()) {
             return;
         }
-        InitialRootStateTransitionResultResponse response{};
+        nexigen::contracts::InitialRootStateTransitionResultResponse response{};
         if (!has_machine_group_) {
-            response.result = StateResult::InvalidArgument;
+            response.result = nexigen::contracts::StateResult::InvalidArgument;
         } else if (!initial_machine_settled_) {
-            response.result = StateResult::InProgress;
+            response.result = nexigen::contracts::StateResult::InProgress;
         } else {
             response.result = initial_machine_result_;
         }
@@ -414,7 +416,8 @@ private:
     std::vector<PublishedLifecycle> published_{};
     bool has_machine_group_{false};
     bool initial_machine_settled_{false};
-    StateResult initial_machine_result_{StateResult::InvalidArgument};
+    nexigen::contracts::StateResult initial_machine_result_{
+        nexigen::contracts::StateResult::InvalidArgument};
     RecoveryAdmissionFn recovery_admission_{};
     ProcessHandler start_handler_{};
     ProcessHandler stop_handler_{};

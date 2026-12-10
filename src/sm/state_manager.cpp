@@ -93,38 +93,39 @@ bool StateManager::is_application_group(std::size_t index) const noexcept {
     return manifest_.function_groups[index].application_group;
 }
 
-TransitionResult StateManager::request_transition(std::size_t index, std::string_view target,
-                                                  std::string_view requester_id) noexcept {
+nexigen::contracts::TransitionResult
+StateManager::request_transition(std::size_t index, std::string_view target,
+                                 std::string_view requester_id) noexcept {
     GroupRuntime& group = groups_[index];
     const std::string_view current = state(index);
 
     // 1. Transition graph validation (REQ_SM_003).
     if (current == target || !is_allowed(index, current, target)) {
-        return TransitionResult::InvalidGraph;
+        return nexigen::contracts::TransitionResult::InvalidGraph;
     }
     const std::size_t target_index = find_state(index, target);
     if (target_index >= manifest_.function_groups[index].states.size()) {
-        return TransitionResult::InvalidGraph;
+        return nexigen::contracts::TransitionResult::InvalidGraph;
     }
 
     // 1b. Application-group start gate (spec sm/state-machine "Startup and
     // shutdown sequencing"): no application group starts before RootFG::Run.
     if (manifest_.function_groups[index].application_group && !application_groups_may_start() &&
         !is_off_like(target)) {
-        return TransitionResult::InvalidGraph;
+        return nexigen::contracts::TransitionResult::InvalidGraph;
     }
 
     // 2. Arbitration by requester priority (REQ_SM_004).
     const std::int32_t priority = manifest_.priority_of(requester_id);
     if (priority < group.holder_priority) {
-        return TransitionResult::RejectedByPriority;
+        return nexigen::contracts::TransitionResult::RejectedByPriority;
     }
 
     group.state_index = target_index;
     group.holder_priority = priority;
     std::snprintf(group.holder_requester, sizeof(group.holder_requester), "%s",
                   requester_id.data());
-    return TransitionResult::Success;
+    return nexigen::contracts::TransitionResult::Success;
 }
 
 bool StateManager::begin_startup() noexcept {

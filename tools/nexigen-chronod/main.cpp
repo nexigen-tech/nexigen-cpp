@@ -22,9 +22,9 @@
 #include <sys/mman.h>
 
 #include <nexigen/chrono/boot_identity.hpp>
+#include <nexigen/chrono/time_base_access.hpp>
 #include <nexigen/chrono/daemon_runtime.hpp>
 #include <nexigen/chrono/detail/deadline.hpp>
-#include <nexigen/chrono/detail/time_base_segment.hpp>
 #include <nexigen/chrono/json_file_sink_config.hpp>
 #include <nexigen/chrono/phc_cross_timestamp.hpp>
 #include <nexigen/chrono/time_base_daemon_config.hpp>
@@ -306,13 +306,13 @@ void setup_session_recording(const nexigen::chrono::TimeBaseDaemonConfig& config
 /// @param bridge Bridge, or an empty optional when recording is disabled.
 /// @param segment Published segment.
 void record_published_block(std::optional<nexigen::recorder::TimeBaseSessionBridge>& bridge,
-                            nexigen::chrono::detail::TimeBaseSegment& segment) {
+                            nexigen::chrono::time_base_access::TimeBaseSegment& segment) {
     using namespace nexigen;
     if (!bridge.has_value()) {
         return;
     }
     chrono::TimeBaseBlock published{};
-    if (chrono::detail::TimeBaseReader{*segment.block()}.read(published)) {
+    if (chrono::time_base_access::TimeBaseReader{*segment.block()}.read(published)) {
         static_cast<void>(bridge->record(published));
     }
 }
@@ -363,14 +363,15 @@ int main(int argc, char** argv) {
     std::optional<recorder::TimeBaseSessionBridge> session_bridge{};
     setup_session_recording(config, boot_uuid, boot_token, session_writer, session_bridge);
 
-    auto created = chrono::detail::TimeBaseSegment::create(config.segment_name, boot_token);
+    auto created =
+        chrono::time_base_access::TimeBaseSegment::create(config.segment_name, boot_token);
     if (!created) {
         std::fprintf(stderr, "nexigen-chronod: segment %s: %s\n", config.segment_name.c_str(),
                      std::string(core::to_string(created.error())).c_str());
         close_session(session_writer);
         return 1;
     }
-    chrono::detail::TimeBaseSegment segment = std::move(*created);
+    chrono::time_base_access::TimeBaseSegment segment = std::move(*created);
 
     chrono::HostClockState clock_state{};
     const chrono::HostClockSource source = chrono::production_host_clock(clock_state);

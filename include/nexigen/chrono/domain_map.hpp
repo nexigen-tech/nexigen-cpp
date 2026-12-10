@@ -11,7 +11,7 @@
 
 #include <nexigen/core/detail/int128.hpp>
 
-namespace nexigen::chrono::detail {
+namespace nexigen::chrono {
 
 /// @brief Q32 fixed-point fractional bits.
 inline constexpr unsigned domain_scale_shift = 32U;
@@ -85,10 +85,11 @@ inline constexpr unsigned domain_scale_shift = 32U;
 /// @param candidate Newly sampled Q32 scale.
 /// @param published Last published Q32 scale.
 /// @return `true` when the scales differ by more than 1 ppm of `published`.
-[[nodiscard]] inline bool scale_moved_ppm(std::uint64_t candidate, std::uint64_t published) noexcept {
+[[nodiscard]] inline bool scale_moved_ppm(std::uint64_t candidate,
+                                          std::uint64_t published) noexcept {
     const std::uint64_t difference =
         candidate > published ? candidate - published : published - candidate;
     return difference > published / 1'000'000U;
 }
 
-} // namespace nexigen::chrono::detail
+} // namespace nexigen::chrono

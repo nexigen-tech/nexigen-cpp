@@ -5,7 +5,7 @@
 публичным заголовкам `include/nexigen/`, спецификациям `openspec/specs/` и
 целям сборки `CMakeLists.txt`.
 
-Актуально на 18.11.2026: 14 модулей и 401 заголовок в `include/nexigen/`
+Актуально на 10.12.2026: 17 модулей и 614 заголовков в `include/nexigen/`
 (включая `detail/`). Основной корпус OpenSpec — 129 capability, 929 требований
 и 2409 сценариев (включая `synchro`, добавленный архивированным change
 `add-synchro-event-sync`).
@@ -51,21 +51,23 @@
 
 | Слой | Модуль | CMake-цель | Тип | Заголовки | Назначение |
 |---|---|---|---:|---:|---|
-| L0 | `nexigen::core` | `nexigen_core` | INTERFACE | 25 | `Result`/`ErrorCode`, сериализация, `LogLevel`, enum-словари, SPSC-очереди, потоки и affinity, sink/settings-инфраструктура, integrity-примитивы |
-| L1 | `nexigen::chrono` | `nexigen_chrono` | STATIC | 40 | `Timestamp`, `CivilTime`, калиброванный TSC, `Provider`/`Worker`, UTC-смещение, time-sync монитор, **time base (домены, seqlock-блок, `nexigen-chronod`)**, sinks и настройки |
-| L1 | `nexigen::com` | `nexigen_com` | STATIC, gate | 54 | SOA поверх iceoryx2: `Node`, pub/sub, request/response, `Event`, event channels, `Field`, `WaitSet`, `ServiceManifest`, E2E |
-| L1 | `nexigen::hw::can` | `nexigen_hw_can` | STATIC | 20 | CAN ISO-11898: `CanMessage`, каналы, `CanDriver`, timestamp/sequence/error provenance; `nexigen_hw_can_com` — COM-мосты и клиент |
-| L2 | `nexigen::logging` | `nexigen_logging` | STATIC | 37 | Асинхронные логгеры, `LogRecord`, уровни, anti-spam, ротация, кадры и настройки |
-| L2 | `nexigen::metrics` | `nexigen_metrics` | STATIC | 49 | Счётчики, gauge, гистограммы, статистика, `MetricProvider`, sinks, Prometheus, кадры |
-| L2 | `nexigen::tracing` | `nexigen_tracing` | STATIC | 35 | `TracerProvider`, `ScopedSpan`, контекст трассировки, sinks, кадры и daemon-сессия |
+| L0 | `nexigen::core` | `nexigen_core` | INTERFACE | 42 | `Result`/`ErrorCode`, сериализация, `LogLevel`, enum-словари, SPSC-очереди, потоки и affinity, sink/settings-инфраструктура, integrity-примитивы |
+| L1 | `nexigen::chrono` | `nexigen_chrono` | STATIC | 55 | `Timestamp`, `CivilTime`, калиброванный TSC, `Provider`/`Worker`, UTC-смещение, time-sync монитор, **time base (домены, seqlock-блок, `nexigen-chronod`)**, sinks и настройки |
+| L1 | `nexigen::com` | `nexigen_com` | STATIC, gate | 71 | SOA поверх iceoryx2: `Node`, pub/sub, request/response, `Event`, event channels, `Field`, `WaitSet`, `ServiceManifest`, E2E |
+| L1 | `nexigen::hw::can` | `nexigen_hw_can` | STATIC | 30 | CAN ISO-11898: `CanMessage`, каналы, `CanDriver`, timestamp/sequence/error provenance; `nexigen_hw_can_com` — COM-мосты и клиент |
+| L6 | `nexigen::canopen` | `nexigen_canopen` | STATIC | 49 | CiA 306 EDS/DCF, PDO unpacking, SDO frame assembly, COB-ID routing; `canopen_observability` — runtime-телеметрия |
+| L2 | `nexigen::logging` | `nexigen_logging` | STATIC | 46 | Асинхронные логгеры, `LogRecord`, уровни, anti-spam, ротация, кадры и настройки |
+| L2 | `nexigen::metrics` | `nexigen_metrics` | STATIC | 54 | Счётчики, gauge, гистограммы, статистика, `MetricProvider`, sinks, Prometheus, кадры |
+| L2 | `nexigen::tracing` | `nexigen_tracing` | STATIC | 37 | `TracerProvider`, `ScopedSpan`, контекст трассировки, sinks, кадры и daemon-сессия |
+| L2 | `nexigen::contracts` | `nexigen_contracts` | INTERFACE | 19 | Общая лексика состояний, recovery и RootFG: plain payload'ы и enum'ы для `exec`/`sm`/`phm`/`app`/`tracing` |
 | L2 | `nexigen::diagnostics` | `nexigen_diagnostics` | STATIC | 5 | `Stopwatch`, `ScopedStopwatch`, снимки интервалов |
-| L2 | `nexigen::recorder` | `nexigen_recorder` | STATIC | 15 | Raw session storage: `.nxrec`/`.nxidx`/`.nxvid` + `session.json`, writer/reader, CRC-32C, rotation/retention, dataset inventory, video refs |
-| L3 | `nexigen::app` | `nexigen_app` | STATIC | 16 | Командная строка, настройки, `TelemetryCore`, `Application`, надзор, телеметрическая раскладка, `signalfd` |
-| L3 | `nexigen::exec` | `nexigen_exec` | STATIC | 56 | Suite/instance lifecycle, супервизия процессов, Function Groups, манифесты, platform controls |
+| L2 | `nexigen::recorder` | `nexigen_recorder` | STATIC | 23 | Raw session storage: `.nxrec`/`.nxidx`/`.nxvid` + `session.json`, writer/reader, CRC-32C, rotation/retention, dataset inventory, video refs |
+| L3 | `nexigen::app` | `nexigen_app` | STATIC | 26 | Командная строка, настройки, `TelemetryCore`, `Application`, надзор, телеметрическая раскладка, `signalfd` |
+| L3 | `nexigen::exec` | `nexigen_exec` | STATIC | 69 | Suite/instance lifecycle, супервизия процессов, Function Groups, манифесты, platform controls |
 | L3 | `nexigen::hub` | `nexigen_hub` | STATIC | 15 | Discovery, ограниченные потоки с gap-маркерами, HTTP/SSE-сервер, web UI |
 | L3 | `nexigen::phm` | `nexigen_phm` | STATIC, gate | 31 | Platform Health Management: супервизия, checkpoints, claims, recovery, watchdog |
 | L3 | `nexigen::sm` | `nexigen_sm` | STATIC, gate | 19 | State Management: арбитраж Function Groups, RootFG, LSM, UCM |
-| L3 | `nexigen::synchro` | `nexigen_synchro` | STATIC, gate | 22 | Фазовая сетка поверх `com` event-каналов: `SyncGenerator`, `SyncConsumer`, `SyncRunner`, непрерывность фаз, watchdog |
+| L3 | `nexigen::synchro` | `nexigen_synchro` | STATIC, gate | 23 | Фазовая сетка поверх `com` event-каналов: `SyncGenerator`, `SyncConsumer`, `SyncRunner`, непрерывность фаз, watchdog |
 
 Дополнительные цели, появляющиеся только при `NEXIGEN_ENABLE_COM=ON`:
 `nexigen_state_client` (приёмная сторона `SetState` в EM),
@@ -92,112 +94,123 @@ CAN-слой отделён от `com`: типы и контракт драйв�
 
 ```mermaid
 flowchart TB
-    subgraph L4["L4 · инструменты"]
-        TOOLS["nexigen-exec · nexigen-em · nexigen-hub<br/>nexigen-logd · nexigen-traced · nexigen-metricsd<br/>nexigen-chronod · nexigen-phmd · nexigen-sm · nexigen-export"]
-        EXP["nexigen-export<br/>on-demand converter"]
+    subgraph R6["ранг 6 · обсерватория"]
+        HUB["hub<br/>discovery · streaming · HTTP/SSE"]
+        COP["canopen<br/>EDS/DCF · PDO · SDO · COB-ID"]
     end
 
-    subgraph L3["L3 · платформенные сервисы"]
-        APP["app<br/>CLI · settings · telemetry layout · TelemetryCore · supervision"]
+    subgraph R5["ранг 5 · исполнение и оборудование"]
         EXEC["exec<br/>suite · instances · supervision · Function Groups"]
-        HUB["hub<br/>discovery · streaming · HTTP/SSE"]
-        PHM["phm<br/>supervision · recovery · watchdog"]
-        SM["sm<br/>arbitration · RootFG · UCM · LSM"]
+        HW["hw<br/>CAN ISO-11898 · адаптеры"]
+    end
+
+    subgraph R4["ранг 4 · прикладной слой"]
+        APP["app<br/>CLI · settings · TelemetryCore · supervision"]
         SYN["synchro<br/>phase grid · generator · consumer · runner"]
     end
 
-    subgraph L2["L2 · телеметрия и хранение"]
+    subgraph R3["ранг 3 · сервисы и хранение"]
+        REC["recorder<br/>session writer/reader · CRC · retention"]
+        PHM["phm<br/>supervision · recovery · watchdog"]
+        SM["sm<br/>arbitration · RootFG · UCM · LSM"]
+    end
+
+    subgraph R2["ранг 2 · общая лексика и телеметрия"]
+        CON["contracts<br/>state · recovery · group payloads"]
+        DIA["diagnostics<br/>stopwatch"]
         LOG["logging<br/>loggers · records · daemon transport"]
         MET["metrics<br/>instruments · provider · sinks"]
         TRC["tracing<br/>provider · spans · sinks"]
-        DIA["diagnostics<br/>stopwatch"]
-        REC["recorder<br/>session writer/reader · CRC · retention"]
     end
 
-    subgraph L1["L1 · примитивы"]
+    subgraph R1["ранг 1 · примитивы"]
         CHR["chrono<br/>timestamp · stamp source · time base"]
         COM["com<br/>iceoryx2 SOA"]
     end
 
-    CORE["core · L0<br/>Result · serialization · SPSC · threading · integrity"]
+    CORE["core · ранг 0<br/>Result · serialization · SPSC · threading · integrity"]
 
-    TOOLS --> APP
-    TOOLS --> EXEC
-    TOOLS --> HUB
-    TOOLS --> PHM
-    TOOLS --> SM
-    TOOLS --> REC
-    EXP --> REC
+    TOOLS["tools/* · nexigen-exec · nexigen-em · nexigen-hub<br/>nexigen-logd · nexigen-traced · nexigen-metricsd<br/>nexigen-chronod · nexigen-phmd · nexigen-sm · nexigen-export"]
 
+    HUB --> EXEC
+    HUB --> CORE
+    COP --> HW
+    COP --> CHR
+    COP --> CORE
+    EXEC --> APP
+    EXEC --> CON
+    EXEC --> CORE
+    HW --> APP
+    HW --> REC
+    HW --> CHR
+    HW --> CORE
     APP --> LOG
     APP --> MET
     APP --> TRC
+    APP --> CON
     APP --> CHR
-    EXEC --> APP
-    HUB --> EXEC
-    PHM --> COM
-    SM --> COM
+    APP --> CORE
     SYN --> COM
     SYN --> CHR
     SYN --> LOG
     SYN --> MET
-
-    LOG --> CHR
-    MET --> CHR
-    TRC --> CHR
-    DIA --> CHR
-    REC --> CHR
-
-    APP --> CORE
-    EXEC --> CORE
-    HUB --> CORE
-    PHM --> CORE
-    SM --> CORE
     SYN --> CORE
+    REC --> CHR
+    REC --> CON
+    REC --> CORE
+    PHM --> CON
+    PHM --> COM
+    PHM --> CORE
+    SM --> CON
+    SM --> COM
+    SM --> CORE
+    CON --> COM
+    CON --> CORE
+    DIA --> CHR
+    DIA --> CORE
+    LOG --> CHR
+    LOG --> CORE
+    MET --> CHR
+    MET --> CORE
+    TRC --> CHR
+    TRC --> CORE
     CHR --> CORE
     COM --> CORE
-    LOG --> CORE
-    MET --> CORE
-    TRC --> CORE
-    DIA --> CORE
-    REC --> CORE
 
-    LOG -.->|"logging_com"| COM
-    MET -.->|"metrics_com"| COM
-    TRC -.->|"tracing_com"| COM
-    EXEC -.->|"state_client (COM)"| COM
-    PHM -.->|"state / recovery vocabulary"| SM
+    TOOLS -.-> APP
+    TOOLS -.-> EXEC
+    TOOLS -.-> HUB
+    TOOLS -.-> PHM
+    TOOLS -.-> SM
+    TOOLS -.-> REC
 
     classDef optional fill:#fff4d6,stroke:#b8860b,stroke-dasharray: 5 4,color:#333
     class COM,PHM,SM,SYN,TOOLS optional
 ```
 
-Правила, которые проверяет граф включений:
+Правила направления включений — их механически проверяет
+`cmake/check_layering.py` (capability `quality/module-layering`):
 
-- `core` зависит только от стандартной библиотеки и `nlohmann/json`;
-  `chrono` и `com` — только от `core`; телеметрия — от `core`/`chrono`.
-- `recorder` зависит только от `core`/`chrono` и не линкует COM, media, MCAP
-  или FFmpeg; `nexigen-export` — отдельная цель поверх `recorder`.
-- `app` — единственный владелец подсистем телеметрии; `exec` использует
-  `app`, но не тянет `com` в незагеймленное ядро.
-- `hub` зависит от `exec` только ради типов раскладки запусков; он ничего не
-  запускает и не изменяет.
-- `phm` и `sm` работают поверх `com`; их связь с `exec` идёт через
-  сообщения, а не через линковку.
-- `synchro` — прикладной слой поверх `com`: он зависит от транспорта,
-  `chrono`, `logging` и `metrics`, но сам `com` о телеметрии не знает.
-  Модуль целиком исчезает при `NEXIGEN_ENABLE_COM=OFF`.
-
-Осознанные исключения, все — внутри `detail/` и не часть публичного
-контракта:
-
-- `metrics/detail/metric_http_server.hpp` использует
-  `hub/detail/http_parse.hpp`, чтобы не дублировать HTTP-парсер;
-- `tracing/detail/trace_daemon_session.hpp` включает типы `exec` и `sm` для
-  состояния trace-демона;
-- заголовки `phm` включают словари `sm` (`group_state_payload`,
-  `recovery_notification`), потому что PHM и SM обмениваются этими
-  сообщениями.
+- `cmake/layering.tsv` — единственный источник ранга: файл модуля M может
+  включать только M и модули строго меньшего ранга; ребро на модуль того же
+  ранга — тоже нарушение. Ранг меняется одной строкой таблицы и ревью, а не
+  правкой гейта.
+- `nexigen::contracts` (ранг 2) владеет общей лексикой состояний, recovery и
+  RootFG; `exec`, `sm`, `phm`, `app` и `tracing` зависят от него вниз, а не
+  друг от друга. Модуль header-only; `nexigen_com` нужен только
+  `application_state.hpp`.
+- `detail/` чужого модуля не включается. Инструмент в `tools/` может
+  использовать `detail/` модуля, который он оборачивает; `core/detail`
+  считается и записан в baseline, пока утилиты не вынесены в публичные
+  заголовки.
+- Помеченный shim (`// nexigen-shim: forwards to ...`) форвардит старый путь;
+  код репозитория его не включает — только compatibility-тест и packaging
+  consumer.
+- Старые нарушения записаны в `cmake/layering-baseline.tsv` (deadline и
+  reason, строки только удаляются); новая строка, устаревшая строка или
+  истёкший deadline валят `scripts/run-quality-gates.sh`, CI и
+  `nexigen_layering_gate`. После `layering-contracts` rank-строк не осталось,
+  только ceilings `core/detail`.
 
 ## 4. Модули
 
@@ -493,6 +506,36 @@ sequenceDiagram
 **Зависимости.** `com`, `chrono`, `logging`, `metrics`, `core`.
 
 **Capabilities (3):** `consumer`, `generator`, `protocol`.
+
+### 4.3c `contracts` — общая лексика состояний и recovery
+
+**Ответственность.** Header-only модуль (ранг 2), который владеет plain
+payload'ами и enum'ами, отправляемыми между двумя и более из `exec`, `sm`,
+`phm`, `app` и `tracing`. Благодаря ему эти модули зависят от общей лексики,
+а не друг от друга.
+
+**Ключевые типы.**
+
+- Состояние: `AppState`, `StateResult`, `StateAck`, `StateCommand`,
+  `InitialRootStateTransitionResultResponse`, `ApplicationStateReporter`.
+- Recovery: `RecoveryReason/Action/Outcome`, `RecoveryRequest/Response/Ack`.
+- Группы и триггеры: `GroupStatePayload`, `RecoveryNotification`,
+  `TriggerRequest/Response`, `TransitionResult`, а также словарь `RootFG`
+  (`k_root_state_*`, `is_root_function_group`).
+
+**Границы.** Только `core` и заголовки концептов `com`; `nexigen_contracts`
+линкует `nexigen_com` лишь для `application_state.hpp`. Типы с поведением
+(`StateClient`, `SupervisedEntity`, `RecoveryAckTracker`, `StateManager`,
+`RecoveryClient`) остаются в своих модулях, как и `suite_state`.
+
+**Совместимость.** Старые пути (`exec/`, `phm/`, `sm/`) оставляют
+форвардинг-shim с `using`-алиасами на один релиз; layout, JSON, `to_string`
+и `std::formatter` заморожены `tests/contracts/payload_golden_test.cpp`.
+Transport type identity iceoryx2 выводит из mangled C++ имени, поэтому
+процессы одной сборки совместимы, а старые и новые бинарники — нет
+(ADR `docs/adr/0015-module-layering.md`).
+
+**Capabilities:** `contracts/shared-contracts`; гейт — `quality/module-layering`.
 
 ### 4.4 `logging` — асинхронные логи
 
@@ -1686,7 +1729,7 @@ python3 cmake/release_bar.py --skip-heavy  # без повторного coverag
 | coverage | строки и ветви по модулям, честный знаменатель, зрители |
 | measurement | `check_ratchet.py` и self-test отчёта покрытия |
 | flake | запрет `until-pass`, сроки карантина, flake-rate |
-| static-depth | `scripts/run-quality-gates.sh`: naming, CCN, result, JSON, vocabulary, traceability, budget |
+| static-depth | `scripts/run-quality-gates.sh`: naming, CCN, result, JSON, vocabulary, traceability, budget, layering (`cmake/check_layering.py`) |
 | fuzzing | шесть целей и 48-часовой/30-дневный статус `quality/fuzz-status.tsv` |
 | mutation | Mull по `core`/`chrono`/`com`, score против ratchet |
 | traceability | capability → тест и scenario-map ratchet |

@@ -45,7 +45,7 @@
 #include <nexigen/chrono/time_sync_monitor.hpp>
 #include <nexigen/chrono/daemon_runtime.hpp>
 #include <nexigen/chrono/detail/deadline.hpp>
-#include <nexigen/chrono/detail/domain_map.hpp>
+#include <nexigen/chrono/domain_map.hpp>
 #include <nexigen/chrono/detail/kalman2.hpp>
 #include <nexigen/chrono/tai_deadline.hpp>
 #include <nexigen/chrono/time_base_client.hpp>
@@ -2491,9 +2491,9 @@ void test_daemon_runtime() {
 // --- Q32 map saturation (spec chrono/time-base "Domain coefficient row").
 
 void test_domain_map_saturation() {
-    using nexigen::chrono::detail::map_forward;
-    using nexigen::chrono::detail::map_reverse;
-    using nexigen::chrono::detail::reciprocal_scale_q32;
+    using nexigen::chrono::map_forward;
+    using nexigen::chrono::map_reverse;
+    using nexigen::chrono::reciprocal_scale_q32;
 
     NX_CHECK(map_forward(0U, 1U, std::numeric_limits<std::int64_t>::min(), 1ULL << 32U) ==
              std::numeric_limits<std::int64_t>::min());

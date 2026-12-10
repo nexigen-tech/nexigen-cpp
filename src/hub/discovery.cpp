@@ -120,66 +120,68 @@ constexpr std::uint32_t watch_mask = IN_CREATE | IN_DELETE | IN_MOVED_FROM | IN_
            std::string(to_string(kind));
 }
 
-[[nodiscard]] exec::AppState combine_app_state(const std::vector<exec::AppState>& states) noexcept {
+[[nodiscard]] nexigen::contracts::AppState
+combine_app_state(const std::vector<nexigen::contracts::AppState>& states) noexcept {
     bool running = false;
     bool restarting = false;
     bool failed = false;
     bool stopped = false;
     bool exited = false;
-    for (const exec::AppState state : states) {
-        if (state == exec::AppState::Failed) {
+    for (const nexigen::contracts::AppState state : states) {
+        if (state == nexigen::contracts::AppState::Failed) {
             failed = true;
-        } else if (state == exec::AppState::Restarting) {
+        } else if (state == nexigen::contracts::AppState::Restarting) {
             restarting = true;
-        } else if (state == exec::AppState::Running) {
+        } else if (state == nexigen::contracts::AppState::Running) {
             running = true;
-        } else if (state == exec::AppState::Stopped) {
+        } else if (state == nexigen::contracts::AppState::Stopped) {
             stopped = true;
-        } else if (state == exec::AppState::Exited) {
+        } else if (state == nexigen::contracts::AppState::Exited) {
             exited = true;
         }
     }
     if (failed) {
-        return exec::AppState::Failed;
+        return nexigen::contracts::AppState::Failed;
     }
     if (restarting) {
-        return exec::AppState::Restarting;
+        return nexigen::contracts::AppState::Restarting;
     }
     if (running) {
-        return exec::AppState::Running;
+        return nexigen::contracts::AppState::Running;
     }
     if (stopped) {
-        return exec::AppState::Stopped;
+        return nexigen::contracts::AppState::Stopped;
     }
     if (exited) {
-        return exec::AppState::Exited;
+        return nexigen::contracts::AppState::Exited;
     }
-    return exec::AppState::Unknown;
+    return nexigen::contracts::AppState::Unknown;
 }
 
-[[nodiscard]] exec::AppState instance_state(const std::string& instance_dir) {
+[[nodiscard]] nexigen::contracts::AppState instance_state(const std::string& instance_dir) {
     // Read-only derivation from the on-disk instance contract: a resource.json
     // without exit.json means the instance is (or was) running; exit.json
     // attributes the end. The hub never probes /proc or signals the execution_manager.
     const core::Result<nlohmann::json> resource_document =
         exec::read_json_file(exec::instance_file_path(instance_dir, "resource.json"));
     if (!resource_document) {
-        return exec::AppState::Unknown;
+        return nexigen::contracts::AppState::Unknown;
     }
     exec::ResourceMetadata resource{};
     exec::from_json(*resource_document, resource);
     if (resource.pid <= 0) {
-        return exec::AppState::Unknown;
+        return nexigen::contracts::AppState::Unknown;
     }
     const core::Result<nlohmann::json> exit_document =
         exec::read_json_file(exec::instance_file_path(instance_dir, "exit.json"));
     if (!exit_document) {
-        return exec::AppState::Running;
+        return nexigen::contracts::AppState::Running;
     }
     exec::ExitMetadata exit{};
     exec::from_json(*exit_document, exit);
-    return exit.terminated_by == exec::TerminatedBy::ExecutionManager ? exec::AppState::Stopped
-                                                                      : exec::AppState::Exited;
+    return exit.terminated_by == exec::TerminatedBy::ExecutionManager
+               ? nexigen::contracts::AppState::Stopped
+               : nexigen::contracts::AppState::Exited;
 }
 
 void append_attempt_streams(HubAttempt& attempt, std::string_view run_key,
@@ -478,7 +480,7 @@ void apply_suite_streams(const RunRoot& root, const std::string& suite_dir,
 /// Aggregate each app's instances into its app-level state.
 void derive_app_states(HubSuite& out) {
     for (HubApp& app : out.apps) {
-        std::vector<exec::AppState> states;
+        std::vector<nexigen::contracts::AppState> states;
         states.reserve(app.instances.size());
         for (const HubInstance& instance : app.instances) {
             states.push_back(instance.state);
@@ -492,15 +494,16 @@ void derive_unknown_suite_state(HubSuite& out) {
     if (out.state != exec::SuiteState::Unknown) {
         return;
     }
-    std::vector<exec::AppState> states;
+    std::vector<nexigen::contracts::AppState> states;
     states.reserve(out.apps.size());
     for (const HubApp& app : out.apps) {
         states.push_back(app.state);
     }
-    const exec::AppState combined = combine_app_state(states);
-    if (combined == exec::AppState::Running || combined == exec::AppState::Restarting) {
+    const nexigen::contracts::AppState combined = combine_app_state(states);
+    if (combined == nexigen::contracts::AppState::Running ||
+        combined == nexigen::contracts::AppState::Restarting) {
         out.state = exec::SuiteState::Running;
-    } else if (combined == exec::AppState::Failed) {
+    } else if (combined == nexigen::contracts::AppState::Failed) {
         out.state = exec::SuiteState::Failed;
     }
 }

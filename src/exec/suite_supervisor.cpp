@@ -24,7 +24,7 @@
 #include <nexigen/app/run_identity.hpp>
 #include <nexigen/chrono/time_base_client.hpp>
 #include <nexigen/exec/detail/time_base_gate.hpp>
-#include <nexigen/exec/app_state.hpp>
+#include <nexigen/contracts/app_state.hpp>
 #include <nexigen/exec/child_process.hpp>
 #include <nexigen/exec/control_host.hpp>
 #include <nexigen/exec/detail/execution_time_monitor.hpp>
@@ -178,8 +178,9 @@ void stop_all(RuntimeSuite& suite) {
         if (app == nullptr) {
             continue;
         }
-        if (app->state == AppState::Running || app->state == AppState::Restarting ||
-            app->child_pid > 0 || app->supervisor_pid > 0) {
+        if (app->state == nexigen::contracts::AppState::Running ||
+            app->state == nexigen::contracts::AppState::Restarting || app->child_pid > 0 ||
+            app->supervisor_pid > 0) {
             static_cast<void>(app->stop(termination_grace_s(active_config(*app))));
         }
         const std::int32_t pgid = app->child_pid;
@@ -207,7 +208,7 @@ void schedule_retry_or_fail(RuntimeSuite& suite, RuntimeApp& app) {
     const StateDependentStartupConfig& config = active_config(app);
     if (app.restarts_used < config.restart_attempts) {
         ++app.restarts_used;
-        app.state = AppState::Restarting;
+        app.state = nexigen::contracts::AppState::Restarting;
         app.next_restart_ns = monotonic_now_ns() + config.restart_delay_s * nanoseconds_per_second;
         log_execution_manager(core::LogLevel::Info,
                               std::format("event=retry_scheduled app={} instance={} "
@@ -216,7 +217,7 @@ void schedule_retry_or_fail(RuntimeSuite& suite, RuntimeApp& app) {
                                           nexigen::exec::to_string(app.spec.impact),
                                           config.restart_delay_s));
     } else {
-        app.state = AppState::Failed;
+        app.state = nexigen::contracts::AppState::Failed;
         if (suite.control != nullptr) {
             suite.control->on_failed(app.spec.app);
         }
@@ -241,8 +242,8 @@ void finish_failed(RuntimeSuite& suite) {
         suite.control->shutdown_machine();
     }
     for (RuntimeApp& app : suite.apps) {
-        if (app.state != AppState::Failed) {
-            app.state = AppState::Stopped;
+        if (app.state != nexigen::contracts::AppState::Failed) {
+            app.state = nexigen::contracts::AppState::Stopped;
         }
     }
     log_execution_manager(core::LogLevel::Error,
@@ -267,7 +268,7 @@ void trigger_suite_restart(RuntimeSuite& suite) {
     stop_all(suite);
     suite.pending_states.clear();
     for (RuntimeApp& app : suite.apps) {
-        app.state = AppState::Restarting;
+        app.state = nexigen::contracts::AppState::Restarting;
         app.restarts_used = 0;
         app.exit_consumed = false;
         app.launch_failed = false;
@@ -292,9 +293,10 @@ void trigger_suite_restart(RuntimeSuite& suite) {
     return suite.control != nullptr ? suite.control->process_state(name) : ProcessState::Idle;
 }
 
-[[nodiscard]] AppState app_state_of(const RuntimeSuite& suite, std::string_view name) noexcept {
+[[nodiscard]] nexigen::contracts::AppState app_state_of(const RuntimeSuite& suite,
+                                                        std::string_view name) noexcept {
     const RuntimeApp* app = find_app_by_name(suite, name);
-    return app != nullptr ? app->state : AppState::Unknown;
+    return app != nullptr ? app->state : nexigen::contracts::AppState::Unknown;
 }
 
 [[nodiscard]] std::string_view active_state_of(const RuntimeSuite& suite,
@@ -319,7 +321,7 @@ void handle_abnormal(RuntimeSuite& suite, RuntimeApp& app, int exit_code) {
     if (suite.manifest != nullptr && !suite.manifest->time_base_process.empty() &&
         detail::hold_retry_for_time_base(suite.manifest->time_base_segment,
                                          time_base_daemon_running(suite), exit_code)) {
-        app.state = AppState::Restarting;
+        app.state = nexigen::contracts::AppState::Restarting;
         app.time_base_held = true;
         app.next_restart_ns =
             monotonic_now_ns() + active_config(app).restart_delay_s * nanoseconds_per_second;
@@ -386,7 +388,7 @@ void launch_all(RuntimeSuite& suite) {
         app.active_state =
             detail::initial_state_for_group(*suite.manifest, app.spec.function_group);
         if (find_startup_config(app.spec, app.active_state) == nullptr) {
-            app.state = AppState::Stopped;
+            app.state = nexigen::contracts::AppState::Stopped;
             suite.dirty = true;
             continue;
         }
@@ -415,12 +417,13 @@ void advance_pending_states(RuntimeSuite& suite) {
         return;
     }
     for (auto it = suite.pending_states.begin(); it != suite.pending_states.end();) {
-        const StateResult result = suite.control->request_state(it->group, it->target);
-        if (result == StateResult::InProgress) {
+        const nexigen::contracts::StateResult result =
+            suite.control->request_state(it->group, it->target);
+        if (result == nexigen::contracts::StateResult::InProgress) {
             ++it;
             continue;
         }
-        if (result == StateResult::Success) {
+        if (result == nexigen::contracts::StateResult::Success) {
             log_execution_manager(core::LogLevel::Info,
                                   std::format("event=state_entered group={} state={}", it->group,
                                               suite.control->group_state(it->group)));
@@ -431,7 +434,7 @@ void advance_pending_states(RuntimeSuite& suite) {
             log_execution_manager(
                 core::LogLevel::Error,
                 std::format("event=state_transition_failed group={} state={} result={}", it->group,
-                            it->target, nexigen::exec::to_string(result)));
+                            it->target, nexigen::contracts::to_string(result)));
         }
         suite.dirty = true;
         it = suite.pending_states.erase(it);
@@ -447,7 +450,7 @@ void start_suite_apps(RuntimeSuite& suite) {
     }
     suite.control->reset_groups();
     for (RuntimeApp& app : suite.apps) {
-        app.state = AppState::Stopped;
+        app.state = nexigen::contracts::AppState::Stopped;
         app.dependencies_pending = false;
         app.dependency_deadline_ns = 0;
         app.exit_consumed = false;
@@ -490,7 +493,7 @@ void apply_launch_failures(RuntimeSuite& suite) {
     }
     stop_all(suite);
     for (RuntimeApp& app : suite.apps) {
-        app.state = AppState::Stopped;
+        app.state = nexigen::contracts::AppState::Stopped;
     }
     write_suite_exit(suite, SuiteState::Stopped, "operator_stop");
     log_execution_manager(
@@ -522,7 +525,8 @@ void apply_launch_failures(RuntimeSuite& suite) {
                                   std::format("event=app_launch app={} instance={} "
                                               "attempt={} pid={} state={}",
                                               app.spec.app, app.spec.instance, app.attempt,
-                                              app.child_pid, nexigen::exec::to_string(app.state)));
+                                              app.child_pid,
+                                              nexigen::contracts::to_string(app.state)));
         }
         write_suite_status(suite);
     }
@@ -537,9 +541,9 @@ public:
 
     [[nodiscard]] bool advance(std::uint64_t now) {
         switch (app_.state) {
-            case AppState::Running:    return on_running();
-            case AppState::Restarting: return on_restart_timer(now);
-            default:                   return false;
+            case nexigen::contracts::AppState::Running:    return on_running();
+            case nexigen::contracts::AppState::Restarting: return on_restart_timer(now);
+            default:                                       return false;
         }
     }
 
@@ -582,7 +586,7 @@ private:
         // non-zero status is a failure (spec exec/process-types).
         if (exit.exit_code.has_value() && *exit.exit_code == 0 &&
             app_.spec.type == ProcessType::Oneshot) {
-            app_.state = AppState::Exited;
+            app_.state = nexigen::contracts::AppState::Exited;
             suite_.dirty = true;
             return false;
         }
@@ -591,7 +595,7 @@ private:
         // own retry policy.
         if (suite_.control != nullptr &&
             suite_.control->transition_active(app_.spec.function_group)) {
-            app_.state = AppState::Failed;
+            app_.state = nexigen::contracts::AppState::Failed;
             suite_.dirty = true;
             return false;
         }
@@ -665,7 +669,7 @@ void advance_suite_apps(RuntimeSuite& suite, std::uint64_t now) {
                 (app.dependency_deadline_ns != 0U && now >= app.dependency_deadline_ns)) {
                 app.dependencies_pending = false;
                 app.dependency_deadline_ns = 0;
-                app.state = AppState::Failed;
+                app.state = nexigen::contracts::AppState::Failed;
                 if (app.spec.impact == ImpactOnAppSuiteOperability::Degrade) {
                     suite.state = SuiteState::Degraded;
                 }
@@ -756,7 +760,7 @@ void initialize_runtime_apps(RuntimeSuite& suite, const SuiteManifest& manifest)
         grace_s = termination_grace_s(*config);
     }
     const core::Status stopped = app->stop(grace_s);
-    app->state = AppState::Stopped;
+    app->state = nexigen::contracts::AppState::Stopped;
     app->child_pid = 0;
     app->supervisor_pid = 0;
     app->exit_consumed = true;
@@ -772,7 +776,8 @@ void initialize_runtime_apps(RuntimeSuite& suite, const SuiteManifest& manifest)
 /// process to the retry policy so the budget is exhausted visibly.
 [[nodiscard]] core::Status suite_restart_process(RuntimeSuite& suite, std::string_view app_name) {
     RuntimeApp* app = find_runtime_app(suite, app_name);
-    const bool restarting = app != nullptr && app->state == AppState::Restarting;
+    const bool restarting =
+        app != nullptr && app->state == nexigen::contracts::AppState::Restarting;
     const bool budget_exhausted =
         app != nullptr && app->restarts_used >= active_config(*app).restart_attempts;
     if (const core::Status precheck =
@@ -782,7 +787,7 @@ void initialize_runtime_apps(RuntimeSuite& suite, const SuiteManifest& manifest)
     }
     if (app->child_pid > 0 || app->is_running()) {
         const core::Status stopped = app->stop(termination_grace_s(active_config(*app)));
-        app->state = AppState::Stopped;
+        app->state = nexigen::contracts::AppState::Stopped;
         app->child_pid = 0;
         app->supervisor_pid = 0;
         app->exit_consumed = true;
@@ -822,12 +827,13 @@ void log_initial_app_launches(const RuntimeSuite& suite) {
                           std::format("event=suite_started suite={} apps={}",
                                       suite.manifest->suite_id, suite.apps.size()));
     for (const RuntimeApp& app : suite.apps) {
-        log_execution_manager(app.state == AppState::Failed ? core::LogLevel::Warning
-                                                            : core::LogLevel::Info,
+        log_execution_manager(app.state == nexigen::contracts::AppState::Failed
+                                  ? core::LogLevel::Warning
+                                  : core::LogLevel::Info,
                               std::format("event=app_launch app={} instance={} attempt={} "
                                           "pid={} state={}",
                                           app.spec.app, app.spec.instance, app.attempt,
-                                          app.child_pid, nexigen::exec::to_string(app.state)));
+                                          app.child_pid, nexigen::contracts::to_string(app.state)));
     }
 }
 
@@ -921,7 +927,8 @@ void install_suite_control(RuntimeSuite& suite, const SuiteManifest& manifest) {
         [&suite](std::string_view app) { return suite_restart_process(suite, app); });
     suite.control->set_recovery_admission([&suite](std::string_view app) {
         const RuntimeApp* target = find_app_by_name(suite, app);
-        const bool restarting = target != nullptr && target->state == AppState::Restarting;
+        const bool restarting =
+            target != nullptr && target->state == nexigen::contracts::AppState::Restarting;
         const bool budget_exhausted =
             target != nullptr && target->restarts_used >= active_config(*target).restart_attempts;
         return detail::recovery_admission_reason(suite.state, target != nullptr, restarting,

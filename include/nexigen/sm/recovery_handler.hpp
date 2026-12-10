@@ -22,8 +22,8 @@
 #include <nexigen/com/publisher.hpp>
 #include <nexigen/com/service_name.hpp>
 #include <nexigen/com/subscriber.hpp>
-#include <nexigen/phm/recovery_ack.hpp>
-#include <nexigen/sm/recovery_notification.hpp>
+#include <nexigen/contracts/recovery_ack.hpp>
+#include <nexigen/contracts/recovery_notification.hpp>
 #include <nexigen/sm/state_manager.hpp>
 
 namespace nexigen::sm {
@@ -54,7 +54,7 @@ public:
     /// @param request_id Correlation id of the notification being handled.
     /// @param target_state `SafeState` or `DegradedMode`.
     /// @return The acknowledgement the SM forwards to PHM.
-    using ActuationFn = std::function<nexigen::phm::RecoveryAck(
+    using ActuationFn = std::function<nexigen::contracts::RecoveryAck(
         std::size_t group_index, std::uint64_t request_id, std::string_view target_state)>;
 
     /// @brief Open the recovery channel, the acknowledgement channel, and their
@@ -75,7 +75,8 @@ public:
     create(com::Node& node, const com::ServiceName& channel_name,
            const com::ServiceName& event_name, const com::ServiceName& ack_name,
            const com::ServiceName& ack_event_name, StateManager& manager) noexcept {
-        auto subscriber = com::Subscriber<RecoveryNotification>::create(node, channel_name);
+        auto subscriber =
+            com::Subscriber<nexigen::contracts::RecoveryNotification>::create(node, channel_name);
         if (!subscriber) {
             return std::unexpected(subscriber.error());
         }
@@ -83,7 +84,8 @@ public:
         if (!listener) {
             return std::unexpected(listener.error());
         }
-        auto publisher = com::Publisher<nexigen::phm::RecoveryAck>::create(node, ack_name, 64);
+        auto publisher =
+            com::Publisher<nexigen::contracts::RecoveryAck>::create(node, ack_name, 64);
         if (!publisher) {
             return std::unexpected(publisher.error());
         }
@@ -126,11 +128,11 @@ public:
             if (!received || !received->has_value()) {
                 break;
             }
-            const RecoveryNotification& notification = (*received)->payload();
+            const nexigen::contracts::RecoveryNotification& notification = (*received)->payload();
             const std::size_t index = manager_->find_group_index(notification.function_group);
             if (index == npos) {
-                publish_ack(
-                    ack_for(notification.request_id, nexigen::phm::RecoveryReason::UnknownGroup));
+                publish_ack(ack_for(notification.request_id,
+                                    nexigen::contracts::RecoveryReason::UnknownGroup));
                 continue;
             }
             std::string_view target{};
@@ -140,15 +142,15 @@ public:
                 target = "DegradedMode";
             }
             if (target.empty()) {
-                publish_ack(
-                    ack_for(notification.request_id, nexigen::phm::RecoveryReason::NoSafeState));
+                publish_ack(ack_for(notification.request_id,
+                                    nexigen::contracts::RecoveryReason::NoSafeState));
                 continue;
             }
             manager_->force_state(index, target);
-            nexigen::phm::RecoveryAck ack =
-                actuation_
-                    ? actuation_(index, notification.request_id, target)
-                    : ack_for(notification.request_id, nexigen::phm::RecoveryReason::EmUnavailable);
+            nexigen::contracts::RecoveryAck ack =
+                actuation_ ? actuation_(index, notification.request_id, target)
+                           : ack_for(notification.request_id,
+                                     nexigen::contracts::RecoveryReason::EmUnavailable);
             ack.request_id = notification.request_id;
             publish_ack(ack);
             last_group_ = manager_->group_name(index);
@@ -170,7 +172,9 @@ public:
     /// @return The acknowledgement, or a default `Accepted`/`None` before the
     ///         first fault event.
     /// @note Spec `sm/recovery-handler`, requirement "Recovery diagnostics".
-    [[nodiscard]] const nexigen::phm::RecoveryAck& last_ack() const noexcept { return last_ack_; }
+    [[nodiscard]] const nexigen::contracts::RecoveryAck& last_ack() const noexcept {
+        return last_ack_;
+    }
 
     /// @brief Render the handler state as a diagnostic string.
     ///
@@ -188,14 +192,14 @@ private:
     static constexpr std::size_t npos = static_cast<std::size_t>(-1);
 
     /// @brief Build a rejection acknowledgement with the given reason.
-    [[nodiscard]] static nexigen::phm::RecoveryAck
-    ack_for(std::uint64_t request_id, nexigen::phm::RecoveryReason reason) noexcept {
-        return nexigen::phm::RecoveryAck{request_id, nexigen::phm::RecoveryOutcome::Rejected,
-                                         reason};
+    [[nodiscard]] static nexigen::contracts::RecoveryAck
+    ack_for(std::uint64_t request_id, nexigen::contracts::RecoveryReason reason) noexcept {
+        return nexigen::contracts::RecoveryAck{
+            request_id, nexigen::contracts::RecoveryOutcome::Rejected, reason};
     }
 
     /// @brief Publish one acknowledgement and wake its consumer.
-    void publish_ack(const nexigen::phm::RecoveryAck& ack) noexcept {
+    void publish_ack(const nexigen::contracts::RecoveryAck& ack) noexcept {
         last_ack_ = ack;
         if (ack_publisher_.send_copy(ack)) {
             static_cast<void>(ack_event_.notify());
@@ -205,23 +209,25 @@ private:
     /// @brief Take ownership of the channel endpoints and manager pointer.
     ///
     /// Private so the only construction path is `create()`.
-    RecoveryHandler(com::ServiceName channel_name, com::Subscriber<RecoveryNotification> subscriber,
+    RecoveryHandler(com::ServiceName channel_name,
+                    com::Subscriber<nexigen::contracts::RecoveryNotification> subscriber,
                     com::EventListener listener,
-                    com::Publisher<nexigen::phm::RecoveryAck> ack_publisher,
+                    com::Publisher<nexigen::contracts::RecoveryAck> ack_publisher,
                     com::EventNotifier ack_event, StateManager* manager) noexcept
         : channel_name_(std::move(channel_name)), subscriber_(std::move(subscriber)),
           listener_(std::move(listener)), ack_publisher_(std::move(ack_publisher)),
           ack_event_(std::move(ack_event)), manager_(manager) {}
 
-    com::ServiceName channel_name_;                           ///< Recovery channel name.
-    com::Subscriber<RecoveryNotification> subscriber_;        ///< Fault-notification subscription.
-    com::EventListener listener_;                             ///< Paired WaitSet wake event.
-    com::Publisher<nexigen::phm::RecoveryAck> ack_publisher_; ///< Acknowledgement publisher.
-    com::EventNotifier ack_event_;                            ///< Acknowledgement wake event.
-    StateManager* manager_{nullptr};                          ///< Non-owning state manager.
-    ActuationFn actuation_{};                                 ///< Installed actuation callback.
-    std::string last_group_{};             ///< Last group recovered, for diagnostics.
-    nexigen::phm::RecoveryAck last_ack_{}; ///< Last acknowledgement, for diagnostics.
+    com::ServiceName channel_name_; ///< Recovery channel name.
+    com::Subscriber<nexigen::contracts::RecoveryNotification>
+        subscriber_;              ///< Fault-notification subscription.
+    com::EventListener listener_; ///< Paired WaitSet wake event.
+    com::Publisher<nexigen::contracts::RecoveryAck> ack_publisher_; ///< Acknowledgement publisher.
+    com::EventNotifier ack_event_;                                  ///< Acknowledgement wake event.
+    StateManager* manager_{nullptr};                                ///< Non-owning state manager.
+    ActuationFn actuation_{};                    ///< Installed actuation callback.
+    std::string last_group_{};                   ///< Last group recovered, for diagnostics.
+    nexigen::contracts::RecoveryAck last_ack_{}; ///< Last acknowledgement, for diagnostics.
 };
 
 /// @brief Free diagnostic helper mirroring `RecoveryHandler::to_string`.

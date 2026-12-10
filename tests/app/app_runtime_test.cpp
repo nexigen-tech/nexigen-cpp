@@ -28,17 +28,16 @@
 #include <nexigen/com/subscriber.hpp>
 #include <nexigen/com/transport_header.hpp>
 #include <nexigen/phm/health_state.hpp>
-#include <nexigen/sm/group_state_payload.hpp>
-#include <nexigen/sm/transition_result.hpp>
-#include <nexigen/sm/trigger_request.hpp>
-#include <nexigen/sm/trigger_response.hpp>
+#include <nexigen/contracts/group_state_payload.hpp>
+#include <nexigen/contracts/transition_result.hpp>
+#include <nexigen/contracts/trigger_request.hpp>
+#include <nexigen/contracts/trigger_response.hpp>
 
 namespace {
 
 namespace com = nexigen::com;
 namespace core = nexigen::core;
 namespace phm = nexigen::phm;
-namespace sm = nexigen::sm;
 
 struct RuntimeSignal {
     std::uint64_t sequence{};
@@ -773,14 +772,15 @@ void test_app_cyclic_run_subscriptions() {
     sender.join();
 }
 
-sm::GroupStatePayload group_payload(std::string_view state) {
-    sm::GroupStatePayload payload{};
+nexigen::contracts::GroupStatePayload group_payload(std::string_view state) {
+    nexigen::contracts::GroupStatePayload payload{};
     std::snprintf(payload.state, sizeof payload.state, "%.*s", static_cast<int>(state.size()),
                   state.data());
     return payload;
 }
 
-std::optional<com::Field<sm::GroupStatePayload>> make_group_state_field(std::string_view group) {
+std::optional<com::Field<nexigen::contracts::GroupStatePayload>>
+make_group_state_field(std::string_view group) {
     auto node = com::Node::create();
     if (!node) {
         return std::nullopt;
@@ -790,11 +790,12 @@ std::optional<com::Field<sm::GroupStatePayload>> make_group_state_field(std::str
     if (!name) {
         return std::nullopt;
     }
-    auto field = com::Field<sm::GroupStatePayload>::create(*node, *name, group_payload("Off"));
+    auto field = com::Field<nexigen::contracts::GroupStatePayload>::create(*node, *name,
+                                                                           group_payload("Off"));
     if (!field) {
         return std::nullopt;
     }
-    return std::optional<com::Field<sm::GroupStatePayload>>{std::move(*field)};
+    return std::optional<com::Field<nexigen::contracts::GroupStatePayload>>{std::move(*field)};
 }
 
 void test_supervision_gate_and_reporting() {
@@ -980,7 +981,8 @@ void test_supervision_trigger_response() {
         return;
     }
     auto server =
-        com::Server<sm::TriggerRequest, sm::TriggerResponse>::create(*server_node, *trigger_name);
+        com::Server<nexigen::contracts::TriggerRequest,
+                    nexigen::contracts::TriggerResponse>::create(*server_node, *trigger_name);
     NX_CHECK(server.has_value());
     if (!server.has_value()) {
         std::error_code cleanup_error;
@@ -989,14 +991,14 @@ void test_supervision_trigger_response() {
     }
 
     std::atomic<bool> served{false};
-    sm::TriggerRequest seen{};
+    nexigen::contracts::TriggerRequest seen{};
     std::jthread responder{[&](std::stop_token token) {
         while (!token.stop_requested() && !served.load(std::memory_order_acquire)) {
             auto received = server->receive();
             if (received && received->has_value()) {
                 seen = (*received)->payload();
-                static_cast<void>(
-                    (*received)->send_copy(sm::TriggerResponse{sm::TransitionResult::Success}));
+                static_cast<void>((*received)->send_copy(nexigen::contracts::TriggerResponse{
+                    nexigen::contracts::TransitionResult::Success}));
                 served.store(true, std::memory_order_release);
                 return;
             }
@@ -1020,7 +1022,7 @@ void test_supervision_trigger_response() {
     const auto response = app->trigger("Running", "tester", std::chrono::milliseconds{1000});
     NX_CHECK(response.has_value());
     if (response.has_value()) {
-        NX_CHECK(response->result == sm::TransitionResult::Success);
+        NX_CHECK(response->result == nexigen::contracts::TransitionResult::Success);
     }
     NX_CHECK(served.load(std::memory_order_acquire));
     NX_CHECK(std::string_view(seen.function_group) == "Simulation");

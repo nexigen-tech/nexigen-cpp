@@ -890,6 +890,23 @@ if(NEXIGEN_COMPLEXITY_PYTHON)
     set_tests_properties(nexigen_json_vocabulary_gate PROPERTIES
         LABELS "quality" TIMEOUT 300)
 
+    # Module layering gate (spec quality/module-layering): the rank table, the
+    # foreign-detail rule and the shrink-only baseline, with the same inputs as
+    # scripts/run-quality-gates.sh so both report the same verdict.
+    add_test(NAME nexigen_layering_gate
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/cmake/check_layering.py"
+                --root "${PROJECT_SOURCE_DIR}")
+    set_tests_properties(nexigen_layering_gate PROPERTIES
+        LABELS "quality" TIMEOUT 120)
+
+    # Scenario tests for the layering gate itself.
+    add_test(NAME nexigen_layering_gate_selftest
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/tests/quality/layering_gate_test.py")
+    set_tests_properties(nexigen_layering_gate_selftest PROPERTIES
+        LABELS "quality" TIMEOUT 120)
+
     # Regression self-tests for the lint guards (change
     # fix-naming-guard-digit-separators): an apostrophe digit separator must not
     # hide a following violation from the literal stripper.
@@ -920,3 +937,26 @@ if(NEXIGEN_ENABLE_COM)
     set_tests_properties(nexigen_recorder_video_drain_tests
         PROPERTIES TIMEOUT 300 LABELS "recorder;com")
 endif()
+
+# Cross-module payload contract tests (change layering-contracts).
+# The golden test freezes layout, text, JSON and transport type identity of
+# every payload moved from exec/phm/sm into nexigen::contracts; the shim test
+# pins the old exec/phm/sm names to the contracts types.
+add_executable(nexigen_contracts_tests contracts/payload_golden_test.cpp)
+target_link_libraries(nexigen_contracts_tests PRIVATE nexigen_contracts)
+if(NEXIGEN_ENABLE_COM)
+    target_compile_definitions(nexigen_contracts_tests PRIVATE NEXIGEN_CONTRACTS_COM=1)
+endif()
+add_test(NAME nexigen_contracts_tests COMMAND nexigen_contracts_tests)
+set_tests_properties(nexigen_contracts_tests PROPERTIES TIMEOUT 300 LABELS "contracts")
+
+add_executable(nexigen_contracts_shim_compat_tests contracts/shim_compat_test.cpp)
+target_link_libraries(nexigen_contracts_shim_compat_tests PRIVATE nexigen_contracts)
+if(NEXIGEN_ENABLE_COM)
+    target_compile_definitions(nexigen_contracts_shim_compat_tests
+        PRIVATE NEXIGEN_CONTRACTS_COM=1)
+endif()
+add_test(NAME nexigen_contracts_shim_compat_tests
+         COMMAND nexigen_contracts_shim_compat_tests)
+set_tests_properties(nexigen_contracts_shim_compat_tests
+    PROPERTIES TIMEOUT 300 LABELS "contracts")

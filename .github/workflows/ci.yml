@@ -200,6 +200,9 @@ jobs:
       - name: Check safety traceability
         run: python3 cmake/check_safety_traceability.py
 
+      - name: Check module layering
+        run: python3 cmake/check_layering.py --root .
+
       - name: Configure
         run: |
           cmake -S . -B build/coverage -G Ninja \

@@ -26,11 +26,11 @@
 #include <nexigen/core/integrity/sha256.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/exec/instance_file_io.hpp>
-#include <nexigen/exec/state_ack.hpp>
-#include <nexigen/exec/state_command.hpp>
+#include <nexigen/contracts/state_ack.hpp>
+#include <nexigen/contracts/state_command.hpp>
 #include <nexigen/exec/suite_manifest.hpp>
-#include <nexigen/phm/recovery_request.hpp>
-#include <nexigen/phm/recovery_response.hpp>
+#include <nexigen/contracts/recovery_request.hpp>
+#include <nexigen/contracts/recovery_response.hpp>
 
 namespace com = nexigen::com;
 namespace core = nexigen::core;
@@ -65,8 +65,8 @@ void write_marker_script(const std::string& path, const std::string& marker) {
     static_cast<void>(::chmod(path.c_str(), 0755));
 }
 
-[[nodiscard]] exec::StateCommand make_command(const char* group, const char* target) {
-    exec::StateCommand command{};
+[[nodiscard]] nexigen::contracts::StateCommand make_command(const char* group, const char* target) {
+    nexigen::contracts::StateCommand command{};
     std::snprintf(command.function_group, sizeof(command.function_group), "%s", group);
     std::snprintf(command.target_state, sizeof(command.target_state), "%s", target);
     return command;
@@ -82,9 +82,9 @@ void write_marker_script(const std::string& path, const std::string& marker) {
     return lines;
 }
 
-using StateClient = com::Client<exec::StateCommand, exec::StateAck>;
+using StateClient = com::Client<nexigen::contracts::StateCommand, nexigen::contracts::StateAck>;
 
-[[nodiscard]] std::optional<exec::StateAck> call_run(StateClient& client) {
+[[nodiscard]] std::optional<nexigen::contracts::StateAck> call_run(StateClient& client) {
     const auto response =
         client.call(make_command("smoke_group", "Run"), std::chrono::milliseconds(500));
     if (!response) {
@@ -125,16 +125,16 @@ using StateClient = com::Client<exec::StateCommand, exec::StateAck>;
 void verify_phm_restart(com::Node& node, const std::string& marker, const std::string& suite_dir) {
     const auto recovery_name = com::ServiceName::create("Nexigen/PHM/Recovery");
     NX_CHECK(recovery_name.has_value());
-    auto recovery =
-        com::Client<nexigen::phm::RecoveryRequest, nexigen::phm::RecoveryResponse>::create(
-            node, *recovery_name);
+    auto recovery = com::Client<nexigen::contracts::RecoveryRequest,
+                                nexigen::contracts::RecoveryResponse>::create(node, *recovery_name);
     NX_CHECK(recovery.has_value());
-    nexigen::phm::RecoveryRequest request{};
-    request.action = nexigen::phm::RecoveryAction::RestartProcess;
+    nexigen::contracts::RecoveryRequest request{};
+    request.action = nexigen::contracts::RecoveryAction::RestartProcess;
     std::snprintf(request.name, sizeof(request.name), "%s", "oneshot_app");
     const auto response = recovery->call(request, std::chrono::milliseconds(2000));
     NX_CHECK(response.has_value());
-    NX_CHECK(response.has_value() && response->outcome == nexigen::phm::RecoveryOutcome::Accepted);
+    NX_CHECK(response.has_value() &&
+             response->outcome == nexigen::contracts::RecoveryOutcome::Accepted);
     for (int i = 0; i < 200 && count_lines(marker) < 2; ++i) {
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
     }
@@ -265,18 +265,21 @@ int main(int argc, char* argv[]) {
     NX_CHECK(node.has_value());
     const auto name = com::ServiceName::create("Nexigen/EM/StateCommand");
     NX_CHECK(name.has_value());
-    auto client = com::Client<exec::StateCommand, exec::StateAck>::create(*node, *name);
+    auto client =
+        com::Client<nexigen::contracts::StateCommand, nexigen::contracts::StateAck>::create(*node,
+                                                                                            *name);
     NX_CHECK(client.has_value());
 
-    std::optional<exec::StateAck> ack;
-    for (int i = 0; i < 200 && (!ack || ack->result != exec::StateResult::Success); ++i) {
+    std::optional<nexigen::contracts::StateAck> ack;
+    for (int i = 0; i < 200 && (!ack || ack->result != nexigen::contracts::StateResult::Success);
+         ++i) {
         ack = call_run(*client);
-        if (!ack || ack->result == exec::StateResult::InProgress) {
+        if (!ack || ack->result == nexigen::contracts::StateResult::InProgress) {
             std::this_thread::sleep_for(std::chrono::milliseconds(20));
         }
     }
     NX_CHECK(ack.has_value() && ack->accepted == 1U);
-    NX_CHECK(ack.has_value() && ack->result == exec::StateResult::Success);
+    NX_CHECK(ack.has_value() && ack->result == nexigen::contracts::StateResult::Success);
     NX_CHECK(count_lines(marker) == 1);
 
     verify_phm_restart(*node, marker, suite_dir);

@@ -18,7 +18,7 @@
 
 #include <nlohmann/json.hpp>
 
-#include <nexigen/chrono/detail/domain_map.hpp>
+#include <nexigen/chrono/domain_map.hpp>
 #include <nexigen/chrono/lock_state.hpp>
 #include <nexigen/chrono/time_domain_class.hpp>
 
@@ -108,8 +108,8 @@ struct alignas(64) DomainCoefficient {
 /// @note Hot path safe.
 [[nodiscard]] inline std::int64_t canonical_from_native(const DomainCoefficient& coefficient,
                                                         std::uint64_t native) noexcept {
-    return detail::map_forward(native, coefficient.native_anchor, coefficient.canonical_anchor_ns,
-                               coefficient.scale_fwd_q32);
+    return map_forward(native, coefficient.native_anchor, coefficient.canonical_anchor_ns,
+                       coefficient.scale_fwd_q32);
 }
 
 /// @brief Reverse map: hub nanoseconds to the native domain.
@@ -123,8 +123,8 @@ struct alignas(64) DomainCoefficient {
     if (!coefficient.has_reverse()) {
         return 0U;
     }
-    return detail::map_reverse(canonical, coefficient.canonical_anchor_ns,
-                               coefficient.native_anchor, coefficient.scale_rev_q32);
+    return map_reverse(canonical, coefficient.canonical_anchor_ns, coefficient.native_anchor,
+                       coefficient.scale_rev_q32);
 }
 
 /// @brief Whether a native value is inside the row's native validity.

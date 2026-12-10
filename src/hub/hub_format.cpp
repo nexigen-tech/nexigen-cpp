@@ -22,7 +22,6 @@
 #include <nexigen/hub/hub_tree.hpp>
 #include <nexigen/hub/stream_kind.hpp>
 #include <nexigen/hub/stream_record.hpp>
-#include <nexigen/exec/detail/sys_helpers.hpp>
 
 namespace nexigen::hub {
 
@@ -45,12 +44,12 @@ std::string HubAttempt::to_string() const {
 
 std::string HubInstance::to_string() const {
     return std::format("HubInstance(instance={}, instance_dir={}, state={}, attempts={})", instance,
-                       instance_dir, nexigen::exec::to_string(state), attempts.size());
+                       instance_dir, nexigen::contracts::to_string(state), attempts.size());
 }
 
 std::string HubApp::to_string() const {
     return std::format("HubApp(app={}, state={}, instances={})", app,
-                       nexigen::exec::to_string(state), instances.size());
+                       nexigen::contracts::to_string(state), instances.size());
 }
 
 std::string HubSuite::to_string() const {
@@ -131,7 +130,7 @@ void to_json(nlohmann::json& j, const HubInstance& value) {
     }
     j = nlohmann::json{{"instance", value.instance},
                        {"instance_dir", value.instance_dir},
-                       {"state", std::string(nexigen::exec::to_string(value.state))},
+                       {"state", std::string(nexigen::contracts::to_string(value.state))},
                        {"attempts", std::move(attempts)}};
 }
 
@@ -152,7 +151,7 @@ void to_json(nlohmann::json& j, const HubApp& value) {
         instances.push_back(std::move(entry));
     }
     j = nlohmann::json{{"app", value.app},
-                       {"state", std::string(nexigen::exec::to_string(value.state))},
+                       {"state", std::string(nexigen::contracts::to_string(value.state))},
                        {"instances", std::move(instances)}};
 }
 

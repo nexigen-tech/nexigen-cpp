@@ -7,7 +7,7 @@
 
 #include <nlohmann/json.hpp>
 
-#include <nexigen/exec/app_state.hpp>
+#include <nexigen/contracts/app_state.hpp>
 
 namespace nexigen::exec {
 
@@ -25,13 +25,14 @@ namespace nexigen::exec {
 /// @note Spec `exec/app-suite`, requirement "Suite types follow the
 ///       serialization contract".
 struct SuiteAppStatus {
-    std::string app{};                 ///< Application name.
-    std::string instance{};            ///< Instance id.
-    std::string instance_dir{};        ///< Control directory shared by all attempts.
-    std::string artifact_dir{};        ///< Directory of the current attempt.
-    std::uint32_t attempt{0};          ///< 1-based attempt number.
-    AppState state{AppState::Unknown}; ///< Current recorded application state.
-    std::uint32_t restarts_used{0};    ///< Per-application retries already consumed.
+    std::string app{};          ///< Application name.
+    std::string instance{};     ///< Instance id.
+    std::string instance_dir{}; ///< Control directory shared by all attempts.
+    std::string artifact_dir{}; ///< Directory of the current attempt.
+    std::uint32_t attempt{0};   ///< 1-based attempt number.
+    nexigen::contracts::AppState state{
+        nexigen::contracts::AppState::Unknown}; ///< Current recorded application state.
+    std::uint32_t restarts_used{0};             ///< Per-application retries already consumed.
 
     /// @brief Cold-path diagnostic rendering of the application status.
     ///

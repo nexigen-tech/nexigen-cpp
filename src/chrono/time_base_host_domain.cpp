@@ -268,7 +268,7 @@ private:
             return false;
         }
         const std::int64_t predicted =
-            detail::map_forward(sample->ticks, base.ticks, base.canonical_ns, scale);
+            map_forward(sample->ticks, base.ticks, base.canonical_ns, scale);
         const std::int64_t offset = sample->canonical_ns - predicted;
         if (!have_reference) {
             reference_offset = offset;
@@ -356,7 +356,7 @@ namespace {
     tsc_row.native_anchor = ticks;
     tsc_row.canonical_anchor_ns = static_cast<std::int64_t>(canonical);
     tsc_row.scale_fwd_q32 = counter_scale_q32;
-    tsc_row.scale_rev_q32 = detail::reciprocal_scale_q32(counter_scale_q32);
+    tsc_row.scale_rev_q32 = reciprocal_scale_q32(counter_scale_q32);
     tsc_row.flags = DomainCoefficient::has_reverse_bit;
     tsc_row.unc_ns = 1U;
     tsc_row.valid_from_native = ticks;

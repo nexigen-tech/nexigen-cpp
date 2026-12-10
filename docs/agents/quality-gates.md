@@ -29,12 +29,39 @@ It is idempotent.
 | Scenario binding | `cmake/gen_scenario_map.py --check` | `// @scenario` annotations, `quality/scenario-map.tsv` |
 | Vocabulary | `cmake/check_vocabulary.py` | `GLOSSARY.md` aliases, `cmake/vocabulary-allowlist.tsv` |
 | Build budget | `cmake/check_build_budget.py` | `quality/build-budget.tsv`, `quality/foundational-headers.txt` |
+| Module layering | `cmake/check_layering.py` | `cmake/layering.tsv`, `cmake/layering-baseline.tsv` |
 | Coverage floors | `cmake --build <dir> --target coverage` | per-module line coverage |
 
 `benchmarks/` is part of the complexity contract: the storage benchmark is a
 measurement tool, not an exemption. The three runner paths and the MCAP scan
 path are decomposed onto `benchmarks/recorder/run_common.hpp` and stay within
 the CCN budget.
+
+## Module layering
+
+```sh
+python3 cmake/check_layering.py --root .
+```
+
+`cmake/layering.tsv` declares one integer rank per module (`module<TAB>rank<TAB>note`).
+A file under `include/` or `src/` may include only its own module and strictly
+lower-ranked modules; a file under `include/`, `src/` or `tools/` may not include
+another module's `detail/` header (a tool may use the `detail/` of the module it
+wraps, and `core/detail` is counted instead of forbidden). The check prints one
+`file:line: from -> to (include)` line per violation.
+
+Pre-existing violations live in `cmake/layering-baseline.tsv`
+(`file<TAB>line<TAB>rule<TAB>include<TAB>deadline<TAB>reason`). A new violation
+fails, a baseline row whose violation is gone fails as stale (delete it), and a
+row past its deadline fails. `core-detail-count` rows are per-module ceilings;
+they may only shrink. The gate runs in `scripts/run-quality-gates.sh` (and thus
+both hooks and `scripts/validate.sh`), in CI next to the other static gates, and
+as the `nexigen_layering_gate` CTest entry, all with the same inputs.
+
+To add a module, create `include/nexigen/<module>/` and add its row to
+`cmake/layering.tsv`; an unranked directory under `include/nexigen/` fails the
+check. Changing a rank is a one-line, reviewed edit of the same table. The
+decision record is `docs/adr/0015-module-layering.md`.
 
 ## Hooks
 

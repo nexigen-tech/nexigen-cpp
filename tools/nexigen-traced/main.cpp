@@ -21,7 +21,7 @@
 #include <nlohmann/json.hpp>
 
 #include <nexigen/core/result.hpp>
-#include <nexigen/tracing/detail/trace_daemon_session.hpp>
+#include "trace_daemon_session.hpp"
 #include <nexigen/tracing/trace_daemon_config.hpp>
 
 namespace core = nexigen::core;

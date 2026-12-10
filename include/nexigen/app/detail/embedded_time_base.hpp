@@ -17,8 +17,7 @@
 
 #include <unistd.h>
 
-#include <nexigen/chrono/detail/time_base_segment.hpp>
-#include <nexigen/chrono/detail/time_base_seqlock.hpp>
+#include <nexigen/chrono/time_base_access.hpp>
 #include <nexigen/chrono/time_base_clock.hpp>
 #include <nexigen/chrono/time_base_host_domain.hpp>
 #include <nexigen/chrono/timestamp.hpp>
@@ -42,7 +41,7 @@ public:
     explicit EmbeddedTimeBase(std::string_view suffix) {
         name_ = "/nexigen-example-timebase-" + std::to_string(static_cast<long>(::getpid())) + "-" +
                 std::string(suffix);
-        auto created = chrono::detail::TimeBaseSegment::create(name_, 0x4558U);
+        auto created = chrono::time_base_access::TimeBaseSegment::create(name_, 0x4558U);
         if (!created) {
             return;
         }
@@ -115,12 +114,12 @@ private:
         block.rows[1].valid_from_canonical = mono;
         block.rows[1].valid_to_canonical = mono + 60'000'000'000ULL;
         set_name(block.rows[1], "realtime");
-        chrono::detail::TimeBaseWriter writer{*segment_->block()};
+        chrono::time_base_access::TimeBaseWriter writer{*segment_->block()};
         writer.publish(block, mono + 3'600'000'000'000ULL); // example: never stale
     }
 
     std::string name_{};
-    std::optional<chrono::detail::TimeBaseSegment> segment_{};
+    std::optional<chrono::time_base_access::TimeBaseSegment> segment_{};
 };
 
 } // namespace nexigen::app::detail

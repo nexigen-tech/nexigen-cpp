@@ -5,13 +5,24 @@
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
+#include <type_traits>
 
+#include <nexigen/contracts/app_state.hpp>
+#include <nexigen/exec/app_state.hpp>
 #include <nexigen/logging/null_logger.hpp>
 #include <nexigen/metrics/metric_provider.hpp>
 #include <nexigen/metrics/null_metric_sink.hpp>
 #include <nexigen/recorder/storage_settings.hpp>
 
 int main() {
+    // The old exec include path keeps compiling through the forwarding shim.
+    static_assert(std::is_same_v<nexigen::exec::AppState, nexigen::contracts::AppState>);
+    const nexigen::contracts::AppState state = nexigen::exec::AppState::Running;
+    if (state != nexigen::contracts::AppState::Running) {
+        std::fputs("shim alias mismatch\n", stderr);
+        return 1;
+    }
+
     nexigen::logging::NullLogger logger{};
     logger.info("installed consumer {}", 1);
 

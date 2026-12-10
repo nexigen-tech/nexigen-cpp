@@ -19,7 +19,7 @@
 #include <nexigen/core/enum_traits.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/core/serialization_mandate.hpp>
-#include <nexigen/sm/transition_result.hpp>
+#include <nexigen/contracts/transition_result.hpp>
 
 namespace nexigen::sm {
 
@@ -137,8 +137,8 @@ public:
     /// @param target Target state name.
     /// @param requester_id Requester identity passed to the sink.
     /// @return `Success`, `InvalidGraph`, or the action error.
-    [[nodiscard]] core::Result<TransitionResult> request(std::string_view target,
-                                                         std::string_view requester_id);
+    [[nodiscard]] core::Result<nexigen::contracts::TransitionResult>
+    request(std::string_view target, std::string_view requester_id);
 
     /// @brief Current state.
     /// @return The state adopted by the last successful transition.

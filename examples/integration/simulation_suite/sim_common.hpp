@@ -33,7 +33,7 @@
 #include <nexigen/com/service_name.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/core/thread_management.hpp>
-#include <nexigen/exec/application_state.hpp>
+#include <nexigen/contracts/application_state.hpp>
 #include <nexigen/logging/iceoryx2_logger.hpp>
 #include <nexigen/logging/iceoryx2_logger_config.hpp>
 #include <nexigen/metrics/iceoryx2_metric_sink.hpp>
@@ -48,7 +48,7 @@ namespace app = nexigen::app;
 namespace core = nexigen::core;
 namespace chrono = nexigen::chrono;
 namespace com = nexigen::com;
-namespace exec = nexigen::exec;
+namespace contracts = nexigen::contracts;
 namespace logging = nexigen::logging;
 namespace metrics = nexigen::metrics;
 namespace phm = nexigen::phm;
@@ -546,7 +546,7 @@ public:
     [[nodiscard]] static com::Result<PlatformLink>
     create(com::Node& node, std::string_view app_name, std::string_view checkpoint_service,
            std::string_view health_service) noexcept {
-        auto reporter = exec::ApplicationStateReporter::create(node, app_name);
+        auto reporter = nexigen::contracts::ApplicationStateReporter::create(node, app_name);
         if (!reporter) {
             return std::unexpected(reporter.error());
         }
@@ -574,7 +574,7 @@ public:
     ///
     /// @return The transport status.
     [[nodiscard]] com::Status report_ready() noexcept {
-        return reporter_.report(exec::AppState::Running);
+        return reporter_.report(nexigen::contracts::AppState::Running);
     }
 
     /// @brief Publish one checkpoint towards PlatformHealthManagement.
@@ -605,12 +605,13 @@ public:
     }
 
 private:
-    PlatformLink(exec::ApplicationStateReporter reporter, phm::SupervisedEntity entity) noexcept
+    PlatformLink(nexigen::contracts::ApplicationStateReporter reporter,
+                 phm::SupervisedEntity entity) noexcept
         : reporter_(std::move(reporter)), entity_(std::move(entity)) {}
 
-    exec::ApplicationStateReporter reporter_; ///< Readiness towards the EM.
-    phm::SupervisedEntity entity_;            ///< Checkpoints and group-state read.
-    char group_state_[32]{};                  ///< Copy of the last published state.
+    nexigen::contracts::ApplicationStateReporter reporter_; ///< Readiness towards the EM.
+    phm::SupervisedEntity entity_;                          ///< Checkpoints and group-state read.
+    char group_state_[32]{};                                ///< Copy of the last published state.
 };
 
 } // namespace simulation_suite

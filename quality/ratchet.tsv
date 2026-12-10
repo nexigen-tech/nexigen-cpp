@@ -8,8 +8,8 @@ coverage.module	metrics	95.8	95.8	-	-
 coverage.module	tracing	95.3	95.3	-	-
 coverage.module	diagnostics	93.4	93.4	-	-
 coverage.module	app	96.7	96.7	-	-
-coverage.module	exec	93.4	93.4	-	-
-coverage.module	hub	96.0	96.0	-	-
+coverage.module	exec	93.3	93.3	-	0015-module-layering.md
+coverage.module	hub	95.9	95.9	-	0015-module-layering.md
 coverage.module	com	94.5	97.0	2027-03-31	0010-honest-coverage-baseline.md
 coverage.module	phm	96.7	96.7	-	-
 coverage.module	sm	97.1	97.1	-	-

@@ -155,11 +155,11 @@ void test_discovery() {
     NX_CHECK(discovery.tree().runs[0].standalone_instances.size() == 4);
     for (const hub::HubInstance& instance : discovery.tree().runs[0].standalone_instances) {
         if (instance.instance_dir == running_dir) {
-            NX_CHECK(instance.state == exec::AppState::Running);
+            NX_CHECK(instance.state == nexigen::contracts::AppState::Running);
         } else if (instance.instance_dir == stopped_dir) {
-            NX_CHECK(instance.state == exec::AppState::Stopped);
+            NX_CHECK(instance.state == nexigen::contracts::AppState::Stopped);
         } else if (instance.instance_dir == unknown_dir) {
-            NX_CHECK(instance.state == exec::AppState::Unknown);
+            NX_CHECK(instance.state == nexigen::contracts::AppState::Unknown);
         }
     }
 
@@ -181,14 +181,15 @@ void test_discovery_states() {
     app.app = "alpha";
     app.instance = "1";
     app.instance_dir = fixture.instance_dir;
-    app.state = exec::AppState::Failed;
+    app.state = nexigen::contracts::AppState::Failed;
     degraded.apps.push_back(app);
     nlohmann::json document;
     exec::to_json(document, degraded);
     write_json(fixture.suite_dir + "/suite-state.json", document);
     NX_CHECK(discovery.rescan().has_value());
     NX_CHECK(discovery.tree().runs[0].suites[0].state == exec::SuiteState::Degraded);
-    NX_CHECK(discovery.tree().runs[0].suites[0].apps[0].state == exec::AppState::Failed);
+    NX_CHECK(discovery.tree().runs[0].suites[0].apps[0].state ==
+             nexigen::contracts::AppState::Failed);
 
     exec::SuiteExit exit{};
     exit.state = exec::SuiteState::Stopped;
@@ -205,7 +206,7 @@ void test_discovery_states() {
     NX_CHECK(discovery.rescan().has_value());
     NX_CHECK(discovery.tree().runs[0].suites[0].state == exec::SuiteState::Unknown);
 
-    auto combined_state = [&](exec::AppState app_state) {
+    auto combined_state = [&](nexigen::contracts::AppState app_state) {
         exec::SuiteStatus recorded{};
         recorded.state = exec::SuiteState::Unknown;
         exec::SuiteAppStatus entry{};
@@ -220,11 +221,11 @@ void test_discovery_states() {
         static_cast<void>(discovery.rescan());
         return discovery.tree().runs[0].suites[0].state;
     };
-    NX_CHECK(combined_state(exec::AppState::Restarting) == exec::SuiteState::Running);
-    NX_CHECK(combined_state(exec::AppState::Failed) == exec::SuiteState::Failed);
-    NX_CHECK(combined_state(exec::AppState::Stopped) == exec::SuiteState::Unknown);
-    NX_CHECK(combined_state(exec::AppState::Exited) == exec::SuiteState::Unknown);
-    NX_CHECK(combined_state(exec::AppState::Running) == exec::SuiteState::Running);
+    NX_CHECK(combined_state(nexigen::contracts::AppState::Restarting) == exec::SuiteState::Running);
+    NX_CHECK(combined_state(nexigen::contracts::AppState::Failed) == exec::SuiteState::Failed);
+    NX_CHECK(combined_state(nexigen::contracts::AppState::Stopped) == exec::SuiteState::Unknown);
+    NX_CHECK(combined_state(nexigen::contracts::AppState::Exited) == exec::SuiteState::Unknown);
+    NX_CHECK(combined_state(nexigen::contracts::AppState::Running) == exec::SuiteState::Running);
 }
 
 // --- Suite-metadata containment (change fix-p0-critical-defects, spec
@@ -325,7 +326,8 @@ void test_discovery_containment() {
         NX_CHECK(hostile_suite->execution_manager_log.id.empty());
         if (!hostile_suite->apps.empty() && !hostile_suite->apps[0].instances.empty()) {
             NX_CHECK(hostile_suite->apps[0].instances[0].instance_dir.empty());
-            NX_CHECK(hostile_suite->apps[0].instances[0].state == exec::AppState::Unknown);
+            NX_CHECK(hostile_suite->apps[0].instances[0].state ==
+                     nexigen::contracts::AppState::Unknown);
             NX_CHECK(hostile_suite->apps[0].instances[0].attempts.empty());
         }
         // No foreign stream may exist for the hostile app's attempts.

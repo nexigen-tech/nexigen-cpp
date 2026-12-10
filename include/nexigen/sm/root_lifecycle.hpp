@@ -17,11 +17,11 @@
 #include <nexigen/com/client.hpp>
 #include <nexigen/com/node.hpp>
 #include <nexigen/core/result.hpp>
-#include <nexigen/exec/application_state.hpp>
-#include <nexigen/exec/root_state_query.hpp>
-#include <nexigen/exec/state_ack.hpp>
-#include <nexigen/exec/state_command.hpp>
-#include <nexigen/exec/state_result.hpp>
+#include <nexigen/contracts/application_state.hpp>
+#include <nexigen/contracts/root_state_query.hpp>
+#include <nexigen/contracts/state_ack.hpp>
+#include <nexigen/contracts/state_command.hpp>
+#include <nexigen/contracts/state_result.hpp>
 
 namespace nexigen::sm {
 
@@ -66,7 +66,7 @@ public:
     ///
     /// @param timeout Total budget for the query.
     /// @return The terminal `StateResult`, or the last com error/timeout.
-    [[nodiscard]] com::Result<exec::StateResult>
+    [[nodiscard]] com::Result<nexigen::contracts::StateResult>
     initial_transition_result(std::chrono::milliseconds timeout) noexcept;
 
     /// @brief Command one `RootFG` state and wait for the terminal result.
@@ -76,7 +76,7 @@ public:
     /// @param target `RootFG` state name (`Verify`, `Run`, `Shutdown`).
     /// @param timeout Total budget for the transition.
     /// @return `Success` or the terminal failure result, or the last com error.
-    [[nodiscard]] com::Result<exec::StateResult>
+    [[nodiscard]] com::Result<nexigen::contracts::StateResult>
     request_state(std::string_view target, std::chrono::milliseconds timeout) noexcept;
 
     /// @brief Whether the client owns a working readiness reporter.
@@ -85,14 +85,17 @@ public:
 
 private:
     RootLifecycleClient(
-        std::string app_name, std::optional<exec::ApplicationStateReporter> reporter,
-        com::Client<std::monostate, exec::InitialRootStateTransitionResultResponse> query,
-        com::Client<exec::StateCommand, exec::StateAck> command) noexcept;
+        std::string app_name, std::optional<nexigen::contracts::ApplicationStateReporter> reporter,
+        com::Client<std::monostate, nexigen::contracts::InitialRootStateTransitionResultResponse>
+            query,
+        com::Client<nexigen::contracts::StateCommand, nexigen::contracts::StateAck>
+            command) noexcept;
 
     std::string app_name_{};
-    std::optional<exec::ApplicationStateReporter> reporter_{};
-    com::Client<std::monostate, exec::InitialRootStateTransitionResultResponse> query_;
-    com::Client<exec::StateCommand, exec::StateAck> command_;
+    std::optional<nexigen::contracts::ApplicationStateReporter> reporter_{};
+    com::Client<std::monostate, nexigen::contracts::InitialRootStateTransitionResultResponse>
+        query_;
+    com::Client<nexigen::contracts::StateCommand, nexigen::contracts::StateAck> command_;
     std::uint64_t next_request_id_{1};
 };
 

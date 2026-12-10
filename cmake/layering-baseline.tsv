@@ -1,0 +1,17 @@
+# file	line	rule	include	deadline	reason
+app	2	core-detail-count	nexigen/core/detail	2027-03-31	pre-existing core/detail utility includes; cleared by promote-core-shared-utilities
+canopen	11	core-detail-count	nexigen/core/detail	2027-03-31	pre-existing core/detail utility includes; cleared by promote-core-shared-utilities
+chrono	6	core-detail-count	nexigen/core/detail	2027-03-31	pre-existing core/detail utility includes; cleared by promote-core-shared-utilities
+com	3	core-detail-count	nexigen/core/detail	2027-03-31	pre-existing core/detail utility includes; cleared by promote-core-shared-utilities
+core	1	core-detail-count	nexigen/core/detail	2027-03-31	pre-existing core/detail utility includes; cleared by promote-core-shared-utilities
+exec	10	core-detail-count	nexigen/core/detail	2027-03-31	pre-existing core/detail utility includes; cleared by promote-core-shared-utilities
+hub	2	core-detail-count	nexigen/core/detail	2027-03-31	pre-existing core/detail utility includes; cleared by promote-core-shared-utilities
+hw	5	core-detail-count	nexigen/core/detail	2027-03-31	pre-existing core/detail utility includes; cleared by promote-core-shared-utilities
+logging	9	core-detail-count	nexigen/core/detail	2027-03-31	pre-existing core/detail utility includes; cleared by promote-core-shared-utilities
+metrics	3	core-detail-count	nexigen/core/detail	2027-03-31	pre-existing core/detail utility includes; cleared by promote-core-shared-utilities
+phm	6	core-detail-count	nexigen/core/detail	2027-03-31	pre-existing core/detail utility includes; cleared by promote-core-shared-utilities
+recorder	2	core-detail-count	nexigen/core/detail	2027-03-31	pre-existing core/detail utility includes; cleared by promote-core-shared-utilities
+sm	3	core-detail-count	nexigen/core/detail	2027-03-31	pre-existing core/detail utility includes; cleared by promote-core-shared-utilities
+synchro	2	core-detail-count	nexigen/core/detail	2027-03-31	pre-existing core/detail utility includes; cleared by promote-core-shared-utilities
+tracing	4	core-detail-count	nexigen/core/detail	2027-03-31	pre-existing core/detail utility includes; cleared by promote-core-shared-utilities
+contracts	4	core-detail-count	nexigen/core/detail	2027-03-31	root_state_query and the three recovery payloads keep their core/detail JSON readers; total unchanged

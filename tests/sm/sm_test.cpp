@@ -29,10 +29,10 @@
 #include <nexigen/core/affinity.hpp>
 #include <nexigen/core/serialization_mandate.hpp>
 #include <nexigen/core/thread_management.hpp>
-#include <nexigen/exec/root_state_query.hpp>
-#include <nexigen/exec/state_ack.hpp>
-#include <nexigen/exec/state_command.hpp>
-#include <nexigen/sm/group_state_payload.hpp>
+#include <nexigen/contracts/root_state_query.hpp>
+#include <nexigen/contracts/state_ack.hpp>
+#include <nexigen/contracts/state_command.hpp>
+#include <nexigen/contracts/group_state_payload.hpp>
 #include <nexigen/sm/lightweight_state_machine.hpp>
 #include <nexigen/sm/lsm_runtime.hpp>
 #include <nexigen/sm/root_lifecycle.hpp>
@@ -47,9 +47,9 @@
 #include <nexigen/sm/transition_audit.hpp>
 #include <nexigen/sm/transition_preparation.hpp>
 #include <nexigen/sm/transition_record.hpp>
-#include <nexigen/sm/transition_result.hpp>
-#include <nexigen/sm/trigger_request.hpp>
-#include <nexigen/sm/trigger_response.hpp>
+#include <nexigen/contracts/transition_result.hpp>
+#include <nexigen/contracts/trigger_request.hpp>
+#include <nexigen/contracts/trigger_response.hpp>
 
 namespace com = nexigen::com;
 namespace sm = nexigen::sm;
@@ -120,19 +120,22 @@ sm::SmManifest make_manifest() {
 }
 
 void test_vocabulary() {
-    for (const sm::TransitionResult value :
-         {sm::TransitionResult::Success, sm::TransitionResult::RejectedByPriority,
-          sm::TransitionResult::RejectedByUpdate, sm::TransitionResult::InvalidGraph,
-          sm::TransitionResult::Timeout, sm::TransitionResult::ActionFailed}) {
+    for (const nexigen::contracts::TransitionResult value :
+         {nexigen::contracts::TransitionResult::Success,
+          nexigen::contracts::TransitionResult::RejectedByPriority,
+          nexigen::contracts::TransitionResult::RejectedByUpdate,
+          nexigen::contracts::TransitionResult::InvalidGraph,
+          nexigen::contracts::TransitionResult::Timeout,
+          nexigen::contracts::TransitionResult::ActionFailed}) {
         const std::string_view name = to_string(value);
         NX_CHECK(!name.empty());
-        sm::TransitionResult back{};
+        nexigen::contracts::TransitionResult back{};
         NX_CHECK(from_string(name, back));
         NX_CHECK(back == value);
         nlohmann::json j;
         to_json(j, value);
         NX_CHECK(j == std::string(name));
-        sm::TransitionResult parsed{};
+        nexigen::contracts::TransitionResult parsed{};
         from_json(j, parsed);
         NX_CHECK(parsed == value);
         NX_CHECK(std::format("{}", value) == std::string(name));
@@ -156,43 +159,47 @@ void test_vocabulary() {
     NX_CHECK(!sm::from_string("NormalRunning", legacy_state));
     NX_CHECK(legacy_state == sm::RootFG::Off);
     NX_CHECK(to_string(static_cast<sm::RootFG>(0x7f)) == "Unknown");
-    static_assert(com::concepts::Message<sm::TriggerRequest>);
-    static_assert(com::concepts::Message<sm::TriggerResponse>);
-    static_assert(com::concepts::Message<sm::RecoveryNotification>);
-    static_assert(com::concepts::Message<sm::GroupStatePayload>);
+    static_assert(com::concepts::Message<nexigen::contracts::TriggerRequest>);
+    static_assert(com::concepts::Message<nexigen::contracts::TriggerResponse>);
+    static_assert(com::concepts::Message<nexigen::contracts::RecoveryNotification>);
+    static_assert(com::concepts::Message<nexigen::contracts::GroupStatePayload>);
     static_assert(com::concepts::Message<sm::TransitionPreparationPayload>);
-    NX_CHECK(to_string(static_cast<sm::TransitionResult>(0x7f)) == "Unknown");
+    NX_CHECK(to_string(static_cast<nexigen::contracts::TransitionResult>(0x7f)) == "Unknown");
 }
 
 void test_state_machine() {
     // Invalid transition is rejected and the state stays.
     {
         sm::StateManager manager = make_manager();
-        const sm::TransitionResult result = manager.request_transition(0, "Off", "app");
-        NX_CHECK(result == sm::TransitionResult::InvalidGraph);
+        const nexigen::contracts::TransitionResult result =
+            manager.request_transition(0, "Off", "app");
+        NX_CHECK(result == nexigen::contracts::TransitionResult::InvalidGraph);
         NX_CHECK(manager.state(0) == "Active");
     }
 
     // Valid transition is applied.
     {
         sm::StateManager manager = make_manager();
-        const sm::TransitionResult result = manager.request_transition(0, "Parking", "app");
-        NX_CHECK(result == sm::TransitionResult::Success);
+        const nexigen::contracts::TransitionResult result =
+            manager.request_transition(0, "Parking", "app");
+        NX_CHECK(result == nexigen::contracts::TransitionResult::Success);
         NX_CHECK(manager.state(0) == "Parking");
     }
 
     // Arbitration: a higher-priority requester wins over the lower holder.
     {
         sm::StateManager manager = make_manager();
-        NX_CHECK(manager.request_transition(0, "Parking", "app") == sm::TransitionResult::Success);
+        NX_CHECK(manager.request_transition(0, "Parking", "app") ==
+                 nexigen::contracts::TransitionResult::Success);
         // diagnostics (50) can move it further; app (10) cannot reverse it.
         NX_CHECK(manager.request_transition(0, "Off", "diagnostics") ==
-                 sm::TransitionResult::Success);
+                 nexigen::contracts::TransitionResult::Success);
         NX_CHECK(manager.request_transition(0, "Parking", "app") ==
-                 sm::TransitionResult::RejectedByPriority);
+                 nexigen::contracts::TransitionResult::RejectedByPriority);
         NX_CHECK(manager.state(0) == "Off");
         // phm (90) always wins.
-        NX_CHECK(manager.request_transition(0, "Parking", "phm") == sm::TransitionResult::Success);
+        NX_CHECK(manager.request_transition(0, "Parking", "phm") ==
+                 nexigen::contracts::TransitionResult::Success);
     }
 
     // Startup/shutdown sequencing: Off -> Startup -> Verify -> Run for
@@ -216,7 +223,8 @@ void test_state_machine() {
         NX_CHECK(manager.advance_startup());
         NX_CHECK(manager.confirm_startup_step());
 
-        NX_CHECK(manager.request_transition(1, "Active", "app") == sm::TransitionResult::Success);
+        NX_CHECK(manager.request_transition(1, "Active", "app") ==
+                 nexigen::contracts::TransitionResult::Success);
         manager.begin_shutdown();
         NX_CHECK(manager.root_fg() == sm::RootFG::Shutdown);
         NX_CHECK(manager.state(1) == "Off");
@@ -232,19 +240,20 @@ void test_state_machine() {
     {
         sm::StateManager manager = make_manager();
         NX_CHECK(manager.request_transition(1, "Active", "app") ==
-                 sm::TransitionResult::InvalidGraph);
+                 nexigen::contracts::TransitionResult::InvalidGraph);
         NX_CHECK(manager.state(1) == "Off");
         NX_CHECK(manager.begin_startup());
         NX_CHECK(!manager.application_groups_may_start());
         NX_CHECK(manager.request_transition(1, "Active", "app") ==
-                 sm::TransitionResult::InvalidGraph);
+                 nexigen::contracts::TransitionResult::InvalidGraph);
         NX_CHECK(manager.advance_startup());
         NX_CHECK(manager.request_transition(1, "Active", "app") ==
-                 sm::TransitionResult::InvalidGraph);
+                 nexigen::contracts::TransitionResult::InvalidGraph);
         NX_CHECK(manager.state(1) == "Off");
         NX_CHECK(manager.confirm_startup_step());
         NX_CHECK(manager.application_groups_may_start());
-        NX_CHECK(manager.request_transition(1, "Active", "app") == sm::TransitionResult::Success);
+        NX_CHECK(manager.request_transition(1, "Active", "app") ==
+                 nexigen::contracts::TransitionResult::Success);
         NX_CHECK(manager.state(1) == "Active");
     }
 
@@ -284,8 +293,9 @@ void test_startup_gates() {
         NX_CHECK(node.has_value());
         const auto em_name = com::ServiceName::create("Nexigen/Test/StartupGateEm");
         NX_CHECK(em_name.has_value());
-        auto em_client = com::Client<nexigen::exec::StateCommand, nexigen::exec::StateAck>::create(
-            *node, *em_name);
+        auto em_client =
+            com::Client<nexigen::contracts::StateCommand, nexigen::contracts::StateAck>::create(
+                *node, *em_name);
         NX_CHECK(em_client.has_value());
         sm::SmManifest gate_manifest;
         sm::FunctionGroup gate_group;
@@ -331,7 +341,7 @@ void test_startup_gates() {
     // A transition to the current state is an invalid graph edge.
     const std::size_t index = manager.find_group_index("motion_control");
     NX_CHECK(manager.request_transition(index, manager.state(index), "sm") ==
-             sm::TransitionResult::InvalidGraph);
+             nexigen::contracts::TransitionResult::InvalidGraph);
 }
 
 void test_ipc() {
@@ -347,7 +357,8 @@ void test_ipc() {
 
         const auto field_name = com::ServiceName::create("Nexigen/SM/State/motion_control");
         NX_CHECK(field_name.has_value());
-        auto listener = com::FieldListener<sm::GroupStatePayload>::open(*node, *field_name);
+        auto listener =
+            com::FieldListener<nexigen::contracts::GroupStatePayload>::open(*node, *field_name);
         NX_CHECK(listener.has_value());
         NX_CHECK(std::string(listener->get().state) == "Parking");
         NX_CHECK(publication->to_string().find("groups=2") != std::string::npos);
@@ -396,15 +407,17 @@ void test_recovery_handler() {
     NX_CHECK(handler.has_value());
 
     // Mock PHM: publish a fault notification and raise the wake event.
-    auto notifier = com::Publisher<sm::RecoveryNotification>::create(*node, *channel);
+    auto notifier =
+        com::Publisher<nexigen::contracts::RecoveryNotification>::create(*node, *channel);
     auto event_notifier = com::EventNotifier::create(*node, *event);
-    auto ack_subscriber = com::Subscriber<nexigen::phm::RecoveryAck>::create(*node, *ack_channel);
+    auto ack_subscriber =
+        com::Subscriber<nexigen::contracts::RecoveryAck>::create(*node, *ack_channel);
     NX_CHECK(notifier.has_value());
     NX_CHECK(event_notifier.has_value());
     NX_CHECK(ack_subscriber.has_value());
 
     const auto publish_fault = [&](std::uint64_t request_id, std::string_view group) {
-        sm::RecoveryNotification fault{};
+        nexigen::contracts::RecoveryNotification fault{};
         fault.request_id = request_id;
         std::snprintf(fault.function_group, sizeof(fault.function_group), "%.*s",
                       static_cast<int>(group.size()), group.data());
@@ -414,7 +427,7 @@ void test_recovery_handler() {
         NX_CHECK(notifier->send(std::move(sample)).has_value());
         NX_CHECK(event_notifier->notify().has_value());
     };
-    const auto read_ack = [&]() -> std::optional<nexigen::phm::RecoveryAck> {
+    const auto read_ack = [&]() -> std::optional<nexigen::contracts::RecoveryAck> {
         auto received = ack_subscriber->receive();
         if (!received || !received->has_value()) {
             return std::nullopt;
@@ -428,8 +441,8 @@ void test_recovery_handler() {
     const auto unavailable = read_ack();
     NX_CHECK(unavailable.has_value());
     NX_CHECK(unavailable->request_id == 41U);
-    NX_CHECK(unavailable->outcome == nexigen::phm::RecoveryOutcome::Rejected);
-    NX_CHECK(unavailable->reason == nexigen::phm::RecoveryReason::EmUnavailable);
+    NX_CHECK(unavailable->outcome == nexigen::contracts::RecoveryOutcome::Rejected);
+    NX_CHECK(unavailable->reason == nexigen::contracts::RecoveryReason::EmUnavailable);
     NX_CHECK(manager.state(0) == "SafeState");
 
     // An installed actuator receives the committed state and its answer is
@@ -438,15 +451,16 @@ void test_recovery_handler() {
     handler->set_actuation(
         [&acted_target](std::size_t, std::uint64_t request_id, std::string_view target) {
             acted_target.assign(target);
-            return nexigen::phm::RecoveryAck{request_id, nexigen::phm::RecoveryOutcome::Accepted,
-                                             nexigen::phm::RecoveryReason::None};
+            return nexigen::contracts::RecoveryAck{request_id,
+                                                   nexigen::contracts::RecoveryOutcome::Accepted,
+                                                   nexigen::contracts::RecoveryReason::None};
         });
     publish_fault(42, "motion_control");
     handler->handle_pending();
     const auto accepted = read_ack();
     NX_CHECK(accepted.has_value());
     NX_CHECK(accepted->request_id == 42U);
-    NX_CHECK(accepted->outcome == nexigen::phm::RecoveryOutcome::Accepted);
+    NX_CHECK(accepted->outcome == nexigen::contracts::RecoveryOutcome::Accepted);
     NX_CHECK(acted_target == "SafeState");
 
     // An unknown group is acknowledged, never dropped.
@@ -455,8 +469,8 @@ void test_recovery_handler() {
     const auto unknown = read_ack();
     NX_CHECK(unknown.has_value());
     NX_CHECK(unknown->request_id == 43U);
-    NX_CHECK(unknown->outcome == nexigen::phm::RecoveryOutcome::Rejected);
-    NX_CHECK(unknown->reason == nexigen::phm::RecoveryReason::UnknownGroup);
+    NX_CHECK(unknown->outcome == nexigen::contracts::RecoveryOutcome::Rejected);
+    NX_CHECK(unknown->reason == nexigen::contracts::RecoveryReason::UnknownGroup);
 
     NX_CHECK(handler->to_string().find("motion_control") != std::string::npos);
     NX_CHECK(handler->to_string().find("UnknownGroup") != std::string::npos);
@@ -474,7 +488,7 @@ void test_telemetry() {
             std::snprintf(record.old_state, sizeof(record.old_state), "Active");
             std::snprintf(record.new_state, sizeof(record.new_state), "Parking");
             std::snprintf(record.requester_id, sizeof(record.requester_id), "app");
-            record.result = sm::TransitionResult::Success;
+            record.result = nexigen::contracts::TransitionResult::Success;
             audit.record(record);
         }
         for (int i = 0; i < 200 && audit.recorded() < 3U; ++i) {
@@ -505,7 +519,7 @@ void test_telemetry() {
         std::snprintf(record.old_state, sizeof(record.old_state), "Active");
         std::snprintf(record.new_state, sizeof(record.new_state), "SafeState");
         std::snprintf(record.requester_id, sizeof(record.requester_id), "phm");
-        record.result = sm::TransitionResult::Success;
+        record.result = nexigen::contracts::TransitionResult::Success;
         NX_CHECK(record.to_string().find("SafeState") != std::string::npos);
         NX_CHECK(std::format("{}", record) == record.to_string());
     }
@@ -647,11 +661,11 @@ void test_root_lifecycle_client() {
     const auto command_name = com::ServiceName::create("Nexigen/EM/StateCommand");
     NX_CHECK(query_name.has_value() && command_name.has_value());
     auto query_server =
-        com::Server<std::monostate,
-                    nexigen::exec::InitialRootStateTransitionResultResponse>::create(*node,
-                                                                                     *query_name);
-    auto command_server = com::Server<nexigen::exec::StateCommand, nexigen::exec::StateAck>::create(
-        *node, *command_name);
+        com::Server<std::monostate, nexigen::contracts::InitialRootStateTransitionResultResponse>::
+            create(*node, *query_name);
+    auto command_server =
+        com::Server<nexigen::contracts::StateCommand, nexigen::contracts::StateAck>::create(
+            *node, *command_name);
     NX_CHECK(query_server.has_value() && command_server.has_value());
 
     std::atomic<bool> stop{false};
@@ -662,19 +676,19 @@ void test_root_lifecycle_client() {
         while (!stop.load(std::memory_order_acquire)) {
             auto query = query_server->receive();
             if (query && query->has_value()) {
-                static_cast<void>(
-                    (*query)->send_copy(nexigen::exec::InitialRootStateTransitionResultResponse{
-                        nexigen::exec::StateResult::Success}));
+                static_cast<void>((*query)->send_copy(
+                    nexigen::contracts::InitialRootStateTransitionResultResponse{
+                        nexigen::contracts::StateResult::Success}));
             }
             auto command = command_server->receive();
             if (command && command->has_value()) {
                 last_requester = (*command)->payload().requester_id;
                 request_ids.push_back((*command)->payload().request_id);
                 const int call = command_calls.fetch_add(1, std::memory_order_relaxed);
-                const nexigen::exec::StateResult result =
-                    call == 0 ? nexigen::exec::StateResult::InProgress
-                              : nexigen::exec::StateResult::Success;
-                static_cast<void>((*command)->send_copy(nexigen::exec::StateAck{1U, result}));
+                const nexigen::contracts::StateResult result =
+                    call == 0 ? nexigen::contracts::StateResult::InProgress
+                              : nexigen::contracts::StateResult::Success;
+                static_cast<void>((*command)->send_copy(nexigen::contracts::StateAck{1U, result}));
             }
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
@@ -686,9 +700,9 @@ void test_root_lifecycle_client() {
         NX_CHECK(client->available());
         NX_CHECK(client->report_ready().has_value());
         const auto initial = client->initial_transition_result(std::chrono::milliseconds(500));
-        NX_CHECK(initial.has_value() && *initial == nexigen::exec::StateResult::Success);
+        NX_CHECK(initial.has_value() && *initial == nexigen::contracts::StateResult::Success);
         const auto verify = client->request_state("Verify", std::chrono::milliseconds(500));
-        NX_CHECK(verify.has_value() && *verify == nexigen::exec::StateResult::Success);
+        NX_CHECK(verify.has_value() && *verify == nexigen::contracts::StateResult::Success);
         NX_CHECK(command_calls.load(std::memory_order_relaxed) >= 2);
     }
 
@@ -712,11 +726,11 @@ void test_root_lifecycle_timeouts() {
     const auto command_name = com::ServiceName::create("Nexigen/EM/StateCommand");
     NX_CHECK(query_name.has_value() && command_name.has_value());
     auto query_server =
-        com::Server<std::monostate,
-                    nexigen::exec::InitialRootStateTransitionResultResponse>::create(*node,
-                                                                                     *query_name);
-    auto command_server = com::Server<nexigen::exec::StateCommand, nexigen::exec::StateAck>::create(
-        *node, *command_name);
+        com::Server<std::monostate, nexigen::contracts::InitialRootStateTransitionResultResponse>::
+            create(*node, *query_name);
+    auto command_server =
+        com::Server<nexigen::contracts::StateCommand, nexigen::contracts::StateAck>::create(
+            *node, *command_name);
     NX_CHECK(query_server.has_value() && command_server.has_value());
     if (!query_server.has_value() || !command_server.has_value()) {
         return;
@@ -726,14 +740,14 @@ void test_root_lifecycle_timeouts() {
         while (!stop.load(std::memory_order_acquire)) {
             auto query = query_server->receive();
             if (query && query->has_value()) {
-                static_cast<void>(
-                    (*query)->send_copy(nexigen::exec::InitialRootStateTransitionResultResponse{
-                        nexigen::exec::StateResult::InProgress}));
+                static_cast<void>((*query)->send_copy(
+                    nexigen::contracts::InitialRootStateTransitionResultResponse{
+                        nexigen::contracts::StateResult::InProgress}));
             }
             auto command = command_server->receive();
             if (command && command->has_value()) {
                 static_cast<void>((*command)->send_copy(
-                    nexigen::exec::StateAck{1U, nexigen::exec::StateResult::InProgress}));
+                    nexigen::contracts::StateAck{1U, nexigen::contracts::StateResult::InProgress}));
             }
             std::this_thread::sleep_for(std::chrono::milliseconds{1});
         }
@@ -867,9 +881,11 @@ void test_ucm_coordination() {
     const auto em_name = com::ServiceName::create("Nexigen/Test/UcmEm");
     NX_CHECK(em_name.has_value());
     auto em_server =
-        com::Server<nexigen::exec::StateCommand, nexigen::exec::StateAck>::create(*node, *em_name);
+        com::Server<nexigen::contracts::StateCommand, nexigen::contracts::StateAck>::create(
+            *node, *em_name);
     auto em_client =
-        com::Client<nexigen::exec::StateCommand, nexigen::exec::StateAck>::create(*node, *em_name);
+        com::Client<nexigen::contracts::StateCommand, nexigen::contracts::StateAck>::create(
+            *node, *em_name);
     NX_CHECK(em_server.has_value() && em_client.has_value());
     std::atomic<bool> stop{false};
     std::atomic<int> mode{0}; // 0 = Success, 1 = OperationFailed
@@ -878,10 +894,11 @@ void test_ucm_coordination() {
             auto request = em_server->receive();
             if (request && request->has_value()) {
                 const int current = mode.load(std::memory_order_relaxed);
-                const auto result = current == 0   ? nexigen::exec::StateResult::Success
-                                    : current == 2 ? nexigen::exec::StateResult::InProgress
-                                                   : nexigen::exec::StateResult::OperationFailed;
-                static_cast<void>((*request)->send_copy(nexigen::exec::StateAck{1U, result}));
+                const auto result = current == 0 ? nexigen::contracts::StateResult::Success
+                                    : current == 2
+                                        ? nexigen::contracts::StateResult::InProgress
+                                        : nexigen::contracts::StateResult::OperationFailed;
+                static_cast<void>((*request)->send_copy(nexigen::contracts::StateAck{1U, result}));
             }
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
@@ -899,15 +916,16 @@ void test_ucm_coordination() {
 
     const std::size_t ucm_index = manager.find_group_index("ucm_group");
     const std::size_t adas_index = manager.find_group_index("adas");
-    NX_CHECK(manager.request_transition(ucm_index, "Run", "sm") == sm::TransitionResult::Success);
+    NX_CHECK(manager.request_transition(ucm_index, "Run", "sm") ==
+             nexigen::contracts::TransitionResult::Success);
     NX_CHECK(coordinator.handle(request(sm::UpdateAction::Start, "u1", "")).result ==
              sm::UpdateResult::Accepted);
     NX_CHECK(manager.state(ucm_index) == "Update");
     NX_CHECK(coordinator.locked(ucm_index));
     NX_CHECK(sm::request_with_update_lock(manager, &coordinator, ucm_index, "Run", "sm") ==
-             sm::TransitionResult::RejectedByUpdate);
+             nexigen::contracts::TransitionResult::RejectedByUpdate);
     NX_CHECK(sm::request_with_update_lock(manager, &coordinator, adas_index, "Active", "app") ==
-             sm::TransitionResult::Success);
+             nexigen::contracts::TransitionResult::Success);
     NX_CHECK(coordinator.handle(request(sm::UpdateAction::Start, "u2", "")).result ==
              sm::UpdateResult::Busy);
     NX_CHECK(coordinator.handle(request(sm::UpdateAction::Complete, "wrong", "Run")).result ==
@@ -1064,7 +1082,7 @@ void test_lightweight_state_machine() {
 
     sink.calls.clear();
     const auto missing = machine->request("Missing", "app");
-    NX_CHECK(missing.has_value() && *missing == sm::TransitionResult::InvalidGraph);
+    NX_CHECK(missing.has_value() && *missing == nexigen::contracts::TransitionResult::InvalidGraph);
     NX_CHECK(machine->current_state() == "Active");
 
     nlohmann::json json;
@@ -1217,9 +1235,11 @@ void test_lsm_sink_failures() {
     const auto em_name = com::ServiceName::create("Nexigen/Test/LsmSinkEm");
     NX_CHECK(em_name.has_value());
     auto em_server =
-        com::Server<nexigen::exec::StateCommand, nexigen::exec::StateAck>::create(*node, *em_name);
+        com::Server<nexigen::contracts::StateCommand, nexigen::contracts::StateAck>::create(
+            *node, *em_name);
     auto em_client =
-        com::Client<nexigen::exec::StateCommand, nexigen::exec::StateAck>::create(*node, *em_name);
+        com::Client<nexigen::contracts::StateCommand, nexigen::contracts::StateAck>::create(
+            *node, *em_name);
     NX_CHECK(em_server.has_value() && em_client.has_value());
     if (!em_server || !em_client) {
         return;
@@ -1230,7 +1250,7 @@ void test_lsm_sink_failures() {
             auto request = em_server->receive();
             if (request && request->has_value()) {
                 static_cast<void>((*request)->send_copy(
-                    nexigen::exec::StateAck{1U, nexigen::exec::StateResult::InProgress}));
+                    nexigen::contracts::StateAck{1U, nexigen::contracts::StateResult::InProgress}));
             }
             std::this_thread::sleep_for(std::chrono::milliseconds{1});
         }
@@ -1269,7 +1289,7 @@ void test_lsm_sink_failures() {
         if (unknown_runtime) {
             const std::size_t index = unknown_manager->find_group_index("lsm_group");
             NX_CHECK(unknown_runtime->request(index, "Active", "app") ==
-                     sm::TransitionResult::ActionFailed);
+                     nexigen::contracts::TransitionResult::ActionFailed);
         }
     }
 
@@ -1285,7 +1305,7 @@ void test_lsm_sink_failures() {
         if (pending_runtime) {
             const std::size_t index = pending_manager->find_group_index("lsm_group");
             NX_CHECK(pending_runtime->request(index, "Active", "app") ==
-                     sm::TransitionResult::ActionFailed);
+                     nexigen::contracts::TransitionResult::ActionFailed);
         }
     }
 
@@ -1305,7 +1325,8 @@ void test_lsm_multi_binding() {
     const auto em_name = com::ServiceName::create("Nexigen/Test/LsmMultiEm");
     NX_CHECK(em_name.has_value());
     auto em_client =
-        com::Client<nexigen::exec::StateCommand, nexigen::exec::StateAck>::create(*node, *em_name);
+        com::Client<nexigen::contracts::StateCommand, nexigen::contracts::StateAck>::create(
+            *node, *em_name);
     NX_CHECK(em_client.has_value());
     if (!em_client) {
         return;
@@ -1347,10 +1368,10 @@ void test_lsm_multi_binding() {
             NX_CHECK(runtime->to_string().find(", ") != std::string::npos);
             const std::size_t second_index = manager->find_group_index("m_second");
             NX_CHECK(runtime->request(second_index, "Active", "app") ==
-                     sm::TransitionResult::Success);
+                     nexigen::contracts::TransitionResult::Success);
             const std::size_t plain_index = manager->find_group_index("m_plain");
             NX_CHECK(runtime->request(plain_index, "Active", "app") ==
-                     sm::TransitionResult::InvalidGraph);
+                     nexigen::contracts::TransitionResult::InvalidGraph);
         }
     }
 
@@ -1389,15 +1410,18 @@ void test_lsm_runtime() {
     NX_CHECK(publication.has_value());
     const auto field_name = com::ServiceName::create("Nexigen/SM/State/lsm_group");
     NX_CHECK(field_name.has_value());
-    auto field_listener = com::FieldListener<sm::GroupStatePayload>::open(*node, *field_name);
+    auto field_listener =
+        com::FieldListener<nexigen::contracts::GroupStatePayload>::open(*node, *field_name);
     NX_CHECK(field_listener.has_value());
 
     const auto em_name = com::ServiceName::create("Nexigen/Test/LsmEm");
     NX_CHECK(em_name.has_value());
     auto em_server =
-        com::Server<nexigen::exec::StateCommand, nexigen::exec::StateAck>::create(*node, *em_name);
+        com::Server<nexigen::contracts::StateCommand, nexigen::contracts::StateAck>::create(
+            *node, *em_name);
     auto em_client =
-        com::Client<nexigen::exec::StateCommand, nexigen::exec::StateAck>::create(*node, *em_name);
+        com::Client<nexigen::contracts::StateCommand, nexigen::contracts::StateAck>::create(
+            *node, *em_name);
     NX_CHECK(em_server.has_value() && em_client.has_value());
     std::atomic<bool> stop{false};
     std::atomic<int> mode{0};
@@ -1411,10 +1435,11 @@ void test_lsm_runtime() {
                                    std::string(payload.target_state) + ":" +
                                    std::string(payload.requester_id));
                 const int current = mode.load(std::memory_order_relaxed);
-                const auto result = current == 0   ? nexigen::exec::StateResult::Success
-                                    : current == 2 ? nexigen::exec::StateResult::InProgress
-                                                   : nexigen::exec::StateResult::OperationFailed;
-                static_cast<void>((*request)->send_copy(nexigen::exec::StateAck{1U, result}));
+                const auto result = current == 0 ? nexigen::contracts::StateResult::Success
+                                    : current == 2
+                                        ? nexigen::contracts::StateResult::InProgress
+                                        : nexigen::contracts::StateResult::OperationFailed;
+                static_cast<void>((*request)->send_copy(nexigen::contracts::StateAck{1U, result}));
             }
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
@@ -1446,13 +1471,16 @@ void test_lsm_runtime() {
     }
     NX_CHECK(runtime->handles(index));
     NX_CHECK(!runtime->handles(manager.find_group_index("adas")));
-    NX_CHECK(runtime->request(index, "Active", "app") == sm::TransitionResult::Success);
+    NX_CHECK(runtime->request(index, "Active", "app") ==
+             nexigen::contracts::TransitionResult::Success);
     // "Off" is off-like but not an allowed transition from Active.
-    NX_CHECK(runtime->request(index, "Off", "app") == sm::TransitionResult::InvalidGraph);
+    NX_CHECK(runtime->request(index, "Off", "app") ==
+             nexigen::contracts::TransitionResult::InvalidGraph);
     NX_CHECK(manager.state(index) == "Active");
 
     mode.store(1, std::memory_order_relaxed);
-    NX_CHECK(runtime->request(index, "Fallback", "app") == sm::TransitionResult::ActionFailed);
+    NX_CHECK(runtime->request(index, "Fallback", "app") ==
+             nexigen::contracts::TransitionResult::ActionFailed);
     NX_CHECK(manager.state(index) == "Fallback");
     if (field_listener) {
         NX_CHECK(std::string(field_listener->get().state) == "Fallback");

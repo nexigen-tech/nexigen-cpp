@@ -15,8 +15,8 @@
 #include <cstdio>
 #include <string_view>
 
-#include <nexigen/phm/recovery_ack.hpp>
-#include <nexigen/phm/recovery_outcome.hpp>
+#include <nexigen/contracts/recovery_ack.hpp>
+#include <nexigen/contracts/recovery_outcome.hpp>
 
 namespace nexigen::phm {
 
@@ -72,7 +72,7 @@ public:
     /// @param ack Acknowledgement received from the State Manager.
     /// @return Whether it matched an outstanding recovery and whether it
     ///         demands a watchdog reaction.
-    [[nodiscard]] Decision on_ack(const RecoveryAck& ack) noexcept {
+    [[nodiscard]] Decision on_ack(const nexigen::contracts::RecoveryAck& ack) noexcept {
         Decision decision{};
         for (Entry& entry : entries_) {
             if (!entry.active || entry.request_id != ack.request_id) {
@@ -80,11 +80,11 @@ public:
             }
             decision.matched = true;
             switch (ack.outcome) {
-                case RecoveryOutcome::Accepted: entry.active = false; break;
-                case RecoveryOutcome::InProgress:
+                case nexigen::contracts::RecoveryOutcome::Accepted: entry.active = false; break;
+                case nexigen::contracts::RecoveryOutcome::InProgress:
                     // The budget is not extended: the original deadline stands.
                     break;
-                case RecoveryOutcome::Rejected:
+                case nexigen::contracts::RecoveryOutcome::Rejected:
                     entry.active = false;
                     decision.watchdog_reaction = true;
                     break;

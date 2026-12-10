@@ -19,7 +19,7 @@
 #include <nexigen/com/publisher.hpp>
 #include <nexigen/com/service_name.hpp>
 #include <nexigen/exec/app_spec.hpp>
-#include <nexigen/exec/application_state.hpp>
+#include <nexigen/contracts/application_state.hpp>
 #include <nexigen/exec/function_group_registry.hpp>
 #include <nexigen/exec/suite_manifest.hpp>
 
@@ -48,20 +48,21 @@ struct PodPayload {
 void test_readiness_reporting() {
     auto node = com::Node::create();
     NX_CHECK(node.has_value());
-    const std::string service = exec::application_state_service("camera");
+    const std::string service = nexigen::contracts::application_state_service("camera");
     const auto name = com::ServiceName::create(service.c_str());
     NX_CHECK(name.has_value());
     auto listener = com::EventListener::create(*node, *name);
     NX_CHECK(listener.has_value());
 
-    auto reporter = exec::ApplicationStateReporter::create(*node, "camera");
+    auto reporter = nexigen::contracts::ApplicationStateReporter::create(*node, "camera");
     NX_CHECK(reporter.has_value());
-    NX_CHECK(reporter->report(exec::AppState::Running).has_value());
-    NX_CHECK(reporter->last_state() == exec::AppState::Running);
+    NX_CHECK(reporter->report(nexigen::contracts::AppState::Running).has_value());
+    NX_CHECK(reporter->last_state() == nexigen::contracts::AppState::Running);
 
     bool observed = false;
     const auto collected = listener->try_wait([&](com::EventId id) {
-        observed = id.as_value() == static_cast<std::uint64_t>(exec::AppState::Running);
+        observed =
+            id.as_value() == static_cast<std::uint64_t>(nexigen::contracts::AppState::Running);
     });
     NX_CHECK(collected.has_value());
     NX_CHECK(observed);

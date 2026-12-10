@@ -13,21 +13,20 @@
 #include <nexigen/com/publisher.hpp>
 #include <nexigen/com/service_name.hpp>
 #include <nexigen/com/subscriber.hpp>
-#include <nexigen/phm/recovery_ack.hpp>
-#include <nexigen/sm/recovery_notification.hpp>
+#include <nexigen/contracts/recovery_ack.hpp>
+#include <nexigen/contracts/recovery_notification.hpp>
 
 namespace com = nexigen::com;
-namespace phm = nexigen::phm;
-namespace sm = nexigen::sm;
+namespace contracts = nexigen::contracts;
 
 namespace {
 
-using Acks = com::Subscriber<phm::RecoveryAck>;
-using Notifications = com::Publisher<sm::RecoveryNotification>;
+using Acks = com::Subscriber<nexigen::contracts::RecoveryAck>;
+using Notifications = com::Publisher<nexigen::contracts::RecoveryNotification>;
 
 bool publish_notification(Notifications& notifier, com::EventNotifier& event,
                           std::string_view group, std::uint64_t request_id) {
-    sm::RecoveryNotification notification{};
+    nexigen::contracts::RecoveryNotification notification{};
     notification.request_id = request_id;
     std::snprintf(notification.function_group, sizeof(notification.function_group), "%.*s",
                   static_cast<int>(group.size()), group.data());
@@ -44,12 +43,13 @@ int print_ack(Acks& acks, std::uint64_t request_id) {
     while (std::chrono::steady_clock::now() < deadline) {
         auto received = acks.receive();
         if (received.has_value() && received->has_value()) {
-            const phm::RecoveryAck ack = (*received)->payload();
+            const nexigen::contracts::RecoveryAck ack = (*received)->payload();
             if (ack.request_id != request_id) {
                 continue;
             }
-            std::printf("outcome=%s reason=%s\n", std::string(phm::to_string(ack.outcome)).c_str(),
-                        std::string(phm::to_string(ack.reason)).c_str());
+            std::printf("outcome=%s reason=%s\n",
+                        std::string(nexigen::contracts::to_string(ack.outcome)).c_str(),
+                        std::string(nexigen::contracts::to_string(ack.reason)).c_str());
             return 0;
         }
         std::this_thread::sleep_for(std::chrono::milliseconds{5});

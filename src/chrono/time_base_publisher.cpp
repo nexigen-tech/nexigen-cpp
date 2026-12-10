@@ -235,8 +235,7 @@ void TimeBasePublisher::feed_system_filters(TimeBaseBlock& staged, std::uint64_t
     if (realtime_filter_.initialized()) {
         // Widen the published uncertainty only when the filter's standard
         // deviation exceeds it; both sides are nanoseconds.
-        const std::uint64_t sigma =
-            static_cast<std::uint64_t>(realtime_filter_.offset_sigma_ns());
+        const std::uint64_t sigma = static_cast<std::uint64_t>(realtime_filter_.offset_sigma_ns());
         if (sigma > staged.utc_unc_ns) {
             staged.utc_unc_ns = sigma;
         }
@@ -345,7 +344,7 @@ bool TimeBasePublisher::row_changed(const DomainCoefficient& candidate,
         candidate.lock != published.lock) {
         return true;
     }
-    if (detail::scale_moved_ppm(candidate.scale_fwd_q32, published.scale_fwd_q32)) {
+    if (scale_moved_ppm(candidate.scale_fwd_q32, published.scale_fwd_q32)) {
         return true;
     }
     if (candidate.domain_class == TimeDomainClass::DeviceClock) {
@@ -543,8 +542,8 @@ void TimeBasePublisher::mark_lost(std::uint64_t now_ns) noexcept {
     // `sample_system_domains` publishes it; a lost base keeps the last value.
     const DomainCoefficient* const realtime = staged.find(k_realtime_domain_id);
     if (realtime != nullptr) {
-        staged.utc_offset_ns = static_cast<std::int64_t>(realtime->native_anchor) -
-                               realtime->canonical_anchor_ns;
+        staged.utc_offset_ns =
+            static_cast<std::int64_t>(realtime->native_anchor) - realtime->canonical_anchor_ns;
     }
     staged.sync_mode = sync_mode_;
     staged.status = TimeBaseStatus::Lost;

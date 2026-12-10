@@ -26,10 +26,10 @@
 #include <nexigen/com/publisher.hpp>
 #include <nexigen/com/service_name.hpp>
 #include <nexigen/phm/phm_manifest.hpp>
-#include <nexigen/phm/recovery_action.hpp>
-#include <nexigen/phm/recovery_request.hpp>
-#include <nexigen/phm/recovery_response.hpp>
-#include <nexigen/sm/recovery_notification.hpp>
+#include <nexigen/contracts/recovery_action.hpp>
+#include <nexigen/contracts/recovery_request.hpp>
+#include <nexigen/contracts/recovery_response.hpp>
+#include <nexigen/contracts/recovery_notification.hpp>
 
 namespace nexigen::phm {
 
@@ -40,7 +40,7 @@ namespace nexigen::phm {
 ///   * a request-response client for `RecoveryRequest`/`RecoveryResponse`
 ///     (`RestartProcess` and `TriggerWatchdogReset` stay a direct PHM->EM
 ///     conversation);
-///   * a publisher plus a wake event for `sm::RecoveryNotification`, used by
+///   * a publisher plus a wake event for `nexigen::contracts::RecoveryNotification`, used by
 ///     `SafeState` escalation so the State Manager arbitrates the fault and
 ///     commands the EM through `nexigen::exec::StateClient`.
 ///
@@ -60,7 +60,7 @@ public:
     /// @param em_channel_name Request-response service shared with the
     ///        Execution Manager.
     /// @param sm_notification_name Publish-subscribe service carrying
-    ///        `sm::RecoveryNotification` samples.
+    ///        `nexigen::contracts::RecoveryNotification` samples.
     /// @param sm_event_name Event service used to wake the State Manager's
     ///        WaitSet.
     /// @return The constructed client, or the first mapped `com::Error` from
@@ -72,12 +72,14 @@ public:
     create(com::Node& node, const com::ServiceName& em_channel_name,
            const com::ServiceName& sm_notification_name,
            const com::ServiceName& sm_event_name) noexcept {
-        auto client = com::Client<RecoveryRequest, RecoveryResponse>::create(node, em_channel_name);
+        auto client =
+            com::Client<nexigen::contracts::RecoveryRequest,
+                        nexigen::contracts::RecoveryResponse>::create(node, em_channel_name);
         if (!client) {
             return std::unexpected(client.error());
         }
-        auto notifier =
-            com::Publisher<nexigen::sm::RecoveryNotification>::create(node, sm_notification_name);
+        auto notifier = com::Publisher<nexigen::contracts::RecoveryNotification>::create(
+            node, sm_notification_name);
         if (!notifier) {
             return std::unexpected(notifier.error());
         }
@@ -121,11 +123,11 @@ public:
     ///       serialization step.
     /// @warning `name` must be NUL-terminated within the viewed range, because
     ///          the field is filled with `%s`.
-    [[nodiscard]] com::Result<RecoveryResponse>
+    [[nodiscard]] com::Result<nexigen::contracts::RecoveryResponse>
     restart_process(std::uint32_t pid, std::string_view name,
                     std::chrono::milliseconds timeout) noexcept {
-        RecoveryRequest request;
-        request.action = RecoveryAction::RestartProcess;
+        nexigen::contracts::RecoveryRequest request;
+        request.action = nexigen::contracts::RecoveryAction::RestartProcess;
         request.request_id = next_request_id();
         last_request_id_ = request.request_id;
         request.pid = pid;
@@ -153,7 +155,7 @@ public:
     /// @warning `function_group` must be NUL-terminated within the viewed
     ///          range, because the field is filled with `%s`.
     [[nodiscard]] com::Status notify_sm_recovery(std::string_view function_group) noexcept {
-        nexigen::sm::RecoveryNotification notification{};
+        nexigen::contracts::RecoveryNotification notification{};
         notification.request_id = next_request_id();
         last_request_id_ = notification.request_id;
         std::snprintf(notification.function_group, sizeof(notification.function_group), "%s",
@@ -171,7 +173,7 @@ public:
         if (!woken) {
             return woken;
         }
-        last_action_ = RecoveryAction::SwitchFunctionGroupState;
+        last_action_ = nexigen::contracts::RecoveryAction::SwitchFunctionGroupState;
         return {};
     }
 
@@ -213,16 +215,17 @@ public:
         com::Status last = std::unexpected(com::Error::InvalidArgument);
         for (const RecoveryRule& rule : process.recovery_rules) {
             switch (rule.action) {
-                case RecoveryAction::RestartProcess: {
+                case nexigen::contracts::RecoveryAction::RestartProcess: {
                     const auto response = restart_process(0, process.name, timeout);
-                    if (response.has_value() && response->outcome != RecoveryOutcome::Rejected) {
+                    if (response.has_value() &&
+                        response->outcome != nexigen::contracts::RecoveryOutcome::Rejected) {
                         return {};
                     }
                     last = response.has_value() ? std::unexpected(com::Error::ConnectionFailure)
                                                 : std::unexpected(response.error());
                     break;
                 }
-                case RecoveryAction::SwitchFunctionGroupState: {
+                case nexigen::contracts::RecoveryAction::SwitchFunctionGroupState: {
                     const com::Status escalated = notify_sm_recovery(
                         rule.function_group.empty() ? function_group : rule.function_group);
                     if (escalated) {
@@ -231,13 +234,13 @@ public:
                     last = escalated;
                     break;
                 }
-                case RecoveryAction::TriggerWatchdogReset: {
+                case nexigen::contracts::RecoveryAction::TriggerWatchdogReset: {
                     if (!stop_feeding) {
                         last = std::unexpected(com::Error::InvalidArgument);
                         break;
                     }
                     stop_feeding();
-                    last_action_ = RecoveryAction::TriggerWatchdogReset;
+                    last_action_ = nexigen::contracts::RecoveryAction::TriggerWatchdogReset;
                     return {};
                 }
             }
@@ -257,7 +260,9 @@ public:
     /// @return The action of the last successful send or SM escalation;
     ///         `RestartProcess` until the first success.
     /// @note Spec `phm/recovery`, requirement "Recovery diagnostics".
-    [[nodiscard]] RecoveryAction last_action() const noexcept { return last_action_; }
+    [[nodiscard]] nexigen::contracts::RecoveryAction last_action() const noexcept {
+        return last_action_;
+    }
 
     /// @brief Cold-path diagnostic naming the EM channel and last action.
     ///
@@ -267,7 +272,7 @@ public:
     ///       Spec `phm/recovery`, requirement "Recovery diagnostics".
     [[nodiscard]] std::string to_string() const {
         return std::format("RecoveryClient(em_channel={}, last_action={})", em_channel_.to_string(),
-                           nexigen::phm::to_string(last_action_));
+                           nexigen::contracts::to_string(last_action_));
     }
 
 private:
@@ -275,14 +280,16 @@ private:
     ///
     /// @param em_channel EM service name retained for `to_string()`.
     /// @param client Request-response client for the EM.
-    /// @param sm_notifier Publisher of `sm::RecoveryNotification` samples.
+    /// @param sm_notifier Publisher of `nexigen::contracts::RecoveryNotification` samples.
     /// @param sm_event Wake event for the State Manager.
     /// @note Private by design: the only supported construction path is
     ///       `create()`.
-    RecoveryClient(com::ServiceName em_channel,
-                   com::Client<RecoveryRequest, RecoveryResponse> client,
-                   com::Publisher<nexigen::sm::RecoveryNotification> sm_notifier,
-                   com::EventNotifier sm_event) noexcept
+    RecoveryClient(
+        com::ServiceName em_channel,
+        com::Client<nexigen::contracts::RecoveryRequest, nexigen::contracts::RecoveryResponse>
+            client,
+        com::Publisher<nexigen::contracts::RecoveryNotification> sm_notifier,
+        com::EventNotifier sm_event) noexcept
         : em_channel_(std::move(em_channel)), client_(std::move(client)),
           sm_notifier_(std::move(sm_notifier)), sm_event_(std::move(sm_event)) {}
 
@@ -298,8 +305,9 @@ private:
     /// @note Spec `phm/recovery`, requirement "Recovery request correlation".
     [[nodiscard]] std::uint64_t next_request_id() noexcept { return ++next_request_id_; }
 
-    com::Result<RecoveryResponse> send(const RecoveryRequest& request,
-                                       std::chrono::milliseconds timeout) noexcept {
+    com::Result<nexigen::contracts::RecoveryResponse>
+    send(const nexigen::contracts::RecoveryRequest& request,
+         std::chrono::milliseconds timeout) noexcept {
         auto response = client_.call(request, timeout);
         if (response.has_value()) {
             last_action_ = request.action;
@@ -307,13 +315,16 @@ private:
         return response;
     }
 
-    com::ServiceName em_channel_;                                   ///< EM channel name.
-    com::Client<RecoveryRequest, RecoveryResponse> client_;         ///< Direct PHM->EM client.
-    com::Publisher<nexigen::sm::RecoveryNotification> sm_notifier_; ///< SM notification publisher.
-    com::EventNotifier sm_event_;                                   ///< SM WaitSet wake event.
-    RecoveryAction last_action_{RecoveryAction::RestartProcess};    ///< Last dispatched action.
-    std::uint64_t next_request_id_{0};                              ///< Correlation-id source.
-    std::uint64_t last_request_id_{0};                              ///< Last dispatched id.
+    com::ServiceName em_channel_; ///< EM channel name.
+    com::Client<nexigen::contracts::RecoveryRequest, nexigen::contracts::RecoveryResponse>
+        client_; ///< Direct PHM->EM client.
+    com::Publisher<nexigen::contracts::RecoveryNotification>
+        sm_notifier_;             ///< SM notification publisher.
+    com::EventNotifier sm_event_; ///< SM WaitSet wake event.
+    nexigen::contracts::RecoveryAction last_action_{
+        nexigen::contracts::RecoveryAction::RestartProcess}; ///< Last dispatched action.
+    std::uint64_t next_request_id_{0};                       ///< Correlation-id source.
+    std::uint64_t last_request_id_{0};                       ///< Last dispatched id.
 };
 
 /// @brief Free helper mirroring `RecoveryClient::to_string()` (mandate 9).

@@ -31,7 +31,7 @@
 #include <nexigen/core/integrity/verified_file.hpp>
 #include <nexigen/core/settings_io.hpp>
 #include <nexigen/core/thread_management.hpp>
-#include <nexigen/exec/application_state.hpp>
+#include <nexigen/contracts/application_state.hpp>
 #include <nexigen/exec/process_lifecycle.hpp>
 #include <nexigen/phm/checkpoint_claim.hpp>
 #include <nexigen/phm/claim_registry.hpp>
@@ -42,7 +42,7 @@
 #include <nexigen/phm/phm_manifest.hpp>
 #include <nexigen/phm/posix_watchdog_device.hpp>
 #include <nexigen/phm/recovery.hpp>
-#include <nexigen/phm/recovery_ack.hpp>
+#include <nexigen/contracts/recovery_ack.hpp>
 #include <nexigen/phm/recovery_ack_tracker.hpp>
 #include <nexigen/phm/security_event.hpp>
 #include <nexigen/phm/security_event_kind.hpp>
@@ -187,13 +187,13 @@ struct Session {
         lifecycle_subscriber{};
     std::optional<nexigen::com::EventListener> lifecycle_listener{};
     std::optional<nexigen::com::WaitSetGuard> lifecycle_guard{};
-    std::optional<nexigen::exec::ApplicationStateReporter> reporter{};
+    std::optional<nexigen::contracts::ApplicationStateReporter> reporter{};
     std::optional<nexigen::com::Subscriber<nexigen::phm::CheckpointClaim>> claim_subscriber{};
     std::optional<nexigen::com::EventListener> claim_listener{};
     std::optional<nexigen::com::WaitSetGuard> claim_guard{};
     std::optional<nexigen::com::Publisher<nexigen::phm::SecurityEvent>> security_publisher{};
     std::optional<nexigen::com::EventNotifier> security_event{};
-    std::optional<nexigen::com::Subscriber<nexigen::phm::RecoveryAck>> ack_subscriber{};
+    std::optional<nexigen::com::Subscriber<nexigen::contracts::RecoveryAck>> ack_subscriber{};
     std::optional<nexigen::com::EventListener> ack_listener{};
     std::optional<nexigen::com::WaitSetGuard> ack_guard{};
     /// Declared before the watchdog so the device outlives every feed.
@@ -357,7 +357,7 @@ void open_ack(Session& session) {
     if (!sample_name || !event_name) {
         return;
     }
-    auto subscriber = nexigen::com::Subscriber<nexigen::phm::RecoveryAck>::create(
+    auto subscriber = nexigen::com::Subscriber<nexigen::contracts::RecoveryAck>::create(
         *session.node, *sample_name, 64, 64);
     auto listener = nexigen::com::EventListener::create(*session.node, *event_name);
     if (!subscriber || !listener) {
@@ -383,7 +383,7 @@ void drain_acks(Session& session, nexigen::phm::RecoveryAckTracker& pending,
         if (!received || !received->has_value()) {
             return;
         }
-        const nexigen::phm::RecoveryAck& ack = (*received)->payload();
+        const nexigen::contracts::RecoveryAck& ack = (*received)->payload();
         const auto decision = pending.on_ack(ack);
         if (!decision.matched) {
             continue; // Stale acknowledgement for a recovery we no longer track.
@@ -391,7 +391,7 @@ void drain_acks(Session& session, nexigen::phm::RecoveryAckTracker& pending,
         if (decision.watchdog_reaction) {
             watchdog_reaction = true;
             std::fprintf(stderr, "nexigen-phmd: recovery rejected (%s) -> watchdog\n",
-                         std::string(nexigen::phm::to_string(ack.reason)).c_str());
+                         std::string(nexigen::contracts::to_string(ack.reason)).c_str());
         }
     }
 }
@@ -665,8 +665,9 @@ void apply_recovery(Session& session, nexigen::phm::Supervisor& supervisor,
                     manifest.processes[i], group, std::chrono::milliseconds(500), stop_feeding);
                 std::fprintf(stderr, "nexigen-phmd: '%s' expired -> recovery dispatched\n",
                              manifest.processes[i].name.c_str());
-                if (dispatched && session.recovery->last_action() ==
-                                      nexigen::phm::RecoveryAction::SwitchFunctionGroupState) {
+                if (dispatched &&
+                    session.recovery->last_action() ==
+                        nexigen::contracts::RecoveryAction::SwitchFunctionGroupState) {
                     const auto deadline =
                         now + std::chrono::milliseconds(manifest.recovery_timeout_ms);
                     static_cast<void>(
@@ -804,7 +805,7 @@ void run_loop(Session& session, nexigen::phm::Supervisor& supervisor,
     }
     if (!options.app_name.empty()) {
         auto reporter =
-            nexigen::exec::ApplicationStateReporter::create(*session.node, options.app_name);
+            nexigen::contracts::ApplicationStateReporter::create(*session.node, options.app_name);
         if (reporter) {
             session.reporter.emplace(std::move(*reporter));
         }
@@ -813,7 +814,7 @@ void run_loop(Session& session, nexigen::phm::Supervisor& supervisor,
     std::signal(SIGINT, stop_handler);
     std::signal(SIGTERM, stop_handler);
     if (session.reporter) {
-        (void)session.reporter->report(nexigen::exec::AppState::Running);
+        (void)session.reporter->report(nexigen::contracts::AppState::Running);
     }
     std::printf("nexigen-phmd: supervising %zu process(es)\n", manifest.processes.size());
     std::fflush(stdout);

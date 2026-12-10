@@ -24,19 +24,19 @@ StartRequestOutcome start_request_outcome(bool app_found, bool config_found) noe
     return config_found ? StartRequestOutcome::Launch : StartRequestOutcome::NothingToLaunch;
 }
 
-nexigen::phm::RecoveryReason recovery_admission_reason(SuiteState state, bool app_found,
-                                                       bool restarting,
-                                                       bool budget_exhausted) noexcept {
+nexigen::contracts::RecoveryReason recovery_admission_reason(SuiteState state, bool app_found,
+                                                             bool restarting,
+                                                             bool budget_exhausted) noexcept {
     if (!accepts_recovery_restart(state)) {
-        return nexigen::phm::RecoveryReason::NotOperational;
+        return nexigen::contracts::RecoveryReason::NotOperational;
     }
     if (!app_found) {
-        return nexigen::phm::RecoveryReason::UnknownProcess;
+        return nexigen::contracts::RecoveryReason::UnknownProcess;
     }
     if (restarting || budget_exhausted) {
-        return nexigen::phm::RecoveryReason::AlreadyRestarting;
+        return nexigen::contracts::RecoveryReason::AlreadyRestarting;
     }
-    return nexigen::phm::RecoveryReason::None;
+    return nexigen::contracts::RecoveryReason::None;
 }
 
 core::Status restart_precheck(SuiteState state, bool app_found, bool restarting,
@@ -107,21 +107,22 @@ std::vector<std::string> termination_order(const SuiteManifest& manifest, const 
     return order;
 }
 
-bool dependency_satisfied(ProcessState tracked, AppState fallback, ProcessState required,
-                          bool has_control) noexcept {
+bool dependency_satisfied(ProcessState tracked, nexigen::contracts::AppState fallback,
+                          ProcessState required, bool has_control) noexcept {
     if (has_control) {
         return tracked == required;
     }
     if (required == ProcessState::Terminated) {
-        return fallback == AppState::Exited;
+        return fallback == nexigen::contracts::AppState::Exited;
     }
-    return fallback == AppState::Running;
+    return fallback == nexigen::contracts::AppState::Running;
 }
 
-bool dependencies_ready(const SuiteManifest& manifest, const AppSpec& app, std::string_view state,
-                        const std::function<ProcessState(std::string_view)>& tracked,
-                        const std::function<AppState(std::string_view)>& fallback,
-                        bool has_control) {
+bool dependencies_ready(
+    const SuiteManifest& manifest, const AppSpec& app, std::string_view state,
+    const std::function<ProcessState(std::string_view)>& tracked,
+    const std::function<nexigen::contracts::AppState(std::string_view)>& fallback,
+    bool has_control) {
     const StateDependentStartupConfig* config = find_startup_config(app, state);
     if (config == nullptr) {
         return true;
@@ -138,8 +139,9 @@ bool dependencies_ready(const SuiteManifest& manifest, const AppSpec& app, std::
     return true;
 }
 
-bool dependency_failed(const SuiteManifest& manifest, const AppSpec& app, std::string_view state,
-                       const std::function<AppState(std::string_view)>& state_of) {
+bool dependency_failed(
+    const SuiteManifest& manifest, const AppSpec& app, std::string_view state,
+    const std::function<nexigen::contracts::AppState(std::string_view)>& state_of) {
     const StateDependentStartupConfig* config = find_startup_config(app, state);
     if (config == nullptr) {
         return false;
@@ -148,9 +150,10 @@ bool dependency_failed(const SuiteManifest& manifest, const AppSpec& app, std::s
         if (find_app(manifest, dependency.process) == nullptr) {
             continue;
         }
-        const AppState observed = state_of(dependency.process);
-        if (observed == AppState::Failed ||
-            (observed == AppState::Exited && dependency.state == ProcessState::Running)) {
+        const nexigen::contracts::AppState observed = state_of(dependency.process);
+        if (observed == nexigen::contracts::AppState::Failed ||
+            (observed == nexigen::contracts::AppState::Exited &&
+             dependency.state == ProcessState::Running)) {
             return true;
         }
     }
@@ -179,12 +182,13 @@ std::uint64_t max_dependency_startup_ns(
     return max_ms * 1'000'000U;
 }
 
-bool time_base_daemon_running(const SuiteManifest& manifest,
-                              const std::function<AppState(std::string_view)>& state_of) {
+bool time_base_daemon_running(
+    const SuiteManifest& manifest,
+    const std::function<nexigen::contracts::AppState(std::string_view)>& state_of) {
     if (manifest.time_base_process.empty()) {
         return true;
     }
-    return state_of(manifest.time_base_process) == AppState::Running;
+    return state_of(manifest.time_base_process) == nexigen::contracts::AppState::Running;
 }
 
 } // namespace nexigen::exec::detail

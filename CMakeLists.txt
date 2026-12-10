@@ -635,6 +635,28 @@ if(NEXIGEN_ENABLE_COM)
 endif()
 
 # =============================================================================
+# nexigen::contracts — header-only shared lifecycle and recovery vocabulary
+# (change layering-contracts; spec contracts/shared-contracts). Ranks above
+# core and com, below every module that speaks the vocabulary, so exec, sm,
+# phm, app and tracing depend downward instead of on each other. The only
+# transport-dependent member is application_state.hpp, hence the conditional
+# com link; with NEXIGEN_ENABLE_COM=OFF that header is not usable, as today.
+# =============================================================================
+file(GLOB NEXIGEN_CONTRACTS_HEADERS CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/include/nexigen/contracts/*.hpp")
+
+add_library(nexigen_contracts INTERFACE)
+add_library(nexigen::contracts ALIAS nexigen_contracts)
+
+target_include_directories(nexigen_contracts INTERFACE
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+    $<INSTALL_INTERFACE:include>)
+target_link_libraries(nexigen_contracts INTERFACE nexigen_core)
+if(NEXIGEN_ENABLE_COM)
+    target_link_libraries(nexigen_contracts INTERFACE nexigen_com)
+endif()
+
+# =============================================================================
 # speedup-validation-loop 1.2: один PCH-прелюд (include/nexigen/core/pch.hpp)
 # на каждую статичную библиотеку — nlohmann/json и холодные std-хедеры
 # парсятся один раз на таргет вместо каждой TU. Снапшот PCH идентичен
@@ -990,6 +1012,7 @@ set(NEXIGEN_EXPORT_TARGETS
     nexigen_metrics
     nexigen_tracing
     nexigen_diagnostics
+    nexigen_contracts
     nexigen_app
     nexigen_exec
     nexigen_hub
@@ -1008,6 +1031,7 @@ set_target_properties(nexigen_logging     PROPERTIES EXPORT_NAME logging)
 set_target_properties(nexigen_metrics     PROPERTIES EXPORT_NAME metrics)
 set_target_properties(nexigen_tracing     PROPERTIES EXPORT_NAME tracing)
 set_target_properties(nexigen_diagnostics PROPERTIES EXPORT_NAME diagnostics)
+set_target_properties(nexigen_contracts PROPERTIES EXPORT_NAME contracts)
 set_target_properties(nexigen_app         PROPERTIES EXPORT_NAME app)
 set_target_properties(nexigen_exec      PROPERTIES EXPORT_NAME exec)
 set_target_properties(nexigen_hub         PROPERTIES EXPORT_NAME hub)

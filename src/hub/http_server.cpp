@@ -29,7 +29,7 @@
 
 #include <nexigen/core/result.hpp>
 #include <nexigen/core/detail/fault_injection.hpp>
-#include <nexigen/hub/detail/http_parse.hpp>
+#include <nexigen/core/http_parse.hpp>
 #include <nexigen/hub/discovery.hpp>
 #include <nexigen/hub/http_server.hpp>
 #include <nexigen/hub/gap_marker.hpp>
@@ -37,7 +37,7 @@
 #include <nexigen/hub/stream_record.hpp>
 #include <nexigen/hub/streaming.hpp>
 #include <nexigen/hub/web_assets.hpp>
-#include <nexigen/exec/detail/sys_helpers.hpp>
+#include <nexigen/exec/sys_helpers.hpp>
 
 #include "http_sse.hpp"
 #include "http_transport.hpp"
@@ -54,7 +54,7 @@ constexpr std::size_t max_clients = 64;
 constexpr std::uint64_t heartbeat_interval_ns = 15ULL * 1'000'000'000ULL;
 constexpr std::uint64_t refresh_interval_ns = 1ULL * 1'000'000'000ULL;
 
-using nexigen::exec::detail::monotonic_now_ns;
+using nexigen::exec::monotonic_now_ns;
 
 using detail::json_text;
 using detail::sse_gap;
@@ -398,8 +398,8 @@ struct HttpServer::Impl {
         const std::string_view query = query_start == std::string_view::npos
                                            ? std::string_view{}
                                            : path.substr(query_start + 1);
-        const std::string tree_topic = detail::query_value(query, "tree");
-        const std::string stream = detail::query_value(query, "stream");
+        const std::string tree_topic = core::http_parse::query_value(query, "tree");
+        const std::string stream = core::http_parse::query_value(query, "stream");
         if (tree_topic != "1" && !stream.empty() &&
             find_stream(discovery.tree(), stream) == nullptr) {
             respond_json(client, 404, "Not Found", {{"error", "unknown stream"}}, false);
@@ -421,7 +421,7 @@ struct HttpServer::Impl {
             return;
         }
 
-        std::string since_text = detail::query_value(query, "since");
+        std::string since_text = core::http_parse::query_value(query, "since");
         if (since_text.empty() && !last_event_id.empty()) {
             const std::size_t colon = last_event_id.rfind(':');
             if (colon != std::string_view::npos) {
@@ -475,7 +475,7 @@ struct HttpServer::Impl {
                        std::size_t query_start, bool keep_alive) noexcept {
         constexpr std::string_view recent_prefix = "/api/streams/";
         constexpr std::string_view recent_suffix = "/recent";
-        const std::string id = detail::url_decode(route.substr(
+        const std::string id = core::http_parse::url_decode(route.substr(
             recent_prefix.size(), route.size() - recent_prefix.size() - recent_suffix.size()));
         const HubStream* const stream = find_stream(discovery.tree(), id);
         if (stream == nullptr) {
@@ -485,7 +485,7 @@ struct HttpServer::Impl {
         std::size_t limit = streaming.limits().ring_records;
         if (query_start != std::string_view::npos) {
             const std::string limit_text =
-                detail::query_value(path.substr(query_start + 1), "limit");
+                core::http_parse::query_value(path.substr(query_start + 1), "limit");
             if (!limit_text.empty()) {
                 std::size_t parsed = 0;
                 for (const char c : limit_text) {
@@ -516,7 +516,7 @@ struct HttpServer::Impl {
     }
 
     void handle_events(Client& client, std::string_view request, std::string_view path) noexcept {
-        const std::string last_event_id(detail::header_value(request, "Last-Event-ID"));
+        const std::string last_event_id(core::http_parse::header_value(request, "Last-Event-ID"));
         start_sse(client, path, last_event_id);
     }
 
@@ -538,18 +538,18 @@ struct HttpServer::Impl {
     }
 
     void handle_request(Client& client, std::string_view request, bool keep_alive) noexcept {
-        detail::RequestLine parsed;
-        switch (detail::parse_request_line(request, parsed)) {
-            case detail::RequestLineError::BadRequest:
+        core::http_parse::RequestLine parsed;
+        switch (core::http_parse::parse_request_line(request, parsed)) {
+            case core::http_parse::RequestLineError::BadRequest:
                 respond_json(client, 400, "Bad Request", {{"error", "bad request"}}, false);
                 return;
-            case detail::RequestLineError::BadVersion:
+            case core::http_parse::RequestLineError::BadVersion:
                 respond_json(client, 400, "Bad Request", {{"error", "bad version"}}, false);
                 return;
-            case detail::RequestLineError::MethodNotAllowed:
+            case core::http_parse::RequestLineError::MethodNotAllowed:
                 respond_json(client, 405, "Method Not Allowed", {{"error", "read only"}}, false);
                 return;
-            case detail::RequestLineError::None: break;
+            case core::http_parse::RequestLineError::None: break;
         }
         const std::string_view path = parsed.path;
 
@@ -628,8 +628,8 @@ struct HttpServer::Impl {
             }
             const std::string request = client.input.substr(0, header_end + 4);
             client.input.erase(0, header_end + 4);
-            const bool keep_alive =
-                !detail::equals_ignore_case(detail::header_value(request, "Connection"), "close");
+            const bool keep_alive = !core::http_parse::equals_ignore_case(
+                core::http_parse::header_value(request, "Connection"), "close");
             handle_request(client, request, keep_alive);
             if (client.sse) {
                 break;

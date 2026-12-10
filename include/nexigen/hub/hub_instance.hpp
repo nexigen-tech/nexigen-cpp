@@ -10,7 +10,7 @@
 #include <nlohmann/json.hpp>
 
 #include <nexigen/hub/hub_attempt.hpp>
-#include <nexigen/exec/app_state.hpp>
+#include <nexigen/contracts/app_state.hpp>
 
 namespace nexigen::hub {
 
@@ -20,10 +20,11 @@ namespace nexigen::hub {
 /// instance; state is derived from `resource.json`/`exit.json` and reported as
 /// `unknown` when no usable record exists.
 struct HubInstance {
-    std::string instance{};                        ///< Instance name, unique within the app.
-    std::string instance_dir{};                    ///< Control directory reported by the suite.
-    exec::AppState state{exec::AppState::Unknown}; ///< Derived application state.
-    std::vector<HubAttempt> attempts{};            ///< Attempts in discovery order.
+    std::string instance{};     ///< Instance name, unique within the app.
+    std::string instance_dir{}; ///< Control directory reported by the suite.
+    nexigen::contracts::AppState state{
+        nexigen::contracts::AppState::Unknown}; ///< Derived application state.
+    std::vector<HubAttempt> attempts{};         ///< Attempts in discovery order.
 
     /// @brief Render the instance as a diagnostic string.
     ///

@@ -36,8 +36,8 @@ void TransitionAudit::worker_loop(std::stop_token stop) noexcept {
                              static_cast<unsigned long long>(record.timestamp_ns),
                              record.function_group, record.old_state, record.new_state,
                              record.requester_id,
-                             static_cast<int>(nexigen::sm::to_string(record.result).size()),
-                             nexigen::sm::to_string(record.result).data());
+                             static_cast<int>(nexigen::contracts::to_string(record.result).size()),
+                             nexigen::contracts::to_string(record.result).data());
             }
             recorded_.fetch_add(1, std::memory_order_relaxed);
         }

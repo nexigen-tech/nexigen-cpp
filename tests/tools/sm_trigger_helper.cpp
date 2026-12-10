@@ -10,11 +10,10 @@
 #include <nexigen/com/client.hpp>
 #include <nexigen/com/node.hpp>
 #include <nexigen/com/service_name.hpp>
-#include <nexigen/sm/trigger_request.hpp>
-#include <nexigen/sm/trigger_response.hpp>
+#include <nexigen/contracts/trigger_request.hpp>
+#include <nexigen/contracts/trigger_response.hpp>
 
 namespace com = nexigen::com;
-namespace sm = nexigen::sm;
 
 namespace {
 
@@ -39,12 +38,13 @@ int main(int argc, char* argv[]) {
         std::fprintf(stderr, "service name rejected\n");
         return 2;
     }
-    auto client = com::Client<sm::TriggerRequest, sm::TriggerResponse>::create(*node, *name);
+    auto client = com::Client<nexigen::contracts::TriggerRequest,
+                              nexigen::contracts::TriggerResponse>::create(*node, *name);
     if (!client) {
         std::fprintf(stderr, "client creation failed\n");
         return 2;
     }
-    sm::TriggerRequest request{};
+    nexigen::contracts::TriggerRequest request{};
     set_name(request.function_group, sizeof(request.function_group), argv[1]);
     set_name(request.target_state, sizeof(request.target_state), argv[2]);
     set_name(request.requester_id, sizeof(request.requester_id), argv[3]);
@@ -54,7 +54,7 @@ int main(int argc, char* argv[]) {
         std::fprintf(stderr, "trigger call failed\n");
         return 2;
     }
-    const std::string result(sm::to_string(answer->result));
+    const std::string result(nexigen::contracts::to_string(answer->result));
     std::printf("%s\n", result.c_str());
     return result == argv[4] ? 0 : 1;
 }

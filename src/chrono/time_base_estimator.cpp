@@ -73,8 +73,8 @@ std::optional<TimeBaseEstimator::Fit> TimeBaseEstimator::fit(const Window& summa
     result.min_residual = std::numeric_limits<std::uint64_t>::max();
     for (std::size_t i = 0; i < count_; ++i) {
         const Sample& sample = samples_[i];
-        const std::int64_t predicted = detail::map_forward(
-            sample.native, summary.min_native, summary.min_native_canonical, scale_fwd_q32);
+        const std::int64_t predicted = map_forward(sample.native, summary.min_native,
+                                                   summary.min_native_canonical, scale_fwd_q32);
         const std::uint64_t residual = magnitude(sample.canonical - predicted);
         if (residual < result.min_residual) {
             result.min_residual = residual;
@@ -106,7 +106,7 @@ TimeBaseEstimator::estimate(std::uint16_t domain_id, std::uint64_t epoch,
     row.native_anchor = samples_[fitted->anchor].native;
     row.canonical_anchor_ns = samples_[fitted->anchor].canonical;
     row.scale_fwd_q32 = fitted->scale_fwd_q32;
-    row.scale_rev_q32 = detail::reciprocal_scale_q32(fitted->scale_fwd_q32);
+    row.scale_rev_q32 = reciprocal_scale_q32(fitted->scale_fwd_q32);
     row.flags |= DomainCoefficient::has_reverse_bit;
     row.unc_ns = fitted->max_residual > fitted->min_residual
                      ? (fitted->max_residual - fitted->min_residual) + 1U
@@ -126,7 +126,7 @@ bool TimeBaseEstimator::is_significant_change(const DomainCoefficient& candidate
         candidate.lock != published.lock || candidate.domain_class != published.domain_class) {
         return true;
     }
-    if (detail::scale_moved_ppm(candidate.scale_fwd_q32, published.scale_fwd_q32)) {
+    if (scale_moved_ppm(candidate.scale_fwd_q32, published.scale_fwd_q32)) {
         return true;
     }
     // Anchor drift is judged in canonical nanoseconds through the published map.

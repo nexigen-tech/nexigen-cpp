@@ -20,9 +20,8 @@
 #include <unistd.h>
 
 #include <nexigen/app/stop_reason.hpp>
+#include <nexigen/chrono/time_base_access.hpp>
 #include <nexigen/chrono/boot_identity.hpp>
-#include <nexigen/chrono/detail/time_base_segment.hpp>
-#include <nexigen/chrono/detail/time_base_seqlock.hpp>
 #include <nexigen/chrono/time_base_clock.hpp>
 #include <nexigen/chrono/time_base_host_domain.hpp>
 #include <nexigen/recorder/session_writer.hpp>
@@ -94,7 +93,7 @@ using E2eInfra = app::TelemetryCore<E2ePolicy, 64, 4>;
 }
 
 /// Publish one Ready block with a UTC calibration window.
-void publish_ready(chrono::detail::TimeBaseSegment& segment, std::uint64_t heartbeat,
+void publish_ready(chrono::time_base_access::TimeBaseSegment& segment, std::uint64_t heartbeat,
                    std::int64_t utc_offset) {
     const auto now = chrono::Timestamp::now();
     NX_CHECK(now.has_value());
@@ -141,19 +140,19 @@ void publish_ready(chrono::detail::TimeBaseSegment& segment, std::uint64_t heart
     block.rows[2].valid_to_native = block.rows[2].native_anchor + 60'000'000'000ULL;
     block.rows[2].valid_from_canonical = mono;
     block.rows[2].valid_to_canonical = mono + 60'000'000'000ULL;
-    chrono::detail::TimeBaseWriter{*segment.block()}.publish(block, heartbeat);
+    chrono::time_base_access::TimeBaseWriter{*segment.block()}.publish(block, heartbeat);
 }
 
 void test_e2e_records_and_resolution() {
     static_cast<void>(::mkdir(e2e_dir().c_str(), 0700));
     const std::string segment_name =
         "/nexigen-e2e-" + std::to_string(static_cast<long>(::getpid()));
-    auto created = chrono::detail::TimeBaseSegment::create(segment_name, 0xE2E0U);
+    auto created = chrono::time_base_access::TimeBaseSegment::create(segment_name, 0xE2E0U);
     NX_CHECK(created.has_value());
     if (!created) {
         return;
     }
-    std::optional<chrono::detail::TimeBaseSegment> segment{std::move(*created)};
+    std::optional<chrono::time_base_access::TimeBaseSegment> segment{std::move(*created)};
     std::int64_t utc_offset = 0;
     NX_CHECK(chrono::sample_utc_offset(utc_offset).has_value());
     const auto now = chrono::Timestamp::now();
@@ -282,12 +281,12 @@ void test_e2e_records_and_resolution() {
 void test_e2e_time_base_loss() {
     const std::string segment_name =
         "/nexigen-e2e-loss-" + std::to_string(static_cast<long>(::getpid()));
-    auto created = chrono::detail::TimeBaseSegment::create(segment_name, 0xE2E1U);
+    auto created = chrono::time_base_access::TimeBaseSegment::create(segment_name, 0xE2E1U);
     NX_CHECK(created.has_value());
     if (!created) {
         return;
     }
-    std::optional<chrono::detail::TimeBaseSegment> segment{std::move(*created)};
+    std::optional<chrono::time_base_access::TimeBaseSegment> segment{std::move(*created)};
     const auto now = chrono::Timestamp::now();
     NX_CHECK(now.has_value());
     publish_ready(*segment, now ? now->nanoseconds() : 1U, 0);

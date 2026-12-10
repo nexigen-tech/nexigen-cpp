@@ -8,7 +8,7 @@
 #include <thread>
 #include <utility>
 
-#include <nexigen/exec/root_function_group.hpp>
+#include <nexigen/contracts/root_function_group.hpp>
 
 namespace nexigen::sm {
 
@@ -32,16 +32,17 @@ void copy_name(char (&target)[k_ucm_name_length], std::string_view value) noexce
 
 } // namespace
 
-UpdateCoordinator::UpdateCoordinator(StateManager& manager,
-                                     com::Client<exec::StateCommand, exec::StateAck>& em_client,
-                                     std::string requester_id) noexcept
+UpdateCoordinator::UpdateCoordinator(
+    StateManager& manager,
+    com::Client<nexigen::contracts::StateCommand, nexigen::contracts::StateAck>& em_client,
+    std::string requester_id) noexcept
     : manager_(&manager), em_client_(&em_client), requester_id_(std::move(requester_id)) {}
 
-com::Result<exec::StateResult>
+com::Result<nexigen::contracts::StateResult>
 UpdateCoordinator::request_em(std::string_view group, std::string_view target,
                               std::chrono::milliseconds timeout) noexcept {
     const auto deadline = std::chrono::steady_clock::now() + timeout;
-    exec::StateCommand command{};
+    nexigen::contracts::StateCommand command{};
     copy_name(command.function_group, group);
     copy_name(command.target_state, target);
     copy_name(command.requester_id, requester_id_);
@@ -51,10 +52,10 @@ UpdateCoordinator::request_em(std::string_view group, std::string_view target,
         if (!ack) {
             return std::unexpected(ack.error());
         }
-        if (ack->result == exec::StateResult::Success) {
+        if (ack->result == nexigen::contracts::StateResult::Success) {
             return ack->result;
         }
-        if (ack->result != exec::StateResult::InProgress) {
+        if (ack->result != nexigen::contracts::StateResult::InProgress) {
             return ack->result;
         }
         if (std::chrono::steady_clock::now() >= deadline) {
@@ -87,7 +88,7 @@ void UpdateCoordinator::handle_start(const UpdateRequest& request,
         response.result = UpdateResult::InvalidGroup;
         return;
     }
-    if (exec::is_root_function_group(request.function_group)) {
+    if (nexigen::contracts::is_root_function_group(request.function_group)) {
         response.result = UpdateResult::Rejected;
         return;
     }
@@ -102,7 +103,7 @@ void UpdateCoordinator::handle_start(const UpdateRequest& request,
     previous_state_ = std::string(manager_->state(index));
     const auto timeout = std::chrono::milliseconds(manager_->transition_max_time_ms(index));
     const auto em = request_em(request.function_group, "Update", timeout);
-    if (!em || *em != exec::StateResult::Success) {
+    if (!em || *em != nexigen::contracts::StateResult::Success) {
         response.result = UpdateResult::EmFailure;
         return;
     }
@@ -134,7 +135,7 @@ void UpdateCoordinator::handle_finish(const UpdateRequest& request,
     }
     const auto timeout = std::chrono::milliseconds(manager_->transition_max_time_ms(group_index_));
     const auto em = request_em(manager_->group_name(group_index_), target, timeout);
-    if (!em || *em != exec::StateResult::Success) {
+    if (!em || *em != nexigen::contracts::StateResult::Success) {
         response.result = UpdateResult::EmFailure;
         return;
     }
@@ -169,11 +170,11 @@ std::string UpdateCoordinator::to_string() const {
                        update_id_);
 }
 
-TransitionResult request_with_update_lock(StateManager& manager, const UpdateCoordinator* update,
-                                          std::size_t index, std::string_view target,
-                                          std::string_view requester_id) noexcept {
+nexigen::contracts::TransitionResult
+request_with_update_lock(StateManager& manager, const UpdateCoordinator* update, std::size_t index,
+                         std::string_view target, std::string_view requester_id) noexcept {
     if (update != nullptr && update->locked(index)) {
-        return TransitionResult::RejectedByUpdate;
+        return nexigen::contracts::TransitionResult::RejectedByUpdate;
     }
     return manager.request_transition(index, target, requester_id);
 }

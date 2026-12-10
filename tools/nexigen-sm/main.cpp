@@ -35,8 +35,8 @@
 #include <nexigen/core/integrity/verified_file.hpp>
 #include <nexigen/core/settings_io.hpp>
 #include <nexigen/core/thread_management.hpp>
-#include <nexigen/exec/state_ack.hpp>
-#include <nexigen/exec/state_command.hpp>
+#include <nexigen/contracts/state_ack.hpp>
+#include <nexigen/contracts/state_command.hpp>
 #include <nexigen/phm/checkpoint.hpp>
 #include <nexigen/sm/recovery_handler.hpp>
 #include <nexigen/sm/sm_manifest.hpp>
@@ -48,8 +48,8 @@
 #include <nexigen/sm/transition_audit.hpp>
 #include <nexigen/sm/transition_preparation.hpp>
 #include <nexigen/sm/transition_record.hpp>
-#include <nexigen/sm/trigger_request.hpp>
-#include <nexigen/sm/trigger_response.hpp>
+#include <nexigen/contracts/trigger_request.hpp>
+#include <nexigen/contracts/trigger_response.hpp>
 #include <nexigen/sm/ucm.hpp>
 #include <nexigen/sm/update_coordinator.hpp>
 
@@ -179,8 +179,9 @@ struct PendingTransition {
 };
 
 using TriggerServer =
-    nexigen::com::Server<nexigen::sm::TriggerRequest, nexigen::sm::TriggerResponse>;
-using EmClient = nexigen::com::Client<nexigen::exec::StateCommand, nexigen::exec::StateAck>;
+    nexigen::com::Server<nexigen::contracts::TriggerRequest, nexigen::contracts::TriggerResponse>;
+using EmClient =
+    nexigen::com::Client<nexigen::contracts::StateCommand, nexigen::contracts::StateAck>;
 using UpdateServer = nexigen::com::Server<nexigen::sm::UpdateRequest, nexigen::sm::UpdateResponse>;
 
 /// Serve one TriggerIn request: arbitrate, journal, publish, prepare.
@@ -195,15 +196,16 @@ void serve_one_request(TriggerServer& server, nexigen::sm::StateManager& manager
     if (!received || !received->has_value()) {
         return;
     }
-    const nexigen::sm::TriggerRequest& request = (*received)->payload();
+    const nexigen::contracts::TriggerRequest& request = (*received)->payload();
     const Clock::time_point started = Clock::now();
     const std::size_t index = manager.find_group_index(request.function_group);
     const bool known = index != static_cast<std::size_t>(-1);
     const std::string_view old_state = known ? manager.state(index) : std::string_view{};
-    nexigen::sm::TransitionResult result = nexigen::sm::TransitionResult::InvalidGraph;
+    nexigen::contracts::TransitionResult result =
+        nexigen::contracts::TransitionResult::InvalidGraph;
     if (known) {
         if (update != nullptr && update->locked(index)) {
-            result = nexigen::sm::TransitionResult::RejectedByUpdate;
+            result = nexigen::contracts::TransitionResult::RejectedByUpdate;
         } else if (lsm != nullptr && lsm->handles(index)) {
             result = lsm->request(index, request.target_state, request.requester_id);
         } else {
@@ -214,8 +216,8 @@ void serve_one_request(TriggerServer& server, nexigen::sm::StateManager& manager
         static_cast<std::uint64_t>(
             std::chrono::duration_cast<std::chrono::microseconds>(Clock::now() - started).count()),
         std::memory_order_relaxed);
-    if (result == nexigen::sm::TransitionResult::RejectedByPriority ||
-        result == nexigen::sm::TransitionResult::RejectedByUpdate) {
+    if (result == nexigen::contracts::TransitionResult::RejectedByPriority ||
+        result == nexigen::contracts::TransitionResult::RejectedByUpdate) {
         metrics.rejected_requests_total.fetch_add(1, std::memory_order_relaxed);
     }
 
@@ -229,8 +231,8 @@ void serve_one_request(TriggerServer& server, nexigen::sm::StateManager& manager
     record.result = result;
     audit.record(record);
 
-    (void)(*received)->send_copy(nexigen::sm::TriggerResponse{result});
-    if (result == nexigen::sm::TransitionResult::Success) {
+    (void)(*received)->send_copy(nexigen::contracts::TriggerResponse{result});
+    if (result == nexigen::contracts::TransitionResult::Success) {
         (void)publication.publish(index, manager.state(index));
         if (preparation != nullptr) {
             (void)preparation->notify(manager.state(index));
@@ -259,7 +261,7 @@ void drive_pending(nexigen::sm::StateManager& manager, EmClient& em_client,
             continue;
         }
         const std::size_t index = pending[i].group_index;
-        nexigen::exec::StateCommand command{};
+        nexigen::contracts::StateCommand command{};
         std::snprintf(command.function_group, sizeof(command.function_group), "%s",
                       manager.group_name(index).data());
         std::snprintf(command.target_state, sizeof(command.target_state), "%s",
@@ -279,20 +281,20 @@ void drive_pending(nexigen::sm::StateManager& manager, EmClient& em_client,
             std::chrono::duration_cast<std::chrono::microseconds>(Clock::now() - started).count());
         if (ack.has_value()) {
             metrics.last_transition_duration_us.store(elapsed_us, std::memory_order_relaxed);
-            if (ack->result == nexigen::exec::StateResult::InProgress) {
+            if (ack->result == nexigen::contracts::StateResult::InProgress) {
                 // The EM accepted the request but is still waiting for
                 // readiness/completion; retry while the transition is alive.
                 pending[i].deadline = Clock::now() + std::chrono::milliseconds(50);
                 ++i;
                 continue;
             }
-            if (ack->result == nexigen::exec::StateResult::OperationCanceled) {
+            if (ack->result == nexigen::contracts::StateResult::OperationCanceled) {
                 // A newer request superseded this one: drop it without a
                 // SafeState fallback.
                 pending.erase(pending.begin() + static_cast<std::ptrdiff_t>(i));
                 continue;
             }
-            if (ack->result != nexigen::exec::StateResult::Success) {
+            if (ack->result != nexigen::contracts::StateResult::Success) {
                 metrics.transition_timeouts_total.fetch_add(1, std::memory_order_relaxed);
                 if (manager.has_state(index, "SafeState")) {
                     manager.force_state(index, "SafeState");
@@ -533,18 +535,19 @@ void install_recovery_actuation(Session& session, nexigen::sm::StateManager& man
     }
     session.recovery->set_actuation(
         [&session, &manager](std::size_t index, std::uint64_t request_id,
-                             std::string_view target_state) -> nexigen::phm::RecoveryAck {
-            using nexigen::phm::RecoveryAck;
-            using nexigen::phm::RecoveryOutcome;
-            using nexigen::phm::RecoveryReason;
+                             std::string_view target_state) -> nexigen::contracts::RecoveryAck {
+            using nexigen::contracts::RecoveryAck;
+            using nexigen::contracts::RecoveryOutcome;
+            using nexigen::contracts::RecoveryReason;
             if (session.publication) {
                 static_cast<void>(session.publication->publish(index, target_state));
             }
             if (!session.em_emergency_client) {
-                return RecoveryAck{request_id, RecoveryOutcome::Rejected,
-                                   RecoveryReason::EmUnavailable};
+                return nexigen::contracts::RecoveryAck{
+                    request_id, nexigen::contracts::RecoveryOutcome::Rejected,
+                    nexigen::contracts::RecoveryReason::EmUnavailable};
             }
-            nexigen::exec::StateCommand command{};
+            nexigen::contracts::StateCommand command{};
             std::snprintf(command.function_group, sizeof(command.function_group), "%s",
                           manager.group_name(index).data());
             std::snprintf(command.target_state, sizeof(command.target_state), "%s",
@@ -554,18 +557,23 @@ void install_recovery_actuation(Session& session, nexigen::sm::StateManager& man
             const auto answer = session.em_emergency_client->call(
                 command, std::chrono::milliseconds(manager.transition_max_time_ms(index)));
             if (!answer.has_value()) {
-                return RecoveryAck{request_id, RecoveryOutcome::Rejected,
-                                   RecoveryReason::EmRejected};
+                return nexigen::contracts::RecoveryAck{
+                    request_id, nexigen::contracts::RecoveryOutcome::Rejected,
+                    nexigen::contracts::RecoveryReason::EmRejected};
             }
             switch (answer->result) {
-                case nexigen::exec::StateResult::Success:
-                    return RecoveryAck{request_id, RecoveryOutcome::Accepted, RecoveryReason::None};
-                case nexigen::exec::StateResult::InProgress:
-                    return RecoveryAck{request_id, RecoveryOutcome::InProgress,
-                                       RecoveryReason::None};
+                case nexigen::contracts::StateResult::Success:
+                    return nexigen::contracts::RecoveryAck{
+                        request_id, nexigen::contracts::RecoveryOutcome::Accepted,
+                        nexigen::contracts::RecoveryReason::None};
+                case nexigen::contracts::StateResult::InProgress:
+                    return nexigen::contracts::RecoveryAck{
+                        request_id, nexigen::contracts::RecoveryOutcome::InProgress,
+                        nexigen::contracts::RecoveryReason::None};
                 default:
-                    return RecoveryAck{request_id, RecoveryOutcome::Rejected,
-                                       RecoveryReason::EmRejected};
+                    return nexigen::contracts::RecoveryAck{
+                        request_id, nexigen::contracts::RecoveryOutcome::Rejected,
+                        nexigen::contracts::RecoveryReason::EmRejected};
             }
         });
 }
@@ -628,29 +636,29 @@ enum class StartupGate { Success, Failed, Unavailable };
                      std::string(nexigen::com::to_string(initial.error())).c_str());
         return StartupGate::Unavailable;
     }
-    if (*initial == nexigen::exec::StateResult::InvalidArgument ||
-        *initial == nexigen::exec::StateResult::InvalidTransition) {
+    if (*initial == nexigen::contracts::StateResult::InvalidArgument ||
+        *initial == nexigen::contracts::StateResult::InvalidTransition) {
         std::fprintf(stderr, "nexigen-sm: no RootFG integration; synchronous fallback\n");
         return StartupGate::Unavailable;
     }
-    if (*initial != nexigen::exec::StateResult::Success) {
+    if (*initial != nexigen::contracts::StateResult::Success) {
         std::fprintf(stderr, "nexigen-sm: initial RootFG transition failed: %s\n",
-                     std::string(nexigen::exec::to_string(*initial)).c_str());
+                     std::string(nexigen::contracts::to_string(*initial)).c_str());
         return StartupGate::Failed;
     }
     (void)manager.advance_startup();
     const auto verify = lifecycle.request_state("Verify", timeout);
-    if (!verify || *verify != nexigen::exec::StateResult::Success) {
+    if (!verify || *verify != nexigen::contracts::StateResult::Success) {
         std::fprintf(stderr, "nexigen-sm: RootFG Verify failed: %s\n",
-                     verify ? std::string(nexigen::exec::to_string(*verify)).c_str()
+                     verify ? std::string(nexigen::contracts::to_string(*verify)).c_str()
                             : std::string(nexigen::com::to_string(verify.error())).c_str());
         return StartupGate::Failed;
     }
     (void)manager.confirm_startup_step();
     const auto run = lifecycle.request_state("Run", timeout);
-    if (!run || *run != nexigen::exec::StateResult::Success) {
+    if (!run || *run != nexigen::contracts::StateResult::Success) {
         std::fprintf(stderr, "nexigen-sm: RootFG Run failed: %s\n",
-                     run ? std::string(nexigen::exec::to_string(*run)).c_str()
+                     run ? std::string(nexigen::contracts::to_string(*run)).c_str()
                          : std::string(nexigen::com::to_string(run.error())).c_str());
         return StartupGate::Failed;
     }

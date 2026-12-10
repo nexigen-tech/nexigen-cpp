@@ -17,7 +17,7 @@
 
 #include <nexigen/sm/root_state.hpp>
 #include <nexigen/sm/sm_manifest.hpp>
-#include <nexigen/sm/transition_result.hpp>
+#include <nexigen/contracts/transition_result.hpp>
 
 namespace nexigen::sm {
 
@@ -140,8 +140,9 @@ public:
     ///       (an invalid transition is rejected and the group stays put).
     /// @note Spec `sm/state-machine`, requirement "Request arbitration"
     ///       (the higher-priority requester wins).
-    [[nodiscard]] TransitionResult request_transition(std::size_t index, std::string_view target,
-                                                      std::string_view requester_id) noexcept;
+    [[nodiscard]] nexigen::contracts::TransitionResult
+    request_transition(std::size_t index, std::string_view target,
+                       std::string_view requester_id) noexcept;
 
     /// @brief Startup sequencing step: `Off` -> `Startup`.
     ///

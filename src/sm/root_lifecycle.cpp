@@ -8,7 +8,7 @@
 #include <thread>
 
 #include <nexigen/com/service_name.hpp>
-#include <nexigen/exec/root_function_group.hpp>
+#include <nexigen/contracts/root_function_group.hpp>
 
 namespace nexigen::sm {
 
@@ -31,15 +31,15 @@ remaining_budget(std::chrono::steady_clock::time_point deadline) noexcept {
 } // namespace
 
 RootLifecycleClient::RootLifecycleClient(
-    std::string app_name, std::optional<exec::ApplicationStateReporter> reporter,
-    com::Client<std::monostate, exec::InitialRootStateTransitionResultResponse> query,
-    com::Client<exec::StateCommand, exec::StateAck> command) noexcept
+    std::string app_name, std::optional<nexigen::contracts::ApplicationStateReporter> reporter,
+    com::Client<std::monostate, nexigen::contracts::InitialRootStateTransitionResultResponse> query,
+    com::Client<nexigen::contracts::StateCommand, nexigen::contracts::StateAck> command) noexcept
     : app_name_(std::move(app_name)), reporter_(std::move(reporter)), query_(std::move(query)),
       command_(std::move(command)) {}
 
 com::Result<RootLifecycleClient> RootLifecycleClient::create(com::Node& node,
                                                              std::string app_name) noexcept {
-    auto reporter = exec::ApplicationStateReporter::create(node, app_name);
+    auto reporter = nexigen::contracts::ApplicationStateReporter::create(node, app_name);
     if (!reporter) {
         return std::unexpected(reporter.error());
     }
@@ -48,8 +48,8 @@ com::Result<RootLifecycleClient> RootLifecycleClient::create(com::Node& node,
         return std::unexpected(query_name.error());
     }
     auto query =
-        com::Client<std::monostate, exec::InitialRootStateTransitionResultResponse>::create(
-            node, *query_name);
+        com::Client<std::monostate, nexigen::contracts::InitialRootStateTransitionResultResponse>::
+            create(node, *query_name);
     if (!query) {
         return std::unexpected(query.error());
     }
@@ -57,7 +57,9 @@ com::Result<RootLifecycleClient> RootLifecycleClient::create(com::Node& node,
     if (!command_name) {
         return std::unexpected(command_name.error());
     }
-    auto command = com::Client<exec::StateCommand, exec::StateAck>::create(node, *command_name);
+    auto command =
+        com::Client<nexigen::contracts::StateCommand, nexigen::contracts::StateAck>::create(
+            node, *command_name);
     if (!command) {
         return std::unexpected(command.error());
     }
@@ -69,10 +71,10 @@ com::Status RootLifecycleClient::report_ready() noexcept {
     if (!reporter_) {
         return std::unexpected(com::Error::ServiceNotFound);
     }
-    return reporter_->report(exec::AppState::Running);
+    return reporter_->report(nexigen::contracts::AppState::Running);
 }
 
-com::Result<exec::StateResult>
+com::Result<nexigen::contracts::StateResult>
 RootLifecycleClient::initial_transition_result(std::chrono::milliseconds timeout) noexcept {
     const auto deadline = std::chrono::steady_clock::now() + timeout;
     for (;;) {
@@ -80,7 +82,7 @@ RootLifecycleClient::initial_transition_result(std::chrono::milliseconds timeout
         if (!response) {
             return std::unexpected(response.error());
         }
-        if (response->result != exec::StateResult::InProgress) {
+        if (response->result != nexigen::contracts::StateResult::InProgress) {
             return response->result;
         }
         if (std::chrono::steady_clock::now() >= deadline) {
@@ -90,13 +92,13 @@ RootLifecycleClient::initial_transition_result(std::chrono::milliseconds timeout
     }
 }
 
-com::Result<exec::StateResult>
+com::Result<nexigen::contracts::StateResult>
 RootLifecycleClient::request_state(std::string_view target,
                                    std::chrono::milliseconds timeout) noexcept {
     const auto deadline = std::chrono::steady_clock::now() + timeout;
-    exec::StateCommand command{};
+    nexigen::contracts::StateCommand command{};
     std::snprintf(command.function_group, sizeof(command.function_group), "%s",
-                  std::string(exec::k_root_function_group_name).c_str());
+                  std::string(nexigen::contracts::k_root_function_group_name).c_str());
     std::snprintf(command.target_state, sizeof(command.target_state), "%.*s",
                   static_cast<int>(target.size()), target.data());
     std::snprintf(command.requester_id, sizeof(command.requester_id), "%s",
@@ -107,9 +109,9 @@ RootLifecycleClient::request_state(std::string_view target,
         if (!ack) {
             return std::unexpected(ack.error());
         }
-        if (ack->result == exec::StateResult::Success ||
-            ack->result == exec::StateResult::InProgress) {
-            if (ack->result == exec::StateResult::Success) {
+        if (ack->result == nexigen::contracts::StateResult::Success ||
+            ack->result == nexigen::contracts::StateResult::InProgress) {
+            if (ack->result == nexigen::contracts::StateResult::Success) {
                 return ack->result;
             }
             if (std::chrono::steady_clock::now() >= deadline) {

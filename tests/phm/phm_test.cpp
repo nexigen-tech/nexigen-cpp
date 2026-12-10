@@ -45,11 +45,11 @@
 #include <nexigen/phm/phm_manifest.hpp>
 #include <nexigen/phm/posix_watchdog_device.hpp>
 #include <nexigen/phm/recovery.hpp>
-#include <nexigen/phm/recovery_ack.hpp>
+#include <nexigen/contracts/recovery_ack.hpp>
 #include <nexigen/phm/recovery_ack_tracker.hpp>
-#include <nexigen/phm/recovery_action.hpp>
-#include <nexigen/phm/recovery_request.hpp>
-#include <nexigen/phm/recovery_response.hpp>
+#include <nexigen/contracts/recovery_action.hpp>
+#include <nexigen/contracts/recovery_request.hpp>
+#include <nexigen/contracts/recovery_response.hpp>
 #include <nexigen/phm/security_event.hpp>
 #include <nexigen/phm/security_event_kind.hpp>
 #include <nexigen/phm/supervision_status.hpp>
@@ -57,8 +57,8 @@
 #include <nexigen/phm/supervisor.hpp>
 #include <nexigen/phm/watchdog.hpp>
 #include <nexigen/phm/watchdog_state.hpp>
-#include <nexigen/sm/group_state_payload.hpp>
-#include <nexigen/sm/recovery_notification.hpp>
+#include <nexigen/contracts/group_state_payload.hpp>
+#include <nexigen/contracts/recovery_notification.hpp>
 
 #include "fake_watchdog_device.hpp"
 
@@ -156,19 +156,24 @@ void test_vocabulary() {
                            phm::HealthState::Critical});
     check_enum_round_trip({phm::SupervisionStatus::Ok, phm::SupervisionStatus::Failed,
                            phm::SupervisionStatus::Expired, phm::SupervisionStatus::Exhausted});
-    check_enum_round_trip({phm::RecoveryAction::RestartProcess,
-                           phm::RecoveryAction::SwitchFunctionGroupState,
-                           phm::RecoveryAction::TriggerWatchdogReset});
+    check_enum_round_trip({nexigen::contracts::RecoveryAction::RestartProcess,
+                           nexigen::contracts::RecoveryAction::SwitchFunctionGroupState,
+                           nexigen::contracts::RecoveryAction::TriggerWatchdogReset});
     check_enum_round_trip({phm::FaultKind::AliveFailure, phm::FaultKind::LogicalFailure,
                            phm::FaultKind::DeadlineFailure, phm::FaultKind::UnknownGroup});
-    check_enum_round_trip({phm::RecoveryOutcome::Accepted, phm::RecoveryOutcome::InProgress,
-                           phm::RecoveryOutcome::Rejected});
-    check_enum_round_trip({phm::RecoveryReason::None, phm::RecoveryReason::UnknownProcess,
-                           phm::RecoveryReason::UnknownGroup, phm::RecoveryReason::NotOperational,
-                           phm::RecoveryReason::AlreadyRestarting,
-                           phm::RecoveryReason::InvalidAction, phm::RecoveryReason::NoSafeState,
-                           phm::RecoveryReason::EmUnavailable, phm::RecoveryReason::EmRejected,
-                           phm::RecoveryReason::SystemError});
+    check_enum_round_trip({nexigen::contracts::RecoveryOutcome::Accepted,
+                           nexigen::contracts::RecoveryOutcome::InProgress,
+                           nexigen::contracts::RecoveryOutcome::Rejected});
+    check_enum_round_trip({nexigen::contracts::RecoveryReason::None,
+                           nexigen::contracts::RecoveryReason::UnknownProcess,
+                           nexigen::contracts::RecoveryReason::UnknownGroup,
+                           nexigen::contracts::RecoveryReason::NotOperational,
+                           nexigen::contracts::RecoveryReason::AlreadyRestarting,
+                           nexigen::contracts::RecoveryReason::InvalidAction,
+                           nexigen::contracts::RecoveryReason::NoSafeState,
+                           nexigen::contracts::RecoveryReason::EmUnavailable,
+                           nexigen::contracts::RecoveryReason::EmRejected,
+                           nexigen::contracts::RecoveryReason::SystemError});
     check_enum_round_trip({phm::EmLifecycleState::Unknown, phm::EmLifecycleState::Running,
                            phm::EmLifecycleState::Terminating, phm::EmLifecycleState::Terminated});
     check_enum_round_trip(
@@ -519,7 +524,8 @@ void test_recovery_restart() {
     // Mock EM responder: accepts every request and answers accepted=1.
     auto client = phm::RecoveryClient::create(*node, *em_name, *sm_notif_name, *sm_event_name);
     NX_CHECK(client.has_value());
-    auto server = com::Server<phm::RecoveryRequest, phm::RecoveryResponse>::create(*node, *em_name);
+    auto server = com::Server<nexigen::contracts::RecoveryRequest,
+                              nexigen::contracts::RecoveryResponse>::create(*node, *em_name);
     NX_CHECK(server.has_value());
     // Asserting from the mock thread would race on the harness counters; the
     // thread only reports whether the answer was delivered.
@@ -529,9 +535,10 @@ void test_recovery_restart() {
             auto request = server->receive();
             if (request.has_value() && request->has_value()) {
                 answered.store((*request)
-                                   ->send_copy(phm::RecoveryResponse{
+                                   ->send_copy(nexigen::contracts::RecoveryResponse{
                                        (*request)->payload().request_id,
-                                       phm::RecoveryOutcome::Accepted, phm::RecoveryReason::None})
+                                       nexigen::contracts::RecoveryOutcome::Accepted,
+                                       nexigen::contracts::RecoveryReason::None})
                                    .has_value(),
                                std::memory_order_release);
                 return;
@@ -544,9 +551,9 @@ void test_recovery_restart() {
     mock_em.join();
     NX_CHECK(answered.load(std::memory_order_acquire));
     NX_CHECK(restart.has_value());
-    NX_CHECK(restart->outcome == phm::RecoveryOutcome::Accepted);
+    NX_CHECK(restart->outcome == nexigen::contracts::RecoveryOutcome::Accepted);
     NX_CHECK(restart->request_id != 0U);
-    NX_CHECK(client->last_action() == phm::RecoveryAction::RestartProcess);
+    NX_CHECK(client->last_action() == nexigen::contracts::RecoveryAction::RestartProcess);
     const std::string text = client->to_string();
     NX_CHECK(text.find("RestartProcess") != std::string::npos);
     NX_CHECK(std::format("{}", *client) == text);
@@ -556,15 +563,15 @@ void test_recovery_restart() {
     process.name = "steering";
     process.safety_critical = true;
     process.recovery_rules.push_back(
-        {phm::RecoveryAction::SwitchFunctionGroupState, "motion_control"});
+        {nexigen::contracts::RecoveryAction::SwitchFunctionGroupState, "motion_control"});
     auto sm_subscriber =
-        com::Subscriber<nexigen::sm::RecoveryNotification>::create(*node, *sm_notif_name);
+        com::Subscriber<nexigen::contracts::RecoveryNotification>::create(*node, *sm_notif_name);
     auto sm_listener = com::EventListener::create(*node, *sm_event_name);
     NX_CHECK(sm_subscriber.has_value() && sm_listener.has_value());
 
     NX_CHECK(
         client->apply_rule(process, "motion_control", std::chrono::milliseconds(2000)).has_value());
-    NX_CHECK(client->last_action() == phm::RecoveryAction::SwitchFunctionGroupState);
+    NX_CHECK(client->last_action() == nexigen::contracts::RecoveryAction::SwitchFunctionGroupState);
 
     bool observed = false;
     for (int i = 0; i < 200 && !observed; ++i) {
@@ -597,13 +604,14 @@ void test_recovery_watchdog() {
     // transport would time out instead of firing the callback.
     phm::SupervisedProcess process;
     process.name = "brake";
-    process.recovery_rules.push_back({phm::RecoveryAction::TriggerWatchdogReset, ""});
+    process.recovery_rules.push_back(
+        {nexigen::contracts::RecoveryAction::TriggerWatchdogReset, ""});
     bool stopped = false;
     const auto status = client->apply_rule(process, "motion_control", std::chrono::milliseconds(50),
                                            [&stopped] { stopped = true; });
     NX_CHECK(status.has_value());
     NX_CHECK(stopped);
-    NX_CHECK(client->last_action() == phm::RecoveryAction::TriggerWatchdogReset);
+    NX_CHECK(client->last_action() == nexigen::contracts::RecoveryAction::TriggerWatchdogReset);
 }
 
 void test_recovery_rejected() {
@@ -615,10 +623,11 @@ void test_recovery_rejected() {
     NX_CHECK(em_name.has_value() && sm_notif_name.has_value() && sm_event_name.has_value());
     auto client = phm::RecoveryClient::create(*node, *em_name, *sm_notif_name, *sm_event_name);
     NX_CHECK(client.has_value());
-    auto server = com::Server<phm::RecoveryRequest, phm::RecoveryResponse>::create(*node, *em_name);
+    auto server = com::Server<nexigen::contracts::RecoveryRequest,
+                              nexigen::contracts::RecoveryResponse>::create(*node, *em_name);
     NX_CHECK(server.has_value());
     auto subscriber =
-        com::Subscriber<nexigen::sm::RecoveryNotification>::create(*node, *sm_notif_name);
+        com::Subscriber<nexigen::contracts::RecoveryNotification>::create(*node, *sm_notif_name);
     NX_CHECK(subscriber.has_value());
 
     std::atomic<bool> rejected_answered{false};
@@ -628,9 +637,10 @@ void test_recovery_rejected() {
             if (request.has_value() && request->has_value()) {
                 rejected_answered.store(
                     (*request)
-                        ->send_copy(phm::RecoveryResponse{(*request)->payload().request_id,
-                                                          phm::RecoveryOutcome::Rejected,
-                                                          phm::RecoveryReason::AlreadyRestarting})
+                        ->send_copy(nexigen::contracts::RecoveryResponse{
+                            (*request)->payload().request_id,
+                            nexigen::contracts::RecoveryOutcome::Rejected,
+                            nexigen::contracts::RecoveryReason::AlreadyRestarting})
                         .has_value(),
                     std::memory_order_release);
                 return;
@@ -641,13 +651,14 @@ void test_recovery_rejected() {
 
     phm::SupervisedProcess process;
     process.name = "steering";
-    process.recovery_rules = {{phm::RecoveryAction::RestartProcess, ""},
-                              {phm::RecoveryAction::SwitchFunctionGroupState, "motion_control"}};
+    process.recovery_rules = {
+        {nexigen::contracts::RecoveryAction::RestartProcess, ""},
+        {nexigen::contracts::RecoveryAction::SwitchFunctionGroupState, "motion_control"}};
     NX_CHECK(
         client->apply_rule(process, "motion_control", std::chrono::milliseconds(2000)).has_value());
     reject_em.join();
     NX_CHECK(rejected_answered.load(std::memory_order_acquire));
-    NX_CHECK(client->last_action() == phm::RecoveryAction::SwitchFunctionGroupState);
+    NX_CHECK(client->last_action() == nexigen::contracts::RecoveryAction::SwitchFunctionGroupState);
 
     int notifications = 0;
     for (int i = 0; i < 200; ++i) {
@@ -675,15 +686,16 @@ void test_recovery_timeout() {
     auto client = phm::RecoveryClient::create(*node, *em_name, *sm_notif_name, *sm_event_name);
     NX_CHECK(client.has_value());
     auto subscriber =
-        com::Subscriber<nexigen::sm::RecoveryNotification>::create(*node, *sm_notif_name);
+        com::Subscriber<nexigen::contracts::RecoveryNotification>::create(*node, *sm_notif_name);
     NX_CHECK(subscriber.has_value());
 
     phm::SupervisedProcess process;
     process.name = "throttle";
-    process.recovery_rules = {{phm::RecoveryAction::RestartProcess, ""},
-                              {phm::RecoveryAction::SwitchFunctionGroupState, "powertrain"}};
+    process.recovery_rules = {
+        {nexigen::contracts::RecoveryAction::RestartProcess, ""},
+        {nexigen::contracts::RecoveryAction::SwitchFunctionGroupState, "powertrain"}};
     NX_CHECK(client->apply_rule(process, "powertrain", std::chrono::milliseconds(50)).has_value());
-    NX_CHECK(client->last_action() == phm::RecoveryAction::SwitchFunctionGroupState);
+    NX_CHECK(client->last_action() == nexigen::contracts::RecoveryAction::SwitchFunctionGroupState);
 
     bool observed = false;
     for (int i = 0; i < 200 && !observed; ++i) {
@@ -701,71 +713,75 @@ void test_recovery_timeout() {
     // the client escalates the process once to SM.
     phm::SupervisedProcess fallback;
     fallback.name = "fallback";
-    fallback.recovery_rules = {{phm::RecoveryAction::RestartProcess, ""},
-                               {phm::RecoveryAction::TriggerWatchdogReset, ""}};
+    fallback.recovery_rules = {{nexigen::contracts::RecoveryAction::RestartProcess, ""},
+                               {nexigen::contracts::RecoveryAction::TriggerWatchdogReset, ""}};
     NX_CHECK(client->apply_rule(fallback, "powertrain", std::chrono::milliseconds{20}).has_value());
 
     // A single watchdog rule with a feeding hook succeeds without SM traffic.
     bool fed = false;
     phm::SupervisedProcess fed_process;
     fed_process.name = "fed";
-    fed_process.recovery_rules = {{phm::RecoveryAction::TriggerWatchdogReset, ""}};
+    fed_process.recovery_rules = {{nexigen::contracts::RecoveryAction::TriggerWatchdogReset, ""}};
     NX_CHECK(client
                  ->apply_rule(fed_process, "powertrain", std::chrono::milliseconds{20},
                               [&fed] { fed = true; })
                  .has_value());
     NX_CHECK(fed);
-    NX_CHECK(client->last_action() == phm::RecoveryAction::TriggerWatchdogReset);
+    NX_CHECK(client->last_action() == nexigen::contracts::RecoveryAction::TriggerWatchdogReset);
 }
 
 /// Malformed recovery documents leave the target untouched (non-object,
 /// missing field, unknown enum name).
 void test_recovery_json_guards() {
-    phm::RecoveryRequest request{};
-    request.action = phm::RecoveryAction::RestartProcess;
+    nexigen::contracts::RecoveryRequest request{};
+    request.action = nexigen::contracts::RecoveryAction::RestartProcess;
     std::snprintf(request.name, sizeof request.name, "keep");
     std::snprintf(request.function_group, sizeof request.function_group, "group");
-    phm::from_json(nlohmann::json(7), request);
+    nexigen::contracts::from_json(nlohmann::json(7), request);
     NX_CHECK(std::string_view(request.name) == "keep");
-    phm::from_json(nlohmann::json{{"action", "Bogus"}}, request);
+    nexigen::contracts::from_json(nlohmann::json{{"action", "Bogus"}}, request);
     NX_CHECK(std::string_view(request.name) == "keep");
-    phm::from_json(nlohmann::json{{"action", "RestartProcess"}}, request);
+    nexigen::contracts::from_json(nlohmann::json{{"action", "RestartProcess"}}, request);
     NX_CHECK(std::string_view(request.name) == "keep");
-    phm::from_json(nlohmann::json{{"action", "RestartProcess"}, {"name", "app"}}, request);
+    nexigen::contracts::from_json(nlohmann::json{{"action", "RestartProcess"}, {"name", "app"}},
+                                  request);
     NX_CHECK(std::string_view(request.name) == "keep");
-    phm::from_json(
+    nexigen::contracts::from_json(
         nlohmann::json{{"action", "RestartProcess"}, {"name", "app"}, {"function_group", "fg"}},
         request);
     NX_CHECK(std::string_view(request.name) == "app");
-    NX_CHECK(request.action == phm::RecoveryAction::RestartProcess);
+    NX_CHECK(request.action == nexigen::contracts::RecoveryAction::RestartProcess);
 
-    phm::RecoveryResponse response{};
-    response.outcome = phm::RecoveryOutcome::Accepted;
-    response.reason = phm::RecoveryReason::None;
-    phm::from_json(nlohmann::json(7), response);
-    NX_CHECK(response.outcome == phm::RecoveryOutcome::Accepted);
-    phm::from_json(nlohmann::json{{"outcome", "Bogus"}}, response);
-    NX_CHECK(response.outcome == phm::RecoveryOutcome::Accepted);
-    phm::from_json(nlohmann::json{{"outcome", "Rejected"}}, response);
-    NX_CHECK(response.outcome == phm::RecoveryOutcome::Accepted);
-    phm::from_json(nlohmann::json{{"outcome", "Rejected"}, {"reason", "Nope"}}, response);
-    NX_CHECK(response.outcome == phm::RecoveryOutcome::Accepted);
-    phm::from_json(nlohmann::json{{"outcome", "Rejected"}, {"reason", "NotOperational"}}, response);
-    NX_CHECK(response.outcome == phm::RecoveryOutcome::Rejected);
-    NX_CHECK(response.reason == phm::RecoveryReason::NotOperational);
+    nexigen::contracts::RecoveryResponse response{};
+    response.outcome = nexigen::contracts::RecoveryOutcome::Accepted;
+    response.reason = nexigen::contracts::RecoveryReason::None;
+    nexigen::contracts::from_json(nlohmann::json(7), response);
+    NX_CHECK(response.outcome == nexigen::contracts::RecoveryOutcome::Accepted);
+    nexigen::contracts::from_json(nlohmann::json{{"outcome", "Bogus"}}, response);
+    NX_CHECK(response.outcome == nexigen::contracts::RecoveryOutcome::Accepted);
+    nexigen::contracts::from_json(nlohmann::json{{"outcome", "Rejected"}}, response);
+    NX_CHECK(response.outcome == nexigen::contracts::RecoveryOutcome::Accepted);
+    nexigen::contracts::from_json(nlohmann::json{{"outcome", "Rejected"}, {"reason", "Nope"}},
+                                  response);
+    NX_CHECK(response.outcome == nexigen::contracts::RecoveryOutcome::Accepted);
+    nexigen::contracts::from_json(
+        nlohmann::json{{"outcome", "Rejected"}, {"reason", "NotOperational"}}, response);
+    NX_CHECK(response.outcome == nexigen::contracts::RecoveryOutcome::Rejected);
+    NX_CHECK(response.reason == nexigen::contracts::RecoveryReason::NotOperational);
 
-    phm::RecoveryAck ack{};
-    ack.outcome = phm::RecoveryOutcome::InProgress;
-    phm::from_json(nlohmann::json(7), ack);
-    NX_CHECK(ack.outcome == phm::RecoveryOutcome::InProgress);
-    phm::from_json(nlohmann::json{{"outcome", "Bogus"}}, ack);
-    NX_CHECK(ack.outcome == phm::RecoveryOutcome::InProgress);
-    phm::from_json(nlohmann::json{{"outcome", "Accepted"}}, ack);
-    NX_CHECK(ack.outcome == phm::RecoveryOutcome::InProgress);
-    phm::from_json(nlohmann::json{{"outcome", "Accepted"}, {"reason", "Bogus"}}, ack);
-    NX_CHECK(ack.outcome == phm::RecoveryOutcome::InProgress);
-    phm::from_json(nlohmann::json{{"outcome", "Accepted"}, {"reason", "None"}}, ack);
-    NX_CHECK(ack.outcome == phm::RecoveryOutcome::Accepted);
+    nexigen::contracts::RecoveryAck ack{};
+    ack.outcome = nexigen::contracts::RecoveryOutcome::InProgress;
+    nexigen::contracts::from_json(nlohmann::json(7), ack);
+    NX_CHECK(ack.outcome == nexigen::contracts::RecoveryOutcome::InProgress);
+    nexigen::contracts::from_json(nlohmann::json{{"outcome", "Bogus"}}, ack);
+    NX_CHECK(ack.outcome == nexigen::contracts::RecoveryOutcome::InProgress);
+    nexigen::contracts::from_json(nlohmann::json{{"outcome", "Accepted"}}, ack);
+    NX_CHECK(ack.outcome == nexigen::contracts::RecoveryOutcome::InProgress);
+    nexigen::contracts::from_json(nlohmann::json{{"outcome", "Accepted"}, {"reason", "Bogus"}},
+                                  ack);
+    NX_CHECK(ack.outcome == nexigen::contracts::RecoveryOutcome::InProgress);
+    nexigen::contracts::from_json(nlohmann::json{{"outcome", "Accepted"}, {"reason", "None"}}, ack);
+    NX_CHECK(ack.outcome == nexigen::contracts::RecoveryOutcome::Accepted);
 }
 
 void test_recovery_ack_budget() {
@@ -779,7 +795,8 @@ void test_recovery_ack_budget() {
         NX_CHECK(tracker.expect(7, "motion", start + budget));
         NX_CHECK(tracker.pending() == 1U);
         const auto decision = tracker.on_ack(
-            phm::RecoveryAck{7, phm::RecoveryOutcome::Accepted, phm::RecoveryReason::None});
+            nexigen::contracts::RecoveryAck{7, nexigen::contracts::RecoveryOutcome::Accepted,
+                                            nexigen::contracts::RecoveryReason::None});
         NX_CHECK(decision.matched);
         NX_CHECK(!decision.watchdog_reaction);
         NX_CHECK(tracker.pending() == 0U);
@@ -791,7 +808,8 @@ void test_recovery_ack_budget() {
         phm::RecoveryAckTracker tracker;
         NX_CHECK(tracker.expect(8, "motion", start + budget));
         const auto decision = tracker.on_ack(
-            phm::RecoveryAck{8, phm::RecoveryOutcome::Rejected, phm::RecoveryReason::NoSafeState});
+            nexigen::contracts::RecoveryAck{8, nexigen::contracts::RecoveryOutcome::Rejected,
+                                            nexigen::contracts::RecoveryReason::NoSafeState});
         NX_CHECK(decision.matched);
         NX_CHECK(decision.watchdog_reaction);
         NX_CHECK(tracker.pending() == 0U);
@@ -802,7 +820,8 @@ void test_recovery_ack_budget() {
         phm::RecoveryAckTracker tracker;
         NX_CHECK(tracker.expect(9, "motion", start + budget));
         const auto decision = tracker.on_ack(
-            phm::RecoveryAck{9, phm::RecoveryOutcome::InProgress, phm::RecoveryReason::None});
+            nexigen::contracts::RecoveryAck{9, nexigen::contracts::RecoveryOutcome::InProgress,
+                                            nexigen::contracts::RecoveryReason::None});
         NX_CHECK(decision.matched);
         NX_CHECK(!decision.watchdog_reaction);
         NX_CHECK(tracker.pending() == 1U);
@@ -825,7 +844,8 @@ void test_recovery_ack_budget() {
         phm::RecoveryAckTracker tracker;
         NX_CHECK(tracker.expect(11, "motion", start + budget));
         const auto stale = tracker.on_ack(
-            phm::RecoveryAck{12, phm::RecoveryOutcome::Accepted, phm::RecoveryReason::None});
+            nexigen::contracts::RecoveryAck{12, nexigen::contracts::RecoveryOutcome::Accepted,
+                                            nexigen::contracts::RecoveryReason::None});
         NX_CHECK(!stale.matched);
         NX_CHECK(tracker.pending() == 1U);
     }
@@ -837,12 +857,14 @@ void test_recovery_ack_budget() {
         NX_CHECK(tracker.expect(14, "powertrain", start + budget));
         NX_CHECK(tracker.pending() == 2U);
         const auto first = tracker.on_ack(
-            phm::RecoveryAck{13, phm::RecoveryOutcome::Accepted, phm::RecoveryReason::None});
+            nexigen::contracts::RecoveryAck{13, nexigen::contracts::RecoveryOutcome::Accepted,
+                                            nexigen::contracts::RecoveryReason::None});
         NX_CHECK(first.matched);
         NX_CHECK(tracker.pending() == 1U);
         NX_CHECK(tracker
-                     .on_ack(phm::RecoveryAck{14, phm::RecoveryOutcome::Accepted,
-                                              phm::RecoveryReason::None})
+                     .on_ack(nexigen::contracts::RecoveryAck{
+                         14, nexigen::contracts::RecoveryOutcome::Accepted,
+                         nexigen::contracts::RecoveryReason::None})
                      .matched);
     }
 }
@@ -917,7 +939,8 @@ void test_supervision_exhaustion() {
 void test_manifest() {
     phm::PhmManifest manifest;
     phm::SupervisedProcess process = make_process("camera");
-    process.recovery_rules.push_back({phm::RecoveryAction::RestartProcess, "ignored_group"});
+    process.recovery_rules.push_back(
+        {nexigen::contracts::RecoveryAction::RestartProcess, "ignored_group"});
     manifest.processes.push_back(process);
     manifest.bg_thread.set_cpus(nexigen::core::CpuSet::from_core_mask(0b10ULL));
     NX_CHECK(manifest.bg_thread.set_name("phm-bg").has_value());
@@ -941,7 +964,8 @@ void test_manifest() {
     NX_CHECK(back.processes[0].deadlines[0].min_ms == 10U);
     NX_CHECK(back.processes[0].deadlines[0].max_ms == 100U);
     NX_CHECK(back.processes[0].recovery_rules.size() == 1U);
-    NX_CHECK(back.processes[0].recovery_rules[0].action == phm::RecoveryAction::RestartProcess);
+    NX_CHECK(back.processes[0].recovery_rules[0].action ==
+             nexigen::contracts::RecoveryAction::RestartProcess);
     NX_CHECK(back.bg_thread == manifest.bg_thread);
     NX_CHECK(back.fault_storage_thread == manifest.fault_storage_thread);
 
@@ -956,8 +980,9 @@ void test_manifest() {
     NX_CHECK(manifest.processes[0].to_string().find("camera") != std::string::npos);
     NX_CHECK(phm::CheckpointTransition{1, 2}.to_string().find("from=1") != std::string::npos);
     NX_CHECK(phm::DeadlinePair{1, 2, 10, 100}.to_string().find("min_ms=10") != std::string::npos);
-    NX_CHECK(phm::RecoveryRule{phm::RecoveryAction::RestartProcess, "group"}.to_string().find(
-                 "RestartProcess") != std::string::npos);
+    NX_CHECK(phm::RecoveryRule{nexigen::contracts::RecoveryAction::RestartProcess, "group"}
+                 .to_string()
+                 .find("RestartProcess") != std::string::npos);
 
     // A second process exercises the separator in the manifest diagnostic.
     phm::PhmManifest two;
@@ -1643,12 +1668,12 @@ void test_supervised_entity() {
     // Function Group state: read what the SM publishes through the Field.
     const auto group_service = com::ServiceName::create("Nexigen/SM/State/motion_control");
     NX_CHECK(group_service.has_value());
-    nexigen::sm::GroupStatePayload initial{};
+    nexigen::contracts::GroupStatePayload initial{};
     std::snprintf(initial.state, sizeof(initial.state), "Active");
     auto sm_field =
-        com::Field<nexigen::sm::GroupStatePayload>::create(*node, *group_service, initial);
+        com::Field<nexigen::contracts::GroupStatePayload>::create(*node, *group_service, initial);
     NX_CHECK(sm_field.has_value());
-    NX_CHECK(sm_field->set(nexigen::sm::GroupStatePayload{"SafeState"}).has_value());
+    NX_CHECK(sm_field->set(nexigen::contracts::GroupStatePayload{"SafeState"}).has_value());
 
     const auto state = entity->current_group_state("motion_control");
     NX_CHECK(state.has_value());
@@ -1825,48 +1850,50 @@ void test_thread_spec() {
 } // namespace
 
 void test_recovery_payloads() {
-    phm::RecoveryRequest request{};
-    request.action = phm::RecoveryAction::RestartProcess;
+    nexigen::contracts::RecoveryRequest request{};
+    request.action = nexigen::contracts::RecoveryAction::RestartProcess;
     request.request_id = 7;
     request.pid = 42;
     std::snprintf(request.name, sizeof(request.name), "%s", "camera");
     std::snprintf(request.function_group, sizeof(request.function_group), "%s", "adas");
     nlohmann::json request_json;
     to_json(request_json, request);
-    phm::RecoveryRequest request_back{};
+    nexigen::contracts::RecoveryRequest request_back{};
     from_json(request_json, request_back);
     NX_CHECK(request_back.request_id == 7U);
     NX_CHECK(request_back.pid == 42U);
     NX_CHECK(std::string_view(request_back.name) == "camera");
     NX_CHECK(std::string_view(request_back.function_group) == "adas");
-    NX_CHECK(request_back.action == phm::RecoveryAction::RestartProcess);
-    phm::RecoveryRequest untouched{};
+    NX_CHECK(request_back.action == nexigen::contracts::RecoveryAction::RestartProcess);
+    nexigen::contracts::RecoveryRequest untouched{};
     untouched.request_id = 99;
     from_json(nlohmann::json::array(), untouched);
     NX_CHECK(untouched.request_id == 99U);
 
-    phm::RecoveryResponse response{7, phm::RecoveryOutcome::Rejected,
-                                   phm::RecoveryReason::NotOperational};
+    nexigen::contracts::RecoveryResponse response{
+        7, nexigen::contracts::RecoveryOutcome::Rejected,
+        nexigen::contracts::RecoveryReason::NotOperational};
     nlohmann::json response_json;
     to_json(response_json, response);
-    phm::RecoveryResponse response_back{};
+    nexigen::contracts::RecoveryResponse response_back{};
     from_json(response_json, response_back);
     NX_CHECK(response_back.request_id == 7U);
-    NX_CHECK(response_back.outcome == phm::RecoveryOutcome::Rejected);
-    NX_CHECK(response_back.reason == phm::RecoveryReason::NotOperational);
+    NX_CHECK(response_back.outcome == nexigen::contracts::RecoveryOutcome::Rejected);
+    NX_CHECK(response_back.reason == nexigen::contracts::RecoveryReason::NotOperational);
     NX_CHECK(response.to_string().find("NotOperational") != std::string::npos);
     NX_CHECK(std::format("{}", response) == response.to_string());
 
-    phm::RecoveryAck ack{9, phm::RecoveryOutcome::Accepted, phm::RecoveryReason::None};
+    nexigen::contracts::RecoveryAck ack{9, nexigen::contracts::RecoveryOutcome::Accepted,
+                                        nexigen::contracts::RecoveryReason::None};
     nlohmann::json ack_json;
     to_json(ack_json, ack);
-    phm::RecoveryAck ack_back{};
+    nexigen::contracts::RecoveryAck ack_back{};
     from_json(ack_json, ack_back);
     NX_CHECK(ack_back.request_id == 9U);
-    NX_CHECK(ack_back.outcome == phm::RecoveryOutcome::Accepted);
+    NX_CHECK(ack_back.outcome == nexigen::contracts::RecoveryOutcome::Accepted);
     NX_CHECK(std::format("{}", ack) == ack.to_string());
 
-    nexigen::sm::RecoveryNotification notification{};
+    nexigen::contracts::RecoveryNotification notification{};
     notification.request_id = 11;
     std::snprintf(notification.function_group, sizeof(notification.function_group), "%s", "motion");
     NX_CHECK(notification.to_string().find("motion") != std::string::npos);

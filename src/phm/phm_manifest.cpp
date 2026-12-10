@@ -118,7 +118,7 @@ std::string DeadlinePair::to_string() const {
 
 std::string RecoveryRule::to_string() const {
     return std::format("RecoveryRule(action={}, function_group={})",
-                       nexigen::phm::to_string(action), function_group);
+                       nexigen::contracts::to_string(action), function_group);
 }
 
 std::string SupervisedProcess::to_string() const {
@@ -156,7 +156,7 @@ void to_json(nlohmann::json& j, const DeadlinePair& pair) {
 }
 
 void to_json(nlohmann::json& j, const RecoveryRule& rule) {
-    j = nlohmann::json{{"action", nexigen::phm::to_string(rule.action)},
+    j = nlohmann::json{{"action", nexigen::contracts::to_string(rule.action)},
                        {"function_group", rule.function_group}};
 }
 
@@ -249,7 +249,7 @@ void from_json(const nlohmann::json& j, RecoveryRule& rule) noexcept {
     // Non-throwing parse; a miss leaves the current action unchanged.
     std::string action;
     if (core::detail::read_string(j, "action", action)) {
-        static_cast<void>(nexigen::phm::from_string(action, rule.action));
+        static_cast<void>(nexigen::contracts::from_string(action, rule.action));
     }
     core::detail::read_string(j, "function_group", rule.function_group);
 }

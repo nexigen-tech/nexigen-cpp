@@ -35,11 +35,11 @@
 #include <nexigen/com/node.hpp>
 #include <nexigen/com/publisher.hpp>
 #include <nexigen/com/service_name.hpp>
-#include <nexigen/exec/app_state.hpp>
-#include <nexigen/exec/application_state.hpp>
-#include <nexigen/sm/recovery_notification.hpp>
+#include <nexigen/contracts/app_state.hpp>
+#include <nexigen/contracts/application_state.hpp>
+#include <nexigen/contracts/recovery_notification.hpp>
 #include <nexigen/tracing/detail/span_ring.hpp>
-#include <nexigen/tracing/detail/trace_daemon_session.hpp>
+#include "../../tools/nexigen-traced/trace_daemon_session.hpp"
 #include <nexigen/tracing/detail/trace_dump.hpp>
 #include <nexigen/tracing/iceoryx2_trace_sink.hpp>
 #include <nexigen/tracing/iceoryx2_trace_sink_config.hpp>
@@ -64,7 +64,6 @@ extern "C" int clock_gettime(clockid_t clock_id, struct timespec* tp) {
 namespace com = nexigen::com;
 namespace tracing = nexigen::tracing;
 namespace tdetail = nexigen::tracing::detail;
-namespace sm = nexigen::sm;
 
 namespace {
 
@@ -465,9 +464,9 @@ bool wait_for(tdetail::TraceDaemonSession& session, const std::function<bool()>&
     return predicate();
 }
 
-bool publish_recovery(com::Publisher<sm::RecoveryNotification>& publisher,
+bool publish_recovery(com::Publisher<nexigen::contracts::RecoveryNotification>& publisher,
                       com::EventNotifier& notifier, const char* group) {
-    sm::RecoveryNotification notification{};
+    nexigen::contracts::RecoveryNotification notification{};
     std::snprintf(notification.function_group, sizeof(notification.function_group), "%s", group);
     auto loaned = publisher.loan_uninit();
     if (!loaned.has_value()) {
@@ -547,8 +546,8 @@ void test_session_e2e() {
         return;
     }
 
-    const auto readiness_name =
-        com::ServiceName::create(nexigen::exec::application_state_service(config.app_name).c_str());
+    const auto readiness_name = com::ServiceName::create(
+        nexigen::contracts::application_state_service(config.app_name).c_str());
     NX_CHECK(readiness_name.has_value());
     auto readiness = com::EventListener::create(*test_node, *readiness_name);
     NX_CHECK(readiness.has_value());
@@ -571,7 +570,7 @@ void test_session_e2e() {
         });
         NX_CHECK(waited.has_value());
         NX_CHECK(readiness_activations >= 1U);
-        NX_CHECK(readiness_id == static_cast<std::uint64_t>(nexigen::exec::AppState::Running));
+        NX_CHECK(readiness_id == static_cast<std::uint64_t>(nexigen::contracts::AppState::Running));
     }
 
     tracing::Iceoryx2TraceSinkConfig sink_config{};
@@ -598,8 +597,8 @@ void test_session_e2e() {
     const auto recovery_name = com::ServiceName::create(config.recovery_service_name.c_str());
     const auto event_name = com::ServiceName::create(config.recovery_event_name.c_str());
     NX_CHECK(recovery_name.has_value() && event_name.has_value());
-    auto recovery_publisher =
-        com::Publisher<sm::RecoveryNotification>::create(*test_node, *recovery_name);
+    auto recovery_publisher = com::Publisher<nexigen::contracts::RecoveryNotification>::create(
+        *test_node, *recovery_name);
     auto event_notifier = com::EventNotifier::create(*test_node, *event_name);
     NX_CHECK(recovery_publisher.has_value() && event_notifier.has_value());
     if (!recovery_publisher.has_value() || !event_notifier.has_value()) {
@@ -665,7 +664,8 @@ void test_trigger_disabled() {
     const auto recovery_name = com::ServiceName::create(config.recovery_service_name.c_str());
     const auto event_name = com::ServiceName::create(config.recovery_event_name.c_str());
     NX_CHECK(recovery_name.has_value() && event_name.has_value());
-    auto publisher = com::Publisher<sm::RecoveryNotification>::create(*test_node, *recovery_name);
+    auto publisher = com::Publisher<nexigen::contracts::RecoveryNotification>::create(
+        *test_node, *recovery_name);
     auto notifier = com::EventNotifier::create(*test_node, *event_name);
     NX_CHECK(publisher.has_value() && notifier.has_value());
     if (!publisher.has_value() || !notifier.has_value()) {
@@ -848,7 +848,8 @@ void test_trigger_requires_base() {
         session.stop();
         return;
     }
-    auto publisher = com::Publisher<sm::RecoveryNotification>::create(*test_node, *recovery_name);
+    auto publisher = com::Publisher<nexigen::contracts::RecoveryNotification>::create(
+        *test_node, *recovery_name);
     auto notifier = com::EventNotifier::create(*test_node, *event_name);
     NX_CHECK(publisher.has_value() && notifier.has_value());
     if (!publisher.has_value() || !notifier.has_value()) {

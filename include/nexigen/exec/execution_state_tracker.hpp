@@ -16,7 +16,7 @@
 #include <string_view>
 #include <vector>
 
-#include <nexigen/exec/app_state.hpp>
+#include <nexigen/contracts/app_state.hpp>
 #include <nexigen/exec/process_state.hpp>
 #include <nexigen/exec/process_type.hpp>
 #include <nexigen/exec/state_dependent_startup_config.hpp>
@@ -71,10 +71,11 @@ public:
     /// @param name Application name.
     /// @param state Reported state; only `Running` confirms readiness.
     /// @return `true` when the report was accepted and recorded.
-    [[nodiscard]] bool report_execution_state(std::string_view name, AppState state) noexcept {
+    [[nodiscard]] bool report_execution_state(std::string_view name,
+                                              nexigen::contracts::AppState state) noexcept {
         Record* record = find(name);
         if (record == nullptr || record->type != ProcessType::Daemon || !record->reporting ||
-            state != AppState::Running ||
+            state != nexigen::contracts::AppState::Running ||
             (record->process_state != ProcessState::Starting &&
              record->process_state != ProcessState::Running)) {
             return false;
@@ -160,20 +161,21 @@ public:
     ///
     /// @param name Application name.
     /// @return The recorded state, or `AppState::Unknown` for an unknown name.
-    [[nodiscard]] AppState state(std::string_view name) const noexcept {
+    [[nodiscard]] nexigen::contracts::AppState state(std::string_view name) const noexcept {
         const Record* record = find(name);
         if (record == nullptr) {
-            return AppState::Unknown;
+            return nexigen::contracts::AppState::Unknown;
         }
         switch (record->process_state) {
-            case ProcessState::Running: return AppState::Running;
+            case ProcessState::Running: return nexigen::contracts::AppState::Running;
             case ProcessState::Terminated:
-                return record->failed ? AppState::Failed : AppState::Exited;
+                return record->failed ? nexigen::contracts::AppState::Failed
+                                      : nexigen::contracts::AppState::Exited;
             case ProcessState::Idle:
             case ProcessState::Starting:
-            case ProcessState::Terminating: return AppState::Unknown;
+            case ProcessState::Terminating: return nexigen::contracts::AppState::Unknown;
         }
-        return AppState::Unknown;
+        return nexigen::contracts::AppState::Unknown;
     }
 
     /// @brief Current AUTOSAR process state.

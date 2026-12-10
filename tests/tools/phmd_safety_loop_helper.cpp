@@ -35,11 +35,11 @@
 #include <nexigen/com/subscriber.hpp>
 #include <nexigen/exec/process_lifecycle.hpp>
 #include <nexigen/phm/checkpoint.hpp>
-#include <nexigen/phm/recovery_ack.hpp>
-#include <nexigen/phm/recovery_request.hpp>
-#include <nexigen/phm/recovery_response.hpp>
-#include <nexigen/sm/group_state_payload.hpp>
-#include <nexigen/sm/recovery_notification.hpp>
+#include <nexigen/contracts/recovery_ack.hpp>
+#include <nexigen/contracts/recovery_request.hpp>
+#include <nexigen/contracts/recovery_response.hpp>
+#include <nexigen/contracts/group_state_payload.hpp>
+#include <nexigen/contracts/recovery_notification.hpp>
 
 namespace {
 
@@ -87,13 +87,14 @@ struct Counters {
 struct Harness {
     std::optional<LifecycleChannel> lifecycle{};
     std::optional<nexigen::phm::CheckpointEmitter> checkpoints{};
-    std::optional<
-        nexigen::com::Server<nexigen::phm::RecoveryRequest, nexigen::phm::RecoveryResponse>>
+    std::optional<nexigen::com::Server<nexigen::contracts::RecoveryRequest,
+                                       nexigen::contracts::RecoveryResponse>>
         em_server{};
-    std::optional<nexigen::com::Subscriber<nexigen::sm::RecoveryNotification>> sm_subscriber{};
-    std::optional<nexigen::com::Publisher<nexigen::phm::RecoveryAck>> ack_publisher{};
+    std::optional<nexigen::com::Subscriber<nexigen::contracts::RecoveryNotification>>
+        sm_subscriber{};
+    std::optional<nexigen::com::Publisher<nexigen::contracts::RecoveryAck>> ack_publisher{};
     std::optional<nexigen::com::EventNotifier> ack_event{};
-    std::optional<nexigen::com::Field<nexigen::sm::GroupStatePayload>> group_state{};
+    std::optional<nexigen::com::Field<nexigen::contracts::GroupStatePayload>> group_state{};
 };
 
 /// @brief Publish one lifecycle sample carrying the process's Function Group.
@@ -149,9 +150,8 @@ struct Harness {
     if (!name) {
         return false;
     }
-    auto server =
-        nexigen::com::Server<nexigen::phm::RecoveryRequest, nexigen::phm::RecoveryResponse>::create(
-            node, *name);
+    auto server = nexigen::com::Server<nexigen::contracts::RecoveryRequest,
+                                       nexigen::contracts::RecoveryResponse>::create(node, *name);
     if (!server) {
         return false;
     }
@@ -172,19 +172,19 @@ struct Harness {
     }
     // PHM publishes the notification with transport defaults, so the subscriber
     // must not request a different depth.
-    auto subscriber = nexigen::com::Subscriber<nexigen::sm::RecoveryNotification>::create(
+    auto subscriber = nexigen::com::Subscriber<nexigen::contracts::RecoveryNotification>::create(
         node, *notification_name);
     // PHM subscribes to the acknowledgement with a service maximum of 64.
     auto publisher =
-        nexigen::com::Publisher<nexigen::phm::RecoveryAck>::create(node, *ack_name, 64);
+        nexigen::com::Publisher<nexigen::contracts::RecoveryAck>::create(node, *ack_name, 64);
     auto event = nexigen::com::EventNotifier::create(node, *ack_event_name);
     if (!subscriber || !publisher || !event) {
         return false;
     }
-    nexigen::sm::GroupStatePayload initial{};
+    nexigen::contracts::GroupStatePayload initial{};
     std::snprintf(initial.state, sizeof(initial.state), "%s", "Active");
-    auto field =
-        nexigen::com::Field<nexigen::sm::GroupStatePayload>::create(node, *state_name, initial);
+    auto field = nexigen::com::Field<nexigen::contracts::GroupStatePayload>::create(
+        node, *state_name, initial);
     if (!field) {
         return false;
     }
@@ -212,9 +212,9 @@ void serve_em(Harness& harness, Counters& counters) noexcept {
         return;
     }
     ++counters.em_requests;
-    const nexigen::phm::RecoveryResponse response{(*received)->payload().request_id,
-                                                  nexigen::phm::RecoveryOutcome::Accepted,
-                                                  nexigen::phm::RecoveryReason::None};
+    const nexigen::contracts::RecoveryResponse response{
+        (*received)->payload().request_id, nexigen::contracts::RecoveryOutcome::Accepted,
+        nexigen::contracts::RecoveryReason::None};
     static_cast<void>((*received)->send_copy(response));
 }
 
@@ -233,11 +233,13 @@ void serve_em(Harness& harness, Counters& counters) noexcept {
 
 /// @brief Publish one acknowledgement and wake the daemon.
 void send_ack(Harness& harness, Counters& counters, std::uint64_t request_id,
-              nexigen::phm::RecoveryOutcome outcome, nexigen::phm::RecoveryReason reason) noexcept {
+              nexigen::contracts::RecoveryOutcome outcome,
+              nexigen::contracts::RecoveryReason reason) noexcept {
     if (!harness.ack_publisher || !harness.ack_event) {
         return;
     }
-    if (harness.ack_publisher->send_copy(nexigen::phm::RecoveryAck{request_id, outcome, reason})) {
+    if (harness.ack_publisher->send_copy(
+            nexigen::contracts::RecoveryAck{request_id, outcome, reason})) {
         counters.ack_sent = harness.ack_event->notify().has_value();
     }
 }
@@ -314,17 +316,17 @@ void answer(Harness& harness, Counters& counters, std::string_view mode, std::ui
         return;
     }
     if (harness.group_state) {
-        nexigen::sm::GroupStatePayload safe{};
+        nexigen::contracts::GroupStatePayload safe{};
         std::snprintf(safe.state, sizeof(safe.state), "%s", "SafeState");
         static_cast<void>(harness.group_state->set(std::move(safe)));
     }
     if (mode == "acked") {
-        send_ack(harness, counters, request_id, nexigen::phm::RecoveryOutcome::Accepted,
-                 nexigen::phm::RecoveryReason::None);
+        send_ack(harness, counters, request_id, nexigen::contracts::RecoveryOutcome::Accepted,
+                 nexigen::contracts::RecoveryReason::None);
         return;
     }
-    send_ack(harness, counters, request_id, nexigen::phm::RecoveryOutcome::Rejected,
-             nexigen::phm::RecoveryReason::NoSafeState);
+    send_ack(harness, counters, request_id, nexigen::contracts::RecoveryOutcome::Rejected,
+             nexigen::contracts::RecoveryReason::NoSafeState);
 }
 
 /// @brief Keep serving until the daemon's verdict must have been logged.

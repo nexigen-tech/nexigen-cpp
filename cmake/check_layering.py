@@ -1,0 +1,403 @@
+#!/usr/bin/env python3
+"""Enforce the module layering contract of the include graph.
+
+Two rules, both driven by `cmake/layering.tsv` and recorded in
+`cmake/layering-baseline.tsv`:
+
+* rank -- a file in module M under `include/` or `src/` may include headers of
+  M itself or of modules with a strictly lower rank;
+* detail -- no file under `include/`, `src/` or `tools/` may include another
+  module's `detail/` header (a tool may include the `detail/` of the module it
+  wraps; `core/detail` is counted and baselined instead of forbidden).
+
+A header carrying `// nexigen-shim: forwards to <header>` is exempt from the
+rank rule for that forward and may only contain the forward, namespace aliases
+and comments; repository code other than the shim compatibility test must not
+include a shim.
+
+Usage:
+  check_layering.py [--root DIR] [--table PATH] [--baseline PATH]
+                    [--today YYYY-MM-DD]
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as _dt
+import re
+import sys
+from pathlib import Path
+
+DEFAULT_TABLE = "cmake/layering.tsv"
+DEFAULT_BASELINE = "cmake/layering-baseline.tsv"
+TABLE_HEADER = "# module\trank\tnote"
+BASELINE_HEADER = "# file\tline\trule\tinclude\tdeadline\treason"
+
+RANK_RULE = "rank"
+DETAIL_RULE = "detail"
+SHIM_USE_RULE = "shim-use"
+CORE_DETAIL_RULE = "core-detail-count"
+BASELINE_RULES = (RANK_RULE, DETAIL_RULE, SHIM_USE_RULE, CORE_DETAIL_RULE)
+
+RANK_DIRS = ("include", "src")
+DETAIL_DIRS = ("include", "src", "tools")
+SCAN_DIRS = ("include", "src", "tools", "tests", "examples")
+SOURCE_SUFFIXES = (".hpp", ".cpp", ".cc", ".h")
+
+# Files that may include a marked shim: the compatibility test and the
+# out-of-tree packaging consumer.
+SHIM_ALLOWED = ("tests/contracts/shim_compat_test.cpp",
+                "tests/packaging/consumer/main.cpp")
+
+# The module a daemon under `tools/` wraps; it may include that module's
+# `detail/` headers. Tools not listed here may not include any foreign detail.
+TOOL_MODULES = {
+    "nexigen-canmon": "hw",
+    "nexigen-chronod": "chrono",
+    "nexigen-em": "exec",
+    "nexigen-exec": "exec",
+    "nexigen-hub": "hub",
+    "nexigen-logd": "logging",
+    "nexigen-metricsd": "metrics",
+    "nexigen-phmd": "phm",
+    "nexigen-recd": "recorder",
+    "nexigen-sm": "sm",
+    "nexigen-traced": "tracing",
+}
+
+INCLUDE = re.compile(r'^\s*#\s*include\s*[<"]([^>"]+)[>"]')
+NEXIGEN = re.compile(r"^nexigen/([A-Za-z0-9_]+)/")
+SHIM_MARKER = re.compile(r"^\s*//\s*nexigen-shim:\s*forwards to\s+(\S+)\s*$")
+# Lines a shim may contain once comments and blank lines are removed.
+NAME = r"(?:::)?[A-Za-z_][A-Za-z0-9_]*(?:::[A-Za-z_][A-Za-z0-9_]*)*"
+ALIAS = rf"using\s+{NAME}(?:\s*=\s*{NAME})?\s*;"
+SHIM_LINE = re.compile(
+    r"^(?:#\s*pragma\s+once"
+    r"|#\s*include\s*[<\"][^>\"]+[>\"]"
+    rf"|namespace\s+{NAME}\s*\{{"
+    rf"|namespace\s+{NAME}\s*=\s*{NAME}\s*;"
+    rf"|{ALIAS}"
+    rf"|namespace\s+{NAME}\s*\{{\s*{ALIAS}\s*\}}"
+    r"|\}|\{)$")
+
+
+class Violation:
+    __slots__ = ("file", "line", "rule", "include", "message")
+
+    def __init__(self, file: str, line: int, rule: str, include: str,
+                 message: str) -> None:
+        self.file = file
+        self.line = line
+        self.rule = rule
+        self.include = include
+        self.message = message
+
+    def key(self) -> tuple[str, str, str]:
+        return (self.file, self.rule, self.include)
+
+    def __str__(self) -> str:
+        return f"{self.file}:{self.line}: {self.message}"
+
+
+def parse_table(text: str) -> tuple[dict[str, int], list[str]]:
+    ranks: dict[str, int] = {}
+    errors: list[str] = []
+    header_seen = False
+    for number, raw in enumerate(text.splitlines(), start=1):
+        if raw == "":
+            continue
+        if raw.startswith("#"):
+            if not header_seen:
+                header_seen = raw.strip() == TABLE_HEADER
+            continue
+        cells = raw.split("\t")
+        if len(cells) != 3:
+            errors.append(f"layering:{number}: expected 3 tab-separated fields, got {len(cells)}")
+            continue
+        module, rank_text, note = (cell.strip() for cell in cells)
+        if not module or not rank_text or not note:
+            errors.append(f"layering:{number}: module, rank and note are required")
+            continue
+        try:
+            rank = int(rank_text)
+        except ValueError:
+            errors.append(f"layering:{number}: rank '{rank_text}' is not an integer")
+            continue
+        if rank < 0:
+            errors.append(f"layering:{number}: rank '{rank}' is negative")
+            continue
+        if module in ranks:
+            errors.append(f"layering:{number}: module '{module}' is declared twice")
+            continue
+        ranks[module] = rank
+    if not header_seen:
+        errors.append("layering: missing the '# module<TAB>rank<TAB>note' header")
+    return ranks, errors
+
+
+def parse_baseline(text: str) -> tuple[list[dict[str, str]], list[str]]:
+    rows: list[dict[str, str]] = []
+    errors: list[str] = []
+    header_seen = False
+    for number, raw in enumerate(text.splitlines(), start=1):
+        if raw == "":
+            continue
+        if raw.startswith("#"):
+            if not header_seen:
+                header_seen = raw.strip() == BASELINE_HEADER
+            continue
+        cells = raw.split("\t")
+        if len(cells) != 6:
+            errors.append(f"baseline:{number}: expected 6 tab-separated fields, got {len(cells)}")
+            continue
+        file, line_text, rule, include, deadline, reason = (cell.strip() for cell in cells)
+        if not file or not line_text or not rule or not include or not deadline or not reason:
+            errors.append(f"baseline:{number}: every field is required")
+            continue
+        if rule not in BASELINE_RULES:
+            errors.append(f"baseline:{number}: unknown rule '{rule}'")
+            continue
+        try:
+            int(line_text)
+        except ValueError:
+            errors.append(f"baseline:{number}: line '{line_text}' is not an integer")
+            continue
+        try:
+            _dt.date.fromisoformat(deadline)
+        except ValueError:
+            errors.append(f"baseline:{number}: deadline '{deadline}' is not an ISO date")
+            continue
+        rows.append({"number": str(number), "file": file, "line": line_text,
+                     "rule": rule, "include": include, "deadline": deadline,
+                     "reason": reason})
+    if not header_seen:
+        errors.append("baseline: missing the '# file<TAB>line<TAB>rule<TAB>include"
+                      "<TAB>deadline<TAB>reason' header")
+    return rows, errors
+
+
+def module_of(rel: Path) -> str | None:
+    """Owning module of a repository-relative source path, if it has one."""
+    parts = rel.parts
+    if len(parts) < 3:
+        return None
+    if parts[0] == "include" and parts[1] == "nexigen":
+        return parts[2]
+    if parts[0] == "src":
+        return parts[1]
+    return None
+
+
+def tool_modules(rel: Path) -> tuple[str, ...]:
+    parts = rel.parts
+    if parts[0] != "tools" or len(parts) < 3:
+        return ()
+    return (TOOL_MODULES[parts[1]],) if parts[1] in TOOL_MODULES else ()
+
+
+def relative_include(rel: Path, lineno: int, target: str) -> str:
+    """Resolve an include to a repository-relative path for comparison."""
+    if target.startswith("nexigen/"):
+        return "include/" + target
+    parent = rel.parent
+    base = (parent / target).as_posix()
+    # Keep the value stable for the baseline even if the path contains '..'.
+    return str(Path(base))
+
+
+def read_shims(root: Path) -> tuple[dict[str, str], list[str], list[Violation]]:
+    """Map include path -> forward target for every marked shim, and lint them."""
+    shims: dict[str, str] = {}
+    errors: list[str] = []
+    violations: list[Violation] = []
+    for path in sorted((root / "include" / "nexigen").rglob("*.hpp")):
+        rel = path.relative_to(root)
+        text = path.read_text(encoding="utf-8", errors="ignore")
+        target: str | None = None
+        for line in text.splitlines():
+            match = SHIM_MARKER.match(line)
+            if match:
+                target = match.group(1).strip("<>\"").strip()
+                break
+        if target is None:
+            continue
+        include_path = rel.relative_to("include").as_posix()
+        shims[include_path] = target
+        includes = [match.group(1) for match in
+                    (INCLUDE.match(line) for line in text.splitlines()) if match]
+        if includes != [target]:
+            violations.append(Violation(
+                rel.as_posix(), 1, "shim-content", include_path,
+                f"shim marker forwards to {target} but the header includes "
+                f"{includes or 'nothing'}"))
+            continue
+        for number, raw in enumerate(text.splitlines(), start=1):
+            code = raw.split("//", 1)[0].strip()
+            if code == "" or SHIM_LINE.match(code):
+                continue
+            violations.append(Violation(
+                rel.as_posix(), number, "shim-content", include_path,
+                f"marked shim contains content of its own: {code!r}"))
+    return shims, errors, violations
+
+
+def scan(root: Path, ranks: dict[str, int]) -> tuple[list[Violation], dict[str, int], list[str]]:
+    violations: list[Violation] = []
+    errors: list[str] = []
+    core_detail: dict[str, int] = {}
+    shims, shim_errors, shim_violations = read_shims(root)
+    errors.extend(shim_errors)
+    violations.extend(shim_violations)
+
+    unranked = sorted(path.name for path in (root / "include" / "nexigen").iterdir()
+                      if path.is_dir() and path.name not in ranks)
+    for module in unranked:
+        errors.append(f"include/nexigen/{module}: unranked module "
+                      f"(add a row to {DEFAULT_TABLE})")
+
+    for directory in SCAN_DIRS:
+        base = root / directory
+        if not base.is_dir():
+            continue
+        for path in sorted(base.rglob("*")):
+            if not path.is_file() or path.suffix not in SOURCE_SUFFIXES:
+                continue
+            rel = path.relative_to(root)
+            rel_posix = rel.as_posix()
+            own = module_of(rel)
+            if own is not None and own not in ranks:
+                own = None
+            wrapped = tool_modules(rel)
+            text = path.read_text(encoding="utf-8", errors="ignore")
+            for number, line in enumerate(text.splitlines(), start=1):
+                match = INCLUDE.match(line)
+                if not match:
+                    continue
+                target = match.group(1)
+                if target in shims:
+                    if rel_posix in SHIM_ALLOWED:
+                        continue
+                    violations.append(Violation(
+                        rel_posix, number, SHIM_USE_RULE, target,
+                        f"{own or rel.parts[1]} -> shim ({target})"))
+                    continue
+                module_match = NEXIGEN.match(target)
+                if not module_match:
+                    continue
+                target_module = module_match.group(1)
+                if target_module == own:
+                    if directory in ("include", "src") and "/core/detail/" in target:
+                        core_detail[own] = core_detail.get(own, 0) + 1
+                    continue
+                if "/core/detail/" in target and directory in ("include", "src"):
+                    core_detail[own or "?"] = core_detail.get(own or "?", 0) + 1
+                    continue
+                if target_module not in ranks:
+                    continue
+                if directory in RANK_DIRS and own is not None and \
+                        ranks[target_module] >= ranks[own]:
+                    violations.append(Violation(
+                        rel_posix, number, RANK_RULE, target,
+                        f"{own} -> {target_module} ({target})"))
+                is_detail = f"/{target_module}/detail/" in "/" + target
+                if is_detail and directory in DETAIL_DIRS and target_module != "core":
+                    allowed = directory == "tools" and target_module in wrapped
+                    if not allowed:
+                        violations.append(Violation(
+                            rel_posix, number, DETAIL_RULE, target,
+                            f"{own or rel.parts[1]} -> {target_module} ({target})"))
+    return violations, core_detail, errors
+
+
+def run(root: Path, table_path: Path, baseline_path: Path, today: _dt.date) -> int:
+    ranks, errors = parse_table(table_path.read_text(encoding="utf-8")) \
+        if table_path.is_file() else ({}, [f"layering: rank table not found: {table_path}"])
+    if not baseline_path.is_file():
+        errors.append(f"layering: baseline not found: {baseline_path}")
+        baseline_rows: list[dict[str, str]] = []
+    else:
+        baseline_rows, baseline_errors = parse_baseline(
+            baseline_path.read_text(encoding="utf-8"))
+        errors.extend(baseline_errors)
+
+    violations, core_detail, scan_errors = scan(root, ranks)
+    errors.extend(scan_errors)
+
+    baselined: dict[tuple[str, str, str], dict[str, str]] = {}
+    count_rows: dict[str, dict[str, str]] = {}
+    for row in baseline_rows:
+        expired = _dt.date.fromisoformat(row["deadline"]) < today
+        if expired:
+            errors.append(f"baseline:{row['number']}: row expired on {row['deadline']}: "
+                          f"{row['file']} ({row['rule']})")
+        if row["rule"] == CORE_DETAIL_RULE:
+            count_rows[row["file"]] = row
+            continue
+        key = (row["file"], row["rule"], row["include"])
+        if key in baselined:
+            errors.append(f"baseline:{row['number']}: duplicate row for "
+                          f"{row['file']} {row['rule']} {row['include']}")
+            continue
+        baselined[key] = row
+
+    seen: set[tuple[str, str, str]] = set()
+    for violation in violations:
+        if violation.rule not in BASELINE_RULES:
+            errors.append(str(violation))
+            continue
+        key = violation.key()
+        if key not in baselined:
+            errors.append(f"{violation} (not in the baseline)")
+            continue
+        seen.add(key)
+        if violation.line != int(baselined[key]["line"]):
+            print(f"layering: note: {key[0]} moved to line {violation.line}; "
+                  f"baseline lists {baselined[key]['line']}")
+
+    for key, row in sorted(baselined.items()):
+        if key not in seen:
+            errors.append(f"baseline:{row['number']}: stale row, the violation no longer "
+                          f"exists: {row['file']} {row['rule']} {row['include']} "
+                          f"(delete the row)")
+
+    for module, count in sorted(core_detail.items()):
+        row = count_rows.get(module)
+        if row is None:
+            errors.append(f"{module}: {count} core/detail include(s) with no "
+                          f"{CORE_DETAIL_RULE} baseline row")
+        elif count > int(row["line"]):
+            errors.append(f"{module}: core/detail includes grew from {row['line']} "
+                          f"to {count}")
+
+    if errors:
+        for message in errors:
+            print(message)
+        print(f"layering: {len(errors)} violation(s)")
+        return 1
+    rank_rows = sum(1 for row in baseline_rows if row["rule"] != CORE_DETAIL_RULE)
+    total_core_detail = sum(core_detail.values())
+    print(f"layering: ok ({rank_rows} baseline row(s), {total_core_detail} "
+          f"core/detail include(s) in {len(core_detail)} module(s))")
+    return 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--root", default=".")
+    parser.add_argument("--table", default=DEFAULT_TABLE)
+    parser.add_argument("--baseline", default=DEFAULT_BASELINE)
+    parser.add_argument("--today", default=None)
+    args = parser.parse_args()
+    root = Path(args.root).resolve()
+    table = Path(args.table)
+    if not table.is_absolute():
+        table = root / table
+    baseline = Path(args.baseline)
+    if not baseline.is_absolute():
+        baseline = root / baseline
+    today = _dt.date.fromisoformat(args.today) if args.today else _dt.date.today()
+    return run(root, table, baseline, today)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

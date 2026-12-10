@@ -18,7 +18,7 @@
 #include <nexigen/com/field.hpp>
 #include <nexigen/com/node.hpp>
 #include <nexigen/com/service_name.hpp>
-#include <nexigen/sm/group_state_payload.hpp>
+#include <nexigen/contracts/group_state_payload.hpp>
 #include <nexigen/sm/sm_manifest.hpp>
 
 namespace nexigen::sm {
@@ -53,12 +53,13 @@ public:
             if (!name) {
                 return std::unexpected(name.error());
             }
-            GroupStatePayload initial{};
+            nexigen::contracts::GroupStatePayload initial{};
             if (!group.states.empty()) {
                 std::snprintf(initial.state, sizeof(initial.state), "%s",
                               group.states.front().c_str());
             }
-            auto field = com::Field<GroupStatePayload>::create(node, *name, initial);
+            auto field =
+                com::Field<nexigen::contracts::GroupStatePayload>::create(node, *name, initial);
             if (!field) {
                 return std::unexpected(field.error());
             }
@@ -88,7 +89,7 @@ public:
     ///          NUL-terminated because it is formatted as a C string.
     /// @note Spec `sm/ipc`, requirement "Current state publication".
     [[nodiscard]] com::Status publish(std::size_t index, std::string_view state) noexcept {
-        GroupStatePayload payload{};
+        nexigen::contracts::GroupStatePayload payload{};
         std::snprintf(payload.state, sizeof(payload.state), "%s", state.data());
         return fields_[index].set(std::move(payload));
     }
@@ -106,7 +107,8 @@ private:
     /// @brief Construct an empty publication; `create()` fills the Fields.
     StatePublication() = default;
 
-    std::vector<com::Field<GroupStatePayload>> fields_; ///< One Field per group.
+    std::vector<com::Field<nexigen::contracts::GroupStatePayload>>
+        fields_; ///< One Field per group.
 };
 
 /// @brief Free diagnostic helper mirroring `StatePublication::to_string`.

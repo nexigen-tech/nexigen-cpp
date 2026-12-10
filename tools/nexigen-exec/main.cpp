@@ -608,8 +608,9 @@ enum class StartScan { Scanned, Missing_value, Unknown };
                      status.suite_restarts_used);
         for (const exec::SuiteAppStatus& app : status.apps) {
             std::fprintf(stdout, "  %s/%s: %s attempt=%u artifact=%s\n", app.app.c_str(),
-                         app.instance.c_str(), std::string(exec::to_string(app.state)).c_str(),
-                         app.attempt, app.artifact_dir.c_str());
+                         app.instance.c_str(),
+                         std::string(nexigen::contracts::to_string(app.state)).c_str(), app.attempt,
+                         app.artifact_dir.c_str());
         }
     }
     finish_logging();

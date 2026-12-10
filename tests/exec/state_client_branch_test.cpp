@@ -21,7 +21,7 @@
 #include <nexigen/com/node.hpp>
 #include <nexigen/com/service_name.hpp>
 #include <nexigen/core/result.hpp>
-#include <nexigen/exec/app_state.hpp>
+#include <nexigen/contracts/app_state.hpp>
 #include <nexigen/exec/execution_dependency.hpp>
 #include <nexigen/exec/execution_manager.hpp>
 #include <nexigen/exec/execution_state_tracker.hpp>
@@ -29,9 +29,9 @@
 #include <nexigen/exec/function_group_registry.hpp>
 #include <nexigen/exec/process_state.hpp>
 #include <nexigen/exec/process_type.hpp>
-#include <nexigen/exec/state_ack.hpp>
+#include <nexigen/contracts/state_ack.hpp>
 #include <nexigen/exec/state_client.hpp>
-#include <nexigen/exec/state_command.hpp>
+#include <nexigen/contracts/state_command.hpp>
 #include <nexigen/exec/suite_manifest.hpp>
 
 namespace exec = nexigen::exec;
@@ -148,9 +148,11 @@ state_config(std::string state, std::uint64_t timeout_ms, std::uint32_t restarts
     return manifest;
 }
 
-[[nodiscard]] exec::StateCommand command(std::string_view group, std::string_view target,
-                                         std::string_view requester, std::uint64_t id = 0U) {
-    exec::StateCommand cmd{};
+[[nodiscard]] nexigen::contracts::StateCommand command(std::string_view group,
+                                                       std::string_view target,
+                                                       std::string_view requester,
+                                                       std::uint64_t id = 0U) {
+    nexigen::contracts::StateCommand cmd{};
     std::snprintf(cmd.function_group, sizeof(cmd.function_group), "%.*s",
                   static_cast<int>(group.size()), group.data());
     std::snprintf(cmd.target_state, sizeof(cmd.target_state), "%.*s",
@@ -202,8 +204,8 @@ void test_transition_engine() {
             } else if (app_name == "fail_app") {
                 static_cast<void>(tracker.on_exit(app_name, 1));
             } else if (app_name == "daemon_app") {
-                static_cast<void>(
-                    tracker.report_execution_state(app_name, exec::AppState::Running));
+                static_cast<void>(tracker.report_execution_state(
+                    app_name, nexigen::contracts::AppState::Running));
             }
             return {};
         },
@@ -215,7 +217,7 @@ void test_transition_engine() {
 
     // Off -> Active starts the oneshot first, then the daemon whose dependency
     // requires the oneshot to have terminated.
-    NX_CHECK(client->request_state("motion", "Active") == exec::StateResult::Success);
+    NX_CHECK(client->request_state("motion", "Active") == nexigen::contracts::StateResult::Success);
     NX_CHECK(registry.group_state(0U) == "Active");
     NX_CHECK(start_order.size() == 2U);
     if (start_order.size() == 2U) {
@@ -224,10 +226,11 @@ void test_transition_engine() {
     }
 
     // Requesting the current state is a successful no-op.
-    NX_CHECK(client->request_state("motion", "Active") == exec::StateResult::Success);
+    NX_CHECK(client->request_state("motion", "Active") == nexigen::contracts::StateResult::Success);
 
     // SafeState has no bound apps: both apps stop in reverse dependency order.
-    NX_CHECK(client->request_state("motion", "SafeState") == exec::StateResult::Success);
+    NX_CHECK(client->request_state("motion", "SafeState") ==
+             nexigen::contracts::StateResult::Success);
     NX_CHECK(registry.group_state(0U) == "SafeState");
     NX_CHECK(stop_order.size() == 2U);
     if (stop_order.size() == 2U) {
@@ -236,9 +239,9 @@ void test_transition_engine() {
     }
 
     // Active again, then Off through the dependency-ordered stop_group path.
-    NX_CHECK(client->request_state("motion", "Active") == exec::StateResult::Success);
+    NX_CHECK(client->request_state("motion", "Active") == nexigen::contracts::StateResult::Success);
     stop_order.clear();
-    NX_CHECK(client->request_state("motion", "Off") == exec::StateResult::Success);
+    NX_CHECK(client->request_state("motion", "Off") == nexigen::contracts::StateResult::Success);
     NX_CHECK(registry.group_state(0U) == "Off");
     NX_CHECK(stop_order.size() == 2U);
     if (stop_order.size() == 2U) {
@@ -247,62 +250,75 @@ void test_transition_engine() {
     }
 
     // A target with changed per-app configuration stops and restarts both.
-    NX_CHECK(client->request_state("motion", "Standby") == exec::StateResult::Success);
+    NX_CHECK(client->request_state("motion", "Standby") ==
+             nexigen::contracts::StateResult::Success);
     NX_CHECK(registry.group_state(0U) == "Standby");
-    NX_CHECK(client->request_state("motion", "Off") == exec::StateResult::Success);
+    NX_CHECK(client->request_state("motion", "Off") == nexigen::contracts::StateResult::Success);
 
     // Unknown group, unknown target and the EM-owned RootFG Off.
-    NX_CHECK(client->request_state("nope", "Active") == exec::StateResult::InvalidArgument);
-    NX_CHECK(client->request_state("motion", "Nope") == exec::StateResult::InvalidTransition);
+    NX_CHECK(client->request_state("nope", "Active") ==
+             nexigen::contracts::StateResult::InvalidArgument);
+    NX_CHECK(client->request_state("motion", "Nope") ==
+             nexigen::contracts::StateResult::InvalidTransition);
     NX_CHECK(client->execute(command("RootFG", "Off", "sm")) ==
-             exec::StateResult::InvalidTransition);
+             nexigen::contracts::StateResult::InvalidTransition);
 
     // Access control: an unmapped requester is denied on the command path.
     NX_CHECK(client->execute(command("motion", "Active", "intruder")) ==
-             exec::StateResult::AccessDenied);
-    NX_CHECK(client->execute(command("motion", "Active", "sm")) == exec::StateResult::Success);
+             nexigen::contracts::StateResult::AccessDenied);
+    NX_CHECK(client->execute(command("motion", "Active", "sm")) ==
+             nexigen::contracts::StateResult::Success);
 
     // A stale request id cancels a newer accepted request.
     NX_CHECK(client->execute(command("motion", "SafeState", "sm", 5U)) ==
-             exec::StateResult::Success);
+             nexigen::contracts::StateResult::Success);
     NX_CHECK(client->execute(command("motion", "Active", "sm", 3U)) ==
-             exec::StateResult::OperationCanceled);
+             nexigen::contracts::StateResult::OperationCanceled);
 
     // In-flight request-id arbitration.
-    NX_CHECK(client->execute(command("slow", "Active", "sm", 7U)) == exec::StateResult::InProgress);
-    NX_CHECK(client->execute(command("slow", "Active", "sm", 9U)) == exec::StateResult::InProgress);
+    NX_CHECK(client->execute(command("slow", "Active", "sm", 7U)) ==
+             nexigen::contracts::StateResult::InProgress);
+    NX_CHECK(client->execute(command("slow", "Active", "sm", 9U)) ==
+             nexigen::contracts::StateResult::InProgress);
     NX_CHECK(client->execute(command("slow", "Off", "sm", 9U)) ==
-             exec::StateResult::OperationCanceled);
+             nexigen::contracts::StateResult::OperationCanceled);
     NX_CHECK(client->execute(command("slow", "Off", "sm", 5U)) ==
-             exec::StateResult::OperationCanceled);
-    NX_CHECK(client->execute(command("slow", "Off", "sm", 10U)) == exec::StateResult::Success);
+             nexigen::contracts::StateResult::OperationCanceled);
+    NX_CHECK(client->execute(command("slow", "Off", "sm", 10U)) ==
+             nexigen::contracts::StateResult::Success);
     NX_CHECK(registry.group_state(1U) == "Off");
 
     // Slow group: the handler never reports readiness, so attempts run through
     // InProgress -> restart -> OperationFailed.
-    NX_CHECK(client->request_state("slow", "Active") == exec::StateResult::InProgress);
+    NX_CHECK(client->request_state("slow", "Active") ==
+             nexigen::contracts::StateResult::InProgress);
     NX_CHECK(client->transition_active("slow"));
-    NX_CHECK(client->request_state("slow", "Active") == exec::StateResult::InProgress);
+    NX_CHECK(client->request_state("slow", "Active") ==
+             nexigen::contracts::StateResult::InProgress);
     std::this_thread::sleep_for(std::chrono::milliseconds{25});
-    NX_CHECK(client->request_state("slow", "Active") == exec::StateResult::InProgress);
+    NX_CHECK(client->request_state("slow", "Active") ==
+             nexigen::contracts::StateResult::InProgress);
     std::this_thread::sleep_for(std::chrono::milliseconds{25});
-    NX_CHECK(client->request_state("slow", "Active") == exec::StateResult::OperationFailed);
+    NX_CHECK(client->request_state("slow", "Active") ==
+             nexigen::contracts::StateResult::OperationFailed);
     NX_CHECK(!client->transition_active("slow"));
 
     // A failed requested-state process surfaces as UnexpectedTermination.
-    NX_CHECK(client->request_state("fail", "Active") == exec::StateResult::InProgress);
-    NX_CHECK(client->request_state("fail", "Active") == exec::StateResult::UnexpectedTermination);
+    NX_CHECK(client->request_state("fail", "Active") ==
+             nexigen::contracts::StateResult::InProgress);
+    NX_CHECK(client->request_state("fail", "Active") ==
+             nexigen::contracts::StateResult::UnexpectedTermination);
     NX_CHECK(client->group_state("fail") == "Undefined");
-    NX_CHECK(client->request_state("fail", "Standby") == exec::StateResult::Success);
+    NX_CHECK(client->request_state("fail", "Standby") == nexigen::contracts::StateResult::Success);
     NX_CHECK(client->group_state("fail") == "Standby");
 
     // A failing stop handler is acknowledged as OperationFailed.
-    NX_CHECK(client->request_state("motion", "Active") == exec::StateResult::Success);
+    NX_CHECK(client->request_state("motion", "Active") == nexigen::contracts::StateResult::Success);
     client->set_process_handlers(
         [&](std::string_view app_name, std::string_view) -> core::Status {
             if (app_name == "daemon_app") {
-                static_cast<void>(
-                    tracker.report_execution_state(app_name, exec::AppState::Running));
+                static_cast<void>(tracker.report_execution_state(
+                    app_name, nexigen::contracts::AppState::Running));
             } else if (app_name == "oneshot_app") {
                 static_cast<void>(tracker.on_exit(app_name, 0));
             }
@@ -311,12 +327,13 @@ void test_transition_engine() {
         [](std::string_view, std::string_view) {
             return core::Status{std::unexpected(core::ErrorCode::SystemError)};
         });
-    NX_CHECK(client->request_state("motion", "Off") == exec::StateResult::OperationFailed);
+    NX_CHECK(client->request_state("motion", "Off") ==
+             nexigen::contracts::StateResult::OperationFailed);
     client->set_process_handlers(
         [&](std::string_view app_name, std::string_view) -> core::Status {
             if (app_name == "daemon_app") {
-                static_cast<void>(
-                    tracker.report_execution_state(app_name, exec::AppState::Running));
+                static_cast<void>(tracker.report_execution_state(
+                    app_name, nexigen::contracts::AppState::Running));
             } else if (app_name == "oneshot_app") {
                 static_cast<void>(tracker.on_exit(app_name, 0));
             }
@@ -326,7 +343,7 @@ void test_transition_engine() {
             tracker.on_reaped(app_name);
             return {};
         });
-    NX_CHECK(client->request_state("motion", "Off") == exec::StateResult::Success);
+    NX_CHECK(client->request_state("motion", "Off") == nexigen::contracts::StateResult::Success);
 
     // Diagnostics and unknown lookups.
     NX_CHECK(client->group_state("nope").empty());
@@ -341,7 +358,7 @@ void test_transition_engine() {
         exit_file << R"({"exit_code":0})";
     }
     NX_CHECK(client->serve_once().has_value());
-    NX_CHECK(tracker.state("oneshot_app") == exec::AppState::Exited);
+    NX_CHECK(tracker.state("oneshot_app") == nexigen::contracts::AppState::Exited);
 
     // A readiness notification on Nexigen/EM/State/<app> is drained into the
     // tracker by poll_state_channels.
@@ -351,11 +368,12 @@ void test_transition_engine() {
     NX_CHECK(notifier.has_value());
     tracker.on_launch("daemon_app");
     if (notifier.has_value()) {
-        NX_CHECK(
-            notifier->notify_with(com::EventId{static_cast<std::uint64_t>(exec::AppState::Running)})
-                .has_value());
+        NX_CHECK(notifier
+                     ->notify_with(com::EventId{
+                         static_cast<std::uint64_t>(nexigen::contracts::AppState::Running)})
+                     .has_value());
         NX_CHECK(client->serve_once().has_value());
-        NX_CHECK(tracker.state("daemon_app") == exec::AppState::Running);
+        NX_CHECK(tracker.state("daemon_app") == nexigen::contracts::AppState::Running);
     }
 
     // reset_groups/shutdown_machine restore the registry state.
@@ -392,9 +410,12 @@ void test_server_paths() {
 
     const auto emergency_name = com::ServiceName::create("Nexigen/Test/StateClientServerEmergency");
     NX_CHECK(emergency_name.has_value());
-    auto ordinary = com::Client<exec::StateCommand, exec::StateAck>::create(*node, *name);
+    auto ordinary =
+        com::Client<nexigen::contracts::StateCommand, nexigen::contracts::StateAck>::create(*node,
+                                                                                            *name);
     auto emergency =
-        com::Client<exec::StateCommand, exec::StateAck>::create(*node, *emergency_name);
+        com::Client<nexigen::contracts::StateCommand, nexigen::contracts::StateAck>::create(
+            *node, *emergency_name);
     NX_CHECK(ordinary.has_value() && emergency.has_value());
     if (!ordinary.has_value() || !emergency.has_value()) {
         return;
@@ -419,7 +440,7 @@ void test_server_paths() {
             NX_CHECK(response.has_value());
             if (response.has_value() && response->has_value()) {
                 acknowledged = true;
-                NX_CHECK((*response)->result == exec::StateResult::Success);
+                NX_CHECK((*response)->result == nexigen::contracts::StateResult::Success);
             } else {
                 std::this_thread::sleep_for(std::chrono::milliseconds{1});
             }
@@ -455,10 +476,11 @@ void test_server_paths() {
             [](std::string_view, std::string_view) {
                 return core::Status{std::unexpected(core::ErrorCode::SystemError)};
             });
-        NX_CHECK(bare_client->request_state("bare", "Active") == exec::StateResult::InProgress);
+        NX_CHECK(bare_client->request_state("bare", "Active") ==
+                 nexigen::contracts::StateResult::InProgress);
         std::this_thread::sleep_for(std::chrono::milliseconds{80});
         NX_CHECK(bare_client->request_state("bare", "Active") ==
-                 exec::StateResult::OperationFailed);
+                 nexigen::contracts::StateResult::OperationFailed);
     }
 
     std::filesystem::remove_all(root);
@@ -524,7 +546,7 @@ void test_ready_app_skipped() {
         tracker.register_process("slow_app", exec::ProcessType::Daemon, true,
                                  registry.config_of("slow_app", "Active"), 1U);
         tracker.on_launch("slow_app", registry.config_of("slow_app", "Active"), 1U);
-        NX_CHECK(tracker.report_execution_state("slow_app", exec::AppState::Running));
+        NX_CHECK(tracker.report_execution_state("slow_app", nexigen::contracts::AppState::Running));
         const auto name = com::ServiceName::create("Nexigen/Test/StateClientReady");
         NX_CHECK(name.has_value());
         auto client =
@@ -533,7 +555,8 @@ void test_ready_app_skipped() {
         if (client.has_value()) {
             handlers(*client);
             started.clear();
-            NX_CHECK(client->request_state("slow", "Active") == exec::StateResult::Success);
+            NX_CHECK(client->request_state("slow", "Active") ==
+                     nexigen::contracts::StateResult::Success);
             NX_CHECK(started.empty());
         }
     }
@@ -553,7 +576,8 @@ void test_ready_app_skipped() {
         if (client.has_value()) {
             handlers(*client);
             started.clear();
-            NX_CHECK(client->request_state("slow", "Active") == exec::StateResult::Success);
+            NX_CHECK(client->request_state("slow", "Active") ==
+                     nexigen::contracts::StateResult::Success);
             NX_CHECK(started.empty());
         }
     }

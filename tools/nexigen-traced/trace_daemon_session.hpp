@@ -37,9 +37,9 @@
 #include <nexigen/com/waitset.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/core/thread_management.hpp>
-#include <nexigen/exec/app_state.hpp>
-#include <nexigen/exec/application_state.hpp>
-#include <nexigen/sm/recovery_notification.hpp>
+#include <nexigen/contracts/app_state.hpp>
+#include <nexigen/contracts/application_state.hpp>
+#include <nexigen/contracts/recovery_notification.hpp>
 #include <nexigen/tracing/detail/span_ring.hpp>
 #include <nexigen/tracing/detail/trace_dump.hpp>
 #include <nexigen/tracing/span_frame.hpp>
@@ -361,8 +361,8 @@ private:
         if (!recovery_service) {
             return fail(core::ErrorCode::SystemError);
         }
-        auto recovery =
-            com::Subscriber<sm::RecoveryNotification>::create(*node_, *recovery_service, 8U, 8U);
+        auto recovery = com::Subscriber<nexigen::contracts::RecoveryNotification>::create(
+            *node_, *recovery_service, 8U, 8U);
         if (!recovery) {
             return fail(core::ErrorCode::SystemError);
         }
@@ -422,12 +422,13 @@ private:
     ///       steady-state I/O": readiness is reported before the drain loop
     ///       starts.
     [[nodiscard]] core::Status report_ready() noexcept {
-        auto reporter = exec::ApplicationStateReporter::create(*node_, config_.app_name);
+        auto reporter =
+            nexigen::contracts::ApplicationStateReporter::create(*node_, config_.app_name);
         if (!reporter) {
             return fail(core::ErrorCode::SystemError);
         }
         reporter_.emplace(std::move(*reporter));
-        if (!reporter_->report(exec::AppState::Running)) {
+        if (!reporter_->report(nexigen::contracts::AppState::Running)) {
             return fail(core::ErrorCode::SystemError);
         }
         return {};
@@ -615,7 +616,7 @@ private:
     /// Incoming `SpanFrame` traffic.
     std::optional<com::Subscriber<SpanFrame, com::TransportHeader>> span_subscriber_{};
     /// Recovery notifications carrying the PHM function group.
-    std::optional<com::Subscriber<sm::RecoveryNotification>> recovery_subscriber_{};
+    std::optional<com::Subscriber<nexigen::contracts::RecoveryNotification>> recovery_subscriber_{};
     /// Recovery event activations consumed by the trigger path.
     std::optional<com::EventListener> recovery_listener_{};
     /// Interval plus notification waitset.
@@ -625,7 +626,7 @@ private:
     /// Attachment guard for the recovery notification.
     std::optional<com::WaitSetGuard> recovery_guard_{};
     /// Application-state publisher used to report `Running`.
-    std::optional<exec::ApplicationStateReporter> reporter_{};
+    std::optional<nexigen::contracts::ApplicationStateReporter> reporter_{};
     /// Per-attribute affinity/scheduler outcome of `apply_affinity()`.
     core::ThreadApplyReport thread_report_{};
     /// Path of the most recent successful snapshot.

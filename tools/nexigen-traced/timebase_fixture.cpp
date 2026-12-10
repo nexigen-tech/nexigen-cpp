@@ -12,10 +12,9 @@
 #include <pthread.h>
 #include <signal.h>
 
-#include <nexigen/chrono/detail/time_base_segment.hpp>
-#include <nexigen/chrono/detail/time_base_seqlock.hpp>
 #include <nexigen/chrono/domain_coefficient.hpp>
 #include <nexigen/chrono/lock_state.hpp>
+#include <nexigen/chrono/time_base_access.hpp>
 #include <nexigen/chrono/time_base_block.hpp>
 #include <nexigen/chrono/time_base_host_domain.hpp>
 #include <nexigen/chrono/time_base_status.hpp>
@@ -24,7 +23,7 @@
 namespace chrono = nexigen::chrono;
 
 int main() {
-    auto segment = chrono::detail::TimeBaseSegment::create("/nexigen-timebase", 0x7465U);
+    auto segment = chrono::time_base_access::TimeBaseSegment::create("/nexigen-timebase", 0x7465U);
     if (!segment) {
         std::fprintf(stderr, "timebase fixture: cannot create /nexigen-timebase\n");
         return 1;
@@ -64,7 +63,8 @@ int main() {
     block.rows[1].valid_from_native = 0;
     block.rows[1].valid_to_native = mono + 604'800'000'000'000ULL;
 
-    chrono::detail::TimeBaseWriter{*segment->block()}.publish(block, mono + 604'800'000'000'000ULL);
+    chrono::time_base_access::TimeBaseWriter{*segment->block()}.publish(
+        block, mono + 604'800'000'000'000ULL);
 
     sigset_t signals;
     sigemptyset(&signals);

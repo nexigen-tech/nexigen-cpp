@@ -33,7 +33,8 @@ template <std::size_t N> [[nodiscard]] std::string_view view(const char (&buffer
 
 com::Result<RecoveryHandler> RecoveryHandler::create(com::Node& node, const com::ServiceName& name,
                                                      const SuiteManifest& manifest) noexcept {
-    using Server = com::Server<nexigen::phm::RecoveryRequest, nexigen::phm::RecoveryResponse>;
+    using Server =
+        com::Server<nexigen::contracts::RecoveryRequest, nexigen::contracts::RecoveryResponse>;
     auto server = Server::create(node, name);
     if (!server) {
         return std::unexpected(server.error());
@@ -42,7 +43,7 @@ com::Result<RecoveryHandler> RecoveryHandler::create(com::Node& node, const com:
 }
 
 RecoveryHandler::RecoveryHandler(
-    com::Server<nexigen::phm::RecoveryRequest, nexigen::phm::RecoveryResponse> server,
+    com::Server<nexigen::contracts::RecoveryRequest, nexigen::contracts::RecoveryResponse> server,
     const SuiteManifest& manifest) noexcept
     : server_(std::move(server)), manifest_(&manifest) {}
 
@@ -64,39 +65,39 @@ bool RecoveryHandler::enqueue(std::string_view app) noexcept {
     return true;
 }
 
-nexigen::phm::RecoveryResponse
-RecoveryHandler::handle(const nexigen::phm::RecoveryRequest& request) noexcept {
-    nexigen::phm::RecoveryResponse response{};
+nexigen::contracts::RecoveryResponse
+RecoveryHandler::handle(const nexigen::contracts::RecoveryRequest& request) noexcept {
+    nexigen::contracts::RecoveryResponse response{};
     response.request_id = request.request_id;
-    response.outcome = nexigen::phm::RecoveryOutcome::Rejected;
-    response.reason = nexigen::phm::RecoveryReason::None;
+    response.outcome = nexigen::contracts::RecoveryOutcome::Rejected;
+    response.reason = nexigen::contracts::RecoveryReason::None;
 
-    if (request.action != nexigen::phm::RecoveryAction::RestartProcess) {
+    if (request.action != nexigen::contracts::RecoveryAction::RestartProcess) {
         // The watchdog belongs to PHM; the EM never actuates it.
-        response.reason = nexigen::phm::RecoveryReason::InvalidAction;
+        response.reason = nexigen::contracts::RecoveryReason::InvalidAction;
         return response;
     }
     const std::string_view app = view(request.name);
     if (app.empty() || !suite_owns(*manifest_, app)) {
-        response.reason = nexigen::phm::RecoveryReason::UnknownProcess;
+        response.reason = nexigen::contracts::RecoveryReason::UnknownProcess;
         return response;
     }
     if (!restart_) {
-        response.reason = nexigen::phm::RecoveryReason::SystemError;
+        response.reason = nexigen::contracts::RecoveryReason::SystemError;
         return response;
     }
     if (validate_) {
-        const nexigen::phm::RecoveryReason verdict = validate_(app);
-        if (verdict != nexigen::phm::RecoveryReason::None) {
+        const nexigen::contracts::RecoveryReason verdict = validate_(app);
+        if (verdict != nexigen::contracts::RecoveryReason::None) {
             response.reason = verdict;
             return response;
         }
     }
     if (!enqueue(app)) {
-        response.reason = nexigen::phm::RecoveryReason::AlreadyRestarting;
+        response.reason = nexigen::contracts::RecoveryReason::AlreadyRestarting;
         return response;
     }
-    response.outcome = nexigen::phm::RecoveryOutcome::Accepted;
+    response.outcome = nexigen::contracts::RecoveryOutcome::Accepted;
     return response;
 }
 
@@ -124,7 +125,7 @@ com::Status RecoveryHandler::serve_once() noexcept {
     if (!received->has_value()) {
         return {};
     }
-    const nexigen::phm::RecoveryResponse response = handle((*received)->payload());
+    const nexigen::contracts::RecoveryResponse response = handle((*received)->payload());
     return (*received)->send_copy(response);
 }
 

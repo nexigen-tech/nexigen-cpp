@@ -9,7 +9,7 @@
 #include <nlohmann/json.hpp>
 
 #include <nexigen/exec/app_spec.hpp>
-#include <nexigen/exec/app_state.hpp>
+#include <nexigen/contracts/app_state.hpp>
 #include <nexigen/exec/child_process.hpp>
 
 namespace core = nexigen::core;
@@ -49,7 +49,7 @@ void test_construction() {
     exec::ChildProcess child(make_spec());
     NX_CHECK(child.spec.app == "alpha");
     NX_CHECK(child.spec.instance == "1");
-    NX_CHECK(child.state == exec::AppState::Unknown);
+    NX_CHECK(child.state == nexigen::contracts::AppState::Unknown);
     NX_CHECK(child.attempt == 0);
     NX_CHECK(child.restarts_used == 0);
     NX_CHECK(child.child_pid == 0);
@@ -62,15 +62,15 @@ void test_construction() {
 
 void test_is_running() {
     exec::ChildProcess child(make_spec());
-    child.state = exec::AppState::Running;
+    child.state = nexigen::contracts::AppState::Running;
     NX_CHECK(child.is_running());
-    child.state = exec::AppState::Restarting;
+    child.state = nexigen::contracts::AppState::Restarting;
     NX_CHECK(child.is_running());
-    child.state = exec::AppState::Exited;
+    child.state = nexigen::contracts::AppState::Exited;
     NX_CHECK(!child.is_running());
-    child.state = exec::AppState::Stopped;
+    child.state = nexigen::contracts::AppState::Stopped;
     NX_CHECK(!child.is_running());
-    child.state = exec::AppState::Failed;
+    child.state = nexigen::contracts::AppState::Failed;
     NX_CHECK(!child.is_running());
 }
 
@@ -78,7 +78,7 @@ void test_to_string_and_format() {
     exec::ChildProcess child(make_spec());
     child.child_pid = 42;
     child.supervisor_pid = 43;
-    child.state = exec::AppState::Running;
+    child.state = nexigen::contracts::AppState::Running;
     child.attempt = 3;
     child.restarts_used = 2;
 
@@ -98,7 +98,7 @@ void test_json_roundtrip() {
     exec::ChildProcess child(make_spec());
     child.child_pid = 7;
     child.supervisor_pid = 8;
-    child.state = exec::AppState::Restarting;
+    child.state = nexigen::contracts::AppState::Restarting;
     child.attempt = 2;
     child.restarts_used = 1;
 
@@ -119,7 +119,7 @@ void test_json_roundtrip() {
     NX_CHECK(round.spec.instance == "1");
     NX_CHECK(round.child_pid == 7);
     NX_CHECK(round.supervisor_pid == 8);
-    NX_CHECK(round.state == exec::AppState::Restarting);
+    NX_CHECK(round.state == nexigen::contracts::AppState::Restarting);
     NX_CHECK(round.attempt == 2);
     NX_CHECK(round.restarts_used == 1);
 }
@@ -127,23 +127,23 @@ void test_json_roundtrip() {
 void test_json_hostile_input() {
     exec::ChildProcess child(make_spec());
     child.child_pid = 42;
-    child.state = exec::AppState::Failed;
+    child.state = nexigen::contracts::AppState::Failed;
 
     // Non-object input leaves the destination untouched.
     exec::from_json(nlohmann::json::array(), child);
     NX_CHECK(child.spec.app == "alpha");
     NX_CHECK(child.child_pid == 42);
-    NX_CHECK(child.state == exec::AppState::Failed);
+    NX_CHECK(child.state == nexigen::contracts::AppState::Failed);
 
     // Wrong-typed fields leave the destination untouched.
     exec::from_json(nlohmann::json{{"app", 1}, {"pid", "x"}, {"state", 5}}, child);
     NX_CHECK(child.spec.app == "alpha");
     NX_CHECK(child.child_pid == 42);
-    NX_CHECK(child.state == exec::AppState::Failed);
+    NX_CHECK(child.state == nexigen::contracts::AppState::Failed);
 
     // Unknown state name leaves the state untouched.
     exec::from_json(nlohmann::json{{"state", "chatty"}}, child);
-    NX_CHECK(child.state == exec::AppState::Failed);
+    NX_CHECK(child.state == nexigen::contracts::AppState::Failed);
 }
 
 } // namespace

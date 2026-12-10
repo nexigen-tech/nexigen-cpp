@@ -31,7 +31,7 @@
 #include <nexigen/phm/claim_publisher.hpp>
 #include <nexigen/phm/health_channel.hpp>
 #include <nexigen/phm/health_state.hpp>
-#include <nexigen/sm/group_state_payload.hpp>
+#include <nexigen/contracts/group_state_payload.hpp>
 
 namespace nexigen::phm {
 
@@ -222,7 +222,7 @@ public:
     ///         the derived service name is invalid.
     /// @note Spec `phm/supervised-entity`, requirement "Function Group state
     ///       read": the read never blocks and never polls the state machine.
-    [[nodiscard]] com::Result<std::optional<sm::GroupStatePayload>>
+    [[nodiscard]] com::Result<std::optional<nexigen::contracts::GroupStatePayload>>
     current_group_state(std::string_view group) noexcept {
         if (!group_listener_.has_value() || group_name_ != group) {
             const std::string service = "Nexigen/SM/State/" + std::string(group);
@@ -230,7 +230,8 @@ public:
             if (!name) {
                 return std::unexpected(name.error());
             }
-            auto listener = com::FieldListener<sm::GroupStatePayload>::open(*node_, *name);
+            auto listener =
+                com::FieldListener<nexigen::contracts::GroupStatePayload>::open(*node_, *name);
             if (!listener) {
                 // The SM has not published this group yet: no state, no error.
                 return std::nullopt;
@@ -307,7 +308,7 @@ private:
     std::chrono::milliseconds claim_interval_{1000};     ///< Re-claim period.
     std::chrono::steady_clock::time_point next_claim_{}; ///< Earliest next automatic claim.
     /// Cached group listener; empty until the first successful read.
-    std::optional<com::FieldListener<sm::GroupStatePayload>> group_listener_{};
+    std::optional<com::FieldListener<nexigen::contracts::GroupStatePayload>> group_listener_{};
     std::string group_name_{};                 ///< Group name the cached listener belongs to.
     std::uint32_t last_checkpoint_{0};         ///< Last checkpoint accepted by the channel.
     HealthState last_health_{HealthState::Ok}; ///< Last health state accepted.

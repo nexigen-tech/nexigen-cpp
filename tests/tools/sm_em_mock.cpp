@@ -14,18 +14,18 @@
 #include <nexigen/com/node.hpp>
 #include <nexigen/com/server.hpp>
 #include <nexigen/com/service_name.hpp>
-#include <nexigen/exec/root_state_query.hpp>
-#include <nexigen/exec/state_ack.hpp>
-#include <nexigen/exec/state_command.hpp>
-#include <nexigen/exec/state_result.hpp>
+#include <nexigen/contracts/root_state_query.hpp>
+#include <nexigen/contracts/state_ack.hpp>
+#include <nexigen/contracts/state_command.hpp>
+#include <nexigen/contracts/state_result.hpp>
 
 namespace com = nexigen::com;
-namespace exec = nexigen::exec;
 
 namespace {
 
-using Server = com::Server<exec::StateCommand, exec::StateAck>;
-using QueryServer = com::Server<std::monostate, exec::InitialRootStateTransitionResultResponse>;
+using Server = com::Server<nexigen::contracts::StateCommand, nexigen::contracts::StateAck>;
+using QueryServer =
+    com::Server<std::monostate, nexigen::contracts::InitialRootStateTransitionResultResponse>;
 
 struct Args {
     std::string_view scenario{};
@@ -52,24 +52,24 @@ std::optional<Args> parse_args(int argc, char* argv[]) {
     return args;
 }
 
-exec::StateResult configured_command_result(std::string_view scenario, std::string_view target,
-                                            std::uint64_t count) {
+nexigen::contracts::StateResult
+configured_command_result(std::string_view scenario, std::string_view target, std::uint64_t count) {
     if (count == 0U && scenario == "inprogress") {
-        return exec::StateResult::InProgress;
+        return nexigen::contracts::StateResult::InProgress;
     }
     if (count == 0U && scenario == "canceled") {
-        return exec::StateResult::OperationCanceled;
+        return nexigen::contracts::StateResult::OperationCanceled;
     }
     if (count == 0U && scenario == "rejected") {
-        return exec::StateResult::OperationFailed;
+        return nexigen::contracts::StateResult::OperationFailed;
     }
     if (scenario == "verify_fail" && target == "Verify") {
-        return exec::StateResult::OperationFailed;
+        return nexigen::contracts::StateResult::OperationFailed;
     }
     if (scenario == "run_fail" && target == "Run") {
-        return exec::StateResult::OperationFailed;
+        return nexigen::contracts::StateResult::OperationFailed;
     }
-    return exec::StateResult::Success;
+    return nexigen::contracts::StateResult::Success;
 }
 
 bool serve_command(Server& server, std::string_view scenario, std::uint64_t& count) {
@@ -77,29 +77,29 @@ bool serve_command(Server& server, std::string_view scenario, std::uint64_t& cou
     if (!received.has_value() || !received->has_value()) {
         return false;
     }
-    const exec::StateCommand& command = (*received)->payload();
-    const exec::StateResult result =
+    const nexigen::contracts::StateCommand& command = (*received)->payload();
+    const nexigen::contracts::StateResult result =
         configured_command_result(scenario, command.target_state, count);
-    exec::StateAck ack{};
-    ack.accepted = result == exec::StateResult::OperationFailed ? 0U : 1U;
+    nexigen::contracts::StateAck ack{};
+    ack.accepted = result == nexigen::contracts::StateResult::OperationFailed ? 0U : 1U;
     ack.result = result;
     static_cast<void>((*received)->send_copy(ack));
     ++count;
     std::printf("ack %s target=%s request_id=%llu\n",
-                std::string(exec::to_string(ack.result)).c_str(), command.target_state,
-                static_cast<unsigned long long>(command.request_id));
+                std::string(nexigen::contracts::to_string(ack.result)).c_str(),
+                command.target_state, static_cast<unsigned long long>(command.request_id));
     std::fflush(stdout);
     return true;
 }
 
-exec::StateResult root_result(std::string_view root_mode) {
+nexigen::contracts::StateResult root_result(std::string_view root_mode) {
     if (root_mode == "invalid") {
-        return exec::StateResult::InvalidArgument;
+        return nexigen::contracts::StateResult::InvalidArgument;
     }
     if (root_mode == "failed") {
-        return exec::StateResult::OperationFailed;
+        return nexigen::contracts::StateResult::OperationFailed;
     }
-    return exec::StateResult::Success;
+    return nexigen::contracts::StateResult::Success;
 }
 
 bool serve_query(QueryServer& server, std::string_view root_mode, std::uint64_t& count) {
@@ -107,11 +107,11 @@ bool serve_query(QueryServer& server, std::string_view root_mode, std::uint64_t&
     if (!received.has_value() || !received->has_value()) {
         return false;
     }
-    exec::InitialRootStateTransitionResultResponse response{};
+    nexigen::contracts::InitialRootStateTransitionResultResponse response{};
     response.result = root_result(root_mode);
     static_cast<void>((*received)->send_copy(response));
     ++count;
-    std::printf("query %s\n", std::string(exec::to_string(response.result)).c_str());
+    std::printf("query %s\n", std::string(nexigen::contracts::to_string(response.result)).c_str());
     std::fflush(stdout);
     return true;
 }

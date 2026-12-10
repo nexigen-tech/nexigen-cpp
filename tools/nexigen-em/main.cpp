@@ -36,7 +36,7 @@ void print_usage(std::FILE* out) {
   nexigen-em --help
 
 Starts a detached suite supervisor. The supervisor serves SetState commands on
-Nexigen/EM/StateCommand, feeds the readiness tracker from
+Nexigen/EM/nexigen::contracts::StateCommand, feeds the readiness tracker from
 Nexigen/EM/State/<app>, and runs until the suite is stopped.
 )");
 }

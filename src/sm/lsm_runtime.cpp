@@ -36,7 +36,8 @@ void copy_name(char* target, std::size_t size, std::string_view value) noexcept 
 
 class LsmRuntime::Sink final : public LsmActionSink {
 public:
-    Sink(StateManager& manager, com::Client<exec::StateCommand, exec::StateAck>& em_client,
+    Sink(StateManager& manager,
+         com::Client<nexigen::contracts::StateCommand, nexigen::contracts::StateAck>& em_client,
          StatePublication& publication) noexcept
         : manager_(&manager), em_client_(&em_client), publication_(&publication) {}
 
@@ -48,7 +49,7 @@ public:
         }
         const auto deadline = std::chrono::steady_clock::now() +
                               std::chrono::milliseconds(manager_->transition_max_time_ms(index));
-        exec::StateCommand command{};
+        nexigen::contracts::StateCommand command{};
         copy_name(command.function_group, sizeof(command.function_group), group);
         copy_name(command.target_state, sizeof(command.target_state), state);
         copy_name(command.requester_id, sizeof(command.requester_id), requester_id);
@@ -58,11 +59,11 @@ public:
             if (!ack) {
                 return std::unexpected(core::ErrorCode::SystemError);
             }
-            if (ack->result == exec::StateResult::Success) {
+            if (ack->result == nexigen::contracts::StateResult::Success) {
                 manager_->force_state(index, state);
                 return {};
             }
-            if (ack->result != exec::StateResult::InProgress ||
+            if (ack->result != nexigen::contracts::StateResult::InProgress ||
                 std::chrono::steady_clock::now() >= deadline) {
                 return std::unexpected(core::ErrorCode::SystemError);
             }
@@ -81,7 +82,8 @@ public:
 
 private:
     StateManager* manager_{nullptr};
-    com::Client<exec::StateCommand, exec::StateAck>* em_client_{nullptr};
+    com::Client<nexigen::contracts::StateCommand, nexigen::contracts::StateAck>* em_client_{
+        nullptr};
     StatePublication* publication_{nullptr};
     std::uint64_t next_request_id_{1};
 };
@@ -93,10 +95,10 @@ LsmRuntime::LsmRuntime(LsmRuntime&&) noexcept = default;
 LsmRuntime& LsmRuntime::operator=(LsmRuntime&&) noexcept = default;
 LsmRuntime::~LsmRuntime() = default;
 
-core::Result<LsmRuntime>
-LsmRuntime::create(const SmManifest& manifest, StateManager& manager,
-                   com::Client<exec::StateCommand, exec::StateAck>& em_client,
-                   StatePublication& publication) {
+core::Result<LsmRuntime> LsmRuntime::create(
+    const SmManifest& manifest, StateManager& manager,
+    com::Client<nexigen::contracts::StateCommand, nexigen::contracts::StateAck>& em_client,
+    StatePublication& publication) {
     auto sink = std::make_unique<Sink>(manager, em_client, publication);
     LsmRuntime runtime(std::move(sink), manager);
     for (const LightweightStateMachineConfig& config : manifest.state_machines) {
@@ -122,11 +124,12 @@ bool LsmRuntime::handles(std::size_t group_index) const noexcept {
     });
 }
 
-TransitionResult LsmRuntime::request(std::size_t group_index, std::string_view target,
-                                     std::string_view requester_id) noexcept {
+nexigen::contracts::TransitionResult LsmRuntime::request(std::size_t group_index,
+                                                         std::string_view target,
+                                                         std::string_view requester_id) noexcept {
     if (manager_->is_application_group(group_index) && !manager_->application_groups_may_start() &&
         !is_off_like(target)) {
-        return TransitionResult::InvalidGraph;
+        return nexigen::contracts::TransitionResult::InvalidGraph;
     }
     for (Binding& binding : bindings_) {
         if (binding.group_index != group_index) {
@@ -135,11 +138,11 @@ TransitionResult LsmRuntime::request(std::size_t group_index, std::string_view t
         const auto result = binding.machine.request(target, requester_id);
         manager_->force_state(group_index, binding.machine.current_state());
         if (!result) {
-            return TransitionResult::ActionFailed;
+            return nexigen::contracts::TransitionResult::ActionFailed;
         }
         return *result;
     }
-    return TransitionResult::InvalidGraph;
+    return nexigen::contracts::TransitionResult::InvalidGraph;
 }
 
 std::string LsmRuntime::to_string() const {
