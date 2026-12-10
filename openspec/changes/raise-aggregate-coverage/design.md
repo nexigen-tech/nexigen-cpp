@@ -93,6 +93,23 @@ them in-process:
 The move is behavior-preserving; `execution_manager.cpp` and
 `suite_supervisor.cpp` keep their call sites and runtime responsibilities.
 
+### D6 — A module floor is per configuration
+
+The COM build compiles a larger source set than the non-COM build: `app` gains
+the iceoryx2 policies (1 072 → 1 749 lines) and `recorder` gains the COM drain
+paths (2 636 → 2 821 lines). A single floor per module therefore cannot hold for
+both builds. Keep the plain `coverage.module` row as the non-COM floor and add a
+`coverage.module.com` row that only applies when `NEXIGEN_ENABLE_COM=ON`.
+
+- *Alternative*: set one floor per module to the smaller of the two
+  measurements. Rejected: it would lower the strict non-COM ratchet (`app`
+  96.7 → 93.9) to accommodate a configuration the non-COM build never runs.
+- *Alternative*: exclude the COM-only sources. Rejected: the change's non-goal
+  forbids changing the denominator or the exclusion table.
+
+Measurement (2026-12-10): `app` 93.9 % COM vs 96.7 % non-COM; `recorder` 96.0 %
+COM vs 96.1 % non-COM.
+
 ## Risks / Trade-offs
 
 - [The effort is large and multi-session] → task groups are independent and each

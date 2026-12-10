@@ -824,6 +824,26 @@ if(NEXIGEN_ENABLE_COVERAGE)
     if(NEXIGEN_BUILD_VIDEOVIEW)
         list(APPEND _nexigen_coverage_scopes videoview)
     endif()
+    # A module's compiled source set differs between the builds: the COM build
+    # compiles extra policy and transport translation units, so a single floor
+    # cannot hold for both. `coverage.module.com` overrides the module floor
+    # only when the COM build is configured; the plain `coverage.module` row
+    # stays the non-COM floor.
+    set(_nexigen_coverage_com_module_scopes)
+    if(NEXIGEN_ENABLE_COM)
+        foreach(_nexigen_ratchet_line IN LISTS _nexigen_ratchet_lines)
+            if(_nexigen_ratchet_line MATCHES "^coverage\\.module\\.com\t")
+                string(REPLACE "\t" ";" _nexigen_ratchet_cells "${_nexigen_ratchet_line}")
+                list(GET _nexigen_ratchet_cells 1 _nexigen_com_scope)
+                list(GET _nexigen_ratchet_cells 2 _nexigen_com_floor)
+                if(_nexigen_com_scope IN_LIST _nexigen_coverage_scopes)
+                    list(APPEND _nexigen_coverage_com_module_scopes "${_nexigen_com_scope}")
+                    list(APPEND NEXIGEN_COVERAGE_MODULE_GATES
+                        --module-fail-under "${_nexigen_com_scope}=${_nexigen_com_floor}")
+                endif()
+            endif()
+        endforeach()
+    endif()
     foreach(_nexigen_ratchet_line IN LISTS _nexigen_ratchet_lines)
         if(_nexigen_ratchet_line MATCHES "^#" OR _nexigen_ratchet_line STREQUAL "")
             continue()
@@ -836,7 +856,8 @@ if(NEXIGEN_ENABLE_COVERAGE)
            AND _nexigen_scope STREQUAL _nexigen_coverage_total_scope)
             set(NEXIGEN_COVERAGE_FAIL_UNDER "${_nexigen_floor}")
         elseif(_nexigen_gate STREQUAL "coverage.module"
-               AND _nexigen_scope IN_LIST _nexigen_coverage_scopes)
+               AND _nexigen_scope IN_LIST _nexigen_coverage_scopes
+               AND NOT _nexigen_scope IN_LIST _nexigen_coverage_com_module_scopes)
             list(APPEND NEXIGEN_COVERAGE_MODULE_GATES
                 --module-fail-under "${_nexigen_scope}=${_nexigen_floor}")
         elseif(_nexigen_gate STREQUAL "coverage.branch"

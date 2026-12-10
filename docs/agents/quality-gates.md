@@ -240,7 +240,16 @@ this page read it; none of them repeats a number. The format is strict TSV:
 # gate	scope	floor	target	target_date	adr
 coverage.total	-	<floor>	<target>	<target_date>	-
 coverage.module	exec	<floor>	<target>	<target_date>	<adr or ->
+coverage.module.com	app	<floor>	<target>	<target_date>	<adr or ->
 ```
+
+A `coverage.module.com` row is the COM-build floor for that module and applies
+only when `NEXIGEN_ENABLE_COM=ON`; the plain `coverage.module` row stays the
+non-COM floor. The two builds compile different source sets for a few modules —
+the COM build adds the iceoryx2 policies and transport paths — so one number
+cannot be honest for both. The COM row never replaces or lowers the non-COM
+row, and every covered module still needs a plain row, so the gate cannot pass
+a module by omission.
 
 Rules enforced by `cmake/check_ratchet.py` (in the pre-commit hook and CI):
 
@@ -285,6 +294,13 @@ rows gate branch coverage just like `coverage.module` gates lines. A module with
 a declared branch floor but no branch data fails instead of passing silently.
 The report prints the declared exclusions with their file/line counts and their
 reason.
+
+A non-COM floor is set to the measured value: `coverage_report.py` compares the
+displayed tenths with a 0.05 tolerance, which absorbs the one- or two-line drift
+gcov shows between identical runs. Branch counters move by a whole branch
+(0.09–0.5 points), so branch floors keep 0.5–0.7 points of headroom instead.
+The COM build scores a different source set, so it reads `coverage.module.com`
+rows where they exist: those are set the same way from the COM measurement.
 
 ## Viewers tier
 
