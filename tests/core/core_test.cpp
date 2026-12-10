@@ -5,6 +5,7 @@
 // падений — ненулевой код выхода роняет тест в CTest.
 
 #include <array>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <atomic>
@@ -13,6 +14,7 @@
 #include <cstring>
 #include <expected>
 #include <format>
+#include <limits>
 #include <memory>
 #include <new>
 #include <string>
@@ -669,6 +671,42 @@ void test_json_field_scalars() {
     NX_CHECK(!nexigen::core::detail::read_signed(doc, "n", tiny) || tiny == 7);
     NX_CHECK(!nexigen::core::detail::read_signed(doc, "big", tiny));
     NX_CHECK(tiny == 7);
+
+    // Exact destination boundaries: min/max are accepted, the next value is
+    // rejected, including unsigned JSON that reaches the signed path.
+    const nlohmann::json bounds = {
+        {"i64max_unsigned", static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max())},
+        {"i64min", std::numeric_limits<std::int64_t>::min()},
+        {"i64max", std::numeric_limits<std::int64_t>::max()},
+        {"u64max", std::numeric_limits<std::uint64_t>::max()},
+        {"i8max", 127},
+        {"i8over", 128},
+        {"i8min", -128},
+        {"i8under", -129},
+        {"u8max", 255U},
+        {"u8over", 256U},
+    };
+    std::int64_t wide_signed = 0;
+    NX_CHECK(nexigen::core::detail::read_signed(bounds, "i64max_unsigned", wide_signed));
+    NX_CHECK(wide_signed == std::numeric_limits<std::int64_t>::max());
+    NX_CHECK(nexigen::core::detail::read_signed(bounds, "i64min", wide_signed));
+    NX_CHECK(wide_signed == std::numeric_limits<std::int64_t>::min());
+    NX_CHECK(nexigen::core::detail::read_signed(bounds, "i64max", wide_signed));
+    NX_CHECK(wide_signed == std::numeric_limits<std::int64_t>::max());
+    std::int8_t small_signed = 0;
+    NX_CHECK(nexigen::core::detail::read_signed(bounds, "i8max", small_signed));
+    NX_CHECK(small_signed == 127);
+    NX_CHECK(!nexigen::core::detail::read_signed(bounds, "i8over", small_signed));
+    NX_CHECK(nexigen::core::detail::read_signed(bounds, "i8min", small_signed));
+    NX_CHECK(small_signed == -128);
+    NX_CHECK(!nexigen::core::detail::read_signed(bounds, "i8under", small_signed));
+    std::uint64_t wide_unsigned = 0;
+    NX_CHECK(nexigen::core::detail::read_unsigned(bounds, "u64max", wide_unsigned));
+    NX_CHECK(wide_unsigned == std::numeric_limits<std::uint64_t>::max());
+    std::uint8_t small_unsigned = 0;
+    NX_CHECK(nexigen::core::detail::read_unsigned(bounds, "u8max", small_unsigned));
+    NX_CHECK(small_unsigned == 255U);
+    NX_CHECK(!nexigen::core::detail::read_unsigned(bounds, "u8over", small_unsigned));
 }
 
 void test_json_field_structures() {
@@ -723,6 +761,28 @@ void test_json_field_structures() {
     std::uint8_t payload[4] = {9U, 9U, 9U, 9U};
     NX_CHECK(nexigen::core::detail::read_fixed_bytes(doc, "s", payload, sizeof payload));
     NX_CHECK(payload[0] == 'h' && payload[3] == 'l');
+
+    // The bound-copy helpers never write past `capacity`, even when the source
+    // is longer, shorter, or exactly the buffer size.
+    char long_guard[5] = {'x', 'x', 'x', 'x', 'Z'};
+    NX_CHECK(nexigen::core::detail::read_fixed_string(doc, "s", long_guard, 4));
+    NX_CHECK(std::memcmp(long_guard, "hell", 4) == 0);
+    NX_CHECK(long_guard[4] == 'Z');
+    char short_guard[5] = {'x', 'x', 'x', 'x', 'Z'};
+    NX_CHECK(nexigen::core::detail::read_fixed_string(doc, "short", short_guard, 4));
+    NX_CHECK(short_guard[2] == '\0' && short_guard[3] == '\0');
+    NX_CHECK(short_guard[4] == 'Z');
+    std::uint8_t byte_guard[5] = {9U, 9U, 9U, 9U, 0x5AU};
+    NX_CHECK(nexigen::core::detail::read_fixed_bytes(doc, "s", byte_guard, 4));
+    NX_CHECK(byte_guard[0] == 'h' && byte_guard[3] == 'l');
+    NX_CHECK(byte_guard[4] == 0x5AU);
+    std::uint8_t byte_short[5] = {9U, 9U, 9U, 9U, 0x5AU};
+    NX_CHECK(nexigen::core::detail::read_fixed_bytes(doc, "short", byte_short, 4));
+    NX_CHECK(byte_short[0] == 'a' && byte_short[1] == 'b');
+    NX_CHECK(byte_short[2] == 0U && byte_short[3] == 0U);
+    NX_CHECK(byte_short[4] == 0x5AU);
+    NX_CHECK(!nexigen::core::detail::read_fixed_string(doc, "s", nullptr, 4));
+    NX_CHECK(!nexigen::core::detail::read_fixed_bytes(doc, "n", byte_guard, 4));
 }
 
 void test_error_code_vocabulary() {
@@ -1243,6 +1303,207 @@ void test_shard_pool_flush_targets() {
     NX_CHECK(out == 101U);
     NX_CHECK(pool.drained_to(draining_targets));
     std::printf("shard_pool_flush_targets: capture, free slots, late records, draining\n");
+}
+
+// --- ShardPool drain fairness (change honest-mutation-measurement, task 3.2):
+// one flooded shard must yield after its 16-record slice so the other shards
+// are served before it continues. The empty sweep returns the cursor to slot 0.
+using DrainPool = nexigen::core::ShardPool<std::uint64_t, 64, 3>;
+
+constexpr std::chrono::seconds wait_budget() {
+#if defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_THREAD__)
+    return std::chrono::seconds(30);
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer) || __has_feature(thread_sanitizer)
+    return std::chrono::seconds(30);
+#else
+    return std::chrono::seconds(3);
+#endif
+#else
+    return std::chrono::seconds(3);
+#endif
+}
+
+template <class Predicate> bool wait_until(Predicate predicate) {
+    const auto deadline = std::chrono::steady_clock::now() + wait_budget();
+    while (std::chrono::steady_clock::now() < deadline) {
+        if (predicate()) {
+            return true;
+        }
+        std::this_thread::yield();
+    }
+    return predicate();
+}
+
+struct DrainProducer {
+    DrainPool& pool;
+    std::array<std::atomic<std::int32_t>, 3>& slots;
+    std::atomic<int>& ready;
+    std::atomic<bool>& pushes_ok;
+    std::atomic<bool>& release;
+
+    void run(std::size_t index, std::size_t count, std::uint64_t base) const {
+        const std::int32_t slot = pool.claim_slot();
+        slots[index].store(slot, std::memory_order_release);
+        if (slot < 0) {
+            pushes_ok.store(false, std::memory_order_relaxed);
+        } else {
+            for (std::size_t i = 0; i < count; ++i) {
+                if (!pool.ring(static_cast<std::size_t>(slot)).try_push(base + i).has_value()) {
+                    pushes_ok.store(false, std::memory_order_relaxed);
+                }
+            }
+        }
+        ready.fetch_add(1, std::memory_order_release);
+        while (!release.load(std::memory_order_acquire)) {
+            std::this_thread::yield();
+        }
+    }
+};
+
+void check_drain_order(const std::vector<std::uint64_t>& order) {
+    NX_CHECK(order.size() == 22U);
+    if (order.size() != 22U) {
+        return;
+    }
+    bool first_slice = true;
+    for (std::size_t i = 0; i < 16U; ++i) {
+        if (order[i] != 1000U + i) {
+            first_slice = false;
+        }
+    }
+    NX_CHECK(first_slice);
+    NX_CHECK((order[16] == 2000U && order[17] == 3000U) ||
+             (order[16] == 3000U && order[17] == 2000U));
+    NX_CHECK(order[18] == 1016U && order[19] == 1017U && order[20] == 1018U && order[21] == 1019U);
+}
+
+bool collect_drain_order(DrainPool& pool, std::vector<std::uint64_t>& order) {
+    std::array<std::atomic<std::int32_t>, 3> slots{};
+    for (auto& slot : slots) {
+        slot.store(-1, std::memory_order_relaxed);
+    }
+    std::atomic<int> ready{0};
+    std::atomic<bool> pushes_ok{true};
+    std::atomic<bool> release{false};
+    const DrainProducer producer{pool, slots, ready, pushes_ok, release};
+
+    std::jthread flooded([&] { producer.run(0, 20, 1000U); });
+    const bool flooded_ready =
+        wait_until([&] { return slots[0].load(std::memory_order_acquire) >= 0; });
+    if (!flooded_ready) {
+        release.store(true, std::memory_order_release);
+        flooded.join();
+        return false;
+    }
+    std::jthread single_a([&] { producer.run(1, 1, 2000U); });
+    std::jthread single_b([&] { producer.run(2, 1, 3000U); });
+    const bool all_ready = wait_until([&] { return ready.load(std::memory_order_acquire) == 3; });
+    const std::int32_t slot_a = slots[1].load(std::memory_order_acquire);
+    const std::int32_t slot_b = slots[2].load(std::memory_order_acquire);
+    const bool slots_ok = slots[0].load(std::memory_order_acquire) == 0 &&
+                          ((slot_a == 1 && slot_b == 2) || (slot_a == 2 && slot_b == 1));
+
+    bool ok =
+        all_ready && slots_ok && pushes_ok.load(std::memory_order_relaxed) && pool.active() == 3U;
+    if (ok) {
+        // Out-of-range slot diagnostics are safe no-ops.
+        pool.release_slot(DrainPool::max_threads());
+        ok = pool.slot_state(0U) == DrainPool::SlotState::Active &&
+             pool.slot_state(DrainPool::max_threads()) == DrainPool::SlotState::Free;
+    }
+    if (ok) {
+        std::uint64_t value = 0;
+        while (pool.pop(value).has_value()) {
+            order.push_back(value);
+        }
+    }
+    release.store(true, std::memory_order_release);
+    flooded.join();
+    single_a.join();
+    single_b.join();
+    return ok;
+}
+
+void test_shard_pool_drain_fairness() {
+    DrainPool pool{};
+    std::vector<std::uint64_t> order;
+    order.reserve(23);
+    const bool ok = collect_drain_order(pool, order);
+    NX_CHECK(ok);
+    if (ok) {
+        check_drain_order(order);
+    }
+}
+
+void test_shard_pool_empty_sweep() {
+    using Pool = nexigen::core::ShardPool<std::uint64_t, 8, 2>;
+    Pool pool{};
+    std::array<std::atomic<std::int32_t>, 2> slots{};
+    for (auto& slot : slots) {
+        slot.store(-1, std::memory_order_relaxed);
+    }
+    std::atomic<int> ready{0};
+    std::atomic<int> pushed{0};
+    std::atomic<bool> push{false};
+    std::atomic<bool> ok{true};
+
+    auto start = [&](std::size_t index, std::uint64_t value) {
+        return std::jthread([&, index, value] {
+            const std::int32_t slot = pool.claim_slot();
+            slots[index].store(slot, std::memory_order_release);
+            ready.fetch_add(1, std::memory_order_release);
+            while (!push.load(std::memory_order_acquire)) {
+                std::this_thread::yield();
+            }
+            if (slot < 0 ||
+                !pool.ring(static_cast<std::size_t>(slot)).try_push(value).has_value()) {
+                ok.store(false, std::memory_order_relaxed);
+            }
+            pushed.fetch_add(1, std::memory_order_release);
+        });
+    };
+
+    std::jthread first = start(0, 10U);
+    std::jthread second = start(1, 20U);
+    const bool all_ready = wait_until([&] { return ready.load(std::memory_order_acquire) == 2; });
+    NX_CHECK(all_ready);
+    if (!all_ready || slots[0].load(std::memory_order_acquire) < 0 ||
+        slots[1].load(std::memory_order_acquire) < 0 ||
+        slots[0].load(std::memory_order_acquire) == slots[1].load(std::memory_order_acquire)) {
+        push.store(true, std::memory_order_release);
+        first.join();
+        second.join();
+        NX_CHECK(all_ready);
+        NX_CHECK(slots[0].load(std::memory_order_acquire) >= 0);
+        NX_CHECK(slots[1].load(std::memory_order_acquire) >= 0);
+        NX_CHECK(slots[0].load(std::memory_order_acquire) !=
+                 slots[1].load(std::memory_order_acquire));
+        return;
+    }
+    NX_CHECK(pool.active() == 2U);
+
+    std::uint64_t value = 0;
+    NX_CHECK(!pool.pop(value).has_value()); // a full empty sweep returns the cursor to slot 0
+
+    push.store(true, std::memory_order_release);
+    const bool all_pushed = wait_until([&] { return pushed.load(std::memory_order_acquire) == 2; });
+    NX_CHECK(all_pushed);
+    NX_CHECK(ok.load(std::memory_order_relaxed));
+    if (!all_pushed) {
+        first.join();
+        second.join();
+        return;
+    }
+    const std::uint64_t slot_zero_value = slots[0].load(std::memory_order_acquire) == 0 ? 10U : 20U;
+    const std::uint64_t slot_one_value = slot_zero_value == 10U ? 20U : 10U;
+    NX_CHECK(pool.pop(value).has_value());
+    NX_CHECK(value == slot_zero_value);
+    NX_CHECK(pool.pop(value).has_value());
+    NX_CHECK(value == slot_one_value);
+
+    first.join();
+    second.join();
 }
 
 // --- sink_pack suite (dedup-sink-plumbing): the variadic fan-out member
@@ -1919,6 +2180,86 @@ void test_thread_serialization() {
     }
 }
 
+void test_thread_boundaries() {
+    // The 1024-bit set accepts the last representable id and rejects the next.
+    CpuSet high{};
+    NX_CHECK(high.add(1023).has_value());
+    NX_CHECK(high.contains(1023));
+    NX_CHECK(!high.contains(1024));
+    NX_CHECK(high.count() == 1U);
+    NX_CHECK(high.to_string() == "1023");
+    NX_CHECK(!high.add(1023).has_value()); // duplicate
+    NX_CHECK(!high.add(1024).has_value());
+    NX_CHECK(!high.add(-1).has_value());
+
+    // The legacy 64-bit conversion keeps CPU 63 and never spills into CPU 64,
+    // even when bit 0 is also set (the shift-64 boundary).
+    const CpuSet top = CpuSet::from_core_mask((1ULL << 0U) | (1ULL << 63U));
+    NX_CHECK(top.contains(0U));
+    NX_CHECK(top.contains(63U));
+    NX_CHECK(!top.contains(64U));
+    NX_CHECK(top.count() == 2U);
+    NX_CHECK(top.to_string() == "0,63");
+
+    // Canonical JSON keeps the highest id and rejects the next one.
+    const nlohmann::json high_json = high;
+    NX_CHECK(high_json.is_array() && high_json.size() == 1U);
+    NX_CHECK(high_json[0].get<std::uint32_t>() == 1023U);
+    CpuSet high_back{};
+    from_json(high_json, high_back);
+    NX_CHECK(high_back == high);
+    CpuSet unchanged = top;
+    from_json(nlohmann::json{1024}, unchanged);
+    NX_CHECK(unchanged == top);
+
+    // The native conversion covers the last CPU_SETSIZE slot.
+    cpu_set_t native{};
+    nexigen::core::thread_management_detail::fill_native_cpu_set(high, native);
+    NX_CHECK(CPU_ISSET(1023, &native));
+    NX_CHECK(!CPU_ISSET(1022, &native));
+
+    // Priority bounds include 99 and reject 100/-1, including the unsigned
+    // JSON representation that bypasses the signed branch.
+    ThreadSpec spec{};
+    NX_CHECK(spec.set_scheduler(SchedulingPolicy::FIFO, 99).has_value());
+    NX_CHECK(!spec.set_scheduler(SchedulingPolicy::FIFO, 100).has_value());
+    ThreadSpec parsed = spec;
+    from_json(nlohmann::json{{"policy", "fifo"}, {"priority", 100U}}, parsed);
+    NX_CHECK(parsed == spec); // unsigned 100 rejected, destination untouched
+    from_json(nlohmann::json{{"policy", "rr"}, {"priority", 99U}}, parsed);
+    NX_CHECK(parsed.policy() == SchedulingPolicy::RR);
+    NX_CHECK(parsed.priority() == 99);
+
+    // Report masks accept the full 32-bit range and reject the next value.
+    ThreadApplyReport report{};
+    from_json(nlohmann::json{{"requested", 0xffffffffU}}, report);
+    NX_CHECK(report.requested() == 0xffffffffU);
+    ThreadApplyReport untouched{};
+    from_json(nlohmann::json{{"requested", 0x100000000ULL}}, untouched);
+    NX_CHECK(untouched.requested() == 0U);
+
+    // An empty primary spec inherits the fallback; one requested field wins.
+    ThreadSpec fallback{};
+    NX_CHECK(fallback.set_name("fallback").has_value());
+    fallback.set_cpus(CpuSet::from_core_mask(1ULL << 1U));
+    const ThreadSpec empty{};
+    NX_CHECK(effective_thread_spec(empty, fallback) == fallback);
+    ThreadSpec primary{};
+    NX_CHECK(primary.set_name("primary").has_value());
+    NX_CHECK(effective_thread_spec(primary, fallback) == primary);
+
+#if defined(__linux__)
+    // Rolling back a successfully applied scheduler restores the captured
+    // snapshot without recording a rollback failure.
+    nexigen::core::thread_management_detail::ThreadStateSnapshot snapshot{};
+    NX_CHECK(nexigen::core::thread_management_detail::snapshot_current(snapshot));
+    ThreadApplyReport rollback{};
+    nexigen::core::thread_management_detail::rollback_applied_attributes(
+        snapshot, ThreadApplyReport::scheduler_mask, rollback);
+    NX_CHECK(rollback.rollback_failed() == 0U);
+#endif
+}
+
 #if defined(NEXIGEN_ENABLE_FAULT_INJECTION)
 nexigen::core::fault_injection::FaultPoint g_thread_calls[32]{};
 std::size_t g_thread_call_count = 0;
@@ -2400,6 +2741,51 @@ void test_settings_fields() {
     NX_CHECK(wrong_type.diagnostics.size() == 1);
     NX_CHECK(wrong_type.diagnostics[0].message == "expected an integer in range");
 
+    // The inclusive upper bound itself is accepted.
+    Boxed boundary;
+    io::read_fields(nlohmann::json::parse(R"({"counter": 100})", nullptr, false), Src::Local,
+                    box_probe::fields, boundary);
+    NX_CHECK(boundary.counter == 100ULL);
+    NX_CHECK(boundary.diagnostics.empty());
+
+    // File reads: empty and missing paths are Absent, a real file is read
+    // whole, and descriptor 0 is a valid open result rather than an error.
+    std::string text = "sentinel";
+    NX_CHECK(io::read_text_file("", text) == io::FileRead::Absent);
+    NX_CHECK(io::read_text_file("/tmp/opencode/core_settings_io_missing.txt", text) ==
+             io::FileRead::Absent);
+    const std::string file_path =
+        "/tmp/opencode/core_settings_io_" + std::to_string(static_cast<long>(::getpid())) + ".txt";
+    {
+        const int fd = ::open(file_path.c_str(), O_CREAT | O_TRUNC | O_WRONLY, 0600);
+        NX_CHECK(fd >= 0);
+        const std::string payload = "settings";
+        NX_CHECK(::write(fd, payload.data(), payload.size()) ==
+                 static_cast<ssize_t>(payload.size()));
+        static_cast<void>(::close(fd));
+    }
+    NX_CHECK(io::read_text_file(file_path, text) == io::FileRead::Ok);
+    NX_CHECK(text == "settings");
+    const int saved_stdin = ::dup(STDIN_FILENO);
+    NX_CHECK(saved_stdin >= 0);
+    NX_CHECK(::close(STDIN_FILENO) == 0);
+    std::string low_fd_text;
+    const io::FileRead low_fd_read = io::read_text_file(file_path, low_fd_text);
+    const int restored_stdin = ::dup2(saved_stdin, STDIN_FILENO);
+    static_cast<void>(::close(saved_stdin));
+    NX_CHECK(restored_stdin == STDIN_FILENO);
+    NX_CHECK(low_fd_read == io::FileRead::Ok);
+    NX_CHECK(low_fd_text == "settings");
+    {
+        const int fd = ::open(file_path.c_str(), O_TRUNC | O_WRONLY);
+        NX_CHECK(fd >= 0);
+        static_cast<void>(::close(fd));
+    }
+    std::string empty_text = "sentinel";
+    NX_CHECK(io::read_text_file(file_path, empty_text) == io::FileRead::Ok);
+    NX_CHECK(empty_text.empty());
+    static_cast<void>(::unlink(file_path.c_str()));
+
     // Sink that is not an object: the one shared diagnostic, sink fields skipped.
     Boxed bad_sink;
     io::read_sink_fields(nlohmann::json::parse(R"({"sink": 7})", nullptr, false), Src::Local,
@@ -2670,6 +3056,11 @@ void test_app_id() {
     NX_CHECK(full->size() == 16);
     NX_CHECK(full->text().size() == 16);
 
+    // Alphabet boundaries are permitted on both ends of every range.
+    for (const std::string_view edge : {"A", "Z", "a", "z", "0", "9"}) {
+        NX_CHECK(AppId::create(edge).has_value());
+    }
+
     NX_CHECK(!AppId::create("").has_value());
     NX_CHECK(!AppId::create("ABCDEFGHIJKLMNOPQ").has_value());
     NX_CHECK(!AppId::create("CN LOOP").has_value());
@@ -2723,12 +3114,15 @@ int main() {
     run_suite("shard_pool_lifecycle", test_shard_pool_lifecycle);
     run_suite("shard_pool_registry", test_shard_pool_registry_unbounded);
     run_suite("shard_pool_flush_targets", test_shard_pool_flush_targets);
+    run_suite("shard_pool_drain_fairness", test_shard_pool_drain_fairness);
+    run_suite("shard_pool_empty_sweep", test_shard_pool_empty_sweep);
     run_suite("sink_pack", test_sink_pack);
     run_suite("sink_io", test_sink_io);
     run_suite("affinity_core", test_affinity_core);
     run_suite("cpu_set", test_cpu_set);
     run_suite("thread_spec", test_thread_spec);
     run_suite("thread_serialization", test_thread_serialization);
+    run_suite("thread_boundaries", test_thread_boundaries);
     run_suite("thread_apply", test_thread_apply);
     run_suite("thread_apply_failure_modes", test_thread_apply_failure_modes);
     run_suite("thread_report_and_publication", test_thread_report_and_publication);

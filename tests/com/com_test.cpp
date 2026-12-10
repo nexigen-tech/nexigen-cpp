@@ -13,6 +13,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <expected>
 #include <format>
 #include <new>
 #include <optional>
@@ -71,6 +72,7 @@
 #include <nexigen/com/wait_set_guard.hpp>
 #include <nexigen/com/waitset.hpp>
 #include <nexigen/core/null_meter.hpp>
+#include <nexigen/core/concepts/meter_concept.hpp>
 #include <nexigen/core/serialization_mandate.hpp>
 
 namespace com = nexigen::com;
@@ -2235,6 +2237,315 @@ void test_schema_publisher_run_scoped() {
     NX_CHECK(received);
 }
 
+struct ComTestMeter {
+    struct Counter {
+        std::uint64_t value{0};
+        void add(std::uint64_t delta) noexcept { value += delta; }
+        void inc() noexcept { ++value; }
+    };
+
+    Counter published{};
+    Counter publish_failed{};
+    Counter evicted{};
+    Counter received{};
+    Counter lost{};
+
+    template <auto... Policies>
+    [[nodiscard]] nexigen::core::Result<Counter*> create_counter(std::string_view name,
+                                                                 std::string_view = {}) noexcept {
+        if (name == "published") return &published;
+        if (name == "publish_failed") return &publish_failed;
+        if (name == "evicted") return &evicted;
+        if (name == "received") return &received;
+        if (name == "lost") return &lost;
+        return std::unexpected(nexigen::core::ErrorCode::InvalidArgument);
+    }
+};
+
+static_assert(nexigen::core::concepts::MeterLike<ComTestMeter>);
+
+void test_com_mutation_boundaries() {
+    for (const std::string_view edge : {"A", "Z", "a", "z", "0", "9", "_", "-"}) {
+        NX_CHECK(com::is_safe_id(edge));
+    }
+    NX_CHECK(!com::is_safe_id("."));
+    NX_CHECK(!com::is_safe_id(".."));
+    const std::string max_id(com::kSafeIdMaxBytes, 'a');
+    NX_CHECK(com::is_safe_id(max_id));
+    NX_CHECK(!com::is_safe_id(std::string(com::kSafeIdMaxBytes + 1U, 'a')));
+
+    com::TransportHeader header{};
+    std::memcpy(header.app_id, "ABCDEFGHIJKLMNOP", sizeof(header.app_id));
+    NX_CHECK(header.app_id_text().size() == sizeof(header.app_id));
+    com::from_json(nlohmann::json{{"app_id", "short"}}, header);
+    NX_CHECK(header.app_id_text() == "short");
+    for (std::size_t i = 5U; i < sizeof(header.app_id); ++i) {
+        NX_CHECK(header.app_id[i] == '\0');
+    }
+
+    std::array<std::byte, com::kVideoFrameHeaderBytes> frame_bytes{};
+    com::VideoFrameHeader frame_header{};
+    frame_header.frame_bytes = 0U;
+    std::memcpy(frame_bytes.data(), &frame_header, sizeof(frame_header));
+    const auto parsed = com::parse_video_frame(frame_bytes);
+    NX_CHECK(parsed.has_value());
+    if (parsed.has_value()) {
+        NX_CHECK(parsed->bytes.empty());
+    }
+
+    com::VideoStreamConfigDescriptor config{};
+    const std::string max_name(com::kVideoStreamConfigNameBytes, 'b');
+    NX_CHECK(config.set_stream_name(max_name).has_value());
+    NX_CHECK(config.stream_name_view() == max_name);
+    config.extradata_size = static_cast<std::uint16_t>(com::kVideoStreamConfigExtradataBytes);
+    config.stream_name_size = static_cast<std::uint16_t>(com::kVideoStreamConfigNameBytes);
+    const auto descriptor = com::make_video_stream_config_descriptor(config);
+    NX_CHECK(com::parse_video_stream_config_descriptor(descriptor).has_value());
+}
+
+void test_com_mutation_manifest_text() {
+    com::ServiceManifest manifest{};
+    manifest.provided_services = {{"Nexigen/Test/A", 1U, 0U, {}}, {"Nexigen/Test/B", 2U, 1U, {}}};
+    manifest.required_services = {{"Nexigen/Test/C", 2U, false, {}},
+                                  {"Nexigen/Test/D", 4U, true, {}}};
+    const std::string text = manifest.to_string();
+    NX_CHECK(text.find("provided=[, ") == std::string::npos);
+    NX_CHECK(text.find("required=[, ") == std::string::npos);
+    const std::size_t a = text.find("Nexigen/Test/A");
+    const std::size_t b = text.find("Nexigen/Test/B");
+    const std::size_t c = text.find("Nexigen/Test/C");
+    const std::size_t d = text.find("Nexigen/Test/D");
+    NX_CHECK(a != std::string::npos && b != std::string::npos);
+    NX_CHECK(c != std::string::npos && d != std::string::npos);
+    NX_CHECK(a < b);
+    NX_CHECK(c < d);
+}
+
+void test_com_mutation_variable_arithmetic() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) return;
+
+    auto name = com::ServiceName::create("Nexigen/Test/MutationVariableArithmetic");
+    NX_CHECK(name.has_value());
+    if (!name.has_value()) return;
+    com::VariablePayloadOptions options{};
+    options.max_payload_bytes = 16U;
+    options.type_name = "Nexigen/Test/MutationVariableArithmetic.Type";
+    auto publisher = com::VariablePublisher<>::create(*node, *name, options);
+    NX_CHECK(publisher.has_value());
+    if (!publisher.has_value()) return;
+    NX_CHECK(publisher->max_payload_bytes() == 16U);
+    NX_CHECK(publisher->loan(16U).has_value());
+    NX_CHECK(!publisher->loan(17U).has_value());
+    const std::vector<std::byte> exact(16U, std::byte{0x11});
+    NX_CHECK(publisher->send_copy(exact).has_value());
+    const std::vector<std::byte> over(17U, std::byte{0x22});
+    NX_CHECK(!publisher->send_copy(over).has_value());
+
+    auto exact_name = com::ServiceName::create("Nexigen/Test/MutationVariableExact");
+    NX_CHECK(exact_name.has_value());
+    if (!exact_name.has_value()) return;
+    com::VariablePayloadOptions exact_options{};
+    exact_options.max_payload_bytes = sizeof(std::byte);
+    exact_options.type_name = "Nexigen/Test/MutationVariableExact.Type";
+    auto exact_publisher = com::VariablePublisher<>::create(*node, *exact_name, exact_options);
+    NX_CHECK(exact_publisher.has_value());
+    auto exact_subscriber = com::VariableSubscriber<>::create(*node, *exact_name, exact_options);
+    NX_CHECK(exact_subscriber.has_value());
+}
+
+void test_com_mutation_variable_telemetry() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) return;
+    auto name = com::ServiceName::create("Nexigen/Test/MutationVariableTelemetry");
+    NX_CHECK(name.has_value());
+    if (!name.has_value()) return;
+
+    com::VariablePayloadOptions options{};
+    options.max_payload_bytes = 64U;
+    options.type_name = "Nexigen/Test/MutationVariableTelemetry.Type";
+    com::PublishSubscribeOptions service{};
+    service.max_subscribers = 2U;
+    service.max_publishers = 2U;
+    ComTestMeter meter{};
+    auto publisher = com::VariablePublisher<std::byte, ComTestMeter>::create(*node, *name, options,
+                                                                             service, &meter);
+    NX_CHECK(publisher.has_value());
+    auto subscriber = com::VariableSubscriber<std::byte, ComTestMeter>::create(
+        *node, *name, options, service, &meter);
+    NX_CHECK(subscriber.has_value());
+    if (!publisher.has_value() || !subscriber.has_value()) return;
+
+    const std::vector<std::byte> payload(8U, std::byte{0x5A});
+    NX_CHECK(publisher->send_copy(payload).has_value());
+    bool received = false;
+    for (int attempt = 0; attempt < 200 && !received; ++attempt) {
+        const auto got = subscriber->receive();
+        NX_CHECK(got.has_value());
+        if (got.has_value() && got->has_value()) {
+            received = true;
+        } else {
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+    }
+    NX_CHECK(received);
+    NX_CHECK(meter.published.value == 1U);
+    NX_CHECK(meter.received.value == 1U);
+
+    {
+        auto extra = com::VariableSubscriber<std::byte, ComTestMeter>::create(*node, *name, options,
+                                                                              service, &meter);
+        NX_CHECK(extra.has_value());
+        std::this_thread::sleep_for(std::chrono::milliseconds(120));
+        NX_CHECK(publisher->send_copy(payload).has_value());
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(120));
+    for (;;) {
+        const auto got = subscriber->receive();
+        NX_CHECK(got.has_value());
+        if (!got.has_value() || !got->has_value()) break;
+    }
+    const std::uint64_t lost_before = publisher->lost_samples();
+    NX_CHECK(publisher->send_copy(payload).has_value());
+    NX_CHECK(publisher->lost_samples() == lost_before + 1U);
+    NX_CHECK(meter.evicted.value == 1U);
+    NX_CHECK(meter.published.value == 3U);
+}
+
+void test_com_mutation_fixed_telemetry() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) return;
+    auto name = com::ServiceName::create("Nexigen/Test/MutationFixedTelemetry");
+    NX_CHECK(name.has_value());
+    if (!name.has_value()) return;
+
+    com::PublishSubscribeOptions service{};
+    service.max_subscribers = 2U;
+    service.max_publishers = 2U;
+    ComTestMeter meter{};
+    auto publisher =
+        com::Publisher<PodPayload, void, ComTestMeter>::create(*node, *name, service, &meter);
+    NX_CHECK(publisher.has_value());
+    auto subscriber =
+        com::Subscriber<PodPayload, void, ComTestMeter>::create(*node, *name, service, &meter);
+    NX_CHECK(subscriber.has_value());
+    if (!publisher.has_value() || !subscriber.has_value()) return;
+
+    const PodPayload payload{1, 2, 3.0};
+    NX_CHECK(publisher->send_copy(payload).has_value());
+    bool received = false;
+    for (int attempt = 0; attempt < 200 && !received; ++attempt) {
+        const auto got = subscriber->receive();
+        NX_CHECK(got.has_value());
+        if (got.has_value() && got->has_value()) {
+            received = true;
+        } else {
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+    }
+    NX_CHECK(received);
+    NX_CHECK(meter.published.value == 1U);
+    NX_CHECK(meter.received.value == 1U);
+
+    {
+        auto extra =
+            com::Subscriber<PodPayload, void, ComTestMeter>::create(*node, *name, service, &meter);
+        NX_CHECK(extra.has_value());
+        std::this_thread::sleep_for(std::chrono::milliseconds(120));
+        NX_CHECK(publisher->send_copy(payload).has_value());
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(120));
+    for (;;) {
+        const auto got = subscriber->receive();
+        NX_CHECK(got.has_value());
+        if (!got.has_value() || !got->has_value()) break;
+    }
+    const std::uint64_t lost_before = publisher->lost_samples();
+    NX_CHECK(publisher->send_copy(payload).has_value());
+    NX_CHECK(publisher->lost_samples() == lost_before + 1U);
+    NX_CHECK(meter.evicted.value == 1U);
+    NX_CHECK(meter.published.value == 3U);
+}
+
+void test_com_mutation_service_limits() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) return;
+
+    com::PublishSubscribeOptions limits{};
+    limits.max_publishers = 1U;
+    limits.max_subscribers = 1U;
+
+    auto pub_name = com::ServiceName::create("Nexigen/Test/MutationLimitPub");
+    NX_CHECK(pub_name.has_value());
+    if (pub_name.has_value()) {
+        auto first = com::Publisher<PodPayload>::create(*node, *pub_name, limits);
+        NX_CHECK(first.has_value());
+        auto second = com::Publisher<PodPayload>::create(*node, *pub_name, limits);
+        NX_CHECK(!second.has_value());
+    }
+
+    auto sub_name = com::ServiceName::create("Nexigen/Test/MutationLimitSub");
+    NX_CHECK(sub_name.has_value());
+    if (sub_name.has_value()) {
+        auto first = com::Subscriber<PodPayload>::create(*node, *sub_name, limits);
+        NX_CHECK(first.has_value());
+        auto second = com::Subscriber<PodPayload>::create(*node, *sub_name, limits);
+        NX_CHECK(!second.has_value());
+    }
+
+    com::VariablePayloadOptions options{};
+    options.max_payload_bytes = 16U;
+    options.type_name = "Nexigen/Test/MutationLimitVar.Type";
+    auto var_sub_name = com::ServiceName::create("Nexigen/Test/MutationLimitVarSub");
+    NX_CHECK(var_sub_name.has_value());
+    if (var_sub_name.has_value()) {
+        auto first = com::VariableSubscriber<>::create(*node, *var_sub_name, options, limits);
+        NX_CHECK(first.has_value());
+        auto second = com::VariableSubscriber<>::create(*node, *var_sub_name, options, limits);
+        NX_CHECK(!second.has_value());
+    }
+    auto var_pub_name = com::ServiceName::create("Nexigen/Test/MutationLimitVarPub");
+    NX_CHECK(var_pub_name.has_value());
+    if (var_pub_name.has_value()) {
+        auto first = com::VariablePublisher<>::create(*node, *var_pub_name, options, limits);
+        NX_CHECK(first.has_value());
+        auto second = com::VariablePublisher<>::create(*node, *var_pub_name, options, limits);
+        NX_CHECK(!second.has_value());
+    }
+}
+
+void test_com_mutation_event_limits() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) return;
+
+    com::EventOptions options{};
+    options.max_notifiers = 1U;
+    auto notifier_name = com::ServiceName::create("Nexigen/Test/MutationLimitNotifier");
+    NX_CHECK(notifier_name.has_value());
+    if (notifier_name.has_value()) {
+        auto first = com::EventNotifier::create(*node, *notifier_name, options);
+        NX_CHECK(first.has_value());
+        auto second = com::EventNotifier::create(*node, *notifier_name, options);
+        NX_CHECK(!second.has_value());
+    }
+
+    com::EventOptions listener_options{};
+    listener_options.max_listeners = 1U;
+    auto listener_name = com::ServiceName::create("Nexigen/Test/MutationLimitListener");
+    NX_CHECK(listener_name.has_value());
+    if (listener_name.has_value()) {
+        auto first = com::EventListener::create(*node, *listener_name, listener_options);
+        NX_CHECK(first.has_value());
+        auto second = com::EventListener::create(*node, *listener_name, listener_options);
+        NX_CHECK(!second.has_value());
+    }
+}
+
 int main() {
     run_suite("error", test_error);
     run_suite("service_name", test_service_name);
@@ -2272,6 +2583,13 @@ int main() {
     run_suite("e2e_methods", test_e2e_methods);
     run_suite("e2e_config", test_e2e_config);
     run_suite("e2e_overhead", test_e2e_overhead);
+    run_suite("mutation_boundaries", test_com_mutation_boundaries);
+    run_suite("mutation_manifest_text", test_com_mutation_manifest_text);
+    run_suite("mutation_variable_arithmetic", test_com_mutation_variable_arithmetic);
+    run_suite("mutation_variable_telemetry", test_com_mutation_variable_telemetry);
+    run_suite("mutation_fixed_telemetry", test_com_mutation_fixed_telemetry);
+    run_suite("mutation_service_limits", test_com_mutation_service_limits);
+    run_suite("mutation_event_limits", test_com_mutation_event_limits);
     std::printf("TOTAL %d checks, %d failed\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

@@ -190,6 +190,29 @@ private:
 #endif
     std::uint64_t last_ns_{}; ///< Monotonic clamp; last emitted nanosecond value.
     bool calibrated_{};       ///< True once `calibrate()` armed the fast path.
+
+#if defined(NEXIGEN_ENABLE_FAULT_INJECTION)
+public:
+    /// @brief Test-only: inject the fast-path anchors and re-anchor window.
+    ///
+    /// Only compiled in the fault-injection (mutation/coverage) test build. It
+    /// lets a test drive the otherwise unreachable re-anchor path without
+    /// waiting for the 2^42-tick window.
+    void set_test_state(std::uint64_t tsc_anchor, std::uint64_t reanchor_ticks,
+                        std::uint64_t mono_anchor_ns, std::uint64_t scale, std::uint64_t last_ns,
+                        bool calibrated) noexcept {
+        tsc_anchor_ = tsc_anchor;
+        reanchor_ticks_ = reanchor_ticks;
+        mono_anchor_ns_ = mono_anchor_ns;
+        scale_ = scale;
+        last_ns_ = last_ns;
+        calibrated_ = calibrated;
+    }
+    /// @brief Test-only: the current monotonic anchor.
+    [[nodiscard]] std::uint64_t mono_anchor_ns_for_test() const noexcept { return mono_anchor_ns_; }
+    /// @brief Test-only: whether the fast path is armed.
+    [[nodiscard]] bool calibrated_for_test() const noexcept { return calibrated_; }
+#endif
 };
 
 static_assert(sizeof(StampSource) <= 64, "stamp source must own one cache line");

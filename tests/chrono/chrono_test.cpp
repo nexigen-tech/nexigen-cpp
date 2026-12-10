@@ -265,6 +265,59 @@ void test_stamp() {
     StampSource other{};
     NX_CHECK(other.calibrate().has_value());
     NX_CHECK(other.sample() >= a); // both monotonic on the same clock domain
+
+    // The uncalibrated source stays on the direct-clock fallback and remains
+    // non-decreasing there too.
+    StampSource fallback{};
+    NX_CHECK(fallback.to_string().find("calibrated=false") != std::string::npos);
+    Timestamp prev_fallback = fallback.sample();
+    for (int i = 0; i < 100; ++i) {
+        const Timestamp t = fallback.sample();
+        NX_CHECK(!(t < prev_fallback));
+        prev_fallback = t;
+    }
+}
+
+void test_stamp_source_reanchor() {
+#if defined(NEXIGEN_ENABLE_FAULT_INJECTION)
+    // The fast path must not re-anchor before the window expires; the <=
+    // mutant would re-anchor on the first sample.
+    StampSource stable{};
+    stable.set_test_state(0U, std::numeric_limits<std::uint64_t>::max(), 42U, 1ULL << 20U, 42U,
+                          true);
+    static_cast<void>(stable.sample());
+    NX_CHECK(stable.mono_anchor_ns_for_test() == 42U);
+
+    // Crossing the window re-anchors through CLOCK_MONOTONIC_RAW. The anchor
+    // must land inside the bracketed clock read, the fast path must stay armed,
+    // and the returned stamp must not regress below the new anchor.
+    timespec before{};
+    do {
+        NX_CHECK(::clock_gettime(CLOCK_MONOTONIC_RAW, &before) == 0);
+    } while (before.tv_nsec < 1'000'000);
+    StampSource reanchored{};
+    reanchored.set_test_state(0U, 0U, 42U, 1ULL << 20U, 42U, true);
+    const Timestamp stamp = reanchored.sample();
+    timespec after{};
+    NX_CHECK(::clock_gettime(CLOCK_MONOTONIC_RAW, &after) == 0);
+    const std::uint64_t before_ns = static_cast<std::uint64_t>(before.tv_sec) * 1'000'000'000ULL +
+                                    static_cast<std::uint64_t>(before.tv_nsec);
+    const std::uint64_t after_ns = static_cast<std::uint64_t>(after.tv_sec) * 1'000'000'000ULL +
+                                   static_cast<std::uint64_t>(after.tv_nsec);
+    const std::uint64_t anchor = reanchored.mono_anchor_ns_for_test();
+    NX_CHECK(anchor >= before_ns);
+    NX_CHECK(anchor <= after_ns);
+    NX_CHECK(reanchored.calibrated_for_test());
+    NX_CHECK(stamp.nanoseconds() >= anchor);
+
+    // The fallback path also clamps a stale stamp to the last emitted value.
+    StampSource fallback{};
+    fallback.set_test_state(0U, 0U, 42U, 1ULL << 20U, std::numeric_limits<std::uint64_t>::max(),
+                            false);
+    NX_CHECK(fallback.sample().nanoseconds() == std::numeric_limits<std::uint64_t>::max());
+#else
+    std::printf("stamp_source_reanchor: fault injection disabled; skipped\n");
+#endif
 }
 
 // --- utc_offset suite (spec chrono/stamp-source "UTC offset snapshot
@@ -546,6 +599,20 @@ void test_int128_and_maps() {
     NX_CHECK(divide_u128_u64(make_u128(1U, 0U), 1ULL << 32U) == (1ULL << 32U));
     NX_CHECK(mul_shift_i64(1'000'000'000LL, 1ULL << 32U, 32U) == 1'000'000'000LL);
     NX_CHECK(mul_shift_i64(-1'000'000'000LL, 1ULL << 32U, 32U) == -1'000'000'000LL);
+
+    // Normal anchored conversion in both directions, including negative deltas
+    // and the exact saturation boundaries.
+    NX_CHECK(map_forward(150U, 100U, 1000, 1ULL << 32U) == 1050);
+    NX_CHECK(map_forward(100U, 150U, 1000, 1ULL << 32U) == 950);
+    NX_CHECK(map_forward(100U, 150U, std::numeric_limits<std::int64_t>::max(), 1ULL << 32U) ==
+             std::numeric_limits<std::int64_t>::max() - 50);
+    NX_CHECK(map_forward(100U, 150U, std::numeric_limits<std::int64_t>::min() + 10, 1ULL << 32U) ==
+             std::numeric_limits<std::int64_t>::min());
+    NX_CHECK(map_reverse(1050, 1000, 100U, 1ULL << 32U) == 150U);
+    NX_CHECK(map_reverse(950, 1000, 100U, 1ULL << 32U) == 50U);
+    NX_CHECK(map_reverse(950, 1000, 10U, 1ULL << 32U) == 0U);
+    NX_CHECK(map_reverse(1050, 1000, std::numeric_limits<std::uint64_t>::max() - 10U,
+                         1ULL << 32U) == std::numeric_limits<std::uint64_t>::max());
 
     // 100 MHz device counter: 10 ns per tick, Q32.
     constexpr std::uint64_t scale_fwd = 10ULL << 32U;
@@ -2017,9 +2084,100 @@ void test_time_sync() {
 #endif
 }
 
+void test_time_sync_monitor_classification() {
+    using nexigen::chrono::TimeSyncMonitor;
+    using nexigen::chrono::TimeSyncPolicy;
+    using nexigen::chrono::TimeSyncStatus;
+
+    TimeSyncPolicy policy{};
+    policy.max_step_ns = 1'000'000; // 1 ms
+    policy.min_window_ns = 1;       // evaluate the rate for any positive window
+    policy.max_rate_ppm = 2'000'000'000;
+
+    // The first sample only establishes the baseline; the second exposes the
+    // offset, step, and rate through the public result.
+    TimeSyncMonitor monitor{policy};
+    const auto first = monitor.sample(5'000'000'000LL, 1'000'000'000ULL);
+    NX_CHECK(first.has_value());
+    NX_CHECK(first->offset_ns == 4'000'000'000LL);
+    NX_CHECK(first->step_ns == 0 && first->rate_ppm == 0);
+    NX_CHECK(first->status == TimeSyncStatus::Ok);
+
+    const auto second = monitor.sample(5'000'002'000LL, 1'000'001'000ULL);
+    NX_CHECK(second.has_value());
+    NX_CHECK(second->offset_ns == 4'000'001'000LL);
+    NX_CHECK(second->step_ns == 1'000);
+    // 1000 ns over 1000 ns is 1e6 ppm.
+    NX_CHECK(second->rate_ppm == 1'000'000LL);
+    NX_CHECK(second->status == TimeSyncStatus::Ok);
+
+    // A step exactly at the tolerance still passes; one nanosecond more is a
+    // step, which wins over the rate check.
+    TimeSyncPolicy edge{};
+    edge.max_step_ns = 1'000;
+    edge.min_window_ns = 1;
+    edge.max_rate_ppm = 1'000'000;
+    NX_CHECK(TimeSyncMonitor::classify(0, 1'000, 1'000'000'000LL, edge) == TimeSyncStatus::Ok);
+    NX_CHECK(TimeSyncMonitor::classify(0, -1'000, 1'000'000'000LL, edge) == TimeSyncStatus::Ok);
+    NX_CHECK(TimeSyncMonitor::classify(0, 1'001, 1'000'000'000LL, edge) == TimeSyncStatus::Stepped);
+    NX_CHECK(TimeSyncMonitor::classify(0, -1'001, 1'000'000'000LL, edge) ==
+             TimeSyncStatus::GoingBackwards);
+
+    // Rate boundaries are inclusive; one ppm beyond is rejected.
+    edge.max_step_ns = 1'000'000;
+    edge.max_rate_ppm = 1'000;
+    NX_CHECK(TimeSyncMonitor::classify(0, 1'000, 1'000'000, edge) == TimeSyncStatus::Ok);
+    NX_CHECK(TimeSyncMonitor::classify(0, -1'000, 1'000'000, edge) == TimeSyncStatus::Ok);
+    NX_CHECK(TimeSyncMonitor::classify(0, 1'001, 1'000'000, edge) == TimeSyncStatus::RateExceeded);
+    NX_CHECK(TimeSyncMonitor::classify(0, -1'001, 1'000'000, edge) == TimeSyncStatus::RateExceeded);
+
+    // A zero window suppresses the rate entirely.
+    NX_CHECK(TimeSyncMonitor::classify(0, 500, 0, edge) == TimeSyncStatus::Ok);
+
+    // A step exactly at the tolerance is still evaluated for the sample rate.
+    TimeSyncPolicy sample_edge{};
+    sample_edge.max_step_ns = 1'000;
+    sample_edge.min_window_ns = 1;
+    sample_edge.max_rate_ppm = 1'000'000;
+    TimeSyncMonitor sample_monitor{sample_edge};
+    NX_CHECK(sample_monitor.sample(10'000'000'000LL, 1'000'000'000ULL).has_value());
+    const auto at_edge = sample_monitor.sample(11'000'001'000LL, 2'000'000'000ULL);
+    NX_CHECK(at_edge.has_value());
+    NX_CHECK(at_edge->step_ns == 1'000);
+    NX_CHECK(at_edge->rate_ppm == 1); // 1000 ns over 1e9 ns
+    NX_CHECK(at_edge->status == TimeSyncStatus::Ok);
+
+    // A repeated monotonic value is ordered (not backwards) and accepted.
+    TimeSyncMonitor repeat{policy};
+    NX_CHECK(repeat.sample(1'000'000LL, 5'000'000ULL).has_value());
+    const auto same_mono = repeat.sample(1'000'100LL, 5'000'000ULL);
+    NX_CHECK(same_mono.has_value());
+    NX_CHECK(same_mono->step_ns == 100);
+
+    // The largest representable monotonic value is accepted; only the next
+    // value is rejected.
+    TimeSyncMonitor max_mono{policy};
+    NX_CHECK(
+        max_mono.sample(0, static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max()))
+            .has_value());
+
+    // The clock-backed path reports REALTIME - MONOTONIC_RAW. That offset is
+    // positive here but strictly smaller than the wall clock itself, so an
+    // accidental addition (realtime + monotonic) is visible.
+    TimeSyncMonitor wall{policy};
+    const auto wall_sample = wall.sample();
+    const auto after_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
+                              std::chrono::system_clock::now().time_since_epoch())
+                              .count();
+    NX_CHECK(wall_sample.has_value());
+    NX_CHECK(wall_sample->offset_ns > 0);
+    NX_CHECK(wall_sample->offset_ns < after_ns);
+}
+
 int main() {
     run_suite("timestamp", test_timestamp);
     run_suite("stamp", test_stamp);
+    run_suite("stamp_source_reanchor", test_stamp_source_reanchor);
     run_suite("utc_offset", test_utc_offset);
     run_suite("time_format", test_time_format);
     run_suite("diag_strings", test_diag_strings);
@@ -2039,6 +2197,7 @@ int main() {
     run_suite("settings_sink", test_settings_sink);
     run_suite("settings_edges", test_settings_edges);
     run_suite("time_sync", test_time_sync);
+    run_suite("time_sync_monitor_classification", test_time_sync_monitor_classification);
 
     const int failures = g_failures;
     std::printf("total: %d checks, %d failed\n", g_checks, failures);

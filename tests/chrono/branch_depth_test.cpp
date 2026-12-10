@@ -621,6 +621,7 @@ void test_phc_backend() {
             NX_CHECK(second->backend(1U, 2U, "phc").name() == "phc");
         }
 
+#if defined(NEXIGEN_ENABLE_FAULT_INJECTION)
         static auto hook = [](core::fault_injection::FaultPoint point) noexcept {
             return point == core::fault_injection::FaultPoint::Chrono_phc_cross_timestamp;
         };
@@ -630,6 +631,7 @@ void test_phc_backend() {
         NX_CHECK(synthesized.latched);
         NX_CHECK(!synthesized.ptm_capable);
         core::fault_injection::set_fault_hook(nullptr);
+#endif
     }
 }
 
@@ -866,7 +868,7 @@ void test_time_base_segment() {
     const std::string small = "/nexigen-branch-small-" + std::to_string(::getpid());
     const int small_fd = ::shm_open(small.c_str(), O_CREAT | O_RDWR, 0644);
     if (small_fd >= 0) {
-        static_cast<void>(::ftruncate(small_fd, 8));
+        NX_CHECK(::ftruncate(small_fd, 8) == 0);
         NX_CHECK(!TimeBaseSegment::attach(small).has_value());
         ::close(small_fd);
         ::shm_unlink(small.c_str());
@@ -874,7 +876,7 @@ void test_time_base_segment() {
     const std::string zeroed = "/nexigen-branch-zero-" + std::to_string(::getpid());
     const int zero_fd = ::shm_open(zeroed.c_str(), O_CREAT | O_RDWR, 0644);
     if (zero_fd >= 0) {
-        static_cast<void>(::ftruncate(zero_fd, static_cast<off_t>(sizeof(chrono::TimeBaseBlock))));
+        NX_CHECK(::ftruncate(zero_fd, static_cast<off_t>(sizeof(chrono::TimeBaseBlock))) == 0);
         NX_CHECK(!TimeBaseSegment::attach(zeroed).has_value());
         ::close(zero_fd);
         ::shm_unlink(zeroed.c_str());
