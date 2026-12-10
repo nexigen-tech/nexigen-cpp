@@ -497,7 +497,7 @@ jobs:
     runs-on: ubuntu-24.04
     container:
       image: gcc:15
-    timeout-minutes: 120
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
 
@@ -523,6 +523,7 @@ jobs:
             -DCMAKE_C_FLAGS="-fpass-plugin=/usr/lib/mull-ir-frontend-18 -grecord-command-line" \
             -DCMAKE_CXX_FLAGS="-fpass-plugin=/usr/lib/mull-ir-frontend-18 -grecord-command-line" \
             -DNEXIGEN_ENABLE_COM=ON \
+            -DNEXIGEN_ENABLE_FAULT_INJECTION=ON \
             -DNEXIGEN_BUILD_TESTS=ON \
             -DNEXIGEN_BUILD_TOOLS=OFF \
             -DNEXIGEN_BUILD_EXAMPLES=OFF
@@ -533,6 +534,10 @@ jobs:
             --target nexigen_core_tests nexigen_chrono_tests nexigen_com_tests
 
       - name: Run Mull
+        env:
+          # The result cache can reuse stale entries across test-binary changes;
+          # a fresh run is the honest measurement (see quality-gates.md).
+          MUTATION_NO_CACHE: "1"
         run: scripts/run-mutation.sh build/mutation
 
       - name: Enforce the mutation ratchet

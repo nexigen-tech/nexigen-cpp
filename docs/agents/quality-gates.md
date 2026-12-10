@@ -132,10 +132,70 @@ python3 cmake/check_mutation.py --root .
 Configures a Clang build with Mull's compiler plugin
 (`-fpass-plugin=/usr/lib/mull-ir-frontend-18 -grecord-command-line`), builds
 `nexigen_core_tests`, `nexigen_chrono_tests` and `nexigen_com_tests`, and runs
-`mull-runner` on each. The script writes `quality/mutation.tsv`
-(`module`, `mutants`, `killed`, `score`, `last_run`); the gate compares the score
-with the `mutation.score` rows in `quality/ratchet.tsv` and fails a report older
-than seven days.
+`mull-runner` on each. The script writes `quality/mutation.tsv` and the top
+survivors to `quality/mutation-survivors.tsv`; the gate compares the score with
+the `mutation.score` rows in `quality/ratchet.tsv` and fails a report older than
+seven days.
+
+The score is honest about what it measures (change
+`honest-mutation-measurement`, D1-D4):
+
+- **Product-only denominator.** Mutants in `tests/` are the instrument, not the
+  subject, and are excluded from both the count and the score.
+- **Single ownership.** A mutant belongs to the module whose
+  `include/nexigen/<module>/` or `src/<module>/` directory contains it.
+  Everything else is *borrowed*: counted in the `borrowed` column for
+  visibility, never in `mutants` or `score`. A shared `core` header therefore
+  cannot be scored three times.
+- **Repeated, serialized runs.** Each module runs twice
+  (`MUTATION_RUNS=2`) with one Mull worker (`MUTATION_WORKERS=1`). A mutant is
+  killed only when every run kills it, a timeout only when every run times out,
+  and any mixed result survives.
+- **Strict, not effective.** `score` is `killed / mutants`; a timeout is
+  **not** a kill. The `effective` score `(killed + timeout) / mutants` is a
+  diagnostic only and never the floor. To stop a module gaming strict by
+  hanging everywhere, a module whose timeouts exceed **15%** of its mutants
+  fails the gate even when strict passes.
+
+`quality/mutation.tsv` has eight columns:
+
+```text
+# module	mutants	killed	survived	timeout	score	borrowed	last_run
+core	334	222	71	41	66.5	0	2026-12-08T18:55:33Z
+```
+
+`mutants` is `killed + survived + timeout`; `score` is the strict score.
+`check_mutation.py` rejects an arithmetically inconsistent row, a strict score
+below the floor, a timeout share above 15%, and a report older than seven days.
+
+Recompute the reported rows from reports already on disk without rerunning
+Mull (the report mtime becomes `last_run`):
+
+```sh
+scripts/run-mutation.sh --rescore build/mutation
+```
+
+The accounting is self-tested before it sees a real run:
+
+```sh
+python3 cmake/mutation_score.py --self-test
+python3 cmake/check_mutation.py --self-test
+```
+
+Mull's cache key can reuse stale results across test-suite changes, and running
+several mutant binaries at once makes the timing-sensitive suites flap. The
+nightly invocation therefore disables the cache and serializes execution:
+
+```sh
+MUTATION_RUNS=2 MUTATION_WORKERS=1 MUTATION_NO_CACHE=1 \
+    scripts/run-mutation.sh build/mutation
+```
+
+Serialized measurement is the honest baseline. The parallel `com` run used to
+report 100.0% because the test process failed under contention for every
+mutant; the serialized pre-test baseline was 50.0%, and the targeted com tests
+in this change raise it to 74.1%. A module that falls below its floor still
+needs either targeted tests or a documented floor re-baseline.
 
 Prerequisites: `mull-18` (Cloudsmith repository, LLVM 18 plugin), `clang`,
 `cargo` (the `com` target links iceoryx2). The CI `mutation-nightly` job installs
