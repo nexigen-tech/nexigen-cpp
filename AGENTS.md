@@ -56,6 +56,25 @@ Before a change is considered done:
 - Update `GLOSSARY.md`/`GLOSSARY_RUS.md` and the `docs/architecture.md` diagram
   when the change adds a scenario, term, or telemetry path.
 
+## Architecture
+
+Before adding a header to a module, adding an `#include` that crosses a module
+boundary, or creating a module, read `docs/agents/architecture-rules.md`.
+
+- Dependencies point to strictly lower-ranked modules only; same-rank includes
+  are forbidden. Put a type in the lowest module every user can depend on, and
+  put payloads shared by two or more modules in `contracts`, never in the
+  implementing module.
+- Never include another module's `detail/`. If a second module needs it, promote
+  it to a public header.
+- An exception is a dated baseline row with a reason, not a silent include;
+  rows only shrink. Do not add a sibling include to finish a feature: extract
+  the shared type first.
+- Check your change with `python3 cmake/check_layering.py` (also part of
+  `scripts/run-quality-gates.sh`). Rank, foreign-`detail/` and shim rules are
+  mechanical; the rules marked `[review]` in the page are placement judgments the
+  gate cannot decide. The decision record is `docs/adr/0015-module-layering.md`.
+
 ## Agent skills
 
 ### Issue tracker

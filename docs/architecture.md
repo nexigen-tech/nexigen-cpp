@@ -189,7 +189,9 @@ flowchart TB
 ```
 
 Правила направления включений — их механически проверяет
-`cmake/check_layering.py` (capability `quality/module-layering`):
+`cmake/check_layering.py` (capability `quality/module-layering`); правила
+размещения типов и модулей для авторов изменений собраны в
+[docs/agents/architecture-rules.md](agents/architecture-rules.md):
 
 - `cmake/layering.tsv` — единственный источник ранга: файл модуля M может
   включать только M и модули строго меньшего ранга; ребро на модуль того же

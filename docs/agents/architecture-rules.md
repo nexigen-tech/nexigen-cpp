@@ -1,0 +1,183 @@
+# Architecture rules
+
+Rules for placing code, adding dependencies and creating modules, so that a new
+decision does not recreate the cycle the include graph had before ADR 0015
+(`app`, `exec`, `hub`, `metrics`, `phm`, `sm`, `tracing`). Read this page before
+adding a header to a module, adding an `#include` that crosses a module boundary,
+or creating a module.
+
+Authority: `docs/adr/0015-module-layering.md` (decision),
+`cmake/layering.tsv` (ranks), `cmake/check_layering.py` (gate),
+`openspec/specs/quality/module-layering/spec.md` and
+`openspec/specs/contracts/shared-contracts/spec.md` (contracts).
+
+Status markers: **[now]** = enforced mechanically by the repository today (a gate
+or a build that fails), **[review]** = a convention that holds by practice and
+code review, with no mechanical check. A rule that becomes mechanical changes its
+marker and gets a line in the Refinement log.
+
+---
+
+## 1. Dependency direction
+
+| # | Rule | Status |
+|---|---|---|
+| 1.1 | A module includes only strictly **lower-ranked** modules and itself. Same-rank includes are forbidden. | [now] |
+| 1.2 | The rank table is data (`cmake/layering.tsv`). Changing a rank or adding a module row is a reviewed edit with a line in an ADR. | [now] |
+| 1.3 | The include graph, not the CMake link graph, is the truth. All modules share one `include/` root, so a missing `target_link_libraries` hides a dependency instead of removing it. | [review] |
+| 1.4 | Guarded includes (`#if NEXIGEN_ENABLE_COM`) count as dependencies. A back-edge does not disappear in the default build. | [now] |
+| 1.5 | The documented layers in `docs/architecture.md` and the rank table must say the same thing. A rule that is not checked mechanically is marked as a review rule in that document. | [review] |
+
+Current ranks (the authority is `cmake/layering.tsv`):
+
+```
+0 core
+1 chrono, com
+2 contracts, diagnostics, logging, metrics, tracing
+3 recorder, phm, sm
+4 app, synchro
+5 exec, hw
+6 hub, canopen
+```
+
+If you need an edge the table forbids, the answer is **not** an exception. Pick
+one of:
+
+1. the type you need belongs in a lower module (move it, section 2);
+2. a shared vocabulary is missing (extract it, section 2.2);
+3. the dependency is inverted: the lower module takes an interface or callback and
+   the higher module supplies it.
+
+## 2. Where does a type go
+
+| # | Rule | Status |
+|---|---|---|
+| 2.1 | A type lives in the **lowest module that every user can depend on**. Never in the module that happens to implement it first. | [review] |
+| 2.2 | A payload or enum sent between two or more modules lives in `contracts` (header-only, depends on `core` and `com` payload concepts only). The implementing module keeps behavior (clients, managers, trackers), not vocabulary. | [review] |
+| 2.3 | Vocabulary (enums, payload structs, error codes) and behavior are separate headers. Behavior includes vocabulary, never the reverse. | [review] |
+| 2.4 | One top-level type per header, named after the type. | [review] (`openspec/config.yaml`) |
+| 2.5 | Daemon logic (a session, a run loop, signal handling) lives in `tools/<daemon>/`, not in a library module. `tools/` main files stay thin. | [review] |
+| 2.6 | A module must not know that a *specific* sibling daemon exists. | [review] |
+
+`contracts` today owns the state and recovery vocabulary: `AppState`, `StateResult`,
+`StateAck`, `StateCommand`, `ApplicationState`, `RootStateQuery`, `RootFunctionGroup`,
+`Recovery{Reason,Action,Outcome,Request,Response,Ack,Notification}`,
+`GroupStatePayload`, `TriggerRequest/Response`, `TransitionResult`. Behavior
+(`StateClient`, `SupervisedEntity`, `RecoveryAckTracker`, `StateManager`,
+`suite_state`) stays with its module. Only `application_state.hpp` needs `com`.
+
+Decision test before putting a type in module M: list who will use it in six
+months. If the list contains a module of equal or lower rank than M, the type is
+in the wrong place.
+
+## 3. `detail/` and shared utilities
+
+| # | Rule | Status |
+|---|---|---|
+| 3.1 | `<module>/detail/` is private to `<module>`. Another module does not include it. | [now] |
+| 3.2 | A daemon in `tools/` may include `detail/` of the one module it wraps, nothing else. | [now] |
+| 3.3 | If a second module needs something from `detail/`, it is not detail. Promote it to a public header (named, documented, tested) and leave `detail/` for what is actually private. | [review] |
+| 3.4 | Shared utilities go in a **named** namespace (`core::settings_io`, `core::sink_io`), never in a second bare `detail::` that can collide in a test translation unit. | [review] (lesson of `fixed_writer`, `affinity`) |
+| 3.5 | `core/detail` is baselined and may not grow. New shared utilities start public. | [now] |
+
+## 4. Optional dependencies and gating
+
+| # | Rule | Status |
+|---|---|---|
+| 4.1 | An optional dependency (iceoryx2, GUI, FFmpeg, MCAP) enters through a **separate INTERFACE/adapter target** (`nexigen_logging_com`, `nexigen_tracing_com`), never through the base module. | [review] |
+| 4.2 | The base module compiles and links with the gate OFF. Every new gate is covered by a build that has it OFF. | [now] |
+| 4.3 | A module that exists only with a gate is gated as a whole (`phm`, `sm`, `synchro` with `NEXIGEN_ENABLE_COM`). Do not split one module into a gated half and an ungated half. | [now] |
+| 4.4 | `recorder` does not link COM, media, MCAP or FFmpeg; `nexigen-export` is a separate target above it. | [now] |
+
+## 5. Hot path and cold path
+
+| # | Rule | Status |
+|---|---|---|
+| 5.1 | Hot-path code is header-inline and allocation-free; cold code (formatting, JSON, I/O, settings) is compiled once under `src/<module>/` so consumer TUs stay lean. | [review] |
+| 5.2 | A module that owns a hot path stays telemetry-free and returns structured results; the runtime/service layer owns logger and meter (see AGENTS.md, Observability). | [review] |
+| 5.3 | Do not add a dependency from a lower module to a higher one for logging or metrics. Take a sink or meter by reference at construction. | [review] |
+
+## 6. Duplication and isolation
+
+| # | Rule | Status |
+|---|---|---|
+| 6.1 | Two copies are a smell; **three copies are a task**. Extract into `core` under a named namespace (precedent: `FixedWriter`, `settings_io`, `sink_pack::Fanout`, `core::affinity`). | [review] |
+| 6.2 | A comment that says "copied on purpose to keep modules isolated" must state which dependency it avoids. If the dependency is on a *shared lower module* that every module already links, the isolation argument is void. | [review] |
+| 6.3 | Do not extract before the third copy if the contracts differ (the runner-flavor affinity stayed separate because its contract is different). | [review] |
+
+## 7. Size and shape
+
+| # | Rule | Status |
+|---|---|---|
+| 7.1 | Cyclomatic complexity ≤ 15 per function (target 12). | [now] (`check_complexity.py`) |
+| 7.2 | A header over ~1 000 lines or a module directory over ~60 public headers needs a stated reason in its owning spec or an issue under `.scratch/` to split it. Current offenders: `app/application.hpp`, `core/thread_management.hpp`, `exec/` (53 headers). | [review] |
+| 7.3 | Build-budget fan-in ≤ 150. A header that many modules include is foundational and listed in `quality/foundational-headers.txt`. | [now] |
+| 7.4 | A change that makes a module's public surface larger is justified in the proposal's Impact section. | [review] |
+
+## 8. Compatibility when things move
+
+| # | Rule | Status |
+|---|---|---|
+| 8.1 | A moved public header leaves a **forwarding shim** with the marker `// nexigen-shim: forwards to <new header>` and `using` aliases only. | [now] |
+| 8.2 | Repository code (including tests and examples) uses the new path. Only the shim compatibility test and the packaging consumer include a shim. | [now] |
+| 8.3 | A move never changes size, alignment, offsets, `to_string`, formatter or JSON form of a payload. A golden test captures them before the move. | [review] |
+| 8.4 | A breaking rename or removal is marked **BREAKING** in the proposal and has a deprecation window recorded in an ADR. | [review] |
+| 8.5 | A payload's namespace is part of its transport identity: iceoryx2 derives a plain payload's service identity from the mangled C++ type name unless it defines `IOX2_TYPE_NAME` (ADR 0015). Moving or renaming a payload changes it, which is safe only for processes built from one tree. Define `IOX2_TYPE_NAME` before moving a payload that needs cross-release wire compatibility. | [review] |
+| 8.6 | Moving code can change a module's scored line set. Lowering a `quality/ratchet.tsv` floor is allowed only with an ADR naming the gate (`check_ratchet.py`); measure after the move and do not lower floors pre-emptively. | [now] |
+
+## 9. Adding a new module
+
+Do all of this in the same change, in order (`scripts/run-quality-gates.sh` fails the
+change at step 1 if the module is missing from the table):
+
+1. A row in `cmake/layering.tsv` with a rank and a one-line reason. If no rank fits,
+   the module is probably two modules.
+2. `include/nexigen/<module>/`, `src/<module>/`, `tests/<module>/`, `examples/<module>/`.
+3. A CMake target with an explicit `target_link_libraries` that matches the
+   includes; gate it if it needs an optional dependency (section 4).
+4. Capability specs under `openspec/specs/<module>/`, each requirement with
+   WHEN/THEN scenarios.
+5. The observability decision (AGENTS.md, Observability): runtime boundary, event
+   and metric owners, `OBS-*` scenarios or an explicit "none".
+6. A coverage floor in `quality/ratchet.tsv` from the first commit and a CTest entry.
+7. `GLOSSARY.md` / `GLOSSARY_RUS.md` terms and the `docs/architecture.md` diagram.
+8. An ADR if the module introduces a rank, an exception to a rule here, or a new
+   cross-module contract.
+
+## 10. Exceptions and baselines
+
+Run the gate yourself: `python3 cmake/check_layering.py` (also in
+`scripts/run-quality-gates.sh`, CI and CTest as `nexigen_layering_gate`). Output
+is `file:line: from -> to (include)`.
+
+
+- An exception to a **[now]** rule (or a justified deviation from a **[review]** rule) is a baseline row with a deadline and a
+  reason, never a silent include. Rows only shrink.
+- The ADR must name the rule it breaks and the removal condition. Prefer a
+  dated baseline row over a rule edit.
+- Do not "temporarily" add a sibling include to finish a feature. Extract the
+  shared type first; the feature is smaller afterwards.
+
+## 11. Pre-implementation checklist
+
+Before opening a change that touches module boundaries, answer in the proposal:
+
+- [ ] Which modules does the new code include, and are all of them lower-ranked?
+- [ ] Which types cross a module boundary, and are they in `contracts` or `core`?
+- [ ] Which `detail/` headers does it touch, and are they in its own module?
+- [ ] Does a gate OFF build still compile?
+- [ ] Which existing spec or ADR does it contradict (flag it, section "Flag ADR conflicts" in `docs/agents/domain.md`)?
+- [ ] Which docs change (`architecture.md`, GLOSSARY, quality-gates, this page)?
+
+## Refinement log
+
+- 2026-12-10: page created from the include-graph analysis (19 rank violations,
+  6 foreign-`detail` includes, 863 `core/detail` references).
+- 2026-12-10: `layering-contracts` landed (commit `78e47cc`, ADR 0015). Rank,
+  foreign-`detail`, shim and baseline rules are enforced by
+  `cmake/check_layering.py`; the baseline holds only `core/detail` ceilings (73
+  includes in 16 modules). Remaining **[review]** items are placement judgments the
+  gate cannot decide (2.1, 2.2, 2.5, 3.3), size limits (7.2) and wire-compatibility
+  notes (8.3, 8.5). Follow-ups tracked in `TODO.md`: `split-core-runtime`,
+  `decompose-exec`, `per-module-cmake`, `promote-core-shared-utilities`, shim
+  removal.
