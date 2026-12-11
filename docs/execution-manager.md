@@ -19,7 +19,7 @@ instance purely through files. Everything is cold path: fork/wait/kill and JSON
 file I/O, never an application tick, producer, snapshot, or sink callback.
 
 ```cpp
-// include/nexigen/exec/execution_manager.hpp
+// include/nexigen/exec/control/execution_manager.hpp
 class ExecutionManager {
 public:
     [[nodiscard]] core::Status start(const app::RunIdentity& identity, std::string_view app_name,

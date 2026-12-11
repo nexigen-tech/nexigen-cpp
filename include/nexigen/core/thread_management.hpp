@@ -28,7 +28,7 @@
 #include <nexigen/core/enum_engine.hpp>
 #include <nexigen/core/error_code.hpp>
 #include <nexigen/core/serialization_mandate.hpp>
-#include <nexigen/core/detail/fault_injection.hpp>
+#include <nexigen/core/fault_injection.hpp>
 
 namespace nexigen::core {
 

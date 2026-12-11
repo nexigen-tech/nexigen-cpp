@@ -14,8 +14,8 @@
 #include <string_view>
 #include <utility>
 
-#include <nexigen/com/client.hpp>
-#include <nexigen/com/node.hpp>
+#include <nexigen/com/pubsub/client.hpp>
+#include <nexigen/com/pubsub/node.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/contracts/application_state.hpp>
 #include <nexigen/contracts/root_state_query.hpp>

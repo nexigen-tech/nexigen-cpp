@@ -28,15 +28,15 @@
 #include <string>
 #include <string_view>
 
-#include <nexigen/com/node.hpp>
+#include <nexigen/com/pubsub/node.hpp>
 #include <nexigen/core/log_level.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/logging/concepts/logger_concept.hpp>
-#include <nexigen/logging/detail/fixed_text.hpp>
-#include <nexigen/logging/detail/iceoryx2_sink.hpp>
-#include <nexigen/logging/detail/log_service_shape.hpp>
-#include <nexigen/logging/detail/logger_cold_path.hpp>
-#include <nexigen/logging/detail/logger_core.hpp>
+#include <nexigen/logging/fixed_text.hpp>
+#include <nexigen/logging/iceoryx2_sink.hpp>
+#include <nexigen/logging/log_service_shape.hpp>
+#include <nexigen/logging/logger_cold_path.hpp>
+#include <nexigen/logging/logger_core.hpp>
 #include <nexigen/logging/iceoryx2_logger_config.hpp>
 #include <nexigen/logging/log_service_capacity.hpp>
 #include <nexigen/logging/settings.hpp>

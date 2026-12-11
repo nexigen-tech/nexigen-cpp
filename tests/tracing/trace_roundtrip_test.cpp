@@ -7,11 +7,11 @@
 #include <string>
 #include <thread>
 
-#include <nexigen/com/node.hpp>
-#include <nexigen/com/publisher.hpp>
-#include <nexigen/com/service_name.hpp>
-#include <nexigen/com/subscriber.hpp>
-#include <nexigen/tracing/detail/trace_context.hpp>
+#include <nexigen/com/pubsub/node.hpp>
+#include <nexigen/com/pubsub/publisher.hpp>
+#include <nexigen/com/pubsub/service_name.hpp>
+#include <nexigen/com/pubsub/subscriber.hpp>
+#include <nexigen/tracing/trace_context.hpp>
 #include <nexigen/tracing/null_trace_sink.hpp>
 #include <nexigen/tracing/trace_header.hpp>
 #include <nexigen/tracing/tracer_provider.hpp>

@@ -19,7 +19,7 @@
 
 #include <nlohmann/json.hpp>
 
-#include <nexigen/com/error.hpp>
+#include <nexigen/com/pubsub/error.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/synchro/sync_error_kind.hpp>
 

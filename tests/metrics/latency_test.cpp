@@ -2,7 +2,7 @@
 
 #include "metrics_test_support.hpp"
 
-#include <nexigen/metrics/detail/change_detection.hpp>
+#include <nexigen/metrics/change_detection.hpp>
 
 namespace {
 

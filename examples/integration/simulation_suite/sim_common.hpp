@@ -28,9 +28,9 @@
 #include <nexigen/app/telemetry_core.hpp>
 #include "../../app/time_base_fixture.hpp"
 #include <nexigen/chrono/null_sink.hpp>
-#include <nexigen/com/error.hpp>
-#include <nexigen/com/node.hpp>
-#include <nexigen/com/service_name.hpp>
+#include <nexigen/com/pubsub/error.hpp>
+#include <nexigen/com/pubsub/node.hpp>
+#include <nexigen/com/pubsub/service_name.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/core/thread_management.hpp>
 #include <nexigen/contracts/application_state.hpp>

@@ -62,7 +62,7 @@ None.
 
 - **Code:** `include/nexigen/logging/settings.hpp`,
   `src/logging/settings.cpp`, `src/exec/execution_manager_logging.cpp`,
-  `include/nexigen/exec/execution_manager_logging.hpp`,
+  `include/nexigen/exec/control/execution_manager_logging.hpp`,
   `src/exec/suite_supervisor.cpp`, `include/nexigen/app/app.hpp`, and the
   logging/exec/app tests.
 - **Performance:** cold path only. Producer/worker instructions, ring sizing and

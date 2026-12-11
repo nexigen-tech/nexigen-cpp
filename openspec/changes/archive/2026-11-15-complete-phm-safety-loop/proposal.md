@@ -64,7 +64,7 @@ Gap-анализ AUTOSAR AP SWS PHM (R24-11) показал: петля безо
 
 **Код**: `include/nexigen/phm/{recovery,recovery_request,recovery_response,recovery_action,supervision_status}.hpp`,
 `include/nexigen/sm/{recovery_handler,recovery_notification,state_publication}.hpp`,
-`include/nexigen/exec/process_lifecycle.hpp`, `include/nexigen/exec/recovery_handler.hpp`,
+`include/nexigen/exec/process/process_lifecycle.hpp`, `include/nexigen/exec/control/recovery_handler.hpp`,
 `src/phm/*`, `src/sm/*`, `src/exec/{recovery_handler,control_host_com,suite_supervisor}.cpp`,
 `tools/nexigen-phmd/main.cpp`, `tools/nexigen-sm/main.cpp`.
 

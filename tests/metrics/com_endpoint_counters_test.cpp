@@ -5,13 +5,13 @@
 #include <thread>
 #include <vector>
 
-#include <nexigen/com/event_channel.hpp>
-#include <nexigen/com/event_producer.hpp>
-#include <nexigen/com/node.hpp>
-#include <nexigen/com/publisher.hpp>
-#include <nexigen/com/service_name.hpp>
-#include <nexigen/com/subscriber.hpp>
-#include <nexigen/com/transport_header.hpp>
+#include <nexigen/com/event/event_channel.hpp>
+#include <nexigen/com/event/event_producer.hpp>
+#include <nexigen/com/pubsub/node.hpp>
+#include <nexigen/com/pubsub/publisher.hpp>
+#include <nexigen/com/pubsub/service_name.hpp>
+#include <nexigen/com/pubsub/subscriber.hpp>
+#include <nexigen/com/pubsub/transport_header.hpp>
 #include <nexigen/metrics/metric_batch_snapshot.hpp>
 #include <nexigen/metrics/metric_provider.hpp>
 #include <nexigen/metrics/meter.hpp>

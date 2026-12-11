@@ -8,7 +8,7 @@
 
 #include <nlohmann/json.hpp>
 
-#include <nexigen/com/service_naming.hpp>
+#include <nexigen/com/pubsub/service_naming.hpp>
 #include <nexigen/core/affinity.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/core/settings_diagnostic.hpp>

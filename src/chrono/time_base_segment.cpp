@@ -20,7 +20,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-#include <nexigen/chrono/detail/time_base_segment.hpp>
+#include <nexigen/chrono/time_base_segment.hpp>
 
 namespace nexigen::chrono::detail {
 namespace {

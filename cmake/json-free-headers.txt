@@ -19,11 +19,11 @@ chrono/tai_deadline.hpp
 chrono/time_base_clock.hpp
 chrono/timestamp.hpp
 chrono/utc_offset.hpp
-chrono/detail/affinity.hpp
+chrono/affinity.hpp
 canopen/observability/detail/bus_meter_registry.hpp
-exec/detail/cpu_stat.hpp
-exec/instance_layout.hpp
-exec/root_function_group.hpp
+exec/resource/detail/cpu_stat.hpp
+exec/instance/instance_layout.hpp
+exec/control/root_function_group.hpp
 hw/can/can_channel_name.hpp
 hw/can/can_service_names.hpp
 phm/fault_log_verify.hpp

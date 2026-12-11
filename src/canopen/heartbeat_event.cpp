@@ -1,10 +1,11 @@
 #include <nexigen/canopen/heartbeat_event.hpp>
 
-#include <nexigen/core/detail/json_field.hpp>
+#include <nexigen/core/json_field.hpp>
 
 namespace nexigen::canopen {
 
-std::optional<HeartbeatEvent> decode_heartbeat(const nexigen::hw::can::CanMessage& message) noexcept {
+std::optional<HeartbeatEvent>
+decode_heartbeat(const nexigen::hw::can::CanMessage& message) noexcept {
     if (message.can_id < 0x701U || message.can_id > 0x77FU || message.dlc < 1U) {
         return std::nullopt;
     }
@@ -16,9 +17,8 @@ std::optional<HeartbeatEvent> decode_heartbeat(const nexigen::hw::can::CanMessag
 }
 
 void to_json(nlohmann::json& j, const HeartbeatEvent& event) {
-    j = nlohmann::json{{"node_id", event.node_id},
-                       {"state", event.state},
-                       {"boot_up", event.boot_up}};
+    j = nlohmann::json{
+        {"node_id", event.node_id}, {"state", event.state}, {"boot_up", event.boot_up}};
 }
 
 void from_json(const nlohmann::json& j, HeartbeatEvent& event) noexcept {

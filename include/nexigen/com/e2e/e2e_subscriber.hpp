@@ -9,10 +9,10 @@
 
 #include <nexigen/com/e2e/e2e_config.hpp>
 #include <nexigen/com/e2e/e2e_receiver.hpp>
-#include <nexigen/com/node.hpp>
-#include <nexigen/com/sample.hpp>
-#include <nexigen/com/service_name.hpp>
-#include <nexigen/com/subscriber.hpp>
+#include <nexigen/com/pubsub/node.hpp>
+#include <nexigen/com/pubsub/sample.hpp>
+#include <nexigen/com/pubsub/service_name.hpp>
+#include <nexigen/com/pubsub/subscriber.hpp>
 #include <nexigen/core/result.hpp>
 
 namespace nexigen::com {

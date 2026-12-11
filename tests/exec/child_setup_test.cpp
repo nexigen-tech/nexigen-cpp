@@ -16,9 +16,9 @@
 #include <unistd.h>
 
 #include <nexigen/core/result.hpp>
-#include <nexigen/exec/detail/child_setup.hpp>
-#include <nexigen/exec/executable_digest.hpp>
-#include <nexigen/exec/start_options.hpp>
+#include <nexigen/exec/process/detail/child_setup.hpp>
+#include <nexigen/exec/process/executable_digest.hpp>
+#include <nexigen/exec/control/start_options.hpp>
 
 namespace exec = nexigen::exec;
 namespace core = nexigen::core;

@@ -8,8 +8,8 @@
 #include <string_view>
 #include <vector>
 
-#include <nexigen/com/schema_descriptor.hpp>
-#include <nexigen/com/video_stream_config.hpp>
+#include <nexigen/com/schema/schema_descriptor.hpp>
+#include <nexigen/com/video/video_stream_config.hpp>
 #include <nexigen/core/integrity/crc32c.hpp>
 #include <nexigen/recorder/payload_decoder.hpp>
 

@@ -280,5 +280,98 @@ class GateTest(unittest.TestCase):
         self.assert_passes()
 
 
+class OwnershipTest(GateTest):
+    """Header ownership (spec quality/target-ownership)."""
+
+    def own(self, target: str, rel: str, scope: str = "PUBLIC") -> None:
+        self.extra_cmake += (
+            f"target_sources({target} {scope} FILE_SET HEADERS "
+            f"BASE_DIRS include FILES {rel})\n")
+
+    def write_owned(self, rel: str, text: str,
+                    target: str = "nexigen_high", scope: str = "PUBLIC") -> None:
+        self.write(rel, text)
+        self.own(target, rel, scope)
+
+    def test_unowned_header_fails(self) -> None:
+        self.write_owned("include/nexigen/high/ok.hpp", "#pragma once\n")
+        self.write("include/nexigen/high/lost.hpp", "#pragma once\n")
+        self.assert_fails("ownership: include/nexigen/high/lost.hpp: "
+                          "not owned by any target")
+
+    def test_doubly_owned_header_fails(self) -> None:
+        self.add_target("nexigen_high_com", "high", "secondary")
+        self.write_owned("include/nexigen/high/a.hpp", "#pragma once\n")
+        self.own("nexigen_high_com", "include/nexigen/high/a.hpp")
+        self.assert_fails("ownership: include/nexigen/high/a.hpp: owned twice "
+                          "by nexigen_high and nexigen_high_com")
+
+    def test_wrong_module_fails(self) -> None:
+        self.write_owned("include/nexigen/high/a.hpp", "#pragma once\n",
+                         target="nexigen_metrics")
+        self.assert_fails("ownership: include/nexigen/high/a.hpp: header "
+                          "module 'high' is owned by target 'nexigen_metrics'")
+
+    def test_expression_in_files_fails_loudly(self) -> None:
+        self.extra_cmake += (
+            'target_sources(nexigen_high PUBLIC FILE_SET HEADERS '
+            'BASE_DIRS include FILES "${NEXIGEN_HEADERS}/a.hpp")\n')
+        self.assert_fails("is inside a variable or generator expression")
+
+    def test_public_header_uses_propagating_links(self) -> None:
+        self.add_link("target_link_libraries(nexigen_high PRIVATE nexigen_low)")
+        self.write_owned("include/nexigen/high/a.hpp",
+                         "#pragma once\n#include <nexigen/low/b.hpp>\n")
+        self.assert_fails("include without link (hdr, 1 line(s); "
+                          "owner nexigen_high)")
+
+    def test_sibling_adapter_does_not_satisfy_a_primary_header(self) -> None:
+        self.add_target("nexigen_high_com", "high", "secondary")
+        self.add_link("target_link_libraries(nexigen_high_com PUBLIC nexigen_mid)")
+        self.write_owned("include/nexigen/high/a.hpp",
+                         "#pragma once\n#include <nexigen/mid/b.hpp>\n")
+        self.assert_fails("include without link (hdr, 1 line(s); "
+                          "owner nexigen_high)")
+
+    def test_adapter_header_is_satisfied_by_its_own_links(self) -> None:
+        self.add_target("nexigen_high_com", "high", "secondary")
+        self.add_link("target_link_libraries(nexigen_high_com PUBLIC nexigen_mid)")
+        self.write_owned("include/nexigen/high/a.hpp",
+                         "#pragma once\n#include <nexigen/mid/b.hpp>\n",
+                         target="nexigen_high_com")
+        self.assert_passes()
+
+    def test_adapter_headers_are_owned_by_their_adapter_target(self) -> None:
+        """The four adapter headers belong to their `*_com` target, not the
+        primary one (spec: Adapter headers are owned by their adapter target).
+        """
+        targets, errors = link_graph.parse_targets(
+            (REPO_ROOT / "cmake" / "link-targets.tsv").read_text(encoding="utf-8"))
+        self.assertEqual(errors, [])
+        cmake_files = [REPO_ROOT / "CMakeLists.txt"]
+        cmake_files.extend(sorted((REPO_ROOT / "src").rglob("CMakeLists.txt")))
+        ownership_file = REPO_ROOT / "header-ownership.cmake"
+        if ownership_file.is_file():
+            cmake_files.append(ownership_file)
+        owner, errors = link_graph.collect_ownership(
+            REPO_ROOT, cmake_files, targets)
+        self.assertEqual(errors, [])
+        expected = {
+            "include/nexigen/logging/iceoryx2_logger.hpp": "nexigen_logging_com",
+            "include/nexigen/metrics/iceoryx2_metric_sink.hpp": "nexigen_metrics_com",
+            "include/nexigen/tracing/iceoryx2_trace_sink.hpp": "nexigen_tracing_com",
+            "include/nexigen/hw/can/com/can_client.hpp": "nexigen_hw_can_com",
+        }
+        for header, target in expected.items():
+            self.assertEqual(owner[header][0], target, header)
+
+    def test_source_include_still_uses_the_modules_links(self) -> None:
+        self.add_target("nexigen_high_com", "high", "secondary")
+        self.add_link("target_link_libraries(nexigen_high_com PUBLIC nexigen_mid)")
+        self.write_owned("include/nexigen/high/a.hpp", "#pragma once\n")
+        self.write("src/high/a.cpp", "#include <nexigen/mid/b.hpp>\n")
+        self.assert_passes()
+
+
 if __name__ == "__main__":
     unittest.main()

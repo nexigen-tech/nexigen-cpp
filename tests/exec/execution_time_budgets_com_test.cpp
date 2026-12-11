@@ -10,13 +10,13 @@
 #include <string_view>
 #include <thread>
 
-#include <nexigen/com/node.hpp>
-#include <nexigen/com/service_name.hpp>
-#include <nexigen/com/subscriber.hpp>
-#include <nexigen/com/transport_header.hpp>
+#include <nexigen/com/pubsub/node.hpp>
+#include <nexigen/com/pubsub/service_name.hpp>
+#include <nexigen/com/pubsub/subscriber.hpp>
+#include <nexigen/com/pubsub/transport_header.hpp>
 #include <nexigen/core/result.hpp>
-#include <nexigen/exec/execution_manager_metric_sink.hpp>
-#include <nexigen/exec/execution_manager_metrics.hpp>
+#include <nexigen/exec/control/execution_manager_metric_sink.hpp>
+#include <nexigen/exec/control/execution_manager_metrics.hpp>
 #include <nexigen/metrics/metric_frame.hpp>
 
 namespace core = nexigen::core;

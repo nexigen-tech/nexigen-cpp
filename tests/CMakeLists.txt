@@ -1006,6 +1006,44 @@ if(NEXIGEN_COMPLEXITY_PYTHON)
     set_tests_properties(nexigen_link_graph_gate_selftest PROPERTIES
         LABELS "quality" TIMEOUT 120)
 
+    # Per-module CMake split equivalence (change module-surface): the current
+    # configure must reproduce the target sources, includes, definitions,
+    # options, links and PCH recorded in the committed fixture.
+    if(NEXIGEN_ENABLE_COM)
+        set(_nexigen_configure_fixture
+            "${PROJECT_SOURCE_DIR}/tests/quality/fixtures/configure-baseline-com.tsv")
+    else()
+        set(_nexigen_configure_fixture
+            "${PROJECT_SOURCE_DIR}/tests/quality/fixtures/configure-baseline-nocom.tsv")
+    endif()
+    add_test(NAME nexigen_configure_equivalence
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/cmake/check_configure_baseline.py"
+                "${_nexigen_configure_fixture}"
+                "${CMAKE_BINARY_DIR}/configure-current.tsv"
+                --label "${CMAKE_BUILD_TYPE}")
+    set_tests_properties(nexigen_configure_equivalence PROPERTIES
+        LABELS "quality" TIMEOUT 120)
+
+    # Installed header tree equals the public ownership set (change
+    # module-surface). The complete surface exists only in a COM build, where
+    # every exported adapter target contributes its file set; the non-COM entry
+    # stays visible to traceability as an explicit skip.
+    if(NEXIGEN_ENABLE_COM)
+        add_test(NAME nexigen_install_surface_test
+            COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                    "${PROJECT_SOURCE_DIR}/tests/quality/install_surface_test.py"
+                    --build-dir "${CMAKE_BINARY_DIR}"
+                    --source-dir "${PROJECT_SOURCE_DIR}")
+        set_tests_properties(nexigen_install_surface_test PROPERTIES
+            LABELS "quality" TIMEOUT 300)
+    else()
+        add_test(NAME nexigen_install_surface_test
+            COMMAND sh -c "echo 'install-surface: skipped (COM off)'; exit 77")
+        set_tests_properties(nexigen_install_surface_test PROPERTIES
+            SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
+    endif()
+
     # JSON-free header list (spec core/json-free-vocabulary): listed headers
     # must never reach an nlohmann include through their project closure.
     add_test(NAME nexigen_json_free_gate
@@ -1052,6 +1090,24 @@ if(NEXIGEN_COMPLEXITY_PYTHON)
     set_tests_properties(nexigen_header_prints_gate_selftest PROPERTIES
         LABELS "quality" TIMEOUT 120)
 
+    # Detail-privacy gate (change install-public-surface, spec
+    # quality/detail-privacy): a public header may not include its own
+    # module's detail headers, and the dated baseline only shrinks. Same inputs
+    # as scripts/run-quality-gates.sh so both report the same verdict.
+    add_test(NAME nexigen_detail_privacy_gate
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/cmake/check_detail_privacy.py"
+                --root "${PROJECT_SOURCE_DIR}")
+    set_tests_properties(nexigen_detail_privacy_gate PROPERTIES
+        LABELS "quality" TIMEOUT 120)
+
+    # Scenario tests for the detail-privacy gate itself.
+    add_test(NAME nexigen_detail_privacy_gate_selftest
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/tests/quality/detail_privacy_gate_test.py")
+    set_tests_properties(nexigen_detail_privacy_gate_selftest PROPERTIES
+        LABELS "quality" TIMEOUT 120)
+
     # No file-level include cycle in the project header graph.
     add_test(NAME nexigen_json_free_cycles
         COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
@@ -1079,6 +1135,14 @@ else()
     add_test(NAME nexigen_link_graph_gate_selftest
         COMMAND sh -c "echo 'link-graph selftest: skipped (python3 not found)'; exit 77")
     set_tests_properties(nexigen_link_graph_gate_selftest PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
+    add_test(NAME nexigen_detail_privacy_gate
+        COMMAND sh -c "echo 'detail-privacy: skipped (python3 not found)'; exit 77")
+    set_tests_properties(nexigen_detail_privacy_gate PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
+    add_test(NAME nexigen_detail_privacy_gate_selftest
+        COMMAND sh -c "echo 'detail-privacy selftest: skipped (python3 not found)'; exit 77")
+    set_tests_properties(nexigen_detail_privacy_gate_selftest PROPERTIES
         SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
 endif()
 

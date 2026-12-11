@@ -4,7 +4,7 @@
 #include <limits>
 #include <utility>
 
-#include <nexigen/core/detail/json_field.hpp>
+#include <nexigen/core/json_field.hpp>
 #include <nexigen/core/thread_management_json.hpp>
 #include <nexigen/phm/checkpoint_claim.hpp>
 

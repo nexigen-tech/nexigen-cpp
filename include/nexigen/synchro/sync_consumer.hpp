@@ -26,14 +26,14 @@
 #include <string_view>
 #include <utility>
 
-#include <nexigen/com/error.hpp>
-#include <nexigen/com/event_channel.hpp>
-#include <nexigen/com/event_consumer.hpp>
-#include <nexigen/com/event_header.hpp>
-#include <nexigen/com/i_event_consumer.hpp>
-#include <nexigen/com/loss_info.hpp>
-#include <nexigen/com/node.hpp>
-#include <nexigen/com/service_name.hpp>
+#include <nexigen/com/pubsub/error.hpp>
+#include <nexigen/com/event/event_channel.hpp>
+#include <nexigen/com/event/event_consumer.hpp>
+#include <nexigen/com/event/event_header.hpp>
+#include <nexigen/com/event/i_event_consumer.hpp>
+#include <nexigen/com/pubsub/loss_info.hpp>
+#include <nexigen/com/pubsub/node.hpp>
+#include <nexigen/com/pubsub/service_name.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/chrono/timestamp.hpp>
 #include <nexigen/logging/concepts/logger_concept.hpp>
@@ -43,7 +43,7 @@
 #include <nexigen/metrics/explicit_histogram.hpp>
 #include <nexigen/metrics/gauge.hpp>
 #include <nexigen/metrics/meter.hpp>
-#include <nexigen/synchro/detail/sync_clock.hpp>
+#include <nexigen/synchro/sync_clock.hpp>
 #include <nexigen/synchro/late_event_policy.hpp>
 #include <nexigen/synchro/sync_consumer_config.hpp>
 #include <nexigen/synchro/sync_consumer_state.hpp>

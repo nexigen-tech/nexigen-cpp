@@ -12,15 +12,15 @@
 
 #include <unistd.h>
 
-#include <nexigen/com/node.hpp>
-#include <nexigen/com/publish_subscribe_options.hpp>
-#include <nexigen/com/schema_announcer.hpp>
-#include <nexigen/com/service_name.hpp>
-#include <nexigen/com/service_naming.hpp>
-#include <nexigen/com/variable_payload_options.hpp>
-#include <nexigen/com/variable_publisher.hpp>
-#include <nexigen/com/video_frame.hpp>
-#include <nexigen/com/video_stream_config.hpp>
+#include <nexigen/com/pubsub/node.hpp>
+#include <nexigen/com/pubsub/publish_subscribe_options.hpp>
+#include <nexigen/com/schema/schema_announcer.hpp>
+#include <nexigen/com/pubsub/service_name.hpp>
+#include <nexigen/com/pubsub/service_naming.hpp>
+#include <nexigen/com/pubsub/variable_payload_options.hpp>
+#include <nexigen/com/pubsub/variable_publisher.hpp>
+#include <nexigen/com/video/video_frame.hpp>
+#include <nexigen/com/video/video_stream_config.hpp>
 #include <nexigen/recorder/recorder_types.hpp>
 
 #include "backend/capture_thread.hpp"

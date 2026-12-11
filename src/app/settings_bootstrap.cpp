@@ -20,7 +20,7 @@
 #include <nexigen/app/application_create_error.hpp>
 #include <nexigen/app/app_settings.hpp>
 #include <nexigen/app/command_line.hpp>
-#include <nexigen/app/detail/application_impl.hpp>
+#include <nexigen/app/application_impl.hpp>
 #include <nexigen/core/result.hpp>
 
 namespace nexigen::app::detail {

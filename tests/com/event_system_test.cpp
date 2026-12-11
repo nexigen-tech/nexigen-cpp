@@ -22,29 +22,29 @@
 #include <nlohmann/json.hpp>
 
 #include <nexigen/core/spsc_ring_buffer.hpp>
-#include <nexigen/com/channel_config.hpp>
+#include <nexigen/com/pubsub/channel_config.hpp>
 #include <nexigen/com/concepts/event_payload_concept.hpp>
-#include <nexigen/com/detail/event_sequence_tracker.hpp>
-#include <nexigen/com/empty_payload.hpp>
-#include <nexigen/com/event.hpp>
-#include <nexigen/com/event_channel.hpp>
-#include <nexigen/com/event_consumer.hpp>
-#include <nexigen/com/event_consumer_set.hpp>
-#include <nexigen/com/event_header.hpp>
-#include <nexigen/com/event_options.hpp>
-#include <nexigen/com/event_producer.hpp>
-#include <nexigen/com/event_time.hpp>
-#include <nexigen/com/hardware_metadata.hpp>
-#include <nexigen/com/hardware_event.hpp>
-#include <nexigen/com/i_event_consumer.hpp>
-#include <nexigen/com/loss_info.hpp>
-#include <nexigen/com/loss_reason.hpp>
-#include <nexigen/com/node.hpp>
-#include <nexigen/com/publish_outcome.hpp>
-#include <nexigen/com/publish_subscribe_options.hpp>
-#include <nexigen/com/service_name.hpp>
-#include <nexigen/com/timestamp_domain.hpp>
-#include <nexigen/com/wait_outcome.hpp>
+#include <nexigen/com/event_sequence_tracker.hpp>
+#include <nexigen/com/pubsub/empty_payload.hpp>
+#include <nexigen/com/event/event.hpp>
+#include <nexigen/com/event/event_channel.hpp>
+#include <nexigen/com/event/event_consumer.hpp>
+#include <nexigen/com/event/event_consumer_set.hpp>
+#include <nexigen/com/event/event_header.hpp>
+#include <nexigen/com/event/event_options.hpp>
+#include <nexigen/com/event/event_producer.hpp>
+#include <nexigen/com/event/event_time.hpp>
+#include <nexigen/com/pubsub/hardware_metadata.hpp>
+#include <nexigen/com/event/hardware_event.hpp>
+#include <nexigen/com/event/i_event_consumer.hpp>
+#include <nexigen/com/pubsub/loss_info.hpp>
+#include <nexigen/com/pubsub/loss_reason.hpp>
+#include <nexigen/com/pubsub/node.hpp>
+#include <nexigen/com/pubsub/publish_outcome.hpp>
+#include <nexigen/com/pubsub/publish_subscribe_options.hpp>
+#include <nexigen/com/pubsub/service_name.hpp>
+#include <nexigen/com/pubsub/timestamp_domain.hpp>
+#include <nexigen/com/pubsub/wait_outcome.hpp>
 
 namespace com = nexigen::com;
 

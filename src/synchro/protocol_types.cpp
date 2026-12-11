@@ -11,9 +11,9 @@
 
 #include <nlohmann/json.hpp>
 
-#include <nexigen/com/channel_config.hpp>
+#include <nexigen/com/pubsub/channel_config.hpp>
 #include <nexigen/core/thread_management_json.hpp>
-#include <nexigen/core/detail/json_field.hpp>
+#include <nexigen/core/json_field.hpp>
 #include <nexigen/core/thread_management.hpp>
 #include <nexigen/synchro/past_target_policy.hpp>
 #include <nexigen/synchro/start_mode.hpp>

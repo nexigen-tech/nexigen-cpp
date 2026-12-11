@@ -1,7 +1,7 @@
 // nexigen::phm — watchdog section serialization (change close-phm-safety-loop).
 #include <nexigen/phm/watchdog_config.hpp>
 
-#include <nexigen/core/detail/json_field.hpp>
+#include <nexigen/core/json_field.hpp>
 
 namespace nexigen::phm {
 

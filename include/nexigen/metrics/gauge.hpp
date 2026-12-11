@@ -23,13 +23,13 @@
 #include <type_traits>
 
 #include <nexigen/metrics/concepts/metric_concept.hpp>
-#include <nexigen/metrics/detail/change_detection.hpp>
-#include <nexigen/metrics/detail/instrument_facade.hpp>
-#include <nexigen/metrics/detail/instrument_helpers.hpp>
-#include <nexigen/metrics/detail/layout.hpp>
-#include <nexigen/metrics/detail/probes.hpp>
-#include <nexigen/metrics/detail/sharded_scalar.hpp>
-#include <nexigen/metrics/detail/thread_slot.hpp>
+#include <nexigen/metrics/change_detection.hpp>
+#include <nexigen/metrics/instrument_facade.hpp>
+#include <nexigen/metrics/instrument_helpers.hpp>
+#include <nexigen/metrics/layout.hpp>
+#include <nexigen/metrics/probes.hpp>
+#include <nexigen/metrics/sharded_scalar.hpp>
+#include <nexigen/metrics/thread_slot.hpp>
 #include <nexigen/metrics/metric_snapshot.hpp>
 #include <nexigen/metrics/policy_enums.hpp>
 
@@ -155,7 +155,7 @@ public:
     }
 
 private:
-    mutable ValueType cell_{};        ///< The single plain cell; mutable so `take()` can clear.
+    mutable ValueType cell_{};            ///< The single plain cell; mutable so `take()` can clear.
     mutable std::uint64_t generation_{0}; ///< Change counter, bumped on every mutation.
 };
 
@@ -226,12 +226,12 @@ template <typename ValueType = std::int64_t,
           ConcurrencyPolicy Concurrency = ConcurrencyPolicy::SingleThreaded,
           AccessPolicy Access = AccessPolicy::Readable, ResetPolicy Reset = ResetPolicy::Cumulative>
 class Gauge : public detail::InstrumentFacade<Gauge<ValueType, Concurrency, Access, Reset>,
-                                             MetricKind::Gauge, Concurrency, Access, Reset> {
+                                              MetricKind::Gauge, Concurrency, Access, Reset> {
     static_assert(std::is_same_v<ValueType, std::int64_t> || std::is_same_v<ValueType, double>,
                   "gauge values are std::int64_t or double");
     static_assert(std::is_trivially_copyable_v<ValueType>, "gauge values are trivially copyable");
     using Base = detail::InstrumentFacade<Gauge<ValueType, Concurrency, Access, Reset>,
-                                         MetricKind::Gauge, Concurrency, Access, Reset>;
+                                          MetricKind::Gauge, Concurrency, Access, Reset>;
 
 public:
     using Base::kind;

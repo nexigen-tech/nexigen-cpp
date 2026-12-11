@@ -1,6 +1,6 @@
 #include <nexigen/canopen/sdo_completed_write.hpp>
 
-#include <nexigen/core/detail/json_field.hpp>
+#include <nexigen/core/json_field.hpp>
 
 namespace nexigen::canopen {
 

@@ -31,6 +31,6 @@ None.
 
 ## Impact
 
-- `include/nexigen/com/event_header.hpp`, `event_producer.hpp`, `event_channel.hpp`.
+- `include/nexigen/com/event/event_header.hpp`, `event_producer.hpp`, `event_channel.hpp`.
 - `src/com/event_system.cpp`, `tools/nexigen-recd`.
 - Event-system tests and the recorder smoke.

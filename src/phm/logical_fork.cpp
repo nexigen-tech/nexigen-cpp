@@ -1,7 +1,7 @@
 // nexigen::phm — fork/join region serialization (change close-phm-safety-loop).
 #include <nexigen/phm/logical_fork.hpp>
 
-#include <nexigen/core/detail/json_field.hpp>
+#include <nexigen/core/json_field.hpp>
 
 namespace nexigen::phm {
 

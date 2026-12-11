@@ -31,14 +31,14 @@
 #include <string>
 
 #include <nexigen/metrics/concepts/metric_concept.hpp>
-#include <nexigen/metrics/detail/change_detection.hpp>
-#include <nexigen/metrics/detail/instrument_facade.hpp>
-#include <nexigen/metrics/detail/instrument_helpers.hpp>
-#include <nexigen/metrics/detail/layout.hpp>
-#include <nexigen/metrics/detail/probes.hpp>
-#include <nexigen/metrics/detail/seq_lock_bank.hpp>
-#include <nexigen/metrics/detail/thread_slot.hpp>
-#include <nexigen/metrics/detail/welford.hpp>
+#include <nexigen/metrics/change_detection.hpp>
+#include <nexigen/metrics/instrument_facade.hpp>
+#include <nexigen/metrics/instrument_helpers.hpp>
+#include <nexigen/metrics/layout.hpp>
+#include <nexigen/metrics/probes.hpp>
+#include <nexigen/metrics/seq_lock_bank.hpp>
+#include <nexigen/metrics/thread_slot.hpp>
+#include <nexigen/metrics/welford.hpp>
 #include <nexigen/metrics/metric_snapshot.hpp>
 #include <nexigen/metrics/policy_enums.hpp>
 
@@ -190,9 +190,9 @@ class DescriptiveStatistics
     : public detail::InstrumentFacade<DescriptiveStatistics<Concurrency, Access, Reset>,
                                       MetricKind::DescriptiveStatistics, Concurrency, Access,
                                       Reset> {
-    using Base = detail::InstrumentFacade<DescriptiveStatistics<Concurrency, Access, Reset>,
-                                         MetricKind::DescriptiveStatistics, Concurrency, Access,
-                                         Reset>;
+    using Base =
+        detail::InstrumentFacade<DescriptiveStatistics<Concurrency, Access, Reset>,
+                                 MetricKind::DescriptiveStatistics, Concurrency, Access, Reset>;
 
 public:
     using Base::kind;
@@ -296,8 +296,8 @@ public:
         // Cumulative diagnostics are never reset, so folding them keeps the
         // aggregate monotonic while making a NaN/negative or dropped sample a
         // published change (spec "Harvest change-detection publishing").
-        const std::uint64_t diagnostics = ignored_.load(std::memory_order_relaxed) +
-                                          dropped_.load(std::memory_order_relaxed);
+        const std::uint64_t diagnostics =
+            ignored_.load(std::memory_order_relaxed) + dropped_.load(std::memory_order_relaxed);
         if constexpr (Concurrency == ConcurrencyPolicy::SingleThreaded) {
             return generation_ + diagnostics;
         } else {
@@ -452,9 +452,8 @@ private:
     /// @return Moments observed during a stable window, or an empty state when
     ///         the bounded handshake gives up (the samples are deferred).
     [[nodiscard]] detail::WelfordState peek_slot(std::size_t index) const noexcept {
-        return slots_[index].peek([](const detail::StatsBank& bank) noexcept {
-            return bank.load_state();
-        });
+        return slots_[index].peek(
+            [](const detail::StatsBank& bank) noexcept { return bank.load_state(); });
     }
 
     /// @brief Read one slot; under `ResetOnRead` swap the active bank and clear it.

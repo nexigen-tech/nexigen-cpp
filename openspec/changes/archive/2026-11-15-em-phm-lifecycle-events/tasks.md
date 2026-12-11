@@ -2,7 +2,7 @@
 
 ## 1. Lifecycle vocabulary
 
-- [x] 1.1 Add `include/nexigen/exec/process_lifecycle.hpp` with `ProcessLifecycleState`, the fixed-size `ProcessLifecycleEvent`, and the full conversion set.
+- [x] 1.1 Add `include/nexigen/exec/process/process_lifecycle.hpp` with `ProcessLifecycleState`, the fixed-size `ProcessLifecycleEvent`, and the full conversion set.
 - [x] 1.2 Add tests for enum/struct round-trip, hostile JSON, and formatter output.
 
 ## 2. EM publisher

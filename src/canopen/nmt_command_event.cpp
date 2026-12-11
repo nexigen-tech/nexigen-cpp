@@ -1,10 +1,11 @@
 #include <nexigen/canopen/nmt_command_event.hpp>
 
-#include <nexigen/core/detail/json_field.hpp>
+#include <nexigen/core/json_field.hpp>
 
 namespace nexigen::canopen {
 
-std::optional<NmtCommandEvent> decode_nmt_command(const nexigen::hw::can::CanMessage& message) noexcept {
+std::optional<NmtCommandEvent>
+decode_nmt_command(const nexigen::hw::can::CanMessage& message) noexcept {
     if (message.can_id != 0x000U || message.dlc < 2U) {
         return std::nullopt;
     }

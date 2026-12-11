@@ -2,7 +2,7 @@
 
 ## 1. Publisher fast path
 
-- [x] 1.1 Add `Publisher<T, H>::send_copy(const T&) noexcept` in `include/nexigen/com/publisher.hpp` delegating to `iox2::Publisher::send_copy` and mapping errors through `detail::map_error`; verify `tests/com/com_test.cpp` publishes with it and a connected subscriber receives the exact payload bytes
+- [x] 1.1 Add `Publisher<T, H>::send_copy(const T&) noexcept` in `include/nexigen/com/pubsub/publisher.hpp` delegating to `iox2::Publisher::send_copy` and mapping errors through `detail::map_error`; verify `tests/com/com_test.cpp` publishes with it and a connected subscriber receives the exact payload bytes
 - [x] 1.2 Extract a private `record_delivery(std::uint64_t delivered) noexcept` shared by `send()` and `send_copy()` (published count, peak recipients, queued/lost counters) with the existing relaxed memory orders; verify `to_string()` reports the new published total and the existing `send()` tests keep passing
 - [x] 1.3 Add telemetry tests for the new path: a `lost_samples()` snapshot taken before and after one overflowing `send_copy()` grows, and a call on a not-started or slot-starved publisher returns an error without blocking; verify the assertions pass in `nexigen_com_tests`
 - [x] 1.4 Document `send_copy` in the `publisher.hpp` header contract note (single transport call, non-blocking discard, telemetry parity); verify the comment matches the implementation and the diagnostics accessors

@@ -6,7 +6,7 @@
 #include <type_traits>
 
 #include <nexigen/core/integrity/crc32c.hpp>
-#include <nexigen/core/detail/json_field.hpp>
+#include <nexigen/core/json_field.hpp>
 #include <nexigen/recorder/channel_declare.hpp>
 #include <nexigen/recorder/dataset_info.hpp>
 #include <nexigen/recorder/export_selection.hpp>

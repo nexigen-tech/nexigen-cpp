@@ -3,11 +3,11 @@
 
 #include <utility>
 
-#include <nexigen/com/publish_subscribe_options.hpp>
-#include <nexigen/com/schema_announcer.hpp>
-#include <nexigen/com/service_name.hpp>
-#include <nexigen/com/service_naming.hpp>
-#include <nexigen/com/video_stream_config.hpp>
+#include <nexigen/com/pubsub/publish_subscribe_options.hpp>
+#include <nexigen/com/schema/schema_announcer.hpp>
+#include <nexigen/com/pubsub/service_name.hpp>
+#include <nexigen/com/pubsub/service_naming.hpp>
+#include <nexigen/com/video/video_stream_config.hpp>
 
 namespace nexigen::videoview {
 

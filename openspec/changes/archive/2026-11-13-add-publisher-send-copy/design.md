@@ -16,7 +16,7 @@ sink.on_span(record)
   publisher_->send(std::move(sample))        // FFI -> Rust: send + телеметрия
 ```
 
-Дизассемблер Release-бинаря (`build-release-com/tests/nexigen_tracing_com_tests`, `Iceoryx2TraceSink::on_span`) фиксирует на happy path 8 вызовов `iox2_sample_mut_move`, 2 полные копии кадра (6 × `vmovdqa64` каждая), вызовы `iox2_sample_mut_payload`, `iox2_sample_mut_send` и до 6 `iox2_sample_mut_drop`. Причина — `iox2_sample_mut_t` содержит 256-байтовый union (`iceoryx2-ffi/c/src/api/sample_mut.rs:58`), а C++-обёртка передаёт `SampleMut` по значению через несколько слоёв (`include/nexigen/com/sample_mut.hpp:73`, `include/nexigen/com/publisher.hpp:131`).
+Дизассемблер Release-бинаря (`build-release-com/tests/nexigen_tracing_com_tests`, `Iceoryx2TraceSink::on_span`) фиксирует на happy path 8 вызовов `iox2_sample_mut_move`, 2 полные копии кадра (6 × `vmovdqa64` каждая), вызовы `iox2_sample_mut_payload`, `iox2_sample_mut_send` и до 6 `iox2_sample_mut_drop`. Причина — `iox2_sample_mut_t` содержит 256-байтовый union (`iceoryx2-ffi/c/src/api/sample_mut.rs:58`), а C++-обёртка передаёт `SampleMut` по значению через несколько слоёв (`include/nexigen/com/pubsub/sample_mut.hpp:73`, `include/nexigen/com/pubsub/publisher.hpp:131`).
 
 Замеры на одном стенде (`build-release-com`, Release, strict latency):
 
@@ -79,7 +79,7 @@ if (delivered < peak)  lost_samples_.fetch_add(peak - delivered, relaxed);
 else if (delivered > peak) peak_recipients_.store(delivered, relaxed);
 ```
 
-`send()` передаёт в хелпер `*sent`, `send_copy()` — `*sent` из `iox2::Publisher::send_copy`. Все четыре атомика остаются `std::atomic<std::uint64_t>` в `Telemetry` с `alignas(64)` (как сейчас, `include/nexigen/com/publisher.hpp:178`), все операции — `memory_order_relaxed`: это диагностика, а не управляющий сигнал, и писатель у счётчиков один (поток-публикатор). Новых атомиков и новых полей нет, false sharing не добавляется.
+`send()` передаёт в хелпер `*sent`, `send_copy()` — `*sent` из `iox2::Publisher::send_copy`. Все четыре атомика остаются `std::atomic<std::uint64_t>` в `Telemetry` с `alignas(64)` (как сейчас, `include/nexigen/com/pubsub/publisher.hpp:178`), все операции — `memory_order_relaxed`: это диагностика, а не управляющий сигнал, и писатель у счётчиков один (поток-публикатор). Новых атомиков и новых полей нет, false sharing не добавляется.
 
 `send_copy` не меняет `sequence_`: его инкрементит `map_into_frame` до попытки, поэтому пропуск номера при отброшенном кадре сохраняется.
 

@@ -8,7 +8,7 @@
 
 #include <nexigen/app/command_line.hpp>
 #include <nexigen/core/app_id.hpp>
-#include <nexigen/core/detail/json_field.hpp>
+#include <nexigen/core/json_field.hpp>
 
 #include <cstddef>
 #include <cstdint>

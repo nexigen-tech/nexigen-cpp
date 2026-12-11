@@ -28,7 +28,7 @@
 #include <nexigen/chrono/civil_time.hpp>
 #include <nexigen/chrono/time_base_clock.hpp>
 #include <nexigen/metrics/concepts/metric_sink_concept.hpp>
-#include <nexigen/metrics/detail/json_writer.hpp>
+#include <nexigen/metrics/json_writer.hpp>
 #include <nexigen/metrics/json_file_metric_sink_config.hpp>
 #include <nexigen/metrics/metric_snapshot.hpp>
 
@@ -252,8 +252,7 @@ private:
         static_cast<void>(writer.append_sv("{\"meter\":\""));
         static_cast<void>(writer.append_escaped(detail::view_name(record.identity.meter_name)));
         static_cast<void>(writer.append_sv("\",\"version\":\""));
-        static_cast<void>(
-            writer.append_escaped(detail::view_name(record.identity.meter_version)));
+        static_cast<void>(writer.append_escaped(detail::view_name(record.identity.meter_version)));
         static_cast<void>(writer.append_sv("\",\"metric\":\""));
         static_cast<void>(writer.append_escaped(detail::view_name(record.identity.metric_name)));
         const std::string_view unit = detail::view_name(record.identity.unit);

@@ -3,9 +3,9 @@
 #include <cstdint>
 #include <thread>
 
-#include <nexigen/com/event_channel.hpp>
-#include <nexigen/com/node.hpp>
-#include <nexigen/com/service_name.hpp>
+#include <nexigen/com/event/event_channel.hpp>
+#include <nexigen/com/pubsub/node.hpp>
+#include <nexigen/com/pubsub/service_name.hpp>
 
 #include "../../examples/app/quickstart_signal.hpp"
 

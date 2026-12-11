@@ -33,13 +33,13 @@
 #include <string>
 
 #include <nexigen/metrics/concepts/metric_concept.hpp>
-#include <nexigen/metrics/detail/change_detection.hpp>
-#include <nexigen/metrics/detail/instrument_facade.hpp>
-#include <nexigen/metrics/detail/instrument_helpers.hpp>
-#include <nexigen/metrics/detail/layout.hpp>
-#include <nexigen/metrics/detail/probes.hpp>
-#include <nexigen/metrics/detail/seq_lock_bank.hpp>
-#include <nexigen/metrics/detail/thread_slot.hpp>
+#include <nexigen/metrics/change_detection.hpp>
+#include <nexigen/metrics/instrument_facade.hpp>
+#include <nexigen/metrics/instrument_helpers.hpp>
+#include <nexigen/metrics/layout.hpp>
+#include <nexigen/metrics/probes.hpp>
+#include <nexigen/metrics/seq_lock_bank.hpp>
+#include <nexigen/metrics/thread_slot.hpp>
 #include <nexigen/metrics/metric_snapshot.hpp>
 #include <nexigen/metrics/policy_enums.hpp>
 
@@ -413,8 +413,7 @@ struct alignas(64) ExponentialBank {
                 base + static_cast<std::int64_t>(max_exponential_buckets - 1);
             const std::int64_t high = (window_high > lowest_index) ? window_high : lowest_index;
             for (; steps < scale; ++steps) {
-                const std::int64_t new_low =
-                    floor_div_pow2(low, static_cast<std::uint32_t>(steps));
+                const std::int64_t new_low = floor_div_pow2(low, static_cast<std::uint32_t>(steps));
                 const std::int64_t new_high =
                     floor_div_pow2(high, static_cast<std::uint32_t>(steps));
                 if (new_high - new_low < static_cast<std::int64_t>(max_exponential_buckets)) {
@@ -425,8 +424,7 @@ struct alignas(64) ExponentialBank {
         const std::int64_t anchor = (base == unanchored_index)
                                         ? lowest_index
                                         : ((base < lowest_index) ? base : lowest_index);
-        const std::int64_t new_base =
-            floor_div_pow2(anchor, static_cast<std::uint32_t>(steps));
+        const std::int64_t new_base = floor_div_pow2(anchor, static_cast<std::uint32_t>(steps));
         std::uint64_t collapsed[max_exponential_buckets]{};
         if (base != unanchored_index) {
             for (std::size_t j = 0; j < max_exponential_buckets; ++j) {
@@ -592,9 +590,9 @@ class ExponentialHistogram
     : public detail::InstrumentFacade<ExponentialHistogram<Concurrency, Access, Reset>,
                                       MetricKind::ExponentialHistogram, Concurrency, Access,
                                       Reset> {
-    using Base = detail::InstrumentFacade<ExponentialHistogram<Concurrency, Access, Reset>,
-                                         MetricKind::ExponentialHistogram, Concurrency, Access,
-                                         Reset>;
+    using Base =
+        detail::InstrumentFacade<ExponentialHistogram<Concurrency, Access, Reset>,
+                                 MetricKind::ExponentialHistogram, Concurrency, Access, Reset>;
 
 public:
     using Base::kind;
@@ -780,7 +778,8 @@ public:
         if constexpr (Concurrency == ConcurrencyPolicy::SingleThreaded) {
             return generation_ + diagnostics;
         } else {
-            std::uint64_t total = diagnostics + fallback_generation_.load(std::memory_order_relaxed);
+            std::uint64_t total =
+                diagnostics + fallback_generation_.load(std::memory_order_relaxed);
             for (std::size_t i = 0; i < detail::shard_count; ++i) {
                 total += slots_[i].generation.load(std::memory_order_relaxed);
             }
@@ -893,15 +892,15 @@ private:
             return;
         }
         const std::int64_t position = index - base;
-        if (position >= 0 && position < static_cast<std::int64_t>(detail::max_exponential_buckets)) {
+        if (position >= 0 &&
+            position < static_cast<std::int64_t>(detail::max_exponential_buckets)) {
             bank.apply(value, static_cast<std::size_t>(position));
             return;
         }
         if (scale <= 0) {
             // Cannot coarsen any further: fold into the nearest edge so the
             // sample still counts (bucket totals stay exact).
-            const std::size_t edge =
-                (position < 0) ? 0U : (detail::max_exponential_buckets - 1U);
+            const std::size_t edge = (position < 0) ? 0U : (detail::max_exponential_buckets - 1U);
             bank.apply(value, edge);
             return;
         }
@@ -916,8 +915,7 @@ private:
             bank.apply(value, static_cast<std::size_t>(new_position));
             return;
         }
-        const std::size_t edge =
-            (new_position < 0) ? 0U : (detail::max_exponential_buckets - 1U);
+        const std::size_t edge = (new_position < 0) ? 0U : (detail::max_exponential_buckets - 1U);
         bank.apply(value, edge);
     }
 
@@ -994,8 +992,8 @@ private:
             return bank.load_view();
         };
         if constexpr (Reset == ResetPolicy::ResetOnRead) {
-            const detail::ExponentialBank::View view = slot.take(
-                read_view, [this](detail::ExponentialBank& bank) noexcept {
+            const detail::ExponentialBank::View view =
+                slot.take(read_view, [this](detail::ExponentialBank& bank) noexcept {
                     bank.clear();
                     bank.effective_scale.store(scale_, std::memory_order_relaxed);
                 });

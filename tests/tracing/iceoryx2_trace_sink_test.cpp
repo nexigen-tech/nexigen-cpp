@@ -23,12 +23,12 @@
 #endif
 
 #include <nexigen/chrono/timestamp.hpp>
-#include <nexigen/com/event.hpp>
-#include <nexigen/com/node.hpp>
-#include <nexigen/com/service_name.hpp>
-#include <nexigen/com/subscriber.hpp>
-#include <nexigen/com/transport_header.hpp>
-#include <nexigen/tracing/detail/fnv1a_64.hpp>
+#include <nexigen/com/event/event.hpp>
+#include <nexigen/com/pubsub/node.hpp>
+#include <nexigen/com/pubsub/service_name.hpp>
+#include <nexigen/com/pubsub/subscriber.hpp>
+#include <nexigen/com/pubsub/transport_header.hpp>
+#include <nexigen/tracing/fnv1a_64.hpp>
 #include <nexigen/tracing/iceoryx2_trace_sink.hpp>
 #include <nexigen/tracing/iceoryx2_trace_sink_config.hpp>
 #include <nexigen/tracing/span_frame.hpp>

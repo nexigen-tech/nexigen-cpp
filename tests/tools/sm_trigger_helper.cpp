@@ -7,9 +7,9 @@
 #include <string>
 #include <string_view>
 
-#include <nexigen/com/client.hpp>
-#include <nexigen/com/node.hpp>
-#include <nexigen/com/service_name.hpp>
+#include <nexigen/com/pubsub/client.hpp>
+#include <nexigen/com/pubsub/node.hpp>
+#include <nexigen/com/pubsub/service_name.hpp>
 #include <nexigen/contracts/trigger_request.hpp>
 #include <nexigen/contracts/trigger_response.hpp>
 

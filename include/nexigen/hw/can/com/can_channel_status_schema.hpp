@@ -9,7 +9,7 @@
 #include <array>
 #include <string>
 
-#include <nexigen/com/schema_descriptor.hpp>
+#include <nexigen/com/schema/schema_descriptor.hpp>
 #include <nexigen/hw/can/can_channel_status.hpp>
 #include <nexigen/recorder/schema_layout.hpp>
 

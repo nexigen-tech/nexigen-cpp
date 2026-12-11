@@ -37,7 +37,7 @@
 
 #include "../support/test_temp.hpp"
 
-#include <nexigen/core/detail/fault_injection.hpp>
+#include <nexigen/core/fault_injection.hpp>
 #include <nexigen/core/log_level.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/chrono/provider.hpp>
@@ -51,14 +51,14 @@
 #include <nexigen/chrono/snapshot.hpp>
 #include <nexigen/chrono/time_domain.hpp>
 #include <nexigen/chrono/domain_map.hpp>
-#include <nexigen/core/detail/int128.hpp>
+#include <nexigen/core/int128.hpp>
 #include <nexigen/chrono/composite_sink.hpp>
 #include <nexigen/chrono/concepts/logger_concept.hpp>
 #include <nexigen/chrono/concepts/provider_concept.hpp>
 #include <nexigen/chrono/concepts/sink_concept.hpp>
 #include <nexigen/chrono/concepts/stamper_concept.hpp>
 #include <nexigen/chrono/console_sink.hpp>
-#include <nexigen/chrono/detail/affinity.hpp>
+#include <nexigen/chrono/affinity.hpp>
 #include <nexigen/chrono/json_file_sink.hpp>
 #include <nexigen/chrono/null_sink.hpp>
 #include <nexigen/chrono/stamp_source.hpp>

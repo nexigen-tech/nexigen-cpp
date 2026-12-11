@@ -13,8 +13,8 @@
 #include <nexigen/chrono/utc_offset.hpp>
 #include <nexigen/tracing/chrome_trace_sink.hpp>
 #include <nexigen/tracing/console_trace_sink.hpp>
-#include <nexigen/tracing/detail/attribute_format.hpp>
-#include <nexigen/tracing/detail/json_writer.hpp>
+#include <nexigen/tracing/attribute_format.hpp>
+#include <nexigen/tracing/json_writer.hpp>
 #include <nexigen/tracing/detail/text_format.hpp>
 #include <nexigen/tracing/json_file_trace_sink.hpp>
 
@@ -83,9 +83,8 @@ void append_location_fields(detail::FixedWriter& writer, const SpanRecord& recor
     static_cast<void>(writer.append_sv(",\"name\":\""));
     static_cast<void>(writer.append_escaped(record.name_view()));
     static_cast<void>(writer.append_sv("\",\"file\":\""));
-    static_cast<void>(writer.append_escaped(record.file_name != nullptr
-                                                ? std::string_view(record.file_name)
-                                                : std::string_view{}));
+    static_cast<void>(writer.append_escaped(
+        record.file_name != nullptr ? std::string_view(record.file_name) : std::string_view{}));
     static_cast<void>(writer.append_sv("\",\"function\":\""));
     static_cast<void>(writer.append_escaped(record.function_name != nullptr
                                                 ? std::string_view(record.function_name)
@@ -211,8 +210,8 @@ core::Status JsonFileTraceSink::write_record_line(const SpanRecord& record,
 
     detail::FixedWriter writer{scratch_, detail::json_scratch_capacity};
     append_identity_fields(writer, record, std::string_view(app_, app_len_));
-    append_timing_fields(writer, record,
-                         std::string_view(boot_text_, chrono::boot_token_text_size), utc, end_utc);
+    append_timing_fields(writer, record, std::string_view(boot_text_, chrono::boot_token_text_size),
+                         utc, end_utc);
     append_location_fields(writer, record);
     append_attributes(writer, record);
 

@@ -28,7 +28,7 @@
 #include <nlohmann/json.hpp>
 
 #include <nexigen/core/result.hpp>
-#include <nexigen/core/detail/fault_injection.hpp>
+#include <nexigen/core/fault_injection.hpp>
 #include <nexigen/core/http_parse.hpp>
 #include <nexigen/hub/discovery.hpp>
 #include <nexigen/hub/http_server.hpp>
@@ -37,7 +37,7 @@
 #include <nexigen/hub/stream_record.hpp>
 #include <nexigen/hub/streaming.hpp>
 #include <nexigen/hub/web_assets.hpp>
-#include <nexigen/exec/sys_helpers.hpp>
+#include <nexigen/exec/process/sys_helpers.hpp>
 
 #include "http_sse.hpp"
 #include "http_transport.hpp"

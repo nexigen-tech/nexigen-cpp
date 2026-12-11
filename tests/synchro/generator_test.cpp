@@ -18,13 +18,13 @@
 #include <unistd.h>
 
 #include <nexigen/chrono/timestamp.hpp>
-#include <nexigen/com/channel_config.hpp>
-#include <nexigen/com/error.hpp>
-#include <nexigen/com/event_consumer_set.hpp>
-#include <nexigen/com/node.hpp>
-#include <nexigen/com/service_name.hpp>
+#include <nexigen/com/pubsub/channel_config.hpp>
+#include <nexigen/com/pubsub/error.hpp>
+#include <nexigen/com/event/event_consumer_set.hpp>
+#include <nexigen/com/pubsub/node.hpp>
+#include <nexigen/com/pubsub/service_name.hpp>
 #include <nexigen/metrics/concurrency_policy.hpp>
-#include <nexigen/synchro/detail/sync_faults.hpp>
+#include <nexigen/synchro/sync_faults.hpp>
 #include <nexigen/synchro/sync_error_kind.hpp>
 #include <nexigen/synchro/sync_generator.hpp>
 #include <nexigen/synchro/sync_schedule.hpp>

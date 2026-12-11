@@ -21,7 +21,7 @@
 
 #include <nexigen/chrono/time_base_host_domain.hpp>
 #include <nexigen/chrono/timestamp.hpp>
-#include <nexigen/core/detail/fault_injection.hpp>
+#include <nexigen/core/fault_injection.hpp>
 
 namespace nexigen::chrono {
 namespace {

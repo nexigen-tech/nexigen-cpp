@@ -65,9 +65,9 @@ in the stream list.
 
 ## Impact
 
-- **Code**: `include/nexigen/com/video_stream_config.hpp` (descriptor gains
+- **Code**: `include/nexigen/com/video/video_stream_config.hpp` (descriptor gains
   `stream_name`; extradata budget shrinks ~992 -> ~926 bytes),
-  `include/nexigen/com/service_naming.hpp` (per-stream `Video/<name>` helper),
+  `include/nexigen/com/pubsub/service_naming.hpp` (per-stream `Video/<name>` helper),
   `src/recorder/*` (multi-stream capture, stream identity in storage), and a new
   `tools/nexigen-videoview/` (model/backend/ui split per the recipe).
 - **Tests**: `tests/tools/recd_video_producer.cpp` and the recorder video smoke

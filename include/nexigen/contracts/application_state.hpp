@@ -15,10 +15,10 @@
 #include <string>
 #include <utility>
 
-#include <nexigen/com/error.hpp>
-#include <nexigen/com/event.hpp>
-#include <nexigen/com/node.hpp>
-#include <nexigen/com/service_name.hpp>
+#include <nexigen/com/pubsub/error.hpp>
+#include <nexigen/com/event/event.hpp>
+#include <nexigen/com/pubsub/node.hpp>
+#include <nexigen/com/pubsub/service_name.hpp>
 #include <nexigen/contracts/app_state.hpp>
 
 namespace nexigen::contracts {

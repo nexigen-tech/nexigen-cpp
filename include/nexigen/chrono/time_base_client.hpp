@@ -24,8 +24,8 @@
 
 #include <nexigen/core/serialization_mandate.hpp>
 
-#include <nexigen/chrono/detail/time_base_segment.hpp>
-#include <nexigen/chrono/detail/time_base_seqlock.hpp>
+#include <nexigen/chrono/time_base_segment.hpp>
+#include <nexigen/chrono/time_base_seqlock.hpp>
 #include <nexigen/chrono/domain_coefficient.hpp>
 #include <nexigen/chrono/time_base_block.hpp>
 #include <nexigen/chrono/time_base_status.hpp>

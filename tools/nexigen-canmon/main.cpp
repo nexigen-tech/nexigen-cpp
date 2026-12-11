@@ -17,7 +17,7 @@
 #include <nexigen/hw/can/com/can_client.hpp>
 #include <nexigen/hw/can/can_service_names.hpp>
 #include <nexigen/hw/can/can_tool_options.hpp>
-#include <nexigen/hw/can/detail/can_message_ring.hpp>
+#include <nexigen/hw/can/can_message_ring.hpp>
 
 namespace app = nexigen::app;
 namespace can = nexigen::hw::can;

@@ -3,7 +3,7 @@
 #include <span>
 #include <vector>
 
-#include <nexigen/com/event_producer.hpp>
+#include <nexigen/com/event/event_producer.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/hw/can/can_channel_config.hpp>
 #include <nexigen/hw/can/can_channel_status.hpp>

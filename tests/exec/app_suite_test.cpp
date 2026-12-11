@@ -31,25 +31,25 @@
 #include <nexigen/chrono/time_base_status.hpp>
 #include <nexigen/chrono/time_base_access.hpp>
 #include <nexigen/chrono/timestamp.hpp>
-#include <nexigen/exec/detail/time_base_gate.hpp>
-#include <nexigen/exec/admission_control.hpp>
-#include <nexigen/exec/cgroup_budget.hpp>
-#include <nexigen/exec/host_capacity.hpp>
+#include <nexigen/exec/state/detail/time_base_gate.hpp>
+#include <nexigen/exec/resource/admission_control.hpp>
+#include <nexigen/exec/resource/cgroup_budget.hpp>
+#include <nexigen/exec/resource/host_capacity.hpp>
 #include <nexigen/core/result.hpp>
-#include <nexigen/exec/app_suite.hpp>
-#include <nexigen/exec/control_host.hpp>
-#include <nexigen/exec/execution_state_tracker.hpp>
-#include <nexigen/exec/instance_lifecycle.hpp>
-#include <nexigen/exec/execution_manager.hpp>
-#include <nexigen/exec/process_state.hpp>
-#include <nexigen/exec/process_lifecycle.hpp>
-#include <nexigen/exec/platform_controls.hpp>
-#include <nexigen/exec/deterministic_client.hpp>
-#include <nexigen/exec/detail/suite_launch_plan.hpp>
-#include <nexigen/exec/manifest_accessor.hpp>
-#include <nexigen/exec/machine_manifest.hpp>
+#include <nexigen/exec/suite/app_suite.hpp>
+#include <nexigen/exec/control/control_host.hpp>
+#include <nexigen/exec/state/execution_state_tracker.hpp>
+#include <nexigen/exec/instance/instance_lifecycle.hpp>
+#include <nexigen/exec/control/execution_manager.hpp>
+#include <nexigen/exec/process/process_state.hpp>
+#include <nexigen/exec/process/process_lifecycle.hpp>
+#include <nexigen/exec/control/platform_controls.hpp>
+#include <nexigen/exec/instance/deterministic_client.hpp>
+#include <nexigen/exec/suite/detail/suite_launch_plan.hpp>
+#include <nexigen/exec/instance/manifest_accessor.hpp>
+#include <nexigen/exec/instance/machine_manifest.hpp>
 #include <nexigen/contracts/state_result.hpp>
-#include <nexigen/exec/unrecoverable_state.hpp>
+#include <nexigen/exec/state/unrecoverable_state.hpp>
 
 namespace core = nexigen::core;
 namespace exec = nexigen::exec;

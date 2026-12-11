@@ -853,6 +853,14 @@ _Избегать_: ignore list, exceptions file
 Объявленные CMake-связи между целями модулей; отображаются `cmake/link-targets.tsv` и проверяются против графа включений скриптом `cmake/check_link_graph.py`. Каждое межмодульное включение должно быть достижимо объявленной связью нужной видимости, и ни одна связь не может идти вверх или вбок по рангу.
 _Избегать_: dependency list, import graph
 
+**Header ownership** (владение заголовком):
+Единственная цель и file set, которым принадлежит заголовок из `include/nexigen/`: публичный заголовок входит в `FILE_SET HEADERS` одной цели, `detail/`-заголовок — в private file set или во внутренние источники той же цели. `cmake/check_link_graph.py` отвергает заголовок без владельца, с двумя владельцами или с владельцем из другого модуля, а включение разрешает по цели-владельцу.
+_Избегать_: header table, header map
+
+**Module build file** (файл сборки модуля):
+`src/<module>/CMakeLists.txt`, который определяет цели модуля, источники, header file sets, include-каталоги, определения, связи и PCH. Корневой `CMakeLists.txt` только настраивает опции, общую options-цель, поиск зависимостей, экспорт пакета и вызовы `add_subdirectory`.
+_Избегать_: root build, monolithic CMake
+
 **Primary target** (первичная цель):
 Цель модуля, несущая его основную библиотеку и служащая продолжением достижимости для других модулей (`nexigen_recorder`, `nexigen_logging`). **Secondary target** (вторичная цель):
 другая цель того же модуля — COM-адаптер, `state_client` или `exec_control`; её связи учитываются для модуля, но другие модули через неё не проходят.
@@ -861,6 +869,18 @@ _Избегать_: main target, extra target
 **Adapter target** (цель-адаптер):
 Вторичная цель, добавляющая опциональную зависимость для части заголовков модуля, например `nexigen_recorder_com` (recorder + com) или `nexigen_logging_com` (logging + com). Она сохраняет первичную цель свободной от опциональной зависимости.
 _Избегать_: wrapper target, bridge target
+
+**Public header** (публичный заголовок):
+Заголовок из `include/nexigen/<module>/`, который не находится в каталоге `detail/`. Он входит в публичный `FILE_SET HEADERS` одной цели, устанавливается вместе с пакетом и не может включать `detail/`-заголовки своего модуля (`cmake/check_detail_privacy.py`). COM-зависимый заголовок `app`, `contracts` или `exec` публичен только в COM-сборке.
+_Избегать_: exposed header, API file
+
+**Detail header** (`detail/`-заголовок):
+Заголовок из каталога `detail/` модуля. Он приватный для модуля и для пакета: входит в private file set (или во внутренние источники), не устанавливается, и его включают только код самого модуля и его тесты.
+_Избегать_: internal header, private include
+
+**Package surface** (поверхность пакета):
+Дерево заголовков, которое релиз устанавливает в `<prefix>/include/nexigen/`, — ровно публичные заголовки модулей, собираемых конфигурацией, плюс задокументированный definitions unit для custom policy `nexigen/app/application_impl.cpp` (файл реализации, не заголовок). Каждый установленный заголовок компилируется сам по себе; это проверяют `tests/packaging/public_headers` и `tests/packaging/smoke_test.sh` — по каждому заголовку и для каждой конфигурации сборки.
+_Избегать_: installed tree, exported headers
 
 ### Словарь без JSON
 

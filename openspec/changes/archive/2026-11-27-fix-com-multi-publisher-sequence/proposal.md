@@ -27,7 +27,7 @@ None.
 
 ## Impact
 
-- **Code**: `include/nexigen/com/detail/event_sequence_tracker.hpp`, `include/nexigen/com/event_consumer.hpp`, `include/nexigen/hw/can/com/{can_transport,can_client}.hpp`, `tools/nexigen-canrx`, `tools/nexigen-cantx`, `tools/detail/can_tool_common.hpp`, `tools/nexigen-canview/backend/capture_thread.cpp`, and the related tests.
+- **Code**: `include/nexigen/com/detail/event_sequence_tracker.hpp`, `include/nexigen/com/event/event_consumer.hpp`, `include/nexigen/hw/can/com/{can_transport,can_client}.hpp`, `tools/nexigen-canrx`, `tools/nexigen-cantx`, `tools/detail/can_tool_common.hpp`, `tools/nexigen-canview/backend/capture_thread.cpp`, and the related tests.
 - **APIs**: no signature change to `EventConsumer` or `EventSequenceTracker::observe()`; `EventSequenceTracker` gains an explicit constructor argument with a default of `1`, preserving existing callers.
 - **Performance / latency**: single-publisher channels keep the original branch and pay only one comparison. Multi-publisher channels add a bounded scan of at most `max_publishers` (≤16) slots plus one 16-byte `memcmp` per event; no allocation, syscall, lock, formatting, or blocking. The path stays wait-free and bounded.
 - **Memory**: `EventSequenceTracker` grows from 88 B to 768 B (one 16×40 B publisher table, one 40 B overflow state, the counter, and the existing 80 B statistics). `EventConsumerSet<16>` worst case grows by about 10.6 KiB. Storage is fixed and in-place; no heap allocation is introduced.

@@ -14,7 +14,7 @@
 #include <nexigen/chrono/timestamp.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/metrics/detail/affinity.hpp>
-#include <nexigen/metrics/detail/change_detection.hpp>
+#include <nexigen/metrics/change_detection.hpp>
 #include <nexigen/metrics/detail/kind_registry.hpp>
 #include <nexigen/metrics/metric_provider.hpp>
 

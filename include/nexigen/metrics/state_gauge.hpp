@@ -26,11 +26,11 @@
 #include <string_view>
 
 #include <nexigen/metrics/concepts/metric_concept.hpp>
-#include <nexigen/metrics/detail/change_detection.hpp>
-#include <nexigen/metrics/detail/instrument_facade.hpp>
-#include <nexigen/metrics/detail/instrument_helpers.hpp>
-#include <nexigen/metrics/detail/layout.hpp>
-#include <nexigen/metrics/detail/probes.hpp>
+#include <nexigen/metrics/change_detection.hpp>
+#include <nexigen/metrics/instrument_facade.hpp>
+#include <nexigen/metrics/instrument_helpers.hpp>
+#include <nexigen/metrics/layout.hpp>
+#include <nexigen/metrics/probes.hpp>
 #include <nexigen/metrics/metric_snapshot.hpp>
 #include <nexigen/metrics/policy_enums.hpp>
 
@@ -324,14 +324,13 @@ private:
 ///          unless the caller establishes happens-before (for example with
 ///          `collect_now()` on the recording thread).
 template <ConcurrencyPolicy Concurrency, AccessPolicy Access, ResetPolicy Reset>
-class StateGauge
-    : public detail::InstrumentFacade<StateGauge<Concurrency, Access, Reset>, MetricKind::State,
-                                      Concurrency, Access, Reset> {
+class StateGauge : public detail::InstrumentFacade<StateGauge<Concurrency, Access, Reset>,
+                                                   MetricKind::State, Concurrency, Access, Reset> {
     static_assert(Concurrency == ConcurrencyPolicy::SingleThreaded ||
                       Concurrency == ConcurrencyPolicy::MultiThreaded,
                   "unknown concurrency policy");
     using Base = detail::InstrumentFacade<StateGauge<Concurrency, Access, Reset>, MetricKind::State,
-                                         Concurrency, Access, Reset>;
+                                          Concurrency, Access, Reset>;
 
 public:
     using Base::kind;

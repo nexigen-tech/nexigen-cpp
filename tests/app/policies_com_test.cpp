@@ -13,10 +13,10 @@
 #include <nlohmann/json.hpp>
 
 #include <nexigen/app/policies/iceoryx2_policy.hpp>
-#include <nexigen/com/node.hpp>
-#include <nexigen/com/service_name.hpp>
-#include <nexigen/com/subscriber.hpp>
-#include <nexigen/com/transport_header.hpp>
+#include <nexigen/com/pubsub/node.hpp>
+#include <nexigen/com/pubsub/service_name.hpp>
+#include <nexigen/com/pubsub/subscriber.hpp>
+#include <nexigen/com/pubsub/transport_header.hpp>
 #include <nexigen/logging/log_frame.hpp>
 #include <nexigen/logging/log_service_options.hpp>
 #include <nexigen/metrics/metric_batch_snapshot.hpp>

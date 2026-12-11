@@ -21,11 +21,11 @@
 
 #include <nlohmann/json.hpp>
 
-#include <nexigen/com/event.hpp>
-#include <nexigen/com/node.hpp>
-#include <nexigen/com/subscriber.hpp>
-#include <nexigen/com/transport_header.hpp>
-#include <nexigen/com/waitset.hpp>
+#include <nexigen/com/event/event.hpp>
+#include <nexigen/com/pubsub/node.hpp>
+#include <nexigen/com/pubsub/subscriber.hpp>
+#include <nexigen/com/pubsub/transport_header.hpp>
+#include <nexigen/com/pubsub/waitset.hpp>
 #include <nexigen/chrono/civil_time.hpp>
 #include <nexigen/chrono/timestamp.hpp>
 #include <nexigen/chrono/utc_offset.hpp>

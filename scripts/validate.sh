@@ -174,6 +174,7 @@ if [ "$TIER" = "coverage" ]; then
         cmake -S "$ROOT" -B "$COVERAGE_BUILD_DIR" \
             -DCMAKE_BUILD_TYPE=Debug \
             -DNEXIGEN_BUILD_TESTS=ON \
+            -DNEXIGEN_BUILD_EXAMPLES=OFF \
             -DNEXIGEN_ENABLE_COVERAGE=ON \
             -DNEXIGEN_ENABLE_FAULT_INJECTION=ON \
             -DNEXIGEN_ENABLE_COM=OFF

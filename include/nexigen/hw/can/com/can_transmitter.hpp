@@ -13,9 +13,9 @@
 #include <vector>
 
 #include <nexigen/chrono/timestamp.hpp>
-#include <nexigen/com/event_producer.hpp>
-#include <nexigen/com/node.hpp>
-#include <nexigen/com/schema_announcer.hpp>
+#include <nexigen/com/event/event_producer.hpp>
+#include <nexigen/com/pubsub/node.hpp>
+#include <nexigen/com/schema/schema_announcer.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/hw/can/can_channel_status.hpp>
 #include <nexigen/hw/can/can_channel_tracker.hpp>
@@ -24,7 +24,7 @@
 #include <nexigen/hw/can/can_message.hpp>
 #include <nexigen/hw/can/can_message_batch.hpp>
 #include <nexigen/hw/can/com/can_channel_status_schema.hpp>
-#include <nexigen/hw/can/detail/can_message_ring.hpp>
+#include <nexigen/hw/can/can_message_ring.hpp>
 
 namespace nexigen::hw::can {
 

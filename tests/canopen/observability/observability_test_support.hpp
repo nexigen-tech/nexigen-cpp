@@ -24,8 +24,8 @@
 #include <nexigen/core/log_level.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/logging/concepts/logger_concept.hpp>
-#include <nexigen/logging/detail/format_param.hpp>
-#include <nexigen/logging/detail/logger_convenience.hpp>
+#include <nexigen/logging/format_param.hpp>
+#include <nexigen/logging/logger_convenience.hpp>
 #include <nexigen/metrics/metric_provider.hpp>
 #include <nexigen/metrics/meter.hpp>
 #include <nexigen/metrics/metric_provider_config.hpp>

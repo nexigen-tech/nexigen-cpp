@@ -19,7 +19,7 @@ detached supervisor держит его read-only весь срок жизни s
 ## Схема верхнего уровня
 
 ```cpp
-// include/nexigen/exec/suite_manifest.hpp
+// include/nexigen/exec/suite/suite_manifest.hpp
 struct SuiteManifest {
     std::uint32_t version{0};                            // должен быть 1
     std::string suite_id{};                              // безопасный идентификатор
@@ -56,7 +56,7 @@ struct SuiteManifest {
 ### Запись приложения (`apps[]`)
 
 ```cpp
-// include/nexigen/exec/app_spec.hpp
+// include/nexigen/exec/instance/app_spec.hpp
 struct AppSpec {
     std::string app{};                 // имя приложения (часть идентичности экземпляра)
     std::string instance{};            // id экземпляра (часть идентичности экземпляра)
@@ -82,7 +82,7 @@ struct AppSpec {
 ### Function Groups
 
 ```cpp
-// include/nexigen/exec/suite_manifest.hpp
+// include/nexigen/exec/suite/suite_manifest.hpp
 struct FunctionGroupConfig {
     std::string name{};                // например "ADAS"
     std::vector<std::string> states{}; // состояния, в которых группа может быть
@@ -96,7 +96,7 @@ struct FunctionGroupConfig {
 ### State-dependent startup и зависимости
 
 ```cpp
-// include/nexigen/exec/state_dependent_startup_config.hpp
+// include/nexigen/exec/state/state_dependent_startup_config.hpp
 struct StateDependentStartupConfig {
     std::string state{};                 // состояние Function Group, к которому относится
     std::vector<std::string> args{};     // аргументы дословно (без shell)
@@ -108,7 +108,7 @@ struct StateDependentStartupConfig {
     std::vector<ExecutionDependency> dependencies{}; // требуемые состояния процессов
 };
 
-// include/nexigen/exec/execution_dependency.hpp
+// include/nexigen/exec/control/execution_dependency.hpp
 struct ExecutionDependency {
     std::string process{};               // имя целевого приложения
     ProcessState state{ProcessState::Running}; // Running или Terminated
@@ -420,7 +420,7 @@ Suite проверяет файлы настроек и ставит гейт с
 
 | Забота | Файл |
 |---|---|
-| Структуры манифеста | `include/nexigen/exec/suite_manifest.hpp`, `app_spec.hpp`, `state_dependent_startup_config.hpp`, `execution_dependency.hpp`, `process_type.hpp`, `impact_on_app_suite_operability.hpp` |
-| Подобъекты платформы / целостности | `include/nexigen/exec/platform_controls.hpp`, `settings_digest.hpp` |
+| Структуры манифеста | `include/nexigen/exec/suite/suite_manifest.hpp`, `app_spec.hpp`, `state_dependent_startup_config.hpp`, `execution_dependency.hpp`, `process_type.hpp`, `impact_on_app_suite_operability.hpp` |
+| Подобъекты платформы / целостности | `include/nexigen/exec/control/platform_controls.hpp`, `settings_digest.hpp` |
 | Загрузка + валидация + JSON | `src/exec/suite_manifest.cpp` |
 | Реальный демо-манифест | `examples/suite/run_suite_demo.sh` |

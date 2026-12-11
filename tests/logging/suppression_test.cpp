@@ -8,7 +8,7 @@
 #include <vector>
 
 #include <nexigen/logging/iceoryx2_logger_config.hpp>
-#include <nexigen/logging/detail/producer.hpp>
+#include <nexigen/logging/producer.hpp>
 
 #define NX_CHECK_EQ(actual, expected) NX_CHECK((actual) == (expected))
 

@@ -6,7 +6,7 @@
 
 #include <nexigen/core/result.hpp>
 #include <nexigen/chrono/civil_time.hpp>
-#include <nexigen/logging/detail/json_writer.hpp>
+#include <nexigen/logging/json_writer.hpp>
 #include <nexigen/core/log_level.hpp>
 
 namespace nexigen::logging::detail {

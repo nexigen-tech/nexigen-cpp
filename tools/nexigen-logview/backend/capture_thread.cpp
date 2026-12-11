@@ -8,8 +8,8 @@
 #include <sched.h>
 #include <sys/resource.h>
 
-#include <nexigen/com/service_name.hpp>
-#include <nexigen/com/transport_header.hpp>
+#include <nexigen/com/pubsub/service_name.hpp>
+#include <nexigen/com/pubsub/transport_header.hpp>
 #include <nexigen/core/thread_management.hpp>
 #include <nexigen/logging/log_service_options.hpp>
 

@@ -9,7 +9,7 @@
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wnull-dereference"
 #include <nlohmann/json.hpp>
-#include <nexigen/core/detail/json_field.hpp>
+#include <nexigen/core/json_field.hpp>
 #include <nexigen/core/enum_traits.hpp>
 #include <nexigen/logging/detail/config_json.hpp>
 #pragma GCC diagnostic pop

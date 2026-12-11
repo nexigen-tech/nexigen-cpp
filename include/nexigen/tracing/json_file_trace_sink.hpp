@@ -50,7 +50,7 @@
 #include <nexigen/core/result.hpp>
 #include <nexigen/core/sink_io.hpp>
 #include <nexigen/tracing/concepts/tracer_concept.hpp>
-#include <nexigen/tracing/detail/json_writer.hpp>
+#include <nexigen/tracing/json_writer.hpp>
 #include <nexigen/tracing/json_file_trace_sink_config.hpp>
 #include <nexigen/tracing/span_record.hpp>
 

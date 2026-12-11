@@ -188,7 +188,8 @@ void test_core_sources_do_not_include_telemetry() {
 }
 
 void test_core_target_does_not_link_telemetry() {
-    std::ifstream stream{std::filesystem::path{NEXIGEN_SOURCE_DIR} / "CMakeLists.txt"};
+    std::ifstream stream{std::filesystem::path{NEXIGEN_SOURCE_DIR} / "src" / "canopen" /
+                         "CMakeLists.txt"};
     NX_CHECK(stream.good());
     std::ostringstream buffer;
     buffer << stream.rdbuf();

@@ -5,7 +5,7 @@ The project keeps a single definition site for the field-extraction vocabulary
 (spec `core/serialization`, requirement "Manifest and config deserialization
 uses a shared field vocabulary"):
 
-  * `read_*` / `collect_*` / `to_*` live in `include/nexigen/core/detail/json_field.hpp`
+  * `read_*` / `collect_*` / `to_*` live in `include/nexigen/core/json_field.hpp`
   * the enum glue (`read_enum`, `read_optional_enum`, `enum_to_json`,
     `enum_from_json`) lives in `include/nexigen/core/enum_traits.hpp`
 
@@ -25,7 +25,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-FIELD_HEADER = "include/nexigen/core/detail/json_field.hpp"
+FIELD_HEADER = "include/nexigen/core/json_field.hpp"
 ENUM_HEADER = "include/nexigen/core/enum_traits.hpp"
 
 # The exact field-extraction vocabulary. Every function here reads object fields

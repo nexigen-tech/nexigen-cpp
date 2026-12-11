@@ -853,6 +853,14 @@ _Avoid_: ignore list, exceptions file
 The declared CMake edges between module targets, mapped by `cmake/link-targets.tsv` and checked against the include graph by `cmake/check_link_graph.py`. A cross-module include must be reachable through a declared link of the right visibility, and no link may point up or sideways in rank.
 _Avoid_: dependency list, import graph
 
+**Header ownership**:
+The single target and file set that own a header under `include/nexigen/`: a public header is in one target's `FILE_SET HEADERS`, a `detail/` header is a private file set or an internal source of the same target. `cmake/check_link_graph.py` rejects an unowned, doubly-owned or wrong-module header, and resolves an include against the owning target.
+_Avoid_: header table, header map
+
+**Module build file**:
+`src/<module>/CMakeLists.txt`, which defines that module's targets, sources, header file sets, include directories, definitions, links and PCH. The root `CMakeLists.txt` only configures options, the shared options target, dependency discovery, the package export and `add_subdirectory` calls.
+_Avoid_: root build, monolithic CMake
+
 **Primary target**:
 The target of a module that carries its main library and through which other modules' reachability continues (`nexigen_recorder`, `nexigen_logging`). **Secondary target**:
 another target of the same module — a COM adapter, `state_client` or `exec_control` — whose links count for the module but which other modules cannot traverse.
@@ -861,6 +869,18 @@ _Avoid_: main target, extra target
 **Adapter target**:
 A secondary target that adds an optional dependency for a subset of a module's headers, such as `nexigen_recorder_com` (recorder + com) or `nexigen_logging_com` (logging + com). It keeps the primary target free of the optional dependency.
 _Avoid_: wrapper target, bridge target
+
+**Public header**:
+A header under `include/nexigen/<module>/` that is not under a `detail/` directory. It lives in one target's public `FILE_SET HEADERS`, is installed with the package, and may not include its own module's `detail/` headers (`cmake/check_detail_privacy.py`). A COM-facing header of `app`, `contracts` or `exec` is public only in a COM build.
+_Avoid_: exposed header, API file
+
+**Detail header**:
+A header under a `detail/` directory of a module. It is private to the module and to the package: it belongs to a private file set (or an internal source), is not installed, and only its own module's code and the module's tests include it.
+_Avoid_: internal header, private include
+
+**Package surface**:
+The header tree a release installs under `<prefix>/include/nexigen/` — exactly the public headers of the modules the configuration builds, plus the documented custom-policy definitions unit `nexigen/app/application_impl.cpp` (an implementation file, not a header). Every installed header compiles on its own; `tests/packaging/public_headers` and `tests/packaging/smoke_test.sh` check it per header and per build configuration.
+_Avoid_: installed tree, exported headers
 
 ### JSON-free vocabulary
 

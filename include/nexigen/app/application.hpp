@@ -9,9 +9,9 @@
 /// lifecycle decisions.
 ///
 /// This header is a declaration surface. The runtime state lives in
-/// `nexigen/app/detail/application_impl.hpp` and the member definitions are
+/// `nexigen/app/application_impl.hpp` and the member definitions are
 /// compiled from `src/app/application.cpp` (installed as
-/// `nexigen/app/detail/application_impl.cpp`); the library compiles one explicit
+/// `nexigen/app/application_impl.cpp`); the library compiles one explicit
 /// instantiation per built-in policy. A user-defined policy includes the
 /// definitions unit in the translation unit that instantiates it (documented
 /// escape hatch). Types named only through pointers or references are forward
@@ -33,7 +33,7 @@
 #include <nexigen/app/stop_reason.hpp>
 #include <nexigen/app/time_base_mode.hpp>
 #include <nexigen/com/concepts/event_payload_concept.hpp>
-#include <nexigen/com/error.hpp>
+#include <nexigen/com/pubsub/error.hpp>
 #include <nexigen/contracts/group_state_payload.hpp>
 #include <nexigen/contracts/trigger_response.hpp>
 #include <nexigen/core/concepts/meter_concept.hpp>
@@ -122,7 +122,7 @@ class OutputAttachment;
 /// @note The destructor calls `shutdown()` as a safety net; callers should still
 ///       shut down explicitly so failures can be reported.
 /// @note A user-defined policy must include
-///       `nexigen/app/detail/application_impl.cpp` in the translation unit that
+///       `nexigen/app/application_impl.cpp` in the translation unit that
 ///       instantiates `Application<Policy>`; the built-in policies are
 ///       instantiated by the library.
 template <class Policy> class Application {

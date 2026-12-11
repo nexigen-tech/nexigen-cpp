@@ -27,14 +27,14 @@
 #include <unistd.h>
 
 #include <nexigen/core/result.hpp>
-#include <nexigen/exec/cgroup_budget.hpp>
-#include <nexigen/exec/detail/cpu_stat.hpp>
-#include <nexigen/exec/detail/execution_time_monitor.hpp>
-#include <nexigen/exec/detail/throttle_tracker.hpp>
-#include <nexigen/exec/execution_manager_logging.hpp>
-#include <nexigen/exec/execution_manager_metric_sink.hpp>
-#include <nexigen/exec/execution_manager_metrics.hpp>
-#include <nexigen/exec/suite_manifest.hpp>
+#include <nexigen/exec/resource/cgroup_budget.hpp>
+#include <nexigen/exec/resource/detail/cpu_stat.hpp>
+#include <nexigen/exec/control/detail/execution_time_monitor.hpp>
+#include <nexigen/exec/resource/detail/throttle_tracker.hpp>
+#include <nexigen/exec/control/execution_manager_logging.hpp>
+#include <nexigen/exec/control/execution_manager_metric_sink.hpp>
+#include <nexigen/exec/control/execution_manager_metrics.hpp>
+#include <nexigen/exec/suite/suite_manifest.hpp>
 #include <nexigen/logging/settings.hpp>
 
 namespace core = nexigen::core;

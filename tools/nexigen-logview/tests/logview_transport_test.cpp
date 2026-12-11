@@ -8,11 +8,11 @@
 #include <string>
 #include <thread>
 
-#include <nexigen/com/event.hpp>
-#include <nexigen/com/node.hpp>
-#include <nexigen/com/publisher.hpp>
-#include <nexigen/com/service_name.hpp>
-#include <nexigen/com/transport_header.hpp>
+#include <nexigen/com/event/event.hpp>
+#include <nexigen/com/pubsub/node.hpp>
+#include <nexigen/com/pubsub/publisher.hpp>
+#include <nexigen/com/pubsub/service_name.hpp>
+#include <nexigen/com/pubsub/transport_header.hpp>
 #include <nexigen/logging/log_frame.hpp>
 #include <nexigen/logging/log_service_options.hpp>
 

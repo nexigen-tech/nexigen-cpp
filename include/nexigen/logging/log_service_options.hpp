@@ -8,7 +8,7 @@
 // lifetime of the service; a mismatch is rejected by the transport.
 #pragma once
 
-#include <nexigen/com/publish_subscribe_options.hpp>
+#include <nexigen/com/pubsub/publish_subscribe_options.hpp>
 #include <nexigen/logging/log_service_capacity.hpp>
 
 namespace nexigen::logging {

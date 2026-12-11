@@ -62,7 +62,7 @@
 #include <type_traits>
 
 #include <nexigen/chrono/timestamp.hpp>
-#include <nexigen/logging/detail/arg_pack.hpp>
+#include <nexigen/logging/arg_pack.hpp>
 #include <nexigen/core/log_level.hpp>
 
 namespace nexigen::logging {

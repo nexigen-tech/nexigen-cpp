@@ -15,7 +15,7 @@
 #include <cstdint>
 #include <string>
 
-#include <nexigen/core/detail/json_field.hpp>
+#include <nexigen/core/json_field.hpp>
 #include <nexigen/tracing/iceoryx2_trace_sink_config.hpp>
 
 namespace nexigen::tracing {

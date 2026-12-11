@@ -10,7 +10,7 @@
 
 #include <nlohmann/json.hpp>
 
-#include <nexigen/com/service_naming.hpp>
+#include <nexigen/com/pubsub/service_naming.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/core/thread_management.hpp>
 

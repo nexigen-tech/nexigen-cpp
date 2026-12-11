@@ -32,11 +32,11 @@
 #include "../support/test_temp.hpp"
 
 #include <nexigen/core/result.hpp>
-#include <nexigen/core/detail/fault_injection.hpp>
-#include <nexigen/exec/instance_lifecycle.hpp>
-#include <nexigen/exec/execution_manager.hpp>
-#include <nexigen/exec/executable_digest.hpp>
-#include <nexigen/exec/platform_controls.hpp>
+#include <nexigen/core/fault_injection.hpp>
+#include <nexigen/exec/instance/instance_lifecycle.hpp>
+#include <nexigen/exec/control/execution_manager.hpp>
+#include <nexigen/exec/process/executable_digest.hpp>
+#include <nexigen/exec/control/platform_controls.hpp>
 
 namespace core = nexigen::core;
 namespace exec = nexigen::exec;

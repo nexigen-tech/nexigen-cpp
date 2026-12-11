@@ -11,7 +11,7 @@
 #include <string_view>
 #include <vector>
 
-#include <nexigen/com/client.hpp>
+#include <nexigen/com/pubsub/client.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/contracts/state_ack.hpp>
 #include <nexigen/contracts/state_command.hpp>

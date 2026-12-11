@@ -203,6 +203,9 @@ jobs:
       - name: Check module layering
         run: python3 cmake/check_layering.py --root .
 
+      - name: Check detail privacy
+        run: python3 cmake/check_detail_privacy.py --root .
+
       - name: Check link graph
         run: python3 cmake/check_link_graph.py --root .
 
@@ -219,6 +222,7 @@ jobs:
         run: |
           cmake -S . -B build/coverage -G Ninja \
             -DCMAKE_BUILD_TYPE=Debug \
+            -DNEXIGEN_BUILD_EXAMPLES=OFF \
             -DNEXIGEN_ENABLE_COVERAGE=ON \
             -DNEXIGEN_ENABLE_FAULT_INJECTION=ON \
             -DNEXIGEN_COVERAGE_RATCHET="$PWD/quality/ratchet.tsv"
@@ -264,6 +268,12 @@ jobs:
         run: |
           ctest --test-dir build/com --output-on-failure \
             -R "nexigen_recd_smoke|nexigen_event_gap_tracker_tests|nexigen_com_metrics_tests|nexigen_recd_config_tests"
+
+      # Package surface (spec packaging): every installed public header
+      # compiles on its own in the COM configuration, where the full set is
+      # exported. The clang job runs the same test for a COM-free package.
+      - name: Package smoke test (COM)
+        run: ./tests/packaging/smoke_test.sh build/com
 
   viewers:
     name: Viewers (headless)

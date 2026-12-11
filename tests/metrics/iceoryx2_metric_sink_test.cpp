@@ -22,11 +22,11 @@
 #include <thread>
 
 #include <nexigen/chrono/timestamp.hpp>
-#include <nexigen/com/event.hpp>
-#include <nexigen/com/node.hpp>
-#include <nexigen/com/service_name.hpp>
-#include <nexigen/com/subscriber.hpp>
-#include <nexigen/com/transport_header.hpp>
+#include <nexigen/com/event/event.hpp>
+#include <nexigen/com/pubsub/node.hpp>
+#include <nexigen/com/pubsub/service_name.hpp>
+#include <nexigen/com/pubsub/subscriber.hpp>
+#include <nexigen/com/pubsub/transport_header.hpp>
 #include <nexigen/metrics/concepts/metric_sink_concept.hpp>
 #include <nexigen/metrics/iceoryx2_metric_sink.hpp>
 #include <nexigen/metrics/iceoryx2_metric_sink_config.hpp>

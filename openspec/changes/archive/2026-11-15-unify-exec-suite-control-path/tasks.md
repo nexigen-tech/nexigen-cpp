@@ -2,7 +2,7 @@
 
 ## 1. Control host boundary
 
-- [x] 1.1 Add `include/nexigen/exec/control_host.hpp` with the abstract `ControlHost`, `ControlHostFactory`, start/stop handler types, and the global factory slot.
+- [x] 1.1 Add `include/nexigen/exec/control/control_host.hpp` with the abstract `ControlHost`, `ControlHostFactory`, start/stop handler types, and the global factory slot.
 - [x] 1.2 Add the COM-free factory implementation in `src/exec/control_host.cpp` and compile it into `nexigen_exec`; add unit coverage for installing/clearing a factory.
 - [x] 1.3 Add `nexigen_exec_control` (COM-gated) with `ComControlHost`: owns node, registry, tracker, `ExecutionManager`, `StateClient`, listeners, and the `poll`/`request_state`/`ready`/`process_state`/handlers surface.
 - [x] 1.4 Install the factory from `nexigen-exec` and `nexigen-em` only when COM is enabled; keep `nexigen_exec` free of COM symbols.

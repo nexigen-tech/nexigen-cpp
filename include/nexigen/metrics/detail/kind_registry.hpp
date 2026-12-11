@@ -10,8 +10,8 @@
 #include <cstddef>
 #include <cstdint>
 
-#include <nexigen/metrics/detail/layout.hpp>
-#include <nexigen/metrics/detail/registry_slot.hpp>
+#include <nexigen/metrics/layout.hpp>
+#include <nexigen/metrics/registry_slot.hpp>
 #include <nexigen/metrics/metric_provider_config.hpp>
 #include <nexigen/metrics/metric_record.hpp>
 
@@ -26,8 +26,8 @@ namespace detail {
 /// One row per `MetricKind`, indexed by the enum value, so the object size and
 /// the configuration field can never drift into different orders.
 struct KindInfo {
-    std::size_t object_size{0};                       ///< Worst-case bytes of one kind object.
-    std::uint32_t MetricProviderConfig::*capacity{nullptr}; ///< Capacity field capping this kind.
+    std::size_t object_size{0}; ///< Worst-case bytes of one kind object.
+    std::uint32_t MetricProviderConfig::* capacity{nullptr}; ///< Capacity field capping this kind.
 };
 
 /// @brief The single kind descriptor table, in `MetricKind` enum order.
@@ -51,9 +51,9 @@ static_assert(kKindInfo.size() == metric_kind_count,
 /// @param record_capacity Total harvest record count.
 /// @param max_meters Meter capacity.
 /// @return Aligned byte count (fits `std::uint64_t` for every accepted config).
-[[nodiscard]] inline std::uint64_t layout_bytes(
-    const std::array<std::uint32_t, metric_kind_count>& capacities,
-    std::uint64_t record_capacity, std::uint32_t max_meters) noexcept {
+[[nodiscard]] inline std::uint64_t
+layout_bytes(const std::array<std::uint32_t, metric_kind_count>& capacities,
+             std::uint64_t record_capacity, std::uint32_t max_meters) noexcept {
     std::uint64_t total = 0U;
     for (std::size_t i = 0; i < metric_kind_count; ++i) {
         const std::size_t capacity = static_cast<std::size_t>(capacities[i]);
@@ -75,8 +75,8 @@ static_assert(kKindInfo.size() == metric_kind_count,
 ///
 /// @param config Configuration to measure.
 /// @return Aligned byte count for the complete registry block.
-[[nodiscard]] inline std::uint64_t registry_block_bytes(
-    const MetricProviderConfig& config) noexcept {
+[[nodiscard]] inline std::uint64_t
+registry_block_bytes(const MetricProviderConfig& config) noexcept {
     std::array<std::uint32_t, metric_kind_count> capacities{};
     std::uint64_t records = 0U;
     for (std::size_t i = 0; i < metric_kind_count; ++i) {

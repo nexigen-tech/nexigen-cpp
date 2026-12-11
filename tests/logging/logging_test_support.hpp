@@ -40,18 +40,18 @@
 #include "logging_test_paths.hpp"
 
 #include <nexigen/core/result.hpp>
-#include <nexigen/core/detail/fault_injection.hpp>
+#include <nexigen/core/fault_injection.hpp>
 #include <nexigen/core/spsc_ring_buffer.hpp>
 #include <nexigen/chrono/timestamp.hpp>
 #include <nexigen/logging/concepts/logger_concept.hpp>
 #include <nexigen/logging/composite_logger.hpp>
 #include <nexigen/logging/console_logger.hpp>
-#include <nexigen/logging/detail/affinity.hpp>
-#include <nexigen/logging/detail/async_worker.hpp>
-#include <nexigen/logging/detail/json_writer.hpp>
-#include <nexigen/logging/detail/level_control.hpp>
-#include <nexigen/logging/detail/producer.hpp>
-#include <nexigen/logging/detail/rotation.hpp>
+#include <nexigen/logging/affinity.hpp>
+#include <nexigen/logging/async_worker.hpp>
+#include <nexigen/logging/json_writer.hpp>
+#include <nexigen/logging/level_control.hpp>
+#include <nexigen/logging/producer.hpp>
+#include <nexigen/logging/rotation.hpp>
 #include <nexigen/logging/file_logger.hpp>
 #include <nexigen/core/log_level.hpp>
 #include <nexigen/logging/log_record.hpp>

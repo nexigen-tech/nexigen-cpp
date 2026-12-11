@@ -33,11 +33,11 @@
 #include <unistd.h>
 
 #include <nexigen/chrono/boot_identity.hpp>
-#include <nexigen/core/detail/fault_injection.hpp>
+#include <nexigen/core/fault_injection.hpp>
 #include <nexigen/chrono/phc_cross_timestamp.hpp>
 #include <nexigen/core/integrity/crc32c.hpp>
-#include <nexigen/chrono/detail/time_base_segment.hpp>
-#include <nexigen/chrono/detail/time_base_seqlock.hpp>
+#include <nexigen/chrono/time_base_segment.hpp>
+#include <nexigen/chrono/time_base_seqlock.hpp>
 #include <nexigen/chrono/time_base_clock.hpp>
 #include <nexigen/chrono/time_base_device.hpp>
 #include <nexigen/chrono/time_base_daemon_config.hpp>
@@ -46,7 +46,7 @@
 #include <nexigen/chrono/daemon_runtime.hpp>
 #include <nexigen/chrono/detail/deadline.hpp>
 #include <nexigen/chrono/domain_map.hpp>
-#include <nexigen/chrono/detail/kalman2.hpp>
+#include <nexigen/chrono/kalman2.hpp>
 #include <nexigen/chrono/tai_deadline.hpp>
 #include <nexigen/chrono/time_base_client.hpp>
 #include <nexigen/chrono/time_base_host_domain.hpp>

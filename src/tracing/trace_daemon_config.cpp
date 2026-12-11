@@ -15,7 +15,7 @@
 #include <cstdint>
 #include <string>
 
-#include <nexigen/core/detail/json_field.hpp>
+#include <nexigen/core/json_field.hpp>
 #include <nexigen/core/thread_management.hpp>
 #include <nexigen/core/thread_management_json.hpp>
 #include <nexigen/tracing/trace_daemon_config.hpp>

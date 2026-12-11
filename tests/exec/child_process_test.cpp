@@ -8,9 +8,9 @@
 
 #include <nlohmann/json.hpp>
 
-#include <nexigen/exec/app_spec.hpp>
+#include <nexigen/exec/instance/app_spec.hpp>
 #include <nexigen/contracts/app_state.hpp>
-#include <nexigen/exec/child_process.hpp>
+#include <nexigen/exec/process/child_process.hpp>
 
 namespace core = nexigen::core;
 namespace exec = nexigen::exec;

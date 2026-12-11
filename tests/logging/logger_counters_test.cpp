@@ -10,7 +10,7 @@
 #include <nexigen/core/log_level.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/logging/throttle_config.hpp>
-#include <nexigen/logging/detail/producer.hpp>
+#include <nexigen/logging/producer.hpp>
 
 namespace {
 

@@ -20,15 +20,15 @@
 
 #include <nlohmann/json.hpp>
 
-#include <nexigen/com/client.hpp>
-#include <nexigen/com/node.hpp>
-#include <nexigen/com/service_name.hpp>
+#include <nexigen/com/pubsub/client.hpp>
+#include <nexigen/com/pubsub/node.hpp>
+#include <nexigen/com/pubsub/service_name.hpp>
 #include <nexigen/core/integrity/sha256.hpp>
 #include <nexigen/core/result.hpp>
-#include <nexigen/exec/instance_file_io.hpp>
+#include <nexigen/exec/instance/instance_file_io.hpp>
 #include <nexigen/contracts/state_ack.hpp>
 #include <nexigen/contracts/state_command.hpp>
-#include <nexigen/exec/suite_manifest.hpp>
+#include <nexigen/exec/suite/suite_manifest.hpp>
 #include <nexigen/contracts/recovery_request.hpp>
 #include <nexigen/contracts/recovery_response.hpp>
 

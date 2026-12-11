@@ -7,7 +7,7 @@
 #include <utility>
 
 #include <nexigen/chrono/phc_cross_timestamp.hpp>
-#include <nexigen/core/detail/fault_injection.hpp>
+#include <nexigen/core/fault_injection.hpp>
 
 #if defined(__linux__)
 #include <fcntl.h>

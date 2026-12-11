@@ -18,7 +18,7 @@
 #include <utility>
 
 #include <nexigen/core/affinity.hpp>
-#include <nexigen/core/detail/json_field.hpp>
+#include <nexigen/core/json_field.hpp>
 #include <nexigen/core/log_level.hpp>
 #include <nexigen/core/settings_diagnostic.hpp>
 #include <nexigen/logging/log_daemon_config.hpp>

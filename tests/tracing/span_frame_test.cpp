@@ -5,7 +5,7 @@
 
 #include "tracing_test_support.hpp"
 
-#include <nexigen/tracing/detail/fnv1a_64.hpp>
+#include <nexigen/tracing/fnv1a_64.hpp>
 #include <nexigen/tracing/iceoryx2_trace_sink_config.hpp>
 #include <nexigen/tracing/span_frame.hpp>
 
@@ -215,14 +215,11 @@ void test_span_frame_serialization() {
     {
         nlohmann::json with_bad{};
         tracing::to_json(with_bad, frame);
-        with_bad["attributes"] =
-            nlohmann::json::array({nlohmann::json{{"key", "bad"},
-                                                  {"type", "Int64"},
-                                                  {"value", "not-a-number"}},
-                                   nlohmann::json{{"key", "bogus"}, {"type", "Bogus"}, {"value", 1}},
-                                   nlohmann::json{{"key", "frame"}, {"type", "Int64"}, {"value", 9}},
-                                   nlohmann::json{
-                                       {"key", "camera"}, {"type", "String"}, {"value", "front"}}});
+        with_bad["attributes"] = nlohmann::json::array(
+            {nlohmann::json{{"key", "bad"}, {"type", "Int64"}, {"value", "not-a-number"}},
+             nlohmann::json{{"key", "bogus"}, {"type", "Bogus"}, {"value", 1}},
+             nlohmann::json{{"key", "frame"}, {"type", "Int64"}, {"value", 9}},
+             nlohmann::json{{"key", "camera"}, {"type", "String"}, {"value", "front"}}});
         SpanFrame parsed_bad{};
         tracing::from_json(with_bad, parsed_bad);
         NX_CHECK(parsed_bad.attribute_count == 2U);

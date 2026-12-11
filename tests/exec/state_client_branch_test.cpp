@@ -17,22 +17,22 @@
 #include <vector>
 
 #include <nexigen/app/run_identity.hpp>
-#include <nexigen/com/client.hpp>
-#include <nexigen/com/node.hpp>
-#include <nexigen/com/service_name.hpp>
+#include <nexigen/com/pubsub/client.hpp>
+#include <nexigen/com/pubsub/node.hpp>
+#include <nexigen/com/pubsub/service_name.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/contracts/app_state.hpp>
-#include <nexigen/exec/execution_dependency.hpp>
-#include <nexigen/exec/execution_manager.hpp>
-#include <nexigen/exec/execution_state_tracker.hpp>
-#include <nexigen/exec/detail/state_client_helpers.hpp>
-#include <nexigen/exec/function_group_registry.hpp>
-#include <nexigen/exec/process_state.hpp>
-#include <nexigen/exec/process_type.hpp>
+#include <nexigen/exec/control/execution_dependency.hpp>
+#include <nexigen/exec/control/execution_manager.hpp>
+#include <nexigen/exec/state/execution_state_tracker.hpp>
+#include <nexigen/exec/state/detail/state_client_helpers.hpp>
+#include <nexigen/exec/control/function_group_registry.hpp>
+#include <nexigen/exec/process/process_state.hpp>
+#include <nexigen/exec/process/process_type.hpp>
 #include <nexigen/contracts/state_ack.hpp>
-#include <nexigen/exec/state_client.hpp>
+#include <nexigen/exec/state/state_client.hpp>
 #include <nexigen/contracts/state_command.hpp>
-#include <nexigen/exec/suite_manifest.hpp>
+#include <nexigen/exec/suite/suite_manifest.hpp>
 
 namespace exec = nexigen::exec;
 namespace com = nexigen::com;

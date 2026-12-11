@@ -212,7 +212,7 @@ This change reserves the names; the CANopen runtime change implements them.
 - `docs/adr/0005-observability-embedding.md` — decision record.
 - `include/nexigen/synchro/sync_generator.hpp` — logger template parameter,
   borrowed meter, one-time registration.
-- `include/nexigen/com/event_producer.hpp` — event metric ownership
+- `include/nexigen/com/event/event_producer.hpp` — event metric ownership
   (`published`, `publish_failed`).
 - `include/nexigen/canopen/observability/` — CANopen implementation of
   `OBS-COLD`, `OBS-EDGE`, `OBS-HOT-ERR`, `OBS-HOT-MET`, and `OBS-SUM`.

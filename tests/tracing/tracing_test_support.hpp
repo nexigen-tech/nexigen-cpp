@@ -42,15 +42,15 @@
 #include "../support/test_temp.hpp"
 
 #include <nexigen/core/result.hpp>
-#include <nexigen/core/detail/fault_injection.hpp>
+#include <nexigen/core/fault_injection.hpp>
 #include <nexigen/core/spsc_ring_buffer.hpp>
 #include <nexigen/chrono/timestamp.hpp>
 #include <nexigen/chrono/utc_offset.hpp>
 #include <nexigen/tracing/span_enums.hpp>
 #include <nexigen/tracing/span_context.hpp>
-#include <nexigen/tracing/detail/json_writer.hpp>
+#include <nexigen/tracing/json_writer.hpp>
 #include <nexigen/tracing/span_record.hpp>
-#include <nexigen/tracing/detail/active_span_stack.hpp>
+#include <nexigen/tracing/active_span_stack.hpp>
 #include <nexigen/tracing/detail/affinity.hpp>
 #include <nexigen/tracing/concepts/tracer_concept.hpp>
 #include <nexigen/tracing/null_trace_sink.hpp>

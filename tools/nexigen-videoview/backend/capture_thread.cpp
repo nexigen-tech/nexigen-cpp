@@ -6,12 +6,12 @@
 #include <span>
 #include <utility>
 
-#include <nexigen/com/node.hpp>
-#include <nexigen/com/publish_subscribe_options.hpp>
-#include <nexigen/com/service_name.hpp>
-#include <nexigen/com/variable_payload_options.hpp>
-#include <nexigen/com/variable_subscriber.hpp>
-#include <nexigen/com/video_frame.hpp>
+#include <nexigen/com/pubsub/node.hpp>
+#include <nexigen/com/pubsub/publish_subscribe_options.hpp>
+#include <nexigen/com/pubsub/service_name.hpp>
+#include <nexigen/com/pubsub/variable_payload_options.hpp>
+#include <nexigen/com/pubsub/variable_subscriber.hpp>
+#include <nexigen/com/video/video_frame.hpp>
 
 #include "decode.hpp"
 

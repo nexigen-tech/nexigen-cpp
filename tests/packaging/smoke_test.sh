@@ -1,12 +1,19 @@
 #!/usr/bin/env bash
 # Install nexigen into a scratch prefix and build the standalone consumer
 # against the installed CMake package (no in-tree targets, no add_subdirectory).
+#
+# It also checks the packaged public surface (spec packaging, change
+# install-public-surface): no `detail/` path is installed, the installed header
+# count equals the non-detail source count per module, and every installed
+# header compiles as the only project include of its own translation unit.
 set -euo pipefail
 
 BUILD_DIR="${1:?usage: smoke_test.sh <build-dir> [prefix]}"
 PREFIX="${2:-}"
+BUILD_DIR="$(cd "$BUILD_DIR" && pwd)"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SOURCE_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
 if [[ -z "$PREFIX" ]]; then
     TEST_TMP="${NEXIGEN_TEST_TMPDIR:-/tmp/opencode}"
@@ -24,21 +31,116 @@ cleanup() {
 }
 trap cleanup EXIT
 
+fail() {
+    echo "smoke_test: $*" >&2
+    exit 1
+}
+
 cmake --install "$BUILD_DIR" --prefix "$PREFIX"
 EXTRA_CMAKE_ARGS=()
 PREFIX_PATH="$PREFIX"
 if [[ -n "${NEXIGEN_EXTRA_PREFIX:-}" ]]; then
     PREFIX_PATH="$PREFIX;${NEXIGEN_EXTRA_PREFIX}"
 fi
-NLOHMANN_CONFIG="$BUILD_DIR/_deps/nlohmann_json-build/nlohmann_jsonConfig.cmake"
-if [[ -f "$NLOHMANN_CONFIG" ]]; then
-    EXTRA_CMAKE_ARGS+=("-Dnlohmann_json_DIR=$BUILD_DIR/_deps/nlohmann_json-build")
+# The vendored nlohmann/json v3.12.0 is configured with JSON_Install=OFF, so the
+# build tree has no importable package. Publish it in the prefix the way a
+# consumer would see it: copy its headers into <prefix>/include and write a
+# scratch config there, so the consumer and the public-header build resolve
+# `find_dependency(nlohmann_json 3.12.0 EXACT)` from the installed tree.
+NLOHMANN_SRC="$BUILD_DIR/_deps/nlohmann_json-src"
+if [[ -d "$NLOHMANN_SRC/include/nlohmann" ]]; then
+    mkdir -p "$PREFIX/include"
+    cp -R "$NLOHMANN_SRC/include/nlohmann" "$PREFIX/include/"
+    NLOHMANN_DIR="$PREFIX/lib/cmake/nlohmann_json"
+    mkdir -p "$NLOHMANN_DIR"
+    cat > "$NLOHMANN_DIR/nlohmann_jsonConfig.cmake" <<EOF
+# Scratch package config for tests/packaging/smoke_test.sh: the vendored
+# nlohmann/json v3.12.0 headers, copied into the prefix the FetchContent build
+# does not install.
+if(NOT TARGET nlohmann_json::nlohmann_json)
+    add_library(nlohmann_json::nlohmann_json INTERFACE IMPORTED)
+    set_target_properties(nlohmann_json::nlohmann_json PROPERTIES
+        INTERFACE_INCLUDE_DIRECTORIES "$PREFIX/include")
+endif()
+EOF
+    cat > "$NLOHMANN_DIR/nlohmann_jsonConfigVersion.cmake" <<'EOF'
+set(PACKAGE_VERSION "3.12.0")
+set(PACKAGE_VERSION_COMPATIBLE TRUE)
+set(PACKAGE_VERSION_EXACT TRUE)
+EOF
 fi
-cmake -S "$SCRIPT_DIR/consumer" -B "$PREFIX/consumer-build" -G Ninja \
-    -DCMAKE_BUILD_TYPE=Release \
-    -DCMAKE_PREFIX_PATH="$PREFIX_PATH" \
-    "${EXTRA_CMAKE_ARGS[@]}"
-cmake --build "$PREFIX/consumer-build"
-"$PREFIX/consumer-build/nexigen_consumer"
-"$PREFIX/consumer-build/nexigen_builtin_policy_consumer"
-"$PREFIX/consumer-build/nexigen_custom_policy_consumer"
+
+# Scenario: detail headers are not installed.
+NEXIGEN_INCLUDE="$PREFIX/include/nexigen"
+if find "$NEXIGEN_INCLUDE" -path '*/detail/*' | grep -q .; then
+    find "$NEXIGEN_INCLUDE" -path '*/detail/*' | head -5 >&2
+    fail "a detail/ path was installed under $NEXIGEN_INCLUDE"
+fi
+
+# Scenario: the installed public set is complete (per installed module, the
+# installed header count equals the non-detail header count in the source tree).
+# A COM-free build omits the COM-gated adapter headers, so there the count is a
+# subset; every installed header must still exist in the source public set.
+COM_BUILD=OFF
+if grep -q '^NEXIGEN_ENABLE_COM:BOOL=ON' "$BUILD_DIR/CMakeCache.txt"; then
+    COM_BUILD=ON
+fi
+installed_total=$(find "$NEXIGEN_INCLUDE" -name '*.hpp' | wc -l)
+source_total=0
+for module_dir in "$NEXIGEN_INCLUDE"/*/; do
+    module="$(basename "$module_dir")"
+    installed=$(find "$module_dir" -name '*.hpp' | wc -l)
+    source=$(find "$SOURCE_DIR/include/nexigen/$module" -name '*.hpp' \
+        -not -path '*/detail/*' | wc -l)
+    if [[ "$COM_BUILD" == "ON" ]]; then
+        if [[ "$installed" -ne "$source" ]]; then
+            fail "$module: $installed installed header(s), $source public source header(s)"
+        fi
+    elif [[ "$installed" -gt "$source" ]]; then
+        fail "$module: $installed installed header(s) exceed $source public source header(s)"
+    fi
+    source_total=$((source_total + source))
+done
+while IFS= read -r header; do
+    rel="${header#"$NEXIGEN_INCLUDE"/}"
+    [[ -f "$SOURCE_DIR/include/nexigen/$rel" ]] || fail "installed header has no public source: nexigen/$rel"
+done < <(find "$NEXIGEN_INCLUDE" -name '*.hpp' | sort)
+if [[ "$COM_BUILD" == "ON" && "$installed_total" -ne "$source_total" ]]; then
+    fail "installed header count $installed_total != public source count $source_total"
+fi
+
+# Scenario: every installed header compiles on its own. One TU per installed
+# header, generated from the installed tree and compiled against the package.
+NEXIGEN_PUBLIC_HEADER_TARGETS="nexigen::core;nexigen::chrono;nexigen::logging;\
+nexigen::metrics;nexigen::tracing;nexigen::diagnostics;nexigen::contracts;\
+nexigen::app;nexigen::exec;nexigen::hub;nexigen::recorder;nexigen::hw_can;\
+nexigen::canopen;nexigen::canopen_observability;nexigen::com;nexigen::phm;\
+nexigen::sm;nexigen::synchro;nexigen::hw_can_com;nexigen::recorder_com;\
+nexigen::logging_com;nexigen::metrics_com;nexigen::tracing_com;\
+nexigen::state_client;nexigen::exec_control;nexigen::recorder_export;\
+nexigen::can_tool_common;nexigen::can_tool_cli"
+if ! cmake -S "$SCRIPT_DIR/public_headers" -B "$PREFIX/public-headers-build" \
+        -G Ninja \
+        -DCMAKE_BUILD_TYPE=Debug \
+        -DCMAKE_PREFIX_PATH="$PREFIX_PATH" \
+        -DNEXIGEN_INSTALL_INCLUDE="$PREFIX/include" \
+        -DNEXIGEN_PUBLIC_HEADER_TARGETS="$NEXIGEN_PUBLIC_HEADER_TARGETS" \
+        "${EXTRA_CMAKE_ARGS[@]}"; then
+    fail "configuring the public-header self-containment build failed"
+fi
+if ! cmake --build "$PREFIX/public-headers-build"; then
+    fail "an installed public header does not compile on its own"
+fi
+
+if [[ "$COM_BUILD" == "ON" ]]; then
+    cmake -S "$SCRIPT_DIR/consumer" -B "$PREFIX/consumer-build" -G Ninja \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_PREFIX_PATH="$PREFIX_PATH" \
+        "${EXTRA_CMAKE_ARGS[@]}"
+    cmake --build "$PREFIX/consumer-build"
+    "$PREFIX/consumer-build/nexigen_consumer"
+    "$PREFIX/consumer-build/nexigen_builtin_policy_consumer"
+    "$PREFIX/consumer-build/nexigen_custom_policy_consumer"
+else
+    echo "smoke_test: installed consumer skipped (COM off)"
+fi

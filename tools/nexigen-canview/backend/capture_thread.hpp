@@ -13,11 +13,11 @@
 #include <utility>
 #include <vector>
 
-#include <nexigen/com/event_consumer.hpp>
-#include <nexigen/com/event_consumer_set.hpp>
-#include <nexigen/com/event_header.hpp>
-#include <nexigen/com/loss_info.hpp>
-#include <nexigen/com/node.hpp>
+#include <nexigen/com/event/event_consumer.hpp>
+#include <nexigen/com/event/event_consumer_set.hpp>
+#include <nexigen/com/event/event_header.hpp>
+#include <nexigen/com/pubsub/loss_info.hpp>
+#include <nexigen/com/pubsub/node.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/core/thread_management.hpp>
 #include <nexigen/hw/can/can_channel_status.hpp>

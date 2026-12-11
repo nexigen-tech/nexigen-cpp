@@ -5,7 +5,7 @@
 #include <ctime>
 #include <limits>
 
-#include <nexigen/core/detail/fault_injection.hpp>
+#include <nexigen/core/fault_injection.hpp>
 
 namespace nexigen::chrono {
 

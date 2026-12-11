@@ -2,7 +2,7 @@
 
 #include <cstdio>
 
-#include <nexigen/core/detail/json_field.hpp>
+#include <nexigen/core/json_field.hpp>
 #include <nexigen/core/enum_traits.hpp>
 
 namespace nexigen::canview {

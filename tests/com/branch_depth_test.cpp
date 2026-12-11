@@ -10,13 +10,13 @@
 
 #include <nlohmann/json.hpp>
 
-#include <nexigen/com/channel_config.hpp>
-#include <nexigen/com/event_consumer_stats.hpp>
-#include <nexigen/com/event_header.hpp>
-#include <nexigen/com/event_producer_stats.hpp>
-#include <nexigen/com/event_time.hpp>
-#include <nexigen/com/hardware_metadata.hpp>
-#include <nexigen/com/loss_info.hpp>
+#include <nexigen/com/pubsub/channel_config.hpp>
+#include <nexigen/com/event/event_consumer_stats.hpp>
+#include <nexigen/com/event/event_header.hpp>
+#include <nexigen/com/event/event_producer_stats.hpp>
+#include <nexigen/com/event/event_time.hpp>
+#include <nexigen/com/pubsub/hardware_metadata.hpp>
+#include <nexigen/com/pubsub/loss_info.hpp>
 
 namespace com = nexigen::com;
 

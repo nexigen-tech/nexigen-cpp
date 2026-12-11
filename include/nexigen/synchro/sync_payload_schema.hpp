@@ -9,7 +9,7 @@
 #include <array>
 #include <string>
 
-#include <nexigen/com/schema_descriptor.hpp>
+#include <nexigen/com/schema/schema_descriptor.hpp>
 #include <nexigen/recorder/schema_layout.hpp>
 #include <nexigen/synchro/sync_payload.hpp>
 

@@ -10,8 +10,8 @@
 
 #include <iox2/iceoryx2.hpp>
 
-#include <nexigen/com/node.hpp>
-#include <nexigen/com/service_name.hpp>
+#include <nexigen/com/pubsub/node.hpp>
+#include <nexigen/com/pubsub/service_name.hpp>
 
 namespace nexigen::logging::test_support {
 

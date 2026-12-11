@@ -26,11 +26,11 @@
 
 #include <nlohmann/json.hpp>
 
-#include <nexigen/com/client.hpp>
-#include <nexigen/com/node.hpp>
-#include <nexigen/com/server.hpp>
-#include <nexigen/com/service_name.hpp>
-#include <nexigen/com/waitset.hpp>
+#include <nexigen/com/pubsub/client.hpp>
+#include <nexigen/com/pubsub/node.hpp>
+#include <nexigen/com/pubsub/server.hpp>
+#include <nexigen/com/pubsub/service_name.hpp>
+#include <nexigen/com/pubsub/waitset.hpp>
 #include <nexigen/core/affinity.hpp>
 #include <nexigen/core/integrity/verified_file.hpp>
 #include <nexigen/core/settings_io.hpp>

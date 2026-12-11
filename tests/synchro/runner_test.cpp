@@ -9,10 +9,10 @@
 #include <thread>
 
 #include <nexigen/chrono/timestamp.hpp>
-#include <nexigen/com/event_consumer_set.hpp>
-#include <nexigen/com/node.hpp>
-#include <nexigen/com/service_name.hpp>
-#include <nexigen/com/wait_outcome.hpp>
+#include <nexigen/com/event/event_consumer_set.hpp>
+#include <nexigen/com/pubsub/node.hpp>
+#include <nexigen/com/pubsub/service_name.hpp>
+#include <nexigen/com/pubsub/wait_outcome.hpp>
 #include <nexigen/synchro/sync_runner.hpp>
 
 namespace {

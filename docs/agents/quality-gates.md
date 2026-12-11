@@ -30,6 +30,7 @@ It is idempotent.
 | Vocabulary | `cmake/check_vocabulary.py` | `GLOSSARY.md` aliases, `cmake/vocabulary-allowlist.tsv` |
 | Build budget | `cmake/check_build_budget.py` | `quality/build-budget.tsv`, `quality/foundational-headers.txt` |
 | Module layering | `cmake/check_layering.py` | `cmake/layering.tsv`, `cmake/layering-baseline.tsv` |
+| Detail privacy | `cmake/check_detail_privacy.py` | `cmake/detail-api-baseline.tsv` |
 | Link graph | `cmake/check_link_graph.py` | `cmake/link-targets.tsv`, `cmake/layering.tsv`, `cmake/link-graph-baseline.tsv` |
 | JSON-free headers | `cmake/check_json_free.py` | `cmake/json-free-headers.txt` |
 | Header closure budget | `cmake/check_header_closure.py` | `cmake/header-closure-budget.tsv` |
@@ -66,6 +67,41 @@ To add a module, create `include/nexigen/<module>/` and add its row to
 `cmake/layering.tsv`; an unranked directory under `include/nexigen/` fails the
 check. Changing a rank is a one-line, reviewed edit of the same table. The
 decision record is `docs/adr/0015-module-layering.md`.
+
+## Detail privacy
+
+```sh
+python3 cmake/check_detail_privacy.py --root .
+python3 cmake/check_detail_privacy.py --root . --report   # list every pair
+```
+
+A header under `include/nexigen/<module>/` that is not itself under a `detail/`
+directory is public: it is installed and a consumer may include it. Such a
+header may not include a header under a `detail/` directory of the **same**
+module — `detail/` is private to the module and to the package. The check
+prints one `file:line: from -> to` line per pair; a cross-module `detail/`
+include remains the layering gate's rule.
+
+"Public" is the ownership map produced by `cmake/check_link_graph.py` when
+`cmake/link-targets.tsv` and the module file sets are readable; a tree without
+ownership falls back to the path rule (not under `detail/`).
+
+Pre-existing pairs live in `cmake/detail-api-baseline.tsv`
+(`public_header<TAB>detail_header<TAB>deadline<TAB>reason`, plus a
+`# ceiling<TAB>N` comment). A new pair fails, a row whose include is gone fails
+as stale (delete it), a row past its deadline fails, and a row beyond the
+committed ceiling fails — so adding a violation back is rejected, not merely
+reviewed, and the list only shrinks. The include scanner and the deadline rules
+are shared with `cmake/check_layering.py`. The gate runs in
+`scripts/run-quality-gates.sh` (and thus both hooks and `scripts/validate.sh`),
+in CI next to the module-layering step, and as the
+`nexigen_detail_privacy_gate` CTest entry, all with the same inputs;
+`nexigen_detail_privacy_gate_selftest` covers the failure modes and the CTest
+entry reports skipped when Python is unavailable.
+
+Delete the module's rows when the last include goes. The install rule already
+excludes `detail/` (change `module-surface`), so there is no per-module switch to
+wait for. The decision record is `docs/adr/0020-install-public-surface.md`.
 
 ## Link graph
 
@@ -104,12 +140,16 @@ whose mismatch is gone fails as stale (delete it), a count above or below the
 recorded value fails (lower the row), and a row past its deadline fails. Rows
 may only be added or raised at the gate's introduction, never afterwards.
 
-**Stated blind spot.** The gate knows modules, not which target owns which
-header. A header in the primary part of M that includes another module is
-accepted if *any* target of M links that module, including a `*_com` adapter.
-Per-file ownership needs the per-module CMake split; the residual cases are the
-daemon-config headers in `logging`, `metrics` and `tracing` that include `com`,
-listed in ADR 0017 as the first candidates for that split.
+**Ownership closes the module-level blind spot.** Every header under
+`include/nexigen/` is listed by exactly one target in a `FILE_SET HEADERS` (or
+is an internal source of that target for `detail/`). An include in a header is
+resolved against the owning target's links: a public file set requires a
+propagating (`PUBLIC`/`INTERFACE`) link, an internal header accepts any
+visibility, and a sibling target of the same module cannot satisfy it. An
+unowned, doubly-owned or wrong-module header fails the gate, as does a
+`${...}`/`$<...>` entry in `FILES`. Includes from `src/`, `tools/`, `tests/`
+and `examples/` keep module granularity. The ownership map is emitted as JSON
+with `--json` for `install-public-surface` and other readers. See ADR 0019.
 
 The gate parses `target_link_libraries` statically (multi-line calls, comments,
 the union of `if()` branches) so it needs no configured tree and runs in the

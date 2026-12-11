@@ -15,9 +15,9 @@
 
 #include <nexigen/app/application_events.hpp>
 #include <nexigen/app/policies/console_policy.hpp>
-#include <nexigen/com/event_channel.hpp>
-#include <nexigen/com/node.hpp>
-#include <nexigen/com/subscriber.hpp>
+#include <nexigen/com/event/event_channel.hpp>
+#include <nexigen/com/pubsub/node.hpp>
+#include <nexigen/com/pubsub/subscriber.hpp>
 #include <nexigen/hw/can/can_channel_status.hpp>
 #include <nexigen/hw/can/can_message_batch.hpp>
 #include <nexigen/hw/can/can_service_names.hpp>

@@ -1,5 +1,5 @@
 #include <nexigen/hw/can/can_channel_status.hpp>
-#include <nexigen/core/detail/json_field.hpp>
+#include <nexigen/core/json_field.hpp>
 
 namespace nexigen::hw::can {
 

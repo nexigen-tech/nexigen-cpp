@@ -9,7 +9,7 @@
 #include <cstdint>
 #include <limits>
 
-#include <nexigen/core/detail/int128.hpp>
+#include <nexigen/core/int128.hpp>
 
 namespace nexigen::chrono {
 

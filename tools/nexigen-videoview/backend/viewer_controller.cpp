@@ -4,7 +4,7 @@
 #include <algorithm>
 #include <cstdio>
 
-#include <nexigen/com/service_naming.hpp>
+#include <nexigen/com/pubsub/service_naming.hpp>
 #include <nexigen/recorder/session_reader.hpp>
 
 namespace nexigen::videoview {

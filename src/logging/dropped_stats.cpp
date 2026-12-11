@@ -5,7 +5,7 @@
 #include <nlohmann/json.hpp>
 #pragma GCC diagnostic pop
 
-#include <nexigen/core/detail/json_field.hpp>
+#include <nexigen/core/json_field.hpp>
 #include <nexigen/logging/dropped_stats.hpp>
 
 namespace nexigen::logging {

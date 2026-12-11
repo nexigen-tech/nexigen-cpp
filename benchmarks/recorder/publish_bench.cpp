@@ -10,9 +10,9 @@
 #include <pthread.h>
 #include <sched.h>
 
-#include <nexigen/com/node.hpp>
-#include <nexigen/com/publisher.hpp>
-#include <nexigen/com/service_name.hpp>
+#include <nexigen/com/pubsub/node.hpp>
+#include <nexigen/com/pubsub/publisher.hpp>
+#include <nexigen/com/pubsub/service_name.hpp>
 #include <nexigen/core/spsc_ring_buffer.hpp>
 
 namespace nexigen::bench {
@@ -49,8 +49,7 @@ void pin_to_lowest_core() noexcept {
         if (CPU_ISSET(core, &allowed)) {
             cpu_set_t mine{};
             CPU_SET(core, &mine);
-            static_cast<void>(
-                ::pthread_setaffinity_np(pthread_self(), sizeof(mine), &mine));
+            static_cast<void>(::pthread_setaffinity_np(pthread_self(), sizeof(mine), &mine));
             return;
         }
     }
@@ -145,8 +144,8 @@ core::Result<PublishResult> run_publish_bench() noexcept {
     result.send_copy = compute_stats(copy_ticks, clock, overhead_ns);
     result.loan_with_header = compute_stats(header_ticks, clock, overhead_ns);
     result.producer_try_push = compute_stats(push_ticks, clock, overhead_ns);
-    result.heap_delta_bytes = static_cast<std::int64_t>(heap_after) -
-                              static_cast<std::int64_t>(heap_before);
+    result.heap_delta_bytes =
+        static_cast<std::int64_t>(heap_after) - static_cast<std::int64_t>(heap_before);
     result.ok = failures == 0;
     return result;
 }

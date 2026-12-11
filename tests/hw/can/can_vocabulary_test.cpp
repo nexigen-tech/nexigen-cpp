@@ -16,7 +16,7 @@
 #include <nexigen/hw/can/can_channel_set.hpp>
 #include <nexigen/hw/can/can_channel_tracker.hpp>
 #include <nexigen/hw/can/can_service_names.hpp>
-#include <nexigen/hw/can/detail/can_message_ring.hpp>
+#include <nexigen/hw/can/can_message_ring.hpp>
 
 #include "fake_can_driver.hpp"
 

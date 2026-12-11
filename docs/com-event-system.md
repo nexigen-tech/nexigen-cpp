@@ -9,7 +9,7 @@ optional FPGA metadata. The transport is iceoryx2, gated by
 ## Channel model
 
 ```cpp
-#include <nexigen/com/event_channel.hpp>
+#include <nexigen/com/event/event_channel.hpp>
 
 auto channel = nexigen::com::EventChannel<Telemetry>::create(node, service_name);
 if (!channel) {

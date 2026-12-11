@@ -24,7 +24,7 @@ None.
 
 ## Impact
 
-- **New headers**: `include/nexigen/com/waitset.hpp`, `wait_set_guard.hpp`, `wait_set_attachment_id.hpp`, `callback_progression.hpp`.
+- **New headers**: `include/nexigen/com/pubsub/waitset.hpp`, `wait_set_guard.hpp`, `wait_set_attachment_id.hpp`, `callback_progression.hpp`.
 - **Modified**: `src/com/error_mapping.cpp` (WaitSet error mappings), `include/nexigen/com/detail/error_mapping.hpp`.
 - **Tests**: `tests/com/com_test.cpp` (multiplexing, deadline, interval, guard-detach, callback-progression cases) behind the existing `NEXIGEN_ENABLE_COM` gate.
 - **No build changes**: the `nexigen_com` target already links `iceoryx2-cxx::static-lib-cxx` (which provides `waitset`), and the `-frtti` deviation (design D9 of `add-com-module`) is unchanged.

@@ -80,14 +80,14 @@ process (`GCOV_PREFIX` is cached at process start, so a runtime prefix does not
 isolate forks). Move the pure cold-path pieces into `detail` headers and cover
 them in-process:
 
-- `include/nexigen/exec/detail/child_setup.hpp` — cgroup, capabilities,
+- `include/nexigen/exec/process/detail/child_setup.hpp` — cgroup, capabilities,
   credentials, resource limits, executable-trust and working-directory setup.
-- `include/nexigen/exec/detail/suite_helpers.hpp` — initial Function Group
+- `include/nexigen/exec/suite/detail/suite_helpers.hpp` — initial Function Group
   state, dependency-ordered termination, recovery/restart admission and the
   start-request outcome.
-- `include/nexigen/exec/detail/instance_stop.hpp` — group signalling, settle
+- `include/nexigen/exec/instance/detail/instance_stop.hpp` — group signalling, settle
   polling and exit-record finalization.
-- `include/nexigen/exec/detail/state_client_helpers.hpp` — startup-config
+- `include/nexigen/exec/state/detail/state_client_helpers.hpp` — startup-config
   comparison and command selection.
 
 The move is behavior-preserving; `execution_manager.cpp` and

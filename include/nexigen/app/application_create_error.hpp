@@ -13,7 +13,7 @@
 #include <string_view>
 #include <utility>
 
-#include <nexigen/com/error.hpp>
+#include <nexigen/com/pubsub/error.hpp>
 #include <nexigen/core/result.hpp>
 
 namespace nexigen::app {

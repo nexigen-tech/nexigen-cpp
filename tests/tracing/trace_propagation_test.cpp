@@ -3,7 +3,7 @@
 // (cross-process simulation).
 #include "tracing_test_support.hpp"
 
-#include <nexigen/tracing/detail/trace_context.hpp>
+#include <nexigen/tracing/trace_context.hpp>
 #include <nexigen/tracing/trace_header.hpp>
 
 namespace {

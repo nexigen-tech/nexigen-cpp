@@ -34,7 +34,7 @@
 #include <nlohmann/json.hpp>
 
 #include <nexigen/core/app_id.hpp>
-#include <nexigen/core/detail/json_field.hpp>
+#include <nexigen/core/json_field.hpp>
 #include <nexigen/core/enum_traits.hpp>
 #include <nexigen/core/integrity/crc32c.hpp>
 #include <nexigen/core/integrity/crc64.hpp>
@@ -59,7 +59,7 @@
 #include <nexigen/core/sink_pack.hpp>
 #include <nexigen/core/spsc_ring_buffer.hpp>
 #include <nexigen/core/thread_management.hpp>
-#include <nexigen/core/detail/fault_injection.hpp>
+#include <nexigen/core/fault_injection.hpp>
 
 // Build wiring proof (task 1.1): every consumer TU must see JSON_NOEXCEPTION=1
 // before <nlohmann/json.hpp> (it is already included above via the nexigen::core

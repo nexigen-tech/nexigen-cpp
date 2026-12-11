@@ -32,13 +32,13 @@
 #include "../support/test_temp.hpp"
 
 #include <nexigen/core/result.hpp>
-#include <nexigen/core/detail/fault_injection.hpp>
+#include <nexigen/core/fault_injection.hpp>
 #include <nexigen/hub/discovery.hpp>
 #include <nexigen/hub/http_server.hpp>
 #include <nexigen/hub/streaming.hpp>
 #include <nexigen/hub/web_assets.hpp>
-#include <nexigen/exec/app_suite.hpp>
-#include <nexigen/exec/instance_lifecycle.hpp>
+#include <nexigen/exec/suite/app_suite.hpp>
+#include <nexigen/exec/instance/instance_lifecycle.hpp>
 
 namespace core = nexigen::core;
 namespace hub = nexigen::hub;

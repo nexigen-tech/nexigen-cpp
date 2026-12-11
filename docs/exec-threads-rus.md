@@ -153,7 +153,7 @@ scheduler.sched_priority = spec.priority();
 манифесте как полноценные объекты `ThreadSpec`:
 
 ```cpp
-// include/nexigen/exec/suite_manifest.hpp  (PhmManifest аналогичен)
+// include/nexigen/exec/suite/suite_manifest.hpp  (PhmManifest аналогичен)
 core::ThreadSpec execution_manager_control_thread{}; // размещение control-потока EM
 core::ThreadSpec execution_manager_logger_thread{};  // размещение logger-потока EM
 ```
@@ -345,4 +345,4 @@ affinity, name, mode); **дети** берут affinity + cgroup + RT capability
 | Worker-поток, применяющий spec | `include/nexigen/core/worker_thread.hpp` |
 | Аффинность ребёнка (`apply_child_environment`) | `src/exec/execution_manager.cpp` |
 | Capabilities/credentials/cgroup ребёнка | `src/exec/execution_manager.cpp` (`apply_child_capabilities`, `apply_child_credentials`, `apply_child_cgroup`) |
-| Поля потоков манифеста | `include/nexigen/exec/suite_manifest.hpp` |
+| Поля потоков манифеста | `include/nexigen/exec/suite/suite_manifest.hpp` |

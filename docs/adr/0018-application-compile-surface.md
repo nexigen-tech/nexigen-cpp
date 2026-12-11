@@ -47,7 +47,7 @@ standalone include and 2 runs for a full translation unit.
    the non-template members with `extern template`. `Iceoryx2Policy` has a
    canonical tag (`'I','C','E','X'`); a user-chosen tag is a custom policy.
 5. A user-defined policy includes
-   `nexigen/app/detail/application_impl_definitions.hpp` (which brings the
+   `nexigen/app/application_impl_definitions.hpp` (which brings the
    installed copy of `src/app/application.cpp`) in the TU that instantiates
    `Application<Policy>` (documented in the impl header).
 6. Cold-path failures travel in `ApplicationCreateError::message` and

@@ -2,8 +2,8 @@
 
 ## 1. File relocation
 
-- [x] 1.1 `git mv include/nexigen/exec/runner.hpp include/nexigen/exec/execution_manager.hpp`, `git mv src/exec/runner.cpp src/exec/execution_manager.cpp`. Verify: no `runner.hpp`/`runner.cpp` remain.
-- [x] 1.2 `git mv include/nexigen/exec/runner_logging.hpp include/nexigen/exec/execution_manager_logging.hpp`, `git mv src/exec/runner_logging.cpp src/exec/execution_manager_logging.cpp`, `git mv tests/exec/runner_test.cpp tests/exec/execution_manager_test.cpp`. Verify: no `runner_logging.*`/`runner_test.cpp` remain.
+- [x] 1.1 `git mv include/nexigen/exec/runner.hpp include/nexigen/exec/control/execution_manager.hpp`, `git mv src/exec/runner.cpp src/exec/execution_manager.cpp`. Verify: no `runner.hpp`/`runner.cpp` remain.
+- [x] 1.2 `git mv include/nexigen/exec/runner_logging.hpp include/nexigen/exec/control/execution_manager_logging.hpp`, `git mv src/exec/runner_logging.cpp src/exec/execution_manager_logging.cpp`, `git mv tests/exec/runner_test.cpp tests/exec/execution_manager_test.cpp`. Verify: no `runner_logging.*`/`runner_test.cpp` remain.
 
 ## 2. Identifier sweep (design D2 map)
 

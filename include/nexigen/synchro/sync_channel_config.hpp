@@ -13,7 +13,7 @@
 
 #include <nlohmann/json.hpp>
 
-#include <nexigen/com/channel_config.hpp>
+#include <nexigen/com/pubsub/channel_config.hpp>
 #include <nexigen/core/result.hpp>
 
 namespace nexigen::synchro {

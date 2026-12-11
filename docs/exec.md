@@ -32,7 +32,7 @@ The core design is a split between a **front-end** that accepts commands and a
 **detached supervisor** that owns the children.
 
 ```cpp
-// include/nexigen/exec/execution_manager.hpp
+// include/nexigen/exec/control/execution_manager.hpp
 class ExecutionManager {
 public:
     [[nodiscard]] core::Status start(const app::RunIdentity& identity, std::string_view app_name,
@@ -55,7 +55,7 @@ processes) coordinate the same instance purely through the files on disk, not
 through shared memory or a daemon. The on-disk files are the source of truth.
 
 ```cpp
-// include/nexigen/exec/detail/suite_supervisor.hpp
+// include/nexigen/exec/suite/detail/suite_supervisor.hpp
 void run_suite_supervisor(const SuiteManifest& manifest, const std::string& suite_dir,
                           int report_fd);
 ```
@@ -74,7 +74,7 @@ A suite is declared in a manifest. Two shapes are relevant here — the *suite
 manifest* is the Execution Manager's own document.
 
 ```cpp
-// include/nexigen/exec/suite_manifest.hpp
+// include/nexigen/exec/suite/suite_manifest.hpp
 struct SuiteManifest {
     std::uint32_t version{0};
     std::string suite_id{};
@@ -95,7 +95,7 @@ struct SuiteManifest {
 Each application is one `AppSpec`:
 
 ```cpp
-// include/nexigen/exec/app_spec.hpp
+// include/nexigen/exec/instance/app_spec.hpp
 struct AppSpec {
     std::string app{};                 // application name
     std::string instance{};            // instance id
@@ -126,7 +126,7 @@ Each manifested process declares how it terminates, mirroring AUTOSAR Adaptive
 `terminationBehavior`.
 
 ```cpp
-// include/nexigen/exec/process_type.hpp
+// include/nexigen/exec/process/process_type.hpp
 enum class ProcessType : std::uint8_t {
     Daemon,  ///< Continuous process; runs for the whole bound phase.
     Oneshot, ///< Transient process; self-terminates, exit 0 is success.
@@ -159,7 +159,7 @@ Every application instance lives in a deterministic directory layout.
 defense:
 
 ```cpp
-// include/nexigen/exec/resource_metadata.hpp
+// include/nexigen/exec/resource/resource_metadata.hpp
 struct ResourceMetadata {
     std::string run_id{};
     std::string app_name{};
@@ -182,7 +182,7 @@ identity gate.
 `exit.json` records the outcome of one reaped child:
 
 ```cpp
-// include/nexigen/exec/exit_metadata.hpp
+// include/nexigen/exec/process/exit_metadata.hpp
 struct ExitMetadata {
     std::optional<std::int32_t> exit_code{};   // null when killed by a signal
     std::optional<std::int32_t> signal{};      // null on a normal exit
@@ -208,7 +208,7 @@ start *visibly*: no `resource.json` is written on failure.
 **`stop`** is the graceful-then-forceful sequence:
 
 ```cpp
-// include/nexigen/exec/execution_manager.hpp  (doc comment)
+// include/nexigen/exec/control/execution_manager.hpp  (doc comment)
 // Sends SIGTERM to the child process group, waits up to `grace_s`, then
 // SIGKILL. Writes/patches `exit.json` ... The identity anchor
 // (`proc_start_ticks`) is verified before any signal: a recycled pid is not
@@ -242,7 +242,7 @@ vocabulary but own different halves:
 The EM-side receiver is the state client:
 
 ```cpp
-// include/nexigen/exec/state_client.hpp
+// include/nexigen/exec/state/state_client.hpp
 // The EM-side receiver of the State Manager's SetState commands: a
 // request-response server on the ordinary channel plus an emergency channel
 // (`<channel>Emergency`) reserved for PHM SafeState commands, which
@@ -260,7 +260,7 @@ dependency instead of the manager polling files.
 The EM also publishes **process lifecycle events** to the health monitor (PHM):
 
 ```cpp
-// include/nexigen/exec/process_lifecycle.hpp
+// include/nexigen/exec/process/process_lifecycle.hpp
 enum class ProcessLifecycleState : std::uint8_t {
     Running,     // confirmed readiness (or needs no report)
     Terminating, // the EM started a deliberate stop
@@ -338,13 +338,13 @@ Two integrity gates run before anything launches:
 
 | Concern | Header / source |
 |---|---|
-| Supervisor control surface | `include/nexigen/exec/execution_manager.hpp`, `src/exec/execution_manager.cpp` |
-| Suite supervisor loop | `include/nexigen/exec/detail/suite_supervisor.hpp`, `src/exec/suite_supervisor.cpp` |
-| Manifest + per-app spec | `include/nexigen/exec/suite_manifest.hpp`, `include/nexigen/exec/app_spec.hpp` |
-| Process termination model | `include/nexigen/exec/process_type.hpp` |
-| Instance layout + metadata | `include/nexigen/exec/instance_layout.hpp`, `resource_metadata.hpp`, `exit_metadata.hpp` |
-| State receiver | `include/nexigen/exec/state_client.hpp` |
-| Function-group mapping | `include/nexigen/exec/function_group_registry.hpp` |
-| PHM lifecycle events | `include/nexigen/exec/process_lifecycle.hpp` |
+| Supervisor control surface | `include/nexigen/exec/control/execution_manager.hpp`, `src/exec/execution_manager.cpp` |
+| Suite supervisor loop | `include/nexigen/exec/suite/detail/suite_supervisor.hpp`, `src/exec/suite_supervisor.cpp` |
+| Manifest + per-app spec | `include/nexigen/exec/suite/suite_manifest.hpp`, `include/nexigen/exec/instance/app_spec.hpp` |
+| Process termination model | `include/nexigen/exec/process/process_type.hpp` |
+| Instance layout + metadata | `include/nexigen/exec/instance/instance_layout.hpp`, `resource_metadata.hpp`, `exit_metadata.hpp` |
+| State receiver | `include/nexigen/exec/state/state_client.hpp` |
+| Function-group mapping | `include/nexigen/exec/control/function_group_registry.hpp` |
+| PHM lifecycle events | `include/nexigen/exec/process/process_lifecycle.hpp` |
 | Run identity | `include/nexigen/app/run_identity.hpp` |
-| Platform controls | `include/nexigen/exec/platform_controls.hpp`, `cgroup_budget.hpp`, `resource_metadata.hpp` |
+| Platform controls | `include/nexigen/exec/control/platform_controls.hpp`, `cgroup_budget.hpp`, `resource_metadata.hpp` |

@@ -14,12 +14,12 @@
 #include <nlohmann/json.hpp>
 
 #include <nexigen/core/result.hpp>
-#include <nexigen/exec/detail/instance_stop.hpp>
-#include <nexigen/exec/detail/sys_helpers.hpp>
-#include <nexigen/exec/exit_metadata.hpp>
-#include <nexigen/exec/instance_file_io.hpp>
-#include <nexigen/exec/resource_metadata.hpp>
-#include <nexigen/exec/terminated_by.hpp>
+#include <nexigen/exec/instance/detail/instance_stop.hpp>
+#include <nexigen/exec/process/sys_helpers.hpp>
+#include <nexigen/exec/process/exit_metadata.hpp>
+#include <nexigen/exec/instance/instance_file_io.hpp>
+#include <nexigen/exec/resource/resource_metadata.hpp>
+#include <nexigen/exec/process/terminated_by.hpp>
 
 namespace exec = nexigen::exec;
 namespace core = nexigen::core;

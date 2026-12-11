@@ -2,15 +2,15 @@
 
 ## 1. Vocabulary
 
-- [x] 1.1 Create `include/nexigen/com/callback_progression.hpp`: `CallbackProgression{Continue,Stop}` scoped enum with `EnumTraits` table, constexpr `to_string`/`from_string`, ADL `to_json`/`from_json`, and `std::formatter`. Verify: unit cases round-trip both names, garbage-cast renders `Unknown`-style fallback, hostile JSON leaves the target unchanged, formatter equals `to_string`.
+- [x] 1.1 Create `include/nexigen/com/pubsub/callback_progression.hpp`: `CallbackProgression{Continue,Stop}` scoped enum with `EnumTraits` table, constexpr `to_string`/`from_string`, ADL `to_json`/`from_json`, and `std::formatter`. Verify: unit cases round-trip both names, garbage-cast renders `Unknown`-style fallback, hostile JSON leaves the target unchanged, formatter equals `to_string`.
 
 ## 2. Core WaitSet entities
 
-- [x] 2.1 Create `include/nexigen/com/waitset.hpp`: non-template `WaitSet` over `iox2::WaitSet<Ipc>` with `create()`, `attach_notification(EventListener)`, `attach_deadline(EventListener, deadline)`, `attach_interval(duration)`, `wait_and_process(cb)`, `wait_and_process_once(cb)`, `wait_and_process_once_with_timeout(cb, timeout)`, `capacity()`/`len()`/`is_empty()`, and cold-path `to_string` + formatter; the public callback signature uses only `nexigen::com` types (design D2). Verify: gate-ON Debug build compiles `nexigen_com` and a smoke test creates a WaitSet and reports `len() == 0`.
+- [x] 2.1 Create `include/nexigen/com/pubsub/waitset.hpp`: non-template `WaitSet` over `iox2::WaitSet<Ipc>` with `create()`, `attach_notification(EventListener)`, `attach_deadline(EventListener, deadline)`, `attach_interval(duration)`, `wait_and_process(cb)`, `wait_and_process_once(cb)`, `wait_and_process_once_with_timeout(cb, timeout)`, `capacity()`/`len()`/`is_empty()`, and cold-path `to_string` + formatter; the public callback signature uses only `nexigen::com` types (design D2). Verify: gate-ON Debug build compiles `nexigen_com` and a smoke test creates a WaitSet and reports `len() == 0`.
 
-- [x] 2.2 Create `include/nexigen/com/wait_set_guard.hpp`: `WaitSetGuard` (move-only RAII over `iox2::WaitSetGuard<Ipc>`, detach on destruction) with `to_string` + formatter. Verify: guard drop decrements the WaitSet attachment count.
+- [x] 2.2 Create `include/nexigen/com/pubsub/wait_set_guard.hpp`: `WaitSetGuard` (move-only RAII over `iox2::WaitSetGuard<Ipc>`, detach on destruction) with `to_string` + formatter. Verify: guard drop decrements the WaitSet attachment count.
 
-- [x] 2.3 Create `include/nexigen/com/wait_set_attachment_id.hpp`: `WaitSetAttachmentId` (move-only) with `from_guard`, `has_event_from(guard)`, `has_missed_deadline(guard)`, `hash()`, and `to_string` + formatter. Verify: an id produced from a guard reports `has_event_from` true when that source fires.
+- [x] 2.3 Create `include/nexigen/com/pubsub/wait_set_attachment_id.hpp`: `WaitSetAttachmentId` (move-only) with `from_guard`, `has_event_from(guard)`, `has_missed_deadline(guard)`, `hash()`, and `to_string` + formatter. Verify: an id produced from a guard reports `has_event_from` true when that source fires.
 
 ## 3. Error mapping
 

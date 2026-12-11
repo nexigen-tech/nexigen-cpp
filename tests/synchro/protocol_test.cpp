@@ -8,8 +8,8 @@
 
 #include <nlohmann/json.hpp>
 
-#include <nexigen/com/channel_config.hpp>
-#include <nexigen/com/error.hpp>
+#include <nexigen/com/pubsub/channel_config.hpp>
+#include <nexigen/com/pubsub/error.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/synchro/late_event_policy.hpp>
 #include <nexigen/synchro/past_target_policy.hpp>

@@ -19,7 +19,7 @@
 #include <nlohmann/json.hpp>
 
 #include <nexigen/core/app_id.hpp>
-#include <nexigen/core/detail/json_field.hpp>
+#include <nexigen/core/json_field.hpp>
 #include <nexigen/core/enum_traits.hpp>
 #include <nexigen/core/log_level.hpp>
 #include <nexigen/core/thread_management.hpp>

@@ -21,9 +21,9 @@
 
 #include <nexigen/core/result.hpp>
 #include <nexigen/logging/settings.hpp>
-#include <nexigen/exec/instance_lifecycle.hpp>
-#include <nexigen/exec/execution_manager_logging.hpp>
-#include <nexigen/exec/suite_metadata.hpp>
+#include <nexigen/exec/instance/instance_lifecycle.hpp>
+#include <nexigen/exec/control/execution_manager_logging.hpp>
+#include <nexigen/exec/suite/suite_metadata.hpp>
 
 namespace core = nexigen::core;
 namespace logging = nexigen::logging;

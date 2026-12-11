@@ -13,16 +13,16 @@
 
 #include <nexigen/app/telemetry_layout.hpp>
 #include <nexigen/core/result.hpp>
-#include <nexigen/exec/app_suite.hpp>
-#include <nexigen/exec/manifest_accessor.hpp>
-#include <nexigen/exec/machine_manifest.hpp>
+#include <nexigen/exec/suite/app_suite.hpp>
+#include <nexigen/exec/instance/manifest_accessor.hpp>
+#include <nexigen/exec/instance/machine_manifest.hpp>
 #ifdef NEXIGEN_ENABLE_COM
-#include <nexigen/exec/control_host.hpp>
-#include <nexigen/exec/execution_manager_metric_sink.hpp>
+#include <nexigen/exec/control/control_host.hpp>
+#include <nexigen/exec/control/execution_manager_metric_sink.hpp>
 #endif
-#include <nexigen/exec/instance_lifecycle.hpp>
-#include <nexigen/exec/execution_manager.hpp>
-#include <nexigen/exec/execution_manager_logging.hpp>
+#include <nexigen/exec/instance/instance_lifecycle.hpp>
+#include <nexigen/exec/control/execution_manager.hpp>
+#include <nexigen/exec/control/execution_manager_logging.hpp>
 
 #include "detail/cli.hpp"
 

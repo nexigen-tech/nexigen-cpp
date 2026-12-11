@@ -144,4 +144,4 @@ written, so the runtime cannot accidentally grow ad-hoc logging.
   — motivation and impact.
 - `include/nexigen/synchro/sync_generator.hpp` — logger/meter injection and
   one-time registration example.
-- `include/nexigen/com/event_producer.hpp` — event metric ownership example.
+- `include/nexigen/com/event/event_producer.hpp` — event metric ownership example.

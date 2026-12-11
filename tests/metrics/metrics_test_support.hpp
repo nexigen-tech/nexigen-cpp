@@ -37,7 +37,7 @@
 #include <unistd.h>
 
 #include <nexigen/core/result.hpp>
-#include <nexigen/core/detail/fault_injection.hpp>
+#include <nexigen/core/fault_injection.hpp>
 #include <nexigen/metrics/composite_metric_sink.hpp>
 #include <nexigen/metrics/concepts/metric_concept.hpp>
 #include <nexigen/metrics/concepts/metric_sink_concept.hpp>
@@ -45,15 +45,15 @@
 #include <nexigen/metrics/counter.hpp>
 #include <nexigen/metrics/descriptive_statistics.hpp>
 #include <nexigen/metrics/detail/affinity.hpp>
-#include <nexigen/metrics/detail/thread_slot.hpp>
-#include <nexigen/metrics/detail/welford.hpp>
+#include <nexigen/metrics/thread_slot.hpp>
+#include <nexigen/metrics/welford.hpp>
 #include <nexigen/metrics/exponential_histogram.hpp>
 #include <nexigen/metrics/explicit_histogram.hpp>
 #include <nexigen/metrics/gauge.hpp>
 #include <nexigen/metrics/json_file_metric_sink.hpp>
 #include <nexigen/metrics/meter.hpp>
 #include <nexigen/metrics/metric_provider.hpp>
-#include <nexigen/metrics/detail/json_writer.hpp>
+#include <nexigen/metrics/json_writer.hpp>
 #include <nexigen/metrics/metric_snapshot.hpp>
 #include <nexigen/metrics/metrics_settings.hpp>
 #include <nexigen/metrics/null_metric_sink.hpp>

@@ -4,7 +4,7 @@
 
 See `proposal.md` — Why. Two facts shape the fix:
 
-- `com::WaitSet::create()` (`include/nexigen/com/waitset.hpp:31`) creates the iceoryx2 waitset with its default signal-handling mode; `create_without_signal_handling()` (line 43) passes `SignalHandlingMode::Disabled` so the application owns the handlers.
+- `com::WaitSet::create()` (`include/nexigen/com/pubsub/waitset.hpp:31`) creates the iceoryx2 waitset with its default signal-handling mode; `create_without_signal_handling()` (line 43) passes `SignalHandlingMode::Disabled` so the application owns the handlers.
 - `nexigen-metricsd` already uses the disabled mode and shuts down cleanly (exit 0, `nexigen-metricsd: stopped`), including its own `stop_http` and `history.flush()` steps.
 
 `nexigen-logd` already has everything the graceful path needs: `std::atomic<bool> g_stop`, a minimal handler, a batch interval attachment that wakes the wait every `batch_flush_interval_ms` (500 ms default), `flush_and_close(Sink&)` and the `stopped` line.

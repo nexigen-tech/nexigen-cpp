@@ -9,12 +9,12 @@
 #include <string_view>
 #include <utility>
 
-#include <nexigen/com/error.hpp>
-#include <nexigen/com/event.hpp>
-#include <nexigen/com/node.hpp>
-#include <nexigen/com/publisher.hpp>
-#include <nexigen/com/service_name.hpp>
-#include <nexigen/core/detail/fault_injection.hpp>
+#include <nexigen/com/pubsub/error.hpp>
+#include <nexigen/com/event/event.hpp>
+#include <nexigen/com/pubsub/node.hpp>
+#include <nexigen/com/pubsub/publisher.hpp>
+#include <nexigen/com/pubsub/service_name.hpp>
+#include <nexigen/core/fault_injection.hpp>
 #include <nexigen/phm/checkpoint_claim.hpp>
 
 namespace nexigen::phm {

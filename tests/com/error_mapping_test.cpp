@@ -7,8 +7,8 @@
 #include <cstdint>
 #include <cstdio>
 
-#include <nexigen/com/detail/error_mapping.hpp>
-#include <nexigen/com/error.hpp>
+#include <nexigen/com/error_mapping.hpp>
+#include <nexigen/com/pubsub/error.hpp>
 
 namespace detail = nexigen::com::detail;
 namespace com = nexigen::com;

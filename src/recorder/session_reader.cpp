@@ -15,7 +15,7 @@
 
 #include <nlohmann/json.hpp>
 
-#include <nexigen/core/detail/json_field.hpp>
+#include <nexigen/core/json_field.hpp>
 
 #include "crc32c_fast.hpp"
 

@@ -13,7 +13,7 @@
 
 ## 3. Remove the duplicate readers
 
-- [x] 3.1 Delete `read_string`, `read_u32`, `read_u64`, `read_i32`, `read_optional_i32`, `read_bool` from `include/nexigen/exec/detail/sys_helpers.hpp`
+- [x] 3.1 Delete `read_string`, `read_u32`, `read_u64`, `read_i32`, `read_optional_i32`, `read_bool` from `include/nexigen/exec/process/detail/sys_helpers.hpp`
 
 ## 4. Verification
 
@@ -23,7 +23,7 @@
 
 ## Follow-up
 
-- [x] Extract the 8 duplicated suite/manifest helpers (`read_log_level`, `log_level_json`, `read_string_array`, `read_cpu_array`, `read_cpu_set`, `read_legacy_execution_manager_cpus`, `read_canonical_thread`, `read_env_object`) from `src/exec/app_suite.cpp` and `src/exec/suite_manifest.cpp` into `include/nexigen/exec/detail/suite_json.hpp` (verbatim, preserving the "reject on non-array" semantics of `read_cpu_array` that `collect_array_into` does not provide).
+- [x] Extract the 8 duplicated suite/manifest helpers (`read_log_level`, `log_level_json`, `read_string_array`, `read_cpu_array`, `read_cpu_set`, `read_legacy_execution_manager_cpus`, `read_canonical_thread`, `read_env_object`) from `src/exec/app_suite.cpp` and `src/exec/suite_manifest.cpp` into `include/nexigen/exec/suite/detail/suite_json.hpp` (verbatim, preserving the "reject on non-array" semantics of `read_cpu_array` that `collect_array_into` does not provide).
 - [x] Consolidate the void/tolerant scalar and enum readers that were duplicated across files: `read_string_field` (`app/telemetry_layout.cpp`, `logging/logger_options.cpp`), `read_u32_field`/`read_bool_field`/`read_log_level_field` (`logger_options.cpp`, `spam_protection_config.cpp`), `read_string`/`read_uint`/`read_int`/`read_bool` (`sm/sm_manifest.cpp`), `read_bool`/`read_enum` (`metrics/snapshot_format.cpp`), `read_u64_field` (`logger_options.cpp`), and `read_log_level_field`/`read_overflow_policy_field` (`logger_options.cpp`) → `core::detail::read_*` / `core::mandate::read_enum`.
 
 ## Remaining (resolved)

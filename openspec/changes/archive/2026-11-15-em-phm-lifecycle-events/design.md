@@ -31,7 +31,7 @@ every lifecycle transition, so it is the natural publisher.
 
 ### D1 — Vocabulary and payload live in `nexigen_exec`
 
-`include/nexigen/exec/process_lifecycle.hpp` defines:
+`include/nexigen/exec/process/process_lifecycle.hpp` defines:
 
 ```cpp
 enum class ProcessLifecycleState : std::uint8_t {

@@ -2,7 +2,7 @@
 #include <cstdio>
 #include <cstdint>
 
-#include <nexigen/com/event_header.hpp>
+#include <nexigen/com/event/event_header.hpp>
 #include <nexigen/hw/can/can_message.hpp>
 #include <nexigen/hw/can/com/can_transport.hpp>
 

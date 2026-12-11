@@ -23,10 +23,10 @@
 
 #include <unistd.h>
 
-#include <nexigen/com/error.hpp>
-#include <nexigen/com/field.hpp>
-#include <nexigen/com/node.hpp>
-#include <nexigen/com/service_name.hpp>
+#include <nexigen/com/pubsub/error.hpp>
+#include <nexigen/com/field/field.hpp>
+#include <nexigen/com/pubsub/node.hpp>
+#include <nexigen/com/pubsub/service_name.hpp>
 #include <nexigen/phm/checkpoint.hpp>
 #include <nexigen/phm/claim_publisher.hpp>
 #include <nexigen/phm/health_channel.hpp>

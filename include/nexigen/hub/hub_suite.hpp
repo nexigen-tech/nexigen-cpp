@@ -12,7 +12,7 @@
 
 #include <nexigen/hub/hub_app.hpp>
 #include <nexigen/hub/hub_stream.hpp>
-#include <nexigen/exec/suite_state.hpp>
+#include <nexigen/exec/suite/suite_state.hpp>
 
 namespace nexigen::hub {
 

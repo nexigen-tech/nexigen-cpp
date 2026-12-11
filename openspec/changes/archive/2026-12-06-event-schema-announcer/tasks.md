@@ -2,7 +2,7 @@
 
 ## 1. Reusable SchemaAnnouncer
 
-- [x] 1.1 Add `include/nexigen/com/schema_announcer.hpp`: a `SchemaAnnouncer` RAII type owning a `Publisher<SchemaDescriptor>` and a `SchemaPublisher` (constructed from `com::Node&` + `com::SchemaDescriptor` + optional interval, default 1 s), non-copyable/non-movable, no-op when `NEXIGEN_RUN_ID` is unset, with `to_string()`/free `to_string`/`std::formatter` (mandates 9/11). Verify: a new `test_schema_announcer` in `tests/com/com_test.cpp` announces on `Nexigen/run-42/Schema` and a late subscriber receives the re-announced descriptor (green, mirroring `test_schema_publisher_run_scoped`).
+- [x] 1.1 Add `include/nexigen/com/schema/schema_announcer.hpp`: a `SchemaAnnouncer` RAII type owning a `Publisher<SchemaDescriptor>` and a `SchemaPublisher` (constructed from `com::Node&` + `com::SchemaDescriptor` + optional interval, default 1 s), non-copyable/non-movable, no-op when `NEXIGEN_RUN_ID` is unset, with `to_string()`/free `to_string`/`std::formatter` (mandates 9/11). Verify: a new `test_schema_announcer` in `tests/com/com_test.cpp` announces on `Nexigen/run-42/Schema` and a late subscriber receives the re-announced descriptor (green, mirroring `test_schema_publisher_run_scoped`).
 - [x] 1.2 Refactor `CanPublisher` to drop its private `announce_schema()` and the two `std::optional` schema members in favor of one `std::optional<com::SchemaAnnouncer>`. Verify: `cmake --build build-com --target nexigen_hw_can_client_tests -j 64` and the suite passes.
 
 ## 2. Descriptor builders

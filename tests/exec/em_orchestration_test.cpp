@@ -14,14 +14,14 @@
 
 #include <nlohmann/json.hpp>
 
-#include <nexigen/com/event.hpp>
-#include <nexigen/com/node.hpp>
-#include <nexigen/com/publisher.hpp>
-#include <nexigen/com/service_name.hpp>
-#include <nexigen/exec/app_spec.hpp>
+#include <nexigen/com/event/event.hpp>
+#include <nexigen/com/pubsub/node.hpp>
+#include <nexigen/com/pubsub/publisher.hpp>
+#include <nexigen/com/pubsub/service_name.hpp>
+#include <nexigen/exec/instance/app_spec.hpp>
 #include <nexigen/contracts/application_state.hpp>
-#include <nexigen/exec/function_group_registry.hpp>
-#include <nexigen/exec/suite_manifest.hpp>
+#include <nexigen/exec/control/function_group_registry.hpp>
+#include <nexigen/exec/suite/suite_manifest.hpp>
 
 namespace com = nexigen::com;
 namespace exec = nexigen::exec;

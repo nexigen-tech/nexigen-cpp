@@ -9,9 +9,9 @@
 
 #include <nlohmann/json.hpp>
 
-#include <nexigen/com/node.hpp>
-#include <nexigen/com/schema_descriptor.hpp>
-#include <nexigen/com/subscriber.hpp>
+#include <nexigen/com/pubsub/node.hpp>
+#include <nexigen/com/schema/schema_descriptor.hpp>
+#include <nexigen/com/pubsub/subscriber.hpp>
 
 #include "stream_registry.hpp"
 

@@ -5,7 +5,7 @@
 // example code unchanged.
 #pragma once
 
-#include <nexigen/app/detail/embedded_time_base.hpp>
+#include <nexigen/app/embedded_time_base.hpp>
 
 namespace nexigen::examples {
 

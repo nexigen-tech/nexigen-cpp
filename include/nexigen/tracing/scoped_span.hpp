@@ -28,7 +28,7 @@
 #include <nlohmann/json.hpp>
 
 #include <nexigen/core/result.hpp>
-#include <nexigen/tracing/detail/active_span_stack.hpp>
+#include <nexigen/tracing/active_span_stack.hpp>
 #include <nexigen/tracing/span_context.hpp>
 #include <nexigen/tracing/span_enums.hpp>
 #include <nexigen/tracing/span_record.hpp>

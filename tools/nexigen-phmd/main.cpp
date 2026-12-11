@@ -21,18 +21,18 @@
 
 #include <nlohmann/json.hpp>
 
-#include <nexigen/com/event.hpp>
-#include <nexigen/com/node.hpp>
-#include <nexigen/com/publisher.hpp>
-#include <nexigen/com/service_name.hpp>
-#include <nexigen/com/subscriber.hpp>
-#include <nexigen/com/waitset.hpp>
+#include <nexigen/com/event/event.hpp>
+#include <nexigen/com/pubsub/node.hpp>
+#include <nexigen/com/pubsub/publisher.hpp>
+#include <nexigen/com/pubsub/service_name.hpp>
+#include <nexigen/com/pubsub/subscriber.hpp>
+#include <nexigen/com/pubsub/waitset.hpp>
 #include <nexigen/core/affinity.hpp>
 #include <nexigen/core/integrity/verified_file.hpp>
 #include <nexigen/core/settings_io.hpp>
 #include <nexigen/core/thread_management.hpp>
 #include <nexigen/contracts/application_state.hpp>
-#include <nexigen/exec/process_lifecycle.hpp>
+#include <nexigen/exec/process/process_lifecycle.hpp>
 #include <nexigen/phm/checkpoint_claim.hpp>
 #include <nexigen/phm/claim_registry.hpp>
 #include <nexigen/phm/em_lifecycle.hpp>

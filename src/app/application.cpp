@@ -6,7 +6,7 @@
 // that instantiates Application<CustomPolicy> (see the impl header and ADR
 // 0018). Built-in policies are instantiated in application_<policy>.cpp.
 #include <nexigen/app/application_templates.hpp>
-#include <nexigen/app/detail/application_impl.hpp>
+#include <nexigen/app/application_impl.hpp>
 
 namespace nexigen::app {
 

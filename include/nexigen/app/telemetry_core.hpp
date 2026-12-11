@@ -33,8 +33,8 @@
 
 #include <nexigen/app/app_settings.hpp>
 #include <nexigen/app/command_line.hpp>
-#include <nexigen/app/detail/bootstrap_diagnostics.hpp>
-#include <nexigen/app/detail/diagnostic_forwarder.hpp>
+#include <nexigen/app/bootstrap_diagnostics.hpp>
+#include <nexigen/app/diagnostic_forwarder.hpp>
 #include <nexigen/app/stop_reason.hpp>
 #include <nexigen/app/telemetry_identity.hpp>
 #include <nexigen/chrono/time_base_client.hpp>

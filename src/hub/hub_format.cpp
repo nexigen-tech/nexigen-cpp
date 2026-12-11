@@ -10,7 +10,7 @@
 
 #include <nlohmann/json.hpp>
 
-#include <nexigen/core/detail/json_field.hpp>
+#include <nexigen/core/json_field.hpp>
 #include <nexigen/core/enum_traits.hpp>
 #include <nexigen/hub/gap_marker.hpp>
 #include <nexigen/hub/hub_app.hpp>

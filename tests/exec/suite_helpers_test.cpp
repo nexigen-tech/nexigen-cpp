@@ -7,8 +7,8 @@
 #include <utility>
 #include <vector>
 
-#include <nexigen/exec/detail/suite_helpers.hpp>
-#include <nexigen/exec/suite_manifest.hpp>
+#include <nexigen/exec/suite/detail/suite_helpers.hpp>
+#include <nexigen/exec/suite/suite_manifest.hpp>
 
 namespace exec = nexigen::exec;
 namespace core = nexigen::core;

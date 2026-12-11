@@ -13,8 +13,8 @@
 
 #include <nexigen/chrono/timestamp.hpp>
 #include <nexigen/com/concepts/message_concept.hpp>
-#include <nexigen/tracing/detail/active_span_stack.hpp>
-#include <nexigen/tracing/detail/trace_context.hpp>
+#include <nexigen/tracing/active_span_stack.hpp>
+#include <nexigen/tracing/trace_context.hpp>
 #include <nexigen/tracing/span_context.hpp>
 
 namespace nexigen::tracing {

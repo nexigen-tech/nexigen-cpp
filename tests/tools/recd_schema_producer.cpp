@@ -6,12 +6,12 @@
 #include <cstdio>
 #include <thread>
 
-#include <nexigen/com/event_channel.hpp>
-#include <nexigen/com/node.hpp>
-#include <nexigen/com/publisher.hpp>
-#include <nexigen/com/schema_descriptor.hpp>
-#include <nexigen/com/service_name.hpp>
-#include <nexigen/com/service_naming.hpp>
+#include <nexigen/com/event/event_channel.hpp>
+#include <nexigen/com/pubsub/node.hpp>
+#include <nexigen/com/pubsub/publisher.hpp>
+#include <nexigen/com/schema/schema_descriptor.hpp>
+#include <nexigen/com/pubsub/service_name.hpp>
+#include <nexigen/com/pubsub/service_naming.hpp>
 #include <nexigen/hw/can/can_message_batch.hpp>
 #include <nexigen/hw/can/com/can_message_batch_schema.hpp>
 #include <nexigen/hw/can/com/can_transport.hpp>

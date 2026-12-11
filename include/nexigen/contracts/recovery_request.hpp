@@ -15,7 +15,7 @@
 #include <nlohmann/json.hpp>
 
 #include <nexigen/core/concepts/message_concept.hpp>
-#include <nexigen/core/detail/json_field.hpp>
+#include <nexigen/core/json_field.hpp>
 #include <nexigen/contracts/recovery_action.hpp>
 #include <nexigen/contracts/recovery_name_length.hpp>
 

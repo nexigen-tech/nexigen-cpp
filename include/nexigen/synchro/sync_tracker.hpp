@@ -12,8 +12,8 @@
 
 #include <cstdint>
 
-#include <nexigen/com/event_header.hpp>
-#include <nexigen/com/loss_info.hpp>
+#include <nexigen/com/event/event_header.hpp>
+#include <nexigen/com/pubsub/loss_info.hpp>
 #include <nexigen/synchro/sync_payload.hpp>
 
 namespace nexigen::synchro {

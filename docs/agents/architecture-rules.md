@@ -24,9 +24,10 @@ marker and gets a line in the Refinement log.
 |---|---|---|
 | 1.1 | A module includes only strictly **lower-ranked** modules and itself. Same-rank includes are forbidden. | [now] |
 | 1.2 | The rank table is data (`cmake/layering.tsv`). Changing a rank or adding a module row is a reviewed edit with a line in an ADR. | [now] |
-| 1.3 | The include graph is the truth and the CMake link graph must agree with it: every module a file includes is reachable through a declared link with the required visibility, and no link points up or sideways in rank. | [now] |
+| 1.3 | The include graph is the truth and the CMake link graph must agree with it: every module a file includes is reachable through a declared link with the required visibility, and no link points up or sideways in rank. An include in a header is resolved against the header's **owning target**; a sibling target of the same module does not satisfy it. | [now] |
 | 1.4 | Guarded includes (`#if NEXIGEN_ENABLE_COM`) count as dependencies. A back-edge does not disappear in the default build. | [now] |
 | 1.5 | The documented layers in `docs/architecture.md` and the rank table must say the same thing. A rule that is not checked mechanically is marked as a review rule in that document. | [review] |
+| 1.6 | Every header under `include/nexigen/` is listed by exactly one target in a `FILE_SET HEADERS`, or is an internal source of that target when it lives under `detail/`. An unowned, doubly-owned or wrong-module header fails `cmake/check_link_graph.py`. | [now] |
 
 Current ranks (the authority is `cmake/layering.tsv`):
 
@@ -79,6 +80,7 @@ in the wrong place.
 | 3.3 | If a second module needs something from `detail/`, it is not detail. Promote it to a public header (named, documented, tested) and leave `detail/` for what is actually private. | [review] |
 | 3.4 | Shared utilities go in a **named** namespace (`core::settings_io`, `core::sink_io`), never in a second bare `detail::` that can collide in a test translation unit. | [review] (lesson of `fixed_writer`, `affinity`) |
 | 3.5 | `core/detail` is baselined and may not grow. New shared utilities start public. | [now] |
+| 3.6 | `detail/` is private to the module **and to the package**: a public header under `include/nexigen/<module>/` does not include its own module's `detail/`. Existing pairs live in `cmake/detail-api-baseline.tsv` and are enforced by `cmake/check_detail_privacy.py`; the rows only shrink (a committed `# ceiling` rejects a new row) because `detail/` is not installed. A promoted helper keeps its `detail` namespace; only its path moves into the public set. | [now] |
 
 ## 4. Optional dependencies and gating
 
@@ -115,6 +117,7 @@ in the wrong place.
 | 7.3 | Build-budget fan-in ≤ 150. A header that many modules include is foundational and listed in `quality/foundational-headers.txt`. | [now] |
 | 7.4 | A change that makes a module's public surface larger is justified in the proposal's Impact section. | [review] |
 | 7.5 | A public facade **declares**, it does not define: the runtime body and state live in `detail/`, compiled units under `src/<module>/` provide the definitions, and the header's include closure is budgeted. | [now] for `app/application.hpp` and `hw/can/com/can_client.hpp` (`check_header_closure.py`); [review] elsewhere |
+| 7.6 | A facade, type or adapter header lives in the file set of the module target that owns it: `*_com` headers belong to the `*_com` target, not to the primary target it adapts. A module's build file is `src/<module>/CMakeLists.txt`; the root file does not define targets. | [now] |
 
 ## 8. Compatibility when things move
 

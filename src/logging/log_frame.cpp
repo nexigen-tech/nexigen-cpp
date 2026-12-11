@@ -14,7 +14,7 @@
 #include <string>
 #include <string_view>
 
-#include <nexigen/core/detail/json_field.hpp>
+#include <nexigen/core/json_field.hpp>
 #include <nexigen/core/log_level.hpp>
 #include <nexigen/logging/log_frame.hpp>
 

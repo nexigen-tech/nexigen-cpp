@@ -19,12 +19,12 @@
 #include <nexigen/chrono/adjtimex_status.hpp>
 #include <nexigen/chrono/boot_identity.hpp>
 #include <nexigen/chrono/console_sink.hpp>
-#include <nexigen/chrono/detail/kalman2.hpp>
+#include <nexigen/chrono/kalman2.hpp>
 #include <nexigen/chrono/phc_cross_timestamp.hpp>
 #include <nexigen/chrono/settings.hpp>
 #include <nexigen/chrono/time_base_daemon_config.hpp>
 #include <nexigen/chrono/time_base_estimator.hpp>
-#include <nexigen/core/detail/fault_injection.hpp>
+#include <nexigen/core/fault_injection.hpp>
 #include <nexigen/core/settings_paths.hpp>
 #include <nexigen/chrono/domain_coefficient.hpp>
 #include <nexigen/chrono/time_base_block.hpp>
@@ -36,7 +36,7 @@
 
 #include <nexigen/chrono/time_base_publisher.hpp>
 #include <nexigen/chrono/time_base_host_domain.hpp>
-#include <nexigen/chrono/detail/time_base_segment.hpp>
+#include <nexigen/chrono/time_base_segment.hpp>
 #include <fcntl.h>
 #include <sys/mman.h>
 #include <sys/stat.h>

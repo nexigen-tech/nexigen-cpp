@@ -25,7 +25,7 @@
 
 #include <nlohmann/json.hpp>
 
-#include <nexigen/tracing/detail/id_generator.hpp>
+#include <nexigen/tracing/id_generator.hpp>
 #include <nexigen/tracing/span_enums.hpp>
 
 namespace nexigen::tracing {

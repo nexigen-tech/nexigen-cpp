@@ -8,7 +8,7 @@
 #include <string>
 #include <string_view>
 
-#include <nexigen/com/service_naming.hpp>
+#include <nexigen/com/pubsub/service_naming.hpp>
 #include <nexigen/core/result.hpp>
 
 #include "backend/viewer_controller.hpp"

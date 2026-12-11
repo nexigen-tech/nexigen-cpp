@@ -20,8 +20,8 @@
 
 #include <nexigen/chrono/concepts/logger_concept.hpp>
 #include <nexigen/chrono/concepts/provider_concept.hpp>
-#include <nexigen/chrono/detail/affinity.hpp>
-#include <nexigen/chrono/detail/log_binding.hpp>
+#include <nexigen/chrono/affinity.hpp>
+#include <nexigen/chrono/log_binding.hpp>
 #include <nexigen/chrono/provider_config.hpp>
 #include <nexigen/core/log_level.hpp>
 #include <nexigen/core/result.hpp>

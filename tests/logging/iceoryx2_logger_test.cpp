@@ -19,17 +19,17 @@
 
 #include <unistd.h>
 
-#include <nexigen/com/event.hpp>
-#include <nexigen/com/node.hpp>
-#include <nexigen/com/publisher.hpp>
-#include <nexigen/com/sample.hpp>
-#include <nexigen/com/service_name.hpp>
-#include <nexigen/com/subscriber.hpp>
-#include <nexigen/com/transport_header.hpp>
+#include <nexigen/com/event/event.hpp>
+#include <nexigen/com/pubsub/node.hpp>
+#include <nexigen/com/pubsub/publisher.hpp>
+#include <nexigen/com/pubsub/sample.hpp>
+#include <nexigen/com/pubsub/service_name.hpp>
+#include <nexigen/com/pubsub/subscriber.hpp>
+#include <nexigen/com/pubsub/transport_header.hpp>
 #include <nexigen/core/log_level.hpp>
 #include <nexigen/logging/concepts/quiescable_logger_concept.hpp>
-#include <nexigen/logging/detail/iceoryx2_sink.hpp>
-#include <nexigen/logging/detail/producer.hpp>
+#include <nexigen/logging/iceoryx2_sink.hpp>
+#include <nexigen/logging/producer.hpp>
 #include <nexigen/logging/iceoryx2_logger.hpp>
 #include <nexigen/logging/log_frame.hpp>
 #include <nexigen/logging/log_service_options.hpp>

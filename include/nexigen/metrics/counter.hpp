@@ -24,13 +24,13 @@
 #include <string>
 
 #include <nexigen/metrics/concepts/metric_concept.hpp>
-#include <nexigen/metrics/detail/change_detection.hpp>
-#include <nexigen/metrics/detail/instrument_facade.hpp>
-#include <nexigen/metrics/detail/instrument_helpers.hpp>
-#include <nexigen/metrics/detail/layout.hpp>
-#include <nexigen/metrics/detail/probes.hpp>
-#include <nexigen/metrics/detail/sharded_scalar.hpp>
-#include <nexigen/metrics/detail/thread_slot.hpp>
+#include <nexigen/metrics/change_detection.hpp>
+#include <nexigen/metrics/instrument_facade.hpp>
+#include <nexigen/metrics/instrument_helpers.hpp>
+#include <nexigen/metrics/layout.hpp>
+#include <nexigen/metrics/probes.hpp>
+#include <nexigen/metrics/sharded_scalar.hpp>
+#include <nexigen/metrics/thread_slot.hpp>
 #include <nexigen/metrics/metric_snapshot.hpp>
 #include <nexigen/metrics/policy_enums.hpp>
 
@@ -63,8 +63,8 @@ namespace detail {
 /// plain increment, and a different instrument on the same thread avoids the
 /// line because every cell is `alignas(64)`.
 struct alignas(64) CounterCell {
-    std::uint64_t value{0};       ///< Accumulated count, plain (non-atomic) storage.
-    std::uint64_t generation{0};  ///< Change counter, bumped on every increment.
+    std::uint64_t value{0};      ///< Accumulated count, plain (non-atomic) storage.
+    std::uint64_t generation{0}; ///< Change counter, bumped on every increment.
 };
 
 // Shard size invariant: one multi-threaded counter shard owns one cache line.
@@ -176,9 +176,9 @@ class CounterStorage<ConcurrencyPolicy::MultiThreaded, Reset>
 template <ConcurrencyPolicy Concurrency = ConcurrencyPolicy::SingleThreaded,
           AccessPolicy Access = AccessPolicy::Readable, ResetPolicy Reset = ResetPolicy::Cumulative>
 class Counter : public detail::InstrumentFacade<Counter<Concurrency, Access, Reset>,
-                                               MetricKind::Counter, Concurrency, Access, Reset> {
+                                                MetricKind::Counter, Concurrency, Access, Reset> {
     using Base = detail::InstrumentFacade<Counter<Concurrency, Access, Reset>, MetricKind::Counter,
-                                         Concurrency, Access, Reset>;
+                                          Concurrency, Access, Reset>;
     static_assert(Concurrency == ConcurrencyPolicy::SingleThreaded ||
                       Concurrency == ConcurrencyPolicy::MultiThreaded,
                   "unknown concurrency policy");

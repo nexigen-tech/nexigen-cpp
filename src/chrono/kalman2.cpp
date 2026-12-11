@@ -2,8 +2,8 @@
 #include <cstdint>
 #include <limits>
 
-#include <nexigen/chrono/detail/kalman2.hpp>
-#include <nexigen/core/detail/int128.hpp>
+#include <nexigen/chrono/kalman2.hpp>
+#include <nexigen/core/int128.hpp>
 
 namespace nexigen::chrono::detail {
 namespace {
@@ -44,7 +44,7 @@ using nexigen::core::detail::mul_shift_i64_signed;
                                          std::int64_t divisor) noexcept {
     const bool negative = value < 0;
     const std::uint64_t magnitude = negative ? static_cast<std::uint64_t>(-(value + 1)) + 1U
-                                            : static_cast<std::uint64_t>(value);
+                                             : static_cast<std::uint64_t>(value);
     const std::uint64_t quotient = nexigen::core::detail::divide_u128_u64(
         nexigen::core::detail::multiply_u64(magnitude, 1ULL << shift),
         static_cast<std::uint64_t>(divisor));
@@ -169,8 +169,8 @@ std::int64_t Kalman2::predict_offset_ns(std::uint64_t horizon_ns) const noexcept
         return offset_ns_;
     }
     const std::int64_t horizon = static_cast<std::int64_t>(horizon_ns);
-    const std::int64_t delta = mul_shift_i64_signed(drift_q20_, horizon, kQ20) /
-                               kNanosecondsPerSecond;
+    const std::int64_t delta =
+        mul_shift_i64_signed(drift_q20_, horizon, kQ20) / kNanosecondsPerSecond;
     return add_sat(offset_ns_, delta);
 }
 

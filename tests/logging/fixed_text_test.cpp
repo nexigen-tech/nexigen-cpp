@@ -3,7 +3,7 @@
 
 #include "logging_test_support.hpp"
 
-#include <nexigen/logging/detail/fixed_text.hpp>
+#include <nexigen/logging/fixed_text.hpp>
 
 namespace {
 

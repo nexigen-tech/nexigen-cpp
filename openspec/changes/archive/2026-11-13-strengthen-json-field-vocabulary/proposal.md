@@ -20,7 +20,7 @@ The `core/serialization` spec already forbids hand-written `find` → `is_<type>
 ## Impact
 
 ### Affected code (follow-up implementation, not this change)
-- `include/nexigen/exec/detail/sys_helpers.hpp` — remove the duplicate readers (`read_string`, `read_u32`, `read_u64`, `read_i32`, `read_optional_i32`, `read_bool`).
+- `include/nexigen/exec/process/detail/sys_helpers.hpp` — remove the duplicate readers (`read_string`, `read_u32`, `read_u64`, `read_i32`, `read_optional_i32`, `read_bool`).
 - `src/exec/{app_suite,child_process,execution_manager,instance_lifecycle,suite_control,suite_manifest}.cpp`, `src/{com,hub,logging,metrics,phm,tracing}/...` — migrate to `nexigen::core::detail` readers.
 - `src/hub/hub_format.cpp`, `src/app/command_line.cpp`, `src/chrono/snapshot.cpp`, `src/logging/{logger_options,file_logger_config}.cpp` — replace remaining manual `find`/`is_*` chains.
 

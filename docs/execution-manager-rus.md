@@ -20,7 +20,7 @@ fork/wait/kill и JSON-файловый I/O, никогда не тик прил
 snapshot или callback стока.
 
 ```cpp
-// include/nexigen/exec/execution_manager.hpp
+// include/nexigen/exec/control/execution_manager.hpp
 class ExecutionManager {
 public:
     [[nodiscard]] core::Status start(const app::RunIdentity& identity, std::string_view app_name,

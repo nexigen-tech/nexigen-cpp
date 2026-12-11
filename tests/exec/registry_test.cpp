@@ -19,15 +19,15 @@
 #include <nexigen/core/log_level.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/core/thread_management.hpp>
-#include <nexigen/exec/detail/cpu_stat.hpp>
-#include <nexigen/exec/detail/suite_launch_plan.hpp>
-#include <nexigen/exec/execution_dependency.hpp>
-#include <nexigen/exec/execution_manager_metrics.hpp>
-#include <nexigen/exec/function_group_registry.hpp>
-#include <nexigen/exec/machine_manifest.hpp>
-#include <nexigen/exec/manifest_accessor.hpp>
+#include <nexigen/exec/resource/detail/cpu_stat.hpp>
+#include <nexigen/exec/suite/detail/suite_launch_plan.hpp>
+#include <nexigen/exec/control/execution_dependency.hpp>
+#include <nexigen/exec/control/execution_manager_metrics.hpp>
+#include <nexigen/exec/control/function_group_registry.hpp>
+#include <nexigen/exec/instance/machine_manifest.hpp>
+#include <nexigen/exec/instance/manifest_accessor.hpp>
 #include <nexigen/contracts/root_state_query.hpp>
-#include <nexigen/exec/suite_manifest.hpp>
+#include <nexigen/exec/suite/suite_manifest.hpp>
 
 namespace core = nexigen::core;
 namespace exec = nexigen::exec;

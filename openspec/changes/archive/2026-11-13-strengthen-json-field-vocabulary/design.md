@@ -4,7 +4,7 @@
 
 The canonical field-extraction vocabulary lives in `include/nexigen/core/detail/json_field.hpp` (`read_string`, `read_bool`, `read_signed<T>`, `read_unsigned<T>`, `read_object`, `collect_array`, `collect_array_into`, `collect_object_array`, `read_fixed_string`, `read_fixed_bytes`) plus the enum field reader `nexigen::core::mandate::read_enum` in `include/nexigen/core/enum_traits.hpp`.
 
-A duplicate, hand-written per-type set still lives in `include/nexigen/exec/detail/sys_helpers.hpp` (`read_string`, `read_u32`, `read_u64`, `read_i32`, `read_optional_i32`, `read_bool`, ~140 lines). Four files import it via `using detail::read_*`:
+A duplicate, hand-written per-type set still lives in `include/nexigen/exec/process/detail/sys_helpers.hpp` (`read_string`, `read_u32`, `read_u64`, `read_i32`, `read_optional_i32`, `read_bool`, ~140 lines). Four files import it via `using detail::read_*`:
 
 - `src/exec/app_suite.cpp`
 - `src/exec/suite_manifest.cpp`

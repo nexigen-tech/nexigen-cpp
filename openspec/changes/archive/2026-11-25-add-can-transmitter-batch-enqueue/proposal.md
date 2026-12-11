@@ -59,9 +59,9 @@ None.
 - `src/hw/can/com/can_transmitter.cpp`
 - `tools/nexigen-cantx/main.cpp`
 - `tools/detail/can_tool_common.hpp`
-- `include/nexigen/com/i_event_consumer.hpp`
-- `include/nexigen/com/event_consumer.hpp`
-- `include/nexigen/com/event_consumer_set.hpp`
+- `include/nexigen/com/event/i_event_consumer.hpp`
+- `include/nexigen/com/event/event_consumer.hpp`
+- `include/nexigen/com/event/event_consumer_set.hpp`
 - `include/nexigen/synchro/sync_consumer.hpp`
 - `tests/hw/can/` sender, vocabulary and e2e fixtures
 - `tests/com/event_system_test.cpp`

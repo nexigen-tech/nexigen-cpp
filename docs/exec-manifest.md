@@ -20,7 +20,7 @@ manifest, see `docs/execution-manager.md`; for the namespace overview, see
 ## Top-level schema
 
 ```cpp
-// include/nexigen/exec/suite_manifest.hpp
+// include/nexigen/exec/suite/suite_manifest.hpp
 struct SuiteManifest {
     std::uint32_t version{0};                            // must be 1
     std::string suite_id{};                              // safe identifier
@@ -58,7 +58,7 @@ accepted).
 ### The application entry (`apps[]`)
 
 ```cpp
-// include/nexigen/exec/app_spec.hpp
+// include/nexigen/exec/instance/app_spec.hpp
 struct AppSpec {
     std::string app{};                 // application name (part of instance identity)
     std::string instance{};            // instance id (part of instance identity)
@@ -85,7 +85,7 @@ struct AppSpec {
 ### Function Groups
 
 ```cpp
-// include/nexigen/exec/suite_manifest.hpp
+// include/nexigen/exec/suite/suite_manifest.hpp
 struct FunctionGroupConfig {
     std::string name{};                // e.g. "ADAS"
     std::vector<std::string> states{}; // the states it can be in
@@ -99,7 +99,7 @@ The reserved **RootFG** describes the suite as a whole; its `initial_state` is
 ### State-dependent startup and dependencies
 
 ```cpp
-// include/nexigen/exec/state_dependent_startup_config.hpp
+// include/nexigen/exec/state/state_dependent_startup_config.hpp
 struct StateDependentStartupConfig {
     std::string state{};                 // Function Group State this applies to
     std::vector<std::string> args{};     // args passed verbatim (no shell)
@@ -111,7 +111,7 @@ struct StateDependentStartupConfig {
     std::vector<ExecutionDependency> dependencies{}; // required process states
 };
 
-// include/nexigen/exec/execution_dependency.hpp
+// include/nexigen/exec/control/execution_dependency.hpp
 struct ExecutionDependency {
     std::string process{};               // target application name
     ProcessState state{ProcessState::Running}; // Running or Terminated
@@ -469,7 +469,7 @@ daemon's published base before treating the application as ready.
 
 | Concern | File |
 |---|---|
-| Manifest structs | `include/nexigen/exec/suite_manifest.hpp`, `app_spec.hpp`, `state_dependent_startup_config.hpp`, `execution_dependency.hpp`, `process_type.hpp`, `impact_on_app_suite_operability.hpp` |
-| Platform / integrity sub-objects | `include/nexigen/exec/platform_controls.hpp`, `settings_digest.hpp` |
+| Manifest structs | `include/nexigen/exec/suite/suite_manifest.hpp`, `app_spec.hpp`, `state_dependent_startup_config.hpp`, `execution_dependency.hpp`, `process_type.hpp`, `impact_on_app_suite_operability.hpp` |
+| Platform / integrity sub-objects | `include/nexigen/exec/control/platform_controls.hpp`, `settings_digest.hpp` |
 | Load + validate + JSON | `src/exec/suite_manifest.cpp` |
 | Real demo manifest | `examples/suite/run_suite_demo.sh` |

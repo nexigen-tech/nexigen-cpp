@@ -15,16 +15,16 @@
 #include <vector>
 
 #include <nexigen/app/run_identity.hpp>
-#include <nexigen/com/client.hpp>
-#include <nexigen/com/node.hpp>
+#include <nexigen/com/pubsub/client.hpp>
+#include <nexigen/com/pubsub/node.hpp>
 #include <nexigen/contracts/application_state.hpp>
-#include <nexigen/com/service_name.hpp>
-#include <nexigen/exec/execution_manager.hpp>
-#include <nexigen/exec/function_group_registry.hpp>
+#include <nexigen/com/pubsub/service_name.hpp>
+#include <nexigen/exec/control/execution_manager.hpp>
+#include <nexigen/exec/control/function_group_registry.hpp>
 #include <nexigen/contracts/state_ack.hpp>
-#include <nexigen/exec/state_client.hpp>
+#include <nexigen/exec/state/state_client.hpp>
 #include <nexigen/contracts/state_command.hpp>
-#include <nexigen/exec/suite_manifest.hpp>
+#include <nexigen/exec/suite/suite_manifest.hpp>
 
 namespace com = nexigen::com;
 namespace exec = nexigen::exec;

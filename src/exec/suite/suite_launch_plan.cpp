@@ -1,0 +1,94 @@
+// nexigen::exec — suite scenario resolution: AppSpec -> launch plan
+// (change refactor-app-suite-layers; spec execution_manager/app-suite).
+//
+// COLD PATH ONLY. Resolves the settings sources, log level, environment,
+// affinity, argv, and identity for one attempt; it never creates a process.
+#include <cstdint>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+#include <nexigen/core/app_id.hpp>
+#include <nexigen/exec/instance/app_spec.hpp>
+#include <nexigen/exec/resource/cgroup_budget.hpp>
+#include <nexigen/exec/process/detail/path_utils.hpp>
+#include <nexigen/exec/suite/detail/suite_launch_plan.hpp>
+#include <nexigen/exec/suite/suite_manifest.hpp>
+#include <nexigen/exec/suite/suite_paths.hpp>
+
+namespace nexigen::exec::detail {
+
+namespace {
+
+[[nodiscard]] std::vector<std::string> command_vector(const AppSpec& spec,
+                                                      const StateDependentStartupConfig& config) {
+    std::vector<std::string> command;
+    command.reserve(config.args.size() + 1);
+    command.push_back(spec.command);
+    for (const std::string& argument : config.args) {
+        command.push_back(argument);
+    }
+    return command;
+}
+
+} // namespace
+
+SuiteLaunchPlan resolve_suite_launch(const SuiteManifest& manifest, const AppSpec& spec,
+                                     const StateDependentStartupConfig& config,
+                                     std::uint32_t attempt, std::string_view instance_dir) {
+    SuiteLaunchPlan plan{};
+    const std::string_view id_text =
+        spec.app_id.empty() ? std::string_view(spec.app) : std::string_view(spec.app_id);
+    if (auto parsed = core::AppId::create(id_text); parsed) {
+        plan.app_id = *parsed;
+        plan.options.app_id = *parsed;
+    }
+    plan.artifact_dir = attempt_dir_path(manifest.artifacts_path, manifest.suite_id, spec.app,
+                                         spec.instance, attempt);
+
+    plan.options.artifact_dir = plan.artifact_dir;
+    plan.options.settings_dir =
+        spec.settings_path.empty()
+            ? manifest.settings_path
+            : (absolute_path(spec.settings_path)
+                   ? spec.settings_path
+                   : join_path(directory_of(manifest.manifest_path), spec.settings_path));
+    plan.options.log_level = spec.log_level.has_value() ? spec.log_level : manifest.log_level;
+    plan.options.env = config.env;
+    plan.options.cpus = spec.cpus;
+    plan.options.background_cpus = resolved_background_cpus(manifest, spec);
+    plan.options.expected_executable_digest = spec.executable_digest;
+    plan.options.uid = spec.uid;
+    plan.options.gid = spec.gid;
+    plan.options.require_non_root = manifest.trusted_platform.require_non_root;
+    plan.options.allow_rt_priority = spec.allow_rt_priority;
+
+    const ResourceGroupConfig* group = nullptr;
+    for (const ResourceGroupConfig& candidate : manifest.resource_groups) {
+        if (candidate.name == spec.resource_group) {
+            group = &candidate;
+            break;
+        }
+    }
+    if (group != nullptr) {
+        constexpr std::uint64_t bytes_per_mib = 1024ULL * 1024ULL;
+        plan.options.memory_limit_bytes = group->memory_limit_mb > (UINT64_MAX / bytes_per_mib)
+                                              ? UINT64_MAX
+                                              : group->memory_limit_mb * bytes_per_mib;
+        if (plan.options.cpus.empty()) {
+            plan.options.cpus = group->cpus;
+        }
+        plan.options.working_dir = group->working_dir;
+        if (group_has_cgroup_budget(*group)) {
+            plan.options.cgroup_path = resource_group_cgroup_path(manifest, *group);
+        }
+    }
+
+    plan.identity = app::RunIdentity{manifest.run_id, manifest.run_dir, spec.instance,
+                                     std::string(instance_dir)};
+    plan.command = command_vector(spec, config);
+    return plan;
+}
+
+} // namespace nexigen::exec::detail

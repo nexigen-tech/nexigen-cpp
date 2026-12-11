@@ -27,7 +27,7 @@
 ## 6. StateClient receiver in exec
 
 - [x] 6.1 Create `include/nexigen/exec/state_command.hpp`/`state_ack.hpp`: typed `SetStateCommand{function_group, target_state}` and `SetStateAck{result}` payloads (trivially copyable). Verify: `Message` static asserts hold.
-- [x] 6.2 Create `include/nexigen/exec/state_client.hpp` (+ `.cpp`): `StateClient` wrapping a `com::Server<SetStateCommand, SetStateAck>`; maps FunctionGroup -> configured processes (EM manifest section) and invokes the existing `ExecutionManager` start/stop machinery; acks completion or rejection (unknown group); `to_string` + formatter. Verify: a mock SM command for a mapped group acks success, an unmapped group acks rejection.
+- [x] 6.2 Create `include/nexigen/exec/state/state_client.hpp` (+ `.cpp`): `StateClient` wrapping a `com::Server<SetStateCommand, SetStateAck>`; maps FunctionGroup -> configured processes (EM manifest section) and invokes the existing `ExecutionManager` start/stop machinery; acks completion or rejection (unknown group); `to_string` + formatter. Verify: a mock SM command for a mapped group acks success, an unmapped group acks rejection.
 
 ## 7. PHM SafeState re-route
 

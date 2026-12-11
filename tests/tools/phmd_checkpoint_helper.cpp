@@ -8,8 +8,8 @@
 #include <string_view>
 #include <thread>
 
-#include <nexigen/com/node.hpp>
-#include <nexigen/com/service_name.hpp>
+#include <nexigen/com/pubsub/node.hpp>
+#include <nexigen/com/pubsub/service_name.hpp>
 #include <nexigen/phm/checkpoint.hpp>
 
 namespace com = nexigen::com;

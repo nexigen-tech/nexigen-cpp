@@ -33,9 +33,9 @@
 #include <nexigen/core/thread_management.hpp>
 #include <nexigen/core/worker_thread.hpp>
 #include <nexigen/metrics/concepts/metric_sink_concept.hpp>
-#include <nexigen/metrics/detail/instrument_helpers.hpp>
-#include <nexigen/metrics/detail/layout.hpp>
-#include <nexigen/metrics/detail/registry_slot.hpp>
+#include <nexigen/metrics/instrument_helpers.hpp>
+#include <nexigen/metrics/layout.hpp>
+#include <nexigen/metrics/registry_slot.hpp>
 #include <nexigen/metrics/meter.hpp>
 #include <nexigen/metrics/metric_provider_config.hpp>
 #include <nexigen/core/sink_binding.hpp>

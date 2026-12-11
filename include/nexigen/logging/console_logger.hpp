@@ -43,9 +43,9 @@
 #include <nexigen/core/result.hpp>
 #include <nexigen/logging/concepts/logger_concept.hpp>
 #include <nexigen/logging/console_logger_config.hpp>
-#include <nexigen/logging/detail/console_sink.hpp>
-#include <nexigen/logging/detail/logger_cold_path.hpp>
-#include <nexigen/logging/detail/logger_core.hpp>
+#include <nexigen/logging/console_sink.hpp>
+#include <nexigen/logging/logger_cold_path.hpp>
+#include <nexigen/logging/logger_core.hpp>
 #include <nexigen/logging/settings.hpp>
 
 namespace nexigen::logging {

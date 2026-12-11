@@ -2,10 +2,10 @@
 
 #include <cstdint>
 
-#include <nexigen/com/channel_config.hpp>
-#include <nexigen/com/event_header.hpp>
-#include <nexigen/com/event_time.hpp>
-#include <nexigen/com/hardware_metadata.hpp>
+#include <nexigen/com/pubsub/channel_config.hpp>
+#include <nexigen/com/event/event_header.hpp>
+#include <nexigen/com/event/event_time.hpp>
+#include <nexigen/com/pubsub/hardware_metadata.hpp>
 #include <nexigen/hw/can/can_event_code.hpp>
 #include <nexigen/hw/can/can_message.hpp>
 #include <nexigen/hw/can/can_message_batch.hpp>

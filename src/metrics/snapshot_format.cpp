@@ -1,5 +1,5 @@
 #include <nexigen/core/enum_traits.hpp>
-#include <nexigen/core/detail/json_field.hpp>
+#include <nexigen/core/json_field.hpp>
 // nexigen::metrics — cold-path snapshot/record serialization (design D2/D12;
 // spec metrics/metric-provider "Record and batch snapshot serialization").
 //
@@ -567,18 +567,10 @@ void from_json_sink_record(const nlohmann::json& j, MetricRecord& out) noexcept 
         case MetricKind::Counter:
             static_cast<void>(core::detail::read_counter(j, "value", out.scalar.counter));
             break;
-        case MetricKind::Gauge:
-            read_sink_gauge(j, out.scalar);
-            break;
-        case MetricKind::DescriptiveStatistics:
-            from_json(j, out.statistics);
-            break;
-        case MetricKind::State:
-            from_json(j, out.state);
-            break;
-        default:
-            read_sink_histogram(j, out.histogram);
-            break;
+        case MetricKind::Gauge:                 read_sink_gauge(j, out.scalar); break;
+        case MetricKind::DescriptiveStatistics: from_json(j, out.statistics); break;
+        case MetricKind::State:                 from_json(j, out.state); break;
+        default:                                read_sink_histogram(j, out.histogram); break;
     }
 }
 

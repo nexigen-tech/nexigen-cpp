@@ -1,5 +1,5 @@
 // nexigen::sm — cold-path state-management manifest serialization (change add-sm).
-#include <nexigen/core/detail/json_field.hpp>
+#include <nexigen/core/json_field.hpp>
 #include <nexigen/core/thread_management_json.hpp>
 #include <nexigen/sm/sm_manifest.hpp>
 

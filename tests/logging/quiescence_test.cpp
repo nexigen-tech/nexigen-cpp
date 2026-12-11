@@ -7,9 +7,9 @@
 #include <nexigen/logging/composite_logger.hpp>
 #include <nexigen/logging/concepts/quiescable_logger_concept.hpp>
 #include <nexigen/logging/console_logger.hpp>
-#include <nexigen/logging/detail/async_worker.hpp>
-#include <nexigen/logging/detail/logger_convenience.hpp>
-#include <nexigen/logging/detail/producer.hpp>
+#include <nexigen/logging/async_worker.hpp>
+#include <nexigen/logging/logger_convenience.hpp>
+#include <nexigen/logging/producer.hpp>
 #include <nexigen/logging/file_logger.hpp>
 #include <nexigen/logging/null_logger.hpp>
 

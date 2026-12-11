@@ -154,7 +154,7 @@ full `ThreadSpec`; the logger thread follows the suite background pool, the same
 source every application uses:
 
 ```cpp
-// include/nexigen/exec/suite_manifest.hpp  (PhmManifest is analogous)
+// include/nexigen/exec/suite/suite_manifest.hpp  (PhmManifest is analogous)
 core::ThreadSpec execution_manager_control_thread{}; // EM control-thread placement
 core::CpuSet background_cpu_affinity{};              // EM logger + app background pool
 ```
@@ -352,4 +352,4 @@ a non-root `uid` (the credential drop clears the capability).
 | Worker thread applying a spec | `include/nexigen/core/worker_thread.hpp` |
 | Child affinity (`apply_child_environment`) | `src/exec/execution_manager.cpp` |
 | Child capabilities/credentials/cgroup | `src/exec/execution_manager.cpp` (`apply_child_capabilities`, `apply_child_credentials`, `apply_child_cgroup`) |
-| Manifest thread fields | `include/nexigen/exec/suite_manifest.hpp` |
+| Manifest thread fields | `include/nexigen/exec/suite/suite_manifest.hpp` |

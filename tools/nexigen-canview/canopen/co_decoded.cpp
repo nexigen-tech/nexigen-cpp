@@ -4,7 +4,7 @@
 #include <cstring>
 #include <format>
 
-#include <nexigen/core/detail/json_field.hpp>
+#include <nexigen/core/json_field.hpp>
 #include <nexigen/core/enum_traits.hpp>
 
 #include "canopen_registry.hpp"

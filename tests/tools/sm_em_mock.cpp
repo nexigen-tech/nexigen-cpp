@@ -11,9 +11,9 @@
 #include <string_view>
 #include <thread>
 
-#include <nexigen/com/node.hpp>
-#include <nexigen/com/server.hpp>
-#include <nexigen/com/service_name.hpp>
+#include <nexigen/com/pubsub/node.hpp>
+#include <nexigen/com/pubsub/server.hpp>
+#include <nexigen/com/pubsub/service_name.hpp>
 #include <nexigen/contracts/root_state_query.hpp>
 #include <nexigen/contracts/state_ack.hpp>
 #include <nexigen/contracts/state_command.hpp>

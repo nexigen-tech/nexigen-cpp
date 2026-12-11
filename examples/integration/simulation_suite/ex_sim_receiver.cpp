@@ -24,8 +24,8 @@
 #include <string_view>
 #include <vector>
 
-#include <nexigen/com/event.hpp>
-#include <nexigen/com/subscriber.hpp>
+#include <nexigen/com/event/event.hpp>
+#include <nexigen/com/pubsub/subscriber.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/metrics/policy_enums.hpp>
 #include <nexigen/tracing/scoped_span.hpp>

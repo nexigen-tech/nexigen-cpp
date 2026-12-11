@@ -14,12 +14,12 @@
 #include <utility>
 
 #include <nexigen/core/result.hpp>
-#include <nexigen/exec/control_host.hpp>
-#include <nexigen/exec/execution_manager.hpp>
-#include <nexigen/exec/execution_manager_metric_sink.hpp>
-#include <nexigen/exec/machine_manifest.hpp>
-#include <nexigen/exec/manifest_accessor.hpp>
-#include <nexigen/exec/suite_manifest.hpp>
+#include <nexigen/exec/control/control_host.hpp>
+#include <nexigen/exec/control/execution_manager.hpp>
+#include <nexigen/exec/control/execution_manager_metric_sink.hpp>
+#include <nexigen/exec/instance/machine_manifest.hpp>
+#include <nexigen/exec/instance/manifest_accessor.hpp>
+#include <nexigen/exec/suite/suite_manifest.hpp>
 
 namespace core = nexigen::core;
 namespace exec = nexigen::exec;

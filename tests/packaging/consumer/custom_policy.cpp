@@ -5,7 +5,7 @@
 
 #include <nexigen/app/application.hpp>
 #include <nexigen/app/application_events.hpp>
-#include <nexigen/app/detail/application_impl_definitions.hpp>
+#include <nexigen/app/application_impl_definitions.hpp>
 #include <nexigen/app/telemetry_identity.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/logging/null_logger.hpp>

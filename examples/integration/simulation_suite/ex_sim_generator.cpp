@@ -30,8 +30,8 @@
 
 #include <unistd.h>
 
-#include <nexigen/com/event.hpp>
-#include <nexigen/com/publisher.hpp>
+#include <nexigen/com/event/event.hpp>
+#include <nexigen/com/pubsub/publisher.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/metrics/policy_enums.hpp>
 #include <nexigen/tracing/scoped_span.hpp>

@@ -33,7 +33,7 @@ Function Groups и состояние, политику рестарта, пла
 **detached supervisor**, владеющий детьми.
 
 ```cpp
-// include/nexigen/exec/execution_manager.hpp
+// include/nexigen/exec/control/execution_manager.hpp
 class ExecutionManager {
 public:
     [[nodiscard]] core::Status start(const app::RunIdentity& identity, std::string_view app_name,
@@ -57,7 +57,7 @@ public:
 память или демона. Файлы на диске и есть источник истины.
 
 ```cpp
-// include/nexigen/exec/detail/suite_supervisor.hpp
+// include/nexigen/exec/suite/detail/suite_supervisor.hpp
 void run_suite_supervisor(const SuiteManifest& manifest, const std::string& suite_dir,
                           int report_fd);
 ```
@@ -77,7 +77,7 @@ Suite описывается в манифесте. Здесь важен *suite
 документ менеджера исполнения.
 
 ```cpp
-// include/nexigen/exec/suite_manifest.hpp
+// include/nexigen/exec/suite/suite_manifest.hpp
 struct SuiteManifest {
     std::uint32_t version{0};
     std::string suite_id{};
@@ -98,7 +98,7 @@ struct SuiteManifest {
 Каждое приложение — это один `AppSpec`:
 
 ```cpp
-// include/nexigen/exec/app_spec.hpp
+// include/nexigen/exec/instance/app_spec.hpp
 struct AppSpec {
     std::string app{};                 // имя приложения
     std::string instance{};            // id экземпляра
@@ -129,7 +129,7 @@ I/O и без запусков, так что плохой манифест — 
 Adaptive `terminationBehavior`.
 
 ```cpp
-// include/nexigen/exec/process_type.hpp
+// include/nexigen/exec/process/process_type.hpp
 enum class ProcessType : std::uint8_t {
     Daemon,  ///< Непрерывный процесс; работает всю привязанную фазу.
     Oneshot, ///< Транзиентный процесс; завершается сам, exit 0 — успех.
@@ -162,7 +162,7 @@ enum class ProcessType : std::uint8_t {
 переработки PID:
 
 ```cpp
-// include/nexigen/exec/resource_metadata.hpp
+// include/nexigen/exec/resource/resource_metadata.hpp
 struct ResourceMetadata {
     std::string run_id{};
     std::string app_name{};
@@ -185,7 +185,7 @@ struct ResourceMetadata {
 `exit.json` фиксирует исход одного reaped-ребёнка:
 
 ```cpp
-// include/nexigen/exec/exit_metadata.hpp
+// include/nexigen/exec/process/exit_metadata.hpp
 struct ExitMetadata {
     std::optional<std::int32_t> exit_code{};   // null, когда убит сигналом
     std::optional<std::int32_t> signal{};      // null при обычном выходе
@@ -211,7 +211,7 @@ struct ExitMetadata {
 **`stop`** — последовательность «мягко, затем силой»:
 
 ```cpp
-// include/nexigen/exec/execution_manager.hpp  (doc-комментарий)
+// include/nexigen/exec/control/execution_manager.hpp  (doc-комментарий)
 // Шлёт SIGTERM группе процессов ребёнка, ждёт до `grace_s`, затем SIGKILL.
 // Пишет/дополняет `exit.json` ... Якорь идентичности (`proc_start_ticks`)
 // проверяется до любого сигнала: переработанный pid не сигналится, а
@@ -247,7 +247,7 @@ struct ExitMetadata {
 Приёмник на стороне EM — state client:
 
 ```cpp
-// include/nexigen/exec/state_client.hpp
+// include/nexigen/exec/state/state_client.hpp
 // Приёмник команд SetState от State Manager на стороне EM: request-response
 // сервер на обычном канале плюс аварийный канал (`<channel>Emergency`),
 // зарезервированный для PHM SafeState-команд, которые serve_once разбирает
@@ -264,7 +264,7 @@ struct ExitMetadata {
 EM также публикует **process lifecycle events** в монитор здоровья (PHM):
 
 ```cpp
-// include/nexigen/exec/process_lifecycle.hpp
+// include/nexigen/exec/process/process_lifecycle.hpp
 enum class ProcessLifecycleState : std::uint8_t {
     Running,     // готовность подтверждена (или отчёт не нужен)
     Terminating, // EM начал намеренную остановку
@@ -342,13 +342,13 @@ Alive», чтобы намеренная остановка не сообщал�
 
 | Забота | Заголовок / исходник |
 |---|---|
-| Управляющая поверхность супервизора | `include/nexigen/exec/execution_manager.hpp`, `src/exec/execution_manager.cpp` |
-| Цикл супервизора suite | `include/nexigen/exec/detail/suite_supervisor.hpp`, `src/exec/suite_supervisor.cpp` |
-| Манифест + спецификация приложения | `include/nexigen/exec/suite_manifest.hpp`, `include/nexigen/exec/app_spec.hpp` |
-| Модель завершения процессов | `include/nexigen/exec/process_type.hpp` |
-| Раскладка экземпляра + метаданные | `include/nexigen/exec/instance_layout.hpp`, `resource_metadata.hpp`, `exit_metadata.hpp` |
-| Приёмник состояний | `include/nexigen/exec/state_client.hpp` |
-| Отображение Function Groups | `include/nexigen/exec/function_group_registry.hpp` |
-| Lifecycle-события PHM | `include/nexigen/exec/process_lifecycle.hpp` |
+| Управляющая поверхность супервизора | `include/nexigen/exec/control/execution_manager.hpp`, `src/exec/execution_manager.cpp` |
+| Цикл супервизора suite | `include/nexigen/exec/suite/detail/suite_supervisor.hpp`, `src/exec/suite_supervisor.cpp` |
+| Манифест + спецификация приложения | `include/nexigen/exec/suite/suite_manifest.hpp`, `include/nexigen/exec/instance/app_spec.hpp` |
+| Модель завершения процессов | `include/nexigen/exec/process/process_type.hpp` |
+| Раскладка экземпляра + метаданные | `include/nexigen/exec/instance/instance_layout.hpp`, `resource_metadata.hpp`, `exit_metadata.hpp` |
+| Приёмник состояний | `include/nexigen/exec/state/state_client.hpp` |
+| Отображение Function Groups | `include/nexigen/exec/control/function_group_registry.hpp` |
+| Lifecycle-события PHM | `include/nexigen/exec/process/process_lifecycle.hpp` |
 | Идентичность запуска | `include/nexigen/app/run_identity.hpp` |
-| Платформенные ограничения | `include/nexigen/exec/platform_controls.hpp`, `cgroup_budget.hpp`, `resource_metadata.hpp` |
+| Платформенные ограничения | `include/nexigen/exec/control/platform_controls.hpp`, `cgroup_budget.hpp`, `resource_metadata.hpp` |

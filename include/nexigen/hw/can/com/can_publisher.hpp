@@ -10,16 +10,16 @@
 #include <string_view>
 
 #include <nexigen/chrono/timestamp.hpp>
-#include <nexigen/com/event_producer.hpp>
-#include <nexigen/com/node.hpp>
-#include <nexigen/com/publish_outcome.hpp>
-#include <nexigen/com/schema_announcer.hpp>
-#include <nexigen/com/schema_descriptor.hpp>
+#include <nexigen/com/event/event_producer.hpp>
+#include <nexigen/com/pubsub/node.hpp>
+#include <nexigen/com/pubsub/publish_outcome.hpp>
+#include <nexigen/com/schema/schema_announcer.hpp>
+#include <nexigen/com/schema/schema_descriptor.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/hw/can/can_message.hpp>
 #include <nexigen/hw/can/can_message_batch.hpp>
 #include <nexigen/hw/can/com/can_transport.hpp>
-#include <nexigen/hw/can/detail/can_message_ring.hpp>
+#include <nexigen/hw/can/can_message_ring.hpp>
 
 namespace nexigen::hw::can {
 

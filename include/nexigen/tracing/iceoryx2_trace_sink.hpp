@@ -28,14 +28,14 @@
 
 #include <nexigen/chrono/timestamp.hpp>
 #include <nexigen/com/concepts/message_concept.hpp>
-#include <nexigen/com/event.hpp>
-#include <nexigen/com/node.hpp>
-#include <nexigen/com/publisher.hpp>
-#include <nexigen/com/transport_header.hpp>
-#include <nexigen/com/service_name.hpp>
+#include <nexigen/com/event/event.hpp>
+#include <nexigen/com/pubsub/node.hpp>
+#include <nexigen/com/pubsub/publisher.hpp>
+#include <nexigen/com/pubsub/transport_header.hpp>
+#include <nexigen/com/pubsub/service_name.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/tracing/concepts/tracer_concept.hpp>
-#include <nexigen/tracing/detail/fnv1a_64.hpp>
+#include <nexigen/tracing/fnv1a_64.hpp>
 #include <nexigen/tracing/iceoryx2_trace_sink_config.hpp>
 #include <nexigen/tracing/span_frame.hpp>
 #include <nexigen/tracing/span_record.hpp>

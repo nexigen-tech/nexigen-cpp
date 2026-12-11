@@ -48,9 +48,9 @@
 #include <nlohmann/json.hpp>
 
 #include <nexigen/core/result.hpp>
-#include <nexigen/tracing/detail/active_span_stack.hpp>
-#include <nexigen/tracing/detail/id_generator.hpp>
-#include <nexigen/tracing/detail/trace_context.hpp>
+#include <nexigen/tracing/active_span_stack.hpp>
+#include <nexigen/tracing/id_generator.hpp>
+#include <nexigen/tracing/trace_context.hpp>
 #include <nexigen/tracing/scoped_span.hpp>
 #include <nexigen/tracing/span_context.hpp>
 #include <nexigen/tracing/span_enums.hpp>
@@ -73,9 +73,8 @@ struct ResolvedTrace {
 /// (`can_push == false`) records a bounded root; an empty stack falls back to
 /// the propagated `current_trace_context()`; otherwise a fresh root is minted.
 /// Pure: reads the thread-local stack and trace context, mutates nothing.
-[[nodiscard]] inline ResolvedTrace
-resolve_trace_parent(const SpanContext* parent, bool can_push,
-                     const ActiveSpanStack& stack) noexcept {
+[[nodiscard]] inline ResolvedTrace resolve_trace_parent(const SpanContext* parent, bool can_push,
+                                                        const ActiveSpanStack& stack) noexcept {
     ResolvedTrace resolved{};
     if (parent != nullptr) {
         resolved.trace_id = parent->trace_id;
@@ -268,9 +267,13 @@ public:
         // constructed directly in the caller's storage, no copy, no move)
         // with the record filled inline by the constructor.
         provider.counters_.started_hit();
-        return ScopedSpan<ShardCapacity, MaxThreads>{
-            SpanPasskey{}, &provider, slot, stack_index, sampling, resolved.trace_id, span_id,
-            resolved.parent_span_id, kind, start, tid, name, location};
+        return ScopedSpan<ShardCapacity, MaxThreads>{SpanPasskey{}, &provider,
+                                                     slot,          stack_index,
+                                                     sampling,      resolved.trace_id,
+                                                     span_id,       resolved.parent_span_id,
+                                                     kind,          start,
+                                                     tid,           name,
+                                                     location};
     }
 
     /// @brief The scope name this tracer was created with.
@@ -307,15 +310,14 @@ private:
     /// @param slot Shard slot previously returned by `this_thread_slot()`.
     /// @param start Start stamp sampled for this span.
     /// @return `true` when the span is rate limited and must be dropped.
-    [[nodiscard]] static bool consume_rate_budget(
-        TracerProvider<ShardCapacity, MaxThreads>& provider, std::int8_t slot,
-        chrono::Timestamp start) noexcept {
+    [[nodiscard]] static bool
+    consume_rate_budget(TracerProvider<ShardCapacity, MaxThreads>& provider, std::int8_t slot,
+                        chrono::Timestamp start) noexcept {
         auto& state = provider.state(static_cast<std::size_t>(slot));
         const std::uint64_t ns = start.nanoseconds();
         if (state.window_start_ns != 0ULL &&
             ns - state.window_start_ns >= provider.rate_window_ns()) {
-            const std::uint64_t skipped =
-                (ns - state.window_start_ns) / provider.rate_window_ns();
+            const std::uint64_t skipped = (ns - state.window_start_ns) / provider.rate_window_ns();
             state.window_start_ns += skipped * provider.rate_window_ns();
             state.tokens_used = 0;
         } else if (state.window_start_ns == 0ULL) {

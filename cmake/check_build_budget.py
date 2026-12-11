@@ -5,8 +5,9 @@
 each with a reason. Every other public header under `include/nexigen/` must be
 included by at most 150 maintained files.
 
-The header-to-`.cpp` ratio is public non-`detail/` headers divided by `src/` +
-`tools/` translation units. `quality/build-budget.tsv` records the current
+The header-to-`.cpp` ratio is public non-`detail/`, non-shim headers divided by
+`src/` + `tools/` translation units. A forwarding shim is compatibility surface,
+not maintained API, so it does not count. `quality/build-budget.tsv` records the current
 ceiling and the 1.4 target with its date; a value above the recorded ceiling
 fails now, and a value above 1.4 after the target date fails.
 
@@ -28,6 +29,7 @@ DEFAULT_FOUNDATIONAL = "quality/foundational-headers.txt"
 DEFAULT_BUDGET = "quality/build-budget.tsv"
 FAN_IN_CEILING = 150
 FOUNDATIONAL_CAP = 8
+ROOT_CMAKE_LINE_CEILING = 400
 INCLUDE = re.compile(r'#\s*include\s*[<"]([^>"]+)[>"]')
 SOURCE_SUFFIXES = (".hpp", ".cpp", ".h", ".cc")
 SCAN_DIRS = ("include", "src", "tests", "tools")
@@ -129,9 +131,17 @@ def fan_in(root: Path) -> tuple[dict[str, int], list[str]]:
     return counts, []
 
 
+def _is_shim(path: Path) -> bool:
+    try:
+        with path.open(encoding="utf-8", errors="ignore") as stream:
+            return stream.readline().startswith("// nexigen-shim:")
+    except OSError:
+        return False
+
+
 def ratio(root: Path) -> tuple[float, int, int]:
     headers = [path for path in (root / "include/nexigen").rglob("*.hpp")
-               if "/detail/" not in path.as_posix()]
+               if "/detail/" not in path.as_posix() and not _is_shim(path)]
     cpp = sum(1 for directory in ("src", "tools")
               for _ in (root / directory).rglob("*.cpp"))
     return (len(headers) / cpp if cpp else 0.0), len(headers), cpp
@@ -173,13 +183,21 @@ def run(root: Path, foundational_path: Path, budget_path: Path, today: _dt.date)
             errors.append(f"budget: header ratio {value:.3f} missed the {target:.3f} target "
                           f"dated {date_text}")
 
+    root_cmake = root / "CMakeLists.txt"
+    root_lines = (len(root_cmake.read_text(encoding="utf-8").splitlines())
+                  if root_cmake.is_file() else 0)
+    if root_cmake.is_file() and root_lines > ROOT_CMAKE_LINE_CEILING:
+        errors.append(f"budget: root CMakeLists.txt is {root_lines} lines "
+                      f"(ceiling {ROOT_CMAKE_LINE_CEILING})")
+
     if errors:
         for message in errors:
             print(message)
         print(f"budget: {len(errors)} violation(s)")
         return 1
     print(f"budget: fan-in <= {FAN_IN_CEILING}, header ratio {value:.3f} "
-          f"({headers} headers / {cpp} cpp), {len(foundational)} foundational header(s)")
+          f"({headers} headers / {cpp} cpp), root CMakeLists.txt {root_lines} lines, "
+          f"{len(foundational)} foundational header(s)")
     return 0
 
 

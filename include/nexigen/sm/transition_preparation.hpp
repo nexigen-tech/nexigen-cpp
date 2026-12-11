@@ -14,10 +14,10 @@
 #include <utility>
 
 #include <nexigen/com/concepts/message_concept.hpp>
-#include <nexigen/com/error.hpp>
-#include <nexigen/com/node.hpp>
-#include <nexigen/com/publisher.hpp>
-#include <nexigen/com/service_name.hpp>
+#include <nexigen/com/pubsub/error.hpp>
+#include <nexigen/com/pubsub/node.hpp>
+#include <nexigen/com/pubsub/publisher.hpp>
+#include <nexigen/com/pubsub/service_name.hpp>
 
 namespace nexigen::sm {
 

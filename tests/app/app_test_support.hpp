@@ -48,7 +48,7 @@
 #include <nexigen/chrono/timestamp.hpp>
 #include <nexigen/chrono/utc_offset.hpp>
 #include <nexigen/logging/file_logger.hpp>
-#include <nexigen/logging/detail/logger_convenience.hpp>
+#include <nexigen/logging/logger_convenience.hpp>
 #include <nexigen/metrics/json_file_metric_sink.hpp>
 #include <nexigen/metrics/null_metric_sink.hpp>
 #include <nexigen/tracing/json_file_trace_sink.hpp>

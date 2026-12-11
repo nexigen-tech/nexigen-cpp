@@ -33,15 +33,15 @@
 #include <sys/eventfd.h>
 #include <unistd.h>
 
-#include <nexigen/com/event_channel.hpp>
-#include <nexigen/com/event_producer.hpp>
-#include <nexigen/com/event_time.hpp>
-#include <nexigen/com/error.hpp>
-#include <nexigen/com/node.hpp>
-#include <nexigen/com/publish_outcome.hpp>
-#include <nexigen/com/schema_announcer.hpp>
-#include <nexigen/com/service_name.hpp>
-#include <nexigen/com/timestamp_domain.hpp>
+#include <nexigen/com/event/event_channel.hpp>
+#include <nexigen/com/event/event_producer.hpp>
+#include <nexigen/com/event/event_time.hpp>
+#include <nexigen/com/pubsub/error.hpp>
+#include <nexigen/com/pubsub/node.hpp>
+#include <nexigen/com/pubsub/publish_outcome.hpp>
+#include <nexigen/com/schema/schema_announcer.hpp>
+#include <nexigen/com/pubsub/service_name.hpp>
+#include <nexigen/com/pubsub/timestamp_domain.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/core/worker_thread.hpp>
 #include <nexigen/logging/concepts/logger_concept.hpp>
@@ -51,8 +51,8 @@
 #include <nexigen/metrics/explicit_histogram.hpp>
 #include <nexigen/metrics/gauge.hpp>
 #include <nexigen/metrics/meter.hpp>
-#include <nexigen/synchro/detail/sync_clock.hpp>
-#include <nexigen/synchro/detail/sync_faults.hpp>
+#include <nexigen/synchro/sync_clock.hpp>
+#include <nexigen/synchro/sync_faults.hpp>
 #include <nexigen/synchro/sync_config.hpp>
 #include <nexigen/synchro/sync_error.hpp>
 #include <nexigen/synchro/sync_generator_stats.hpp>

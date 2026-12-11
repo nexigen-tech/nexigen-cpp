@@ -9,7 +9,7 @@
 #include <nlohmann/json.hpp>
 
 #include <nexigen/com/e2e/e2e_profile.hpp>
-#include <nexigen/core/detail/json_field.hpp>
+#include <nexigen/core/json_field.hpp>
 
 namespace nexigen::com {
 

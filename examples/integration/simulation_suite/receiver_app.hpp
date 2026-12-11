@@ -16,8 +16,8 @@
 #include <string_view>
 #include <thread>
 
-#include <nexigen/com/event.hpp>
-#include <nexigen/com/waitset.hpp>
+#include <nexigen/com/event/event.hpp>
+#include <nexigen/com/pubsub/waitset.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/tracing/scoped_span.hpp>
 #include <nexigen/tracing/span_kind.hpp>

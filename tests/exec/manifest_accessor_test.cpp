@@ -11,9 +11,9 @@
 #include <system_error>
 #include <unistd.h>
 
-#include <nexigen/exec/manifest_accessor.hpp>
-#include <nexigen/exec/machine_manifest.hpp>
-#include <nexigen/exec/suite_manifest.hpp>
+#include <nexigen/exec/instance/manifest_accessor.hpp>
+#include <nexigen/exec/instance/machine_manifest.hpp>
+#include <nexigen/exec/suite/suite_manifest.hpp>
 
 namespace exec = nexigen::exec;
 

@@ -27,7 +27,7 @@ See proposal.md — Why. Verified facts (measured on the current tree):
   these the extracted unit's copy is not merely dead — it is a *different*
   function, and picking either one changes behavior.
 - The `nexigen::exec::detail::` helpers are **not** duplicated: they are
-  `inline` in `include/nexigen/exec/detail/sys_helpers.hpp` and the `.cpp`
+  `inline` in `include/nexigen/exec/process/detail/sys_helpers.hpp` and the `.cpp`
   files only carry `using detail::…;`. Their repeated weak symbols are legal
   and out of scope.
 - Duplicate-block measurement (custom detector) for the four pairs:

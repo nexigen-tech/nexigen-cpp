@@ -9,10 +9,10 @@
 #include <string>
 #include <thread>
 
-#include <nexigen/com/event.hpp>
-#include <nexigen/com/node.hpp>
-#include <nexigen/com/subscriber.hpp>
-#include <nexigen/com/waitset.hpp>
+#include <nexigen/com/event/event.hpp>
+#include <nexigen/com/pubsub/node.hpp>
+#include <nexigen/com/pubsub/subscriber.hpp>
+#include <nexigen/com/pubsub/waitset.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/core/spsc_ring_buffer.hpp>
 #include <nexigen/core/thread_management.hpp>

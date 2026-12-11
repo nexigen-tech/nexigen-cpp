@@ -30,7 +30,7 @@ cannot host `StateClient` directly.
 
 ### D1 — COM-free control interface in `nexigen_exec`
 
-`include/nexigen/exec/control_host.hpp` defines an abstract `ControlHost` and a
+`include/nexigen/exec/control/control_host.hpp` defines an abstract `ControlHost` and a
 `ControlHostFactory` function-pointer type. `nexigen_exec` owns only the global
 factory slot and the suite supervisor’s use of the interface; it never includes
 `nexigen_com`. The executable installs the factory before starting a suite, so

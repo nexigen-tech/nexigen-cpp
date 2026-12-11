@@ -11,7 +11,7 @@
 
 #include <nlohmann/json.hpp>
 
-#include <nexigen/com/node.hpp>
+#include <nexigen/com/pubsub/node.hpp>
 #include <nexigen/app/telemetry_identity.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/core/thread_management.hpp>

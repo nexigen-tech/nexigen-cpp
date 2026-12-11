@@ -19,12 +19,12 @@
 #include <string_view>
 #include <utility>
 
-#include <nexigen/com/client.hpp>
-#include <nexigen/com/error.hpp>
-#include <nexigen/com/event.hpp>
-#include <nexigen/com/node.hpp>
-#include <nexigen/com/publisher.hpp>
-#include <nexigen/com/service_name.hpp>
+#include <nexigen/com/pubsub/client.hpp>
+#include <nexigen/com/pubsub/error.hpp>
+#include <nexigen/com/event/event.hpp>
+#include <nexigen/com/pubsub/node.hpp>
+#include <nexigen/com/pubsub/publisher.hpp>
+#include <nexigen/com/pubsub/service_name.hpp>
 #include <nexigen/phm/phm_manifest.hpp>
 #include <nexigen/contracts/recovery_action.hpp>
 #include <nexigen/contracts/recovery_request.hpp>

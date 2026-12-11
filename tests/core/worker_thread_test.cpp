@@ -15,7 +15,7 @@
 #include <pthread.h>
 
 #include <nexigen/core/affinity.hpp>
-#include <nexigen/core/detail/fault_injection.hpp>
+#include <nexigen/core/fault_injection.hpp>
 #include <nexigen/core/thread_management.hpp>
 #include <nexigen/core/worker_thread.hpp>
 

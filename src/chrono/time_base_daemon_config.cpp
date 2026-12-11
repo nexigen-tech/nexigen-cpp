@@ -11,7 +11,7 @@
 
 #include <nlohmann/json.hpp>
 
-#include <nexigen/core/detail/json_field.hpp>
+#include <nexigen/core/json_field.hpp>
 #include <nexigen/core/settings_io.hpp>
 #include <nexigen/chrono/time_base_daemon_config.hpp>
 
@@ -113,12 +113,12 @@ void from_json(const nlohmann::json& j, HardwareDomainConfig& out) noexcept {
 }
 
 std::string TimeBaseDaemonConfig::to_string() const {
-    return std::format(
-        "TimeBaseDaemonConfig(segment_name={}, publish_interval_ns={}, "
-        "max_residual_ns={}, publish_tsc={}, sync_mode={}, holdover_window_ns={}, "
-        "history_path={}, record_session_path={}, domains={})",
-        segment_name, publish_interval.count(), max_residual_ns, publish_tsc,
-        sync_mode, holdover_window.count(), history_path, record_session_path, domains.size());
+    return std::format("TimeBaseDaemonConfig(segment_name={}, publish_interval_ns={}, "
+                       "max_residual_ns={}, publish_tsc={}, sync_mode={}, holdover_window_ns={}, "
+                       "history_path={}, record_session_path={}, domains={})",
+                       segment_name, publish_interval.count(), max_residual_ns, publish_tsc,
+                       sync_mode, holdover_window.count(), history_path, record_session_path,
+                       domains.size());
 }
 
 std::string to_string(const TimeBaseDaemonConfig& config) {

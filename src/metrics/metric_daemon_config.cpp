@@ -15,7 +15,7 @@
 #include <string>
 #include <utility>
 
-#include <nexigen/core/detail/json_field.hpp>
+#include <nexigen/core/json_field.hpp>
 #include <nexigen/core/thread_management.hpp>
 #include <nexigen/core/thread_management_json.hpp>
 #include <nexigen/metrics/metric_daemon_config.hpp>

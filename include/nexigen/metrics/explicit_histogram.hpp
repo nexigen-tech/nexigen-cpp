@@ -25,13 +25,13 @@
 #include <string>
 
 #include <nexigen/metrics/concepts/metric_concept.hpp>
-#include <nexigen/metrics/detail/change_detection.hpp>
-#include <nexigen/metrics/detail/instrument_facade.hpp>
-#include <nexigen/metrics/detail/instrument_helpers.hpp>
-#include <nexigen/metrics/detail/layout.hpp>
-#include <nexigen/metrics/detail/probes.hpp>
-#include <nexigen/metrics/detail/seq_lock_bank.hpp>
-#include <nexigen/metrics/detail/thread_slot.hpp>
+#include <nexigen/metrics/change_detection.hpp>
+#include <nexigen/metrics/instrument_facade.hpp>
+#include <nexigen/metrics/instrument_helpers.hpp>
+#include <nexigen/metrics/layout.hpp>
+#include <nexigen/metrics/probes.hpp>
+#include <nexigen/metrics/seq_lock_bank.hpp>
+#include <nexigen/metrics/thread_slot.hpp>
 #include <nexigen/metrics/metric_snapshot.hpp>
 #include <nexigen/metrics/policy_enums.hpp>
 
@@ -298,9 +298,9 @@ template <ConcurrencyPolicy Concurrency = ConcurrencyPolicy::SingleThreaded,
 class ExplicitBucketHistogram
     : public detail::InstrumentFacade<ExplicitBucketHistogram<Concurrency, Access, Reset>,
                                       MetricKind::ExplicitHistogram, Concurrency, Access, Reset> {
-    using Base = detail::InstrumentFacade<ExplicitBucketHistogram<Concurrency, Access, Reset>,
-                                         MetricKind::ExplicitHistogram, Concurrency, Access,
-                                         Reset>;
+    using Base =
+        detail::InstrumentFacade<ExplicitBucketHistogram<Concurrency, Access, Reset>,
+                                 MetricKind::ExplicitHistogram, Concurrency, Access, Reset>;
 
 public:
     using Base::kind;
@@ -422,7 +422,8 @@ public:
         if constexpr (Concurrency == ConcurrencyPolicy::SingleThreaded) {
             return generation_ + diagnostics;
         } else {
-            std::uint64_t total = diagnostics + fallback_generation_.load(std::memory_order_relaxed);
+            std::uint64_t total =
+                diagnostics + fallback_generation_.load(std::memory_order_relaxed);
             for (std::size_t i = 0; i < detail::shard_count; ++i) {
                 total += slots_[i].generation.load(std::memory_order_relaxed);
             }
@@ -632,9 +633,8 @@ private:
             return bank.load_view();
         };
         if constexpr (Reset == ResetPolicy::ResetOnRead) {
-            const detail::HistogramBank::View view = slot.take(read_view, [](detail::HistogramBank& bank) noexcept {
-                bank.clear();
-            });
+            const detail::HistogramBank::View view =
+                slot.take(read_view, [](detail::HistogramBank& bank) noexcept { bank.clear(); });
             merged.absorb_view(view);
         } else {
             merged.absorb_view(slot.peek(read_view));

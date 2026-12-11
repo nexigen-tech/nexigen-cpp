@@ -18,6 +18,13 @@ Rules, driven by `cmake/link-targets.tsv`, `cmake/layering.tsv` and recorded in
 * link-without-include -- a direct module-to-module link that no include of the
   linking module justifies is reported.
 
+Ownership (change module-surface): every header under `include/nexigen/` must be
+listed by exactly one target, either in a `FILE_SET HEADERS` or as an internal
+source of that target. An include in an owned header is resolved against the
+owning target's links (propagating for public file sets, any for internal
+headers); a sibling target of the same module no longer satisfies it. Includes
+from `src/`, `tools/`, `tests/` and `examples/` keep module granularity.
+
 Usage:
   check_link_graph.py [--root DIR] [--cmake PATH] [--targets PATH]
                       [--table PATH] [--baseline PATH] [--today YYYY-MM-DD]
@@ -27,6 +34,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as _dt
+import json
 import re
 import sys
 from pathlib import Path
@@ -261,6 +269,162 @@ def declared_targets(text: str) -> list[str]:
     return targets
 
 
+FILE_SET_KEYWORDS = frozenset({"FILE_SET", "TYPE", "BASE_DIRS", "FILES", "BEFORE"})
+SOURCE_KEYWORDS = frozenset({"PUBLIC", "PRIVATE", "INTERFACE", "SOURCES"})
+
+
+def _resolve_source_path(token: str, cmake_dir: Path, root: Path) -> Path | None:
+    """Resolve a `target_sources` entry; expressions are rejected in FILES."""
+    if EXPRESSION.search(token):
+        raise ParseError(
+            f"FILE_SET FILES entry '{token}' is inside a variable or generator "
+            f"expression; list the header literally")
+    path = Path(token)
+    if not path.is_absolute():
+        path = cmake_dir / path
+    resolved = path.resolve()
+    try:
+        resolved.relative_to(root)
+    except ValueError:
+        return None
+    return resolved
+
+
+def parse_file_sets(text: str, cmake_dir: Path, root: Path
+                    ) -> dict[str, list[tuple[str, str, bool]]]:
+    """Map repository-relative header -> [(target, file set, public)].
+
+    `FILE_SET HEADERS` entries are collected with the scope of the
+    `target_sources` call; a plain header listed outside a file set is an
+    internal source of the target. Relative paths resolve against the directory
+    that holds the CMake file, matching CMake.
+    """
+    owners: dict[str, list[tuple[str, str, bool]]] = {}
+    for name, body, line in iter_commands(text):
+        if name.lower() != "target_sources":
+            continue
+        tokens = tokenize(body)
+        if not tokens:
+            continue
+        target = tokens[0]
+        if not NEXIGEN_TARGET.fullmatch(target):
+            continue
+        scope = "PUBLIC"
+        file_set: str | None = None
+        index = 1
+        while index < len(tokens):
+            token = tokens[index]
+            keyword = token.upper()
+            if keyword in VISIBILITY_KEYWORDS:
+                scope = keyword
+                index += 1
+                continue
+            if keyword == "FILE_SET":
+                index += 1
+                file_set = tokens[index] if index < len(tokens) else ""
+                index += 1
+                continue
+            if keyword == "FILES":
+                index += 1
+                while index < len(tokens):
+                    entry = tokens[index]
+                    if entry.upper() in FILE_SET_KEYWORDS or entry.upper() in SOURCE_KEYWORDS:
+                        break
+                    if entry.upper() in LINK_KEYWORDS:
+                        index += 1
+                        continue
+                    resolved = _resolve_source_path(entry, cmake_dir, root)
+                    if resolved is not None and resolved.suffix in layering.SOURCE_SUFFIXES:
+                        try:
+                            rel = resolved.relative_to(root).as_posix()
+                        except ValueError:
+                            rel = ""
+                        if rel.startswith("include/nexigen/"):
+                            owners.setdefault(rel, []).append(
+                                (target, file_set or "HEADERS",
+                                 scope != "PRIVATE"))
+                    index += 1
+                continue
+            if keyword in FILE_SET_KEYWORDS or keyword in SOURCE_KEYWORDS:
+                index += 1
+                continue
+            # A plain source entry (no FILE_SET): an internal header is owned
+            # by its target but is not installed.
+            if file_set is None:
+                if EXPRESSION.search(token):
+                    index += 1
+                    continue
+                resolved = _resolve_source_path(token, cmake_dir, root)
+                if resolved is not None and resolved.suffix in layering.SOURCE_SUFFIXES:
+                    rel = resolved.relative_to(root).as_posix()
+                    if rel.startswith("include/nexigen/"):
+                        owners.setdefault(rel, []).append((target, "internal", False))
+            index += 1
+    return owners
+
+
+def collect_ownership(root: Path, cmake_files: list[Path],
+                      targets: dict[str, tuple[str, str]]
+                      ) -> tuple[dict[str, tuple[str, bool]], list[str]]:
+    """Return header -> (owner target, public) and every ownership error."""
+    claims: dict[str, list[tuple[str, str, bool]]] = {}
+    errors: list[str] = []
+    for path in cmake_files:
+        text = path.read_text(encoding="utf-8")
+        try:
+            parsed = parse_file_sets(text, path.parent, root)
+        except ParseError as error:
+            errors.append(f"{path.name}: {error}")
+            continue
+        for rel, entries in parsed.items():
+            claims.setdefault(rel, []).extend(entries)
+
+    declared = any(entry[1] != "internal"
+                   for entries in claims.values() for entry in entries)
+    if not declared and not errors:
+        # A legacy or synthetic tree without FILE_SET HEADERS: ownership is
+        # not declared, so the gate keeps module granularity.
+        return {}, []
+
+    owner: dict[str, tuple[str, bool, str]] = {}
+    for path in sorted((root / "include" / "nexigen").rglob("*")):
+        if not path.is_file() or path.suffix not in layering.SOURCE_SUFFIXES:
+            continue
+        rel = path.relative_to(root).as_posix()
+        entries = claims.get(rel, [])
+        targets_for_header = {entry[0] for entry in entries}
+        if not entries:
+            errors.append(f"ownership: {rel}: not owned by any target")
+            continue
+        if len(targets_for_header) > 1:
+            errors.append(
+                f"ownership: {rel}: owned twice by "
+                f"{' and '.join(sorted(targets_for_header))}")
+            continue
+        target, file_set, public = entries[0]
+        module = layering.module_of(Path(rel))
+        if target not in targets:
+            errors.append(
+                f"ownership: {rel}: owner '{target}' has no row in "
+                f"{DEFAULT_TARGETS}")
+            continue
+        target_module = targets[target][0]
+        if module is not None and target_module != module:
+            errors.append(
+                f"ownership: {rel}: header module '{module}' is owned by "
+                f"target '{target}' of module '{target_module}'")
+            continue
+        owner[rel] = (target, public, file_set)
+
+    # Any claim for a path that no longer exists is stale and must be removed.
+    for rel in sorted(set(claims) - set(owner)):
+        if not (root / rel).is_file():
+            errors.append(f"ownership: {rel}: claimed by "
+                          f"{' and '.join(sorted({e[0] for e in claims[rel]}))} "
+                          f"but the header does not exist")
+    return owner, errors
+
+
 def parse_targets(text: str) -> tuple[dict[str, tuple[str, str]], list[str]]:
     """Parse the target table into target -> (module, role)."""
     targets: dict[str, tuple[str, str]] = {}
@@ -343,10 +507,17 @@ def parse_baseline(text: str) -> tuple[list[dict[str, str]], list[str]]:
     return rows, errors
 
 
-def scan_includes(root: Path, ranks: dict[str, int]):
-    """Count cross-module includes per linking module, split by kind."""
+def scan_includes(root: Path, ranks: dict[str, int],
+                  owner_by_header: dict[str, tuple[str, bool]] | None = None):
+    """Count cross-module includes per linking module, split by kind.
+
+    Header includes also carry (owner target, public, count) so the gate can
+    resolve them against the owning target instead of the whole module.
+    """
     hdr: dict[str, dict[str, int]] = {}
     src: dict[str, dict[str, int]] = {}
+    header_includes: list[tuple[str | None, str, str, bool, int]] = []
+    ownership = owner_by_header or {}
     for directory in ("include", "src"):
         base = root / directory
         if not base.is_dir():
@@ -359,6 +530,8 @@ def scan_includes(root: Path, ranks: dict[str, int]):
             if own is None or own not in ranks:
                 continue
             counts = hdr if directory == "include" else src
+            owner = ownership.get(rel.as_posix()) if directory == "include" else None
+            per_dependency: dict[str, int] = {}
             text = path.read_text(encoding="utf-8", errors="ignore")
             for line in text.splitlines():
                 match = layering.INCLUDE.match(line)
@@ -372,7 +545,37 @@ def scan_includes(root: Path, ranks: dict[str, int]):
                     continue
                 counts.setdefault(own, {})
                 counts[own][target_module] = counts[own].get(target_module, 0) + 1
-    return hdr, src
+                per_dependency[target_module] = per_dependency.get(target_module, 0) + 1
+            if directory == "include":
+                for target_module, count in sorted(per_dependency.items()):
+                    header_includes.append(
+                        (owner[0] if owner else None, own, target_module,
+                         owner[1] if owner else True, count))
+    return hdr, src, header_includes
+
+
+def reachable_from_target(target: str, module: str,
+                          edges: dict[str, dict[str, set[str]]],
+                          target_module: dict[str, str],
+                          propagate_only: bool) -> set[str]:
+    """Modules reachable from one owning target through its declared links."""
+    seen = {target}
+    stack = [target]
+    reached: set[str] = set()
+    while stack:
+        current = stack.pop()
+        for dependency, visibilities in edges.get(current, {}).items():
+            if propagate_only and not (visibilities & PROPAGATING):
+                continue
+            dependency_module = target_module.get(dependency)
+            if dependency_module is None:
+                continue
+            if dependency_module != module:
+                reached.add(dependency_module)
+            if dependency not in seen:
+                seen.add(dependency)
+                stack.append(dependency)
+    return reached
 
 
 def reachable_modules(module: str, edges: dict[str, dict[str, set[str]]],
@@ -407,7 +610,9 @@ def collect_violations(ranks: dict[str, int],
                        targets: dict[str, tuple[str, str]],
                        edges: dict[str, dict[str, set[str]]],
                        hdr: dict[str, dict[str, int]],
-                       src: dict[str, dict[str, int]]):
+                       src: dict[str, dict[str, int]],
+                       header_includes: list[tuple[str | None, str, str, bool, int]]
+                       | None = None):
     """Return key -> {count, message} for every rule violation."""
     violations: dict[tuple[str, str, str, str], dict[str, object]] = {}
 
@@ -422,19 +627,38 @@ def collect_violations(ranks: dict[str, int],
         if role == "primary":
             primary_of[module] = target
 
-    for module in sorted(ranks):
-        propagating = reachable_modules(module, edges, targets_by_module,
-                                        primary_of, target_module, True)
-        any_link = reachable_modules(module, edges, targets_by_module,
-                                     primary_of, target_module, False)
-        for dependency, count in sorted(hdr.get(module, {}).items()):
+    if header_includes is None:
+        header_includes = []
+    # Header includes are resolved against their owning target when ownership
+    # is declared; only a legacy tree without file sets falls back to module
+    # granularity.
+    for owner, module, dependency, public, count in header_includes:
+        if owner is None:
+            propagating = reachable_modules(module, edges, targets_by_module,
+                                            primary_of, target_module, True)
             if dependency in propagating:
                 continue
             key = (module, dependency, INCLUDE_WITHOUT_LINK, "hdr")
-            violations[key] = {
-                "count": count,
-                "message": (f"{module} -> {dependency}: include without link "
-                            f"(hdr, {count} line(s))")}
+            violations.setdefault(key, {"count": 0, "message": (
+                f"{module} -> {dependency}: include without link "
+                f"(hdr, {count} line(s))")})
+            violations[key]["count"] += count
+            continue
+        propagating = reachable_from_target(owner, module, edges,
+                                            target_module, True) \
+            if public else reachable_from_target(owner, module, edges,
+                                                 target_module, False)
+        if dependency in propagating:
+            continue
+        key = (module, dependency, INCLUDE_WITHOUT_LINK, "hdr")
+        violations.setdefault(key, {"count": 0, "message": (
+            f"{module} -> {dependency}: include without link "
+            f"(hdr, {count} line(s); owner {owner})")})
+        violations[key]["count"] += count
+
+    for module in sorted(ranks):
+        any_link = reachable_modules(module, edges, targets_by_module,
+                                     primary_of, target_module, False)
         for dependency, count in sorted(src.get(module, {}).items()):
             # A header include of the same pair already demands a propagating
             # link, which satisfies the source include as well, so the pair is
@@ -508,8 +732,33 @@ def _check_tables(ranks: dict[str, int],
     return errors
 
 
+def write_ownership_json(path: Path, owner: dict[str, tuple[str, bool, str]],
+                        targets: dict[str, tuple[str, str]]) -> None:
+    """Emit the ownership map consumed by install-public-surface and readers."""
+    records = []
+    for header in sorted(owner):
+        target, public, file_set = owner[header]
+        module = layering.module_of(Path(header))
+        records.append({
+            "header": header,
+            "target": target,
+            "file_set": file_set,
+            "module": module,
+            "owner_module": targets.get(target, ("", ""))[0],
+            "public": public,
+        })
+    document = {"headers": records,
+                "count": len(records),
+                "public": sum(1 for record in records if record["public"]),
+                "internal": sum(1 for record in records if not record["public"])}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(document, indent=2, sort_keys=True) + "\n",
+                    encoding="utf-8")
+
+
 def run(root: Path, cmake_path: Path, targets_path: Path, table_path: Path,
-        baseline_path: Path, today: _dt.date) -> int:
+        baseline_path: Path, today: _dt.date,
+        ownership_json: Path | None = None) -> int:
     errors: list[str] = []
     ranks, rank_errors = (layering.parse_table(table_path.read_text(encoding="utf-8"))
                           if table_path.is_file()
@@ -525,21 +774,42 @@ def run(root: Path, cmake_path: Path, targets_path: Path, table_path: Path,
                                       else ([], [f"link-graph: baseline not found: {baseline_path}"]))
     errors.extend(baseline_errors)
 
-    cmake_text = (cmake_path.read_text(encoding="utf-8") if cmake_path.is_file()
-                  else "")
-    if not cmake_text:
+    cmake_files: list[Path] = []
+    if cmake_path.is_file():
+        cmake_files.append(cmake_path)
+    src_root = root / "src"
+    if src_root.is_dir():
+        cmake_files.extend(sorted(src_root.rglob("CMakeLists.txt")))
+    ownership_file = root / "header-ownership.cmake"
+    if ownership_file.is_file():
+        cmake_files.append(ownership_file)
+    cmake_files = list(dict.fromkeys(cmake_files))
+    if not cmake_files:
         errors.append(f"link-graph: {cmake_path} not found")
+
+    edges: dict[str, dict[str, set[str]]] = {}
+    declared: list[str] = []
     try:
-        edges = parse_links(cmake_text)
-        declared = declared_targets(cmake_text)
+        for path in cmake_files:
+            text = path.read_text(encoding="utf-8")
+            for target, dependencies in parse_links(text).items():
+                merged = edges.setdefault(target, {})
+                for dependency, visibilities in dependencies.items():
+                    merged.setdefault(dependency, set()).update(visibilities)
+            declared.extend(declared_targets(text))
     except ParseError as error:
         print(str(error))
         print("link-graph: 1 parse error(s)")
         return 1
 
     errors.extend(_check_tables(ranks, targets, declared))
-    hdr, src = scan_includes(root, ranks)
-    violations = collect_violations(ranks, targets, edges, hdr, src)
+    owner, ownership_errors = collect_ownership(root, cmake_files, targets)
+    errors.extend(ownership_errors)
+    if ownership_json is not None and not ownership_errors:
+        write_ownership_json(ownership_json, owner, targets)
+    hdr, src, header_includes = scan_includes(root, ranks, owner)
+    violations = collect_violations(ranks, targets, edges, hdr, src,
+                                    header_includes)
 
     baselined: dict[tuple[str, str, str, str], dict[str, str]] = {}
     for row in baseline_rows:
@@ -593,6 +863,8 @@ def main() -> int:
     parser.add_argument("--table", default=DEFAULT_TABLE)
     parser.add_argument("--baseline", default=DEFAULT_BASELINE)
     parser.add_argument("--today", default=None)
+    parser.add_argument("--json", default=None,
+                        help="write the header ownership map to this file")
     args = parser.parse_args()
     root = Path(args.root).resolve()
 
@@ -602,7 +874,8 @@ def main() -> int:
 
     today = _dt.date.fromisoformat(args.today) if args.today else _dt.date.today()
     return run(root, resolve(args.cmake), resolve(args.targets),
-               resolve(args.table), resolve(args.baseline), today)
+               resolve(args.table), resolve(args.baseline), today,
+               resolve(args.json) if args.json else None)
 
 
 if __name__ == "__main__":

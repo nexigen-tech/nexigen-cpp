@@ -18,10 +18,10 @@
 #include <string_view>
 
 #include <nlohmann/json.hpp>
-#include <nexigen/core/detail/json_field.hpp>
+#include <nexigen/core/json_field.hpp>
 #include <nexigen/core/thread_management_json.hpp>
 
-#include <nexigen/tracing/detail/attribute_format.hpp>
+#include <nexigen/tracing/attribute_format.hpp>
 #include <nexigen/tracing/detail/location_intern.hpp>
 #include <nexigen/tracing/span_context.hpp>
 #include <nexigen/tracing/span_record.hpp>

@@ -26,7 +26,7 @@
 #include <nexigen/core/result.hpp>
 #include <nexigen/metrics/counter.hpp>
 #include <nexigen/metrics/descriptive_statistics.hpp>
-#include <nexigen/metrics/detail/layout.hpp>
+#include <nexigen/metrics/layout.hpp>
 #include <nexigen/metrics/exponential_histogram.hpp>
 #include <nexigen/metrics/explicit_histogram.hpp>
 #include <nexigen/metrics/gauge.hpp>
@@ -297,8 +297,7 @@ private:
     MetricIdentity identity_{};
 };
 
-static_assert(sizeof(Meter) <= detail::max_meter_size,
-              "Meter must fit the meter arena budget");
+static_assert(sizeof(Meter) <= detail::max_meter_size, "Meter must fit the meter arena budget");
 
 /// @brief Free `to_string` overload mirroring the member (project mandate 9).
 ///

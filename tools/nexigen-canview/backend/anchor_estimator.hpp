@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <optional>
 
-#include <nexigen/com/event_header.hpp>
+#include <nexigen/com/event/event_header.hpp>
 #include <nexigen/hw/can/can_message.hpp>
 
 #include "can_ingress_record.hpp"

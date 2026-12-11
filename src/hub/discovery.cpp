@@ -23,8 +23,8 @@
 #include <nexigen/core/result.hpp>
 #include <nexigen/hub/discovery.hpp>
 #include <nexigen/hub/hub_tree.hpp>
-#include <nexigen/exec/app_suite.hpp>
-#include <nexigen/exec/instance_lifecycle.hpp>
+#include <nexigen/exec/suite/app_suite.hpp>
+#include <nexigen/exec/instance/instance_lifecycle.hpp>
 
 namespace nexigen::hub {
 

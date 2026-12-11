@@ -17,14 +17,14 @@
 #include <string_view>
 #include <utility>
 
-#include <nexigen/com/event_consumer_set.hpp>
-#include <nexigen/com/node.hpp>
-#include <nexigen/com/wait_outcome.hpp>
+#include <nexigen/com/event/event_consumer_set.hpp>
+#include <nexigen/com/pubsub/node.hpp>
+#include <nexigen/com/pubsub/wait_outcome.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/logging/concepts/logger_concept.hpp>
 #include <nexigen/logging/null_logger.hpp>
 #include <nexigen/metrics/meter.hpp>
-#include <nexigen/synchro/detail/sync_clock.hpp>
+#include <nexigen/synchro/sync_clock.hpp>
 #include <nexigen/synchro/sync_consumer.hpp>
 #include <nexigen/synchro/sync_consumer_config.hpp>
 #include <nexigen/synchro/sync_consumer_stats.hpp>

@@ -7,7 +7,7 @@
 #include <sched.h>
 #include <sys/resource.h>
 
-#include <nexigen/com/service_name.hpp>
+#include <nexigen/com/pubsub/service_name.hpp>
 #include <nexigen/hw/can/can_service_names.hpp>
 #include <nexigen/hw/can/can_channel_name.hpp>
 #include <nexigen/hw/can/com/can_transport.hpp>

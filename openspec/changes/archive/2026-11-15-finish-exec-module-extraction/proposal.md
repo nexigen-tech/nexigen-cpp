@@ -53,10 +53,10 @@ of the two copies is authoritative, and the build cannot prove it either.
   `suite_supervisor.cpp` and the file retained no owned definitions.
 - No public header changes, no signature changes, no wire-format or vocabulary
   changes: the same symbols with the same declarations keep existing in the same
-  headers (`include/nexigen/exec/suite_manifest.hpp`,
+  headers (`include/nexigen/exec/suite/suite_manifest.hpp`,
   `suite_control.hpp`, `suite_status.hpp`).
 - The `detail::` helpers are **not** in scope: they are `inline` in
-  `include/nexigen/exec/detail/sys_helpers.hpp` (the `.cpp` files only carry
+  `include/nexigen/exec/process/detail/sys_helpers.hpp` (the `.cpp` files only carry
   `using detail::…;`), so their repeated weak symbols are legal and carry no
   source duplication.
 

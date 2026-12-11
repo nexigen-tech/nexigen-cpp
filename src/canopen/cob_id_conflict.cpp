@@ -1,6 +1,6 @@
 #include <nexigen/canopen/cob_id_conflict.hpp>
 
-#include <nexigen/core/detail/json_field.hpp>
+#include <nexigen/core/json_field.hpp>
 
 namespace nexigen::canopen {
 
