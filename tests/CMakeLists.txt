@@ -28,6 +28,31 @@ add_test(NAME nexigen_core_tests COMMAND nexigen_core_tests)
 # Поднять таймаут: 1M-элементный стресс-тест медленно работает под TSan.
 set_tests_properties(nexigen_core_tests PROPERTIES TIMEOUT 600)
 
+# JSON-free core vocabulary (change slim-result-header): light headers,
+# alias identity, and the unchanged umbrella JSON/formatter output.
+add_executable(nexigen_core_json_free_tests core/json_free_vocabulary_test.cpp)
+target_link_libraries(nexigen_core_json_free_tests PRIVATE nexigen_core)
+
+add_test(NAME nexigen_core_json_free_tests COMMAND nexigen_core_json_free_tests)
+set_tests_properties(nexigen_core_json_free_tests PROPERTIES TIMEOUT 120)
+
+# Light-header half: includes only error_code.hpp / enum_engine.hpp.
+add_executable(nexigen_core_json_free_light_tests core/json_free_light_test.cpp)
+target_link_libraries(nexigen_core_json_free_light_tests PRIVATE nexigen_core)
+
+add_test(NAME nexigen_core_json_free_light_tests COMMAND nexigen_core_json_free_light_tests)
+set_tests_properties(nexigen_core_json_free_light_tests PROPERTIES TIMEOUT 120)
+
+# Standalone compile of serialization_mandate.hpp without the umbrella.
+add_executable(nexigen_core_mandate_standalone_tests core/mandate_standalone_test.cpp)
+target_include_directories(nexigen_core_mandate_standalone_tests PRIVATE
+    "${PROJECT_SOURCE_DIR}/include")
+target_compile_features(nexigen_core_mandate_standalone_tests PRIVATE cxx_std_23)
+
+add_test(NAME nexigen_core_mandate_standalone_tests
+    COMMAND nexigen_core_mandate_standalone_tests)
+set_tests_properties(nexigen_core_mandate_standalone_tests PROPERTIES TIMEOUT 120)
+
 # WorkerThread + ThreadSpec fallback (change add-worker-thread).
 add_executable(nexigen_core_worker_thread_tests core/worker_thread_test.cpp)
 target_link_libraries(nexigen_core_worker_thread_tests PRIVATE nexigen_core Threads::Threads)
@@ -922,6 +947,29 @@ if(NEXIGEN_COMPLEXITY_PYTHON)
         COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
                 "${PROJECT_SOURCE_DIR}/tests/quality/link_graph_gate_test.py")
     set_tests_properties(nexigen_link_graph_gate_selftest PROPERTIES
+        LABELS "quality" TIMEOUT 120)
+
+    # JSON-free header list (spec core/json-free-vocabulary): listed headers
+    # must never reach an nlohmann include through their project closure.
+    add_test(NAME nexigen_json_free_gate
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/cmake/check_json_free.py"
+                --root "${PROJECT_SOURCE_DIR}")
+    set_tests_properties(nexigen_json_free_gate PROPERTIES
+        LABELS "quality" TIMEOUT 120)
+
+    # Scenario tests for the JSON-free gate itself.
+    add_test(NAME nexigen_json_free_gate_selftest
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/tests/quality/json_free_gate_test.py")
+    set_tests_properties(nexigen_json_free_gate_selftest PROPERTIES
+        LABELS "quality" TIMEOUT 120)
+
+    # No file-level include cycle in the project header graph.
+    add_test(NAME nexigen_json_free_cycles
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/cmake/json_free_candidates.py" --cycles)
+    set_tests_properties(nexigen_json_free_cycles PROPERTIES
         LABELS "quality" TIMEOUT 120)
 
     # Regression self-tests for the lint guards (change

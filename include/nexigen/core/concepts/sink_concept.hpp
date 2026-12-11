@@ -8,7 +8,7 @@
 
 #include <concepts>
 
-#include <nexigen/core/result.hpp>
+#include <nexigen/core/error_code.hpp>
 
 namespace nexigen::core::concepts {
 

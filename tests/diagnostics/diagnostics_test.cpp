@@ -28,6 +28,7 @@
 #include <nexigen/diagnostics/scoped_stopwatch.hpp>
 #include <nexigen/diagnostics/stopwatch.hpp>
 #include <nexigen/diagnostics/stopwatch_state.hpp>
+#include <nexigen/core/result.hpp>
 
 /// Named sink shape for compile-time guard claims (a lambda type would work
 /// too; a struct keeps the static_assert messages readable).

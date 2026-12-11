@@ -8,7 +8,7 @@
 #include <string_view>
 
 #include <nexigen/canopen/observability/detail/bus_meter_identity.hpp>
-#include <nexigen/core/result.hpp>
+#include <nexigen/core/error_code.hpp>
 
 namespace nexigen::canopen::observability::detail {
 

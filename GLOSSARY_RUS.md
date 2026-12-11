@@ -862,6 +862,20 @@ _Избегать_: main target, extra target
 Вторичная цель, добавляющая опциональную зависимость для части заголовков модуля, например `nexigen_recorder_com` (recorder + com) или `nexigen_logging_com` (logging + com). Она сохраняет первичную цель свободной от опциональной зависимости.
 _Избегать_: wrapper target, bridge target
 
+### Словарь без JSON
+
+**JSON-free vocabulary** (словарь без JSON):
+Заголовки, которые hot-path или JSON-независимый translation unit может включить без разбора `nlohmann/json`: `core/error_code.hpp` (`ErrorCode`, `Result`, `Status`, разбор имён) и `core/enum_engine.hpp` (`EnumTraits`, `enum_name`, `enum_value`).
+_Избегать_: JSON-less API, plain vocabulary
+
+**Umbrella header** (зонтичный заголовок):
+`core/result.hpp`, который включает словарь без JSON, JSON-пару `ErrorCode` и machinery мандата сериализации. Его поверхность не меняется; unit, который форматирует или сериализует `ErrorCode`, включает его вместо `error_code.hpp`.
+_Избегать_: main header, aggregate header
+
+**Light header** (лёгкий заголовок):
+Заголовок из `cmake/json-free-headers.txt`, транзитивное замыкание project-include которого никогда не достигает `nlohmann`-заголовка. Hot-path заголовок включает `error_code.hpp` / `enum_engine.hpp`, а не зонтичный.
+_Избегать_: thin header, minimal header
+
 ### Словарь ошибок и статусов
 
 **Result** (результат):

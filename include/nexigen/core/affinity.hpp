@@ -33,7 +33,7 @@
 #include <pthread.h>
 #include <sched.h>
 
-#include <nexigen/core/result.hpp>
+#include <nexigen/core/error_code.hpp>
 #include <nexigen/core/thread_management.hpp>
 
 namespace nexigen::core::affinity {

@@ -23,6 +23,7 @@
 #include <nexigen/core/enum_traits.hpp>
 #include <nexigen/core/log_level.hpp>
 #include <nexigen/core/thread_management.hpp>
+#include <nexigen/core/thread_management_json.hpp>
 #include <nexigen/logging/rotation_config.hpp>
 #include <nexigen/logging/spam_protection_config.hpp>
 #include <nexigen/logging/throttle_config.hpp>

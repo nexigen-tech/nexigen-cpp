@@ -12,7 +12,7 @@
 #include <string>
 
 #include <nexigen/chrono/concepts/stamper_concept.hpp>
-#include <nexigen/core/result.hpp>
+#include <nexigen/core/error_code.hpp>
 
 namespace nexigen::chrono::concepts {
 

@@ -31,6 +31,7 @@ It is idempotent.
 | Build budget | `cmake/check_build_budget.py` | `quality/build-budget.tsv`, `quality/foundational-headers.txt` |
 | Module layering | `cmake/check_layering.py` | `cmake/layering.tsv`, `cmake/layering-baseline.tsv` |
 | Link graph | `cmake/check_link_graph.py` | `cmake/link-targets.tsv`, `cmake/layering.tsv`, `cmake/link-graph-baseline.tsv` |
+| JSON-free headers | `cmake/check_json_free.py` | `cmake/json-free-headers.txt` |
 | Coverage floors | `cmake --build <dir> --target coverage` | per-module line coverage |
 
 `benchmarks/` is part of the complexity contract: the storage benchmark is a
@@ -118,6 +119,31 @@ in `scripts/validate.sh`, in CI next to the layering step, and as the
 is `nexigen_link_graph_gate_selftest`. When Python is unavailable the CTest
 entry reports skipped instead of passing. The decision record is
 `docs/adr/0017-link-graph-gate.md`.
+
+## JSON-free headers
+
+```sh
+python3 cmake/check_json_free.py --root .
+```
+
+`cmake/json-free-headers.txt` lists headers, relative to `include/nexigen/`,
+whose transitive project-include closure must never reach an `nlohmann`
+include. Names include the JSON-free vocabulary (`core/error_code.hpp`,
+`core/enum_engine.hpp`), the hot-path core headers (`spsc_ring_buffer`,
+`shard_pool`, `thread_management`, `affinity`) and every header the migration
+proved JSON-free. A listed header that reaches JSON fails with the shortest
+include chain; a listed path that no longer exists fails as stale (drop the
+line); a new header joins the list once a translation unit that includes it
+compiles with no nlohmann directory on the include path.
+
+Membership is the contract, not a directory rule: most headers legitimately
+define a per-type JSON pair by mandate. To add a header, rewrite its carrier
+include from `result.hpp` to `error_code.hpp` (and `enum_traits.hpp` to
+`enum_engine.hpp`), build all trees, then add its line. The gate runs in
+`scripts/run-quality-gates.sh`, CI next to the layering step, and as the
+`nexigen_json_free_gate` CTest entry; `nexigen_json_free_gate_selftest` covers
+the failure modes. The decision record is
+`docs/adr/0016-json-free-vocabulary.md`.
 
 ## Hooks
 

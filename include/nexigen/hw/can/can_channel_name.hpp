@@ -3,7 +3,7 @@
 #include <cstddef>
 #include <string_view>
 
-#include <nexigen/core/result.hpp>
+#include <nexigen/core/error_code.hpp>
 
 namespace nexigen::hw::can {
 

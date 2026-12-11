@@ -10,7 +10,7 @@
 #include <ctime>
 #include <optional>
 
-#include <nexigen/core/result.hpp>
+#include <nexigen/core/error_code.hpp>
 
 namespace nexigen::chrono {
 

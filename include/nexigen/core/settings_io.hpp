@@ -37,6 +37,7 @@
 #include <nexigen/core/settings_paths.hpp>
 #include <nexigen/core/settings_source.hpp>
 #include <nexigen/core/thread_management.hpp>
+#include <nexigen/core/thread_management_json.hpp>
 
 namespace nexigen::core::settings_io {
 

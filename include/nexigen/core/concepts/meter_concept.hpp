@@ -16,7 +16,7 @@
 #include <type_traits>
 #include <utility>
 
-#include <nexigen/core/result.hpp>
+#include <nexigen/core/error_code.hpp>
 #include <nexigen/core/serialization_mandate.hpp>
 
 namespace nexigen::core::concepts {

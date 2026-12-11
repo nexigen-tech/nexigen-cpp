@@ -32,7 +32,7 @@
 #include <expected>
 #include <string>
 
-#include <nexigen/core/result.hpp>
+#include <nexigen/core/error_code.hpp>
 #include <nexigen/chrono/timestamp.hpp>
 
 #if defined(__x86_64__)

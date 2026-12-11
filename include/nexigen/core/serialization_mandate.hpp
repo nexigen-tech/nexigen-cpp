@@ -39,10 +39,6 @@
 #include <string_view>
 #include <type_traits>
 
-#include <nlohmann/json.hpp>
-
-#include <nexigen/core/result.hpp> // Status/ErrorCode vocabulary only
-
 namespace nexigen::core::mandate {
 
 /// @brief True when `T` renders to a string view via member or free

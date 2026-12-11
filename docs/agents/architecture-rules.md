@@ -96,6 +96,7 @@ in the wrong place.
 | 5.1 | Hot-path code is header-inline and allocation-free; cold code (formatting, JSON, I/O, settings) is compiled once under `src/<module>/` so consumer TUs stay lean. | [review] |
 | 5.2 | A module that owns a hot path stays telemetry-free and returns structured results; the runtime/service layer owns logger and meter (see AGENTS.md, Observability). | [review] |
 | 5.3 | Do not add a dependency from a lower module to a higher one for logging or metrics. Take a sink or meter by reference at construction. | [review] |
+| 5.4 | Hot-path and vocabulary headers include `error_code.hpp` / `enum_engine.hpp`, not the umbrella `result.hpp` or `enum_traits.hpp`. A header on `cmake/json-free-headers.txt` is JSON-free by contract. | [now] (`check_json_free.py`) |
 
 ## 6. Duplication and isolation
 

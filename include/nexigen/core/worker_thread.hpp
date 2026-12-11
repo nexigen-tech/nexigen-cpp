@@ -32,6 +32,7 @@
 #include <nexigen/core/affinity.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/core/thread_management.hpp>
+#include <nexigen/core/thread_management_json.hpp>
 
 namespace nexigen::core {
 

@@ -862,6 +862,20 @@ _Avoid_: main target, extra target
 A secondary target that adds an optional dependency for a subset of a module's headers, such as `nexigen_recorder_com` (recorder + com) or `nexigen_logging_com` (logging + com). It keeps the primary target free of the optional dependency.
 _Avoid_: wrapper target, bridge target
 
+### JSON-free vocabulary
+
+**JSON-free vocabulary**:
+The headers a hot-path or JSON-agnostic translation unit can include without parsing `nlohmann/json`: `core/error_code.hpp` (`ErrorCode`, `Result`, `Status`, name parsing) and `core/enum_engine.hpp` (`EnumTraits`, `enum_name`, `enum_value`).
+_Avoid_: JSON-less API, plain vocabulary
+
+**Umbrella header**:
+`core/result.hpp`, which includes the JSON-free vocabulary, the `ErrorCode` JSON pair and the serialization-mandate machinery. Its surface is unchanged; a unit that formats or serialises `ErrorCode` includes it instead of `error_code.hpp`.
+_Avoid_: main header, aggregate header
+
+**Light header**:
+A header on `cmake/json-free-headers.txt` whose transitive project-include closure never reaches an `nlohmann` include. A hot-path header includes `error_code.hpp` / `enum_engine.hpp`, not the umbrella.
+_Avoid_: thin header, minimal header
+
 ### Error and status vocabulary
 
 **Result**:

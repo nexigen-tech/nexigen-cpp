@@ -9,6 +9,7 @@
 #   safety traceability (mandate table stays complete)
 #   module layering (rank table, foreign detail, shrink-only baseline)
 #   link graph (target map, include-versus-link, rank direction, unused links)
+#   JSON-free headers (listed headers never reach an nlohmann include)
 #
 # Usage:
 #   scripts/run-quality-gates.sh                 # whole tree, no formatting
@@ -51,10 +52,13 @@ if [ "$FORMAT_STAGED" -eq 1 ]; then
     fi
 fi
 
-for gate in check_complexity check_naming check_result_value check_safety_traceability check_ratchet check_flake_policy check_traceability check_vocabulary check_build_budget check_layering check_link_graph; do
+for gate in check_complexity check_naming check_result_value check_safety_traceability check_ratchet check_flake_policy check_traceability check_vocabulary check_build_budget check_layering check_link_graph check_json_free; do
     echo "quality gates: ${gate}"
     python3 "cmake/${gate}.py" || exit 1
 done
+
+echo "quality gates: json_free_cycles"
+python3 cmake/json_free_candidates.py --cycles || exit 1
 
 echo "quality gates: scenario_map"
 python3 cmake/gen_scenario_map.py --check || exit 1

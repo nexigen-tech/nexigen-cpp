@@ -31,7 +31,7 @@
 #include <expected>
 #include <thread>
 
-#include <nexigen/core/result.hpp>
+#include <nexigen/core/error_code.hpp>
 #include <nexigen/core/spsc_ring_buffer.hpp>
 
 namespace nexigen::core {

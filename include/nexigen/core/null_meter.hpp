@@ -10,7 +10,7 @@
 #include <string_view>
 
 #include <nexigen/core/concepts/meter_concept.hpp>
-#include <nexigen/core/result.hpp>
+#include <nexigen/core/error_code.hpp>
 
 namespace nexigen::core {
 

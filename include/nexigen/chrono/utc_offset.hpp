@@ -11,7 +11,7 @@
 
 #include <cstdint>
 
-#include <nexigen/core/result.hpp>
+#include <nexigen/core/error_code.hpp>
 
 namespace nexigen::chrono {
 

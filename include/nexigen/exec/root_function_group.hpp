@@ -8,7 +8,7 @@
 #pragma once
 
 #include <nexigen/contracts/root_function_group.hpp>
-#include <nexigen/core/result.hpp>
+#include <nexigen/core/error_code.hpp>
 
 namespace nexigen::exec {
 

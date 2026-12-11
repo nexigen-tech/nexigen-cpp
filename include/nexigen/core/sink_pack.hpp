@@ -29,7 +29,7 @@
 #include <type_traits>
 #include <utility>
 
-#include <nexigen/core/result.hpp>
+#include <nexigen/core/error_code.hpp>
 
 namespace nexigen::core::sink_pack {
 

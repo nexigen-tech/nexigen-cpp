@@ -206,6 +206,9 @@ jobs:
       - name: Check link graph
         run: python3 cmake/check_link_graph.py --root .
 
+      - name: Check JSON-free headers
+        run: python3 cmake/check_json_free.py --root .
+
       - name: Configure
         run: |
           cmake -S . -B build/coverage -G Ninja \

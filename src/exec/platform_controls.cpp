@@ -5,6 +5,7 @@
 #include <cctype>
 
 #include <nexigen/core/detail/json_field.hpp>
+#include <nexigen/core/thread_management_json.hpp>
 
 namespace nexigen::exec {
 
