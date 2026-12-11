@@ -32,6 +32,8 @@ It is idempotent.
 | Module layering | `cmake/check_layering.py` | `cmake/layering.tsv`, `cmake/layering-baseline.tsv` |
 | Link graph | `cmake/check_link_graph.py` | `cmake/link-targets.tsv`, `cmake/layering.tsv`, `cmake/link-graph-baseline.tsv` |
 | JSON-free headers | `cmake/check_json_free.py` | `cmake/json-free-headers.txt` |
+| Header closure budget | `cmake/check_header_closure.py` | `cmake/header-closure-budget.tsv` |
+| Header prints | `cmake/check_header_prints.py` | `include/nexigen/` |
 | Coverage floors | `cmake --build <dir> --target coverage` | per-module line coverage |
 
 `benchmarks/` is part of the complexity contract: the storage benchmark is a
@@ -144,6 +146,35 @@ include from `result.hpp` to `error_code.hpp` (and `enum_traits.hpp` to
 `nexigen_json_free_gate` CTest entry; `nexigen_json_free_gate_selftest` covers
 the failure modes. The decision record is
 `docs/adr/0016-json-free-vocabulary.md`.
+
+## Header closure budget
+
+```sh
+python3 cmake/check_header_closure.py --root . --report
+```
+
+`cmake/header-closure-budget.tsv` lists public facades, relative to
+`include/nexigen/`, and the maximum number of other project headers their
+transitive `#include` closure may reach. The header itself is not counted. Rows:
+`app/application.hpp` ≤ 50 (measured 26) and `hw/can/com/can_client.hpp` ≤ 80
+(measured 72). A row whose closure grows fails; a row naming a missing header
+fails as stale. Raising a row is a reviewed edit with a reason, like the
+ratchet. The gate runs in `scripts/run-quality-gates.sh`, CI next to the
+JSON-free step, and as the `nexigen_header_closure_gate` CTest entry;
+`nexigen_header_closure_gate_selftest` covers the failure modes. The decision
+record is `docs/adr/0018-application-compile-surface.md`.
+
+## Header prints
+
+```sh
+python3 cmake/check_header_prints.py --root .
+```
+
+Headers under `include/nexigen/` must not call `fprintf`, `printf`, `puts` or
+`std::cerr`; cold-path failures return diagnostics and the CLI prints them. The
+gate runs in `scripts/run-quality-gates.sh`, CI and as the
+`nexigen_header_prints_gate` CTest entry; `nexigen_header_prints_gate_selftest`
+covers the failure modes. The decision record is ADR 0018.
 
 ## Hooks
 

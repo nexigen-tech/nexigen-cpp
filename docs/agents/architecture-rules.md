@@ -111,9 +111,10 @@ in the wrong place.
 | # | Rule | Status |
 |---|---|---|
 | 7.1 | Cyclomatic complexity ≤ 15 per function (target 12). | [now] (`check_complexity.py`) |
-| 7.2 | A header over ~1 000 lines or a module directory over ~60 public headers needs a stated reason in its owning spec or an issue under `.scratch/` to split it. Current offenders: `app/application.hpp`, `core/thread_management.hpp`, `exec/` (53 headers). | [review] |
+| 7.2 | A header over ~1 000 lines or a module directory over ~60 public headers needs a stated reason in its owning spec or an issue under `.scratch/` to split it. Current offenders: `core/thread_management.hpp`, `exec/` (53 headers). Budgeted public facades (`app/application.hpp`, `hw/can/com/can_client.hpp`) are checked mechanically by `cmake/check_header_closure.py` against `cmake/header-closure-budget.tsv`. | [now] (`check_header_closure.py`) |
 | 7.3 | Build-budget fan-in ≤ 150. A header that many modules include is foundational and listed in `quality/foundational-headers.txt`. | [now] |
 | 7.4 | A change that makes a module's public surface larger is justified in the proposal's Impact section. | [review] |
+| 7.5 | A public facade **declares**, it does not define: the runtime body and state live in `detail/`, compiled units under `src/<module>/` provide the definitions, and the header's include closure is budgeted. | [now] for `app/application.hpp` and `hw/can/com/can_client.hpp` (`check_header_closure.py`); [review] elsewhere |
 
 ## 8. Compatibility when things move
 

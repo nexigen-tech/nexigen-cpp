@@ -876,6 +876,14 @@ _Избегать_: main header, aggregate header
 Заголовок из `cmake/json-free-headers.txt`, транзитивное замыкание project-include которого никогда не достигает `nlohmann`-заголовка. Hot-path заголовок включает `error_code.hpp` / `enum_engine.hpp`, а не зонтичный.
 _Избегать_: thin header, minimal header
 
+**Header closure budget** (бюджет замыкания заголовка):
+Проверяемый потолок транзитивного замыкания project-include публичного фасада из `cmake/header-closure-budget.tsv`, который обеспечивает `cmake/check_header_closure.py`. Сам заголовок не считается.
+_Избегать_: include limit, fan-in budget
+
+**Declaration surface** (поверхность объявлений):
+Публичный заголовок-фасад, который объявляет тип и его члены и не определяет тело runtime или его состояние; определения живут в `detail/` и скомпилированных юнитах `src/<module>/`.
+_Избегать_: interface header, pimpl header
+
 ### Словарь ошибок и статусов
 
 **Result** (результат):

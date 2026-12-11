@@ -1,0 +1,4 @@
+# header	budget	note
+# Project-header closure budget for public facades (change split-application).
+app/application.hpp	50	Prototype 47; declaration surface, runtime body compiled.
+hw/can/com/can_client.hpp	80	Prototype 74; the adapter no longer embeds the facade.

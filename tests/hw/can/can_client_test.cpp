@@ -13,6 +13,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <nexigen/app/application_events.hpp>
 #include <nexigen/app/policies/console_policy.hpp>
 #include <nexigen/com/event_channel.hpp>
 #include <nexigen/com/node.hpp>

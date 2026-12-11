@@ -209,6 +209,12 @@ jobs:
       - name: Check JSON-free headers
         run: python3 cmake/check_json_free.py --root .
 
+      - name: Check header closure budget
+        run: python3 cmake/check_header_closure.py --root .
+
+      - name: Check library headers do not print
+        run: python3 cmake/check_header_prints.py --root .
+
       - name: Configure
         run: |
           cmake -S . -B build/coverage -G Ninja \

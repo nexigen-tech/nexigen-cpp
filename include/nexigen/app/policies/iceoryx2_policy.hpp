@@ -70,7 +70,8 @@ struct SharedNodeProvider {
 ///         process-wide shared node. A failing provider drives the
 ///         `SystemError` path in tests.
 /// @note Requires `NEXIGEN_ENABLE_COM=ON` and the `*_com` link targets.
-template <char A, char B, char C, char D, class NodeProvider = SharedNodeProvider>
+template <char A = 'I', char B = 'C', char C = 'E', char D = 'X',
+          class NodeProvider = SharedNodeProvider>
 struct Iceoryx2Policy {
     using Logger =
         logging::Iceoryx2Logger<128, 128, 32, metrics::Meter>; ///< ICEORYX2 log-frame logger.

@@ -13,6 +13,7 @@
 #include <vector>
 
 #include <nexigen/app/application.hpp>
+#include <nexigen/app/application_events.hpp>
 #include <nexigen/app/policies/console_policy.hpp>
 #include <nexigen/chrono/timestamp.hpp>
 #include <nexigen/hw/can/can_message.hpp>
@@ -253,6 +254,7 @@ int main(int argc, char** argv) {
         static_cast<int>(app_argv.size()), app_argv.data(), "nexigen-canvbus",
         parsed->embedded ? app::TimeBaseMode::Embedded : app::TimeBaseMode::External);
     if (!created) {
+        std::fprintf(stderr, "%s\n", created.error().user_message().c_str());
         return 1;
     }
     if (!*created) {

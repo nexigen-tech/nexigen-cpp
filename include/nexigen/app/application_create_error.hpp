@@ -11,6 +11,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include <nexigen/com/error.hpp>
 #include <nexigen/core/result.hpp>
@@ -30,6 +31,7 @@ namespace nexigen::app {
 struct ApplicationCreateError {
     core::ErrorCode code{core::ErrorCode::Ok}; ///< Application-level failure.
     std::optional<com::Error> transport{};     ///< Present for transport failures.
+    std::string message{};                     ///< Operator-facing cause, when known.
 
     /// @brief Construct a non-transport failure.
     ApplicationCreateError() noexcept = default;
@@ -37,28 +39,33 @@ struct ApplicationCreateError {
     /// @brief Construct from a core failure code.
     ///
     /// @param value Application-level failure.
-    explicit ApplicationCreateError(core::ErrorCode value) noexcept : code(value) {}
+    /// @param text Operator-facing cause text; empty when the code is enough.
+    explicit ApplicationCreateError(core::ErrorCode value, std::string text = {})
+        : code(value), message(std::move(text)) {}
 
     /// @brief Construct a failure carrying its original transport error.
     ///
     /// @param value Mapped application-level failure.
     /// @param error Original transport error.
-    ApplicationCreateError(core::ErrorCode value, com::Error error) noexcept
-        : code(value), transport(error) {}
+    /// @param text Operator-facing cause text; empty when the code is enough.
+    ApplicationCreateError(core::ErrorCode value, com::Error error, std::string text = {})
+        : code(value), transport(error), message(std::move(text)) {}
 
     /// @brief Build a failure from a transport error, preserving it and mapping
     ///        a control-flow code.
     ///
     /// @param error Transport error to preserve.
+    /// @param text Operator-facing cause text; empty when the code is enough.
     /// @return The mapped failure carrying @p error.
-    [[nodiscard]] static ApplicationCreateError from_transport(com::Error error) noexcept {
+    [[nodiscard]] static ApplicationCreateError from_transport(com::Error error,
+                                                               std::string text = {}) noexcept {
         core::ErrorCode code = core::ErrorCode::SystemError;
         if (error == com::Error::InvalidArgument) {
             code = core::ErrorCode::InvalidArgument;
         } else if (error == com::Error::ServiceNotFound) {
             code = core::ErrorCode::NotFound;
         }
-        return ApplicationCreateError{code, error};
+        return ApplicationCreateError{code, error, std::move(text)};
     }
 
     /// @brief Whether the failure carries an original transport error.
@@ -78,8 +85,22 @@ struct ApplicationCreateError {
             text += ", transport=";
             text.append(com::to_string(*transport));
         }
+        if (!message.empty()) {
+            text += ", message=";
+            text += message;
+        }
         text += ")";
         return text;
+    }
+
+    /// @brief Text the CLI layer prints for this failure.
+    ///
+    /// Returns the stored cause text when present, otherwise the structured
+    /// `to_string()` form. Cold path only.
+    ///
+    /// @return Operator-facing failure text.
+    [[nodiscard]] std::string user_message() const {
+        return message.empty() ? to_string() : message;
     }
 
     /// @brief Compare two creation failures.

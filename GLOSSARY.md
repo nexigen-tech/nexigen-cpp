@@ -876,6 +876,14 @@ _Avoid_: main header, aggregate header
 A header on `cmake/json-free-headers.txt` whose transitive project-include closure never reaches an `nlohmann` include. A hot-path header includes `error_code.hpp` / `enum_engine.hpp`, not the umbrella.
 _Avoid_: thin header, minimal header
 
+**Header closure budget**:
+The reviewed ceiling on the transitive project-include closure of a public facade, listed in `cmake/header-closure-budget.tsv` and enforced by `cmake/check_header_closure.py`. The header itself is not counted.
+_Avoid_: include limit, fan-in budget
+
+**Declaration surface**:
+A public facade header that declares the type and its members and does not define the runtime body or state; the definitions live in `detail/` and compiled units under `src/<module>/`.
+_Avoid_: interface header, pimpl header
+
 ### Error and status vocabulary
 
 **Result**:

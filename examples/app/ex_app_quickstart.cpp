@@ -6,10 +6,13 @@
 // base makes the example runnable without nexigen-chronod or the Execution
 // Manager; --app-id is required for telemetry and event attribution.
 #include <cstdint>
+#include <cstdio>
 
 #include <nexigen/app/application.hpp>
+#include <nexigen/app/detail/application_impl_definitions.hpp>
 #include <nexigen/app/policies/iceoryx2_policy.hpp>
 #include <nexigen/core/result.hpp>
+#include <nexigen/metrics/counter.hpp>
 #include <nexigen/tracing/scoped_span.hpp>
 #include <nexigen/tracing/span_kind.hpp>
 #include <nexigen/tracing/span_status.hpp>
@@ -29,7 +32,10 @@ using Policy = app::policies::Iceoryx2Policy<'Q', 'S', 'T', 'R'>;
 int main(int argc, char** argv) {
     auto created =
         app::Application<Policy>::create(argc, argv, "quickstart", app::TimeBaseMode::Embedded);
-    if (!created) return 1;
+    if (!created) {
+        std::fputs(created.error().user_message().c_str(), stderr);
+        return 1;
+    }
     if (!*created) return 0;
     auto app = std::move(*created);
 

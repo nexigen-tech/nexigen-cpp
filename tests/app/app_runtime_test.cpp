@@ -19,6 +19,7 @@
 #include <unistd.h>
 
 #include <nexigen/app/application.hpp>
+#include <nexigen/app/application_events.hpp>
 #include <nexigen/app/policies/console_policy.hpp>
 #include <nexigen/com/event_channel.hpp>
 #include <nexigen/com/field.hpp>
@@ -397,7 +398,7 @@ void test_app_settings_directory_path() {
     std::filesystem::remove_all(dir, error);
 }
 
-void test_app_settings_failure_prints_diagnostics() {
+void test_app_settings_failure_returns_diagnostics() {
     const std::string dir = "/tmp/opencode/app-runtime-bad-settings-" + std::to_string(::getpid());
     write_settings_directory(dir, "{}");
     write_text(dir + "/logging.json", R"({"initial_log_level":"chatty"})");
@@ -415,6 +416,8 @@ void test_app_settings_failure_prints_diagnostics() {
     NX_CHECK(!created.has_value());
     if (!created.has_value()) {
         NX_CHECK(created.error() == core::ErrorCode::InvalidArgument);
+        NX_CHECK(created.error().message.find("initial_log_level") != std::string::npos);
+        NX_CHECK(created.error().message.find("settings failed") != std::string::npos);
     }
 
     NX_CHECK(::dup2(saved_err, STDERR_FILENO) == STDERR_FILENO);
@@ -422,11 +425,7 @@ void test_app_settings_failure_prints_diagnostics() {
     char buffer[2048]{};
     const ssize_t n = ::read(pipe_fds[0], buffer, sizeof buffer - 1U);
     ::close(pipe_fds[0]);
-    NX_CHECK(n > 0);
-    if (n > 0) {
-        NX_CHECK(std::strstr(buffer, "initial_log_level") != nullptr);
-        NX_CHECK(std::strstr(buffer, "settings failed") != nullptr);
-    }
+    NX_CHECK(n == 0);
 
     std::error_code error;
     std::filesystem::remove_all(dir, error);
@@ -1086,7 +1085,7 @@ void run_app_runtime_suites() {
     run_suite("app_runtime_help", test_app_help_and_short_identity);
     run_suite("app_runtime_sighup", test_app_sighup);
     run_suite("app_runtime_files", test_app_settings_directory_path);
-    run_suite("app_runtime_bad_settings", test_app_settings_failure_prints_diagnostics);
+    run_suite("app_runtime_bad_settings", test_app_settings_failure_returns_diagnostics);
     run_suite("app_runtime_counter_gate", test_app_counter_capacity_gate);
     run_suite("app_runtime_gauge_histogram_gates", test_app_gauge_histogram_capacity_gates);
     run_suite("app_runtime_invalid_metrics", test_app_invalid_metrics_capacity);

@@ -1,0 +1,57 @@
+// Negative link probe: a custom policy without the compiled definitions unit.
+//
+// This TU compiles but must fail to link: the facade members are declared in
+// application.hpp and defined in application_impl.cpp, which this probe omits.
+// CTest builds the excluded target and asserts the failure (spec
+// app/compile-surface, "Omitting the impl header is a diagnosable error").
+#include <cstdint>
+#include <optional>
+
+#include <nexigen/app/application.hpp>
+#include <nexigen/app/telemetry_identity.hpp>
+#include <nexigen/core/result.hpp>
+#include <nexigen/logging/null_logger.hpp>
+#include <nexigen/metrics/null_metric_sink.hpp>
+#include <nexigen/tracing/null_trace_sink.hpp>
+
+namespace {
+
+namespace app = nexigen::app;
+namespace core = nexigen::core;
+
+struct MissingDefinitionsPolicy {
+    using Logger = nexigen::logging::NullLogger;
+    using MetricsSink = nexigen::metrics::NullMetricSink;
+    using TraceSink = nexigen::tracing::NullTraceSink;
+
+    static core::Status emplace_logger(std::optional<Logger>& out,
+                                       const nexigen::logging::Settings&,
+                                       const app::TelemetryIdentity&,
+                                       const core::CpuSet& = {}) noexcept {
+        out.emplace();
+        return {};
+    }
+
+    static core::Status emplace_metrics_sink(std::optional<MetricsSink>& out,
+                                             const nexigen::metrics::Settings&,
+                                             const app::TelemetryIdentity&) noexcept {
+        out.emplace();
+        return {};
+    }
+
+    static core::Status emplace_trace_sink(std::optional<TraceSink>& out,
+                                           const nexigen::tracing::Settings&,
+                                           const app::TelemetryIdentity&) noexcept {
+        out.emplace();
+        return {};
+    }
+};
+
+} // namespace
+
+int main() {
+    const char* argv[] = {"missing-definitions", "--help"};
+    auto created =
+        app::Application<MissingDefinitionsPolicy>::create(2, argv, "missing-definitions");
+    return created.has_value() ? 0 : 1;
+}

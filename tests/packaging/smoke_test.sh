@@ -25,8 +25,20 @@ cleanup() {
 trap cleanup EXIT
 
 cmake --install "$BUILD_DIR" --prefix "$PREFIX"
+EXTRA_CMAKE_ARGS=()
+PREFIX_PATH="$PREFIX"
+if [[ -n "${NEXIGEN_EXTRA_PREFIX:-}" ]]; then
+    PREFIX_PATH="$PREFIX;${NEXIGEN_EXTRA_PREFIX}"
+fi
+NLOHMANN_CONFIG="$BUILD_DIR/_deps/nlohmann_json-build/nlohmann_jsonConfig.cmake"
+if [[ -f "$NLOHMANN_CONFIG" ]]; then
+    EXTRA_CMAKE_ARGS+=("-Dnlohmann_json_DIR=$BUILD_DIR/_deps/nlohmann_json-build")
+fi
 cmake -S "$SCRIPT_DIR/consumer" -B "$PREFIX/consumer-build" -G Ninja \
     -DCMAKE_BUILD_TYPE=Release \
-    -DCMAKE_PREFIX_PATH="$PREFIX"
+    -DCMAKE_PREFIX_PATH="$PREFIX_PATH" \
+    "${EXTRA_CMAKE_ARGS[@]}"
 cmake --build "$PREFIX/consumer-build"
 "$PREFIX/consumer-build/nexigen_consumer"
+"$PREFIX/consumer-build/nexigen_builtin_policy_consumer"
+"$PREFIX/consumer-build/nexigen_custom_policy_consumer"

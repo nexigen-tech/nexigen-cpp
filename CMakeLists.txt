@@ -371,6 +371,9 @@ target_link_libraries(nexigen_diagnostics PUBLIC nexigen_core nexigen_chrono)
 # вызывает пользовательский tick и только читает atomic stop-флаг.
 # =============================================================================
 file(GLOB NEXIGEN_APP_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/app/*.cpp")
+# Application<Policy> is a COM-only facade: its compiled body and the explicit
+# policy instantiations are added inside the COM gate below.
+list(FILTER NEXIGEN_APP_SOURCES EXCLUDE REGEX "/(application[^/]*|settings_bootstrap)\\.cpp$")
 
 add_library(nexigen_app STATIC ${NEXIGEN_APP_SOURCES})
 add_library(nexigen::app ALIAS nexigen_app)
@@ -387,6 +390,15 @@ target_link_libraries(nexigen_app PUBLIC nexigen_core nexigen_chrono nexigen_con
 # gate that creates them (design D8). With COM off the targets do not exist.
 if(NEXIGEN_ENABLE_COM)
     target_link_libraries(nexigen_app PUBLIC nexigen_com nexigen_phm)
+    # Declaration surface in the header, compiled body plus one explicit
+    # instantiation per built-in policy in the library (change split-application).
+    target_sources(nexigen_app PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/app/application.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/app/settings_bootstrap.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/app/application_console.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/app/application_file.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/app/application_iceoryx2.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/app/application_null.cpp")
 endif()
 
 # =============================================================================
@@ -1070,6 +1082,13 @@ endif()
 install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/include/nexigen"
         DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
 
+# Custom-policy compiled-unit path (change split-application): the facade
+# member definitions are compiled from src/app/application.cpp; install the same
+# unit for a consumer that instantiates Application<CustomPolicy>.
+install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/src/app/application.cpp"
+        DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/nexigen/app/detail"
+        RENAME application_impl.cpp)
+
 install(TARGETS ${NEXIGEN_EXPORT_TARGETS}
         EXPORT nexigenTargets
         ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
@@ -1082,6 +1101,14 @@ install(EXPORT nexigenTargets
         NAMESPACE nexigen::
         DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/nexigen")
 
+# The exported COM targets borrow iceoryx2-cxx::static-lib-cxx. Resolve it in
+# the installed package when this build exported COM (change split-application
+# packaging verification); COM-free packages leave the substitution empty.
+if(NEXIGEN_ENABLE_COM)
+    set(NEXIGEN_CONFIG_COM_DEPENDENCY "find_dependency(iceoryx2-cxx)")
+else()
+    set(NEXIGEN_CONFIG_COM_DEPENDENCY "")
+endif()
 configure_package_config_file(
     "${CMAKE_CURRENT_SOURCE_DIR}/cmake/nexigenConfig.cmake.in"
     "${CMAKE_CURRENT_BINARY_DIR}/nexigenConfig.cmake"

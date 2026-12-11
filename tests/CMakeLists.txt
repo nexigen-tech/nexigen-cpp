@@ -274,6 +274,16 @@ target_link_libraries(nexigen_app_tests PRIVATE nexigen_app nexigen_recorder Thr
 add_test(NAME nexigen_app_tests COMMAND nexigen_app_tests)
 set_tests_properties(nexigen_app_tests PROPERTIES TIMEOUT 600 RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
 
+# Declaration-only fixture (change split-application, task 1.2): one TU compiled
+# against the facade header with the library flags. The dependency file is the
+# reproducible closure claim; the budget gate checks the same header. The
+# facade is a COM-only surface, so the fixture builds only with COM enabled.
+if(NEXIGEN_ENABLE_COM)
+    add_library(nexigen_app_compile_surface_fixture OBJECT
+        app/compile_surface/declaration_only.cpp)
+    target_link_libraries(nexigen_app_compile_surface_fixture PRIVATE nexigen_app)
+endif()
+
 # Negative-compile probe: a policy missing a component/hook must not satisfy
 # InfrastructurePolicy (spec app/policies "Invalid policy is rejected at
 # compile time").
@@ -346,6 +356,53 @@ set_tests_properties(nexigen_canopen_observability_tests PROPERTIES
     TIMEOUT 300 LABELS "canopen")
 
 if(NEXIGEN_ENABLE_COM)
+    # Behaviour oracle for the compile-surface split (task 2.2): identity,
+    # time-base mode, and supervision established before `run`.
+    add_executable(nexigen_app_compile_surface_tests app/compile_surface/behaviour_guard_test.cpp)
+    target_link_libraries(nexigen_app_compile_surface_tests PRIVATE
+        nexigen_app nexigen_logging nexigen_metrics nexigen_tracing nexigen_com
+        Threads::Threads)
+    add_test(NAME nexigen_app_compile_surface_tests
+             COMMAND nexigen_app_compile_surface_tests)
+    set_tests_properties(nexigen_app_compile_surface_tests PROPERTIES
+        TIMEOUT 300 RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+
+    # One link probe per built-in policy: each references a non-template member
+    # and therefore fails unless the library's explicit instantiation exists.
+    foreach(_nexigen_probe IN ITEMS Console File Iceoryx2 Null)
+        string(TOUPPER "${_nexigen_probe}" _nexigen_probe_upper)
+        string(TOLOWER "${_nexigen_probe}" _nexigen_probe_lower)
+        set(_nexigen_probe_target "nexigen_app_builtin_${_nexigen_probe_lower}_link_probe")
+        add_executable(${_nexigen_probe_target}
+            app/compile_surface/builtin_policy_probe.cpp)
+        target_compile_definitions(${_nexigen_probe_target} PRIVATE
+            "NEXIGEN_PROBE_${_nexigen_probe_upper}")
+        target_link_libraries(${_nexigen_probe_target} PRIVATE
+            nexigen_app nexigen_logging nexigen_metrics nexigen_tracing nexigen_com
+            Threads::Threads)
+        add_test(NAME ${_nexigen_probe_target} COMMAND ${_nexigen_probe_target})
+        set_tests_properties(${_nexigen_probe_target} PROPERTIES
+            TIMEOUT 120 LABELS "app;link")
+    endforeach()
+    unset(_nexigen_probe)
+    unset(_nexigen_probe_upper)
+    unset(_nexigen_probe_lower)
+    unset(_nexigen_probe_target)
+
+    # Negative link probe: a custom policy without application_impl.cpp must
+    # fail to link. The target is excluded from the default build; CTest builds
+    # it and inverts the result.
+    add_executable(nexigen_app_custom_policy_without_impl_negative EXCLUDE_FROM_ALL
+        app/compile_surface/custom_policy_without_impl.cpp)
+    target_link_libraries(nexigen_app_custom_policy_without_impl_negative PRIVATE
+        nexigen_app nexigen_logging nexigen_metrics nexigen_tracing nexigen_com
+        Threads::Threads)
+    add_test(NAME nexigen_app_custom_policy_without_impl_negative_link
+        COMMAND "${CMAKE_COMMAND}" --build "${CMAKE_BINARY_DIR}" --target
+                nexigen_app_custom_policy_without_impl_negative)
+    set_tests_properties(nexigen_app_custom_policy_without_impl_negative_link PROPERTIES
+        WILL_FAIL TRUE TIMEOUT 300 LABELS "app;negative")
+
     # COM-gated App<Policy> runtime tests: embedded time base, ports, signals.
     add_executable(nexigen_app_runtime_com_tests app/app_runtime_test.cpp)
     target_link_libraries(nexigen_app_runtime_com_tests PRIVATE
@@ -963,6 +1020,36 @@ if(NEXIGEN_COMPLEXITY_PYTHON)
         COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
                 "${PROJECT_SOURCE_DIR}/tests/quality/json_free_gate_test.py")
     set_tests_properties(nexigen_json_free_gate_selftest PROPERTIES
+        LABELS "quality" TIMEOUT 120)
+
+    # Header closure budget (change split-application, spec app/compile-surface):
+    # the facade and the CAN adapter may not regrow their transitive include
+    # surface. Same inputs as scripts/run-quality-gates.sh.
+    add_test(NAME nexigen_header_closure_gate
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/cmake/check_header_closure.py"
+                --root "${PROJECT_SOURCE_DIR}")
+    set_tests_properties(nexigen_header_closure_gate PROPERTIES
+        LABELS "quality" TIMEOUT 120)
+
+    add_test(NAME nexigen_header_closure_gate_selftest
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/tests/quality/header_closure_gate_test.py")
+    set_tests_properties(nexigen_header_closure_gate_selftest PROPERTIES
+        LABELS "quality" TIMEOUT 120)
+
+    # Library headers must not print (spec app/compile-surface).
+    add_test(NAME nexigen_header_prints_gate
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/cmake/check_header_prints.py"
+                --root "${PROJECT_SOURCE_DIR}")
+    set_tests_properties(nexigen_header_prints_gate PROPERTIES
+        LABELS "quality" TIMEOUT 120)
+
+    add_test(NAME nexigen_header_prints_gate_selftest
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/cmake/check_header_prints.py" --self-test)
+    set_tests_properties(nexigen_header_prints_gate_selftest PROPERTIES
         LABELS "quality" TIMEOUT 120)
 
     # No file-level include cycle in the project header graph.

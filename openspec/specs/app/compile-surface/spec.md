@@ -1,0 +1,108 @@
+# app/compile-surface Specification
+
+## Purpose
+
+Defines what compiling against the application facade costs: the header declares the
+runtime and does not define it, the library instantiates the built-in policies, a
+user-defined policy has a documented way in, library headers do not print, and the
+header's include closure is budgeted.
+
+## Requirements
+
+### Requirement: The application header declares the facade and does not define the runtime
+
+`nexigen/app/application.hpp` SHALL declare `Application<Policy>` and its member
+functions without defining the runtime body or the state it owns. Types used only
+through pointers or references in the facade's signatures SHALL be forward-declared
+(`metrics::Counter`, `metrics::Gauge`, `metrics::Histogram`, `com::Node`,
+`com::EventProducer<T>`), and types returned by value SHALL be included.
+
+#### Scenario: The header carries no runtime body
+
+- **WHEN** the header is inspected for member function bodies, member state (beyond the opaque implementation pointer) and `fprintf`
+- **THEN** none is present
+
+#### Scenario: The facade's transitive closure stays within budget
+
+- **WHEN** the transitive project-include closure of `nexigen/app/application.hpp` is computed
+- **THEN** it is at most 50 headers, and `hw/can/com/can_client.hpp` is at most 80
+
+#### Scenario: Standalone inclusion cost drops
+
+- **WHEN** `#include <nexigen/app/application.hpp>` is compiled standalone with the project flags before and after the change
+- **THEN** the after time is at most 50 % of the before time (prototype: 4.27 s → 1.32 s)
+
+#### Scenario: The adapter's standalone include cost drops
+
+- **WHEN** `#include <nexigen/hw/can/com/can_client.hpp>` is compiled standalone before and after
+- **THEN** the after time is at most 50 % of the before time (prototype: 4.13 s → 1.40 s)
+
+### Requirement: The library instantiates the built-in policies
+
+The library SHALL define, in compiled units under `src/app/`, exactly one explicit
+instantiation of `Application<Policy>` per built-in policy (`policies::ConsolePolicy`,
+`policies::FilePolicy`, the canonical Iceoryx2 tag, `policies::NullPolicy`), so a consumer
+that names a built-in policy links against the library's instantiation. Another
+`Iceoryx2Policy` tag is a user-defined policy. The public header SHALL declare the same
+instantiations as `extern template`.
+
+#### Scenario: Built-in policies link without consumer instantiation
+
+- **WHEN** a program uses `Application<policies::ConsolePolicy>` and links `nexigen::app`
+- **THEN** it links, and its own object file contains no definition of the facade's member functions
+
+#### Scenario: All four built-in policies are covered
+
+- **WHEN** the library's compiled units are inspected
+- **THEN** each of the four built-in policies has exactly one explicit instantiation,
+  with `Iceoryx2Policy<'I','C','E','X'>` as the canonical Iceoryx2 type
+
+### Requirement: A user-defined policy is supported through a documented definitions unit
+
+A policy that is not built in SHALL be usable by including
+`nexigen/app/detail/application_impl_definitions.hpp` (which brings the installed copy of
+`src/app/application.cpp`) in the translation unit that instantiates it. The headers SHALL
+document this escape hatch, and the repository's examples with custom policies SHALL use
+it.
+
+#### Scenario: A custom policy instantiates in the user's TU
+
+- **WHEN** an example defines its own policy and includes the definitions unit
+- **THEN** it compiles and runs with the same behavior as before the split
+
+#### Scenario: Omitting the definitions unit is a diagnosable error
+
+- **WHEN** a translation unit names `Application<CustomPolicy>` with a custom policy and does not include the definitions unit
+- **THEN** it fails to link with undefined references to the facade's member functions, and the header documents the fix
+
+### Requirement: Library headers do not write to stderr
+
+Headers under `include/nexigen/` SHALL NOT call `fprintf`, `printf`, `puts` or
+`std::cerr`. Cold-path failures SHALL be returned in `ApplicationCreateError`,
+`core::SettingsDiagnostic` or `core::Status`, and printed by the CLI layer.
+
+#### Scenario: No library header prints
+
+- **WHEN** `include/nexigen/` is scanned for `fprintf`, `printf`, `puts` and `std::cerr`
+- **THEN** no match is found, or every match is a recorded exception with a reason
+
+#### Scenario: A failed bootstrap still reports its cause
+
+- **WHEN** `Application::create` fails because the settings are malformed or the time base is unavailable
+- **THEN** the returned `ApplicationCreateError` carries the cause and the tool's CLI prints it
+
+### Requirement: Runtime behavior is unchanged
+
+Every requirement and scenario of `app/runtime` SHALL keep holding after the split: the
+bootstrap sequence, identity validation, time-base mode, signal handling, supervision,
+input/output wiring and the run cycle behave exactly as before, including exit codes.
+
+#### Scenario: The application runtime suite passes unchanged
+
+- **WHEN** the `app` test suite and the application examples run after the split
+- **THEN** they pass with the same results as before, without test edits that relax behavior
+
+#### Scenario: Supervision still starts before the run cycle
+
+- **WHEN** an application with supervision starts
+- **THEN** the supervised entity and readiness reporter are established before `run` enters its loop, exactly as the `app/runtime` scenarios require

@@ -11,6 +11,17 @@ add_executable(nexigen_consumer main.cpp)
 target_link_libraries(nexigen_consumer PRIVATE
     nexigen::logging nexigen::metrics nexigen::recorder)
 
+# Application facade consumers (change split-application): one built-in policy
+# links against the library instantiation; one custom policy includes the impl
+# escape hatch and instantiates in this TU.
+add_executable(nexigen_builtin_policy_consumer builtin_policy.cpp)
+target_link_libraries(nexigen_builtin_policy_consumer PRIVATE
+    nexigen::app nexigen::logging nexigen::metrics nexigen::tracing nexigen::com)
+
+add_executable(nexigen_custom_policy_consumer custom_policy.cpp)
+target_link_libraries(nexigen_custom_policy_consumer PRIVATE
+    nexigen::app nexigen::logging nexigen::metrics nexigen::tracing nexigen::com)
+
 # JSON-free vocabulary consumer (change slim-result-header): compile a TU that
 # includes only error_code.hpp with no nlohmann directory on its include line.
 get_target_property(_nexigen_core_includes nexigen::core INTERFACE_INCLUDE_DIRECTORIES)

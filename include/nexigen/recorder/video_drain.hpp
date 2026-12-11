@@ -11,7 +11,6 @@
 
 #include <algorithm>
 #include <cstdint>
-#include <cstdio>
 #include <format>
 #include <limits>
 #include <optional>
@@ -37,6 +36,19 @@
 #include <nexigen/recorder/wire_types.hpp>
 
 namespace nexigen::recorder {
+
+namespace detail {
+
+/// @brief Emit one video-drain diagnostic from a compiled unit.
+///
+/// The recorder daemon owns the process's stderr policy; a header must not
+/// print (spec `app/compile-surface`, requirement "Library headers do not
+/// write to stderr"). Defined in `src/recorder/video_drain_warning.cpp`.
+///
+/// @param text Message body.
+void warn_video_drain(const char* text) noexcept;
+
+} // namespace detail
 
 /// @brief Drains named video topics into one session's `.nxvid`.
 ///
@@ -316,7 +328,7 @@ private:
             return;
         }
         warned = true;
-        std::fprintf(stderr, "nexigen-recd: %s\n", text);
+        detail::warn_video_drain(text);
     }
 
     /// @brief Build the stream configuration for one epoch.

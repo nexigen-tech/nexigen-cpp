@@ -7,7 +7,7 @@
 // format: the consumer renders each pack into the sink's pre-allocated line
 // scratch (std::vformat_to via the record's type-erased callback), formats
 // the plain line, and writes it with raw ::write() to fd 1 / fd 2 —
-// deliberately NOT std::cout/printf, whose lazy initialization, stream
+// deliberately NOT std::cout or stdio, whose lazy initialization, stream
 // buffering, and locale state allocate and can block.
 //
 // Routing (spec "Stream routing by severity"): Verbose/Debug/Info -> stdout;
