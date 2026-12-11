@@ -145,6 +145,8 @@ timed result_value "${TESTS_BUILD_DIR}/validate-result-value.log" \
     python3 cmake/check_result_value.py
 gate_filtered layering "${TESTS_BUILD_DIR}/validate-layering.log" \
     python3 cmake/check_layering.py
+timed link_graph "${TESTS_BUILD_DIR}/validate-link-graph.log" \
+    python3 cmake/check_link_graph.py
 
 format_files="$(cpp_changed_files | tr '\n' ' ')"
 if [ -n "${format_files// }" ]; then

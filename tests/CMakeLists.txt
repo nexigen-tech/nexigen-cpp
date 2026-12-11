@@ -907,6 +907,23 @@ if(NEXIGEN_COMPLEXITY_PYTHON)
     set_tests_properties(nexigen_layering_gate_selftest PROPERTIES
         LABELS "quality" TIMEOUT 120)
 
+    # Link-graph gate (spec quality/link-graph): the target-to-module table,
+    # the include-versus-link rule, the rank direction and the shrink-only
+    # baseline, with the same inputs as scripts/run-quality-gates.sh.
+    add_test(NAME nexigen_link_graph_gate
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/cmake/check_link_graph.py"
+                --root "${PROJECT_SOURCE_DIR}")
+    set_tests_properties(nexigen_link_graph_gate PROPERTIES
+        LABELS "quality" TIMEOUT 120)
+
+    # Scenario tests for the link-graph gate itself.
+    add_test(NAME nexigen_link_graph_gate_selftest
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/tests/quality/link_graph_gate_test.py")
+    set_tests_properties(nexigen_link_graph_gate_selftest PROPERTIES
+        LABELS "quality" TIMEOUT 120)
+
     # Regression self-tests for the lint guards (change
     # fix-naming-guard-digit-separators): an apostrophe digit separator must not
     # hide a following violation from the literal stripper.
@@ -917,6 +934,17 @@ if(NEXIGEN_COMPLEXITY_PYTHON)
         LABELS "quality" TIMEOUT 120)
 else()
     message(WARNING "nexigen_complexity_gate not registered — python3 not found")
+    # The link-graph gate reports itself skipped (never a false pass) when the
+    # interpreter is unavailable, so the CTest entry stays meaningful without
+    # python3.
+    add_test(NAME nexigen_link_graph_gate
+        COMMAND sh -c "echo 'link-graph: skipped (python3 not found)'; exit 77")
+    set_tests_properties(nexigen_link_graph_gate PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
+    add_test(NAME nexigen_link_graph_gate_selftest
+        COMMAND sh -c "echo 'link-graph selftest: skipped (python3 not found)'; exit 77")
+    set_tests_properties(nexigen_link_graph_gate_selftest PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
 endif()
 
 # Юнит-тесты nexigen::recorder: raw session writer/reader, schema registry,
@@ -932,7 +960,7 @@ set_tests_properties(nexigen_recorder_tests PROPERTIES TIMEOUT 300 LABELS "recor
 if(NEXIGEN_ENABLE_COM)
     add_executable(nexigen_recorder_video_drain_tests recorder/video_drain_test.cpp)
     target_link_libraries(nexigen_recorder_video_drain_tests
-        PRIVATE nexigen_recorder nexigen_com Threads::Threads)
+        PRIVATE nexigen_recorder_com Threads::Threads)
     add_test(NAME nexigen_recorder_video_drain_tests COMMAND nexigen_recorder_video_drain_tests)
     set_tests_properties(nexigen_recorder_video_drain_tests
         PROPERTIES TIMEOUT 300 LABELS "recorder;com")

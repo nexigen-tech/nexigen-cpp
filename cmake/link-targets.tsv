@@ -1,0 +1,27 @@
+# target	module	role
+nexigen_options	-	ignore
+nexigen_core	core	primary
+nexigen_chrono	chrono	primary
+nexigen_recorder	recorder	primary
+nexigen_recorder_com	recorder	secondary
+nexigen_logging	logging	primary
+nexigen_metrics	metrics	primary
+nexigen_tracing	tracing	primary
+nexigen_diagnostics	diagnostics	primary
+nexigen_app	app	primary
+nexigen_hw_can	hw	primary
+nexigen_canopen	canopen	primary
+nexigen_canopen_observability	canopen	secondary
+nexigen_exec	exec	primary
+nexigen_hub	hub	primary
+nexigen_com	com	primary
+nexigen_hw_can_com	hw	secondary
+nexigen_phm	phm	primary
+nexigen_sm	sm	primary
+nexigen_synchro	synchro	primary
+nexigen_state_client	exec	secondary
+nexigen_exec_control	exec	secondary
+nexigen_logging_com	logging	secondary
+nexigen_metrics_com	metrics	secondary
+nexigen_tracing_com	tracing	secondary
+nexigen_contracts	contracts	primary

@@ -24,7 +24,7 @@ marker and gets a line in the Refinement log.
 |---|---|---|
 | 1.1 | A module includes only strictly **lower-ranked** modules and itself. Same-rank includes are forbidden. | [now] |
 | 1.2 | The rank table is data (`cmake/layering.tsv`). Changing a rank or adding a module row is a reviewed edit with a line in an ADR. | [now] |
-| 1.3 | The include graph, not the CMake link graph, is the truth. All modules share one `include/` root, so a missing `target_link_libraries` hides a dependency instead of removing it. | [review] |
+| 1.3 | The include graph is the truth and the CMake link graph must agree with it: every module a file includes is reachable through a declared link with the required visibility, and no link points up or sideways in rank. | [now] |
 | 1.4 | Guarded includes (`#if NEXIGEN_ENABLE_COM`) count as dependencies. A back-edge does not disappear in the default build. | [now] |
 | 1.5 | The documented layers in `docs/architecture.md` and the rank table must say the same thing. A rule that is not checked mechanically is marked as a review rule in that document. | [review] |
 
@@ -181,3 +181,7 @@ Before opening a change that touches module boundaries, answer in the proposal:
   notes (8.3, 8.5). Follow-ups tracked in `TODO.md`: `split-core-runtime`,
   `decompose-exec`, `per-module-cmake`, `promote-core-shared-utilities`, shim
   removal.
+- 2026-12-10: rule 1.3 became **[now]** (`link-graph-gate`, ADR 0017). The
+  declared link graph is enforced against the include graph by
+  `cmake/check_link_graph.py`, driven by `cmake/link-targets.tsv` and
+  `cmake/link-graph-baseline.tsv`.

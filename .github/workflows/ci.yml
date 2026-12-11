@@ -203,6 +203,9 @@ jobs:
       - name: Check module layering
         run: python3 cmake/check_layering.py --root .
 
+      - name: Check link graph
+        run: python3 cmake/check_link_graph.py --root .
+
       - name: Configure
         run: |
           cmake -S . -B build/coverage -G Ninja \

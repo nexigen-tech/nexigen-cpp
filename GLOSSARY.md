@@ -849,6 +849,19 @@ _Avoid_: forwarding header, alias header
 `cmake/layering-baseline.tsv`, the dated, shrink-only record of pre-existing rank and foreign-`detail` violations plus per-module `core/detail` ceilings. A new violation, a stale row, or a row past its deadline fails the layering gate.
 _Avoid_: ignore list, exceptions file
 
+**Link graph**:
+The declared CMake edges between module targets, mapped by `cmake/link-targets.tsv` and checked against the include graph by `cmake/check_link_graph.py`. A cross-module include must be reachable through a declared link of the right visibility, and no link may point up or sideways in rank.
+_Avoid_: dependency list, import graph
+
+**Primary target**:
+The target of a module that carries its main library and through which other modules' reachability continues (`nexigen_recorder`, `nexigen_logging`). **Secondary target**:
+another target of the same module — a COM adapter, `state_client` or `exec_control` — whose links count for the module but which other modules cannot traverse.
+_Avoid_: main target, extra target
+
+**Adapter target**:
+A secondary target that adds an optional dependency for a subset of a module's headers, such as `nexigen_recorder_com` (recorder + com) or `nexigen_logging_com` (logging + com). It keeps the primary target free of the optional dependency.
+_Avoid_: wrapper target, bridge target
+
 ### Error and status vocabulary
 
 **Result**:

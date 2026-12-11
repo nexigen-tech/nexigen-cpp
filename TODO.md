@@ -15,7 +15,14 @@
   supervision и state control; разделить `application.hpp` и `telemetry_core.hpp`.
   См. [ADR 0015](docs/adr/0015-module-layering.md).
 - [ ] `per-module-cmake` — `src/<module>/CMakeLists.txt` с явными link-рёбрами
-  вместо одного корневого `CMakeLists.txt`. См. [ADR 0015](docs/adr/0015-module-layering.md).
+  вместо одного корневого `CMakeLists.txt`. Опирается на уже проверенный
+  declared link graph из [ADR 0017](docs/adr/0017-link-graph-gate.md); гейт
+  `cmake/check_link_graph.py` остаётся арбитром и после разбиения.
+  См. [ADR 0015](docs/adr/0015-module-layering.md).
+- [ ] `application-slimming` — вынести `application.hpp` в скомпилированное тело
+  с явными инстанциациями политик. Это структурная и compile-time работа;
+  link-graph гейт она больше не разблокирует, потому что `app` → `com`/`phm`
+  уже объявлены внутри COM-гейта. См. [ADR 0017](docs/adr/0017-link-graph-gate.md).
 - [ ] `promote-core-shared-utilities` — публичные `core/json_field.hpp`,
   `core/fault_injection.hpp`, `core/int128.hpp` вместо `core/detail`-включений,
   после чего удалить `core-detail-count` строки из `cmake/layering-baseline.tsv`.

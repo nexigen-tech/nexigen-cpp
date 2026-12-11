@@ -30,6 +30,7 @@ It is idempotent.
 | Vocabulary | `cmake/check_vocabulary.py` | `GLOSSARY.md` aliases, `cmake/vocabulary-allowlist.tsv` |
 | Build budget | `cmake/check_build_budget.py` | `quality/build-budget.tsv`, `quality/foundational-headers.txt` |
 | Module layering | `cmake/check_layering.py` | `cmake/layering.tsv`, `cmake/layering-baseline.tsv` |
+| Link graph | `cmake/check_link_graph.py` | `cmake/link-targets.tsv`, `cmake/layering.tsv`, `cmake/link-graph-baseline.tsv` |
 | Coverage floors | `cmake --build <dir> --target coverage` | per-module line coverage |
 
 `benchmarks/` is part of the complexity contract: the storage benchmark is a
@@ -62,6 +63,61 @@ To add a module, create `include/nexigen/<module>/` and add its row to
 `cmake/layering.tsv`; an unranked directory under `include/nexigen/` fails the
 check. Changing a rank is a one-line, reviewed edit of the same table. The
 decision record is `docs/adr/0015-module-layering.md`.
+
+## Link graph
+
+```sh
+python3 cmake/check_link_graph.py --root .
+```
+
+The include graph is the truth; this gate keeps the declared CMake link graph
+in agreement with it. `cmake/link-targets.tsv` is the reviewed
+`target<TAB>module<TAB>role` map for every `nexigen_*` library target
+(`primary`, `secondary`, or `ignore` for infrastructure such as
+`nexigen_options`). A `nexigen_*` target without a row, a row whose target
+CMake no longer declares, and a row naming an unknown module each fail.
+
+For every module M the gate evaluates three rules:
+
+- **include without link** -- every module a file of M includes must be
+  reachable through declared links. An include from `include/` needs a
+  propagating (`PUBLIC`/`INTERFACE`) edge; an include from `src/` accepts any
+  edge. Reachability starts from all of M's targets (secondaries such as
+  `nexigen_logging_com` included) and continues only through the primary
+  target of another module.
+- **link against rank** -- a declared edge between two modules must point
+  strictly downward in `cmake/layering.tsv`; third-party links
+  (`Threads::Threads`, `iceoryx2-cxx::...`) are ignored.
+- **link without include** -- a direct module-to-module link that no include of
+  the linking module justifies is reported. Transitive necessity is not
+  modelled; a link that a final link step actually needs is kept and
+  baselined with a reason.
+
+Pre-existing mismatches live in `cmake/link-graph-baseline.tsv`
+(`module<TAB>dependency<TAB>rule<TAB>kind<TAB>count<TAB>deadline<TAB>reason`).
+`kind` is `hdr`, `src` or `-`; `count` is the include-line ceiling for
+`include-without-link` and `1` for the link rules. A new mismatch fails, a row
+whose mismatch is gone fails as stale (delete it), a count above or below the
+recorded value fails (lower the row), and a row past its deadline fails. Rows
+may only be added or raised at the gate's introduction, never afterwards.
+
+**Stated blind spot.** The gate knows modules, not which target owns which
+header. A header in the primary part of M that includes another module is
+accepted if *any* target of M links that module, including a `*_com` adapter.
+Per-file ownership needs the per-module CMake split; the residual cases are the
+daemon-config headers in `logging`, `metrics` and `tracing` that include `com`,
+listed in ADR 0017 as the first candidates for that split.
+
+The gate parses `target_link_libraries` statically (multi-line calls, comments,
+the union of `if()` branches) so it needs no configured tree and runs in the
+hooks. It fails loudly when a `nexigen_` target appears inside a variable or
+generator expression it cannot read. The gate runs in
+`scripts/run-quality-gates.sh` (and thus both hooks and `scripts/validate.sh`),
+in `scripts/validate.sh`, in CI next to the layering step, and as the
+`nexigen_link_graph_gate` CTest entry, all with the same inputs. The self-test
+is `nexigen_link_graph_gate_selftest`. When Python is unavailable the CTest
+entry reports skipped instead of passing. The decision record is
+`docs/adr/0017-link-graph-gate.md`.
 
 ## Hooks
 

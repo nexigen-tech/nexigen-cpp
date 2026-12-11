@@ -1,0 +1,5 @@
+if(NEXIGEN_ENABLE_COM)
+    target_link_libraries(nexigen_high PUBLIC nexigen_com)
+else()
+    target_link_libraries(nexigen_high PUBLIC nexigen_core)
+endif()

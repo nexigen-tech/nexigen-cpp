@@ -1,0 +1,1 @@
+target_link_libraries(nexigen_high PUBLIC nexigen_core PRIVATE nexigen_low INTERFACE nexigen_mid)

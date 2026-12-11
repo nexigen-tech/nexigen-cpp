@@ -309,6 +309,64 @@ int main() {
     NX_CHECK(nexigen::contracts::application_state_service("demo") == "Nexigen/EM/State/demo");
 #endif
 
+    // --- hostile JSON leaves each payload unchanged ------------------------
+    // Each branch below is an early return in from_json; a malformed input
+    // must not partially assign the destination.
+    {
+        RecoveryRequest hostile_request{};
+        hostile_request.action = RecoveryAction::SwitchFunctionGroupState;
+        hostile_request.request_id = 7U;
+        from_json(nlohmann::json::array(), hostile_request);
+        NX_CHECK(hostile_request.action == RecoveryAction::SwitchFunctionGroupState);
+        from_json(nlohmann::json{{"name", "worker"}, {"function_group", "Drive"}}, hostile_request);
+        NX_CHECK(hostile_request.action == RecoveryAction::SwitchFunctionGroupState);
+        from_json(
+            nlohmann::json{{"action", "Bogus"}, {"name", "worker"}, {"function_group", "Drive"}},
+            hostile_request);
+        NX_CHECK(hostile_request.action == RecoveryAction::SwitchFunctionGroupState);
+        from_json(nlohmann::json{{"action", "RestartProcess"}, {"function_group", "Drive"}},
+                  hostile_request);
+        NX_CHECK(hostile_request.action == RecoveryAction::SwitchFunctionGroupState);
+        from_json(nlohmann::json{{"action", "RestartProcess"}, {"name", "worker"}},
+                  hostile_request);
+        NX_CHECK(hostile_request.action == RecoveryAction::SwitchFunctionGroupState);
+        NX_CHECK(hostile_request.request_id == 7U);
+    }
+    {
+        RecoveryResponse hostile_response{9U, RecoveryOutcome::Rejected,
+                                          RecoveryReason::NotOperational};
+        from_json(nlohmann::json::array(), hostile_response);
+        NX_CHECK(hostile_response.outcome == RecoveryOutcome::Rejected);
+        from_json(nlohmann::json{{"reason", "None"}}, hostile_response);
+        NX_CHECK(hostile_response.outcome == RecoveryOutcome::Rejected);
+        from_json(nlohmann::json{{"outcome", "Bogus"}, {"reason", "None"}}, hostile_response);
+        NX_CHECK(hostile_response.outcome == RecoveryOutcome::Rejected);
+        from_json(nlohmann::json{{"outcome", "Rejected"}}, hostile_response);
+        NX_CHECK(hostile_response.outcome == RecoveryOutcome::Rejected);
+        from_json(nlohmann::json{{"outcome", "Rejected"}, {"reason", "Bogus"}}, hostile_response);
+        NX_CHECK(hostile_response.outcome == RecoveryOutcome::Rejected);
+        NX_CHECK(hostile_response.request_id == 9U);
+    }
+    {
+        RecoveryAck hostile_ack{11U, RecoveryOutcome::InProgress, RecoveryReason::None};
+        from_json(nlohmann::json::array(), hostile_ack);
+        NX_CHECK(hostile_ack.outcome == RecoveryOutcome::InProgress);
+        from_json(nlohmann::json{{"reason", "None"}}, hostile_ack);
+        NX_CHECK(hostile_ack.outcome == RecoveryOutcome::InProgress);
+        from_json(nlohmann::json{{"outcome", "Bogus"}, {"reason", "None"}}, hostile_ack);
+        NX_CHECK(hostile_ack.outcome == RecoveryOutcome::InProgress);
+        from_json(nlohmann::json{{"outcome", "InProgress"}}, hostile_ack);
+        NX_CHECK(hostile_ack.outcome == RecoveryOutcome::InProgress);
+        from_json(nlohmann::json{{"outcome", "InProgress"}, {"reason", "Bogus"}}, hostile_ack);
+        NX_CHECK(hostile_ack.outcome == RecoveryOutcome::InProgress);
+        NX_CHECK(hostile_ack.request_id == 11U);
+    }
+    {
+        InitialRootStateTransitionResultResponse hostile_root{StateResult::Success};
+        from_json(nlohmann::json{{"result", 5}}, hostile_root);
+        NX_CHECK(hostile_root.result == StateResult::Success);
+    }
+
     if (g_failures != 0) {
         std::fprintf(stderr, "payload golden: %d/%d checks failed\n", g_failures, g_checks);
         return 1;

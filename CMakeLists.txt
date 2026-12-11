@@ -234,7 +234,8 @@ target_include_directories(nexigen_recorder PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
     $<INSTALL_INTERFACE:include>
 )
-target_link_libraries(nexigen_recorder PUBLIC nexigen_core nexigen_chrono)
+target_link_libraries(nexigen_recorder PUBLIC nexigen_core nexigen_chrono
+    PRIVATE nexigen_logging nexigen_tracing)
 
 # =============================================================================
 # nexigen::logging — компилируемая библиотека: публичные заголовки в include/,
@@ -379,8 +380,14 @@ target_include_directories(nexigen_app PUBLIC
     $<INSTALL_INTERFACE:include>
 )
 target_compile_definitions(nexigen_app PUBLIC $<$<PLATFORM_ID:Linux>:_GNU_SOURCE>)
-target_link_libraries(nexigen_app PUBLIC nexigen_core nexigen_chrono nexigen_logging
+target_link_libraries(nexigen_app PUBLIC nexigen_core nexigen_chrono nexigen_contracts nexigen_logging
     nexigen_metrics nexigen_tracing PRIVATE Threads::Threads)
+# Application<Policy> is usable only with COM enabled, and SupervisedEntity
+# arrives through the policy, so app declares both dependencies inside the
+# gate that creates them (design D8). With COM off the targets do not exist.
+if(NEXIGEN_ENABLE_COM)
+    target_link_libraries(nexigen_app PUBLIC nexigen_com nexigen_phm)
+endif()
 
 # =============================================================================
 # nexigen::hw::can — hardware CAN message model, channel configuration and
@@ -416,7 +423,7 @@ target_include_directories(nexigen_canopen PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
     $<INSTALL_INTERFACE:include>
 )
-target_link_libraries(nexigen_canopen PUBLIC nexigen_core nexigen_chrono nexigen_hw_can)
+target_link_libraries(nexigen_canopen PUBLIC nexigen_core nexigen_hw_can)
 
 # =============================================================================
 # nexigen::canopen::observability — runtime-owned telemetry for the CANopen
@@ -461,7 +468,7 @@ target_include_directories(nexigen_exec PUBLIC
 target_compile_definitions(nexigen_exec PUBLIC $<$<PLATFORM_ID:Linux>:_GNU_SOURCE>)
 # The suite supervisor owns its logger and meter at the runtime boundary
 # (change execution-time-budgets); `metrics` supplies the instrument registry.
-target_link_libraries(nexigen_exec PUBLIC nexigen_core nexigen_app nexigen_metrics
+target_link_libraries(nexigen_exec PUBLIC nexigen_core nexigen_app nexigen_contracts nexigen_metrics
     PRIVATE Threads::Threads)
 
 # =============================================================================
@@ -508,8 +515,8 @@ if(NEXIGEN_ENABLE_COM)
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
         $<INSTALL_INTERFACE:include>)
     target_link_libraries(nexigen_hw_can_com PUBLIC
-        nexigen_hw_can nexigen_com nexigen_app nexigen_chrono nexigen_logging nexigen_metrics
-        nexigen_tracing PRIVATE Threads::Threads)
+        nexigen_hw_can nexigen_com nexigen_app nexigen_chrono nexigen_recorder
+        PRIVATE Threads::Threads)
 
     # iceoryx2-cxx derives payload type names via typeid (its default
     # type-name mechanism, exercised only at port creation — cold path), so
@@ -535,7 +542,7 @@ if(NEXIGEN_ENABLE_COM)
         $<INSTALL_INTERFACE:include>
     )
     target_compile_definitions(nexigen_phm PUBLIC $<$<PLATFORM_ID:Linux>:_GNU_SOURCE>)
-    target_link_libraries(nexigen_phm PUBLIC nexigen_com PRIVATE Threads::Threads)
+    target_link_libraries(nexigen_phm PUBLIC nexigen_contracts nexigen_com PRIVATE Threads::Threads)
 
     # nexigen::sm — State Management (change add-sm): центральный арбитр
     # состояний поверх nexigen::com (WaitSet, Field, Request-Response, Event).
@@ -550,7 +557,7 @@ if(NEXIGEN_ENABLE_COM)
         $<INSTALL_INTERFACE:include>
     )
     target_compile_definitions(nexigen_sm PUBLIC $<$<PLATFORM_ID:Linux>:_GNU_SOURCE>)
-    target_link_libraries(nexigen_sm PUBLIC nexigen_com PRIVATE Threads::Threads)
+    target_link_libraries(nexigen_sm PUBLIC nexigen_contracts nexigen_com PRIVATE Threads::Threads)
 
     # nexigen::synchro — synchronization event layer (change
     # add-synchro-event-sync): absolute CLOCK_MONOTONIC_RAW phase generator,
@@ -570,7 +577,7 @@ if(NEXIGEN_ENABLE_COM)
     target_compile_definitions(nexigen_synchro PUBLIC $<$<PLATFORM_ID:Linux>:_GNU_SOURCE>)
     target_link_libraries(nexigen_synchro
         PUBLIC nexigen_com nexigen_chrono nexigen_logging nexigen_metrics nexigen_core
-        PRIVATE Threads::Threads)
+        nexigen_recorder PRIVATE Threads::Threads)
 
     # nexigen::exec::StateClient (change add-sm): приёмная сторона SetState в
     # EM. Зависит от com, поэтому отдельный gated-таргет; линкуется к
@@ -632,6 +639,17 @@ if(NEXIGEN_ENABLE_COM)
         $<INSTALL_INTERFACE:include>
     )
     target_link_libraries(nexigen_tracing_com INTERFACE nexigen_tracing nexigen_com)
+
+    # nexigen::recorder_com — recorder COM adapter (change link-graph-gate):
+    # video_drain.hpp needs nexigen::com, so the adapter carries it and the
+    # primary nexigen_recorder target stays COM-free.
+    add_library(nexigen_recorder_com INTERFACE)
+    add_library(nexigen::recorder_com ALIAS nexigen_recorder_com)
+    target_include_directories(nexigen_recorder_com INTERFACE
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+        $<INSTALL_INTERFACE:include>
+    )
+    target_link_libraries(nexigen_recorder_com INTERFACE nexigen_recorder nexigen_com)
 endif()
 
 # =============================================================================
@@ -1022,7 +1040,7 @@ set(NEXIGEN_EXPORT_TARGETS
     nexigen_canopen_observability)
 if(NEXIGEN_ENABLE_COM)
     list(APPEND NEXIGEN_EXPORT_TARGETS nexigen_com nexigen_phm nexigen_sm nexigen_synchro
-         nexigen_hw_can_com)
+         nexigen_hw_can_com nexigen_recorder_com)
 endif()
 
 set_target_properties(nexigen_core        PROPERTIES EXPORT_NAME core)
@@ -1046,6 +1064,7 @@ if(NEXIGEN_ENABLE_COM)
     set_target_properties(nexigen_sm      PROPERTIES EXPORT_NAME sm)
     set_target_properties(nexigen_synchro PROPERTIES EXPORT_NAME synchro)
     set_target_properties(nexigen_hw_can_com PROPERTIES EXPORT_NAME hw_can_com)
+    set_target_properties(nexigen_recorder_com PROPERTIES EXPORT_NAME recorder_com)
 endif()
 
 install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/include/nexigen"
