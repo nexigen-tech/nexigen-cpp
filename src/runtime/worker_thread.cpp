@@ -5,16 +5,16 @@
 
 #include <stop_token>
 
-namespace nexigen::core {
+namespace nexigen::runtime {
 
-Status probe_thread_spec(const ThreadSpec& spec) noexcept {
+core::Status probe_thread_spec(const ThreadSpec& spec) noexcept {
     /// @brief Empty probe body: the probe only needs the start sequence.
     struct Body {
         /// @brief Return immediately; the stop token is unused.
         void run(std::stop_token) noexcept {}
     };
     WorkerThread<Body> worker{};
-    const Status started = worker.start(spec, Body{});
+    const core::Status started = worker.start(spec, Body{});
     if (!started) {
         return started;
     }
@@ -22,4 +22,4 @@ Status probe_thread_spec(const ThreadSpec& spec) noexcept {
     return {};
 }
 
-} // namespace nexigen::core
+} // namespace nexigen::runtime

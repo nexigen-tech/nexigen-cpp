@@ -134,7 +134,7 @@ nexigen::core::Status AsyncExportWriter::start(const std::string& path, SessionF
     cancelled_.store(false, std::memory_order_release);
     failed_.store(false, std::memory_order_release);
     stopping_.store(false, std::memory_order_release);
-    queue_ = std::make_unique<nexigen::core::SpscRingBuffer<Item, queue_capacity>>();
+    queue_ = std::make_unique<nexigen::runtime::SpscRingBuffer<Item, queue_capacity>>();
     file_.open(partial_path_, std::ios::binary | std::ios::trunc);
     if (!file_) {
         return std::unexpected(nexigen::core::ErrorCode::SystemError);

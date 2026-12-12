@@ -172,8 +172,8 @@ void print_banner(const metrics::MetricDaemonConfig& cfg, const HttpFront& http,
 int run_session(const metrics::MetricDaemonConfig& cfg) {
     // Best-effort affinity for the drain thread; an empty spec is a no-op.
     {
-        core::ThreadApplyReport report{};
-        static_cast<void>(core::apply_thread_spec_self(cfg.bg_cpu_affinity, report));
+        nexigen::runtime::ThreadApplyReport report{};
+        static_cast<void>(nexigen::runtime::apply_thread_spec_self(cfg.bg_cpu_affinity, report));
     }
 
     // UTC offset for the history line's utc_ns (best-effort; 0 on failure).

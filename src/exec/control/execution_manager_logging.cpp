@@ -32,7 +32,7 @@ struct LoggingState {
     std::string execution_manager_name{"nexigen-exec"};
     logging::Settings settings{};
     core::LogLevel level{core::LogLevel::Info};
-    core::CpuSet background_cpus{};
+    nexigen::runtime::CpuSet background_cpus{};
     bool configured{false};
 };
 
@@ -53,9 +53,9 @@ void warn_stderr(std::string_view message) noexcept {
     return std::string(buffer) + "/.nexigen-exec";
 }
 
-[[nodiscard]] bool has_thread_request(const core::ThreadSpec& spec) noexcept {
+[[nodiscard]] bool has_thread_request(const nexigen::runtime::ThreadSpec& spec) noexcept {
     return !spec.cpus().empty() || !spec.name().empty() || spec.scheduler_configured() ||
-           spec.apply_mode() == core::ThreadApplyMode::Required;
+           spec.apply_mode() == nexigen::runtime::ThreadApplyMode::Required;
 }
 
 /// @brief Validate the shared background pool before the writer starts.
@@ -65,7 +65,8 @@ void warn_stderr(std::string_view message) noexcept {
 ///
 /// @param cpus Pool resolved from the manifest.
 /// @return The accepted pool; empty when it names an offline CPU.
-[[nodiscard]] core::CpuSet resolve_background_cpus(const core::CpuSet& cpus) noexcept {
+[[nodiscard]] nexigen::runtime::CpuSet
+resolve_background_cpus(const nexigen::runtime::CpuSet& cpus) noexcept {
     if (cpus.empty()) {
         return {};
     }
@@ -131,7 +132,7 @@ core::Status make_execution_manager_logger_config(const logging::Settings& setti
                                                   std::string_view primary_dir,
                                                   std::string_view execution_manager_name,
                                                   core::LogLevel level,
-                                                  const core::CpuSet& background_cpus,
+                                                  const nexigen::runtime::CpuSet& background_cpus,
                                                   logging::FileLoggerConfig& out) noexcept {
     logging::Settings normalized = settings;
     normalized.options.log_root_directory = std::string(primary_dir);
@@ -156,7 +157,7 @@ core::Status make_execution_manager_logger_config(const logging::Settings& setti
 
 core::Status init_execution_manager_logging(std::string_view primary_dir,
                                             const logging::Settings& settings, core::LogLevel level,
-                                            const core::CpuSet& background_cpus,
+                                            const nexigen::runtime::CpuSet& background_cpus,
                                             std::string_view execution_manager_name) noexcept {
     shutdown_execution_manager_logging();
 
@@ -267,26 +268,26 @@ void shutdown_execution_manager_logging() noexcept {
     current.base_dir.clear();
     current.execution_manager_name = "nexigen-exec";
     current.settings = logging::Settings{};
-    current.background_cpus = core::CpuSet{};
+    current.background_cpus = nexigen::runtime::CpuSet{};
 }
 
-core::Status apply_execution_manager_thread_spec(const core::ThreadSpec& spec,
-                                                 core::ThreadApplyReport& report,
+core::Status apply_execution_manager_thread_spec(const nexigen::runtime::ThreadSpec& spec,
+                                                 nexigen::runtime::ThreadApplyReport& report,
                                                  std::string_view context) noexcept {
     static_cast<void>(context);
-    report = core::ThreadApplyReport{};
+    report = nexigen::runtime::ThreadApplyReport{};
     if (!has_thread_request(spec)) {
         return {};
     }
-    core::ThreadSpec effective = spec;
+    nexigen::runtime::ThreadSpec effective = spec;
     if (!detail::cpus_within_online(effective.cpus())) {
-        if (effective.apply_mode() == core::ThreadApplyMode::Required) {
+        if (effective.apply_mode() == nexigen::runtime::ThreadApplyMode::Required) {
             return std::unexpected(core::ErrorCode::InvalidArgument);
         }
         warn_stderr("execution_manager control CPU set is invalid; affinity disabled");
-        effective.set_cpus(core::CpuSet{});
+        effective.set_cpus(nexigen::runtime::CpuSet{});
     }
-    const core::Status applied = core::apply_thread_spec_self(effective, report);
+    const core::Status applied = nexigen::runtime::apply_thread_spec_self(effective, report);
     if (!applied) {
         return applied;
     }
@@ -296,13 +297,13 @@ core::Status apply_execution_manager_thread_spec(const core::ThreadSpec& spec,
     return {};
 }
 
-core::Status apply_execution_manager_thread_spec(const core::ThreadSpec& spec,
+core::Status apply_execution_manager_thread_spec(const nexigen::runtime::ThreadSpec& spec,
                                                  std::string_view context) noexcept {
-    core::ThreadApplyReport report{};
+    nexigen::runtime::ThreadApplyReport report{};
     return apply_execution_manager_thread_spec(spec, report, context);
 }
 
-std::string describe_thread_apply_report(const core::ThreadApplyReport& report) {
+std::string describe_thread_apply_report(const nexigen::runtime::ThreadApplyReport& report) {
     const auto joined = [](std::uint32_t mask) {
         std::string out;
         const auto add = [&out](std::string_view label) {
@@ -311,13 +312,13 @@ std::string describe_thread_apply_report(const core::ThreadApplyReport& report) 
             }
             out += label;
         };
-        if ((mask & core::ThreadApplyReport::name_mask) != 0U) {
+        if ((mask & nexigen::runtime::ThreadApplyReport::name_mask) != 0U) {
             add("name");
         }
-        if ((mask & core::ThreadApplyReport::affinity_mask) != 0U) {
+        if ((mask & nexigen::runtime::ThreadApplyReport::affinity_mask) != 0U) {
             add("affinity");
         }
-        if ((mask & core::ThreadApplyReport::scheduler_mask) != 0U) {
+        if ((mask & nexigen::runtime::ThreadApplyReport::scheduler_mask) != 0U) {
             add("scheduler");
         }
         return out.empty() ? std::string("none") : out;
@@ -334,11 +335,12 @@ core::Status apply_execution_manager_affinity(std::span<const std::uint32_t> cpu
     if (cpus.empty()) {
         return {};
     }
-    const core::Result<core::CpuSet> converted = core::CpuSet::from_cpus(cpus);
+    const core::Result<nexigen::runtime::CpuSet> converted =
+        nexigen::runtime::CpuSet::from_cpus(cpus);
     if (!converted) {
         return std::unexpected(core::ErrorCode::InvalidArgument);
     }
-    core::ThreadSpec spec{};
+    nexigen::runtime::ThreadSpec spec{};
     spec.set_cpus(*converted);
     return apply_execution_manager_thread_spec(spec, context);
 }

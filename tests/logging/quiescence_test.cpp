@@ -215,7 +215,7 @@ void test_worker_stop_once() {
     producer.emit(LogLevel::Info, "queued-before-stop");
 
     nexigen::logging::detail::AsyncWorker<Producer, Sink> worker{};
-    NX_CHECK(worker.start(producer, nexigen::core::ThreadSpec{}).has_value());
+    NX_CHECK(worker.start(producer, nexigen::runtime::ThreadSpec{}).has_value());
     for (int i = 0; i < 5000 && !worker.writer_started(); ++i) {
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }

@@ -942,9 +942,9 @@ void test_manifest() {
     process.recovery_rules.push_back(
         {nexigen::contracts::RecoveryAction::RestartProcess, "ignored_group"});
     manifest.processes.push_back(process);
-    manifest.bg_thread.set_cpus(nexigen::core::CpuSet::from_core_mask(0b10ULL));
+    manifest.bg_thread.set_cpus(nexigen::runtime::CpuSet::from_core_mask(0b10ULL));
     NX_CHECK(manifest.bg_thread.set_name("phm-bg").has_value());
-    manifest.fault_storage_thread.set_cpus(nexigen::core::CpuSet::from_core_mask(1ULL));
+    manifest.fault_storage_thread.set_cpus(nexigen::runtime::CpuSet::from_core_mask(1ULL));
     NX_CHECK(manifest.fault_storage_thread.set_name("phm-faults").has_value());
 
     nlohmann::json j;
@@ -1796,20 +1796,20 @@ bool wait_thread_ready(const phm::FaultStorage& storage) {
 
 void test_thread_spec() {
     std::uint64_t available = 0U;
-    if (!nexigen::core::affinity::self_affinity(available) || available == 0U) {
+    if (!nexigen::runtime::affinity::self_affinity(available) || available == 0U) {
         return;
     }
     const std::uint64_t first = available & (~available + 1ULL);
     const std::uint64_t rest = available & ~first;
     const std::uint64_t second = rest == 0U ? first : (rest & (~rest + 1ULL));
 
-    nexigen::core::ThreadSpec bg{};
+    nexigen::runtime::ThreadSpec bg{};
     NX_CHECK(bg.set_name("phm-bg").has_value());
-    bg.set_cpus(nexigen::core::CpuSet::from_core_mask(first));
+    bg.set_cpus(nexigen::runtime::CpuSet::from_core_mask(first));
 
-    nexigen::core::ThreadSpec storage{};
+    nexigen::runtime::ThreadSpec storage{};
     NX_CHECK(storage.set_name("phm-store").has_value());
-    storage.set_cpus(nexigen::core::CpuSet::from_core_mask(second));
+    storage.set_cpus(nexigen::runtime::CpuSet::from_core_mask(second));
 
     const std::string path_a =
         "/tmp/opencode/phm_thread_spec_a_" + std::to_string(static_cast<unsigned long>(::getpid()));
@@ -1818,26 +1818,26 @@ void test_thread_spec() {
     const std::string path_c =
         "/tmp/opencode/phm_thread_spec_c_" + std::to_string(static_cast<unsigned long>(::getpid()));
     {
-        phm::FaultStorage primary(path_a, nexigen::core::effective_thread_spec(storage, bg));
+        phm::FaultStorage primary(path_a, nexigen::runtime::effective_thread_spec(storage, bg));
         NX_CHECK(wait_thread_ready(primary));
         NX_CHECK((primary.thread_report().applied() &
-                  nexigen::core::ThreadApplyReport::name_mask) != 0U);
+                  nexigen::runtime::ThreadApplyReport::name_mask) != 0U);
         NX_CHECK((primary.thread_mask() & second) != 0U);
     }
     {
         phm::FaultStorage fallback(
-            path_b, nexigen::core::effective_thread_spec(nexigen::core::ThreadSpec{}, bg));
+            path_b, nexigen::runtime::effective_thread_spec(nexigen::runtime::ThreadSpec{}, bg));
         NX_CHECK(wait_thread_ready(fallback));
         NX_CHECK((fallback.thread_report().applied() &
-                  nexigen::core::ThreadApplyReport::name_mask) != 0U);
+                  nexigen::runtime::ThreadApplyReport::name_mask) != 0U);
         NX_CHECK((fallback.thread_mask() & first) != 0U);
     }
     std::uint64_t inherited = 0U;
-    NX_CHECK(nexigen::core::affinity::self_affinity(inherited).has_value());
+    NX_CHECK(nexigen::runtime::affinity::self_affinity(inherited).has_value());
     {
         phm::FaultStorage neutral(
-            path_c, nexigen::core::effective_thread_spec(nexigen::core::ThreadSpec{},
-                                                         nexigen::core::ThreadSpec{}));
+            path_c, nexigen::runtime::effective_thread_spec(nexigen::runtime::ThreadSpec{},
+                                                            nexigen::runtime::ThreadSpec{}));
         NX_CHECK(wait_thread_ready(neutral));
         NX_CHECK(neutral.thread_report().requested() == 0U);
         NX_CHECK(neutral.thread_mask() == inherited);

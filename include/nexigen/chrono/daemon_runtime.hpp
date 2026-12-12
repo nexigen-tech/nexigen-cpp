@@ -1,6 +1,6 @@
 // nexigen::chrono — daemon RT and memory-lock bootstrap.
 //
-// `nexigen-chronod` must apply the deployment's `core::ThreadSpec` before it
+// `nexigen-chronod` must apply the deployment's `nexigen::runtime::ThreadSpec` before it
 // publishes anything: a `Required` attribute failure stops startup and no block
 // is created, while a best-effort result is reported as a service flag. The
 // same bootstrap attempts `mlockall` best effort.
@@ -20,14 +20,14 @@ namespace nexigen::chrono {
 
 /// @brief Inputs of the daemon runtime bootstrap.
 struct DaemonRuntimeConfig {
-    core::ThreadSpec thread{}; ///< Thread attributes to apply to the caller.
-    bool lock_memory{true};    ///< Whether to attempt `mlockall`.
+    nexigen::runtime::ThreadSpec thread{}; ///< Thread attributes to apply to the caller.
+    bool lock_memory{true};                ///< Whether to attempt `mlockall`.
 };
 
 /// @brief Observed result of the daemon runtime bootstrap.
 struct DaemonRuntimeReport {
-    core::ThreadApplyReport thread{}; ///< Per-attribute thread report.
-    bool memory_locked{false};        ///< Whether `mlockall` succeeded.
+    nexigen::runtime::ThreadApplyReport thread{}; ///< Per-attribute thread report.
+    bool memory_locked{false};                    ///< Whether `mlockall` succeeded.
 };
 
 /// @brief Apply the thread spec and, best effort, lock the daemon's memory.

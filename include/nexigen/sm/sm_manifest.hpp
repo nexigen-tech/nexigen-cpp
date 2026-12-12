@@ -88,7 +88,7 @@ struct RequesterPriority {
 /// Parsed once from JSON into immutable structures and then read only; the
 /// arbitration hot path performs no allocation and only linear scans these
 /// vectors. Thread specs select placement for infrastructure workers: the
-/// audit worker applies `core::effective_thread_spec(audit_thread, bg_thread)`,
+/// audit worker applies `nexigen::runtime::effective_thread_spec(audit_thread, bg_thread)`,
 /// so an empty `audit_thread` inherits `bg_thread` and two empty specs keep the
 /// inherited attributes.
 ///
@@ -101,8 +101,8 @@ struct SmManifest {
     std::vector<RequesterPriority> requester_priorities{}; ///< Requester priority table.
     std::uint64_t metrics_flush_interval_ms{1000};         ///< Metrics publish period.
     std::uint64_t startup_timeout_ms{5000};                ///< Readiness report budget.
-    core::ThreadSpec bg_thread{};                          ///< Fallback for infrastructure threads.
-    core::ThreadSpec audit_thread{};                       ///< Transition-audit writer spec.
+    nexigen::runtime::ThreadSpec bg_thread{};              ///< Fallback for infrastructure threads.
+    nexigen::runtime::ThreadSpec audit_thread{};           ///< Transition-audit writer spec.
     /// Optional declarative state machines loaded beside the group graph.
     std::vector<LightweightStateMachineConfig> state_machines{};
 

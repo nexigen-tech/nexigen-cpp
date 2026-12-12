@@ -61,7 +61,7 @@ void test_tracing_required_thread_failure() {
     {
         tracing::NullTraceSink sink{};
         tracing::TracerProviderConfig config{};
-        config.background_cpus = core::CpuSet::from_core_mask(core);
+        config.background_cpus = nexigen::runtime::CpuSet::from_core_mask(core);
         alignas(Provider) static std::byte storage[sizeof(Provider)];
         auto* provider = new (static_cast<void*>(storage)) Provider(config, sink);
         g_tracing_fault_point = nexigen::core::fault_injection::FaultPoint::Thread_set_affinity;
@@ -74,7 +74,7 @@ void test_tracing_required_thread_failure() {
         NX_CHECK(provider->worker_started());
         NX_CHECK(provider->worker_start_code() == core::ErrorCode::SystemError);
         NX_CHECK(provider->worker_thread_report().failed() ==
-                 core::ThreadApplyReport::affinity_mask);
+                 nexigen::runtime::ThreadApplyReport::affinity_mask);
         NX_CHECK(provider->flush().has_value());
         std::destroy_at(provider);
     }

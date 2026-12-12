@@ -183,7 +183,7 @@ public:
     /// @note Spec `app/runtime`, requirement "Application configures its
     ///       background threads from the pool".
     [[nodiscard]] core::Status initialize(const Settings& settings,
-                                          const core::CpuSet& background_cpus,
+                                          const nexigen::runtime::CpuSet& background_cpus,
                                           M* meter = nullptr) noexcept {
         this->clear_startup_diagnostic();
         Config cfg{};

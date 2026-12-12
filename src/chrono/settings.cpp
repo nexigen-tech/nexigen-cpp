@@ -62,13 +62,15 @@ void read_collect_interval(const char* key, const nlohmann::json& document,
 
 void read_core_mask(const char* key, const nlohmann::json& document, core::SettingsSource source,
                     std::vector<core::SettingsDiagnostic>& diagnostics, Settings& out) {
-    io::read_core_mask_into(document, key, source, diagnostics, out.options.worker_thread);
+    nexigen::runtime::settings_io::read_core_mask_into(document, key, source, diagnostics,
+                                                       out.options.worker_thread);
 }
 
 void read_worker_thread(const char* key, const nlohmann::json& document,
                         core::SettingsSource source,
                         std::vector<core::SettingsDiagnostic>& diagnostics, Settings& out) {
-    io::read_worker_spec(document, key, source, diagnostics, out.options.worker_thread);
+    nexigen::runtime::settings_io::read_worker_spec(document, key, source, diagnostics,
+                                                    out.options.worker_thread);
 }
 
 void read_kind(const char* key, const nlohmann::json& document, core::SettingsSource source,
@@ -208,7 +210,8 @@ void apply_env_interval(const char* env_name, const char* field,
 
 void apply_env_mask(const char* env_name, const char* field,
                     std::vector<core::SettingsDiagnostic>& diagnostics, Settings& out) {
-    io::read_env_core_mask(env_name, field, diagnostics, out.options.worker_thread);
+    nexigen::runtime::settings_io::read_env_core_mask(env_name, field, diagnostics,
+                                                      out.options.worker_thread);
 }
 
 constexpr io::EnvField<Settings> env_fields[] = {

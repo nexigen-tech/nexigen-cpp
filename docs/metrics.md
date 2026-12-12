@@ -466,7 +466,7 @@ metrics::MetricProviderConfig config{};
 config.collect_interval = std::chrono::nanoseconds{50'000'000};
 
 // Pin the harvester away from the real-time cores when the platform allows it.
-config.worker_thread.set_cpus(core::CpuSet::from_core_mask(core_mask));
+config.worker_thread.set_cpus(runtime::CpuSet::from_core_mask(core_mask));
 
 metrics::MetricProvider provider{config, sink};
 if (!provider.startup_status()) {

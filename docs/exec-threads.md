@@ -1,7 +1,7 @@
 # CPU binding, schedulers, and thread priorities in nexigen::exec
 
 `nexigen::exec` pins background threads to CPU cores, selects Linux scheduling
-policies, and sets real-time priorities through one value type — `core::ThreadSpec`
+policies, and sets real-time priorities through one value type — `runtime::ThreadSpec`
 — and applies it through a small set of POSIX syscalls. This article covers the
 vocabulary, the validation rules, the exact apply sequence, and how the suite
 manifest maps each piece onto the Execution Manager's own threads and onto the
@@ -155,11 +155,11 @@ source every application uses:
 
 ```cpp
 // include/nexigen/exec/suite/suite_manifest.hpp  (PhmManifest is analogous)
-core::ThreadSpec execution_manager_control_thread{}; // EM control-thread placement
-core::CpuSet background_cpu_affinity{};              // EM logger + app background pool
+runtime::ThreadSpec execution_manager_control_thread{}; // EM control-thread placement
+runtime::CpuSet background_cpu_affinity{};              // EM logger + app background pool
 ```
 
-The control thread goes through `core::WorkerThread`, which calls
+The control thread goes through `runtime::WorkerThread`, which calls
 `apply_thread_spec_self` on the worker before running its body — so it gets the
 full policy + priority + affinity treatment (with rollback in `required` mode).
 `execution_manager_logger_thread` is retained for legacy manifests but no longer

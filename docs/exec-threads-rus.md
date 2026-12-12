@@ -1,7 +1,7 @@
 # Привязка к ядрам, планировщики и приоритеты потоков в nexigen::exec
 
 `nexigen::exec` привязывает фоновые потоки к ядрам CPU, выбирает Linux-политики
-планировщика и задаёт real-time приоритеты через один тип — `core::ThreadSpec` —
+планировщика и задаёт real-time приоритеты через один тип — `runtime::ThreadSpec` —
 и применяет его через небольшой набор POSIX-сисколлов. Статья описывает словарь,
 правила валидации, точную последовательность применения и то, как манифест suite
 мапит каждую часть на собственные потоки менеджера исполнения и на
@@ -154,11 +154,11 @@ scheduler.sched_priority = spec.priority();
 
 ```cpp
 // include/nexigen/exec/suite/suite_manifest.hpp  (PhmManifest аналогичен)
-core::ThreadSpec execution_manager_control_thread{}; // размещение control-потока EM
-core::ThreadSpec execution_manager_logger_thread{};  // размещение logger-потока EM
+runtime::ThreadSpec execution_manager_control_thread{}; // размещение control-потока EM
+runtime::ThreadSpec execution_manager_logger_thread{};  // размещение logger-потока EM
 ```
 
-Они идут через `core::WorkerThread`, который вызывает `apply_thread_spec_self` на
+Они идут через `runtime::WorkerThread`, который вызывает `apply_thread_spec_self` на
 worker до запуска его тела — так что control и logger потоки EM получают полную
 обработку policy + priority + affinity (с откатом в режиме `required`).
 

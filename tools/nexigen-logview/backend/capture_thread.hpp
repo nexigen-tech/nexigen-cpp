@@ -53,12 +53,12 @@ struct CaptureStats {
 class CaptureThread {
 public:
     /// @brief Hand-off queue type shared with the model.
-    using IngressQueue = nexigen::core::SpscRingBuffer<IngressRecord, 65536>;
+    using IngressQueue = nexigen::runtime::SpscRingBuffer<IngressRecord, 65536>;
 
     /// @brief Construct an idle capture endpoint.
     /// @param service Log service name.
     /// @param spec Optional low-priority/affinity specification.
-    CaptureThread(std::string service, nexigen::core::ThreadSpec spec);
+    CaptureThread(std::string service, nexigen::runtime::ThreadSpec spec);
     /// @brief Stop and join the receiver.
     ~CaptureThread();
 
@@ -100,7 +100,7 @@ private:
     void observe_publisher(std::uint64_t publisher_id) noexcept;
 
     std::string service_;                      ///< Log service name.
-    nexigen::core::ThreadSpec spec_{};         ///< Thread placement request.
+    nexigen::runtime::ThreadSpec spec_{};      ///< Thread placement request.
     std::optional<nexigen::com::Node> node_{}; ///< Transport node.
     std::optional<
         nexigen::com::Subscriber<nexigen::logging::LogFrame, nexigen::com::TransportHeader>>

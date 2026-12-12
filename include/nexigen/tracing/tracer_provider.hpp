@@ -441,7 +441,7 @@ public:
     ///
     /// @return Report of which requested attributes were applied or failed;
     ///         best-effort failures remain visible without stopping delivery.
-    [[nodiscard]] const core::ThreadApplyReport& worker_thread_report() const noexcept {
+    [[nodiscard]] const nexigen::runtime::ThreadApplyReport& worker_thread_report() const noexcept {
         return worker_.report();
     }
 
@@ -557,7 +557,7 @@ private:
     ///
     /// @param slot Slot index previously returned by `this_thread_slot()`.
     /// @return Reference to the owner-written state cell for that slot.
-    [[nodiscard]] core::ShardPoolState& state(std::size_t slot) noexcept {
+    [[nodiscard]] nexigen::runtime::ShardPoolState& state(std::size_t slot) noexcept {
         return pool_.state(slot);
     }
 
@@ -581,7 +581,7 @@ private:
             const std::size_t index = static_cast<std::size_t>(slot);
             record.end = stamps_[index].sample();
             if (!pool_.ring(index).try_push(record)) {
-                core::ShardPoolState& state = pool_.state(index);
+                nexigen::runtime::ShardPoolState& state = pool_.state(index);
                 state.buffer_full.store(state.buffer_full.load(std::memory_order_relaxed) + 1U,
                                         std::memory_order_relaxed);
                 counters_.buffer_full_hit();
@@ -660,7 +660,7 @@ private:
     ///
     /// Slot `s`'s producer end is touched ONLY by its owner thread; the single
     /// consumer drains all slots round-robin.
-    core::ShardPool<SpanRecord, ShardCapacity, MaxThreads> pool_{};
+    nexigen::runtime::ShardPool<SpanRecord, ShardCapacity, MaxThreads> pool_{};
 
     /// @brief One stamp source PER SLOT.
     ///
@@ -793,11 +793,11 @@ private:
         }
         /// @brief Worker run hook: enters the provider's consumer loop.
         ///
-        /// @param stop Stop token supplied by `core::WorkerThread`.
+        /// @param stop Stop token supplied by `nexigen::runtime::WorkerThread`.
         void run(std::stop_token stop) noexcept { self->consume_loop(stop); }
     };
 
-    core::WorkerThread<Body> worker_{}; ///< CPU-pinned consumer (declared last).
+    nexigen::runtime::WorkerThread<Body> worker_{}; ///< CPU-pinned consumer (declared last).
 
     // Layout self-verification (design D5): the cells own whole cache lines.
     static_assert(sizeof(ControlCell) == 64);
@@ -831,7 +831,7 @@ core::Status TracerProvider<ShardCapacity, MaxThreads>::initialize() noexcept {
         }
         return {}; // idempotent: already initialized
     }
-    core::ThreadSpec worker_spec{};
+    nexigen::runtime::ThreadSpec worker_spec{};
     worker_spec.set_cpus(config_.background_cpus);
     core::Status status{};
     for (auto& stamp : stamps_) {
@@ -1024,9 +1024,11 @@ void TracerProvider<ShardCapacity, MaxThreads>::shutdown_drain(Record& out) noex
 template <std::size_t ShardCapacity, std::size_t MaxThreads>
 void TracerProvider<ShardCapacity, MaxThreads>::consume_loop(std::stop_token stop) noexcept {
     // Idle policy shared with the logging consumer (runtime/worker_tuning.hpp).
-    const core::WorkerTuning tuning{.poll_interval_us = config_.worker_poll_interval_us};
-    const std::uint64_t poll_max_us = core::WorkerTuning::clamp_poll_us(tuning.poll_interval_us);
-    core::WorkerTuning::apply_timer_slack(poll_max_us);
+    const nexigen::runtime::WorkerTuning tuning{.poll_interval_us =
+                                                    config_.worker_poll_interval_us};
+    const std::uint64_t poll_max_us =
+        nexigen::runtime::WorkerTuning::clamp_poll_us(tuning.poll_interval_us);
+    nexigen::runtime::WorkerTuning::apply_timer_slack(poll_max_us);
 
     Record record{};
     std::uint64_t idle = 0;
@@ -1041,7 +1043,7 @@ void TracerProvider<ShardCapacity, MaxThreads>::consume_loop(std::stop_token sto
             continue;
         }
         std::this_thread::sleep_for(std::chrono::microseconds(
-            core::WorkerTuning::backoff_us(idle - tuning.spin_budget, poll_max_us)));
+            nexigen::runtime::WorkerTuning::backoff_us(idle - tuning.spin_budget, poll_max_us)));
     }
 
     shutdown_drain(record);

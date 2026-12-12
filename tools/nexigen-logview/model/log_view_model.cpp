@@ -445,7 +445,7 @@ void LogViewModel::ingest_gap(RecordKind kind, std::uint64_t count,
     }
 }
 
-std::size_t LogViewModel::drain(nexigen::core::SpscRingBuffer<IngressRecord, 65536>& queue,
+std::size_t LogViewModel::drain(nexigen::runtime::SpscRingBuffer<IngressRecord, 65536>& queue,
                                 std::uint64_t overflow_total) noexcept {
     if (overflow_total > last_overflow_seen_) {
         const std::uint64_t dropped = overflow_total - last_overflow_seen_;

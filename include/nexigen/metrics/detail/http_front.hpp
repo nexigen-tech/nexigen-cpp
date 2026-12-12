@@ -22,7 +22,7 @@ namespace nexigen::metrics::detail {
 /// @brief HTTP scrape front end: the server, its stop flag and its serving worker.
 ///
 /// Owns the listener through `MetricHttpServer` and runs `serve` on a
-/// `core::WorkerThread`, so the effective `ThreadSpec` (name, affinity,
+/// `nexigen::runtime::WorkerThread`, so the effective `ThreadSpec` (name, affinity,
 /// scheduling) is applied before any request is accepted.
 ///
 /// @note Spec `metrics/metrics-daemon`, requirement "MetricsDaemon HTTP thread
@@ -60,7 +60,7 @@ struct HttpFront {
     };
 
     /// Serving thread; started by `start_http` with the effective spec.
-    core::WorkerThread<Body> worker{};
+    nexigen::runtime::WorkerThread<Body> worker{};
 };
 
 /// @brief Bind the listener and start the serving worker with the effective spec.
@@ -86,7 +86,8 @@ struct HttpFront {
     if (!front.server.start(cfg.bind_address, cfg.port, cfg.endpoint)) {
         return false;
     }
-    const core::ThreadSpec spec = core::effective_thread_spec(cfg.http_thread, cfg.bg_cpu_affinity);
+    const nexigen::runtime::ThreadSpec spec =
+        nexigen::runtime::effective_thread_spec(cfg.http_thread, cfg.bg_cpu_affinity);
     const core::Status started =
         front.worker.start(spec, HttpFront::Body{&front.server, &front.stop, &exposition});
     if (!started) {

@@ -19,7 +19,7 @@ void test_metric_daemon_config_roundtrip() {
     config.batch_flush_interval_ms = 250;
     config.max_metrics = 128;
     NX_CHECK(config.http_thread.set_name("metrics-http").has_value());
-    config.http_thread.set_cpus(nexigen::core::CpuSet::from_core_mask(1ULL));
+    config.http_thread.set_cpus(nexigen::runtime::CpuSet::from_core_mask(1ULL));
 
     const nlohmann::json j = config;
     NX_CHECK(j.is_object());

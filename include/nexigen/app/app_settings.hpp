@@ -38,7 +38,7 @@ struct Settings {
     tracing::Settings tracing{}; ///< Merged tracing settings.
     chrono::Settings chrono{};   ///< Merged chrono settings.
     /// CPUs shared by every background thread; empty preserves inheritance.
-    core::CpuSet background_cpus{};
+    nexigen::runtime::CpuSet background_cpus{};
     /// Canonical telemetry identifier (supplied from the CLI; unset = the
     /// policy keeps its own fallback).
     core::AppId app_id{};

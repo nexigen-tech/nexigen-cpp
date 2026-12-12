@@ -275,7 +275,7 @@ bool read_optional_unsigned(const nlohmann::json& object, const char* key, T& ou
 /// forwards the JSON value to `fn`, which returns whether the value is valid.
 /// This is the canonical form for an optional nested object validated by an
 /// existing parser (for example a ThreadSpec parsed by
-/// `core::parse_thread_spec_json`).
+/// `nexigen::runtime::parse_thread_spec_json`).
 ///
 /// @tparam Fn Callable invocable as `fn(const nlohmann::json&) -> bool`.
 /// @param object JSON object to probe.

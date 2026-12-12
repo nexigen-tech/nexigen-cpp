@@ -78,9 +78,9 @@ void from_json(const nlohmann::json& j, MetricProviderConfig& out) noexcept {
     out.collect_interval = std::chrono::nanoseconds{interval};
     // Background placement is app-level; legacy `core_mask`/`worker_thread`
     // keys are ignored.
-    core::CpuSet cpus = out.background_cpus;
+    nexigen::runtime::CpuSet cpus = out.background_cpus;
     if (const auto it = j.find("background_cpus"); it != j.end()) {
-        static_cast<void>(core::parse_cpu_set_json(*it, cpus));
+        static_cast<void>(nexigen::runtime::parse_cpu_set_json(*it, cpus));
     }
     out.background_cpus = cpus;
     core::detail::read_unsigned(j, "max_meters", out.max_meters);

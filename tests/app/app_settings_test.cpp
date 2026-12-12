@@ -545,14 +545,14 @@ void test_app_settings_full_coverage() {
     NX_CHECK(failed_status.error() == core::ErrorCode::SystemError);
 
     // A valid document without `background_cpus` resets the pool to the default.
-    application.background_cpus = core::CpuSet{};
+    application.background_cpus = nexigen::runtime::CpuSet{};
     NX_CHECK(application.background_cpus.add(5).has_value());
     write_text(application_path, R"({"unrelated":true})");
     NX_CHECK(app::load_application_settings(core::SettingsPath{application_path}, application)
                  .has_value());
     NX_CHECK(application.background_cpus.empty());
 
-    application.background_cpus = core::CpuSet{};
+    application.background_cpus = nexigen::runtime::CpuSet{};
     NX_CHECK(app::load_application_settings(
                  core::SettingsPath{"/tmp/opencode/nexigen-absent-application.json"}, application)
                  .has_value());

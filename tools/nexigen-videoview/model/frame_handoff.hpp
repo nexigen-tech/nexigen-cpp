@@ -79,8 +79,8 @@ public:
     [[nodiscard]] std::string to_string() const;
 
 private:
-    std::array<DecodedFrame, kSlots> slots_{};                     ///< Pre-allocated frame pool.
-    nexigen::core::SpscRingBuffer<std::uint32_t, kSlots> ready_{}; ///< Ready slot indices.
+    std::array<DecodedFrame, kSlots> slots_{};                        ///< Pre-allocated frame pool.
+    nexigen::runtime::SpscRingBuffer<std::uint32_t, kSlots> ready_{}; ///< Ready slot indices.
     std::atomic<std::uint64_t> published_{0U};
     std::atomic<std::uint64_t> acquired_{0U};
     std::atomic<std::uint64_t> overflow_{0U};

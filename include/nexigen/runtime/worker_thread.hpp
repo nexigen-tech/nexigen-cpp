@@ -34,7 +34,7 @@
 #include <nexigen/core/error_code.hpp>
 #include <nexigen/runtime/thread_management.hpp>
 
-namespace nexigen::core {
+namespace nexigen::runtime {
 
 /// @brief Required body contract: one `noexcept` run loop taking a stop token.
 ///
@@ -58,7 +58,7 @@ concept WorkerBody = requires(Body& body, std::stop_token stop) {
 ///       stop-aware".
 template <class Body>
 concept WorkerBodyWithStart = WorkerBody<Body> && requires(Body& body) {
-    { body.on_start() } noexcept -> std::same_as<Status>;
+    { body.on_start() } noexcept -> std::same_as<core::Status>;
 };
 
 /// @brief One owner for a background native thread and its inline body.
@@ -125,12 +125,12 @@ public:
     ///       configurable stack size".
     /// @warning A successful start is single-use: the worker is not restartable
     ///          until `join()` or `stop()`.
-    [[nodiscard]] Status start(const ThreadSpec& spec, Body body,
-                               std::size_t stack_size = 0) noexcept {
+    [[nodiscard]] core::Status start(const ThreadSpec& spec, Body body,
+                                     std::size_t stack_size = 0) noexcept {
         if (joinable_) {
-            return std::unexpected(ErrorCode::Conflict);
+            return std::unexpected(core::ErrorCode::Conflict);
         }
-        const Status valid = spec.validate();
+        const core::Status valid = spec.validate();
         if (!valid) {
             return valid;
         }
@@ -145,28 +145,28 @@ public:
         pthread_attr_t attributes;
         if (::pthread_attr_init(&attributes) != 0) {
             body_.reset();
-            return std::unexpected(ErrorCode::SystemError);
+            return std::unexpected(core::ErrorCode::SystemError);
         }
         const std::size_t requested = stack_size == 0 ? default_stack_size : stack_size;
         const int sized = ::pthread_attr_setstacksize(&attributes, requested);
         if (sized != 0) {
             static_cast<void>(::pthread_attr_destroy(&attributes));
             body_.reset();
-            return std::unexpected(ErrorCode::SystemError);
+            return std::unexpected(core::ErrorCode::SystemError);
         }
         const int created =
             ::pthread_create(&thread_, &attributes, &WorkerThread::thread_entry, this);
         static_cast<void>(::pthread_attr_destroy(&attributes));
         if (created != 0) {
             body_.reset();
-            return std::unexpected(ErrorCode::SystemError);
+            return std::unexpected(core::ErrorCode::SystemError);
         }
         joinable_ = true;
 
         if (spec_.apply_mode() == ThreadApplyMode::Required) {
             start_.ready.wait(false, std::memory_order_acquire);
-            const ErrorCode error = start_.report.first_error();
-            if (error != ErrorCode::Ok) {
+            const core::ErrorCode error = start_.report.first_error();
+            if (error != core::ErrorCode::Ok) {
                 stop();
                 // The start snapshot (start_code/report) stays readable, but a
                 // failed worker is not "ready": preserve the providers'
@@ -219,8 +219,8 @@ public:
     ///
     /// @return The start error code published by the worker; also carries an
     ///         `on_start` failure without suppressing `run`.
-    [[nodiscard]] ErrorCode start_code() const noexcept {
-        return static_cast<ErrorCode>(start_.code.load(std::memory_order_relaxed));
+    [[nodiscard]] core::ErrorCode start_code() const noexcept {
+        return static_cast<core::ErrorCode>(start_.code.load(std::memory_order_relaxed));
     }
     /// @brief Attribute-application report published at startup.
     ///
@@ -299,14 +299,14 @@ private:
             return;
         }
         Body& body = *body_;
-        const Status attributes = apply_thread_spec_self(spec_, start_.report);
+        const core::Status attributes = apply_thread_spec_self(spec_, start_.report);
         std::uint8_t first_error = static_cast<std::uint8_t>(start_.report.first_error());
         if (!attributes && spec_.apply_mode() == ThreadApplyMode::Required) {
             publish(first_error, 0U);
             return; // required attribute failure: no on_start and no run
         }
         if constexpr (WorkerBodyWithStart<Body>) {
-            const Status started = body.on_start();
+            const core::Status started = body.on_start();
             if (!started && first_error == 0U) {
                 first_error = static_cast<std::uint8_t>(started.error());
             }
@@ -353,7 +353,7 @@ private:
 /// @note Defined in `src/runtime/worker_thread.cpp` (change split-core-runtime,
 ///       design D3): the probe is not a template, so consumers do not parse its
 ///       body.
-[[nodiscard]] Status probe_thread_spec(const ThreadSpec& spec) noexcept;
+[[nodiscard]] core::Status probe_thread_spec(const ThreadSpec& spec) noexcept;
 
 /// @brief Free mirror of the member `to_string` (mandate 9).
 ///
@@ -367,4 +367,4 @@ template <WorkerBody Body>
     return worker.to_string();
 }
 
-} // namespace nexigen::core
+} // namespace nexigen::runtime

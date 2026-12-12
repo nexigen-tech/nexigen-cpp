@@ -22,7 +22,7 @@ void test_logger_required_thread_failure() {
     FileLoggerConfig cfg{};
     cfg.base_dir = base;
     cfg.rotation.kind = RotationSchedule::None;
-    cfg.background_cpus = core::CpuSet::from_core_mask(1ULL);
+    cfg.background_cpus = nexigen::runtime::CpuSet::from_core_mask(1ULL);
     nexigen::core::fault_injection::set_fault_hook(fail_affinity);
     NX_CHECK(file_logger.initialize(cfg).has_value());
     // The worker applies its thread attributes asynchronously; keep the hook
@@ -34,13 +34,14 @@ void test_logger_required_thread_failure() {
     nexigen::core::fault_injection::set_fault_hook(nullptr);
     NX_CHECK(file_logger.writer_started());
     NX_CHECK(file_logger.writer_start_code() == ErrorCode::SystemError);
-    NX_CHECK(file_logger.writer_thread_report().failed() == core::ThreadApplyReport::affinity_mask);
+    NX_CHECK(file_logger.writer_thread_report().failed() ==
+             nexigen::runtime::ThreadApplyReport::affinity_mask);
     file_logger.info("after best-effort affinity failure");
     NX_CHECK(file_logger.flush().has_value());
 
     static ConsoleLogger<32, 128> console_logger{};
     ConsoleLoggerConfig console_cfg{};
-    console_cfg.background_cpus = core::CpuSet::from_core_mask(1ULL);
+    console_cfg.background_cpus = nexigen::runtime::CpuSet::from_core_mask(1ULL);
     nexigen::core::fault_injection::set_fault_hook(fail_affinity);
     NX_CHECK(console_logger.initialize(console_cfg).has_value());
     for (int i = 0; i < 5000 && !console_logger.writer_started(); ++i) {
@@ -137,7 +138,7 @@ void test_logging_worker_thread_settings() {
     affinity_env.clear();
 
     // An explicit application pool reaches the config through the app layer.
-    file_cfg.background_cpus = core::CpuSet::from_core_mask(0b11ULL);
+    file_cfg.background_cpus = nexigen::runtime::CpuSet::from_core_mask(0b11ULL);
     NX_CHECK(file_cfg.background_cpus.count() == 2U);
 
     static_cast<void>(std::remove(path.c_str()));

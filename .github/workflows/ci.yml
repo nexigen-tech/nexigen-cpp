@@ -218,6 +218,9 @@ jobs:
       - name: Check library headers do not print
         run: python3 cmake/check_header_prints.py --root .
 
+      - name: Check module namespaces
+        run: python3 cmake/check_module_namespace.py --root .
+
       - name: Configure
         run: |
           cmake -S . -B build/coverage -G Ninja \

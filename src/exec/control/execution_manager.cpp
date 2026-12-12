@@ -103,7 +103,7 @@ constexpr std::uint64_t poll_interval_ms = 20;
     return {};
 }
 
-[[nodiscard]] core::Status validate_cpu_set(const core::CpuSet& cpus) noexcept {
+[[nodiscard]] core::Status validate_cpu_set(const nexigen::runtime::CpuSet& cpus) noexcept {
     return cpus_within_online(cpus) ? core::Status{}
                                     : std::unexpected(core::ErrorCode::InvalidArgument);
 }
@@ -516,7 +516,8 @@ void redirect_child_stdio(const SupervisorContext& context, int setup_fd) {
 void apply_child_environment(const SupervisorContext& context, int setup_fd) {
     if (!context.options->cpus.empty()) {
         cpu_set_t mask;
-        core::thread_management_detail::fill_native_cpu_set(context.options->cpus, mask);
+        nexigen::runtime::thread_management_detail::fill_native_cpu_set(context.options->cpus,
+                                                                        mask);
         if (::sched_setaffinity(0, sizeof(mask), &mask) != 0) {
             child_fail_setup(setup_fd, 2);
         }

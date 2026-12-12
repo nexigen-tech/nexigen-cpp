@@ -304,6 +304,13 @@ inline. `affinity`, `thread_management`, нешаблонные части `work
 
 **Зависимости.** `core` (PUBLIC) и `Threads::Threads` (PRIVATE).
 
+**Namespace.** Все типы объявлены в `nexigen::runtime`; подпространства —
+`nexigen::runtime::affinity`, `nexigen::runtime::thread_management_detail`,
+`nexigen::runtime::settings_io`. Таблицы `EnumTraits<SchedulingPolicy>` и
+`EnumTraits<ThreadApplyMode>` остаются в `nexigen::core`, потому что
+специализируют шаблон `core::EnumTraits` (ADR 0026). Соответствие namespace и
+модуля проверяет `cmake/check_module_namespace.py`.
+
 **Capabilities (5 + boundary):** `affinity`, `spsc-ring-buffer`,
 `thread-management`, `worker-thread`, `worker-tuning`; граница модуля
 описана в `core/runtime-boundary`.
@@ -387,7 +394,7 @@ TSC, эталонные часы процесса, периодические с
   `slew_active`, `rt_sched_applied`, `mlock_applied`,
   `declared_domains_complete`), а не наличие процессов.
 
-  Исполнение: `core::ThreadSpec` (`SCHED_FIFO`, опциональная affinity),
+  Исполнение: `runtime::ThreadSpec` (`SCHED_FIFO`, опциональная affinity),
   best-effort `mlockall(MCL_CURRENT|MCL_FUTURE)` и абсолютные дедлайны
   `clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME)`; обязательный отказ
   атрибута останавливает старт, а `rt_sched_applied`/`mlock_applied` берутся из
@@ -918,7 +925,7 @@ time base, а startup-offset — только как fallback, отчитыва�
 (`AppSpec::background_cpu_affinity`). Execution Manager разрешает пул на
 приложение, проверяет `pool ⊆ cpus` (или `ResourceGroupConfig::cpus`) и пишет
 результат в `settings/application.json` как `background_cpus`. Приложение
-применяет набор к фоновым потокам через `core::WorkerThread`; собственные
+применяет набор к фоновым потокам через `runtime::WorkerThread`; собственные
 `worker_thread`-поля логгера, метрик и трассировки удалены, размещение больше
 не задаётся тремя файлами настроек.
 

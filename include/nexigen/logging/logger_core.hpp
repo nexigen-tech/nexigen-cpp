@@ -156,7 +156,7 @@ protected:
     ///         error or the worker start error.
     template <class... SinkArgs>
         requires std::constructible_from<Sink, SinkArgs...>
-    [[nodiscard]] core::Status start_worker(const core::ThreadSpec& thread,
+    [[nodiscard]] core::Status start_worker(const nexigen::runtime::ThreadSpec& thread,
                                             SinkArgs&&... sink_args) noexcept {
         return worker_.start(producer_, thread, std::forward<SinkArgs>(sink_args)...);
     }
@@ -170,7 +170,7 @@ protected:
     /// @return OK once the thread exists; otherwise the spec/start error.
     template <class... SinkArgs>
         requires std::constructible_from<Sink, SinkArgs...>
-    [[nodiscard]] core::Status start_worker_with_stack(const core::ThreadSpec& thread,
+    [[nodiscard]] core::Status start_worker_with_stack(const nexigen::runtime::ThreadSpec& thread,
                                                        std::size_t stack_size,
                                                        SinkArgs&&... sink_args) noexcept {
         return worker_.start_with_stack(producer_, thread, stack_size,
@@ -442,7 +442,7 @@ public:
     ///
     /// @return Reference to the per-attribute apply report owned by the worker;
     ///         valid for the logger's lifetime.
-    [[nodiscard]] const core::ThreadApplyReport& writer_thread_report() const noexcept {
+    [[nodiscard]] const nexigen::runtime::ThreadApplyReport& writer_thread_report() const noexcept {
         return worker_.writer_thread_report();
     }
 

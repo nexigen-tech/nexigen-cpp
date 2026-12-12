@@ -17,7 +17,7 @@
 // logger never dirty this line while the producer hammers level().
 //
 // The class is non-copyable/non-movable (std::atomic member), like
-// nexigen::core::SpscRingBuffer: instances are embedded in long-lived objects.
+// nexigen::runtime::SpscRingBuffer: instances are embedded in long-lived objects.
 #pragma once
 
 #include <atomic>

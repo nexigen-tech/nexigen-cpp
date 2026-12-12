@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines the single, exception-free thread-affinity contract shared by the observability modules: pinning the **calling thread** by a uint64 core mask, querying the calling thread's mask back, and the first-failure error mapping — exactly one implementation lives in `nexigen::core::affinity`, and the per-module `detail/affinity` declarations forward to it without private copies.
+Defines the single, exception-free thread-affinity contract shared by the observability modules: pinning the **calling thread** by a uint64 core mask, querying the calling thread's mask back, and the first-failure error mapping — exactly one implementation lives in `nexigen::runtime::affinity`, and the per-module `detail/affinity` declarations forward to it without private copies.
 
 ## Requirements
 
@@ -41,7 +41,7 @@ The system SHALL provide one query function that reads the calling thread's curr
 
 ### Requirement: Single implementation behind module shims
 
-`nexigen::core::affinity` SHALL remain the compatibility implementation of the uint64-mask contract and SHALL delegate CPU-set conversion/application to the shared `core/thread-management` machinery. The chrono, logging, metrics, and tracing `detail/affinity` declarations SHALL remain forward-only shims, and no module unit SHALL keep a private `cpu_set_t`-converting copy. ExecutionManager CPU lists and thread specs SHALL use the same public CPU vocabulary rather than a third representation.
+`nexigen::runtime::affinity` SHALL remain the compatibility implementation of the uint64-mask contract and SHALL delegate CPU-set conversion/application to the shared `core/thread-management` machinery. The chrono, logging, metrics, and tracing `detail/affinity` declarations SHALL remain forward-only shims, and no module unit SHALL keep a private `cpu_set_t`-converting copy. ExecutionManager CPU lists and thread specs SHALL use the same public CPU vocabulary rather than a third representation.
 
 #### Scenario: Audit finds one implementation and four forwarders
 

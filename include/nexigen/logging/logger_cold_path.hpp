@@ -54,8 +54,9 @@ inline void apply_common_settings(const Settings& settings, core::LogLevel& leve
 /// @param cpus Application background core pool; empty preserves inheritance.
 /// @return A `ThreadSpec` with only the CPU set requested.
 /// @note Cold path only.
-[[nodiscard]] inline core::ThreadSpec background_thread_spec(const core::CpuSet& cpus) noexcept {
-    core::ThreadSpec spec{};
+[[nodiscard]] inline nexigen::runtime::ThreadSpec
+background_thread_spec(const nexigen::runtime::CpuSet& cpus) noexcept {
+    nexigen::runtime::ThreadSpec spec{};
     spec.set_cpus(cpus);
     return spec;
 }

@@ -59,7 +59,7 @@ void exercise_common(Logger& logger, std::size_t expected_capacity,
     // Writer diagnostics: affinity surface exists and is queryable.
     const std::uint64_t mask = logger.writer_mask();
     static_cast<void>(mask); // inherited affinity was not requested
-    const ThreadApplyReport& report = logger.writer_thread_report();
+    const nexigen::runtime::ThreadApplyReport& report = logger.writer_thread_report();
     static_cast<void>(report);
 
     // Level control travels through the shared relaxed cell.

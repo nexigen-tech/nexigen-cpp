@@ -9,7 +9,7 @@
 #include <sys/prctl.h>
 #endif
 
-namespace nexigen::core {
+namespace nexigen::runtime {
 
 void WorkerTuning::apply_timer_slack(std::uint64_t poll_max_us) noexcept {
 #if defined(__linux__) && defined(PR_SET_TIMERSLACK)
@@ -23,4 +23,4 @@ void WorkerTuning::apply_timer_slack(std::uint64_t poll_max_us) noexcept {
 #endif
 }
 
-} // namespace nexigen::core
+} // namespace nexigen::runtime

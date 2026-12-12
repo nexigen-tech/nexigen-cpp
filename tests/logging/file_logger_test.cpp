@@ -546,12 +546,12 @@ void test_file_logger_high_cpu() {
     NX_CHECK(logger.initialize(runtime_cfg).has_value());
     wait_writer(logger);
     NX_CHECK(logger.writer_start_code() == ErrorCode::Ok);
-    NX_CHECK((logger.writer_thread_report().requested() & core::ThreadApplyReport::affinity_mask) !=
-             0U);
     NX_CHECK((logger.writer_thread_report().requested() &
-              core::ThreadApplyReport::scheduler_mask) == 0U);
-    NX_CHECK((logger.writer_thread_report().applied() & core::ThreadApplyReport::affinity_mask) !=
-             0U);
+              nexigen::runtime::ThreadApplyReport::affinity_mask) != 0U);
+    NX_CHECK((logger.writer_thread_report().requested() &
+              nexigen::runtime::ThreadApplyReport::scheduler_mask) == 0U);
+    NX_CHECK((logger.writer_thread_report().applied() &
+              nexigen::runtime::ThreadApplyReport::affinity_mask) != 0U);
     NX_CHECK(logger.writer_thread_report().failed() == 0U);
     NX_CHECK(logger.flush().has_value());
 }
@@ -564,7 +564,7 @@ void test_file_logger_rotation() {
     static FileLogger<256, 128> flr{};
     {
         std::uint64_t proc_mask = 0;
-        static_cast<void>(nexigen::core::affinity::self_affinity(proc_mask));
+        static_cast<void>(nexigen::runtime::affinity::self_affinity(proc_mask));
         int allowed = 0;
         for (std::uint64_t m = proc_mask; m != 0ULL; m &= m - 1ULL) {
             ++allowed;
@@ -579,7 +579,7 @@ void test_file_logger_rotation() {
         cfg.file_name = "app.jsonl";
         cfg.rotation.kind = RotationSchedule::Custom;
         cfg.rotation.custom_ns = 150'000'000ULL; // 150 ms windows
-        cfg.background_cpus = core::CpuSet::from_core_mask(target);
+        cfg.background_cpus = nexigen::runtime::CpuSet::from_core_mask(target);
         NX_CHECK(flr.initialize(cfg).has_value());
         wait_writer(flr);
         NX_CHECK(flr.writer_start_code() == ErrorCode::Ok);
@@ -587,9 +587,9 @@ void test_file_logger_rotation() {
             // spec: pinned writer reports the configured mask
             NX_CHECK(flr.writer_mask() == target);
             NX_CHECK((flr.writer_thread_report().applied() &
-                      core::ThreadApplyReport::affinity_mask) != 0U);
+                      nexigen::runtime::ThreadApplyReport::affinity_mask) != 0U);
             NX_CHECK((flr.writer_thread_report().requested() &
-                      core::ThreadApplyReport::scheduler_mask) == 0U);
+                      nexigen::runtime::ThreadApplyReport::scheduler_mask) == 0U);
             NX_CHECK(flr.writer_thread_report().failed() == 0U);
         } else {
             std::printf("rotation test: single permitted core, mask assertion skipped\n");

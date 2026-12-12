@@ -217,7 +217,7 @@ struct WorkerPathStats {
 WorkerPathStats measure_worker_path(com::Publisher<LogFrame256>& publisher,
                                     com::EventNotifier& notifier, LogFrame256& frame, bool pinned,
                                     std::size_t consumer_core, double ns_per_tick, double ovh_ns) {
-    core::SpscRingBuffer<LogFrame256, 16384> ring{};
+    nexigen::runtime::SpscRingBuffer<LogFrame256, 16384> ring{};
     std::atomic<bool> stop{false};
     std::uint64_t producer_raw[kN];
     std::uint64_t worker_raw[kN];

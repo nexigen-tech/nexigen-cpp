@@ -70,8 +70,8 @@ struct CliLogTarget {
     std::string primary_dir{};
     logging::Settings settings{};
     core::LogLevel level{core::LogLevel::Info};
-    core::ThreadSpec control_thread{};
-    core::CpuSet background_cpus{};
+    nexigen::runtime::ThreadSpec control_thread{};
+    nexigen::runtime::CpuSet background_cpus{};
 };
 
 [[nodiscard]] std::string working_directory() {
@@ -138,14 +138,14 @@ struct CliLogTarget {
 }
 
 [[nodiscard]] core::Status apply_control_affinity(const CliLogTarget& target) {
-    core::ThreadApplyReport report{};
+    nexigen::runtime::ThreadApplyReport report{};
     const core::Status applied =
         exec::apply_execution_manager_thread_spec(target.control_thread, report, "cli-control");
     if (!applied) {
         exec::warn_execution_manager(
             std::format("event=thread_spec_warning thread=control detail={}",
                         exec::describe_thread_apply_report(report)));
-        if (target.control_thread.apply_mode() == core::ThreadApplyMode::Required) {
+        if (target.control_thread.apply_mode() == nexigen::runtime::ThreadApplyMode::Required) {
             return applied;
         }
     }

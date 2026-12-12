@@ -21,7 +21,7 @@ namespace nexigen::logging {
 /// path never re-reads it.
 ///
 /// @note Spec `logging/multi-producer`, requirement "Shard reuse preserves
-///       every record". `core::ShardPool` owns the live state machine as its
+///       every record". `nexigen::runtime::ShardPool` owns the live state machine as its
 ///       nested `SlotState` (core cannot depend on logging); this enum is the
 ///       public diagnostic mirror with the same values.
 enum class ShardState : std::uint8_t {
@@ -43,7 +43,7 @@ namespace nexigen::core {
 /// Internal vocabulary plumbing for `core::enum_name`/`core::enum_value`; the
 /// names are the spellings used by `to_string`, `from_string` and JSON.
 /// @note Spec `logging/multi-producer`, requirement "Shard reuse preserves
-///       every record". `core::ShardPool` owns the live state machine as its
+///       every record". `nexigen::runtime::ShardPool` owns the live state machine as its
 ///       nested `SlotState` (core cannot depend on logging); this enum is the
 ///       public diagnostic mirror with the same values.
 template <> struct EnumTraits<nexigen::logging::ShardState> {

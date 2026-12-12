@@ -74,14 +74,19 @@ have to exempt it. With no release, the cost is zero for external consumers.
 Declarations first (`include/nexigen/runtime/`, `src/runtime/`), then call sites in dependency
 order: `chrono`, `logging`, `metrics`, `tracing`, `phm`, `sm`, `synchro`, `app`, `exec`, `hw`,
 `hub`, `canopen`, `recorder`, `com`, `contracts`, `diagnostics`, then `tools`, `tests`,
-`examples`, `benchmarks`. Each commit is a compiling state; the gates run on every commit.
+`examples`, `benchmarks`. The edits follow that order for review, but the rename is **atomic**
+because D4 forbids a compatibility alias: a declarations-only commit cannot compile while any
+call site still spells the old namespace. The compiling state, and therefore the rollback
+unit, is the whole rename; the gates run on that state.
 
 ### D6. The namespace gate
 
-`cmake/check_module_namespace.py` scans `include/nexigen/<module>/**/*.hpp`, extracts the
-`namespace` declarations that open a file's body, and fails when a namespace is not
-`nexigen::<module>` or a sub-namespace of it. Exceptions (for example a header that
-legitimately declares a helper in a sibling vocabulary namespace) are listed with a reason.
+`cmake/check_module_namespace.py` scans `include/nexigen/<module>/**/*.hpp`, extracts
+every top-level `namespace` block, and fails when one is not `nexigen::<module>` or a
+sub-namespace of it. A `std` block is allowed for the formatter specialisations, and a
+`nexigen::core` block only when it holds nothing but `EnumTraits` specialisations.
+Exceptions (for example a header that legitimately forward-declares a sibling module's
+type) are listed with a reason.
 
 *Alternative:* put the rule in `check_naming.py`. Rejected: naming is about identifiers;
 namespace ownership is a layering concern and belongs beside the other module checks.
@@ -115,8 +120,8 @@ slipped.
 3. Migrate call sites module by module; each commit green.
 4. Verify: full suite, gates, packaging, cost comparison.
 5. Write ADR 0026, update docs and changelog.
-6. Rollback: each commit is independent; reverting a module's commit returns its uses to the
-   old spelling while the declarations commit remains the last one to revert.
+6. Rollback: one revert of the atomic rename. D4 rules out an alias, so there is no
+   intermediate compiling state in which a module's call sites are reverted separately.
 
 ## Open Questions
 

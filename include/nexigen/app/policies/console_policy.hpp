@@ -45,10 +45,10 @@ struct ConsolePolicy {
     ///
     /// @note Spec `app/policies`, requirement "Logger policies check compile-time
     ///       capacities".
-    static core::Status emplace_logger(std::optional<Logger>& out,
-                                       const logging::Settings& settings,
-                                       const TelemetryIdentity& /*identity*/,
-                                       const core::CpuSet& background_cpus = {}) noexcept {
+    static core::Status
+    emplace_logger(std::optional<Logger>& out, const logging::Settings& settings,
+                   const TelemetryIdentity& /*identity*/,
+                   const nexigen::runtime::CpuSet& background_cpus = {}) noexcept {
         out.emplace();
         return out->initialize(settings, background_cpus);
     }

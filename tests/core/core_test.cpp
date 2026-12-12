@@ -154,12 +154,13 @@ static_assert(nexigen::core::mandate::MandateToString<nexigen::mandate_demo::Dem
 static_assert(nexigen::core::mandate::MandateToString<nexigen::mandate_demo::DemoTag>);
 
 // --- Compile-time claims (design.md D3/D4): queue layout + capacity predicate.
-static_assert(alignof(nexigen::core::SpscRingBuffer<std::uint64_t, 8>) == 64);
-static_assert(!nexigen::core::SpscRingBuffer<std::uint64_t, 8>::is_power_of_two(1000));
-static_assert(nexigen::core::SpscRingBuffer<std::uint64_t, 1024>::is_power_of_two(1024));
-static_assert(nexigen::core::SpscRingBuffer<std::uint64_t, 8>::capacity() == 8);
+static_assert(alignof(nexigen::runtime::SpscRingBuffer<std::uint64_t, 8>) == 64);
+static_assert(!nexigen::runtime::SpscRingBuffer<std::uint64_t, 8>::is_power_of_two(1000));
+static_assert(nexigen::runtime::SpscRingBuffer<std::uint64_t, 1024>::is_power_of_two(1024));
+static_assert(nexigen::runtime::SpscRingBuffer<std::uint64_t, 8>::capacity() == 8);
 
-using namespace nexigen::core; // test TU: exercise the API unqualified
+using namespace nexigen::core;    // test TU: exercise the API unqualified
+using namespace nexigen::runtime; // runtime primitives moved out of core (ADR 0026)
 
 namespace {
 
@@ -987,7 +988,7 @@ void test_ring_to_string() {
 // counted slot_exhausted drop WITHOUT advancing the registration counter per
 // record (analysis #10: the old size-4 map burned one global slot per emit).
 void test_shard_pool_tls_cache() {
-    using Pool = nexigen::core::ShardPool<std::uint64_t, 8, 16>;
+    using Pool = nexigen::runtime::ShardPool<std::uint64_t, 8, 16>;
     std::vector<std::unique_ptr<Pool>> pools;
     pools.reserve(9);
     std::vector<std::int32_t> first_slots{};
@@ -1049,7 +1050,7 @@ void test_shard_pool_tls_cache() {
 // tests cover draining-before-free, sequential churn beyond MaxThreads, record
 // preservation across reuse, and stale TLS entries after pool destruction.
 void test_shard_pool_lifecycle() {
-    using One = nexigen::core::ShardPool<std::uint64_t, 8, 1>;
+    using One = nexigen::runtime::ShardPool<std::uint64_t, 8, 1>;
     {
         One pool;
         std::int32_t slot = -1;
@@ -1088,7 +1089,7 @@ void test_shard_pool_lifecycle() {
     // Sequential churn beyond MaxThreads: each thread exits and the consumer
     // drains before the next one starts, so every slot is reusable.
     {
-        using Two = nexigen::core::ShardPool<std::uint64_t, 8, 2>;
+        using Two = nexigen::runtime::ShardPool<std::uint64_t, 8, 2>;
         Two pool;
         std::uint64_t next_value = 0U;
         std::uint64_t drained = 0U;
@@ -1112,7 +1113,7 @@ void test_shard_pool_lifecycle() {
 
     // Stale TLS entry must not adopt a slot of a new pool at the same address.
     {
-        using Tiny = nexigen::core::ShardPool<std::uint64_t, 4, 1>;
+        using Tiny = nexigen::runtime::ShardPool<std::uint64_t, 4, 1>;
         alignas(64) std::byte storage[sizeof(Tiny)]{};
         auto* first = new (static_cast<void*>(storage)) Tiny();
         NX_CHECK(first->claim_slot() == 0);
@@ -1124,7 +1125,7 @@ void test_shard_pool_lifecycle() {
 
     // A registration destructor that runs after the pool is gone is a no-op.
     {
-        using Tiny = nexigen::core::ShardPool<std::uint64_t, 4, 1>;
+        using Tiny = nexigen::runtime::ShardPool<std::uint64_t, 4, 1>;
         auto pool = std::make_unique<Tiny>();
         std::atomic<bool> claimed{false};
         std::atomic<bool> release{false};
@@ -1149,7 +1150,7 @@ void test_shard_pool_lifecycle() {
 // pool must stay discoverable by TLS release, even beyond the removed 64-slot
 // table. Each exited producer must mark its slot Draining.
 void test_shard_pool_registry_unbounded() {
-    using One = nexigen::core::ShardPool<std::uint64_t, 8, 1>;
+    using One = nexigen::runtime::ShardPool<std::uint64_t, 8, 1>;
     constexpr std::size_t kPools = 65U; // one more than the old fixed cap
     std::array<One, kPools> pools{};    // all live before any producer thread runs
     std::array<std::int32_t, kPools> slots{};
@@ -1248,7 +1249,7 @@ void test_ring_positions() {
 // after the snapshot, free shards start satisfied, and a draining slot keeps
 // its target until the consumer catches up.
 void test_shard_pool_flush_targets() {
-    using Pool = nexigen::core::ShardPool<std::uint64_t, 8, 4>;
+    using Pool = nexigen::runtime::ShardPool<std::uint64_t, 8, 4>;
     Pool pool{};
 
     // Free shards are captured at zero, so an empty pool is already drained.
@@ -1309,7 +1310,7 @@ void test_shard_pool_flush_targets() {
 // --- ShardPool drain fairness (change honest-mutation-measurement, task 3.2):
 // one flooded shard must yield after its 16-record slice so the other shards
 // are served before it continues. The empty sweep returns the cursor to slot 0.
-using DrainPool = nexigen::core::ShardPool<std::uint64_t, 64, 3>;
+using DrainPool = nexigen::runtime::ShardPool<std::uint64_t, 64, 3>;
 
 constexpr std::chrono::seconds wait_budget() {
 #if defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_THREAD__)
@@ -1438,7 +1439,7 @@ void test_shard_pool_drain_fairness() {
 }
 
 void test_shard_pool_empty_sweep() {
-    using Pool = nexigen::core::ShardPool<std::uint64_t, 8, 2>;
+    using Pool = nexigen::runtime::ShardPool<std::uint64_t, 8, 2>;
     Pool pool{};
     std::array<std::atomic<std::int32_t>, 2> slots{};
     for (auto& slot : slots) {
@@ -1856,7 +1857,7 @@ void test_sink_io() {
 }
 
 // --- affinity_core suite (dedup-affinity-core): the single thread-affinity
-// implementation in nexigen::core::affinity. Probes are allocation-free
+// implementation in nexigen::runtime::affinity. Probes are allocation-free
 // (finite arena) and restore the main thread's affinity afterwards.
 
 [[nodiscard]] std::uint64_t first_core_of(std::uint64_t mask) noexcept {
@@ -1871,21 +1872,21 @@ void test_sink_io() {
 void test_affinity_core() {
     // Fresh main-thread query: success, non-empty representable mask.
     std::uint64_t original = 0;
-    NX_CHECK(nexigen::core::affinity::self_affinity(original).has_value());
+    NX_CHECK(nexigen::runtime::affinity::self_affinity(original).has_value());
     NX_CHECK(original != 0ULL);
 
     // Zero mask: InvalidArgument, thread state untouched.
-    NX_CHECK(!nexigen::core::affinity::pin_self(0ULL).has_value());
-    NX_CHECK((nexigen::core::affinity::pin_self(0ULL).error() ==
+    NX_CHECK(!nexigen::runtime::affinity::pin_self(0ULL).has_value());
+    NX_CHECK((nexigen::runtime::affinity::pin_self(0ULL).error() ==
               nexigen::core::ErrorCode::InvalidArgument));
     std::uint64_t after_zero = 0;
-    NX_CHECK(nexigen::core::affinity::self_affinity(after_zero).has_value());
+    NX_CHECK(nexigen::runtime::affinity::self_affinity(after_zero).has_value());
     NX_CHECK(after_zero == original);
 
     const std::uint64_t single = 1ULL << first_core_of(original);
-    NX_CHECK(nexigen::core::affinity::pin_self(single).has_value());
+    NX_CHECK(nexigen::runtime::affinity::pin_self(single).has_value());
     std::uint64_t pinned = 0;
-    NX_CHECK(nexigen::core::affinity::self_affinity(pinned).has_value());
+    NX_CHECK(nexigen::runtime::affinity::self_affinity(pinned).has_value());
     NX_CHECK(pinned == single); // round-trip pin/query agreement
 
     // Ungrantable CPU (host with <64 online cores — the usual CI/host case):
@@ -1897,12 +1898,12 @@ void test_affinity_core() {
         }
     }
     if (online_count < 64ULL) {
-        NX_CHECK(!nexigen::core::affinity::pin_self(1ULL << 63).has_value());
-        NX_CHECK((nexigen::core::affinity::pin_self(1ULL << 63).error() ==
+        NX_CHECK(!nexigen::runtime::affinity::pin_self(1ULL << 63).has_value());
+        NX_CHECK((nexigen::runtime::affinity::pin_self(1ULL << 63).error() ==
                   nexigen::core::ErrorCode::SystemError));
         // The failed pin must not have changed the pinned state.
         std::uint64_t still_pinned = 0;
-        NX_CHECK(nexigen::core::affinity::self_affinity(still_pinned).has_value());
+        NX_CHECK(nexigen::runtime::affinity::self_affinity(still_pinned).has_value());
         NX_CHECK(still_pinned == single);
     } else {
         std::printf("affinity_core: host has 64+ online cores; absent-CPU probe skipped\n");
@@ -1928,13 +1929,13 @@ void test_affinity_core() {
         std::atomic<bool> ok_a{false};
         std::atomic<bool> ok_b{false};
         std::jthread thread_a([&seen_a, &ok_a, core_a] {
-            ok_a.store(nexigen::core::affinity::pin_self(1ULL << core_a).has_value() &&
-                           nexigen::core::affinity::self_affinity(seen_a).has_value(),
+            ok_a.store(nexigen::runtime::affinity::pin_self(1ULL << core_a).has_value() &&
+                           nexigen::runtime::affinity::self_affinity(seen_a).has_value(),
                        std::memory_order_relaxed);
         });
         std::jthread thread_b([&seen_b, &ok_b, core_b] {
-            ok_b.store(nexigen::core::affinity::pin_self(1ULL << core_b).has_value() &&
-                           nexigen::core::affinity::self_affinity(seen_b).has_value(),
+            ok_b.store(nexigen::runtime::affinity::pin_self(1ULL << core_b).has_value() &&
+                           nexigen::runtime::affinity::self_affinity(seen_b).has_value(),
                        std::memory_order_relaxed);
         });
         thread_a.join();
@@ -1948,21 +1949,22 @@ void test_affinity_core() {
     }
 
     // Restore the main thread's scheduler view.
-    NX_CHECK(nexigen::core::affinity::pin_self(original).has_value());
+    NX_CHECK(nexigen::runtime::affinity::pin_self(original).has_value());
 }
 
 // --- CpuSet value semantics (add-rt-thread-management).
 
-static_assert(sizeof(nexigen::core::CpuSet) == 128);
-static_assert(alignof(nexigen::core::CpuSet) == 64);
-static_assert(nexigen::core::CpuSet::from_core_mask(1ULL << 63U).contains(63U));
-static_assert(nexigen::core::CpuSet{}.empty());
-static_assert(sizeof(nexigen::core::ThreadSpec) == 192);
-static_assert(alignof(nexigen::core::ThreadSpec) == 64);
-static_assert(sizeof(nexigen::core::ThreadApplyReport) == 64);
-static_assert(alignof(nexigen::core::ThreadApplyReport) == 64);
-static_assert(nexigen::core::to_string(nexigen::core::SchedulingPolicy::FIFO) == "fifo");
-static_assert(nexigen::core::to_string(nexigen::core::ThreadApplyMode::Required) == "required");
+static_assert(sizeof(nexigen::runtime::CpuSet) == 128);
+static_assert(alignof(nexigen::runtime::CpuSet) == 64);
+static_assert(nexigen::runtime::CpuSet::from_core_mask(1ULL << 63U).contains(63U));
+static_assert(nexigen::runtime::CpuSet{}.empty());
+static_assert(sizeof(nexigen::runtime::ThreadSpec) == 192);
+static_assert(alignof(nexigen::runtime::ThreadSpec) == 64);
+static_assert(sizeof(nexigen::runtime::ThreadApplyReport) == 64);
+static_assert(alignof(nexigen::runtime::ThreadApplyReport) == 64);
+static_assert(nexigen::runtime::to_string(nexigen::runtime::SchedulingPolicy::FIFO) == "fifo");
+static_assert(nexigen::runtime::to_string(nexigen::runtime::ThreadApplyMode::Required) ==
+              "required");
 
 void test_cpu_set() {
     CpuSet empty{};
@@ -2215,7 +2217,7 @@ void test_thread_boundaries() {
 
     // The native conversion covers the last CPU_SETSIZE slot.
     cpu_set_t native{};
-    nexigen::core::thread_management_detail::fill_native_cpu_set(high, native);
+    nexigen::runtime::thread_management_detail::fill_native_cpu_set(high, native);
     NX_CHECK(CPU_ISSET(1023, &native));
     NX_CHECK(!CPU_ISSET(1022, &native));
 
@@ -2252,10 +2254,10 @@ void test_thread_boundaries() {
 #if defined(__linux__)
     // Rolling back a successfully applied scheduler restores the captured
     // snapshot without recording a rollback failure.
-    nexigen::core::thread_management_detail::ThreadStateSnapshot snapshot{};
-    NX_CHECK(nexigen::core::thread_management_detail::snapshot_current(snapshot));
+    nexigen::runtime::thread_management_detail::ThreadStateSnapshot snapshot{};
+    NX_CHECK(nexigen::runtime::thread_management_detail::snapshot_current(snapshot));
     ThreadApplyReport rollback{};
-    nexigen::core::thread_management_detail::rollback_applied_attributes(
+    nexigen::runtime::thread_management_detail::rollback_applied_attributes(
         snapshot, ThreadApplyReport::scheduler_mask, rollback);
     NX_CHECK(rollback.rollback_failed() == 0U);
 #endif
@@ -2294,7 +2296,7 @@ void test_thread_apply_failure_modes() {
 #if defined(NEXIGEN_ENABLE_FAULT_INJECTION)
     using nexigen::core::fault_injection::FaultPoint;
     std::uint64_t original = 0;
-    NX_CHECK(nexigen::core::affinity::self_affinity(original).has_value());
+    NX_CHECK(nexigen::runtime::affinity::self_affinity(original).has_value());
     const std::uint64_t core = first_core_of(original);
     NX_CHECK(core < 64U);
 
@@ -2320,11 +2322,11 @@ void test_thread_apply_failure_modes() {
         char before_name[16]{};
         char after_name[16]{};
         std::jthread worker([&] {
-            static_cast<void>(nexigen::core::affinity::self_affinity(before_mask));
+            static_cast<void>(nexigen::runtime::affinity::self_affinity(before_mask));
             static_cast<void>(
                 ::pthread_getname_np(::pthread_self(), before_name, sizeof(before_name)));
             ok = apply_thread_spec_self(spec, report).has_value();
-            static_cast<void>(nexigen::core::affinity::self_affinity(after_mask));
+            static_cast<void>(nexigen::runtime::affinity::self_affinity(after_mask));
             static_cast<void>(
                 ::pthread_getname_np(::pthread_self(), after_name, sizeof(after_name)));
         });
@@ -2360,7 +2362,7 @@ void test_thread_apply_failure_modes() {
         char after_name[16]{};
         std::jthread worker([&] {
             ok = apply_thread_spec_self(spec, report).has_value();
-            static_cast<void>(nexigen::core::affinity::self_affinity(after_mask));
+            static_cast<void>(nexigen::runtime::affinity::self_affinity(after_mask));
             static_cast<void>(
                 ::pthread_getname_np(::pthread_self(), after_name, sizeof(after_name)));
         });
@@ -2447,7 +2449,7 @@ void test_thread_apply() {
     NX_CHECK(report.applied() == 0U && report.failed() == 0U);
 
     std::uint64_t original = 0;
-    NX_CHECK(nexigen::core::affinity::self_affinity(original).has_value());
+    NX_CHECK(nexigen::runtime::affinity::self_affinity(original).has_value());
     const std::uint64_t core = first_core_of(original);
     NX_CHECK(core < 64U);
 
@@ -2468,7 +2470,7 @@ void test_thread_apply() {
         // visible on this same thread, with no parent-side pinning window.
         first_work_saw_attributes =
             ::pthread_getname_np(::pthread_self(), observed_name, sizeof(observed_name)) == 0 &&
-            nexigen::core::affinity::self_affinity(observed_mask).has_value();
+            nexigen::runtime::affinity::self_affinity(observed_mask).has_value();
         observed_policy = ::sched_getscheduler(0);
     });
     worker.join();
@@ -2524,7 +2526,7 @@ void test_thread_report_and_publication() {
         std::atomic<bool> ready{false};
     } start{};
     std::uint64_t original = 0;
-    NX_CHECK(nexigen::core::affinity::self_affinity(original).has_value());
+    NX_CHECK(nexigen::runtime::affinity::self_affinity(original).has_value());
     ThreadSpec spec{};
     spec.set_cpus(CpuSet::from_core_mask(1ULL << first_core_of(original)));
     std::jthread producer([&] {
@@ -2547,7 +2549,7 @@ void test_rt_integration_opt_in() {
         return;
     }
     std::uint64_t original = 0;
-    NX_CHECK(nexigen::core::affinity::self_affinity(original).has_value());
+    NX_CHECK(nexigen::runtime::affinity::self_affinity(original).has_value());
     const std::uint64_t core = first_core_of(original);
     NX_CHECK(core < 64U);
     for (const auto policy : {SchedulingPolicy::FIFO, SchedulingPolicy::RR}) {
@@ -2565,7 +2567,7 @@ void test_rt_integration_opt_in() {
         char observed_name[16]{};
         std::jthread worker([&] {
             applied = apply_thread_spec_self(spec, report).has_value();
-            static_cast<void>(nexigen::core::affinity::self_affinity(observed_mask));
+            static_cast<void>(nexigen::runtime::affinity::self_affinity(observed_mask));
             observed_policy = ::sched_getscheduler(0);
             static_cast<void>(::sched_getparam(0, &observed_param));
             static_cast<void>(

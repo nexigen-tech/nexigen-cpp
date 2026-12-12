@@ -200,21 +200,22 @@ inline void print_error(std::string_view tag, std::string_view message) {
 ///         error code.
 /// @note Spec `examples/simulation-suite`, requirement "Event-driven receive".
 [[nodiscard]] inline core::Status apply_realtime_priority(std::int32_t priority) noexcept {
-    core::ThreadSpec spec;
+    nexigen::runtime::ThreadSpec spec;
     static_cast<void>(spec.set_name("sim-rt"));
-    const core::Status scheduled = spec.set_scheduler(core::SchedulingPolicy::FIFO, priority);
+    const core::Status scheduled =
+        spec.set_scheduler(nexigen::runtime::SchedulingPolicy::FIFO, priority);
     if (!scheduled) {
         return scheduled;
     }
-    core::ThreadApplyReport report;
-    const core::Status applied = core::apply_thread_spec_self(spec, report);
+    nexigen::runtime::ThreadApplyReport report;
+    const core::Status applied = nexigen::runtime::apply_thread_spec_self(spec, report);
     if (!applied) {
         return applied;
     }
     // The optional apply mode reports a refused policy through the report
     // rather than the status, so a host without RT privileges still returns a
     // success status while the thread stays on SCHED_OTHER.
-    if ((report.failed() & core::ThreadApplyReport::scheduler_mask) != 0U) {
+    if ((report.failed() & nexigen::runtime::ThreadApplyReport::scheduler_mask) != 0U) {
         return std::unexpected(report.first_error());
     }
     return {};

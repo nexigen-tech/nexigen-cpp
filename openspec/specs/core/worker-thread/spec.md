@@ -8,7 +8,7 @@ Defines one header-only owner for a background `std::jthread`: the worker applie
 
 ### Requirement: WorkerThread owns the thread and body without type erasure
 
-`nexigen::core::WorkerThread<Body>` SHALL own exactly one native thread and store
+`nexigen::runtime::WorkerThread<Body>` SHALL own exactly one native thread and store
 `Body` inline, without `std::function`, virtual dispatch, or per-tick indirection.
 The native thread SHALL be created so the worker can select a stack size through
 `pthread_attr_setstacksize`. A successful `start` SHALL be single-use: a second
@@ -122,7 +122,7 @@ The worker SHALL provide `joinable`, `ready`, `start_code`, `report`, and `mask`
 
 ### Requirement: probe_thread_spec checks a spec on a throwaway thread
 
-`nexigen::core::probe_thread_spec(spec)` SHALL start a `WorkerThread` with an empty body, wait for its start sequence to complete, join it, and return the attribute application status without modifying the caller's thread attributes. A `Required` failure SHALL return its error; a `BestEffort` partial application SHALL return success.
+`nexigen::runtime::probe_thread_spec(spec)` SHALL start a `WorkerThread` with an empty body, wait for its start sequence to complete, join it, and return the attribute application status without modifying the caller's thread attributes. A `Required` failure SHALL return its error; a `BestEffort` partial application SHALL return success.
 
 #### Scenario: Required failure is returned
 
@@ -141,7 +141,7 @@ The worker SHALL provide `joinable`, `ready`, `start_code`, `report`, and `mask`
 
 ### Requirement: WorkerThread accepts a configurable stack size
 
-`core::WorkerThread` SHALL accept an optional stack size in bytes, applied through
+`nexigen::runtime::WorkerThread` SHALL accept an optional stack size in bytes, applied through
 `pthread_attr_setstacksize` before its thread starts. When the stack size is
 omitted, the worker SHALL use a documented small background-appropriate default
 (256 KiB) rather than the 8 MiB process default. A caller-provided stack size

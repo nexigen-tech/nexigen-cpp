@@ -153,7 +153,7 @@ private:
     SessionFormat format_{SessionFormat::Jsonl}; ///< Container format.
     CanViewSessionHeader header_{};              ///< Header line.
     std::ofstream file_{};                       ///< Partial output.
-    std::unique_ptr<nexigen::core::SpscRingBuffer<Item, queue_capacity>> queue_{};
+    std::unique_ptr<nexigen::runtime::SpscRingBuffer<Item, queue_capacity>> queue_{};
     std::jthread worker_{};
     std::atomic<bool> stopping_{false};
     std::atomic<bool> active_{false};

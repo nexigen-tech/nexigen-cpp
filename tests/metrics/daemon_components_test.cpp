@@ -200,8 +200,8 @@ void test_http_front_thread_spec() {
         }
         NX_CHECK(front.worker.ready());
         NX_CHECK(front.worker.spec().name() == "bg-http");
-        NX_CHECK((front.worker.report().applied() & nexigen::core::ThreadApplyReport::name_mask) !=
-                 0U);
+        NX_CHECK((front.worker.report().applied() &
+                  nexigen::runtime::ThreadApplyReport::name_mask) != 0U);
         metrics::detail::stop_http(front);
         NX_CHECK(!front.worker.joinable());
     }

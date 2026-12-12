@@ -170,12 +170,12 @@ NEXIGEN_SIM_SPIN=1 ./examples/integration/simulation_suite/run_simulation_suite.
 реального времени убирает эту очередь; именно она отвечает за хвост распределения.
 
 ```cpp
-core::ThreadSpec spec;
+runtime::ThreadSpec spec;
 static_cast<void>(spec.set_name("sim-rt"));
 const core::Status scheduled =
-    spec.set_scheduler(core::SchedulingPolicy::FIFO, 50);
-core::ThreadApplyReport report;
-const core::Status applied = core::apply_thread_spec_self(spec, report);
+    spec.set_scheduler(runtime::SchedulingPolicy::FIFO, 50);
+runtime::ThreadApplyReport report;
+const core::Status applied = runtime::apply_thread_spec_self(spec, report);
 ```
 
 **Ловушка, на которой легко обмануться.** В необязательном режиме
@@ -184,7 +184,7 @@ const core::Status applied = core::apply_thread_spec_self(spec, report);
 залогирует «SCHED_FIFO priority 50», оставаясь на `SCHED_OTHER`:
 
 ```cpp
-if ((report.failed() & core::ThreadApplyReport::scheduler_mask) != 0U) {
+if ((report.failed() & runtime::ThreadApplyReport::scheduler_mask) != 0U) {
     // политика не применена: логируем предупреждение и продолжаем
 }
 ```

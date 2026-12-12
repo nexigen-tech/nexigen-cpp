@@ -575,8 +575,8 @@ void from_json(const nlohmann::json& j, TracerProviderConfig& out) noexcept {
     // keys are ignored.
     const auto background = j.find("background_cpus");
     if (background != j.end()) {
-        core::CpuSet cpus = out.background_cpus;
-        if (core::parse_cpu_set_json(*background, cpus)) {
+        nexigen::runtime::CpuSet cpus = out.background_cpus;
+        if (nexigen::runtime::parse_cpu_set_json(*background, cpus)) {
             out.background_cpus = cpus;
         }
     }

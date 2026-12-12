@@ -33,12 +33,12 @@ namespace nexigen::exec::detail {
 ///         and `CPU_SETSIZE`; `false` otherwise.
 /// @note Spec `exec/process-supervision`, scenario "Invalid CPU index is rejected before fork".
 /// @note Spec `exec/app-suite`, scenario "CPU above 63 is not rejected merely for its width".
-[[nodiscard]] inline bool cpus_within_online(const core::CpuSet& cpus) noexcept {
+[[nodiscard]] inline bool cpus_within_online(const nexigen::runtime::CpuSet& cpus) noexcept {
     if (cpus.empty()) {
         return true;
     }
     const auto online = static_cast<std::uint32_t>(online_cpu_count());
-    for (std::uint32_t cpu = 0; cpu <= core::CpuSet::max_cpu_id; ++cpu) {
+    for (std::uint32_t cpu = 0; cpu <= nexigen::runtime::CpuSet::max_cpu_id; ++cpu) {
         if (cpus.contains(cpu) &&
             (cpu >= online || cpu >= static_cast<std::uint32_t>(CPU_SETSIZE))) {
             return false;

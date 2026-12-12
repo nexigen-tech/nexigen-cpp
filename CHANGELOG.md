@@ -1,13 +1,41 @@
 # Changelog
 
+## Unreleased — runtime-namespace
+
+### Source-breaking spelling: runtime types move to `nexigen::runtime`
+
+The rank-1 runtime types are now declared in `nexigen::runtime` instead of
+`nexigen::core`: `CpuSet`, `ThreadSpec`, `SchedulingPolicy`, `ThreadApplyMode`,
+`ThreadApplyReport`, `WorkerThread<Body>`, `WorkerBody`, `SpscRingBuffer`,
+`ShardPool`, `ShardPoolState` and `WorkerTuning`. Their sub-namespaces follow:
+`nexigen::runtime::affinity`, `nexigen::runtime::thread_management_detail` and
+`nexigen::runtime::settings_io`. The `EnumTraits<SchedulingPolicy>` and
+`EnumTraits<ThreadApplyMode>` tables stay in `nexigen::core` because they
+specialise the `core::EnumTraits` template.
+
+Old spelling → new spelling:
+
+- `nexigen::core::CpuSet` → `nexigen::runtime::CpuSet` (and the other ten types)
+- `nexigen::core::affinity::pin_self` / `self_affinity` →
+  `nexigen::runtime::affinity::pin_self` / `self_affinity`
+- `nexigen::core::settings_io::read_core_mask_into` / `read_worker_spec` /
+  `read_env_core_mask` → `nexigen::runtime::settings_io::…`
+
+No alias is provided: no release exists, so the old spelling is removed rather
+than shimmed (ADR 0021). Only the spelling changes — type names, members,
+behaviour, ranks, file layout and include paths are unchanged. A new gate,
+`cmake/check_module_namespace.py`, fails when a public header declares its body
+outside its module's namespace. Decision: `docs/adr/0026-runtime-namespace.md`.
+
 ## Unreleased — split-core-runtime
 
 ### `runtime` module: threads, workers, shards, rings and affinity leave `core`
 
 `nexigen::core` is now vocabulary only (rank 0). The runtime primitives live in
 the new rank-1 STATIC module `nexigen::runtime` (`nexigen_runtime`), which
-depends only on `core`. The moved headers keep the `nexigen::core` namespace;
-only the include path changes. Non-template definitions are compiled under
+depends only on `core`. The moved headers keep the `nexigen::core` namespace in
+this step; the `runtime-namespace` entry above renames them to
+`nexigen::runtime`. Only the include path changes. Non-template definitions are compiled under
 `src/runtime/`; `spsc_ring_buffer` and `shard_pool` stay inline because their
 bodies are templates on the recording path. Decision:
 `docs/adr/0024-core-runtime-module.md`.

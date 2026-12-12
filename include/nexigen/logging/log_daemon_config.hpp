@@ -42,11 +42,11 @@ struct LogDaemonConfig {
     /// @brief Legacy service-core affinity mask; empty means "inherit".
     ///
     /// Kept for compatibility: an explicit `main_thread` wins over this field.
-    core::CpuSet bg_cpu_affinity{};
+    nexigen::runtime::CpuSet bg_cpu_affinity{};
     /// @brief Buffer flush timer interval in milliseconds.
     std::uint32_t batch_flush_interval_ms{500};
     /// @brief Main-thread specification; empty means derive from `bg_cpu_affinity`.
-    core::ThreadSpec main_thread{};
+    nexigen::runtime::ThreadSpec main_thread{};
 
     /// @brief Cold-path diagnostic rendering of every configuration field.
     ///
@@ -82,16 +82,16 @@ struct LogDaemonConfig {
 /// configuration files carry.
 ///
 /// @param cfg Daemon configuration to resolve.
-/// @return The merged `core::ThreadSpec`; never throws.
+/// @return The merged `nexigen::runtime::ThreadSpec`; never throws.
 /// @note Spec `logging/log-daemon`, requirement
 ///       "LogDaemon main thread applies a configurable spec".
-[[nodiscard]] inline core::ThreadSpec
+[[nodiscard]] inline nexigen::runtime::ThreadSpec
 effective_main_thread_spec(const LogDaemonConfig& cfg) noexcept {
-    core::ThreadSpec legacy{};
+    nexigen::runtime::ThreadSpec legacy{};
     if (!cfg.bg_cpu_affinity.empty()) {
         legacy.set_cpus(cfg.bg_cpu_affinity);
     }
-    return core::effective_thread_spec(cfg.main_thread, legacy);
+    return nexigen::runtime::effective_thread_spec(cfg.main_thread, legacy);
 }
 
 /// @brief Cold-path JSON writer for the daemon configuration.

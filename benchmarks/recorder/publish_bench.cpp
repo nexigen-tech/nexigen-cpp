@@ -85,7 +85,7 @@ core::Result<PublishResult> run_publish_bench() noexcept {
     std::vector<std::uint64_t> copy_ticks(kMeasured);
     std::vector<std::uint64_t> header_ticks(kMeasured);
     std::vector<std::uint64_t> push_ticks(kMeasured);
-    core::SpscRingBuffer<LogFrame256, 16384> ring{};
+    nexigen::runtime::SpscRingBuffer<LogFrame256, 16384> ring{};
 
     std::size_t failures = 0;
     for (std::size_t i = 0; i < kWarmup; ++i) {

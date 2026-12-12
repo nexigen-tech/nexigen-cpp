@@ -41,10 +41,10 @@ struct FilePolicy {
     /// @return Success, or a capacity/configuration/initialization failure.
     ///
     /// @note Spec `app/policies`, requirement "Stateless infrastructure policy".
-    static core::Status emplace_logger(std::optional<Logger>& out,
-                                       const logging::Settings& settings,
-                                       const TelemetryIdentity& identity,
-                                       const core::CpuSet& background_cpus = {}) noexcept {
+    static core::Status
+    emplace_logger(std::optional<Logger>& out, const logging::Settings& settings,
+                   const TelemetryIdentity& identity,
+                   const nexigen::runtime::CpuSet& background_cpus = {}) noexcept {
         const core::Status capacity =
             logging::check_capacity<Logger::capacity(), Logger::max_threads(),
                                     Logger::message_capacity()>(settings);

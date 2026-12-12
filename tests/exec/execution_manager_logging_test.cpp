@@ -266,7 +266,8 @@ void test_config_mapper() {
     settings.options.spam_protection.enable_repeat_suppression = true;
     settings.options.spam_protection.bypass_min_level = core::LogLevel::Error;
 
-    const core::CpuSet pool = core::CpuSet::from_core_mask(1ULL << static_cast<std::uint32_t>(cpu));
+    const nexigen::runtime::CpuSet pool =
+        nexigen::runtime::CpuSet::from_core_mask(1ULL << static_cast<std::uint32_t>(cpu));
 
     logging::FileLoggerConfig config{};
     NX_CHECK(exec::make_execution_manager_logger_config(settings, "/tmp/opencode/em-config",
@@ -380,7 +381,7 @@ void test_affinity_and_logger_mask() {
 
     const std::string directory = unique_dir("mask");
     const logging::Settings settings{};
-    const core::CpuSet pool = core::CpuSet::from_core_mask(1ULL << core);
+    const nexigen::runtime::CpuSet pool = nexigen::runtime::CpuSet::from_core_mask(1ULL << core);
     NX_CHECK(exec::init_execution_manager_logging(directory, settings, core::LogLevel::Info, pool)
                  .has_value());
     NX_CHECK(exec::execution_manager_logging_writer_mask() == (1ULL << core));
@@ -400,7 +401,7 @@ void test_suite_metadata_background_pool() {
     metadata.run_id = "run-meta";
     metadata.run_dir = "/tmp/opencode";
     metadata.artifacts_path = "/tmp/opencode";
-    metadata.background_cpu_affinity = core::CpuSet::from_core_mask(1ULL << cpu);
+    metadata.background_cpu_affinity = nexigen::runtime::CpuSet::from_core_mask(1ULL << cpu);
 
     nlohmann::json document;
     exec::to_json(document, metadata);
@@ -465,7 +466,7 @@ void test_inactive_and_invalid_config() {
     exec::shutdown_execution_manager_logging();
 
     if (cpu >= 0) {
-        const core::CpuSet pool = core::CpuSet::from_core_mask(1ULL << cpu);
+        const nexigen::runtime::CpuSet pool = nexigen::runtime::CpuSet::from_core_mask(1ULL << cpu);
         NX_CHECK(
             exec::init_execution_manager_logging(directory, settings, core::LogLevel::Info, pool)
                 .has_value());
@@ -486,8 +487,8 @@ void test_thread_spec_report_diagnostics() {
             {"rollback_failed", 0U},
             {"first_error", "SystemError"},
         };
-        core::ThreadApplyReport report{};
-        core::from_json(j, report);
+        nexigen::runtime::ThreadApplyReport report{};
+        nexigen::runtime::from_json(j, report);
         const std::string text = exec::describe_thread_apply_report(report);
         NX_CHECK(contains(text, "requested=name,affinity,scheduler"));
         NX_CHECK(contains(text, "applied=name,affinity"));
@@ -502,24 +503,24 @@ void test_thread_spec_report_diagnostics() {
         using nexigen::core::fault_injection::FaultPoint;
         const int cpu = first_allowed_cpu();
         if (cpu >= 0 && cpu < 64) {
-            core::ThreadSpec spec{};
-            spec.set_cpus(core::CpuSet::from_core_mask(1ULL << cpu));
+            nexigen::runtime::ThreadSpec spec{};
+            spec.set_cpus(nexigen::runtime::CpuSet::from_core_mask(1ULL << cpu));
             NX_CHECK(spec.set_name("rt-diag").has_value());
-            NX_CHECK(spec.set_scheduler(core::SchedulingPolicy::FIFO, 1).has_value());
+            NX_CHECK(spec.set_scheduler(nexigen::runtime::SchedulingPolicy::FIFO, 1).has_value());
             const auto hook = [](FaultPoint point) noexcept {
                 return point == FaultPoint::Thread_set_scheduler;
             };
             nexigen::core::fault_injection::set_fault_hook(hook);
-            core::ThreadApplyReport report{};
+            nexigen::runtime::ThreadApplyReport report{};
             core::Status status{};
             std::jthread worker(
                 [&] { status = exec::apply_execution_manager_thread_spec(spec, report, "test"); });
             worker.join();
             nexigen::core::fault_injection::set_fault_hook(nullptr);
             NX_CHECK(!status.has_value());
-            NX_CHECK(report.applied() ==
-                     (core::ThreadApplyReport::name_mask | core::ThreadApplyReport::affinity_mask));
-            NX_CHECK(report.failed() == core::ThreadApplyReport::scheduler_mask);
+            NX_CHECK(report.applied() == (nexigen::runtime::ThreadApplyReport::name_mask |
+                                          nexigen::runtime::ThreadApplyReport::affinity_mask));
+            NX_CHECK(report.failed() == nexigen::runtime::ThreadApplyReport::scheduler_mask);
             NX_CHECK(report.first_error() == core::ErrorCode::SystemError);
             const std::string text = exec::describe_thread_apply_report(report);
             NX_CHECK(contains(text, "failed=scheduler"));
@@ -539,7 +540,7 @@ void test_initialization_failures() {
     {
         const std::string directory = unique_dir("offline_pool");
         const std::array<std::uint32_t, 1> offline_cpus{1000U};
-        const core::CpuSet offline = *core::CpuSet::from_cpus(offline_cpus);
+        const nexigen::runtime::CpuSet offline = *nexigen::runtime::CpuSet::from_cpus(offline_cpus);
         NX_CHECK(
             exec::init_execution_manager_logging(directory, settings, core::LogLevel::Info, offline)
                 .has_value());
@@ -623,17 +624,17 @@ void test_thread_spec_edges() {
     NX_CHECK(exec::apply_execution_manager_affinity(std::span<const std::uint32_t>{}).has_value());
 
     const std::array<std::uint32_t, 1> offline_cpus{1000U};
-    const core::CpuSet offline = *core::CpuSet::from_cpus(offline_cpus);
-    core::ThreadSpec required{};
+    const nexigen::runtime::CpuSet offline = *nexigen::runtime::CpuSet::from_cpus(offline_cpus);
+    nexigen::runtime::ThreadSpec required{};
     required.set_cpus(offline);
-    required.set_apply_mode(core::ThreadApplyMode::Required);
-    core::ThreadApplyReport report{};
+    required.set_apply_mode(nexigen::runtime::ThreadApplyMode::Required);
+    nexigen::runtime::ThreadApplyReport report{};
     NX_CHECK(!exec::apply_execution_manager_thread_spec(required, report, "edge").has_value());
 
-    core::ThreadSpec best_effort{};
+    nexigen::runtime::ThreadSpec best_effort{};
     best_effort.set_cpus(offline);
-    best_effort.set_apply_mode(core::ThreadApplyMode::BestEffort);
-    core::ThreadApplyReport best_effort_report{};
+    best_effort.set_apply_mode(nexigen::runtime::ThreadApplyMode::BestEffort);
+    nexigen::runtime::ThreadApplyReport best_effort_report{};
     NX_CHECK(exec::apply_execution_manager_thread_spec(best_effort, best_effort_report, "edge")
                  .has_value());
 }

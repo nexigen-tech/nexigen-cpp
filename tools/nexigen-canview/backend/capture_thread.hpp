@@ -48,7 +48,7 @@ public:
     /// @brief Construct an idle endpoint.
     /// @param channels Enabled channel profiles.
     /// @param spec Optional thread placement request (`canview-rx`, nice 10).
-    CaptureThread(std::vector<CanViewChannel> channels, nexigen::core::ThreadSpec spec = {});
+    CaptureThread(std::vector<CanViewChannel> channels, nexigen::runtime::ThreadSpec spec = {});
     /// @brief Stop and join the receiver.
     ~CaptureThread();
 
@@ -184,7 +184,7 @@ private:
     [[nodiscard]] bool push_record(const CanIngressRecord& record) noexcept;
 
     std::vector<CanViewChannel> profiles_;                    ///< Configured channels.
-    nexigen::core::ThreadSpec spec_{};                        ///< Thread placement request.
+    nexigen::runtime::ThreadSpec spec_{};                     ///< Thread placement request.
     std::optional<nexigen::com::Node> node_{};                ///< Transport node.
     std::optional<nexigen::com::EventConsumerSet<16>> set_{}; ///< Multiplexer.
     std::array<std::optional<MessageConsumer>, max_live_channels> message_consumers_{};

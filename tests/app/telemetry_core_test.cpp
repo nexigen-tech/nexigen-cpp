@@ -16,10 +16,10 @@ struct BackgroundPoolPolicy {
     using MetricsSink = metrics::NullMetricSink;
     using TraceSink = tracing::NullTraceSink;
 
-    static core::Status emplace_logger(std::optional<Logger>& out,
-                                       const logging::Settings& settings,
-                                       const nexigen::app::TelemetryIdentity&,
-                                       const core::CpuSet& background_cpus = {}) noexcept {
+    static core::Status
+    emplace_logger(std::optional<Logger>& out, const logging::Settings& settings,
+                   const nexigen::app::TelemetryIdentity&,
+                   const nexigen::runtime::CpuSet& background_cpus = {}) noexcept {
         logging::FileLoggerConfig config{};
         if (const core::Status mapped = logging::apply_to(settings, config); !mapped) {
             return mapped;
@@ -253,7 +253,8 @@ void test_infrastructure_required_thread_rollback() {
         settings.app_name = "rt-test";
         settings.logging.options.log_root_directory = "/tmp/opencode/app-rt-logs";
         settings.metrics.options.collect_interval = std::chrono::nanoseconds{1'000'000};
-        settings.background_cpus = core::CpuSet::from_core_mask(std::uint64_t{1} << first_cpu);
+        settings.background_cpus =
+            nexigen::runtime::CpuSet::from_core_mask(std::uint64_t{1} << first_cpu);
         auto fail_affinity = [](nexigen::core::fault_injection::FaultPoint point) noexcept {
             return point == nexigen::core::fault_injection::FaultPoint::Thread_set_affinity;
         };
@@ -384,9 +385,10 @@ void test_watcher_empty_spec_inherits() {
         void request_stop(app::StopReason) const noexcept {}
     };
     std::uint64_t inherited = 0U;
-    NX_CHECK(core::affinity::self_affinity(inherited).has_value());
+    NX_CHECK(nexigen::runtime::affinity::self_affinity(inherited).has_value());
     app::detail::SignalWatcher watcher{};
-    const core::Status started = watcher.start<WatchTarget>(nullptr, blocked, core::ThreadSpec{});
+    const core::Status started =
+        watcher.start<WatchTarget>(nullptr, blocked, nexigen::runtime::ThreadSpec{});
     NX_CHECK(started.has_value());
     if (started) {
         for (int i = 0; i < 2000 && !watcher.thread_ready(); ++i) {
@@ -411,10 +413,10 @@ void test_watcher_required_failure() {
     struct WatchTarget {
         void request_stop(app::StopReason) const noexcept {}
     };
-    core::ThreadSpec failing_spec{};
-    NX_CHECK(failing_spec.set_scheduler(core::SchedulingPolicy::FIFO, 1).has_value());
-    failing_spec.set_apply_mode(core::ThreadApplyMode::Required);
-    if (!core::probe_thread_spec(failing_spec).has_value()) {
+    nexigen::runtime::ThreadSpec failing_spec{};
+    NX_CHECK(failing_spec.set_scheduler(nexigen::runtime::SchedulingPolicy::FIFO, 1).has_value());
+    failing_spec.set_apply_mode(nexigen::runtime::ThreadApplyMode::Required);
+    if (!nexigen::runtime::probe_thread_spec(failing_spec).has_value()) {
         const auto count_fds = [] {
             std::size_t count = 0U;
             for (const auto& entry : std::filesystem::directory_iterator("/proc/self/fd")) {
@@ -454,7 +456,7 @@ void test_infrastructure_conflict() {
         struct WatchTarget {
             void request_stop(app::StopReason) const noexcept {}
         };
-        core::ThreadSpec watcher_spec{};
+        nexigen::runtime::ThreadSpec watcher_spec{};
         NX_CHECK(watcher_spec.set_name("sig-watch").has_value());
         const core::Status started =
             watcher_probe.start<WatchTarget>(nullptr, blocked, watcher_spec);
@@ -465,14 +467,14 @@ void test_infrastructure_conflict() {
             }
             NX_CHECK(watcher_probe.thread_ready());
             NX_CHECK((watcher_probe.thread_report().applied() &
-                      core::ThreadApplyReport::name_mask) != 0U);
+                      nexigen::runtime::ThreadApplyReport::name_mask) != 0U);
             for (const auto& entry : std::filesystem::directory_iterator("/proc/self/fd")) {
                 static_cast<void>(entry);
                 ++fds_with_watcher;
             }
             NX_CHECK(fds_with_watcher >= 1U);
             const core::Status second_start =
-                watcher_probe.start<WatchTarget>(nullptr, blocked, core::ThreadSpec{});
+                watcher_probe.start<WatchTarget>(nullptr, blocked, nexigen::runtime::ThreadSpec{});
             NX_CHECK(!second_start.has_value());
             NX_CHECK(second_start.error() == core::ErrorCode::Conflict);
             std::size_t fds_after_conflict = 0;
@@ -813,8 +815,8 @@ void test_infrastructure_background_pool() {
     settings.logging.options.log_root_directory = directory;
     settings.metrics.options.collect_interval = std::chrono::nanoseconds{1'000'000};
     settings.tracing.options.max_tracers = 4;
-    settings.background_cpus =
-        core::CpuSet::from_core_mask(std::uint64_t{1} << static_cast<std::uint32_t>(first_cpu));
+    settings.background_cpus = nexigen::runtime::CpuSet::from_core_mask(
+        std::uint64_t{1} << static_cast<std::uint32_t>(first_cpu));
 
     auto infra = make_test_infra<BackgroundPoolPolicy>();
     NX_CHECK(infra != nullptr);
@@ -841,7 +843,7 @@ void test_infrastructure_background_pool() {
     // An empty pool requests no placement: every background thread keeps the
     // process's inherited affinity. TelemetryCore is one-shot after shutdown,
     // so a fresh instance hosts the second scenario.
-    settings.background_cpus = core::CpuSet{};
+    settings.background_cpus = nexigen::runtime::CpuSet{};
     auto empty_infra = make_test_infra<BackgroundPoolPolicy>();
     NX_CHECK(empty_infra != nullptr);
     if (!empty_infra) {

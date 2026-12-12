@@ -36,6 +36,7 @@ It is idempotent.
 | com vocabulary/transport split | `cmake/check_com_dependencies.py` | `cmake/com-groups.tsv`, `cmake/com-vocabulary-baseline.tsv` |
 | Header closure budget | `cmake/check_header_closure.py` | `cmake/header-closure-budget.tsv` |
 | Header prints | `cmake/check_header_prints.py` | `include/nexigen/` |
+| Module namespace | `cmake/check_module_namespace.py` | `include/nexigen/<module>/`, `cmake/module-namespace-exceptions.tsv` |
 | Public surface | `cmake/check_public_surface.py` | `cmake/public-surface.tsv` |
 | Coverage floors | `cmake --build <dir> --target coverage` | per-module line coverage |
 
@@ -258,13 +259,31 @@ gate runs in `scripts/run-quality-gates.sh`, CI and as the
 covers the failure modes for both rules. The decision records are ADR 0018
 (print rule) and ADR 0022 (source-include rule).
 
+## Module namespace
+
+```sh
+python3 cmake/check_module_namespace.py --root .
+```
+
+Every top-level namespace block opened by a header under
+`include/nexigen/<module>/` must be `nexigen::<module>` or a sub-namespace of
+it. `std` blocks (the mandated `std::formatter` specialisations) are allowed by
+construction, and a `nexigen::core` block is allowed only when it contains
+nothing but `EnumTraits` specialisations. A header that opens any other
+namespace needs a row in
+`cmake/module-namespace-exceptions.tsv` (`header<TAB>namespace<TAB>reason`); the
+file is shrink-only, so a stale row fails. The gate runs in
+`scripts/run-quality-gates.sh`, CI and as the `nexigen_module_namespace_gate`
+CTest entry; `nexigen_module_namespace_gate_selftest` covers the wrong
+namespace, the allowed blocks, a listed exception and a stale row. It reports
+`Skipped` when Python is unavailable. The decision record is ADR 0026.
+
 ## Public surface
 
 ```sh
 python3 cmake/check_public_surface.py --root .
 python3 cmake/check_public_surface.py --root . --report   # classification
 ```
-
 A public-path header whose declarations live in a `detail` namespace is a
 promoted helper. It stays installed only when one of its declared names appears
 in another public header, or when it has a row in `cmake/public-surface.tsv`

@@ -12,7 +12,7 @@ The system SHALL provide `Settings` with `logging`, `metrics`, `tracing`,
 `chrono`, `supervision`, and `background_cpus` members (the first five of type
 `logging::Settings`, `metrics::Settings`, `tracing::Settings`, `chrono::Settings`,
 and `app::SupervisionSettings` respectively, and `background_cpus` of type
-`core::CpuSet`), `AppSettingsPaths` carrying the six single settings locations
+`nexigen::runtime::CpuSet`), `AppSettingsPaths` carrying the six single settings locations
 (one `core::SettingsPath` per subsystem plus the application location), and
 `load_app_settings(paths, out)` that loads all six by delegating to the five
 subsystem loaders plus the application loader. The aggregate status SHALL be
@@ -135,7 +135,7 @@ specialization, and non-throwing ADL `to_json`/`from_json` under `JSON_NOEXCEPTI
 
 ### Requirement: Application settings carry the background core pool
 
-`app::Settings` SHALL carry a `background_cpus` field of type `core::CpuSet`
+`app::Settings` SHALL carry a `background_cpus` field of type `nexigen::runtime::CpuSet`
 naming the CPUs shared by the application's background threads. `TelemetryCore`
 SHALL apply this set to the signal watcher, and to the logger, metrics, and
 tracing background threads, before any of them starts. An empty set SHALL

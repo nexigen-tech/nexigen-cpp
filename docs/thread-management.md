@@ -3,9 +3,8 @@
 `nexigen::runtime` owns the cold-path vocabulary for describing and applying
 background-thread attributes: thread name, CPU affinity, and scheduling policy.
 It is shared by the logging, metrics, tracing, chrono, and runner modules, so a
-worker is configured the same way everywhere. The types keep the
-`nexigen::core` namespace; only the include path moved to `nexigen/runtime/`
-(ADR 0024).
+worker is configured the same way everywhere. The types are declared in
+`nexigen::runtime` and live under `nexigen/runtime/` (ADR 0026).
 
 The authoritative behaviour contract is the `core/thread-management` capability
 under `openspec/specs/`. This page is the practical guide.
@@ -19,26 +18,27 @@ on the calling thread, before its loop starts.
 ```cpp
 #include <nexigen/runtime/thread_management.hpp>
 
-namespace core = nexigen::core;
+namespace runtime = nexigen::runtime;
+namespace core = nexigen::core;   // Status/ErrorCode vocabulary
 
-core::ThreadSpec spec{};
+runtime::ThreadSpec spec{};
 spec.set_name("hil-worker");                 // optional, <= 15 bytes
 
-core::CpuSet cpus{};
+runtime::CpuSet cpus{};
 cpus.add(2);
 cpus.add(64);                                // CPUs above 63 are supported
 spec.set_cpus(cpus);                         // empty set = inherit affinity
 
-spec.set_scheduler(core::SchedulingPolicy::FIFO, 40); // optional; Other,0 = reset
-spec.set_apply_mode(core::ThreadApplyMode::BestEffort);
+spec.set_scheduler(runtime::SchedulingPolicy::FIFO, 40); // optional; Other,0 = reset
+spec.set_apply_mode(runtime::ThreadApplyMode::BestEffort);
 
-core::ThreadApplyReport report{};
-const core::Status applied = core::apply_thread_spec_self(spec, report);
+runtime::ThreadApplyReport report{};
+const core::Status applied = runtime::apply_thread_spec_self(spec, report);
 
 // BestEffort: a failure is visible in `report` and supervision may continue.
 // Required:   `applied` is an error, applied attributes were rolled back,
 //             and the caller must abort initialization.
-if (!applied && spec.apply_mode() == core::ThreadApplyMode::Required) {
+if (!applied && spec.apply_mode() == runtime::ThreadApplyMode::Required) {
     return applied;
 }
 ```
@@ -50,9 +50,9 @@ and scheduling are preserved and no syscall is issued.
 
 | Type | Purpose | Layout |
 |---|---|---|
-| `core::CpuSet` | Fixed set of CPU ids `0..1023` | 128 bytes, `alignas(64)`, inline |
-| `core::ThreadSpec` | Name, CPU set, scheduler, and apply mode | 192 bytes, `alignas(64)`, inline |
-| `core::ThreadApplyReport` | Per-attribute outcome of one application | 64 bytes, `alignas(64)` |
+| `runtime::CpuSet` | Fixed set of CPU ids `0..1023` | 128 bytes, `alignas(64)`, inline |
+| `runtime::ThreadSpec` | Name, CPU set, scheduler, and apply mode | 192 bytes, `alignas(64)`, inline |
+| `runtime::ThreadApplyReport` | Per-attribute outcome of one application | 64 bytes, `alignas(64)` |
 
 All three are trivially copyable, equal-comparable value types. They have the
 usual cold-path serialization surface (`to_string`, `to_json`/`from_json`,
@@ -64,7 +64,7 @@ usual cold-path serialization surface (`to_string`, `to_json`/`from_json`,
 - `from_cpus(span)` / `from_core_mask(uint64)` are all-or-nothing conversions.
 - `to_string()` renders compact ascending ranges, e.g. `0,2-4,70`; empty is `[]`.
 - A zero legacy mask is a valid empty set here. The legacy
-  `core::affinity::pin_self(0)` error is a separate API.
+  `runtime::affinity::pin_self(0)` error is a separate API.
 
 ### `ThreadSpec`
 
@@ -171,7 +171,7 @@ preserves inherited affinity. The legacy `runner_control_cpus` and
 
 ## WorkerThread
 
-`nexigen::core::WorkerThread<Body>` is the one owner for a background thread.
+`nexigen::runtime::WorkerThread<Body>` is the one owner for a background thread.
 It replaces the per-provider start/ready/rollback/join protocol; the module
 supplies only the loop body.
 
@@ -181,7 +181,7 @@ struct Body {
     void run(std::stop_token stop) noexcept;       // required
 };
 
-core::WorkerThread<Body> worker;   // declare LAST in the owner
+runtime::WorkerThread<Body> worker;   // declare LAST in the owner
 worker.start(spec, Body{this});
 // ... ready()/start_code()/report()/mask() are published by the worker ...
 worker.stop();                     // request_stop + join (destructor does this too)
@@ -246,7 +246,7 @@ application; the app settings loader has no separate app-level file for it.
 remains an aggregate with the new field appended last for positional
 compatibility. `LogDaemonConfig::main_thread` is likewise appended last.
 
-`core::probe_thread_spec(spec)` runs the same self-application on a one-shot
+`runtime::probe_thread_spec(spec)` runs the same self-application on a one-shot
 thread and returns the status; the Execution Manager uses it to preflight its
 control/logger specs without touching its own thread.
 

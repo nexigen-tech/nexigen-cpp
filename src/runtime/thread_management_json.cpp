@@ -9,7 +9,7 @@
 #include <string>
 #include <string_view>
 
-namespace nexigen::core {
+namespace nexigen::runtime {
 
 bool parse_cpu_set_json(const nlohmann::json& j, CpuSet& out) noexcept {
     if (!j.is_array()) {
@@ -46,19 +46,19 @@ void from_json(const nlohmann::json& j, CpuSet& out) noexcept {
 }
 
 void to_json(nlohmann::json& j, SchedulingPolicy policy) {
-    mandate::enum_to_json(j, policy);
+    core::mandate::enum_to_json(j, policy);
 }
 
 void from_json(const nlohmann::json& j, SchedulingPolicy& out) noexcept {
-    mandate::enum_from_json(j, out);
+    core::mandate::enum_from_json(j, out);
 }
 
 void to_json(nlohmann::json& j, ThreadApplyMode mode) {
-    mandate::enum_to_json(j, mode);
+    core::mandate::enum_to_json(j, mode);
 }
 
 void from_json(const nlohmann::json& j, ThreadApplyMode& out) noexcept {
-    mandate::enum_from_json(j, out);
+    core::mandate::enum_from_json(j, out);
 }
 
 void to_json(nlohmann::json& j, const ThreadSpec& spec) {
@@ -239,4 +239,4 @@ void from_json(const nlohmann::json& j, ThreadApplyReport& out) noexcept {
     ThreadApplyReportJsonAccess::from_json(j, out);
 }
 
-} // namespace nexigen::core
+} // namespace nexigen::runtime

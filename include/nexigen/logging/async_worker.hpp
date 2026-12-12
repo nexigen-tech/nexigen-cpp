@@ -26,7 +26,7 @@
 // worker answers a barrier immediately instead of after the poll ceiling;
 // records still arrive through the bounded idle backoff.
 //
-// (Policy implemented by core::WorkerTuning, shared with the tracing consumer.)
+// (Policy implemented by nexigen::runtime::WorkerTuning, shared with the tracing consumer.)
 //
 // TIMER SLACK: the worker raises its own timer slack to half the poll
 // interval (never below the kernel's 50 us default). Idle waits of many
@@ -89,11 +89,11 @@ namespace nexigen::logging::detail {
 ///
 /// Alias exported so logger internals and tests name the same policy type the
 /// worker applies: spin budget, geometric sleep ceiling, and timer slack.
-using core::WorkerTuning;
+using nexigen::runtime::WorkerTuning;
 
 /// @brief Consumer thread + drain loop + flush handshake over a Sink interface.
 ///
-/// One instance per async logger, owning one `core::WorkerThread`. Producers
+/// One instance per async logger, owning one `nexigen::runtime::WorkerThread`. Producers
 /// never wait on it: the worker drains every registered shard round-robin in
 /// bounded batches, renders deferred formats into sink-owned scratch on this
 /// thread, and answers flush barriers between sweeps.
@@ -218,7 +218,7 @@ class AsyncWorker {
     /// Only the first failure is kept; later events do not replace it.
     std::uint8_t pending_event_error_{0};
 
-    /// @brief Worker-side hooks installed into `core::WorkerThread`.
+    /// @brief Worker-side hooks installed into `nexigen::runtime::WorkerThread`.
     ///
     /// The thread wrapper applies the `ThreadSpec`, then calls `on_start()` and
     /// `run()` on the consumer thread. `self` points back to the owning
@@ -238,12 +238,13 @@ class AsyncWorker {
 
         /// @brief Thread entry point: run the drain loop until stop is requested.
         ///
-        /// @param stop Stop token supplied by `core::WorkerThread`.
+        /// @param stop Stop token supplied by `nexigen::runtime::WorkerThread`.
         void run(std::stop_token stop) noexcept { self->run_loop(stop); }
     };
 
     /// @brief Worker thread; declared LAST so it joins before `sink_`/`producer_` die.
-    core::WorkerThread<Body> worker_{}; ///< LAST member: joins before sink_/producer_ die
+    nexigen::runtime::WorkerThread<Body>
+        worker_{}; ///< LAST member: joins before sink_/producer_ die
 
     /// @brief Signal an optional batch boundary to the sink.
     ///
@@ -574,7 +575,8 @@ public:
     ///       object survives.
     template <class... Args>
         requires std::constructible_from<Sink, Args...>
-    [[nodiscard]] core::Status start(Producer& producer, const core::ThreadSpec& thread_spec,
+    [[nodiscard]] core::Status start(Producer& producer,
+                                     const nexigen::runtime::ThreadSpec& thread_spec,
                                      Args&&... sink_args) noexcept {
         return start_impl(producer, thread_spec, 0U, std::forward<Args>(sink_args)...);
     }
@@ -595,7 +597,7 @@ public:
     template <class... Args>
         requires std::constructible_from<Sink, Args...>
     [[nodiscard]] core::Status
-    start_with_stack(Producer& producer, const core::ThreadSpec& thread_spec,
+    start_with_stack(Producer& producer, const nexigen::runtime::ThreadSpec& thread_spec,
                      std::size_t stack_size, Args&&... sink_args) noexcept {
         return start_impl(producer, thread_spec, stack_size, std::forward<Args>(sink_args)...);
     }
@@ -610,7 +612,8 @@ public:
     /// @return OK once the thread exists, otherwise the spec/start error.
     template <class... Args>
         requires std::constructible_from<Sink, Args...>
-    [[nodiscard]] core::Status start_impl(Producer& producer, const core::ThreadSpec& thread_spec,
+    [[nodiscard]] core::Status start_impl(Producer& producer,
+                                          const nexigen::runtime::ThreadSpec& thread_spec,
                                           std::size_t stack_size, Args&&... sink_args) noexcept {
         const core::Status valid = thread_spec.validate();
         if (!valid) {
@@ -732,7 +735,7 @@ public:
 
     /// @brief Whether the consumer thread is currently running.
     ///
-    /// The snapshot is derived from `core::WorkerThread::joinable()`, so it turns
+    /// The snapshot is derived from `nexigen::runtime::WorkerThread::joinable()`, so it turns
     /// false only after `stop()` has joined the thread. Unlike `writer_started()`
     /// it is not a start-time latch: a worker that was started and then stopped
     /// reports `false`.
@@ -801,7 +804,7 @@ public:
     ///         applied; valid after `writer_started()`.
     /// @note Spec `logging/file-logger`, requirement "Background writer CPU core
     ///       affinity" (best-effort failures stay visible).
-    [[nodiscard]] const core::ThreadApplyReport& writer_thread_report() const noexcept {
+    [[nodiscard]] const nexigen::runtime::ThreadApplyReport& writer_thread_report() const noexcept {
         return worker_.report();
     }
     /// @brief Affinity mask as observed by the worker after startup.

@@ -60,7 +60,7 @@ Each producer thread SHALL own exactly one exclusive shard acquired through `thr
 
 ### Requirement: CPU-pinned background consumer
 
-`TracerProvider` SHALL run its existing background consumer (`std::jthread`) with a configured `ThreadSpec` instead of a uint64 core mask. The consumer SHALL self-apply the spec before `binding_.start` and before its first delivery, supporting CPUs above 63, naming, and Other/FIFO/RR scheduling; a zero/empty set inherits OS placement. It SHALL drain registered shards round-robin with bounded slices while producers never wait. Best-effort failures SHALL remain visible without stopping delivery; required failures SHALL make `initialize()` fail and join the worker before its drain loop. Idle behavior SHALL retain `core::WorkerTuning` unchanged.
+`TracerProvider` SHALL run its existing background consumer (`std::jthread`) with a configured `ThreadSpec` instead of a uint64 core mask. The consumer SHALL self-apply the spec before `binding_.start` and before its first delivery, supporting CPUs above 63, naming, and Other/FIFO/RR scheduling; a zero/empty set inherits OS placement. It SHALL drain registered shards round-robin with bounded slices while producers never wait. Best-effort failures SHALL remain visible without stopping delivery; required failures SHALL make `initialize()` fail and join the worker before its drain loop. Idle behavior SHALL retain `nexigen::runtime::WorkerTuning` unchanged.
 
 #### Scenario: Worker affinity matches the configured mask
 

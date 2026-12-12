@@ -600,7 +600,7 @@ void test_console_concurrent_truncation() {
     NX_CHECK(producer.initialize().has_value());
 
     detail::AsyncWorker<P, LongLineConsoleSink> worker{};
-    NX_CHECK(worker.start(producer, core::ThreadSpec{}, long_function).has_value());
+    NX_CHECK(worker.start(producer, nexigen::runtime::ThreadSpec{}, long_function).has_value());
     for (int i = 0; i < 5000 && !worker.writer_started(); ++i) {
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }

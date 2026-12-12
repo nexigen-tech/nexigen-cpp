@@ -12,7 +12,7 @@
 #include <nexigen/runtime/thread_management_json.hpp>
 #include <nexigen/runtime/worker_thread.hpp>
 
-namespace nexigen::core {
+namespace nexigen::runtime {
 
 /// @brief Cold-path ADL JSON dump of the worker state.
 ///
@@ -40,4 +40,4 @@ inline void to_json(nlohmann::json& j, const WorkerThread<Body>& worker) {
     };
 }
 
-} // namespace nexigen::core
+} // namespace nexigen::runtime

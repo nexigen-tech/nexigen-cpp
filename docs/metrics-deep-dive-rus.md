@@ -469,7 +469,7 @@ real-time потоки. На нуле поток отключён, и единс
 ```cpp
 metrics::MetricProviderConfig config{};
 config.collect_interval = std::chrono::nanoseconds{50'000'000};
-config.worker_thread.set_cpus(core::CpuSet::from_core_mask(core_mask)); // увести подальше
+config.worker_thread.set_cpus(runtime::CpuSet::from_core_mask(core_mask)); // увести подальше
 
 metrics::MetricProvider provider{config, sink};
 if (!provider.startup_status()) { /* ошибка affinity/config/старта воркера */ }

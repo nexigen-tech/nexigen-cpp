@@ -74,15 +74,15 @@ void test_config_compatibility() {
     // Legacy positional initialization (pre-main_thread member order) still
     // compiles because main_thread is appended last.
     [[maybe_unused]] logging::LogDaemonConfig positional{
-        std::string{"svc"},      std::string{"/tmp"}, std::uint64_t{20}, std::uint32_t{5},
-        core::LogLevel::Warning, core::CpuSet{},      std::uint32_t{500}};
+        std::string{"svc"},      std::string{"/tmp"},        std::uint64_t{20}, std::uint32_t{5},
+        core::LogLevel::Warning, nexigen::runtime::CpuSet{}, std::uint32_t{500}};
 }
 
 void test_config_thread_fields() {
     logging::LogDaemonConfig config{};
     NX_CHECK(config.main_thread.set_name("logd-main").has_value());
-    config.main_thread.set_cpus(nexigen::core::CpuSet::from_core_mask(1ULL));
-    config.bg_cpu_affinity = nexigen::core::CpuSet::from_core_mask(0b10ULL);
+    config.main_thread.set_cpus(nexigen::runtime::CpuSet::from_core_mask(1ULL));
+    config.bg_cpu_affinity = nexigen::runtime::CpuSet::from_core_mask(0b10ULL);
 
     const nlohmann::json json = config;
     logging::LogDaemonConfig parsed{};
@@ -94,8 +94,8 @@ void test_config_thread_fields() {
     // Effective spec: explicit main wins; empty main inherits legacy bg.
     NX_CHECK(logging::effective_main_thread_spec(config) == config.main_thread);
     logging::LogDaemonConfig legacy_affinity{};
-    legacy_affinity.bg_cpu_affinity = nexigen::core::CpuSet::from_core_mask(0b10ULL);
-    const nexigen::core::ThreadSpec inherited =
+    legacy_affinity.bg_cpu_affinity = nexigen::runtime::CpuSet::from_core_mask(0b10ULL);
+    const nexigen::runtime::ThreadSpec inherited =
         logging::effective_main_thread_spec(legacy_affinity);
     NX_CHECK(inherited.cpus() == legacy_affinity.bg_cpu_affinity);
     NX_CHECK(!inherited.has_requests() == false);
@@ -112,7 +112,7 @@ void test_config_strict_parsing() {
     cfg.max_file_size_mb = 42ULL;
     cfg.max_archive_files = 7U;
     cfg.min_log_level_storage = core::LogLevel::Error;
-    cfg.bg_cpu_affinity = core::CpuSet::from_core_mask(0b11ULL);
+    cfg.bg_cpu_affinity = nexigen::runtime::CpuSet::from_core_mask(0b11ULL);
     NX_CHECK(cfg.main_thread.set_name("strict-main").has_value());
     cfg.batch_flush_interval_ms = 250U;
 

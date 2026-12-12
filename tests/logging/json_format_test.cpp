@@ -394,7 +394,7 @@ void test_config_json_strict_dialect() {
         file.spam_protection.bypass_min_level = LogLevel::Error;
         file.rotation.kind = RotationSchedule::Custom;
         file.rotation.custom_ns = 77ULL;
-        file.background_cpus = CpuSet::from_core_mask(0b1010ULL);
+        file.background_cpus = nexigen::runtime::CpuSet::from_core_mask(0b1010ULL);
         file.max_file_size_bytes = 555ULL;
         file.worker_poll_interval_us = 88U;
 
@@ -439,7 +439,7 @@ void test_config_json_strict_dialect() {
     {
         ConsoleLoggerConfig console{};
         console.initial_level = LogLevel::Warning;
-        console.background_cpus = CpuSet::from_core_mask(0b11ULL);
+        console.background_cpus = nexigen::runtime::CpuSet::from_core_mask(0b11ULL);
         console.worker_poll_interval_us = 44U;
         console.spam_protection.enable_repeat_suppression = true;
         console.spam_protection.bypass_min_level = LogLevel::Warning;
@@ -480,7 +480,7 @@ void test_config_json_strict_dialect() {
         ice.throttle.max_records_per_window = 3ULL;
         ice.throttle.window_ns = 11ULL;
         ice.spam_protection.bypass_min_level = LogLevel::Error;
-        ice.background_cpus = CpuSet::from_core_mask(1ULL);
+        ice.background_cpus = nexigen::runtime::CpuSet::from_core_mask(1ULL);
         ice.worker_poll_interval_us = 33U;
 
         expect_rejected_documents(

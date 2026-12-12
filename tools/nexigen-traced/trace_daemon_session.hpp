@@ -264,7 +264,7 @@ public:
     ///
     /// @return The thread-apply report captured by the most recent `start()`;
     ///         empty when affinity was never attempted.
-    [[nodiscard]] const core::ThreadApplyReport& thread_report() const noexcept {
+    [[nodiscard]] const nexigen::runtime::ThreadApplyReport& thread_report() const noexcept {
         return thread_report_;
     }
     /// @brief Path of the most recent successful snapshot.
@@ -318,8 +318,9 @@ private:
     ///       calling thread by core mask" and "Single implementation behind
     ///       module shims". Cold path, called once from `start()`.
     void apply_affinity() noexcept {
-        core::ThreadApplyReport report{};
-        const core::Status affinity = core::apply_thread_spec_self(config_.bg_cpu_affinity, report);
+        nexigen::runtime::ThreadApplyReport report{};
+        const core::Status affinity =
+            nexigen::runtime::apply_thread_spec_self(config_.bg_cpu_affinity, report);
         thread_report_ = report;
         if (!affinity) {
             std::fprintf(stderr, "nexigen-traced: thread affinity not fully applied: %s\n",
@@ -628,7 +629,7 @@ private:
     /// Application-state publisher used to report `Running`.
     std::optional<nexigen::contracts::ApplicationStateReporter> reporter_{};
     /// Per-attribute affinity/scheduler outcome of `apply_affinity()`.
-    core::ThreadApplyReport thread_report_{};
+    nexigen::runtime::ThreadApplyReport thread_report_{};
     /// Path of the most recent successful snapshot.
     std::string last_dump_path_{};
     /// Cumulative frames pushed into the ring.

@@ -70,7 +70,7 @@ namespace nexigen::exec {
 [[nodiscard]] core::Status make_execution_manager_logger_config(
     const logging::Settings& settings, std::string_view primary_dir,
     std::string_view execution_manager_name, core::LogLevel level,
-    const core::CpuSet& background_cpus, logging::FileLoggerConfig& out) noexcept;
+    const nexigen::runtime::CpuSet& background_cpus, logging::FileLoggerConfig& out) noexcept;
 
 /// @brief Report a logging-settings load failure through the warning channel.
 ///
@@ -112,7 +112,8 @@ void warn_logging_settings_diagnostics(const logging::Settings& settings,
 /// @note Spec `exec/logging`, requirement "Logging is best-effort".
 [[nodiscard]] core::Status
 init_execution_manager_logging(std::string_view primary_dir, const logging::Settings& settings,
-                               core::LogLevel level, const core::CpuSet& background_cpus = {},
+                               core::LogLevel level,
+                               const nexigen::runtime::CpuSet& background_cpus = {},
                                std::string_view execution_manager_name = {}) noexcept;
 
 /// @brief Flush and destroy the logger so no worker thread survives a fork.
@@ -207,7 +208,8 @@ void shutdown_execution_manager_logging() noexcept;
 /// @note Spec `exec/logging`, requirement "Affinity failures are non-fatal
 ///       warnings".
 [[nodiscard]] core::Status
-apply_execution_manager_thread_spec(const core::ThreadSpec& spec, core::ThreadApplyReport& report,
+apply_execution_manager_thread_spec(const nexigen::runtime::ThreadSpec& spec,
+                                    nexigen::runtime::ThreadApplyReport& report,
                                     std::string_view context = {}) noexcept;
 
 /// @brief Apply a full thread spec on the calling thread before its control
@@ -222,7 +224,7 @@ apply_execution_manager_thread_spec(const core::ThreadSpec& spec, core::ThreadAp
 /// @note Spec `exec/logging`, requirement "Manifest configures
 ///       execution_manager thread affinity".
 [[nodiscard]] core::Status
-apply_execution_manager_thread_spec(const core::ThreadSpec& spec,
+apply_execution_manager_thread_spec(const nexigen::runtime::ThreadSpec& spec,
                                     std::string_view context = {}) noexcept;
 
 /// @brief Human-readable per-attribute rendering of a thread apply report.
@@ -235,7 +237,8 @@ apply_execution_manager_thread_spec(const core::ThreadSpec& spec,
 /// @return Operator-facing warning text.
 /// @note Spec `exec/logging`, requirement "Affinity failures are non-fatal
 ///       warnings".
-[[nodiscard]] std::string describe_thread_apply_report(const core::ThreadApplyReport& report);
+[[nodiscard]] std::string
+describe_thread_apply_report(const nexigen::runtime::ThreadApplyReport& report);
 
 /// @brief Legacy CPU-list adapter for control-thread affinity.
 ///

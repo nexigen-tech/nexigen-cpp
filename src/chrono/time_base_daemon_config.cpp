@@ -176,7 +176,7 @@ void from_json(const nlohmann::json& j, TimeBaseDaemonConfig& out) noexcept {
     core::detail::read_string(j, "record_session_path", out.record_session_path);
     core::detail::read_string(j, "history_path", out.history_path);
     if (const auto thread_it = j.find("main_thread"); thread_it != j.end()) {
-        core::from_json(*thread_it, out.main_thread);
+        nexigen::runtime::from_json(*thread_it, out.main_thread);
     }
     const auto domains_it = j.find("domains");
     if (domains_it != j.end() && domains_it->is_array()) {

@@ -39,8 +39,8 @@ struct TraceDaemonConfig {
     bool trigger_on_recovery{true};                              ///< dump on PHM notification
     std::string app_name{"TRCD"};                                ///< readiness channel (≤ 63 B)
     std::string time_base_segment_name{
-        "/nexigen-timebase"};           ///< published time-base segment (≤ 255 B)
-    core::ThreadSpec bg_cpu_affinity{}; ///< empty = inherited placement
+        "/nexigen-timebase"};                       ///< published time-base segment (≤ 255 B)
+    nexigen::runtime::ThreadSpec bg_cpu_affinity{}; ///< empty = inherited placement
 
 private:
     [[nodiscard]] core::Status validate_names() const noexcept {

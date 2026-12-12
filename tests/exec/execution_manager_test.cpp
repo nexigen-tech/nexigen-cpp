@@ -1115,7 +1115,7 @@ void test_start_options() {
     options.log_level = core::LogLevel::Warning;
     options.env = {{"NEXIGEN_TEST_OPTION", "yes"}};
     if (const auto cpu = first_allowed_cpu(); cpu.has_value()) {
-        options.cpus = core::CpuSet::from_core_mask(1ULL << *cpu);
+        options.cpus = nexigen::runtime::CpuSet::from_core_mask(1ULL << *cpu);
     }
     NX_CHECK(!options.to_string().empty());
     const std::vector<std::string> child_command{

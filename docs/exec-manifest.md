@@ -33,9 +33,9 @@ struct SuiteManifest {
     std::uint32_t suite_restart_attempts{0};             // whole-suite relaunch budget
     std::uint64_t suite_restart_delay_s{5};              // delay before a relaunch
     std::string manifest_path{};                         // absolute manifest path
-    core::ThreadSpec execution_manager_control_thread{}; // EM control-thread placement
-    core::ThreadSpec execution_manager_logger_thread{};  // EM logger-thread placement
-    core::CpuSet background_cpu_affinity{};              // suite background core pool
+    runtime::ThreadSpec execution_manager_control_thread{}; // EM control-thread placement
+    runtime::ThreadSpec execution_manager_logger_thread{};  // EM logger-thread placement
+    runtime::CpuSet background_cpu_affinity{};              // suite background core pool
     std::vector<ResourceGroupConfig> resource_groups{};  // named resource limits
     TrustedPlatformConfig trusted_platform{};            // executable-digest policy
     std::vector<SettingsDigest> settings_digests{};      // settings-file integrity
@@ -66,8 +66,8 @@ struct AppSpec {
     std::string command{};             // executable (resolved or absolute)
     std::string function_group{};      // the Function Group it belongs to
     std::vector<StateDependentStartupConfig> startup_configs{}; // per-state launch config
-    core::CpuSet cpus{};               // affinity request (empty = unrestricted)
-    core::CpuSet background_cpu_affinity{}; // per-app override of the suite pool
+    runtime::CpuSet cpus{};               // affinity request (empty = unrestricted)
+    runtime::CpuSet background_cpu_affinity{}; // per-app override of the suite pool
     std::uint64_t idle_timeout_s{0};   // stop sequence after this many seconds (0 = none)
     ImpactOnAppSuiteOperability impact{ImpactOnAppSuiteOperability::Degrade};
     ProcessType type{ProcessType::Daemon};
@@ -138,7 +138,7 @@ enum class ProcessType : std::uint8_t {
 struct ResourceGroupConfig {     // "resource_groups"
     std::string name{};          // unique group name
     std::uint64_t memory_limit_mb{0};   // RLIMIT_AS (0 = unlimited)
-    core::CpuSet cpus{};         // default CPU set
+    runtime::CpuSet cpus{};         // default CPU set
     std::string working_dir{};   // child working dir ("" = inherit)
     std::uint64_t cpu_quota_us{0};      // cgroup cpu.max quota (0 = unlimited)
     std::uint64_t cpu_period_us{100000}; // cgroup cpu.max period

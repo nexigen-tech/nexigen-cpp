@@ -5,7 +5,8 @@
 
 namespace nexigen::sm {
 
-TransitionAudit::TransitionAudit(std::string path, core::ThreadSpec spec) : path_(std::move(path)) {
+TransitionAudit::TransitionAudit(std::string path, nexigen::runtime::ThreadSpec spec)
+    : path_(std::move(path)) {
     file_ = std::fopen(path_.c_str(), "a");
     static_cast<void>(worker_.start(spec, Body{this}));
 }

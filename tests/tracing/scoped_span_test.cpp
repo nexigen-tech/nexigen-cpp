@@ -477,7 +477,7 @@ void test_scoped_span_cross_thread(tracing::Tracer<1024, 4>* tracer,
         {
             auto live = tracer->start_span("cross-root", tracing::SpanKind::Internal);
             const tracing::SpanContext ctx = live.context();
-            core::SpscRingBuffer<tracing::SpanContext, 4> handoff{};
+            nexigen::runtime::SpscRingBuffer<tracing::SpanContext, 4> handoff{};
             NX_CHECK(handoff.try_push(ctx).has_value());
             std::jthread worker([tracer, &handoff, &sink, provider] {
                 tracing::SpanContext received{};

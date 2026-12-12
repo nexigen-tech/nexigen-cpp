@@ -77,7 +77,7 @@ public:
     /// @return `Status{}` on success.
     [[nodiscard]] nexigen::core::Status start(const std::string& path, ExportFormat format,
                                               std::uint64_t total, TimeContext time,
-                                              nexigen::core::ThreadSpec spec = {}) noexcept;
+                                              nexigen::runtime::ThreadSpec spec = {}) noexcept;
 
     /// @brief Offer one record to the writer.
     /// @param record Record copy.
@@ -109,7 +109,7 @@ private:
     /// @return `false` on any write failure.
     bool write_record(const ExportRecord& record) noexcept;
 
-    nexigen::core::SpscRingBuffer<ExportRecord, queue_capacity> queue_{}; ///< Bounded hand-off.
+    nexigen::runtime::SpscRingBuffer<ExportRecord, queue_capacity> queue_{}; ///< Bounded hand-off.
     std::binary_semaphore wake_{0};            ///< Producer-to-writer wake-up.
     std::jthread worker_{};                    ///< Writer thread.
     std::atomic<bool> finished_{false};        ///< No more records will be queued.
@@ -121,7 +121,7 @@ private:
     std::uint64_t total_{0};                   ///< Expected count.
     ExportFormat format_{ExportFormat::Jsonl}; ///< Selected format.
     TimeContext time_{};                       ///< Timestamp context.
-    nexigen::core::ThreadSpec spec_{};         ///< Writer placement request.
+    nexigen::runtime::ThreadSpec spec_{};      ///< Writer placement request.
     int fd_{-1};                               ///< Open output descriptor.
 };
 

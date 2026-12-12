@@ -37,8 +37,8 @@ struct MetricDaemonConfig {
     std::uint64_t max_storage_mb{50};                          ///< History quota (0 = unbounded).
     std::uint32_t batch_flush_interval_ms{500};                ///< Render/flush timer (ms).
     std::uint32_t max_metrics{256};                            ///< Aggregation table capacity.
-    core::ThreadSpec bg_cpu_affinity{};                        ///< Drain worker affinity.
-    core::ThreadSpec http_thread{}; ///< HTTP thread (empty = use `bg_cpu_affinity`).
+    nexigen::runtime::ThreadSpec bg_cpu_affinity{};            ///< Drain worker affinity.
+    nexigen::runtime::ThreadSpec http_thread{}; ///< HTTP thread (empty = use `bg_cpu_affinity`).
 
     /// @brief Render the configuration as a cold-path diagnostic string.
     ///

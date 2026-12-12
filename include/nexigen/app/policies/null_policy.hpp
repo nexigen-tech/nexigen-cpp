@@ -38,7 +38,7 @@ struct NullPolicy {
     /// @note Spec `app/policies`, requirement "Stateless infrastructure policy".
     static core::Status emplace_logger(std::optional<Logger>& out, const logging::Settings&,
                                        const TelemetryIdentity&,
-                                       const core::CpuSet& = {}) noexcept {
+                                       const nexigen::runtime::CpuSet& = {}) noexcept {
         out.emplace();
         return {};
     }

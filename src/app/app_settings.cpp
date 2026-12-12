@@ -103,11 +103,11 @@ core::Status load_application_settings(const core::SettingsPath& path, Settings&
     }
     const auto it = document.find("background_cpus");
     if (it == document.end()) {
-        out.background_cpus = core::CpuSet{};
+        out.background_cpus = nexigen::runtime::CpuSet{};
         return {};
     }
-    core::CpuSet parsed = out.background_cpus;
-    if (!core::parse_cpu_set_json(*it, parsed)) {
+    nexigen::runtime::CpuSet parsed = out.background_cpus;
+    if (!nexigen::runtime::parse_cpu_set_json(*it, parsed)) {
         return std::unexpected(core::ErrorCode::InvalidArgument);
     }
     out.background_cpus = parsed;

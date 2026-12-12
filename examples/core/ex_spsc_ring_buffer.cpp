@@ -50,7 +50,7 @@ constexpr std::uint64_t k_packet_count = 4096;
 /// The queue outlives both threads (static storage: the type is non-movable).
 /// Capacity 1024: producer/consumer index cells and payload each own their
 /// cache lines; publication is release/acquire, the steady path is relaxed.
-nexigen::core::SpscRingBuffer<TelemetryPacket, 1024> queue{};
+nexigen::runtime::SpscRingBuffer<TelemetryPacket, 1024> queue{};
 
 /// Set by the producer as soon as it observes its first BufferFull, so main
 /// can start the consumer only after the full outcome is demonstrated.

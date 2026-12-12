@@ -230,7 +230,7 @@ Every function introduced or modified by this refactor SHALL have cyclomatic com
 
 ### Requirement: Spec emptiness and fallback are explicit
 
-`ThreadSpec::has_requests()` SHALL return true exactly when the spec requests at least one attribute: a non-empty name, a non-empty CPU set, or an explicitly configured scheduler (including an explicit `Other,0` reset). `core::effective_thread_spec(primary, fallback)` SHALL return `primary` when it has requests and `fallback` otherwise, without mutating either argument.
+`ThreadSpec::has_requests()` SHALL return true exactly when the spec requests at least one attribute: a non-empty name, a non-empty CPU set, or an explicitly configured scheduler (including an explicit `Other,0` reset). `nexigen::runtime::effective_thread_spec(primary, fallback)` SHALL return `primary` when it has requests and `fallback` otherwise, without mutating either argument.
 
 #### Scenario: A default spec requests nothing
 

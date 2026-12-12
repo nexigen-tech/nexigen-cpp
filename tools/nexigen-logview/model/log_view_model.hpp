@@ -188,7 +188,7 @@ public:
     /// @param queue SPSC hand-off queue.
     /// @param overflow_total Capture overflow counter after the drain.
     /// @return Number of records ingested.
-    std::size_t drain(nexigen::core::SpscRingBuffer<IngressRecord, 65536>& queue,
+    std::size_t drain(nexigen::runtime::SpscRingBuffer<IngressRecord, 65536>& queue,
                       std::uint64_t overflow_total) noexcept;
 
     /// @brief Start a chunked rebuild on the focused view.
@@ -442,24 +442,24 @@ private:
         return index_bytes_for(slots) <= view_index_budget_;
     }
 
-    RecordRing ring_;                                      ///< Shared history.
-    ColorManager colors_{};                                ///< Shared colors.
-    TimeContext base_time_{};                              ///< Shared time base.
-    std::string runtime_service_{};                        ///< Service active for this process.
-    std::uint32_t runtime_memory_mb_{0};                   ///< Ring budget active for this process.
-    nexigen::core::ThreadSpec runtime_capture_thread_{};   ///< Active capture placement.
-    nexigen::core::ThreadSpec runtime_export_thread_{};    ///< Active export placement.
-    LogViewConfig config_{};                               ///< Configuration.
-    ResourceGuard guard_{};                                ///< ECO guard.
-    ExportWriter export_{};                                ///< Export job.
-    HistorySource export_history_{};                       ///< History the export reads.
-    std::shared_ptr<const FrozenHistory> export_frozen_{}; ///< Pinned export snapshot.
-    std::vector<std::uint64_t> export_seqs_{};             ///< Selection copied at export start.
-    std::vector<std::unique_ptr<LogView>> views_{};        ///< Open views in creation order.
-    LogView fallback_{};                                   ///< Safe empty view.
-    ViewId focused_id_{0};                                 ///< Focused view identity.
-    ViewId next_id_{1};                                    ///< Next view identity.
-    std::string last_clone_status_{};                      ///< Last clone clipping summary.
+    RecordRing ring_;                    ///< Shared history.
+    ColorManager colors_{};              ///< Shared colors.
+    TimeContext base_time_{};            ///< Shared time base.
+    std::string runtime_service_{};      ///< Service active for this process.
+    std::uint32_t runtime_memory_mb_{0}; ///< Ring budget active for this process.
+    nexigen::runtime::ThreadSpec runtime_capture_thread_{}; ///< Active capture placement.
+    nexigen::runtime::ThreadSpec runtime_export_thread_{};  ///< Active export placement.
+    LogViewConfig config_{};                                ///< Configuration.
+    ResourceGuard guard_{};                                 ///< ECO guard.
+    ExportWriter export_{};                                 ///< Export job.
+    HistorySource export_history_{};                        ///< History the export reads.
+    std::shared_ptr<const FrozenHistory> export_frozen_{};  ///< Pinned export snapshot.
+    std::vector<std::uint64_t> export_seqs_{};              ///< Selection copied at export start.
+    std::vector<std::unique_ptr<LogView>> views_{};         ///< Open views in creation order.
+    LogView fallback_{};                                    ///< Safe empty view.
+    ViewId focused_id_{0};                                  ///< Focused view identity.
+    ViewId next_id_{1};                                     ///< Next view identity.
+    std::string last_clone_status_{};                       ///< Last clone clipping summary.
     std::size_t view_index_budget_{static_cast<std::size_t>(-1)}; ///< Per-view index limit.
     std::vector<std::string> pending_hidden_{}; ///< Hidden sources not yet observed.
 

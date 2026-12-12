@@ -7,7 +7,7 @@
 #include <cstdint>
 
 #if !defined(_GNU_SOURCE) && defined(__linux__)
-#error "nexigen::core::affinity requires _GNU_SOURCE (pthread_*affinity_np are glibc extensions)"
+#error "nexigen::runtime::affinity requires _GNU_SOURCE (pthread_*affinity_np are glibc extensions)"
 #endif
 
 #include <pthread.h>
@@ -15,7 +15,7 @@
 
 #include <nexigen/runtime/thread_management.hpp>
 
-namespace nexigen::core::affinity {
+namespace nexigen::runtime::affinity {
 
 namespace {
 
@@ -39,7 +39,7 @@ std::uint64_t cpuset_to_mask(const cpu_set_t& set) noexcept {
 
 } // namespace
 
-Status pin_self(std::uint64_t core_mask) noexcept {
+core::Status pin_self(std::uint64_t core_mask) noexcept {
     if (core_mask == 0ULL) {
         return std::unexpected(core::ErrorCode::InvalidArgument);
     }
@@ -51,7 +51,7 @@ Status pin_self(std::uint64_t core_mask) noexcept {
     return {};
 }
 
-Status self_affinity(std::uint64_t& core_mask_out) noexcept {
+core::Status self_affinity(std::uint64_t& core_mask_out) noexcept {
     cpu_set_t set{};
     if (::pthread_getaffinity_np(::pthread_self(), sizeof(set), &set) != 0) {
         return std::unexpected(core::ErrorCode::SystemError);
@@ -60,4 +60,4 @@ Status self_affinity(std::uint64_t& core_mask_out) noexcept {
     return {};
 }
 
-} // namespace nexigen::core::affinity
+} // namespace nexigen::runtime::affinity

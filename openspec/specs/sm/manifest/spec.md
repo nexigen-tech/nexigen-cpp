@@ -35,7 +35,7 @@ The manifest SHALL provide a cold-path `to_string()` member plus free helper and
 
 ### Requirement: SM manifest carries background thread specs
 
-`SmManifest` SHALL carry a `bg_thread` spec and an `audit_thread` spec as `core::ThreadSpec` fields. The transition-audit worker SHALL apply `effective_thread_spec(audit_thread, bg_thread)` on its own thread. Empty specs SHALL preserve inherited attributes. Both fields SHALL participate in the manifest JSON round-trip and diagnostics.
+`SmManifest` SHALL carry a `bg_thread` spec and an `audit_thread` spec as `nexigen::runtime::ThreadSpec` fields. The transition-audit worker SHALL apply `effective_thread_spec(audit_thread, bg_thread)` on its own thread. Empty specs SHALL preserve inherited attributes. Both fields SHALL participate in the manifest JSON round-trip and diagnostics.
 
 #### Scenario: Empty specs preserve inherited attributes
 

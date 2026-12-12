@@ -100,7 +100,7 @@ void test_config_strings() {
         .initial_level = LogLevel::Debug,
         .throttle = throttle,
         .rotation = rotation,
-        .background_cpus = core::CpuSet::from_core_mask(1ULL << 6U),
+        .background_cpus = nexigen::runtime::CpuSet::from_core_mask(1ULL << 6U),
         .max_file_size_bytes = 8192ULL,
     };
     s = cfg.to_string();
@@ -140,7 +140,7 @@ void test_config_strings() {
     NX_CHECK(accumulated.total() == 22U);
 
     ConsoleLogger<>::Config console_cfg{.initial_level = LogLevel::Warning};
-    console_cfg.background_cpus = core::CpuSet::from_core_mask(1ULL << 6U);
+    console_cfg.background_cpus = nexigen::runtime::CpuSet::from_core_mask(1ULL << 6U);
     s = console_cfg.to_string();
     NX_CHECK(s.find("warning") != std::string::npos);
     NX_CHECK(s.find("background_cpus=6") != std::string::npos);

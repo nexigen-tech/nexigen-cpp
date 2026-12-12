@@ -32,9 +32,9 @@ struct ConsoleLoggerConfig {
     /// @brief Severity threshold applied at initialization.
     core::LogLevel initial_level{core::LogLevel::Info};
     /// @brief Background core pool; an empty set inherits the creator's affinity.
-    core::CpuSet background_cpus{};
+    nexigen::runtime::CpuSet background_cpus{};
     /// @brief Ceiling of the worker's idle sleep; clamped to `[50, 100000]` us.
-    std::uint32_t worker_poll_interval_us{core::WorkerTuning::default_poll_interval_us};
+    std::uint32_t worker_poll_interval_us{nexigen::runtime::WorkerTuning::default_poll_interval_us};
     /// @brief Anti-spam policy published to the producer before the writer starts.
     SpamProtectionConfig spam_protection{};
 

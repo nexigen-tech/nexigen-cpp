@@ -67,7 +67,7 @@ trivially copyable и не более 24 байт, поэтому помещае
 auto parent = (*tracer)->start_span("dispatch", tracing::SpanKind::Producer);
 const tracing::SpanContext ctx = parent.context();   // захват ДО конца parent
 
-core::SpscRingBuffer<tracing::SpanContext, 4> handoff{};
+runtime::SpscRingBuffer<tracing::SpanContext, 4> handoff{};
 handoff.try_push(ctx);                               // подойдёт любая bounded очередь
 
 // Поток-потребитель.

@@ -838,7 +838,7 @@ The header-only rank-3 module `nexigen::contracts` (`include/nexigen/contracts/`
 _Avoid_: shared types, common module
 
 **Runtime module**:
-The rank-1 STATIC module `nexigen::runtime` (`include/nexigen/runtime/`, `src/runtime/`) that owns the thread, worker, shard-pool, SPSC-ring and affinity primitives. It depends only on `core`; a runtime header is JSON-free, so its JSON and `std::formatter` surfaces live in `_json`/`_format` companion headers, and its non-template definitions are compiled (ADR 0024).
+The rank-1 STATIC module `nexigen::runtime` (`include/nexigen/runtime/`, `src/runtime/`) that owns the thread, worker, shard-pool, SPSC-ring and affinity primitives. Every type is declared in `nexigen::runtime` (sub-namespaces `affinity`, `thread_management_detail`, `settings_io`); only the `EnumTraits` tables stay in `nexigen::core`. It depends only on `core`; a runtime header is JSON-free, so its JSON and `std::formatter` surfaces live in `_json`/`_format` companion headers, and its non-template definitions are compiled (ADR 0024, ADR 0026).
 _Avoid_: core primitives, threading module
 
 **JSON-free runtime header**:

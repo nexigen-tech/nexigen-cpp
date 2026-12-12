@@ -15,11 +15,11 @@
 
 /// @brief The worker formats as its diagnostic string (mandate 11).
 ///
-/// @tparam Body Worker body type constrained by `nexigen::core::WorkerBody`.
+/// @tparam Body Worker body type constrained by `nexigen::runtime::WorkerBody`.
 /// @note Spec `core/worker-thread`, requirement "WorkerThread diagnostics follow
 ///       the serialization contract".
-template <nexigen::core::WorkerBody Body>
-struct std::formatter<nexigen::core::WorkerThread<Body>> : std::formatter<std::string_view> {
+template <nexigen::runtime::WorkerBody Body>
+struct std::formatter<nexigen::runtime::WorkerThread<Body>> : std::formatter<std::string_view> {
     /// @brief Format the worker as `worker.to_string()`.
     ///
     /// @tparam Ctx Format context type, for example `std::format_context`.
@@ -27,7 +27,7 @@ struct std::formatter<nexigen::core::WorkerThread<Body>> : std::formatter<std::s
     /// @param ctx Format context receiving the output.
     /// @return Iterator past the last character written.
     template <class Ctx>
-    auto format(const nexigen::core::WorkerThread<Body>& worker, Ctx& ctx) const {
+    auto format(const nexigen::runtime::WorkerThread<Body>& worker, Ctx& ctx) const {
         const std::string text = worker.to_string();
         return std::formatter<std::string_view>::format(text, ctx);
     }

@@ -80,9 +80,9 @@ struct LogViewConfig {
     /// @brief Level and application colors.
     ColorManager colors{};
     /// @brief Capture thread placement requested by the configuration.
-    nexigen::core::ThreadSpec capture_thread{};
+    nexigen::runtime::ThreadSpec capture_thread{};
     /// @brief Export thread placement requested by the configuration.
-    nexigen::core::ThreadSpec export_thread{};
+    nexigen::runtime::ThreadSpec export_thread{};
     /// @brief Persisted LIVE view definitions.
     std::vector<ViewConfig> views{};
     /// @brief Whether the `views` key was present when loading.

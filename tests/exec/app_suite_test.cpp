@@ -79,8 +79,8 @@ void run_suite(const char* name, void (*body)()) {
                 g_failures - before_failures);
 }
 
-[[nodiscard]] core::CpuSet invalid_cpu_set() {
-    core::CpuSet cpus{};
+[[nodiscard]] nexigen::runtime::CpuSet invalid_cpu_set() {
+    nexigen::runtime::CpuSet cpus{};
     static_cast<void>(cpus.add(1023));
     return cpus;
 }
@@ -329,9 +329,9 @@ void test_enums_and_serialization() {
         app_spec("app", "1", "/bin/true", exec::ImpactOnAppSuiteOperability::Failure);
     first_config(spec).args = {"--a", "b"};
     first_config(spec).env = {{"A", "1"}, {"B", "2"}};
-    spec.cpus = core::CpuSet::from_core_mask(1ULL);
+    spec.cpus = nexigen::runtime::CpuSet::from_core_mask(1ULL);
     NX_CHECK(spec.cpus.add(64).has_value());
-    spec.background_cpu_affinity = core::CpuSet::from_core_mask(0b10ULL);
+    spec.background_cpu_affinity = nexigen::runtime::CpuSet::from_core_mask(0b10ULL);
     first_config(spec).restart_attempts = 3;
     first_config(spec).restart_delay_s = 4;
     spec.log_level = core::LogLevel::Warning;
@@ -345,7 +345,8 @@ void test_enums_and_serialization() {
     NX_CHECK(first_config(spec_round).args.size() == 2 && first_config(spec_round).args[1] == "b");
     NX_CHECK(first_config(spec_round).env.size() == 2);
     NX_CHECK(spec_round.cpus.count() == 2U && spec_round.cpus.contains(64U));
-    NX_CHECK(spec_round.background_cpu_affinity == core::CpuSet::from_core_mask(0b10ULL));
+    NX_CHECK(spec_round.background_cpu_affinity ==
+             nexigen::runtime::CpuSet::from_core_mask(0b10ULL));
     NX_CHECK(spec_round.log_level == core::LogLevel::Warning);
     NX_CHECK(spec_round.type == exec::ProcessType::Oneshot);
     NX_CHECK(spec_json["type"] == "oneshot");
@@ -362,14 +363,15 @@ void test_enums_and_serialization() {
     manifest.suite_restart_attempts = 2;
     manifest.suite_restart_delay_s = 3;
     manifest.manifest_path = "/etc/nexigen/suite.json";
-    manifest.execution_manager_control_thread.set_cpus(core::CpuSet::from_core_mask(3));
+    manifest.execution_manager_control_thread.set_cpus(nexigen::runtime::CpuSet::from_core_mask(3));
     NX_CHECK(manifest.execution_manager_control_thread.set_name("control").has_value());
-    NX_CHECK(
-        manifest.execution_manager_control_thread.set_scheduler(core::SchedulingPolicy::Other, 0)
-            .has_value());
-    manifest.execution_manager_control_thread.set_apply_mode(core::ThreadApplyMode::Required);
-    manifest.execution_manager_logger_thread.set_cpus(core::CpuSet::from_core_mask(2));
-    manifest.background_cpu_affinity = core::CpuSet::from_core_mask(0b100ULL);
+    NX_CHECK(manifest.execution_manager_control_thread
+                 .set_scheduler(nexigen::runtime::SchedulingPolicy::Other, 0)
+                 .has_value());
+    manifest.execution_manager_control_thread.set_apply_mode(
+        nexigen::runtime::ThreadApplyMode::Required);
+    manifest.execution_manager_logger_thread.set_cpus(nexigen::runtime::CpuSet::from_core_mask(2));
+    manifest.background_cpu_affinity = nexigen::runtime::CpuSet::from_core_mask(0b100ULL);
     manifest.apps.push_back(spec);
     nlohmann::json manifest_json;
     exec::to_json(manifest_json, manifest);
@@ -381,7 +383,8 @@ void test_enums_and_serialization() {
     NX_CHECK(manifest_round.execution_manager_control_thread.name() == "control");
     NX_CHECK(manifest_round.execution_manager_control_thread.scheduler_configured());
     NX_CHECK(manifest_round.execution_manager_logger_thread.cpus().count() == 1U);
-    NX_CHECK(manifest_round.background_cpu_affinity == core::CpuSet::from_core_mask(0b100ULL));
+    NX_CHECK(manifest_round.background_cpu_affinity ==
+             nexigen::runtime::CpuSet::from_core_mask(0b100ULL));
     NX_CHECK(manifest_round.apps.size() == 1);
 
     exec::SuiteStatus status{};
@@ -463,8 +466,8 @@ void test_enums_and_serialization() {
     metadata.start_time_rfc3339 = "2026-11-01T00:00:00.000000000Z";
     metadata.start_time_mono_ns = 123;
     metadata.manifest_path = "/etc/nexigen/suite.json";
-    metadata.execution_manager_control_thread.set_cpus(core::CpuSet::from_core_mask(1));
-    metadata.execution_manager_logger_thread.set_cpus(core::CpuSet::from_core_mask(2));
+    metadata.execution_manager_control_thread.set_cpus(nexigen::runtime::CpuSet::from_core_mask(1));
+    metadata.execution_manager_logger_thread.set_cpus(nexigen::runtime::CpuSet::from_core_mask(2));
     metadata.apps.push_back(app_metadata);
     nlohmann::json metadata_json;
     exec::to_json(metadata_json, metadata);
@@ -649,23 +652,24 @@ void test_manifest_validation() {
     // Background core pool: inherited from the suite, overridable per app, and
     // required to stay inside the application's CPU set.
     exec::SuiteManifest pooled = manifest;
-    pooled.apps.front().cpus = core::CpuSet::from_core_mask(0b11ULL);
-    pooled.background_cpu_affinity = core::CpuSet::from_core_mask(0b01ULL);
+    pooled.apps.front().cpus = nexigen::runtime::CpuSet::from_core_mask(0b11ULL);
+    pooled.background_cpu_affinity = nexigen::runtime::CpuSet::from_core_mask(0b01ULL);
     NX_CHECK(exec::validate_suite_manifest(pooled).has_value());
 
-    pooled.background_cpu_affinity = core::CpuSet::from_core_mask(0b100ULL);
+    pooled.background_cpu_affinity = nexigen::runtime::CpuSet::from_core_mask(0b100ULL);
     NX_CHECK(failed_with(exec::validate_suite_manifest(pooled), core::ErrorCode::InvalidArgument));
 
-    pooled.apps.front().background_cpu_affinity = core::CpuSet::from_core_mask(0b10ULL);
+    pooled.apps.front().background_cpu_affinity = nexigen::runtime::CpuSet::from_core_mask(0b10ULL);
     NX_CHECK(exec::validate_suite_manifest(pooled).has_value());
     NX_CHECK(exec::resolved_background_cpus(pooled, pooled.apps.front()) ==
-             core::CpuSet::from_core_mask(0b10ULL));
+             nexigen::runtime::CpuSet::from_core_mask(0b10ULL));
 
-    pooled.apps.front().background_cpu_affinity = core::CpuSet::from_core_mask(0b100ULL);
+    pooled.apps.front().background_cpu_affinity =
+        nexigen::runtime::CpuSet::from_core_mask(0b100ULL);
     NX_CHECK(failed_with(exec::validate_suite_manifest(pooled), core::ErrorCode::InvalidArgument));
 
-    pooled.apps.front().background_cpu_affinity = core::CpuSet{};
-    pooled.background_cpu_affinity = core::CpuSet{};
+    pooled.apps.front().background_cpu_affinity = nexigen::runtime::CpuSet{};
+    pooled.background_cpu_affinity = nexigen::runtime::CpuSet{};
     NX_CHECK(exec::validate_suite_manifest(pooled).has_value());
     NX_CHECK(exec::resolved_background_cpus(pooled, pooled.apps.front()).empty());
 
@@ -674,13 +678,13 @@ void test_manifest_validation() {
     exec::SuiteManifest grouped = manifest;
     exec::ResourceGroupConfig group{};
     group.name = "bg-group";
-    group.cpus = core::CpuSet::from_core_mask(0b11ULL);
+    group.cpus = nexigen::runtime::CpuSet::from_core_mask(0b11ULL);
     grouped.resource_groups.push_back(group);
     grouped.apps.front().resource_group = "bg-group";
-    grouped.apps.front().cpus = core::CpuSet{};
-    grouped.background_cpu_affinity = core::CpuSet::from_core_mask(0b10ULL);
+    grouped.apps.front().cpus = nexigen::runtime::CpuSet{};
+    grouped.background_cpu_affinity = nexigen::runtime::CpuSet::from_core_mask(0b10ULL);
     NX_CHECK(exec::validate_suite_manifest(grouped).has_value());
-    grouped.background_cpu_affinity = core::CpuSet::from_core_mask(0b100ULL);
+    grouped.background_cpu_affinity = nexigen::runtime::CpuSet::from_core_mask(0b100ULL);
     NX_CHECK(failed_with(exec::validate_suite_manifest(grouped), core::ErrorCode::InvalidArgument));
 
     bad = manifest;
@@ -1153,7 +1157,7 @@ void test_cgroup_budgets() {
     manifest.resource_groups.push_back(group);
     const int background_cpu = first_allowed_cpu();
     if (background_cpu >= 0) {
-        manifest.background_cpu_affinity = core::CpuSet{};
+        manifest.background_cpu_affinity = nexigen::runtime::CpuSet{};
         NX_CHECK(manifest.background_cpu_affinity.add(background_cpu).has_value());
     }
     NX_CHECK(exec::validate_suite_manifest(manifest).has_value());
@@ -1387,7 +1391,7 @@ void test_start_status_stop() {
     exec::SuiteManifest manifest = two_app_manifest(root, artifacts);
     const int background_cpu = first_allowed_cpu();
     if (background_cpu >= 0) {
-        manifest.background_cpu_affinity = core::CpuSet{};
+        manifest.background_cpu_affinity = nexigen::runtime::CpuSet{};
         NX_CHECK(manifest.background_cpu_affinity.add(background_cpu).has_value());
     }
     std::string suite_dir;
@@ -1705,7 +1709,7 @@ void test_env_affinity_and_log_level() {
                                "printf 'ARG=%s\\n' \"$@\"; exec sleep 60",
                                "sh"};
     first_config(spec).env = {{"SUITE_ENV", "visible"}, {"NEXIGEN_LOG_LEVEL", "debug"}};
-    spec.cpus = core::CpuSet::from_core_mask(1ULL);
+    spec.cpus = nexigen::runtime::CpuSet::from_core_mask(1ULL);
     spec.log_level = core::LogLevel::Error;
     manifest.apps.push_back(spec);
 
@@ -2128,8 +2132,10 @@ void test_execution_manager_logging_and_affinity() {
         output << R"({"initial_log_level":"error"})";
     }
     manifest.settings_path = settings;
-    manifest.execution_manager_control_thread.set_cpus(core::CpuSet::from_core_mask(1ULL << cpu));
-    manifest.execution_manager_logger_thread.set_cpus(core::CpuSet::from_core_mask(1ULL << cpu));
+    manifest.execution_manager_control_thread.set_cpus(
+        nexigen::runtime::CpuSet::from_core_mask(1ULL << cpu));
+    manifest.execution_manager_logger_thread.set_cpus(
+        nexigen::runtime::CpuSet::from_core_mask(1ULL << cpu));
     exec::AppSpec spec =
         app_spec("logged", "1", "/bin/sh", exec::ImpactOnAppSuiteOperability::Not_impact);
     first_config(spec).args = {"-c", "exec sleep 60"};
@@ -2201,9 +2207,9 @@ void test_required_affinity_failure() {
         const std::string root = unique_dir("required_affinity");
         const std::string artifacts = unique_dir("required_affinity_artifacts");
         exec::SuiteManifest manifest = base_manifest(root, artifacts);
-        core::ThreadSpec spec{};
-        spec.set_cpus(core::CpuSet::from_core_mask(1ULL << cpu));
-        spec.set_apply_mode(core::ThreadApplyMode::Required);
+        nexigen::runtime::ThreadSpec spec{};
+        spec.set_cpus(nexigen::runtime::CpuSet::from_core_mask(1ULL << cpu));
+        spec.set_apply_mode(nexigen::runtime::ThreadApplyMode::Required);
         if (logger_case == 0) {
             manifest.execution_manager_control_thread = spec;
         } else {

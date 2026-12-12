@@ -1,0 +1,9 @@
+# header	namespace	reason
+# Shrink-only: each row is a public header whose body namespace is outside its
+# module. Add a row only when the declaration genuinely belongs to another
+# module; the reason says why the owner cannot host it.
+app/application.hpp	nexigen::com	forward-declares com types the application facade names without including their headers
+app/application.hpp	nexigen::metrics	forward-declares the meter types the application facade names without including their headers
+app/application.hpp	nexigen::tracing	forward-declares the trace sink types the application facade names without including their headers
+canopen/observability/detail/runtime_metrics.hpp	nexigen::metrics	forward-declares the meter the observability detail names without including the metric headers
+core/serialization_mandate.hpp	nexigen	defines the module-agnostic nexigen::to_string generic (mandate 9)

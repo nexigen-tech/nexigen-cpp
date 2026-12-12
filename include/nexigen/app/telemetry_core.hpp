@@ -116,8 +116,8 @@ alignas(64) inline std::atomic<const void*> signal_owner{nullptr};
 /// any worker starts; this watcher is then the only consumer of those signals
 /// and calls `Target::request_stop` with `Sigint`, `Sigterm` or `Sighup`.
 /// Application code never runs here. The type is non-copyable and non-movable because it directly
-/// owns a signalfd descriptor and one `core::WorkerThread`; the worker is the last member so it
-/// joins before the descriptor closes.
+/// owns a signalfd descriptor and one `nexigen::runtime::WorkerThread`; the worker is the last
+/// member so it joins before the descriptor closes.
 ///
 /// @note Spec `app/application`, requirement "SIGINT and SIGTERM request a
 ///       graceful stop".
@@ -167,7 +167,7 @@ public:
     ///          blocked by the caller before any worker thread exists.
     template <class Target>
     [[nodiscard]] core::Status start(Target* target, const sigset_t& mask,
-                                     const core::ThreadSpec& spec) noexcept {
+                                     const nexigen::runtime::ThreadSpec& spec) noexcept {
         // Double-start guard (app/application "the second call returns
         // Conflict and installs no watcher"; analysis #22): a second
         // signalfd would leak a descriptor and a second watcher thread.
@@ -235,7 +235,7 @@ public:
     /// @return The published `ThreadApplyReport`; safe to read after `start`.
     /// @note Spec `core/thread-management`, requirement "ThreadApplyReport is a
     ///       serializable startup snapshot".
-    [[nodiscard]] const core::ThreadApplyReport& thread_report() const noexcept {
+    [[nodiscard]] const nexigen::runtime::ThreadApplyReport& thread_report() const noexcept {
         return worker_.report();
     }
 
@@ -287,7 +287,7 @@ private:
     int fd_{-1};
     void* target_{nullptr};
     Dispatch dispatch_{nullptr};
-    core::WorkerThread<Body> worker_{}; ///< LAST member: joins before fd_ closes
+    nexigen::runtime::WorkerThread<Body> worker_{}; ///< LAST member: joins before fd_ closes
 };
 
 } // namespace detail
@@ -422,7 +422,7 @@ public:
             return step;
         }
 
-        core::ThreadSpec signal_spec{};
+        nexigen::runtime::ThreadSpec signal_spec{};
         signal_spec.set_cpus(settings.background_cpus);
         if (const core::Status status = signals_.start(this, mask, signal_spec); !status) {
             return fail(status);

@@ -114,9 +114,9 @@ namespace nexigen::exec::detail {
     return true;
 }
 
-/// Read a CPU set through `core::parse_cpu_set_json`.
+/// Read a CPU set through `nexigen::runtime::parse_cpu_set_json`.
 [[nodiscard]] inline bool read_cpu_set(const nlohmann::json& document, const char* key,
-                                       core::CpuSet& target) noexcept {
+                                       nexigen::runtime::CpuSet& target) noexcept {
     if (!document.is_object()) {
         return false;
     }
@@ -124,17 +124,18 @@ namespace nexigen::exec::detail {
     if (it == document.end()) {
         return false;
     }
-    return core::parse_cpu_set_json(*it, target);
+    return nexigen::runtime::parse_cpu_set_json(*it, target);
 }
 
 /// Read the legacy execution-manager CPU list into a ThreadSpec.
 inline void read_legacy_execution_manager_cpus(const nlohmann::json& document, const char* key,
-                                               core::ThreadSpec& target) noexcept {
+                                               nexigen::runtime::ThreadSpec& target) noexcept {
     std::vector<std::uint32_t> values;
     if (!read_cpu_array(document, key, values)) {
         return;
     }
-    const core::Result<core::CpuSet> converted = core::CpuSet::from_cpus(values);
+    const core::Result<nexigen::runtime::CpuSet> converted =
+        nexigen::runtime::CpuSet::from_cpus(values);
     if (converted) {
         target.set_cpus(*converted);
     }
@@ -142,10 +143,10 @@ inline void read_legacy_execution_manager_cpus(const nlohmann::json& document, c
 
 /// Read the canonical `runner_control_thread`/`runner_logger_thread` object.
 inline void read_canonical_thread(const nlohmann::json& document, const char* key,
-                                  core::ThreadSpec& target) noexcept {
+                                  nexigen::runtime::ThreadSpec& target) noexcept {
     const auto it = document.find(key);
     if (it != document.end()) {
-        static_cast<void>(core::parse_thread_spec_json(*it, target));
+        static_cast<void>(nexigen::runtime::parse_thread_spec_json(*it, target));
     }
 }
 

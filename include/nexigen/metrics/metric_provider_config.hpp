@@ -32,7 +32,7 @@ namespace nexigen::metrics {
 struct MetricProviderConfig {
     std::chrono::nanoseconds collect_interval{0}; ///< Harvest period; zero disables.
     /// Background core pool for the harvester; empty inherits the app placement.
-    core::CpuSet background_cpus{};
+    nexigen::runtime::CpuSet background_cpus{};
     std::uint32_t max_meters{16};                ///< Meter capacity.
     std::uint32_t max_counters{64};              ///< Counter capacity.
     std::uint32_t max_gauges{64};                ///< Gauge capacity.

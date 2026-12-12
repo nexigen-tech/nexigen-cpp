@@ -215,9 +215,9 @@ void test_failure_isolation() {
 
 void test_invalid_affinity() {
     std::vector<canview::CanViewChannel> channels{make_channel("canview-aff", 41U)};
-    nexigen::core::CpuSet cpus{};
+    nexigen::runtime::CpuSet cpus{};
     NX_CHECK(cpus.add(1023).has_value());
-    nexigen::core::ThreadSpec spec{};
+    nexigen::runtime::ThreadSpec spec{};
     spec.set_cpus(cpus);
     canview::CaptureThread capture{channels, spec};
     const auto started = capture.start();

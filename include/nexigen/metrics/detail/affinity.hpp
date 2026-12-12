@@ -1,5 +1,5 @@
 // nexigen::metrics — thread affinity (CHANGE dedup-affinity-core: the
-// implementation moved to nexigen::core::affinity; this header is a
+// implementation moved to nexigen::runtime::affinity; this header is a
 // forward-only shim so every `detail::pin_self`/`detail::self_affinity`
 // call site keeps resolving).
 //
@@ -14,7 +14,7 @@
 
 namespace nexigen::metrics::detail {
 
-/// @brief Re-export of `core::affinity::pin_self` for legacy metrics call sites.
+/// @brief Re-export of `nexigen::runtime::affinity::pin_self` for legacy metrics call sites.
 ///
 /// Pins the calling thread to the cores named by a 64-bit mask (bit `i` == CPU
 /// `i`). Must be invoked on the thread to be pinned, typically as the first act
@@ -27,9 +27,9 @@ namespace nexigen::metrics::detail {
 /// @note Forward-only shim; spec `core/affinity`, requirement "Pinning the
 ///       calling thread by core mask" and requirement "Single implementation
 ///       behind module shims". Metrics applies it only at cold worker startup.
-using nexigen::core::affinity::pin_self;
+using nexigen::runtime::affinity::pin_self;
 
-/// @brief Re-export of `core::affinity::self_affinity` for legacy metrics call sites.
+/// @brief Re-export of `nexigen::runtime::affinity::self_affinity` for legacy metrics call sites.
 ///
 /// Reads the calling thread's affinity into a 64-bit mask. Must be invoked on
 /// the thread being queried. Cores above bit 63 are unrepresentable and are
@@ -41,6 +41,6 @@ using nexigen::core::affinity::pin_self;
 /// @note Forward-only shim; spec `core/affinity`, requirement "Querying the
 ///       calling thread's affinity" and requirement "Single implementation behind
 ///       module shims". Metrics queries affinity only on the diagnostic path.
-using nexigen::core::affinity::self_affinity;
+using nexigen::runtime::affinity::self_affinity;
 
 } // namespace nexigen::metrics::detail

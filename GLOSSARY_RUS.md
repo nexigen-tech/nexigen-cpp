@@ -838,7 +838,7 @@ Header-only модуль ранга 3 `nexigen::contracts` (`include/nexigen/con
 _Избегать_: shared types, common module
 
 **Runtime module** (модуль исполнения):
-STATIC-модуль ранга 1 `nexigen::runtime` (`include/nexigen/runtime/`, `src/runtime/`), который владеет примитивами потоков, worker'ов, shard-пула, SPSC-ring'ов и affinity. Он зависит только от `core`; runtime-заголовок свободен от JSON, поэтому JSON и `std::formatter` живут в companion-заголовках `_json`/`_format`, а нешаблонные определения компилируются (ADR 0024).
+STATIC-модуль ранга 1 `nexigen::runtime` (`include/nexigen/runtime/`, `src/runtime/`), который владеет примитивами потоков, worker'ов, shard-пула, SPSC-ring'ов и affinity. Все типы объявлены в `nexigen::runtime` (подпространства `affinity`, `thread_management_detail`, `settings_io`); в `nexigen::core` остаются только таблицы `EnumTraits`. Он зависит только от `core`; runtime-заголовок свободен от JSON, поэтому JSON и `std::formatter` живут в companion-заголовках `_json`/`_format`, а нешаблонные определения компилируются (ADR 0024, ADR 0026).
 _Избегать_: core primitives, threading module
 
 **JSON-free runtime header** (runtime-заголовок без JSON):

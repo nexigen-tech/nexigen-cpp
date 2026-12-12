@@ -41,14 +41,14 @@ inline constexpr std::size_t max_tracers_limit = 64;
 ///       surfaces".
 struct TracerProviderConfig {
     /// Application background core pool; empty inherits the app placement.
-    core::CpuSet background_cpus{};
+    nexigen::runtime::CpuSet background_cpus{};
     std::uint32_t max_tracers{16};         ///< effective pool limit (≤ 64).
     std::uint64_t max_spans_per_window{0}; ///< 0 = no rate limiting.
     std::uint64_t window_ns{0};            ///< 0 = no rate limiting.
     /// Ceiling of the consumer's idle sleep (backoff grows up to it); clamped
     /// to [50, 100000] us. Larger = fewer wake-ups on a shared pinned core,
     /// but the shard rings must absorb bursts for that long.
-    std::uint32_t worker_poll_interval_us{core::WorkerTuning::default_poll_interval_us};
+    std::uint32_t worker_poll_interval_us{nexigen::runtime::WorkerTuning::default_poll_interval_us};
 
     /// @brief Render the configuration as a cold-path diagnostic string.
     ///

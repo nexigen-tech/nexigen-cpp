@@ -67,7 +67,7 @@ parent.
 auto parent = (*tracer)->start_span("dispatch", tracing::SpanKind::Producer);
 const tracing::SpanContext ctx = parent.context();   // capture BEFORE parent ends
 
-core::SpscRingBuffer<tracing::SpanContext, 4> handoff{};
+runtime::SpscRingBuffer<tracing::SpanContext, 4> handoff{};
 handoff.try_push(ctx);                               // any bounded queue works
 
 // The consumer thread.

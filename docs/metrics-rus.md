@@ -471,7 +471,7 @@ metrics::MetricProviderConfig config{};
 config.collect_interval = std::chrono::nanoseconds{50'000'000};
 
 // Уведите харвестер с real-time ядер, когда платформа это позволяет.
-config.worker_thread.set_cpus(core::CpuSet::from_core_mask(core_mask));
+config.worker_thread.set_cpus(runtime::CpuSet::from_core_mask(core_mask));
 
 metrics::MetricProvider provider{config, sink};
 if (!provider.startup_status()) {

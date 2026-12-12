@@ -40,7 +40,7 @@
 
 #include <nexigen/core/error_code.hpp>
 
-namespace nexigen::core {
+namespace nexigen::runtime {
 
 /// @brief Wait-free SPSC ring buffer with compile-time fixed, power-of-two
 ///        capacity.
@@ -147,12 +147,12 @@ public:
     /// @note Spec `core/spsc-ring-buffer`, requirement "Non-blocking push and
     ///       pop with classified outcomes".
     /// @warning Only the single producer thread may call this.
-    [[nodiscard]] Status try_push(const T& value) noexcept {
+    [[nodiscard]] core::Status try_push(const T& value) noexcept {
         const std::size_t t = producer_.tail.load(std::memory_order_relaxed);
         if (t - producer_.head_cache >= Capacity) {
             producer_.head_cache = consumer_.head.load(std::memory_order_acquire);
             if (t - producer_.head_cache >= Capacity) {
-                return std::unexpected(ErrorCode::BufferFull);
+                return std::unexpected(core::ErrorCode::BufferFull);
             }
         }
         slots_[t & mask_] = value;
@@ -171,12 +171,12 @@ public:
     /// @note Spec `core/spsc-ring-buffer`, requirement "Non-blocking push and
     ///       pop with classified outcomes".
     /// @warning Only the single producer thread may call this.
-    [[nodiscard]] Status try_push(T&& value) noexcept {
+    [[nodiscard]] core::Status try_push(T&& value) noexcept {
         const std::size_t t = producer_.tail.load(std::memory_order_relaxed);
         if (t - producer_.head_cache >= Capacity) {
             producer_.head_cache = consumer_.head.load(std::memory_order_acquire);
             if (t - producer_.head_cache >= Capacity) {
-                return std::unexpected(ErrorCode::BufferFull);
+                return std::unexpected(core::ErrorCode::BufferFull);
             }
         }
         slots_[t & mask_] = std::move(value);
@@ -196,12 +196,12 @@ public:
     /// @note Spec `core/spsc-ring-buffer`, requirement "Cross-thread visibility
     ///       of transferred elements".
     /// @warning Only the single consumer thread may call this.
-    [[nodiscard]] Status try_pop(T& out) noexcept {
+    [[nodiscard]] core::Status try_pop(T& out) noexcept {
         const std::size_t h = consumer_.head.load(std::memory_order_relaxed);
         if (h == consumer_.tail_cache) {
             consumer_.tail_cache = producer_.tail.load(std::memory_order_acquire);
             if (h == consumer_.tail_cache) {
-                return std::unexpected(ErrorCode::BufferEmpty);
+                return std::unexpected(core::ErrorCode::BufferEmpty);
             }
         }
         out = std::move(slots_[h & mask_]);
@@ -292,4 +292,4 @@ template <class T, std::size_t Capacity>
     return ring.to_string();
 }
 
-} // namespace nexigen::core
+} // namespace nexigen::runtime

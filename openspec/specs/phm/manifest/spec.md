@@ -45,7 +45,7 @@ The manifest SHALL provide a cold-path `to_string()` member plus free helper and
 
 ### Requirement: PHM manifest carries background thread specs
 
-`PhmManifest` SHALL carry a `bg_thread` spec and a `fault_storage_thread` spec as `core::ThreadSpec` fields. The fault-storage worker SHALL apply `effective_thread_spec(fault_storage_thread, bg_thread)` on its own thread. Empty specs SHALL preserve inherited attributes. Both fields SHALL participate in the manifest JSON round-trip and diagnostics.
+`PhmManifest` SHALL carry a `bg_thread` spec and a `fault_storage_thread` spec as `nexigen::runtime::ThreadSpec` fields. The fault-storage worker SHALL apply `effective_thread_spec(fault_storage_thread, bg_thread)` on its own thread. Empty specs SHALL preserve inherited attributes. Both fields SHALL participate in the manifest JSON round-trip and diagnostics.
 
 #### Scenario: Empty specs preserve inherited attributes
 

@@ -20,7 +20,7 @@
 #include <nexigen/core/settings_source.hpp>
 #include <nexigen/runtime/thread_management.hpp>
 
-namespace nexigen::core::settings_io {
+namespace nexigen::runtime::settings_io {
 
 /// @brief Read the legacy `core_mask` key into a `ThreadSpec`.
 ///
@@ -33,8 +33,9 @@ namespace nexigen::core::settings_io {
 /// @param source Merge layer attributed to a finding.
 /// @param diagnostics Vector receiving a finding on rejection.
 /// @param spec Spec whose CPU set is replaced when the key is present.
-void read_core_mask_into(const nlohmann::json& document, const char* key, SettingsSource source,
-                         std::vector<SettingsDiagnostic>& diagnostics, ThreadSpec& spec);
+void read_core_mask_into(const nlohmann::json& document, const char* key,
+                         core::SettingsSource source,
+                         std::vector<core::SettingsDiagnostic>& diagnostics, ThreadSpec& spec);
 
 /// @brief Read a full `worker_thread` object through the shared vocabulary.
 ///
@@ -45,8 +46,8 @@ void read_core_mask_into(const nlohmann::json& document, const char* key, Settin
 /// @param spec Destination replaced only when the object parses fully.
 /// @note Invalid `name`/`cpus`/`policy`/`priority`/`mode` fields report one
 ///       finding and leave the previous spec intact.
-void read_worker_spec(const nlohmann::json& document, const char* key, SettingsSource source,
-                      std::vector<SettingsDiagnostic>& diagnostics, ThreadSpec& spec);
+void read_worker_spec(const nlohmann::json& document, const char* key, core::SettingsSource source,
+                      std::vector<core::SettingsDiagnostic>& diagnostics, ThreadSpec& spec);
 
 /// @brief Core-mask environment override applied onto a `ThreadSpec`.
 ///
@@ -56,6 +57,6 @@ void read_worker_spec(const nlohmann::json& document, const char* key, SettingsS
 /// @param spec Spec whose CPU set is replaced on a successful parse.
 /// @note Shared `expected a non-negative integer mask` wording.
 void read_env_core_mask(const char* env_name, const char* field,
-                        std::vector<SettingsDiagnostic>& diagnostics, ThreadSpec& spec);
+                        std::vector<core::SettingsDiagnostic>& diagnostics, ThreadSpec& spec);
 
-} // namespace nexigen::core::settings_io
+} // namespace nexigen::runtime::settings_io

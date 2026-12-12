@@ -1039,7 +1039,7 @@ void test_hardware_ring() {
         return;
     }
 
-    nexigen::core::SpscRingBuffer<com::HardwareEvent<Pod>, 8U> ring{};
+    nexigen::runtime::SpscRingBuffer<com::HardwareEvent<Pod>, 8U> ring{};
     com::HardwareEvent<Pod> event{};
     event.hardware_sequence = 12U;
     event.native_ticks = 3456U;
@@ -1207,7 +1207,7 @@ void test_source_reset_after_quiescence() {
         return;
     }
 
-    nexigen::core::SpscRingBuffer<com::HardwareEvent<Pod>, 8U> ring{};
+    nexigen::runtime::SpscRingBuffer<com::HardwareEvent<Pod>, 8U> ring{};
     com::HardwareEvent<Pod> old_event{};
     old_event.payload = Pod{1U, 0U};
     old_event.native_ticks = 100U;
@@ -1692,7 +1692,7 @@ void test_allocation_free_hot_paths() {
     NX_CHECK(producer->publish_now(Pod{0U, 0U}, 1U).has_value());
     NX_CHECK(consumer->wait().has_value());
 
-    nexigen::core::SpscRingBuffer<com::HardwareEvent<Pod>, 8U> ring{};
+    nexigen::runtime::SpscRingBuffer<com::HardwareEvent<Pod>, 8U> ring{};
     com::HardwareEvent<Pod> event{};
     event.payload = Pod{1U, 1U};
     event.native_ticks = 10U;

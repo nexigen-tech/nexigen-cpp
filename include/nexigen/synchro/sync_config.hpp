@@ -30,7 +30,7 @@ struct SyncConfig {
     StartPolicy start{};         ///< How the first cycle is resolved.
     std::uint64_t spin_threshold_ns{default_spin_threshold_ns}; ///< Final busy-wait window.
     std::uint32_t event_code{default_event_code};               ///< Header event code.
-    core::ThreadSpec thread{}; ///< Attributes applied to the producer worker.
+    nexigen::runtime::ThreadSpec thread{}; ///< Attributes applied to the producer worker.
 
     /// @brief Validate the channel, start policy, spin window, and thread spec.
     ///

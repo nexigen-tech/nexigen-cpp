@@ -89,7 +89,7 @@ public:
     ///       `effective_thread_spec(fault_storage_thread, bg_thread)`; this
     ///       constructor applies exactly the spec it receives. Start failures
     ///       are not thrown; query `startup_status()`.
-    explicit FaultStorage(std::string path, core::ThreadSpec spec = {});
+    explicit FaultStorage(std::string path, nexigen::runtime::ThreadSpec spec = {});
 
     /// @brief Request stop, join the storage thread, and close the log.
     ///
@@ -175,7 +175,7 @@ public:
     ///       readiness snapshot".
     /// @warning Cold path only; the reference is valid for the storage's
     ///          lifetime.
-    [[nodiscard]] const core::ThreadApplyReport& thread_report() const noexcept {
+    [[nodiscard]] const nexigen::runtime::ThreadApplyReport& thread_report() const noexcept {
         return worker_.report();
     }
 
@@ -207,13 +207,14 @@ private:
         void run(std::stop_token stop) noexcept { self->worker_loop(stop); }
     };
 
-    std::string path_;                              ///< Log path rendered by `to_string()`.
-    std::FILE* file_{nullptr};                      ///< Append handle, null when open failed.
-    std::uint64_t sequence_{0};                     ///< Monotonic record sequence (writer only).
-    core::SpscRingBuffer<FaultRecord, 1024> queue_; ///< Bounded producer/consumer queue.
-    std::atomic<std::uint64_t> recorded_{0};        ///< Records consumed by the writer.
-    std::atomic<std::uint64_t> dropped_{0};         ///< Records dropped on a full queue.
-    core::WorkerThread<Body> worker_;               ///< LAST member: joins before file_ closes
+    std::string path_;          ///< Log path rendered by `to_string()`.
+    std::FILE* file_{nullptr};  ///< Append handle, null when open failed.
+    std::uint64_t sequence_{0}; ///< Monotonic record sequence (writer only).
+    nexigen::runtime::SpscRingBuffer<FaultRecord, 1024>
+        queue_;                                   ///< Bounded producer/consumer queue.
+    std::atomic<std::uint64_t> recorded_{0};      ///< Records consumed by the writer.
+    std::atomic<std::uint64_t> dropped_{0};       ///< Records dropped on a full queue.
+    nexigen::runtime::WorkerThread<Body> worker_; ///< LAST member: joins before file_ closes
 };
 
 /// @brief Free helper mirroring `FaultStorage::to_string()` (mandate 9).

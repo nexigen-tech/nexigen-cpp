@@ -321,9 +321,9 @@ void test_logging_settings_apply() {
     NX_CHECK(cfg.spam_protection.enable_repeat_suppression);
 
     // The application layer supplies the pool; apply_to never invents one.
-    cfg.background_cpus = core::CpuSet::from_core_mask(0b11ULL);
+    cfg.background_cpus = nexigen::runtime::CpuSet::from_core_mask(0b11ULL);
     NX_CHECK(apply_to(settings, cfg).has_value());
-    NX_CHECK(cfg.background_cpus == core::CpuSet::from_core_mask(0b11ULL));
+    NX_CHECK(cfg.background_cpus == nexigen::runtime::CpuSet::from_core_mask(0b11ULL));
 
     ConsoleLogger<>::Config console_cfg{};
     NX_CHECK(apply_to(settings, console_cfg).has_value());
@@ -538,7 +538,7 @@ void test_logging_settings_malformed_startup() {
         NX_CHECK(out.diagnostics.empty());
 
         ConsoleLoggerConfig cfg{};
-        cfg.background_cpus = core::CpuSet::from_core_mask(1ULL << 5U);
+        cfg.background_cpus = nexigen::runtime::CpuSet::from_core_mask(1ULL << 5U);
         NX_CHECK(apply_to(out, cfg).has_value());
         NX_CHECK(cfg.background_cpus.contains(5U)); // previous pool kept
         NX_CHECK(cfg.background_cpus.count() == 1U);

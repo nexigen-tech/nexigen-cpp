@@ -221,14 +221,15 @@ public:
     ///
     /// Forwarded from the shard pool so the worker can name the type without
     /// reaching into the pool template.
-    using FlushTargets = typename core::ShardPool<Record, ShardCapacity, MaxThreads>::FlushTargets;
+    using FlushTargets =
+        typename nexigen::runtime::ShardPool<Record, ShardCapacity, MaxThreads>::FlushTargets;
 
     /// @brief Shard pool: one SPSC ring plus accounting cell per thread slot.
     ///
     /// Slot registration, exhaustion counting and the consumer drain live in
     /// `core/ShardPool` (runtime/shard_pool.hpp). Slot `s`'s producer end is
     /// touched ONLY by its owner thread; the worker consumes all shards.
-    core::ShardPool<Record, ShardCapacity, MaxThreads> pool_{};
+    nexigen::runtime::ShardPool<Record, ShardCapacity, MaxThreads> pool_{};
 
     /// @brief One stamp source per slot (design D6).
     ///
@@ -391,7 +392,7 @@ public:
     ///       reset after synthesis".
     void restore_summary_cells(std::size_t slot, std::uint64_t rl, std::uint64_t bf,
                                std::uint64_t th) noexcept {
-        core::ShardPoolState& st = pool_.state(slot);
+        nexigen::runtime::ShardPoolState& st = pool_.state(slot);
         restore_reported(st.rate_limited, rl);
         restore_reported(st.buffer_full, bf);
         restore_reported(spam_state_[slot].throttled_count, th);
@@ -413,7 +414,7 @@ public:
     ///       reset after synthesis" (the failed-push retry scenario) and "Drop
     ///       summaries are synthesized by the worker" for the flush path.
     void emit_summary_if_needed(std::size_t slot, const chrono::Timestamp stamp) noexcept {
-        core::ShardPoolState& st = pool_.state(slot);
+        nexigen::runtime::ShardPoolState& st = pool_.state(slot);
         const std::uint64_t rl = claim_reported(st.rate_limited);
         const std::uint64_t bf = claim_reported(st.buffer_full);
         const std::uint64_t th = claim_reported(spam_state_[slot].throttled_count);
@@ -494,7 +495,7 @@ public:
     [[nodiscard]] bool synthesize_flush_summary(Record& out) noexcept {
         const std::uint64_t global_se = pool_.take_slot_exhausted_pending();
         for (std::size_t i = 0; i < MaxThreads; ++i) {
-            core::ShardPoolState& st = pool_.state(i);
+            nexigen::runtime::ShardPoolState& st = pool_.state(i);
             const std::uint64_t rl = claim_reported(st.rate_limited);
             const std::uint64_t bf = claim_reported(st.buffer_full);
             const std::uint64_t th = claim_reported(spam_state_[i].throttled_count);
@@ -554,14 +555,15 @@ public:
     /// @return Mutable ring for `index`.
     /// @note Spec `logging/multi-producer`, requirement "Pre-allocated per-thread
     ///       shard array".
-    [[nodiscard]] core::SpscRingBuffer<Record, ShardCapacity>& shard(std::size_t index) noexcept {
+    [[nodiscard]] nexigen::runtime::SpscRingBuffer<Record, ShardCapacity>&
+    shard(std::size_t index) noexcept {
         return pool_.shard(index);
     }
     /// @brief Const cold-path accessor for one shard ring.
     ///
     /// @param index Shard slot index; values at or above `MaxThreads` map to 0.
     /// @return Const ring for `index`.
-    [[nodiscard]] const core::SpscRingBuffer<Record, ShardCapacity>&
+    [[nodiscard]] const nexigen::runtime::SpscRingBuffer<Record, ShardCapacity>&
     shard(std::size_t index) const noexcept {
         return pool_.ring(index < MaxThreads ? index : 0U);
     }
@@ -666,7 +668,7 @@ public:
         }
 
         const std::size_t slot_index = static_cast<std::size_t>(slot);
-        core::ShardPoolState& st = pool_.state(slot_index);
+        nexigen::runtime::ShardPoolState& st = pool_.state(slot_index);
         reset_adopted_state(slot_index, fresh);
 
         const std::uint32_t tid = cached_thread_id();
@@ -814,7 +816,7 @@ private:
         if (!fresh) {
             return;
         }
-        core::ShardPoolState& st = pool_.state(slot);
+        nexigen::runtime::ShardPoolState& st = pool_.state(slot);
         st.window_start_ns = 0U;
         st.tokens_used = 0U;
         SpamShardState& adopted = spam_state_[slot];
@@ -854,7 +856,7 @@ private:
     /// @param stamp This record's shard stamp.
     /// @param slot_index This producer's slot.
     /// @return `false` when the record must be dropped as rate-limited.
-    bool account_window_budget(core::ShardPoolState& st, const chrono::Timestamp& stamp,
+    bool account_window_budget(nexigen::runtime::ShardPoolState& st, const chrono::Timestamp& stamp,
                                std::size_t slot_index) noexcept {
         if (!policy_.enabled) {
             return true;

@@ -231,7 +231,7 @@ void test_record_serialization_full() {
     }
     {
         tracing::TracerProviderConfig config{};
-        config.background_cpus = core::CpuSet::from_core_mask(3);
+        config.background_cpus = nexigen::runtime::CpuSet::from_core_mask(3);
         config.max_tracers = 8;
         config.max_spans_per_window = 10;
         config.window_ns = 11;
@@ -243,13 +243,13 @@ void test_record_serialization_full() {
         NX_CHECK(back.background_cpus == config.background_cpus);
         // Legacy placement inputs are ignored; only background_cpus applies.
         tracing::TracerProviderConfig legacy{};
-        legacy.background_cpus = core::CpuSet::from_core_mask(1);
+        legacy.background_cpus = nexigen::runtime::CpuSet::from_core_mask(1);
         tracing::from_json(nlohmann::json{{"core_mask", 5U}}, legacy);
-        NX_CHECK(legacy.background_cpus == core::CpuSet::from_core_mask(1));
+        NX_CHECK(legacy.background_cpus == nexigen::runtime::CpuSet::from_core_mask(1));
         const nlohmann::json legacy_worker{
             {"worker_thread", {{"name", "legacy"}, {"cpus", {1, 2}}}}};
         tracing::from_json(legacy_worker, legacy);
-        NX_CHECK(legacy.background_cpus == core::CpuSet::from_core_mask(1));
+        NX_CHECK(legacy.background_cpus == nexigen::runtime::CpuSet::from_core_mask(1));
         NX_CHECK(config.to_string().find("max_tracers") != std::string::npos);
         tracing::DroppedStats dropped{1, 2, 3};
         tracing::to_json(json, dropped);

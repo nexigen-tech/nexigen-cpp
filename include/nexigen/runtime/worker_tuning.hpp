@@ -18,7 +18,7 @@
 
 #include <cstdint>
 
-namespace nexigen::core {
+namespace nexigen::runtime {
 
 /// @brief Idle-backoff policy shared by every background consumer thread.
 ///
@@ -97,4 +97,4 @@ struct WorkerTuning {
     static void apply_timer_slack(std::uint64_t poll_max_us) noexcept;
 };
 
-} // namespace nexigen::core
+} // namespace nexigen::runtime

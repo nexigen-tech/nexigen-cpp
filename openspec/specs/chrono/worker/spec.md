@@ -46,7 +46,7 @@ A `ChronoWorker` bound to a `Provider` SHALL deliver one snapshot per configured
 
 ### Requirement: Worker thread attributes
 
-The started worker SHALL apply its `core::ThreadSpec` to itself before its first snapshot, supporting CPUs above 63, thread naming, and Other/FIFO/RR scheduling. An empty CPU set SHALL leave affinity unchanged. Best-effort attribute failures SHALL remain visible without stopping delivery; a `Required` failure SHALL make `start()` fail, stop the loop before any snapshot, join the thread, and leave destruction safe. A zero interval SHALL apply no thread attributes at all.
+The started worker SHALL apply its `nexigen::runtime::ThreadSpec` to itself before its first snapshot, supporting CPUs above 63, thread naming, and Other/FIFO/RR scheduling. An empty CPU set SHALL leave affinity unchanged. Best-effort attribute failures SHALL remain visible without stopping delivery; a `Required` failure SHALL make `start()` fail, stop the loop before any snapshot, join the thread, and leave destruction safe. A zero interval SHALL apply no thread attributes at all.
 
 #### Scenario: Worker attributes are applied before the first snapshot
 
@@ -80,7 +80,7 @@ The started worker SHALL apply its `core::ThreadSpec` to itself before its first
 
 ### Requirement: Worker state reporting
 
-The worker SHALL expose `startup_status() const noexcept -> core::Status`, the applied `core::ThreadApplyReport`, and the post-pin affinity mask as observed by the worker (zero before start), all readable without locks from the dead-path diagnostics callers.
+The worker SHALL expose `startup_status() const noexcept -> core::Status`, the applied `nexigen::runtime::ThreadApplyReport`, and the post-pin affinity mask as observed by the worker (zero before start), all readable without locks from the dead-path diagnostics callers.
 
 #### Scenario: Applied attributes are readable after start
 

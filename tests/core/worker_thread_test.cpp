@@ -1,4 +1,4 @@
-// Tests nexigen::core::WorkerThread and the ThreadSpec fallback helpers
+// Tests nexigen::runtime::WorkerThread and the ThreadSpec fallback helpers
 // (change add-worker-thread; spec core/worker-thread).
 #include <atomic>
 #include <chrono>
@@ -142,42 +142,45 @@ struct StackBody {
 
 [[nodiscard]] std::uint64_t first_core_mask() {
     std::uint64_t mask = 0U;
-    if (!core::affinity::self_affinity(mask)) {
+    if (!nexigen::runtime::affinity::self_affinity(mask)) {
         return 0U;
     }
     return mask;
 }
 
 void test_spec_helpers() {
-    core::ThreadSpec empty{};
+    nexigen::runtime::ThreadSpec empty{};
     NX_CHECK(!empty.has_requests());
 
-    core::ThreadSpec named{};
+    nexigen::runtime::ThreadSpec named{};
     NX_CHECK(named.set_name("worker").has_value());
     NX_CHECK(named.has_requests());
 
-    core::ThreadSpec placed{};
-    placed.set_cpus(core::CpuSet::from_core_mask(1ULL));
+    nexigen::runtime::ThreadSpec placed{};
+    placed.set_cpus(nexigen::runtime::CpuSet::from_core_mask(1ULL));
     NX_CHECK(placed.has_requests());
 
-    core::ThreadSpec scheduled{};
-    NX_CHECK(scheduled.set_scheduler(core::SchedulingPolicy::Other, 0).has_value());
+    nexigen::runtime::ThreadSpec scheduled{};
+    NX_CHECK(scheduled.set_scheduler(nexigen::runtime::SchedulingPolicy::Other, 0).has_value());
     NX_CHECK(scheduled.has_requests());
 
-    core::ThreadSpec fallback{};
+    nexigen::runtime::ThreadSpec fallback{};
     NX_CHECK(fallback.set_name("bg").has_value());
-    fallback.set_cpus(core::CpuSet::from_core_mask(0b11ULL));
-    NX_CHECK(fallback.set_scheduler(core::SchedulingPolicy::FIFO, 10).has_value());
+    fallback.set_cpus(nexigen::runtime::CpuSet::from_core_mask(0b11ULL));
+    NX_CHECK(fallback.set_scheduler(nexigen::runtime::SchedulingPolicy::FIFO, 10).has_value());
 
-    const core::ThreadSpec effective = core::effective_thread_spec(empty, fallback);
+    const nexigen::runtime::ThreadSpec effective =
+        nexigen::runtime::effective_thread_spec(empty, fallback);
     NX_CHECK(effective == fallback);
     NX_CHECK(!empty.has_requests()); // neither input mutated
 
-    const core::ThreadSpec primary = core::effective_thread_spec(named, fallback);
+    const nexigen::runtime::ThreadSpec primary =
+        nexigen::runtime::effective_thread_spec(named, fallback);
     NX_CHECK(primary == named);
     NX_CHECK(primary.name() == "worker");
 
-    const core::ThreadSpec none = core::effective_thread_spec(empty, core::ThreadSpec{});
+    const nexigen::runtime::ThreadSpec none =
+        nexigen::runtime::effective_thread_spec(empty, nexigen::runtime::ThreadSpec{});
     NX_CHECK(!none.has_requests());
 }
 
@@ -186,12 +189,12 @@ void test_basic_lifecycle() {
     std::atomic<int> count{0};
     std::thread::id child_id{};
 
-    core::WorkerThread<BasicBody> worker{};
+    nexigen::runtime::WorkerThread<BasicBody> worker{};
     BasicBody body{};
     body.ran = &ran;
     body.count = &count;
     body.seen_out = &child_id;
-    NX_CHECK(worker.start(core::ThreadSpec{}, body).has_value());
+    NX_CHECK(worker.start(nexigen::runtime::ThreadSpec{}, body).has_value());
     NX_CHECK(wait_flag(ran));
     NX_CHECK(count.load() == 1);
     NX_CHECK(child_id != std::this_thread::get_id());
@@ -209,12 +212,12 @@ void test_basic_lifecycle() {
 void test_double_start_and_destruction() {
     std::atomic<bool> ran{false};
     {
-        core::WorkerThread<BlockingBody> worker{};
+        nexigen::runtime::WorkerThread<BlockingBody> worker{};
         BlockingBody body{};
         body.ran = &ran;
-        NX_CHECK(worker.start(core::ThreadSpec{}, body).has_value());
+        NX_CHECK(worker.start(nexigen::runtime::ThreadSpec{}, body).has_value());
         NX_CHECK(wait_flag(ran));
-        const core::Status second = worker.start(core::ThreadSpec{}, body);
+        const core::Status second = worker.start(nexigen::runtime::ThreadSpec{}, body);
         NX_CHECK(!second.has_value());
         NX_CHECK(second.error() == core::ErrorCode::Conflict);
     } // destructor requests stop and joins
@@ -224,10 +227,10 @@ void test_double_start_and_destruction() {
 
 void test_on_start_order_and_failure() {
     std::atomic<int> phase{0};
-    core::WorkerThread<OrderBody> worker{};
+    nexigen::runtime::WorkerThread<OrderBody> worker{};
     OrderBody body{};
     body.phase = &phase;
-    NX_CHECK(worker.start(core::ThreadSpec{}, body).has_value());
+    NX_CHECK(worker.start(nexigen::runtime::ThreadSpec{}, body).has_value());
     NX_CHECK(wait_value(phase, 2));
     NX_CHECK(worker.start_code() == core::ErrorCode::Ok);
     worker.stop();
@@ -246,25 +249,26 @@ void test_on_start_order_and_failure() {
             ran->store(true, std::memory_order_release);
         }
     };
-    core::WorkerThread<FailingBody> failing{};
+    nexigen::runtime::WorkerThread<FailingBody> failing{};
     FailingBody failing_body{};
     failing_body.phase = &failing_phase;
     failing_body.ran = &ran;
-    NX_CHECK(failing.start(core::ThreadSpec{}, failing_body).has_value());
+    NX_CHECK(failing.start(nexigen::runtime::ThreadSpec{}, failing_body).has_value());
     NX_CHECK(wait_flag(ran)); // on_start failure does not suppress run
     NX_CHECK(failing.start_code() == core::ErrorCode::SystemError);
     failing.stop();
 }
 
 [[maybe_unused]] bool fifo_is_denied() {
-    core::ThreadSpec spec{};
-    if (!spec.set_scheduler(core::SchedulingPolicy::FIFO, 1).has_value()) {
+    nexigen::runtime::ThreadSpec spec{};
+    if (!spec.set_scheduler(nexigen::runtime::SchedulingPolicy::FIFO, 1).has_value()) {
         return true;
     }
-    spec.set_apply_mode(core::ThreadApplyMode::Required);
-    core::ThreadApplyReport report{};
+    spec.set_apply_mode(nexigen::runtime::ThreadApplyMode::Required);
+    nexigen::runtime::ThreadApplyReport report{};
     bool denied = false;
-    std::jthread probe([&] { denied = !core::apply_thread_spec_self(spec, report).has_value(); });
+    std::jthread probe(
+        [&] { denied = !nexigen::runtime::apply_thread_spec_self(spec, report).has_value(); });
     probe.join();
     return denied;
 }
@@ -285,11 +289,11 @@ void test_required_failure() {
         return;
     }
 
-    core::ThreadSpec spec{};
-    NX_CHECK(spec.set_scheduler(core::SchedulingPolicy::FIFO, 1).has_value());
-    spec.set_apply_mode(core::ThreadApplyMode::Required);
+    nexigen::runtime::ThreadSpec spec{};
+    NX_CHECK(spec.set_scheduler(nexigen::runtime::SchedulingPolicy::FIFO, 1).has_value());
+    spec.set_apply_mode(nexigen::runtime::ThreadApplyMode::Required);
     std::atomic<bool> ran{false};
-    core::WorkerThread<BasicBody> worker{};
+    nexigen::runtime::WorkerThread<BasicBody> worker{};
     BasicBody body{};
     body.ran = &ran;
     const core::Status started = worker.start(spec, body);
@@ -298,7 +302,8 @@ void test_required_failure() {
     NX_CHECK(!ran.load());
     NX_CHECK(worker.start_code() == core::ErrorCode::SystemError);
     NX_CHECK(worker.report().first_error() == core::ErrorCode::SystemError);
-    NX_CHECK((worker.report().failed() & core::ThreadApplyReport::scheduler_mask) != 0U);
+    NX_CHECK((worker.report().failed() & nexigen::runtime::ThreadApplyReport::scheduler_mask) !=
+             0U);
     NX_CHECK(!worker.joinable());
 
 #if defined(NEXIGEN_ENABLE_FAULT_INJECTION)
@@ -322,17 +327,18 @@ void test_best_effort_partial() {
         return;
     }
 
-    core::ThreadSpec spec{};
-    NX_CHECK(spec.set_scheduler(core::SchedulingPolicy::FIFO, 1).has_value());
-    spec.set_apply_mode(core::ThreadApplyMode::BestEffort);
+    nexigen::runtime::ThreadSpec spec{};
+    NX_CHECK(spec.set_scheduler(nexigen::runtime::SchedulingPolicy::FIFO, 1).has_value());
+    spec.set_apply_mode(nexigen::runtime::ThreadApplyMode::BestEffort);
     std::atomic<bool> ran{false};
-    core::WorkerThread<BasicBody> worker{};
+    nexigen::runtime::WorkerThread<BasicBody> worker{};
     BasicBody body{};
     body.ran = &ran;
     NX_CHECK(worker.start(spec, body).has_value());
     NX_CHECK(wait_flag(ran)); // partial application still runs the body
     NX_CHECK(worker.start_code() == core::ErrorCode::SystemError);
-    NX_CHECK((worker.report().failed() & core::ThreadApplyReport::scheduler_mask) != 0U);
+    NX_CHECK((worker.report().failed() & nexigen::runtime::ThreadApplyReport::scheduler_mask) !=
+             0U);
     worker.stop();
 
 #if defined(NEXIGEN_ENABLE_FAULT_INJECTION)
@@ -342,10 +348,10 @@ void test_best_effort_partial() {
 
 void test_stop_wakes_cv() {
     CvState state{};
-    core::WorkerThread<CvBody> worker{};
+    nexigen::runtime::WorkerThread<CvBody> worker{};
     CvBody body{};
     body.state = &state;
-    NX_CHECK(worker.start(core::ThreadSpec{}, body).has_value());
+    NX_CHECK(worker.start(nexigen::runtime::ThreadSpec{}, body).has_value());
     for (int i = 0; i < 2000 && !worker.ready(); ++i) {
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
@@ -357,12 +363,12 @@ void test_stop_wakes_cv() {
 }
 
 void test_stack_size() {
-    using Worker = core::WorkerThread<StackBody>;
+    using Worker = nexigen::runtime::WorkerThread<StackBody>;
     std::atomic<std::size_t> observed{0U};
     std::atomic<bool> ran{false};
     Worker worker{};
     StackBody body{&observed, &ran};
-    NX_CHECK(worker.start(core::ThreadSpec{}, body).has_value());
+    NX_CHECK(worker.start(nexigen::runtime::ThreadSpec{}, body).has_value());
     NX_CHECK(wait_flag(ran));
     worker.stop();
     NX_CHECK(observed.load() == Worker::default_stack_size);
@@ -372,7 +378,8 @@ void test_stack_size() {
     constexpr std::size_t explicit_size = 512U * 1024U;
     Worker explicit_worker{};
     StackBody explicit_body{&explicit_observed, &explicit_ran};
-    NX_CHECK(explicit_worker.start(core::ThreadSpec{}, explicit_body, explicit_size).has_value());
+    NX_CHECK(explicit_worker.start(nexigen::runtime::ThreadSpec{}, explicit_body, explicit_size)
+                 .has_value());
     NX_CHECK(wait_flag(explicit_ran));
     explicit_worker.stop();
     NX_CHECK(explicit_observed.load() == explicit_size);
@@ -381,7 +388,7 @@ void test_stack_size() {
     std::atomic<bool> zero_ran{false};
     Worker zero_worker{};
     StackBody zero_body{&zero_observed, &zero_ran};
-    NX_CHECK(zero_worker.start(core::ThreadSpec{}, zero_body, 0U).has_value());
+    NX_CHECK(zero_worker.start(nexigen::runtime::ThreadSpec{}, zero_body, 0U).has_value());
     NX_CHECK(wait_flag(zero_ran));
     zero_worker.stop();
     NX_CHECK(zero_observed.load() == Worker::default_stack_size);
@@ -399,10 +406,10 @@ void test_cpu_mask() {
     if (bit == 0ULL) {
         return;
     }
-    core::ThreadSpec spec{};
-    spec.set_cpus(core::CpuSet::from_core_mask(bit));
+    nexigen::runtime::ThreadSpec spec{};
+    spec.set_cpus(nexigen::runtime::CpuSet::from_core_mask(bit));
     std::atomic<bool> ran{false};
-    core::WorkerThread<BasicBody> worker{};
+    nexigen::runtime::WorkerThread<BasicBody> worker{};
     BasicBody body{};
     body.ran = &ran;
     NX_CHECK(worker.start(spec, body).has_value());
@@ -413,23 +420,23 @@ void test_cpu_mask() {
 
 void test_diagnostics() {
     std::atomic<bool> ran{false};
-    using Worker = core::WorkerThread<BasicBody>;
+    using Worker = nexigen::runtime::WorkerThread<BasicBody>;
     static_assert(!HasFromJson<Worker>, "live WorkerThread must not have from_json");
 
     Worker worker{};
     BasicBody body{};
     body.ran = &ran;
-    NX_CHECK(worker.start(core::ThreadSpec{}, body).has_value());
+    NX_CHECK(worker.start(nexigen::runtime::ThreadSpec{}, body).has_value());
     NX_CHECK(wait_flag(ran));
 
     const std::string text = worker.to_string();
     NX_CHECK(text.find("WorkerThread") != std::string::npos);
     NX_CHECK(text.find("start_code=Ok") != std::string::npos);
-    NX_CHECK(core::to_string(worker) == text);
+    NX_CHECK(nexigen::runtime::to_string(worker) == text);
     NX_CHECK(std::format("{}", worker) == text);
 
     nlohmann::json json{};
-    core::to_json(json, worker);
+    nexigen::runtime::to_json(json, worker);
     NX_CHECK(json.contains("spec"));
     NX_CHECK(json.contains("ready"));
     NX_CHECK(json.contains("start_code"));
@@ -445,9 +452,9 @@ void test_diagnostics() {
 
 void test_probe_helper() {
     std::uint64_t before = 0U;
-    NX_CHECK(core::affinity::self_affinity(before).has_value());
+    NX_CHECK(nexigen::runtime::affinity::self_affinity(before).has_value());
 
-    NX_CHECK(core::probe_thread_spec(core::ThreadSpec{}).has_value());
+    NX_CHECK(nexigen::runtime::probe_thread_spec(nexigen::runtime::ThreadSpec{}).has_value());
 
     bool denied = false;
 #if defined(NEXIGEN_ENABLE_FAULT_INJECTION)
@@ -460,18 +467,18 @@ void test_probe_helper() {
     denied = fifo_is_denied();
 #endif
     if (denied) {
-        core::ThreadSpec required{};
-        NX_CHECK(required.set_scheduler(core::SchedulingPolicy::FIFO, 1).has_value());
-        required.set_apply_mode(core::ThreadApplyMode::Required);
-        NX_CHECK(!core::probe_thread_spec(required).has_value());
+        nexigen::runtime::ThreadSpec required{};
+        NX_CHECK(required.set_scheduler(nexigen::runtime::SchedulingPolicy::FIFO, 1).has_value());
+        required.set_apply_mode(nexigen::runtime::ThreadApplyMode::Required);
+        NX_CHECK(!nexigen::runtime::probe_thread_spec(required).has_value());
 
-        core::ThreadSpec best_effort = required;
-        best_effort.set_apply_mode(core::ThreadApplyMode::BestEffort);
-        NX_CHECK(core::probe_thread_spec(best_effort).has_value());
+        nexigen::runtime::ThreadSpec best_effort = required;
+        best_effort.set_apply_mode(nexigen::runtime::ThreadApplyMode::BestEffort);
+        NX_CHECK(nexigen::runtime::probe_thread_spec(best_effort).has_value());
     }
 
     std::uint64_t after = 0U;
-    NX_CHECK(core::affinity::self_affinity(after).has_value());
+    NX_CHECK(nexigen::runtime::affinity::self_affinity(after).has_value());
     NX_CHECK(before == after); // the probe applies attributes on its own thread
 
 #if defined(NEXIGEN_ENABLE_FAULT_INJECTION)

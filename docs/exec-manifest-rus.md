@@ -32,8 +32,8 @@ struct SuiteManifest {
     std::uint32_t suite_restart_attempts{0};             // бюджет перезапуска всего suite
     std::uint64_t suite_restart_delay_s{5};              // задержка перед перезапуском
     std::string manifest_path{};                         // абсолютный путь манифеста
-    core::ThreadSpec execution_manager_control_thread{}; // размещение control-потока EM
-    core::ThreadSpec execution_manager_logger_thread{};  // размещение logger-потока EM
+    runtime::ThreadSpec execution_manager_control_thread{}; // размещение control-потока EM
+    runtime::ThreadSpec execution_manager_logger_thread{};  // размещение logger-потока EM
     std::vector<ResourceGroupConfig> resource_groups{};  // именованные лимиты ресурсов
     TrustedPlatformConfig trusted_platform{};            // политика дайджестов исполняемых
     std::vector<SettingsDigest> settings_digests{};      // целостность файлов настроек
@@ -64,7 +64,7 @@ struct AppSpec {
     std::string command{};             // исполняемый файл (резолвится или абсолютный)
     std::string function_group{};      // Function Group, к которой относится
     std::vector<StateDependentStartupConfig> startup_configs{}; // конфиг запуска по состоянию
-    core::CpuSet cpus{};               // запрос аффинности (пусто = без ограничений)
+    runtime::CpuSet cpus{};               // запрос аффинности (пусто = без ограничений)
     std::uint64_t idle_timeout_s{0};   // стоп-последовательность через N секунд (0 = нет)
     ImpactOnAppSuiteOperability impact{ImpactOnAppSuiteOperability::Degrade};
     ProcessType type{ProcessType::Daemon};
@@ -135,7 +135,7 @@ enum class ProcessType : std::uint8_t {
 struct ResourceGroupConfig {     // "resource_groups"
     std::string name{};          // уникальное имя группы
     std::uint64_t memory_limit_mb{0};   // RLIMIT_AS (0 = без лимита)
-    core::CpuSet cpus{};         // набор CPU по умолчанию
+    runtime::CpuSet cpus{};         // набор CPU по умолчанию
     std::string working_dir{};   // рабочая директория ребёнка ("" = наследовать)
     std::uint64_t cpu_quota_us{0};      // квота cgroup cpu.max (0 = без лимита)
     std::uint64_t cpu_period_us{100000}; // период cgroup cpu.max

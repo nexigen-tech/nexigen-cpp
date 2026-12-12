@@ -668,9 +668,10 @@ private:
     std::optional<SyncSchedule> schedule_{}; ///< Resolved grid of the active lifecycle.
     StatsStorage stats_{};                   ///< Worker-written atomic counters.
     alignas(64) std::atomic<SyncState> state_{
-        SyncState::Stopped};            ///< Cross-thread lifecycle state.
-    int stop_fd_{-1};                   ///< Wake eventfd (`EFD_NONBLOCK | EFD_CLOEXEC`).
-    core::WorkerThread<Body> worker_{}; ///< LAST member: joins before the fields above die.
+        SyncState::Stopped}; ///< Cross-thread lifecycle state.
+    int stop_fd_{-1};        ///< Wake eventfd (`EFD_NONBLOCK | EFD_CLOEXEC`).
+    nexigen::runtime::WorkerThread<Body>
+        worker_{}; ///< LAST member: joins before the fields above die.
 };
 
 } // namespace nexigen::synchro

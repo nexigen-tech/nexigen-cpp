@@ -8,7 +8,7 @@ Provides an asynchronous console sink: accepted records are handed to a bounded 
 
 ### Requirement: Asynchronous wait-free console output
 
-`ConsoleLogger` SHALL accept records through the shared hot-path pipeline (an array of per-thread `nexigen::core::SpscRingBuffer` shards of `LogRecord` plus a background `std::jthread` writer that renders deferred formats), SHALL satisfy `concepts::Logger`, and SHALL obey the wait-free enqueue, zero-allocation, and latency guarantees of the record pipeline. All shard storage and the line/scratch buffers are created during initialization; capacities are fixed for the logger's lifetime.
+`ConsoleLogger` SHALL accept records through the shared hot-path pipeline (an array of per-thread `nexigen::runtime::SpscRingBuffer` shards of `LogRecord` plus a background `std::jthread` writer that renders deferred formats), SHALL satisfy `concepts::Logger`, and SHALL obey the wait-free enqueue, zero-allocation, and latency guarantees of the record pipeline. All shard storage and the line/scratch buffers are created during initialization; capacities are fixed for the logger's lifetime.
 
 #### Scenario: Producer never waits on the console
 
@@ -22,7 +22,7 @@ Provides an asynchronous console sink: accepted records are handed to a bounded 
 
 ### Requirement: Background writer uses the shared idle-backoff policy
 
-`ConsoleLogger`'s background writer SHALL poll its shard rings, and when idle SHALL apply `core::WorkerTuning`: a short spin budget, then a sleep that doubles from 100 µs up to the configured ceiling, with its timer slack widened to half the ceiling. Producers SHALL never wait on this, and `flush()` still completes within the poll ceiling.
+`ConsoleLogger`'s background writer SHALL poll its shard rings, and when idle SHALL apply `nexigen::runtime::WorkerTuning`: a short spin budget, then a sleep that doubles from 100 µs up to the configured ceiling, with its timer slack widened to half the ceiling. Producers SHALL never wait on this, and `flush()` still completes within the poll ceiling.
 
 #### Scenario: Idle console writer wake-ups are bounded by the ceiling
 

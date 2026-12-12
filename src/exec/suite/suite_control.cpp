@@ -52,11 +52,11 @@ using detail::sleep_ms;
 using detail::suite_poll_interval_ms;
 
 [[nodiscard]] core::Status preflight_suite_threads(const SuiteManifest& manifest) noexcept {
-    const auto preflight = [](const core::ThreadSpec& spec) -> core::Status {
-        if (spec.apply_mode() != core::ThreadApplyMode::Required) {
+    const auto preflight = [](const nexigen::runtime::ThreadSpec& spec) -> core::Status {
+        if (spec.apply_mode() != nexigen::runtime::ThreadApplyMode::Required) {
             return {};
         }
-        return core::probe_thread_spec(spec);
+        return nexigen::runtime::probe_thread_spec(spec);
     };
     if (const core::Status control = preflight(manifest.execution_manager_control_thread);
         !control) {

@@ -48,12 +48,12 @@ struct Iceoryx2LoggerConfig {
     /// @brief Anti-spam policy published to the producer before the writer starts.
     SpamProtectionConfig spam_protection{};
     /// @brief Background core pool; an empty set inherits the creator's affinity.
-    core::CpuSet background_cpus{};
+    nexigen::runtime::CpuSet background_cpus{};
     /// @brief Ceiling of the worker's idle sleep (backoff grows up to it); clamped to
     ///        `[50, 100000]` us.
     ///
     /// Bounds the worker's idle CPU consumption.
-    std::uint32_t worker_poll_interval_us{core::WorkerTuning::default_poll_interval_us};
+    std::uint32_t worker_poll_interval_us{nexigen::runtime::WorkerTuning::default_poll_interval_us};
 
     /// @brief Cold-path diagnostic rendering of every configuration field.
     ///

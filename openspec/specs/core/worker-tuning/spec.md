@@ -8,7 +8,7 @@ Defines the shared idle-backoff policy for background consumers (the logging `de
 
 ### Requirement: WorkerTuning defines the idle-backoff policy
 
-`nexigen::core::WorkerTuning` SHALL be a header-only struct carrying `poll_interval_us` (default `1000`, the ceiling of the idle sleep) and `spin_budget` (default `4`, the number of failed sweeps before the first sleep), plus these policy constants: `default_poll_interval_us = 1000`, `min_poll_interval_us = 50`, `max_poll_interval_us = 100000`, `default_spin_budget = 4`, and `backoff_floor_us = 100`.
+`nexigen::runtime::WorkerTuning` SHALL be a header-only struct carrying `poll_interval_us` (default `1000`, the ceiling of the idle sleep) and `spin_budget` (default `4`, the number of failed sweeps before the first sleep), plus these policy constants: `default_poll_interval_us = 1000`, `min_poll_interval_us = 50`, `max_poll_interval_us = 100000`, `default_spin_budget = 4`, and `backoff_floor_us = 100`.
 
 #### Scenario: Defaults match the documented policy
 

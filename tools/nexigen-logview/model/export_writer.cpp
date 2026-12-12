@@ -68,7 +68,7 @@ std::size_t csv_escape(std::string_view text, char* out, std::size_t capacity) n
     return used;
 }
 
-bool affinity_allowed(const nexigen::core::CpuSet& requested) noexcept {
+bool affinity_allowed(const nexigen::runtime::CpuSet& requested) noexcept {
     if (requested.empty()) {
         return true;
     }
@@ -76,7 +76,7 @@ bool affinity_allowed(const nexigen::core::CpuSet& requested) noexcept {
     if (::sched_getaffinity(0, sizeof(current), &current) != 0) {
         return false;
     }
-    for (std::uint32_t cpu = 0; cpu <= nexigen::core::CpuSet::max_cpu_id; ++cpu) {
+    for (std::uint32_t cpu = 0; cpu <= nexigen::runtime::CpuSet::max_cpu_id; ++cpu) {
         if (!requested.contains(cpu)) {
             continue;
         }
@@ -111,7 +111,7 @@ ExportWriter::~ExportWriter() {
 
 nexigen::core::Status ExportWriter::start(const std::string& path, ExportFormat format,
                                           std::uint64_t total, TimeContext time,
-                                          nexigen::core::ThreadSpec spec) noexcept {
+                                          nexigen::runtime::ThreadSpec spec) noexcept {
     if (worker_.joinable() || fd_ >= 0) {
         return std::unexpected(nexigen::core::ErrorCode::InvalidArgument);
     }
@@ -190,12 +190,12 @@ ExportStats ExportWriter::stats() const noexcept {
 }
 
 void ExportWriter::run() noexcept {
-    nexigen::core::ThreadSpec effective = spec_;
+    nexigen::runtime::ThreadSpec effective = spec_;
     if (effective.name().empty()) {
         static_cast<void>(effective.set_name("lgview-ex"));
     }
-    nexigen::core::ThreadApplyReport report{};
-    static_cast<void>(nexigen::core::apply_thread_spec_self(effective, report));
+    nexigen::runtime::ThreadApplyReport report{};
+    static_cast<void>(nexigen::runtime::apply_thread_spec_self(effective, report));
     static_cast<void>(::setpriority(PRIO_PROCESS, 0, 19));
     if (fd_ < 0) {
         return;

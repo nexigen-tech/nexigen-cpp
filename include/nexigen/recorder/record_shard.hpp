@@ -99,7 +99,8 @@ public:
     [[nodiscard]] static constexpr std::size_t capacity() noexcept { return kRecordShardSlots; }
 
 private:
-    core::SpscRingBuffer<RecordEnvelope, kRecordShardSlots> ring_{}; ///< Wait-free ring.
+    nexigen::runtime::SpscRingBuffer<RecordEnvelope, kRecordShardSlots>
+        ring_{};                       ///< Wait-free ring.
     std::uint32_t dropped_channel_{0}; ///< Channel of the first dropped envelope.
     std::uint64_t dropped_first_{0};   ///< First dropped sequence.
     std::uint64_t dropped_count_{0};   ///< Number of dropped envelopes.

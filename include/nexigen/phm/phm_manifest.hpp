@@ -144,10 +144,10 @@ struct SupervisedProcess {
 ///       `phm/manifest`, requirement "PHM manifest carries background thread
 ///       specs".
 struct PhmManifest {
-    std::vector<SupervisedProcess> processes{}; ///< Supervised process list.
-    core::ThreadSpec bg_thread{};               ///< fallback for infrastructure threads
-    core::ThreadSpec fault_storage_thread{};    ///< fault-log writer spec
-    WatchdogConfig watchdog{};                  ///< Hardware watchdog section; disabled by default.
+    std::vector<SupervisedProcess> processes{};          ///< Supervised process list.
+    nexigen::runtime::ThreadSpec bg_thread{};            ///< fallback for infrastructure threads
+    nexigen::runtime::ThreadSpec fault_storage_thread{}; ///< fault-log writer spec
+    WatchdogConfig watchdog{}; ///< Hardware watchdog section; disabled by default.
     /// How long the daemon waits for a State Manager acknowledgement after an
     /// escalation; 0 is rejected because every escalation would fail instantly.
     /// @note Spec `phm/manifest`, requirement "Recovery acknowledgement timeout

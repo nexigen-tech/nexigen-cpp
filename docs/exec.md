@@ -102,7 +102,7 @@ struct AppSpec {
     std::string command{};             // executable + how to run it
     std::string function_group{};      // the Function Group it belongs to
     std::vector<StateDependentStartupConfig> startup_configs{};
-    core::CpuSet cpus{};               // affinity request
+    runtime::CpuSet cpus{};               // affinity request
     std::uint64_t idle_timeout_s{0};
     ImpactOnAppSuiteOperability impact{ImpactOnAppSuiteOperability::Degrade};
     ProcessType type{ProcessType::Daemon};

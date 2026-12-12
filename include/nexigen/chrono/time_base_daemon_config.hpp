@@ -108,7 +108,7 @@ struct TimeBaseDaemonConfig {
     std::vector<HardwareDomainConfig> domains{};
 
     /// Thread specification for the daemon main loop.
-    core::ThreadSpec main_thread{};
+    nexigen::runtime::ThreadSpec main_thread{};
 
     /// @brief Render this configuration as a diagnostic string.
     ///

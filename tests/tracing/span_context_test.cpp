@@ -151,7 +151,7 @@ void test_ids_and_context_handoff() {
     using tracing::SpanContext;
     // Cross-thread handoff through the core SPSC queue: copy equality.
     {
-        core::SpscRingBuffer<SpanContext, 16> queue{};
+        nexigen::runtime::SpscRingBuffer<SpanContext, 16> queue{};
         const SpanContext original{TraceId::generate(), SpanId::generate(),
                                    tracing::SamplingDecision::RecordAndSample};
         std::jthread receiver([&queue, &original] {

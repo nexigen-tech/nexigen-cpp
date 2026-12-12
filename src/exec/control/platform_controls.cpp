@@ -56,8 +56,8 @@ void from_json(const nlohmann::json& j, ResourceGroupConfig& value) noexcept {
     static_cast<void>(core::detail::read_string(j, "name", value.name));
     static_cast<void>(core::detail::read_unsigned(j, "memory_limit_mb", value.memory_limit_mb));
     if (const auto it = j.find("cpus"); it != j.end()) {
-        core::CpuSet parsed;
-        core::from_json(*it, parsed);
+        nexigen::runtime::CpuSet parsed;
+        nexigen::runtime::from_json(*it, parsed);
         value.cpus = parsed;
     }
     static_cast<void>(core::detail::read_string(j, "working_dir", value.working_dir));

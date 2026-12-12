@@ -689,7 +689,7 @@ void advance_suite_apps(RuntimeSuite& suite, std::uint64_t now) {
 }
 
 void apply_suite_control_thread(const SuiteManifest& manifest) noexcept {
-    core::ThreadApplyReport report{};
+    nexigen::runtime::ThreadApplyReport report{};
     const core::Status status = apply_execution_manager_thread_spec(
         manifest.execution_manager_control_thread, report, "suite-supervisor");
     if (!status) {
@@ -697,7 +697,7 @@ void apply_suite_control_thread(const SuiteManifest& manifest) noexcept {
         std::fprintf(stderr, "nexigen-exec: control thread spec application failed: %s\n",
                      detail.c_str());
         if (manifest.execution_manager_control_thread.apply_mode() ==
-            core::ThreadApplyMode::Required) {
+            nexigen::runtime::ThreadApplyMode::Required) {
             child_exit(1); // no application has been launched at this point
         }
     }

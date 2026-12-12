@@ -725,7 +725,8 @@ void suite_model() {
     NX_CHECK(model->import_stats().imported == 1U);
     static_cast<void>(std::remove(open_path.c_str()));
 
-    auto overflow_queue = std::make_unique<nexigen::core::SpscRingBuffer<IngressRecord, 65536>>();
+    auto overflow_queue =
+        std::make_unique<nexigen::runtime::SpscRingBuffer<IngressRecord, 65536>>();
     static_cast<void>(model->drain(*overflow_queue, 7U));
     NX_CHECK(model->counters().synthetic == 1U);
     if (const auto gap = model->ring().find(model->ring().tail() - 1U); gap.has_value()) {

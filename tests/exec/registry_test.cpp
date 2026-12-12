@@ -548,7 +548,7 @@ void test_suite_launch_plan() {
     exec::ResourceGroupConfig group;
     group.name = "rg";
     group.memory_limit_mb = 64U;
-    group.cpus = core::CpuSet::from_core_mask(0x1U);
+    group.cpus = nexigen::runtime::CpuSet::from_core_mask(0x1U);
     group.working_dir = "/work";
     group.cpu_quota_us = 50000U;
     manifest.resource_groups = {group};
@@ -598,7 +598,7 @@ void test_suite_launch_plan() {
         "/abs/settings");
 
     // An application CPU set wins over the resource group.
-    spec.cpus = core::CpuSet::from_core_mask(0x2U);
+    spec.cpus = nexigen::runtime::CpuSet::from_core_mask(0x2U);
     const auto with_cpus = exec::detail::resolve_suite_launch(manifest, spec, config, 1U, "/i");
     NX_CHECK(!with_cpus.options.cpus.contains(0U));
     NX_CHECK(with_cpus.options.cpus.contains(1U));

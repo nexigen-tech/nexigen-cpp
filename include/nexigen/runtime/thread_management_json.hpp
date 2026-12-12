@@ -18,7 +18,7 @@
 #include <nexigen/core/enum_traits.hpp>
 #include <nexigen/runtime/thread_management.hpp>
 
-namespace nexigen::core {
+namespace nexigen::runtime {
 
 /// @brief Cold JSON parser for a CPU array with all-or-nothing semantics.
 ///
@@ -131,4 +131,4 @@ void to_json(nlohmann::json& j, const ThreadApplyReport& report);
 ///       serializable startup snapshot"; mandate 10.
 void from_json(const nlohmann::json& j, ThreadApplyReport& out) noexcept;
 
-} // namespace nexigen::core
+} // namespace nexigen::runtime

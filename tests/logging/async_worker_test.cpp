@@ -41,7 +41,9 @@ void test_flush_summary_race() {
     NX_CHECK(prod.initialize().has_value());
 
     detail::AsyncWorker<P, LinesSink<RecordT>> worker{};
-    NX_CHECK(worker.start(prod, core::ThreadSpec{}, g_flush_race_arena, sizeof g_flush_race_arena)
+    NX_CHECK(worker
+                 .start(prod, nexigen::runtime::ThreadSpec{}, g_flush_race_arena,
+                        sizeof g_flush_race_arena)
                  .has_value());
     for (int i = 0; i < 5000 && !worker.writer_started(); ++i) {
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -125,7 +127,7 @@ void test_shutdown_drain_race() {
     pool.reserve(producers);
     {
         detail::AsyncWorker<P, CountSink> worker{};
-        NX_CHECK(worker.start(prod, core::ThreadSpec{}, &sink_received).has_value());
+        NX_CHECK(worker.start(prod, nexigen::runtime::ThreadSpec{}, &sink_received).has_value());
         for (int i = 0; i < 5000 && !worker.writer_started(); ++i) {
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
@@ -196,7 +198,8 @@ void test_drop_visibility() {
 
         char arena[4096]{};
         detail::AsyncWorker<P, LinesSink<LogRecord<128>>> worker{};
-        NX_CHECK(worker.start(prod, core::ThreadSpec{}, arena, sizeof arena).has_value());
+        NX_CHECK(
+            worker.start(prod, nexigen::runtime::ThreadSpec{}, arena, sizeof arena).has_value());
         for (int i = 0; i < 5000 && !worker.writer_started(); ++i) {
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
@@ -231,7 +234,8 @@ void test_drop_visibility() {
 
         char arena[4096]{};
         detail::AsyncWorker<detail::Producer<2, 128, 1>, LinesSink<LogRecord<128>>> worker{};
-        NX_CHECK(worker.start(prod2, core::ThreadSpec{}, arena, sizeof arena).has_value());
+        NX_CHECK(
+            worker.start(prod2, nexigen::runtime::ThreadSpec{}, arena, sizeof arena).has_value());
         for (int i = 0; i < 5000 && !worker.writer_started(); ++i) {
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
@@ -278,7 +282,8 @@ void test_drop_visibility() {
 
         char arena[4096]{};
         detail::AsyncWorker<detail::Producer<4, 128, 2>, LinesSink<LogRecord<128>>> worker{};
-        NX_CHECK(worker.start(prod3, core::ThreadSpec{}, arena, sizeof arena).has_value());
+        NX_CHECK(
+            worker.start(prod3, nexigen::runtime::ThreadSpec{}, arena, sizeof arena).has_value());
         for (int i = 0; i < 5000 && !worker.writer_started(); ++i) {
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
@@ -308,9 +313,10 @@ void test_summary_claim_race() {
     prod.configure_throttle(ThrottleConfig{true, 1000ULL, 1'000'000ULL});
 
     detail::AsyncWorker<P, LinesSink<RecordT>> worker{};
-    NX_CHECK(
-        worker.start(prod, core::ThreadSpec{}, g_summary_claim_arena, sizeof g_summary_claim_arena)
-            .has_value());
+    NX_CHECK(worker
+                 .start(prod, nexigen::runtime::ThreadSpec{}, g_summary_claim_arena,
+                        sizeof g_summary_claim_arena)
+                 .has_value());
     for (int i = 0; i < 5000 && !worker.writer_started(); ++i) {
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
@@ -399,9 +405,10 @@ void test_event_failure_reporting() {
     std::atomic<std::uint64_t> rejected{0};
 
     detail::AsyncWorker<P, FailingSink> worker{};
-    NX_CHECK(
-        worker.start(prod, core::ThreadSpec{}, &fail_events, &fail_flush, &delivered, &rejected)
-            .has_value());
+    NX_CHECK(worker
+                 .start(prod, nexigen::runtime::ThreadSpec{}, &fail_events, &fail_flush, &delivered,
+                        &rejected)
+                 .has_value());
     for (int i = 0; i < 5000 && !worker.writer_started(); ++i) {
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
@@ -561,7 +568,8 @@ void test_batch_boundary() {
     std::atomic<std::uint64_t> events_at_hook{0};
 
     detail::AsyncWorker<P, BatchCountingSink> worker{};
-    NX_CHECK(worker.start(prod, core::ThreadSpec{}, &events, &hooks, &events_at_hook).has_value());
+    NX_CHECK(worker.start(prod, nexigen::runtime::ThreadSpec{}, &events, &hooks, &events_at_hook)
+                 .has_value());
     for (int i = 0; i < 5000 && !worker.writer_started(); ++i) {
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
@@ -590,7 +598,7 @@ void test_batch_boundary() {
     NX_CHECK(plain_prod.initialize().has_value());
     std::atomic<std::uint64_t> plain_events{0};
     detail::AsyncWorker<P, NoHookSink> plain{};
-    NX_CHECK(plain.start(plain_prod, core::ThreadSpec{}, &plain_events).has_value());
+    NX_CHECK(plain.start(plain_prod, nexigen::runtime::ThreadSpec{}, &plain_events).has_value());
     for (int i = 0; i < 5000 && !plain.writer_started(); ++i) {
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
@@ -610,8 +618,10 @@ void test_batch_boundary() {
     std::atomic<std::uint64_t> throwing_events{0};
     std::atomic<std::uint64_t> throwing_hooks{0};
     detail::AsyncWorker<P, ThrowingBatchSink> throwing{};
-    NX_CHECK(throwing.start(throwing_prod, core::ThreadSpec{}, &throwing_events, &throwing_hooks)
-                 .has_value());
+    NX_CHECK(
+        throwing
+            .start(throwing_prod, nexigen::runtime::ThreadSpec{}, &throwing_events, &throwing_hooks)
+            .has_value());
     for (int i = 0; i < 5000 && !throwing.writer_started(); ++i) {
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
@@ -664,7 +674,7 @@ void test_concurrent_flush_status() {
     std::atomic<bool> fail_once{true};
     std::atomic<std::uint64_t> flushes{0};
     detail::AsyncWorker<P, OneShotFlushFailSink> worker{};
-    NX_CHECK(worker.start(prod, core::ThreadSpec{}, &fail_once, &flushes).has_value());
+    NX_CHECK(worker.start(prod, nexigen::runtime::ThreadSpec{}, &fail_once, &flushes).has_value());
     for (int i = 0; i < 5000 && !worker.writer_started(); ++i) {
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
@@ -748,9 +758,10 @@ void test_barrier_ignores_late_records() {
     std::atomic<bool> gate{false};
 
     detail::AsyncWorker<P, GatedFlushSink> worker{};
-    NX_CHECK(
-        worker.start(prod, core::ThreadSpec{}, &events, &events_at_flush, &flush_entered, &gate)
-            .has_value());
+    NX_CHECK(worker
+                 .start(prod, nexigen::runtime::ThreadSpec{}, &events, &events_at_flush,
+                        &flush_entered, &gate)
+                 .has_value());
     for (int i = 0; i < 5000 && !worker.writer_started(); ++i) {
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
@@ -805,7 +816,7 @@ void test_sustained_producer_barrier() {
     std::atomic<std::uint64_t> events{0};
 
     detail::AsyncWorker<P, EventCountSink> worker{};
-    NX_CHECK(worker.start(prod, core::ThreadSpec{}, &events).has_value());
+    NX_CHECK(worker.start(prod, nexigen::runtime::ThreadSpec{}, &events).has_value());
     for (int i = 0; i < 5000 && !worker.writer_started(); ++i) {
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
@@ -846,11 +857,11 @@ void test_idle_flush_and_stop_wake() {
     detail::AsyncWorker<P, EventCountSink> worker{};
     // Max poll ceiling with no spin budget: once idle the worker sits in a
     // 100 ms wait unless the request/stop notification wakes it.
-    core::WorkerTuning tuning{};
-    tuning.poll_interval_us = core::WorkerTuning::max_poll_interval_us;
+    nexigen::runtime::WorkerTuning tuning{};
+    tuning.poll_interval_us = nexigen::runtime::WorkerTuning::max_poll_interval_us;
     tuning.spin_budget = 0U;
     worker.set_tuning(tuning);
-    NX_CHECK(worker.start(prod, core::ThreadSpec{}, &events).has_value());
+    NX_CHECK(worker.start(prod, nexigen::runtime::ThreadSpec{}, &events).has_value());
     for (int i = 0; i < 5000 && !worker.writer_started(); ++i) {
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
@@ -901,9 +912,10 @@ void test_flush_timeout_then_success() {
 
     detail::AsyncWorker<P, GatedFlushSink> worker{};
     worker.set_flush_timeout(std::chrono::milliseconds(100));
-    NX_CHECK(
-        worker.start(prod, core::ThreadSpec{}, &events, &events_at_flush, &flush_entered, &gate)
-            .has_value());
+    NX_CHECK(worker
+                 .start(prod, nexigen::runtime::ThreadSpec{}, &events, &events_at_flush,
+                        &flush_entered, &gate)
+                 .has_value());
     wait_worker_started(worker);
 
     // Nothing attempted yet: no diagnostic to report.
@@ -944,9 +956,10 @@ void test_flush_busy_caller_bounded() {
     // The first caller budgets a long wait; it reads this before entering the
     // sink, so the shorter deadline below only affects later callers.
     worker.set_flush_timeout(std::chrono::seconds(1));
-    NX_CHECK(
-        worker.start(prod, core::ThreadSpec{}, &events, &events_at_flush, &flush_entered, &gate)
-            .has_value());
+    NX_CHECK(worker
+                 .start(prod, nexigen::runtime::ThreadSpec{}, &events, &events_at_flush,
+                        &flush_entered, &gate)
+                 .has_value());
     wait_worker_started(worker);
 
     // First caller owns the serialization lock and waits inside the blocked sink.
@@ -1040,7 +1053,8 @@ void test_newer_barrier_supersedes_abandoned_target() {
     detail::AsyncWorker<P, BatchGatedSink> worker{};
     worker.set_flush_timeout(std::chrono::milliseconds(50));
     NX_CHECK(
-        worker.start(prod, core::ThreadSpec{}, &flushes, &hold, &entered, &releases).has_value());
+        worker.start(prod, nexigen::runtime::ThreadSpec{}, &flushes, &hold, &entered, &releases)
+            .has_value());
     wait_worker_started(worker);
 
     const auto wait_entered = [&](int count) {
@@ -1112,9 +1126,10 @@ void test_sink_failure_diagnostic() {
     std::atomic<std::uint64_t> rejected{0};
 
     detail::AsyncWorker<P, FailingSink> worker{};
-    NX_CHECK(
-        worker.start(prod, core::ThreadSpec{}, &fail_events, &fail_flush, &delivered, &rejected)
-            .has_value());
+    NX_CHECK(worker
+                 .start(prod, nexigen::runtime::ThreadSpec{}, &fail_events, &fail_flush, &delivered,
+                        &rejected)
+                 .has_value());
     wait_worker_started(worker);
 
     NX_CHECK(worker.flush().has_value());

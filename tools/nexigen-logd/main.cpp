@@ -613,9 +613,9 @@ struct Options {
 /// Apply the main-thread policy: an explicit main_thread wins; otherwise the
 /// legacy bg_cpu_affinity CpuSet becomes a placement-only spec.
 [[nodiscard]] bool apply_main_thread_spec(const logging::LogDaemonConfig& cfg) noexcept {
-    const core::ThreadSpec effective = logging::effective_main_thread_spec(cfg);
-    core::ThreadApplyReport report{};
-    const core::Status applied = core::apply_thread_spec_self(effective, report);
+    const nexigen::runtime::ThreadSpec effective = logging::effective_main_thread_spec(cfg);
+    nexigen::runtime::ThreadApplyReport report{};
+    const core::Status applied = nexigen::runtime::apply_thread_spec_self(effective, report);
     if (!applied) {
         std::fprintf(stderr, "nexigen-logd: main thread spec failed (%s)\n",
                      std::string(core::to_string(applied.error())).c_str());

@@ -17,7 +17,7 @@ namespace nexigen::logview {
 
 namespace {
 
-bool affinity_is_allowed(const nexigen::core::CpuSet& requested) noexcept {
+bool affinity_is_allowed(const nexigen::runtime::CpuSet& requested) noexcept {
     if (requested.empty()) {
         return true;
     }
@@ -25,7 +25,7 @@ bool affinity_is_allowed(const nexigen::core::CpuSet& requested) noexcept {
     if (::sched_getaffinity(0, sizeof(current), &current) != 0) {
         return false;
     }
-    for (std::uint32_t cpu = 0; cpu <= nexigen::core::CpuSet::max_cpu_id; ++cpu) {
+    for (std::uint32_t cpu = 0; cpu <= nexigen::runtime::CpuSet::max_cpu_id; ++cpu) {
         if (!requested.contains(cpu)) {
             continue;
         }
@@ -44,7 +44,7 @@ std::string CaptureStats::to_string() const {
                        received, rejected, overflow, publishers, ingress_size, last_error);
 }
 
-CaptureThread::CaptureThread(std::string service, nexigen::core::ThreadSpec spec)
+CaptureThread::CaptureThread(std::string service, nexigen::runtime::ThreadSpec spec)
     : service_(std::move(service)), spec_(std::move(spec)) {}
 
 CaptureThread::~CaptureThread() {
@@ -139,12 +139,12 @@ void CaptureThread::stop() noexcept {
 }
 
 void CaptureThread::run(std::stop_token token) noexcept {
-    nexigen::core::ThreadSpec effective = spec_;
+    nexigen::runtime::ThreadSpec effective = spec_;
     if (effective.name().empty()) {
         static_cast<void>(effective.set_name("lgview-rx"));
     }
-    nexigen::core::ThreadApplyReport report{};
-    const auto applied = nexigen::core::apply_thread_spec_self(effective, report);
+    nexigen::runtime::ThreadApplyReport report{};
+    const auto applied = nexigen::runtime::apply_thread_spec_self(effective, report);
     if (!applied) {
         last_error_.store(static_cast<int>(applied.error()));
     }

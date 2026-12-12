@@ -45,7 +45,7 @@ ports are open.
 - `trigger_on_recovery` — when false the daemon records but never dumps.
 - `time_base_segment_name` — published time-base segment; defaults to
   `/nexigen-timebase`. It must be an absolute name of at most 511 bytes.
-- `bg_cpu_affinity` — `core::ThreadSpec`; empty inherits OS placement.
+- `bg_cpu_affinity` — `runtime::ThreadSpec`; empty inherits OS placement.
 
 `mlockall(MCL_CURRENT | MCL_FUTURE)` is attempted best-effort; a denial is
 reported on stderr and does not abort startup.

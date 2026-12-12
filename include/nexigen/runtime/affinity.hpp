@@ -10,10 +10,9 @@
 // headers are forward-only shims.
 //
 // DETAIL DISCLAIMER (mirrors settings_io.hpp and fixed_writer.hpp): the
-// namespace keeps a dedicated name (`nexigen::core::affinity`) so test
-// scopes that `using namespace nexigen::core` never learn a SECOND bare
-// `detail` candidate name. The namespace stays `core` in this change (ADR
-// 0024, decision 2): the module boundary is the rank table and the target.
+// namespace keeps a dedicated name (`nexigen::runtime::affinity`) so test
+// scopes that `using namespace` the module never learn a SECOND bare
+// `detail` candidate name.
 //
 // Calling convention: callers run these ON THE THREAD TO BE PINNED — the
 // worker pins itself as the first act inside its body, because
@@ -30,7 +29,7 @@
 
 #include <nexigen/core/error_code.hpp>
 
-namespace nexigen::core::affinity {
+namespace nexigen::runtime::affinity {
 
 /// @brief Pin the calling thread to the CPUs selected by `core_mask`.
 ///
@@ -47,7 +46,7 @@ namespace nexigen::core::affinity {
 ///       mask".
 /// @warning Call it on the thread to be pinned as that thread's first act;
 ///          never call `.value()` on the returned status (see `result.hpp`).
-[[nodiscard]] Status pin_self(std::uint64_t core_mask) noexcept;
+[[nodiscard]] core::Status pin_self(std::uint64_t core_mask) noexcept;
 
 /// @brief Read the calling thread's current affinity into a uint64 mask.
 ///
@@ -62,6 +61,6 @@ namespace nexigen::core::affinity {
 ///       affinity".
 /// @warning Call it on the thread whose mask is requested; never call
 ///          `.value()` on the returned status (see `result.hpp`).
-[[nodiscard]] Status self_affinity(std::uint64_t& core_mask_out) noexcept;
+[[nodiscard]] core::Status self_affinity(std::uint64_t& core_mask_out) noexcept;
 
-} // namespace nexigen::core::affinity
+} // namespace nexigen::runtime::affinity

@@ -35,10 +35,10 @@ struct StartOptions {
     std::string settings_dir{};                ///< Directory or empty.
     std::optional<core::LogLevel> log_level{}; ///< Empty = keep settings value.
     std::vector<std::pair<std::string, std::string>> env{}; ///< Child-only env.
-    core::CpuSet cpus{}; ///< Affinity request; empty = unrestricted.
+    nexigen::runtime::CpuSet cpus{}; ///< Affinity request; empty = unrestricted.
     /// Resolved application-wide background core pool; empty = no pinning.
     /// Emitted into the instance `application.json` for the child.
-    core::CpuSet background_cpus{};
+    nexigen::runtime::CpuSet background_cpus{};
     std::uint64_t memory_limit_bytes{0};      ///< RLIMIT_AS budget; 0 = unlimited.
     std::string working_dir{};                ///< Child working folder; empty = inherit.
     std::string expected_executable_digest{}; ///< SHA-256 hex; empty = no trust gate.

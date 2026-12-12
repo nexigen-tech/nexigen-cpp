@@ -94,7 +94,9 @@ void test_spam_config_race() {
     NX_CHECK(prod.initialize().has_value());
 
     detail::AsyncWorker<P, LinesSink<RecordT>> worker{};
-    NX_CHECK(worker.start(prod, core::ThreadSpec{}, g_spam_race_arena, sizeof g_spam_race_arena)
+    NX_CHECK(worker
+                 .start(prod, nexigen::runtime::ThreadSpec{}, g_spam_race_arena,
+                        sizeof g_spam_race_arena)
                  .has_value());
     for (int i = 0; i < 5000 && !worker.writer_started(); ++i) {
         std::this_thread::sleep_for(std::chrono::milliseconds(1));

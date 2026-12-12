@@ -30,7 +30,7 @@ inline constexpr std::size_t max_budgeted_group_name_length = 39U;
 struct ResourceGroupConfig {
     std::string name{};                  ///< Unique group name.
     std::uint64_t memory_limit_mb{0};    ///< RLIMIT_AS budget; 0 = unlimited.
-    core::CpuSet cpus{};                 ///< Default CPU set; empty = unrestricted.
+    nexigen::runtime::CpuSet cpus{};     ///< Default CPU set; empty = unrestricted.
     std::string working_dir{};           ///< Child working folder; empty = inherit.
     std::uint64_t cpu_quota_us{0};       ///< cgroup cpu.max quota; 0 = unlimited.
     std::uint64_t cpu_period_us{100000}; ///< cgroup cpu.max period (1000..1000000).

@@ -192,8 +192,8 @@ Group через паттерн Field, так что приложение реа
 // include/nexigen/phm/phm_manifest.hpp
 struct PhmManifest {
     std::vector<SupervisedProcess> processes{};
-    core::ThreadSpec bg_thread{};             // запасной поток инфраструктуры
-    core::ThreadSpec fault_storage_thread{};  // спецификация писателя fault-log
+    runtime::ThreadSpec bg_thread{};             // запасной поток инфраструктуры
+    runtime::ThreadSpec fault_storage_thread{};  // спецификация писателя fault-log
     WatchdogConfig watchdog{};                // аппаратный сторожевой таймер (по умолчанию выключен)
     std::uint64_t recovery_timeout_ms{1000};  // таймаут подтверждения SM (0 отвергается)
 };

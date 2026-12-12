@@ -391,7 +391,8 @@ void test_producer_edge_cases() {
         NX_CHECK(prod.dropped().rate_limited == 3);
         char arena[2048]{};
         detail::AsyncWorker<detail::Producer<64, 127, 1>, LinesSink<LogRecord<127>>> worker{};
-        NX_CHECK(worker.start(prod, core::ThreadSpec{}, arena, sizeof arena).has_value());
+        NX_CHECK(
+            worker.start(prod, nexigen::runtime::ThreadSpec{}, arena, sizeof arena).has_value());
         for (int i = 0; i < 5000 && !worker.writer_started(); ++i) {
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
@@ -421,7 +422,8 @@ void test_producer_edge_cases() {
         NX_CHECK(prod2.dropped().buffer_full == 0);
         char arena[2048]{};
         detail::AsyncWorker<detail::Producer<4, 128, 1>, LinesSink<LogRecord<128>>> worker{};
-        NX_CHECK(worker.start(prod2, core::ThreadSpec{}, arena, sizeof arena).has_value());
+        NX_CHECK(
+            worker.start(prod2, nexigen::runtime::ThreadSpec{}, arena, sizeof arena).has_value());
         for (int i = 0; i < 5000 && !worker.writer_started(); ++i) {
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
@@ -443,7 +445,8 @@ void test_producer_edge_cases() {
         prod3.emit(LogLevel::Info, "clean");
         char arena[2048]{};
         detail::AsyncWorker<detail::Producer<16, 128, 1>, LinesSink<LogRecord<128>>> worker{};
-        NX_CHECK(worker.start(prod3, core::ThreadSpec{}, arena, sizeof arena).has_value());
+        NX_CHECK(
+            worker.start(prod3, nexigen::runtime::ThreadSpec{}, arena, sizeof arena).has_value());
         for (int i = 0; i < 5000 && !worker.writer_started(); ++i) {
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
@@ -462,7 +465,8 @@ void test_producer_edge_cases() {
         prod4.emit(LogLevel::Info, "before flush 1");
         char arena[2048]{};
         detail::AsyncWorker<detail::Producer<16, 128, 1>, LinesSink<LogRecord<128>>> worker{};
-        NX_CHECK(worker.start(prod4, core::ThreadSpec{}, arena, sizeof arena).has_value());
+        NX_CHECK(
+            worker.start(prod4, nexigen::runtime::ThreadSpec{}, arena, sizeof arena).has_value());
         for (int i = 0; i < 5000 && !worker.writer_started(); ++i) {
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }

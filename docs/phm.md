@@ -193,8 +193,8 @@ future converter).
 // include/nexigen/phm/phm_manifest.hpp
 struct PhmManifest {
     std::vector<SupervisedProcess> processes{};
-    core::ThreadSpec bg_thread{};             // fallback infrastructure thread
-    core::ThreadSpec fault_storage_thread{};  // fault-log writer spec
+    runtime::ThreadSpec bg_thread{};             // fallback infrastructure thread
+    runtime::ThreadSpec fault_storage_thread{};  // fault-log writer spec
     WatchdogConfig watchdog{};                // hardware watchdog (disabled by default)
     std::uint64_t recovery_timeout_ms{1000};  // SM ack timeout (0 rejected)
 };

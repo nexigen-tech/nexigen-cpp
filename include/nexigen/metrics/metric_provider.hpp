@@ -277,7 +277,7 @@ public:
     /// @return The harvest worker's applied name, affinity, scheduling policy and
     ///         per-attribute statuses.
     /// @note Spec `metrics/metric-provider`, requirement "CPU core affinity".
-    [[nodiscard]] const core::ThreadApplyReport& worker_thread_report() const noexcept {
+    [[nodiscard]] const nexigen::runtime::ThreadApplyReport& worker_thread_report() const noexcept {
         return worker_.report();
     }
 
@@ -501,7 +501,7 @@ private:
     /// @brief First startup error, published through `startup_status()`.
     std::atomic<core::ErrorCode> startup_error_{core::ErrorCode::Ok};
     /// @brief Harvest worker; declared LAST so it joins before the registry dies.
-    core::WorkerThread<Body> worker_{};
+    nexigen::runtime::WorkerThread<Body> worker_{};
 };
 
 } // namespace nexigen::metrics

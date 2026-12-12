@@ -33,7 +33,7 @@ struct MissingDefinitionsPolicy {
     static core::Status emplace_logger(std::optional<Logger>& out,
                                        const nexigen::logging::Settings&,
                                        const app::TelemetryIdentity&,
-                                       const core::CpuSet& = {}) noexcept {
+                                       const nexigen::runtime::CpuSet& = {}) noexcept {
         out.emplace();
         return {};
     }

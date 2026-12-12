@@ -961,7 +961,7 @@ void test_provider_config_roundtrip() {
     {
         ProviderConfig config;
         config.collect_interval = std::chrono::nanoseconds{1'000'000};
-        config.worker_thread.set_cpus(core::CpuSet::from_core_mask(0x3));
+        config.worker_thread.set_cpus(nexigen::runtime::CpuSet::from_core_mask(0x3));
         config.kind = ProviderKind::manual;
         nlohmann::json j;
         to_json(j, config);
@@ -971,14 +971,14 @@ void test_provider_config_roundtrip() {
         ProviderConfig back{};
         from_json(j, back);
         NX_CHECK(back.collect_interval == config.collect_interval);
-        NX_CHECK(back.worker_thread.cpus() == core::CpuSet::from_core_mask(0x3));
+        NX_CHECK(back.worker_thread.cpus() == nexigen::runtime::CpuSet::from_core_mask(0x3));
         NX_CHECK(back.kind == ProviderKind::manual);
         NX_CHECK(config.to_string().find("worker_thread=") != std::string::npos);
         // Real hex render (P2-17): decimal 10 → `0xa`, never the old
         // "0x<decimal>" artifact.
         {
             ProviderConfig hex_probe{};
-            hex_probe.worker_thread.set_cpus(core::CpuSet::from_core_mask(0xA));
+            hex_probe.worker_thread.set_cpus(nexigen::runtime::CpuSet::from_core_mask(0xA));
             const std::string hex_text = hex_probe.to_string();
             NX_CHECK(hex_text.find("worker_thread=") != std::string::npos);
             NX_CHECK(hex_text.find("core_mask=") == std::string::npos);
@@ -1160,7 +1160,8 @@ void test_provider_affinity() {
         sink.expected_cpu = first_cpu;
         ProviderConfig config{};
         config.collect_interval = std::chrono::nanoseconds{1'000'000}; // 1 ms
-        config.worker_thread.set_cpus(core::CpuSet::from_core_mask(std::uint64_t{1} << first_cpu));
+        config.worker_thread.set_cpus(
+            nexigen::runtime::CpuSet::from_core_mask(std::uint64_t{1} << first_cpu));
         {
             Provider<> provider{config, sink};
             ChronoWorker worker{provider, config};
@@ -1171,7 +1172,7 @@ void test_provider_affinity() {
             }
             NX_CHECK(worker.worker_mask() == (std::uint64_t{1} << first_cpu));
             NX_CHECK((worker.worker_thread_report().applied() &
-                      core::ThreadApplyReport::affinity_mask) != 0U);
+                      nexigen::runtime::ThreadApplyReport::affinity_mask) != 0U);
             NX_CHECK(worker.worker_thread_report().failed() == 0U);
             std::this_thread::sleep_for(std::chrono::milliseconds{30});
         }
@@ -1187,7 +1188,8 @@ void test_provider_affinity() {
         RecordingSink sink;
         ProviderConfig config{};
         config.collect_interval = std::chrono::nanoseconds{1'000'000};
-        config.worker_thread.set_cpus(core::CpuSet::from_core_mask(std::uint64_t{1} << denied_cpu));
+        config.worker_thread.set_cpus(
+            nexigen::runtime::CpuSet::from_core_mask(std::uint64_t{1} << denied_cpu));
         Provider<> provider{config, sink};
         ChronoWorker worker{provider, config};
         NX_CHECK(worker.start().has_value());
@@ -1202,7 +1204,7 @@ void test_provider_affinity() {
         RecordingSink sink;
         ProviderConfig config{};
         config.collect_interval = std::chrono::nanoseconds{0};
-        config.worker_thread = core::ThreadSpec{};
+        config.worker_thread = nexigen::runtime::ThreadSpec{};
         Provider<> provider{config, sink};
         ChronoWorker worker{provider, config};
         NX_CHECK(worker.startup_status().has_value());
@@ -1397,7 +1399,7 @@ void test_worker_diagnostics() {
     NullSink sink;
     ProviderConfig config{};
     config.collect_interval = std::chrono::nanoseconds{1'000'000};
-    config.worker_thread.set_cpus(core::CpuSet::from_core_mask(0x1));
+    config.worker_thread.set_cpus(nexigen::runtime::CpuSet::from_core_mask(0x1));
     Provider<> provider{config, sink};
     ChronoWorker worker{provider, config};
 
@@ -1443,29 +1445,29 @@ void test_provider() {
 void test_provider_config_edges() {
     ProviderConfig config;
     config.collect_interval = std::chrono::nanoseconds{5};
-    config.worker_thread.set_cpus(core::CpuSet::from_core_mask(7));
+    config.worker_thread.set_cpus(nexigen::runtime::CpuSet::from_core_mask(7));
 
     // Non-object and empty-object documents leave the config untouched.
     from_json(nlohmann::json::array(), config);
     NX_CHECK(config.collect_interval == std::chrono::nanoseconds{5});
-    NX_CHECK(config.worker_thread.cpus() == core::CpuSet::from_core_mask(7));
+    NX_CHECK(config.worker_thread.cpus() == nexigen::runtime::CpuSet::from_core_mask(7));
     from_json(nlohmann::json::object(), config);
     NX_CHECK(config.collect_interval == std::chrono::nanoseconds{5});
-    NX_CHECK(config.worker_thread.cpus() == core::CpuSet::from_core_mask(7));
+    NX_CHECK(config.worker_thread.cpus() == nexigen::runtime::CpuSet::from_core_mask(7));
 
     // Mistyped and negative members are ignored individually.
     from_json(nlohmann::json{{"collect_interval_ns", -1}, {"core_mask", "bad"}}, config);
     NX_CHECK(config.collect_interval == std::chrono::nanoseconds{5});
-    NX_CHECK(config.worker_thread.cpus() == core::CpuSet::from_core_mask(7));
+    NX_CHECK(config.worker_thread.cpus() == nexigen::runtime::CpuSet::from_core_mask(7));
     from_json(nlohmann::json{{"collect_interval_ns", "bad"}}, config);
     NX_CHECK(config.collect_interval == std::chrono::nanoseconds{5});
     from_json(nlohmann::json{{"core_mask", -1}}, config);
-    NX_CHECK(config.worker_thread.cpus() == core::CpuSet::from_core_mask(7));
+    NX_CHECK(config.worker_thread.cpus() == nexigen::runtime::CpuSet::from_core_mask(7));
 
     // Valid members replace the previous values.
     from_json(nlohmann::json{{"collect_interval_ns", 9}, {"core_mask", 3ULL}}, config);
     NX_CHECK(config.collect_interval == std::chrono::nanoseconds{9});
-    NX_CHECK(config.worker_thread.cpus() == core::CpuSet::from_core_mask(3));
+    NX_CHECK(config.worker_thread.cpus() == nexigen::runtime::CpuSet::from_core_mask(3));
 }
 
 #if defined(NEXIGEN_ENABLE_FAULT_INJECTION)
@@ -1493,9 +1495,10 @@ void test_chrono_required_thread_failure() {
         RecordingSink sink;
         ProviderConfig config{};
         config.collect_interval = std::chrono::nanoseconds{1'000'000};
-        config.worker_thread.set_cpus(core::CpuSet::from_core_mask(std::uint64_t{1} << first_cpu));
+        config.worker_thread.set_cpus(
+            nexigen::runtime::CpuSet::from_core_mask(std::uint64_t{1} << first_cpu));
         NX_CHECK(config.worker_thread.set_name("chrono-worker").has_value());
-        config.worker_thread.set_apply_mode(core::ThreadApplyMode::Required);
+        config.worker_thread.set_apply_mode(nexigen::runtime::ThreadApplyMode::Required);
         Provider<> provider{config, sink};
         ChronoWorker worker{provider, config};
         nexigen::core::fault_injection::set_fault_hook(chrono_fail_point);
@@ -1504,7 +1507,8 @@ void test_chrono_required_thread_failure() {
         NX_CHECK(!failed.has_value());
         NX_CHECK(failed.error() == ErrorCode::SystemError);
         NX_CHECK(!worker.startup_status().has_value());
-        NX_CHECK(worker.worker_thread_report().failed() == core::ThreadApplyReport::affinity_mask);
+        NX_CHECK(worker.worker_thread_report().failed() ==
+                 nexigen::runtime::ThreadApplyReport::affinity_mask);
         std::this_thread::sleep_for(std::chrono::milliseconds{10});
         NX_CHECK(sink.snapshots.empty());
 
@@ -1518,8 +1522,9 @@ void test_chrono_required_thread_failure() {
         RecordingSink sink;
         ProviderConfig config{};
         config.collect_interval = std::chrono::nanoseconds{1'000'000};
-        NX_CHECK(config.worker_thread.set_scheduler(core::SchedulingPolicy::FIFO, 1).has_value());
-        config.worker_thread.set_apply_mode(core::ThreadApplyMode::BestEffort);
+        NX_CHECK(config.worker_thread.set_scheduler(nexigen::runtime::SchedulingPolicy::FIFO, 1)
+                     .has_value());
+        config.worker_thread.set_apply_mode(nexigen::runtime::ThreadApplyMode::BestEffort);
         Provider<> provider{config, sink};
         ChronoWorker worker{provider, config};
         nexigen::core::fault_injection::set_fault_hook(chrono_fail_point);
@@ -1529,7 +1534,8 @@ void test_chrono_required_thread_failure() {
         }
         nexigen::core::fault_injection::set_fault_hook(nullptr);
         NX_CHECK(!worker.startup_status().has_value());
-        NX_CHECK(worker.worker_thread_report().failed() == core::ThreadApplyReport::scheduler_mask);
+        NX_CHECK(worker.worker_thread_report().failed() ==
+                 nexigen::runtime::ThreadApplyReport::scheduler_mask);
         std::this_thread::sleep_for(std::chrono::milliseconds{10});
         NX_CHECK(!sink.snapshots.empty());
     }
@@ -1539,8 +1545,9 @@ void test_chrono_required_thread_failure() {
         RecordingSink sink;
         ProviderConfig config{};
         config.collect_interval = std::chrono::nanoseconds{0};
-        NX_CHECK(config.worker_thread.set_scheduler(core::SchedulingPolicy::FIFO, 1).has_value());
-        config.worker_thread.set_apply_mode(core::ThreadApplyMode::Required);
+        NX_CHECK(config.worker_thread.set_scheduler(nexigen::runtime::SchedulingPolicy::FIFO, 1)
+                     .has_value());
+        config.worker_thread.set_apply_mode(nexigen::runtime::ThreadApplyMode::Required);
         Provider<> provider{config, sink};
         ChronoWorker worker{provider, config};
         nexigen::core::fault_injection::set_fault_hook(chrono_fail_point);
@@ -1556,13 +1563,13 @@ void test_chrono_required_thread_failure() {
 
 void test_affinity_edges() {
     // Zero mask is rejected before touching the thread affinity.
-    const Status zero = nexigen::core::affinity::pin_self(0);
+    const Status zero = nexigen::runtime::affinity::pin_self(0);
     NX_CHECK(!zero.has_value());
     NX_CHECK(zero.error() == ErrorCode::InvalidArgument);
 
     // self_affinity reports the current mask.
     std::uint64_t mask = 0;
-    NX_CHECK(nexigen::core::affinity::self_affinity(mask).has_value());
+    NX_CHECK(nexigen::runtime::affinity::self_affinity(mask).has_value());
     NX_CHECK(mask != 0ULL);
 
     // Pinning to a core outside the process's allowed set fails. Some
@@ -1581,7 +1588,7 @@ void test_affinity_edges() {
     if (denied >= 0) {
         std::atomic<int> result{-1};
         std::thread worker([denied, &result] {
-            const Status pinned = nexigen::core::affinity::pin_self(std::uint64_t{1} << denied);
+            const Status pinned = nexigen::runtime::affinity::pin_self(std::uint64_t{1} << denied);
             result.store(pinned.has_value() ? 0 : static_cast<int>(pinned.error()),
                          std::memory_order_relaxed);
         });
@@ -1602,9 +1609,10 @@ void test_chrono_worker_thread_settings() {
     NX_CHECK(load_chrono_settings(core::SettingsPath{path}, merged).has_value());
     NX_CHECK(merged.loaded);
     NX_CHECK(merged.options.worker_thread.name() == "chrono-worker");
-    NX_CHECK(merged.options.worker_thread.policy() == core::SchedulingPolicy::RR);
+    NX_CHECK(merged.options.worker_thread.policy() == nexigen::runtime::SchedulingPolicy::RR);
     NX_CHECK(merged.options.worker_thread.priority() == 40);
-    NX_CHECK(merged.options.worker_thread.apply_mode() == core::ThreadApplyMode::Required);
+    NX_CHECK(merged.options.worker_thread.apply_mode() ==
+             nexigen::runtime::ThreadApplyMode::Required);
     NX_CHECK(merged.options.worker_thread.cpus().contains(64U));
     NX_CHECK(merged.options.worker_thread.cpus().contains(65U));
     NX_CHECK(merged.options.worker_thread.cpus().count() == 2U);
@@ -1621,7 +1629,7 @@ void test_chrono_worker_thread_settings() {
     // Environment affinity overrides the file.
     NX_CHECK(::setenv("NEXIGEN_CHRONO_CORE_MASK", "3", 1) == 0);
     NX_CHECK(load_chrono_settings(core::SettingsPath{path}, merged).has_value());
-    NX_CHECK(merged.options.worker_thread.cpus() == core::CpuSet::from_core_mask(3));
+    NX_CHECK(merged.options.worker_thread.cpus() == nexigen::runtime::CpuSet::from_core_mask(3));
     NX_CHECK(::unsetenv("NEXIGEN_CHRONO_CORE_MASK") == 0);
 
     nlohmann::json json;
@@ -1648,7 +1656,8 @@ void test_settings() {
         NX_CHECK(load_chrono_settings(core::SettingsPath{path}, settings).has_value());
         NX_CHECK(settings.loaded);
         NX_CHECK(settings.options.collect_interval == std::chrono::nanoseconds{2000000});
-        NX_CHECK(settings.options.worker_thread.cpus() == core::CpuSet::from_core_mask(0x3));
+        NX_CHECK(settings.options.worker_thread.cpus() ==
+                 nexigen::runtime::CpuSet::from_core_mask(0x3));
         NX_CHECK(settings.diagnostics.empty());
     }
 
@@ -1657,7 +1666,8 @@ void test_settings() {
     {
         Settings settings;
         NX_CHECK(load_chrono_settings(core::SettingsPath{path}, settings).has_value());
-        NX_CHECK(settings.options.worker_thread.cpus() == core::CpuSet::from_core_mask(5));
+        NX_CHECK(settings.options.worker_thread.cpus() ==
+                 nexigen::runtime::CpuSet::from_core_mask(5));
     }
     ::unsetenv("NEXIGEN_CHRONO_CORE_MASK");
 
@@ -1738,18 +1748,18 @@ void test_settings() {
     {
         Settings settings;
         settings.options.collect_interval = std::chrono::nanoseconds{3'000'000};
-        settings.options.worker_thread.set_cpus(core::CpuSet::from_core_mask(0x7));
+        settings.options.worker_thread.set_cpus(nexigen::runtime::CpuSet::from_core_mask(0x7));
         ProviderConfig config;
         NX_CHECK(apply_to(settings, config).has_value());
         NX_CHECK(config.collect_interval == settings.options.collect_interval);
-        NX_CHECK(config.worker_thread.cpus() == core::CpuSet::from_core_mask(0x7));
+        NX_CHECK(config.worker_thread.cpus() == nexigen::runtime::CpuSet::from_core_mask(0x7));
     }
 
     // Settings, diagnostic and location serialization.
     {
         Settings settings;
         settings.options.collect_interval = std::chrono::nanoseconds{1};
-        settings.options.worker_thread.set_cpus(core::CpuSet::from_core_mask(0x3));
+        settings.options.worker_thread.set_cpus(nexigen::runtime::CpuSet::from_core_mask(0x3));
         nlohmann::json j;
         to_json(j, settings);
         NX_CHECK(j["worker_thread"]["cpus"].size() == 2U);
@@ -1857,7 +1867,7 @@ void test_settings_edges() {
         Settings settings;
         settings.loaded = true;
         settings.options.collect_interval = std::chrono::nanoseconds{4};
-        settings.options.worker_thread.set_cpus(core::CpuSet::from_core_mask(2));
+        settings.options.worker_thread.set_cpus(nexigen::runtime::CpuSet::from_core_mask(2));
         settings.diagnostics.push_back({core::SettingsSource::Local, "a", "b"});
         settings.diagnostics.push_back({core::SettingsSource::Environment, "c", "d"});
         const std::string text = settings.to_string();
@@ -2002,8 +2012,9 @@ void test_settings_edges() {
     {
         Settings settings;
         NX_CHECK(load_chrono_settings(core::SettingsPath{path}, settings).has_value());
-        NX_CHECK(settings.options.worker_thread.cpus() ==
-                 core::CpuSet::from_core_mask(std::numeric_limits<std::uint64_t>::max()));
+        NX_CHECK(
+            settings.options.worker_thread.cpus() ==
+            nexigen::runtime::CpuSet::from_core_mask(std::numeric_limits<std::uint64_t>::max()));
     }
 
     ::unlink(path);

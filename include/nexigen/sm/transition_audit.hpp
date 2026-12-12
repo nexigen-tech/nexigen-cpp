@@ -27,7 +27,7 @@ namespace nexigen::sm {
 /// line per record. The producer never blocks: a full ring drops the record and
 /// increments `dropped()`. The flusher applies the thread spec it was
 /// constructed with (empty means inherited attributes), which the SM resolves
-/// with `core::effective_thread_spec(audit_thread, bg_thread)`.
+/// with `nexigen::runtime::effective_thread_spec(audit_thread, bg_thread)`.
 ///
 /// The type is non-copyable and non-movable: it owns a file handle and the
 /// worker thread. Declare it after the members its worker touches; the worker
@@ -50,7 +50,7 @@ public:
     /// @note Spec `sm/telemetry`, requirement "Transition audit log".
     /// @note Spec `core/thread-management`, requirement "Spec emptiness and
     ///       fallback are explicit".
-    explicit TransitionAudit(std::string path, core::ThreadSpec spec = {});
+    explicit TransitionAudit(std::string path, nexigen::runtime::ThreadSpec spec = {});
 
     /// @brief Stop the flusher, join it, and close the log.
     ///
@@ -121,7 +121,7 @@ public:
     /// @brief The flusher's thread-attribute application report.
     ///
     /// @return Const reference to the worker-owned startup snapshot.
-    [[nodiscard]] const core::ThreadApplyReport& thread_report() const noexcept {
+    [[nodiscard]] const nexigen::runtime::ThreadApplyReport& thread_report() const noexcept {
         return worker_.report();
     }
 
@@ -155,12 +155,12 @@ private:
         void run(std::stop_token stop) noexcept { self->worker_loop(stop); }
     };
 
-    std::string path_;                                   ///< Audit-log path.
-    std::FILE* file_{nullptr};                           ///< Append handle; null when open failed.
-    core::SpscRingBuffer<TransitionRecord, 1024> queue_; ///< Fixed-capacity SPSC ring.
-    std::atomic<std::uint64_t> recorded_{0};             ///< Records drained by the flusher.
-    std::atomic<std::uint64_t> dropped_{0};              ///< Records dropped on a full ring.
-    core::WorkerThread<Body> worker_;                    ///< LAST member: joins before file_ closes
+    std::string path_;         ///< Audit-log path.
+    std::FILE* file_{nullptr}; ///< Append handle; null when open failed.
+    nexigen::runtime::SpscRingBuffer<TransitionRecord, 1024> queue_; ///< Fixed-capacity SPSC ring.
+    std::atomic<std::uint64_t> recorded_{0};      ///< Records drained by the flusher.
+    std::atomic<std::uint64_t> dropped_{0};       ///< Records dropped on a full ring.
+    nexigen::runtime::WorkerThread<Body> worker_; ///< LAST member: joins before file_ closes
 };
 
 /// @brief Free diagnostic helper mirroring `TransitionAudit::to_string`.

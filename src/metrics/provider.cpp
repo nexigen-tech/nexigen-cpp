@@ -130,7 +130,7 @@ MetricProvider::MetricProvider(const MetricProviderConfig& config,
     occupied_count_ = 0;
 
     if (config_.collect_interval > std::chrono::nanoseconds{0}) {
-        core::ThreadSpec worker_spec{};
+        nexigen::runtime::ThreadSpec worker_spec{};
         worker_spec.set_cpus(config_.background_cpus);
         const core::Status started = worker_.start(worker_spec, Body{this}, worker_stack_size);
         if (!started) {

@@ -2459,7 +2459,7 @@ void test_daemon_runtime() {
     NX_CHECK(apply_daemon_runtime(config, report).has_value());
     NX_CHECK(!report.memory_locked);
 
-    config.thread.set_apply_mode(static_cast<nexigen::core::ThreadApplyMode>(99));
+    config.thread.set_apply_mode(static_cast<nexigen::runtime::ThreadApplyMode>(99));
     const auto invalid = apply_daemon_runtime(config, report);
     NX_CHECK(!invalid.has_value());
     NX_CHECK(invalid.error() == nexigen::core::ErrorCode::InvalidArgument);
@@ -2480,11 +2480,11 @@ void test_daemon_runtime() {
     static_cast<void>(::setrlimit(RLIMIT_MEMLOCK, &snapshot));
 
     // A successfully applied scheduler reports the runtime flag.
-    nexigen::core::ThreadSpec sched{};
-    NX_CHECK(sched.set_scheduler(nexigen::core::SchedulingPolicy::Other, 0).has_value());
-    sched.set_apply_mode(nexigen::core::ThreadApplyMode::BestEffort);
+    nexigen::runtime::ThreadSpec sched{};
+    NX_CHECK(sched.set_scheduler(nexigen::runtime::SchedulingPolicy::Other, 0).has_value());
+    sched.set_apply_mode(nexigen::runtime::ThreadApplyMode::BestEffort);
     DaemonRuntimeReport applied{};
-    NX_CHECK(nexigen::core::apply_thread_spec_self(sched, applied.thread).has_value());
+    NX_CHECK(nexigen::runtime::apply_thread_spec_self(sched, applied.thread).has_value());
     NX_CHECK(runtime_service_flags(SyncMode::Standalone, applied).has(ServiceFlag::RtSchedApplied));
 }
 

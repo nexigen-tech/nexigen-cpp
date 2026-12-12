@@ -25,11 +25,11 @@ struct VideoViewConfig {
     ResourceSettings resources{};                               ///< Memory/CPU budget.
     std::uint32_t max_streams{8};                               ///< Bounded live registry size.
     std::uint64_t stream_ttl_ns{StreamRegistry::kDefaultTtlNs}; ///< Live-entry TTL.
-    std::uint64_t storm_rate{1000U};            ///< Incoming frame rate that enters ECO.
-    nexigen::core::ThreadSpec capture_thread{}; ///< Capture thread placement.
-    nexigen::core::ThreadSpec decode_thread{};  ///< Decode thread placement.
-    std::vector<AliasEntry> aliases{};          ///< Persisted display aliases.
-    ViewerState state{};                        ///< Mode, selection, layout.
+    std::uint64_t storm_rate{1000U};               ///< Incoming frame rate that enters ECO.
+    nexigen::runtime::ThreadSpec capture_thread{}; ///< Capture thread placement.
+    nexigen::runtime::ThreadSpec decode_thread{};  ///< Decode thread placement.
+    std::vector<AliasEntry> aliases{};             ///< Persisted display aliases.
+    ViewerState state{};                           ///< Mode, selection, layout.
 
     /// @brief Validate ranges before startup.
     /// @return `Status{}` when usable, `InvalidArgument` otherwise.

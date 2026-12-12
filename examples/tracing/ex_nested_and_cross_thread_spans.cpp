@@ -124,7 +124,7 @@ int main(int argc, char** argv) {
         // there links through the explicit parent, and ITS child auto-links
         // to it locally on the worker thread.
         const tracing::SpanContext root_context = root.context();
-        core::SpscRingBuffer<tracing::SpanContext, 4> handoff{};
+        nexigen::runtime::SpscRingBuffer<tracing::SpanContext, 4> handoff{};
         if (!handoff.try_push(root_context).has_value()) {
             return report("context handoff enqueue failed");
         }

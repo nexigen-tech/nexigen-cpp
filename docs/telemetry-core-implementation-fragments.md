@@ -28,7 +28,7 @@ Leading word — **one process, one signal owner.** A non-template `alignas(64)`
 
 ---
 
-Leading word — **signals are consumed by a dedicated watcher, never by application code.** `initialize` blocks `SIGINT`/`SIGTERM`/`SIGHUP` before any worker starts, then a `SignalWatcher` — a `signalfd` plus one `core::WorkerThread` — is the only consumer of those signals and translates each into a `StopReason`. The watcher polls every 100 ms and runs no application callback.
+Leading word — **signals are consumed by a dedicated watcher, never by application code.** `initialize` blocks `SIGINT`/`SIGTERM`/`SIGHUP` before any worker starts, then a `SignalWatcher` — a `signalfd` plus one `runtime::WorkerThread` — is the only consumer of those signals and translates each into a `StopReason`. The watcher polls every 100 ms and runs no application callback.
 
 ---
 

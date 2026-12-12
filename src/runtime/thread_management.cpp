@@ -18,7 +18,7 @@
 
 #include <nexigen/core/fault_injection.hpp>
 
-namespace nexigen::core {
+namespace nexigen::runtime {
 
 // --- CpuSet ---------------------------------------------------------------
 
@@ -65,9 +65,9 @@ void ThreadSpec::set_cpus(const CpuSet& cpus) noexcept {
     cpus_ = cpus;
 }
 
-Status ThreadSpec::set_name(std::string_view name) noexcept {
+core::Status ThreadSpec::set_name(std::string_view name) noexcept {
     if (name.size() > 15U || name.find('\0') != std::string_view::npos) {
-        return std::unexpected(ErrorCode::InvalidArgument);
+        return std::unexpected(core::ErrorCode::InvalidArgument);
     }
     name_.fill('\0');
     for (std::size_t i = 0; i < name.size(); ++i) {
@@ -96,9 +96,9 @@ void ThreadSpec::set_apply_mode(ThreadApplyMode mode) noexcept {
 
 std::string ThreadSpec::to_string() const {
     return "ThreadSpec(name=" + std::string(name()) + ", cpus=" + cpus_.to_string() +
-           ", policy=" + std::string(core::to_string(policy_)) +
+           ", policy=" + std::string(nexigen::runtime::to_string(policy_)) +
            ", priority=" + std::to_string(priority_) +
-           ", mode=" + std::string(core::to_string(mode_)) + ", scheduler_configured=" +
+           ", mode=" + std::string(nexigen::runtime::to_string(mode_)) + ", scheduler_configured=" +
            (scheduler_configured_ ? std::string("true") : std::string("false")) + ")";
 }
 
@@ -138,7 +138,7 @@ namespace {
 /// @param name NUL-terminated name to apply.
 /// @return 0 on success, or the pthread/native error number.
 [[nodiscard]] int set_name(const char* name) noexcept {
-    if (fault_injection::fault(fault_injection::FaultPoint::Thread_set_name)) {
+    if (core::fault_injection::fault(core::fault_injection::FaultPoint::Thread_set_name)) {
         return EPERM;
     }
     return ::pthread_setname_np(::pthread_self(), name);
@@ -149,7 +149,7 @@ namespace {
 /// @param cpus Native set to apply.
 /// @return 0 on success, or the pthread/native error number.
 [[nodiscard]] int set_affinity(const cpu_set_t& cpus) noexcept {
-    if (fault_injection::fault(fault_injection::FaultPoint::Thread_set_affinity)) {
+    if (core::fault_injection::fault(core::fault_injection::FaultPoint::Thread_set_affinity)) {
         return EINVAL;
     }
     return ::pthread_setaffinity_np(::pthread_self(), sizeof(cpus), &cpus);
@@ -161,7 +161,7 @@ namespace {
 /// @param scheduler Native scheduling parameters.
 /// @return 0 on success, or the native error number.
 [[nodiscard]] int set_scheduler(int policy, const sched_param& scheduler) noexcept {
-    if (fault_injection::fault(fault_injection::FaultPoint::Thread_set_scheduler)) {
+    if (core::fault_injection::fault(core::fault_injection::FaultPoint::Thread_set_scheduler)) {
         return EPERM;
     }
     return ::sched_setscheduler(0, policy, &scheduler);
@@ -172,7 +172,7 @@ namespace {
 /// @param name NUL-terminated name to restore.
 /// @return `true` when the name was restored.
 [[nodiscard]] bool restore_name(const char* name) noexcept {
-    if (fault_injection::fault(fault_injection::FaultPoint::Thread_restore_name)) {
+    if (core::fault_injection::fault(core::fault_injection::FaultPoint::Thread_restore_name)) {
         return false;
     }
     return ::pthread_setname_np(::pthread_self(), name) == 0;
@@ -183,7 +183,7 @@ namespace {
 /// @param cpus Native set to restore.
 /// @return `true` when the affinity was restored.
 [[nodiscard]] bool restore_affinity(const cpu_set_t& cpus) noexcept {
-    if (fault_injection::fault(fault_injection::FaultPoint::Thread_restore_affinity)) {
+    if (core::fault_injection::fault(core::fault_injection::FaultPoint::Thread_restore_affinity)) {
         return false;
     }
     return ::pthread_setaffinity_np(::pthread_self(), sizeof(cpus), &cpus) == 0;
@@ -195,7 +195,7 @@ namespace {
 /// @param scheduler Native scheduling parameters to restore.
 /// @return `true` when the scheduler was restored.
 [[nodiscard]] bool restore_scheduler(int policy, const sched_param& scheduler) noexcept {
-    if (fault_injection::fault(fault_injection::FaultPoint::Thread_restore_scheduler)) {
+    if (core::fault_injection::fault(core::fault_injection::FaultPoint::Thread_restore_scheduler)) {
         return false;
     }
     return ::sched_setscheduler(0, policy, &scheduler) == 0;
@@ -259,7 +259,7 @@ namespace {
 } // namespace
 
 bool snapshot_current(ThreadStateSnapshot& out) noexcept {
-    if (fault_injection::fault(fault_injection::FaultPoint::Thread_snapshot)) {
+    if (core::fault_injection::fault(core::fault_injection::FaultPoint::Thread_snapshot)) {
         return false;
     }
     const pthread_t self = ::pthread_self();
@@ -278,8 +278,8 @@ bool snapshot_current(ThreadStateSnapshot& out) noexcept {
 
 void record_apply_failure(ThreadApplyReport& report, std::uint32_t mask) noexcept {
     report.failed_ |= mask;
-    if (report.first_error_ == ErrorCode::Ok) {
-        report.first_error_ = ErrorCode::SystemError;
+    if (report.first_error_ == core::ErrorCode::Ok) {
+        report.first_error_ = core::ErrorCode::SystemError;
     }
 }
 
@@ -333,9 +333,9 @@ void rollback_applied_attributes(const ThreadStateSnapshot& snapshot, std::uint3
 } // namespace thread_management_detail
 #endif
 
-Status apply_thread_spec_self(const ThreadSpec& spec, ThreadApplyReport& report) noexcept {
+core::Status apply_thread_spec_self(const ThreadSpec& spec, ThreadApplyReport& report) noexcept {
     report = ThreadApplyReport{};
-    const Status valid = spec.validate();
+    const core::Status valid = spec.validate();
     if (!valid) {
         report.first_error_ = valid.error();
         return valid;
@@ -348,14 +348,15 @@ Status apply_thread_spec_self(const ThreadSpec& spec, ThreadApplyReport& report)
 
 #if !defined(__linux__)
     report.failed_ = report.requested_;
-    report.first_error_ = ErrorCode::SystemError;
-    return spec.apply_mode() == ThreadApplyMode::Required ? std::unexpected(ErrorCode::SystemError)
-                                                          : Status{};
+    report.first_error_ = core::ErrorCode::SystemError;
+    return spec.apply_mode() == ThreadApplyMode::Required
+               ? std::unexpected(core::ErrorCode::SystemError)
+               : core::Status{};
 #else
     thread_management_detail::ThreadStateSnapshot snapshot{};
     if (!thread_management_detail::snapshot_current(snapshot)) {
-        report.first_error_ = ErrorCode::SystemError;
-        return std::unexpected(ErrorCode::SystemError);
+        report.first_error_ = core::ErrorCode::SystemError;
+        return std::unexpected(core::ErrorCode::SystemError);
     }
 
     const bool required = spec.apply_mode() == ThreadApplyMode::Required;
@@ -373,10 +374,10 @@ Status apply_thread_spec_self(const ThreadSpec& spec, ThreadApplyReport& report)
 
     if (required && report.failed_ != 0U) {
         thread_management_detail::rollback_applied_attributes(snapshot, report.applied_, report);
-        return std::unexpected(ErrorCode::SystemError);
+        return std::unexpected(core::ErrorCode::SystemError);
     }
     return {};
 #endif
 }
 
-} // namespace nexigen::core
+} // namespace nexigen::runtime

@@ -32,7 +32,7 @@ constexpr std::uint64_t k_bytes_per_mib = 1024ULL * 1024ULL;
 [[nodiscard]] bool cpu_budgets_fit(const SuiteManifest& manifest,
                                    const HostCapacity& capacity) noexcept {
     long double unpinned = 0.0L;
-    std::array<long double, core::CpuSet::max_cpu_id + 1U> pinned{};
+    std::array<long double, nexigen::runtime::CpuSet::max_cpu_id + 1U> pinned{};
     bool has_cpu_budget_any = false;
     for (const ResourceGroupConfig& group : manifest.resource_groups) {
         if (!has_cpu_budget(group)) {
@@ -43,7 +43,7 @@ constexpr std::uint64_t k_bytes_per_mib = 1024ULL * 1024ULL;
             unpinned += cpu_bandwidth(group);
             continue;
         }
-        for (std::uint32_t cpu = 0; cpu <= core::CpuSet::max_cpu_id; ++cpu) {
+        for (std::uint32_t cpu = 0; cpu <= nexigen::runtime::CpuSet::max_cpu_id; ++cpu) {
             if (group.cpus.contains(cpu)) {
                 pinned[cpu] += cpu_bandwidth(group);
             }
@@ -55,17 +55,17 @@ constexpr std::uint64_t k_bytes_per_mib = 1024ULL * 1024ULL;
     if (unpinned > 1.0L) {
         return false;
     }
-    std::uint32_t first_pinned = core::CpuSet::max_cpu_id + 1U;
-    for (std::uint32_t cpu = 0; cpu <= core::CpuSet::max_cpu_id; ++cpu) {
+    std::uint32_t first_pinned = nexigen::runtime::CpuSet::max_cpu_id + 1U;
+    for (std::uint32_t cpu = 0; cpu <= nexigen::runtime::CpuSet::max_cpu_id; ++cpu) {
         if (pinned[cpu] > 0.0L) {
             first_pinned = cpu;
             break;
         }
     }
-    if (first_pinned == core::CpuSet::max_cpu_id + 1U) {
+    if (first_pinned == nexigen::runtime::CpuSet::max_cpu_id + 1U) {
         return true; // no pinned budget at all
     }
-    for (std::uint32_t cpu = first_pinned; cpu <= core::CpuSet::max_cpu_id; ++cpu) {
+    for (std::uint32_t cpu = first_pinned; cpu <= nexigen::runtime::CpuSet::max_cpu_id; ++cpu) {
         if (pinned[cpu] > 0.0L && unpinned + pinned[cpu] > 1.0L) {
             return false;
         }

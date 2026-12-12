@@ -241,7 +241,7 @@ int main() {
 
     // Attach before any publisher exists: capture must open/join the service
     // and then receive the first frame published afterwards.
-    auto capture = std::make_unique<CaptureThread>(kService, nexigen::core::ThreadSpec{});
+    auto capture = std::make_unique<CaptureThread>(kService, nexigen::runtime::ThreadSpec{});
     const auto started = capture->start();
     if (!started) {
         std::printf("transport test skipped: capture could not start\n");

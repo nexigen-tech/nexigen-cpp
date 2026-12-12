@@ -234,7 +234,7 @@ then include what you use:
   `effective_thread_spec(primary, fallback)` select a daemon fallback for an empty
   per-thread spec; `probe_thread_spec(spec)` checks a spec on a one-shot thread
   without touching the caller.
-* **`<nexigen/runtime/affinity.hpp>`** — `core::affinity::pin_self`/`self_affinity`, the
+* **`<nexigen/runtime/affinity.hpp>`** — `runtime::affinity::pin_self`/`self_affinity`, the
   compatibility uint64-core-mask thread-affinity surface for observability modules
   (calling-thread-only semantics: pin the worker as its first act; zero mask →
   `InvalidArgument`; cold-path, allocation-free). CPU conversion delegates to the
@@ -259,7 +259,7 @@ Usage example (the same setup as the 1M-element stress test in `tests/core/core_
 #include <nexigen/runtime/spsc_ring_buffer.hpp>
 
 int main() {
-    static nexigen::core::SpscRingBuffer<std::uint64_t, 8192> queue{};
+    static nexigen::runtime::SpscRingBuffer<std::uint64_t, 8192> queue{};
     static constexpr std::uint64_t k_count = 1'000'000;
     std::uint64_t sent = 0;
     std::uint64_t received = 0;
@@ -430,7 +430,7 @@ int main() {
     file_cfg.file_name = "sim.jsonl";
     file_cfg.initial_level = LogLevel::Info;
     file_cfg.rotation.kind = Rotation_schedule::Hourly;
-    file_cfg.worker_thread.set_cpus(nexigen::core::CpuSet::from_core_mask(0x1ULL));
+    file_cfg.worker_thread.set_cpus(nexigen::runtime::CpuSet::from_core_mask(0x1ULL));
 
     ConsoleLogger_config console_cfg{}; // level defaults to Info, inherited worker placement
     if (!app.get<ConsoleLogger<>>().initialize(console_cfg).has_value()) { return 1; }

@@ -41,11 +41,13 @@ struct SuiteMetadata {
     /// recorded at spawn (PID-recycling identity anchor for suite stop).
     /// 0 = unknown (legacy pid-only checks).
     std::uint64_t proc_start_ticks{0};
-    std::string manifest_path{};                         ///< Absolute path of the source manifest.
-    core::ThreadSpec execution_manager_control_thread{}; ///< Recorded control-thread spec.
-    core::ThreadSpec execution_manager_logger_thread{};  ///< Recorded logger-thread spec.
+    std::string manifest_path{}; ///< Absolute path of the source manifest.
+    nexigen::runtime::ThreadSpec
+        execution_manager_control_thread{}; ///< Recorded control-thread spec.
+    nexigen::runtime::ThreadSpec
+        execution_manager_logger_thread{}; ///< Recorded logger-thread spec.
     /// Recorded suite background core pool for the EM's own logger.
-    core::CpuSet background_cpu_affinity{};
+    nexigen::runtime::CpuSet background_cpu_affinity{};
     std::vector<SuiteAppMetadata> apps{}; ///< Per-application placement records.
 
     /// @brief Cold-path diagnostic rendering of the suite record.

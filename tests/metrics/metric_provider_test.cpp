@@ -635,7 +635,7 @@ void test_get_meter_harvest_race() {
 void test_provider_config() {
     metrics::MetricProviderConfig config{};
     config.collect_interval = std::chrono::nanoseconds{10'000'000}; // 10 ms
-    config.background_cpus = core::CpuSet::from_core_mask(0x3);
+    config.background_cpus = nexigen::runtime::CpuSet::from_core_mask(0x3);
     config.max_meters = 7;
     config.max_counters = 9;
 
@@ -646,7 +646,7 @@ void test_provider_config() {
     metrics::MetricProviderConfig back{};
     metrics::from_json(j, back);
     NX_CHECK(back.collect_interval == std::chrono::nanoseconds{10'000'000});
-    NX_CHECK(back.background_cpus == core::CpuSet::from_core_mask(0x3));
+    NX_CHECK(back.background_cpus == nexigen::runtime::CpuSet::from_core_mask(0x3));
     NX_CHECK(back.max_meters == 7U && back.max_counters == 9U);
     NX_CHECK(back.max_gauges == 64U);         // untouched fields keep defaults
     NX_CHECK(j["publish_unchanged"] == true); // new flag serializes
@@ -663,10 +663,10 @@ void test_provider_config() {
     // to_string member/free agreement and std::format equality.
     {
         metrics::MetricProviderConfig probe{};
-        probe.background_cpus = core::CpuSet::from_core_mask(0xA);
+        probe.background_cpus = nexigen::runtime::CpuSet::from_core_mask(0xA);
         const std::string probe_text = probe.to_string();
         NX_CHECK(probe_text.find("background_cpus=") != std::string::npos);
-        probe.background_cpus = core::CpuSet::from_core_mask(0xFFFFFFFF00000000ULL);
+        probe.background_cpus = nexigen::runtime::CpuSet::from_core_mask(0xFFFFFFFF00000000ULL);
         NX_CHECK(probe.to_string().find("background_cpus=") != std::string::npos);
     }
     NX_CHECK(metrics::to_string(config) == config.to_string());
@@ -756,7 +756,7 @@ void test_provider_required_thread_failure() {
         SpacingSink sink;
         metrics::MetricProviderConfig config{};
         config.collect_interval = std::chrono::nanoseconds{1'000'000};
-        config.background_cpus = core::CpuSet::from_core_mask(1ULL);
+        config.background_cpus = nexigen::runtime::CpuSet::from_core_mask(1ULL);
         nexigen::core::fault_injection::set_fault_hook(metrics_fail_affinity);
         metrics::MetricProvider provider{config, sink};
         Status startup{};
@@ -768,7 +768,7 @@ void test_provider_required_thread_failure() {
         NX_CHECK(!startup.has_value());
         NX_CHECK(startup.error() == ErrorCode::SystemError);
         NX_CHECK(provider.worker_thread_report().failed() ==
-                 core::ThreadApplyReport::affinity_mask);
+                 nexigen::runtime::ThreadApplyReport::affinity_mask);
         std::this_thread::sleep_for(std::chrono::milliseconds{10});
         NX_CHECK(!sink.samples_ns_.empty());
     }
@@ -778,7 +778,7 @@ void test_provider_required_thread_failure() {
         SpacingSink sink;
         metrics::MetricProviderConfig config{};
         config.collect_interval = std::chrono::nanoseconds{0};
-        config.background_cpus = core::CpuSet::from_core_mask(1ULL);
+        config.background_cpus = nexigen::runtime::CpuSet::from_core_mask(1ULL);
         nexigen::core::fault_injection::set_fault_hook(metrics_fail_affinity);
         metrics::MetricProvider provider{config, sink};
         nexigen::core::fault_injection::set_fault_hook(nullptr);
@@ -852,7 +852,8 @@ void test_provider_harvester_spacing(int first_cpu) {
         sink.expect_cpu(first_cpu);
         metrics::MetricProviderConfig config{};
         config.collect_interval = std::chrono::nanoseconds{10'000'000};
-        config.background_cpus = core::CpuSet::from_core_mask(std::uint64_t{1} << first_cpu);
+        config.background_cpus =
+            nexigen::runtime::CpuSet::from_core_mask(std::uint64_t{1} << first_cpu);
         {
             metrics::MetricProvider provider{config, sink};
             NX_CHECK(provider.startup_status().has_value());
@@ -866,7 +867,7 @@ void test_provider_harvester_spacing(int first_cpu) {
             }
             std::this_thread::sleep_for(std::chrono::milliseconds{120});
             NX_CHECK((provider.worker_thread_report().applied() &
-                      core::ThreadApplyReport::affinity_mask) != 0U);
+                      nexigen::runtime::ThreadApplyReport::affinity_mask) != 0U);
             NX_CHECK(provider.worker_thread_report().failed() == 0U);
         } // destructor: stop, join, final harvest + flush
         NX_CHECK(sink.samples_ns_.size() >= 3U); // periodic batches arrived
@@ -921,7 +922,8 @@ void test_provider_harvester_denied(int denied_cpu) {
         SpacingSink sink;
         metrics::MetricProviderConfig config{};
         config.collect_interval = std::chrono::nanoseconds{1'000'000};
-        config.background_cpus = core::CpuSet::from_core_mask(std::uint64_t{1} << denied_cpu);
+        config.background_cpus =
+            nexigen::runtime::CpuSet::from_core_mask(std::uint64_t{1} << denied_cpu);
         metrics::MetricProvider provider{config, sink};
         const Status startup = provider.startup_status();
         NX_CHECK(!startup.has_value());

@@ -62,7 +62,7 @@ Whenever records have been dropped (by throttling or ring overflow) and logging 
 
 ### Requirement: Background writer uses the shared idle-backoff policy
 
-`FileLogger`'s background writer SHALL poll its shard rings, and when idle SHALL apply `core::WorkerTuning`: a short spin budget, then a sleep that doubles from 100 µs up to the configured ceiling (never waking more often than the ceiling), with its timer slack widened to half the ceiling so idle writers pinned to a shared core coalesce. Producers SHALL never wait on this; the first record after idle is drained within the backoff floor, and `flush()` still completes within the poll ceiling.
+`FileLogger`'s background writer SHALL poll its shard rings, and when idle SHALL apply `nexigen::runtime::WorkerTuning`: a short spin budget, then a sleep that doubles from 100 µs up to the configured ceiling (never waking more often than the ceiling), with its timer slack widened to half the ceiling so idle writers pinned to a shared core coalesce. Producers SHALL never wait on this; the first record after idle is drained within the backoff floor, and `flush()` still completes within the poll ceiling.
 
 #### Scenario: Idle writer wake-ups are bounded by the ceiling
 
@@ -377,7 +377,7 @@ SHALL remain the unlimited-size request.
 
 ### Requirement: File writer placement comes from the application pool
 
-`FileLoggerConfig` SHALL carry a `core::CpuSet background_cpus`; the writer
+`FileLoggerConfig` SHALL carry a `nexigen::runtime::CpuSet background_cpus`; the writer
 SHALL apply it to itself before opening the sink and before its drain loop.
 Placement SHALL be affinity-only: the writer keeps `SCHED_OTHER` and requests no
 name, policy, or priority. An empty set SHALL preserve inherited affinity. A

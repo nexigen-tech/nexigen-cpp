@@ -165,7 +165,7 @@ public:
 
     /// @brief Read the worker's startup result.
     ///
-    /// Exposes the startup error published by `core::WorkerThread`. Under
+    /// Exposes the startup error published by `nexigen::runtime::WorkerThread`. Under
     /// best-effort application an attribute failure still leaves the startup
     /// code `Ok` and remains visible through `worker_thread_report()`; under
     /// `Required` a failure is reported here and stops delivery.
@@ -195,10 +195,10 @@ public:
     /// Readable without locks by dead-path diagnostics callers; before start it
     /// holds a default, empty report.
     ///
-    /// @return Reference to the worker's `core::ThreadApplyReport`; valid for the
+    /// @return Reference to the worker's `nexigen::runtime::ThreadApplyReport`; valid for the
     ///         worker's lifetime.
     /// @note Spec `chrono/worker`, requirement "Worker state reporting".
-    [[nodiscard]] const core::ThreadApplyReport& worker_thread_report() const noexcept {
+    [[nodiscard]] const nexigen::runtime::ThreadApplyReport& worker_thread_report() const noexcept {
         return worker_.report();
     }
 
@@ -266,7 +266,7 @@ private:
         }
     }
 
-    /// @brief Adapter turning this worker into a `core::WorkerBody`.
+    /// @brief Adapter turning this worker into a `nexigen::runtime::WorkerBody`.
     struct Body {
         ChronoWorker* self{nullptr}; ///< Worker whose loop is executed.
         /// @brief Run the worker's snapshot loop on the background thread.
@@ -281,7 +281,7 @@ private:
     std::mutex wake_mutex_{};               ///< Serializes wake-up against the wait.
     std::condition_variable_any wake_cv_{}; ///< Wakes the loop for stop requests.
 
-    core::WorkerThread<Body> worker_{}; ///< LAST member: joins before the provider.
+    nexigen::runtime::WorkerThread<Body> worker_{}; ///< LAST member: joins before the provider.
 };
 
 } // namespace nexigen::chrono

@@ -134,8 +134,8 @@ int main() {
     config.file_name = k_file_name;
     config.initial_level = nexigen::core::LogLevel::Debug;
     config.rotation.kind = nexigen::logging::RotationSchedule::Hourly;
-    config.background_cpus =
-        nexigen::core::CpuSet::from_core_mask(0x1); // request core 0 for the background JSON writer
+    config.background_cpus = nexigen::runtime::CpuSet::from_core_mask(
+        0x1); // request core 0 for the background JSON writer
     config.throttle.enabled = true;
     config.throttle.max_records_per_window = 4096;
     config.throttle.window_ns = 1'000'000'000; // 1 s window

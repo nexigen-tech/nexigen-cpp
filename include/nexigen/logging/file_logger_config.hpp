@@ -49,7 +49,7 @@ struct FileLoggerConfig {
     /// @brief Scheduled rotation policy; `None` keeps a single fixed directory.
     RotationConfig rotation{};
     /// @brief Background core pool; an empty set inherits the creator's affinity.
-    core::CpuSet background_cpus{};
+    nexigen::runtime::CpuSet background_cpus{};
     /// @brief Size-based rotation threshold in bytes; `0` disables segment rotation.
     ///
     /// Defaults to the same 100 MiB ceiling as `LoggerOptions`; the
@@ -60,7 +60,7 @@ struct FileLoggerConfig {
     ///        `[50, 100000]` us.
     ///
     /// Maps `LoggerOptions::worker_poll_interval_us`.
-    std::uint32_t worker_poll_interval_us{core::WorkerTuning::default_poll_interval_us};
+    std::uint32_t worker_poll_interval_us{nexigen::runtime::WorkerTuning::default_poll_interval_us};
 
     /// @brief Cold-path diagnostic rendering of every policy field, with sub-structs inlined.
     ///

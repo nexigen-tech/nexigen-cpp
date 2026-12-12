@@ -243,25 +243,25 @@ struct Session {
 /// Core isolation + SCHED_FIFO (REQ_PHM_009).
 [[nodiscard]] bool configure_realtime(const Options& options) {
     if (options.core_mask != 0U) {
-        const auto pinned = nexigen::core::affinity::pin_self(options.core_mask);
+        const auto pinned = nexigen::runtime::affinity::pin_self(options.core_mask);
         if (!pinned) {
             std::fprintf(stderr, "nexigen-phmd: core pinning failed\n");
             return false;
         }
     }
-    nexigen::core::ThreadSpec spec;
+    nexigen::runtime::ThreadSpec spec;
     (void)spec.set_name("phm-monitor");
     if (options.core_mask != 0U) {
-        spec.set_cpus(nexigen::core::CpuSet::from_core_mask(options.core_mask));
+        spec.set_cpus(nexigen::runtime::CpuSet::from_core_mask(options.core_mask));
     }
     const auto scheduled =
-        spec.set_scheduler(nexigen::core::SchedulingPolicy::FIFO, options.priority);
+        spec.set_scheduler(nexigen::runtime::SchedulingPolicy::FIFO, options.priority);
     if (!scheduled) {
         std::fprintf(stderr, "nexigen-phmd: invalid scheduler config\n");
         return false;
     }
-    nexigen::core::ThreadApplyReport report;
-    const auto applied = nexigen::core::apply_thread_spec_self(spec, report);
+    nexigen::runtime::ThreadApplyReport report;
+    const auto applied = nexigen::runtime::apply_thread_spec_self(spec, report);
     if (!applied) {
         std::fprintf(stderr, "nexigen-phmd: applying thread spec failed\n");
         return false;
@@ -771,8 +771,8 @@ void run_loop(Session& session, nexigen::phm::Supervisor& supervisor,
     }
 
     nexigen::phm::Supervisor supervisor(manifest);
-    const nexigen::core::ThreadSpec storage_spec =
-        nexigen::core::effective_thread_spec(manifest.fault_storage_thread, manifest.bg_thread);
+    const nexigen::runtime::ThreadSpec storage_spec =
+        nexigen::runtime::effective_thread_spec(manifest.fault_storage_thread, manifest.bg_thread);
     nexigen::phm::FaultStorage faults(options.fault_log, storage_spec);
     if (!faults.startup_status()) {
         std::fprintf(

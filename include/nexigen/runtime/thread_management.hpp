@@ -23,7 +23,7 @@
 
 #if defined(__linux__)
 #if !defined(_GNU_SOURCE)
-#error "nexigen::core::thread_management requires _GNU_SOURCE on Linux"
+#error "nexigen::runtime::thread_management requires _GNU_SOURCE on Linux"
 #endif
 #include <pthread.h>
 #include <sched.h>
@@ -32,7 +32,7 @@
 #include <nexigen/core/enum_engine.hpp>
 #include <nexigen/core/error_code.hpp>
 
-namespace nexigen::core {
+namespace nexigen::runtime {
 
 /// @brief Fixed-capacity set of CPU ids 0..1023.
 ///
@@ -61,15 +61,15 @@ public:
     /// @return `Status{}` when added; `InvalidArgument` for a negative id, an id
     ///         above 1023, or a duplicate.
     /// @note Spec `core/thread-management`, scenario "Duplicate and out-of-range IDs are rejected".
-    [[nodiscard]] constexpr Status add(std::int64_t cpu) noexcept {
+    [[nodiscard]] constexpr core::Status add(std::int64_t cpu) noexcept {
         if (cpu < 0 || cpu > static_cast<std::int64_t>(max_cpu_id)) {
-            return std::unexpected(ErrorCode::InvalidArgument);
+            return std::unexpected(core::ErrorCode::InvalidArgument);
         }
         const auto id = static_cast<std::uint32_t>(cpu);
         const std::size_t word = id / 64U;
         const std::uint64_t bit = 1ULL << (id % 64U);
         if ((words_[word] & bit) != 0ULL) {
-            return std::unexpected(ErrorCode::InvalidArgument);
+            return std::unexpected(core::ErrorCode::InvalidArgument);
         }
         words_[word] |= bit;
         return {};
@@ -131,11 +131,11 @@ public:
     ///         negative, above 1023, or duplicated — nothing partial is
     ///         returned.
     /// @note Spec `core/thread-management`, scenario "Duplicate and out-of-range IDs are rejected".
-    [[nodiscard]] static constexpr Result<CpuSet>
+    [[nodiscard]] static constexpr core::Result<CpuSet>
     from_cpus(std::span<const std::uint32_t> cpus) noexcept {
         CpuSet out{};
         for (const std::uint32_t cpu : cpus) {
-            const Status added = out.add(static_cast<std::int64_t>(cpu));
+            const core::Status added = out.add(static_cast<std::int64_t>(cpu));
             if (!added) {
                 return std::unexpected(added.error());
             }
@@ -185,43 +185,6 @@ enum class SchedulingPolicy : std::uint8_t {
     RR     ///< Round-robin real-time scheduling (`SCHED_RR`).
 };
 
-/// @brief Vocabulary table for `SchedulingPolicy`
-///        (`core::enum_name`/`enum_value`).
-template <> struct EnumTraits<SchedulingPolicy> {
-    /// @brief One table row: a policy and its canonical spelling.
-    struct Entry {
-        SchedulingPolicy value; ///< Policy described by the row.
-        std::string_view name;  ///< Canonical lowercase wire name.
-    };
-    /// @brief Name table covering every enumerator.
-    static constexpr std::array<Entry, 3> entries{{
-        {SchedulingPolicy::Other, "other"},
-        {SchedulingPolicy::FIFO, "fifo"},
-        {SchedulingPolicy::RR, "rr"},
-    }};
-};
-
-/// @brief Compile-time name of a scheduling policy.
-///
-/// @param policy Policy to render (`other`, `fifo`, `rr`).
-/// @return Static-storage canonical lowercase name.
-/// @note Spec `core/thread-management`, requirement "Thread enums and specs
-///       follow the serialization mandates"; mandate 9.
-[[nodiscard]] constexpr std::string_view to_string(SchedulingPolicy policy) noexcept {
-    return enum_name(policy);
-}
-
-/// @brief Parse a canonical scheduling-policy name.
-///
-/// @param name Candidate spelling (the exact `to_string` output).
-/// @param out Destination, untouched on any other spelling.
-/// @return `true` with the policy on an exact match; `false` otherwise.
-/// @note Spec `core/thread-management`, requirement "Thread enums and specs
-///       follow the serialization mandates".
-[[nodiscard]] constexpr bool from_string(std::string_view name, SchedulingPolicy& out) noexcept {
-    return enum_value(name, out);
-}
-
 /// @brief Whether an OS rejection aborts startup or is reported as partial.
 ///
 /// `BestEffort` attempts every requested attribute and exposes failures in the
@@ -234,20 +197,69 @@ enum class ThreadApplyMode : std::uint8_t {
     Required    ///< Abort startup and roll back on any attribute failure.
 };
 
-/// @brief Vocabulary table for `ThreadApplyMode`
+} // namespace nexigen::runtime
+
+// The `EnumTraits` table specialises the `core::EnumTraits` vocabulary template,
+// so it stays in `nexigen::core` while naming the runtime enumerations (design
+// D2; ADR 0026). This is the one place where the runtime module declares a core
+// name, and the only one the namespace gate permits without an exception.
+namespace nexigen::core {
+
+/// @brief Vocabulary table for `nexigen::runtime::SchedulingPolicy`
 ///        (`core::enum_name`/`enum_value`).
-template <> struct EnumTraits<ThreadApplyMode> {
+template <> struct EnumTraits<nexigen::runtime::SchedulingPolicy> {
+    /// @brief One table row: a policy and its canonical spelling.
+    struct Entry {
+        nexigen::runtime::SchedulingPolicy value; ///< Policy described by the row.
+        std::string_view name;                    ///< Canonical lowercase wire name.
+    };
+    /// @brief Name table covering every enumerator.
+    static constexpr std::array<Entry, 3> entries{{
+        {nexigen::runtime::SchedulingPolicy::Other, "other"},
+        {nexigen::runtime::SchedulingPolicy::FIFO, "fifo"},
+        {nexigen::runtime::SchedulingPolicy::RR, "rr"},
+    }};
+};
+
+/// @brief Vocabulary table for `nexigen::runtime::ThreadApplyMode`
+///        (`core::enum_name`/`enum_value`).
+template <> struct EnumTraits<nexigen::runtime::ThreadApplyMode> {
     /// @brief One table row: an apply mode and its canonical spelling.
     struct Entry {
-        ThreadApplyMode value; ///< Mode described by the row.
-        std::string_view name; ///< Canonical lowercase wire name.
+        nexigen::runtime::ThreadApplyMode value; ///< Mode described by the row.
+        std::string_view name;                   ///< Canonical lowercase wire name.
     };
     /// @brief Name table covering every enumerator.
     static constexpr std::array<Entry, 2> entries{{
-        {ThreadApplyMode::BestEffort, "best_effort"},
-        {ThreadApplyMode::Required, "required"},
+        {nexigen::runtime::ThreadApplyMode::BestEffort, "best_effort"},
+        {nexigen::runtime::ThreadApplyMode::Required, "required"},
     }};
 };
+
+} // namespace nexigen::core
+
+namespace nexigen::runtime {
+
+/// @brief Compile-time name of a scheduling policy.
+///
+/// @param policy Policy to render (`other`, `fifo`, `rr`).
+/// @return Static-storage canonical lowercase name.
+/// @note Spec `core/thread-management`, requirement "Thread enums and specs
+///       follow the serialization mandates"; mandate 9.
+[[nodiscard]] constexpr std::string_view to_string(SchedulingPolicy policy) noexcept {
+    return core::enum_name(policy);
+}
+
+/// @brief Parse a canonical scheduling-policy name.
+///
+/// @param name Candidate spelling (the exact `to_string` output).
+/// @param out Destination, untouched on any other spelling.
+/// @return `true` with the policy on an exact match; `false` otherwise.
+/// @note Spec `core/thread-management`, requirement "Thread enums and specs
+///       follow the serialization mandates".
+[[nodiscard]] constexpr bool from_string(std::string_view name, SchedulingPolicy& out) noexcept {
+    return core::enum_value(name, out);
+}
 
 /// @brief Compile-time name of an apply mode.
 ///
@@ -256,7 +268,7 @@ template <> struct EnumTraits<ThreadApplyMode> {
 /// @note Spec `core/thread-management`, requirement "Thread enums and specs
 ///       follow the serialization mandates"; mandate 9.
 [[nodiscard]] constexpr std::string_view to_string(ThreadApplyMode mode) noexcept {
-    return enum_name(mode);
+    return core::enum_name(mode);
 }
 
 /// @brief Parse a canonical apply-mode name.
@@ -267,7 +279,7 @@ template <> struct EnumTraits<ThreadApplyMode> {
 /// @note Spec `core/thread-management`, requirement "Thread enums and specs
 ///       follow the serialization mandates".
 [[nodiscard]] constexpr bool from_string(std::string_view name, ThreadApplyMode& out) noexcept {
-    return enum_value(name, out);
+    return core::enum_value(name, out);
 }
 
 /// @brief Fixed cold-path description of background-thread attributes.
@@ -300,7 +312,7 @@ public:
     ///         15 bytes or containing an embedded NUL (never truncated).
     /// @note Spec `core/thread-management`, scenario "Long and empty names
     ///       have deterministic behavior".
-    [[nodiscard]] Status set_name(std::string_view name) noexcept;
+    [[nodiscard]] core::Status set_name(std::string_view name) noexcept;
 
     /// @brief Requested thread name; empty means inherited name.
     ///
@@ -323,9 +335,9 @@ public:
     /// @return `Status{}` when stored; `InvalidArgument` for an invalid pair.
     /// @note Spec `core/thread-management`, requirement "ThreadSpec validates
     ///       names and scheduling attributes".
-    [[nodiscard]] constexpr Status set_scheduler(SchedulingPolicy policy,
-                                                 std::int32_t priority) noexcept {
-        const Status valid = validate_scheduler(policy, priority);
+    [[nodiscard]] constexpr core::Status set_scheduler(SchedulingPolicy policy,
+                                                       std::int32_t priority) noexcept {
+        const core::Status valid = validate_scheduler(policy, priority);
         if (!valid) {
             return valid;
         }
@@ -379,9 +391,9 @@ public:
     ///         unknown apply mode or an invalid policy/priority pair.
     /// @note Spec `core/thread-management`, scenario "Invalid priority is
     ///       rejected before application".
-    [[nodiscard]] constexpr Status validate() const noexcept {
+    [[nodiscard]] constexpr core::Status validate() const noexcept {
         if (mode_ != ThreadApplyMode::BestEffort && mode_ != ThreadApplyMode::Required) {
-            return std::unexpected(ErrorCode::InvalidArgument);
+            return std::unexpected(core::ErrorCode::InvalidArgument);
         }
         if (scheduler_configured_) {
             return validate_scheduler(policy_, priority_);
@@ -412,17 +424,18 @@ private:
     /// @param policy Policy to validate.
     /// @param priority Priority to validate against the policy.
     /// @return `Status{}` when the pair is valid; `InvalidArgument` otherwise.
-    [[nodiscard]] static constexpr Status validate_scheduler(SchedulingPolicy policy,
-                                                             std::int32_t priority) noexcept {
+    [[nodiscard]] static constexpr core::Status validate_scheduler(SchedulingPolicy policy,
+                                                                   std::int32_t priority) noexcept {
         if (policy == SchedulingPolicy::Other) {
-            return priority == 0 ? Status{} : Status{std::unexpected(ErrorCode::InvalidArgument)};
+            return priority == 0 ? core::Status{}
+                                 : core::Status{std::unexpected(core::ErrorCode::InvalidArgument)};
         }
         if (policy == SchedulingPolicy::FIFO || policy == SchedulingPolicy::RR) {
             return priority >= 1 && priority <= 99
-                       ? Status{}
-                       : Status{std::unexpected(ErrorCode::InvalidArgument)};
+                       ? core::Status{}
+                       : core::Status{std::unexpected(core::ErrorCode::InvalidArgument)};
         }
-        return std::unexpected(ErrorCode::InvalidArgument);
+        return std::unexpected(core::ErrorCode::InvalidArgument);
     }
 
     CpuSet cpus_{};                                     ///< Requested CPUs (offset 0, 128 bytes).
@@ -537,7 +550,7 @@ public:
     /// @brief First error observed; `Ok` when every requested attribute applied.
     ///
     /// @return The first failure code, or `ErrorCode::Ok` for a clean start.
-    [[nodiscard]] constexpr ErrorCode first_error() const noexcept { return first_error_; }
+    [[nodiscard]] constexpr core::ErrorCode first_error() const noexcept { return first_error_; }
     /// @brief Whether no attribute failed and no rollback failed.
     ///
     /// @return `true` when `failed()` and `rollback_failed()` are both zero.
@@ -564,7 +577,7 @@ public:
     ///        untouched (implemented in thread_management_json.hpp).
     friend struct ThreadApplyReportJsonAccess;
     /// @brief Apply a spec to the calling thread and fill this report.
-    friend Status apply_thread_spec_self(const ThreadSpec&, ThreadApplyReport&) noexcept;
+    friend core::Status apply_thread_spec_self(const ThreadSpec&, ThreadApplyReport&) noexcept;
 #if defined(__linux__)
     /// @brief Record one failed attribute class (implementation detail).
     friend void thread_management_detail::record_apply_failure(ThreadApplyReport&,
@@ -585,11 +598,11 @@ public:
 #endif
 
 private:
-    std::uint32_t requested_{0};           ///< Mask of requested attributes.
-    std::uint32_t applied_{0};             ///< Mask of successfully applied attributes.
-    std::uint32_t failed_{0};              ///< Mask of rejected attributes.
-    std::uint32_t rollback_failed_{0};     ///< Mask of attributes whose rollback failed.
-    ErrorCode first_error_{ErrorCode::Ok}; ///< First error observed, `Ok` when clean.
+    std::uint32_t requested_{0};       ///< Mask of requested attributes.
+    std::uint32_t applied_{0};         ///< Mask of successfully applied attributes.
+    std::uint32_t failed_{0};          ///< Mask of rejected attributes.
+    std::uint32_t rollback_failed_{0}; ///< Mask of attributes whose rollback failed.
+    core::ErrorCode first_error_{core::ErrorCode::Ok}; ///< First error observed, `Ok` when clean.
 };
 
 static_assert(sizeof(ThreadApplyReport) == 64,
@@ -680,7 +693,7 @@ void rollback_applied_attributes(const ThreadStateSnapshot& snapshot, std::uint3
 /// @warning Never call this on another thread's behalf: affinity and scheduler
 ///          apply to the caller.
 /// @note Defined in `src/runtime/thread_management.cpp` (design D3).
-[[nodiscard]] Status apply_thread_spec_self(const ThreadSpec& spec,
-                                            ThreadApplyReport& report) noexcept;
+[[nodiscard]] core::Status apply_thread_spec_self(const ThreadSpec& spec,
+                                                  ThreadApplyReport& report) noexcept;
 
-} // namespace nexigen::core
+} // namespace nexigen::runtime

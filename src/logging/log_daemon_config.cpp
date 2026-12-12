@@ -82,7 +82,7 @@ core::Status parse_log_daemon_config(const nlohmann::json& j, LogDaemonConfig& o
                              "expected one of verbose/debug/info/warning/error/fatal/off");
     }
     if (const auto affinity = j.find("bg_cpu_affinity"); affinity != j.end()) {
-        if (!core::parse_cpu_set_json(*affinity, parsed.bg_cpu_affinity)) {
+        if (!nexigen::runtime::parse_cpu_set_json(*affinity, parsed.bg_cpu_affinity)) {
             return reject_config(why, "bg_cpu_affinity",
                                  "expected an array of unique CPU ids between 0 and 1023");
         }

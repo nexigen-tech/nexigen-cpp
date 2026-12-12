@@ -30,7 +30,7 @@ namespace nexigen::chrono {
 ///       settings apply to provider configuration".
 struct ProviderConfig {
     std::chrono::nanoseconds collect_interval{0}; ///< Snapshot period; zero disables the worker.
-    core::ThreadSpec worker_thread{};             ///< Background thread name/affinity/scheduler.
+    nexigen::runtime::ThreadSpec worker_thread{}; ///< Background thread name/affinity/scheduler.
     ProviderKind kind{ProviderKind::daemon};      ///< Daemon worker or manual trigger mode.
 
     /// @brief Render this configuration as a diagnostic string.

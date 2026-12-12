@@ -9,7 +9,8 @@
 
 namespace nexigen::phm {
 
-FaultStorage::FaultStorage(std::string path, core::ThreadSpec spec) : path_(std::move(path)) {
+FaultStorage::FaultStorage(std::string path, nexigen::runtime::ThreadSpec spec)
+    : path_(std::move(path)) {
     file_ = std::fopen(path_.c_str(), "a");
     static_cast<void>(worker_.start(spec, Body{this}));
 }

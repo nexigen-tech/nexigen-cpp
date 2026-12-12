@@ -34,7 +34,7 @@
 #include <nexigen/core/error_code.hpp>
 #include <nexigen/runtime/spsc_ring_buffer.hpp>
 
-namespace nexigen::core {
+namespace nexigen::runtime {
 
 /// @brief Per-shard accounting plus throttle window.
 ///
@@ -167,7 +167,7 @@ public:
     /// @note Spec `core/spsc-ring-buffer`, requirement "Single-producer
     ///       single-consumer contract".
     /// @warning Owner thread only; no bounds check is performed.
-    [[nodiscard]] core::SpscRingBuffer<Record, ShardCapacity>& ring(std::size_t slot) noexcept {
+    [[nodiscard]] SpscRingBuffer<Record, ShardCapacity>& ring(std::size_t slot) noexcept {
         return shards_[slot];
     }
     /// @brief Const ring access for diagnostics.
@@ -175,7 +175,7 @@ public:
     /// @param slot Slot index previously returned by `claim_slot()`.
     /// @return Const reference to that slot's ring.
     /// @warning Cold-path diagnostics only; no bounds check is performed.
-    [[nodiscard]] const core::SpscRingBuffer<Record, ShardCapacity>&
+    [[nodiscard]] const SpscRingBuffer<Record, ShardCapacity>&
     ring(std::size_t slot) const noexcept {
         return shards_[slot];
     }
@@ -304,7 +304,7 @@ public:
     ///
     /// @param index Shard index; out-of-range values fall back to shard 0.
     /// @return Reference to the selected shard ring.
-    [[nodiscard]] core::SpscRingBuffer<Record, ShardCapacity>& shard(std::size_t index) noexcept {
+    [[nodiscard]] SpscRingBuffer<Record, ShardCapacity>& shard(std::size_t index) noexcept {
         return shards_[index < MaxThreads ? index : 0U];
     }
 
@@ -368,7 +368,7 @@ private:
         std::int32_t slot_{-1};        ///< Cached slot, -1 when unset.
     };
 
-    alignas(64) std::array<core::SpscRingBuffer<Record, ShardCapacity>,
+    alignas(64) std::array<SpscRingBuffer<Record, ShardCapacity>,
                            MaxThreads> shards_{}; ///< Per-slot SPSC rings.
     ShardPoolState state_[MaxThreads]{};          ///< Per-slot accounting cells.
     SlotStateBlock slot_states_{};                ///< Per-slot lifecycle cells.
@@ -865,4 +865,4 @@ ShardPool<Record, ShardCapacity, MaxThreads>::buffer_full_cumulative_total() con
     return total;
 }
 
-} // namespace nexigen::core
+} // namespace nexigen::runtime

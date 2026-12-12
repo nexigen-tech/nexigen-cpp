@@ -850,7 +850,7 @@ fail it with `InvalidArgument`.
 
 ### Requirement: Background core pool is declared per suite and per application
 
-The suite manifest SHALL accept an optional `background_cpu_affinity` (`core::CpuSet`) naming the suite-wide background core pool, and each application SHALL accept an optional per-application override of the same type. An absent application value SHALL inherit the suite value; an absent or empty suite value SHALL mean no background pinning is requested.
+The suite manifest SHALL accept an optional `background_cpu_affinity` (`nexigen::runtime::CpuSet`) naming the suite-wide background core pool, and each application SHALL accept an optional per-application override of the same type. An absent application value SHALL inherit the suite value; an absent or empty suite value SHALL mean no background pinning is requested.
 
 #### Scenario: Suite pool is inherited by every application
 

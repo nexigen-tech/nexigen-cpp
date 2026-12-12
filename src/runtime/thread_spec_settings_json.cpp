@@ -12,20 +12,21 @@
 #include <nexigen/core/settings_source.hpp>
 #include <nexigen/runtime/thread_management_json.hpp>
 
-namespace nexigen::core::settings_io {
+namespace nexigen::runtime::settings_io {
 
-void read_core_mask_into(const nlohmann::json& document, const char* key, SettingsSource source,
-                         std::vector<SettingsDiagnostic>& diagnostics, ThreadSpec& spec) {
+void read_core_mask_into(const nlohmann::json& document, const char* key,
+                         core::SettingsSource source,
+                         std::vector<core::SettingsDiagnostic>& diagnostics, ThreadSpec& spec) {
     std::uint64_t core_mask = 0;
-    read_uint(document, key, std::numeric_limits<std::uint64_t>::max(), core_mask, diagnostics,
-              source);
+    core::settings_io::read_uint(document, key, std::numeric_limits<std::uint64_t>::max(),
+                                 core_mask, diagnostics, source);
     if (document.contains(key)) {
         spec.set_cpus(CpuSet::from_core_mask(core_mask));
     }
 }
 
-void read_worker_spec(const nlohmann::json& document, const char* key, SettingsSource source,
-                      std::vector<SettingsDiagnostic>& diagnostics, ThreadSpec& spec) {
+void read_worker_spec(const nlohmann::json& document, const char* key, core::SettingsSource source,
+                      std::vector<core::SettingsDiagnostic>& diagnostics, ThreadSpec& spec) {
     const auto worker = document.find(key);
     if (worker == document.end()) {
         return;
@@ -34,20 +35,20 @@ void read_worker_spec(const nlohmann::json& document, const char* key, SettingsS
     if (parse_thread_spec_json(*worker, parsed)) {
         spec = parsed;
     } else {
-        add_diagnostic(diagnostics, source, key,
-                       "expected valid name/cpus/policy/priority/mode fields");
+        core::settings_io::add_diagnostic(diagnostics, source, key,
+                                          "expected valid name/cpus/policy/priority/mode fields");
     }
 }
 
 void read_env_core_mask(const char* env_name, const char* field,
-                        std::vector<SettingsDiagnostic>& diagnostics, ThreadSpec& spec) {
+                        std::vector<core::SettingsDiagnostic>& diagnostics, ThreadSpec& spec) {
     std::uint64_t parsed = 0;
-    if (parse_u64(env_value(env_name), parsed)) {
+    if (core::settings_io::parse_u64(core::settings_io::env_value(env_name), parsed)) {
         spec.set_cpus(CpuSet::from_core_mask(parsed));
     } else {
-        add_diagnostic(diagnostics, SettingsSource::Environment, field,
-                       "expected a non-negative integer mask");
+        core::settings_io::add_diagnostic(diagnostics, core::SettingsSource::Environment, field,
+                                          "expected a non-negative integer mask");
     }
 }
 
-} // namespace nexigen::core::settings_io
+} // namespace nexigen::runtime::settings_io

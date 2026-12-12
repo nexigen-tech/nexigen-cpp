@@ -172,7 +172,7 @@ namespace nexigen::logging::detail {
 
 /// @brief Read an optional worker thread spec, rejecting a malformed one.
 ///
-/// Delegates to `core::parse_thread_spec_json`, which already has
+/// Delegates to `nexigen::runtime::parse_thread_spec_json`, which already has
 /// all-or-nothing semantics.
 ///
 /// @param document JSON object to probe; a non-object is treated as "absent".
@@ -183,16 +183,16 @@ namespace nexigen::logging::detail {
 /// @note Spec `logging/config-json`, requirement "Logger configuration JSON
 ///       rejects malformed documents".
 [[nodiscard]] inline bool read_optional_worker(const nlohmann::json& document, const char* key,
-                                               core::ThreadSpec& out) noexcept {
-    return core::detail::read_optional_object(document, key,
-                                              [&out](const nlohmann::json& value) noexcept {
-                                                  return core::parse_thread_spec_json(value, out);
-                                              });
+                                               nexigen::runtime::ThreadSpec& out) noexcept {
+    return core::detail::read_optional_object(
+        document, key, [&out](const nlohmann::json& value) noexcept {
+            return nexigen::runtime::parse_thread_spec_json(value, out);
+        });
 }
 
 /// @brief Read an optional CPU set, rejecting a malformed array.
 ///
-/// Uses `core::parse_cpu_set_json`'s all-or-nothing semantics.
+/// Uses `nexigen::runtime::parse_cpu_set_json`'s all-or-nothing semantics.
 ///
 /// @param document JSON object to probe; a non-object is treated as "absent".
 /// @param key Field name to look up.
@@ -202,13 +202,13 @@ namespace nexigen::logging::detail {
 /// @note Spec `logging/config-json`, requirement "Logger configuration JSON
 ///       rejects malformed documents".
 [[nodiscard]] inline bool read_optional_cpu_set(const nlohmann::json& document, const char* key,
-                                                core::CpuSet& out) noexcept {
+                                                nexigen::runtime::CpuSet& out) noexcept {
     const auto it = document.find(key);
     if (it == document.end()) {
         return true;
     }
-    core::CpuSet parsed = out;
-    if (!core::parse_cpu_set_json(*it, parsed)) {
+    nexigen::runtime::CpuSet parsed = out;
+    if (!nexigen::runtime::parse_cpu_set_json(*it, parsed)) {
         return false;
     }
     out = parsed;

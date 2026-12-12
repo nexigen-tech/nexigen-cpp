@@ -10,7 +10,8 @@ namespace nexigen::chrono {
 core::Status apply_daemon_runtime(const DaemonRuntimeConfig& config,
                                   DaemonRuntimeReport& report) noexcept {
     report = DaemonRuntimeReport{};
-    const core::Status thread_status = core::apply_thread_spec_self(config.thread, report.thread);
+    const core::Status thread_status =
+        nexigen::runtime::apply_thread_spec_self(config.thread, report.thread);
     if (!thread_status) {
         return thread_status;
     }
@@ -25,7 +26,7 @@ core::Status apply_daemon_runtime(const DaemonRuntimeConfig& config,
 
 ServiceFlags runtime_service_flags(SyncMode policy, const DaemonRuntimeReport& report) noexcept {
     ServiceFlags flags{};
-    const std::uint32_t scheduler_mask = core::ThreadApplyReport::scheduler_mask;
+    const std::uint32_t scheduler_mask = nexigen::runtime::ThreadApplyReport::scheduler_mask;
     if ((report.thread.requested() & scheduler_mask) != 0U &&
         (report.thread.failed() & scheduler_mask) == 0U) {
         flags.set(ServiceFlag::RtSchedApplied);

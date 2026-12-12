@@ -389,25 +389,25 @@ struct Session {
         }
     }
     if (rt_mask != 0U) {
-        const auto pinned = nexigen::core::affinity::pin_self(rt_mask);
+        const auto pinned = nexigen::runtime::affinity::pin_self(rt_mask);
         if (!pinned) {
             std::fprintf(stderr, "nexigen-sm: core pinning failed\n");
             return false;
         }
     }
-    nexigen::core::ThreadSpec spec;
+    nexigen::runtime::ThreadSpec spec;
     (void)spec.set_name("sm-arbitration");
     if (rt_mask != 0U) {
-        spec.set_cpus(nexigen::core::CpuSet::from_core_mask(rt_mask));
+        spec.set_cpus(nexigen::runtime::CpuSet::from_core_mask(rt_mask));
     }
     const auto scheduled =
-        spec.set_scheduler(nexigen::core::SchedulingPolicy::FIFO, options.priority);
+        spec.set_scheduler(nexigen::runtime::SchedulingPolicy::FIFO, options.priority);
     if (!scheduled) {
         std::fprintf(stderr, "nexigen-sm: invalid scheduler config\n");
         return false;
     }
-    nexigen::core::ThreadApplyReport report;
-    const auto applied = nexigen::core::apply_thread_spec_self(spec, report);
+    nexigen::runtime::ThreadApplyReport report;
+    const auto applied = nexigen::runtime::apply_thread_spec_self(spec, report);
     if (!applied) {
         std::fprintf(stderr, "nexigen-sm: applying thread spec failed\n");
         return false;
@@ -740,8 +740,8 @@ open_lsm_runtime(const nexigen::sm::SmManifest& manifest, nexigen::sm::StateMana
     // A required audit-thread failure must be reported before transport and
     // recovery-handler setup, so the diagnostic is deterministic even when the
     // transport environment is unavailable.
-    const nexigen::core::ThreadSpec audit_spec =
-        nexigen::core::effective_thread_spec(manifest.audit_thread, manifest.bg_thread);
+    const nexigen::runtime::ThreadSpec audit_spec =
+        nexigen::runtime::effective_thread_spec(manifest.audit_thread, manifest.bg_thread);
     nexigen::sm::TransitionAudit audit(options.audit_log, audit_spec);
     if (!audit.startup_status()) {
         std::fprintf(stderr, "nexigen-sm: audit thread not started (%s)\n",

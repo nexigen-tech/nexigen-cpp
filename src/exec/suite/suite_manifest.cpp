@@ -930,12 +930,12 @@ validate_dependency_entries(const AppSpec& app, const SuiteManifest& manifest,
 /// @param subset Set to test.
 /// @param superset Allowed upper bound.
 /// @return `true` when the subset is contained; an empty subset is contained.
-[[nodiscard]] bool cpu_set_subset(const core::CpuSet& subset,
-                                  const core::CpuSet& superset) noexcept {
+[[nodiscard]] bool cpu_set_subset(const nexigen::runtime::CpuSet& subset,
+                                  const nexigen::runtime::CpuSet& superset) noexcept {
     if (subset.empty()) {
         return true;
     }
-    for (std::uint32_t cpu = 0; cpu <= core::CpuSet::max_cpu_id; ++cpu) {
+    for (std::uint32_t cpu = 0; cpu <= nexigen::runtime::CpuSet::max_cpu_id; ++cpu) {
         if (subset.contains(cpu) && !superset.contains(cpu)) {
             return false;
         }
@@ -956,11 +956,11 @@ validate_dependency_entries(const AppSpec& app, const SuiteManifest& manifest,
 ///       against the application CPUs".
 [[nodiscard]] core::Status validate_app_background_pool(const SuiteManifest& manifest,
                                                         const AppSpec& app) noexcept {
-    const core::CpuSet pool = resolved_background_cpus(manifest, app);
+    const nexigen::runtime::CpuSet pool = resolved_background_cpus(manifest, app);
     if (!cpus_within_online(pool)) {
         return invalid_argument();
     }
-    const core::CpuSet allowed = effective_app_cpus(manifest, app);
+    const nexigen::runtime::CpuSet allowed = effective_app_cpus(manifest, app);
     if (!allowed.empty() && !cpu_set_subset(pool, allowed)) {
         return invalid_argument();
     }
@@ -1196,8 +1196,8 @@ core::Status validate_suite_manifest(const SuiteManifest& manifest) noexcept {
     if (it == object.end()) {
         return true;
     }
-    core::ThreadSpec spec{};
-    return core::parse_thread_spec_json(*it, spec);
+    nexigen::runtime::ThreadSpec spec{};
+    return nexigen::runtime::parse_thread_spec_json(*it, spec);
 }
 
 [[nodiscard]] bool valid_json_app_entry(const nlohmann::json& entry) {
