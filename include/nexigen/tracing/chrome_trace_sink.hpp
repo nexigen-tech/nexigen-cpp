@@ -30,7 +30,7 @@
 
 #include <cerrno>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 #include <nexigen/core/result.hpp>
 #include <nexigen/core/sink_io.hpp>

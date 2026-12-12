@@ -25,7 +25,7 @@
 #include <string>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 #include <nexigen/core/concepts/sink_concept.hpp>
 #include <nexigen/core/result.hpp>
@@ -235,17 +235,13 @@ public:
 /// @param j Destination document or field to overwrite.
 /// @note Spec `tracing/tracer-concepts`, requirement "Null type serialization
 ///       surfaces", scenario "Null types are not deserializable".
-inline void to_json(nlohmann::json& j, const NullTracer&) {
-    j = nlohmann::json{{"type", "NullTracer"}};
-}
+void to_json(nlohmann::json& j, const NullTracer&);
 /// @brief Diagnostic JSON of the null guard (cold path); no `from_json` by design.
 ///
 /// @param j Destination document or field to overwrite.
 /// @note Spec `tracing/tracer-concepts`, requirement "Null type serialization
 ///       surfaces".
-inline void to_json(nlohmann::json& j, const NullTracer::NullSpan&) {
-    j = nlohmann::json{{"type", "NullTracer::NullSpan"}};
-}
+void to_json(nlohmann::json& j, const NullTracer::NullSpan&);
 
 static_assert(concepts::Tracer<NullTracer>, "NullTracer must satisfy the Tracer contract");
 static_assert(std::is_trivially_destructible_v<NullTracer::NullSpan>,

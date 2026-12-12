@@ -48,7 +48,7 @@
 #include <string_view>
 #include <thread>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 #include <nexigen/chrono/stamp_source.hpp>
 #include <nexigen/core/concepts/diagnostic_logger_concept.hpp>

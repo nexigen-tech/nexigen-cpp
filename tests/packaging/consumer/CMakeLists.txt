@@ -29,6 +29,12 @@ target_link_libraries(nexigen_chrono_json_consumer PRIVATE nexigen::chrono)
 add_executable(nexigen_canopen_json_consumer canopen_json.cpp)
 target_link_libraries(nexigen_canopen_json_consumer PRIVATE nexigen::canopen)
 
+# Wave-2 module vocabulary consumers (change json-out-of-line-wave-2): one per
+# converted module, each calls a pair declared by the installed header and
+# defined in that module's archive.
+add_executable(nexigen_tracing_json_consumer tracing_json.cpp)
+target_link_libraries(nexigen_tracing_json_consumer PRIVATE nexigen::tracing)
+
 # Application facade consumers (change split-application): one built-in policy
 # links against the library instantiation; one custom policy includes the
 # definitions header and instantiates in this TU (change

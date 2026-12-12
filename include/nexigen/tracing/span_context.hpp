@@ -23,7 +23,7 @@
 #include <string>
 #include <type_traits>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 #include <nexigen/tracing/id_generator.hpp>
 #include <nexigen/tracing/span_enums.hpp>

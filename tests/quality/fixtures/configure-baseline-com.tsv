@@ -318,7 +318,7 @@ nexigen_synchro	STATIC_LIBRARY	INTERFACE_COMPILE_DEFINITIONS	$<$<PLATFORM_ID:Lin
 nexigen_synchro	STATIC_LIBRARY	INTERFACE_COMPILE_OPTIONS	
 nexigen_synchro	STATIC_LIBRARY	PRECOMPILE_HEADERS	$<BUILD_INTERFACE:${SOURCE}/include/nexigen/core/pch.hpp>
 nexigen_synchro	STATIC_LIBRARY	INTERFACE_PRECOMPILE_HEADERS	
-nexigen_tracing	STATIC_LIBRARY	SOURCES	${SOURCE}/src/tracing/chrome_trace_sink.cpp,${SOURCE}/src/tracing/iceoryx2_trace_sink_config.cpp,${SOURCE}/src/tracing/provider.cpp,${SOURCE}/src/tracing/record_format.cpp,${SOURCE}/src/tracing/sink_format.cpp,${SOURCE}/src/tracing/span_frame_format.cpp,${SOURCE}/src/tracing/trace_daemon_config.cpp,${SOURCE}/src/tracing/tracing_settings.cpp,../../include/nexigen/tracing/detail/affinity.hpp,../../include/nexigen/tracing/detail/attribute_format.hpp,../../include/nexigen/tracing/detail/location_intern.hpp,../../include/nexigen/tracing/detail/span_ring.hpp,../../include/nexigen/tracing/detail/text_format.hpp,../../include/nexigen/tracing/detail/trace_dump.hpp
+nexigen_tracing	STATIC_LIBRARY	SOURCES	${SOURCE}/src/tracing/chrome_trace_sink.cpp,${SOURCE}/src/tracing/iceoryx2_trace_sink_config.cpp,${SOURCE}/src/tracing/null_tracer_json.cpp,${SOURCE}/src/tracing/provider.cpp,${SOURCE}/src/tracing/record_format.cpp,${SOURCE}/src/tracing/sink_format.cpp,${SOURCE}/src/tracing/span_frame_format.cpp,${SOURCE}/src/tracing/trace_daemon_config.cpp,${SOURCE}/src/tracing/tracing_settings.cpp,${SOURCE}/src/tracing/vocabulary_json.cpp,../../include/nexigen/tracing/detail/affinity.hpp,../../include/nexigen/tracing/detail/attribute_format.hpp,../../include/nexigen/tracing/detail/location_intern.hpp,../../include/nexigen/tracing/detail/span_ring.hpp,../../include/nexigen/tracing/detail/text_format.hpp,../../include/nexigen/tracing/detail/trace_dump.hpp
 nexigen_tracing	STATIC_LIBRARY	INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/include>,$<INSTALL_INTERFACE:include>,$<BUILD_INTERFACE:${SOURCE}/include>
 nexigen_tracing	STATIC_LIBRARY	COMPILE_DEFINITIONS	$<$<PLATFORM_ID:Linux>:_GNU_SOURCE>
 nexigen_tracing	STATIC_LIBRARY	COMPILE_OPTIONS	
@@ -329,17 +329,17 @@ nexigen_tracing	STATIC_LIBRARY	INTERFACE_COMPILE_DEFINITIONS	$<$<PLATFORM_ID:Lin
 nexigen_tracing	STATIC_LIBRARY	INTERFACE_COMPILE_OPTIONS	
 nexigen_tracing	STATIC_LIBRARY	PRECOMPILE_HEADERS	$<BUILD_INTERFACE:${SOURCE}/include/nexigen/core/pch.hpp>
 nexigen_tracing	STATIC_LIBRARY	INTERFACE_PRECOMPILE_HEADERS	
-nexigen_tracing_com	INTERFACE_LIBRARY	SOURCES	
-nexigen_tracing_com	INTERFACE_LIBRARY	INCLUDE_DIRECTORIES	
-nexigen_tracing_com	INTERFACE_LIBRARY	COMPILE_DEFINITIONS	
-nexigen_tracing_com	INTERFACE_LIBRARY	COMPILE_OPTIONS	
-nexigen_tracing_com	INTERFACE_LIBRARY	LINK_LIBRARIES	
-nexigen_tracing_com	INTERFACE_LIBRARY	INTERFACE_LINK_LIBRARIES	nexigen_tracing,nexigen_com
-nexigen_tracing_com	INTERFACE_LIBRARY	INTERFACE_INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/include>,$<INSTALL_INTERFACE:include>,$<BUILD_INTERFACE:${SOURCE}/include>
-nexigen_tracing_com	INTERFACE_LIBRARY	INTERFACE_COMPILE_DEFINITIONS	
-nexigen_tracing_com	INTERFACE_LIBRARY	INTERFACE_COMPILE_OPTIONS	
-nexigen_tracing_com	INTERFACE_LIBRARY	PRECOMPILE_HEADERS	
-nexigen_tracing_com	INTERFACE_LIBRARY	INTERFACE_PRECOMPILE_HEADERS	
+nexigen_tracing_com	STATIC_LIBRARY	SOURCES	${SOURCE}/src/tracing/com/iceoryx2_trace_sink_json.cpp
+nexigen_tracing_com	STATIC_LIBRARY	INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/include>,$<INSTALL_INTERFACE:include>,$<BUILD_INTERFACE:${SOURCE}/include>
+nexigen_tracing_com	STATIC_LIBRARY	COMPILE_DEFINITIONS	
+nexigen_tracing_com	STATIC_LIBRARY	COMPILE_OPTIONS	
+nexigen_tracing_com	STATIC_LIBRARY	LINK_LIBRARIES	nexigen_tracing,nexigen_com
+nexigen_tracing_com	STATIC_LIBRARY	INTERFACE_LINK_LIBRARIES	nexigen_tracing,nexigen_com
+nexigen_tracing_com	STATIC_LIBRARY	INTERFACE_INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/include>,$<INSTALL_INTERFACE:include>,$<BUILD_INTERFACE:${SOURCE}/include>
+nexigen_tracing_com	STATIC_LIBRARY	INTERFACE_COMPILE_DEFINITIONS	
+nexigen_tracing_com	STATIC_LIBRARY	INTERFACE_COMPILE_OPTIONS	
+nexigen_tracing_com	STATIC_LIBRARY	PRECOMPILE_HEADERS	
+nexigen_tracing_com	STATIC_LIBRARY	INTERFACE_PRECOMPILE_HEADERS	
 nexigen_videoview_com	STATIC_LIBRARY	SOURCES	backend/capture_thread.cpp,backend/live_discovery.cpp,backend/replay_thread.cpp,backend/viewer_controller.cpp
 nexigen_videoview_com	STATIC_LIBRARY	INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/tools/nexigen-videoview>,$<BUILD_INTERFACE:${SOURCE}/tools/nexigen-videoview/backend>
 nexigen_videoview_com	STATIC_LIBRARY	COMPILE_DEFINITIONS	

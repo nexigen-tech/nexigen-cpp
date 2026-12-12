@@ -7,9 +7,9 @@
 #include <cstdint>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
-#include <nexigen/core/enum_traits.hpp>
+#include <nexigen/core/enum_engine.hpp>
 
 namespace nexigen::tracing {
 
@@ -84,9 +84,7 @@ namespace nexigen::tracing {
 /// @param policy Policy to serialize.
 /// @note Spec `tracing/trace-sinks`, requirement "RotationPolicy enum
 ///       contract"; project mandate 10 (JSON).
-inline void to_json(nlohmann::json& j, const RotationPolicy policy) {
-    core::mandate::enum_to_json(j, policy);
-}
+void to_json(nlohmann::json& j, const RotationPolicy policy);
 /// @brief Parse the policy from JSON without throwing.
 ///
 /// A non-string or unrecognized value leaves `out` unchanged; the call never
@@ -96,8 +94,6 @@ inline void to_json(nlohmann::json& j, const RotationPolicy policy) {
 /// @param out Destination, written only on a recognized string.
 /// @note Spec `tracing/trace-sinks`, requirement "RotationPolicy enum
 ///       contract"; project mandate 10 (JSON).
-inline void from_json(const nlohmann::json& j, RotationPolicy& out) noexcept {
-    core::mandate::enum_from_json(j, out);
-}
+void from_json(const nlohmann::json& j, RotationPolicy& out) noexcept;
 
 } // namespace nexigen::tracing

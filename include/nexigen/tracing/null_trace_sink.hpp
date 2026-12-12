@@ -9,7 +9,7 @@
 #include <format>
 #include <string>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 #include <nexigen/core/result.hpp>
 #include <nexigen/tracing/concepts/tracer_concept.hpp>
@@ -84,9 +84,7 @@ public:
 ///        `{"type":"NullTraceSink"}`.
 /// @note Spec `tracing/tracer-concepts`, requirement "Null type serialization
 ///       surfaces"; project mandate 10 (JSON).
-inline void to_json(nlohmann::json& j, const NullTraceSink&) {
-    j = nlohmann::json{{"type", "NullTraceSink"}};
-}
+void to_json(nlohmann::json& j, const NullTraceSink&);
 
 static_assert(concepts::TraceSink<NullTraceSink>, "NullTraceSink must satisfy the sink contract");
 

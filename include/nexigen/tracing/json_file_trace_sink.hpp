@@ -41,7 +41,7 @@
 
 #include <cerrno>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 #include <nexigen/chrono/boot_identity.hpp>
 #include <nexigen/chrono/time_base_clock.hpp>

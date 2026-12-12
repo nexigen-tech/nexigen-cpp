@@ -6,9 +6,9 @@
 #include <string>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
-#include <nexigen/core/enum_traits.hpp>
+#include <nexigen/core/enum_engine.hpp>
 namespace nexigen::tracing {
 
 /// @brief Outcome of a span; `Unset` is the start-time default.
@@ -82,9 +82,7 @@ namespace nexigen::tracing {
 /// @param out Destination left untouched when the value is not a known name.
 /// @note Spec `tracing/span-enums`, requirement "Non-throwing span enum JSON
 ///       serialization".
-inline void from_json(const nlohmann::json& j, SpanStatus& out) noexcept {
-    core::mandate::enum_from_json(j, out);
-}
+void from_json(const nlohmann::json& j, SpanStatus& out) noexcept;
 
 /// @brief JSON writer rendering a span status as its canonical-name string.
 ///
@@ -93,8 +91,6 @@ inline void from_json(const nlohmann::json& j, SpanStatus& out) noexcept {
 /// @note Spec `tracing/span-enums`, requirement "Non-throwing span enum JSON
 ///       serialization".
 /// @note Mandate 10: cold path only; never reached from a span start or end.
-inline void to_json(nlohmann::json& j, const SpanStatus spanStatus) {
-    core::mandate::enum_to_json(j, spanStatus);
-}
+void to_json(nlohmann::json& j, const SpanStatus spanStatus);
 
 } // namespace nexigen::tracing

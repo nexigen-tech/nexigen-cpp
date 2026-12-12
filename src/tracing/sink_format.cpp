@@ -17,6 +17,7 @@
 #include <nexigen/tracing/json_writer.hpp>
 #include <nexigen/tracing/detail/text_format.hpp>
 #include <nexigen/tracing/json_file_trace_sink.hpp>
+#include <nexigen/tracing/null_trace_sink.hpp>
 
 namespace nexigen::tracing {
 namespace {
@@ -120,6 +121,12 @@ void append_attributes(detail::FixedWriter& writer, const SpanRecord& record) no
 
 void to_json(nlohmann::json& j, const ConsoleTraceSink& sink) {
     j = nlohmann::json{{"type", "ConsoleTraceSink"}, {"fd", sink.descriptor()}};
+}
+
+// --- NullTraceSink ----------------------------------------------------------
+
+void to_json(nlohmann::json& j, const NullTraceSink&) {
+    j = nlohmann::json{{"type", "NullTraceSink"}};
 }
 
 // --- JsonFileTraceSinkConfig -----------------------------------------------

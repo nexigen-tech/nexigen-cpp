@@ -6,9 +6,9 @@
 #include <string>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
-#include <nexigen/core/enum_traits.hpp>
+#include <nexigen/core/enum_engine.hpp>
 namespace nexigen::tracing {
 
 /// @brief The complete sampling vocabulary; there are no policy engines.
@@ -80,9 +80,7 @@ namespace nexigen::tracing {
 /// @param out Destination, written only on a recognized string.
 /// @note Spec `tracing/span-enums`, requirement "Non-throwing span enum JSON
 ///       serialization"; project mandate 10 (JSON).
-inline void from_json(const nlohmann::json& j, SamplingDecision& out) noexcept {
-    core::mandate::enum_from_json(j, out);
-}
+void from_json(const nlohmann::json& j, SamplingDecision& out) noexcept;
 
 /// @brief Serialize the decision as its canonical name string.
 ///
@@ -90,8 +88,6 @@ inline void from_json(const nlohmann::json& j, SamplingDecision& out) noexcept {
 /// @param samplingDecision Decision to serialize.
 /// @note Spec `tracing/span-enums`, requirement "Non-throwing span enum JSON
 ///       serialization"; project mandate 10 (JSON).
-inline void to_json(nlohmann::json& j, const SamplingDecision samplingDecision) {
-    core::mandate::enum_to_json(j, samplingDecision);
-}
+void to_json(nlohmann::json& j, const SamplingDecision samplingDecision);
 
 } // namespace nexigen::tracing

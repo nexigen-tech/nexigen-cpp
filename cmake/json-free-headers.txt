@@ -96,3 +96,14 @@ canopen/pdo_decode_result.hpp
 canopen/pdo_signal.hpp
 canopen/sdo_completed_write.hpp
 canopen/sdo_event_kind.hpp
+# tracing — wave 2 out-of-line JSON (ADR 0033)
+tracing/chrome_trace_sink_config.hpp
+tracing/dropped_stats.hpp
+tracing/json_file_trace_sink_config.hpp
+tracing/rotation_policy.hpp
+tracing/sampling_decision.hpp
+tracing/span_context.hpp
+tracing/span_kind.hpp
+tracing/span_status.hpp
+tracing/trace_daemon_config.hpp
+tracing/tracer_provider_config.hpp

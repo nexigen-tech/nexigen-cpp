@@ -24,7 +24,7 @@
 
 #include <unistd.h>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 #include <nexigen/chrono/timestamp.hpp>
 #include <nexigen/com/concepts/message_concept.hpp>
@@ -358,19 +358,7 @@ static_assert(com::concepts::Message<SpanFrame>, "SpanFrame must satisfy the Mes
 /// @param sink Sink to describe.
 /// @note Spec `tracing/iceoryx2-trace-sink`, requirement "Sink configuration
 ///       and diagnostics"; project mandate 10 (JSON).
-inline void to_json(nlohmann::json& j, const Iceoryx2TraceSink& sink) {
-    j = nlohmann::json{
-        {"service_name", sink.config().service_name},
-        {"app_id", sink.config().app_id},
-        {"subscriber_max_buffer_depth", sink.config().subscriber_max_buffer_depth},
-        {"pid", sink.pid()},
-        {"published", sink.published()},
-        {"dropped", sink.dropped()},
-        {"hash_hits", sink.hash_hits()},
-        {"hash_misses", sink.hash_misses()},
-        {"started", sink.started()},
-    };
-}
+void to_json(nlohmann::json& j, const Iceoryx2TraceSink& sink);
 
 } // namespace nexigen::tracing
 
