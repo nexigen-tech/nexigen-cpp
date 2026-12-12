@@ -5,7 +5,7 @@
 #include <string>
 #include <utility>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 #include <nexigen/app/app_settings_paths.hpp>
 #include <nexigen/app/supervision_settings.hpp>

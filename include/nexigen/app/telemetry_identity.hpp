@@ -5,7 +5,7 @@
 #include <string>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 #include <nexigen/core/app_id.hpp>
 
@@ -54,8 +54,6 @@ struct TelemetryIdentity {
 /// @param j Destination value.
 /// @param identity Identity to serialize.
 /// @note Project mandate 10.
-inline void to_json(nlohmann::json& j, const TelemetryIdentity& identity) {
-    j = nlohmann::json{{"app_name", std::string(identity.app_name)}, {"app_id", identity.app_id}};
-}
+void to_json(nlohmann::json& j, const TelemetryIdentity& identity);
 
 } // namespace nexigen::app

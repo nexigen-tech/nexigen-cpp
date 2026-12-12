@@ -12,9 +12,9 @@
 #include <string>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
-#include <nexigen/core/enum_traits.hpp>
+#include <nexigen/core/enum_engine.hpp>
 namespace nexigen::app {
 
 /// @brief Why the infrastructure run loop stopped.
@@ -129,9 +129,7 @@ namespace nexigen::app {
 /// @note Spec `app/application`, requirement "TelemetryCore stop reason is
 ///       serializable"; project mandate 10. Non-throwing under
 ///       `JSON_NOEXCEPTION=1`.
-inline void to_json(nlohmann::json& j, const StopReason reason) {
-    core::mandate::enum_to_json(j, reason);
-}
+void to_json(nlohmann::json& j, const StopReason reason);
 
 /// @brief Read a stop reason from its canonical lowercase name (cold path).
 ///
@@ -141,8 +139,6 @@ inline void to_json(nlohmann::json& j, const StopReason reason) {
 /// @note Spec `app/application`, requirement "TelemetryCore stop reason is
 ///       serializable"; project mandate 10. Never throws or aborts under
 ///       `JSON_NOEXCEPTION=1`.
-inline void from_json(const nlohmann::json& j, StopReason& out) noexcept {
-    core::mandate::enum_from_json(j, out);
-}
+void from_json(const nlohmann::json& j, StopReason& out) noexcept;
 
 } // namespace nexigen::app

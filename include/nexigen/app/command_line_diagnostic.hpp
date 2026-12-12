@@ -1,7 +1,7 @@
 // nexigen::app — one command-line finding (spec app/command-line).
 #pragma once
 #include <string>
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 namespace nexigen::app {
 
 /// @brief One diagnostic produced while parsing the command line.

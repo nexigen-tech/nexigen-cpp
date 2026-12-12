@@ -2,7 +2,7 @@
 #pragma once
 #include <string>
 #include <vector>
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 #include <nexigen/app/command_line_diagnostic.hpp>
 #include <nexigen/core/result.hpp>
 namespace nexigen::app {

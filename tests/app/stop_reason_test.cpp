@@ -2,6 +2,8 @@
 
 #include "app_test_support.hpp"
 
+#include <nexigen/app/time_base_mode.hpp>
+
 void test_stop_reason() {
     NX_CHECK(app::to_string(app::StopReason::None) == "none");
     NX_CHECK(app::to_string(app::StopReason::Requested) == "requested");
@@ -34,6 +36,17 @@ void test_stop_reason() {
     NX_CHECK(std::format("{}", app::StopReason::Sighup) == "sighup");
     app::from_json(nlohmann::json("sighup"), reason);
     NX_CHECK(reason == app::StopReason::Sighup);
+
+    // TimeBaseMode pair (ADR 0033): round trip through the compiled unit so
+    // the COM-free build scores the definition too.
+    app::TimeBaseMode mode = app::TimeBaseMode::External;
+    nlohmann::json mode_json;
+    app::to_json(mode_json, mode);
+    NX_CHECK(mode_json == "external");
+    app::from_json(nlohmann::json("embedded"), mode);
+    NX_CHECK(mode == app::TimeBaseMode::Embedded);
+    app::from_json(nlohmann::json(7), mode);
+    NX_CHECK(mode == app::TimeBaseMode::Embedded);
 }
 
 void run_app_stop_reason_suites() {

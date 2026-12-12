@@ -10,6 +10,7 @@
 #pragma GCC diagnostic pop
 
 #include <nexigen/app/telemetry_layout.hpp>
+#include <nexigen/app/telemetry_identity.hpp>
 
 #include <cstdlib>
 #include <string>
@@ -144,6 +145,10 @@ void from_json(const nlohmann::json& j, RunIdentity& identity) noexcept {
 
 void to_json(nlohmann::json& j, const TelemetryPaths& paths) {
     j = nlohmann::json{{"metrics", paths.metrics}, {"traces", paths.traces}};
+}
+
+void to_json(nlohmann::json& j, const TelemetryIdentity& identity) {
+    j = nlohmann::json{{"app_name", std::string(identity.app_name)}, {"app_id", identity.app_id}};
 }
 
 void from_json(const nlohmann::json& j, TelemetryPaths& paths) noexcept {

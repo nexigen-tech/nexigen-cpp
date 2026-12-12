@@ -38,6 +38,9 @@ target_link_libraries(nexigen_tracing_json_consumer PRIVATE nexigen::tracing)
 add_executable(nexigen_metrics_json_consumer metrics_json.cpp)
 target_link_libraries(nexigen_metrics_json_consumer PRIVATE nexigen::metrics)
 
+add_executable(nexigen_app_json_consumer app_json.cpp)
+target_link_libraries(nexigen_app_json_consumer PRIVATE nexigen::app)
+
 if(TARGET nexigen::synchro)
     add_executable(nexigen_synchro_json_consumer synchro_json.cpp)
     target_link_libraries(nexigen_synchro_json_consumer PRIVATE nexigen::synchro)

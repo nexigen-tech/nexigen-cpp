@@ -22,6 +22,20 @@ void test_telemetry_layout() {
         NX_CHECK(app::validate_run_identity(empty).has_value());
     }
 
+    // The identity serializes its app name and app id for cold diagnostics
+    // (ADR 0033 moved the definition into the compiled unit).
+    {
+        app::TelemetryIdentity identity{};
+        identity.app_name = "controller";
+        const auto id = core::AppId::create("controller");
+        NX_CHECK(id.has_value());
+        identity.app_id = *id;
+        nlohmann::json identity_json;
+        app::to_json(identity_json, identity);
+        NX_CHECK(identity_json["app_name"] == "controller");
+        NX_CHECK(identity_json["app_id"].is_string());
+    }
+
     // Partial environment preserves only the supplied fields.
     instance_id_env.set("i42");
     {

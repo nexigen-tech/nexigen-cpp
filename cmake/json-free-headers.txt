@@ -135,3 +135,11 @@ synchro/sync_error_kind.hpp
 synchro/sync_generator_stats.hpp
 synchro/sync_payload.hpp
 synchro/sync_state.hpp
+# app — wave 2 out-of-line JSON (ADR 0033)
+app/command_line_diagnostic.hpp
+app/command_line_error.hpp
+app/command_line_options.hpp
+app/run_identity.hpp
+app/stop_reason.hpp
+app/telemetry_paths.hpp
+app/time_base_mode.hpp

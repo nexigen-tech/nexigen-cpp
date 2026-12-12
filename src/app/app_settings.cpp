@@ -40,6 +40,24 @@ void to_json(nlohmann::json& j, const AppSettingsPaths& paths) {
                        {"supervision", paths.supervision}, {"application", paths.application}};
 }
 
+void from_json(const nlohmann::json& j, AppSettingsPaths& paths) noexcept {
+    if (!j.is_object()) {
+        return;
+    }
+    const auto read = [&j](const char* key, core::SettingsPath& target) noexcept {
+        const auto it = j.find(key);
+        if (it != j.end()) {
+            core::from_json(*it, target);
+        }
+    };
+    read("logging", paths.logging);
+    read("metrics", paths.metrics);
+    read("tracing", paths.tracing);
+    read("chrono", paths.chrono);
+    read("supervision", paths.supervision);
+    read("application", paths.application);
+}
+
 void to_json(nlohmann::json& j, const Settings& settings) {
     nlohmann::json logging_json;
     to_json(logging_json, settings.logging);

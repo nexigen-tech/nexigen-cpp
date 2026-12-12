@@ -195,6 +195,7 @@ cmake --build "$PREFIX/consumer-build" --target \
 "$PREFIX/consumer-build/nexigen_canopen_json_consumer"
 "$PREFIX/consumer-build/nexigen_tracing_json_consumer"
 "$PREFIX/consumer-build/nexigen_metrics_json_consumer"
+"$PREFIX/consumer-build/nexigen_app_json_consumer"
 
 if [[ "$COM_BUILD" == "ON" ]]; then
     cmake --build "$PREFIX/consumer-build"

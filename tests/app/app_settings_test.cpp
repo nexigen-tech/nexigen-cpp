@@ -508,6 +508,14 @@ void test_app_settings_full_coverage() {
         NX_CHECK(round_trip.chrono.file == "g-chr");
         NX_CHECK(round_trip.supervision.file == "g-sup");
     }
+    {
+        // A non-object document is ignored: the reader leaves the destination
+        // unchanged (ADR 0033 moved the body out of the header).
+        app::AppSettingsPaths untouched{};
+        untouched.metrics.file = "keep-me";
+        app::from_json(nlohmann::json{nullptr}, untouched);
+        NX_CHECK(untouched.metrics.file == "keep-me");
+    }
 
     // Aggregate worst status: clean logging + unreadable metrics.
     app::AppSettingsPaths worst{};

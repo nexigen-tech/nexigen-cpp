@@ -8,9 +8,9 @@
 #include <format>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
-#include <nexigen/core/enum_traits.hpp>
+#include <nexigen/core/enum_engine.hpp>
 
 namespace nexigen::app {
 
@@ -67,17 +67,13 @@ namespace nexigen::app {
 ///
 /// @param j Destination JSON value.
 /// @param mode Mode to serialize.
-inline void to_json(nlohmann::json& j, const TimeBaseMode mode) {
-    core::mandate::enum_to_json(j, mode);
-}
+void to_json(nlohmann::json& j, const TimeBaseMode mode);
 
 /// @brief Read a time-base mode from JSON without throwing.
 ///
 /// @param j Source value; a non-string or unknown name leaves `out` unchanged.
 /// @param out Destination.
-inline void from_json(const nlohmann::json& j, TimeBaseMode& out) noexcept {
-    core::mandate::enum_from_json(j, out);
-}
+void from_json(const nlohmann::json& j, TimeBaseMode& out) noexcept;
 
 } // namespace nexigen::app
 

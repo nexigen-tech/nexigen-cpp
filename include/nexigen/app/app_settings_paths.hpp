@@ -1,7 +1,7 @@
 // nexigen::app — the six explicit settings locations (spec app/settings).
 #pragma once
 #include <string>
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 #include <nexigen/core/settings_paths.hpp>
 namespace nexigen::app {
 
@@ -56,21 +56,5 @@ void to_json(nlohmann::json& j, const AppSettingsPaths& paths);
 /// @param paths Destination updated per present, valid member.
 /// @note Spec `app/settings`, requirement "App settings are serializable";
 ///       JSON only (project mandate 10).
-inline void from_json(const nlohmann::json& j, AppSettingsPaths& paths) noexcept {
-    if (!j.is_object()) {
-        return;
-    }
-    const auto read = [&j](const char* key, core::SettingsPath& target) noexcept {
-        const auto it = j.find(key);
-        if (it != j.end()) {
-            core::from_json(*it, target);
-        }
-    };
-    read("logging", paths.logging);
-    read("metrics", paths.metrics);
-    read("tracing", paths.tracing);
-    read("chrono", paths.chrono);
-    read("supervision", paths.supervision);
-    read("application", paths.application);
-}
+void from_json(const nlohmann::json& j, AppSettingsPaths& paths) noexcept;
 } // namespace nexigen::app

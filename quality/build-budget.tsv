@@ -1,7 +1,7 @@
 # metric	value	target	target_date
 public_headers	570	-	-
-header_ratio	1.5536	-	-
-json_reach_share	43.2	12.6	2028-06-30
-json_direct_carriers	104	18	2028-06-30
+header_ratio	1.545	-	-
+json_reach_share	41.8	12.6	2028-06-30
+json_direct_carriers	90	18	2028-06-30
 header_closure_over_50	23	12	2027-06-30
 incremental_p95_ms	1523.9	-	-

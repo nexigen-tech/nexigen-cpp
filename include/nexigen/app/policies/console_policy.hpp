@@ -5,7 +5,7 @@
 #include <string>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 #include <nexigen/app/telemetry_identity.hpp>
 #include <nexigen/core/result.hpp>
@@ -96,15 +96,13 @@ struct ConsolePolicy {
 ///
 /// @param j Output JSON object receiving `{"type":"ConsolePolicy"}`.
 /// @param policy Stateless policy; carries no fields.
-inline void to_json(nlohmann::json& j, const ConsolePolicy&) {
-    j = nlohmann::json{{"type", "ConsolePolicy"}};
-}
+void to_json(nlohmann::json& j, const ConsolePolicy&);
 
 /// @brief Stateless policy: JSON input carries no state to restore.
 ///
 /// @param j Input JSON; ignored.
 /// @param policy Policy left unchanged.
-inline void from_json(const nlohmann::json&, ConsolePolicy&) noexcept {}
+void from_json(const nlohmann::json&, ConsolePolicy&) noexcept;
 
 } // namespace nexigen::app::policies
 

@@ -1,7 +1,7 @@
 // nexigen::app — identity of one application instance inside one run (spec app/telemetry-layout).
 #pragma once
 #include <string>
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 namespace nexigen::app {
 
 /// @brief Identity of one application instance inside one run.

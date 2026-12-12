@@ -1,7 +1,7 @@
 // nexigen::app — resolved output locations (spec app/telemetry-layout).
 #pragma once
 #include <string>
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 namespace nexigen::app {
 
 /// @brief Resolved output locations of the telemetry streams.
