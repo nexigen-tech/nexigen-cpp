@@ -9,7 +9,7 @@
 #include "can_record_ring.hpp"
 #include "canview_config.hpp"
 #include "cli.hpp"
-#include "eds_library.hpp"
+#include <nexigen/canopen/decode/eds_library.hpp>
 #include "overwrite_table.hpp"
 #include "session_import.hpp"
 #include "status_snapshot.hpp"
@@ -19,6 +19,7 @@
 namespace {
 
 namespace canview = nexigen::canview;
+namespace cod = nexigen::canopen::decode;
 
 canview::CanViewChannel make_channel(std::string name, std::uint16_t id, bool enabled = true) {
     canview::CanViewChannel channel{};
@@ -219,9 +220,9 @@ void test_status_snapshot() {
     }
     canview::OverwriteTable overwrite;
     overwrite.init(16U);
-    canview::EdsLibrary eds;
+    cod::EdsLibrary eds;
     canview::CanOpenReindexer reindex;
-    canview::CobIdRouter router;
+    cod::CobIdRouter router;
     reindex.begin(*ring, router);
     canview::ImportResult imported{};
     imported.records.resize(3U);

@@ -8,13 +8,21 @@
 #include <vector>
 
 #include "can_record_ring.hpp"
-#include "canopen_decoder.hpp"
-#include "canopen_registry.hpp"
-#include "router_bindings.hpp"
-#include "eds_library.hpp"
+#include <nexigen/canopen/decode/canopen_decoder.hpp>
+#include <nexigen/canopen/decode/canopen_registry.hpp>
+#include <nexigen/canopen/decode/router_bindings.hpp>
+#include <nexigen/canopen/decode/eds_library.hpp>
 #include "session_import.hpp"
 
 namespace nexigen::canview {
+
+using canopen::decode::CanOpenDecoder;
+using canopen::decode::CanOpenRegistry;
+using canopen::decode::CoDecoded;
+using canopen::decode::CoDecodeStatus;
+using canopen::decode::EdsDictionary;
+using canopen::decode::EdsLibrary;
+using canopen::decode::EdsLoadResult;
 
 /// @brief Replay counters.
 struct ReplayReport {

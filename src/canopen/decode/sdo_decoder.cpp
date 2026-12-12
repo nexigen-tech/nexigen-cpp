@@ -1,11 +1,11 @@
-#include "sdo_decoder.hpp"
+#include <nexigen/canopen/decode/sdo_decoder.hpp>
 
 #include <cstdio>
 
 #include <nexigen/canopen/eds_object.hpp>
 #include <nexigen/canopen/sdo_abort_code.hpp>
 
-namespace nexigen::canview {
+namespace nexigen::canopen::decode {
 
 using canopen::EdsObject;
 
@@ -154,4 +154,4 @@ std::size_t SdoDecoder::active_assemblies() const noexcept {
     return assembler_.active_assemblies();
 }
 
-} // namespace nexigen::canview
+} // namespace nexigen::canopen::decode

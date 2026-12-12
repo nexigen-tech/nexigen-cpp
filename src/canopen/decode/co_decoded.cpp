@@ -1,4 +1,4 @@
-#include "co_decoded.hpp"
+#include <nexigen/canopen/decode/co_decoded.hpp>
 
 #include <cstdio>
 #include <cstring>
@@ -7,9 +7,9 @@
 #include <nexigen/core/json_field.hpp>
 #include <nexigen/core/enum_traits.hpp>
 
-#include "canopen_registry.hpp"
+#include <nexigen/canopen/decode/canopen_registry.hpp>
 
-namespace nexigen::canview {
+namespace nexigen::canopen::decode {
 
 bool CoDecoded::add_signal(const CoSignal& signal) noexcept {
     if (signal_count >= signals.size()) {
@@ -156,4 +156,4 @@ std::string co_inspector_text(const CoDecoded& decoded) {
     return out;
 }
 
-} // namespace nexigen::canview
+} // namespace nexigen::canopen::decode

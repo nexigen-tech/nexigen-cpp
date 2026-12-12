@@ -6,9 +6,11 @@
 #include <string>
 
 #include "can_record_ring.hpp"
-#include "router_bindings.hpp"
+#include <nexigen/canopen/decode/router_bindings.hpp>
 
 namespace nexigen::canview {
+
+using CobIdRouter = canopen::CobIdRouter;
 
 /// @brief Progress of one CANopen reindex pass.
 struct ReindexProgress {

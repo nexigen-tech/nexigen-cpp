@@ -37,11 +37,7 @@ OfflineDecoded OfflineCanopen::decode(const SessionRecord& record) const {
         return out;
     }
     if (decoder_ != nullptr) {
-        CanRecordView view{};
-        view.seq = record.frame.seq;
-        view.message = &record.frame.message;
-        view.meta = pack_frame_meta(CanRecordKind::Frame);
-        out.decoded = decoder_->decode(view, 0U);
+        out.decoded = decoder_->decode(record.frame.message, 0U, 0U);
         if (out.decoded.status != CoDecodeStatus::Unavailable &&
             out.decoded.status != CoDecodeStatus::Invalid) {
             out.source = OfflineDecodeSource::Rebuilt;

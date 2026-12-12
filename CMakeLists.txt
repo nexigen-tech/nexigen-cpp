@@ -297,8 +297,7 @@ set(NEXIGEN_EXPORT_TARGETS
     nexigen_hub
     nexigen_recorder
     nexigen_hw_can
-    nexigen_canopen
-    nexigen_canopen_observability)
+    nexigen_canopen nexigen_canopen_decode nexigen_canopen_observability)
 if(NEXIGEN_ENABLE_COM)
     list(APPEND NEXIGEN_EXPORT_TARGETS nexigen_com nexigen_phm nexigen_sm nexigen_synchro
          nexigen_hw_can_com nexigen_recorder_com nexigen_logging_com
@@ -320,8 +319,8 @@ set_target_properties(nexigen_hub         PROPERTIES EXPORT_NAME hub)
 set_target_properties(nexigen_recorder    PROPERTIES EXPORT_NAME recorder)
 set_target_properties(nexigen_hw_can      PROPERTIES EXPORT_NAME hw_can)
 set_target_properties(nexigen_canopen     PROPERTIES EXPORT_NAME canopen)
-set_target_properties(nexigen_canopen_observability
-    PROPERTIES EXPORT_NAME canopen_observability)
+set_target_properties(nexigen_canopen_decode PROPERTIES EXPORT_NAME canopen::decode)
+set_target_properties(nexigen_canopen_observability PROPERTIES EXPORT_NAME canopen_observability)
 if(NEXIGEN_ENABLE_COM)
     set_target_properties(nexigen_com     PROPERTIES EXPORT_NAME com)
     set_target_properties(nexigen_phm     PROPERTIES EXPORT_NAME phm)

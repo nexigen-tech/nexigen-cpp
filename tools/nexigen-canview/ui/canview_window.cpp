@@ -38,12 +38,13 @@
 #include "bit_activity.hpp"
 #include <nexigen/chrono/time_base_clock.hpp>
 
-#include "canopen_decoder.hpp"
+#include <nexigen/canopen/decode/canopen_decoder.hpp>
 #include "can_open_stats.hpp"
-#include "canopen_reindex.hpp"
-#include "canopen_registry.hpp"
-#include "router_bindings.hpp"
-#include "eds_library.hpp"
+#include "co_summary_ring.hpp"
+#include "canopen/canopen_reindex.hpp"
+#include <nexigen/canopen/decode/canopen_registry.hpp>
+#include <nexigen/canopen/decode/router_bindings.hpp>
+#include <nexigen/canopen/decode/eds_library.hpp>
 #include "validate_for_view.hpp"
 #include "canview_config.hpp"
 #include "heatmap.hpp"
@@ -59,6 +60,21 @@
 #include <nexigen/viewer/theme.hpp>
 
 namespace nexigen::canview {
+
+using canopen::decode::CanOpenDecoder;
+using canopen::decode::CanOpenRegistry;
+using canopen::decode::CoDecoded;
+using canopen::decode::CoDecodeStatus;
+using canopen::decode::CoService;
+using canopen::decode::CobIdRouter;
+using canopen::decode::collect_bindings;
+using canopen::decode::EdsDictionary;
+using canopen::decode::EdsLibrary;
+using canopen::decode::EdsLoadResult;
+using canopen::decode::NmtState;
+using canopen::decode::NodeColourMode;
+using canopen::decode::NodeBinding;
+using canopen::decode::rebuild_router;
 
 namespace {
 
@@ -1961,8 +1977,8 @@ std::optional<CoDecoded> export_decoded(UiState& state, const CanRecordView& rec
             }
         }
     }
-    if (state.export_decoder != nullptr) {
-        return state.export_decoder->decode(record, monotonic_ns());
+    if (state.export_decoder != nullptr && record.message != nullptr) {
+        return state.export_decoder->decode(*record.message, record.co_map_epoch, monotonic_ns());
     }
     return std::nullopt;
 }
@@ -2408,8 +2424,20 @@ DecodedSelection load_decoded(UiState& state, const std::optional<std::uint64_t>
             }
         }
     }
-    if (!out.decoded.has_value() && state.decoder != nullptr && record.has_value()) {
-        out.decoded = state.decoder->present(*record, state.summary.get());
+    if (!out.decoded.has_value() && state.decoder != nullptr && record.has_value() &&
+        record->message != nullptr && record->is_frame()) {
+        CanOpenDecoder::CompletedWrite write{};
+        const CanOpenDecoder::CompletedWrite* write_ptr = nullptr;
+        if (state.summary != nullptr) {
+            if (const CoSummaryEntry* entry = state.summary->find(record->seq);
+                entry != nullptr && entry->kind == CoSummaryEntry::completed_write) {
+                write.index = entry->index;
+                write.subindex = entry->subindex;
+                write.size = entry->size;
+                write_ptr = &write;
+            }
+        }
+        out.decoded = state.decoder->present(*record->message, record->co_map_epoch, write_ptr);
     }
     return out;
 }

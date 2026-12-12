@@ -8,17 +8,7 @@ set(NEXIGEN_CANVIEW_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
 
 # --- model: bounded history, views, filters, time, session -----------------
 set(NEXIGEN_CANVIEW_MODEL_SOURCES
-    canopen/canopen_decoder.cpp
     canopen/canopen_reindex.cpp
-    canopen/canopen_registry.cpp
-    canopen/co_decoded.cpp
-    canopen/co_runtime.cpp
-    canopen/router_bindings.cpp
-    canopen/eds_library.cpp
-    canopen/emcy_decoder.cpp
-    canopen/nmt_decoder.cpp
-    canopen/pdo_decoder.cpp
-    canopen/sdo_decoder.cpp
     model/anchor_table.cpp
     model/co_summary_ring.cpp
     model/can_open_stats.cpp
@@ -56,8 +46,7 @@ add_library(nexigen_canview_model STATIC ${NEXIGEN_CANVIEW_MODEL_SOURCES})
 add_library(nexigen::canview::model ALIAS nexigen_canview_model)
 target_include_directories(nexigen_canview_model PUBLIC
     $<BUILD_INTERFACE:${NEXIGEN_CANVIEW_DIR}>
-    $<BUILD_INTERFACE:${NEXIGEN_CANVIEW_DIR}/model>
-    $<BUILD_INTERFACE:${NEXIGEN_CANVIEW_DIR}/canopen>)
+    $<BUILD_INTERFACE:${NEXIGEN_CANVIEW_DIR}/model>)
 target_compile_definitions(nexigen_canview_model PUBLIC
     $<$<PLATFORM_ID:Linux>:_GNU_SOURCE>)
 # The test target links nexigen::com, whose iceoryx2 dependency enables RTTI;
@@ -65,7 +54,8 @@ target_compile_definitions(nexigen_canview_model PUBLIC
 target_compile_options(nexigen_canview_model PRIVATE -frtti)
 set_source_files_properties(model/rtti_anchor.cpp model/snapshot_source.cpp PROPERTIES COMPILE_OPTIONS "-frtti")
 target_link_libraries(nexigen_canview_model PUBLIC
-    nexigen_core nexigen_chrono nexigen_hw_can nexigen_canopen nexigen_viewer_common
+    nexigen_core nexigen_chrono nexigen_hw_can nexigen_canopen nexigen_canopen_decode
+    nexigen_viewer_common
     PRIVATE Threads::Threads)
 
 # --- com: capture thread and bounded queues --------------------------------
@@ -85,7 +75,7 @@ target_link_libraries(nexigen_canview_com PUBLIC
 # --- headless model + transport tests (no OpenGL, no window) ---------------
 add_executable(nexigen_canview_tests
     tests/main.cpp
-    tests/canopen_decode_test.cpp
+    tests/canopen_presentation_test.cpp
     tests/heatmap_test.cpp
     tests/canopen_test.cpp
     tests/capture_test.cpp

@@ -1,4 +1,4 @@
-// nexigen-canview — CANopen node bindings keyed by channel and node.
+// nexigen::canopen::decode — CANopen node bindings keyed by channel and node.
 #pragma once
 
 #include <array>
@@ -16,7 +16,7 @@
 #include <nexigen/canopen/eds_dictionary.hpp>
 #include <nexigen/canopen/nmt_state.hpp>
 
-namespace nexigen::canview {
+namespace nexigen::canopen::decode {
 
 using canopen::EdsDictionary;
 using canopen::NmtState;
@@ -142,4 +142,4 @@ private:
     std::uint64_t revision_{0};                                ///< Change counter.
 };
 
-} // namespace nexigen::canview
+} // namespace nexigen::canopen::decode

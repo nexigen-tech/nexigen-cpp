@@ -5,7 +5,7 @@
 
 int main() {
     canview_test::run_canopen_tests();
-    canview_test::run_canopen_decode_tests();
+    canview_test::run_canopen_presentation_tests();
     canview_test::run_capture_tests();
     canview_test::run_cli_tests();
     canview_test::run_config_tests();

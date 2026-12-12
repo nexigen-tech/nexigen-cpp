@@ -1,9 +1,9 @@
-#include "nmt_decoder.hpp"
+#include <nexigen/canopen/decode/nmt_decoder.hpp>
 
 #include <cstdio>
 #include <string>
 
-namespace nexigen::canview {
+namespace nexigen::canopen::decode {
 
 namespace {
 
@@ -82,4 +82,4 @@ bool decode_heartbeat(const nexigen::hw::can::CanMessage& message, CanOpenRegist
     return true;
 }
 
-} // namespace nexigen::canview
+} // namespace nexigen::canopen::decode

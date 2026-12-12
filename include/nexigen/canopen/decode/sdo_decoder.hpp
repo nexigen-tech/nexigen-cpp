@@ -1,4 +1,4 @@
-// nexigen-canview — SDO presentation adapter over the shared core.
+// nexigen::canopen::decode — SDO presentation adapter over the shared core.
 #pragma once
 
 #include <cstddef>
@@ -8,11 +8,11 @@
 #include <nexigen/canopen/sdo_assembler.hpp>
 #include <nexigen/canopen/sdo_completed_write.hpp>
 
-#include "co_decoded.hpp"
+#include <nexigen/canopen/decode/co_decoded.hpp>
 
 #include <nexigen/canopen/eds_dictionary.hpp>
 
-namespace nexigen::canview {
+namespace nexigen::canopen::decode {
 
 using canopen::EdsDictionary;
 
@@ -62,4 +62,4 @@ private:
     canopen::SdoAssembler assembler_{}; ///< Shared protocol assembler.
 };
 
-} // namespace nexigen::canview
+} // namespace nexigen::canopen::decode

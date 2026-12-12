@@ -55,3 +55,5 @@ target_sources(nexigen_canopen
         "../../include/nexigen/canopen/sdo_event.hpp"
         "../../include/nexigen/canopen/sdo_event_kind.hpp"
 )
+
+add_subdirectory(decode)

@@ -328,6 +328,22 @@ target_link_libraries(nexigen_canopen_tests PRIVATE nexigen_canopen)
 add_test(NAME nexigen_canopen_tests COMMAND nexigen_canopen_tests)
 set_tests_properties(nexigen_canopen_tests PROPERTIES TIMEOUT 120 LABELS "canopen")
 
+# CANopen composition layer (change canopen-decoders): frame decoders, the node
+# registry, the router rebuild and the EDS cache, built without any viewer.
+# The golden file pins the decoded text/JSON forms produced before the move.
+add_executable(nexigen_canopen_decode_tests
+    canopen/decode_main.cpp
+    canopen/decode_test.cpp
+    canopen/decode_edges_test.cpp
+    canopen/decode_golden_test.cpp)
+target_link_libraries(nexigen_canopen_decode_tests PRIVATE nexigen_canopen_decode)
+target_compile_definitions(nexigen_canopen_decode_tests PRIVATE
+    NEXIGEN_DECODE_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/canopen/fixtures"
+    NEXIGEN_DECODE_GOLDEN_FILE="${CMAKE_CURRENT_SOURCE_DIR}/canopen/fixtures/decode_golden.txt")
+
+add_test(NAME nexigen_canopen_decode_tests COMMAND nexigen_canopen_decode_tests)
+set_tests_properties(nexigen_canopen_decode_tests PROPERTIES TIMEOUT 120 LABELS "canopen")
+
 # Runtime-owned CANopen observability (change add-canopen-observability):
 # vocabulary, Tier 1 registration, error gate, cold-path helpers, and the
 # hot-path benchmark. The source root is passed in for the core-purity scan.
@@ -937,7 +953,8 @@ foreach(_nexigen_test
         nexigen_logging_com_daemon_tests
         nexigen_synchro_tests
         nexigen_hub_tests
-        nexigen_canopen_observability_tests)
+        nexigen_canopen_observability_tests
+        nexigen_canopen_decode_tests)
     if(TARGET ${_nexigen_test})
         nexigen_precompile(${_nexigen_test})
     endif()

@@ -32,6 +32,17 @@ nexigen_canopen	STATIC_LIBRARY	INTERFACE_COMPILE_DEFINITIONS
 nexigen_canopen	STATIC_LIBRARY	INTERFACE_COMPILE_OPTIONS	
 nexigen_canopen	STATIC_LIBRARY	PRECOMPILE_HEADERS	
 nexigen_canopen	STATIC_LIBRARY	INTERFACE_PRECOMPILE_HEADERS	
+nexigen_canopen_decode	STATIC_LIBRARY	SOURCES	${SOURCE}/src/canopen/decode/canopen_decoder.cpp,${SOURCE}/src/canopen/decode/canopen_registry.cpp,${SOURCE}/src/canopen/decode/co_decoded.cpp,${SOURCE}/src/canopen/decode/co_runtime.cpp,${SOURCE}/src/canopen/decode/eds_library.cpp,${SOURCE}/src/canopen/decode/emcy_decoder.cpp,${SOURCE}/src/canopen/decode/nmt_decoder.cpp,${SOURCE}/src/canopen/decode/pdo_decoder.cpp,${SOURCE}/src/canopen/decode/router_bindings.cpp,${SOURCE}/src/canopen/decode/sdo_decoder.cpp
+nexigen_canopen_decode	STATIC_LIBRARY	INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/include>,$<INSTALL_INTERFACE:include>,$<BUILD_INTERFACE:${SOURCE}/include>
+nexigen_canopen_decode	STATIC_LIBRARY	COMPILE_DEFINITIONS	
+nexigen_canopen_decode	STATIC_LIBRARY	COMPILE_OPTIONS	
+nexigen_canopen_decode	STATIC_LIBRARY	LINK_LIBRARIES	nexigen_canopen,nexigen_core
+nexigen_canopen_decode	STATIC_LIBRARY	INTERFACE_LINK_LIBRARIES	nexigen_canopen,nexigen_core
+nexigen_canopen_decode	STATIC_LIBRARY	INTERFACE_INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/include>,$<INSTALL_INTERFACE:include>,$<BUILD_INTERFACE:${SOURCE}/include>
+nexigen_canopen_decode	STATIC_LIBRARY	INTERFACE_COMPILE_DEFINITIONS	
+nexigen_canopen_decode	STATIC_LIBRARY	INTERFACE_COMPILE_OPTIONS	
+nexigen_canopen_decode	STATIC_LIBRARY	PRECOMPILE_HEADERS	$<BUILD_INTERFACE:${SOURCE}/include/nexigen/core/pch.hpp>
+nexigen_canopen_decode	STATIC_LIBRARY	INTERFACE_PRECOMPILE_HEADERS	
 nexigen_canopen_observability	STATIC_LIBRARY	SOURCES	${SOURCE}/src/canopen/observability/can_open_log_policy.cpp,${SOURCE}/src/canopen/observability/detail/bus_meter_identity.cpp,${SOURCE}/src/canopen/observability/detail/bus_meter_registry.cpp,${SOURCE}/src/canopen/observability/detail/runtime_metrics.cpp,../../../include/nexigen/canopen/observability/detail/bus_meter_identity.hpp,../../../include/nexigen/canopen/observability/detail/bus_meter_registry.hpp,../../../include/nexigen/canopen/observability/detail/episode_gate.hpp,../../../include/nexigen/canopen/observability/detail/error_gate.hpp,../../../include/nexigen/canopen/observability/detail/metric_mapping.hpp,../../../include/nexigen/canopen/observability/detail/runtime_metrics.hpp
 nexigen_canopen_observability	STATIC_LIBRARY	INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/include>,$<INSTALL_INTERFACE:include>,$<BUILD_INTERFACE:${SOURCE}/include>
 nexigen_canopen_observability	STATIC_LIBRARY	COMPILE_DEFINITIONS	
@@ -340,14 +351,25 @@ nexigen_videoview_com	STATIC_LIBRARY	INTERFACE_COMPILE_DEFINITIONS
 nexigen_videoview_com	STATIC_LIBRARY	INTERFACE_COMPILE_OPTIONS	
 nexigen_videoview_com	STATIC_LIBRARY	PRECOMPILE_HEADERS	
 nexigen_videoview_com	STATIC_LIBRARY	INTERFACE_PRECOMPILE_HEADERS	
-nexigen_videoview_model	STATIC_LIBRARY	SOURCES	model/decode.cpp,model/frame_handoff.cpp,model/live_frame_source.cpp,model/offline_frame_source.cpp,model/resource_guard.cpp,model/stream_entry.cpp,model/stream_registry.cpp,model/videoview_config.cpp,model/viewer_telemetry.cpp
+nexigen_videoview_model	STATIC_LIBRARY	SOURCES	model/decode.cpp,model/frame_handoff.cpp,model/live_frame_source.cpp,model/offline_frame_source.cpp,model/stream_entry.cpp,model/stream_registry.cpp,model/videoview_config.cpp,model/viewer_telemetry.cpp
 nexigen_videoview_model	STATIC_LIBRARY	INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/tools/nexigen-videoview>,$<BUILD_INTERFACE:${SOURCE}/tools/nexigen-videoview/model>,$<BUILD_INTERFACE:${SOURCE}/tools/nexigen-videoview/backend>
 nexigen_videoview_model	STATIC_LIBRARY	COMPILE_DEFINITIONS	$<$<PLATFORM_ID:Linux>:_GNU_SOURCE>
 nexigen_videoview_model	STATIC_LIBRARY	COMPILE_OPTIONS	-frtti
-nexigen_videoview_model	STATIC_LIBRARY	LINK_LIBRARIES	nexigen_core,nexigen_recorder,nexigen_logging,nexigen_metrics,Threads::Threads
-nexigen_videoview_model	STATIC_LIBRARY	INTERFACE_LINK_LIBRARIES	nexigen_core,nexigen_recorder,nexigen_logging,nexigen_metrics,$<LINK_ONLY:Threads::Threads>
+nexigen_videoview_model	STATIC_LIBRARY	LINK_LIBRARIES	nexigen_core,nexigen_recorder,nexigen_logging,nexigen_metrics,nexigen_viewer_common,Threads::Threads
+nexigen_videoview_model	STATIC_LIBRARY	INTERFACE_LINK_LIBRARIES	nexigen_core,nexigen_recorder,nexigen_logging,nexigen_metrics,nexigen_viewer_common,$<LINK_ONLY:Threads::Threads>
 nexigen_videoview_model	STATIC_LIBRARY	INTERFACE_INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/tools/nexigen-videoview>,$<BUILD_INTERFACE:${SOURCE}/tools/nexigen-videoview/model>,$<BUILD_INTERFACE:${SOURCE}/tools/nexigen-videoview/backend>
 nexigen_videoview_model	STATIC_LIBRARY	INTERFACE_COMPILE_DEFINITIONS	$<$<PLATFORM_ID:Linux>:_GNU_SOURCE>
 nexigen_videoview_model	STATIC_LIBRARY	INTERFACE_COMPILE_OPTIONS	
 nexigen_videoview_model	STATIC_LIBRARY	PRECOMPILE_HEADERS	
 nexigen_videoview_model	STATIC_LIBRARY	INTERFACE_PRECOMPILE_HEADERS	
+nexigen_viewer_common	STATIC_LIBRARY	SOURCES	src/resource_guard.cpp
+nexigen_viewer_common	STATIC_LIBRARY	INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/tools/viewer-common/include>
+nexigen_viewer_common	STATIC_LIBRARY	COMPILE_DEFINITIONS	$<$<PLATFORM_ID:Linux>:_GNU_SOURCE>
+nexigen_viewer_common	STATIC_LIBRARY	COMPILE_OPTIONS	
+nexigen_viewer_common	STATIC_LIBRARY	LINK_LIBRARIES	nexigen_core
+nexigen_viewer_common	STATIC_LIBRARY	INTERFACE_LINK_LIBRARIES	nexigen_core
+nexigen_viewer_common	STATIC_LIBRARY	INTERFACE_INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/tools/viewer-common/include>
+nexigen_viewer_common	STATIC_LIBRARY	INTERFACE_COMPILE_DEFINITIONS	$<$<PLATFORM_ID:Linux>:_GNU_SOURCE>
+nexigen_viewer_common	STATIC_LIBRARY	INTERFACE_COMPILE_OPTIONS	
+nexigen_viewer_common	STATIC_LIBRARY	PRECOMPILE_HEADERS	
+nexigen_viewer_common	STATIC_LIBRARY	INTERFACE_PRECOMPILE_HEADERS	

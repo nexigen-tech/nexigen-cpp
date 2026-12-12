@@ -1,4 +1,4 @@
-// nexigen-canview — decoded CANopen presentation values.
+// nexigen::canopen::decode — decoded CANopen presentation values.
 #pragma once
 
 #include <array>
@@ -15,7 +15,7 @@
 #include <nexigen/canopen/eds_data_kind.hpp>
 #include <nexigen/canopen/nmt_state.hpp>
 
-namespace nexigen::canview {
+namespace nexigen::canopen::decode {
 
 using canopen::CoService;
 using canopen::EdsDataKind;
@@ -115,49 +115,49 @@ void from_json(const nlohmann::json& j, CoDecoded& decoded) noexcept;
 /// @return Multi-line object/service/signal summary.
 [[nodiscard]] std::string co_inspector_text(const CoDecoded& decoded);
 
-} // namespace nexigen::canview
+} // namespace nexigen::canopen::decode
 
 namespace nexigen::core {
 
 /// @brief Vocabulary table for `CoDecodeStatus`.
-template <> struct EnumTraits<nexigen::canview::CoDecodeStatus> {
+template <> struct EnumTraits<nexigen::canopen::decode::CoDecodeStatus> {
     /// @brief One value/name row.
 
     struct Entry {
-        nexigen::canview::CoDecodeStatus value; ///< Enumerator.
-        std::string_view name;                  ///< Canonical name.
+        nexigen::canopen::decode::CoDecodeStatus value; ///< Enumerator.
+        std::string_view name;                          ///< Canonical name.
     };
     /// @brief Canonical table.
     static constexpr std::array<Entry, 8> entries{{
-        {nexigen::canview::CoDecodeStatus::Invalid, "Invalid"},
-        {nexigen::canview::CoDecodeStatus::Ok, "Ok"},
-        {nexigen::canview::CoDecodeStatus::Partial, "Partial"},
-        {nexigen::canview::CoDecodeStatus::UnknownObject, "UnknownObject"},
-        {nexigen::canview::CoDecodeStatus::StaleMapping, "StaleMapping"},
-        {nexigen::canview::CoDecodeStatus::Aborted, "Aborted"},
-        {nexigen::canview::CoDecodeStatus::TooLarge, "TooLarge"},
-        {nexigen::canview::CoDecodeStatus::Unavailable, "Unavailable"},
+        {nexigen::canopen::decode::CoDecodeStatus::Invalid, "Invalid"},
+        {nexigen::canopen::decode::CoDecodeStatus::Ok, "Ok"},
+        {nexigen::canopen::decode::CoDecodeStatus::Partial, "Partial"},
+        {nexigen::canopen::decode::CoDecodeStatus::UnknownObject, "UnknownObject"},
+        {nexigen::canopen::decode::CoDecodeStatus::StaleMapping, "StaleMapping"},
+        {nexigen::canopen::decode::CoDecodeStatus::Aborted, "Aborted"},
+        {nexigen::canopen::decode::CoDecodeStatus::TooLarge, "TooLarge"},
+        {nexigen::canopen::decode::CoDecodeStatus::Unavailable, "Unavailable"},
     }};
 };
 
 /// @brief Vocabulary table for `NodeColourMode`.
-template <> struct EnumTraits<nexigen::canview::NodeColourMode> {
+template <> struct EnumTraits<nexigen::canopen::decode::NodeColourMode> {
     /// @brief One value/name row.
 
     struct Entry {
-        nexigen::canview::NodeColourMode value; ///< Enumerator.
-        std::string_view name;                  ///< Canonical name.
+        nexigen::canopen::decode::NodeColourMode value; ///< Enumerator.
+        std::string_view name;                          ///< Canonical name.
     };
     /// @brief Canonical table.
     static constexpr std::array<Entry, 2> entries{{
-        {nexigen::canview::NodeColourMode::Node, "Node"},
-        {nexigen::canview::NodeColourMode::Criticality, "Criticality"},
+        {nexigen::canopen::decode::NodeColourMode::Node, "Node"},
+        {nexigen::canopen::decode::NodeColourMode::Criticality, "Criticality"},
     }};
 };
 
 } // namespace nexigen::core
 
-namespace nexigen::canview {
+namespace nexigen::canopen::decode {
 
 /// @brief Canonical decode-status name.
 [[nodiscard]] constexpr std::string_view to_string(CoDecodeStatus value) noexcept {
@@ -193,4 +193,4 @@ inline void from_json(const nlohmann::json& j, NodeColourMode& value) noexcept {
     core::mandate::enum_from_json(j, value);
 }
 
-} // namespace nexigen::canview
+} // namespace nexigen::canopen::decode

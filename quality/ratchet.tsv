@@ -29,6 +29,7 @@ coverage.branch	core	88.5	89.0	2027-03-31	0024-core-runtime-module.md
 coverage.branch	chrono	85.5	85.5	-	-
 coverage.branch	runtime	90.1	90.1	-	-
 coverage.branch	com	80.0	85.0	2027-03-31	0011-com-branch-baseline.md
+coverage.branch	canopen	85.0	85.0	-	0028-canopen-decoders.md
 coverage.file	tools/nexigen-phmd/main.cpp	85.0	85.0	-	-
 coverage.file	src/phm/checkpoint_identity.cpp	99.0	99.0	-	-
 coverage.file	include/nexigen/phm/claim_registry.hpp	99.0	99.0	-	-

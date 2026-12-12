@@ -1,4 +1,4 @@
-#include "canopen_registry.hpp"
+#include <nexigen/canopen/decode/canopen_registry.hpp>
 
 #include <format>
 #include <utility>
@@ -8,7 +8,7 @@
 #include <nexigen/core/json_field.hpp>
 #include <nexigen/core/enum_traits.hpp>
 
-namespace nexigen::canview {
+namespace nexigen::canopen::decode {
 
 using canopen::EdsObject;
 
@@ -218,4 +218,4 @@ std::string CanOpenRegistry::to_string() const {
                        revision_);
 }
 
-} // namespace nexigen::canview
+} // namespace nexigen::canopen::decode

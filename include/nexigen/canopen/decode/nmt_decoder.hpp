@@ -1,4 +1,4 @@
-// nexigen-canview — NMT command and heartbeat presentation.
+// nexigen::canopen::decode — NMT command and heartbeat presentation.
 #pragma once
 
 #include <cstdint>
@@ -7,10 +7,10 @@
 #include <nexigen/canopen/nmt_command_event.hpp>
 #include <nexigen/hw/can/can_message.hpp>
 
-#include "canopen_registry.hpp"
-#include "co_decoded.hpp"
+#include <nexigen/canopen/decode/canopen_registry.hpp>
+#include <nexigen/canopen/decode/co_decoded.hpp>
 
-namespace nexigen::canview {
+namespace nexigen::canopen::decode {
 
 /// @brief Render one NMT command event without touching any registry.
 /// @param event Decoded command.
@@ -39,4 +39,4 @@ bool decode_nmt(const nexigen::hw::can::CanMessage& message, CanOpenRegistry& re
 bool decode_heartbeat(const nexigen::hw::can::CanMessage& message, CanOpenRegistry& registry,
                       CoDecoded& out, std::uint64_t now_ns) noexcept;
 
-} // namespace nexigen::canview
+} // namespace nexigen::canopen::decode

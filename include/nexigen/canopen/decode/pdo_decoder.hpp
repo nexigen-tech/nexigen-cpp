@@ -1,16 +1,16 @@
-// nexigen-canview — PDO mapping unpacking.
+// nexigen::canopen::decode — PDO mapping unpacking.
 #pragma once
 
 #include <cstdint>
 
 #include <nexigen/hw/can/can_message.hpp>
 
-#include "co_decoded.hpp"
+#include <nexigen/canopen/decode/co_decoded.hpp>
 
 #include <nexigen/canopen/eds_dictionary.hpp>
 #include <nexigen/canopen/eds_pdo_mapping.hpp>
 
-namespace nexigen::canview {
+namespace nexigen::canopen::decode {
 
 using canopen::EdsDictionary;
 using canopen::EdsPdoMapping;
@@ -24,4 +24,4 @@ using canopen::EdsPdoMapping;
 bool decode_pdo(const nexigen::hw::can::CanMessage& message, const EdsPdoMapping& mapping,
                 const EdsDictionary* dictionary, CoDecoded& out) noexcept;
 
-} // namespace nexigen::canview
+} // namespace nexigen::canopen::decode

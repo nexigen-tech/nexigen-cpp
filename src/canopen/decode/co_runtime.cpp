@@ -1,6 +1,6 @@
-#include "co_runtime.hpp"
+#include <nexigen/canopen/decode/co_runtime.hpp>
 
-namespace nexigen::canview {
+namespace nexigen::canopen::decode {
 
 void CoNodeRuntime::reset() noexcept {
     snapshots_ = {};
@@ -47,4 +47,4 @@ const PdoConfig* CoNodeRuntime::snapshot(std::uint8_t epoch, bool& stale) const 
     return &current();
 }
 
-} // namespace nexigen::canview
+} // namespace nexigen::canopen::decode

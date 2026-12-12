@@ -1,10 +1,10 @@
-#include "router_bindings.hpp"
+#include <nexigen/canopen/decode/router_bindings.hpp>
 
 #include <array>
 
-#include "canopen_registry.hpp"
+#include <nexigen/canopen/decode/canopen_registry.hpp>
 
-namespace nexigen::canview {
+namespace nexigen::canopen::decode {
 
 std::size_t collect_bindings(const CanOpenRegistry& registry,
                              std::span<canopen::CobIdBinding> out) noexcept {
@@ -33,4 +33,4 @@ void rebuild_router(canopen::CobIdRouter& router, const CanOpenRegistry& registr
     router.rebuild(std::span<const canopen::CobIdBinding>{bindings.data(), count});
 }
 
-} // namespace nexigen::canview
+} // namespace nexigen::canopen::decode

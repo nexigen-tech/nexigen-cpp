@@ -62,7 +62,7 @@
 | R2 | `nexigen::chrono` | `nexigen_chrono` | STATIC | 53 | `Timestamp`, `CivilTime`, калиброванный TSC, `Provider`/`Worker`, UTC-смещение, time-sync монитор, **time base (домены, seqlock-блок, `nexigen-chronod`)**, sinks и настройки |
 | R2 | `nexigen::com` | `nexigen_com` | STATIC, gate | 71 | SOA поверх iceoryx2: `Node`, pub/sub, request/response, `Event`, event channels, `Field`, `WaitSet`, `ServiceManifest`, E2E |
 | R6 | `nexigen::hw::can` | `nexigen_hw_can` | STATIC | 30 | CAN ISO-11898: `CanMessage`, каналы, `CanDriver`, timestamp/sequence/error provenance; `nexigen_hw_can_com` — COM-мосты и клиент |
-| R7 | `nexigen::canopen` | `nexigen_canopen` | STATIC | 49 | CiA 306 EDS/DCF, PDO unpacking, SDO frame assembly, COB-ID routing; `canopen_observability` — runtime-телеметрия |
+| R7 | `nexigen::canopen` | `nexigen_canopen` | STATIC | 59 | CiA 306 EDS/DCF, PDO unpacking, SDO frame assembly, COB-ID routing; `canopen_decode` — декодеры, реестр узлов, EDS-кэш; `canopen_observability` — runtime-телеметрия |
 | R3 | `nexigen::logging` | `nexigen_logging` | STATIC | 43 | Асинхронные логгеры, `LogRecord`, уровни, anti-spam, ротация, кадры и настройки |
 | R3 | `nexigen::metrics` | `nexigen_metrics` | STATIC | 54 | Счётчики, gauge, гистограммы, статистика, `MetricProvider`, sinks, Prometheus, кадры |
 | R3 | `nexigen::tracing` | `nexigen_tracing` | STATIC | 37 | `TracerProvider`, `ScopedSpan`, контекст трассировки, sinks, кадры и daemon-сессия |
@@ -1342,10 +1342,16 @@ CANopen-примитивы (`EDS/DCF`, распаковка PDO, SDO-кодек 
 COB-ID routing) вынесены в transport-independent `nexigen_canopen`. Тот же core
 владеет пассивным `canopen::Monitor`: он продвигает состояние протокола в порядке
 кадров, разрешает маршруты через биндинги, собирает SDO и применяет успешные
-записи к конфигурации PDO узла. Viewer остаётся владельцем `EdsLibrary`,
-`CanOpenRegistry`, презентации и 16-эпоховой истории конфигураций; он вызывает
-общий core и не дублирует разбор протокола. Тот же `Monitor` будет использовать
-будущий `nexigen-canopend`.
+записи к конфигурации PDO узла.
+
+Слой композиции этих примитивов — `nexigen::canopen::decode` (цель
+`nexigen_canopen_decode`): модель декодированного кадра, декодеры
+SDO/PDO/NMT/EMCY, реестр узлов, перестройка router'а, EDS-кэш и 16-эпоховая
+история конфигураций. Слой не зависит от viewer'а и GUI: CLI или демон
+декодирует кадры, не линкуя `nexigen_canview_model`. Viewer оставляет себе
+презентацию, record ring, reindex и свой sparse summary journal, вызывает
+decode-слой и не дублирует разбор протокола. Тот же `Monitor` будет
+использовать будущий `nexigen-canopend`.
 
 Будущий CANopen bus runtime добавляет наблюдаемость поверх core, не внутрь
 него: core возвращает `Status`/`Result`/структурированные события, а runtime

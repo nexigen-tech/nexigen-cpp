@@ -1,4 +1,4 @@
-// nexigen-canview — COB-ID bindings and route rebuilding from the viewer registry.
+// nexigen::canopen::decode — COB-ID bindings and route rebuilding from the viewer registry.
 #pragma once
 
 #include <cstddef>
@@ -7,7 +7,7 @@
 #include <nexigen/canopen/cob_id_binding.hpp>
 #include <nexigen/canopen/cob_id_router.hpp>
 
-namespace nexigen::canview {
+namespace nexigen::canopen::decode {
 
 class CanOpenRegistry;
 
@@ -26,4 +26,4 @@ std::size_t collect_bindings(const CanOpenRegistry& registry,
 /// @param registry Current bindings.
 void rebuild_router(canopen::CobIdRouter& router, const CanOpenRegistry& registry);
 
-} // namespace nexigen::canview
+} // namespace nexigen::canopen::decode

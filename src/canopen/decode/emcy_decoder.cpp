@@ -1,11 +1,11 @@
-#include "emcy_decoder.hpp"
+#include <nexigen/canopen/decode/emcy_decoder.hpp>
 
 #include <cstdio>
 
 #include <nexigen/canopen/emcy_code.hpp>
 #include <nexigen/canopen/emcy_event.hpp>
 
-namespace nexigen::canview {
+namespace nexigen::canopen::decode {
 
 bool decode_emcy(const nexigen::hw::can::CanMessage& message, CoDecoded& out) noexcept {
     const auto event = canopen::decode_emcy(message);
@@ -45,9 +45,8 @@ bool decode_emcy(const nexigen::hw::can::CanMessage& message, CoDecoded& out) no
         signal.bits = static_cast<std::uint8_t>(event->producer_size * 8U);
         signal.valid = true;
         std::size_t written = 0U;
-        for (std::uint8_t index = 0U; index < event->producer_size &&
-                                      written + 3U < signal.text.size();
-             ++index) {
+        for (std::uint8_t index = 0U;
+             index < event->producer_size && written + 3U < signal.text.size(); ++index) {
             const int count =
                 std::snprintf(signal.text.data() + written, signal.text.size() - written,
                               index == 0U ? "%02x" : " %02x", event->producer_data[index]);
@@ -60,11 +59,11 @@ bool decode_emcy(const nexigen::hw::can::CanMessage& message, CoDecoded& out) no
 
     char text[128]{};
     const std::string_view name = canopen::emcy_code_name(event->error_code);
-    std::snprintf(text, sizeof(text), "EMCY node %u: 0x%04x %.*s (register 0x%02x)",
-                  event->node_id, event->error_code, static_cast<int>(name.size()), name.data(),
+    std::snprintf(text, sizeof(text), "EMCY node %u: 0x%04x %.*s (register 0x%02x)", event->node_id,
+                  event->error_code, static_cast<int>(name.size()), name.data(),
                   event->error_register);
     out.set_text(text);
     return true;
 }
 
-} // namespace nexigen::canview
+} // namespace nexigen::canopen::decode

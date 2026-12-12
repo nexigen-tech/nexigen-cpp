@@ -19,7 +19,7 @@
 #include "session_export.hpp"
 #include "session_import.hpp"
 #include "session_record.hpp"
-#include "eds_library.hpp"
+#include <nexigen/canopen/decode/eds_library.hpp>
 #include "session_replay.hpp"
 #include "suite.hpp"
 #include "support/check.hpp"
@@ -28,6 +28,7 @@
 namespace {
 
 namespace canview = nexigen::canview;
+namespace cod = nexigen::canopen::decode;
 namespace hwcan = nexigen::hw::can;
 
 canview::CanViewSessionHeader make_header(std::uint64_t boot_token = 42U) {
@@ -288,7 +289,7 @@ DefaultValue=0x20000020
 ParameterName=DriveValue
 DataType=0x0007
 )";
-    auto parsed = canview::EdsParser::parse(eds_text, "offline.eds");
+    auto parsed = cod::EdsParser::parse(eds_text, "offline.eds");
     NX_CHECK(parsed.ok());
     if (!parsed.ok()) {
         return;
@@ -321,7 +322,7 @@ DataType=0x0007
     result.records.push_back(
         canview::SessionRecord{canview::CanViewRecordType::Frame, frame, {}, {}});
 
-    canview::EdsLibrary library;
+    cod::EdsLibrary library;
     canview::OfflineCanopen rebuilt;
     rebuilt.build(result, &library);
     NX_CHECK(rebuilt.warnings().empty());

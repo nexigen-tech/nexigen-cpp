@@ -3,7 +3,7 @@
 
 namespace canview_test {
 
-void run_canopen_decode_tests();
+void run_canopen_presentation_tests();
 void run_canopen_tests();
 void run_capture_tests();
 void run_config_tests();

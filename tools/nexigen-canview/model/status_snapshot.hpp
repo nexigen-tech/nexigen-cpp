@@ -7,13 +7,15 @@
 
 #include "capture_stats.hpp"
 #include "can_record_ring.hpp"
-#include "canopen_reindex.hpp"
-#include "eds_library.hpp"
+#include "canopen/canopen_reindex.hpp"
+#include <nexigen/canopen/decode/eds_library.hpp>
 #include "overwrite_table.hpp"
 #include "session_export.hpp"
 #include "session_import.hpp"
 
 namespace nexigen::canview {
+
+using canopen::decode::EdsLibrary;
 
 /// @brief Optional components folded into a status snapshot.
 struct StatusSources {

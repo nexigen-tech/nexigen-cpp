@@ -1,4 +1,4 @@
-#include "eds_library.hpp"
+#include <nexigen/canopen/decode/eds_library.hpp>
 
 #include <format>
 
@@ -6,7 +6,7 @@
 
 #include <nexigen/canopen/eds_parse_result.hpp>
 
-namespace nexigen::canview {
+namespace nexigen::canopen::decode {
 
 using canopen::EdsParseResult;
 
@@ -101,4 +101,4 @@ void EdsLibrary::clear() noexcept {
     total_bytes_ = 0U;
 }
 
-} // namespace nexigen::canview
+} // namespace nexigen::canopen::decode

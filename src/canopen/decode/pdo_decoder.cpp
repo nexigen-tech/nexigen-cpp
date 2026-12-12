@@ -1,4 +1,4 @@
-#include "pdo_decoder.hpp"
+#include <nexigen/canopen/decode/pdo_decoder.hpp>
 
 #include <cstdio>
 
@@ -6,7 +6,7 @@
 #include <nexigen/canopen/eds_object.hpp>
 #include <nexigen/canopen/pdo_decode.hpp>
 
-namespace nexigen::canview {
+namespace nexigen::canopen::decode {
 
 using canopen::EdsDataTypeInfo;
 using canopen::EdsObject;
@@ -106,4 +106,4 @@ bool decode_pdo(const nexigen::hw::can::CanMessage& message, const EdsPdoMapping
     return decoded.count > 0U;
 }
 
-} // namespace nexigen::canview
+} // namespace nexigen::canopen::decode

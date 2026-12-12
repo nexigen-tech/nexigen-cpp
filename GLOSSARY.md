@@ -364,7 +364,7 @@ _Avoid_: schema publisher (the periodic re-announce worker it owns), schema regi
 **PDO configuration tracker**:
 The core object that interprets successful SDO writes to the PDO mapping and communication objects and keeps one node's active mappings, COB-IDs, and epoch.
 _Avoid_: runtime, decoder, remapper
-_Contested_: "runtime" also names the viewer's per-node decode state (`CoNodeRuntime`), a ring of past configurations rather than the tracker itself.
+_Contested_: "runtime" also names the decode layer's per-node decode state (`CoNodeRuntime`), a ring of past configurations rather than the tracker itself.
 
 **Configuration epoch**:
 A monotonic counter incremented by every successful PDO configuration write, so a recorded frame names the configuration that was active when it was captured.
@@ -373,6 +373,10 @@ _Avoid_: version, generation
 **Passive monitor**:
 The core object that consumes CAN frames in arrival order, resolves routes, assembles SDO, applies completed writes to the PDO configuration, and returns one structured result per frame without owning a transport, thread, or telemetry.
 _Avoid_: decoder, parser, runtime
+
+**Decode layer**:
+The canopen module's reusable composition layer (`nexigen::canopen::decode`, target `nexigen_canopen_decode`): the decoded-frame model (`CoDecoded`), the SDO/PDO/NMT/EMCY decoders, the node registry, the COB-ID router rebuild and the EDS cache. It depends only on `canopen`, `hw::can` and `core`, so a CLI or daemon decodes frames without a viewer.
+_Avoid_: viewer decoder, canview canopen
 
 ### Telemetry delivery
 

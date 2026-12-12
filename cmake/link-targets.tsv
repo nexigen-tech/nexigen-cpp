@@ -12,6 +12,7 @@ nexigen_diagnostics	diagnostics	primary
 nexigen_app	app	primary
 nexigen_hw_can	hw	primary
 nexigen_canopen	canopen	primary
+nexigen_canopen_decode	canopen	secondary
 nexigen_canopen_observability	canopen	secondary
 nexigen_exec	exec	primary
 nexigen_hub	hub	primary

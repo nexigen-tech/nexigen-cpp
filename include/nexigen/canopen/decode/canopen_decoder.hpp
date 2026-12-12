@@ -1,9 +1,10 @@
-// nexigen-canview — CANopen presentation over the shared monitor.
+// nexigen::canopen::decode — CANopen presentation over the shared monitor.
 #pragma once
 
 #include <array>
 #include <cstdint>
 #include <optional>
+#include <string>
 
 #include <nexigen/canopen/cob_id_route.hpp>
 #include <nexigen/canopen/cob_id_router.hpp>
@@ -13,19 +14,31 @@
 #include <nexigen/canopen/pdo_config.hpp>
 #include <nexigen/hw/can/can_message.hpp>
 
-#include "can_record_view.hpp"
-#include "canopen_registry.hpp"
-#include "co_decoded.hpp"
-#include "co_runtime.hpp"
-#include "co_summary_ring.hpp"
+#include <nexigen/canopen/decode/canopen_registry.hpp>
+#include <nexigen/canopen/decode/co_decoded.hpp>
+#include <nexigen/canopen/decode/co_runtime.hpp>
 
-namespace nexigen::canview {
+namespace nexigen::canopen::decode {
 
 using canopen::EdsDictionary;
 
 /// @brief Renders CAN frames through the shared passive monitor.
 class CanOpenDecoder {
 public:
+    /// @brief Completed SDO write a recorded frame refers to.
+    ///
+    /// The viewer keeps its own sparse journal and resolves the entry; the
+    /// decoder only needs the written size to render the response.
+    struct CompletedWrite {
+        std::uint16_t index{0};   ///< Object index.
+        std::uint8_t subindex{0}; ///< Object subindex.
+        std::uint16_t size{0};    ///< Written byte count.
+
+        /// @brief Cold-path diagnostic rendering.
+        /// @return One-line write summary.
+        [[nodiscard]] std::string to_string() const;
+    };
+
     /// @brief Bind the presenter to the registry.
     /// @param registry Bindings.
     explicit CanOpenDecoder(CanOpenRegistry& registry);
@@ -43,16 +56,20 @@ public:
                                            std::uint64_t now_ns);
 
     /// @brief Decode one frame sequentially (feed plus render).
-    /// @param record Record to decode.
+    /// @param message Frame to decode.
+    /// @param map_epoch Mapping epoch reported by the record.
     /// @param now_ns Host monotonic time.
     /// @return Decoded presentation.
-    CoDecoded decode(const CanRecordView& record, std::uint64_t now_ns);
+    CoDecoded decode(const nexigen::hw::can::CanMessage& message, std::uint8_t map_epoch,
+                     std::uint64_t now_ns);
 
     /// @brief Render a recorded frame without advancing protocol state.
-    /// @param record Record to render.
-    /// @param journal Sparse presentation journal, or `nullptr`.
+    /// @param message Recorded frame.
+    /// @param map_epoch Mapping epoch recorded with the frame.
+    /// @param write Completed write the record refers to, or `nullptr`.
     /// @return Decoded presentation.
-    CoDecoded present(const CanRecordView& record, const CoSummaryRing* journal);
+    CoDecoded present(const nexigen::hw::can::CanMessage& message, std::uint8_t map_epoch,
+                      const CompletedWrite* write);
 
     /// @brief Drop SDO assemblies older than the timeout.
     /// @param now_ns Host monotonic time.
@@ -95,25 +112,28 @@ private:
     void apply_heartbeat(const nexigen::hw::can::CanMessage& message,
                          const canopen::MonitorFrameResult& result, std::uint64_t now_ns) noexcept;
     /// @brief Decode a TPDO/RPDO payload.
-    void decode_pdo_record(const CanRecordView& record, CoService service, std::uint8_t pdo,
-                           std::uint16_t slot, std::uint8_t epoch, CoDecoded& out);
+    void decode_pdo_record(const nexigen::hw::can::CanMessage& message, CoService service,
+                           std::uint8_t pdo, std::uint16_t slot, std::uint8_t epoch,
+                           CoDecoded& out);
     /// @brief Render the result of a sequential monitor feed.
-    void render_result(const CanRecordView& record, const canopen::MonitorFrameResult& result,
-                       CoDecoded& out);
+    void render_result(const nexigen::hw::can::CanMessage& message,
+                       const canopen::MonitorFrameResult& result, CoDecoded& out);
     /// @brief Render NMT, heartbeat, EMCY, SYNC, or TIME.
     /// @return `true` when the service was handled.
-    [[nodiscard]] bool render_result_stateless(const CanRecordView& record,
+    [[nodiscard]] bool render_result_stateless(const nexigen::hw::can::CanMessage& message,
                                                const canopen::MonitorFrameResult& result,
                                                CoDecoded& out);
     /// @brief Render SDO or PDO.
-    void render_result_data(const CanRecordView& record, const canopen::MonitorFrameResult& result,
-                            CoDecoded& out);
+    void render_result_data(const nexigen::hw::can::CanMessage& message,
+                            const canopen::MonitorFrameResult& result, CoDecoded& out);
     /// @brief Render one recorded frame without advancing protocol state.
-    void render_presented(const canopen::CobIdRoute& route, const CanRecordView& record,
-                          const CoSummaryRing* journal, CoDecoded& out);
+    void render_presented(const canopen::CobIdRoute& route,
+                          const nexigen::hw::can::CanMessage& message, std::uint8_t map_epoch,
+                          const CompletedWrite* write, CoDecoded& out);
     /// @brief Render one recorded SDO frame.
-    void render_presented_sdo(const canopen::CobIdRoute& route, const CanRecordView& record,
-                              const CoSummaryRing* journal, CoDecoded& out);
+    void render_presented_sdo(const canopen::CobIdRoute& route,
+                              const nexigen::hw::can::CanMessage& message,
+                              const CompletedWrite* write, CoDecoded& out);
 
     CanOpenRegistry* registry_{nullptr}; ///< Binding registry.
     canopen::Monitor monitor_{};         ///< Shared protocol state.
@@ -122,4 +142,4 @@ private:
     NodeColourMode colour_mode_{NodeColourMode::Node}; ///< Colour policy.
 };
 
-} // namespace nexigen::canview
+} // namespace nexigen::canopen::decode

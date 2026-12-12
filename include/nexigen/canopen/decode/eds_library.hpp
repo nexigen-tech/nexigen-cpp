@@ -1,4 +1,4 @@
-// nexigen-canview — EDS file cache with change detection.
+// nexigen::canopen::decode — EDS file cache with change detection.
 #pragma once
 
 #include <cstddef>
@@ -13,7 +13,7 @@
 #include <nexigen/canopen/eds_limits.hpp>
 #include <nexigen/canopen/eds_parser.hpp>
 
-namespace nexigen::canview {
+namespace nexigen::canopen::decode {
 
 using canopen::EdsDiagnostic;
 using canopen::EdsDictionary;
@@ -101,4 +101,4 @@ private:
     EdsLimits limits_{};                               ///< Parser limits.
 };
 
-} // namespace nexigen::canview
+} // namespace nexigen::canopen::decode

@@ -1,4 +1,4 @@
-// nexigen-canview — bounded PDO configuration history.
+// nexigen::canopen::decode — bounded PDO configuration history.
 #pragma once
 
 #include <array>
@@ -7,7 +7,7 @@
 
 #include <nexigen/canopen/pdo_config.hpp>
 
-namespace nexigen::canview {
+namespace nexigen::canopen::decode {
 
 using canopen::PdoConfig;
 using PdoSnapshot = canopen::PdoConfig;
@@ -56,4 +56,4 @@ private:
     std::size_t count_{0};                              ///< Retained snapshots.
 };
 
-} // namespace nexigen::canview
+} // namespace nexigen::canopen::decode

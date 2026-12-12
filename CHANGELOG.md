@@ -1,5 +1,34 @@
 # Changelog
 
+## Unreleased — canopen-decoders
+
+### The CANopen decoders move into the canopen module
+
+`canview` carried the project's only CANopen decoding stack: 23 files and 2 300
+lines under `tools/nexigen-canview/canopen/`. The composition layer now lives in
+the module that owns the domain, as a secondary target:
+
+- `nexigen::canopen::decode` / `nexigen_canopen_decode`, headers under
+  `include/nexigen/canopen/decode/` and units under `src/canopen/decode/`;
+- the decoded-frame model (`CoDecoded`), the SDO/PDO/NMT/EMCY decoders, the node
+  registry, the COB-ID router rebuild, the 16-epoch PDO history and the EDS
+  cache. It depends only on `canopen`, `hw::can` and `core`;
+- `CanOpenDecoder` now takes frame primitives (`CanMessage`, mapping epoch and
+  the completed-write size) instead of the viewer's `CanRecordView`, so the layer
+  has no viewer dependency;
+- `canview` links the target, keeps its record ring, reindex pass, summary
+  journal, presentation and UI, and `tools/nexigen-canview/canopen/` shrinks to
+  the reindex pass and its README.
+
+The decode tests moved to `tests/canopen/` and build without a GUI
+(`nexigen_canopen_decode_tests`), so the path is tested in a headless tree and
+scored in the canopen coverage floor. A golden at
+`tests/canopen/fixtures/decode_golden.txt` pins the decoded text and JSON forms
+recorded before the move. The module gains ten public headers; the
+`public_headers` budget rises from 559 to 569, and the canopen branch floor is
+now gated at 85.0 in `quality/ratchet.tsv` (measured 86.0%). Decision:
+`docs/adr/0028-canopen-decoders.md`.
+
 ## Unreleased — viewer-common
 
 ### One shared layer for the desktop viewers
