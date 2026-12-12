@@ -5,6 +5,10 @@
 each with a reason. Every other public header under `include/nexigen/` must be
 included by at most 150 maintained files.
 
+`public_headers` counts the installed public headers: every header under
+`include/nexigen/` that is not under a `detail/` directory. A count above the
+recorded ceiling fails, so the installed surface is shrink-only.
+
 The header-to-`.cpp` ratio is public non-`detail/`, non-shim headers divided by
 `src/` + `tools/` translation units. A forwarding shim is compatibility surface,
 not maintained API, so it does not count. `quality/build-budget.tsv` records the current
@@ -139,6 +143,11 @@ def _is_shim(path: Path) -> bool:
         return False
 
 
+def public_header_count(root: Path) -> int:
+    return sum(1 for path in (root / "include/nexigen").rglob("*.hpp")
+               if "/detail/" not in path.as_posix())
+
+
 def ratio(root: Path) -> tuple[float, int, int]:
     headers = [path for path in (root / "include/nexigen").rglob("*.hpp")
                if "/detail/" not in path.as_posix() and not _is_shim(path)]
@@ -169,6 +178,16 @@ def run(root: Path, foundational_path: Path, budget_path: Path, today: _dt.date)
             errors.append(f"budget: {header} is included by {count} files "
                           f"(ceiling {FAN_IN_CEILING})")
 
+    public_headers = public_header_count(root)
+    public_entry = budget.get("public_headers")
+    if public_entry is None:
+        errors.append("budget: no public_headers row")
+    else:
+        ceiling = public_entry[0]
+        if not (public_headers <= ceiling + 1e-9):
+            errors.append(f"budget: public header count {public_headers} exceeds the "
+                          f"recorded ceiling {int(ceiling)}")
+
     value, headers, cpp = ratio(root)
     entry = budget.get("header_ratio")
     if entry is None:
@@ -195,8 +214,9 @@ def run(root: Path, foundational_path: Path, budget_path: Path, today: _dt.date)
             print(message)
         print(f"budget: {len(errors)} violation(s)")
         return 1
-    print(f"budget: fan-in <= {FAN_IN_CEILING}, header ratio {value:.3f} "
-          f"({headers} headers / {cpp} cpp), root CMakeLists.txt {root_lines} lines, "
+    print(f"budget: fan-in <= {FAN_IN_CEILING}, {public_headers} public header(s), "
+          f"header ratio {value:.3f} ({headers} headers / {cpp} cpp), "
+          f"root CMakeLists.txt {root_lines} lines, "
           f"{len(foundational)} foundational header(s)")
     return 0
 
@@ -213,7 +233,9 @@ def self_test() -> int:
                 '#include <nexigen/a.hpp>\n', encoding="utf-8")
         foundational = root / "foundational.txt"
         budget = root / "budget.tsv"
-        budget.write_text(BUDGET_COMMENT + "\nheader_ratio\t0.001\t1.4\t2027-03-31\n",
+        budget.write_text(BUDGET_COMMENT +
+                          "\npublic_headers\t1\t-\t-\n"
+                          "header_ratio\t0.001\t1.4\t2027-03-31\n",
                           encoding="utf-8")
         foundational.write_text(HEADER_COMMENT + "\n", encoding="utf-8")
         if run(root, foundational, budget, today) != 1:
@@ -224,13 +246,25 @@ def self_test() -> int:
         if run(root, foundational, budget, today) != 1:
             print("self-test FAILED: a high header ratio passed")
             return 1
-        budget.write_text(BUDGET_COMMENT + "\nheader_ratio\t0.001\t1.4\t2027-03-31\n",
+        (root / "include/nexigen/b.hpp").write_text("#pragma once\n", encoding="utf-8")
+        budget.write_text(BUDGET_COMMENT +
+                          "\npublic_headers\t1\t-\t-\n"
+                          "header_ratio\t1.0\t1.4\t2027-03-31\n",
+                          encoding="utf-8")
+        if run(root, foundational, budget, today) != 1:
+            print("self-test FAILED: a public header above the ceiling passed")
+            return 1
+        (root / "include/nexigen/b.hpp").unlink()
+        budget.write_text(BUDGET_COMMENT +
+                          "\npublic_headers\t1\t-\t-\n"
+                          "header_ratio\t0.001\t1.4\t2027-03-31\n",
                           encoding="utf-8")
         (root / "include/nexigen/a.hpp").unlink()
         if run(root, foundational, budget, today) != 1:
             print("self-test FAILED: a missing foundational header passed")
             return 1
-        print("budget self-test: fan-in, exempt header, missing header and ratio checked")
+        print("budget self-test: fan-in, exempt header, missing header, public count "
+              "and ratio checked")
         return 0
 
 

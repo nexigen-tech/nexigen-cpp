@@ -34,8 +34,4 @@ target_sources(nexigen_hub
         "../../include/nexigen/hub/web_assets.hpp"
 )
 
-target_sources(nexigen_hub
-    PRIVATE
-        "../../include/nexigen/hub/detail/http_parse.hpp"
-)
 nexigen_precompile(nexigen_hub)

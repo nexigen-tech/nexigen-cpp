@@ -5,7 +5,7 @@
 публичным заголовкам `include/nexigen/`, спецификациям `openspec/specs/` и
 целям сборки `CMakeLists.txt`.
 
-Актуально на 10.12.2026: 17 модулей и 614 заголовков в `include/nexigen/`
+Актуально на 12.12.2026: 17 модулей и 603 заголовка в `include/nexigen/`
 (включая `detail/`). Основной корпус OpenSpec — 129 capability, 929 требований
 и 2409 сценариев (включая `synchro`, добавленный архивированным change
 `add-synchro-event-sync`).
@@ -211,9 +211,10 @@ flowchart TB
   использовать `detail/` модуля, который он оборачивает; `core/detail`
   считается и записан в baseline, пока утилиты не вынесены в публичные
   заголовки.
-- Помеченный shim (`// nexigen-shim: forwards to ...`) форвардит старый путь;
-  код репозитория его не включает — только compatibility-тест и packaging
-  consumer.
+- Помеченный shim (`// nexigen-shim: forwards to ...`) — записанная и датированная
+  мера совместимости: он существует только для пути, который выставил релиз, и
+  требует строки в `quality/shim-budget.tsv`. Сейчас shim'ов нет; код
+  репозитория использует новые пути.
 - Старые нарушения записаны в `cmake/layering-baseline.tsv` (deadline и
   reason, строки только удаляются); новая строка, устаревшая строка или
   истёкший deadline валят `scripts/run-quality-gates.sh`, CI и
@@ -382,7 +383,7 @@ TSC, эталонные часы процесса, периодические с
 `com/event/` (события и их счётчики), `com/field/`, `com/schema/`,
 `com/video/` и `com/e2e/`; `com/concepts/` и `com/detail/` остаются
 сквозными. Исходники повторяют темы в `src/com/{pubsub,event}/`. Старые
-плоские пути оставляют маркированные shim'ы на один релиз; ранг модуля и
+плоские пути удалены (ADR 0021): без релиза shim'ы не нужны; ранг модуля и
 `cmake/layering.tsv` не меняются.
 
 **Ключевые типы.**
@@ -544,9 +545,9 @@ payload'ами и enum'ами, отправляемыми между двумя 
 (`StateClient`, `SupervisedEntity`, `RecoveryAckTracker`, `StateManager`,
 `RecoveryClient`) остаются в своих модулях, как и `suite_state`.
 
-**Совместимость.** Старые пути (`exec/`, `phm/`, `sm/`) оставляют
-форвардинг-shim с `using`-алиасами на один релиз; layout, JSON, `to_string`
-и `std::formatter` заморожены `tests/contracts/payload_golden_test.cpp`.
+**Совместимость.** Старые пути (`exec/`, `phm/`, `sm/`) удалены, потому что
+релиз их не выставлял (ADR 0021); layout, JSON, `to_string` и `std::formatter`
+заморожены `tests/contracts/payload_golden_test.cpp`.
 Transport type identity iceoryx2 выводит из mangled C++ имени, поэтому
 процессы одной сборки совместимы, а старые и новые бинарники — нет
 (ADR `docs/adr/0015-module-layering.md`).
@@ -820,7 +821,7 @@ time base, а startup-offset — только как fallback, отчитыва�
 `exec/state/` (state client, трекер, переходы). Каждый модуль определяет
 цель, источники, header file set, зависимости и PCH в
 `src/<module>/CMakeLists.txt`; корневой файл только оркестрирует. Старые
-пути оставляют маркированные shim'ы на один релиз.
+плоские пути удалены вместе с shim'ами (ADR 0021).
 
 **Ключевые типы.**
 
@@ -1760,7 +1761,7 @@ python3 cmake/release_bar.py --skip-heavy  # без повторного coverag
 | mutation | Mull по `core`/`chrono`/`com`, score против ratchet |
 | traceability | capability → тест и scenario-map ratchet |
 | safety | матрица `docs/safety/traceability.md` с owner/date |
-| maintainability | fan-in ≤150, header/cpp ratio, foundational cap |
+| maintainability | fan-in ≤150, installed-header count, header/cpp ratio, shim budget, foundational cap |
 | supply-chain | CycloneDX SBOM, OSV, ABI (release artifacts) |
 
 Порог не понижается без ADR; `cmake/check_ratchet.py` валит такую попытку.

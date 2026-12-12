@@ -113,7 +113,7 @@ in the wrong place.
 | # | Rule | Status |
 |---|---|---|
 | 7.1 | Cyclomatic complexity ≤ 15 per function (target 12). | [now] (`check_complexity.py`) |
-| 7.2 | A header over ~1 000 lines or a module directory over ~60 public headers needs a stated reason in its owning spec or an issue under `.scratch/` to split it. Current offenders: `core/thread_management.hpp`, `exec/` (53 headers). Budgeted public facades (`app/application.hpp`, `hw/can/com/can_client.hpp`) are checked mechanically by `cmake/check_header_closure.py` against `cmake/header-closure-budget.tsv`. | [now] (`check_header_closure.py`) |
+| 7.2 | A header over ~1 000 lines or a module directory over ~60 public headers needs a stated reason in its owning spec or an issue under `.scratch/` to split it. Current offenders: `core/thread_management.hpp`. Budgeted public facades (`app/application.hpp`, `hw/can/com/can_client.hpp`) are checked mechanically by `cmake/check_header_closure.py` against `cmake/header-closure-budget.tsv`. | [now] (`check_header_closure.py`) |
 | 7.3 | Build-budget fan-in ≤ 150. A header that many modules include is foundational and listed in `quality/foundational-headers.txt`. | [now] |
 | 7.4 | A change that makes a module's public surface larger is justified in the proposal's Impact section. | [review] |
 | 7.5 | A public facade **declares**, it does not define: the runtime body and state live in `detail/`, compiled units under `src/<module>/` provide the definitions, and the header's include closure is budgeted. | [now] for `app/application.hpp` and `hw/can/com/can_client.hpp` (`check_header_closure.py`); [review] elsewhere |
@@ -123,8 +123,8 @@ in the wrong place.
 
 | # | Rule | Status |
 |---|---|---|
-| 8.1 | A moved public header leaves a **forwarding shim** with the marker `// nexigen-shim: forwards to <new header>` and `using` aliases only. | [now] |
-| 8.2 | Repository code (including tests and examples) uses the new path. Only the shim compatibility test and the packaging consumer include a shim. | [now] |
+| 8.1 | A moved public header leaves **no shim** unless a tagged release exposed the old path. Then the shim carries the marker `// nexigen-shim: forwards to <new header>` plus `using` aliases, a row in `quality/shim-budget.tsv` and a deadline of one release; a shim without a released consumer is a defect, not a default. | [now] (`check_layering.py`) |
+| 8.2 | Repository code (including tests and examples) uses the new path. Only the compatibility test for a released path may include a shim; when the last shim for a path is removed, that test is removed in the same change. | [now] |
 | 8.3 | A move never changes size, alignment, offsets, `to_string`, formatter or JSON form of a payload. A golden test captures them before the move. | [review] |
 | 8.4 | A breaking rename or removal is marked **BREAKING** in the proposal and has a deprecation window recorded in an ADR. | [review] |
 | 8.5 | A payload's namespace is part of its transport identity: iceoryx2 derives a plain payload's service identity from the mangled C++ type name unless it defines `IOX2_TYPE_NAME` (ADR 0015). Moving or renaming a payload changes it, which is safe only for processes built from one tree. Define `IOX2_TYPE_NAME` before moving a payload that needs cross-release wire compatibility. | [review] |
@@ -190,3 +190,7 @@ Before opening a change that touches module boundaries, answer in the proposal:
   declared link graph is enforced against the include graph by
   `cmake/check_link_graph.py`, driven by `cmake/link-targets.tsv` and
   `cmake/link-graph-baseline.tsv`.
+- 2026-12-12: `shim-removal` landed (ADR 0021). All 118 shims are gone; a shim is
+  now a recorded, dated compatibility measure with a row in
+  `quality/shim-budget.tsv`, enforced by `cmake/check_layering.py`. Rule 8.1 no
+  longer makes a shim the default for a moved header.

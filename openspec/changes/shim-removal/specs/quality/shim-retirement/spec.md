@@ -13,7 +13,8 @@ old path, and the repository converges to zero.
 The repository SHALL record the number of marked shim headers per module in
 `quality/shim-budget.tsv` with a deadline per row. The check SHALL fail when a module has more
 shims than its recorded count, when a row's count is not lowered after a removal, and when a
-row's deadline has passed.
+non-zero row's deadline has passed. A zero row is inert so the all-zero table stays valid
+after its deadline.
 
 #### Scenario: A new shim exceeds the budget
 
@@ -25,9 +26,9 @@ row's deadline has passed.
 - **WHEN** a shim is deleted
 - **THEN** the module's row is lowered in the same change, and failing to lower it fails the check as stale
 
-#### Scenario: An expired row fails
+#### Scenario: An expired non-zero row fails
 
-- **WHEN** a row's deadline is earlier than the check date
+- **WHEN** a non-zero row's deadline is earlier than the check date
 - **THEN** the check fails and names the row
 
 ### Requirement: A shim exists only for a released consumer

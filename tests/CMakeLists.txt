@@ -1176,14 +1176,3 @@ if(NEXIGEN_ENABLE_COM)
 endif()
 add_test(NAME nexigen_contracts_tests COMMAND nexigen_contracts_tests)
 set_tests_properties(nexigen_contracts_tests PROPERTIES TIMEOUT 300 LABELS "contracts")
-
-add_executable(nexigen_contracts_shim_compat_tests contracts/shim_compat_test.cpp)
-target_link_libraries(nexigen_contracts_shim_compat_tests PRIVATE nexigen_contracts)
-if(NEXIGEN_ENABLE_COM)
-    target_compile_definitions(nexigen_contracts_shim_compat_tests
-        PRIVATE NEXIGEN_CONTRACTS_COM=1)
-endif()
-add_test(NAME nexigen_contracts_shim_compat_tests
-         COMMAND nexigen_contracts_shim_compat_tests)
-set_tests_properties(nexigen_contracts_shim_compat_tests
-    PROPERTIES TIMEOUT 300 LABELS "contracts")

@@ -66,12 +66,16 @@ rediscover the rules; an all-zero table is a cheap instruction.
 
 ### D3. Removal order and the compat test
 
-1. `com` (53) and `exec` (53): subdivision shims; no aliases, only a forward. Delete the files,
+1. `com` (53): subdivision shims; no aliases, only a forward. Delete the files,
    confirm no include remains (the gate already checks), build all trees.
-2. `hub` (1): `hub/detail/http_parse.hpp` forwards to `core/http_parse.hpp`. Delete.
-3. `phm` (6) and `sm` (5): `contracts` move; these carry `using` aliases. Delete the files and
-   `tests/contracts/shim_compat_test.cpp` in one commit; the `contracts` golden test keeps
-   covering the types themselves.
+2. `exec` (53): 47 subdivision shims plus 6 `contracts` aliases
+   (`app_state`, `application_state`, `root_state_query`, `state_ack`, `state_command`,
+   `state_result`). Delete the files, move the packaging consumer to the `contracts` paths,
+   confirm no include remains, build all trees.
+3. `hub` (1): `hub/detail/http_parse.hpp` forwards to `core/http_parse.hpp`. Delete.
+4. `phm` (6) and `sm` (5): `contracts` move; these carry `using` aliases. Delete the files and
+   the remaining `tests/contracts/shim_compat_test.cpp` in one commit; the `contracts` golden
+   test keeps covering the types themselves.
 
 The `check_layering` self-test keeps a synthetic shim fixture so the marker rules stay tested
 after the tree has none.
@@ -79,8 +83,10 @@ after the tree has none.
 ### D4. Surface budgets follow
 
 `public-surface-consolidation` records the installed header count and `header_ratio`. Removing
-118 installed headers lowers both, so the ceilings are lowered in the same change, keeping the
-series monotone (each change in this series only shrinks the surface).
+the shims lowers the installed count by 117 (the 118th file, `hub/detail/http_parse.hpp`, was
+private and never installed), so the `public_headers` ceiling is lowered to the measured 568.
+`header_ratio` already excluded shims and stays at 1.732; lowering it without a measurement
+change would fail the gate. The series still only shrinks the surface.
 
 ### D5. Documentation of what disappears
 

@@ -19,6 +19,7 @@ SPEC.loader.exec_module(layering)
 TABLE = "# module\trank\tnote\ncore\t0\tvocabulary\nlow\t1\tlower\nmid\t1\tsibling\nhigh\t2\tupper\nmetrics\t2\ttelemetry\n"
 TODAY = "2026-12-10"
 BASELINE_HEADER = layering.BASELINE_HEADER + "\n"
+SHIM_BUDGET_HEADER = layering.SHIM_BUDGET_HEADER + "\n"
 
 
 class GateTest(unittest.TestCase):
@@ -41,14 +42,20 @@ class GateTest(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
 
-    def run_gate(self) -> tuple[int, str]:
+    def run_gate(self, shim_budget: str | None = None) -> tuple[int, str]:
         baseline_path = self.root / "cmake" / "layering-baseline.tsv"
         baseline_path.write_text(BASELINE_HEADER + "".join(self.baseline),
                                  encoding="utf-8")
+        budget_path = None
+        if shim_budget is not None:
+            budget_path = self.root / "quality" / "shim-budget.tsv"
+            budget_path.parent.mkdir(parents=True, exist_ok=True)
+            budget_path.write_text(SHIM_BUDGET_HEADER + shim_budget, encoding="utf-8")
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
             code = layering.run(self.root, self.root / "cmake" / "layering.tsv",
-                                baseline_path, layering._dt.date.fromisoformat(TODAY))
+                                baseline_path, layering._dt.date.fromisoformat(TODAY),
+                                budget_path)
         return code, output.getvalue()
 
     def assert_fails(self, needle: str) -> None:
@@ -138,6 +145,68 @@ class GateTest(unittest.TestCase):
         self.write("tests/contracts/shim_compat_test.cpp",
                    "#include <nexigen/high/old.hpp>\n")
         self.assert_passes()
+
+    def test_shim_budget_matches_the_tree(self) -> None:
+        self.write("include/nexigen/low/new.hpp", "#pragma once\nstruct New {};\n")
+        self.write("include/nexigen/high/old.hpp",
+                   "// nexigen-shim: forwards to nexigen/low/new.hpp\n"
+                   "#pragma once\n#include <nexigen/low/new.hpp>\n")
+        code, output = self.run_gate("high\t1\t2027-03-31\tfixture shim\n")
+        self.assertEqual(code, 0, output)
+
+    def test_shim_above_budget_fails(self) -> None:
+        self.write("include/nexigen/low/new.hpp", "#pragma once\nstruct New {};\n")
+        for name in ("old", "older"):
+            self.write(f"include/nexigen/high/{name}.hpp",
+                       "// nexigen-shim: forwards to nexigen/low/new.hpp\n"
+                       "#pragma once\n#include <nexigen/low/new.hpp>\n")
+        code, output = self.run_gate("high\t1\t2027-03-31\tfixture shim\n")
+        self.assertEqual(code, 1, output)
+        self.assertIn("high has 2 shim(s), budget 1", output)
+        self.assertIn("nexigen/high/old.hpp", output)
+
+    def test_stale_shim_budget_row_fails(self) -> None:
+        self.write("include/nexigen/low/new.hpp", "#pragma once\nstruct New {};\n")
+        self.write("include/nexigen/high/old.hpp",
+                   "// nexigen-shim: forwards to nexigen/low/new.hpp\n"
+                   "#pragma once\n#include <nexigen/low/new.hpp>\n")
+        code, output = self.run_gate("high\t2\t2027-03-31\tfixture shim\n")
+        self.assertEqual(code, 1, output)
+        self.assertIn("row for high is stale at 2, measured 1", output)
+
+    def test_expired_shim_budget_row_fails(self) -> None:
+        self.write("include/nexigen/low/new.hpp", "#pragma once\nstruct New {};\n")
+        self.write("include/nexigen/high/old.hpp",
+                   "// nexigen-shim: forwards to nexigen/low/new.hpp\n"
+                   "#pragma once\n#include <nexigen/low/new.hpp>\n")
+        code, output = self.run_gate("high\t1\t2020-01-01\tfixture shim\n")
+        self.assertEqual(code, 1, output)
+        self.assertIn("row for high expired on 2020-01-01", output)
+
+    def test_shim_without_a_budget_row_fails(self) -> None:
+        self.write("include/nexigen/low/new.hpp", "#pragma once\nstruct New {};\n")
+        self.write("include/nexigen/high/old.hpp",
+                   "// nexigen-shim: forwards to nexigen/low/new.hpp\n"
+                   "#pragma once\n#include <nexigen/low/new.hpp>\n")
+        code, output = self.run_gate("low\t0\t2027-03-31\tfixture shim\n")
+        self.assertEqual(code, 1, output)
+        self.assertIn("high has 1 shim(s) but no row", output)
+
+    def test_shim_budget_counts_only_marked_headers(self) -> None:
+        self.write("include/nexigen/low/new.hpp", "#pragma once\nstruct New {};\n")
+        self.write("include/nexigen/high/plain.hpp",
+                   "#pragma once\n#include <nexigen/low/new.hpp>\n")
+        code, output = self.run_gate("high\t0\t2027-03-31\tfixture shim\n")
+        self.assertEqual(code, 0, output)
+
+    def test_dangling_shim_fails(self) -> None:
+        self.write("include/nexigen/high/old.hpp",
+                   "// nexigen-shim: forwards to nexigen/low/missing.hpp\n"
+                   "#pragma once\n#include <nexigen/low/missing.hpp>\n")
+        code, output = self.run_gate()
+        self.assertEqual(code, 1, output)
+        self.assertIn("target does not exist", output)
+        self.assertIn("nexigen/low/missing.hpp", output)
 
     def test_shim_with_extra_content_fails(self) -> None:
         self.write("include/nexigen/low/new.hpp", "#pragma once\nstruct New {};\n")

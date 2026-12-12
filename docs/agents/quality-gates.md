@@ -29,7 +29,7 @@ It is idempotent.
 | Scenario binding | `cmake/gen_scenario_map.py --check` | `// @scenario` annotations, `quality/scenario-map.tsv` |
 | Vocabulary | `cmake/check_vocabulary.py` | `GLOSSARY.md` aliases, `cmake/vocabulary-allowlist.tsv` |
 | Build budget | `cmake/check_build_budget.py` | `quality/build-budget.tsv`, `quality/foundational-headers.txt` |
-| Module layering | `cmake/check_layering.py` | `cmake/layering.tsv`, `cmake/layering-baseline.tsv` |
+| Module layering | `cmake/check_layering.py` | `cmake/layering.tsv`, `cmake/layering-baseline.tsv`, `quality/shim-budget.tsv` |
 | Detail privacy | `cmake/check_detail_privacy.py` | `cmake/detail-api-baseline.tsv` |
 | Link graph | `cmake/check_link_graph.py` | `cmake/link-targets.tsv`, `cmake/layering.tsv`, `cmake/link-graph-baseline.tsv` |
 | JSON-free headers | `cmake/check_json_free.py` | `cmake/json-free-headers.txt` |
@@ -59,9 +59,13 @@ Pre-existing violations live in `cmake/layering-baseline.tsv`
 (`file<TAB>line<TAB>rule<TAB>include<TAB>deadline<TAB>reason`). A new violation
 fails, a baseline row whose violation is gone fails as stale (delete it), and a
 row past its deadline fails. `core-detail-count` rows are per-module ceilings;
-they may only shrink. The gate runs in `scripts/run-quality-gates.sh` (and thus
-both hooks and `scripts/validate.sh`), in CI next to the other static gates, and
-as the `nexigen_layering_gate` CTest entry, all with the same inputs.
+they may only shrink. A marked shim header additionally needs a row in
+`quality/shim-budget.tsv` (`module<TAB>count<TAB>deadline<TAB>reason`): a module
+above its count fails, an unlowered row after a removal fails as stale, and a
+non-zero row past its deadline fails. The table starts and ends at zero; adding
+a shim is a reviewed, dated edit. The gate runs in `scripts/run-quality-gates.sh`
+(and thus both hooks and `scripts/validate.sh`), in CI next to the other static
+gates, and as the `nexigen_layering_gate` CTest entry, all with the same inputs.
 
 To add a module, create `include/nexigen/<module>/` and add its row to
 `cmake/layering.tsv`; an unranked directory under `include/nexigen/` fails the

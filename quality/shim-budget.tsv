@@ -1,0 +1,6 @@
+# module	count	deadline	reason
+com	0	2027-03-31	subdivision shims (ADR 0019); removed in shim-removal
+exec	0	2027-03-31	subdivision shims (ADR 0019); removed in shim-removal
+phm	0	2027-03-31	contracts move (ADR 0015); removed in shim-removal
+sm	0	2027-03-31	contracts move (ADR 0015); removed in shim-removal
+hub	0	2027-03-31	http_parse move; removed in shim-removal

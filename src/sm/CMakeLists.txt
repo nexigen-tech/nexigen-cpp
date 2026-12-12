@@ -18,11 +18,9 @@ target_sources(nexigen_sm
     FILE_SET HEADERS
     BASE_DIRS "${PROJECT_SOURCE_DIR}/include"
     FILES
-        "../../include/nexigen/sm/group_state_payload.hpp"
         "../../include/nexigen/sm/lightweight_state_machine.hpp"
         "../../include/nexigen/sm/lsm_runtime.hpp"
         "../../include/nexigen/sm/recovery_handler.hpp"
-        "../../include/nexigen/sm/recovery_notification.hpp"
         "../../include/nexigen/sm/root_lifecycle.hpp"
         "../../include/nexigen/sm/root_state.hpp"
         "../../include/nexigen/sm/sm_manifest.hpp"
@@ -32,9 +30,6 @@ target_sources(nexigen_sm
         "../../include/nexigen/sm/transition_audit.hpp"
         "../../include/nexigen/sm/transition_preparation.hpp"
         "../../include/nexigen/sm/transition_record.hpp"
-        "../../include/nexigen/sm/transition_result.hpp"
-        "../../include/nexigen/sm/trigger_request.hpp"
-        "../../include/nexigen/sm/trigger_response.hpp"
         "../../include/nexigen/sm/ucm.hpp"
         "../../include/nexigen/sm/update_coordinator.hpp"
 )

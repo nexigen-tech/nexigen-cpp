@@ -15,9 +15,15 @@ rank rule for that forward and may only contain the forward, namespace aliases
 and comments; repository code other than the shim compatibility test must not
 include a shim.
 
+`quality/shim-budget.tsv` records how many marked shims each module may keep
+(`module<TAB>count<TAB>deadline<TAB>reason`). A module above its count fails, a
+row above the measured count fails as stale, and a non-zero row past its
+deadline fails, so the count only shrinks and a shim is always a recorded,
+dated measure.
+
 Usage:
   check_layering.py [--root DIR] [--table PATH] [--baseline PATH]
-                    [--today YYYY-MM-DD]
+                    [--shim-budget PATH] [--today YYYY-MM-DD]
 """
 
 from __future__ import annotations
@@ -30,8 +36,10 @@ from pathlib import Path
 
 DEFAULT_TABLE = "cmake/layering.tsv"
 DEFAULT_BASELINE = "cmake/layering-baseline.tsv"
+DEFAULT_SHIM_BUDGET = "quality/shim-budget.tsv"
 TABLE_HEADER = "# module\trank\tnote"
 BASELINE_HEADER = "# file\tline\trule\tinclude\tdeadline\treason"
+SHIM_BUDGET_HEADER = "# module\tcount\tdeadline\treason"
 
 RANK_RULE = "rank"
 DETAIL_RULE = "detail"
@@ -44,10 +52,9 @@ DETAIL_DIRS = ("include", "src", "tools")
 SCAN_DIRS = ("include", "src", "tools", "tests", "examples")
 SOURCE_SUFFIXES = (".hpp", ".cpp", ".cc", ".h")
 
-# Files that may include a marked shim: the compatibility test and the
-# out-of-tree packaging consumer.
-SHIM_ALLOWED = ("tests/contracts/shim_compat_test.cpp",
-                "tests/packaging/consumer/main.cpp")
+# Files that may include a marked shim: only the compatibility test that
+# asserts the aliases of a released path.
+SHIM_ALLOWED = ("tests/contracts/shim_compat_test.cpp",)
 
 # The module a daemon under `tools/` wraps; it may include that module's
 # `detail/` headers. Tools not listed here may not include any foreign detail.
@@ -176,6 +183,90 @@ def parse_baseline(text: str) -> tuple[list[dict[str, str]], list[str]]:
     return rows, errors
 
 
+def parse_shim_budget(text: str) -> tuple[dict[str, dict[str, str]], list[str]]:
+    rows: dict[str, dict[str, str]] = {}
+    errors: list[str] = []
+    header_seen = False
+    for number, raw in enumerate(text.splitlines(), start=1):
+        if raw == "":
+            continue
+        if raw.startswith("#"):
+            if not header_seen:
+                header_seen = raw.strip() == SHIM_BUDGET_HEADER
+            continue
+        cells = raw.split("\t")
+        if len(cells) != 4:
+            errors.append(f"shim-budget:{number}: expected 4 tab-separated fields, "
+                          f"got {len(cells)}")
+            continue
+        module, count_text, deadline, reason = (cell.strip() for cell in cells)
+        if not module or not count_text or not deadline or not reason:
+            errors.append(f"shim-budget:{number}: module, count, deadline and reason "
+                          f"are required")
+            continue
+        try:
+            count = int(count_text)
+        except ValueError:
+            errors.append(f"shim-budget:{number}: count '{count_text}' is not an integer")
+            continue
+        if count < 0:
+            errors.append(f"shim-budget:{number}: count '{count}' is negative")
+            continue
+        try:
+            _dt.date.fromisoformat(deadline)
+        except ValueError:
+            errors.append(f"shim-budget:{number}: deadline '{deadline}' is not an ISO date")
+            continue
+        if module in rows:
+            errors.append(f"shim-budget:{number}: module '{module}' is declared twice")
+            continue
+        rows[module] = {"number": str(number), "count": str(count),
+                        "deadline": deadline, "reason": reason}
+    if not header_seen:
+        errors.append("shim-budget: missing the '# module<TAB>count<TAB>deadline"
+                      "<TAB>reason' header")
+    return rows, errors
+
+
+def shim_modules(shims: dict[str, str]) -> dict[str, list[str]]:
+    """Group marked shims by owning module, keeping the include paths."""
+    modules: dict[str, list[str]] = {}
+    for include_path in shims:
+        parts = include_path.split("/")
+        module = parts[1] if len(parts) > 1 else "?"
+        modules.setdefault(module, []).append(include_path)
+    for paths in modules.values():
+        paths.sort()
+    return modules
+
+
+def check_shim_budget(path: Path, shims: dict[str, str], today: _dt.date) -> list[str]:
+    if not path.is_file():
+        return [f"shim-budget: budget file not found: {path}"]
+    rows, errors = parse_shim_budget(path.read_text(encoding="utf-8"))
+    modules = shim_modules(shims)
+    for module, paths in sorted(modules.items()):
+        row = rows.get(module)
+        if row is None:
+            errors.append(f"shim-budget: {module} has {len(paths)} shim(s) but no row: "
+                          f"{', '.join(paths)}")
+            continue
+        budget = int(row["count"])
+        if len(paths) > budget:
+            errors.append(f"shim-budget:{row['number']}: {module} has {len(paths)} shim(s), "
+                          f"budget {budget}: {', '.join(paths)}")
+    for module, row in sorted(rows.items()):
+        measured = len(modules.get(module, []))
+        budget = int(row["count"])
+        if measured < budget:
+            errors.append(f"shim-budget:{row['number']}: row for {module} is stale at "
+                          f"{budget}, measured {measured} (lower the row)")
+        if budget > 0 and _dt.date.fromisoformat(row["deadline"]) < today:
+            errors.append(f"shim-budget:{row['number']}: row for {module} expired on "
+                          f"{row['deadline']}")
+    return errors
+
+
 def module_of(rel: Path) -> str | None:
     """Owning module of a repository-relative source path, if it has one."""
     parts = rel.parts
@@ -223,6 +314,12 @@ def read_shims(root: Path) -> tuple[dict[str, str], list[str], list[Violation]]:
             continue
         include_path = rel.relative_to("include").as_posix()
         shims[include_path] = target
+        resolved = relative_include(rel, 1, target)
+        if not (root / resolved).is_file():
+            violations.append(Violation(
+                rel.as_posix(), 1, "shim-content", include_path,
+                f"shim marker forwards to {target} but the target does not exist"))
+            continue
         includes = [match.group(1) for match in
                     (INCLUDE.match(line) for line in text.splitlines()) if match]
         if includes != [target]:
@@ -241,7 +338,8 @@ def read_shims(root: Path) -> tuple[dict[str, str], list[str], list[Violation]]:
     return shims, errors, violations
 
 
-def scan(root: Path, ranks: dict[str, int]) -> tuple[list[Violation], dict[str, int], list[str]]:
+def scan(root: Path, ranks: dict[str, int]
+         ) -> tuple[list[Violation], dict[str, int], list[str], dict[str, str]]:
     violations: list[Violation] = []
     errors: list[str] = []
     core_detail: dict[str, int] = {}
@@ -306,10 +404,11 @@ def scan(root: Path, ranks: dict[str, int]) -> tuple[list[Violation], dict[str, 
                         violations.append(Violation(
                             rel_posix, number, DETAIL_RULE, target,
                             f"{own or rel.parts[1]} -> {target_module} ({target})"))
-    return violations, core_detail, errors
+    return violations, core_detail, errors, shims
 
 
-def run(root: Path, table_path: Path, baseline_path: Path, today: _dt.date) -> int:
+def run(root: Path, table_path: Path, baseline_path: Path, today: _dt.date,
+        shim_budget_path: Path | None = None) -> int:
     ranks, errors = parse_table(table_path.read_text(encoding="utf-8")) \
         if table_path.is_file() else ({}, [f"layering: rank table not found: {table_path}"])
     if not baseline_path.is_file():
@@ -320,8 +419,10 @@ def run(root: Path, table_path: Path, baseline_path: Path, today: _dt.date) -> i
             baseline_path.read_text(encoding="utf-8"))
         errors.extend(baseline_errors)
 
-    violations, core_detail, scan_errors = scan(root, ranks)
+    violations, core_detail, scan_errors, shims = scan(root, ranks)
     errors.extend(scan_errors)
+    if shim_budget_path is not None:
+        errors.extend(check_shim_budget(shim_budget_path, shims, today))
 
     baselined: dict[tuple[str, str, str], dict[str, str]] = {}
     count_rows: dict[str, dict[str, str]] = {}
@@ -377,7 +478,8 @@ def run(root: Path, table_path: Path, baseline_path: Path, today: _dt.date) -> i
     rank_rows = sum(1 for row in baseline_rows if row["rule"] != CORE_DETAIL_RULE)
     total_core_detail = sum(core_detail.values())
     print(f"layering: ok ({rank_rows} baseline row(s), {total_core_detail} "
-          f"core/detail include(s) in {len(core_detail)} module(s))")
+          f"core/detail include(s) in {len(core_detail)} module(s), "
+          f"{len(shims)} shim(s) within budget)")
     return 0
 
 
@@ -386,6 +488,7 @@ def main() -> int:
     parser.add_argument("--root", default=".")
     parser.add_argument("--table", default=DEFAULT_TABLE)
     parser.add_argument("--baseline", default=DEFAULT_BASELINE)
+    parser.add_argument("--shim-budget", default=DEFAULT_SHIM_BUDGET)
     parser.add_argument("--today", default=None)
     args = parser.parse_args()
     root = Path(args.root).resolve()
@@ -395,8 +498,11 @@ def main() -> int:
     baseline = Path(args.baseline)
     if not baseline.is_absolute():
         baseline = root / baseline
+    shim_budget = Path(args.shim_budget)
+    if not shim_budget.is_absolute():
+        shim_budget = root / shim_budget
     today = _dt.date.fromisoformat(args.today) if args.today else _dt.date.today()
-    return run(root, table, baseline, today)
+    return run(root, table, baseline, today, shim_budget)
 
 
 if __name__ == "__main__":

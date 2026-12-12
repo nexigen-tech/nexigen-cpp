@@ -407,7 +407,7 @@ P5 was implemented in
 `openspec/changes/archive/2026-11-01-improve-verification-depth`:
 
 - **Fuzzable parser:** the pure HTTP helpers now live in
-  `include/nexigen/hub/detail/http_parse.hpp`; `Http_server` calls the same
+  `include/nexigen/core/http_parse.hpp`; `Http_server` calls the same
   functions. A libFuzzer harness (`tests/fuzz/http_parse_fuzz.cpp`) checks
   request-line invariants, header-view bounds, and decode-size bounds against a
   four-file seed corpus.

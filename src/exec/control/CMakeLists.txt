@@ -17,5 +17,4 @@ target_sources(nexigen_exec_control
     BASE_DIRS "${PROJECT_SOURCE_DIR}/include"
     FILES
         "../../../include/nexigen/exec/control/recovery_handler.hpp"
-        "../../../include/nexigen/exec/recovery_handler.hpp"
 )

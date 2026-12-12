@@ -14,6 +14,5 @@ target_sources(nexigen_state_client
     BASE_DIRS "${PROJECT_SOURCE_DIR}/include"
     FILES
         "../../../include/nexigen/exec/state/state_client.hpp"
-        "../../../include/nexigen/exec/state_client.hpp"
 )
 nexigen_precompile(nexigen_state_client)

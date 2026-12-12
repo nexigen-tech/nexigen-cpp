@@ -842,8 +842,12 @@ The integer module position declared in `cmake/layering.tsv`. A source file unde
 _Avoid_: layer level, tier
 
 **Shim header**:
-A header left at a pre-move path whose whole content is the marker `// nexigen-shim: forwards to <header>`, the forwarding include, and `using` aliases. Repository code must not include one; only the compatibility test and the packaging consumer do until the documented deprecation window ends.
+A header left at a pre-move path whose whole content is the marker `// nexigen-shim: forwards to <header>`, the forwarding include, and `using` aliases. A shim is a recorded, dated compatibility measure: it exists only for a path a tagged release exposed, needs a row in `quality/shim-budget.tsv`, and is removed after the next release. The repository currently has none; repository code uses the new paths.
 _Avoid_: forwarding header, alias header
+
+**Shim budget**:
+`quality/shim-budget.tsv`, the per-module count of marked shim headers with a deadline and a reason. The count only shrinks: a module above its row, an unlowered row after a removal, or a non-zero row past its deadline fails the layering gate.
+_Avoid_: shim allowlist, compatibility quota
 
 **Layering baseline**:
 `cmake/layering-baseline.tsv`, the dated, shrink-only record of pre-existing rank and foreign-`detail` violations plus per-module `core/detail` ceilings. A new violation, a stale row, or a row past its deadline fails the layering gate.

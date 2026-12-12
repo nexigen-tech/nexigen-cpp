@@ -1,5 +1,52 @@
 # Changelog
 
+## Unreleased — shim-removal
+
+### Packaging: 118 compatibility shims removed
+
+No release has ever shipped, so the forwarding headers left by the module
+subdivision and the `contracts` move are removed instead of being kept for a
+deprecation window. The old include paths below no longer exist; include the new
+path. The budget gate (`quality/shim-budget.tsv`) now starts at zero and the
+decision is recorded in `docs/adr/0021-shim-retirement.md`.
+
+`com/` (53): `nexigen/com/<name>.hpp` -> `nexigen/com/<topic>/<name>.hpp`.
+The topics are `pubsub` (33), `event` (13), `schema` (3), `video` (3) and
+`field` (1).
+
+`exec/` (53): 47 subdivision forwards follow
+`nexigen/exec/<name>.hpp` -> `nexigen/exec/<topic>/<name>.hpp` (`control` 11,
+`suite` 11, `instance` 9, `process` 8, `resource` 4, `state` 4). The other six
+are `contracts` aliases:
+
+- `nexigen/exec/application_state.hpp` -> `nexigen/contracts/application_state.hpp`
+- `nexigen/exec/app_state.hpp` -> `nexigen/contracts/app_state.hpp`
+- `nexigen/exec/root_state_query.hpp` -> `nexigen/contracts/root_state_query.hpp`
+- `nexigen/exec/state_ack.hpp` -> `nexigen/contracts/state_ack.hpp`
+- `nexigen/exec/state_command.hpp` -> `nexigen/contracts/state_command.hpp`
+- `nexigen/exec/state_result.hpp` -> `nexigen/contracts/state_result.hpp`
+
+`phm/` (6) and `sm/` (5) `contracts` aliases:
+
+- `nexigen/phm/recovery_ack.hpp` -> `nexigen/contracts/recovery_ack.hpp`
+- `nexigen/phm/recovery_action.hpp` -> `nexigen/contracts/recovery_action.hpp`
+- `nexigen/phm/recovery_outcome.hpp` -> `nexigen/contracts/recovery_outcome.hpp`
+- `nexigen/phm/recovery_reason.hpp` -> `nexigen/contracts/recovery_reason.hpp`
+- `nexigen/phm/recovery_request.hpp` -> `nexigen/contracts/recovery_request.hpp`
+- `nexigen/phm/recovery_response.hpp` -> `nexigen/contracts/recovery_response.hpp`
+- `nexigen/sm/group_state_payload.hpp` -> `nexigen/contracts/group_state_payload.hpp`
+- `nexigen/sm/recovery_notification.hpp` -> `nexigen/contracts/recovery_notification.hpp`
+- `nexigen/sm/transition_result.hpp` -> `nexigen/contracts/transition_result.hpp`
+- `nexigen/sm/trigger_request.hpp` -> `nexigen/contracts/trigger_request.hpp`
+- `nexigen/sm/trigger_response.hpp` -> `nexigen/contracts/trigger_response.hpp`
+
+`hub/` (1): `nexigen/hub/detail/http_parse.hpp` -> `nexigen/core/http_parse.hpp`.
+The `detail/` path was never installed.
+
+`tests/contracts/shim_compat_test.cpp` is deleted, and the packaging consumer
+uses the `contracts` paths only. The installed public count falls from 685 to
+568; the header/`.cpp` ratio is unchanged because it already excluded shims.
+
 ## Unreleased — install-public-surface
 
 ### Packaging: the installed public surface is the contract

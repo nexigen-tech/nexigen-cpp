@@ -120,7 +120,7 @@ nexigen_exec_control	STATIC_LIBRARY	INTERFACE_COMPILE_DEFINITIONS	$<$<PLATFORM_I
 nexigen_exec_control	STATIC_LIBRARY	INTERFACE_COMPILE_OPTIONS	
 nexigen_exec_control	STATIC_LIBRARY	PRECOMPILE_HEADERS	
 nexigen_exec_control	STATIC_LIBRARY	INTERFACE_PRECOMPILE_HEADERS	
-nexigen_hub	STATIC_LIBRARY	SOURCES	${SOURCE}/src/hub/discovery.cpp,${SOURCE}/src/hub/http_server.cpp,${SOURCE}/src/hub/http_sse.cpp,${SOURCE}/src/hub/http_transport.cpp,${SOURCE}/src/hub/hub_format.cpp,${SOURCE}/src/hub/streaming.cpp,${SOURCE}/src/hub/web_assets.cpp,../../include/nexigen/hub/detail/http_parse.hpp
+nexigen_hub	STATIC_LIBRARY	SOURCES	${SOURCE}/src/hub/discovery.cpp,${SOURCE}/src/hub/http_server.cpp,${SOURCE}/src/hub/http_sse.cpp,${SOURCE}/src/hub/http_transport.cpp,${SOURCE}/src/hub/hub_format.cpp,${SOURCE}/src/hub/streaming.cpp,${SOURCE}/src/hub/web_assets.cpp
 nexigen_hub	STATIC_LIBRARY	INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/include>,$<INSTALL_INTERFACE:include>,$<BUILD_INTERFACE:${SOURCE}/include>
 nexigen_hub	STATIC_LIBRARY	COMPILE_DEFINITIONS	$<$<PLATFORM_ID:Linux>:_GNU_SOURCE>
 nexigen_hub	STATIC_LIBRARY	COMPILE_OPTIONS	
