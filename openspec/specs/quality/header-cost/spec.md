@@ -1,0 +1,92 @@
+# quality/header-cost Specification
+
+## Purpose
+
+Defines what the project measures about header cost: which numbers are enforced, which one is only a reference, how each is computed, and where the checks run.
+
+## Requirements
+
+### Requirement: The header ratio is a reference metric, not a target
+
+`header_ratio` SHALL remain recorded and SHALL keep a shrink-only ceiling, but SHALL NOT carry a dated target. A value above the ceiling SHALL fail, and a value below the ceiling SHALL fail until the ceiling is lowered in the same change. No date SHALL be attached to the metric.
+
+#### Scenario: A ratio above the ceiling fails
+
+- **WHEN** the ratio exceeds the recorded ceiling
+- **THEN** the budget check fails and names the value and the ceiling
+
+#### Scenario: A lower ratio lowers the ceiling
+
+- **WHEN** the ratio drops below the ceiling
+- **THEN** the check fails until the ceiling is lowered in the same change
+
+#### Scenario: No dated target is enforced
+
+- **WHEN** the ratio is compared with 1.4 after a date
+- **THEN** no failure is produced, because the metric has no target date
+
+### Requirement: JSON reachability is enforced as a shrink-only share
+
+The build-budget check SHALL compute the percentage of public headers (non-`detail/`, non-shim) whose transitive project-include closure reaches `nlohmann/json.hpp` directly or through a project header. The value SHALL be recorded as `json_reach_share`, SHALL fail above its ceiling, SHALL fail below its ceiling until the ceiling is lowered, and SHALL fail after its target date when it is above the target.
+
+#### Scenario: A new JSON carrier raises the share
+
+- **WHEN** a header starts reaching `nlohmann/json.hpp` and the share rises above the ceiling
+- **THEN** the check fails and names the share, the ceiling and the header count
+
+#### Scenario: A split lowers the share
+
+- **WHEN** a header stops reaching the JSON parser and the share drops
+- **THEN** the change lowers the ceiling in the same commit and the check passes
+
+#### Scenario: The dated target is enforced
+
+- **WHEN** the target date has passed and the share is still above the target
+- **THEN** the check fails and names the target and its date
+
+### Requirement: Closure concentration is enforced as a count
+
+The build-budget check SHALL count the public headers whose transitive project-include closure contains more than 50 headers, record the count as `header_closure_over_50`, and enforce it with the same ceiling, monotonicity and dated-target rules as the JSON share.
+
+#### Scenario: A new wide header fails
+
+- **WHEN** a public header's closure grows above 50 and the count exceeds the ceiling
+- **THEN** the check fails and names the count and the ceiling
+
+#### Scenario: Narrowing a header lowers the count
+
+- **WHEN** a wide header's closure falls to 50 or below
+- **THEN** the count drops and the ceiling is lowered in the same change
+
+### Requirement: Sampled include cost is measured and reported
+
+The repository SHALL measure the standalone include cost of a fixed sample of public headers (one per module plus the recorded heavy headers) with the project's semantic front-end flags (no optimizer, LTO or machine-code flags), and SHALL record median, p95 and maximum in `quality/header-cost.tsv` with the compiler, the flags and the date. The measurement SHALL run in the release bar and SHALL NOT run in the pre-commit gate. A sample header above a hard bound SHALL fail the release bar.
+
+#### Scenario: The release bar reports the cost
+
+- **WHEN** the release bar runs
+- **THEN** it reports a header-cost row with the measured median and p95 for the sample
+
+#### Scenario: The pre-commit gate stays fast
+
+- **WHEN** the pre-commit static gates run
+- **THEN** they do not compile headers for timing and do not depend on machine load
+
+#### Scenario: A pathological header fails the release bar
+
+- **WHEN** a sample header's standalone include time exceeds the hard bound
+- **THEN** the release bar reports a failure naming the header and the measured time
+
+### Requirement: The budget parser and its self-test describe the new semantics
+
+The budget file SHALL keep the `metric<TAB>value<TAB>target<TAB>target_date` shape, allow `-` for the target and the date, and the check's self-test SHALL cover the reference-metric behaviour, the two new metrics and their monotonicity.
+
+#### Scenario: A reference row parses
+
+- **WHEN** a row has `-` as its target and its date
+- **THEN** the row is accepted and no dated failure is produced for it
+
+#### Scenario: The self-test covers the new metrics
+
+- **WHEN** the budget check's self-test runs
+- **THEN** it exercises a reference row, a JSON-share violation, a closure-count violation and both monotonicity failures

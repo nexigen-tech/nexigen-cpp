@@ -1137,6 +1137,23 @@ if(NEXIGEN_COMPLEXITY_PYTHON)
     set_tests_properties(nexigen_header_closure_gate_selftest PROPERTIES
         LABELS "quality" TIMEOUT 120)
 
+    # Build budget (spec quality/header-cost): fan-in, public surface, the
+    # header ratio (reference), JSON reach and closure concentration. The
+    # self-test covers the reference row and both causal metrics without a
+    # build tree.
+    add_test(NAME nexigen_build_budget_gate
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/cmake/check_build_budget.py"
+                --root "${PROJECT_SOURCE_DIR}")
+    set_tests_properties(nexigen_build_budget_gate PROPERTIES
+        LABELS "quality" TIMEOUT 120)
+
+    add_test(NAME nexigen_build_budget_gate_selftest
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/cmake/check_build_budget.py" --self-test)
+    set_tests_properties(nexigen_build_budget_gate_selftest PROPERTIES
+        LABELS "quality" TIMEOUT 120)
+
     # com vocabulary/transport split (spec com/compiled-units): every com
     # header is classified, and a vocabulary header may not reach iceoryx2 or
     # nlohmann/json.hpp. Same inputs as scripts/run-quality-gates.sh.
