@@ -12,9 +12,9 @@
 #include <string>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
-#include <nexigen/core/enum_traits.hpp>
+#include <nexigen/core/enum_engine.hpp>
 #include <nexigen/core/serialization_mandate.hpp>
 
 namespace nexigen::chrono {
@@ -120,14 +120,10 @@ namespace nexigen::chrono {
 }
 
 /// @brief ADL JSON writer for one service flag.
-inline void to_json(nlohmann::json& j, const ServiceFlag value) {
-    core::mandate::enum_to_json(j, value);
-}
+void to_json(nlohmann::json& j, const ServiceFlag value);
 
 /// @brief ADL JSON reader for one service flag, non-throwing.
-inline void from_json(const nlohmann::json& j, ServiceFlag& out) noexcept {
-    core::mandate::enum_from_json(j, out);
-}
+void from_json(const nlohmann::json& j, ServiceFlag& out) noexcept;
 
 /// @brief Render every active flag as `name|name` text.
 ///

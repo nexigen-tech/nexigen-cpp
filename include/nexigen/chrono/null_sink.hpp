@@ -5,6 +5,8 @@
 // No output, no allocation, no system call.
 #pragma once
 
+#include <nlohmann/json_fwd.hpp>
+
 #include <string>
 
 #include <nexigen/chrono/snapshot.hpp>
@@ -56,9 +58,7 @@ public:
 /// @param j Destination JSON value, replaced by `{"type": "NullSink"}`.
 /// @note Spec `chrono/chrono-sink`, requirement "Null chrono sink"; project
 ///       mandate 10.
-inline void to_json(nlohmann::json& j, const NullSink&) {
-    j = nlohmann::json{{"type", "NullSink"}};
-}
+void to_json(nlohmann::json& j, const NullSink&);
 
 /// @brief Restore the stateless sink from JSON, strictly non-throwing.
 ///
@@ -66,7 +66,7 @@ inline void to_json(nlohmann::json& j, const NullSink&) {
 ///
 /// @note Spec `chrono/chrono-sink`, requirement "Null chrono sink"; project
 ///       mandate 10.
-inline void from_json(const nlohmann::json&, NullSink&) noexcept {}
+void from_json(const nlohmann::json&, NullSink&) noexcept;
 
 static_assert(concepts::Sink<NullSink>, "NullSink must satisfy the sink contract");
 

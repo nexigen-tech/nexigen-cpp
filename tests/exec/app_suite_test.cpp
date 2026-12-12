@@ -311,6 +311,9 @@ void test_enums_and_serialization() {
         nlohmann::json state_json;
         exec::to_json(state_json, value);
         NX_CHECK(state_json.is_string());
+        exec::SuiteState state_round = static_cast<exec::SuiteState>(0xff);
+        exec::from_json(state_json, state_round);
+        NX_CHECK(state_round == value);
     }
     for (const auto value :
          {nexigen::contracts::AppState::Running, nexigen::contracts::AppState::Restarting,
@@ -1045,6 +1048,12 @@ void test_settings_digests() {
     NX_CHECK(parsed.settings_digests.size() == 1U);
     NX_CHECK(parsed.settings_digests[0].path == settings_path);
     NX_CHECK(parsed.settings_digests[0].sha256 == digest);
+
+    // A non-object document leaves the digest untouched (ADR 0032 unit).
+    exec::SettingsDigest hostile_digest = parsed.settings_digests[0];
+    exec::from_json(nlohmann::json(7), hostile_digest);
+    NX_CHECK(hostile_digest.path == settings_path);
+    NX_CHECK(hostile_digest.sha256 == digest);
 
     // Matching file verifies; a changed file fails and names the path.
     std::string verify_error;

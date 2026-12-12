@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 #include <nexigen/runtime/thread_management.hpp>
 #include <nexigen/exec/suite/suite_app_metadata.hpp>

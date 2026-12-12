@@ -7,6 +7,8 @@
 #include <string_view>
 #include <utility>
 
+#include <nlohmann/json.hpp>
+
 #include <nexigen/core/json_field.hpp>
 #include <nexigen/exec/resource/admission_control.hpp>
 

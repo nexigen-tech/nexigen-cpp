@@ -1,5 +1,8 @@
+#include <nlohmann/json.hpp>
+
 #include <nexigen/canopen/cob_id_route.hpp>
 
+#include <nexigen/core/enum_traits.hpp>
 #include <nexigen/core/json_field.hpp>
 
 namespace nexigen::canopen {

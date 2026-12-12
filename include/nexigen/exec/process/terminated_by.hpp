@@ -4,9 +4,9 @@
 #include <cstdint>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
-#include <nexigen/core/enum_traits.hpp>
+#include <nexigen/core/enum_engine.hpp>
 namespace nexigen::exec {
 
 /// @brief Attribution of a child process termination.
@@ -84,9 +84,7 @@ namespace nexigen::exec {
 /// @param value Attribution to serialize.
 /// @note Spec `exec/instance-lifecycle`, requirement "exit.json captures exit
 ///       metadata"; project mandate 10.
-inline void to_json(nlohmann::json& j, TerminatedBy value) {
-    core::mandate::enum_to_json(j, value);
-}
+void to_json(nlohmann::json& j, TerminatedBy value);
 
 /// @brief Parse a termination attribution from JSON without throwing.
 ///
@@ -97,8 +95,6 @@ inline void to_json(nlohmann::json& j, TerminatedBy value) {
 ///        known name.
 /// @note Spec `exec/instance-lifecycle`, requirement "exit.json captures exit
 ///       metadata"; project mandate 10.
-inline void from_json(const nlohmann::json& j, TerminatedBy& value) noexcept {
-    core::mandate::enum_from_json(j, value);
-}
+void from_json(const nlohmann::json& j, TerminatedBy& value) noexcept;
 
 } // namespace nexigen::exec

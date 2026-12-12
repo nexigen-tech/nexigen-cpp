@@ -11,7 +11,7 @@
 #include <string>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 namespace nexigen::chrono {
 
@@ -62,20 +62,13 @@ enum class DeviceAccessMode : std::uint8_t {
 ///
 /// @param j Destination JSON value.
 /// @param value Mode to serialize.
-inline void to_json(nlohmann::json& j, const DeviceAccessMode value) {
-    j = to_string(value);
-}
+void to_json(nlohmann::json& j, const DeviceAccessMode value);
 
 /// @brief ADL JSON reader for a device access mode (non-throwing).
 ///
 /// @param j Source JSON value.
 /// @param out Receives the mode; unchanged when the value is not a known name.
-inline void from_json(const nlohmann::json& j, DeviceAccessMode& out) noexcept {
-    if (!j.is_string()) {
-        return;
-    }
-    static_cast<void>(from_string(j.get_ref<const std::string&>(), out));
-}
+void from_json(const nlohmann::json& j, DeviceAccessMode& out) noexcept;
 
 } // namespace nexigen::chrono
 

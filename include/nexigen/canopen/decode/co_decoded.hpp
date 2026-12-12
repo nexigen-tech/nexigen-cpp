@@ -6,9 +6,9 @@
 #include <string>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
-#include <nexigen/core/enum_traits.hpp>
+#include <nexigen/core/enum_engine.hpp>
 #include <nexigen/core/serialization_mandate.hpp>
 
 #include <nexigen/canopen/co_service.hpp>
@@ -168,13 +168,9 @@ namespace nexigen::canopen::decode {
     return core::enum_value(name, out);
 }
 /// @brief Write a decode status as JSON.
-inline void to_json(nlohmann::json& j, const CoDecodeStatus value) {
-    core::mandate::enum_to_json(j, value);
-}
+void to_json(nlohmann::json& j, const CoDecodeStatus value);
 /// @brief Read a decode status without throwing.
-inline void from_json(const nlohmann::json& j, CoDecodeStatus& value) noexcept {
-    core::mandate::enum_from_json(j, value);
-}
+void from_json(const nlohmann::json& j, CoDecodeStatus& value) noexcept;
 
 /// @brief Canonical colour-mode name.
 [[nodiscard]] constexpr std::string_view to_string(NodeColourMode value) noexcept {
@@ -185,12 +181,8 @@ inline void from_json(const nlohmann::json& j, CoDecodeStatus& value) noexcept {
     return core::enum_value(name, out);
 }
 /// @brief Write a colour mode as JSON.
-inline void to_json(nlohmann::json& j, const NodeColourMode value) {
-    core::mandate::enum_to_json(j, value);
-}
+void to_json(nlohmann::json& j, const NodeColourMode value);
 /// @brief Read a colour mode without throwing.
-inline void from_json(const nlohmann::json& j, NodeColourMode& value) noexcept {
-    core::mandate::enum_from_json(j, value);
-}
+void from_json(const nlohmann::json& j, NodeColourMode& value) noexcept;
 
 } // namespace nexigen::canopen::decode

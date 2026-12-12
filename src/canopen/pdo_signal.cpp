@@ -1,3 +1,5 @@
+#include <nlohmann/json.hpp>
+
 #include <nexigen/canopen/pdo_signal.hpp>
 
 #include <nexigen/core/json_field.hpp>

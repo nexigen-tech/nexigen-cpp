@@ -11,7 +11,7 @@
 #include <string>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 #include <nexigen/core/result.hpp>
 
@@ -61,8 +61,8 @@ struct AdjtimexVerdict {
 ///
 /// @param discipline Observed `adjtimex` status.
 /// @return The verdict to apply; every flag is false when the PLL is not engaged.
-[[nodiscard]] constexpr AdjtimexVerdict adjtimex_verdict(
-    const AdjtimexStatus& discipline) noexcept {
+[[nodiscard]] constexpr AdjtimexVerdict
+adjtimex_verdict(const AdjtimexStatus& discipline) noexcept {
     AdjtimexVerdict verdict{};
     if (!discipline.pll_engaged) {
         return verdict;

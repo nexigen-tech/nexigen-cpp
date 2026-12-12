@@ -14,9 +14,9 @@
 #include <cstdint>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
-#include <nexigen/core/enum_traits.hpp>
+#include <nexigen/core/enum_engine.hpp>
 
 namespace nexigen::chrono {
 
@@ -103,9 +103,7 @@ namespace nexigen::chrono {
 /// @param kind Provider kind to serialize.
 /// @note Spec `chrono/chrono-settings`, requirement "ProviderKind serializes
 ///       through the standard conversion set"; project mandate 10.
-inline void to_json(nlohmann::json& j, const ProviderKind kind) {
-    core::mandate::enum_to_json(j, kind);
-}
+void to_json(nlohmann::json& j, const ProviderKind kind);
 
 /// @brief ADL JSON reader for `ProviderKind`, strictly non-throwing.
 ///
@@ -116,8 +114,6 @@ inline void to_json(nlohmann::json& j, const ProviderKind kind) {
 /// @param out Destination enumerator, untouched unless a known name parses.
 /// @note Spec `chrono/chrono-settings`, requirement "ProviderKind serializes
 ///       through the standard conversion set"; project mandate 10.
-inline void from_json(const nlohmann::json& j, ProviderKind& out) noexcept {
-    core::mandate::enum_from_json(j, out);
-}
+void from_json(const nlohmann::json& j, ProviderKind& out) noexcept;
 
 } // namespace nexigen::chrono

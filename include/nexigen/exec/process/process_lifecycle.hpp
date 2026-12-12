@@ -13,9 +13,9 @@
 #include <string>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
-#include <nexigen/core/enum_traits.hpp>
+#include <nexigen/core/enum_engine.hpp>
 #include <nexigen/core/serialization_mandate.hpp>
 
 namespace nexigen::exec {
@@ -66,14 +66,10 @@ namespace nexigen::exec {
 }
 
 /// @brief ADL JSON writer for the lifecycle state.
-inline void to_json(nlohmann::json& j, const ProcessLifecycleState value) {
-    core::mandate::enum_to_json(j, value);
-}
+void to_json(nlohmann::json& j, const ProcessLifecycleState value);
 
 /// @brief ADL JSON reader for the lifecycle state (non-throwing).
-inline void from_json(const nlohmann::json& j, ProcessLifecycleState& out) noexcept {
-    core::mandate::enum_from_json(j, out);
-}
+void from_json(const nlohmann::json& j, ProcessLifecycleState& out) noexcept;
 
 /// @brief One process lifecycle notification.
 ///

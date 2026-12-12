@@ -373,6 +373,27 @@ void test_vocabulary() {
     CO_CHECK(binding_back.channel_id == 1U);
     CO_CHECK(binding_back.node_id == 2U);
     CO_CHECK(binding_back.alias == "Drive");
+
+    // Converted enum pairs (change json-out-of-line-modules, ADR 0032): the
+    // declarations are in the headers and the definitions in the archive.
+    for (const cod::CoDecodeStatus status :
+         {cod::CoDecodeStatus::Ok, cod::CoDecodeStatus::TooLarge, cod::CoDecodeStatus::Aborted}) {
+        nlohmann::json j;
+        cod::to_json(j, status);
+        cod::CoDecodeStatus back = static_cast<cod::CoDecodeStatus>(0xff);
+        cod::from_json(j, back);
+        CO_CHECK(back == status);
+        cod::from_json(nlohmann::json{7}, back);
+        CO_CHECK(back == status);
+    }
+    for (const cod::NodeColourMode mode :
+         {cod::NodeColourMode::Node, cod::NodeColourMode::Criticality}) {
+        nlohmann::json j;
+        cod::to_json(j, mode);
+        cod::NodeColourMode back = cod::NodeColourMode::Node;
+        cod::from_json(j, back);
+        CO_CHECK(back == mode);
+    }
 }
 
 void test_presentation() {

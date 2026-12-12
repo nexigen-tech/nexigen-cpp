@@ -8,10 +8,10 @@
 #include <string>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 #include <nexigen/canopen/pdo_signal.hpp>
-#include <nexigen/core/enum_traits.hpp>
+#include <nexigen/core/enum_engine.hpp>
 #include <nexigen/core/serialization_mandate.hpp>
 
 namespace nexigen::canopen {
@@ -82,12 +82,8 @@ void from_json(const nlohmann::json& j, PdoDecodeResult& result) noexcept;
     return core::enum_value(name, out);
 }
 /// @brief Write a PDO decode status as JSON.
-inline void to_json(nlohmann::json& j, const PdoDecodeStatus value) {
-    core::mandate::enum_to_json(j, value);
-}
+void to_json(nlohmann::json& j, const PdoDecodeStatus value);
 /// @brief Read a PDO decode status without throwing.
-inline void from_json(const nlohmann::json& j, PdoDecodeStatus& value) noexcept {
-    core::mandate::enum_from_json(j, value);
-}
+void from_json(const nlohmann::json& j, PdoDecodeStatus& value) noexcept;
 
 } // namespace nexigen::canopen

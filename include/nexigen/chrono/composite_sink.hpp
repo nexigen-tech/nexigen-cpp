@@ -22,6 +22,8 @@
 #include <tuple>
 #include <utility>
 
+#include <nlohmann/json.hpp>
+
 #include <nexigen/chrono/snapshot.hpp>
 #include <nexigen/chrono/concepts/sink_concept.hpp>
 #include <nexigen/core/result.hpp>

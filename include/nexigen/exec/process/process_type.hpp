@@ -12,9 +12,9 @@
 #include <cstdint>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
-#include <nexigen/core/enum_traits.hpp>
+#include <nexigen/core/enum_engine.hpp>
 #include <nexigen/core/serialization_mandate.hpp>
 
 namespace nexigen::exec {
@@ -92,9 +92,7 @@ namespace nexigen::exec {
 /// @param value Process type to serialize.
 /// @note Spec `exec/process-types`, requirement "Process termination behavior
 ///       is declared"; project mandate 10.
-inline void to_json(nlohmann::json& j, ProcessType value) {
-    core::mandate::enum_to_json(j, value);
-}
+void to_json(nlohmann::json& j, ProcessType value);
 
 /// @brief Parse a process type from JSON without throwing.
 ///
@@ -105,8 +103,6 @@ inline void to_json(nlohmann::json& j, ProcessType value) {
 ///        known name.
 /// @note Spec `exec/process-types`, requirement "Process termination behavior
 ///       is declared"; project mandate 10.
-inline void from_json(const nlohmann::json& j, ProcessType& value) noexcept {
-    core::mandate::enum_from_json(j, value);
-}
+void from_json(const nlohmann::json& j, ProcessType& value) noexcept;
 
 } // namespace nexigen::exec

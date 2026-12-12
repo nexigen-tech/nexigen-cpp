@@ -915,7 +915,7 @@ Moving a public-path helper back to `include/nexigen/<module>/detail/` (or mergi
 _Avoid_: hiding a header, unexporting
 
 **Public surface budget**:
-The shrink-only ceilings in `quality/build-budget.tsv` for installed public headers (`public_headers`), the header-to-`.cpp` ratio (`header_ratio`, a reference with no dated target), the share of public headers reaching `nlohmann/json.hpp` (`json_reach_share`) and the count of public headers whose project-include closure exceeds 50 (`header_closure_over_50`), enforced by `cmake/check_build_budget.py`. `cmake/measure_header_cost.py` records the sampled include cost in `quality/header-cost.tsv` for the release bar. `cmake/public-surface.tsv` records the dated accepted exceptions.
+The shrink-only ceilings in `quality/build-budget.tsv` for installed public headers (`public_headers`), the header-to-`.cpp` ratio (`header_ratio`, a reference with no dated target), the share of public headers reaching `nlohmann/json.hpp` (`json_reach_share`), the count of public headers that include the parser directly (`json_direct_carriers`) and the count of public headers whose project-include closure exceeds 50 (`header_closure_over_50`), enforced by `cmake/check_build_budget.py`. `cmake/measure_header_cost.py` records the sampled include cost in `quality/header-cost.tsv` for the release bar. `cmake/public-surface.tsv` records the dated accepted exceptions.
 _Avoid_: header cap, API budget
 
 ### JSON-free vocabulary
@@ -929,8 +929,16 @@ _Avoid_: JSON-less API, plain vocabulary
 _Avoid_: main header, aggregate header
 
 **Out-of-line JSON pair**:
-A vocabulary `to_json`/`from_json` pair declared in its header with `<nlohmann/json_fwd.hpp>` and defined in a compiled unit of the module (`src/<module>/<type>_json.cpp`, introduced for `core` by ADR 0031). A consumer that serialises includes the vocabulary header and links the module; including the header never pulls the parser.
+A `to_json`/`from_json` pair for a non-template type declared in its public header with `<nlohmann/json_fwd.hpp>` and defined in a compiled unit of the module — beside the header (`src/<module>/<type>_json.cpp`) or in a grouping unit (`src/<module>/vocabulary_json.cpp`). The pattern was introduced for `core` by ADR 0031 and generalised to every module by ADR 0032. The definition is **never** moved into a companion `*_json.hpp` header a consumer must include. A consumer that serialises includes the header and links the module; including the header never pulls the parser. A template pair stays inline and includes the parser explicitly.
 _Avoid_: companion header, split JSON header
+
+**JSON direct carrier**:
+A public header that includes `nlohmann/json.hpp` directly. `json_direct_carriers` counts them; a conversion drops the count by one, while `json_reach_share` (closure) steps per wave. A header that must keep the parser — a parser helper, a settings loader, `Result<json>` or a template pair — is part of the non-convertible floor (ADR 0032).
+_Avoid_: json header, parser user
+
+**Out-of-line JSON wave**:
+A group of modules converted together under ADR 0032, ordered by convertible pair count and measured carrier delta: wave 1 `exec`, `chrono`, `canopen`; wave 2 `tracing`, `metrics`, `synchro`, `app`; wave 3 `hw`, `recorder`, `logging`, `hub`, `phm`, `contracts`; wave 4 `core`, `sm`, `runtime`, `diagnostics`. Each wave lowers both JSON ceilings in the same change; `cmake/audit_json_carriers.py` reproduces its numbers.
+_Avoid_: batch, sweep
 
 **Light header**:
 A header on `cmake/json-free-headers.txt` whose transitive project-include closure never reaches the `nlohmann/json.hpp` parser (a `json_fwd` forward declaration is allowed). A hot-path header includes `error_code.hpp` / `enum_engine.hpp`, not the umbrella.

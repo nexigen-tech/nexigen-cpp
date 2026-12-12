@@ -7,9 +7,9 @@
 #include <cstdint>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
-#include <nexigen/core/enum_traits.hpp>
+#include <nexigen/core/enum_engine.hpp>
 #include <nexigen/core/serialization_mandate.hpp>
 
 namespace nexigen::canopen::observability {
@@ -97,17 +97,13 @@ namespace nexigen::canopen::observability {
 /// @param j Destination JSON value.
 /// @param value Domain to serialize.
 /// @note Mandate 10; cold path only.
-inline void to_json(nlohmann::json& j, const CanOpenErrorDomain value) {
-    core::mandate::enum_to_json(j, value);
-}
+void to_json(nlohmann::json& j, const CanOpenErrorDomain value);
 
 /// @brief ADL JSON reader for an error domain, strictly non-throwing.
 ///
 /// @param j Source JSON value.
 /// @param value Destination, unchanged on a non-string or unknown name.
 /// @note Mandate 10; cold path only.
-inline void from_json(const nlohmann::json& j, CanOpenErrorDomain& value) noexcept {
-    core::mandate::enum_from_json(j, value);
-}
+void from_json(const nlohmann::json& j, CanOpenErrorDomain& value) noexcept;
 
 } // namespace nexigen::canopen::observability

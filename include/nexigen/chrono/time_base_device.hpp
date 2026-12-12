@@ -25,8 +25,6 @@
 #include <cstdint>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
-
 #include <nexigen/chrono/device_access_mode.hpp>
 #include <nexigen/chrono/time_base_estimator.hpp>
 

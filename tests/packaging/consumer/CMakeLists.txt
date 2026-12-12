@@ -17,6 +17,18 @@ target_link_libraries(nexigen_consumer PRIVATE
 add_executable(nexigen_error_code_json_consumer error_code_json.cpp)
 target_link_libraries(nexigen_error_code_json_consumer PRIVATE nexigen::core)
 
+# Module vocabulary consumers (change json-out-of-line-modules): one per
+# converted module, each calls a pair declared by the installed header and
+# defined in that module's archive.
+add_executable(nexigen_exec_json_consumer exec_json.cpp)
+target_link_libraries(nexigen_exec_json_consumer PRIVATE nexigen::exec)
+
+add_executable(nexigen_chrono_json_consumer chrono_json.cpp)
+target_link_libraries(nexigen_chrono_json_consumer PRIVATE nexigen::chrono)
+
+add_executable(nexigen_canopen_json_consumer canopen_json.cpp)
+target_link_libraries(nexigen_canopen_json_consumer PRIVATE nexigen::canopen)
+
 # Application facade consumers (change split-application): one built-in policy
 # links against the library instantiation; one custom policy includes the
 # definitions header and instantiates in this TU (change

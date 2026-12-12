@@ -12,7 +12,7 @@
 #include <string>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 #include <nexigen/chrono/lock_state.hpp>
 #include <nexigen/chrono/service_flags.hpp>

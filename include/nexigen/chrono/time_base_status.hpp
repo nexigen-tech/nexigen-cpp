@@ -16,9 +16,9 @@
 #include <cstdint>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
-#include <nexigen/core/enum_traits.hpp>
+#include <nexigen/core/enum_engine.hpp>
 #include <nexigen/core/serialization_mandate.hpp>
 
 namespace nexigen::chrono {
@@ -97,17 +97,13 @@ namespace nexigen::chrono {
 /// @param j Destination JSON value, replaced by the canonical name string.
 /// @param value Status to serialize.
 /// @note Spec `chrono/time-base`, requirement "Time-base status"; mandate 10.
-inline void to_json(nlohmann::json& j, const TimeBaseStatus value) {
-    core::mandate::enum_to_json(j, value);
-}
+void to_json(nlohmann::json& j, const TimeBaseStatus value);
 
 /// @brief ADL JSON reader for `TimeBaseStatus`, strictly non-throwing.
 ///
 /// @param j Source JSON value.
 /// @param out Destination enumerator, untouched unless a known name parses.
 /// @note Spec `chrono/time-base`, requirement "Time-base status"; mandate 10.
-inline void from_json(const nlohmann::json& j, TimeBaseStatus& out) noexcept {
-    core::mandate::enum_from_json(j, out);
-}
+void from_json(const nlohmann::json& j, TimeBaseStatus& out) noexcept;
 
 } // namespace nexigen::chrono

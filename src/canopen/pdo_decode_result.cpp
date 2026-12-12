@@ -1,7 +1,10 @@
+#include <nlohmann/json.hpp>
+
 #include <nexigen/canopen/pdo_decode_result.hpp>
 
 #include <utility>
 
+#include <nexigen/core/enum_traits.hpp>
 #include <nexigen/core/json_field.hpp>
 
 namespace nexigen::canopen {

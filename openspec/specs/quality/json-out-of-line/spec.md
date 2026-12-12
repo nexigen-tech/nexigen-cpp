@@ -1,4 +1,4 @@
-# Spec Delta
+# quality/json-out-of-line Specification
 
 ## Purpose
 
@@ -6,18 +6,21 @@ Defines the module-wide rule for out-of-line JSON: a public header declares its 
 pulls the parser, the definition compiles in the module's library, progress is tracked by a
 metric that moves per converted header, and the reachable floor of the approach is stated.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: A public header of any module declares JSON without the parser
 
 A public header that provides `to_json`/`from_json` for a non-template type SHALL declare them
-with a forward-declared JSON type and SHALL NOT include `nlohmann/json.hpp`, directly or through
-a project header. The definitions SHALL live in a compiled unit of the header's module.
+with a forward-declared JSON type and SHALL NOT include `nlohmann/json.hpp` directly. The
+definitions SHALL live in a compiled unit of the header's module. A converted header SHALL not
+reach the parser through a project header owned by its own conversion wave.
 
 #### Scenario: A converted header leaves the direct carrier set
 
 - **WHEN** a module converts one of its non-template pairs
-- **THEN** the header declares with `json_fwd`, is on the JSON-free list, and `json_direct_carriers` drops by one
+- **THEN** the header declares with `json_fwd`, stops including the parser directly and
+  `json_direct_carriers` drops by one; it is added to the JSON-free list once its project closure
+  is parser-free, which may be a later wave when only a later module's carrier remains
 
 #### Scenario: The consumer still links
 
@@ -69,7 +72,9 @@ non-convertible carriers) SHALL be recorded with the reason, not carried as a da
 #### Scenario: The target matches the floor
 
 - **WHEN** the budget file is read
-- **THEN** `json_reach_share` targets the measured floor of this program and the earlier, lower ambition is recorded in the ADR as a different program
+- **THEN** `json_reach_share` targets the measured floor of this program, and the ADR records
+  both the earlier ambition that the pair program now meets and the parser program that would be
+  needed to go below the floor
 
 #### Scenario: Waves are named
 

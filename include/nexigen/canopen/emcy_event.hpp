@@ -9,7 +9,7 @@
 #include <string>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 #include <nexigen/hw/can/can_message.hpp>
 
@@ -20,17 +20,17 @@ struct EmcyEvent {
     /// @brief Maximum manufacturer data bytes in one EMCY frame.
     static constexpr std::size_t max_producer_data{5U};
 
-    std::uint8_t node_id{0};                                   ///< Sending node id.
-    std::uint16_t error_code{0};                               ///< Emergency error code.
-    std::uint8_t error_register{0};                            ///< Error register byte.
+    std::uint8_t node_id{0};                                     ///< Sending node id.
+    std::uint16_t error_code{0};                                 ///< Emergency error code.
+    std::uint8_t error_register{0};                              ///< Error register byte.
     std::array<std::uint8_t, max_producer_data> producer_data{}; ///< Manufacturer bytes.
-    std::uint8_t producer_size{0};                             ///< Valid manufacturer bytes.
+    std::uint8_t producer_size{0};                               ///< Valid manufacturer bytes.
 
     /// @brief Cold-path diagnostic rendering.
     /// @return One-line event summary.
     [[nodiscard]] std::string to_string() const {
-        return std::format("EmcyEvent(node={}, code=0x{:04x}, register=0x{:02x}, data={})",
-                           node_id, error_code, error_register, producer_size);
+        return std::format("EmcyEvent(node={}, code=0x{:04x}, register=0x{:02x}, data={})", node_id,
+                           error_code, error_register, producer_size);
     }
 };
 

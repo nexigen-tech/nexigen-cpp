@@ -1,5 +1,41 @@
 # Changelog
 
+## Unreleased — json-out-of-line-modules
+
+### Wave 1 converts the `exec`, `chrono` and `canopen` vocabulary JSON
+
+68 public headers in `exec`, `chrono` and `canopen` stop including
+`nlohmann/json.hpp`, and three headers that reached the parser only through a
+project header join them (`chrono/console_sink.hpp`, `chrono/null_sink.hpp`,
+`canopen/sdo_event.hpp`). They declare their `to_json`/`from_json` pair with
+`<nlohmann/json_fwd.hpp>`, use the JSON-free `core/enum_engine.hpp` for their
+names, and the definitions compile in `src/exec/vocabulary_json.cpp`,
+`src/chrono/vocabulary_json.cpp` and `src/canopen/vocabulary_json.cpp`.
+`chrono/composite_sink.hpp` is a template pair, so its parser include is now
+explicit instead of arriving through `snapshot.hpp`.
+
+- `json_direct_carriers` is a new build-budget metric: public headers that
+  include the parser directly. It drops **222 → 155** in wave 1 (ceiling and
+  18-carrier floor dated 2028-06-30).
+- `json_reach_share` **67.2 % (383 / 570) → 50.9 % (290 / 570)**. The 60 % and
+  40 % directions are crossed by the pair program itself; the measured floor is
+  the post-wave projection **12.6 % (72 / 570)**. `header_ratio` follows the
+  three new units (1.59218 → 1.57895); `header_closure_over_50` stays 23.
+- The converted definitions are compiled, never companion headers: a consumer
+  that serialises links the module archive, a consumer that only includes the
+  vocabulary header never compiles the parser. `exec/suite/suite_manifest.hpp`
+  standalone halves from 980.4 ms to **494.1 ms**.
+- `cmake/json-free-headers.txt` gains the wave-1 headers whose project closure
+  is parser-free; the ten headers that still reach `app/run_identity.hpp`,
+  `contracts/app_state.hpp`, `core/settings_diagnostic.hpp`,
+  `core/diagnostic_event.hpp` or `hw/can/can_message.hpp` join it in the wave
+  that converts those carriers.
+- `cmake/audit_json_carriers.py` is the committed analysis method for the
+  per-module table, the keep list and the wave ladder. The packaging smoke test
+  compiles and runs one installed consumer per converted module.
+
+Decision, baseline and measurements: `docs/adr/0032-json-out-of-line-modules.md`.
+
 ## Unreleased — json-out-of-line-core
 
 ### The core vocabulary declares JSON; the core library defines it

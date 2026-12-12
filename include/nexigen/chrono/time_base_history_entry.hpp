@@ -16,7 +16,7 @@
 #include <string>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 #include <nexigen/chrono/domain_coefficient.hpp>
 #include <nexigen/chrono/service_flags.hpp>

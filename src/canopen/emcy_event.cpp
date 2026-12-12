@@ -1,3 +1,5 @@
+#include <nlohmann/json.hpp>
+
 #include <nexigen/canopen/emcy_event.hpp>
 
 #include <algorithm>

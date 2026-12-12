@@ -11,7 +11,7 @@
 #include <string>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 #include <nexigen/chrono/json_file_sink_config.hpp>
 #include <nexigen/chrono/time_base_history_entry.hpp>
@@ -97,8 +97,6 @@ private:
 /// @param j Destination JSON value.
 /// @param writer Writer being described.
 /// @note Project mandate 10.
-inline void to_json(nlohmann::json& j, const TimeBaseHistoryWriter& writer) {
-    j = nlohmann::json{{"type", "TimeBaseHistoryWriter"}, {"open", writer.is_open()}};
-}
+void to_json(nlohmann::json& j, const TimeBaseHistoryWriter& writer);
 
 } // namespace nexigen::chrono

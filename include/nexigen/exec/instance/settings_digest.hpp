@@ -5,7 +5,7 @@
 #include <string>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 namespace nexigen::exec {
 
@@ -31,24 +31,10 @@ struct SettingsDigest {
 }
 
 /// @brief ADL JSON writer for one settings digest.
-inline void to_json(nlohmann::json& j, const SettingsDigest& digest) {
-    j = nlohmann::json{{"path", digest.path}, {"sha256", digest.sha256}};
-}
+void to_json(nlohmann::json& j, const SettingsDigest& digest);
 
 /// @brief ADL JSON reader for one settings digest (non-throwing).
-inline void from_json(const nlohmann::json& j, SettingsDigest& digest) noexcept {
-    if (!j.is_object()) {
-        return;
-    }
-    const auto path = j.find("path");
-    if (path != j.end() && path->is_string()) {
-        digest.path = path->get<std::string>();
-    }
-    const auto sha = j.find("sha256");
-    if (sha != j.end() && sha->is_string()) {
-        digest.sha256 = sha->get<std::string>();
-    }
-}
+void from_json(const nlohmann::json& j, SettingsDigest& digest) noexcept;
 
 } // namespace nexigen::exec
 

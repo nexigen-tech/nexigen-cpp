@@ -5,7 +5,7 @@
 #include <format>
 #include <string>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 #include <nexigen/canopen/co_service.hpp>
 

@@ -178,10 +178,18 @@ cmake -S "$SCRIPT_DIR/consumer" -B "$PREFIX/consumer-build" -G Ninja \
     -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_PREFIX_PATH="$PREFIX_PATH" \
     "${EXTRA_CMAKE_ARGS[@]}"
-# Compiled JSON definitions (change json-out-of-line-core): the installed
-# umbrella header declares the pair and the installed core archive defines it.
-cmake --build "$PREFIX/consumer-build" --target nexigen_error_code_json_consumer
+# Compiled JSON definitions (change json-out-of-line-core, generalised by
+# json-out-of-line-modules): the installed header declares the pair and the
+# installed module archive defines it.
+cmake --build "$PREFIX/consumer-build" --target \
+    nexigen_error_code_json_consumer \
+    nexigen_exec_json_consumer \
+    nexigen_chrono_json_consumer \
+    nexigen_canopen_json_consumer
 "$PREFIX/consumer-build/nexigen_error_code_json_consumer"
+"$PREFIX/consumer-build/nexigen_exec_json_consumer"
+"$PREFIX/consumer-build/nexigen_chrono_json_consumer"
+"$PREFIX/consumer-build/nexigen_canopen_json_consumer"
 
 if [[ "$COM_BUILD" == "ON" ]]; then
     cmake --build "$PREFIX/consumer-build"

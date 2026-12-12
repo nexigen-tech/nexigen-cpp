@@ -7,7 +7,7 @@
 #include <string>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 #include <nexigen/canopen/nmt_command.hpp>
 #include <nexigen/canopen/nmt_state.hpp>
@@ -17,8 +17,8 @@ namespace nexigen::canopen {
 
 /// @brief NMT command observed on `0x000`.
 struct NmtCommandEvent {
-    NmtCommand command{NmtCommand::Unknown}; ///< Decoded command.
-    std::uint8_t target{0};                  ///< Target node, `0` for broadcast.
+    NmtCommand command{NmtCommand::Unknown};     ///< Decoded command.
+    std::uint8_t target{0};                      ///< Target node, `0` for broadcast.
     NmtState resulting_state{NmtState::Unknown}; ///< State the target enters.
 
     /// @brief Cold-path diagnostic rendering.

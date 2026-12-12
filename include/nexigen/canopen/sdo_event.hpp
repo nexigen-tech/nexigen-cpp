@@ -1,6 +1,8 @@
 // nexigen::canopen — one decoded SDO event.
 #pragma once
 
+#include <nlohmann/json_fwd.hpp>
+
 #include <cstddef>
 #include <cstdint>
 #include <format>
@@ -48,8 +50,8 @@ struct SdoEvent {
 /// @param message Frame to inspect.
 /// @param response Whether the frame came from `0x580 + node`.
 /// @return Event, or `std::nullopt` when the frame is not SDO.
-[[nodiscard]] std::optional<SdoEvent>
-decode_sdo_frame(const nexigen::hw::can::CanMessage& message, bool response) noexcept;
+[[nodiscard]] std::optional<SdoEvent> decode_sdo_frame(const nexigen::hw::can::CanMessage& message,
+                                                       bool response) noexcept;
 
 /// @brief Serialize one SDO event.
 void to_json(nlohmann::json& j, const SdoEvent& event);

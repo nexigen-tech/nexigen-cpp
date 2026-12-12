@@ -7,7 +7,7 @@
 #include <string>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 #include <nexigen/canopen/nmt_state.hpp>
 #include <nexigen/hw/can/can_message.hpp>
@@ -16,9 +16,9 @@ namespace nexigen::canopen {
 
 /// @brief Heartbeat or boot-up observed on `0x700 + node`.
 struct HeartbeatEvent {
-    std::uint8_t node_id{0};              ///< Sending node id.
-    NmtState state{NmtState::Unknown};    ///< Reported NMT state.
-    bool boot_up{false};                  ///< Boot-up message when true.
+    std::uint8_t node_id{0};           ///< Sending node id.
+    NmtState state{NmtState::Unknown}; ///< Reported NMT state.
+    bool boot_up{false};               ///< Boot-up message when true.
 
     /// @brief Cold-path diagnostic rendering.
     /// @return One-line event summary.

@@ -5,9 +5,9 @@
 #include <cstdint>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
-#include <nexigen/core/enum_traits.hpp>
+#include <nexigen/core/enum_engine.hpp>
 #include <nexigen/core/serialization_mandate.hpp>
 
 namespace nexigen::canopen {
@@ -53,12 +53,8 @@ namespace nexigen::canopen {
     return core::enum_value(name, out);
 }
 /// @brief Write an EDS object type as JSON.
-inline void to_json(nlohmann::json& j, const EdsObjectType value) {
-    core::mandate::enum_to_json(j, value);
-}
+void to_json(nlohmann::json& j, const EdsObjectType value);
 /// @brief Read an EDS object type without throwing.
-inline void from_json(const nlohmann::json& j, EdsObjectType& value) noexcept {
-    core::mandate::enum_from_json(j, value);
-}
+void from_json(const nlohmann::json& j, EdsObjectType& value) noexcept;
 
 } // namespace nexigen::canopen

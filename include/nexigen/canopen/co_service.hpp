@@ -5,9 +5,9 @@
 #include <cstdint>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
-#include <nexigen/core/enum_traits.hpp>
+#include <nexigen/core/enum_engine.hpp>
 #include <nexigen/core/serialization_mandate.hpp>
 
 namespace nexigen::canopen {
@@ -65,12 +65,8 @@ namespace nexigen::canopen {
     return core::enum_value(name, out);
 }
 /// @brief Write a CANopen service as JSON.
-inline void to_json(nlohmann::json& j, const CoService value) {
-    core::mandate::enum_to_json(j, value);
-}
+void to_json(nlohmann::json& j, const CoService value);
 /// @brief Read a CANopen service without throwing.
-inline void from_json(const nlohmann::json& j, CoService& value) noexcept {
-    core::mandate::enum_from_json(j, value);
-}
+void from_json(const nlohmann::json& j, CoService& value) noexcept;
 
 } // namespace nexigen::canopen

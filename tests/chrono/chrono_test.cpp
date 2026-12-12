@@ -61,6 +61,8 @@
 #include <nexigen/runtime/affinity.hpp>
 #include <nexigen/chrono/json_file_sink.hpp>
 #include <nexigen/chrono/null_sink.hpp>
+#include <nexigen/chrono/service_flags.hpp>
+#include <nexigen/chrono/time_base_history_writer.hpp>
 #include <nexigen/chrono/stamp_source.hpp>
 #include <nexigen/chrono/civil_time.hpp>
 #include <nexigen/chrono/utc_offset.hpp>
@@ -679,6 +681,65 @@ void test_enum_contracts() {
     NX_CHECK(kind == ProviderKind::daemon);
     NX_CHECK(to_string(static_cast<ProviderKind>(0x7f)) == "Unknown");
     NX_CHECK(std::format("{}", ProviderKind::manual) == "manual");
+}
+
+void test_json_vocabulary_wave1() {
+    // Converted pairs (change json-out-of-line-modules, ADR 0032): the
+    // declaration is in the vocabulary header and the definition in the module
+    // archive, so these calls also prove the out-of-line split is linkable.
+    for (const ServiceFlag flag : {ServiceFlag::PhcPresent, ServiceFlag::TaiSynchronized}) {
+        nlohmann::json j;
+        to_json(j, flag);
+        NX_CHECK(j.is_string());
+        ServiceFlag back{};
+        from_json(j, back);
+        NX_CHECK(back == flag);
+        from_json(nlohmann::json{7}, back);
+        NX_CHECK(back == flag);
+    }
+    for (const TimeSyncStatus status :
+         {TimeSyncStatus::Ok, TimeSyncStatus::Stepped, TimeSyncStatus::GoingBackwards,
+          TimeSyncStatus::RateExceeded}) {
+        nlohmann::json j;
+        to_json(j, status);
+        TimeSyncStatus back = TimeSyncStatus::Ok;
+        from_json(j, back);
+        NX_CHECK(back == status);
+    }
+    for (const TimeDomainClass cls : {TimeDomainClass::SystemClock, TimeDomainClass::CycleCounter,
+                                      TimeDomainClass::DeviceClock}) {
+        nlohmann::json j;
+        to_json(j, cls);
+        TimeDomainClass back = TimeDomainClass::SystemClock;
+        from_json(j, back);
+        NX_CHECK(back == cls);
+    }
+
+    char tmpl[] = "/tmp/nexigen_chrono_json_XXXXXX";
+    const int fd = ::mkstemp(tmpl);
+    NX_CHECK(fd >= 0);
+    ::close(fd);
+    ::unlink(tmpl);
+    JsonFileSinkConfig config;
+    config.path = tmpl;
+    config.append = true;
+    {
+        JsonFileSink sink{config};
+        NX_CHECK(sink.is_open());
+        nlohmann::json j;
+        to_json(j, sink);
+        NX_CHECK(j["type"] == "JsonFileSink");
+        NX_CHECK(j["open"] == true);
+    }
+    {
+        TimeBaseHistoryWriter writer{config};
+        NX_CHECK(writer.is_open());
+        nlohmann::json j;
+        to_json(j, writer);
+        NX_CHECK(j["type"] == "TimeBaseHistoryWriter");
+        NX_CHECK(j["open"] == true);
+    }
+    ::unlink(tmpl);
 }
 
 void test_snapshot() {
@@ -2193,6 +2254,7 @@ int main() {
     run_suite("time_format", test_time_format);
     run_suite("diag_strings", test_diag_strings);
     run_suite("enum_contracts", test_enum_contracts);
+    run_suite("json_vocabulary_wave1", test_json_vocabulary_wave1);
     run_suite("time_domain", test_time_domain);
     run_suite("int128_and_maps", test_int128_and_maps);
     run_suite("snapshot", test_snapshot);

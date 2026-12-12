@@ -201,11 +201,15 @@ Membership is the contract, not a directory rule: most headers legitimately
 define a per-type JSON pair by mandate. To add a header, rewrite its carrier
 include from `result.hpp` to `error_code.hpp` (and `enum_traits.hpp` to
 `enum_engine.hpp`), or move the pair's definition to `src/<module>/` and declare
-it with `json_fwd`, build all trees, then add its line. The gate runs in
-`scripts/run-quality-gates.sh`, CI next to the layering step, and as the
-`nexigen_json_free_gate` CTest entry; `nexigen_json_free_gate_selftest` covers
-the failure modes. The decision records are
-`docs/adr/0016-json-free-vocabulary.md` and `docs/adr/0031-json-out-of-line-core.md`.
+it with `json_fwd`, build all trees, then add its line. A converted header joins
+the list only when its *whole* project closure is parser-free; a header that
+still reaches `app/run_identity.hpp`, `contracts/app_state.hpp` or another
+module's carrier joins in the wave that converts that carrier (ADR 0032). The
+gate runs in `scripts/run-quality-gates.sh`, CI next to the layering step, and
+as the `nexigen_json_free_gate` CTest entry; `nexigen_json_free_gate_selftest`
+covers the failure modes. The decision records are
+`docs/adr/0016-json-free-vocabulary.md`, `docs/adr/0031-json-out-of-line-core.md`
+and `docs/adr/0032-json-out-of-line-modules.md`.
 
 ## com vocabulary/transport split
 
@@ -404,15 +408,24 @@ the ceiling is lowered in the same change.
 - **`json_reach_share`**: the percentage of public non-`detail/`, non-shim
   headers whose transitive project-include closure reaches the full
   `nlohmann/json.hpp` parser. Reaching only `nlohmann/json_fwd.hpp` does not
-  count; the forward declaration is cheap. Today 67.2 % (383 / 570); interim
-  target 60 % by 2027-06-30, 40 % long-term (ADR 0031).
+  count; the forward declaration is cheap. Today 50.9 % (290 / 570); target
+  12.6 % by 2028-06-30, the post-wave projection of the pair program (ADR 0032).
+  The 60 % milestone is crossed by wave 1 and the 40 % direction by wave 3.
+- **`json_direct_carriers`**: the count of public non-`detail/`, non-shim
+  headers that include `nlohmann/json.hpp` directly. It drops one per converted
+  header, so a conversion wave is visible immediately. Today 155; target 18 —
+  the non-convertible floor (parser helpers, settings loaders, `Result<json>`
+  and template pairs) — by 2028-06-30 (ADR 0032).
 - **`header_closure_over_50`**: the count of public headers whose project-include
   closure contains more than 50 headers. Today 23; target 12 by 2027-06-30.
 
-The last two carry dated targets: missing one after its date fails. All of them
+`json_reach_share`, `json_direct_carriers` and `header_closure_over_50` carry
+dated targets: missing one after its date fails. All of them
 are computed from the include graph without a compiler.
 `cmake/header_graph.py` is the single closure walk, shared with the JSON-free
-and header-closure gates. The incremental compile p95 is measured with Clang
+and header-closure gates. The out-of-line program's per-module table, keep list
+and wave ladder come from `cmake/audit_json_carriers.py` (ADR 0032). The
+incremental compile p95 is measured with Clang
 `-ftime-trace` over a fixed translation-unit sample and written to the same
 file; it is report-only. The decision record is ADR 0030.
 
@@ -422,7 +435,7 @@ file; it is report-only. The decision record is ADR 0030.
 python3 cmake/measure_header_cost.py --build-dir build-release-com --output quality/header-cost.tsv
 ```
 
-`cmake/header-cost-sample.txt` names 24 headers: the most-included public header
+`cmake/header-cost-sample.txt` names 26 headers: the most-included public header
 of each module plus the six recorded heavy headers. The tool compiles each one
 standalone (`-fsyntax-only`, three runs) with the project's semantic front-end
 flags of the widest project translation unit in the build's compilation database

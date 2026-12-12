@@ -20,7 +20,7 @@
 #include <string>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 #include <nexigen/core/serialization_mandate.hpp>
 
@@ -84,21 +84,14 @@ enum class ClientState : std::uint8_t {
 /// @param j Destination JSON value.
 /// @param value State to serialize.
 /// @note Project mandate 10.
-inline void to_json(nlohmann::json& j, const ClientState value) {
-    j = std::string(to_string(value));
-}
+void to_json(nlohmann::json& j, const ClientState value);
 
 /// @brief ADL JSON reader for `ClientState`, strictly non-throwing.
 ///
 /// @param j Source JSON value.
 /// @param out Destination, untouched unless a known name parses.
 /// @note Project mandate 10.
-inline void from_json(const nlohmann::json& j, ClientState& out) noexcept {
-    const auto* const name = j.get_ptr<const nlohmann::json::string_t*>();
-    if (name != nullptr) {
-        static_cast<void>(from_string(std::string_view(*name), out));
-    }
-}
+void from_json(const nlohmann::json& j, ClientState& out) noexcept;
 
 /// @brief Time-base client configuration.
 ///

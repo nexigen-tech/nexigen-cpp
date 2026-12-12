@@ -5,9 +5,9 @@
 #include <cstdint>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
-#include <nexigen/core/enum_traits.hpp>
+#include <nexigen/core/enum_engine.hpp>
 #include <nexigen/core/serialization_mandate.hpp>
 
 namespace nexigen::canopen {
@@ -64,14 +64,10 @@ namespace nexigen::canopen {
 /// @brief Write an NMT command as JSON.
 /// @param j Destination JSON value.
 /// @param value Command to serialize.
-inline void to_json(nlohmann::json& j, const NmtCommand value) {
-    core::mandate::enum_to_json(j, value);
-}
+void to_json(nlohmann::json& j, const NmtCommand value);
 /// @brief Read an NMT command without throwing.
 /// @param j Source JSON value.
 /// @param value Destination, untouched on failure.
-inline void from_json(const nlohmann::json& j, NmtCommand& value) noexcept {
-    core::mandate::enum_from_json(j, value);
-}
+void from_json(const nlohmann::json& j, NmtCommand& value) noexcept;
 
 } // namespace nexigen::canopen

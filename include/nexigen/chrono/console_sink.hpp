@@ -11,6 +11,8 @@
 // are retried; an unrecoverable write error is reported as SystemError.
 #pragma once
 
+#include <nlohmann/json_fwd.hpp>
+
 #include <charconv>
 #include <cstddef>
 #include <cstdint>

@@ -10,9 +10,9 @@
 #include <format>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
-#include <nexigen/core/enum_traits.hpp>
+#include <nexigen/core/enum_engine.hpp>
 #include <nexigen/core/serialization_mandate.hpp>
 #include <nexigen/chrono/time_domain_class.hpp>
 
@@ -117,16 +117,12 @@ namespace nexigen::chrono {
 /// @brief ADL JSON writer for `TimeDomain`.
 /// @param j Destination JSON value.
 /// @param domain Domain to serialize.
-inline void to_json(nlohmann::json& j, const TimeDomain domain) {
-    core::mandate::enum_to_json(j, domain);
-}
+void to_json(nlohmann::json& j, const TimeDomain domain);
 
 /// @brief ADL JSON reader for `TimeDomain`, non-throwing.
 /// @param j Source JSON value.
 /// @param domain Destination, untouched on a miss.
-inline void from_json(const nlohmann::json& j, TimeDomain& domain) noexcept {
-    core::mandate::enum_from_json(j, domain);
-}
+void from_json(const nlohmann::json& j, TimeDomain& domain) noexcept;
 
 } // namespace nexigen::chrono
 

@@ -5,6 +5,8 @@
 #include <cerrno>
 #include <time.h>
 
+#include <nlohmann/json.hpp>
+
 #include <nexigen/core/json_field.hpp>
 
 namespace nexigen::exec {

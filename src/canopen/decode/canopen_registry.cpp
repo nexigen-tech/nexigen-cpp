@@ -1,3 +1,5 @@
+#include <nlohmann/json.hpp>
+
 #include <nexigen/canopen/decode/canopen_registry.hpp>
 
 #include <format>

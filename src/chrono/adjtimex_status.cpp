@@ -2,6 +2,8 @@
 #include <cerrno>
 #include <format>
 
+#include <nlohmann/json.hpp>
+
 #include <nexigen/chrono/adjtimex_status.hpp>
 
 #if defined(__linux__)

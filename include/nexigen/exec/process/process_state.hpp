@@ -12,9 +12,9 @@
 #include <format>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
-#include <nexigen/core/enum_traits.hpp>
+#include <nexigen/core/enum_engine.hpp>
 #include <nexigen/core/serialization_mandate.hpp>
 
 namespace nexigen::exec {
@@ -88,18 +88,14 @@ namespace nexigen::exec {
 /// @param j Destination JSON value.
 /// @param value State to serialize.
 /// @note Spec `exec/process-types`, requirement "Process lifecycle states".
-inline void to_json(nlohmann::json& j, ProcessState value) {
-    core::mandate::enum_to_json(j, value);
-}
+void to_json(nlohmann::json& j, ProcessState value);
 
 /// @brief Parse a process state from JSON without throwing.
 ///
 /// @param j Source JSON value.
 /// @param value Target; unchanged on failure.
 /// @note Spec `exec/process-types`, requirement "Process lifecycle states".
-inline void from_json(const nlohmann::json& j, ProcessState& value) noexcept {
-    core::mandate::enum_from_json(j, value);
-}
+void from_json(const nlohmann::json& j, ProcessState& value) noexcept;
 
 } // namespace nexigen::exec
 

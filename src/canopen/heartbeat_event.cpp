@@ -1,3 +1,5 @@
+#include <nlohmann/json.hpp>
+
 #include <nexigen/canopen/heartbeat_event.hpp>
 
 #include <nexigen/core/json_field.hpp>

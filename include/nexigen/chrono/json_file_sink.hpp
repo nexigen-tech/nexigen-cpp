@@ -20,7 +20,7 @@
 #include <cerrno>
 #include <fcntl.h>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 #include <nexigen/chrono/json_file_sink_config.hpp>
 #include <nexigen/chrono/snapshot.hpp>
@@ -205,9 +205,7 @@ private:
 /// @param sink File sink being described.
 /// @note Spec `chrono/chrono-sink`, requirement "JSON-file chrono sink"; project
 ///       mandate 10.
-inline void to_json(nlohmann::json& j, const JsonFileSink& sink) {
-    j = nlohmann::json{{"type", "JsonFileSink"}, {"open", sink.is_open()}};
-}
+void to_json(nlohmann::json& j, const JsonFileSink& sink);
 
 static_assert(concepts::Sink<JsonFileSink>, "JsonFileSink must satisfy the sink contract");
 

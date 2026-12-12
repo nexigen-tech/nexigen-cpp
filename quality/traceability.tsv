@@ -143,6 +143,7 @@ quality/code-structure	nexigen_complexity_gate,nexigen_json_vocabulary_gate,nexi
 quality/coverage	nexigen_complexity_gate,nexigen_json_vocabulary_gate,nexigen_lint_guard_selftest	
 quality/detail-privacy	nexigen_detail_privacy_gate,nexigen_detail_privacy_gate_selftest	detail-privacy gate and its scenarios
 quality/header-cost	nexigen_build_budget_gate,nexigen_build_budget_gate_selftest,nexigen_header_closure_gate,nexigen_header_closure_gate_selftest	reference ratio, JSON reach, closure count, sampled cost (release bar)
+quality/json-out-of-line	nexigen_json_free_gate,nexigen_json_free_gate_selftest,nexigen_build_budget_gate,nexigen_build_budget_gate_selftest	out-of-line JSON pattern, direct-carrier budget
 quality/module-layering	nexigen_layering_gate,nexigen_layering_gate_selftest	
 quality/link-graph	nexigen_link_graph_gate,nexigen_link_graph_gate_selftest	
 quality/public-surface	nexigen_public_surface_gate,nexigen_public_surface_gate_selftest	promotion/signature rule, dated exceptions and budget target

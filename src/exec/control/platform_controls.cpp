@@ -4,6 +4,8 @@
 
 #include <cctype>
 
+#include <nlohmann/json.hpp>
+
 #include <nexigen/core/json_field.hpp>
 #include <nexigen/core/serialization_mandate.hpp>
 #include <nexigen/runtime/thread_management_json.hpp>

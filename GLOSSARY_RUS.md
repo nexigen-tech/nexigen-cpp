@@ -915,7 +915,7 @@ _Избегать_: installed tree, exported headers
 _Избегать_: hiding a header, unexporting
 
 **Public surface budget** (бюджет публичной поверхности):
-Shrink-only потолки в `quality/build-budget.tsv` для установленных публичных заголовков (`public_headers`), отношения заголовков к `.cpp` (`header_ratio` — справочное, без датированной цели), доли публичных заголовков, достигающих `nlohmann/json.hpp` (`json_reach_share`), и числа публичных заголовков с транзитивным замыканием больше 50 (`header_closure_over_50`), которые проверяет `cmake/check_build_budget.py`. `cmake/measure_header_cost.py` записывает выборочную стоимость включения в `quality/header-cost.tsv` для release bar. Датированные принятые исключения записаны в `cmake/public-surface.tsv`.
+Shrink-only потолки в `quality/build-budget.tsv` для установленных публичных заголовков (`public_headers`), отношения заголовков к `.cpp` (`header_ratio` — справочное, без датированной цели), доли публичных заголовков, достигающих `nlohmann/json.hpp` (`json_reach_share`), числа публичных заголовков, включающих парсер напрямую (`json_direct_carriers`), и числа публичных заголовков с транзитивным замыканием больше 50 (`header_closure_over_50`), которые проверяет `cmake/check_build_budget.py`. `cmake/measure_header_cost.py` записывает выборочную стоимость включения в `quality/header-cost.tsv` для release bar. Датированные принятые исключения записаны в `cmake/public-surface.tsv`.
 _Избегать_: header cap, API budget
 
 ### Словарь без JSON
@@ -929,8 +929,16 @@ _Избегать_: JSON-less API, plain vocabulary
 _Избегать_: main header, aggregate header
 
 **Out-of-line JSON pair** (вынесенная JSON-пара):
-Пара `to_json`/`from_json` словаря, объявленная в своём заголовке через `<nlohmann/json_fwd.hpp>` и определённая в скомпилированном юните модуля (`src/<module>/<type>_json.cpp`; для `core` введена ADR 0031). Потребитель, который сериализует, включает заголовок словаря и линкует модуль; включение заголовка никогда не тянет парсер.
+Пара `to_json`/`from_json` для нешаблонного типа, объявленная в публичном заголовке через `<nlohmann/json_fwd.hpp>` и определённая в скомпилированном юните модуля — рядом с заголовком (`src/<module>/<type>_json.cpp`) или в группирующем юните (`src/<module>/vocabulary_json.cpp`). Паттерн введён для `core` в ADR 0031 и обобщён на все модули в ADR 0032. Определение **никогда** не переносится в companion-заголовок `*_json.hpp`, который потребитель обязан включать. Потребитель, который сериализует, включает заголовок и линкует модуль; включение заголовка никогда не тянет парсер. Шаблонная пара остаётся inline и включает парсер явно.
 _Избегать_: companion header, split JSON header
+
+**JSON direct carrier** (прямой носитель JSON):
+Публичный заголовок, который включает `nlohmann/json.hpp` напрямую. `json_direct_carriers` считает их; конверсия уменьшает счётчик на единицу, тогда как `json_reach_share` (замыкание) меняется ступенями по волнам. Заголовок, который обязан держать парсер — parser helper, загрузчик настроек, `Result<json>` или шаблонная пара — входит в несокращаемый остаток (ADR 0032).
+_Избегать_: json header, parser user
+
+**Out-of-line JSON wave** (волна выноса JSON):
+Группа модулей, конвертируемая вместе по ADR 0032, упорядоченная по числу конвертируемых пар и измеренной дельте носителей: волна 1 — `exec`, `chrono`, `canopen`; волна 2 — `tracing`, `metrics`, `synchro`, `app`; волна 3 — `hw`, `recorder`, `logging`, `hub`, `phm`, `contracts`; волна 4 — `core`, `sm`, `runtime`, `diagnostics`. Каждая волна опускает оба JSON-потолка в той же смене; числа воспроизводит `cmake/audit_json_carriers.py`.
+_Избегать_: batch, sweep
 
 **Light header** (лёгкий заголовок):
 Заголовок из `cmake/json-free-headers.txt`, транзитивное замыкание project-include которого никогда не достигает парсера `nlohmann/json.hpp` (forward-объявление `json_fwd` допустимо). Hot-path заголовок включает `error_code.hpp` / `enum_engine.hpp`, а не зонтичный.

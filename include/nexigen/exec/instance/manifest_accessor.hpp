@@ -12,9 +12,9 @@
 #include <format>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
-#include <nexigen/core/enum_traits.hpp>
+#include <nexigen/core/enum_engine.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/core/serialization_mandate.hpp>
 #include <nexigen/exec/suite/suite_manifest.hpp>
@@ -54,12 +54,8 @@ namespace nexigen::exec {
 [[nodiscard]] constexpr bool from_string(std::string_view name, ManifestFormat& out) noexcept {
     return core::enum_value(name, out);
 }
-inline void to_json(nlohmann::json& j, const ManifestFormat value) {
-    core::mandate::enum_to_json(j, value);
-}
-inline void from_json(const nlohmann::json& j, ManifestFormat& out) noexcept {
-    core::mandate::enum_from_json(j, out);
-}
+void to_json(nlohmann::json& j, const ManifestFormat value);
+void from_json(const nlohmann::json& j, ManifestFormat& out) noexcept;
 
 /// @brief Format detection and normalized manifest loading.
 class ManifestAccessor {

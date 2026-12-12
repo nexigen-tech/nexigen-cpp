@@ -26,6 +26,12 @@ Two causal metrics carry the dated targets (ADR 0030):
 * `header_closure_over_50` counts the public headers whose transitive
   project-include closure contains more than 50 headers.
 
+A third metric carries the out-of-line JSON program (ADR 0032):
+
+* `json_direct_carriers` counts the public non-`detail/`, non-shim headers that
+  include `nlohmann/json.hpp` directly. It drops one per converted header, so a
+  conversion wave is visible before the closure share steps.
+
 Every enforced row is shrink-only: above the ceiling fails now, below it fails
 until the ceiling is lowered in the same change, and a row with a target date
 fails after that date while missing its target. `incremental_p95_ms` is
@@ -205,6 +211,16 @@ def json_reach_share(root: Path, graph: dict[str, list[tuple[str, str]]]) -> tup
     return share, reaching, len(headers)
 
 
+def json_direct_carriers(root: Path, graph: dict[str, list[tuple[str, str]]]) -> tuple[
+        int, int]:
+    """Count public headers that include `nlohmann/json.hpp` directly."""
+    base = root / "include"
+    headers = api_headers(root, graph)
+    carriers = sum(1 for header in headers
+                   if header_graph.json_parser_includes(base, header))
+    return carriers, len(headers)
+
+
 def closure_over(root: Path, graph: dict[str, list[tuple[str, str]]],
                  threshold: int) -> tuple[int, int]:
     """Count of public headers whose closure exceeds `threshold`."""
@@ -276,6 +292,12 @@ def run(root: Path, foundational_path: Path, budget_path: Path, today: _dt.date)
                         f"{share:.1f}% ({reaching} of {surface} public headers)",
                         errors, 1e-9)
 
+    direct, direct_surface = json_direct_carriers(root, graph)
+    enforce_shrink_only("json_direct_carriers", float(direct),
+                        budget.get("json_direct_carriers"), today,
+                        "json direct carriers",
+                        f"{direct} of {direct_surface} public headers", errors, 1e-9)
+
     wide, _surface = closure_over(root, graph, CLOSURE_THRESHOLD)
     enforce_shrink_only("header_closure_over_50", float(wide),
                         budget.get("header_closure_over_50"), today,
@@ -297,6 +319,7 @@ def run(root: Path, foundational_path: Path, budget_path: Path, today: _dt.date)
     print(f"budget: fan-in <= {FAN_IN_CEILING}, {public_count} public header(s), "
           f"header ratio {value:.3f} ({headers} headers / {cpp} cpp), "
           f"json reach {share:.1f}% ({reaching} of {surface} headers), "
+          f"json direct {direct} of {direct_surface} headers, "
           f"{wide} closure(s) over {CLOSURE_THRESHOLD}, "
           f"root CMakeLists.txt {root_lines} lines, "
           f"{len(foundational)} foundational header(s)")
@@ -321,6 +344,7 @@ def self_test() -> int:
                               f"\npublic_headers\t{public}\n"
                               f"header_ratio\t{ratio}\n"
                               "json_reach_share\t0.0\t-\t-\n"
+                              "json_direct_carriers\t0\t-\t-\n"
                               "header_closure_over_50\t0\t-\t-\n",
                               encoding="utf-8")
 
@@ -378,17 +402,29 @@ def self_test() -> int:
         budget = root / "budget.tsv"
         foundational.write_text(HEADER_COMMENT + "\n", encoding="utf-8")
 
-        def write_metrics(share: str, closure: str, ratio: str = "3.0\t-\t-") -> None:
+        def write_metrics(share: str, closure: str, ratio: str = "3.0\t-\t-",
+                          direct: str = "1\t-\t-") -> None:
             budget.write_text(BUDGET_COMMENT +
                               "\npublic_headers\t3\t-\t-\n"
                               f"header_ratio\t{ratio}\n"
                               f"json_reach_share\t{share}\n"
+                              f"json_direct_carriers\t{direct}\n"
                               f"header_closure_over_50\t{closure}\n",
                               encoding="utf-8")
 
         write_metrics("33.3\t40.0\t2027-06-30", "1\t12\t2027-06-30")
         if run(root, foundational, budget, today) != 0:
             print("self-test FAILED: a measured share and closure count were rejected")
+            return 1
+        write_metrics("33.3\t40.0\t2027-06-30", "1\t12\t2027-06-30",
+                      direct="0\t-\t-")
+        if run(root, foundational, budget, today) != 1:
+            print("self-test FAILED: a direct-carrier rise above the ceiling passed")
+            return 1
+        write_metrics("33.3\t40.0\t2027-06-30", "1\t12\t2027-06-30",
+                      direct="2\t-\t-")
+        if run(root, foundational, budget, today) != 1:
+            print("self-test FAILED: a stale direct-carrier ceiling passed")
             return 1
         write_metrics("30.0\t40.0\t2027-06-30", "1\t12\t2027-06-30")
         if run(root, foundational, budget, today) != 1:
@@ -416,8 +452,8 @@ def self_test() -> int:
             print("self-test FAILED: a reference row above its ceiling passed")
             return 1
         print("budget self-test: fan-in, exempt header, missing header, public count, "
-              "reference row, json share, closure count, monotonicity and dated "
-              "targets checked")
+              "reference row, json share, direct carriers, closure count, monotonicity "
+              "and dated targets checked")
         return 0
 
 

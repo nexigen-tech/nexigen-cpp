@@ -7,7 +7,7 @@
 #include <format>
 #include <string>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 #include <nexigen/canopen/eds_pdo_mapping.hpp>
 
@@ -20,8 +20,8 @@ struct PdoConfig {
 
     std::uint8_t epoch{0}; ///< 8-bit configuration epoch; wraps after 255 writes.
     bool valid{false};     ///< Whether the configuration was initialised.
-    std::array<EdsPdoMapping, pdos_per_direction> tpdo{}; ///< TPDO1..4 mappings.
-    std::array<EdsPdoMapping, pdos_per_direction> rpdo{}; ///< RPDO1..4 mappings.
+    std::array<EdsPdoMapping, pdos_per_direction> tpdo{};     ///< TPDO1..4 mappings.
+    std::array<EdsPdoMapping, pdos_per_direction> rpdo{};     ///< RPDO1..4 mappings.
     std::array<std::uint32_t, pdos_per_direction> tpdo_cob{}; ///< TPDO COB-IDs; zero = disabled.
     std::array<std::uint32_t, pdos_per_direction> rpdo_cob{}; ///< RPDO COB-IDs; zero = disabled.
 

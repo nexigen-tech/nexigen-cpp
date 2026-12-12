@@ -1,3 +1,5 @@
+#include <nlohmann/json.hpp>
+
 #include <nexigen/canopen/decode/co_decoded.hpp>
 
 #include <cstdio>
