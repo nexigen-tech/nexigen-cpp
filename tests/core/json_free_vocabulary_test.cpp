@@ -3,7 +3,9 @@
 //
 // The light-header names/aliases are tested in json_free_light_test.cpp. This
 // TU includes the umbrella result.hpp and pins the pre-change JSON, formatter
-// and enum-glue output.
+// and enum-glue output. The glue lives in enum_traits.hpp and is no longer
+// pulled in by the umbrella (change json-out-of-line-core), so the TU includes
+// it explicitly.
 #include <array>
 #include <cstdio>
 #include <format>
@@ -12,6 +14,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <nexigen/core/enum_traits.hpp>
 #include <nexigen/core/result.hpp>
 
 namespace {

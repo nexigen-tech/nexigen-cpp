@@ -15,6 +15,10 @@
 // allocation, no exception path, exactly like nexigen::core::to_string(ErrorCode).
 // The `default:` arm keeps a garbage-cast value well-defined ("Unknown");
 // every enumerator is pinned by static_assert in the test TU.
+//
+// JSON (change json-out-of-line-core): the pair is DECLARED here with
+// <nlohmann/json_fwd.hpp> and DEFINED in `src/core/log_level_json.cpp`, so this
+// header does not parse the JSON parser.
 #pragma once
 
 #include <array>
@@ -23,9 +27,9 @@
 #include <string>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
-#include <nexigen/core/enum_traits.hpp>
+#include <nexigen/core/enum_engine.hpp>
 
 namespace nexigen::core {
 
@@ -100,10 +104,8 @@ template <> struct EnumTraits<nexigen::core::LogLevel> {
 /// @param j JSON value overwritten with the lowercase name.
 /// @param level Level to serialize.
 /// @note Spec `core/log-level`, requirement "LogLevel JSON serialization";
-///       mandate 10. Cold path only.
-inline void to_json(nlohmann::json& j, const LogLevel level) {
-    core::mandate::enum_to_json(j, level);
-}
+///       mandate 10. Defined in `src/core/log_level_json.cpp`.
+void to_json(nlohmann::json& j, const LogLevel level);
 
 /// @brief ADL JSON reader, strictly non-throwing under `JSON_NOEXCEPTION=1`.
 ///
@@ -111,9 +113,7 @@ inline void to_json(nlohmann::json& j, const LogLevel level) {
 ///        `out` unchanged.
 /// @param out Destination, untouched on a non-string value or unknown name.
 /// @note Spec `core/log-level`, requirement "LogLevel JSON serialization";
-///       mandate 10. Never aborts.
-inline void from_json(const nlohmann::json& j, LogLevel& out) noexcept {
-    core::mandate::enum_from_json(j, out);
-}
+///       mandate 10. Defined in `src/core/log_level_json.cpp`.
+void from_json(const nlohmann::json& j, LogLevel& out) noexcept;
 
 } // namespace nexigen::core

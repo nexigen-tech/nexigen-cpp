@@ -1,6 +1,8 @@
 # header (relative to include/nexigen/)
 core/error_code.hpp
 core/enum_engine.hpp
+core/log_level.hpp
+core/result.hpp
 runtime/spsc_ring_buffer.hpp
 runtime/shard_pool.hpp
 runtime/thread_management.hpp

@@ -31,6 +31,29 @@
   (один tagged release), вместе с `tests/contracts/shim_compat_test.cpp`.
   См. [ADR 0015](docs/adr/0015-module-layering.md).
 
+## JSON — module-wide out-of-line program (ADR 0031)
+
+`json-out-of-line-core` moved the two core vocabulary pairs into `nexigen_core`
+and lowered `json_reach_share` to 67.2 % (383/570). The remaining 224 public
+headers that include `nlohmann/json.hpp` directly (227 over every header,
+including `detail/`) keep the share above the 60 % interim target (2027-06-30)
+and the 40 % long-term direction. This is a per-module program, one change per
+module or small group:
+
+- [ ] Convert the remaining per-type `to_json`/`from_json` pairs to compiled
+  units: declare with `<nlohmann/json_fwd.hpp>` in the vocabulary header, define
+  in `src/<module>/<type>_json.cpp`, add `nexigen_precompile(<module>)`, and keep
+  `enum_traits.hpp` in the unit only. Template pairs stay inline (they cannot be
+  compiled).
+- [ ] Per module, re-measure the direct carriers and lower the `json_reach_share`
+  ceiling in the same change (shrink-only); the gate fails when a converted
+  header reaches the parser again.
+- [ ] Order by carrier count: `exec` (25), `tracing` (24), `chrono` (23),
+  `canopen` (21), `metrics` (18), `app` (16), `synchro` (15), `core` (12),
+  `hw` (11), then the modules with 10 or fewer.
+- [ ] Target: 60 % (342/570) by 2027-06-30; 40 % (228/570) long-term. The 155
+  direct carriers under 120 lines are the cheap first wave.
+
 ## Анализ кода (2026-11-03)
 
 Детали, координаты файлов и строки: [docs/code-analysis-2026-11-03.md](docs/code-analysis-2026-11-03.md).

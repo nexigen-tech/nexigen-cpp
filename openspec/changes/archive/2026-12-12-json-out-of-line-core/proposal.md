@@ -35,6 +35,12 @@ translation units that were compiled successfully with the project flags):
 | `src/logging/settings.cpp` (a JSON-using consumer) | 1.26 s | 1.09 s |
 | `src/logging/dropped_stats.cpp` (includes JSON itself) | 0.94 s | 0.95 s |
 
+The reproduction (ADR 0031) confirms the header, share and closure numbers, but
+not the `settings.cpp` row: that unit includes `nlohmann/json.hpp` itself, so the
+duplicate include through `result.hpp` was already deduplicated and its time is
+unchanged (1.28 s both before and after). The gain is at the header and at
+consumers that do not parse JSON.
+
 Two conclusions the change must own:
 
 1. **The split works and is cheap**: two small units, no consumer migration (the definition
@@ -79,6 +85,9 @@ carriers; `enum_traits`; the metric definitions.
 
 ### Modified Capabilities
 
+- `core/json-free-vocabulary`: the JSON-free list now checks the full parser only; a
+  `json_fwd` forward declaration is allowed, so a compiled vocabulary pair can stay on the
+  list while a listed hot-path header still reaches no nlohmann header at all.
 - `packaging`: the archive scenario is corrected from "eight compiled modules" to "every
   compiled module", because the count is stale (it missed `runtime` and now would miss `core`).
 
@@ -87,8 +96,8 @@ carriers; `enum_traits`; the metric definitions.
 - **Performance / latency / memory:** none at run time. Two tiny cold-path functions move
   between translation units; no hot-path code, no allocation, no atomic.
 - **Compile time (measured):** standalone `result.hpp` 0.89 → 0.44 s, `log_level.hpp`
-  0.80 → 0.37 s; a JSON-using consumer improves ~13 %; a consumer that includes the parser
-  itself is unchanged (as expected).
+  0.80 → 0.37 s; a consumer that includes the parser itself is unchanged (measured),
+  while a consumer that does not parse JSON stops paying for it.
 - **Observability:** none.
 - **APIs:** no signature change. A consumer that used `to_json`/`from_json` on `ErrorCode` or
   `LogLevel` compiles as before and now resolves the definition from `nexigen::core`, which
@@ -98,7 +107,12 @@ carriers; `enum_traits`; the metric definitions.
   requirements (include dirs, definitions) stay.
 - **Code:** `include/nexigen/core/{result,log_level}.hpp`, `src/core/CMakeLists.txt`,
   `src/core/{error_code_json,log_level_json}.cpp`, `cmake/json-free-headers.txt`,
-  `cmake/header-cost-sample.txt`, `quality/build-budget.tsv`, `openspec/specs/packaging/spec.md`.
+  `cmake/header_graph.py`, `cmake/check_json_free.py`, `cmake/header-cost-sample.txt`,
+  `cmake/check_configure_baseline.py`, `quality/build-budget.tsv`,
+  `tests/quality/json_free_gate_test.py`,
+  `tests/quality/fixtures/configure-baseline-{com,nocom}.tsv`,
+  `tests/packaging/smoke_test.sh`, `tests/packaging/consumer/`,
+  `openspec/specs/packaging/spec.md`.
 - **Docs:** ADR (next free number), `docs/agents/architecture-rules.md`,
   `docs/agents/quality-gates.md`, `CHANGELOG.md`, `GLOSSARY.md` / `GLOSSARY_RUS.md`.
 

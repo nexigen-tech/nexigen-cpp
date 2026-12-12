@@ -11,8 +11,10 @@
 //
 // This is the UMBRELLA header. The JSON-free vocabulary lives in
 // `error_code.hpp`; a hot-path header should include that instead. This header
-// also carries the serialization-mandate machinery and the ErrorCode JSON pair,
-// so it keeps providing exactly what it provided before the split.
+// also carries the serialization-mandate machinery and DECLARES the ErrorCode
+// JSON pair (change json-out-of-line-core): the definitions compile in
+// `src/core/error_code_json.cpp`, so including this header does not parse the
+// JSON parser. ADL and the output are unchanged.
 #pragma once
 
 #include <array>
@@ -24,10 +26,10 @@
 #include <string_view>
 #include <utility>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 #include <nexigen/core/error_code.hpp>
-#include <nexigen/core/enum_traits.hpp>
+#include <nexigen/core/enum_engine.hpp>
 #include <nexigen/core/serialization_mandate.hpp>
 
 namespace nexigen::core {
@@ -37,10 +39,8 @@ namespace nexigen::core {
 /// @param j JSON value overwritten with the name string.
 /// @param code Error code to serialize.
 /// @note Spec `core/result`, requirement "ErrorCode JSON serialization";
-///       mandate 10. Cold path only.
-inline void to_json(nlohmann::json& j, const ErrorCode code) {
-    mandate::enum_to_json(j, code);
-}
+///       mandate 10. Cold path only. Defined in `src/core/error_code_json.cpp`.
+void to_json(nlohmann::json& j, const ErrorCode code);
 
 /// @brief ADL JSON reader, strictly non-throwing under `JSON_NOEXCEPTION=1`.
 ///
@@ -51,9 +51,8 @@ inline void to_json(nlohmann::json& j, const ErrorCode code) {
 /// @param j JSON value to read.
 /// @param out Destination, untouched on a non-string value or unknown name.
 /// @note Spec `core/result`, requirement "ErrorCode JSON serialization";
-///       mandate 10. Never aborts regardless of input.
-inline void from_json(const nlohmann::json& j, ErrorCode& out) noexcept {
-    mandate::enum_from_json(j, out);
-}
+///       mandate 10. Never aborts regardless of input. Defined in
+///       `src/core/error_code_json.cpp`.
+void from_json(const nlohmann::json& j, ErrorCode& out) noexcept;
 
 } // namespace nexigen::core

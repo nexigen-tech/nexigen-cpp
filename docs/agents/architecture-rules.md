@@ -106,7 +106,8 @@ in the wrong place.
 | 5.1 | Hot-path code is header-inline and allocation-free; cold code (formatting, JSON, I/O, settings) is compiled once under `src/<module>/` so consumer TUs stay lean. | [review] |
 | 5.2 | A module that owns a hot path stays telemetry-free and returns structured results; the runtime/service layer owns logger and meter (see AGENTS.md, Observability). | [review] |
 | 5.3 | Do not add a dependency from a lower module to a higher one for logging or metrics. Take a sink or meter by reference at construction. | [review] |
-| 5.4 | Hot-path and vocabulary headers include `error_code.hpp` / `enum_engine.hpp`, not the umbrella `result.hpp` or `enum_traits.hpp`. A header on `cmake/json-free-headers.txt` is JSON-free by contract. | [now] (`check_json_free.py`) |
+| 5.4 | Hot-path and vocabulary headers include `error_code.hpp` / `enum_engine.hpp`, not the umbrella `result.hpp` or `enum_traits.hpp`. A header on `cmake/json-free-headers.txt` never reaches the `nlohmann/json.hpp` parser (a forward declaration is allowed). | [now] (`check_json_free.py`) |
+| 5.5 | A vocabulary header that provides `to_json`/`from_json` for its own type declares the pair with `<nlohmann/json_fwd.hpp>` and includes `enum_engine.hpp`; the definitions compile in `src/<module>/<type>_json.cpp`, and the module target is a compiled library that keeps the include directories and definitions as usage requirements. `enum_traits.hpp` stays in the unit. A template pair that cannot be compiled stays inline. | [now] (`check_json_free.py`, `check_build_budget.py`, ADR 0031) |
 
 ## 6. Duplication and isolation
 

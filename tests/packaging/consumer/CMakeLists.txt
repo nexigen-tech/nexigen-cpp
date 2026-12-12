@@ -11,17 +11,25 @@ add_executable(nexigen_consumer main.cpp)
 target_link_libraries(nexigen_consumer PRIVATE
     nexigen::logging nexigen::metrics nexigen::recorder)
 
+# Compiled JSON definitions (change json-out-of-line-core): the pair is
+# declared by the installed header and defined in the core archive, so this
+# consumer links nexigen::core and calls it through ADL.
+add_executable(nexigen_error_code_json_consumer error_code_json.cpp)
+target_link_libraries(nexigen_error_code_json_consumer PRIVATE nexigen::core)
+
 # Application facade consumers (change split-application): one built-in policy
 # links against the library instantiation; one custom policy includes the
 # definitions header and instantiates in this TU (change
 # custom-policy-definitions).
-add_executable(nexigen_builtin_policy_consumer builtin_policy.cpp)
-target_link_libraries(nexigen_builtin_policy_consumer PRIVATE
-    nexigen::app nexigen::logging nexigen::metrics nexigen::tracing nexigen::com)
+if(TARGET nexigen::com)
+    add_executable(nexigen_builtin_policy_consumer builtin_policy.cpp)
+    target_link_libraries(nexigen_builtin_policy_consumer PRIVATE
+        nexigen::app nexigen::logging nexigen::metrics nexigen::tracing nexigen::com)
 
-add_executable(nexigen_custom_policy_consumer custom_policy.cpp)
-target_link_libraries(nexigen_custom_policy_consumer PRIVATE
-    nexigen::app nexigen::logging nexigen::metrics nexigen::tracing nexigen::com)
+    add_executable(nexigen_custom_policy_consumer custom_policy.cpp)
+    target_link_libraries(nexigen_custom_policy_consumer PRIVATE
+        nexigen::app nexigen::logging nexigen::metrics nexigen::tracing nexigen::com)
+endif()
 
 # JSON-free vocabulary consumer (change slim-result-header): compile a TU that
 # includes only error_code.hpp with no nlohmann directory on its include line.

@@ -74,8 +74,11 @@ that keep an inline pair.
 
 A caller of `to_json(ErrorCode)` already has a complete `nlohmann::json` (it must, to pass an
 object), so a declaration is enough to compile; the definition comes from `nexigen::core`.
-The only requirement is that the program links core, which it does today. No source file changes
-outside `core`.
+The only requirement is that the program links core, which it does today. No consumer source
+changes are needed. One test TU, `tests/core/json_free_vocabulary_test.cpp`, includes
+`enum_traits.hpp` explicitly because the umbrella no longer re-exports the glue; its assertions
+and behavior are unchanged. The JSON-free gate now checks the full parser only (a
+`json_fwd` declaration is allowed), covered by `tests/quality/json_free_gate_test.py`.
 
 ### D4. Metric and target follow measurement
 
@@ -101,14 +104,15 @@ the scenario cannot drift again.
   property on every run.
 - `header-cost` sample keeps `core/result.hpp`; its median is expected to drop from ~937 ms to
   ~450 ms and the ADR records the new value.
-- Coverage: the two units are scored in `core`; the existing core test's JSON smoke (11
-  `to_json` references) covers them; the floor is re-measured, not lowered.
+- Coverage: the two units are scored in `core`; the ErrorCode smoke in the core test and the
+  LogLevel smoke in `tests/logging/enum_vocabulary_test.cpp` cover them; the floor is
+  re-measured, not lowered.
 
 ## Risks / Trade-offs
 
-- **[Core stops being header-only]** → intended; the archive is ~2 KB, the rank and the include
-  interface are unchanged, and the packaging scenario is corrected. Link-order risk is nil
-  (core has no dependencies).
+- **[Core stops being header-only]** → intended; the Release archive is 214 KB, the rank and
+  the include interface are unchanged, and the packaging scenario is corrected. Link-order risk
+  is nil (core has no dependencies).
 - **[A consumer relied on the definition being inline in a header-only library]** → it links
   core like everyone else; the packaging test compiles an installed consumer.
 - **[The two units are trivial and feel like noise]** → they are the price of a header that

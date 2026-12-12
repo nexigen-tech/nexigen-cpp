@@ -1,23 +1,29 @@
-add_library(nexigen_core INTERFACE)
+# Compiled since json-out-of-line-core: the vocabulary headers declare their
+# JSON pair with <nlohmann/json_fwd.hpp> and the definitions live in the two
+# units below, so a consumer that serialises resolves them from this archive.
+file(GLOB NEXIGEN_CORE_SOURCES CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")
+
+add_library(nexigen_core STATIC ${NEXIGEN_CORE_SOURCES})
 add_library(nexigen::core ALIAS nexigen_core)
 
-target_include_directories(nexigen_core INTERFACE
+target_include_directories(nexigen_core PUBLIC
     $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>
     $<INSTALL_INTERFACE:include>
 )
-target_compile_features(nexigen_core INTERFACE cxx_std_23)
-target_link_libraries(nexigen_core INTERFACE
+target_compile_features(nexigen_core PUBLIC cxx_std_23)
+target_link_libraries(nexigen_core PUBLIC
     $<BUILD_INTERFACE:nexigen_options>
     $<BUILD_INTERFACE:nlohmann_json::nlohmann_json>
     Threads::Threads)
-target_compile_definitions(nexigen_core INTERFACE JSON_NOEXCEPTION=1)
-target_compile_definitions(nexigen_core INTERFACE
+target_compile_definitions(nexigen_core PUBLIC JSON_NOEXCEPTION=1)
+target_compile_definitions(nexigen_core PUBLIC
     $<$<PLATFORM_ID:Linux>:_POSIX_C_SOURCE=200809L>)
-target_compile_definitions(nexigen_core INTERFACE
+target_compile_definitions(nexigen_core PUBLIC
     $<$<PLATFORM_ID:Linux>:_GNU_SOURCE>)
 
 target_sources(nexigen_core
-    INTERFACE
+    PUBLIC
     FILE_SET HEADERS
     BASE_DIRS "${PROJECT_SOURCE_DIR}/include"
     FILES
@@ -60,4 +66,5 @@ target_sources(nexigen_core
         "../../include/nexigen/core/sink_io.hpp"
         "../../include/nexigen/core/sink_pack.hpp"
 )
+nexigen_precompile(nexigen_core)
 

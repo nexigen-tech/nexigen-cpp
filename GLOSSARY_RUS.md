@@ -925,11 +925,15 @@ _Избегать_: header cap, API budget
 _Избегать_: JSON-less API, plain vocabulary
 
 **Umbrella header** (зонтичный заголовок):
-`core/result.hpp`, который включает словарь без JSON, JSON-пару `ErrorCode` и machinery мандата сериализации. Его поверхность не меняется; unit, который форматирует или сериализует `ErrorCode`, включает его вместо `error_code.hpp`.
+`core/result.hpp`, который включает словарь без JSON, объявляет JSON-пару `ErrorCode` и machinery мандата сериализации. Определение пары компилируется в `nexigen_core`; unit, который форматирует или сериализует `ErrorCode`, включает зонтичный заголовок и линкует модуль.
 _Избегать_: main header, aggregate header
 
+**Out-of-line JSON pair** (вынесенная JSON-пара):
+Пара `to_json`/`from_json` словаря, объявленная в своём заголовке через `<nlohmann/json_fwd.hpp>` и определённая в скомпилированном юните модуля (`src/<module>/<type>_json.cpp`; для `core` введена ADR 0031). Потребитель, который сериализует, включает заголовок словаря и линкует модуль; включение заголовка никогда не тянет парсер.
+_Избегать_: companion header, split JSON header
+
 **Light header** (лёгкий заголовок):
-Заголовок из `cmake/json-free-headers.txt`, транзитивное замыкание project-include которого никогда не достигает `nlohmann`-заголовка. Hot-path заголовок включает `error_code.hpp` / `enum_engine.hpp`, а не зонтичный.
+Заголовок из `cmake/json-free-headers.txt`, транзитивное замыкание project-include которого никогда не достигает парсера `nlohmann/json.hpp` (forward-объявление `json_fwd` допустимо). Hot-path заголовок включает `error_code.hpp` / `enum_engine.hpp`, а не зонтичный.
 _Избегать_: thin header, minimal header
 
 **Header closure budget** (бюджет замыкания заголовка):

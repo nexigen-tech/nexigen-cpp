@@ -52,12 +52,19 @@ class GateTest(unittest.TestCase):
         self.assertIn("core/a.hpp: reaches nlohmann via "
                       "nexigen/core/a.hpp -> nexigen/core/b.hpp (nlohmann/json.hpp)", output)
 
-    def test_direct_json_include_fails(self) -> None:
+    def test_direct_parser_include_fails(self) -> None:
+        self.write("include/nexigen/core/a.hpp",
+                   "#pragma once\n#include <nlohmann/json.hpp>\n")
+        code, output = self.run_gate(["core/a.hpp"])
+        self.assertEqual(code, 1, output)
+        self.assertIn("nlohmann/json.hpp", output)
+
+    def test_forward_declaration_is_allowed(self) -> None:
         self.write("include/nexigen/core/a.hpp",
                    "#pragma once\n#include <nlohmann/json_fwd.hpp>\n")
         code, output = self.run_gate(["core/a.hpp"])
-        self.assertEqual(code, 1, output)
-        self.assertIn("nlohmann/json_fwd.hpp", output)
+        self.assertEqual(code, 0, output)
+        self.assertIn("json-free: ok (1 header(s)", output)
 
     def test_clean_header_passes(self) -> None:
         self.write("include/nexigen/core/error_code.hpp",

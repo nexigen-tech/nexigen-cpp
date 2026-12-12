@@ -925,11 +925,15 @@ The headers a hot-path or JSON-agnostic translation unit can include without par
 _Avoid_: JSON-less API, plain vocabulary
 
 **Umbrella header**:
-`core/result.hpp`, which includes the JSON-free vocabulary, the `ErrorCode` JSON pair and the serialization-mandate machinery. Its surface is unchanged; a unit that formats or serialises `ErrorCode` includes it instead of `error_code.hpp`.
+`core/result.hpp`, which includes the JSON-free vocabulary, declares the `ErrorCode` JSON pair and includes the serialization-mandate machinery. The pair's definition is compiled in `nexigen_core`; a unit that formats or serialises `ErrorCode` includes the umbrella and links the module.
 _Avoid_: main header, aggregate header
 
+**Out-of-line JSON pair**:
+A vocabulary `to_json`/`from_json` pair declared in its header with `<nlohmann/json_fwd.hpp>` and defined in a compiled unit of the module (`src/<module>/<type>_json.cpp`, introduced for `core` by ADR 0031). A consumer that serialises includes the vocabulary header and links the module; including the header never pulls the parser.
+_Avoid_: companion header, split JSON header
+
 **Light header**:
-A header on `cmake/json-free-headers.txt` whose transitive project-include closure never reaches an `nlohmann` include. A hot-path header includes `error_code.hpp` / `enum_engine.hpp`, not the umbrella.
+A header on `cmake/json-free-headers.txt` whose transitive project-include closure never reaches the `nlohmann/json.hpp` parser (a `json_fwd` forward declaration is allowed). A hot-path header includes `error_code.hpp` / `enum_engine.hpp`, not the umbrella.
 _Avoid_: thin header, minimal header
 
 **Header closure budget**:

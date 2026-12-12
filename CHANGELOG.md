@@ -1,5 +1,34 @@
 # Changelog
 
+## Unreleased — json-out-of-line-core
+
+### The core vocabulary declares JSON; the core library defines it
+
+`nexigen/core/result.hpp` and `nexigen/core/log_level.hpp` no longer include
+`nlohmann/json.hpp` or `enum_traits.hpp`. They include `enum_engine.hpp`, declare
+the `to_json`/`from_json` pair with `<nlohmann/json_fwd.hpp>`, and the
+definitions live in `src/core/error_code_json.cpp` and
+`src/core/log_level_json.cpp`. `nexigen_core` becomes a static library; its
+include directories, compile definitions and JSON/no-exception usage
+requirements are unchanged, and every consumer already links it. ADL, JSON
+output and the formatter are unchanged.
+
+- `core/result.hpp` standalone 937 ms → **457 ms**; `core/log_level.hpp` drops
+  from about 0.89 s to 0.42 s.
+- `json_reach_share` 70.5 % (402 / 570) → **67.2 % (383 / 570)**; ceiling lowered,
+  interim target 60 % by 2027-06-30, 40 % kept as the long-term direction of the
+  module-wide program in `TODO.md`. `header_closure_over_50` stays 23;
+  `header_ratio` follows the two new `.cpp` files (1.60113 → 1.59218).
+- `cmake/json-free-headers.txt` gains both headers. The gate now checks the full
+  parser only: a `nlohmann/json_fwd.hpp` forward declaration is allowed, so the
+  same list covers both the strictly nlohmann-free hot-path headers and the
+  compiled-pair vocabulary headers.
+- The installed package places the core archive and the packaging smoke test
+  compiles and runs a consumer that calls `to_json`/`from_json` on `ErrorCode`
+  through ADL.
+
+Decision and measurements: `docs/adr/0031-json-out-of-line-core.md`.
+
 ## Unreleased — header-cost-metrics
 
 ### The build budget measures header cost, not a file-count ratio

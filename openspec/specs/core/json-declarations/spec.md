@@ -1,18 +1,23 @@
-# Spec Delta
+# core/json-declarations Specification
 
 ## Purpose
 
-Defines how the core vocabulary declares its JSON surface: a vocabulary header never pulls the
-parser, the definitions are compiled in the core library, and consumers see the same ADL
-functions and the same output as before.
+Defines how the two core vocabulary headers converted by this change declare
+their JSON surface: they declare with a forward declaration and never pull the
+parser, the definitions are compiled in the core library, and consumers see the
+same ADL functions and the same output as before. The other core vocabulary
+headers that still define an inline pair are deferred to the module-wide program
+in `TODO.md`.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: A vocabulary header declares JSON without the parser
 
-A core vocabulary header that provides `to_json`/`from_json` for its own type SHALL declare
-them with a forward-declared JSON type and SHALL NOT include `nlohmann/json.hpp`, directly or
-through a project header. The definitions SHALL live in a compiled unit of the core library.
+The two core vocabulary headers converted by this change — `nexigen/core/result.hpp`
+(`ErrorCode`) and `nexigen/core/log_level.hpp` (`LogLevel`) — SHALL declare their
+`to_json`/`from_json` with a forward-declared JSON type and SHALL NOT include
+`nlohmann/json.hpp`, directly or through a project header. Their definitions
+SHALL live in a compiled unit of the core library.
 
 #### Scenario: The result header is JSON-free
 
@@ -23,6 +28,11 @@ through a project header. The definitions SHALL live in a compiled unit of the c
 
 - **WHEN** `nexigen/core/log_level.hpp` is included standalone
 - **THEN** the same holds
+
+#### Scenario: Remaining core carriers are deferred
+
+- **WHEN** another core vocabulary header still defines an inline JSON pair
+- **THEN** this change does not convert it, and the module-wide program in `TODO.md` lists it for conversion
 
 #### Scenario: The definitions are in the library
 
@@ -47,9 +57,9 @@ a non-string or unknown value.
 
 ### Requirement: The core library compiles the JSON definitions
 
-`nexigen_core` SHALL be a compiled library that contains the vocabulary JSON definitions, SHALL
-keep its include directories and compile definitions as usage requirements, and SHALL be
-covered by the core module's coverage floor.
+`nexigen_core` SHALL be a compiled library that contains the two vocabulary JSON definitions
+converted by this change, SHALL keep its include directories and compile definitions as usage
+requirements, and SHALL be covered by the core module's coverage floor.
 
 #### Scenario: Core is a compiled target
 

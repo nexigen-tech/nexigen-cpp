@@ -184,23 +184,28 @@ python3 cmake/check_json_free.py --root .
 ```
 
 `cmake/json-free-headers.txt` lists headers, relative to `include/nexigen/`,
-whose transitive project-include closure must never reach an `nlohmann`
-include. Names include the JSON-free vocabulary (`core/error_code.hpp`,
-`core/enum_engine.hpp`), the hot-path core headers (`spsc_ring_buffer`,
-`shard_pool`, `thread_management`, `affinity`) and every header the migration
-proved JSON-free. A listed header that reaches JSON fails with the shortest
-include chain; a listed path that no longer exists fails as stale (drop the
-line); a new header joins the list once a translation unit that includes it
-compiles with no nlohmann directory on the include path.
+whose transitive project-include closure must never reach the full
+`nlohmann/json.hpp` parser. A forward declaration (`nlohmann/json_fwd.hpp`) is
+allowed: it is cheap and is how a compiled vocabulary pair is declared
+(ADR 0031). Names include the JSON-free vocabulary (`core/error_code.hpp`,
+`core/enum_engine.hpp`), the two core vocabulary headers whose JSON pair is
+compiled (`core/result.hpp`, `core/log_level.hpp`), the hot-path core headers
+(`spsc_ring_buffer`, `shard_pool`, `thread_management`, `affinity`) and every
+header the migration proved parser-free. A listed header that reaches the
+parser fails with the shortest include chain; a listed path that no longer
+exists fails as stale (drop the line); a new header joins the list once it
+proves it never reaches the parser (a direct `nlohmann/json_fwd.hpp` include is
+acceptable when the pair is defined in a compiled unit).
 
 Membership is the contract, not a directory rule: most headers legitimately
 define a per-type JSON pair by mandate. To add a header, rewrite its carrier
 include from `result.hpp` to `error_code.hpp` (and `enum_traits.hpp` to
-`enum_engine.hpp`), build all trees, then add its line. The gate runs in
+`enum_engine.hpp`), or move the pair's definition to `src/<module>/` and declare
+it with `json_fwd`, build all trees, then add its line. The gate runs in
 `scripts/run-quality-gates.sh`, CI next to the layering step, and as the
 `nexigen_json_free_gate` CTest entry; `nexigen_json_free_gate_selftest` covers
-the failure modes. The decision record is
-`docs/adr/0016-json-free-vocabulary.md`.
+the failure modes. The decision records are
+`docs/adr/0016-json-free-vocabulary.md` and `docs/adr/0031-json-out-of-line-core.md`.
 
 ## com vocabulary/transport split
 
@@ -322,10 +327,13 @@ stale signature-backed and module-mismatch cases. The decision record is ADR 002
 
 `nexigen_configure_equivalence` compares a configured tree's library targets
 with `tests/quality/fixtures/configure-baseline-com.tsv` or
-`configure-baseline-nocom.tsv`. The fixture is per configuration: a local tree
-with extra viewer targets or Clang's warning set differs from the committed
-GCC/standard fixture. Run this check in the canonical COM and COM-off
-configurations; configuring that tree regenerates its fixture.
+`configure-baseline-nocom.tsv`. Every module target's sources, include
+directories, definitions, options, links and PCH must match. The comparison is
+configuration independent where it must be: optional viewer targets and the
+global `nexigen_options` compile options (compiler warning set, sanitizers, LTO)
+are ignored because they legitimately differ per tree, and build-tree dependency
+paths are normalised to `${BUILD}`. The fixture is per COM setting; configuring
+a canonical COM or COM-off tree regenerates it.
 
 ## Hooks
 
@@ -396,8 +404,8 @@ the ceiling is lowered in the same change.
 - **`json_reach_share`**: the percentage of public non-`detail/`, non-shim
   headers whose transitive project-include closure reaches the full
   `nlohmann/json.hpp` parser. Reaching only `nlohmann/json_fwd.hpp` does not
-  count; the forward declaration is cheap. Today 70.5 % (402 / 570); target 40 %
-  by 2027-06-30.
+  count; the forward declaration is cheap. Today 67.2 % (383 / 570); interim
+  target 60 % by 2027-06-30, 40 % long-term (ADR 0031).
 - **`header_closure_over_50`**: the count of public headers whose project-include
   closure contains more than 50 headers. Today 23; target 12 by 2027-06-30.
 

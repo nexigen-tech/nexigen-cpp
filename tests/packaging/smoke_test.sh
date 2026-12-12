@@ -40,6 +40,22 @@ fail() {
 }
 
 cmake --install "$BUILD_DIR" --prefix "$PREFIX"
+
+# Scenario: archives are installed (spec packaging). Every module archive built
+# under src/ and the two names the scenario calls out explicitly must exist in
+# the installed lib directory.
+missing_archives=""
+while IFS= read -r archive; do
+    name="$(basename "$archive")"
+    [[ -f "$PREFIX/lib/$name" ]] || missing_archives+=" $name"
+done < <(find "$BUILD_DIR/src" -name 'libnexigen_*.a' -type f)
+for required in libnexigen_core.a libnexigen_runtime.a; do
+    [[ -f "$PREFIX/lib/$required" ]] || missing_archives+=" $required"
+done
+if [[ -n "$missing_archives" ]]; then
+    fail "module archive(s) missing from $PREFIX/lib:$missing_archives"
+fi
+
 EXTRA_CMAKE_ARGS=()
 PREFIX_PATH="$PREFIX"
 if [[ -n "${NEXIGEN_EXTRA_PREFIX:-}" ]]; then
@@ -158,15 +174,20 @@ if ! cmake --build "$PREFIX/public-headers-build"; then
     fail "an installed public header does not compile on its own"
 fi
 
+cmake -S "$SCRIPT_DIR/consumer" -B "$PREFIX/consumer-build" -G Ninja \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_PREFIX_PATH="$PREFIX_PATH" \
+    "${EXTRA_CMAKE_ARGS[@]}"
+# Compiled JSON definitions (change json-out-of-line-core): the installed
+# umbrella header declares the pair and the installed core archive defines it.
+cmake --build "$PREFIX/consumer-build" --target nexigen_error_code_json_consumer
+"$PREFIX/consumer-build/nexigen_error_code_json_consumer"
+
 if [[ "$COM_BUILD" == "ON" ]]; then
-    cmake -S "$SCRIPT_DIR/consumer" -B "$PREFIX/consumer-build" -G Ninja \
-        -DCMAKE_BUILD_TYPE=Release \
-        -DCMAKE_PREFIX_PATH="$PREFIX_PATH" \
-        "${EXTRA_CMAKE_ARGS[@]}"
     cmake --build "$PREFIX/consumer-build"
     "$PREFIX/consumer-build/nexigen_consumer"
     "$PREFIX/consumer-build/nexigen_builtin_policy_consumer"
     "$PREFIX/consumer-build/nexigen_custom_policy_consumer"
 else
-    echo "smoke_test: installed consumer skipped (COM off)"
+    echo "smoke_test: COM-gated consumers skipped (COM off)"
 fi

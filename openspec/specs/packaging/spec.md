@@ -22,7 +22,7 @@ installed under `<prefix>/<includedir>/`.
 #### Scenario: Headers are installed
 
 - **WHEN** `cmake --install <build-dir> --prefix <prefix>` runs after a default build
-- **THEN** `<prefix>/include/nexigen/` contains the core, chrono, logging, metrics, tracing, diagnostics, app, execution_manager, and hub public headers
+- **THEN** `<prefix>/include/nexigen/` contains the core, chrono, logging, metrics, tracing, diagnostics, app, exec, and hub public headers
 
 #### Scenario: Detail headers are not installed
 
@@ -42,7 +42,7 @@ installed under `<prefix>/<includedir>/`.
 #### Scenario: Archives are installed
 
 - **WHEN** the same install runs
-- **THEN** the static archives for the eight compiled modules exist in `<prefix>/lib/`
+- **THEN** the static archive of every compiled module exists in `<prefix>/lib/`, including `core`, `runtime` and the telemetry, app, exec, hub, recorder, canopen and hardware modules that are built
 
 ### Requirement: Exported CMake package
 

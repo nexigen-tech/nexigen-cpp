@@ -3,7 +3,7 @@
 
 `load_graph` reads every `.hpp` under `include/` and records, per header, the
 project headers it includes. `closure` walks that graph transitively, and
-`chain_to_json` finds the shortest path to a JSON carrier.
+`chain_to_json` finds the shortest path to the full `nlohmann/json.hpp` parser.
 
 Header keys are paths relative to `include/` (for example
 `nexigen/core/result.hpp`), so the modules that scan the tree (`json-free`,
@@ -20,7 +20,6 @@ from collections import deque
 from pathlib import Path
 
 INCLUDE = re.compile(r'^\s*#\s*include\s*[<"]([^>"]+)[>"]')
-JSON_PREFIX = "nlohmann/"
 JSON_PARSER = "nlohmann/json.hpp"
 
 
@@ -52,11 +51,6 @@ def included(base: Path, header: str) -> list[str]:
     return found
 
 
-def json_includes(base: Path, header: str) -> list[str]:
-    """nlohmann includes named directly by `header` (parser or forward declaration)."""
-    return [target for target in included(base, header) if target.startswith(JSON_PREFIX)]
-
-
 def json_parser_includes(base: Path, header: str) -> list[str]:
     """Includes of the full `nlohmann/json.hpp` parser named directly by `header`."""
     return [target for target in included(base, header) if target == JSON_PARSER]
@@ -77,12 +71,16 @@ def closure(graph: dict[str, list[tuple[str, str]]], start: str) -> set[str]:
 
 def chain_to_json(base: Path, graph: dict[str, list[tuple[str, str]]],
                   start: str) -> tuple[list[str], str] | None:
-    """Shortest project-header chain from `start` to a header that includes JSON."""
+    """Shortest project-header chain from `start` to a header that includes the parser.
+
+    A header that includes only `nlohmann/json_fwd.hpp` does not end the chain:
+    the forward declaration is cheap and does not pull the parser.
+    """
     queue: deque[str] = deque([start])
     parent: dict[str, str | None] = {start: None}
     while queue:
         current = queue.popleft()
-        direct = json_includes(base, current)
+        direct = json_parser_includes(base, current)
         if direct:
             chain: list[str] = []
             node: str | None = current

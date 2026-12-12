@@ -2,9 +2,12 @@
 """Enforce the JSON-free header list (spec core/json-free-vocabulary).
 
 `cmake/json-free-headers.txt` names headers, relative to `include/nexigen/`,
-whose transitive project-include closure must not reach any `nlohmann` include.
-The check fails when a listed header reaches one (naming the shortest include
-chain), and when a listed path does not exist.
+whose transitive project-include closure must not reach the full
+`nlohmann/json.hpp` parser. A forward declaration (`nlohmann/json_fwd.hpp`) is
+allowed: it is cheap and is what a vocabulary header uses to declare its JSON
+pair (ADR 0030, ADR 0031). The check fails when a listed header reaches the
+parser (naming the shortest include chain), and when a listed path does not
+exist.
 
 Usage:
   check_json_free.py [--root DIR] [--list PATH]

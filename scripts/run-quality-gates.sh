@@ -12,7 +12,7 @@
 #   link graph (target map, include-versus-link, rank direction, unused links)
 #   module namespace (a public header declares its names in its module namespace)
 #   viewer duplication (a viewer does not re-fork a shared viewer file)
-#   JSON-free headers (listed headers never reach an nlohmann include)
+#   JSON-free headers (listed headers never reach the nlohmann/json.hpp parser)
 #
 # Usage:
 #   scripts/run-quality-gates.sh                 # whole tree, no formatting
