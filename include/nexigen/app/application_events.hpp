@@ -5,7 +5,8 @@
 /// event transport into its include closure. A translation unit that calls
 /// `subscribe`, `subscribe_with_config` or `publish` also includes this header;
 /// the built-in examples and tools do. A user-defined policy gets it through
-/// `nexigen/app/application_impl.hpp`.
+/// `nexigen/app/detail/application_impl.hpp` (pulled in by the definitions
+/// header).
 ///
 /// @note Spec `app/compile-surface`, requirement "The application header
 ///       declares the facade and does not define the runtime".

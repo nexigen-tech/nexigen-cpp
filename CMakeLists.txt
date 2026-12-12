@@ -335,19 +335,18 @@ if(NEXIGEN_ENABLE_COM)
     set_target_properties(nexigen_exec_control PROPERTIES EXPORT_NAME exec_control)
 endif()
 
-# Custom-policy definitions unit (change split-application, promoted by
-# install-public-surface): src/app/application.cpp ships as a public `.cpp`
-# next to its wrapper, so the escape hatch needs no `detail/` path and the unit
-# does not enter the public header set.
+# Definitions support (custom-policy-definitions): a custom-policy TU includes
+# these two app/detail/ headers; they are not part of the public header set.
 if(NEXIGEN_ENABLE_COM)
-    install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/src/app/application.cpp"
-            DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/nexigen/app"
-            RENAME application_impl.cpp)
+    install(FILES
+            "${CMAKE_CURRENT_SOURCE_DIR}/include/nexigen/app/detail/application_impl.hpp"
+            "${CMAKE_CURRENT_SOURCE_DIR}/include/nexigen/app/detail/application_impl_definitions.hpp"
+            DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/nexigen/app/detail")
 endif()
 
-# The installed header tree is exactly the union of the public FILE_SET HEADERS
-# (change module-surface, design D6). Private file sets and plain internal
-# sources are not installed, so detail/ stays out without a PATTERN hack.
+# The installed header tree is the public FILE_SET HEADERS (change
+# module-surface, design D6) plus the definitions-support headers above; other
+# private file sets and internal sources stay out without a PATTERN hack.
 install(TARGETS ${NEXIGEN_EXPORT_TARGETS}
         EXPORT nexigenTargets
         FILE_SET HEADERS DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}"

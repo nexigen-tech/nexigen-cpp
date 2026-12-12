@@ -879,11 +879,15 @@ _Избегать_: wrapper target, bridge target
 _Избегать_: exposed header, API file
 
 **Detail header** (`detail/`-заголовок):
-Заголовок из каталога `detail/` модуля. Он приватный для модуля и для пакета: входит в private file set (или во внутренние источники), не устанавливается, и его включают только код самого модуля и его тесты.
+Заголовок из каталога `detail/` модуля. Он приватный для модуля и для пакета: входит в private file set (или во внутренние источники), и его включают только код самого модуля и его тесты. Он не устанавливается; единственное исключение — два задокументированных application definitions-support заголовка (см. **Definitions support**).
 _Избегать_: internal header, private include
 
+**Definitions support** (поддержка определений):
+Два установленных, но непубличных `app/detail/`-заголовка `application_impl.hpp` и `application_impl_definitions.hpp`. Translation unit с custom policy включает второй, чтобы увидеть определения членов `Application<Policy>`; они исключены из публичного набора заголовков и его бюджета.
+_Избегать_: definitions unit, definitions library
+
 **Package surface** (поверхность пакета):
-Дерево заголовков, которое релиз устанавливает в `<prefix>/include/nexigen/`, — ровно публичные заголовки модулей, собираемых конфигурацией, плюс задокументированный definitions unit для custom policy `nexigen/app/application_impl.cpp` (файл реализации, не заголовок). Каждый установленный заголовок компилируется сам по себе; это проверяют `tests/packaging/public_headers` и `tests/packaging/smoke_test.sh` — по каждому заголовку и для каждой конфигурации сборки.
+Дерево заголовков, которое релиз устанавливает в `<prefix>/include/nexigen/`, — ровно публичные заголовки модулей, собираемых конфигурацией, плюс два задокументированных application definitions-support заголовка. Каждый установленный публичный заголовок компилируется сам по себе; это проверяют `tests/packaging/public_headers` и `tests/packaging/smoke_test.sh` — по каждому заголовку и для каждой конфигурации сборки.
 _Избегать_: installed tree, exported headers
 
 ### Словарь без JSON

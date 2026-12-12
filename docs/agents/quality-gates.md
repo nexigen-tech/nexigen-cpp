@@ -82,7 +82,8 @@ python3 cmake/check_detail_privacy.py --root . --report   # list every pair
 A header under `include/nexigen/<module>/` that is not itself under a `detail/`
 directory is public: it is installed and a consumer may include it. Such a
 header may not include a header under a `detail/` directory of the **same**
-module — `detail/` is private to the module and to the package. The check
+module — `detail/` is private to the module and to the package, except for the
+two documented `app/detail/` definitions-support headers (ADR 0022). The check
 prints one `file:line: from -> to` line per pair; a cross-module `detail/`
 include remains the layering gate's rule.
 
@@ -104,7 +105,8 @@ in CI next to the module-layering step, and as the
 entry reports skipped when Python is unavailable.
 
 Delete the module's rows when the last include goes. The install rule already
-excludes `detail/` (change `module-surface`), so there is no per-module switch to
+excludes `detail/` (change `module-surface`), except the two documented
+app definitions-support headers (ADR 0022), so there is no per-module switch to
 wait for. The decision record is `docs/adr/0020-install-public-surface.md`.
 
 ## Link graph
@@ -215,10 +217,14 @@ python3 cmake/check_header_prints.py --root .
 ```
 
 Headers under `include/nexigen/` must not call `fprintf`, `printf`, `puts` or
-`std::cerr`; cold-path failures return diagnostics and the CLI prints them. The
+`std::cerr`; cold-path failures return diagnostics and the CLI prints them. A
+header must also never include a `.cpp`, `.cc` or `.c` file: template
+definitions a consumer must see are delivered as a definitions-support header
+(installed, but outside the public set), not as a source inside a header. The
 gate runs in `scripts/run-quality-gates.sh`, CI and as the
 `nexigen_header_prints_gate` CTest entry; `nexigen_header_prints_gate_selftest`
-covers the failure modes. The decision record is ADR 0018.
+covers the failure modes for both rules. The decision records are ADR 0018
+(print rule) and ADR 0022 (source-include rule).
 
 ## Hooks
 

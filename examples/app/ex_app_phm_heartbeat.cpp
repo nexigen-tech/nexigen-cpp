@@ -13,7 +13,7 @@
 #include <utility>
 
 #include <nexigen/app/application.hpp>
-#include <nexigen/app/application_impl_definitions.hpp>
+#include <nexigen/app/detail/application_impl_definitions.hpp>
 #include <nexigen/app/policies/console_policy.hpp>
 #include <nexigen/chrono/null_sink.hpp>
 #include <nexigen/com/field/field.hpp>

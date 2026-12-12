@@ -10,13 +10,14 @@ dependency discovery, and optional command-line tool installation.
 
 ### Requirement: Installable header and library tree
 
-The project SHALL define install rules that place **exactly the public headers** of the
-package — the headers under `include/nexigen/` that are not under a `detail/` directory —
-under `<prefix>/<includedir>/nexigen/`, and every built module archive under
-`<prefix>/<libdir>/`, using the `GNUInstallDirs` conventions. A header under a `detail/`
-directory SHALL NOT be installed. The documented custom-policy definitions unit SHALL be
-installed as `nexigen/app/application_impl.cpp`; it is an implementation file, not a
-header, and does not enter the public header set.
+The project SHALL define install rules that place the public headers of the package — the
+headers under `include/nexigen/` that are not under a `detail/` directory — under
+`<prefix>/<includedir>/nexigen/`, and every built module archive under `<prefix>/<libdir>/`,
+using the `GNUInstallDirs` conventions. A header under a `detail/` directory SHALL NOT be
+installed, except the two documented definitions-support headers
+`nexigen/app/detail/application_impl.hpp` and
+`nexigen/app/detail/application_impl_definitions.hpp`. No `.cpp`, `.cc` or `.c` file SHALL be
+installed under `<prefix>/<includedir>/`.
 
 #### Scenario: Headers are installed
 
@@ -26,7 +27,12 @@ header, and does not enter the public header set.
 #### Scenario: Detail headers are not installed
 
 - **WHEN** the same install runs
-- **THEN** no path under `<prefix>/include/nexigen/*/detail/` exists
+- **THEN** no path under `<prefix>/include/nexigen/*/detail/` exists except `nexigen/app/detail/application_impl.hpp` and `nexigen/app/detail/application_impl_definitions.hpp`
+
+#### Scenario: No source file is installed under include
+
+- **WHEN** the same install runs
+- **THEN** no file ending in `.cpp`, `.cc` or `.c` exists under `<prefix>/include/`
 
 #### Scenario: Every installed header compiles on its own
 

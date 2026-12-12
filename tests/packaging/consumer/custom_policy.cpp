@@ -1,11 +1,11 @@
 // Out-of-tree consumer of a user-defined application policy: includes the
-// documented impl escape hatch and instantiates the facade in this TU.
+// documented definitions header and instantiates the facade in this TU.
 #include <cstddef>
 #include <optional>
 
 #include <nexigen/app/application.hpp>
 #include <nexigen/app/application_events.hpp>
-#include <nexigen/app/application_impl_definitions.hpp>
+#include <nexigen/app/detail/application_impl_definitions.hpp>
 #include <nexigen/app/telemetry_identity.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/logging/null_logger.hpp>

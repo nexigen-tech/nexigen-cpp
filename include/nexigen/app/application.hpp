@@ -9,13 +9,14 @@
 /// lifecycle decisions.
 ///
 /// This header is a declaration surface. The runtime state lives in
-/// `nexigen/app/application_impl.hpp` and the member definitions are
-/// compiled from `src/app/application.cpp` (installed as
-/// `nexigen/app/application_impl.cpp`); the library compiles one explicit
-/// instantiation per built-in policy. A user-defined policy includes the
-/// definitions unit in the translation unit that instantiates it (documented
-/// escape hatch). Types named only through pointers or references are forward
-/// declared; include their headers when calling their members.
+/// `nexigen/app/detail/application_impl.hpp` and the member definitions in
+/// `nexigen/app/detail/application_impl_definitions.hpp` (compiled through
+/// `src/app/application.cpp` for the built-in policies); the library compiles
+/// one explicit instantiation per built-in policy. A user-defined policy
+/// includes the definitions header in the translation unit that instantiates
+/// it (documented escape hatch). Types named only through pointers or
+/// references are forward declared; include their headers when calling their
+/// members.
 ///
 /// @note Spec `app/runtime`, purpose "Application owns the application runtime
 ///       lifecycle"; spec `app/compile-surface`.
@@ -122,9 +123,9 @@ class OutputAttachment;
 /// @note The destructor calls `shutdown()` as a safety net; callers should still
 ///       shut down explicitly so failures can be reported.
 /// @note A user-defined policy must include
-///       `nexigen/app/application_impl.cpp` in the translation unit that
-///       instantiates `Application<Policy>`; the built-in policies are
-///       instantiated by the library.
+///       `nexigen/app/detail/application_impl_definitions.hpp` in the
+///       translation unit that instantiates `Application<Policy>`; the
+///       built-in policies are instantiated by the library.
 template <class Policy> class Application {
 public:
     /// @brief Maximum subscriptions one `Application` can attach.

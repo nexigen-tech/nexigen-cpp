@@ -879,11 +879,15 @@ A header under `include/nexigen/<module>/` that is not under a `detail/` directo
 _Avoid_: exposed header, API file
 
 **Detail header**:
-A header under a `detail/` directory of a module. It is private to the module and to the package: it belongs to a private file set (or an internal source), is not installed, and only its own module's code and the module's tests include it.
+A header under a `detail/` directory of a module. It is private to the module and to the package: it belongs to a private file set (or an internal source) and only its own module's code and the module's tests include it. It is not installed; the only exception is the two documented application definitions-support headers (see **Definitions support**).
 _Avoid_: internal header, private include
 
+**Definitions support**:
+The two installed-but-not-public `app/detail/` headers `application_impl.hpp` and `application_impl_definitions.hpp`. A custom-policy translation unit includes the second one to see the `Application<Policy>` member definitions; they are excluded from the public header set and its budget.
+_Avoid_: definitions unit, definitions library
+
 **Package surface**:
-The header tree a release installs under `<prefix>/include/nexigen/` — exactly the public headers of the modules the configuration builds, plus the documented custom-policy definitions unit `nexigen/app/application_impl.cpp` (an implementation file, not a header). Every installed header compiles on its own; `tests/packaging/public_headers` and `tests/packaging/smoke_test.sh` check it per header and per build configuration.
+The header tree a release installs under `<prefix>/include/nexigen/` — exactly the public headers of the modules the configuration builds, plus the two documented application definitions-support headers. Every installed public header compiles on its own; `tests/packaging/public_headers` and `tests/packaging/smoke_test.sh` check it per header and per build configuration.
 _Avoid_: installed tree, exported headers
 
 ### JSON-free vocabulary

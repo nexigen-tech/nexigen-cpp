@@ -1,18 +1,24 @@
-// Negative link probe: a custom policy without the compiled definitions unit.
+// Negative probe: a custom policy without the definitions header.
 //
-// This TU compiles but must fail to link: the facade members are declared in
-// application.hpp and defined in application_impl.cpp, which this probe omits.
-// CTest builds the excluded target and asserts the failure (spec
-// app/compile-surface, "Omitting the impl header is a diagnosable error").
+// This TU must fail: the facade members are declared in application.hpp and
+// defined in the definitions-support header, which this probe omits. Under the
+// project's -Werror the compiler reports "used but never defined"; without it
+// the link fails with undefined references. CTest builds the excluded target
+// and asserts the failure (spec app/compile-surface, "Omitting the definitions
+// header is a diagnosable error").
 #include <cstdint>
 #include <optional>
 
 #include <nexigen/app/application.hpp>
 #include <nexigen/app/telemetry_identity.hpp>
 #include <nexigen/core/result.hpp>
+#include <nexigen/core/thread_management.hpp>
 #include <nexigen/logging/null_logger.hpp>
+#include <nexigen/logging/settings.hpp>
+#include <nexigen/metrics/metrics_settings.hpp>
 #include <nexigen/metrics/null_metric_sink.hpp>
 #include <nexigen/tracing/null_trace_sink.hpp>
+#include <nexigen/tracing/tracing_settings.hpp>
 
 namespace {
 

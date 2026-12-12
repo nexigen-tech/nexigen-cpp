@@ -78,13 +78,14 @@ Some helpers are genuinely needed in a signature today but are not conceptually 
 a row in `cmake/public-surface.tsv` (`header<TAB>reason<TAB>deadline`) and are counted in
 the budget. The list is shrink-only like every other baseline in this repository.
 
-### D5. Documentation drift is fixed here
+### D5. Documentation drift is reconciled with custom-policy-definitions
 
-`openspec/specs/app/compile-surface/spec.md` names
-`nexigen/app/detail/application_impl_definitions.hpp`; the file is
-`nexigen/app/application_impl_definitions.hpp`. The path is corrected in this change's
-tasks (a comment-level edit to the main spec, allowed because it is a correction, not a
-behavior change), and `docs/agents/architecture-rules.md` gains the promotion rule.
+`openspec/specs/app/compile-surface/spec.md` still describes the wrapper path from
+`split-application`. `custom-policy-definitions` (ADR 0022) deletes that wrapper and moves
+`application_impl.hpp` and `application_impl_definitions.hpp` under `app/detail/`; its delta
+updates the main spec on archive. No separate path correction remains in this change — task
+1.3 only verifies the synced path. `docs/agents/architecture-rules.md` gains the promotion
+rule.
 
 ## Risks / Trade-offs
 

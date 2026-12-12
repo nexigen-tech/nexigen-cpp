@@ -12,8 +12,9 @@ target_link_libraries(nexigen_consumer PRIVATE
     nexigen::logging nexigen::metrics nexigen::recorder)
 
 # Application facade consumers (change split-application): one built-in policy
-# links against the library instantiation; one custom policy includes the impl
-# escape hatch and instantiates in this TU.
+# links against the library instantiation; one custom policy includes the
+# definitions header and instantiates in this TU (change
+# custom-policy-definitions).
 add_executable(nexigen_builtin_policy_consumer builtin_policy.cpp)
 target_link_libraries(nexigen_builtin_policy_consumer PRIVATE
     nexigen::app nexigen::logging nexigen::metrics nexigen::tracing nexigen::com)

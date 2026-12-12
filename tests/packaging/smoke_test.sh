@@ -3,9 +3,12 @@
 # against the installed CMake package (no in-tree targets, no add_subdirectory).
 #
 # It also checks the packaged public surface (spec packaging, change
-# install-public-surface): no `detail/` path is installed, the installed header
-# count equals the non-detail source count per module, and every installed
-# header compiles as the only project include of its own translation unit.
+# install-public-surface, definition-support exception in
+# custom-policy-definitions): only the two documented app/detail/ definitions
+# headers are installed, no source file is installed under include/, the
+# installed public header count equals the non-detail source count per module,
+# and every installed public header compiles as the only project include of its
+# own translation unit.
 set -euo pipefail
 
 BUILD_DIR="${1:?usage: smoke_test.sh <build-dir> [prefix]}"
@@ -70,26 +73,49 @@ set(PACKAGE_VERSION_EXACT TRUE)
 EOF
 fi
 
-# Scenario: detail headers are not installed.
+# Scenario: only the two documented definitions-support headers are installed
+# under detail/, and no source file is installed under include/.
 NEXIGEN_INCLUDE="$PREFIX/include/nexigen"
-if find "$NEXIGEN_INCLUDE" -path '*/detail/*' | grep -q .; then
-    find "$NEXIGEN_INCLUDE" -path '*/detail/*' | head -5 >&2
-    fail "a detail/ path was installed under $NEXIGEN_INCLUDE"
+unexpected_detail=$(find "$NEXIGEN_INCLUDE" -path '*/detail/*' -type f \
+    ! -path "$NEXIGEN_INCLUDE/app/detail/application_impl.hpp" \
+    ! -path "$NEXIGEN_INCLUDE/app/detail/application_impl_definitions.hpp")
+if [[ -n "$unexpected_detail" ]]; then
+    printf '%s\n' "$unexpected_detail" | head -5 >&2
+    fail "an undocumented detail/ path was installed under $NEXIGEN_INCLUDE"
+fi
+for support_header in application_impl.hpp application_impl_definitions.hpp; do
+    [[ -f "$NEXIGEN_INCLUDE/app/detail/$support_header" ]] || \
+        fail "definitions-support header is missing: nexigen/app/detail/$support_header"
+done
+if find "$PREFIX/include" -type f \( -name '*.cpp' -o -name '*.cc' -o -name '*.c' \) | grep -q .; then
+    find "$PREFIX/include" -type f \( -name '*.cpp' -o -name '*.cc' -o -name '*.c' \) | head -5 >&2
+    fail "a source file was installed under $PREFIX/include"
+fi
+# Scenario: no installed header includes a source file (ADR 0022). The source
+# tree is checked by cmake/check_header_prints.py; this checks the copies that
+# actually reach a consumer.
+source_includes=$(grep -rInE \
+    '^[[:space:]]*#[[:space:]]*include[[:space:]]*[<"][^>"]+\.(cpp|cc|c)[>"]' \
+    --include='*.hpp' "$NEXIGEN_INCLUDE" || true)
+if [[ -n "$source_includes" ]]; then
+    printf '%s\n' "$source_includes" | head -5 >&2
+    fail "an installed header includes a source file"
 fi
 
 # Scenario: the installed public set is complete (per installed module, the
-# installed header count equals the non-detail header count in the source tree).
-# A COM-free build omits the COM-gated adapter headers, so there the count is a
-# subset; every installed header must still exist in the source public set.
+# installed public header count equals the non-detail header count in the source
+# tree). A COM-free build omits the COM-gated adapter headers, so there the
+# count is a subset; every installed header must still exist in the source
+# public set.
 COM_BUILD=OFF
 if grep -q '^NEXIGEN_ENABLE_COM:BOOL=ON' "$BUILD_DIR/CMakeCache.txt"; then
     COM_BUILD=ON
 fi
-installed_total=$(find "$NEXIGEN_INCLUDE" -name '*.hpp' | wc -l)
+installed_total=$(find "$NEXIGEN_INCLUDE" -name '*.hpp' -not -path '*/detail/*' | wc -l)
 source_total=0
 for module_dir in "$NEXIGEN_INCLUDE"/*/; do
     module="$(basename "$module_dir")"
-    installed=$(find "$module_dir" -name '*.hpp' | wc -l)
+    installed=$(find "$module_dir" -name '*.hpp' -not -path '*/detail/*' | wc -l)
     source=$(find "$SOURCE_DIR/include/nexigen/$module" -name '*.hpp' \
         -not -path '*/detail/*' | wc -l)
     if [[ "$COM_BUILD" == "ON" ]]; then
@@ -104,7 +130,7 @@ done
 while IFS= read -r header; do
     rel="${header#"$NEXIGEN_INCLUDE"/}"
     [[ -f "$SOURCE_DIR/include/nexigen/$rel" ]] || fail "installed header has no public source: nexigen/$rel"
-done < <(find "$NEXIGEN_INCLUDE" -name '*.hpp' | sort)
+done < <(find "$NEXIGEN_INCLUDE" -name '*.hpp' -not -path '*/detail/*' | sort)
 if [[ "$COM_BUILD" == "ON" && "$installed_total" -ne "$source_total" ]]; then
     fail "installed header count $installed_total != public source count $source_total"
 fi

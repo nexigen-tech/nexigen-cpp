@@ -33,7 +33,7 @@ public header of another module, `src/`, `tools/`, `tests/`, `examples/`):
 | Class | Count | Meaning | Decision |
 |---|---:|---|---|
 | Cross-module public includers | **3** | `core/fault_injection.hpp`, `core/int128.hpp`, `core/json_field.hpp` | keep public — genuinely shared vocabulary |
-| Custom-policy escape hatch | **2** | `app/application_impl.hpp`, `app/application_impl_definitions.hpp` | move to `custom-policy-definitions`; not public API |
+| Custom-policy escape hatch | **2** | `app/application_impl.hpp`, `app/application_impl_definitions.hpp` | delivered by `custom-policy-definitions` (ADR 0022); not public API |
 | Own-module public includers | **57** | one or more public headers of the same module include it | classify per header with the ADR 0020 rules |
 
 The 57 are the worklist. Each is decided by the four rules already agreed in ADR 0020
@@ -55,9 +55,12 @@ signature or in a `constexpr`/default argument.**
 - Add a **shrink-only surface budget** to `quality/build-budget.tsv`: installed public
   header count and `header_ratio` are ceilings that may only fall. Target: `header_ratio`
   ≤ 1.60 and at least 25 headers out of the public set.
-- Fix the documentation drift found during this analysis: `openspec/specs/app/compile-surface`
-  still names `nexigen/app/detail/application_impl_definitions.hpp`, while the file is
-  `nexigen/app/application_impl_definitions.hpp` after the promotion.
+- Reconcile the documentation drift found during this analysis: the main
+  `openspec/specs/app/compile-surface` spec still describes the wrapper path from
+  `split-application`. `custom-policy-definitions` (ADR 0022) deletes that wrapper and moves
+  both definitions-support headers under `app/detail/`; after that change is archived, verify
+  the main spec names `nexigen/app/detail/application_impl_definitions.hpp` and no longer
+  names the deleted public wrapper.
 - Record the decision and the final list in an ADR (next free number).
 
 Non-goals: changing any type name or namespace, changing behavior, removing the

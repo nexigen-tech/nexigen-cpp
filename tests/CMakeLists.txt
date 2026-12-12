@@ -389,9 +389,9 @@ if(NEXIGEN_ENABLE_COM)
     unset(_nexigen_probe_lower)
     unset(_nexigen_probe_target)
 
-    # Negative link probe: a custom policy without application_impl.cpp must
-    # fail to link. The target is excluded from the default build; CTest builds
-    # it and inverts the result.
+    # Negative probe: a custom policy without the definitions header must fail.
+    # The target is excluded from the default build; CTest builds it and inverts
+    # the result.
     add_executable(nexigen_app_custom_policy_without_impl_negative EXCLUDE_FROM_ALL
         app/compile_surface/custom_policy_without_impl.cpp)
     target_link_libraries(nexigen_app_custom_policy_without_impl_negative PRIVATE

@@ -5,8 +5,8 @@
 /// owns the runtime state, and `src/app/application.cpp` owns the member
 /// definitions. The library compiles the definitions once per built-in policy
 /// (`src/app/application_<policy>.cpp`). A user-defined policy includes
-/// `nexigen/app/application_impl_definitions.hpp` (which brings the
-/// installed definitions unit) in the translation unit that instantiates
+/// `nexigen/app/detail/application_impl_definitions.hpp`, which brings this
+/// header and the member definitions, in the translation unit that instantiates
 /// `Application<Policy>`; omitting it leaves the facade members undefined.
 ///
 /// @note Spec `app/compile-surface`, requirement "The application header

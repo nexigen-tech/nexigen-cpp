@@ -72,10 +72,17 @@ if(NEXIGEN_ENABLE_COM)
             "../../include/nexigen/app/application.hpp"
             "../../include/nexigen/app/application_create_error.hpp"
             "../../include/nexigen/app/application_events.hpp"
-            "../../include/nexigen/app/application_impl.hpp"
-            "../../include/nexigen/app/application_impl_definitions.hpp"
             "../../include/nexigen/app/application_ports.hpp"
             "../../include/nexigen/app/application_templates.hpp"
             "../../include/nexigen/app/policies/iceoryx2_policy.hpp"
     )
+
+    # Definitions support (change custom-policy-definitions): the headers a
+    # custom-policy translation unit includes. They are installed explicitly and
+    # are not part of the public FILE_SET HEADERS, so they do not count in the
+    # package's public surface. Listing them as internal sources also satisfies
+    # the ownership gate for a detail/ header.
+    target_sources(nexigen_app PRIVATE
+        "../../include/nexigen/app/detail/application_impl.hpp"
+        "../../include/nexigen/app/detail/application_impl_definitions.hpp")
 endif()

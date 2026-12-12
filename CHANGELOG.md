@@ -1,5 +1,29 @@
 # Changelog
 
+## Unreleased — custom-policy-definitions
+
+### Custom policies: a definitions header instead of a header that includes a source
+
+`Application<Policy>` is a class template, so a custom policy needs the member definitions in
+its own translation unit. The escape hatch was a public header that textually included
+`src/app/application.cpp`; that header is removed. A custom policy now includes the
+definitions-support header:
+
+```cpp
+#include <nexigen/app/detail/application_impl_definitions.hpp>
+```
+
+- `nexigen/app/application_impl_definitions.hpp` (public wrapper) is deleted. It was added in
+  the unreleased `split-application`; no released consumer exists.
+- `nexigen/app/application_impl.hpp` returns to `nexigen/app/detail/` and is no longer public
+  API. Both headers are installed as definitions support and excluded from the public header
+  set and its budget (public headers 568 -> 566).
+- The package no longer installs `nexigen/app/application_impl.cpp`; no `.cpp` is installed
+  under `<prefix>/include/`. The only installed `detail/` files are the two definitions-support
+  headers above.
+- `cmake/check_header_prints.py` now fails when a header under `include/` includes a `.cpp`,
+  `.cc` or `.c` file, so the pattern cannot return. Decision: `docs/adr/0022-custom-policy-definitions.md`.
+
 ## Unreleased — shim-removal
 
 ### Packaging: 118 compatibility shims removed
@@ -153,7 +177,9 @@ Merged rather than promoted:
 Other packaging changes:
 
 - The custom-policy definitions unit is installed as `nexigen/app/application_impl.cpp`; its
-  wrapper is the public header `nexigen/app/application_impl_definitions.hpp`.
+  wrapper is the public header `nexigen/app/application_impl_definitions.hpp`. (Superseded by
+  the `custom-policy-definitions` entry above: the wrapper is deleted, the definitions ship as
+  a header under `app/detail/`, and no `.cpp` is installed.)
 - A COM-free package omits the COM-facing headers of `app`, `contracts` and `exec` instead of
   installing headers that include a `com` module it does not ship.
 - The build-budget header-to-`.cpp` ceiling moves from 1.627 to 1.732 because the promoted

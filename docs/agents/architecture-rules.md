@@ -28,6 +28,7 @@ marker and gets a line in the Refinement log.
 | 1.4 | Guarded includes (`#if NEXIGEN_ENABLE_COM`) count as dependencies. A back-edge does not disappear in the default build. | [now] |
 | 1.5 | The documented layers in `docs/architecture.md` and the rank table must say the same thing. A rule that is not checked mechanically is marked as a review rule in that document. | [review] |
 | 1.6 | Every header under `include/nexigen/` is listed by exactly one target in a `FILE_SET HEADERS`, or is an internal source of that target when it lives under `detail/`. An unowned, doubly-owned or wrong-module header fails `cmake/check_link_graph.py`. | [now] |
+| 1.7 | A header never includes a `.cpp`, `.cc` or `.c` file. Template definitions a consumer must see are delivered as a **definitions-support header** — installed, but not in the public `FILE_SET HEADERS` and not public API — never as a source inside a header. | [now] (`cmake/check_header_prints.py`, ADR 0022) |
 
 Current ranks (the authority is `cmake/layering.tsv`):
 
@@ -80,7 +81,7 @@ in the wrong place.
 | 3.3 | If a second module needs something from `detail/`, it is not detail. Promote it to a public header (named, documented, tested) and leave `detail/` for what is actually private. | [review] |
 | 3.4 | Shared utilities go in a **named** namespace (`core::settings_io`, `core::sink_io`), never in a second bare `detail::` that can collide in a test translation unit. | [review] (lesson of `fixed_writer`, `affinity`) |
 | 3.5 | `core/detail` is baselined and may not grow. New shared utilities start public. | [now] |
-| 3.6 | `detail/` is private to the module **and to the package**: a public header under `include/nexigen/<module>/` does not include its own module's `detail/`. Existing pairs live in `cmake/detail-api-baseline.tsv` and are enforced by `cmake/check_detail_privacy.py`; the rows only shrink (a committed `# ceiling` rejects a new row) because `detail/` is not installed. A promoted helper keeps its `detail` namespace; only its path moves into the public set. | [now] |
+| 3.6 | `detail/` is private to the module **and to the package**: a public header under `include/nexigen/<module>/` does not include its own module's `detail/`. Existing pairs live in `cmake/detail-api-baseline.tsv` and are enforced by `cmake/check_detail_privacy.py`; the rows only shrink (a committed `# ceiling` rejects a new row) because `detail/` is not installed — the two documented `app/detail/` definitions-support headers are the only installed exception (ADR 0022). A promoted helper keeps its `detail` namespace; only its path moves into the public set. | [now] |
 
 ## 4. Optional dependencies and gating
 
@@ -194,3 +195,9 @@ Before opening a change that touches module boundaries, answer in the proposal:
   now a recorded, dated compatibility measure with a row in
   `quality/shim-budget.tsv`, enforced by `cmake/check_layering.py`. Rule 8.1 no
   longer makes a shim the default for a moved header.
+- 2026-12-12: `custom-policy-definitions` landed (ADR 0022). Rule 1.7 became
+  **[now]**: `cmake/check_header_prints.py` fails when a header includes a source
+  file. Template definitions for a custom policy ship as a definitions-support
+  header, installed but outside the public set; the package's `detail/`
+  exception is limited to those two headers and checked by
+  `tests/packaging/smoke_test.sh`.

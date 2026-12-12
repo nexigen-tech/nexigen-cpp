@@ -9,7 +9,7 @@ test and the full suite are the behavior oracle.
 
 - [ ] 1.1 Add the `public_headers` metric (installed header count) to `cmake/check_build_budget.py` and `quality/build-budget.tsv` with today's values (`public_headers` 721, `header_ratio` 1.732) as ceilings; verify the gate passes and fails when a header is added to a public file set without lowering/raising the ceiling deliberately.
 - [ ] 1.2 Add `cmake/public-surface.tsv` (`header<TAB>reason<TAB>deadline`) and the check mode that walks the installed public set, applies the signature rule where it can be decided statically (type appears in a public declaration), and requires a row for the rest; verify an unlisted header fails and an expired row fails.
-- [ ] 1.3 Fix the stale path in `openspec/specs/app/compile-surface/spec.md` (`detail/application_impl_definitions.hpp` → `application_impl_definitions.hpp`) and verify every header path named in that spec exists under `include/`.
+- [ ] 1.3 After `custom-policy-definitions` is archived, verify `openspec/specs/app/compile-surface/spec.md` names `nexigen/app/detail/application_impl_definitions.hpp`, no longer names the deleted public wrapper, and every header path it names exists under `include/`.
 
 ## 2. Pilot: metrics (9 promotions + 2 with tests)
 
