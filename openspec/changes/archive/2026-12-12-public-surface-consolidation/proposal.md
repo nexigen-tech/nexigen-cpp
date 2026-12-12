@@ -30,6 +30,11 @@ next release is free; afterwards it becomes a breaking change.
 Every promoted header was attributed by who includes it (public header of the same module,
 public header of another module, `src/`, `tools/`, `tests/`, `examples/`):
 
+> Since this measurement, `shim-removal` retired 118 compatibility shims and
+> `custom-policy-definitions` removed two more headers. The current baseline is **566
+> installed public headers / `header_ratio` 1.726**. The 57-header worklist and the
+> decisions below are unchanged; the ceilings are recorded against the current tree.
+
 | Class | Count | Meaning | Decision |
 |---|---:|---|---|
 | Cross-module public includers | **3** | `core/fault_injection.hpp`, `core/int128.hpp`, `core/json_field.hpp` | keep public — genuinely shared vocabulary |
@@ -54,7 +59,9 @@ signature or in a `constexpr`/default argument.**
   fails the gate.
 - Add a **shrink-only surface budget** to `quality/build-budget.tsv`: installed public
   header count and `header_ratio` are ceilings that may only fall. Target: `header_ratio`
-  ≤ 1.60 and at least 25 headers out of the public set.
+  < 1.70 and at least 10 headers out of the public set. The original 25-header target
+  assumed most promotions were cold helpers; after the hot-path/template exceptions it is
+  revised to the achievable set.
 - Reconcile the documentation drift found during this analysis: the main
   `openspec/specs/app/compile-surface` spec still describes the wrapper path from
   `split-application`. `custom-policy-definitions` (ADR 0022) deletes that wrapper and moves

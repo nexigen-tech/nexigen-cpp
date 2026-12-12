@@ -9,3 +9,4 @@ tools/nexigen-videoview/ui/video_fit.hpp	requires an OpenGL window; covered only
 tools/nexigen-*/assets/**	data, not code
 tools/nexigen-export/mcap_impl.cpp	header-only MCAP implementation TU (`MCAP_IMPLEMENTATION`); no executable lines to score
 src/recorder/video_drain_warning.cpp	daemon stderr sink exercised only by the COM video-drain path (change split-application); the coverage tree builds NEXIGEN_ENABLE_COM=OFF
+src/metrics/instrument_assertions.cpp	compile-time static_asserts only (instrument size and access gates); no executable lines to score

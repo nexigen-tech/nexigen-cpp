@@ -45,6 +45,7 @@
 #include <nexigen/metrics/counter.hpp>
 #include <nexigen/metrics/descriptive_statistics.hpp>
 #include <nexigen/metrics/detail/affinity.hpp>
+#include <nexigen/metrics/detail/probes.hpp>
 #include <nexigen/metrics/thread_slot.hpp>
 #include <nexigen/metrics/welford.hpp>
 #include <nexigen/metrics/exponential_histogram.hpp>

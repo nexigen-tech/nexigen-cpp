@@ -1090,6 +1090,20 @@ if(NEXIGEN_COMPLEXITY_PYTHON)
     set_tests_properties(nexigen_header_prints_gate_selftest PROPERTIES
         LABELS "quality" TIMEOUT 120)
 
+    # Installed public surface: a detail-namespace helper is signature-backed or listed.
+    add_test(NAME nexigen_public_surface_gate
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/cmake/check_public_surface.py"
+                --root "${PROJECT_SOURCE_DIR}")
+    set_tests_properties(nexigen_public_surface_gate PROPERTIES
+        LABELS "quality" TIMEOUT 120)
+
+    add_test(NAME nexigen_public_surface_gate_selftest
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/cmake/check_public_surface.py" --self-test)
+    set_tests_properties(nexigen_public_surface_gate_selftest PROPERTIES
+        LABELS "quality" TIMEOUT 120)
+
     # Detail-privacy gate (change install-public-surface, spec
     # quality/detail-privacy): a public header may not include its own
     # module's detail headers, and the dated baseline only shrinks. Same inputs

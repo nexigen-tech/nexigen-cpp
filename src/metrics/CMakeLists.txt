@@ -34,7 +34,6 @@ target_sources(nexigen_metrics
         "../../include/nexigen/metrics/json_file_metric_sink.hpp"
         "../../include/nexigen/metrics/json_file_metric_sink_config.hpp"
         "../../include/nexigen/metrics/json_writer.hpp"
-        "../../include/nexigen/metrics/layout.hpp"
         "../../include/nexigen/metrics/meter.hpp"
         "../../include/nexigen/metrics/metric_batch_snapshot.hpp"
         "../../include/nexigen/metrics/concepts/metric_concept.hpp"
@@ -50,8 +49,6 @@ target_sources(nexigen_metrics
         "../../include/nexigen/metrics/metrics_settings.hpp"
         "../../include/nexigen/metrics/null_metric_sink.hpp"
         "../../include/nexigen/metrics/policy_enums.hpp"
-        "../../include/nexigen/metrics/probes.hpp"
-        "../../include/nexigen/metrics/registry_slot.hpp"
         "../../include/nexigen/metrics/reset_policy.hpp"
         "../../include/nexigen/metrics/scalar_value.hpp"
         "../../include/nexigen/metrics/seq_lock_bank.hpp"
@@ -70,8 +67,11 @@ target_sources(nexigen_metrics
         "../../include/nexigen/metrics/detail/history_writer.hpp"
         "../../include/nexigen/metrics/detail/http_front.hpp"
         "../../include/nexigen/metrics/detail/kind_registry.hpp"
+        "../../include/nexigen/metrics/detail/layout.hpp"
         "../../include/nexigen/metrics/detail/metric_aggregator.hpp"
         "../../include/nexigen/metrics/detail/metric_http_server.hpp"
+        "../../include/nexigen/metrics/detail/probes.hpp"
         "../../include/nexigen/metrics/detail/prometheus_render.hpp"
+        "../../include/nexigen/metrics/detail/registry_slot.hpp"
 )
 nexigen_precompile(nexigen_metrics)

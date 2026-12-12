@@ -29,8 +29,6 @@
 #include <nexigen/metrics/change_detection.hpp>
 #include <nexigen/metrics/instrument_facade.hpp>
 #include <nexigen/metrics/instrument_helpers.hpp>
-#include <nexigen/metrics/layout.hpp>
-#include <nexigen/metrics/probes.hpp>
 #include <nexigen/metrics/metric_snapshot.hpp>
 #include <nexigen/metrics/policy_enums.hpp>
 
@@ -473,9 +471,6 @@ private:
     detail::StateStorage<Concurrency, Reset> storage_{};
 };
 
-static_assert(sizeof(StateGauge<ConcurrencyPolicy::MultiThreaded, AccessPolicy::Readable,
-                                ResetPolicy::ResetOnRead>) <= detail::max_state_size,
-              "state gauge must fit the registry budget");
 static_assert(concepts::Metric<StateGauge<ConcurrencyPolicy::SingleThreaded, AccessPolicy::Readable,
                                           ResetPolicy::Cumulative>>,
               "StateGauge must satisfy the Metric concept");
@@ -486,12 +481,6 @@ static_assert(
     !concepts::ReadableMetric<StateGauge<ConcurrencyPolicy::SingleThreaded, AccessPolicy::WriteOnly,
                                          ResetPolicy::Cumulative>>,
     "a WriteOnly state gauge must NOT satisfy the ReadableMetric concept");
-static_assert(!detail::HasRead<StateGauge<ConcurrencyPolicy::SingleThreaded,
-                                          AccessPolicy::WriteOnly, ResetPolicy::Cumulative>>,
-              "a WriteOnly state gauge must not expose read()");
-static_assert(!detail::HasSnapshot<StateGauge<ConcurrencyPolicy::SingleThreaded,
-                                              AccessPolicy::WriteOnly, ResetPolicy::Cumulative>>,
-              "a WriteOnly state gauge must not expose snapshot()");
 
 /// @brief Free `to_string` helper mirroring `StateGauge::to_string()`.
 ///

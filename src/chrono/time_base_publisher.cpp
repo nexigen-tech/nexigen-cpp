@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <string_view>
 
+#include <nexigen/chrono/detail/kalman2.hpp>
 #include <nexigen/chrono/time_base_estimator.hpp>
 #include <nexigen/chrono/time_base_publisher.hpp>
 
@@ -95,8 +96,13 @@ TimeBasePublisher::TimeBasePublisher(detail::TimeBaseSegment& segment,
       monitor_(config.time_sync), policy_mode_(config.sync_mode),
       sync_mode_(config.sync_mode == SyncMode::PtpSynced ? SyncMode::Standalone
                                                          : config.sync_mode) {
+    monotonic_filter_ = std::make_unique<detail::Kalman2>();
+    tai_filter_ = std::make_unique<detail::Kalman2>();
+    realtime_filter_ = std::make_unique<detail::Kalman2>();
     set_uuid(boot_uuid_, boot_uuid);
 }
+
+TimeBasePublisher::~TimeBasePublisher() = default;
 
 void TimeBasePublisher::measure(std::chrono::nanoseconds window) noexcept {
     counter_scale_ = measure_counter_scale(source_, window);
@@ -219,23 +225,23 @@ void TimeBasePublisher::feed_system_filters(TimeBaseBlock& staged, std::uint64_t
     for (std::uint32_t i = 0; i < count; ++i) {
         const DomainCoefficient& row = staged.rows[i];
         if (row.domain_id == k_monotonic_domain_id) {
-            monotonic_filter_.update(static_cast<std::int64_t>(row.native_anchor) -
+            monotonic_filter_->update(static_cast<std::int64_t>(row.native_anchor) -
+                                          static_cast<std::int64_t>(now_ns),
+                                      dt);
+        } else if (row.domain_id == k_tai_domain_id) {
+            tai_filter_->update(static_cast<std::int64_t>(row.native_anchor) -
+                                    static_cast<std::int64_t>(now_ns),
+                                dt);
+        } else if (row.domain_id == k_realtime_domain_id) {
+            realtime_filter_->update(static_cast<std::int64_t>(row.native_anchor) -
                                          static_cast<std::int64_t>(now_ns),
                                      dt);
-        } else if (row.domain_id == k_tai_domain_id) {
-            tai_filter_.update(static_cast<std::int64_t>(row.native_anchor) -
-                                   static_cast<std::int64_t>(now_ns),
-                               dt);
-        } else if (row.domain_id == k_realtime_domain_id) {
-            realtime_filter_.update(static_cast<std::int64_t>(row.native_anchor) -
-                                        static_cast<std::int64_t>(now_ns),
-                                    dt);
         }
     }
-    if (realtime_filter_.initialized()) {
+    if (realtime_filter_->initialized()) {
         // Widen the published uncertainty only when the filter's standard
         // deviation exceeds it; both sides are nanoseconds.
-        const std::uint64_t sigma = static_cast<std::uint64_t>(realtime_filter_.offset_sigma_ns());
+        const std::uint64_t sigma = static_cast<std::uint64_t>(realtime_filter_->offset_sigma_ns());
         if (sigma > staged.utc_unc_ns) {
             staged.utc_unc_ns = sigma;
         }

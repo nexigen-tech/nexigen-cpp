@@ -266,7 +266,7 @@ core::Status MetricProvider::reserve_slot(
     MetricKind kind, std::size_t object_size, const MetricIdentity& identity,
     ConcurrencyPolicy concurrency, AccessPolicy access, ResetPolicy reset,
     void (*harvest)(void*, MetricRecord&) noexcept, void (*destroy)(void*) noexcept,
-    std::uint64_t (*generation)(void*) noexcept, void*& object_out, SlotMeta*& meta_out) {
+    std::uint64_t (*generation)(void*) noexcept, void*& object_out, MetricIdentity*& identity_out) {
     if (!alive_.load(std::memory_order_acquire)) {
         return std::unexpected(core::ErrorCode::NotInitialized);
     }
@@ -311,7 +311,7 @@ core::Status MetricProvider::reserve_slot(
     // the delivered record order matches the pre-list scan order.
     occupied_[occupied_count_++] = pool_base_[kind_index(kind)] + slot_index;
     object_out = object;
-    meta_out = meta;
+    identity_out = &meta->identity;
     return {};
 }
 

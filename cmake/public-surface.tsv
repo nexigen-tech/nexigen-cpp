@@ -1,0 +1,29 @@
+# header	module	reason	deadline
+nexigen/app/bootstrap_diagnostics.hpp	app	public application template/member use	2027-06-30
+nexigen/app/embedded_time_base.hpp	app	installed definitions-support chain (custom-policy consumer)	2027-06-30
+nexigen/app/sigpipe_guard.hpp	app	installed definitions-support chain (custom-policy consumer)	2027-06-30
+nexigen/chrono/time_base_seqlock.hpp	chrono	hot-path time-base state	2027-06-30
+nexigen/com/e2e/e2e_codec.hpp	com	documented public-surface exception	2027-06-30
+nexigen/com/error_mapping.hpp	com	inline-body use in public COM adapters; hot-path payload path	2027-06-30
+nexigen/com/event_sequence_tracker.hpp	com	documented public-surface exception	2027-06-30
+nexigen/com/event_time_source.hpp	com	documented public-surface exception	2027-06-30
+nexigen/core/int128.hpp	core	documented public-surface exception	2027-06-30
+nexigen/core/integrity/crc32c.hpp	core	documented public-surface exception	2027-06-30
+nexigen/core/integrity/crc64.hpp	core	documented public-surface exception	2027-06-30
+nexigen/core/integrity/digest_compare.hpp	core	documented public-surface exception	2027-06-30
+nexigen/core/json_field.hpp	core	documented public-surface exception	2027-06-30
+nexigen/exec/process/sys_helpers.hpp	exec	documented public-surface exception	2027-06-30
+nexigen/logging/fixed_text.hpp	logging	rule 5/6: logging template base/member, signature or hot-path state	2027-06-30
+nexigen/logging/json_writer.hpp	logging	rule 5/6: logging template base/member, signature or hot-path state	2027-06-30
+nexigen/logging/log_service_shape.hpp	logging	rule 5/6: logging template base/member, signature or hot-path state	2027-06-30
+nexigen/logging/rotation.hpp	logging	rule 5/6: logging template base/member, signature or hot-path state	2027-06-30
+nexigen/logging/spam_protection.hpp	logging	rule 5/6: logging template base/member, signature or hot-path state	2027-06-30
+nexigen/metrics/change_detection.hpp	metrics	documented public-surface exception	2027-06-30
+nexigen/metrics/json_writer.hpp	metrics	documented public-surface exception	2027-06-30
+nexigen/metrics/thread_slot.hpp	metrics	rule 5/6: template base/member or recording hot-path state	2027-06-30
+nexigen/recorder/video_drain.hpp	recorder	documented public-surface exception	2027-06-30
+nexigen/synchro/sync_clock.hpp	synchro	hot-path sync worker helper	2027-06-30
+nexigen/synchro/sync_faults.hpp	synchro	hot-path sync worker helper	2027-06-30
+nexigen/tracing/fnv1a_64.hpp	tracing	constexpr/hot-path or inline sink use	2027-06-30
+nexigen/tracing/id_generator.hpp	tracing	constexpr/hot-path or inline sink use	2027-06-30
+nexigen/tracing/json_writer.hpp	tracing	constexpr/hot-path or inline sink use	2027-06-30

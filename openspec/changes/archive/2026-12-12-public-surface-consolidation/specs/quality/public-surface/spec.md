@@ -36,11 +36,25 @@ header SHALL be adapted (definition moved to a compiled unit, member made opaque
 - **WHEN** a `detail/` header is a base or member of a public template whose body cannot move to a compiled unit without changing its contract
 - **THEN** the header may be promoted, and the promotion is recorded with a reason
 
+### Requirement: Hot-path template state may stay public
+
+A header SHALL stay public and be listed in `cmake/public-surface.tsv` with a reason and a
+deadline when demoting it would put pointer indirection or an out-of-line call on a recording
+hot path, or when its body cannot move to a compiled unit without explicit instantiation of
+every policy combination.
+
+#### Scenario: Hot-path template state stays public
+
+- **WHEN** demoting a header would put `unique_ptr` indirection or an out-of-line call on the recording path
+- **THEN** the header stays public and is listed in `cmake/public-surface.tsv` with a reason and a deadline
+
 ### Requirement: The installed surface is budgeted and shrink-only
 
 The repository SHALL record the installed public header count and the header-to-source
 ratio as ceilings in `quality/build-budget.tsv`. A value above its ceiling SHALL fail the
-build-budget check; a decrease SHALL lower the ceiling in the same change.
+build-budget check; a decrease SHALL lower the ceiling in the same change, and a recorded
+ceiling above the measured value SHALL also fail so a stale ceiling cannot hide a future
+increase.
 
 #### Scenario: A new public header raises the count
 
@@ -52,10 +66,15 @@ build-budget check; a decrease SHALL lower the ceiling in the same change.
 - **WHEN** a header is demoted and the installed count drops
 - **THEN** the recorded ceiling is lowered in the same change, so the surface cannot grow back
 
-#### Scenario: The ratio target is unchanged
+#### Scenario: The reviewed ratio target is met
 
 - **WHEN** the ratio is measured after this change
-- **THEN** it is at most 1.60, and the 1.4 target with its 2027-03-31 date stays as recorded
+- **THEN** it is below 1.70, the installed count is at most 556 (at least 10 demotions), and the 1.4 target with its 2027-03-31 date stays as recorded
+
+#### Scenario: A stale ceiling fails
+
+- **WHEN** the recorded ceiling is above the measured count or ratio
+- **THEN** the build-budget check fails and asks for the ceiling to be lowered
 
 ### Requirement: Accepted non-signature public headers are listed and dated
 
@@ -78,3 +97,14 @@ longer holds, or whose deadline passed, SHALL fail.
 
 - **WHEN** a listed header is demoted or a signature starts using it
 - **THEN** its row is deleted in the same change and the check reports it as stale if it remains
+
+### Requirement: The listed-surface rule covers promoted detail headers
+
+The accepted-list rule SHALL apply to a public-path header whose declarations live in the
+module's `detail` namespace. A header that declares in the module's public namespace SHALL be
+treated as API by construction and SHALL NOT need a row.
+
+#### Scenario: A public-namespace header needs no row
+
+- **WHEN** an installed public header declares its types in the module's public namespace
+- **THEN** it is accepted without a `public-surface.tsv` row

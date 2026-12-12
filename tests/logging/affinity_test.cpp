@@ -6,11 +6,11 @@ namespace {
 
 void test_affinity() {
     std::uint64_t mask = 0;
-    NX_CHECK(detail::self_affinity(mask).has_value());
+    NX_CHECK(core::affinity::self_affinity(mask).has_value());
     NX_CHECK(mask != 0ULL);
 
     // mask 0 is rejected without touching affinity state.
-    const Status zero_res = detail::pin_self(0ULL);
+    const Status zero_res = core::affinity::pin_self(0ULL);
     NX_CHECK(!zero_res.has_value());
     NX_CHECK(zero_res.error() == ErrorCode::InvalidArgument);
 
@@ -23,8 +23,8 @@ void test_affinity() {
         Status pin{};
         std::uint64_t seen = 0;
         std::jthread probe([&pin, &seen, target] {
-            pin = detail::pin_self(target);
-            static_cast<void>(detail::self_affinity(seen));
+            pin = core::affinity::pin_self(target);
+            static_cast<void>(core::affinity::self_affinity(seen));
         });
         probe.join();
         NX_CHECK(pin.has_value());

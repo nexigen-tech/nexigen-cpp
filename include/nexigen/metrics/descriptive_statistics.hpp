@@ -34,8 +34,6 @@
 #include <nexigen/metrics/change_detection.hpp>
 #include <nexigen/metrics/instrument_facade.hpp>
 #include <nexigen/metrics/instrument_helpers.hpp>
-#include <nexigen/metrics/layout.hpp>
-#include <nexigen/metrics/probes.hpp>
 #include <nexigen/metrics/seq_lock_bank.hpp>
 #include <nexigen/metrics/thread_slot.hpp>
 #include <nexigen/metrics/welford.hpp>
@@ -494,10 +492,6 @@ private:
     std::atomic<std::uint64_t> dropped_{0};
 };
 
-static_assert(sizeof(DescriptiveStatistics<ConcurrencyPolicy::MultiThreaded, AccessPolicy::Readable,
-                                           ResetPolicy::ResetOnRead>) <=
-                  detail::max_statistics_size,
-              "statistics must fit the registry budget");
 static_assert(
     concepts::Metric<DescriptiveStatistics<ConcurrencyPolicy::SingleThreaded,
                                            AccessPolicy::Readable, ResetPolicy::Cumulative>>,
@@ -510,14 +504,6 @@ static_assert(
     !concepts::ReadableMetric<DescriptiveStatistics<
         ConcurrencyPolicy::SingleThreaded, AccessPolicy::WriteOnly, ResetPolicy::Cumulative>>,
     "a WriteOnly statistics instrument must NOT satisfy the ReadableMetric concept");
-static_assert(
-    !detail::HasRead<DescriptiveStatistics<ConcurrencyPolicy::SingleThreaded,
-                                           AccessPolicy::WriteOnly, ResetPolicy::Cumulative>>,
-    "a WriteOnly statistics instrument must not expose read()");
-static_assert(
-    !detail::HasSnapshot<DescriptiveStatistics<ConcurrencyPolicy::SingleThreaded,
-                                               AccessPolicy::WriteOnly, ResetPolicy::Cumulative>>,
-    "a WriteOnly statistics instrument must not expose snapshot()");
 
 /// @brief Free `to_string` helper mirroring `DescriptiveStatistics::to_string()`.
 ///

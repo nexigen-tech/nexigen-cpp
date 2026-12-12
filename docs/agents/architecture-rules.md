@@ -59,6 +59,7 @@ one of:
 | 2.3 | Vocabulary (enums, payload structs, error codes) and behavior are separate headers. Behavior includes vocabulary, never the reverse. | [review] |
 | 2.4 | One top-level type per header, named after the type. | [review] (`openspec/config.yaml`) |
 | 2.5 | Daemon logic (a session, a run loop, signal handling) lives in `tools/<daemon>/`, not in a library module. `tools/` main files stay thin. | [review] |
+| 2.6 | A type in `detail/` is promoted to the public set only when it appears in a public signature, a `constexpr` value or a default argument. A hot-path/template body that cannot move out of line stays public and is listed in `cmake/public-surface.tsv` with a reason and a deadline. | [now] (`cmake/check_public_surface.py`, ADR 0023) |
 | 2.6 | A module must not know that a *specific* sibling daemon exists. | [review] |
 
 `contracts` today owns the state and recovery vocabulary: `AppState`, `StateResult`,
@@ -201,3 +202,8 @@ Before opening a change that touches module boundaries, answer in the proposal:
   header, installed but outside the public set; the package's `detail/`
   exception is limited to those two headers and checked by
   `tests/packaging/smoke_test.sh`.
+- 2026-12-12: `public-surface-consolidation` landed (ADR 0023). Rule 2.6 became
+  **[now]**: `cmake/check_public_surface.py` requires every promoted helper to be
+  signature-backed or listed with a dated reason in `cmake/public-surface.tsv`.
+  The installed surface fell from 566 to 554 headers; hot-path/template headers
+  stay public and are recorded rather than force-demoted.

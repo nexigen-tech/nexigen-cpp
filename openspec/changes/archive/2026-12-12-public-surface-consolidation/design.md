@@ -22,7 +22,8 @@ See `proposal.md` for the measured classification. Constraints:
 **Goals:**
 
 - Public = supported: a header is installed only when a public signature needs its type.
-- `header_ratio` ≤ 1.60 and installed count strictly lower than today.
+- `header_ratio` < 1.70 and at least 10 headers demoted (the original 25 target is revised
+  down after the hot-path/template exceptions).
 - A mechanical budget so the surface cannot creep back.
 
 **Non-Goals:**
@@ -45,7 +46,10 @@ For each of the 57 headers, apply ADR 0020's rules in order:
 3. type as a member by value and not conceptually public → **demote**, make the member
    opaque (`std::unique_ptr<detail::T>` with out-of-line destructor);
 4. type in a default argument or `constexpr` → **keep public**;
-5. header-only template base/member → **keep public** (documented).
+5. header-only template base/member → **keep public** (documented);
+6. hot-path recording state, or a template body that cannot move without explicit
+   instantiation of every policy combination → **keep public**, listed in
+   `cmake/public-surface.tsv` with a reason and a deadline.
 
 The pilot is `metrics`: `layout.hpp` (member), `seq_lock_bank.hpp`, `registry_slot.hpp`,
 `thread_slot.hpp`, `sharded_scalar.hpp`, `welford.hpp`, `probes.hpp`,
@@ -69,14 +73,19 @@ state ADR 0020 left, and it does not restore "public = supported".
 `quality/build-budget.tsv` gains `public_headers` (count) next to `header_ratio`. Both may
 only fall; a change that raises either must edit the file and explain why in the ADR.
 `check_build_budget.py` already implements the ratchet-style semantics for `header_ratio`;
-the count is the same mechanism. Target for this change: ratio ≤ 1.60, count ≤ 700.
+the count is the same mechanism. The metric landed with `shim-removal`; the current baseline
+is **566 headers / 1.726 ratio**. Target for this change: ratio < 1.70, count ≤ 556
+(at least 10 demotions); both remain shrink-only.
 
 ### D4. A list for what cannot yet be demoted
 
-Some helpers are genuinely needed in a signature today but are not conceptually public
-(e.g. a type returned by a public accessor that should later be an opaque handle). Those get
-a row in `cmake/public-surface.tsv` (`header<TAB>reason<TAB>deadline`) and are counted in
-the budget. The list is shrink-only like every other baseline in this repository.
+Some helpers cannot move: a type genuinely needed in a signature today but not conceptually
+public (e.g. a type returned by a public accessor that should later be an opaque handle), a
+header-only template base/member, or recording hot-path state whose indirection would break
+the recording-path mandate. Those get a row in `cmake/public-surface.tsv`
+(`header<TAB>module<TAB>reason<TAB>deadline`; the checker validates the module against the
+header path) and are counted in the budget. The list is shrink-only: a row whose header is no
+longer public, is now signature-backed, or whose deadline passed fails.
 
 ### D5. Documentation drift is reconciled with custom-policy-definitions
 
@@ -90,8 +99,11 @@ rule.
 ## Risks / Trade-offs
 
 - **[Making a member opaque adds an allocation]** → the affected types are instrument
-  layout/registry cold-path objects created during setup; the recording path never touches
-  `unique_ptr` indirection. The allocation-trap tests stay green.
+  layout/registry cold-path objects created during setup. Recording state
+  (`seq_lock_bank`, `sharded_scalar`, `welford`, `thread_slot`) is **not** made opaque:
+  pointer indirection there would violate the recording-path mandate, so those headers stay
+  public and are listed in `cmake/public-surface.tsv` with a reason and a deadline. The
+  allocation-trap tests stay green.
 - **[Demotion breaks a consumer that used the promoted path]** → intended: the promoted path
   shipped for one release only. `CHANGELOG.md` lists each demoted header.
 - **[The 57-header classification is slow]** → batched per module; the pilot (`metrics`, 9)
@@ -103,12 +115,14 @@ rule.
 
 ## Migration Plan
 
-1. Budget and list land first with today's numbers (`header_ratio` 1.732, count 721), so the
-   gate is green and any later change can only improve.
-2. Pilot `metrics` (9 headers), including the `meter.hpp` opaque change; measure.
+1. Budget and spec verification land first (done: ceilings 566 / 1.726, `app/compile-surface`
+   path verified), so any later change can only improve.
+2. Pilot `metrics` (9 headers): classify, get the classification reviewed, then make the
+   moves and measure.
 3. `logging` (21 promotions), then `com` (4), `tracing` (6), `chrono` (5), `app` (5 after the
    custom-policy change), `synchro` (2), `hw` (1), `exec` (1), `core` (3, keep).
-4. Lower the ceilings to the achieved values; write the ADR; update the changelog.
+4. Land the `public-surface.tsv` gate with the achieved set, then lower the ceilings to the
+   achieved values; write the ADR; update the changelog.
 5. Rollback: each module batch is independent; the budget file is the only shared state and
    its values follow the tree.
 

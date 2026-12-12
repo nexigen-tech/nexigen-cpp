@@ -10,8 +10,8 @@
 #include <cstddef>
 #include <cstdint>
 
-#include <nexigen/metrics/layout.hpp>
-#include <nexigen/metrics/registry_slot.hpp>
+#include <nexigen/metrics/detail/layout.hpp>
+#include <nexigen/metrics/detail/registry_slot.hpp>
 #include <nexigen/metrics/metric_provider_config.hpp>
 #include <nexigen/metrics/metric_record.hpp>
 

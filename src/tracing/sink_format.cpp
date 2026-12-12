@@ -13,7 +13,7 @@
 #include <nexigen/chrono/utc_offset.hpp>
 #include <nexigen/tracing/chrome_trace_sink.hpp>
 #include <nexigen/tracing/console_trace_sink.hpp>
-#include <nexigen/tracing/attribute_format.hpp>
+#include <nexigen/tracing/detail/attribute_format.hpp>
 #include <nexigen/tracing/json_writer.hpp>
 #include <nexigen/tracing/detail/text_format.hpp>
 #include <nexigen/tracing/json_file_trace_sink.hpp>

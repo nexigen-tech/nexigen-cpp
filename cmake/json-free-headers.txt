@@ -19,7 +19,6 @@ chrono/tai_deadline.hpp
 chrono/time_base_clock.hpp
 chrono/timestamp.hpp
 chrono/utc_offset.hpp
-chrono/affinity.hpp
 canopen/observability/detail/bus_meter_registry.hpp
 exec/resource/detail/cpu_stat.hpp
 exec/instance/instance_layout.hpp

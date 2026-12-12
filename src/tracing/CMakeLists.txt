@@ -29,7 +29,6 @@ target_sources(nexigen_tracing
     BASE_DIRS "${PROJECT_SOURCE_DIR}/include"
     FILES
         "../../include/nexigen/tracing/active_span_stack.hpp"
-        "../../include/nexigen/tracing/attribute_format.hpp"
         "../../include/nexigen/tracing/chrome_trace_sink.hpp"
         "../../include/nexigen/tracing/chrome_trace_sink_config.hpp"
         "../../include/nexigen/tracing/composite_trace_sink.hpp"
@@ -61,6 +60,7 @@ target_sources(nexigen_tracing
 target_sources(nexigen_tracing
     PRIVATE
         "../../include/nexigen/tracing/detail/affinity.hpp"
+        "../../include/nexigen/tracing/detail/attribute_format.hpp"
         "../../include/nexigen/tracing/detail/location_intern.hpp"
         "../../include/nexigen/tracing/detail/span_ring.hpp"
         "../../include/nexigen/tracing/detail/text_format.hpp"

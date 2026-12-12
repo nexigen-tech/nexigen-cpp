@@ -890,6 +890,14 @@ _Avoid_: definitions unit, definitions library
 The header tree a release installs under `<prefix>/include/nexigen/` — exactly the public headers of the modules the configuration builds, plus the two documented application definitions-support headers. Every installed public header compiles on its own; `tests/packaging/public_headers` and `tests/packaging/smoke_test.sh` check it per header and per build configuration.
 _Avoid_: installed tree, exported headers
 
+**Demotion**:
+Moving a public-path helper back to `include/nexigen/<module>/detail/` (or merging it into its owner) because its type is not needed by a public signature. The installed header count falls; a hot-path or template header that cannot move out of line is listed in `cmake/public-surface.tsv` instead.
+_Avoid_: hiding a header, unexporting
+
+**Public surface budget**:
+The shrink-only ceilings in `quality/build-budget.tsv` for installed public headers (`public_headers`) and the header-to-`.cpp` ratio (`header_ratio`), enforced by `cmake/check_build_budget.py`. `cmake/public-surface.tsv` records the dated accepted exceptions.
+_Avoid_: header cap, API budget
+
 ### JSON-free vocabulary
 
 **JSON-free vocabulary**:

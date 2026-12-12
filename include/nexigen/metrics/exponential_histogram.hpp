@@ -36,8 +36,6 @@
 #include <nexigen/metrics/change_detection.hpp>
 #include <nexigen/metrics/instrument_facade.hpp>
 #include <nexigen/metrics/instrument_helpers.hpp>
-#include <nexigen/metrics/layout.hpp>
-#include <nexigen/metrics/probes.hpp>
 #include <nexigen/metrics/seq_lock_bank.hpp>
 #include <nexigen/metrics/thread_slot.hpp>
 #include <nexigen/metrics/metric_snapshot.hpp>
@@ -1085,10 +1083,6 @@ private:
     std::atomic<std::uint64_t> zero_generation_{0};
 };
 
-static_assert(sizeof(ExponentialHistogram<ConcurrencyPolicy::MultiThreaded, AccessPolicy::Readable,
-                                          ResetPolicy::ResetOnRead>) <=
-                  detail::max_exponential_histogram_size,
-              "exponential histogram must fit the registry budget");
 static_assert(
     concepts::Metric<ExponentialHistogram<ConcurrencyPolicy::SingleThreaded, AccessPolicy::Readable,
                                           ResetPolicy::Cumulative>>,
@@ -1101,14 +1095,6 @@ static_assert(
     !concepts::ReadableMetric<ExponentialHistogram<
         ConcurrencyPolicy::SingleThreaded, AccessPolicy::WriteOnly, ResetPolicy::Cumulative>>,
     "a WriteOnly exponential histogram must NOT satisfy the ReadableMetric concept");
-static_assert(
-    !detail::HasRead<ExponentialHistogram<ConcurrencyPolicy::SingleThreaded,
-                                          AccessPolicy::WriteOnly, ResetPolicy::Cumulative>>,
-    "a WriteOnly exponential histogram must not expose read()");
-static_assert(
-    !detail::HasSnapshot<ExponentialHistogram<ConcurrencyPolicy::SingleThreaded,
-                                              AccessPolicy::WriteOnly, ResetPolicy::Cumulative>>,
-    "a WriteOnly exponential histogram must not expose snapshot()");
 
 /// @brief Free `to_string` overload mirroring the member (project mandate 9).
 ///

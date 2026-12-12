@@ -7,7 +7,8 @@ included by at most 150 maintained files.
 
 `public_headers` counts the installed public headers: every header under
 `include/nexigen/` that is not under a `detail/` directory. A count above the
-recorded ceiling fails, so the installed surface is shrink-only.
+recorded ceiling fails, and a count below it fails too until the ceiling is
+lowered in the same change, so the installed surface is shrink-only.
 
 The header-to-`.cpp` ratio is public non-`detail/`, non-shim headers divided by
 `src/` + `tools/` translation units. A forwarding shim is compatibility surface,
@@ -187,6 +188,10 @@ def run(root: Path, foundational_path: Path, budget_path: Path, today: _dt.date)
         if not (public_headers <= ceiling + 1e-9):
             errors.append(f"budget: public header count {public_headers} exceeds the "
                           f"recorded ceiling {int(ceiling)}")
+        elif public_headers < ceiling - 1e-9:
+            errors.append(f"budget: public header count {public_headers} is below the "
+                          f"recorded ceiling {int(ceiling)}; lower the ceiling in the "
+                          f"same change")
 
     value, headers, cpp = ratio(root)
     entry = budget.get("header_ratio")
@@ -197,6 +202,9 @@ def run(root: Path, foundational_path: Path, budget_path: Path, today: _dt.date)
         if not (value <= ceiling + 1e-9):
             errors.append(f"budget: header ratio {value:.3f} exceeds the recorded ceiling "
                           f"{ceiling:.3f}")
+        elif value < ceiling - 1e-3:
+            errors.append(f"budget: header ratio {value:.3f} is below the recorded ceiling "
+                          f"{ceiling:.3f}; lower the ceiling in the same change")
         if date_text != "-" and _dt.date.fromisoformat(date_text) < today and \
                 value > target + 1e-9:
             errors.append(f"budget: header ratio {value:.3f} missed the {target:.3f} target "
@@ -263,8 +271,30 @@ def self_test() -> int:
         if run(root, foundational, budget, today) != 1:
             print("self-test FAILED: a missing foundational header passed")
             return 1
-        print("budget self-test: fan-in, exempt header, missing header, public count "
-              "and ratio checked")
+        foundational.write_text(HEADER_COMMENT + "\n", encoding="utf-8")
+        budget.write_text(BUDGET_COMMENT +
+                          "\npublic_headers\t0\t-\t-\n"
+                          "header_ratio\t0.001\t1.4\t2027-03-31\n",
+                          encoding="utf-8")
+        if run(root, foundational, budget, today) != 0:
+            print("self-test FAILED: a clean budget was rejected")
+            return 1
+        budget.write_text(BUDGET_COMMENT +
+                          "\npublic_headers\t1\t-\t-\n"
+                          "header_ratio\t0.001\t1.4\t2027-03-31\n",
+                          encoding="utf-8")
+        if run(root, foundational, budget, today) != 1:
+            print("self-test FAILED: a stale public-header ceiling passed")
+            return 1
+        budget.write_text(BUDGET_COMMENT +
+                          "\npublic_headers\t0\t-\t-\n"
+                          "header_ratio\t0.1\t1.4\t2027-03-31\n",
+                          encoding="utf-8")
+        if run(root, foundational, budget, today) != 1:
+            print("self-test FAILED: a stale ratio ceiling passed")
+            return 1
+        print("budget self-test: fan-in, exempt header, missing header, public count, "
+              "ratio and stale ceilings checked")
         return 0
 
 

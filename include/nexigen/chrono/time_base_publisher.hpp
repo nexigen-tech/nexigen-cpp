@@ -12,12 +12,12 @@
 #include <array>
 #include <chrono>
 #include <cstdint>
+#include <memory>
 #include <span>
 #include <string>
 #include <string_view>
 
 #include <nexigen/chrono/adjtimex_status.hpp>
-#include <nexigen/chrono/kalman2.hpp>
 #include <nexigen/chrono/time_base_segment.hpp>
 #include <nexigen/chrono/time_base_seqlock.hpp>
 #include <nexigen/chrono/domain_coefficient.hpp>
@@ -33,6 +33,10 @@
 #include <nexigen/chrono/time_base_status.hpp>
 
 namespace nexigen::chrono {
+
+namespace detail {
+class Kalman2;
+} // namespace detail
 
 /// @brief Cold-path daemon publisher over one mapped segment.
 ///
@@ -61,6 +65,8 @@ public:
     TimeBasePublisher(detail::TimeBaseSegment& segment, const TimeBaseDaemonConfig& config,
                       HostClockSource source, HistorySink history, std::string_view boot_uuid,
                       std::uint64_t boot_token) noexcept;
+
+    ~TimeBasePublisher();
 
     /// @brief Measure the counter scale once at start.
     ///
@@ -271,18 +277,18 @@ private:
     std::uint64_t generation_{0};                                 ///< Last seqlock generation.
     std::uint64_t counter_scale_{0};                              ///< Measured Q32 scale.
     std::uint64_t last_publish_ns_{0};                            ///< Previous publication instant.
-    std::uint64_t last_snapshot_ns_{0};               ///< Previous 1 Hz snapshot instant.
-    TimeSnapshot last_snapshot_{};                    ///< Last published 1 Hz snapshot.
-    TimeSyncMonitor monitor_{};                       ///< Realtime step/slew detector.
-    detail::Kalman2 monotonic_filter_{};              ///< MONOTONIC offset/drift.
-    detail::Kalman2 tai_filter_{};                    ///< TAI offset/drift.
-    detail::Kalman2 realtime_filter_{};               ///< REALTIME offset/drift.
-    std::uint64_t last_filter_ns_{0};                 ///< Previous filter update instant.
-    TimeBaseStatus status_{TimeBaseStatus::NotReady}; ///< Last status.
-    SyncMode policy_mode_{SyncMode::Standalone};      ///< Deployment policy.
-    SyncMode sync_mode_{SyncMode::Standalone};        ///< Published (derived) mode.
-    std::uint64_t holdover_since_ns_{0};              ///< Start of the holdover window.
-    bool was_synced_{false};                          ///< TAI was disciplined at least once.
+    std::uint64_t last_snapshot_ns_{0};                 ///< Previous 1 Hz snapshot instant.
+    TimeSnapshot last_snapshot_{};                      ///< Last published 1 Hz snapshot.
+    TimeSyncMonitor monitor_{};                         ///< Realtime step/slew detector.
+    std::unique_ptr<detail::Kalman2> monotonic_filter_; ///< MONOTONIC offset/drift.
+    std::unique_ptr<detail::Kalman2> tai_filter_;       ///< TAI offset/drift.
+    std::unique_ptr<detail::Kalman2> realtime_filter_;  ///< REALTIME offset/drift.
+    std::uint64_t last_filter_ns_{0};                   ///< Previous filter update instant.
+    TimeBaseStatus status_{TimeBaseStatus::NotReady};   ///< Last status.
+    SyncMode policy_mode_{SyncMode::Standalone};        ///< Deployment policy.
+    SyncMode sync_mode_{SyncMode::Standalone};          ///< Published (derived) mode.
+    std::uint64_t holdover_since_ns_{0};                ///< Start of the holdover window.
+    bool was_synced_{false};                            ///< TAI was disciplined at least once.
     ServiceFlags base_flags_{}; ///< Daemon runtime flags merged into publications.
 };
 

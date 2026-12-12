@@ -890,6 +890,14 @@ _Избегать_: definitions unit, definitions library
 Дерево заголовков, которое релиз устанавливает в `<prefix>/include/nexigen/`, — ровно публичные заголовки модулей, собираемых конфигурацией, плюс два задокументированных application definitions-support заголовка. Каждый установленный публичный заголовок компилируется сам по себе; это проверяют `tests/packaging/public_headers` и `tests/packaging/smoke_test.sh` — по каждому заголовку и для каждой конфигурации сборки.
 _Избегать_: installed tree, exported headers
 
+**Demotion** (демоция):
+Возврат публичного helper-заголовка в `include/nexigen/<module>/detail/` (или слияние с владельцем), потому что его тип не нужен публичной сигнатуре. Счётчик установленных заголовков падает; hot-path или шаблонный заголовок, который нельзя вынести из строки, вместо этого попадает в `cmake/public-surface.tsv`.
+_Избегать_: hiding a header, unexporting
+
+**Public surface budget** (бюджет публичной поверхности):
+Shrink-only потолки в `quality/build-budget.tsv` для установленных публичных заголовков (`public_headers`) и отношения заголовков к `.cpp` (`header_ratio`), которые проверяет `cmake/check_build_budget.py`. Датированные принятые исключения записаны в `cmake/public-surface.tsv`.
+_Избегать_: header cap, API budget
+
 ### Словарь без JSON
 
 **JSON-free vocabulary** (словарь без JSON):

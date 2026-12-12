@@ -35,6 +35,7 @@ It is idempotent.
 | JSON-free headers | `cmake/check_json_free.py` | `cmake/json-free-headers.txt` |
 | Header closure budget | `cmake/check_header_closure.py` | `cmake/header-closure-budget.tsv` |
 | Header prints | `cmake/check_header_prints.py` | `include/nexigen/` |
+| Public surface | `cmake/check_public_surface.py` | `cmake/public-surface.tsv` |
 | Coverage floors | `cmake --build <dir> --target coverage` | per-module line coverage |
 
 `benchmarks/` is part of the complexity contract: the storage benchmark is a
@@ -225,6 +226,23 @@ gate runs in `scripts/run-quality-gates.sh`, CI and as the
 `nexigen_header_prints_gate` CTest entry; `nexigen_header_prints_gate_selftest`
 covers the failure modes for both rules. The decision records are ADR 0018
 (print rule) and ADR 0022 (source-include rule).
+
+## Public surface
+
+```sh
+python3 cmake/check_public_surface.py --root .
+python3 cmake/check_public_surface.py --root . --report   # classification
+```
+
+A public-path header whose declarations live in a `detail` namespace is a
+promoted helper. It stays installed only when one of its declared names appears
+in another public header, or when it has a row in `cmake/public-surface.tsv`
+(`header<TAB>module<TAB>reason<TAB>deadline`). Rows are shrink-only: a row whose header is
+no longer public, or whose deadline passed, fails. Headers that declare in the
+module's public namespace are API by construction and need no row. The gate runs
+in `scripts/run-quality-gates.sh`, CI and as the `nexigen_public_surface_gate`
+CTest entry; `nexigen_public_surface_gate_selftest` covers the unlisted, expired,
+stale signature-backed and module-mismatch cases. The decision record is ADR 0023.
 
 ## Hooks
 

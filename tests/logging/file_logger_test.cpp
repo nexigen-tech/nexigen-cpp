@@ -564,7 +564,7 @@ void test_file_logger_rotation() {
     static FileLogger<256, 128> flr{};
     {
         std::uint64_t proc_mask = 0;
-        static_cast<void>(nexigen::logging::detail::self_affinity(proc_mask));
+        static_cast<void>(nexigen::core::affinity::self_affinity(proc_mask));
         int allowed = 0;
         for (std::uint64_t m = proc_mask; m != 0ULL; m &= m - 1ULL) {
             ++allowed;

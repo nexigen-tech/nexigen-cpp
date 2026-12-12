@@ -18,7 +18,6 @@ target_sources(nexigen_chrono
     BASE_DIRS "${PROJECT_SOURCE_DIR}/include"
     FILES
         "../../include/nexigen/chrono/adjtimex_status.hpp"
-        "../../include/nexigen/chrono/affinity.hpp"
         "../../include/nexigen/chrono/boot_identity.hpp"
         "../../include/nexigen/chrono/civil_time.hpp"
         "../../include/nexigen/chrono/composite_sink.hpp"
@@ -33,9 +32,7 @@ target_sources(nexigen_chrono
         "../../include/nexigen/chrono/domain_map.hpp"
         "../../include/nexigen/chrono/json_file_sink.hpp"
         "../../include/nexigen/chrono/json_file_sink_config.hpp"
-        "../../include/nexigen/chrono/kalman2.hpp"
         "../../include/nexigen/chrono/lock_state.hpp"
-        "../../include/nexigen/chrono/log_binding.hpp"
         "../../include/nexigen/chrono/null_sink.hpp"
         "../../include/nexigen/chrono/phc_cross_timestamp.hpp"
         "../../include/nexigen/chrono/provider.hpp"
@@ -76,5 +73,6 @@ target_sources(nexigen_chrono
 target_sources(nexigen_chrono
     PRIVATE
         "../../include/nexigen/chrono/detail/deadline.hpp"
+        "../../include/nexigen/chrono/detail/kalman2.hpp"
 )
 nexigen_precompile(nexigen_chrono)

@@ -18,10 +18,8 @@ target_sources(nexigen_logging
     FILE_SET HEADERS
     BASE_DIRS "${PROJECT_SOURCE_DIR}/include"
     FILES
-        "../../include/nexigen/logging/affinity.hpp"
         "../../include/nexigen/logging/arg_pack.hpp"
         "../../include/nexigen/logging/async_worker.hpp"
-        "../../include/nexigen/logging/bounded_sink.hpp"
         "../../include/nexigen/logging/composite_logger.hpp"
         "../../include/nexigen/logging/concepts/logger_concept.hpp"
         "../../include/nexigen/logging/concepts/quiescable_logger_concept.hpp"
@@ -50,7 +48,6 @@ target_sources(nexigen_logging
         "../../include/nexigen/logging/rotation.hpp"
         "../../include/nexigen/logging/rotation_config.hpp"
         "../../include/nexigen/logging/rotation_schedule.hpp"
-        "../../include/nexigen/logging/rotation_scratch.hpp"
         "../../include/nexigen/logging/settings.hpp"
         "../../include/nexigen/logging/shard_state.hpp"
         "../../include/nexigen/logging/spam_protection.hpp"

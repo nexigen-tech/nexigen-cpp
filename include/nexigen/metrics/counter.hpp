@@ -27,8 +27,6 @@
 #include <nexigen/metrics/change_detection.hpp>
 #include <nexigen/metrics/instrument_facade.hpp>
 #include <nexigen/metrics/instrument_helpers.hpp>
-#include <nexigen/metrics/layout.hpp>
-#include <nexigen/metrics/probes.hpp>
 #include <nexigen/metrics/sharded_scalar.hpp>
 #include <nexigen/metrics/thread_slot.hpp>
 #include <nexigen/metrics/metric_snapshot.hpp>
@@ -331,9 +329,6 @@ private:
     detail::CounterStorage<Concurrency, Reset> storage_{};
 };
 
-static_assert(sizeof(Counter<ConcurrencyPolicy::MultiThreaded, AccessPolicy::Readable,
-                             ResetPolicy::ResetOnRead>) <= detail::max_counter_size,
-              "counter must fit the registry budget");
 static_assert(concepts::Metric<Counter<ConcurrencyPolicy::SingleThreaded, AccessPolicy::Readable,
                                        ResetPolicy::Cumulative>>,
               "Counter must satisfy the Metric concept");
@@ -343,12 +338,6 @@ static_assert(concepts::ReadableMetric<Counter<ConcurrencyPolicy::SingleThreaded
 static_assert(!concepts::ReadableMetric<Counter<ConcurrencyPolicy::SingleThreaded,
                                                 AccessPolicy::WriteOnly, ResetPolicy::Cumulative>>,
               "a WriteOnly counter must NOT satisfy the ReadableMetric concept");
-static_assert(!detail::HasRead<Counter<ConcurrencyPolicy::SingleThreaded, AccessPolicy::WriteOnly,
-                                       ResetPolicy::Cumulative>>,
-              "a WriteOnly counter must not expose read()");
-static_assert(!detail::HasSnapshot<Counter<ConcurrencyPolicy::SingleThreaded,
-                                           AccessPolicy::WriteOnly, ResetPolicy::Cumulative>>,
-              "a WriteOnly counter must not expose snapshot()");
 
 /// @brief Free `to_string` helper mirroring `Counter::to_string()`.
 ///

@@ -34,13 +34,17 @@
 #include <nexigen/core/worker_thread.hpp>
 #include <nexigen/metrics/concepts/metric_sink_concept.hpp>
 #include <nexigen/metrics/instrument_helpers.hpp>
-#include <nexigen/metrics/layout.hpp>
-#include <nexigen/metrics/registry_slot.hpp>
 #include <nexigen/metrics/meter.hpp>
 #include <nexigen/metrics/metric_provider_config.hpp>
 #include <nexigen/core/sink_binding.hpp>
 #include <nexigen/metrics/metric_snapshot.hpp>
 #include <nexigen/metrics/policy_enums.hpp>
+
+namespace nexigen::metrics::detail {
+// Registry slot descriptor, owned by the provider's compiled unit. The public
+// header only stores a pointer to it, so its definition stays private.
+struct SlotMeta;
+} // namespace nexigen::metrics::detail
 
 namespace nexigen::metrics {
 
@@ -336,7 +340,7 @@ private:
     /// @param harvest Type-erased harvest hook for the instrument.
     /// @param destroy Type-erased destructor for the instrument.
     /// @param object_out Receives the reserved, still unconstructed object.
-    /// @param meta_out Receives the slot metadata for identity wiring.
+    /// @param identity_out Receives the reserved slot's identity for wiring.
     /// @return Success, `InvalidArgument` on a duplicate/invalid identity, or
     ///         `BufferFull` when the kind's pool is exhausted.
     /// @note Spec `metrics/metric-provider`, requirement "Pre-allocated aligned
@@ -346,7 +350,7 @@ private:
                  ConcurrencyPolicy concurrency, AccessPolicy access, ResetPolicy reset,
                  void (*harvest)(void*, MetricRecord&) noexcept, void (*destroy)(void*) noexcept,
                  std::uint64_t (*generation)(void*) noexcept, void*& object_out,
-                 SlotMeta*& meta_out);
+                 MetricIdentity*& identity_out);
 
     /// @brief True when the meter already owns an instrument with that name.
     ///
@@ -531,15 +535,16 @@ Meter::create_instrument(MetricKind kind, std::string_view name, std::string_vie
         return std::unexpected(core::ErrorCode::InvalidArgument);
     }
     void* object = nullptr;
-    MetricProvider::SlotMeta* meta = nullptr;
-    const core::Status reserved = provider_->reserve_slot(
-        kind, sizeof(Instrument), identity, concurrency, access, reset, &Instrument::harvest_thunk,
-        &detail::destroy_instrument<Instrument>, &Instrument::generation_thunk, object, meta);
+    MetricIdentity* identity_out = nullptr;
+    const core::Status reserved =
+        provider_->reserve_slot(kind, sizeof(Instrument), identity, concurrency, access, reset,
+                                &Instrument::harvest_thunk, &detail::destroy_instrument<Instrument>,
+                                &Instrument::generation_thunk, object, identity_out);
     if (!reserved) {
         return std::unexpected(reserved.error());
     }
     Instrument* instrument = construct(object);
-    instrument->identity_ = &meta->identity;
+    instrument->identity_ = identity_out;
     return instrument;
 }
 

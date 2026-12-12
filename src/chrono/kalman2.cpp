@@ -2,7 +2,7 @@
 #include <cstdint>
 #include <limits>
 
-#include <nexigen/chrono/kalman2.hpp>
+#include <nexigen/chrono/detail/kalman2.hpp>
 #include <nexigen/core/int128.hpp>
 
 namespace nexigen::chrono::detail {

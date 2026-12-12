@@ -58,7 +58,7 @@
 #include <nexigen/chrono/concepts/sink_concept.hpp>
 #include <nexigen/chrono/concepts/stamper_concept.hpp>
 #include <nexigen/chrono/console_sink.hpp>
-#include <nexigen/chrono/affinity.hpp>
+#include <nexigen/core/affinity.hpp>
 #include <nexigen/chrono/json_file_sink.hpp>
 #include <nexigen/chrono/null_sink.hpp>
 #include <nexigen/chrono/stamp_source.hpp>
@@ -1556,13 +1556,13 @@ void test_chrono_required_thread_failure() {
 
 void test_affinity_edges() {
     // Zero mask is rejected before touching the thread affinity.
-    const Status zero = nexigen::chrono::detail::pin_self(0);
+    const Status zero = nexigen::core::affinity::pin_self(0);
     NX_CHECK(!zero.has_value());
     NX_CHECK(zero.error() == ErrorCode::InvalidArgument);
 
     // self_affinity reports the current mask.
     std::uint64_t mask = 0;
-    NX_CHECK(nexigen::chrono::detail::self_affinity(mask).has_value());
+    NX_CHECK(nexigen::core::affinity::self_affinity(mask).has_value());
     NX_CHECK(mask != 0ULL);
 
     // Pinning to a core outside the process's allowed set fails. Some
@@ -1581,7 +1581,7 @@ void test_affinity_edges() {
     if (denied >= 0) {
         std::atomic<int> result{-1};
         std::thread worker([denied, &result] {
-            const Status pinned = nexigen::chrono::detail::pin_self(std::uint64_t{1} << denied);
+            const Status pinned = nexigen::core::affinity::pin_self(std::uint64_t{1} << denied);
             result.store(pinned.has_value() ? 0 : static_cast<int>(pinned.error()),
                          std::memory_order_relaxed);
         });

@@ -20,13 +20,31 @@
 
 #include <nexigen/chrono/concepts/logger_concept.hpp>
 #include <nexigen/chrono/concepts/provider_concept.hpp>
-#include <nexigen/chrono/affinity.hpp>
-#include <nexigen/chrono/log_binding.hpp>
 #include <nexigen/chrono/provider_config.hpp>
 #include <nexigen/core/log_level.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/core/thread_management.hpp>
 #include <nexigen/core/worker_thread.hpp>
+
+namespace nexigen::chrono::detail {
+
+/// @brief Type-erased worker log hook built from plain function pointers.
+///
+/// The worker stores a `void*` self handle and one thunk instead of a templated
+/// logger or a virtual interface: no vtable, no RTTI, no allocation. The
+/// binding is installed before `start()` and the pointed-to logger must outlive
+/// the worker; a default-constructed binding (`log == nullptr`) means "no
+/// logger" and the worker skips logging.
+///
+/// @note Spec `chrono/worker`, requirement "Worker logger binding".
+struct LogBinding {
+    /// @brief Opaque logger instance passed back to `log`.
+    void* self{nullptr};
+    /// @brief Adapter thunk forwarding one formatted record to the logger.
+    void (*log)(void*, core::LogLevel, std::string_view) noexcept {nullptr};
+};
+
+} // namespace nexigen::chrono::detail
 
 namespace nexigen::chrono {
 

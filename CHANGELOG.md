@@ -1,5 +1,33 @@
 # Changelog
 
+## Unreleased — public-surface-consolidation
+
+### Packaging: 10 promoted helpers leave the installed public surface
+
+The installed public surface is now the supported contract: `cmake/check_public_surface.py`
+fails when a public-path `detail/` header is neither used in a public declaration nor listed
+in `cmake/public-surface.tsv` with a reason and a deadline. The header count falls
+**566 → 556** and `header_ratio` **1.726 → 1.685**. Decision:
+`docs/adr/0023-public-surface-consolidation.md`.
+
+Demoted (old public path → new `detail/` path, unless noted):
+
+- `metrics/layout.hpp` → `metrics/detail/layout.hpp`
+- `metrics/registry_slot.hpp` → `metrics/detail/registry_slot.hpp`
+- `metrics/probes.hpp` → `metrics/detail/probes.hpp`
+- `logging/affinity.hpp` — deleted; include `nexigen/core/affinity.hpp`
+- `logging/bounded_sink.hpp` — merged into `nexigen/logging/arg_pack.hpp`
+- `logging/rotation_scratch.hpp` — merged into `nexigen/logging/rotation.hpp`
+- `chrono/affinity.hpp` — deleted; include `nexigen/core/affinity.hpp`
+- `chrono/log_binding.hpp` — merged into `nexigen/chrono/worker.hpp`
+- `chrono/kalman2.hpp` → `chrono/detail/kalman2.hpp`
+- `tracing/attribute_format.hpp` → `tracing/detail/attribute_format.hpp`
+
+Headers that must stay public because they are template bases/members or recording hot-path
+state are recorded with a dated reason in `cmake/public-surface.tsv` (28 rows). The original
+25-header target was revised to the achievable 10 after the hot-path/template exceptions; the
+`header_ratio` target remains 1.4 (2027-03-31).
+
 ## Unreleased — custom-policy-definitions
 
 ### Custom policies: a definitions header instead of a header that includes a source

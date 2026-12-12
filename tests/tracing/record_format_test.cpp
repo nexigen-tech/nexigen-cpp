@@ -2,6 +2,7 @@
 
 #include "tracing_test_support.hpp"
 
+#include <nexigen/tracing/detail/attribute_format.hpp>
 #include <nexigen/tracing/detail/location_intern.hpp>
 
 #include <atomic>
