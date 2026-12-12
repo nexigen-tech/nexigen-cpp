@@ -28,7 +28,7 @@
 #include <string_view>
 #include <type_traits>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 namespace nexigen::com {
 
@@ -124,9 +124,7 @@ static_assert(offsetof(EventHeader, app_id) == 64U);
 /// @brief Free helper mirroring `EventHeader::to_string`.
 /// @param header Header to render.
 /// @return Human-readable summary.
-[[nodiscard]] inline std::string to_string(const EventHeader& header) {
-    return header.to_string();
-}
+[[nodiscard]] std::string to_string(const EventHeader& header);
 
 /// @brief Serialize an event header to diagnostic JSON.
 /// @param j Destination JSON object.

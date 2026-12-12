@@ -6,7 +6,7 @@
 #include <string>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 #include <nexigen/com/pubsub/loss_reason.hpp>
 #include <nexigen/com/pubsub/timestamp_domain.hpp>
@@ -39,9 +39,7 @@ struct LossInfo {
 /// @brief Free helper mirroring `LossInfo::to_string`.
 /// @param info Info to render.
 /// @return Human-readable summary.
-[[nodiscard]] inline std::string to_string(const LossInfo& info) {
-    return info.to_string();
-}
+[[nodiscard]] std::string to_string(const LossInfo& info);
 
 /// @brief Serialize loss info to JSON.
 /// @param j Destination JSON object.

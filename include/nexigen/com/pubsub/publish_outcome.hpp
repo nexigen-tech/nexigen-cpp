@@ -6,10 +6,9 @@
 #include <format>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
-#include <nexigen/core/enum_traits.hpp>
-#include <nexigen/core/serialization_mandate.hpp>
+#include <nexigen/core/enum_engine.hpp>
 
 namespace nexigen::com {
 
@@ -65,16 +64,14 @@ namespace nexigen::com {
 /// @brief ADL JSON writer for a publish outcome.
 /// @param j Destination JSON value.
 /// @param value Outcome to serialize.
-inline void to_json(nlohmann::json& j, const PublishOutcome value) {
-    core::mandate::enum_to_json(j, value);
-}
+/// @note Mandate 10; defined in `src/com/pubsub/publish_outcome.cpp`.
+void to_json(nlohmann::json& j, const PublishOutcome value);
 
 /// @brief ADL JSON reader for a publish outcome, strictly non-throwing.
 /// @param j Source JSON value.
 /// @param value Destination, unchanged on failure.
-inline void from_json(const nlohmann::json& j, PublishOutcome& value) noexcept {
-    core::mandate::enum_from_json(j, value);
-}
+/// @note Mandate 10; defined in `src/com/pubsub/publish_outcome.cpp`.
+void from_json(const nlohmann::json& j, PublishOutcome& value) noexcept;
 
 } // namespace nexigen::com
 

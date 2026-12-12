@@ -20,8 +20,12 @@ See `proposal.md` for the measurements. Constraints:
 
 **Goals:**
 
-- A vocabulary header costs ≤ 0.15–0.2 s and pulls neither heavy dependency.
-- Compiled definitions for everything in `com` that is not a template.
+- A vocabulary header costs ≤ 0.45 s and pulls neither heavy dependency. The
+  `<format>` header alone costs 0.37 s (g++ 15.2.0) and the mandated
+  `std::formatter` keeps it visible, so 0.15–0.2 s is not reachable.
+- Compiled definitions for the nine plain headers and the JSON-carrying vocabulary headers:
+  the JSON pairs, the free diagnostics and the plain-header operations. Other vocabulary
+  bodies and the transport facade stay inline.
 - A declared, checked split so the two halves cannot drift.
 
 **Non-Goals:**
@@ -53,11 +57,16 @@ default and listed too, so a new header cannot appear unclassified.
 `event_id` is plain, but `event_options` is a template over a vocabulary shape; a declared list
 is small and unambiguous.
 
-### D2. Vocabulary JSON moves out of line
+### D2. Vocabulary serialization moves out of line
 
 For a vocabulary type with `to_json`/`from_json`, the header declares them and includes
-`<nlohmann/json_fwd.hpp>`; `src/com/<area>/<name>.cpp` defines them. `to_string`/formatters
-stay header-inline because they are `constexpr`/trivial and do not need the parser.
+`<nlohmann/json_fwd.hpp>`; `src/com/<area>/<name>.cpp` defines them, together with the free
+`to_string` diagnostics and the other non-template bodies. The `std::formatter`
+specializations, the `constexpr` enum helpers (`to_string`/`from_string`, the `EnumTraits`
+tables) and trivial accessors stay header-inline: they must be visible for formatting or
+constant evaluation and need `<format>`, not the parser. Removing the parser removes the
+`max(json, format)` term; the residual is the `<format>` floor (0.37 s alone), so the achieved
+vocabulary cost is 0.35–0.43 s.
 
 This is the same mechanism the JSON-free effort applied to `core`, now applied to the types
 that are non-template and therefore *can* be compiled.
@@ -66,19 +75,19 @@ that are non-template and therefore *can* be compiled.
 
 ### D3. `event_id` stops constructing the transport value
 
-`EventId::create` wraps an iceoryx2 identifier. It becomes a factory declared in the header and
-defined in `src/com/event/event_id.cpp`, so the header needs only a fixed-size integer payload.
-If the wrapped type is opaque, the header stores its numeric part and the compiled unit
-converts. *Risk:* if the transport type is needed by value in the struct, this is not possible;
-the task verifies the shape before the move and falls back to keeping `event_id` in the
-transport group with a documented reason.
+The shape check found that the transport type was a stored member only to serve `handle()`,
+and `handle()` had a single consumer in `event.hpp`. The header now stores the numeric tag;
+the transport value is built at the notification call in `event.hpp`, and
+`src/com/event/event_id.cpp` holds the compiled `to_string`. The vocabulary header keeps
+neither the transport type nor the include. The residual is the mandated `std::formatter` and
+its `<format>` floor, not the transport.
 
 ### D4. Compiled units are per area
 
-`src/com/` already has `event/` and `pubsub/`; each area gets a `CMakeLists.txt` that lists its
-sources explicitly (the project now uses explicit file sets). The vocabulary definitions go to
-`pubsub/<name>.cpp` / `event/<name>.cpp`, one file per header, matching the file-per-entity
-rule.
+The existing `src/com/CMakeLists.txt` keeps its module-wide `file(GLOB_RECURSE ...)` source
+list (the project's source pattern; the header file sets stay explicit). The vocabulary
+definitions live under `src/com/<area>/<name>.cpp`, one file per header, matching the
+file-per-entity rule.
 
 ### D5. Transport closure is a recorded ceiling, not a target
 
@@ -94,11 +103,13 @@ holds the measurements and the rationale.
 
 ## Risks / Trade-offs
 
-- **[Out-of-line `to_json` requires linking `nexigen::com`]** → every consumer of `com` already
-  links it; the packaging consumer test proves it.
-- **[`event_id` cannot be decoupled if the transport type is a member]** → the task checks the
-  shape first and keeps it in the transport group with a reason if so; the proposal's numbers
-  are then adjusted in the ADR.
+- **[Out-of-line `to_json` requires linking `nexigen::com`]** → every consumer that
+  serializes a vocabulary type links it; the packaging consumer test proves it. The
+  COM-optional telemetry configs keep the run-scoped service-name helpers inline precisely so
+  they do not acquire that link (recorded in the spec and ADR 0025).
+- **[`event_id` cannot be decoupled if the transport type is a member]** → resolved: the type
+  was a member only to serve `handle()`, whose single consumer is `event.hpp`; the header
+  stores the numeric tag and `event.hpp` builds the transport value.
 - **[Moving definitions out of line can change inlining of small JSON writers]** → JSON is cold
   path by mandate; the allocation trap and latency gates do not touch it.
 - **[The group list is another file to maintain]** → it is one row per header and the gate
@@ -119,7 +130,7 @@ holds the measurements and the rationale.
 
 ## Open Questions
 
-- Whether `event_id` can drop the transport include (depends on the wrapped type's shape).
-  Decided in the first task with the fallback above.
+- Whether `event_id` can drop the transport include — resolved: it can, because the transport
+  value was only needed by `handle()`; `event.hpp` converts from the stored tag.
 - Whether `contracts` should follow the same out-of-line pattern. Deferred; it has its own
   mandate carve-out.

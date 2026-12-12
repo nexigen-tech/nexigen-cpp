@@ -1076,6 +1076,22 @@ if(NEXIGEN_COMPLEXITY_PYTHON)
     set_tests_properties(nexigen_header_closure_gate_selftest PROPERTIES
         LABELS "quality" TIMEOUT 120)
 
+    # com vocabulary/transport split (spec com/compiled-units): every com
+    # header is classified, and a vocabulary header may not reach iceoryx2 or
+    # nlohmann/json.hpp. Same inputs as scripts/run-quality-gates.sh.
+    add_test(NAME nexigen_com_dependencies_gate
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/cmake/check_com_dependencies.py"
+                --root "${PROJECT_SOURCE_DIR}")
+    set_tests_properties(nexigen_com_dependencies_gate PROPERTIES
+        LABELS "quality" TIMEOUT 120)
+
+    add_test(NAME nexigen_com_dependencies_gate_selftest
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/tests/quality/com_dependencies_gate_test.py")
+    set_tests_properties(nexigen_com_dependencies_gate_selftest PROPERTIES
+        LABELS "quality" TIMEOUT 120)
+
     # Library headers must not print (spec app/compile-surface).
     add_test(NAME nexigen_header_prints_gate
         COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"

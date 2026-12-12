@@ -33,6 +33,7 @@ It is idempotent.
 | Detail privacy | `cmake/check_detail_privacy.py` | `cmake/detail-api-baseline.tsv` |
 | Link graph | `cmake/check_link_graph.py` | `cmake/link-targets.tsv`, `cmake/layering.tsv`, `cmake/link-graph-baseline.tsv` |
 | JSON-free headers | `cmake/check_json_free.py` | `cmake/json-free-headers.txt` |
+| com vocabulary/transport split | `cmake/check_com_dependencies.py` | `cmake/com-groups.tsv`, `cmake/com-vocabulary-baseline.tsv` |
 | Header closure budget | `cmake/check_header_closure.py` | `cmake/header-closure-budget.tsv` |
 | Header prints | `cmake/check_header_prints.py` | `include/nexigen/` |
 | Public surface | `cmake/check_public_surface.py` | `cmake/public-surface.tsv` |
@@ -197,6 +198,32 @@ include from `result.hpp` to `error_code.hpp` (and `enum_traits.hpp` to
 `nexigen_json_free_gate` CTest entry; `nexigen_json_free_gate_selftest` covers
 the failure modes. The decision record is
 `docs/adr/0016-json-free-vocabulary.md`.
+
+## com vocabulary/transport split
+
+```sh
+python3 cmake/check_com_dependencies.py --root .
+```
+
+`cmake/com-groups.tsv` classifies every header under `include/nexigen/com/`
+as `vocabulary` or `transport`, relative to `include/nexigen/`. A vocabulary
+header must not reach `iox2/iceoryx2.hpp` or `nlohmann/json.hpp` through its
+project closure; the check prints the shortest chain. An unlisted header, a
+listed header that no longer exists, and an unknown group all fail.
+
+`cmake/com-vocabulary-baseline.tsv` is the dated allowance for the headers that
+still carried a heavy include during the migration
+(`header<TAB>include<TAB>deadline<TAB>reason`, plus a `# ceiling`). A row is
+keyed by the header that includes the heavy header directly, so a vocabulary
+header that reaches JSON through a baselined vocabulary header is allowed; a
+row whose include is gone fails as stale, and a row past its deadline fails.
+The baseline is empty (`ceiling 0`) now that the migration closed. The gate runs
+in `scripts/run-quality-gates.sh`, CI, and as the
+`nexigen_com_dependencies_gate` CTest entry;
+`nexigen_com_dependencies_gate_selftest` covers the failure modes (unlisted
+header, transport include, chain through a transport header, stale/expired/
+over-ceiling baseline). The decision record is
+`docs/adr/0025-com-compiled-units.md`.
 
 ## Header closure budget
 

@@ -131,7 +131,7 @@ public:
     ///       publish"; spec `com/waitset`, requirement "Event notification
     ///       attachment". Non-blocking.
     [[nodiscard]] Status notify_with(EventId id) noexcept {
-        auto notified = inner_.notify_with_custom_event_id(id.handle());
+        auto notified = inner_.notify_with_custom_event_id(iox2::EventId{id.as_value()});
         if (!notified) {
             return std::unexpected(detail::map_error(notified.error()));
         }

@@ -6,7 +6,7 @@
 #include <string>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 namespace nexigen::com {
 
@@ -34,9 +34,7 @@ struct EventConsumerStats {
 /// @brief Free helper mirroring `EventConsumerStats::to_string`.
 /// @param stats Statistics to render.
 /// @return Human-readable summary.
-[[nodiscard]] inline std::string to_string(const EventConsumerStats& stats) {
-    return stats.to_string();
-}
+[[nodiscard]] std::string to_string(const EventConsumerStats& stats);
 
 /// @brief Serialize consumer statistics to JSON.
 /// @param j Destination JSON object.

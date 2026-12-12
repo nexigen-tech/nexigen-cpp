@@ -924,6 +924,18 @@ _Avoid_: thin header, minimal header
 The reviewed ceiling on the transitive project-include closure of a public facade, listed in `cmake/header-closure-budget.tsv` and enforced by `cmake/check_header_closure.py`. The header itself is not counted.
 _Avoid_: include limit, fan-in budget
 
+**Vocabulary group**:
+The `com` headers that carry value vocabulary (identifiers, outcomes, errors, timestamps, headers) and may not reach `iox2/iceoryx2.hpp` or `nlohmann/json.hpp`. Their JSON pair is declared with `<nlohmann/json_fwd.hpp>` and defined in a compiled unit under `src/com/`; `to_string` and the `std::formatter` stay inline. The group is listed in `cmake/com-groups.tsv` and enforced by `cmake/check_com_dependencies.py`.
+_Avoid_: plain-header set, DTO layer
+
+**Transport group**:
+The `com` headers that name the transport (publisher, subscriber, event, field, client, server, node, waitset, e2e, video transport), may include it, keep their template bodies inline, and have a recorded closure ceiling in `cmake/header-closure-budget.tsv`. Their cost is the transport itself.
+_Avoid_: heavy-header set, IO layer
+
+**Compiled unit**:
+A definition under `src/<module>/` for a non-template body declared in a header; for `com` vocabulary it holds the JSON pair, diagnostics and free helpers, so consumer translation units no longer parse them.
+_Avoid_: source blob, implementation file
+
 **Declaration surface**:
 A public facade header that declares the type and its members and does not define the runtime body or state; the definitions live in `detail/` and compiled units under `src/<module>/`.
 _Avoid_: interface header, pimpl header

@@ -30,6 +30,12 @@
 #include <nexigen/com/pubsub/client.hpp>
 #include <nexigen/com/concepts/message_concept.hpp>
 #include <nexigen/com/error_mapping.hpp>
+#include <nexigen/com/event/event_consumer_stats.hpp>
+#include <nexigen/com/event/event_header.hpp>
+#include <nexigen/com/event/event_options.hpp>
+#include <nexigen/com/event/event_producer_stats.hpp>
+#include <nexigen/com/event/i_event_consumer.hpp>
+#include <nexigen/com/event_sequence_tracker.hpp>
 #include <nexigen/com/e2e/e2e_client.hpp>
 #include <nexigen/com/e2e/e2e_codec.hpp>
 #include <nexigen/com/e2e/e2e_config.hpp>
@@ -41,7 +47,14 @@
 #include <nexigen/com/e2e/e2e_state.hpp>
 #include <nexigen/com/e2e/e2e_status.hpp>
 #include <nexigen/com/e2e/e2e_subscriber.hpp>
+#include <nexigen/com/pubsub/channel_config.hpp>
 #include <nexigen/com/pubsub/error.hpp>
+#include <nexigen/com/pubsub/hardware_metadata.hpp>
+#include <nexigen/com/pubsub/loss_info.hpp>
+#include <nexigen/com/pubsub/loss_reason.hpp>
+#include <nexigen/com/pubsub/publish_outcome.hpp>
+#include <nexigen/com/pubsub/publish_subscribe_options.hpp>
+#include <nexigen/com/pubsub/wait_outcome.hpp>
 #include <nexigen/com/event/event.hpp>
 #include <nexigen/com/event/event_id.hpp>
 #include <nexigen/com/field/field.hpp>
@@ -1170,6 +1183,12 @@ void test_raw_subscriber_variable() {
     }
     NX_CHECK(raw->variable_size());
     NX_CHECK(raw->payload_type() == options.type_name);
+
+    const auto before_send = raw->receive();
+    NX_CHECK(before_send.has_value());
+    if (before_send.has_value()) {
+        NX_CHECK(!before_send->has_value());
+    }
 
     std::vector<std::byte> payload(64U);
     for (std::size_t i = 0; i < payload.size(); ++i) {
@@ -2546,6 +2565,182 @@ void test_com_mutation_event_limits() {
     }
 }
 
+/// Minimal concrete consumer so the compiled `IEventConsumer::to_string`
+/// default is reachable without a transport round trip.
+class StubCodeConsumer final : public com::IEventConsumer {
+public:
+    explicit StubCodeConsumer(const com::EventListener& listener) : listener_(listener) {}
+    [[nodiscard]] com::Status drain() noexcept override { return {}; }
+    [[nodiscard]] com::Status consume_activation() noexcept override { return {}; }
+    [[nodiscard]] const com::EventListener& listener() const noexcept override { return listener_; }
+    [[nodiscard]] bool attached_to_set() const noexcept override { return false; }
+    void set_attached_to_set(bool /*attached*/) noexcept override {}
+    [[nodiscard]] std::uint64_t received() const noexcept override { return 0U; }
+
+private:
+    const com::EventListener& listener_;
+};
+
+/// Exercises the definitions that moved out of the vocabulary headers (change
+/// com-compiled-units): the free diagnostics, the JSON pairs and the hostile
+/// input branches now live in compiled units and need a direct call to score.
+void test_compiled_vocabulary_surface() {
+    com::EventConsumerStats consumer_stats{};
+    NX_CHECK(com::to_string(consumer_stats) == consumer_stats.to_string());
+    com::EventHeader event_header{};
+    NX_CHECK(com::to_string(event_header) == event_header.to_string());
+    com::EventOptions event_options{};
+    NX_CHECK(com::to_string(event_options) == event_options.to_string());
+    com::EventProducerStats producer_stats{};
+    NX_CHECK(com::to_string(producer_stats) == producer_stats.to_string());
+    com::ChannelConfig channel_config{};
+    NX_CHECK(com::to_string(channel_config) == channel_config.to_string());
+    com::HardwareMetadata hardware_metadata{};
+    NX_CHECK(com::to_string(hardware_metadata) == hardware_metadata.to_string());
+    com::LossInfo loss_info{};
+    NX_CHECK(com::to_string(loss_info) == loss_info.to_string());
+    com::PublishSubscribeOptions pubsub_options{};
+    NX_CHECK(com::to_string(pubsub_options) == pubsub_options.to_string());
+    com::ServiceManifest manifest{};
+    NX_CHECK(com::to_string(manifest) == manifest.to_string());
+    com::EventId event_id{17U};
+    NX_CHECK(com::to_string(event_id) == event_id.to_string());
+    NX_CHECK(com::to_string(com::LossReason::Duplicate) == "Duplicate");
+    NX_CHECK(com::to_string(com::PublishOutcome::Notified) == "Notified");
+    NX_CHECK(com::to_string(com::WaitOutcome::Events) == "Events");
+    NX_CHECK(com::to_string(com::CallbackProgression::Continue) == "Continue");
+
+    com::TransportHeader transport{};
+    std::memcpy(transport.app_id, "ABCD", 4U);
+    transport.pid = 3U;
+    transport.publisher_id = 5U;
+    transport.sequence = 8U;
+    NX_CHECK(transport.to_string() == com::to_string(transport));
+    NX_CHECK(transport.to_string().find("pid=3") != std::string::npos);
+    nlohmann::json transport_json = transport;
+    com::TransportHeader transport_back{};
+    com::from_json(transport_json, transport_back);
+    NX_CHECK(transport_back.sequence == 8U);
+    com::from_json(nlohmann::json{42}, transport_back);
+    NX_CHECK(transport_back.sequence == 8U);
+
+    const com::SchemaDescriptor descriptor =
+        com::make_schema_descriptor("Type", "jsonschema", "{}");
+    NX_CHECK(descriptor.to_string() == com::to_string(descriptor));
+    nlohmann::json descriptor_json = descriptor;
+    NX_CHECK(descriptor_json["name"] == "Type");
+
+    com::VideoStreamConfigDescriptor video{};
+    NX_CHECK(video.set_stream_name("cam").has_value());
+    const auto rejected_name = video.set_stream_name("bad/name");
+    NX_CHECK(!rejected_name.has_value());
+    if (!rejected_name.has_value()) {
+        NX_CHECK(rejected_name.error() == com::Error::InvalidArgument);
+    }
+    video.codec = 1U;
+    video.bitstream = 2U;
+    video.width = 640U;
+    video.height = 480U;
+    video.extradata[0] = 0xABU;
+    video.extradata_size = 1U;
+    video.config_epoch = 9U;
+    NX_CHECK(video.to_string() == com::to_string(video));
+    nlohmann::json video_json = video;
+    com::VideoStreamConfigDescriptor video_back{};
+    com::from_json(video_json, video_back);
+    NX_CHECK(video_back.codec == 1U);
+    NX_CHECK(video_back.stream_name_view() == "cam");
+    NX_CHECK(video_back.extradata[0] == 0xABU);
+    com::from_json(nlohmann::json{42}, video_back);
+    nlohmann::json oversized = video_json;
+    oversized["extradata_size"] = 100000U;
+    com::from_json(oversized, video_back);
+    NX_CHECK(video_back.extradata_size == com::kVideoStreamConfigExtradataBytes);
+    nlohmann::json crowded = video_json;
+    crowded["codec"] = "not-a-number";
+    crowded["extradata_size"] = 100000U;
+    crowded["extradata"] = nlohmann::json::array();
+    for (std::size_t i = 0U; i < com::kVideoStreamConfigExtradataBytes + 1U; ++i) {
+        crowded["extradata"].push_back(0U);
+    }
+    com::from_json(crowded, video_back);
+    NX_CHECK(video_back.extradata_size == com::kVideoStreamConfigExtradataBytes);
+    com::SchemaDescriptor wrong_name =
+        com::make_schema_descriptor("Other", "nexigen.video.config.v2", std::string(1, '\0'));
+    NX_CHECK(!com::parse_video_stream_config_descriptor(wrong_name).has_value());
+    com::VideoStreamConfigDescriptor bad_bounds{};
+    bad_bounds.stream_name_size = static_cast<std::uint16_t>(com::kVideoStreamConfigNameBytes + 1U);
+    const auto bad_descriptor = com::make_video_stream_config_descriptor(bad_bounds);
+    NX_CHECK(!com::parse_video_stream_config_descriptor(bad_descriptor).has_value());
+
+    com::E2eConfig e2e{};
+    e2e.profile = com::E2eProfile::P04;
+    e2e.data_id = 7U;
+    e2e.max_delta_counter = 4U;
+    NX_CHECK(e2e.to_string() == com::to_string(e2e));
+    nlohmann::json e2e_json = e2e;
+    com::E2eConfig e2e_back{};
+    com::from_json(e2e_json, e2e_back);
+    NX_CHECK(e2e_back.data_id == 7U);
+    com::from_json(nlohmann::json{42}, e2e_back);
+    com::E2eConfig zero_delta{};
+    zero_delta.max_delta_counter = 0U;
+    NX_CHECK(!com::valid_e2e_config(zero_delta));
+
+    com::E2eStatus status = com::E2eStatus::Ok;
+    com::from_json(nlohmann::json{"Ok"}, status);
+    NX_CHECK(status == com::E2eStatus::Ok);
+    com::from_json(nlohmann::json{42}, status);
+    NX_CHECK(status == com::E2eStatus::Ok);
+
+    // Full parsing side of the vocabulary enums (the formatter-only headers).
+    com::LossReason reason = com::LossReason::Duplicate;
+    NX_CHECK(com::from_string("ProducerRestart", reason));
+    NX_CHECK(reason == com::LossReason::ProducerRestart);
+    com::PublishOutcome outcome = com::PublishOutcome::Notified;
+    NX_CHECK(com::from_string("NotifyFailed", outcome));
+    NX_CHECK(outcome == com::PublishOutcome::NotifyFailed);
+    com::WaitOutcome wait = com::WaitOutcome::Events;
+    NX_CHECK(com::from_string("Timeout", wait));
+    NX_CHECK(wait == com::WaitOutcome::Timeout);
+    com::E2eProfile profile = com::E2eProfile::None;
+    NX_CHECK(com::from_string("P04", profile));
+    NX_CHECK(profile == com::E2eProfile::P04);
+    com::E2eStatus status_name = com::E2eStatus::Ok;
+    NX_CHECK(com::from_string("Ok", status_name));
+    NX_CHECK(status_name == com::E2eStatus::Ok);
+    com::TimestampDomain domain = com::TimestampDomain::Unknown;
+    NX_CHECK(com::from_string("Hardware", domain));
+    NX_CHECK(domain == com::TimestampDomain::Hardware);
+
+    auto consumer_node = com::Node::create();
+    NX_CHECK(consumer_node.has_value());
+    if (consumer_node.has_value()) {
+        const auto consumer_name = com::ServiceName::create("Nexigen/Test/IEventConsumerStub");
+        NX_CHECK(consumer_name.has_value());
+        if (consumer_name.has_value()) {
+            auto listener = com::EventListener::create(*consumer_node, *consumer_name);
+            NX_CHECK(listener.has_value());
+            if (listener.has_value()) {
+                StubCodeConsumer stub{*listener};
+                NX_CHECK(stub.to_string() == "IEventConsumer()");
+            }
+        }
+    }
+
+    com::detail::EventSequenceTracker tracker{32U};
+    com::EventConsumerStats tracked{};
+    for (std::uint32_t app = 0U; app < 20U; ++app) {
+        com::EventHeader header{};
+        header.app_id[0] = static_cast<char>('A' + app);
+        header.sequence_id = 1U;
+        header.producer_epoch = 1U;
+        static_cast<void>(tracker.observe(header));
+    }
+    tracked = tracker.stats();
+    NX_CHECK(tracked.has_received);
+}
+
 int main() {
     run_suite("error", test_error);
     run_suite("service_name", test_service_name);
@@ -2587,6 +2782,7 @@ int main() {
     run_suite("mutation_manifest_text", test_com_mutation_manifest_text);
     run_suite("mutation_variable_arithmetic", test_com_mutation_variable_arithmetic);
     run_suite("mutation_variable_telemetry", test_com_mutation_variable_telemetry);
+    run_suite("compiled_vocabulary_surface", test_compiled_vocabulary_surface);
     run_suite("mutation_fixed_telemetry", test_com_mutation_fixed_telemetry);
     run_suite("mutation_service_limits", test_com_mutation_service_limits);
     run_suite("mutation_event_limits", test_com_mutation_event_limits);

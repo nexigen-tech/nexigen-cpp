@@ -924,6 +924,18 @@ _Избегать_: thin header, minimal header
 Проверяемый потолок транзитивного замыкания project-include публичного фасада из `cmake/header-closure-budget.tsv`, который обеспечивает `cmake/check_header_closure.py`. Сам заголовок не считается.
 _Избегать_: include limit, fan-in budget
 
+**Vocabulary group** (группа словаря):
+Заголовки `com`, которые несут словарь значений (идентификаторы, исходы, ошибки, метки времени, заголовки) и не могут достигать `iox2/iceoryx2.hpp` или `nlohmann/json.hpp`. Их JSON-пара объявляется через `<nlohmann/json_fwd.hpp>` и определяется в скомпилированном юните `src/com/`; `to_string` и `std::formatter` остаются inline. Группа перечислена в `cmake/com-groups.tsv` и проверяется `cmake/check_com_dependencies.py`.
+_Избегать_: plain-header set, DTO layer
+
+**Transport group** (группа транспорта):
+Заголовки `com`, которые называют транспорт (publisher, subscriber, event, field, client, server, node, waitset, e2e, video transport), могут его включать, держат тела шаблонов inline и имеют записанный потолок замыкания в `cmake/header-closure-budget.tsv`. Их цена — сам транспорт.
+_Избегать_: heavy-header set, IO layer
+
+**Compiled unit** (скомпилированный юнит):
+Определение в `src/<module>/` для нешаблонного тела, объявленного в заголовке; для словаря `com` он хранит JSON-пару, диагностику и свободные helper-функции, поэтому consumer translation units больше их не разбирают.
+_Избегать_: source blob, implementation file
+
 **Declaration surface** (поверхность объявлений):
 Публичный заголовок-фасад, который объявляет тип и его члены и не определяет тело runtime или его состояние; определения живут в `detail/` и скомпилированных юнитах `src/<module>/`.
 _Избегать_: interface header, pimpl header

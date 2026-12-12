@@ -6,7 +6,7 @@
 #include <string>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 #include <nexigen/com/pubsub/error.hpp>
 #include <nexigen/com/event/event_options.hpp>
@@ -53,9 +53,7 @@ struct ChannelConfig {
 /// @brief Free helper mirroring `ChannelConfig::to_string`.
 /// @param config Configuration to render.
 /// @return Human-readable summary.
-[[nodiscard]] inline std::string to_string(const ChannelConfig& config) {
-    return config.to_string();
-}
+[[nodiscard]] std::string to_string(const ChannelConfig& config);
 
 /// @brief Serialize a channel configuration to JSON.
 /// @param j Destination JSON object.

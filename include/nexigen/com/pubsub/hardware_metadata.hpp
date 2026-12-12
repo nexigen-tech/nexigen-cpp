@@ -6,7 +6,7 @@
 #include <string>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 namespace nexigen::com {
 
@@ -38,9 +38,7 @@ struct HardwareMetadata {
 /// @brief Free helper mirroring `HardwareMetadata::to_string`.
 /// @param metadata Metadata to render.
 /// @return Human-readable summary.
-[[nodiscard]] inline std::string to_string(const HardwareMetadata& metadata) {
-    return metadata.to_string();
-}
+[[nodiscard]] std::string to_string(const HardwareMetadata& metadata);
 
 /// @brief Serialize hardware metadata to JSON.
 /// @param j Destination JSON object.

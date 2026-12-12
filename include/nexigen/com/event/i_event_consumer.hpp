@@ -51,7 +51,7 @@ public:
 
     /// @brief Render the cold-path diagnostic string.
     /// @return Human-readable consumer state.
-    [[nodiscard]] virtual std::string to_string() const { return "IEventConsumer()"; }
+    [[nodiscard]] virtual std::string to_string() const;
 };
 
 } // namespace nexigen::com

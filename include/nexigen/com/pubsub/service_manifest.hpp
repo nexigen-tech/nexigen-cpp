@@ -12,7 +12,7 @@
 #include <string_view>
 #include <vector>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 #include <nexigen/com/e2e/e2e_config.hpp>
 
@@ -89,9 +89,7 @@ struct ServiceManifest {
 /// @param manifest Manifest to render.
 /// @return The manifest's diagnostic string.
 /// @note Mandate 9 (universal `to_string`); allocates, so cold path only.
-[[nodiscard]] inline std::string to_string(const ServiceManifest& manifest) {
-    return manifest.to_string();
-}
+[[nodiscard]] std::string to_string(const ServiceManifest& manifest);
 
 /// @brief ADL JSON writer for a manifest.
 ///

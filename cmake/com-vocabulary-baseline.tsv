@@ -1,0 +1,5 @@
+# header	include	deadline	reason
+# Shrink-only allowance for vocabulary headers that still include the JSON parser
+# (spec com/compiled-units, ADR 0025). Delete a row when its header is migrated;
+# a row whose include is gone fails as stale.
+# ceiling	0

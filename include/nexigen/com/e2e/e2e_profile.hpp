@@ -7,10 +7,9 @@
 #include <format>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
-#include <nexigen/core/enum_traits.hpp>
-#include <nexigen/core/serialization_mandate.hpp>
+#include <nexigen/core/enum_engine.hpp>
 
 namespace nexigen::com {
 
@@ -80,9 +79,7 @@ namespace nexigen::com {
 /// @param value Profile to serialize.
 /// @note Spec `com/e2e`, requirement "E2E profile vocabulary"; mandate 10
 ///       (universal JSON). Allocates, so cold path only.
-inline void to_json(nlohmann::json& j, const E2eProfile value) {
-    core::mandate::enum_to_json(j, value);
-}
+void to_json(nlohmann::json& j, const E2eProfile value);
 
 /// @brief ADL JSON reader for an E2E profile (non-throwing).
 ///
@@ -90,9 +87,7 @@ inline void to_json(nlohmann::json& j, const E2eProfile value) {
 ///        unchanged.
 /// @param out Receives the parsed profile on success.
 /// @note Spec `com/e2e`, requirement "E2E profile vocabulary"; mandate 10.
-inline void from_json(const nlohmann::json& j, E2eProfile& out) noexcept {
-    core::mandate::enum_from_json(j, out);
-}
+void from_json(const nlohmann::json& j, E2eProfile& out) noexcept;
 
 } // namespace nexigen::com
 

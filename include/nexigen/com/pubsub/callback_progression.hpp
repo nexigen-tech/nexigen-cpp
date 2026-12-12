@@ -10,9 +10,10 @@
 #include <cstdint>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
-#include <nexigen/core/enum_traits.hpp>
+#include <nexigen/core/enum_engine.hpp>
+#include <nexigen/core/serialization_mandate.hpp>
 
 namespace nexigen::com {
 
@@ -82,10 +83,9 @@ namespace nexigen::com {
 /// @param j Output JSON value, replaced by the canonical name `string`.
 /// @param value Progression to serialize.
 /// @note Mandate 10 (universal JSON); allocates, so cold path only. Spec
-///       `com/waitset`, requirement "WaitSet diagnostics".
-inline void to_json(nlohmann::json& j, const CallbackProgression value) {
-    core::mandate::enum_to_json(j, value);
-}
+///       `com/waitset`, requirement "WaitSet diagnostics". Defined in
+///       `src/com/pubsub/callback_progression.cpp`.
+void to_json(nlohmann::json& j, const CallbackProgression value);
 
 /// @brief ADL JSON reader, strictly non-throwing under `JSON_NOEXCEPTION=1`.
 ///
@@ -93,10 +93,9 @@ inline void to_json(nlohmann::json& j, const CallbackProgression value) {
 ///        unchanged.
 /// @param out Receives the parsed progression on success.
 /// @note Mandate 10 (universal JSON); spec `com/waitset`, requirement
-///       "WaitSet diagnostics".
-inline void from_json(const nlohmann::json& j, CallbackProgression& out) noexcept {
-    core::mandate::enum_from_json(j, out);
-}
+///       "WaitSet diagnostics". Defined in
+///       `src/com/pubsub/callback_progression.cpp`.
+void from_json(const nlohmann::json& j, CallbackProgression& out) noexcept;
 
 } // namespace nexigen::com
 

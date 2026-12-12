@@ -375,4 +375,38 @@ void from_json(const nlohmann::json& j, EventConsumerStats& stats) noexcept {
     core::detail::read_bool(j, "has_received", stats.has_received);
 }
 
+// Free ADL diagnostics for the compiled value types (change com-compiled-units,
+// task 3.3): the headers declare them so no consumer parses a body.
+std::string to_string(const EventConsumerStats& stats) {
+    return stats.to_string();
+}
+
+std::string to_string(const EventHeader& header) {
+    return header.to_string();
+}
+
+std::string to_string(const EventOptions& options) {
+    return options.to_string();
+}
+
+std::string to_string(const EventProducerStats& stats) {
+    return stats.to_string();
+}
+
+std::string to_string(const ChannelConfig& config) {
+    return config.to_string();
+}
+
+std::string to_string(const HardwareMetadata& metadata) {
+    return metadata.to_string();
+}
+
+std::string to_string(const LossInfo& info) {
+    return info.to_string();
+}
+
+std::string to_string(const PublishSubscribeOptions& options) {
+    return options.to_string();
+}
+
 } // namespace nexigen::com

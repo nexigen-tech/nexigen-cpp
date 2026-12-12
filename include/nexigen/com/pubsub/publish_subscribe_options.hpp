@@ -6,7 +6,7 @@
 #include <string>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 namespace nexigen::com {
 
@@ -37,9 +37,7 @@ struct PublishSubscribeOptions {
 /// @brief Free helper mirroring `PublishSubscribeOptions::to_string`.
 /// @param options Options to render.
 /// @return Human-readable summary.
-[[nodiscard]] inline std::string to_string(const PublishSubscribeOptions& options) {
-    return options.to_string();
-}
+[[nodiscard]] std::string to_string(const PublishSubscribeOptions& options);
 
 /// @brief Serialize publish-subscribe options to JSON.
 /// @param j Destination JSON object.

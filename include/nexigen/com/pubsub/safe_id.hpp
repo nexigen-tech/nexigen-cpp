@@ -21,10 +21,8 @@ inline constexpr std::size_t kSafeIdMaxBytes = 128U;
 /// @brief Whether one character is allowed in a `safe_id`.
 /// @param c Character to test.
 /// @return `true` for ASCII alphanumerics, '.', '_' and '-'.
-[[nodiscard]] constexpr bool is_safe_id_char(char c) noexcept {
-    return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '.' ||
-           c == '_' || c == '-';
-}
+/// @note Defined in `src/com/pubsub/safe_id.cpp`.
+[[nodiscard]] bool is_safe_id_char(char c) noexcept;
 
 /// @brief Validate an identifier embedded in a service or file path.
 ///
@@ -35,22 +33,9 @@ inline constexpr std::size_t kSafeIdMaxBytes = 128U;
 ///
 /// @param id Candidate identifier.
 /// @return `true` when `id` satisfies the contract.
-/// @note Header-only and allocation-free; usable on the cold service-creation
-///       path.
-[[nodiscard]] constexpr bool is_safe_id(std::string_view id) noexcept {
-    if (id.empty() || id.size() > kSafeIdMaxBytes) {
-        return false;
-    }
-    if (id == "." || id == ".." || id.find("..") != std::string_view::npos) {
-        return false;
-    }
-    for (const char c : id) {
-        if (!is_safe_id_char(c)) {
-            return false;
-        }
-    }
-    return true;
-}
+/// @note Allocation-free; usable on the cold service-creation path. Defined in
+///       `src/com/pubsub/safe_id.cpp`.
+[[nodiscard]] bool is_safe_id(std::string_view id) noexcept;
 
 /// @brief Validate a video stream name.
 ///
@@ -59,8 +44,7 @@ inline constexpr std::size_t kSafeIdMaxBytes = 128U;
 ///
 /// @param name Candidate stream name.
 /// @return `true` when `name` is a valid `safe_id`.
-[[nodiscard]] constexpr bool is_safe_stream_name(std::string_view name) noexcept {
-    return is_safe_id(name);
-}
+/// @note Defined in `src/com/pubsub/safe_id.cpp`.
+[[nodiscard]] bool is_safe_stream_name(std::string_view name) noexcept;
 
 } // namespace nexigen::com

@@ -156,4 +156,10 @@ bool valid_service_manifest(const ServiceManifest& manifest, std::string& error)
     return true;
 }
 
+// Free ADL diagnostic for the compiled manifest (change com-compiled-units,
+// task 3.3).
+std::string to_string(const ServiceManifest& manifest) {
+    return manifest.to_string();
+}
+
 } // namespace nexigen::com

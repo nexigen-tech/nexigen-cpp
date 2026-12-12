@@ -14,9 +14,10 @@
 #include <expected>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
-#include <nexigen/core/enum_traits.hpp>
+#include <nexigen/core/enum_engine.hpp>
+#include <nexigen/core/serialization_mandate.hpp>
 
 namespace nexigen::com {
 
@@ -129,10 +130,9 @@ namespace nexigen::com {
 /// @param j Output JSON value, replaced by the canonical name `string`.
 /// @param error Error to serialize.
 /// @note Mandate 10 (universal JSON); allocates, so cold path only. Spec
-///       `com/service-management`, requirement "Error vocabulary".
-inline void to_json(nlohmann::json& j, const Error error) {
-    core::mandate::enum_to_json(j, error);
-}
+///       `com/service-management`, requirement "Error vocabulary". Defined in
+///       `src/com/pubsub/error.cpp`.
+void to_json(nlohmann::json& j, const Error error);
 
 /// @brief ADL JSON reader, strictly non-throwing under `JSON_NOEXCEPTION=1`.
 ///
@@ -141,9 +141,7 @@ inline void to_json(nlohmann::json& j, const Error error) {
 /// @param out Receives the parsed error on success.
 /// @note Mandate 10 (universal JSON) and spec `com/service-management`,
 ///       requirement "Error vocabulary": a hostile input must not throw and
-///       must leave the target untouched.
-inline void from_json(const nlohmann::json& j, Error& out) noexcept {
-    core::mandate::enum_from_json(j, out);
-}
+///       must leave the target untouched. Defined in `src/com/pubsub/error.cpp`.
+void from_json(const nlohmann::json& j, Error& out) noexcept;
 
 } // namespace nexigen::com

@@ -6,10 +6,9 @@
 #include <format>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
-#include <nexigen/core/enum_traits.hpp>
-#include <nexigen/core/serialization_mandate.hpp>
+#include <nexigen/core/enum_engine.hpp>
 
 namespace nexigen::com {
 
@@ -71,9 +70,7 @@ namespace nexigen::com {
 /// @param j Output JSON value, replaced by the canonical name `string`.
 /// @param value Status to serialize.
 /// @note Spec `com/e2e`, requirement "Receiver supervision"; mandate 10.
-inline void to_json(nlohmann::json& j, const E2eStatus value) {
-    core::mandate::enum_to_json(j, value);
-}
+void to_json(nlohmann::json& j, const E2eStatus value);
 
 /// @brief ADL JSON reader for an E2E status (non-throwing).
 ///
@@ -81,9 +78,7 @@ inline void to_json(nlohmann::json& j, const E2eStatus value) {
 ///        unchanged.
 /// @param out Receives the parsed status on success.
 /// @note Spec `com/e2e`, requirement "Receiver supervision"; mandate 10.
-inline void from_json(const nlohmann::json& j, E2eStatus& out) noexcept {
-    core::mandate::enum_from_json(j, out);
-}
+void from_json(const nlohmann::json& j, E2eStatus& out) noexcept;
 
 } // namespace nexigen::com
 

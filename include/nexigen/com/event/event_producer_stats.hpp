@@ -6,7 +6,7 @@
 #include <string>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 #include <nexigen/com/pubsub/error.hpp>
 
@@ -32,9 +32,7 @@ struct EventProducerStats {
 /// @brief Free helper mirroring `EventProducerStats::to_string`.
 /// @param stats Statistics to render.
 /// @return Human-readable summary.
-[[nodiscard]] inline std::string to_string(const EventProducerStats& stats) {
-    return stats.to_string();
-}
+[[nodiscard]] std::string to_string(const EventProducerStats& stats);
 
 /// @brief Serialize producer statistics to JSON.
 /// @param j Destination JSON object.

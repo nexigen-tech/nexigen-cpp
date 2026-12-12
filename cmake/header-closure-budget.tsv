@@ -1,6 +1,11 @@
 # header	budget	note
 # Project-header closure budget for public facades (change split-application).
 app/application.hpp	50	Prototype 47; declaration surface, runtime body compiled.
+com/event/event_channel.hpp	37	Transport template; largest event closure (ADR 0025).
+com/event/event_producer.hpp	27	Transport template; iceoryx2 is its cost (ADR 0025).
+com/field/field.hpp	11	Transport template; blackboard adapters (ADR 0025).
+com/pubsub/publisher.hpp	13	Transport template; iceoryx2 is its cost (ADR 0025).
+com/pubsub/subscriber.hpp	14	Transport template; iceoryx2 is its cost (ADR 0025).
 hw/can/com/can_client.hpp	80	Prototype 74; the adapter no longer embeds the facade.
 runtime/affinity.hpp	2	Measured after split-core-runtime; declaration-only header.
 runtime/thread_management.hpp	2	Measured after split-core-runtime; compiled bodies, two EnumTraits tables inline.

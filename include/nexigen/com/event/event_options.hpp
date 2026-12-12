@@ -6,7 +6,7 @@
 #include <string>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 namespace nexigen::com {
 
@@ -29,9 +29,7 @@ struct EventOptions {
 /// @brief Free helper mirroring `EventOptions::to_string`.
 /// @param options Options to render.
 /// @return Human-readable summary.
-[[nodiscard]] inline std::string to_string(const EventOptions& options) {
-    return options.to_string();
-}
+[[nodiscard]] std::string to_string(const EventOptions& options);
 
 /// @brief Serialize event options to JSON.
 /// @param j Destination JSON object.

@@ -9,19 +9,15 @@
 // the proof-of-concept bound.
 #pragma once
 
-#include <algorithm>
 #include <array>
 #include <cstdint>
-#include <cstring>
 #include <format>
 #include <span>
 #include <string>
 #include <string_view>
 #include <type_traits>
 
-#include <nlohmann/json.hpp>
-
-#include <nexigen/core/integrity/crc32c.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 namespace nexigen::com {
 
@@ -73,19 +69,16 @@ struct alignas(8) SchemaDescriptor {
 
     /// @brief Cold-path diagnostic rendering.
     /// @return `SchemaDescriptor(name=..., encoding=..., bytes=..., crc=0x...)`.
-    [[nodiscard]] std::string to_string() const {
-        return std::format("SchemaDescriptor(name={}, encoding={}, bytes={}, crc=0x{:08X})",
-                           name_view(), encoding_view(), data_size, data_crc32c);
-    }
+    /// @note Defined in `src/com/schema/schema_descriptor.cpp`.
+    [[nodiscard]] std::string to_string() const;
 };
 
 static_assert(std::is_trivially_copyable_v<SchemaDescriptor>,
               "SchemaDescriptor must be trivially copyable (EventPayload)");
 
 /// @brief Free diagnostic helper mirroring `SchemaDescriptor::to_string`.
-[[nodiscard]] inline std::string to_string(const SchemaDescriptor& descriptor) {
-    return descriptor.to_string();
-}
+/// @note Defined in `src/com/schema/schema_descriptor.cpp`.
+[[nodiscard]] std::string to_string(const SchemaDescriptor& descriptor);
 
 /// @brief Build a schema descriptor from a name, encoding, and descriptor bytes.
 ///
@@ -98,30 +91,15 @@ static_assert(std::is_trivially_copyable_v<SchemaDescriptor>,
 /// @param data Descriptor document bytes; must fit `kSchemaDescriptorDataBytes`.
 /// @return The filled descriptor. The caller bounds its inputs so nothing is
 ///         silently truncated.
-/// @note Cold path; allocates nothing and never throws.
-[[nodiscard]] inline SchemaDescriptor make_schema_descriptor(std::string_view name,
-                                                             std::string_view encoding,
-                                                             std::string_view data) noexcept {
-    SchemaDescriptor descriptor{};
-    const std::size_t name_len = std::min(name.size(), kSchemaNameBytes - 1U);
-    std::memcpy(descriptor.name, name.data(), name_len);
-    const std::size_t encoding_len = std::min(encoding.size(), kSchemaEncodingBytes - 1U);
-    std::memcpy(descriptor.encoding, encoding.data(), encoding_len);
-    const std::size_t data_len = std::min(data.size(), kSchemaDescriptorDataBytes);
-    std::memcpy(descriptor.data.data(), data.data(), data_len);
-    descriptor.data_size = static_cast<std::uint32_t>(data_len);
-    descriptor.data_crc32c =
-        core::integrity::crc32c(std::span<const std::uint8_t>(descriptor.data.data(), data_len));
-    return descriptor;
-}
+/// @note Cold path; allocates nothing and never throws. Defined in
+///       `src/com/schema/schema_descriptor.cpp`.
+[[nodiscard]] SchemaDescriptor make_schema_descriptor(std::string_view name,
+                                                      std::string_view encoding,
+                                                      std::string_view data) noexcept;
 
 /// @brief ADL JSON writer for a schema descriptor.
-inline void to_json(nlohmann::json& j, const SchemaDescriptor& descriptor) {
-    j = nlohmann::json{{"name", std::string(descriptor.name_view())},
-                       {"encoding", std::string(descriptor.encoding_view())},
-                       {"data_size", descriptor.data_size},
-                       {"data_crc32c", descriptor.data_crc32c}};
-}
+/// @note Mandate 10; defined in `src/com/schema/schema_descriptor.cpp`.
+void to_json(nlohmann::json& j, const SchemaDescriptor& descriptor);
 
 } // namespace nexigen::com
 

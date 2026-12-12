@@ -6,10 +6,9 @@
 #include <string>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 #include <nexigen/com/e2e/e2e_profile.hpp>
-#include <nexigen/core/json_field.hpp>
 
 namespace nexigen::com {
 
@@ -27,32 +26,26 @@ struct E2eConfig {
 
     /// @brief Cold-path diagnostic rendering.
     /// @return `E2eConfig(profile=..., data_id=..., max_delta_counter=...)`.
-    /// @note Spec `com/e2e`, requirement "E2E service configuration".
-    [[nodiscard]] std::string to_string() const {
-        return std::format("E2eConfig(profile={}, data_id={}, max_delta_counter={})",
-                           nexigen::com::to_string(profile), data_id, max_delta_counter);
-    }
+    /// @note Spec `com/e2e`, requirement "E2E service configuration". Defined in
+    ///       `src/com/e2e/e2e_config.cpp`.
+    [[nodiscard]] std::string to_string() const;
 };
 
 /// @brief Free helper mirroring `E2eConfig::to_string()` (mandate 9).
 ///
 /// @param config Configuration to render.
 /// @return The diagnostic string.
-/// @note Spec `com/e2e`, requirement "E2E service configuration".
-[[nodiscard]] inline std::string to_string(const E2eConfig& config) {
-    return config.to_string();
-}
+/// @note Spec `com/e2e`, requirement "E2E service configuration". Defined in
+///       `src/com/e2e/e2e_config.cpp`.
+[[nodiscard]] std::string to_string(const E2eConfig& config);
 
 /// @brief ADL JSON writer for the E2E section.
 ///
 /// @param j Output JSON object, replaced by the canonical section fields.
 /// @param config Section to serialize.
 /// @note Spec `com/e2e`, requirement "E2E service configuration"; mandate 10.
-inline void to_json(nlohmann::json& j, const E2eConfig& config) {
-    j = nlohmann::json{{"profile", nexigen::com::to_string(config.profile)},
-                       {"data_id", config.data_id},
-                       {"max_delta_counter", config.max_delta_counter}};
-}
+///       Defined in `src/com/e2e/e2e_config.cpp`.
+void to_json(nlohmann::json& j, const E2eConfig& config);
 
 /// @brief ADL JSON reader for the E2E section (non-throwing).
 ///
@@ -63,17 +56,8 @@ inline void to_json(nlohmann::json& j, const E2eConfig& config) {
 /// @param j Input JSON value; non-object values leave `config` unchanged.
 /// @param config Destination section.
 /// @note Spec `com/e2e`, requirement "E2E service configuration"; mandate 10.
-inline void from_json(const nlohmann::json& j, E2eConfig& config) noexcept {
-    if (!j.is_object()) {
-        return;
-    }
-    std::string name;
-    if (core::detail::read_string(j, "profile", name)) {
-        static_cast<void>(nexigen::com::from_string(name, config.profile));
-    }
-    core::detail::read_unsigned(j, "data_id", config.data_id);
-    core::detail::read_unsigned(j, "max_delta_counter", config.max_delta_counter);
-}
+///       Defined in `src/com/e2e/e2e_config.cpp`.
+void from_json(const nlohmann::json& j, E2eConfig& config) noexcept;
 
 /// @brief Whether a parsed section is usable.
 ///
@@ -81,12 +65,8 @@ inline void from_json(const nlohmann::json& j, E2eConfig& config) noexcept {
 /// @return `false` when a protected service has no data id or the maximum
 ///         delta is zero. Unknown profile names are reported through
 ///         `ServiceManifest::diagnostics`.
-[[nodiscard]] inline bool valid_e2e_config(const E2eConfig& config) noexcept {
-    if (config.max_delta_counter == 0U) {
-        return false;
-    }
-    return config.profile == E2eProfile::None || config.data_id != 0U;
-}
+/// @note Defined in `src/com/e2e/e2e_config.cpp`.
+[[nodiscard]] bool valid_e2e_config(const E2eConfig& config) noexcept;
 
 } // namespace nexigen::com
 
