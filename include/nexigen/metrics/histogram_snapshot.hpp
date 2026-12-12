@@ -8,7 +8,7 @@
 #include <string_view>
 #include <type_traits>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 #include <nexigen/metrics/metric_identity.hpp>
 

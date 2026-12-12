@@ -6,9 +6,9 @@
 #include <string>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
-#include <nexigen/core/enum_traits.hpp>
+#include <nexigen/core/enum_engine.hpp>
 namespace nexigen::metrics {
 
 /// @brief Whether the read side (`.read()` / `.snapshot()`) is part of the API.
@@ -83,9 +83,7 @@ namespace nexigen::metrics {
 ///       serialization".
 /// @note Cold-path JSON only (project mandate 10); safe under
 ///       `JSON_NOEXCEPTION=1`.
-inline void from_json(const nlohmann::json& j, AccessPolicy& out) noexcept {
-    core::mandate::enum_from_json(j, out);
-}
+void from_json(const nlohmann::json& j, AccessPolicy& out) noexcept;
 
 /// @brief Write an access policy as its canonical JSON string.
 ///
@@ -94,8 +92,6 @@ inline void from_json(const nlohmann::json& j, AccessPolicy& out) noexcept {
 /// @note Spec `metrics/policy-enums`, requirement "Non-throwing policy JSON
 ///       serialization".
 /// @note Cold-path JSON only (project mandate 10).
-inline void to_json(nlohmann::json& j, const AccessPolicy accessPolicy) {
-    core::mandate::enum_to_json(j, accessPolicy);
-}
+void to_json(nlohmann::json& j, const AccessPolicy accessPolicy);
 
 } // namespace nexigen::metrics

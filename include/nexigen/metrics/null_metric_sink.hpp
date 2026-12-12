@@ -7,6 +7,8 @@
 
 #include <string>
 
+#include <nlohmann/json_fwd.hpp>
+
 #include <nexigen/core/result.hpp>
 #include <nexigen/metrics/concepts/metric_sink_concept.hpp>
 #include <nexigen/metrics/metric_snapshot.hpp>
@@ -64,9 +66,7 @@ public:
 /// @param j Destination JSON value, overwritten with `{"type":"NullMetricSink"}`.
 /// @note Spec `metrics/metric-sinks`, scenario "Null sink diagnostics
 ///       contract"; project mandate 10 (JSON).
-inline void to_json(nlohmann::json& j, const NullMetricSink&) {
-    j = nlohmann::json{{"type", "NullMetricSink"}};
-}
+void to_json(nlohmann::json& j, const NullMetricSink&);
 
 /// @brief Deserialize the null sink; every field is ignored.
 ///
@@ -74,9 +74,7 @@ inline void to_json(nlohmann::json& j, const NullMetricSink&) {
 ///
 /// @note Spec `metrics/metric-sinks`, scenario "Null sink diagnostics
 ///       contract"; must stay non-throwing under `JSON_NOEXCEPTION=1`.
-inline void from_json(const nlohmann::json&, NullMetricSink&) noexcept {
-    // Stateless: nothing to restore.
-}
+void from_json(const nlohmann::json&, NullMetricSink&) noexcept;
 
 static_assert(concepts::MetricSink<NullMetricSink>,
               "NullMetricSink must satisfy the sink contract");

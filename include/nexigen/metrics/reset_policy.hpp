@@ -6,9 +6,9 @@
 #include <string>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
-#include <nexigen/core/enum_traits.hpp>
+#include <nexigen/core/enum_engine.hpp>
 namespace nexigen::metrics {
 
 /// @brief Whether observations span the instrument lifetime or only the window.
@@ -83,9 +83,7 @@ namespace nexigen::metrics {
 ///       serialization".
 /// @note Cold-path JSON only (project mandate 10); safe under
 ///       `JSON_NOEXCEPTION=1`.
-inline void from_json(const nlohmann::json& j, ResetPolicy& out) noexcept {
-    core::mandate::enum_from_json(j, out);
-}
+void from_json(const nlohmann::json& j, ResetPolicy& out) noexcept;
 
 /// @brief Write a reset policy as its canonical JSON string.
 ///
@@ -94,8 +92,6 @@ inline void from_json(const nlohmann::json& j, ResetPolicy& out) noexcept {
 /// @note Spec `metrics/policy-enums`, requirement "Non-throwing policy JSON
 ///       serialization".
 /// @note Cold-path JSON only (project mandate 10).
-inline void to_json(nlohmann::json& j, const ResetPolicy resetPolicy) {
-    core::mandate::enum_to_json(j, resetPolicy);
-}
+void to_json(nlohmann::json& j, const ResetPolicy resetPolicy);
 
 } // namespace nexigen::metrics

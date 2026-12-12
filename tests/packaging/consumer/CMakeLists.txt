@@ -35,6 +35,9 @@ target_link_libraries(nexigen_canopen_json_consumer PRIVATE nexigen::canopen)
 add_executable(nexigen_tracing_json_consumer tracing_json.cpp)
 target_link_libraries(nexigen_tracing_json_consumer PRIVATE nexigen::tracing)
 
+add_executable(nexigen_metrics_json_consumer metrics_json.cpp)
+target_link_libraries(nexigen_metrics_json_consumer PRIVATE nexigen::metrics)
+
 # Application facade consumers (change split-application): one built-in policy
 # links against the library instantiation; one custom policy includes the
 # definitions header and instantiates in this TU (change

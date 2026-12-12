@@ -107,3 +107,15 @@ tracing/span_kind.hpp
 tracing/span_status.hpp
 tracing/trace_daemon_config.hpp
 tracing/tracer_provider_config.hpp
+# metrics — wave 2 out-of-line JSON (ADR 0033)
+metrics/access_policy.hpp
+metrics/histogram_snapshot.hpp
+metrics/metric_daemon_config.hpp
+metrics/metric_identity.hpp
+metrics/metric_kind.hpp
+metrics/metric_provider_config.hpp
+metrics/metric_value.hpp
+metrics/reset_policy.hpp
+metrics/scalar_value.hpp
+metrics/state_value.hpp
+metrics/statistics_snapshot.hpp

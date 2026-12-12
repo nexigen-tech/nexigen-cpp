@@ -9,7 +9,7 @@
 #include <type_traits>
 #include <variant>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 #include <nexigen/metrics/histogram_snapshot.hpp>
 #include <nexigen/metrics/state_value.hpp>
@@ -20,8 +20,8 @@ namespace nexigen::metrics {
 namespace detail {
 
 /// @brief The six instrument value alternatives shared by `MetricValue`.
-using MetricValueVariant = std::variant<std::uint64_t, std::int64_t, double,
-                                        StatisticsSnapshot, HistogramSnapshot, StateValue>;
+using MetricValueVariant = std::variant<std::uint64_t, std::int64_t, double, StatisticsSnapshot,
+                                        HistogramSnapshot, StateValue>;
 
 } // namespace detail
 
@@ -93,8 +93,7 @@ struct std::formatter<nexigen::metrics::MetricValue> : std::formatter<std::strin
     /// @param value Value to render.
     /// @param ctx Destination formatting context.
     /// @return Iterator past the last written character.
-    template <class Ctx>
-    auto format(const nexigen::metrics::MetricValue& value, Ctx& ctx) const {
+    template <class Ctx> auto format(const nexigen::metrics::MetricValue& value, Ctx& ctx) const {
         const std::string text = value.to_string();
         return std::formatter<std::string_view>::format(text, ctx);
     }

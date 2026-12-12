@@ -187,12 +187,14 @@ cmake --build "$PREFIX/consumer-build" --target \
     nexigen_chrono_json_consumer \
     nexigen_canopen_json_consumer \
     nexigen_tracing_json_consumer \
+    nexigen_metrics_json_consumer \
     nexigen_app_json_consumer
 "$PREFIX/consumer-build/nexigen_error_code_json_consumer"
 "$PREFIX/consumer-build/nexigen_exec_json_consumer"
 "$PREFIX/consumer-build/nexigen_chrono_json_consumer"
 "$PREFIX/consumer-build/nexigen_canopen_json_consumer"
 "$PREFIX/consumer-build/nexigen_tracing_json_consumer"
+"$PREFIX/consumer-build/nexigen_metrics_json_consumer"
 
 if [[ "$COM_BUILD" == "ON" ]]; then
     cmake --build "$PREFIX/consumer-build"

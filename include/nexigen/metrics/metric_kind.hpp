@@ -6,9 +6,9 @@
 #include <string>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
-#include <nexigen/core/enum_traits.hpp>
+#include <nexigen/core/enum_engine.hpp>
 namespace nexigen::metrics {
 
 /// @brief Instrument family held by one registry slot and reported by a record.
@@ -100,9 +100,7 @@ namespace nexigen::metrics {
 ///       serialization".
 /// @note Cold-path JSON only (project mandate 10); safe under
 ///       `JSON_NOEXCEPTION=1`.
-inline void from_json(const nlohmann::json& j, MetricKind& out) noexcept {
-    core::mandate::enum_from_json(j, out);
-}
+void from_json(const nlohmann::json& j, MetricKind& out) noexcept;
 
 /// @brief Write a metric kind as its canonical JSON string.
 ///
@@ -111,8 +109,6 @@ inline void from_json(const nlohmann::json& j, MetricKind& out) noexcept {
 /// @note Spec `metrics/policy-enums`, requirement "Non-throwing policy JSON
 ///       serialization".
 /// @note Cold-path JSON only (project mandate 10).
-inline void to_json(nlohmann::json& j, const MetricKind metricKind) {
-    core::mandate::enum_to_json(j, metricKind);
-}
+void to_json(nlohmann::json& j, const MetricKind metricKind);
 
 } // namespace nexigen::metrics
