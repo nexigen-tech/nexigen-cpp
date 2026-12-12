@@ -6,9 +6,9 @@
 #include <cstdint>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
-#include <nexigen/core/enum_traits.hpp>
+#include <nexigen/core/enum_engine.hpp>
 
 namespace nexigen::synchro {
 
@@ -66,17 +66,13 @@ namespace nexigen::synchro {
 /// @param j Destination JSON value.
 /// @param value State to serialize.
 /// @note Mandate 10; cold path only.
-inline void to_json(nlohmann::json& j, const SyncConsumerState value) {
-    core::mandate::enum_to_json(j, value);
-}
+void to_json(nlohmann::json& j, const SyncConsumerState value);
 
 /// @brief ADL JSON reader for a consumer state, strictly non-throwing.
 /// @param j Source JSON value.
 /// @param value Destination, unchanged on failure.
 /// @note Mandate 10; cold path only.
-inline void from_json(const nlohmann::json& j, SyncConsumerState& value) noexcept {
-    core::mandate::enum_from_json(j, value);
-}
+void from_json(const nlohmann::json& j, SyncConsumerState& value) noexcept;
 
 } // namespace nexigen::synchro
 

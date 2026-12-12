@@ -201,6 +201,9 @@ if [[ "$COM_BUILD" == "ON" ]]; then
     "$PREFIX/consumer-build/nexigen_consumer"
     "$PREFIX/consumer-build/nexigen_builtin_policy_consumer"
     "$PREFIX/consumer-build/nexigen_custom_policy_consumer"
+    if [[ -x "$PREFIX/consumer-build/nexigen_synchro_json_consumer" ]]; then
+        "$PREFIX/consumer-build/nexigen_synchro_json_consumer"
+    fi
 else
     echo "smoke_test: COM-gated consumers skipped (COM off)"
 fi

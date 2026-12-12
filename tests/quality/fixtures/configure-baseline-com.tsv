@@ -307,7 +307,7 @@ nexigen_state_client	STATIC_LIBRARY	INTERFACE_COMPILE_DEFINITIONS	$<$<PLATFORM_I
 nexigen_state_client	STATIC_LIBRARY	INTERFACE_COMPILE_OPTIONS	
 nexigen_state_client	STATIC_LIBRARY	PRECOMPILE_HEADERS	$<BUILD_INTERFACE:${SOURCE}/include/nexigen/core/pch.hpp>
 nexigen_state_client	STATIC_LIBRARY	INTERFACE_PRECOMPILE_HEADERS	
-nexigen_synchro	STATIC_LIBRARY	SOURCES	${SOURCE}/src/synchro/endpoint_stats.cpp,${SOURCE}/src/synchro/protocol_types.cpp,${SOURCE}/src/synchro/schedule.cpp
+nexigen_synchro	STATIC_LIBRARY	SOURCES	${SOURCE}/src/synchro/endpoint_stats.cpp,${SOURCE}/src/synchro/protocol_types.cpp,${SOURCE}/src/synchro/schedule.cpp,${SOURCE}/src/synchro/vocabulary_json.cpp
 nexigen_synchro	STATIC_LIBRARY	INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/include>,$<INSTALL_INTERFACE:include>,$<BUILD_INTERFACE:${SOURCE}/include>
 nexigen_synchro	STATIC_LIBRARY	COMPILE_DEFINITIONS	$<$<PLATFORM_ID:Linux>:_GNU_SOURCE>
 nexigen_synchro	STATIC_LIBRARY	COMPILE_OPTIONS	

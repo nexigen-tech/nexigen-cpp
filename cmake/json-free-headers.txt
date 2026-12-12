@@ -119,3 +119,19 @@ metrics/reset_policy.hpp
 metrics/scalar_value.hpp
 metrics/state_value.hpp
 metrics/statistics_snapshot.hpp
+# synchro — wave 2 out-of-line JSON (ADR 0033)
+synchro/late_event_policy.hpp
+synchro/past_target_policy.hpp
+synchro/start_mode.hpp
+synchro/start_policy.hpp
+synchro/sync_channel_config.hpp
+synchro/sync_config.hpp
+synchro/sync_consumer_config.hpp
+synchro/sync_consumer_state.hpp
+synchro/sync_consumer_stats.hpp
+synchro/sync_context.hpp
+synchro/sync_error.hpp
+synchro/sync_error_kind.hpp
+synchro/sync_generator_stats.hpp
+synchro/sync_payload.hpp
+synchro/sync_state.hpp
