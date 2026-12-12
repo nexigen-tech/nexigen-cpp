@@ -27,10 +27,10 @@
 #include <nexigen/com/pubsub/server.hpp>
 #include <nexigen/com/pubsub/service_name.hpp>
 #include <nexigen/com/pubsub/subscriber.hpp>
-#include <nexigen/core/affinity.hpp>
+#include <nexigen/runtime/affinity.hpp>
 #include <nexigen/core/fault_injection.hpp>
 #include <nexigen/core/serialization_mandate.hpp>
-#include <nexigen/core/thread_management.hpp>
+#include <nexigen/runtime/thread_management.hpp>
 #include <nexigen/phm/checkpoint.hpp>
 #include <nexigen/phm/checkpoint_claim.hpp>
 #include <nexigen/phm/checkpoint_identity.hpp>

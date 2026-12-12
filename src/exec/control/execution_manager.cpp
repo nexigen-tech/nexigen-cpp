@@ -29,6 +29,7 @@
 
 #include <nexigen/app/app_settings.hpp>
 #include <nexigen/core/fault_injection.hpp>
+#include <nexigen/runtime/thread_management_json.hpp>
 #include <nexigen/logging/logger_options.hpp>
 #include <nexigen/exec/process/detail/child_setup.hpp>
 #include <nexigen/exec/resource/detail/cpu_validation.hpp>

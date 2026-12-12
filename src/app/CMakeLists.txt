@@ -14,7 +14,7 @@ target_include_directories(nexigen_app PUBLIC
 )
 target_compile_definitions(nexigen_app PUBLIC
     $<$<PLATFORM_ID:Linux>:_GNU_SOURCE>)
-target_link_libraries(nexigen_app PUBLIC nexigen_core nexigen_chrono
+target_link_libraries(nexigen_app PUBLIC nexigen_core nexigen_runtime nexigen_chrono
     nexigen_contracts nexigen_logging nexigen_metrics nexigen_tracing
     PRIVATE Threads::Threads)
 if(NEXIGEN_ENABLE_COM)

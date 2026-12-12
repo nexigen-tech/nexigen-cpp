@@ -10,7 +10,7 @@ target_include_directories(nexigen_sm PUBLIC
 )
 target_compile_definitions(nexigen_sm PUBLIC
     $<$<PLATFORM_ID:Linux>:_GNU_SOURCE>)
-target_link_libraries(nexigen_sm PUBLIC nexigen_contracts nexigen_com
+target_link_libraries(nexigen_sm PUBLIC nexigen_contracts nexigen_com nexigen_runtime
     PRIVATE Threads::Threads)
 
 target_sources(nexigen_sm

@@ -14,7 +14,7 @@
 #include <type_traits>
 
 #include <nexigen/chrono/timestamp.hpp>
-#include <nexigen/core/spsc_ring_buffer.hpp>
+#include <nexigen/runtime/spsc_ring_buffer.hpp>
 #include <nexigen/core/result.hpp>
 
 namespace {

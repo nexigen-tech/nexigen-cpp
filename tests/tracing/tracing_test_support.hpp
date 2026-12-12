@@ -43,7 +43,7 @@
 
 #include <nexigen/core/result.hpp>
 #include <nexigen/core/fault_injection.hpp>
-#include <nexigen/core/spsc_ring_buffer.hpp>
+#include <nexigen/runtime/spsc_ring_buffer.hpp>
 #include <nexigen/chrono/timestamp.hpp>
 #include <nexigen/chrono/utc_offset.hpp>
 #include <nexigen/tracing/span_enums.hpp>

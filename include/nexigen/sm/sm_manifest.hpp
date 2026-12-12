@@ -16,7 +16,7 @@
 #include <nlohmann/json.hpp>
 
 #include <nexigen/core/result.hpp>
-#include <nexigen/core/thread_management.hpp>
+#include <nexigen/runtime/thread_management.hpp>
 #include <nexigen/sm/lightweight_state_machine.hpp>
 
 namespace nexigen::sm {

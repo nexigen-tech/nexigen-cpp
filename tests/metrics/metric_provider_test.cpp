@@ -4,6 +4,7 @@
 
 #include <nexigen/core/diagnostic_binding.hpp>
 #include <nexigen/chrono/time_base_clock.hpp>
+#include <nexigen/core/fault_injection.hpp>
 #include "../support/test_time_base.hpp"
 
 namespace {

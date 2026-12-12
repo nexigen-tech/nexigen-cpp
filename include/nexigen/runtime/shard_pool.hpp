@@ -1,4 +1,4 @@
-// nexigen::core — shared per-thread sharded SPSC pool.
+// nexigen::runtime — shared per-thread sharded SPSC pool.
 //
 // Both the logging Producer and the tracing TracerProvider build the same
 // multi-producer machinery: a fixed array of SPSC rings (one per thread, up to
@@ -32,7 +32,7 @@
 #include <thread>
 
 #include <nexigen/core/error_code.hpp>
-#include <nexigen/core/spsc_ring_buffer.hpp>
+#include <nexigen/runtime/spsc_ring_buffer.hpp>
 
 namespace nexigen::core {
 

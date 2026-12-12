@@ -1,5 +1,36 @@
 # Changelog
 
+## Unreleased — split-core-runtime
+
+### `runtime` module: threads, workers, shards, rings and affinity leave `core`
+
+`nexigen::core` is now vocabulary only (rank 0). The runtime primitives live in
+the new rank-1 STATIC module `nexigen::runtime` (`nexigen_runtime`), which
+depends only on `core`. The moved headers keep the `nexigen::core` namespace;
+only the include path changes. Non-template definitions are compiled under
+`src/runtime/`; `spsc_ring_buffer` and `shard_pool` stay inline because their
+bodies are templates on the recording path. Decision:
+`docs/adr/0024-core-runtime-module.md`.
+
+Moved (old path → new path):
+
+- `nexigen/core/thread_management.hpp` → `nexigen/runtime/thread_management.hpp`
+- `nexigen/core/thread_management_json.hpp` → `nexigen/runtime/thread_management_json.hpp`
+- `nexigen/core/worker_thread.hpp` → `nexigen/runtime/worker_thread.hpp`
+- `nexigen/core/worker_thread.hpp`'s `to_json` → `nexigen/runtime/worker_thread_json.hpp`
+- `nexigen/core/worker_thread.hpp`'s `std::formatter` → `nexigen/runtime/worker_thread_format.hpp`
+- `nexigen/core/affinity.hpp` → `nexigen/runtime/affinity.hpp`
+- `nexigen/core/shard_pool.hpp` → `nexigen/runtime/shard_pool.hpp`
+- `nexigen/core/spsc_ring_buffer.hpp` → `nexigen/runtime/spsc_ring_buffer.hpp`
+- `nexigen/core/worker_tuning.hpp` → `nexigen/runtime/worker_tuning.hpp`
+- the `ThreadSpec` settings helpers of `nexigen/core/settings_io.hpp` →
+  `nexigen/runtime/thread_spec_settings_json.hpp`
+
+No release exposed the old paths, so they are removed rather than shimmed
+(ADR 0021). `worker_thread.hpp` is now JSON-free; a consumer that serialises a
+worker includes `worker_thread_json.hpp`, and one that formats it includes
+`worker_thread_format.hpp`.
+
 ## Unreleased — public-surface-consolidation
 
 ### Packaging: 10 promoted helpers leave the installed public surface

@@ -157,8 +157,8 @@ endif()
 include(Pch)
 
 find_package(Threads REQUIRED)
-
 add_subdirectory(src/core)
+add_subdirectory(src/runtime)
 add_subdirectory(src/chrono)
 add_subdirectory(src/contracts)
 add_subdirectory(src/diagnostics)
@@ -285,7 +285,7 @@ include(Fuzzers)
 include(CMakePackageConfigHelpers)
 
 set(NEXIGEN_EXPORT_TARGETS
-    nexigen_core
+    nexigen_core nexigen_runtime
     nexigen_chrono
     nexigen_logging
     nexigen_metrics
@@ -307,6 +307,7 @@ if(NEXIGEN_ENABLE_COM)
 endif()
 
 set_target_properties(nexigen_core        PROPERTIES EXPORT_NAME core)
+set_target_properties(nexigen_runtime     PROPERTIES EXPORT_NAME runtime)
 set_target_properties(nexigen_chrono      PROPERTIES EXPORT_NAME chrono)
 set_target_properties(nexigen_logging     PROPERTIES EXPORT_NAME logging)
 set_target_properties(nexigen_metrics     PROPERTIES EXPORT_NAME metrics)

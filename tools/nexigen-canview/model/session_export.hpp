@@ -15,7 +15,7 @@
 #include <nlohmann/json.hpp>
 
 #include <nexigen/core/result.hpp>
-#include <nexigen/core/spsc_ring_buffer.hpp>
+#include <nexigen/runtime/spsc_ring_buffer.hpp>
 
 #include "can_ingress_record.hpp"
 #include "can_record_view.hpp"

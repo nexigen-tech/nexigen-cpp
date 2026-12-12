@@ -53,8 +53,12 @@ python3 cmake/check_layering.py --root .
 A file under `include/` or `src/` may include only its own module and strictly
 lower-ranked modules; a file under `include/`, `src/` or `tools/` may not include
 another module's `detail/` header (a tool may use the `detail/` of the module it
-wraps, and `core/detail` is counted instead of forbidden). The check prints one
-`file:line: from -> to (include)` line per violation.
+wraps, and `core/detail` is counted instead of forbidden). It also rejects a
+runtime type or affinity operation declared under `include/nexigen/core/`
+(`CpuSet`, `ThreadSpec`, `ThreadApplyReport`, `WorkerThread`, `SpscRingBuffer`,
+`ShardPool`, `pin_self`, `self_affinity`); comments are stripped before the
+match, so a doc mention is not a violation (ADR 0024). The check prints one
+`file:line: ...` line per violation.
 
 Pre-existing violations live in `cmake/layering-baseline.tsv`
 (`file<TAB>line<TAB>rule<TAB>include<TAB>deadline<TAB>reason`). A new violation
@@ -243,6 +247,13 @@ module's public namespace are API by construction and need no row. The gate runs
 in `scripts/run-quality-gates.sh`, CI and as the `nexigen_public_surface_gate`
 CTest entry; `nexigen_public_surface_gate_selftest` covers the unlisted, expired,
 stale signature-backed and module-mismatch cases. The decision record is ADR 0023.
+
+`nexigen_configure_equivalence` compares a configured tree's library targets
+with `tests/quality/fixtures/configure-baseline-com.tsv` or
+`configure-baseline-nocom.tsv`. The fixture is per configuration: a local tree
+with extra viewer targets or Clang's warning set differs from the committed
+GCC/standard fixture. Run this check in the canonical COM and COM-off
+configurations; configuring that tree regenerates its fixture.
 
 ## Hooks
 

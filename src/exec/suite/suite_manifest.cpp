@@ -26,6 +26,7 @@
 #include <nexigen/exec/process/detail/path_utils.hpp>
 #include <nexigen/exec/process/sys_helpers.hpp>
 #include <nexigen/exec/suite/detail/suite_json.hpp>
+#include <nexigen/runtime/thread_management_json.hpp>
 #include <nexigen/exec/suite/impact_on_app_suite_operability.hpp>
 #include <nexigen/exec/instance/instance_file_io.hpp>
 #include <nexigen/exec/control/root_function_group.hpp>

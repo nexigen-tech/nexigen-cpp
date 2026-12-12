@@ -19,7 +19,7 @@
 
 #include <nexigen/chrono/civil_time.hpp>
 #include <nexigen/core/log_level.hpp>
-#include <nexigen/core/thread_management.hpp>
+#include <nexigen/runtime/thread_management.hpp>
 #include <nexigen/logging/log_frame.hpp>
 
 #include "backend/capture_thread.hpp"

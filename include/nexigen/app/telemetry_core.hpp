@@ -42,8 +42,8 @@
 #include <nexigen/chrono/settings.hpp>
 #include <nexigen/core/log_level.hpp>
 #include <nexigen/core/result.hpp>
-#include <nexigen/core/thread_management.hpp>
-#include <nexigen/core/worker_thread.hpp>
+#include <nexigen/runtime/thread_management.hpp>
+#include <nexigen/runtime/worker_thread.hpp>
 #include <nexigen/logging/concepts/logger_concept.hpp>
 #include <nexigen/logging/concepts/quiescable_logger_concept.hpp>
 #include <nexigen/metrics/concepts/metric_sink_concept.hpp>

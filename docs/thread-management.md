@@ -1,9 +1,11 @@
 # Thread management and CPU placement
 
-`nexigen::core` owns the cold-path vocabulary for describing and applying
+`nexigen::runtime` owns the cold-path vocabulary for describing and applying
 background-thread attributes: thread name, CPU affinity, and scheduling policy.
 It is shared by the logging, metrics, tracing, chrono, and runner modules, so a
-worker is configured the same way everywhere.
+worker is configured the same way everywhere. The types keep the
+`nexigen::core` namespace; only the include path moved to `nexigen/runtime/`
+(ADR 0024).
 
 The authoritative behaviour contract is the `core/thread-management` capability
 under `openspec/specs/`. This page is the practical guide.
@@ -15,7 +17,7 @@ on the calling thread, before its loop starts.
 ## Quick start
 
 ```cpp
-#include <nexigen/core/thread_management.hpp>
+#include <nexigen/runtime/thread_management.hpp>
 
 namespace core = nexigen::core;
 

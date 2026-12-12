@@ -1,18 +1,19 @@
 # module	rank	note
-core	0	vocabulary and primitives
-chrono	1	time base
-com	1	transport
-contracts	2	shared lifecycle and recovery payloads
-diagnostics	2	telemetry vocabulary
-logging	2	telemetry
-metrics	2	telemetry
-tracing	2	telemetry
-recorder	3	recording
-phm	3	supervision
-sm	3	state management
-app	4	application facade
-synchro	4	synchronisation layer
-exec	5	execution manager
-hw	5	hardware adapters
-hub	6	read-only observatory
-canopen	6	CANopen
+core	0	vocabulary
+runtime	1	threads, workers, shards, rings and affinity
+chrono	2	time base
+com	2	transport
+contracts	3	shared lifecycle and recovery payloads
+diagnostics	3	telemetry vocabulary
+logging	3	telemetry
+metrics	3	telemetry
+tracing	3	telemetry
+recorder	4	recording
+phm	4	supervision
+sm	4	state management
+app	5	application facade
+synchro	5	synchronisation layer
+exec	6	execution manager
+hw	6	hardware adapters
+hub	7	read-only observatory
+canopen	7	CANopen

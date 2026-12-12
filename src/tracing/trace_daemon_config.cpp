@@ -16,8 +16,8 @@
 #include <string>
 
 #include <nexigen/core/json_field.hpp>
-#include <nexigen/core/thread_management.hpp>
-#include <nexigen/core/thread_management_json.hpp>
+#include <nexigen/runtime/thread_management.hpp>
+#include <nexigen/runtime/thread_management_json.hpp>
 #include <nexigen/tracing/trace_daemon_config.hpp>
 
 namespace nexigen::tracing {

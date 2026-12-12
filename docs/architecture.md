@@ -5,7 +5,7 @@
 публичным заголовкам `include/nexigen/`, спецификациям `openspec/specs/` и
 целям сборки `CMakeLists.txt`.
 
-Актуально на 12.12.2026: 17 модулей и 603 заголовка в `include/nexigen/`
+Актуально на 12.12.2026: 18 модулей и 601 заголовок в `include/nexigen/`
 (включая `detail/`). Основной корпус OpenSpec — 129 capability, 929 требований
 и 2409 сценариев (включая `synchro`, добавленный архивированным change
 `add-synchro-event-sync`).
@@ -57,23 +57,24 @@
 
 | Слой | Модуль | CMake-цель | Тип | Заголовки | Назначение |
 |---|---|---|---:|---:|---|
-| L0 | `nexigen::core` | `nexigen_core` | INTERFACE | 42 | `Result`/`ErrorCode`, сериализация, `LogLevel`, enum-словари, SPSC-очереди, потоки и affinity, sink/settings-инфраструктура, integrity-примитивы |
-| L1 | `nexigen::chrono` | `nexigen_chrono` | STATIC | 55 | `Timestamp`, `CivilTime`, калиброванный TSC, `Provider`/`Worker`, UTC-смещение, time-sync монитор, **time base (домены, seqlock-блок, `nexigen-chronod`)**, sinks и настройки |
-| L1 | `nexigen::com` | `nexigen_com` | STATIC, gate | 71 | SOA поверх iceoryx2: `Node`, pub/sub, request/response, `Event`, event channels, `Field`, `WaitSet`, `ServiceManifest`, E2E |
-| L1 | `nexigen::hw::can` | `nexigen_hw_can` | STATIC | 30 | CAN ISO-11898: `CanMessage`, каналы, `CanDriver`, timestamp/sequence/error provenance; `nexigen_hw_can_com` — COM-мосты и клиент |
-| L6 | `nexigen::canopen` | `nexigen_canopen` | STATIC | 49 | CiA 306 EDS/DCF, PDO unpacking, SDO frame assembly, COB-ID routing; `canopen_observability` — runtime-телеметрия |
-| L2 | `nexigen::logging` | `nexigen_logging` | STATIC | 46 | Асинхронные логгеры, `LogRecord`, уровни, anti-spam, ротация, кадры и настройки |
-| L2 | `nexigen::metrics` | `nexigen_metrics` | STATIC | 54 | Счётчики, gauge, гистограммы, статистика, `MetricProvider`, sinks, Prometheus, кадры |
-| L2 | `nexigen::tracing` | `nexigen_tracing` | STATIC | 37 | `TracerProvider`, `ScopedSpan`, контекст трассировки, sinks, кадры и daemon-сессия |
-| L2 | `nexigen::contracts` | `nexigen_contracts` | INTERFACE | 19 | Общая лексика состояний, recovery и RootFG: plain payload'ы и enum'ы для `exec`/`sm`/`phm`/`app`/`tracing` |
-| L2 | `nexigen::diagnostics` | `nexigen_diagnostics` | STATIC | 5 | `Stopwatch`, `ScopedStopwatch`, снимки интервалов |
-| L2 | `nexigen::recorder` | `nexigen_recorder` | STATIC | 23 | Raw session storage: `.nxrec`/`.nxidx`/`.nxvid` + `session.json`, writer/reader, CRC-32C, rotation/retention, dataset inventory, video refs |
-| L3 | `nexigen::app` | `nexigen_app` | STATIC | 26 | Командная строка, настройки, `TelemetryCore`, `Application`, надзор, телеметрическая раскладка, `signalfd` |
-| L3 | `nexigen::exec` | `nexigen_exec` | STATIC | 69 | Suite/instance lifecycle, супервизия процессов, Function Groups, манифесты, platform controls |
-| L3 | `nexigen::hub` | `nexigen_hub` | STATIC | 15 | Discovery, ограниченные потоки с gap-маркерами, HTTP/SSE-сервер, web UI |
-| L3 | `nexigen::phm` | `nexigen_phm` | STATIC, gate | 31 | Platform Health Management: супервизия, checkpoints, claims, recovery, watchdog |
-| L3 | `nexigen::sm` | `nexigen_sm` | STATIC, gate | 19 | State Management: арбитраж Function Groups, RootFG, LSM, UCM |
-| L3 | `nexigen::synchro` | `nexigen_synchro` | STATIC, gate | 23 | Фазовая сетка поверх `com` event-каналов: `SyncGenerator`, `SyncConsumer`, `SyncRunner`, непрерывность фаз, watchdog |
+| R0 | `nexigen::core` | `nexigen_core` | INTERFACE | 38 | `Result`/`ErrorCode`, сериализация, `LogLevel`, enum-словари, sink/settings-инфраструктура, integrity-примитивы |
+| R1 | `nexigen::runtime` | `nexigen_runtime` | STATIC | 10 | Потоки и очереди: `CpuSet`/`ThreadSpec`/`apply_thread_spec_self`, `thread_management`, `worker_thread`, `affinity`, `spsc_ring_buffer`, `shard_pool`, `worker_tuning`; JSON и `std::formatter` — в отдельных `_json`/`_format` заголовках |
+| R2 | `nexigen::chrono` | `nexigen_chrono` | STATIC | 53 | `Timestamp`, `CivilTime`, калиброванный TSC, `Provider`/`Worker`, UTC-смещение, time-sync монитор, **time base (домены, seqlock-блок, `nexigen-chronod`)**, sinks и настройки |
+| R2 | `nexigen::com` | `nexigen_com` | STATIC, gate | 71 | SOA поверх iceoryx2: `Node`, pub/sub, request/response, `Event`, event channels, `Field`, `WaitSet`, `ServiceManifest`, E2E |
+| R6 | `nexigen::hw::can` | `nexigen_hw_can` | STATIC | 30 | CAN ISO-11898: `CanMessage`, каналы, `CanDriver`, timestamp/sequence/error provenance; `nexigen_hw_can_com` — COM-мосты и клиент |
+| R7 | `nexigen::canopen` | `nexigen_canopen` | STATIC | 49 | CiA 306 EDS/DCF, PDO unpacking, SDO frame assembly, COB-ID routing; `canopen_observability` — runtime-телеметрия |
+| R3 | `nexigen::logging` | `nexigen_logging` | STATIC | 43 | Асинхронные логгеры, `LogRecord`, уровни, anti-spam, ротация, кадры и настройки |
+| R3 | `nexigen::metrics` | `nexigen_metrics` | STATIC | 54 | Счётчики, gauge, гистограммы, статистика, `MetricProvider`, sinks, Prometheus, кадры |
+| R3 | `nexigen::tracing` | `nexigen_tracing` | STATIC | 37 | `TracerProvider`, `ScopedSpan`, контекст трассировки, sinks, кадры и daemon-сессия |
+| R3 | `nexigen::contracts` | `nexigen_contracts` | INTERFACE | 19 | Общая лексика состояний, recovery и RootFG: plain payload'ы и enum'ы для `exec`/`sm`/`phm`/`app`/`tracing` |
+| R3 | `nexigen::diagnostics` | `nexigen_diagnostics` | STATIC | 5 | `Stopwatch`, `ScopedStopwatch`, снимки интервалов |
+| R4 | `nexigen::recorder` | `nexigen_recorder` | STATIC | 23 | Raw session storage: `.nxrec`/`.nxidx`/`.nxvid` + `session.json`, writer/reader, CRC-32C, rotation/retention, dataset inventory, video refs |
+| R5 | `nexigen::app` | `nexigen_app` | STATIC | 31 | Командная строка, настройки, `TelemetryCore`, `Application`, надзор, телеметрическая раскладка, `signalfd` |
+| R6 | `nexigen::exec` | `nexigen_exec` | STATIC | 62 | Suite/instance lifecycle, супервизия процессов, Function Groups, манифесты, platform controls |
+| R7 | `nexigen::hub` | `nexigen_hub` | STATIC | 14 | Discovery, ограниченные потоки с gap-маркерами, HTTP/SSE-сервер, web UI |
+| R4 | `nexigen::phm` | `nexigen_phm` | STATIC, gate | 25 | Platform Health Management: супервизия, checkpoints, claims, recovery, watchdog |
+| R4 | `nexigen::sm` | `nexigen_sm` | STATIC, gate | 14 | State Management: арбитраж Function Groups, RootFG, LSM, UCM |
+| R5 | `nexigen::synchro` | `nexigen_synchro` | STATIC, gate | 23 | Фазовая сетка поверх `com` event-каналов: `SyncGenerator`, `SyncConsumer`, `SyncRunner`, непрерывность фаз, watchdog |
 
 Дополнительные цели, появляющиеся только при `NEXIGEN_ENABLE_COM=ON`:
 `nexigen_state_client` (приёмная сторона `SetState` в EM),
@@ -86,7 +87,10 @@ CAN-слой отделён от `com`: типы и контракт драйв�
 а `nexigen_hw_can_com` добавляет `CanClient`, `CanPublisher` и мосты
 `CanReceiver`/`CanTransmitter`.
 
-`nexigen::core` — INTERFACE, потому что состоит из шаблонов и inline-кода.
+`nexigen::core` — INTERFACE, потому что остался словарём и шаблонами.
+`nexigen::runtime` — STATIC: cold-path определения потоков, affinity и
+worker'ов компилируются один раз, а hot-path `SpscRingBuffer`/`ShardPool`
+остаются inline-шаблонами в заголовках.
 Остальные модули компилируют холодные пути (калибровка, harvest-циклы,
 файловый и сетевой ввод-вывод, разбор манифестов) в статические архивы.
 
@@ -100,28 +104,28 @@ CAN-слой отделён от `com`: типы и контракт драйв�
 
 ```mermaid
 flowchart TB
-    subgraph R6["ранг 6 · обсерватория"]
+    subgraph R6["ранг 7 · обсерватория"]
         HUB["hub<br/>discovery · streaming · HTTP/SSE"]
         COP["canopen<br/>EDS/DCF · PDO · SDO · COB-ID"]
     end
 
-    subgraph R5["ранг 5 · исполнение и оборудование"]
+    subgraph R5["ранг 6 · исполнение и оборудование"]
         EXEC["exec<br/>suite · instances · supervision · Function Groups"]
         HW["hw<br/>CAN ISO-11898 · адаптеры"]
     end
 
-    subgraph R4["ранг 4 · прикладной слой"]
+    subgraph R4["ранг 5 · прикладной слой"]
         APP["app<br/>CLI · settings · TelemetryCore · supervision"]
         SYN["synchro<br/>phase grid · generator · consumer · runner"]
     end
 
-    subgraph R3["ранг 3 · сервисы и хранение"]
+    subgraph R3["ранг 4 · сервисы и хранение"]
         REC["recorder<br/>session writer/reader · CRC · retention"]
         PHM["phm<br/>supervision · recovery · watchdog"]
         SM["sm<br/>arbitration · RootFG · UCM · LSM"]
     end
 
-    subgraph R2["ранг 2 · общая лексика и телеметрия"]
+    subgraph R2["ранг 3 · общая лексика и телеметрия"]
         CON["contracts<br/>state · recovery · group payloads"]
         DIA["diagnostics<br/>stopwatch"]
         LOG["logging<br/>loggers · records · daemon transport"]
@@ -129,12 +133,16 @@ flowchart TB
         TRC["tracing<br/>provider · spans · sinks"]
     end
 
-    subgraph R1["ранг 1 · примитивы"]
+    subgraph R1b["ранг 2 · время и транспорт"]
         CHR["chrono<br/>timestamp · stamp source · time base"]
         COM["com<br/>iceoryx2 SOA"]
     end
 
-    CORE["core · ранг 0<br/>Result · serialization · SPSC · threading · integrity"]
+    subgraph R1["ранг 1 · исполнение"]
+        RUNT["runtime<br/>threads · workers · SPSC · shards · affinity"]
+    end
+
+    CORE["core · ранг 0<br/>Result · serialization · enums · settings · integrity"]
 
     TOOLS["tools/* · nexigen-exec · nexigen-em · nexigen-hub<br/>nexigen-logd · nexigen-traced · nexigen-metricsd<br/>nexigen-chronod · nexigen-phmd · nexigen-sm · nexigen-export"]
 
@@ -145,6 +153,7 @@ flowchart TB
     COP --> CORE
     EXEC --> APP
     EXEC --> CON
+    EXEC --> RUNT
     EXEC --> CORE
     HW --> APP
     HW --> REC
@@ -155,33 +164,42 @@ flowchart TB
     APP --> TRC
     APP --> CON
     APP --> CHR
+    APP --> RUNT
     APP --> CORE
     SYN --> COM
     SYN --> CHR
     SYN --> LOG
     SYN --> MET
+    SYN --> RUNT
     SYN --> CORE
     REC --> CHR
     REC --> CON
+    REC --> RUNT
     REC --> CORE
     PHM --> CON
     PHM --> COM
+    PHM --> RUNT
     PHM --> CORE
     SM --> CON
     SM --> COM
+    SM --> RUNT
     SM --> CORE
     CON --> COM
     CON --> CORE
     DIA --> CHR
     DIA --> CORE
     LOG --> CHR
+    LOG --> RUNT
     LOG --> CORE
     MET --> CHR
+    MET --> RUNT
     MET --> CORE
     TRC --> CHR
+    TRC --> RUNT
     TRC --> CORE
-    CHR --> CORE
+    CHR --> RUNT
     COM --> CORE
+    RUNT --> CORE
 
     TOOLS -.-> APP
     TOOLS -.-> EXEC
@@ -203,7 +221,7 @@ flowchart TB
   включать только M и модули строго меньшего ранга; ребро на модуль того же
   ранга — тоже нарушение. Ранг меняется одной строкой таблицы и ревью, а не
   правкой гейта.
-- `nexigen::contracts` (ранг 2) владеет общей лексикой состояний, recovery и
+- `nexigen::contracts` (ранг 3) владеет общей лексикой состояний, recovery и
   RootFG; `exec`, `sm`, `phm`, `app` и `tracing` зависят от него вниз, а не
   друг от друга. Модуль header-only; `nexigen_com` нужен только
   `application_state.hpp`.
@@ -223,11 +241,11 @@ flowchart TB
 
 ## 4. Модули
 
-### 4.1 `core` — базовые примитивы
+### 4.1 `core` — словарь платформы
 
 **Ответственность.** Фундамент, на котором стоят все остальные модули:
-модель ошибок, сериализация, словари перечислений, примитивы конкурентности,
-управление потоками, общие cold-path утилиты и криптографические хеши.
+модель ошибок, сериализация, словари перечислений, общие cold-path утилиты и
+криптографические хеши.
 
 **Ключевые типы.**
 
@@ -236,28 +254,59 @@ flowchart TB
   `NotInitialized`, `RateLimited`, `Conflict`, `ResourceExhausted`.
 - `serialization_mandate`, `EnumTraits`, `FixedWriter` — единый контракт
   `to_string`/`to_json`/`from_json`/`std::formatter`.
-- `SpscRingBuffer<T, Capacity>` — wait-free очередь с одной записью и одним
-  чтением, индексы на отдельных cache line.
-- `ShardPool` (`shard_pool`) — пул per-thread shard'ов для многопоточных
-  производителей.
-- `thread_management`: `CpuSet` до 1024 CPU, `ThreadSpec` (имя, политика
-  Other/FIFO/RR, приоритет, required/best-effort), `ThreadApplyReport`,
-  `apply_thread_spec_self`; `worker_thread` и `worker_tuning` задают
-  поведение фоновых потребителей.
 - `sink_pack::Fanout`, `sink_io`, `settings_io`/`settings_paths`/
   `settings_source`/`settings_diagnostic` — общая инфраструктура sinks и
-  настроек.
+  настроек (поток-специфичные helpers настроек живут в
+  `runtime/thread_spec_settings_json.hpp`).
 - `integrity`: CRC-32C, CRC-64/XZ, SHA-256, сравнение дайджестов за
   постоянное время, `read_verified(path, sha256)`.
 
-**Горячий/холодный путь.** SPSC-очередь и форматирование enum'ов — hot path;
-парсинг настроек, JSON и файловые операции — cold path.
+**Горячий/холодный путь.** `core` не владеет hot-path очередями и потоками:
+они вынесены в `runtime`. Парсинг настроек, JSON и файловые операции —
+cold path.
 
 **Зависимости.** Только стандартная библиотека и `nlohmann/json`.
 
-**Capabilities (11):** `affinity`, `integrity`, `log-level`, `result`,
-`serialization`, `settings-vocabulary`, `sink-plumbing`, `spsc-ring-buffer`,
-`thread-management`, `worker-thread`, `worker-tuning`.
+**Capabilities (12):** `app-id`, `concepts`, `diagnostics`, `integrity`,
+`json-free-vocabulary`, `log-level`, `meter-concepts`, `result`,
+`serialization`, `settings-vocabulary`, `sink-concepts`, `sink-plumbing`.
+
+### 4.1a `runtime` — потоки, worker'ы и очереди
+
+**Ответственность.** Примитивы исполнения, которые нужны не всем модулям:
+размещение и атрибуты фоновых потоков, владение одним нативным потоком,
+per-thread SPSC shard'ы, wait-free ring buffer и affinity. Ранг 1: модуль
+зависит только от `core`, а каждый его пользователь стоит выше.
+
+**Ключевые типы.**
+
+- `CpuSet` до 1024 CPU, `ThreadSpec` (имя, политика Other/FIFO/RR,
+  приоритет, required/best-effort), `ThreadApplyReport` и
+  `apply_thread_spec_self` — cold-path применение атрибутов к вызывающему
+  потоку.
+- `WorkerThread<Body>` — один нативный поток с inline-body, без
+  `std::function` и виртуального диспетча; `worker_thread_json.hpp` и
+  `worker_thread_format.hpp` — отдельные JSON/format поверхности.
+- `SpscRingBuffer<T, Capacity>` — wait-free очередь с одной записью и одним
+  чтением, индексы на отдельных cache line; `ShardPool` — пул per-thread
+  shard'ов для многопроизводительных путей. Оба остаются header-only: их
+  тела — шаблоны на recording path.
+- `affinity::pin_self`/`self_affinity` — uint64-маска поверх
+  `pthread_*affinity_np`.
+- `worker_tuning` — общая политика idle-backoff фоновых потребителей.
+
+**Горячий/холодный путь.** `SpscRingBuffer`/`ShardPool` — hot path и остаются
+inline. `affinity`, `thread_management`, нешаблонные части `worker_thread` и
+`worker_tuning`, а также `ThreadSpec` settings helpers компилируются в
+`src/runtime/`; JSON и `std::formatter` — cold-path companion-заголовки
+(`thread_management_json.hpp`, `worker_thread_json.hpp`,
+`thread_spec_settings_json.hpp`, `worker_thread_format.hpp`).
+
+**Зависимости.** `core` (PUBLIC) и `Threads::Threads` (PRIVATE).
+
+**Capabilities (5 + boundary):** `affinity`, `spsc-ring-buffer`,
+`thread-management`, `worker-thread`, `worker-tuning`; граница модуля
+описана в `core/runtime-boundary`.
 
 ### 4.2 `chrono` — время и калиброванный TSC
 
@@ -526,7 +575,7 @@ sequenceDiagram
 
 ### 4.3c `contracts` — общая лексика состояний и recovery
 
-**Ответственность.** Header-only модуль (ранг 2), который владеет plain
+**Ответственность.** Header-only модуль (ранг 3), который владеет plain
 payload'ами и enum'ами, отправляемыми между двумя и более из `exec`, `sm`,
 `phm`, `app` и `tracing`. Благодаря ему эти модули зависят от общей лексики,
 а не друг от друга.

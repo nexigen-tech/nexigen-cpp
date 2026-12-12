@@ -9,8 +9,8 @@
 #include <thread>
 
 #include <nexigen/core/result.hpp>
-#include <nexigen/core/spsc_ring_buffer.hpp>
-#include <nexigen/core/thread_management.hpp>
+#include <nexigen/runtime/spsc_ring_buffer.hpp>
+#include <nexigen/runtime/thread_management.hpp>
 
 #include "export_format.hpp"
 #include "export_record.hpp"

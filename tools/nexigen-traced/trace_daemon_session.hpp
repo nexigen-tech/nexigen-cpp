@@ -36,7 +36,7 @@
 #include <nexigen/com/pubsub/transport_header.hpp>
 #include <nexigen/com/pubsub/waitset.hpp>
 #include <nexigen/core/result.hpp>
-#include <nexigen/core/thread_management.hpp>
+#include <nexigen/runtime/thread_management.hpp>
 #include <nexigen/contracts/app_state.hpp>
 #include <nexigen/contracts/application_state.hpp>
 #include <nexigen/contracts/recovery_notification.hpp>

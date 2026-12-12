@@ -9,7 +9,7 @@
 #include <string>
 #include <string_view>
 
-#include <nexigen/core/spsc_ring_buffer.hpp>
+#include <nexigen/runtime/spsc_ring_buffer.hpp>
 
 #include "decoded_frame.hpp"
 

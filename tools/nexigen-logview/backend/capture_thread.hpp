@@ -14,8 +14,8 @@
 #include <nexigen/com/pubsub/subscriber.hpp>
 #include <nexigen/com/pubsub/waitset.hpp>
 #include <nexigen/core/result.hpp>
-#include <nexigen/core/spsc_ring_buffer.hpp>
-#include <nexigen/core/thread_management.hpp>
+#include <nexigen/runtime/spsc_ring_buffer.hpp>
+#include <nexigen/runtime/thread_management.hpp>
 #include <nexigen/logging/log_frame.hpp>
 
 #include "ingress_record.hpp"

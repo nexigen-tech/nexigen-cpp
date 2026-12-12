@@ -23,7 +23,7 @@
 #include <vector>
 
 #include <nexigen/core/result.hpp>
-#include <nexigen/core/spsc_ring_buffer.hpp>
+#include <nexigen/runtime/spsc_ring_buffer.hpp>
 #include <nexigen/tracing/composite_trace_sink.hpp>
 #include <nexigen/tracing/console_trace_sink.hpp>
 #include <nexigen/tracing/tracer_provider.hpp>

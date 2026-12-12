@@ -11,8 +11,8 @@
 
 #include <nlohmann/json.hpp>
 
-#include <nexigen/core/thread_management.hpp>
-#include <nexigen/core/worker_tuning.hpp>
+#include <nexigen/runtime/thread_management.hpp>
+#include <nexigen/runtime/worker_tuning.hpp>
 
 namespace nexigen::tracing {
 

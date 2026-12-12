@@ -186,10 +186,12 @@ compatibility is same-minor (`0.1.x`). The standalone consumer in
 ./tests/packaging/smoke_test.sh build/release /tmp/nexigen-prefix
 ```
 
-## 📡 `nexigen::core` API
+## 📡 `nexigen::core` and `nexigen::runtime` API
 
-Header-only, C++23, no exceptions/RTTI, no heap allocation on hot paths. Link the
-`nexigen::core` (alias of `nexigen_core`) INTERFACE target and include what you use:
+Header-only vocabulary plus the compiled runtime primitives, C++23, no exceptions/RTTI,
+no heap allocation on hot paths. Link `nexigen::core` (alias of `nexigen_core`) for the
+vocabulary and `nexigen::runtime` (alias of `nexigen_runtime`) for threads and queues,
+then include what you use:
 
 * **`<nexigen/core/result.hpp>`** — the error model. `ErrorCode` (`Ok`, `BufferFull`,
   `BufferEmpty`, `InvalidArgument`, `SystemError`, `NotInitialized`, `RateLimited`, `Conflict`),
@@ -197,7 +199,7 @@ Header-only, C++23, no exceptions/RTTI, no heap allocation on hot paths. Link th
   under `JSON_NOEXCEPTION=1`) and `std::formatter<ErrorCode>`, plus
   `Result<T, E = ErrorCode>` / `Status` over `std::expected`. Branch on `has_value()`
   and read via `*res` / `.error()` — never `value()` (it aborts under `-fno-exceptions`).
-* **`<nexigen/core/spsc_ring_buffer.hpp>`** — `SpscRingBuffer<T, Capacity>`, a
+* **`<nexigen/runtime/spsc_ring_buffer.hpp>`** — `SpscRingBuffer<T, Capacity>`, a
   wait-free bounded SPSC queue. **Contract:** exactly one producer thread calling
   `try_push` and exactly one consumer thread calling `try_pop`; any other topology
   is outside the contract. Capacity is compile-time and a positive power of two
@@ -213,7 +215,7 @@ Header-only, C++23, no exceptions/RTTI, no heap allocation on hot paths. Link th
 * **`<nexigen/core/sink_io.hpp>`** — `core::sink_io::open_output`/`write_all`/`fsync_fd`,
   the one cold-path file-descriptor path for the JSON/Chrome file sinks
   (EINTR/partial-write retry, close-on-exec, mode 0644, append-vs-truncate parity).
-* **`<nexigen/core/thread_management.hpp>`** — `CpuSet` (fixed 1024-CPU inline
+* **`<nexigen/runtime/thread_management.hpp>`** — `CpuSet` (fixed 1024-CPU inline
   value with legacy mask/vector conversion), `ThreadSpec` (name, CPUs,
   Other/FIFO/RR policy and priority, best-effort/required application), and the
   cold serialization vocabulary. Defaults preserve inherited attributes; no hot-path
@@ -222,7 +224,7 @@ Header-only, C++23, no exceptions/RTTI, no heap allocation on hot paths. Link th
   `ThreadApplyReport`; required failures roll back, best-effort failures remain visible.
   See [`docs/thread-management.md`](docs/thread-management.md) for the full
   configuration and diagnostics guide.
-* **`<nexigen/core/worker_thread.hpp>`** — `WorkerThread<Body>`, the one owner for a
+* **`<nexigen/runtime/worker_thread.hpp>`** — `WorkerThread<Body>`, the one owner for a
   background `std::jthread`: it validates and self-applies a `ThreadSpec` before
   any body hook, publishes `ready`/`start_code`/`report`/`mask`, returns the
   `Required` attribute error and joins on failure, and requests stop + joins on
@@ -232,7 +234,7 @@ Header-only, C++23, no exceptions/RTTI, no heap allocation on hot paths. Link th
   `effective_thread_spec(primary, fallback)` select a daemon fallback for an empty
   per-thread spec; `probe_thread_spec(spec)` checks a spec on a one-shot thread
   without touching the caller.
-* **`<nexigen/core/affinity.hpp>`** — `core::affinity::pin_self`/`self_affinity`, the
+* **`<nexigen/runtime/affinity.hpp>`** — `core::affinity::pin_self`/`self_affinity`, the
   compatibility uint64-core-mask thread-affinity surface for observability modules
   (calling-thread-only semantics: pin the worker as its first act; zero mask →
   `InvalidArgument`; cold-path, allocation-free). CPU conversion delegates to the
@@ -254,7 +256,7 @@ Usage example (the same setup as the 1M-element stress test in `tests/core/core_
 #include <cstdint>
 #include <thread>
 
-#include <nexigen/core/spsc_ring_buffer.hpp>
+#include <nexigen/runtime/spsc_ring_buffer.hpp>
 
 int main() {
     static nexigen::core::SpscRingBuffer<std::uint64_t, 8192> queue{};
@@ -590,7 +592,7 @@ bursts for that long (default shard capacity 128), otherwise records count as
 
 Header-only hot paths + compiled cold paths, C++23, no exceptions/RTTI, zero heap
 allocation on recording and harvest paths. Link the `nexigen::metrics` (alias of
-`nexigen_metrics`) STATIC target — it brings `nexigen_core` and `nexigen_chrono`
+`nexigen_metrics`) STATIC target — it brings `nexigen_core`, `nexigen_runtime` and `nexigen_chrono`
 transitively — and include what you use. Deep dive with copy-paste recipes:
 [`docs/metrics-guide.md`](docs/metrics-guide.md); the narrative tour and traps:
 [`docs/metrics.md`](docs/metrics.md); design context:
@@ -705,7 +707,7 @@ Causal telemetry for real-time loops: RAII spans, cross-thread context, and a
 wait-free per-thread shard pool. Hot paths (`start_span`, `end()`, attributes,
 status) are inline, lock-free, and allocation-free; the background consumer and
 sink I/O are cold. Link `nexigen::tracing` (alias of `nexigen_tracing`) — it
-brings `nexigen_core` and `nexigen_chrono` transitively.
+brings `nexigen_core`, `nexigen_runtime` and `nexigen_chrono` transitively.
 
 * **`<nexigen/tracing/tracer_provider.hpp>`** — the factory root and owner of the
   whole footprint (`~10 MiB` with the defaults — keep it in static or heap
@@ -1079,7 +1081,7 @@ lap/split tracking, zero-gap `restart()`, multi-unit elapsed queries) and the RA
 `ScopedStopwatch` scope guard with budget-overrun checks. Hot paths are `noexcept`,
 zero-allocation, lock-free and atomic-free; only `to_string()` diagnostics compile
 cold. Link the `nexigen::diagnostics` (alias of `nexigen_diagnostics`) STATIC
-target — it brings `nexigen_core` and `nexigen_chrono` transitively — and include
+target — it brings `nexigen_core`, `nexigen_runtime` and `nexigen_chrono` transitively — and include
 what you use.
 
 ```cpp

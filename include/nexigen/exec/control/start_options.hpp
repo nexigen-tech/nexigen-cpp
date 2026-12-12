@@ -9,7 +9,7 @@
 #include <vector>
 
 #include <nexigen/core/app_id.hpp>
-#include <nexigen/core/thread_management.hpp>
+#include <nexigen/runtime/thread_management.hpp>
 #include <nexigen/core/log_level.hpp>
 
 namespace nexigen::exec {

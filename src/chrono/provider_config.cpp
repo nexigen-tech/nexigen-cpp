@@ -10,7 +10,7 @@
 #include <nlohmann/json.hpp>
 
 #include <nexigen/chrono/provider_config.hpp>
-#include <nexigen/core/thread_management_json.hpp>
+#include <nexigen/runtime/thread_management_json.hpp>
 
 namespace nexigen::chrono {
 

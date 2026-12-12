@@ -11,7 +11,7 @@
 #include <nlohmann/json.hpp>
 
 #include <nexigen/core/result.hpp>
-#include <nexigen/core/thread_management.hpp>
+#include <nexigen/runtime/thread_management.hpp>
 #include <nexigen/core/log_level.hpp>
 #include <nexigen/exec/instance/app_spec.hpp>
 #include <nexigen/exec/control/platform_controls.hpp>

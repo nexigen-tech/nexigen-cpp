@@ -2,6 +2,8 @@
 
 #include "tracing_test_support.hpp"
 
+#include <nexigen/core/fault_injection.hpp>
+
 namespace {
 
 void test_tracing_worker_thread_settings() {

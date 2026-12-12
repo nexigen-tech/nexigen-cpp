@@ -11,8 +11,8 @@
 #include <stop_token>
 
 #include <nexigen/core/result.hpp>
-#include <nexigen/core/thread_management.hpp>
-#include <nexigen/core/worker_thread.hpp>
+#include <nexigen/runtime/thread_management.hpp>
+#include <nexigen/runtime/worker_thread.hpp>
 #include <nexigen/metrics/detail/exposition_buffer.hpp>
 #include <nexigen/metrics/detail/metric_http_server.hpp>
 #include <nexigen/metrics/metric_daemon_config.hpp>

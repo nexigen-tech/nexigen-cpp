@@ -41,12 +41,12 @@
 
 #include <nexigen/core/result.hpp>
 #include <nexigen/core/fault_injection.hpp>
-#include <nexigen/core/spsc_ring_buffer.hpp>
+#include <nexigen/runtime/spsc_ring_buffer.hpp>
 #include <nexigen/chrono/timestamp.hpp>
 #include <nexigen/logging/concepts/logger_concept.hpp>
 #include <nexigen/logging/composite_logger.hpp>
 #include <nexigen/logging/console_logger.hpp>
-#include <nexigen/core/affinity.hpp>
+#include <nexigen/runtime/affinity.hpp>
 #include <nexigen/logging/async_worker.hpp>
 #include <nexigen/logging/json_writer.hpp>
 #include <nexigen/logging/level_control.hpp>

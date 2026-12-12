@@ -16,7 +16,7 @@
 #include <cstdint>
 #include <optional>
 
-#include <nexigen/core/spsc_ring_buffer.hpp>
+#include <nexigen/runtime/spsc_ring_buffer.hpp>
 #include <nexigen/recorder/recorder_types.hpp>
 
 namespace nexigen::recorder {

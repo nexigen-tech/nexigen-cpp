@@ -17,7 +17,7 @@
 
 #include <nlohmann/json.hpp>
 
-#include <nexigen/core/thread_management.hpp>
+#include <nexigen/runtime/thread_management.hpp>
 #include <nexigen/phm/logical_fork.hpp>
 #include <nexigen/contracts/recovery_action.hpp>
 #include <nexigen/phm/watchdog_config.hpp>

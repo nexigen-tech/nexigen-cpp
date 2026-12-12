@@ -9,10 +9,10 @@
 #include <nlohmann/json.hpp>
 
 #include <nexigen/com/pubsub/service_naming.hpp>
-#include <nexigen/core/affinity.hpp>
+#include <nexigen/runtime/affinity.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/core/settings_diagnostic.hpp>
-#include <nexigen/core/thread_management.hpp>
+#include <nexigen/runtime/thread_management.hpp>
 #include <nexigen/core/log_level.hpp>
 
 namespace nexigen::logging {

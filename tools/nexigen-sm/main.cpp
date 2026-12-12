@@ -31,10 +31,10 @@
 #include <nexigen/com/pubsub/server.hpp>
 #include <nexigen/com/pubsub/service_name.hpp>
 #include <nexigen/com/pubsub/waitset.hpp>
-#include <nexigen/core/affinity.hpp>
+#include <nexigen/runtime/affinity.hpp>
 #include <nexigen/core/integrity/verified_file.hpp>
 #include <nexigen/core/settings_io.hpp>
-#include <nexigen/core/thread_management.hpp>
+#include <nexigen/runtime/thread_management.hpp>
 #include <nexigen/contracts/state_ack.hpp>
 #include <nexigen/contracts/state_command.hpp>
 #include <nexigen/phm/checkpoint.hpp>

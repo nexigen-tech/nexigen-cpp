@@ -11,7 +11,7 @@
 #include <limits>
 
 #include <nexigen/core/json_field.hpp>
-#include <nexigen/core/thread_management_json.hpp>
+#include <nexigen/runtime/thread_management_json.hpp>
 #include <nexigen/metrics/detail/kind_registry.hpp>
 #include <nexigen/metrics/detail/layout.hpp>
 

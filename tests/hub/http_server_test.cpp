@@ -2,6 +2,8 @@
 
 #include "hub_test_support.hpp"
 
+#include <nexigen/core/fault_injection.hpp>
+
 void test_http_start_errors() {
     Fixture fixture("http_errors");
     hub::Discovery discovery;

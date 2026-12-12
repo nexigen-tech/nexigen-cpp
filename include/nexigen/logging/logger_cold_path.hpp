@@ -18,7 +18,7 @@
 
 #include <nexigen/core/log_level.hpp>
 #include <nexigen/core/result.hpp>
-#include <nexigen/core/thread_management.hpp>
+#include <nexigen/runtime/thread_management.hpp>
 #include <nexigen/logging/settings.hpp>
 #include <nexigen/logging/spam_protection_config.hpp>
 #include <nexigen/logging/throttle_config.hpp>

@@ -20,10 +20,12 @@
 #include "../support/test_temp.hpp"
 
 #include <nexigen/core/result.hpp>
+#include <nexigen/runtime/thread_management_json.hpp>
 #include <nexigen/logging/settings.hpp>
 #include <nexigen/exec/instance/instance_lifecycle.hpp>
 #include <nexigen/exec/control/execution_manager_logging.hpp>
 #include <nexigen/exec/suite/suite_metadata.hpp>
+#include <nexigen/core/fault_injection.hpp>
 
 namespace core = nexigen::core;
 namespace logging = nexigen::logging;

@@ -10,7 +10,8 @@ target_include_directories(nexigen_chrono PUBLIC
 )
 target_compile_definitions(nexigen_chrono PUBLIC
     $<$<PLATFORM_ID:Linux>:_GNU_SOURCE>)
-target_link_libraries(nexigen_chrono PUBLIC nexigen_core PRIVATE Threads::Threads)
+target_link_libraries(nexigen_chrono PUBLIC nexigen_core nexigen_runtime
+    PRIVATE Threads::Threads)
 
 target_sources(nexigen_chrono
     PUBLIC

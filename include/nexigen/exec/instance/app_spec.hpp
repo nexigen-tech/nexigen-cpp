@@ -11,7 +11,7 @@
 
 #include <nlohmann/json.hpp>
 
-#include <nexigen/core/thread_management.hpp>
+#include <nexigen/runtime/thread_management.hpp>
 #include <nexigen/core/log_level.hpp>
 #include <nexigen/exec/suite/impact_on_app_suite_operability.hpp>
 #include <nexigen/exec/process/process_type.hpp>

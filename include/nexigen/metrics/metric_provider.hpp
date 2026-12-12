@@ -30,8 +30,8 @@
 #include <nexigen/core/result.hpp>
 #include <nexigen/core/concepts/diagnostic_logger_concept.hpp>
 #include <nexigen/core/diagnostic_binding.hpp>
-#include <nexigen/core/thread_management.hpp>
-#include <nexigen/core/worker_thread.hpp>
+#include <nexigen/runtime/thread_management.hpp>
+#include <nexigen/runtime/worker_thread.hpp>
 #include <nexigen/metrics/concepts/metric_sink_concept.hpp>
 #include <nexigen/metrics/instrument_helpers.hpp>
 #include <nexigen/metrics/meter.hpp>

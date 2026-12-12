@@ -36,8 +36,6 @@
 #include <nexigen/core/settings_diagnostic.hpp>
 #include <nexigen/core/settings_paths.hpp>
 #include <nexigen/core/settings_source.hpp>
-#include <nexigen/core/thread_management.hpp>
-#include <nexigen/core/thread_management_json.hpp>
 
 namespace nexigen::core::settings_io {
 
@@ -339,52 +337,6 @@ inline void read_duration_ns(const nlohmann::json& document, const char* key, Se
               value, diagnostics, source);
     if (diagnostics.size() == before) {
         target = std::chrono::nanoseconds{static_cast<std::int64_t>(value)};
-    }
-}
-
-/// @brief Read the legacy `core_mask` key into a `ThreadSpec`.
-///
-/// Parsed with the uint vocabulary; the spec applies the mask whenever the key
-/// is PRESENT, even if invalid (the mask then stays 0, matching the historical
-/// merge order).
-///
-/// @param document JSON object to probe.
-/// @param key Field name to look up.
-/// @param source Merge layer attributed to a finding.
-/// @param diagnostics Vector receiving a finding on rejection.
-/// @param spec Spec whose CPU set is replaced when the key is present.
-inline void read_core_mask_into(const nlohmann::json& document, const char* key,
-                                SettingsSource source, std::vector<SettingsDiagnostic>& diagnostics,
-                                ThreadSpec& spec) {
-    std::uint64_t core_mask = 0;
-    read_uint(document, key, std::numeric_limits<std::uint64_t>::max(), core_mask, diagnostics,
-              source);
-    if (document.contains(key)) {
-        spec.set_cpus(CpuSet::from_core_mask(core_mask));
-    }
-}
-
-/// @brief Read a full `worker_thread` object through the shared vocabulary.
-///
-/// @param document JSON object to probe.
-/// @param key Field name holding the worker object.
-/// @param source Merge layer attributed to a finding.
-/// @param diagnostics Vector receiving a finding for an invalid spec.
-/// @param spec Destination replaced only when the object parses fully.
-/// @note Invalid `name`/`cpus`/`policy`/`priority`/`mode` fields report one
-///       finding and leave the previous spec intact.
-inline void read_worker_spec(const nlohmann::json& document, const char* key, SettingsSource source,
-                             std::vector<SettingsDiagnostic>& diagnostics, ThreadSpec& spec) {
-    const auto worker = document.find(key);
-    if (worker == document.end()) {
-        return;
-    }
-    ThreadSpec parsed = spec;
-    if (parse_thread_spec_json(*worker, parsed)) {
-        spec = parsed;
-    } else {
-        add_diagnostic(diagnostics, source, key,
-                       "expected valid name/cpus/policy/priority/mode fields");
     }
 }
 
@@ -703,24 +655,6 @@ inline void read_env_duration_ns(const char* env_name, const char* field,
     } else {
         add_diagnostic(diagnostics, SettingsSource::Environment, field,
                        "expected a non-negative nanosecond count");
-    }
-}
-
-/// @brief Core-mask environment override applied onto a `ThreadSpec`.
-///
-/// @param env_name Environment variable name.
-/// @param field Diagnostic field name attributed to a finding.
-/// @param diagnostics Vector receiving a finding on rejection.
-/// @param spec Spec whose CPU set is replaced on a successful parse.
-/// @note Shared `expected a non-negative integer mask` wording.
-inline void read_env_core_mask(const char* env_name, const char* field,
-                               std::vector<SettingsDiagnostic>& diagnostics, ThreadSpec& spec) {
-    std::uint64_t parsed = 0;
-    if (parse_u64(env_value(env_name), parsed)) {
-        spec.set_cpus(CpuSet::from_core_mask(parsed));
-    } else {
-        add_diagnostic(diagnostics, SettingsSource::Environment, field,
-                       "expected a non-negative integer mask");
     }
 }
 

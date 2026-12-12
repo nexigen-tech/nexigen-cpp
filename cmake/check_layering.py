@@ -8,7 +8,9 @@ Two rules, both driven by `cmake/layering.tsv` and recorded in
   M itself or of modules with a strictly lower rank;
 * detail -- no file under `include/`, `src/` or `tools/` may include another
   module's `detail/` header (a tool may include the `detail/` of the module it
-  wraps; `core/detail` is counted and baselined instead of forbidden).
+  wraps; `core/detail` is counted and baselined instead of forbidden);
+* core-runtime-type -- a header of `core` may not declare a thread, worker,
+  pool, ring or affinity type/operation; those live in `runtime` (ADR 0024).
 
 A header carrying `// nexigen-shim: forwards to <header>` is exempt from the
 rank rule for that forward and may only contain the forward, namespace aliases
@@ -45,7 +47,16 @@ RANK_RULE = "rank"
 DETAIL_RULE = "detail"
 SHIM_USE_RULE = "shim-use"
 CORE_DETAIL_RULE = "core-detail-count"
+CORE_RUNTIME_RULE = "core-runtime-type"
 BASELINE_RULES = (RANK_RULE, DETAIL_RULE, SHIM_USE_RULE, CORE_DETAIL_RULE)
+
+# Declarations that belong to the runtime module (change split-core-runtime).
+# Comments are stripped before matching, so a doc mention is not a violation.
+CORE_RUNTIME_DECL = re.compile(
+    r"^\s*(?:template\s*<[^>]*>\s*)?(?:class|struct)\s+"
+    r"(?:alignas\s*\([^)]*\)\s+)?"
+    r"(CpuSet|ThreadSpec|ThreadApplyReport|WorkerThread|SpscRingBuffer|ShardPool)\b")
+CORE_RUNTIME_FUNC = re.compile(r"\b(pin_self|self_affinity)\s*\(")
 
 RANK_DIRS = ("include", "src")
 DETAIL_DIRS = ("include", "src", "tools")
@@ -338,6 +349,33 @@ def read_shims(root: Path) -> tuple[dict[str, str], list[str], list[Violation]]:
     return shims, errors, violations
 
 
+def code_lines(text: str) -> list[str]:
+    """Return the text with comments removed, keeping one entry per line."""
+    without_block = re.sub(r"/\*.*?\*/",
+                           lambda match: "\n" * match.group(0).count("\n"),
+                           text, flags=re.S)
+    return [line.split("//", 1)[0] for line in without_block.splitlines()]
+
+
+def scan_core_runtime_types(root: Path) -> list[Violation]:
+    """Reject a runtime type or affinity operation declared under `core`."""
+    violations: list[Violation] = []
+    base = root / "include" / "nexigen" / "core"
+    if not base.is_dir():
+        return violations
+    for path in sorted(base.rglob("*.hpp")):
+        rel = path.relative_to(root)
+        for number, code in enumerate(
+                code_lines(path.read_text(encoding="utf-8", errors="ignore")), start=1):
+            match = CORE_RUNTIME_DECL.search(code) or CORE_RUNTIME_FUNC.search(code)
+            if match is None:
+                continue
+            violations.append(Violation(
+                rel.as_posix(), number, CORE_RUNTIME_RULE, match.group(1),
+                f"core declares a runtime type or operation: {match.group(1)}"))
+    return violations
+
+
 def scan(root: Path, ranks: dict[str, int]
          ) -> tuple[list[Violation], dict[str, int], list[str], dict[str, str]]:
     violations: list[Violation] = []
@@ -346,6 +384,7 @@ def scan(root: Path, ranks: dict[str, int]
     shims, shim_errors, shim_violations = read_shims(root)
     errors.extend(shim_errors)
     violations.extend(shim_violations)
+    violations.extend(scan_core_runtime_types(root))
 
     unranked = sorted(path.name for path in (root / "include" / "nexigen").iterdir()
                       if path.is_dir() and path.name not in ranks)

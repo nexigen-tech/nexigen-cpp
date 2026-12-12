@@ -1,4 +1,4 @@
-// nexigen::core — idle-behaviour knobs shared by every background consumer
+// nexigen::runtime — idle-behaviour knobs shared by every background consumer
 // thread (logging AsyncWorker, tracing TracerProvider).
 //
 // A consumer that polls empty rings burns a pinned core with context
@@ -17,10 +17,6 @@
 #pragma once
 
 #include <cstdint>
-
-#if defined(__linux__)
-#include <sys/prctl.h>
-#endif
 
 namespace nexigen::core {
 
@@ -96,17 +92,9 @@ struct WorkerTuning {
     ///        slack, never below the kernel default of 50 us.
     /// @note Spec `core/worker-tuning`, requirement "Timer slack is widened on
     ///       the worker thread".
-    static void apply_timer_slack(std::uint64_t poll_max_us) noexcept {
-#if defined(__linux__) && defined(PR_SET_TIMERSLACK)
-        const std::uint64_t slack_ns = poll_max_us * 500U;
-        if (slack_ns > 50'000U) { // never below the kernel default (50 us)
-            static_cast<void>(
-                ::prctl(PR_SET_TIMERSLACK, static_cast<unsigned long>(slack_ns), 0, 0, 0));
-        }
-#else
-        static_cast<void>(poll_max_us);
-#endif
-    }
+    /// @note Defined in `src/runtime/worker_tuning.cpp` (change split-core-runtime,
+    ///       design D3): the only non-constexpr operation in this header.
+    static void apply_timer_slack(std::uint64_t poll_max_us) noexcept;
 };
 
 } // namespace nexigen::core

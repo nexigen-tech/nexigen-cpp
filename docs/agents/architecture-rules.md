@@ -34,12 +34,13 @@ Current ranks (the authority is `cmake/layering.tsv`):
 
 ```
 0 core
-1 chrono, com
-2 contracts, diagnostics, logging, metrics, tracing
-3 recorder, phm, sm
-4 app, synchro
-5 exec, hw
-6 hub, canopen
+1 runtime
+2 chrono, com
+3 contracts, diagnostics, logging, metrics, tracing
+4 recorder, phm, sm
+5 app, synchro
+6 exec, hw
+7 hub, canopen
 ```
 
 If you need an edge the table forbids, the answer is **not** an exception. Pick
@@ -60,7 +61,8 @@ one of:
 | 2.4 | One top-level type per header, named after the type. | [review] (`openspec/config.yaml`) |
 | 2.5 | Daemon logic (a session, a run loop, signal handling) lives in `tools/<daemon>/`, not in a library module. `tools/` main files stay thin. | [review] |
 | 2.6 | A type in `detail/` is promoted to the public set only when it appears in a public signature, a `constexpr` value or a default argument. A hot-path/template body that cannot move out of line stays public and is listed in `cmake/public-surface.tsv` with a reason and a deadline. | [now] (`cmake/check_public_surface.py`, ADR 0023) |
-| 2.6 | A module must not know that a *specific* sibling daemon exists. | [review] |
+| 2.7 | Thread, worker, shard-pool, ring-buffer and affinity primitives live in `runtime` (rank 1), never in `core`. `core` stays vocabulary, settings and integrity. A runtime header is JSON-free; its JSON and `std::formatter` surfaces live in `_json`/`_format` companion headers. | [now] (`cmake/check_layering.py`, `cmake/check_json_free.py`, ADR 0024) |
+| 2.8 | A module must not know that a *specific* sibling daemon exists. | [review] |
 
 `contracts` today owns the state and recovery vocabulary: `AppState`, `StateResult`,
 `StateAck`, `StateCommand`, `ApplicationState`, `RootStateQuery`, `RootFunctionGroup`,
@@ -115,7 +117,7 @@ in the wrong place.
 | # | Rule | Status |
 |---|---|---|
 | 7.1 | Cyclomatic complexity ≤ 15 per function (target 12). | [now] (`check_complexity.py`) |
-| 7.2 | A header over ~1 000 lines or a module directory over ~60 public headers needs a stated reason in its owning spec or an issue under `.scratch/` to split it. Current offenders: `core/thread_management.hpp`. Budgeted public facades (`app/application.hpp`, `hw/can/com/can_client.hpp`) are checked mechanically by `cmake/check_header_closure.py` against `cmake/header-closure-budget.tsv`. | [now] (`check_header_closure.py`) |
+| 7.2 | A header over ~1 000 lines or a module directory over ~60 public headers needs a stated reason in its owning spec or an issue under `.scratch/` to split it. Budgeted public facades (`app/application.hpp`, `hw/can/com/can_client.hpp`) are checked mechanically by `cmake/check_header_closure.py` against `cmake/header-closure-budget.tsv`. | [now] (`check_header_closure.py`) |
 | 7.3 | Build-budget fan-in ≤ 150. A header that many modules include is foundational and listed in `quality/foundational-headers.txt`. | [now] |
 | 7.4 | A change that makes a module's public surface larger is justified in the proposal's Impact section. | [review] |
 | 7.5 | A public facade **declares**, it does not define: the runtime body and state live in `detail/`, compiled units under `src/<module>/` provide the definitions, and the header's include closure is budgeted. | [now] for `app/application.hpp` and `hw/can/com/can_client.hpp` (`check_header_closure.py`); [review] elsewhere |

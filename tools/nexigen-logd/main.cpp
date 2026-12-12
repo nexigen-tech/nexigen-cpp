@@ -40,7 +40,7 @@
 #include <nexigen/com/pubsub/waitset.hpp>
 #include <nexigen/core/fixed_writer.hpp>
 #include <nexigen/core/result.hpp>
-#include <nexigen/core/thread_management.hpp>
+#include <nexigen/runtime/thread_management.hpp>
 #include <nexigen/logging/log_service_shape.hpp>
 #include <nexigen/logging/log_daemon_config.hpp>
 #include <nexigen/logging/log_frame.hpp>

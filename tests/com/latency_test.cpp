@@ -36,7 +36,7 @@
 #include <nexigen/com/pubsub/node.hpp>
 #include <nexigen/com/pubsub/publisher.hpp>
 #include <nexigen/com/pubsub/service_name.hpp>
-#include <nexigen/core/spsc_ring_buffer.hpp>
+#include <nexigen/runtime/spsc_ring_buffer.hpp>
 
 namespace com = nexigen::com;
 namespace core = nexigen::core;

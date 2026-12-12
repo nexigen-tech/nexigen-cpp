@@ -11,7 +11,7 @@
 #include <nlohmann/json.hpp>
 
 #include <nexigen/core/result.hpp>
-#include <nexigen/core/thread_management.hpp>
+#include <nexigen/runtime/thread_management.hpp>
 #include <nexigen/metrics/metric_kind.hpp>
 
 namespace nexigen::metrics {

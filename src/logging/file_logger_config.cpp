@@ -21,7 +21,7 @@
 #include <utility>
 
 #include <nexigen/core/result.hpp>
-#include <nexigen/core/thread_management.hpp>
+#include <nexigen/runtime/thread_management.hpp>
 #include <nexigen/logging/file_logger_config.hpp>
 #include <nexigen/core/log_level.hpp>
 #include <nexigen/logging/logger_cold_path.hpp>

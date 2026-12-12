@@ -1,5 +1,5 @@
-// nexigen::core — one owner for a background thread (change add-worker-thread;
-// spec core/worker-thread; design D1–D6).
+// nexigen::runtime — one owner for a background thread (change add-worker-thread;
+// spec core/worker-thread; design D1–D6; moved by change split-core-runtime).
 //
 // WorkerThread<Body> owns one native thread, applies its own ThreadSpec BEFORE
 // any body hook, publishes a readiness snapshot, and joins on stop. The body
@@ -12,13 +12,16 @@
 // WorkerThread member MUST be declared LAST — the destructor joins before the
 // members captured by the body are destroyed (same rule as the providers it
 // replaces).
+//
+// JSON-FREE (change split-core-runtime, design D4): the ADL `to_json` surface
+// lives in `worker_thread_json.hpp`, so a thread utility does not pull
+// nlohmann/json into its consumers.
 #pragma once
 
 #include <atomic>
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
-#include <format>
 #include <optional>
 #include <stop_token>
 #include <string>
@@ -27,12 +30,9 @@
 
 #include <pthread.h>
 
-#include <nlohmann/json.hpp>
-
-#include <nexigen/core/affinity.hpp>
-#include <nexigen/core/result.hpp>
-#include <nexigen/core/thread_management.hpp>
-#include <nexigen/core/thread_management_json.hpp>
+#include <nexigen/runtime/affinity.hpp>
+#include <nexigen/core/error_code.hpp>
+#include <nexigen/runtime/thread_management.hpp>
 
 namespace nexigen::core {
 
@@ -250,9 +250,23 @@ public:
     /// @note Spec `core/worker-thread`, requirement "WorkerThread diagnostics
     ///       follow the serialization contract"; mandate 9.
     [[nodiscard]] std::string to_string() const {
-        return std::format("WorkerThread(spec={}, ready={}, start_code={}, mask={:#x}, report={})",
-                           spec_.to_string(), ready(), core::to_string(start_code()), mask(),
-                           report().to_string());
+        // String concatenation, not std::format: the header must stay cheap to
+        // parse (design D3) and this is the only formatting call it carried.
+        std::string mask_text = "0x";
+        std::uint64_t value = mask();
+        char digits[16];
+        std::size_t count = 0;
+        do {
+            digits[count++] = "0123456789abcdef"[value & 0xFU];
+            value >>= 4U;
+        } while (value != 0U);
+        while (count != 0U) {
+            mask_text += digits[--count];
+        }
+        return "WorkerThread(spec=" + spec_.to_string() +
+               ", ready=" + (ready() ? "true" : "false") +
+               ", start_code=" + std::string(core::to_string(start_code())) +
+               ", mask=" + mask_text + ", report=" + report().to_string() + ")";
     }
 
 private:
@@ -336,20 +350,10 @@ private:
 ///         otherwise.
 /// @note Spec `core/worker-thread`, requirement "probe_thread_spec checks a spec
 ///       on a throwaway thread".
-[[nodiscard]] inline Status probe_thread_spec(const ThreadSpec& spec) noexcept {
-    /// @brief Empty probe body: the probe only needs the start sequence.
-    struct Body {
-        /// @brief Return immediately; the stop token is unused.
-        void run(std::stop_token) noexcept {}
-    };
-    WorkerThread<Body> worker{};
-    const Status started = worker.start(spec, Body{});
-    if (!started) {
-        return started;
-    }
-    worker.join();
-    return {};
-}
+/// @note Defined in `src/runtime/worker_thread.cpp` (change split-core-runtime,
+///       design D3): the probe is not a template, so consumers do not parse its
+///       body.
+[[nodiscard]] Status probe_thread_spec(const ThreadSpec& spec) noexcept;
 
 /// @brief Free mirror of the member `to_string` (mandate 9).
 ///
@@ -363,52 +367,4 @@ template <WorkerBody Body>
     return worker.to_string();
 }
 
-/// @brief Cold-path ADL JSON dump of the worker state.
-///
-/// A live worker is not reconstructible: there is deliberately no `from_json`.
-///
-/// @tparam Body Worker body type constrained by `WorkerBody`.
-/// @param j JSON value overwritten with spec/ready/start_code/mask/report.
-/// @param worker Worker to serialize.
-/// @note Spec `core/worker-thread`, requirement "WorkerThread diagnostics follow
-///       the serialization contract"; mandate 10.
-template <WorkerBody Body>
-inline void to_json(nlohmann::json& j, const WorkerThread<Body>& worker) {
-    const ThreadApplyReport& report = worker.report();
-    j = nlohmann::json{
-        {"spec", worker.spec()},
-        {"ready", worker.ready()},
-        {"start_code", std::string(core::to_string(worker.start_code()))},
-        {"mask", worker.mask()},
-        {"report",
-         nlohmann::json{
-             {"requested", report.requested()},
-             {"applied", report.applied()},
-             {"failed", report.failed()},
-             {"rollback_failed", report.rollback_failed()},
-             {"first_error", std::string(core::to_string(report.first_error()))},
-         }},
-    };
-}
-
 } // namespace nexigen::core
-
-/// @brief The worker formats as its diagnostic string (mandate 11).
-///
-/// @tparam Body Worker body type constrained by `nexigen::core::WorkerBody`.
-/// @note Spec `core/worker-thread`, requirement "WorkerThread diagnostics follow
-///       the serialization contract".
-template <nexigen::core::WorkerBody Body>
-struct std::formatter<nexigen::core::WorkerThread<Body>> : std::formatter<std::string_view> {
-    /// @brief Format the worker as `worker.to_string()`.
-    ///
-    /// @tparam Ctx Format context type, for example `std::format_context`.
-    /// @param worker Worker to render.
-    /// @param ctx Format context receiving the output.
-    /// @return Iterator past the last character written.
-    template <class Ctx>
-    auto format(const nexigen::core::WorkerThread<Body>& worker, Ctx& ctx) const {
-        const std::string text = worker.to_string();
-        return std::formatter<std::string_view>::format(text, ctx);
-    }
-};

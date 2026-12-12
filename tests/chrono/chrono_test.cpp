@@ -58,7 +58,7 @@
 #include <nexigen/chrono/concepts/sink_concept.hpp>
 #include <nexigen/chrono/concepts/stamper_concept.hpp>
 #include <nexigen/chrono/console_sink.hpp>
-#include <nexigen/core/affinity.hpp>
+#include <nexigen/runtime/affinity.hpp>
 #include <nexigen/chrono/json_file_sink.hpp>
 #include <nexigen/chrono/null_sink.hpp>
 #include <nexigen/chrono/stamp_source.hpp>

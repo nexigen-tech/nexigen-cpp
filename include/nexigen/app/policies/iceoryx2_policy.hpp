@@ -14,7 +14,7 @@
 #include <nexigen/com/pubsub/node.hpp>
 #include <nexigen/app/telemetry_identity.hpp>
 #include <nexigen/core/result.hpp>
-#include <nexigen/core/thread_management.hpp>
+#include <nexigen/runtime/thread_management.hpp>
 #include <nexigen/logging/iceoryx2_logger.hpp>
 #include <nexigen/logging/settings.hpp>
 #include <nexigen/metrics/iceoryx2_metric_sink.hpp>

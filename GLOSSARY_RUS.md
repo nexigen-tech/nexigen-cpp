@@ -834,8 +834,16 @@ _Избегать_: status
 ### Слои модулей
 
 **Contracts module** (модуль общих контрактов):
-Header-only модуль ранга 2 `nexigen::contracts` (`include/nexigen/contracts/`), который владеет plain payload'ами состояний, recovery, групп и триггеров, отправляемыми более чем одним из `exec`, `sm`, `phm`, `app` и `tracing`.
+Header-only модуль ранга 3 `nexigen::contracts` (`include/nexigen/contracts/`), который владеет plain payload'ами состояний, recovery, групп и триггеров, отправляемыми более чем одним из `exec`, `sm`, `phm`, `app` и `tracing`.
 _Избегать_: shared types, common module
+
+**Runtime module** (модуль исполнения):
+STATIC-модуль ранга 1 `nexigen::runtime` (`include/nexigen/runtime/`, `src/runtime/`), который владеет примитивами потоков, worker'ов, shard-пула, SPSC-ring'ов и affinity. Он зависит только от `core`; runtime-заголовок свободен от JSON, поэтому JSON и `std::formatter` живут в companion-заголовках `_json`/`_format`, а нешаблонные определения компилируются (ADR 0024).
+_Избегать_: core primitives, threading module
+
+**JSON-free runtime header** (runtime-заголовок без JSON):
+Заголовок `runtime`, который потребитель включает без разбора `nlohmann/json` (`runtime/worker_thread.hpp`, `runtime/thread_management.hpp`, `runtime/affinity.hpp`, `runtime/spsc_ring_buffer.hpp`, `runtime/shard_pool.hpp`, `runtime/worker_tuning.hpp`). JSON-форма runtime-типа — в соответствующем `_json`-заголовке.
+_Избегать_: runtime JSON header, plain header
 
 **Rank** (ранг):
 Целочисленная позиция модуля в `cmake/layering.tsv`. Файл в `include/` или `src/` может включать только свой модуль и модули строго меньшего ранга; включение модуля того же ранга — нарушение.

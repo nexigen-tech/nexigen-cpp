@@ -78,9 +78,9 @@
 #include <utility>
 
 #include <nexigen/core/result.hpp>
-#include <nexigen/core/thread_management.hpp>
-#include <nexigen/core/worker_thread.hpp>
-#include <nexigen/core/worker_tuning.hpp>
+#include <nexigen/runtime/thread_management.hpp>
+#include <nexigen/runtime/worker_thread.hpp>
+#include <nexigen/runtime/worker_tuning.hpp>
 #include <nexigen/logging/record_sink_concept.hpp>
 
 namespace nexigen::logging::detail {

@@ -12,7 +12,7 @@
 #include <nexigen/chrono/settings.hpp>
 #include <nexigen/core/app_id.hpp>
 #include <nexigen/core/settings_source.hpp>
-#include <nexigen/core/thread_management.hpp>
+#include <nexigen/runtime/thread_management.hpp>
 #include <nexigen/logging/settings.hpp>
 #include <nexigen/metrics/metrics_settings.hpp>
 #include <nexigen/tracing/tracing_settings.hpp>

@@ -14,7 +14,7 @@ supervised child processes, with manifest examples.
 ### `CpuSet` — a 1024-bit affinity mask
 
 ```cpp
-// include/nexigen/core/thread_management.hpp
+// include/nexigen/runtime/thread_management.hpp
 class alignas(64) CpuSet {  // 128 bytes, cache-line aligned
     static constexpr CpuSet from_core_mask(std::uint64_t mask) noexcept; // bits 0..63
     static constexpr Result<CpuSet> from_cpus(std::span<const std::uint32_t>) noexcept;
@@ -30,7 +30,7 @@ CPU ids, e.g. `"cpus": [0, 1, 2, 3]`.
 ### `SchedulingPolicy` and `ThreadApplyMode`
 
 ```cpp
-// include/nexigen/core/thread_management.hpp
+// include/nexigen/runtime/thread_management.hpp
 enum class SchedulingPolicy : std::uint8_t {
     Other, // "other" -> SCHED_OTHER (time-sharing)
     FIFO,  // "fifo"  -> SCHED_FIFO  (fixed-priority real-time)
@@ -45,7 +45,7 @@ enum class ThreadApplyMode : std::uint8_t {
 ### `ThreadSpec` — the fixed request
 
 ```cpp
-// include/nexigen/core/thread_management.hpp
+// include/nexigen/runtime/thread_management.hpp
 class alignas(64) ThreadSpec {
     void set_cpus(const CpuSet&) noexcept;                       // empty = inherit affinity
     Status set_name(std::string_view) noexcept;                  // <= 15 bytes, no NUL
@@ -67,7 +67,7 @@ while the default still preserves the inherited policy.
 `validate_scheduler` enforces the Linux portable real-time range:
 
 ```cpp
-// include/nexigen/core/thread_management.hpp
+// include/nexigen/runtime/thread_management.hpp
 static constexpr Status validate_scheduler(SchedulingPolicy policy, std::int32_t priority) noexcept {
     if (policy == SchedulingPolicy::Other) {
         return priority == 0 ? Status{} : Status{std::unexpected(ErrorCode::InvalidArgument)};
@@ -91,7 +91,7 @@ static constexpr Status validate_scheduler(SchedulingPolicy policy, std::int32_t
 `apply_thread_spec_self` is the one entry point:
 
 ```cpp
-// include/nexigen/core/thread_management.hpp
+// include/nexigen/runtime/thread_management.hpp
 [[nodiscard]] inline Status apply_thread_spec_self(const ThreadSpec& spec,
                                                    ThreadApplyReport& report) noexcept {
     report = ThreadApplyReport{};
@@ -347,9 +347,9 @@ a non-root `uid` (the credential drop clears the capability).
 
 | Concern | File |
 |---|---|
-| `CpuSet`, `ThreadSpec`, `SchedulingPolicy`, `ThreadApplyMode` | `include/nexigen/core/thread_management.hpp` |
-| Apply + rollback (`apply_thread_spec_self`) | `include/nexigen/core/thread_management.hpp` |
-| Worker thread applying a spec | `include/nexigen/core/worker_thread.hpp` |
+| `CpuSet`, `ThreadSpec`, `SchedulingPolicy`, `ThreadApplyMode` | `include/nexigen/runtime/thread_management.hpp` |
+| Apply + rollback (`apply_thread_spec_self`) | `include/nexigen/runtime/thread_management.hpp` |
+| Worker thread applying a spec | `include/nexigen/runtime/worker_thread.hpp` |
 | Child affinity (`apply_child_environment`) | `src/exec/execution_manager.cpp` |
 | Child capabilities/credentials/cgroup | `src/exec/execution_manager.cpp` (`apply_child_capabilities`, `apply_child_credentials`, `apply_child_cgroup`) |
 | Manifest thread fields | `include/nexigen/exec/suite/suite_manifest.hpp` |

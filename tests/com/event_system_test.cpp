@@ -21,7 +21,7 @@
 
 #include <nlohmann/json.hpp>
 
-#include <nexigen/core/spsc_ring_buffer.hpp>
+#include <nexigen/runtime/spsc_ring_buffer.hpp>
 #include <nexigen/com/pubsub/channel_config.hpp>
 #include <nexigen/com/concepts/event_payload_concept.hpp>
 #include <nexigen/com/event_sequence_tracker.hpp>

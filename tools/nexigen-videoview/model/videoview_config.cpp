@@ -1,6 +1,6 @@
 // nexigen-videoview — configuration implementation (change video-streams).
 #include "videoview_config.hpp"
-#include <nexigen/core/thread_management_json.hpp>
+#include <nexigen/runtime/thread_management_json.hpp>
 
 #include <cstdlib>
 #include <filesystem>

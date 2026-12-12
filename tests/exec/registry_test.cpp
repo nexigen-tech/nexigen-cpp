@@ -18,7 +18,7 @@
 
 #include <nexigen/core/log_level.hpp>
 #include <nexigen/core/result.hpp>
-#include <nexigen/core/thread_management.hpp>
+#include <nexigen/runtime/thread_management.hpp>
 #include <nexigen/exec/resource/detail/cpu_stat.hpp>
 #include <nexigen/exec/suite/detail/suite_launch_plan.hpp>
 #include <nexigen/exec/control/execution_dependency.hpp>

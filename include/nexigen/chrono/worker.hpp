@@ -23,8 +23,8 @@
 #include <nexigen/chrono/provider_config.hpp>
 #include <nexigen/core/log_level.hpp>
 #include <nexigen/core/result.hpp>
-#include <nexigen/core/thread_management.hpp>
-#include <nexigen/core/worker_thread.hpp>
+#include <nexigen/runtime/thread_management.hpp>
+#include <nexigen/runtime/worker_thread.hpp>
 
 namespace nexigen::chrono::detail {
 

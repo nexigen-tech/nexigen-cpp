@@ -1,6 +1,7 @@
 # target	module	role
 nexigen_options	-	ignore
 nexigen_core	core	primary
+nexigen_runtime	runtime	primary
 nexigen_chrono	chrono	primary
 nexigen_recorder	recorder	primary
 nexigen_recorder_com	recorder	secondary

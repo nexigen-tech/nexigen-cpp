@@ -21,7 +21,6 @@ target_sources(nexigen_core
     FILE_SET HEADERS
     BASE_DIRS "${PROJECT_SOURCE_DIR}/include"
     FILES
-        "../../include/nexigen/core/affinity.hpp"
         "../../include/nexigen/core/app_id.hpp"
         "../../include/nexigen/core/concepts/diagnostic_logger_concept.hpp"
         "../../include/nexigen/core/concepts/level_logger_concept.hpp"
@@ -57,14 +56,8 @@ target_sources(nexigen_core
         "../../include/nexigen/core/settings_io.hpp"
         "../../include/nexigen/core/settings_paths.hpp"
         "../../include/nexigen/core/settings_source.hpp"
-        "../../include/nexigen/core/shard_pool.hpp"
         "../../include/nexigen/core/sink_binding.hpp"
         "../../include/nexigen/core/sink_io.hpp"
         "../../include/nexigen/core/sink_pack.hpp"
-        "../../include/nexigen/core/spsc_ring_buffer.hpp"
-        "../../include/nexigen/core/thread_management.hpp"
-        "../../include/nexigen/core/thread_management_json.hpp"
-        "../../include/nexigen/core/worker_thread.hpp"
-        "../../include/nexigen/core/worker_tuning.hpp"
 )
 

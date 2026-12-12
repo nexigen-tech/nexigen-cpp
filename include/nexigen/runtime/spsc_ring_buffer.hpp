@@ -1,4 +1,4 @@
-// nexigen::core — wait-free single-producer / single-consumer bounded queue
+// nexigen::runtime — wait-free single-producer / single-consumer bounded queue
 // (design.md D3).
 //
 // CONTRACT — exactly one producer thread and one consumer thread call through

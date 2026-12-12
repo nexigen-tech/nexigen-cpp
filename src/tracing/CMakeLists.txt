@@ -20,7 +20,7 @@ target_include_directories(nexigen_tracing PUBLIC
 )
 target_compile_definitions(nexigen_tracing PUBLIC
     $<$<PLATFORM_ID:Linux>:_GNU_SOURCE>)
-target_link_libraries(nexigen_tracing PUBLIC nexigen_core nexigen_chrono
+target_link_libraries(nexigen_tracing PUBLIC nexigen_core nexigen_runtime nexigen_chrono
     PRIVATE Threads::Threads)
 
 target_sources(nexigen_tracing

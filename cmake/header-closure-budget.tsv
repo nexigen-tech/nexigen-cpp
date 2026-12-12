@@ -2,3 +2,6 @@
 # Project-header closure budget for public facades (change split-application).
 app/application.hpp	50	Prototype 47; declaration surface, runtime body compiled.
 hw/can/com/can_client.hpp	80	Prototype 74; the adapter no longer embeds the facade.
+runtime/affinity.hpp	2	Measured after split-core-runtime; declaration-only header.
+runtime/thread_management.hpp	2	Measured after split-core-runtime; compiled bodies, two EnumTraits tables inline.
+runtime/worker_thread.hpp	4	Measured after split-core-runtime; JSON and std::formatter moved to companion headers.

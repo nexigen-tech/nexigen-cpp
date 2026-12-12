@@ -6,6 +6,7 @@
 #include <set>
 #include <algorithm>
 #include <filesystem>
+#include <nexigen/core/fault_injection.hpp>
 
 namespace {
 

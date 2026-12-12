@@ -15,6 +15,7 @@
 #include <nexigen/app/app_settings.hpp>
 
 #include <nexigen/core/settings_io.hpp>
+#include <nexigen/runtime/thread_management_json.hpp>
 
 namespace nexigen::app {
 

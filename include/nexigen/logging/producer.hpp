@@ -66,8 +66,8 @@
 #include <nexigen/core/result.hpp>
 #include <nexigen/core/concepts/meter_concept.hpp>
 #include <nexigen/core/null_meter.hpp>
-#include <nexigen/core/shard_pool.hpp>
-#include <nexigen/core/spsc_ring_buffer.hpp>
+#include <nexigen/runtime/shard_pool.hpp>
+#include <nexigen/runtime/spsc_ring_buffer.hpp>
 #include <nexigen/chrono/stamp_source.hpp>
 #include <nexigen/logging/arg_pack.hpp>
 #include <nexigen/logging/format_param.hpp>
@@ -226,7 +226,7 @@ public:
     /// @brief Shard pool: one SPSC ring plus accounting cell per thread slot.
     ///
     /// Slot registration, exhaustion counting and the consumer drain live in
-    /// `core/ShardPool` (core/shard_pool.hpp). Slot `s`'s producer end is
+    /// `core/ShardPool` (runtime/shard_pool.hpp). Slot `s`'s producer end is
     /// touched ONLY by its owner thread; the worker consumes all shards.
     core::ShardPool<Record, ShardCapacity, MaxThreads> pool_{};
 

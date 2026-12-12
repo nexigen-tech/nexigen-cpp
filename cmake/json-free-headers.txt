@@ -1,10 +1,11 @@
 # header (relative to include/nexigen/)
 core/error_code.hpp
 core/enum_engine.hpp
-core/spsc_ring_buffer.hpp
-core/shard_pool.hpp
-core/thread_management.hpp
-core/affinity.hpp
+runtime/spsc_ring_buffer.hpp
+runtime/shard_pool.hpp
+runtime/thread_management.hpp
+runtime/affinity.hpp
+runtime/worker_thread.hpp
 core/concepts/meter_concept.hpp
 core/concepts/sink_concept.hpp
 core/integrity/sha256.hpp

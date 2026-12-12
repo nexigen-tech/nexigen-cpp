@@ -50,6 +50,7 @@
 #include <nexigen/exec/instance/machine_manifest.hpp>
 #include <nexigen/contracts/state_result.hpp>
 #include <nexigen/exec/state/unrecoverable_state.hpp>
+#include <nexigen/core/fault_injection.hpp>
 
 namespace core = nexigen::core;
 namespace exec = nexigen::exec;

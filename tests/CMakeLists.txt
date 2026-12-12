@@ -22,7 +22,7 @@ endfunction()
 
 # Юнит-тесты nexigen::core: один TU с zero-dependency харнесом (см. design.md D4).
 add_executable(nexigen_core_tests core/core_test.cpp)
-target_link_libraries(nexigen_core_tests PRIVATE nexigen_core)
+target_link_libraries(nexigen_core_tests PRIVATE nexigen_core nexigen_runtime)
 
 add_test(NAME nexigen_core_tests COMMAND nexigen_core_tests)
 # Поднять таймаут: 1M-элементный стресс-тест медленно работает под TSan.
@@ -55,7 +55,7 @@ set_tests_properties(nexigen_core_mandate_standalone_tests PROPERTIES TIMEOUT 12
 
 # WorkerThread + ThreadSpec fallback (change add-worker-thread).
 add_executable(nexigen_core_worker_thread_tests core/worker_thread_test.cpp)
-target_link_libraries(nexigen_core_worker_thread_tests PRIVATE nexigen_core Threads::Threads)
+target_link_libraries(nexigen_core_worker_thread_tests PRIVATE nexigen_core nexigen_runtime Threads::Threads)
 
 add_test(NAME nexigen_core_worker_thread_tests COMMAND nexigen_core_worker_thread_tests)
 set_tests_properties(nexigen_core_worker_thread_tests PROPERTIES TIMEOUT 120)

@@ -2,6 +2,8 @@
 
 #include "logging_test_support.hpp"
 
+#include <nexigen/core/fault_injection.hpp>
+
 namespace {
 
 void test_logger_required_thread_failure() {

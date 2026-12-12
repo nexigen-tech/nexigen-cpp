@@ -16,7 +16,7 @@
 #include <string>
 #include <string_view>
 
-#include <nexigen/core/thread_management.hpp>
+#include <nexigen/runtime/thread_management.hpp>
 #include <nexigen/logging/logger_options.hpp>
 
 namespace nexigen::logging {

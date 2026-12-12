@@ -8,7 +8,7 @@ target_include_directories(nexigen_recorder PUBLIC
     $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>
     $<INSTALL_INTERFACE:include>
 )
-target_link_libraries(nexigen_recorder PUBLIC nexigen_core nexigen_chrono
+target_link_libraries(nexigen_recorder PUBLIC nexigen_core nexigen_runtime nexigen_chrono
     PRIVATE nexigen_logging nexigen_tracing)
 
 target_sources(nexigen_recorder

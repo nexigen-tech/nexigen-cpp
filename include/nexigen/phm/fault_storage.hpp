@@ -14,8 +14,8 @@
 #include <string>
 #include <utility>
 
-#include <nexigen/core/spsc_ring_buffer.hpp>
-#include <nexigen/core/worker_thread.hpp>
+#include <nexigen/runtime/spsc_ring_buffer.hpp>
+#include <nexigen/runtime/worker_thread.hpp>
 #include <nexigen/phm/fault_kind.hpp>
 
 namespace nexigen::phm {

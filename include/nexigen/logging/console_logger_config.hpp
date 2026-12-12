@@ -10,8 +10,8 @@
 #include <nlohmann/json.hpp>
 
 #include <nexigen/core/result.hpp>
-#include <nexigen/core/thread_management.hpp>
-#include <nexigen/core/worker_tuning.hpp>
+#include <nexigen/runtime/thread_management.hpp>
+#include <nexigen/runtime/worker_tuning.hpp>
 #include <nexigen/core/log_level.hpp>
 #include <nexigen/logging/logger_cold_path.hpp>
 #include <nexigen/logging/settings.hpp>

@@ -57,11 +57,11 @@
 #include <nexigen/core/null_meter.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/core/sink_binding.hpp>
-#include <nexigen/core/thread_management.hpp>
-#include <nexigen/core/worker_thread.hpp>
-#include <nexigen/core/shard_pool.hpp>
-#include <nexigen/core/spsc_ring_buffer.hpp>
-#include <nexigen/core/worker_tuning.hpp>
+#include <nexigen/runtime/thread_management.hpp>
+#include <nexigen/runtime/worker_thread.hpp>
+#include <nexigen/runtime/shard_pool.hpp>
+#include <nexigen/runtime/spsc_ring_buffer.hpp>
+#include <nexigen/runtime/worker_tuning.hpp>
 #include <nexigen/tracing/concepts/tracer_concept.hpp>
 #include <nexigen/tracing/active_span_stack.hpp>
 #include <nexigen/tracing/id_generator.hpp>
@@ -656,7 +656,7 @@ private:
 
     /// @brief Shard pool: one SPSC ring + accounting cell per thread, slot
     ///        registration, exhaustion, and the consumer drain
-    ///        (`core/shard_pool.hpp`).
+    ///        (`runtime/shard_pool.hpp`).
     ///
     /// Slot `s`'s producer end is touched ONLY by its owner thread; the single
     /// consumer drains all slots round-robin.
@@ -1023,7 +1023,7 @@ void TracerProvider<ShardCapacity, MaxThreads>::shutdown_drain(Record& out) noex
 
 template <std::size_t ShardCapacity, std::size_t MaxThreads>
 void TracerProvider<ShardCapacity, MaxThreads>::consume_loop(std::stop_token stop) noexcept {
-    // Idle policy shared with the logging consumer (core/worker_tuning.hpp).
+    // Idle policy shared with the logging consumer (runtime/worker_tuning.hpp).
     const core::WorkerTuning tuning{.poll_interval_us = config_.worker_poll_interval_us};
     const std::uint64_t poll_max_us = core::WorkerTuning::clamp_poll_us(tuning.poll_interval_us);
     core::WorkerTuning::apply_timer_slack(poll_max_us);

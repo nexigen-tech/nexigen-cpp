@@ -14,7 +14,7 @@ supervised-процессы-дети, с примерами манифестов
 ### `CpuSet` — 1024-битная маска аффинности
 
 ```cpp
-// include/nexigen/core/thread_management.hpp
+// include/nexigen/runtime/thread_management.hpp
 class alignas(64) CpuSet {  // 128 байт, выравнивание на cache line
     static constexpr CpuSet from_core_mask(std::uint64_t mask) noexcept; // биты 0..63
     static constexpr Result<CpuSet> from_cpus(std::span<const std::uint32_t>) noexcept;
@@ -30,7 +30,7 @@ class alignas(64) CpuSet {  // 128 байт, выравнивание на cache
 ### `SchedulingPolicy` и `ThreadApplyMode`
 
 ```cpp
-// include/nexigen/core/thread_management.hpp
+// include/nexigen/runtime/thread_management.hpp
 enum class SchedulingPolicy : std::uint8_t {
     Other, // "other" -> SCHED_OTHER (разделение времени)
     FIFO,  // "fifo"  -> SCHED_FIFO  (fixed-priority real-time)
@@ -45,7 +45,7 @@ enum class ThreadApplyMode : std::uint8_t {
 ### `ThreadSpec` — фиксированный запрос
 
 ```cpp
-// include/nexigen/core/thread_management.hpp
+// include/nexigen/runtime/thread_management.hpp
 class alignas(64) ThreadSpec {
     void set_cpus(const CpuSet&) noexcept;                       // пусто = наследовать аффинность
     Status set_name(std::string_view) noexcept;                  // <= 15 байт, без NUL
@@ -67,7 +67,7 @@ class alignas(64) ThreadSpec {
 `validate_scheduler` заставляет соблюдать портируемый real-time диапазон Linux:
 
 ```cpp
-// include/nexigen/core/thread_management.hpp
+// include/nexigen/runtime/thread_management.hpp
 static constexpr Status validate_scheduler(SchedulingPolicy policy, std::int32_t priority) noexcept {
     if (policy == SchedulingPolicy::Other) {
         return priority == 0 ? Status{} : Status{std::unexpected(ErrorCode::InvalidArgument)};
@@ -91,7 +91,7 @@ static constexpr Status validate_scheduler(SchedulingPolicy policy, std::int32_t
 Единственная точка входа — `apply_thread_spec_self`:
 
 ```cpp
-// include/nexigen/core/thread_management.hpp
+// include/nexigen/runtime/thread_management.hpp
 [[nodiscard]] inline Status apply_thread_spec_self(const ThreadSpec& spec,
                                                    ThreadApplyReport& report) noexcept {
     report = ThreadApplyReport{};
@@ -340,9 +340,9 @@ affinity, name, mode); **дети** берут affinity + cgroup + RT capability
 
 | Забота | Файл |
 |---|---|
-| `CpuSet`, `ThreadSpec`, `SchedulingPolicy`, `ThreadApplyMode` | `include/nexigen/core/thread_management.hpp` |
-| Применение + откат (`apply_thread_spec_self`) | `include/nexigen/core/thread_management.hpp` |
-| Worker-поток, применяющий spec | `include/nexigen/core/worker_thread.hpp` |
+| `CpuSet`, `ThreadSpec`, `SchedulingPolicy`, `ThreadApplyMode` | `include/nexigen/runtime/thread_management.hpp` |
+| Применение + откат (`apply_thread_spec_self`) | `include/nexigen/runtime/thread_management.hpp` |
+| Worker-поток, применяющий spec | `include/nexigen/runtime/worker_thread.hpp` |
 | Аффинность ребёнка (`apply_child_environment`) | `src/exec/execution_manager.cpp` |
 | Capabilities/credentials/cgroup ребёнка | `src/exec/execution_manager.cpp` (`apply_child_capabilities`, `apply_child_credentials`, `apply_child_cgroup`) |
 | Поля потоков манифеста | `include/nexigen/exec/suite/suite_manifest.hpp` |

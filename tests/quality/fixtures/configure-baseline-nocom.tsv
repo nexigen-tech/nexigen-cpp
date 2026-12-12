@@ -3,8 +3,8 @@ nexigen_app	STATIC_LIBRARY	SOURCES	${SOURCE}/src/app/app_settings.cpp,${SOURCE}/
 nexigen_app	STATIC_LIBRARY	INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/include>,$<INSTALL_INTERFACE:include>,$<BUILD_INTERFACE:${SOURCE}/include>
 nexigen_app	STATIC_LIBRARY	COMPILE_DEFINITIONS	$<$<PLATFORM_ID:Linux>:_GNU_SOURCE>
 nexigen_app	STATIC_LIBRARY	COMPILE_OPTIONS	
-nexigen_app	STATIC_LIBRARY	LINK_LIBRARIES	nexigen_core,nexigen_chrono,nexigen_contracts,nexigen_logging,nexigen_metrics,nexigen_tracing,Threads::Threads
-nexigen_app	STATIC_LIBRARY	INTERFACE_LINK_LIBRARIES	nexigen_core,nexigen_chrono,nexigen_contracts,nexigen_logging,nexigen_metrics,nexigen_tracing,$<LINK_ONLY:Threads::Threads>
+nexigen_app	STATIC_LIBRARY	LINK_LIBRARIES	nexigen_core,nexigen_runtime,nexigen_chrono,nexigen_contracts,nexigen_logging,nexigen_metrics,nexigen_tracing,Threads::Threads
+nexigen_app	STATIC_LIBRARY	INTERFACE_LINK_LIBRARIES	nexigen_core,nexigen_runtime,nexigen_chrono,nexigen_contracts,nexigen_logging,nexigen_metrics,nexigen_tracing,$<LINK_ONLY:Threads::Threads>
 nexigen_app	STATIC_LIBRARY	INTERFACE_INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/include>,$<INSTALL_INTERFACE:include>,$<BUILD_INTERFACE:${SOURCE}/include>
 nexigen_app	STATIC_LIBRARY	INTERFACE_COMPILE_DEFINITIONS	$<$<PLATFORM_ID:Linux>:_GNU_SOURCE>
 nexigen_app	STATIC_LIBRARY	INTERFACE_COMPILE_OPTIONS	
@@ -36,8 +36,8 @@ nexigen_chrono	STATIC_LIBRARY	SOURCES	${SOURCE}/src/chrono/adjtimex_status.cpp,$
 nexigen_chrono	STATIC_LIBRARY	INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/include>,$<INSTALL_INTERFACE:include>,$<BUILD_INTERFACE:${SOURCE}/include>
 nexigen_chrono	STATIC_LIBRARY	COMPILE_DEFINITIONS	$<$<PLATFORM_ID:Linux>:_GNU_SOURCE>
 nexigen_chrono	STATIC_LIBRARY	COMPILE_OPTIONS	
-nexigen_chrono	STATIC_LIBRARY	LINK_LIBRARIES	nexigen_core,Threads::Threads
-nexigen_chrono	STATIC_LIBRARY	INTERFACE_LINK_LIBRARIES	nexigen_core,$<LINK_ONLY:Threads::Threads>
+nexigen_chrono	STATIC_LIBRARY	LINK_LIBRARIES	nexigen_core,nexigen_runtime,Threads::Threads
+nexigen_chrono	STATIC_LIBRARY	INTERFACE_LINK_LIBRARIES	nexigen_core,nexigen_runtime,$<LINK_ONLY:Threads::Threads>
 nexigen_chrono	STATIC_LIBRARY	INTERFACE_INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/include>,$<INSTALL_INTERFACE:include>,$<BUILD_INTERFACE:${SOURCE}/include>
 nexigen_chrono	STATIC_LIBRARY	INTERFACE_COMPILE_DEFINITIONS	$<$<PLATFORM_ID:Linux>:_GNU_SOURCE>
 nexigen_chrono	STATIC_LIBRARY	INTERFACE_COMPILE_OPTIONS	
@@ -80,8 +80,8 @@ nexigen_exec	STATIC_LIBRARY	SOURCES	${SOURCE}/src/exec/control/control_host.cpp,
 nexigen_exec	STATIC_LIBRARY	INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/include>,$<INSTALL_INTERFACE:include>,$<BUILD_INTERFACE:${SOURCE}/include>
 nexigen_exec	STATIC_LIBRARY	COMPILE_DEFINITIONS	$<$<PLATFORM_ID:Linux>:_GNU_SOURCE>
 nexigen_exec	STATIC_LIBRARY	COMPILE_OPTIONS	
-nexigen_exec	STATIC_LIBRARY	LINK_LIBRARIES	nexigen_core,nexigen_app,nexigen_contracts,nexigen_metrics,Threads::Threads
-nexigen_exec	STATIC_LIBRARY	INTERFACE_LINK_LIBRARIES	nexigen_core,nexigen_app,nexigen_contracts,nexigen_metrics,$<LINK_ONLY:Threads::Threads>
+nexigen_exec	STATIC_LIBRARY	LINK_LIBRARIES	nexigen_core,nexigen_runtime,nexigen_app,nexigen_contracts,nexigen_metrics,Threads::Threads
+nexigen_exec	STATIC_LIBRARY	INTERFACE_LINK_LIBRARIES	nexigen_core,nexigen_runtime,nexigen_app,nexigen_contracts,nexigen_metrics,$<LINK_ONLY:Threads::Threads>
 nexigen_exec	STATIC_LIBRARY	INTERFACE_INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/include>,$<INSTALL_INTERFACE:include>,$<BUILD_INTERFACE:${SOURCE}/include>
 nexigen_exec	STATIC_LIBRARY	INTERFACE_COMPILE_DEFINITIONS	$<$<PLATFORM_ID:Linux>:_GNU_SOURCE>
 nexigen_exec	STATIC_LIBRARY	INTERFACE_COMPILE_OPTIONS	
@@ -113,8 +113,8 @@ nexigen_logging	STATIC_LIBRARY	SOURCES	${SOURCE}/src/logging/console_logger_conf
 nexigen_logging	STATIC_LIBRARY	INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/include>,$<INSTALL_INTERFACE:include>,$<BUILD_INTERFACE:${SOURCE}/include>
 nexigen_logging	STATIC_LIBRARY	COMPILE_DEFINITIONS	$<$<PLATFORM_ID:Linux>:_GNU_SOURCE>
 nexigen_logging	STATIC_LIBRARY	COMPILE_OPTIONS	
-nexigen_logging	STATIC_LIBRARY	LINK_LIBRARIES	nexigen_core,nexigen_chrono,Threads::Threads
-nexigen_logging	STATIC_LIBRARY	INTERFACE_LINK_LIBRARIES	nexigen_core,nexigen_chrono,$<LINK_ONLY:Threads::Threads>
+nexigen_logging	STATIC_LIBRARY	LINK_LIBRARIES	nexigen_core,nexigen_runtime,nexigen_chrono,Threads::Threads
+nexigen_logging	STATIC_LIBRARY	INTERFACE_LINK_LIBRARIES	nexigen_core,nexigen_runtime,nexigen_chrono,$<LINK_ONLY:Threads::Threads>
 nexigen_logging	STATIC_LIBRARY	INTERFACE_INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/include>,$<INSTALL_INTERFACE:include>,$<BUILD_INTERFACE:${SOURCE}/include>
 nexigen_logging	STATIC_LIBRARY	INTERFACE_COMPILE_DEFINITIONS	$<$<PLATFORM_ID:Linux>:_GNU_SOURCE>
 nexigen_logging	STATIC_LIBRARY	INTERFACE_COMPILE_OPTIONS	
@@ -124,8 +124,8 @@ nexigen_metrics	STATIC_LIBRARY	SOURCES	${SOURCE}/src/metrics/console_metric_sink
 nexigen_metrics	STATIC_LIBRARY	INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/include>,$<INSTALL_INTERFACE:include>,$<BUILD_INTERFACE:${SOURCE}/include>
 nexigen_metrics	STATIC_LIBRARY	COMPILE_DEFINITIONS	$<$<PLATFORM_ID:Linux>:_GNU_SOURCE>
 nexigen_metrics	STATIC_LIBRARY	COMPILE_OPTIONS	
-nexigen_metrics	STATIC_LIBRARY	LINK_LIBRARIES	nexigen_core,nexigen_chrono,Threads::Threads
-nexigen_metrics	STATIC_LIBRARY	INTERFACE_LINK_LIBRARIES	nexigen_core,nexigen_chrono,$<LINK_ONLY:Threads::Threads>
+nexigen_metrics	STATIC_LIBRARY	LINK_LIBRARIES	nexigen_core,nexigen_runtime,nexigen_chrono,Threads::Threads
+nexigen_metrics	STATIC_LIBRARY	INTERFACE_LINK_LIBRARIES	nexigen_core,nexigen_runtime,nexigen_chrono,$<LINK_ONLY:Threads::Threads>
 nexigen_metrics	STATIC_LIBRARY	INTERFACE_INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/include>,$<INSTALL_INTERFACE:include>,$<BUILD_INTERFACE:${SOURCE}/include>
 nexigen_metrics	STATIC_LIBRARY	INTERFACE_COMPILE_DEFINITIONS	$<$<PLATFORM_ID:Linux>:_GNU_SOURCE>
 nexigen_metrics	STATIC_LIBRARY	INTERFACE_COMPILE_OPTIONS	
@@ -146,19 +146,30 @@ nexigen_recorder	STATIC_LIBRARY	SOURCES	${SOURCE}/src/recorder/builtin_schemas.c
 nexigen_recorder	STATIC_LIBRARY	INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/include>,$<INSTALL_INTERFACE:include>,$<BUILD_INTERFACE:${SOURCE}/include>
 nexigen_recorder	STATIC_LIBRARY	COMPILE_DEFINITIONS	
 nexigen_recorder	STATIC_LIBRARY	COMPILE_OPTIONS	
-nexigen_recorder	STATIC_LIBRARY	LINK_LIBRARIES	nexigen_core,nexigen_chrono,nexigen_logging,nexigen_tracing
-nexigen_recorder	STATIC_LIBRARY	INTERFACE_LINK_LIBRARIES	nexigen_core,nexigen_chrono,$<LINK_ONLY:nexigen_logging>,$<LINK_ONLY:nexigen_tracing>
+nexigen_recorder	STATIC_LIBRARY	LINK_LIBRARIES	nexigen_core,nexigen_runtime,nexigen_chrono,nexigen_logging,nexigen_tracing
+nexigen_recorder	STATIC_LIBRARY	INTERFACE_LINK_LIBRARIES	nexigen_core,nexigen_runtime,nexigen_chrono,$<LINK_ONLY:nexigen_logging>,$<LINK_ONLY:nexigen_tracing>
 nexigen_recorder	STATIC_LIBRARY	INTERFACE_INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/include>,$<INSTALL_INTERFACE:include>,$<BUILD_INTERFACE:${SOURCE}/include>
 nexigen_recorder	STATIC_LIBRARY	INTERFACE_COMPILE_DEFINITIONS	
 nexigen_recorder	STATIC_LIBRARY	INTERFACE_COMPILE_OPTIONS	
 nexigen_recorder	STATIC_LIBRARY	PRECOMPILE_HEADERS	
 nexigen_recorder	STATIC_LIBRARY	INTERFACE_PRECOMPILE_HEADERS	
+nexigen_runtime	STATIC_LIBRARY	SOURCES	${SOURCE}/src/runtime/affinity.cpp,${SOURCE}/src/runtime/thread_management.cpp,${SOURCE}/src/runtime/thread_management_json.cpp,${SOURCE}/src/runtime/thread_spec_settings_json.cpp,${SOURCE}/src/runtime/worker_thread.cpp,${SOURCE}/src/runtime/worker_tuning.cpp
+nexigen_runtime	STATIC_LIBRARY	INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/include>,$<INSTALL_INTERFACE:include>,$<BUILD_INTERFACE:${SOURCE}/include>
+nexigen_runtime	STATIC_LIBRARY	COMPILE_DEFINITIONS	$<$<PLATFORM_ID:Linux>:_GNU_SOURCE>
+nexigen_runtime	STATIC_LIBRARY	COMPILE_OPTIONS	
+nexigen_runtime	STATIC_LIBRARY	LINK_LIBRARIES	nexigen_core,Threads::Threads
+nexigen_runtime	STATIC_LIBRARY	INTERFACE_LINK_LIBRARIES	nexigen_core,$<LINK_ONLY:Threads::Threads>
+nexigen_runtime	STATIC_LIBRARY	INTERFACE_INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/include>,$<INSTALL_INTERFACE:include>,$<BUILD_INTERFACE:${SOURCE}/include>
+nexigen_runtime	STATIC_LIBRARY	INTERFACE_COMPILE_DEFINITIONS	$<$<PLATFORM_ID:Linux>:_GNU_SOURCE>
+nexigen_runtime	STATIC_LIBRARY	INTERFACE_COMPILE_OPTIONS	
+nexigen_runtime	STATIC_LIBRARY	PRECOMPILE_HEADERS	$<BUILD_INTERFACE:${SOURCE}/include/nexigen/core/pch.hpp>
+nexigen_runtime	STATIC_LIBRARY	INTERFACE_PRECOMPILE_HEADERS	
 nexigen_tracing	STATIC_LIBRARY	SOURCES	${SOURCE}/src/tracing/chrome_trace_sink.cpp,${SOURCE}/src/tracing/iceoryx2_trace_sink_config.cpp,${SOURCE}/src/tracing/provider.cpp,${SOURCE}/src/tracing/record_format.cpp,${SOURCE}/src/tracing/sink_format.cpp,${SOURCE}/src/tracing/span_frame_format.cpp,${SOURCE}/src/tracing/trace_daemon_config.cpp,${SOURCE}/src/tracing/tracing_settings.cpp,../../include/nexigen/tracing/detail/affinity.hpp,../../include/nexigen/tracing/detail/attribute_format.hpp,../../include/nexigen/tracing/detail/location_intern.hpp,../../include/nexigen/tracing/detail/span_ring.hpp,../../include/nexigen/tracing/detail/text_format.hpp,../../include/nexigen/tracing/detail/trace_dump.hpp
 nexigen_tracing	STATIC_LIBRARY	INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/include>,$<INSTALL_INTERFACE:include>,$<BUILD_INTERFACE:${SOURCE}/include>
 nexigen_tracing	STATIC_LIBRARY	COMPILE_DEFINITIONS	$<$<PLATFORM_ID:Linux>:_GNU_SOURCE>
 nexigen_tracing	STATIC_LIBRARY	COMPILE_OPTIONS	
-nexigen_tracing	STATIC_LIBRARY	LINK_LIBRARIES	nexigen_core,nexigen_chrono,Threads::Threads
-nexigen_tracing	STATIC_LIBRARY	INTERFACE_LINK_LIBRARIES	nexigen_core,nexigen_chrono,$<LINK_ONLY:Threads::Threads>
+nexigen_tracing	STATIC_LIBRARY	LINK_LIBRARIES	nexigen_core,nexigen_runtime,nexigen_chrono,Threads::Threads
+nexigen_tracing	STATIC_LIBRARY	INTERFACE_LINK_LIBRARIES	nexigen_core,nexigen_runtime,nexigen_chrono,$<LINK_ONLY:Threads::Threads>
 nexigen_tracing	STATIC_LIBRARY	INTERFACE_INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/include>,$<INSTALL_INTERFACE:include>,$<BUILD_INTERFACE:${SOURCE}/include>
 nexigen_tracing	STATIC_LIBRARY	INTERFACE_COMPILE_DEFINITIONS	$<$<PLATFORM_ID:Linux>:_GNU_SOURCE>
 nexigen_tracing	STATIC_LIBRARY	INTERFACE_COMPILE_OPTIONS	

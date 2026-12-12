@@ -12,7 +12,7 @@
 
 #include <nexigen/com/pubsub/service_naming.hpp>
 #include <nexigen/core/result.hpp>
-#include <nexigen/core/thread_management.hpp>
+#include <nexigen/runtime/thread_management.hpp>
 
 namespace nexigen::tracing {
 

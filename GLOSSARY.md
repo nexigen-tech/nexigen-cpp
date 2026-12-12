@@ -834,8 +834,16 @@ _Avoid_: status
 ### Module layering
 
 **Contracts module**:
-The header-only rank-2 module `nexigen::contracts` (`include/nexigen/contracts/`) that owns the plain state, recovery, group and trigger payloads exchanged by more than one of `exec`, `sm`, `phm`, `app` and `tracing`.
+The header-only rank-3 module `nexigen::contracts` (`include/nexigen/contracts/`) that owns the plain state, recovery, group and trigger payloads exchanged by more than one of `exec`, `sm`, `phm`, `app` and `tracing`.
 _Avoid_: shared types, common module
+
+**Runtime module**:
+The rank-1 STATIC module `nexigen::runtime` (`include/nexigen/runtime/`, `src/runtime/`) that owns the thread, worker, shard-pool, SPSC-ring and affinity primitives. It depends only on `core`; a runtime header is JSON-free, so its JSON and `std::formatter` surfaces live in `_json`/`_format` companion headers, and its non-template definitions are compiled (ADR 0024).
+_Avoid_: core primitives, threading module
+
+**JSON-free runtime header**:
+A header of `runtime` that a consumer can include without parsing `nlohmann/json` (`runtime/worker_thread.hpp`, `runtime/thread_management.hpp`, `runtime/affinity.hpp`, `runtime/spsc_ring_buffer.hpp`, `runtime/shard_pool.hpp`, `runtime/worker_tuning.hpp`). The JSON form of a runtime type is in the matching `_json` header.
+_Avoid_: runtime JSON header, plain header
 
 **Rank**:
 The integer module position declared in `cmake/layering.tsv`. A source file under `include/` or `src/` may include only its own module and strictly lower ranks; a same-rank include is a violation.

@@ -19,7 +19,7 @@
 #include <nexigen/com/pubsub/loss_info.hpp>
 #include <nexigen/com/pubsub/node.hpp>
 #include <nexigen/core/result.hpp>
-#include <nexigen/core/thread_management.hpp>
+#include <nexigen/runtime/thread_management.hpp>
 #include <nexigen/hw/can/can_channel_status.hpp>
 #include <nexigen/hw/can/can_message_batch.hpp>
 #include <nexigen/hw/can/can_message.hpp>

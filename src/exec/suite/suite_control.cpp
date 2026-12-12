@@ -18,8 +18,8 @@
 #include <unistd.h>
 
 #include <nexigen/core/result.hpp>
-#include <nexigen/core/thread_management.hpp>
-#include <nexigen/core/worker_thread.hpp>
+#include <nexigen/runtime/thread_management.hpp>
+#include <nexigen/runtime/worker_thread.hpp>
 #include <nexigen/exec/process/detail/path_utils.hpp>
 #include <nexigen/exec/suite/detail/suite_reporting.hpp>
 #include <nexigen/exec/suite/detail/suite_supervisor.hpp>

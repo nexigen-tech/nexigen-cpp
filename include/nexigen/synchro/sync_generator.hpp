@@ -43,7 +43,7 @@
 #include <nexigen/com/pubsub/service_name.hpp>
 #include <nexigen/com/pubsub/timestamp_domain.hpp>
 #include <nexigen/core/result.hpp>
-#include <nexigen/core/worker_thread.hpp>
+#include <nexigen/runtime/worker_thread.hpp>
 #include <nexigen/logging/concepts/logger_concept.hpp>
 #include <nexigen/logging/null_logger.hpp>
 #include <nexigen/metrics/concurrency_policy.hpp>

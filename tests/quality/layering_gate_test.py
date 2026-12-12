@@ -82,6 +82,22 @@ class GateTest(unittest.TestCase):
                    "#pragma once\n#include <nexigen/low/b.hpp>\n")
         self.assert_passes()
 
+    def test_core_runtime_type_declaration_is_rejected(self) -> None:
+        self.write("include/nexigen/core/thread_management.hpp",
+                   "#pragma once\nclass ThreadSpec {};\n")
+        self.assert_fails("core declares a runtime type or operation: ThreadSpec")
+
+    def test_core_affinity_operation_is_rejected(self) -> None:
+        self.write("include/nexigen/core/affinity.hpp",
+                   "#pragma once\nStatus pin_self(std::uint64_t);\n")
+        self.assert_fails("core declares a runtime type or operation: pin_self")
+
+    def test_core_runtime_doc_mention_is_allowed(self) -> None:
+        self.write("include/nexigen/core/notes.hpp",
+                   "#pragma once\n/// The parser lives with ThreadSpec and WorkerThread.\n"
+                   "// pin_self is mentioned here as history.\nstruct Note {};\n")
+        self.assert_passes()
+
     def test_unranked_module_is_rejected(self) -> None:
         (self.root / "include" / "nexigen" / "mystery").mkdir()
         self.assert_fails("unranked module")

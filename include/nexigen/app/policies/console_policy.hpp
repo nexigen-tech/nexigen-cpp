@@ -9,7 +9,7 @@
 
 #include <nexigen/app/telemetry_identity.hpp>
 #include <nexigen/core/result.hpp>
-#include <nexigen/core/thread_management.hpp>
+#include <nexigen/runtime/thread_management.hpp>
 #include <nexigen/logging/console_logger.hpp>
 #include <nexigen/logging/settings.hpp>
 #include <nexigen/metrics/console_metric_sink.hpp>

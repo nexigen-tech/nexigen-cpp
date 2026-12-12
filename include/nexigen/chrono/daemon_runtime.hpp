@@ -14,7 +14,7 @@
 #include <nexigen/chrono/service_flags.hpp>
 #include <nexigen/chrono/sync_mode.hpp>
 #include <nexigen/core/result.hpp>
-#include <nexigen/core/thread_management.hpp>
+#include <nexigen/runtime/thread_management.hpp>
 
 namespace nexigen::chrono {
 

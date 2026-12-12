@@ -14,10 +14,12 @@
 
 #include <pthread.h>
 
-#include <nexigen/core/affinity.hpp>
+#include <nexigen/runtime/affinity.hpp>
 #include <nexigen/core/fault_injection.hpp>
-#include <nexigen/core/thread_management.hpp>
-#include <nexigen/core/worker_thread.hpp>
+#include <nexigen/runtime/thread_management.hpp>
+#include <nexigen/runtime/worker_thread.hpp>
+#include <nexigen/runtime/worker_thread_format.hpp>
+#include <nexigen/runtime/worker_thread_json.hpp>
 
 namespace core = nexigen::core;
 

@@ -35,7 +35,7 @@
 #include <nexigen/recorder/session_writer.hpp>
 #include <nexigen/recorder/time_base_session_bridge.hpp>
 #include <nexigen/core/result.hpp>
-#include <nexigen/core/thread_management.hpp>
+#include <nexigen/runtime/thread_management.hpp>
 
 namespace {
 

@@ -12,6 +12,7 @@ target_compile_definitions(nexigen_synchro PUBLIC
     $<$<PLATFORM_ID:Linux>:_GNU_SOURCE>)
 target_link_libraries(nexigen_synchro
     PUBLIC nexigen_com nexigen_chrono nexigen_logging nexigen_metrics nexigen_core
+    nexigen_runtime
     nexigen_recorder PRIVATE Threads::Threads)
 
 target_sources(nexigen_synchro

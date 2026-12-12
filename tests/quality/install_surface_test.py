@@ -24,6 +24,14 @@ import sys
 import tempfile
 from pathlib import Path
 
+# The two documented definitions-support headers (ADR 0022): installed by the
+# root CMakeLists.txt for custom-policy translation units, but not part of the
+# public FILE_SET HEADERS. They are the only allowed detail/ entries.
+DEFINITIONS_SUPPORT = {
+    "nexigen/app/detail/application_impl.hpp",
+    "nexigen/app/detail/application_impl_definitions.hpp",
+}
+
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -82,8 +90,14 @@ def main() -> int:
         }
 
         missing = sorted(public - installed)
-        extra = sorted(installed - public)
-        detail = sorted(path for path in installed if "/detail/" in path)
+        missing_support = sorted(DEFINITIONS_SUPPORT - installed)
+        if missing_support:
+            for path in missing_support:
+                print(f"install-surface: definitions-support header not installed: {path}")
+            return 1
+        extra = sorted(installed - public - DEFINITIONS_SUPPORT)
+        detail = sorted(path for path in installed
+                        if "/detail/" in path and path not in DEFINITIONS_SUPPORT)
         if missing or extra or detail:
             for path in missing[:10]:
                 print(f"install-surface: public header not installed: {path}")

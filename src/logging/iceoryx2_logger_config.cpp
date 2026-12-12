@@ -18,7 +18,7 @@
 
 #include <nexigen/core/json_field.hpp>
 #include <nexigen/core/log_level.hpp>
-#include <nexigen/core/thread_management.hpp>
+#include <nexigen/runtime/thread_management.hpp>
 #include <nexigen/logging/detail/config_json.hpp>
 #include <nexigen/logging/iceoryx2_logger_config.hpp>
 

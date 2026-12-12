@@ -13,6 +13,7 @@
 
 #include <nexigen/core/json_field.hpp>
 #include <nexigen/core/settings_io.hpp>
+#include <nexigen/runtime/thread_management_json.hpp>
 #include <nexigen/chrono/time_base_daemon_config.hpp>
 
 namespace nexigen::chrono {

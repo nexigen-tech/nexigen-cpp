@@ -17,7 +17,7 @@
 #include <nlohmann/json.hpp>
 
 #include <nexigen/core/result.hpp>
-#include <nexigen/core/thread_management.hpp>
+#include <nexigen/runtime/thread_management.hpp>
 
 #include <nexigen/chrono/device_access_mode.hpp>
 #include <nexigen/chrono/sync_mode.hpp>

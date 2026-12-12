@@ -11,7 +11,7 @@
 #include <vector>
 
 #include <nexigen/core/result.hpp>
-#include <nexigen/core/spsc_ring_buffer.hpp>
+#include <nexigen/runtime/spsc_ring_buffer.hpp>
 #include <nexigen/logging/log_frame.hpp>
 
 #include "color_manager.hpp"

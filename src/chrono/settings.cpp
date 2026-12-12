@@ -16,6 +16,8 @@
 
 #include <nexigen/chrono/settings.hpp>
 #include <nexigen/core/settings_io.hpp>
+#include <nexigen/runtime/thread_management_json.hpp>
+#include <nexigen/runtime/thread_spec_settings_json.hpp>
 #pragma GCC diagnostic pop
 
 #include <chrono>

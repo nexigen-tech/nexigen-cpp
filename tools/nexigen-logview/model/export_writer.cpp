@@ -13,7 +13,7 @@
 #include <unistd.h>
 
 #include <nexigen/chrono/boot_identity.hpp>
-#include <nexigen/core/thread_management.hpp>
+#include <nexigen/runtime/thread_management.hpp>
 
 #include "json_escape.hpp"
 #include "time_formatter.hpp"

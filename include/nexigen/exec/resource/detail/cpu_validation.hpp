@@ -7,7 +7,7 @@
 #include <sched.h>
 #include <unistd.h>
 
-#include <nexigen/core/thread_management.hpp>
+#include <nexigen/runtime/thread_management.hpp>
 
 namespace nexigen::exec::detail {
 
