@@ -32,7 +32,8 @@ one for the people who operate the bus.
 - Decode in the live loop:
   - filters run first, exactly as today (channel, id, kind, origin, errors-only);
   - a frame whose `(channel, node)` is bound prints one decoded record — text
-    (`[can0] <CoDecoded::to_string()>`) or JSON (`CoDecoded::to_json` plus a `channel` field);
+    (`[can0] <CoDecoded::to_string()> signals: <name>=<value>, ...`) or JSON
+    (`CoDecoded::to_json` plus a `channel` field);
   - a frame from an unbound node prints exactly the raw line it prints today, so a monitor
     never silently loses traffic.
 - `canmon` links `nexigen_canopen_decode` and no viewer target.

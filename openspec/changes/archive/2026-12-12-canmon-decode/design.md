@@ -73,7 +73,7 @@ replay entry and would leave the protocol state behind.
 
 ### D4. Output shape
 
-- text, bound: `[<channel>] <CoDecoded::to_string()>`
+- text, bound: `[<channel>] <CoDecoded::to_string()> signals: <name>=<value>, ...`
 - text, unbound: unchanged `[<channel>] <CanMessage::to_string()>`
 - JSON, bound: `CoDecoded::to_json` object plus `"channel": "<name>"`
 - JSON, unbound: unchanged `CanMessage` JSON

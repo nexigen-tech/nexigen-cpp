@@ -62,8 +62,9 @@ fail with exit code 1 and a message naming the offending binding, before any fra
 
 A frame whose `(channel, node)` is bound SHALL be printed as one decoded record. A frame whose
 node is not bound SHALL be printed exactly as the monitor prints it today. In text mode a
-decoded record SHALL be the decoder's one-line rendering prefixed with the channel; in JSON
-mode it SHALL be the decoder's JSON object with the channel added.
+decoded record SHALL be the decoder's one-line rendering prefixed with the channel, followed by
+the decoded signal names and values; in JSON mode it SHALL be the decoder's JSON object with the
+channel added.
 
 #### Scenario: A bound PDO prints a decoded line
 
