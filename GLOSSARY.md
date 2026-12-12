@@ -915,7 +915,7 @@ Moving a public-path helper back to `include/nexigen/<module>/detail/` (or mergi
 _Avoid_: hiding a header, unexporting
 
 **Public surface budget**:
-The shrink-only ceilings in `quality/build-budget.tsv` for installed public headers (`public_headers`) and the header-to-`.cpp` ratio (`header_ratio`), enforced by `cmake/check_build_budget.py`. `cmake/public-surface.tsv` records the dated accepted exceptions.
+The shrink-only ceilings in `quality/build-budget.tsv` for installed public headers (`public_headers`), the header-to-`.cpp` ratio (`header_ratio`, a reference with no dated target), the share of public headers reaching `nlohmann/json.hpp` (`json_reach_share`) and the count of public headers whose project-include closure exceeds 50 (`header_closure_over_50`), enforced by `cmake/check_build_budget.py`. `cmake/measure_header_cost.py` records the sampled include cost in `quality/header-cost.tsv` for the release bar. `cmake/public-surface.tsv` records the dated accepted exceptions.
 _Avoid_: header cap, API budget
 
 ### JSON-free vocabulary

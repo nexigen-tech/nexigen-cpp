@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased — header-cost-metrics
+
+### The build budget measures header cost, not a file-count ratio
+
+`header_ratio` was a target (1.4 by 2027-03-31) that the architecture series made
+worse while improving the tree (1.732 → 1.601), and empty `.cpp` files could
+lower it. It stays in `quality/build-budget.tsv` as a reference ceiling with no
+dated target; two causal metrics carry the targets instead, both computed from
+the include graph with no compiler:
+
+- `json_reach_share` — public headers whose closure reaches the full
+  `nlohmann/json.hpp`, today 70.5 % (402 / 570), target 40 % by 2027-06-30;
+  reaching only `nlohmann/json_fwd.hpp` does not count;
+- `header_closure_over_50` — public headers whose project-include closure
+  exceeds 50, today 23, target 12 by 2027-06-30.
+
+The closure walk moves to `cmake/header_graph.py` and is shared by the JSON-free,
+build-budget and header-closure gates. `cmake/measure_header_cost.py` compiles a
+fixed 24-header sample standalone (three runs, median/p95/max with compiler and
+flags) into `quality/header-cost.tsv`; the release bar gains a `header-cost` row
+that fails above the 5 000 ms hard bound, while the pre-commit gate does not
+compile headers for timing. Decision: `docs/adr/0030-header-cost-metrics.md`.
+
 ## Unreleased — canmon-decode
 
 ### The CLI monitor decodes CANopen frames

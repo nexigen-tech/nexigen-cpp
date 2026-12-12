@@ -29,6 +29,7 @@ It is idempotent.
 | Scenario binding | `cmake/gen_scenario_map.py --check` | `// @scenario` annotations, `quality/scenario-map.tsv` |
 | Vocabulary | `cmake/check_vocabulary.py` | `GLOSSARY.md` aliases, `cmake/vocabulary-allowlist.tsv` |
 | Build budget | `cmake/check_build_budget.py` | `quality/build-budget.tsv`, `quality/foundational-headers.txt` |
+| Sampled header cost (release bar) | `cmake/measure_header_cost.py`, `cmake/release_bar.py` (`header-cost`) | `cmake/header-cost-sample.txt`, `quality/header-cost.tsv` |
 | Module layering | `cmake/check_layering.py` | `cmake/layering.tsv`, `cmake/layering-baseline.tsv`, `quality/shim-budget.tsv` |
 | Detail privacy | `cmake/check_detail_privacy.py` | `cmake/detail-api-baseline.tsv` |
 | Link graph | `cmake/check_link_graph.py` | `cmake/link-targets.tsv`, `cmake/layering.tsv`, `cmake/link-graph-baseline.tsv` |
@@ -378,18 +379,57 @@ python3 cmake/check_build_budget.py --root .
 python3 cmake/measure_build_budget.py --build-dir build-tidy --samples 5
 ```
 
-Two budgets are enforced. A public header under `include/nexigen/` may be
-included by at most 150 maintained files; `quality/foundational-headers.txt`
-exempts at most eight ubiquitous headers, each with a written reason
-(`core/result.hpp` is the only entry). Adding an exemption requires review and
-a reason; the cap is part of the gate.
+Five numbers are recorded in `quality/build-budget.tsv`. Four are shrink-only:
+a value above the recorded ceiling fails now, and a value below it fails until
+the ceiling is lowered in the same change.
 
-The header-to-`.cpp` ratio is public non-`detail/` headers divided by `src/` +
-`tools/` translation units. `quality/build-budget.tsv` records the current
-ceiling and the ratio target with its date; a regression above the ceiling fails
-immediately, and missing the target after the date fails. The incremental
-compile p95 is measured with Clang `-ftime-trace` over a fixed translation-unit
-sample and written to the same file.
+- **Fan-in** (not a row): a public header under `include/nexigen/` may be included
+  by at most 150 maintained files. `quality/foundational-headers.txt` exempts at
+  most eight ubiquitous headers, each with a written reason (`core/result.hpp` is
+  the only entry). Adding an exemption requires review and a reason; the cap is
+  part of the gate.
+- **`public_headers`**: installed public headers, non-`detail/`.
+- **`header_ratio`**: public non-`detail/`, non-shim headers divided by `src/` +
+  `tools/` translation units. It is a **reference** metric with no dated target:
+  reuse work raises it while improving the tree, and an empty `.cpp` lowers it
+  without changing the code. The ceiling still catches a sudden surface jump.
+- **`json_reach_share`**: the percentage of public non-`detail/`, non-shim
+  headers whose transitive project-include closure reaches the full
+  `nlohmann/json.hpp` parser. Reaching only `nlohmann/json_fwd.hpp` does not
+  count; the forward declaration is cheap. Today 70.5 % (402 / 570); target 40 %
+  by 2027-06-30.
+- **`header_closure_over_50`**: the count of public headers whose project-include
+  closure contains more than 50 headers. Today 23; target 12 by 2027-06-30.
+
+The last two carry dated targets: missing one after its date fails. All of them
+are computed from the include graph without a compiler.
+`cmake/header_graph.py` is the single closure walk, shared with the JSON-free
+and header-closure gates. The incremental compile p95 is measured with Clang
+`-ftime-trace` over a fixed translation-unit sample and written to the same
+file; it is report-only. The decision record is ADR 0030.
+
+### Sampled header cost
+
+```sh
+python3 cmake/measure_header_cost.py --build-dir build-release-com --output quality/header-cost.tsv
+```
+
+`cmake/header-cost-sample.txt` names 24 headers: the most-included public header
+of each module plus the six recorded heavy headers. The tool compiles each one
+standalone (`-fsyntax-only`, three runs) with the project's semantic front-end
+flags of the widest project translation unit in the build's compilation database
+and records the median, p95 and maximum per header together with the compiler,
+the flags and the date in `quality/header-cost.tsv`. Optimizer, LTO and codegen
+flags are dropped: the sample measures the front-end parse cost.
+
+This is **not** a pre-commit gate, because runners vary by more than the
+improvements we chase. The release bar's `header-cost` row runs the measurement
+into a temporary file and fails when the tool fails or a sample's maximum exceeds
+the 5 000 ms hard bound; it reports the sample median and p95 and does not
+compare against the recorded numbers. A runner without a configured
+`build-release-com` reports the row as SKIP. The bound sits about 9 % above the
+measured maximum (4 561 ms), so a FAIL on a loaded runner means re-measure on a
+quiet machine, not relax a header.
 
 ### Supply chain
 

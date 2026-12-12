@@ -1,8 +1,8 @@
 {
   ".github/workflows/ci.yml": {
-    "mtime": 1797070798.9609728,
-    "seen": 1797072390.1325874,
-    "ast_hash": "107de3070ca2fd7f340d9d71f73f1163",
+    "mtime": 1797086797.8736463,
+    "seen": 1797087196.4001696,
+    "ast_hash": "25818a1faf7f5332e2a4d3724bc3efc9",
     "semantic_hash": ""
   },
   ".opencode/skills/cpp-project-analizer/analyzer.py": {
@@ -10698,9 +10698,9 @@
     "semantic_hash": ""
   },
   "GLOSSARY.md": {
-    "mtime": 1797080896.5343583,
-    "seen": 1797082795.7580388,
-    "ast_hash": "bd38c7304a34f569988a957d32a18184",
+    "mtime": 1797086672.5748563,
+    "seen": 1797087196.432286,
+    "ast_hash": "c1de0de3fc1aba79947c49447c44b3eb",
     "semantic_hash": ""
   },
   "docs/agents/domain.md": {
@@ -11574,9 +11574,9 @@
     "semantic_hash": ""
   },
   "GLOSSARY_RUS.md": {
-    "mtime": 1797080896.5343583,
-    "seen": 1797082795.7580407,
-    "ast_hash": "47cc84cc37c6d4f529428edc728b3f59",
+    "mtime": 1797086675.5418513,
+    "seen": 1797087196.4322882,
+    "ast_hash": "ecc3ac4f2aa081fa4875a3ccd4df92f2",
     "semantic_hash": ""
   },
   "docs/adr/0004-app-id-identity.md": {
@@ -17364,9 +17364,9 @@
     "semantic_hash": ""
   },
   "docs/agents/quality-gates.md": {
-    "mtime": 1797070875.041482,
-    "seen": 1797072390.1608005,
-    "ast_hash": "4fd3a96a651742f28f676158e0a29067",
+    "mtime": 1797086808.2726288,
+    "seen": 1797087196.4329076,
+    "ast_hash": "77fc648041aaa2ebd160fdcbe68f338b",
     "semantic_hash": ""
   },
   "docs/exec-manifest-rus.md": {
@@ -18312,9 +18312,9 @@
     "semantic_hash": ""
   },
   "cmake/check_build_budget.py": {
-    "mtime": 1797039458.6241093,
-    "seen": 1797044581.6107132,
-    "ast_hash": "b593bbf57c2c810671e487b85feea11a",
+    "mtime": 1797086713.316788,
+    "seen": 1797087196.4005723,
+    "ast_hash": "123047ac869c16508a7af1d9e4a30cfb",
     "semantic_hash": ""
   },
   "cmake/check_fanalyzer.py": {
@@ -18390,9 +18390,9 @@
     "semantic_hash": ""
   },
   "cmake/release_bar.py": {
-    "mtime": 1796686830.348515,
-    "seen": 1796692162.4338076,
-    "ast_hash": "fcea757a7a1229d63e27668abd9919a6",
+    "mtime": 1797086805.097634,
+    "seen": 1797087196.401001,
+    "ast_hash": "26546e0b62f936ef77d3409ae264f8d8",
     "semantic_hash": ""
   },
   "include/nexigen/recorder/event_gap_tracker.hpp": {
@@ -19176,15 +19176,15 @@
     "semantic_hash": ""
   },
   "cmake/check_header_closure.py": {
-    "mtime": 1797011582.5544732,
-    "seen": 1797013701.6857462,
-    "ast_hash": "7522fe51938cac85d7cb2ca48b47b108",
+    "mtime": 1797086698.389813,
+    "seen": 1797087196.4006798,
+    "ast_hash": "99cc58fde189bbc9afff9aff0ce9645c",
     "semantic_hash": ""
   },
   "cmake/check_json_free.py": {
-    "mtime": 1796967731.468845,
-    "seen": 1797013701.6857646,
-    "ast_hash": "c364bb2e7aaeb39e3ec309cb13e26ca7",
+    "mtime": 1797085993.5059865,
+    "seen": 1797087196.4007127,
+    "ast_hash": "938894b2e77cf091acbe21e454c204ab",
     "semantic_hash": ""
   },
   "cmake/check_link_graph.py": {
@@ -19374,9 +19374,9 @@
     "semantic_hash": ""
   },
   "docs/agents/architecture-rules.md": {
-    "mtime": 1797076933.5794137,
-    "seen": 1797079377.7060301,
-    "ast_hash": "5f9a792d802fabf52e84dc025edf058c",
+    "mtime": 1797086666.3748667,
+    "seen": 1797087196.4328516,
+    "ast_hash": "fcbf4bbeebdc39ec2df6dd468bac3a3b",
     "semantic_hash": ""
   },
   "openspec/changes/archive/2026-12-10-layering-contracts/design.md": {
@@ -20778,9 +20778,9 @@
     "semantic_hash": ""
   },
   "CHANGELOG.md": {
-    "mtime": 1797084256.51232,
-    "seen": 1797084561.7572649,
-    "ast_hash": "88d89ed0bd14914fe99805d2773c15f9",
+    "mtime": 1797086669.266862,
+    "seen": 1797087196.4322686,
+    "ast_hash": "ffde0558db7daef6017e5a5889a4a604",
     "semantic_hash": ""
   },
   "docs/adr/0019-module-surface.md": {
@@ -21899,12 +21899,6 @@
     "ast_hash": "470f3c239ba239d2aac32b62658d6a30",
     "semantic_hash": ""
   },
-  "openspec/changes/canmon-decode/.openspec.yaml": {
-    "mtime": 1797079861.1030197,
-    "seen": 1797082795.7454925,
-    "ast_hash": "0a6a1695dc412a7e9e8d14c45f9ca09f",
-    "semantic_hash": ""
-  },
   "src/hw/can/eds_binding.cpp": {
     "mtime": 1797080391.4411728,
     "seen": 1797082795.7482378,
@@ -21959,28 +21953,94 @@
     "ast_hash": "a572c25f0d1ac308567805ecc5b9dbd6",
     "semantic_hash": ""
   },
-  "openspec/changes/canmon-decode/design.md": {
+  "cmake/header_graph.py": {
+    "mtime": 1797085984.721001,
+    "seen": 1797087196.4009566,
+    "ast_hash": "66e7c02f804c481341f58cfc562aa3f8",
+    "semantic_hash": ""
+  },
+  "cmake/measure_header_cost.py": {
+    "mtime": 1797086346.6364028,
+    "seen": 1797087196.4009852,
+    "ast_hash": "fc6d3208e40dda2e24bce55da42257d9",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-12-canmon-decode/.openspec.yaml": {
+    "mtime": 1797079861.1030197,
+    "seen": 1797087196.4179213,
+    "ast_hash": "0a6a1695dc412a7e9e8d14c45f9ca09f",
+    "semantic_hash": ""
+  },
+  "openspec/changes/header-cost-metrics/.openspec.yaml": {
+    "mtime": 1797085684.8764899,
+    "seen": 1797087196.4181135,
+    "ast_hash": "0a6a1695dc412a7e9e8d14c45f9ca09f",
+    "semantic_hash": ""
+  },
+  "cmake/header-cost-sample.txt": {
+    "mtime": 1797086150.2907307,
+    "seen": 1797087196.432373,
+    "ast_hash": "4b96bc61d8dca52eca071d9385bbc41d",
+    "semantic_hash": ""
+  },
+  "docs/adr/0030-header-cost-metrics.md": {
+    "mtime": 1797086647.775898,
+    "seen": 1797087196.4328496,
+    "ast_hash": "95399cae4af122d66f83576527d91737",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-12-canmon-decode/design.md": {
     "mtime": 1797084249.6903274,
-    "seen": 1797084561.7854106,
+    "seen": 1797087196.4644337,
     "ast_hash": "161cf21d4950bc4f0cb73338956f0dd5",
     "semantic_hash": ""
   },
-  "openspec/changes/canmon-decode/proposal.md": {
+  "openspec/changes/archive/2026-12-12-canmon-decode/proposal.md": {
     "mtime": 1797084256.51232,
-    "seen": 1797084561.7854123,
+    "seen": 1797087196.464435,
     "ast_hash": "7b3d967390a46434f954b517a4e99243",
     "semantic_hash": ""
   },
-  "openspec/changes/canmon-decode/specs/canopen/decode-cli/spec.md": {
+  "openspec/changes/archive/2026-12-12-canmon-decode/specs/canopen/decode-cli/spec.md": {
     "mtime": 1797084260.327316,
-    "seen": 1797084561.7854133,
+    "seen": 1797087196.4644365,
     "ast_hash": "56f3bbc40bb5de6f8d501db4f198fe27",
     "semantic_hash": ""
   },
-  "openspec/changes/canmon-decode/tasks.md": {
+  "openspec/changes/archive/2026-12-12-canmon-decode/tasks.md": {
     "mtime": 1797083548.911385,
-    "seen": 1797083927.1010053,
+    "seen": 1797087196.464438,
     "ast_hash": "6a1a362f907c1a85d82d01885003ce79",
+    "semantic_hash": ""
+  },
+  "openspec/changes/header-cost-metrics/design.md": {
+    "mtime": 1797085712.6644447,
+    "seen": 1797087196.4652598,
+    "ast_hash": "37f927859aaa9ae381d85d3517e6a1e5",
+    "semantic_hash": ""
+  },
+  "openspec/changes/header-cost-metrics/proposal.md": {
+    "mtime": 1797085698.5094676,
+    "seen": 1797087196.465261,
+    "ast_hash": "923c9c4d46a65b152092ad168c02c711",
+    "semantic_hash": ""
+  },
+  "openspec/changes/header-cost-metrics/specs/quality/header-cost/spec.md": {
+    "mtime": 1797085698.5094676,
+    "seen": 1797087196.465262,
+    "ast_hash": "68576a3654861dd2b3d30f1951bcc6f7",
+    "semantic_hash": ""
+  },
+  "openspec/changes/header-cost-metrics/tasks.md": {
+    "mtime": 1797087155.0272794,
+    "seen": 1797087196.4652631,
+    "ast_hash": "ec54f6ca8b368db10cf77b85b9593ab7",
+    "semantic_hash": ""
+  },
+  "openspec/specs/canopen/decode-cli/spec.md": {
+    "mtime": 1797084763.725255,
+    "seen": 1797087196.465808,
+    "ast_hash": "49e7824cafadc8f6a5301a33ee9bd428",
     "semantic_hash": ""
   }
 }

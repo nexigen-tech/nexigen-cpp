@@ -915,7 +915,7 @@ _Избегать_: installed tree, exported headers
 _Избегать_: hiding a header, unexporting
 
 **Public surface budget** (бюджет публичной поверхности):
-Shrink-only потолки в `quality/build-budget.tsv` для установленных публичных заголовков (`public_headers`) и отношения заголовков к `.cpp` (`header_ratio`), которые проверяет `cmake/check_build_budget.py`. Датированные принятые исключения записаны в `cmake/public-surface.tsv`.
+Shrink-only потолки в `quality/build-budget.tsv` для установленных публичных заголовков (`public_headers`), отношения заголовков к `.cpp` (`header_ratio` — справочное, без датированной цели), доли публичных заголовков, достигающих `nlohmann/json.hpp` (`json_reach_share`), и числа публичных заголовков с транзитивным замыканием больше 50 (`header_closure_over_50`), которые проверяет `cmake/check_build_budget.py`. `cmake/measure_header_cost.py` записывает выборочную стоимость включения в `quality/header-cost.tsv` для release bar. Датированные принятые исключения записаны в `cmake/public-surface.tsv`.
 _Избегать_: header cap, API budget
 
 ### Словарь без JSON

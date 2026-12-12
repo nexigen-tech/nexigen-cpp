@@ -1,0 +1,30 @@
+# header	reason
+# Sampled include-cost headers (spec quality/header-cost). Paths are relative to
+# include/nexigen/. One representative public header per module (the module's
+# most-included public header) plus the six recorded heavy headers (ADR 0030).
+# `cmake/measure_header_cost.py` compiles each one standalone with the project
+# flags; `quality/header-cost.tsv` records the timings.
+core/result.hpp	Module representative; most-included header in core (223 files).
+runtime/thread_management.hpp	Module representative; most-included header in runtime (69 files).
+chrono/timestamp.hpp	Module representative; most-included header in chrono (47 files).
+com/pubsub/node.hpp	Module representative; most-included header in com (99 files).
+contracts/app_state.hpp	Module representative; most-included header in contracts (17 files).
+diagnostics/stopwatch_state.hpp	Module representative; most-included header in diagnostics (4 files).
+logging/log_frame.hpp	Module representative; most-included header in logging (23 files).
+metrics/metric_snapshot.hpp	Module representative; most-included header in metrics (23 files).
+tracing/span_record.hpp	Module representative; most-included header in tracing (17 files).
+recorder/wire_types.hpp	Module representative; most-included header in recorder (16 files).
+phm/checkpoint_claim.hpp	Module representative; most-included header in phm (8 files).
+sm/sm_manifest.hpp	Module representative; most-included header in sm (6 files).
+app/application.hpp	Module representative; most-included header in app (20 files).
+synchro/sync_error.hpp	Module representative; most-included header in synchro (8 files).
+exec/suite/suite_manifest.hpp	Module representative; most-included header in exec (33 files).
+hw/can/can_message.hpp	Module representative; most-included header in hw (52 files).
+hub/hub_tree.hpp	Module representative; most-included header in hub (6 files).
+canopen/eds_dictionary.hpp	Module representative; most-included header in canopen (16 files).
+app/detail/application_impl_definitions.hpp	Heaviest closure in the tree (194); detail header sampled because the application body compiles through it.
+app/detail/application_impl.hpp	Second heaviest closure (193); detail header sampled because the application body compiles through it.
+app/policies/iceoryx2_policy.hpp	Widest public policy header (141); the transport policy a consumer pays for.
+app/telemetry_core.hpp	Telemetry core with a wide closure (125); included by most app consumers.
+metrics/meter.hpp	Metrics runtime template; named in the change as one of the six cost samples.
+exec/instance/detail/instance_stop.hpp	Widest exec closure (109); detail header sampled because instance shutdown code compiles through it.

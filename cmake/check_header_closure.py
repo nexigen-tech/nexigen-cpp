@@ -5,7 +5,8 @@
 `include/nexigen/`, and the maximum number of other project headers their
 transitive `#include` closure may reach (the header itself is not counted).
 The gate is deterministic and needs no build tree: the closure count is the
-cause, compile time is the symptom.
+cause, compile time is the symptom. The walk is `cmake/header_graph.py`, shared
+with the JSON-free and build-budget gates.
 
 Usage:
   check_header_closure.py [--root DIR] [--budget PATH] [--report]
@@ -16,46 +17,16 @@ Exit codes: 0 within budget, 1 violation, 2 usage/read error.
 from __future__ import annotations
 
 import argparse
-import re
 import sys
 from pathlib import Path
 
+_HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(_HERE))
+
+import header_graph  # noqa: E402  (shared project-include graph)
+
 DEFAULT_BUDGET = "cmake/header-closure-budget.tsv"
-INCLUDE = re.compile(r'^\s*#\s*include\s*[<"]([^>"]+)[>"]')
 HEADER = ["header", "budget", "note"]
-
-
-def load_graph(base: Path) -> dict[str, list[str]]:
-    """Project header (relative to include/nexigen) -> included project headers."""
-    graph: dict[str, list[str]] = {}
-    for path in sorted(base.rglob("*.hpp")):
-        rel = path.relative_to(base).as_posix()
-        edges: list[str] = []
-        for line in path.read_text(encoding="utf-8", errors="ignore").splitlines():
-            match = INCLUDE.match(line)
-            if not match:
-                continue
-            target = match.group(1)
-            if not target.startswith("nexigen/"):
-                continue
-            dependency = target[len("nexigen/") :]
-            if (base / dependency).is_file():
-                edges.append(dependency)
-        graph[rel] = edges
-    return graph
-
-
-def closure(graph: dict[str, list[str]], start: str) -> set[str]:
-    """Transitive project headers reached from `start`, excluding `start`."""
-    seen: set[str] = set()
-    stack = list(graph.get(start, ()))
-    while stack:
-        current = stack.pop()
-        if current == start or current in seen:
-            continue
-        seen.add(current)
-        stack.extend(graph.get(current, ()))
-    return seen
 
 
 def parse_budget(text: str) -> tuple[list[tuple[str, int, str]], list[str]]:
@@ -92,13 +63,13 @@ def run(root: Path, budget_path: Path, report: bool) -> int:
         print(f"header-closure: budget not found: {budget_path}", file=sys.stderr)
         return 2
     rows, errors = parse_budget(budget_path.read_text(encoding="utf-8"))
-    base = root / "include" / "nexigen"
-    graph = load_graph(base)
+    base = root / "include"
+    graph = header_graph.load_graph(base)
     for header, budget, _note in rows:
-        if not (base / header).is_file():
+        if not (base / "nexigen" / header).is_file():
             errors.append(f"header-closure: stale entry, header not found: {header}")
             continue
-        count = len(closure(graph, header))
+        count = len(header_graph.closure(graph, f"nexigen/{header}"))
         if report:
             print(f"{header}\t{count}\t{budget}")
         if count > budget:

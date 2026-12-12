@@ -122,7 +122,7 @@ in the wrong place.
 |---|---|---|
 | 7.1 | Cyclomatic complexity ≤ 15 per function (target 12). | [now] (`check_complexity.py`) |
 | 7.2 | A header over ~1 000 lines or a module directory over ~60 public headers needs a stated reason in its owning spec or an issue under `.scratch/` to split it. Budgeted public facades (`app/application.hpp`, `hw/can/com/can_client.hpp`) are checked mechanically by `cmake/check_header_closure.py` against `cmake/header-closure-budget.tsv`. | [now] (`check_header_closure.py`) |
-| 7.3 | Build-budget fan-in ≤ 150. A header that many modules include is foundational and listed in `quality/foundational-headers.txt`. | [now] |
+| 7.3 | Build-budget fan-in ≤ 150, with JSON reachability (`json_reach_share`) and closure concentration (`header_closure_over_50`) budgeted as shrink-only shares with dated targets (ADR 0030). A header that many modules include is foundational and listed in `quality/foundational-headers.txt`. | [now] (`check_build_budget.py`) |
 | 7.4 | A change that makes a module's public surface larger is justified in the proposal's Impact section. | [review] |
 | 7.5 | A public facade **declares**, it does not define: the runtime body and state live in `detail/`, compiled units under `src/<module>/` provide the definitions, and the header's include closure is budgeted. | [now] for `app/application.hpp` and `hw/can/com/can_client.hpp` (`check_header_closure.py`); [review] elsewhere |
 | 7.6 | A facade, type or adapter header lives in the file set of the module target that owns it: `*_com` headers belong to the `*_com` target, not to the primary target it adapts. A module's build file is `src/<module>/CMakeLists.txt`; the root file does not define targets. | [now] |

@@ -44,10 +44,11 @@ that actually makes a consumer's build faster.
   gate like the rest of the budget.
 - **A sampled include-cost measurement** (`cmake/measure_header_cost.py`,
   `cmake/header-cost-sample.txt`, `quality/header-cost.tsv`): 24 fixed headers (one per module
-  plus the known heavy ones) compiled standalone with the project flags; median, p95 and max
-  are recorded with compiler, flags and date. A `header-cost` row in the release bar reports
-  it; it is **not** a pre-commit gate (machine variance), but a hard bound (5 s per header)
-  fails the release bar.
+  plus the known heavy ones) compiled standalone with the project's semantic (front-end) flags
+  — optimizer, LTO and codegen flags are dropped because the sample measures parse cost;
+  median, p95 and max are recorded with compiler, flags and date. A `header-cost` row in the
+  release bar reports it; it is **not** a pre-commit gate (machine variance), but a hard bound
+  (5 s per header) fails the release bar.
 - Update the budget parser's docstring and self-test, `docs/agents/quality-gates.md`, the
   architecture rules (7.1/7.3 wording), and record the decision in an ADR.
 

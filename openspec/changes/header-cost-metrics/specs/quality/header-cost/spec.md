@@ -70,10 +70,11 @@ enforce it with the same ceiling, monotonicity and dated-target rules as the JSO
 ### Requirement: Sampled include cost is measured and reported
 
 The repository SHALL measure the standalone include cost of a fixed sample of public headers
-(one per module plus the recorded heavy headers) with the project flags, and SHALL record
-median, p95 and maximum in `quality/header-cost.tsv` together with the compiler, the flags and
-the date. The measurement SHALL run in the release bar and SHALL NOT run in the pre-commit
-gate. A sample header above a hard bound SHALL fail the release bar.
+(one per module plus the recorded heavy headers) with the project's semantic front-end flags
+(no optimizer, LTO or machine-code flags), and SHALL record median, p95 and maximum in
+`quality/header-cost.tsv` with the compiler, the flags and the date. The measurement SHALL run
+in the release bar and SHALL NOT run in the pre-commit gate. A sample header above a hard
+bound SHALL fail the release bar.
 
 #### Scenario: The release bar reports the cost
 
