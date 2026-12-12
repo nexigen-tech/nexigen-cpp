@@ -31,24 +31,28 @@
   (один tagged release), вместе с `tests/contracts/shim_compat_test.cpp`.
   См. [ADR 0015](docs/adr/0015-module-layering.md).
 
-## JSON — module-wide out-of-line program (ADR 0032)
+## JSON — module-wide out-of-line program (ADR 0032, ADR 0033)
 
 `json-out-of-line-core` (ADR 0031) moved the two core vocabulary pairs and
 lowered `json_reach_share` to 67.2 %. `json-out-of-line-modules` (ADR 0032)
 converted **wave 1** (`exec`, `chrono`, `canopen`: 68 direct carriers plus 3
 headers that reached the parser only through a project header) and re-measured: **222 → 155 direct carriers**, share
-**67.2 % → 50.9 %**. Every wave is its own change: declare with
+**67.2 % → 50.9 %**. `json-out-of-line-wave-2` (ADR 0033) converted
+**wave 2** (`tracing`, `metrics`, `synchro`, `app`: 65 direct carriers, plus
+`metrics/null_metric_sink.hpp` transitively) and measured **155 → 90 direct
+carriers**, share **50.9 % → 41.8 %**. Every wave is its own change: declare with
 `<nlohmann/json_fwd.hpp>` (and `core/enum_engine.hpp` for names), compile the
 definition in `src/<module>/**/*_json.cpp`, replace `enum_traits.hpp` in the
 header, add the header to `cmake/json-free-headers.txt` (when its dependency
 closure is parser-free), and lower both ceilings in the same commit. Template
 pairs stay inline.
 
-- [ ] Wave 2 — `tracing`, `metrics`, `synchro`, `app` (65 convertible pairs):
-  measured projection direct carriers 155 → **90**, share **41.8 %**.
-- [ ] Wave 3 — `hw`, `recorder`, `logging`, `hub`, `phm`, `contracts` (59):
-  projected direct **31**, share **22.3 %** (`contracts` becomes compiled, as
-  `core` did). Crosses the 40 % direction.
+- [x] Wave 2 — `tracing`, `metrics`, `synchro`, `app` (65 convertible pairs):
+  measured direct carriers **90**, share **41.8 %** (238 / 570). 22 converted
+  headers still reach a later-wave carrier and are recorded in ADR 0033.
+- [ ] Wave 3 — `hw`, `recorder`, `logging`, `hub`, `phm`, `contracts` (59 of the
+  remaining 72 convertible pairs): projected direct **31**, share **22.3 %**
+  (`contracts` becomes compiled, as `core` did). Crosses the 40 % direction.
 - [ ] Wave 4 — `core`, `sm`, `runtime`, `diagnostics` (13): projected direct
   **18**, share **12.6 %** (the pair program's floor).
 - [ ] Parser program (separate proposal): remove the remaining 18 direct

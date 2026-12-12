@@ -204,12 +204,14 @@ include from `result.hpp` to `error_code.hpp` (and `enum_traits.hpp` to
 it with `json_fwd`, build all trees, then add its line. A converted header joins
 the list only when its *whole* project closure is parser-free; a header that
 still reaches `app/run_identity.hpp`, `contracts/app_state.hpp` or another
-module's carrier joins in the wave that converts that carrier (ADR 0032). The
+module's carrier joins in the wave that converts that carrier (ADR 0032, wave 2
+in ADR 0033). The
 gate runs in `scripts/run-quality-gates.sh`, CI next to the layering step, and
 as the `nexigen_json_free_gate` CTest entry; `nexigen_json_free_gate_selftest`
 covers the failure modes. The decision records are
-`docs/adr/0016-json-free-vocabulary.md`, `docs/adr/0031-json-out-of-line-core.md`
-and `docs/adr/0032-json-out-of-line-modules.md`.
+`docs/adr/0016-json-free-vocabulary.md`, `docs/adr/0031-json-out-of-line-core.md`,
+`docs/adr/0032-json-out-of-line-modules.md` and
+`docs/adr/0033-json-out-of-line-wave-2.md`.
 
 ## com vocabulary/transport split
 
@@ -408,14 +410,16 @@ the ceiling is lowered in the same change.
 - **`json_reach_share`**: the percentage of public non-`detail/`, non-shim
   headers whose transitive project-include closure reaches the full
   `nlohmann/json.hpp` parser. Reaching only `nlohmann/json_fwd.hpp` does not
-  count; the forward declaration is cheap. Today 50.9 % (290 / 570); target
-  12.6 % by 2028-06-30, the post-wave projection of the pair program (ADR 0032).
-  The 60 % milestone is crossed by wave 1 and the 40 % direction by wave 3.
+  count; the forward declaration is cheap. Today 41.8 % (238 / 570); target
+  12.6 % by 2028-06-30, the post-wave projection of the pair program (ADR 0032,
+  re-measured by wave 2 in ADR 0033). The 60 % milestone is crossed by wave 1
+  and the 40 % direction by wave 3.
 - **`json_direct_carriers`**: the count of public non-`detail/`, non-shim
   headers that include `nlohmann/json.hpp` directly. It drops one per converted
-  header, so a conversion wave is visible immediately. Today 155; target 18 —
+  header, so a conversion wave is visible immediately. Today 90; target 18 —
   the non-convertible floor (parser helpers, settings loaders, `Result<json>`
-  and template pairs) — by 2028-06-30 (ADR 0032).
+  and template pairs) — by 2028-06-30 (ADR 0032, wave 2 measured in
+  ADR 0033).
 - **`header_closure_over_50`**: the count of public headers whose project-include
   closure contains more than 50 headers. Today 23; target 12 by 2027-06-30.
 
@@ -424,7 +428,7 @@ dated targets: missing one after its date fails. All of them
 are computed from the include graph without a compiler.
 `cmake/header_graph.py` is the single closure walk, shared with the JSON-free
 and header-closure gates. The out-of-line program's per-module table, keep list
-and wave ladder come from `cmake/audit_json_carriers.py` (ADR 0032). The
+and wave ladder come from `cmake/audit_json_carriers.py` (ADR 0032, ADR 0033). The
 incremental compile p95 is measured with Clang
 `-ftime-trace` over a fixed translation-unit sample and written to the same
 file; it is report-only. The decision record is ADR 0030.
@@ -652,6 +656,25 @@ gcov shows between identical runs. Branch counters move by a whole branch
 (0.09–0.5 points), so branch floors keep 0.5–0.7 points of headroom instead.
 The COM build scores a different source set, so it reads `coverage.module.com`
 rows where they exist: those are set the same way from the COM measurement.
+Modules that are compiled only in the COM build (`synchro`) keep their plain
+`coverage.module` row; the COM tree is where it is scored, so that run is the
+only one that enforces it.
+
+The same gate in the COM tree (the CI `coverage-com` job) is:
+
+```sh
+scripts/validate.sh --tier coverage-com --j 64
+```
+
+It configures a fresh `build-coverage-com` with `-DNEXIGEN_ENABLE_COM=ON`,
+`-DNEXIGEN_ENABLE_COVERAGE=ON`, fault injection and MCAP, shares the ratchet
+through `-DNEXIGEN_COVERAGE_RATCHET`, and runs the `coverage` target. The tree
+is removed first because the report globs every `.gcno` under the build dir: a
+tree left by an older generator would leak stale notes into the denominator.
+This is the lane that scores `synchro` and the `.com` module overrides.
+For an offline run, point `NEXIGEN_ICEORYX2_SOURCE_DIR` at an existing clone;
+the tier passes it as `-DFETCHCONTENT_SOURCE_DIR_ICEORYX2` so CMake does not
+clone `iceoryx2` again.
 
 ## Viewers tier
 

@@ -1,5 +1,48 @@
 # Changelog
 
+## Unreleased — json-out-of-line-wave-2
+
+### Wave 2 converts the `tracing`, `metrics`, `synchro` and `app` JSON
+
+65 public headers in `tracing`, `metrics`, `synchro` and `app` stop including
+`nlohmann/json.hpp`. They declare their `to_json`/`from_json` pair with
+`<nlohmann/json_fwd.hpp>`, use the JSON-free `core/enum_engine.hpp` for their
+names, and the definitions compile in `src/tracing/vocabulary_json.cpp`,
+`src/metrics/vocabulary_json.cpp`, `src/synchro/vocabulary_json.cpp`,
+`src/app/vocabulary_json.cpp` and the modules' existing `*_format` units.
+`metrics/null_metric_sink.hpp` joins them because its inline pair reached the
+parser through the converted `metric_snapshot.hpp` umbrella.
+
+- `json_direct_carriers` drops **155 → 90**; `json_reach_share`
+  **50.9 % (290 / 570) → 41.8 % (238 / 570)**. The 40 % milestone therefore
+  stays in wave 3, where ADR 0032 placed it (the proposal's 40.5 % projection
+  was optimistic; ADR 0033 records the correction).
+- The eight keepers stay: `tracing/composite_trace_sink.hpp`,
+  `tracing/scoped_span.hpp`, `tracing/span_record.hpp`, `tracing/tracer.hpp`
+  (template pairs and a document reader), `metrics/instrument_helpers.hpp`,
+  `metrics/metric_record.hpp`, `app/policies/iceoryx2_policy.hpp` and
+  `app/supervision_settings.hpp`.
+- 22 converted headers still reach a later-wave carrier (`tracing/span_record`,
+  `core/app_id`, `core/settings_diagnostic`, `logging/settings`,
+  `app/supervision_settings`, `metrics/metric_record`,
+  `metrics/instrument_helpers`) and are recorded in ADR 0033; they join
+  `cmake/json-free-headers.txt` in the wave that converts the carrier.
+- `nexigen_tracing_com` becomes a compiled archive: the COM-facing
+  `iceoryx2_trace_sink.hpp` pair is defined in
+  `src/tracing/com/iceoryx2_trace_sink_json.cpp`.
+- Header-cost samples: `metrics/metric_provider_config.hpp` **509.6 ms** and
+  `tracing/trace_daemon_config.hpp` **473.8 ms** (0.1–0.6 s band). The packaging
+  smoke test compiles and runs one installed consumer per converted module.
+- COM coverage lane repaired: `scripts/validate.sh --tier coverage-com` now
+  runs the CI `coverage-com` gate from a fresh tree, and the two include-only
+  app units are declared in `cmake/coverage-exclusions.tsv`. On the fresh run
+  `synchro` is **95.0 %** (1112/1171, floor met), `metrics` 96.1, `tracing`
+  96.9, `app` 94.7 and aggregate 94.8. A deterministic `publish() == nullptr`
+  case in `tests/tools/can_tool_common_test.cpp` keeps the hardware-deferred
+  `tools-hw` bucket at 38.6 % without depending on a live service.
+
+Decision, baseline and measurements: `docs/adr/0033-json-out-of-line-wave-2.md`.
+
 ## Unreleased — json-out-of-line-modules
 
 ### Wave 1 converts the `exec`, `chrono` and `canopen` vocabulary JSON

@@ -37,6 +37,17 @@ int g_failures = 0;
 
 using Runtime = app::Application<app::policies::ConsolePolicy>;
 
+// Deterministic error path: a runtime whose publish() fails exercises the
+// `producer == nullptr` returns in the shared CAN helpers. CI reaches one of
+// them only when the live service happens to fail; the stub makes the
+// hardware-deferred `tools-hw` floor independent of the host.
+struct FailingPublishRuntime {
+    template <class Message, class Service, class Config>
+    com::EventProducer<Message>* publish(Service&, const Config&) noexcept {
+        return nullptr;
+    }
+};
+
 } // namespace
 
 int main() {
@@ -81,6 +92,12 @@ int main() {
     NX_CHECK(!tools_can::make_rx_producers(*runtime, invalid).has_value());
     NX_CHECK(!tools_can::make_status_producers(*runtime, invalid).has_value());
     NX_CHECK(!tools_can::subscribe_tx(*runtime, invalid, transmitter));
+
+    // A runtime whose publish() returns nullptr exercises the shared helpers'
+    // SystemError returns without depending on a live service.
+    FailingPublishRuntime failing;
+    NX_CHECK(!tools_can::make_rx_producers(failing, channels).has_value());
+    NX_CHECK(!tools_can::make_status_producers(failing, channels).has_value());
 
     NX_CHECK(runtime->shutdown().has_value());
     std::printf("can_tool_common: %d checks, %d failures\n", g_checks, g_failures);

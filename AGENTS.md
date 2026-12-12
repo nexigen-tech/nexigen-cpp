@@ -27,7 +27,9 @@ Rules:
 - The shared runner is `scripts/run-quality-gates.sh`; `SKIP_QUALITY_GATES=1`
   bypasses it. Details and the coverage ladder are in
   `docs/agents/quality-gates.md`.
-- `scripts/validate.sh --tier coverage` enforces the per-module coverage floors.
+- `scripts/validate.sh --tier coverage` enforces the per-module coverage floors;
+  `--tier coverage-com` runs the same gate in the COM tree, where the
+  COM-only modules (for example `synchro`) are scored.
 
 ## Observability
 

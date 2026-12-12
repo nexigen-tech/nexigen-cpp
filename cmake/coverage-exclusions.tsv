@@ -8,3 +8,5 @@ tools/nexigen-*/assets/**	data, not code
 tools/nexigen-export/mcap_impl.cpp	header-only MCAP implementation TU (`MCAP_IMPLEMENTATION`); no executable lines to score
 src/recorder/video_drain_warning.cpp	daemon stderr sink exercised only by the COM video-drain path (change split-application); the coverage tree builds NEXIGEN_ENABLE_COM=OFF
 src/metrics/instrument_assertions.cpp	compile-time static_asserts only (instrument size and access gates); no executable lines to score
+src/app/application.cpp	include-only definitions unit: it only includes detail/application_impl_definitions.hpp, so gcov attributes no line of its own to score (the definitions are scored in the policy TUs)
+src/app/application_null.cpp	include-only instantiation unit: it includes application.cpp and instantiates Application<NullPolicy>; gcov attributes no line of its own to score

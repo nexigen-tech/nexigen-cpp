@@ -12,6 +12,9 @@
 #   scripts/validate.sh --tier coverage
 #       configure a coverage tree, build it and run the `coverage` target, which
 #       enforces the per-module line-coverage floors from the ratchet file
+#   scripts/validate.sh --tier coverage-com
+#       same coverage gate in the COM tree (the CI `coverage-com` job): scores
+#       the COM-only modules (for example `synchro`) and their `.com` floors
 #   scripts/validate.sh --tier viewers
 #       configure a COM tree with the three realtime viewers GUI-disabled and run
 #       their headless, transport and CLI-contract tests (requires the Rust
@@ -22,6 +25,8 @@
 #       configure a Clang tree with the COM module, then run clang-tidy over
 #       include/ and src/ against the expiring baseline (needs clang-tidy)
 #   --ccn-threshold 15   the CCN allowance (default 15, same as the gate)
+#   NEXIGEN_ICEORYX2_SOURCE_DIR  reuse a local iceoryx2 clone for COM tiers
+#       (offline runs: passes -DFETCHCONTENT_SOURCE_DIR_ICEORYX2)
 #   --j 16               ctest parallelism inside configs (default 16)
 #
 # Every step logs into its own file and prints wall seconds, so loops compare
@@ -43,6 +48,7 @@ JOBS=16
 CCN_THRESHOLD=15
 TESTS_BUILD_DIR="build-verify"
 COVERAGE_BUILD_DIR="build-coverage"
+COVERAGE_COM_BUILD_DIR="build-coverage-com"
 VIEWERS_BUILD_DIR="build-viewers"
 SANITIZE_BUILD_DIR="build-sanitize"
 TIDY_BUILD_DIR="build-tidy"
@@ -65,8 +71,8 @@ while [ $# -gt 0 ]; do
     esac
 done
 case "$TIER" in
-    module|ci|coverage|viewers|sanitize|tidy) ;;
-    *) echo "--tier must be module|ci|coverage|viewers|sanitize|tidy, got: $TIER" >&2; exit 2 ;;
+    module|ci|coverage|coverage-com|viewers|sanitize|tidy) ;;
+    *) echo "--tier must be module|ci|coverage|coverage-com|viewers|sanitize|tidy, got: $TIER" >&2; exit 2 ;;
 esac
 
 # --- helpers ----------------------------------------------------------------
@@ -180,6 +186,29 @@ if [ "$TIER" = "coverage" ]; then
             -DNEXIGEN_ENABLE_COM=OFF
     timed coverage "${COVERAGE_BUILD_DIR}/validate-coverage.log" \
         cmake --build "$COVERAGE_BUILD_DIR" --target coverage -j "${JOBS}"
+elif [ "$TIER" = "coverage-com" ]; then
+    # COM coverage tier: parity with the CI `coverage-com` job. The COM build
+    # scores the COM-only modules (for example `synchro`) and reads the
+    # `coverage.module.com` overrides. Configure into a fresh tree: the report
+    # globs every `.gcno` under the build dir, so a tree left by an older
+    # generator would leak stale notes into the denominator.
+    rm -rf "$COVERAGE_COM_BUILD_DIR"
+    mkdir -p "$COVERAGE_COM_BUILD_DIR"
+    _nexigen_com_cache=()
+    if [ -n "${NEXIGEN_ICEORYX2_SOURCE_DIR:-}" ]; then
+        _nexigen_com_cache+=("-DFETCHCONTENT_SOURCE_DIR_ICEORYX2=${NEXIGEN_ICEORYX2_SOURCE_DIR}")
+    fi
+    timed coverage-com-configure "${COVERAGE_COM_BUILD_DIR}/validate-coverage-com-configure.log" \
+        cmake -S "$ROOT" -B "$COVERAGE_COM_BUILD_DIR" -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DNEXIGEN_ENABLE_COVERAGE=ON \
+            -DNEXIGEN_ENABLE_FAULT_INJECTION=ON \
+            -DNEXIGEN_ENABLE_COM=ON \
+            -DNEXIGEN_ENABLE_MCAP=ON \
+            -DNEXIGEN_COVERAGE_RATCHET="$ROOT/quality/ratchet.tsv" \
+            "${_nexigen_com_cache[@]}"
+    timed coverage-com "${COVERAGE_COM_BUILD_DIR}/validate-coverage-com.log" \
+        cmake --build "$COVERAGE_COM_BUILD_DIR" --target coverage -j "${JOBS}"
 elif [ "$TIER" = "viewers" ]; then
     # Viewers tier: the same configuration as the CI `viewers` job - COM plus
     # all three headless builds, no OpenGL window. Mirrors the coverage job's

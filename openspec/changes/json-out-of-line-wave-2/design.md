@@ -20,7 +20,7 @@ See `proposal.md` for the baseline. Facts that shape this wave:
 
 **Goals:**
 
-- Convert 65 headers; measured share ≈40.5 %, direct carriers 90.
+- Convert 65 headers; measured share **41.8 %** (238 / 570), direct carriers 90.
 - A repeatable per-module commit: convert, list, lower ceilings, tests.
 - Honest record of the headers that cannot be listed yet.
 
@@ -37,7 +37,7 @@ See `proposal.md` for the baseline. Facts that shape this wave:
 
 A converted header that needs `to_string`/`from_string` for its enum includes
 `core/enum_engine.hpp`; only the unit that defines the pair includes `enum_traits`. The measured
-difference between 46.7 % and 40.5 % is exactly this step, so the task list makes it explicit
+difference between 46.7 % and 41.8 % is exactly this step, so the task list makes it explicit
 per module rather than a general note.
 
 ### D2. Per-module commits with their own ceilings
@@ -46,18 +46,21 @@ Order: `tracing` (20), `metrics` (16), `synchro` (15), `app` (14). Each commit c
 module, adds its unit(s), runs its suite, lowers both ceilings and records the value. A
 module-sized commit keeps the failure surface small and the review mechanical.
 
-### D3. The 15 expected non-listable headers are recorded, not hidden
+### D3. The 22 measured non-listable headers are recorded, not hidden
 
-They reach a keeper owned by a later wave (`contracts/app_state.hpp`, `hw/can/can_message.hpp`
-or an `app` policy). The change adds them to the ADR's "converted but not yet listable" table
-with the carrier, exactly as wave 1 did for ten. `json_direct_carriers` counts them as converted;
-`json_reach_share` does not drop for them until their carrier moves.
+They reach a keeper or a later-wave carrier: `tracing/span_record.hpp`, `core/app_id.hpp`,
+`core/settings_diagnostic.hpp`, `logging/settings.hpp`, `app/supervision_settings.hpp`,
+`metrics/metric_record.hpp`, `metrics/instrument_helpers.hpp`. The change adds them to the ADR's
+"converted but not yet listable" table with the carrier, exactly as wave 1 did for ten.
+`json_direct_carriers` counts them as converted; `json_reach_share` does not drop for them until
+their carrier moves. The executed audit found 22, not the 15 projected here; the final list is
+in ADR 0033.
 
 ### D4. Ceilings follow measurement, not the projection
 
 After the four commits, the change measures both metrics and sets the ceilings to the measured
-values. The projection (40.5 %, 231 carriers) is recorded in the proposal and the ADR as the
-expectation; a deviation is explained in the ADR rather than absorbed silently.
+values. The 40.5 % projection and the measured 41.8 % (238 carriers) are both recorded in the
+proposal and ADR 0033; the deviation is explained in the ADR rather than absorbed silently.
 
 ### D5. Sample and tests
 
