@@ -6,6 +6,7 @@
 
 #include <nexigen/core/result.hpp>
 #include <nexigen/hw/can/can_channel_config.hpp>
+#include <nexigen/hw/can/eds_binding.hpp>
 
 namespace nexigen::hw::can {
 
@@ -18,6 +19,8 @@ struct CanToolOptions {
     bool embedded{false};                     ///< Use an embedded time base.
     bool help{false};                         ///< `--help` was requested.
     bool json{false};                         ///< Emit JSONL from the monitor.
+    bool decode{false};                       ///< `--decode` was requested.
+    std::vector<EdsBinding> eds{};            ///< `--eds channel:node:path` bindings.
     bool errors_only{false};                  ///< Monitor only error messages.
     std::string filter_channel{};             ///< Monitor channel filter ("" = all).
     std::uint32_t filter_id{0};               ///< Monitor identifier filter.
@@ -44,9 +47,11 @@ struct CanToolOptions {
 /// @brief Parse CAN tool options without consuming Application identity options.
 /// @param argc Argument count from `main`.
 /// @param argv Argument vector from `main`.
+/// @param allow_decode Whether the caller accepts `--decode` and `--eds`; the
+///        monitor enables them, the other CAN tools reject them as unknown.
 /// @return Parsed options, or `InvalidArgument` with a diagnostic.
-[[nodiscard]] core::Result<CanToolOptions> parse_tool_options(int argc,
-                                                              const char* const argv[]) noexcept;
+[[nodiscard]] core::Result<CanToolOptions> parse_tool_options(int argc, const char* const argv[],
+                                                              bool allow_decode = false) noexcept;
 
 /// @brief Usage text for the CAN tools.
 /// @return Static usage string.

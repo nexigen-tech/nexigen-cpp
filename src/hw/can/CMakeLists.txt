@@ -35,6 +35,7 @@ target_sources(nexigen_hw_can
         "../../../include/nexigen/hw/can/can_service_names.hpp"
         "../../../include/nexigen/hw/can/can_timestamp_source.hpp"
         "../../../include/nexigen/hw/can/can_tool_options.hpp"
+        "../../../include/nexigen/hw/can/eds_binding.hpp"
         "../../../include/nexigen/hw/can/i_can_message_sink.hpp"
 )
 

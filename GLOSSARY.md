@@ -378,6 +378,10 @@ _Avoid_: decoder, parser, runtime
 The canopen module's reusable composition layer (`nexigen::canopen::decode`, target `nexigen_canopen_decode`): the decoded-frame model (`CoDecoded`), the SDO/PDO/NMT/EMCY decoders, the node registry, the COB-ID router rebuild and the EDS cache. It depends only on `canopen`, `hw::can` and `core`, so a CLI or daemon decodes frames without a viewer.
 _Avoid_: viewer decoder, canview canopen
 
+**Decode binding**:
+One `--eds <channel>:<node>:<path>` pair that binds a monitor channel and CANopen node to one EDS dictionary; the monitor resolves and validates it before the bus opens.
+_Avoid_: EDS config, node config
+
 ### Telemetry delivery
 
 **Telemetry**:

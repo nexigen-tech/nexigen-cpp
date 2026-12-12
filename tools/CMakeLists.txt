@@ -259,8 +259,9 @@ if(NEXIGEN_ENABLE_COM)
     add_test(NAME nexigen_cantx_help COMMAND nexigen-cantx --help)
     set_tests_properties(nexigen_cantx_help PROPERTIES TIMEOUT 60 LABELS "tools;can")
 
-    add_executable(nexigen-canmon nexigen-canmon/main.cpp)
-    target_link_libraries(nexigen-canmon PRIVATE nexigen_hw_can_com nexigen_app Threads::Threads)
+    add_executable(nexigen-canmon nexigen-canmon/main.cpp nexigen-canmon/decode_output.cpp)
+    target_link_libraries(nexigen-canmon PRIVATE nexigen_hw_can_com nexigen_app
+        nexigen_canopen_decode Threads::Threads)
     add_test(NAME nexigen_canmon_help COMMAND nexigen-canmon --help)
     set_tests_properties(nexigen_canmon_help PROPERTIES TIMEOUT 60 LABELS "tools;can")
 

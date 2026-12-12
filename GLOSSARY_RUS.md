@@ -378,6 +378,10 @@ _Избегать_: decoder, parser, runtime
 Переиспользуемый слой композиции модуля canopen (`nexigen::canopen::decode`, цель `nexigen_canopen_decode`): модель декодированного кадра (`CoDecoded`), декодеры SDO/PDO/NMT/EMCY, реестр узлов, перестройка COB-ID router'а и EDS-кэш. Зависит только от `canopen`, `hw::can` и `core`, поэтому CLI или демон декодирует кадры без viewer'а.
 _Избегать_: viewer decoder, canview canopen
 
+**Decode binding** (привязка декодирования):
+Одна пара `--eds <channel>:<node>:<path>`, связывающая канал монитора и узел CANopen с одним EDS-словарём; монитор разрешает и валидирует её до открытия шины.
+_Избегать_: EDS config, node config
+
 ### Доставка телеметрии
 
 **Telemetry** (телеметрия):

@@ -1,7 +1,9 @@
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <memory>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -11,6 +13,10 @@
 #include <nexigen/app/application.hpp>
 #include <nexigen/app/application_events.hpp>
 #include <nexigen/app/policies/console_policy.hpp>
+#include <nexigen/canopen/decode/canopen_decoder.hpp>
+#include <nexigen/canopen/decode/canopen_registry.hpp>
+#include <nexigen/canopen/decode/eds_library.hpp>
+#include <nexigen/core/result.hpp>
 #include <nexigen/hw/can/can_channel_status.hpp>
 #include <nexigen/hw/can/can_message.hpp>
 #include <nexigen/hw/can/can_monitor_filter.hpp>
@@ -19,8 +25,12 @@
 #include <nexigen/hw/can/can_tool_options.hpp>
 #include <nexigen/hw/can/can_message_ring.hpp>
 
+#include "decode_output.hpp"
+
 namespace app = nexigen::app;
 namespace can = nexigen::hw::can;
+namespace decode = nexigen::canopen::decode;
+namespace canmon = nexigen::tools::canmon;
 
 namespace {
 
@@ -61,6 +71,94 @@ void print_status(const MonitorFilter& filter, const can::CanChannelStatus& stat
     }
     std::printf("[%s] %s\n", channel.c_str(), status.to_string().c_str());
 }
+
+void print_decoded(const MonitorFilter& filter, const decode::CoDecoded& decoded,
+                   const std::string& channel) {
+    std::printf("%s\n", canmon::render(decoded, channel, filter.json).c_str());
+}
+
+const can::CanChannelConfig* find_channel(std::span<const can::CanChannelConfig> channels,
+                                          std::string_view name) {
+    const auto it =
+        std::find_if(channels.begin(), channels.end(),
+                     [name](const can::CanChannelConfig& channel) { return channel.name == name; });
+    return it != channels.end() ? &*it : nullptr;
+}
+
+bool prepare_decode(const can::CanToolOptions& options, decode::EdsLibrary& library,
+                    decode::CanOpenRegistry& registry) {
+    if (!options.decode && options.eds.empty()) {
+        return true;
+    }
+    if (!options.decode) {
+        std::fprintf(stderr, "canmon: --eds requires --decode\n%s",
+                     std::string(can::can_tool_usage()).c_str());
+        return false;
+    }
+    if (options.eds.empty()) {
+        std::fprintf(stderr, "canmon: --decode requires at least one --eds\n%s",
+                     std::string(can::can_tool_usage()).c_str());
+        return false;
+    }
+    for (const can::EdsBinding& binding : options.eds) {
+        const std::string label = binding.to_string();
+        if (binding.node < 1U || binding.node > 127U) {
+            std::fprintf(stderr, "canmon: --eds %s: node %u outside 1..127\n", label.c_str(),
+                         static_cast<unsigned>(binding.node));
+            return false;
+        }
+        const can::CanChannelConfig* channel = find_channel(options.channels, binding.channel);
+        if (channel == nullptr) {
+            std::fprintf(stderr, "canmon: --eds %s: unknown channel '%s'\n", label.c_str(),
+                         binding.channel.c_str());
+            return false;
+        }
+        const decode::EdsLoadResult loaded = library.load(binding.path);
+        if (loaded.failed || loaded.dictionary == nullptr) {
+            const std::string reason = loaded.diagnostics.empty()
+                                           ? "EDS load failed"
+                                           : loaded.diagnostics.front().to_string();
+            std::fprintf(stderr, "canmon: --eds %s: %s\n", label.c_str(), reason.c_str());
+            return false;
+        }
+        const std::string alias = binding.channel + ":" + std::to_string(binding.node);
+        const auto slot =
+            registry.bind(channel->channel_id, static_cast<std::uint8_t>(binding.node), alias,
+                          0xFF4FC3F7U, loaded.dictionary, binding.path);
+        if (!slot) {
+            const char* reason = "invalid binding";
+            if (slot.error() == nexigen::core::ErrorCode::Conflict) {
+                reason = "duplicate binding";
+            } else if (slot.error() == nexigen::core::ErrorCode::ResourceExhausted) {
+                reason = "registry capacity (128) reached";
+            }
+            std::fprintf(stderr, "canmon: --eds %s: %s\n", label.c_str(), reason);
+            return false;
+        }
+    }
+    return true;
+}
+
+struct DecodePipeline {
+    decode::EdsLibrary library{};
+    decode::CanOpenRegistry registry{};
+    std::optional<decode::CanOpenDecoder> decoder{};
+
+    bool prepare(const can::CanToolOptions& options) {
+        if (!prepare_decode(options, library, registry)) {
+            return false;
+        }
+        if (options.decode) {
+            decoder.emplace(registry);
+            decoder->rebuild();
+        }
+        return true;
+    }
+
+    [[nodiscard]] decode::CanOpenDecoder* active() noexcept {
+        return decoder.has_value() ? &*decoder : nullptr;
+    }
+};
 
 bool setup_filter(const can::CanToolOptions& options, MonitorFilter& filter) {
     filter.channel = options.filter_channel;
@@ -112,13 +210,25 @@ bool subscribe_channels(Runtime& runtime, std::span<const can::CanChannelConfig>
 
 void render_loop(MessageRing& messages, StatusRing& statuses, const MonitorFilter& filter,
                  std::span<const can::CanChannelConfig> channels,
-                 std::atomic<std::uint64_t>& dropped, std::stop_token token) {
+                 std::atomic<std::uint64_t>& dropped, decode::CanOpenDecoder* decoder,
+                 std::stop_token token) {
     can::CanMessage message{};
     can::CanChannelStatus status{};
     while (!token.stop_requested() || messages.size() > 0U || statuses.size() > 0U) {
         while (messages.try_pop(message)) {
             const std::string name = channel_name(channels, message.channel_id);
             if (matches(filter, message, name)) {
+                if (decoder != nullptr && message.kind == can::CanMessageKind::ClassicData) {
+                    const std::uint64_t now_ns = static_cast<std::uint64_t>(
+                        std::chrono::duration_cast<std::chrono::nanoseconds>(
+                            std::chrono::steady_clock::now().time_since_epoch())
+                            .count());
+                    const decode::CoDecoded decoded = decoder->decode(message, 0U, now_ns);
+                    if (decoded.status != decode::CoDecodeStatus::Unavailable) {
+                        print_decoded(filter, decoded, name);
+                        continue;
+                    }
+                }
                 print_message(filter, message, name);
             }
         }
@@ -135,28 +245,16 @@ void render_loop(MessageRing& messages, StatusRing& statuses, const MonitorFilte
 
 } // namespace
 
-int main(int argc, char** argv) {
-    auto parsed = can::parse_tool_options(argc, argv);
-    if (!parsed) {
-        std::fprintf(stderr, "%s", std::string(can::can_tool_usage()).c_str());
-        return 1;
-    }
-    if (parsed->help) {
-        std::fputs(std::string(can::can_tool_usage()).c_str(), stdout);
-        return 0;
-    }
-    MonitorFilter filter{};
-    if (!setup_filter(*parsed, filter)) {
-        return 1;
-    }
-    std::vector<const char*> app_argv{"nexigen-canmon", "--app-id", parsed->app_id.c_str()};
-    if (!parsed->app_name.empty()) {
+int run_monitor(const can::CanToolOptions& options, const MonitorFilter& filter,
+                decode::CanOpenDecoder* decoder) {
+    std::vector<const char*> app_argv{"nexigen-canmon", "--app-id", options.app_id.c_str()};
+    if (!options.app_name.empty()) {
         app_argv.push_back("--app-name");
-        app_argv.push_back(parsed->app_name.c_str());
+        app_argv.push_back(options.app_name.c_str());
     }
     auto created = Runtime::create(
-        static_cast<int>(app_argv.size()), app_argv.data(), "nexigen-canmon", parsed->channels,
-        parsed->embedded ? app::TimeBaseMode::Embedded : app::TimeBaseMode::External);
+        static_cast<int>(app_argv.size()), app_argv.data(), "nexigen-canmon", options.channels,
+        options.embedded ? app::TimeBaseMode::Embedded : app::TimeBaseMode::External);
     if (!created) {
         std::fprintf(stderr, "%s\n", created.error().user_message().c_str());
         return 1;
@@ -168,17 +266,17 @@ int main(int argc, char** argv) {
     MessageRing messages{};
     StatusRing statuses{};
     std::atomic<std::uint64_t> dropped{0};
-    if (!subscribe_channels(*runtime, parsed->channels, messages, statuses, dropped)) {
+    if (!subscribe_channels(*runtime, options.channels, messages, statuses, dropped)) {
         return 1;
     }
     std::jthread renderer{[&](std::stop_token token) {
-        render_loop(messages, statuses, filter, parsed->channels, dropped, token);
+        render_loop(messages, statuses, filter, options.channels, dropped, decoder, token);
     }};
     const auto reason = runtime->run();
     renderer.request_stop();
     renderer.join();
     std::uint64_t transport_losses = 0;
-    for (const auto& channel : parsed->channels) {
+    for (const auto& channel : options.channels) {
         if (const auto stats = runtime->stats(channel.name); stats.has_value()) {
             transport_losses += stats->losses;
         }
@@ -189,4 +287,25 @@ int main(int argc, char** argv) {
     }
     const auto status = runtime->shutdown();
     return reason && status ? app::exit_code(*reason) : 1;
+}
+
+int main(int argc, char** argv) {
+    auto parsed = can::parse_tool_options(argc, argv, true);
+    if (!parsed) {
+        std::fprintf(stderr, "%s", std::string(can::can_tool_usage()).c_str());
+        return 1;
+    }
+    if (parsed->help) {
+        std::fputs(std::string(can::can_tool_usage()).c_str(), stdout);
+        return 0;
+    }
+    DecodePipeline pipeline{};
+    if (!pipeline.prepare(*parsed)) {
+        return 1;
+    }
+    MonitorFilter filter{};
+    if (!setup_filter(*parsed, filter)) {
+        return 1;
+    }
+    return run_monitor(*parsed, filter, pipeline.active());
 }

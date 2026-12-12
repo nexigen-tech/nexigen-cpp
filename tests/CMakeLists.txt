@@ -321,6 +321,13 @@ endif()
 add_test(NAME nexigen_hw_can_tests COMMAND nexigen_hw_can_tests)
 set_tests_properties(nexigen_hw_can_tests PROPERTIES TIMEOUT 120 LABELS "hw;can")
 
+# The shared CAN option parser: decode capability gating and `--eds` syntax
+# (change canmon-decode, task 2.1).
+add_executable(nexigen_can_tool_options_tests hw/can/can_tool_options_test.cpp)
+target_link_libraries(nexigen_can_tool_options_tests PRIVATE nexigen_hw_can)
+add_test(NAME nexigen_can_tool_options_tests COMMAND nexigen_can_tool_options_tests)
+set_tests_properties(nexigen_can_tool_options_tests PROPERTIES TIMEOUT 60 LABELS "hw;can")
+
 # Transport-independent CANopen core: EDS, PDO, SDO, routing and vocabulary.
 add_executable(nexigen_canopen_tests canopen/canopen_core_test.cpp)
 target_link_libraries(nexigen_canopen_tests PRIVATE nexigen_canopen)
@@ -343,6 +350,26 @@ target_compile_definitions(nexigen_canopen_decode_tests PRIVATE
 
 add_test(NAME nexigen_canopen_decode_tests COMMAND nexigen_canopen_decode_tests)
 set_tests_properties(nexigen_canopen_decode_tests PROPERTIES TIMEOUT 120 LABELS "canopen")
+
+# Fixture check for the canmon decode mode (change canmon-decode, task 1.2):
+# the smoke EDS parses through EdsLibrary and carries the expected objects.
+add_executable(nexigen_can_decode_fixture_tests hw/can/can_decode_fixture_test.cpp)
+target_link_libraries(nexigen_can_decode_fixture_tests PRIVATE nexigen_canopen_decode)
+target_compile_definitions(nexigen_can_decode_fixture_tests PRIVATE
+    NEXIGEN_CAN_DECODE_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/hw/can/fixtures")
+add_test(NAME nexigen_can_decode_fixture_tests COMMAND nexigen_can_decode_fixture_tests)
+set_tests_properties(nexigen_can_decode_fixture_tests PROPERTIES
+    TIMEOUT 60 LABELS "hw;can;canopen")
+
+# The canmon decode renderer: text and JSON shapes without a bus
+# (change canmon-decode, task 3.3).
+add_executable(nexigen_canmon_decode_output_tests
+    tools/canmon_decode_output_test.cpp
+    ${CMAKE_SOURCE_DIR}/tools/nexigen-canmon/decode_output.cpp)
+target_link_libraries(nexigen_canmon_decode_output_tests PRIVATE nexigen_canopen_decode)
+add_test(NAME nexigen_canmon_decode_output_tests COMMAND nexigen_canmon_decode_output_tests)
+set_tests_properties(nexigen_canmon_decode_output_tests PROPERTIES
+    TIMEOUT 60 LABELS "tools;can")
 
 # Runtime-owned CANopen observability (change add-canopen-observability):
 # vocabulary, Tier 1 registration, error gate, cold-path helpers, and the
@@ -440,6 +467,8 @@ if(NEXIGEN_ENABLE_COM)
     if(NEXIGEN_BUILD_TOOLS)
         add_executable(nexigen_can_test_sender hw/can/can_test_sender.cpp)
         target_link_libraries(nexigen_can_test_sender PRIVATE nexigen_hw_can_com)
+        add_executable(nexigen_can_decode_sender hw/can/can_decode_sender.cpp)
+        target_link_libraries(nexigen_can_decode_sender PRIVATE nexigen_hw_can_com)
         add_test(NAME can_virtual_e2e
             COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/hw/can/can_virtual_e2e.sh
                 $<TARGET_FILE:nexigen-canvbus>
@@ -467,6 +496,20 @@ if(NEXIGEN_ENABLE_COM)
                 $<TARGET_FILE:nexigen-canmon>)
         set_tests_properties(can_heartbeat_smoke PROPERTIES LABELS "hw;can;e2e" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
         nexigen_set_script_test_timeout(can_heartbeat_smoke 30)
+
+        # Decode mode against the virtual bus (change canmon-decode, task 4.2).
+        add_test(NAME can_decode_smoke
+            COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/hw/can/can_decode_smoke.sh
+                $<TARGET_FILE:nexigen-canvbus>
+                $<TARGET_FILE:nexigen-canrx>
+                $<TARGET_FILE:nexigen-cantx>
+                $<TARGET_FILE:nexigen-canmon>
+                $<TARGET_FILE:nexigen_can_decode_sender>
+                ${CMAKE_CURRENT_SOURCE_DIR}/hw/can/fixtures/node5.eds)
+        set_tests_properties(can_decode_smoke PROPERTIES
+            LABELS "hw;can;e2e" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE
+            SKIP_RETURN_CODE 77)
+        nexigen_set_script_test_timeout(can_decode_smoke 60)
     endif()
 
     if(NEXIGEN_BUILD_TOOLS)
@@ -477,7 +520,8 @@ if(NEXIGEN_ENABLE_COM)
                 $<TARGET_FILE:nexigen-canrx>
                 $<TARGET_FILE:nexigen-cantx>
                 $<TARGET_FILE:nexigen-canmon>
-                $<TARGET_FILE:nexigen-canvbus>)
+                $<TARGET_FILE:nexigen-canvbus>
+                ${CMAKE_CURRENT_SOURCE_DIR}/hw/can/fixtures/node5.eds)
         set_tests_properties(nexigen_can_tool_cli PROPERTIES
             TIMEOUT 120 LABELS "tools;can" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
     endif()

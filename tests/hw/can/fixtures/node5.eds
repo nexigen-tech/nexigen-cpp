@@ -1,0 +1,113 @@
+; Fixture EDS for node 5 — canmon decode smoke and fixture test
+; (change canmon-decode). It covers one TPDO mapping, one RPDO mapping,
+; an SDO object, an EMCY code and the NMT/heartbeat identity objects.
+[FileInfo]
+FileName=node5.eds
+[DeviceInfo]
+VendorName=Nexigen
+ProductName=Fixture Node 5
+[1000]
+ParameterName=DeviceType
+DataType=0x0007
+DefaultValue=0x00000000
+[1001]
+ParameterName=ErrorRegister
+DataType=0x0005
+DefaultValue=0
+[1003]
+ParameterName=Pre-definedErrorField
+ObjectType=0x8
+SubNumber=1
+[1003sub1]
+ParameterName=GenericError
+DataType=0x0007
+DefaultValue=0x1000
+[1005]
+ParameterName=SYNC COB-ID
+DataType=0x0007
+DefaultValue=0x80
+[1014]
+ParameterName=EMCY COB-ID
+DataType=0x0007
+DefaultValue=$NODEID+0x80
+[1017]
+ParameterName=ProducerHeartbeatTime
+DataType=0x0006
+DefaultValue=1000
+[1018]
+ParameterName=Identity
+ObjectType=0x9
+SubNumber=4
+[1018sub1]
+ParameterName=VendorID
+DataType=0x0007
+DefaultValue=0x00000001
+[1018sub2]
+ParameterName=ProductCode
+DataType=0x0007
+DefaultValue=0x00000005
+[1018sub3]
+ParameterName=RevisionNumber
+DataType=0x0007
+DefaultValue=0x00000001
+[1018sub4]
+ParameterName=SerialNumber
+DataType=0x0007
+DefaultValue=0x00000005
+[1400]
+ParameterName=RPDO1 Communication
+ObjectType=0x9
+SubNumber=2
+[1400sub1]
+ParameterName=RPDO1 COB-ID
+DataType=0x0007
+COB-ID=$NODEID+0x200
+[1400sub2]
+ParameterName=RPDO1 Transmission Type
+DataType=0x0005
+DefaultValue=255
+[1600]
+ParameterName=RPDO1 Mapping
+ObjectType=0x9
+SubNumber=2
+[1600sub1]
+ParameterName=RPDO1 Mapping Entry 1
+DataType=0x0007
+DefaultValue=0x20000010
+[1800]
+ParameterName=TPDO1 Communication
+ObjectType=0x9
+SubNumber=2
+[1800sub1]
+ParameterName=TPDO1 COB-ID
+DataType=0x0007
+COB-ID=$NODEID+0x180
+[1800sub2]
+ParameterName=TPDO1 Transmission Type
+DataType=0x0005
+DefaultValue=255
+[1A00]
+ParameterName=TPDO1 Mapping
+ObjectType=0x9
+SubNumber=3
+[1A00sub1]
+ParameterName=TPDO1 Mapping Entry 1
+DataType=0x0007
+DefaultValue=0x20000020
+[1A00sub2]
+ParameterName=TPDO1 Mapping Entry 2
+DataType=0x0007
+DefaultValue=0x20010010
+[2000]
+ParameterName=DrivePosition
+DataType=0x0007
+DefaultValue=0x12345678
+[2001]
+ParameterName=DriveCurrent
+DataType=0x0003
+[2002]
+ParameterName=DriveTemperature
+DataType=0x0008
+[2003]
+ParameterName=DriveName
+DataType=0x0009

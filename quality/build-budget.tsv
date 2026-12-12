@@ -1,4 +1,4 @@
 # metric	value	target	target_date
-public_headers	569	-	-
-header_ratio	1.6074	1.4	2027-03-31
+public_headers	570	-	-
+header_ratio	1.60113	1.4	2027-03-31
 incremental_p95_ms	1523.9	-	-

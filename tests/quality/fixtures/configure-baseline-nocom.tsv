@@ -109,7 +109,7 @@ nexigen_hub	STATIC_LIBRARY	INTERFACE_COMPILE_DEFINITIONS	$<$<PLATFORM_ID:Linux>:
 nexigen_hub	STATIC_LIBRARY	INTERFACE_COMPILE_OPTIONS	
 nexigen_hub	STATIC_LIBRARY	PRECOMPILE_HEADERS	$<BUILD_INTERFACE:${SOURCE}/include/nexigen/core/pch.hpp>
 nexigen_hub	STATIC_LIBRARY	INTERFACE_PRECOMPILE_HEADERS	
-nexigen_hw_can	STATIC_LIBRARY	SOURCES	${SOURCE}/src/hw/can/can_channel_config.cpp,${SOURCE}/src/hw/can/can_channel_name.cpp,${SOURCE}/src/hw/can/can_channel_set.cpp,${SOURCE}/src/hw/can/can_channel_status.cpp,${SOURCE}/src/hw/can/can_channel_tracker.cpp,${SOURCE}/src/hw/can/can_driver_capabilities.cpp,${SOURCE}/src/hw/can/can_error_flags.cpp,${SOURCE}/src/hw/can/can_frame_flags.cpp,${SOURCE}/src/hw/can/can_message.cpp,${SOURCE}/src/hw/can/can_message_batch.cpp,${SOURCE}/src/hw/can/can_service_names.cpp,${SOURCE}/src/hw/can/can_tool_options.cpp
+nexigen_hw_can	STATIC_LIBRARY	SOURCES	${SOURCE}/src/hw/can/can_channel_config.cpp,${SOURCE}/src/hw/can/can_channel_name.cpp,${SOURCE}/src/hw/can/can_channel_set.cpp,${SOURCE}/src/hw/can/can_channel_status.cpp,${SOURCE}/src/hw/can/can_channel_tracker.cpp,${SOURCE}/src/hw/can/can_driver_capabilities.cpp,${SOURCE}/src/hw/can/can_error_flags.cpp,${SOURCE}/src/hw/can/can_frame_flags.cpp,${SOURCE}/src/hw/can/can_message.cpp,${SOURCE}/src/hw/can/can_message_batch.cpp,${SOURCE}/src/hw/can/can_service_names.cpp,${SOURCE}/src/hw/can/can_tool_options.cpp,${SOURCE}/src/hw/can/eds_binding.cpp
 nexigen_hw_can	STATIC_LIBRARY	INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/include>,$<INSTALL_INTERFACE:include>,$<BUILD_INTERFACE:${SOURCE}/include>
 nexigen_hw_can	STATIC_LIBRARY	COMPILE_DEFINITIONS	
 nexigen_hw_can	STATIC_LIBRARY	COMPILE_OPTIONS	

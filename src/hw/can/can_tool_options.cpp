@@ -2,6 +2,7 @@
 
 #include <nexigen/hw/can/can_channel_set.hpp>
 
+#include <charconv>
 #include <cstdio>
 #include <algorithm>
 #include <cstdlib>
@@ -41,6 +42,34 @@ core::Status add_channel(CanToolOptions& options, std::string_view spec) {
     return {};
 }
 
+core::Status add_eds(CanToolOptions& options, std::string_view spec) {
+    const std::size_t first = spec.find(':');
+    const std::size_t second =
+        first == std::string_view::npos ? std::string_view::npos : spec.find(':', first + 1U);
+    if (first == std::string_view::npos || second == std::string_view::npos || first == 0U ||
+        second == first + 1U || second + 1U >= spec.size()) {
+        std::fprintf(stderr, "can: --eds '%.*s' expects <channel>:<node>:<path>\n",
+                     static_cast<int>(spec.size()), spec.data());
+        return std::unexpected(core::ErrorCode::InvalidArgument);
+    }
+    const std::string_view node_text = spec.substr(first + 1U, second - first - 1U);
+    std::uint32_t node = 0;
+    const auto parsed =
+        std::from_chars(node_text.data(), node_text.data() + node_text.size(), node);
+    if (parsed.ec != std::errc{} || parsed.ptr != node_text.data() + node_text.size() ||
+        node > 0xFFFFU) {
+        std::fprintf(stderr, "can: --eds '%.*s' node must be a number\n",
+                     static_cast<int>(spec.size()), spec.data());
+        return std::unexpected(core::ErrorCode::InvalidArgument);
+    }
+    EdsBinding binding{};
+    binding.channel = std::string(spec.substr(0U, first));
+    binding.node = static_cast<std::uint16_t>(node);
+    binding.path = std::string(spec.substr(second + 1U));
+    options.eds.push_back(std::move(binding));
+    return {};
+}
+
 core::Status load_config(CanToolOptions& options, const std::string& path) {
     nlohmann::json json{};
     if (!read_file(path, json) || !json.is_object()) {
@@ -69,7 +98,11 @@ core::Status load_config(CanToolOptions& options, const std::string& path) {
 std::string_view can_tool_usage() noexcept {
     return "Usage: <program> --app-id <id> --channel <name>=<driver> [--channel ...]\n"
            "       [--config <file>] [--backend hardware|virtual (adapter required)]\n"
-           "       [--embedded] [--help]\n";
+           "       [--embedded] [--help]\n"
+           "canmon only:\n"
+           "       [--decode --eds <channel>:<node>:<path> [--eds ...]]\n"
+           "       Decode bound nodes; a node without a binding still prints raw frames.\n"
+           "       Filters apply before decoding; filtering NMT leaves node state stale.\n";
 }
 
 namespace {
@@ -118,8 +151,8 @@ core::Status apply_virtual_option(std::string_view token, const char* value,
     return std::unexpected(core::ErrorCode::InvalidArgument);
 }
 
-core::Status apply_value_option(std::string_view token, const char* value,
-                                CanToolOptions& options) {
+core::Status apply_value_option(std::string_view token, const char* value, CanToolOptions& options,
+                                bool allow_decode) {
     if (token == "--app-id" || token == "-ai") {
         options.app_id = value;
         return {};
@@ -142,14 +175,21 @@ core::Status apply_value_option(std::string_view token, const char* value,
     if (token == "--config") {
         return load_config(options, value);
     }
+    if (token == "--eds") {
+        if (!allow_decode) {
+            std::fprintf(stderr, "can: unknown option --eds\n");
+            return std::unexpected(core::ErrorCode::InvalidArgument);
+        }
+        return add_eds(options, value);
+    }
     if (token.starts_with("--filter-")) {
         return apply_monitor_option(token, value, options);
     }
     return apply_virtual_option(token, value, options);
 }
 
-[[nodiscard]] bool option_value(int argc, const char* const argv[], int& i,
-                                std::string_view token) noexcept {
+[[nodiscard]] bool option_value(int argc, const char* const argv[], int& i, std::string_view token,
+                                bool allow_decode) noexcept {
     static constexpr std::string_view value_options[] = {
         "--app-id",    "-ai",      "--app-name",       "-an",           "--backend",
         "--channel",   "--config", "--filter-channel", "--filter-kind", "--filter-origin",
@@ -157,7 +197,8 @@ core::Status apply_value_option(std::string_view token, const char* value,
     };
     const auto* begin = std::begin(value_options);
     const auto* end = std::end(value_options);
-    const bool takes_value = std::find(begin, end, token) != end;
+    const bool takes_value =
+        std::find(begin, end, token) != end || (allow_decode && token == "--eds");
     if (!takes_value) {
         return false;
     }
@@ -215,7 +256,7 @@ bool handle_virtual_flag(std::string_view token, CanToolOptions& options) noexce
     return false;
 }
 
-bool handle_flag(std::string_view token, CanToolOptions& options) noexcept {
+bool handle_flag(std::string_view token, CanToolOptions& options, bool allow_decode) noexcept {
     if (token == "-h" || token == "--help") {
         options.help = true;
         return true;
@@ -228,6 +269,10 @@ bool handle_flag(std::string_view token, CanToolOptions& options) noexcept {
         options.json = true;
         return true;
     }
+    if (allow_decode && token == "--decode") {
+        options.decode = true;
+        return true;
+    }
     if (token == "--errors-only") {
         options.errors_only = true;
         return true;
@@ -237,19 +282,21 @@ bool handle_flag(std::string_view token, CanToolOptions& options) noexcept {
 
 } // namespace
 
-core::Result<CanToolOptions> parse_tool_options(int argc, const char* const argv[]) noexcept {
+core::Result<CanToolOptions> parse_tool_options(int argc, const char* const argv[],
+                                                bool allow_decode) noexcept {
     CanToolOptions options{};
     for (int i = 1; i < argc; ++i) {
         const std::string_view token = argv[i] == nullptr ? std::string_view{} : argv[i];
-        if (handle_flag(token, options)) {
+        if (handle_flag(token, options, allow_decode)) {
             continue;
         }
-        if (!option_value(argc, argv, i, token)) {
+        if (!option_value(argc, argv, i, token, allow_decode)) {
             std::fprintf(stderr, "can: unknown option %.*s\n", static_cast<int>(token.size()),
                          token.data());
             return std::unexpected(core::ErrorCode::InvalidArgument);
         }
-        if (core::Status applied = apply_value_option(token, argv[i], options); !applied) {
+        if (core::Status applied = apply_value_option(token, argv[i], options, allow_decode);
+            !applied) {
             return std::unexpected(applied.error());
         }
     }

@@ -1,5 +1,33 @@
 # Changelog
 
+## Unreleased — canmon-decode
+
+### The CLI monitor decodes CANopen frames
+
+`nexigen-canmon` now turns a raw CAN trace into a protocol trace with
+`--decode` and one or more `--eds <channel>:<node>:<path>` bindings — the
+spelling `canview` already uses:
+
+- a frame whose node is bound prints one decoded record (text
+  `[can0] CoDecoded(...) signals: <name>=<value>, ...`, or the `CoDecoded` JSON
+  object plus `channel`); a frame with no binding keeps the raw line, so the
+  monitor loses no traffic;
+- filters run before decoding, so a filtered frame never advances NMT,
+  heartbeat or SDO state;
+- startup is fail-fast: a malformed value, unknown channel, node outside
+  `1..127`, unreadable EDS, duplicate `(channel, node)` or more than the
+  registry's 128 bindings exits 1 with a message naming the binding, before the
+  bus opens; `--decode` without `--eds` and `--eds` without `--decode` are usage
+  errors;
+- the options live in the shared parser behind a capability flag, so `canrx`,
+  `cantx` and `canvbus` keep rejecting them as unknown;
+- `canmon` links `nexigen_canopen_decode` and no viewer target. ADR 0028's reuse
+  claim now has a headless production consumer.
+
+Tests: parser and fixture units, a renderer unit for both output shapes, the
+extended CAN CLI contract, and a virtual-bus smoke that decodes NMT, EMCY, SDO
+and TPDO for fixture node 5. Decision: `docs/adr/0029-canmon-decode.md`.
+
 ## Unreleased — canopen-decoders
 
 ### The CANopen decoders move into the canopen module

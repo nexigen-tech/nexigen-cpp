@@ -49,6 +49,11 @@ image and its render, the ECO trigger, the resource guard and the resource
 mode. `cmake/check_viewer_duplication.py` fails a viewer that re-forks one of
 those files.
 
+A monitor that shows a protocol uses the module's decode layer, never its own
+decoder: `canmon --decode` and `canview` both call `nexigen_canopen_decode`
+(ADR 0029). The CLI side contributes only the option parsing, the startup
+validation and a pure renderer.
+
 Existing enforcement **[now]**:
 
 ```bash

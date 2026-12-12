@@ -95,6 +95,33 @@ nexigen-canmon --app-id CANMON --channel can0=can0 --filter-origin ExternalDevic
 display queue и печатает их отдельным render-потоком. JSONL-режим сохраняет все
 поля `CanMessage`/`CanChannelStatus`.
 
+### Режим декодирования CANopen
+
+```bash
+nexigen-canmon --app-id CANMON --channel can0=can0 \
+    --decode --eds can0:5:node5.eds
+nexigen-canmon --app-id CANMON --channel can0=can0 --json \
+    --decode --eds can0:5:node5.eds
+```
+
+`--eds <channel>:<node>:<path>` повторяемый и использует тот же синтаксис, что
+`canview`. Кадр привязанного узла печатается одной декодированной записью:
+`[can0] CoDecoded(service=Tpdo, ...) signals: DrivePosition=305419896, ...` в
+тексте или JSON-объектом `CoDecoded` с дополнительным полем `channel`. Кадр без
+привязки печатается как раньше, поэтому монитор не теряет трафик.
+
+Фильтры (`--filter-*`, `--errors-only`) применяются **до** декодирования:
+отфильтрованный кадр не двигает состояние NMT/heartbeat/SDO. Если отфильтровать
+NMT-кадры, состояние узлов будет отставать от реальности — это осознанное
+следствие правила «что отфильтровано, того не видно».
+
+При старте проверяются синтаксис значения, имя канала, диапазон узла `1..127`,
+читаемость и разбор EDS, дубликаты `(channel, node)` и ёмкость реестра (128).
+Любая ошибка завершает процесс с кодом 1 и сообщением с привязкой до открытия
+шины. `--decode` без `--eds` и `--eds` без `--decode` — ошибки использования.
+Декодирование работает без GUI: `canmon` линкует только
+`nexigen_canopen_decode`.
+
 ## Виртуальное железо
 
 `nexigen-canvbus` изображает шину и драйвер. Штатные `canrx`/`cantx` запускаются
