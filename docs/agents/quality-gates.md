@@ -37,6 +37,7 @@ It is idempotent.
 | Header closure budget | `cmake/check_header_closure.py` | `cmake/header-closure-budget.tsv` |
 | Header prints | `cmake/check_header_prints.py` | `include/nexigen/` |
 | Module namespace | `cmake/check_module_namespace.py` | `include/nexigen/<module>/`, `cmake/module-namespace-exceptions.tsv` |
+| Viewer duplication | `cmake/check_viewer_duplication.py` | `tools/nexigen-*/` vs `tools/viewer-common/`, `cmake/viewer-duplication-exceptions.tsv` |
 | Public surface | `cmake/check_public_surface.py` | `cmake/public-surface.tsv` |
 | Coverage floors | `cmake --build <dir> --target coverage` | per-module line coverage |
 
@@ -277,6 +278,30 @@ file is shrink-only, so a stale row fails. The gate runs in
 CTest entry; `nexigen_module_namespace_gate_selftest` covers the wrong
 namespace, the allowed blocks, a listed exception and a stale row. It reports
 `Skipped` when Python is unavailable. The decision record is ADR 0026.
+
+## Viewer duplication
+
+```sh
+python3 cmake/check_viewer_duplication.py --root .
+python3 cmake/check_viewer_duplication.py --self-test
+```
+
+`tools/viewer-common/` owns the code the desktop viewers share
+(`nexigen_viewer_common` for GUI-free state, `nexigen_viewer_common_ui` for the
+theme and splash under the GUI gate). A viewer that carries a file the layer
+owns has re-forked it: the gate compares each `tools/nexigen-<viewer>/` file by
+basename with the shared payload under `include/nexigen/viewer/` and `src/`
+(so `ui/theme.cpp` finds `src/theme.cpp`), and by exact relative path for
+everything else (the per-viewer `CMakeLists.txt`). A pair is allowed only with a
+reason in `cmake/viewer-duplication-exceptions.tsv`
+(`viewer<TAB>path<TAB>reason`); the file is shrink-only, so a stale row fails. A
+viewer reference to a `nexigen/viewer/<file>` header the layer no longer ships
+also fails. The gate runs in `scripts/run-quality-gates.sh`, CI and as the
+`nexigen_viewer_duplication_gate` CTest entry;
+`nexigen_viewer_duplication_gate_selftest` covers the copy, the recorded
+exception, the missing reason, the stale row, the unknown viewer and the missing
+shared header. It reports `Skipped` when Python is unavailable. The decision
+record is ADR 0027.
 
 ## Public surface
 

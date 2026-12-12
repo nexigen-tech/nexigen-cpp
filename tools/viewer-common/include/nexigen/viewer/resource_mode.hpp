@@ -1,4 +1,4 @@
-// nexigen-logview — throttling mode reported by the resource guard.
+// nexigen_viewer_common — throttling mode reported by the resource guard.
 #pragma once
 
 #include <array>
@@ -10,7 +10,7 @@
 
 #include <nexigen/core/enum_traits.hpp>
 
-namespace nexigen::logview {
+namespace nexigen::viewer {
 
 /// @brief Whether the viewer renders at full rate or throttles itself.
 enum class ResourceMode : std::uint8_t {
@@ -18,26 +18,26 @@ enum class ResourceMode : std::uint8_t {
     Eco,    ///< 15 FPS event-driven rendering with 250 ms recomputation.
 };
 
-} // namespace nexigen::logview
+} // namespace nexigen::viewer
 
 namespace nexigen::core {
 
 /// @brief Vocabulary table for `ResourceMode`.
-template <> struct EnumTraits<nexigen::logview::ResourceMode> {
+template <> struct EnumTraits<nexigen::viewer::ResourceMode> {
     /// @brief One table row.
     struct Entry {
-        nexigen::logview::ResourceMode value; ///< Enumerator.
-        std::string_view name;                ///< Canonical lowercase wire name.
+        nexigen::viewer::ResourceMode value; ///< Enumerator.
+        std::string_view name;               ///< Canonical lowercase wire name.
     };
     /// @brief Table covering every enumerator.
     static constexpr std::array<Entry, 2> entries{{
-        {nexigen::logview::ResourceMode::Normal, "normal"},
-        {nexigen::logview::ResourceMode::Eco, "eco"},
+        {nexigen::viewer::ResourceMode::Normal, "normal"},
+        {nexigen::viewer::ResourceMode::Eco, "eco"},
     }};
 };
 } // namespace nexigen::core
 
-namespace nexigen::logview {
+namespace nexigen::viewer {
 
 /// @brief Canonical name of a resource mode.
 /// @param mode Mode to render.
@@ -71,13 +71,13 @@ inline void from_json(const nlohmann::json& j, ResourceMode& out) noexcept {
     static_cast<void>(from_string(j.get_ref<const nlohmann::json::string_t&>(), out));
 }
 
-} // namespace nexigen::logview
+} // namespace nexigen::viewer
 
 /// @brief `std::formatter` for `ResourceMode`.
 template <>
-struct std::formatter<nexigen::logview::ResourceMode> : std::formatter<std::string_view> {
+struct std::formatter<nexigen::viewer::ResourceMode> : std::formatter<std::string_view> {
     /// @brief Format the canonical name.
-    template <class Ctx> auto format(nexigen::logview::ResourceMode mode, Ctx& ctx) const {
-        return std::formatter<std::string_view>::format(nexigen::logview::to_string(mode), ctx);
+    template <class Ctx> auto format(nexigen::viewer::ResourceMode mode, Ctx& ctx) const {
+        return std::formatter<std::string_view>::format(nexigen::viewer::to_string(mode), ctx);
     }
 };

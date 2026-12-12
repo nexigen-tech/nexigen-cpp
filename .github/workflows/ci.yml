@@ -221,6 +221,9 @@ jobs:
       - name: Check module namespaces
         run: python3 cmake/check_module_namespace.py --root .
 
+      - name: Check viewer duplication
+        run: python3 cmake/check_viewer_duplication.py --root .
+
       - name: Configure
         run: |
           cmake -S . -B build/coverage -G Ninja \

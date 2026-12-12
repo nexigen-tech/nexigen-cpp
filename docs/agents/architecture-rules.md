@@ -87,6 +87,7 @@ in the wrong place.
 | 3.4 | Shared utilities go in a **named** namespace (`core::settings_io`, `core::sink_io`), never in a second bare `detail::` that can collide in a test translation unit. | [review] (lesson of `fixed_writer`, `affinity`) |
 | 3.5 | `core/detail` is baselined and may not grow. New shared utilities start public. | [now] |
 | 3.6 | `detail/` is private to the module **and to the package**: a public header under `include/nexigen/<module>/` does not include its own module's `detail/`. Existing pairs live in `cmake/detail-api-baseline.tsv` and are enforced by `cmake/check_detail_privacy.py`; the rows only shrink (a committed `# ceiling` rejects a new row) because `detail/` is not installed — the two documented `app/detail/` definitions-support headers are the only installed exception (ADR 0022). A promoted helper keeps its `detail` namespace; only its path moves into the public set. | [now] |
+| 3.7 | The `tools/` layer may hold **generic shared infrastructure** for its own programs: `tools/viewer-common/` with `nexigen_viewer_common` (GUI-free viewer state) and `nexigen_viewer_common_ui` (theme and splash, built only under a GUI gate). It must not depend on one viewer's window, capture thread, command line or domain model, and a viewer must include the shared header instead of carrying a copy — `cmake/check_viewer_duplication.py` fails a re-fork, and the exemptions in `cmake/viewer-duplication-exceptions.tsv` carry a reason (ADR 0027). | [now] (`cmake/check_viewer_duplication.py`) |
 
 ## 4. Optional dependencies and gating
 

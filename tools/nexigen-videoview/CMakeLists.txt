@@ -11,7 +11,6 @@ set(NEXIGEN_VIDEOVIEW_MODEL_SOURCES
     model/frame_handoff.cpp
     model/live_frame_source.cpp
     model/offline_frame_source.cpp
-    model/resource_guard.cpp
     model/stream_entry.cpp
     model/stream_registry.cpp
     model/videoview_config.cpp
@@ -34,7 +33,8 @@ set_source_files_properties(
     model/live_frame_source.cpp model/offline_frame_source.cpp
     PROPERTIES COMPILE_OPTIONS "-frtti")
 target_link_libraries(nexigen_videoview_model PUBLIC
-    nexigen_core nexigen_recorder nexigen_logging nexigen_metrics PRIVATE Threads::Threads)
+    nexigen_core nexigen_recorder nexigen_logging nexigen_metrics nexigen_viewer_common
+    PRIVATE Threads::Threads)
 
 set(NEXIGEN_VIDEOVIEW_BACKEND_SOURCES
     backend/capture_thread.cpp

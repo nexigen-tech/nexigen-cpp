@@ -37,7 +37,6 @@ set(NEXIGEN_CANVIEW_MODEL_SOURCES
     model/heatmap.cpp
     model/overwrite_key.cpp
     model/overwrite_table.cpp
-    model/resource_guard.cpp
     model/rtti_anchor.cpp
     model/sequence_tracker.cpp
     model/slot_bitset.cpp
@@ -66,7 +65,8 @@ target_compile_definitions(nexigen_canview_model PUBLIC
 target_compile_options(nexigen_canview_model PRIVATE -frtti)
 set_source_files_properties(model/rtti_anchor.cpp model/snapshot_source.cpp PROPERTIES COMPILE_OPTIONS "-frtti")
 target_link_libraries(nexigen_canview_model PUBLIC
-    nexigen_core nexigen_chrono nexigen_hw_can nexigen_canopen PRIVATE Threads::Threads)
+    nexigen_core nexigen_chrono nexigen_hw_can nexigen_canopen nexigen_viewer_common
+    PRIVATE Threads::Threads)
 
 # --- com: capture thread and bounded queues --------------------------------
 set(NEXIGEN_CANVIEW_COM_SOURCES
@@ -121,14 +121,12 @@ target_include_directories(nexigen-canview PRIVATE
 
 if(NEXIGEN_CANVIEW_GUI)
     target_link_libraries(nexigen-canview PRIVATE
-        nexigen_imgui nexigen_implot nexigen_glfw PNG::PNG)
+        nexigen_viewer_common_ui nexigen_imgui nexigen_implot nexigen_glfw PNG::PNG)
     target_compile_definitions(nexigen-canview PRIVATE NEXIGEN_CANVIEW_GUI=1)
     target_include_directories(nexigen-canview PRIVATE
         ${NEXIGEN_CANVIEW_DIR}/ui)
     target_sources(nexigen-canview PRIVATE
-        ui/canview_window.cpp
-        ui/splash_image.cpp
-        ui/theme.cpp)
+        ui/canview_window.cpp)
     set(NEXIGEN_CANVIEW_FONT_HEADER
         "${CMAKE_CURRENT_BINARY_DIR}/generated/jetbrains_mono_asset.hpp")
     file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/generated")
@@ -142,19 +140,6 @@ if(NEXIGEN_CANVIEW_GUI)
 "#include <array>\n"
 "namespace nexigen::canview::assets {\n"
 "inline constexpr std::array<unsigned char, ${NX_FONT_SIZE}> kJetBrainsMono{${NX_FONT_BYTES}};\n"
-"}\n")
-    set(NEXIGEN_CANVIEW_SPLASH_HEADER
-        "${CMAKE_CURRENT_BINARY_DIR}/generated/nexigen_splash_asset.hpp")
-    file(READ "${NEXIGEN_CANVIEW_DIR}/assets/nexigen_splash.png" NX_SPLASH_HEX HEX)
-    string(LENGTH "${NX_SPLASH_HEX}" NX_SPLASH_HEX_LENGTH)
-    math(EXPR NX_SPLASH_SIZE "${NX_SPLASH_HEX_LENGTH} / 2")
-    string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," NX_SPLASH_BYTES "${NX_SPLASH_HEX}")
-    file(WRITE "${NEXIGEN_CANVIEW_SPLASH_HEADER}"
-"// Generated from assets/nexigen_splash.png.\n"
-"#pragma once\n"
-"#include <array>\n"
-"namespace nexigen::canview::assets {\n"
-"inline constexpr std::array<unsigned char, ${NX_SPLASH_SIZE}> kCanViewSplashPng{${NX_SPLASH_BYTES}};\n"
 "}\n")
     target_include_directories(nexigen-canview PRIVATE
         "${CMAKE_CURRENT_BINARY_DIR}/generated")

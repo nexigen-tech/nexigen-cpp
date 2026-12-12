@@ -1,14 +1,14 @@
-// nexigen-canview — CPU/rate-driven ECO mode with hysteresis.
+// nexigen_viewer_common — CPU/rate-driven ECO mode with hysteresis.
 #pragma once
 
 #include <cstdint>
 #include <format>
 #include <string>
 
-#include "eco_trigger.hpp"
-#include "resource_mode.hpp"
+#include <nexigen/viewer/eco_trigger.hpp>
+#include <nexigen/viewer/resource_mode.hpp>
 
-namespace nexigen::canview {
+namespace nexigen::viewer {
 
 /// @brief Thresholds and windows of the resource guard.
 struct ResourceGuardConfig {
@@ -106,4 +106,4 @@ private:
 /// @return The same text.
 [[nodiscard]] std::string to_string(const ResourceGuard& guard);
 
-} // namespace nexigen::canview
+} // namespace nexigen::viewer

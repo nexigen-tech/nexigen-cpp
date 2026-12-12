@@ -74,7 +74,7 @@ LogViewModel::LogViewModel(RecordRing ring, LogViewConfig config)
       runtime_memory_mb_(config.max_memory_mb), runtime_capture_thread_(config.capture_thread),
       runtime_export_thread_(config.export_thread), config_(std::move(config)) {
     base_time_.anomaly_threshold_ns = static_cast<std::int64_t>(config_.anomaly_threshold_ns);
-    guard_ = ResourceGuard(ResourceGuardConfig{
+    guard_ = viewer::ResourceGuard(viewer::ResourceGuardConfig{
         .cpu_limit_percent = config_.cpu_limit_percent,
         .entry_windows = 3,
         .exit_windows = 2,
@@ -659,7 +659,8 @@ LogViewModel::Counters LogViewModel::counters() const noexcept {
     return out;
 }
 
-ResourceMode LogViewModel::tick(std::uint64_t now_ns, std::uint64_t process_cpu_ns) noexcept {
+viewer::ResourceMode LogViewModel::tick(std::uint64_t now_ns,
+                                        std::uint64_t process_cpu_ns) noexcept {
     if (rate_window_start_ns_ == 0U) {
         rate_window_start_ns_ = now_ns;
     }
@@ -673,7 +674,7 @@ ResourceMode LogViewModel::tick(std::uint64_t now_ns, std::uint64_t process_cpu_
     for (const auto& view : views_) {
         view->sync_time_base(base_time_);
     }
-    const ResourceMode mode =
+    const viewer::ResourceMode mode =
         guard_.observe(now_ns, process_cpu_ns, static_cast<std::uint64_t>(rate_));
     rate_ = guard_.rate_ewma();
     return mode;
@@ -849,7 +850,7 @@ void LogViewModel::reset_configuration() noexcept {
     rate_ = 0.0;
     ingested_since_tick_ = 0;
     rate_window_start_ns_ = 0;
-    guard_ = ResourceGuard(ResourceGuardConfig{
+    guard_ = viewer::ResourceGuard(viewer::ResourceGuardConfig{
         .cpu_limit_percent = config_.cpu_limit_percent,
         .entry_windows = 3,
         .exit_windows = 2,

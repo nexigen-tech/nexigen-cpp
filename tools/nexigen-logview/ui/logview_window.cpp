@@ -30,10 +30,10 @@
 #include "importer.hpp"
 #include "logview_config.hpp"
 #include "ui_actions.hpp"
-#include "resource_guard.hpp"
-#include "splash_image.hpp"
+#include <nexigen/viewer/resource_guard.hpp>
+#include <nexigen/viewer/splash_image.hpp>
 #include "time_formatter.hpp"
-#include "theme.hpp"
+#include <nexigen/viewer/theme.hpp>
 #include "ui_scale.hpp"
 
 #if __has_include("jetbrains_mono_asset.hpp")
@@ -265,7 +265,7 @@ void draw_toolbar_actions(LogViewModel& model, UiState& state) {
 /// @param state UI state receiving the seen-ECO flag.
 void draw_toolbar_mode(LogViewModel& model, UiState& state) {
     ImGui::SameLine();
-    const bool eco = state.force_eco || model.guard().mode() == ResourceMode::Eco;
+    const bool eco = state.force_eco || model.guard().mode() == viewer::ResourceMode::Eco;
     if (eco) {
         state.seen_eco_badge = true;
     }
@@ -1614,7 +1614,7 @@ bool init_gui(UiState& state, const UiOptions& options, GLFWwindow*& window) {
     io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
     io.IniFilename = state.ini_path.c_str();
-    apply_dark_theme();
+    viewer::apply_dark_theme();
     ImGui::GetStyle().ScaleAllSizes(scale);
 #if NEXIGEN_LOGVIEW_HAS_FONT
     ImFontConfig font_config{};
@@ -1792,34 +1792,6 @@ void present_frame(GLFWwindow* window) {
     glfwSwapBuffers(window);
 }
 
-void draw_splash(const SplashImage& image, UiState& state) {
-    ImGuiViewport* viewport = ImGui::GetMainViewport();
-    ImGui::SetNextWindowPos(viewport->Pos, ImGuiCond_Always);
-    ImGui::SetNextWindowSize(viewport->Size, ImGuiCond_Always);
-    constexpr ImGuiWindowFlags flags =
-        ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
-        ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBringToFrontOnFocus |
-        ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoInputs;
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0F, 0.0F));
-    ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.06F, 0.07F, 0.08F, 1.0F));
-    if (ImGui::Begin("##splash", nullptr, flags)) {
-        const ImVec2 available = ImGui::GetContentRegionAvail();
-        const float scale = std::min(available.x / static_cast<float>(image.width()),
-                                     available.y / static_cast<float>(image.height()));
-        if (scale > 0.0F) {
-            const ImVec2 size(static_cast<float>(image.width()) * scale,
-                              static_cast<float>(image.height()) * scale);
-            ImGui::SetCursorPos(
-                ImVec2((available.x - size.x) * 0.5F, (available.y - size.y) * 0.5F));
-            ImGui::Image(static_cast<ImTextureID>(image.texture()), size);
-            state.splash_aspect_fit = true;
-        }
-    }
-    ImGui::End();
-    ImGui::PopStyleColor();
-    ImGui::PopStyleVar();
-}
-
 nexigen::logging::LogFrame splash_test_frame(std::size_t index) {
     nexigen::logging::LogFrame frame{};
     frame.timestamp_ns = 2'000'000'000ULL + index * 1'000'000ULL;
@@ -1837,7 +1809,7 @@ nexigen::logging::LogFrame splash_test_frame(std::size_t index) {
 }
 
 bool run_splash(GLFWwindow* window, LogViewModel& model, UiState& state, CaptureThread* capture,
-                const SplashImage& image, double seconds) {
+                const viewer::SplashImage& image, double seconds) {
     const auto start = std::chrono::steady_clock::now();
     const auto deadline = start + std::chrono::duration<double>(seconds);
     while (!glfwWindowShouldClose(window) && std::chrono::steady_clock::now() < deadline) {
@@ -1864,7 +1836,8 @@ bool run_splash(GLFWwindow* window, LogViewModel& model, UiState& state, Capture
             }
         }
         ImGui::NewFrame();
-        draw_splash(image, state);
+        viewer::draw_splash(image, 1.0F);
+        state.splash_aspect_fit = true;
         if (state.splash_input_test && (ImGui::IsAnyItemHovered() || ImGui::IsAnyItemActive())) {
             state.splash_input_ignored = false;
         }
@@ -2450,9 +2423,9 @@ bool splash_skipped(const UiOptions& options) {
 
 /// @brief Result of loading the splash asset.
 struct SplashLoad {
-    std::optional<SplashImage> image{}; ///< Loaded image, when available.
-    bool exit{false};                   ///< Whether the process must exit now.
-    int exit_code{0};                   ///< Exit code for the early exit.
+    std::optional<viewer::SplashImage> image{}; ///< Loaded image, when available.
+    bool exit{false};                           ///< Whether the process must exit now.
+    int exit_code{0};                           ///< Exit code for the early exit.
 };
 
 /// @brief Load the splash image when the run asks for one.
@@ -2468,7 +2441,7 @@ SplashLoad load_splash(const UiOptions& options, GLFWwindow* window, CaptureThre
     if (!options.splash_test && skip_splash) {
         return result;
     }
-    auto loaded = SplashImage::load_embedded();
+    auto loaded = viewer::SplashImage::load_embedded();
     if (options.splash_test && std::getenv("NEXIGEN_LOGVIEW_SPLASH_TEST_FAIL") != nullptr) {
         loaded = std::unexpected(nexigen::core::ErrorCode::CorruptData);
     }
@@ -2503,7 +2476,7 @@ SplashLoad load_splash(const UiOptions& options, GLFWwindow* window, CaptureThre
 /// @return `false` when the process must exit, with `exit_code` set.
 bool run_splash_phase(LogViewModel& model, UiState& state, const UiOptions& options,
                       GLFWwindow* window, CaptureThread* capture, bool skip_splash,
-                      std::optional<SplashImage>& splash, int& exit_code) {
+                      std::optional<viewer::SplashImage>& splash, int& exit_code) {
     if (options.splash_test) {
         if (!splash.has_value()) {
             if (capture != nullptr) {
@@ -2917,7 +2890,7 @@ bool frame_test_done(const UiOptions& options, UiState& state) {
 ///
 /// @param model View model supplying the guard mode.
 void pump_window_events(LogViewModel& model) {
-    if (model.guard().mode() == ResourceMode::Eco) {
+    if (model.guard().mode() == viewer::ResourceMode::Eco) {
         glfwWaitEventsTimeout(1.0 / 15.0);
     } else {
         glfwPollEvents();

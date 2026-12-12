@@ -1,5 +1,31 @@
 # Changelog
 
+## Unreleased — viewer-common
+
+### One shared layer for the desktop viewers
+
+`canview`, `logview` and `videoview` carried up to three copies of the same
+helpers. The identical copies now live once in `tools/viewer-common/`, split by
+GUI dependency:
+
+- `nexigen_viewer_common` (no GUI): `eco_trigger`, `resource_guard` (including
+  `ResourceGuard::note_input`, formerly only in `canview`) and `resource_mode`,
+  declared in `nexigen::viewer`;
+- `nexigen_viewer_common_ui` (links ImGui/GLFW/PNG, built only when a viewer
+  window is enabled): `theme`, `splash_image` and the single `draw_splash(const
+  SplashImage&, float alpha)`.
+
+The viewers include `<nexigen/viewer/...>` and link the layer; `canview` and
+`logview` no longer carry `ui/theme.*` or `ui/splash_image.*`, and the three
+viewers no longer carry `model/{eco_trigger,resource_guard,resource_mode}`.
+A new gate, `cmake/check_viewer_duplication.py`, fails a viewer that re-forks a
+shared file or references a shared header the layer no longer ships; vetted
+exceptions carry a reason in `cmake/viewer-duplication-exceptions.tsv`.
+`nexigen_viewer_common_tests` covers the shared state without a window and
+`nexigen_viewer_common_ui_tests` pins the theme palette. Measured effect:
+viewer C++ shrinks by 1 741 lines and 8 of the 26 shared relative paths
+disappear. Decision: `docs/adr/0027-viewer-common.md`.
+
 ## Unreleased — runtime-namespace
 
 ### Source-breaking spelling: runtime types move to `nexigen::runtime`

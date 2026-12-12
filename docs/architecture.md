@@ -144,7 +144,7 @@ flowchart TB
 
     CORE["core · ранг 0<br/>Result · serialization · enums · settings · integrity"]
 
-    TOOLS["tools/* · nexigen-exec · nexigen-em · nexigen-hub<br/>nexigen-logd · nexigen-traced · nexigen-metricsd<br/>nexigen-chronod · nexigen-phmd · nexigen-sm · nexigen-export"]
+    TOOLS["tools/* · nexigen-exec · nexigen-em · nexigen-hub<br/>nexigen-logd · nexigen-traced · nexigen-metricsd<br/>nexigen-chronod · nexigen-phmd · nexigen-sm · nexigen-export<br/>nexigen-canview · nexigen-logview · nexigen-videoview<br/>viewer-common"]
 
     HUB --> EXEC
     HUB --> CORE
@@ -238,6 +238,11 @@ flowchart TB
   истёкший deadline валят `scripts/run-quality-gates.sh`, CI и
   `nexigen_layering_gate`. После `layering-contracts` rank-строк не осталось,
   только ceilings `core/detail`.
+- Слой `tools/` может держать общую инфраструктуру для своих программ:
+  `tools/viewer-common/` с целями `nexigen_viewer_common` (GUI-free состояние
+  viewer'ов) и `nexigen_viewer_common_ui` (тема и splash под GUI-гейтом).
+  Слой не зависит ни от одного viewer'а, а viewer линкует его вместо копии;
+  повторное форканье валит `cmake/check_viewer_duplication.py` (ADR 0027).
 
 ## 4. Модули
 

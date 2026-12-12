@@ -1,4 +1,4 @@
-// nexigen-canview — bundled startup splash texture.
+// nexigen_viewer_common — bundled startup splash texture.
 #pragma once
 
 #include <cstdint>
@@ -6,7 +6,7 @@
 
 #include <nexigen/core/result.hpp>
 
-namespace nexigen::canview {
+namespace nexigen::viewer {
 
 /// @brief Decoded and uploaded startup splash artwork.
 ///
@@ -65,4 +65,14 @@ private:
 /// @return The same text.
 [[nodiscard]] std::string to_string(const SplashImage& image);
 
-} // namespace nexigen::canview
+/// @brief Draw the splash artwork centred and aspect-fitted over the viewport.
+///
+/// Paints the dark stage and the image into the background draw list, so a
+/// caller may invoke it in any frame phase and no window or focus is involved.
+/// The caller owns the fade: it passes the opacity computed from its own state.
+///
+/// @param image Uploaded image.
+/// @param alpha Opacity in `0..1`; `1` renders fully opaque.
+void draw_splash(const SplashImage& image, float alpha);
+
+} // namespace nexigen::viewer

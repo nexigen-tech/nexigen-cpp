@@ -1,3 +1,11 @@
+# Shared layer for the desktop viewers (change viewer-common): eco trigger,
+# resource guard and resource mode (headless), theme and splash rendering (GUI).
+# Added only when a viewer is enabled — the layer has no other consumer, and a
+# tree without viewers must not compile it.
+if(NEXIGEN_BUILD_LOGVIEW OR NEXIGEN_BUILD_CANVIEW OR NEXIGEN_BUILD_VIDEOVIEW)
+    add_subdirectory(viewer-common)
+endif()
+
 if(NEXIGEN_BUILD_LOGVIEW)
     add_subdirectory(nexigen-logview)
 endif()

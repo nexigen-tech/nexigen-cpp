@@ -30,7 +30,6 @@
 #include <implot.h>
 
 #include "jetbrains_mono_asset.hpp"
-#include "nexigen_splash_asset.hpp"
 
 #include "backend/capture_thread.hpp"
 #include "budget.hpp"
@@ -50,14 +49,14 @@
 #include "heatmap.hpp"
 #include "time_presenter.hpp"
 #include "record_meta.hpp"
-#include "resource_guard.hpp"
+#include <nexigen/viewer/resource_guard.hpp>
 #include "session_replay.hpp"
 #include "session_export.hpp"
 #include "session_import.hpp"
 #include "session_replay.hpp"
-#include "splash_image.hpp"
+#include <nexigen/viewer/splash_image.hpp>
 #include "status_snapshot.hpp"
-#include "theme.hpp"
+#include <nexigen/viewer/theme.hpp>
 
 namespace nexigen::canview {
 
@@ -121,7 +120,7 @@ struct UiState {
     CloneOptions clone_options{};
     std::optional<std::uint32_t> focus_request{};
     bool show_configure{false};
-    ResourceGuard guard{};
+    viewer::ResourceGuard guard{};
     std::uint64_t last_cpu_ns{0};
     std::uint64_t last_rate_count{0};
     std::uint64_t last_rate_time{0};
@@ -3092,19 +3091,6 @@ void handle_hotkeys(UiState& state) {
     handle_clipboard_hotkeys(state, *view);
 }
 
-void draw_splash(const SplashImage& image) {
-    const ImGuiViewport* viewport = ImGui::GetMainViewport();
-    ImDrawList* draw = ImGui::GetBackgroundDrawList();
-    const float width = static_cast<float>(image.width());
-    const float height = static_cast<float>(image.height());
-    const float scale = std::min(viewport->Size.x / width, viewport->Size.y / height);
-    const ImVec2 size{width * scale, height * scale};
-    const ImVec2 position{(viewport->Size.x - size.x) * 0.5F, (viewport->Size.y - size.y) * 0.5F};
-    draw->AddRectFilled(ImVec2(0, 0), viewport->Size, IM_COL32(8, 10, 12, 255));
-    draw->AddImage(static_cast<ImTextureID>(image.texture()), position,
-                   ImVec2(position.x + size.x, position.y + size.y));
-}
-
 bool init_window(GLFWwindow*& window, float scale, bool hidden, const std::string& ini_path) {
     if (glfwInit() == GLFW_FALSE) {
         std::fprintf(stderr, "canview: cannot initialise GLFW\n");
@@ -3129,7 +3115,7 @@ bool init_window(GLFWwindow*& window, float scale, bool hidden, const std::strin
     io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
     io.IniFilename = ini_path.c_str();
-    apply_dark_theme();
+    viewer::apply_dark_theme();
     ImGui::GetStyle().ScaleAllSizes(scale);
     ImFontConfig font_config{};
     font_config.FontDataOwnedByAtlas = false;
@@ -3198,7 +3184,7 @@ std::string layout_ini_path() {
 }
 
 bool show_splash(GLFWwindow* window, const CliOptions& options,
-                 std::optional<SplashImage>& splash) {
+                 std::optional<viewer::SplashImage>& splash) {
     if (!splash.has_value() && !options.ui_splash_test) {
         return false;
     }
@@ -3208,7 +3194,7 @@ bool show_splash(GLFWwindow* window, const CliOptions& options,
         glfwPollEvents();
         begin_frame();
         if (splash.has_value()) {
-            draw_splash(*splash);
+            viewer::draw_splash(*splash, 1.0F);
         }
         end_frame(window);
         ++frames;
@@ -3340,7 +3326,7 @@ void workspace_draw(UiState& state, const CliOptions& options, const CanViewConf
 }
 
 void workspace_pace(const UiState& state, const CliOptions& options, std::uint64_t now) {
-    const std::uint64_t target_fps = state.guard.mode() == ResourceMode::Eco
+    const std::uint64_t target_fps = state.guard.mode() == viewer::ResourceMode::Eco
                                          ? std::max(5U, std::min(10U, options.ui_fps / 2U))
                                          : options.ui_fps;
     const std::uint64_t target_ns = 1'000'000'000ULL / target_fps;
@@ -3409,16 +3395,16 @@ bool open_window(GLFWwindow*& window, const CliOptions& options, float scale,
     return true;
 }
 
-std::optional<SplashImage> load_splash() {
-    if (auto loaded = SplashImage::load_embedded(); loaded) {
-        return std::optional<SplashImage>{std::move(*loaded)};
+std::optional<viewer::SplashImage> load_splash() {
+    if (auto loaded = viewer::SplashImage::load_embedded(); loaded) {
+        return std::optional<viewer::SplashImage>{std::move(*loaded)};
     }
     return std::nullopt;
 }
 
 void run_workspace(UiState& state, const CliOptions& options, const CanViewConfig& config,
                    GLFWwindow* window) {
-    std::optional<SplashImage> splash = load_splash();
+    std::optional<viewer::SplashImage> splash = load_splash();
     const bool splash_only = show_splash(window, options, splash);
     splash.reset();
     if (splash_only) {

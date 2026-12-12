@@ -869,6 +869,10 @@ _Avoid_: dependency list, import graph
 The single target and file set that own a header under `include/nexigen/`: a public header is in one target's `FILE_SET HEADERS`, a `detail/` header is a private file set or an internal source of the same target. `cmake/check_link_graph.py` rejects an unowned, doubly-owned or wrong-module header, and resolves an include against the owning target.
 _Avoid_: header table, header map
 
+**Viewer layer**:
+`tools/viewer-common/`, the shared code of the desktop viewers: `nexigen_viewer_common` (GUI-free: ECO trigger, resource guard, resource mode) and `nexigen_viewer_common_ui` (theme, splash image and `draw_splash`, built only under a viewer GUI gate). A viewer links the layer instead of carrying a copy; `cmake/check_viewer_duplication.py` fails a re-fork (ADR 0027).
+_Avoid_: viewer framework, common viewer
+
 **Module build file**:
 `src/<module>/CMakeLists.txt`, which defines that module's targets, sources, header file sets, include directories, definitions, links and PCH. The root `CMakeLists.txt` only configures options, the shared options target, dependency discovery, the package export and `add_subdirectory` calls.
 _Avoid_: root build, monolithic CMake

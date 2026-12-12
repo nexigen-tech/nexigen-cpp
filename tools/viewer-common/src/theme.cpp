@@ -1,8 +1,8 @@
-#include "theme.hpp"
+#include <nexigen/viewer/theme.hpp>
 
 #include <imgui.h>
 
-namespace nexigen::canview {
+namespace nexigen::viewer {
 
 void apply_dark_theme() {
     ImGuiStyle& style = ImGui::GetStyle();
@@ -53,4 +53,4 @@ void apply_dark_theme() {
     colors[ImGuiCol_NavCursor] = ImVec4(0.36F, 0.78F, 0.62F, 1.00F);
 }
 
-} // namespace nexigen::canview
+} // namespace nexigen::viewer

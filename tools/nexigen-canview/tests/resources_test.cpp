@@ -8,7 +8,7 @@
 #include "can_queues.hpp"
 #include "heatmap.hpp"
 #include "overwrite_table.hpp"
-#include "resource_guard.hpp"
+#include <nexigen/viewer/resource_guard.hpp>
 #include "suite.hpp"
 #include "support/check.hpp"
 
@@ -17,8 +17,8 @@ namespace {
 namespace canview = nexigen::canview;
 
 void test_resource_guard() {
-    canview::ResourceGuard guard;
-    NX_CHECK(guard.mode() == canview::ResourceMode::Normal);
+    nexigen::viewer::ResourceGuard guard;
+    NX_CHECK(guard.mode() == nexigen::viewer::ResourceMode::Normal);
     NX_CHECK(!guard.frame_interval_seconds());
     static_cast<void>(guard.observe(0U, 0U, 0U));
     std::uint64_t cpu = 0U;
@@ -26,8 +26,8 @@ void test_resource_guard() {
         cpu += 600'000'000ULL;
         static_cast<void>(guard.observe(window * 1'000'000'000ULL, cpu, 0U));
     }
-    NX_CHECK(guard.mode() == canview::ResourceMode::Eco);
-    NX_CHECK(guard.trigger() == canview::EcoTrigger::Cpu);
+    NX_CHECK(guard.mode() == nexigen::viewer::ResourceMode::Eco);
+    NX_CHECK(guard.trigger() == nexigen::viewer::EcoTrigger::Cpu);
     NX_CHECK(guard.frame_interval_seconds() > 0.0);
     const std::uint64_t eco_time = 3'000'000'000ULL;
     NX_CHECK(guard.recompute_due(eco_time));
@@ -38,13 +38,13 @@ void test_resource_guard() {
         cpu += 100'000'000ULL;
         static_cast<void>(guard.observe(window * 1'000'000'000ULL, cpu, 0U));
     }
-    NX_CHECK(guard.mode() == canview::ResourceMode::Normal);
+    NX_CHECK(guard.mode() == nexigen::viewer::ResourceMode::Normal);
 
-    canview::ResourceGuard storm;
+    nexigen::viewer::ResourceGuard storm;
     static_cast<void>(storm.observe(0U, 0U, 0U));
     static_cast<void>(storm.observe(1'000'000'000ULL, 0U, 200'000U));
-    NX_CHECK(storm.mode() == canview::ResourceMode::Eco);
-    NX_CHECK(storm.trigger() == canview::EcoTrigger::Storm);
+    NX_CHECK(storm.mode() == nexigen::viewer::ResourceMode::Eco);
+    NX_CHECK(storm.trigger() == nexigen::viewer::EcoTrigger::Storm);
 }
 
 void test_allocation_failures() {

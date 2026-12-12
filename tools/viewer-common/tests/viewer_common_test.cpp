@@ -1,0 +1,171 @@
+// nexigen_viewer_common — headless tests for the GUI-free layer (change
+// viewer-common).
+//
+// Covers the three pieces every viewer shares without a window: the ECO
+// trigger vocabulary, the resource mode vocabulary and the CPU/rate guard
+// state machine.
+#include <cstdint>
+#include <cstdio>
+#include <string>
+#include <string_view>
+
+#include <nlohmann/json.hpp>
+
+#include <nexigen/viewer/eco_trigger.hpp>
+#include <nexigen/viewer/resource_guard.hpp>
+#include <nexigen/viewer/resource_mode.hpp>
+
+namespace {
+
+int g_checks = 0;
+int g_failures = 0;
+
+void check(bool condition, const char* expression, int line) {
+    ++g_checks;
+    if (!condition) {
+        ++g_failures;
+        std::fprintf(stderr, "FAIL line %d: %s\n", line, expression);
+    }
+}
+
+#define NX_CHECK(condition) check((condition), #condition, __LINE__)
+
+void test_trigger_vocabulary() {
+    using nexigen::viewer::EcoTrigger;
+    NX_CHECK(nexigen::viewer::to_string(EcoTrigger::None) == "none");
+    NX_CHECK(nexigen::viewer::to_string(EcoTrigger::Cpu) == "cpu");
+    NX_CHECK(nexigen::viewer::to_string(EcoTrigger::Storm) == "storm");
+    NX_CHECK(nexigen::viewer::to_string(EcoTrigger::Both) == "both");
+
+    EcoTrigger parsed = EcoTrigger::Both;
+    NX_CHECK(nexigen::viewer::from_string("cpu", parsed));
+    NX_CHECK(parsed == EcoTrigger::Cpu);
+    NX_CHECK(!nexigen::viewer::from_string("Cpu", parsed));
+    NX_CHECK(parsed == EcoTrigger::Cpu);
+
+    const nlohmann::json encoded = EcoTrigger::Storm;
+    NX_CHECK(encoded == "storm");
+    EcoTrigger decoded = EcoTrigger::None;
+    nexigen::viewer::from_json(encoded, decoded);
+    NX_CHECK(decoded == EcoTrigger::Storm);
+    nexigen::viewer::from_json(nlohmann::json{7}, decoded);
+    NX_CHECK(decoded == EcoTrigger::Storm);
+
+    const nlohmann::json document{{"trigger", EcoTrigger::Both}};
+    NX_CHECK(document.at("trigger") == "both");
+}
+
+void test_mode_vocabulary() {
+    using nexigen::viewer::ResourceMode;
+    NX_CHECK(nexigen::viewer::to_string(ResourceMode::Normal) == "normal");
+    NX_CHECK(nexigen::viewer::to_string(ResourceMode::Eco) == "eco");
+
+    ResourceMode parsed = ResourceMode::Eco;
+    NX_CHECK(nexigen::viewer::from_string("normal", parsed));
+    NX_CHECK(parsed == ResourceMode::Normal);
+    NX_CHECK(!nexigen::viewer::from_string("turbo", parsed));
+    NX_CHECK(parsed == ResourceMode::Normal);
+
+    const nlohmann::json encoded = ResourceMode::Eco;
+    NX_CHECK(encoded == "eco");
+    ResourceMode decoded = ResourceMode::Normal;
+    nexigen::viewer::from_json(encoded, decoded);
+    NX_CHECK(decoded == ResourceMode::Eco);
+    nexigen::viewer::from_json(nlohmann::json{false}, decoded);
+    NX_CHECK(decoded == ResourceMode::Eco);
+}
+
+void test_cpu_entry_and_exit() {
+    using nexigen::viewer::EcoTrigger;
+    using nexigen::viewer::ResourceGuard;
+    using nexigen::viewer::ResourceGuardConfig;
+    using nexigen::viewer::ResourceMode;
+
+    const ResourceGuardConfig config{};
+    NX_CHECK(config.to_string().find("cpu_limit=50") != std::string::npos);
+    ResourceGuard guard(config);
+    NX_CHECK(guard.mode() == ResourceMode::Normal);
+    NX_CHECK(guard.trigger() == EcoTrigger::None);
+    NX_CHECK(guard.frame_interval_seconds() == 0.0);
+
+    NX_CHECK(guard.observe(0U, 0U, 10U) == ResourceMode::Normal);
+    NX_CHECK(guard.observe(1'000'000'000ULL, 800'000'000ULL, 10U) == ResourceMode::Normal);
+    NX_CHECK(guard.observe(1'500'000'000ULL, 1'200'000'000ULL, 10U) == ResourceMode::Normal);
+    NX_CHECK(guard.observe(2'000'000'000ULL, 1'600'000'000ULL, 10U) == ResourceMode::Normal);
+    NX_CHECK(guard.observe(3'000'000'000ULL, 2'400'000'000ULL, 10U) == ResourceMode::Eco);
+    NX_CHECK(guard.trigger() == EcoTrigger::Cpu);
+    NX_CHECK(guard.cpu_percent() > 50.0);
+    NX_CHECK(guard.rate_ewma() > 0.0);
+    NX_CHECK(guard.frame_interval_seconds() > 0.05);
+
+    NX_CHECK(guard.observe(4'000'000'000ULL, 2'600'000'000ULL, 10U) == ResourceMode::Eco);
+    NX_CHECK(guard.observe(5'000'000'000ULL, 2'800'000'000ULL, 10U) == ResourceMode::Normal);
+    NX_CHECK(guard.trigger() == EcoTrigger::None);
+    NX_CHECK(guard.to_string().find("normal") != std::string::npos);
+    NX_CHECK(nexigen::viewer::to_string(guard) == guard.to_string());
+}
+
+void test_storm_and_both() {
+    using nexigen::viewer::EcoTrigger;
+    using nexigen::viewer::ResourceGuard;
+    using nexigen::viewer::ResourceGuardConfig;
+    using nexigen::viewer::ResourceMode;
+
+    ResourceGuard storm;
+    NX_CHECK(storm.observe(0U, 0U, 0U) == ResourceMode::Normal);
+    NX_CHECK(storm.observe(1'000'000'000ULL, 0U, 200'000U) == ResourceMode::Eco);
+    NX_CHECK(storm.trigger() == EcoTrigger::Storm);
+
+    ResourceGuardConfig config{};
+    config.entry_windows = 1U;
+    config.exit_windows = 1U;
+    config.exit_ratio = 0.5;
+    config.storm_rate = 1'000U;
+    ResourceGuard both(config);
+    NX_CHECK(both.observe(0U, 0U, 0U) == ResourceMode::Normal);
+    NX_CHECK(both.observe(1'000'000'000ULL, 900'000'000ULL, 5'000U) == ResourceMode::Eco);
+    NX_CHECK(both.trigger() == EcoTrigger::Both);
+    // Still above the entry thresholds: the trigger is refreshed, not cleared.
+    NX_CHECK(both.observe(2'000'000'000ULL, 1'900'000'000ULL, 5'000U) == ResourceMode::Eco);
+    NX_CHECK(both.trigger() == EcoTrigger::Both);
+}
+
+void test_recompute_gate() {
+    using nexigen::viewer::ResourceGuard;
+    using nexigen::viewer::ResourceGuardConfig;
+    using nexigen::viewer::ResourceMode;
+
+    ResourceGuardConfig config{};
+    config.entry_windows = 1U;
+    config.exit_windows = 4U;
+    config.exit_ratio = 0.1;
+    ResourceGuard guard(config);
+    NX_CHECK(guard.observe(0U, 0U, 0U) == ResourceMode::Normal);
+    NX_CHECK(guard.observe(1'000'000'000ULL, 900'000'000ULL, 0U) == ResourceMode::Eco);
+
+    const std::uint64_t eco = 2'000'000'000ULL;
+    NX_CHECK(guard.recompute_due(eco));
+    NX_CHECK(!guard.recompute_due(eco + 100'000'000ULL));
+    guard.note_input();
+    NX_CHECK(guard.recompute_due(eco + 110'000'000ULL));
+    NX_CHECK(!guard.recompute_due(eco + 120'000'000ULL));
+    NX_CHECK(guard.recompute_due(eco + 400'000'000ULL));
+
+    guard.reset();
+    NX_CHECK(guard.mode() == ResourceMode::Normal);
+    NX_CHECK(guard.cpu_percent() == 0.0);
+    NX_CHECK(guard.recompute_due(0U));
+    NX_CHECK(guard.to_string().find("mode=") != std::string::npos);
+}
+
+} // namespace
+
+int main() {
+    test_trigger_vocabulary();
+    test_mode_vocabulary();
+    test_cpu_entry_and_exit();
+    test_storm_and_both();
+    test_recompute_gate();
+    std::printf("viewer-common tests: %d checks, %d failed\n", g_checks, g_failures);
+    return g_failures == 0 ? 0 : 1;
+}

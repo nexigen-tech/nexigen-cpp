@@ -43,6 +43,12 @@ Two different things must not be conflated:
 So: **copying is optional; decomposing is not.** A tool that borrows nothing
 from its sibling must still be written in the shapes below.
 
+Since change `viewer-common` the generic helpers are not copied at all: a new
+viewer starts on `tools/viewer-common` (ADR 0027) for the theme, the splash
+image and its render, the ECO trigger, the resource guard and the resource
+mode. `cmake/check_viewer_duplication.py` fails a viewer that re-forks one of
+those files.
+
 Existing enforcement **[now]**:
 
 ```bash
@@ -116,7 +122,14 @@ The skeleton must:
 3. register `nexigen_<name>_tests` in CTest and be visible to the coverage run
    (match the coverage filter `^nexigen_.*_tests$` or extend the filter in
    `CMakeLists.txt`);
-4. print a stable `--help`/`--version` contract that later tests can diff.
+4. print a stable `--help`/`--version` contract that later tests can diff;
+5. start on `tools/viewer-common` for the shared files instead of copying them:
+   link `nexigen_viewer_common` for the GUI-free half (eco trigger, resource
+   guard, resource mode) and `nexigen_viewer_common_ui` in the GUI branch for
+   the theme, the splash image and `draw_splash`. Do not add
+   `ui/theme.cpp`, `ui/splash_image.cpp`, `model/eco_trigger.hpp`,
+   `model/resource_guard.*` or `model/resource_mode.hpp` to the new viewer:
+   `cmake/check_viewer_duplication.py` fails the build when it finds a copy.
 
 **Do not** start with the GUI monolith "to be split later". That is the exact
 failure this recipe exists to prevent.
@@ -313,6 +326,7 @@ this recipe. Suggested columns:
 |---|---|---|---|---|---|---|---|---|
 | 2026-11-24 | logview | ~5.4k lines | 118 | 2 waves | ~2.9 | — | 1 day (red) | initial recipe |
 | 2026-11-25 | canview (delivered) | 15.8k lines (untracked) | 33 | 1 wave | 3.29 | 16 | 1 day (red) | duplication intentional, unification deferred; gate, CTest and format green at archive |
+| 2026-12-12 | viewer-common (shared layer) | 26 shared paths measured, 0 new viewer | — | — | — | — | 1 day | generic viewer helpers now start in `tools/viewer-common`; `check_viewer_duplication.py` fails a re-fork, exceptions carry a reason |
 
 Questions to answer next time:
 

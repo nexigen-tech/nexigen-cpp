@@ -1,0 +1,85 @@
+# Spec Delta
+
+## Purpose
+
+Defines the shared layer for the desktop viewers: what belongs in it, how it is split between
+GUI-owning and GUI-free parts, what stays with each viewer, and how the repository prevents
+the copies from coming back.
+
+## ADDED Requirements
+
+### Requirement: The viewer layer has a GUI-free core and a GUI-only part
+
+The shared viewer layer SHALL provide a target that carries no GUI dependency (trigger,
+resource guard and resource mode state) and a separate target that carries the GUI types
+(theme, splash image and splash rendering). A headless build and a viewer's non-GUI tests
+SHALL link only the first target and SHALL NOT inherit OpenGL, GLFW or X11.
+
+#### Scenario: Headless builds stay GUI-free
+
+- **WHEN** the tree is configured with every GUI viewer disabled and the viewer tests are built
+- **THEN** no target in the build links the GUI target, and the configure reports no OpenGL, GLFW or X11 dependency
+
+#### Scenario: The GUI part is built only with a viewer
+
+- **WHEN** a GUI viewer is enabled
+- **THEN** the GUI target is built and linked into that viewer, and no other target links it
+
+### Requirement: Files identical across viewers exist only in the shared layer
+
+A file that two or more viewers carry with the same relative path and essentially the same
+content (theme, splash image, eco trigger, resource guard, resource mode) SHALL live only in
+the shared layer. A viewer SHALL include the shared header instead of carrying a copy.
+
+#### Scenario: A viewer no longer carries the theme
+
+- **WHEN** the files under `tools/nexigen-*/ui/` are listed
+- **THEN** `theme.cpp` and `theme.hpp` exist only under `tools/viewer-common/`
+
+#### Scenario: The resource guard has one implementation
+
+- **WHEN** the resource guard implementation is searched for
+- **THEN** exactly one definition exists, in the shared layer, and all three viewers use it
+
+#### Scenario: Splash rendering is written once
+
+- **WHEN** the splash rendering function is searched for
+- **THEN** it is defined once in the GUI part of the shared layer
+
+### Requirement: A viewer keeps only its own behavior
+
+A viewer SHALL keep its window, capture thread, command line, headless driver, entry point and
+domain model. The shared layer SHALL NOT depend on a specific viewer or on a viewer's domain
+model.
+
+#### Scenario: The shared layer has no viewer dependency
+
+- **WHEN** the include graph of the shared layer is inspected
+- **THEN** it includes no header from `tools/nexigen-canview`, `tools/nexigen-logview` or `tools/nexigen-videoview`
+
+#### Scenario: Windows remain viewer-specific
+
+- **WHEN** the window sources are compared across viewers
+- **THEN** each viewer has its own window source and none is shared
+
+### Requirement: Duplication is checked
+
+The repository SHALL fail the check when a viewer file duplicates a shared file — the same
+relative path, or the same file name as a shared payload under `include/` or `src/` — unless
+the pair is recorded as an intentional exception with a reason. A new viewer SHOULD start from
+the shared layer; the monitor-tool recipe states this.
+
+#### Scenario: A copied file fails the check
+
+- **WHEN** a viewer adds `ui/theme.cpp` again while the shared layer owns it
+- **THEN** the duplication check fails and names the viewer file and the shared file
+
+#### Scenario: An exception is recorded
+
+- **WHEN** a viewer legitimately needs a same-named file that is not the shared one (for example the per-viewer `CMakeLists.txt`)
+- **THEN** the exception list carries a reason and the check passes for that pair
+
+#### Scenario: A new viewer follows the recipe
+
+- **WHEN** a fourth viewer is added
+- **THEN** the recipe requires it to use the shared layer from its first commit, and the check verifies it

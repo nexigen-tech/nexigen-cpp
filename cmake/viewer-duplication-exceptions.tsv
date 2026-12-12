@@ -1,0 +1,11 @@
+# Vetted same-path pairs between a viewer and tools/viewer-common.
+#
+# The duplication gate (cmake/check_viewer_duplication.py) fails when a viewer
+# carries a file whose path relative to its own root also exists under
+# tools/viewer-common/. A row here is an intentional exception: the reason is
+# required, the pair must really collide, and the list only shrinks.
+#
+# viewer	path	reason
+nexigen-canview	CMakeLists.txt	per-viewer build file: each viewer defines its own targets, sources and GUI gate
+nexigen-logview	CMakeLists.txt	per-viewer build file: each viewer defines its own targets, sources and GUI gate
+nexigen-videoview	CMakeLists.txt	per-viewer build file: each viewer defines its own targets, sources and GUI gate

@@ -26,7 +26,6 @@ set(NEXIGEN_LOGVIEW_MODEL_SOURCES
     model/logview_config.cpp
     model/minimap.cpp
     model/record_ring.cpp
-    model/resource_guard.cpp
     model/rgba.cpp
     model/time_context.cpp
     model/time_formatter.cpp
@@ -41,7 +40,8 @@ target_include_directories(nexigen_logview_model PUBLIC
 target_compile_definitions(nexigen_logview_model PUBLIC
     $<$<PLATFORM_ID:Linux>:_GNU_SOURCE>)
 target_link_libraries(nexigen_logview_model PUBLIC
-    nexigen_core nexigen_chrono nexigen_logging PRIVATE Threads::Threads)
+    nexigen_core nexigen_chrono nexigen_logging nexigen_viewer_common
+    PRIVATE Threads::Threads)
 
 add_library(nexigen_logview_com STATIC backend/capture_thread.cpp)
 add_library(nexigen::logview::com ALIAS nexigen_logview_com)
@@ -74,9 +74,7 @@ set(NEXIGEN_LOGVIEW_APP_SOURCES
     headless.cpp)
 if(NEXIGEN_LOGVIEW_GUI)
     list(APPEND NEXIGEN_LOGVIEW_APP_SOURCES
-        ui/logview_window.cpp
-        ui/splash_image.cpp
-        ui/theme.cpp)
+        ui/logview_window.cpp)
 endif()
 
 add_executable(nexigen-logview ${NEXIGEN_LOGVIEW_APP_SOURCES})
@@ -113,7 +111,8 @@ set_tests_properties(nexigen_logview_headless_offline PROPERTIES
     TIMEOUT 60 LABELS "tools;logview")
 
 if(NEXIGEN_LOGVIEW_GUI)
-    target_link_libraries(nexigen-logview PRIVATE nexigen_imgui PNG::PNG)
+    target_link_libraries(nexigen-logview PRIVATE
+        nexigen_viewer_common_ui nexigen_imgui PNG::PNG)
     target_compile_definitions(nexigen-logview PRIVATE NEXIGEN_LOGVIEW_GUI=1)
 
     # Embed the OFL-licensed JetBrains Mono TTF at configure time so the binary
@@ -135,22 +134,6 @@ if(NEXIGEN_LOGVIEW_GUI)
 "}\n")
     target_include_directories(nexigen-logview PRIVATE
         "${CMAKE_CURRENT_BINARY_DIR}/generated")
-
-    # Embed the startup splash PNG so the executable is self-contained.
-    set(NEXIGEN_LOGVIEW_SPLASH_HEADER
-        "${CMAKE_CURRENT_BINARY_DIR}/generated/nexigen_splash_asset.hpp")
-    file(READ "${NEXIGEN_LOGVIEW_DIR}/assets/nexigen_splash.png" NX_SPLASH_HEX HEX)
-    string(LENGTH "${NX_SPLASH_HEX}" NX_SPLASH_HEX_LENGTH)
-    math(EXPR NX_SPLASH_SIZE "${NX_SPLASH_HEX_LENGTH} / 2")
-    string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," NX_SPLASH_BYTES "${NX_SPLASH_HEX}")
-    file(WRITE "${NEXIGEN_LOGVIEW_SPLASH_HEADER}"
-"// Generated from assets/nexigen_splash.png.\n"
-"#pragma once\n"
-"#include <array>\n"
-"#include <cstddef>\n"
-"namespace nexigen::logview::assets {\n"
-"inline constexpr std::array<unsigned char, ${NX_SPLASH_SIZE}> kNexigenSplashPng{${NX_SPLASH_BYTES}};\n"
-"}\n")
 
     add_test(NAME nexigen_logview_ui_smoke
         COMMAND xvfb-run -a $<TARGET_FILE:nexigen-logview> --ui-smoke)

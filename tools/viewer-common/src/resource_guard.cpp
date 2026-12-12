@@ -1,8 +1,8 @@
-#include "resource_guard.hpp"
+#include <nexigen/viewer/resource_guard.hpp>
 
 #include <format>
 
-namespace nexigen::canview {
+namespace nexigen::viewer {
 
 std::string ResourceGuardConfig::to_string() const {
     return std::format("ResourceGuardConfig(cpu_limit={}, entry={}, exit={}, ratio={:.2f}, "
@@ -140,4 +140,4 @@ std::string to_string(const ResourceGuard& guard) {
     return guard.to_string();
 }
 
-} // namespace nexigen::canview
+} // namespace nexigen::viewer

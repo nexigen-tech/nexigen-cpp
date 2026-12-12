@@ -869,6 +869,10 @@ _Избегать_: dependency list, import graph
 Единственная цель и file set, которым принадлежит заголовок из `include/nexigen/`: публичный заголовок входит в `FILE_SET HEADERS` одной цели, `detail/`-заголовок — в private file set или во внутренние источники той же цели. `cmake/check_link_graph.py` отвергает заголовок без владельца, с двумя владельцами или с владельцем из другого модуля, а включение разрешает по цели-владельцу.
 _Избегать_: header table, header map
 
+**Viewer layer** (слой viewer'ов):
+`tools/viewer-common/` — общий код десктопных viewer'ов: `nexigen_viewer_common` (без GUI: ECO trigger, resource guard, resource mode) и `nexigen_viewer_common_ui` (тема, splash image и `draw_splash`, собирается только под GUI-гейтом viewer'а). Viewer линкует слой вместо копии; `cmake/check_viewer_duplication.py` валит повторное форканье (ADR 0027).
+_Избегать_: viewer framework, common viewer
+
 **Module build file** (файл сборки модуля):
 `src/<module>/CMakeLists.txt`, который определяет цели модуля, источники, header file sets, include-каталоги, определения, связи и PCH. Корневой `CMakeLists.txt` только настраивает опции, общую options-цель, поиск зависимостей, экспорт пакета и вызовы `add_subdirectory`.
 _Избегать_: root build, monolithic CMake

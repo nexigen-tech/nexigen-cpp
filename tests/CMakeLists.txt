@@ -1122,6 +1122,23 @@ if(NEXIGEN_COMPLEXITY_PYTHON)
     set_tests_properties(nexigen_module_namespace_gate_selftest PROPERTIES
         LABELS "quality" TIMEOUT 120)
 
+    # Viewer-duplication gate (spec quality/viewer-common): a viewer may not
+    # re-fork a file the shared layer owns, and a reference to a shared header
+    # the layer no longer ships fails. Same inputs as
+    # scripts/run-quality-gates.sh so both report the same verdict.
+    add_test(NAME nexigen_viewer_duplication_gate
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/cmake/check_viewer_duplication.py"
+                --root "${PROJECT_SOURCE_DIR}")
+    set_tests_properties(nexigen_viewer_duplication_gate PROPERTIES
+        LABELS "quality" TIMEOUT 120)
+
+    add_test(NAME nexigen_viewer_duplication_gate_selftest
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/cmake/check_viewer_duplication.py" --self-test)
+    set_tests_properties(nexigen_viewer_duplication_gate_selftest PROPERTIES
+        LABELS "quality" TIMEOUT 120)
+
     # Installed public surface: a detail-namespace helper is signature-backed or listed.
     add_test(NAME nexigen_public_surface_gate
         COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
@@ -1197,6 +1214,14 @@ else()
     add_test(NAME nexigen_module_namespace_gate_selftest
         COMMAND sh -c "echo 'module-namespace selftest: skipped (python3 not found)'; exit 77")
     set_tests_properties(nexigen_module_namespace_gate_selftest PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
+    add_test(NAME nexigen_viewer_duplication_gate
+        COMMAND sh -c "echo 'viewer-duplication: skipped (python3 not found)'; exit 77")
+    set_tests_properties(nexigen_viewer_duplication_gate PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
+    add_test(NAME nexigen_viewer_duplication_gate_selftest
+        COMMAND sh -c "echo 'viewer-duplication selftest: skipped (python3 not found)'; exit 77")
+    set_tests_properties(nexigen_viewer_duplication_gate_selftest PROPERTIES
         SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
 endif()
 

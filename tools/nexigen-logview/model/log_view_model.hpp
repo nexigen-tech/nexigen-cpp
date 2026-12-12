@@ -23,7 +23,7 @@
 #include "log_view.hpp"
 #include "logview_config.hpp"
 #include "record_ring.hpp"
-#include "resource_guard.hpp"
+#include <nexigen/viewer/resource_guard.hpp>
 #include "time_context.hpp"
 
 namespace nexigen::logview {
@@ -73,10 +73,10 @@ public:
     [[nodiscard]] const LogViewConfig& config() const noexcept { return config_; }
     /// @brief Resource guard.
     /// @return Mutable reference.
-    [[nodiscard]] ResourceGuard& guard() noexcept { return guard_; }
+    [[nodiscard]] viewer::ResourceGuard& guard() noexcept { return guard_; }
     /// @brief Resource guard.
     /// @return Const reference.
-    [[nodiscard]] const ResourceGuard& guard() const noexcept { return guard_; }
+    [[nodiscard]] const viewer::ResourceGuard& guard() const noexcept { return guard_; }
 
     /// @brief Focused view for keyboard and inspector actions.
     /// @return Borrowed view, or `nullptr` when the workspace is empty.
@@ -341,7 +341,7 @@ public:
     /// @param now_ns Monotonic time.
     /// @param process_cpu_ns Process CPU time.
     /// @return Resource mode after the sample.
-    ResourceMode tick(std::uint64_t now_ns, std::uint64_t process_cpu_ns) noexcept;
+    viewer::ResourceMode tick(std::uint64_t now_ns, std::uint64_t process_cpu_ns) noexcept;
 
     /// @brief Start an asynchronous export of the focused view's selection.
     /// @param path Destination file.
@@ -450,7 +450,7 @@ private:
     nexigen::runtime::ThreadSpec runtime_capture_thread_{}; ///< Active capture placement.
     nexigen::runtime::ThreadSpec runtime_export_thread_{};  ///< Active export placement.
     LogViewConfig config_{};                                ///< Configuration.
-    ResourceGuard guard_{};                                 ///< ECO guard.
+    viewer::ResourceGuard guard_{};                         ///< ECO guard.
     ExportWriter export_{};                                 ///< Export job.
     HistorySource export_history_{};                        ///< History the export reads.
     std::shared_ptr<const FrozenHistory> export_frozen_{};  ///< Pinned export snapshot.

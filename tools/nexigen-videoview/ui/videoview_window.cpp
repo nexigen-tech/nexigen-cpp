@@ -53,15 +53,15 @@ constexpr int kWindowHeight = 720;
 } // namespace
 
 VideoViewWindow::VideoViewWindow(ViewerController& controller) : controller_(controller) {
-    guard_ = ResourceGuard(guard_config());
+    guard_ = viewer::ResourceGuard(guard_config());
 }
 
 VideoViewWindow::~VideoViewWindow() {
     shutdown();
 }
 
-ResourceGuardConfig VideoViewWindow::guard_config() const {
-    ResourceGuardConfig config{};
+viewer::ResourceGuardConfig VideoViewWindow::guard_config() const {
+    viewer::ResourceGuardConfig config{};
     config.cpu_limit_percent = controller_.config().resources.cpu_limit_percent;
     config.storm_rate = controller_.config().storm_rate;
     config.entry_windows = 3U;
@@ -132,10 +132,10 @@ void VideoViewWindow::apply_resource_guard() {
                                              : (static_cast<std::uint64_t>(frames_) -
                                                 static_cast<std::uint64_t>(last_rate_frames_)) *
                                                    1'000'000'000ULL / elapsed;
-    const ResourceMode mode = guard_.observe(now, process_cpu_ns(), rate);
+    const viewer::ResourceMode mode = guard_.observe(now, process_cpu_ns(), rate);
     last_observe_ns_ = now;
     last_rate_frames_ = frames_;
-    if (mode == ResourceMode::Eco) {
+    if (mode == viewer::ResourceMode::Eco) {
         const auto interval = std::chrono::duration<double>(
             guard_.frame_interval_seconds() > 0.0 ? guard_.frame_interval_seconds() : (1.0 / 15.0));
         std::this_thread::sleep_for(
@@ -301,7 +301,7 @@ void VideoViewWindow::draw_stats() {
     ImGui::Text("Received: %llu", static_cast<unsigned long long>(stats.frames_received));
     ImGui::Text("Dropped: %llu", static_cast<unsigned long long>(stats.frames_dropped));
     ImGui::Text("Depth: %llu", static_cast<unsigned long long>(stats.handoff_depth));
-    ImGui::Text("ECO: %s", std::string(videoview::to_string(guard_.mode())).c_str());
+    ImGui::Text("ECO: %s", std::string(viewer::to_string(guard_.mode())).c_str());
 }
 
 bool VideoViewWindow::run_scripted(const WindowOptions& options) {

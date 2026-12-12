@@ -1,14 +1,18 @@
-#include "splash_image.hpp"
+#include <nexigen/viewer/splash_image.hpp>
 
+#include <algorithm>
+#include <cstdint>
 #include <format>
+#include <string>
 #include <vector>
 
 #include <GL/gl.h>
+#include <imgui.h>
 #include <png.h>
 
 #include "nexigen_splash_asset.hpp"
 
-namespace nexigen::canview {
+namespace nexigen::viewer {
 
 SplashImage::~SplashImage() {
     release();
@@ -45,8 +49,8 @@ void SplashImage::release() noexcept {
 nexigen::core::Result<SplashImage> SplashImage::load_embedded() noexcept {
     png_image png{};
     png.version = PNG_IMAGE_VERSION;
-    if (png_image_begin_read_from_memory(&png, assets::kCanViewSplashPng.data(),
-                                         assets::kCanViewSplashPng.size()) == 0) {
+    if (png_image_begin_read_from_memory(&png, assets::kNexigenSplashPng.data(),
+                                         assets::kNexigenSplashPng.size()) == 0) {
         return std::unexpected(nexigen::core::ErrorCode::CorruptData);
     }
     png.format = PNG_FORMAT_RGB;
@@ -91,4 +95,33 @@ std::string to_string(const SplashImage& image) {
     return image.to_string();
 }
 
-} // namespace nexigen::canview
+namespace {
+
+/// @brief Backdrop behind the splash artwork.
+///
+/// This is the former `canview` stage colour. `logview` used its window
+/// background `(0.06, 0.07, 0.08)`; the union keeps the darker stage, and no
+/// test asserts pixels (ADR 0027, design D3).
+constexpr ImU32 kSplashStageColor = IM_COL32(8, 10, 12, 255);
+
+} // namespace
+
+void draw_splash(const SplashImage& image, float alpha) {
+    const ImGuiViewport* viewport = ImGui::GetMainViewport();
+    ImDrawList* draw = ImGui::GetBackgroundDrawList();
+    const float width = static_cast<float>(image.width());
+    const float height = static_cast<float>(image.height());
+    if (width <= 0.0F || height <= 0.0F) {
+        return;
+    }
+    const float scale = std::min(viewport->Size.x / width, viewport->Size.y / height);
+    const ImVec2 size{width * scale, height * scale};
+    const ImVec2 position{(viewport->Size.x - size.x) * 0.5F, (viewport->Size.y - size.y) * 0.5F};
+    draw->AddRectFilled(ImVec2(0.0F, 0.0F), viewport->Size, kSplashStageColor);
+    const float opacity = std::clamp(alpha, 0.0F, 1.0F);
+    draw->AddImage(static_cast<ImTextureID>(image.texture()), position,
+                   ImVec2(position.x + size.x, position.y + size.y), ImVec2(0.0F, 0.0F),
+                   ImVec2(1.0F, 1.0F), IM_COL32(255, 255, 255, static_cast<int>(opacity * 255.0F)));
+}
+
+} // namespace nexigen::viewer

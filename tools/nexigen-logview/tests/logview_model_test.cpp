@@ -32,7 +32,7 @@
 #include "logview_config.hpp"
 #include "minimap.hpp"
 #include "record_ring.hpp"
-#include "resource_guard.hpp"
+#include <nexigen/viewer/resource_guard.hpp>
 #include "time_formatter.hpp"
 #include "ui/logview_window.hpp"
 #include "cli.hpp"
@@ -42,6 +42,7 @@
 using namespace nexigen::core;
 using namespace nexigen::logview;
 namespace core = nexigen::core;
+namespace runtime = nexigen::runtime;
 namespace logging = nexigen::logging;
 
 namespace {
@@ -109,8 +110,8 @@ void suite_vocabulary() {
     check_enum(TimestampMode::RelativeT0);
     check_enum(DeltaMode::PerApplication);
     check_enum(ColorMode::Criticality);
-    check_enum(ResourceMode::Eco);
-    check_enum(EcoTrigger::Storm);
+    check_enum(nexigen::viewer::ResourceMode::Eco);
+    check_enum(nexigen::viewer::EcoTrigger::Storm);
     check_enum(ExportFormat::Csv);
     NX_CHECK(is_synthetic(RecordKind::TransportGap));
     NX_CHECK(!is_synthetic(RecordKind::Frame));
@@ -584,30 +585,36 @@ void suite_config() {
     NX_CHECK(!invalid.validate().has_value());
     invalid.max_memory_mb = 64;
     NX_CHECK(invalid.validate().has_value());
-    NX_CHECK(!invalid.capture_thread.set_scheduler(SchedulingPolicy::Other, 3).has_value());
+    NX_CHECK(
+        !invalid.capture_thread.set_scheduler(runtime::SchedulingPolicy::Other, 3).has_value());
     NX_CHECK(invalid.validate().has_value());
 }
 
 void suite_resource_guard() {
-    ResourceGuardConfig config{};
+    nexigen::viewer::ResourceGuardConfig config{};
     config.cpu_limit_percent = 50;
     config.entry_windows = 3;
     config.exit_windows = 2;
-    ResourceGuard guard(config);
-    NX_CHECK(guard.observe(0, 0, 0) == ResourceMode::Normal);
-    NX_CHECK(guard.observe(1'000'000'000ULL, 800'000'000ULL, 10) == ResourceMode::Normal);
-    NX_CHECK(guard.observe(2'000'000'000ULL, 1'600'000'000ULL, 10) == ResourceMode::Normal);
-    NX_CHECK(guard.observe(3'000'000'000ULL, 2'400'000'000ULL, 10) == ResourceMode::Eco);
-    NX_CHECK(guard.trigger() == EcoTrigger::Cpu);
+    nexigen::viewer::ResourceGuard guard(config);
+    NX_CHECK(guard.observe(0, 0, 0) == nexigen::viewer::ResourceMode::Normal);
+    NX_CHECK(guard.observe(1'000'000'000ULL, 800'000'000ULL, 10) ==
+             nexigen::viewer::ResourceMode::Normal);
+    NX_CHECK(guard.observe(2'000'000'000ULL, 1'600'000'000ULL, 10) ==
+             nexigen::viewer::ResourceMode::Normal);
+    NX_CHECK(guard.observe(3'000'000'000ULL, 2'400'000'000ULL, 10) ==
+             nexigen::viewer::ResourceMode::Eco);
+    NX_CHECK(guard.trigger() == nexigen::viewer::EcoTrigger::Cpu);
     NX_CHECK(guard.frame_interval_seconds() > 0.05);
-    NX_CHECK(guard.observe(4'000'000'000ULL, 2'600'000'000ULL, 10) == ResourceMode::Eco);
-    NX_CHECK(guard.observe(5'000'000'000ULL, 2'800'000'000ULL, 10) == ResourceMode::Normal);
-    NX_CHECK(guard.trigger() == EcoTrigger::None);
+    NX_CHECK(guard.observe(4'000'000'000ULL, 2'600'000'000ULL, 10) ==
+             nexigen::viewer::ResourceMode::Eco);
+    NX_CHECK(guard.observe(5'000'000'000ULL, 2'800'000'000ULL, 10) ==
+             nexigen::viewer::ResourceMode::Normal);
+    NX_CHECK(guard.trigger() == nexigen::viewer::EcoTrigger::None);
 
-    ResourceGuard storm;
-    NX_CHECK(storm.observe(0, 0, 0) == ResourceMode::Normal);
-    NX_CHECK(storm.observe(1'000'000'000ULL, 0, 200'000) == ResourceMode::Eco);
-    NX_CHECK(storm.trigger() == EcoTrigger::Storm);
+    nexigen::viewer::ResourceGuard storm;
+    NX_CHECK(storm.observe(0, 0, 0) == nexigen::viewer::ResourceMode::Normal);
+    NX_CHECK(storm.observe(1'000'000'000ULL, 0, 200'000) == nexigen::viewer::ResourceMode::Eco);
+    NX_CHECK(storm.trigger() == nexigen::viewer::EcoTrigger::Storm);
     NX_CHECK(storm.to_string().find("eco") != std::string::npos);
 }
 
@@ -657,13 +664,13 @@ void suite_model() {
 
     const std::string export_path = temp_path("model-export.jsonl");
     model->select_only(last);
-    CpuSet forbidden;
+    runtime::CpuSet forbidden;
     NX_CHECK(forbidden.add(1023).has_value());
-    ThreadSpec forbidden_spec;
+    runtime::ThreadSpec forbidden_spec;
     forbidden_spec.set_cpus(forbidden);
     model->config().export_thread = forbidden_spec;
     NX_CHECK(!model->start_export(export_path, ExportFormat::Jsonl).has_value());
-    model->config().export_thread = ThreadSpec{};
+    model->config().export_thread = runtime::ThreadSpec{};
     NX_CHECK(model->start_export(export_path, ExportFormat::Jsonl).has_value());
     while (model->exporting()) {
         model->step_export(64);
@@ -893,29 +900,29 @@ void suite_thread_spec() {
             }
         }
         if (cpus.size() >= 2U) {
-            CpuSet requested;
+            runtime::CpuSet requested;
             NX_CHECK(requested.add(cpus[0]).has_value());
             NX_CHECK(requested.add(cpus[1]).has_value());
-            ThreadSpec spec;
+            runtime::ThreadSpec spec;
             spec.set_cpus(requested);
             NX_CHECK(spec.set_name("lgview-test").has_value());
-            spec.set_apply_mode(ThreadApplyMode::Required);
-            ThreadApplyReport report{};
-            NX_CHECK(apply_thread_spec_self(spec, report).has_value());
+            spec.set_apply_mode(runtime::ThreadApplyMode::Required);
+            runtime::ThreadApplyReport report{};
+            NX_CHECK(runtime::apply_thread_spec_self(spec, report).has_value());
         } else {
             std::printf("thread spec affinity test skipped: fewer than two CPUs\n");
         }
     }
     {
-        CpuSet forbidden;
+        runtime::CpuSet forbidden;
         NX_CHECK(forbidden.add(1023).has_value());
-        ThreadSpec spec;
+        runtime::ThreadSpec spec;
         spec.set_cpus(forbidden);
         auto capture = std::make_unique<CaptureThread>("Nexigen/Test/InvalidAffinity", spec);
         NX_CHECK(!capture->start().has_value());
     }
-    ThreadSpec invalid;
-    NX_CHECK(!invalid.set_scheduler(SchedulingPolicy::Other, 4).has_value());
+    runtime::ThreadSpec invalid;
+    NX_CHECK(!invalid.set_scheduler(runtime::SchedulingPolicy::Other, 4).has_value());
     NX_CHECK(!invalid.set_name("this-name-is-too-long").has_value());
 }
 

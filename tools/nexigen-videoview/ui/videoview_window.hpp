@@ -6,7 +6,7 @@
 
 #include "capture_stats.hpp"
 #include "decoded_frame.hpp"
-#include "resource_guard.hpp"
+#include <nexigen/viewer/resource_guard.hpp>
 #include "viewer_controller.hpp"
 
 struct GLFWwindow;
@@ -68,16 +68,16 @@ private:
     /// @brief Sample CPU/rate and throttle the next frame in ECO.
     void apply_resource_guard();
     /// @brief Build the resource guard configuration from the viewer config.
-    [[nodiscard]] ResourceGuardConfig guard_config() const;
+    [[nodiscard]] viewer::ResourceGuardConfig guard_config() const;
 
-    ViewerController& controller_; ///< Source owner and registry.
-    GLFWwindow* window_{nullptr};  ///< GLFW window.
-    unsigned int texture_{0U};     ///< GL video texture.
-    DecodedFrame frame_{};         ///< Last copied frame.
-    bool has_frame_{false};        ///< Whether `frame_` is valid.
-    int frames_{0};                ///< Rendered frame counter.
-    bool scripted_done_{false};    ///< Scripted check completed.
-    ResourceGuard guard_{};        ///< CPU/rate throttling.
+    ViewerController& controller_;  ///< Source owner and registry.
+    GLFWwindow* window_{nullptr};   ///< GLFW window.
+    unsigned int texture_{0U};      ///< GL video texture.
+    DecodedFrame frame_{};          ///< Last copied frame.
+    bool has_frame_{false};         ///< Whether `frame_` is valid.
+    int frames_{0};                 ///< Rendered frame counter.
+    bool scripted_done_{false};     ///< Scripted check completed.
+    viewer::ResourceGuard guard_{}; ///< CPU/rate throttling.
     std::uint64_t last_observe_ns_{0U};
     std::uint64_t last_cpu_ns_{0U};
     int last_rate_frames_{0};

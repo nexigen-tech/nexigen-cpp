@@ -1,4 +1,4 @@
-// nexigen-logview — reason reported when ECO mode is active.
+// nexigen_viewer_common — reason reported when ECO mode is active.
 #pragma once
 
 #include <array>
@@ -10,7 +10,7 @@
 
 #include <nexigen/core/enum_traits.hpp>
 
-namespace nexigen::logview {
+namespace nexigen::viewer {
 
 /// @brief What pushed the viewer into ECO mode.
 enum class EcoTrigger : std::uint8_t {
@@ -20,29 +20,29 @@ enum class EcoTrigger : std::uint8_t {
     Both,  ///< CPU and rate both exceeded their thresholds.
 };
 
-} // namespace nexigen::logview
+} // namespace nexigen::viewer
 
 namespace nexigen::core {
 
 /// @brief Vocabulary table for `EcoTrigger`.
-template <> struct EnumTraits<nexigen::logview::EcoTrigger> {
+template <> struct EnumTraits<nexigen::viewer::EcoTrigger> {
     /// @brief One table row.
     struct Entry {
-        nexigen::logview::EcoTrigger value; ///< Enumerator.
-        std::string_view name;              ///< Canonical lowercase wire name.
+        nexigen::viewer::EcoTrigger value; ///< Enumerator.
+        std::string_view name;             ///< Canonical lowercase wire name.
     };
     /// @brief Table covering every enumerator.
     static constexpr std::array<Entry, 4> entries{{
-        {nexigen::logview::EcoTrigger::None, "none"},
-        {nexigen::logview::EcoTrigger::Cpu, "cpu"},
-        {nexigen::logview::EcoTrigger::Storm, "storm"},
-        {nexigen::logview::EcoTrigger::Both, "both"},
+        {nexigen::viewer::EcoTrigger::None, "none"},
+        {nexigen::viewer::EcoTrigger::Cpu, "cpu"},
+        {nexigen::viewer::EcoTrigger::Storm, "storm"},
+        {nexigen::viewer::EcoTrigger::Both, "both"},
     }};
 };
 
 } // namespace nexigen::core
 
-namespace nexigen::logview {
+namespace nexigen::viewer {
 
 /// @brief Canonical name of an ECO trigger.
 /// @param trigger Trigger to render.
@@ -76,12 +76,12 @@ inline void from_json(const nlohmann::json& j, EcoTrigger& out) noexcept {
     static_cast<void>(from_string(j.get_ref<const nlohmann::json::string_t&>(), out));
 }
 
-} // namespace nexigen::logview
+} // namespace nexigen::viewer
 
 /// @brief `std::formatter` for `EcoTrigger`.
-template <> struct std::formatter<nexigen::logview::EcoTrigger> : std::formatter<std::string_view> {
+template <> struct std::formatter<nexigen::viewer::EcoTrigger> : std::formatter<std::string_view> {
     /// @brief Format the canonical name.
-    template <class Ctx> auto format(nexigen::logview::EcoTrigger trigger, Ctx& ctx) const {
-        return std::formatter<std::string_view>::format(nexigen::logview::to_string(trigger), ctx);
+    template <class Ctx> auto format(nexigen::viewer::EcoTrigger trigger, Ctx& ctx) const {
+        return std::formatter<std::string_view>::format(nexigen::viewer::to_string(trigger), ctx);
     }
 };

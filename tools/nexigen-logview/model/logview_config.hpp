@@ -13,6 +13,7 @@
 #include <nexigen/core/log_level.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/runtime/thread_management.hpp>
+#include <nexigen/runtime/thread_management_json.hpp>
 
 #include "color_manager.hpp"
 #include "delta_mode.hpp"
