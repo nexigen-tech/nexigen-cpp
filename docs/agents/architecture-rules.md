@@ -215,3 +215,8 @@ Before opening a change that touches module boundaries, answer in the proposal:
   signature-backed or listed with a dated reason in `cmake/public-surface.tsv`.
   The installed surface fell from 566 to 554 headers; hot-path/template headers
   stay public and are recorded rather than force-demoted.
+- 2026-12-13: `gate-stale-layering-rows` landed. The 16 zero-count
+  `core-detail-count` rows are deleted, so the count rule is symmetric: an
+  include without a row and a row without an include both fail, and a duplicate
+  row fails by name. `cmake/layering-baseline.tsv` is header-only, and
+  `promote-core-shared-utilities` is closed.

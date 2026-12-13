@@ -43,8 +43,9 @@ not recorded in the baseline.
 A source file SHALL NOT include `detail/` headers of a module other than its own.
 Sources under `tools/` MAY include `detail/` headers of the module their daemon
 wraps and SHALL NOT include `detail/` headers of any other module. `core/detail`
-includes SHALL be counted and baselined, not forbidden outright, until they are
-promoted to public headers.
+includes SHALL be counted against a per-module `core-detail-count` baseline row,
+not forbidden outright. Each module SHALL have at most one such row, and a
+duplicate row SHALL fail the check.
 
 #### Scenario: A foreign detail include fails the check
 
@@ -59,16 +60,26 @@ promoted to public headers.
 #### Scenario: core detail is baselined
 
 - **WHEN** a file includes a header under `nexigen/core/detail/`
-- **THEN** the check counts it against the per-module core-detail baseline and fails only if the count grows
+- **THEN** the check counts it against the per-module core-detail row and fails if the count exceeds that row
+
+#### Scenario: A core-detail row with no remaining include fails as stale
+
+- **WHEN** a `core-detail-count` row names a module that no longer includes any `nexigen/core/detail/` header
+- **THEN** the check exits non-zero, reports the row as stale and asks for it to be deleted
+
+#### Scenario: A duplicate core-detail row fails
+
+- **WHEN** two `core-detail-count` rows name the same module
+- **THEN** the check exits non-zero and names the duplicate row
 
 ### Requirement: Existing violations are recorded in a dated, shrink-only baseline
 
-Violations that existed when the gate was introduced SHALL be listed in a tracked
-baseline with a deadline and a reason per row. A new violation not in the
-baseline SHALL fail the check. A baseline row whose violation no longer exists
-SHALL fail the check as stale, and a row past its deadline SHALL fail the check.
-Baseline rows SHALL NOT be added after the gate lands, except to reduce the
-recorded count.
+Pre-existing violations SHALL be listed in a tracked baseline with a deadline and
+a reason per row. A new violation not in the baseline SHALL fail. A row whose
+violation no longer exists SHALL fail as stale, and a row past its deadline SHALL
+fail. A `core-detail-count` row is stale when its module no longer includes
+`nexigen/core/detail/`, so the count rule is symmetric. Baseline rows SHALL NOT
+be added after the gate lands, except to reduce the recorded count.
 
 #### Scenario: A new violation is not covered by the baseline
 
@@ -89,6 +100,11 @@ recorded count.
 
 - **WHEN** the `layering-contracts` change is archived
 - **THEN** no baseline row remains for the upward or same-rank rules, and only `core/detail` count rows remain
+
+#### Scenario: The baseline holds no rows
+
+- **WHEN** the `gate-stale-layering-rows` change is archived
+- **THEN** `cmake/layering-baseline.tsv` contains only its header line
 
 ### Requirement: Forwarding shim headers are exempt from the rank rule
 

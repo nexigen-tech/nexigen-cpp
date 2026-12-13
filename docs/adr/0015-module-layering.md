@@ -129,3 +129,20 @@ unchanged: this change does not alter the COM source set.
   change adds 23 public headers (19 in `contracts` plus the promoted `chrono/domain_map.hpp`, `chrono/time_base_access.hpp`, `core/http_parse.hpp` and `exec/sys_helpers.hpp`); the 1.4 target date is unchanged.
 - Follow-ups are tracked in `TODO.md`: `split-core-runtime`, `decompose-exec`,
   `per-module-cmake`, `promote-core-shared-utilities`, shim removal.
+
+## Amendment — 2026-12-13
+
+`promote-core-shared-utilities` closed, and the change
+`gate-stale-layering-rows` tightened the `core-detail-count` rule to match.
+
+A `core-detail-count` row is valid only while its module still includes a
+`nexigen/core/detail/` header. The gate already failed an include without a row
+and a count above its row; it now also fails a row whose module has no such
+include as stale, and a duplicate row for one module by name. The count rule is
+therefore symmetric: an include without a row and a row without an include both
+fail, and the baseline can no longer hold dead permission.
+
+The 16 remaining rows (73 allowed includes across 16 modules) were deleted. The
+tree carried zero `core/detail` includes when the change landed, so
+`cmake/layering-baseline.tsv` now contains only its header line. The `rank`,
+foreign-`detail` and shim rules are unchanged.

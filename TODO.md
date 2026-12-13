@@ -23,10 +23,13 @@
   с явными инстанциациями политик. Это структурная и compile-time работа;
   link-graph гейт она больше не разблокирует, потому что `app` → `com`/`phm`
   уже объявлены внутри COM-гейта. См. [ADR 0017](docs/adr/0017-link-graph-gate.md).
-- [ ] `promote-core-shared-utilities` — публичные `core/json_field.hpp`,
+- [x] `promote-core-shared-utilities` — публичные `core/json_field.hpp`,
   `core/fault_injection.hpp`, `core/int128.hpp` вместо `core/detail`-включений,
   после чего удалить `core-detail-count` строки из `cmake/layering-baseline.tsv`.
   См. [ADR 0015](docs/adr/0015-module-layering.md).
+  Закрыто 2026-12-13 (`gate-stale-layering-rows`): 16 строк разрешали 73
+  включения, фактических — 0; строки удалены, baseline содержит только заголовок,
+  а гейт теперь отвергает строку с нулевым счётом как устаревшую.
 - [ ] Удалить форвардинг-shim'ы `exec/`, `phm/`, `sm/` после окна депрекации
   (один tagged release), вместе с `tests/contracts/shim_compat_test.cpp`.
   См. [ADR 0015](docs/adr/0015-module-layering.md).

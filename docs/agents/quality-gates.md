@@ -68,7 +68,11 @@ Pre-existing violations live in `cmake/layering-baseline.tsv`
 (`file<TAB>line<TAB>rule<TAB>include<TAB>deadline<TAB>reason`). A new violation
 fails, a baseline row whose violation is gone fails as stale (delete it), and a
 row past its deadline fails. `core-detail-count` rows are per-module ceilings;
-they may only shrink. A marked shim header additionally needs a row in
+they may only shrink, a row whose module no longer includes
+`nexigen/core/detail/` fails as stale (so the count rule is symmetric: an
+include without a row and a row without an include both fail), and a second row
+for one module fails as a duplicate. The baseline now holds no rows: the file
+contains only its header line. A marked shim header additionally needs a row in
 `quality/shim-budget.tsv` (`module<TAB>count<TAB>deadline<TAB>reason`): a module
 above its count fails, an unlowered row after a removal fails as stale, and a
 non-zero row past its deadline fails. The table starts and ends at zero; adding

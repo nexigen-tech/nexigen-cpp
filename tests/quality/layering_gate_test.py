@@ -132,6 +132,24 @@ class GateTest(unittest.TestCase):
                          "\tmoved with the payload\n"]
         self.assert_fails("core/detail includes grew from 0 to 1")
 
+    def test_stale_core_detail_count_row_fails(self) -> None:
+        self.baseline = ["low\t3\tcore-detail-count\tnexigen/core/detail\t2027-03-31"
+                         "\tmoved with the payload\n"]
+        self.assert_fails("stale row, the violation no longer exists: low "
+                          "core-detail-count nexigen/core/detail (delete the row)")
+
+    def test_duplicate_core_detail_count_rows_fail(self) -> None:
+        self.write("include/nexigen/low/a.hpp",
+                   "#pragma once\n#include <nexigen/core/detail/json_field.hpp>\n")
+        self.baseline = ["low\t1\tcore-detail-count\tnexigen/core/detail\t2027-03-31"
+                         "\tfirst row\n",
+                         "low\t5\tcore-detail-count\tnexigen/core/detail\t2027-03-31"
+                         "\tduplicate row\n"]
+        code, output = self.run_gate()
+        self.assertEqual(code, 1, output)
+        self.assertIn("baseline:3: duplicate core-detail-count row for low", output)
+        self.assertNotIn("grew from", output)
+
     def test_shim_forwards_without_failing(self) -> None:
         self.write("include/nexigen/low/new.hpp", "#pragma once\nstruct New {};\n")
         self.write("include/nexigen/high/old.hpp",

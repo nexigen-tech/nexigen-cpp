@@ -23,6 +23,12 @@ row above the measured count fails as stale, and a non-zero row past its
 deadline fails, so the count only shrinks and a shim is always a recorded,
 dated measure.
 
+A `core-detail-count` row is valid only while its module still includes a
+`nexigen/core/detail/` header: the row is a per-module ceiling, there is at most
+one row per module, and a duplicate row fails. A row whose module has no such
+include fails as stale, so an include without a row and a row without an include
+both fail.
+
 Usage:
   check_layering.py [--root DIR] [--table PATH] [--baseline PATH]
                     [--shim-budget PATH] [--today YYYY-MM-DD]
@@ -471,6 +477,10 @@ def run(root: Path, table_path: Path, baseline_path: Path, today: _dt.date,
             errors.append(f"baseline:{row['number']}: row expired on {row['deadline']}: "
                           f"{row['file']} ({row['rule']})")
         if row["rule"] == CORE_DETAIL_RULE:
+            if row["file"] in count_rows:
+                errors.append(f"baseline:{row['number']}: duplicate "
+                              f"{CORE_DETAIL_RULE} row for {row['file']}")
+                continue
             count_rows[row["file"]] = row
             continue
         key = (row["file"], row["rule"], row["include"])
@@ -508,6 +518,12 @@ def run(root: Path, table_path: Path, baseline_path: Path, today: _dt.date,
         elif count > int(row["line"]):
             errors.append(f"{module}: core/detail includes grew from {row['line']} "
                           f"to {count}")
+
+    for module, row in sorted(count_rows.items()):
+        if core_detail.get(module, 0) == 0:
+            errors.append(f"baseline:{row['number']}: stale row, the violation no "
+                          f"longer exists: {module} {CORE_DETAIL_RULE} "
+                          f"nexigen/core/detail (delete the row)")
 
     if errors:
         for message in errors:

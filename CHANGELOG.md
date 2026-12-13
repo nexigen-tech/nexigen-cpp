@@ -1,5 +1,39 @@
 # Changelog
 
+## Unreleased — gate-stale-layering-rows
+
+### A `core-detail-count` row no longer outlives its include
+
+The layering gate checked `core/detail` counts in one direction only: a module
+above its baseline row failed and a module with an include but no row failed,
+but a row whose module had no includes was invisible. Sixteen such rows were
+still in `cmake/layering-baseline.tsv` after `promote-core-shared-utilities`
+finished in code, allowing 73 includes over a tree with zero.
+
+- **The count rule is symmetric.** `cmake/check_layering.py` now fails a
+  `core-detail-count` row whose module no longer includes any
+  `nexigen/core/detail/` header, with the same "stale row, the violation no
+  longer exists: … (delete the row)" wording the rank baseline uses, and fails
+  a duplicate row for one module by name instead of silently shadowing it. The
+  module docstring records both rules.
+- **The baseline is header-only.** All 16 rows (73 allowed includes, 0 actual)
+  are deleted from `cmake/layering-baseline.tsv`, a `-16` line diff; the gate
+  prints `0 baseline row(s), 0 core/detail include(s) in 0 module(s)`.
+- **Two scenarios added.** `tests/quality/layering_gate_test.py` gains
+  `test_stale_core_detail_count_row_fails` and
+  `test_duplicate_core_detail_count_rows_fail`; all 30 scenarios pass, the two
+  existing count scenarios are unchanged, and a temporary `app` row fails the
+  real tree as stale.
+- **The spec and the records agree.** `quality/module-layering` gains a
+  stale-row scenario, a duplicate-row scenario and an end-state scenario "the
+  baseline holds no rows", and
+  `openspec validate gate-stale-layering-rows --strict` passes.
+  `docs/agents/quality-gates.md`, the refinement log in
+  `docs/agents/architecture-rules.md`, ADR 0015 and `TODO.md` state the same
+  end state; `promote-core-shared-utilities` is closed.
+- **No threshold moves.** `scripts/run-quality-gates.sh` stays green and
+  `cmake/check_ratchet.py` still accepts 50 gates.
+
 ## Unreleased — close-hygiene
 
 ### The aggregate coverage target is met and the bookkeeping matches the tree
