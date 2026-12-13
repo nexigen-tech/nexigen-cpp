@@ -1,5 +1,31 @@
 # Changelog
 
+## Unreleased — reconcile-todo-roadmap
+
+### The roadmap's layering section matches the tree
+
+`TODO.md` advertised four layering follow-ups as open after their changes had
+already shipped: `split-core-runtime` (archived 2026-12-12),
+`per-module-cmake` (archived `2026-12-12-module-surface`),
+`application-slimming` (archived `2026-12-13-split-application`) and the
+forwarding-shim removal (archived `2026-12-13-shim-removal`).
+
+- **Four bullets collapse into one `[x]` record.** The line names each change,
+  its archive date, the ADR that holds the decision (0018, 0019, 0024) and the
+  proof that keeps it from regressing: `include/nexigen/runtime/`, 17
+  `src/<module>/CMakeLists.txt` with `cmake/check_link_graph.py` at 28 targets in
+  18 modules, the explicit `template class Application<...>` instantiations in
+  `src/app/`, `quality/shim-budget.tsv` at 0, and `cmake/check_layering.py` for
+  the rank floor.
+- **One open item remains.** `decompose-exec` keeps its full text, including the
+  two headers it still has to split (`application.hpp`,
+  `telemetry_core.hpp`), and is the section's only `- [ ]` bullet.
+- **Nothing else moves.** The `nexigen-hub` dashboard, the JSON "Optional"
+  bullet and P3-30/P3-38/P3-40/P3-42 are untouched; `git diff TODO.md` shows the
+  layering section only. No gate reads the roadmap, so the change is a
+  documentation correction: `scripts/run-quality-gates.sh` stays green and
+  `cmake/check_ratchet.py` accepts the same gates.
+
 ## Unreleased — gate-stale-layering-rows
 
 ### A `core-detail-count` row no longer outlives its include

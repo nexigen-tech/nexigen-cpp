@@ -51,6 +51,10 @@ already ticked by `gate-stale-layering-rows`; the other four bullets were not.
 ## Verification
 
 - `grep -n '^- \[ \]' TODO.md` in the layering section returns only `decompose-exec`.
-- For each collapsed bullet, `ls openspec/changes/archive | grep <slug>` finds the change.
+- For each collapsed bullet, the archive that delivered it is present. The
+  delivering slug can differ from the TODO slug (`per-module-cmake` landed in
+  `2026-12-12-module-surface`, `application-slimming` in
+  `2026-12-13-split-application`), so check the archive named on the TODO line
+  rather than grepping the bullet name.
 - `scripts/run-quality-gates.sh` stays green (no gate reads `TODO.md`, which is the point of the
   change).

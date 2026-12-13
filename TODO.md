@@ -8,21 +8,20 @@
 `cmake/check_layering.py`, `cmake/layering.tsv`.
 Каждый пункт — отдельная openspec-смена; ссылается на ADR 0015.
 
-- [ ] `split-core-runtime` — отделить vocabulary-типы `core` от runtime-механизмов
-  (`thread_management`, `shard_pool`, `worker_thread`, `spsc_ring_buffer`), чтобы
-  `core` оставался рангом 0 без рантайма. См. [ADR 0015](docs/adr/0015-module-layering.md).
 - [ ] `decompose-exec` — разбить `exec` на подобласти manifest/layout,
   supervision и state control; разделить `application.hpp` и `telemetry_core.hpp`.
   См. [ADR 0015](docs/adr/0015-module-layering.md).
-- [ ] `per-module-cmake` — `src/<module>/CMakeLists.txt` с явными link-рёбрами
-  вместо одного корневого `CMakeLists.txt`. Опирается на уже проверенный
-  declared link graph из [ADR 0017](docs/adr/0017-link-graph-gate.md); гейт
-  `cmake/check_link_graph.py` остаётся арбитром и после разбиения.
-  См. [ADR 0015](docs/adr/0015-module-layering.md).
-- [ ] `application-slimming` — вынести `application.hpp` в скомпилированное тело
-  с явными инстанциациями политик. Это структурная и compile-time работа;
-  link-graph гейт она больше не разблокирует, потому что `app` → `com`/`phm`
-  уже объявлены внутри COM-гейта. См. [ADR 0017](docs/adr/0017-link-graph-gate.md).
+- [x] Остальные четыре follow-up'а закрыты: `split-core-runtime` (`core` вышел в
+  ранг 0 без рантайма, `include/nexigen/runtime/`; архив 2026-12-12,
+  [ADR 0024](docs/adr/0024-core-runtime-module.md)), `per-module-cmake` (17
+  `src/<module>/CMakeLists.txt` с явными link-рёбрами, `cmake/check_link_graph.py`
+  держит 28 целей в 18 модулях; архив `2026-12-12-module-surface`,
+  [ADR 0019](docs/adr/0019-module-surface.md)), `application-slimming` (явные
+  `template class Application<...>` в `src/app/`; архив
+  `2026-12-13-split-application`,
+  [ADR 0018](docs/adr/0018-application-compile-surface.md)), удаление
+  форвардинг-shim'ов (0 shim'ов, `quality/shim-budget.tsv` в нуле; архив
+  `2026-12-13-shim-removal`). Ранг держит `cmake/check_layering.py`.
 - [x] `promote-core-shared-utilities` — публичные `core/json_field.hpp`,
   `core/fault_injection.hpp`, `core/int128.hpp` вместо `core/detail`-включений,
   после чего удалить `core-detail-count` строки из `cmake/layering-baseline.tsv`.
@@ -30,9 +29,6 @@
   Закрыто 2026-12-13 (`gate-stale-layering-rows`): 16 строк разрешали 73
   включения, фактических — 0; строки удалены, baseline содержит только заголовок,
   а гейт теперь отвергает строку с нулевым счётом как устаревшую.
-- [ ] Удалить форвардинг-shim'ы `exec/`, `phm/`, `sm/` после окна депрекации
-  (один tagged release), вместе с `tests/contracts/shim_compat_test.cpp`.
-  См. [ADR 0015](docs/adr/0015-module-layering.md).
 
 ## JSON — module-wide out-of-line program (ADR 0032, ADR 0033, ADR 0034, ADR 0035)
 
