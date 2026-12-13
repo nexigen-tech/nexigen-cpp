@@ -1060,6 +1060,23 @@ if(NEXIGEN_COMPLEXITY_PYTHON)
     set_tests_properties(nexigen_layering_gate_selftest PROPERTIES
         LABELS "quality" TIMEOUT 120)
 
+    # Architecture-docs parity gate (spec quality/module-layering): the three
+    # module tables and the mermaid map must state the ranks of
+    # cmake/layering.tsv, also run from scripts/run-quality-gates.sh.
+    add_test(NAME nexigen_architecture_docs_gate
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/cmake/check_architecture_docs.py"
+                --root "${PROJECT_SOURCE_DIR}")
+    set_tests_properties(nexigen_architecture_docs_gate PROPERTIES
+        LABELS "quality" TIMEOUT 120)
+
+    # Scenario tests for the architecture-docs gate itself.
+    add_test(NAME nexigen_architecture_docs_gate_selftest
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/tests/quality/architecture_docs_gate_test.py")
+    set_tests_properties(nexigen_architecture_docs_gate_selftest PROPERTIES
+        LABELS "quality" TIMEOUT 120)
+
     # Link-graph gate (spec quality/link-graph): the target-to-module table,
     # the include-versus-link rule, the rank direction and the shrink-only
     # baseline, with the same inputs as scripts/run-quality-gates.sh.

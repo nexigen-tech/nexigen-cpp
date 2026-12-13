@@ -146,3 +146,16 @@ The 16 remaining rows (73 allowed includes across 16 modules) were deleted. The
 tree carried zero `core/detail` includes when the change landed, so
 `cmake/layering-baseline.tsv` now contains only its header line. The `rank`,
 foreign-`detail` and shim rules are unchanged.
+
+## Amendment — 2026-12-13
+
+The documented ranks are now machine-checked against this decision's table.
+`cmake/check_architecture_docs.py` reads `cmake/layering.tsv` and verifies that
+the module tables of `docs/architecture.md`, `docs/project-brief.md` and
+`docs/project-overview-rus.md` state every module exactly once, in the `R<n>`
+notation, with its real rank, and that the `docs/architecture.md` mermaid map
+places every module under the subgraph whose label names its rank. The check
+runs in `scripts/run-quality-gates.sh` and as
+`nexigen_architecture_docs_gate`, and rule 1.5 in
+`docs/agents/architecture-rules.md` is now `[now]`. The rank table remains the
+sole authority; the documents are checked against it, never the reverse.

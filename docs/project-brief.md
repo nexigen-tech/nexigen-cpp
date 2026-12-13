@@ -11,7 +11,7 @@
 `nexigen-python`): платформа **C++23** для Linux под жёсткий real-time, HIL-стенды
 и симуляторы аппаратуры, **плюс** инженерная инфраструктура — демоны, утилиты и
 GUI-инструменты. Ubuntu 26.04 LTS, x86-64/ARM64. Объём — ~151 k строк C++,
-~1 060 файлов, 16 модулей, 19 бинарников инструментов.
+~1 060 файлов, 18 модулей, 19 бинарников инструментов.
 
 Ключевые принципы:
 
@@ -39,26 +39,28 @@ GUI-инструменты. Ubuntu 26.04 LTS, x86-64/ARM64. Объём — ~151 
 - **Мандат 12**: nlohmann/json — единственная разрешённая JSON-библиотека,
   **ровно v3.12.0** (`find_package(... 3.12.0 EXACT)`, pinned FetchContent fallback).
 
-## 2. Модули (16) и CMake-цели
+## 2. Модули (18) и CMake-цели
 
 | Слой | Модуль | Цель | Тип | Назначение |
 |---|---|---|---|---|
-| L0 | `core` | `nexigen_core` | INTERFACE | `Result`/`ErrorCode`, сериализация, enum-словари, `SpscRingBuffer`, `ShardPool`, `thread_management`, `worker_thread`, `sink_pack::Fanout`, `sink_io`, `settings_io`, `integrity` (CRC-32C/64, SHA-256), журнал диагностики |
-| L1 | `chrono` | `nexigen_chrono` | STATIC | `Timestamp`, калиброванный `StampSource`, `CivilTime`, `Provider`/`Worker`, time-sync монитор, **time base** (домены, seqlock-блок `/nexigen-timebase`, история, `nexigen-chronod`) |
-| L1 | `com` | `nexigen_com` | STATIC, **gate** | SOA поверх iceoryx2: `Node`, pub/sub, request/response, `Event`/`EventChannel`, `Field`, `WaitSet`, `ServiceManifest`, E2E |
-| L1 | `hw::can` | `nexigen_hw_can` | STATIC | CAN ISO-11898: `CanMessage`, каналы, `CanDriver`, provenance; COM-мосты в `nexigen_hw_can_com` |
-| L1 | `canopen` | `nexigen_canopen` | STATIC | Транспортно-независимые CANopen-примитивы: CiA 306 EDS/DCF, PDO unpack, SDO decode/segmented, COB-ID routing, NMT/EMCY словари. Зависит от `core`, `chrono`, `hw::can`; **без COM/телеметрии** |
-| L2 | `logging` | `nexigen_logging` | STATIC | Асинхронные логгеры (Console/File/Composite/Null), `LogRecord` с отложенным форматом, anti-spam, ротация, `LogFrame`/`nexigen-logd` |
-| L2 | `metrics` | `nexigen_metrics` | STATIC | Counter/Gauge/StateGauge, explicit+exponential histogram, descriptive stats, `MetricProvider`, sinks, Prometheus, `MetricFrame` |
-| L2 | `tracing` | `nexigen_tracing` | STATIC | `TracerProvider` (~10 MiB), `ScopedSpan`, контекст между потоками/процессами, console/JSONL/Chrome(Perfetto) sinks, `SpanFrame` |
-| L2 | `diagnostics` | `nexigen_diagnostics` | STATIC | `Stopwatch` / `ScopedStopwatch`, бюджеты РВ, снимки лапов |
-| L2 | `recorder` | `nexigen_recorder` | STATIC | Self-contained raw-сессии: `.nxrec` + `.nxidx` + `.nxvid` + `session.json`, writer/reader, CRC-32C, ротация/retention, inventory. **Не линкует COM/media/MCAP** |
-| L3 | `app` | `nexigen_app` | STATIC | CLI, слияние настроек, telemetry layout, `Infrastructure<Policy>` (логгер+метрики+трейсинг+time base, `signalfd`) |
-| L3 | `exec` | `nexigen_exec` | STATIC | Suite/instance lifecycle, detached-супервизор, `fork`/`setsid`/`execvp`, readiness, Function Groups, манифесты, cgroup/rlimit |
-| L3 | `hub` | `nexigen_hub` | STATIC | Discovery (inotify), tailer'ы с `GapMarker`, один epoll-цикл, HTTP/SSE + web UI, read-only |
-| L3 | `phm` | `nexigen_phm` | STATIC, gate | Checkpoints (alive/logical/deadline), claims/security, recovery, fault log, `/dev/watchdog` |
-| L3 | `sm` | `nexigen_sm` | STATIC, gate | Арбитраж Function Groups, RootFG, LSM, UCM, аудит переходов |
-| L3 | `synchro` | `nexigen_synchro` | STATIC, gate | Фазовая сетка поверх `com` event-каналов: `SyncGenerator`/`SyncConsumer`/`SyncRunner`, `SyncSchedule`, watchdog, латентность IPC/e2e |
+| R0 | `core` | `nexigen_core` | INTERFACE | `Result`/`ErrorCode`, сериализация, enum-словари, `sink_pack::Fanout`, `sink_io`, `settings_io`, `integrity` (CRC-32C/64, SHA-256), журнал диагностики; потоки и очереди — в `runtime` |
+| R1 | `runtime` | `nexigen_runtime` | STATIC | Потоки и очереди: `CpuSet`/`ThreadSpec`/`apply_thread_spec_self`, `thread_management`, `worker_thread`, `affinity`, `spsc_ring_buffer`, `shard_pool`, `worker_tuning` |
+| R2 | `chrono` | `nexigen_chrono` | STATIC | `Timestamp`, калиброванный `StampSource`, `CivilTime`, `Provider`/`Worker`, time-sync монитор, **time base** (домены, seqlock-блок `/nexigen-timebase`, история, `nexigen-chronod`) |
+| R2 | `com` | `nexigen_com` | STATIC, **gate** | SOA поверх iceoryx2: `Node`, pub/sub, request/response, `Event`/`EventChannel`, `Field`, `WaitSet`, `ServiceManifest`, E2E |
+| R3 | `contracts` | `nexigen_contracts` | INTERFACE | Общая лексика состояний, recovery и RootFG: plain payload'ы и enum'ы для `exec`/`sm`/`phm`/`app`/`tracing` |
+| R3 | `diagnostics` | `nexigen_diagnostics` | STATIC | `Stopwatch` / `ScopedStopwatch`, бюджеты РВ, снимки лапов |
+| R3 | `logging` | `nexigen_logging` | STATIC | Асинхронные логгеры (Console/File/Composite/Null), `LogRecord` с отложенным форматом, anti-spam, ротация, `LogFrame`/`nexigen-logd` |
+| R3 | `metrics` | `nexigen_metrics` | STATIC | Counter/Gauge/StateGauge, explicit+exponential histogram, descriptive stats, `MetricProvider`, sinks, Prometheus, `MetricFrame` |
+| R3 | `tracing` | `nexigen_tracing` | STATIC | `TracerProvider` (~10 MiB), `ScopedSpan`, контекст между потоками/процессами, console/JSONL/Chrome(Perfetto) sinks, `SpanFrame` |
+| R4 | `recorder` | `nexigen_recorder` | STATIC | Self-contained raw-сессии: `.nxrec` + `.nxidx` + `.nxvid` + `session.json`, writer/reader, CRC-32C, ротация/retention, inventory. **Не линкует COM/media/MCAP** |
+| R4 | `phm` | `nexigen_phm` | STATIC, gate | Checkpoints (alive/logical/deadline), claims/security, recovery, fault log, `/dev/watchdog` |
+| R4 | `sm` | `nexigen_sm` | STATIC, gate | Арбитраж Function Groups, RootFG, LSM, UCM, аудит переходов |
+| R5 | `app` | `nexigen_app` | STATIC | CLI, слияние настроек, telemetry layout, `Infrastructure<Policy>` (логгер+метрики+трейсинг+time base, `signalfd`) |
+| R5 | `synchro` | `nexigen_synchro` | STATIC, gate | Фазовая сетка поверх `com` event-каналов: `SyncGenerator`/`SyncConsumer`/`SyncRunner`, `SyncSchedule`, watchdog, латентность IPC/e2e |
+| R6 | `exec` | `nexigen_exec` | STATIC | Suite/instance lifecycle, detached-супервизор, `fork`/`setsid`/`execvp`, readiness, Function Groups, манифесты, cgroup/rlimit |
+| R6 | `hw::can` | `nexigen_hw_can` | STATIC | CAN ISO-11898: `CanMessage`, каналы, `CanDriver`, provenance; COM-мосты в `nexigen_hw_can_com` |
+| R7 | `hub` | `nexigen_hub` | STATIC | Discovery (inotify), tailer'ы с `GapMarker`, один epoll-цикл, HTTP/SSE + web UI, read-only |
+| R7 | `canopen` | `nexigen_canopen` | STATIC | Транспортно-независимые CANopen-примитивы: CiA 306 EDS/DCF, PDO unpack, SDO decode/segmented, COB-ID routing, NMT/EMCY словари. Зависит от `core`, `chrono`, `hw::can`; **без COM/телеметрии** |
 
 Дополнительные цели только при `NEXIGEN_ENABLE_COM=ON`: `nexigen_state_client`,
 `nexigen_exec_control` (COM-реализация `ControlHost`), `nexigen_hw_can_com`,

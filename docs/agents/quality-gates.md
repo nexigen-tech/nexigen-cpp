@@ -32,6 +32,7 @@ It is idempotent.
 | Sampled header cost (release bar) | `cmake/measure_header_cost.py`, `cmake/release_bar.py` (`header-cost`) | `cmake/header-cost-sample.txt`, `quality/header-cost.tsv` |
 | Latency baseline (report-only) | `cmake/check_latency.py`, `cmake/release_bar.py` (`latency`) | `quality/latency.tsv` (nightly artifact) |
 | Module layering | `cmake/check_layering.py` | `cmake/layering.tsv`, `cmake/layering-baseline.tsv`, `quality/shim-budget.tsv` |
+| Architecture documentation parity | `cmake/check_architecture_docs.py` | `docs/architecture.md`, `docs/project-brief.md`, `docs/project-overview-rus.md`, `cmake/layering.tsv` |
 | Detail privacy | `cmake/check_detail_privacy.py` | `cmake/detail-api-baseline.tsv` |
 | Link graph | `cmake/check_link_graph.py` | `cmake/link-targets.tsv`, `cmake/layering.tsv`, `cmake/link-graph-baseline.tsv` |
 | JSON-free headers | `cmake/check_json_free.py` | `cmake/json-free-headers.txt` |
@@ -85,6 +86,28 @@ To add a module, create `include/nexigen/<module>/` and add its row to
 `cmake/layering.tsv`; an unranked directory under `include/nexigen/` fails the
 check. Changing a rank is a one-line, reviewed edit of the same table. The
 decision record is `docs/adr/0015-module-layering.md`.
+
+## Architecture documentation parity
+
+```sh
+python3 cmake/check_architecture_docs.py --root .
+```
+
+`cmake/layering.tsv` is the authority, and the documents are checked against it:
+the module tables of `docs/architecture.md`, `docs/project-brief.md` and
+`docs/project-overview-rus.md` must state every ranked module exactly once, in
+the `R<n>` notation, with its real rank. The mermaid map in
+`docs/architecture.md` must place every module under the subgraph whose label
+names its rank; only the standalone `core` node may carry its rank in the label
+(`core · ранг 0`), so a node cannot self-declare a different rank. A wrong rank,
+a missing or duplicated module, an `L<n>` cell, a misplaced diagram node, a rank
+label on a non-`core` node and an unparsable diagram each fail with the document
+and line; an `L<n>` cell states that the rank table is the only numbering.
+`--self-test` covers those failure modes, the passing tree is exercised by
+`tests/quality/architecture_docs_gate_test.py`, and the gate runs in
+`scripts/run-quality-gates.sh` and as the `nexigen_architecture_docs_gate` CTest
+entry beside the layering gate. The document list is a constant in the script,
+so adding a fourth document is a one-line edit.
 
 ## Detail privacy
 

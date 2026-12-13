@@ -104,28 +104,28 @@ worker'ов компилируются один раз, а hot-path `SpscRingBuf
 
 ```mermaid
 flowchart TB
-    subgraph R6["ранг 7 · обсерватория"]
+    subgraph rank7["ранг 7 · обсерватория"]
         HUB["hub<br/>discovery · streaming · HTTP/SSE"]
         COP["canopen<br/>EDS/DCF · PDO · SDO · COB-ID"]
     end
 
-    subgraph R5["ранг 6 · исполнение и оборудование"]
+    subgraph rank6["ранг 6 · исполнение и оборудование"]
         EXEC["exec<br/>suite · instances · supervision · Function Groups"]
         HW["hw<br/>CAN ISO-11898 · адаптеры"]
     end
 
-    subgraph R4["ранг 5 · прикладной слой"]
+    subgraph rank5["ранг 5 · прикладной слой"]
         APP["app<br/>CLI · settings · TelemetryCore · supervision"]
         SYN["synchro<br/>phase grid · generator · consumer · runner"]
     end
 
-    subgraph R3["ранг 4 · сервисы и хранение"]
+    subgraph rank4["ранг 4 · сервисы и хранение"]
         REC["recorder<br/>session writer/reader · CRC · retention"]
         PHM["phm<br/>supervision · recovery · watchdog"]
         SM["sm<br/>arbitration · RootFG · UCM · LSM"]
     end
 
-    subgraph R2["ранг 3 · общая лексика и телеметрия"]
+    subgraph rank3["ранг 3 · общая лексика и телеметрия"]
         CON["contracts<br/>state · recovery · group payloads"]
         DIA["diagnostics<br/>stopwatch"]
         LOG["logging<br/>loggers · records · daemon transport"]
@@ -133,12 +133,12 @@ flowchart TB
         TRC["tracing<br/>provider · spans · sinks"]
     end
 
-    subgraph R1b["ранг 2 · время и транспорт"]
+    subgraph rank2["ранг 2 · время и транспорт"]
         CHR["chrono<br/>timestamp · stamp source · time base"]
         COM["com<br/>iceoryx2 SOA"]
     end
 
-    subgraph R1["ранг 1 · исполнение"]
+    subgraph rank1["ранг 1 · исполнение"]
         RUNT["runtime<br/>threads · workers · SPSC · shards · affinity"]
     end
 

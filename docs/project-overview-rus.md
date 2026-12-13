@@ -55,18 +55,22 @@ CI (`.github/workflows/ci.yml`) повторяет локальные тиры: 
 
 | Слой | Модули | Назначение |
 |---|---|---|
-| L0 | `core` | `Result`/`ErrorCode`, SPSC-очереди, потоки и affinity, sink/settings-инфраструктура, integrity |
-| L1 | `chrono`, `com`, `hw::can`, `canopen` | время и TSC, IPC поверх iceoryx2, CAN ISO-11898, CANopen |
-| L2 | `logging`, `metrics`, `tracing`, `diagnostics`, `recorder` | телеметрия, измерения интервалов, raw-сессии `.nxrec` |
-| L3 | `app`, `exec`, `hub`, `phm`, `sm`, `synchro` | бутстрап приложения, супервизия suite, наблюдаемость, здоровье, состояния, фазовая сетка |
-| L4 | 20 инструментов `tools/nexigen-*` | CLI, демоны и вьюеры |
+| R0 | `core` | `Result`/`ErrorCode`, sink/settings-инфраструктура, integrity |
+| R1 | `runtime` | потоки и очереди: SPSC-шарды, worker'ы, affinity |
+| R2 | `chrono`, `com` | время и TSC, IPC поверх iceoryx2 |
+| R3 | `contracts`, `diagnostics`, `logging`, `metrics`, `tracing` | общая лексика состояний и recovery, телеметрия, измерения интервалов |
+| R4 | `recorder`, `phm`, `sm` | raw-сессии `.nxrec`, здоровье платформы, состояния |
+| R5 | `app`, `synchro` | бутстрап приложения, фазовая сетка |
+| R6 | `exec`, `hw::can` | супервизия suite, CAN ISO-11898 |
+| R7 | `hub`, `canopen` | наблюдаемость, CANopen |
+| вне рангов | 20 инструментов `tools/nexigen-*` | CLI, демоны и вьюеры |
 
 `nexigen::core` — INTERFACE-модуль из шаблонов и inline-кода; остальные модули компилируют холодные пути в статические архивы. `recorder` зависит только от `core` и `chrono` и по построению не линкует COM, media, MCAP или FFmpeg.
 
 ## 4. Структура репозитория
 
 ```text
-include/nexigen/    16 модулей, публичные заголовки (496 вне detail/)
+include/nexigen/    18 модулей, публичные заголовки (496 вне detail/)
 src/                177 .cpp — холодные пути модулей
 tests/              21 каталог; 135 файлов с проверками, 6 fuzz-целей
 tools/              20 CLI-инструментов и демонов
@@ -98,6 +102,9 @@ benchmarks/         бенчмарки горячих путей
 | CTest-регистраций | 179 |
 | Проверок `NX_CHECK` | 14 552 в 135 файлах |
 | Fuzz-целей | 6 |
+
+Числа в таблице — снимок за период 24.10.2026 — 09.12.2026; актуальный состав
+модулей — в разделе 3.
 
 Активные смены: `raise-aggregate-coverage` (11/15) и `quality-9-5` (66/67, открыт один пункт).
 

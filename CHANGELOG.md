@@ -1,5 +1,37 @@
 # Changelog
 
+## Unreleased — architecture-docs-parity
+
+### The architecture documents state the real ranks
+
+`cmake/layering.tsv` carried 18 modules and ranks 0–7 while
+`docs/project-brief.md` and `docs/project-overview-rus.md` still described a
+five-level scheme from before `runtime`, `contracts` and the `canopen`/`hub`
+move.
+
+- **Two tables rebuilt.** Both now state `R0`–`R7` with all 18 modules:
+  `runtime` (R1) and `contracts` (R3) are added, and `hw::can` 6, `canopen` 7,
+  `recorder` 4, `phm`/`sm` 4, `app`/`synchro` 5, `exec` 6 and `hub` 7 match the
+  table. `project-brief.md` is no longer "(16)", and `core` no longer claims the
+  thread, worker and ring primitives that moved to `runtime`.
+- **Rule 1.5 is mechanical.** `cmake/check_architecture_docs.py` reads
+  `cmake/layering.tsv` and checks every module table plus the
+  `docs/architecture.md` mermaid map for a missing, duplicated, extra or
+  wrongly ranked module and for the retired `L<n>` numbering. The diagram's
+  subgraph identifiers are `rank1`…`rank7`, so they no longer shadow the
+  notation.
+- **Wired like the layering gate.** It runs in
+  `scripts/run-quality-gates.sh`, as `nexigen_architecture_docs_gate` and
+  `nexigen_architecture_docs_gate_selftest` in CTest, is documented in
+  `docs/agents/quality-gates.md`, and rule 1.5 in
+  `docs/agents/architecture-rules.md` is `[now]`. ADR 0015 records the
+  amendment.
+- **Verification follow-up.** The module-count sentences outside the tables now
+  say 18 (`docs/project-brief.md`, `docs/project-overview-rus.md`; the dated
+  snapshot stays dated), and the diagram gate rejects a `· ранг <n>` label on
+  any node except the standalone `core` node, so a node cannot self-declare its
+  rank outside its subgraph.
+
 ## Unreleased — latency-baseline
 
 ### The platform publishes its first pinned p99.9 series
