@@ -8,10 +8,10 @@ most of the gain is not ratcheted: a module can lose two to five points without 
 
 | Row | Floor | Measured | Slack |
 |---|---:|---:|---:|
-| `coverage.module logging` | 91.7 | 96.5 | 4.8 |
+| `coverage.module logging` | 91.7 | 96.4 | 4.7 |
 | `coverage.module exec` | 93.3 | 96.2 | 2.9 |
 | `coverage.module canopen` | 95.0 | 96.9 | 1.9 |
-| `coverage.module hub` | 95.9 | 97.1 | 1.2 |
+| `coverage.module hub` | 95.9 | 97.0 | 1.1 |
 | `coverage.module recorder` | 96.1 | 96.9 | 0.8 |
 | `coverage.module metrics` | 95.8 | 96.4 | 0.6 |
 | `coverage.module chrono` | 96.3 | 96.5 | 0.2 |

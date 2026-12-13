@@ -1,5 +1,48 @@
 # Changelog
 
+## Unreleased — raise-coverage-floors
+
+### Module and branch floors rise to the measured tree
+
+`close-hygiene` raised the aggregate floor to 95.0 while the per-module and
+per-branch floors stayed at their pre-gain levels, so a module could lose two to
+five points without failing. The trees now measure 95.6 % (non-COM,
+27 437 / 28 688) and 95.0 % (COM, 39 369 / 41 422), and the ratchet follows
+them.
+
+- **The rule is the minimum over the trees that enforce a row.** A
+  `coverage.module` row holds in both trees unless a `coverage.module.com` row
+  overrides it, so the floor is the lower measurement, never the best one:
+  `tools` measures 93.4 % non-COM and 91.4 % COM, and its floor rises 91.1 →
+  91.4, not to 93.4.
+- **Fourteen module floors rise.** `logging` 91.7 → 96.4, `exec` 93.3 → 96.2,
+  `canopen` 95.0 → 96.9, `hub` 95.9 → 97.0, `metrics` 95.8 → 96.4,
+  `chrono` 96.3 → 96.5, `recorder` 96.1 → 96.9, `phm` 96.7 → 96.8,
+  `app` 96.7 → 96.9, `tracing` 95.3 → 95.4, `com` 94.5 → 94.9,
+  `tools` 91.1 → 91.4, `tools-hw` 37.4 → 38.6, `hw` 57.5 → 69.7.
+- **Seven COM module floors rise.** `app` 93.8 → 94.8, `logging` 96.0 → 96.1,
+  `metrics` 95.9 → 96.6, `tracing` 96.0 → 96.9, `exec` 95.0 → 95.6,
+  `recorder` 95.9 → 96.7, `hw` 83.0 → 84.6.
+- **Four branch floors rise.** `core` 88.5 → 89.0, `chrono` 85.5 → 86.1,
+  `com` 80.0 → 81.2, `canopen` 85.0 → 86.3; branch `runtime` stays 90.1.
+- **Achieved targets collapse, future targets stay.** Every row whose old
+  target sits at or below the new floor takes target = floor and loses its date
+  (the ten non-COM module rows, the five COM module rows, branch
+  `chrono`/`canopen`, and branch `core`, which already targeted 89.0). The dated
+  goals stay: `com` 97.0, `tools` 94.0, `tools-hw` 88.0, `hw` 88.0,
+  `.com app` 96.7, `.com hw` 88.0 and branch `com` 85.0. The `adr` column is
+  unchanged; only a decrease needs a decision record.
+- **Five floors track the low sample.** `logging`, `hub`, `.com metrics`, branch
+  `chrono` and `.com hw` swing by one or two lines between runs of the same
+  tree. The `logging` case is `console_sink.hpp`'s zero-padding body, which only
+  runs when the record's sub-second remainder needs padding, and the test stamps
+  that record from `Timestamp::now()`. Those floors use the lowest observed
+  value so a clean CI does not fail on the unlucky sample; making the tests
+  deterministic is left to a future change.
+- **Both tiers re-run green.** `scripts/validate.sh --tier coverage` reports
+  `TOTAL` 95.6 % and `--tier coverage-com` 95.0 %, every module at or above its
+  new floor, and `cmake/check_ratchet.py` accepts the same 50 gates.
+
 ## Unreleased — reconcile-todo-roadmap
 
 ### The roadmap's layering section matches the tree

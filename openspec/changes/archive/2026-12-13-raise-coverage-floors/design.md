@@ -24,8 +24,8 @@ override, and the floor must hold in both. This is the trap the proposal names: 
 
 **Non-Goals:**
 
-- No new tests and no re-measurement of the tree; the numbers come from the last green run of
-  both tiers.
+- No new tests and no new measurement method: a tier whose log predates the last commit is
+  re-run, and the floors come from that green run.
 - No aggregate change (`coverage.total` is already 95.0/95.0).
 - No changes to viewer scopes, `coverage.file` rows, exclusions or dated coverage targets.
 
@@ -58,17 +58,18 @@ override, and the floor must hold in both. This is the trap the proposal names: 
 
 ## Proposed rows
 
-Non-COM module rows (floor old → new, target action):
+Plain `coverage.module` rows (floor old → new, target action); `com`, `phm` and `tools-hw` are
+scored only in the COM tree:
 
 | Scope | Old | New | Target |
 |---|---:|---:|---|
 | `chrono` | 96.3 | 96.5 | collapse |
-| `logging` | 91.7 | 96.5 | collapse |
+| `logging` | 91.7 | 96.4 | collapse |
 | `metrics` | 95.8 | 96.4 | collapse |
 | `tracing` | 95.3 | 95.4 | collapse |
 | `app` | 96.7 | 96.9 | collapse |
 | `exec` | 93.3 | 96.2 | collapse |
-| `hub` | 95.9 | 97.1 | collapse |
+| `hub` | 95.9 | 97.0 | collapse |
 | `phm` | 96.7 | 96.8 | collapse |
 | `recorder` | 96.1 | 96.9 | collapse |
 | `canopen` | 95.0 | 96.9 | collapse |
@@ -83,18 +84,18 @@ COM module rows:
 |---|---:|---:|---|
 | `app` | 93.8 | 94.8 | keep 96.7 |
 | `logging` | 96.0 | 96.1 | collapse |
-| `metrics` | 95.9 | 96.7 | collapse |
+| `metrics` | 95.9 | 96.6 | collapse |
 | `tracing` | 96.0 | 96.9 | collapse |
 | `exec` | 95.0 | 95.6 | collapse |
 | `recorder` | 95.9 | 96.7 | collapse |
-| `hw` | 83.0 | 84.7 | keep 88.0 |
+| `hw` | 83.0 | 84.6 | keep 88.0 |
 
 Branch rows:
 
 | Scope | Old | New | Target |
 |---|---:|---:|---|
 | `core` | 88.5 | 89.0 | keep 89.0, clear date |
-| `chrono` | 85.5 | 86.2 | collapse |
+| `chrono` | 85.5 | 86.1 | collapse |
 | `com` | 80.0 | 81.2 | keep 85.0 |
 | `canopen` | 85.0 | 86.3 | collapse |
 
@@ -107,6 +108,21 @@ Unchanged: `core`, `diagnostics`, `contracts`, `sm`, `runtime`, `metrics`/`contr
   both logs, and both tiers run in the change.
 - **Rounding bites.** Mitigation: the 0.05 tolerance is documented in `coverage_report.py`; every
   unrounded ratio is within it (for example `core` branch 557/626 = 88.98 → 89.0).
+- **Measured values move between identical runs.** Five rows sit close enough to their displayed
+  floor that a one- or two-line swing changes the printed tenth: `logging` line coverage and the
+  COM `hw` line coverage follow test inputs the tree does not fully control
+  (`console_logger_test.cpp` stamps its record from `Timestamp::now()`, so the zero-padding body in
+  `console_sink.hpp:122` only runs when the sub-second remainder has fewer than nine digits), and
+  `hub`, `.com metrics` and branch `chrono` swing with their own timing-dependent tests. Across
+  three non-COM and four COM runs of the same tree:
+  `logging` 1886–1887/1956, `hub` 1481–1483/1527, `.com metrics` 3052–3053/3158,
+  branch `chrono` 1554–1556/1804, `.com hw` 1117–1118/1319–1320. The floors from the earlier run
+  (`logging` 96.5, `hub` 97.1, `.com metrics` 96.7, branch `chrono` 86.2, `.com hw` 84.7) would
+  fail a clean CI on the low sample. Mitigation: those five floors use the **lowest observed
+  value** (`logging` 96.4, `hub` 97.0, `.com metrics` 96.6, branch `chrono` 86.1, `.com hw` 84.6),
+  each passing every sample with at least 0.03 of slack. Stabilising the tests is out of scope
+  (non-goal: no test changes); a future change can fix the clock-derived inputs and raise the five
+  floors.
 - **A floor hides a future regression in the other tree.** Mitigation: that is the intended
   ratchet — the floor is a tested claim, and a COM-only regression still fails the COM tier.
 

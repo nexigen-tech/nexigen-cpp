@@ -2658,9 +2658,9 @@
     "semantic_hash": ""
   },
   "TODO.md": {
-    "mtime": 1797173514.735204,
-    "seen": 1797173580.729161,
-    "ast_hash": "369739e45956a87c455331d8133ddc27",
+    "mtime": 1797176590.3062704,
+    "seen": 1797186006.1707141,
+    "ast_hash": "6ee762d1b9705f35c0cad4679a296ac3",
     "semantic_hash": ""
   },
   "docs/architecture.md": {
@@ -19392,9 +19392,9 @@
     "semantic_hash": ""
   },
   "openspec/specs/quality/module-layering/spec.md": {
-    "mtime": 1796930094.7933993,
-    "seen": 1797013701.746309,
-    "ast_hash": "dfd68c0f78db369d228ff8821af7a303",
+    "mtime": 1797173706.8667483,
+    "seen": 1797186006.2079206,
+    "ast_hash": "fa995de375ab1160e090156e739d0c72",
     "semantic_hash": ""
   },
   "cmake/check_header_prints.py": {
@@ -20670,9 +20670,9 @@
     "semantic_hash": ""
   },
   "CHANGELOG.md": {
-    "mtime": 1797173523.0471845,
-    "seen": 1797173580.7291074,
-    "ast_hash": "95668fe10db988a65bc4396f9baf9623",
+    "mtime": 1797185950.0537875,
+    "seen": 1797186006.170661,
+    "ast_hash": "a92ddad0d7e24575d37741eaf95265a0",
     "semantic_hash": ""
   },
   "docs/adr/0019-module-surface.md": {
@@ -22565,12 +22565,6 @@
     "ast_hash": "403c513a87b2548093d83f53d75a1675",
     "semantic_hash": ""
   },
-  "openspec/changes/gate-stale-layering-rows/.openspec.yaml": {
-    "mtime": 1797173286.4438283,
-    "seen": 1797173580.714943,
-    "ast_hash": "56658a9eedec7c29b6b5cbf825bfaa03",
-    "semantic_hash": ""
-  },
   "openspec/changes/archive/2026-12-13-close-hygiene/design.md": {
     "mtime": 1797160078.254006,
     "seen": 1797173580.7635622,
@@ -22607,28 +22601,82 @@
     "ast_hash": "aa20382294e3d49d3eb5c3e5f2a7418a",
     "semantic_hash": ""
   },
-  "openspec/changes/gate-stale-layering-rows/design.md": {
+  "openspec/changes/archive/2026-12-13-gate-stale-layering-rows/.openspec.yaml": {
+    "mtime": 1797173286.4438283,
+    "seen": 1797186006.1567645,
+    "ast_hash": "56658a9eedec7c29b6b5cbf825bfaa03",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-13-reconcile-todo-roadmap/.openspec.yaml": {
+    "mtime": 1797175971.3996272,
+    "seen": 1797186006.156867,
+    "ast_hash": "403c513a87b2548093d83f53d75a1675",
+    "semantic_hash": ""
+  },
+  "openspec/changes/raise-coverage-floors/.openspec.yaml": {
+    "mtime": 1797175978.6003802,
+    "seen": 1797186006.1569545,
+    "ast_hash": "403c513a87b2548093d83f53d75a1675",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-13-gate-stale-layering-rows/design.md": {
     "mtime": 1797173320.3426654,
-    "seen": 1797173580.764224,
+    "seen": 1797186006.2044709,
     "ast_hash": "85c7d065c823593c7db7f018dc699101",
     "semantic_hash": ""
   },
-  "openspec/changes/gate-stale-layering-rows/proposal.md": {
+  "openspec/changes/archive/2026-12-13-gate-stale-layering-rows/proposal.md": {
     "mtime": 1797173330.2446418,
-    "seen": 1797173580.764225,
+    "seen": 1797186006.2044728,
     "ast_hash": "e9032aca1ffefa8c07c0009c282bc5d9",
     "semantic_hash": ""
   },
-  "openspec/changes/gate-stale-layering-rows/specs/quality/module-layering/spec.md": {
+  "openspec/changes/archive/2026-12-13-gate-stale-layering-rows/specs/quality/module-layering/spec.md": {
     "mtime": 1797173320.3426654,
-    "seen": 1797173580.764226,
+    "seen": 1797186006.2044747,
     "ast_hash": "8c0395d615115f16026626ba1cb28fea",
     "semantic_hash": ""
   },
-  "openspec/changes/gate-stale-layering-rows/tasks.md": {
-    "mtime": 1797173542.134139,
-    "seen": 1797173580.7642274,
-    "ast_hash": "66764992e50efaf603f131a65109f89d",
+  "openspec/changes/archive/2026-12-13-gate-stale-layering-rows/tasks.md": {
+    "mtime": 1797173596.031011,
+    "seen": 1797186006.204476,
+    "ast_hash": "c66d36aac14f85153b28b36080e8f260",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-13-reconcile-todo-roadmap/design.md": {
+    "mtime": 1797176594.639261,
+    "seen": 1797186006.204921,
+    "ast_hash": "46e43a7527a05eae234fc97a99e67abd",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-13-reconcile-todo-roadmap/proposal.md": {
+    "mtime": 1797175971.3996272,
+    "seen": 1797186006.2049222,
+    "ast_hash": "af8cd7302e8ecdc6469941fd587bbfd7",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-13-reconcile-todo-roadmap/tasks.md": {
+    "mtime": 1797176303.9258962,
+    "seen": 1797186006.2049236,
+    "ast_hash": "c5739f3cf3caba41aec32ed7da1cf1ef",
+    "semantic_hash": ""
+  },
+  "openspec/changes/raise-coverage-floors/design.md": {
+    "mtime": 1797185113.1987278,
+    "seen": 1797186006.2051437,
+    "ast_hash": "0dfb65b935b44e21b245c9db8de57d6d",
+    "semantic_hash": ""
+  },
+  "openspec/changes/raise-coverage-floors/proposal.md": {
+    "mtime": 1797185113.1987278,
+    "seen": 1797186006.2051451,
+    "ast_hash": "0d3ceffc3ad87924fd23398d952b0318",
+    "semantic_hash": ""
+  },
+  "openspec/changes/raise-coverage-floors/tasks.md": {
+    "mtime": 1797185965.4991002,
+    "seen": 1797186006.2051468,
+    "ast_hash": "cd1d95eca6d1cac6a101fc01e7fa056d",
     "semantic_hash": ""
   }
 }
