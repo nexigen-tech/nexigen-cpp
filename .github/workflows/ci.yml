@@ -590,6 +590,47 @@ jobs:
             build/mutation/mutation-*.log
           if-no-files-found: warn
 
+  latency-nightly:
+    name: Latency baseline (nightly)
+    # Schedule-only: the nightly artifact records the five declared scenarios on
+    # the same pinned host class; pull requests never pay for it.
+    if: github.event_name == 'schedule'
+    runs-on: [self-hosted, linux, nexigen-cgroup]
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      # COM enables iceoryx2, whose Rust build chain is not part of the base
+      # runner image. Pin the same stable toolchain the mutation job uses.
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Configure the latency benchmark
+        run: |
+          cmake -S . -B build/latency -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DNEXIGEN_BUILD_LATENCY_BENCHMARKS=ON \
+            -DNEXIGEN_ENABLE_COM=ON \
+            -DNEXIGEN_BUILD_TESTS=OFF \
+            -DNEXIGEN_BUILD_EXAMPLES=OFF \
+            -DNEXIGEN_BUILD_TOOLS=OFF
+
+      - name: Build nexigen-latency
+        run: cmake --build build/latency --target nexigen-latency --parallel 2
+
+      - name: Run the five scenarios
+        run: scripts/run-latency.sh build/latency
+
+      - name: Enforce the artifact schema and freshness
+        run: python3 cmake/check_latency.py --root .
+
+      - name: Upload the artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: latency-baseline
+          path: quality/latency.tsv
+          if-no-files-found: warn
+
   supply-chain:
     name: Supply chain (SBOM + OSV)
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'

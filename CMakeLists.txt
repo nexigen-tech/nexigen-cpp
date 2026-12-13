@@ -16,6 +16,7 @@ include(Optimizations)
 include(Sanitizers)
 include(Format)
 include(Complexity)
+include(LatencyBenchmarks)
 
 # speedup-validation-loop 1.4 (design D5): прозрачный компайл-кэш, когда
 # ccache лежит на PATH; отсутствие — no-op (установка не требуется).
@@ -270,7 +271,7 @@ endif()
 if(NEXIGEN_BUILD_STORAGE_BENCHMARKS)
     add_subdirectory(benchmarks/recorder)
 endif()
-
+nexigen_add_latency_benchmarks()
 include(Coverage)
 include(Fuzzers)
 

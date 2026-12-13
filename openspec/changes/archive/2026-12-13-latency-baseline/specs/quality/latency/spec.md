@@ -74,8 +74,9 @@ one.
 ### Requirement: The benchmark is opt-in and isolated from production
 
 The benchmark SHALL build only when `NEXIGEN_BUILD_LATENCY_BENCHMARKS` is enabled and SHALL NOT
-change production headers, libraries, installed artifacts or the default target set. It SHALL
-add no runtime instrumentation, counter or log to a production path.
+change installed or public production headers, the production libraries' object set (they SHALL
+link the same objects as before), installed artifacts or the default target set. It SHALL add no
+runtime instrumentation, counter or log to a production path.
 
 #### Scenario: Default build excludes the benchmark
 

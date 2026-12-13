@@ -1077,6 +1077,34 @@ if(NEXIGEN_COMPLEXITY_PYTHON)
     set_tests_properties(nexigen_link_graph_gate_selftest PROPERTIES
         LABELS "quality" TIMEOUT 120)
 
+    # Scenario tests for cmake/check_latency.py (spec quality/latency): the
+    # artifact schema, missing/stale/short rows, the p99.9 report and the
+    # mixed-method warning.
+    add_test(NAME nexigen_latency_gate_selftest
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/tests/quality/latency_gate_test.py")
+    set_tests_properties(nexigen_latency_gate_selftest PROPERTIES
+        LABELS "quality" TIMEOUT 120)
+
+    # Release-bar verdicts, including the latency missing-artifact SKIP and the
+    # `--strict` FAIL path.
+    add_test(NAME nexigen_release_bar_selftest
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/cmake/release_bar.py" --self-test)
+    set_tests_properties(nexigen_release_bar_selftest PROPERTIES
+        LABELS "quality" TIMEOUT 120)
+
+    # Configure-level isolation: the default tree has no nexigen-latency and the
+    # opt-in tree leaves nexigen_exec sources/definitions unchanged.
+    add_test(NAME nexigen_latency_isolation_test
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/tests/quality/latency_isolation_test.py"
+                --source "${PROJECT_SOURCE_DIR}"
+                --build-dir "${CMAKE_BINARY_DIR}"
+                --cmake "${CMAKE_COMMAND}")
+    set_tests_properties(nexigen_latency_isolation_test PROPERTIES
+        LABELS "quality" TIMEOUT 300)
+
     # Per-module CMake split equivalence (change module-surface): the current
     # configure must reproduce the target sources, includes, definitions,
     # options, links and PCH recorded in the committed fixture.
@@ -1287,6 +1315,18 @@ else()
         COMMAND sh -c "echo 'link-graph selftest: skipped (python3 not found)'; exit 77")
     set_tests_properties(nexigen_link_graph_gate_selftest PROPERTIES
         SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
+    add_test(NAME nexigen_latency_gate_selftest
+        COMMAND sh -c "echo 'latency gate selftest: skipped (python3 not found)'; exit 77")
+    set_tests_properties(nexigen_latency_gate_selftest PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
+    add_test(NAME nexigen_release_bar_selftest
+        COMMAND sh -c "echo 'release-bar selftest: skipped (python3 not found)'; exit 77")
+    set_tests_properties(nexigen_release_bar_selftest PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
+    add_test(NAME nexigen_latency_isolation_test
+        COMMAND sh -c "echo 'latency isolation test: skipped (python3 not found)'; exit 77")
+    set_tests_properties(nexigen_latency_isolation_test PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 300)
     add_test(NAME nexigen_detail_privacy_gate
         COMMAND sh -c "echo 'detail-privacy: skipped (python3 not found)'; exit 77")
     set_tests_properties(nexigen_detail_privacy_gate PROPERTIES

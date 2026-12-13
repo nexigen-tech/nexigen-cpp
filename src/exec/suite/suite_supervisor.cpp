@@ -32,6 +32,7 @@
 #include <nexigen/exec/suite/detail/suite_helpers.hpp>
 #include <nexigen/exec/suite/detail/suite_launch_plan.hpp>
 #include <nexigen/exec/suite/detail/suite_reporting.hpp>
+#include <nexigen/exec/suite/detail/suite_runtime_state.hpp>
 #include <nexigen/exec/suite/detail/suite_supervisor.hpp>
 #include <nexigen/exec/process/sys_helpers.hpp>
 #include <nexigen/exec/process/exit_metadata.hpp>
@@ -52,36 +53,6 @@
 namespace nexigen::exec::detail {
 
 namespace {
-
-/// Runtime state plus lifecycle actions for one child application. Replaces
-/// the former local `RuntimeApp` struct (extract-child-process-class).
-using RuntimeApp = ChildProcess;
-
-/// One configured initial state still being entered through the transition
-/// engine.
-struct PendingGroupState {
-    std::string group{};  ///< Function Group name.
-    std::string target{}; ///< Requested state name.
-};
-
-struct RuntimeSuite {
-    const SuiteManifest* manifest{nullptr};
-    std::string suite_dir{};
-    std::string state_path{};
-    std::string exit_path{};
-    std::string stop_path{};
-    SuiteState state{SuiteState::Running};
-    std::uint32_t suite_restarts_used{0};
-    bool suite_restart_pending{false};
-    std::uint64_t next_suite_restart_ns{0};
-    std::uint64_t start_mono_ns{0};
-    std::vector<RuntimeApp> apps{};
-    std::unique_ptr<ControlHost> control{};
-    std::vector<PendingGroupState> pending_states{};
-    UnrecoverableState unrecoverable{};
-    ExecutionTimeMonitor execution_time{};
-    bool dirty{false};
-};
 
 [[nodiscard]] const StateDependentStartupConfig& active_config(const RuntimeApp& app) noexcept {
     const StateDependentStartupConfig* config = find_startup_config(app.spec, app.active_state);
@@ -837,7 +808,10 @@ void log_initial_app_launches(const RuntimeSuite& suite) {
     }
 }
 
-void supervisor_tick(RuntimeSuite& suite, const SuiteManifest& manifest, std::uint64_t now) {
+} // namespace
+
+void supervisor_tick(RuntimeSuite& suite, const SuiteManifest& manifest,
+                     std::uint64_t now) noexcept {
     if (file_exists(suite.stop_path)) {
         finish_suite_stop(suite, manifest);
     }
@@ -859,8 +833,6 @@ void supervisor_tick(RuntimeSuite& suite, const SuiteManifest& manifest, std::ui
         suite.dirty = false;
     }
 }
-
-} // namespace
 
 /// Register the execution-time budget meter and fix the budgeted probe set.
 ///

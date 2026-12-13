@@ -25,7 +25,9 @@ baseline shift), so the budget becomes its own change once a stable series exist
   - `supervisor_tick` — one supervisor tick through `exec`;
   - `com_publish_receive` — publish→receive round trip (COM builds only);
   - `logging_emit_drain` — wait-free emit → consumer drain;
-  - `recorder_capture_pwrite` — capture → `pwrite` on a local file;
+  - `recorder_capture_pwrite` — capture → segment write on a local file (the
+    shipped `SessionWriter` segment write is `write(2)`; the row name follows
+    P3-40);
   - `waitset_try_wait_drain` — wake via `try_wait` → drain.
 - **Measurement method** (recorded in ADR 0038): `CLOCK_MONOTONIC_RAW`, CPU pinning through
   `sched_setaffinity` inside the harness (no external `taskset` dependency), warmup ≥ 25 % of

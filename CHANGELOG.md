@@ -1,5 +1,44 @@
 # Changelog
 
+## Unreleased — latency-baseline
+
+### The platform publishes its first pinned p99.9 series
+
+Ten release gates covered coverage, mutation, tidy, fuzzing, traceability,
+vocabulary, build, supply chain, header cost and layering; none measured the
+platform's central promise. This change adds the measurement half of P3-40 and
+deliberately adds no threshold: a budget on an uncalibrated host is a flake
+generator (P1-15), so the budget waits for the observation window.
+
+- **Five scenarios in one opt-in executable.** `benchmarks/latency/` builds
+  `nexigen-latency` only with `NEXIGEN_BUILD_LATENCY_BENCHMARKS=ON` and measures
+  `supervisor_tick`, `com_publish_receive`, `logging_emit_drain`,
+  `recorder_capture_pwrite` and `waitset_try_wait_drain`.
+- **Measurement discipline.** `CLOCK_MONOTONIC_RAW`, `sched_setaffinity`
+  pinning inside the harness, 25 % warmup, 10 000 samples per repeat, five
+  repeats, median of repeats. A refused pin or a missing COM option fails the
+  run instead of writing a row.
+- **Versioned artifact.** `scripts/run-latency.sh` writes `quality/latency.tsv`
+  atomically with the spec header, the harness revision (`latency-1`), the host
+  and the CPU. `cmake/check_latency.py` enforces the schema, one row per
+  scenario, samples/repeats floors and a seven-day freshness rule;
+  `--report` prints the p99.9 per scenario.
+- **First measured baseline (host `v86e9-algo`, CPU 0, GCC 15.2 Release).**
+  p99.9: `supervisor_tick` 431 ns, `com_publish_receive` 550 ns,
+  `logging_emit_drain` 314 010 ns, `recorder_capture_pwrite` 14 562 ns,
+  `waitset_try_wait_drain` 5 148 ns. p50: 240 / 301 / 248 455 / 80 / 2 014 ns.
+  The logging row is queue dwell under an unthrottled producer and is dominated
+  by the worker's 100 µs poll ceiling.
+- **Report-only in the release bar.** `latency SKIP` names the absent artifact;
+  `latency PASS` prints the worst p99.9 and the host. `--strict` can require the
+  artifact. The schedule-only `latency-nightly` job runs on the
+  `nexigen-cgroup` runner, uploads the artifact and never runs on a pull
+  request.
+- **Phase boundary.** No budget, no regression rule, no delay-injection test and
+  no `exec.supervisor.tick_jitter_us` metric. They belong to `latency-budget`,
+  which starts after a 30-day series. ADR 0038 records the method and the
+  baseline.
+
 ## Unreleased — raise-coverage-floors
 
 ### Module and branch floors rise to the measured tree

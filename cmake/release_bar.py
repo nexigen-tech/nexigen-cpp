@@ -42,6 +42,7 @@ DEFAULT_REPORT = "quality/release-bar.tsv"
 HEAVY = ("coverage",)
 HEADER_COST_BUILD = "build-release-com"
 HARD_BOUND_MS = 5000.0
+LATENCY_ARTIFACT = "quality/latency.tsv"
 
 Gate = tuple[str, list[list[str]] | Callable[[Path], tuple[bool, str]], str | None]
 
@@ -63,6 +64,28 @@ def header_cost_verdict(rows: list[list[str]]) -> tuple[bool, str]:
                        f"{HARD_BOUND_MS:.0f} ms hard bound")
     return True, (f"{len(rows)} header(s): median {_percentile(medians, 0.5):.0f} ms, "
                   f"p95 {_percentile(medians, 0.95):.0f} ms")
+
+
+def latency_verdict(text: str) -> tuple[bool, str]:
+    """Verdict and report detail from the latency artifact rows."""
+    rows = [line.split("\t") for line in text.splitlines()
+            if line and not line.startswith("#")]
+    if not rows:
+        return False, "the artifact has no scenario rows"
+    try:
+        worst = max(rows, key=lambda row: int(row[5]))
+        return True, f"worst p99.9 {int(worst[5])} ns on {worst[8]}"
+    except (IndexError, ValueError):
+        return False, "the artifact row is malformed"
+
+
+def latency(root: Path) -> tuple[bool, str]:
+    """Report the worst p99.9 and the host; no threshold is evaluated."""
+    try:
+        text = (root / LATENCY_ARTIFACT).read_text(encoding="utf-8")
+    except OSError as error:
+        return False, f"cannot read {LATENCY_ARTIFACT}: {error}"
+    return latency_verdict(text)
 
 
 def header_cost(root: Path) -> tuple[bool, str]:
@@ -87,6 +110,7 @@ def gates(root: Path, skip_heavy: bool) -> list[Gate]:
     coverage = [] if skip_heavy else [["scripts/validate.sh", "--tier", "coverage", "--j", "64"]]
     fuzz_artifact = root / "quality/fuzz-status.tsv"
     mutation_artifact = root / "quality/mutation.tsv"
+    latency_artifact = root / LATENCY_ARTIFACT
     supply_artifact = root / "quality/sbom.cdx.json"
     header_cost_artifact = root / HEADER_COST_BUILD / "compile_commands.json"
     return [
@@ -100,6 +124,8 @@ def gates(root: Path, skip_heavy: bool) -> list[Gate]:
          None if fuzz_artifact.is_file() else "quality/fuzz-status.tsv absent (nightly artifact)"),
         ("mutation", [[python, "cmake/check_mutation.py", "--root", "."]],
          None if mutation_artifact.is_file() else "quality/mutation.tsv absent (nightly artifact)"),
+        ("latency", latency,
+         None if latency_artifact.is_file() else f"{LATENCY_ARTIFACT} absent (nightly artifact)"),
         ("traceability", [[python, "cmake/check_traceability.py", "--root", "."],
                           [python, "cmake/gen_scenario_map.py", "--root", ".", "--check"]], None),
         ("safety", [[python, "cmake/check_safety_traceability.py"]], None),
@@ -112,12 +138,21 @@ def gates(root: Path, skip_heavy: bool) -> list[Gate]:
     ]
 
 
-def run(root: Path, report: Path, skip_heavy: bool) -> int:
+def skip_verdict(name: str, reason: str, strict: bool) -> tuple[tuple[str, str, str], bool]:
+    """Turn an absent artifact into SKIP, or FAIL under `--strict`."""
+    if strict:
+        return (name, "FAIL", f"{reason} (--strict)"), True
+    return (name, "SKIP", reason), False
+
+
+def run(root: Path, report: Path, skip_heavy: bool, strict: bool) -> int:
     rows: list[tuple[str, str, str]] = []
     failed = False
     for name, spec, skip_reason in gates(root, skip_heavy):
         if skip_reason is not None:
-            rows.append((name, "SKIP", skip_reason))
+            row, strict_failure = skip_verdict(name, skip_reason, strict)
+            rows.append(row)
+            failed = failed or strict_failure
             continue
         start = time.monotonic()
         if callable(spec):
@@ -169,8 +204,34 @@ def self_test() -> int:
     if not passed or "median 200 ms" not in detail or "p95 300 ms" not in detail:
         print(f"self-test FAILED: the sample statistics are wrong ({detail})")
         return 1
+    latency_rows = ("# scenario\tmethod\tsamples\tp50_ns\tp99_ns\tp99_9_ns\tmax_ns\t"
+                    "repeats\thost\tcpu\tlast_run\n"
+                    "supervisor_tick\tlatency-1\t10000\t100\t200\t520\t900\t5\trunner\t2\t"
+                    "2026-12-13T03:00:00Z\n")
+    passed, detail = latency_verdict(latency_rows)
+    if not passed or "worst p99.9 520 ns on runner" not in detail:
+        print(f"self-test FAILED: the latency verdict is wrong ({detail})")
+        return 1
+    if latency_verdict("# scenario\tmethod\n")[0]:
+        print("self-test FAILED: an empty latency artifact passed")
+        return 1
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        latency_gate = next(gate for gate in gates(root, True) if gate[0] == "latency")
+        reason = latency_gate[2]
+        if reason is None or LATENCY_ARTIFACT not in reason:
+            print("self-test FAILED: the latency gate does not skip a missing artifact")
+            return 1
+        row, strict_failure = skip_verdict("latency", reason, True)
+        if row[1] != "FAIL" or not strict_failure:
+            print("self-test FAILED: --strict did not turn the missing latency artifact into FAIL")
+            return 1
+        row, strict_failure = skip_verdict("latency", reason, False)
+        if row[1] != "SKIP" or strict_failure:
+            print("self-test FAILED: a missing latency artifact is not SKIP without --strict")
+            return 1
     print("release-bar self-test: header-cost verdict (within, over, at the bound, empty, "
-          "statistics) checked")
+          "statistics), the latency verdict and the missing-artifact SKIP/--strict path checked")
     return 0
 
 
@@ -180,6 +241,8 @@ def main() -> int:
     parser.add_argument("--report", default=DEFAULT_REPORT)
     parser.add_argument("--skip-heavy", action="store_true",
                         help="skip the coverage rerun (report-only parity run)")
+    parser.add_argument("--strict", action="store_true",
+                        help="treat every absent artifact (a SKIP) as a failure")
     parser.add_argument("--self-test", action="store_true",
                         help="check the header-cost verdict without measuring")
     args = parser.parse_args()
@@ -189,7 +252,7 @@ def main() -> int:
     report = Path(args.report)
     if not report.is_absolute():
         report = root / report
-    return run(root, report, args.skip_heavy)
+    return run(root, report, args.skip_heavy, args.strict)
 
 
 if __name__ == "__main__":

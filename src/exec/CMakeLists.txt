@@ -86,6 +86,7 @@ target_sources(nexigen_exec
         "../../include/nexigen/exec/suite/detail/suite_launch_plan.hpp"
         "../../include/nexigen/exec/suite/detail/suite_reporting.hpp"
         "../../include/nexigen/exec/suite/detail/suite_supervisor.hpp"
+        "../../include/nexigen/exec/suite/detail/suite_runtime_state.hpp"
         "../../include/nexigen/exec/resource/detail/throttle_tracker.hpp"
         "../../include/nexigen/exec/state/detail/time_base_gate.hpp"
 )
