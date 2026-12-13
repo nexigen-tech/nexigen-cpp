@@ -70,9 +70,10 @@ right; only the written rationale is wrong.
 - `python3 cmake/check_build_budget.py --root .` prints `json reach 10.4% (59 of 570 headers)`
   and exits 0.
 - `python3 cmake/check_build_budget.py --root . --self-test` passes.
-- A temporary copy with ceiling `10.3` fails with "is below the recorded ceiling"; a temporary
-  copy with date `2027-01-01` passes.
+- A temporary copy with ceiling `10.5` fails with "is below the recorded ceiling"
+  (shrink-only), and one with ceiling `10.3` fails with "exceeds the recorded
+  ceiling"; a temporary copy with date `2027-01-01` passes.
 - `python3 cmake/check_ratchet.py --root .` still accepts 50 gates.
-- `grep -rn '2028-06-30' quality/ docs/agents/ TODO.md CHANGELOG.md` returns only the historical
-  ADR 0032 reference.
+- `grep -rn '2028-06-30' quality/ docs/agents/ docs/adr/ TODO.md CHANGELOG.md` returns only
+  two historical records: the ADR 0032 post-wave-1 projection and the wave-1 changelog entry.
 - `openspec validate close-json-reach-target` is valid.

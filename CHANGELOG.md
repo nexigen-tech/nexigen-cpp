@@ -38,10 +38,12 @@ repository. This change closes them without touching run-time code.
   the gate stays informational.
 - **One baseline horizon.** The 28 `cmake/public-surface.tsv` deadlines and
   `header_closure_over_50` move **2027-06-30 → 2027-03-31**, the horizon the
-  ratchet baselines use. `json_direct_carriers` drops its date (17/17 already
-  met) and `json_reach_share` keeps 2028-06-30 with a written reason: the
-  parser program is closed at 10.4 % against 10.9 % (ADR 0032), so pulling the
-  date in would fail the gate without another conversion wave.
+  ratchet baselines use. Both JSON rows drop their dates because both targets
+  are met: `json_direct_carriers` is 17/17 and `json_reach_share` is 10.4 %
+  against the 10.9 % upper bound (ADR 0032). The earlier deferral note on
+  `json_reach_share` misread the lower-is-better metric as though 10.4 % were
+  above the target; the shrink-only 10.4 % ceiling is what enforces the row
+  (corrected in `close-json-reach-target`).
 - **ADR 0037 records the `diagnostics` decision.** The module stays a public
   leaf at rank R3: `Ca = 0` is the expected state of a leaf whose consumers are
   the examples, `tests/diagnostics` and `tests/packaging/consumer`, and merging

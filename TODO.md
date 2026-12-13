@@ -70,12 +70,13 @@ pairs stay inline.
   `app` (2), `metrics` (2), `chrono` (1), `exec` (1) and `logging` (1)
   stragglers listed in ADR 0035. The budget's ceilings and targets both read
   10.9 % / 17, so the gate enforces no regression.
-- **Parser program closed with a dated deferral (2026-12-13).**
-  `json_reach_share` is **10.4 %** against the 10.9 % target, so the row keeps
-  its 2028-06-30 date with the reason written in `quality/build-budget.tsv`
-  (change `close-hygiene`): pulling the date in would fail the gate without
-  another conversion wave. `json_direct_carriers` is at 17/17 and drops its
-  date.
+- **Parser program closed with its target met (2026-12-13).**
+  `json_reach_share` is **10.4 %** against the 10.9 % upper-bound target, so
+  the row carries no date (change `close-json-reach-target`) and the
+  shrink-only 10.4 % ceiling enforces it. `json_direct_carriers` is at 17/17
+  and also carries no date. The earlier deferral note in `close-hygiene`
+  misread the lower-is-better metric; the remaining parser work stays
+  optional.
 - [ ] **Optional** — parser program (a future proposal only if a consumer's
   build cost demands it): remove the remaining 17 direct carriers —
   `core/enum_traits.hpp`, `core/json_field.hpp`, `core/settings_io.hpp`,

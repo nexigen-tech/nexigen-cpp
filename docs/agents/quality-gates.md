@@ -413,23 +413,26 @@ the ceiling is lowered in the same change.
   `nlohmann/json.hpp` parser. Reaching only `nlohmann/json_fwd.hpp` does not
   count; the forward declaration is cheap. Today 10.4 % (59 / 570), with the
   ceiling lowered to 10.4 by the wide-header change (ADR 0036, a side effect of
-  the removed includes); target 10.9 % by 2028-06-30, the achieved floor of the
-  pair program (ADR 0032, re-measured by wave 4 in ADR 0035). Wave 1 crossed the
-  60 % milestone, wave 3 the 40 % milestone, and wave 4 completed the pair
-  programme.
+  the removed includes); the pair program's 10.9 % target is met (10.4 % ≤
+  10.9 %), so the row carries no date (ADR 0032, re-measured by wave 4 in
+  ADR 0035) and the shrink-only 10.4 % ceiling is what enforces it. Wave 1
+  crossed the 60 % milestone, wave 3 the 40 % milestone, and wave 4 completed
+  the pair programme.
 - **`json_direct_carriers`**: the count of public non-`detail/`, non-shim
   headers that include `nlohmann/json.hpp` directly. It drops one per converted
-  header, so a conversion wave is visible immediately. Today 17; target 17 —
-  the non-convertible floor (the six keepers plus 11 stragglers: parser helpers,
-  settings loaders, `Result<json>` and template pairs) — by 2028-06-30
-  (ADR 0032, wave 4 measured in ADR 0035).
+  header, so a conversion wave is visible immediately. Today 17; the 17
+  target — the non-convertible floor (the six keepers plus 11 stragglers: parser
+  helpers, settings loaders, `Result<json>` and template pairs) — is met
+  exactly, so the row carries no date (ADR 0032, wave 4 measured in
+  ADR 0035).
 - **`header_closure_over_50`**: the count of public headers whose project-include
   closure contains more than 50 headers. Today 13; ceiling and target 13 by
   2027-06-30 (measured by ADR 0036, which re-scoped the target from 12 after the
   logger composition was shown not to be implementable).
 
-`json_reach_share`, `json_direct_carriers` and `header_closure_over_50` carry
-dated targets: missing one after its date fails. All of them
+`header_closure_over_50` carries a dated target: missing it after its date
+fails. The two JSON rows keep their shrink-only ceilings but carry no date, so
+they fail only above the ceiling or below it until it is lowered. All of them
 are computed from the include graph without a compiler.
 `cmake/header_graph.py` is the single closure walk, shared with the JSON-free
 and header-closure gates. The out-of-line program's per-module table, keep list
