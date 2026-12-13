@@ -30,3 +30,5 @@ metrics/meter.hpp	Metrics runtime template; named in the change as one of the si
 exec/instance/detail/instance_stop.hpp	Widest exec closure (109); detail header sampled because instance shutdown code compiles through it.
 metrics/metric_provider_config.hpp	Wave-2 heaviest JSON-free converted header (config struct pair compiled in the metrics unit; the header now reaches neither the parser nor enum_traits).
 tracing/trace_daemon_config.hpp	Wave-2 second-heaviest JSON-free converted header (daemon-config pair compiled in src/tracing/trace_daemon_config.cpp).
+phm/phm_manifest.hpp	Wave-3 heaviest JSON-free converted header (manifest pair compiled in src/phm/phm_manifest.cpp; the header now reaches neither the parser nor enum_traits).
+recorder/recorder_daemon_config.hpp	Wave-3 second-heaviest JSON-free converted header (daemon-config pair compiled in src/recorder/recorder_daemon_config_json.cpp).

@@ -2,6 +2,7 @@
 
 #include <nexigen/canopen/sdo_event.hpp>
 
+#include <nexigen/core/enum_traits.hpp>
 #include <nexigen/core/json_field.hpp>
 
 namespace nexigen::canopen {

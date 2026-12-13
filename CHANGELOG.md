@@ -1,5 +1,39 @@
 # Changelog
 
+## Unreleased — json-out-of-line-wave-3
+
+### Wave 3 converts `hw`, `recorder`, `logging`, `hub`, `phm` and `contracts`
+
+59 public headers in the six modules stop including `nlohmann/json.hpp`. They
+declare their `to_json`/`from_json` pair with `<nlohmann/json_fwd.hpp>`, use the
+JSON-free `core/enum_engine.hpp` for their names, and the definitions compile in
+`src/{hw/can,logging,phm}/vocabulary_json.cpp`,
+`src/recorder/{recorder_types,recorder_daemon_config}_json.cpp` and the modules'
+existing `*_format` units. `contracts` becomes a `STATIC` library with
+`src/contracts/vocabulary_json.cpp`.
+
+- `json_direct_carriers` drops **90 → 31**; `json_reach_share`
+  **41.8 % (238 / 570) → 20.9 % (119 / 570)**. The 40 % ambition is crossed with
+  19.1 points of margin; the measured share beats ADR 0032's 22.3 % projection
+  because the converted closures shed more carriers than the simulation
+  assumed.
+- `logging/log_daemon_config.hpp` is the wave's only keeper
+  (`parse_log_daemon_config`); the proposal's 60-convertible count is corrected
+  in ADR 0034, which also records that the predicted `app` and `metrics`
+  unlocks do not happen (their carriers are `app/supervision_settings.hpp`,
+  `core/app_id.hpp`, `core/settings_diagnostic.hpp`).
+- `contracts` is compiled and scored: `coverage.module contracts 100.0`
+  (220/220 non-COM) and `coverage.module.com contracts 99.2` (246/248 COM). The
+  two COM-only uncovered lines are the `ApplicationStateReporter` formatter,
+  which needs a live com node.
+- Header-cost samples: `contracts/app_state.hpp` **928 → 220.3 ms**,
+  `phm/phm_manifest.hpp` **491.5 ms** and
+  `recorder/recorder_daemon_config.hpp` **481.0 ms**. The packaging smoke test
+  compiles and runs one installed consumer per converted module, and its
+  definitions-support check now applies to COM packages only.
+- `tests/packaging/smoke_test.sh` passes for COM and non-COM; no public header
+  count change (570).
+
 ## Unreleased — json-out-of-line-wave-2
 
 ### Wave 2 converts the `tracing`, `metrics`, `synchro` and `app` JSON

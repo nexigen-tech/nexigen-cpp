@@ -5,9 +5,9 @@
 #include <format>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
-#include <nexigen/core/enum_traits.hpp>
+#include <nexigen/core/enum_engine.hpp>
 #include <nexigen/core/serialization_mandate.hpp>
 
 namespace nexigen::hw::can {
@@ -60,16 +60,12 @@ namespace nexigen::hw::can {
 /// @brief Write a timestamp source as JSON.
 /// @param j Destination.
 /// @param source Source to serialize.
-inline void to_json(nlohmann::json& j, const CanTimestampSource source) {
-    core::mandate::enum_to_json(j, source);
-}
+void to_json(nlohmann::json& j, const CanTimestampSource source);
 
 /// @brief Read a timestamp source from JSON without throwing.
 /// @param j Source.
 /// @param source Destination, unchanged on failure.
-inline void from_json(const nlohmann::json& j, CanTimestampSource& source) noexcept {
-    core::mandate::enum_from_json(j, source);
-}
+void from_json(const nlohmann::json& j, CanTimestampSource& source) noexcept;
 
 } // namespace nexigen::hw::can
 

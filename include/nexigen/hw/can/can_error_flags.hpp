@@ -5,7 +5,7 @@
 #include <string>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 namespace nexigen::hw::can {
 
@@ -55,18 +55,12 @@ struct CanErrorFlags {
 /// @brief Write error flags as a numeric JSON value.
 /// @param j Destination.
 /// @param flags Flags to serialize.
-inline void to_json(nlohmann::json& j, const CanErrorFlags& flags) {
-    j = flags.bits;
-}
+void to_json(nlohmann::json& j, const CanErrorFlags& flags);
 
 /// @brief Read error flags from JSON without throwing.
 /// @param j Source; non-numeric values leave `flags` unchanged.
 /// @param flags Destination.
-inline void from_json(const nlohmann::json& j, CanErrorFlags& flags) noexcept {
-    if (j.is_number_unsigned()) {
-        flags.bits = j.get<std::uint32_t>();
-    }
-}
+void from_json(const nlohmann::json& j, CanErrorFlags& flags) noexcept;
 
 } // namespace nexigen::hw::can
 

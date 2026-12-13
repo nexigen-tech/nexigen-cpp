@@ -5,6 +5,8 @@
 #include <string>
 #include <type_traits>
 
+#include <nlohmann/json.hpp>
+
 #include <nexigen/hw/can/can_channel_config.hpp>
 #include <nexigen/hw/can/can_channel_status.hpp>
 #include <nexigen/hw/can/can_driver_capabilities.hpp>

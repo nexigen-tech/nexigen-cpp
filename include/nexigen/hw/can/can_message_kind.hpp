@@ -5,9 +5,9 @@
 #include <format>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
-#include <nexigen/core/enum_traits.hpp>
+#include <nexigen/core/enum_engine.hpp>
 #include <nexigen/core/serialization_mandate.hpp>
 
 namespace nexigen::hw::can {
@@ -66,16 +66,12 @@ namespace nexigen::hw::can {
 /// @brief Write a message kind as JSON.
 /// @param j Destination.
 /// @param kind Kind to serialize.
-inline void to_json(nlohmann::json& j, const CanMessageKind kind) {
-    core::mandate::enum_to_json(j, kind);
-}
+void to_json(nlohmann::json& j, const CanMessageKind kind);
 
 /// @brief Read a message kind from JSON without throwing.
 /// @param j Source.
 /// @param kind Destination, unchanged on failure.
-inline void from_json(const nlohmann::json& j, CanMessageKind& kind) noexcept {
-    core::mandate::enum_from_json(j, kind);
-}
+void from_json(const nlohmann::json& j, CanMessageKind& kind) noexcept;
 
 } // namespace nexigen::hw::can
 

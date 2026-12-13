@@ -16,7 +16,7 @@
 #include <string_view>
 #include <type_traits>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 #include <nexigen/core/log_level.hpp>
 
@@ -131,5 +131,3 @@ void to_json(nlohmann::json& j, const LogFrame& frame);
 void from_json(const nlohmann::json& j, LogFrame& out) noexcept;
 
 } // namespace nexigen::logging
-
-

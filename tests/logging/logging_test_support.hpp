@@ -57,6 +57,7 @@
 #include <nexigen/logging/log_record.hpp>
 #include <nexigen/logging/logger_options.hpp>
 #include <nexigen/logging/settings.hpp>
+#include <nexigen/logging/shard_state.hpp>
 #include <nexigen/logging/null_logger.hpp>
 
 // Sanitizer detection shared by the numeric harnesses (latency/throughput):

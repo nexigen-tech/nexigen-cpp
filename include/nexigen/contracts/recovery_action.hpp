@@ -8,9 +8,9 @@
 #include <cstdint>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
-#include <nexigen/core/enum_traits.hpp>
+#include <nexigen/core/enum_engine.hpp>
 
 namespace nexigen::contracts {
 
@@ -87,9 +87,7 @@ namespace nexigen::contracts {
 /// @param value Action to encode.
 /// @note Mandate 10 (ADL JSON pair); cold path only. Spec `phm/recovery`,
 ///       requirement "Recovery action vocabulary".
-inline void to_json(nlohmann::json& j, const RecoveryAction value) {
-    core::mandate::enum_to_json(j, value);
-}
+void to_json(nlohmann::json& j, const RecoveryAction value);
 
 /// @brief ADL JSON reader for a recovery action.
 ///
@@ -99,9 +97,7 @@ inline void to_json(nlohmann::json& j, const RecoveryAction value) {
 /// @param out Receives the parsed value; left UNCHANGED on failure.
 /// @note Mandate 10; validated under `JSON_NOEXCEPTION=1`. Spec
 ///       `phm/recovery`, requirement "Recovery action vocabulary".
-inline void from_json(const nlohmann::json& j, RecoveryAction& out) noexcept {
-    core::mandate::enum_from_json(j, out);
-}
+void from_json(const nlohmann::json& j, RecoveryAction& out) noexcept;
 
 } // namespace nexigen::contracts
 

@@ -7,9 +7,9 @@
 #include <format>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
-#include <nexigen/core/enum_traits.hpp>
+#include <nexigen/core/enum_engine.hpp>
 #include <nexigen/core/serialization_mandate.hpp>
 
 namespace nexigen::phm {
@@ -63,14 +63,10 @@ namespace nexigen::phm {
 }
 
 /// @brief ADL JSON writer for the EM lifecycle state.
-inline void to_json(nlohmann::json& j, const EmLifecycleState value) {
-    core::mandate::enum_to_json(j, value);
-}
+void to_json(nlohmann::json& j, const EmLifecycleState value);
 
 /// @brief ADL JSON reader for the EM lifecycle state (non-throwing).
-inline void from_json(const nlohmann::json& j, EmLifecycleState& out) noexcept {
-    core::mandate::enum_from_json(j, out);
-}
+void from_json(const nlohmann::json& j, EmLifecycleState& out) noexcept;
 
 } // namespace nexigen::phm
 

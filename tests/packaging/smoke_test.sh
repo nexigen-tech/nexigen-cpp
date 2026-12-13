@@ -89,6 +89,13 @@ set(PACKAGE_VERSION_EXACT TRUE)
 EOF
 fi
 
+# The COM configuration is the only one that installs the two build-support
+# headers and the COM-gated adapters; read it before the install checks.
+COM_BUILD=OFF
+if grep -q '^NEXIGEN_ENABLE_COM:BOOL=ON' "$BUILD_DIR/CMakeCache.txt"; then
+    COM_BUILD=ON
+fi
+
 # Scenario: only the two documented definitions-support headers are installed
 # under detail/, and no source file is installed under include/.
 NEXIGEN_INCLUDE="$PREFIX/include/nexigen"
@@ -100,8 +107,10 @@ if [[ -n "$unexpected_detail" ]]; then
     fail "an undocumented detail/ path was installed under $NEXIGEN_INCLUDE"
 fi
 for support_header in application_impl.hpp application_impl_definitions.hpp; do
-    [[ -f "$NEXIGEN_INCLUDE/app/detail/$support_header" ]] || \
-        fail "definitions-support header is missing: nexigen/app/detail/$support_header"
+    if [[ "$COM_BUILD" == "ON" ]]; then
+        [[ -f "$NEXIGEN_INCLUDE/app/detail/$support_header" ]] || \
+            fail "definitions-support header is missing: nexigen/app/detail/$support_header"
+    fi
 done
 if find "$PREFIX/include" -type f \( -name '*.cpp' -o -name '*.cc' -o -name '*.c' \) | grep -q .; then
     find "$PREFIX/include" -type f \( -name '*.cpp' -o -name '*.cc' -o -name '*.c' \) | head -5 >&2
@@ -123,10 +132,6 @@ fi
 # tree). A COM-free build omits the COM-gated adapter headers, so there the
 # count is a subset; every installed header must still exist in the source
 # public set.
-COM_BUILD=OFF
-if grep -q '^NEXIGEN_ENABLE_COM:BOOL=ON' "$BUILD_DIR/CMakeCache.txt"; then
-    COM_BUILD=ON
-fi
 installed_total=$(find "$NEXIGEN_INCLUDE" -name '*.hpp' -not -path '*/detail/*' | wc -l)
 source_total=0
 for module_dir in "$NEXIGEN_INCLUDE"/*/; do
@@ -188,7 +193,12 @@ cmake --build "$PREFIX/consumer-build" --target \
     nexigen_canopen_json_consumer \
     nexigen_tracing_json_consumer \
     nexigen_metrics_json_consumer \
-    nexigen_app_json_consumer
+    nexigen_app_json_consumer \
+    nexigen_contracts_json_consumer \
+    nexigen_hw_json_consumer \
+    nexigen_recorder_json_consumer \
+    nexigen_logging_json_consumer \
+    nexigen_hub_json_consumer
 "$PREFIX/consumer-build/nexigen_error_code_json_consumer"
 "$PREFIX/consumer-build/nexigen_exec_json_consumer"
 "$PREFIX/consumer-build/nexigen_chrono_json_consumer"
@@ -196,6 +206,11 @@ cmake --build "$PREFIX/consumer-build" --target \
 "$PREFIX/consumer-build/nexigen_tracing_json_consumer"
 "$PREFIX/consumer-build/nexigen_metrics_json_consumer"
 "$PREFIX/consumer-build/nexigen_app_json_consumer"
+"$PREFIX/consumer-build/nexigen_contracts_json_consumer"
+"$PREFIX/consumer-build/nexigen_hw_json_consumer"
+"$PREFIX/consumer-build/nexigen_recorder_json_consumer"
+"$PREFIX/consumer-build/nexigen_logging_json_consumer"
+"$PREFIX/consumer-build/nexigen_hub_json_consumer"
 
 if [[ "$COM_BUILD" == "ON" ]]; then
     cmake --build "$PREFIX/consumer-build"
@@ -204,6 +219,9 @@ if [[ "$COM_BUILD" == "ON" ]]; then
     "$PREFIX/consumer-build/nexigen_custom_policy_consumer"
     if [[ -x "$PREFIX/consumer-build/nexigen_synchro_json_consumer" ]]; then
         "$PREFIX/consumer-build/nexigen_synchro_json_consumer"
+    fi
+    if [[ -x "$PREFIX/consumer-build/nexigen_phm_json_consumer" ]]; then
+        "$PREFIX/consumer-build/nexigen_phm_json_consumer"
     fi
 else
     echo "smoke_test: COM-gated consumers skipped (COM off)"

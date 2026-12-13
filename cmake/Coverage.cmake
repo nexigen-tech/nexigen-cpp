@@ -23,7 +23,8 @@ if(NEXIGEN_ENABLE_COVERAGE)
     set(NEXIGEN_COVERAGE_FILE_GATES)
     set(NEXIGEN_COVERAGE_FAIL_UNDER 0)
     set(_nexigen_coverage_scopes
-        core chrono logging metrics tracing diagnostics app exec hub canopen hw recorder)
+        core chrono logging metrics tracing diagnostics app exec hub canopen hw recorder
+        contracts)
     set(_nexigen_coverage_total_scope "-")
     if(NEXIGEN_ENABLE_COM)
         list(APPEND _nexigen_coverage_scopes com phm sm tools tools-hw synchro)

@@ -20,9 +20,9 @@
 #include <format>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
-#include <nexigen/core/enum_traits.hpp>
+#include <nexigen/core/enum_engine.hpp>
 #include <nexigen/core/serialization_mandate.hpp>
 
 namespace nexigen::recorder {
@@ -149,30 +149,32 @@ using VideoCodecTag = VideoCodec;
 /// @brief Spec-facing alias for the video gap-reason vocabulary.
 using VideoGapReason = GapReason;
 
-/// @brief Generate non-throwing ADL `to_json`/`from_json` for a recorder enum.
+/// @brief Declare the non-throwing ADL `to_json`/`from_json` pairs.
 /// @note Every recorder enum is serialized by its canonical PascalCase spelling,
-///       matching the on-disk manifest and declaration records.
-#define NEXIGEN_RECORDER_ENUM_JSON(Type)                                                           \
-    inline void to_json(nlohmann::json& j, Type value) {                                           \
-        core::mandate::enum_to_json(j, value);                                                     \
-    }                                                                                              \
-    inline void from_json(const nlohmann::json& j, Type& value) noexcept {                         \
-        core::mandate::enum_from_json(j, value);                                                   \
-    }
-
-NEXIGEN_RECORDER_ENUM_JSON(RecorderFormat)
-NEXIGEN_RECORDER_ENUM_JSON(TimeDomain)
-NEXIGEN_RECORDER_ENUM_JSON(RecordType)
-NEXIGEN_RECORDER_ENUM_JSON(GapReason)
-NEXIGEN_RECORDER_ENUM_JSON(VideoCodec)
-NEXIGEN_RECORDER_ENUM_JSON(BitstreamFormat)
-NEXIGEN_RECORDER_ENUM_JSON(VideoCrcMode)
-NEXIGEN_RECORDER_ENUM_JSON(DatasetKind)
-NEXIGEN_RECORDER_ENUM_JSON(RetentionPolicy)
-NEXIGEN_RECORDER_ENUM_JSON(ExportFormat)
-NEXIGEN_RECORDER_ENUM_JSON(VideoExportFormat)
-
-#undef NEXIGEN_RECORDER_ENUM_JSON
+///       matching the on-disk manifest and declaration records. The definitions
+///       compile in `src/recorder/recorder_types_json.cpp` (ADR 0034).
+void to_json(nlohmann::json& j, RecorderFormat value);
+void from_json(const nlohmann::json& j, RecorderFormat& value) noexcept;
+void to_json(nlohmann::json& j, TimeDomain value);
+void from_json(const nlohmann::json& j, TimeDomain& value) noexcept;
+void to_json(nlohmann::json& j, RecordType value);
+void from_json(const nlohmann::json& j, RecordType& value) noexcept;
+void to_json(nlohmann::json& j, GapReason value);
+void from_json(const nlohmann::json& j, GapReason& value) noexcept;
+void to_json(nlohmann::json& j, VideoCodec value);
+void from_json(const nlohmann::json& j, VideoCodec& value) noexcept;
+void to_json(nlohmann::json& j, BitstreamFormat value);
+void from_json(const nlohmann::json& j, BitstreamFormat& value) noexcept;
+void to_json(nlohmann::json& j, VideoCrcMode value);
+void from_json(const nlohmann::json& j, VideoCrcMode& value) noexcept;
+void to_json(nlohmann::json& j, DatasetKind value);
+void from_json(const nlohmann::json& j, DatasetKind& value) noexcept;
+void to_json(nlohmann::json& j, RetentionPolicy value);
+void from_json(const nlohmann::json& j, RetentionPolicy& value) noexcept;
+void to_json(nlohmann::json& j, ExportFormat value);
+void from_json(const nlohmann::json& j, ExportFormat& value) noexcept;
+void to_json(nlohmann::json& j, VideoExportFormat value);
+void from_json(const nlohmann::json& j, VideoExportFormat& value) noexcept;
 
 } // namespace nexigen::recorder
 

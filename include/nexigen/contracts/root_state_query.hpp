@@ -13,10 +13,9 @@
 #include <string>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 #include <nexigen/contracts/state_result.hpp>
-#include <nexigen/core/json_field.hpp>
 
 namespace nexigen::contracts {
 
@@ -44,9 +43,7 @@ to_string(const InitialRootStateTransitionResultResponse& response) {
 /// @param j Destination JSON value.
 /// @param response Response to serialize.
 /// @note Cold-path JSON only (project mandate 10).
-inline void to_json(nlohmann::json& j, const InitialRootStateTransitionResultResponse& response) {
-    j = nlohmann::json{{"result", nexigen::contracts::to_string(response.result)}};
-}
+void to_json(nlohmann::json& j, const InitialRootStateTransitionResultResponse& response);
 
 /// @brief Parse the response without throwing under `JSON_NOEXCEPTION=1`.
 ///
@@ -55,17 +52,8 @@ inline void to_json(nlohmann::json& j, const InitialRootStateTransitionResultRes
 /// @param j Source JSON value.
 /// @param response Target response.
 /// @note Cold-path JSON only (project mandate 10).
-inline void from_json(const nlohmann::json& j,
-                      InitialRootStateTransitionResultResponse& response) noexcept {
-    std::string result;
-    if (!core::detail::read_string(j, "result", result)) {
-        return;
-    }
-    StateResult parsed = response.result;
-    if (from_string(result, parsed)) {
-        response.result = parsed;
-    }
-}
+void from_json(const nlohmann::json& j,
+               InitialRootStateTransitionResultResponse& response) noexcept;
 
 } // namespace nexigen::contracts
 

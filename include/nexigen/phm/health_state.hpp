@@ -9,9 +9,9 @@
 #include <cstdint>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
-#include <nexigen/core/enum_traits.hpp>
+#include <nexigen/core/enum_engine.hpp>
 
 namespace nexigen::phm {
 
@@ -94,9 +94,7 @@ namespace nexigen::phm {
 /// @param value Health state to encode.
 /// @note Mandate 10 (ADL JSON pair); cold path only. Spec `phm/health-channel`,
 ///       requirement "Health channel states".
-inline void to_json(nlohmann::json& j, const HealthState value) {
-    core::mandate::enum_to_json(j, value);
-}
+void to_json(nlohmann::json& j, const HealthState value);
 
 /// @brief ADL JSON reader for a health state.
 ///
@@ -106,9 +104,7 @@ inline void to_json(nlohmann::json& j, const HealthState value) {
 /// @param out Receives the parsed value; left UNCHANGED on failure.
 /// @note Mandate 10; validated under `JSON_NOEXCEPTION=1`. Spec
 ///       `phm/health-channel`, requirement "Health channel states".
-inline void from_json(const nlohmann::json& j, HealthState& out) noexcept {
-    core::mandate::enum_from_json(j, out);
-}
+void from_json(const nlohmann::json& j, HealthState& out) noexcept;
 
 } // namespace nexigen::phm
 

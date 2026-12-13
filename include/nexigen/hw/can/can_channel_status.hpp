@@ -5,7 +5,7 @@
 #include <string>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 #include <nexigen/hw/can/can_channel_state.hpp>
 #include <nexigen/hw/can/can_error_flags.hpp>

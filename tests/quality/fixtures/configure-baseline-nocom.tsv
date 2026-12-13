@@ -54,17 +54,17 @@ nexigen_chrono	STATIC_LIBRARY	INTERFACE_COMPILE_DEFINITIONS	$<$<PLATFORM_ID:Linu
 nexigen_chrono	STATIC_LIBRARY	INTERFACE_COMPILE_OPTIONS	
 nexigen_chrono	STATIC_LIBRARY	PRECOMPILE_HEADERS	$<BUILD_INTERFACE:${SOURCE}/include/nexigen/core/pch.hpp>
 nexigen_chrono	STATIC_LIBRARY	INTERFACE_PRECOMPILE_HEADERS	
-nexigen_contracts	INTERFACE_LIBRARY	SOURCES	
-nexigen_contracts	INTERFACE_LIBRARY	INCLUDE_DIRECTORIES	
-nexigen_contracts	INTERFACE_LIBRARY	COMPILE_DEFINITIONS	
-nexigen_contracts	INTERFACE_LIBRARY	COMPILE_OPTIONS	
-nexigen_contracts	INTERFACE_LIBRARY	LINK_LIBRARIES	
-nexigen_contracts	INTERFACE_LIBRARY	INTERFACE_LINK_LIBRARIES	nexigen_core
-nexigen_contracts	INTERFACE_LIBRARY	INTERFACE_INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/include>,$<INSTALL_INTERFACE:include>,$<BUILD_INTERFACE:${SOURCE}/include>
-nexigen_contracts	INTERFACE_LIBRARY	INTERFACE_COMPILE_DEFINITIONS	
-nexigen_contracts	INTERFACE_LIBRARY	INTERFACE_COMPILE_OPTIONS	
-nexigen_contracts	INTERFACE_LIBRARY	PRECOMPILE_HEADERS	
-nexigen_contracts	INTERFACE_LIBRARY	INTERFACE_PRECOMPILE_HEADERS	
+nexigen_contracts	STATIC_LIBRARY	SOURCES	${SOURCE}/src/contracts/vocabulary_json.cpp
+nexigen_contracts	STATIC_LIBRARY	INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/include>,$<INSTALL_INTERFACE:include>,$<BUILD_INTERFACE:${SOURCE}/include>
+nexigen_contracts	STATIC_LIBRARY	COMPILE_DEFINITIONS	
+nexigen_contracts	STATIC_LIBRARY	COMPILE_OPTIONS	
+nexigen_contracts	STATIC_LIBRARY	LINK_LIBRARIES	nexigen_core
+nexigen_contracts	STATIC_LIBRARY	INTERFACE_LINK_LIBRARIES	nexigen_core
+nexigen_contracts	STATIC_LIBRARY	INTERFACE_INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/include>,$<INSTALL_INTERFACE:include>,$<BUILD_INTERFACE:${SOURCE}/include>
+nexigen_contracts	STATIC_LIBRARY	INTERFACE_COMPILE_DEFINITIONS	
+nexigen_contracts	STATIC_LIBRARY	INTERFACE_COMPILE_OPTIONS	
+nexigen_contracts	STATIC_LIBRARY	PRECOMPILE_HEADERS	
+nexigen_contracts	STATIC_LIBRARY	INTERFACE_PRECOMPILE_HEADERS	
 nexigen_core	STATIC_LIBRARY	SOURCES	${SOURCE}/src/core/error_code_json.cpp,${SOURCE}/src/core/log_level_json.cpp
 nexigen_core	STATIC_LIBRARY	INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/include>,$<INSTALL_INTERFACE:include>,$<BUILD_INTERFACE:${SOURCE}/include>
 nexigen_core	STATIC_LIBRARY	COMPILE_DEFINITIONS	JSON_NOEXCEPTION=1,$<$<PLATFORM_ID:Linux>:_POSIX_C_SOURCE=200809L>,$<$<PLATFORM_ID:Linux>:_GNU_SOURCE>
@@ -109,7 +109,7 @@ nexigen_hub	STATIC_LIBRARY	INTERFACE_COMPILE_DEFINITIONS	$<$<PLATFORM_ID:Linux>:
 nexigen_hub	STATIC_LIBRARY	INTERFACE_COMPILE_OPTIONS	
 nexigen_hub	STATIC_LIBRARY	PRECOMPILE_HEADERS	$<BUILD_INTERFACE:${SOURCE}/include/nexigen/core/pch.hpp>
 nexigen_hub	STATIC_LIBRARY	INTERFACE_PRECOMPILE_HEADERS	
-nexigen_hw_can	STATIC_LIBRARY	SOURCES	${SOURCE}/src/hw/can/can_channel_config.cpp,${SOURCE}/src/hw/can/can_channel_name.cpp,${SOURCE}/src/hw/can/can_channel_set.cpp,${SOURCE}/src/hw/can/can_channel_status.cpp,${SOURCE}/src/hw/can/can_channel_tracker.cpp,${SOURCE}/src/hw/can/can_driver_capabilities.cpp,${SOURCE}/src/hw/can/can_error_flags.cpp,${SOURCE}/src/hw/can/can_frame_flags.cpp,${SOURCE}/src/hw/can/can_message.cpp,${SOURCE}/src/hw/can/can_message_batch.cpp,${SOURCE}/src/hw/can/can_service_names.cpp,${SOURCE}/src/hw/can/can_tool_options.cpp,${SOURCE}/src/hw/can/eds_binding.cpp
+nexigen_hw_can	STATIC_LIBRARY	SOURCES	${SOURCE}/src/hw/can/can_channel_config.cpp,${SOURCE}/src/hw/can/can_channel_name.cpp,${SOURCE}/src/hw/can/can_channel_set.cpp,${SOURCE}/src/hw/can/can_channel_status.cpp,${SOURCE}/src/hw/can/can_channel_tracker.cpp,${SOURCE}/src/hw/can/can_driver_capabilities.cpp,${SOURCE}/src/hw/can/can_error_flags.cpp,${SOURCE}/src/hw/can/can_frame_flags.cpp,${SOURCE}/src/hw/can/can_message.cpp,${SOURCE}/src/hw/can/can_message_batch.cpp,${SOURCE}/src/hw/can/can_service_names.cpp,${SOURCE}/src/hw/can/can_tool_options.cpp,${SOURCE}/src/hw/can/eds_binding.cpp,${SOURCE}/src/hw/can/vocabulary_json.cpp
 nexigen_hw_can	STATIC_LIBRARY	INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/include>,$<INSTALL_INTERFACE:include>,$<BUILD_INTERFACE:${SOURCE}/include>
 nexigen_hw_can	STATIC_LIBRARY	COMPILE_DEFINITIONS	
 nexigen_hw_can	STATIC_LIBRARY	COMPILE_OPTIONS	
@@ -120,7 +120,7 @@ nexigen_hw_can	STATIC_LIBRARY	INTERFACE_COMPILE_DEFINITIONS
 nexigen_hw_can	STATIC_LIBRARY	INTERFACE_COMPILE_OPTIONS	
 nexigen_hw_can	STATIC_LIBRARY	PRECOMPILE_HEADERS	
 nexigen_hw_can	STATIC_LIBRARY	INTERFACE_PRECOMPILE_HEADERS	
-nexigen_logging	STATIC_LIBRARY	SOURCES	${SOURCE}/src/logging/console_logger_config.cpp,${SOURCE}/src/logging/dropped_stats.cpp,${SOURCE}/src/logging/file_logger_config.cpp,${SOURCE}/src/logging/iceoryx2_logger_config.cpp,${SOURCE}/src/logging/json_format.cpp,${SOURCE}/src/logging/log_daemon_config.cpp,${SOURCE}/src/logging/log_frame.cpp,${SOURCE}/src/logging/logger_options.cpp,${SOURCE}/src/logging/rotation.cpp,${SOURCE}/src/logging/settings.cpp,${SOURCE}/src/logging/spam_protection_config.cpp,../../include/nexigen/logging/detail/config_json.hpp
+nexigen_logging	STATIC_LIBRARY	SOURCES	${SOURCE}/src/logging/console_logger_config.cpp,${SOURCE}/src/logging/dropped_stats.cpp,${SOURCE}/src/logging/file_logger_config.cpp,${SOURCE}/src/logging/iceoryx2_logger_config.cpp,${SOURCE}/src/logging/json_format.cpp,${SOURCE}/src/logging/log_daemon_config.cpp,${SOURCE}/src/logging/log_frame.cpp,${SOURCE}/src/logging/logger_options.cpp,${SOURCE}/src/logging/rotation.cpp,${SOURCE}/src/logging/settings.cpp,${SOURCE}/src/logging/spam_protection_config.cpp,${SOURCE}/src/logging/vocabulary_json.cpp,../../include/nexigen/logging/detail/config_json.hpp
 nexigen_logging	STATIC_LIBRARY	INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/include>,$<INSTALL_INTERFACE:include>,$<BUILD_INTERFACE:${SOURCE}/include>
 nexigen_logging	STATIC_LIBRARY	COMPILE_DEFINITIONS	$<$<PLATFORM_ID:Linux>:_GNU_SOURCE>
 nexigen_logging	STATIC_LIBRARY	COMPILE_OPTIONS	
@@ -153,7 +153,7 @@ nexigen_options	INTERFACE_LIBRARY	INTERFACE_COMPILE_DEFINITIONS
 nexigen_options	INTERFACE_LIBRARY	INTERFACE_COMPILE_OPTIONS	-Wall,-Wextra,-Wpedantic,-Werror,-Wshadow,-Wnon-virtual-dtor,-Wold-style-cast,-Wcast-align,-Wunused,-Woverloaded-virtual,-Wconversion,-Wsign-conversion,-Wnull-dereference,-Wdouble-promotion,-Wformat=2,-Wduplicated-cond,-Wduplicated-branches,-Wlogical-op,-Wuseless-cast,-fno-exceptions,-fno-rtti,$<$<OR:$<CONFIG:Release>,$<CONFIG:RelWithDebInfo>>:,-O3,-fno-signed-zeros,-fno-trapping-math,-fomit-frame-pointer,>,$<$<OR:$<CONFIG:Release>,$<CONFIG:RelWithDebInfo>>:,-march=native,-mtune=native,>
 nexigen_options	INTERFACE_LIBRARY	PRECOMPILE_HEADERS	
 nexigen_options	INTERFACE_LIBRARY	INTERFACE_PRECOMPILE_HEADERS	
-nexigen_recorder	STATIC_LIBRARY	SOURCES	${SOURCE}/src/recorder/builtin_schemas.cpp,${SOURCE}/src/recorder/config_loader.cpp,${SOURCE}/src/recorder/payload_decoder.cpp,${SOURCE}/src/recorder/recorder_format.cpp,${SOURCE}/src/recorder/session_reader.cpp,${SOURCE}/src/recorder/session_writer.cpp,${SOURCE}/src/recorder/time_base_resolver.cpp,${SOURCE}/src/recorder/time_base_session_bridge.cpp,${SOURCE}/src/recorder/video_drain_warning.cpp
+nexigen_recorder	STATIC_LIBRARY	SOURCES	${SOURCE}/src/recorder/builtin_schemas.cpp,${SOURCE}/src/recorder/config_loader.cpp,${SOURCE}/src/recorder/payload_decoder.cpp,${SOURCE}/src/recorder/recorder_daemon_config_json.cpp,${SOURCE}/src/recorder/recorder_format.cpp,${SOURCE}/src/recorder/recorder_types_json.cpp,${SOURCE}/src/recorder/session_reader.cpp,${SOURCE}/src/recorder/session_writer.cpp,${SOURCE}/src/recorder/time_base_resolver.cpp,${SOURCE}/src/recorder/time_base_session_bridge.cpp,${SOURCE}/src/recorder/video_drain_warning.cpp
 nexigen_recorder	STATIC_LIBRARY	INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/include>,$<INSTALL_INTERFACE:include>,$<BUILD_INTERFACE:${SOURCE}/include>
 nexigen_recorder	STATIC_LIBRARY	COMPILE_DEFINITIONS	
 nexigen_recorder	STATIC_LIBRARY	COMPILE_OPTIONS	

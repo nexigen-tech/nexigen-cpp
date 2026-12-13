@@ -7,9 +7,9 @@
 #include <string>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
-#include <nexigen/core/enum_traits.hpp>
+#include <nexigen/core/enum_engine.hpp>
 namespace nexigen::logging {
 
 /// @brief Lifecycle state of one producer shard as observed by the consumer drain loop.
@@ -88,9 +88,7 @@ namespace nexigen::logging {
 /// @param j Destination JSON value; overwritten.
 /// @param s State to serialize.
 /// @note Project mandate 10 (JSON vocabulary for configuration enums).
-inline void to_json(nlohmann::json& j, const ShardState& s) {
-    j = std::string(to_string(s));
-}
+void to_json(nlohmann::json& j, const ShardState& s);
 /// @brief ADL JSON reader that is hostile-input safe.
 ///
 /// An unknown or ill-typed value leaves `out` unchanged instead of throwing.
@@ -98,8 +96,6 @@ inline void to_json(nlohmann::json& j, const ShardState& s) {
 /// @param j Source JSON value.
 /// @param out Destination state.
 /// @note Project mandate 10; non-throwing under `JSON_NOEXCEPTION=1`.
-inline void from_json(const nlohmann::json& j, ShardState& out) noexcept {
-    core::mandate::enum_from_json(j, out);
-}
+void from_json(const nlohmann::json& j, ShardState& out) noexcept;
 
 } // namespace nexigen::logging

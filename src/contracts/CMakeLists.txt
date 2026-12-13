@@ -1,16 +1,23 @@
-add_library(nexigen_contracts INTERFACE)
+# nexigen::contracts — compiled payload vocabulary (ADR 0034).
+#
+# The JSON pair definitions for the payload headers compile here, so a consumer
+# that does not serialise never pulls nlohmann/json.hpp through a contracts
+# header. The module stays at its rank, keeps its include interface and export
+# name, and is installed as an archive.
+add_library(nexigen_contracts STATIC
+    "${CMAKE_CURRENT_SOURCE_DIR}/vocabulary_json.cpp")
 add_library(nexigen::contracts ALIAS nexigen_contracts)
 
-target_include_directories(nexigen_contracts INTERFACE
+target_include_directories(nexigen_contracts PUBLIC
     $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>
     $<INSTALL_INTERFACE:include>)
-target_link_libraries(nexigen_contracts INTERFACE nexigen_core)
+target_link_libraries(nexigen_contracts PUBLIC nexigen_core)
 if(NEXIGEN_ENABLE_COM)
-    target_link_libraries(nexigen_contracts INTERFACE nexigen_com)
+    target_link_libraries(nexigen_contracts PUBLIC nexigen_com)
 endif()
 
 target_sources(nexigen_contracts
-    INTERFACE
+    PUBLIC
     FILE_SET HEADERS
     BASE_DIRS "${PROJECT_SOURCE_DIR}/include"
     FILES
@@ -34,7 +41,7 @@ target_sources(nexigen_contracts
 # include com headers that the package does not ship.
 if(NEXIGEN_ENABLE_COM)
     target_sources(nexigen_contracts
-        INTERFACE
+        PUBLIC
         FILE_SET HEADERS
         BASE_DIRS "${PROJECT_SOURCE_DIR}/include"
         FILES

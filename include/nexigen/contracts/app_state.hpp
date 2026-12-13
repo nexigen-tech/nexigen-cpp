@@ -4,9 +4,9 @@
 #include <cstdint>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
-#include <nexigen/core/enum_traits.hpp>
+#include <nexigen/core/enum_engine.hpp>
 namespace nexigen::contracts {
 
 /// @brief Lifecycle state of one supervised application instance.
@@ -95,9 +95,7 @@ namespace nexigen::contracts {
 /// @param value State to serialize.
 /// @note Spec `exec/app-suite`, requirement "Suite types follow the
 ///       serialization contract"; project mandate 10.
-inline void to_json(nlohmann::json& j, AppState value) {
-    core::mandate::enum_to_json(j, value);
-}
+void to_json(nlohmann::json& j, AppState value);
 
 /// @brief Parse an application state from JSON without throwing.
 ///
@@ -107,8 +105,6 @@ inline void to_json(nlohmann::json& j, AppState value) {
 /// @param value Target state; untouched when the document is not a known name.
 /// @note Spec `exec/app-suite`, requirement "Suite types follow the
 ///       serialization contract"; project mandate 10.
-inline void from_json(const nlohmann::json& j, AppState& value) noexcept {
-    core::mandate::enum_from_json(j, value);
-}
+void from_json(const nlohmann::json& j, AppState& value) noexcept;
 
 } // namespace nexigen::contracts

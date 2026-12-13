@@ -10,9 +10,9 @@
 #include <string>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
-#include <nexigen/core/enum_traits.hpp>
+#include <nexigen/core/enum_engine.hpp>
 namespace nexigen::logging {
 
 /// @brief Schedule selector: no rotation, hourly, daily, or custom epoch-anchored windows.
@@ -88,9 +88,7 @@ namespace nexigen::logging {
 /// @param j Destination JSON value; overwritten.
 /// @param kind Schedule to serialize.
 /// @note Project mandate 10 (JSON vocabulary for configuration enums).
-inline void to_json(nlohmann::json& j, const RotationSchedule kind) {
-    core::mandate::enum_to_json(j, kind);
-}
+void to_json(nlohmann::json& j, const RotationSchedule kind);
 
 /// @brief ADL JSON reader, strictly non-throwing under `JSON_NOEXCEPTION=1`.
 ///
@@ -99,8 +97,6 @@ inline void to_json(nlohmann::json& j, const RotationSchedule kind) {
 /// @param j Source JSON value.
 /// @param out Destination schedule.
 /// @note Project mandate 10.
-inline void from_json(const nlohmann::json& j, RotationSchedule& out) noexcept {
-    core::mandate::enum_from_json(j, out);
-}
+void from_json(const nlohmann::json& j, RotationSchedule& out) noexcept;
 
 } // namespace nexigen::logging

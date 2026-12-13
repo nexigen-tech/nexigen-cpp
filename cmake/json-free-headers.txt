@@ -143,3 +143,64 @@ app/run_identity.hpp
 app/stop_reason.hpp
 app/telemetry_paths.hpp
 app/time_base_mode.hpp
+# contracts — wave 3 out-of-line JSON (ADR 0034)
+contracts/app_state.hpp
+contracts/recovery_ack.hpp
+contracts/recovery_action.hpp
+contracts/recovery_outcome.hpp
+contracts/recovery_reason.hpp
+contracts/recovery_request.hpp
+contracts/recovery_response.hpp
+contracts/root_state_query.hpp
+contracts/state_result.hpp
+contracts/transition_result.hpp
+# hw — wave 3 out-of-line JSON (ADR 0034)
+hw/can/can_channel_config.hpp
+hw/can/can_channel_state.hpp
+hw/can/can_channel_status.hpp
+hw/can/can_driver_capabilities.hpp
+hw/can/can_error_flags.hpp
+hw/can/can_frame_flags.hpp
+hw/can/can_message.hpp
+hw/can/can_message_batch.hpp
+hw/can/can_message_kind.hpp
+hw/can/can_message_origin.hpp
+hw/can/can_timestamp_source.hpp
+# recorder — wave 3 out-of-line JSON (ADR 0034)
+recorder/channel_declare.hpp
+recorder/dataset_info.hpp
+recorder/export_selection.hpp
+recorder/recorder_daemon_config.hpp
+recorder/recorder_types.hpp
+recorder/schema_declare.hpp
+recorder/segment_info.hpp
+recorder/session_manifest.hpp
+recorder/storage_settings.hpp
+recorder/wire_types.hpp
+# logging — wave 3 out-of-line JSON (ADR 0034)
+logging/log_frame.hpp
+logging/logger_options.hpp
+logging/rotation_schedule.hpp
+logging/shard_state.hpp
+logging/spam_protection_config.hpp
+# hub — wave 3 out-of-line JSON (ADR 0034)
+hub/gap_marker.hpp
+hub/hub_app.hpp
+hub/hub_attempt.hpp
+hub/hub_instance.hpp
+hub/hub_run.hpp
+hub/hub_stream.hpp
+hub/hub_suite.hpp
+hub/hub_tree.hpp
+hub/stream_kind.hpp
+hub/stream_record.hpp
+# phm — wave 3 out-of-line JSON (ADR 0034)
+phm/em_lifecycle.hpp
+phm/fault_kind.hpp
+phm/health_state.hpp
+phm/logical_fork.hpp
+phm/phm_manifest.hpp
+phm/security_event_kind.hpp
+phm/supervision_status.hpp
+phm/watchdog_config.hpp
+phm/watchdog_state.hpp

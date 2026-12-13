@@ -11,9 +11,9 @@
 #include <format>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
-#include <nexigen/core/enum_traits.hpp>
+#include <nexigen/core/enum_engine.hpp>
 #include <nexigen/core/serialization_mandate.hpp>
 
 namespace nexigen::contracts {
@@ -89,18 +89,14 @@ namespace nexigen::contracts {
 /// @param j Destination JSON value.
 /// @param value Result to serialize.
 /// @note Spec `exec/state-client`, requirement "StateClient command reception".
-inline void to_json(nlohmann::json& j, StateResult value) {
-    core::mandate::enum_to_json(j, value);
-}
+void to_json(nlohmann::json& j, StateResult value);
 
 /// @brief Parse a state result from JSON without throwing.
 ///
 /// @param j Source JSON value.
 /// @param value Target; unchanged on failure.
 /// @note Spec `exec/state-client`, requirement "StateClient command reception".
-inline void from_json(const nlohmann::json& j, StateResult& value) noexcept {
-    core::mandate::enum_from_json(j, value);
-}
+void from_json(const nlohmann::json& j, StateResult& value) noexcept;
 
 } // namespace nexigen::contracts
 

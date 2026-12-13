@@ -46,6 +46,29 @@ if(TARGET nexigen::synchro)
     target_link_libraries(nexigen_synchro_json_consumer PRIVATE nexigen::synchro)
 endif()
 
+# Wave-3 module vocabulary consumers (change json-out-of-line-wave-3): one per
+# converted module, each calls a pair declared by the installed header and
+# defined in that module's archive.
+add_executable(nexigen_contracts_json_consumer contracts_json.cpp)
+target_link_libraries(nexigen_contracts_json_consumer PRIVATE nexigen::contracts)
+
+add_executable(nexigen_hw_json_consumer hw_json.cpp)
+target_link_libraries(nexigen_hw_json_consumer PRIVATE nexigen::hw_can)
+
+add_executable(nexigen_recorder_json_consumer recorder_json.cpp)
+target_link_libraries(nexigen_recorder_json_consumer PRIVATE nexigen::recorder)
+
+add_executable(nexigen_logging_json_consumer logging_json.cpp)
+target_link_libraries(nexigen_logging_json_consumer PRIVATE nexigen::logging)
+
+add_executable(nexigen_hub_json_consumer hub_json.cpp)
+target_link_libraries(nexigen_hub_json_consumer PRIVATE nexigen::hub)
+
+if(TARGET nexigen::phm)
+    add_executable(nexigen_phm_json_consumer phm_json.cpp)
+    target_link_libraries(nexigen_phm_json_consumer PRIVATE nexigen::phm)
+endif()
+
 # Application facade consumers (change split-application): one built-in policy
 # links against the library instantiation; one custom policy includes the
 # definitions header and instantiates in this TU (change

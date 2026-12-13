@@ -12,10 +12,9 @@
 #include <format>
 #include <string>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 #include <nexigen/core/concepts/message_concept.hpp>
-#include <nexigen/core/json_field.hpp>
 #include <nexigen/contracts/recovery_action.hpp>
 #include <nexigen/contracts/recovery_name_length.hpp>
 
@@ -77,13 +76,7 @@ static_assert(core::concepts::Message<RecoveryRequest>);
 /// @param request Request to encode.
 /// @note Mandate 10 (ADL JSON pair); cold path only. Spec `phm/recovery`,
 ///       requirement "Recovery request correlation".
-inline void to_json(nlohmann::json& j, const RecoveryRequest& request) {
-    j = nlohmann::json{{"action", nexigen::contracts::to_string(request.action)},
-                       {"request_id", request.request_id},
-                       {"pid", request.pid},
-                       {"name", request.name},
-                       {"function_group", request.function_group}};
-}
+void to_json(nlohmann::json& j, const RecoveryRequest& request);
 
 /// @brief ADL JSON reader for a recovery request.
 ///
@@ -94,33 +87,7 @@ inline void to_json(nlohmann::json& j, const RecoveryRequest& request) {
 /// @param request Receives the parsed fields; unchanged on malformed input.
 /// @note Mandate 10; validated under `JSON_NOEXCEPTION=1`. Spec `phm/recovery`,
 ///       requirement "Recovery request correlation".
-inline void from_json(const nlohmann::json& j, RecoveryRequest& request) noexcept {
-    if (!j.is_object()) {
-        return;
-    }
-    std::string action;
-    if (!core::detail::read_string(j, "action", action)) {
-        return;
-    }
-    RecoveryAction parsed_action = request.action;
-    if (!from_string(action, parsed_action)) {
-        return;
-    }
-    std::string name;
-    if (!core::detail::read_string(j, "name", name)) {
-        return;
-    }
-    std::string function_group;
-    if (!core::detail::read_string(j, "function_group", function_group)) {
-        return;
-    }
-    request.action = parsed_action;
-    static_cast<void>(core::detail::read_unsigned(j, "request_id", request.request_id));
-    static_cast<void>(core::detail::read_unsigned(j, "pid", request.pid));
-    std::snprintf(request.name, sizeof(request.name), "%s", name.c_str());
-    std::snprintf(request.function_group, sizeof(request.function_group), "%s",
-                  function_group.c_str());
-}
+void from_json(const nlohmann::json& j, RecoveryRequest& request) noexcept;
 
 } // namespace nexigen::contracts
 

@@ -6,9 +6,9 @@
 #include <format>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
-#include <nexigen/core/enum_traits.hpp>
+#include <nexigen/core/enum_engine.hpp>
 #include <nexigen/core/serialization_mandate.hpp>
 
 namespace nexigen::phm {
@@ -71,18 +71,14 @@ namespace nexigen::phm {
 /// @param value Kind to serialize.
 /// @note Mandate 12 (JSON through nlohmann); spec `phm/identity`, requirement
 ///       "Security event channel".
-inline void to_json(nlohmann::json& j, const SecurityEventKind value) {
-    core::mandate::enum_to_json(j, value);
-}
+void to_json(nlohmann::json& j, const SecurityEventKind value);
 
 /// @brief ADL JSON reader for a security-event kind (non-throwing).
 ///
 /// @param j JSON value holding the canonical name.
 /// @param out Receives the parsed kind; unchanged when parsing fails.
 /// @note Mandate 12; spec `phm/identity`, requirement "Security event channel".
-inline void from_json(const nlohmann::json& j, SecurityEventKind& out) noexcept {
-    core::mandate::enum_from_json(j, out);
-}
+void from_json(const nlohmann::json& j, SecurityEventKind& out) noexcept;
 
 } // namespace nexigen::phm
 

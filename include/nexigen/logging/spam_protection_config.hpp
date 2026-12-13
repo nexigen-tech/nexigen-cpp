@@ -7,7 +7,7 @@
 #include <string>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 #include <nexigen/core/log_level.hpp>
 
@@ -85,4 +85,3 @@ void to_json(nlohmann::json& j, const SpamProtectionConfig& cfg);
 void from_json(const nlohmann::json& j, SpamProtectionConfig& out) noexcept;
 
 } // namespace nexigen::logging
-

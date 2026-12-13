@@ -11,9 +11,9 @@
 #include <format>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
-#include <nexigen/core/enum_traits.hpp>
+#include <nexigen/core/enum_engine.hpp>
 #include <nexigen/core/serialization_mandate.hpp>
 
 namespace nexigen::phm {
@@ -75,18 +75,14 @@ namespace nexigen::phm {
 /// @param j Destination JSON value; overwritten.
 /// @param value State to encode.
 /// @note Mandate 10; cold path only.
-inline void to_json(nlohmann::json& j, const WatchdogState value) {
-    core::mandate::enum_to_json(j, value);
-}
+void to_json(nlohmann::json& j, const WatchdogState value);
 
 /// @brief ADL JSON reader for a watchdog state (non-throwing).
 ///
 /// @param j Source JSON value.
 /// @param out Receives the parsed value; left UNCHANGED on failure.
 /// @note Mandate 10; validated under `JSON_NOEXCEPTION=1`.
-inline void from_json(const nlohmann::json& j, WatchdogState& out) noexcept {
-    core::mandate::enum_from_json(j, out);
-}
+void from_json(const nlohmann::json& j, WatchdogState& out) noexcept;
 
 } // namespace nexigen::phm
 

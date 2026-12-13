@@ -11,10 +11,9 @@
 #include <format>
 #include <string>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 #include <nexigen/core/concepts/message_concept.hpp>
-#include <nexigen/core/json_field.hpp>
 #include <nexigen/contracts/recovery_outcome.hpp>
 #include <nexigen/contracts/recovery_reason.hpp>
 
@@ -69,11 +68,7 @@ static_assert(core::concepts::Message<RecoveryAck>);
 /// @param value Value to encode.
 /// @note Mandate 10 (ADL JSON pair); cold path only. Spec `phm/recovery`,
 ///       requirement "Recovery outcome vocabulary".
-inline void to_json(nlohmann::json& j, const RecoveryAck& value) {
-    j = nlohmann::json{{"request_id", value.request_id},
-                       {"outcome", nexigen::contracts::to_string(value.outcome)},
-                       {"reason", nexigen::contracts::to_string(value.reason)}};
-}
+void to_json(nlohmann::json& j, const RecoveryAck& value);
 
 /// @brief ADL JSON reader for a RecoveryAck.
 ///
@@ -84,30 +79,7 @@ inline void to_json(nlohmann::json& j, const RecoveryAck& value) {
 /// @param value Receives the parsed fields; unchanged on malformed input.
 /// @note Mandate 10; validated under `JSON_NOEXCEPTION=1`. Spec `phm/recovery`,
 ///       requirement "Recovery outcome vocabulary".
-inline void from_json(const nlohmann::json& j, RecoveryAck& value) noexcept {
-    if (!j.is_object()) {
-        return;
-    }
-    std::string outcome;
-    if (!core::detail::read_string(j, "outcome", outcome)) {
-        return;
-    }
-    RecoveryOutcome parsed_outcome = value.outcome;
-    if (!from_string(outcome, parsed_outcome)) {
-        return;
-    }
-    std::string reason;
-    if (!core::detail::read_string(j, "reason", reason)) {
-        return;
-    }
-    RecoveryReason parsed_reason = value.reason;
-    if (!from_string(reason, parsed_reason)) {
-        return;
-    }
-    static_cast<void>(core::detail::read_unsigned(j, "request_id", value.request_id));
-    value.outcome = parsed_outcome;
-    value.reason = parsed_reason;
-}
+void from_json(const nlohmann::json& j, RecoveryAck& value) noexcept;
 
 } // namespace nexigen::contracts
 

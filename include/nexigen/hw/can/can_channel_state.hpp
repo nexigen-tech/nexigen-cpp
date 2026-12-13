@@ -5,9 +5,9 @@
 #include <format>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
-#include <nexigen/core/enum_traits.hpp>
+#include <nexigen/core/enum_engine.hpp>
 #include <nexigen/core/serialization_mandate.hpp>
 
 namespace nexigen::hw::can {
@@ -66,16 +66,12 @@ namespace nexigen::hw::can {
 /// @brief Write a channel state as JSON.
 /// @param j Destination.
 /// @param state State to serialize.
-inline void to_json(nlohmann::json& j, const CanChannelState state) {
-    core::mandate::enum_to_json(j, state);
-}
+void to_json(nlohmann::json& j, const CanChannelState state);
 
 /// @brief Read a channel state from JSON without throwing.
 /// @param j Source.
 /// @param state Destination, unchanged on failure.
-inline void from_json(const nlohmann::json& j, CanChannelState& state) noexcept {
-    core::mandate::enum_from_json(j, state);
-}
+void from_json(const nlohmann::json& j, CanChannelState& state) noexcept;
 
 } // namespace nexigen::hw::can
 

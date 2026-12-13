@@ -71,6 +71,25 @@ void test_enum_vocab() {
     from_json(nlohmann::json(7), keep);
     NX_CHECK(keep == RotationSchedule::Hourly);
 
+    // ShardState vocabulary: the diagnostic mirror of runtime::ShardPool's slot
+    // state round-trips through JSON like every other logging enum (ADR 0034).
+    const ShardState shard_states[] = {ShardState::Active, ShardState::Draining, ShardState::Free};
+    for (const ShardState state : shard_states) {
+        ShardState parsed = ShardState::Free;
+        NX_CHECK(from_string(to_string(state), parsed));
+        NX_CHECK(parsed == state);
+        nlohmann::json j;
+        to_json(j, state);
+        NX_CHECK(j.is_string());
+        NX_CHECK(j == std::string(to_string(state)));
+        ShardState back = ShardState::Free;
+        from_json(j, back);
+        NX_CHECK(back == state);
+    }
+    ShardState shard_keep = ShardState::Active;
+    from_json(nlohmann::json("bogus"), shard_keep);
+    NX_CHECK(shard_keep == ShardState::Active);
+
     std::printf("enum_vocab: levels x7 + schedules x4 round-tripped, hostile inputs "
                 "silent, formatters verified\n");
 }

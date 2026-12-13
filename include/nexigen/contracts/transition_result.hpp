@@ -9,9 +9,9 @@
 #include <cstdint>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
-#include <nexigen/core/enum_traits.hpp>
+#include <nexigen/core/enum_engine.hpp>
 
 namespace nexigen::contracts {
 
@@ -92,9 +92,7 @@ namespace nexigen::contracts {
 /// @param value Enumerator to serialize.
 /// @note Spec `sm/state-machine`, requirement "Transition result vocabulary".
 /// @note Cold-path JSON only (project mandate 10).
-inline void to_json(nlohmann::json& j, const TransitionResult value) {
-    core::mandate::enum_to_json(j, value);
-}
+void to_json(nlohmann::json& j, const TransitionResult value);
 
 /// @brief ADL JSON reader, strictly non-throwing under `JSON_NOEXCEPTION=1`.
 ///
@@ -105,9 +103,7 @@ inline void to_json(nlohmann::json& j, const TransitionResult value) {
 /// @note Spec `sm/state-machine`, requirement "Transition result vocabulary".
 /// @note Cold-path JSON only (project mandate 10); safe under
 ///       `JSON_NOEXCEPTION=1`.
-inline void from_json(const nlohmann::json& j, TransitionResult& out) noexcept {
-    core::mandate::enum_from_json(j, out);
-}
+void from_json(const nlohmann::json& j, TransitionResult& out) noexcept;
 
 } // namespace nexigen::contracts
 
