@@ -1324,6 +1324,9 @@ void test_provider_limits() {
     {
         metrics::MetricProvider provider{metrics::MetricProviderConfig{}, sink};
         NX_CHECK(!provider.get_meter(std::string(200, 'm'), "1.0").has_value());
+        // A valid meter name with an unusable version is rejected on the
+        // version copy, not by the name check.
+        NX_CHECK(!provider.get_meter("ok-name", std::string(200, 'v')).has_value());
     }
     {
         metrics::MetricProviderConfig config{};
@@ -1376,4 +1379,74 @@ void suite_provider_required_thread_failure() {
 
 void suite_metrics_worker_thread_settings() {
     run_suite("metrics_worker_thread_settings", test_metrics_worker_thread_settings);
+}
+
+namespace {
+
+void test_provider_error_paths() {
+    using nexigen::core::DiagnosticEvent;
+    using nexigen::core::DiagnosticKind;
+
+    RecordingSink sink;
+    metrics::MetricProviderConfig config{};
+    config.collect_interval = std::chrono::nanoseconds{0};
+
+    // A rejected configuration fails startup; lookups on a provider that
+    // never allocated report "not initialized" and find nothing.
+    {
+        metrics::MetricProviderConfig rejected{};
+        rejected.max_counters = metrics::MetricProviderConfig::max_instruments_per_kind + 1U;
+        metrics::MetricProvider provider{rejected, sink};
+        NX_CHECK(!provider.startup_status().has_value());
+        NX_CHECK(provider.startup_status().error() == ErrorCode::InvalidArgument);
+        NX_CHECK(!provider.find_metric("anything").has_value());
+        NX_CHECK(!provider.collect_now().has_value());
+    }
+
+    // An instrument name is unique inside a meter, across kinds too.
+    {
+        metrics::MetricProvider provider{config, sink};
+        const Result<metrics::Meter*> meter = provider.get_meter("unique", "1.0");
+        NX_CHECK(meter.has_value());
+        if (!meter) {
+            return;
+        }
+        NX_CHECK((*meter)->create_counter<MT, Readable, Cumulative>("dup").has_value());
+        const auto repeated = (*meter)->create_counter<MT, Readable, Cumulative>("dup");
+        NX_CHECK(!repeated.has_value());
+        NX_CHECK(repeated.error() == ErrorCode::InvalidArgument);
+        const auto cross_kind = (*meter)->create_statistics<MT, Readable, Cumulative>("dup");
+        NX_CHECK(!cross_kind.has_value());
+        NX_CHECK(cross_kind.error() == ErrorCode::InvalidArgument);
+        NX_CHECK((*meter)->create_counter<MT, Readable, Cumulative>("other").has_value());
+        NX_CHECK(provider.find_metric("dup").has_value());
+        NX_CHECK(!provider.find_metric("absent").has_value());
+    }
+
+    // A late diagnostic binding on a provider whose harvest already failed
+    // reports the degraded state instead of "Started".
+    {
+        RecordingSink failing;
+        failing.fail_batches(std::unexpected(ErrorCode::SystemError));
+        metrics::MetricProvider provider{config, failing};
+        NX_CHECK(!provider.collect_now().has_value());
+        ProviderDiagCollector collector{};
+        const nexigen::core::DiagnosticBinding binding{
+            &collector, [](void* self, const DiagnosticEvent& event) noexcept {
+                auto* c = static_cast<ProviderDiagCollector*>(self);
+                ++c->count;
+                c->last = event;
+            }};
+        NX_CHECK(provider.bind_diagnostics(binding).has_value());
+        NX_CHECK(collector.count == 1);
+        NX_CHECK(collector.last.kind == DiagnosticKind::Degraded);
+        NX_CHECK(collector.last.error == ErrorCode::SystemError);
+        NX_CHECK(!provider.harvest_status().has_value());
+    }
+}
+
+} // namespace
+
+void suite_provider_error_paths() {
+    run_suite("provider_error_paths", test_provider_error_paths);
 }

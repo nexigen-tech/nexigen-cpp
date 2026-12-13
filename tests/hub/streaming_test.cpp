@@ -249,6 +249,24 @@ void test_streaming() {
     NX_CHECK(directory_streams.sync(directory_tree).has_value());
     directory_streams.poll();
     NX_CHECK(diagnostic_contains(read_capture, "event=stream_read_failed"));
+
+    // Seeding from the middle of a large stream discards the partial first
+    // line: the seed starts at size - ring_bytes and skips to the next newline,
+    // so a tail without one contributes no records.
+    {
+        hub::StreamLimits tiny{};
+        tiny.ring_bytes = 1024;
+        tiny.ring_records = 8;
+        write_text(fixture.attempt_dir + "/chrono.jsonl", std::string(4096, 'q'));
+        hub::StreamManager seeded(tiny);
+        NX_CHECK(seeded.sync(discovery.tree()).has_value());
+        seeded.poll();
+        std::vector<hub::StreamRecord> seeded_snapshot;
+        std::optional<hub::GapMarker> seeded_gap;
+        static_cast<void>(
+            seeded.subscribe(stream_id(fixture, "chrono"), 0, seeded_snapshot, seeded_gap));
+        NX_CHECK(seeded_snapshot.empty());
+    }
 }
 
 void run_hub_streaming_suites() {

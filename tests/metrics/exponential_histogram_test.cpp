@@ -343,6 +343,9 @@ void test_exponential_histogram_merge_edges() {
     }
 }
 
+void exp_hist_edge_records(metrics::Meter& meter);
+void exp_hist_generation_and_scale(metrics::Meter& meter);
+
 // --- exponential histogram (spec metrics/exponential-histogram).
 void test_exponential_histogram() {
     metrics::NullMetricSink sink;
@@ -355,6 +358,7 @@ void test_exponential_histogram() {
 
     test_exponential_histogram_probes();
     test_exponential_histogram_merge_edges();
+    exp_hist_edge_records(**meter);
 
     constexpr std::int32_t scale = 10;
     test_exponential_histogram_exact_powers(scale);
@@ -573,6 +577,71 @@ void exp_hist_fallback(metrics::Meter& meter) {
     }
 }
 
+void exp_hist_edge_records(metrics::Meter& meter) {
+    // Scale 0 cannot coarsen: values far outside the single-octave window fold
+    // into the nearest edge bucket so the totals stay exact.
+    const auto flat = meter.create_exponential_histogram<ST, Readable, Cumulative>("flat", 0);
+    NX_CHECK(flat.has_value());
+    if (flat) {
+        (*flat)->record(1.0);
+        (*flat)->record(0x1p-1000);
+        (*flat)->record(0x1p+1000);
+        const metrics::HistogramSnapshot snapshot = (*flat)->read();
+        NX_CHECK(snapshot.count == 3U);
+        NX_CHECK(snapshot.effective_scale == 0);
+        NX_CHECK(snapshot.configured_scale == 0);
+        std::uint64_t total = 0;
+        for (std::uint32_t i = 0; i < snapshot.bucket_count; ++i) {
+            total += snapshot.buckets_count[i];
+        }
+        NX_CHECK(total == snapshot.count);
+    }
+
+    // A coarsened window still folds a later extreme sample into an edge
+    // bucket instead of dropping it.
+    const auto folded = meter.create_exponential_histogram<ST, Readable, Cumulative>("folded", 10);
+    NX_CHECK(folded.has_value());
+    if (folded) {
+        (*folded)->record(0x1p-30);
+        (*folded)->record(0x1p+30);
+        (*folded)->record(0x1p-1000);
+        (*folded)->record(0x1p+1000);
+        const metrics::HistogramSnapshot snapshot = (*folded)->read();
+        NX_CHECK(snapshot.count == 4U);
+        NX_CHECK(snapshot.effective_scale <= snapshot.configured_scale);
+        std::uint64_t total = 0;
+        for (std::uint32_t i = 0; i < snapshot.bucket_count; ++i) {
+            total += snapshot.buckets_count[i];
+        }
+        NX_CHECK(total == snapshot.count);
+        // The summary still reflects every accepted sample.
+        NX_CHECK(snapshot.max == 0x1p+1000);
+        NX_CHECK(snapshot.min == 0x1p-1000);
+    }
+}
+
+void exp_hist_generation_and_scale(metrics::Meter& meter) {
+    // The aggregate generation counts recorded samples on the sharded storage
+    // and never resets.
+    const auto sharded = meter.create_exponential_histogram<MT, Readable, Cumulative>("gen", 8);
+    NX_CHECK(sharded.has_value());
+    if (sharded) {
+        const std::uint64_t before = (*sharded)->generation();
+        (*sharded)->record(1.0);
+        (*sharded)->record(0x1p+40);
+        NX_CHECK((*sharded)->generation() > before);
+        const metrics::HistogramSnapshot snapshot = (*sharded)->read();
+        NX_CHECK(snapshot.count == 2U);
+    }
+
+    // A bank without an effective scale stops the coarsening pass immediately.
+    metrics::detail::ExponentialBank bank{};
+    bank.coarsen(7);
+    NX_CHECK(bank.effective_scale.load(std::memory_order_relaxed) == 0);
+    bank.coarsen(-7);
+    NX_CHECK(bank.base_index.load(std::memory_order_relaxed) == metrics::detail::unanchored_index);
+}
+
 void test_exponential_histogram_mt() {
     metrics::NullMetricSink sink;
     metrics::MetricProvider provider{metrics::MetricProviderConfig{}, sink};
@@ -589,6 +658,7 @@ void test_exponential_histogram_mt() {
     }
     exp_hist_windowed(**meter);
     exp_hist_fallback(**meter);
+    exp_hist_generation_and_scale(**meter);
 }
 
 } // namespace

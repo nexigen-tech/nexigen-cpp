@@ -54,6 +54,8 @@ void suite_stress();
 void suite_logger_counters();
 void suite_suppression();
 void suite_logger_quiescence();
+void suite_log_frame_json();
+void suite_log_daemon_config();
 
 int main() {
     nexigen::tests::install_test_time_base("logging");
@@ -109,6 +111,8 @@ int main() {
     suite_logger_counters();
     suite_suppression();
     suite_logger_quiescence();
+    suite_log_frame_json();
+    suite_log_daemon_config();
     // Suites register here as groups 2..8 land (design D18).
     nexigen::tests::detach_test_time_base();
     const int failures = g_failures;

@@ -129,6 +129,7 @@ void test_rotation() {
         detail::open_period(RotationSchedule::Hourly, 0, t, "/etc/hostname", "app.jsonl", sc, fd);
     NX_CHECK(!bad.has_value());
     NX_CHECK(bad.error() == ErrorCode::SystemError);
+
     std::printf("rotation: windows+labels verified, fs switch alloc-free (%s)\n", base);
 }
 

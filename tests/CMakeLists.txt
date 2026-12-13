@@ -142,7 +142,9 @@ add_executable(nexigen_logging_tests
     logging/worker_test.cpp
     logging/logger_counters_test.cpp
     logging/suppression_test.cpp
-    logging/quiescence_test.cpp)
+    logging/quiescence_test.cpp
+    logging/log_frame_test.cpp
+    logging/log_daemon_config_test.cpp)
 target_link_libraries(nexigen_logging_tests PRIVATE nexigen_logging Threads::Threads)
 # Ворота латентности ≤20 ns включаются только в Release/RelWithDebInfo (design D18):
 # числа под Debug/санитайзерами нерепрезентативны, тест тогда проверяет только
@@ -594,6 +596,14 @@ target_link_libraries(nexigen_app_suite_tests PRIVATE nexigen_exec Threads::Thre
 
 add_test(NAME nexigen_app_suite_tests COMMAND nexigen_app_suite_tests)
 set_tests_properties(nexigen_app_suite_tests PROPERTIES TIMEOUT 900)
+
+# Suite supervisor control-host boundary and gate-OFF dependency gating
+# (change close-hygiene, task 2.2): a fake ControlHost drives the installed
+# start/stop/restart/recovery handlers in the forked supervisor.
+add_executable(nexigen_suite_supervisor_tests exec/suite_supervisor_control_test.cpp)
+target_link_libraries(nexigen_suite_supervisor_tests PRIVATE nexigen_exec Threads::Threads)
+add_test(NAME nexigen_suite_supervisor_tests COMMAND nexigen_suite_supervisor_tests)
+set_tests_properties(nexigen_suite_supervisor_tests PROPERTIES TIMEOUT 600)
 
 # Юнит-тесты Function Group registry, dependency/root-state JSON и Machine
 # Manifest (change quality-9-5, coverage depth): без COM, чтобы не-COM

@@ -1,5 +1,73 @@
 # Changelog
 
+## Unreleased — close-hygiene
+
+### The aggregate coverage target is met and the bookkeeping matches the tree
+
+The architecture review's last item was hygiene: nothing in the design was
+open, but four quality artifacts and four changes no longer described the
+repository. This change closes them without touching run-time code.
+
+- **Aggregate coverage reaches 95 %.** Non-COM `TOTAL` **95.6 %** (27 438 /
+  28 689, from 94.6 %) and COM `TOTAL` **95.0 %** (39 371 / 41 423 = 95.047 %,
+  nineteen lines above the exact target; was 94.8 %). The `coverage.total` floors
+  rise **94.1 → 95.0** and **94.5 → 95.0**; `cmake/check_ratchet.py` accepts 50
+  gates. The lines come from the modules both trees build: `exec` 96.2 %
+  (`suite_supervisor` 166 → 21 uncovered, `execution_manager` 51 → 47),
+  `logging` 96.5 % (`log_frame.cpp` 32/32 → 0 and `log_daemon_config.cpp`
+  47/47 → 0 uncovered), `hub` 97.1 % (`http_server` 42 → 25, `streaming`),
+  `metrics` 96.4 % (`provider` 26 → 18, `exponential_histogram.hpp` 21 → 9),
+  `recorder` 96.9 % (`session_reader` 47 → 33 uncovered) and `chrono` 96.5 %. The hardware tail stays inside its
+  dated buckets (ADR 0013, ADR 0014); no coverage exclusion was added.
+- **The four completed changes are archived** — `shim-removal`,
+  `split-application`, `raise-aggregate-coverage` (15/15) and `quality-9-5`
+  (67/67) now live under `openspec/changes/archive/`. Archiving
+  `split-application` required converting its delta from ADDED to MODIFIED:
+  its requirements had already been merged into `app/compile-surface` during
+  implementation, so the archive re-applies the current text instead of adding
+  it twice. The two new main capabilities (`quality/shim-retirement`,
+  `quality/definition-of-done`) are bound in `quality/traceability.tsv`, so the
+  traceability gate stays green.
+- **The recorded header cost describes the measured sample.**
+  `quality/header-cost.tsv` is regenerated from the current 30-header sample
+  (median **477 ms**, p95 4 328 ms, 2026-12-13) and `quality/release-bar.tsv`
+  now reports the same sample: `header-cost PASS — 30 header(s): median 479 ms,
+  p95 4 354 ms` against the 5 000 ms hard bound (ADR 0030). The old row
+  described a 24-header run. The median is 12 ms above the 465 ms recorded in
+  the design; that is run-to-run noise on this machine, not a regression, and
+  the gate stays informational.
+- **One baseline horizon.** The 28 `cmake/public-surface.tsv` deadlines and
+  `header_closure_over_50` move **2027-06-30 → 2027-03-31**, the horizon the
+  ratchet baselines use. `json_direct_carriers` drops its date (17/17 already
+  met) and `json_reach_share` keeps 2028-06-30 with a written reason: the
+  parser program is closed at 10.4 % against 10.9 % (ADR 0032), so pulling the
+  date in would fail the gate without another conversion wave.
+- **ADR 0037 records the `diagnostics` decision.** The module stays a public
+  leaf at rank R3: `Ca = 0` is the expected state of a leaf whose consumers are
+  the examples, `tests/diagnostics` and `tests/packaging/consumer`, and merging
+  it into `chrono` would rename a namespace, move install entries and rewrite
+  rank, ratchet and capability rows for no runtime gain. Revisit only if a
+  module needs the stopwatch types or the split starts costing a dependency
+  edge.
+- **Verification follow-ups: one diagnostics defect is fixed at the source.**
+  `src/recorder/session_reader.cpp` now stops the record scan before a closed
+  segment's 64-byte footer, so `diagnose_footer()` runs and a corrupt footer is
+  reported at the footer offset instead of being misread as a bad record; the
+  pass/fail verdict is unchanged, only the reported location is correct. The
+  scan was split into `record_scan_limit`/`check_record` to stay inside the
+  CCN 15 gate. The other candidate, moving the `coverage_flush()` in
+  `src/exec/control/execution_manager.cpp`, was measured and reverted: removing
+  the pre-exec dump cost ~39 `exec` lines because force-killed supervisors
+  never reach their own exit dump, while the post-dump counters stay
+  unreportable either way. The instrumentation is left as it was and the limit
+  is recorded in the next bullet.
+- **One reporting limit remains, and it is documented.** The child-setup and
+  `execvp`-failure lines that follow the pre-exec flush in
+  `src/exec/control/execution_manager.cpp` stay unmeasured: libgcov drops
+  counters accumulated after a dump in a forked child, and the pre-exec dump is
+  what keeps force-killed supervisors reportable, so the trade-off was measured
+  in both directions and the original instrumentation kept.
+
 ## Unreleased — narrow-wide-headers
 
 ### The wide header set falls 22 → 13 and tracing settings move behind an accessor

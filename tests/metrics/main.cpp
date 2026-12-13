@@ -47,6 +47,7 @@ void suite_provider_diagnostics();
 void suite_provider_quiesce();
 void suite_provider_required_thread_failure();
 void suite_metrics_worker_thread_settings();
+void suite_provider_error_paths();
 void suite_registration_race();
 void suite_reset_window_race();
 void suite_get_meter_harvest_race();
@@ -100,6 +101,7 @@ int main() {
     suite_provider_quiesce();
     suite_provider_required_thread_failure();
     suite_metrics_worker_thread_settings();
+    suite_provider_error_paths();
     suite_registration_race();
     suite_reset_window_race();
     suite_get_meter_harvest_race();

@@ -246,39 +246,70 @@ bool video_check_visitor(void* context, const RecordHeader& header,
     return {};
 }
 
+/// @brief First offset that is not a record: the footer start for a closed
+///        segment, or the file end otherwise.
+[[nodiscard]] std::streamoff record_scan_limit(const SegmentInfo& segment,
+                                               std::streamoff file_end) noexcept {
+    const std::streamoff footer_bytes = static_cast<std::streamoff>(sizeof(SegmentFooter));
+    if (segment.closed && file_end >= footer_bytes) {
+        return file_end - footer_bytes;
+    }
+    return file_end;
+}
+
+/// @brief Validate one record at the current stream position.
+[[nodiscard]] std::optional<VerifyFailure> check_record(std::ifstream& input,
+                                                        const SegmentInfo& segment,
+                                                        const SessionReader& reader,
+                                                        std::streamoff offset) {
+    RecordHeader header{};
+    const auto where = VerifyFailure{segment.seq, static_cast<std::uint64_t>(offset), 0};
+    if (!read_header(input, header) || !valid_header(header)) {
+        return where;
+    }
+    if (header.payload_size > kMaxReaderPayload) {
+        return VerifyFailure{segment.seq, where.offset, header.channel_id};
+    }
+    std::vector<std::byte> payload(header.payload_size);
+    if (!payload.empty() && !read_exact(input, payload.data(), payload.size())) {
+        return VerifyFailure{segment.seq, where.offset, header.channel_id};
+    }
+    if (header.payload_crc32c != detail::crc32c(payload.data(), payload.size())) {
+        return VerifyFailure{segment.seq, where.offset, header.channel_id};
+    }
+    if (header.type == static_cast<std::uint16_t>(RecordType::VideoFrameRef)) {
+        VideoFrameRef reference{};
+        if (decode_video_frame_ref(payload, reference) && reference.vid_crc32c != 0U &&
+            !reader.read_video(reference).has_value()) {
+            return VerifyFailure{segment.seq, where.offset, header.channel_id};
+        }
+    }
+    return std::nullopt;
+}
+
 /// @brief Locate the first invalid record in one segment.
+///
+/// A closed segment ends with a `SegmentFooter`; the scan stops before it so a
+/// clean footer is not misread as a record header and the footer check in
+/// `diagnose_footer` can run.
 [[nodiscard]] std::optional<VerifyFailure> diagnose_records(const SegmentInfo& segment,
                                                             const std::string& directory,
                                                             const SessionReader& reader) {
-    std::ifstream input(directory + "/" + segment.rec_path, std::ios::binary);
+    std::ifstream input(directory + "/" + segment.rec_path, std::ios::binary | std::ios::ate);
     if (!input) {
         return VerifyFailure{segment.seq, 0, 0};
     }
-    while (true) {
-        const std::streamoff offset = input.tellg();
-        RecordHeader header{};
-        const auto where = VerifyFailure{segment.seq, static_cast<std::uint64_t>(offset), 0};
-        if (!read_header(input, header) || !valid_header(header)) {
-            return where;
+    const std::streamoff limit = record_scan_limit(segment, input.tellg());
+    input.seekg(0, std::ios::beg);
+    std::streamoff offset = 0;
+    while (offset >= 0 && offset < limit) {
+        if (const auto failure = check_record(input, segment, reader, offset);
+            failure.has_value()) {
+            return failure;
         }
-        if (header.payload_size > kMaxReaderPayload) {
-            return VerifyFailure{segment.seq, where.offset, header.channel_id};
-        }
-        std::vector<std::byte> payload(header.payload_size);
-        if (!payload.empty() && !read_exact(input, payload.data(), payload.size())) {
-            return VerifyFailure{segment.seq, where.offset, header.channel_id};
-        }
-        if (header.payload_crc32c != detail::crc32c(payload.data(), payload.size())) {
-            return VerifyFailure{segment.seq, where.offset, header.channel_id};
-        }
-        if (header.type == static_cast<std::uint16_t>(RecordType::VideoFrameRef)) {
-            VideoFrameRef reference{};
-            if (decode_video_frame_ref(payload, reference) && reference.vid_crc32c != 0U &&
-                !reader.read_video(reference).has_value()) {
-                return VerifyFailure{segment.seq, where.offset, header.channel_id};
-            }
-        }
+        offset = input.tellg();
     }
+    return std::nullopt;
 }
 
 /// @brief Validate a closed segment's trailing footer.

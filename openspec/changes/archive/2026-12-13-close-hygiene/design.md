@@ -27,6 +27,9 @@ code.
 - No median ceiling for header cost: the gate stays at the 5 000 ms hard bound (ADR 0030).
 - No reopening of the JSON parser program (10.4 % against 10.9 % is a recorded deferral).
 - No retargeting of the 13 wide headers.
+- Verification added one diagnostics-only fix in `src/recorder/session_reader.cpp`
+  (the record scan stops before a closed segment's footer); no API, package or
+  pass/fail behavior changed.
 
 ## Decisions
 

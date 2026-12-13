@@ -50,6 +50,8 @@ closed — but the repository's own bookkeeping no longer matches its state:
 
 Non-goals: changing any runtime behaviour, opening the closed JSON program, retargeting the
 13 wide headers (they need object-graph redesign), and adding coverage exclusions.
+Verification added one diagnostics-only fix in `src/recorder/session_reader.cpp`; no API,
+package or pass/fail behavior changed.
 
 ## Capabilities
 

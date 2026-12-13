@@ -141,6 +141,7 @@ phm/supervision	nexigen_phm_tests,nexigen_phmd_hostile_config,nexigen_phmd_ident
 phm/watchdog	nexigen_phm_tests,nexigen_phmd_hostile_config,nexigen_phmd_identity	
 quality/code-structure	nexigen_complexity_gate,nexigen_json_vocabulary_gate,nexigen_lint_guard_selftest	
 quality/coverage	nexigen_complexity_gate,nexigen_json_vocabulary_gate,nexigen_lint_guard_selftest	
+quality/definition-of-done	nexigen_build_budget_gate,nexigen_build_budget_gate_selftest,nexigen_complexity_gate,nexigen_com_dependencies_gate,nexigen_detail_privacy_gate,nexigen_header_closure_gate,nexigen_json_free_gate,nexigen_layering_gate,nexigen_layering_gate_selftest,nexigen_link_graph_gate,nexigen_module_namespace_gate,nexigen_public_surface_gate	release-bar gate table and no lowering without an ADR (release_bar.py + ratchet), flake quarantine (check_flake_policy.py), static depth (check_complexity.py, clang-tidy), fuzzing/mutation/traceability/supply-chain gate rows, and the capability+scenario binding ratchet (check_traceability.py)
 quality/detail-privacy	nexigen_detail_privacy_gate,nexigen_detail_privacy_gate_selftest	detail-privacy gate and its scenarios
 quality/header-cost	nexigen_build_budget_gate,nexigen_build_budget_gate_selftest,nexigen_header_closure_gate,nexigen_header_closure_gate_selftest	reference ratio, JSON reach, closure count, sampled cost (release bar)
 quality/json-out-of-line	nexigen_json_free_gate,nexigen_json_free_gate_selftest,nexigen_build_budget_gate,nexigen_build_budget_gate_selftest	out-of-line JSON pattern, direct-carrier budget
@@ -149,6 +150,7 @@ quality/link-graph	nexigen_link_graph_gate,nexigen_link_graph_gate_selftest
 quality/public-surface	nexigen_public_surface_gate,nexigen_public_surface_gate_selftest	promotion/signature rule, dated exceptions and budget target
 quality/reproducible-builds	nexigen_complexity_gate,nexigen_json_vocabulary_gate,nexigen_lint_guard_selftest	
 quality/safety-traceability	nexigen_complexity_gate,nexigen_json_vocabulary_gate,nexigen_lint_guard_selftest	
+quality/shim-retirement	nexigen_layering_gate,nexigen_layering_gate_selftest,nexigen_public_surface_gate	shim budget is shrink-only and scoped per module (check_layering.py), a shim exists only for a released consumer, forwarding-only bodies, and the repository never includes a shim; the public-surface gate keeps the installed header set honest
 quality/storage-format-benchmark	nexigen_complexity_gate,nexigen_json_vocabulary_gate,nexigen_lint_guard_selftest	
 quality/target-ownership	nexigen_configure_equivalence,nexigen_install_surface_test,nexigen_link_graph_gate,nexigen_link_graph_gate_selftest	ownership, owning-target link resolution, install surface
 quality/viewer-common	nexigen_viewer_common_tests,nexigen_viewer_common_ui_tests,nexigen_viewer_duplication_gate,nexigen_viewer_duplication_gate_selftest	shared viewer layer split, single copies and duplication gate

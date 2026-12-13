@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <array>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -396,6 +397,165 @@ void test_retention_and_truncation() {
     NX_CHECK(!error);
     std::uint64_t trunc_records = 0;
     NX_CHECK(!reader->verify(trunc_records, gaps).has_value());
+    std::filesystem::remove_all(root, error);
+}
+
+void test_verify_footer_diagnostics() {
+    const std::string root = temp_root() + "-footer";
+    std::error_code error;
+    std::filesystem::remove_all(root, error);
+    std::filesystem::create_directories(root, error);
+
+    nexigen::recorder::StorageSettings settings{};
+    settings.session_root = root;
+    settings.session_id = "sess";
+    settings.max_segment_bytes = 1U << 20U;
+    auto writer = nexigen::recorder::SessionWriter::create(settings);
+    NX_CHECK(writer.has_value());
+    if (!writer.has_value()) {
+        return;
+    }
+    nexigen::recorder::SchemaDeclare schema{};
+    schema.id = 1;
+    schema.name = "test.Footer";
+    schema.encoding = "jsonschema";
+    schema.data = json_bytes(R"({"fields":[]})");
+    NX_CHECK(writer->declare_schema(schema).has_value());
+    nexigen::recorder::ChannelDeclare channel{};
+    channel.id = 1;
+    channel.schema_id = 1;
+    channel.topic = "test/footer";
+    channel.kind = nexigen::recorder::DatasetKind::Telemetry;
+    channel.message_encoding = "nexigen.pod";
+    NX_CHECK(writer->declare_channel(channel).has_value());
+    const std::vector<std::byte> payload(64);
+    for (std::uint64_t i = 0; i < 8; ++i) {
+        NX_CHECK(writer->append(nexigen::recorder::RecordType::LogFrame, 1, payload, i, i, 1)
+                     .has_value());
+    }
+    NX_CHECK(writer->close().has_value());
+
+    const std::string original = root + "/sess";
+    const auto shared = nexigen::recorder::SessionReader::open(original);
+    NX_CHECK(shared.has_value());
+    if (!shared.has_value()) {
+        std::filesystem::remove_all(root, error);
+        return;
+    }
+    const nexigen::recorder::SegmentInfo segment = shared->manifest().segments.back();
+    NX_CHECK(segment.closed);
+
+    const auto copy_session = [&](std::string_view tag) {
+        const std::string target = root + "/" + std::string(tag);
+        std::error_code copy_error;
+        std::filesystem::copy(original, target,
+                              std::filesystem::copy_options::recursive |
+                                  std::filesystem::copy_options::overwrite_existing,
+                              copy_error);
+        NX_CHECK(!copy_error);
+        return target;
+    };
+
+    // (a) A damaged footer of a closed segment is located by the diagnostic.
+    {
+        const std::string copy = copy_session("bad_footer");
+        const std::string rec = copy + "/" + segment.rec_path;
+        const auto size = std::filesystem::file_size(rec, error);
+        NX_CHECK(!error && size > 8U);
+        {
+            std::fstream file(rec, std::ios::binary | std::ios::in | std::ios::out);
+            NX_CHECK(file.is_open());
+            file.seekp(static_cast<std::streamoff>(size) - 8);
+            const char damage = static_cast<char>(0x5A);
+            file.write(&damage, 1);
+        }
+        const auto reader = nexigen::recorder::SessionReader::open(copy);
+        NX_CHECK(reader.has_value());
+        if (reader.has_value()) {
+            std::uint64_t records = 0;
+            std::uint64_t gaps = 0;
+            nexigen::recorder::VerifyFailure failure{};
+            NX_CHECK(!reader->verify(records, gaps, &failure).has_value());
+            NX_CHECK(failure.segment_seq == segment.seq);
+            // The footer is diagnosed at its own offset, not as a bad record.
+            NX_CHECK(failure.offset == size);
+        }
+    }
+
+    // (b) A .nxrec shorter than one footer is a footer failure at offset 0.
+    {
+        const std::string copy = copy_session("short_footer");
+        const std::string rec = copy + "/" + segment.rec_path;
+        std::error_code resize_error;
+        std::filesystem::resize_file(rec, 8U, resize_error);
+        NX_CHECK(!resize_error);
+        const auto reader = nexigen::recorder::SessionReader::open(copy);
+        NX_CHECK(reader.has_value());
+        if (reader.has_value()) {
+            std::uint64_t records = 0;
+            std::uint64_t gaps = 0;
+            nexigen::recorder::VerifyFailure failure{};
+            NX_CHECK(!reader->verify(records, gaps, &failure).has_value());
+            NX_CHECK(failure.segment_seq == segment.seq);
+            NX_CHECK(failure.offset == 0U);
+        }
+    }
+
+    // (c) A missing .nxrec is reported at the segment's first record, and a
+    // rebuilt index over a missing file is empty instead of an error.
+    {
+        const std::string copy = copy_session("missing_rec");
+        const std::string rec = copy + "/" + segment.rec_path;
+        std::filesystem::remove(rec, error);
+        NX_CHECK(!error);
+        const auto reader = nexigen::recorder::SessionReader::open(copy);
+        if (reader.has_value()) {
+            std::uint64_t records = 0;
+            std::uint64_t gaps = 0;
+            nexigen::recorder::VerifyFailure failure{};
+            NX_CHECK(!reader->verify(records, gaps, &failure).has_value());
+            NX_CHECK(failure.segment_seq == segment.seq);
+            NX_CHECK(failure.offset == 0U);
+            const auto rebuilt = reader->recover_index(segment.seq);
+            NX_CHECK(rebuilt.has_value() && rebuilt->empty());
+        }
+    }
+
+    // (d) A corrupt .nxidx stops at the damaged entry and is rebuilt from the
+    // intact record stream.
+    {
+        const std::string copy = copy_session("corrupt_idx");
+        const std::string idx = copy + "/" + segment.idx_path;
+        {
+            std::fstream file(idx, std::ios::binary | std::ios::in | std::ios::out);
+            NX_CHECK(file.is_open());
+            std::array<char, 512> garbage{};
+            garbage.fill('!');
+            file.write(garbage.data(), static_cast<std::streamsize>(garbage.size()));
+        }
+        const auto reader = nexigen::recorder::SessionReader::open(copy);
+        NX_CHECK(reader.has_value());
+        if (reader.has_value()) {
+            const auto rebuilt = reader->recover_index(segment.seq);
+            NX_CHECK(rebuilt.has_value());
+            // A ranged read consults the index first: the damaged entries stop
+            // the scan and the rebuilt index serves the request.
+            std::uint64_t ranged = 0;
+            const auto visitor =
+                [](void* context, const nexigen::recorder::RecordHeader& /*header*/,
+                   std::span<const std::byte> /*payload*/, std::uint64_t /*offset*/) {
+                    ++*static_cast<std::uint64_t*>(context);
+                    return true;
+                };
+            NX_CHECK(reader
+                         ->for_each(segment.seq, true, 1U,
+                                    std::numeric_limits<std::uint64_t>::max(), true, visitor,
+                                    &ranged)
+                         .has_value());
+            NX_CHECK(ranged > 0U);
+        }
+    }
+
     std::filesystem::remove_all(root, error);
 }
 
@@ -4057,6 +4217,7 @@ int main() {
     test_settings_roundtrip();
     test_write_read_roundtrip();
     test_retention_and_truncation();
+    test_verify_footer_diagnostics();
     test_video_gap();
     test_video_rotation_bytes();
     test_video_refs_survive_retention();

@@ -794,12 +794,207 @@ void test_http_server_shutdown(std::atomic<bool>& stop, hub::HttpServer& server,
     thread.join();
 }
 
+namespace {
+
+int connect_loopback(std::uint16_t port, int receive_buffer) {
+    const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
+    if (fd < 0) {
+        return -1;
+    }
+    if (receive_buffer > 0) {
+        static_cast<void>(
+            ::setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &receive_buffer, sizeof(receive_buffer)));
+    }
+    sockaddr_in address{};
+    address.sin_family = AF_INET;
+    address.sin_port = htons(port);
+    static_cast<void>(::inet_pton(AF_INET, "127.0.0.1", &address.sin_addr));
+    if (::connect(fd, reinterpret_cast<sockaddr*>(&address), sizeof(address)) != 0) {
+        static_cast<void>(::close(fd));
+        return -1;
+    }
+    return fd;
+}
+
+/// ~8 MiB of records: larger than any default socket buffer and than the
+/// 1 MiB client-output bound the server enforces.
+void fill_bulk_stream(const Fixture& fixture) {
+    std::string bulk;
+    bulk.reserve(static_cast<std::size_t>(4000) * 1914U);
+    const std::string payload(1900, 'x');
+    for (int index = 0; index < 4000; ++index) {
+        bulk += "{\"payload\":\"";
+        bulk += payload;
+        bulk += "\"}";
+        bulk += '\n';
+    }
+    write_text(fixture.attempt_dir + "/app.jsonl", bulk);
+}
+
+/// A client that reads slowly makes the server's `send` return EAGAIN: the
+/// write-interest is registered, the EPOLLOUT event runs the write path, and
+/// the whole body is still delivered once the client drains it.
+void test_http_slow_reader(std::uint16_t port, const std::string& id) {
+    const int fd = connect_loopback(port, 4096);
+    NX_CHECK(fd >= 0);
+    if (fd < 0) {
+        return;
+    }
+    timeval timeout{};
+    timeout.tv_sec = 5;
+    static_cast<void>(::setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout)));
+    const std::string request = "GET /api/streams/" + id +
+                                "/recent?limit=4096 HTTP/1.1\r\nHost: localhost\r\n"
+                                "Connection: close\r\n\r\n";
+    NX_CHECK(::send(fd, request.data(), request.size(), MSG_NOSIGNAL) ==
+             static_cast<ssize_t>(request.size()));
+    // Give the server time to fill the send buffer and park the rest behind
+    // EPOLLOUT before the first read.
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+
+    std::string response;
+    char buffer[8192];
+    for (;;) {
+        const ssize_t count = ::recv(fd, buffer, sizeof(buffer), 0);
+        if (count <= 0) {
+            break;
+        }
+        response.append(buffer, static_cast<std::size_t>(count));
+        if (response.size() > (16U * 1024U * 1024U)) {
+            break;
+        }
+    }
+    static_cast<void>(::close(fd));
+    NX_CHECK(response.size() > (4U * 1024U * 1024U));
+    NX_CHECK(contains(response, "\"records\""));
+    NX_CHECK(contains(response, "200 OK"));
+}
+
+/// The listener admits `max_clients` connections and closes the surplus
+/// without accepting more work.
+void test_http_max_clients(std::uint16_t port) {
+    std::vector<int> fds;
+    fds.reserve(72);
+    for (int index = 0; index < 72; ++index) {
+        const int fd = connect_loopback(port, 0);
+        NX_CHECK(fd >= 0);
+        if (fd >= 0) {
+            fds.push_back(fd);
+        }
+    }
+    char probe = 0;
+    const bool surplus_closed = wait_until(
+        [&] {
+            for (const int fd : fds) {
+                const ssize_t count = ::recv(fd, &probe, 1, MSG_PEEK | MSG_DONTWAIT);
+                if (count == 0) {
+                    return true;
+                }
+            }
+            return false;
+        },
+        3000);
+    NX_CHECK(surplus_closed);
+    for (const int fd : fds) {
+        static_cast<void>(::close(fd));
+    }
+}
+
+/// A client that resets mid-response leaves the write and read paths to report
+/// the error; the listener keeps serving afterwards.
+void test_http_reset_client(std::uint16_t port, const std::string& id) {
+    const int fd = connect_loopback(port, 4096);
+    NX_CHECK(fd >= 0);
+    if (fd < 0) {
+        return;
+    }
+    const std::string request =
+        "GET /api/streams/" + id + "/recent?limit=4096 HTTP/1.1\r\nHost: localhost\r\n\r\n";
+    static_cast<void>(::send(fd, request.data(), request.size(), MSG_NOSIGNAL));
+    linger reset{};
+    reset.l_onoff = 1;
+    reset.l_linger = 0;
+    static_cast<void>(::setsockopt(fd, SOL_SOCKET, SO_LINGER, &reset, sizeof(reset)));
+    static_cast<void>(::close(fd)); // RST: the server's send/recv sees EPIPE/ECONNRESET
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+}
+
+} // namespace
+
+/// A quiet SSE stream receives the periodic comment heartbeat, which keeps
+/// idle proxies from closing the connection.
+void test_http_sse_heartbeat(std::uint16_t port, const Fixture& fixture) {
+    const int fd = connect_loopback(port, 0);
+    NX_CHECK(fd >= 0);
+    if (fd < 0) {
+        return;
+    }
+    timeval timeout{};
+    timeout.tv_sec = 1;
+    static_cast<void>(::setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout)));
+    const std::string request = "GET /api/events?stream=" + stream_id(fixture, "traces") +
+                                " HTTP/1.1\r\nHost: localhost\r\n\r\n";
+    NX_CHECK(::send(fd, request.data(), request.size(), MSG_NOSIGNAL) ==
+             static_cast<ssize_t>(request.size()));
+    std::string text;
+    char buffer[4096];
+    const bool snapshot = wait_until(
+        [&] {
+            const ssize_t count = ::recv(fd, buffer, sizeof(buffer), 0);
+            if (count > 0) {
+                text.append(buffer, static_cast<std::size_t>(count));
+            }
+            return contains(text, "event: snapshot_end");
+        },
+        5000);
+    NX_CHECK(snapshot);
+    const bool heartbeat = wait_until(
+        [&] {
+            const ssize_t count = ::recv(fd, buffer, sizeof(buffer), 0);
+            if (count > 0) {
+                text.append(buffer, static_cast<std::size_t>(count));
+            }
+            return contains(text, ": heartbeat");
+        },
+        25000);
+    NX_CHECK(heartbeat);
+    static_cast<void>(::close(fd));
+}
+
+void test_http_server_backpressure() {
+    Fixture fixture("http_pressure");
+    hub::Discovery discovery;
+    std::vector<std::string> roots{fixture.root};
+    NX_CHECK(discovery.initialize(roots).has_value());
+    fill_bulk_stream(fixture);
+    hub::StreamManager streaming;
+    NX_CHECK(streaming.sync(discovery.tree()).has_value());
+    streaming.poll();
+    hub::HttpServer server(discovery, streaming);
+    NX_CHECK(server.start("127.0.0.1:0").has_value());
+    std::atomic<bool> stop{false};
+    std::thread thread([&] { server.run(&stop); });
+    const std::uint16_t port = server.port();
+    const std::string id = stream_id(fixture, "app");
+
+    test_http_slow_reader(port, id);
+    test_http_max_clients(port);
+    test_http_reset_client(port, id);
+    test_http_sse_heartbeat(port, fixture);
+    // The listener is still healthy after the abusive clients.
+    NX_CHECK(contains(test_http_server_request(port, "GET", "/api/health", {}), "200"));
+
+    test_http_server_shutdown(stop, server, thread);
+    remove_tree(fixture.root);
+}
+
 void run_hub_http_server_suites() {
     run_suite("http_start_errors", test_http_start_errors);
     run_suite("http_v6", test_http_server_ipv6_listen);
     run_suite("http_sse_gaps", test_http_sse_gaps);
     run_suite("http_fuzz_corpus", test_http_fuzz_corpus);
     run_suite("http_server", test_http_server);
+    run_suite("http_pressure", test_http_server_backpressure);
 #if defined(NEXIGEN_ENABLE_FAULT_INJECTION)
     run_suite("http_fault_injection", test_http_fault_injection);
 #endif

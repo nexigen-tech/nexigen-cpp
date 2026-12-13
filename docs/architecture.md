@@ -746,6 +746,10 @@ Transport type identity iceoryx2 выводит из mangled C++ имени, п�
 **Capabilities (4):** `examples`, `scoped-stopwatch`, `stopwatch`,
 `stopwatch-state`.
 
+Модуль остаётся публичным листом: `Ca = 0` — ожидаемое состояние, потому что
+его потребители лежат вне графа модулей (примеры, тесты и packaging-consumer).
+Решение и критерий пересмотра — `docs/adr/0037-diagnostics-as-leaf-module.md`.
+
 ### 4.8 `app` — прикладной слой
 
 **Ответственность.** Запуск приложения: разбор командной строки, слияние

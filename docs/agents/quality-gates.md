@@ -657,7 +657,12 @@ reason.
 
 A non-COM floor is set to the measured value: `coverage_report.py` compares the
 displayed tenths with a 0.05 tolerance, which absorbs the one- or two-line drift
-gcov shows between identical runs. Branch counters move by a whole branch
+gcov shows between identical runs. A `coverage.total` floor raised to its
+measured value has no headroom: the COM tree currently clears 95.0 % by about
+19 lines. Any change that moves the scored line set (a removed source file, a
+built TU that gains or loses scored lines, a quarantined test that was the only
+coverer of a path) must re-run both coverage tiers before `quality/ratchet.tsv`
+is touched. Branch counters move by a whole branch
 (0.09–0.5 points), so branch floors keep 0.5–0.7 points of headroom instead.
 The COM build scores a different source set, so it reads `coverage.module.com`
 rows where they exist: those are set the same way from the COM measurement.

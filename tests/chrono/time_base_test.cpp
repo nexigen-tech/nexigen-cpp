@@ -1049,6 +1049,18 @@ void test_time_base_client() {
     }
     NX_CHECK(!client.canonical_from_native(9U, 1U).has_value());
 
+    // A negative canonical instant has no UTC instant, and a stale epoch is
+    // rejected on both the identity and the explicit-target epochs.
+    NX_CHECK(!client.utc_from_canonical(-1).has_value());
+    NX_CHECK(!client
+                  .convert(DomainInstant{k_host_counter_domain_id, 6U, now * 3U + 30U},
+                           k_host_counter_domain_id)
+                  .has_value());
+    NX_CHECK(!client
+                  .convert(DomainInstant{k_host_counter_domain_id, 5U, now * 3U + 30U},
+                           k_host_counter_domain_id, 6U)
+                  .has_value());
+
     // Any-to-any conversion through the hub.
     const DomainInstant from_tsc{k_host_counter_domain_id, 5U, now * 3U + 30U};
     const auto hub_instant = client.convert(from_tsc, k_monotonic_raw_domain_id);

@@ -36,7 +36,7 @@
 ## 5. Coverage depth
 
 - [x] 5.1 Add tests that raise `exec` from the honest baseline to 88 %, and verify its floor passes in `quality/ratchet.tsv`
-- [ ] 5.2 Add tests that raise aggregate line coverage to 95 %, and verify the aggregate floor passes
+- [x] 5.2 Add tests that raise aggregate line coverage to 95 %, and verify the aggregate floor passes (closed by change `close-hygiene`, 2026-12-13: non-COM `TOTAL` 95.6 % = 27 438/28 689, COM `TOTAL` 95.0 % = 39 371/41 423; `coverage.total` floors raised to 95.0/95.0 and both coverage tiers re-ran green)
 - [x] 5.3 Add branch-coverage reporting (`gcov --branch-probabilities` or the `branches` field) and verify the report emits per-module branch percentages
 - [x] 5.4 Raise `core`, `chrono` and `com` branch coverage to 85 %, and verify each branch floor passes (core 87.7–88.0 % and chrono 85.2 % reached; com measured 77.0 % with target 85 % by 2027-03-31 recorded in ADR 0011)
 - [x] 5.5 Raise every remaining module floor to at least 88 % or record an ADR with a dated target, and verify the ratchet check accepts the result

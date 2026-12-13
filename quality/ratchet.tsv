@@ -1,6 +1,6 @@
 # gate	scope	floor	target	target_date	adr
-coverage.total	-	94.1	95.0	2027-03-31	0010-honest-coverage-baseline.md
-coverage.total	com	94.5	95.0	2027-03-31	0010-honest-coverage-baseline.md
+coverage.total	-	95.0	95.0	2027-03-31	0010-honest-coverage-baseline.md
+coverage.total	com	95.0	95.0	2027-03-31	0010-honest-coverage-baseline.md
 coverage.module	core	97.4	97.4	-	-
 coverage.module	chrono	96.3	96.3	-	-
 coverage.module	logging	91.7	94.0	2027-03-31	0010-honest-coverage-baseline.md

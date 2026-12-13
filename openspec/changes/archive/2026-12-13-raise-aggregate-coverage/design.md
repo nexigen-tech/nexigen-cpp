@@ -73,6 +73,13 @@ gap is the daemon logic. Prefer unit tests on tool-local logic extracted to the
 library where possible, and subprocess tests for the `main.cpp` orchestration
 paths that cannot move.
 
+*Re-scope (2026-12-13, change `close-hygiene`).* Task 5.2 closed on the
+aggregate criterion rather than its per-module stretch lines: with `tools` at
+93.4 % non-COM / 91.4 % COM and `com` at 94.9 %, the 95.0/95.0 aggregate was
+reached through the shared modules, and every enforced module floor passes, so
+the stretch targets stay dated in `quality/ratchet.tsv` instead of blocking the
+archive.
+
 ### D5 — Extract cold child-setup and pure suite helpers
 
 The supervisor/child code is not visible to libgcov when it runs in a forked

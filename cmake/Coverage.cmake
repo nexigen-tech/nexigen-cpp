@@ -139,6 +139,7 @@ if(NEXIGEN_ENABLE_COVERAGE)
             nexigen_app_tests
             nexigen_exec_tests
             nexigen_app_suite_tests
+            nexigen_suite_supervisor_tests
             nexigen_exec_registry_tests
             nexigen_exec_logging_tests
             nexigen_exec_time_budgets_tests

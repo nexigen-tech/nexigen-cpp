@@ -614,6 +614,9 @@ void test_phc_backend() {
         NX_CHECK(!opened->read_pair(pair)); // ioctl on /dev/null fails
 
         chrono::PhcCrossTimestampClock moved(std::move(*opened));
+        // The moved-from clock hands its descriptor over and reads nothing.
+        chrono::TimeBaseCorrelationPair moved_from{};
+        NX_CHECK(!opened->read_pair(moved_from));
         auto second = chrono::PhcCrossTimestampClock::open("/dev/null");
         NX_CHECK(second.has_value());
         if (second) {
