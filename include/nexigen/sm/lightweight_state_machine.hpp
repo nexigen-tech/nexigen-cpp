@@ -14,9 +14,9 @@
 #include <string_view>
 #include <vector>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
-#include <nexigen/core/enum_traits.hpp>
+#include <nexigen/core/enum_engine.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/core/serialization_mandate.hpp>
 #include <nexigen/contracts/transition_result.hpp>
@@ -192,12 +192,8 @@ private:
     return core::enum_value(name, out);
 }
 
-inline void to_json(nlohmann::json& j, const LsmActionType value) {
-    core::mandate::enum_to_json(j, value);
-}
-inline void from_json(const nlohmann::json& j, LsmActionType& out) noexcept {
-    core::mandate::enum_from_json(j, out);
-}
+void to_json(nlohmann::json& j, const LsmActionType value);
+void from_json(const nlohmann::json& j, LsmActionType& out) noexcept;
 
 void to_json(nlohmann::json& j, const LsmAction& value);
 void from_json(const nlohmann::json& j, LsmAction& value) noexcept;

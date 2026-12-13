@@ -1,5 +1,38 @@
 # Changelog
 
+## Unreleased — json-out-of-line-wave-4
+
+### Wave 4 converts `core`, `sm`, `runtime` and `diagnostics`
+
+14 public headers in the four modules stop including `nlohmann/json.hpp`. They
+declare their `to_json`/`from_json` pair with `<nlohmann/json_fwd.hpp>`, use the
+JSON-free `core/enum_engine.hpp` for their names, and the definitions compile in
+`src/core/vocabulary_json.cpp`, `src/sm/vocabulary_json.cpp`,
+`src/diagnostics/vocabulary_json.cpp` and the existing
+`src/runtime/thread_management_json.cpp`.
+
+- `json_direct_carriers` drops **31 → 17**; `json_reach_share`
+  **20.9 % (119 / 570) → 10.9 % (62 / 570)**. The pair programme is complete;
+  the measured share beats ADR 0032's 12.6 % floor by 1.7 points.
+- The six keepers are `core/enum_traits`, `core/json_field`, `core/pch`,
+  `core/settings_io`, `runtime/thread_spec_settings_json` and
+  `runtime/worker_thread_json`; the other 11 carriers are the `tracing` (4),
+  `app` (2), `metrics` (2), `chrono` (1), `exec` (1) and `logging` (1)
+  stragglers listed with their blocking use in ADR 0035.
+- Budgets now record the floor as both ceiling and target (`json_reach_share`
+  10.9 %, `json_direct_carriers` 17); the gate enforces no regression. The
+  header ratio drops to 1.508 and the JSON-free list grows 192 → 206.
+- Header-cost samples: `sm/sm_manifest.hpp` **969.2 → 482.0 ms**,
+  `diagnostics/stopwatch_state.hpp` **816.3 → 448.0 ms`; the
+  `app/application.hpp` sample drops 1062.2 → 601.8 ms because it reaches the
+  converted core vocabulary. `app/application.hpp` also gains the explicit
+  `<functional>` include it had been receiving through the parser.
+- The new units are scored in `core` (97.4 %), `sm` (97.1 %), `runtime`
+  (97.4 %) and `diagnostics` (93.4 %) with their floors unchanged.
+- `tests/packaging/smoke_test.sh` passes for COM and non-COM with one installed
+  consumer per converted module (`core`, `sm`, `runtime`, `diagnostics`); no
+  public header count change (570).
+
 ## Unreleased — json-out-of-line-wave-3
 
 ### Wave 3 converts `hw`, `recorder`, `logging`, `hub`, `phm` and `contracts`

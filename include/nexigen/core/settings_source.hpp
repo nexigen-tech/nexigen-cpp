@@ -7,9 +7,9 @@
 #include <string>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
-#include <nexigen/core/enum_traits.hpp>
+#include <nexigen/core/enum_engine.hpp>
 namespace nexigen::core {
 
 /// @brief Which merge layer produced a value or a diagnostic.
@@ -71,10 +71,9 @@ template <> struct EnumTraits<SettingsSource> {
 /// @param j JSON value overwritten with the lowercase layer name.
 /// @param src Merge layer to serialize.
 /// @note Spec `core/settings-vocabulary`, requirement "Settings source
-///       enumerates the merge layers"; mandate 10. Cold path only.
-inline void to_json(nlohmann::json& j, const SettingsSource src) {
-    mandate::enum_to_json(j, src);
-}
+///       enumerates the merge layers"; mandate 10. Cold path only. Defined in
+///       `src/core/vocabulary_json.cpp`.
+void to_json(nlohmann::json& j, const SettingsSource src);
 
 /// @brief ADL JSON reader, strictly non-throwing under `JSON_NOEXCEPTION=1`.
 ///
@@ -84,9 +83,8 @@ inline void to_json(nlohmann::json& j, const SettingsSource src) {
 /// @param j JSON value to read.
 /// @param out Destination, untouched on rejection.
 /// @note Spec `core/settings-vocabulary`, requirement "Settings source
-///       enumerates the merge layers"; mandate 10.
-inline void from_json(const nlohmann::json& j, SettingsSource& out) noexcept {
-    mandate::enum_from_json(j, out);
-}
+///       enumerates the merge layers"; mandate 10. Defined in
+///       `src/core/vocabulary_json.cpp`.
+void from_json(const nlohmann::json& j, SettingsSource& out) noexcept;
 
 } // namespace nexigen::core

@@ -15,7 +15,7 @@
 #include <string_view>
 #include <type_traits>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 #include <nexigen/core/result.hpp>
 
@@ -198,25 +198,17 @@ static_assert(std::is_trivially_copyable_v<AppId>, "AppId must cross the zero-co
 ///
 /// @param j Destination value.
 /// @param id Identifier to serialize.
-/// @note Cold path only (project mandate 10).
-inline void to_json(nlohmann::json& j, const AppId& id) {
-    j = id.to_string();
-}
+/// @note Cold path only (project mandate 10). Defined in
+///       `src/core/vocabulary_json.cpp`.
+void to_json(nlohmann::json& j, const AppId& id);
 
 /// @brief Read an identifier from JSON without throwing.
 ///
 /// @param j Source value; must be a string holding a valid identifier.
 /// @param id Destination, left unchanged on invalid or mistyped input.
 /// @note Spec `core/app-id`, requirement "Identifier values render and
-///       serialize"; safe under `JSON_NOEXCEPTION=1`.
-inline void from_json(const nlohmann::json& j, AppId& id) noexcept {
-    if (!j.is_string()) {
-        return;
-    }
-    const std::string text = j.get<std::string>();
-    if (auto parsed = AppId::create(text); parsed) {
-        id = *parsed;
-    }
-}
+///       serialize"; safe under `JSON_NOEXCEPTION=1`. Defined in
+///       `src/core/vocabulary_json.cpp`.
+void from_json(const nlohmann::json& j, AppId& id) noexcept;
 
 } // namespace nexigen::core

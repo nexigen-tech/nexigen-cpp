@@ -13,9 +13,8 @@
 #include <string>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
-#include <nexigen/core/enum_traits.hpp>
 #include <nexigen/runtime/thread_management.hpp>
 
 namespace nexigen::runtime {

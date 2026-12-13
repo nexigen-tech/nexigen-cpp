@@ -32,3 +32,5 @@ metrics/metric_provider_config.hpp	Wave-2 heaviest JSON-free converted header (c
 tracing/trace_daemon_config.hpp	Wave-2 second-heaviest JSON-free converted header (daemon-config pair compiled in src/tracing/trace_daemon_config.cpp).
 phm/phm_manifest.hpp	Wave-3 heaviest JSON-free converted header (manifest pair compiled in src/phm/phm_manifest.cpp; the header now reaches neither the parser nor enum_traits).
 recorder/recorder_daemon_config.hpp	Wave-3 second-heaviest JSON-free converted header (daemon-config pair compiled in src/recorder/recorder_daemon_config_json.cpp).
+sm/lightweight_state_machine.hpp	Wave-4 heaviest JSON-free converted header (enum pair compiled in src/sm/vocabulary_json.cpp; the header now reaches neither the parser nor enum_traits).
+core/app_id.hpp	Wave-4 second-heaviest JSON-free converted header (identity pair compiled in src/core/vocabulary_json.cpp).

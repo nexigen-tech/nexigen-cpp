@@ -69,6 +69,23 @@ if(TARGET nexigen::phm)
     target_link_libraries(nexigen_phm_json_consumer PRIVATE nexigen::phm)
 endif()
 
+# Wave-4 module vocabulary consumers (change json-out-of-line-wave-4): one per
+# converted module, each calls a pair declared by the installed header and
+# defined in that module's archive.
+add_executable(nexigen_core_json_consumer core_json.cpp)
+target_link_libraries(nexigen_core_json_consumer PRIVATE nexigen::core)
+
+add_executable(nexigen_runtime_json_consumer runtime_json.cpp)
+target_link_libraries(nexigen_runtime_json_consumer PRIVATE nexigen::runtime)
+
+add_executable(nexigen_diagnostics_json_consumer diagnostics_json.cpp)
+target_link_libraries(nexigen_diagnostics_json_consumer PRIVATE nexigen::diagnostics)
+
+if(TARGET nexigen::sm)
+    add_executable(nexigen_sm_json_consumer sm_json.cpp)
+    target_link_libraries(nexigen_sm_json_consumer PRIVATE nexigen::sm)
+endif()
+
 # Application facade consumers (change split-application): one built-in policy
 # links against the library instantiation; one custom policy includes the
 # definitions header and instantiates in this TU (change

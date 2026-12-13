@@ -1,6 +1,10 @@
 // nexigen::runtime — compiled JSON pairs for thread management (change
 // split-core-runtime, design D3). Cold path only; the header declares the ADL
 // surface so consumers no longer parse the bodies.
+#include <nlohmann/json.hpp>
+
+#include <nexigen/core/enum_traits.hpp>
+
 #include <nexigen/runtime/thread_management_json.hpp>
 
 #include <nexigen/core/result.hpp>

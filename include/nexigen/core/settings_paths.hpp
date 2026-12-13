@@ -6,7 +6,7 @@
 #include <string>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 namespace nexigen::core {
 
@@ -45,10 +45,9 @@ struct SettingsPath {
 /// @param j JSON value overwritten with the `file` member.
 /// @param path Location to serialize.
 /// @note Spec `core/settings-vocabulary`, requirement "Settings location names
-///       the single settings file"; mandate 10. Cold path only.
-inline void to_json(nlohmann::json& j, const SettingsPath& path) {
-    j = nlohmann::json{{"file", path.file}};
-}
+///       the single settings file"; mandate 10. Cold path only. Defined in
+///       `src/core/vocabulary_json.cpp`.
+void to_json(nlohmann::json& j, const SettingsPath& path);
 
 /// @brief ADL JSON reader for the location, non-throwing under
 ///        `JSON_NOEXCEPTION=1`.
@@ -59,20 +58,9 @@ inline void to_json(nlohmann::json& j, const SettingsPath& path) {
 /// @param j JSON value to read.
 /// @param out Destination updated only from a valid string `file`.
 /// @note Spec `core/settings-vocabulary`, requirement "Settings location names
-///       the single settings file"; mandate 10.
-inline void from_json(const nlohmann::json& j, SettingsPath& out) noexcept {
-    if (!j.is_object()) {
-        return;
-    }
-    const auto it = j.find("file");
-    if (it == j.end()) {
-        return;
-    }
-    const auto* const text = it->get_ptr<const nlohmann::json::string_t*>();
-    if (text != nullptr) {
-        out.file = *text;
-    }
-}
+///       the single settings file"; mandate 10. Defined in
+///       `src/core/vocabulary_json.cpp`.
+void from_json(const nlohmann::json& j, SettingsPath& out) noexcept;
 
 } // namespace nexigen::core
 

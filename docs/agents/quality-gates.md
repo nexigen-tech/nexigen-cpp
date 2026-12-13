@@ -203,16 +203,16 @@ include from `result.hpp` to `error_code.hpp` (and `enum_traits.hpp` to
 `enum_engine.hpp`), or move the pair's definition to `src/<module>/` and declare
 it with `json_fwd`, build all trees, then add its line. A converted header joins
 the list only when its *whole* project closure is parser-free; a header that
-still reaches `app/supervision_settings.hpp`, `core/app_id.hpp` or another
-module's carrier joins in the wave that converts that carrier (ADR 0033, wave 3
-in ADR 0034). The
+still reaches `app/supervision_settings.hpp`, `core/settings_io.hpp` or another
+keeper joins only with the optional parser program (wave 4 in ADR 0035). The
 gate runs in `scripts/run-quality-gates.sh`, CI next to the layering step, and
 as the `nexigen_json_free_gate` CTest entry; `nexigen_json_free_gate_selftest`
 covers the failure modes. The decision records are
 `docs/adr/0016-json-free-vocabulary.md`, `docs/adr/0031-json-out-of-line-core.md`,
 `docs/adr/0032-json-out-of-line-modules.md`,
 `docs/adr/0033-json-out-of-line-wave-2.md` and
-`docs/adr/0034-json-out-of-line-wave-3.md`.
+`docs/adr/0034-json-out-of-line-wave-3.md`. Wave 4 is
+`docs/adr/0035-json-out-of-line-wave-4.md`.
 
 ## com vocabulary/transport split
 
@@ -411,18 +411,18 @@ the ceiling is lowered in the same change.
 - **`json_reach_share`**: the percentage of public non-`detail/`, non-shim
   headers whose transitive project-include closure reaches the full
   `nlohmann/json.hpp` parser. Reaching only `nlohmann/json_fwd.hpp` does not
-  count; the forward declaration is cheap. Today 20.9 % (119 / 570); target
-  12.6 % by 2028-06-30, the post-wave projection of the pair program (ADR 0032,
-  re-measured by wave 3 in ADR 0034). Wave 1 crossed the 60 % milestone and
-  wave 3 crossed the 40 % milestone.
+  count; the forward declaration is cheap. Today 10.9 % (62 / 570); target
+  10.9 % by 2028-06-30, the achieved floor of the pair program (ADR 0032,
+  re-measured by wave 4 in ADR 0035). Wave 1 crossed the 60 % milestone, wave 3
+  the 40 % milestone, and wave 4 completed the pair programme.
 - **`json_direct_carriers`**: the count of public non-`detail/`, non-shim
   headers that include `nlohmann/json.hpp` directly. It drops one per converted
-  header, so a conversion wave is visible immediately. Today 31; target 18 —
-  the non-convertible floor (parser helpers, settings loaders, `Result<json>`
-  and template pairs) — by 2028-06-30 (ADR 0032, wave 3 measured in
-  ADR 0034).
+  header, so a conversion wave is visible immediately. Today 17; target 17 —
+  the non-convertible floor (the six keepers plus 11 stragglers: parser helpers,
+  settings loaders, `Result<json>` and template pairs) — by 2028-06-30
+  (ADR 0032, wave 4 measured in ADR 0035).
 - **`header_closure_over_50`**: the count of public headers whose project-include
-  closure contains more than 50 headers. Today 23; target 12 by 2027-06-30.
+  closure contains more than 50 headers. Today 22; target 12 by 2027-06-30.
 
 `json_reach_share`, `json_direct_carriers` and `header_closure_over_50` carry
 dated targets: missing one after its date fails. All of them

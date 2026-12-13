@@ -10,9 +10,9 @@
 #include <format>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
-#include <nexigen/core/enum_traits.hpp>
+#include <nexigen/core/enum_engine.hpp>
 #include <nexigen/core/serialization_mandate.hpp>
 
 namespace nexigen::sm {
@@ -97,10 +97,9 @@ namespace nexigen::sm {
 ///
 /// @param j Output JSON value replaced with the name string.
 /// @param value Enumerator to serialize.
-/// @note Cold-path JSON only (project mandate 10).
-inline void to_json(nlohmann::json& j, const RootFG value) {
-    core::mandate::enum_to_json(j, value);
-}
+/// @note Cold-path JSON only (project mandate 10). Defined in
+///       `src/sm/vocabulary_json.cpp`.
+void to_json(nlohmann::json& j, const RootFG value);
 
 /// @brief ADL JSON reader, strictly non-throwing under `JSON_NOEXCEPTION=1`.
 ///
@@ -109,10 +108,8 @@ inline void to_json(nlohmann::json& j, const RootFG value) {
 /// @param j JSON value to read.
 /// @param out Destination, unchanged on any failure.
 /// @note Cold-path JSON only (project mandate 10); safe under
-///       `JSON_NOEXCEPTION=1`.
-inline void from_json(const nlohmann::json& j, RootFG& out) noexcept {
-    core::mandate::enum_from_json(j, out);
-}
+///       `JSON_NOEXCEPTION=1`. Defined in `src/sm/vocabulary_json.cpp`.
+void from_json(const nlohmann::json& j, RootFG& out) noexcept;
 
 } // namespace nexigen::sm
 

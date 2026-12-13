@@ -10,9 +10,9 @@
 #include <cstdint>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
-#include <nexigen/core/enum_traits.hpp>
+#include <nexigen/core/enum_engine.hpp>
 #include <nexigen/core/serialization_mandate.hpp>
 
 namespace nexigen::core {
@@ -71,19 +71,17 @@ template <> struct EnumTraits<ConcurrencyPolicy> {
 /// @param j JSON value to read; a non-string or unrecognized value is ignored.
 /// @param out Destination, left at its prior value on any failure.
 /// @note Spec `metrics/policy-enums`, requirement "Non-throwing policy JSON
-///       serialization"; cold path only.
-inline void from_json(const nlohmann::json& j, ConcurrencyPolicy& out) noexcept {
-    mandate::enum_from_json(j, out);
-}
+///       serialization"; cold path only. Defined in
+///       `src/core/vocabulary_json.cpp`.
+void from_json(const nlohmann::json& j, ConcurrencyPolicy& out) noexcept;
 
 /// @brief Write a concurrency policy as its canonical JSON string.
 ///
 /// @param j Output JSON value, replaced with the name string.
 /// @param policy Enumerator to serialize.
 /// @note Spec `metrics/policy-enums`, requirement "Non-throwing policy JSON
-///       serialization"; cold path only.
-inline void to_json(nlohmann::json& j, const ConcurrencyPolicy policy) {
-    mandate::enum_to_json(j, policy);
-}
+///       serialization"; cold path only. Defined in
+///       `src/core/vocabulary_json.cpp`.
+void to_json(nlohmann::json& j, const ConcurrencyPolicy policy);
 
 } // namespace nexigen::core

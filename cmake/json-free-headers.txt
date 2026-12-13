@@ -204,3 +204,21 @@ phm/security_event_kind.hpp
 phm/supervision_status.hpp
 phm/watchdog_config.hpp
 phm/watchdog_state.hpp
+# core — wave 4 out-of-line JSON (ADR 0035)
+core/app_id.hpp
+core/concurrency_policy.hpp
+core/diagnostic_event.hpp
+core/diagnostic_kind.hpp
+core/diagnostic_source.hpp
+core/settings_diagnostic.hpp
+core/settings_paths.hpp
+core/settings_source.hpp
+# sm — wave 4 out-of-line JSON (ADR 0035)
+sm/lightweight_state_machine.hpp
+sm/root_state.hpp
+sm/sm_manifest.hpp
+sm/ucm.hpp
+# runtime — wave 4 out-of-line JSON (ADR 0035)
+runtime/thread_management_json.hpp
+# diagnostics — wave 4 out-of-line JSON (ADR 0035)
+diagnostics/stopwatch_state.hpp

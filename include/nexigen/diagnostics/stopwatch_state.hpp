@@ -27,9 +27,9 @@
 #include <string>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
-#include <nexigen/core/enum_traits.hpp>
+#include <nexigen/core/enum_engine.hpp>
 namespace nexigen::diagnostics {
 
 /// @brief The three states an interval timer occupies; nothing else exists.
@@ -113,9 +113,8 @@ namespace nexigen::diagnostics {
 /// @param state Enumerator to serialize.
 /// @note Spec `diagnostics/stopwatch-state`, requirement "StopwatchState
 ///       serializes to nlohmann JSON without throwing"; project mandate 10.
-inline void to_json(nlohmann::json& j, const StopwatchState state) {
-    core::mandate::enum_to_json(j, state);
-}
+///       Defined in `src/diagnostics/vocabulary_json.cpp`.
+void to_json(nlohmann::json& j, const StopwatchState state);
 
 /// @brief Read a state from its canonical PascalCase name (cold path).
 ///
@@ -127,9 +126,8 @@ inline void to_json(nlohmann::json& j, const StopwatchState state) {
 /// @param out Destination, untouched unless the name parses.
 /// @note Spec `diagnostics/stopwatch-state`, requirement "StopwatchState
 ///       serializes to nlohmann JSON without throwing"; project mandate 10.
-inline void from_json(const nlohmann::json& j, StopwatchState& out) noexcept {
-    core::mandate::enum_from_json(j, out);
-}
+///       Defined in `src/diagnostics/vocabulary_json.cpp`.
+void from_json(const nlohmann::json& j, StopwatchState& out) noexcept;
 
 } // namespace nexigen::diagnostics
 

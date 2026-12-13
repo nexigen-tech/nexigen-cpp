@@ -198,7 +198,10 @@ cmake --build "$PREFIX/consumer-build" --target \
     nexigen_hw_json_consumer \
     nexigen_recorder_json_consumer \
     nexigen_logging_json_consumer \
-    nexigen_hub_json_consumer
+    nexigen_hub_json_consumer \
+    nexigen_core_json_consumer \
+    nexigen_runtime_json_consumer \
+    nexigen_diagnostics_json_consumer
 "$PREFIX/consumer-build/nexigen_error_code_json_consumer"
 "$PREFIX/consumer-build/nexigen_exec_json_consumer"
 "$PREFIX/consumer-build/nexigen_chrono_json_consumer"
@@ -211,6 +214,9 @@ cmake --build "$PREFIX/consumer-build" --target \
 "$PREFIX/consumer-build/nexigen_recorder_json_consumer"
 "$PREFIX/consumer-build/nexigen_logging_json_consumer"
 "$PREFIX/consumer-build/nexigen_hub_json_consumer"
+"$PREFIX/consumer-build/nexigen_core_json_consumer"
+"$PREFIX/consumer-build/nexigen_runtime_json_consumer"
+"$PREFIX/consumer-build/nexigen_diagnostics_json_consumer"
 
 if [[ "$COM_BUILD" == "ON" ]]; then
     cmake --build "$PREFIX/consumer-build"
@@ -222,6 +228,9 @@ if [[ "$COM_BUILD" == "ON" ]]; then
     fi
     if [[ -x "$PREFIX/consumer-build/nexigen_phm_json_consumer" ]]; then
         "$PREFIX/consumer-build/nexigen_phm_json_consumer"
+    fi
+    if [[ -x "$PREFIX/consumer-build/nexigen_sm_json_consumer" ]]; then
+        "$PREFIX/consumer-build/nexigen_sm_json_consumer"
     fi
 else
     echo "smoke_test: COM-gated consumers skipped (COM off)"

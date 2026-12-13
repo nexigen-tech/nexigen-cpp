@@ -8,9 +8,9 @@
 #include <cstdint>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
-#include <nexigen/core/enum_traits.hpp>
+#include <nexigen/core/enum_engine.hpp>
 
 namespace nexigen::core {
 
@@ -65,18 +65,14 @@ template <> struct EnumTraits<nexigen::core::DiagnosticKind> {
 ///
 /// @param j JSON value overwritten with the name.
 /// @param kind Kind to serialize.
-/// @note Cold path only; mandate 10.
-inline void to_json(nlohmann::json& j, const DiagnosticKind kind) {
-    core::mandate::enum_to_json(j, kind);
-}
+/// @note Cold path only; mandate 10. Defined in `src/core/vocabulary_json.cpp`.
+void to_json(nlohmann::json& j, const DiagnosticKind kind);
 
 /// @brief ADL JSON reader, non-throwing under `JSON_NOEXCEPTION=1`.
 ///
 /// @param j JSON value to read; non-string or unknown values leave `out` alone.
 /// @param out Destination.
-/// @note Cold path only; mandate 10.
-inline void from_json(const nlohmann::json& j, DiagnosticKind& out) noexcept {
-    core::mandate::enum_from_json(j, out);
-}
+/// @note Cold path only; mandate 10. Defined in `src/core/vocabulary_json.cpp`.
+void from_json(const nlohmann::json& j, DiagnosticKind& out) noexcept;
 
 } // namespace nexigen::core

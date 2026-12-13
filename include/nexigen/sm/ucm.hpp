@@ -9,10 +9,10 @@
 #include <string>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 #include <nexigen/com/concepts/message_concept.hpp>
-#include <nexigen/core/enum_traits.hpp>
+#include <nexigen/core/enum_engine.hpp>
 #include <nexigen/core/serialization_mandate.hpp>
 
 namespace nexigen::sm {
@@ -119,18 +119,10 @@ static_assert(com::concepts::Message<UpdateResponse>);
     return core::enum_value(name, out);
 }
 
-inline void to_json(nlohmann::json& j, const UpdateAction value) {
-    core::mandate::enum_to_json(j, value);
-}
-inline void from_json(const nlohmann::json& j, UpdateAction& out) noexcept {
-    core::mandate::enum_from_json(j, out);
-}
-inline void to_json(nlohmann::json& j, const UpdateResult value) {
-    core::mandate::enum_to_json(j, value);
-}
-inline void from_json(const nlohmann::json& j, UpdateResult& out) noexcept {
-    core::mandate::enum_from_json(j, out);
-}
+void to_json(nlohmann::json& j, const UpdateAction value);
+void from_json(const nlohmann::json& j, UpdateAction& out) noexcept;
+void to_json(nlohmann::json& j, const UpdateResult value);
+void from_json(const nlohmann::json& j, UpdateResult& out) noexcept;
 
 [[nodiscard]] inline std::string to_string(const UpdateRequest& value) {
     return value.to_string();

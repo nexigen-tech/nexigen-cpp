@@ -31,7 +31,7 @@
   (один tagged release), вместе с `tests/contracts/shim_compat_test.cpp`.
   См. [ADR 0015](docs/adr/0015-module-layering.md).
 
-## JSON — module-wide out-of-line program (ADR 0032, ADR 0033, ADR 0034)
+## JSON — module-wide out-of-line program (ADR 0032, ADR 0033, ADR 0034, ADR 0035)
 
 `json-out-of-line-core` (ADR 0031) moved the two core vocabulary pairs and
 lowered `json_reach_share` to 67.2 %. `json-out-of-line-modules` (ADR 0032)
@@ -43,7 +43,10 @@ headers that reached the parser only through a project header) and re-measured: 
 carriers**, share **50.9 % → 41.8 %**. `json-out-of-line-wave-3` (ADR 0034)
 converted **wave 3** (`hw`, `recorder`, `logging`, `hub`, `phm`, `contracts`:
 59 direct carriers, one keeper) and made `contracts` a compiled module;
-measured **90 → 31 direct carriers**, share **41.8 % → 20.9 %**. Every wave is
+measured **90 → 31 direct carriers**, share **41.8 % → 20.9 %**.
+`json-out-of-line-wave-4` (ADR 0035) converted **wave 4** (`core`, `sm`,
+`runtime`, `diagnostics`: 14 direct carriers, 6 keepers) and measured
+**31 → 17 direct carriers**, share **20.9 % → 10.9 %**. Every wave is
 its own change: declare with
 `<nlohmann/json_fwd.hpp>` (and `core/enum_engine.hpp` for names), compile the
 definition in `src/<module>/**/*_json.cpp`, replace `enum_traits.hpp` in the
@@ -59,13 +62,21 @@ pairs stay inline.
   measured direct carriers **31**, share **20.9 %** (119 / 570);
   `contracts` is compiled with a 100.0 % non-COM / 99.2 % COM coverage row.
   Crosses the 40 % direction.
-- [ ] Wave 4 — `core`, `sm`, `runtime`, `diagnostics` (13 remaining
-  convertible pairs): projected direct **18**, share **12.6 %** (the pair
-  program's floor).
-- [ ] Parser program (separate proposal): remove the remaining 18 direct
-  carriers — `core/json_field.hpp`, `core/settings_io.hpp`, the module settings
+- [x] Wave 4 — `core`, `sm`, `runtime`, `diagnostics` (14 convertible pairs):
+  measured direct carriers **17**, share **10.9 %** (62 / 570), the pair
+  programme's floor. The six keepers are `core/enum_traits`, `core/json_field`,
+  `core/pch`, `core/settings_io`, `runtime/thread_spec_settings_json` and
+  `runtime/worker_thread_json`; the other 11 carriers are the `tracing` (4),
+  `app` (2), `metrics` (2), `chrono` (1), `exec` (1) and `logging` (1)
+  stragglers listed in ADR 0035. The budget's ceilings and targets both read
+  10.9 % / 17, so the gate enforces no regression.
+- [ ] **Optional** — parser program (a future proposal only if a consumer's
+  build cost demands it): remove the remaining 17 direct carriers —
+  `core/enum_traits.hpp`, `core/json_field.hpp`, `core/settings_io.hpp`,
+  `core/pch.hpp`, the runtime reader/template headers, the module settings
   loaders, the template pairs and the `Result<json>` file API. This is the only
-  path below 12.6 %; the 40 % milestone is already met.
+  path below 10.9 %; the 40 % milestone is already met and the pair programme
+  is complete.
 - [ ] Reproduce any wave's numbers with
   `python3 cmake/audit_json_carriers.py --root .` (baseline, keep list and
   ladder); the gate that enforces them is `cmake/check_build_budget.py`.

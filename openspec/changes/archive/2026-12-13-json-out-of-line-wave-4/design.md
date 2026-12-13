@@ -36,7 +36,8 @@ See `proposal.md` for the baseline. Facts that shape this last wave:
 - `src/core/vocabulary_json.cpp` — `app_id`, `concurrency_policy`, `diagnostic_event`,
   `diagnostic_kind`, `diagnostic_source`, `settings_diagnostic`, `settings_paths`,
   `settings_source`.
-- `src/sm/vocabulary_json.cpp` — the four state-machine pairs.
+- `src/sm/vocabulary_json.cpp` — the four enum pairs (`LsmActionType`, `RootFG`,
+  `UpdateAction`, `UpdateResult`); the struct pairs were already compiled in the existing units.
 - `src/runtime/thread_management_json.cpp` — extend the existing unit.
 - `src/diagnostics/vocabulary_json.cpp` — `stopwatch_state`.
 

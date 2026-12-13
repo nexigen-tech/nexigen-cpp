@@ -11,7 +11,7 @@
 #include <string_view>
 #include <type_traits>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 #include <nexigen/core/diagnostic_kind.hpp>
 #include <nexigen/core/diagnostic_source.hpp>
@@ -54,14 +54,8 @@ static_assert(std::is_trivially_copyable_v<DiagnosticEvent>);
 ///
 /// @param j JSON object overwritten with `source`, `kind`, and `error` names.
 /// @param event Event to serialize.
-/// @note Cold path only; mandate 10.
-inline void to_json(nlohmann::json& j, const DiagnosticEvent& event) {
-    j = nlohmann::json{
-        {"source", std::string(to_string(event.source))},
-        {"kind", std::string(to_string(event.kind))},
-        {"error", std::string(to_string(event.error))},
-    };
-}
+/// @note Cold path only; mandate 10. Defined in `src/core/vocabulary_json.cpp`.
+void to_json(nlohmann::json& j, const DiagnosticEvent& event);
 
 /// @brief ADL JSON reader, non-throwing under `JSON_NOEXCEPTION=1`.
 ///
@@ -70,36 +64,8 @@ inline void to_json(nlohmann::json& j, const DiagnosticEvent& event) {
 ///
 /// @param j JSON value to read.
 /// @param event Destination.
-/// @note Cold path only; mandate 10.
-inline void from_json(const nlohmann::json& j, DiagnosticEvent& event) noexcept {
-    if (!j.is_object()) {
-        return;
-    }
-    if (const auto source_it = j.find("source"); source_it != j.end() && source_it->is_string()) {
-        if (const auto* name = source_it->get_ptr<const nlohmann::json::string_t*>()) {
-            DiagnosticSource parsed = event.source;
-            if (from_string(*name, parsed)) {
-                event.source = parsed;
-            }
-        }
-    }
-    if (const auto kind_it = j.find("kind"); kind_it != j.end() && kind_it->is_string()) {
-        if (const auto* name = kind_it->get_ptr<const nlohmann::json::string_t*>()) {
-            DiagnosticKind parsed = event.kind;
-            if (from_string(*name, parsed)) {
-                event.kind = parsed;
-            }
-        }
-    }
-    if (const auto error_it = j.find("error"); error_it != j.end() && error_it->is_string()) {
-        if (const auto* name = error_it->get_ptr<const nlohmann::json::string_t*>()) {
-            ErrorCode parsed = event.error;
-            if (from_string(*name, parsed)) {
-                event.error = parsed;
-            }
-        }
-    }
-}
+/// @note Cold path only; mandate 10. Defined in `src/core/vocabulary_json.cpp`.
+void from_json(const nlohmann::json& j, DiagnosticEvent& event) noexcept;
 
 /// @brief Free diagnostic helper mirroring the member.
 ///

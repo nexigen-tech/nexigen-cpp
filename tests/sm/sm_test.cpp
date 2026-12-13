@@ -159,6 +159,20 @@ void test_vocabulary() {
     NX_CHECK(!sm::from_string("NormalRunning", legacy_state));
     NX_CHECK(legacy_state == sm::RootFG::Off);
     NX_CHECK(to_string(static_cast<sm::RootFG>(0x7f)) == "Unknown");
+    for (const sm::LsmActionType value :
+         {sm::LsmActionType::None, sm::LsmActionType::RequestFunctionGroupState,
+          sm::LsmActionType::PublishState}) {
+        const std::string_view name = to_string(value);
+        NX_CHECK(!name.empty());
+        nlohmann::json j;
+        to_json(j, value);
+        NX_CHECK(j == std::string(name));
+        sm::LsmActionType parsed = sm::LsmActionType::None;
+        from_json(j, parsed);
+        NX_CHECK(parsed == value);
+        from_json(nlohmann::json(7), parsed);
+        NX_CHECK(parsed == value);
+    }
     static_assert(com::concepts::Message<nexigen::contracts::TriggerRequest>);
     static_assert(com::concepts::Message<nexigen::contracts::TriggerResponse>);
     static_assert(com::concepts::Message<nexigen::contracts::RecoveryNotification>);
@@ -847,6 +861,11 @@ void test_ucm_vocabulary() {
     NX_CHECK(parsed_action == sm::UpdateAction::Complete);
     nlohmann::json result_json = sm::UpdateResult::InvalidState;
     NX_CHECK(result_json == "InvalidState");
+    sm::UpdateResult parsed_result = sm::UpdateResult::Rejected;
+    from_json(result_json, parsed_result);
+    NX_CHECK(parsed_result == sm::UpdateResult::InvalidState);
+    from_json(nlohmann::json(3), parsed_result);
+    NX_CHECK(parsed_result == sm::UpdateResult::InvalidState);
     NX_CHECK(std::format("{}", sm::UpdateAction::Cancel) == "Cancel");
     NX_CHECK(std::format("{}", request) == request_text);
     NX_CHECK(std::format("{}", response) == response_text);
