@@ -814,7 +814,9 @@ void test_infrastructure_background_pool() {
     settings.app_name = "background-pool";
     settings.logging.options.log_root_directory = directory;
     settings.metrics.options.collect_interval = std::chrono::nanoseconds{1'000'000};
-    settings.tracing.options.max_tracers = 4;
+    nexigen::tracing::Settings tracing = settings.tracing();
+    tracing.options.max_tracers = 4;
+    settings.set_tracing(std::move(tracing));
     settings.background_cpus = nexigen::runtime::CpuSet::from_core_mask(
         std::uint64_t{1} << static_cast<std::uint32_t>(first_cpu));
 

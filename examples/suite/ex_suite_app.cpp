@@ -394,7 +394,7 @@ core::Status initialize_infrastructure(TelemetryCore& infra, const app::CommandL
         for (const auto& diagnostic : loaded.metrics.diagnostics) {
             print_error("metrics: " + diagnostic.to_string());
         }
-        for (const auto& diagnostic : loaded.tracing.diagnostics) {
+        for (const auto& diagnostic : loaded.tracing().diagnostics) {
             print_error("tracing: " + diagnostic.to_string());
         }
         for (const auto& diagnostic : loaded.chrono.diagnostics) {
@@ -414,7 +414,7 @@ core::Status initialize_infrastructure(TelemetryCore& infra, const app::CommandL
     for (const auto& diagnostic : loaded.metrics.diagnostics) {
         print_error("metrics: " + diagnostic.to_string());
     }
-    for (const auto& diagnostic : loaded.tracing.diagnostics) {
+    for (const auto& diagnostic : loaded.tracing().diagnostics) {
         print_error("tracing: " + diagnostic.to_string());
     }
     for (const auto& diagnostic : loaded.chrono.diagnostics) {

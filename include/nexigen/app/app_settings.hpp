@@ -2,6 +2,7 @@
 // AppSettingsPaths was split into app_settings_paths.hpp.
 #pragma once
 
+#include <memory>
 #include <string>
 #include <utility>
 
@@ -15,7 +16,15 @@
 #include <nexigen/runtime/thread_management.hpp>
 #include <nexigen/logging/settings.hpp>
 #include <nexigen/metrics/metrics_settings.hpp>
-#include <nexigen/tracing/tracing_settings.hpp>
+
+namespace nexigen::tracing {
+/// @brief Merged tracing settings (defined in `tracing_settings.hpp`).
+///
+/// The aggregate publishes them through `shared_ptr<const tracing::Settings>`,
+/// so the header needs only this declaration and does not pull the tracing
+/// settings tree into every consumer.
+struct Settings;
+} // namespace nexigen::tracing
 
 namespace nexigen::app {
 
@@ -35,8 +44,11 @@ struct Settings {
     std::string app_name{};      ///< Application name for telemetry (supplied from the CLI).
     logging::Settings logging{}; ///< Merged logging settings.
     metrics::Settings metrics{}; ///< Merged metrics settings.
-    tracing::Settings tracing{}; ///< Merged tracing settings.
-    chrono::Settings chrono{};   ///< Merged chrono settings.
+    /// Immutable merged tracing settings; empty storage means the built-in
+    /// defaults. Copies share the value, so the aggregate stays cheaply
+    /// copyable and the header does not need the complete tracing type.
+    std::shared_ptr<const tracing::Settings> tracing_storage{};
+    chrono::Settings chrono{}; ///< Merged chrono settings.
     /// CPUs shared by every background thread; empty preserves inheritance.
     nexigen::runtime::CpuSet background_cpus{};
     /// Canonical telemetry identifier (supplied from the CLI; unset = the
@@ -46,11 +58,31 @@ struct Settings {
     /// initializers keep their positional meaning.
     SupervisionSettings supervision{};
 
+    /// @brief Read the merged tracing settings.
+    ///
+    /// @return The published tracing value, or the built-in defaults when
+    ///         nothing has been published yet (an empty storage).
+    /// @note Spec `app/settings`, requirement "App settings aggregate every
+    ///       subsystem"; the complete type is required only by the definition,
+    ///       not by the header.
+    [[nodiscard]] const tracing::Settings& tracing() const noexcept;
+
+    /// @brief Publish a merged tracing value, replacing the current one.
+    ///
+    /// Cold path only (loading and setup): allocates the immutable shared
+    /// value that later copies of the aggregate share.
+    ///
+    /// @param value Merged tracing settings stored by move.
+    /// @note Spec `app/settings`, requirement "App settings aggregate every
+    ///       subsystem".
+    void set_tracing(tracing::Settings value);
+
     /// @brief Stable named construction path that keeps `Settings` an aggregate.
     ///
-    /// Legacy positional initialization stays valid because `background_cpus`
-    /// is appended before the opt-in fields; this factory only assigns the
-    /// application name.
+    /// Legacy positional initialization keeps its field order because
+    /// `background_cpus` is appended before the opt-in fields; the tracing slot
+    /// now holds the opaque storage, so a tracing value travels through
+    /// `set_tracing`. This factory only assigns the application name.
     ///
     /// @param name Application name for telemetry.
     /// @return A default-constructed aggregate carrying `name` as `app_name`.

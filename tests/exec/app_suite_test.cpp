@@ -55,7 +55,6 @@
 namespace core = nexigen::core;
 namespace exec = nexigen::exec;
 namespace app = nexigen::app;
-namespace logging = nexigen::logging;
 
 namespace {
 

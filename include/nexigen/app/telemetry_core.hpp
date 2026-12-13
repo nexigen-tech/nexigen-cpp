@@ -50,6 +50,7 @@
 #include <nexigen/metrics/metric_provider.hpp>
 #include <nexigen/tracing/concepts/tracer_concept.hpp>
 #include <nexigen/tracing/tracer_provider.hpp>
+#include <nexigen/tracing/tracing_settings.hpp>
 
 namespace nexigen::app {
 
@@ -856,14 +857,14 @@ private:
     [[nodiscard]] core::Status build_tracing(const Settings& settings) noexcept {
         const TelemetryIdentity identity{settings.app_name, settings.app_id};
         const core::Status sink_status =
-            Policy::emplace_trace_sink(trace_sink_, settings.tracing, identity);
+            Policy::emplace_trace_sink(trace_sink_, settings.tracing(), identity);
         if (!sink_status) {
             return fail_logged(sink_status, "tracing sink");
         }
         if (!trace_sink_.has_value()) {
             return fail_logged(std::unexpected(core::ErrorCode::InvalidArgument), "tracing sink");
         }
-        tracing::TracerProviderConfig options = settings.tracing.options;
+        tracing::TracerProviderConfig options = settings.tracing().options;
         options.background_cpus = settings.background_cpus;
         tracer_.emplace(options, *trace_sink_, diagnostics_binding());
         const core::Status started = tracer_->initialize();

@@ -11,9 +11,10 @@
 #include <thread>
 #include <vector>
 
-#include <nexigen/com/event/event_producer.hpp>
+#include <nexigen/com/concepts/event_payload_concept.hpp>
 #include <nexigen/com/pubsub/node.hpp>
 #include <nexigen/com/schema/schema_announcer.hpp>
+#include <nexigen/core/null_meter.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/hw/can/can_channel_config.hpp>
 #include <nexigen/hw/can/can_driver.hpp>
@@ -25,6 +26,18 @@
 #include <nexigen/hw/can/com/can_message_batch_schema.hpp>
 #include <nexigen/hw/can/com/can_transport.hpp>
 #include <nexigen/hw/can/can_message_ring.hpp>
+
+namespace nexigen::com {
+/// @brief Producer handle (defined in `com/event/event_producer.hpp`).
+///
+/// The receiver only stores and forwards producer pointers, so the template is
+/// forward-declared here and the producer header stays out of this closure. A
+/// class-template declaration has to name the same constrained parameters as the
+/// definition, and the default meter cannot be repeated, so the two-argument
+/// spelling appears at the use sites below.
+template <nexigen::com::concepts::EventPayload T, nexigen::core::concepts::MeterLike M>
+class EventProducer;
+} // namespace nexigen::com
 
 namespace nexigen::hw::can {
 
@@ -45,8 +58,9 @@ public:
     ///       and one for `CanChannelStatus`; both are no-ops when
     ///       `NEXIGEN_RUN_ID` is unset.
     CanReceiver(CanDriver& driver, com::Node& node, std::span<const CanChannelConfig> configs,
-                std::span<com::EventProducer<CanMessageBatch>*> producers,
-                std::span<com::EventProducer<CanChannelStatus>*> status_producers = {}) noexcept;
+                std::span<com::EventProducer<CanMessageBatch, core::NullMeter>*> producers,
+                std::span<com::EventProducer<CanChannelStatus, core::NullMeter>*> status_producers =
+                    {}) noexcept;
 
     /// @brief Open every channel and start one publish worker per channel.
     /// @return OK, or the first open/thread failure.
@@ -69,8 +83,8 @@ public:
 private:
     struct Channel {
         CanChannelConfig config{};
-        com::EventProducer<CanMessageBatch>* producer{nullptr};
-        com::EventProducer<CanChannelStatus>* status_producer{nullptr};
+        com::EventProducer<CanMessageBatch, core::NullMeter>* producer{nullptr};
+        com::EventProducer<CanChannelStatus, core::NullMeter>* status_producer{nullptr};
         detail::CanMessageRing<4096> ring{};
         CanChannelTracker tracker{};
         std::uint64_t last_status_ns{0};

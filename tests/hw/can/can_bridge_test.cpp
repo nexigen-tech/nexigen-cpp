@@ -9,6 +9,7 @@
 #include <thread>
 #include <vector>
 
+#include <nexigen/com/event/event_producer.hpp>
 #include <nexigen/com/pubsub/node.hpp>
 #include <nexigen/hw/can/can_channel_config.hpp>
 #include <nexigen/hw/can/can_message_batch.hpp>

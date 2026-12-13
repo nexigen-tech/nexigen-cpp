@@ -411,10 +411,12 @@ the ceiling is lowered in the same change.
 - **`json_reach_share`**: the percentage of public non-`detail/`, non-shim
   headers whose transitive project-include closure reaches the full
   `nlohmann/json.hpp` parser. Reaching only `nlohmann/json_fwd.hpp` does not
-  count; the forward declaration is cheap. Today 10.9 % (62 / 570); target
-  10.9 % by 2028-06-30, the achieved floor of the pair program (ADR 0032,
-  re-measured by wave 4 in ADR 0035). Wave 1 crossed the 60 % milestone, wave 3
-  the 40 % milestone, and wave 4 completed the pair programme.
+  count; the forward declaration is cheap. Today 10.4 % (59 / 570), with the
+  ceiling lowered to 10.4 by the wide-header change (ADR 0036, a side effect of
+  the removed includes); target 10.9 % by 2028-06-30, the achieved floor of the
+  pair program (ADR 0032, re-measured by wave 4 in ADR 0035). Wave 1 crossed the
+  60 % milestone, wave 3 the 40 % milestone, and wave 4 completed the pair
+  programme.
 - **`json_direct_carriers`**: the count of public non-`detail/`, non-shim
   headers that include `nlohmann/json.hpp` directly. It drops one per converted
   header, so a conversion wave is visible immediately. Today 17; target 17 —
@@ -422,7 +424,9 @@ the ceiling is lowered in the same change.
   settings loaders, `Result<json>` and template pairs) — by 2028-06-30
   (ADR 0032, wave 4 measured in ADR 0035).
 - **`header_closure_over_50`**: the count of public headers whose project-include
-  closure contains more than 50 headers. Today 22; target 12 by 2027-06-30.
+  closure contains more than 50 headers. Today 13; ceiling and target 13 by
+  2027-06-30 (measured by ADR 0036, which re-scoped the target from 12 after the
+  logger composition was shown not to be implementable).
 
 `json_reach_share`, `json_direct_carriers` and `header_closure_over_50` carry
 dated targets: missing one after its date fails. All of them

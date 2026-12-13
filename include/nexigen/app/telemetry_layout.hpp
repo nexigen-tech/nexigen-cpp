@@ -16,10 +16,17 @@
 
 #include <nlohmann/json_fwd.hpp>
 
-#include <nexigen/app/app_settings.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/app/run_identity.hpp>
 #include <nexigen/app/telemetry_paths.hpp>
+
+namespace nexigen::metrics {
+struct Settings;
+} // namespace nexigen::metrics
+
+namespace nexigen::tracing {
+struct Settings;
+} // namespace nexigen::tracing
 
 namespace nexigen::app {
 
@@ -105,11 +112,9 @@ namespace nexigen::app {
 /// @note Spec `app/telemetry-layout`, requirement "Sink paths resolve from
 ///       settings, then instance identity".
 /// @note Cold path only: no I/O, no directory creation.
-[[nodiscard]] inline core::Status resolve_telemetry_paths(const RunIdentity& identity,
-                                                          const metrics::Settings& metrics,
-                                                          const tracing::Settings& tracing,
-                                                          TelemetryPaths& out) noexcept {
-    return resolve_telemetry_paths(identity, metrics.sink.path, tracing.sink.path, out);
-}
+[[nodiscard]] core::Status resolve_telemetry_paths(const RunIdentity& identity,
+                                                   const metrics::Settings& metrics,
+                                                   const tracing::Settings& tracing,
+                                                   TelemetryPaths& out) noexcept;
 
 } // namespace nexigen::app

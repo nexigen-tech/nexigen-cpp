@@ -16,8 +16,21 @@
 
 #include <nexigen/core/settings_io.hpp>
 #include <nexigen/runtime/thread_management_json.hpp>
+#include <nexigen/tracing/tracing_settings.hpp>
+
+#include <memory>
+#include <utility>
 
 namespace nexigen::app {
+
+const tracing::Settings& Settings::tracing() const noexcept {
+    static const tracing::Settings defaults{};
+    return tracing_storage == nullptr ? defaults : *tracing_storage;
+}
+
+void Settings::set_tracing(tracing::Settings value) {
+    tracing_storage = std::make_shared<const tracing::Settings>(std::move(value));
+}
 
 std::string AppSettingsPaths::to_string() const {
     return "AppSettingsPaths(logging=" + logging.to_string() + ", metrics=" + metrics.to_string() +
@@ -30,7 +43,7 @@ std::string Settings::to_string() const {
     return "Settings(app_name=\"" + app_name + "\", app_id=\"" + app_id.to_string() +
            "\", background_cpus=" + background_cpus.to_string() +
            ", logging=" + logging.to_string() + ", metrics=" + metrics.to_string() +
-           ", tracing=" + tracing.to_string() + ", chrono=" + chrono.to_string() +
+           ", tracing=" + tracing().to_string() + ", chrono=" + chrono.to_string() +
            ", supervision=" + supervision.to_string() + ")";
 }
 
@@ -64,7 +77,7 @@ void to_json(nlohmann::json& j, const Settings& settings) {
     nlohmann::json metrics_json;
     to_json(metrics_json, settings.metrics);
     nlohmann::json tracing_json;
-    to_json(tracing_json, settings.tracing);
+    to_json(tracing_json, settings.tracing());
     nlohmann::json chrono_json;
     to_json(chrono_json, settings.chrono);
     nlohmann::json supervision_json;
@@ -134,12 +147,14 @@ core::Status load_application_settings(const core::SettingsPath& path, Settings&
 
 core::Status load_app_settings(const AppSettingsPaths& paths, Settings& out) noexcept {
     out = Settings{};
+    nexigen::tracing::Settings loaded_tracing{};
     const core::Status statuses[6] = {logging::load_logging_settings(paths.logging, out.logging),
                                       metrics::load_metrics_settings(paths.metrics, out.metrics),
-                                      tracing::load_tracing_settings(paths.tracing, out.tracing),
+                                      tracing::load_tracing_settings(paths.tracing, loaded_tracing),
                                       chrono::load_chrono_settings(paths.chrono, out.chrono),
                                       load_supervision_settings(paths.supervision, out.supervision),
                                       load_application_settings(paths.application, out)};
+    out.set_tracing(std::move(loaded_tracing));
     return aggregate_loader_status(statuses);
 }
 

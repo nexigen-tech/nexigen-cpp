@@ -10,7 +10,6 @@
 #include <string_view>
 #include <vector>
 
-#include <nexigen/app/app_settings.hpp>
 #include <nexigen/app/app_settings_paths.hpp>
 #include <nexigen/app/command_line_diagnostic.hpp>
 #include <nexigen/app/command_line_error.hpp>
@@ -19,6 +18,12 @@
 #include <nexigen/core/log_level.hpp>
 
 namespace nexigen::app {
+
+/// @brief Merged app settings (defined in `app_settings.hpp`).
+///
+/// Only references to the aggregate appear here, so the command-line header
+/// keeps a forward declaration and does not pull the settings tree.
+struct Settings;
 
 /// @brief Outcome of parsing: the accepted options or a diagnostic payload.
 ///

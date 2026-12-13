@@ -1,5 +1,6 @@
 #include <nexigen/hw/can/com/can_transmitter.hpp>
 
+#include <nexigen/com/event/event_producer.hpp>
 #include <nexigen/hw/can/can_event_code.hpp>
 #include <nexigen/hw/can/com/can_transport.hpp>
 

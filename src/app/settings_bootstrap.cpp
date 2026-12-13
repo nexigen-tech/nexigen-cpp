@@ -143,7 +143,7 @@ std::string format_settings_diagnostics(const Settings& settings) {
     };
     append(settings.logging.diagnostics);
     append(settings.metrics.diagnostics);
-    append(settings.tracing.diagnostics);
+    append(settings.tracing().diagnostics);
     append(settings.chrono.diagnostics);
     return text;
 }

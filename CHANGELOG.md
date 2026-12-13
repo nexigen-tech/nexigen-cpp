@@ -1,5 +1,43 @@
 # Changelog
 
+## Unreleased — narrow-wide-headers
+
+### The wide header set falls 22 → 13 and tracing settings move behind an accessor
+
+Seven public headers stop carrying their full include closure. Four are
+mechanical include removals and three are structural cuts.
+
+- **Group A (22 → 16).** `app/command_line.hpp` (102 → 10) and
+  `app/telemetry_layout.hpp` (101 → 6) forward-declare the settings they only
+  take by reference; `metrics/metrics_settings.hpp` (60 → 35) includes
+  `metric_provider_config.hpp` instead of `metric_provider.hpp`;
+  `logging/file_logger.hpp` (52 → 50) drops the concept header (the
+  `concepts::Logger` pin stays in `tests/logging/null_logger_test.cpp` for two
+  instantiations). `exec/instance/instance_lifecycle.hpp` and
+  `instance_settings.hpp` leave the wide set as a side effect.
+- **CAN adapters (16 → 14).** `hw/can/com/can_receiver.hpp` (55 → 48) and
+  `can_transmitter.hpp` (53 → 40) drop `event_producer.hpp` and forward-declare
+  the constrained `EventProducer` template; the members were already pointers.
+- **Settings (14 → 13).** `app/app_settings.hpp` (82 → 47) no longer includes
+  the tracing settings tree: `tracing` is reached through
+  `const tracing::Settings& tracing() const` over a shared immutable
+  `std::shared_ptr<const tracing::Settings>`, and `set_tracing()` publishes a
+  merged value. This is a source change from `settings.tracing.x` to
+  `settings.tracing().x`; the loader, the execution manager's stream-path
+  rewrite, the examples, the tests and the README are updated. No release
+  exists, so no shim is added.
+- **The logger stays wide.** `logging/iceoryx2_logger.hpp` keeps inheritance;
+  composing `detail::LoggerCore` is not implementable for a header-only class
+  template (open instantiation set; type erasure would dispatch on the producer
+  hot path). The cut is deferred to a redesigned non-template core.
+- `header_closure_over_50` drops **22 → 13** and its target is re-scoped to 13;
+  `json_reach_share` drops **10.9 % → 10.4 %** as a side effect, with its
+  ceiling lowered. `public_headers` (570) and `header_ratio` (1.508) are
+  unchanged.
+- The logging allocation trap and producer latency gate, the chrono TSC gates,
+  the app settings/aggregate/serialization tests and the packaging smoke test
+  (COM and non-COM) pass.
+
 ## Unreleased — json-out-of-line-wave-4
 
 ### Wave 4 converts `core`, `sm`, `runtime` and `diagnostics`

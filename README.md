@@ -995,12 +995,14 @@ if (!nexigen::app::load_app_settings(paths, loaded).has_value()) {
 const nexigen::app::Run_identity identity = nexigen::app::load_run_identity();
 nexigen::app::Telemetry_paths resolved{};
 if (!nexigen::app::resolve_telemetry_paths(
-        identity, loaded.metrics, loaded.tracing, loaded.chrono, resolved)
+        identity, loaded.metrics, loaded.tracing(), resolved)
          .has_value()) {
     return 1; // invalid identity
 }
 loaded.metrics.sink.path = resolved.metrics; // empty stays empty
-loaded.tracing.sink.path = resolved.traces;
+nexigen::tracing::Settings tracing = loaded.tracing(); // merge into the accessor
+tracing.sink.path = resolved.traces;
+loaded.set_tracing(std::move(tracing));
 loaded.chrono.sink.path  = resolved.chrono;
 // pass `loaded` to Infrastructure::initialize
 ```

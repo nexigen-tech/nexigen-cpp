@@ -6,6 +6,7 @@
 #include <nlohmann/json.hpp>
 #pragma GCC diagnostic pop
 
+#include <nexigen/app/app_settings.hpp>
 #include <nexigen/app/command_line.hpp>
 #include <nexigen/core/app_id.hpp>
 #include <nexigen/core/json_field.hpp>

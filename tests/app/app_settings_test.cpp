@@ -115,7 +115,7 @@ void test_settings_loaders() {
     paths.metrics.file = "/tmp/opencode";
     paths.tracing.file = tracing_path;
     NX_CHECK(!app::load_app_settings(paths, app_settings).has_value());
-    NX_CHECK(app_settings.tracing.options.max_tracers == 16U);
+    NX_CHECK(app_settings.tracing().options.max_tracers == 16U);
 
     paths.metrics.file = metrics_path;
     write_text(metrics_path, R"({"core_mask":1,"max_counters":128})");
@@ -127,7 +127,7 @@ void test_settings_loaders() {
     nlohmann::json json;
     metrics::to_json(json, app_settings.metrics);
     NX_CHECK(!json.contains("worker_thread") && !json.contains("core_mask"));
-    NX_CHECK(app_settings.tracing.to_string().find("max_tracers") != std::string::npos);
+    NX_CHECK(app_settings.tracing().to_string().find("max_tracers") != std::string::npos);
 
     // Serialization with non-empty diagnostics (loop branches).
     {
@@ -238,7 +238,7 @@ void test_settings_sink() {
 
         app::Settings aggregate{};
         aggregate.metrics = metrics;
-        aggregate.tracing = tracing;
+        aggregate.set_tracing(tracing);
         app::to_json(json, aggregate);
         NX_CHECK(json["metrics"]["sink"]["path"] == "/tmp/app-metrics.jsonl");
         NX_CHECK(json["tracing"]["sink"]["path"] == "/tmp/app-traces.jsonl");
@@ -478,14 +478,14 @@ void test_app_settings_full_coverage() {
     // Serialization of all four aggregate types.
     app::Settings aggregate{};
     aggregate.metrics = metrics::Settings{};
-    aggregate.tracing = tracing::Settings{};
+    aggregate.set_tracing(tracing::Settings{});
     aggregate.logging = logging::Settings{};
     const std::string metrics_text = aggregate.metrics.to_string();
     NX_CHECK(metrics_text.find("Settings") != std::string::npos);
     NX_CHECK(std::format("{}", aggregate.metrics) == metrics_text);
-    const std::string tracing_text = aggregate.tracing.to_string();
+    const std::string tracing_text = aggregate.tracing().to_string();
     NX_CHECK(tracing_text.find("Settings") != std::string::npos);
-    NX_CHECK(std::format("{}", aggregate.tracing) == tracing_text);
+    NX_CHECK(std::format("{}", aggregate.tracing()) == tracing_text);
     const app::AppSettingsPaths path_texts{{"g-log"}, {"g-met"}, {"g-tra"}, {"g-chr"}, {"g-sup"}};
     NX_CHECK(path_texts.to_string().find("g-met") != std::string::npos);
     NX_CHECK(std::format("{}", path_texts).find("g-tra") != std::string::npos);
@@ -569,11 +569,25 @@ void test_app_settings_full_coverage() {
 
 void test_settings_compatibility() {
     static_assert(std::is_aggregate_v<app::Settings>);
-    // Legacy positional initialization (the five subsystem members) still
-    // compiles because every new field keeps its default.
-    [[maybe_unused]] app::Settings positional{
-        std::string{"legacy"}, nexigen::logging::Settings{}, nexigen::metrics::Settings{},
-        nexigen::tracing::Settings{}, nexigen::chrono::Settings{}};
+    // Positional initialization keeps the historical field order; the tracing
+    // slot is now the opaque storage, so a legacy tracing value travels
+    // through `set_tracing` instead of the initializer.
+    [[maybe_unused]] app::Settings positional{std::string{"legacy"}, nexigen::logging::Settings{},
+                                              nexigen::metrics::Settings{}, nullptr,
+                                              nexigen::chrono::Settings{}};
+    app::Settings positioned{};
+    positioned.set_tracing(nexigen::tracing::Settings{});
+    NX_CHECK(!positioned.tracing().loaded);
+    // The published value is shared: a copy reads the same immutable object
+    // (spec `app/settings`, scenario "A merged tracing value is published
+    // before it is read").
+    nexigen::tracing::Settings published{};
+    published.loaded = true;
+    published.options.max_tracers = 7U;
+    positioned.set_tracing(published);
+    const app::Settings shared_copy = positioned;
+    NX_CHECK(&shared_copy.tracing() == &positioned.tracing());
+    NX_CHECK(shared_copy.tracing().options.max_tracers == 7U);
     NX_CHECK(app::Settings::create("svc").app_name == "svc");
 
     app::Settings identified{};

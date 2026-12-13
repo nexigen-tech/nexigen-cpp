@@ -5,5 +5,10 @@
 app/application.hpp	nexigen::com	forward-declares com types the application facade names without including their headers
 app/application.hpp	nexigen::metrics	forward-declares the meter types the application facade names without including their headers
 app/application.hpp	nexigen::tracing	forward-declares the trace sink types the application facade names without including their headers
+app/app_settings.hpp	nexigen::tracing	forward-declares the tracing settings the aggregate publishes through opaque storage without including the settings tree (ADR 0036)
+app/telemetry_layout.hpp	nexigen::metrics	forward-declares the metrics settings the out-of-line resolver takes by reference without including the settings tree (ADR 0036)
+app/telemetry_layout.hpp	nexigen::tracing	forward-declares the tracing settings the out-of-line resolver takes by reference without including the settings tree (ADR 0036)
 canopen/observability/detail/runtime_metrics.hpp	nexigen::metrics	forward-declares the meter the observability detail names without including the metric headers
 core/serialization_mandate.hpp	nexigen	defines the module-agnostic nexigen::to_string generic (mandate 9)
+hw/can/com/can_receiver.hpp	nexigen::com	forward-declares the event producer template the receiver names without including the producer header (ADR 0036)
+hw/can/com/can_transmitter.hpp	nexigen::com	forward-declares the event producer template the transmitter names without including the producer header (ADR 0036)

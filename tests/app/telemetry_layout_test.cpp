@@ -220,12 +220,14 @@ void test_telemetry_layout_infrastructure() {
     settings.app_name = "layout-app";
 
     app::TelemetryPaths resolved{};
-    NX_CHECK(app::resolve_telemetry_paths(identity, settings.metrics, settings.tracing, resolved)
+    NX_CHECK(app::resolve_telemetry_paths(identity, settings.metrics, settings.tracing(), resolved)
                  .has_value());
     NX_CHECK(resolved.metrics == instance_dir + "/metrics.jsonl");
     NX_CHECK(resolved.traces == instance_dir + "/traces.jsonl");
     settings.metrics.sink.path = resolved.metrics;
-    settings.tracing.sink.path = resolved.traces;
+    nexigen::tracing::Settings tracing = settings.tracing();
+    tracing.sink.path = resolved.traces;
+    settings.set_tracing(std::move(tracing));
 
     auto infra = make_test_infra<ResolvedPathPolicy>();
     NX_CHECK(infra != nullptr);

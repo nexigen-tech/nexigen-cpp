@@ -267,7 +267,7 @@ void print_loaded_diagnostics(const app::Settings& loaded) {
     for (const auto& diagnostic : loaded.metrics.diagnostics) {
         print_error("metrics: " + diagnostic.to_string());
     }
-    for (const auto& diagnostic : loaded.tracing.diagnostics) {
+    for (const auto& diagnostic : loaded.tracing().diagnostics) {
         print_error("tracing: " + diagnostic.to_string());
     }
     for (const auto& diagnostic : loaded.chrono.diagnostics) {
@@ -474,7 +474,7 @@ bool run_startup_trace(TelemetryCore& infra, CliTracer& tracer,
                 tracer.start_span("check-settings", tracing::SpanKind::Internal, &startup_ctx);
             const std::int64_t diagnostics = static_cast<std::int64_t>(
                 loaded.logging.diagnostics.size() + loaded.metrics.diagnostics.size() +
-                loaded.tracing.diagnostics.size() + loaded.chrono.diagnostics.size());
+                loaded.tracing().diagnostics.size() + loaded.chrono.diagnostics.size());
             static_cast<void>(check.set_attribute("diagnostics", diagnostics));
             static_cast<void>(check.set_status(tracing::SpanStatus::Ok));
             static_cast<void>(check.end());

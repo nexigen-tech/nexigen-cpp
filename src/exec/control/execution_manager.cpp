@@ -31,6 +31,7 @@
 #include <nexigen/core/fault_injection.hpp>
 #include <nexigen/runtime/thread_management_json.hpp>
 #include <nexigen/logging/logger_options.hpp>
+#include <nexigen/tracing/tracing_settings.hpp>
 #include <nexigen/exec/process/detail/child_setup.hpp>
 #include <nexigen/exec/resource/detail/cpu_validation.hpp>
 #include <nexigen/exec/instance/detail/instance_stop.hpp>
@@ -170,7 +171,9 @@ constexpr std::uint64_t poll_interval_ms = 20;
 
     settings.metrics.sink.path = instance_file_path(stream_root, "metrics.jsonl");
     settings.metrics.sink.append = true;
-    settings.tracing.sink.path = instance_file_path(stream_root, "traces.jsonl");
+    nexigen::tracing::Settings tracing = settings.tracing();
+    tracing.sink.path = instance_file_path(stream_root, "traces.jsonl");
+    settings.set_tracing(std::move(tracing));
 
     const std::string settings_dir = instance_file_path(instance_dir, "settings");
     auto write = [&](const char* name, const nlohmann::json& document) {
@@ -194,8 +197,8 @@ constexpr std::uint64_t poll_interval_ms = 20;
     }
 
     nlohmann::json tracing_json;
-    to_json(tracing_json, settings.tracing);
-    tracing_json["sink"]["path"] = settings.tracing.sink.path;
+    to_json(tracing_json, settings.tracing());
+    tracing_json["sink"]["path"] = settings.tracing().sink.path;
     const core::Status tracing_status = write("tracing.json", tracing_json);
     if (!tracing_status) {
         return tracing_status;

@@ -33,7 +33,6 @@
 #include <string_view>
 
 #include <nexigen/core/result.hpp>
-#include <nexigen/logging/concepts/logger_concept.hpp>
 #include <nexigen/logging/file_sink.hpp>
 #include <nexigen/logging/fixed_text.hpp>
 #include <nexigen/logging/logger_cold_path.hpp>
@@ -249,7 +248,9 @@ to_string(const FileLogger<ShardCapacity, MessageCapacity, MaxThreads, M>& logge
     return logger.to_string();
 }
 
-static_assert(concepts::Logger<FileLogger<>>,
-              "FileLogger must satisfy the Logger contract (pinned at header level)");
+// The `logging::concepts::Logger<FileLogger<...>>` pin lives in
+// tests/logging/null_logger_test.cpp (two instantiations): including the concept
+// header here kept the whole concept closure in every consumer of this logger,
+// and the file logger's width target needs it gone.
 
 } // namespace nexigen::logging

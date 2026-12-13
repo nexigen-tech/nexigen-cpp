@@ -402,7 +402,7 @@ template <class TelemetryCore>
         for (const auto& diagnostic : loaded.metrics.diagnostics) {
             print_error(tag, "metrics: " + diagnostic.to_string());
         }
-        for (const auto& diagnostic : loaded.tracing.diagnostics) {
+        for (const auto& diagnostic : loaded.tracing().diagnostics) {
             print_error(tag, "tracing: " + diagnostic.to_string());
         }
         for (const auto& diagnostic : loaded.chrono.diagnostics) {
@@ -420,7 +420,7 @@ template <class TelemetryCore>
     for (const auto& diagnostic : loaded.metrics.diagnostics) {
         print_error(tag, "metrics: " + diagnostic.to_string());
     }
-    for (const auto& diagnostic : loaded.tracing.diagnostics) {
+    for (const auto& diagnostic : loaded.tracing().diagnostics) {
         print_error(tag, "tracing: " + diagnostic.to_string());
     }
     for (const auto& diagnostic : loaded.chrono.diagnostics) {

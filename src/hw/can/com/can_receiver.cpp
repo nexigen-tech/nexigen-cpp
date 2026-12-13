@@ -1,5 +1,7 @@
 #include <nexigen/hw/can/com/can_receiver.hpp>
 
+#include <nexigen/com/event/event_producer.hpp>
+
 #include <utility>
 
 namespace nexigen::hw::can {
