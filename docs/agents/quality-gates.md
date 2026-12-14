@@ -400,20 +400,68 @@ entry runs the same configuration and environment. No extra tooling is needed.
 ### clang-tidy
 
 ```sh
+# pinned analyzer (x86_64-linux wheel; see cmake/tidy-toolchain.txt)
+python3 -m venv .venv-tidy
+.venv-tidy/bin/pip install clang-tidy==19.1.0.1
+
 scripts/validate.sh --tier tidy --j 64
+# or point the tier at an already installed binary
+NEXIGEN_CLANG_TIDY=.venv-tidy/bin/clang-tidy scripts/validate.sh --tier tidy --j 64
 ```
 
 Configures `build-tidy` with Clang and `-DNEXIGEN_ENABLE_COM=ON`, builds the
 tree (tests and tools included so their headers are instantiated), and runs
 `cmake/check_tidy.py --scope all` over every `src/`, `tests/` and `tools/`
-translation unit. The script
-uses the compilation database, so `include/` findings surface through the TUs
-that include them.
+translation unit. The script uses the compilation database, so `include/`
+findings surface through the TUs that include them.
 
-A new finding fails the job. Existing findings are listed in
-`cmake/tidy-baseline.tsv` with a deadline recorded in that file; an expired
-entry fails too. The accepted entries are split between the library sources and
-the test/tool sources. Prerequisites: `clang++`, `clang-tidy`, `cargo`.
+**The analyzer is pinned.** `cmake/tidy-toolchain.txt` records the package, the
+version to install and the expected `--version` string. The gate fails *before
+analyzing* when the running `clang-tidy` reports a different version, names both
+versions and prints the install command above. CI installs the same wheel into
+`$RUNNER_TEMP/tidy-venv`; `scripts/validate.sh` forwards `NEXIGEN_CLANG_TIDY`
+when it is set and otherwise uses the `PATH` binary, which the version check then
+policies.
+
+**Precompiled headers are parsed from source.** A PCH records the branch of the
+compiler that built it, so a distro-built PCH is unreadable by the vanilla wheel
+even at the same LLVM version. The gate copies the compilation database to a
+temporary directory, drops `-include-pch`, keeps CMake's
+`-include <cmake_pch.hxx>` and prints `parsed N precompiled header(s) from
+source`. The preprocessed input is unchanged; the analysis no longer depends on
+the compiler that built the tree (ADR 0041, D6).
+
+**The baseline is counted and shrink-only.** `cmake/tidy-baseline.tsv` has one
+row per `(path, check)`:
+
+```
+# path	check	count	deadline	reason
+include/nexigen/app/telemetry_core.hpp	bugprone-unchecked-optional-access	7	2027-03-31	bugprone-review; ADR 0041
+```
+
+`count` is the number of distinct `(path, line, check)` sites in that file, a
+header finding reported by many TUs counting once. The gate fails on a finding
+beyond the accepted count (new finding), on fewer findings than accepted (stale
+row), on a row with no finding at all (delete the row) and on an expired
+deadline. A line shift therefore changes nothing; only a change in the finding
+count does. The reason is the check family (`analyzer`, `bugprone`,
+`performance`, `security`, `other`) plus the review rule and ADR 0041.
+
+Regeneration is explicit and prints what it wrote:
+
+```sh
+python3 cmake/check_tidy.py --build-dir build-tidy --scope all \
+    --clang-tidy .venv-tidy/bin/clang-tidy --write-baseline
+```
+
+The gate's own rules are tested without a compiler or build tree:
+`cmake/check_tidy.py --self-test` covers the toolchain, grammar, matching,
+families, PCH and write paths, and `tests/quality/tidy_gate_test.py` drives the
+whole gate with a stub analyzer. Both run in CTest, and the tidy job and
+`scripts/validate.sh --tier tidy` run the self-test before the real analysis.
+
+Prerequisites: `clang++`, the pinned `clang-tidy` (or a matching package whose
+`--version` equals the pin), `cargo`.
 
 ### Build budget
 

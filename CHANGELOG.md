@@ -1,5 +1,46 @@
 # Changelog
 
+## Unreleased — honest-tidy-baseline
+
+### The clang-tidy gate is pinned, counted and shrink-only
+
+`cmake/tidy-baseline.tsv` is no longer a line-keyed snapshot of whichever
+analyzer happened to run. The gate now pins its tool, keys acceptance by count
+and fails on stale rows, as ADR 0041 records.
+
+- **One analyzer version.** `cmake/tidy-toolchain.txt` records
+  `clang-tidy 19.1.0.1` and the expected `LLVM version 19.1.0`; the gate fails
+  *before analyzing* on a mismatch, names both versions and prints the install
+  command. CI installs the same PyPI wheel into a venv instead of an unpinned
+  apt package, and `scripts/validate.sh --tier tidy` forwards
+  `NEXIGEN_CLANG_TIDY` when it is set. A local `clang-tidy` that is not the pin
+  now fails instead of silently accepting a different baseline.
+- **Counted `(path, check)` rows.** The grammar is
+  `path<TAB>check<TAB>count<TAB>deadline<TAB>reason`, counting distinct
+  `(path, line, check)` sites, so a line shift no longer changes acceptance and a
+  header finding reported by many TUs counts once. The 610 rows collapse to 165
+  rows / 481 findings; the review of every removed and added row is in ADR 0041.
+- **Shrink-only.** More findings than accepted fails as a new finding, fewer
+  fails as a stale row, a row with no finding must be deleted, and an expired row
+  fails — ADR 0012's stale rule, implemented. Regeneration goes through
+  `--write-baseline`, which prints the row and finding totals and still enforces
+  the pin. Every row's reason now names its check family (`analyzer`,
+  `bugprone`, `performance`, `security`, `other`) and the decision record.
+- **PCH-agnostic analysis.** The pinned wheel is a vanilla LLVM build and cannot
+  read a PCH built by a distro compiler (the PCH records the compiler's branch).
+  The gate drops `-include-pch` from a temporary copy of the compilation
+  database and keeps CMake's `-include <cmake_pch.hxx>`, so the analysis sees
+  identical preprocessed input and does not depend on the build compiler.
+- **No library change.** No source, header, `.clang-tidy` check, scope or build
+  option changed; the gate, its baseline, the toolchain file, CI, `validate.sh`
+  and the docs are the whole diff.
+- **The gate's rules are tested in CI.** `cmake/check_tidy.py --self-test`
+  covers the toolchain, grammar, matching, families, PCH and write paths, and
+  `tests/quality/tidy_gate_test.py` drives the whole gate with a stub analyzer
+  (wrong version before analysis, counted rows, growth/stale/absent/expiry,
+  write-mode refusal, configured binary, PCH substitution). Both run in CTest
+  and the tidy job runs the self-test before the real analysis.
+
 ## Unreleased — extract-wire-module
 
 ### CAN wire vocabulary moved to the rank-1 `wire` module

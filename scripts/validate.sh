@@ -253,6 +253,8 @@ elif [ "$TIER" = "tidy" ]; then
     # Tidy tier: a Clang compilation database with the COM module, then the
     # same baseline gate as CI over include/, src/, tests/ and tools/.
     mkdir -p "$TIDY_BUILD_DIR"
+    timed tidy-self-test "${TIDY_BUILD_DIR}/validate-tidy-self-test.log" \
+        python3 cmake/check_tidy.py --self-test
     timed tidy-configure "${TIDY_BUILD_DIR}/validate-tidy-configure.log" \
         cmake -S "$ROOT" -B "$TIDY_BUILD_DIR" -G Ninja \
             -DCMAKE_BUILD_TYPE=Debug \
@@ -263,9 +265,13 @@ elif [ "$TIER" = "tidy" ]; then
             -DNEXIGEN_BUILD_EXAMPLES=OFF
     timed tidy-build "${TIDY_BUILD_DIR}/validate-tidy-build.log" \
         cmake --build "$TIDY_BUILD_DIR" -j "${JOBS}"
+    tidy_args=()
+    if [ -n "${NEXIGEN_CLANG_TIDY:-}" ]; then
+        tidy_args=(--clang-tidy "$NEXIGEN_CLANG_TIDY")
+    fi
     timed tidy "${TIDY_BUILD_DIR}/validate-tidy.log" \
         python3 cmake/check_tidy.py --root "$ROOT" --build-dir "$TIDY_BUILD_DIR" \
-            --scope all --jobs "${JOBS}"
+            --scope all --jobs "${JOBS}" "${tidy_args[@]}"
 elif [ "$TIER" = "ci" ]; then
     # Debug tier: build once, then test with the soaked parallel ctest (D4).
     timed debug-build "${TESTS_BUILD_DIR}/validate-debug-build.log" \

@@ -1119,6 +1119,23 @@ if(NEXIGEN_COMPLEXITY_PYTHON)
     set_tests_properties(nexigen_release_bar_selftest PROPERTIES
         LABELS "quality" TIMEOUT 120)
 
+    # clang-tidy gate (spec quality/tidy-baseline): the built-in rule self-test
+    # (toolchain, version, grammar, families, PCH, write) and the scenario tests
+    # with a stub analyzer (version gate before analysis, counted rows,
+    # shrink-only matching, write mode, PCH substitution). Neither needs a
+    # compiler, a build tree or the pinned wheel.
+    add_test(NAME nexigen_tidy_gate_unit
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/cmake/check_tidy.py" --self-test)
+    set_tests_properties(nexigen_tidy_gate_unit PROPERTIES
+        LABELS "quality" TIMEOUT 120)
+
+    add_test(NAME nexigen_tidy_gate_selftest
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/tests/quality/tidy_gate_test.py")
+    set_tests_properties(nexigen_tidy_gate_selftest PROPERTIES
+        LABELS "quality" TIMEOUT 120)
+
     # Configure-level isolation: the default tree has no nexigen-latency and the
     # opt-in tree leaves nexigen_exec sources/definitions unchanged.
     add_test(NAME nexigen_latency_isolation_test

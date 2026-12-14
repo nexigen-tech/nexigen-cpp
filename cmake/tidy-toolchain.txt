@@ -1,0 +1,2 @@
+# package	version	expected_version_string
+clang-tidy	19.1.0.1	LLVM version 19.1.0

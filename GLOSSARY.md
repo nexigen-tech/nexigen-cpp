@@ -871,6 +871,14 @@ _Avoid_: forwarding header, alias header
 `quality/shim-budget.tsv`, the per-module count of marked shim headers with a deadline and a reason. The count only shrinks: a module above its row, an unlowered row after a removal, or a non-zero row past its deadline fails the layering gate.
 _Avoid_: shim allowlist, compatibility quota
 
+**Tidy baseline**:
+`cmake/tidy-baseline.tsv`, the dated, shrink-only record of accepted clang-tidy findings, one counted `(path, check)` row each. `count` is the number of distinct `(path, line, check)` sites in that file; a header finding reported by many translation units counts once. More findings than accepted, fewer findings than accepted, a row with no finding, and a row past its deadline all fail the tidy gate. The analyzer version is pinned in `cmake/tidy-toolchain.txt`.
+_Avoid_: tidy ignore list, warning suppression
+
+**Tidy pin**:
+The single `clang-tidy` package and `--version` string recorded in `cmake/tidy-toolchain.txt` (`clang-tidy 19.1.0.1`, `LLVM version 19.1.0`). `cmake/check_tidy.py` fails before analyzing when the running binary differs, and prints the install command. A precompiled header built by a distro compiler is unreadable by the pinned vanilla build, so the gate analyzes CMake's PCH source instead of its binary.
+_Avoid_: analyzer version hint, toolchain suggestion
+
 **Layering baseline**:
 `cmake/layering-baseline.tsv`, the dated, shrink-only record of pre-existing rank and foreign-`detail` violations plus per-module `core/detail` ceilings. A new violation, a stale row, or a row past its deadline fails the layering gate.
 _Avoid_: ignore list, exceptions file

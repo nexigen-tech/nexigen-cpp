@@ -147,6 +147,7 @@ quality/header-cost	nexigen_build_budget_gate,nexigen_build_budget_gate_selftest
 quality/json-out-of-line	nexigen_json_free_gate,nexigen_json_free_gate_selftest,nexigen_build_budget_gate,nexigen_build_budget_gate_selftest	out-of-line JSON pattern, direct-carrier budget
 quality/latency	nexigen_latency_gate_selftest,nexigen_latency_binary_test,nexigen_latency_stats_tests,nexigen_release_bar_selftest,nexigen_latency_isolation_test	artifact schema, freshness, report and percentile rules (check_latency.py); pin and COM failure paths; release-bar SKIP/--strict; percentile unit test; default/opt-in configure isolation
 quality/module-layering	nexigen_layering_gate,nexigen_layering_gate_selftest	
+quality/tidy-baseline	nexigen_tidy_gate_unit,nexigen_tidy_gate_selftest	version pin, counted (path, check) rows, shrink-only matching, write mode, PCH substitution (ADR 0041)
 quality/link-graph	nexigen_link_graph_gate,nexigen_link_graph_gate_selftest	
 quality/public-surface	nexigen_public_surface_gate,nexigen_public_surface_gate_selftest	promotion/signature rule, dated exceptions and budget target
 quality/reproducible-builds	nexigen_complexity_gate,nexigen_json_vocabulary_gate,nexigen_lint_guard_selftest	

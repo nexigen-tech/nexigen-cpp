@@ -423,7 +423,17 @@ jobs:
         run: |
           apt-get update
           apt-get install -y --no-install-recommends \
-            ca-certificates clang clang-tidy cmake curl git ninja-build python3
+            ca-certificates clang cmake curl git ninja-build python3 python3-venv
+
+      # The analyzer is pinned in cmake/tidy-toolchain.txt and the gate rejects
+      # any other version before analyzing; the wheel matches the LLVM 19 the
+      # apt clang compiler builds with.
+      - name: Install the pinned clang-tidy
+        run: |
+          python3 -m venv "$RUNNER_TEMP/tidy-venv"
+          "$RUNNER_TEMP/tidy-venv/bin/pip" install clang-tidy==19.1.0.1
+          echo "$RUNNER_TEMP/tidy-venv/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/tidy-venv/bin/clang-tidy" --version
 
       - uses: dtolnay/rust-toolchain@stable
 
@@ -441,6 +451,12 @@ jobs:
       # COM translation units.
       - name: Build generated inputs
         run: cmake --build build/tidy --parallel 2
+
+      # The gate's own rules (toolchain, version, grammar, matching, write mode,
+      # PCH substitution) before the real analysis, so a rule regression fails
+      # fast instead of as a baseline diff.
+      - name: Check the tidy gate rules
+        run: python3 cmake/check_tidy.py --self-test
 
       - name: Run clang-tidy (include/, src/, tests/, tools/)
         run: |

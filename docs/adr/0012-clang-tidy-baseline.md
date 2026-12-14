@@ -4,6 +4,9 @@
 - **Date:** 2026-12-08
 - **Scope:** `cmake/tidy-baseline.tsv`, `.clang-tidy`
 - **Change:** `openspec/changes/quality-9-5`
+- **Amended by:** [ADR 0041](0041-honest-tidy-baseline.md) — the baseline is now
+  counted per `(path, check)`, the analyzer is pinned and the stale rule below is
+  enforced as written. The expiry policy in this record is unchanged.
 
 ## Context
 
@@ -59,3 +62,13 @@ means deleting its row; renewing it requires a new dated decision.
   303 in tests/tools).
 - A future cleanup change removes rows as it fixes them; an expired row fails
   the job instead of silently staying accepted.
+
+## Amendments
+
+- **2026-12-14, ADR 0041.** The row grammar became
+  `path<TAB>check<TAB>count<TAB>deadline<TAB>reason`, keyed by count instead of
+  line, because the line key duplicated every finding across edits. The stale
+  rule stated above ("fails on an entry whose finding disappeared") is now
+  implemented, the checker version is pinned, and every row carries a
+  check-family reason. The 2027-03-31 deadline and the expiry policy are
+  unchanged.
