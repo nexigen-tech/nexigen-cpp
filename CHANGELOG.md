@@ -1,5 +1,42 @@
 # Changelog
 
+## Unreleased — architecture-facts-parity
+
+### Architecture documents and README checked against repository facts
+
+The architecture-docs gate now checks counts, module metadata and diagram edges, not
+only module ranks (ADR 0042). The documents and README regain their single source of
+truth; runtime code is untouched (Python tooling + docs only).
+
+- **Generated facts regions.** The four architecture documents and `README.md` each
+  carry one `<!-- architecture-facts:begin -->` .. `<!-- architecture-facts:end -->`
+  region with deterministic counts: 19 modules, 613 headers (570 public + 43 detail),
+  244 `src/` `.cpp`, 20 `tools/nexigen-*`, 192 capabilities / 1465 requirements /
+  4172 scenarios (193 / 1470 / 4190 after this change adds its spec), 40 ADRs and
+  303 archived changes. `python3 cmake/check_architecture_docs.py --root . --write`
+  rewrites only existing regions; check mode fails on stale values and on missing,
+  duplicated, nested or unbalanced markers.
+- **Module table metadata.** Where a document declares target, type or header-count
+  columns, cells are checked against `cmake/link-targets.tsv`, `add_library(<target>
+  <TYPE>)` and `include/nexigen/<module>/`; `core` and `contracts` are corrected to
+  `STATIC`, `docs/project-overview.md` joins the ranked documents and its 15-module
+  table becomes the standard 19-module `R<n>` table.
+- **Diagram edge parity.** Mermaid arrows in `docs/architecture.md` must equal the
+  direct module-to-module include graph under `include/nexigen/` (optional/guarded
+  headers included, `tools/*` arrows ignored). The stale map (57 edges, 14 missing,
+  one invented `recorder -> contracts`) is redrawn to the 70 real edges.
+- **Documentation drift fixed and historical snapshots dated.** Stale counts in
+  `docs/architecture.md`, `docs/project-brief.md`, `docs/project-overview-rus.md`,
+  `docs/project-overview.md` and `README.md` are replaced by references to the facts
+  region; historical snapshot tables are explicitly dated. The synthetic-tree tests
+  in `tests/quality/architecture_docs_gate_test.py` cover every new failure and the
+  writer; `quality/architecture-facts` is bound in `quality/traceability.tsv`.
+- **Entrypoint integration.** `scripts/validate.sh` runs the gate in its
+  static-gate block, and `tests/quality/architecture_facts_integration_test.py`
+  proves on a temporary copy that the shared runner and a CTest invocation of
+  the gate fail on the same stale fact, while `.githooks/pre-commit` blocks a
+  staged stale document.
+
 ## Unreleased — honest-tidy-baseline
 
 ### The clang-tidy gate is pinned, counted and shrink-only

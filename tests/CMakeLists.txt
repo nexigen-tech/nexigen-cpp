@@ -1085,6 +1085,16 @@ if(NEXIGEN_COMPLEXITY_PYTHON)
     set_tests_properties(nexigen_architecture_docs_gate_selftest PROPERTIES
         LABELS "quality" TIMEOUT 120)
 
+    # Entrypoint integration scenarios for the architecture-facts gate: the
+    # shared runner and the CTest command fail on a stale fact, and the
+    # pre-commit hook blocks a staged stale document. Both use a temporary copy
+    # of the working tree and never write to the repository.
+    add_test(NAME nexigen_architecture_facts_integration_test
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/tests/quality/architecture_facts_integration_test.py")
+    set_tests_properties(nexigen_architecture_facts_integration_test PROPERTIES
+        LABELS "quality" TIMEOUT 300)
+
     # Link-graph gate (spec quality/link-graph): the target-to-module table,
     # the include-versus-link rule, the rank direction and the shrink-only
     # baseline, with the same inputs as scripts/run-quality-gates.sh.

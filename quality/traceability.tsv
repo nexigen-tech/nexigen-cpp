@@ -139,6 +139,7 @@ phm/recovery	nexigen_phm_tests,nexigen_phmd_hostile_config,nexigen_phmd_identity
 phm/supervised-entity	nexigen_phm_tests,nexigen_phmd_hostile_config,nexigen_phmd_identity	
 phm/supervision	nexigen_phm_tests,nexigen_phmd_hostile_config,nexigen_phmd_identity	
 phm/watchdog	nexigen_phm_tests,nexigen_phmd_hostile_config,nexigen_phmd_identity	
+quality/architecture-facts	nexigen_architecture_docs_gate,nexigen_architecture_docs_gate_selftest,nexigen_architecture_facts_integration_test	facts regions, module metadata, mermaid edge parity, --write and entrypoint integration (ADR 0042)
 quality/code-structure	nexigen_complexity_gate,nexigen_json_vocabulary_gate,nexigen_lint_guard_selftest	
 quality/coverage	nexigen_complexity_gate,nexigen_json_vocabulary_gate,nexigen_lint_guard_selftest	
 quality/definition-of-done	nexigen_build_budget_gate,nexigen_build_budget_gate_selftest,nexigen_complexity_gate,nexigen_com_dependencies_gate,nexigen_detail_privacy_gate,nexigen_header_closure_gate,nexigen_json_free_gate,nexigen_layering_gate,nexigen_layering_gate_selftest,nexigen_link_graph_gate,nexigen_module_namespace_gate,nexigen_public_surface_gate	release-bar gate table and no lowering without an ADR (release_bar.py + ratchet), flake quarantine (check_flake_policy.py), static depth (check_complexity.py, clang-tidy), fuzzing/mutation/traceability/supply-chain gate rows, and the capability+scenario binding ratchet (check_traceability.py)

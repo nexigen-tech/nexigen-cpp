@@ -32,7 +32,7 @@ It is idempotent.
 | Sampled header cost (release bar) | `cmake/measure_header_cost.py`, `cmake/release_bar.py` (`header-cost`) | `cmake/header-cost-sample.txt`, `quality/header-cost.tsv` |
 | Latency baseline (report-only) | `cmake/check_latency.py`, `cmake/release_bar.py` (`latency`) | `quality/latency.tsv` (nightly artifact) |
 | Module layering | `cmake/check_layering.py` | `cmake/layering.tsv`, `cmake/layering-baseline.tsv`, `quality/shim-budget.tsv` |
-| Architecture documentation parity | `cmake/check_architecture_docs.py` | `docs/architecture.md`, `docs/project-brief.md`, `docs/project-overview-rus.md`, `cmake/layering.tsv` |
+| Architecture/documentation facts parity | `cmake/check_architecture_docs.py` | `docs/architecture.md`, `docs/project-brief.md`, `docs/project-overview-rus.md`, `docs/project-overview.md`, `README.md`, `cmake/layering.tsv`, `cmake/link-targets.tsv`, `include/nexigen/`, CMake targets, `openspec/specs/`, `docs/adr/` |
 | Detail privacy | `cmake/check_detail_privacy.py` | `cmake/detail-api-baseline.tsv` |
 | Link graph | `cmake/check_link_graph.py` | `cmake/link-targets.tsv`, `cmake/layering.tsv`, `cmake/link-graph-baseline.tsv` |
 | JSON-free headers | `cmake/check_json_free.py` | `cmake/json-free-headers.txt` |
@@ -93,21 +93,57 @@ decision record is `docs/adr/0015-module-layering.md`.
 python3 cmake/check_architecture_docs.py --root .
 ```
 
-`cmake/layering.tsv` is the authority, and the documents are checked against it:
-the module tables of `docs/architecture.md`, `docs/project-brief.md` and
-`docs/project-overview-rus.md` must state every ranked module exactly once, in
-the `R<n>` notation, with its real rank. The mermaid map in
-`docs/architecture.md` must place every module under the subgraph whose label
-names its rank; only the standalone `core` node may carry its rank in the label
-(`core · ранг 0`), so a node cannot self-declare a different rank. A wrong rank,
-a missing or duplicated module, an `L<n>` cell, a misplaced diagram node, a rank
-label on a non-`core` node and an unparsable diagram each fail with the document
-and line; an `L<n>` cell states that the rank table is the only numbering.
-`--self-test` covers those failure modes, the passing tree is exercised by
-`tests/quality/architecture_docs_gate_test.py`, and the gate runs in
-`scripts/run-quality-gates.sh` and as the `nexigen_architecture_docs_gate` CTest
-entry beside the layering gate. The document list is a constant in the script,
-so adding a fourth document is a one-line edit.
+The gate checks four authorities against the published documents (ADR 0015 rule
+1.5 and ADR 0042 rule 1.9):
+
+- **Ranks.** `docs/architecture.md`, `docs/project-brief.md`,
+  `docs/project-overview-rus.md` and `docs/project-overview.md` must state every
+  ranked module exactly once in `R<n>` notation with its real rank from
+  `cmake/layering.tsv`; an `L<n>` cell states that the rank table is the only
+  numbering.
+- **Generated facts regions.** `docs/architecture.md`, `docs/project-brief.md`,
+  `docs/project-overview-rus.md`, `docs/project-overview.md` and `README.md`
+  each contain exactly one `<!-- architecture-facts:begin -->` ..
+  `<!-- architecture-facts:end -->` region with the canonical table computed
+  from tracked files: `modules` (`cmake/layering.tsv`), `headers_total` /
+  `headers_public` / `headers_detail` (`include/nexigen/` `.hpp`/`.h`, split by a
+  `detail` path segment), `source_cpp` (`src/**/*.cpp`), `cli_tools`
+  (`tools/nexigen-*` directories), `capabilities` / `requirements` /
+  `scenarios` (`openspec/specs/**/spec.md` and `### Requirement` /
+  `#### Scenario` lines), `adrs` (`docs/adr/*.md`) and `archived_changes`
+  (directories under `openspec/changes/archive/`). A stale value fails with
+  document, line, key and both values; missing, duplicated, nested or unbalanced
+  markers fail separately. `python3 cmake/check_architecture_docs.py --root . --write`
+  rewrites only existing regions and refuses a document without markers;
+  `python3 cmake/check_architecture_docs.py --root . --show-facts` prints the
+  computed table. Check mode never writes.
+- **Module table metadata.** Where a table declares `Цель`/`Target`,
+  `Тип`/`Type` or `Заголовки`/`Headers`, cells must match the primary target in
+  `cmake/link-targets.tsv`, the `add_library(<target> <TYPE>)` declaration in
+  `CMakeLists.txt`/`src/**/CMakeLists.txt` (excluding `ALIAS`), and the module's
+  header count under `include/nexigen/<module>/` (detail included). Missing or
+  ambiguous target/type fails; a rank-only layer table needs only ranks.
+- **Diagram.** The `docs/architecture.md` mermaid map places every module under
+  the subgraph naming its rank (only standalone `core` carries its rank in the
+  label, `core · ранг 0`), and its module arrows (`-->`/`-.->`) must equal the
+  direct module-to-module include edges computed from all headers under
+  `include/nexigen/` (guarded optional headers included). A missing edge fails as
+  `missing edge A -> B` and an extra edge as `extra edge A -> B`; the
+  `tools/*` pseudo-node and its arrows are ignored.
+
+`--self-test` covers the text-parser and facts-region failure modes; the synthetic
+tree scenarios in `tests/quality/architecture_docs_gate_test.py` exercise stale,
+missing, duplicated, nested and unbalanced regions, `--write` idempotence and
+refusal, wrong/absent/ambiguous target and type, wrong header counts, missing and
+extra diagram edges, tools arrows and all rank/placement regressions.
+`tests/quality/architecture_facts_integration_test.py` verifies the entrypoints
+on a temporary copy of the tree: the shared runner and the CTest gate command
+both fail on the same stale fact, and `.githooks/pre-commit` blocks a staged
+stale document. The gate runs in `scripts/run-quality-gates.sh`, the hooks,
+`scripts/validate.sh` and as the `nexigen_architecture_docs_gate` /
+`nexigen_architecture_docs_gate_selftest` /
+`nexigen_architecture_facts_integration_test` CTest entries beside the layering
+gate.
 
 ## Detail privacy
 

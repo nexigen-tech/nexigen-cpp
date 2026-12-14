@@ -5,10 +5,25 @@
 публичным заголовкам `include/nexigen/`, спецификациям `openspec/specs/` и
 целям сборки `CMakeLists.txt`.
 
-Актуально на 14.12.2026: 19 модулей и 601 заголовок в `include/nexigen/`
-(включая `detail/`). Основной корпус OpenSpec — 129 capability, 929 требований
-и 2409 сценариев (включая `synchro`, добавленный архивированным change
-`add-synchro-event-sync`).
+Актуальные счётчики репозитория (модули, заголовки, спецификации, ADR и архивные
+смены) приведены в сгенерированном блоке фактов ниже; он обновляется командой
+`python3 cmake/check_architecture_docs.py --root . --write`, а не вручную.
+
+<!-- architecture-facts:begin -->
+| Fact | Value |
+|---|---:|
+| `modules` | 19 |
+| `headers_total` | 613 |
+| `headers_public` | 570 |
+| `headers_detail` | 43 |
+| `source_cpp` | 244 |
+| `cli_tools` | 20 |
+| `capabilities` | 193 |
+| `requirements` | 1470 |
+| `scenarios` | 4190 |
+| `adrs` | 40 |
+| `archived_changes` | 304 |
+<!-- architecture-facts:end -->
 
 ## 1. Назначение и принципы
 
@@ -57,7 +72,7 @@
 
 | Слой | Модуль | CMake-цель | Тип | Заголовки | Назначение |
 |---|---|---|---:|---:|---|
-| R0 | `nexigen::core` | `nexigen_core` | INTERFACE | 38 | `Result`/`ErrorCode`, сериализация, `LogLevel`, enum-словари, sink/settings-инфраструктура, integrity-примитивы |
+| R0 | `nexigen::core` | `nexigen_core` | STATIC | 38 | `Result`/`ErrorCode`, сериализация, `LogLevel`, enum-словари, sink/settings-инфраструктура, integrity-примитивы |
 | R1 | `nexigen::runtime` | `nexigen_runtime` | STATIC | 10 | Потоки и очереди: `CpuSet`/`ThreadSpec`/`apply_thread_spec_self`, `thread_management`, `worker_thread`, `affinity`, `spsc_ring_buffer`, `shard_pool`, `worker_tuning`; JSON и `std::formatter` — в отдельных `_json`/`_format` заголовках |
 | R1 | `nexigen::wire` | `nexigen_wire` | STATIC | 10 | CAN wire vocabulary: `CanMessage`, `CanMessageBatch`, `CanChannelStatus`, enums/flags и event-code плюс скомпилированные `to_string`/JSON-определения; зависит только от `core` |
 | R2 | `nexigen::chrono` | `nexigen_chrono` | STATIC | 53 | `Timestamp`, `CivilTime`, калиброванный TSC, `Provider`/`Worker`, UTC-смещение, time-sync монитор, **time base (домены, seqlock-блок, `nexigen-chronod`)**, sinks и настройки |
@@ -67,11 +82,11 @@
 | R3 | `nexigen::logging` | `nexigen_logging` | STATIC | 43 | Асинхронные логгеры, `LogRecord`, уровни, anti-spam, ротация, кадры и настройки |
 | R3 | `nexigen::metrics` | `nexigen_metrics` | STATIC | 54 | Счётчики, gauge, гистограммы, статистика, `MetricProvider`, sinks, Prometheus, кадры |
 | R3 | `nexigen::tracing` | `nexigen_tracing` | STATIC | 37 | `TracerProvider`, `ScopedSpan`, контекст трассировки, sinks, кадры и daemon-сессия |
-| R3 | `nexigen::contracts` | `nexigen_contracts` | INTERFACE | 19 | Общая лексика состояний, recovery и RootFG: plain payload'ы и enum'ы для `exec`/`sm`/`phm`/`app`/`tracing` |
+| R3 | `nexigen::contracts` | `nexigen_contracts` | STATIC | 19 | Общая лексика состояний, recovery и RootFG: plain payload'ы и enum'ы для `exec`/`sm`/`phm`/`app`/`tracing` |
 | R3 | `nexigen::diagnostics` | `nexigen_diagnostics` | STATIC | 5 | `Stopwatch`, `ScopedStopwatch`, снимки интервалов |
 | R4 | `nexigen::recorder` | `nexigen_recorder` | STATIC | 23 | Raw session storage: `.nxrec`/`.nxidx`/`.nxvid` + `session.json`, writer/reader, CRC-32C, rotation/retention, dataset inventory, video refs |
 | R5 | `nexigen::app` | `nexigen_app` | STATIC | 31 | Командная строка, настройки, `TelemetryCore`, `Application`, надзор, телеметрическая раскладка, `signalfd` |
-| R6 | `nexigen::exec` | `nexigen_exec` | STATIC | 62 | Suite/instance lifecycle, супервизия процессов, Function Groups, манифесты, platform controls |
+| R6 | `nexigen::exec` | `nexigen_exec` | STATIC | 63 | Suite/instance lifecycle, супервизия процессов, Function Groups, манифесты, platform controls |
 | R7 | `nexigen::hub` | `nexigen_hub` | STATIC | 14 | Discovery, ограниченные потоки с gap-маркерами, HTTP/SSE-сервер, web UI |
 | R4 | `nexigen::phm` | `nexigen_phm` | STATIC, gate | 25 | Platform Health Management: супервизия, checkpoints, claims, recovery, watchdog |
 | R4 | `nexigen::sm` | `nexigen_sm` | STATIC, gate | 14 | State Management: арбитраж Function Groups, RootFG, LSM, UCM |
@@ -88,7 +103,8 @@ CAN-слой отделён от `com`: wire-словарь (`nexigen_wire`, р�
 контракт драйвера не зависят от iceoryx2, а `nexigen_hw_can_com` добавляет
 `CanClient`, `CanPublisher` и мосты `CanReceiver`/`CanTransmitter`.
 
-`nexigen::core` — INTERFACE, потому что остался словарём и шаблонами.
+`nexigen::core` — STATIC: словарь и шаблоны остаются inline, а JSON-определения
+словарных типов компилируются один раз (ADR 0031).
 `nexigen::runtime` — STATIC: cold-path определения потоков, affinity и
 worker'ов компилируются один раз, а hot-path `SpscRingBuffer`/`ShardPool`
 остаются inline-шаблонами в заголовках.
@@ -149,6 +165,7 @@ flowchart TB
     TOOLS["tools/* · nexigen-exec · nexigen-em · nexigen-hub<br/>nexigen-logd · nexigen-traced · nexigen-metricsd<br/>nexigen-chronod · nexigen-phmd · nexigen-sm · nexigen-export<br/>nexigen-canview · nexigen-logview · nexigen-videoview<br/>viewer-common"]
 
     HUB --> EXEC
+    HUB --> CON
     HUB --> CORE
     COP --> WIRE
     COP --> LOG
@@ -156,17 +173,24 @@ flowchart TB
     COP --> CORE
     EXEC --> APP
     EXEC --> CON
+    EXEC --> CHR
+    EXEC --> COM
+    EXEC --> LOG
+    EXEC --> MET
     EXEC --> RUNT
     EXEC --> CORE
     HW --> APP
     HW --> REC
     HW --> CHR
+    HW --> COM
     HW --> WIRE
     HW --> CORE
     APP --> LOG
     APP --> MET
     APP --> TRC
     APP --> CON
+    APP --> COM
+    APP --> PHM
     APP --> CHR
     APP --> RUNT
     APP --> CORE
@@ -174,10 +198,11 @@ flowchart TB
     SYN --> CHR
     SYN --> LOG
     SYN --> MET
+    SYN --> REC
     SYN --> RUNT
     SYN --> CORE
     REC --> CHR
-    REC --> CON
+    REC --> COM
     REC --> RUNT
     REC --> CORE
     PHM --> CON
@@ -193,15 +218,19 @@ flowchart TB
     DIA --> CHR
     DIA --> CORE
     LOG --> CHR
+    LOG --> COM
     LOG --> RUNT
     LOG --> CORE
     MET --> CHR
+    MET --> COM
     MET --> RUNT
     MET --> CORE
     TRC --> CHR
+    TRC --> COM
     TRC --> RUNT
     TRC --> CORE
     CHR --> RUNT
+    CHR --> CORE
     COM --> CORE
     RUNT --> CORE
     WIRE --> CORE
@@ -1719,7 +1748,8 @@ COM-зависимые инструменты появляются только 
 повторяет структуру `include/nexigen/`. Каждая capability содержит
 требования (`Requirement`) и проверяемые сценарии (`Scenario`).
 
-- Основной корпус: 129 capability, 929 требований, 2409 сценариев.
+- Основной корпус: актуальные числа capability, требований и сценариев — в
+  таблице фактов в начале документа.
 - `synchro` вошёл в основной корпус из архивированного change
   `add-synchro-event-sync` (2026-11-18): `synchro/{protocol,generator,consumer}`,
   3 capability, 23 требования, 92 сценария.

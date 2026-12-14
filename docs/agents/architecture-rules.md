@@ -27,10 +27,11 @@ marker and gets a line in the Refinement log.
 | 1.2 | The rank table is data (`cmake/layering.tsv`). Changing a rank or adding a module row is a reviewed edit with a line in an ADR. | [now] |
 | 1.3 | The include graph is the truth and the CMake link graph must agree with it: every module a file includes is reachable through a declared link with the required visibility, and no link points up or sideways in rank. An include in a header is resolved against the header's **owning target**; a sibling target of the same module does not satisfy it. | [now] |
 | 1.4 | Guarded includes (`#if NEXIGEN_ENABLE_COM`) count as dependencies. A back-edge does not disappear in the default build. | [now] |
-| 1.5 | The documented ranks in `docs/architecture.md`, `docs/project-brief.md` and `docs/project-overview-rus.md` must say the same thing as the rank table, and the diagram must place each module under the subgraph whose label names its rank. | [now] (`cmake/check_architecture_docs.py`) |
+| 1.5 | The documented ranks in `docs/architecture.md`, `docs/project-brief.md`, `docs/project-overview-rus.md` and `docs/project-overview.md` must say the same thing as the rank table, and the diagram must place each module under the subgraph whose label names its rank. | [now] (`cmake/check_architecture_docs.py`) |
 | 1.6 | Every header under `include/nexigen/` is listed by exactly one target in a `FILE_SET HEADERS`, or is an internal source of that target when it lives under `detail/`. An unowned, doubly-owned or wrong-module header fails `cmake/check_link_graph.py`. | [now] |
 | 1.7 | A header never includes a `.cpp`, `.cc` or `.c` file. Template definitions a consumer must see are delivered as a **definitions-support header** — installed, but not in the public `FILE_SET HEADERS` and not public API — never as a source inside a header. | [now] (`cmake/check_header_prints.py`, ADR 0022) |
 | 1.8 | **The namespace matches the module.** Every top-level namespace block in a header under `include/nexigen/<module>/` is `nexigen::<module>` or a sub-namespace of it. `std` (formatter specialisations) is allowed by construction, and `nexigen::core` only when the block holds nothing but `EnumTraits` specialisations; any other namespace is a row with a reason in `cmake/module-namespace-exceptions.tsv`, and that file is shrink-only. | [now] (`cmake/check_module_namespace.py`, ADR 0026) |
+| 1.9 | **Documented facts, metadata and diagram edges match the tree.** The covered documents and `README.md` carry one generated facts region (`--write` refreshes it); module tables state the real primary target, CMake library type and per-module header count; the `docs/architecture.md` mermaid edges equal the direct module include graph. | [now] (`cmake/check_architecture_docs.py`, ADR 0042) |
 
 Current ranks (the authority is `cmake/layering.tsv`):
 
@@ -232,3 +233,8 @@ Before opening a change that touches module boundaries, answer in the proposal:
   plain CAN wire vocabulary (closure only `core` + `wire`), rule 2.1/2.2 name
   the boundary and rule 2.12 records the membership test; `canopen` lowers from
   rank 7 to 4 because it no longer includes or links `hw`.
+- 2026-12-14: `architecture-facts-parity` landed (ADR 0042). Rule 1.5 covers
+  `docs/project-overview.md` too and rule 1.9 becomes **[now]**: the extended
+  `cmake/check_architecture_docs.py` checks generated facts regions (with
+  `--write`), module target/type/header-count metadata and mermaid edge parity
+  with the direct include graph across four architecture documents and README.

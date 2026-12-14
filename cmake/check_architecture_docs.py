@@ -1,25 +1,40 @@
 #!/usr/bin/env python3
-"""Check that the architecture documents state the ranks of `cmake/layering.tsv`.
+"""Check architecture documents and README against repository facts.
 
-`cmake/layering.tsv` is the authority: this gate verifies that every ranked
-module appears exactly once in each listed document, with its real rank, in the
-`R<n>` notation, and that the module map in `docs/architecture.md` places every
-module under the subgraph whose label names its rank.
+Authorities:
 
-A rank row is `| R<n> | `module` | ...`, where the module cell is one backticked
-name or a comma-separated list of backticked names. `nexigen::` is an optional
-prefix and a name maps to a module by its leading segment (`hw::can` -> `hw`).
-An `L<n>` cell is an error by itself: a second numbering is not allowed.
+* `cmake/layering.tsv` -- module ranks (the only layer numbering);
+* `cmake/link-targets.tsv` -- each module's primary CMake target;
+* `add_library(<target> <TYPE> ...)` in `CMakeLists.txt` and `src/**/CMakeLists.txt`
+  -- library type (`STATIC`, `INTERFACE`, ...);
+* `include/nexigen/` -- header counts and the direct module include graph;
+* tracked repository files -- the canonical facts table (modules, headers,
+  `src/` `.cpp` count, `tools/nexigen-*` count, OpenSpec capabilities /
+  requirements / scenarios, ADRs, archived changes).
 
-The mermaid check reads `subgraph <id>["ранг <n> · …"]` blocks and node labels
-`["<module><br/>…"]`; `core` is the only node allowed to carry its rank in the
-label (`core · ранг 0`), every other ranked node must sit in a `ранг <n>`
-subgraph, and `tools/*` is skipped. An unparsable diagram fails instead of
-passing.
+The checker validates:
+
+* module rank rows in `docs/architecture.md`, `docs/project-brief.md`,
+  `docs/project-overview-rus.md` and `docs/project-overview.md`: every ranked module
+  appears exactly once in `R<n>` notation with its real rank;
+* declared module-table metadata columns (`Цель`/`Target`, `Тип`/`Type`,
+  `Заголовки`/`Headers`) against their authorities;
+* the mermaid map in `docs/architecture.md`: module nodes sit under the subgraph
+  naming their rank (only standalone `core` carries its rank in the label), and
+  module arrows equal the direct module-to-module include edges of
+  `include/nexigen/` (all headers count, including guarded optional ones; the
+  `tools/*` pseudo-node and its arrows are ignored);
+* the generated facts region (`<!-- architecture-facts:begin -->` ..
+  `<!-- architecture-facts:end -->`) in the four architecture documents and
+  `README.md`.
+
+`--write` rewrites only the body between existing facts markers; check mode is
+read-only. `--show-facts` prints the computed fact table. `--self-test` runs the
+text-parser scenarios without reading the repository.
 
 Usage:
   check_architecture_docs.py [--root DIR] [--table PATH] [--docs PATH ...]
-                             [--self-test]
+                             [--write] [--show-facts] [--self-test]
 """
 
 from __future__ import annotations
@@ -35,9 +50,28 @@ DEFAULT_DOCS = (
     "docs/architecture.md",
     "docs/project-brief.md",
     "docs/project-overview-rus.md",
+    "docs/project-overview.md",
 )
+README_DOC = "README.md"
 DIAGRAM_DOC = "docs/architecture.md"
 TABLE_HEADER = "# module\trank\tnote"
+
+FACTS_BEGIN = "<!-- architecture-facts:begin -->"
+FACTS_END = "<!-- architecture-facts:end -->"
+FACT_ORDER = (
+    "modules",
+    "headers_total",
+    "headers_public",
+    "headers_detail",
+    "source_cpp",
+    "cli_tools",
+    "capabilities",
+    "requirements",
+    "scenarios",
+    "adrs",
+    "archived_changes",
+)
+FACT_ROW = re.compile(r"^\|\s*`([^`]+)`\s*\|\s*(\d+)\s*\|\s*$")
 
 RANK_ROW = re.compile(r"^([RL])(\d+)$")
 BACKTICK = re.compile(r"^`([^`]+)`$")
@@ -45,12 +79,33 @@ MERMAID_BLOCK = re.compile(r"```mermaid[ \t]*\n(.*?)```", re.S)
 SUBGRAPH = re.compile(r'^subgraph\s+([A-Za-z0-9_]+)\s*\[\s*"ранг\s+(\d+)\s*·')
 NODE = re.compile(r'^([A-Za-z0-9_]+)\s*\[\s*"([^"]*)"\s*\]')
 LABEL_RANK = re.compile(r'^([A-Za-z0-9_:*/-]+)\s*·\s*ранг\s+(\d+)\b')
+ARROW = re.compile(r"^([A-Za-z0-9_]+)\s*(?:-->|-\.->)\s*([A-Za-z0-9_]+)")
+INCLUDE_MODULE = re.compile(r'^\s*#\s*include\s*[<"]nexigen/([a-z0-9_]+)/')
+ADD_LIBRARY = re.compile(
+    r"add_library\(\s*([A-Za-z0-9_][A-Za-z0-9_.-]*)\s+"
+    r"(STATIC|INTERFACE|SHARED|OBJECT|MODULE)\b")
+HEADER_SUFFIXES = (".hpp", ".h")
+TABLE_SEPARATOR = re.compile(r"^:?-{3,}:?$")
 
 
 class RankRow(NamedTuple):
     line: int
     rank: int
     modules: list[str]
+    target: str | None = None
+    ctype: str | None = None
+    headers: int | None = None
+
+
+class Authorities(NamedTuple):
+    targets: dict[str, str]
+    types: dict[str, str]
+    type_errors: dict[str, str]
+    header_counts: dict[str, int]
+
+
+# ---------------------------------------------------------------------------
+# rank table and facts extraction
 
 
 def parse_table(text: str) -> tuple[dict[str, int], list[str]]:
@@ -98,44 +153,419 @@ def module_key(name: str) -> str:
     return name.split("::", 1)[0]
 
 
+def header_files(root: Path) -> tuple[list[Path], list[str]]:
+    base = root / "include" / "nexigen"
+    if not base.is_dir():
+        return [], [f"architecture-facts: header tree not found: {base}"]
+    files = sorted(
+        path for path in base.rglob("*")
+        if path.is_file() and path.suffix in HEADER_SUFFIXES)
+    return files, []
+
+
+def is_detail_header(rel: Path) -> bool:
+    return "detail" in rel.parts[:-1]
+
+
+def module_header_counts(root: Path) -> tuple[dict[str, int], list[str]]:
+    files, errors = header_files(root)
+    counts: dict[str, int] = {}
+    base = root / "include" / "nexigen"
+    for path in files:
+        rel = path.relative_to(base)
+        if len(rel.parts) >= 2:
+            module = rel.parts[0]
+            counts[module] = counts.get(module, 0) + 1
+    return counts, errors
+
+
+def collect_facts(root: Path,
+                  table_path: Path | None = None) -> tuple[dict[str, int], list[str]]:
+    """Derive the canonical repository facts from tracked files only."""
+    errors: list[str] = []
+    facts: dict[str, int] = {}
+
+    table = table_path or (root / DEFAULT_TABLE)
+    if table.is_file():
+        ranks, rank_errors = parse_table(table.read_text(encoding="utf-8"))
+        errors.extend(rank_errors)
+        facts["modules"] = len(ranks)
+    else:
+        errors.append(f"architecture-facts: rank table not found: {table}")
+
+    headers, header_errors = header_files(root)
+    errors.extend(header_errors)
+    if root.joinpath("include", "nexigen").is_dir():
+        base = root / "include" / "nexigen"
+        detail = sum(1 for path in headers
+                     if is_detail_header(path.relative_to(base)))
+        facts["headers_total"] = len(headers)
+        facts["headers_detail"] = detail
+        facts["headers_public"] = len(headers) - detail
+
+    src = root / "src"
+    if src.is_dir():
+        facts["source_cpp"] = sum(
+            1 for path in src.rglob("*.cpp") if path.is_file())
+    else:
+        errors.append(f"architecture-facts: source tree not found: {src}")
+
+    tools = root / "tools"
+    if tools.is_dir():
+        facts["cli_tools"] = sum(
+            1 for path in tools.iterdir()
+            if path.is_dir() and path.name.startswith("nexigen-"))
+    else:
+        errors.append(f"architecture-facts: tools tree not found: {tools}")
+
+    specs_dir = root / "openspec" / "specs"
+    if specs_dir.is_dir():
+        specs = sorted(path for path in specs_dir.rglob("spec.md")
+                       if path.is_file())
+        requirements = 0
+        scenarios = 0
+        for spec in specs:
+            for line in spec.read_text(encoding="utf-8").splitlines():
+                if line.startswith("### Requirement"):
+                    requirements += 1
+                elif line.startswith("#### Scenario"):
+                    scenarios += 1
+        facts["capabilities"] = len(specs)
+        facts["requirements"] = requirements
+        facts["scenarios"] = scenarios
+    else:
+        errors.append(
+            f"architecture-facts: OpenSpec specs tree not found: {specs_dir}")
+
+    adrs = root / "docs" / "adr"
+    if adrs.is_dir():
+        facts["adrs"] = sum(1 for path in adrs.glob("*.md") if path.is_file())
+    else:
+        errors.append(f"architecture-facts: ADR tree not found: {adrs}")
+
+    archive = root / "openspec" / "changes" / "archive"
+    if archive.is_dir():
+        facts["archived_changes"] = sum(
+            1 for path in archive.iterdir() if path.is_dir())
+    else:
+        errors.append(
+            f"architecture-facts: archive tree not found: {archive}")
+
+    ordered = {key: facts[key] for key in FACT_ORDER if key in facts}
+    return ordered, errors
+
+
+# ---------------------------------------------------------------------------
+# generated facts region
+
+
+def facts_body_lines(facts: dict[str, int]) -> list[str]:
+    lines = ["| Fact | Value |", "|---|---:|"]
+    for key in FACT_ORDER:
+        lines.append(f"| `{key}` | {facts[key]} |")
+    return lines
+
+
+def render_facts_block(facts: dict[str, int]) -> str:
+    return "\n".join([FACTS_BEGIN, *facts_body_lines(facts), FACTS_END])
+
+
+def locate_facts_region(doc: str, text: str) -> tuple[int | None, int | None, list[str]]:
+    lines = text.splitlines()
+    begins = [index for index, line in enumerate(lines)
+              if line.strip() == FACTS_BEGIN]
+    ends = [index for index, line in enumerate(lines)
+            if line.strip() == FACTS_END]
+    errors: list[str] = []
+    if not begins:
+        errors.append(f"{doc}: missing `{FACTS_BEGIN}` marker")
+    if not ends:
+        errors.append(f"{doc}: missing `{FACTS_END}` marker")
+    if len(begins) > 1:
+        for index in begins[1:]:
+            errors.append(
+                f"{doc}:{index + 1}: duplicate `{FACTS_BEGIN}` marker "
+                f"(facts region is duplicated or nested)")
+    if len(ends) > 1:
+        for index in ends[1:]:
+            errors.append(f"{doc}:{index + 1}: duplicate `{FACTS_END}` marker")
+    if errors:
+        return None, None, errors
+    begin, end = begins[0], ends[0]
+    if end < begin:
+        return None, None, [
+            f"{doc}:{end + 1}: unbalanced markers: `{FACTS_END}` appears "
+            f"before `{FACTS_BEGIN}`"]
+    return begin, end, []
+
+
+def check_facts_region(doc: str, text: str,
+                       facts: dict[str, int]) -> list[str]:
+    begin, end, errors = locate_facts_region(doc, text)
+    if errors:
+        return errors
+    assert begin is not None and end is not None
+    lines = text.splitlines()
+    body = lines[begin + 1:end]
+    expected = facts_body_lines(facts)
+    if body == expected:
+        return []
+    for index, want in enumerate(expected):
+        got = body[index] if index < len(body) else None
+        line_no = begin + 2 + index
+        if got == want:
+            continue
+        want_match = FACT_ROW.match(want)
+        if want_match is None:
+            return [
+                f"{doc}:{line_no}: facts table differs from canonical output "
+                f"(expected `{want}`; run check_architecture_docs.py --write)"]
+        key, want_value = want_match.group(1), want_match.group(2)
+        if got is None:
+            return [
+                f"{doc}:{line_no}: facts region ends early; expected fact "
+                f"`{key}` = {want_value}"]
+        got_match = FACT_ROW.match(got)
+        if got_match is None:
+            return [
+                f"{doc}:{line_no}: expected fact `{key}` = {want_value}, got "
+                f"`{got.strip()}`"]
+        got_key, got_value = got_match.group(1), got_match.group(2)
+        if got_key != key:
+            return [
+                f"{doc}:{line_no}: expected fact `{key}`, found `{got_key}` "
+                f"(run check_architecture_docs.py --write)"]
+        return [
+            f"{doc}:{line_no}: fact `{key}` is {got_value}, but repository "
+            f"counts {want_value}"]
+    if len(body) > len(expected):
+        return [
+            f"{doc}:{begin + 2 + len(expected)}: unexpected extra line in facts "
+            f"region (run check_architecture_docs.py --write)"]
+    return [f"{doc}: facts region differs from canonical output "
+            f"(run check_architecture_docs.py --write)"]
+
+
+def rewrite_facts_region(doc: str, text: str,
+                         facts: dict[str, int]) -> tuple[str | None, list[str]]:
+    begin, end, errors = locate_facts_region(doc, text)
+    if errors:
+        return None, errors
+    assert begin is not None and end is not None
+    lines = text.splitlines()
+    new_lines = lines[:begin + 1] + facts_body_lines(facts) + lines[end:]
+    new_text = "\n".join(new_lines)
+    if text.endswith("\n"):
+        new_text += "\n"
+    return new_text, []
+
+
+# ---------------------------------------------------------------------------
+# authorities: primary targets, library types, header counts
+
+
+def parse_link_targets(root: Path) -> tuple[dict[str, str], list[str]]:
+    path = root / "cmake" / "link-targets.tsv"
+    if not path.is_file():
+        return {}, [f"cmake/link-targets.tsv: file not found: {path}"]
+    primaries: dict[str, list[str]] = {}
+    errors: list[str] = []
+    for number, raw in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        if not raw.strip() or raw.startswith("#"):
+            continue
+        cells = raw.split("\t")
+        if len(cells) < 3:
+            errors.append(
+                f"cmake/link-targets.tsv:{number}: expected target, module, role")
+            continue
+        target, module, role = (cell.strip() for cell in cells[:3])
+        if role == "primary":
+            primaries.setdefault(module, []).append(target)
+    targets: dict[str, str] = {}
+    for module, names in sorted(primaries.items()):
+        if len(names) == 1:
+            targets[module] = names[0]
+        else:
+            errors.append(
+                f"cmake/link-targets.tsv: module `{module}` has {len(names)} "
+                f"primary targets: {', '.join(names)}")
+    return targets, errors
+
+
+def parse_library_types(root: Path) -> tuple[dict[str, str], dict[str, str], list[str]]:
+    files: list[Path] = []
+    top = root / "CMakeLists.txt"
+    if top.is_file():
+        files.append(top)
+    src = root / "src"
+    if src.is_dir():
+        files.extend(sorted(src.rglob("CMakeLists.txt")))
+    declarations: dict[str, list[tuple[str, str]]] = {}
+    for path in files:
+        rel = path.relative_to(root).as_posix()
+        for number, raw in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if raw.lstrip().startswith("#"):
+                continue
+            for match in ADD_LIBRARY.finditer(raw):
+                target, ctype = match.group(1), match.group(2)
+                declarations.setdefault(target, []).append(
+                    (ctype, f"{rel}:{number}"))
+    types: dict[str, str] = {}
+    type_errors: dict[str, str] = {}
+    for target, decls in declarations.items():
+        if len(decls) == 1:
+            types[target] = decls[0][0]
+        else:
+            places = ", ".join(f"{ctype} at {where}" for ctype, where in decls)
+            type_errors[target] = (
+                f"target `{target}` has multiple add_library declarations ({places})")
+    return types, type_errors, []
+
+
+def load_authorities(root: Path) -> tuple[Authorities, list[str]]:
+    targets, errors = parse_link_targets(root)
+    types, type_errors, type_load_errors = parse_library_types(root)
+    errors.extend(type_load_errors)
+    header_counts, header_errors = module_header_counts(root)
+    errors.extend(header_errors)
+    return Authorities(targets, types, type_errors, header_counts), errors
+
+
+def resolve_type(target: str, authorities: Authorities) -> tuple[str | None, str | None]:
+    if target in authorities.type_errors:
+        return None, authorities.type_errors[target]
+    if target in authorities.types:
+        return authorities.types[target], None
+    return None, (f"target `{target}` has no `add_library(<target> <TYPE>)` "
+                  f"declaration")
+
+
+# ---------------------------------------------------------------------------
+# module tables
+
+
+def _normalised_header(cell: str) -> str:
+    return cell.strip().strip("`").strip().lower()
+
+
+def _is_table_separator(raw: str) -> bool:
+    stripped = raw.strip()
+    if not stripped.startswith("|"):
+        return False
+    cells = [cell.strip() for cell in stripped.strip("|").split("|")]
+    return bool(cells) and all(TABLE_SEPARATOR.match(cell) for cell in cells)
+
+
+def _column_role(header: str, cells: list[str]) -> tuple[int | None, int | None, int | None]:
+    target_col = type_col = headers_col = None
+    for index, cell in enumerate(cells):
+        name = _normalised_header(cell)
+        if name in ("цель", "target", "cmake-цель", "cmake цель", "cmake target") \
+                or "цель" in name or name.endswith("target"):
+            target_col = index
+        elif name in ("тип", "type"):
+            type_col = index
+        elif name.startswith("заголов") or name.startswith("header"):
+            headers_col = index
+    return target_col, type_col, headers_col
+
+
 def parse_rank_rows(doc: str, text: str) -> tuple[list[RankRow], list[str]]:
     rows: list[RankRow] = []
     errors: list[str] = []
-    for number, raw in enumerate(text.splitlines(), start=1):
+    lines = text.splitlines()
+    header_cells: list[str] | None = None
+    for index, raw in enumerate(lines):
+        number = index + 1
         stripped = raw.strip()
-        if not stripped.startswith("|"):
+        if stripped.startswith("|"):
+            if _is_table_separator(raw):
+                continue
+            if index + 1 < len(lines) and _is_table_separator(lines[index + 1]):
+                header_cells = [cell.strip() for cell in stripped.strip("|").split("|")]
+                continue
+            cells = [cell.strip() for cell in stripped.strip("|").split("|")]
+            if len(cells) < 2:
+                continue
+            match = RANK_ROW.match(cells[0])
+            if match is None:
+                continue
+            letter, rank_text = match.group(1), match.group(2)
+            if letter == "L":
+                errors.append(
+                    f"{doc}:{number}: rank cell `{cells[0]}` uses the old level "
+                    f"numbering; the rank table is the only numbering (use `R<n>`)")
+                continue
+            module_col = 1
+            target_col = type_col = headers_col = None
+            if header_cells is not None:
+                for col, cell in enumerate(header_cells):
+                    name = _normalised_header(cell)
+                    if name in ("модуль", "модули", "module", "modules") \
+                            or name.startswith("модул") or name.startswith("module"):
+                        module_col = col
+                target_col, type_col, headers_col = _column_role("", header_cells)
+            if module_col >= len(cells):
+                errors.append(f"{doc}:{number}: module column is missing")
+                continue
+            modules: list[str] = []
+            for token in cells[module_col].split(","):
+                token = token.strip()
+                backticked = BACKTICK.match(token)
+                if backticked is None:
+                    modules = []
+                    break
+                modules.append(backticked.group(1).strip())
+            if not modules:
+                errors.append(
+                    f"{doc}:{number}: expected a rank row of the form "
+                    f"'| R<n> | `module` |' or a comma-separated list of backticked "
+                    f"modules, got '{cells[module_col]}'")
+                continue
+            target = None
+            ctype = None
+            header_count = None
+            if target_col is not None:
+                value = cells[target_col] if target_col < len(cells) else ""
+                target = value.strip().strip("`").strip() or None
+                if target is None:
+                    errors.append(
+                        f"{doc}:{number}: empty target cell for module "
+                        f"`{modules[0]}`")
+            if type_col is not None:
+                value = cells[type_col] if type_col < len(cells) else ""
+                clean = value.strip().strip("`").strip()
+                type_match = re.match(
+                    r"(STATIC|INTERFACE|SHARED|OBJECT|MODULE)\b", clean)
+                if type_match is None:
+                    errors.append(
+                        f"{doc}:{number}: cannot read library type from `{value}` "
+                        f"for module `{modules[0]}`")
+                else:
+                    ctype = type_match.group(1)
+            if headers_col is not None:
+                value = cells[headers_col] if headers_col < len(cells) else ""
+                clean = value.strip().strip("`").replace(" ", "")
+                if not clean.isdigit():
+                    errors.append(
+                        f"{doc}:{number}: cannot read header count from `{value}` "
+                        f"for module `{modules[0]}`")
+                else:
+                    header_count = int(clean)
+            if len(modules) > 1 and (target is not None or ctype is not None
+                                     or header_count is not None):
+                errors.append(
+                    f"{doc}:{number}: metadata columns require one module per row")
+            rows.append(RankRow(number, int(rank_text), modules,
+                                target, ctype, header_count))
             continue
-        cells = [cell.strip() for cell in stripped.strip("|").split("|")]
-        if len(cells) < 2:
-            continue
-        match = RANK_ROW.match(cells[0])
-        if match is None:
-            continue
-        letter, rank_text = match.group(1), match.group(2)
-        if letter == "L":
-            errors.append(
-                f"{doc}:{number}: rank cell `{cells[0]}` uses the old level "
-                f"numbering; the rank table is the only numbering (use `R<n>`)")
-            continue
-        modules: list[str] = []
-        for token in cells[1].split(","):
-            token = token.strip()
-            backticked = BACKTICK.match(token)
-            if backticked is None:
-                modules = []
-                break
-            modules.append(backticked.group(1).strip())
-        if not modules:
-            errors.append(
-                f"{doc}:{number}: expected a rank row of the form "
-                f"'| R<n> | `module` |' or a comma-separated list of backticked "
-                f"modules, got '{cells[1]}'")
-            continue
-        rows.append(RankRow(number, int(rank_text), modules))
+        if stripped == "":
+            header_cells = None
     return rows, errors
 
 
-def check_document(doc: str, text: str, ranks: dict[str, int]) -> list[str]:
+def check_document(doc: str, text: str, ranks: dict[str, int],
+                   authorities: Authorities | None = None) -> list[str]:
     errors: list[str] = []
     rows, row_errors = parse_rank_rows(doc, text)
     errors.extend(row_errors)
@@ -159,6 +589,51 @@ def check_document(doc: str, text: str, ranks: dict[str, int]) -> list[str]:
                 errors.append(f"{doc}:{row.line}: {module} is documented as "
                               f"R{row.rank}, but {DEFAULT_TABLE} says "
                               f"R{ranks[module]}")
+            if authorities is None:
+                if row.target is not None or row.ctype is not None \
+                        or row.headers is not None:
+                    errors.append(
+                        f"{doc}:{row.line}: {module} declares metadata columns, "
+                        f"but metadata authorities are unavailable")
+                continue
+            expected_target = authorities.targets.get(module)
+            if row.target is not None:
+                if expected_target is None:
+                    errors.append(
+                        f"{doc}:{row.line}: {module} target `{row.target}` is not "
+                        f"the primary target of any module in cmake/link-targets.tsv")
+                elif row.target != expected_target:
+                    errors.append(
+                        f"{doc}:{row.line}: {module} target is documented as "
+                        f"`{row.target}`, but cmake/link-targets.tsv primary "
+                        f"target is `{expected_target}`")
+            target_for_type = expected_target or row.target
+            if row.ctype is not None:
+                if target_for_type is None:
+                    errors.append(
+                        f"{doc}:{row.line}: {module} library type `{row.ctype}` "
+                        f"cannot be resolved: no primary target")
+                else:
+                    expected_type, type_error = resolve_type(
+                        target_for_type, authorities)
+                    if type_error is not None:
+                        errors.append(f"{doc}:{row.line}: {module}: {type_error}")
+                    elif row.ctype != expected_type:
+                        errors.append(
+                            f"{doc}:{row.line}: {module} library type is "
+                            f"documented as {row.ctype}, but `{target_for_type}` "
+                            f"is declared {expected_type} by add_library")
+            if row.headers is not None:
+                expected_headers = authorities.header_counts.get(module)
+                if expected_headers is None:
+                    errors.append(
+                        f"{doc}:{row.line}: {module} header tree not found under "
+                        f"include/nexigen/{module}/")
+                elif row.headers != expected_headers:
+                    errors.append(
+                        f"{doc}:{row.line}: {module} header count is documented "
+                        f"as {row.headers}, but include/nexigen/{module}/ has "
+                        f"{expected_headers}")
     for module in sorted(ranks, key=lambda name: (ranks[name], name)):
         if module not in seen:
             errors.append(f"{doc}: missing module `{module}` "
@@ -166,7 +641,37 @@ def check_document(doc: str, text: str, ranks: dict[str, int]) -> list[str]:
     return errors
 
 
-def check_diagram(doc: str, text: str, ranks: dict[str, int]) -> list[str]:
+# ---------------------------------------------------------------------------
+# mermaid diagram: rank placement and edge parity
+
+
+def include_edges(root: Path, ranks: dict[str, int]) -> tuple[set[tuple[str, str]], list[str]]:
+    files, errors = header_files(root)
+    base = root / "include" / "nexigen"
+    edges: set[tuple[str, str]] = set()
+    for path in files:
+        rel = path.relative_to(base)
+        if len(rel.parts) < 2:
+            continue
+        owner = rel.parts[0]
+        if owner not in ranks:
+            continue
+        for raw in path.read_text(encoding="utf-8").splitlines():
+            stripped = raw.lstrip()
+            if stripped.startswith("//") or stripped.startswith("*") \
+                    or stripped.startswith("/*"):
+                continue
+            match = INCLUDE_MODULE.match(raw)
+            if match is None:
+                continue
+            target = match.group(1)
+            if target != owner and target in ranks:
+                edges.add((owner, target))
+    return edges, errors
+
+
+def check_diagram(doc: str, text: str, ranks: dict[str, int],
+                  actual_edges: set[tuple[str, str]] | None = None) -> list[str]:
     errors: list[str] = []
     block: str | None = None
     start = 0
@@ -184,6 +689,8 @@ def check_diagram(doc: str, text: str, ranks: dict[str, int]) -> list[str]:
     current_id: str | None = None
     current_rank: int | None = None
     seen: dict[str, int] = {}
+    node_modules: dict[str, str] = {}
+    drawn_edges: dict[tuple[str, str], int] = {}
     parsed = 0
     for index, raw in enumerate(block.splitlines()):
         line_no = start_line + index
@@ -204,10 +711,15 @@ def check_diagram(doc: str, text: str, ranks: dict[str, int]) -> list[str]:
             errors.append(f"{doc}:{line_no}: unparsable subgraph; expected "
                           f"`subgraph <id>[\"ранг <n> · …\"]`")
             continue
+        arrow = ARROW.match(line)
+        if arrow is not None:
+            edge = (arrow.group(1), arrow.group(2))
+            drawn_edges.setdefault(edge, line_no)
+            continue
         node = NODE.match(line)
         if node is None:
             continue
-        label = node.group(2)
+        node_id, label = node.group(1), node.group(2)
         if label.strip().startswith("tools"):
             continue
         ranked = LABEL_RANK.match(label)
@@ -242,6 +754,7 @@ def check_diagram(doc: str, text: str, ranks: dict[str, int]) -> list[str]:
                           f"(first at line {seen[module]})")
             continue
         seen[module] = line_no
+        node_modules[node_id] = module
         parsed += 1
         if label_rank != ranks[module]:
             errors.append(f"{doc}:{line_no}: `{module}` sits {where}, but "
@@ -254,7 +767,23 @@ def check_diagram(doc: str, text: str, ranks: dict[str, int]) -> list[str]:
         if module not in seen:
             errors.append(f"{doc}: diagram is missing module `{module}` "
                           f"(rank R{ranks[module]})")
+    if actual_edges is not None:
+        drawn: set[tuple[str, str]] = set()
+        for (left_id, right_id), line_no in sorted(drawn_edges.items(),
+                                                   key=lambda item: item[1]):
+            if left_id not in node_modules or right_id not in node_modules:
+                continue
+            edge = (node_modules[left_id], node_modules[right_id])
+            drawn.add(edge)
+            if edge not in actual_edges:
+                errors.append(f"{doc}:{line_no}: extra edge {edge[0]} -> {edge[1]}")
+        for left, right in sorted(actual_edges - drawn):
+            errors.append(f"{doc}: missing edge {left} -> {right}")
     return errors
+
+
+# ---------------------------------------------------------------------------
+# runner
 
 
 def relative_name(root: Path, path: Path) -> str:
@@ -264,11 +793,59 @@ def relative_name(root: Path, path: Path) -> str:
         return str(path)
 
 
-def run(root: Path, table_path: Path, doc_paths: list[Path]) -> int:
+def _default_fact_docs(root: Path, doc_paths: list[Path]) -> list[Path]:
+    paths = list(doc_paths)
+    readme = root / README_DOC
+    if readme not in paths:
+        paths.append(readme)
+    return paths
+
+
+def run(root: Path, table_path: Path, doc_paths: list[Path],
+        fact_docs: list[Path] | None = None, write: bool = False) -> int:
+    facts, fact_errors = collect_facts(root, table_path)
+    if fact_errors:
+        for message in fact_errors:
+            print(message)
+        print(f"architecture-facts: {len(fact_errors)} error(s) in fact sources")
+        return 1
+
+    if fact_docs is None:
+        fact_docs = _default_fact_docs(root, doc_paths)
+
+    if write:
+        new_texts: dict[Path, str] = {}
+        errors: list[str] = []
+        for path in fact_docs:
+            name = relative_name(root, path)
+            if not path.is_file():
+                errors.append(f"{name}: document not found")
+                continue
+            text = path.read_text(encoding="utf-8")
+            rewritten, rewrite_errors = rewrite_facts_region(name, text, facts)
+            errors.extend(rewrite_errors)
+            if rewritten is not None and rewritten != text:
+                new_texts[path] = rewritten
+        if errors:
+            for message in errors:
+                print(message)
+            print(f"architecture-facts: {len(errors)} mismatch(es)")
+            return 1
+        for path, text in new_texts.items():
+            path.write_text(text, encoding="utf-8")
+        print(f"architecture-facts: updated {len(new_texts)} document(s)")
+        return 0
+
     if table_path.is_file():
         ranks, errors = parse_table(table_path.read_text(encoding="utf-8"))
     else:
         ranks, errors = {}, [f"architecture-docs: rank table not found: {table_path}"]
+
+    authorities, authority_errors = load_authorities(root)
+    errors.extend(authority_errors)
+    actual_edges, edge_errors = include_edges(root, ranks)
+    errors.extend(edge_errors)
+
     checked = 0
     for path in doc_paths:
         name = relative_name(root, path)
@@ -276,21 +853,35 @@ def run(root: Path, table_path: Path, doc_paths: list[Path]) -> int:
             errors.append(f"{name}: document not found")
             continue
         text = path.read_text(encoding="utf-8")
-        errors.extend(check_document(name, text, ranks))
+        errors.extend(check_document(name, text, ranks, authorities))
         if name == DIAGRAM_DOC:
-            errors.extend(check_diagram(name, text, ranks))
+            errors.extend(check_diagram(name, text, ranks, actual_edges))
         checked += 1
+
+    fact_checked = 0
+    for path in fact_docs:
+        name = relative_name(root, path)
+        if not path.is_file():
+            errors.append(f"{name}: document not found")
+            continue
+        text = path.read_text(encoding="utf-8")
+        errors.extend(check_facts_region(name, text, facts))
+        fact_checked += 1
+
     if errors:
         for message in errors:
             print(message)
         print(f"architecture-docs: {len(errors)} mismatch(es)")
         return 1
-    print(f"architecture-docs: ok ({len(ranks)} modules x {checked} document(s) "
-          f"and the diagram)")
+    print(f"architecture-docs: ok ({len(ranks)} modules x {checked} document(s), "
+          f"{fact_checked} facts region(s) and the diagram)")
     return 0
 
 
-# Synthetic tree used by --self-test; it never reads the repository.
+# ---------------------------------------------------------------------------
+# synthetic self-test for the text parsers (independent of the repository)
+
+
 SELFTEST_RANKS = {
     "core": 0,
     "runtime": 1,
@@ -390,6 +981,18 @@ def _selftest() -> int:
     expect("unparsable diagram", check_diagram("diagram.md", unparsable, ranks),
            "unparsable")
 
+    facts = {key: index + 1 for index, key in enumerate(FACT_ORDER)}
+    facts_block = render_facts_block(facts)
+    fact_doc = "# Docs\n\n" + facts_block + "\n"
+    cases.append(("facts region passes",
+                  not check_facts_region("doc.md", fact_doc, facts)))
+    stale = fact_doc.replace("| `modules` | 1 |", "| `modules` | 99 |")
+    expect("stale fact", check_facts_region("doc.md", stale, facts),
+           "fact `modules` is 99")
+    missing_marker = fact_doc.replace(FACTS_END, "")
+    expect("missing end marker", check_facts_region("doc.md", missing_marker, facts),
+           "missing")
+
     failed = [name for name, ok in cases if not ok]
     for name, ok in cases:
         print(f"self-test: {'ok  ' if ok else 'FAIL'} {name}")
@@ -405,21 +1008,35 @@ def main() -> int:
     parser.add_argument("--root", default=".")
     parser.add_argument("--table", default=DEFAULT_TABLE)
     parser.add_argument("--docs", nargs="+", default=list(DEFAULT_DOCS))
+    parser.add_argument("--write", action="store_true",
+                        help="rewrite the facts region in covered documents")
+    parser.add_argument("--show-facts", action="store_true",
+                        help="print the computed facts and exit")
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args()
-    if args.self_test:
-        return _selftest()
     root = Path(args.root).resolve()
     table = Path(args.table)
     if not table.is_absolute():
         table = root / table
+    if args.self_test:
+        return _selftest()
+    if args.show_facts:
+        facts, errors = collect_facts(root, table)
+        for message in errors:
+            print(message)
+        if errors:
+            return 1
+        for key in FACT_ORDER:
+            if key in facts:
+                print(f"{key}: {facts[key]}")
+        return 0
     docs = []
     for doc in args.docs:
         path = Path(doc)
         if not path.is_absolute():
             path = root / path
         docs.append(path)
-    return run(root, table, docs)
+    return run(root, table, docs, write=args.write)
 
 
 if __name__ == "__main__":

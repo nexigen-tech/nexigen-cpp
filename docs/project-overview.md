@@ -13,6 +13,27 @@ Hard-real-time платформа на C++23 для симуляторов, HIL-
 детали — в `docs/architecture.md`, термины — в `GLOSSARY.md`, решения — в
 `docs/adr/`, требования — в `openspec/specs/`.
 
+**Исторический снимок от 27.11.2026.** Актуальные факты репозитория (модули,
+заголовки, спецификации, ADR, архивные смены) — в сгенерированном блоке ниже;
+он обновляется командой `python3 cmake/check_architecture_docs.py --root . --write`.
+Числа в разделах 4–7 — датированные снимки и не являются текущими значениями.
+
+<!-- architecture-facts:begin -->
+| Fact | Value |
+|---|---:|
+| `modules` | 19 |
+| `headers_total` | 613 |
+| `headers_public` | 570 |
+| `headers_detail` | 43 |
+| `source_cpp` | 244 |
+| `cli_tools` | 20 |
+| `capabilities` | 193 |
+| `requirements` | 1470 |
+| `scenarios` | 4190 |
+| `adrs` | 40 |
+| `archived_changes` | 304 |
+<!-- architecture-facts:end -->
+
 ---
 
 ## 1. Ключевые ограничения
@@ -35,35 +56,32 @@ Hard-real-time платформа на C++23 для симуляторов, HIL-
 
 ## 2. Архитектура: модули
 
-`include/nexigen/` — 15 модулей. Направление зависимостей — сверху вниз:
+`include/nexigen/` — ранжированные модули и их CMake-цели. Направление
+зависимостей — сверху вниз; актуальная mermaid-диаграмма рёбер — в
+`docs/architecture.md` (раздел 3), актуальные счётчики — в таблице фактов в
+начале документа.
 
-```text
-        app  exec  sm  phm  recorder  hub  synchro
-          \    |    |    |      |       |      /
-       logging metrics tracing diagnostics  hw
-              \    |     /
-                 com            chrono
-                    \          /
-                      core
-```
-
-| Модуль | Роль |
-|---|---|
-| `core` | Базовые контракты: `Result`/`Status`, коды ошибок, sink-контракты, SPSC-кольца, worker thread, диагностический канал, enum-словари, настройки, thread management. |
-| `chrono` | Time base: каноническая шкала, домены и коэффициенты, публикация блока, history, UTC-авторитет (`Provider`), stamp sources, time-sync monitor, timestamp. |
-| `com` | Обёртки iceoryx2: `Node`, publish-subscribe, event-система, `Field` (blackboard), request-response, waitset, zero-copy samples. |
-| `logging` | Логгер-API, sink'и (console/file/iceoryx2/composite), SPSC-шарды, spam protection, настройки; контракт `LogFrame` для демона. |
-| `metrics` | `MetricProvider` → `Meter` → инструменты (counter, gauge, state gauge, гистограммы, статистика), snapshot'ы, sink'и, контракт `MetricFrame`. |
-| `tracing` | `Tracer`/`Span`/`ScopedSpan`, `TraceHeader`, sampling, sink'и, контракт `SpanFrame`, trace daemon и дампы. |
-| `diagnostics` | Cold-path измерения: `Stopwatch`, лапы, `ScopedStopwatch`. |
-| `app` | Фасад приложения: `Infrastructure` (логгер+метрики+трейсинг+time base), `app.hpp` runtime, настройки, telemetry layout, run identity, graceful shutdown. |
-| `exec` | Модель сьюты: манифесты (suite/machine), `Application`, `Instance`, Function Groups, EM-supervisor, state client, control host, recovery handler, deterministic execution, resource groups, trusted executables. |
-| `sm` | State Manager: арбитраж Function Groups по приоритетам, RootFG, LSM, UCM, публикация состояний, аудит переходов. |
-| `phm` | Platform Health Management: supervised entity, checkpoints (alive/logical/deadline), watchdog, recovery, claim/security, fault log. |
-| `recorder` | Запись сессий: `.nxrec`-хранилище, writer/reader, индексы, time-base bridge, `.nxvid` для видео, модель датасетов. |
-| `hub` | Локальная обсерватория: discovery run-root'ов, дерево, SSE-стримы, HTTP API, web UI. |
-| `hw` | Аппаратные шины: CAN ISO-11898 (драйверы, виртуальная шина, com-транспорт, пакетный batch-протокол). |
-| `synchro` | Фазово-синхронные периодические события: генератор/консьюмер, расписание, политики старта и опозданий. |
+| Слой | Модуль | Цель | Тип | Заголовки | Роль |
+|---|---|---|---|---:|---|
+| R0 | `core` | `nexigen_core` | STATIC | 38 | Базовые контракты: `Result`/`Status`, коды ошибок, sink-контракты, enum-словари, настройки, integrity; потоки и очереди — в `runtime`. |
+| R1 | `runtime` | `nexigen_runtime` | STATIC | 10 | Потоки и очереди: `CpuSet`/`ThreadSpec`, affinity, worker thread, SPSC-кольца и shard pool. |
+| R1 | `wire` | `nexigen_wire` | STATIC | 10 | CAN wire vocabulary: `CanMessage`, batch, channel status, флаги и коды событий. |
+| R2 | `chrono` | `nexigen_chrono` | STATIC | 53 | Time base: каноническая шкала, домены, seqlock-блок, history, UTC-авторитет, stamp sources, time-sync monitor. |
+| R2 | `com` | `nexigen_com` | STATIC | 71 | Обёртки iceoryx2: `Node`, publish-subscribe, event-система, `Field`, request-response, waitset, zero-copy samples. |
+| R3 | `contracts` | `nexigen_contracts` | STATIC | 19 | Общая лексика состояний, recovery и RootFG: payload'ы и enum'ы для `exec`/`sm`/`phm`/`app`/`tracing`. |
+| R3 | `diagnostics` | `nexigen_diagnostics` | STATIC | 5 | Cold-path измерения: `Stopwatch`, снимки интервалов, `ScopedStopwatch`. |
+| R3 | `logging` | `nexigen_logging` | STATIC | 43 | Логгер-API, sink'и, SPSC-шарды, anti-spam, настройки, контракт `LogFrame`. |
+| R3 | `metrics` | `nexigen_metrics` | STATIC | 54 | `MetricProvider` → `Meter` → инструменты, snapshot'ы, sinks, контракт `MetricFrame`. |
+| R3 | `tracing` | `nexigen_tracing` | STATIC | 37 | `Tracer`/`Span`/`ScopedSpan`, `TraceHeader`, sampling, sinks, контракт `SpanFrame`. |
+| R4 | `recorder` | `nexigen_recorder` | STATIC | 23 | Запись сессий: `.nxrec`/`.nxidx`/`.nxvid` + `session.json`, writer/reader, индексы, retention. |
+| R4 | `phm` | `nexigen_phm` | STATIC | 25 | Platform Health Management: supervised entity, checkpoints, watchdog, recovery, fault log. |
+| R4 | `sm` | `nexigen_sm` | STATIC | 14 | State Manager: арбитраж Function Groups, RootFG, LSM, UCM, аудит переходов. |
+| R4 | `canopen` | `nexigen_canopen` | STATIC | 59 | Транспортно-независимый CANopen: CiA 306 EDS/DCF, PDO/SDO декодеры, COB-ID routing, NMT/EMCY. |
+| R5 | `app` | `nexigen_app` | STATIC | 31 | Фасад приложения: `Infrastructure`, настройки, telemetry layout, `signalfd`, graceful shutdown. |
+| R5 | `synchro` | `nexigen_synchro` | STATIC | 23 | Фазово-синхронные периодические события: генератор/консьюмер, расписание, watchdog. |
+| R6 | `exec` | `nexigen_exec` | STATIC | 63 | Модель сьюты: манифесты, `Application`, `Instance`, Function Groups, supervision, state client. |
+| R6 | `hw` | `nexigen_hw_can` | STATIC | 21 | Аппаратные шины: CAN ISO-11898 (драйверы, виртуальная шина, COM-мосты). |
+| R7 | `hub` | `nexigen_hub` | STATIC | 14 | Локальная обсерватория: discovery, SSE-стримы, HTTP API, web UI. |
 
 Модули собираются как STATIC-библиотеки (`nexigen_core`, `nexigen_chrono`, …),
 публичные заголовки — в `include/nexigen/<module>/`, реализации — в
@@ -81,7 +99,7 @@ Hard-real-time платформа на C++23 для симуляторов, HIL-
 
 ## 3. Инфраструктурные компоненты (runtime)
 
-### 3.1 Демоны и утилиты (19 бинарников)
+### 3.1 Демоны и утилиты (`tools/nexigen-*`)
 
 | Бинарник | Роль | Ключевые контракты |
 |---|---|---|
@@ -230,9 +248,10 @@ COM-джобы собирают с iceoryx2 и гоняют соответств
 
 ### 4.5 Процесс и знания
 
-- **OpenSpec** — единственный источник требований: 159 спек в
-  `openspec/specs/`, изменения в `openspec/changes/` (proposal → delta specs →
-  design → tasks), архив — `openspec/changes/archive/` (181 запись).
+- **OpenSpec** — единственный источник требований: спецификации в
+  `openspec/specs/` (актуальные числа — в таблице фактов), изменения в
+  `openspec/changes/` (proposal → delta specs → design → tasks), архив —
+  `openspec/changes/archive/`.
   Валидация: `openspec validate --strict`.
 - **AGENTS.md** — правила для агентов: graphify, сборка `-j 64`, процесс,
   рецепт нового монитора.
@@ -253,10 +272,10 @@ COM-джобы собирают с iceoryx2 и гоняют соответств
 
 | Путь | Содержимое |
 |---|---|
-| `include/nexigen/` | Публичные заголовки 15 модулей (API + концепты) |
+| `include/nexigen/` | Публичные заголовки модулей (актуальные числа — в таблице фактов) |
 | `src/` | Реализации модулей |
 | `tests/` | Юнит/интеграционные тесты и e2e демонов |
-| `tools/` | 19 бинарников: демоны, утилиты, GUI-инструменты |
+| `tools/` | Демоны, утилиты, GUI-инструменты (актуальное число — в таблице фактов) |
 | `examples/` | Самодостаточные примеры (app, logging, metrics, tracing, exec, recorder, integration) |
 | `benchmarks/recorder/` | Бенчмарки форматов хранения |
 | `openspec/` | Спецификации, изменения, архив, конфиг |
@@ -269,7 +288,7 @@ COM-джобы собирают с iceoryx2 и гоняют соответств
 
 ---
 
-## 6. Текущее состояние (снимок 26.11.2026, HEAD `9d4ee8d`)
+## 6. Историческое состояние (снимок 26.11.2026, HEAD `9d4ee8d`; не текущие значения)
 
 - Объём: **~150.9 k строк** кода (project + examples), 1 064 файла C++/HPP,
   8 377 функций; средняя CCN — 3.02.
@@ -279,7 +298,7 @@ COM-джобы собирают с iceoryx2 и гоняют соответств
   `tools` (83.7 % против 85).
 - `tools/` — 24.6 % кода проекта; два GUI-инструмента (`logview`, `canview`) —
   ~78 % каталога.
-- Активные change-и: `add-canview-view-titles`, `fix-com-multi-publisher-sequence`.
+- Активные change-и на 26.11.2026: `add-canview-view-titles`, `fix-com-multi-publisher-sequence`.
 - Бенчмарки: 4 функции выше порога (26/26/17/17) — решение о включении
   `benchmarks/` в контракт ещё не принято.
 

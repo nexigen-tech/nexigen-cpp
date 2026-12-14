@@ -5,13 +5,33 @@
 Источники: `README.md`, `docs/project-overview.md`, `docs/architecture.md`,
 `openspec/specs/`, `GLOSSARY.md`, `docs/adr/`, `CMakeLists.txt`.
 
+Актуальные факты репозитория (не зависят от даты снимка ниже; обновляются
+`python3 cmake/check_architecture_docs.py --root . --write`):
+
+<!-- architecture-facts:begin -->
+| Fact | Value |
+|---|---:|
+| `modules` | 19 |
+| `headers_total` | 613 |
+| `headers_public` | 570 |
+| `headers_detail` | 43 |
+| `source_cpp` | 244 |
+| `cli_tools` | 20 |
+| `capabilities` | 193 |
+| `requirements` | 1470 |
+| `scenarios` | 4190 |
+| `adrs` | 40 |
+| `archived_changes` | 304 |
+<!-- architecture-facts:end -->
+
 ## 1. Что это
 
 `nexigen-cpp` — ядро экосистемы **nexigen** (рядом: `nexigen-csharp`,
 `nexigen-python`): платформа **C++23** для Linux под жёсткий real-time, HIL-стенды
 и симуляторы аппаратуры, **плюс** инженерная инфраструктура — демоны, утилиты и
-GUI-инструменты. Ubuntu 26.04 LTS, x86-64/ARM64. Объём — ~151 k строк C++,
-~1 060 файлов, 19 модулей, 19 бинарников инструментов.
+GUI-инструменты. Ubuntu 26.04 LTS, x86-64/ARM64. Актуальные счётчики модулей,
+заголовков, спецификаций и инструментов — в таблице фактов в начале документа;
+датированный снимок объёма на 27.11.2026 — ~151 k строк C++, ~1 060 файлов.
 
 Ключевые принципы:
 
@@ -30,8 +50,9 @@ GUI-инструменты. Ubuntu 26.04 LTS, x86-64/ARM64. Объём — ~151 
 - **Идентичность** — app id: 16-байтовый ASCII-код из манифеста
   (`docs/adr/0004-app-id-identity.md`), штампуется во все кадры телеметрии.
 - **Спецификация первична**: поведение описано в
-  `openspec/specs/<module>/<capability>/spec.md` (160 спек); код приводится к
-  спеке, а не наоборот. Изменения — через `openspec/changes/` (185 в архиве).
+  `openspec/specs/<module>/<capability>/spec.md` (число capability — в таблице фактов);
+  код приводится к спеке, а не наоборот. Изменения — через `openspec/changes/`
+  (число архивных смен — в таблице фактов).
 - **Один namespace = один модуль**, внутренности в `detail/`, зависимости вниз.
 - **Мандат сериализации**: у публичных типов холодные `to_string()`, ADL
   `to_json`/`from_json` (при `JSON_NOEXCEPTION=1`), у enum'ов — `constexpr
@@ -39,16 +60,16 @@ GUI-инструменты. Ubuntu 26.04 LTS, x86-64/ARM64. Объём — ~151 
 - **Мандат 12**: nlohmann/json — единственная разрешённая JSON-библиотека,
   **ровно v3.12.0** (`find_package(... 3.12.0 EXACT)`, pinned FetchContent fallback).
 
-## 2. Модули (18) и CMake-цели
+## 2. Модули и CMake-цели
 
 | Слой | Модуль | Цель | Тип | Назначение |
 |---|---|---|---|---|
-| R0 | `core` | `nexigen_core` | INTERFACE | `Result`/`ErrorCode`, сериализация, enum-словари, `sink_pack::Fanout`, `sink_io`, `settings_io`, `integrity` (CRC-32C/64, SHA-256), журнал диагностики; потоки и очереди — в `runtime` |
+| R0 | `core` | `nexigen_core` | STATIC | `Result`/`ErrorCode`, сериализация, enum-словари, `sink_pack::Fanout`, `sink_io`, `settings_io`, `integrity` (CRC-32C/64, SHA-256), журнал диагностики; потоки и очереди — в `runtime` |
 | R1 | `runtime` | `nexigen_runtime` | STATIC | Потоки и очереди: `CpuSet`/`ThreadSpec`/`apply_thread_spec_self`, `thread_management`, `worker_thread`, `affinity`, `spsc_ring_buffer`, `shard_pool`, `worker_tuning` |
 | R1 | `wire` | `nexigen_wire` | STATIC | CAN wire vocabulary: `CanMessage`, `CanMessageBatch`, `CanChannelStatus`, enums/flags, event codes; зависит только от `core` |
 | R2 | `chrono` | `nexigen_chrono` | STATIC | `Timestamp`, калиброванный `StampSource`, `CivilTime`, `Provider`/`Worker`, time-sync монитор, **time base** (домены, seqlock-блок `/nexigen-timebase`, история, `nexigen-chronod`) |
 | R2 | `com` | `nexigen_com` | STATIC, **gate** | SOA поверх iceoryx2: `Node`, pub/sub, request/response, `Event`/`EventChannel`, `Field`, `WaitSet`, `ServiceManifest`, E2E |
-| R3 | `contracts` | `nexigen_contracts` | INTERFACE | Общая лексика состояний, recovery и RootFG: plain payload'ы и enum'ы для `exec`/`sm`/`phm`/`app`/`tracing` |
+| R3 | `contracts` | `nexigen_contracts` | STATIC | Общая лексика состояний, recovery и RootFG: plain payload'ы и enum'ы для `exec`/`sm`/`phm`/`app`/`tracing` |
 | R3 | `diagnostics` | `nexigen_diagnostics` | STATIC | `Stopwatch` / `ScopedStopwatch`, бюджеты РВ, снимки лапов |
 | R3 | `logging` | `nexigen_logging` | STATIC | Асинхронные логгеры (Console/File/Composite/Null), `LogRecord` с отложенным форматом, anti-spam, ротация, `LogFrame`/`nexigen-logd` |
 | R3 | `metrics` | `nexigen_metrics` | STATIC | Counter/Gauge/StateGauge, explicit+exponential histogram, descriptive stats, `MetricProvider`, sinks, Prometheus, `MetricFrame` |
@@ -75,7 +96,7 @@ GUI-инструменты. Ubuntu 26.04 LTS, x86-64/ARM64. Объём — ~151 
 HTTP/SSE/Prometheus. Время: `chronod` → shm-блок `/nexigen-timebase` → все
 приложения и sink'и.
 
-## 3. Инструменты (19 бинарников, `tools/`)
+## 3. Инструменты (`tools/`)
 
 - **Управление**: `nexigen-exec` (CLI suite/instance), `nexigen-em` (front-end EM,
   тот же detached-супервизор), `nexigen-sm`, `nexigen-phmd`, `nexigen-chronod`

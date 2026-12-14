@@ -6,7 +6,25 @@ The backbone of the **nexigen** ecosystem — an ultra-high performance C++23 co
 * **Real-Time Ready:** Strictly zero-lock (lock-free / wait-free primitives) implementation within critical execution data paths (hot paths).
 * **Deep OS Integration:** Direct interaction with low-level Linux system calls (`epoll`, `signalfd`, `inotify`, POSIX signals, and high-resolution timers).
 * **Zero-Cost Abstractions:** O3, native architecture deployment (`-march=native`), and Link-Time Optimization (LTO) for bare-metal execution speed.
-* **Spec-Driven:** 68 capabilities and 1 344 executable scenarios validated on every change; GCC and Clang both build under `-Werror`.
+* **Spec-Driven:** executable OpenSpec capabilities and scenarios are validated on every change; GCC and Clang both build under `-Werror`.
+
+### Repository facts (generated)
+
+<!-- architecture-facts:begin -->
+| Fact | Value |
+|---|---:|
+| `modules` | 19 |
+| `headers_total` | 613 |
+| `headers_public` | 570 |
+| `headers_detail` | 43 |
+| `source_cpp` | 244 |
+| `cli_tools` | 20 |
+| `capabilities` | 193 |
+| `requirements` | 1470 |
+| `scenarios` | 4190 |
+| `adrs` | 40 |
+| `archived_changes` | 304 |
+<!-- architecture-facts:end -->
 
 ## 🛠️ Core Components
 * **`core`** — wait-free SPSC ring buffers, the `Result`/`Status` error model, and JSON vocabularies; plus the shared observability plumbing in one place (`sink_pack::Fanout` fan-out scaffold, `sink_io` file-descriptor path, `settings_io` loader vocabulary, `affinity` pinning) and the cold-path thread vocabulary (`CpuSet`, `ThreadSpec`, `ThreadApplyReport`, `apply_thread_spec_self`).
