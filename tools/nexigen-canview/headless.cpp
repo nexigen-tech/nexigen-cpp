@@ -49,7 +49,7 @@ public:
 
 private:
     void emit_one(CanRecordRing& ring, std::uint64_t index) {
-        nexigen::hw::can::CanMessage message{};
+        nexigen::wire::can::CanMessage message{};
         const CanViewChannel* channel = channel_for(index);
         message.channel_id =
             channel != nullptr ? channel->channel_id : static_cast<std::uint16_t>(1U + index % 4U);
@@ -57,8 +57,8 @@ private:
         message.dlc = 8U;
         message.hardware_timestamp_ns = 1'000'000'000ULL + (index * 1'000'000'000ULL) / rate_;
         message.hardware_sequence = index;
-        message.frame_flags.bits = nexigen::hw::can::CanFrameFlags::has_hardware_timestamp |
-                                   nexigen::hw::can::CanFrameFlags::has_hardware_sequence;
+        message.frame_flags.bits = nexigen::wire::can::CanFrameFlags::has_hardware_timestamp |
+                                   nexigen::wire::can::CanFrameFlags::has_hardware_sequence;
         for (std::size_t byte = 0U; byte < message.data.size(); ++byte) {
             message.data[byte] = static_cast<std::uint8_t>((index + byte) & 0xFFU);
         }

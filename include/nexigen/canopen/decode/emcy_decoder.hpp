@@ -3,7 +3,7 @@
 
 #include <cstdint>
 
-#include <nexigen/hw/can/can_message.hpp>
+#include <nexigen/wire/can/can_message.hpp>
 
 #include <nexigen/canopen/decode/co_decoded.hpp>
 
@@ -13,6 +13,6 @@ namespace nexigen::canopen::decode {
 /// @param message Frame.
 /// @param out Decoded output.
 /// @return `true` when the frame is an EMCY frame.
-bool decode_emcy(const nexigen::hw::can::CanMessage& message, CoDecoded& out) noexcept;
+bool decode_emcy(const nexigen::wire::can::CanMessage& message, CoDecoded& out) noexcept;
 
 } // namespace nexigen::canopen::decode

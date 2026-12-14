@@ -34,7 +34,7 @@ namespace {
 namespace cod = nexigen::canopen::decode;
 namespace codt = nexigen::canopen::decode::test;
 namespace co = nexigen::canopen;
-namespace hwcan = nexigen::hw::can;
+namespace hwcan = nexigen::wire::can;
 
 int g_checks = 0;
 int g_failures = 0;

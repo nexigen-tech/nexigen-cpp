@@ -12,8 +12,8 @@
 
 #include <nexigen/core/enum_traits.hpp>
 #include <nexigen/core/serialization_mandate.hpp>
-#include <nexigen/hw/can/can_channel_status.hpp>
-#include <nexigen/hw/can/can_message.hpp>
+#include <nexigen/wire/can/can_channel_status.hpp>
+#include <nexigen/wire/can/can_message.hpp>
 
 #include "gap_reason.hpp"
 #include "record_kind.hpp"
@@ -69,7 +69,7 @@ struct SessionFrameRecord {
     std::int64_t delta_ns{0};                 ///< Delta to the previous visible record.
     std::int64_t delta_id_ns{0};              ///< Delta to the previous frame with the same key.
     std::string channel_name{};               ///< Channel display name.
-    nexigen::hw::can::CanMessage message{};   ///< Frame payload.
+    nexigen::wire::can::CanMessage message{}; ///< Frame payload.
     std::string co_decoded{};                 ///< Exported CANopen text, authoritative offline.
 };
 
@@ -88,10 +88,10 @@ struct SessionGapRecord {
 
 /// @brief One status line.
 struct SessionStatusRecord {
-    std::uint64_t seq{0};                        ///< Local identity at export time.
-    std::uint16_t channel_id{0};                 ///< Channel identity.
-    std::string channel_name{};                  ///< Channel display name.
-    nexigen::hw::can::CanChannelStatus status{}; ///< Driver snapshot.
+    std::uint64_t seq{0};                          ///< Local identity at export time.
+    std::uint16_t channel_id{0};                   ///< Channel identity.
+    std::string channel_name{};                    ///< Channel display name.
+    nexigen::wire::can::CanChannelStatus status{}; ///< Driver snapshot.
 };
 
 /// @brief One imported record.
@@ -105,7 +105,7 @@ struct SessionRecord {
 /// @brief Encode a payload as lowercase hex.
 /// @param message Source message.
 /// @return Hex string of `dlc` bytes.
-[[nodiscard]] std::string payload_to_hex(const nexigen::hw::can::CanMessage& message);
+[[nodiscard]] std::string payload_to_hex(const nexigen::wire::can::CanMessage& message);
 
 /// @brief Encode a payload for the message table.
 ///
@@ -114,13 +114,13 @@ struct SessionRecord {
 ///
 /// @param message Source message.
 /// @return Grouped lowercase hex string of `dlc` bytes.
-[[nodiscard]] std::string payload_to_grouped_hex(const nexigen::hw::can::CanMessage& message);
+[[nodiscard]] std::string payload_to_grouped_hex(const nexigen::wire::can::CanMessage& message);
 
 /// @brief Decode a hex payload into a message.
 /// @param text Hex text, optionally separated by spaces.
 /// @param message Destination; payload bytes and `dlc` are updated.
 /// @return `true` when at least one byte parsed.
-bool payload_from_hex(std::string_view text, nexigen::hw::can::CanMessage& message) noexcept;
+bool payload_from_hex(std::string_view text, nexigen::wire::can::CanMessage& message) noexcept;
 
 /// @brief Write a header line.
 void to_json(nlohmann::json& j, const CanViewSessionHeader& header);

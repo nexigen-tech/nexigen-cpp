@@ -36,13 +36,13 @@ Current ranks (the authority is `cmake/layering.tsv`):
 
 ```
 0 core
-1 runtime
+1 runtime, wire
 2 chrono, com
 3 contracts, diagnostics, logging, metrics, tracing
-4 recorder, phm, sm
+4 recorder, phm, sm, canopen
 5 app, synchro
 6 exec, hw
-7 hub, canopen
+7 hub
 ```
 
 If you need an edge the table forbids, the answer is **not** an exception. Pick
@@ -57,8 +57,8 @@ one of:
 
 | # | Rule | Status |
 |---|---|---|
-| 2.1 | A type lives in the **lowest module that every user can depend on**. Never in the module that happens to implement it first. | [review] |
-| 2.2 | A payload or enum sent between two or more modules lives in `contracts` (header-only, depends on `core` and `com` payload concepts only). The implementing module keeps behavior (clients, managers, trackers), not vocabulary. | [review] |
+| 2.1 | A type lives in the **lowest module that every user can depend on**. Never in the module that happens to implement it first. Plain wire-format values shared by a protocol module and its transport adapters belong in `wire` (rank 1); drivers, channel configuration and behavior stay in `hw`. | [review] |
+| 2.2 | A payload or enum sent between two or more modules lives in `contracts` (header-only, depends on `core` and `com` payload concepts only). The implementing module keeps behavior (clients, managers, trackers), not vocabulary. Plain wire-format vocabulary (values that travel on a bus or are derived from it, for example `CanMessage` and channel status) is the `wire` boundary, not `contracts`; `wire` depends only on `core` and stays telemetry-free. | [review] |
 | 2.3 | Vocabulary (enums, payload structs, error codes) and behavior are separate headers. Behavior includes vocabulary, never the reverse. | [review] |
 | 2.4 | One top-level type per header, named after the type. | [review] (`openspec/config.yaml`) |
 | 2.5 | Daemon logic (a session, a run loop, signal handling) lives in `tools/<daemon>/`, not in a library module. `tools/` main files stay thin. | [review] |
@@ -68,6 +68,7 @@ one of:
 | 2.9 | Inside `com`, the **vocabulary group** (`cmake/com-groups.tsv`) may not reach `iox2/iceoryx2.hpp` or `nlohmann/json.hpp`: its JSON pair is declared with `<nlohmann/json_fwd.hpp>` and defined in a compiled unit under `src/com/`, as are the free diagnostics and other non-template bodies. A **transport template** may include the transport, keeps its bodies inline, and has a budgeted closure. Every new `com` header needs a group row; a vocabulary header that re-adds a heavy include, or an unlisted header, fails the gate. | [now] (`cmake/check_com_dependencies.py`, `cmake/check_header_closure.py`, ADR 0025) |
 | 2.10 | A **domain composition layer** belongs to the module that owns the domain, not to a tool. The decoded-frame model, the SDO/PDO/NMT/EMCY decoders, the node registry, the router rebuild and the EDS cache are `nexigen::canopen::decode` (secondary target `nexigen_canopen_decode`); a consumer links that target instead of copying the sources, and a tool keeps only its presentation and its own history. A new composition layer is a secondary target in its module, never a new rank and never a tool-local library. | [review] (`cmake/check_layering.py`, `cmake/check_link_graph.py`, ADR 0028) |
 | 2.11 | A settings aggregate (for example `app::Settings`) may expose a subsystem through an accessor over opaque storage when the subsystem's complete settings tree would otherwise enter every consumer; the storage keeps the aggregate copyable and is published on the cold path through a `set_<subsystem>` writer. Adding a value member to an aggregate is a deliberate storage decision, not a default: check the header's closure budget first. | [review] (ADR 0036) |
+| 2.12 | **Wire vocabulary stays plain and lowest-rank.** A header belongs in `wire` (rank 1, namespace `nexigen::wire`, target `nexigen_wire`) when it describes a value that travels on a wire or is derived from it and its include closure is only `core` plus `wire` headers. It never includes `com`, `chrono`, `app`, `recorder`, `hw`, `logging` or `metrics`; behavior, drivers, channel config/tracker, rings/filters, CLI options and transport glue stay in `hw`. `wire` is telemetry-free and owns no runtime boundary. | [review]; rank-1 closure enforced by `cmake/check_layering.py` (ADR 0040) |
 
 `contracts` today owns the state and recovery vocabulary: `AppState`, `StateResult`,
 `StateAck`, `StateCommand`, `ApplicationState`, `RootStateQuery`, `RootFunctionGroup`,
@@ -227,3 +228,7 @@ Before opening a change that touches module boundaries, answer in the proposal:
   `docs/project-overview-rus.md` against `cmake/layering.tsv`, and checks the
   `docs/architecture.md` mermaid map by rank. The two overview documents now
   state `R0`–`R7` and include `runtime` and `contracts`.
+- 2026-12-14: `extract-wire-module` landed (ADR 0040). `wire` joins rank 1 for
+  plain CAN wire vocabulary (closure only `core` + `wire`), rule 2.1/2.2 name
+  the boundary and rule 2.12 records the membership test; `canopen` lowers from
+  rank 7 to 4 because it no longer includes or links `hw`.

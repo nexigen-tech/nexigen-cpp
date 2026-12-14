@@ -359,6 +359,12 @@ _Избегать_: throttle, low-power mode
 Компонент, принадлежащий producer'у, который открывает run-scoped сервис `Nexigen/<run_id>/Schema` и периодически повторно анонсирует descriptor одного payload-типа, чтобы поздно стартовавший recorder узнал раскладку без handshake. Он payload-type-agnostic: принимает descriptor, а не тип payload'а.
 _Избегать_: schema publisher (это только worker периодического повторного анонса), schema registry
 
+### Wire-словарь
+
+**Wire** (проводной словарь):
+Модуль ранга 1 (`nexigen::wire`, цель `nexigen_wire`), владеющий чистыми wire-значениями, общими для протокольного модуля, транспортных адаптеров и инструментов, — начиная с CAN-словаря (`nexigen::wire::can`: `CanMessage`, `CanMessageBatch`, `CanChannelStatus`, enum'ы, флаги и event codes). Зависит только от `core`, не содержит телеметрии и сохраняет бинарную раскладку и исторические строки `IOX2_TYPE_NAME`. Граница: `com` отвечает за транспорт, `wire` — за проводной формат шины, `hw` — за драйверы, конфигурацию каналов, кольца/фильтры и транспортные адаптеры.
+_Избегать_: communication module, hw can model
+
 ### CANopen
 
 **PDO configuration tracker** (трекер конфигурации PDO):
@@ -375,7 +381,7 @@ _Избегать_: version, generation
 _Избегать_: decoder, parser, runtime
 
 **Decode layer** (слой декодирования):
-Переиспользуемый слой композиции модуля canopen (`nexigen::canopen::decode`, цель `nexigen_canopen_decode`): модель декодированного кадра (`CoDecoded`), декодеры SDO/PDO/NMT/EMCY, реестр узлов, перестройка COB-ID router'а и EDS-кэш. Зависит только от `canopen`, `hw::can` и `core`, поэтому CLI или демон декодирует кадры без viewer'а.
+Переиспользуемый слой композиции модуля canopen (`nexigen::canopen::decode`, цель `nexigen_canopen_decode`): модель декодированного кадра (`CoDecoded`), декодеры SDO/PDO/NMT/EMCY, реестр узлов, перестройка COB-ID router'а и EDS-кэш. Зависит только от `canopen`, `wire` и `core`, поэтому CLI или демон декодирует кадры без viewer'а.
 _Избегать_: viewer decoder, canview canopen
 
 **Decode binding** (привязка декодирования):

@@ -10,7 +10,7 @@
 
 #include <nexigen/canopen/sdo_completed_write.hpp>
 #include <nexigen/canopen/sdo_event.hpp>
-#include <nexigen/hw/can/can_message.hpp>
+#include <nexigen/wire/can/can_message.hpp>
 
 namespace nexigen::canopen {
 
@@ -34,7 +34,7 @@ public:
     /// @param now_ns Host monotonic time.
     /// @param out Structured event; unchanged when the frame is not SDO.
     /// @return `true` when the frame looked like SDO traffic.
-    bool feed(const nexigen::hw::can::CanMessage& message, bool response, std::uint64_t now_ns,
+    bool feed(const nexigen::wire::can::CanMessage& message, bool response, std::uint64_t now_ns,
               SdoEvent& out) noexcept;
 
     /// @brief Take the next completed write.
@@ -59,8 +59,8 @@ public:
     /// @brief Cold-path diagnostic rendering.
     /// @return One-line assembler summary.
     [[nodiscard]] std::string to_string() const {
-        return std::format("SdoAssembler(active={}, completed={}, dropped={})",
-                           active_assemblies(), completed_count_, completed_dropped_);
+        return std::format("SdoAssembler(active={}, completed={}, dropped={})", active_assemblies(),
+                           completed_count_, completed_dropped_);
     }
 
 private:
@@ -89,38 +89,38 @@ private:
 
     /// @brief Node index from an SDO identifier.
     [[nodiscard]] static std::size_t
-    node_index(const nexigen::hw::can::CanMessage& message) noexcept;
+    node_index(const nexigen::wire::can::CanMessage& message) noexcept;
     /// @brief Append seven segment bytes.
     [[nodiscard]] bool append_segment(Assembly& assembly,
-                                      const nexigen::hw::can::CanMessage& message) noexcept;
+                                      const nexigen::wire::can::CanMessage& message) noexcept;
     /// @brief Emit a pending write when both data and response are complete.
     void maybe_complete(std::size_t node, SdoEvent& out);
     /// @brief Append one completed write to the fixed FIFO.
     void queue_completed(const SdoCompletedWrite& write) noexcept;
     /// @brief Handle one download request.
-    void handle_request(std::size_t node, const nexigen::hw::can::CanMessage& message,
+    void handle_request(std::size_t node, const nexigen::wire::can::CanMessage& message,
                         std::uint8_t command, SdoEvent& out, std::uint64_t now_ns);
     /// @brief Handle one download segment.
     [[nodiscard]] bool handle_download_segment(std::size_t node,
-                                               const nexigen::hw::can::CanMessage& message,
+                                               const nexigen::wire::can::CanMessage& message,
                                                SdoEvent& out);
     /// @brief Handle one upload segment response.
     [[nodiscard]] bool handle_upload_segment(std::size_t node,
-                                             const nexigen::hw::can::CanMessage& message,
+                                             const nexigen::wire::can::CanMessage& message,
                                              SdoEvent& out);
     /// @brief Handle one upload/segment response.
-    void handle_response(std::size_t node, const nexigen::hw::can::CanMessage& message,
+    void handle_response(std::size_t node, const nexigen::wire::can::CanMessage& message,
                          std::uint8_t command, SdoEvent& out, std::uint64_t now_ns);
     /// @brief Handle an SDO abort.
-    void handle_abort(std::size_t node, const nexigen::hw::can::CanMessage& message,
+    void handle_abort(std::size_t node, const nexigen::wire::can::CanMessage& message,
                       SdoEvent& out) noexcept;
 
-    std::array<Assembly, 128> assemblies_{};     ///< Per-node assembly state.
-    std::array<PendingWrite, 128> pending_{};    ///< Per-node pending write.
+    std::array<Assembly, 128> assemblies_{};                        ///< Per-node assembly state.
+    std::array<PendingWrite, 128> pending_{};                       ///< Per-node pending write.
     std::array<SdoCompletedWrite, completed_capacity> completed_{}; ///< Fixed FIFO.
-    std::size_t completed_head_{0};              ///< Oldest completed write.
-    std::size_t completed_count_{0};             ///< Retained completed writes.
-    std::size_t completed_dropped_{0};           ///< Overflow count.
+    std::size_t completed_head_{0};                                 ///< Oldest completed write.
+    std::size_t completed_count_{0};                                ///< Retained completed writes.
+    std::size_t completed_dropped_{0};                              ///< Overflow count.
 };
 
 } // namespace nexigen::canopen

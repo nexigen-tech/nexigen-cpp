@@ -1,10 +1,10 @@
-#include <nexigen/hw/can/can_message.hpp>
+#include <nexigen/wire/can/can_message.hpp>
 #include <nexigen/core/json_field.hpp>
 
 #include <algorithm>
 #include <limits>
 
-namespace nexigen::hw::can {
+namespace nexigen::wire::can {
 
 core::Status CanMessage::validate() const noexcept {
     if (kind == CanMessageKind::ClassicData && dlc > 8U) {
@@ -96,4 +96,4 @@ void from_json(const nlohmann::json& j, CanMessage& message) noexcept {
     }
 }
 
-} // namespace nexigen::hw::can
+} // namespace nexigen::wire::can

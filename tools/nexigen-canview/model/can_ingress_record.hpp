@@ -7,8 +7,8 @@
 #include <format>
 #include <string>
 
-#include <nexigen/hw/can/can_channel_status.hpp>
-#include <nexigen/hw/can/can_message.hpp>
+#include <nexigen/wire/can/can_channel_status.hpp>
+#include <nexigen/wire/can/can_message.hpp>
 
 #include "gap_reason.hpp"
 #include "record_kind.hpp"
@@ -22,7 +22,7 @@ namespace nexigen::canview {
 /// queue's own acquire/release pair. The struct is cache-line aligned and
 /// occupies exactly two cache lines.
 struct alignas(64) CanIngressRecord {
-    nexigen::hw::can::CanMessage msg{};       ///< Received message or synthetic marker.
+    nexigen::wire::can::CanMessage msg{};     ///< Received message or synthetic marker.
     std::uint64_t lost_before{0};             ///< Missing records reported before this one.
     std::uint16_t time_epoch{0};              ///< UTC anchor epoch at ingest.
     CanRecordKind kind{CanRecordKind::Frame}; ///< Frame, bus-idle or loss kind.
@@ -63,7 +63,7 @@ struct alignas(64) CanIngressRecord {
     [[nodiscard]] std::string to_string() const;
 };
 
-static_assert(sizeof(nexigen::hw::can::CanMessage) == 112U, "CanMessage must stay 112 bytes");
+static_assert(sizeof(nexigen::wire::can::CanMessage) == 112U, "CanMessage must stay 112 bytes");
 static_assert(sizeof(CanIngressRecord) == 128U, "CanIngressRecord must be exactly 128 bytes");
 static_assert(alignof(CanIngressRecord) == 64U, "CanIngressRecord must be cache-line aligned");
 static_assert(offsetof(CanIngressRecord, msg) == 0U);
@@ -79,9 +79,9 @@ static_assert(offsetof(CanIngressRecord, reserved) == 126U);
 
 /// @brief One channel-status sample waiting for the UI thread.
 struct alignas(8) StatusEvent {
-    std::uint16_t channel_id{0};                 ///< Channel the sample belongs to.
-    std::uint8_t flags{0};                       ///< Reserved status flags.
-    nexigen::hw::can::CanChannelStatus status{}; ///< Driver snapshot.
+    std::uint16_t channel_id{0};                   ///< Channel the sample belongs to.
+    std::uint8_t flags{0};                         ///< Reserved status flags.
+    nexigen::wire::can::CanChannelStatus status{}; ///< Driver snapshot.
 };
 
 static_assert(sizeof(StatusEvent) == 80U, "StatusEvent must stay 80 bytes");

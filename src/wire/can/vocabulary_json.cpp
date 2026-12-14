@@ -1,4 +1,4 @@
-// nexigen::hw — compiled JSON definitions for the CAN vocabulary headers.
+// nexigen::wire — compiled JSON definitions for the CAN vocabulary headers.
 //
 // Declared in the public headers with <nlohmann/json_fwd.hpp> (ADR 0034); the
 // definitions live here so a consumer that does not serialise never compiles
@@ -10,14 +10,14 @@
 
 #include <nexigen/core/enum_traits.hpp>
 
-#include <nexigen/hw/can/can_channel_state.hpp>
-#include <nexigen/hw/can/can_error_flags.hpp>
-#include <nexigen/hw/can/can_frame_flags.hpp>
-#include <nexigen/hw/can/can_message_kind.hpp>
-#include <nexigen/hw/can/can_message_origin.hpp>
-#include <nexigen/hw/can/can_timestamp_source.hpp>
+#include <nexigen/wire/can/can_channel_state.hpp>
+#include <nexigen/wire/can/can_error_flags.hpp>
+#include <nexigen/wire/can/can_frame_flags.hpp>
+#include <nexigen/wire/can/can_message_kind.hpp>
+#include <nexigen/wire/can/can_message_origin.hpp>
+#include <nexigen/wire/can/can_timestamp_source.hpp>
 
-namespace nexigen::hw::can {
+namespace nexigen::wire::can {
 
 void to_json(nlohmann::json& j, const CanChannelState state) {
     core::mandate::enum_to_json(j, state);
@@ -71,4 +71,4 @@ void from_json(const nlohmann::json& j, CanTimestampSource& source) noexcept {
     core::mandate::enum_from_json(j, source);
 }
 
-} // namespace nexigen::hw::can
+} // namespace nexigen::wire::can

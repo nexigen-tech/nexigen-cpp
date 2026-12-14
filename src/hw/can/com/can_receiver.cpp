@@ -6,10 +6,10 @@
 
 namespace nexigen::hw::can {
 
-CanReceiver::CanReceiver(CanDriver& driver, com::Node& node,
-                         std::span<const CanChannelConfig> configs,
-                         std::span<com::EventProducer<CanMessageBatch>*> producers,
-                         std::span<com::EventProducer<CanChannelStatus>*> status_producers) noexcept
+CanReceiver::CanReceiver(
+    CanDriver& driver, com::Node& node, std::span<const CanChannelConfig> configs,
+    std::span<com::EventProducer<wire::can::CanMessageBatch>*> producers,
+    std::span<com::EventProducer<wire::can::CanChannelStatus>*> status_producers) noexcept
     : driver_(&driver) {
     const std::size_t count = configs.size() < producers.size() ? configs.size() : producers.size();
     channels_.reserve(count);
@@ -62,14 +62,14 @@ void CanReceiver::stop() noexcept {
     }
 }
 
-void CanReceiver::on_message(const CanMessage& message) noexcept {
+void CanReceiver::on_message(const wire::can::CanMessage& message) noexcept {
     for (auto& channel : channels_) {
         if (channel->config.channel_id != message.channel_id) {
             continue;
         }
         if (!channel->ring.try_push(message)) {
             if (channel->config.drop_oldest) {
-                CanMessage discarded{};
+                wire::can::CanMessage discarded{};
                 static_cast<void>(channel->ring.try_pop(discarded));
                 if (channel->ring.try_push(message)) {
                     return;
@@ -81,13 +81,13 @@ void CanReceiver::on_message(const CanMessage& message) noexcept {
     }
 }
 
-void CanReceiver::flush_batch(Channel& channel, CanMessageBatch& batch) noexcept {
+void CanReceiver::flush_batch(Channel& channel, wire::can::CanMessageBatch& batch) noexcept {
     if (batch.count == 0U || channel.producer == nullptr) {
         return;
     }
-    const CanMessage& first = batch.messages[0];
-    const auto outcome =
-        channel.producer->publish(batch, event_rx, event_time(first), hardware_metadata(first));
+    const wire::can::CanMessage& first = batch.messages[0];
+    const auto outcome = channel.producer->publish(batch, wire::can::event_rx, event_time(first),
+                                                   hardware_metadata(first));
     if (outcome.has_value()) {
         published_.fetch_add(batch.count, std::memory_order_relaxed);
     } else {
@@ -98,8 +98,8 @@ void CanReceiver::flush_batch(Channel& channel, CanMessageBatch& batch) noexcept
 }
 
 void CanReceiver::publish_loop(Channel& channel, std::stop_token token) noexcept {
-    CanMessage message{};
-    CanMessageBatch batch{};
+    wire::can::CanMessage message{};
+    wire::can::CanMessageBatch batch{};
     batch.channel_id = channel.config.channel_id;
     auto batch_started = std::chrono::steady_clock::now();
     constexpr auto flush_interval = std::chrono::milliseconds{10};
@@ -120,7 +120,7 @@ void CanReceiver::publish_loop(Channel& channel, std::stop_token token) noexcept
             if (state_changed || interval == 0U || now - channel.last_status_ns >= interval) {
                 channel.last_status_ns = now;
                 static_cast<void>(channel.status_producer->publish(
-                    channel.tracker.status(), event_status,
+                    channel.tracker.status(), wire::can::event_status,
                     com::EventTime{now, com::TimestampDomain::Hardware}, com::HardwareMetadata{}));
             }
         }
@@ -130,7 +130,7 @@ void CanReceiver::publish_loop(Channel& channel, std::stop_token token) noexcept
         }
         batch.messages[batch.count++] = message;
         ++channel.next_sequence;
-        if (batch.count == CanMessageBatch::max_messages) {
+        if (batch.count == wire::can::CanMessageBatch::max_messages) {
             flush_batch(channel, batch);
         }
     }

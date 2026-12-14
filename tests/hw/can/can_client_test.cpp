@@ -18,8 +18,8 @@
 #include <nexigen/com/event/event_channel.hpp>
 #include <nexigen/com/pubsub/node.hpp>
 #include <nexigen/com/pubsub/subscriber.hpp>
-#include <nexigen/hw/can/can_channel_status.hpp>
-#include <nexigen/hw/can/can_message_batch.hpp>
+#include <nexigen/wire/can/can_channel_status.hpp>
+#include <nexigen/wire/can/can_message_batch.hpp>
 #include <nexigen/hw/can/can_service_names.hpp>
 #include <nexigen/hw/can/com/can_channel_status_schema.hpp>
 #include <nexigen/hw/can/com/can_client.hpp>
@@ -28,6 +28,7 @@
 
 namespace app = nexigen::app;
 namespace can = nexigen::hw::can;
+namespace wire = nexigen::wire::can;
 namespace com = nexigen::com;
 
 namespace {
@@ -63,7 +64,7 @@ bool send_status(const can::CanChannelConfig& config) {
         return false;
     }
     com::ChannelConfig channel_config{};
-    auto channel = com::EventChannel<can::CanChannelStatus>::create(*node, *name, channel_config);
+    auto channel = com::EventChannel<wire::CanChannelStatus>::create(*node, *name, channel_config);
     if (!channel) {
         return false;
     }
@@ -71,22 +72,22 @@ bool send_status(const can::CanChannelConfig& config) {
     if (!producer) {
         return false;
     }
-    can::CanChannelStatus status{};
-    status.state = can::CanChannelState::Active;
+    wire::CanChannelStatus status{};
+    status.state = wire::CanChannelState::Active;
     const auto now = nexigen::chrono::Timestamp::now();
     status.timestamp_ns = now ? now->nanoseconds() : 0U;
     return producer
-        ->publish(status, can::event_status,
+        ->publish(status, wire::event_status,
                   com::EventTime{status.timestamp_ns, com::TimestampDomain::Hardware},
                   com::HardwareMetadata{})
         .has_value();
 }
 
-using RxProducer = com::EventProducer<can::CanMessageBatch>;
+using RxProducer = com::EventProducer<wire::CanMessageBatch>;
 
 struct RawRxEndpoints {
     com::Node node;
-    std::array<std::optional<com::EventChannel<can::CanMessageBatch>>, 2> channels{};
+    std::array<std::optional<com::EventChannel<wire::CanMessageBatch>>, 2> channels{};
     std::array<std::optional<RxProducer>, 2> producers{};
 
     [[nodiscard]] std::array<RxProducer*, 2> producer_pointers() noexcept {
@@ -98,14 +99,14 @@ struct RawRxEndpoints {
 make_raw_rx(const std::vector<can::CanChannelConfig>& configs);
 
 bool make_rx_producer(com::Node& node, const can::CanChannelConfig& config,
-                      std::optional<com::EventChannel<can::CanMessageBatch>>& channel,
+                      std::optional<com::EventChannel<wire::CanMessageBatch>>& channel,
                       std::optional<RxProducer>& producer) {
     auto name = com::ServiceName::create(can::rx_service(config.name)->c_str());
     if (!name) {
         return false;
     }
     auto created =
-        com::EventChannel<can::CanMessageBatch>::create(node, *name, can::batch_channel_config());
+        com::EventChannel<wire::CanMessageBatch>::create(node, *name, can::batch_channel_config());
     if (!created) {
         return false;
     }
@@ -135,20 +136,20 @@ make_raw_rx(const std::vector<can::CanChannelConfig>& configs) {
 }
 
 bool send_rx(RxProducer& producer, const can::CanChannelConfig& config) {
-    can::CanMessageBatch packet{};
+    wire::CanMessageBatch packet{};
     packet.channel_id = config.channel_id;
     packet.count = 1U;
-    packet.messages[0].kind = can::CanMessageKind::ClassicData;
+    packet.messages[0].kind = wire::CanMessageKind::ClassicData;
     packet.messages[0].channel_id = config.channel_id;
     packet.messages[0].can_id = 0x100U + config.channel_id;
     packet.messages[0].dlc = 1;
     packet.messages[0].data[0] = 0x5A;
-    packet.messages[0].timestamp_source = can::CanTimestampSource::Simulated;
+    packet.messages[0].timestamp_source = wire::CanTimestampSource::Simulated;
     const auto now = nexigen::chrono::Timestamp::now();
     packet.messages[0].hardware_timestamp_ns = now ? now->nanoseconds() : 0U;
-    const can::CanMessage& first = packet.messages[0];
+    const wire::CanMessage& first = packet.messages[0];
     return producer
-        .publish(packet, can::event_rx, can::event_time(first), can::hardware_metadata(first))
+        .publish(packet, wire::event_rx, can::event_time(first), can::hardware_metadata(first))
         .has_value();
 }
 
@@ -157,8 +158,8 @@ void feed_tx(std::span<can::CanPublisher*> publishers, std::span<RxProducer*> rx
     std::this_thread::sleep_for(std::chrono::milliseconds{1000});
     for (std::size_t index = 0; index < configs.size(); ++index) {
         const auto& config = configs[index];
-        can::CanMessage message{};
-        message.kind = can::CanMessageKind::ClassicData;
+        wire::CanMessage message{};
+        message.kind = wire::CanMessageKind::ClassicData;
         message.channel_id = config.channel_id;
         message.can_id = 0x200U + config.channel_id;
         message.dlc = 1;
@@ -187,16 +188,16 @@ void check_stats(can::CanClient<app::policies::ConsolePolicy>& client,
     check(stats0.has_value() && stats0->sent >= 1U && stats0->received >= 1U, "can0 stats");
     check(stats1.has_value() && stats1->sent >= 1U && stats1->received >= 1U, "can1 stats");
     if (publisher0 != nullptr) {
-        can::CanMessage invalid{};
-        invalid.kind = can::CanMessageKind::Error;
+        wire::CanMessage invalid{};
+        invalid.kind = wire::CanMessageKind::Error;
         check(!publisher0->send(invalid).has_value(), "invalid send rejected");
         const auto failed = client.stats("can0");
         check(failed.has_value() && failed->failed >= 1U, "failed counter");
     }
     auto burst = client.publish("can0");
     if (burst.has_value()) {
-        can::CanMessage message{};
-        message.kind = can::CanMessageKind::ClassicData;
+        wire::CanMessage message{};
+        message.kind = wire::CanMessageKind::ClassicData;
         message.channel_id = 1;
         message.can_id = 0x321;
         message.dlc = 1;
@@ -208,12 +209,12 @@ void check_stats(can::CanClient<app::policies::ConsolePolicy>& client,
         }
         check(backpressure > 0, "publisher backpressure");
     }
-    check(!client.subscribe("can0", [](const can::CanMessage&) {}), "late subscribe rejected");
+    check(!client.subscribe("can0", [](const wire::CanMessage&) {}), "late subscribe rejected");
     check(!client.publish("can0").has_value(), "late publish rejected");
     std::atomic<int> concurrent{0};
     std::jthread first{[&] {
-        can::CanMessage message{};
-        message.kind = can::CanMessageKind::ClassicData;
+        wire::CanMessage message{};
+        message.kind = wire::CanMessageKind::ClassicData;
         message.channel_id = 1;
         message.can_id = 0x1;
         message.dlc = 1;
@@ -224,8 +225,8 @@ void check_stats(can::CanClient<app::policies::ConsolePolicy>& client,
         }
     }};
     std::jthread second{[&] {
-        can::CanMessage message{};
-        message.kind = can::CanMessageKind::ClassicData;
+        wire::CanMessage message{};
+        message.kind = wire::CanMessageKind::ClassicData;
         message.channel_id = 2;
         message.can_id = 0x2;
         message.dlc = 1;
@@ -246,13 +247,13 @@ bool setup_client(can::CanClient<app::policies::ConsolePolicy>& client, std::ato
                   std::atomic<int>& rx1, std::atomic<std::thread::id>& callback_thread,
                   can::CanPublisher*& publisher0, can::CanPublisher*& publisher1) {
     check(client.subscribe("can0",
-                           [&](const can::CanMessage&) {
+                           [&](const wire::CanMessage&) {
                                rx0.fetch_add(1);
                                callback_thread.store(std::this_thread::get_id());
                            }),
           "subscribe can0");
     check(client.subscribe("can1",
-                           [&](const com::EventHeader&, const can::CanMessage&) {
+                           [&](const com::EventHeader&, const wire::CanMessage&) {
                                rx1.fetch_add(1);
                                callback_thread.store(std::this_thread::get_id());
                            }),
@@ -276,9 +277,9 @@ void receive_tx(std::atomic<int>& tx_count, std::stop_token token) {
         return;
     }
     com::ChannelConfig config = can::batch_channel_config();
-    auto sub0 = com::Subscriber<can::CanMessageBatch, com::EventHeader>::create(
+    auto sub0 = com::Subscriber<wire::CanMessageBatch, com::EventHeader>::create(
         *node, *name0, config.publish_subscribe_options());
-    auto sub1 = com::Subscriber<can::CanMessageBatch, com::EventHeader>::create(
+    auto sub1 = com::Subscriber<wire::CanMessageBatch, com::EventHeader>::create(
         *node, *name1, config.publish_subscribe_options());
     if (!sub0 || !sub1) {
         return;
@@ -368,21 +369,21 @@ void test_can_message_batch_schema() {
     check(fields.is_array() && fields.size() == 5U, "schema field count");
 
     check(fields[0]["name"] == "first_sequence", "first_sequence name");
-    check(fields[0]["offset"].get<std::size_t>() == offsetof(can::CanMessageBatch, first_sequence),
+    check(fields[0]["offset"].get<std::size_t>() == offsetof(wire::CanMessageBatch, first_sequence),
           "first_sequence offset");
     check(fields[1]["name"] == "channel_id", "channel_id name");
-    check(fields[1]["offset"].get<std::size_t>() == offsetof(can::CanMessageBatch, channel_id),
+    check(fields[1]["offset"].get<std::size_t>() == offsetof(wire::CanMessageBatch, channel_id),
           "channel_id offset");
     check(fields[2]["name"] == "count", "count name");
-    check(fields[2]["offset"].get<std::size_t>() == offsetof(can::CanMessageBatch, count),
+    check(fields[2]["offset"].get<std::size_t>() == offsetof(wire::CanMessageBatch, count),
           "count offset");
     check(fields[3]["name"] == "reserved", "reserved name");
-    check(fields[3]["offset"].get<std::size_t>() == offsetof(can::CanMessageBatch, reserved),
+    check(fields[3]["offset"].get<std::size_t>() == offsetof(wire::CanMessageBatch, reserved),
           "reserved offset");
     check(fields[4]["name"] == "messages", "messages name");
-    check(fields[4]["offset"].get<std::size_t>() == offsetof(can::CanMessageBatch, messages),
+    check(fields[4]["offset"].get<std::size_t>() == offsetof(wire::CanMessageBatch, messages),
           "messages offset");
-    check(fields[4]["count"].get<std::size_t>() == sizeof(can::CanMessageBatch::messages),
+    check(fields[4]["count"].get<std::size_t>() == sizeof(wire::CanMessageBatch::messages),
           "messages blob size");
     check(fields[4]["element_size"].get<std::size_t>() == 1U, "messages blob element size");
 }
@@ -403,42 +404,42 @@ void test_can_channel_status_schema() {
     check(fields.is_array() && fields.size() == 11U, "status schema field count");
 
     check(fields[0]["name"] == "state", "state name");
-    check(fields[0]["offset"].get<std::size_t>() == offsetof(can::CanChannelStatus, state),
+    check(fields[0]["offset"].get<std::size_t>() == offsetof(wire::CanChannelStatus, state),
           "state offset");
     check(fields[1]["name"] == "tx_error_counter", "tx_error_counter name");
     check(fields[1]["offset"].get<std::size_t>() ==
-              offsetof(can::CanChannelStatus, tx_error_counter),
+              offsetof(wire::CanChannelStatus, tx_error_counter),
           "tx_error_counter offset");
     check(fields[2]["name"] == "rx_error_counter", "rx_error_counter name");
     check(fields[2]["offset"].get<std::size_t>() ==
-              offsetof(can::CanChannelStatus, rx_error_counter),
+              offsetof(wire::CanChannelStatus, rx_error_counter),
           "rx_error_counter offset");
     check(fields[3]["name"] == "bus_off_count", "bus_off_count name");
-    check(fields[3]["offset"].get<std::size_t>() == offsetof(can::CanChannelStatus, bus_off_count),
+    check(fields[3]["offset"].get<std::size_t>() == offsetof(wire::CanChannelStatus, bus_off_count),
           "bus_off_count offset");
     check(fields[4]["name"] == "error_frame_count", "error_frame_count name");
     check(fields[4]["offset"].get<std::size_t>() ==
-              offsetof(can::CanChannelStatus, error_frame_count),
+              offsetof(wire::CanChannelStatus, error_frame_count),
           "error_frame_count offset");
     check(fields[5]["name"] == "rx_count", "rx_count name");
-    check(fields[5]["offset"].get<std::size_t>() == offsetof(can::CanChannelStatus, rx_count),
+    check(fields[5]["offset"].get<std::size_t>() == offsetof(wire::CanChannelStatus, rx_count),
           "rx_count offset");
     check(fields[6]["name"] == "tx_count", "tx_count name");
-    check(fields[6]["offset"].get<std::size_t>() == offsetof(can::CanChannelStatus, tx_count),
+    check(fields[6]["offset"].get<std::size_t>() == offsetof(wire::CanChannelStatus, tx_count),
           "tx_count offset");
     check(fields[7]["name"] == "dropped_count", "dropped_count name");
-    check(fields[7]["offset"].get<std::size_t>() == offsetof(can::CanChannelStatus, dropped_count),
+    check(fields[7]["offset"].get<std::size_t>() == offsetof(wire::CanChannelStatus, dropped_count),
           "dropped_count offset");
     check(fields[8]["name"] == "sequence_gap_count", "sequence_gap_count name");
     check(fields[8]["offset"].get<std::size_t>() ==
-              offsetof(can::CanChannelStatus, sequence_gap_count),
+              offsetof(wire::CanChannelStatus, sequence_gap_count),
           "sequence_gap_count offset");
     check(fields[9]["name"] == "last_error_flags", "last_error_flags name");
     check(fields[9]["offset"].get<std::size_t>() ==
-              offsetof(can::CanChannelStatus, last_error_flags),
+              offsetof(wire::CanChannelStatus, last_error_flags),
           "last_error_flags offset");
     check(fields[10]["name"] == "timestamp_ns", "timestamp_ns name");
-    check(fields[10]["offset"].get<std::size_t>() == offsetof(can::CanChannelStatus, timestamp_ns),
+    check(fields[10]["offset"].get<std::size_t>() == offsetof(wire::CanChannelStatus, timestamp_ns),
           "timestamp_ns offset");
 }
 

@@ -4,8 +4,8 @@
 #include <atomic>
 #include <cstddef>
 
-#include <nexigen/hw/can/can_message.hpp>
-#include <nexigen/hw/can/can_message_batch.hpp>
+#include <nexigen/wire/can/can_message.hpp>
+#include <nexigen/wire/can/can_message_batch.hpp>
 
 namespace nexigen::hw::can::detail {
 
@@ -63,10 +63,10 @@ private:
 
 /// @brief SPSC ring specialized for CAN messages.
 /// @tparam Capacity Number of message slots.
-template <std::size_t Capacity> using CanMessageRing = SpscRing<CanMessage, Capacity>;
+template <std::size_t Capacity> using CanMessageRing = SpscRing<wire::can::CanMessage, Capacity>;
 
 /// @brief SPSC ring specialized for CAN message batches.
 /// @tparam Capacity Number of packet slots.
-template <std::size_t Capacity> using CanBatchRing = SpscRing<CanMessageBatch, Capacity>;
+template <std::size_t Capacity> using CanBatchRing = SpscRing<wire::can::CanMessageBatch, Capacity>;
 
 } // namespace nexigen::hw::can::detail

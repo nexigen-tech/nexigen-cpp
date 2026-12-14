@@ -18,7 +18,7 @@ constexpr std::size_t align_up(std::size_t value, std::size_t alignment) noexcep
 
 // The record model is frozen at 126 bytes per slot; a layout change must be a
 // deliberate contract change, not a silent memory regression.
-static_assert(sizeof(nexigen::hw::can::CanMessage) == 112U,
+static_assert(sizeof(nexigen::wire::can::CanMessage) == 112U,
               "CanMessage must stay 112 bytes for the 126-byte slot layout");
 
 } // namespace
@@ -33,7 +33,7 @@ CanRecordRing::Layout CanRecordRing::layout_for(std::size_t capacity) noexcept {
     Layout layout{};
     layout.messages = 0;
     layout.deltas =
-        align_up(layout.messages + capacity * sizeof(nexigen::hw::can::CanMessage), 64U);
+        align_up(layout.messages + capacity * sizeof(nexigen::wire::can::CanMessage), 64U);
     layout.nodes = align_up(layout.deltas + capacity * sizeof(std::int64_t), 64U);
     layout.metas = align_up(layout.nodes + capacity * sizeof(std::uint16_t), 64U);
     layout.epochs = align_up(layout.metas + capacity * sizeof(std::uint8_t), 64U);
@@ -57,7 +57,7 @@ nexigen::core::Result<CanRecordRing> CanRecordRing::create(std::size_t capacity,
     ring.mapped_bytes_ = layout.total;
     ring.capacity_ = capacity;
     auto* const base = static_cast<unsigned char*>(mapping);
-    ring.messages_ = reinterpret_cast<nexigen::hw::can::CanMessage*>(base + layout.messages);
+    ring.messages_ = reinterpret_cast<nexigen::wire::can::CanMessage*>(base + layout.messages);
     ring.deltas_ = reinterpret_cast<std::int64_t*>(base + layout.deltas);
     ring.nodes_ = reinterpret_cast<std::uint16_t*>(base + layout.nodes);
     ring.metas_ = base + layout.metas;
@@ -132,7 +132,7 @@ void CanRecordRing::evict_one() noexcept {
     ++evictions_;
 }
 
-std::uint64_t CanRecordRing::push(const nexigen::hw::can::CanMessage& message,
+std::uint64_t CanRecordRing::push(const nexigen::wire::can::CanMessage& message,
                                   std::int64_t delta_same_id_ns, std::uint16_t co_node_index,
                                   std::uint8_t meta, std::uint16_t time_epoch,
                                   std::uint8_t co_map_epoch) noexcept {

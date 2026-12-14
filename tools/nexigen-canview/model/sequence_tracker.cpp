@@ -2,8 +2,9 @@
 
 namespace nexigen::canview {
 
-SequenceObservation SequenceTracker::observe(const nexigen::hw::can::CanMessage& message) noexcept {
-    if (!message.frame_flags.has(nexigen::hw::can::CanFrameFlags::has_hardware_sequence)) {
+SequenceObservation
+SequenceTracker::observe(const nexigen::wire::can::CanMessage& message) noexcept {
+    if (!message.frame_flags.has(nexigen::wire::can::CanFrameFlags::has_hardware_sequence)) {
         return {SequenceOutcome::Unavailable, 0U};
     }
     const std::uint64_t sequence = message.hardware_sequence;

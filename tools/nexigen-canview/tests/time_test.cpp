@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <string>
 
-#include <nexigen/hw/can/can_message.hpp>
+#include <nexigen/wire/can/can_message.hpp>
 
 #include "anchor_table.hpp"
 #include "can_record_ring.hpp"
@@ -16,7 +16,7 @@
 namespace {
 
 namespace canview = nexigen::canview;
-namespace hwcan = nexigen::hw::can;
+namespace hwcan = nexigen::wire::can;
 
 struct TimedFrame {
     std::uint16_t channel{1U};

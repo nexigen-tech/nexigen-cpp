@@ -11,7 +11,7 @@
 
 #include <nlohmann/json_fwd.hpp>
 
-#include <nexigen/hw/can/can_message.hpp>
+#include <nexigen/wire/can/can_message.hpp>
 
 namespace nexigen::canopen {
 
@@ -43,7 +43,7 @@ struct EmcyEvent {
 /// @param message Frame to inspect.
 /// @return Event, or `std::nullopt` when the frame is not an EMCY frame.
 [[nodiscard]] std::optional<EmcyEvent>
-decode_emcy(const nexigen::hw::can::CanMessage& message) noexcept;
+decode_emcy(const nexigen::wire::can::CanMessage& message) noexcept;
 
 /// @brief Serialize one EMCY event.
 void to_json(nlohmann::json& j, const EmcyEvent& event);

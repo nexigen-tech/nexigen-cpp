@@ -7,7 +7,7 @@
 
 #include <nlohmann/json.hpp>
 
-#include <nexigen/hw/can/can_message_kind.hpp>
+#include <nexigen/wire/can/can_message_kind.hpp>
 
 namespace nexigen::canview {
 
@@ -19,8 +19,8 @@ struct OverwriteKey {
     std::uint16_t channel_id{0}; ///< Channel identity.
     std::uint32_t can_id{0};     ///< CAN identifier.
     bool extended{false};        ///< 29-bit identifier.
-    nexigen::hw::can::CanMessageKind kind{
-        nexigen::hw::can::CanMessageKind::ClassicData}; ///< Message kind.
+    nexigen::wire::can::CanMessageKind kind{
+        nexigen::wire::can::CanMessageKind::ClassicData}; ///< Message kind.
 
     /// @brief Total ordering for stable table and selection output.
     /// @return Lexicographic comparison.

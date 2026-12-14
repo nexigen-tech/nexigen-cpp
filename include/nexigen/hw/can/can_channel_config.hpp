@@ -15,14 +15,14 @@ namespace nexigen::hw::can {
 
 /// @brief Configuration of one CAN channel.
 struct CanChannelConfig {
-    std::string name{};                                    ///< Unique logical channel name.
-    std::uint16_t channel_id{0};                           ///< Numeric binding in `CanMessage`.
-    std::string driver_channel{};                          ///< Opaque driver channel key.
-    std::uint32_t bit_rate{0};                             ///< Nominal bit rate.
-    bool fd_enabled{false};                                ///< Whether CAN FD frames are accepted.
-    std::size_t rx_ring{4096};                             ///< Receive ring capacity.
-    std::size_t tx_queue{1024};                            ///< Transmit queue capacity.
-    bool drop_oldest{false};                               ///< Receive ring overflow policy.
+    std::string name{};           ///< Unique logical channel name.
+    std::uint16_t channel_id{0};  ///< Numeric binding in `wire::can::CanMessage`.
+    std::string driver_channel{}; ///< Opaque driver channel key.
+    std::uint32_t bit_rate{0};    ///< Nominal bit rate.
+    bool fd_enabled{false};       ///< Whether CAN FD frames are accepted.
+    std::size_t rx_ring{4096};    ///< Receive ring capacity.
+    std::size_t tx_queue{1024};   ///< Transmit queue capacity.
+    bool drop_oldest{false};      ///< Receive ring overflow policy.
     std::uint64_t heartbeat_interval_ns{1'000'000'000ULL}; ///< Bus-idle heartbeat interval.
     std::uint64_t status_interval_ns{1'000'000'000ULL};    ///< Periodic status interval.
 

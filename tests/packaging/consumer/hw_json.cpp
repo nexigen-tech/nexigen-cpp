@@ -1,15 +1,15 @@
-// Packaging smoke test (change json-out-of-line-wave-3): the CAN vocabulary
-// JSON pair is declared by the installed header and defined in the installed
-// hw archive.
+// Packaging smoke test (change json-out-of-line-wave-3, moved to wire by
+// extract-wire-module): the CAN vocabulary JSON pair is declared by the
+// installed header and defined in the installed wire archive.
 #include <cstdio>
 #include <string>
 
 #include <nlohmann/json.hpp>
 
-#include <nexigen/hw/can/can_channel_state.hpp>
+#include <nexigen/wire/can/can_channel_state.hpp>
 
 int main() {
-    using nexigen::hw::can::CanChannelState;
+    using nexigen::wire::can::CanChannelState;
 
     nlohmann::json encoded;
     to_json(encoded, CanChannelState::BusOff);

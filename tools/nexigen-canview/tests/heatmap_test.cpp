@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <string>
 
-#include <nexigen/hw/can/can_message.hpp>
+#include <nexigen/wire/can/can_message.hpp>
 
 #include "bit_activity.hpp"
 #include "bit_timing.hpp"
@@ -18,7 +18,7 @@
 namespace {
 
 namespace canview = nexigen::canview;
-namespace hwcan = nexigen::hw::can;
+namespace hwcan = nexigen::wire::can;
 
 std::uint64_t push_frame(canview::CanRecordRing& ring, std::uint16_t channel, std::uint64_t ts,
                          std::uint32_t can_id, std::uint8_t dlc = 8U,

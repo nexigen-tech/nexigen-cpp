@@ -19,7 +19,7 @@ sm/sm_manifest.hpp	Module representative; most-included header in sm (6 files).
 app/application.hpp	Module representative; most-included header in app (20 files).
 synchro/sync_error.hpp	Module representative; most-included header in synchro (8 files).
 exec/suite/suite_manifest.hpp	Module representative; most-included header in exec (33 files).
-hw/can/can_message.hpp	Module representative; most-included header in hw (52 files).
+wire/can/can_message.hpp	Module representative; most-included header in wire (52 files).
 hub/hub_tree.hpp	Module representative; most-included header in hub (6 files).
 canopen/eds_dictionary.hpp	Module representative; most-included header in canopen (16 files).
 app/detail/application_impl_definitions.hpp	Heaviest closure in the tree (194); detail header sampled because the application body compiles through it.

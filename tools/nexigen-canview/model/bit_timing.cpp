@@ -4,7 +4,7 @@ namespace nexigen::canview {
 
 namespace {
 
-namespace hwcan = nexigen::hw::can;
+namespace hwcan = nexigen::wire::can;
 
 constexpr std::uint64_t stuffing_numerator{115U}; ///< 1.15 stuffing factor.
 constexpr std::uint64_t stuffing_denominator{100U};

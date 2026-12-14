@@ -10,7 +10,7 @@
 #include <nexigen/core/enum_engine.hpp>
 #include <nexigen/core/serialization_mandate.hpp>
 
-namespace nexigen::hw::can {
+namespace nexigen::wire::can {
 
 /// @brief Origin of a CAN message timestamp.
 enum class CanTimestampSource : std::uint8_t {
@@ -19,28 +19,28 @@ enum class CanTimestampSource : std::uint8_t {
     Simulated,      ///< Virtual-bus timestamp.
 };
 
-} // namespace nexigen::hw::can
+} // namespace nexigen::wire::can
 
 namespace nexigen::core {
 
 /// @brief Vocabulary table for `CanTimestampSource`.
-template <> struct EnumTraits<nexigen::hw::can::CanTimestampSource> {
+template <> struct EnumTraits<nexigen::wire::can::CanTimestampSource> {
     /// @brief One value/name row.
     struct Entry {
-        nexigen::hw::can::CanTimestampSource value; ///< Enumerator.
-        std::string_view name;                      ///< Canonical name.
+        nexigen::wire::can::CanTimestampSource value; ///< Enumerator.
+        std::string_view name;                        ///< Canonical name.
     };
     /// @brief Canonical table.
     static constexpr std::array<Entry, 3> entries{{
-        {nexigen::hw::can::CanTimestampSource::Hardware, "Hardware"},
-        {nexigen::hw::can::CanTimestampSource::DriverFallback, "DriverFallback"},
-        {nexigen::hw::can::CanTimestampSource::Simulated, "Simulated"},
+        {nexigen::wire::can::CanTimestampSource::Hardware, "Hardware"},
+        {nexigen::wire::can::CanTimestampSource::DriverFallback, "DriverFallback"},
+        {nexigen::wire::can::CanTimestampSource::Simulated, "Simulated"},
     }};
 };
 
 } // namespace nexigen::core
 
-namespace nexigen::hw::can {
+namespace nexigen::wire::can {
 
 /// @brief Canonical name of a timestamp source.
 /// @param source Source to render.
@@ -67,18 +67,18 @@ void to_json(nlohmann::json& j, const CanTimestampSource source);
 /// @param source Destination, unchanged on failure.
 void from_json(const nlohmann::json& j, CanTimestampSource& source) noexcept;
 
-} // namespace nexigen::hw::can
+} // namespace nexigen::wire::can
 
 /// @brief `std::formatter` for `CanTimestampSource`.
 template <>
-struct std::formatter<nexigen::hw::can::CanTimestampSource> : std::formatter<std::string_view> {
+struct std::formatter<nexigen::wire::can::CanTimestampSource> : std::formatter<std::string_view> {
     /// @brief Format the source through its canonical name.
     /// @tparam Ctx Format context.
     /// @param source Source to render.
     /// @param ctx Context.
     /// @return Iterator past the text.
     template <class Ctx>
-    auto format(const nexigen::hw::can::CanTimestampSource source, Ctx& ctx) const {
-        return std::formatter<std::string_view>::format(nexigen::hw::can::to_string(source), ctx);
+    auto format(const nexigen::wire::can::CanTimestampSource source, Ctx& ctx) const {
+        return std::formatter<std::string_view>::format(nexigen::wire::can::to_string(source), ctx);
     }
 };

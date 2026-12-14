@@ -7,7 +7,7 @@
 
 namespace nexigen::canopen::decode {
 
-bool decode_emcy(const nexigen::hw::can::CanMessage& message, CoDecoded& out) noexcept {
+bool decode_emcy(const nexigen::wire::can::CanMessage& message, CoDecoded& out) noexcept {
     const auto event = canopen::decode_emcy(message);
     if (!event.has_value()) {
         return false;

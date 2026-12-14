@@ -7,16 +7,18 @@
 
 #include <nlohmann/json_fwd.hpp>
 
-#include <nexigen/hw/can/can_channel_state.hpp>
-#include <nexigen/hw/can/can_error_flags.hpp>
+#include <nexigen/wire/can/can_channel_state.hpp>
+#include <nexigen/wire/can/can_error_flags.hpp>
 
-namespace nexigen::hw::can {
+namespace nexigen::wire::can {
 
 /// @brief Health snapshot of one CAN channel.
 struct CanChannelStatus {
     /// @brief Stable transport payload type name (iceoryx2 `IOX2_TYPE_NAME`).
-    /// @note Equals the announced schema descriptor name so the recorder matches
-    ///       each event to its schema. No object storage.
+    /// @note Historical wire identity: kept as the `nexigen.hw.can` spelling
+    ///       across the move from `hw` to `wire` so existing `.nxrec` sessions
+    ///       remain readable. Equals the announced schema descriptor name. No
+    ///       object storage.
     static constexpr const char* IOX2_TYPE_NAME = "nexigen.hw.can.CanChannelStatus";
 
     CanChannelState state{CanChannelState::Unknown}; ///< Current state.
@@ -53,18 +55,18 @@ void to_json(nlohmann::json& j, const CanChannelStatus& status);
 /// @param status Destination.
 void from_json(const nlohmann::json& j, CanChannelStatus& status) noexcept;
 
-} // namespace nexigen::hw::can
+} // namespace nexigen::wire::can
 
 /// @brief `std::formatter` for `CanChannelStatus`.
 template <>
-struct std::formatter<nexigen::hw::can::CanChannelStatus> : std::formatter<std::string_view> {
+struct std::formatter<nexigen::wire::can::CanChannelStatus> : std::formatter<std::string_view> {
     /// @brief Format the status through `to_string`.
     /// @tparam Ctx Format context.
     /// @param status Status to render.
     /// @param ctx Context.
     /// @return Iterator past the text.
     template <class Ctx>
-    auto format(const nexigen::hw::can::CanChannelStatus& status, Ctx& ctx) const {
+    auto format(const nexigen::wire::can::CanChannelStatus& status, Ctx& ctx) const {
         const std::string text = status.to_string();
         return std::formatter<std::string_view>::format(text, ctx);
     }

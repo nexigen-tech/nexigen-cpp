@@ -7,7 +7,7 @@
 #include <optional>
 
 #include <nexigen/com/event/event_header.hpp>
-#include <nexigen/hw/can/can_message.hpp>
+#include <nexigen/wire/can/can_message.hpp>
 
 #include "can_ingress_record.hpp"
 
@@ -63,7 +63,7 @@ public:
     ///         anchor is still fresh or UTC is unavailable.
     [[nodiscard]] std::optional<AnchorEvent>
     observe(const nexigen::com::EventHeader& header,
-            const nexigen::hw::can::CanMessage& message) noexcept;
+            const nexigen::wire::can::CanMessage& message) noexcept;
 
     /// @brief Current anchor epoch.
     /// @return Epoch index, starting at zero.

@@ -1,7 +1,7 @@
 #include <nexigen/hw/can/com/can_transmitter.hpp>
 
 #include <nexigen/com/event/event_producer.hpp>
-#include <nexigen/hw/can/can_event_code.hpp>
+#include <nexigen/wire/can/can_event_code.hpp>
 #include <nexigen/hw/can/com/can_transport.hpp>
 
 #include <utility>
@@ -10,7 +10,7 @@ namespace nexigen::hw::can {
 
 CanTransmitter::CanTransmitter(
     CanDriver& driver, com::Node& node, std::span<const CanChannelConfig> configs,
-    std::span<com::EventProducer<CanChannelStatus>*> status_producers) noexcept
+    std::span<com::EventProducer<wire::can::CanChannelStatus>*> status_producers) noexcept
     : driver_(&driver) {
     channels_.reserve(configs.size());
     for (std::size_t i = 0; i < configs.size(); ++i) {
@@ -70,7 +70,7 @@ CanTransmitter::Channel* CanTransmitter::find(std::string_view channel) noexcept
     return nullptr;
 }
 
-void CanTransmitter::on_driver_message(const CanMessage& message) noexcept {
+void CanTransmitter::on_driver_message(const wire::can::CanMessage& message) noexcept {
     for (auto& channel : channels_) {
         if (channel->config.channel_id != message.channel_id) {
             continue;
@@ -95,31 +95,33 @@ void CanTransmitter::publish_status(Channel& channel) noexcept {
     const std::uint64_t timestamp = now ? now->nanoseconds() : 0U;
     channel.last_status_ns = timestamp;
     static_cast<void>(channel.status_producer->publish(
-        channel.tracker.status(), event_status,
+        channel.tracker.status(), wire::can::event_status,
         com::EventTime{timestamp, com::TimestampDomain::Hardware}, com::HardwareMetadata{}));
 }
 
-core::Status CanTransmitter::enqueue(std::string_view channel, const CanMessage& message) noexcept {
-    CanMessageBatch packet{};
+core::Status CanTransmitter::enqueue(std::string_view channel,
+                                     const wire::can::CanMessage& message) noexcept {
+    wire::can::CanMessageBatch packet{};
     packet.channel_id = message.channel_id;
     packet.count = 1U;
     packet.messages[0] = message;
     return enqueue_batch(channel, packet);
 }
 
-core::Status CanTransmitter::validate_message(Channel& channel, CanMessage& message,
+core::Status CanTransmitter::validate_message(Channel& channel, wire::can::CanMessage& message,
                                               std::uint64_t& fallback_ns) noexcept {
     if (const core::Status valid = message.validate(); !valid) {
         return valid;
     }
-    if (message.kind == CanMessageKind::Error || message.kind == CanMessageKind::Overload ||
-        message.kind == CanMessageKind::BusIdle) {
+    if (message.kind == wire::can::CanMessageKind::Error ||
+        message.kind == wire::can::CanMessageKind::Overload ||
+        message.kind == wire::can::CanMessageKind::BusIdle) {
         return std::unexpected(core::ErrorCode::InvalidArgument);
     }
     if (message.channel_id != channel.config.channel_id) {
         return std::unexpected(core::ErrorCode::InvalidArgument);
     }
-    if (message.kind == CanMessageKind::FdData && !channel.config.fd_enabled) {
+    if (message.kind == wire::can::CanMessageKind::FdData && !channel.config.fd_enabled) {
         return std::unexpected(core::ErrorCode::UnsupportedFormat);
     }
     if (message.hardware_timestamp_ns == 0U) {
@@ -131,22 +133,22 @@ core::Status CanTransmitter::validate_message(Channel& channel, CanMessage& mess
             fallback_ns = now->nanoseconds();
         }
         message.hardware_timestamp_ns = fallback_ns;
-        message.timestamp_source = CanTimestampSource::Simulated;
+        message.timestamp_source = wire::can::CanTimestampSource::Simulated;
     }
-    if (message.origin == CanMessageOrigin::Unknown) {
-        message.origin = CanMessageOrigin::LocalTransmit;
+    if (message.origin == wire::can::CanMessageOrigin::Unknown) {
+        message.origin = wire::can::CanMessageOrigin::LocalTransmit;
     }
     return {};
 }
 
 core::Status CanTransmitter::enqueue_batch(std::string_view channel,
-                                           const CanMessageBatch& batch) noexcept {
+                                           const wire::can::CanMessageBatch& batch) noexcept {
     Channel* target = find(channel);
     if (target == nullptr) {
         return std::unexpected(core::ErrorCode::NotFound);
     }
-    if (batch.count == 0U || batch.count > CanMessageBatch::max_messages || batch.reserved != 0U ||
-        batch.first_sequence > UINT64_MAX - batch.count) {
+    if (batch.count == 0U || batch.count > wire::can::CanMessageBatch::max_messages ||
+        batch.reserved != 0U || batch.first_sequence > UINT64_MAX - batch.count) {
         target->rejected.fetch_add(batch.count, std::memory_order_relaxed);
         return std::unexpected(core::ErrorCode::InvalidArgument);
     }
@@ -154,7 +156,7 @@ core::Status CanTransmitter::enqueue_batch(std::string_view channel,
         target->rejected.fetch_add(batch.count, std::memory_order_relaxed);
         return std::unexpected(core::ErrorCode::InvalidArgument);
     }
-    CanMessageBatch pending = batch;
+    wire::can::CanMessageBatch pending = batch;
     std::uint64_t fallback_ns = 0U;
     for (std::size_t index = 0; index < pending.count; ++index) {
         if (const core::Status valid =
@@ -195,7 +197,7 @@ std::uint64_t CanTransmitter::failed() const noexcept {
     return total;
 }
 
-void CanTransmitter::submit_packet(Channel& channel, CanMessageBatch& packet) noexcept {
+void CanTransmitter::submit_packet(Channel& channel, wire::can::CanMessageBatch& packet) noexcept {
     if (packet.count == 0U) {
         return;
     }
@@ -218,14 +220,14 @@ void CanTransmitter::submit_packet(Channel& channel, CanMessageBatch& packet) no
     } else {
         channel.failed.fetch_add(packet.count, std::memory_order_relaxed);
         if (status.error() == core::ErrorCode::SystemError) {
-            channel.tracker.set_state(CanChannelState::Warning);
+            channel.tracker.set_state(wire::can::CanChannelState::Warning);
             publish_status(channel);
         }
     }
 }
 
 void CanTransmitter::submit_loop(Channel& channel, std::stop_token token) noexcept {
-    CanMessageBatch packet{};
+    wire::can::CanMessageBatch packet{};
     while (!token.stop_requested()) {
         if (!channel.ring.try_pop(packet)) {
             std::this_thread::sleep_for(std::chrono::microseconds{100});
@@ -235,7 +237,7 @@ void CanTransmitter::submit_loop(Channel& channel, std::stop_token token) noexce
     }
 }
 
-void CanTransmitter::TrackingSink::on_message(const CanMessage& message) noexcept {
+void CanTransmitter::TrackingSink::on_message(const wire::can::CanMessage& message) noexcept {
     owner_->on_driver_message(message);
 }
 

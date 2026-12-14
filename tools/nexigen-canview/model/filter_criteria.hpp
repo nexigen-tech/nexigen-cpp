@@ -8,7 +8,7 @@
 
 #include <nlohmann/json.hpp>
 
-#include <nexigen/hw/can/can_message_origin.hpp>
+#include <nexigen/wire/can/can_message_origin.hpp>
 
 #include "can_record_view.hpp"
 #include "record_source.hpp"

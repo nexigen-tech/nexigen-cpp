@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-#include <nexigen/hw/can/can_message.hpp>
+#include <nexigen/wire/can/can_message.hpp>
 
 #include "record_source.hpp"
 
@@ -76,11 +76,11 @@ private:
     [[nodiscard]] static bool matches(const CanRecordView& record, std::uint16_t channel_id,
                                       std::uint32_t can_id, bool extended) noexcept;
     /// @brief Count transitions between two adjacent frames.
-    void count_transitions(const nexigen::hw::can::CanMessage& previous,
-                           const nexigen::hw::can::CanMessage& current) noexcept;
+    void count_transitions(const nexigen::wire::can::CanMessage& previous,
+                           const nexigen::wire::can::CanMessage& current) noexcept;
 
     std::array<std::array<BitActivityCell, 8>, max_bytes> matrix_{}; ///< Matrix.
-    std::vector<nexigen::hw::can::CanMessage> frames_{};             ///< Retained frames.
+    std::vector<nexigen::wire::can::CanMessage> frames_{};           ///< Retained frames.
     std::size_t bytes_{8U};                                          ///< Byte rows.
     std::uint32_t frame_count_{0};                                   ///< Frames retained.
     std::uint64_t span_ns_{0};                                       ///< Newest minus oldest.

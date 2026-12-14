@@ -16,8 +16,8 @@
 #include <nexigen/com/schema/schema_announcer.hpp>
 #include <nexigen/com/schema/schema_descriptor.hpp>
 #include <nexigen/core/result.hpp>
-#include <nexigen/hw/can/can_message.hpp>
-#include <nexigen/hw/can/can_message_batch.hpp>
+#include <nexigen/wire/can/can_message.hpp>
+#include <nexigen/wire/can/can_message_batch.hpp>
 #include <nexigen/hw/can/com/can_transport.hpp>
 #include <nexigen/hw/can/can_message_ring.hpp>
 
@@ -39,7 +39,7 @@ public:
     ///        this publisher.
     /// @param schema `CanMessageBatch` schema descriptor announced on the run's
     ///        schema channel (re-announced on an interval).
-    CanPublisher(com::EventProducer<CanMessageBatch>* producer, std::uint16_t channel_id,
+    CanPublisher(com::EventProducer<wire::can::CanMessageBatch>* producer, std::uint16_t channel_id,
                  com::Node& node, com::SchemaDescriptor schema) noexcept
         : producer_(producer), channel_id_(channel_id) {
         worker_ = std::jthread([this](std::stop_token token) { publish_loop(token); });
@@ -68,12 +68,13 @@ public:
     /// @param message Message to publish; a zero timestamp is filled with host time.
     /// @return `Notified` when enqueued, `BufferFull` when the queue is full, or
     ///         a validation/time error.
-    [[nodiscard]] core::Result<com::PublishOutcome> send(const CanMessage& message) noexcept {
+    [[nodiscard]] core::Result<com::PublishOutcome>
+    send(const wire::can::CanMessage& message) noexcept {
         if (producer_ == nullptr) {
             failed_.fetch_add(1U, std::memory_order_relaxed);
             return std::unexpected(core::ErrorCode::NotInitialized);
         }
-        CanMessage outgoing = message;
+        wire::can::CanMessage outgoing = message;
         if (outgoing.channel_id != channel_id_) {
             failed_.fetch_add(1U, std::memory_order_relaxed);
             return std::unexpected(core::ErrorCode::InvalidArgument);
@@ -82,8 +83,9 @@ public:
             failed_.fetch_add(1U, std::memory_order_relaxed);
             return std::unexpected(valid.error());
         }
-        if (outgoing.kind == CanMessageKind::Error || outgoing.kind == CanMessageKind::Overload ||
-            outgoing.kind == CanMessageKind::BusIdle) {
+        if (outgoing.kind == wire::can::CanMessageKind::Error ||
+            outgoing.kind == wire::can::CanMessageKind::Overload ||
+            outgoing.kind == wire::can::CanMessageKind::BusIdle) {
             failed_.fetch_add(1U, std::memory_order_relaxed);
             return std::unexpected(core::ErrorCode::InvalidArgument);
         }
@@ -94,8 +96,8 @@ public:
                 return std::unexpected(now.error());
             }
             outgoing.hardware_timestamp_ns = now->nanoseconds();
-            outgoing.timestamp_source = CanTimestampSource::Simulated;
-            outgoing.origin = CanMessageOrigin::LocalTransmit;
+            outgoing.timestamp_source = wire::can::CanTimestampSource::Simulated;
+            outgoing.origin = wire::can::CanMessageOrigin::LocalTransmit;
         }
         if (!ring_.try_push(outgoing)) {
             failed_.fetch_add(1U, std::memory_order_relaxed);
@@ -107,8 +109,8 @@ public:
     /// @brief Pop messages from the ring and publish bounded packets.
     /// @param token Stop token for graceful shutdown.
     void publish_loop(std::stop_token token) noexcept {
-        CanMessage message{};
-        CanMessageBatch batch{};
+        wire::can::CanMessage message{};
+        wire::can::CanMessageBatch batch{};
         batch.channel_id = channel_id_;
         auto batch_started = std::chrono::steady_clock::now();
         constexpr auto flush_interval = std::chrono::milliseconds{10};
@@ -127,7 +129,7 @@ public:
             }
             batch.messages[batch.count++] = message;
             ++next_sequence_;
-            if (batch.count == CanMessageBatch::max_messages) {
+            if (batch.count == wire::can::CanMessageBatch::max_messages) {
                 flush_batch(batch);
             }
         }
@@ -148,13 +150,13 @@ public:
     }
 
 private:
-    void flush_batch(CanMessageBatch& batch) noexcept {
+    void flush_batch(wire::can::CanMessageBatch& batch) noexcept {
         if (batch.count == 0U || producer_ == nullptr) {
             return;
         }
-        const CanMessage& first = batch.messages[0];
-        const auto outcome =
-            producer_->publish(batch, event_tx, event_time(first), hardware_metadata(first));
+        const wire::can::CanMessage& first = batch.messages[0];
+        const auto outcome = producer_->publish(batch, wire::can::event_tx, event_time(first),
+                                                hardware_metadata(first));
         if (outcome.has_value()) {
             sent_.fetch_add(batch.count, std::memory_order_relaxed);
         } else {
@@ -164,9 +166,9 @@ private:
         batch.channel_id = channel_id_;
     }
 
-    com::EventProducer<CanMessageBatch>* producer_{nullptr};
+    com::EventProducer<wire::can::CanMessageBatch>* producer_{nullptr};
     std::uint16_t channel_id_{0};
-    detail::SpscRing<CanMessage, 1024> ring_{};
+    detail::SpscRing<wire::can::CanMessage, 1024> ring_{};
     std::atomic<std::uint64_t> sent_{0};
     std::atomic<std::uint64_t> failed_{0};
     std::uint64_t next_sequence_{0};

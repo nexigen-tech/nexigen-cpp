@@ -50,7 +50,7 @@
 #include <nexigen/canopen/sdo_assembler.hpp>
 #include <nexigen/canopen/sdo_completed_write.hpp>
 #include <nexigen/canopen/sdo_event_kind.hpp>
-#include <nexigen/hw/can/can_message.hpp>
+#include <nexigen/wire/can/can_message.hpp>
 
 namespace {
 
@@ -125,7 +125,7 @@ std::uint64_t allocation_counter_disarm() noexcept {
 namespace {
 
 namespace co = nexigen::canopen;
-namespace hwcan = nexigen::hw::can;
+namespace hwcan = nexigen::wire::can;
 
 int failures = 0;
 

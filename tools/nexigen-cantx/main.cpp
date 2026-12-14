@@ -7,7 +7,7 @@
 #include <nexigen/app/application.hpp>
 #include <nexigen/app/application_events.hpp>
 #include <nexigen/app/policies/console_policy.hpp>
-#include <nexigen/hw/can/can_channel_status.hpp>
+#include <nexigen/wire/can/can_channel_status.hpp>
 #include <nexigen/hw/can/can_service_names.hpp>
 #include <nexigen/hw/can/can_tool_options.hpp>
 #include <nexigen/hw/can/com/can_transmitter.hpp>
@@ -16,14 +16,15 @@
 
 namespace app = nexigen::app;
 namespace can = nexigen::hw::can;
+namespace wire = nexigen::wire::can;
 
 namespace {
 using Policy = app::policies::ConsolePolicy;
 using Runtime = app::Application<Policy>;
 
-nexigen::core::Result<std::vector<nexigen::com::EventProducer<can::CanChannelStatus>*>>
+nexigen::core::Result<std::vector<nexigen::com::EventProducer<wire::CanChannelStatus>*>>
 make_status_producers(Runtime& runtime, std::span<const can::CanChannelConfig> channels) {
-    std::vector<nexigen::com::EventProducer<can::CanChannelStatus>*> producers;
+    std::vector<nexigen::com::EventProducer<wire::CanChannelStatus>*> producers;
     producers.reserve(channels.size());
     for (const auto& channel : channels) {
         auto service = can::status_service(channel.name);
@@ -31,7 +32,7 @@ make_status_producers(Runtime& runtime, std::span<const can::CanChannelConfig> c
             return std::unexpected(nexigen::core::ErrorCode::InvalidArgument);
         }
         auto* producer =
-            runtime.publish<can::CanChannelStatus>(*service, can::status_channel_config());
+            runtime.publish<wire::CanChannelStatus>(*service, can::status_channel_config());
         if (producer == nullptr) {
             return std::unexpected(nexigen::core::ErrorCode::SystemError);
         }
@@ -46,9 +47,9 @@ bool subscribe_tx(Runtime& runtime, std::span<const can::CanChannelConfig> chann
         if (!service) {
             return false;
         }
-        const bool attached = runtime.subscribe_with_config<can::CanMessageBatch>(
+        const bool attached = runtime.subscribe_with_config<wire::CanMessageBatch>(
             *service,
-            [&transmitter, name = channel.name](const can::CanMessageBatch& batch) {
+            [&transmitter, name = channel.name](const wire::CanMessageBatch& batch) {
                 static_cast<void>(transmitter.enqueue_batch(name, batch));
             },
             can::batch_channel_config());

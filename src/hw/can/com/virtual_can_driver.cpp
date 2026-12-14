@@ -9,13 +9,14 @@ namespace nexigen::hw::can {
 
 namespace {
 
-using BatchEventCb = std::function<void(const com::EventHeader&, const CanMessageBatch&)>;
+using BatchEventCb =
+    std::function<void(const com::EventHeader&, const wire::can::CanMessageBatch&)>;
 
 BatchEventCb make_batch_callback(ICanMessageSink& sink, std::atomic<std::uint64_t>& lost_messages,
                                  std::uint16_t channel_id) {
     auto expected = std::make_shared<std::optional<std::uint64_t>>();
     return [&sink, &lost_messages, expected, channel_id](const com::EventHeader&,
-                                                         const CanMessageBatch& batch) {
+                                                         const wire::can::CanMessageBatch& batch) {
         if (batch.channel_id != channel_id || batch.count == 0U) {
             return;
         }
@@ -96,7 +97,7 @@ core::Status VirtualCanDriver::open_channel(const CanChannelConfig& config,
     }
     const com::ChannelConfig channel_config = batch_channel_config();
     auto rx_channel =
-        com::EventChannel<CanMessageBatch>::create(*node_, *rx_service, channel_config);
+        com::EventChannel<wire::can::CanMessageBatch>::create(*node_, *rx_service, channel_config);
     if (!rx_channel) {
         return std::unexpected(core::ErrorCode::SystemError);
     }
@@ -119,8 +120,8 @@ core::Status VirtualCanDriver::open_channel(const CanChannelConfig& config,
 }
 
 core::Status VirtualCanDriver::submit(std::string_view channel,
-                                      const CanMessage& message) noexcept {
-    CanMessageBatch batch{};
+                                      const wire::can::CanMessage& message) noexcept {
+    wire::can::CanMessageBatch batch{};
     batch.channel_id = message.channel_id;
     batch.count = 1U;
     batch.messages[0] = message;
@@ -128,7 +129,7 @@ core::Status VirtualCanDriver::submit(std::string_view channel,
 }
 
 core::Status VirtualCanDriver::submit_batch(std::string_view channel,
-                                            const CanMessageBatch& batch) noexcept {
+                                            const wire::can::CanMessageBatch& batch) noexcept {
     EndpointBase* endpoint = find(channel);
     if (endpoint == nullptr) {
         return std::unexpected(core::ErrorCode::NotFound);
@@ -140,8 +141,8 @@ core::Status VirtualCanDriver::submit_batch(std::string_view channel,
     if (producer == nullptr) {
         return std::unexpected(core::ErrorCode::SystemError);
     }
-    const CanMessage& first = batch.messages[0];
-    if (!producer->publish(batch, event_tx, event_time(first), hardware_metadata(first))
+    const wire::can::CanMessage& first = batch.messages[0];
+    if (!producer->publish(batch, wire::can::event_tx, event_time(first), hardware_metadata(first))
              .has_value()) {
         return std::unexpected(core::ErrorCode::SystemError);
     }

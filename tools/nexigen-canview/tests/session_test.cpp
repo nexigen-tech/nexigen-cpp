@@ -8,7 +8,7 @@
 
 #include <nlohmann/json.hpp>
 
-#include <nexigen/hw/can/can_message.hpp>
+#include <nexigen/wire/can/can_message.hpp>
 
 #include "bit_activity.hpp"
 #include "can_record_ring.hpp"
@@ -29,7 +29,7 @@ namespace {
 
 namespace canview = nexigen::canview;
 namespace cod = nexigen::canopen::decode;
-namespace hwcan = nexigen::hw::can;
+namespace hwcan = nexigen::wire::can;
 
 canview::CanViewSessionHeader make_header(std::uint64_t boot_token = 42U) {
     canview::CanViewSessionHeader header{};

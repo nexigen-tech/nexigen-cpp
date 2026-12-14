@@ -40,7 +40,7 @@ public:
     /// @param now_ns Host monotonic time.
     /// @param dictionary Optional dictionary for object names.
     /// @return `true` when the frame looked like SDO traffic.
-    bool feed(const nexigen::hw::can::CanMessage& message, bool response, CoDecoded& out,
+    bool feed(const nexigen::wire::can::CanMessage& message, bool response, CoDecoded& out,
               std::uint64_t now_ns, const EdsDictionary* dictionary = nullptr);
 
     /// @brief Take the next completed write.

@@ -93,7 +93,7 @@ std::uint32_t CanOpenDecoder::colour(const CoDecoded& decoded) const noexcept {
     return co_colour(decoded, binding, colour_mode_);
 }
 
-void CanOpenDecoder::apply_nmt(const nexigen::hw::can::CanMessage& message,
+void CanOpenDecoder::apply_nmt(const nexigen::wire::can::CanMessage& message,
                                const canopen::MonitorFrameResult& result) noexcept {
     if (!result.nmt.has_value()) {
         return;
@@ -113,7 +113,7 @@ void CanOpenDecoder::apply_nmt(const nexigen::hw::can::CanMessage& message,
     }
 }
 
-void CanOpenDecoder::apply_heartbeat(const nexigen::hw::can::CanMessage& message,
+void CanOpenDecoder::apply_heartbeat(const nexigen::wire::can::CanMessage& message,
                                      const canopen::MonitorFrameResult& result,
                                      std::uint64_t now_ns) noexcept {
     if (!result.heartbeat.has_value()) {
@@ -125,8 +125,8 @@ void CanOpenDecoder::apply_heartbeat(const nexigen::hw::can::CanMessage& message
     }
 }
 
-canopen::MonitorFrameResult CanOpenDecoder::feed_frame(const nexigen::hw::can::CanMessage& message,
-                                                       std::uint64_t now_ns) {
+canopen::MonitorFrameResult
+CanOpenDecoder::feed_frame(const nexigen::wire::can::CanMessage& message, std::uint64_t now_ns) {
     const canopen::MonitorFrameResult result = monitor_.feed(message, now_ns);
     if (!result.routed) {
         return result;
@@ -143,7 +143,7 @@ void CanOpenDecoder::expire(std::uint64_t now_ns) noexcept {
     monitor_.expire(now_ns);
 }
 
-void CanOpenDecoder::decode_pdo_record(const nexigen::hw::can::CanMessage& message,
+void CanOpenDecoder::decode_pdo_record(const nexigen::wire::can::CanMessage& message,
                                        CoService service, std::uint8_t pdo, std::uint16_t slot,
                                        std::uint8_t epoch, CoDecoded& out) {
     CoNodeRuntime* node = ensure_runtime(slot);
@@ -190,7 +190,7 @@ bool render_control_marker(CoService service, CoDecoded& out) {
     return false;
 }
 
-bool render_stateless_event(const nexigen::hw::can::CanMessage& message,
+bool render_stateless_event(const nexigen::wire::can::CanMessage& message,
                             const canopen::MonitorFrameResult& result, CoDecoded& out) {
     switch (result.service) {
         case CoService::Nmt:
@@ -208,7 +208,7 @@ bool render_stateless_event(const nexigen::hw::can::CanMessage& message,
     }
 }
 
-bool render_presented_event(const nexigen::hw::can::CanMessage& message, CoService service,
+bool render_presented_event(const nexigen::wire::can::CanMessage& message, CoService service,
                             CoDecoded& out) {
     switch (service) {
         case CoService::Nmt:
@@ -228,7 +228,7 @@ bool render_presented_event(const nexigen::hw::can::CanMessage& message, CoServi
 
 } // namespace
 
-bool CanOpenDecoder::render_result_stateless(const nexigen::hw::can::CanMessage& message,
+bool CanOpenDecoder::render_result_stateless(const nexigen::wire::can::CanMessage& message,
                                              const canopen::MonitorFrameResult& result,
                                              CoDecoded& out) {
     if (render_control_marker(result.service, out)) {
@@ -237,7 +237,7 @@ bool CanOpenDecoder::render_result_stateless(const nexigen::hw::can::CanMessage&
     return render_stateless_event(message, result, out);
 }
 
-void CanOpenDecoder::render_result_data(const nexigen::hw::can::CanMessage& message,
+void CanOpenDecoder::render_result_data(const nexigen::wire::can::CanMessage& message,
                                         const canopen::MonitorFrameResult& result, CoDecoded& out) {
     if (result.service == CoService::SdoRequest || result.service == CoService::SdoResponse) {
         const NodeBinding* binding =
@@ -255,7 +255,7 @@ void CanOpenDecoder::render_result_data(const nexigen::hw::can::CanMessage& mess
     out.status = CoDecodeStatus::Unavailable;
 }
 
-void CanOpenDecoder::render_result(const nexigen::hw::can::CanMessage& message,
+void CanOpenDecoder::render_result(const nexigen::wire::can::CanMessage& message,
                                    const canopen::MonitorFrameResult& result, CoDecoded& out) {
     if (render_result_stateless(message, result, out)) {
         return;
@@ -263,7 +263,7 @@ void CanOpenDecoder::render_result(const nexigen::hw::can::CanMessage& message,
     render_result_data(message, result, out);
 }
 
-CoDecoded CanOpenDecoder::decode(const nexigen::hw::can::CanMessage& message,
+CoDecoded CanOpenDecoder::decode(const nexigen::wire::can::CanMessage& message,
                                  std::uint8_t map_epoch, std::uint64_t now_ns) {
     CoDecoded out{};
     const canopen::MonitorFrameResult result = feed_frame(message, now_ns);
@@ -281,7 +281,7 @@ CoDecoded CanOpenDecoder::decode(const nexigen::hw::can::CanMessage& message,
 }
 
 void CanOpenDecoder::render_presented_sdo(const canopen::CobIdRoute& route,
-                                          const nexigen::hw::can::CanMessage& message,
+                                          const nexigen::wire::can::CanMessage& message,
                                           const CompletedWrite* write, CoDecoded& out) {
     const NodeBinding* binding =
         route.slot < CanOpenRegistry::capacity ? registry_->at(route.slot) : nullptr;
@@ -298,7 +298,7 @@ void CanOpenDecoder::render_presented_sdo(const canopen::CobIdRoute& route,
 }
 
 void CanOpenDecoder::render_presented(const canopen::CobIdRoute& route,
-                                      const nexigen::hw::can::CanMessage& message,
+                                      const nexigen::wire::can::CanMessage& message,
                                       std::uint8_t map_epoch, const CompletedWrite* write,
                                       CoDecoded& out) {
     if (render_control_marker(route.service, out)) {
@@ -318,7 +318,7 @@ void CanOpenDecoder::render_presented(const canopen::CobIdRoute& route,
     out.status = CoDecodeStatus::Unavailable;
 }
 
-CoDecoded CanOpenDecoder::present(const nexigen::hw::can::CanMessage& message,
+CoDecoded CanOpenDecoder::present(const nexigen::wire::can::CanMessage& message,
                                   std::uint8_t map_epoch, const CompletedWrite* write) {
     CoDecoded out{};
     const auto route =

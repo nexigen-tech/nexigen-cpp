@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-#include <nexigen/hw/can/can_message.hpp>
+#include <nexigen/wire/can/can_message.hpp>
 
 #include "can_record_view.hpp"
 #include "overwrite_key.hpp"
@@ -33,13 +33,13 @@ struct OverwriteRow {
     static constexpr std::size_t rate_buckets{10U}; ///< 100 ms buckets covering 1 s.
     static constexpr std::size_t delta_window{32U}; ///< Valid periods kept.
 
-    OverwriteKey key{};                    ///< Row identity.
-    nexigen::hw::can::CanMessage latest{}; ///< Latest payload.
-    std::uint64_t last_seq{0};             ///< Latest record number.
-    std::uint64_t count{0};                ///< Lifetime count.
-    std::uint64_t first_ns{0};             ///< First hardware timestamp.
-    std::uint64_t last_ns{0};              ///< Latest hardware timestamp.
-    std::uint64_t last_touch{0};           ///< LRU stamp.
+    OverwriteKey key{};                      ///< Row identity.
+    nexigen::wire::can::CanMessage latest{}; ///< Latest payload.
+    std::uint64_t last_seq{0};               ///< Latest record number.
+    std::uint64_t count{0};                  ///< Lifetime count.
+    std::uint64_t first_ns{0};               ///< First hardware timestamp.
+    std::uint64_t last_ns{0};                ///< Latest hardware timestamp.
+    std::uint64_t last_touch{0};             ///< LRU stamp.
 
     std::array<std::uint64_t, rate_buckets> rate_count{}; ///< Per-bucket counts.
     std::array<std::int64_t, rate_buckets> rate_epoch{};  ///< Bucket indices.
@@ -64,7 +64,7 @@ struct OverwriteRow {
     /// @param message New payload.
     /// @param now_ns UI monotonic time.
     /// @param anomaly_threshold_ns Period outlier threshold.
-    void observe(const nexigen::hw::can::CanMessage& message, std::uint64_t now_ns,
+    void observe(const nexigen::wire::can::CanMessage& message, std::uint64_t now_ns,
                  std::int64_t anomaly_threshold_ns) noexcept;
 
     /// @brief Clear the period window and mark the next period anomalous.

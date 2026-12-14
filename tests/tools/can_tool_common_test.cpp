@@ -19,6 +19,7 @@
 namespace app = nexigen::app;
 namespace com = nexigen::com;
 namespace can = nexigen::hw::can;
+namespace wire = nexigen::wire::can;
 namespace tools_can = nexigen::tools::can;
 
 namespace {
@@ -78,10 +79,10 @@ int main() {
     NX_CHECK(status.has_value());
 
     can::VendorCanDriver driver;
-    std::span<com::EventProducer<can::CanChannelStatus>*> status_span{};
+    std::span<com::EventProducer<wire::CanChannelStatus>*> status_span{};
     if (status.has_value()) {
         status_span =
-            std::span<com::EventProducer<can::CanChannelStatus>*>(status->data(), status->size());
+            std::span<com::EventProducer<wire::CanChannelStatus>*>(status->data(), status->size());
     }
     can::CanTransmitter transmitter{driver, runtime->node(), channels, status_span};
     NX_CHECK(tools_can::subscribe_tx(*runtime, channels, transmitter));

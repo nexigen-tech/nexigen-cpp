@@ -63,7 +63,7 @@ ReplayReport replay_into_ring(const ImportResult& result, CanRecordRing& ring) {
     ReplayReport report{};
     for (const SessionRecord& record : result.records) {
         if (record.type == CanViewRecordType::Frame) {
-            nexigen::hw::can::CanMessage message = record.frame.message;
+            nexigen::wire::can::CanMessage message = record.frame.message;
             if (message.hardware_timestamp_ns == 0U) {
                 message.hardware_timestamp_ns = record.frame.hw_ts_ns;
             }
@@ -72,7 +72,7 @@ ReplayReport replay_into_ring(const ImportResult& result, CanRecordRing& ring) {
                 ring.push(message, record.frame.delta_id_ns, CanRecordView::no_node, meta, 0U, 0U));
             ++report.frames;
         } else if (record.type == CanViewRecordType::Gap) {
-            nexigen::hw::can::CanMessage marker{};
+            nexigen::wire::can::CanMessage marker{};
             marker.channel_id = record.gap.channel_id;
             marker.hardware_timestamp_ns = record.gap.hw_ts_ns;
             const std::uint8_t meta =

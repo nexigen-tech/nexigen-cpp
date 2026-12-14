@@ -8,7 +8,7 @@ target_include_directories(nexigen_canopen PUBLIC
     $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>
     $<INSTALL_INTERFACE:include>
 )
-target_link_libraries(nexigen_canopen PUBLIC nexigen_core nexigen_hw_can)
+target_link_libraries(nexigen_canopen PUBLIC nexigen_core nexigen_wire)
 
 target_sources(nexigen_canopen
     PUBLIC

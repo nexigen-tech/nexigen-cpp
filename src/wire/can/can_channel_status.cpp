@@ -1,7 +1,7 @@
-#include <nexigen/hw/can/can_channel_status.hpp>
+#include <nexigen/wire/can/can_channel_status.hpp>
 #include <nexigen/core/json_field.hpp>
 
-namespace nexigen::hw::can {
+namespace nexigen::wire::can {
 
 std::string CanChannelStatus::to_string() const {
     return std::format(
@@ -48,4 +48,4 @@ void from_json(const nlohmann::json& j, CanChannelStatus& status) noexcept {
     core::detail::read_unsigned(j, "timestamp_ns", status.timestamp_ns);
 }
 
-} // namespace nexigen::hw::can
+} // namespace nexigen::wire::can

@@ -74,7 +74,6 @@ endif()
 
 # Создаем единую интерфейсную цель с правилами компиляции
 add_library(nexigen_options INTERFACE)
-
 include(GNUInstallDirs)
 
 # Применяем функции из наших скриптов
@@ -160,6 +159,7 @@ include(Pch)
 find_package(Threads REQUIRED)
 add_subdirectory(src/core)
 add_subdirectory(src/runtime)
+add_subdirectory(src/wire)
 add_subdirectory(src/chrono)
 add_subdirectory(src/contracts)
 add_subdirectory(src/diagnostics)
@@ -255,7 +255,6 @@ if(NEXIGEN_BUILD_TESTS OR NEXIGEN_BUILD_EXAMPLES OR NEXIGEN_BUILD_LOGVIEW
 endif()
 
 include(Quarantine)
-
 if(NEXIGEN_BUILD_TESTS)
     add_subdirectory(tests)
 endif()
@@ -296,7 +295,7 @@ set(NEXIGEN_EXPORT_TARGETS
     nexigen_app
     nexigen_exec
     nexigen_hub
-    nexigen_recorder
+    nexigen_recorder nexigen_wire
     nexigen_hw_can
     nexigen_canopen nexigen_canopen_decode nexigen_canopen_observability)
 if(NEXIGEN_ENABLE_COM)
@@ -318,6 +317,7 @@ set_target_properties(nexigen_app         PROPERTIES EXPORT_NAME app)
 set_target_properties(nexigen_exec      PROPERTIES EXPORT_NAME exec)
 set_target_properties(nexigen_hub         PROPERTIES EXPORT_NAME hub)
 set_target_properties(nexigen_recorder    PROPERTIES EXPORT_NAME recorder)
+set_target_properties(nexigen_wire        PROPERTIES EXPORT_NAME wire)
 set_target_properties(nexigen_hw_can      PROPERTIES EXPORT_NAME hw_can)
 set_target_properties(nexigen_canopen     PROPERTIES EXPORT_NAME canopen)
 set_target_properties(nexigen_canopen_decode PROPERTIES EXPORT_NAME canopen::decode)

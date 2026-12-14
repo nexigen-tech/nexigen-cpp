@@ -6,7 +6,7 @@
 #include <nexigen/com/event/event_producer.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/hw/can/can_channel_config.hpp>
-#include <nexigen/hw/can/can_channel_status.hpp>
+#include <nexigen/wire/can/can_channel_status.hpp>
 #include <nexigen/hw/can/can_service_names.hpp>
 #include <nexigen/hw/can/com/can_transmitter.hpp>
 #include <nexigen/hw/can/com/can_transport.hpp>
@@ -15,16 +15,16 @@ namespace nexigen::tools::can {
 
 /// @brief Create one rx producer per channel for a receiver tool.
 template <class Runtime>
-[[nodiscard]] core::Result<std::vector<com::EventProducer<hw::can::CanMessageBatch>*>>
+[[nodiscard]] core::Result<std::vector<com::EventProducer<wire::can::CanMessageBatch>*>>
 make_rx_producers(Runtime& runtime, std::span<const hw::can::CanChannelConfig> channels) {
-    std::vector<com::EventProducer<hw::can::CanMessageBatch>*> producers;
+    std::vector<com::EventProducer<wire::can::CanMessageBatch>*> producers;
     producers.reserve(channels.size());
     for (const auto& channel : channels) {
         auto service = hw::can::rx_service(channel.name);
         if (!service) {
             return std::unexpected(core::ErrorCode::InvalidArgument);
         }
-        auto* producer = runtime.template publish<hw::can::CanMessageBatch>(
+        auto* producer = runtime.template publish<wire::can::CanMessageBatch>(
             *service, hw::can::batch_channel_config());
         if (producer == nullptr) {
             return std::unexpected(core::ErrorCode::SystemError);
@@ -36,16 +36,16 @@ make_rx_producers(Runtime& runtime, std::span<const hw::can::CanChannelConfig> c
 
 /// @brief Create one status producer per channel with two publishers allowed.
 template <class Runtime>
-[[nodiscard]] core::Result<std::vector<com::EventProducer<hw::can::CanChannelStatus>*>>
+[[nodiscard]] core::Result<std::vector<com::EventProducer<wire::can::CanChannelStatus>*>>
 make_status_producers(Runtime& runtime, std::span<const hw::can::CanChannelConfig> channels) {
-    std::vector<com::EventProducer<hw::can::CanChannelStatus>*> producers;
+    std::vector<com::EventProducer<wire::can::CanChannelStatus>*> producers;
     producers.reserve(channels.size());
     for (const auto& channel : channels) {
         auto service = hw::can::status_service(channel.name);
         if (!service) {
             return std::unexpected(core::ErrorCode::InvalidArgument);
         }
-        auto* producer = runtime.template publish<hw::can::CanChannelStatus>(
+        auto* producer = runtime.template publish<wire::can::CanChannelStatus>(
             *service, hw::can::status_channel_config());
         if (producer == nullptr) {
             return std::unexpected(core::ErrorCode::SystemError);
@@ -64,9 +64,9 @@ bool subscribe_tx(Runtime& runtime, std::span<const hw::can::CanChannelConfig> c
         if (!service) {
             return false;
         }
-        const bool attached = runtime.template subscribe_with_config<hw::can::CanMessageBatch>(
+        const bool attached = runtime.template subscribe_with_config<wire::can::CanMessageBatch>(
             *service,
-            [&transmitter, name = channel.name](const hw::can::CanMessageBatch& batch) {
+            [&transmitter, name = channel.name](const wire::can::CanMessageBatch& batch) {
                 static_cast<void>(transmitter.enqueue_batch(name, batch));
             },
             hw::can::batch_channel_config());

@@ -17,10 +17,10 @@ void Monitor::rebuild(std::span<const CobIdBinding> bindings) {
             continue;
         }
         seen[binding.slot] = true;
-        const bool unchanged =
-            bound_[binding.slot] && bound_nodes_[binding.slot] == binding.node_id &&
-            bound_dictionaries_[binding.slot] == binding.dictionary &&
-            trackers_[binding.slot].has_value();
+        const bool unchanged = bound_[binding.slot] &&
+                               bound_nodes_[binding.slot] == binding.node_id &&
+                               bound_dictionaries_[binding.slot] == binding.dictionary &&
+                               trackers_[binding.slot].has_value();
         if (unchanged) {
             continue;
         }
@@ -45,8 +45,8 @@ void Monitor::rebuild(std::span<const CobIdBinding> bindings) {
     router_.rebuild(bindings);
 }
 
-void Monitor::apply_route_change(std::uint16_t channel_id, std::uint16_t slot,
-                                 std::uint8_t node_id, const PdoConfigWrite& write) noexcept {
+void Monitor::apply_route_change(std::uint16_t channel_id, std::uint16_t slot, std::uint8_t node_id,
+                                 const PdoConfigWrite& write) noexcept {
     if (write.old_cob != 0U) {
         router_.erase_route(channel_id, static_cast<std::uint16_t>(write.old_cob));
     }
@@ -62,7 +62,7 @@ void Monitor::apply_route_change(std::uint16_t channel_id, std::uint16_t slot,
     router_.set_route(channel_id, static_cast<std::uint16_t>(write.new_cob), route);
 }
 
-void Monitor::handle_sdo(const nexigen::hw::can::CanMessage& message, const CobIdRoute& route,
+void Monitor::handle_sdo(const nexigen::wire::can::CanMessage& message, const CobIdRoute& route,
                          std::uint64_t now_ns, MonitorFrameResult& result) noexcept {
     SdoEvent event{};
     if (sdo_.feed(message, route.service == CoService::SdoResponse, now_ns, event)) {
@@ -89,7 +89,7 @@ void Monitor::handle_sdo(const nexigen::hw::can::CanMessage& message, const CobI
     }
 }
 
-MonitorFrameResult Monitor::feed(const nexigen::hw::can::CanMessage& message,
+MonitorFrameResult Monitor::feed(const nexigen::wire::can::CanMessage& message,
                                  std::uint64_t now_ns) noexcept {
     MonitorFrameResult result{};
     const auto route = router_.lookup(message.channel_id, message.can_id, message.extended);
@@ -103,26 +103,17 @@ MonitorFrameResult Monitor::feed(const nexigen::hw::can::CanMessage& message,
     result.pdo = route->pdo;
 
     switch (route->service) {
-        case CoService::Nmt:
-            result.nmt = decode_nmt_command(message);
-            break;
-        case CoService::Heartbeat:
-            result.heartbeat = decode_heartbeat(message);
-            break;
-        case CoService::Emcy:
-            result.emcy = decode_emcy(message);
-            break;
+        case CoService::Nmt:         result.nmt = decode_nmt_command(message); break;
+        case CoService::Heartbeat:   result.heartbeat = decode_heartbeat(message); break;
+        case CoService::Emcy:        result.emcy = decode_emcy(message); break;
         case CoService::SdoRequest:
-        case CoService::SdoResponse:
-            handle_sdo(message, *route, now_ns, result);
-            break;
+        case CoService::SdoResponse: handle_sdo(message, *route, now_ns, result); break;
         case CoService::Tpdo:
         case CoService::Rpdo:
         case CoService::Sync:
         case CoService::Time:
         case CoService::Unknown:
-        default:
-            break;
+        default:                     break;
     }
 
     if (result.slot < max_bindings && trackers_[result.slot].has_value()) {
@@ -131,7 +122,9 @@ MonitorFrameResult Monitor::feed(const nexigen::hw::can::CanMessage& message,
     return result;
 }
 
-void Monitor::expire(std::uint64_t now_ns) noexcept { sdo_.expire(now_ns); }
+void Monitor::expire(std::uint64_t now_ns) noexcept {
+    sdo_.expire(now_ns);
+}
 
 const PdoConfig* Monitor::config(std::uint16_t slot) const noexcept {
     if (slot >= max_bindings || !trackers_[slot].has_value()) {
@@ -140,9 +133,13 @@ const PdoConfig* Monitor::config(std::uint16_t slot) const noexcept {
     return &trackers_[slot]->current();
 }
 
-std::size_t Monitor::active_assemblies() const noexcept { return sdo_.active_assemblies(); }
+std::size_t Monitor::active_assemblies() const noexcept {
+    return sdo_.active_assemblies();
+}
 
-std::size_t Monitor::completed_dropped() const noexcept { return sdo_.completed_dropped(); }
+std::size_t Monitor::completed_dropped() const noexcept {
+    return sdo_.completed_dropped();
+}
 
 std::string Monitor::to_string() const {
     std::size_t bound = 0U;

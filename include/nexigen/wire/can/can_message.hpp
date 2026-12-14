@@ -9,13 +9,13 @@
 #include <nlohmann/json_fwd.hpp>
 
 #include <nexigen/core/result.hpp>
-#include <nexigen/hw/can/can_error_flags.hpp>
-#include <nexigen/hw/can/can_frame_flags.hpp>
-#include <nexigen/hw/can/can_message_kind.hpp>
-#include <nexigen/hw/can/can_message_origin.hpp>
-#include <nexigen/hw/can/can_timestamp_source.hpp>
+#include <nexigen/wire/can/can_error_flags.hpp>
+#include <nexigen/wire/can/can_frame_flags.hpp>
+#include <nexigen/wire/can/can_message_kind.hpp>
+#include <nexigen/wire/can/can_message_origin.hpp>
+#include <nexigen/wire/can/can_timestamp_source.hpp>
 
-namespace nexigen::hw::can {
+namespace nexigen::wire::can {
 
 /// @brief One fixed-size CAN driver message.
 ///
@@ -66,16 +66,18 @@ void to_json(nlohmann::json& j, const CanMessage& message);
 /// @param message Destination, unchanged field-by-field on malformed input.
 void from_json(const nlohmann::json& j, CanMessage& message) noexcept;
 
-} // namespace nexigen::hw::can
+} // namespace nexigen::wire::can
 
 /// @brief `std::formatter` for `CanMessage`.
-template <> struct std::formatter<nexigen::hw::can::CanMessage> : std::formatter<std::string_view> {
+template <>
+struct std::formatter<nexigen::wire::can::CanMessage> : std::formatter<std::string_view> {
     /// @brief Format the message through `to_string`.
     /// @tparam Ctx Format context.
     /// @param message Message to render.
     /// @param ctx Context.
     /// @return Iterator past the text.
-    template <class Ctx> auto format(const nexigen::hw::can::CanMessage& message, Ctx& ctx) const {
+    template <class Ctx>
+    auto format(const nexigen::wire::can::CanMessage& message, Ctx& ctx) const {
         const std::string text = message.to_string();
         return std::formatter<std::string_view>::format(text, ctx);
     }

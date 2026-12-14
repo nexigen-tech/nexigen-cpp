@@ -1,6 +1,6 @@
-#include <nexigen/hw/can/can_error_flags.hpp>
+#include <nexigen/wire/can/can_error_flags.hpp>
 
-namespace nexigen::hw::can {
+namespace nexigen::wire::can {
 namespace {
 
 struct NamedFlag {
@@ -43,4 +43,4 @@ std::string CanErrorFlags::to_string() const {
     return out;
 }
 
-} // namespace nexigen::hw::can
+} // namespace nexigen::wire::can

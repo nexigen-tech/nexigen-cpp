@@ -2,7 +2,7 @@
 
 namespace nexigen::canview {
 
-namespace hwcan = nexigen::hw::can;
+namespace hwcan = nexigen::wire::can;
 
 namespace {
 

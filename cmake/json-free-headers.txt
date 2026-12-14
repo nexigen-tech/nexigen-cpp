@@ -156,16 +156,17 @@ contracts/state_result.hpp
 contracts/transition_result.hpp
 # hw — wave 3 out-of-line JSON (ADR 0034)
 hw/can/can_channel_config.hpp
-hw/can/can_channel_state.hpp
-hw/can/can_channel_status.hpp
 hw/can/can_driver_capabilities.hpp
-hw/can/can_error_flags.hpp
-hw/can/can_frame_flags.hpp
-hw/can/can_message.hpp
-hw/can/can_message_batch.hpp
-hw/can/can_message_kind.hpp
-hw/can/can_message_origin.hpp
-hw/can/can_timestamp_source.hpp
+# wire — extracted CAN vocabulary (extract-wire-module, ADR 0040)
+wire/can/can_channel_state.hpp
+wire/can/can_channel_status.hpp
+wire/can/can_error_flags.hpp
+wire/can/can_frame_flags.hpp
+wire/can/can_message.hpp
+wire/can/can_message_batch.hpp
+wire/can/can_message_kind.hpp
+wire/can/can_message_origin.hpp
+wire/can/can_timestamp_source.hpp
 # recorder — wave 3 out-of-line JSON (ADR 0034)
 recorder/channel_declare.hpp
 recorder/dataset_info.hpp

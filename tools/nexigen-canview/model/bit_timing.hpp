@@ -3,7 +3,7 @@
 
 #include <cstdint>
 
-#include <nexigen/hw/can/can_message.hpp>
+#include <nexigen/wire/can/can_message.hpp>
 
 namespace nexigen::canview {
 
@@ -25,7 +25,7 @@ struct FrameTiming {
 /// @param message Frame.
 /// @param timing Channel timing.
 /// @return Bit count and duration; `available=false` without a nominal bitrate.
-[[nodiscard]] FrameTiming estimate_frame_timing(const nexigen::hw::can::CanMessage& message,
+[[nodiscard]] FrameTiming estimate_frame_timing(const nexigen::wire::can::CanMessage& message,
                                                 const ChannelTiming& timing) noexcept;
 
 } // namespace nexigen::canview

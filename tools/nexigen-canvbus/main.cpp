@@ -16,8 +16,8 @@
 #include <nexigen/app/application_events.hpp>
 #include <nexigen/app/policies/console_policy.hpp>
 #include <nexigen/chrono/timestamp.hpp>
-#include <nexigen/hw/can/can_message.hpp>
-#include <nexigen/hw/can/can_message_batch.hpp>
+#include <nexigen/wire/can/can_message.hpp>
+#include <nexigen/wire/can/can_message_batch.hpp>
 #include <nexigen/hw/can/can_service_names.hpp>
 #include <nexigen/com/schema/schema_announcer.hpp>
 #include <nexigen/hw/can/can_tool_options.hpp>
@@ -26,6 +26,7 @@
 
 namespace app = nexigen::app;
 namespace can = nexigen::hw::can;
+namespace wire = nexigen::wire::can;
 
 namespace {
 
@@ -36,12 +37,12 @@ struct VirtualChannel {
     std::string name;
     std::uint16_t channel_id{0};
     std::uint64_t heartbeat_interval_ns{1'000'000'000ULL};
-    nexigen::com::EventProducer<can::CanMessageBatch>* rx{nullptr};
+    nexigen::com::EventProducer<wire::CanMessageBatch>* rx{nullptr};
     std::atomic<std::uint64_t> sequence{0};
     std::atomic<std::uint64_t> batch_sequence{0};
     std::atomic<std::uint64_t> last_activity_ns{0};
     std::uint64_t last_heartbeat_ns{0};
-    std::optional<can::CanMessage> reorder_pending{};
+    std::optional<wire::CanMessage> reorder_pending{};
 };
 
 using ChannelList = std::vector<std::unique_ptr<VirtualChannel>>;
@@ -51,41 +52,42 @@ std::uint64_t now_ns() {
     return now ? now->nanoseconds() : 0U;
 }
 
-void publish_batch(VirtualChannel& channel, can::CanMessageBatch batch) {
+void publish_batch(VirtualChannel& channel, wire::CanMessageBatch batch) {
     if (batch.count == 0U) {
         return;
     }
     batch.channel_id = channel.channel_id;
     batch.first_sequence = channel.batch_sequence.fetch_add(batch.count);
     for (std::size_t index = 0; index < batch.count; ++index) {
-        can::CanMessage& message = batch.messages[index];
+        wire::CanMessage& message = batch.messages[index];
         message.channel_id = channel.channel_id;
-        message.timestamp_source = can::CanTimestampSource::Simulated;
+        message.timestamp_source = wire::CanTimestampSource::Simulated;
         if (message.hardware_timestamp_ns == 0U) {
             message.hardware_timestamp_ns = now_ns();
         }
         message.hardware_sequence = channel.sequence.fetch_add(1U) + 1U;
-        message.frame_flags.bits |=
-            can::CanFrameFlags::has_hardware_timestamp | can::CanFrameFlags::has_hardware_sequence;
-        if (message.kind != can::CanMessageKind::BusIdle) {
+        message.frame_flags.bits |= wire::CanFrameFlags::has_hardware_timestamp |
+                                    wire::CanFrameFlags::has_hardware_sequence;
+        if (message.kind != wire::CanMessageKind::BusIdle) {
             channel.last_activity_ns.store(message.hardware_timestamp_ns);
         }
     }
-    const can::CanMessage& first = batch.messages[0];
-    static_cast<void>(channel.rx->publish(batch, can::event_rx, can::event_time(first),
+    const wire::CanMessage& first = batch.messages[0];
+    static_cast<void>(channel.rx->publish(batch, wire::event_rx, can::event_time(first),
                                           can::hardware_metadata(first)));
 }
 
-void publish(VirtualChannel& channel, can::CanMessage message) {
-    can::CanMessageBatch batch{};
+void publish(VirtualChannel& channel, wire::CanMessage message) {
+    wire::CanMessageBatch batch{};
     batch.channel_id = channel.channel_id;
     batch.count = 1U;
     batch.messages[0] = message;
     publish_batch(channel, batch);
 }
 
-void append_message(VirtualChannel& channel, can::CanMessageBatch& batch, can::CanMessage message) {
-    if (batch.count == can::CanMessageBatch::max_messages) {
+void append_message(VirtualChannel& channel, wire::CanMessageBatch& batch,
+                    wire::CanMessage message) {
+    if (batch.count == wire::CanMessageBatch::max_messages) {
         publish_batch(channel, batch);
         batch.clear();
         batch.channel_id = channel.channel_id;
@@ -94,36 +96,36 @@ void append_message(VirtualChannel& channel, can::CanMessageBatch& batch, can::C
 }
 
 void publish_faults(VirtualChannel& channel, const can::CanToolOptions& options,
-                    can::CanMessageBatch& batch) {
+                    wire::CanMessageBatch& batch) {
     const auto add = [&](std::uint32_t flags) {
-        can::CanMessage error{};
-        error.kind = can::CanMessageKind::Error;
+        wire::CanMessage error{};
+        error.kind = wire::CanMessageKind::Error;
         error.error_flags.bits = flags;
-        error.origin = can::CanMessageOrigin::LocalTransmit;
+        error.origin = wire::CanMessageOrigin::LocalTransmit;
         append_message(channel, batch, error);
     };
     if (options.inject_errors) {
-        add(can::CanErrorFlags::bit_error);
+        add(wire::CanErrorFlags::bit_error);
     }
     if (options.inject_overload) {
-        can::CanMessage overload{};
-        overload.kind = can::CanMessageKind::Overload;
-        overload.origin = can::CanMessageOrigin::LocalTransmit;
+        wire::CanMessage overload{};
+        overload.kind = wire::CanMessageKind::Overload;
+        overload.origin = wire::CanMessageOrigin::LocalTransmit;
         append_message(channel, batch, overload);
     }
     if (options.inject_bus_off) {
-        add(can::CanErrorFlags::bus_off);
+        add(wire::CanErrorFlags::bus_off);
     }
     if (options.inject_warning) {
-        add(can::CanErrorFlags::error_warning);
+        add(wire::CanErrorFlags::error_warning);
     }
     if (options.inject_passive) {
-        add(can::CanErrorFlags::error_passive);
+        add(wire::CanErrorFlags::error_passive);
     }
 }
 
 void loopback(VirtualChannel& channel, const can::CanToolOptions& options, std::mt19937_64& rng,
-              const can::CanMessageBatch& input) {
+              const wire::CanMessageBatch& input) {
     if (input.count == 0U) {
         return;
     }
@@ -131,15 +133,15 @@ void loopback(VirtualChannel& channel, const can::CanToolOptions& options, std::
         const std::uint64_t jitter = options.jitter_ns == 0U ? 0U : rng() % options.jitter_ns;
         std::this_thread::sleep_for(std::chrono::nanoseconds{options.latency_ns + jitter});
     }
-    can::CanMessageBatch output{};
+    wire::CanMessageBatch output{};
     output.channel_id = channel.channel_id;
     for (std::size_t index = 0; index < input.count; ++index) {
         if (options.inject_drop && (rng() % 10U) == 0U) {
             continue;
         }
         publish_faults(channel, options, output);
-        can::CanMessage echo = input.messages[index];
-        echo.origin = can::CanMessageOrigin::LocalTransmit;
+        wire::CanMessage echo = input.messages[index];
+        echo.origin = wire::CanMessageOrigin::LocalTransmit;
         if (options.inject_reorder) {
             if (!channel.reorder_pending.has_value()) {
                 channel.reorder_pending = echo;
@@ -178,15 +180,15 @@ bool setup_channels(Runtime& runtime, const can::CanToolOptions& options, Channe
         channel->heartbeat_interval_ns = config.heartbeat_interval_ns;
         channel->last_activity_ns.store(now_ns());
         const auto batch_config = can::batch_channel_config();
-        auto* rx = runtime.publish<can::CanMessageBatch>(*vbus_rx, batch_config);
+        auto* rx = runtime.publish<wire::CanMessageBatch>(*vbus_rx, batch_config);
         channel->rx = rx;
         if (channel->rx == nullptr) {
             return false;
         }
         auto* raw = channel.get();
-        const bool attached = runtime.subscribe_with_config<can::CanMessageBatch>(
+        const bool attached = runtime.subscribe_with_config<wire::CanMessageBatch>(
             *vbus_tx,
-            [raw, &options, &rng](const can::CanMessageBatch& batch) {
+            [raw, &options, &rng](const wire::CanMessageBatch& batch) {
                 loopback(*raw, options, rng, batch);
             },
             batch_config);
@@ -209,21 +211,21 @@ void heartbeat_loop(ChannelList& channels, const can::CanToolOptions& options,
             if (channel->heartbeat_interval_ns != 0U &&
                 now - last >= channel->heartbeat_interval_ns &&
                 now - channel->last_heartbeat_ns >= channel->heartbeat_interval_ns) {
-                can::CanMessage idle{};
-                idle.kind = can::CanMessageKind::BusIdle;
-                idle.origin = can::CanMessageOrigin::ExternalDevice;
+                wire::CanMessage idle{};
+                idle.kind = wire::CanMessageKind::BusIdle;
+                idle.origin = wire::CanMessageOrigin::ExternalDevice;
                 idle.idle_duration_ns = now - last;
                 publish(*channel, idle);
                 channel->last_heartbeat_ns = now;
             }
             if (options.external && now - last_external_ns >= 500'000'000ULL) {
-                can::CanMessage external{};
-                external.kind = can::CanMessageKind::ClassicData;
+                wire::CanMessage external{};
+                external.kind = wire::CanMessageKind::ClassicData;
                 external.can_id = 0x200U;
                 external.dlc = 2;
                 external.data[0] = 0xE0;
                 external.data[1] = 0x01;
-                external.origin = can::CanMessageOrigin::ExternalDevice;
+                external.origin = wire::CanMessageOrigin::ExternalDevice;
                 publish(*channel, external);
             }
         }

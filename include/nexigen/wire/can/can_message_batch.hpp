@@ -11,9 +11,9 @@
 #include <nlohmann/json_fwd.hpp>
 
 #include <nexigen/core/result.hpp>
-#include <nexigen/hw/can/can_message.hpp>
+#include <nexigen/wire/can/can_message.hpp>
 
-namespace nexigen::hw::can {
+namespace nexigen::wire::can {
 
 /// @brief Bounded batch of CAN driver messages.
 ///
@@ -26,8 +26,10 @@ struct alignas(8) CanMessageBatch {
     static constexpr std::size_t max_messages{100U};
 
     /// @brief Stable transport payload type name (iceoryx2 `IOX2_TYPE_NAME`).
-    /// @note Equals the announced schema descriptor name so the recorder matches
-    ///       each event to its schema. No object storage.
+    /// @note Historical wire identity: kept as the `nexigen.hw.can` spelling
+    ///       across the move from `hw` to `wire` so existing `.nxrec` sessions
+    ///       remain readable. Equals the announced schema descriptor name. No
+    ///       object storage.
     static constexpr const char* IOX2_TYPE_NAME = "nexigen.hw.can.CanMessageBatch";
 
     std::uint64_t first_sequence{0};                 ///< Logical sequence of the first message.
@@ -69,18 +71,18 @@ void to_json(nlohmann::json& j, const CanMessageBatch& batch);
 /// @param batch Destination, unchanged when the input is unusable.
 void from_json(const nlohmann::json& j, CanMessageBatch& batch) noexcept;
 
-} // namespace nexigen::hw::can
+} // namespace nexigen::wire::can
 
 /// @brief Formats a batch through its diagnostic string.
 template <>
-struct std::formatter<nexigen::hw::can::CanMessageBatch> : std::formatter<std::string_view> {
+struct std::formatter<nexigen::wire::can::CanMessageBatch> : std::formatter<std::string_view> {
     /// @brief Write the batch diagnostic into the format context.
     /// @tparam Ctx Format context type.
     /// @param batch Batch to format.
     /// @param ctx Output context.
     /// @return Iterator past the last written character.
     template <class Ctx>
-    auto format(const nexigen::hw::can::CanMessageBatch& batch, Ctx& ctx) const {
+    auto format(const nexigen::wire::can::CanMessageBatch& batch, Ctx& ctx) const {
         return std::formatter<std::string_view>::format(batch.to_string(), ctx);
     }
 };

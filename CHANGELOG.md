@@ -1,5 +1,36 @@
 # Changelog
 
+## Unreleased — extract-wire-module
+
+### CAN wire vocabulary moved to the rank-1 `wire` module
+
+The CAN frame vocabulary (`CanMessage`, `CanMessageBatch`, `CanChannelStatus`,
+their enums/flags and event codes) moved out of `hw` into a new lowest-rank
+`wire` module (rank 1, target `nexigen::wire`, namespace `nexigen::wire::can`),
+depending only on `core`. `canopen` now includes and links `wire` instead of
+`hw`, so its rank lowers from 7 to 4; `hw` stays at rank 6 for drivers,
+channel config/tracker, rings/filters, CLI options and COM adapters.
+
+- **Source-breaking spelling and include paths.** Consumers use
+  `<nexigen/wire/can/can_message.hpp>` and `nexigen::wire::can::CanMessage`
+  (and the sibling moved headers/types) instead of the old
+  `nexigen/hw/can/` paths and `nexigen::hw::can` spelling. No alias or shim is
+  kept (`quality/shim-budget.tsv` stays at zero); there is no release tag, so
+  there is no shipped consumer to preserve.
+- **Wire identity and layout are unchanged.** `CanMessage` keeps its
+  `alignas(8)` layout (112 bytes), `CanMessageBatch` and `CanChannelStatus`
+  keep their layouts, and both `IOX2_TYPE_NAME` strings remain the historical
+  `nexigen.hw.can.CanMessageBatch` / `nexigen.hw.can.CanChannelStatus` so
+  existing `.nxrec` sessions stay readable. A golden test
+  (`tests/wire/can/can_wire_golden_test.cpp`) pins layouts and strings, and
+  `nexigen_wire_tests` covers the formatting and JSON contracts.
+- **Boundary and registries.** `wire` is added to `cmake/layering.tsv`,
+  `cmake/link-targets.tsv`, the architecture docs/diagram, the JSON-free and
+  header-cost registries, the glossary and the coverage scopes; ADR 0040
+  records the decision. `cmake/json-free-headers.txt` paths and
+  `quality/header-cost.tsv` (`wire/can/can_message.hpp`, measured within 5 %
+  of the 458 ms anchor) are updated.
+
 ## Unreleased — architecture-docs-parity
 
 ### The architecture documents state the real ranks

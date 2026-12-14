@@ -10,7 +10,7 @@
 #include <nexigen/core/enum_engine.hpp>
 #include <nexigen/core/serialization_mandate.hpp>
 
-namespace nexigen::hw::can {
+namespace nexigen::wire::can {
 
 /// @brief Kind of one CAN driver message.
 enum class CanMessageKind : std::uint8_t {
@@ -22,31 +22,31 @@ enum class CanMessageKind : std::uint8_t {
     BusIdle,     ///< Bus-idle heartbeat from the driver.
 };
 
-} // namespace nexigen::hw::can
+} // namespace nexigen::wire::can
 
 namespace nexigen::core {
 
 /// @brief Vocabulary table for `CanMessageKind`.
-template <> struct EnumTraits<nexigen::hw::can::CanMessageKind> {
+template <> struct EnumTraits<nexigen::wire::can::CanMessageKind> {
     /// @brief One value/name row.
     struct Entry {
-        nexigen::hw::can::CanMessageKind value; ///< Enumerator.
-        std::string_view name;                  ///< Canonical name.
+        nexigen::wire::can::CanMessageKind value; ///< Enumerator.
+        std::string_view name;                    ///< Canonical name.
     };
     /// @brief Canonical table.
     static constexpr std::array<Entry, 6> entries{{
-        {nexigen::hw::can::CanMessageKind::ClassicData, "ClassicData"},
-        {nexigen::hw::can::CanMessageKind::FdData, "FdData"},
-        {nexigen::hw::can::CanMessageKind::Remote, "Remote"},
-        {nexigen::hw::can::CanMessageKind::Error, "Error"},
-        {nexigen::hw::can::CanMessageKind::Overload, "Overload"},
-        {nexigen::hw::can::CanMessageKind::BusIdle, "BusIdle"},
+        {nexigen::wire::can::CanMessageKind::ClassicData, "ClassicData"},
+        {nexigen::wire::can::CanMessageKind::FdData, "FdData"},
+        {nexigen::wire::can::CanMessageKind::Remote, "Remote"},
+        {nexigen::wire::can::CanMessageKind::Error, "Error"},
+        {nexigen::wire::can::CanMessageKind::Overload, "Overload"},
+        {nexigen::wire::can::CanMessageKind::BusIdle, "BusIdle"},
     }};
 };
 
 } // namespace nexigen::core
 
-namespace nexigen::hw::can {
+namespace nexigen::wire::can {
 
 /// @brief Canonical name of a message kind.
 /// @param kind Kind to render.
@@ -73,17 +73,18 @@ void to_json(nlohmann::json& j, const CanMessageKind kind);
 /// @param kind Destination, unchanged on failure.
 void from_json(const nlohmann::json& j, CanMessageKind& kind) noexcept;
 
-} // namespace nexigen::hw::can
+} // namespace nexigen::wire::can
 
 /// @brief `std::formatter` for `CanMessageKind`.
 template <>
-struct std::formatter<nexigen::hw::can::CanMessageKind> : std::formatter<std::string_view> {
+struct std::formatter<nexigen::wire::can::CanMessageKind> : std::formatter<std::string_view> {
     /// @brief Format the kind through its canonical name.
     /// @tparam Ctx Format context.
     /// @param kind Kind to render.
     /// @param ctx Context.
     /// @return Iterator past the text.
-    template <class Ctx> auto format(const nexigen::hw::can::CanMessageKind kind, Ctx& ctx) const {
-        return std::formatter<std::string_view>::format(nexigen::hw::can::to_string(kind), ctx);
+    template <class Ctx>
+    auto format(const nexigen::wire::can::CanMessageKind kind, Ctx& ctx) const {
+        return std::formatter<std::string_view>::format(nexigen::wire::can::to_string(kind), ctx);
     }
 };

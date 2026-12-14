@@ -1,8 +1,8 @@
-#include <nexigen/hw/can/can_message_batch.hpp>
+#include <nexigen/wire/can/can_message_batch.hpp>
 
 #include <nexigen/core/json_field.hpp>
 
-namespace nexigen::hw::can {
+namespace nexigen::wire::can {
 
 core::Status CanMessageBatch::validate() const noexcept {
     if (count == 0U || count > max_messages) {
@@ -70,4 +70,4 @@ void from_json(const nlohmann::json& j, CanMessageBatch& batch) noexcept {
     batch = parsed;
 }
 
-} // namespace nexigen::hw::can
+} // namespace nexigen::wire::can

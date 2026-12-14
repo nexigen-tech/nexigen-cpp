@@ -115,7 +115,7 @@ std::optional<std::size_t> HeatmapWindow::column_for(
 void HeatmapWindow::accumulate(const CanRecordView& record, HeatmapColumn& bucket,
                                const std::array<ChannelTiming, channels>& timings,
                                std::uint16_t selected_channel) const noexcept {
-    const nexigen::hw::can::CanMessage& message = *record.message;
+    const nexigen::wire::can::CanMessage& message = *record.message;
     const std::size_t channel = message.channel_id % channels;
     HeatmapCell& cell = bucket.channels[channel];
     if (record.kind() == CanRecordKind::BusIdleHeartbeat) {
@@ -128,9 +128,9 @@ void HeatmapWindow::accumulate(const CanRecordView& record, HeatmapColumn& bucke
     if (!record.is_frame()) {
         return;
     }
-    if (message.kind == nexigen::hw::can::CanMessageKind::Error) {
+    if (message.kind == nexigen::wire::can::CanMessageKind::Error) {
         ++cell.errors;
-    } else if (message.kind == nexigen::hw::can::CanMessageKind::Overload) {
+    } else if (message.kind == nexigen::wire::can::CanMessageKind::Overload) {
         ++cell.overloads;
     }
     cell.frames = true;

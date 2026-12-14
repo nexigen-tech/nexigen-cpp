@@ -11,7 +11,7 @@ namespace nexigen::canview {
 
 namespace {
 
-namespace hwcan = nexigen::hw::can;
+namespace hwcan = nexigen::wire::can;
 
 constexpr std::uint64_t rate_bucket_ns{100'000'000ULL};
 

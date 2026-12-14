@@ -17,6 +17,7 @@
 
 namespace app = nexigen::app;
 namespace can = nexigen::hw::can;
+namespace wire = nexigen::wire::can;
 
 namespace {
 
@@ -27,11 +28,11 @@ std::uint64_t env_u64(const char* name, std::uint64_t fallback) {
     return value != nullptr ? std::strtoull(value, nullptr, 0) : fallback;
 }
 
-can::CanMessage make_message(std::uint16_t channel_id, std::uint32_t can_id,
-                             std::initializer_list<std::uint8_t> data,
-                             std::uint64_t hardware_timestamp_ns) {
-    can::CanMessage message{};
-    message.kind = can::CanMessageKind::ClassicData;
+wire::CanMessage make_message(std::uint16_t channel_id, std::uint32_t can_id,
+                              std::initializer_list<std::uint8_t> data,
+                              std::uint64_t hardware_timestamp_ns) {
+    wire::CanMessage message{};
+    message.kind = wire::CanMessageKind::ClassicData;
     message.channel_id = channel_id;
     message.can_id = can_id;
     message.dlc = static_cast<std::uint8_t>(data.size());
@@ -41,9 +42,9 @@ can::CanMessage make_message(std::uint16_t channel_id, std::uint32_t can_id,
             message.data[index++] = byte;
         }
     }
-    message.timestamp_source = can::CanTimestampSource::Simulated;
+    message.timestamp_source = wire::CanTimestampSource::Simulated;
     message.hardware_timestamp_ns = hardware_timestamp_ns;
-    message.frame_flags.bits = can::CanFrameFlags::has_hardware_timestamp;
+    message.frame_flags.bits = wire::CanFrameFlags::has_hardware_timestamp;
     return message;
 }
 
@@ -53,7 +54,7 @@ bool send_channel(Runtime& runtime, const can::CanChannelConfig& channel, std::u
     if (!service) {
         return false;
     }
-    auto* producer = runtime.publish<can::CanMessageBatch>(*service, can::batch_channel_config());
+    auto* producer = runtime.publish<wire::CanMessageBatch>(*service, can::batch_channel_config());
     if (producer == nullptr) {
         return false;
     }
@@ -61,7 +62,7 @@ bool send_channel(Runtime& runtime, const can::CanChannelConfig& channel, std::u
     for (std::uint64_t index = 0U; index < count; ++index) {
         const auto now = nexigen::chrono::Timestamp::now();
         const std::uint64_t base_ns = now ? now->nanoseconds() : 0U;
-        can::CanMessageBatch packet{};
+        wire::CanMessageBatch packet{};
         packet.channel_id = channel.channel_id;
         packet.first_sequence = index;
         packet.count = 6U;
@@ -76,8 +77,8 @@ bool send_channel(Runtime& runtime, const can::CanChannelConfig& channel, std::u
                                           {0x78U, 0x56U, 0x34U, 0x12U, 0xFEU, 0xFFU}, base_ns + 3U);
         packet.messages[4] = make_message(channel.channel_id, 0x705U, {0x05U}, base_ns + 4U);
         packet.messages[5] = make_message(channel.channel_id, 0x321U, {0x11U, 0x22U}, base_ns + 5U);
-        const can::CanMessage& first = packet.messages[0];
-        static_cast<void>(producer->publish(packet, can::event_tx, can::event_time(first),
+        const wire::CanMessage& first = packet.messages[0];
+        static_cast<void>(producer->publish(packet, wire::event_tx, can::event_time(first),
                                             can::hardware_metadata(first)));
         if (period_us != 0U) {
             next += std::chrono::microseconds{period_us};

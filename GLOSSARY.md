@@ -359,6 +359,12 @@ _Avoid_: throttle, low-power mode
 The producer-owned component that opens the run-scoped `Nexigen/<run_id>/Schema` service and periodically re-announces one payload type's descriptor, so a late recorder learns the layout without a handshake. It is payload-type-agnostic: it takes a descriptor, not a payload type.
 _Avoid_: schema publisher (the periodic re-announce worker it owns), schema registry
 
+### Wire vocabulary
+
+**Wire**:
+The rank-1 module (`nexigen::wire`, target `nexigen_wire`) that owns plain wire-format values shared by a protocol module, its transport adapters and tools — starting with the CAN frame vocabulary (`nexigen::wire::can`: `CanMessage`, `CanMessageBatch`, `CanChannelStatus`, enums, flags and event codes). It depends only on `core`, is telemetry-free and keeps the binary layout and historical `IOX2_TYPE_NAME` strings. Boundary: `com` carries the transport, `wire` carries the bus-format vocabulary, and `hw` carries drivers, channel configuration, rings/filters and transport adapters.
+_Avoid_: communication module, hw can model
+
 ### CANopen
 
 **PDO configuration tracker**:
@@ -375,7 +381,7 @@ The core object that consumes CAN frames in arrival order, resolves routes, asse
 _Avoid_: decoder, parser, runtime
 
 **Decode layer**:
-The canopen module's reusable composition layer (`nexigen::canopen::decode`, target `nexigen_canopen_decode`): the decoded-frame model (`CoDecoded`), the SDO/PDO/NMT/EMCY decoders, the node registry, the COB-ID router rebuild and the EDS cache. It depends only on `canopen`, `hw::can` and `core`, so a CLI or daemon decodes frames without a viewer.
+The canopen module's reusable composition layer (`nexigen::canopen::decode`, target `nexigen_canopen_decode`): the decoded-frame model (`CoDecoded`), the SDO/PDO/NMT/EMCY decoders, the node registry, the COB-ID router rebuild and the EDS cache. It depends only on `canopen`, `wire` and `core`, so a CLI or daemon decodes frames without a viewer.
 _Avoid_: viewer decoder, canview canopen
 
 **Decode binding**:

@@ -29,7 +29,7 @@ void ensure_channel(CanViewSessionHeader& header, std::uint16_t channel_id, std:
     header.channels.push_back(std::move(channel));
 }
 
-void parse_legacy_data(const nlohmann::json& value, nexigen::hw::can::CanMessage& message) {
+void parse_legacy_data(const nlohmann::json& value, nexigen::wire::can::CanMessage& message) {
     if (value.is_string()) {
         static_cast<void>(payload_from_hex(value.get_ref<const std::string&>(), message));
         return;
@@ -82,7 +82,7 @@ void parse_legacy_frame(const nlohmann::json& object, SessionRecord& record) {
 void parse_legacy_status(const nlohmann::json& object, SessionRecord& record) {
     record.type = CanViewRecordType::Status;
     from_json(object, record.status);
-    nexigen::hw::can::from_json(object, record.status.status);
+    nexigen::wire::can::from_json(object, record.status.status);
     if (!object.contains("channel")) {
         static_cast<void>(
             core::detail::read_unsigned(object, "channel_id", record.status.channel_id));

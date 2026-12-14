@@ -7,7 +7,7 @@
 
 #include <nlohmann/json.hpp>
 
-#include <nexigen/hw/can/can_message.hpp>
+#include <nexigen/wire/can/can_message.hpp>
 
 #include "can_record_ring.hpp"
 #include "can_view.hpp"
@@ -23,7 +23,7 @@
 namespace {
 
 namespace canview = nexigen::canview;
-namespace hwcan = nexigen::hw::can;
+namespace hwcan = nexigen::wire::can;
 
 struct FrameSpec {
     std::uint16_t channel{1U};

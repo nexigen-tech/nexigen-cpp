@@ -56,13 +56,13 @@ CI (`.github/workflows/ci.yml`) повторяет локальные тиры: 
 | Слой | Модули | Назначение |
 |---|---|---|
 | R0 | `core` | `Result`/`ErrorCode`, sink/settings-инфраструктура, integrity |
-| R1 | `runtime` | потоки и очереди: SPSC-шарды, worker'ы, affinity |
+| R1 | `runtime`, `wire` | потоки и очереди: SPSC-шарды, worker'ы, affinity; CAN wire vocabulary |
 | R2 | `chrono`, `com` | время и TSC, IPC поверх iceoryx2 |
 | R3 | `contracts`, `diagnostics`, `logging`, `metrics`, `tracing` | общая лексика состояний и recovery, телеметрия, измерения интервалов |
-| R4 | `recorder`, `phm`, `sm` | raw-сессии `.nxrec`, здоровье платформы, состояния |
+| R4 | `recorder`, `phm`, `sm`, `canopen` | raw-сессии `.nxrec`, здоровье платформы, состояния, CANopen |
 | R5 | `app`, `synchro` | бутстрап приложения, фазовая сетка |
-| R6 | `exec`, `hw::can` | супервизия suite, CAN ISO-11898 |
-| R7 | `hub`, `canopen` | наблюдаемость, CANopen |
+| R6 | `exec`, `hw` | супервизия suite, CAN-адаптеры и драйверы |
+| R7 | `hub` | наблюдаемость |
 | вне рангов | 20 инструментов `tools/nexigen-*` | CLI, демоны и вьюеры |
 
 `nexigen::core` — INTERFACE-модуль из шаблонов и inline-кода; остальные модули компилируют холодные пути в статические архивы. `recorder` зависит только от `core` и `chrono` и по построению не линкует COM, media, MCAP или FFmpeg.
@@ -70,7 +70,7 @@ CI (`.github/workflows/ci.yml`) повторяет локальные тиры: 
 ## 4. Структура репозитория
 
 ```text
-include/nexigen/    18 модулей, публичные заголовки (496 вне detail/)
+include/nexigen/    19 модулей, публичные заголовки (496 вне detail/)
 src/                177 .cpp — холодные пути модулей
 tests/              21 каталог; 135 файлов с проверками, 6 fuzz-целей
 tools/              20 CLI-инструментов и демонов

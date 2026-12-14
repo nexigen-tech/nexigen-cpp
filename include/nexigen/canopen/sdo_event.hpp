@@ -11,7 +11,7 @@
 #include <string_view>
 
 #include <nexigen/canopen/sdo_event_kind.hpp>
-#include <nexigen/hw/can/can_message.hpp>
+#include <nexigen/wire/can/can_message.hpp>
 
 namespace nexigen::canopen {
 
@@ -50,8 +50,8 @@ struct SdoEvent {
 /// @param message Frame to inspect.
 /// @param response Whether the frame came from `0x580 + node`.
 /// @return Event, or `std::nullopt` when the frame is not SDO.
-[[nodiscard]] std::optional<SdoEvent> decode_sdo_frame(const nexigen::hw::can::CanMessage& message,
-                                                       bool response) noexcept;
+[[nodiscard]] std::optional<SdoEvent>
+decode_sdo_frame(const nexigen::wire::can::CanMessage& message, bool response) noexcept;
 
 /// @brief Serialize one SDO event.
 void to_json(nlohmann::json& j, const SdoEvent& event);

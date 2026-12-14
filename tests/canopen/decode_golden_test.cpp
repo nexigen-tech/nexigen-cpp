@@ -23,7 +23,7 @@
 #include <nexigen/canopen/eds_parser.hpp>
 #include <nexigen/canopen/eds_pdo_mapping.hpp>
 #include <nexigen/canopen/monitor_frame_result.hpp>
-#include <nexigen/hw/can/can_message.hpp>
+#include <nexigen/wire/can/can_message.hpp>
 
 #include <nexigen/canopen/decode/canopen_decoder.hpp>
 #include <nexigen/canopen/decode/co_decoded.hpp>
@@ -45,7 +45,7 @@ namespace {
 namespace cod = nexigen::canopen::decode;
 namespace codt = nexigen::canopen::decode::test;
 namespace co = nexigen::canopen;
-namespace hwcan = nexigen::hw::can;
+namespace hwcan = nexigen::wire::can;
 
 std::string fixture_path(const char* name) {
     return std::string{NEXIGEN_DECODE_FIXTURE_DIR} + "/" + name;

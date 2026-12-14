@@ -10,7 +10,7 @@
 #include <nexigen/core/enum_engine.hpp>
 #include <nexigen/core/serialization_mandate.hpp>
 
-namespace nexigen::hw::can {
+namespace nexigen::wire::can {
 
 /// @brief Health state of one CAN channel.
 enum class CanChannelState : std::uint8_t {
@@ -22,31 +22,31 @@ enum class CanChannelState : std::uint8_t {
     Unknown,      ///< Driver did not report a state.
 };
 
-} // namespace nexigen::hw::can
+} // namespace nexigen::wire::can
 
 namespace nexigen::core {
 
 /// @brief Vocabulary table for `CanChannelState`.
-template <> struct EnumTraits<nexigen::hw::can::CanChannelState> {
+template <> struct EnumTraits<nexigen::wire::can::CanChannelState> {
     /// @brief One value/name row.
     struct Entry {
-        nexigen::hw::can::CanChannelState value; ///< Enumerator.
-        std::string_view name;                   ///< Canonical name.
+        nexigen::wire::can::CanChannelState value; ///< Enumerator.
+        std::string_view name;                     ///< Canonical name.
     };
     /// @brief Canonical table.
     static constexpr std::array<Entry, 6> entries{{
-        {nexigen::hw::can::CanChannelState::Active, "Active"},
-        {nexigen::hw::can::CanChannelState::Warning, "Warning"},
-        {nexigen::hw::can::CanChannelState::ErrorPassive, "ErrorPassive"},
-        {nexigen::hw::can::CanChannelState::BusOff, "BusOff"},
-        {nexigen::hw::can::CanChannelState::Stopped, "Stopped"},
-        {nexigen::hw::can::CanChannelState::Unknown, "Unknown"},
+        {nexigen::wire::can::CanChannelState::Active, "Active"},
+        {nexigen::wire::can::CanChannelState::Warning, "Warning"},
+        {nexigen::wire::can::CanChannelState::ErrorPassive, "ErrorPassive"},
+        {nexigen::wire::can::CanChannelState::BusOff, "BusOff"},
+        {nexigen::wire::can::CanChannelState::Stopped, "Stopped"},
+        {nexigen::wire::can::CanChannelState::Unknown, "Unknown"},
     }};
 };
 
 } // namespace nexigen::core
 
-namespace nexigen::hw::can {
+namespace nexigen::wire::can {
 
 /// @brief Canonical name of a channel state.
 /// @param state State to render.
@@ -73,18 +73,18 @@ void to_json(nlohmann::json& j, const CanChannelState state);
 /// @param state Destination, unchanged on failure.
 void from_json(const nlohmann::json& j, CanChannelState& state) noexcept;
 
-} // namespace nexigen::hw::can
+} // namespace nexigen::wire::can
 
 /// @brief `std::formatter` for `CanChannelState`.
 template <>
-struct std::formatter<nexigen::hw::can::CanChannelState> : std::formatter<std::string_view> {
+struct std::formatter<nexigen::wire::can::CanChannelState> : std::formatter<std::string_view> {
     /// @brief Format the state through its canonical name.
     /// @tparam Ctx Format context.
     /// @param state State to render.
     /// @param ctx Context.
     /// @return Iterator past the text.
     template <class Ctx>
-    auto format(const nexigen::hw::can::CanChannelState state, Ctx& ctx) const {
-        return std::formatter<std::string_view>::format(nexigen::hw::can::to_string(state), ctx);
+    auto format(const nexigen::wire::can::CanChannelState state, Ctx& ctx) const {
+        return std::formatter<std::string_view>::format(nexigen::wire::can::to_string(state), ctx);
     }
 };

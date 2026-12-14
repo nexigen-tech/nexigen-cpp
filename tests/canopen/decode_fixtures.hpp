@@ -13,7 +13,7 @@
 
 #include <nexigen/canopen/eds_dictionary.hpp>
 #include <nexigen/canopen/eds_parser.hpp>
-#include <nexigen/hw/can/can_message.hpp>
+#include <nexigen/wire/can/can_message.hpp>
 
 #include <nexigen/canopen/decode/canopen_registry.hpp>
 #include <nexigen/canopen/decode/co_decoded.hpp>
@@ -42,9 +42,9 @@ inline std::shared_ptr<const EdsDictionary> make_dictionary() {
 }
 
 /// @brief Build one classic CAN frame on channel 1.
-inline nexigen::hw::can::CanMessage make_message(std::uint32_t can_id,
-                                                 std::initializer_list<std::uint8_t> data) {
-    nexigen::hw::can::CanMessage message{};
+inline nexigen::wire::can::CanMessage make_message(std::uint32_t can_id,
+                                                   std::initializer_list<std::uint8_t> data) {
+    nexigen::wire::can::CanMessage message{};
     message.channel_id = 1U;
     message.can_id = can_id;
     message.dlc = static_cast<std::uint8_t>(data.size());

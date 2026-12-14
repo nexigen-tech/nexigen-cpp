@@ -35,7 +35,7 @@ void format_signed(std::int64_t value, TimeCell& cell) noexcept {
 bool has_hardware_time(const CanRecordView& record) noexcept {
     return record.message != nullptr &&
            (record.message->frame_flags.has(
-                nexigen::hw::can::CanFrameFlags::has_hardware_timestamp) ||
+                nexigen::wire::can::CanFrameFlags::has_hardware_timestamp) ||
             record.message->hardware_timestamp_ns != 0U);
 }
 

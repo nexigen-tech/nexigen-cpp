@@ -8,7 +8,7 @@
 #include <nexigen/app/application.hpp>
 #include <nexigen/app/application_events.hpp>
 #include <nexigen/app/policies/console_policy.hpp>
-#include <nexigen/hw/can/can_channel_status.hpp>
+#include <nexigen/wire/can/can_channel_status.hpp>
 #include <nexigen/hw/can/can_service_names.hpp>
 #include <nexigen/hw/can/can_tool_options.hpp>
 #include <nexigen/hw/can/com/can_receiver.hpp>
@@ -18,6 +18,7 @@
 
 namespace app = nexigen::app;
 namespace can = nexigen::hw::can;
+namespace wire = nexigen::wire::can;
 
 using Runtime = app::Application<app::policies::ConsolePolicy>;
 

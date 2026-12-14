@@ -15,7 +15,7 @@
 #include <nexigen/canopen/pdo_config.hpp>
 #include <nexigen/canopen/pdo_config_tracker.hpp>
 #include <nexigen/canopen/sdo_assembler.hpp>
-#include <nexigen/hw/can/can_message.hpp>
+#include <nexigen/wire/can/can_message.hpp>
 
 namespace nexigen::canopen {
 
@@ -38,7 +38,7 @@ public:
     /// @param message Frame to process.
     /// @param now_ns Host monotonic time for SDO timeouts.
     /// @return Structured result for the frame.
-    [[nodiscard]] MonitorFrameResult feed(const nexigen::hw::can::CanMessage& message,
+    [[nodiscard]] MonitorFrameResult feed(const nexigen::wire::can::CanMessage& message,
                                           std::uint64_t now_ns) noexcept;
 
     /// @brief Drop SDO assemblies older than the timeout.
@@ -72,7 +72,7 @@ private:
     /// @param route Resolved route.
     /// @param now_ns Host monotonic time.
     /// @param result Result to update.
-    void handle_sdo(const nexigen::hw::can::CanMessage& message, const CobIdRoute& route,
+    void handle_sdo(const nexigen::wire::can::CanMessage& message, const CobIdRoute& route,
                     std::uint64_t now_ns, MonitorFrameResult& result) noexcept;
     /// @brief Apply a COB-ID change to the router.
     /// @param channel_id Channel identity.
@@ -82,12 +82,12 @@ private:
     void apply_route_change(std::uint16_t channel_id, std::uint16_t slot, std::uint8_t node_id,
                             const PdoConfigWrite& write) noexcept;
 
-    CobIdRouter router_{};                                   ///< Active routes.
+    CobIdRouter router_{};                                                 ///< Active routes.
     std::array<std::optional<PdoConfigTracker>, max_bindings> trackers_{}; ///< Per-slot configs.
-    std::array<std::uint8_t, max_bindings> bound_nodes_{};   ///< Node id per bound slot.
+    std::array<std::uint8_t, max_bindings> bound_nodes_{}; ///< Node id per bound slot.
     std::array<const EdsDictionary*, max_bindings> bound_dictionaries_{}; ///< Dictionary per slot.
-    std::array<bool, max_bindings> bound_{};                 ///< Whether a slot is bound.
-    SdoAssembler sdo_{};                                     ///< SDO assembler.
+    std::array<bool, max_bindings> bound_{}; ///< Whether a slot is bound.
+    SdoAssembler sdo_{};                     ///< SDO assembler.
 };
 
 } // namespace nexigen::canopen

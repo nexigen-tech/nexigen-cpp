@@ -18,12 +18,12 @@
 #include <nexigen/com/schema/schema_announcer.hpp>
 #include <nexigen/core/null_meter.hpp>
 #include <nexigen/core/result.hpp>
-#include <nexigen/hw/can/can_channel_status.hpp>
+#include <nexigen/wire/can/can_channel_status.hpp>
 #include <nexigen/hw/can/can_channel_tracker.hpp>
 #include <nexigen/hw/can/can_channel_config.hpp>
 #include <nexigen/hw/can/can_driver.hpp>
-#include <nexigen/hw/can/can_message.hpp>
-#include <nexigen/hw/can/can_message_batch.hpp>
+#include <nexigen/wire/can/can_message.hpp>
+#include <nexigen/wire/can/can_message_batch.hpp>
 #include <nexigen/hw/can/com/can_channel_status_schema.hpp>
 #include <nexigen/hw/can/can_message_ring.hpp>
 
@@ -53,7 +53,7 @@ public:
     /// @note The transmitter owns one `com::SchemaAnnouncer` for
     ///       `CanChannelStatus`; it is a no-op when `NEXIGEN_RUN_ID` is unset.
     CanTransmitter(CanDriver& driver, com::Node& node, std::span<const CanChannelConfig> configs,
-                   std::span<com::EventProducer<CanChannelStatus, core::NullMeter>*>
+                   std::span<com::EventProducer<wire::can::CanChannelStatus, core::NullMeter>*>
                        status_producers = {}) noexcept;
 
     /// @brief Open every channel and start one submit worker per channel.
@@ -68,7 +68,7 @@ public:
     /// @param message Message to submit.
     /// @return OK, `NotFound`, `BufferFull`, `InvalidArgument` or `UnsupportedFormat`.
     [[nodiscard]] core::Status enqueue(std::string_view channel,
-                                       const CanMessage& message) noexcept;
+                                       const wire::can::CanMessage& message) noexcept;
 
     /// @brief Enqueue one complete transmission packet.
     ///
@@ -80,7 +80,7 @@ public:
     /// @param batch Packet to submit.
     /// @return OK, `NotFound`, `BufferFull`, `InvalidArgument` or `UnsupportedFormat`.
     [[nodiscard]] core::Status enqueue_batch(std::string_view channel,
-                                             const CanMessageBatch& batch) noexcept;
+                                             const wire::can::CanMessageBatch& batch) noexcept;
 
     /// @brief Total messages accepted by the driver.
     /// @return Submitted message count across all channels.
@@ -111,7 +111,7 @@ private:
     struct Channel {
         CanChannelConfig config{};
         detail::CanBatchRing<16> ring{};
-        com::EventProducer<CanChannelStatus, core::NullMeter>* status_producer{nullptr};
+        com::EventProducer<wire::can::CanChannelStatus, core::NullMeter>* status_producer{nullptr};
         CanChannelTracker tracker{};
         std::uint64_t last_status_ns{0};
         std::atomic<std::uint64_t> dropped{0};
@@ -123,27 +123,28 @@ private:
     class TrackingSink final : public ICanMessageSink {
     public:
         explicit TrackingSink(CanTransmitter& owner) noexcept : owner_(&owner) {}
-        void on_message(const CanMessage& message) noexcept override;
+        void on_message(const wire::can::CanMessage& message) noexcept override;
 
     private:
         CanTransmitter* owner_{nullptr};
     };
 
-    void on_driver_message(const CanMessage& message) noexcept;
+    void on_driver_message(const wire::can::CanMessage& message) noexcept;
     void publish_status(Channel& channel) noexcept;
     [[nodiscard]] Channel* find(std::string_view channel) noexcept;
 
-    [[nodiscard]] core::Status validate_message(Channel& channel, CanMessage& message,
+    [[nodiscard]] core::Status validate_message(Channel& channel, wire::can::CanMessage& message,
                                                 std::uint64_t& fallback_ns) noexcept;
     void submit_loop(Channel& channel, std::stop_token token) noexcept;
-    void submit_packet(Channel& channel, CanMessageBatch& packet) noexcept;
+    void submit_packet(Channel& channel, wire::can::CanMessageBatch& packet) noexcept;
 
     CanDriver* driver_{nullptr};
     TrackingSink tracking_sink_{*this};
     std::vector<std::unique_ptr<Channel>> channels_{};
     std::vector<std::jthread> workers_{};
     std::atomic<std::uint64_t> submitted_{0};
-    std::optional<com::SchemaAnnouncer> status_schema_announcer_{}; ///< `CanChannelStatus` schema.
+    std::optional<com::SchemaAnnouncer>
+        status_schema_announcer_{}; ///< `wire::can::CanChannelStatus` schema.
 };
 
 /// @brief Free helper mirroring `CanTransmitter::to_string`.

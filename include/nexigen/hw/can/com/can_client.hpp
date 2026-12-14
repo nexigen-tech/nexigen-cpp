@@ -15,9 +15,9 @@
 #include <nexigen/core/result.hpp>
 #include <nexigen/hw/can/can_channel_config.hpp>
 #include <nexigen/hw/can/can_channel_set.hpp>
-#include <nexigen/hw/can/can_channel_status.hpp>
-#include <nexigen/hw/can/can_message.hpp>
-#include <nexigen/hw/can/can_message_batch.hpp>
+#include <nexigen/wire/can/can_channel_status.hpp>
+#include <nexigen/wire/can/can_message.hpp>
+#include <nexigen/wire/can/can_message_batch.hpp>
 #include <nexigen/hw/can/com/can_transport.hpp>
 #include <nexigen/hw/can/can_service_names.hpp>
 #include <nexigen/hw/can/com/can_message_batch_schema.hpp>
@@ -113,19 +113,19 @@ public:
             return false;
         }
         auto* counter = counter_for(channel);
-        return app_->template subscribe_with_config<CanMessageBatch>(
+        return app_->template subscribe_with_config<wire::can::CanMessageBatch>(
             *service,
             [counter, id = config->channel_id, cb = std::forward<Callback>(callback)](
-                const com::EventHeader& header, const CanMessageBatch& batch) mutable {
+                const com::EventHeader& header, const wire::can::CanMessageBatch& batch) mutable {
                 for (std::size_t index = 0; index < batch.count; ++index) {
-                    const CanMessage& message = batch.messages[index];
+                    const wire::can::CanMessage& message = batch.messages[index];
                     if (message.channel_id != id) {
                         counter->dropped.fetch_add(1U, std::memory_order_relaxed);
                         continue;
                     }
                     counter->received.fetch_add(1U, std::memory_order_relaxed);
                     if constexpr (std::is_invocable_v<Callback&, const com::EventHeader&,
-                                                      const CanMessage&>) {
+                                                      const wire::can::CanMessage&>) {
                         cb(header, message);
                     } else {
                         cb(message);
@@ -158,19 +158,19 @@ public:
             return false;
         }
         auto* counter = counter_for(channel);
-        return app_->template subscribe_with_config<CanMessageBatch>(
+        return app_->template subscribe_with_config<wire::can::CanMessageBatch>(
             *service,
             [counter, id = config->channel_id, cb = std::forward<Callback>(callback)](
-                const com::EventHeader& header, const CanMessageBatch& batch) mutable {
+                const com::EventHeader& header, const wire::can::CanMessageBatch& batch) mutable {
                 for (std::size_t index = 0; index < batch.count; ++index) {
-                    const CanMessage& message = batch.messages[index];
+                    const wire::can::CanMessage& message = batch.messages[index];
                     if (message.channel_id != id) {
                         counter->dropped.fetch_add(1U, std::memory_order_relaxed);
                         continue;
                     }
                     counter->received.fetch_add(1U, std::memory_order_relaxed);
                     if constexpr (std::is_invocable_v<Callback&, const com::EventHeader&,
-                                                      const CanMessage&>) {
+                                                      const wire::can::CanMessage&>) {
                         cb(header, message);
                     } else {
                         cb(message);
@@ -204,10 +204,10 @@ public:
         }
         auto* counter = counter_for(channel);
         const com::ChannelConfig status_config = status_channel_config();
-        return app_->template subscribe_with_config<CanChannelStatus>(
+        return app_->template subscribe_with_config<wire::can::CanChannelStatus>(
             *service,
-            [counter,
-             cb = std::forward<Callback>(callback)](const CanChannelStatus& status) mutable {
+            [counter, cb = std::forward<Callback>(callback)](
+                const wire::can::CanChannelStatus& status) mutable {
                 counter->status_received.fetch_add(1U, std::memory_order_relaxed);
                 cb(status);
             },
@@ -237,7 +237,8 @@ public:
         if (!service) {
             return std::unexpected(service.error());
         }
-        auto* producer = app_->template publish<CanMessageBatch>(*service, batch_channel_config());
+        auto* producer =
+            app_->template publish<wire::can::CanMessageBatch>(*service, batch_channel_config());
         if (producer == nullptr) {
             return std::unexpected(core::ErrorCode::SystemError);
         }

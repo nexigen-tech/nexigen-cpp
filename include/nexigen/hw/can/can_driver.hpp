@@ -5,8 +5,8 @@
 #include <nexigen/core/result.hpp>
 #include <nexigen/hw/can/can_channel_config.hpp>
 #include <nexigen/hw/can/can_driver_capabilities.hpp>
-#include <nexigen/hw/can/can_message.hpp>
-#include <nexigen/hw/can/can_message_batch.hpp>
+#include <nexigen/wire/can/can_message.hpp>
+#include <nexigen/wire/can/can_message_batch.hpp>
 #include <nexigen/hw/can/i_can_message_sink.hpp>
 
 namespace nexigen::hw::can {
@@ -36,7 +36,7 @@ public:
     /// @param message Message to transmit.
     /// @return OK, `BufferFull`, `UnsupportedFormat`, or a driver error.
     [[nodiscard]] virtual core::Status submit(std::string_view channel,
-                                              const CanMessage& message) noexcept = 0;
+                                              const wire::can::CanMessage& message) noexcept = 0;
 
     /// @brief Submit a bounded batch of messages.
     ///
@@ -47,8 +47,8 @@ public:
     /// @param channel Logical channel name.
     /// @param batch Validated batch envelope.
     /// @return OK, or the first per-message failure.
-    [[nodiscard]] virtual core::Status submit_batch(std::string_view channel,
-                                                    const CanMessageBatch& batch) noexcept {
+    [[nodiscard]] virtual core::Status
+    submit_batch(std::string_view channel, const wire::can::CanMessageBatch& batch) noexcept {
         if (const core::Status valid = batch.validate(); !valid) {
             return valid;
         }

@@ -10,7 +10,7 @@
 #include <nexigen/core/enum_engine.hpp>
 #include <nexigen/core/serialization_mandate.hpp>
 
-namespace nexigen::hw::can {
+namespace nexigen::wire::can {
 
 /// @brief Whether a message was initiated locally or by an external device.
 enum class CanMessageOrigin : std::uint8_t {
@@ -19,28 +19,28 @@ enum class CanMessageOrigin : std::uint8_t {
     Unknown,        ///< Driver could not determine the origin.
 };
 
-} // namespace nexigen::hw::can
+} // namespace nexigen::wire::can
 
 namespace nexigen::core {
 
 /// @brief Vocabulary table for `CanMessageOrigin`.
-template <> struct EnumTraits<nexigen::hw::can::CanMessageOrigin> {
+template <> struct EnumTraits<nexigen::wire::can::CanMessageOrigin> {
     /// @brief One value/name row.
     struct Entry {
-        nexigen::hw::can::CanMessageOrigin value; ///< Enumerator.
-        std::string_view name;                    ///< Canonical name.
+        nexigen::wire::can::CanMessageOrigin value; ///< Enumerator.
+        std::string_view name;                      ///< Canonical name.
     };
     /// @brief Canonical table.
     static constexpr std::array<Entry, 3> entries{{
-        {nexigen::hw::can::CanMessageOrigin::ExternalDevice, "ExternalDevice"},
-        {nexigen::hw::can::CanMessageOrigin::LocalTransmit, "LocalTransmit"},
-        {nexigen::hw::can::CanMessageOrigin::Unknown, "Unknown"},
+        {nexigen::wire::can::CanMessageOrigin::ExternalDevice, "ExternalDevice"},
+        {nexigen::wire::can::CanMessageOrigin::LocalTransmit, "LocalTransmit"},
+        {nexigen::wire::can::CanMessageOrigin::Unknown, "Unknown"},
     }};
 };
 
 } // namespace nexigen::core
 
-namespace nexigen::hw::can {
+namespace nexigen::wire::can {
 
 /// @brief Canonical name of a message origin.
 /// @param origin Origin to render.
@@ -67,18 +67,18 @@ void to_json(nlohmann::json& j, const CanMessageOrigin origin);
 /// @param origin Destination, unchanged on failure.
 void from_json(const nlohmann::json& j, CanMessageOrigin& origin) noexcept;
 
-} // namespace nexigen::hw::can
+} // namespace nexigen::wire::can
 
 /// @brief `std::formatter` for `CanMessageOrigin`.
 template <>
-struct std::formatter<nexigen::hw::can::CanMessageOrigin> : std::formatter<std::string_view> {
+struct std::formatter<nexigen::wire::can::CanMessageOrigin> : std::formatter<std::string_view> {
     /// @brief Format the origin through its canonical name.
     /// @tparam Ctx Format context.
     /// @param origin Origin to render.
     /// @param ctx Context.
     /// @return Iterator past the text.
     template <class Ctx>
-    auto format(const nexigen::hw::can::CanMessageOrigin origin, Ctx& ctx) const {
-        return std::formatter<std::string_view>::format(nexigen::hw::can::to_string(origin), ctx);
+    auto format(const nexigen::wire::can::CanMessageOrigin origin, Ctx& ctx) const {
+        return std::formatter<std::string_view>::format(nexigen::wire::can::to_string(origin), ctx);
     }
 };

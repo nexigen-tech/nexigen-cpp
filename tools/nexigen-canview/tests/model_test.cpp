@@ -7,7 +7,7 @@
 #include <nlohmann/json.hpp>
 
 #include <nexigen/core/enum_traits.hpp>
-#include <nexigen/hw/can/can_message.hpp>
+#include <nexigen/wire/can/can_message.hpp>
 
 #include "budget.hpp"
 #include "delta_mode.hpp"
@@ -27,7 +27,7 @@
 namespace {
 
 namespace canview = nexigen::canview;
-namespace hwcan = nexigen::hw::can;
+namespace hwcan = nexigen::wire::can;
 
 template <class Enum> void check_enum_vocabulary() {
     for (const auto& row : nexigen::core::EnumTraits<Enum>::entries) {

@@ -13,7 +13,8 @@ std::string enum_text(auto value) {
     return std::string(to_string(value));
 }
 
-void read_message_scalars(const nlohmann::json& j, nexigen::hw::can::CanMessage& message) noexcept {
+void read_message_scalars(const nlohmann::json& j,
+                          nexigen::wire::can::CanMessage& message) noexcept {
     static_cast<void>(core::detail::read_unsigned(j, "channel", message.channel_id));
     static_cast<void>(core::detail::read_unsigned(j, "can_id", message.can_id));
     static_cast<void>(core::detail::read_bool(j, "extended", message.extended));
@@ -32,7 +33,7 @@ void read_message_scalars(const nlohmann::json& j, nexigen::hw::can::CanMessage&
 }
 
 void read_message_optional_fields(const nlohmann::json& j,
-                                  nexigen::hw::can::CanMessage& message) noexcept {
+                                  nexigen::wire::can::CanMessage& message) noexcept {
     if (const auto it = j.find("frame_flags"); it != j.end() && it->is_number_unsigned()) {
         message.frame_flags.bits = it->get<std::uint16_t>();
     }
@@ -46,7 +47,7 @@ void read_message_optional_fields(const nlohmann::json& j,
 
 } // namespace
 
-std::string payload_to_hex(const nexigen::hw::can::CanMessage& message) {
+std::string payload_to_hex(const nexigen::wire::can::CanMessage& message) {
     static constexpr char digits[] = "0123456789abcdef";
     const std::size_t bytes = message.dlc < message.data.size() ? message.dlc : message.data.size();
     std::string out;
@@ -58,7 +59,7 @@ std::string payload_to_hex(const nexigen::hw::can::CanMessage& message) {
     return out;
 }
 
-std::string payload_to_grouped_hex(const nexigen::hw::can::CanMessage& message) {
+std::string payload_to_grouped_hex(const nexigen::wire::can::CanMessage& message) {
     static constexpr char digits[] = "0123456789abcdef";
     const std::size_t bytes = message.dlc < message.data.size() ? message.dlc : message.data.size();
     std::string out;
@@ -93,7 +94,7 @@ int hex_value(char character) noexcept {
     return -1;
 }
 
-bool payload_from_hex(std::string_view text, nexigen::hw::can::CanMessage& message) noexcept {
+bool payload_from_hex(std::string_view text, nexigen::wire::can::CanMessage& message) noexcept {
     std::size_t count = 0U;
     int high = -1;
     for (const char character : text) {
@@ -201,7 +202,7 @@ void from_json(const nlohmann::json& j, CanViewSessionHeader& header) noexcept {
 }
 
 void to_json(nlohmann::json& j, const SessionFrameRecord& record) {
-    const nexigen::hw::can::CanMessage& message = record.message;
+    const nexigen::wire::can::CanMessage& message = record.message;
     j = nlohmann::json{
         {"type", "frame"},
         {"seq", record.seq},
@@ -217,8 +218,8 @@ void to_json(nlohmann::json& j, const SessionFrameRecord& record) {
         {"ts_source", message.timestamp_source},
         {"hw_seq", message.hardware_sequence},
         {"dlc", message.dlc},
-        {"brs", message.frame_flags.has(nexigen::hw::can::CanFrameFlags::bit_rate_switch)},
-        {"esi", message.frame_flags.has(nexigen::hw::can::CanFrameFlags::error_state_indicator)},
+        {"brs", message.frame_flags.has(nexigen::wire::can::CanFrameFlags::bit_rate_switch)},
+        {"esi", message.frame_flags.has(nexigen::wire::can::CanFrameFlags::error_state_indicator)},
         {"error_flags", message.error_flags.bits},
         {"frame_flags", message.frame_flags.bits},
         {"idle_ns", message.idle_duration_ns},
@@ -246,7 +247,7 @@ void from_json(const nlohmann::json& j, SessionFrameRecord& record) noexcept {
     }
     static_cast<void>(core::detail::read_string(j, "utc_source", record.utc_source));
 
-    nexigen::hw::can::CanMessage& message = record.message;
+    nexigen::wire::can::CanMessage& message = record.message;
     read_message_scalars(j, message);
     read_message_optional_fields(j, message);
     if (message.hardware_timestamp_ns == 0U) {

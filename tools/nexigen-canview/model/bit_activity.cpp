@@ -15,8 +15,8 @@ void BitActivity::init() noexcept {
     low_confidence_ = true;
 }
 
-void BitActivity::count_transitions(const nexigen::hw::can::CanMessage& previous,
-                                    const nexigen::hw::can::CanMessage& current) noexcept {
+void BitActivity::count_transitions(const nexigen::wire::can::CanMessage& previous,
+                                    const nexigen::wire::can::CanMessage& current) noexcept {
     const std::size_t bytes = std::min(
         {bytes_, static_cast<std::size_t>(previous.dlc), static_cast<std::size_t>(current.dlc)});
     for (std::size_t byte = 0U; byte < bytes; ++byte) {
@@ -39,9 +39,9 @@ bool BitActivity::matches(const CanRecordView& record, std::uint16_t channel_id,
         message.extended != extended) {
         return false;
     }
-    return message.kind != nexigen::hw::can::CanMessageKind::Error &&
-           message.kind != nexigen::hw::can::CanMessageKind::Overload &&
-           message.kind != nexigen::hw::can::CanMessageKind::BusIdle;
+    return message.kind != nexigen::wire::can::CanMessageKind::Error &&
+           message.kind != nexigen::wire::can::CanMessageKind::Overload &&
+           message.kind != nexigen::wire::can::CanMessageKind::BusIdle;
 }
 
 void BitActivity::collect(const RecordSource& source, std::uint16_t channel_id,

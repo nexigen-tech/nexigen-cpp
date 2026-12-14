@@ -306,6 +306,14 @@ unset(_nexigen_json_inc)
 unset(_nexigen_json_includes)
 unset(_nexigen_json_inc_flags)
 
+# Wire CAN vocabulary golden layout, identity and formatting/JSON contracts.
+add_executable(nexigen_wire_tests
+    wire/can/can_wire_golden_test.cpp
+    wire/can/can_vocabulary_test.cpp)
+target_link_libraries(nexigen_wire_tests PRIVATE nexigen_wire)
+add_test(NAME nexigen_wire_tests COMMAND nexigen_wire_tests)
+set_tests_properties(nexigen_wire_tests PROPERTIES TIMEOUT 60 LABELS "wire;can")
+
 # Hardware CAN core model: COM-free types, validation, JSON and service names.
 add_executable(nexigen_hw_can_tests hw/can/can_vocabulary_test.cpp)
 target_link_libraries(nexigen_hw_can_tests PRIVATE nexigen_hw_can)

@@ -110,8 +110,8 @@ const char* channel_name(const std::vector<CanViewChannel>& channels, std::uint1
 
 struct UiState {
     struct LiveStatus {
-        bool seen{false};                            ///< Whether a status sample arrived.
-        nexigen::hw::can::CanChannelStatus status{}; ///< Latest driver snapshot.
+        bool seen{false};                              ///< Whether a status sample arrived.
+        nexigen::wire::can::CanChannelStatus status{}; ///< Latest driver snapshot.
     };
 
     std::unique_ptr<CanRecordRing> ring{};
@@ -249,7 +249,7 @@ struct CanopenIngest {
     std::uint16_t node_index{CanRecordView::no_node};
 };
 
-CanopenIngest ingest_canopen(UiState& state, const nexigen::hw::can::CanMessage& message,
+CanopenIngest ingest_canopen(UiState& state, const nexigen::wire::can::CanMessage& message,
                              std::uint64_t now_ns) {
     CanopenIngest out{};
     if (state.decoder != nullptr) {
@@ -355,7 +355,7 @@ void ingest_ingress(UiState& state, std::uint64_t now_ns) {
 
 void generate_mock(UiState& state, const CanViewConfig& /*config*/, std::uint64_t count) {
     for (std::uint64_t index = 0U; index < count; ++index) {
-        nexigen::hw::can::CanMessage message{};
+        nexigen::wire::can::CanMessage message{};
         message.channel_id = state.channels.empty()
                                  ? static_cast<std::uint16_t>(1U + index % 2U)
                                  : state.channels[index % state.channels.size()].channel_id;
@@ -363,8 +363,8 @@ void generate_mock(UiState& state, const CanViewConfig& /*config*/, std::uint64_
         message.dlc = 8U;
         message.hardware_timestamp_ns = 1'000'000'000ULL + index * 1'000'000ULL;
         message.hardware_sequence = index;
-        message.frame_flags.bits = nexigen::hw::can::CanFrameFlags::has_hardware_timestamp |
-                                   nexigen::hw::can::CanFrameFlags::has_hardware_sequence;
+        message.frame_flags.bits = nexigen::wire::can::CanFrameFlags::has_hardware_timestamp |
+                                   nexigen::wire::can::CanFrameFlags::has_hardware_sequence;
         for (std::size_t byte = 0U; byte < message.data.size(); ++byte) {
             message.data[byte] = static_cast<std::uint8_t>((index + byte) & 0xFFU);
         }
@@ -1418,7 +1418,7 @@ void draw_channels(UiState& state, const CanViewConfig& config) {
     ImGui::End();
 }
 
-const NodeBinding* binding_for(UiState& state, const nexigen::hw::can::CanMessage& message) {
+const NodeBinding* binding_for(UiState& state, const nexigen::wire::can::CanMessage& message) {
     if (state.router == nullptr || state.registry == nullptr || message.extended) {
         return nullptr;
     }
@@ -1429,7 +1429,7 @@ const NodeBinding* binding_for(UiState& state, const nexigen::hw::can::CanMessag
     return state.registry->at(route->slot);
 }
 
-std::string node_service_text(UiState& state, const nexigen::hw::can::CanMessage& message) {
+std::string node_service_text(UiState& state, const nexigen::wire::can::CanMessage& message) {
     if (state.router == nullptr || message.extended) {
         return "-";
     }
@@ -1440,11 +1440,11 @@ std::string node_service_text(UiState& state, const nexigen::hw::can::CanMessage
     return std::format("{} {}", route->node_id, to_string(route->service));
 }
 
-std::uint32_t row_colour(UiState& state, const nexigen::hw::can::CanMessage& message) {
+std::uint32_t row_colour(UiState& state, const nexigen::wire::can::CanMessage& message) {
     const NodeBinding* binding = binding_for(state, message);
     if (state.decoder != nullptr && state.decoder->colour_mode() == NodeColourMode::Criticality &&
-        (message.kind == nexigen::hw::can::CanMessageKind::Error ||
-         message.kind == nexigen::hw::can::CanMessageKind::Overload)) {
+        (message.kind == nexigen::wire::can::CanMessageKind::Error ||
+         message.kind == nexigen::wire::can::CanMessageKind::Overload)) {
         return 0xFFE53935U;
     }
     return binding != nullptr ? binding->colour : 0xFFFFFFFFU;
@@ -1585,7 +1585,7 @@ void draw_utc_time_cell(UiState& state, const CanRecordView& record, int& column
                                   : 0U;
     ImGui::SetTooltip(
         "source=%s offset=%lld ns drift=%d ppb age=%llu ns epoch=%u",
-        core::enum_name(static_cast<nexigen::hw::can::CanTimestampSource>(anchor->source)).data(),
+        core::enum_name(static_cast<nexigen::wire::can::CanTimestampSource>(anchor->source)).data(),
         static_cast<long long>(anchor->utc_offset_ns), static_cast<int>(anchor->drift_ppb),
         static_cast<unsigned long long>(age), static_cast<unsigned>(anchor->epoch));
 }
@@ -1988,8 +1988,8 @@ void enrich_export_time(UiState& state, const CanRecordView& record, SessionFram
     if (utc.has_value()) {
         frame.utc_est_ns = *utc;
         if (const auto anchor = TimePresenter::anchor(record, state.time); anchor.has_value()) {
-            frame.utc_source =
-                core::enum_name(static_cast<nexigen::hw::can::CanTimestampSource>(anchor->source));
+            frame.utc_source = core::enum_name(
+                static_cast<nexigen::wire::can::CanTimestampSource>(anchor->source));
         }
     }
     if (record.message == nullptr) {
@@ -2592,7 +2592,7 @@ void draw_status_channels(UiState& state) {
         ImGui::Text("channel %s id=%u %s", channel.name.c_str(), channel.channel_id, state_text);
         if (live.seen) {
             ImGui::Text("  status %s rx=%llu tx=%llu drop=%llu",
-                        nexigen::hw::can::to_string(live.status).c_str(),
+                        nexigen::wire::can::to_string(live.status).c_str(),
                         static_cast<unsigned long long>(live.status.rx_count),
                         static_cast<unsigned long long>(live.status.tx_count),
                         static_cast<unsigned long long>(live.status.dropped_count));
@@ -2610,7 +2610,7 @@ void draw_status_io(UiState& state) {
                     SessionImporter::status_for(*state.import_result, channel.channel_id);
                 status != nullptr) {
                 ImGui::Text("imported status %s: %s rx=%llu tx=%llu", channel.name.c_str(),
-                            nexigen::hw::can::to_string(status->status).c_str(),
+                            nexigen::wire::can::to_string(status->status).c_str(),
                             static_cast<unsigned long long>(status->status.rx_count),
                             static_cast<unsigned long long>(status->status.tx_count));
             }
@@ -3013,8 +3013,8 @@ bool nav_record_matches(const CanView& view, const CanRecordView& record, bool w
     if (record.message == nullptr) {
         return false;
     }
-    return record.message->kind == nexigen::hw::can::CanMessageKind::Error ||
-           record.message->kind == nexigen::hw::can::CanMessageKind::Overload ||
+    return record.message->kind == nexigen::wire::can::CanMessageKind::Error ||
+           record.message->kind == nexigen::wire::can::CanMessageKind::Overload ||
            has_flag(record.meta, RecordFlags::InvalidStruct) ||
            (record.is_frame() &&
             TimePresenter::is_anomalous(record.delta_same_id_ns, view.anomaly_threshold_ns()));

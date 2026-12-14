@@ -20,9 +20,9 @@
 #include <nexigen/com/pubsub/node.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/runtime/thread_management.hpp>
-#include <nexigen/hw/can/can_channel_status.hpp>
-#include <nexigen/hw/can/can_message_batch.hpp>
-#include <nexigen/hw/can/can_message.hpp>
+#include <nexigen/wire/can/can_channel_status.hpp>
+#include <nexigen/wire/can/can_message_batch.hpp>
+#include <nexigen/wire/can/can_message.hpp>
 
 #include "anchor_estimator.hpp"
 #include "can_ingress_record.hpp"
@@ -103,7 +103,7 @@ public:
     /// @param message Frame to ingest.
     /// @param index Channel slot.
     void ingest_for_tests(const nexigen::com::EventHeader& header,
-                          const nexigen::hw::can::CanMessage& message, std::size_t index = 0U) {
+                          const nexigen::wire::can::CanMessage& message, std::size_t index = 0U) {
         on_message(index, header, message);
     }
 
@@ -126,15 +126,15 @@ private:
     /// @brief Create and attach every channel's consumers.
     [[nodiscard]] nexigen::core::Status start_all_channels() noexcept;
     using MessageConsumer =
-        nexigen::com::EventConsumer<nexigen::hw::can::CanMessageBatch,
+        nexigen::com::EventConsumer<nexigen::wire::can::CanMessageBatch,
                                     std::function<void(const nexigen::com::EventHeader&,
-                                                       const nexigen::hw::can::CanMessageBatch&)>,
+                                                       const nexigen::wire::can::CanMessageBatch&)>,
                                     std::function<void(const nexigen::com::LossInfo&)>>;
-    using StatusConsumer =
-        nexigen::com::EventConsumer<nexigen::hw::can::CanChannelStatus,
-                                    std::function<void(const nexigen::com::EventHeader&,
-                                                       const nexigen::hw::can::CanChannelStatus&)>,
-                                    std::function<void(const nexigen::com::LossInfo&)>>;
+    using StatusConsumer = nexigen::com::EventConsumer<
+        nexigen::wire::can::CanChannelStatus,
+        std::function<void(const nexigen::com::EventHeader&,
+                           const nexigen::wire::can::CanChannelStatus&)>,
+        std::function<void(const nexigen::com::LossInfo&)>>;
 
     /// @brief Per-channel runtime state.
     struct ChannelState {
@@ -165,15 +165,15 @@ private:
     [[nodiscard]] RecordFlags classify_outcome(SequenceOutcome outcome) noexcept;
     /// @brief Publish a time anchor when the estimator produces one.
     void publish_anchor(ChannelState& state, const nexigen::com::EventHeader& header,
-                        const nexigen::hw::can::CanMessage& message) noexcept;
+                        const nexigen::wire::can::CanMessage& message) noexcept;
     /// @brief Count one ingress record by kind.
     void count_ingress_kind(CanRecordKind kind) noexcept;
     /// @brief Frame callback.
     void on_message(std::size_t index, const nexigen::com::EventHeader& header,
-                    const nexigen::hw::can::CanMessage& message) noexcept;
+                    const nexigen::wire::can::CanMessage& message) noexcept;
     /// @brief Channel-status callback.
     void on_status(std::size_t index, const nexigen::com::EventHeader& header,
-                   const nexigen::hw::can::CanChannelStatus& status) noexcept;
+                   const nexigen::wire::can::CanChannelStatus& status) noexcept;
     /// @brief Transport-loss callback shared by both streams.
     void on_loss(std::size_t index, const nexigen::com::LossInfo& info) noexcept;
     /// @brief Push a synthetic loss marker.

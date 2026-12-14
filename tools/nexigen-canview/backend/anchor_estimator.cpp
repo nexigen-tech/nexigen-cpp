@@ -109,7 +109,7 @@ AnchorEvent AnchorEstimator::make_event(std::uint64_t hardware_ns) const noexcep
 
 std::optional<AnchorEvent>
 AnchorEstimator::observe(const nexigen::com::EventHeader& header,
-                         const nexigen::hw::can::CanMessage& message) noexcept {
+                         const nexigen::wire::can::CanMessage& message) noexcept {
     if (lookup_ == nullptr) {
         return std::nullopt;
     }

@@ -160,7 +160,7 @@ fi
 # header, generated from the installed tree and compiled against the package.
 NEXIGEN_PUBLIC_HEADER_TARGETS="nexigen::core;nexigen::chrono;nexigen::logging;\
 nexigen::metrics;nexigen::tracing;nexigen::diagnostics;nexigen::contracts;\
-nexigen::app;nexigen::exec;nexigen::hub;nexigen::recorder;nexigen::hw_can;\
+nexigen::app;nexigen::exec;nexigen::hub;nexigen::recorder;nexigen::wire;nexigen::hw_can;\
 nexigen::canopen;nexigen::canopen::decode;nexigen::canopen_observability;nexigen::com;nexigen::phm;\
 nexigen::sm;nexigen::synchro;nexigen::hw_can_com;nexigen::recorder_com;\
 nexigen::logging_com;nexigen::metrics_com;nexigen::tracing_com;\

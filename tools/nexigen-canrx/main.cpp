@@ -7,7 +7,7 @@
 #include <nexigen/app/application.hpp>
 #include <nexigen/app/application_events.hpp>
 #include <nexigen/app/policies/console_policy.hpp>
-#include <nexigen/hw/can/can_channel_status.hpp>
+#include <nexigen/wire/can/can_channel_status.hpp>
 #include <nexigen/hw/can/can_service_names.hpp>
 #include <nexigen/hw/can/can_tool_options.hpp>
 #include <nexigen/hw/can/com/can_receiver.hpp>
@@ -16,15 +16,16 @@
 
 namespace app = nexigen::app;
 namespace can = nexigen::hw::can;
+namespace wire = nexigen::wire::can;
 
 namespace {
 
 using Policy = app::policies::ConsolePolicy;
 using Runtime = app::Application<Policy>;
 
-nexigen::core::Result<std::vector<nexigen::com::EventProducer<can::CanMessageBatch>*>>
+nexigen::core::Result<std::vector<nexigen::com::EventProducer<wire::CanMessageBatch>*>>
 make_producers(Runtime& runtime, std::span<const can::CanChannelConfig> channels) {
-    std::vector<nexigen::com::EventProducer<can::CanMessageBatch>*> producers;
+    std::vector<nexigen::com::EventProducer<wire::CanMessageBatch>*> producers;
     producers.reserve(channels.size());
     for (const auto& channel : channels) {
         auto service = can::rx_service(channel.name);
@@ -32,7 +33,7 @@ make_producers(Runtime& runtime, std::span<const can::CanChannelConfig> channels
             return std::unexpected(nexigen::core::ErrorCode::InvalidArgument);
         }
         auto* producer =
-            runtime.publish<can::CanMessageBatch>(*service, can::batch_channel_config());
+            runtime.publish<wire::CanMessageBatch>(*service, can::batch_channel_config());
         if (producer == nullptr) {
             return std::unexpected(nexigen::core::ErrorCode::SystemError);
         }
@@ -41,9 +42,9 @@ make_producers(Runtime& runtime, std::span<const can::CanChannelConfig> channels
     return producers;
 }
 
-nexigen::core::Result<std::vector<nexigen::com::EventProducer<can::CanChannelStatus>*>>
+nexigen::core::Result<std::vector<nexigen::com::EventProducer<wire::CanChannelStatus>*>>
 make_status_producers(Runtime& runtime, std::span<const can::CanChannelConfig> channels) {
-    std::vector<nexigen::com::EventProducer<can::CanChannelStatus>*> producers;
+    std::vector<nexigen::com::EventProducer<wire::CanChannelStatus>*> producers;
     producers.reserve(channels.size());
     for (const auto& channel : channels) {
         auto service = can::status_service(channel.name);
@@ -51,7 +52,7 @@ make_status_producers(Runtime& runtime, std::span<const can::CanChannelConfig> c
             return std::unexpected(nexigen::core::ErrorCode::InvalidArgument);
         }
         auto* producer =
-            runtime.publish<can::CanChannelStatus>(*service, can::status_channel_config());
+            runtime.publish<wire::CanChannelStatus>(*service, can::status_channel_config());
         if (producer == nullptr) {
             return std::unexpected(nexigen::core::ErrorCode::SystemError);
         }

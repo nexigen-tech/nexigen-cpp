@@ -18,6 +18,7 @@
 #include <nexigen/hw/can/can_driver.hpp>
 
 namespace can = nexigen::hw::can;
+namespace wire = nexigen::wire::can;
 
 namespace {
 
@@ -73,7 +74,7 @@ public:
     }
 
     [[nodiscard]] nexigen::core::Status submit(std::string_view channel,
-                                               const can::CanMessage& message) noexcept override {
+                                               const wire::CanMessage& message) noexcept override {
         static_cast<void>(channel);
         if (fd_ < 0) {
             return std::unexpected(nexigen::core::ErrorCode::NotInitialized);
@@ -117,8 +118,8 @@ private:
             if (::read(fd_, &frame, sizeof frame) != static_cast<ssize_t>(sizeof frame)) {
                 continue;
             }
-            can::CanMessage message{};
-            message.kind = can::CanMessageKind::ClassicData;
+            wire::CanMessage message{};
+            message.kind = wire::CanMessageKind::ClassicData;
             message.channel_id = channel_id_;
             message.extended = (frame.can_id & CAN_EFF_FLAG) != 0U;
             message.can_id = frame.can_id & (message.extended ? CAN_EFF_MASK : CAN_SFF_MASK);
@@ -132,10 +133,10 @@ private:
                 static_cast<std::uint64_t>(now.tv_sec) * 1'000'000'000ULL +
                 static_cast<std::uint64_t>(now.tv_nsec);
             message.hardware_sequence = sequence_.fetch_add(1U) + 1U;
-            message.frame_flags.bits = can::CanFrameFlags::has_hardware_timestamp |
-                                       can::CanFrameFlags::has_hardware_sequence;
-            message.timestamp_source = can::CanTimestampSource::Hardware;
-            message.origin = can::CanMessageOrigin::ExternalDevice;
+            message.frame_flags.bits = wire::CanFrameFlags::has_hardware_timestamp |
+                                       wire::CanFrameFlags::has_hardware_sequence;
+            message.timestamp_source = wire::CanTimestampSource::Hardware;
+            message.origin = wire::CanMessageOrigin::ExternalDevice;
             if (sink_ != nullptr) {
                 sink_->on_message(message);
             }
@@ -152,7 +153,7 @@ private:
 
 class CountingSink final : public can::ICanMessageSink {
 public:
-    void on_message(const can::CanMessage& message) noexcept override {
+    void on_message(const wire::CanMessage& message) noexcept override {
         if (message.channel_id == 1U) {
             ++count;
         }
@@ -179,8 +180,8 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "vcan probe: cannot open %s\n", argv[1]);
         return 77;
     }
-    can::CanMessage message{};
-    message.kind = can::CanMessageKind::ClassicData;
+    wire::CanMessage message{};
+    message.kind = wire::CanMessageKind::ClassicData;
     message.channel_id = 1;
     message.can_id = 0x123U;
     message.dlc = 2;

@@ -17,8 +17,8 @@
 #include <nexigen/canopen/decode/canopen_registry.hpp>
 #include <nexigen/canopen/decode/eds_library.hpp>
 #include <nexigen/core/result.hpp>
-#include <nexigen/hw/can/can_channel_status.hpp>
-#include <nexigen/hw/can/can_message.hpp>
+#include <nexigen/wire/can/can_channel_status.hpp>
+#include <nexigen/wire/can/can_message.hpp>
 #include <nexigen/hw/can/can_monitor_filter.hpp>
 #include <nexigen/hw/can/com/can_client.hpp>
 #include <nexigen/hw/can/can_service_names.hpp>
@@ -29,6 +29,7 @@
 
 namespace app = nexigen::app;
 namespace can = nexigen::hw::can;
+namespace wire = nexigen::wire::can;
 namespace decode = nexigen::canopen::decode;
 namespace canmon = nexigen::tools::canmon;
 
@@ -36,8 +37,8 @@ namespace {
 
 using Policy = app::policies::ConsolePolicy;
 using Runtime = can::CanClient<Policy>;
-using MessageRing = can::detail::SpscRing<can::CanMessage, 8192>;
-using StatusRing = can::detail::SpscRing<can::CanChannelStatus, 1024>;
+using MessageRing = can::detail::SpscRing<wire::CanMessage, 8192>;
+using StatusRing = can::detail::SpscRing<wire::CanChannelStatus, 1024>;
 
 using MonitorFilter = can::CanMonitorFilter;
 
@@ -50,22 +51,22 @@ std::string channel_name(std::span<const can::CanChannelConfig> channels, std::u
     return "?";
 }
 
-void print_message(const MonitorFilter& filter, const can::CanMessage& message,
+void print_message(const MonitorFilter& filter, const wire::CanMessage& message,
                    const std::string& channel) {
     if (filter.json) {
         nlohmann::json json;
-        can::to_json(json, message);
+        wire::to_json(json, message);
         std::printf("%s\n", json.dump().c_str());
         return;
     }
     std::printf("[%s] %s\n", channel.c_str(), message.to_string().c_str());
 }
 
-void print_status(const MonitorFilter& filter, const can::CanChannelStatus& status,
+void print_status(const MonitorFilter& filter, const wire::CanChannelStatus& status,
                   const std::string& channel) {
     if (filter.json) {
         nlohmann::json json;
-        can::to_json(json, status);
+        wire::to_json(json, status);
         std::printf("%s\n", json.dump().c_str());
         return;
     }
@@ -167,14 +168,14 @@ bool setup_filter(const can::CanToolOptions& options, MonitorFilter& filter) {
     filter.errors_only = options.errors_only;
     filter.json = options.json;
     if (!options.filter_kind.empty()) {
-        if (!can::from_string(options.filter_kind, filter.kind)) {
+        if (!wire::from_string(options.filter_kind, filter.kind)) {
             std::fprintf(stderr, "canmon: invalid --filter-kind\n");
             return false;
         }
         filter.has_kind = true;
     }
     if (!options.filter_origin.empty()) {
-        if (!can::from_string(options.filter_origin, filter.origin)) {
+        if (!wire::from_string(options.filter_origin, filter.origin)) {
             std::fprintf(stderr, "canmon: invalid --filter-origin\n");
             return false;
         }
@@ -189,14 +190,14 @@ bool subscribe_channels(Runtime& runtime, std::span<const can::CanChannelConfig>
     for (const auto& channel : channels) {
         const bool rx_ok = runtime.subscribe_with_loss(
             channel.name,
-            [&messages, &dropped](const can::CanMessage& message) {
+            [&messages, &dropped](const wire::CanMessage& message) {
                 if (!messages.try_push(message)) {
                     dropped.fetch_add(1U, std::memory_order_relaxed);
                 }
             },
             [](const nexigen::com::LossInfo&) {});
         const bool status_ok = runtime.subscribe_status(
-            channel.name, [&statuses, &dropped](const can::CanChannelStatus& value) {
+            channel.name, [&statuses, &dropped](const wire::CanChannelStatus& value) {
                 if (!statuses.try_push(value)) {
                     dropped.fetch_add(1U, std::memory_order_relaxed);
                 }
@@ -212,13 +213,13 @@ void render_loop(MessageRing& messages, StatusRing& statuses, const MonitorFilte
                  std::span<const can::CanChannelConfig> channels,
                  std::atomic<std::uint64_t>& dropped, decode::CanOpenDecoder* decoder,
                  std::stop_token token) {
-    can::CanMessage message{};
-    can::CanChannelStatus status{};
+    wire::CanMessage message{};
+    wire::CanChannelStatus status{};
     while (!token.stop_requested() || messages.size() > 0U || statuses.size() > 0U) {
         while (messages.try_pop(message)) {
             const std::string name = channel_name(channels, message.channel_id);
             if (matches(filter, message, name)) {
-                if (decoder != nullptr && message.kind == can::CanMessageKind::ClassicData) {
+                if (decoder != nullptr && message.kind == wire::CanMessageKind::ClassicData) {
                     const std::uint64_t now_ns = static_cast<std::uint64_t>(
                         std::chrono::duration_cast<std::chrono::nanoseconds>(
                             std::chrono::steady_clock::now().time_since_epoch())

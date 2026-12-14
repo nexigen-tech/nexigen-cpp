@@ -5,7 +5,7 @@
 публичным заголовкам `include/nexigen/`, спецификациям `openspec/specs/` и
 целям сборки `CMakeLists.txt`.
 
-Актуально на 12.12.2026: 18 модулей и 601 заголовок в `include/nexigen/`
+Актуально на 14.12.2026: 19 модулей и 601 заголовок в `include/nexigen/`
 (включая `detail/`). Основной корпус OpenSpec — 129 capability, 929 требований
 и 2409 сценариев (включая `synchro`, добавленный архивированным change
 `add-synchro-event-sync`).
@@ -59,10 +59,11 @@
 |---|---|---|---:|---:|---|
 | R0 | `nexigen::core` | `nexigen_core` | INTERFACE | 38 | `Result`/`ErrorCode`, сериализация, `LogLevel`, enum-словари, sink/settings-инфраструктура, integrity-примитивы |
 | R1 | `nexigen::runtime` | `nexigen_runtime` | STATIC | 10 | Потоки и очереди: `CpuSet`/`ThreadSpec`/`apply_thread_spec_self`, `thread_management`, `worker_thread`, `affinity`, `spsc_ring_buffer`, `shard_pool`, `worker_tuning`; JSON и `std::formatter` — в отдельных `_json`/`_format` заголовках |
+| R1 | `nexigen::wire` | `nexigen_wire` | STATIC | 10 | CAN wire vocabulary: `CanMessage`, `CanMessageBatch`, `CanChannelStatus`, enums/flags и event-code плюс скомпилированные `to_string`/JSON-определения; зависит только от `core` |
 | R2 | `nexigen::chrono` | `nexigen_chrono` | STATIC | 53 | `Timestamp`, `CivilTime`, калиброванный TSC, `Provider`/`Worker`, UTC-смещение, time-sync монитор, **time base (домены, seqlock-блок, `nexigen-chronod`)**, sinks и настройки |
 | R2 | `nexigen::com` | `nexigen_com` | STATIC, gate | 71 | SOA поверх iceoryx2: `Node`, pub/sub, request/response, `Event`, event channels, `Field`, `WaitSet`, `ServiceManifest`, E2E |
-| R6 | `nexigen::hw::can` | `nexigen_hw_can` | STATIC | 30 | CAN ISO-11898: `CanMessage`, каналы, `CanDriver`, timestamp/sequence/error provenance; `nexigen_hw_can_com` — COM-мосты и клиент |
-| R7 | `nexigen::canopen` | `nexigen_canopen` | STATIC | 59 | CiA 306 EDS/DCF, PDO unpacking, SDO frame assembly, COB-ID routing; `canopen_decode` — декодеры, реестр узлов, EDS-кэш; `canopen_observability` — runtime-телеметрия |
+| R4 | `nexigen::canopen` | `nexigen_canopen` | STATIC | 59 | CiA 306 EDS/DCF, PDO unpacking, SDO frame assembly, COB-ID routing; `canopen_decode` — декодеры, реестр узлов, EDS-кэш; `canopen_observability` — runtime-телеметрия |
+| R6 | `nexigen::hw` | `nexigen_hw_can` | STATIC | 21 | CAN ISO-11898: `CanDriver`, channel config/tracker, ring/filter, service names, tool options; `nexigen_hw_can_com` — COM-мосты и клиент |
 | R3 | `nexigen::logging` | `nexigen_logging` | STATIC | 43 | Асинхронные логгеры, `LogRecord`, уровни, anti-spam, ротация, кадры и настройки |
 | R3 | `nexigen::metrics` | `nexigen_metrics` | STATIC | 54 | Счётчики, gauge, гистограммы, статистика, `MetricProvider`, sinks, Prometheus, кадры |
 | R3 | `nexigen::tracing` | `nexigen_tracing` | STATIC | 37 | `TracerProvider`, `ScopedSpan`, контекст трассировки, sinks, кадры и daemon-сессия |
@@ -83,9 +84,9 @@
 iceoryx2-sink'ов, а также `nexigen_synchro` (фазовая синхронизация поверх
 event-каналов).
 
-CAN-слой отделён от `com`: типы и контракт драйвера не зависят от iceoryx2,
-а `nexigen_hw_can_com` добавляет `CanClient`, `CanPublisher` и мосты
-`CanReceiver`/`CanTransmitter`.
+CAN-слой отделён от `com`: wire-словарь (`nexigen_wire`, ранг 1) и
+контракт драйвера не зависят от iceoryx2, а `nexigen_hw_can_com` добавляет
+`CanClient`, `CanPublisher` и мосты `CanReceiver`/`CanTransmitter`.
 
 `nexigen::core` — INTERFACE, потому что остался словарём и шаблонами.
 `nexigen::runtime` — STATIC: cold-path определения потоков, affinity и
@@ -106,7 +107,6 @@ worker'ов компилируются один раз, а hot-path `SpscRingBuf
 flowchart TB
     subgraph rank7["ранг 7 · обсерватория"]
         HUB["hub<br/>discovery · streaming · HTTP/SSE"]
-        COP["canopen<br/>EDS/DCF · PDO · SDO · COB-ID"]
     end
 
     subgraph rank6["ранг 6 · исполнение и оборудование"]
@@ -123,6 +123,7 @@ flowchart TB
         REC["recorder<br/>session writer/reader · CRC · retention"]
         PHM["phm<br/>supervision · recovery · watchdog"]
         SM["sm<br/>arbitration · RootFG · UCM · LSM"]
+        COP["canopen<br/>EDS/DCF · PDO · SDO · COB-ID"]
     end
 
     subgraph rank3["ранг 3 · общая лексика и телеметрия"]
@@ -138,8 +139,9 @@ flowchart TB
         COM["com<br/>iceoryx2 SOA"]
     end
 
-    subgraph rank1["ранг 1 · исполнение"]
+    subgraph rank1["ранг 1 · исполнение и провод"]
         RUNT["runtime<br/>threads · workers · SPSC · shards · affinity"]
+        WIRE["wire<br/>CAN wire vocabulary"]
     end
 
     CORE["core · ранг 0<br/>Result · serialization · enums · settings · integrity"]
@@ -148,8 +150,9 @@ flowchart TB
 
     HUB --> EXEC
     HUB --> CORE
-    COP --> HW
-    COP --> CHR
+    COP --> WIRE
+    COP --> LOG
+    COP --> MET
     COP --> CORE
     EXEC --> APP
     EXEC --> CON
@@ -158,6 +161,7 @@ flowchart TB
     HW --> APP
     HW --> REC
     HW --> CHR
+    HW --> WIRE
     HW --> CORE
     APP --> LOG
     APP --> MET
@@ -200,6 +204,7 @@ flowchart TB
     CHR --> RUNT
     COM --> CORE
     RUNT --> CORE
+    WIRE --> CORE
 
     TOOLS -.-> APP
     TOOLS -.-> EXEC

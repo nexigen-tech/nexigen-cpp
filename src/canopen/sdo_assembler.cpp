@@ -12,7 +12,8 @@ std::uint32_t read_le32(const std::uint8_t* data) noexcept {
            (static_cast<std::uint32_t>(data[3]) << 24U);
 }
 
-std::uint32_t read_value(const nexigen::hw::can::CanMessage& message, std::size_t bytes) noexcept {
+std::uint32_t read_value(const nexigen::wire::can::CanMessage& message,
+                         std::size_t bytes) noexcept {
     std::uint32_t value = 0;
     for (std::size_t index = 0; index < bytes && 4U + index < message.dlc; ++index) {
         value |= static_cast<std::uint32_t>(message.data[4U + index]) << (8U * index);
@@ -22,7 +23,7 @@ std::uint32_t read_value(const nexigen::hw::can::CanMessage& message, std::size_
 
 } // namespace
 
-std::size_t SdoAssembler::node_index(const nexigen::hw::can::CanMessage& message) noexcept {
+std::size_t SdoAssembler::node_index(const nexigen::wire::can::CanMessage& message) noexcept {
     if (message.can_id >= 0x580U && message.can_id <= 0x5FFU) {
         return static_cast<std::size_t>(message.can_id - 0x580U);
     }
@@ -33,7 +34,7 @@ std::size_t SdoAssembler::node_index(const nexigen::hw::can::CanMessage& message
 }
 
 bool SdoAssembler::append_segment(Assembly& assembly,
-                                  const nexigen::hw::can::CanMessage& message) noexcept {
+                                  const nexigen::wire::can::CanMessage& message) noexcept {
     if (!assembly.active) {
         return false;
     }
@@ -80,7 +81,7 @@ void SdoAssembler::queue_completed(const SdoCompletedWrite& write) noexcept {
     ++completed_dropped_;
 }
 
-void SdoAssembler::handle_request(std::size_t node, const nexigen::hw::can::CanMessage& message,
+void SdoAssembler::handle_request(std::size_t node, const nexigen::wire::can::CanMessage& message,
                                   std::uint8_t command, SdoEvent& out, std::uint64_t now_ns) {
     out.index = static_cast<std::uint16_t>(message.data[1]) |
                 static_cast<std::uint16_t>(static_cast<std::uint16_t>(message.data[2]) << 8U);
@@ -132,7 +133,7 @@ void SdoAssembler::handle_request(std::size_t node, const nexigen::hw::can::CanM
     assembly.started = now_ns;
 }
 
-void SdoAssembler::handle_response(std::size_t node, const nexigen::hw::can::CanMessage& message,
+void SdoAssembler::handle_response(std::size_t node, const nexigen::wire::can::CanMessage& message,
                                    std::uint8_t command, SdoEvent& out, std::uint64_t now_ns) {
     out.index = static_cast<std::uint16_t>(message.data[1]) |
                 static_cast<std::uint16_t>(static_cast<std::uint16_t>(message.data[2]) << 8U);
@@ -176,7 +177,7 @@ void SdoAssembler::handle_response(std::size_t node, const nexigen::hw::can::Can
     out.value = read_value(message, bytes);
 }
 
-void SdoAssembler::handle_abort(std::size_t node, const nexigen::hw::can::CanMessage& message,
+void SdoAssembler::handle_abort(std::size_t node, const nexigen::wire::can::CanMessage& message,
                                 SdoEvent& out) noexcept {
     out.kind = SdoEventKind::Abort;
     out.response = true;
@@ -189,7 +190,7 @@ void SdoAssembler::handle_abort(std::size_t node, const nexigen::hw::can::CanMes
 }
 
 bool SdoAssembler::handle_download_segment(std::size_t node,
-                                           const nexigen::hw::can::CanMessage& message,
+                                           const nexigen::wire::can::CanMessage& message,
                                            SdoEvent& out) {
     Assembly& assembly = assemblies_[node];
     if (!assembly.active || !assembly.request) {
@@ -222,7 +223,7 @@ bool SdoAssembler::handle_download_segment(std::size_t node,
 }
 
 bool SdoAssembler::handle_upload_segment(std::size_t node,
-                                         const nexigen::hw::can::CanMessage& message,
+                                         const nexigen::wire::can::CanMessage& message,
                                          SdoEvent& out) {
     Assembly& assembly = assemblies_[node];
     if (!assembly.active || assembly.request) {
@@ -246,7 +247,7 @@ bool SdoAssembler::handle_upload_segment(std::size_t node,
     return true;
 }
 
-bool SdoAssembler::feed(const nexigen::hw::can::CanMessage& message, bool response,
+bool SdoAssembler::feed(const nexigen::wire::can::CanMessage& message, bool response,
                         std::uint64_t now_ns, SdoEvent& out) noexcept {
     out = SdoEvent{};
     if (message.dlc < 4U) {

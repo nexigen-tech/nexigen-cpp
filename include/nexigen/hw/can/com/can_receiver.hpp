@@ -18,10 +18,10 @@
 #include <nexigen/core/result.hpp>
 #include <nexigen/hw/can/can_channel_config.hpp>
 #include <nexigen/hw/can/can_driver.hpp>
-#include <nexigen/hw/can/can_channel_status.hpp>
+#include <nexigen/wire/can/can_channel_status.hpp>
 #include <nexigen/hw/can/can_channel_tracker.hpp>
-#include <nexigen/hw/can/can_message.hpp>
-#include <nexigen/hw/can/can_message_batch.hpp>
+#include <nexigen/wire/can/can_message.hpp>
+#include <nexigen/wire/can/can_message_batch.hpp>
 #include <nexigen/hw/can/com/can_channel_status_schema.hpp>
 #include <nexigen/hw/can/com/can_message_batch_schema.hpp>
 #include <nexigen/hw/can/com/can_transport.hpp>
@@ -57,10 +57,11 @@ public:
     /// @note The receiver owns one `com::SchemaAnnouncer` for `CanMessageBatch`
     ///       and one for `CanChannelStatus`; both are no-ops when
     ///       `NEXIGEN_RUN_ID` is unset.
-    CanReceiver(CanDriver& driver, com::Node& node, std::span<const CanChannelConfig> configs,
-                std::span<com::EventProducer<CanMessageBatch, core::NullMeter>*> producers,
-                std::span<com::EventProducer<CanChannelStatus, core::NullMeter>*> status_producers =
-                    {}) noexcept;
+    CanReceiver(
+        CanDriver& driver, com::Node& node, std::span<const CanChannelConfig> configs,
+        std::span<com::EventProducer<wire::can::CanMessageBatch, core::NullMeter>*> producers,
+        std::span<com::EventProducer<wire::can::CanChannelStatus, core::NullMeter>*>
+            status_producers = {}) noexcept;
 
     /// @brief Open every channel and start one publish worker per channel.
     /// @return OK, or the first open/thread failure.
@@ -71,7 +72,7 @@ public:
 
     /// @brief Driver callback; copies into the channel ring.
     /// @param message Driver message.
-    void on_message(const CanMessage& message) noexcept override;
+    void on_message(const wire::can::CanMessage& message) noexcept override;
 
     /// @brief Render the receiver for cold-path diagnostics.
     /// @return Human-readable summary.
@@ -83,8 +84,8 @@ public:
 private:
     struct Channel {
         CanChannelConfig config{};
-        com::EventProducer<CanMessageBatch, core::NullMeter>* producer{nullptr};
-        com::EventProducer<CanChannelStatus, core::NullMeter>* status_producer{nullptr};
+        com::EventProducer<wire::can::CanMessageBatch, core::NullMeter>* producer{nullptr};
+        com::EventProducer<wire::can::CanChannelStatus, core::NullMeter>* status_producer{nullptr};
         detail::CanMessageRing<4096> ring{};
         CanChannelTracker tracker{};
         std::uint64_t last_status_ns{0};
@@ -95,14 +96,16 @@ private:
     };
 
     void publish_loop(Channel& channel, std::stop_token token) noexcept;
-    void flush_batch(Channel& channel, CanMessageBatch& batch) noexcept;
+    void flush_batch(Channel& channel, wire::can::CanMessageBatch& batch) noexcept;
 
     CanDriver* driver_{nullptr};
     std::vector<std::unique_ptr<Channel>> channels_{};
     std::vector<std::jthread> workers_{};
     std::atomic<std::uint64_t> published_{0};
-    std::optional<com::SchemaAnnouncer> batch_schema_announcer_{};  ///< `CanMessageBatch` schema.
-    std::optional<com::SchemaAnnouncer> status_schema_announcer_{}; ///< `CanChannelStatus` schema.
+    std::optional<com::SchemaAnnouncer>
+        batch_schema_announcer_{}; ///< `wire::can::CanMessageBatch` schema.
+    std::optional<com::SchemaAnnouncer>
+        status_schema_announcer_{}; ///< `wire::can::CanChannelStatus` schema.
 };
 
 /// @brief Free helper mirroring `CanReceiver::to_string`.

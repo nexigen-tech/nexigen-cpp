@@ -8,7 +8,7 @@
 namespace nexigen::canopen {
 
 std::optional<HeartbeatEvent>
-decode_heartbeat(const nexigen::hw::can::CanMessage& message) noexcept {
+decode_heartbeat(const nexigen::wire::can::CanMessage& message) noexcept {
     if (message.can_id < 0x701U || message.can_id > 0x77FU || message.dlc < 1U) {
         return std::nullopt;
     }

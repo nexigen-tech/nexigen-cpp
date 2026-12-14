@@ -31,7 +31,7 @@ std::int64_t sign_extend(std::uint64_t value, std::uint8_t bits) noexcept {
     return static_cast<std::int64_t>(value | ~((1ULL << bits) - 1U));
 }
 
-void extract_string(const nexigen::hw::can::CanMessage& message, std::size_t offset,
+void extract_string(const nexigen::wire::can::CanMessage& message, std::size_t offset,
                     std::uint8_t bits, PdoSignal& signal, PdoDecodeStatus& status) noexcept {
     if (offset % 8U != 0U || bits % 8U != 0U) {
         status = PdoDecodeStatus::Partial;
@@ -56,7 +56,7 @@ void extract_real(PdoSignal& signal) noexcept {
     }
 }
 
-bool extract_signal(const EdsMappingEntry& entry, const nexigen::hw::can::CanMessage& message,
+bool extract_signal(const EdsMappingEntry& entry, const nexigen::wire::can::CanMessage& message,
                     std::size_t offset, const EdsDictionary* dictionary, PdoSignal& signal,
                     PdoDecodeStatus& status) noexcept {
     signal.index = entry.index;
@@ -91,7 +91,7 @@ bool extract_signal(const EdsMappingEntry& entry, const nexigen::hw::can::CanMes
 
 } // namespace
 
-PdoDecodeResult decode_pdo(const nexigen::hw::can::CanMessage& message,
+PdoDecodeResult decode_pdo(const nexigen::wire::can::CanMessage& message,
                            const EdsPdoMapping& mapping, const EdsDictionary* dictionary) noexcept {
     PdoDecodeResult result{};
     result.status = PdoDecodeStatus::Ok;

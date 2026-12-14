@@ -51,7 +51,7 @@ public:
     /// @param message Frame to transmit.
     /// @return TODO: return the SDK write status.
     [[nodiscard]] core::Status submit(std::string_view channel,
-                                      const CanMessage& message) noexcept override {
+                                      const wire::can::CanMessage& message) noexcept override {
         static_cast<void>(channel);
         static_cast<void>(message);
         // TODO: call vendor_write(...). Return BufferFull/SystemError so the

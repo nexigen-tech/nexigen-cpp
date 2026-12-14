@@ -11,7 +11,7 @@
 `nexigen-python`): платформа **C++23** для Linux под жёсткий real-time, HIL-стенды
 и симуляторы аппаратуры, **плюс** инженерная инфраструктура — демоны, утилиты и
 GUI-инструменты. Ubuntu 26.04 LTS, x86-64/ARM64. Объём — ~151 k строк C++,
-~1 060 файлов, 18 модулей, 19 бинарников инструментов.
+~1 060 файлов, 19 модулей, 19 бинарников инструментов.
 
 Ключевые принципы:
 
@@ -45,6 +45,7 @@ GUI-инструменты. Ubuntu 26.04 LTS, x86-64/ARM64. Объём — ~151 
 |---|---|---|---|---|
 | R0 | `core` | `nexigen_core` | INTERFACE | `Result`/`ErrorCode`, сериализация, enum-словари, `sink_pack::Fanout`, `sink_io`, `settings_io`, `integrity` (CRC-32C/64, SHA-256), журнал диагностики; потоки и очереди — в `runtime` |
 | R1 | `runtime` | `nexigen_runtime` | STATIC | Потоки и очереди: `CpuSet`/`ThreadSpec`/`apply_thread_spec_self`, `thread_management`, `worker_thread`, `affinity`, `spsc_ring_buffer`, `shard_pool`, `worker_tuning` |
+| R1 | `wire` | `nexigen_wire` | STATIC | CAN wire vocabulary: `CanMessage`, `CanMessageBatch`, `CanChannelStatus`, enums/flags, event codes; зависит только от `core` |
 | R2 | `chrono` | `nexigen_chrono` | STATIC | `Timestamp`, калиброванный `StampSource`, `CivilTime`, `Provider`/`Worker`, time-sync монитор, **time base** (домены, seqlock-блок `/nexigen-timebase`, история, `nexigen-chronod`) |
 | R2 | `com` | `nexigen_com` | STATIC, **gate** | SOA поверх iceoryx2: `Node`, pub/sub, request/response, `Event`/`EventChannel`, `Field`, `WaitSet`, `ServiceManifest`, E2E |
 | R3 | `contracts` | `nexigen_contracts` | INTERFACE | Общая лексика состояний, recovery и RootFG: plain payload'ы и enum'ы для `exec`/`sm`/`phm`/`app`/`tracing` |
@@ -58,9 +59,9 @@ GUI-инструменты. Ubuntu 26.04 LTS, x86-64/ARM64. Объём — ~151 
 | R5 | `app` | `nexigen_app` | STATIC | CLI, слияние настроек, telemetry layout, `Infrastructure<Policy>` (логгер+метрики+трейсинг+time base, `signalfd`) |
 | R5 | `synchro` | `nexigen_synchro` | STATIC, gate | Фазовая сетка поверх `com` event-каналов: `SyncGenerator`/`SyncConsumer`/`SyncRunner`, `SyncSchedule`, watchdog, латентность IPC/e2e |
 | R6 | `exec` | `nexigen_exec` | STATIC | Suite/instance lifecycle, detached-супервизор, `fork`/`setsid`/`execvp`, readiness, Function Groups, манифесты, cgroup/rlimit |
-| R6 | `hw::can` | `nexigen_hw_can` | STATIC | CAN ISO-11898: `CanMessage`, каналы, `CanDriver`, provenance; COM-мосты в `nexigen_hw_can_com` |
+| R4 | `canopen` | `nexigen_canopen` | STATIC | Транспортно-независимые CANopen-примитивы: CiA 306 EDS/DCF, PDO unpack, SDO decode/segmented, COB-ID routing, NMT/EMCY словари. Зависит от `core`, `wire`, `logging`, `metrics`; **без COM** |
+| R6 | `hw` | `nexigen_hw_can` | STATIC | CAN ISO-11898: `CanDriver`, channel config/tracker, ring/filter, service names, tool options; COM-мосты в `nexigen_hw_can_com` |
 | R7 | `hub` | `nexigen_hub` | STATIC | Discovery (inotify), tailer'ы с `GapMarker`, один epoll-цикл, HTTP/SSE + web UI, read-only |
-| R7 | `canopen` | `nexigen_canopen` | STATIC | Транспортно-независимые CANopen-примитивы: CiA 306 EDS/DCF, PDO unpack, SDO decode/segmented, COB-ID routing, NMT/EMCY словари. Зависит от `core`, `chrono`, `hw::can`; **без COM/телеметрии** |
 
 Дополнительные цели только при `NEXIGEN_ENABLE_COM=ON`: `nexigen_state_client`,
 `nexigen_exec_control` (COM-реализация `ControlHost`), `nexigen_hw_can_com`,

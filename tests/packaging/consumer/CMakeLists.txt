@@ -53,7 +53,7 @@ add_executable(nexigen_contracts_json_consumer contracts_json.cpp)
 target_link_libraries(nexigen_contracts_json_consumer PRIVATE nexigen::contracts)
 
 add_executable(nexigen_hw_json_consumer hw_json.cpp)
-target_link_libraries(nexigen_hw_json_consumer PRIVATE nexigen::hw_can)
+target_link_libraries(nexigen_hw_json_consumer PRIVATE nexigen::wire)
 
 add_executable(nexigen_recorder_json_consumer recorder_json.cpp)
 target_link_libraries(nexigen_recorder_json_consumer PRIVATE nexigen::recorder)

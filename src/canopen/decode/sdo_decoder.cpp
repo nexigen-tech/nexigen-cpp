@@ -128,7 +128,7 @@ void render_sdo_event(const canopen::SdoEvent& event, const EdsDictionary* dicti
     }
 }
 
-bool SdoDecoder::feed(const nexigen::hw::can::CanMessage& message, bool response, CoDecoded& out,
+bool SdoDecoder::feed(const nexigen::wire::can::CanMessage& message, bool response, CoDecoded& out,
                       std::uint64_t now_ns, const EdsDictionary* dictionary) {
     canopen::SdoEvent event{};
     if (!assembler_.feed(message, response, now_ns, event)) {

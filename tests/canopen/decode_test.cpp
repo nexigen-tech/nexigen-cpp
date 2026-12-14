@@ -16,7 +16,7 @@
 
 #include <nexigen/canopen/eds_pdo_mapping.hpp>
 #include <nexigen/canopen/pdo_config_tracker.hpp>
-#include <nexigen/hw/can/can_message.hpp>
+#include <nexigen/wire/can/can_message.hpp>
 
 #include <nexigen/canopen/decode/canopen_decoder.hpp>
 #include <nexigen/canopen/decode/co_runtime.hpp>
@@ -33,7 +33,7 @@ namespace {
 namespace cod = nexigen::canopen::decode;
 namespace codt = nexigen::canopen::decode::test;
 namespace co = nexigen::canopen;
-namespace hwcan = nexigen::hw::can;
+namespace hwcan = nexigen::wire::can;
 
 int g_checks = 0;
 int g_failures = 0;

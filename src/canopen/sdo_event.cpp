@@ -19,7 +19,7 @@ std::uint32_t read_le32(const std::uint8_t* data) noexcept {
 
 namespace {
 
-std::optional<SdoEvent> decode_sdo_response(const nexigen::hw::can::CanMessage& message,
+std::optional<SdoEvent> decode_sdo_response(const nexigen::wire::can::CanMessage& message,
                                             SdoEvent event) noexcept {
     const std::uint8_t command = message.data[0];
     if (command == 0x60U) {
@@ -51,7 +51,7 @@ std::optional<SdoEvent> decode_sdo_response(const nexigen::hw::can::CanMessage& 
     return event;
 }
 
-std::optional<SdoEvent> decode_sdo_request(const nexigen::hw::can::CanMessage& message,
+std::optional<SdoEvent> decode_sdo_request(const nexigen::wire::can::CanMessage& message,
                                            SdoEvent event) noexcept {
     const std::uint8_t command = message.data[0];
     if ((command & 0xE0U) == 0x00U) {
@@ -79,7 +79,7 @@ std::optional<SdoEvent> decode_sdo_request(const nexigen::hw::can::CanMessage& m
 
 } // namespace
 
-std::optional<SdoEvent> decode_sdo_frame(const nexigen::hw::can::CanMessage& message,
+std::optional<SdoEvent> decode_sdo_frame(const nexigen::wire::can::CanMessage& message,
                                          bool response) noexcept {
     if (message.dlc < 4U) {
         return std::nullopt;

@@ -1,6 +1,7 @@
 # module	rank	note
 core	0	vocabulary
 runtime	1	threads, workers, shards, rings and affinity
+wire	1	CAN wire vocabulary (and future bus wire formats)
 chrono	2	time base
 com	2	transport
 contracts	3	shared lifecycle and recovery payloads
@@ -11,9 +12,9 @@ tracing	3	telemetry
 recorder	4	recording
 phm	4	supervision
 sm	4	state management
+canopen	4	CANopen
 app	5	application facade
 synchro	5	synchronisation layer
 exec	6	execution manager
 hw	6	hardware adapters
 hub	7	read-only observatory
-canopen	7	CANopen

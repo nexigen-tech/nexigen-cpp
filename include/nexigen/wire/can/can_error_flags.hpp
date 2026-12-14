@@ -7,7 +7,7 @@
 
 #include <nlohmann/json_fwd.hpp>
 
-namespace nexigen::hw::can {
+namespace nexigen::wire::can {
 
 /// @brief Bit mask of CAN driver error conditions.
 ///
@@ -62,17 +62,18 @@ void to_json(nlohmann::json& j, const CanErrorFlags& flags);
 /// @param flags Destination.
 void from_json(const nlohmann::json& j, CanErrorFlags& flags) noexcept;
 
-} // namespace nexigen::hw::can
+} // namespace nexigen::wire::can
 
 /// @brief `std::formatter` for `CanErrorFlags`.
 template <>
-struct std::formatter<nexigen::hw::can::CanErrorFlags> : std::formatter<std::string_view> {
+struct std::formatter<nexigen::wire::can::CanErrorFlags> : std::formatter<std::string_view> {
     /// @brief Format the flags through `to_string`.
     /// @tparam Ctx Format context.
     /// @param flags Flags to render.
     /// @param ctx Context.
     /// @return Iterator past the text.
-    template <class Ctx> auto format(const nexigen::hw::can::CanErrorFlags& flags, Ctx& ctx) const {
+    template <class Ctx>
+    auto format(const nexigen::wire::can::CanErrorFlags& flags, Ctx& ctx) const {
         const std::string text = flags.to_string();
         return std::formatter<std::string_view>::format(text, ctx);
     }

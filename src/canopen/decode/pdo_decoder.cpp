@@ -90,7 +90,7 @@ CoSignal convert_signal(const canopen::PdoSignal& source, const EdsDictionary* d
 }
 } // namespace
 
-bool decode_pdo(const nexigen::hw::can::CanMessage& message, const EdsPdoMapping& mapping,
+bool decode_pdo(const nexigen::wire::can::CanMessage& message, const EdsPdoMapping& mapping,
                 const EdsDictionary* dictionary, CoDecoded& out) noexcept {
     if (mapping.count == 0U) {
         out.status = CoDecodeStatus::Ok;

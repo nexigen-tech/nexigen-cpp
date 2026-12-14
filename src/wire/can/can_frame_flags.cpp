@@ -1,6 +1,6 @@
-#include <nexigen/hw/can/can_frame_flags.hpp>
+#include <nexigen/wire/can/can_frame_flags.hpp>
 
-namespace nexigen::hw::can {
+namespace nexigen::wire::can {
 namespace {
 
 struct NamedFlag {
@@ -34,4 +34,4 @@ std::string CanFrameFlags::to_string() const {
     return out;
 }
 
-} // namespace nexigen::hw::can
+} // namespace nexigen::wire::can

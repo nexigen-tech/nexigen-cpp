@@ -8,10 +8,10 @@
 #include <nexigen/canopen/eds_access.hpp>
 #include <nexigen/canopen/eds_parser.hpp>
 #include <nexigen/canopen/sdo_assembler.hpp>
-#include <nexigen/hw/can/can_message.hpp>
+#include <nexigen/wire/can/can_message.hpp>
 
 namespace canopen = nexigen::canopen;
-namespace hw = nexigen::hw::can;
+namespace hw = nexigen::wire::can;
 
 extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size) {
     if (size == 0U) {

@@ -4,7 +4,7 @@
 #include <memory>
 #include <thread>
 
-#include <nexigen/hw/can/can_message.hpp>
+#include <nexigen/wire/can/can_message.hpp>
 
 #include "budget.hpp"
 #include "can_ingress_record.hpp"
@@ -17,7 +17,7 @@
 namespace {
 
 namespace canview = nexigen::canview;
-namespace hwcan = nexigen::hw::can;
+namespace hwcan = nexigen::wire::can;
 
 void* failing_map(std::size_t) noexcept {
     return nullptr;

@@ -20,7 +20,8 @@ coverage.module	videoview	85.3	88.0	2027-03-31	-
 coverage.module	tools	91.4	94.0	2027-03-31	0010-honest-coverage-baseline.md
 coverage.module	tools-hw	38.6	88.0	2027-03-31	0014-hardware-tool-glue-floor.md
 coverage.module	canopen	96.9	96.9	-	-
-coverage.module	hw	69.7	88.0	2027-03-31	0013-remaining-module-floors.md
+coverage.module	wire	94.7	94.7	-	-
+coverage.module	hw	59.2	88.0	2027-03-31	0040-wire-can-vocabulary.md
 coverage.module	recorder	96.9	96.9	-	-
 coverage.module	runtime	97.4	97.4	-	-
 coverage.module	synchro	95.0	95.0	-	-
@@ -32,6 +33,7 @@ coverage.branch	chrono	86.1	86.1	-	-
 coverage.branch	runtime	90.1	90.1	-	-
 coverage.branch	com	81.2	85.0	2027-03-31	0011-com-branch-baseline.md
 coverage.branch	canopen	86.3	86.3	-	0028-canopen-decoders.md
+coverage.branch	wire	82.6	82.6	-	-
 coverage.file	tools/nexigen-phmd/main.cpp	85.0	85.0	-	-
 coverage.file	src/phm/checkpoint_identity.cpp	99.0	99.0	-	-
 coverage.file	include/nexigen/phm/claim_registry.hpp	99.0	99.0	-	-
@@ -48,4 +50,4 @@ coverage.module.com	logging	96.1	96.1	-	-
 coverage.module.com	metrics	96.6	96.6	-	-
 coverage.module.com	tracing	96.9	96.9	-	-
 coverage.module.com	exec	95.6	95.6	-	-
-coverage.module.com	hw	84.6	88.0	2027-03-31	-
+coverage.module.com	hw	82.2	88.0	2027-03-31	0040-wire-can-vocabulary.md

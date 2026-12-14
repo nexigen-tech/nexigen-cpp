@@ -18,7 +18,7 @@ namespace nexigen::canview {
 
 namespace {
 
-namespace hwcan = nexigen::hw::can;
+namespace hwcan = nexigen::wire::can;
 
 bool affinity_is_allowed(const nexigen::runtime::CpuSet& requested) noexcept {
     if (requested.empty()) {
@@ -75,7 +75,7 @@ nexigen::core::Status CaptureThread::validate_profiles() {
     }
     for (std::size_t index = 0U; index < profiles_.size(); ++index) {
         const CanViewChannel& channel = profiles_[index];
-        if (!hwcan::is_valid_channel_name(channel.name)) {
+        if (!nexigen::hw::can::is_valid_channel_name(channel.name)) {
             last_failure_ = std::format("invalid channel name: '{}'", channel.name);
             return std::unexpected(nexigen::core::ErrorCode::InvalidArgument);
         }
@@ -95,7 +95,7 @@ nexigen::core::Status CaptureThread::validate_profiles() {
 
 bool CaptureThread::start_message_consumer(std::size_t index) noexcept {
     ChannelState& state = channels_[index];
-    auto rx_service = hwcan::rx_service(state.profile.name);
+    auto rx_service = nexigen::hw::can::rx_service(state.profile.name);
     if (!rx_service) {
         last_failure_ = std::format("channel '{}': rx service name is invalid", state.profile.name);
         return false;
@@ -106,11 +106,11 @@ bool CaptureThread::start_message_consumer(std::size_t index) noexcept {
             std::format("channel '{}': rx service name is rejected", state.profile.name);
         return false;
     }
-    const nexigen::com::ChannelConfig config = hwcan::batch_channel_config();
+    const nexigen::com::ChannelConfig config = nexigen::hw::can::batch_channel_config();
     auto message_consumer = MessageConsumer::create(
         *node_, std::move(*rx_name), config,
         [this, index](const nexigen::com::EventHeader& header,
-                      const nexigen::hw::can::CanMessageBatch& batch) {
+                      const nexigen::wire::can::CanMessageBatch& batch) {
             for (std::size_t message_index = 0; message_index < batch.count; ++message_index) {
                 on_message(index, header, batch.messages[message_index]);
             }
@@ -132,7 +132,7 @@ bool CaptureThread::start_message_consumer(std::size_t index) noexcept {
 
 bool CaptureThread::start_status_consumer(std::size_t index) noexcept {
     ChannelState& state = channels_[index];
-    auto status_service = hwcan::status_service(state.profile.name);
+    auto status_service = nexigen::hw::can::status_service(state.profile.name);
     if (!status_service) {
         static_cast<void>(set_->detach(*message_consumers_[index]));
         message_consumers_[index].reset();
@@ -150,11 +150,11 @@ bool CaptureThread::start_status_consumer(std::size_t index) noexcept {
     }
     // The receiver and the transmitter both publish status, so the consumer
     // tracks one sequence/epoch state per application code.
-    const nexigen::com::ChannelConfig status_config = hwcan::status_channel_config();
+    const nexigen::com::ChannelConfig status_config = nexigen::hw::can::status_channel_config();
     auto status_consumer = StatusConsumer::create(
         *node_, std::move(*status_name), status_config,
         [this, index](const nexigen::com::EventHeader& header,
-                      const nexigen::hw::can::CanChannelStatus& status) {
+                      const nexigen::wire::can::CanChannelStatus& status) {
             on_status(index, header, status);
         },
         [this, index](const nexigen::com::LossInfo& info) { on_loss(index, info); });
@@ -340,7 +340,7 @@ RecordFlags CaptureThread::classify_outcome(SequenceOutcome outcome) noexcept {
 }
 
 void CaptureThread::publish_anchor(ChannelState& state, const nexigen::com::EventHeader& header,
-                                   const nexigen::hw::can::CanMessage& message) noexcept {
+                                   const nexigen::wire::can::CanMessage& message) noexcept {
     const auto anchor = state.anchor.observe(header, message);
     if (!anchor.has_value()) {
         return;
@@ -359,7 +359,7 @@ void CaptureThread::count_ingress_kind(CanRecordKind kind) noexcept {
 }
 
 void CaptureThread::on_message(std::size_t index, const nexigen::com::EventHeader& header,
-                               const nexigen::hw::can::CanMessage& message) noexcept {
+                               const nexigen::wire::can::CanMessage& message) noexcept {
     ChannelState& state = channels_[index];
     if (message.channel_id != state.profile.channel_id) {
         mismatched_.fetch_add(1, std::memory_order_relaxed);
@@ -390,7 +390,7 @@ void CaptureThread::on_message(std::size_t index, const nexigen::com::EventHeade
 }
 
 void CaptureThread::on_status(std::size_t index, const nexigen::com::EventHeader& /*header*/,
-                              const nexigen::hw::can::CanChannelStatus& status) noexcept {
+                              const nexigen::wire::can::CanChannelStatus& status) noexcept {
     ChannelState& state = channels_[index];
     StatusEvent event{};
     event.channel_id = state.profile.channel_id;

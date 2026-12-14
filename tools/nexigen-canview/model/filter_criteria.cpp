@@ -10,7 +10,7 @@ namespace nexigen::canview {
 
 namespace {
 
-namespace hwcan = nexigen::hw::can;
+namespace hwcan = nexigen::wire::can;
 
 char ascii_lower(char value) noexcept {
     if (value >= 'A' && value <= 'Z') {

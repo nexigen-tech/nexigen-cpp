@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-namespace nexigen::hw::can {
+namespace nexigen::wire::can {
 
 /// @brief Event code for a received CAN message.
 inline constexpr std::uint32_t event_rx = 0x2100U;
@@ -17,4 +17,4 @@ inline constexpr std::uint32_t event_bus_idle = 0x2104U;
 /// @brief Event code for a channel status message.
 inline constexpr std::uint32_t event_status = 0x2105U;
 
-} // namespace nexigen::hw::can
+} // namespace nexigen::wire::can

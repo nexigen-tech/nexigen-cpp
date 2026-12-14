@@ -16,8 +16,8 @@ public:
     int open_attempts{0};
     core::Status submit_status{};
     int fail_submits{0};
-    std::vector<CanMessage> submitted{};
-    std::vector<CanMessageBatch> batches{};
+    std::vector<nexigen::wire::can::CanMessage> submitted{};
+    std::vector<nexigen::wire::can::CanMessageBatch> batches{};
     std::vector<CanChannelConfig> opened{};
     ICanMessageSink* sink{nullptr};
 
@@ -35,8 +35,9 @@ public:
         return {};
     }
 
-    [[nodiscard]] core::Status submit(std::string_view channel,
-                                      const CanMessage& message) noexcept override {
+    [[nodiscard]] core::Status
+    submit(std::string_view channel,
+           const nexigen::wire::can::CanMessage& message) noexcept override {
         bool known = false;
         for (const auto& config : opened) {
             if (config.name == channel) {
@@ -47,10 +48,10 @@ public:
         if (!known) {
             return std::unexpected(core::ErrorCode::NotFound);
         }
-        if (message.kind == CanMessageKind::FdData && !caps.supports_fd) {
+        if (message.kind == nexigen::wire::can::CanMessageKind::FdData && !caps.supports_fd) {
             return std::unexpected(core::ErrorCode::UnsupportedFormat);
         }
-        if (message.kind == CanMessageKind::Remote && !caps.supports_remote) {
+        if (message.kind == nexigen::wire::can::CanMessageKind::Remote && !caps.supports_remote) {
             return std::unexpected(core::ErrorCode::UnsupportedFormat);
         }
         if (fail_submits > 0) {
@@ -64,8 +65,9 @@ public:
         return {};
     }
 
-    [[nodiscard]] core::Status submit_batch(std::string_view channel,
-                                            const CanMessageBatch& batch) noexcept override {
+    [[nodiscard]] core::Status
+    submit_batch(std::string_view channel,
+                 const nexigen::wire::can::CanMessageBatch& batch) noexcept override {
         bool known = false;
         for (const auto& config : opened) {
             if (config.name == channel) {
@@ -101,7 +103,7 @@ public:
         return std::unexpected(core::ErrorCode::NotFound);
     }
 
-    void emit(const CanMessage& message) noexcept {
+    void emit(const nexigen::wire::can::CanMessage& message) noexcept {
         if (sink != nullptr) {
             sink->on_message(message);
         }

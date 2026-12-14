@@ -25,8 +25,8 @@ nexigen_canopen	STATIC_LIBRARY	SOURCES	${SOURCE}/src/canopen/cob_id_conflict.cpp
 nexigen_canopen	STATIC_LIBRARY	INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/include>,$<INSTALL_INTERFACE:include>,$<BUILD_INTERFACE:${SOURCE}/include>
 nexigen_canopen	STATIC_LIBRARY	COMPILE_DEFINITIONS	
 nexigen_canopen	STATIC_LIBRARY	COMPILE_OPTIONS	
-nexigen_canopen	STATIC_LIBRARY	LINK_LIBRARIES	nexigen_core,nexigen_hw_can
-nexigen_canopen	STATIC_LIBRARY	INTERFACE_LINK_LIBRARIES	nexigen_core,nexigen_hw_can
+nexigen_canopen	STATIC_LIBRARY	LINK_LIBRARIES	nexigen_core,nexigen_wire
+nexigen_canopen	STATIC_LIBRARY	INTERFACE_LINK_LIBRARIES	nexigen_core,nexigen_wire
 nexigen_canopen	STATIC_LIBRARY	INTERFACE_INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/include>,$<INSTALL_INTERFACE:include>,$<BUILD_INTERFACE:${SOURCE}/include>
 nexigen_canopen	STATIC_LIBRARY	INTERFACE_COMPILE_DEFINITIONS	
 nexigen_canopen	STATIC_LIBRARY	INTERFACE_COMPILE_OPTIONS	
@@ -142,12 +142,12 @@ nexigen_hub	STATIC_LIBRARY	INTERFACE_COMPILE_DEFINITIONS	$<$<PLATFORM_ID:Linux>:
 nexigen_hub	STATIC_LIBRARY	INTERFACE_COMPILE_OPTIONS	
 nexigen_hub	STATIC_LIBRARY	PRECOMPILE_HEADERS	$<BUILD_INTERFACE:${SOURCE}/include/nexigen/core/pch.hpp>
 nexigen_hub	STATIC_LIBRARY	INTERFACE_PRECOMPILE_HEADERS	
-nexigen_hw_can	STATIC_LIBRARY	SOURCES	${SOURCE}/src/hw/can/can_channel_config.cpp,${SOURCE}/src/hw/can/can_channel_name.cpp,${SOURCE}/src/hw/can/can_channel_set.cpp,${SOURCE}/src/hw/can/can_channel_status.cpp,${SOURCE}/src/hw/can/can_channel_tracker.cpp,${SOURCE}/src/hw/can/can_driver_capabilities.cpp,${SOURCE}/src/hw/can/can_error_flags.cpp,${SOURCE}/src/hw/can/can_frame_flags.cpp,${SOURCE}/src/hw/can/can_message.cpp,${SOURCE}/src/hw/can/can_message_batch.cpp,${SOURCE}/src/hw/can/can_service_names.cpp,${SOURCE}/src/hw/can/can_tool_options.cpp,${SOURCE}/src/hw/can/eds_binding.cpp,${SOURCE}/src/hw/can/vocabulary_json.cpp
+nexigen_hw_can	STATIC_LIBRARY	SOURCES	${SOURCE}/src/hw/can/can_channel_config.cpp,${SOURCE}/src/hw/can/can_channel_name.cpp,${SOURCE}/src/hw/can/can_channel_set.cpp,${SOURCE}/src/hw/can/can_channel_tracker.cpp,${SOURCE}/src/hw/can/can_driver_capabilities.cpp,${SOURCE}/src/hw/can/can_service_names.cpp,${SOURCE}/src/hw/can/can_tool_options.cpp,${SOURCE}/src/hw/can/eds_binding.cpp
 nexigen_hw_can	STATIC_LIBRARY	INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/include>,$<INSTALL_INTERFACE:include>,$<BUILD_INTERFACE:${SOURCE}/include>
 nexigen_hw_can	STATIC_LIBRARY	COMPILE_DEFINITIONS	
 nexigen_hw_can	STATIC_LIBRARY	COMPILE_OPTIONS	
-nexigen_hw_can	STATIC_LIBRARY	LINK_LIBRARIES	nexigen_core
-nexigen_hw_can	STATIC_LIBRARY	INTERFACE_LINK_LIBRARIES	nexigen_core
+nexigen_hw_can	STATIC_LIBRARY	LINK_LIBRARIES	nexigen_core,nexigen_wire
+nexigen_hw_can	STATIC_LIBRARY	INTERFACE_LINK_LIBRARIES	nexigen_core,nexigen_wire
 nexigen_hw_can	STATIC_LIBRARY	INTERFACE_INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/include>,$<INSTALL_INTERFACE:include>,$<BUILD_INTERFACE:${SOURCE}/include>
 nexigen_hw_can	STATIC_LIBRARY	INTERFACE_COMPILE_DEFINITIONS	
 nexigen_hw_can	STATIC_LIBRARY	INTERFACE_COMPILE_OPTIONS	
@@ -373,3 +373,14 @@ nexigen_viewer_common	STATIC_LIBRARY	INTERFACE_COMPILE_DEFINITIONS	$<$<PLATFORM_
 nexigen_viewer_common	STATIC_LIBRARY	INTERFACE_COMPILE_OPTIONS	
 nexigen_viewer_common	STATIC_LIBRARY	PRECOMPILE_HEADERS	
 nexigen_viewer_common	STATIC_LIBRARY	INTERFACE_PRECOMPILE_HEADERS	
+nexigen_wire	STATIC_LIBRARY	SOURCES	${SOURCE}/src/wire/can/can_channel_status.cpp,${SOURCE}/src/wire/can/can_error_flags.cpp,${SOURCE}/src/wire/can/can_frame_flags.cpp,${SOURCE}/src/wire/can/can_message.cpp,${SOURCE}/src/wire/can/can_message_batch.cpp,${SOURCE}/src/wire/can/vocabulary_json.cpp
+nexigen_wire	STATIC_LIBRARY	INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/include>,$<INSTALL_INTERFACE:include>,$<BUILD_INTERFACE:${SOURCE}/include>
+nexigen_wire	STATIC_LIBRARY	COMPILE_DEFINITIONS	
+nexigen_wire	STATIC_LIBRARY	COMPILE_OPTIONS	
+nexigen_wire	STATIC_LIBRARY	LINK_LIBRARIES	nexigen_core
+nexigen_wire	STATIC_LIBRARY	INTERFACE_LINK_LIBRARIES	nexigen_core
+nexigen_wire	STATIC_LIBRARY	INTERFACE_INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/include>,$<INSTALL_INTERFACE:include>,$<BUILD_INTERFACE:${SOURCE}/include>
+nexigen_wire	STATIC_LIBRARY	INTERFACE_COMPILE_DEFINITIONS	
+nexigen_wire	STATIC_LIBRARY	INTERFACE_COMPILE_OPTIONS	
+nexigen_wire	STATIC_LIBRARY	PRECOMPILE_HEADERS	$<BUILD_INTERFACE:${SOURCE}/include/nexigen/core/pch.hpp>
+nexigen_wire	STATIC_LIBRARY	INTERFACE_PRECOMPILE_HEADERS	

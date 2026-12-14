@@ -3,7 +3,7 @@
 
 #include <cstdint>
 
-#include <nexigen/hw/can/can_message.hpp>
+#include <nexigen/wire/can/can_message.hpp>
 
 namespace nexigen::canview {
 
@@ -36,6 +36,6 @@ struct ViewValidation {
 /// @param message Message to inspect.
 /// @return Validation result with static reason text on failure.
 [[nodiscard]] ViewValidation
-validate_for_view(const nexigen::hw::can::CanMessage& message) noexcept;
+validate_for_view(const nexigen::wire::can::CanMessage& message) noexcept;
 
 } // namespace nexigen::canview

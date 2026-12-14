@@ -10,7 +10,7 @@
 #include <nlohmann/json_fwd.hpp>
 
 #include <nexigen/canopen/nmt_state.hpp>
-#include <nexigen/hw/can/can_message.hpp>
+#include <nexigen/wire/can/can_message.hpp>
 
 namespace nexigen::canopen {
 
@@ -37,7 +37,7 @@ struct HeartbeatEvent {
 /// @param message Frame to inspect.
 /// @return Event, or `std::nullopt` when the frame is not a heartbeat.
 [[nodiscard]] std::optional<HeartbeatEvent>
-decode_heartbeat(const nexigen::hw::can::CanMessage& message) noexcept;
+decode_heartbeat(const nexigen::wire::can::CanMessage& message) noexcept;
 
 /// @brief Serialize one heartbeat event.
 void to_json(nlohmann::json& j, const HeartbeatEvent& event);

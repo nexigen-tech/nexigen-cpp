@@ -43,7 +43,7 @@ void render_heartbeat_event(const canopen::HeartbeatEvent& event, CoDecoded& out
     out.set_text(text);
 }
 
-bool decode_nmt(const nexigen::hw::can::CanMessage& message, CanOpenRegistry& registry,
+bool decode_nmt(const nexigen::wire::can::CanMessage& message, CanOpenRegistry& registry,
                 CoDecoded& out) noexcept {
     const auto event = canopen::decode_nmt_command(message);
     if (!event.has_value()) {
@@ -67,7 +67,7 @@ bool decode_nmt(const nexigen::hw::can::CanMessage& message, CanOpenRegistry& re
     return true;
 }
 
-bool decode_heartbeat(const nexigen::hw::can::CanMessage& message, CanOpenRegistry& registry,
+bool decode_heartbeat(const nexigen::wire::can::CanMessage& message, CanOpenRegistry& registry,
                       CoDecoded& out, std::uint64_t now_ns) noexcept {
     const auto event = canopen::decode_heartbeat(message);
     if (!event.has_value()) {

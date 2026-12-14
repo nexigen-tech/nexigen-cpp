@@ -5,7 +5,7 @@
 
 #include <nexigen/canopen/heartbeat_event.hpp>
 #include <nexigen/canopen/nmt_command_event.hpp>
-#include <nexigen/hw/can/can_message.hpp>
+#include <nexigen/wire/can/can_message.hpp>
 
 #include <nexigen/canopen/decode/canopen_registry.hpp>
 #include <nexigen/canopen/decode/co_decoded.hpp>
@@ -27,7 +27,7 @@ void render_heartbeat_event(const canopen::HeartbeatEvent& event, CoDecoded& out
 /// @param registry Binding registry to update.
 /// @param out Decoded output.
 /// @return `true` when the frame is an NMT command.
-bool decode_nmt(const nexigen::hw::can::CanMessage& message, CanOpenRegistry& registry,
+bool decode_nmt(const nexigen::wire::can::CanMessage& message, CanOpenRegistry& registry,
                 CoDecoded& out) noexcept;
 
 /// @brief Decode a heartbeat/boot-up (`0x700 + node`).
@@ -36,7 +36,7 @@ bool decode_nmt(const nexigen::hw::can::CanMessage& message, CanOpenRegistry& re
 /// @param out Decoded output.
 /// @param now_ns Host monotonic time.
 /// @return `true` when the frame is a heartbeat/boot-up.
-bool decode_heartbeat(const nexigen::hw::can::CanMessage& message, CanOpenRegistry& registry,
+bool decode_heartbeat(const nexigen::wire::can::CanMessage& message, CanOpenRegistry& registry,
                       CoDecoded& out, std::uint64_t now_ns) noexcept;
 
 } // namespace nexigen::canopen::decode

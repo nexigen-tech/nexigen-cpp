@@ -12,26 +12,26 @@
 #include <nexigen/com/schema/schema_descriptor.hpp>
 #include <nexigen/com/pubsub/service_name.hpp>
 #include <nexigen/com/pubsub/service_naming.hpp>
-#include <nexigen/hw/can/can_message_batch.hpp>
+#include <nexigen/wire/can/can_message_batch.hpp>
 #include <nexigen/hw/can/com/can_message_batch_schema.hpp>
 #include <nexigen/hw/can/com/can_transport.hpp>
 #include <nexigen/synchro/sync_payload_schema.hpp>
 
 namespace {
 
-nexigen::hw::can::CanMessageBatch make_event_payload() {
+nexigen::wire::can::CanMessageBatch make_event_payload() {
     using namespace nexigen;
-    hw::can::CanMessageBatch batch{};
+    wire::can::CanMessageBatch batch{};
     batch.channel_id = 1U;
     batch.first_sequence = 1U;
     batch.count = 1U;
-    hw::can::CanMessage message{};
-    message.kind = hw::can::CanMessageKind::ClassicData;
+    wire::can::CanMessage message{};
+    message.kind = wire::can::CanMessageKind::ClassicData;
     message.channel_id = 1U;
     message.can_id = 0x123U;
     message.dlc = 8U;
     message.data[0] = 0x42U;
-    message.timestamp_source = hw::can::CanTimestampSource::Simulated;
+    message.timestamp_source = wire::can::CanTimestampSource::Simulated;
     message.hardware_timestamp_ns = 1'000'000U;
     batch.messages[0] = message;
     return batch;
@@ -63,7 +63,7 @@ int main() {
     if (!events_name.has_value()) {
         return 1;
     }
-    auto events = com::EventChannel<hw::can::CanMessageBatch>::create(
+    auto events = com::EventChannel<wire::can::CanMessageBatch>::create(
         *node, *events_name, hw::can::batch_channel_config());
     if (!events.has_value()) {
         return 1;
@@ -87,10 +87,10 @@ int main() {
         static_cast<void>(publisher->send_copy(sync));
         if (!event_published &&
             std::chrono::steady_clock::now() - started >= std::chrono::milliseconds(1200)) {
-            const hw::can::CanMessageBatch payload = make_event_payload();
-            const hw::can::CanMessage& first = payload.messages[0];
+            const wire::can::CanMessageBatch payload = make_event_payload();
+            const wire::can::CanMessage& first = payload.messages[0];
             const auto outcome =
-                event_producer->publish(payload, hw::can::event_rx, hw::can::event_time(first),
+                event_producer->publish(payload, wire::can::event_rx, hw::can::event_time(first),
                                         hw::can::hardware_metadata(first));
             if (!outcome.has_value()) {
                 return 1;

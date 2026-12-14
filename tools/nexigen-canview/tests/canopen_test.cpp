@@ -14,7 +14,7 @@
 #include <nexigen/canopen/eds_parse_result.hpp>
 #include <nexigen/canopen/eds_parser.hpp>
 #include <nexigen/canopen/eds_pdo_mapping.hpp>
-#include <nexigen/hw/can/can_message.hpp>
+#include <nexigen/wire/can/can_message.hpp>
 
 #include "can_record_ring.hpp"
 #include <nexigen/canopen/decode/canopen_registry.hpp>
@@ -29,7 +29,7 @@ namespace {
 namespace canview = nexigen::canview;
 namespace cod = nexigen::canopen::decode;
 namespace co = nexigen::canopen;
-namespace hwcan = nexigen::hw::can;
+namespace hwcan = nexigen::wire::can;
 
 constexpr std::string_view kEds = R"([FileInfo]
 FileName=test.eds

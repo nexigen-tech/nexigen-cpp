@@ -22,6 +22,14 @@
   [ADR 0018](docs/adr/0018-application-compile-surface.md)), удаление
   форвардинг-shim'ов (0 shim'ов, `quality/shim-budget.tsv` в нуле; архив
   `2026-12-13-shim-removal`). Ранг держит `cmake/check_layering.py`.
+- [ ] `wire-schema` — вынести `recorder/schema_layout.hpp` в будущий
+  `wire::schema`, чтобы убрать рёбра `hw -> recorder` и `synchro -> recorder`.
+  См. [ADR 0040](docs/adr/0040-wire-can-vocabulary.md) и
+  `.scratch/wire-module-followups/issues/01-recorder-schema-layout-wire-schema.md`.
+- [ ] `can-client-to-tools` — перенести `can_client`, `can_tool_options` и
+  `eds_binding` в `tools`, чтобы убрать `hw -> app` и пересмотреть ранг `hw`.
+  См. [ADR 0040](docs/adr/0040-wire-can-vocabulary.md) и
+  `.scratch/wire-module-followups/issues/02-can-client-options-eds-to-tools.md`.
 - [x] `promote-core-shared-utilities` — публичные `core/json_field.hpp`,
   `core/fault_injection.hpp`, `core/int128.hpp` вместо `core/detail`-включений,
   после чего удалить `core-detail-count` строки из `cmake/layering-baseline.tsv`.

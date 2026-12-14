@@ -6,7 +6,7 @@
 #include <optional>
 #include <vector>
 
-#include <nexigen/hw/can/can_message.hpp>
+#include <nexigen/wire/can/can_message.hpp>
 
 #include "can_record_view.hpp"
 #include "record_source.hpp"
@@ -15,13 +15,13 @@ namespace nexigen::canview {
 
 /// @brief One owned record inside a PAUSED snapshot.
 struct SnapshotRecord {
-    std::uint64_t seq{0};                   ///< Original absolute number.
-    nexigen::hw::can::CanMessage message{}; ///< Owned payload.
-    std::int64_t delta_same_id_ns{0};       ///< Per-key delta or gap count.
-    std::uint16_t co_node_index{0};         ///< CANopen registry slot.
-    std::uint8_t meta{0};                   ///< Packed metadata.
-    std::uint16_t time_epoch{0};            ///< UTC anchor epoch.
-    std::uint8_t co_map_epoch{0};           ///< CANopen mapping epoch.
+    std::uint64_t seq{0};                     ///< Original absolute number.
+    nexigen::wire::can::CanMessage message{}; ///< Owned payload.
+    std::int64_t delta_same_id_ns{0};         ///< Per-key delta or gap count.
+    std::uint16_t co_node_index{0};           ///< CANopen registry slot.
+    std::uint8_t meta{0};                     ///< Packed metadata.
+    std::uint16_t time_epoch{0};              ///< UTC anchor epoch.
+    std::uint8_t co_map_epoch{0};             ///< CANopen mapping epoch.
 };
 
 /// @brief `RecordSource` that owns a bounded copy of live history.

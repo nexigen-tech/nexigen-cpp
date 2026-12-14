@@ -7,7 +7,7 @@
 #include <string>
 
 #include <nexigen/core/result.hpp>
-#include <nexigen/hw/can/can_message.hpp>
+#include <nexigen/wire/can/can_message.hpp>
 
 #include "can_record_view.hpp"
 
@@ -67,7 +67,7 @@ public:
     /// @param time_epoch UTC anchor epoch at ingest.
     /// @param co_map_epoch CANopen mapping snapshot.
     /// @return The assigned absolute record number.
-    std::uint64_t push(const nexigen::hw::can::CanMessage& message, std::int64_t delta_same_id_ns,
+    std::uint64_t push(const nexigen::wire::can::CanMessage& message, std::int64_t delta_same_id_ns,
                        std::uint16_t co_node_index, std::uint8_t meta, std::uint16_t time_epoch,
                        std::uint8_t co_map_epoch) noexcept;
 
@@ -133,18 +133,18 @@ private:
         return seq >= head_ && seq < tail_;
     }
 
-    void* mapping_{nullptr};                          ///< Single mmap base.
-    std::size_t mapped_bytes_{0};                     ///< Mapping length.
-    std::size_t capacity_{0};                         ///< Slot count.
-    std::uint64_t head_{0};                           ///< Oldest retained number.
-    std::uint64_t tail_{0};                           ///< One past the newest number.
-    std::uint64_t evictions_{0};                      ///< Eviction counter.
-    nexigen::hw::can::CanMessage* messages_{nullptr}; ///< Frame storage.
-    std::int64_t* deltas_{nullptr};                   ///< Per-key delta or gap count.
-    std::uint16_t* nodes_{nullptr};                   ///< CANopen node index.
-    std::uint8_t* metas_{nullptr};                    ///< Packed metadata.
-    std::uint16_t* epochs_{nullptr};                  ///< UTC anchor epoch.
-    std::uint8_t* map_epochs_{nullptr};               ///< CANopen mapping epoch.
+    void* mapping_{nullptr};                            ///< Single mmap base.
+    std::size_t mapped_bytes_{0};                       ///< Mapping length.
+    std::size_t capacity_{0};                           ///< Slot count.
+    std::uint64_t head_{0};                             ///< Oldest retained number.
+    std::uint64_t tail_{0};                             ///< One past the newest number.
+    std::uint64_t evictions_{0};                        ///< Eviction counter.
+    nexigen::wire::can::CanMessage* messages_{nullptr}; ///< Frame storage.
+    std::int64_t* deltas_{nullptr};                     ///< Per-key delta or gap count.
+    std::uint16_t* nodes_{nullptr};                     ///< CANopen node index.
+    std::uint8_t* metas_{nullptr};                      ///< Packed metadata.
+    std::uint16_t* epochs_{nullptr};                    ///< UTC anchor epoch.
+    std::uint8_t* map_epochs_{nullptr};                 ///< CANopen mapping epoch.
 };
 
 } // namespace nexigen::canview

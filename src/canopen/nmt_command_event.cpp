@@ -8,7 +8,7 @@
 namespace nexigen::canopen {
 
 std::optional<NmtCommandEvent>
-decode_nmt_command(const nexigen::hw::can::CanMessage& message) noexcept {
+decode_nmt_command(const nexigen::wire::can::CanMessage& message) noexcept {
     if (message.can_id != 0x000U || message.dlc < 2U) {
         return std::nullopt;
     }

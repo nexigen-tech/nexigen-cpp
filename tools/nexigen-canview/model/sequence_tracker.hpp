@@ -9,7 +9,7 @@
 
 #include <nexigen/core/enum_traits.hpp>
 #include <nexigen/core/serialization_mandate.hpp>
-#include <nexigen/hw/can/can_message.hpp>
+#include <nexigen/wire/can/can_message.hpp>
 
 namespace nexigen::canview {
 
@@ -110,7 +110,8 @@ public:
     /// @brief Observe one message.
     /// @param message Message whose hardware sequence is classified.
     /// @return The classification and, for `Gap`, the missing count.
-    [[nodiscard]] SequenceObservation observe(const nexigen::hw::can::CanMessage& message) noexcept;
+    [[nodiscard]] SequenceObservation
+    observe(const nexigen::wire::can::CanMessage& message) noexcept;
 
     /// @brief Mark that the controller restarted or reached bus-off.
     ///

@@ -13,9 +13,9 @@
 #include <nexigen/com/event/event_producer.hpp>
 #include <nexigen/com/pubsub/node.hpp>
 #include <nexigen/com/pubsub/service_name.hpp>
-#include <nexigen/hw/can/can_channel_status.hpp>
-#include <nexigen/hw/can/can_event_code.hpp>
-#include <nexigen/hw/can/can_message.hpp>
+#include <nexigen/wire/can/can_channel_status.hpp>
+#include <nexigen/wire/can/can_event_code.hpp>
+#include <nexigen/wire/can/can_message.hpp>
 #include <nexigen/hw/can/can_service_names.hpp>
 #include <nexigen/hw/can/com/can_transport.hpp>
 
@@ -28,7 +28,7 @@ namespace {
 
 namespace canview = nexigen::canview;
 namespace com = nexigen::com;
-namespace hwcan = nexigen::hw::can;
+namespace hwcan = nexigen::wire::can;
 
 struct FakeClock {
     std::int64_t base_ns{0};
@@ -244,7 +244,8 @@ template <class T>
 std::optional<com::EventProducer<T>> make_producer(com::Node& node, const std::string& channel,
                                                    bool status,
                                                    std::string_view app_id = "canviewt") {
-    auto name = status ? hwcan::status_service(channel) : hwcan::rx_service(channel);
+    auto name =
+        status ? nexigen::hw::can::status_service(channel) : nexigen::hw::can::rx_service(channel);
     if (!name) {
         return std::nullopt;
     }
@@ -253,7 +254,7 @@ std::optional<com::EventProducer<T>> make_producer(com::Node& node, const std::s
         return std::nullopt;
     }
     const com::ChannelConfig config =
-        status ? hwcan::status_channel_config() : com::ChannelConfig{};
+        status ? nexigen::hw::can::status_channel_config() : com::ChannelConfig{};
     auto producer = com::EventProducer<T>::create(node, std::move(*service), config, app_id);
     if (!producer) {
         return std::nullopt;
@@ -272,15 +273,18 @@ void publish_bus_frames(com::EventProducer<hwcan::CanMessage>& frames_a,
                         com::EventProducer<hwcan::CanMessage>& frames_b) {
     for (std::uint64_t sequence = 1U; sequence <= 2U; ++sequence) {
         const auto frame_a = make_frame(31U, 1'000U * sequence, sequence);
-        static_cast<void>(frames_a.publish(frame_a, hwcan::event_rx, hwcan::event_time(frame_a),
-                                           hwcan::hardware_metadata(frame_a)));
+        static_cast<void>(frames_a.publish(frame_a, hwcan::event_rx,
+                                           nexigen::hw::can::event_time(frame_a),
+                                           nexigen::hw::can::hardware_metadata(frame_a)));
         const auto frame_b = make_frame(32U, 2'000U * sequence, sequence, 0x200U);
-        static_cast<void>(frames_b.publish(frame_b, hwcan::event_rx, hwcan::event_time(frame_b),
-                                           hwcan::hardware_metadata(frame_b)));
+        static_cast<void>(frames_b.publish(frame_b, hwcan::event_rx,
+                                           nexigen::hw::can::event_time(frame_b),
+                                           nexigen::hw::can::hardware_metadata(frame_b)));
     }
     const auto mismatched = make_frame(32U, 9'000U, 1U);
-    static_cast<void>(frames_a.publish(mismatched, hwcan::event_rx, hwcan::event_time(mismatched),
-                                       hwcan::hardware_metadata(mismatched)));
+    static_cast<void>(frames_a.publish(mismatched, hwcan::event_rx,
+                                       nexigen::hw::can::event_time(mismatched),
+                                       nexigen::hw::can::hardware_metadata(mismatched)));
 }
 
 void publish_bus_statuses(com::EventProducer<hwcan::CanChannelStatus>& status_a,

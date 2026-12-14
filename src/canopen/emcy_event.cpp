@@ -8,7 +8,7 @@
 
 namespace nexigen::canopen {
 
-std::optional<EmcyEvent> decode_emcy(const nexigen::hw::can::CanMessage& message) noexcept {
+std::optional<EmcyEvent> decode_emcy(const nexigen::wire::can::CanMessage& message) noexcept {
     if (message.can_id <= 0x080U || message.can_id > 0x0FFU || message.dlc < 3U) {
         return std::nullopt;
     }
