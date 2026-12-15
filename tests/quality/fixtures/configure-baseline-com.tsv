@@ -157,8 +157,8 @@ nexigen_hw_can_com	STATIC_LIBRARY	SOURCES	${SOURCE}/src/hw/can/com/can_receiver.
 nexigen_hw_can_com	STATIC_LIBRARY	INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/include>,$<INSTALL_INTERFACE:include>,$<BUILD_INTERFACE:${SOURCE}/include>
 nexigen_hw_can_com	STATIC_LIBRARY	COMPILE_DEFINITIONS	
 nexigen_hw_can_com	STATIC_LIBRARY	COMPILE_OPTIONS	
-nexigen_hw_can_com	STATIC_LIBRARY	LINK_LIBRARIES	nexigen_hw_can,nexigen_com,nexigen_app,nexigen_chrono,nexigen_recorder,Threads::Threads
-nexigen_hw_can_com	STATIC_LIBRARY	INTERFACE_LINK_LIBRARIES	nexigen_hw_can,nexigen_com,nexigen_app,nexigen_chrono,nexigen_recorder,$<LINK_ONLY:Threads::Threads>
+nexigen_hw_can_com	STATIC_LIBRARY	LINK_LIBRARIES	nexigen_hw_can,nexigen_com,nexigen_app,nexigen_chrono,Threads::Threads
+nexigen_hw_can_com	STATIC_LIBRARY	INTERFACE_LINK_LIBRARIES	nexigen_hw_can,nexigen_com,nexigen_app,nexigen_chrono,$<LINK_ONLY:Threads::Threads>
 nexigen_hw_can_com	STATIC_LIBRARY	INTERFACE_INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/include>,$<INSTALL_INTERFACE:include>,$<BUILD_INTERFACE:${SOURCE}/include>
 nexigen_hw_can_com	STATIC_LIBRARY	INTERFACE_COMPILE_DEFINITIONS	
 nexigen_hw_can_com	STATIC_LIBRARY	INTERFACE_COMPILE_OPTIONS	
@@ -256,8 +256,8 @@ nexigen_recorder	STATIC_LIBRARY	SOURCES	${SOURCE}/src/recorder/builtin_schemas.c
 nexigen_recorder	STATIC_LIBRARY	INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/include>,$<INSTALL_INTERFACE:include>,$<BUILD_INTERFACE:${SOURCE}/include>
 nexigen_recorder	STATIC_LIBRARY	COMPILE_DEFINITIONS	
 nexigen_recorder	STATIC_LIBRARY	COMPILE_OPTIONS	
-nexigen_recorder	STATIC_LIBRARY	LINK_LIBRARIES	nexigen_core,nexigen_runtime,nexigen_chrono,nexigen_logging,nexigen_tracing
-nexigen_recorder	STATIC_LIBRARY	INTERFACE_LINK_LIBRARIES	nexigen_core,nexigen_runtime,nexigen_chrono,$<LINK_ONLY:nexigen_logging>,$<LINK_ONLY:nexigen_tracing>
+nexigen_recorder	STATIC_LIBRARY	LINK_LIBRARIES	nexigen_core,nexigen_runtime,nexigen_chrono,nexigen_logging,nexigen_tracing,nexigen_wire
+nexigen_recorder	STATIC_LIBRARY	INTERFACE_LINK_LIBRARIES	nexigen_core,nexigen_runtime,nexigen_chrono,$<LINK_ONLY:nexigen_logging>,$<LINK_ONLY:nexigen_tracing>,$<LINK_ONLY:nexigen_wire>
 nexigen_recorder	STATIC_LIBRARY	INTERFACE_INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/include>,$<INSTALL_INTERFACE:include>,$<BUILD_INTERFACE:${SOURCE}/include>
 nexigen_recorder	STATIC_LIBRARY	INTERFACE_COMPILE_DEFINITIONS	
 nexigen_recorder	STATIC_LIBRARY	INTERFACE_COMPILE_OPTIONS	
@@ -311,8 +311,8 @@ nexigen_synchro	STATIC_LIBRARY	SOURCES	${SOURCE}/src/synchro/endpoint_stats.cpp,
 nexigen_synchro	STATIC_LIBRARY	INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/include>,$<INSTALL_INTERFACE:include>,$<BUILD_INTERFACE:${SOURCE}/include>
 nexigen_synchro	STATIC_LIBRARY	COMPILE_DEFINITIONS	$<$<PLATFORM_ID:Linux>:_GNU_SOURCE>
 nexigen_synchro	STATIC_LIBRARY	COMPILE_OPTIONS	
-nexigen_synchro	STATIC_LIBRARY	LINK_LIBRARIES	nexigen_com,nexigen_chrono,nexigen_logging,nexigen_metrics,nexigen_core,nexigen_runtime,nexigen_recorder,Threads::Threads
-nexigen_synchro	STATIC_LIBRARY	INTERFACE_LINK_LIBRARIES	nexigen_com,nexigen_chrono,nexigen_logging,nexigen_metrics,nexigen_core,nexigen_runtime,nexigen_recorder,$<LINK_ONLY:Threads::Threads>
+nexigen_synchro	STATIC_LIBRARY	LINK_LIBRARIES	nexigen_com,nexigen_chrono,nexigen_logging,nexigen_metrics,nexigen_core,nexigen_runtime,nexigen_wire,Threads::Threads
+nexigen_synchro	STATIC_LIBRARY	INTERFACE_LINK_LIBRARIES	nexigen_com,nexigen_chrono,nexigen_logging,nexigen_metrics,nexigen_core,nexigen_runtime,nexigen_wire,$<LINK_ONLY:Threads::Threads>
 nexigen_synchro	STATIC_LIBRARY	INTERFACE_INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/include>,$<INSTALL_INTERFACE:include>,$<BUILD_INTERFACE:${SOURCE}/include>
 nexigen_synchro	STATIC_LIBRARY	INTERFACE_COMPILE_DEFINITIONS	$<$<PLATFORM_ID:Linux>:_GNU_SOURCE>
 nexigen_synchro	STATIC_LIBRARY	INTERFACE_COMPILE_OPTIONS	
@@ -374,12 +374,12 @@ nexigen_viewer_common	STATIC_LIBRARY	INTERFACE_COMPILE_OPTIONS
 nexigen_viewer_common	STATIC_LIBRARY	PRECOMPILE_HEADERS	
 nexigen_viewer_common	STATIC_LIBRARY	INTERFACE_PRECOMPILE_HEADERS	
 nexigen_wire	STATIC_LIBRARY	SOURCES	${SOURCE}/src/wire/can/can_channel_status.cpp,${SOURCE}/src/wire/can/can_error_flags.cpp,${SOURCE}/src/wire/can/can_frame_flags.cpp,${SOURCE}/src/wire/can/can_message.cpp,${SOURCE}/src/wire/can/can_message_batch.cpp,${SOURCE}/src/wire/can/vocabulary_json.cpp
-nexigen_wire	STATIC_LIBRARY	INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/include>,$<INSTALL_INTERFACE:include>,$<BUILD_INTERFACE:${SOURCE}/include>
+nexigen_wire	STATIC_LIBRARY	INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/include>,$<INSTALL_INTERFACE:include>,$<BUILD_INTERFACE:${SOURCE}/include>,$<BUILD_INTERFACE:${SOURCE}/include>
 nexigen_wire	STATIC_LIBRARY	COMPILE_DEFINITIONS	
 nexigen_wire	STATIC_LIBRARY	COMPILE_OPTIONS	
 nexigen_wire	STATIC_LIBRARY	LINK_LIBRARIES	nexigen_core
 nexigen_wire	STATIC_LIBRARY	INTERFACE_LINK_LIBRARIES	nexigen_core
-nexigen_wire	STATIC_LIBRARY	INTERFACE_INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/include>,$<INSTALL_INTERFACE:include>,$<BUILD_INTERFACE:${SOURCE}/include>
+nexigen_wire	STATIC_LIBRARY	INTERFACE_INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/include>,$<INSTALL_INTERFACE:include>,$<BUILD_INTERFACE:${SOURCE}/include>,$<BUILD_INTERFACE:${SOURCE}/include>
 nexigen_wire	STATIC_LIBRARY	INTERFACE_COMPILE_DEFINITIONS	
 nexigen_wire	STATIC_LIBRARY	INTERFACE_COMPILE_OPTIONS	
 nexigen_wire	STATIC_LIBRARY	PRECOMPILE_HEADERS	$<BUILD_INTERFACE:${SOURCE}/include/nexigen/core/pch.hpp>

@@ -309,7 +309,8 @@ unset(_nexigen_json_inc_flags)
 # Wire CAN vocabulary golden layout, identity and formatting/JSON contracts.
 add_executable(nexigen_wire_tests
     wire/can/can_wire_golden_test.cpp
-    wire/can/can_vocabulary_test.cpp)
+    wire/can/can_vocabulary_test.cpp
+    wire/schema/schema_layout_test.cpp)
 target_link_libraries(nexigen_wire_tests PRIVATE nexigen_wire)
 add_test(NAME nexigen_wire_tests COMMAND nexigen_wire_tests)
 set_tests_properties(nexigen_wire_tests PROPERTIES TIMEOUT 60 LABELS "wire;can")

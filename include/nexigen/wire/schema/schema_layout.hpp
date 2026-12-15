@@ -1,5 +1,5 @@
-// nexigen::recorder — compile-time POD schema-layout generator (change
-// recorder-schema-codegen).
+// nexigen::wire::schema — compile-time POD schema-layout vocabulary
+// (moved from recorder by change wire-schema; ADR 0043).
 //
 // A producer describes its POD type's layout with one macro per field; the
 // offset, element size, count, and stride are derived from the field's declared
@@ -15,7 +15,7 @@
 #include <string>
 #include <type_traits>
 
-namespace nexigen::recorder::schema {
+namespace nexigen::wire::schema {
 
 /// @brief One field of a POD type's wire layout.
 struct FieldDescriptor {
@@ -80,7 +80,7 @@ template <class T> constexpr std::uint32_t element_count() noexcept {
     return out;
 }
 
-} // namespace nexigen::recorder::schema
+} // namespace nexigen::wire::schema
 
 /// @brief Build one field descriptor, deriving offset/size/count/stride.
 ///
@@ -90,11 +90,11 @@ template <class T> constexpr std::uint32_t element_count() noexcept {
 ///        literal; usually the same as `#Member`).
 /// @param TypeSpelling The semantic type spelling (a string literal).
 #define NEXIGEN_SCHEMA_FIELD(Struct, Member, Name, TypeSpelling)                                   \
-    ::nexigen::recorder::schema::FieldDescriptor {                                                 \
+    ::nexigen::wire::schema::FieldDescriptor {                                                     \
         Name, TypeSpelling, static_cast<std::uint32_t>(offsetof(Struct, Member)),                  \
-            ::nexigen::recorder::schema::element_size<decltype(Struct::Member)>(),                 \
-            ::nexigen::recorder::schema::element_count<decltype(Struct::Member)>(),                \
-            ::nexigen::recorder::schema::element_size<decltype(Struct::Member)>()                  \
+            ::nexigen::wire::schema::element_size<decltype(Struct::Member)>(),                     \
+            ::nexigen::wire::schema::element_count<decltype(Struct::Member)>(),                    \
+            ::nexigen::wire::schema::element_size<decltype(Struct::Member)>()                      \
     }
 
 /// @brief Build a byte-blob field descriptor (an array of non-byte elements
@@ -103,7 +103,7 @@ template <class T> constexpr std::uint32_t element_count() noexcept {
 /// Used for fields like `std::array<SnapshotDomainValue, 32>` that the
 /// descriptor spells as `u8[768]`.
 #define NEXIGEN_SCHEMA_BLOB(Struct, Member, Name, TypeSpelling)                                    \
-    ::nexigen::recorder::schema::FieldDescriptor{                                                  \
+    ::nexigen::wire::schema::FieldDescriptor{                                                      \
         Name,                                                                                      \
         TypeSpelling,                                                                              \
         static_cast<std::uint32_t>(offsetof(Struct, Member)),                                      \

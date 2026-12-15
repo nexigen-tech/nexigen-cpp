@@ -9,7 +9,7 @@ target_include_directories(nexigen_recorder PUBLIC
     $<INSTALL_INTERFACE:include>
 )
 target_link_libraries(nexigen_recorder PUBLIC nexigen_core nexigen_runtime nexigen_chrono
-    PRIVATE nexigen_logging nexigen_tracing)
+    PRIVATE nexigen_logging nexigen_tracing nexigen_wire)
 
 target_sources(nexigen_recorder
     PUBLIC
@@ -27,7 +27,6 @@ target_sources(nexigen_recorder
         "../../include/nexigen/recorder/recorder_daemon_config.hpp"
         "../../include/nexigen/recorder/recorder_types.hpp"
         "../../include/nexigen/recorder/schema_declare.hpp"
-        "../../include/nexigen/recorder/schema_layout.hpp"
         "../../include/nexigen/recorder/segment_info.hpp"
         "../../include/nexigen/recorder/session_manifest.hpp"
         "../../include/nexigen/recorder/session_reader.hpp"

@@ -7,7 +7,7 @@ target_include_directories(nexigen_hw_can_com PUBLIC
     $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>
     $<INSTALL_INTERFACE:include>)
 target_link_libraries(nexigen_hw_can_com PUBLIC
-    nexigen_hw_can nexigen_com nexigen_app nexigen_chrono nexigen_recorder
+    nexigen_hw_can nexigen_com nexigen_app nexigen_chrono
     PRIVATE Threads::Threads)
 
 target_sources(nexigen_hw_can_com

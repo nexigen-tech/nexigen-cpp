@@ -167,6 +167,7 @@ wire/can/can_message_batch.hpp
 wire/can/can_message_kind.hpp
 wire/can/can_message_origin.hpp
 wire/can/can_timestamp_source.hpp
+wire/schema/schema_layout.hpp
 # recorder — wave 3 out-of-line JSON (ADR 0034)
 recorder/channel_declare.hpp
 recorder/dataset_info.hpp

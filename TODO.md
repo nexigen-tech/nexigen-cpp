@@ -22,10 +22,11 @@
   [ADR 0018](docs/adr/0018-application-compile-surface.md)), удаление
   форвардинг-shim'ов (0 shim'ов, `quality/shim-budget.tsv` в нуле; архив
   `2026-12-13-shim-removal`). Ранг держит `cmake/check_layering.py`.
-- [ ] `wire-schema` — вынести `recorder/schema_layout.hpp` в будущий
-  `wire::schema`, чтобы убрать рёбра `hw -> recorder` и `synchro -> recorder`.
-  См. [ADR 0040](docs/adr/0040-wire-can-vocabulary.md) и
-  `.scratch/wire-module-followups/issues/01-recorder-schema-layout-wire-schema.md`.
+- [x] `wire-schema` — `recorder/schema_layout.hpp` вынесен в
+  `wire::schema` (`include/nexigen/wire/schema/schema_layout.hpp`), рёбра
+  `hw -> recorder` и `synchro -> recorder` удалены, добавлено `synchro -> wire`.
+  Закрыто 2026-12-15 (`wire-schema`, [ADR 0043](docs/adr/0043-wire-schema-layout.md));
+  см. `.scratch/wire-module-followups/issues/01-recorder-schema-layout-wire-schema.md`.
 - [ ] `can-client-to-tools` — перенести `can_client`, `can_tool_options` и
   `eds_binding` в `tools`, чтобы убрать `hw -> app` и пересмотреть ранг `hw`.
   См. [ADR 0040](docs/adr/0040-wire-can-vocabulary.md) и

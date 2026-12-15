@@ -15,6 +15,7 @@
 namespace can = nexigen::wire::can;
 
 int run_can_wire_vocabulary_test();
+int run_wire_schema_layout_test();
 
 static_assert(sizeof(can::CanMessage) == 112U, "CanMessage size must stay 112 bytes");
 static_assert(alignof(can::CanMessage) == 8U, "CanMessage must stay 8-byte aligned");
@@ -69,6 +70,7 @@ static_assert(std::string_view{can::CanChannelStatus::IOX2_TYPE_NAME} ==
 
 int main() {
     int failures = run_can_wire_vocabulary_test();
+    failures += run_wire_schema_layout_test();
     if (can::CanMessage::max_payload != 64U) {
         ++failures;
     }

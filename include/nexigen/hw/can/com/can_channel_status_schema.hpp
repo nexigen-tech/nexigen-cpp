@@ -11,7 +11,7 @@
 
 #include <nexigen/com/schema/schema_descriptor.hpp>
 #include <nexigen/wire/can/can_channel_status.hpp>
-#include <nexigen/recorder/schema_layout.hpp>
+#include <nexigen/wire/schema/schema_layout.hpp>
 
 namespace nexigen::hw::can {
 
@@ -26,7 +26,7 @@ namespace nexigen::hw::can {
 /// @note Cold path; call once per producer and re-announce via
 ///       `com::SchemaAnnouncer`.
 [[nodiscard]] inline com::SchemaDescriptor can_channel_status_schema() {
-    constexpr std::array<nexigen::recorder::schema::FieldDescriptor, 11> fields{{
+    constexpr std::array<nexigen::wire::schema::FieldDescriptor, 11> fields{{
         NEXIGEN_SCHEMA_FIELD(wire::can::CanChannelStatus, state, "state", "u8"),
         NEXIGEN_SCHEMA_FIELD(wire::can::CanChannelStatus, tx_error_counter, "tx_error_counter",
                              "u32"),
@@ -44,7 +44,7 @@ namespace nexigen::hw::can {
                              "u32"),
         NEXIGEN_SCHEMA_FIELD(wire::can::CanChannelStatus, timestamp_ns, "timestamp_ns", "u64"),
     }};
-    const std::string fields_json = nexigen::recorder::schema::fields_to_json(fields);
+    const std::string fields_json = nexigen::wire::schema::fields_to_json(fields);
     const std::string data = "{\"type\":\"object\",\"fields\":" + fields_json + "}";
     return com::make_schema_descriptor(wire::can::CanChannelStatus::IOX2_TYPE_NAME,
                                        "nexigen.pod.v1", data);

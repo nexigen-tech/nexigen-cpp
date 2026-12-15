@@ -13,7 +13,7 @@ target_compile_definitions(nexigen_synchro PUBLIC
 target_link_libraries(nexigen_synchro
     PUBLIC nexigen_com nexigen_chrono nexigen_logging nexigen_metrics nexigen_core
     nexigen_runtime
-    nexigen_recorder PRIVATE Threads::Threads)
+    nexigen_wire PRIVATE Threads::Threads)
 
 target_sources(nexigen_synchro
     PUBLIC

@@ -11,7 +11,7 @@
 
 #include <nexigen/com/schema/schema_descriptor.hpp>
 #include <nexigen/wire/can/can_message_batch.hpp>
-#include <nexigen/recorder/schema_layout.hpp>
+#include <nexigen/wire/schema/schema_layout.hpp>
 
 namespace nexigen::hw::can {
 
@@ -27,14 +27,14 @@ namespace nexigen::hw::can {
 /// @note Cold path; call once per producer and re-announce via
 ///       `com::SchemaPublisher`.
 [[nodiscard]] inline com::SchemaDescriptor can_message_batch_schema() {
-    constexpr std::array<nexigen::recorder::schema::FieldDescriptor, 5> fields{{
+    constexpr std::array<nexigen::wire::schema::FieldDescriptor, 5> fields{{
         NEXIGEN_SCHEMA_FIELD(wire::can::CanMessageBatch, first_sequence, "first_sequence", "u64"),
         NEXIGEN_SCHEMA_FIELD(wire::can::CanMessageBatch, channel_id, "channel_id", "u16"),
         NEXIGEN_SCHEMA_FIELD(wire::can::CanMessageBatch, count, "count", "u16"),
         NEXIGEN_SCHEMA_FIELD(wire::can::CanMessageBatch, reserved, "reserved", "u32"),
         NEXIGEN_SCHEMA_BLOB(wire::can::CanMessageBatch, messages, "messages", "u8[11200]"),
     }};
-    const std::string fields_json = nexigen::recorder::schema::fields_to_json(fields);
+    const std::string fields_json = nexigen::wire::schema::fields_to_json(fields);
     const std::string data = "{\"type\":\"object\",\"fields\":" + fields_json + "}";
     return com::make_schema_descriptor(wire::can::CanMessageBatch::IOX2_TYPE_NAME, "nexigen.pod.v1",
                                        data);

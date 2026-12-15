@@ -9,7 +9,7 @@
 
 #include <nexigen/chrono/time_snapshot.hpp>
 #include <nexigen/logging/log_frame.hpp>
-#include <nexigen/recorder/schema_layout.hpp>
+#include <nexigen/wire/schema/schema_layout.hpp>
 #include <nexigen/recorder/wire_types.hpp>
 #include <nexigen/tracing/span_frame.hpp>
 
@@ -33,9 +33,10 @@ namespace {
 }
 
 /// @brief Build a descriptor whose field list is generated from the type layout.
-[[nodiscard]] SchemaDeclare make_schema(std::uint32_t id, std::string name,
-                                        std::span<const schema::FieldDescriptor> fields) {
-    return make_schema(id, std::move(name), schema::fields_to_json(fields));
+[[nodiscard]] SchemaDeclare
+make_schema(std::uint32_t id, std::string name,
+            std::span<const nexigen::wire::schema::FieldDescriptor> fields) {
+    return make_schema(id, std::move(name), nexigen::wire::schema::fields_to_json(fields));
 }
 
 } // namespace
@@ -48,7 +49,7 @@ std::vector<SchemaDeclare> builtin_schemas() {
     // hand-written: its descriptor is a computed union flattening (renamed
     // members, computed percentiles) that `offsetof` cannot express.
     {
-        constexpr std::array<schema::FieldDescriptor, 10> log_fields{{
+        constexpr std::array<nexigen::wire::schema::FieldDescriptor, 10> log_fields{{
             NEXIGEN_SCHEMA_FIELD(logging::LogFrame, timestamp_ns, "timestamp_ns", "u64"),
             NEXIGEN_SCHEMA_FIELD(logging::LogFrame, app_id, "app_id", "char[16]"),
             NEXIGEN_SCHEMA_FIELD(logging::LogFrame, context_id, "context_id", "u32"),
@@ -102,7 +103,7 @@ std::vector<SchemaDeclare> builtin_schemas() {
         R"({"name":"histogram_buckets_count","type":"u64[256]","offset":2440,"element_size":8,"count":256,"stride":8},)"
         R"({"name":"state_value","type":"char[64]","offset":296,"element_size":1,"count":64,"stride":1}])"));
     {
-        constexpr std::array<schema::FieldDescriptor, 7> span_fields{{
+        constexpr std::array<nexigen::wire::schema::FieldDescriptor, 7> span_fields{{
             NEXIGEN_SCHEMA_FIELD(tracing::SpanFrame, trace_id, "trace_id", "u64"),
             NEXIGEN_SCHEMA_FIELD(tracing::SpanFrame, span_id, "span_id", "u64"),
             NEXIGEN_SCHEMA_FIELD(tracing::SpanFrame, parent_span_id, "parent_span_id", "u64"),
@@ -116,7 +117,7 @@ std::vector<SchemaDeclare> builtin_schemas() {
 
     // Generated descriptors (offsets/sizes derived from the type layout).
     {
-        constexpr std::array<schema::FieldDescriptor, 3> gap_fields{{
+        constexpr std::array<nexigen::wire::schema::FieldDescriptor, 3> gap_fields{{
             NEXIGEN_SCHEMA_FIELD(GapMarkerPayload, first_lost_sequence, "first_lost_sequence",
                                  "u64"),
             NEXIGEN_SCHEMA_FIELD(GapMarkerPayload, lost_count, "lost_count", "u64"),
@@ -125,14 +126,14 @@ std::vector<SchemaDeclare> builtin_schemas() {
         schemas.push_back(make_schema(4, "nexigen.recorder.GapMarker", gap_fields));
     }
     {
-        constexpr std::array<schema::FieldDescriptor, 2> sync_fields{{
+        constexpr std::array<nexigen::wire::schema::FieldDescriptor, 2> sync_fields{{
             NEXIGEN_SCHEMA_FIELD(TimeSyncPayload, mono_ns, "mono_ns", "u64"),
             NEXIGEN_SCHEMA_FIELD(TimeSyncPayload, utc_offset_ns, "utc_offset_ns", "i64"),
         }};
         schemas.push_back(make_schema(5, "nexigen.recorder.TimeSync", sync_fields));
     }
     {
-        constexpr std::array<schema::FieldDescriptor, 12> ref_fields{{
+        constexpr std::array<nexigen::wire::schema::FieldDescriptor, 12> ref_fields{{
             NEXIGEN_SCHEMA_FIELD(VideoFrameRef, stream_name, "stream_name", "char[64]"),
             NEXIGEN_SCHEMA_FIELD(VideoFrameRef, vid_offset, "vid_offset", "u64"),
             NEXIGEN_SCHEMA_FIELD(VideoFrameRef, capture_mono_ns, "capture_mono_ns", "u64"),
@@ -149,7 +150,7 @@ std::vector<SchemaDeclare> builtin_schemas() {
         schemas.push_back(make_schema(6, "nexigen.recorder.VideoFrameRef", ref_fields));
     }
     {
-        constexpr std::array<schema::FieldDescriptor, 9> vs_config_fields{{
+        constexpr std::array<nexigen::wire::schema::FieldDescriptor, 9> vs_config_fields{{
             NEXIGEN_SCHEMA_FIELD(VideoStreamConfig, stream_name, "stream_name", "char[64]"),
             NEXIGEN_SCHEMA_FIELD(VideoStreamConfig, stream_name_size, "stream_name_size", "u16"),
             NEXIGEN_SCHEMA_FIELD(VideoStreamConfig, codec, "codec", "u16"),
@@ -163,7 +164,7 @@ std::vector<SchemaDeclare> builtin_schemas() {
         schemas.push_back(make_schema(7, "nexigen.recorder.VideoStreamConfig", vs_config_fields));
     }
     {
-        constexpr std::array<schema::FieldDescriptor, 14> time_base_fields{{
+        constexpr std::array<nexigen::wire::schema::FieldDescriptor, 14> time_base_fields{{
             NEXIGEN_SCHEMA_FIELD(TimeBasePayload, generation, "generation", "u64"),
             NEXIGEN_SCHEMA_FIELD(TimeBasePayload, time_base_epoch, "time_base_epoch", "u64"),
             NEXIGEN_SCHEMA_FIELD(TimeBasePayload, boot_token, "boot_token", "u64"),
@@ -182,7 +183,7 @@ std::vector<SchemaDeclare> builtin_schemas() {
         schemas.push_back(make_schema(8, "nexigen.recorder.TimeBase", time_base_fields));
     }
     {
-        constexpr std::array<schema::FieldDescriptor, 15> snapshot_fields{{
+        constexpr std::array<nexigen::wire::schema::FieldDescriptor, 15> snapshot_fields{{
             NEXIGEN_SCHEMA_FIELD(chrono::TimeSnapshot, generation, "generation", "u64"),
             NEXIGEN_SCHEMA_FIELD(chrono::TimeSnapshot, boot_token, "boot_token", "u64"),
             NEXIGEN_SCHEMA_FIELD(chrono::TimeSnapshot, status, "status", "u8"),

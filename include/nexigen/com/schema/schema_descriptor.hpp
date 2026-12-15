@@ -84,7 +84,7 @@ static_assert(std::is_trivially_copyable_v<SchemaDescriptor>,
 ///
 /// Copies the name and encoding into the fixed buffers (truncating at capacity),
 /// stores the descriptor document, and computes its CRC-32C. Producers call this
-/// with a `nexigen.pod.v1` field-layout document (see `schema_layout.hpp`).
+/// with a `nexigen.pod.v1` field-layout document (see `wire/schema/schema_layout.hpp`).
 ///
 /// @param name Payload type name; must fit `kSchemaNameBytes`.
 /// @param encoding Descriptor encoding (`jsonschema`, `nexigen.pod.v1`, ...).

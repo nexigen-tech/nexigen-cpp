@@ -1,6 +1,6 @@
 # Вынести `recorder/schema_layout.hpp` в будущий `wire::schema`
 
-Status: open
+Status: done
 Type: task
 
 ## Контекст
@@ -26,13 +26,17 @@ Type: task
 
 ## Критерии готовности
 
-- [ ] `recorder/schema_layout.hpp` перенесён в `wire::schema` (или
-  эквивалентный низкоранговый модуль), потребители обновлены.
-- [ ] `cmake/check_layering.py` и `cmake/check_link_graph.py` проходят, рёбра
+- [x] `recorder/schema_layout.hpp` перенесён в `wire::schema` (`include/nexigen/wire/schema/schema_layout.hpp`, namespace `nexigen::wire::schema`), потребители обновлены.
+- [x] `cmake/check_layering.py` и `cmake/check_link_graph.py` проходят, рёбра
   `hw -> recorder` и `synchro -> recorder` отсутствуют.
-- [ ] Тесты `hw`/`synchro`/`recorder`/packaging зелёные.
+- [x] Тесты `wire`/`hw`/`synchro`/`recorder`/packaging зелёные.
 
 ## Комментарии
 
 - 2026-12-14: follow-up зафиксирован в ADR 0040 (`extract-wire-module`), не
   реализован в рамках переноса CAN wire vocabulary.
+
+- 2026-12-15: реализовано изменением `wire-schema` (ADR 0043). `nexigen_recorder` получил
+  `PRIVATE nexigen_wire`; `nexigen_hw_can_com` и `nexigen_synchro` больше не линкуют
+  `nexigen_recorder`; `nexigen_synchro` получил `PUBLIC nexigen_wire`. Граф: 70 -> 69
+  рёбер, `wire` объявляет 11 заголовков, `recorder` — 22.

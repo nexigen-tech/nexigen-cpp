@@ -192,3 +192,4 @@ videoview/offline	nexigen_videoview_tests,nexigen_videoview_transport_tests,nexi
 videoview/resources	nexigen_videoview_tests,nexigen_videoview_transport_tests,nexigen_videoview_cli_contract	
 videoview/viewer	nexigen_videoview_tests,nexigen_videoview_transport_tests,nexigen_videoview_cli_contract	
 wire/can-vocabulary	nexigen_wire_tests,nexigen_hw_can_tests,nexigen_canopen_tests,nexigen_canopen_decode_tests,nexigen_can_tool_cli	layout, identity and formatting/JSON contracts; canopen and tool consumers
+wire/schema-layout	nexigen_wire_tests,nexigen_hw_can_tests,nexigen_hw_can_client_tests,nexigen_synchro_tests,nexigen_recorder_tests	schema-layout vocabulary location, descriptor contract, consumer edges and packaging (ADR 0043)

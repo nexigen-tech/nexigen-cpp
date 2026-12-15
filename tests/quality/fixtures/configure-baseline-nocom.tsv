@@ -157,8 +157,8 @@ nexigen_recorder	STATIC_LIBRARY	SOURCES	${SOURCE}/src/recorder/builtin_schemas.c
 nexigen_recorder	STATIC_LIBRARY	INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/include>,$<INSTALL_INTERFACE:include>,$<BUILD_INTERFACE:${SOURCE}/include>
 nexigen_recorder	STATIC_LIBRARY	COMPILE_DEFINITIONS	
 nexigen_recorder	STATIC_LIBRARY	COMPILE_OPTIONS	
-nexigen_recorder	STATIC_LIBRARY	LINK_LIBRARIES	nexigen_core,nexigen_runtime,nexigen_chrono,nexigen_logging,nexigen_tracing
-nexigen_recorder	STATIC_LIBRARY	INTERFACE_LINK_LIBRARIES	nexigen_core,nexigen_runtime,nexigen_chrono,$<LINK_ONLY:nexigen_logging>,$<LINK_ONLY:nexigen_tracing>
+nexigen_recorder	STATIC_LIBRARY	LINK_LIBRARIES	nexigen_core,nexigen_runtime,nexigen_chrono,nexigen_logging,nexigen_tracing,nexigen_wire
+nexigen_recorder	STATIC_LIBRARY	INTERFACE_LINK_LIBRARIES	nexigen_core,nexigen_runtime,nexigen_chrono,$<LINK_ONLY:nexigen_logging>,$<LINK_ONLY:nexigen_tracing>,$<LINK_ONLY:nexigen_wire>
 nexigen_recorder	STATIC_LIBRARY	INTERFACE_INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/include>,$<INSTALL_INTERFACE:include>,$<BUILD_INTERFACE:${SOURCE}/include>
 nexigen_recorder	STATIC_LIBRARY	INTERFACE_COMPILE_DEFINITIONS	
 nexigen_recorder	STATIC_LIBRARY	INTERFACE_COMPILE_OPTIONS	

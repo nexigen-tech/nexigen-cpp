@@ -1,7 +1,7 @@
 # module	rank	note
 core	0	vocabulary
 runtime	1	threads, workers, shards, rings and affinity
-wire	1	CAN wire vocabulary (and future bus wire formats)
+wire	1	CAN wire vocabulary, POD schema layout (and future bus wire formats)
 chrono	2	time base
 com	2	transport
 contracts	3	shared lifecycle and recovery payloads

@@ -18,11 +18,11 @@
 | `headers_detail` | 43 |
 | `source_cpp` | 244 |
 | `cli_tools` | 20 |
-| `capabilities` | 193 |
-| `requirements` | 1470 |
-| `scenarios` | 4190 |
-| `adrs` | 40 |
-| `archived_changes` | 304 |
+| `capabilities` | 194 |
+| `requirements` | 1475 |
+| `scenarios` | 4202 |
+| `adrs` | 41 |
+| `archived_changes` | 305 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение и принципы
@@ -74,7 +74,7 @@
 |---|---|---|---:|---:|---|
 | R0 | `nexigen::core` | `nexigen_core` | STATIC | 38 | `Result`/`ErrorCode`, сериализация, `LogLevel`, enum-словари, sink/settings-инфраструктура, integrity-примитивы |
 | R1 | `nexigen::runtime` | `nexigen_runtime` | STATIC | 10 | Потоки и очереди: `CpuSet`/`ThreadSpec`/`apply_thread_spec_self`, `thread_management`, `worker_thread`, `affinity`, `spsc_ring_buffer`, `shard_pool`, `worker_tuning`; JSON и `std::formatter` — в отдельных `_json`/`_format` заголовках |
-| R1 | `nexigen::wire` | `nexigen_wire` | STATIC | 10 | CAN wire vocabulary: `CanMessage`, `CanMessageBatch`, `CanChannelStatus`, enums/flags и event-code плюс скомпилированные `to_string`/JSON-определения; зависит только от `core` |
+| R1 | `nexigen::wire` | `nexigen_wire` | STATIC | 11 | CAN wire vocabulary (`CanMessage`, `CanMessageBatch`, `CanChannelStatus`, enums/flags, event-code) и POD schema-layout (`wire/schema/schema_layout.hpp`, `FieldDescriptor`, `fields_to_json`) с out-of-line `to_string`/JSON-определениями; зависит только от `core` |
 | R2 | `nexigen::chrono` | `nexigen_chrono` | STATIC | 53 | `Timestamp`, `CivilTime`, калиброванный TSC, `Provider`/`Worker`, UTC-смещение, time-sync монитор, **time base (домены, seqlock-блок, `nexigen-chronod`)**, sinks и настройки |
 | R2 | `nexigen::com` | `nexigen_com` | STATIC, gate | 71 | SOA поверх iceoryx2: `Node`, pub/sub, request/response, `Event`, event channels, `Field`, `WaitSet`, `ServiceManifest`, E2E |
 | R4 | `nexigen::canopen` | `nexigen_canopen` | STATIC | 59 | CiA 306 EDS/DCF, PDO unpacking, SDO frame assembly, COB-ID routing; `canopen_decode` — декодеры, реестр узлов, EDS-кэш; `canopen_observability` — runtime-телеметрия |
@@ -84,7 +84,7 @@
 | R3 | `nexigen::tracing` | `nexigen_tracing` | STATIC | 37 | `TracerProvider`, `ScopedSpan`, контекст трассировки, sinks, кадры и daemon-сессия |
 | R3 | `nexigen::contracts` | `nexigen_contracts` | STATIC | 19 | Общая лексика состояний, recovery и RootFG: plain payload'ы и enum'ы для `exec`/`sm`/`phm`/`app`/`tracing` |
 | R3 | `nexigen::diagnostics` | `nexigen_diagnostics` | STATIC | 5 | `Stopwatch`, `ScopedStopwatch`, снимки интервалов |
-| R4 | `nexigen::recorder` | `nexigen_recorder` | STATIC | 23 | Raw session storage: `.nxrec`/`.nxidx`/`.nxvid` + `session.json`, writer/reader, CRC-32C, rotation/retention, dataset inventory, video refs |
+| R4 | `nexigen::recorder` | `nexigen_recorder` | STATIC | 22 | Raw session storage: `.nxrec`/`.nxidx`/`.nxvid` + `session.json`, writer/reader, CRC-32C, rotation/retention, dataset inventory, video refs |
 | R5 | `nexigen::app` | `nexigen_app` | STATIC | 31 | Командная строка, настройки, `TelemetryCore`, `Application`, надзор, телеметрическая раскладка, `signalfd` |
 | R6 | `nexigen::exec` | `nexigen_exec` | STATIC | 63 | Suite/instance lifecycle, супервизия процессов, Function Groups, манифесты, platform controls |
 | R7 | `nexigen::hub` | `nexigen_hub` | STATIC | 14 | Discovery, ограниченные потоки с gap-маркерами, HTTP/SSE-сервер, web UI |
@@ -102,6 +102,10 @@ event-каналов).
 CAN-слой отделён от `com`: wire-словарь (`nexigen_wire`, ранг 1) и
 контракт драйвера не зависят от iceoryx2, а `nexigen_hw_can_com` добавляет
 `CanClient`, `CanPublisher` и мосты `CanReceiver`/`CanTransmitter`.
+POD schema-layout (`nexigen::wire::schema`: `FieldDescriptor`, `layout_traits`,
+`NEXIGEN_SCHEMA_FIELD`/`NEXIGEN_SCHEMA_BLOB`, `fields_to_json`) живёт в `wire`
+рядом с CAN vocabulary; `recorder`, `hw` и `synchro` используют его без
+обращения к модулю записи (ADR 0043).
 
 `nexigen::core` — STATIC: словарь и шаблоны остаются inline, а JSON-определения
 словарных типов компилируются один раз (ADR 0031).
@@ -111,8 +115,9 @@ worker'ов компилируются один раз, а hot-path `SpscRingBuf
 Остальные модули компилируют холодные пути (калибровка, harvest-циклы,
 файловый и сетевой ввод-вывод, разбор манифестов) в статические архивы.
 
-`nexigen::recorder` — единственный модуль хранения. Он зависит только от
-`core` и `chrono` и по построению не линкует COM, media, MCAP или FFmpeg.
+`nexigen::recorder` — единственный модуль хранения. Он зависит от `core`,
+`runtime`, `chrono` (и приватно от `logging`, `tracing`, `wire`) и по
+построению не линкует COM, media, MCAP или FFmpeg.
 `nexigen-export` — отдельный on-demand инструмент поверх `nexigen_recorder`
 (опционально с MCAP); MP4/MKV остаются follow-up до появления
 `nexigen_media`.
@@ -157,7 +162,7 @@ flowchart TB
 
     subgraph rank1["ранг 1 · исполнение и провод"]
         RUNT["runtime<br/>threads · workers · SPSC · shards · affinity"]
-        WIRE["wire<br/>CAN wire vocabulary"]
+        WIRE["wire<br/>CAN wire vocabulary · POD schema layout"]
     end
 
     CORE["core · ранг 0<br/>Result · serialization · enums · settings · integrity"]
@@ -180,7 +185,6 @@ flowchart TB
     EXEC --> RUNT
     EXEC --> CORE
     HW --> APP
-    HW --> REC
     HW --> CHR
     HW --> COM
     HW --> WIRE
@@ -198,7 +202,7 @@ flowchart TB
     SYN --> CHR
     SYN --> LOG
     SYN --> MET
-    SYN --> REC
+    SYN --> WIRE
     SYN --> RUNT
     SYN --> CORE
     REC --> CHR

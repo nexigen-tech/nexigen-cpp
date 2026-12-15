@@ -1,5 +1,32 @@
 # Changelog
 
+## Unreleased — wire-schema
+
+### POD schema-layout vocabulary moved to rank-1 `wire::schema`
+
+`recorder/schema_layout.hpp` moved to `include/nexigen/wire/schema/schema_layout.hpp` in
+namespace `nexigen::wire::schema` (ADR 0043), removing the `hw -> recorder` and
+`synchro -> recorder` include/link edges; `synchro -> wire` is the only new edge (70 -> 69
+direct module edges). Runtime behavior, payload layouts and descriptor JSON are unchanged;
+no C++ runtime/API beyond the moved header and namespace changed.
+
+- **Header and namespace move.** `FieldDescriptor`, `layout_traits`, `element_size`,
+  `element_count`, `fields_to_json`, `NEXIGEN_SCHEMA_FIELD` and `NEXIGEN_SCHEMA_BLOB` live
+  in `include/nexigen/wire/schema/schema_layout.hpp` / `nexigen::wire::schema`; the old
+  `include/nexigen/recorder/schema_layout.hpp` path is removed with no shim (no release
+  exists). `src/wire/schema/CMakeLists.txt` assigns the header to `nexigen_wire`'s public
+  `FILE_SET HEADERS`; the header is listed in `cmake/json-free-headers.txt`.
+- **Consumers and link graph.** `src/recorder/builtin_schemas.cpp`, the two
+  `hw/can/com/can_*_schema.hpp` headers and `synchro/sync_payload_schema.hpp` include the
+  new path. `nexigen_recorder` links `nexigen_wire` privately; `nexigen_hw_can_com` drops
+  `nexigen_recorder`; `nexigen_synchro` links `nexigen_wire` publicly. The layering and
+  link-graph checks pass with zero baseline rows, and `docs/architecture.md` draws 69 edges.
+- **Tests and docs.** `tests/wire/schema/schema_layout_test.cpp` pins descriptors and exact
+  `fields_to_json` text; existing CAN/synchro/recorder descriptor tests stay unchanged and
+  pass; packaging smoke verifies the installed `wire/schema/schema_layout.hpp` and absence
+  of the old recorder path. Module header counts (`wire` 11, `recorder` 22), facts regions,
+  ADR 0043, rule 2.12, TODO, the follow-up issue and traceability are updated.
+
 ## Unreleased — architecture-facts-parity
 
 ### Architecture documents and README checked against repository facts
