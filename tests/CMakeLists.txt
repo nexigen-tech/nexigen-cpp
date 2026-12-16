@@ -334,10 +334,10 @@ set_tests_properties(nexigen_hw_can_tests PROPERTIES TIMEOUT 120 LABELS "hw;can"
 
 # The shared CAN option parser: decode capability gating and `--eds` syntax
 # (change canmon-decode, task 2.1).
-add_executable(nexigen_can_tool_options_tests hw/can/can_tool_options_test.cpp)
-target_link_libraries(nexigen_can_tool_options_tests PRIVATE nexigen_hw_can)
+add_executable(nexigen_can_tool_options_tests tools/can_tool_options_test.cpp)
+target_link_libraries(nexigen_can_tool_options_tests PRIVATE nexigen_can_tool_support)
 add_test(NAME nexigen_can_tool_options_tests COMMAND nexigen_can_tool_options_tests)
-set_tests_properties(nexigen_can_tool_options_tests PROPERTIES TIMEOUT 60 LABELS "hw;can")
+set_tests_properties(nexigen_can_tool_options_tests PROPERTIES TIMEOUT 60 LABELS "tools;can")
 
 # Transport-independent CANopen core: EDS, PDO, SDO, routing and vocabulary.
 add_executable(nexigen_canopen_tests canopen/canopen_core_test.cpp)
@@ -477,9 +477,9 @@ if(NEXIGEN_ENABLE_COM)
 
     if(NEXIGEN_BUILD_TOOLS)
         add_executable(nexigen_can_test_sender hw/can/can_test_sender.cpp)
-        target_link_libraries(nexigen_can_test_sender PRIVATE nexigen_hw_can_com)
+        target_link_libraries(nexigen_can_test_sender PRIVATE nexigen_can_tool_support nexigen_hw_can_com)
         add_executable(nexigen_can_decode_sender hw/can/can_decode_sender.cpp)
-        target_link_libraries(nexigen_can_decode_sender PRIVATE nexigen_hw_can_com)
+        target_link_libraries(nexigen_can_decode_sender PRIVATE nexigen_can_tool_support nexigen_hw_can_com)
         add_test(NAME can_virtual_e2e
             COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/hw/can/can_virtual_e2e.sh
                 $<TARGET_FILE:nexigen-canvbus>
@@ -542,10 +542,10 @@ if(NEXIGEN_ENABLE_COM)
     add_test(NAME nexigen_hw_can_bridge_tests COMMAND nexigen_hw_can_bridge_tests)
     set_tests_properties(nexigen_hw_can_bridge_tests PROPERTIES TIMEOUT 60 LABELS "hw;can")
 
-    add_executable(nexigen_hw_can_client_tests hw/can/can_client_test.cpp)
-    target_link_libraries(nexigen_hw_can_client_tests PRIVATE nexigen_hw_can_com Threads::Threads)
-    add_test(NAME nexigen_hw_can_client_tests COMMAND nexigen_hw_can_client_tests)
-    set_tests_properties(nexigen_hw_can_client_tests PROPERTIES TIMEOUT 60 LABELS "hw;can" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
+    add_executable(nexigen_can_client_tests tools/can_client_test.cpp)
+    target_link_libraries(nexigen_can_client_tests PRIVATE nexigen_can_tool_support nexigen_hw_can_com Threads::Threads)
+    add_test(NAME nexigen_can_client_tests COMMAND nexigen_can_client_tests)
+    set_tests_properties(nexigen_can_client_tests PROPERTIES TIMEOUT 60 LABELS "tools;can" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
 
     add_executable(nexigen_hw_can_transport_tests hw/can/can_transport_test.cpp)
     target_link_libraries(nexigen_hw_can_transport_tests PRIVATE nexigen_hw_can_com)
@@ -1194,6 +1194,19 @@ if(NEXIGEN_COMPLEXITY_PYTHON)
             COMMAND sh -c "echo 'install-surface: skipped (COM off)'; exit 77")
         set_tests_properties(nexigen_install_surface_test PROPERTIES
             SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
+    endif()
+
+    # Standalone include cost of the moved tool-support CanClient header
+    # (spec app/compile-surface: the adapter's standalone include cost drops).
+    # The header needs COM transport includes, so only COM builds measure it.
+    if(NEXIGEN_ENABLE_COM)
+        add_test(NAME nexigen_can_client_header_cost
+            COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                    "${PROJECT_SOURCE_DIR}/cmake/check_can_client_header_cost.py"
+                    --root "${PROJECT_SOURCE_DIR}"
+                    --build-dir "${CMAKE_BINARY_DIR}")
+        set_tests_properties(nexigen_can_client_header_cost PROPERTIES
+            LABELS "tools;can" TIMEOUT 120)
     endif()
 
     # JSON-free header list (spec core/json-free-vocabulary): listed headers

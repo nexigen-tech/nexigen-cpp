@@ -12,16 +12,16 @@
 | Fact | Value |
 |---|---:|
 | `modules` | 19 |
-| `headers_total` | 613 |
-| `headers_public` | 570 |
+| `headers_total` | 610 |
+| `headers_public` | 567 |
 | `headers_detail` | 43 |
-| `source_cpp` | 244 |
+| `source_cpp` | 242 |
 | `cli_tools` | 20 |
-| `capabilities` | 194 |
-| `requirements` | 1475 |
-| `scenarios` | 4202 |
-| `adrs` | 41 |
-| `archived_changes` | 305 |
+| `capabilities` | 195 |
+| `requirements` | 1480 |
+| `scenarios` | 4216 |
+| `adrs` | 42 |
+| `archived_changes` | 306 |
 <!-- architecture-facts:end -->
 
 ## 1. Что это
@@ -81,7 +81,7 @@ GUI-инструменты. Ubuntu 26.04 LTS, x86-64/ARM64. Актуальные
 | R5 | `synchro` | `nexigen_synchro` | STATIC, gate | Фазовая сетка поверх `com` event-каналов: `SyncGenerator`/`SyncConsumer`/`SyncRunner`, `SyncSchedule`, watchdog, латентность IPC/e2e |
 | R6 | `exec` | `nexigen_exec` | STATIC | Suite/instance lifecycle, detached-супервизор, `fork`/`setsid`/`execvp`, readiness, Function Groups, манифесты, cgroup/rlimit |
 | R4 | `canopen` | `nexigen_canopen` | STATIC | Транспортно-независимые CANopen-примитивы: CiA 306 EDS/DCF, PDO unpack, SDO decode/segmented, COB-ID routing, NMT/EMCY словари. Зависит от `core`, `wire`, `logging`, `metrics`; **без COM** |
-| R6 | `hw` | `nexigen_hw_can` | STATIC | CAN ISO-11898: `CanDriver`, channel config/tracker, ring/filter, service names, tool options; COM-мосты в `nexigen_hw_can_com` |
+| R3 | `hw` | `nexigen_hw_can` | STATIC | CAN ISO-11898: `CanDriver`, channel config/tracker, ring/filter, service names; COM-мосты в `nexigen_hw_can_com` |
 | R7 | `hub` | `nexigen_hub` | STATIC | Discovery (inotify), tailer'ы с `GapMarker`, один epoll-цикл, HTTP/SSE + web UI, read-only |
 
 Дополнительные цели только при `NEXIGEN_ENABLE_COM=ON`: `nexigen_state_client`,
@@ -111,7 +111,8 @@ HTTP/SSE/Prometheus. Время: `chronod` → shm-блок `/nexigen-timebase` 
 - **CAN-консоль**: `nexigen-canmon`, `nexigen-canrx`, `nexigen-cantx`,
   `nexigen-canvbus` (виртуальная шина), `nexigen-canrx-hw`, `nexigen-cantx-hw`
   (вендорское железо); собираются при COM (публикуют через iceoryx2), общий код —
-  `tools/detail/can_tool_common.hpp`.
+  `tools/detail/can_tool_common.hpp`; `CanClient`, `CanToolOptions`, `EdsBinding` — в
+  tool-only `tools/can-support` (`nexigen::tools::can`).
 
 Сборка: `NEXIGEN_BUILD_TOOLS` (ON по умолчанию), GUI — отдельно
 `NEXIGEN_BUILD_LOGVIEW`/`NEXIGEN_BUILD_CANVIEW` (OFF, требуют COM) и

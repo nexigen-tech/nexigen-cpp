@@ -10,6 +10,17 @@ nexigen_app	STATIC_LIBRARY	INTERFACE_COMPILE_DEFINITIONS	$<$<PLATFORM_ID:Linux>:
 nexigen_app	STATIC_LIBRARY	INTERFACE_COMPILE_OPTIONS	
 nexigen_app	STATIC_LIBRARY	PRECOMPILE_HEADERS	$<BUILD_INTERFACE:${SOURCE}/include/nexigen/core/pch.hpp>
 nexigen_app	STATIC_LIBRARY	INTERFACE_PRECOMPILE_HEADERS	
+nexigen_can_tool_support	STATIC_LIBRARY	SOURCES	src/can_tool_options.cpp,src/eds_binding.cpp
+nexigen_can_tool_support	STATIC_LIBRARY	INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/tools/can-support/include>
+nexigen_can_tool_support	STATIC_LIBRARY	COMPILE_DEFINITIONS	
+nexigen_can_tool_support	STATIC_LIBRARY	COMPILE_OPTIONS	
+nexigen_can_tool_support	STATIC_LIBRARY	LINK_LIBRARIES	nexigen_core,nexigen_hw_can,nexigen_wire
+nexigen_can_tool_support	STATIC_LIBRARY	INTERFACE_LINK_LIBRARIES	nexigen_core,nexigen_hw_can,nexigen_wire
+nexigen_can_tool_support	STATIC_LIBRARY	INTERFACE_INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/tools/can-support/include>
+nexigen_can_tool_support	STATIC_LIBRARY	INTERFACE_COMPILE_DEFINITIONS	
+nexigen_can_tool_support	STATIC_LIBRARY	INTERFACE_COMPILE_OPTIONS	
+nexigen_can_tool_support	STATIC_LIBRARY	PRECOMPILE_HEADERS	
+nexigen_can_tool_support	STATIC_LIBRARY	INTERFACE_PRECOMPILE_HEADERS	
 nexigen_canopen	STATIC_LIBRARY	SOURCES	${SOURCE}/src/canopen/cob_id_conflict.cpp,${SOURCE}/src/canopen/cob_id_route.cpp,${SOURCE}/src/canopen/cob_id_router.cpp,${SOURCE}/src/canopen/eds_access.cpp,${SOURCE}/src/canopen/eds_data_type.cpp,${SOURCE}/src/canopen/eds_dictionary.cpp,${SOURCE}/src/canopen/eds_parser.cpp,${SOURCE}/src/canopen/emcy_code.cpp,${SOURCE}/src/canopen/emcy_event.cpp,${SOURCE}/src/canopen/heartbeat_event.cpp,${SOURCE}/src/canopen/heartbeat_timeout.cpp,${SOURCE}/src/canopen/monitor.cpp,${SOURCE}/src/canopen/nmt_command_event.cpp,${SOURCE}/src/canopen/nmt_state.cpp,${SOURCE}/src/canopen/pdo_config.cpp,${SOURCE}/src/canopen/pdo_config_tracker.cpp,${SOURCE}/src/canopen/pdo_decode.cpp,${SOURCE}/src/canopen/pdo_decode_result.cpp,${SOURCE}/src/canopen/pdo_signal.cpp,${SOURCE}/src/canopen/sdo_abort_code.cpp,${SOURCE}/src/canopen/sdo_assembler.cpp,${SOURCE}/src/canopen/sdo_completed_write.cpp,${SOURCE}/src/canopen/sdo_event.cpp,${SOURCE}/src/canopen/vocabulary_json.cpp
 nexigen_canopen	STATIC_LIBRARY	INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/include>,$<INSTALL_INTERFACE:include>,$<BUILD_INTERFACE:${SOURCE}/include>
 nexigen_canopen	STATIC_LIBRARY	COMPILE_DEFINITIONS	
@@ -109,7 +120,7 @@ nexigen_hub	STATIC_LIBRARY	INTERFACE_COMPILE_DEFINITIONS	$<$<PLATFORM_ID:Linux>:
 nexigen_hub	STATIC_LIBRARY	INTERFACE_COMPILE_OPTIONS	
 nexigen_hub	STATIC_LIBRARY	PRECOMPILE_HEADERS	$<BUILD_INTERFACE:${SOURCE}/include/nexigen/core/pch.hpp>
 nexigen_hub	STATIC_LIBRARY	INTERFACE_PRECOMPILE_HEADERS	
-nexigen_hw_can	STATIC_LIBRARY	SOURCES	${SOURCE}/src/hw/can/can_channel_config.cpp,${SOURCE}/src/hw/can/can_channel_name.cpp,${SOURCE}/src/hw/can/can_channel_set.cpp,${SOURCE}/src/hw/can/can_channel_tracker.cpp,${SOURCE}/src/hw/can/can_driver_capabilities.cpp,${SOURCE}/src/hw/can/can_service_names.cpp,${SOURCE}/src/hw/can/can_tool_options.cpp,${SOURCE}/src/hw/can/eds_binding.cpp
+nexigen_hw_can	STATIC_LIBRARY	SOURCES	${SOURCE}/src/hw/can/can_channel_config.cpp,${SOURCE}/src/hw/can/can_channel_name.cpp,${SOURCE}/src/hw/can/can_channel_set.cpp,${SOURCE}/src/hw/can/can_channel_tracker.cpp,${SOURCE}/src/hw/can/can_driver_capabilities.cpp,${SOURCE}/src/hw/can/can_service_names.cpp
 nexigen_hw_can	STATIC_LIBRARY	INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/include>,$<INSTALL_INTERFACE:include>,$<BUILD_INTERFACE:${SOURCE}/include>
 nexigen_hw_can	STATIC_LIBRARY	COMPILE_DEFINITIONS	
 nexigen_hw_can	STATIC_LIBRARY	COMPILE_OPTIONS	

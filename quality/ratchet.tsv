@@ -17,12 +17,12 @@ coverage.module	sm	97.1	97.1	-	-
 coverage.module	canview	89.2	89.2	-	-
 coverage.module	logview	85.5	88.0	2027-03-31	-
 coverage.module	videoview	85.3	88.0	2027-03-31	-
-coverage.module	tools	91.4	94.0	2027-03-31	0010-honest-coverage-baseline.md
+coverage.module	tools	89.8	94.0	2027-03-31	0044-can-tool-support.md
 coverage.module	tools-hw	38.6	88.0	2027-03-31	0014-hardware-tool-glue-floor.md
 coverage.module	canopen	96.9	96.9	-	-
 coverage.module	wire	94.7	94.7	-	-
-coverage.module	hw	59.2	88.0	2027-03-31	0040-wire-can-vocabulary.md
-coverage.module	recorder	96.9	96.9	-	-
+coverage.module	hw	73.5	88.0	2027-03-31	0044-can-tool-support.md
+coverage.module	recorder	96.8	96.8	-	0044-can-tool-support.md
 coverage.module	runtime	97.4	97.4	-	-
 coverage.module	synchro	95.0	95.0	-	-
 coverage.module.com	app	94.8	96.7	2027-03-31	-
@@ -50,4 +50,5 @@ coverage.module.com	logging	96.1	96.1	-	-
 coverage.module.com	metrics	96.6	96.6	-	-
 coverage.module.com	tracing	96.9	96.9	-	-
 coverage.module.com	exec	95.6	95.6	-	-
-coverage.module.com	hw	82.2	88.0	2027-03-31	0040-wire-can-vocabulary.md
+coverage.module.com	tools	90.8	94.0	2027-03-31	0044-can-tool-support.md
+coverage.module.com	hw	82.8	88.0	2027-03-31	0044-can-tool-support.md

@@ -22,12 +22,13 @@
 #include <nexigen/wire/can/can_message_batch.hpp>
 #include <nexigen/hw/can/can_service_names.hpp>
 #include <nexigen/hw/can/com/can_channel_status_schema.hpp>
-#include <nexigen/hw/can/com/can_client.hpp>
+#include <nexigen/tools/can/can_client.hpp>
 #include <nexigen/hw/can/com/can_message_batch_schema.hpp>
 #include <nexigen/hw/can/com/can_transport.hpp>
 
 namespace app = nexigen::app;
 namespace can = nexigen::hw::can;
+namespace tools_can = nexigen::tools::can;
 namespace wire = nexigen::wire::can;
 namespace com = nexigen::com;
 
@@ -181,7 +182,7 @@ void check_runtime(const std::atomic<int>& rx0, const std::atomic<int>& rx1,
     check(tx_count.load() >= 1, "tx publication observed");
 }
 
-void check_stats(can::CanClient<app::policies::ConsolePolicy>& client,
+void check_stats(tools_can::CanClient<app::policies::ConsolePolicy>& client,
                  can::CanPublisher* publisher0, can::CanPublisher* publisher1) {
     const auto stats0 = client.stats("can0");
     const auto stats1 = client.stats("can1");
@@ -243,7 +244,7 @@ void check_stats(can::CanClient<app::policies::ConsolePolicy>& client,
     check(client.shutdown().has_value(), "idempotent shutdown");
 }
 
-bool setup_client(can::CanClient<app::policies::ConsolePolicy>& client, std::atomic<int>& rx0,
+bool setup_client(tools_can::CanClient<app::policies::ConsolePolicy>& client, std::atomic<int>& rx0,
                   std::atomic<int>& rx1, std::atomic<std::thread::id>& callback_thread,
                   can::CanPublisher*& publisher0, can::CanPublisher*& publisher1) {
     check(client.subscribe("can0",
@@ -297,7 +298,7 @@ void receive_tx(std::atomic<int>& tx_count, std::stop_token token) {
 
 void run_client_test() {
     const std::vector<can::CanChannelConfig> configs{channel("can0", 1), channel("can1", 2)};
-    auto created = can::CanClient<app::policies::ConsolePolicy>::create(
+    auto created = tools_can::CanClient<app::policies::ConsolePolicy>::create(
         static_cast<int>(args().size()), args().data(), "can-client-test", configs,
         app::TimeBaseMode::Embedded);
     check(created.has_value() && *created != nullptr, "client create");
@@ -342,12 +343,12 @@ void run_client_test() {
 void test_rejections() {
     const std::vector<can::CanChannelConfig> configs{channel("can0", 1)};
     const char* no_id[] = {"can-client-test"};
-    auto missing = can::CanClient<app::policies::ConsolePolicy>::create(
+    auto missing = tools_can::CanClient<app::policies::ConsolePolicy>::create(
         1, no_id, "can-client-test", configs, app::TimeBaseMode::Embedded);
     check(!missing.has_value(), "missing app-id rejected");
 
     const std::vector<can::CanChannelConfig> duplicate{channel("dup", 1), channel("dup", 2)};
-    auto bad = can::CanClient<app::policies::ConsolePolicy>::create(
+    auto bad = tools_can::CanClient<app::policies::ConsolePolicy>::create(
         static_cast<int>(args().size()), args().data(), "can-client-test", duplicate,
         app::TimeBaseMode::Embedded);
     check(!bad.has_value(), "duplicate channels rejected");

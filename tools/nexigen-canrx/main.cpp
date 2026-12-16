@@ -9,13 +9,14 @@
 #include <nexigen/app/policies/console_policy.hpp>
 #include <nexigen/wire/can/can_channel_status.hpp>
 #include <nexigen/hw/can/can_service_names.hpp>
-#include <nexigen/hw/can/can_tool_options.hpp>
+#include <nexigen/tools/can/can_tool_options.hpp>
 #include <nexigen/hw/can/com/can_receiver.hpp>
 #include <nexigen/hw/can/com/can_transport.hpp>
 #include <nexigen/hw/can/com/virtual_can_driver.hpp>
 
 namespace app = nexigen::app;
 namespace can = nexigen::hw::can;
+namespace tools_can = nexigen::tools::can;
 namespace wire = nexigen::wire::can;
 
 namespace {
@@ -64,13 +65,13 @@ make_status_producers(Runtime& runtime, std::span<const can::CanChannelConfig> c
 } // namespace
 
 int main(int argc, char** argv) {
-    auto parsed = can::parse_tool_options(argc, argv);
+    auto parsed = tools_can::parse_tool_options(argc, argv);
     if (!parsed) {
-        std::fprintf(stderr, "%s", std::string(can::can_tool_usage()).c_str());
+        std::fprintf(stderr, "%s", std::string(tools_can::can_tool_usage()).c_str());
         return 1;
     }
     if (parsed->help) {
-        std::fputs(std::string(can::can_tool_usage()).c_str(), stdout);
+        std::fputs(std::string(tools_can::can_tool_usage()).c_str(), stdout);
         return 0;
     }
     if (parsed->backend != "virtual") {

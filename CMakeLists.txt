@@ -17,7 +17,6 @@ include(Sanitizers)
 include(Format)
 include(Complexity)
 include(LatencyBenchmarks)
-
 # speedup-validation-loop 1.4 (design D5): прозрачный компайл-кэш, когда
 # ccache лежит на PATH; отсутствие — no-op (установка не требуется).
 # Экспорт безопасен: CMAKE_*_COMPILER_LAUNCHER — переменная build-tree,
@@ -255,6 +254,7 @@ if(NEXIGEN_BUILD_TESTS OR NEXIGEN_BUILD_EXAMPLES OR NEXIGEN_BUILD_LOGVIEW
 endif()
 
 include(Quarantine)
+add_subdirectory(tools/can-support)
 if(NEXIGEN_BUILD_TESTS)
     add_subdirectory(tests)
 endif()

@@ -20,12 +20,13 @@
 #include <nexigen/wire/can/can_message_batch.hpp>
 #include <nexigen/hw/can/can_service_names.hpp>
 #include <nexigen/com/schema/schema_announcer.hpp>
-#include <nexigen/hw/can/can_tool_options.hpp>
+#include <nexigen/tools/can/can_tool_options.hpp>
 #include <nexigen/hw/can/com/can_message_batch_schema.hpp>
 #include <nexigen/hw/can/com/can_transport.hpp>
 
 namespace app = nexigen::app;
 namespace can = nexigen::hw::can;
+namespace tools_can = nexigen::tools::can;
 namespace wire = nexigen::wire::can;
 
 namespace {
@@ -95,7 +96,7 @@ void append_message(VirtualChannel& channel, wire::CanMessageBatch& batch,
     batch.messages[batch.count++] = message;
 }
 
-void publish_faults(VirtualChannel& channel, const can::CanToolOptions& options,
+void publish_faults(VirtualChannel& channel, const tools_can::CanToolOptions& options,
                     wire::CanMessageBatch& batch) {
     const auto add = [&](std::uint32_t flags) {
         wire::CanMessage error{};
@@ -124,8 +125,8 @@ void publish_faults(VirtualChannel& channel, const can::CanToolOptions& options,
     }
 }
 
-void loopback(VirtualChannel& channel, const can::CanToolOptions& options, std::mt19937_64& rng,
-              const wire::CanMessageBatch& input) {
+void loopback(VirtualChannel& channel, const tools_can::CanToolOptions& options,
+              std::mt19937_64& rng, const wire::CanMessageBatch& input) {
     if (input.count == 0U) {
         return;
     }
@@ -166,8 +167,8 @@ void loopback(VirtualChannel& channel, const can::CanToolOptions& options, std::
     publish_batch(channel, output);
 }
 
-bool setup_channels(Runtime& runtime, const can::CanToolOptions& options, ChannelList& channels,
-                    std::mt19937_64& rng) {
+bool setup_channels(Runtime& runtime, const tools_can::CanToolOptions& options,
+                    ChannelList& channels, std::mt19937_64& rng) {
     for (const auto& config : options.channels) {
         auto vbus_rx = can::vbus_rx_service(config.name);
         auto vbus_tx = can::vbus_tx_service(config.name);
@@ -200,7 +201,7 @@ bool setup_channels(Runtime& runtime, const can::CanToolOptions& options, Channe
     return true;
 }
 
-void heartbeat_loop(ChannelList& channels, const can::CanToolOptions& options,
+void heartbeat_loop(ChannelList& channels, const tools_can::CanToolOptions& options,
                     std::stop_token token) {
     std::uint64_t last_external_ns = 0;
     while (!token.stop_requested()) {
@@ -238,13 +239,13 @@ void heartbeat_loop(ChannelList& channels, const can::CanToolOptions& options,
 } // namespace
 
 int main(int argc, char** argv) {
-    auto parsed = can::parse_tool_options(argc, argv);
+    auto parsed = tools_can::parse_tool_options(argc, argv);
     if (!parsed) {
-        std::fprintf(stderr, "%s", std::string(can::can_tool_usage()).c_str());
+        std::fprintf(stderr, "%s", std::string(tools_can::can_tool_usage()).c_str());
         return 1;
     }
     if (parsed->help) {
-        std::fputs(std::string(can::can_tool_usage()).c_str(), stdout);
+        std::fputs(std::string(tools_can::can_tool_usage()).c_str(), stdout);
         return 0;
     }
     std::vector<const char*> app_argv{"nexigen-canvbus", "--app-id", parsed->app_id.c_str()};

@@ -22,16 +22,16 @@ Hard-real-time платформа на C++23 для симуляторов, HIL-
 | Fact | Value |
 |---|---:|
 | `modules` | 19 |
-| `headers_total` | 613 |
-| `headers_public` | 570 |
+| `headers_total` | 610 |
+| `headers_public` | 567 |
 | `headers_detail` | 43 |
-| `source_cpp` | 244 |
+| `source_cpp` | 242 |
 | `cli_tools` | 20 |
-| `capabilities` | 194 |
-| `requirements` | 1475 |
-| `scenarios` | 4202 |
-| `adrs` | 41 |
-| `archived_changes` | 305 |
+| `capabilities` | 195 |
+| `requirements` | 1480 |
+| `scenarios` | 4216 |
+| `adrs` | 42 |
+| `archived_changes` | 306 |
 <!-- architecture-facts:end -->
 
 ---
@@ -80,7 +80,7 @@ Hard-real-time платформа на C++23 для симуляторов, HIL-
 | R5 | `app` | `nexigen_app` | STATIC | 31 | Фасад приложения: `Infrastructure`, настройки, telemetry layout, `signalfd`, graceful shutdown. |
 | R5 | `synchro` | `nexigen_synchro` | STATIC | 23 | Фазово-синхронные периодические события: генератор/консьюмер, расписание, watchdog. |
 | R6 | `exec` | `nexigen_exec` | STATIC | 63 | Модель сьюты: манифесты, `Application`, `Instance`, Function Groups, supervision, state client. |
-| R6 | `hw` | `nexigen_hw_can` | STATIC | 21 | Аппаратные шины: CAN ISO-11898 (драйверы, виртуальная шина, COM-мосты). |
+| R3 | `hw` | `nexigen_hw_can` | STATIC | 18 | Аппаратные шины: CAN ISO-11898 (драйверы, виртуальная шина, COM-мосты); `CanClient` — в tool-only `tools/can-support`. |
 | R7 | `hub` | `nexigen_hub` | STATIC | 14 | Локальная обсерватория: discovery, SSE-стримы, HTTP API, web UI. |
 
 Модули собираются как STATIC-библиотеки (`nexigen_core`, `nexigen_chrono`, …),

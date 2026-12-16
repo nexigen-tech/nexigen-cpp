@@ -10,6 +10,7 @@
 #pragma once
 
 #include <atomic>
+#include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <type_traits>
@@ -19,6 +20,22 @@
 #include <nexigen/metrics/policy_enums.hpp>
 
 namespace nexigen::metrics::detail {
+
+/// @brief Add two scalar values, wrapping signed integers in two's complement.
+/// @tparam ValueType Scalar value type.
+/// @param lhs Left operand.
+/// @param rhs Right operand.
+/// @return Sum with defined wrap-around for `std::int64_t`.
+template <typename ValueType>
+[[nodiscard]] constexpr ValueType add_wrapped(ValueType lhs, ValueType rhs) noexcept {
+    if constexpr (std::is_same_v<ValueType, std::int64_t>) {
+        return std::bit_cast<std::int64_t>(
+            static_cast<std::uint64_t>(std::bit_cast<std::uint64_t>(lhs)) +
+            static_cast<std::uint64_t>(std::bit_cast<std::uint64_t>(rhs)));
+    } else {
+        return static_cast<ValueType>(lhs + rhs);
+    }
+}
 
 /// @brief One 64-byte-aligned atomic scalar cell used as a per-thread shard.
 ///
@@ -97,7 +114,7 @@ public:
     [[nodiscard]] ValueType observe() const noexcept {
         ValueType total{};
         for (const auto& shard : shards_) {
-            total = static_cast<ValueType>(total + shard.value.load(std::memory_order_relaxed));
+            total = add_wrapped(total, shard.value.load(std::memory_order_relaxed));
         }
         return total;
     }
@@ -112,10 +129,10 @@ public:
         ValueType total{};
         for (auto& shard : shards_) {
             if constexpr (Reset == ResetPolicy::ResetOnRead) {
-                total = static_cast<ValueType>(
-                    total + shard.value.exchange(ValueType{0}, std::memory_order_relaxed));
+                total = add_wrapped(total,
+                                    shard.value.exchange(ValueType{0}, std::memory_order_relaxed));
             } else {
-                total = static_cast<ValueType>(total + shard.value.load(std::memory_order_relaxed));
+                total = add_wrapped(total, shard.value.load(std::memory_order_relaxed));
             }
         }
         return total;

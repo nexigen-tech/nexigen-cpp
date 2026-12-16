@@ -3,7 +3,9 @@
 #include <cstdint>
 #include <string>
 
-namespace nexigen::hw::can {
+/// @namespace nexigen::tools::can
+/// @brief Tool-only CAN command-line, binding and client helpers.
+namespace nexigen::tools::can {
 
 /// @brief One `--eds <channel>:<node>:<path>` monitor binding.
 ///
@@ -26,4 +28,4 @@ struct EdsBinding {
     return binding.to_string();
 }
 
-} // namespace nexigen::hw::can
+} // namespace nexigen::tools::can

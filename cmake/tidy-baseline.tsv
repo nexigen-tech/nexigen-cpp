@@ -104,7 +104,7 @@ tests/hub/http_server_test.cpp	bugprone-implicit-widening-of-multiplication-resu
 tests/hub/http_server_test.cpp	clang-analyzer-unix.StdCLibraryFunctions	13	2027-03-31	analyzer-review; ADR 0041
 tests/hub/model_test.cpp	clang-analyzer-optin.core.EnumCastOutOfRange	1	2027-03-31	analyzer-review; ADR 0041
 tests/hw/can/can_bridge_test.cpp	bugprone-unchecked-optional-access	1	2027-03-31	bugprone-review; ADR 0041
-tests/hw/can/can_client_test.cpp	bugprone-unchecked-optional-access	1	2027-03-31	bugprone-review; ADR 0041
+tests/tools/can_client_test.cpp	bugprone-unchecked-optional-access	1	2027-03-31	bugprone-review; ADR 0041
 tests/logging/async_worker_test.cpp	bugprone-misplaced-widening-cast	1	2027-03-31	bugprone-review; ADR 0041
 tests/logging/console_logger_test.cpp	clang-analyzer-unix.StdCLibraryFunctions	1	2027-03-31	analyzer-review; ADR 0041
 tests/logging/iceoryx2_logger_test.cpp	bugprone-unchecked-optional-access	6	2027-03-31	bugprone-review; ADR 0041

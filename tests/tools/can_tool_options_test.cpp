@@ -6,9 +6,9 @@
 #include <string>
 #include <vector>
 
-#include <nexigen/hw/can/can_tool_options.hpp>
+#include <nexigen/tools/can/can_tool_options.hpp>
 
-namespace can = nexigen::hw::can;
+namespace can = nexigen::tools::can;
 
 namespace {
 

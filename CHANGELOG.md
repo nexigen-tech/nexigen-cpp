@@ -1,5 +1,47 @@
 # Changelog
 
+## Unreleased — can-client-to-tools
+
+### CAN tool support moved to tool-only `tools/can-support`
+
+`CanClient<Policy>`, `CanToolOptions`/`parse_tool_options`/`can_tool_usage` and
+`EdsBinding` moved out of the library module `hw` into the tool-only static library
+`nexigen_can_tool_support` under `tools/can-support` in namespace `nexigen::tools::can`
+(ADR 0044). The source-breaking include path and namespace move removes the only
+`hw -> app` include/link dependency (`hw` rank 6 -> 3, 69 -> 68 direct module edges) and
+takes three headers off the installed library surface. Runtime behavior, payload layouts,
+wire formats and CLI diagnostics are unchanged; no compatibility shim is added (no release
+exists).
+
+- **Header and namespace move.** The new paths are
+  `tools/can-support/include/nexigen/tools/can/{can_client,can_tool_options,eds_binding}.hpp`
+  with implementations under `tools/can-support/src/`; the old
+  `include/nexigen/hw/can/can_tool_options.hpp`, `eds_binding.hpp` and
+  `include/nexigen/hw/can/com/can_client.hpp` paths and `src/hw/can/{can_tool_options,eds_binding}.cpp`
+  are removed with no shim. The support target is not installed.
+- **Build and link graph.** `tools/can-support/CMakeLists.txt` defines the `STATIC`
+  target `nexigen_can_tool_support` with `PUBLIC` include dir and links
+  `nexigen_core nexigen_hw_can nexigen_wire` (plus `nexigen_app nexigen_com nexigen_hw_can_com`
+  under `NEXIGEN_ENABLE_COM`); top-level `CMakeLists.txt` adds it unconditionally before
+  `tests` so the options parser test builds in COM-free, tools-off trees. `nexigen_hw_can`
+  drops the two `.cpp` units and headers; `nexigen_hw_can_com` drops `nexigen_app`; the six
+  CAN tools and two test senders link `nexigen_can_tool_support`. The include graph loses
+  `hw -> app` (69 -> 68 direct edges), `hw` ranks 3, `hw` headers drop 21 -> 18, total
+  headers 613 -> 610 (570 -> 567 public), `src/` `.cpp` 244 -> 242; layering and link-graph
+  checks pass with zero baseline rows.
+- **Tests and quality metadata.** `tests/hw/can/can_tool_options_test.cpp` moved to
+  `tests/tools/can_tool_options_test.cpp` (CTest name kept) and
+  `tests/hw/can/can_client_test.cpp` moved to `tests/tools/can_client_test.cpp` (renamed
+  `nexigen_can_client_tests`), both labelled `tools;can` and linked to the support target.
+  The `hw/can/com/can_client.hpp` header-closure budget row is removed (`app/application.hpp`
+  is the only budgeted facade); traceability, tidy baseline, link-graph ownership fixture,
+  configure baselines and measured coverage/ratchets follow the move; packaging smoke
+  verifies the three paths are absent and 567 public headers are installed.
+- **Docs and specs.** New `tools/can-support` capability spec, modified
+  `app/compile-surface` requirement (no `can_client` budget/adapter scenario), ADR 0044,
+  architecture tables/mermaid (HW under rank 3, no `HW --> APP`, 68 edges), rules 3.7/7.2/7.5,
+  quality-gates, CAN article, TODO/follow-up issue and generated facts blocks are updated.
+
 ## Unreleased — wire-schema
 
 ### POD schema-layout vocabulary moved to rank-1 `wire::schema`

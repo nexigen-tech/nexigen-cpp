@@ -23,7 +23,9 @@
 #include <nexigen/hw/can/com/can_message_batch_schema.hpp>
 #include <nexigen/hw/can/com/can_publisher.hpp>
 
-namespace nexigen::hw::can {
+/// @namespace nexigen::tools::can
+/// @brief Tool-only CAN command-line, binding and client helpers.
+namespace nexigen::tools::can {
 
 /// @brief Per-channel CAN client counters.
 struct CanClientChannelStats {
@@ -72,9 +74,9 @@ public:
     ///         `--help`.
     [[nodiscard]] static core::Result<std::unique_ptr<CanClient>, app::ApplicationCreateError>
     create(int argc, const char* const argv[], std::string_view app_name,
-           std::span<const CanChannelConfig> channels,
+           std::span<const hw::can::CanChannelConfig> channels,
            app::TimeBaseMode mode = app::TimeBaseMode::External) noexcept {
-        if (core::Status valid = validate_channels(channels); !valid) {
+        if (core::Status valid = hw::can::validate_channels(channels); !valid) {
             return std::unexpected(app::ApplicationCreateError{valid.error()});
         }
         auto created = app::Application<Policy>::create(argc, argv, app_name, mode);
@@ -104,11 +106,11 @@ public:
         if (started_ || run_completed_ || shutdown_done_) {
             return false;
         }
-        const CanChannelConfig* config = find(channel);
+        const hw::can::CanChannelConfig* config = find(channel);
         if (config == nullptr || app_ == nullptr) {
             return false;
         }
-        auto service = rx_service(channel);
+        auto service = hw::can::rx_service(channel);
         if (!service) {
             return false;
         }
@@ -132,7 +134,7 @@ public:
                     }
                 }
             },
-            batch_channel_config());
+            hw::can::batch_channel_config());
     }
 
     /// @brief Subscribe to one channel's `rx` stream with a loss callback.
@@ -149,11 +151,11 @@ public:
         if (started_ || run_completed_ || shutdown_done_) {
             return false;
         }
-        const CanChannelConfig* config = find(channel);
+        const hw::can::CanChannelConfig* config = find(channel);
         if (config == nullptr || app_ == nullptr) {
             return false;
         }
-        auto service = rx_service(channel);
+        auto service = hw::can::rx_service(channel);
         if (!service) {
             return false;
         }
@@ -181,7 +183,7 @@ public:
                 counter->losses.fetch_add(1U, std::memory_order_relaxed);
                 cb(info);
             },
-            batch_channel_config());
+            hw::can::batch_channel_config());
     }
 
     /// @brief Subscribe to one channel's `status` stream.
@@ -194,16 +196,16 @@ public:
         if (started_ || run_completed_ || shutdown_done_) {
             return false;
         }
-        const CanChannelConfig* config = find(channel);
+        const hw::can::CanChannelConfig* config = find(channel);
         if (config == nullptr || app_ == nullptr) {
             return false;
         }
-        auto service = status_service(channel);
+        auto service = hw::can::status_service(channel);
         if (!service) {
             return false;
         }
         auto* counter = counter_for(channel);
-        const com::ChannelConfig status_config = status_channel_config();
+        const com::ChannelConfig status_config = hw::can::status_channel_config();
         return app_->template subscribe_with_config<wire::can::CanChannelStatus>(
             *service,
             [counter, cb = std::forward<Callback>(callback)](
@@ -220,11 +222,11 @@ public:
     /// @brief Create or fetch the publisher for one channel's `tx` stream.
     /// @param channel Channel name.
     /// @return Borrowed publisher owned by the client, or `NotFound`/setup error.
-    [[nodiscard]] core::Result<CanPublisher*> publish(std::string_view channel) noexcept {
+    [[nodiscard]] core::Result<hw::can::CanPublisher*> publish(std::string_view channel) noexcept {
         if (started_ || run_completed_ || shutdown_done_) {
             return std::unexpected(core::ErrorCode::Conflict);
         }
-        const CanChannelConfig* config = find(channel);
+        const hw::can::CanChannelConfig* config = find(channel);
         if (config == nullptr || app_ == nullptr) {
             return std::unexpected(core::ErrorCode::NotFound);
         }
@@ -233,17 +235,17 @@ public:
                 return entry.second.get();
             }
         }
-        auto service = tx_service(channel);
+        auto service = hw::can::tx_service(channel);
         if (!service) {
             return std::unexpected(service.error());
         }
-        auto* producer =
-            app_->template publish<wire::can::CanMessageBatch>(*service, batch_channel_config());
+        auto* producer = app_->template publish<wire::can::CanMessageBatch>(
+            *service, hw::can::batch_channel_config());
         if (producer == nullptr) {
             return std::unexpected(core::ErrorCode::SystemError);
         }
-        auto publisher = std::make_unique<CanPublisher>(producer, config->channel_id, app_->node(),
-                                                        can_message_batch_schema());
+        auto publisher = std::make_unique<hw::can::CanPublisher>(
+            producer, config->channel_id, app_->node(), hw::can::can_message_batch_schema());
         auto* borrowed = publisher.get();
         publishers_.emplace_back(std::string(channel), std::move(publisher));
         return borrowed;
@@ -280,14 +282,16 @@ public:
 
     /// @brief Configured channels.
     /// @return Borrowed channel span.
-    [[nodiscard]] std::span<const CanChannelConfig> channels() const noexcept { return channels_; }
+    [[nodiscard]] std::span<const hw::can::CanChannelConfig> channels() const noexcept {
+        return channels_;
+    }
 
     /// @brief Read per-channel counters.
     /// @param channel Channel name.
     /// @return Counter snapshot, or `NotFound`.
     [[nodiscard]] core::Result<CanClientChannelStats>
     stats(std::string_view channel) const noexcept {
-        const CanChannelConfig* config = find(channel);
+        const hw::can::CanChannelConfig* config = find(channel);
         if (config == nullptr) {
             return std::unexpected(core::ErrorCode::NotFound);
         }
@@ -322,7 +326,7 @@ private:
     explicit CanClient(std::unique_ptr<app::Application<Policy>> app) noexcept
         : app_(std::move(app)) {}
 
-    [[nodiscard]] const CanChannelConfig* find(std::string_view channel) const noexcept {
+    [[nodiscard]] const hw::can::CanChannelConfig* find(std::string_view channel) const noexcept {
         for (const auto& config : channels_) {
             if (config.name == channel) {
                 return &config;
@@ -332,8 +336,8 @@ private:
     }
 
     std::unique_ptr<app::Application<Policy>> app_{};
-    std::vector<CanChannelConfig> channels_{};
-    std::vector<std::pair<std::string, std::unique_ptr<CanPublisher>>> publishers_{};
+    std::vector<hw::can::CanChannelConfig> channels_{};
+    std::vector<std::pair<std::string, std::unique_ptr<hw::can::CanPublisher>>> publishers_{};
     std::vector<std::pair<std::string, std::unique_ptr<ChannelCounters>>> counters_{};
     bool started_{false};
     bool run_completed_{false};
@@ -349,18 +353,18 @@ template <class Policy>
     return client.to_string();
 }
 
-} // namespace nexigen::hw::can
+} // namespace nexigen::tools::can
 
 /// @brief `std::formatter` for `CanClient`.
 template <class Policy>
-struct std::formatter<nexigen::hw::can::CanClient<Policy>> : std::formatter<std::string_view> {
+struct std::formatter<nexigen::tools::can::CanClient<Policy>> : std::formatter<std::string_view> {
     /// @brief Format the client through `to_string`.
     /// @tparam Ctx Format context.
     /// @param client Client to render.
     /// @param ctx Context.
     /// @return Iterator past the text.
     template <class Ctx>
-    auto format(const nexigen::hw::can::CanClient<Policy>& client, Ctx& ctx) const {
+    auto format(const nexigen::tools::can::CanClient<Policy>& client, Ctx& ctx) const {
         const std::string text = client.to_string();
         return std::formatter<std::string_view>::format(text, ctx);
     }

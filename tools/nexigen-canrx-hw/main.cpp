@@ -10,7 +10,7 @@
 #include <nexigen/app/policies/console_policy.hpp>
 #include <nexigen/wire/can/can_channel_status.hpp>
 #include <nexigen/hw/can/can_service_names.hpp>
-#include <nexigen/hw/can/can_tool_options.hpp>
+#include <nexigen/tools/can/can_tool_options.hpp>
 #include <nexigen/hw/can/com/can_receiver.hpp>
 #include <nexigen/hw/can/com/vendor_can_driver.hpp>
 
@@ -18,14 +18,15 @@
 
 namespace app = nexigen::app;
 namespace can = nexigen::hw::can;
+namespace tools_can = nexigen::tools::can;
 namespace wire = nexigen::wire::can;
 
 using Runtime = app::Application<app::policies::ConsolePolicy>;
 
 int main(int argc, char** argv) {
-    auto parsed = can::parse_tool_options(argc, argv);
+    auto parsed = tools_can::parse_tool_options(argc, argv);
     if (!parsed || parsed->help) {
-        std::fputs(std::string(can::can_tool_usage()).c_str(), stdout);
+        std::fputs(std::string(tools_can::can_tool_usage()).c_str(), stdout);
         return parsed ? 0 : 1;
     }
     std::vector<const char*> app_argv{"nexigen-canrx-hw", "--app-id", parsed->app_id.c_str()};

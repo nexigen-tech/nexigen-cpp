@@ -39,10 +39,10 @@ Current ranks (the authority is `cmake/layering.tsv`):
 0 core
 1 runtime, wire
 2 chrono, com
-3 contracts, diagnostics, logging, metrics, tracing
+3 contracts, diagnostics, hw, logging, metrics, tracing
 4 recorder, phm, sm, canopen
 5 app, synchro
-6 exec, hw
+6 exec
 7 hub
 ```
 
@@ -69,7 +69,7 @@ one of:
 | 2.9 | Inside `com`, the **vocabulary group** (`cmake/com-groups.tsv`) may not reach `iox2/iceoryx2.hpp` or `nlohmann/json.hpp`: its JSON pair is declared with `<nlohmann/json_fwd.hpp>` and defined in a compiled unit under `src/com/`, as are the free diagnostics and other non-template bodies. A **transport template** may include the transport, keeps its bodies inline, and has a budgeted closure. Every new `com` header needs a group row; a vocabulary header that re-adds a heavy include, or an unlisted header, fails the gate. | [now] (`cmake/check_com_dependencies.py`, `cmake/check_header_closure.py`, ADR 0025) |
 | 2.10 | A **domain composition layer** belongs to the module that owns the domain, not to a tool. The decoded-frame model, the SDO/PDO/NMT/EMCY decoders, the node registry, the router rebuild and the EDS cache are `nexigen::canopen::decode` (secondary target `nexigen_canopen_decode`); a consumer links that target instead of copying the sources, and a tool keeps only its presentation and its own history. A new composition layer is a secondary target in its module, never a new rank and never a tool-local library. | [review] (`cmake/check_layering.py`, `cmake/check_link_graph.py`, ADR 0028) |
 | 2.11 | A settings aggregate (for example `app::Settings`) may expose a subsystem through an accessor over opaque storage when the subsystem's complete settings tree would otherwise enter every consumer; the storage keeps the aggregate copyable and is published on the cold path through a `set_<subsystem>` writer. Adding a value member to an aggregate is a deliberate storage decision, not a default: check the header's closure budget first. | [review] (ADR 0036) |
-| 2.12 | **Wire vocabulary stays plain and lowest-rank.** A header belongs in `wire` (rank 1, namespace `nexigen::wire`, target `nexigen_wire`) when it describes a value that travels on a wire or is derived from it (including the POD schema-layout vocabulary in `wire/schema/`, namespace `nexigen::wire::schema`) and its include closure is only `core` plus `wire` headers. It never includes `com`, `chrono`, `app`, `recorder`, `hw`, `logging` or `metrics`; behavior, drivers, channel config/tracker, rings/filters, CLI options and transport glue stay in `hw`. `wire` is telemetry-free and owns no runtime boundary. | [review]; rank-1 closure enforced by `cmake/check_layering.py` (ADR 0040, ADR 0043) |
+| 2.12 | **Wire vocabulary stays plain and lowest-rank.** A header belongs in `wire` (rank 1, namespace `nexigen::wire`, target `nexigen_wire`) when it describes a value that travels on a wire or is derived from it (including the POD schema-layout vocabulary in `wire/schema/`, namespace `nexigen::wire::schema`) and its include closure is only `core` plus `wire` headers. It never includes `com`, `chrono`, `app`, `recorder`, `hw`, `logging` or `metrics`; behavior, drivers, channel config/tracker, rings/filters and transport glue stay in `hw`; CLI options live in the tool-support layer (`tools/can-support`). `wire` is telemetry-free and owns no runtime boundary. | [review]; rank-1 closure enforced by `cmake/check_layering.py` (ADR 0040, ADR 0043) |
 
 `contracts` today owns the state and recovery vocabulary: `AppState`, `StateResult`,
 `StateAck`, `StateCommand`, `ApplicationState`, `RootStateQuery`, `RootFunctionGroup`,
@@ -92,7 +92,7 @@ in the wrong place.
 | 3.4 | Shared utilities go in a **named** namespace (`core::settings_io`, `core::sink_io`), never in a second bare `detail::` that can collide in a test translation unit. | [review] (lesson of `fixed_writer`, `affinity`) |
 | 3.5 | `core/detail` is baselined and may not grow. New shared utilities start public. | [now] |
 | 3.6 | `detail/` is private to the module **and to the package**: a public header under `include/nexigen/<module>/` does not include its own module's `detail/`. Existing pairs live in `cmake/detail-api-baseline.tsv` and are enforced by `cmake/check_detail_privacy.py`; the rows only shrink (a committed `# ceiling` rejects a new row) because `detail/` is not installed — the two documented `app/detail/` definitions-support headers are the only installed exception (ADR 0022). A promoted helper keeps its `detail` namespace; only its path moves into the public set. | [now] |
-| 3.7 | The `tools/` layer may hold **generic shared infrastructure** for its own programs: `tools/viewer-common/` with `nexigen_viewer_common` (GUI-free viewer state) and `nexigen_viewer_common_ui` (theme and splash, built only under a GUI gate). It must not depend on one viewer's window, capture thread, command line or domain model, and a viewer must include the shared header instead of carrying a copy — `cmake/check_viewer_duplication.py` fails a re-fork, and the exemptions in `cmake/viewer-duplication-exceptions.tsv` carry a reason (ADR 0027). | [now] (`cmake/check_viewer_duplication.py`) |
+| 3.7 | The `tools/` layer may hold **generic shared infrastructure** for its own programs: `tools/viewer-common/` with `nexigen_viewer_common` (GUI-free viewer state) and `nexigen_viewer_common_ui` (theme and splash, built only under a GUI gate), and `tools/can-support/` with `nexigen_can_tool_support` (`CanClient`, `CanToolOptions`, `EdsBinding` in namespace `nexigen::tools::can`). The viewer layer must not depend on one viewer's window, capture thread, command line or domain model, and a viewer must include the shared header instead of carrying a copy — `cmake/check_viewer_duplication.py` fails a re-fork, and the exemptions in `cmake/viewer-duplication-exceptions.tsv` carry a reason (ADR 0027). The CAN support layer is build-tree/tool-only (not installed), added unconditionally before tests so COM-free parser tests build with tools disabled, and is linked by CAN tools/tests instead of `hw` (ADR 0044). | [now] (`cmake/check_viewer_duplication.py`, `cmake/check_layering.py`, `cmake/check_link_graph.py`) |
 
 ## 4. Optional dependencies and gating
 
@@ -126,10 +126,10 @@ in the wrong place.
 | # | Rule | Status |
 |---|---|---|
 | 7.1 | Cyclomatic complexity ≤ 15 per function (target 12). | [now] (`check_complexity.py`) |
-| 7.2 | A header over ~1 000 lines or a module directory over ~60 public headers needs a stated reason in its owning spec or an issue under `.scratch/` to split it. Budgeted public facades (`app/application.hpp`, `hw/can/com/can_client.hpp`) are checked mechanically by `cmake/check_header_closure.py` against `cmake/header-closure-budget.tsv`. | [now] (`check_header_closure.py`) |
+| 7.2 | A header over ~1 000 lines or a module directory over ~60 public headers needs a stated reason in its owning spec or an issue under `.scratch/` to split it. The budgeted public facade (`app/application.hpp`) is checked mechanically by `cmake/check_header_closure.py` against `cmake/header-closure-budget.tsv`. | [now] (`check_header_closure.py`) |
 | 7.3 | Build-budget fan-in ≤ 150, with JSON reachability (`json_reach_share`, `json_direct_carriers`) and closure concentration (`header_closure_over_50`) budgeted as shrink-only shares; the JSON rows' targets are met and carry no date, and only `header_closure_over_50` is dated (ADR 0030, ADR 0032). A header that many modules include is foundational and listed in `quality/foundational-headers.txt`. | [now] (`check_build_budget.py`) |
 | 7.4 | A change that makes a module's public surface larger is justified in the proposal's Impact section. | [review] |
-| 7.5 | A public facade **declares**, it does not define: the runtime body and state live in `detail/`, compiled units under `src/<module>/` provide the definitions, and the header's include closure is budgeted. | [now] for `app/application.hpp` and `hw/can/com/can_client.hpp` (`check_header_closure.py`); [review] elsewhere |
+| 7.5 | A public facade **declares**, it does not define: the runtime body and state live in `detail/`, compiled units under `src/<module>/` provide the definitions, and the header's include closure is budgeted. | [now] for `app/application.hpp` (`check_header_closure.py`); [review] elsewhere |
 | 7.6 | A facade, type or adapter header lives in the file set of the module target that owns it: `*_com` headers belong to the `*_com` target, not to the primary target it adapts. A module's build file is `src/<module>/CMakeLists.txt`; the root file does not define targets. | [now] |
 
 ## 8. Compatibility when things move
@@ -243,3 +243,9 @@ Before opening a change that touches module boundaries, answer in the proposal:
   vocabulary in `wire/schema/` (`nexigen::wire::schema`): `recorder`, `hw` and `synchro`
   consume `FieldDescriptor`/macros/`fields_to_json` from `wire`; `hw -> recorder` and
   `synchro -> recorder` edges are gone (70 -> 69 direct module edges) and no shim is kept.
+- 2026-12-15: `can-client-to-tools` landed (ADR 0044). `CanClient`, `CanToolOptions`
+  and `EdsBinding` moved from `hw` to the tool-only `tools/can-support`
+  (`nexigen_can_tool_support`, namespace `nexigen::tools::can`), removing
+  `hw -> app`; `hw` lowers from rank 6 to rank 3 (69 -> 68 direct module edges).
+  Rule 3.7 covers the CAN tool-support layer; rules 7.2/7.5 now name
+  `app/application.hpp` as the only closure-budgeted public facade.

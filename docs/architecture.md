@@ -13,16 +13,16 @@
 | Fact | Value |
 |---|---:|
 | `modules` | 19 |
-| `headers_total` | 613 |
-| `headers_public` | 570 |
+| `headers_total` | 610 |
+| `headers_public` | 567 |
 | `headers_detail` | 43 |
-| `source_cpp` | 244 |
+| `source_cpp` | 242 |
 | `cli_tools` | 20 |
-| `capabilities` | 194 |
-| `requirements` | 1475 |
-| `scenarios` | 4202 |
-| `adrs` | 41 |
-| `archived_changes` | 305 |
+| `capabilities` | 195 |
+| `requirements` | 1480 |
+| `scenarios` | 4216 |
+| `adrs` | 42 |
+| `archived_changes` | 306 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение и принципы
@@ -78,7 +78,7 @@
 | R2 | `nexigen::chrono` | `nexigen_chrono` | STATIC | 53 | `Timestamp`, `CivilTime`, калиброванный TSC, `Provider`/`Worker`, UTC-смещение, time-sync монитор, **time base (домены, seqlock-блок, `nexigen-chronod`)**, sinks и настройки |
 | R2 | `nexigen::com` | `nexigen_com` | STATIC, gate | 71 | SOA поверх iceoryx2: `Node`, pub/sub, request/response, `Event`, event channels, `Field`, `WaitSet`, `ServiceManifest`, E2E |
 | R4 | `nexigen::canopen` | `nexigen_canopen` | STATIC | 59 | CiA 306 EDS/DCF, PDO unpacking, SDO frame assembly, COB-ID routing; `canopen_decode` — декодеры, реестр узлов, EDS-кэш; `canopen_observability` — runtime-телеметрия |
-| R6 | `nexigen::hw` | `nexigen_hw_can` | STATIC | 21 | CAN ISO-11898: `CanDriver`, channel config/tracker, ring/filter, service names, tool options; `nexigen_hw_can_com` — COM-мосты и клиент |
+| R3 | `nexigen::hw` | `nexigen_hw_can` | STATIC | 18 | CAN ISO-11898: `CanDriver`, channel config/tracker, ring/filter, service names; `nexigen_hw_can_com` — COM-мосты (`CanPublisher`, `CanReceiver`, `CanTransmitter`) |
 | R3 | `nexigen::logging` | `nexigen_logging` | STATIC | 43 | Асинхронные логгеры, `LogRecord`, уровни, anti-spam, ротация, кадры и настройки |
 | R3 | `nexigen::metrics` | `nexigen_metrics` | STATIC | 54 | Счётчики, gauge, гистограммы, статистика, `MetricProvider`, sinks, Prometheus, кадры |
 | R3 | `nexigen::tracing` | `nexigen_tracing` | STATIC | 37 | `TracerProvider`, `ScopedSpan`, контекст трассировки, sinks, кадры и daemon-сессия |
@@ -101,7 +101,10 @@ event-каналов).
 
 CAN-слой отделён от `com`: wire-словарь (`nexigen_wire`, ранг 1) и
 контракт драйвера не зависят от iceoryx2, а `nexigen_hw_can_com` добавляет
-`CanClient`, `CanPublisher` и мосты `CanReceiver`/`CanTransmitter`.
+`CanPublisher` и мосты `CanReceiver`/`CanTransmitter`. `CanClient`,
+`CanToolOptions` и `EdsBinding` вынесены в tool-only `tools/can-support`
+(`nexigen_can_tool_support`, namespace `nexigen::tools::can`) и не входят в
+установленную библиотечную поверхность (ADR 0044).
 POD schema-layout (`nexigen::wire::schema`: `FieldDescriptor`, `layout_traits`,
 `NEXIGEN_SCHEMA_FIELD`/`NEXIGEN_SCHEMA_BLOB`, `fields_to_json`) живёт в `wire`
 рядом с CAN vocabulary; `recorder`, `hw` и `synchro` используют его без
@@ -130,9 +133,8 @@ flowchart TB
         HUB["hub<br/>discovery · streaming · HTTP/SSE"]
     end
 
-    subgraph rank6["ранг 6 · исполнение и оборудование"]
+    subgraph rank6["ранг 6 · исполнение"]
         EXEC["exec<br/>suite · instances · supervision · Function Groups"]
-        HW["hw<br/>CAN ISO-11898 · адаптеры"]
     end
 
     subgraph rank5["ранг 5 · прикладной слой"]
@@ -147,9 +149,10 @@ flowchart TB
         COP["canopen<br/>EDS/DCF · PDO · SDO · COB-ID"]
     end
 
-    subgraph rank3["ранг 3 · общая лексика и телеметрия"]
+    subgraph rank3["ранг 3 · общая лексика, телеметрия и оборудование"]
         CON["contracts<br/>state · recovery · group payloads"]
         DIA["diagnostics<br/>stopwatch"]
+        HW["hw<br/>CAN ISO-11898 · адаптеры"]
         LOG["logging<br/>loggers · records · daemon transport"]
         MET["metrics<br/>instruments · provider · sinks"]
         TRC["tracing<br/>provider · spans · sinks"]
@@ -184,7 +187,6 @@ flowchart TB
     EXEC --> MET
     EXEC --> RUNT
     EXEC --> CORE
-    HW --> APP
     HW --> CHR
     HW --> COM
     HW --> WIRE
@@ -1282,7 +1284,8 @@ flowchart LR
 сообщений, 11 216 B), что и `vbus/*`. `canrx` публикует пакеты. `cantx`
 кладёт пакет целиком в bounded SPSC-кольцо канала (16 слотов) и отдаёт
 драйверу одним `submit_batch`, без per-message pop/copy/re-batching.
-`CanClient`/`CanPublisher` сохраняют per-message C++ API. `canmon` и
+`CanClient`/`CanPublisher` сохраняют per-message C++ API (`CanClient` — в
+`tools/can-support`). `canmon` и
 `canview` получают пакеты через `CanClient`/capture и разворачивают их в
 отдельные записи. Timestamp, sequence, kind и payload каждого кадра
 сохраняются; `first_sequence` позволяет отличить потерю пакета от потери

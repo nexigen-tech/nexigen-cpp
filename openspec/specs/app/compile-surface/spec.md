@@ -15,7 +15,9 @@ header's include closure is budgeted.
 functions without defining the runtime body or the state it owns. Types used only
 through pointers or references in the facade's signatures SHALL be forward-declared
 (`metrics::Counter`, `metrics::Gauge`, `metrics::Histogram`, `com::Node`,
-`com::EventProducer<T>`), and types returned by value SHALL be included.
+`com::EventProducer<T>`), and types returned by value SHALL be included. The former
+`hw/can/com/can_client.hpp` adapter SHALL leave the installed library surface and live in
+the tool-only `tools/can-support` layer.
 
 #### Scenario: The header carries no runtime body
 
@@ -25,7 +27,7 @@ through pointers or references in the facade's signatures SHALL be forward-decla
 #### Scenario: The facade's transitive closure stays within budget
 
 - **WHEN** the transitive project-include closure of `nexigen/app/application.hpp` is computed
-- **THEN** it is at most 50 headers, and `hw/can/com/can_client.hpp` is at most 80
+- **THEN** it is at most 50 headers
 
 #### Scenario: Standalone inclusion cost drops
 
@@ -34,8 +36,8 @@ through pointers or references in the facade's signatures SHALL be forward-decla
 
 #### Scenario: The adapter's standalone include cost drops
 
-- **WHEN** `#include <nexigen/hw/can/com/can_client.hpp>` is compiled standalone before and after
-- **THEN** the after time is at most 50 % of the before time (prototype: 4.13 s → 1.40 s)
+- **WHEN** `#include <nexigen/tools/can/can_client.hpp>` is compiled standalone through the tool-support include path before and after the move
+- **THEN** the after time does not regress against the pre-move `hw/can/com/can_client.hpp` baseline (the header left the installed `app` compile surface)
 
 ### Requirement: The library instantiates the built-in policies
 

@@ -312,12 +312,13 @@ python3 cmake/check_header_closure.py --root . --report
 
 `cmake/header-closure-budget.tsv` lists public facades, relative to
 `include/nexigen/`, and the maximum number of other project headers their
-transitive `#include` closure may reach. The header itself is not counted. Rows:
-`app/application.hpp` ≤ 50 (measured 26) and `hw/can/com/can_client.hpp` ≤ 80
-(measured 72). A row whose closure grows fails; a row naming a missing header
-fails as stale. Raising a row is a reviewed edit with a reason, like the
-ratchet. The gate runs in `scripts/run-quality-gates.sh`, CI next to the
-JSON-free step, and as the `nexigen_header_closure_gate` CTest entry;
+transitive `#include` closure may reach. The header itself is not counted. The
+public-facade row is `app/application.hpp` ≤ 50 (measured 25); the tool-only
+`CanClient` header left the installed library surface for `tools/can-support`
+and has no row (ADR 0044). A row whose closure grows fails; a row naming a
+missing header fails as stale. Raising a row is a reviewed edit with a reason,
+like the ratchet. The gate runs in `scripts/run-quality-gates.sh`, CI next to
+the JSON-free step, and as the `nexigen_header_closure_gate` CTest entry;
 `nexigen_header_closure_gate_selftest` covers the failure modes. The decision
 record is `docs/adr/0018-application-compile-surface.md`.
 

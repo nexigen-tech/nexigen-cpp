@@ -8,6 +8,9 @@
 `cmake/check_layering.py`, `cmake/layering.tsv`.
 Каждый пункт — отдельная openspec-смена; ссылается на ADR 0015.
 
+- [ ] `contracts-com-split` — отделить COM-зависимую часть контрактов
+  (`application_state.hpp`) от остальной лексики `contracts`, чтобы `contracts`
+  не зависел от `com`. См. [ADR 0015](docs/adr/0015-module-layering.md).
 - [ ] `decompose-exec` — разбить `exec` на подобласти manifest/layout,
   supervision и state control; разделить `application.hpp` и `telemetry_core.hpp`.
   См. [ADR 0015](docs/adr/0015-module-layering.md).
@@ -27,9 +30,11 @@
   `hw -> recorder` и `synchro -> recorder` удалены, добавлено `synchro -> wire`.
   Закрыто 2026-12-15 (`wire-schema`, [ADR 0043](docs/adr/0043-wire-schema-layout.md));
   см. `.scratch/wire-module-followups/issues/01-recorder-schema-layout-wire-schema.md`.
-- [ ] `can-client-to-tools` — перенести `can_client`, `can_tool_options` и
-  `eds_binding` в `tools`, чтобы убрать `hw -> app` и пересмотреть ранг `hw`.
-  См. [ADR 0040](docs/adr/0040-wire-can-vocabulary.md) и
+- [x] `can-client-to-tools` — `can_client`, `can_tool_options` и
+  `eds_binding` перенесены в tool-only `tools/can-support` (namespace
+  `nexigen::tools::can`, цель `nexigen_can_tool_support`), ребро `hw -> app`
+  удалено, `hw` опущен до ранга 3 (69 -> 68 рёбер). Закрыто 2026-12-15
+  ([ADR 0044](docs/adr/0044-can-tool-support.md)); см.
   `.scratch/wire-module-followups/issues/02-can-client-options-eds-to-tools.md`.
 - [x] `promote-core-shared-utilities` — публичные `core/json_field.hpp`,
   `core/fault_injection.hpp`, `core/int128.hpp` вместо `core/detail`-включений,

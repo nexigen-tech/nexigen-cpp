@@ -1,4 +1,4 @@
-#include <nexigen/hw/can/can_tool_options.hpp>
+#include <nexigen/tools/can/can_tool_options.hpp>
 
 #include <nexigen/hw/can/can_channel_set.hpp>
 
@@ -11,7 +11,7 @@
 
 #include <nlohmann/json.hpp>
 
-namespace nexigen::hw::can {
+namespace nexigen::tools::can {
 namespace {
 
 bool read_file(const std::string& path, nlohmann::json& out) {
@@ -29,7 +29,7 @@ core::Status add_channel(CanToolOptions& options, std::string_view spec) {
         std::fprintf(stderr, "can: --channel expects name=driver_channel\n");
         return std::unexpected(core::ErrorCode::InvalidArgument);
     }
-    CanChannelConfig config{};
+    hw::can::CanChannelConfig config{};
     config.name = std::string(spec.substr(0, equals));
     config.channel_id = static_cast<std::uint16_t>(options.channels.size() + 1U);
     config.driver_channel = std::string(spec.substr(equals + 1U));
@@ -82,7 +82,7 @@ core::Status load_config(CanToolOptions& options, const std::string& path) {
         return std::unexpected(core::ErrorCode::InvalidArgument);
     }
     for (const auto& entry : *it) {
-        CanChannelConfig config{};
+        hw::can::CanChannelConfig config{};
         from_json(entry, config);
         if (core::Status valid = config.validate(); !valid) {
             std::fprintf(stderr, "can: invalid channel in config\n");
@@ -311,11 +311,11 @@ core::Result<CanToolOptions> parse_tool_options(int argc, const char* const argv
         std::fprintf(stderr, "can: at least one --channel or --config is required\n");
         return std::unexpected(core::ErrorCode::InvalidArgument);
     }
-    if (core::Status valid = validate_channels(options.channels); !valid) {
+    if (core::Status valid = hw::can::validate_channels(options.channels); !valid) {
         std::fprintf(stderr, "can: invalid channel list\n");
         return std::unexpected(valid.error());
     }
     return options;
 }
 
-} // namespace nexigen::hw::can
+} // namespace nexigen::tools::can

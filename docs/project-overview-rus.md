@@ -11,16 +11,16 @@
 | Fact | Value |
 |---|---:|
 | `modules` | 19 |
-| `headers_total` | 613 |
-| `headers_public` | 570 |
+| `headers_total` | 610 |
+| `headers_public` | 567 |
 | `headers_detail` | 43 |
-| `source_cpp` | 244 |
+| `source_cpp` | 242 |
 | `cli_tools` | 20 |
-| `capabilities` | 194 |
-| `requirements` | 1475 |
-| `scenarios` | 4202 |
-| `adrs` | 41 |
-| `archived_changes` | 305 |
+| `capabilities` | 195 |
+| `requirements` | 1480 |
+| `scenarios` | 4216 |
+| `adrs` | 42 |
+| `archived_changes` | 306 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение
@@ -77,10 +77,10 @@ CI (`.github/workflows/ci.yml`) повторяет локальные тиры: 
 | R0 | `core` | `Result`/`ErrorCode`, sink/settings-инфраструктура, integrity |
 | R1 | `runtime`, `wire` | потоки и очереди: SPSC-шарды, worker'ы, affinity; CAN wire vocabulary |
 | R2 | `chrono`, `com` | время и TSC, IPC поверх iceoryx2 |
-| R3 | `contracts`, `diagnostics`, `logging`, `metrics`, `tracing` | общая лексика состояний и recovery, телеметрия, измерения интервалов |
+| R3 | `contracts`, `diagnostics`, `hw`, `logging`, `metrics`, `tracing` | общая лексика состояний и recovery, телеметрия, измерения интервалов, CAN-драйверы и адаптеры (`CanClient` — в `tools/can-support`) |
 | R4 | `recorder`, `phm`, `sm`, `canopen` | raw-сессии `.nxrec`, здоровье платформы, состояния, CANopen |
 | R5 | `app`, `synchro` | бутстрап приложения, фазовая сетка |
-| R6 | `exec`, `hw` | супервизия suite, CAN-адаптеры и драйверы |
+| R6 | `exec` | супервизия suite |
 | R7 | `hub` | наблюдаемость |
 | вне рангов | 20 инструментов `tools/nexigen-*` | CLI, демоны и вьюеры |
 

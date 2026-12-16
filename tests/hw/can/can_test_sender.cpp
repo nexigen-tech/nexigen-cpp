@@ -10,11 +10,12 @@
 #include <nexigen/app/application_events.hpp>
 #include <nexigen/app/policies/console_policy.hpp>
 #include <nexigen/hw/can/can_service_names.hpp>
-#include <nexigen/hw/can/can_tool_options.hpp>
+#include <nexigen/tools/can/can_tool_options.hpp>
 #include <nexigen/hw/can/com/can_transport.hpp>
 
 namespace app = nexigen::app;
 namespace can = nexigen::hw::can;
+namespace tools_can = nexigen::tools::can;
 namespace wire = nexigen::wire::can;
 
 namespace {
@@ -83,7 +84,7 @@ bool send_channel(Runtime& runtime, const can::CanChannelConfig& channel, std::u
 } // namespace
 
 int main(int argc, char** argv) {
-    auto parsed = can::parse_tool_options(argc, argv);
+    auto parsed = tools_can::parse_tool_options(argc, argv);
     if (!parsed || parsed->help) {
         return 1;
     }

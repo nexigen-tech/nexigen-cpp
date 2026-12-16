@@ -1,8 +1,9 @@
 # `hw::can`: CAN ISO-11898 через iceoryx2
 
 `nexigen::hw::can` — hardware-слой CAN: единая модель сообщений, контракт
-драйвера, мосты между драйвером и iceoryx2, прикладной многоканальный клиент и
-виртуальное железо для отладки без стенда.
+драйвера, мосты между драйвером и iceoryx2 и виртуальное железо для отладки без
+стенда. Tool-only обвязка (`CanClient`, `CanToolOptions`, `EdsBinding`) живёт в
+`tools/can-support/` (namespace `nexigen::tools::can`, ADR 0044).
 
 ## Слои
 
@@ -10,7 +11,7 @@
 +----------------------+        +----------------------+        +-------------------+
 | CAN hardware /       |        | driver-side bridge   |        | application side  |
 | nexigen-canvbus      |<------>| nexigen-canrx        |<------>| nexigen-canmon    |
-|                      |        | nexigen-cantx        |        | user CanClient    |
+|                      |        | nexigen-cantx        |        | CanClient (tools) |
 +----------------------+        +----------------------+        +-------------------+
 ```
 
@@ -138,9 +139,9 @@ nexigen-canmon --app-id CANMON --channel can0=can0 --embedded --json
 Виртуальная шина замыкает `tx` на `rx` с origin `LocalTransmit`, присваивает
 simulated timestamp/sequence и публикует `BusIdle`, когда трафик стихает.
 Публичные `rx`/`tx` и внутренние `vbus/tx`/`vbus/rx` передают bounded
-`CanMessageBatch` (до 100 сообщений). `CanClient` и `CanPublisher`
-сохраняют per-message C++ API, а `canrx`/`cantx` работают с пакетами на
-транспортной границе. `canrx` публикует пакет, `cantx` кладёт его целиком
+`CanMessageBatch` (до 100 сообщений). `CanClient` (в tool-only
+`tools/can-support`) и `CanPublisher` сохраняют per-message C++ API, а
+`canrx`/`cantx` работают с пакетами на транспортной границе. `canrx` публикует пакет, `cantx` кладёт его целиком
 в SPSC-кольцо канала и отдаёт драйверу одним `submit_batch`; per-message
 очередь и повторная сборка пакета в передающем тракте отсутствуют. Это
 несовместимо со старыми бинарниками `rx`/`tx`: `canrx`, `cantx`, `canmon`,
@@ -166,10 +167,15 @@ nexigen-canvbus --app-id VBUS --channel can0=can0 --embedded \
 
 ## Прикладной клиент
 
-`nexigen::hw::can::CanClient<Policy>` строится на `App<Policy>` и позволяет
-одному процессу одновременно подписываться на `rx` нескольких каналов и
-публиковать в `tx` нескольких каналов. Callback'и выполняются на потоке
-`App::run()`; долгую работу нужно выносить в собственные очереди.
+`nexigen::tools::can::CanClient<Policy>` (`tools/can-support/include/nexigen/tools/can/can_client.hpp`,
+цель `nexigen_can_tool_support`, не устанавливается как библиотечный заголовок)
+строится на `app::Application<Policy>` и позволяет одному процессу
+одновременно подписываться на `rx` нескольких каналов и публиковать в `tx`
+нескольких каналов. Вместе с ним в `tools/can-support` перенесены
+`CanToolOptions`/`parse_tool_options`/`can_tool_usage` и `EdsBinding`; старые
+пути `include/nexigen/hw/can/...` удалены без shim. Callback'и выполняются на
+потоке `Application::run()`; долгую работу нужно выносить в собственные
+очереди.
 
 ## Аппаратный адаптер
 
@@ -201,3 +207,6 @@ nexigen-cantx-hw --app-id CANTX --channel can0=can0
 - Ожидание событий: waitset-driven consumer вызывает `try_wait()` для
   сработавшего listener до `drain()`. Без этого level-triggered `epoll`
   остаётся готовым и поток ожидания крутится на 100 % CPU.
+- `CanClient`/`CanToolOptions`/`EdsBinding` — tool-only поверхность
+  (`nexigen::tools::can`), не входит в установленные публичные заголовки
+  библиотеки и не создаёт `hw -> app` (ADR 0044).
