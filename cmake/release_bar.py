@@ -30,6 +30,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import datetime as _dt
 import math
 import subprocess
 import sys
@@ -38,11 +39,19 @@ import time
 from pathlib import Path
 from typing import Callable
 
+_HERE = Path(__file__).resolve().parent
+if str(_HERE) not in sys.path:
+    sys.path.insert(0, str(_HERE))
+
+import check_latency as latency_check  # noqa: E402
+
 DEFAULT_REPORT = "quality/release-bar.tsv"
 HEAVY = ("coverage",)
 HEADER_COST_BUILD = "build-release-com"
 HARD_BOUND_MS = 5000.0
 LATENCY_ARTIFACT = "quality/latency.tsv"
+LATENCY_BUDGET = "quality/latency-budget.tsv"
+LATENCY_HISTORY = "quality/latency-history.tsv"
 
 Gate = tuple[str, list[list[str]] | Callable[[Path], tuple[bool, str]], str | None]
 
@@ -67,7 +76,7 @@ def header_cost_verdict(rows: list[list[str]]) -> tuple[bool, str]:
 
 
 def latency_verdict(text: str) -> tuple[bool, str]:
-    """Verdict and report detail from the latency artifact rows."""
+    """Report-only detail from the latency artifact rows."""
     rows = [line.split("\t") for line in text.splitlines()
             if line and not line.startswith("#")]
     if not rows:
@@ -79,13 +88,39 @@ def latency_verdict(text: str) -> tuple[bool, str]:
         return False, "the artifact row is malformed"
 
 
-def latency(root: Path) -> tuple[bool, str]:
-    """Report the worst p99.9 and the host; no threshold is evaluated."""
+def latency(root: Path, now: _dt.datetime | None = None) -> tuple[bool, str]:
+    """Enforce the budget and regression rules against the nightly artifacts."""
     try:
-        text = (root / LATENCY_ARTIFACT).read_text(encoding="utf-8")
+        artifact_text = (root / LATENCY_ARTIFACT).read_text(encoding="utf-8")
     except OSError as error:
         return False, f"cannot read {LATENCY_ARTIFACT}: {error}"
-    return latency_verdict(text)
+    budget_path = root / LATENCY_BUDGET
+    try:
+        budget_text = budget_path.read_text(encoding="utf-8")
+    except OSError as error:
+        return False, f"cannot read {LATENCY_BUDGET}: {error}"
+    history_path = root / LATENCY_HISTORY
+    try:
+        history_text = history_path.read_text(encoding="utf-8")
+    except OSError:
+        return False, (f"{LATENCY_HISTORY} is missing; provide a complete history or a "
+                       "fresh baseline")
+    timestamp = now or _dt.datetime.now(_dt.timezone.utc)
+    errors, _warnings = latency_check.check(artifact_text, timestamp)
+    baseline = latency_check._load_budget_baseline(
+        root, budget_path, None, latency_check.DEFAULT_GIT_REF)
+    budget_errors, notes, budget_rows = latency_check.check_budget_text(
+        artifact_text, timestamp, budget_text, history_text, root, baseline)
+    errors.extend(budget_errors)
+    if errors:
+        return False, "; ".join(errors)
+    if not budget_rows:
+        return False, "the budget file has no rows"
+    worst = latency_verdict(artifact_text)[1]
+    detail = f"within budget; {worst}"
+    if notes:
+        detail = f"{detail}; {notes[0]}"
+    return True, detail
 
 
 def header_cost(root: Path) -> tuple[bool, str]:
@@ -215,10 +250,72 @@ def self_test() -> int:
     if latency_verdict("# scenario\tmethod\n")[0]:
         print("self-test FAILED: an empty latency artifact passed")
         return 1
+    now = _dt.datetime.now(_dt.timezone.utc)
+    stamp = now.isoformat().replace("+00:00", "Z")
+    scenarios = latency_check.SCENARIOS
+
+    def latency_artifact(p99_9: int) -> str:
+        lines = ["\t".join(latency_check.HEADER)]
+        for index, scenario in enumerate(scenarios):
+            lines.append(
+                f"{scenario}\tlatency-1\t10000\t100\t110\t{p99_9}\t130\t5\trunner\t{index}\t"
+                f"{stamp}")
+        return "\n".join(lines) + "\n"
+
+    def budget_file(budget_ns: int) -> str:
+        lines = ["\t".join(latency_check.BUDGET_HEADER)]
+        for scenario, metric in latency_check.REQUIRED_BUDGET_ROWS:
+            lines.append(
+                f"{scenario}\t{metric}\t{budget_ns}\t25\t2027-03-31\t0039-latency-budget.md")
+        return "\n".join(lines) + "\n"
+
+    def history_file(value: int) -> str:
+        lines = ["\t".join(latency_check.HISTORY_HEADER)]
+        for scenario in scenarios:
+            for _ in range(latency_check.REQUIRED_PRIOR_RUNS):
+                lines.append(f"{stamp}\tlatency-1\t{scenario}\t{value}\trunner\t0")
+        return "\n".join(lines) + "\n"
+
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
+        (root / "quality").mkdir()
+        (root / "docs" / "adr").mkdir(parents=True)
+        (root / "docs" / "adr" / "0039-latency-budget.md").write_text(
+            "latency budget gate\n", encoding="utf-8")
+        (root / LATENCY_ARTIFACT).write_text(latency_artifact(120), encoding="utf-8")
+        (root / LATENCY_BUDGET).write_text(budget_file(130), encoding="utf-8")
+        (root / LATENCY_HISTORY).write_text(history_file(100), encoding="utf-8")
+        passed, detail = latency(root, now)
+        if not passed or "within budget" not in detail:
+            print(f"self-test FAILED: a compliant budget run failed ({detail})")
+            return 1
+        (root / LATENCY_ARTIFACT).write_text(latency_artifact(521), encoding="utf-8")
+        passed, detail = latency(root, now)
+        if passed or "supervisor_tick" not in detail or "budget" not in detail or \
+                "521" not in detail:
+            print(f"self-test FAILED: an absolute breach passed or lost detail ({detail})")
+            return 1
+        (root / LATENCY_ARTIFACT).write_text(latency_artifact(120), encoding="utf-8")
+        (root / LATENCY_BUDGET).unlink()
+        passed, detail = latency(root, now)
+        if passed or LATENCY_BUDGET not in detail:
+            print(f"self-test FAILED: a missing budget file passed ({detail})")
+            return 1
+        (root / LATENCY_BUDGET).write_text(budget_file(130), encoding="utf-8")
+        (root / LATENCY_HISTORY).unlink()
+        passed, detail = latency(root, now)
+        if passed or LATENCY_HISTORY not in detail:
+            print(f"self-test FAILED: a missing history passed ({detail})")
+            return 1
+        (root / LATENCY_HISTORY).write_text(history_file(100), encoding="utf-8")
         latency_gate = next(gate for gate in gates(root, True) if gate[0] == "latency")
-        reason = latency_gate[2]
+        if latency_gate[2] is not None:
+            print("self-test FAILED: an existing current artifact was marked SKIP")
+            return 1
+        missing_root = root / "missing"
+        missing_root.mkdir()
+        missing_gate = next(gate for gate in gates(missing_root, True) if gate[0] == "latency")
+        reason = missing_gate[2]
         if reason is None or LATENCY_ARTIFACT not in reason:
             print("self-test FAILED: the latency gate does not skip a missing artifact")
             return 1
@@ -231,7 +328,8 @@ def self_test() -> int:
             print("self-test FAILED: a missing latency artifact is not SKIP without --strict")
             return 1
     print("release-bar self-test: header-cost verdict (within, over, at the bound, empty, "
-          "statistics), the latency verdict and the missing-artifact SKIP/--strict path checked")
+          "statistics), the latency budget PASS/breach/missing-budget/missing-history verdicts "
+          "and the missing-artifact SKIP/--strict path checked")
     return 0
 
 

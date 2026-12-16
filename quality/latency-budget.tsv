@@ -1,0 +1,7 @@
+# scenario	metric	budget_ns	slack_pct	target_date	adr
+supervisor_tick	latency.p999	539	25	2027-03-31	0039-latency-budget.md
+supervisor_tick	jitter.p999	539	25	2027-03-31	0039-latency-budget.md
+com_publish_receive	latency.p999	688	25	2027-03-31	0039-latency-budget.md
+logging_emit_drain	latency.p999	392513	25	2027-03-31	0039-latency-budget.md
+recorder_capture_pwrite	latency.p999	18203	25	2027-03-31	0039-latency-budget.md
+waitset_try_wait_drain	latency.p999	6435	25	2027-03-31	0039-latency-budget.md

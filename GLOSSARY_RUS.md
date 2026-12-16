@@ -504,6 +504,10 @@ _Избегать_: sample, reading
 Набор metric snapshots, произведённых одним harvest, переданный sinks как единый bounded view.
 _Избегать_: buffer, chunk
 
+**Supervisor tick jitter** (джиттер тика супервизора):
+Длительность обслуживания тика супервизора в микросекундах, сообщаемая как `exec.supervisor.tick_jitter_us` — `MultiThreaded`/`Readable`/`Cumulative` `ExplicitBucketHistogram` (p99.9, unit `us`), единственным владельцем которого является `exec`/`nexigen_exec_supervision` на meter `exec`/`1.0.0`; записывается wait-free на каждом тике и не дублируется `com` или `logging`.
+_Избегать_: tick counter, duplicate exec tick metric
+
 **Access / concurrency / reset policy** (политики доступа / конкурентности / сброса):
 Compile-time свойства instrument: могут ли читатели его наблюдать, пишут ли в него несколько потоков и сбрасывает ли чтение накопленное окно.
 _Избегать_: mode, flags

@@ -37,19 +37,25 @@ namespace nexigen::exec::detail {
 ///       path only".
 class ExecutionTimeMonitor {
 public:
-    /// @brief Register the per-group counters and build the probe set.
+    /// @brief Register the tick-jitter histogram and per-group counters.
     ///
-    /// Only groups with a non-zero `cpu_quota_us` are probed. Registration
-    /// failure is returned with the offending group name so startup can fail
-    /// instead of running partially instrumented.
+    /// Registers `exec.supervisor.tick_jitter_us` and one monotonic counter per
+    /// budgeted group before the metrics transport starts. Only groups with a
+    /// non-zero `cpu_quota_us` are probed. Registration failure is returned
+    /// with the offending group or instrument name so startup can fail instead
+    /// of running partially instrumented.
     ///
     /// @param manifest Suite manifest owning the resource groups.
-    /// @return Empty result on success, or the first counter registration
-    ///         failure.
+    /// @param max_explicit_histograms Explicit-histogram capacity reserved for
+    ///        the tick-jitter instrument; zero exercises the startup failure
+    ///        path.
+    /// @return Empty result on success, or the first registration failure.
     /// @note Spec `exec/execution-time-supervision`, scenario "A non-budgeted
     ///       group is not read".
+    /// @note Spec `exec/execution-time-supervision`, requirement "Supervisor
+    ///       tick latency is reported as a p99.9 histogram".
     [[nodiscard]] core::Result<void, ExecutionManagerMetrics::RegistrationFailure>
-    initialize(const SuiteManifest& manifest);
+    initialize(const SuiteManifest& manifest, std::uint32_t max_explicit_histograms = 1U);
 
     /// @brief Sample every budgeted group once.
     ///
@@ -86,6 +92,33 @@ public:
     ///
     /// @return Probe count fixed by `initialize`.
     [[nodiscard]] std::size_t group_count() const noexcept { return probes_.size(); }
+
+    /// @brief Whether the supervisor-tick jitter histogram is registered.
+    ///
+    /// @return `true` after `initialize` registered the histogram.
+    [[nodiscard]] bool has_tick_jitter() const noexcept;
+
+    /// @brief Record one supervisor tick duration in microseconds.
+    ///
+    /// Wait-free and allocation-free on the tick path; a no-op when `initialize`
+    /// has not registered the histogram (the benchmark harness path).
+    ///
+    /// @param tick_us Tick service duration in microseconds.
+    /// @note Spec `exec/execution-time-supervision`, scenario "Recording is
+    ///       wait-free and allocation-free".
+    void record_tick_duration_us(double tick_us) noexcept;
+
+    /// @brief Snapshot of the cumulative supervisor-tick jitter histogram.
+    ///
+    /// @return Histogram snapshot with count, bounds and percentiles, or an
+    ///         empty snapshot when unregistered.
+    [[nodiscard]] metrics::HistogramSnapshot tick_jitter_snapshot() const noexcept;
+
+    /// @brief Full metric record of the supervisor-tick jitter histogram.
+    ///
+    /// @return Record with identity/unit and histogram payload, or empty when
+    ///         unregistered.
+    [[nodiscard]] std::optional<metrics::MetricRecord> tick_jitter_record() const noexcept;
 
     /// @brief Cold-path diagnostic rendering (project mandate 9).
     ///

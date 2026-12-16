@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <chrono>
 #include <memory>
+#include <span>
 #include <string_view>
 
 #include <nexigen/exec/control/platform_controls.hpp>
@@ -52,8 +53,10 @@ public:
 
 } // namespace
 
-ExecutionManagerMetrics::ExecutionManagerMetrics(std::uint32_t max_groups, std::string_view run_id)
-    : sink_(make_sink(run_id)), provider_(provider_config(max_groups), *sink_) {
+ExecutionManagerMetrics::ExecutionManagerMetrics(std::uint32_t max_groups, std::string_view run_id,
+                                                 std::uint32_t max_explicit_histograms)
+    : sink_(make_sink(run_id)),
+      provider_(provider_config(max_groups, max_explicit_histograms), *sink_) {
     const core::Result<metrics::Meter*> meter = provider_.get_meter("exec", "1.0.0");
     if (meter.has_value()) {
         meter_ = *meter;
@@ -63,7 +66,8 @@ ExecutionManagerMetrics::ExecutionManagerMetrics(std::uint32_t max_groups, std::
 ExecutionManagerMetrics::~ExecutionManagerMetrics() = default;
 
 metrics::MetricProviderConfig
-ExecutionManagerMetrics::provider_config(std::uint32_t max_groups) noexcept {
+ExecutionManagerMetrics::provider_config(std::uint32_t max_groups,
+                                         std::uint32_t max_explicit_histograms) noexcept {
     metrics::MetricProviderConfig config{};
     // No harvester thread: the suite supervisor forks per instance, and the
     // process must stay single-threaded across those forks. `publish()` harvests
@@ -74,7 +78,7 @@ ExecutionManagerMetrics::provider_config(std::uint32_t max_groups) noexcept {
     config.max_gauges = 0U;
     config.max_states = 0U;
     config.max_statistics = 0U;
-    config.max_explicit_histograms = 0U;
+    config.max_explicit_histograms = max_explicit_histograms;
     config.max_exponential_histograms = 0U;
     return config;
 }
@@ -104,11 +108,54 @@ ExecutionManagerMetrics::register_group(std::string_view group) {
     return {};
 }
 
+core::Result<void, ExecutionManagerMetrics::RegistrationFailure>
+ExecutionManagerMetrics::register_tick_jitter() {
+    const std::string_view instrument = tick_jitter_metric_name;
+    if (tick_jitter_ != nullptr) {
+        return std::unexpected(RegistrationFailure{core::ErrorCode::InvalidArgument, instrument});
+    }
+    if (meter_ == nullptr) {
+        return std::unexpected(RegistrationFailure{core::ErrorCode::NotInitialized, instrument});
+    }
+    const std::span<const double> bounds{tick_jitter_bounds};
+    const core::Result<TickJitterHistogram*> created =
+        meter_->create_explicit_histogram<metrics::ConcurrencyPolicy::MultiThreaded,
+                                          metrics::AccessPolicy::Readable,
+                                          metrics::ResetPolicy::Cumulative>(instrument, bounds,
+                                                                            "us");
+    if (!created.has_value()) {
+        return std::unexpected(RegistrationFailure{created.error(), instrument});
+    }
+    tick_jitter_ = *created;
+    return {};
+}
+
 void ExecutionManagerMetrics::add_throttled_usec(std::string_view group,
                                                  std::uint64_t throttled_usec) noexcept {
     if (Counter* const counter = find(group); counter != nullptr) {
         counter->add(throttled_usec);
     }
+}
+
+void ExecutionManagerMetrics::record_tick_jitter_us(double tick_us) noexcept {
+    if (tick_jitter_ != nullptr) {
+        tick_jitter_->record(tick_us);
+    }
+}
+
+bool ExecutionManagerMetrics::has_tick_jitter() const noexcept {
+    return tick_jitter_ != nullptr;
+}
+
+metrics::HistogramSnapshot ExecutionManagerMetrics::tick_jitter_snapshot() const noexcept {
+    return tick_jitter_ == nullptr ? metrics::HistogramSnapshot{} : tick_jitter_->read();
+}
+
+std::optional<metrics::MetricRecord> ExecutionManagerMetrics::tick_jitter_record() const noexcept {
+    if (tick_jitter_ == nullptr) {
+        return std::nullopt;
+    }
+    return tick_jitter_->snapshot();
 }
 
 std::uint64_t ExecutionManagerMetrics::throttled_usec(std::string_view group) const noexcept {
@@ -121,7 +168,7 @@ bool ExecutionManagerMetrics::has_group(std::string_view group) const noexcept {
 }
 
 core::Status ExecutionManagerMetrics::start() noexcept {
-    if (sink_ == nullptr || sink_started_ || counters_.empty()) {
+    if (sink_ == nullptr || sink_started_ || (counters_.empty() && tick_jitter_ == nullptr)) {
         return {};
     }
     const core::Status started = sink_->start();
@@ -132,7 +179,8 @@ core::Status ExecutionManagerMetrics::start() noexcept {
 }
 
 core::Status ExecutionManagerMetrics::publish() noexcept {
-    if (!sink_started_ || sink_ == nullptr || !sink_->active() || counters_.empty()) {
+    if (!sink_started_ || sink_ == nullptr || !sink_->active() ||
+        (counters_.empty() && tick_jitter_ == nullptr)) {
         return {};
     }
     return provider_.collect_now();
@@ -162,6 +210,8 @@ std::string ExecutionManagerMetrics::to_string() const {
     text += std::to_string(counters_.size());
     text += ", sink_active=";
     text += (sink_started_ && sink_ != nullptr && sink_->active()) ? "true" : "false";
+    text += ", tick_jitter=";
+    text += tick_jitter_ != nullptr ? "true" : "false";
     text += ", counters=[";
     for (std::size_t index = 0; index < counters_.size(); ++index) {
         if (index != 0U) {

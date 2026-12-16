@@ -504,6 +504,10 @@ _Avoid_: sample, reading
 The set of metric snapshots produced by one harvest, handed to the sinks as a single bounded view.
 _Avoid_: buffer, chunk
 
+**Supervisor tick jitter**:
+The supervisor-tick service duration in microseconds, reported as `exec.supervisor.tick_jitter_us` — a `MultiThreaded`/`Readable`/`Cumulative` `ExplicitBucketHistogram` (p99.9, unit `us`) owned solely by `exec`/`nexigen_exec_supervision` on meter `exec`/`1.0.0` — recorded wait-free on every tick and never duplicated by `com` or `logging`.
+_Avoid_: tick counter, duplicate exec tick metric
+
 **Access / concurrency / reset policy**:
 The compile-time instrument properties: whether readers may observe it, whether several threads write it, and whether reading resets the accumulated window.
 _Avoid_: mode, flags

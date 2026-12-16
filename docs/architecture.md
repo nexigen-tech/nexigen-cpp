@@ -19,10 +19,10 @@
 | `source_cpp` | 247 |
 | `cli_tools` | 20 |
 | `capabilities` | 196 |
-| `requirements` | 1494 |
-| `scenarios` | 4251 |
-| `adrs` | 44 |
-| `archived_changes` | 309 |
+| `requirements` | 1496 |
+| `scenarios` | 4259 |
+| `adrs` | 45 |
+| `archived_changes` | 310 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение и принципы
@@ -1000,6 +1000,12 @@ time base, а startup-offset — только как fallback, отчитыва�
 - Execution-time supervision: `ExecutionTimeMonitor` читает `cpu.stat` на
   tick'е супервизора, пишет `exec.cpu.throttled_usec.<group>` в meter EM и
   логирует вход в throttling (`execution_time_budget_violation`).
+- Карта метрик `exec`: единственный владелец латентности тика —
+  `nexigen_exec_supervision`; `exec.supervisor.tick_jitter_us` (unit `us`,
+  `ExplicitBucketHistogram`, `MultiThreaded`/`Readable`/`Cumulative`, p99.9 на
+  meter `exec`/`1.0.0`) регистрируется до открытия control-transport, пишется
+  wait-free без аллокаций/форматирования/локов на каждом `supervisor_tick` и не
+  дублируется счётчиками в `com` или `logging`.
 - `ExecutionManagerMetricSink` — COM-свободная фабричная граница метрик;
   `nexigen_exec_control` устанавливает iceoryx2-сенк в поставляемых
   исполняемых файлах.
@@ -1057,11 +1063,17 @@ flowchart LR
     STAT --> DIFF{"counters<br/>advanced?"}
     DIFF -->|no| REARM["re-arm the edge<br/>recovered"]
     DIFF -->|yes| METER["EM meter (multi-threaded)<br/>exec.cpu.throttled_usec.group<br/>+= Δ throttled_usec"]
-    METER --> SINK["publish iceoryx2 batch<br/>Nexigen/&lt;run_id&gt;/Metrics"]
+    TICK --> JITTER["EM meter exec/1.0.0<br/>exec.supervisor.tick_jitter_us<br/>ExplicitBucketHistogram · us · p99.9"]
+    JITTER --> SINK["publish iceoryx2 batch<br/>Nexigen/&lt;run_id&gt;/Metrics"]
+    METER --> SINK
     METER --> EDGE{"entered<br/>throttling?"}
     EDGE -->|yes| LOG["execution_manager.jsonl<br/>event=execution_time_budget_violation"]
     EDGE -->|no| SILENT["counter grows<br/>no new log"]
 ```
+
+Единственный владелец `exec.supervisor.tick_jitter_us` — `exec`
+(`nexigen_exec_supervision`); `com` и `logging` не создают дублирующего
+счётчика, а benchmark-harness не регистрирует инструмент.
 
 **Границы.** `nexigen_exec` — INTERFACE-зонтик без собственных шапок; его
 подцели `nexigen_exec_manifest`, `nexigen_exec_state_control` и
@@ -1280,7 +1292,7 @@ flowchart TB
     MD --> DISK
     TD -.->|"dump on PHM event"| DISK
     EM -->|"suite metadata<br/>execution_manager.jsonl"| DISK
-    EM -->|"exec.cpu.throttled_usec"| BUS
+    EM -->|"exec.cpu.throttled_usec<br/>exec.supervisor.tick_jitter_us"| BUS
     DISK --> HUB
     HUB --> UI
     MD -->|"Prometheus /metrics"| UI

@@ -21,6 +21,8 @@
 #include <vector>
 
 #include <errno.h>
+#include <fcntl.h>
+#include <malloc.h>
 #include <signal.h>
 #include <sys/types.h>
 #include <sys/wait.h>
@@ -29,14 +31,21 @@
 #include <nexigen/core/result.hpp>
 #include <nexigen/exec/resource/cgroup_budget.hpp>
 #include <nexigen/exec/resource/detail/cpu_stat.hpp>
+#include <nexigen/exec/control/control_host.hpp>
 #include <nexigen/exec/control/detail/execution_time_monitor.hpp>
+#include <nexigen/exec/control/start_report.hpp>
 #include <nexigen/exec/resource/detail/throttle_tracker.hpp>
 #include <nexigen/exec/control/execution_manager_logging.hpp>
 #include <nexigen/exec/control/execution_manager_metric_sink.hpp>
 #include <nexigen/exec/control/execution_manager_metrics.hpp>
+#include <nexigen/exec/suite/detail/suite_runtime_state.hpp>
+#include <nexigen/exec/suite/detail/suite_supervisor.hpp>
 #include <nexigen/exec/suite/suite_manifest.hpp>
 #include <nexigen/logging/settings.hpp>
+#include <nexigen/metrics/histogram_snapshot.hpp>
+#include <nexigen/metrics/metric_record.hpp>
 
+namespace app = nexigen::app;
 namespace core = nexigen::core;
 namespace exec = nexigen::exec;
 namespace detail = nexigen::exec::detail;
@@ -101,6 +110,23 @@ int count_occurrences(std::string_view text, std::string_view needle) {
         ++count;
     }
     return count;
+}
+
+std::size_t heap_in_use() noexcept {
+    return static_cast<std::size_t>(mallinfo2().uordblks);
+}
+
+std::string g_control_marker_path{};
+
+std::unique_ptr<exec::ControlHost> make_marking_control_host(const exec::SuiteManifest&,
+                                                             const app::RunIdentity&) {
+    if (!g_control_marker_path.empty()) {
+        const int fd = ::open(g_control_marker_path.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0600);
+        if (fd >= 0) {
+            static_cast<void>(::close(fd));
+        }
+    }
+    return nullptr;
 }
 
 exec::ResourceGroupConfig cpu_group(std::string name, std::uint64_t quota_us) {
@@ -378,8 +404,138 @@ void test_no_budgeted_groups_no_transport() {
     detail::ExecutionTimeMonitor monitor{};
     NX_CHECK(monitor.initialize(manifest).has_value());
     NX_CHECK(guard.sink() != nullptr);
-    NX_CHECK(guard.sink()->starts == 0);
+    // The supervisor-tick histogram is always registered, so the transport
+    // opens even without budgeted groups; no counter is created.
+    NX_CHECK(monitor.has_tick_jitter());
+    NX_CHECK(guard.sink()->starts == 1);
     NX_CHECK(guard.sink()->batches == 0);
+}
+
+void test_tick_jitter_histogram() {
+    exec::ExecutionManagerMetrics metrics{1U};
+    NX_CHECK(!metrics.has_tick_jitter());
+    metrics.record_tick_jitter_us(1.0);
+    NX_CHECK(metrics.tick_jitter_snapshot().count == 0U);
+    NX_CHECK(!metrics.tick_jitter_record().has_value());
+    NX_CHECK(metrics.register_tick_jitter().has_value());
+    NX_CHECK(metrics.has_tick_jitter());
+    const auto duplicate = metrics.register_tick_jitter();
+    NX_CHECK(!duplicate.has_value());
+    NX_CHECK(duplicate.error().code == core::ErrorCode::InvalidArgument);
+    NX_CHECK(duplicate.error().group == exec::tick_jitter_metric_name);
+
+    // An exhausted explicit-histogram pool fails registration too, naming the
+    // instrument with the provider's error code.
+    exec::ExecutionManagerMetrics no_histogram{1U, std::string_view{}, 0U};
+    const auto failed = no_histogram.register_tick_jitter();
+    NX_CHECK(!failed.has_value());
+    NX_CHECK(failed.error().code == core::ErrorCode::BufferFull);
+    NX_CHECK(failed.error().group == exec::tick_jitter_metric_name);
+
+    // Record outside the trap first (first-use thread slot assignment is still
+    // allocation-free, but warm it explicitly), then prove recording is clean.
+    metrics.record_tick_jitter_us(0.2);
+    const std::size_t before = heap_in_use();
+    for (std::size_t index = 0; index < 20'000U; ++index) {
+        metrics.record_tick_jitter_us(0.2 + static_cast<double>(index % 1000U) * 0.001);
+    }
+    const std::size_t after = heap_in_use();
+    NX_CHECK(after == before);
+
+    const auto record = metrics.tick_jitter_record();
+    NX_CHECK(record.has_value());
+    if (record.has_value()) {
+        NX_CHECK(std::string_view{record->identity.meter_name} == "exec");
+        NX_CHECK(std::string_view{record->identity.meter_version} == "1.0.0");
+        NX_CHECK(std::string_view{record->identity.metric_name} == exec::tick_jitter_metric_name);
+        NX_CHECK(std::string_view{record->identity.unit} == "us");
+        NX_CHECK(record->kind == metrics::MetricKind::ExplicitHistogram);
+        NX_CHECK(record->concurrency == metrics::ConcurrencyPolicy::MultiThreaded);
+        NX_CHECK(record->access == metrics::AccessPolicy::Readable);
+        NX_CHECK(record->reset == metrics::ResetPolicy::Cumulative);
+        const metrics::HistogramSnapshot& snapshot = record->histogram;
+        NX_CHECK(snapshot.count == 20'001U);
+        NX_CHECK(snapshot.bucket_count ==
+                 static_cast<std::uint32_t>(exec::tick_jitter_bounds.size() + 1U));
+        NX_CHECK(snapshot.buckets_lower[0] == 0.0);
+        NX_CHECK(snapshot.p50 > 0.0);
+        NX_CHECK(snapshot.p90 >= snapshot.p50);
+        NX_CHECK(snapshot.p99 >= snapshot.p90);
+        NX_CHECK(snapshot.p999 >= snapshot.p99);
+        NX_CHECK(snapshot.min >= 0.2);
+        NX_CHECK(snapshot.max <= 2.0);
+    }
+    NX_CHECK(contains(metrics.to_string(), "tick_jitter=true"));
+}
+
+void test_supervisor_tick_records_histogram() {
+    exec::SuiteManifest manifest = manifest_with("/tmp/opencode/unused-cgroup");
+    detail::RuntimeSuite suite{};
+    suite.manifest = &manifest;
+    suite.stop_path = "/tmp/opencode/nexigen-latency-no-such-stop-file";
+    NX_CHECK(suite.execution_time.initialize(manifest).has_value());
+    NX_CHECK(suite.execution_time.has_tick_jitter());
+    detail::supervisor_tick(suite, manifest, 1'000'000U);
+    NX_CHECK(suite.execution_time.tick_jitter_snapshot().count == 1U);
+}
+
+void test_startup_failure_names_instrument() {
+    const std::string root = unique_dir("tickfail");
+    const std::string suite_dir = root + "/.suite/tickfail";
+    std::error_code error;
+    std::filesystem::create_directories(suite_dir, error);
+    NX_CHECK(!error);
+    exec::SuiteManifest manifest = manifest_with(root);
+    manifest.suite_id = "tickfail";
+    manifest.run_id = "run-tickfail";
+    manifest.run_dir = root;
+    manifest.artifacts_path = root;
+    const std::string stderr_path = root + "/stderr.txt";
+    const std::string marker_path = root + "/control_opened";
+
+    int report_pipe[2] = {-1, -1};
+    NX_CHECK(::pipe(report_pipe) == 0);
+    const pid_t child = ::fork();
+    NX_CHECK(child >= 0);
+    if (child == 0) {
+        static_cast<void>(::close(report_pipe[0]));
+        const int err_fd = ::open(stderr_path.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0600);
+        if (err_fd >= 0) {
+            static_cast<void>(::dup2(err_fd, STDERR_FILENO));
+            static_cast<void>(::close(err_fd));
+        }
+        g_control_marker_path = marker_path;
+        exec::set_control_host_factory(&make_marking_control_host);
+        detail::run_suite_supervisor(manifest, suite_dir, report_pipe[1], 0U);
+        ::_exit(2);
+    }
+    if (child > 0) {
+        static_cast<void>(::close(report_pipe[1]));
+        detail::StartReport report{};
+        ssize_t received = 0;
+        while (received < static_cast<ssize_t>(sizeof(report))) {
+            const ssize_t count =
+                ::read(report_pipe[0], reinterpret_cast<char*>(&report) + received,
+                       sizeof(report) - static_cast<std::size_t>(received));
+            if (count <= 0) {
+                break;
+            }
+            received += count;
+        }
+        static_cast<void>(::close(report_pipe[0]));
+        int status = 0;
+        NX_CHECK(::waitpid(child, &status, 0) == child);
+        NX_CHECK(received == static_cast<ssize_t>(sizeof(report)));
+        NX_CHECK(report.pid == 0);
+        NX_CHECK(report.error == static_cast<std::int32_t>(core::ErrorCode::SystemError));
+        NX_CHECK(WIFEXITED(status));
+        NX_CHECK(WEXITSTATUS(status) == 1);
+        const std::string err_text = read_text(stderr_path);
+        NX_CHECK(contains(err_text, "exec.supervisor.tick_jitter_us"));
+        NX_CHECK(contains(err_text, "event=execution_time_meter_unavailable"));
+        NX_CHECK(!std::filesystem::exists(marker_path));
+    }
+    remove_tree(root);
 }
 
 // --- 2.2 + 3.1: edge-triggered log while the counter grows ------------------
@@ -598,6 +754,9 @@ int main() {
     run_suite("cpu_stat_file", test_cpu_stat_file_and_zero_diff);
     run_suite("throttle_tracker", test_throttle_tracker);
     run_suite("metrics_surface", test_metrics_surface);
+    run_suite("tick_jitter", test_tick_jitter_histogram);
+    run_suite("tick_wiring", test_supervisor_tick_records_histogram);
+    run_suite("startup_failure", test_startup_failure_names_instrument);
     run_suite("metric_sink", test_metric_sink_publish);
     run_suite("monitor_sink", test_monitor_publishes_on_tick);
     run_suite("no_groups_sink", test_no_budgeted_groups_no_transport);

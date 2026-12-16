@@ -7,9 +7,11 @@
 // transport opens; the supervisor tick only adds the detected difference.
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <format>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -17,9 +19,12 @@
 #include <nexigen/core/result.hpp>
 #include <nexigen/exec/control/execution_manager_metric_sink.hpp>
 #include <nexigen/metrics/counter.hpp>
+#include <nexigen/metrics/explicit_histogram.hpp>
+#include <nexigen/metrics/histogram_snapshot.hpp>
 #include <nexigen/metrics/meter.hpp>
 #include <nexigen/metrics/metric_provider.hpp>
 #include <nexigen/metrics/metric_provider_config.hpp>
+#include <nexigen/metrics/metric_record.hpp>
 
 namespace nexigen::exec {
 
@@ -29,30 +34,51 @@ namespace nexigen::exec {
 /// `exec.cpu.throttled_usec.motion`.
 inline constexpr std::string_view throttled_usec_metric_prefix = "exec.cpu.throttled_usec.";
 
-/// @brief Meter that exposes cumulative throttled time per resource group.
+/// @brief Single p99.9 latency instrument owned by the `exec` supervisor.
 ///
-/// Owns the provider, the meter, and one monotonic counter per registered
-/// group. Registration is cold path and happens once at suite startup;
-/// recording is a single wait-free add on the supervisor tick. The provider
-/// runs no background harvester (the collection interval is zero), so the
-/// suite supervisor stays single-threaded across its `fork` calls.
+/// `nexigen_exec_supervision` registers this cumulative readable histogram on
+/// meter `exec`/`1.0.0` before the control transport opens. No counter with
+/// this name is created by `com` or `logging`.
+///
+/// @note Spec `exec/execution-time-supervision`, requirement "Supervisor tick
+///       latency is reported as a p99.9 histogram".
+inline constexpr std::string_view tick_jitter_metric_name = "exec.supervisor.tick_jitter_us";
+
+/// @brief Fixed microsecond bucket upper bounds of the tick-jitter histogram.
+///
+/// Covers sub-microsecond ticks, the common microsecond range, and overflow
+/// above 10 ms. The bounds are installed once at startup and never change.
+inline constexpr std::array<double, 15> tick_jitter_bounds{0.25,  0.5,    1.0,    2.0,    5.0,
+                                                           10.0,  25.0,   50.0,   100.0,  250.0,
+                                                           500.0, 1000.0, 2500.0, 5000.0, 10000.0};
+
+/// @brief Meter that exposes throttled time per group and supervisor-tick jitter.
+///
+/// Owns the provider, the meter, one monotonic counter per registered group,
+/// and the single `exec.supervisor.tick_jitter_us` histogram. Registration is
+/// cold path and happens once at suite startup; recording is wait-free, without
+/// allocation, formatting, locks or virtual dispatch. The provider runs no
+/// background harvester (the collection interval is zero), so the suite
+/// supervisor stays single-threaded across its `fork` calls.
 ///
 /// @note Spec `exec/execution-time-supervision`, requirement "A violation is
 ///       reported as a metric and a log".
+/// @note Spec `exec/execution-time-supervision`, requirement "Supervisor tick
+///       latency is reported as a p99.9 histogram".
 /// @note `docs/observability-embedding.md` — the runtime layer owns the meter
 ///       and registers instruments before the transport opens.
 /// @warning Instruments are provider-owned; this object must outlive every
-///          counter pointer it hands out.
+///          counter and histogram pointer it hands out.
 class ExecutionManagerMetrics {
 public:
-    /// @brief First group whose counter could not be registered.
+    /// @brief First instrument that could not be registered.
     ///
-    /// Carries the provider error and the offending resource-group name so
-    /// startup can fail with the instrument named instead of running partially
-    /// instrumented.
+    /// Carries the provider error and the offending resource-group or metric
+    /// name so startup can fail with the instrument named instead of running
+    /// partially instrumented.
     struct RegistrationFailure {
         core::ErrorCode code{core::ErrorCode::Ok}; ///< Provider error.
-        std::string_view group{};                  ///< Offending group name.
+        std::string_view group{};                  ///< Offending group or instrument name.
 
         /// @brief Cold-path diagnostic rendering (project mandate 9).
         ///
@@ -73,7 +99,11 @@ public:
     ///        free beyond the counter table itself.
     /// @param run_id Suite run id passed to the sink factory for a run-scoped
     ///        iceoryx2 service; empty selects the unscoped fallback service.
-    explicit ExecutionManagerMetrics(std::uint32_t max_groups = 1U, std::string_view run_id = {});
+    /// @param max_explicit_histograms Explicit-histogram capacity reserved for
+    ///        the tick-jitter instrument; one is required for successful
+    ///        registration and zero exercises the fail-fast startup path.
+    explicit ExecutionManagerMetrics(std::uint32_t max_groups = 1U, std::string_view run_id = {},
+                                     std::uint32_t max_explicit_histograms = 1U);
 
     ~ExecutionManagerMetrics();
 
@@ -95,14 +125,26 @@ public:
     ///       is reported as a metric and a log".
     [[nodiscard]] core::Result<void, RegistrationFailure> register_group(std::string_view group);
 
-    /// @brief Start the transport sink after every counter is registered.
+    /// @brief Register the single supervisor-tick jitter histogram.
+    ///
+    /// Creates `exec.supervisor.tick_jitter_us` with unit `us` as a
+    /// `MultiThreaded`/`Readable`/`Cumulative` `ExplicitBucketHistogram` on
+    /// meter `exec`/`1.0.0`, using `tick_jitter_bounds`. A duplicate
+    /// registration, an exhausted provider histogram pool, or a provider that
+    /// failed to start returns a `RegistrationFailure` naming the instrument.
+    ///
+    /// @return Empty result on success, or the failure naming the instrument.
+    /// @note Spec `exec/execution-time-supervision`, requirement "Supervisor
+    ///       tick latency is reported as a p99.9 histogram".
+    [[nodiscard]] core::Result<void, RegistrationFailure> register_tick_jitter();
+
+    /// @brief Start the transport sink after every instrument is registered.
     ///
     /// The sink factory returns the sink unstarted, so this call is the first
     /// point at which a metrics transport can open. It is safe to call again:
     /// an already-started sink returns success, and a failed start leaves the
     /// sink inactive so the counter and edge log keep working. It does nothing
-    /// when no counter is registered, so a suite without budgeted groups never
-    /// opens a metrics transport.
+    /// when no instrument is registered.
     ///
     /// @return Success, or the sink's startup failure.
     /// @note Spec `exec/execution-time-supervision`, requirement "A violation
@@ -120,6 +162,39 @@ public:
     /// @param group Resource-group name.
     /// @param throttled_usec Microseconds of throttling detected this tick.
     void add_throttled_usec(std::string_view group, std::uint64_t throttled_usec) noexcept;
+
+    /// @brief Record one supervisor tick service duration in microseconds.
+    ///
+    /// Wait-free and allocation-free: a single histogram `record()` call on the
+    /// registered instrument, or a no-op when no histogram is registered (the
+    /// benchmark harness never registers one). No formatting, lock, or virtual
+    /// dispatch occurs on this path.
+    ///
+    /// @param tick_us Service duration in microseconds.
+    /// @note Spec `exec/execution-time-supervision`, scenario "Recording is
+    ///       wait-free and allocation-free".
+    void record_tick_jitter_us(double tick_us) noexcept;
+
+    /// @brief Whether the tick-jitter histogram is registered.
+    ///
+    /// @return `true` when `record_tick_jitter_us` reaches an instrument.
+    [[nodiscard]] bool has_tick_jitter() const noexcept;
+
+    /// @brief Snapshot of the cumulative tick-jitter histogram.
+    ///
+    /// @return Histogram snapshot with count, bounds and p50/p90/p99/p99.9;
+    ///         an empty snapshot when the instrument is not registered.
+    /// @note Spec `exec/execution-time-supervision`, scenario "Tick snapshots
+    ///       expose p99.9".
+    [[nodiscard]] metrics::HistogramSnapshot tick_jitter_snapshot() const noexcept;
+
+    /// @brief Full metric record of the tick-jitter histogram (cold path).
+    ///
+    /// @return Record carrying meter/name/unit `us`, policies and histogram
+    ///         snapshot; empty when the instrument is not registered.
+    /// @note Spec `exec/execution-time-supervision`, scenario "Tick snapshots
+    ///       expose p99.9".
+    [[nodiscard]] std::optional<metrics::MetricRecord> tick_jitter_record() const noexcept;
 
     /// @brief Current cumulative throttled time of one group.
     ///
@@ -169,6 +244,12 @@ private:
         metrics::Counter<metrics::ConcurrencyPolicy::MultiThreaded, metrics::AccessPolicy::Readable,
                          metrics::ResetPolicy::Cumulative>;
 
+    /// @brief Histogram type of the supervisor-tick jitter metric.
+    using TickJitterHistogram =
+        metrics::ExplicitBucketHistogram<metrics::ConcurrencyPolicy::MultiThreaded,
+                                         metrics::AccessPolicy::Readable,
+                                         metrics::ResetPolicy::Cumulative>;
+
     /// @brief One registered group and its counter.
     struct GroupCounter {
         std::string group{};       ///< Resource-group name.
@@ -178,9 +259,11 @@ private:
     /// @brief Build the zero-interval provider configuration.
     ///
     /// @param max_groups Counter capacity to reserve.
-    /// @return Configuration with one meter slot and no background harvester.
+    /// @param max_explicit_histograms Explicit-histogram capacity to reserve.
+    /// @return Configuration with one meter slot, the requested histogram
+    ///         capacity and no background harvester.
     [[nodiscard]] static metrics::MetricProviderConfig
-    provider_config(std::uint32_t max_groups) noexcept;
+    provider_config(std::uint32_t max_groups, std::uint32_t max_explicit_histograms = 1U) noexcept;
 
     /// @brief Find a registered group's counter.
     ///
@@ -197,7 +280,8 @@ private:
     metrics::MetricProvider provider_;                   ///< Instrument registry and factory.
     metrics::Meter* meter_{nullptr};       ///< Execution-manager meter, or null on startup failure.
     std::vector<GroupCounter> counters_{}; ///< One counter per budgeted group.
-    bool sink_started_{false};             ///< The transport sink was started successfully.
+    TickJitterHistogram* tick_jitter_{nullptr}; ///< `exec.supervisor.tick_jitter_us`, when set.
+    bool sink_started_{false};                  ///< The transport sink was started successfully.
 };
 
 /// @brief Free `to_string` overload mirroring the member (project mandate 9).

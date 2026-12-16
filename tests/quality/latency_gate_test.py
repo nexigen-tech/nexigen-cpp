@@ -25,28 +25,62 @@ class GateTest(unittest.TestCase):
         self._tmp = tempfile.TemporaryDirectory()
         self.root = Path(self._tmp.name)
         self.path = self.root / "latency.tsv"
+        (self.root / "docs" / "adr").mkdir(parents=True)
+        (self.root / "docs" / "adr" / "0039-latency-budget.md").write_text(
+            "latency budget gate\n", encoding="utf-8")
+        self.budget_path = self.root / "latency-budget.tsv"
+        self.history_path = self.root / "latency-history.tsv"
 
     def tearDown(self) -> None:
         self._tmp.cleanup()
 
     def artifact(self, samples: int = 10_000, repeats: int = 5,
-                 timestamp: _dt.datetime | None = None) -> str:
+                 timestamp: _dt.datetime | None = None, p99_9: int = 120,
+                 method: str = "latency-1") -> str:
         stamp = (timestamp or TODAY).isoformat().replace("+00:00", "Z")
         lines = ["\t".join(latency.HEADER)]
         for index, scenario in enumerate(latency.SCENARIOS):
             lines.append(
-                f"{scenario}\tlatency-1\t{samples}\t100\t110\t120\t130\t{repeats}\t"
+                f"{scenario}\t{method}\t{samples}\t100\t110\t{p99_9}\t130\t{repeats}\t"
                 f"runner\t{index}\t{stamp}")
+        return "\n".join(lines) + "\n"
+
+    def budget(self, budget_ns: int = 130, slack: float = 25.0,
+               target_date: str = "2027-03-31", adr: str = "0039-latency-budget.md") -> str:
+        lines = ["\t".join(latency.BUDGET_HEADER)]
+        for scenario, metric in latency.REQUIRED_BUDGET_ROWS:
+            lines.append(
+                f"{scenario}\t{metric}\t{budget_ns}\t{slack:g}\t{target_date}\t{adr}")
+        return "\n".join(lines) + "\n"
+
+    def history(self, values: dict[str, list[int]] | None = None,
+                method: str = "latency-1") -> str:
+        stamp = TODAY.isoformat().replace("+00:00", "Z")
+        lines = ["\t".join(latency.HISTORY_HEADER)]
+        for scenario in latency.SCENARIOS:
+            series = (values or {}).get(scenario, [100] * 9)
+            for value in series:
+                lines.append(f"{stamp}\t{method}\t{scenario}\t{value}\trunner\t0")
         return "\n".join(lines) + "\n"
 
     def write(self, text: str) -> None:
         self.path.write_text(text, encoding="utf-8")
 
-    def run_gate(self, report: bool = False) -> tuple[int, str, str]:
+    def write_budget_history(self, budget: str | None = None,
+                             history: str | None = None) -> None:
+        self.budget_path.write_text(budget if budget is not None else self.budget(),
+                                    encoding="utf-8")
+        self.history_path.write_text(history if history is not None else self.history(),
+                                     encoding="utf-8")
+
+    def run_gate(self, report: bool = False, budget: bool = False,
+                 baseline: str | None = None) -> tuple[int, str, str]:
         out = io.StringIO()
         err = io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            code = latency.run(self.root, self.path, TODAY, report)
+            code = latency.run(self.root, self.path, TODAY, report, budget=budget,
+                               budget_path=self.budget_path,
+                               history_path=self.history_path, baseline_path=baseline)
         return code, out.getvalue(), err.getvalue()
 
     def test_complete_artifact_passes(self) -> None:
@@ -106,6 +140,161 @@ class GateTest(unittest.TestCase):
         for scenario in latency.SCENARIOS:
             self.assertIn(scenario, output)
         self.assertIn("p99.9 120 ns", output)
+
+    # --- budget mode -----------------------------------------------------
+
+    def test_budget_compliant_artifact_passes_and_prints_slack(self) -> None:
+        self.write(self.artifact())
+        self.write_budget_history()
+        code, output, _error = self.run_gate(budget=True)
+        self.assertEqual(code, 0, output)
+        self.assertIn("slack=25%", output)
+        self.assertIn("latency: budget gate passed", output)
+        self.assertIn("supervisor_tick", output)
+        self.assertIn("jitter.p999", output)
+
+    def test_absolute_budget_breach_fails(self) -> None:
+        self.write(self.artifact(p99_9=521))
+        self.write_budget_history(self.budget(budget_ns=130))
+        code, output, _error = self.run_gate(budget=True)
+        self.assertEqual(code, 1, output)
+        self.assertIn("supervisor_tick", output)
+        self.assertIn("measured 521 ns", output)
+        self.assertIn("budget 130 ns", output)
+
+    def test_regression_breach_fails_when_both_bounds_exceeded(self) -> None:
+        values = {scenario: [100, 100, 100, 100, 100, 120, 120, 120, 120]
+                  for scenario in latency.SCENARIOS}
+        self.write(self.artifact(p99_9=120))
+        self.write_budget_history(self.budget(budget_ns=1000), self.history(values))
+        code, output, _error = self.run_gate(budget=True)
+        self.assertEqual(code, 1, output)
+        self.assertIn("regression: supervisor_tick", output)
+        self.assertIn("15 %", output)
+        self.assertIn("2σ", output)
+
+    def test_regression_noise_passes_with_both_bounds(self) -> None:
+        values = {scenario: [100, 100, 100, 100, 102, 101, 101, 101, 101]
+                  for scenario in latency.SCENARIOS}
+        self.write(self.artifact(p99_9=101))
+        self.write_budget_history(self.budget(budget_ns=1000), self.history(values))
+        code, output, _error = self.run_gate(budget=True)
+        self.assertEqual(code, 0, output)
+        self.assertIn("within both bounds", output)
+
+    def test_regression_one_bound_passes_and_reports_movement(self) -> None:
+        values = {scenario: [100, 50, 150, 100, 100, 125, 125, 125, 125]
+                  for scenario in latency.SCENARIOS}
+        self.write(self.artifact(p99_9=125))
+        self.write_budget_history(self.budget(budget_ns=1000), self.history(values))
+        code, output, _error = self.run_gate(budget=True)
+        self.assertEqual(code, 0, output)
+        self.assertIn("one bound exceeded", output)
+        self.assertIn("supervisor_tick", output)
+
+    def test_insufficient_history_fails(self) -> None:
+        values = {scenario: [100] * 8 for scenario in latency.SCENARIOS}
+        self.write(self.artifact())
+        self.write_budget_history(self.budget(budget_ns=1000), self.history(values))
+        code, output, _error = self.run_gate(budget=True)
+        self.assertEqual(code, 1, output)
+        self.assertIn("need 9", output)
+        self.assertIn("complete history or a fresh baseline", output)
+
+    def test_history_with_appended_current_run_is_not_double_counted(self) -> None:
+        values = {scenario: [100] * 9 for scenario in latency.SCENARIOS}
+        history = self.history(values).splitlines()
+        stamp = TODAY.isoformat().replace("+00:00", "Z")
+        for index, scenario in enumerate(latency.SCENARIOS):
+            history.append(f"{stamp}\tlatency-1\t{scenario}\t120\trunner\t{index}")
+        self.write(self.artifact())
+        self.write_budget_history(self.budget(budget_ns=1000),
+                                  "\n".join(history) + "\n")
+        code, output, _error = self.run_gate(budget=True)
+        self.assertEqual(code, 0, output)
+
+    def test_missing_history_fails(self) -> None:
+        self.write(self.artifact())
+        self.write_budget_history(self.budget(budget_ns=1000), self.history())
+        self.history_path.unlink()
+        code, output, _error = self.run_gate(budget=True)
+        self.assertEqual(code, 1, output)
+        self.assertIn("history", output)
+        self.assertIn("fresh baseline", output)
+
+    def test_mixed_method_history_fails_and_names_both(self) -> None:
+        values = {scenario: [100] * 9 for scenario in latency.SCENARIOS}
+        self.write(self.artifact())
+        self.write_budget_history(self.budget(budget_ns=1000),
+                                  self.history(values, method="latency-2"))
+        code, output, _error = self.run_gate(budget=True)
+        self.assertEqual(code, 1, output)
+        self.assertIn("latency-1", output)
+        self.assertIn("latency-2", output)
+        self.assertIn("fresh baseline", output)
+
+    def test_current_artifact_method_mismatch_names_both(self) -> None:
+        self.write(self.artifact(method="latency-3"))
+        self.write_budget_history(self.budget(budget_ns=1000),
+                                  self.history(method="latency-4"))
+        code, output, _error = self.run_gate(budget=True)
+        self.assertEqual(code, 1, output)
+        self.assertIn("latency-3", output)
+        self.assertIn("latency-4", output)
+        self.assertIn("fresh baseline", output)
+
+    def test_slack_increase_without_adr_fails(self) -> None:
+        self.write(self.artifact())
+        self.write_budget_history(self.budget(budget_ns=1000, slack=30.0,
+                                              adr="-"))
+        baseline = self.root / "baseline-budget.tsv"
+        baseline.write_text(self.budget(budget_ns=1000, slack=25.0, adr="-"),
+                            encoding="utf-8")
+        code, output, _error = self.run_gate(budget=True, baseline=str(baseline))
+        self.assertEqual(code, 1, output)
+        self.assertIn("slack_pct increased", output)
+        self.assertIn("without an ADR", output)
+
+    def test_slack_increase_with_adr_passes(self) -> None:
+        self.write(self.artifact())
+        self.write_budget_history(self.budget(budget_ns=1000, slack=30.0))
+        baseline = self.root / "baseline-budget.tsv"
+        baseline.write_text(self.budget(budget_ns=1000, slack=25.0, adr="-"),
+                            encoding="utf-8")
+        code, output, _error = self.run_gate(budget=True, baseline=str(baseline))
+        self.assertEqual(code, 0, output)
+
+    def test_expired_target_date_without_adr_fails(self) -> None:
+        self.write(self.artifact())
+        self.write_budget_history(self.budget(budget_ns=1000,
+                                              target_date="2026-01-01", adr="-"))
+        code, output, _error = self.run_gate(budget=True)
+        self.assertEqual(code, 1, output)
+        self.assertIn("target_date 2026-01-01 expired", output)
+        self.assertIn("supervisor_tick", output)
+
+    def test_expired_target_date_with_adr_passes(self) -> None:
+        self.write(self.artifact())
+        self.write_budget_history(self.budget(budget_ns=1000,
+                                              target_date="2026-01-01"))
+        code, output, _error = self.run_gate(budget=True)
+        self.assertEqual(code, 0, output)
+
+    def test_missing_budget_file_fails(self) -> None:
+        self.write(self.artifact())
+        self.write_budget_history(self.budget(budget_ns=1000), self.history())
+        self.budget_path.unlink()
+        code, output, _error = self.run_gate(budget=True)
+        self.assertEqual(code, 1, output)
+        self.assertIn("budget file", output)
+
+    def test_missing_budget_row_fails(self) -> None:
+        self.write(self.artifact())
+        rows = self.budget(budget_ns=1000).splitlines()
+        self.write_budget_history("\n".join(rows[:-1]) + "\n", self.history())
+        code, output, _error = self.run_gate(budget=True)
+        self.assertEqual(code, 1, output)
+        self.assertIn("missing row", output)
 
 
 if __name__ == "__main__":

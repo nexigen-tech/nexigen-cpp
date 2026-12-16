@@ -6,11 +6,15 @@
 // has no sleep and no wall-clock read (change latency-baseline, scenario 2.1).
 #include "scenarios.hpp"
 
+#include <charconv>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <filesystem>
 #include <memory>
 #include <system_error>
+#include <thread>
 
 #include <malloc.h>
 
@@ -36,6 +40,29 @@ constexpr std::uint64_t tick_step_ns = 100'000'000ULL;
     return (error ? std::filesystem::path{config.file_dir} : base) / "latency-supervisor-tick";
 }
 
+/// @brief Parse the benchmark-only delay injection from the environment.
+///
+/// The hook exists only in this benchmark harness, never in a production
+/// target. A normal run has the variable unset (or zero) and follows the same
+/// measured loop; an invalid value fails loudly instead of silently disabling
+/// the proof.
+[[nodiscard]] bool injected_delay_ns(std::uint64_t& value, std::string& error) {
+    value = 0;
+    const char* const text = std::getenv("NEXIGEN_LATENCY_INJECT_NS");
+    if (text == nullptr || *text == '\0') {
+        return true;
+    }
+    const char* const end = text + std::char_traits<char>::length(text);
+    std::uint64_t parsed = 0;
+    const auto result = std::from_chars(text, end, parsed);
+    if (result.ec != std::errc{} || result.ptr != end) {
+        error = "NEXIGEN_LATENCY_INJECT_NS must be a non-negative integer";
+        return false;
+    }
+    value = parsed;
+    return true;
+}
+
 } // namespace
 
 ScenarioOutcome run_supervisor_tick(const RunConfig& config, ScenarioStats& stats) {
@@ -52,6 +79,14 @@ ScenarioOutcome run_supervisor_tick(const RunConfig& config, ScenarioStats& stat
         return {false, "cannot build the in-process suite tick harness"};
     }
 
+    std::uint64_t inject_ns = 0;
+    std::string inject_error;
+    if (!injected_delay_ns(inject_ns, inject_error)) {
+        harness.reset();
+        std::filesystem::remove_all(directory, cleanup_error);
+        return {false, inject_error};
+    }
+
     std::uint64_t now = raw_monotonic_ns();
     bool allocated = false;
     ScenarioOutcome outcome = collect_repeats(
@@ -64,6 +99,9 @@ ScenarioOutcome run_supervisor_tick(const RunConfig& config, ScenarioStats& stat
             for (std::size_t index = 0; index < measured; ++index) {
                 const std::uint64_t start = raw_monotonic_ns();
                 harness->tick(now);
+                if (inject_ns != 0U) {
+                    std::this_thread::sleep_for(std::chrono::nanoseconds(inject_ns));
+                }
                 const std::uint64_t end = raw_monotonic_ns();
                 samples[index] = end >= start ? end - start : 0U;
                 now += tick_step_ns;

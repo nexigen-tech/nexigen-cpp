@@ -135,6 +135,9 @@ quality/mutation-survivors.tsv
 quality/release-bar.tsv
 quality/latency.tsv
 quality/latency.tsv.tmp.*
+quality/latency-history.tsv
+quality/latency-history.tsv.tmp
+quality/latency-history.tsv.tmp.*
 quality/scenario-map.tsv
 quality/sbom.cdx.json
 quality/osv.json

@@ -633,18 +633,71 @@ jobs:
       - name: Build nexigen-latency
         run: cmake --build build/latency --target nexigen-latency --parallel 2
 
+      - name: Restore the latency run history
+        uses: actions/cache/restore@v4
+        with:
+          path: quality/latency-history.tsv
+          key: latency-history-${{ github.ref_name }}-${{ github.run_id }}
+          restore-keys: |
+            latency-history-${{ github.ref_name }}-
+
       - name: Run the five scenarios
         run: scripts/run-latency.sh build/latency
 
       - name: Enforce the artifact schema and freshness
         run: python3 cmake/check_latency.py --root .
 
-      - name: Upload the artifact
+      - name: Append the validated run to the history
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          header = "# last_run\tmethod\tscenario\tp99_9_ns\thost\tcpu"
+          artifact = Path("quality/latency.tsv").read_text(encoding="utf-8")
+          history_path = Path("quality/latency-history.tsv")
+          previous = []
+          if history_path.is_file():
+              previous = [
+                  line for line in history_path.read_text(encoding="utf-8").splitlines()
+                  if line and not line.startswith("#")
+              ]
+          appended = []
+          for line in artifact.splitlines():
+              if not line or line.startswith("#"):
+                  continue
+              cells = line.split("\t")
+              if len(cells) != 11:
+                  raise SystemExit(f"latency: bad artifact row: {line!r}")
+              scenario, method, _, _, _, p99_9, _, _, host, cpu, last_run = cells
+              appended.append("\t".join([last_run, method, scenario, p99_9, host, cpu]))
+          if len(appended) != 5:
+              raise SystemExit(f"latency: expected 5 appended rows, got {len(appended)}")
+          temporary = history_path.with_suffix(".tsv.tmp")
+          temporary.write_text("\n".join([header, *previous, *appended]) + "\n",
+                               encoding="utf-8")
+          temporary.replace(history_path)
+          PY
+
+      - name: Save the latency run history
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: quality/latency-history.tsv
+          key: latency-history-${{ github.ref_name }}-${{ github.run_id }}
+
+      - name: Enforce the latency budget and regression rule
+        run: >
+          python3 cmake/check_latency.py --root . --budget
+          --history quality/latency-history.tsv
+
+      - name: Upload the artifacts
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: latency-baseline
-          path: quality/latency.tsv
+          path: |
+            quality/latency.tsv
+            quality/latency-history.tsv
           if-no-files-found: warn
 
   supply-chain:

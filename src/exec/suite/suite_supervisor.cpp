@@ -812,6 +812,8 @@ void log_initial_app_launches(const RuntimeSuite& suite) {
 
 void supervisor_tick(RuntimeSuite& suite, const SuiteManifest& manifest,
                      std::uint64_t now) noexcept {
+    const bool measure_tick = suite.execution_time.has_tick_jitter();
+    const std::uint64_t tick_start = measure_tick ? monotonic_now_ns() : 0U;
     if (file_exists(suite.stop_path)) {
         finish_suite_stop(suite, manifest);
     }
@@ -832,6 +834,14 @@ void supervisor_tick(RuntimeSuite& suite, const SuiteManifest& manifest,
         write_suite_status(suite);
         suite.dirty = false;
     }
+
+    if (measure_tick) {
+        const std::uint64_t tick_end = monotonic_now_ns();
+        if (tick_start != 0U && tick_end >= tick_start) {
+            suite.execution_time.record_tick_duration_us(
+                static_cast<double>(tick_end - tick_start) / 1000.0);
+        }
+    }
 }
 
 /// Register the execution-time budget meter and fix the budgeted probe set.
@@ -840,9 +850,9 @@ void supervisor_tick(RuntimeSuite& suite, const SuiteManifest& manifest,
 /// failing start report and names the offending group on standard error, so the
 /// suite fails to start instead of running without its execution-time metric.
 void initialize_suite_execution_time(RuntimeSuite& suite, const SuiteManifest& manifest,
-                                     int report_fd) {
+                                     int report_fd, std::uint32_t max_explicit_histograms) {
     const core::Result<void, ExecutionManagerMetrics::RegistrationFailure> initialized =
-        suite.execution_time.initialize(manifest);
+        suite.execution_time.initialize(manifest, max_explicit_histograms);
     if (initialized.has_value()) {
         return;
     }
@@ -944,13 +954,13 @@ void start_suite_and_report(RuntimeSuite& suite, const SuiteManifest& manifest, 
 }
 
 void run_suite_supervisor(const SuiteManifest& manifest, const std::string& suite_dir,
-                          int report_fd) {
+                          int report_fd, std::uint32_t max_explicit_histograms) {
     static_cast<void>(reset_execution_manager_affinity());
     apply_suite_control_thread(manifest);
 
     RuntimeSuite suite{};
     initialize_suite_runtime(suite, manifest, suite_dir, report_fd);
-    initialize_suite_execution_time(suite, manifest, report_fd);
+    initialize_suite_execution_time(suite, manifest, report_fd, max_explicit_histograms);
     initialize_runtime_apps(suite, manifest);
     install_suite_control(suite, manifest);
     start_suite_and_report(suite, manifest, report_fd);

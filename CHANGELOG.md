@@ -1,5 +1,62 @@
 # Changelog
 
+## Unreleased — latency-budget
+
+Latency becomes a failing gate and closes P3-40. Baseline measurement is
+unchanged; the budget, history-backed regression rule, injection proof and the
+single supervisor-tick metric are added.
+
+- **Budget file and history:** `quality/latency-budget.tsv` records six
+  `(scenario, metric)` rows with `budget_ns = ceil(baseline × 1.25)` and 25 %
+  starting slack; `quality/latency-history.tsv` is the non-committed nightly
+  history artifact (`last_run`, `method`, `scenario`, `p99_9_ns`, `host`, `cpu`).
+- **Checker (`cmake/check_latency.py`):** `--budget` enforces the absolute
+  p99.9 ceiling and the two-criteria regression rule (current five-run median
+  vs previous five-run median: >15 % **AND** >2σ), requires nine prior runs and
+  a matching `method`, and rejects slack increases or expired `target_date`
+  rows without an ADR naming the `latency` gate. Report-only mode is unchanged.
+- **Release bar and nightly:** `cmake/release_bar.py` fails the `latency` row on
+  a budget/regression breach or missing budget/history, passes otherwise, and
+  skips only an absent current artifact. `latency-nightly` restores, appends,
+  saves and uploads `quality/latency-history.tsv` even on failure, then runs
+  the budget gate; pull requests do not.
+- **Injection proof:** the benchmark `supervisor_tick` harness reads
+  `NEXIGEN_LATENCY_INJECT_NS` (benchmark only, no production hook); an injected
+  run fails the gate and passes when the budget is loosened.
+- **Observability:** `exec.supervisor.tick_jitter_us` (`ExplicitBucketHistogram`,
+  `MultiThreaded`/`Readable`/`Cumulative`, unit `us`, p99.9, meter
+  `exec`/`1.0.0`) is registered before transport open and recorded wait-free on
+  every tick by `exec`/`nexigen_exec_supervision`, with no duplicate in
+  `com`/`logging` and no benchmark registration.
+- **Docs/tests:** ADR 0039 records the 30-day observation evidence, budget
+  values, the AND deviation, tightening/date rules, metric ownership and nightly
+  wiring; `docs/architecture.md`, `GLOSSARY.md`/`GLOSSARY_RUS.md`,
+  `docs/agents/quality-gates.md`, `TODO.md` and the gate/release-bar self-tests
+  are updated.
+
+## Unreleased — sync-todo-archive-status
+
+Roadmap, archive and spec-sync truth cleanup; no code, runtime, public API or
+OpenSpec capability changes.
+
+- **`latency-budget` restored to active.** The prematurely archived
+  `openspec/changes/archive/2026-12-16-latency-budget/` (0/15 tasks, all budget
+  artifacts absent) moved back verbatim to
+  `openspec/changes/latency-budget/` with its original `created: 2026-12-13`
+  metadata and delta spec.
+- **Main latency spec reverted.** Removed the five prematurely synced budget
+  requirements from `openspec/specs/quality/latency/spec.md`, restoring the
+  six-requirement measurement-only contract (`requirements` 1494 -> 1489,
+  `scenarios` 4251 -> 4245).
+- **`TODO.md` aligned with evidence.** `P3-40` stays open with the 2026-12-16
+  status (measurement half closed by `latency-baseline`, budget half owned by
+  the restored active `latency-budget` change); the `decompose-exec` follow-up
+  note names the real remaining items (P3-30, P3-40, P3-42, dashboard).
+- **Generated facts refreshed.** Restoring `latency-budget` lowered
+  `archived_changes` 309 -> 308, and archiving this change raised it back to
+  309 across the architecture documents and `README.md`; capabilities, modules,
+  headers, source files and ADRs unchanged.
+
 ## Unreleased — decompose-exec
 
 ### `exec` sub-area targets, TelemetryCore declaration surface and application supervision helper

@@ -11,7 +11,8 @@
 namespace nexigen::exec::detail {
 
 core::Result<void, ExecutionManagerMetrics::RegistrationFailure>
-ExecutionTimeMonitor::initialize(const SuiteManifest& manifest) {
+ExecutionTimeMonitor::initialize(const SuiteManifest& manifest,
+                                 std::uint32_t max_explicit_histograms) {
     std::uint32_t budgeted_groups = 0;
     for (const ResourceGroupConfig& group : manifest.resource_groups) {
         if (group.cpu_quota_us > 0U) {
@@ -22,7 +23,7 @@ ExecutionTimeMonitor::initialize(const SuiteManifest& manifest) {
     probes_.clear();
     probes_.reserve(budgeted_groups);
     tracker_ = ThrottleTracker::from_manifest(manifest);
-    metrics_.emplace(budgeted_groups, manifest.run_id);
+    metrics_.emplace(budgeted_groups, manifest.run_id, max_explicit_histograms);
 
     for (const ResourceGroupConfig& group : manifest.resource_groups) {
         if (group.cpu_quota_us == 0U) {
@@ -34,6 +35,12 @@ ExecutionTimeMonitor::initialize(const SuiteManifest& manifest) {
             return std::unexpected(std::move(registered.error()));
         }
         probes_.push_back(GroupProbe{group.name, resource_group_cgroup_path(manifest, group)});
+    }
+
+    if (core::Result<void, ExecutionManagerMetrics::RegistrationFailure> registered =
+            metrics_->register_tick_jitter();
+        !registered.has_value()) {
+        return std::unexpected(std::move(registered.error()));
     }
 
     // Prime the baselines before any application starts: a fresh cgroup's
@@ -94,6 +101,30 @@ std::uint64_t ExecutionTimeMonitor::throttled_usec(std::string_view group) const
         return 0U;
     }
     return metrics_->throttled_usec(group);
+}
+
+bool ExecutionTimeMonitor::has_tick_jitter() const noexcept {
+    return metrics_.has_value() && metrics_->has_tick_jitter();
+}
+
+void ExecutionTimeMonitor::record_tick_duration_us(double tick_us) noexcept {
+    if (metrics_.has_value()) {
+        metrics_->record_tick_jitter_us(tick_us);
+    }
+}
+
+metrics::HistogramSnapshot ExecutionTimeMonitor::tick_jitter_snapshot() const noexcept {
+    if (!metrics_.has_value()) {
+        return {};
+    }
+    return metrics_->tick_jitter_snapshot();
+}
+
+std::optional<metrics::MetricRecord> ExecutionTimeMonitor::tick_jitter_record() const noexcept {
+    if (!metrics_.has_value()) {
+        return std::nullopt;
+    }
+    return metrics_->tick_jitter_record();
 }
 
 } // namespace nexigen::exec::detail

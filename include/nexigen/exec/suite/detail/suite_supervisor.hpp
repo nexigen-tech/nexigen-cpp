@@ -35,6 +35,9 @@ inline constexpr std::uint64_t suite_poll_interval_ms = 100;
 /// @param suite_dir Absolute suite directory containing the report files.
 /// @param report_fd Write end of the start-report pipe; the supervisor writes
 ///        one `StartReport` and closes it.
+/// @param max_explicit_histograms Explicit-histogram capacity reserved for the
+///        tick-jitter instrument; zero exercises the fail-fast registration
+///        path before the control transport opens.
 /// @note Spec `exec/app-suite`, requirement "Suite supervisor loop uses an
 ///       explicit application state machine".
 /// @note Spec `exec/app-suite`, requirement "Failure impact restarts the whole
@@ -43,6 +46,6 @@ inline constexpr std::uint64_t suite_poll_interval_ms = 100;
 ///       and policy events".
 /// @warning Forks and signals processes; does not return to its caller.
 void run_suite_supervisor(const SuiteManifest& manifest, const std::string& suite_dir,
-                          int report_fd);
+                          int report_fd, std::uint32_t max_explicit_histograms = 1U);
 
 } // namespace nexigen::exec::detail

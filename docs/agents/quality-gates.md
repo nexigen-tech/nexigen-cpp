@@ -30,7 +30,7 @@ It is idempotent.
 | Vocabulary | `cmake/check_vocabulary.py` | `GLOSSARY.md` aliases, `cmake/vocabulary-allowlist.tsv` |
 | Build budget | `cmake/check_build_budget.py` | `quality/build-budget.tsv`, `quality/foundational-headers.txt` |
 | Sampled header cost (release bar) | `cmake/measure_header_cost.py`, `cmake/release_bar.py` (`header-cost`) | `cmake/header-cost-sample.txt`, `quality/header-cost.tsv` |
-| Latency baseline (report-only) | `cmake/check_latency.py`, `cmake/release_bar.py` (`latency`) | `quality/latency.tsv` (nightly artifact) |
+| Latency budget + regression | `cmake/check_latency.py --budget`, `cmake/release_bar.py` (`latency`) | `quality/latency.tsv`, `quality/latency-budget.tsv`, `quality/latency-history.tsv` (nightly artifacts) |
 | Module layering | `cmake/check_layering.py` | `cmake/layering.tsv`, `cmake/layering-baseline.tsv`, `quality/shim-budget.tsv` |
 | Architecture/documentation facts parity | `cmake/check_architecture_docs.py` | `docs/architecture.md`, `docs/project-brief.md`, `docs/project-overview-rus.md`, `docs/project-overview.md`, `README.md`, `cmake/layering.tsv`, `cmake/link-targets.tsv`, `include/nexigen/`, CMake targets, `openspec/specs/`, `docs/adr/` |
 | Detail privacy | `cmake/check_detail_privacy.py` | `cmake/detail-api-baseline.tsv` |
@@ -589,7 +589,7 @@ compare against the recorded numbers. A runner without a configured
 measured maximum (4 561 ms), so a FAIL on a loaded runner means re-measure on a
 quiet machine, not relax a header.
 
-### Latency baseline
+### Latency budget and regression
 
 ```sh
 cmake -S . -B build/latency -G Ninja \
@@ -600,6 +600,8 @@ cmake --build build/latency --target nexigen-latency --parallel 2
 scripts/run-latency.sh build/latency
 python3 cmake/check_latency.py --root .
 python3 cmake/check_latency.py --root . --report
+python3 cmake/check_latency.py --root . --budget --history quality/latency-history.tsv
+python3 cmake/check_latency.py --root . --self-test
 ```
 
 `benchmarks/latency/` builds only with `NEXIGEN_BUILD_LATENCY_BENCHMARKS=ON` and
@@ -622,27 +624,50 @@ that the series is not directly comparable. `--report` prints the p99.9 per
 scenario and the host. `--self-test` covers every rule, and
 `tests/quality/latency_gate_test.py` exercises the same cases against a temp
 artifact. `benchmarks/latency/tests/latency_binary_test.py` covers the
-refused-pin and COM-missing paths at the binary level; it is registered as a
-CTest entry when the benchmark option and tests are enabled. A COM build runs
-the five scenarios and asserts the six-line artifact; a COM-free build asserts
-exit 2, the missing-option message and no partial artifact. The
+refused-pin, COM-missing and delay-injection paths at the binary level; it is
+registered as a CTest entry when the benchmark option and tests are enabled. A
+COM build runs the five scenarios, asserts the six-line artifact, and reruns
+with `NEXIGEN_LATENCY_INJECT_NS=431` to assert the budget gate fails naming
+`supervisor_tick`/budget/measured and passes when the supervisor budget is
+loosened; a COM-free build asserts exit 2, the missing-option message and no
+partial artifact. The
 `nexigen_latency_isolation_test` CTest configures a temporary default tree and
 an opt-in tree and asserts that only the latter has `nexigen-latency` and that
 the `nexigen_exec` sources and compile definitions are identical, so the
 “default build excludes” and “no production instrumentation” scenarios are
 mechanical rather than manual.
 
-The release bar's `latency` row is **report-only**: `SKIP` naming the absent
-artifact when `quality/latency.tsv` is missing, `PASS` with the worst p99.9 and
-the host otherwise. No threshold is evaluated; `--strict` turns an absent
-artifact into a failure. The budget, the regression rule, the delay-injection
-test and the `exec.supervisor.tick_jitter_us` metric belong to the follow-up
-`latency-budget` change after a 30-day observation window. The decision record is
-ADR 0038.
+`cmake/check_latency.py --budget` enforces `quality/latency-budget.tsv`
+(`scenario<TAB>metric<TAB>budget_ns<TAB>slack_pct<TAB>target_date<TAB>adr`, one
+row per metric: `latency.p999` for all five scenarios plus `jitter.p999` for
+`supervisor_tick`). The absolute rule fails when a measured p99.9 exceeds
+`budget_ns`; the regression rule reads the non-committed
+`quality/latency-history.tsv`
+(`# last_run<TAB>method<TAB>scenario<TAB>p99_9_ns<TAB>host<TAB>cpu`, one row per
+scenario per run, newest last) and fails only when the current five-run median
+(four prior runs plus the current run) exceeds the previous five-run median by
+both >15 % and >2σ of those five runs; one bound alone reports the movement and
+passes. Nine prior runs and a matching `method` are required (a missing/short
+history or a method change fails asking for a complete history or a fresh
+baseline). A `slack_pct` increase against the committed budget file (`--baseline`
+or `git show HEAD:quality/latency-budget.tsv`) or an expired `target_date`
+requires a row ADR naming the `latency` gate; a missing budget file fails. The
+delay-injection hook `NEXIGEN_LATENCY_INJECT_NS` lives only in the benchmark
+`supervisor_tick` harness and makes the gate fail at the baseline p99.9 when the
+budget is not loosened. The decision record is ADR 0039.
+
+The release bar's `latency` row runs the budget gate: `FAIL` on a budget or
+regression breach or a missing budget/history file, `PASS` otherwise, and `SKIP`
+only when the current `quality/latency.tsv` artifact is absent (`--strict`
+turns that skip into a failure). The report-only checker path (without
+`--budget`) remains available for schema/freshness and `--report`.
 
 The schedule-only `latency-nightly` job in `.github/workflows/ci.yml` runs on
 `[self-hosted, linux, nexigen-cgroup]`, configures with the benchmark switch and
-COM enabled, runs the five scenarios, enforces the artifact and uploads it. It is
+COM enabled, runs the five scenarios, enforces the artifact schema/freshness,
+restores/appends/saves/uploads `quality/latency-history.tsv` from the Actions
+cache even on failure, and then runs
+`check_latency.py --root . --budget --history quality/latency-history.tsv`. It is
 never triggered by a pull request.
 
 ### Supply chain
