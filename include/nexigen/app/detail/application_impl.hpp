@@ -2,12 +2,15 @@
 /// @brief Compiled application runtime body for `Application<Policy>`.
 ///
 /// The public `nexigen/app/application.hpp` declares the facade; this header
-/// owns the runtime state, and `src/app/application.cpp` owns the member
-/// definitions. The library compiles the definitions once per built-in policy
-/// (`src/app/application_<policy>.cpp`). A user-defined policy includes
+/// owns the runtime state and delegates optional PHM/EM/SM handle ownership to
+/// `detail::ApplicationSupervision` in `detail/application_supervision.hpp`.
+/// The library compiles the definitions once per built-in policy
+/// (`src/app/application_<policy>.cpp`) through `src/app/application.cpp`. A
+/// user-defined policy includes
 /// `nexigen/app/detail/application_impl_definitions.hpp`, which brings this
-/// header and the member definitions, in the translation unit that instantiates
-/// `Application<Policy>`; omitting it leaves the facade members undefined.
+/// header, the TelemetryCore definitions support and the member definitions in
+/// the translation unit that instantiates `Application<Policy>`; omitting it
+/// leaves the facade members undefined.
 ///
 /// @note Spec `app/compile-surface`, requirement "The application header
 ///       declares the facade and does not define the runtime".
@@ -33,26 +36,18 @@
 #include <nexigen/app/application.hpp>
 #include <nexigen/app/application_events.hpp>
 #include <nexigen/app/application_templates.hpp>
+#include <nexigen/app/detail/application_supervision.hpp>
 #include <nexigen/app/command_line.hpp>
 #include <nexigen/app/embedded_time_base.hpp>
 #include <nexigen/app/sigpipe_guard.hpp>
-#include <nexigen/app/supervision_channels.hpp>
 #include <nexigen/app/telemetry_core.hpp>
-#include <nexigen/com/pubsub/client.hpp>
 #include <nexigen/com/event/event_consumer_set.hpp>
-#include <nexigen/com/field/field.hpp>
 #include <nexigen/com/pubsub/node.hpp>
-#include <nexigen/com/pubsub/service_name.hpp>
-#include <nexigen/sm/application_state_reporter.hpp>
-#include <nexigen/contracts/group_state_payload.hpp>
-#include <nexigen/contracts/trigger_request.hpp>
-#include <nexigen/contracts/trigger_response.hpp>
 #include <nexigen/metrics/counter.hpp>
 #include <nexigen/metrics/explicit_histogram.hpp>
 #include <nexigen/metrics/gauge.hpp>
 #include <nexigen/metrics/meter.hpp>
 #include <nexigen/phm/health_state.hpp>
-#include <nexigen/phm/supervised_entity.hpp>
 
 namespace nexigen::app::detail {
 
@@ -162,7 +157,9 @@ public:
             return std::unexpected(ApplicationCreateError{
                 core::ErrorCode::SystemError, "app: event consumer set could not be created\n"});
         }
-        if (auto status = create_supervision(settings); !status) {
+        if (auto status =
+                supervision_.initialize(*node_, settings.supervision, app_id_.text(), app_name_);
+            !status) {
             return std::unexpected(status.error());
         }
         return {};
@@ -204,54 +201,31 @@ public:
     }
 
     /// @brief Whether optional supervision was constructed.
-    [[nodiscard]] bool supervised() const noexcept { return supervised_entity_.has_value(); }
+    [[nodiscard]] bool supervised() const noexcept { return supervision_.supervised(); }
 
     /// @brief Report one checkpoint id on the PHM channel.
     [[nodiscard]] com::Status report_checkpoint(std::uint32_t checkpoint_id) noexcept {
-        if (!supervised_entity_) {
-            return std::unexpected(com::Error::InvalidState);
-        }
-        return supervised_entity_->report_checkpoint(checkpoint_id);
+        return supervision_.report_checkpoint(checkpoint_id);
     }
 
     /// @brief Report one health state on the PHM channel.
     [[nodiscard]] com::Status report_health(phm::HealthState state) noexcept {
-        if (!supervised_entity_) {
-            return std::unexpected(com::Error::InvalidState);
-        }
-        return supervised_entity_->report_health(state);
+        return supervision_.report_health(state);
     }
 
     /// @brief Report EM readiness on the derived channel.
-    [[nodiscard]] com::Status report_ready() noexcept {
-        if (!readiness_reporter_) {
-            return std::unexpected(com::Error::InvalidState);
-        }
-        return readiness_reporter_->report(nexigen::contracts::AppState::Running);
-    }
+    [[nodiscard]] com::Status report_ready() noexcept { return supervision_.report_ready(); }
 
     /// @brief Read the current SM Function Group state without blocking.
     [[nodiscard]] com::Result<nexigen::contracts::GroupStatePayload> group_state() const noexcept {
-        if (!group_state_reader_) {
-            return std::unexpected(com::Error::InvalidState);
-        }
-        return group_state_reader_->get();
+        return supervision_.group_state();
     }
 
     /// @brief Send one SM trigger request and return the arbitration response.
     [[nodiscard]] com::Result<nexigen::contracts::TriggerResponse>
     trigger(std::string_view target_state, std::string_view requester_id,
             std::chrono::milliseconds timeout = std::chrono::milliseconds{100}) noexcept {
-        if (!trigger_client_) {
-            return std::unexpected(com::Error::InvalidState);
-        }
-        nexigen::contracts::TriggerRequest request{};
-        if (!fill_name(request.function_group, channels_.function_group) ||
-            !fill_name(request.target_state, target_state) ||
-            !fill_name(request.requester_id, requester_id)) {
-            return std::unexpected(com::Error::InvalidArgument);
-        }
-        return trigger_client_->call(request, timeout);
+        return supervision_.trigger(target_state, requester_id, timeout);
     }
 
     /// @brief Drain telemetry and restore process-global state (idempotent).
@@ -264,10 +238,7 @@ public:
         if (infra_) {
             status = infra_->shutdown();
         }
-        trigger_client_.reset();
-        group_state_reader_.reset();
-        readiness_reporter_.reset();
-        supervised_entity_.reset();
+        supervision_.shutdown();
         if (sigpipe_) {
             sigpipe_->restore();
         }
@@ -419,95 +390,6 @@ public:
     }
 
 private:
-    /// @brief Copy a bounded name into a fixed SM request buffer.
-    template <std::size_t N>
-    [[nodiscard]] static bool fill_name(char (&destination)[N], std::string_view text) noexcept {
-        if (text.size() >= N) {
-            return false;
-        }
-        for (std::size_t index = 0; index < text.size(); ++index) {
-            destination[index] = text[index];
-        }
-        destination[text.size()] = '\0';
-        return true;
-    }
-
-    /// @brief Map a transport failure onto the application's error vocabulary.
-    [[nodiscard]] static ApplicationCreateError transport_error(com::Error error) noexcept {
-        return ApplicationCreateError::from_transport(error);
-    }
-
-    /// @brief Open the optional PHM, EM, and SM supervision handles.
-    [[nodiscard]] core::Result<void, ApplicationCreateError>
-    create_supervision(const Settings& settings) noexcept {
-        const char* const environment_group = std::getenv("NEXIGEN_FUNCTION_GROUP");
-        channels_ = resolve_supervision_channels(settings.supervision, app_id_.text(), app_name_,
-                                                 environment_group == nullptr
-                                                     ? std::string_view{}
-                                                     : std::string_view{environment_group});
-        if (!channels_.enabled) {
-            return {};
-        }
-
-        auto checkpoint = com::ServiceName::create(channels_.checkpoint_service.c_str());
-        if (!checkpoint) {
-            return std::unexpected(transport_error(checkpoint.error()));
-        }
-        auto health = com::ServiceName::create(channels_.health_service.c_str());
-        if (!health) {
-            return std::unexpected(transport_error(health.error()));
-        }
-
-        std::optional<phm::ClaimConfig> claim{};
-        if (channels_.claim_enabled) {
-            auto claim_channel = com::ServiceName::create(channels_.claim_channel.c_str());
-            if (!claim_channel) {
-                return std::unexpected(transport_error(claim_channel.error()));
-            }
-            auto claim_event = com::ServiceName::create(channels_.claim_event.c_str());
-            if (!claim_event) {
-                return std::unexpected(transport_error(claim_event.error()));
-            }
-            claim.emplace(phm::ClaimConfig{*claim_channel, *claim_event, channels_.claim_interval});
-        }
-
-        auto entity = phm::SupervisedEntity::create(*node_, app_name_, *checkpoint, *health, claim);
-        if (!entity) {
-            return std::unexpected(transport_error(entity.error()));
-        }
-        supervised_entity_.emplace(std::move(*entity));
-
-        auto reporter = nexigen::sm::ApplicationStateReporter::create(*node_, app_name_);
-        if (!reporter) {
-            return std::unexpected(transport_error(reporter.error()));
-        }
-        readiness_reporter_.emplace(std::move(*reporter));
-
-        auto group_name = com::ServiceName::create(channels_.group_state_service.c_str());
-        if (!group_name) {
-            return std::unexpected(transport_error(group_name.error()));
-        }
-        auto reader =
-            com::FieldListener<nexigen::contracts::GroupStatePayload>::open(*node_, *group_name);
-        if (!reader) {
-            return std::unexpected(transport_error(reader.error()));
-        }
-        group_state_reader_.emplace(std::move(*reader));
-
-        auto trigger_name = com::ServiceName::create(channels_.trigger_service.c_str());
-        if (!trigger_name) {
-            return std::unexpected(transport_error(trigger_name.error()));
-        }
-        auto client =
-            com::Client<nexigen::contracts::TriggerRequest,
-                        nexigen::contracts::TriggerResponse>::create(*node_, *trigger_name);
-        if (!client) {
-            return std::unexpected(transport_error(client.error()));
-        }
-        trigger_client_.emplace(std::move(*client));
-        return {};
-    }
-
     /// @brief Create the app meter lazily on the first instrument request.
     [[nodiscard]] bool ensure_meter() noexcept {
         if (meter_ != nullptr) {
@@ -531,15 +413,8 @@ private:
     metrics::Meter* meter_{nullptr};                 ///< Lazily created app meter.
     std::vector<std::unique_ptr<detail::InputAttachment>> subscriptions_{}; ///< Type-erased inputs.
     std::optional<com::EventConsumerSet<Application<Policy>::max_subscriptions>>
-        consumer_set_{};             ///< Input WaitSet.
-    SupervisionChannels channels_{}; ///< Resolved supervision service names.
-    std::optional<phm::SupervisedEntity> supervised_entity_{}; ///< PHM checkpoint/health handle.
-    std::optional<nexigen::sm::ApplicationStateReporter> readiness_reporter_{}; ///< EM readiness.
-    std::optional<com::FieldListener<nexigen::contracts::GroupStatePayload>>
-        group_state_reader_{}; ///< SM state.
-    std::optional<
-        com::Client<nexigen::contracts::TriggerRequest, nexigen::contracts::TriggerResponse>>
-        trigger_client_{}; ///< SM.
+        consumer_set_{};                   ///< Input WaitSet.
+    ApplicationSupervision supervision_{}; ///< Optional PHM/EM/SM supervision ownership.
     std::vector<std::unique_ptr<detail::OutputAttachment>>
         outputs_{};                                       ///< Type-erased output ports.
     std::vector<core::SettingsDiagnostic> diagnostics_{}; ///< Retained cold-path failures.

@@ -65,7 +65,6 @@ target_sources(nexigen_metrics
         "../../include/nexigen/metrics/detail/affinity.hpp"
         "../../include/nexigen/metrics/detail/exposition_buffer.hpp"
         "../../include/nexigen/metrics/detail/history_writer.hpp"
-        "../../include/nexigen/metrics/detail/http_front.hpp"
         "../../include/nexigen/metrics/detail/kind_registry.hpp"
         "../../include/nexigen/metrics/detail/layout.hpp"
         "../../include/nexigen/metrics/detail/metric_aggregator.hpp"

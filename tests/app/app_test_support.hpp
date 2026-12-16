@@ -38,6 +38,7 @@
 
 #include <nexigen/app/command_line.hpp>
 #include <nexigen/app/telemetry_core.hpp>
+#include <nexigen/app/detail/telemetry_core_impl.hpp>
 #include <nexigen/app/app_settings.hpp>
 #include <nexigen/app/stop_reason.hpp>
 #include <nexigen/app/telemetry_layout.hpp>

@@ -1,5 +1,54 @@
 # Changelog
 
+## Unreleased — decompose-exec
+
+### `exec` sub-area targets, TelemetryCore declaration surface and application supervision helper
+
+`exec` remains one rank-6 module with namespace `nexigen::exec` and unchanged
+include paths, but `nexigen_exec` is now an INTERFACE umbrella over three
+ordered exported/installed STATIC sub-area targets: `nexigen_exec_manifest`,
+`nexigen_exec_state_control` and `nexigen_exec_supervision` (ADR 0046). Every
+one of the 63 exec headers (48 public, 15 detail) is owned exactly once; the
+same-module target graph is acyclic and checked by `check_link_graph.py`
+(downward ownership includes pass, upward/missing links and target cycles fail,
+umbrella propagation reaches sub-area dependencies). `ExecutionStateTracker`
+definitions moved out of line to `src/exec/state/execution_state_tracker.cpp`;
+`suite_manifest.cpp` split into parsing/serialization and
+`suite_manifest_validation.cpp`; `execution_manager.cpp` split into
+orchestration and `execution_manager_launch.cpp`. Public paths, symbols, JSON,
+CLI text and behavior are unchanged.
+
+- **TelemetryCore split.** `include/nexigen/app/telemetry_core.hpp` is a
+  declaration surface (closure 7 headers against the new ≤ 15 budget, down
+  from 125) over opaque `detail::TelemetryCoreImpl`; the inline stop atomic and
+  run loop stay direct and delegate the time-base check to compiled
+  `begin_tick()`. `include/nexigen/app/detail/telemetry_core_impl.hpp` is the
+  COM-free installed definitions-support header; `src/app/telemetry_core.cpp`
+  explicitly instantiates Console/File/Null policies and the COM-gated
+  `src/app/telemetry_core_iceoryx2.cpp` instantiates the canonical Iceoryx2
+  policy. Custom policy test/example TUs include the support header, which is
+  installed unconditionally and allowlisted in packaging with the three
+  application support headers.
+- **Application supervision split.** `detail::ApplicationSupervision` in
+  `include/nexigen/app/detail/application_supervision.hpp` (COM-gated installed
+  support) owns resolved channels, PHM `SupervisedEntity`, SM reporter,
+  group-state listener and trigger client; `application_impl.hpp` delegates
+  construction, reporting/queries and ordered shutdown, while `application.hpp`
+  API/25-header closure/budget 50 stay unchanged.
+- **Tests, packaging and quality metadata.** Packaging smoke runs a custom
+  TelemetryCore policy consumer in both COM modes; tests add a declaration-only
+  TelemetryCore compile-surface probe and built-in Console/File/Null/Iceoryx2
+  link probes, plus same-module/umbrella/cycle scenario tests and the four
+  definitions-support allowlist entries in the install-surface check. Configure
+  baselines, traceability (`exec/subareas`, extended `app/compile-surface` and
+  `quality/target-ownership`), build-budget ceilings (`header_ratio` 1.481,
+  `json_reach_share` 10.2, `header_closure_over_50` 11; `public_headers` 567
+  unchanged, root `CMakeLists.txt` 400 lines) and coverage/header-cost rows are
+  measured and recorded in ADR 0046. Architecture tables/facts (612 headers =
+  567 public + 45 detail, 247 `src` `.cpp`, `exec` type `INTERFACE`, `app`
+  headers 33), architecture rules rules 1.3/1.9/3.6/7.2/7.5/refinement log,
+  quality-gates docs, `TODO.md` and `CHANGELOG.md` follow the tree.
+
 ## Unreleased — contracts-com-split
 
 ### `contracts` core-only (R1) and readiness reporter moved to COM-gated `sm`

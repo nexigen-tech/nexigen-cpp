@@ -22,6 +22,7 @@
 #include <utility>
 
 #include <nexigen/app/telemetry_core.hpp>
+#include <nexigen/app/detail/telemetry_core_impl.hpp>
 #include <nexigen/chrono/null_sink.hpp>
 #include <nexigen/core/log_level.hpp>
 #include <nexigen/core/result.hpp>

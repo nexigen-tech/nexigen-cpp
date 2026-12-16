@@ -513,10 +513,13 @@ def scan_includes(root: Path, ranks: dict[str, int],
 
     Header includes also carry (owner target, public, count) so the gate can
     resolve them against the owning target instead of the whole module.
+    Same-module header includes are collected separately with both owning
+    targets so a sibling target cannot satisfy an include unless it is linked.
     """
     hdr: dict[str, dict[str, int]] = {}
     src: dict[str, dict[str, int]] = {}
     header_includes: list[tuple[str | None, str, str, bool, int]] = []
+    same_module_includes: list[tuple[str, str, str, bool, int]] = []
     ownership = owner_by_header or {}
     for directory in ("include", "src"):
         base = root / directory
@@ -532,6 +535,7 @@ def scan_includes(root: Path, ranks: dict[str, int],
             counts = hdr if directory == "include" else src
             owner = ownership.get(rel.as_posix()) if directory == "include" else None
             per_dependency: dict[str, int] = {}
+            same_module_counts: dict[str, int] = {}
             text = path.read_text(encoding="utf-8", errors="ignore")
             for line in text.splitlines():
                 match = layering.INCLUDE.match(line)
@@ -541,7 +545,15 @@ def scan_includes(root: Path, ranks: dict[str, int],
                 if not module_match:
                     continue
                 target_module = module_match.group(1)
-                if target_module == own or target_module not in ranks:
+                if target_module not in ranks:
+                    continue
+                if target_module == own:
+                    if owner is not None:
+                        dep_rel = "include/" + match.group(1)
+                        dep_owner = ownership.get(dep_rel)
+                        if dep_owner is not None and dep_owner[0] != owner[0]:
+                            same_module_counts[dep_owner[0]] = (
+                                same_module_counts.get(dep_owner[0], 0) + 1)
                     continue
                 counts.setdefault(own, {})
                 counts[own][target_module] = counts[own].get(target_module, 0) + 1
@@ -549,18 +561,71 @@ def scan_includes(root: Path, ranks: dict[str, int],
             if directory == "include":
                 for target_module, count in sorted(per_dependency.items()):
                     header_includes.append(
-                        (owner[0] if owner else None, own, target_module,
-                         owner[1] if owner else True, count))
-    return hdr, src, header_includes
+                        (owner[0] if owner is not None else None, own,
+                         target_module, owner[1] if owner is not None else True,
+                         count))
+                if owner is not None:
+                    for dep_target, count in sorted(same_module_counts.items()):
+                        same_module_includes.append(
+                            (owner[0], own, dep_target, owner[1], count))
+    return hdr, src, header_includes, same_module_includes
+
+
+def _target_allowed(dep: str, module: str, current: str,
+                    targets_by_module: dict[str, list[str]],
+                    primary_of: dict[str, str],
+                    target_module: dict[str, str]) -> bool:
+    """Whether traversal may enter `dep` from `current`.
+
+    Traversal follows declared links from the module's own targets, from any
+    foreign primary target, and across same-module target edges (the umbrella
+    -> sub-area chain). A foreign secondary target is never entered through
+    its own links unless it is part of the starting module.
+    """
+    if dep in targets_by_module.get(module, ()) or dep in primary_of.values():
+        return True
+    return target_module.get(dep) == target_module.get(current)
 
 
 def reachable_from_target(target: str, module: str,
                           edges: dict[str, dict[str, set[str]]],
                           target_module: dict[str, str],
-                          propagate_only: bool) -> set[str]:
-    """Modules reachable from one owning target through its declared links."""
+                          propagate_only: bool,
+                          targets_by_module: dict[str, list[str]] | None = None,
+                          primary_of: dict[str, str] | None = None
+                          ) -> tuple[set[str], set[str]]:
+    """Return (reachable modules, reachable targets) from one owning target."""
+    targets_by_module = targets_by_module or {}
+    primary_of = primary_of or {}
     seen = {target}
     stack = [target]
+    reached_modules: set[str] = set()
+    while stack:
+        current = stack.pop()
+        for dependency, visibilities in edges.get(current, {}).items():
+            if propagate_only and not (visibilities & PROPAGATING):
+                continue
+            dependency_module = target_module.get(dependency)
+            if dependency_module is None:
+                continue
+            if dependency_module != module:
+                reached_modules.add(dependency_module)
+            if _target_allowed(dependency, module, current, targets_by_module,
+                               primary_of, target_module) and dependency not in seen:
+                seen.add(dependency)
+                stack.append(dependency)
+    return reached_modules, seen
+
+
+def reachable_modules(module: str, edges: dict[str, dict[str, set[str]]],
+                      targets_by_module: dict[str, list[str]],
+                      primary_of: dict[str, str],
+                      target_module: dict[str, str],
+                      propagate_only: bool) -> set[str]:
+    """Modules reachable from every target of `module` under the D3 rule."""
+    own_targets = set(targets_by_module.get(module, ()))
+    seen = set(own_targets)
+    stack = sorted(seen)
     reached: set[str] = set()
     while stack:
         current = stack.pop()
@@ -572,35 +637,9 @@ def reachable_from_target(target: str, module: str,
                 continue
             if dependency_module != module:
                 reached.add(dependency_module)
-            if dependency not in seen:
-                seen.add(dependency)
-                stack.append(dependency)
-    return reached
-
-
-def reachable_modules(module: str, edges: dict[str, dict[str, set[str]]],
-                      targets_by_module: dict[str, list[str]],
-                      primary_of: dict[str, str],
-                      target_module: dict[str, str],
-                      propagate_only: bool) -> set[str]:
-    """Modules reachable from every target of `module` under the D3 rule."""
-    own_targets = set(targets_by_module.get(module, ()))
-    allowed = set(own_targets)
-    allowed.update(primary_of.values())
-    seen = set(own_targets)
-    stack = sorted(seen)
-    reached: set[str] = set()
-    while stack:
-        target = stack.pop()
-        for dependency, visibilities in edges.get(target, {}).items():
-            if propagate_only and not (visibilities & PROPAGATING):
-                continue
-            dependency_module = target_module.get(dependency)
-            if dependency_module is None:
-                continue
-            if dependency_module != module:
-                reached.add(dependency_module)
-            if dependency in allowed and dependency not in seen:
+            if (_target_allowed(dependency, module, current, targets_by_module,
+                                primary_of, target_module)
+                    and dependency not in seen):
                 seen.add(dependency)
                 stack.append(dependency)
     return reached
@@ -612,6 +651,8 @@ def collect_violations(ranks: dict[str, int],
                        hdr: dict[str, dict[str, int]],
                        src: dict[str, dict[str, int]],
                        header_includes: list[tuple[str | None, str, str, bool, int]]
+                       | None = None,
+                       same_module_includes: list[tuple[str, str, str, bool, int]]
                        | None = None):
     """Return key -> {count, message} for every rule violation."""
     violations: dict[tuple[str, str, str, str], dict[str, object]] = {}
@@ -644,10 +685,12 @@ def collect_violations(ranks: dict[str, int],
                 f"(hdr, {count} line(s))")})
             violations[key]["count"] += count
             continue
-        propagating = reachable_from_target(owner, module, edges,
-                                            target_module, True) \
-            if public else reachable_from_target(owner, module, edges,
-                                                 target_module, False)
+        propagating, _targets = reachable_from_target(
+            owner, module, edges, target_module, True,
+            targets_by_module, primary_of) \
+            if public else reachable_from_target(
+                owner, module, edges, target_module, False,
+                targets_by_module, primary_of)
         if dependency in propagating:
             continue
         key = (module, dependency, INCLUDE_WITHOUT_LINK, "hdr")
@@ -655,6 +698,56 @@ def collect_violations(ranks: dict[str, int],
             f"{module} -> {dependency}: include without link "
             f"(hdr, {count} line(s); owner {owner})")})
         violations[key]["count"] += count
+
+    for owner, module, dependency_owner, public, count in (same_module_includes or []):
+        _modules, targets_reached = reachable_from_target(
+            owner, module, edges, target_module, public,
+            targets_by_module, primary_of)
+        if dependency_owner in targets_reached:
+            continue
+        key = (module, dependency_owner, INCLUDE_WITHOUT_LINK, "hdr")
+        violations.setdefault(key, {"count": 0, "message": (
+            f"{owner} -> {dependency_owner} (same module {module}): "
+            f"include without link (hdr, {count} line(s); owner {owner})")})
+        violations[key]["count"] += count
+
+    # Same-module target links must be acyclic (sub-area ownership chain).
+    same_edges: dict[str, list[str]] = {}
+    for target, dependencies in edges.items():
+        module = target_module.get(target)
+        if module is None:
+            continue
+        for dependency in dependencies:
+            if target_module.get(dependency) == module:
+                same_edges.setdefault(target, []).append(dependency)
+    visiting: set[str] = set()
+    visited: set[str] = set()
+    cycle: list[str] = []
+
+    def _visit(node: str, path: list[str]) -> bool:
+        if node in visiting:
+            cycle[:] = path[path.index(node):] + [node]
+            return True
+        if node in visited:
+            return False
+        visiting.add(node)
+        path.append(node)
+        for nxt in sorted(same_edges.get(node, ())):
+            if _visit(nxt, path):
+                return True
+        path.pop()
+        visiting.remove(node)
+        visited.add(node)
+        return False
+
+    for node in sorted(same_edges):
+        if _visit(node, []):
+            key = (target_module.get(cycle[0], ""), cycle[0], "target-cycle", "-")
+            violations[key] = {
+                "count": 1,
+                "message": (f"same-module target cycle: {' -> '.join(cycle)}"),
+            }
+            break
 
     for module in sorted(ranks):
         any_link = reachable_modules(module, edges, targets_by_module,
@@ -807,9 +900,9 @@ def run(root: Path, cmake_path: Path, targets_path: Path, table_path: Path,
     errors.extend(ownership_errors)
     if ownership_json is not None and not ownership_errors:
         write_ownership_json(ownership_json, owner, targets)
-    hdr, src, header_includes = scan_includes(root, ranks, owner)
+    hdr, src, header_includes, same_module_includes = scan_includes(root, ranks, owner)
     violations = collect_violations(ranks, targets, edges, hdr, src,
-                                    header_includes)
+                                    header_includes, same_module_includes)
 
     baselined: dict[tuple[str, str, str, str], dict[str, str]] = {}
     for row in baseline_rows:

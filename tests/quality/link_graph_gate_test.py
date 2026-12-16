@@ -365,6 +365,55 @@ class OwnershipTest(GateTest):
         for header, target in expected.items():
             self.assertEqual(owner[header][0], target, header)
 
+    # -- same-module sub-area targets (change decompose-exec) ---------------
+
+    def _high_subareas(self) -> None:
+        self.add_target("nexigen_high_manifest", "high", "secondary")
+        self.add_target("nexigen_high_supervision", "high", "secondary")
+
+    def test_same_module_downward_include_passes(self) -> None:
+        self._high_subareas()
+        self.add_link("target_link_libraries(nexigen_high_supervision PUBLIC "
+                      "nexigen_high_manifest)")
+        self.write_owned("include/nexigen/high/manifest.hpp", "#pragma once\n",
+                         target="nexigen_high_manifest")
+        self.write_owned("include/nexigen/high/supervision.hpp",
+                         "#pragma once\n#include <nexigen/high/manifest.hpp>\n",
+                         target="nexigen_high_supervision")
+        self.assert_passes()
+
+    def test_same_module_upward_include_fails(self) -> None:
+        self._high_subareas()
+        self.add_link("target_link_libraries(nexigen_high_supervision PUBLIC "
+                      "nexigen_high_manifest)")
+        self.write_owned("include/nexigen/high/supervision.hpp", "#pragma once\n",
+                         target="nexigen_high_supervision")
+        self.write_owned("include/nexigen/high/manifest.hpp",
+                         "#pragma once\n#include <nexigen/high/supervision.hpp>\n",
+                         target="nexigen_high_manifest")
+        self.assert_fails("include without link (hdr, 1 line(s); "
+                          "owner nexigen_high_manifest)")
+
+    def test_umbrella_reaches_subarea_dependencies(self) -> None:
+        self._high_subareas()
+        self.add_link("target_link_libraries(nexigen_high PUBLIC nexigen_high_manifest)")
+        self.add_link("target_link_libraries(nexigen_high PUBLIC nexigen_high_supervision)")
+        self.add_link("target_link_libraries(nexigen_high_manifest PUBLIC nexigen_low)")
+        self.write_owned("include/nexigen/low/value.hpp", "#pragma once\n",
+                         target="nexigen_low")
+        self.write_owned("include/nexigen/high/umbrella.hpp",
+                         "#pragma once\n#include <nexigen/low/value.hpp>\n",
+                         target="nexigen_high")
+        self.assert_passes()
+
+    def test_same_module_target_cycle_fails(self) -> None:
+        self._high_subareas()
+        self.add_link("target_link_libraries(nexigen_high_manifest PUBLIC "
+                      "nexigen_high_supervision)")
+        self.add_link("target_link_libraries(nexigen_high_supervision PUBLIC "
+                      "nexigen_high_manifest)")
+        self.assert_fails("same-module target cycle")
+
     def test_source_include_still_uses_the_modules_links(self) -> None:
         self.add_target("nexigen_high_com", "high", "secondary")
         self.add_link("target_link_libraries(nexigen_high_com PUBLIC nexigen_mid)")

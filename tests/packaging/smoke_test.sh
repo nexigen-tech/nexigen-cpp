@@ -4,8 +4,8 @@
 #
 # It also checks the packaged public surface (spec packaging, change
 # install-public-surface, definition-support exception in
-# custom-policy-definitions): only the two documented app/detail/ definitions
-# headers are installed, no source file is installed under include/, the
+# custom-policy-definitions and decompose-exec): only the four documented
+# app/detail/ definitions-support headers are installed, no source file is installed under include/, the
 # installed public header count equals the non-detail source count per module,
 # and every installed public header compiles as the only project include of its
 # own translation unit.
@@ -96,20 +96,27 @@ if grep -q '^NEXIGEN_ENABLE_COM:BOOL=ON' "$BUILD_DIR/CMakeCache.txt"; then
     COM_BUILD=ON
 fi
 
-# Scenario: only the two documented definitions-support headers are installed
+# Scenario: only the four documented definitions-support headers are installed
 # under detail/, and no source file is installed under include/.
 NEXIGEN_INCLUDE="$PREFIX/include/nexigen"
 unexpected_detail=$(find "$NEXIGEN_INCLUDE" -path '*/detail/*' -type f \
     ! -path "$NEXIGEN_INCLUDE/app/detail/application_impl.hpp" \
-    ! -path "$NEXIGEN_INCLUDE/app/detail/application_impl_definitions.hpp")
+    ! -path "$NEXIGEN_INCLUDE/app/detail/application_impl_definitions.hpp" \
+    ! -path "$NEXIGEN_INCLUDE/app/detail/application_supervision.hpp" \
+    ! -path "$NEXIGEN_INCLUDE/app/detail/telemetry_core_impl.hpp")
 if [[ -n "$unexpected_detail" ]]; then
     printf '%s\n' "$unexpected_detail" | head -5 >&2
     fail "an undocumented detail/ path was installed under $NEXIGEN_INCLUDE"
 fi
-for support_header in application_impl.hpp application_impl_definitions.hpp; do
+[[ -f "$NEXIGEN_INCLUDE/app/detail/telemetry_core_impl.hpp" ]] || \
+    fail "definitions-support header is missing: nexigen/app/detail/telemetry_core_impl.hpp"
+for support_header in application_impl.hpp application_impl_definitions.hpp \
+        application_supervision.hpp; do
     if [[ "$COM_BUILD" == "ON" ]]; then
         [[ -f "$NEXIGEN_INCLUDE/app/detail/$support_header" ]] || \
             fail "definitions-support header is missing: nexigen/app/detail/$support_header"
+    elif [[ -f "$NEXIGEN_INCLUDE/app/detail/$support_header" ]]; then
+        fail "COM-only definitions-support header installed in COM-free package: nexigen/app/detail/$support_header"
     fi
 done
 if find "$PREFIX/include" -type f \( -name '*.cpp' -o -name '*.cc' -o -name '*.c' \) | grep -q .; then
@@ -218,6 +225,8 @@ cmake --build "$PREFIX/consumer-build" --target \
 "$PREFIX/consumer-build/nexigen_runtime_json_consumer"
 "$PREFIX/consumer-build/nexigen_diagnostics_json_consumer"
 
+cmake --build "$PREFIX/consumer-build" --target nexigen_telemetry_core_custom_consumer
+"$PREFIX/consumer-build/nexigen_telemetry_core_custom_consumer"
 if [[ "$COM_BUILD" == "ON" ]]; then
     cmake --build "$PREFIX/consumer-build"
     "$PREFIX/consumer-build/nexigen_consumer"

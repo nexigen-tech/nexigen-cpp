@@ -100,6 +100,12 @@ if(TARGET nexigen::com)
         nexigen::app nexigen::logging nexigen::metrics nexigen::tracing nexigen::com)
 endif()
 
+# Custom TelemetryCore policy consumer (change decompose-exec): links the
+# installed package's definitions support in both COM modes.
+add_executable(nexigen_telemetry_core_custom_consumer telemetry_core_custom.cpp)
+target_link_libraries(nexigen_telemetry_core_custom_consumer PRIVATE
+    nexigen::app nexigen::logging nexigen::metrics nexigen::tracing)
+
 # JSON-free vocabulary consumer (change slim-result-header): compile a TU that
 # includes only error_code.hpp with no nlohmann directory on its include line.
 get_target_property(_nexigen_core_includes nexigen::core INTERFACE_INCLUDE_DIRECTORIES)

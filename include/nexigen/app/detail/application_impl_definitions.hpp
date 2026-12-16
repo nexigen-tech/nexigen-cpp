@@ -8,8 +8,10 @@
 /// The built-in policies reach the same bodies through
 /// `src/app/application.cpp`, which includes this header.
 ///
-/// This header and `application_impl.hpp` are installed as definitions support,
-/// not as public API.
+/// This header, `application_impl.hpp` and `application_supervision.hpp` are
+/// installed as COM-gated definitions support, not as public API;
+/// `telemetry_core_impl.hpp` provides the TelemetryCore definitions in both
+/// COM modes.
 ///
 /// @note Spec `app/compile-surface`, requirement "A user-defined policy is
 ///       supported through a documented definitions header".
@@ -17,6 +19,7 @@
 
 #include <nexigen/app/application_templates.hpp>
 #include <nexigen/app/detail/application_impl.hpp>
+#include <nexigen/app/detail/telemetry_core_impl.hpp>
 
 namespace nexigen::app {
 

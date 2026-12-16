@@ -235,37 +235,6 @@ core::Status write_json_file(std::string_view path, const nlohmann::json& docume
     return {};
 }
 
-core::Result<nlohmann::json> read_json_file(std::string_view path) noexcept {
-    const std::string name(path);
-    const int fd = ::open(name.c_str(), O_RDONLY | O_CLOEXEC);
-    if (fd < 0) {
-        return std::unexpected(core::ErrorCode::SystemError);
-    }
-    std::string text;
-    char buffer[4096];
-    for (;;) {
-        const ssize_t count = ::read(fd, buffer, sizeof(buffer));
-        if (count == 0) {
-            break;
-        }
-        if (count < 0) {
-            if (errno == EINTR) {
-                continue;
-            }
-            static_cast<void>(::close(fd));
-            return std::unexpected(core::ErrorCode::SystemError);
-        }
-        text.append(buffer, static_cast<std::size_t>(count));
-    }
-    static_cast<void>(::close(fd));
-
-    nlohmann::json document = nlohmann::json::parse(text, nullptr, false);
-    if (document.is_discarded()) {
-        return std::unexpected(core::ErrorCode::InvalidArgument);
-    }
-    return document;
-}
-
 core::Status write_resource_json(std::string_view instance_dir,
                                  const ResourceMetadata& metadata) noexcept {
     nlohmann::json document;

@@ -1,11 +1,9 @@
 cmake_minimum_required(VERSION 3.25)
 project(nexigen-cpp VERSION 0.1.0 LANGUAGES CXX)
-
 # Строгий стандарт C++23
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
-
 # Генерируем compile_commands.json (нужен для умного автодополнения в IDE и для OpenCode)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
@@ -293,7 +291,7 @@ set(NEXIGEN_EXPORT_TARGETS
     nexigen_diagnostics
     nexigen_contracts
     nexigen_app
-    nexigen_exec
+    nexigen_exec nexigen_exec_manifest nexigen_exec_supervision nexigen_exec_state_control
     nexigen_hub
     nexigen_recorder nexigen_wire
     nexigen_hw_can
@@ -315,6 +313,9 @@ set_target_properties(nexigen_diagnostics PROPERTIES EXPORT_NAME diagnostics)
 set_target_properties(nexigen_contracts PROPERTIES EXPORT_NAME contracts)
 set_target_properties(nexigen_app         PROPERTIES EXPORT_NAME app)
 set_target_properties(nexigen_exec      PROPERTIES EXPORT_NAME exec)
+set_target_properties(nexigen_exec_manifest PROPERTIES EXPORT_NAME exec_manifest)
+set_target_properties(nexigen_exec_supervision PROPERTIES EXPORT_NAME exec_supervision)
+set_target_properties(nexigen_exec_state_control PROPERTIES EXPORT_NAME exec_state_control)
 set_target_properties(nexigen_hub         PROPERTIES EXPORT_NAME hub)
 set_target_properties(nexigen_recorder    PROPERTIES EXPORT_NAME recorder)
 set_target_properties(nexigen_wire        PROPERTIES EXPORT_NAME wire)
@@ -336,15 +337,16 @@ if(NEXIGEN_ENABLE_COM)
     set_target_properties(nexigen_exec_control PROPERTIES EXPORT_NAME exec_control)
 endif()
 
-# Definitions support (custom-policy-definitions): a custom-policy TU includes
-# these two app/detail/ headers; they are not part of the public header set.
+# Definitions support (custom-policy-definitions, decompose-exec): TelemetryCore support is COM-free.
+install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/include/nexigen/app/detail/telemetry_core_impl.hpp"
+        DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/nexigen/app/detail")
 if(NEXIGEN_ENABLE_COM)
     install(FILES
             "${CMAKE_CURRENT_SOURCE_DIR}/include/nexigen/app/detail/application_impl.hpp"
             "${CMAKE_CURRENT_SOURCE_DIR}/include/nexigen/app/detail/application_impl_definitions.hpp"
+            "${CMAKE_CURRENT_SOURCE_DIR}/include/nexigen/app/detail/application_supervision.hpp"
             DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/nexigen/app/detail")
 endif()
-
 # The installed header tree is the public FILE_SET HEADERS (change
 # module-surface, design D6) plus the definitions-support headers above; other
 # private file sets and internal sources stay out without a PATTERN hack.
@@ -383,7 +385,6 @@ install(FILES
     "${CMAKE_CURRENT_BINARY_DIR}/nexigenConfig.cmake"
     "${CMAKE_CURRENT_BINARY_DIR}/nexigenConfigVersion.cmake"
     DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/nexigen")
-
 # Configure-equivalence fixture (change module-surface, task 3.1): when the
 # variable names a file, dump every library target's sources, include dirs,
 # defines, options, links and PCH for the per-module split to compare against.
@@ -396,5 +397,4 @@ nexigen_write_configure_baseline("${CMAKE_BINARY_DIR}/configure-current.tsv")
 if(NEXIGEN_CONFIGURE_BASELINE)
     nexigen_write_configure_baseline("${NEXIGEN_CONFIGURE_BASELINE}")
 endif()
-
 message(STATUS "⚡ nexigen-cpp configured [Build type: ${CMAKE_BUILD_TYPE}]")

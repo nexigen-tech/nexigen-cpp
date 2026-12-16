@@ -1,66 +1,80 @@
-// nexigen::app — heap-only infrastructure service (change
-// rework-app-as-infrastructure; spec app/application).
-//
-// Composition replaces the old CRTP Application: an application owns an
-// TelemetryCore through make_telemetry_core<Policy>() and uses it as a
-// provider of logging, metrics and tracing. The constructor is private, so
-// automatic/static objects are impossible; the factory allocates once on the
-// heap (cold path) and reports allocation failure as ErrorCode::SystemError.
-//
-// Process-global signal ownership: only one TelemetryCore (of any Policy)
-// may be initialized at a time. A second initialize returns
-// ErrorCode::Conflict; rollback and shutdown release ownership.
+/// @file
+/// @brief Heap-only telemetry infrastructure declaration surface.
+///
+/// `TelemetryCore<Policy, TracerCapacity, TracerThreads>` is the heap-only
+/// infrastructure service composing logging, metrics, tracing, chrono and
+/// signal ownership for a stateless policy. This header is a declaration
+/// surface: the runtime state and member definitions live in the installed
+/// definitions-support header `nexigen/app/detail/telemetry_core_impl.hpp`
+/// and the library compiles the built-in policy instantiations.
+///
+/// A custom policy includes `nexigen/app/detail/telemetry_core_impl.hpp` in the
+/// one translation unit that instantiates the infrastructure. Built-in
+/// policies link the library instantiations; the factory declarations carry
+/// matching `extern template` declarations. The stop atomic and the run loop
+/// stay direct, allocation-free and lock-free.
+///
+/// @note Spec `app/application`, requirement "Heap-only infrastructure
+///       factory".
+/// @note Spec `app/compile-surface`, requirement "The TelemetryCore header is
+///       a budgeted declaration surface".
 #pragma once
 
 #include <atomic>
-#include <cerrno>
 #include <concepts>
 #include <cstddef>
-#include <cstdint>
 #include <memory>
-#include <new>
 #include <optional>
 #include <string_view>
-#include <thread>
 #include <type_traits>
 #include <utility>
 
-#include <poll.h>
-#include <pthread.h>
-#include <signal.h>
-#include <sys/signalfd.h>
-#include <unistd.h>
-
-#include <nexigen/app/app_settings.hpp>
-#include <nexigen/app/command_line.hpp>
-#include <nexigen/app/bootstrap_diagnostics.hpp>
-#include <nexigen/app/diagnostic_forwarder.hpp>
 #include <nexigen/app/stop_reason.hpp>
 #include <nexigen/app/telemetry_identity.hpp>
-#include <nexigen/chrono/time_base_client.hpp>
-#include <nexigen/chrono/time_base_clock.hpp>
-#include <nexigen/chrono/settings.hpp>
-#include <nexigen/core/log_level.hpp>
 #include <nexigen/core/result.hpp>
-#include <nexigen/runtime/thread_management.hpp>
-#include <nexigen/runtime/worker_thread.hpp>
-#include <nexigen/logging/concepts/logger_concept.hpp>
-#include <nexigen/logging/concepts/quiescable_logger_concept.hpp>
-#include <nexigen/metrics/concepts/metric_sink_concept.hpp>
-#include <nexigen/metrics/metric_provider.hpp>
-#include <nexigen/tracing/concepts/tracer_concept.hpp>
-#include <nexigen/tracing/tracer_provider.hpp>
-#include <nexigen/tracing/tracing_settings.hpp>
+
+namespace nexigen::chrono {
+class TimeBaseClient;
+} // namespace nexigen::chrono
+
+namespace nexigen::logging {
+struct Settings;
+} // namespace nexigen::logging
+
+namespace nexigen::metrics {
+class Meter;
+class MetricProvider;
+struct Settings;
+} // namespace nexigen::metrics
+
+namespace nexigen::tracing {
+struct Settings;
+template <std::size_t ShardCapacity, std::size_t MaxThreads> class Tracer;
+template <std::size_t ShardCapacity, std::size_t MaxThreads> class TracerProvider;
+} // namespace nexigen::tracing
 
 namespace nexigen::app {
 
-/// @brief Forward declaration of the heap-only infrastructure service.
-///
-/// @tparam Policy Stateless policy type satisfying `TelemetryCorePolicy`.
-/// @tparam TracerCapacity Ring capacity forwarded to `tracing::TracerProvider`.
-/// @tparam TracerThreads Per-thread lane count forwarded to the tracer provider.
-template <class Policy, std::size_t TracerCapacity = 256, std::size_t TracerThreads = 8>
-class TelemetryCore;
+struct CommandLineOptions;
+struct Settings;
+
+namespace policies {
+
+struct ConsolePolicy;
+struct FilePolicy;
+struct NullPolicy;
+struct SharedNodeProvider;
+template <char A, char B, char C, char D, class NodeProvider> struct Iceoryx2Policy;
+
+/// @brief Canonical tag of the library-instantiated Iceoryx2 policy.
+using BuiltInIceoryx2Policy = Iceoryx2Policy<'I', 'C', 'E', 'X', SharedNodeProvider>;
+
+} // namespace policies
+
+namespace detail {
+template <class Policy, std::size_t TracerCapacity, std::size_t TracerThreads>
+class TelemetryCoreImpl;
+} // namespace detail
 
 /// @brief Stateless policy contract: component types plus static emplacement hooks.
 ///
@@ -99,199 +113,13 @@ concept TelemetryCorePolicy =
         } noexcept -> std::same_as<core::Status>;
     };
 
-namespace detail {
-
-/// @brief Non-template process-global signal ownership token.
+/// @brief Forward declaration of the heap-only infrastructure service.
 ///
-/// Holds the address of the one initialized `TelemetryCore` (of any policy),
-/// or null. `alignas(64)` keeps the contended CAS off neighbouring state; this
-/// is control-plane state only, never touched by a tick or sink.
-///
-/// @note Spec `app/application`, requirement "Process-global signal ownership
-///       guard". Acquisition and release are cold path only.
-alignas(64) inline std::atomic<const void*> signal_owner{nullptr};
-
-/// @brief Dedicated `signalfd` watcher translating signals into stop requests.
-///
-/// The owning `TelemetryCore` blocks `SIGINT`, `SIGTERM` and `SIGHUP` before
-/// any worker starts; this watcher is then the only consumer of those signals
-/// and calls `Target::request_stop` with `Sigint`, `Sigterm` or `Sighup`.
-/// Application code never runs here. The type is non-copyable and non-movable because it directly
-/// owns a signalfd descriptor and one `nexigen::runtime::WorkerThread`; the worker is the last
-/// member so it joins before the descriptor closes.
-///
-/// @note Spec `app/application`, requirement "SIGINT and SIGTERM request a
-///       graceful stop".
-/// @note Cold path only: one watcher thread that polls every 100 ms and runs no
-///       application callbacks.
-class SignalWatcher {
-public:
-    /// @brief Construct an inactive watcher (no descriptor, no thread).
-    SignalWatcher() noexcept = default;
-
-    /// @brief Copying is impossible: the watcher owns a descriptor and a thread.
-    SignalWatcher(const SignalWatcher&) = delete;
-
-    /// @brief Copy assignment is impossible: the watcher owns a descriptor and a thread.
-    SignalWatcher& operator=(const SignalWatcher&) = delete;
-
-    /// @brief Moving is impossible: the watcher owns a descriptor and a thread.
-    SignalWatcher(SignalWatcher&&) = delete;
-
-    /// @brief Move assignment is impossible: the watcher owns a descriptor and a thread.
-    SignalWatcher& operator=(SignalWatcher&&) = delete;
-
-    /// @brief Stop and join the watcher, then close the descriptor.
-    ~SignalWatcher() { stop(); }
-
-    /// @brief Create the signalfd and start the watcher thread.
-    ///
-    /// A second start while a watcher is active or joinable is rejected before
-    /// a descriptor or thread is created. On a worker-start failure the
-    /// descriptor and dispatch state are rolled back.
-    ///
-    /// @tparam Target Type providing `request_stop(StopReason)`.
-    /// @param target Receiver of the translated stop request; must outlive the
-    ///        watcher.
-    /// @param mask Signal mask to consume; the caller must already have blocked
-    ///        `SIGINT`/`SIGTERM` (the watcher blocks nothing itself).
-    /// @param spec Thread specification applied by the watcher on its own
-    ///        thread before polling; an empty spec preserves inheritance.
-    /// @return OK when the thread started; `Conflict` when a watcher is already
-    ///         active or joinable; `SystemError` when `signalfd` fails; the
-    ///         worker's status when the thread cannot start.
-    /// @note Spec `app/application`, requirement "SIGINT and SIGTERM request a
-    ///       graceful stop".
-    /// @note Spec `app/settings`, requirement "Application settings carry the
-    ///       background core pool".
-    /// @warning `Target` and `mask` must outlive the watcher; the mask must be
-    ///          blocked by the caller before any worker thread exists.
-    template <class Target>
-    [[nodiscard]] core::Status start(Target* target, const sigset_t& mask,
-                                     const nexigen::runtime::ThreadSpec& spec) noexcept {
-        // Double-start guard (app/application "the second call returns
-        // Conflict and installs no watcher"; analysis #22): a second
-        // signalfd would leak a descriptor and a second watcher thread.
-        if (active() || worker_.joinable()) {
-            return std::unexpected(core::ErrorCode::Conflict);
-        }
-        fd_ = ::signalfd(-1, &mask, SFD_CLOEXEC | SFD_NONBLOCK);
-        if (fd_ < 0) {
-            return std::unexpected(core::ErrorCode::SystemError);
-        }
-        target_ = target;
-        dispatch_ = [](void* raw, SignalWatcher& self, std::stop_token token) noexcept {
-            self.run<Target>(static_cast<Target*>(raw), token);
-        };
-        const core::Status started = worker_.start(spec, Body{this});
-        if (!started) {
-            target_ = nullptr;
-            dispatch_ = nullptr;
-            static_cast<void>(::close(fd_));
-            fd_ = -1;
-            return started;
-        }
-        return {};
-    }
-
-    /// @brief Request a stop, join the watcher thread, close the descriptor.
-    ///
-    /// Safe to call when the watcher is inactive; the watcher does not release
-    /// process-global signal ownership, which remains the infrastructure's job.
-    ///
-    /// @note Spec `app/application`, requirement "Shutdown is idempotent and
-    ///       flushes in order".
-    void stop() noexcept {
-        worker_.stop();
-        if (fd_ >= 0) {
-            static_cast<void>(::close(fd_));
-            fd_ = -1;
-        }
-        target_ = nullptr;
-        dispatch_ = nullptr;
-    }
-
-    /// @brief Whether a signalfd is currently installed.
-    ///
-    /// @return `true` while a descriptor is open (started and not yet stopped).
-    [[nodiscard]] bool active() const noexcept { return fd_ >= 0; }
-
-    /// @brief Whether the watcher thread published its readiness snapshot.
-    ///
-    /// @return The worker's `ready()` flag.
-    /// @note Spec `core/worker-thread`, requirement "Start publishes a readable
-    ///       readiness snapshot".
-    [[nodiscard]] bool thread_ready() const noexcept { return worker_.ready(); }
-
-    /// @brief Diagnostic affinity snapshot of the watcher thread.
-    ///
-    /// @return The legacy 64-bit mask view of the applied affinity; CPUs above
-    ///         63 are dropped by that diagnostic form.
-    /// @note Spec `core/worker-thread`, requirement "WorkerThread keeps its
-    ///       lifetime contract observable".
-    [[nodiscard]] std::uint64_t thread_mask() const noexcept { return worker_.mask(); }
-
-    /// @brief Startup attribute report of the watcher thread.
-    ///
-    /// @return The published `ThreadApplyReport`; safe to read after `start`.
-    /// @note Spec `core/thread-management`, requirement "ThreadApplyReport is a
-    ///       serializable startup snapshot".
-    [[nodiscard]] const nexigen::runtime::ThreadApplyReport& thread_report() const noexcept {
-        return worker_.report();
-    }
-
-private:
-    /// @brief Type-erased dispatch shim binding `Target` to the worker body.
-    using Dispatch = void (*)(void*, SignalWatcher&, std::stop_token) noexcept;
-
-    /// @brief Worker body invoking the bound `Target` dispatch once per thread.
-    struct Body {
-        SignalWatcher* self{nullptr}; ///< Owning watcher; outlived by the worker.
-
-        /// @brief Worker entry point; forwards to the bound `Target` dispatch.
-        ///
-        /// @param token Stop token owned by the worker thread.
-        void run(std::stop_token token) noexcept { self->dispatch_(self->target_, *self, token); }
-    };
-
-    /// @brief Poll the signalfd until the stop token is requested.
-    ///
-    /// A 100 ms poll timeout keeps the loop stop-aware without another
-    /// descriptor. `SIGINT`, `SIGTERM` and `SIGHUP` map to a stop reason; a short
-    /// read or timeout simply re-checks the token.
-    ///
-    /// @tparam Target Receiver of `request_stop`.
-    /// @param target Receiver bound at `start`.
-    /// @param token Stop token owned by the worker thread.
-    template <class Target> void run(Target* target, std::stop_token token) noexcept {
-        while (!token.stop_requested()) {
-            pollfd descriptor{fd_, POLLIN, 0};
-            const int ready = ::poll(&descriptor, 1, 100);
-            if (ready <= 0) {
-                continue; // timeout: re-check the stop token
-            }
-            signalfd_siginfo info{};
-            const ssize_t got = ::read(fd_, &info, sizeof info);
-            if (got != static_cast<ssize_t>(sizeof info)) {
-                continue;
-            }
-            if (info.ssi_signo == static_cast<std::uint32_t>(SIGINT)) {
-                target->request_stop(StopReason::Sigint);
-            } else if (info.ssi_signo == static_cast<std::uint32_t>(SIGTERM)) {
-                target->request_stop(StopReason::Sigterm);
-            } else if (info.ssi_signo == static_cast<std::uint32_t>(SIGHUP)) {
-                target->request_stop(StopReason::Sighup);
-            }
-        }
-    }
-
-    int fd_{-1};
-    void* target_{nullptr};
-    Dispatch dispatch_{nullptr};
-    nexigen::runtime::WorkerThread<Body> worker_{}; ///< LAST member: joins before fd_ closes
-};
-
-} // namespace detail
+/// @tparam Policy Stateless policy type satisfying `TelemetryCorePolicy`.
+/// @tparam TracerCapacity Ring capacity forwarded to `tracing::TracerProvider`.
+/// @tparam TracerThreads Per-thread lane count forwarded to the tracer provider.
+template <class Policy, std::size_t TracerCapacity = 256, std::size_t TracerThreads = 8>
+class TelemetryCore;
 
 /// @brief Heap-only infrastructure service composing logging, metrics, tracing and time.
 ///
@@ -301,9 +129,9 @@ private:
 /// static objects are impossible; the factory allocates once on the cold path.
 /// Only one infrastructure (of any policy) may hold process-global signal
 /// ownership at a time. The type is non-copyable and non-movable because it owns
-/// threads and borrowed component relationships; component members are optional
-/// and ordered so that reverse-declaration teardown releases each dependency
-/// after its users.
+/// threads and borrowed component relationships; the runtime state lives behind
+/// an opaque `detail::TelemetryCoreImpl` pointer so this header stays a
+/// declaration surface.
 ///
 /// @tparam Policy Stateless policy type constrained by `TelemetryCorePolicy`.
 /// @tparam TracerCapacity Ring capacity of the `tracing::TracerProvider`.
@@ -312,6 +140,8 @@ private:
 /// @note Spec `app/application`, requirement "Stateless infrastructure policy".
 /// @note Spec `app/application`, requirement "Initialization follows a fixed
 ///       order".
+/// @note Spec `app/compile-surface`, requirement "The TelemetryCore header is
+///       a budgeted declaration surface".
 template <class Policy, std::size_t TracerCapacity, std::size_t TracerThreads> class TelemetryCore {
 public:
     /// @brief Logger component type produced by `Policy::emplace_logger`.
@@ -324,19 +154,6 @@ public:
     using TracerProvider = tracing::TracerProvider<TracerCapacity, TracerThreads>;
     /// @brief Tracer handle type returned by `tracer_for`.
     using TracerType = tracing::Tracer<TracerCapacity, TracerThreads>;
-
-    static_assert(TelemetryCorePolicy<Policy>,
-                  "Policy must declare Logger/MetricsSink/TraceSink and static emplace hooks");
-    static_assert(logging::concepts::Logger<Logger>,
-                  "Policy::Logger must satisfy nexigen::logging::concepts::Logger");
-    static_assert(logging::concepts::QuiescableLogger<Logger>,
-                  "Policy::Logger must satisfy nexigen::logging::concepts::QuiescableLogger");
-    static_assert(metrics::concepts::MetricSink<MetricsSink>,
-                  "Policy::MetricsSink must satisfy metrics::concepts::MetricSink");
-    static_assert(tracing::concepts::TraceSink<TraceSink>,
-                  "Policy::TraceSink must satisfy tracing::concepts::TraceSink");
-    // The time base is attached from the daemon, not a policy component.
-    // (change add-time-base-service)
 
     /// @brief Copying is impossible: the infrastructure owns threads and signals.
     TelemetryCore(const TelemetryCore&) = delete;
@@ -351,24 +168,16 @@ public:
     ///
     /// Faults are swallowed because a destructor cannot report them; call
     /// `shutdown()` explicitly to observe the flush status.
-    ~TelemetryCore() {
-        if (initialized_) {
-            static_cast<void>(shutdown());
-        }
-        // Release the logger before the provider that owns its counters, so a
-        // quiesced logger never holds pointers into a destroyed registry.
-        rollback();
-    }
+    ~TelemetryCore();
 
     /// @brief Claim signals, build components, and start the watcher.
     ///
     /// Claims process-global signal ownership, blocks `SIGINT`, `SIGTERM` and
     /// `SIGHUP`, builds the chrono provider, logger, chrono worker, metrics
     /// provider and tracer provider in that order, then starts the signal
-    /// watcher. A failure at any
-    /// step rolls back partial state, restores the previous mask, releases
-    /// ownership and returns the failure status. Repeated calls on this instance
-    /// are idempotent.
+    /// watcher. A failure at any step rolls back partial state, restores the
+    /// previous mask, releases ownership and returns the failure status.
+    /// Repeated calls on this instance are idempotent.
     ///
     /// @param settings Merged settings applied to every component.
     /// @return OK when initialized (or already initialized); `Conflict` when
@@ -379,59 +188,8 @@ public:
     ///       order".
     /// @note Spec `app/application`, requirement "Process-global signal
     ///       ownership guard".
-    /// @note Spec `app/application`, scenario "Required worker-attribute failure
-    ///       starts no non-RT fallback".
     /// @note Cold path only; never called from a tick.
-    [[nodiscard]] core::Status initialize(const Settings& settings) noexcept {
-        if (initialized_) {
-            return {};
-        }
-        if (shutdown_started_) {
-            return std::unexpected(core::ErrorCode::NotInitialized);
-        }
-
-        const void* no_owner = nullptr;
-        if (!detail::signal_owner.compare_exchange_strong(no_owner, static_cast<const void*>(this),
-                                                          std::memory_order_acq_rel,
-                                                          std::memory_order_relaxed)) {
-            return std::unexpected(core::ErrorCode::Conflict);
-        }
-
-        sigset_t mask;
-        sigemptyset(&mask);
-        sigaddset(&mask, SIGINT);
-        sigaddset(&mask, SIGTERM);
-        sigaddset(&mask, SIGHUP);
-        if (::pthread_sigmask(SIG_BLOCK, &mask, &previous_mask_) != 0) {
-            detail::signal_owner.store(nullptr, std::memory_order_release);
-            return std::unexpected(core::ErrorCode::SystemError);
-        }
-
-        // Build order: chrono is the time foundation (construct it deferred,
-        // then the logger, then bind the logger and start the chrono worker),
-        // then metrics, then tracing, then the signal watcher.
-        if (const core::Status step = build_time_and_logging(settings); !step) {
-            return step;
-        }
-        if (const core::Status step = build_metrics(settings); !step) {
-            return step;
-        }
-        if (const core::Status step = bind_logging_meter(); !step) {
-            return step;
-        }
-        if (const core::Status step = build_tracing(settings); !step) {
-            return step;
-        }
-
-        nexigen::runtime::ThreadSpec signal_spec{};
-        signal_spec.set_cpus(settings.background_cpus);
-        if (const core::Status status = signals_.start(this, mask, signal_spec); !status) {
-            return fail(status);
-        }
-
-        initialized_ = true;
-        return {};
-    }
+    [[nodiscard]] core::Status initialize(const Settings& settings) noexcept;
 
     /// @brief Load command-line settings and initialize through the existing path.
     ///
@@ -451,25 +209,15 @@ public:
     ///       directory is required".
     /// @note Cold path only.
     [[nodiscard]] core::Status initialize(const CommandLineOptions& options,
-                                          Settings& loaded) noexcept {
-        if (options.help) {
-            return std::unexpected(core::ErrorCode::InvalidArgument);
-        }
-        Settings settings{};
-        const core::Status status = load_app_settings(options, settings);
-        loaded = std::move(settings);
-        if (!status) {
-            return status;
-        }
-        return initialize(loaded);
-    }
+                                          Settings& loaded) noexcept;
 
     /// @brief Run the caller's tick until a stop is requested.
     ///
     /// A bool-returning tick requests a host stop when it yields false and the
     /// loop stops before calling it again; a void tick runs until a signal or an
     /// explicit `request_stop` call. The loop performs no allocation and no
-    /// locking.
+    /// locking; the time-base gate is delegated to the compiled `begin_tick`
+    /// member.
     ///
     /// @tparam Tick Callable invoked as `tick()`; a `bool` return value makes it
     ///         a host-stop source.
@@ -482,9 +230,7 @@ public:
     ///       stop reason, not through the caller's signal mask.
     template <class Tick> [[nodiscard]] StopReason run(Tick&& tick) noexcept {
         while (!stop_requested()) {
-            const core::Result<chrono::Timestamp> now = chrono::Timestamp::now();
-            if (!now || !time_base_ ||
-                time_base_->on_tick(now->nanoseconds()) == chrono::ClientState::Lost) {
+            if (!begin_tick()) {
                 request_stop(StopReason::TimeBaseLost);
                 break;
             }
@@ -537,151 +283,80 @@ public:
     ///
     /// Stops the signal watcher, drains the logger, logs exactly one final
     /// record carrying the stop reason, then quiesces tracing, quiesces metrics,
-    /// flushes the logger once more, and quiesces the logger. Tracer and metric
-    /// quiescence failures are logged while the logger is still active. The time
-    /// base is detached only after the last sink delivery. Storage and sinks are
-    /// **not** destroyed here: handles stay valid until the `TelemetryCore`
+    /// flushes the logger once more, and quiesces the logger. Storage and sinks
+    /// are **not** destroyed here: handles stay valid until the `TelemetryCore`
     /// object is destroyed. Repeated calls after the first perform no work.
     ///
     /// @return OK, or the first failure encountered; the remaining steps still
     ///         run.
     /// @note Spec `app/application`, requirement "Shutdown is idempotent and
     ///       flushes in order".
-    /// @note The logger is drained both before and after the final record, which
-    ///       is what makes the "every accepted record is flushed" guarantee hold
-    ///       for a full ring.
-    [[nodiscard]] core::Status shutdown() noexcept {
-        if (!initialized_) {
-            return {};
-        }
-        bool expected = false;
-        if (!shutdown_started_.compare_exchange_strong(expected, true)) {
-            return {};
-        }
-
-        signals_.stop();
-
-        core::Status first{};
-
-        // Drain first so the final record fits in the ring, log the reason, and
-        // drain again before the providers are quiesced.
-        if (logger_) {
-            capture_first(first, logger_->flush());
-            log_shutdown_reason();
-            capture_first(first, logger_->flush());
-        }
-
-        // Quiesce providers while the logger is still active, so their failures
-        // are loggable. Tracing first: its final drain updates its own counters,
-        // which the metrics final harvest then captures.
-        quiesce_telemetry(first);
-
-        // The time base is a read-only mapping: releasing it needs no flush.
-        // Detach only after every sink has delivered its final batch.
-        chrono::TimeBaseClock::detach();
-        time_base_.reset();
-
-        static_cast<void>(::pthread_sigmask(SIG_SETMASK, &previous_mask_, nullptr));
-
-        // Components stay engaged: the destructor releases them, and handles
-        // issued before this call remain memory-safe until then.
-        logger_ready_ = false;
-        initialized_ = false;
-        detail::signal_owner.store(nullptr, std::memory_order_release);
-        return first;
-    }
+    /// @note Cold path only.
+    [[nodiscard]] core::Status shutdown() noexcept;
 
     /// @brief Access the application logger.
     ///
-    /// @return The logger built at initialization; every record goes through it
-    ///         and is flushed on shutdown. `NotInitialized` before a successful
-    ///         `initialize` and after `shutdown()` began.
-    /// @warning The returned handle stays valid while this infrastructure is
-    ///          alive, but the accessor is closed after shutdown.
+    /// @return The logger built at initialization; `NotInitialized` before a
+    ///         successful `initialize` and after `shutdown()` began.
     /// @note Spec `app/application`, requirement "TelemetryCore exposes logger,
     ///       metric and tracer factories".
-    [[nodiscard]] core::Result<Logger*> logger() noexcept {
-        if (!initialized_) {
-            return std::unexpected(core::ErrorCode::NotInitialized);
-        }
-        return &*logger_;
-    }
+    [[nodiscard]] core::Result<Logger*> logger() noexcept;
 
     /// @brief Access the metrics provider.
     ///
-    /// @return The provider built at initialization. `NotInitialized` before a
+    /// @return The provider built at initialization; `NotInitialized` before a
     ///         successful `initialize` and after `shutdown()` began.
-    /// @warning Instruments created from it are owned by this provider; the
-    ///          returned handle stays valid until the infrastructure is destroyed.
     /// @note Spec `app/application`, requirement "TelemetryCore exposes logger,
     ///       metric and tracer factories".
-    [[nodiscard]] core::Result<metrics::MetricProvider*> metrics() noexcept {
-        if (!initialized_) {
-            return std::unexpected(core::ErrorCode::NotInitialized);
-        }
-        return &*metrics_;
-    }
+    [[nodiscard]] core::Result<metrics::MetricProvider*> metrics() noexcept;
 
     /// @brief Access the tracer provider.
     ///
-    /// @return The provider built at initialization. `NotInitialized` before a
+    /// @return The provider built at initialization; `NotInitialized` before a
     ///         successful `initialize` and after `shutdown()` began.
-    /// @warning The returned handle stays valid until the infrastructure is destroyed.
     /// @note Spec `app/application`, requirement "TelemetryCore exposes logger,
     ///       metric and tracer factories".
-    [[nodiscard]] core::Result<TracerProvider*> tracer() noexcept {
-        if (!initialized_) {
-            return std::unexpected(core::ErrorCode::NotInitialized);
-        }
-        return &*tracer_;
-    }
+    [[nodiscard]] core::Result<TracerProvider*> tracer() noexcept;
 
     /// @brief Access the attached time base.
     ///
     /// @return Reference to the client handle attached at initialization.
-    /// @warning Only valid after a successful `initialize`; the handle reports
-    ///          the current status and the coefficients of the required domains.
+    /// @warning Only valid after a successful `initialize`.
     /// @note Spec `app/application`, requirement "TelemetryCore exposes logger,
     ///       metric and tracer factories".
-    [[nodiscard]] chrono::TimeBaseClient& chrono() noexcept { return *time_base_; }
+    [[nodiscard]] chrono::TimeBaseClient& chrono() noexcept;
 
     /// @brief Create or fetch a meter through the metrics provider.
     ///
     /// @param name Meter name.
     /// @param version Meter version string.
     /// @return The meter handle on success; `NotInitialized` before a successful
-    ///         `initialize` and after `shutdown()` began, otherwise the
-    ///         provider's status. Handles issued earlier stay valid until the
-    ///         infrastructure is destroyed.
+    ///         `initialize` and after `shutdown()` began.
     /// @note Spec `app/application`, requirement "TelemetryCore exposes logger,
     ///       metric and tracer factories".
     [[nodiscard]] core::Result<metrics::Meter*> meter(std::string_view name,
-                                                      std::string_view version) noexcept {
-        if (!initialized_) {
-            return std::unexpected(core::ErrorCode::NotInitialized);
-        }
-        return metrics_->get_meter(name, version);
-    }
+                                                      std::string_view version) noexcept;
 
     /// @brief Create or fetch a tracer through the tracer provider.
     ///
     /// @param scope Tracer scope name.
-    /// @return The tracer handle on success; `NotInitialized` before a successful
-    ///         `initialize` and after `shutdown()` began, otherwise the
-    ///         provider's status. Handles issued earlier stay memory-safe until
-    ///         the infrastructure is destroyed.
+    /// @return The tracer handle on success; `NotInitialized` before a
+    ///         successful `initialize` and after `shutdown()` began.
     /// @note Spec `app/application`, requirement "TelemetryCore exposes logger,
     ///       metric and tracer factories".
-    [[nodiscard]] core::Result<TracerType*> tracer_for(std::string_view scope) noexcept {
-        if (!initialized_) {
-            return std::unexpected(core::ErrorCode::NotInitialized);
-        }
-        return tracer_->get_tracer(scope);
-    }
+    [[nodiscard]] core::Result<TracerType*> tracer_for(std::string_view scope) noexcept;
 
 private:
     /// @brief Private constructor: only `make_telemetry_core` may allocate one.
-    TelemetryCore() noexcept = default;
+    TelemetryCore() noexcept;
+
+    /// @brief Check the attached time base for one run-loop iteration.
+    ///
+    /// @return `true` when the timestamp is available and the time base has not
+    ///         reported `Lost`; `false` asks the run loop to record
+    ///         `TimeBaseLost`.
+    /// @note Cold-path compiled member; no allocation and no lock.
+    [[nodiscard]] bool begin_tick() noexcept;
 
     /// @brief Factory access to the private constructor.
     ///
@@ -693,337 +368,17 @@ private:
     template <class P, std::size_t C, std::size_t T>
     friend core::Result<std::unique_ptr<TelemetryCore<P, C, T>>> make_telemetry_core() noexcept;
 
-    /// @brief Roll back a partially built infrastructure and surface the status.
-    ///
-    /// @param status Failure to return after the rollback.
-    /// @return `status` unchanged.
-    /// @note Spec `app/application`, scenario "Failure rolls back partial
-    ///       initialization".
-    [[nodiscard]] core::Status fail(core::Status status) noexcept {
-        rollback();
-        return status;
-    }
-
-    /// @brief Shared guard for one policy emplacement step.
-    ///
-    /// Every policy hook either constructs a component or fails: a failing
-    /// status rolls back; a success that left the optional empty (an
-    /// invalid-policy stub returning a plain null) maps to `InvalidArgument` and
-    /// also rolls back.
-    ///
-    /// @param status Result returned by the policy hook.
-    /// @param constructed Whether the hook actually populated the optional.
-    /// @return OK when the step produced a component; otherwise the hook status
-    ///         or `InvalidArgument`, after rollback.
-    [[nodiscard]] core::Status emplace_checked(core::Status status, bool constructed) noexcept {
-        if (!status) {
-            return fail(status);
-        }
-        if (!constructed) {
-            return fail(std::unexpected(core::ErrorCode::InvalidArgument));
-        }
-        return {};
-    }
-
-    /// @brief Attach the time base and build the logger.
-    ///
-    /// The time-base daemon is a mandatory start dependency: attachment is the
-    /// first action, and a missing or unusable base fails initialization before
-    /// any logger or provider exists. The logger is configured next so every
-    /// later diagnostic can be logged.
-    ///
-    /// @param settings Merged settings supplying the time-base client and
-    ///        logging configuration plus the application name.
-    /// @return OK when the base is attached and the logger exists; otherwise the
-    ///         failing status after rollback.
-    /// @note Spec `app/application`, scenario "Logger is ready before providers
-    ///       start" and "Missing time base fails initialization".
-    /// @note Spec `app/settings`, requirement "Application name is app-level".
-    [[nodiscard]] core::Status build_time_and_logging(const Settings& settings) noexcept {
-        chrono::TimeBaseClientConfig client{};
-        if (settings.chrono.required_domains.size() > client.required_domains.size()) {
-            return fail(std::unexpected(core::ErrorCode::InvalidArgument));
-        }
-        for (std::size_t i = 0; i < settings.chrono.required_domains.size(); ++i) {
-            client.required_domains[i] = settings.chrono.required_domains[i];
-        }
-        client.required_count = static_cast<std::uint8_t>(settings.chrono.required_domains.size());
-        client.stale_after = settings.chrono.stale_after;
-        client.holdover = settings.chrono.holdover;
-
-        const core::DiagnosticBinding bootstrap_binding{
-            &bootstrap_, [](void* self, const core::DiagnosticEvent& event) noexcept {
-                static_cast<detail::BootstrapDiagnostics*>(self)->diagnostic(event);
-            }};
-        auto attached =
-            chrono::TimeBaseClient::attach(settings.chrono.segment_name, client, bootstrap_binding);
-        if (!attached) {
-            return fail(std::unexpected(attached.error()));
-        }
-        time_base_.emplace(std::move(*attached));
-
-        // Telemetry renderers derive UTC from the same published calibration;
-        // binding the segment here keeps the sinks independent of the client
-        // object's lifetime and of the settings plumbing.
-        const core::Status clock_bound =
-            chrono::TimeBaseClock::attach(settings.chrono.segment_name);
-        if (!clock_bound) {
-            return fail(clock_bound);
-        }
-
-        const TelemetryIdentity identity{settings.app_name, settings.app_id};
-        core::Status logger_status;
-        if constexpr (requires {
-                          Policy::emplace_logger(logger_, settings.logging, identity,
-                                                 settings.background_cpus);
-                      }) {
-            logger_status = Policy::emplace_logger(logger_, settings.logging, identity,
-                                                   settings.background_cpus);
-        } else {
-            logger_status = Policy::emplace_logger(logger_, settings.logging, identity);
-        }
-        if (const core::Status step = emplace_checked(logger_status, logger_.has_value()); !step) {
-            return step;
-        }
-
-        // The logger now exists: bind the time-base client to it so runtime
-        // transitions are logged. The bootstrap channel stays unused afterwards.
-        logger_ready_ = true;
-        diagnostics_.emplace(*logger_);
-        time_base_->bind_diagnostics(diagnostics_binding());
-        return {};
-    }
-
-    /// @brief Build the metrics sink and provider.
-    ///
-    /// The resolved application background pool is copied into the provider
-    /// configuration; the provider applies it to its own harvester thread. A
-    /// zero collect interval leaves the harvester disabled.
-    ///
-    /// @param settings Merged metrics settings plus the application name.
-    /// @return OK when the provider exists; otherwise the failing status after
-    ///         rollback.
-    /// @note Spec `app/runtime`, requirement "Application configures its
-    ///       background threads from the pool".
-    /// @note Cold path only.
-    [[nodiscard]] core::Status build_metrics(const Settings& settings) noexcept {
-        const TelemetryIdentity identity{settings.app_name, settings.app_id};
-        const core::Status sink_status =
-            Policy::emplace_metrics_sink(metrics_sink_, settings.metrics, identity);
-        if (!sink_status) {
-            return fail_logged(sink_status, "metrics sink");
-        }
-        if (!metrics_sink_.has_value()) {
-            return fail_logged(std::unexpected(core::ErrorCode::InvalidArgument), "metrics sink");
-        }
-        metrics::MetricProviderConfig options = settings.metrics.options;
-        options.background_cpus = settings.background_cpus;
-        metrics_.emplace(options, *metrics_sink_, diagnostics_binding());
-        return {};
-    }
-
-    /// @brief Bind the `logging`/`1` meter to the already-created logger.
-    ///
-    /// Runs after the metric provider starts and before tracing. The logger
-    /// publishes one immutable counter table; a failure is logged through the
-    /// ready logger and fails initialization.
-    ///
-    /// @return OK when the meter and all six counters were bound, otherwise the
-    ///         provider error after rollback.
-    /// @note Spec `app/application`, requirement "Logger self-metrics are bound
-    ///       after the metric provider starts".
-    [[nodiscard]] core::Status bind_logging_meter() noexcept {
-        if (!metrics_ || !logger_) {
-            return fail_logged(std::unexpected(core::ErrorCode::NotInitialized), "logging meter");
-        }
-        auto meter = metrics_->get_meter("logging", "1");
-        if (!meter.has_value()) {
-            return fail_logged(std::unexpected(meter.error()), "logging meter");
-        }
-        const core::Status bound = logger_->bind_meter(*meter);
-        if (!bound) {
-            return fail_logged(bound, "logging counters");
-        }
-        return {};
-    }
-
-    /// @brief Build the trace sink and initialize the tracer provider.
-    ///
-    /// @param settings Merged tracing settings plus the application name.
-    /// @return OK when the provider initialized; otherwise the failing status
-    ///         after rollback.
-    /// @note Spec `app/application`, scenario "Failure rolls back partial
-    ///       initialization".
-    [[nodiscard]] core::Status build_tracing(const Settings& settings) noexcept {
-        const TelemetryIdentity identity{settings.app_name, settings.app_id};
-        const core::Status sink_status =
-            Policy::emplace_trace_sink(trace_sink_, settings.tracing(), identity);
-        if (!sink_status) {
-            return fail_logged(sink_status, "tracing sink");
-        }
-        if (!trace_sink_.has_value()) {
-            return fail_logged(std::unexpected(core::ErrorCode::InvalidArgument), "tracing sink");
-        }
-        tracing::TracerProviderConfig options = settings.tracing().options;
-        options.background_cpus = settings.background_cpus;
-        tracer_.emplace(options, *trace_sink_, diagnostics_binding());
-        const core::Status started = tracer_->initialize();
-        if (!started) {
-            return fail_logged(started, "tracing");
-        }
-        return {};
-    }
-
-    /// @brief Type-erased binding to the policy-logger diagnostics adapter.
-    ///
-    /// @return A binding to `diagnostics_`, or an empty binding before the
-    ///         logger exists.
-    [[nodiscard]] core::DiagnosticBinding diagnostics_binding() noexcept {
-        if (!diagnostics_) {
-            return {};
-        }
-        return {&*diagnostics_, [](void* self, const core::DiagnosticEvent& event) noexcept {
-                    static_cast<detail::DiagnosticForwarder<Logger>*>(self)->diagnostic(event);
-                }};
-    }
-
-    /// @brief Log a stage failure once when the logger is ready, then roll back.
-    ///
-    /// @param status Failing status.
-    /// @param stage Initialization stage name for the log record.
-    /// @return The same failing status after rollback.
-    core::Status fail_logged(core::Status status, std::string_view stage) noexcept {
-        if (!status && logger_ready_ && logger_) {
-            logger_->error("{} {}", stage, status.error());
-        }
-        return fail(status);
-    }
-
-    /// @brief Record the first non-OK status without overwriting it.
-    ///
-    /// Failure combination for the shutdown sequence: the first failure wins and
-    /// every later success is ignored.
-    ///
-    /// @param first Accumulated status; updated only while it is OK.
-    /// @param status Candidate status from one shutdown step.
-    static void capture_first(core::Status& first, core::Status status) noexcept {
-        if (first && !status) {
-            first = status;
-        }
-    }
-
-    /// @brief Log exactly one final record naming the stop reason.
-    ///
-    /// No-op when no logger exists (a failed initialization). Called before the
-    /// logger is quiesced so the record is delivered.
-    ///
-    /// @note Spec `app/application`, scenario "Shutdown reason is logged once".
-    void log_shutdown_reason() noexcept {
-        if (!logger_) {
-            return;
-        }
-        switch (stop_reason()) {
-            case StopReason::Sigint:    logger_->warning("shutdown reason: sigint (2)"); break;
-            case StopReason::Sigterm:   logger_->warning("shutdown reason: sigterm (15)"); break;
-            case StopReason::Sighup:    logger_->warning("shutdown reason: sighup (1)"); break;
-            case StopReason::Requested: logger_->info("shutdown reason: requested"); break;
-            case StopReason::TimeBaseLost:
-                logger_->warning("shutdown reason: time_base_lost");
-                break;
-            case StopReason::None:
-            default:               logger_->info("shutdown reason: none"); break;
-        }
-    }
-
-    /// @brief Quiesce tracing, metrics, then the logger, logging failures.
-    ///
-    /// Tracing runs first so its final counter updates are captured by the
-    /// metrics final harvest; the logger is quiesced last so tracer/metric
-    /// failures can still be logged. The logger's own failure is only returned.
-    ///
-    /// @param first Accumulated first failure.
-    /// @note Spec `app/application`, scenario "Logger is quiesced last".
-    void quiesce_telemetry(core::Status& first) noexcept {
-        if (tracer_) {
-            const core::Status status = tracer_->quiesce();
-            if (!status && logger_) {
-                logger_->warning("tracing quiesce failed: {}", core::to_string(status.error()));
-            }
-            capture_first(first, status);
-        }
-        if (metrics_) {
-            const core::Status status = metrics_->quiesce();
-            if (!status && logger_) {
-                logger_->warning("metrics quiesce failed: {}", core::to_string(status.error()));
-            }
-            capture_first(first, status);
-        }
-        if (logger_) {
-            capture_first(first, logger_->flush());
-            capture_first(first, logger_->quiesce());
-        }
-    }
-
-    /// @brief Tear down every partially built component and release ownership.
-    ///
-    /// Stops the watcher first, then destroys providers, sinks, the chrono
-    /// worker and the logger in reverse dependency order; restores the previous
-    /// signal mask and clears process-global signal ownership.
-    ///
-    /// @note Spec `app/application`, scenario "Failure rolls back partial
-    ///       initialization".
-    /// @note Safe on a partially built instance: every component is an optional
-    ///       and every release is idempotent.
-    void rollback() noexcept {
-        signals_.stop();
-        tracer_.reset();
-        trace_sink_.reset();
-        diagnostics_.reset();
-        logger_ready_ = false;
-        // The logger drains through its sink, and its sink resolves UTC through
-        // the published time base: release it before detaching the clock and
-        // before the provider whose counters it borrows.
-        logger_.reset();
-        metrics_.reset();
-        metrics_sink_.reset();
-        chrono::TimeBaseClock::detach();
-        time_base_.reset();
-        static_cast<void>(::pthread_sigmask(SIG_SETMASK, &previous_mask_, nullptr));
-        initialized_ = false;
-        detail::signal_owner.store(nullptr, std::memory_order_release);
-    }
-
-    // Declaration order is the lifetime contract: the time base has no
-    // dependencies, the logger is next, and the providers reference their
-    // sinks. Reverse-declaration teardown releases providers before sinks.
-    std::optional<chrono::TimeBaseClient> time_base_{}; ///< Attached time-base client.
-    std::optional<Logger> logger_{};                    ///< Logger component, built first.
-    /// @brief Diagnostics adapter over the policy logger; declared after it so
-    ///        the adapter dies before the logger, and before providers so it
-    ///        outlives them.
-    std::optional<detail::DiagnosticForwarder<Logger>> diagnostics_{};
-    std::optional<MetricsSink> metrics_sink_{};        ///< Metrics sink component.
-    std::optional<metrics::MetricProvider> metrics_{}; ///< Metrics provider over the sink.
-    std::optional<TraceSink> trace_sink_{};            ///< Trace sink component.
-    std::optional<TracerProvider> tracer_{};           ///< Tracer provider over the sink.
-    detail::SignalWatcher signals_{}; ///< Signal watcher, stopped first on teardown.
-
-    /// @brief Pre-logger synchronous diagnostics; used only during startup.
-    detail::BootstrapDiagnostics bootstrap_{};
-
-    sigset_t previous_mask_{};                  ///< Mask restored by shutdown/rollback.
-    bool initialized_{false};                   ///< Set once every component and the watcher exist.
-    bool logger_ready_{false};                  ///< Policy logger successfully initialized.
-    std::atomic<bool> shutdown_started_{false}; ///< One-shot shutdown latch.
+    std::unique_ptr<detail::TelemetryCoreImpl<Policy, TracerCapacity, TracerThreads>> impl_{};
     /// @brief First recorded stop cause; cache-line isolated from the latch.
     alignas(64) std::atomic<StopReason> stop_reason_{StopReason::None};
 };
 
-/// @brief Heap-only factory for an `TelemetryCore`.
+/// @brief Heap-only factory for a `TelemetryCore`.
 ///
 /// The private constructor makes automatic and static `TelemetryCore` objects
-/// impossible: this factory is the only construction path and it allocates once
-/// on the cold path.
+/// impossible: this factory is the only construction path and it allocates the
+/// thin facade and its opaque implementation on the cold path, reporting either
+/// allocation failure as `SystemError` without leaking.
 ///
 /// @tparam Policy Stateless policy type satisfying `TelemetryCorePolicy`.
 /// @tparam TracerCapacity Ring capacity of the tracer provider.
@@ -1035,13 +390,21 @@ private:
 ///       before the process exits so `shutdown()` can flush.
 template <class Policy, std::size_t TracerCapacity = 256, std::size_t TracerThreads = 8>
 [[nodiscard]] core::Result<std::unique_ptr<TelemetryCore<Policy, TracerCapacity, TracerThreads>>>
-make_telemetry_core() noexcept {
-    using Type = TelemetryCore<Policy, TracerCapacity, TracerThreads>;
-    Type* const raw = new (std::nothrow) Type{};
-    if (raw == nullptr) {
-        return std::unexpected(core::ErrorCode::SystemError);
-    }
-    return std::unique_ptr<Type>{raw};
-}
+make_telemetry_core() noexcept;
+
+/// @brief Built-in policy factory instantiations compiled by the library.
+///
+/// These declarations suppress implicit instantiation in a consumer; the
+/// library provides the definitions from `src/app/telemetry_core.cpp` and the
+/// COM-gated `src/app/telemetry_core_iceoryx2.cpp`.
+extern template core::Result<std::unique_ptr<TelemetryCore<policies::ConsolePolicy, 256, 8>>>
+make_telemetry_core<policies::ConsolePolicy, 256, 8>() noexcept;
+extern template core::Result<std::unique_ptr<TelemetryCore<policies::FilePolicy, 256, 8>>>
+make_telemetry_core<policies::FilePolicy, 256, 8>() noexcept;
+extern template core::Result<std::unique_ptr<TelemetryCore<policies::NullPolicy, 256, 8>>>
+make_telemetry_core<policies::NullPolicy, 256, 8>() noexcept;
+extern template core::Result<
+    std::unique_ptr<TelemetryCore<policies::BuiltInIceoryx2Policy, 256, 8>>>
+make_telemetry_core<policies::BuiltInIceoryx2Policy, 256, 8>() noexcept;
 
 } // namespace nexigen::app

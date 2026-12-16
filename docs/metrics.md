@@ -25,7 +25,11 @@ to this text; here the goal is the mental model and the traps.
 
 `nexigen::metrics` depends on `nexigen_core` and `nexigen_chrono`. The iceoryx2
 sink lives in the optional `nexigen_metrics_com` target, so the core module
-never links COM.
+never links COM. The internal daemon HTTP front
+`include/nexigen/metrics/detail/http_front.hpp` is owned as a private source of
+`nexigen_metrics_com` (it includes `metric_daemon_config.hpp`), keeping the
+same-module target ownership graph clean without changing the public surface
+(ADR 0046).
 
 ## 2. The one rule: record is hot, everything else is cold
 

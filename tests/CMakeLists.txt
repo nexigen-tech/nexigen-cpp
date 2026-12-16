@@ -409,6 +409,44 @@ add_test(NAME nexigen_canopen_observability_tests
 set_tests_properties(nexigen_canopen_observability_tests PROPERTIES
     TIMEOUT 300 LABELS "canopen")
 
+# Declaration-only TelemetryCore compile-surface probe and COM-free built-in
+# link probes (change decompose-exec): the probe includes only the public
+# declaration surface; each link probe links the library instantiation.
+add_library(nexigen_telemetry_core_compile_surface_probe OBJECT
+    app/compile_surface/telemetry_core_declaration_only.cpp)
+target_link_libraries(nexigen_telemetry_core_compile_surface_probe PRIVATE nexigen_app)
+
+foreach(_nexigen_tc_probe IN ITEMS Console File Null)
+    string(TOUPPER "${_nexigen_tc_probe}" _nexigen_tc_upper)
+    string(TOLOWER "${_nexigen_tc_probe}" _nexigen_tc_lower)
+    set(_nexigen_tc_target "nexigen_telemetry_core_builtin_${_nexigen_tc_lower}_link_probe")
+    add_executable(${_nexigen_tc_target}
+        app/compile_surface/telemetry_core_builtin_probe.cpp)
+    target_compile_definitions(${_nexigen_tc_target} PRIVATE
+        "NEXIGEN_PROBE_${_nexigen_tc_upper}")
+    target_link_libraries(${_nexigen_tc_target} PRIVATE
+        nexigen_app nexigen_logging nexigen_metrics nexigen_tracing Threads::Threads)
+    add_test(NAME ${_nexigen_tc_target} COMMAND ${_nexigen_tc_target})
+    set_tests_properties(${_nexigen_tc_target} PROPERTIES
+        TIMEOUT 120 LABELS "app;link")
+endforeach()
+unset(_nexigen_tc_probe)
+unset(_nexigen_tc_upper)
+unset(_nexigen_tc_lower)
+unset(_nexigen_tc_target)
+
+# Negative probe: a custom TelemetryCore policy without the definitions
+# support header must fail the build (link with undefined references).
+add_executable(nexigen_telemetry_core_custom_without_impl_negative EXCLUDE_FROM_ALL
+    app/compile_surface/telemetry_core_custom_without_impl.cpp)
+target_link_libraries(nexigen_telemetry_core_custom_without_impl_negative PRIVATE
+    nexigen_app nexigen_logging nexigen_metrics nexigen_tracing Threads::Threads)
+add_test(NAME nexigen_telemetry_core_custom_without_impl_negative_link
+    COMMAND "${CMAKE_COMMAND}" --build "${CMAKE_BINARY_DIR}" --target
+            nexigen_telemetry_core_custom_without_impl_negative)
+set_tests_properties(nexigen_telemetry_core_custom_without_impl_negative_link PROPERTIES
+    WILL_FAIL TRUE TIMEOUT 300 LABELS "app;negative")
+
 if(NEXIGEN_ENABLE_COM)
     # Behaviour oracle for the compile-surface split (task 2.2): identity,
     # time-base mode, and supervision established before `run`.
@@ -442,6 +480,19 @@ if(NEXIGEN_ENABLE_COM)
     unset(_nexigen_probe_upper)
     unset(_nexigen_probe_lower)
     unset(_nexigen_probe_target)
+
+    # COM-gated TelemetryCore link probe for the canonical Iceoryx2 policy.
+    add_executable(nexigen_telemetry_core_builtin_iceoryx2_link_probe
+        app/compile_surface/telemetry_core_builtin_probe.cpp)
+    target_compile_definitions(nexigen_telemetry_core_builtin_iceoryx2_link_probe PRIVATE
+        NEXIGEN_PROBE_ICEORYX2)
+    target_link_libraries(nexigen_telemetry_core_builtin_iceoryx2_link_probe PRIVATE
+        nexigen_app nexigen_logging nexigen_metrics nexigen_tracing nexigen_com
+        Threads::Threads)
+    add_test(NAME nexigen_telemetry_core_builtin_iceoryx2_link_probe
+        COMMAND nexigen_telemetry_core_builtin_iceoryx2_link_probe)
+    set_tests_properties(nexigen_telemetry_core_builtin_iceoryx2_link_probe PROPERTIES
+        TIMEOUT 120 LABELS "app;link")
 
     # Negative probe: a custom policy without the definitions header must fail.
     # The target is excluded from the default build; CTest builds it and inverts

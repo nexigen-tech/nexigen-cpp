@@ -3,7 +3,7 @@ file(GLOB NEXIGEN_APP_SOURCES CONFIGURE_DEPENDS
 # Application<Policy> is a COM-only facade: its compiled body and the explicit
 # policy instantiations are added inside the COM gate.
 list(FILTER NEXIGEN_APP_SOURCES EXCLUDE REGEX
-    "/(application[^/]*|settings_bootstrap)\\.cpp$")
+    "/(application[^/]*|settings_bootstrap|telemetry_core_iceoryx2)\\.cpp$")
 
 add_library(nexigen_app STATIC ${NEXIGEN_APP_SOURCES})
 add_library(nexigen::app ALIAS nexigen_app)
@@ -25,6 +25,7 @@ if(NEXIGEN_ENABLE_COM)
         "${CMAKE_CURRENT_SOURCE_DIR}/application_console.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/application_file.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/application_iceoryx2.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/telemetry_core_iceoryx2.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/application_null.cpp")
 endif()
 
@@ -58,6 +59,12 @@ target_sources(nexigen_app
         "../../include/nexigen/app/time_base_mode.hpp"
 )
 
+# Definitions support (change decompose-exec): the TelemetryCore definitions
+# header is COM-free and installed unconditionally; it is not public API and
+# not part of the public FILE_SET HEADERS.
+target_sources(nexigen_app PRIVATE
+    "../../include/nexigen/app/detail/telemetry_core_impl.hpp")
+
 nexigen_precompile(nexigen_app)
 
 # COM-facing public headers: a COM-free package does not install them, because
@@ -84,5 +91,6 @@ if(NEXIGEN_ENABLE_COM)
     # the ownership gate for a detail/ header.
     target_sources(nexigen_app PRIVATE
         "../../include/nexigen/app/detail/application_impl.hpp"
-        "../../include/nexigen/app/detail/application_impl_definitions.hpp")
+        "../../include/nexigen/app/detail/application_impl_definitions.hpp"
+        "../../include/nexigen/app/detail/application_supervision.hpp")
 endif()

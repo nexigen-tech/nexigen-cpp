@@ -1,5 +1,5 @@
 # path	check	count	deadline	reason
-include/nexigen/app/telemetry_core.hpp	bugprone-unchecked-optional-access	7	2027-03-31	bugprone-review; ADR 0041
+include/nexigen/app/detail/telemetry_core_impl.hpp	bugprone-unchecked-optional-access	7	2027-03-31	bugprone-review; ADR 0041
 include/nexigen/canopen/eds_limits.hpp	bugprone-implicit-widening-of-multiplication-result	1	2027-03-31	bugprone-review; ADR 0041
 include/nexigen/chrono/service_flags.hpp	performance-enum-size	1	2027-03-31	performance-review; ADR 0041
 include/nexigen/chrono/time_domain.hpp	performance-enum-size	1	2027-03-31	performance-review; ADR 0041

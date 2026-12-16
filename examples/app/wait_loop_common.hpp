@@ -16,7 +16,10 @@
 #include <thread>
 #include <utility>
 
+#include <nexigen/app/app_settings.hpp>
 #include <nexigen/app/telemetry_core.hpp>
+#include <nexigen/metrics/metric_provider.hpp>
+#include <nexigen/tracing/tracer.hpp>
 #include <nexigen/chrono/timestamp.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/metrics/policy_enums.hpp>

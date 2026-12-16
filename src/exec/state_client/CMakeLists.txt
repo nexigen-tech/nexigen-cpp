@@ -15,4 +15,8 @@ target_sources(nexigen_state_client
     FILES
         "../../../include/nexigen/exec/state/state_client.hpp"
 )
+target_sources(nexigen_state_client
+    PRIVATE
+        "../../../include/nexigen/exec/state/detail/state_client_helpers.hpp"
+)
 nexigen_precompile(nexigen_state_client)

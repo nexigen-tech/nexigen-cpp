@@ -156,7 +156,10 @@ A header under `include/nexigen/<module>/` that is not itself under a `detail/`
 directory is public: it is installed and a consumer may include it. Such a
 header may not include a header under a `detail/` directory of the **same**
 module — `detail/` is private to the module and to the package, except for the
-two documented `app/detail/` definitions-support headers (ADR 0022). The check
+four documented definitions-support headers under `app/detail/` (ADR 0022,
+ADR 0046): the three application support headers are COM-gated and
+`telemetry_core_impl.hpp` is installed in both COM modes, all excluded from
+the public `FILE_SET HEADERS` and allowlisted by `tests/packaging/smoke_test.sh`. The check
 prints one `file:line: from -> to` line per pair; a cross-module `detail/`
 include remains the layering gate's rule.
 
@@ -178,8 +181,8 @@ in CI next to the module-layering step, and as the
 entry reports skipped when Python is unavailable.
 
 Delete the module's rows when the last include goes. The install rule already
-excludes `detail/` (change `module-surface`), except the two documented
-app definitions-support headers (ADR 0022), so there is no per-module switch to
+excludes `detail/` (change `module-surface`), except the four documented
+app definitions-support headers (ADR 0022, ADR 0046), so there is no per-module switch to
 wait for. The decision record is `docs/adr/0020-install-public-surface.md`.
 
 ## Link graph
@@ -201,8 +204,10 @@ For every module M the gate evaluates three rules:
   reachable through declared links. An include from `include/` needs a
   propagating (`PUBLIC`/`INTERFACE`) edge; an include from `src/` accepts any
   edge. Reachability starts from all of M's targets (secondaries such as
-  `nexigen_logging_com` included) and continues only through the primary
-  target of another module.
+  `nexigen_logging_com` included) and continues through the primary target of
+  another module and its same-module sub-area chain (for example an INTERFACE
+  umbrella such as `nexigen_exec` reaching its exported
+  `exec_manifest`/`exec_state_control`/`exec_supervision` sub-targets).
 - **link against rank** -- a declared edge between two modules must point
   strictly downward in `cmake/layering.tsv`; third-party links
   (`Threads::Threads`, `iceoryx2-cxx::...`) are ignored.
@@ -224,11 +229,17 @@ may only be added or raised at the gate's introduction, never afterwards.
 is an internal source of that target for `detail/`). An include in a header is
 resolved against the owning target's links: a public file set requires a
 propagating (`PUBLIC`/`INTERFACE`) link, an internal header accepts any
-visibility, and a sibling target of the same module cannot satisfy it. An
-unowned, doubly-owned or wrong-module header fails the gate, as does a
-`${...}`/`$<...>` entry in `FILES`. Includes from `src/`, `tools/`, `tests/`
-and `examples/` keep module granularity. The ownership map is emitted as JSON
-with `--json` for `install-public-surface` and other readers. See ADR 0019.
+visibility, and a sibling target of the same module cannot satisfy it unless
+the owning target links that sibling (a downward same-module sub-area include
+passes; an upward or missing link fails as include without link with the owning
+target named). The same-module target graph must be acyclic; an INTERFACE
+umbrella propagates through its exported sub-area targets. All sub-area targets
+have `secondary` rows in `cmake/link-targets.tsv`, carry `EXPORT_NAME` export
+properties and install from their public file sets. An unowned, doubly-owned,
+wrong-module header, a target cycle, or a `${...}`/`$<...>` entry in `FILES`
+fails the gate. Includes from `src/`, `tools/`, `tests/` and `examples/` keep
+module granularity. The ownership map is emitted as JSON with `--json` for
+`install-public-surface` and other readers. See ADR 0019 and ADR 0046.
 
 The gate parses `target_link_libraries` statically (multi-line calls, comments,
 the union of `if()` branches) so it needs no configured tree and runs in the
@@ -313,14 +324,16 @@ python3 cmake/check_header_closure.py --root . --report
 `cmake/header-closure-budget.tsv` lists public facades, relative to
 `include/nexigen/`, and the maximum number of other project headers their
 transitive `#include` closure may reach. The header itself is not counted. The
-public-facade row is `app/application.hpp` ≤ 50 (measured 25); the tool-only
-`CanClient` header left the installed library surface for `tools/can-support`
-and has no row (ADR 0044). A row whose closure grows fails; a row naming a
-missing header fails as stale. Raising a row is a reviewed edit with a reason,
-like the ratchet. The gate runs in `scripts/run-quality-gates.sh`, CI next to
-the JSON-free step, and as the `nexigen_header_closure_gate` CTest entry;
+public-facade rows are `app/application.hpp` ≤ 50 (measured 25) and
+`app/telemetry_core.hpp` ≤ 15 (measured 7 after the declaration/definitions
+split, down from 125; ADR 0046); the tool-only `CanClient` header left the
+installed library surface for `tools/can-support` and has no row (ADR 0044). A
+row whose closure grows fails; a row naming a missing header fails as stale.
+Raising a row is a reviewed edit with a reason, like the ratchet. The gate runs
+in `scripts/run-quality-gates.sh`, CI next to the JSON-free step, and as the
+`nexigen_header_closure_gate` CTest entry;
 `nexigen_header_closure_gate_selftest` covers the failure modes. The decision
-record is `docs/adr/0018-application-compile-surface.md`.
+record is `docs/adr/0018-application-compile-surface.md` (extended by ADR 0046).
 
 ## Header prints
 
@@ -473,7 +486,7 @@ row per `(path, check)`:
 
 ```
 # path	check	count	deadline	reason
-include/nexigen/app/telemetry_core.hpp	bugprone-unchecked-optional-access	7	2027-03-31	bugprone-review; ADR 0041
+include/nexigen/app/detail/telemetry_core_impl.hpp	bugprone-unchecked-optional-access	7	2027-03-31	bugprone-review; ADR 0041
 ```
 
 `count` is the number of distinct `(path, line, check)` sites in that file, a
@@ -524,11 +537,10 @@ the ceiling is lowered in the same change.
 - **`json_reach_share`**: the percentage of public non-`detail/`, non-shim
   headers whose transitive project-include closure reaches the full
   `nlohmann/json.hpp` parser. Reaching only `nlohmann/json_fwd.hpp` does not
-  count; the forward declaration is cheap. Today 10.4 % (59 / 570), with the
-  ceiling lowered to 10.4 by the wide-header change (ADR 0036, a side effect of
-  the removed includes); the pair program's 10.9 % target is met (10.4 % ≤
-  10.9 %), so the row carries no date (ADR 0032, re-measured by wave 4 in
-  ADR 0035) and the shrink-only 10.4 % ceiling is what enforces it. Wave 1
+  count; the forward declaration is cheap. Today 10.2 % (58 / 567), with the
+  ceiling lowered to 10.2 by the decompose-exec split; the pair program's
+  10.9 % target is met (10.2 % ≤ 10.9 %), so the row carries no date (ADR 0032,
+  re-measured in ADR 0046) and the shrink-only 10.2 % ceiling is what enforces it. Wave 1
   crossed the 60 % milestone, wave 3 the 40 % milestone, and wave 4 completed
   the pair programme.
 - **`json_direct_carriers`**: the count of public non-`detail/`, non-shim
@@ -539,9 +551,9 @@ the ceiling is lowered in the same change.
   exactly, so the row carries no date (ADR 0032, wave 4 measured in
   ADR 0035).
 - **`header_closure_over_50`**: the count of public headers whose project-include
-  closure contains more than 50 headers. Today 13; ceiling and target 13 by
-  2027-06-30 (measured by ADR 0036, which re-scoped the target from 12 after the
-  logger composition was shown not to be implementable).
+  closure contains more than 50 headers. Today 11; ceiling 11 (lowered by
+  `decompose-exec` after `app/telemetry_core.hpp` left the wide tail), target 13
+  by 2027-03-31 (ADR 0046).
 
 `header_closure_over_50` carries a dated target: missing it after its date
 fails. The two JSON rows keep their shrink-only ceilings but carry no date, so
@@ -560,7 +572,7 @@ file; it is report-only. The decision record is ADR 0030.
 python3 cmake/measure_header_cost.py --build-dir build-release-com --output quality/header-cost.tsv
 ```
 
-`cmake/header-cost-sample.txt` names 26 headers: the most-included public header
+`cmake/header-cost-sample.txt` names 30 headers: the most-included public header
 of each module plus the six recorded heavy headers. The tool compiles each one
 standalone (`-fsyntax-only`, three runs) with the project's semantic front-end
 flags of the widest project translation unit in the build's compilation database

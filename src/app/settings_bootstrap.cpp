@@ -22,6 +22,7 @@
 #include <nexigen/app/command_line.hpp>
 #include <nexigen/app/detail/application_impl.hpp>
 #include <nexigen/core/result.hpp>
+#include <nexigen/tracing/tracing_settings.hpp>
 
 namespace nexigen::app::detail {
 namespace {

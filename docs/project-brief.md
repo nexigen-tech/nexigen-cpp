@@ -12,16 +12,16 @@
 | Fact | Value |
 |---|---:|
 | `modules` | 19 |
-| `headers_total` | 610 |
+| `headers_total` | 612 |
 | `headers_public` | 567 |
-| `headers_detail` | 43 |
-| `source_cpp` | 242 |
+| `headers_detail` | 45 |
+| `source_cpp` | 247 |
 | `cli_tools` | 20 |
-| `capabilities` | 195 |
-| `requirements` | 1480 |
-| `scenarios` | 4219 |
-| `adrs` | 43 |
-| `archived_changes` | 307 |
+| `capabilities` | 196 |
+| `requirements` | 1494 |
+| `scenarios` | 4251 |
+| `adrs` | 44 |
+| `archived_changes` | 309 |
 <!-- architecture-facts:end -->
 
 ## 1. Что это
@@ -77,14 +77,17 @@ GUI-инструменты. Ubuntu 26.04 LTS, x86-64/ARM64. Актуальные
 | R4 | `recorder` | `nexigen_recorder` | STATIC | Self-contained raw-сессии: `.nxrec` + `.nxidx` + `.nxvid` + `session.json`, writer/reader, CRC-32C, ротация/retention, inventory; schema-layout берёт из `wire::schema`. **Не линкует COM/media/MCAP** |
 | R4 | `phm` | `nexigen_phm` | STATIC, gate | Checkpoints (alive/logical/deadline), claims/security, recovery, fault log, `/dev/watchdog` |
 | R4 | `sm` | `nexigen_sm` | STATIC, gate | Арбитраж Function Groups, RootFG, LSM, UCM, аудит переходов, `ApplicationStateReporter` |
-| R5 | `app` | `nexigen_app` | STATIC | CLI, слияние настроек, telemetry layout, `Infrastructure<Policy>` (логгер+метрики+трейсинг+time base, `signalfd`) |
+| R5 | `app` | `nexigen_app` | STATIC | CLI, слияние настроек, telemetry layout, `TelemetryCore` (декларационная поверхность + definitions support), `Infrastructure<Policy>` (логгер+метрики+трейсинг+time base, `signalfd`) |
 | R5 | `synchro` | `nexigen_synchro` | STATIC, gate | Фазовая сетка поверх `com` event-каналов: `SyncGenerator`/`SyncConsumer`/`SyncRunner`, `SyncSchedule`, watchdog, латентность IPC/e2e |
-| R6 | `exec` | `nexigen_exec` | STATIC | Suite/instance lifecycle, detached-супервизор, `fork`/`setsid`/`execvp`, readiness, Function Groups, манифесты, cgroup/rlimit |
+| R6 | `exec` | `nexigen_exec` | INTERFACE | Suite/instance lifecycle, detached-супервизор, `fork`/`setsid`/`execvp`, readiness, Function Groups, манифесты, cgroup/rlimit; INTERFACE-зонтик над `exec_manifest`/`exec_state_control`/`exec_supervision` |
 | R4 | `canopen` | `nexigen_canopen` | STATIC | Транспортно-независимые CANopen-примитивы: CiA 306 EDS/DCF, PDO unpack, SDO decode/segmented, COB-ID routing, NMT/EMCY словари. Зависит от `core`, `wire`, `logging`, `metrics`; **без COM** |
 | R3 | `hw` | `nexigen_hw_can` | STATIC | CAN ISO-11898: `CanDriver`, channel config/tracker, ring/filter, service names; COM-мосты в `nexigen_hw_can_com` |
 | R7 | `hub` | `nexigen_hub` | STATIC | Discovery (inotify), tailer'ы с `GapMarker`, один epoll-цикл, HTTP/SSE + web UI, read-only |
 
-Дополнительные цели только при `NEXIGEN_ENABLE_COM=ON`: `nexigen_state_client`,
+Внутри ранга 6 `nexigen_exec` — INTERFACE-зонтик над тремя подцелями
+`nexigen_exec_manifest`, `nexigen_exec_state_control` и
+`nexigen_exec_supervision` (ADR 0046). Дополнительные цели только при
+`NEXIGEN_ENABLE_COM=ON`: `nexigen_state_client`,
 `nexigen_exec_control` (COM-реализация `ControlHost`), `nexigen_hw_can_com`,
 `nexigen_synchro`, интерфейсные `nexigen_logging_com` / `nexigen_metrics_com` /
 `nexigen_tracing_com` (ядро телеметрии остаётся свободным от iceoryx2).

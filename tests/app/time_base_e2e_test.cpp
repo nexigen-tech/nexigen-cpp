@@ -6,6 +6,7 @@
 // daemon would feed, the telemetry sinks write real files, and the recorder
 // stores a TimeBase history entry that the exporter resolver consumes.
 #include "app_test_support.hpp"
+#include <nexigen/app/detail/telemetry_core_impl.hpp>
 
 #include <chrono>
 #include <cstdint>

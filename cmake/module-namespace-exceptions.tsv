@@ -12,3 +12,7 @@ canopen/observability/detail/runtime_metrics.hpp	nexigen::metrics	forward-declar
 core/serialization_mandate.hpp	nexigen	defines the module-agnostic nexigen::to_string generic (mandate 9)
 hw/can/com/can_receiver.hpp	nexigen::com	forward-declares the event producer template the receiver names without including the producer header (ADR 0036)
 hw/can/com/can_transmitter.hpp	nexigen::com	forward-declares the event producer template the transmitter names without including the producer header (ADR 0036)
+app/telemetry_core.hpp	nexigen::chrono	forward-declares the time-base client named by the facade without including its header (ADR 0046)
+app/telemetry_core.hpp	nexigen::logging	forward-declares the logging settings the policy concept names without including the settings tree (ADR 0046)
+app/telemetry_core.hpp	nexigen::metrics	forward-declares the meter/provider settings the facade and concept name without including their headers (ADR 0046)
+app/telemetry_core.hpp	nexigen::tracing	forward-declares the tracer/provider settings the facade and concept name without including their headers (ADR 0046)

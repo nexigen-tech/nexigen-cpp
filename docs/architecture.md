@@ -13,16 +13,16 @@
 | Fact | Value |
 |---|---:|
 | `modules` | 19 |
-| `headers_total` | 610 |
+| `headers_total` | 612 |
 | `headers_public` | 567 |
-| `headers_detail` | 43 |
-| `source_cpp` | 242 |
+| `headers_detail` | 45 |
+| `source_cpp` | 247 |
 | `cli_tools` | 20 |
-| `capabilities` | 195 |
-| `requirements` | 1480 |
-| `scenarios` | 4219 |
-| `adrs` | 43 |
-| `archived_changes` | 307 |
+| `capabilities` | 196 |
+| `requirements` | 1494 |
+| `scenarios` | 4251 |
+| `adrs` | 44 |
+| `archived_changes` | 309 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение и принципы
@@ -85,12 +85,20 @@
 | R3 | `nexigen::tracing` | `nexigen_tracing` | STATIC | 37 | `TracerProvider`, `ScopedSpan`, контекст трассировки, sinks, кадры и daemon-сессия |
 | R3 | `nexigen::diagnostics` | `nexigen_diagnostics` | STATIC | 5 | `Stopwatch`, `ScopedStopwatch`, снимки интервалов |
 | R4 | `nexigen::recorder` | `nexigen_recorder` | STATIC | 22 | Raw session storage: `.nxrec`/`.nxidx`/`.nxvid` + `session.json`, writer/reader, CRC-32C, rotation/retention, dataset inventory, video refs |
-| R5 | `nexigen::app` | `nexigen_app` | STATIC | 31 | Командная строка, настройки, `TelemetryCore`, `Application`, надзор, телеметрическая раскладка, `signalfd` |
-| R6 | `nexigen::exec` | `nexigen_exec` | STATIC | 63 | Suite/instance lifecycle, супервизия процессов, Function Groups, манифесты, platform controls |
+| R5 | `nexigen::app` | `nexigen_app` | STATIC | 33 | Командная строка, настройки, `TelemetryCore`, `Application`, надзор, телеметрическая раскладка, `signalfd` |
+| R6 | `nexigen::exec` | `nexigen_exec` | INTERFACE | 63 | Suite/instance lifecycle, супервизия процессов, Function Groups, манифесты, platform controls |
 | R7 | `nexigen::hub` | `nexigen_hub` | STATIC | 14 | Discovery, ограниченные потоки с gap-маркерами, HTTP/SSE-сервер, web UI |
 | R4 | `nexigen::phm` | `nexigen_phm` | STATIC, gate | 25 | Platform Health Management: супервизия, checkpoints, claims, recovery, watchdog |
 | R4 | `nexigen::sm` | `nexigen_sm` | STATIC, gate | 15 | State Management: арбитраж Function Groups, RootFG, LSM, UCM, readiness `ApplicationStateReporter` |
 | R5 | `nexigen::synchro` | `nexigen_synchro` | STATIC, gate | 23 | Фазовая сетка поверх `com` event-каналов: `SyncGenerator`, `SyncConsumer`, `SyncRunner`, непрерывность фаз, watchdog |
+
+`nexigen_exec` — INTERFACE-зонтик ранга 6 над тремя упорядоченными
+STATIC-подцелями внутри того же модуля и namespace: `nexigen_exec_manifest`
+(манифесты/layout/словарь), `nexigen_exec_state_control` (трекер и
+unrecoverable state) и `nexigen_exec_supervision` (процессы, супервизор,
+Function Groups). Граф подцелей ацикличен (`manifest` → `state_control` →
+`supervision`), каждая из 63 шапок `exec` принадлежит ровно одной цели, все
+подцели экспортируются и устанавливаются (ADR 0046).
 
 Дополнительные цели, появляющиеся только при `NEXIGEN_ENABLE_COM=ON`:
 `nexigen_state_client` (приёмная сторона `SetState` в EM),
@@ -740,7 +748,11 @@ Transport type identity iceoryx2 выводит из mangled C++ имени, п�
 - Cold-path рендеринг Prometheus и запись JSONL-истории.
 
 **Зависимости.** `core`, `chrono`; iceoryx2-sink — через
-`nexigen_metrics_com`.
+`nexigen_metrics_com`. Внутренний `metrics/detail/http_front.hpp` (логгер
+демона, включающий `metric_daemon_config.hpp`) числится в private-исходниках
+`nexigen_metrics_com`, а не основной цели `nexigen_metrics`: так
+same-module ownership rule `check_link_graph.py` остаётся без baseline-строк
+(ADR 0046); публичная поверхность и ранги модулей не меняются.
 
 **Capabilities (14):** `counter-gauge`, `descriptive-statistics`,
 `examples`, `explicit-histogram`, `exponential-histogram`,
@@ -811,12 +823,17 @@ Transport type identity iceoryx2 выводит из mangled C++ имени, п�
   идентичность запуска из `NEXIGEN_*` окружения и пути трёх JSONL-потоков
   (metrics, traces, chrono).
 - `TelemetryCore<Policy>` — heap-only сервис, создаваемый только через
-  `make_telemetry_core<Policy>()`. Владеет логгером, метриками,
-  трассировкой и chrono в безопасном порядке, монопольно владеет
-  обработкой `SIGINT`/`SIGTERM`/`SIGHUP` через `signalfd`, выполняет
-  `run(tick)`, фиксирует причину остановки и детерминированно освобождает
-  ресурсы в обратном порядке. Второй инициализированный экземпляр получает
-  `ErrorCode::Conflict`.
+  `make_telemetry_core<Policy>()`. Публичный `app/telemetry_core.hpp` —
+  декларационная поверхность (бюджет замыкания ≤ 15) с непрозрачным
+  `detail::TelemetryCoreImpl`, а определения и сигнальный watcher живут в
+  установочном support-заголовке `app/detail/telemetry_core_impl.hpp`; для
+  встроенных политик библиотека компилирует явные инстанциации
+  `src/app/telemetry_core*.cpp`. Владеет логгером, метриками, трассировкой и
+  chrono в безопасном порядке, монопольно владеет обработкой
+  `SIGINT`/`SIGTERM`/`SIGHUP` через `signalfd`, выполняет `run(tick)`
+  (time-base gate делегирован `begin_tick()`), фиксирует причину остановки и
+  детерминированно освобождает ресурсы в обратном порядке. Второй
+  инициализированный экземпляр получает `ErrorCode::Conflict`.
 - `Application<Policy>` — фасад для минимальных приложений: `create` → instruments/ports
   → `run` → `shutdown`; поддерживает `External`/`Embedded` time base, один вход
   и опциональный выход, диагностику объявлений и `SIGPIPE`. При непустом
@@ -889,6 +906,15 @@ sequenceDiagram
     I->>L: destroy (storage)
 ```
 
+Опциональное владение надзорными хэндлами PHM/EM/SM вынесено из
+`app/detail/application_impl.hpp` в `detail::ApplicationSupervision`
+(`app/detail/application_supervision.hpp`), установочный COM-only
+support-заголовок; жизненный цикл приложения делегирует ему создание,
+отчётность и упорядоченный shutdown. Четыре support-заголовка
+(`application_impl.hpp`, `application_impl_definitions.hpp`,
+`application_supervision.hpp`, `telemetry_core_impl.hpp`) не входят в
+публичный `FILE_SET HEADERS` и перечислены в packaging allowlist.
+
 **Диагностика.** Все подсистемы сообщают о переходах через общий
 `core::DiagnosticBinding` (16 байт, borrowed, null = no-op). Событие несёт
 `DiagnosticSource`, `DiagnosticKind` и `ErrorCode`; эмиссия — только холодный
@@ -928,8 +954,16 @@ time base, а startup-offset — только как fallback, отчитыва�
 (жизненный цикл, layout, настройки), `exec/process/` (дочерние процессы и
 модель состояний), `exec/resource/` (бюджеты, capacity, метаданные),
 `exec/control/` (ExecutionManager, Function Groups, ControlHost) и
-`exec/state/` (state client, трекер, переходы). Каждый модуль определяет
-цель, источники, header file set, зависимости и PCH в
+`exec/state/` (state client, трекер, переходы). Внутри ранга 6 модуль разделён
+на ациклические STATIC-подцели `nexigen_exec_manifest` (manifest/layout),
+`nexigen_exec_state_control` (трекер) и `nexigen_exec_supervision`
+(супервизия), которые связывает INTERFACE-зонтик `nexigen_exec`; все три
+экспортируются и устанавливаются, ownership каждой шапки проверяет
+`check_link_graph.py` (ADR 0046). `ExecutionStateTracker` определён вне
+строки в `src/exec/state/execution_state_tracker.cpp`; `suite_manifest.cpp`
+разделён на сериализацию/парсинг и validation-юнит, а `execution_manager.cpp`
+— на оркестрацию и launch-юнит `fork`/`setsid`/`execvp`. Каждый модуль
+определяет цель, источники, header file set, зависимости и PCH в
 `src/<module>/CMakeLists.txt`; корневой файл только оркестрирует. Старые
 плоские пути удалены вместе с shim'ами (ADR 0021).
 
@@ -1029,21 +1063,24 @@ flowchart LR
     EDGE -->|no| SILENT["counter grows<br/>no new log"]
 ```
 
-**Границы.** `nexigen_exec` не содержит COM-символов и собирается при
+**Границы.** `nexigen_exec` — INTERFACE-зонтик без собственных шапок; его
+подцели `nexigen_exec_manifest`, `nexigen_exec_state_control` и
+`nexigen_exec_supervision` не содержат COM-символов и собираются при
 выключенном gate. `state_client.cpp`, `control_host_com.cpp`,
 `execution_manager_metric_sink_com.cpp` и `recovery_handler.cpp` вынесены в
 отдельные цели, подключаемые только к инструментам при
 `NEXIGEN_ENABLE_COM=ON`.
 
-**Зависимости.** `core`, `app`, `metrics`; COM-части — `com`, `metrics_com`.
+**Зависимости.** `core`, `runtime`, `chrono`, `app`, `contracts`, `logging`,
+`metrics`; COM-части — `com`, `metrics_com`.
 
-**Capabilities (19):** `application-state`, `app-suite`,
+**Capabilities (20):** `application-state`, `app-suite`,
 `deterministic-execution`, `execution-time-supervision`, `function-group-state`,
 `instance-lifecycle`, `logging`, `machine-manifest`, `manifest-accessor`,
 `process-lifecycle-events`, `process-supervision`, `process-types`,
 `resource-groups`, `root-function-group`, `state-client`,
-`state-client-access-control`, `state-request-ids`, `trusted-executable`,
-`update-state`.
+`state-client-access-control`, `state-request-ids`, `subareas`,
+`trusted-executable`, `update-state`.
 
 ### 4.10 `hub` — наблюдаемость
 

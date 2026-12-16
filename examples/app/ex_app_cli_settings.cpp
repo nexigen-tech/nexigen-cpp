@@ -23,6 +23,7 @@
 #include <unistd.h>
 
 #include <nexigen/app/telemetry_core.hpp>
+#include <nexigen/app/detail/telemetry_core_impl.hpp>
 #include <nexigen/chrono/json_file_sink.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/logging/file_logger.hpp>

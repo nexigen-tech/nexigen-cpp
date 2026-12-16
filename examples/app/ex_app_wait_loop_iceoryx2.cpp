@@ -5,6 +5,7 @@
 // NEXIGEN_ENABLE_COM=ON; daemons are optional for the publisher itself.
 
 #include <nexigen/app/policies/iceoryx2_policy.hpp>
+#include <nexigen/app/detail/telemetry_core_impl.hpp>
 
 #include "wait_loop_common.hpp"
 

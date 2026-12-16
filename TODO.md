@@ -15,9 +15,18 @@
   `contracts/app_state.hpp`; ребро `contracts -> com` удалено, добавлено
   `app -> sm` (68 рёбер), shim не добавлялся. Закрыто 2026-12-16
   ([ADR 0045](docs/adr/0045-contracts-core-only.md)).
-- [ ] `decompose-exec` — разбить `exec` на подобласти manifest/layout,
-  supervision и state control; разделить `application.hpp` и `telemetry_core.hpp`.
-  См. [ADR 0015](docs/adr/0015-module-layering.md).
+- [x] `decompose-exec` — разбить `exec` на подобласти manifest/layout,
+  supervision и state control (`nexigen_exec` — INTERFACE-зонтик над
+  `nexigen_exec_manifest`/`nexigen_exec_state_control`/`nexigen_exec_supervision`,
+  63 заголовка, 68 рёбер); `ExecutionStateTracker` вынесен из заголовка,
+  `suite_manifest.cpp` и `execution_manager.cpp` разделены по фазам;
+  `telemetry_core.hpp` стал декларационной поверхностью (замыкание 7 вместо
+  125) с `app/detail/telemetry_core_impl.hpp` и явными инстанциациями;
+  надзор приложения вынесен в `app/detail/application_supervision.hpp`;
+  четыре definitions-support заголовка в packaging allowlist. Закрыто
+  2026-12-16 ([ADR 0046](docs/adr/0046-decompose-exec.md)). Остаются
+  follow-up'ы: P3-30 (разрезка `hub/http_server.cpp`), latency/hygiene
+  (`P3-40`/`P3-42`) и дашборд `nexigen-hub` (первый пункт TODO).
 - [x] Остальные четыре follow-up'а закрыты: `split-core-runtime` (`core` вышел в
   ранг 0 без рантайма, `include/nexigen/runtime/`; архив 2026-12-12,
   [ADR 0024](docs/adr/0024-core-runtime-module.md)), `per-module-cmake` (17

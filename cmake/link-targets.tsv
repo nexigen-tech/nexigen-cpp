@@ -16,6 +16,9 @@ nexigen_canopen	canopen	primary
 nexigen_canopen_decode	canopen	secondary
 nexigen_canopen_observability	canopen	secondary
 nexigen_exec	exec	primary
+nexigen_exec_manifest	exec	secondary
+nexigen_exec_supervision	exec	secondary
+nexigen_exec_state_control	exec	secondary
 nexigen_hub	hub	primary
 nexigen_com	com	primary
 nexigen_hw_can_com	hw	secondary
