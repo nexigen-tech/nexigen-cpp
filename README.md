@@ -21,9 +21,9 @@ The backbone of the **nexigen** ecosystem — an ultra-high performance C++23 co
 | `cli_tools` | 20 |
 | `capabilities` | 195 |
 | `requirements` | 1480 |
-| `scenarios` | 4216 |
-| `adrs` | 42 |
-| `archived_changes` | 306 |
+| `scenarios` | 4219 |
+| `adrs` | 43 |
+| `archived_changes` | 307 |
 <!-- architecture-facts:end -->
 
 ## 🛠️ Core Components

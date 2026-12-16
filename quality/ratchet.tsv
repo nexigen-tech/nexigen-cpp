@@ -13,7 +13,7 @@ coverage.module	hub	97.0	97.0	-	0015-module-layering.md
 coverage.module	com	94.9	97.0	2027-03-31	0010-honest-coverage-baseline.md
 coverage.module	contracts	100.0	100.0	-	-
 coverage.module	phm	96.8	96.8	-	-
-coverage.module	sm	97.1	97.1	-	-
+coverage.module	sm	97.0	97.0	-	0045-contracts-core-only.md
 coverage.module	canview	89.2	89.2	-	-
 coverage.module	logview	85.5	88.0	2027-03-31	-
 coverage.module	videoview	85.3	88.0	2027-03-31	-
@@ -26,7 +26,7 @@ coverage.module	recorder	96.8	96.8	-	0044-can-tool-support.md
 coverage.module	runtime	97.4	97.4	-	-
 coverage.module	synchro	95.0	95.0	-	-
 coverage.module.com	app	94.8	96.7	2027-03-31	-
-coverage.module.com	contracts	99.2	99.2	-	-
+coverage.module.com	contracts	100.0	100.0	-	0045-contracts-core-only.md
 coverage.module.com	recorder	96.7	96.7	-	-
 coverage.branch	core	89.0	89.0	-	0024-core-runtime-module.md
 coverage.branch	chrono	86.1	86.1	-	-
@@ -51,4 +51,4 @@ coverage.module.com	metrics	96.6	96.6	-	-
 coverage.module.com	tracing	96.9	96.9	-	-
 coverage.module.com	exec	95.6	95.6	-	-
 coverage.module.com	tools	90.8	94.0	2027-03-31	0044-can-tool-support.md
-coverage.module.com	hw	82.8	88.0	2027-03-31	0044-can-tool-support.md
+coverage.module.com	hw	82.7	88.0	2027-03-31	0045-contracts-core-only.md

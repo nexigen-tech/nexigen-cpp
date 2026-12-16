@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <cstdio>
 
+#include <nexigen/contracts/app_state.hpp>
 #include <nexigen/exec/state/detail/state_client_helpers.hpp>
 #include <nexigen/exec/process/sys_helpers.hpp>
 #include <nexigen/exec/control/execution_manager_logging.hpp>

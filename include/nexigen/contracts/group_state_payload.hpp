@@ -10,7 +10,7 @@
 #include <format>
 #include <string>
 
-#include <nexigen/com/concepts/message_concept.hpp>
+#include <nexigen/core/concepts/message_concept.hpp>
 
 namespace nexigen::contracts {
 
@@ -46,7 +46,7 @@ struct GroupStatePayload {
 ///
 /// The concept requires plain bytes and trivially copyable storage, so the
 /// payload can travel zero-copy over the shared-memory transport.
-static_assert(com::concepts::Message<GroupStatePayload>);
+static_assert(core::concepts::Message<GroupStatePayload>);
 
 /// @brief Free diagnostic helper mirroring `GroupStatePayload::to_string`.
 ///

@@ -8,7 +8,14 @@ Defines the client API applications use to report their readiness to the Executi
 
 ### Requirement: Report application state
 
-`nexigen::exec` SHALL provide a client API `ReportApplicationState(ApplicationState::Running)` that an application calls after its internal initialization and thread pinning; the notification SHALL reach the EM through the iceoryx2 event pattern, and until it arrives the EM SHALL treat the application as still starting.
+`nexigen::sm::ApplicationStateReporter` (header
+`<nexigen/sm/application_state_reporter.hpp>`) SHALL provide the client API applications
+call after internal initialization and thread pinning to report
+`ReportApplicationState(ApplicationState::Running)`; the notification SHALL reach the EM
+through the iceoryx2 event pattern, and until it arrives the EM SHALL treat the application
+as still starting. The pure service-name helper
+`nexigen::contracts::application_state_service(std::string_view)` SHALL live in
+`<nexigen/contracts/app_state.hpp>`.
 
 #### Scenario: Application reports running
 
@@ -19,6 +26,11 @@ Defines the client API applications use to report their readiness to the Executi
 
 - **WHEN** an application has not reported any state
 - **THEN** the EM keeps it in the starting state and dependency gating does not release its dependents
+
+#### Scenario: Reporter is reachable from COM-gated consumers
+
+- **WHEN** `app`, `sm`, the `exec` state client, CAN/PHM/tracing tools or COM-gated tests include `<nexigen/sm/application_state_reporter.hpp>` and use `nexigen::sm::ApplicationStateReporter`
+- **THEN** they compile and link through the COM-gated `nexigen_sm` target, while `nexigen_contracts` remains independent of `com`
 
 ### Requirement: Application state diagnostics
 

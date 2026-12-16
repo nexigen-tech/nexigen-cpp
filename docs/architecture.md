@@ -20,9 +20,9 @@
 | `cli_tools` | 20 |
 | `capabilities` | 195 |
 | `requirements` | 1480 |
-| `scenarios` | 4216 |
-| `adrs` | 42 |
-| `archived_changes` | 306 |
+| `scenarios` | 4219 |
+| `adrs` | 43 |
+| `archived_changes` | 307 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение и принципы
@@ -75,6 +75,7 @@
 | R0 | `nexigen::core` | `nexigen_core` | STATIC | 38 | `Result`/`ErrorCode`, сериализация, `LogLevel`, enum-словари, sink/settings-инфраструктура, integrity-примитивы |
 | R1 | `nexigen::runtime` | `nexigen_runtime` | STATIC | 10 | Потоки и очереди: `CpuSet`/`ThreadSpec`/`apply_thread_spec_self`, `thread_management`, `worker_thread`, `affinity`, `spsc_ring_buffer`, `shard_pool`, `worker_tuning`; JSON и `std::formatter` — в отдельных `_json`/`_format` заголовках |
 | R1 | `nexigen::wire` | `nexigen_wire` | STATIC | 11 | CAN wire vocabulary (`CanMessage`, `CanMessageBatch`, `CanChannelStatus`, enums/flags, event-code) и POD schema-layout (`wire/schema/schema_layout.hpp`, `FieldDescriptor`, `fields_to_json`) с out-of-line `to_string`/JSON-определениями; зависит только от `core` |
+| R1 | `nexigen::contracts` | `nexigen_contracts` | STATIC | 18 | Core-only лексика состояний, recovery и RootFG: plain payload'ы и enum'ы для `exec`/`sm`/`phm`/`app`/`tracing`; зависит только от `core` |
 | R2 | `nexigen::chrono` | `nexigen_chrono` | STATIC | 53 | `Timestamp`, `CivilTime`, калиброванный TSC, `Provider`/`Worker`, UTC-смещение, time-sync монитор, **time base (домены, seqlock-блок, `nexigen-chronod`)**, sinks и настройки |
 | R2 | `nexigen::com` | `nexigen_com` | STATIC, gate | 71 | SOA поверх iceoryx2: `Node`, pub/sub, request/response, `Event`, event channels, `Field`, `WaitSet`, `ServiceManifest`, E2E |
 | R4 | `nexigen::canopen` | `nexigen_canopen` | STATIC | 59 | CiA 306 EDS/DCF, PDO unpacking, SDO frame assembly, COB-ID routing; `canopen_decode` — декодеры, реестр узлов, EDS-кэш; `canopen_observability` — runtime-телеметрия |
@@ -82,14 +83,13 @@
 | R3 | `nexigen::logging` | `nexigen_logging` | STATIC | 43 | Асинхронные логгеры, `LogRecord`, уровни, anti-spam, ротация, кадры и настройки |
 | R3 | `nexigen::metrics` | `nexigen_metrics` | STATIC | 54 | Счётчики, gauge, гистограммы, статистика, `MetricProvider`, sinks, Prometheus, кадры |
 | R3 | `nexigen::tracing` | `nexigen_tracing` | STATIC | 37 | `TracerProvider`, `ScopedSpan`, контекст трассировки, sinks, кадры и daemon-сессия |
-| R3 | `nexigen::contracts` | `nexigen_contracts` | STATIC | 19 | Общая лексика состояний, recovery и RootFG: plain payload'ы и enum'ы для `exec`/`sm`/`phm`/`app`/`tracing` |
 | R3 | `nexigen::diagnostics` | `nexigen_diagnostics` | STATIC | 5 | `Stopwatch`, `ScopedStopwatch`, снимки интервалов |
 | R4 | `nexigen::recorder` | `nexigen_recorder` | STATIC | 22 | Raw session storage: `.nxrec`/`.nxidx`/`.nxvid` + `session.json`, writer/reader, CRC-32C, rotation/retention, dataset inventory, video refs |
 | R5 | `nexigen::app` | `nexigen_app` | STATIC | 31 | Командная строка, настройки, `TelemetryCore`, `Application`, надзор, телеметрическая раскладка, `signalfd` |
 | R6 | `nexigen::exec` | `nexigen_exec` | STATIC | 63 | Suite/instance lifecycle, супервизия процессов, Function Groups, манифесты, platform controls |
 | R7 | `nexigen::hub` | `nexigen_hub` | STATIC | 14 | Discovery, ограниченные потоки с gap-маркерами, HTTP/SSE-сервер, web UI |
 | R4 | `nexigen::phm` | `nexigen_phm` | STATIC, gate | 25 | Platform Health Management: супервизия, checkpoints, claims, recovery, watchdog |
-| R4 | `nexigen::sm` | `nexigen_sm` | STATIC, gate | 14 | State Management: арбитраж Function Groups, RootFG, LSM, UCM |
+| R4 | `nexigen::sm` | `nexigen_sm` | STATIC, gate | 15 | State Management: арбитраж Function Groups, RootFG, LSM, UCM, readiness `ApplicationStateReporter` |
 | R5 | `nexigen::synchro` | `nexigen_synchro` | STATIC, gate | 23 | Фазовая сетка поверх `com` event-каналов: `SyncGenerator`, `SyncConsumer`, `SyncRunner`, непрерывность фаз, watchdog |
 
 Дополнительные цели, появляющиеся только при `NEXIGEN_ENABLE_COM=ON`:
@@ -145,12 +145,11 @@ flowchart TB
     subgraph rank4["ранг 4 · сервисы и хранение"]
         REC["recorder<br/>session writer/reader · CRC · retention"]
         PHM["phm<br/>supervision · recovery · watchdog"]
-        SM["sm<br/>arbitration · RootFG · UCM · LSM"]
+        SM["sm<br/>arbitration · RootFG · UCM · LSM · readiness"]
         COP["canopen<br/>EDS/DCF · PDO · SDO · COB-ID"]
     end
 
-    subgraph rank3["ранг 3 · общая лексика, телеметрия и оборудование"]
-        CON["contracts<br/>state · recovery · group payloads"]
+    subgraph rank3["ранг 3 · телеметрия и оборудование"]
         DIA["diagnostics<br/>stopwatch"]
         HW["hw<br/>CAN ISO-11898 · адаптеры"]
         LOG["logging<br/>loggers · records · daemon transport"]
@@ -163,9 +162,10 @@ flowchart TB
         COM["com<br/>iceoryx2 SOA"]
     end
 
-    subgraph rank1["ранг 1 · исполнение и провод"]
+    subgraph rank1["ранг 1 · исполнение, провод и контракты"]
         RUNT["runtime<br/>threads · workers · SPSC · shards · affinity"]
         WIRE["wire<br/>CAN wire vocabulary · POD schema layout"]
+        CON["contracts<br/>state · recovery · group payloads"]
     end
 
     CORE["core · ранг 0<br/>Result · serialization · enums · settings · integrity"]
@@ -197,6 +197,7 @@ flowchart TB
     APP --> CON
     APP --> COM
     APP --> PHM
+    APP --> SM
     APP --> CHR
     APP --> RUNT
     APP --> CORE
@@ -219,7 +220,6 @@ flowchart TB
     SM --> COM
     SM --> RUNT
     SM --> CORE
-    CON --> COM
     CON --> CORE
     DIA --> CHR
     DIA --> CORE
@@ -261,10 +261,11 @@ flowchart TB
   включать только M и модули строго меньшего ранга; ребро на модуль того же
   ранга — тоже нарушение. Ранг меняется одной строкой таблицы и ревью, а не
   правкой гейта.
-- `nexigen::contracts` (ранг 3) владеет общей лексикой состояний, recovery и
+- `nexigen::contracts` (ранг 1) владеет общей лексикой состояний, recovery и
   RootFG; `exec`, `sm`, `phm`, `app` и `tracing` зависят от него вниз, а не
-  друг от друга. Модуль header-only; `nexigen_com` нужен только
-  `application_state.hpp`.
+  друг от друга. Модуль core-only: зависит только от `core` и не включает
+  `com`; COM-поведение readiness перенесено в COM-gated `sm`
+  (`nexigen::sm::ApplicationStateReporter`).
 - `detail/` чужого модуля не включается. Инструмент в `tools/` может
   использовать `detail/` модуля, который он оборачивает; `core/detail`
   считается и записан в baseline, пока утилиты не вынесены в публичные
@@ -627,27 +628,31 @@ sequenceDiagram
 
 ### 4.3c `contracts` — общая лексика состояний и recovery
 
-**Ответственность.** Header-only модуль (ранг 3), который владеет plain
-payload'ами и enum'ами, отправляемыми между двумя и более из `exec`, `sm`,
-`phm`, `app` и `tracing`. Благодаря ему эти модули зависят от общей лексики,
-а не друг от друга.
+**Ответственность.** Rank-1 модуль, который владеет plain payload'ами и
+enum'ами, отправляемыми между двумя и более из `exec`, `sm`, `phm`, `app` и
+`tracing`. Благодаря ему эти модули зависят от общей лексики, а не друг от
+друга.
 
 **Ключевые типы.**
 
 - Состояние: `AppState`, `StateResult`, `StateAck`, `StateCommand`,
-  `InitialRootStateTransitionResultResponse`, `ApplicationStateReporter`.
+  `InitialRootStateTransitionResultResponse`, а также чистый helper
+  `application_state_service`.
 - Recovery: `RecoveryReason/Action/Outcome`, `RecoveryRequest/Response/Ack`.
 - Группы и триггеры: `GroupStatePayload`, `RecoveryNotification`,
   `TriggerRequest/Response`, `TransitionResult`, а также словарь `RootFG`
   (`k_root_state_*`, `is_root_function_group`).
 
-**Границы.** Только `core` и заголовки концептов `com`; `nexigen_contracts`
-линкует `nexigen_com` лишь для `application_state.hpp`. Типы с поведением
-(`StateClient`, `SupervisedEntity`, `RecoveryAckTracker`, `StateManager`,
-`RecoveryClient`) остаются в своих модулях, как и `suite_state`.
+**Границы.** Только `core` и его концепты (`core::concepts::Message`);
+`nexigen_contracts` линкует только `nexigen_core` и не включает `com`. Типы с
+поведением (`StateClient`, `SupervisedEntity`, `RecoveryAckTracker`,
+`StateManager`, `RecoveryClient`) остаются в своих модулях, как и `suite_state`;
+COM-зависимый `ApplicationStateReporter` живёт в COM-gated `sm`
+(`<nexigen/sm/application_state_reporter.hpp>`, namespace `nexigen::sm`).
 
-**Совместимость.** Старые пути (`exec/`, `phm/`, `sm/`) удалены, потому что
-релиз их не выставлял (ADR 0021); layout, JSON, `to_string` и `std::formatter`
+**Совместимость.** Старые пути (`exec/`, `phm/`, `sm/`) и
+`contracts/application_state.hpp` удалены без shim, потому что релиз их не
+выставлял (ADR 0021, ADR 0045); layout, JSON, `to_string` и `std::formatter`
 заморожены `tests/contracts/payload_golden_test.cpp`.
 Transport type identity iceoryx2 выводит из mangled C++ имени, поэтому
 процессы одной сборки совместимы, а старые и новые бинарники — нет
@@ -940,8 +945,8 @@ time base, а startup-offset — только как fallback, отчитыва�
   `ExecutionStateTracker` — detached-супервизор, состояние каждого ребёнка и
   подтверждение готовности.
 - Модель процессов: `ProcessType` (`daemon`/`oneshot`), `ProcessState`,
-  `AppState`, `ApplicationStateReporter`, `SuiteState`, `SuiteStatus`,
-  `UnrecoverableState`.
+  `AppState`, `SuiteState`, `SuiteStatus`, `UnrecoverableState`; readiness
+  приложений отчитывает `sm::ApplicationStateReporter`.
 - Раскладка и артефакты: `suite_paths`, `instance_layout`,
   `instance_settings`, `instance_file_io`, `SuiteMetadata`,
   `SuiteAppMetadata`, `SuiteExit`, `ResourceMetadata`, `ExitMetadata`,
@@ -1123,8 +1128,12 @@ flowchart LR
   `RejectedByUpdate`, единственный активный update.
 - `RecoveryHandler`, `RecoveryNotification` — обработка восстановления от
   PHM.
+- `ApplicationStateReporter` (`<nexigen/sm/application_state_reporter.hpp>`) —
+  COM-gated отчёт готовности приложения в EM по событийному каналу
+  `Nexigen/EM/State/<app>`; чистый helper имени канала остаётся в
+  `contracts/app_state.hpp`.
 
-**Зависимости.** `com`.
+**Зависимости.** `com`, `contracts`, `runtime`, `core`.
 
 **Capabilities (9):** `ipc`, `lifecycle`, `lightweight-state-machine`,
 `lsm-runtime`, `manifest`, `recovery-handler`, `state-machine`,

@@ -38,7 +38,7 @@
 #include <nexigen/core/result.hpp>
 #include <nexigen/runtime/thread_management.hpp>
 #include <nexigen/contracts/app_state.hpp>
-#include <nexigen/contracts/application_state.hpp>
+#include <nexigen/sm/application_state_reporter.hpp>
 #include <nexigen/contracts/recovery_notification.hpp>
 #include <nexigen/tracing/detail/span_ring.hpp>
 #include <nexigen/tracing/detail/trace_dump.hpp>
@@ -423,8 +423,7 @@ private:
     ///       steady-state I/O": readiness is reported before the drain loop
     ///       starts.
     [[nodiscard]] core::Status report_ready() noexcept {
-        auto reporter =
-            nexigen::contracts::ApplicationStateReporter::create(*node_, config_.app_name);
+        auto reporter = nexigen::sm::ApplicationStateReporter::create(*node_, config_.app_name);
         if (!reporter) {
             return fail(core::ErrorCode::SystemError);
         }
@@ -627,7 +626,7 @@ private:
     /// Attachment guard for the recovery notification.
     std::optional<com::WaitSetGuard> recovery_guard_{};
     /// Application-state publisher used to report `Running`.
-    std::optional<nexigen::contracts::ApplicationStateReporter> reporter_{};
+    std::optional<nexigen::sm::ApplicationStateReporter> reporter_{};
     /// Per-attribute affinity/scheduler outcome of `apply_affinity()`.
     nexigen::runtime::ThreadApplyReport thread_report_{};
     /// Path of the most recent successful snapshot.

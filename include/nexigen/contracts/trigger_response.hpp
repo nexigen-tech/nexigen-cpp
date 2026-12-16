@@ -8,7 +8,7 @@
 #include <format>
 #include <string>
 
-#include <nexigen/com/concepts/message_concept.hpp>
+#include <nexigen/core/concepts/message_concept.hpp>
 #include <nexigen/contracts/transition_result.hpp>
 
 namespace nexigen::contracts {
@@ -35,11 +35,11 @@ struct TriggerResponse {
     }
 };
 
-/// @brief Compile-time proof that the response satisfies `Message`.
+/// @brief Compile-time proof that the response satisfies core `Message`.
 ///
 /// The concept requires plain bytes and trivially copyable storage, so the
 /// response can travel zero-copy over the com transport.
-static_assert(com::concepts::Message<TriggerResponse>);
+static_assert(core::concepts::Message<TriggerResponse>);
 
 /// @brief Free diagnostic helper mirroring `TriggerResponse::to_string`.
 ///

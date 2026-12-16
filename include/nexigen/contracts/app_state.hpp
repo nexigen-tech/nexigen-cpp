@@ -2,6 +2,7 @@
 #pragma once
 #include <array>
 #include <cstdint>
+#include <string>
 #include <string_view>
 
 #include <nlohmann/json_fwd.hpp>
@@ -106,5 +107,14 @@ void to_json(nlohmann::json& j, AppState value);
 /// @note Spec `exec/app-suite`, requirement "Suite types follow the
 ///       serialization contract"; project mandate 10.
 void from_json(const nlohmann::json& j, AppState& value) noexcept;
+
+/// @brief The state-channel service name of one application.
+///
+/// @param app_name Application name reported by the child.
+/// @return `Nexigen/EM/State/<app_name>`.
+/// @note Spec `exec/application-state`, requirement "Report application state".
+[[nodiscard]] inline std::string application_state_service(std::string_view app_name) {
+    return "Nexigen/EM/State/" + std::string(app_name);
+}
 
 } // namespace nexigen::contracts

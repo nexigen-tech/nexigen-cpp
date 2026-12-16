@@ -37,9 +37,9 @@ Current ranks (the authority is `cmake/layering.tsv`):
 
 ```
 0 core
-1 runtime, wire
+1 runtime, wire, contracts
 2 chrono, com
-3 contracts, diagnostics, hw, logging, metrics, tracing
+3 diagnostics, hw, logging, metrics, tracing
 4 recorder, phm, sm, canopen
 5 app, synchro
 6 exec
@@ -59,7 +59,7 @@ one of:
 | # | Rule | Status |
 |---|---|---|
 | 2.1 | A type lives in the **lowest module that every user can depend on**. Never in the module that happens to implement it first. Plain wire-format values shared by a protocol module and its transport adapters belong in `wire` (rank 1); drivers, channel configuration and behavior stay in `hw`. | [review] |
-| 2.2 | A payload or enum sent between two or more modules lives in `contracts` (header-only, depends on `core` and `com` payload concepts only). The implementing module keeps behavior (clients, managers, trackers), not vocabulary. Plain wire-format vocabulary (values that travel on a bus or are derived from it, for example `CanMessage` and channel status) is the `wire` boundary, not `contracts`; `wire` depends only on `core` and stays telemetry-free. | [review] |
+| 2.2 | A payload or enum sent between two or more modules lives in `contracts` (rank 1; depends only on `core`, including `core::concepts::Message`, and never includes or links `com`). COM-dependent behavior lives in its COM-gated module, for example `ApplicationStateReporter` in `sm`. The implementing module keeps behavior (clients, managers, trackers), not vocabulary. Plain wire-format vocabulary (values that travel on a bus or are derived from it, for example `CanMessage` and channel status) is the `wire` boundary, not `contracts`; `wire` depends only on `core` and stays telemetry-free. | [review] |
 | 2.3 | Vocabulary (enums, payload structs, error codes) and behavior are separate headers. Behavior includes vocabulary, never the reverse. | [review] |
 | 2.4 | One top-level type per header, named after the type. | [review] (`openspec/config.yaml`) |
 | 2.5 | Daemon logic (a session, a run loop, signal handling) lives in `tools/<daemon>/`, not in a library module. `tools/` main files stay thin. | [review] |
@@ -72,11 +72,15 @@ one of:
 | 2.12 | **Wire vocabulary stays plain and lowest-rank.** A header belongs in `wire` (rank 1, namespace `nexigen::wire`, target `nexigen_wire`) when it describes a value that travels on a wire or is derived from it (including the POD schema-layout vocabulary in `wire/schema/`, namespace `nexigen::wire::schema`) and its include closure is only `core` plus `wire` headers. It never includes `com`, `chrono`, `app`, `recorder`, `hw`, `logging` or `metrics`; behavior, drivers, channel config/tracker, rings/filters and transport glue stay in `hw`; CLI options live in the tool-support layer (`tools/can-support`). `wire` is telemetry-free and owns no runtime boundary. | [review]; rank-1 closure enforced by `cmake/check_layering.py` (ADR 0040, ADR 0043) |
 
 `contracts` today owns the state and recovery vocabulary: `AppState`, `StateResult`,
-`StateAck`, `StateCommand`, `ApplicationState`, `RootStateQuery`, `RootFunctionGroup`,
+`StateAck`, `StateCommand`, `RootStateQuery`, `RootFunctionGroup`,
 `Recovery{Reason,Action,Outcome,Request,Response,Ack,Notification}`,
-`GroupStatePayload`, `TriggerRequest/Response`, `TransitionResult`. Behavior
-(`StateClient`, `SupervisedEntity`, `RecoveryAckTracker`, `StateManager`,
-`suite_state`) stays with its module. Only `application_state.hpp` needs `com`.
+`GroupStatePayload`, `TriggerRequest/Response`, `TransitionResult`, and the pure
+`application_state_service` name helper. It depends only on `core` (rank 1) and
+never includes or links `com`. Behavior (`StateClient`, `SupervisedEntity`,
+`RecoveryAckTracker`, `StateManager`, `suite_state`) stays with its module, while
+COM-dependent readiness reporting (`ApplicationStateReporter`) lives in the
+COM-gated `sm` module (`include/nexigen/sm/application_state_reporter.hpp`,
+namespace `nexigen::sm`).
 
 Decision test before putting a type in module M: list who will use it in six
 months. If the list contains a module of equal or lower rank than M, the type is
@@ -249,3 +253,10 @@ Before opening a change that touches module boundaries, answer in the proposal:
   `hw -> app`; `hw` lowers from rank 6 to rank 3 (69 -> 68 direct module edges).
   Rule 3.7 covers the CAN tool-support layer; rules 7.2/7.5 now name
   `app/application.hpp` as the only closure-budgeted public facade.
+- 2026-12-16: `contracts-com-split` landed (ADR 0045). `contracts` lowers from
+  rank 3 to rank 1 and becomes core-only (18 headers, no `com` include/link);
+  `contracts -> com` is removed and `app -> sm` is added (68 direct module
+  edges, no shim). `ApplicationStateReporter` moves to the COM-gated `sm`
+  (`<nexigen/sm/application_state_reporter.hpp>`, namespace `nexigen::sm`),
+  while `application_state_service` stays in `contracts/app_state.hpp`; rule
+  2.2 names the core-only boundary and the COM-gated behavior placement.

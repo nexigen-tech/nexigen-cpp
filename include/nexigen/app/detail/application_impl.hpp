@@ -43,7 +43,7 @@
 #include <nexigen/com/field/field.hpp>
 #include <nexigen/com/pubsub/node.hpp>
 #include <nexigen/com/pubsub/service_name.hpp>
-#include <nexigen/contracts/application_state.hpp>
+#include <nexigen/sm/application_state_reporter.hpp>
 #include <nexigen/contracts/group_state_payload.hpp>
 #include <nexigen/contracts/trigger_request.hpp>
 #include <nexigen/contracts/trigger_response.hpp>
@@ -477,7 +477,7 @@ private:
         }
         supervised_entity_.emplace(std::move(*entity));
 
-        auto reporter = nexigen::contracts::ApplicationStateReporter::create(*node_, app_name_);
+        auto reporter = nexigen::sm::ApplicationStateReporter::create(*node_, app_name_);
         if (!reporter) {
             return std::unexpected(transport_error(reporter.error()));
         }
@@ -534,8 +534,7 @@ private:
         consumer_set_{};             ///< Input WaitSet.
     SupervisionChannels channels_{}; ///< Resolved supervision service names.
     std::optional<phm::SupervisedEntity> supervised_entity_{}; ///< PHM checkpoint/health handle.
-    std::optional<nexigen::contracts::ApplicationStateReporter>
-        readiness_reporter_{}; ///< EM readiness.
+    std::optional<nexigen::sm::ApplicationStateReporter> readiness_reporter_{}; ///< EM readiness.
     std::optional<com::FieldListener<nexigen::contracts::GroupStatePayload>>
         group_state_reader_{}; ///< SM state.
     std::optional<

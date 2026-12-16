@@ -744,7 +744,7 @@ if(NEXIGEN_ENABLE_COM)
     # Юнит-тесты nexigen::exec::StateClient (change add-sm).
     add_executable(nexigen_state_client_tests exec/state_client_test.cpp)
     target_link_libraries(nexigen_state_client_tests PRIVATE
-        nexigen_state_client nexigen_com Threads::Threads)
+        nexigen_state_client nexigen_com nexigen_sm Threads::Threads)
 
     add_test(NAME nexigen_state_client_tests COMMAND nexigen_state_client_tests)
     set_tests_properties(nexigen_state_client_tests PROPERTIES TIMEOUT 600)
@@ -761,7 +761,7 @@ if(NEXIGEN_ENABLE_COM)
     # Юнит-тесты оркестрации EM (change add-em-orchestration).
     add_executable(nexigen_em_orchestration_tests exec/em_orchestration_test.cpp)
     target_link_libraries(nexigen_em_orchestration_tests PRIVATE
-        nexigen_state_client nexigen_com Threads::Threads)
+        nexigen_state_client nexigen_com nexigen_sm Threads::Threads)
 
     add_test(NAME nexigen_em_orchestration_tests COMMAND nexigen_em_orchestration_tests)
     set_tests_properties(nexigen_em_orchestration_tests PROPERTIES TIMEOUT 600)
@@ -770,7 +770,7 @@ if(NEXIGEN_ENABLE_COM)
     # gating, start/stop handlers, and restart reset through the COM host.
     add_executable(nexigen_suite_control_tests exec/suite_control_test.cpp)
     target_link_libraries(nexigen_suite_control_tests PRIVATE
-        nexigen_exec_control nexigen_com Threads::Threads)
+        nexigen_exec_control nexigen_com nexigen_sm Threads::Threads)
 
     add_test(NAME nexigen_suite_control_tests COMMAND nexigen_suite_control_tests)
     set_tests_properties(nexigen_suite_control_tests PROPERTIES TIMEOUT 600 RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
@@ -816,7 +816,7 @@ if(NEXIGEN_ENABLE_COM)
         tracing/trace_daemon_test.cpp
         tracing/tracing_test_support.cpp)
     target_link_libraries(nexigen_trace_daemon_tests PRIVATE
-        nexigen_tracing_com nexigen_chrono Threads::Threads)
+        nexigen_tracing_com nexigen_chrono nexigen_sm Threads::Threads)
 
     add_test(NAME nexigen_trace_daemon_tests COMMAND nexigen_trace_daemon_tests)
     set_tests_properties(nexigen_trace_daemon_tests PROPERTIES TIMEOUT 600)
@@ -1446,6 +1446,10 @@ add_executable(nexigen_contracts_tests contracts/payload_golden_test.cpp)
 target_link_libraries(nexigen_contracts_tests PRIVATE nexigen_contracts)
 if(NEXIGEN_ENABLE_COM)
     target_compile_definitions(nexigen_contracts_tests PRIVATE NEXIGEN_CONTRACTS_COM=1)
+    # The COM identity pin uses typeid; a source-level option is appended after
+    # the inherited -fno-rtti.
+    set_source_files_properties(contracts/payload_golden_test.cpp
+        PROPERTIES COMPILE_OPTIONS "-frtti")
 endif()
 add_test(NAME nexigen_contracts_tests COMMAND nexigen_contracts_tests)
 set_tests_properties(nexigen_contracts_tests PROPERTIES TIMEOUT 300 LABELS "contracts")

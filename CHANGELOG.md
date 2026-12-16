@@ -1,5 +1,47 @@
 # Changelog
 
+## Unreleased — contracts-com-split
+
+### `contracts` core-only (R1) and readiness reporter moved to COM-gated `sm`
+
+`contracts` loses its last `com` dependency: the four payload headers use
+`core::concepts::Message` from `<nexigen/core/concepts/message_concept.hpp>`, all
+18 remaining headers are listed and installed unconditionally, the target links only
+`nexigen_core`, and `contracts` lowers from rank 3 to rank 1 (ADR 0045).
+`ApplicationStateReporter` moves verbatim to
+`include/nexigen/sm/application_state_reporter.hpp` / `nexigen::sm`, and the pure
+`application_state_service` helper moves into `contracts/app_state.hpp`. Payload
+layouts, text, JSON, formatter and reporter behavior/diagnostics are unchanged; the
+header/namespace move is source-breaking and adds no shim (no release exists).
+
+- **Module and build split.** `include/nexigen/contracts/application_state.hpp` is
+  deleted; `src/contracts/CMakeLists.txt` drops the COM-gated header block and the
+  `nexigen_com` link, while `src/sm/CMakeLists.txt` adds the reporter header to
+  `nexigen_sm`'s public file set (14 -> 15 headers). `include/nexigen/app/detail/application_impl.hpp`
+  and `nexigen_app`'s COM link list gain `nexigen_sm`; `sm/root_lifecycle`,
+  `nexigen-phmd`, `nexigen-traced`, the simulation-suite example and COM-gated exec,
+  tracing and contracts tests update includes/namespaces and links. The include graph
+  swaps `contracts -> com` for `app -> sm` (68 direct module edges); layering,
+  link-graph, namespace and public-surface checks pass with zero baseline rows and
+  567 public headers.
+- **Install surface.** A COM package installs 18 `contracts` headers and 15 `sm`
+  headers with no `contracts/application_state.hpp`; a COM-free package installs all
+  18 pure `contracts` headers and no gated `sm` headers. Packaging smoke verifies
+  per-module counts and installed-header self-compilation on both builds.
+- **Tests and quality metadata.** `tests/contracts/payload_golden_test.cpp` checks
+  `application_state_service` unconditionally and keeps the COM identity pin via a
+  source-level `-frtti` option (no transport link); golden and reporter tests pass in
+  both COM modes. Traceability, configure baselines, packaging expectations and both
+  coverage tiers are refreshed; measured floors lower `coverage.module sm` 97.1 ->
+  97.0 and `coverage.module.com hw` 82.8 -> 82.7, and raise
+  `coverage.module.com contracts` 99.2 -> 100.0 under ADR 0010/0045. Build-budget
+  ceilings and the pinned clang-tidy baseline remain green.
+- **Docs and specs.** `contracts/shared-contracts` and `exec/application-state`
+  specs are synced; architecture docs/tables/mermaid (CON at rank 1, no
+  `CON --> COM`, new `APP --> SM`), project overview/brief (RU/EN), architecture
+  rules (ranks, rule 2.2, refinement log), ADR 0045, `TODO.md` and generated facts
+  blocks (43 ADRs, 610/567 headers) are updated.
+
 ## Unreleased — can-client-to-tools
 
 ### CAN tool support moved to tool-only `tools/can-support`

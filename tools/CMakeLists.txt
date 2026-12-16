@@ -70,7 +70,7 @@ set_tests_properties(nexigen_chronod_cli PROPERTIES
 if(NEXIGEN_ENABLE_COM)
     # nexigen-phmd — Platform Health Management daemon (change add-phm).
     add_executable(nexigen-phmd nexigen-phmd/main.cpp)
-    target_link_libraries(nexigen-phmd PRIVATE nexigen_phm Threads::Threads)
+    target_link_libraries(nexigen-phmd PRIVATE nexigen_phm nexigen_sm Threads::Threads)
     target_include_directories(nexigen-phmd PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 
     add_test(NAME nexigen_phmd_help COMMAND nexigen-phmd --help)
@@ -391,7 +391,7 @@ if(NEXIGEN_ENABLE_COM)
 
     # nexigen-traced — Trace Daemon (change add-trace-daemon).
     add_executable(nexigen-traced nexigen-traced/main.cpp)
-    target_link_libraries(nexigen-traced PRIVATE nexigen_tracing_com nexigen_chrono Threads::Threads)
+    target_link_libraries(nexigen-traced PRIVATE nexigen_tracing_com nexigen_chrono nexigen_sm Threads::Threads)
     target_include_directories(nexigen-traced PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 
     # Test-only publisher for the smoke test (not installed): the daemon

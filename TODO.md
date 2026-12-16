@@ -8,9 +8,13 @@
 `cmake/check_layering.py`, `cmake/layering.tsv`.
 Каждый пункт — отдельная openspec-смена; ссылается на ADR 0015.
 
-- [ ] `contracts-com-split` — отделить COM-зависимую часть контрактов
-  (`application_state.hpp`) от остальной лексики `contracts`, чтобы `contracts`
-  не зависел от `com`. См. [ADR 0015](docs/adr/0015-module-layering.md).
+- [x] `contracts-com-split` — `contracts` сделан core-only и ранг 1 (18
+  заголовков, link только `nexigen_core`, без `com`), `ApplicationStateReporter`
+  перенесён в COM-gated `sm` (`include/nexigen/sm/application_state_reporter.hpp`,
+  namespace `nexigen::sm`), `application_state_service` остался в
+  `contracts/app_state.hpp`; ребро `contracts -> com` удалено, добавлено
+  `app -> sm` (68 рёбер), shim не добавлялся. Закрыто 2026-12-16
+  ([ADR 0045](docs/adr/0045-contracts-core-only.md)).
 - [ ] `decompose-exec` — разбить `exec` на подобласти manifest/layout,
   supervision и state control; разделить `application.hpp` и `telemetry_core.hpp`.
   См. [ADR 0015](docs/adr/0015-module-layering.md).

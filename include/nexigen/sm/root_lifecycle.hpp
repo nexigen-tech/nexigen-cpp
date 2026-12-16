@@ -17,7 +17,7 @@
 #include <nexigen/com/pubsub/client.hpp>
 #include <nexigen/com/pubsub/node.hpp>
 #include <nexigen/core/result.hpp>
-#include <nexigen/contracts/application_state.hpp>
+#include <nexigen/sm/application_state_reporter.hpp>
 #include <nexigen/contracts/root_state_query.hpp>
 #include <nexigen/contracts/state_ack.hpp>
 #include <nexigen/contracts/state_command.hpp>
@@ -85,14 +85,14 @@ public:
 
 private:
     RootLifecycleClient(
-        std::string app_name, std::optional<nexigen::contracts::ApplicationStateReporter> reporter,
+        std::string app_name, std::optional<ApplicationStateReporter> reporter,
         com::Client<std::monostate, nexigen::contracts::InitialRootStateTransitionResultResponse>
             query,
         com::Client<nexigen::contracts::StateCommand, nexigen::contracts::StateAck>
             command) noexcept;
 
     std::string app_name_{};
-    std::optional<nexigen::contracts::ApplicationStateReporter> reporter_{};
+    std::optional<ApplicationStateReporter> reporter_{};
     com::Client<std::monostate, nexigen::contracts::InitialRootStateTransitionResultResponse>
         query_;
     com::Client<nexigen::contracts::StateCommand, nexigen::contracts::StateAck> command_;

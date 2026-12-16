@@ -31,7 +31,7 @@ remaining_budget(std::chrono::steady_clock::time_point deadline) noexcept {
 } // namespace
 
 RootLifecycleClient::RootLifecycleClient(
-    std::string app_name, std::optional<nexigen::contracts::ApplicationStateReporter> reporter,
+    std::string app_name, std::optional<ApplicationStateReporter> reporter,
     com::Client<std::monostate, nexigen::contracts::InitialRootStateTransitionResultResponse> query,
     com::Client<nexigen::contracts::StateCommand, nexigen::contracts::StateAck> command) noexcept
     : app_name_(std::move(app_name)), reporter_(std::move(reporter)), query_(std::move(query)),
@@ -39,7 +39,7 @@ RootLifecycleClient::RootLifecycleClient(
 
 com::Result<RootLifecycleClient> RootLifecycleClient::create(com::Node& node,
                                                              std::string app_name) noexcept {
-    auto reporter = nexigen::contracts::ApplicationStateReporter::create(node, app_name);
+    auto reporter = ApplicationStateReporter::create(node, app_name);
     if (!reporter) {
         return std::unexpected(reporter.error());
     }

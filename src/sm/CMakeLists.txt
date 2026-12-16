@@ -18,6 +18,7 @@ target_sources(nexigen_sm
     FILE_SET HEADERS
     BASE_DIRS "${PROJECT_SOURCE_DIR}/include"
     FILES
+        "../../include/nexigen/sm/application_state_reporter.hpp"
         "../../include/nexigen/sm/lightweight_state_machine.hpp"
         "../../include/nexigen/sm/lsm_runtime.hpp"
         "../../include/nexigen/sm/recovery_handler.hpp"

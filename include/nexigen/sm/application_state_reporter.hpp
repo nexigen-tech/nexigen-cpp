@@ -1,5 +1,6 @@
-// nexigen::contracts — application readiness reporting (change
-// add-em-orchestration; spec exec/application-state; design D1).
+// nexigen::sm — application readiness reporting (change add-em-orchestration;
+// spec exec/application-state; design D1; moved from nexigen::contracts by
+// change contracts-com-split).
 //
 // The client API an application calls after its internal initialization and
 // thread pinning: it publishes ReportApplicationState(ApplicationState::Running)
@@ -7,12 +8,14 @@
 // `Nexigen/EM/State/<app>`. Until this notification arrives, the EM treats the
 // application as still starting (dependency gating).
 //
-// Header-only by design (no .cpp): consumers link nexigen::com and include
-// this header only behind NEXIGEN_ENABLE_COM.
+// Header-only by design (no .cpp): consumers link the COM-gated nexigen_sm
+// target and include this header only behind NEXIGEN_ENABLE_COM.
 #pragma once
 
+#include <cstdint>
 #include <format>
 #include <string>
+#include <string_view>
 #include <utility>
 
 #include <nexigen/com/pubsub/error.hpp>
@@ -21,16 +24,7 @@
 #include <nexigen/com/pubsub/service_name.hpp>
 #include <nexigen/contracts/app_state.hpp>
 
-namespace nexigen::contracts {
-
-/// @brief The state-channel service name of one application.
-///
-/// @param app_name Application name reported by the child.
-/// @return `Nexigen/EM/State/<app_name>`.
-/// @note Spec `exec/application-state`, requirement "Report application state".
-[[nodiscard]] inline std::string application_state_service(std::string_view app_name) {
-    return "Nexigen/EM/State/" + std::string(app_name);
-}
+namespace nexigen::sm {
 
 /// @brief Publishes ReportApplicationState notifications for one application.
 ///
@@ -58,7 +52,7 @@ public:
     ///       state".
     [[nodiscard]] static com::Result<ApplicationStateReporter>
     create(com::Node& node, std::string_view app_name) noexcept {
-        const std::string service = application_state_service(app_name);
+        const std::string service = contracts::application_state_service(app_name);
         const auto name = com::ServiceName::create(service.c_str());
         if (!name) {
             return std::unexpected(name.error());
@@ -88,7 +82,7 @@ public:
     ///       state".
     /// @note Spec `exec/process-supervision`, requirement "Dependency-ordered
     ///       startup".
-    [[nodiscard]] com::Status report(AppState state) noexcept {
+    [[nodiscard]] com::Status report(contracts::AppState state) noexcept {
         const auto notified =
             notifier_.notify_with(com::EventId{static_cast<std::uint64_t>(state)});
         if (notified.has_value()) {
@@ -99,9 +93,9 @@ public:
 
     /// @brief The last state this reporter published.
     ///
-    /// @return The cached state, or `AppState::Unknown` before the first
-    ///         successful report.
-    [[nodiscard]] AppState last_state() const noexcept { return last_state_; }
+    /// @return The cached state, or `contracts::AppState::Unknown` before the
+    ///         first successful report.
+    [[nodiscard]] contracts::AppState last_state() const noexcept { return last_state_; }
 
     /// @brief Cold-path diagnostic (mandate 9): the application and its state.
     ///
@@ -121,9 +115,9 @@ private:
     ApplicationStateReporter(std::string_view app_name, com::EventNotifier notifier) noexcept
         : app_name_(app_name), notifier_(std::move(notifier)) {}
 
-    std::string app_name_;                   ///< Application name used in diagnostics.
-    com::EventNotifier notifier_;            ///< Per-application event notifier.
-    AppState last_state_{AppState::Unknown}; ///< Last successfully published state.
+    std::string app_name_;        ///< Application name used in diagnostics.
+    com::EventNotifier notifier_; ///< Per-application event notifier.
+    contracts::AppState last_state_{contracts::AppState::Unknown}; ///< Last published state.
 };
 
 /// @brief Free helper (mandate 9): mirrors the member.
@@ -134,12 +128,11 @@ private:
     return reporter.to_string();
 }
 
-} // namespace nexigen::contracts
+} // namespace nexigen::sm
 
 /// @brief The reporter formats as its diagnostic string (mandate 11).
 template <>
-struct std::formatter<nexigen::contracts::ApplicationStateReporter>
-    : std::formatter<std::string_view> {
+struct std::formatter<nexigen::sm::ApplicationStateReporter> : std::formatter<std::string_view> {
     /// @brief Format the reporter through its `to_string()` member.
     ///
     /// @tparam Ctx `std::formatter` context type.
@@ -147,7 +140,7 @@ struct std::formatter<nexigen::contracts::ApplicationStateReporter>
     /// @param ctx Format context receiving the text.
     /// @return The context's output iterator.
     template <class Ctx>
-    auto format(const nexigen::contracts::ApplicationStateReporter& reporter, Ctx& ctx) const {
+    auto format(const nexigen::sm::ApplicationStateReporter& reporter, Ctx& ctx) const {
         const std::string text = reporter.to_string();
         return std::formatter<std::string_view>::format(text, ctx);
     }

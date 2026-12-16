@@ -18,7 +18,7 @@ target_link_libraries(nexigen_app PUBLIC nexigen_core nexigen_runtime nexigen_ch
     nexigen_contracts nexigen_logging nexigen_metrics nexigen_tracing
     PRIVATE Threads::Threads)
 if(NEXIGEN_ENABLE_COM)
-    target_link_libraries(nexigen_app PUBLIC nexigen_com nexigen_phm)
+    target_link_libraries(nexigen_app PUBLIC nexigen_com nexigen_phm nexigen_sm)
     target_sources(nexigen_app PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/application.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/settings_bootstrap.cpp"

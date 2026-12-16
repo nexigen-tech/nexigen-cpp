@@ -22,7 +22,8 @@
 #include <nexigen/com/pubsub/service_name.hpp>
 #include <nexigen/com/pubsub/subscriber.hpp>
 #include <nexigen/core/result.hpp>
-#include <nexigen/contracts/application_state.hpp>
+#include <nexigen/contracts/app_state.hpp>
+#include <nexigen/sm/application_state_reporter.hpp>
 #include <nexigen/exec/control/control_host.hpp>
 #include <nexigen/exec/control/execution_dependency.hpp>
 #include <nexigen/exec/control/execution_manager.hpp>
@@ -170,7 +171,7 @@ void test_control_host() {
 
     auto reporter_node = com::Node::create();
     NX_CHECK(reporter_node.has_value());
-    auto reporter = nexigen::contracts::ApplicationStateReporter::create(*reporter_node, "service");
+    auto reporter = nexigen::sm::ApplicationStateReporter::create(*reporter_node, "service");
     NX_CHECK(reporter.has_value());
     if (reporter) {
         NX_CHECK(reporter->report(nexigen::contracts::AppState::Running).has_value());
@@ -286,7 +287,7 @@ void test_lifecycle_publication() {
              nexigen::contracts::StateResult::InProgress);
     auto reporter_node = com::Node::create();
     NX_CHECK(reporter_node.has_value());
-    auto reporter = nexigen::contracts::ApplicationStateReporter::create(*reporter_node, "service");
+    auto reporter = nexigen::sm::ApplicationStateReporter::create(*reporter_node, "service");
     NX_CHECK(reporter.has_value());
     if (reporter) {
         NX_CHECK(reporter->report(nexigen::contracts::AppState::Running).has_value());
@@ -555,7 +556,7 @@ void test_suite_control_path() {
     NX_CHECK(query.has_value());
     NX_CHECK(wait_for_initial_machine_result(*query) == nexigen::contracts::StateResult::Success);
 
-    auto reporter = nexigen::contracts::ApplicationStateReporter::create(*node, "provider");
+    auto reporter = nexigen::sm::ApplicationStateReporter::create(*node, "provider");
     NX_CHECK(reporter.has_value());
     for (int i = 0; i < 200 && !std::filesystem::exists(marker); ++i) {
         if (reporter) {

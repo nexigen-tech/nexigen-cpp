@@ -36,7 +36,7 @@
 #include <nexigen/com/pubsub/publisher.hpp>
 #include <nexigen/com/pubsub/service_name.hpp>
 #include <nexigen/contracts/app_state.hpp>
-#include <nexigen/contracts/application_state.hpp>
+#include <nexigen/sm/application_state_reporter.hpp>
 #include <nexigen/contracts/recovery_notification.hpp>
 #include <nexigen/tracing/detail/span_ring.hpp>
 #include "../../tools/nexigen-traced/trace_daemon_session.hpp"

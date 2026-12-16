@@ -19,7 +19,8 @@
 #include <nexigen/com/pubsub/publisher.hpp>
 #include <nexigen/com/pubsub/service_name.hpp>
 #include <nexigen/exec/instance/app_spec.hpp>
-#include <nexigen/contracts/application_state.hpp>
+#include <nexigen/contracts/app_state.hpp>
+#include <nexigen/sm/application_state_reporter.hpp>
 #include <nexigen/exec/control/function_group_registry.hpp>
 #include <nexigen/exec/suite/suite_manifest.hpp>
 
@@ -54,7 +55,7 @@ void test_readiness_reporting() {
     auto listener = com::EventListener::create(*node, *name);
     NX_CHECK(listener.has_value());
 
-    auto reporter = nexigen::contracts::ApplicationStateReporter::create(*node, "camera");
+    auto reporter = nexigen::sm::ApplicationStateReporter::create(*node, "camera");
     NX_CHECK(reporter.has_value());
     NX_CHECK(reporter->report(nexigen::contracts::AppState::Running).has_value());
     NX_CHECK(reporter->last_state() == nexigen::contracts::AppState::Running);

@@ -10,7 +10,7 @@
 #include <format>
 #include <string>
 
-#include <nexigen/com/concepts/message_concept.hpp>
+#include <nexigen/core/concepts/message_concept.hpp>
 
 namespace nexigen::contracts {
 
@@ -46,11 +46,11 @@ struct TriggerRequest {
     }
 };
 
-/// @brief Compile-time proof that the request satisfies `Message`.
+/// @brief Compile-time proof that the request satisfies core `Message`.
 ///
 /// The concept requires plain bytes and trivially copyable storage, so the
 /// request can travel zero-copy over the com transport.
-static_assert(com::concepts::Message<TriggerRequest>);
+static_assert(core::concepts::Message<TriggerRequest>);
 
 /// @brief Free diagnostic helper mirroring `TriggerRequest::to_string`.
 ///

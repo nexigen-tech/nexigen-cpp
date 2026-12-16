@@ -29,7 +29,6 @@
 #include <nexigen/com/pubsub/server.hpp>
 #include <nexigen/com/pubsub/service_name.hpp>
 #include <nexigen/core/result.hpp>
-#include <nexigen/contracts/application_state.hpp>
 #include <nexigen/exec/control/control_host.hpp>
 #include <nexigen/exec/control/execution_manager.hpp>
 #include <nexigen/exec/state/execution_state_tracker.hpp>

@@ -33,7 +33,7 @@
 #include <nexigen/com/pubsub/service_name.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/runtime/thread_management.hpp>
-#include <nexigen/contracts/application_state.hpp>
+#include <nexigen/sm/application_state_reporter.hpp>
 #include <nexigen/logging/iceoryx2_logger.hpp>
 #include <nexigen/logging/iceoryx2_logger_config.hpp>
 #include <nexigen/metrics/iceoryx2_metric_sink.hpp>
@@ -547,7 +547,7 @@ public:
     [[nodiscard]] static com::Result<PlatformLink>
     create(com::Node& node, std::string_view app_name, std::string_view checkpoint_service,
            std::string_view health_service) noexcept {
-        auto reporter = nexigen::contracts::ApplicationStateReporter::create(node, app_name);
+        auto reporter = nexigen::sm::ApplicationStateReporter::create(node, app_name);
         if (!reporter) {
             return std::unexpected(reporter.error());
         }
@@ -606,13 +606,13 @@ public:
     }
 
 private:
-    PlatformLink(nexigen::contracts::ApplicationStateReporter reporter,
+    PlatformLink(nexigen::sm::ApplicationStateReporter reporter,
                  phm::SupervisedEntity entity) noexcept
         : reporter_(std::move(reporter)), entity_(std::move(entity)) {}
 
-    nexigen::contracts::ApplicationStateReporter reporter_; ///< Readiness towards the EM.
-    phm::SupervisedEntity entity_;                          ///< Checkpoints and group-state read.
-    char group_state_[32]{};                                ///< Copy of the last published state.
+    nexigen::sm::ApplicationStateReporter reporter_; ///< Readiness towards the EM.
+    phm::SupervisedEntity entity_;                   ///< Checkpoints and group-state read.
+    char group_state_[32]{};                         ///< Copy of the last published state.
 };
 
 } // namespace simulation_suite

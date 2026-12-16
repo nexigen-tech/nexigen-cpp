@@ -17,7 +17,8 @@
 #include <nexigen/app/run_identity.hpp>
 #include <nexigen/com/pubsub/client.hpp>
 #include <nexigen/com/pubsub/node.hpp>
-#include <nexigen/contracts/application_state.hpp>
+#include <nexigen/contracts/app_state.hpp>
+#include <nexigen/sm/application_state_reporter.hpp>
 #include <nexigen/com/pubsub/service_name.hpp>
 #include <nexigen/exec/control/execution_manager.hpp>
 #include <nexigen/exec/control/function_group_registry.hpp>
@@ -254,7 +255,7 @@ void test_run_confirmation() {
 
     // The application reports readiness over its real Nexigen/EM/State/<app>
     // event channel; the StateClient listener feeds the tracker.
-    auto reporter = nexigen::contracts::ApplicationStateReporter::create(*node, "daemon_app");
+    auto reporter = nexigen::sm::ApplicationStateReporter::create(*node, "daemon_app");
     NX_CHECK(reporter.has_value());
 
     auto request = [&](const char* target) {
@@ -582,7 +583,7 @@ void test_readiness_dependency() {
     auto state_client =
         exec::StateClient::create(*node, *name, registry, manager, identity, &tracker);
     NX_CHECK(state_client.has_value());
-    auto reporter = nexigen::contracts::ApplicationStateReporter::create(*node, "service");
+    auto reporter = nexigen::sm::ApplicationStateReporter::create(*node, "service");
     NX_CHECK(reporter.has_value());
     auto client =
         com::Client<nexigen::contracts::StateCommand, nexigen::contracts::StateAck>::create(*node,

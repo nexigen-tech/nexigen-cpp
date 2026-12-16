@@ -11,7 +11,7 @@
 #include <format>
 #include <string>
 
-#include <nexigen/com/concepts/message_concept.hpp>
+#include <nexigen/core/concepts/message_concept.hpp>
 #include <nexigen/contracts/recovery_name_length.hpp>
 
 namespace nexigen::contracts {
@@ -23,7 +23,7 @@ namespace nexigen::contracts {
 /// @brief One PHM fault notification identifying the failed Function Group.
 ///
 /// A plain fixed `char` buffer and nothing else, so the payload is trivially
-/// copyable and satisfies the com `Message` concept. PHM publishes it on the
+/// copyable and satisfies the core `Message` concept. PHM publishes it on the
 /// recovery channel while raising the paired event; the SM reads it only after
 /// its WaitSet woke on that event.
 ///
@@ -44,11 +44,11 @@ struct RecoveryNotification {
     }
 };
 
-/// @brief Compile-time proof that the notification satisfies `Message`.
+/// @brief Compile-time proof that the notification satisfies core `Message`.
 ///
 /// The concept requires plain bytes and trivially copyable storage, so the
 /// payload can travel zero-copy between PHM and the SM.
-static_assert(com::concepts::Message<RecoveryNotification>);
+static_assert(core::concepts::Message<RecoveryNotification>);
 
 /// @brief Free diagnostic helper mirroring `RecoveryNotification::to_string`.
 ///

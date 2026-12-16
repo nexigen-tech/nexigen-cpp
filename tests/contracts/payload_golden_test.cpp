@@ -20,9 +20,6 @@
 
 #include <nexigen/core/concepts/message_concept.hpp>
 #include <nexigen/contracts/app_state.hpp>
-#if defined(NEXIGEN_CONTRACTS_COM)
-#include <nexigen/contracts/application_state.hpp>
-#endif
 #include <nexigen/contracts/root_state_query.hpp>
 #include <nexigen/contracts/state_ack.hpp>
 #include <nexigen/contracts/state_command.hpp>
@@ -56,9 +53,9 @@ int g_failures = 0;
 template <class T> void check_layout(std::size_t size, std::size_t alignment, const char* name) {
     NX_CHECK(sizeof(T) == size);
     NX_CHECK(alignof(T) == alignment);
-    // The iceoryx2 payload identity is the mangled C++ name; the com target
-    // opts into RTTI for it (design D9), so the pin is checked only where the
-    // transport exists.
+    // The iceoryx2 payload identity is the mangled C++ name; the COM build of
+    // this test opts into RTTI directly so the pin can call `typeid` without
+    // linking the transport target.
 #if defined(NEXIGEN_CONTRACTS_COM)
     NX_CHECK(std::string_view(typeid(T).name()) == name);
 #else
@@ -304,10 +301,8 @@ int main() {
     NX_CHECK(trigger_response.to_string() == "TriggerResponse(result=RejectedByUpdate)");
     NX_CHECK(std::format("{}", trigger_response) == trigger_response.to_string());
 
-    // --- application readiness helper (requires the COM headers) -----------
-#if defined(NEXIGEN_CONTRACTS_COM)
+    // --- application readiness helper (pure contracts vocabulary) ----------
     NX_CHECK(nexigen::contracts::application_state_service("demo") == "Nexigen/EM/State/demo");
-#endif
 
     // --- hostile JSON leaves each payload unchanged ------------------------
     // Each branch below is an early return in from_json; a malformed input

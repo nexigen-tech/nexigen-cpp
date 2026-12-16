@@ -31,7 +31,7 @@
 #include <nexigen/core/integrity/verified_file.hpp>
 #include <nexigen/core/settings_io.hpp>
 #include <nexigen/runtime/thread_management.hpp>
-#include <nexigen/contracts/application_state.hpp>
+#include <nexigen/sm/application_state_reporter.hpp>
 #include <nexigen/exec/process/process_lifecycle.hpp>
 #include <nexigen/phm/checkpoint_claim.hpp>
 #include <nexigen/phm/claim_registry.hpp>
@@ -187,7 +187,7 @@ struct Session {
         lifecycle_subscriber{};
     std::optional<nexigen::com::EventListener> lifecycle_listener{};
     std::optional<nexigen::com::WaitSetGuard> lifecycle_guard{};
-    std::optional<nexigen::contracts::ApplicationStateReporter> reporter{};
+    std::optional<nexigen::sm::ApplicationStateReporter> reporter{};
     std::optional<nexigen::com::Subscriber<nexigen::phm::CheckpointClaim>> claim_subscriber{};
     std::optional<nexigen::com::EventListener> claim_listener{};
     std::optional<nexigen::com::WaitSetGuard> claim_guard{};
@@ -805,7 +805,7 @@ void run_loop(Session& session, nexigen::phm::Supervisor& supervisor,
     }
     if (!options.app_name.empty()) {
         auto reporter =
-            nexigen::contracts::ApplicationStateReporter::create(*session.node, options.app_name);
+            nexigen::sm::ApplicationStateReporter::create(*session.node, options.app_name);
         if (reporter) {
             session.reporter.emplace(std::move(*reporter));
         }
