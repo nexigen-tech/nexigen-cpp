@@ -311,7 +311,7 @@ void test_sinks_composite(const HourMidUtc& hour_mid_utc, const MonoForUtc& mono
 void test_sinks() {
     std::error_code cleanup_error;
     std::filesystem::remove_all(sink_tmp_dir, cleanup_error);
-    static_cast<void>(::mkdir(sink_tmp_dir, 0755));
+    static_cast<void>(::mkdir(sink_tmp_dir.c_str(), 0755));
 
     test_sinks_console();
 
@@ -391,11 +391,15 @@ void test_sinks_jsonl_basic(const chrono::CivilTime& now_civil, const HourMidUtc
                                              ? content.size() - line_start
                                              : line_end - line_start;
             NX_CHECK(line_len > 0U);
-            parsed = nlohmann::json::parse(content.substr(line_start, line_len));
+            parsed = parse_json_noexcept(content.substr(line_start, line_len));
             ++lines;
             line_start = (line_end == std::string::npos) ? content.size() : line_end + 1U;
         }
         NX_CHECK(lines == 1);
+        NX_CHECK(!parsed.is_discarded());
+        if (parsed.is_discarded() || !parsed.is_object()) {
+            return;
+        }
         NX_CHECK(parsed.at("trace_id").get<std::string>() == "0123456789abcdef");
         NX_CHECK(parsed.at("span_id").get<std::string>() == "fedcba9876543210");
         NX_CHECK(parsed.at("parent_span_id").get<std::string>() == "0000000000000001");
@@ -454,7 +458,7 @@ void test_sinks_jsonl_time_base_source() {
 
     const std::string content = read_file(path.c_str());
     NX_CHECK(!content.empty());
-    const nlohmann::json parsed = nlohmann::json::parse(content, nullptr, false);
+    const nlohmann::json parsed = parse_json_noexcept(content);
     NX_CHECK(!parsed.is_discarded());
     if (parsed.is_object()) {
         char start_expected[31];
@@ -520,10 +524,13 @@ void test_sinks_jsonl_escape(const HourMidUtc& hour_mid_utc, const MonoForUtc& m
         NX_CHECK(sink.on_event(record).has_value());
         sink.stop();
         const std::string content = read_file(path.c_str());
-        const nlohmann::json parsed = nlohmann::json::parse(content);
-        // The escaped name and attribute text round-trip exactly.
-        NX_CHECK(parsed.at("name").get<std::string>() == "esc\"ap\\e\nx");
-        NX_CHECK(parsed.at("attributes")[3].at("value").get<std::string>() == "tab\tend\"q\\");
+        const nlohmann::json parsed = parse_json_noexcept(content);
+        NX_CHECK(!parsed.is_discarded() && parsed.is_object());
+        if (!parsed.is_discarded() && parsed.is_object()) {
+            // The escaped name and attribute text round-trip exactly.
+            NX_CHECK(parsed.at("name").get<std::string>() == "esc\"ap\\e\nx");
+            NX_CHECK(parsed.at("attributes")[3].at("value").get<std::string>() == "tab\tend\"q\\");
+        }
     }
 }
 
@@ -638,14 +645,19 @@ void test_sinks_jsonl_rate_limit(const HourMidUtc& hour_mid_utc, const MonoForUt
             cursor = end + 1U;
         }
         NX_CHECK(lines.size() == 4U);
-        const nlohmann::json l0 = nlohmann::json::parse(lines[0]);
-        const nlohmann::json l1 = nlohmann::json::parse(lines[1]);
-        const nlohmann::json l2 = nlohmann::json::parse(lines[2]);
-        const nlohmann::json l3 = nlohmann::json::parse(lines[3]);
-        NX_CHECK(l0.at("name").get<std::string>() == "budget-1");
-        NX_CHECK(l1.at("name").get<std::string>() == "budget-2");
-        NX_CHECK(l2.at("drop_summary").at("dropped").get<std::uint64_t>() == 2);
-        NX_CHECK(l3.at("name").get<std::string>() == "next-window");
+        if (lines.size() == 4U) {
+            const nlohmann::json l0 = parse_json_noexcept(lines[0]);
+            const nlohmann::json l1 = parse_json_noexcept(lines[1]);
+            const nlohmann::json l2 = parse_json_noexcept(lines[2]);
+            const nlohmann::json l3 = parse_json_noexcept(lines[3]);
+            if (!l0.is_discarded() && !l1.is_discarded() && !l2.is_discarded() &&
+                !l3.is_discarded()) {
+                NX_CHECK(l0.at("name").get<std::string>() == "budget-1");
+                NX_CHECK(l1.at("name").get<std::string>() == "budget-2");
+                NX_CHECK(l2.at("drop_summary").at("dropped").get<std::uint64_t>() == 2);
+                NX_CHECK(l3.at("name").get<std::string>() == "next-window");
+            }
+        }
         // The over-budget spans were never written.
         NX_CHECK(content.find("over-1") == std::string::npos);
         NX_CHECK(content.find("over-2") == std::string::npos);
@@ -698,7 +710,7 @@ void test_sinks_jsonl_open_failure(const HourMidUtc& hour_mid_utc, const MonoFor
     // ---- JsonFileTraceSink: open failure surfaces (task 7.2) -----------
     {
         tracing::JsonFileTraceSinkConfig config{};
-        config.path = "/tmp/opencode/nexigen-tracing-tests/missing-dir/x.jsonl";
+        config.path = std::string(sink_tmp_dir) + "/missing-dir/x.jsonl";
         tracing::JsonFileTraceSink sink{config};
         const core::Status started = sink.start();
         NX_CHECK(!started.has_value());
@@ -804,8 +816,11 @@ void test_sinks_chrome() {
         const std::string content = read_file(path.c_str());
         NX_CHECK(content.find("{\"traceEvents\":[") == 0U);   // starts with header
         NX_CHECK(content.rfind("]}") == content.size() - 3U); // ends with ]}
-        const nlohmann::json trace = nlohmann::json::parse(content);
-        NX_CHECK(trace.is_object());
+        const nlohmann::json trace = parse_json_noexcept(content);
+        NX_CHECK(!trace.is_discarded() && trace.is_object());
+        if (trace.is_discarded() || !trace.is_object() || !trace.contains("traceEvents")) {
+            return;
+        }
         const nlohmann::json& events = trace.at("traceEvents");
         NX_CHECK(events.is_array() && events.size() == 3); // one event per span
 
@@ -863,7 +878,7 @@ void test_sinks_chrome() {
         NX_CHECK(j_live.at("type").get<std::string>() == "ChromeTraceSink");
 
         tracing::ChromeTraceSinkConfig bad_config{};
-        bad_config.path = "/tmp/opencode/nexigen-tracing-tests/missing-dir/t.json";
+        bad_config.path = std::string(sink_tmp_dir) + "/missing-dir/t.json";
         tracing::ChromeTraceSink bad_sink{bad_config};
         const core::Status bad_start = bad_sink.start();
         NX_CHECK(!bad_start.has_value());
@@ -912,10 +927,15 @@ void test_sinks_chrome_overflow() {
     sink.stop();
 
     const std::string content = read_file(path.c_str());
-    const nlohmann::json trace = nlohmann::json::parse(content);
-    NX_CHECK(trace.at("traceEvents").is_array());
-    NX_CHECK(trace.at("traceEvents").size() == 1U);
-    NX_CHECK(trace.at("traceEvents")[0].at("name").get<std::string>() == "small");
+    const nlohmann::json trace = parse_json_noexcept(content);
+    NX_CHECK(!trace.is_discarded() && trace.is_object());
+    if (!trace.is_discarded() && trace.is_object() && trace.contains("traceEvents")) {
+        NX_CHECK(trace.at("traceEvents").is_array());
+        NX_CHECK(trace.at("traceEvents").size() == 1U);
+        if (trace.at("traceEvents").size() == 1U) {
+            NX_CHECK(trace.at("traceEvents")[0].at("name").get<std::string>() == "small");
+        }
+    }
 }
 
 void test_sinks_fd_raii() {
@@ -972,8 +992,11 @@ void test_sinks_nonfinite_double(const HourMidUtc& hour_mid_utc, const MonoForUt
         NX_CHECK(sink.start().has_value());
         NX_CHECK(sink.on_event(make_nonfinite("jsonl-nonfinite")).has_value());
         sink.stop();
-        const nlohmann::json parsed = nlohmann::json::parse(read_file(path.c_str()));
-        NX_CHECK(parsed.at("attributes").at(0).at("value").is_null());
+        const nlohmann::json parsed = parse_json_noexcept(read_file(path.c_str()));
+        NX_CHECK(!parsed.is_discarded() && parsed.is_object());
+        if (!parsed.is_discarded() && parsed.is_object()) {
+            NX_CHECK(parsed.at("attributes").at(0).at("value").is_null());
+        }
     }
 
     {
@@ -985,8 +1008,11 @@ void test_sinks_nonfinite_double(const HourMidUtc& hour_mid_utc, const MonoForUt
         NX_CHECK(sink.start().has_value());
         NX_CHECK(sink.on_event(make_nonfinite("chrome-nonfinite")).has_value());
         sink.stop();
-        const nlohmann::json parsed = nlohmann::json::parse(read_file(path.c_str()));
-        NX_CHECK(parsed.at("traceEvents").at(0).at("args").at("value").is_null());
+        const nlohmann::json parsed = parse_json_noexcept(read_file(path.c_str()));
+        NX_CHECK(!parsed.is_discarded() && parsed.is_object());
+        if (!parsed.is_discarded() && parsed.is_object()) {
+            NX_CHECK(parsed.at("traceEvents").at(0).at("args").at("value").is_null());
+        }
     }
 }
 

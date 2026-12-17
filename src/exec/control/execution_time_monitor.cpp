@@ -32,7 +32,7 @@ ExecutionTimeMonitor::initialize(const SuiteManifest& manifest,
         if (core::Result<void, ExecutionManagerMetrics::RegistrationFailure> registered =
                 metrics_->register_group(group.name);
             !registered.has_value()) {
-            return std::unexpected(std::move(registered.error()));
+            return std::unexpected(registered.error());
         }
         probes_.push_back(GroupProbe{group.name, resource_group_cgroup_path(manifest, group)});
     }
@@ -40,7 +40,7 @@ ExecutionTimeMonitor::initialize(const SuiteManifest& manifest,
     if (core::Result<void, ExecutionManagerMetrics::RegistrationFailure> registered =
             metrics_->register_tick_jitter();
         !registered.has_value()) {
-        return std::unexpected(std::move(registered.error()));
+        return std::unexpected(registered.error());
     }
 
     // Prime the baselines before any application starts: a fresh cgroup's

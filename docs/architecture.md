@@ -13,16 +13,16 @@
 | Fact | Value |
 |---|---:|
 | `modules` | 19 |
-| `headers_total` | 612 |
+| `headers_total` | 616 |
 | `headers_public` | 567 |
-| `headers_detail` | 45 |
+| `headers_detail` | 49 |
 | `source_cpp` | 247 |
 | `cli_tools` | 20 |
 | `capabilities` | 196 |
-| `requirements` | 1497 |
-| `scenarios` | 4261 |
-| `adrs` | 45 |
-| `archived_changes` | 312 |
+| `requirements` | 1499 |
+| `scenarios` | 4269 |
+| `adrs` | 46 |
+| `archived_changes` | 313 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение и принципы
@@ -85,7 +85,7 @@
 | R3 | `nexigen::tracing` | `nexigen_tracing` | STATIC | 37 | `TracerProvider`, `ScopedSpan`, контекст трассировки, sinks, кадры и daemon-сессия |
 | R3 | `nexigen::diagnostics` | `nexigen_diagnostics` | STATIC | 5 | `Stopwatch`, `ScopedStopwatch`, снимки интервалов |
 | R4 | `nexigen::recorder` | `nexigen_recorder` | STATIC | 22 | Raw session storage: `.nxrec`/`.nxidx`/`.nxvid` + `session.json`, writer/reader, CRC-32C, rotation/retention, dataset inventory, video refs |
-| R5 | `nexigen::app` | `nexigen_app` | STATIC | 33 | Командная строка, настройки, `TelemetryCore`, `Application`, надзор, телеметрическая раскладка, `signalfd` |
+| R5 | `nexigen::app` | `nexigen_app` | STATIC | 37 | Командная строка, настройки, `TelemetryCore`, `Application`, политики, надзор, телеметрическая раскладка, `signalfd` |
 | R6 | `nexigen::exec` | `nexigen_exec` | INTERFACE | 63 | Suite/instance lifecycle, супервизия процессов, Function Groups, манифесты, platform controls |
 | R7 | `nexigen::hub` | `nexigen_hub` | STATIC | 14 | Discovery, ограниченные потоки с gap-маркерами, HTTP/SSE-сервер, web UI |
 | R4 | `nexigen::phm` | `nexigen_phm` | STATIC, gate | 25 | Platform Health Management: супервизия, checkpoints, claims, recovery, watchdog |
@@ -910,10 +910,30 @@ sequenceDiagram
 `app/detail/application_impl.hpp` в `detail::ApplicationSupervision`
 (`app/detail/application_supervision.hpp`), установочный COM-only
 support-заголовок; жизненный цикл приложения делегирует ему создание,
-отчётность и упорядоченный shutdown. Четыре support-заголовка
+отчётность и упорядоченный shutdown.
+
+Публичные policy-заголовки (`console_policy.hpp`, `file_policy.hpp`,
+`null_policy.hpp`, `iceoryx2_policy.hpp` и `policies.hpp`) — декларационные
+поверхности: общие forward-декларации компонентов живут в
+`telemetry_identity.hpp`, `policies.hpp` остаётся COM-free зонтиком,
+вложенные алиасы, сигнатуры хуков, `to_string`, formatter и JSON-объявления
+остаются на публичных путях, а тела хуков и шаблонный JSON — в
+support-заголовках `app/detail/policies_impl.hpp` (COM-free) и
+`app/detail/iceoryx2_policy_impl.hpp` (COM-only). `application_impl.hpp`
+объявляет `ApplicationImpl<Policy>` поверх непрозрачного
+`std::unique_ptr<detail::ApplicationImplState<Policy>>`; состояние и
+базовые тела — в `application_impl_state.hpp`, core-определения custom-policy
+— в `application_impl_definitions.hpp`, опциональные инструменты — в
+`application_instruments_definitions.hpp`, события — в публичном
+`application_events.hpp`. Восемь установочных support-заголовков
 (`application_impl.hpp`, `application_impl_definitions.hpp`,
-`application_supervision.hpp`, `telemetry_core_impl.hpp`) не входят в
-публичный `FILE_SET HEADERS` и перечислены в packaging allowlist.
+`application_impl_state.hpp`, `application_instruments_definitions.hpp`,
+`application_supervision.hpp`, `telemetry_core_impl.hpp`, `policies_impl.hpp`,
+`iceoryx2_policy_impl.hpp`) не входят в публичный `FILE_SET HEADERS` и
+перечислены в packaging allowlist; `telemetry_core_impl.hpp` и
+`policies_impl.hpp` устанавливаются в обоих режимах COM, остальные шесть —
+только в COM. Публичный набор остаётся 567 заголовков, `app` растёт 33 → 37
+(детальные detail-заголовки), `header_closure_over_50` падает 11 → 6.
 
 **Диагностика.** Все подсистемы сообщают о переходах через общий
 `core::DiagnosticBinding` (16 байт, borrowed, null = no-op). Событие несёт

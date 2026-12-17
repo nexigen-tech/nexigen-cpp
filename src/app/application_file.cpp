@@ -3,6 +3,7 @@
 // makes the explicit instantiation see them without duplicating helper units.
 #include "application.cpp"
 
+#include <nexigen/app/detail/policies_impl.hpp>
 #include <nexigen/app/policies/file_policy.hpp>
 
 namespace nexigen::app {

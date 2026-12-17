@@ -49,7 +49,6 @@ src/chrono/time_base_segment.cpp	clang-analyzer-unix.Errno	1	2027-03-31	analyzer
 src/com/schema/schema_publisher.cpp	performance-move-const-arg	1	2027-03-31	performance-review; ADR 0041
 src/exec/control/control_host_com.cpp	bugprone-unchecked-optional-access	7	2027-03-31	bugprone-review; ADR 0041
 src/exec/control/control_host_com.cpp	performance-move-const-arg	1	2027-03-31	performance-review; ADR 0041
-src/exec/control/execution_time_monitor.cpp	performance-move-const-arg	1	2027-03-31	performance-review; ADR 0041
 src/exec/control/recovery_handler.cpp	bugprone-unchecked-optional-access	2	2027-03-31	bugprone-review; ADR 0041
 src/exec/state/state_client.cpp	bugprone-unchecked-optional-access	2	2027-03-31	bugprone-review; ADR 0041
 src/exec/suite/suite_supervisor.cpp	clang-analyzer-core.CallAndMessage	2	2027-03-31	analyzer-review; ADR 0041

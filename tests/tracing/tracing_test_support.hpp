@@ -205,7 +205,23 @@ struct FailingFlushSink {
     std::string to_string() const { return "FailingFlushSink"; }
 };
 
-inline constexpr const char* sink_tmp_dir = "/tmp/opencode/nexigen-tracing-tests";
+// Per-process scratch directory for the file-sink suites: `test_sinks` wipes
+// it before use, so a shared name would let a concurrent invocation of this
+// binary (another build tree or a parallel validation run) delete each other's
+// files mid-test.
+inline const std::string sink_tmp_dir =
+    "/tmp/opencode/nexigen-tracing-tests-" + std::to_string(static_cast<long>(::getpid()));
+
+/// Parse a JSON document without letting malformed input abort the process.
+///
+/// The test build compiles nlohmann::json with `JSON_NOEXCEPTION=1`, where a
+/// throwing overload (including `at()` on a discarded/typed mismatch document)
+/// calls `std::abort()`. File-sink assertions must stay counted NX_CHECK
+/// failures, so every file read goes through this non-throwing overload and
+/// checks `is_discarded()` before touching the value.
+[[nodiscard]] inline nlohmann::json parse_json_noexcept(const std::string& text) {
+    return nlohmann::json::parse(text, nullptr, false);
+}
 
 /// Read a whole file into a string (cold test utility).
 [[nodiscard]] inline std::string read_file(const char* path) {

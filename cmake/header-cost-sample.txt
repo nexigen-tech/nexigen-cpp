@@ -22,9 +22,9 @@ exec/suite/suite_manifest.hpp	Module representative; most-included header in exe
 wire/can/can_message.hpp	Module representative; most-included header in wire (52 files).
 hub/hub_tree.hpp	Module representative; most-included header in hub (6 files).
 canopen/eds_dictionary.hpp	Module representative; most-included header in canopen (16 files).
-app/detail/application_impl_definitions.hpp	Heaviest closure in the tree (194); detail header sampled because the application body compiles through it.
-app/detail/application_impl.hpp	Second heaviest closure (193); detail header sampled because the application body compiles through it.
-app/policies/iceoryx2_policy.hpp	Widest public policy header (141); the transport policy a consumer pays for.
+app/detail/application_impl_definitions.hpp	Heaviest custom-policy definitions support (closure 180 after the app-compile-surface-wave2 split); detail header sampled because the application body compiles through it.
+app/detail/application_impl.hpp	Declaration surface for ApplicationImpl (closure 26 after the app-compile-surface-wave2 split); detail header sampled because the application body compiles through it.
+app/policies/iceoryx2_policy.hpp	Widest public policy declaration surface (closure 10; no JSON parser after the app-compile-surface-wave2 split); the transport policy a consumer pays for.
 app/telemetry_core.hpp	TelemetryCore declaration surface (closure 7 after the decompose-exec split; pre-split 125); included by most app consumers.
 metrics/meter.hpp	Metrics runtime template; named in the change as one of the six cost samples.
 exec/instance/detail/instance_stop.hpp	Widest exec closure (109); detail header sampled because instance shutdown code compiles through it.

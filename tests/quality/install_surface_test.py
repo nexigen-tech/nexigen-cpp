@@ -24,16 +24,20 @@ import sys
 import tempfile
 from pathlib import Path
 
-# The four documented definitions-support headers (ADR 0022, ADR 0046):
-# installed by the root CMakeLists.txt for custom-policy translation units,
-# but not part of the public FILE_SET HEADERS. They are the only allowed
-# detail/ entries in a COM build; the TelemetryCore support header is also
-# installed in a COM-free package.
+# The eight documented definitions-support headers (ADR 0022, ADR 0046,
+# ADR 0047): installed by the root CMakeLists.txt for custom-policy
+# translation units, but not part of the public FILE_SET HEADERS. They are the
+# only allowed detail/ entries in a COM build; the TelemetryCore and COM-free
+# policy support headers are also installed in a COM-free package.
 DEFINITIONS_SUPPORT = {
     "nexigen/app/detail/application_impl.hpp",
     "nexigen/app/detail/application_impl_definitions.hpp",
+    "nexigen/app/detail/application_impl_state.hpp",
+    "nexigen/app/detail/application_instruments_definitions.hpp",
     "nexigen/app/detail/application_supervision.hpp",
     "nexigen/app/detail/telemetry_core_impl.hpp",
+    "nexigen/app/detail/policies_impl.hpp",
+    "nexigen/app/detail/iceoryx2_policy_impl.hpp",
 }
 
 

@@ -1,3 +1,10 @@
+/// @file
+/// @brief Declaration surface for the COM-free JSONL file telemetry policy.
+///
+/// The policy type, its nested component aliases, hook declarations and
+/// diagnostics are available here without including the concrete logger,
+/// metric sink, trace sink or settings headers. Consumers that call the hooks
+/// include the installed `nexigen/app/detail/policies_impl.hpp` support header.
 #pragma once
 
 #include <format>
@@ -10,13 +17,6 @@
 #include <nexigen/app/telemetry_identity.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/runtime/thread_management.hpp>
-#include <nexigen/logging/file_logger.hpp>
-#include <nexigen/logging/settings.hpp>
-#include <nexigen/metrics/json_file_metric_sink.hpp>
-#include <nexigen/metrics/meter.hpp>
-#include <nexigen/metrics/metrics_settings.hpp>
-#include <nexigen/tracing/json_file_trace_sink.hpp>
-#include <nexigen/tracing/tracing_settings.hpp>
 
 namespace nexigen::app::policies {
 
@@ -26,6 +26,9 @@ namespace nexigen::app::policies {
 /// rotation by default); metric and trace sinks use the `sink` objects from
 /// their settings, with `app_name` stamped on every record. The application
 /// name comes from the infrastructure, not from the logging JSON.
+///
+/// @note Declarations only; hook definitions live in
+///       `nexigen/app/detail/policies_impl.hpp`.
 struct FilePolicy {
     using Logger =
         logging::FileLogger<128, 128, 32, metrics::Meter>; ///< Rotating JSONL file logger.
@@ -33,6 +36,8 @@ struct FilePolicy {
     using TraceSink = tracing::JsonFileTraceSink;          ///< JSONL span sink.
 
     /// @brief Construct and initialize the rotating file logger.
+    ///
+    /// Defined in `nexigen/app/detail/policies_impl.hpp`.
     ///
     /// @param out Optional storage filled on success.
     /// @param settings Logging settings, including the log root directory.
@@ -44,25 +49,11 @@ struct FilePolicy {
     static core::Status
     emplace_logger(std::optional<Logger>& out, const logging::Settings& settings,
                    const TelemetryIdentity& identity,
-                   const nexigen::runtime::CpuSet& background_cpus = {}) noexcept {
-        const core::Status capacity =
-            logging::check_capacity<Logger::capacity(), Logger::max_threads(),
-                                    Logger::message_capacity()>(settings);
-        if (!capacity) {
-            return capacity;
-        }
-        logging::FileLoggerConfig config{};
-        const core::Status applied = logging::apply_to(settings, config);
-        if (!applied) {
-            return applied;
-        }
-        config.app_name = std::string(identity.app_name);
-        config.background_cpus = background_cpus;
-        out.emplace();
-        return out->initialize(config);
-    }
+                   const nexigen::runtime::CpuSet& background_cpus = {}) noexcept;
 
     /// @brief Construct the JSONL metric sink.
+    ///
+    /// Defined in `nexigen/app/detail/policies_impl.hpp`.
     ///
     /// @param out Optional storage filled on success.
     /// @param settings Metrics settings whose `sink.path` must be non-empty.
@@ -72,17 +63,11 @@ struct FilePolicy {
     /// @note Spec `app/policies`, requirement "Stateless infrastructure policy".
     static core::Status emplace_metrics_sink(std::optional<MetricsSink>& out,
                                              const metrics::Settings& settings,
-                                             const TelemetryIdentity& identity) noexcept {
-        if (settings.sink.path.empty()) {
-            return std::unexpected(core::ErrorCode::InvalidArgument);
-        }
-        metrics::JsonFileMetricSinkConfig config = settings.sink;
-        config.app_name = std::string(identity.app_name);
-        out.emplace(config);
-        return {};
-    }
+                                             const TelemetryIdentity& identity) noexcept;
 
     /// @brief Construct the JSONL trace sink.
+    ///
+    /// Defined in `nexigen/app/detail/policies_impl.hpp`.
     ///
     /// @param out Optional storage filled on success.
     /// @param settings Tracing settings whose `sink.path` must be non-empty.
@@ -92,15 +77,7 @@ struct FilePolicy {
     /// @note Spec `app/policies`, requirement "Stateless infrastructure policy".
     static core::Status emplace_trace_sink(std::optional<TraceSink>& out,
                                            const tracing::Settings& settings,
-                                           const TelemetryIdentity& identity) noexcept {
-        if (settings.sink.path.empty()) {
-            return std::unexpected(core::ErrorCode::InvalidArgument);
-        }
-        tracing::JsonFileTraceSinkConfig config = settings.sink;
-        config.app_name = std::string(identity.app_name);
-        out.emplace(config);
-        return {};
-    }
+                                           const TelemetryIdentity& identity) noexcept;
 
     /// @brief Render the stateless policy for cold-path diagnostics.
     /// @return The literal `FilePolicy()`.

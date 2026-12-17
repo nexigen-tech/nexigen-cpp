@@ -15,6 +15,7 @@
 
 #include <nexigen/app/application_events.hpp>
 #include <nexigen/app/policies/console_policy.hpp>
+#include <nexigen/chrono/timestamp.hpp>
 #include <nexigen/com/event/event_channel.hpp>
 #include <nexigen/com/pubsub/node.hpp>
 #include <nexigen/com/pubsub/subscriber.hpp>

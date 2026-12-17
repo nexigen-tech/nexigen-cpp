@@ -1,6 +1,7 @@
 // Explicit instantiations of the COM-free built-in TelemetryCore policies.
 // The definitions-support header holds the templates; the library compiles
 // one instantiation per built-in policy so consumers link without instantiating.
+#include <nexigen/app/detail/policies_impl.hpp>
 #include <nexigen/app/detail/telemetry_core_impl.hpp>
 
 #include <nexigen/app/policies/console_policy.hpp>

@@ -448,6 +448,60 @@ set_tests_properties(nexigen_telemetry_core_custom_without_impl_negative_link PR
     WILL_FAIL TRUE TIMEOUT 300 LABELS "app;negative")
 
 if(NEXIGEN_ENABLE_COM)
+    # Policy declaration compile-surface probe: the public policy headers compile
+    # without the definitions-support headers or the JSON parser (change
+    # app-compile-surface-wave2, task 1.3).
+    add_library(nexigen_app_policy_declarations_probe OBJECT
+        app/compile_surface/policy_declarations_only.cpp)
+    target_link_libraries(nexigen_app_policy_declarations_probe PRIVATE nexigen_app)
+
+    # Optional definitions probes: a lifecycle-only custom policy compiles with
+    # the core header alone; instruments/events are explicit opt-ins (task 2.3).
+    foreach(_nexigen_feature_probe IN ITEMS core_only with_instruments with_events)
+        add_executable(nexigen_app_custom_${_nexigen_feature_probe}_probe
+            app/compile_surface/custom_policy_${_nexigen_feature_probe}.cpp)
+        target_link_libraries(nexigen_app_custom_${_nexigen_feature_probe}_probe PRIVATE
+            nexigen_app nexigen_logging nexigen_metrics nexigen_tracing nexigen_com
+            Threads::Threads)
+        add_test(NAME nexigen_app_custom_${_nexigen_feature_probe}_probe
+            COMMAND nexigen_app_custom_${_nexigen_feature_probe}_probe)
+        set_tests_properties(nexigen_app_custom_${_nexigen_feature_probe}_probe PROPERTIES
+            TIMEOUT 120 LABELS "app;compile-surface")
+    endforeach()
+    unset(_nexigen_feature_probe)
+
+    foreach(_nexigen_optional_negative IN ITEMS missing_instruments missing_events)
+        # Compile the negative probe from a generated copy outside the source
+        # tree so clang-tidy's selected corpus does not report its intentional
+        # missing-definition diagnostic as a new header finding.
+        file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/negative")
+        configure_file(
+            "${CMAKE_CURRENT_SOURCE_DIR}/app/compile_surface/custom_policy_${_nexigen_optional_negative}.cpp"
+            "${CMAKE_CURRENT_BINARY_DIR}/negative/custom_policy_${_nexigen_optional_negative}.cpp"
+            COPYONLY)
+        add_executable(nexigen_app_custom_policy_${_nexigen_optional_negative}_negative
+            EXCLUDE_FROM_ALL
+            "${CMAKE_CURRENT_BINARY_DIR}/negative/custom_policy_${_nexigen_optional_negative}.cpp")
+        target_link_libraries(nexigen_app_custom_policy_${_nexigen_optional_negative}_negative
+            PRIVATE nexigen_app nexigen_logging nexigen_metrics nexigen_tracing nexigen_com
+            Threads::Threads)
+        add_test(NAME nexigen_app_custom_policy_${_nexigen_optional_negative}_negative_link
+            COMMAND "${CMAKE_COMMAND}" --build "${CMAKE_BINARY_DIR}" --target
+                    nexigen_app_custom_policy_${_nexigen_optional_negative}_negative)
+        set_tests_properties(nexigen_app_custom_policy_${_nexigen_optional_negative}_negative_link
+            PROPERTIES WILL_FAIL TRUE TIMEOUT 300 LABELS "app;negative")
+    endforeach()
+    unset(_nexigen_optional_negative)
+
+    add_executable(nexigen_app_policy_hooks_without_support_negative EXCLUDE_FROM_ALL
+        app/compile_surface/policy_hooks_without_support.cpp)
+    target_link_libraries(nexigen_app_policy_hooks_without_support_negative PRIVATE nexigen_app)
+    add_test(NAME nexigen_app_policy_hooks_without_support_negative_link
+        COMMAND "${CMAKE_COMMAND}" --build "${CMAKE_BINARY_DIR}" --target
+                nexigen_app_policy_hooks_without_support_negative)
+    set_tests_properties(nexigen_app_policy_hooks_without_support_negative_link
+        PROPERTIES WILL_FAIL TRUE TIMEOUT 300 LABELS "app;negative")
+
     # Behaviour oracle for the compile-surface split (task 2.2): identity,
     # time-base mode, and supervision established before `run`.
     add_executable(nexigen_app_compile_surface_tests app/compile_surface/behaviour_guard_test.cpp)

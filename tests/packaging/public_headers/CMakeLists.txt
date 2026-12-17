@@ -18,7 +18,7 @@ find_package(nexigen 0.1 CONFIG REQUIRED)
 
 file(GLOB_RECURSE _headers RELATIVE "${NEXIGEN_INSTALL_INCLUDE}"
      "${NEXIGEN_INSTALL_INCLUDE}/nexigen/*.hpp")
-# The four app/detail/ definitions-support headers are installed but are not
+# The eight app/detail/ definitions-support headers are installed but are not
 # public API (changes custom-policy-definitions and decompose-exec); the public
 # self-containment check covers the public set only.
 list(FILTER _headers EXCLUDE REGEX "/detail/")

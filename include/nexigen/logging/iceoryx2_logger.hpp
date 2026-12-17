@@ -71,12 +71,15 @@ namespace nexigen::logging {
 /// @tparam MessageCapacity Inline argument-blob size of each `LogRecord`.
 /// @tparam MaxThreads Number of per-thread shards; producers beyond it take the
 ///         `slot-exhausted` drop path.
+/// @tparam M Meter type; unconstrained here so policy declaration headers can
+///         name it with a forward-declared meter, with `MeterLike<M>` enforced
+///         through the `LoggerCore`/producer base when the class is instantiated.
 /// @note Spec `logging/iceoryx2-logger`, requirement "Worker publishes frames off
 ///       the hot path".
 /// @note Spec `logging/multi-producer`, requirement "Pre-allocated per-thread
 ///       shard array".
 template <std::size_t ShardCapacity = 128, std::size_t MessageCapacity = 128,
-          std::size_t MaxThreads = 32, core::concepts::MeterLike M = core::NullMeter>
+          std::size_t MaxThreads = 32, class M = core::NullMeter>
 class Iceoryx2Logger
     : public detail::LoggerCore<
           detail::Iceoryx2Sink<detail::ProducerFor<ShardCapacity, MessageCapacity, MaxThreads, M>>,

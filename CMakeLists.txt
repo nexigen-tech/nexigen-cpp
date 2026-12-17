@@ -337,15 +337,10 @@ if(NEXIGEN_ENABLE_COM)
     set_target_properties(nexigen_exec_control PROPERTIES EXPORT_NAME exec_control)
 endif()
 
-# Definitions support (custom-policy-definitions, decompose-exec): TelemetryCore support is COM-free.
-install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/include/nexigen/app/detail/telemetry_core_impl.hpp"
-        DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/nexigen/app/detail")
+# Definitions support (custom-policy-definitions, decompose-exec, app-compile-surface-wave2): TelemetryCore and COM-free policy support install in both COM modes; application/Iceoryx2 support is COM-only.
+install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/include/nexigen/app/detail/telemetry_core_impl.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/nexigen/app/detail/policies_impl.hpp" DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/nexigen/app/detail")
 if(NEXIGEN_ENABLE_COM)
-    install(FILES
-            "${CMAKE_CURRENT_SOURCE_DIR}/include/nexigen/app/detail/application_impl.hpp"
-            "${CMAKE_CURRENT_SOURCE_DIR}/include/nexigen/app/detail/application_impl_definitions.hpp"
-            "${CMAKE_CURRENT_SOURCE_DIR}/include/nexigen/app/detail/application_supervision.hpp"
-            DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/nexigen/app/detail")
+    install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/include/nexigen/app/detail/application_impl.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/nexigen/app/detail/application_impl_definitions.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/nexigen/app/detail/application_impl_state.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/nexigen/app/detail/application_instruments_definitions.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/nexigen/app/detail/application_supervision.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/nexigen/app/detail/iceoryx2_policy_impl.hpp" DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/nexigen/app/detail")
 endif()
 # The installed header tree is the public FILE_SET HEADERS (change
 # module-surface, design D6) plus the definitions-support headers above; other

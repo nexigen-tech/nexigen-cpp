@@ -11,16 +11,16 @@
 | Fact | Value |
 |---|---:|
 | `modules` | 19 |
-| `headers_total` | 612 |
+| `headers_total` | 616 |
 | `headers_public` | 567 |
-| `headers_detail` | 45 |
+| `headers_detail` | 49 |
 | `source_cpp` | 247 |
 | `cli_tools` | 20 |
 | `capabilities` | 196 |
-| `requirements` | 1497 |
-| `scenarios` | 4261 |
-| `adrs` | 45 |
-| `archived_changes` | 312 |
+| `requirements` | 1499 |
+| `scenarios` | 4269 |
+| `adrs` | 46 |
+| `archived_changes` | 313 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение
@@ -79,7 +79,7 @@ CI (`.github/workflows/ci.yml`) повторяет локальные тиры: 
 | R2 | `chrono`, `com` | время и TSC, IPC поверх iceoryx2 |
 | R3 | `diagnostics`, `hw`, `logging`, `metrics`, `tracing` | телеметрия, измерения интервалов, CAN-драйверы и адаптеры (`CanClient` — в `tools/can-support`) |
 | R4 | `recorder`, `phm`, `sm`, `canopen` | raw-сессии `.nxrec`, здоровье платформы, состояния (включая `ApplicationStateReporter`), CANopen |
-| R5 | `app`, `synchro` | бутстрап приложения (`TelemetryCore` — декларационная поверхность + definitions support), фазовая сетка |
+| R5 | `app`, `synchro` | бутстрап приложения (`TelemetryCore`, `Application` и политики — декларационные поверхности + definitions support), фазовая сетка |
 | R6 | `exec` | супервизия suite; INTERFACE `nexigen_exec` над `exec_manifest`/`exec_state_control`/`exec_supervision` |
 | R7 | `hub` | наблюдаемость |
 | вне рангов | 20 инструментов `tools/nexigen-*` | CLI, демоны и вьюеры |

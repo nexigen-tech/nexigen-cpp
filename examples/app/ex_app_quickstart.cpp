@@ -9,7 +9,10 @@
 #include <cstdio>
 
 #include <nexigen/app/application.hpp>
+#include <nexigen/app/application_events.hpp>
 #include <nexigen/app/detail/application_impl_definitions.hpp>
+#include <nexigen/app/detail/application_instruments_definitions.hpp>
+#include <nexigen/app/detail/iceoryx2_policy_impl.hpp>
 #include <nexigen/app/policies/iceoryx2_policy.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/metrics/counter.hpp>

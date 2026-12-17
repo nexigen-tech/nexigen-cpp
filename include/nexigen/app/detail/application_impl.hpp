@@ -1,83 +1,46 @@
 /// @file
-/// @brief Compiled application runtime body for `Application<Policy>`.
+/// @brief Declaration surface for the `Application<Policy>` runtime body.
 ///
-/// The public `nexigen/app/application.hpp` declares the facade; this header
-/// owns the runtime state and delegates optional PHM/EM/SM handle ownership to
-/// `detail::ApplicationSupervision` in `detail/application_supervision.hpp`.
-/// The library compiles the definitions once per built-in policy
-/// (`src/app/application_<policy>.cpp`) through `src/app/application.cpp`. A
-/// user-defined policy includes
-/// `nexigen/app/detail/application_impl_definitions.hpp`, which brings this
-/// header, the TelemetryCore definitions support and the member definitions in
-/// the translation unit that instantiates `Application<Policy>`; omitting it
-/// leaves the facade members undefined.
+/// This header declares `detail::ApplicationImpl<Policy>` over an opaque
+/// `std::unique_ptr<detail::ApplicationImplState<Policy>>`. The runtime state
+/// and method bodies live in the installed definitions-support headers
+/// (`application_impl_state.hpp`, `application_impl_definitions.hpp`,
+/// `application_instruments_definitions.hpp` and the public
+/// `application_events.hpp`). A user-defined policy includes
+/// `nexigen/app/detail/application_impl_definitions.hpp` plus the optional
+/// feature headers it uses in the translation unit that instantiates
+/// `Application<Policy>`.
 ///
-/// @note Spec `app/compile-surface`, requirement "The application header
-///       declares the facade and does not define the runtime".
+/// @note Spec `app/compile-surface`, requirement "The application runtime body
+///       separates declaration and optional definitions".
 #pragma once
 
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
-#include <cstdlib>
-#include <format>
 #include <functional>
 #include <memory>
-#include <new>
-#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
-#include <type_traits>
-#include <utility>
-#include <vector>
 
-#include <nexigen/app/app_settings.hpp>
 #include <nexigen/app/application.hpp>
-#include <nexigen/app/application_events.hpp>
-#include <nexigen/app/application_templates.hpp>
-#include <nexigen/app/detail/application_supervision.hpp>
-#include <nexigen/app/command_line.hpp>
-#include <nexigen/app/embedded_time_base.hpp>
-#include <nexigen/app/sigpipe_guard.hpp>
-#include <nexigen/app/telemetry_core.hpp>
-#include <nexigen/com/event/event_consumer_set.hpp>
-#include <nexigen/com/pubsub/node.hpp>
-#include <nexigen/metrics/counter.hpp>
-#include <nexigen/metrics/explicit_histogram.hpp>
-#include <nexigen/metrics/gauge.hpp>
-#include <nexigen/metrics/meter.hpp>
-#include <nexigen/phm/health_state.hpp>
 
 namespace nexigen::app::detail {
 
-/// @brief Result of the cold-path settings bootstrap.
-struct LoadedSettings {
-    Settings settings{};        ///< Merged settings handed to TelemetryCore.
-    bool help_requested{false}; ///< `--help` short-circuited creation.
-};
-
-/// @brief Parse the command line and build or load the settings aggregate.
+/// @brief Opaque runtime state owned by one `ApplicationImpl<Policy>`.
 ///
-/// Compiled in `src/app/application.cpp`; shared by every policy instantiation.
+/// Defined in `nexigen/app/detail/application_impl_state.hpp`; only the
+/// definitions-support headers complete the type.
+template <class Policy> class ApplicationImplState;
+
+/// @brief Runtime body behind one `Application<Policy>`.
 ///
-/// @param argc Argument count from `main`.
-/// @param argv Argument vector from `main`.
-/// @param app_name Fallback application name.
-/// @return The settings (or the help flag), or the failure cause as text.
-[[nodiscard]] core::Result<LoadedSettings, ApplicationCreateError>
-load_or_default_settings(int argc, const char* const argv[], std::string_view app_name) noexcept;
-
-/// @brief Render every subsystem diagnostic as operator-facing lines.
-///
-/// @param settings Settings aggregate carrying the findings.
-/// @return One `app: settings diagnostic ...` line per finding.
-[[nodiscard]] std::string format_settings_diagnostics(const Settings& settings);
-
-/// @brief Print the identity-only usage text to stdout (cold path).
-void print_usage() noexcept;
-
-/// @brief Runtime body and state behind one `Application<Policy>`.
+/// The declaration surface keeps the runtime state behind one opaque pointer.
+/// The core lifecycle definitions live in `application_impl_definitions.hpp`
+/// (pulled in by the documented definitions header), the optional instrument
+/// definitions in `application_instruments_definitions.hpp` and the event
+/// definitions in `nexigen/app/application_events.hpp`.
 ///
 /// @tparam Policy Stateless TelemetryCore policy.
 template <class Policy> class ApplicationImpl {
@@ -86,8 +49,19 @@ public:
     ///
     /// @param app_name Fallback application name.
     /// @param mode Requested time-base ownership.
-    ApplicationImpl(std::string app_name, TimeBaseMode mode) noexcept
-        : app_name_(std::move(app_name)), mode_(mode) {}
+    ApplicationImpl(std::string app_name, TimeBaseMode mode) noexcept;
+
+    /// @brief Destroy the runtime state.
+    ~ApplicationImpl();
+
+    /// @brief Copying is impossible: the runtime owns process-global resources.
+    ApplicationImpl(const ApplicationImpl&) = delete;
+    /// @brief Copy assignment is impossible: the runtime owns process-global resources.
+    ApplicationImpl& operator=(const ApplicationImpl&) = delete;
+    /// @brief Moving is impossible: the runtime owns stable-address resources.
+    ApplicationImpl(ApplicationImpl&&) = delete;
+    /// @brief Move assignment is impossible: the runtime owns stable-address resources.
+    ApplicationImpl& operator=(ApplicationImpl&&) = delete;
 
     /// @brief Perform the whole cold-path bootstrap.
     ///
@@ -95,333 +69,111 @@ public:
     /// @param argv Argument vector from `main`.
     /// @return Success, or the failure that stops `create`.
     [[nodiscard]] core::Result<void, ApplicationCreateError>
-    initialize(int argc, const char* const argv[]) noexcept {
-        auto loaded = load_or_default_settings(argc, argv, app_name_);
-        if (!loaded) {
-            return std::unexpected(loaded.error());
-        }
-        help_requested_ = loaded->help_requested;
-        if (help_requested_) {
-            return {};
-        }
-        Settings& settings = loaded->settings;
-        if (settings.app_id.empty()) {
-            return std::unexpected(ApplicationCreateError{
-                core::ErrorCode::InvalidArgument,
-                "app: --app-id is required (or launch through the suite manifest)\n"});
-        }
-        app_id_ = settings.app_id;
-        if (settings.app_name.empty()) {
-            settings.app_name = app_name_;
-        } else {
-            app_name_ = settings.app_name;
-        }
-
-        if (mode_ == TimeBaseMode::Embedded) {
-            embedded_ = std::make_unique<detail::EmbeddedTimeBase>(app_name_);
-            if (!embedded_->is_open()) {
-                return std::unexpected(
-                    ApplicationCreateError{core::ErrorCode::SystemError,
-                                           "app: embedded time base could not be created\n"});
-            }
-            settings.chrono.segment_name = embedded_->name();
-        }
-
-        sigpipe_ = std::make_unique<detail::SigpipeGuard>();
-        if (!sigpipe_->armed()) {
-            return std::unexpected(ApplicationCreateError{
-                core::ErrorCode::SystemError, "app: SIGPIPE disposition could not be installed\n"});
-        }
-
-        auto node = com::Node::create();
-        if (!node) {
-            return std::unexpected(ApplicationCreateError{core::ErrorCode::SystemError,
-                                                          "app: com::Node::create failed\n"});
-        }
-        node_ = std::make_unique<com::Node>(std::move(*node));
-
-        auto infra = make_telemetry_core<Policy>();
-        if (!infra) {
-            return std::unexpected(ApplicationCreateError{core::ErrorCode::SystemError,
-                                                          "app: make_telemetry_core failed\n"});
-        }
-        infra_ = std::move(*infra);
-        if (auto status = infra_->initialize(settings); !status) {
-            return std::unexpected(ApplicationCreateError{
-                status.error(), "app: TelemetryCore::initialize failed: " +
-                                    std::string(core::to_string(status.error())) + "\n"});
-        }
-
-        consumer_set_.emplace(*node_);
-        if (!*consumer_set_) {
-            return std::unexpected(ApplicationCreateError{
-                core::ErrorCode::SystemError, "app: event consumer set could not be created\n"});
-        }
-        if (auto status =
-                supervision_.initialize(*node_, settings.supervision, app_id_.text(), app_name_);
-            !status) {
-            return std::unexpected(status.error());
-        }
-        return {};
-    }
+    initialize(int argc, const char* const argv[]) noexcept;
 
     /// @brief Whether `--help` short-circuited creation.
-    [[nodiscard]] bool help_requested() const noexcept { return help_requested_; }
+    [[nodiscard]] bool help_requested() const noexcept;
 
     /// @brief Run the blocking input loop.
-    [[nodiscard]] core::Result<StopReason> run() noexcept {
-        if (!initialized() || shutdown_done_) {
-            return std::unexpected(core::ErrorCode::NotInitialized);
-        }
-        if (!diagnostics_.empty()) {
-            return std::unexpected(core::ErrorCode::InvalidArgument);
-        }
-        bool wait_failed = false;
-        const StopReason reason = infra_->run([&]() -> bool {
-            if (!drain_inputs()) {
-                wait_failed = true;
-                return false;
-            }
-            auto waited = consumer_set_->wait_for(std::chrono::milliseconds{100});
-            if (!waited) {
-                wait_failed = true;
-                return false;
-            }
-            return true;
-        });
-        if (wait_failed) {
-            return std::unexpected(core::ErrorCode::SystemError);
-        }
-        return reason;
-    }
+    [[nodiscard]] core::Result<StopReason> run() noexcept;
 
     /// @brief Run `step` under the TelemetryCore stop-observation loop.
-    [[nodiscard]] core::Result<StopReason> run_cycle(std::function<bool()> step) noexcept {
-        return infra_->run(std::move(step));
-    }
+    [[nodiscard]] core::Result<StopReason> run_cycle(std::function<bool()> step) noexcept;
 
     /// @brief Whether optional supervision was constructed.
-    [[nodiscard]] bool supervised() const noexcept { return supervision_.supervised(); }
+    [[nodiscard]] bool supervised() const noexcept;
 
     /// @brief Report one checkpoint id on the PHM channel.
-    [[nodiscard]] com::Status report_checkpoint(std::uint32_t checkpoint_id) noexcept {
-        return supervision_.report_checkpoint(checkpoint_id);
-    }
+    [[nodiscard]] com::Status report_checkpoint(std::uint32_t checkpoint_id) noexcept;
 
     /// @brief Report one health state on the PHM channel.
-    [[nodiscard]] com::Status report_health(phm::HealthState state) noexcept {
-        return supervision_.report_health(state);
-    }
+    [[nodiscard]] com::Status report_health(phm::HealthState state) noexcept;
 
     /// @brief Report EM readiness on the derived channel.
-    [[nodiscard]] com::Status report_ready() noexcept { return supervision_.report_ready(); }
+    [[nodiscard]] com::Status report_ready() noexcept;
 
     /// @brief Read the current SM Function Group state without blocking.
-    [[nodiscard]] com::Result<nexigen::contracts::GroupStatePayload> group_state() const noexcept {
-        return supervision_.group_state();
-    }
+    [[nodiscard]] com::Result<nexigen::contracts::GroupStatePayload> group_state() const noexcept;
 
     /// @brief Send one SM trigger request and return the arbitration response.
     [[nodiscard]] com::Result<nexigen::contracts::TriggerResponse>
     trigger(std::string_view target_state, std::string_view requester_id,
-            std::chrono::milliseconds timeout = std::chrono::milliseconds{100}) noexcept {
-        return supervision_.trigger(target_state, requester_id, timeout);
-    }
+            std::chrono::milliseconds timeout = std::chrono::milliseconds{100}) noexcept;
 
     /// @brief Drain telemetry and restore process-global state (idempotent).
-    [[nodiscard]] core::Status shutdown() noexcept {
-        if (shutdown_done_) {
-            return {};
-        }
-        shutdown_done_ = true;
-        core::Status status{};
-        if (infra_) {
-            status = infra_->shutdown();
-        }
-        supervision_.shutdown();
-        if (sigpipe_) {
-            sigpipe_->restore();
-        }
-        return status;
-    }
+    [[nodiscard]] core::Status shutdown() noexcept;
 
     /// @brief Create a counter under the app meter.
     [[nodiscard]] typename Application<Policy>::Counter* counter(std::string_view name,
-                                                                 std::string_view unit) noexcept {
-        if (!ensure_meter()) {
-            return nullptr;
-        }
-        auto created =
-            meter_->template create_counter<metrics::ConcurrencyPolicy::MultiThreaded,
-                                            metrics::AccessPolicy::Readable,
-                                            metrics::ResetPolicy::ResetOnRead>(name, unit);
-        if (!created) {
-            record_failure(name, core::to_string(created.error()));
-            return nullptr;
-        }
-        return *created;
-    }
+                                                                 std::string_view unit) noexcept;
 
     /// @brief Create an integer gauge under the app meter.
     [[nodiscard]] typename Application<Policy>::Gauge* gauge(std::string_view name,
-                                                             std::string_view unit) noexcept {
-        if (!ensure_meter()) {
-            return nullptr;
-        }
-        auto created =
-            meter_->template create_gauge<std::int64_t, metrics::ConcurrencyPolicy::MultiThreaded,
-                                          metrics::AccessPolicy::Readable,
-                                          metrics::ResetPolicy::ResetOnRead>(name, unit);
-        if (!created) {
-            record_failure(name, core::to_string(created.error()));
-            return nullptr;
-        }
-        return *created;
-    }
+                                                             std::string_view unit) noexcept;
 
     /// @brief Create an explicit-bucket histogram under the app meter.
     [[nodiscard]] typename Application<Policy>::Histogram*
     histogram(std::string_view name, std::span<const double> bounds,
-              std::string_view unit) noexcept {
-        if (!ensure_meter()) {
-            return nullptr;
-        }
-        auto created =
-            meter_->template create_explicit_histogram<metrics::ConcurrencyPolicy::MultiThreaded,
-                                                       metrics::AccessPolicy::Readable,
-                                                       metrics::ResetPolicy::ResetOnRead>(
-                name, bounds, unit);
-        if (!created) {
-            record_failure(name, core::to_string(created.error()));
-            return nullptr;
-        }
-        return *created;
-    }
+              std::string_view unit) noexcept;
 
     /// @brief The application's transport node.
-    [[nodiscard]] com::Node& node() noexcept { return *node_; }
+    [[nodiscard]] com::Node& node() noexcept;
 
     /// @brief Application logger handle.
-    [[nodiscard]] core::Result<typename Policy::Logger*> logger() noexcept {
-        return infra_->logger();
-    }
+    [[nodiscard]] core::Result<typename Policy::Logger*> logger() noexcept;
 
     /// @brief Application tracer handle for one scope.
     [[nodiscard]] core::Result<nexigen::tracing::Tracer<256U, 8U>*>
-    tracer_for(std::string_view scope) noexcept {
-        return infra_->tracer_for(scope);
-    }
+    tracer_for(std::string_view scope) noexcept;
 
     /// @brief Collected cold-path declaration failures.
-    [[nodiscard]] std::span<const core::SettingsDiagnostic> diagnostics() const noexcept {
-        return diagnostics_;
-    }
+    [[nodiscard]] std::span<const core::SettingsDiagnostic> diagnostics() const noexcept;
 
     /// @brief Render the runtime for diagnostics.
-    [[nodiscard]] std::string to_string() const {
-        return std::format("Application(name={}, mode={}, initialized={}, diagnostics={})",
-                           app_name_, app::to_string(mode_), infra_ != nullptr,
-                           diagnostics_.size());
-    }
+    [[nodiscard]] std::string to_string() const;
 
     /// @brief Number of attached input subscriptions.
-    [[nodiscard]] std::size_t subscription_count() const noexcept { return subscriptions_.size(); }
+    [[nodiscard]] std::size_t subscription_count() const noexcept;
 
     /// @brief Channel limits shared by inputs and outputs.
-    [[nodiscard]] const com::ChannelConfig& channel_config() const noexcept { return config_; }
+    [[nodiscard]] const com::ChannelConfig& channel_config() const noexcept;
 
     /// @brief Canonical identity text used on producer headers.
-    [[nodiscard]] std::string_view identity_text() const noexcept { return app_id_.text(); }
+    [[nodiscard]] std::string_view identity_text() const noexcept;
 
     /// @brief Retain one cold-path declaration failure.
-    void record_failure(std::string_view field, std::string_view message) {
-        diagnostics_.push_back(core::SettingsDiagnostic{core::SettingsSource::Computed,
-                                                        std::string(field), std::string(message)});
-    }
+    void record_failure(std::string_view field, std::string_view message);
 
     /// @brief Attach one consumer to the application WaitSet.
     [[nodiscard]] bool attach_input(com::IEventConsumer& consumer,
-                                    std::string_view service) noexcept {
-        if (!consumer_set_) {
-            record_failure(service, "event consumer set is not initialized");
-            return false;
-        }
-        if (auto attached = consumer_set_->attach(consumer); !attached) {
-            record_failure(service, "event consumer could not be attached");
-            return false;
-        }
-        return true;
-    }
+                                    std::string_view service) noexcept;
 
     /// @brief Log one transport-loss report through the infrastructure logger.
-    void log_input_loss(const com::LossInfo& loss) noexcept {
-        if (infra_) {
-            if (auto logger = infra_->logger(); logger) {
-                (*logger)->warning("input loss count={}", loss.lost_count);
-            }
-        }
-    }
+    void log_input_loss(const com::LossInfo& loss) noexcept;
 
     /// @brief Store one type-erased input attachment.
-    void store_input(std::unique_ptr<detail::InputAttachment> input) noexcept {
-        subscriptions_.push_back(std::move(input));
-    }
+    void store_input(std::unique_ptr<detail::InputAttachment> input) noexcept;
 
     /// @brief Store one type-erased output attachment.
-    void store_output(std::unique_ptr<detail::OutputAttachment> output) noexcept {
-        outputs_.push_back(std::move(output));
-    }
+    void store_output(std::unique_ptr<detail::OutputAttachment> output) noexcept;
 
     /// @brief Whether the runtime infrastructure exists.
-    [[nodiscard]] bool initialized() const noexcept { return infra_ != nullptr; }
+    [[nodiscard]] bool initialized() const noexcept;
 
     /// @brief Whether `shutdown()` already ran.
-    [[nodiscard]] bool shutdown_done() const noexcept { return shutdown_done_; }
+    [[nodiscard]] bool shutdown_done() const noexcept;
 
     /// @brief Whether any declaration recorded a diagnostic.
-    [[nodiscard]] bool has_diagnostics() const noexcept { return !diagnostics_.empty(); }
+    [[nodiscard]] bool has_diagnostics() const noexcept;
 
     /// @brief Drain every attached input once.
-    [[nodiscard]] bool drain_inputs() noexcept {
-        if (!consumer_set_) {
-            return true;
-        }
-        return static_cast<bool>(consumer_set_->drain_all());
-    }
+    [[nodiscard]] bool drain_inputs() noexcept;
 
 private:
     /// @brief Create the app meter lazily on the first instrument request.
-    [[nodiscard]] bool ensure_meter() noexcept {
-        if (meter_ != nullptr) {
-            return true;
-        }
-        auto meter = infra_->meter(app_name_, "1.0");
-        if (!meter) {
-            record_failure("meter", core::to_string(meter.error()));
-            return false;
-        }
-        meter_ = *meter;
-        return true;
-    }
+    [[nodiscard]] bool ensure_meter() noexcept;
 
-    std::string app_name_{}; ///< Effective long application name.
-    core::AppId app_id_{};   ///< Required canonical identity for headers and telemetry.
-    TimeBaseMode mode_{TimeBaseMode::External};            ///< Selected time-base ownership.
-    std::unique_ptr<detail::EmbeddedTimeBase> embedded_{}; ///< Local base in Embedded mode.
-    std::unique_ptr<com::Node> node_{};              ///< One transport node for input and outputs.
-    std::unique_ptr<TelemetryCore<Policy>> infra_{}; ///< Telemetry/runtime owner.
-    metrics::Meter* meter_{nullptr};                 ///< Lazily created app meter.
-    std::vector<std::unique_ptr<detail::InputAttachment>> subscriptions_{}; ///< Type-erased inputs.
-    std::optional<com::EventConsumerSet<Application<Policy>::max_subscriptions>>
-        consumer_set_{};                   ///< Input WaitSet.
-    ApplicationSupervision supervision_{}; ///< Optional PHM/EM/SM supervision ownership.
-    std::vector<std::unique_ptr<detail::OutputAttachment>>
-        outputs_{};                                       ///< Type-erased output ports.
-    std::vector<core::SettingsDiagnostic> diagnostics_{}; ///< Retained cold-path failures.
-    std::unique_ptr<detail::SigpipeGuard> sigpipe_{};     ///< Process-global SIGPIPE guard.
-    bool help_requested_{false};                          ///< `--help` short-circuited `create`.
-    bool shutdown_done_{false};                           ///< Idempotence bit for `shutdown()`.
-    com::ChannelConfig config_{}; ///< Channel limits shared by input and outputs.
+    std::unique_ptr<ApplicationImplState<Policy>> state_{}; ///< Opaque runtime state.
 };
 
 } // namespace nexigen::app::detail

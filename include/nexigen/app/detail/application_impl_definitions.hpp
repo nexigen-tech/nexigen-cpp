@@ -1,25 +1,250 @@
 /// @file
-/// @brief Definitions-support header for `Application<Policy>`.
+/// @brief Core definitions-support header for `Application<Policy>`.
 ///
 /// A policy that is not built in includes this header in the one translation
-/// unit that instantiates `Application<CustomPolicy>`. The member bodies are
-/// members of the class template, so they must be visible in the instantiating
-/// translation unit; they cannot be delivered as a separately compiled object.
-/// The built-in policies reach the same bodies through
-/// `src/app/application.cpp`, which includes this header.
+/// unit that instantiates `Application<CustomPolicy>`. It brings the
+/// `ApplicationImpl` declaration surface, the runtime state, the TelemetryCore
+/// definitions support and the core lifecycle/supervision/node/logger/tracer/
+/// diagnostics/bookkeeping member definitions. Instrument definitions live in
+/// `application_instruments_definitions.hpp` and event definitions stay in the
+/// public `nexigen/app/application_events.hpp`; a custom policy includes those
+/// optional headers only when it uses their members.
 ///
-/// This header, `application_impl.hpp` and `application_supervision.hpp` are
-/// installed as COM-gated definitions support, not as public API;
-/// `telemetry_core_impl.hpp` provides the TelemetryCore definitions in both
-/// COM modes.
+/// The built-in policies reach the same bodies through `src/app/application.cpp`,
+/// which includes this header plus the optional definitions headers.
 ///
+/// @note COM-only and installed as definitions support, not public API.
 /// @note Spec `app/compile-surface`, requirement "A user-defined policy is
-///       supported through a documented definitions header".
+///       supported through a documented definitions unit".
 #pragma once
 
+#include <chrono>
+#include <cstddef>
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <new>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+#include <nexigen/app/app_settings.hpp>
 #include <nexigen/app/application_templates.hpp>
-#include <nexigen/app/detail/application_impl.hpp>
+#include <nexigen/app/detail/application_impl_state.hpp>
 #include <nexigen/app/detail/telemetry_core_impl.hpp>
+#include <nexigen/app/embedded_time_base.hpp>
+#include <nexigen/app/sigpipe_guard.hpp>
+#include <nexigen/com/event/event_consumer_set.hpp>
+#include <nexigen/com/pubsub/node.hpp>
+#include <nexigen/core/result.hpp>
+#include <nexigen/phm/health_state.hpp>
+
+namespace nexigen::app::detail {
+
+/// @brief Result of the cold-path settings bootstrap.
+struct LoadedSettings {
+    Settings settings{};        ///< Merged settings handed to TelemetryCore.
+    bool help_requested{false}; ///< `--help` short-circuited creation.
+};
+
+/// @brief Parse the command line and build or load the settings aggregate.
+///
+/// Compiled in `src/app/settings_bootstrap.cpp`; shared by every policy
+/// instantiation.
+///
+/// @param argc Argument count from `main`.
+/// @param argv Argument vector from `main`.
+/// @param app_name Fallback application name.
+/// @return The settings (or the help flag), or the failure cause as text.
+[[nodiscard]] core::Result<LoadedSettings, ApplicationCreateError>
+load_or_default_settings(int argc, const char* const argv[], std::string_view app_name) noexcept;
+
+/// @brief Render every subsystem diagnostic as operator-facing lines.
+///
+/// @param settings Settings aggregate carrying the findings.
+/// @return One `app: settings diagnostic ...` line per finding.
+[[nodiscard]] std::string format_settings_diagnostics(const Settings& settings);
+
+/// @brief Print the identity-only usage text to stdout (cold path).
+void print_usage() noexcept;
+
+// --- ApplicationImplState core bodies --------------------------------------
+
+template <class Policy> ApplicationImplState<Policy>::~ApplicationImplState() = default;
+
+template <class Policy>
+core::Result<void, ApplicationCreateError>
+ApplicationImplState<Policy>::initialize(int argc, const char* const argv[]) noexcept {
+    auto loaded = load_or_default_settings(argc, argv, app_name_);
+    if (!loaded) {
+        return std::unexpected(loaded.error());
+    }
+    help_requested_ = loaded->help_requested;
+    if (help_requested_) {
+        return {};
+    }
+    Settings& settings = loaded->settings;
+    if (settings.app_id.empty()) {
+        return std::unexpected(ApplicationCreateError{
+            core::ErrorCode::InvalidArgument,
+            "app: --app-id is required (or launch through the suite manifest)\n"});
+    }
+    app_id_ = settings.app_id;
+    if (settings.app_name.empty()) {
+        settings.app_name = app_name_;
+    } else {
+        app_name_ = settings.app_name;
+    }
+
+    if (mode_ == TimeBaseMode::Embedded) {
+        embedded_ = std::make_unique<detail::EmbeddedTimeBase>(app_name_);
+        if (!embedded_->is_open()) {
+            return std::unexpected(ApplicationCreateError{
+                core::ErrorCode::SystemError, "app: embedded time base could not be created\n"});
+        }
+        settings.chrono.segment_name = embedded_->name();
+    }
+
+    sigpipe_ = std::make_unique<detail::SigpipeGuard>();
+    if (!sigpipe_->armed()) {
+        return std::unexpected(ApplicationCreateError{
+            core::ErrorCode::SystemError, "app: SIGPIPE disposition could not be installed\n"});
+    }
+
+    auto node = com::Node::create();
+    if (!node) {
+        return std::unexpected(ApplicationCreateError{core::ErrorCode::SystemError,
+                                                      "app: com::Node::create failed\n"});
+    }
+    node_ = std::make_unique<com::Node>(std::move(*node));
+
+    auto infra = make_telemetry_core<Policy>();
+    if (!infra) {
+        return std::unexpected(ApplicationCreateError{core::ErrorCode::SystemError,
+                                                      "app: make_telemetry_core failed\n"});
+    }
+    infra_ = std::move(*infra);
+    if (auto status = infra_->initialize(settings); !status) {
+        return std::unexpected(ApplicationCreateError{
+            status.error(), "app: TelemetryCore::initialize failed: " +
+                                std::string(core::to_string(status.error())) + "\n"});
+    }
+
+    consumer_set_.emplace(*node_);
+    if (!*consumer_set_) {
+        return std::unexpected(ApplicationCreateError{
+            core::ErrorCode::SystemError, "app: event consumer set could not be created\n"});
+    }
+    if (auto status =
+            supervision_.initialize(*node_, settings.supervision, app_id_.text(), app_name_);
+        !status) {
+        return std::unexpected(status.error());
+    }
+    return {};
+}
+
+template <class Policy> core::Result<StopReason> ApplicationImplState<Policy>::run() noexcept {
+    if (!initialized() || shutdown_done_) {
+        return std::unexpected(core::ErrorCode::NotInitialized);
+    }
+    if (!diagnostics_.empty()) {
+        return std::unexpected(core::ErrorCode::InvalidArgument);
+    }
+    bool wait_failed = false;
+    const StopReason reason = infra_->run([&]() -> bool {
+        if (!drain_inputs()) {
+            wait_failed = true;
+            return false;
+        }
+        auto waited = consumer_set_->wait_for(std::chrono::milliseconds{100});
+        if (!waited) {
+            wait_failed = true;
+            return false;
+        }
+        return true;
+    });
+    if (wait_failed) {
+        return std::unexpected(core::ErrorCode::SystemError);
+    }
+    return reason;
+}
+
+template <class Policy>
+core::Result<StopReason>
+ApplicationImplState<Policy>::run_cycle(std::function<bool()> step) noexcept {
+    return infra_->run(std::move(step));
+}
+
+template <class Policy> core::Status ApplicationImplState<Policy>::shutdown() noexcept {
+    if (shutdown_done_) {
+        return {};
+    }
+    shutdown_done_ = true;
+    core::Status status{};
+    if (infra_) {
+        status = infra_->shutdown();
+    }
+    supervision_.shutdown();
+    if (sigpipe_) {
+        sigpipe_->restore();
+    }
+    return status;
+}
+
+template <class Policy> com::Node& ApplicationImplState<Policy>::node() noexcept {
+    return *node_;
+}
+
+template <class Policy>
+core::Result<typename Policy::Logger*> ApplicationImplState<Policy>::logger() noexcept {
+    return infra_->logger();
+}
+
+template <class Policy>
+core::Result<nexigen::tracing::Tracer<256U, 8U>*>
+ApplicationImplState<Policy>::tracer_for(std::string_view scope) noexcept {
+    return infra_->tracer_for(scope);
+}
+
+template <class Policy>
+bool ApplicationImplState<Policy>::attach_input(com::IEventConsumer& consumer,
+                                                std::string_view service) noexcept {
+    if (!consumer_set_) {
+        record_failure(service, "event consumer set is not initialized");
+        return false;
+    }
+    if (auto attached = consumer_set_->attach(consumer); !attached) {
+        record_failure(service, "event consumer could not be attached");
+        return false;
+    }
+    return true;
+}
+
+template <class Policy>
+void ApplicationImplState<Policy>::log_input_loss(const com::LossInfo& loss) noexcept {
+    if (infra_) {
+        if (auto logger = infra_->logger(); logger) {
+            (*logger)->warning("input loss count={}", loss_count(loss));
+        }
+    }
+}
+
+template <class Policy>
+void ApplicationImplState<Policy>::store_input(
+    std::unique_ptr<detail::InputAttachment> input) noexcept {
+    subscriptions_.push_back(std::move(input));
+}
+
+template <class Policy>
+void ApplicationImplState<Policy>::store_output(
+    std::unique_ptr<detail::OutputAttachment> output) noexcept {
+    outputs_.push_back(std::move(output));
+}
+
+} // namespace nexigen::app::detail
 
 namespace nexigen::app {
 
@@ -88,25 +313,6 @@ Application<Policy>::trigger(std::string_view target_state, std::string_view req
 
 template <class Policy> core::Status Application<Policy>::shutdown() noexcept {
     return impl_ ? impl_->shutdown() : core::Status{};
-}
-
-template <class Policy>
-typename Application<Policy>::Counter*
-Application<Policy>::counter(std::string_view name, std::string_view unit) noexcept {
-    return impl_ ? impl_->counter(name, unit) : nullptr;
-}
-
-template <class Policy>
-typename Application<Policy>::Gauge* Application<Policy>::gauge(std::string_view name,
-                                                                std::string_view unit) noexcept {
-    return impl_ ? impl_->gauge(name, unit) : nullptr;
-}
-
-template <class Policy>
-typename Application<Policy>::Histogram*
-Application<Policy>::histogram(std::string_view name, std::span<const double> bounds,
-                               std::string_view unit) noexcept {
-    return impl_ ? impl_->histogram(name, bounds, unit) : nullptr;
 }
 
 template <class Policy> com::Node& Application<Policy>::node() noexcept {

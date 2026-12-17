@@ -1,3 +1,10 @@
+/// @file
+/// @brief Declaration surface for the COM-free console telemetry policy.
+///
+/// The policy type, its nested component aliases, hook declarations and
+/// diagnostics are available here without including the concrete logger,
+/// metric sink, trace sink or settings headers. Consumers that call the hooks
+/// include the installed `nexigen/app/detail/policies_impl.hpp` support header.
 #pragma once
 
 #include <format>
@@ -10,13 +17,6 @@
 #include <nexigen/app/telemetry_identity.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/runtime/thread_management.hpp>
-#include <nexigen/logging/console_logger.hpp>
-#include <nexigen/logging/settings.hpp>
-#include <nexigen/metrics/console_metric_sink.hpp>
-#include <nexigen/metrics/meter.hpp>
-#include <nexigen/metrics/metrics_settings.hpp>
-#include <nexigen/tracing/console_trace_sink.hpp>
-#include <nexigen/tracing/tracing_settings.hpp>
 
 namespace nexigen::app::policies {
 
@@ -24,6 +24,9 @@ namespace nexigen::app::policies {
 ///
 /// Logs go to fd 1/2 by severity, metric batches and spans to their console
 /// sinks. Suitable for examples, smoke runs and interactive debugging.
+///
+/// @note Declarations only; hook definitions live in
+///       `nexigen/app/detail/policies_impl.hpp`.
 struct ConsolePolicy {
     using Logger =
         logging::ConsoleLogger<128, 128, 32, metrics::Meter>; ///< Severity-routed console logger.
@@ -34,6 +37,7 @@ struct ConsolePolicy {
     ///
     /// Delegates to `Logger::initialize(settings)`, which runs the compile-time
     /// capacity check before mapping the settings and starting the writer.
+    /// Defined in `nexigen/app/detail/policies_impl.hpp`.
     ///
     /// @param out Optional storage filled on success.
     /// @param settings Logging settings applied through the uniform settings
@@ -47,13 +51,12 @@ struct ConsolePolicy {
     ///       capacities".
     static core::Status
     emplace_logger(std::optional<Logger>& out, const logging::Settings& settings,
-                   const TelemetryIdentity& /*identity*/,
-                   const nexigen::runtime::CpuSet& background_cpus = {}) noexcept {
-        out.emplace();
-        return out->initialize(settings, background_cpus);
-    }
+                   const TelemetryIdentity& identity,
+                   const nexigen::runtime::CpuSet& background_cpus = {}) noexcept;
 
     /// @brief Construct the stateless console metric sink.
+    ///
+    /// Defined in `nexigen/app/detail/policies_impl.hpp`.
     ///
     /// @param out Optional storage filled with the sink.
     ///        The metrics-settings and identity parameters are intentionally
@@ -63,12 +66,11 @@ struct ConsolePolicy {
     /// @note Spec `app/policies`, requirement "Stateless infrastructure policy".
     static core::Status emplace_metrics_sink(std::optional<MetricsSink>& out,
                                              const metrics::Settings&,
-                                             const TelemetryIdentity& /*identity*/) noexcept {
-        out.emplace();
-        return {};
-    }
+                                             const TelemetryIdentity& identity) noexcept;
 
     /// @brief Construct the stateless console trace sink.
+    ///
+    /// Defined in `nexigen/app/detail/policies_impl.hpp`.
     ///
     /// @param out Optional storage filled with the sink.
     ///        The tracing-settings and identity parameters are intentionally
@@ -77,10 +79,7 @@ struct ConsolePolicy {
     ///
     /// @note Spec `app/policies`, requirement "Stateless infrastructure policy".
     static core::Status emplace_trace_sink(std::optional<TraceSink>& out, const tracing::Settings&,
-                                           const TelemetryIdentity& /*identity*/) noexcept {
-        out.emplace(1);
-        return {};
-    }
+                                           const TelemetryIdentity& identity) noexcept;
 
     /// @brief Render the stateless policy for cold-path diagnostics.
     /// @return The literal `ConsolePolicy()`.

@@ -2,6 +2,7 @@
 // widen-app-id-to-16-bytes; spec app/policies).
 #pragma once
 
+#include <cstddef>
 #include <string>
 #include <string_view>
 
@@ -57,3 +58,43 @@ struct TelemetryIdentity {
 void to_json(nlohmann::json& j, const TelemetryIdentity& identity);
 
 } // namespace nexigen::app
+
+/// @brief Shared forward declarations for the infrastructure policy headers.
+///
+/// The policy declaration headers name these logging, metrics and tracing
+/// component types without including their concrete headers or settings trees;
+/// the type aliases stay declaration-only until a consumer includes the
+/// matching installed definitions-support header.
+namespace nexigen::logging {
+
+struct Settings; // NOLINT(bugprone-forward-declaration-namespace)
+template <std::size_t ShardCapacity, std::size_t MessageCapacity, std::size_t MaxThreads, class M>
+class ConsoleLogger;
+template <std::size_t ShardCapacity, std::size_t MessageCapacity, std::size_t MaxThreads, class M>
+class FileLogger;
+template <std::size_t ShardCapacity, std::size_t MessageCapacity, std::size_t MaxThreads, class M>
+class Iceoryx2Logger;
+class NullLogger;
+
+} // namespace nexigen::logging
+
+namespace nexigen::metrics {
+
+struct Settings; // NOLINT(bugprone-forward-declaration-namespace)
+class Meter;
+class ConsoleMetricSink;
+class JsonFileMetricSink;
+class NullMetricSink;
+class Iceoryx2MetricSink;
+
+} // namespace nexigen::metrics
+
+namespace nexigen::tracing {
+
+struct Settings; // NOLINT(bugprone-forward-declaration-namespace)
+class ConsoleTraceSink;
+class JsonFileTraceSink;
+class NullTraceSink;
+class Iceoryx2TraceSink;
+
+} // namespace nexigen::tracing

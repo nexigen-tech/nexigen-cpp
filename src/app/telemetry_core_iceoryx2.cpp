@@ -1,4 +1,5 @@
 // Explicit instantiation of the COM-gated canonical Iceoryx2 telemetry policy.
+#include <nexigen/app/detail/iceoryx2_policy_impl.hpp>
 #include <nexigen/app/detail/telemetry_core_impl.hpp>
 
 #include <nexigen/app/policies/iceoryx2_policy.hpp>

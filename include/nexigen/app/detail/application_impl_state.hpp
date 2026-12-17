@@ -1,0 +1,384 @@
+/// @file
+/// @brief State and core forwarding bodies for `detail::ApplicationImpl<Policy>`.
+///
+/// Defines `detail::ApplicationImplState<Policy>` with the runtime state fields
+/// and the small accessors shared by the core, instrument and event definition
+/// units. Heavy lifecycle, supervision-teardown and event-bookkeeping bodies
+/// live in `application_impl_definitions.hpp`; instrument bodies live in
+/// `application_instruments_definitions.hpp`; event templates stay in
+/// `nexigen/app/application_events.hpp`. The header deliberately does not
+/// include `application_events.hpp`, concrete metric instrument headers or
+/// `telemetry_core_impl.hpp`.
+///
+/// @note COM-only installed definitions support; not public API.
+/// @note Spec `app/compile-surface`, requirement "The application runtime body
+///       separates declaration and optional definitions".
+#pragma once
+
+#include <chrono>
+#include <cstddef>
+#include <cstdint>
+#include <format>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+#include <nexigen/app/application.hpp>
+#include <nexigen/app/application_ports.hpp>
+#include <nexigen/app/detail/application_impl.hpp>
+#include <nexigen/app/detail/application_supervision.hpp>
+#include <nexigen/app/telemetry_core.hpp>
+#include <nexigen/com/event/event_consumer_set.hpp>
+#include <nexigen/com/pubsub/channel_config.hpp>
+#include <nexigen/core/app_id.hpp>
+
+namespace nexigen::app {
+namespace detail {
+
+/// @brief In-process embedded time-base publisher (defined in embedded_time_base.hpp).
+class EmbeddedTimeBase;
+
+/// @brief Process-wide SIGPIPE disposition guard (defined in sigpipe_guard.hpp).
+class SigpipeGuard;
+
+/// @brief Read the lost-record count from a transport-loss report.
+///
+/// Compiled in `src/app/settings_bootstrap.cpp`; the core definitions support
+/// calls it through a completed `com::LossInfo` without pulling the loss-info
+/// header into the core include closure.
+///
+/// @param loss Transport-loss report.
+/// @return Number of lost records carried by the report.
+[[nodiscard]] std::size_t loss_count(const com::LossInfo& loss) noexcept;
+
+/// @brief Runtime state behind `ApplicationImpl<Policy>`.
+///
+/// Owns the application name, identity, time-base mode, optional embedded time
+/// base, transport node, TelemetryCore, lazy meter pointer, event
+/// subscriptions/outputs, event consumer set, optional supervision,
+/// diagnostics, SIGPIPE guard and shutdown flags. The destructor and the
+/// constructor-adjacent lifecycle bodies are defined in the core definitions
+/// support where every pointed-to type is complete.
+///
+/// @tparam Policy Stateless TelemetryCore policy.
+template <class Policy> class ApplicationImplState {
+public:
+    /// @brief Store the creation inputs; `initialize` performs the setup.
+    ///
+    /// @param app_name Fallback application name.
+    /// @param mode Requested time-base ownership.
+    ApplicationImplState(std::string app_name, TimeBaseMode mode) noexcept
+        : app_name_(std::move(app_name)), mode_(mode) {}
+
+    /// @brief Destroy the runtime state.
+    ~ApplicationImplState();
+
+    /// @brief Copying is impossible: the state owns process-global resources.
+    ApplicationImplState(const ApplicationImplState&) = delete;
+    /// @brief Copy assignment is impossible: the state owns process-global resources.
+    ApplicationImplState& operator=(const ApplicationImplState&) = delete;
+    /// @brief Moving is impossible: the state owns stable-address resources.
+    ApplicationImplState(ApplicationImplState&&) = delete;
+    /// @brief Move assignment is impossible: the state owns stable-address resources.
+    ApplicationImplState& operator=(ApplicationImplState&&) = delete;
+
+    /// @brief Perform the whole cold-path bootstrap.
+    [[nodiscard]] core::Result<void, ApplicationCreateError>
+    initialize(int argc, const char* const argv[]) noexcept;
+
+    /// @brief Whether `--help` short-circuited creation.
+    [[nodiscard]] bool help_requested() const noexcept { return help_requested_; }
+
+    /// @brief Run the blocking input loop.
+    [[nodiscard]] core::Result<StopReason> run() noexcept;
+
+    /// @brief Run `step` under the TelemetryCore stop-observation loop.
+    [[nodiscard]] core::Result<StopReason> run_cycle(std::function<bool()> step) noexcept;
+
+    /// @brief Whether optional supervision was constructed.
+    [[nodiscard]] bool supervised() const noexcept { return supervision_.supervised(); }
+
+    /// @brief Report one checkpoint id on the PHM channel.
+    [[nodiscard]] com::Status report_checkpoint(std::uint32_t checkpoint_id) noexcept {
+        return supervision_.report_checkpoint(checkpoint_id);
+    }
+
+    /// @brief Report one health state on the PHM channel.
+    [[nodiscard]] com::Status report_health(phm::HealthState state) noexcept {
+        return supervision_.report_health(state);
+    }
+
+    /// @brief Report EM readiness on the derived channel.
+    [[nodiscard]] com::Status report_ready() noexcept { return supervision_.report_ready(); }
+
+    /// @brief Read the current SM Function Group state without blocking.
+    [[nodiscard]] com::Result<nexigen::contracts::GroupStatePayload> group_state() const noexcept {
+        return supervision_.group_state();
+    }
+
+    /// @brief Send one SM trigger request and return the arbitration response.
+    [[nodiscard]] com::Result<nexigen::contracts::TriggerResponse>
+    trigger(std::string_view target_state, std::string_view requester_id,
+            std::chrono::milliseconds timeout) noexcept {
+        return supervision_.trigger(target_state, requester_id, timeout);
+    }
+
+    /// @brief Drain telemetry and restore process-global state (idempotent).
+    [[nodiscard]] core::Status shutdown() noexcept;
+
+    /// @brief Create a counter under the app meter.
+    [[nodiscard]] typename Application<Policy>::Counter* counter(std::string_view name,
+                                                                 std::string_view unit) noexcept;
+
+    /// @brief Create an integer gauge under the app meter.
+    [[nodiscard]] typename Application<Policy>::Gauge* gauge(std::string_view name,
+                                                             std::string_view unit) noexcept;
+
+    /// @brief Create an explicit-bucket histogram under the app meter.
+    [[nodiscard]] typename Application<Policy>::Histogram*
+    histogram(std::string_view name, std::span<const double> bounds,
+              std::string_view unit) noexcept;
+
+    /// @brief The application's transport node.
+    [[nodiscard]] com::Node& node() noexcept;
+
+    /// @brief Application logger handle.
+    [[nodiscard]] core::Result<typename Policy::Logger*> logger() noexcept;
+
+    /// @brief Application tracer handle for one scope.
+    [[nodiscard]] core::Result<nexigen::tracing::Tracer<256U, 8U>*>
+    tracer_for(std::string_view scope) noexcept;
+
+    /// @brief Collected cold-path declaration failures.
+    [[nodiscard]] std::span<const core::SettingsDiagnostic> diagnostics() const noexcept {
+        return diagnostics_;
+    }
+
+    /// @brief Render the runtime for diagnostics.
+    [[nodiscard]] std::string to_string() const {
+        return std::format("Application(name={}, mode={}, initialized={}, diagnostics={})",
+                           app_name_, app::to_string(mode_), infra_ != nullptr,
+                           diagnostics_.size());
+    }
+
+    /// @brief Number of attached input subscriptions.
+    [[nodiscard]] std::size_t subscription_count() const noexcept { return subscriptions_.size(); }
+
+    /// @brief Channel limits shared by inputs and outputs.
+    [[nodiscard]] const com::ChannelConfig& channel_config() const noexcept { return config_; }
+
+    /// @brief Canonical identity text used on producer headers.
+    [[nodiscard]] std::string_view identity_text() const noexcept { return app_id_.text(); }
+
+    /// @brief Retain one cold-path declaration failure.
+    void record_failure(std::string_view field, std::string_view message) {
+        diagnostics_.push_back(core::SettingsDiagnostic{core::SettingsSource::Computed,
+                                                        std::string(field), std::string(message)});
+    }
+
+    /// @brief Attach one consumer to the application WaitSet.
+    [[nodiscard]] bool attach_input(com::IEventConsumer& consumer,
+                                    std::string_view service) noexcept;
+
+    /// @brief Log one transport-loss report through the infrastructure logger.
+    void log_input_loss(const com::LossInfo& loss) noexcept;
+
+    /// @brief Store one type-erased input attachment.
+    void store_input(std::unique_ptr<detail::InputAttachment> input) noexcept;
+
+    /// @brief Store one type-erased output attachment.
+    void store_output(std::unique_ptr<detail::OutputAttachment> output) noexcept;
+
+    /// @brief Whether the runtime infrastructure exists.
+    [[nodiscard]] bool initialized() const noexcept { return infra_ != nullptr; }
+
+    /// @brief Whether `shutdown()` already ran.
+    [[nodiscard]] bool shutdown_done() const noexcept { return shutdown_done_; }
+
+    /// @brief Whether any declaration recorded a diagnostic.
+    [[nodiscard]] bool has_diagnostics() const noexcept { return !diagnostics_.empty(); }
+
+    /// @brief Drain every attached input once.
+    [[nodiscard]] bool drain_inputs() noexcept {
+        if (!consumer_set_) {
+            return true;
+        }
+        return static_cast<bool>(consumer_set_->drain_all());
+    }
+
+private:
+    /// @brief Create the app meter lazily on the first instrument request.
+    [[nodiscard]] bool ensure_meter() noexcept;
+
+    friend class ApplicationImpl<Policy>;
+
+    std::string app_name_{}; ///< Effective long application name.
+    core::AppId app_id_{};   ///< Required canonical identity for headers and telemetry.
+    TimeBaseMode mode_{TimeBaseMode::External};            ///< Selected time-base ownership.
+    std::unique_ptr<detail::EmbeddedTimeBase> embedded_{}; ///< Local base in Embedded mode.
+    std::unique_ptr<com::Node> node_{}; ///< One transport node for input and outputs.
+    std::unique_ptr<TelemetryCore<Policy, 256, 8>> infra_{}; ///< Telemetry/runtime owner.
+    metrics::Meter* meter_{nullptr};                         ///< Lazily created app meter.
+    std::vector<std::unique_ptr<detail::InputAttachment>> subscriptions_{}; ///< Type-erased inputs.
+    std::optional<com::EventConsumerSet<Application<Policy>::max_subscriptions>>
+        consumer_set_{};                   ///< Input WaitSet.
+    ApplicationSupervision supervision_{}; ///< Optional PHM/EM/SM supervision ownership.
+    std::vector<std::unique_ptr<detail::OutputAttachment>>
+        outputs_{};                                       ///< Type-erased output ports.
+    std::vector<core::SettingsDiagnostic> diagnostics_{}; ///< Retained cold-path failures.
+    std::unique_ptr<detail::SigpipeGuard> sigpipe_{};     ///< Process-global SIGPIPE guard.
+    bool help_requested_{false};                          ///< `--help` short-circuited `create`.
+    bool shutdown_done_{false};                           ///< Idempotence bit for `shutdown()`.
+    com::ChannelConfig config_{}; ///< Channel limits shared by input and outputs.
+};
+
+// --- ApplicationImpl forwarding definitions --------------------------------
+
+template <class Policy>
+ApplicationImpl<Policy>::ApplicationImpl(std::string app_name, TimeBaseMode mode) noexcept
+    : state_(std::make_unique<detail::ApplicationImplState<Policy>>(std::move(app_name), mode)) {}
+
+template <class Policy> ApplicationImpl<Policy>::~ApplicationImpl() = default;
+
+template <class Policy>
+core::Result<void, ApplicationCreateError>
+ApplicationImpl<Policy>::initialize(int argc, const char* const argv[]) noexcept {
+    return state_->initialize(argc, argv);
+}
+
+template <class Policy> bool ApplicationImpl<Policy>::help_requested() const noexcept {
+    return state_->help_requested();
+}
+
+template <class Policy> core::Result<StopReason> ApplicationImpl<Policy>::run() noexcept {
+    return state_->run();
+}
+
+template <class Policy>
+core::Result<StopReason> ApplicationImpl<Policy>::run_cycle(std::function<bool()> step) noexcept {
+    return state_->run_cycle(std::move(step));
+}
+
+template <class Policy> bool ApplicationImpl<Policy>::supervised() const noexcept {
+    return state_->supervised();
+}
+
+template <class Policy>
+com::Status ApplicationImpl<Policy>::report_checkpoint(std::uint32_t checkpoint_id) noexcept {
+    return state_->report_checkpoint(checkpoint_id);
+}
+
+template <class Policy>
+com::Status ApplicationImpl<Policy>::report_health(phm::HealthState state) noexcept {
+    return state_->report_health(state);
+}
+
+template <class Policy> com::Status ApplicationImpl<Policy>::report_ready() noexcept {
+    return state_->report_ready();
+}
+
+template <class Policy>
+com::Result<nexigen::contracts::GroupStatePayload>
+ApplicationImpl<Policy>::group_state() const noexcept {
+    return state_->group_state();
+}
+
+template <class Policy>
+com::Result<nexigen::contracts::TriggerResponse>
+ApplicationImpl<Policy>::trigger(std::string_view target_state, std::string_view requester_id,
+                                 std::chrono::milliseconds timeout) noexcept {
+    return state_->trigger(target_state, requester_id, timeout);
+}
+
+template <class Policy> core::Status ApplicationImpl<Policy>::shutdown() noexcept {
+    return state_->shutdown();
+}
+
+template <class Policy> com::Node& ApplicationImpl<Policy>::node() noexcept {
+    return state_->node();
+}
+
+template <class Policy>
+core::Result<typename Policy::Logger*> ApplicationImpl<Policy>::logger() noexcept {
+    return state_->logger();
+}
+
+template <class Policy>
+core::Result<nexigen::tracing::Tracer<256U, 8U>*>
+ApplicationImpl<Policy>::tracer_for(std::string_view scope) noexcept {
+    return state_->tracer_for(scope);
+}
+
+template <class Policy>
+std::span<const core::SettingsDiagnostic> ApplicationImpl<Policy>::diagnostics() const noexcept {
+    return state_->diagnostics();
+}
+
+template <class Policy> std::string ApplicationImpl<Policy>::to_string() const {
+    return state_->to_string();
+}
+
+template <class Policy> std::size_t ApplicationImpl<Policy>::subscription_count() const noexcept {
+    return state_->subscription_count();
+}
+
+template <class Policy>
+const com::ChannelConfig& ApplicationImpl<Policy>::channel_config() const noexcept {
+    return state_->channel_config();
+}
+
+template <class Policy> std::string_view ApplicationImpl<Policy>::identity_text() const noexcept {
+    return state_->identity_text();
+}
+
+template <class Policy>
+void ApplicationImpl<Policy>::record_failure(std::string_view field, std::string_view message) {
+    state_->record_failure(field, message);
+}
+
+template <class Policy>
+bool ApplicationImpl<Policy>::attach_input(com::IEventConsumer& consumer,
+                                           std::string_view service) noexcept {
+    return state_->attach_input(consumer, service);
+}
+
+template <class Policy>
+void ApplicationImpl<Policy>::log_input_loss(const com::LossInfo& loss) noexcept {
+    state_->log_input_loss(loss);
+}
+
+template <class Policy>
+void ApplicationImpl<Policy>::store_input(std::unique_ptr<detail::InputAttachment> input) noexcept {
+    state_->store_input(std::move(input));
+}
+
+template <class Policy>
+void ApplicationImpl<Policy>::store_output(
+    std::unique_ptr<detail::OutputAttachment> output) noexcept {
+    state_->store_output(std::move(output));
+}
+
+template <class Policy> bool ApplicationImpl<Policy>::initialized() const noexcept {
+    return state_->initialized();
+}
+
+template <class Policy> bool ApplicationImpl<Policy>::shutdown_done() const noexcept {
+    return state_->shutdown_done();
+}
+
+template <class Policy> bool ApplicationImpl<Policy>::has_diagnostics() const noexcept {
+    return state_->has_diagnostics();
+}
+
+template <class Policy> bool ApplicationImpl<Policy>::drain_inputs() noexcept {
+    return state_->drain_inputs();
+}
+
+} // namespace detail
+
+} // namespace nexigen::app

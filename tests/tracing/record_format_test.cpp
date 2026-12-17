@@ -76,9 +76,11 @@ void test_trace_writer_escape_matrix() {
         NX_CHECK(sink.flush().has_value());
         sink.stop();
         const std::string content = read_file(json_path.c_str());
-        const nlohmann::json parsed = nlohmann::json::parse(content, nullptr, false);
+        const nlohmann::json parsed = parse_json_noexcept(content);
         NX_CHECK(!parsed.is_discarded());
-        NX_CHECK(parsed.at("name").get<std::string>() == escaped);
+        if (!parsed.is_discarded()) {
+            NX_CHECK(parsed.at("name").get<std::string>() == escaped);
+        }
     }
 
     {
@@ -90,9 +92,11 @@ void test_trace_writer_escape_matrix() {
         NX_CHECK(sink.flush().has_value());
         sink.stop();
         const std::string content = read_file(chrome_path.c_str());
-        const nlohmann::json parsed = nlohmann::json::parse(content, nullptr, false);
+        const nlohmann::json parsed = parse_json_noexcept(content);
         NX_CHECK(!parsed.is_discarded());
-        NX_CHECK(parsed["traceEvents"].size() == 1U);
+        if (parsed.is_object()) {
+            NX_CHECK(parsed["traceEvents"].size() == 1U);
+        }
     }
 
     // Empty chrome trace: header/footer with no events.
@@ -106,9 +110,11 @@ void test_trace_writer_escape_matrix() {
         NX_CHECK(sink.flush().has_value());
         sink.stop();
         const std::string content = read_file(empty_path.c_str());
-        const nlohmann::json parsed = nlohmann::json::parse(content, nullptr, false);
+        const nlohmann::json parsed = parse_json_noexcept(content);
         NX_CHECK(!parsed.is_discarded());
-        NX_CHECK(parsed["traceEvents"].empty());
+        if (parsed.is_object()) {
+            NX_CHECK(parsed["traceEvents"].empty());
+        }
     }
 }
 

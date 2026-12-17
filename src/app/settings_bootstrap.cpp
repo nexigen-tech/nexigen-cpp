@@ -20,7 +20,8 @@
 #include <nexigen/app/application_create_error.hpp>
 #include <nexigen/app/app_settings.hpp>
 #include <nexigen/app/command_line.hpp>
-#include <nexigen/app/detail/application_impl.hpp>
+#include <nexigen/app/detail/application_impl_definitions.hpp>
+#include <nexigen/com/pubsub/loss_info.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/tracing/tracing_settings.hpp>
 
@@ -132,6 +133,10 @@ parse_identity_only(int argc, const char* const argv[], app::Settings& out) {
 }
 
 } // namespace
+
+std::size_t loss_count(const com::LossInfo& loss) noexcept {
+    return loss.lost_count;
+}
 
 std::string format_settings_diagnostics(const Settings& settings) {
     std::string text;

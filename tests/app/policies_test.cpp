@@ -15,6 +15,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <nexigen/app/detail/policies_impl.hpp>
 #include <nexigen/app/policies/policies.hpp>
 #include <nexigen/metrics/metric_batch_snapshot.hpp>
 #include <nexigen/metrics/metric_record.hpp>

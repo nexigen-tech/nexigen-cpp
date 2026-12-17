@@ -4,6 +4,7 @@
 
 #include <nexigen/app/application.hpp>
 #include <nexigen/app/application_events.hpp>
+#include <nexigen/app/detail/policies_impl.hpp>
 #include <nexigen/app/policies/console_policy.hpp>
 
 int main() {

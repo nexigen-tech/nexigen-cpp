@@ -1,5 +1,37 @@
 # Changelog
 
+## Unreleased — app-compile-surface-wave2
+
+Policy declaration surfaces and split `ApplicationImpl` definitions (ADR 0047).
+No public header, module rank, edge, target or runtime behavior changes.
+
+- **Policy headers declare; support defines.** `app/policies/{policies,console_policy,file_policy,null_policy,iceoryx2_policy}.hpp`
+  declare policy structs, aliases, hooks, `to_string`, formatters and JSON
+  without concrete logger/sink/settings or `nlohmann/json.hpp` includes
+  (closures 7–10, `json_direct_carriers` 17 → 16, `json_reach_share` 10.2 →
+  9.3 %). Hook and template-JSON bodies moved verbatim to installed
+  `app/detail/policies_impl.hpp` (COM-free) and `app/detail/iceoryx2_policy_impl.hpp`
+  (COM-only).
+- **`ApplicationImpl` declaration surface.** `application_impl.hpp` declares
+  `ApplicationImpl<Policy>` over opaque `ApplicationImplState` (closure 26,
+  down from 153); `application_impl_state.hpp` holds state/accessors,
+  `application_impl_definitions.hpp` keeps core lifecycle/supervision
+  definitions (closure 180), optional `application_instruments_definitions.hpp`
+  defines counter/gauge/histogram (closure 92), and `application_events.hpp`
+  keeps subscribe/publish. Built-in units include every support header they
+  instantiate; custom policies include only the optional headers they use.
+- **Packaging and gates.** Eight documented `app/detail/` support headers are
+  installed (two COM-free, six COM-only; public surface stays 567, total 616,
+  app 37); packaging smoke/install-surface tests, compile-surface positive and
+  negative probes, closure budgets, build-budget ceilings
+  (`header_closure_over_50` 11 → 6) and header-cost measurements are updated.
+  `application_impl.hpp` median falls 3808.5 → ~515 ms and
+  `iceoryx2_policy.hpp` 4005.8 → ~668–763 ms across two runs;
+  `application_impl_definitions.hpp` measures 4009.7–4536.1 ms because the
+  accepted 126-header `telemetry_core_impl`/`metrics/meter.hpp` floor remains
+  the dominant cost (the ≥ 15 % median target is recorded as not met and
+  deferred to the follow-up, ADR 0047).
+
 ## Unreleased — p3-42-quarantine-readmission
 
 Both quarantined tests are fixed at their root causes and re-admitted; the

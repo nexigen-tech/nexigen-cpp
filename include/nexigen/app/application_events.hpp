@@ -3,10 +3,10 @@
 ///
 /// `nexigen/app/application.hpp` declares the whole facade without pulling the
 /// event transport into its include closure. A translation unit that calls
-/// `subscribe`, `subscribe_with_config` or `publish` also includes this header;
-/// the built-in examples and tools do. A user-defined policy gets it through
-/// `nexigen/app/detail/application_impl.hpp` (pulled in by the definitions
-/// header).
+/// `subscribe`, `subscribe_with_config` or `publish` includes this header
+/// alongside the core definitions support; the built-in examples and tools do.
+/// A custom policy includes `nexigen/app/application_events.hpp` explicitly
+/// only when it uses those optional event members.
 ///
 /// @note Spec `app/compile-surface`, requirement "The application header
 ///       declares the facade and does not define the runtime".
@@ -23,11 +23,62 @@
 #include <nexigen/app/application_templates.hpp>
 #include <nexigen/app/application_ports.hpp>
 #include <nexigen/com/event/event_channel.hpp>
+#include <nexigen/com/event/event_consumer.hpp>
 #include <nexigen/com/event/event_header.hpp>
+#include <nexigen/com/event/event_producer.hpp>
 #include <nexigen/com/pubsub/loss_info.hpp>
 #include <nexigen/com/pubsub/service_name.hpp>
 
 namespace nexigen::app {
+
+namespace detail {
+
+/// @brief Concrete owner of one event channel and consumer.
+///
+/// @tparam T Trivially copyable payload type.
+/// @tparam OnEvent Callback type invoked with the header and payload.
+/// @tparam OnLoss Callback type invoked when the consumer reports loss.
+template <class T, class OnEvent, class OnLoss>
+class InputSubscription final : public InputAttachment {
+public:
+    /// @brief Store the channel and consumer that must share a lifetime.
+    ///
+    /// @param channel Event channel owning the service identity.
+    /// @param consumer Consumer attached to the Application WaitSet.
+    InputSubscription(com::EventChannel<T> channel, com::EventConsumer<T, OnEvent, OnLoss> consumer)
+        : channel_(std::move(channel)), consumer_(std::move(consumer)) {}
+
+    /// @brief Consumer attachment used by the WaitSet.
+    /// @return The stored consumer as the non-template interface.
+    [[nodiscard]] com::IEventConsumer& consumer() noexcept override { return consumer_; }
+
+private:
+    com::EventChannel<T> channel_; ///< Keeps the service identity alive with the consumer.
+    com::EventConsumer<T, OnEvent, OnLoss> consumer_; ///< Owns the callbacks.
+};
+
+/// @brief Concrete owner of one output channel and producer.
+///
+/// @tparam T Trivially copyable payload type.
+template <class T> class OutputPort final : public OutputAttachment {
+public:
+    /// @brief Store the channel and producer that must share a lifetime.
+    ///
+    /// @param channel Event channel owning the service identity.
+    /// @param producer Producer borrowed by the caller through `publish()`.
+    OutputPort(com::EventChannel<T> channel, com::EventProducer<T> producer)
+        : channel_(std::move(channel)), producer_(std::move(producer)) {}
+
+    /// @brief Producer handle returned to the application.
+    /// @return The stored producer; the reference stays valid with this port.
+    [[nodiscard]] com::EventProducer<T>& producer() noexcept { return producer_; }
+
+private:
+    com::EventChannel<T> channel_;   ///< Keeps the service alive with the producer.
+    com::EventProducer<T> producer_; ///< Borrowed producer returned to the caller.
+};
+
+} // namespace detail
 
 template <class Policy>
 template <class T, class Callback>

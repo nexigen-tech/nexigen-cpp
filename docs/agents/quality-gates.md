@@ -156,10 +156,11 @@ A header under `include/nexigen/<module>/` that is not itself under a `detail/`
 directory is public: it is installed and a consumer may include it. Such a
 header may not include a header under a `detail/` directory of the **same**
 module — `detail/` is private to the module and to the package, except for the
-four documented definitions-support headers under `app/detail/` (ADR 0022,
-ADR 0046): the three application support headers are COM-gated and
-`telemetry_core_impl.hpp` is installed in both COM modes, all excluded from
-the public `FILE_SET HEADERS` and allowlisted by `tests/packaging/smoke_test.sh`. The check
+eight documented definitions-support headers under `app/detail/` (ADR 0022,
+ADR 0046, ADR 0047): the six application and Iceoryx2 support headers are
+COM-gated and `telemetry_core_impl.hpp`/`policies_impl.hpp` are installed in
+both COM modes, all excluded from the public `FILE_SET HEADERS` and allowlisted
+by `tests/packaging/smoke_test.sh`. The check
 prints one `file:line: from -> to` line per pair; a cross-module `detail/`
 include remains the layering gate's rule.
 
@@ -180,10 +181,16 @@ in CI next to the module-layering step, and as the
 `nexigen_detail_privacy_gate_selftest` covers the failure modes and the CTest
 entry reports skipped when Python is unavailable.
 
+Packaging smoke (`tests/packaging/smoke_test.sh`) checks the same eight
+definitions-support headers: `telemetry_core_impl.hpp` and COM-free
+`policies_impl.hpp` in both COM modes, and the six COM-only application/policy
+support headers in COM builds, while `tests/quality/install_surface_test.py`
+asserts the installed set equals the public ownership set plus those eight.
+
 Delete the module's rows when the last include goes. The install rule already
-excludes `detail/` (change `module-surface`), except the four documented
-app definitions-support headers (ADR 0022, ADR 0046), so there is no per-module switch to
-wait for. The decision record is `docs/adr/0020-install-public-surface.md`.
+excludes `detail/` (change `module-surface`), except the eight documented
+app definitions-support headers (ADR 0022, ADR 0046, ADR 0047), so there is no
+per-module switch to wait for. The decision record is `docs/adr/0020-install-public-surface.md`.
 
 ## Link graph
 

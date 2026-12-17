@@ -1,3 +1,10 @@
+/// @file
+/// @brief Declaration surface for the COM-free null telemetry policy.
+///
+/// The policy type, its nested component aliases, hook declarations and
+/// diagnostics are available here without including the concrete sinks or
+/// settings headers. Consumers that call the hooks include the installed
+/// `nexigen/app/detail/policies_impl.hpp` support header.
 #pragma once
 
 #include <format>
@@ -10,12 +17,6 @@
 #include <nexigen/app/telemetry_identity.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/runtime/thread_management.hpp>
-#include <nexigen/logging/null_logger.hpp>
-#include <nexigen/logging/settings.hpp>
-#include <nexigen/metrics/metrics_settings.hpp>
-#include <nexigen/metrics/null_metric_sink.hpp>
-#include <nexigen/tracing/null_trace_sink.hpp>
-#include <nexigen/tracing/tracing_settings.hpp>
 
 namespace nexigen::app::policies {
 
@@ -23,12 +24,17 @@ namespace nexigen::app::policies {
 ///
 /// Useful for benchmarks, unit tests and shadow runs: the call shape stays
 /// identical, but every logger/metric/trace record is discarded.
+///
+/// @note Declarations only; hook definitions live in
+///       `nexigen/app/detail/policies_impl.hpp`.
 struct NullPolicy {
     using Logger = logging::NullLogger;          ///< Logger that discards every record.
     using MetricsSink = metrics::NullMetricSink; ///< Sink that discards every batch.
     using TraceSink = tracing::NullTraceSink;    ///< Sink that discards every span.
 
     /// @brief Construct the no-op logger.
+    ///
+    /// Defined in `nexigen/app/detail/policies_impl.hpp`.
     ///
     /// @param out Optional storage filled on success.
     ///        The settings and identity parameters are intentionally unnamed:
@@ -38,12 +44,11 @@ struct NullPolicy {
     /// @note Spec `app/policies`, requirement "Stateless infrastructure policy".
     static core::Status emplace_logger(std::optional<Logger>& out, const logging::Settings&,
                                        const TelemetryIdentity&,
-                                       const nexigen::runtime::CpuSet& = {}) noexcept {
-        out.emplace();
-        return {};
-    }
+                                       const nexigen::runtime::CpuSet& = {}) noexcept;
 
     /// @brief Construct the no-op metric sink.
+    ///
+    /// Defined in `nexigen/app/detail/policies_impl.hpp`.
     ///
     /// @param out Optional storage filled with the sink.
     ///        The settings and identity parameters are intentionally unnamed:
@@ -53,12 +58,11 @@ struct NullPolicy {
     /// @note Spec `app/policies`, requirement "Stateless infrastructure policy".
     static core::Status emplace_metrics_sink(std::optional<MetricsSink>& out,
                                              const metrics::Settings&,
-                                             const TelemetryIdentity&) noexcept {
-        out.emplace();
-        return {};
-    }
+                                             const TelemetryIdentity&) noexcept;
 
     /// @brief Construct the no-op trace sink.
+    ///
+    /// Defined in `nexigen/app/detail/policies_impl.hpp`.
     ///
     /// @param out Optional storage filled with the sink.
     ///        The settings and identity parameters are intentionally unnamed:
@@ -67,10 +71,7 @@ struct NullPolicy {
     ///
     /// @note Spec `app/policies`, requirement "Stateless infrastructure policy".
     static core::Status emplace_trace_sink(std::optional<TraceSink>& out, const tracing::Settings&,
-                                           const TelemetryIdentity&) noexcept {
-        out.emplace();
-        return {};
-    }
+                                           const TelemetryIdentity&) noexcept;
 
     /// @brief Render the stateless policy for cold-path diagnostics.
     /// @return The literal `NullPolicy()`.

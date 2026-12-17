@@ -59,11 +59,13 @@ target_sources(nexigen_app
         "../../include/nexigen/app/time_base_mode.hpp"
 )
 
-# Definitions support (change decompose-exec): the TelemetryCore definitions
-# header is COM-free and installed unconditionally; it is not public API and
-# not part of the public FILE_SET HEADERS.
+# Definitions support (change decompose-exec, app-compile-surface-wave2):
+# the TelemetryCore and policy definitions headers are COM-free and installed
+# unconditionally; they are not public API and not part of the public
+# FILE_SET HEADERS.
 target_sources(nexigen_app PRIVATE
-    "../../include/nexigen/app/detail/telemetry_core_impl.hpp")
+    "../../include/nexigen/app/detail/telemetry_core_impl.hpp"
+    "../../include/nexigen/app/detail/policies_impl.hpp")
 
 nexigen_precompile(nexigen_app)
 
@@ -92,5 +94,8 @@ if(NEXIGEN_ENABLE_COM)
     target_sources(nexigen_app PRIVATE
         "../../include/nexigen/app/detail/application_impl.hpp"
         "../../include/nexigen/app/detail/application_impl_definitions.hpp"
-        "../../include/nexigen/app/detail/application_supervision.hpp")
+        "../../include/nexigen/app/detail/application_impl_state.hpp"
+        "../../include/nexigen/app/detail/application_instruments_definitions.hpp"
+        "../../include/nexigen/app/detail/application_supervision.hpp"
+        "../../include/nexigen/app/detail/iceoryx2_policy_impl.hpp")
 endif()

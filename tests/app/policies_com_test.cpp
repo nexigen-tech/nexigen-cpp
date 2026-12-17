@@ -12,6 +12,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <nexigen/app/detail/iceoryx2_policy_impl.hpp>
 #include <nexigen/app/policies/iceoryx2_policy.hpp>
 #include <nexigen/com/pubsub/node.hpp>
 #include <nexigen/com/pubsub/service_name.hpp>

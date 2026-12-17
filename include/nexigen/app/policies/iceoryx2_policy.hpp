@@ -1,3 +1,11 @@
+/// @file
+/// @brief Declaration surface for the COM-gated Iceoryx2 telemetry policy.
+///
+/// The policy type, its nested component aliases, hook declarations and
+/// diagnostics are available here without including the concrete Iceoryx2
+/// logger/sinks, settings trees or the JSON parser. Consumers that call the
+/// hooks or serialize the policy include the installed
+/// `nexigen/app/detail/iceoryx2_policy_impl.hpp` support header.
 #pragma once
 
 // This header requires a COM-enabled build: link nexigen::com,
@@ -7,21 +15,13 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <utility>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 #include <nexigen/com/pubsub/node.hpp>
 #include <nexigen/app/telemetry_identity.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/runtime/thread_management.hpp>
-#include <nexigen/logging/iceoryx2_logger.hpp>
-#include <nexigen/logging/settings.hpp>
-#include <nexigen/metrics/iceoryx2_metric_sink.hpp>
-#include <nexigen/metrics/meter.hpp>
-#include <nexigen/metrics/metrics_settings.hpp>
-#include <nexigen/tracing/iceoryx2_trace_sink.hpp>
-#include <nexigen/tracing/tracing_settings.hpp>
 
 namespace nexigen::app::policies {
 
@@ -32,16 +32,10 @@ namespace nexigen::app::policies {
 /// The node is created lazily on the first call and is intentionally never
 /// destroyed before process exit: sinks and providers may outlive `main`'s
 /// stack objects only up to the `TelemetryCore` destructor, which is earlier.
-[[nodiscard]] inline com::Node* iceoryx2_shared_node() noexcept {
-    static std::optional<com::Node> node = []() -> std::optional<com::Node> {
-        auto created = com::Node::create();
-        if (!created.has_value()) {
-            return std::nullopt;
-        }
-        return std::optional<com::Node>{std::move(*created)};
-    }();
-    return node.has_value() ? &*node : nullptr;
-}
+/// Defined in `nexigen/app/detail/iceoryx2_policy_impl.hpp`.
+///
+/// @return The shared node, or `nullptr` when node creation failed.
+[[nodiscard]] com::Node* iceoryx2_shared_node() noexcept;
 
 /// @brief Default node provider: the process-wide shared iceoryx2 node.
 ///
@@ -51,7 +45,8 @@ namespace nexigen::app::policies {
 struct SharedNodeProvider {
     /// @brief Borrow the process-wide shared node.
     /// @return The shared node, or `nullptr` when node creation failed.
-    [[nodiscard]] static com::Node* get() noexcept { return iceoryx2_shared_node(); }
+    /// @note Defined in `nexigen/app/detail/iceoryx2_policy_impl.hpp`.
+    [[nodiscard]] static com::Node* get() noexcept;
 };
 
 /// @brief TelemetryCore policy that publishes all telemetry to iceoryx2.
@@ -70,6 +65,8 @@ struct SharedNodeProvider {
 ///         process-wide shared node. A failing provider drives the
 ///         `SystemError` path in tests.
 /// @note Requires `NEXIGEN_ENABLE_COM=ON` and the `*_com` link targets.
+/// @note Declarations only; hook and JSON definitions live in
+///       `nexigen/app/detail/iceoryx2_policy_impl.hpp`.
 template <char A = 'I', char B = 'C', char C = 'E', char D = 'X',
           class NodeProvider = SharedNodeProvider>
 struct Iceoryx2Policy {
@@ -99,7 +96,7 @@ struct Iceoryx2Policy {
     ///
     /// Runs the compile-time capacity check before touching the node, then maps
     /// the common settings through `apply_to` while preserving the policy's
-    /// application id.
+    /// application id. Defined in `nexigen/app/detail/iceoryx2_policy_impl.hpp`.
     ///
     /// @param out Optional storage filled on success.
     /// @param settings Logging settings supplying level, worker and poll cadence.
@@ -114,25 +111,11 @@ struct Iceoryx2Policy {
     static core::Status
     emplace_logger(std::optional<Logger>& out, const logging::Settings& settings,
                    const TelemetryIdentity& identity,
-                   const nexigen::runtime::CpuSet& background_cpus = {}) noexcept {
-        const core::Status capacity =
-            logging::check_capacity<Logger::capacity(), Logger::max_threads(),
-                                    Logger::message_capacity()>(settings);
-        if (!capacity) {
-            return capacity;
-        }
-        logging::Iceoryx2LoggerConfig config{};
-        config.app_id = effective_id(identity);
-        config.background_cpus = background_cpus;
-        const core::Status applied = logging::apply_to(settings, config);
-        if (!applied) {
-            return applied;
-        }
-        out.emplace();
-        return out->initialize(config);
-    }
+                   const nexigen::runtime::CpuSet& background_cpus = {}) noexcept;
 
     /// @brief Construct and start the ICEORYX2 metric-frame sink.
+    ///
+    /// Defined in `nexigen/app/detail/iceoryx2_policy_impl.hpp`.
     ///
     /// @param out Optional storage filled on success.
     /// @param identity Run identity whose `app_id` is written into every frame.
@@ -144,19 +127,11 @@ struct Iceoryx2Policy {
     /// @note Spec `app/policies`, requirement "Stateless infrastructure policy".
     static core::Status emplace_metrics_sink(std::optional<MetricsSink>& out,
                                              const metrics::Settings&,
-                                             const TelemetryIdentity& identity) noexcept {
-        com::Node* node = NodeProvider::get();
-        if (node == nullptr) {
-            return std::unexpected(core::ErrorCode::SystemError);
-        }
-        metrics::Iceoryx2MetricSinkConfig config{};
-        config.service_name = "nexigen/metrics/stream";
-        config.app_id = effective_id(identity);
-        out.emplace(config, node);
-        return out->start();
-    }
+                                             const TelemetryIdentity& identity) noexcept;
 
     /// @brief Construct the ICEORYX2 span-frame sink.
+    ///
+    /// Defined in `nexigen/app/detail/iceoryx2_policy_impl.hpp`.
     ///
     /// @param out Optional storage filled on success.
     /// @param identity Run identity whose `app_id` is written into every frame.
@@ -166,17 +141,7 @@ struct Iceoryx2Policy {
     ///
     /// @note Spec `app/policies`, requirement "Stateless infrastructure policy".
     static core::Status emplace_trace_sink(std::optional<TraceSink>& out, const tracing::Settings&,
-                                           const TelemetryIdentity& identity) noexcept {
-        com::Node* node = NodeProvider::get();
-        if (node == nullptr) {
-            return std::unexpected(core::ErrorCode::SystemError);
-        }
-        tracing::Iceoryx2TraceSinkConfig config{};
-        config.service_name = "nexigen/trace/stream";
-        config.app_id = effective_id(identity);
-        out.emplace(config, node);
-        return {};
-    }
+                                           const TelemetryIdentity& identity) noexcept;
 
     /// @brief Render the policy and its application tag for diagnostics.
     /// @return Text of the form `Iceoryx2Policy(app_id=WAIT)`.
@@ -201,6 +166,8 @@ template <char A, char B, char C, char D, class NodeProvider>
 
 /// @brief Serialize the policy identity and application tag.
 ///
+/// Defined in `nexigen/app/detail/iceoryx2_policy_impl.hpp`.
+///
 /// @tparam A First tag character.
 /// @tparam B Second tag character.
 /// @tparam C Third tag character.
@@ -209,13 +176,11 @@ template <char A, char B, char C, char D, class NodeProvider>
 /// @param j Output JSON object receiving the type and four-character app id.
 /// @param policy Stateless policy; the tag comes from the type.
 template <char A, char B, char C, char D, class NodeProvider>
-inline void to_json(nlohmann::json& j, const Iceoryx2Policy<A, B, C, D, NodeProvider>&) {
-    j = nlohmann::json{
-        {"type", "Iceoryx2Policy"},
-        {"app_id", std::string(Iceoryx2Policy<A, B, C, D, NodeProvider>::k_tag, 4U)}};
-}
+void to_json(nlohmann::json& j, const Iceoryx2Policy<A, B, C, D, NodeProvider>&);
 
 /// @brief Stateless policy: JSON input carries no state to restore.
+///
+/// Defined in `nexigen/app/detail/iceoryx2_policy_impl.hpp`.
 ///
 /// @tparam A First tag character.
 /// @tparam B Second tag character.
@@ -225,7 +190,7 @@ inline void to_json(nlohmann::json& j, const Iceoryx2Policy<A, B, C, D, NodeProv
 /// @param j Input JSON; ignored.
 /// @param policy Policy left unchanged.
 template <char A, char B, char C, char D, class NodeProvider>
-inline void from_json(const nlohmann::json&, Iceoryx2Policy<A, B, C, D, NodeProvider>&) noexcept {}
+void from_json(const nlohmann::json&, Iceoryx2Policy<A, B, C, D, NodeProvider>&) noexcept;
 
 } // namespace nexigen::app::policies
 
