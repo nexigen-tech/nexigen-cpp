@@ -18,10 +18,10 @@
 | `source_cpp` | 247 |
 | `cli_tools` | 20 |
 | `capabilities` | 196 |
-| `requirements` | 1499 |
-| `scenarios` | 4269 |
+| `requirements` | 1501 |
+| `scenarios` | 4277 |
 | `adrs` | 46 |
-| `archived_changes` | 313 |
+| `archived_changes` | 314 |
 <!-- architecture-facts:end -->
 
 ## 1. Что это
@@ -38,8 +38,10 @@ GUI-инструменты. Ubuntu 26.04 LTS, x86-64/ARM64. Актуальные
 - **Zero-lock на горячем пути** — SPSC wait-free кольца с per-thread шардами,
   `std::atomic` с явными `memory_order`, `alignas(64)` против false sharing.
   Никаких мьютексов, аллокаций, форматирования и I/O у производителя.
-- **`-fno-exceptions -fno-rtti`** глобально (единственное исключение — `com`,
-  см. §4). Fallible API возвращает `core::Result<T, ErrorCode>` / `core::Status`
+- **`-fno-exceptions -fno-rtti`** глобально в COM-free сборке; при
+  `NEXIGEN_ENABLE_COM=ON` RTTI включается для всех TU сборки, потому что
+  публичные заголовки iceoryx2 используют `typeid` (см. §4). Fallible API
+  возвращает `core::Result<T, ErrorCode>` / `core::Status`
   поверх `std::expected`; `.value()` запрещён — ветвление по
   `has_value()`/`.error()` (есть страж `cmake/check_result_value.py`).
 - **Горячий/холодный путь** — producer только стампит и кладёт в свой shard;
@@ -130,9 +132,11 @@ HTTP/SSE/Prometheus. Время: `chronod` → shm-блок `/nexigen-timebase` 
   стабильного 0.10.0); тегов/релизов в репо нет. Обязательно
   `IOX2_BB_CXX_CONFIG_USE_STD_EXPECTED=ON` (проект живёт на `std::expected`),
   `BUILD_EXAMPLES=OFF`.
-- `nexigen_com` линкует `iceoryx2-cxx::static-lib-cxx` и **локально включает RTTI**
-  (iceoryx2 выводит имена payload-типов через `typeid`), хотя весь остальной проект
-  собирается с `-fno-rtti`. Это осознанное исключение.
+- `nexigen_com` линкует `iceoryx2-cxx::static-lib-cxx` и требует RTTI (iceoryx2
+  выводит имена payload-типов через `typeid`). В COM-сборке `-frtti` действует
+  согласованно для всех TU, чтобы смешение `-fno-rtti`/`-frtti` не ломало ABI
+  `std::shared_ptr`; production-код RTTI не использует. COM-free сборка остаётся
+  на `-fno-rtti`. Это осознанное исключение.
 - `com` — тонкая обёртка, скрывающая `iox2::` от прикладного кода; `com::Error` —
   своя модель ошибок, типы iceoryx2 наружу не протекают.
 - **Event-система** (`com/event-system`, см. `docs/com-event-system.md`):
@@ -172,7 +176,17 @@ cmake -B build/release -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build/release -j 64 && ctest --test-dir build/release --output-on-failure
 cmake -B build/com -G Ninja -DCMAKE_BUILD_TYPE=Release -DNEXIGEN_ENABLE_COM=ON
 cmake -B build/logview -G Ninja -DNEXIGEN_ENABLE_COM=ON -DNEXIGEN_BUILD_LOGVIEW=ON
+scripts/run-test-matrix.sh -j 64   # авторитетная 8-ячеечная матрица, строго последовательно
 ```
+
+- **Полная матрица**: `quality/test-matrix.tsv` задаёт восемь ячеек
+  Debug/Release/TSan/ASan × COM OFF/ON; `scripts/run-test-matrix.sh -j 64`
+  выполняет их строго по одной (build и ctest с `-j 64`, без фоновых/job-параллельных
+  конфигураций), пишет логи в `build-matrix/<config>/matrix-*.log` и сводку
+  `build-matrix/test-matrix-summary.tsv`, падает на любом сбое, нулевом числе
+  тестов или пропущенной ячейке; `--keep-going`, `--dry-run`, `--list` — для
+  разбора. `scripts/validate.sh --tier ci` остаётся быстрым внешним циклом и
+  теперь тоже последователен (по умолчанию `-j 64`, отсутствующее дерево — FAIL).
 
 - Оси матрицы: Debug (+`NEXIGEN_ENABLE_FAULT_INJECTION`), Release
   (`-O3 -march=native`+LTO, `-Werror`), Portable Release

@@ -33,6 +33,22 @@
 #include <nexigen/metrics/metric_snapshot.hpp>
 #include <nexigen/metrics/null_metric_sink.hpp>
 
+// Sanitizer detection shared by the numeric benchmark: timing gates are
+// compiled out under ASan/TSan because instrumented runs are not representative
+// (the same rule as the logging/metrics/tracing/com latency suites).
+#ifndef NX_SANITIZER_BUILD
+#if defined(__has_feature)
+#if __has_feature(address_sanitizer) || __has_feature(thread_sanitizer)
+#define NX_SANITIZER_BUILD 1
+#endif
+#endif
+#endif
+#ifndef NX_SANITIZER_BUILD
+#if defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_THREAD__)
+#define NX_SANITIZER_BUILD 1
+#endif
+#endif
+
 inline int g_failures = 0;
 
 #define NX_CHECK(condition)                                                                        \

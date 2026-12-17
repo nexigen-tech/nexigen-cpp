@@ -38,6 +38,22 @@
 #include <nexigen/com/pubsub/service_name.hpp>
 #include <nexigen/runtime/spsc_ring_buffer.hpp>
 
+// Sanitizer detection for the timing gates: instrumented runs are not
+// representative, so the numeric gates are compiled out under ASan/TSan (the
+// same rule as the logging/metrics/tracing latency suites).
+#ifndef NX_SANITIZER_BUILD
+#if defined(__has_feature)
+#if __has_feature(address_sanitizer) || __has_feature(thread_sanitizer)
+#define NX_SANITIZER_BUILD 1
+#endif
+#endif
+#endif
+#ifndef NX_SANITIZER_BUILD
+#if defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_THREAD__)
+#define NX_SANITIZER_BUILD 1
+#endif
+#endif
+
 namespace com = nexigen::com;
 namespace core = nexigen::core;
 

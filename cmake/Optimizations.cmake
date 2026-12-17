@@ -7,6 +7,13 @@ function(nexigen_set_optimizations target_name)
             -fno-exceptions         # Полный запрет try/catch/throw
             -fno-rtti               # Полный запрет dynamic_cast и typeid
         )
+        if(NEXIGEN_ENABLE_COM)
+            # iceoryx2 public C++ headers use typeid; keep one RTTI/ABI mode
+            # across every COM-build TU so mixed -fno-rtti/-frtti weak
+            # vtables (for example std::shared_ptr control blocks) do not
+            # differ. Production code still never uses RTTI.
+            target_compile_options(${target_name} INTERFACE -frtti)
+        endif()
 
         # Экстремальные оптимизации только для Release и RelWithDebInfo
         target_compile_options(${target_name} INTERFACE

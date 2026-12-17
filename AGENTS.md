@@ -19,6 +19,7 @@ Rules:
 - The rule applies to local builds only; leave CI parallelism in `.github/workflows/ci.yml` (`CMAKE_BUILD_PARALLEL_LEVEL`) unchanged.
 - Multiple trees can be built sequentially by one invocation: `scripts/build.sh build-asan-com build-release-com build-verify-lto` or `--all`; per-build logs go to `<build-dir>/build-script.log`.
 - **Never run heavy builds or test suites in parallel.** One `-j 64` build/test run at a time, including `scripts/validate.sh --tier coverage`, coverage-com, ASan/TSan/Release matrices, and background jobs. Concurrent `-j 64` compilations can exhaust the 122 GiB RAM + swap and trigger the kernel OOM killer.
+- **Full test matrix:** `scripts/run-test-matrix.sh -j 64` runs the canonical eight-cell Debug/Release/TSan/ASan x COM/COM-free matrix from `quality/test-matrix.tsv` sequentially (see `docs/agents/quality-gates.md#full-test-matrix`). `scripts/validate.sh --tier ci` is the faster sequential outer loop, not the full matrix.
 
 ## Quality gates
 

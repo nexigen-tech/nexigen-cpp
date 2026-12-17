@@ -8,8 +8,9 @@ build split must not change any of it.
 
 The comparison is configuration independent where it must be: optional viewer
 targets (`canview`, `logview`, `videoview`, `viewer_common`, their GUI support
-libraries) and the global `nexigen_options` compile options (compiler warning
-set, sanitizers, LTO) are skipped because they legitimately differ per build
+libraries), optional recorder storage-benchmark targets, and the global
+`nexigen_options` compile options/definitions (compiler warning set, sanitizers,
+LTO, fault injection) are skipped because they legitimately differ per build
 configuration. Build-tree dependency paths are normalised to `${BUILD}`. Every
 module target's own sources, includes, definitions, options, links and PCH are
 still compared.
@@ -32,7 +33,13 @@ _PATH = re.compile(r"^(?:.*?)((?:include/nexigen|src)/.*)$")
 _BUILD_PATH = re.compile(r"\$\{SOURCE\}/build[^,/]*/")
 _VIEWER_TARGET = re.compile(
     r"^nexigen_(?:canview|logview|videoview|viewer_common|imgui|implot|glfw)")
-_GLOBAL_OPTIONS_ROW = ("nexigen_options", "INTERFACE_COMPILE_OPTIONS")
+_BENCHMARK_TARGET = re.compile(
+    r"^nexigen_(?:mcap_bench|mcap_bench_impl|storage_bench|"
+    r"storage_bench_tests|production_bench)$")
+_GLOBAL_OPTION_ROWS = {
+    ("nexigen_options", "INTERFACE_COMPILE_OPTIONS"),
+    ("nexigen_options", "INTERFACE_COMPILE_DEFINITIONS"),
+}
 
 
 def _canonical_value(value: str) -> str:
@@ -62,9 +69,9 @@ def _canonical_value(value: str) -> str:
 
 def _is_ignored(target: str, prop: str) -> bool:
     """True for rows that legitimately depend on the build configuration."""
-    if (target, prop) == _GLOBAL_OPTIONS_ROW:
+    if (target, prop) in _GLOBAL_OPTION_ROWS:
         return True
-    return bool(_VIEWER_TARGET.match(target))
+    return bool(_VIEWER_TARGET.match(target) or _BENCHMARK_TARGET.match(target))
 
 
 def read(path: Path) -> list[str]:

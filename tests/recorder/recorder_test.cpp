@@ -465,7 +465,9 @@ void test_verify_footer_diagnostics() {
         {
             std::fstream file(rec, std::ios::binary | std::ios::in | std::ios::out);
             NX_CHECK(file.is_open());
-            file.seekp(static_cast<std::streamoff>(size) - 8);
+            // Damage the trailing magic byte (fixed 0x46 -> 0x5A) so the
+            // corruption is deterministic regardless of the footer CRC value.
+            file.seekp(static_cast<std::streamoff>(size) - 1);
             const char damage = static_cast<char>(0x5A);
             file.write(&damage, 1);
         }

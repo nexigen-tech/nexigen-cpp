@@ -34,13 +34,13 @@ namespace wire = nexigen::wire::can;
 namespace com = nexigen::com;
 
 namespace {
-int checks = 0;
-int failures = 0;
+std::atomic<int> checks{0};
+std::atomic<int> failures{0};
 
 void check(bool condition, const char* text) {
-    ++checks;
+    checks.fetch_add(1, std::memory_order_relaxed);
     if (!condition) {
-        ++failures;
+        failures.fetch_add(1, std::memory_order_relaxed);
         std::fprintf(stderr, "FAIL %s\n", text);
     }
 }
@@ -452,6 +452,7 @@ int main() {
     test_rejections();
     test_can_message_batch_schema();
     test_can_channel_status_schema();
-    std::printf("hw can client: %d checks, %d failures\n", checks, failures);
-    return failures == 0 ? 0 : 1;
+    std::printf("hw can client: %d checks, %d failures\n", checks.load(std::memory_order_relaxed),
+                failures.load(std::memory_order_relaxed));
+    return failures.load(std::memory_order_relaxed) == 0 ? 0 : 1;
 }

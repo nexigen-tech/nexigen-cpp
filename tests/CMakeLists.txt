@@ -493,9 +493,18 @@ if(NEXIGEN_ENABLE_COM)
     endforeach()
     unset(_nexigen_optional_negative)
 
+    # Declaration-only negative probe: link against the public headers and the
+    # JSON forward-declaration target only, not nexigen_app (whose built-in
+    # units intentionally include policies_impl.hpp and define the inline
+    # hooks). Without policies_impl.hpp the hook address stays unresolved.
     add_executable(nexigen_app_policy_hooks_without_support_negative EXCLUDE_FROM_ALL
         app/compile_surface/policy_hooks_without_support.cpp)
-    target_link_libraries(nexigen_app_policy_hooks_without_support_negative PRIVATE nexigen_app)
+    target_include_directories(nexigen_app_policy_hooks_without_support_negative PRIVATE
+        "${PROJECT_SOURCE_DIR}/include")
+    target_compile_features(nexigen_app_policy_hooks_without_support_negative PRIVATE
+        cxx_std_23)
+    target_link_libraries(nexigen_app_policy_hooks_without_support_negative PRIVATE
+        nlohmann_json::nlohmann_json)
     add_test(NAME nexigen_app_policy_hooks_without_support_negative_link
         COMMAND "${CMAKE_COMMAND}" --build "${CMAKE_BINARY_DIR}" --target
                 nexigen_app_policy_hooks_without_support_negative)
@@ -1201,6 +1210,24 @@ if(NEXIGEN_COMPLEXITY_PYTHON)
     set_tests_properties(nexigen_architecture_facts_integration_test PROPERTIES
         LABELS "quality" TIMEOUT 300)
 
+    # Contract tests for the sequential full test matrix runner: the committed
+    # eight-cell manifest, stub configure/build/ctest success and failure
+    # paths, non-overlap, fail-fast/--keep-going and dry-run. No compiler or
+    # build tree is required.
+    add_test(NAME nexigen_test_matrix_runner_test
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/tests/quality/test_matrix_runner_test.py")
+    set_tests_properties(nexigen_test_matrix_runner_test PROPERTIES
+        LABELS "quality" TIMEOUT 300)
+
+    # Contract tests for scripts/validate.sh --tier ci: sequential configured
+    # trees, default -j 64 and missing-tree failure with stub cmake/ctest.
+    add_test(NAME nexigen_validate_script_test
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/tests/quality/validate_script_test.py")
+    set_tests_properties(nexigen_validate_script_test PROPERTIES
+        LABELS "quality" TIMEOUT 300)
+
     # Link-graph gate (spec quality/link-graph): the target-to-module table,
     # the include-versus-link rule, the rank direction and the shrink-only
     # baseline, with the same inputs as scripts/run-quality-gates.sh.
@@ -1497,6 +1524,14 @@ else()
     add_test(NAME nexigen_latency_isolation_test
         COMMAND sh -c "echo 'latency isolation test: skipped (python3 not found)'; exit 77")
     set_tests_properties(nexigen_latency_isolation_test PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 300)
+    add_test(NAME nexigen_test_matrix_runner_test
+        COMMAND sh -c "echo 'test-matrix runner test: skipped (python3 not found)'; exit 77")
+    set_tests_properties(nexigen_test_matrix_runner_test PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 300)
+    add_test(NAME nexigen_validate_script_test
+        COMMAND sh -c "echo 'validate script test: skipped (python3 not found)'; exit 77")
+    set_tests_properties(nexigen_validate_script_test PROPERTIES
         SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 300)
     add_test(NAME nexigen_detail_privacy_gate
         COMMAND sh -c "echo 'detail-privacy: skipped (python3 not found)'; exit 77")

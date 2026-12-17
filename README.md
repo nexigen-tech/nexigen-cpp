@@ -20,10 +20,10 @@ The backbone of the **nexigen** ecosystem — an ultra-high performance C++23 co
 | `source_cpp` | 247 |
 | `cli_tools` | 20 |
 | `capabilities` | 196 |
-| `requirements` | 1499 |
-| `scenarios` | 4269 |
+| `requirements` | 1501 |
+| `scenarios` | 4277 |
 | `adrs` | 46 |
-| `archived_changes` | 313 |
+| `archived_changes` | 314 |
 <!-- architecture-facts:end -->
 
 ## 🛠️ Core Components
@@ -82,6 +82,19 @@ All five GCC modes (Debug, Release, portable Release, TSan, ASan) must report
 `100% tests passed`. TSan and ASan are mutually exclusive — enabling both at once
 is a configure-time error. The same matrix runs in GitHub Actions via
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
+
+The local authoritative eight-cell matrix (Debug/Release/TSan/ASan with COM off
+and on) is defined in `quality/test-matrix.tsv` and runs sequentially with `-j 64`
+(never in parallel across cells):
+
+```bash
+scripts/run-test-matrix.sh -j 64
+```
+
+It writes per-cell logs and `build-matrix/test-matrix-summary.tsv`; use
+`--dry-run` or `--list` to inspect the cells, and `--keep-going` to run past the
+first failing cell. See
+[`docs/agents/quality-gates.md`](docs/agents/quality-gates.md#full-test-matrix).
 
 Clang is supported when paired with a C++23 standard library (`std::expected` is
 required; an older libstdc++ fails even with a modern Clang):
@@ -482,6 +495,8 @@ int main() {
 
 All five GCC build modes (including portable Release) must report `100% tests passed`
 (the numeric ≤ 20 ns latency gate is Release-only; correctness runs everywhere).
+The full local eight-cell matrix runs one cell at a time via
+`scripts/run-test-matrix.sh -j 64` (`quality/test-matrix.tsv`).
 
 Debug (development: `-g`, assertions, no numeric gates):
 

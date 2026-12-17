@@ -35,7 +35,7 @@ cd "$ROOT"
 KEEP=(
     build build-verify build-tidy build-coverage build-sanitize
     build-asan-com build-release-com build-tsan-com
-    build-verify-lto build-verify-clang build-viewers
+    build-verify-lto build-verify-clang build-viewers build-matrix
 )
 
 DO_BUILDS=0

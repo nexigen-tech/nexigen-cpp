@@ -1,5 +1,53 @@
 # Changelog
 
+## Unreleased — close-full-test-matrix
+
+Eight-cell sequential full test matrix and honest local validation; closes the
+`app-compile-surface-wave2` task 5.1 verification debt without editing the frozen archive.
+
+- **Canonical manifest and runner.** New `quality/test-matrix.tsv` defines the required eight
+  cells in order (`debug`, `release`, `tsan`, `asan` × COM `OFF`/`ON`) with their build types,
+  CMake flags and ASan/UBSan environment. `scripts/run-test-matrix.sh` wraps
+  `cmake/run_test_matrix.py`, which validates the manifest, configures dedicated
+  `build-matrix/<config>` trees (forwarding `NEXIGEN_ICEORYX2_SOURCE_DIR` to COM cells), builds
+  and tests strictly one cell at a time with `-j 64`, writes
+  `matrix-{configure,build,ctest}.log` plus `build-matrix/test-matrix-summary.tsv`, fails
+  fast by default (`--keep-going` continues), and treats a failed step, zero-test run, missing
+  summary or omitted cell as red. `--list`, `--dry-run` and `--self-test` inspect the
+  contract without building.
+- **`scripts/validate.sh` sequential and honest.** All tiers now run configurations one at a
+  time (no background `&`/pidfile Release/ASan/TSan branch), `--serial` is an accepted no-op,
+  default jobs are 64 and every build/test receives `-j "$JOBS"`, a missing expected tree is a
+  named failure instead of `missing, skipped`, and each CTest run must produce a parsed
+  non-empty `0 tests failed out of N` summary.
+- **Contract tests and wiring.** New `tests/quality/test_matrix_runner_test.py` (stub
+  `cmake`/`ctest`; no compiler needed) covers the committed manifest, malformed manifests and
+  jobs values, the complete sequential success path and summary counts, fail-fast and
+  `--keep-going`, missing/zero-test summaries, dry-run side-effect freedom, and Iceoryx2
+  source forwarding. Registered as `nexigen_test_matrix_runner_test` with the Python-absent
+  skip pattern and added to the `quality/definition-of-done` traceability row. A companion
+  `tests/quality/validate_script_test.py` (`nexigen_validate_script_test`) uses stub
+  `cmake`/`ctest` to assert sequential fixed-order `--tier ci`, default `-j 64` propagation and
+  named red failure when a configured tree is missing. Docs updated in
+  `docs/agents/quality-gates.md`, `README.md`, `docs/project-brief.md` and `AGENTS.md`;
+  `scripts/clean.sh` keeps `build-matrix`.
+- **Latent gate fixes surfaced by closure.** `check_configure_baseline.py` now ignores
+  configuration-dependent `nexigen_options` definitions and optional benchmark targets; the
+  declaration-only policy-hook negative probe no longer links `nexigen_app`; canopen
+  observability and COM latency timing gates compile out under sanitizers; the tracing COM
+  sink latency check gates best-of-three strict windows (400 ns gate unchanged); recorder
+  footer damage is deterministic; CAN client test counters are atomic; and COM builds now
+  apply `-frtti` consistently to every TU (COM-free stays `-fno-rtti`) so mixed-RTTI
+  `std::shared_ptr` vtables no longer fail UBSan.
+- **Recorded closure result.** Tested `HEAD 9ab088f8c003a3434f06be33b7ff5b4ec5c901dd` plus
+  the applied change working tree on 2026-12-17 (host `v86e9-algo`) with
+  `NEXIGEN_ICEORYX2_SOURCE_DIR=$PWD/build-release-com/_deps/iceoryx2-src scripts/run-test-matrix.sh -j 64`:
+  all eight cells `PASS`, exit 0, zero failed tests, no omitted cell, 39 m 05 s total. COM-free
+  cells: 118 total / 116 passed / 2 skipped (`can_vcan_smoke`,
+  `nexigen_install_surface_test`); COM cells: 222 total / 221 passed / 1 skipped
+  (`can_vcan_smoke`). Per-cell timings and evidence are recorded in
+  `openspec/changes/close-full-test-matrix/design.md` ("Recorded evidence").
+
 ## Unreleased — app-compile-surface-wave2
 
 Policy declaration surfaces and split `ApplicationImpl` definitions (ADR 0047).

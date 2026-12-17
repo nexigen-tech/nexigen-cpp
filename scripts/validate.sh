@@ -1,14 +1,17 @@
 #!/usr/bin/env bash
 # nexigen validation ladder - change speedup-validation-loop (design D3/D6).
 #
-# One entrypoint for the two-tier validation loop:
+# One entrypoint for the two-tier validation loop. All tiers are strictly
+# sequential: no Release/ASan/TSan/coverage configuration is ever launched as
+# a background or concurrent job. The authoritative full eight-cell matrix is
+# `scripts/run-test-matrix.sh -j 64` (quality/test-matrix.tsv); `--tier ci`
+# stays the faster outer loop.
 #   scripts/validate.sh --tier module --modules chrono,metrics
 #       inner loop: affected module unit tests + static gates (~1-2 min)
 #   scripts/validate.sh --tier ci
-#       outer loop: static gates with clang-tidy BEFORE the expensive matrix,
-#       then Debug build+tests, then Release/ASAN/TSAN configs in parallel
-#       (requires the per-test isolation of design D4; keeps --serial mode
-#       reproducing the pre-change sequential behavior)
+#       outer loop: static gates with clang-tidy BEFORE the expensive configs,
+#       then Debug build+tests, then Release/ASAN/TSAN configs one at a time
+#       (a missing expected configuration tree is a named failure, not a skip)
 #   scripts/validate.sh --tier coverage
 #       configure a coverage tree, build it and run the `coverage` target, which
 #       enforces the per-module line-coverage floors from the ratchet file
@@ -27,7 +30,10 @@
 #   --ccn-threshold 15   the CCN allowance (default 15, same as the gate)
 #   NEXIGEN_ICEORYX2_SOURCE_DIR  reuse a local iceoryx2 clone for COM tiers
 #       (offline runs: passes -DFETCHCONTENT_SOURCE_DIR_ICEORYX2)
-#   --j 16               ctest parallelism inside configs (default 16)
+#   --j 64               build/test parallelism inside configs (default 64;
+#                        JOBS env is honored unless --j overrides it)
+#   --serial             accepted as a compatibility no-op (all tiers are
+#                        already sequential)
 #
 # Every step logs into its own file and prints wall seconds, so loops compare
 # against the Nov-9 session baselines (Release incremental rebuild 16.9 min,
@@ -43,8 +49,8 @@ cd "$ROOT"
 
 TIER="module"
 MODULES=""
-SERIAL=0
-JOBS=16
+SERIAL=0 # accepted for compatibility; every tier is always sequential
+JOBS="${JOBS:-64}"
 CCN_THRESHOLD=15
 TESTS_BUILD_DIR="build-verify"
 COVERAGE_BUILD_DIR="build-coverage"
@@ -55,7 +61,7 @@ TIDY_BUILD_DIR="build-tidy"
 FAILED=()
 
 usage() {
-    sed -n '2,34p' "${BASH_SOURCE[0]}"
+    sed -n '2,44p' "${BASH_SOURCE[0]}"
     exit 0
 }
 
@@ -77,6 +83,27 @@ esac
 
 # --- helpers ----------------------------------------------------------------
 
+record_failure() { # record_failure <label>
+    local label="$1" existing
+    for existing in "${FAILED[@]}"; do
+        [ "$existing" = "$label" ] && return 0
+    done
+    FAILED+=("$label")
+}
+
+ctest_summary_ok() { # ctest_summary_ok <log>: require a parsed non-empty 0-failed summary
+    python3 - "$1" <<'PY'
+import re
+import sys
+try:
+    text = open(sys.argv[1], encoding="utf-8", errors="replace").read()
+except OSError:
+    sys.exit(1)
+match = re.search(r"(\d+)% tests passed, (\d+) tests failed out of (\d+)", text)
+sys.exit(0 if match and int(match.group(2)) == 0 and int(match.group(3)) > 0 else 1)
+PY
+}
+
 timed() { # timed <label> <log-path> <cmd...>
     local label="$1" log="$2"
     shift 2
@@ -90,7 +117,7 @@ timed() { # timed <label> <log-path> <cmd...>
     if [ "$rc" -ne 0 ]; then
         echo "--- failure tail (${label}):"
         tail -n 40 "$log"
-        FAILED+=("${label}")
+        record_failure "${label}"
     fi
     return 0
 }
@@ -121,7 +148,7 @@ gate_filtered() { # gate_filtered <label> <log-path> <cmd...>
         | grep -E "(${ours})" | grep -q .; then
         echo "▶ ${label}: rc=${rc} — WORKING-SET VIOLATIONS:"
         grep -E "^(src|tests|include|examples|tools)/" "$log" | grep -E "(${ours})"
-        FAILED+=("${label}")
+        record_failure "${label}"
     else
         echo "▶ ${label}: rc=${rc} — baseline dirt only (details: ${log}):"
         grep -E "^(src|tests|include|examples|tools)/" "$log" | head -5
@@ -166,7 +193,7 @@ if [ -n "${format_files// }" ]; then
     if [ "$fmt_rc" -ne 0 ]; then
         echo "▶ clang-format: FAILED (run clang-format -i on the files above);"
         tail -n 8 "${TESTS_BUILD_DIR}/validate-format.log"
-        FAILED+=("format")
+        record_failure "format"
     else
         echo "▶ clang-format: clean (${#format_files} files)"
     fi
@@ -187,7 +214,7 @@ if [ "$TIER" = "coverage" ]; then
             -DNEXIGEN_ENABLE_FAULT_INJECTION=ON \
             -DNEXIGEN_ENABLE_COM=OFF
     timed coverage "${COVERAGE_BUILD_DIR}/validate-coverage.log" \
-        cmake --build "$COVERAGE_BUILD_DIR" --target coverage -j "${JOBS}"
+        cmake --build "$COVERAGE_BUILD_DIR" --target coverage -j "$JOBS"
 elif [ "$TIER" = "coverage-com" ]; then
     # COM coverage tier: parity with the CI `coverage-com` job. The COM build
     # scores the COM-only modules (for example `synchro`) and reads the
@@ -210,7 +237,7 @@ elif [ "$TIER" = "coverage-com" ]; then
             -DNEXIGEN_COVERAGE_RATCHET="$ROOT/quality/ratchet.tsv" \
             "${_nexigen_com_cache[@]}"
     timed coverage-com "${COVERAGE_COM_BUILD_DIR}/validate-coverage-com.log" \
-        cmake --build "$COVERAGE_COM_BUILD_DIR" --target coverage -j "${JOBS}"
+        cmake --build "$COVERAGE_COM_BUILD_DIR" --target coverage -j "$JOBS"
 elif [ "$TIER" = "viewers" ]; then
     # Viewers tier: the same configuration as the CI `viewers` job - COM plus
     # all three headless builds, no OpenGL window. Mirrors the coverage job's
@@ -227,13 +254,13 @@ elif [ "$TIER" = "viewers" ]; then
             -DNEXIGEN_LOGVIEW_GUI=OFF \
             -DNEXIGEN_VIDEOVIEW_GUI=OFF
     timed viewers-build "${VIEWERS_BUILD_DIR}/validate-viewers-build.log" \
-        cmake --build "$VIEWERS_BUILD_DIR" -j "${JOBS}" \
+        cmake --build "$VIEWERS_BUILD_DIR" -j "$JOBS" \
             --target nexigen-canview nexigen-logview nexigen-videoview \
                      nexigen_canview_tests \
                      nexigen_logview_tests nexigen_logview_transport_tests \
                      nexigen_videoview_tests nexigen_videoview_transport_tests
     timed viewers-ctest "${VIEWERS_BUILD_DIR}/validate-viewers-ctest.log" \
-        ctest --test-dir "$VIEWERS_BUILD_DIR" -j "${JOBS}" --output-on-failure \
+        ctest --test-dir "$VIEWERS_BUILD_DIR" -j "$JOBS" --output-on-failure \
             -R "^nexigen_(canview|logview|videoview)_.*"
 elif [ "$TIER" = "sanitize" ]; then
     # Sanitizer tier: ASan already links UBSan in Sanitizers.cmake. A local pass
@@ -246,11 +273,11 @@ elif [ "$TIER" = "sanitize" ]; then
             -DNEXIGEN_ENABLE_FAULT_INJECTION=ON \
             -DNEXIGEN_ENABLE_COM=OFF
     timed sanitize-build "${SANITIZE_BUILD_DIR}/validate-sanitize-build.log" \
-        cmake --build "$SANITIZE_BUILD_DIR" -j "${JOBS}"
+        cmake --build "$SANITIZE_BUILD_DIR" -j "$JOBS"
     timed sanitize-ctest "${SANITIZE_BUILD_DIR}/validate-sanitize-ctest.log" \
         env ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 \
             UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 \
-            ctest --test-dir "$SANITIZE_BUILD_DIR" -j "${JOBS}" --output-on-failure
+            ctest --test-dir "$SANITIZE_BUILD_DIR" -j "$JOBS" --output-on-failure
 elif [ "$TIER" = "tidy" ]; then
     # Tidy tier: a Clang compilation database with the COM module, then the
     # same baseline gate as CI over include/, src/, tests/ and tools/.
@@ -266,21 +293,21 @@ elif [ "$TIER" = "tidy" ]; then
             -DNEXIGEN_BUILD_TOOLS=ON \
             -DNEXIGEN_BUILD_EXAMPLES=OFF
     timed tidy-build "${TIDY_BUILD_DIR}/validate-tidy-build.log" \
-        cmake --build "$TIDY_BUILD_DIR" -j "${JOBS}"
+        cmake --build "$TIDY_BUILD_DIR" -j "$JOBS"
     tidy_args=()
     if [ -n "${NEXIGEN_CLANG_TIDY:-}" ]; then
         tidy_args=(--clang-tidy "$NEXIGEN_CLANG_TIDY")
     fi
     timed tidy "${TIDY_BUILD_DIR}/validate-tidy.log" \
         python3 cmake/check_tidy.py --root "$ROOT" --build-dir "$TIDY_BUILD_DIR" \
-            --scope all --jobs "${JOBS}" "${tidy_args[@]}"
+            --scope all --jobs "$JOBS" "${tidy_args[@]}"
 elif [ "$TIER" = "ci" ]; then
-    # Debug tier: build once, then test with the soaked parallel ctest (D4).
+    # Debug tier: build once, then test with -j "$JOBS" (all tiers sequential).
     timed debug-build "${TESTS_BUILD_DIR}/validate-debug-build.log" \
-        cmake --build "${TESTS_BUILD_DIR}"
+        cmake --build "${TESTS_BUILD_DIR}" -j "$JOBS"
 
     # clang-tidy runs AFTER the Debug build (so the gcc compile db and its
-    # PCH snapshot are fresh) and BEFORE the expensive sanitizer matrix:
+    # PCH snapshot are fresh) and BEFORE the expensive sanitizer configs:
     # late header-order/POI failures must cost seconds, not a 40-minute rerun
     # (proposal Why). Use build-verify (gcc) rather than build-verify-clang —
     # the clang tree may be stale and lacks a compiled .pch, which makes
@@ -293,53 +320,31 @@ elif [ "$TIER" = "ci" ]; then
         echo "▶ clang-tidy: no changed src TUs (or no build-verify), skipped"
     fi
 
-    if [ "$SERIAL" -eq 1 ]; then
-        timed debug-ctest "${TESTS_BUILD_DIR}/validate-debug-ctest.log" \
-            ctest --test-dir "${TESTS_BUILD_DIR}" --output-on-failure
-    else
-        timed debug-ctest "${TESTS_BUILD_DIR}/validate-debug-ctest.log" \
-            ctest --test-dir "${TESTS_BUILD_DIR}" -j"${JOBS}" --output-on-failure
+    timed debug-ctest "${TESTS_BUILD_DIR}/validate-debug-ctest.log" \
+        ctest --test-dir "${TESTS_BUILD_DIR}" -j "$JOBS" --output-on-failure
+    if ! ctest_summary_ok "${TESTS_BUILD_DIR}/validate-debug-ctest.log"; then
+        echo "▶ debug-ctest: missing/invalid CTest summary (need non-empty 0 tests failed)"
+        record_failure "debug-ctest"
     fi
 
-    # Release + ASAN + TSAN: disjoint build dirs, launched in parallel; each
-    # config logs its own build+ctest (D6: measured configs, wall = max not sum).
+    # Release + ASAN + TSAN: one configuration at a time in fixed order. Each
+    # config logs its own build+ctest; no background or concurrent job is
+    # launched, and a missing configured tree is a named failure.
     for cfg in build-release build-asan build-tsan; do
         if [ ! -d "$ROOT/$cfg" ]; then
-            echo "▶ ${cfg}: missing, skipped"
+            echo "▶ ${cfg}: missing expected configuration tree (FAIL)"
+            record_failure "$cfg"
             continue
         fi
         log="$ROOT/$cfg/validate-config.log"
-        pidfile="$ROOT/$cfg/validate-config.pid"
-        rm -f "$pidfile" # an interrupted earlier run must not leave ghost pids
-        if [ "$SERIAL" -eq 1 ]; then
-            timed "$cfg" "$log" \
-                bash -c "cmake --build $cfg && ctest --test-dir $cfg --output-on-failure"
+        timed "$cfg" "$log" \
+            bash -c 'cmake --build "$1" -j "$2" && ctest --test-dir "$1" -j "$2" --output-on-failure' \
+            _ "$cfg" "$JOBS"
+        if [ ! -f "$log" ] || ! ctest_summary_ok "$log"; then
+            echo "▶ ${cfg}: check $cfg/validate-config.log (missing/invalid CTest summary; need non-empty 0 tests failed)"
+            record_failure "$cfg"
         else
-            echo "▶ ${cfg}: background launch → ${log}"
-            (
-                /usr/bin/time -f "TOTAL-$(basename "$cfg")=%es" bash -c \
-                    "cmake --build $cfg && ctest --test-dir $cfg -j${JOBS} --output-on-failure" \
-                    >"$log" 2>&1
-            ) &
-            echo "$!" >> "$ROOT/$cfg/validate-config.pid"
-        fi
-    done
-    for cfg in build-release build-asan build-tsan; do
-        pidfile="$ROOT/$cfg/validate-config.pid"
-        if [ -f "$pidfile" ]; then
-            read -r pid < "$pidfile"
-            wait "$pid" || FAILED+=("$cfg")
-            rm -f "$pidfile"
-            grep -h "TOTAL-" "$ROOT/$cfg/validate-config.log" 2>/dev/null || true
-        fi
-        if [ -f "$ROOT/$cfg/validate-config.log" ]; then
-            if grep -q "tests passed, 0 tests failed" "$ROOT/$cfg/validate-config.log" \
-                && ! grep -qE "FAILED|error:" "$ROOT/$cfg/validate-config.log"; then
-                echo "▶ ${cfg}: green"
-            else
-                echo "▶ ${cfg}: check $cfg/validate-config.log (red or partial)"
-                FAILED+=("$cfg")
-            fi
+            echo "▶ ${cfg}: green"
         fi
     done
 else
@@ -355,9 +360,13 @@ else
         regex="${regex}${regex:+|}nexigen_${m}_tests"
     done
     timed module-build "${TESTS_BUILD_DIR}/validate-module-build.log" \
-        cmake --build "${TESTS_BUILD_DIR}" --target ${targets}
+        cmake --build "${TESTS_BUILD_DIR}" --target ${targets} -j "$JOBS"
     timed module-ctest "${TESTS_BUILD_DIR}/validate-module-ctest.log" \
-        bash -c "ctest --test-dir ${TESTS_BUILD_DIR} -j${JOBS} -R \"^(${regex})\$\" --output-on-failure"
+        ctest --test-dir "${TESTS_BUILD_DIR}" -j "$JOBS" -R "^(${regex})\$" --output-on-failure
+    if ! ctest_summary_ok "${TESTS_BUILD_DIR}/validate-module-ctest.log"; then
+        echo "▶ module-ctest: missing/invalid CTest summary (need non-empty 0 tests failed)"
+        record_failure "module-ctest"
+    fi
 fi
 
 ccache_report

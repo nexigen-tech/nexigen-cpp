@@ -68,7 +68,7 @@ std::uint64_t allocations_on_hot_path(detail::RuntimeMetrics& metric,
 
 } // namespace
 
-#ifdef NEXIGEN_CANOPEN_OBSERVABILITY_STRICT_LATENCY
+#if defined(NEXIGEN_CANOPEN_OBSERVABILITY_STRICT_LATENCY) && !defined(NX_SANITIZER_BUILD)
 
 void run_observability_benchmark() {
     MeterFixture fixture;

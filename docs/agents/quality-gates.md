@@ -442,6 +442,45 @@ The hooks and `scripts/validate.sh` share the same runner:
 These tiers are optional locally and run in CI nightly or on a separate job.
 Every one of them is documented so the local command reproduces the CI verdict.
 
+### Full test matrix
+
+```sh
+scripts/run-test-matrix.sh -j 64
+```
+
+`quality/test-matrix.tsv` is the canonical eight-cell manifest:
+`debug-{nocom,com}` (Debug + `NEXIGEN_ENABLE_FAULT_INJECTION=ON`),
+`release-{nocom,com}` (Release + `NEXIGEN_NATIVE_ARCH=ON` +
+`NEXIGEN_STRICT_LATENCY_TESTS=ON`; LTO from `Optimizations.cmake`),
+`tsan-{nocom,com}` (`RelWithDebInfo` + `NEXIGEN_ENABLE_TSAN=ON`) and
+`asan-{nocom,com}` (Debug + `NEXIGEN_ENABLE_ASAN=ON` with
+`ASAN_OPTIONS=detect_leaks=1:abort_on_error=1` and
+`UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1:print_summary=1`). Each pair
+runs once with `NEXIGEN_ENABLE_COM=OFF` and once with `ON`.
+
+The runner configures a dedicated tree under `build-matrix/<config>`, builds it
+with `-j 64`, and runs the full registered CTest suite with
+`-j 64 --output-on-failure`, strictly one cell at a time and never in the
+background. Logs are `<build-tree>/matrix-{configure,build,ctest}.log`; the
+per-cell verdict TSV is written to `build-matrix/test-matrix-summary.tsv` and
+printed at the end. Default fail-fast stops at the first failing cell and leaves
+later cells `NOT RUN`; `--keep-going` runs every cell and still exits non-zero if
+any fails. A cell passes only on exit 0 with a parsed CTest summary showing
+`0 tests failed out of N` and `N > 0`; a missing summary, zero-test run, failed
+step or missing manifest cell is red and names the cell. `--list` prints the
+rows, `--dry-run` prints all commands without executing or creating files, and
+`--self-test` covers manifest validation. `NEXIGEN_ICEORYX2_SOURCE_DIR` is
+forwarded to COM cells as `-DFETCHCONTENT_SOURCE_DIR_ICEORYX2`.
+
+This is the local authoritative 2x4 Debug/Release/TSan/ASan x
+COM/COM-free matrix; `scripts/validate.sh --tier ci` stays the faster outer loop
+(static gates, tidy on changed TUs, Debug plus the existing configured trees, all
+sequential). `tests/quality/validate_script_test.py` locks the `validate.sh`
+contract down with stub `cmake`/`ctest`: sequential fixed-order execution, default
+`-j 64` propagation, and a missing configured tree failing red by name.
+`build-matrix/` is ignored by the `build-*/` rule and kept by
+`scripts/clean.sh`.
+
 ### Sanitizers
 
 ```sh
