@@ -18,10 +18,10 @@
 | `source_cpp` | 247 |
 | `cli_tools` | 20 |
 | `capabilities` | 196 |
-| `requirements` | 1496 |
-| `scenarios` | 4259 |
+| `requirements` | 1497 |
+| `scenarios` | 4261 |
 | `adrs` | 45 |
-| `archived_changes` | 310 |
+| `archived_changes` | 312 |
 <!-- architecture-facts:end -->
 
 ## 1. Что это

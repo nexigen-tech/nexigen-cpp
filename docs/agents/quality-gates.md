@@ -919,19 +919,22 @@ with four tab-separated fields:
 
 ```
 # test	owner	deadline	reason
-nexigen_state_client_tests	exec-team	2026-12-21	state-client teardown flake
 ```
 
-CMake reads the file into `CTEST_CUSTOM_TESTS_IGNORE`, so the normal ctest run
-skips the test; a past deadline fails the gate and names the test and owner.
-The nightly `flake-nightly` job configures with
+The header-only table with zero data rows is valid: CMake writes an empty
+`CTEST_CUSTOM_TESTS_IGNORE`, so no test is ignored, and
+`cmake/check_flake_policy.py` passes. A row with a test name adds it to the
+ignore list; a past deadline fails the gate and names the test and owner. The
+nightly `flake-nightly` job configures with
 `-DNEXIGEN_RUN_QUARANTINE=ON` (which stops ignoring the entries), runs the
 quarantined set plus a fixed suite sample 20 times with
 `scripts/run-flake-report.sh`, writes `quality/flake-report.tsv`, and fails when
 the measured rate exceeds the `flake.rate` ceiling from `quality/ratchet.tsv`.
 
-Re-admit a quarantined test only after the fix has run 1 000 times clean; update
-or remove its row at the same time.
+Re-admit a quarantined test only after its root cause is fixed and a recorded
+loop of 1 000 consecutive clean runs on a quiet host has passed; remove its row
+in the same change. The requirement and scenarios live in
+`quality/definition-of-done`.
 
 ## CI
 

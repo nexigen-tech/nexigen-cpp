@@ -14,6 +14,8 @@
 #include <thread>
 #include <vector>
 
+#include <unistd.h>
+
 #include <nexigen/app/run_identity.hpp>
 #include <nexigen/com/pubsub/client.hpp>
 #include <nexigen/com/pubsub/node.hpp>
@@ -53,6 +55,166 @@ void remove_test_dir(const std::string& dir) noexcept {
     std::filesystem::remove_all(dir, error);
 }
 
+[[nodiscard]] std::string make_unique_run_dir(std::string_view tag) {
+    std::error_code error;
+    std::filesystem::create_directories("/tmp/opencode", error);
+    static std::atomic<std::uint64_t> sequence{0};
+    for (int attempt = 0; attempt < 100; ++attempt) {
+        const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+        const std::string dir = std::format(
+            "/tmp/opencode/state_client_{}_{}_{}_{}", tag, static_cast<long>(::getpid()),
+            static_cast<long long>(stamp), sequence.fetch_add(1, std::memory_order_relaxed));
+        if (std::filesystem::create_directories(dir, error) && !error) {
+            return dir;
+        }
+        error.clear();
+    }
+    return {};
+}
+
+[[nodiscard]] bool has_env_entry(const std::string& environ, std::string_view entry) noexcept {
+    std::size_t offset = 0;
+    while (offset <= environ.size()) {
+        const std::size_t entry_end = environ.find('\0', offset);
+        const std::size_t length =
+            (entry_end == std::string::npos ? environ.size() : entry_end) - offset;
+        if (length == entry.size() && std::string_view(environ).substr(offset, length) == entry) {
+            return true;
+        }
+        if (entry_end == std::string::npos) {
+            break;
+        }
+        offset = entry_end + 1;
+    }
+    return false;
+}
+
+/// Count live processes whose environment names ``run_dir`` via NEXIGEN_EXEC_DIR.
+[[nodiscard]] int count_processes_for_run(const std::string& run_dir) noexcept {
+    const std::string entry = "NEXIGEN_EXEC_DIR=" + run_dir;
+    int count = 0;
+    std::error_code error;
+    std::filesystem::directory_iterator it("/proc", error);
+    const std::filesystem::directory_iterator end;
+    while (!error && it != end) {
+        const std::string name = it->path().filename().string();
+        if (!name.empty() && name.find_first_not_of("0123456789") == std::string::npos) {
+            std::ifstream input(it->path() / "environ", std::ios::binary);
+            if (input) {
+                const std::string environ((std::istreambuf_iterator<char>(input)),
+                                          std::istreambuf_iterator<char>());
+                if (has_env_entry(environ, entry)) {
+                    ++count;
+                }
+            }
+        }
+        it.increment(error);
+    }
+    return count;
+}
+
+/// Count live processes launched under any test run directory in `/tmp/opencode`.
+[[nodiscard]] int count_processes_with_state_client_run() noexcept {
+    int count = 0;
+    std::error_code error;
+    std::filesystem::directory_iterator it("/proc", error);
+    const std::filesystem::directory_iterator end;
+    while (!error && it != end) {
+        const std::string name = it->path().filename().string();
+        if (!name.empty() && name.find_first_not_of("0123456789") == std::string::npos) {
+            std::ifstream input(it->path() / "environ", std::ios::binary);
+            if (input) {
+                const std::string environ((std::istreambuf_iterator<char>(input)),
+                                          std::istreambuf_iterator<char>());
+                std::size_t offset = 0;
+                while (offset < environ.size()) {
+                    const std::size_t entry_end = environ.find('\0', offset);
+                    const std::size_t length =
+                        (entry_end == std::string::npos ? environ.size() : entry_end) - offset;
+                    const std::string_view view(environ.data() + offset, length);
+                    if (view.starts_with("NEXIGEN_EXEC_DIR=/tmp/opencode/state_client_")) {
+                        ++count;
+                        break;
+                    }
+                    if (entry_end == std::string::npos) {
+                        break;
+                    }
+                    offset = entry_end + 1;
+                }
+            }
+        }
+        it.increment(error);
+    }
+    return count;
+}
+
+/// RAII per-test run directory: stops/reaps every launched application and
+/// removes the unique directory only after no process still references it.
+class StateClientTestRun {
+public:
+    explicit StateClientTestRun(std::string_view tag) : dir_(make_unique_run_dir(tag)) {
+        NX_CHECK(!dir_.empty());
+    }
+    StateClientTestRun(const StateClientTestRun&) = delete;
+    StateClientTestRun& operator=(const StateClientTestRun&) = delete;
+    ~StateClientTestRun() { teardown(); }
+
+    [[nodiscard]] const std::string& run_dir() const noexcept { return dir_; }
+
+    void track_manifest(exec::ExecutionManager& manager, const exec::SuiteManifest& manifest,
+                        std::string_view fallback_instance) {
+        for (const exec::AppSpec& app : manifest.apps) {
+            std::string_view instance = app.instance;
+            if (instance.empty()) {
+                instance = fallback_instance;
+            }
+            bindings_.push_back(
+                Binding{&manager, dir_ + "/" + app.app + "/" + std::string(instance)});
+        }
+    }
+
+    void teardown() noexcept {
+        if (torn_down_) {
+            return;
+        }
+        torn_down_ = true;
+        for (Binding& binding : bindings_) {
+            std::string state;
+            static_cast<void>(binding.manager->status(binding.instance_dir, state));
+            if (state == "running") {
+                static_cast<void>(binding.manager->stop(binding.instance_dir, 1));
+            }
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+            while (std::chrono::steady_clock::now() < deadline) {
+                state.clear();
+                static_cast<void>(binding.manager->status(binding.instance_dir, state));
+                if (state != "running") {
+                    break;
+                }
+                std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            }
+            NX_CHECK(state != "running");
+        }
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+        int remaining = count_processes_for_run(dir_);
+        while (remaining > 0 && std::chrono::steady_clock::now() < deadline) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            remaining = count_processes_for_run(dir_);
+        }
+        NX_CHECK(remaining == 0);
+        remove_test_dir(dir_);
+    }
+
+private:
+    struct Binding {
+        exec::ExecutionManager* manager{nullptr};
+        std::string instance_dir{};
+    };
+    std::string dir_{};
+    std::vector<Binding> bindings_{};
+    bool torn_down_{false};
+};
+
 [[nodiscard]] std::string read_text_file(const std::string& path) {
     std::ifstream input(path, std::ios::binary);
     return std::string(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>());
@@ -84,6 +246,28 @@ exec::SuiteManifest make_suite_manifest() {
     return manifest;
 }
 
+/// Serve StateClient commands on a helper thread until one request completes.
+template <typename ClientT>
+auto call_serving(exec::StateClient& state_client, ClientT& client,
+                  const nexigen::contracts::StateCommand& command,
+                  std::chrono::milliseconds timeout) {
+    std::atomic<bool> done{false};
+    std::thread loop([&] {
+        const auto deadline = std::chrono::steady_clock::now() + timeout + std::chrono::seconds(1);
+        while (!done.load(std::memory_order_acquire) &&
+               std::chrono::steady_clock::now() < deadline) {
+            auto served = state_client.serve_once();
+            if (!served || !*served) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            }
+        }
+    });
+    auto response = client.call(command, timeout);
+    done.store(true, std::memory_order_release);
+    loop.join();
+    return response;
+}
+
 void test_state_client() {
     auto node = com::Node::create();
     NX_CHECK(node.has_value());
@@ -100,13 +284,14 @@ void test_state_client() {
     NX_CHECK(std::format("{}", registry) == rtext);
 
     exec::ExecutionManager manager;
-    const std::string run_dir = "/tmp/opencode/state_client_run";
-    std::filesystem::create_directories(run_dir);
+    StateClientTestRun run("run");
+    const std::string run_dir = run.run_dir();
     app::RunIdentity identity;
     identity.run_id = "test";
     identity.run_dir = run_dir;
     identity.instance_id = "inst1";
 
+    run.track_manifest(manager, manifest, identity.instance_id);
     auto state_client = exec::StateClient::create(*node, *name, registry, manager, identity);
     NX_CHECK(state_client.has_value());
 
@@ -124,34 +309,18 @@ void test_state_client() {
 
     // Unmapped group: rejection ack.
     {
-        std::thread server_loop([&] {
-            for (int i = 0; i < 200; ++i) {
-                auto served = state_client->serve_once();
-                if (!served || !*served) {
-                    std::this_thread::sleep_for(std::chrono::milliseconds(5));
-                }
-            }
-        });
         const auto response =
-            client->call(make_command("unknown_group", "Off"), std::chrono::milliseconds(2000));
-        server_loop.join();
+            call_serving(*state_client, *client, make_command("unknown_group", "Off"),
+                         std::chrono::milliseconds(2000));
         NX_CHECK(response.has_value());
         NX_CHECK(response->accepted == 0U);
     }
 
     // Mapped group, active target: the EM launches /bin/true.
     {
-        std::thread server_loop([&] {
-            for (int i = 0; i < 200; ++i) {
-                auto served = state_client->serve_once();
-                if (!served || !*served) {
-                    std::this_thread::sleep_for(std::chrono::milliseconds(5));
-                }
-            }
-        });
         const auto response =
-            client->call(make_command("motion_control", "Active"), std::chrono::milliseconds(2000));
-        server_loop.join();
+            call_serving(*state_client, *client, make_command("motion_control", "Active"),
+                         std::chrono::milliseconds(2000));
         NX_CHECK(response.has_value());
         NX_CHECK(response->accepted == 1U);
         NX_CHECK(registry.group_state(0) == "Active");
@@ -209,8 +378,6 @@ void test_state_client() {
     const std::string text = state_client->to_string();
     NX_CHECK(text.find("Nexigen/Test/StateCommand") != std::string::npos);
     NX_CHECK(std::format("{}", *state_client) == text);
-
-    remove_test_dir(run_dir);
 }
 
 void test_run_confirmation() {
@@ -238,13 +405,14 @@ void test_run_confirmation() {
     exec::FunctionGroupRegistry registry(manifest);
     exec::ExecutionStateTracker tracker;
     exec::ExecutionManager manager;
-    const std::string run_dir = "/tmp/opencode/state_client_run_confirm";
-    std::filesystem::create_directories(run_dir);
+    StateClientTestRun run("run_confirm");
+    const std::string run_dir = run.run_dir();
     app::RunIdentity identity;
     identity.run_id = "test";
     identity.run_dir = run_dir;
     identity.instance_id = "inst1";
 
+    run.track_manifest(manager, manifest, identity.instance_id);
     auto state_client =
         exec::StateClient::create(*node, *name, registry, manager, identity, &tracker);
     NX_CHECK(state_client.has_value());
@@ -259,18 +427,8 @@ void test_run_confirmation() {
     NX_CHECK(reporter.has_value());
 
     auto request = [&](const char* target) {
-        std::thread server_loop([&] {
-            for (int i = 0; i < 200; ++i) {
-                auto served = state_client->serve_once();
-                if (!served || !*served) {
-                    std::this_thread::sleep_for(std::chrono::milliseconds(5));
-                }
-            }
-        });
-        const auto response =
-            client->call(make_command("run_group", target), std::chrono::milliseconds(2000));
-        server_loop.join();
-        return response;
+        return call_serving(*state_client, *client, make_command("run_group", target),
+                            std::chrono::milliseconds(2000));
     };
 
     // A daemon that never reports readiness blocks the Run confirmation.
@@ -294,8 +452,6 @@ void test_run_confirmation() {
     NX_CHECK(confirmed.accepted == 1U);
     NX_CHECK(confirmed.result == nexigen::contracts::StateResult::Success);
     NX_CHECK(registry.group_state(0) == "Run");
-
-    remove_test_dir(run_dir);
 }
 
 bool app_running(exec::ExecutionManager& manager, const std::string& run_dir, const char* app) {
@@ -309,8 +465,9 @@ void test_state_transitions() {
     NX_CHECK(node.has_value());
     const auto name = com::ServiceName::create("Nexigen/Test/StateTransitions");
     NX_CHECK(name.has_value());
-    const std::string run_dir = "/tmp/opencode/state_client_transitions";
-    std::filesystem::create_directories(run_dir);
+    exec::ExecutionManager manager;
+    StateClientTestRun run("transitions");
+    const std::string run_dir = run.run_dir();
 
     exec::SuiteManifest manifest;
     exec::FunctionGroupConfig group;
@@ -339,8 +496,8 @@ void test_state_transitions() {
 
     exec::FunctionGroupRegistry registry(manifest);
     exec::ExecutionStateTracker tracker;
-    exec::ExecutionManager manager;
     app::RunIdentity identity{"test", run_dir, "inst1", {}};
+    run.track_manifest(manager, manifest, identity.instance_id);
     auto state_client =
         exec::StateClient::create(*node, *name, registry, manager, identity, &tracker);
     NX_CHECK(state_client.has_value());
@@ -350,18 +507,8 @@ void test_state_transitions() {
     NX_CHECK(client.has_value());
 
     auto request = [&](const char* target) {
-        std::thread loop([&] {
-            for (int i = 0; i < 100; ++i) {
-                auto served = state_client->serve_once();
-                if (!served || !*served) {
-                    std::this_thread::sleep_for(std::chrono::milliseconds(5));
-                }
-            }
-        });
-        const auto response =
-            client->call(make_command("vehicle", target), std::chrono::milliseconds(2000));
-        loop.join();
-        return response;
+        return call_serving(*state_client, *client, make_command("vehicle", target),
+                            std::chrono::milliseconds(2000));
     };
 
     const auto active = request("Active");
@@ -387,8 +534,6 @@ void test_state_transitions() {
     NX_CHECK(registry.group_state(0) == "Parking");
     NX_CHECK(!app_running(manager, run_dir, "both_app"));
     NX_CHECK(!app_running(manager, run_dir, "fallback_app"));
-
-    remove_test_dir(run_dir);
 }
 
 void test_transition_undefined() {
@@ -396,8 +541,9 @@ void test_transition_undefined() {
     NX_CHECK(node.has_value());
     const auto name = com::ServiceName::create("Nexigen/Test/StateUndefined");
     NX_CHECK(name.has_value());
-    const std::string run_dir = "/tmp/opencode/state_client_undefined";
-    std::filesystem::create_directories(run_dir);
+    exec::ExecutionManager manager;
+    StateClientTestRun run("undefined");
+    const std::string run_dir = run.run_dir();
 
     exec::SuiteManifest manifest;
     exec::FunctionGroupConfig group;
@@ -419,8 +565,8 @@ void test_transition_undefined() {
 
     exec::FunctionGroupRegistry registry(manifest);
     exec::ExecutionStateTracker tracker;
-    exec::ExecutionManager manager;
     app::RunIdentity identity{"test", run_dir, "inst1", {}};
+    run.track_manifest(manager, manifest, identity.instance_id);
     auto state_client =
         exec::StateClient::create(*node, *name, registry, manager, identity, &tracker);
     NX_CHECK(state_client.has_value());
@@ -430,18 +576,8 @@ void test_transition_undefined() {
     NX_CHECK(client.has_value());
 
     auto request = [&](const char* target) {
-        std::thread loop([&] {
-            for (int i = 0; i < 100; ++i) {
-                auto served = state_client->serve_once();
-                if (!served || !*served) {
-                    std::this_thread::sleep_for(std::chrono::milliseconds(5));
-                }
-            }
-        });
-        const auto response =
-            client->call(make_command("failure_group", target), std::chrono::milliseconds(2000));
-        loop.join();
-        return response;
+        return call_serving(*state_client, *client, make_command("failure_group", target),
+                            std::chrono::milliseconds(2000));
     };
 
     const auto started = request("Run");
@@ -451,8 +587,6 @@ void test_transition_undefined() {
     NX_CHECK(failed.has_value() &&
              failed->result == nexigen::contracts::StateResult::UnexpectedTermination);
     NX_CHECK(registry.group_state(0) == "Undefined");
-
-    remove_test_dir(run_dir);
 }
 
 void test_dependency_order() {
@@ -460,8 +594,9 @@ void test_dependency_order() {
     NX_CHECK(node.has_value());
     const auto name = com::ServiceName::create("Nexigen/Test/StateDependencies");
     NX_CHECK(name.has_value());
-    const std::string run_dir = "/tmp/opencode/state_client_dependencies";
-    std::filesystem::create_directories(run_dir);
+    exec::ExecutionManager manager;
+    StateClientTestRun run("dependencies");
+    const std::string run_dir = run.run_dir();
 
     exec::SuiteManifest manifest;
     exec::FunctionGroupConfig group;
@@ -497,8 +632,8 @@ void test_dependency_order() {
 
     exec::FunctionGroupRegistry registry(manifest);
     exec::ExecutionStateTracker tracker;
-    exec::ExecutionManager manager;
     app::RunIdentity identity{"test", run_dir, "inst1", {}};
+    run.track_manifest(manager, manifest, identity.instance_id);
     auto state_client =
         exec::StateClient::create(*node, *name, registry, manager, identity, &tracker);
     NX_CHECK(state_client.has_value());
@@ -508,18 +643,8 @@ void test_dependency_order() {
     NX_CHECK(client.has_value());
 
     auto request = [&](const char* target) {
-        std::thread loop([&] {
-            for (int i = 0; i < 100; ++i) {
-                auto served = state_client->serve_once();
-                if (!served || !*served) {
-                    std::this_thread::sleep_for(std::chrono::milliseconds(5));
-                }
-            }
-        });
-        const auto response =
-            client->call(make_command("dep_group", target), std::chrono::milliseconds(2000));
-        loop.join();
-        return response;
+        return call_serving(*state_client, *client, make_command("dep_group", target),
+                            std::chrono::milliseconds(2000));
     };
 
     const auto started = request("Run");
@@ -534,8 +659,6 @@ void test_dependency_order() {
     NX_CHECK(confirmed.has_value() &&
              confirmed->result == nexigen::contracts::StateResult::Success);
     NX_CHECK(app_running(manager, run_dir, "service"));
-
-    remove_test_dir(run_dir);
 }
 
 void test_readiness_dependency() {
@@ -543,8 +666,9 @@ void test_readiness_dependency() {
     NX_CHECK(node.has_value());
     const auto name = com::ServiceName::create("Nexigen/Test/StateReadinessDependency");
     NX_CHECK(name.has_value());
-    const std::string run_dir = "/tmp/opencode/state_client_readiness_dependency";
-    std::filesystem::create_directories(run_dir);
+    exec::ExecutionManager manager;
+    StateClientTestRun run("readiness_dependency");
+    const std::string run_dir = run.run_dir();
 
     exec::SuiteManifest manifest;
     exec::FunctionGroupConfig group;
@@ -578,8 +702,8 @@ void test_readiness_dependency() {
 
     exec::FunctionGroupRegistry registry(manifest);
     exec::ExecutionStateTracker tracker;
-    exec::ExecutionManager manager;
     app::RunIdentity identity{"test", run_dir, "inst1", {}};
+    run.track_manifest(manager, manifest, identity.instance_id);
     auto state_client =
         exec::StateClient::create(*node, *name, registry, manager, identity, &tracker);
     NX_CHECK(state_client.has_value());
@@ -591,18 +715,8 @@ void test_readiness_dependency() {
     NX_CHECK(client.has_value());
 
     auto request = [&](const char* target) {
-        std::thread loop([&] {
-            for (int i = 0; i < 100; ++i) {
-                auto served = state_client->serve_once();
-                if (!served || !*served) {
-                    std::this_thread::sleep_for(std::chrono::milliseconds(5));
-                }
-            }
-        });
-        const auto response =
-            client->call(make_command("ready_group", target), std::chrono::milliseconds(2000));
-        loop.join();
-        return response;
+        return call_serving(*state_client, *client, make_command("ready_group", target),
+                            std::chrono::milliseconds(2000));
     };
 
     const auto started = request("Run");
@@ -619,8 +733,6 @@ void test_readiness_dependency() {
     NX_CHECK(confirmed.has_value() &&
              confirmed->result == nexigen::contracts::StateResult::Success);
     NX_CHECK(app_running(manager, run_dir, "client"));
-
-    remove_test_dir(run_dir);
 }
 
 void test_daemon_exit_detection() {
@@ -628,8 +740,9 @@ void test_daemon_exit_detection() {
     NX_CHECK(node.has_value());
     const auto name = com::ServiceName::create("Nexigen/Test/StateDaemonExit");
     NX_CHECK(name.has_value());
-    const std::string run_dir = "/tmp/opencode/state_client_daemon_exit";
-    std::filesystem::create_directories(run_dir);
+    exec::ExecutionManager manager;
+    StateClientTestRun run("daemon_exit");
+    const std::string run_dir = run.run_dir();
 
     exec::SuiteManifest manifest;
     exec::FunctionGroupConfig group;
@@ -649,8 +762,8 @@ void test_daemon_exit_detection() {
 
     exec::FunctionGroupRegistry registry(manifest);
     exec::ExecutionStateTracker tracker;
-    exec::ExecutionManager manager;
     app::RunIdentity identity{"test", run_dir, "inst1", {}};
+    run.track_manifest(manager, manifest, identity.instance_id);
     auto state_client =
         exec::StateClient::create(*node, *name, registry, manager, identity, &tracker);
     NX_CHECK(state_client.has_value());
@@ -660,18 +773,8 @@ void test_daemon_exit_detection() {
     NX_CHECK(client.has_value());
 
     auto request = [&](const char* target) {
-        std::thread loop([&] {
-            for (int i = 0; i < 100; ++i) {
-                auto served = state_client->serve_once();
-                if (!served || !*served) {
-                    std::this_thread::sleep_for(std::chrono::milliseconds(5));
-                }
-            }
-        });
-        const auto response =
-            client->call(make_command("daemon_group", target), std::chrono::milliseconds(2000));
-        loop.join();
-        return response;
+        return call_serving(*state_client, *client, make_command("daemon_group", target),
+                            std::chrono::milliseconds(2000));
     };
 
     const auto started = request("Run");
@@ -684,8 +787,6 @@ void test_daemon_exit_detection() {
     }
     NX_CHECK(tracker.state("quick_daemon") == nexigen::contracts::AppState::Failed);
     NX_CHECK(tracker.process_state("quick_daemon") == exec::ProcessState::Terminated);
-
-    remove_test_dir(run_dir);
 }
 
 void test_termination_timeout() {
@@ -693,8 +794,9 @@ void test_termination_timeout() {
     NX_CHECK(node.has_value());
     const auto name = com::ServiceName::create("Nexigen/Test/StateTerminationTimeout");
     NX_CHECK(name.has_value());
-    const std::string run_dir = "/tmp/opencode/state_client_termination_timeout";
-    std::filesystem::create_directories(run_dir);
+    exec::ExecutionManager manager;
+    StateClientTestRun run("termination_timeout");
+    const std::string run_dir = run.run_dir();
 
     exec::SuiteManifest manifest;
     exec::FunctionGroupConfig group;
@@ -716,8 +818,8 @@ void test_termination_timeout() {
 
     exec::FunctionGroupRegistry registry(manifest);
     exec::ExecutionStateTracker tracker;
-    exec::ExecutionManager manager;
     app::RunIdentity identity{"test", run_dir, "inst1", {}};
+    run.track_manifest(manager, manifest, identity.instance_id);
     auto state_client =
         exec::StateClient::create(*node, *name, registry, manager, identity, &tracker);
     NX_CHECK(state_client.has_value());
@@ -727,18 +829,8 @@ void test_termination_timeout() {
     NX_CHECK(client.has_value());
 
     auto request = [&](const char* target) {
-        std::thread loop([&] {
-            for (int i = 0; i < 400; ++i) {
-                auto served = state_client->serve_once();
-                if (!served || !*served) {
-                    std::this_thread::sleep_for(std::chrono::milliseconds(5));
-                }
-            }
-        });
-        const auto response =
-            client->call(make_command("stubborn_group", target), std::chrono::milliseconds(5000));
-        loop.join();
-        return response;
+        return call_serving(*state_client, *client, make_command("stubborn_group", target),
+                            std::chrono::milliseconds(5000));
     };
 
     const auto started = request("Run");
@@ -747,8 +839,6 @@ void test_termination_timeout() {
     NX_CHECK(stopped.has_value() && stopped->result == nexigen::contracts::StateResult::Success);
     NX_CHECK(registry.group_state(0) == "Off");
     NX_CHECK(!app_running(manager, run_dir, "stubborn"));
-
-    remove_test_dir(run_dir);
 }
 
 void test_transition_timeout() {
@@ -756,8 +846,9 @@ void test_transition_timeout() {
     NX_CHECK(node.has_value());
     const auto name = com::ServiceName::create("Nexigen/Test/StateTimeout");
     NX_CHECK(name.has_value());
-    const std::string run_dir = "/tmp/opencode/state_client_timeout";
-    std::filesystem::create_directories(run_dir);
+    exec::ExecutionManager manager;
+    StateClientTestRun run("timeout");
+    const std::string run_dir = run.run_dir();
 
     exec::SuiteManifest manifest;
     exec::FunctionGroupConfig group;
@@ -780,8 +871,8 @@ void test_transition_timeout() {
 
     exec::FunctionGroupRegistry registry(manifest);
     exec::ExecutionStateTracker tracker;
-    exec::ExecutionManager manager;
     app::RunIdentity identity{"test", run_dir, "inst1", {}};
+    run.track_manifest(manager, manifest, identity.instance_id);
     auto state_client =
         exec::StateClient::create(*node, *name, registry, manager, identity, &tracker);
     NX_CHECK(state_client.has_value());
@@ -791,18 +882,8 @@ void test_transition_timeout() {
     NX_CHECK(client.has_value());
 
     auto request = [&](const char* target) {
-        std::thread loop([&] {
-            for (int i = 0; i < 100; ++i) {
-                auto served = state_client->serve_once();
-                if (!served || !*served) {
-                    std::this_thread::sleep_for(std::chrono::milliseconds(5));
-                }
-            }
-        });
-        const auto response =
-            client->call(make_command("timeout_group", target), std::chrono::milliseconds(2000));
-        loop.join();
-        return response;
+        return call_serving(*state_client, *client, make_command("timeout_group", target),
+                            std::chrono::milliseconds(2000));
     };
 
     const auto started = request("Run");
@@ -815,8 +896,6 @@ void test_transition_timeout() {
     NX_CHECK(failed.has_value() &&
              failed->result == nexigen::contracts::StateResult::OperationFailed);
     NX_CHECK(registry.group_state(0) == "Undefined");
-
-    remove_test_dir(run_dir);
 }
 
 void test_reverse_termination_order() {
@@ -824,10 +903,10 @@ void test_reverse_termination_order() {
     NX_CHECK(node.has_value());
     const auto name = com::ServiceName::create("Nexigen/Test/StateReverseOrder");
     NX_CHECK(name.has_value());
-    const std::string run_dir = "/tmp/opencode/state_client_reverse_order";
+    exec::ExecutionManager manager;
+    StateClientTestRun run("reverse_order");
+    const std::string run_dir = run.run_dir();
     const std::string marker = run_dir + "/order.log";
-    remove_test_dir(run_dir);
-    std::filesystem::create_directories(run_dir);
 
     auto trap_script = [&](const char* role) {
         return std::string("trap 'echo ") + role + " >> " + marker +
@@ -867,8 +946,8 @@ void test_reverse_termination_order() {
 
     exec::FunctionGroupRegistry registry(manifest);
     exec::ExecutionStateTracker tracker;
-    exec::ExecutionManager manager;
     app::RunIdentity identity{"test", run_dir, "inst1", {}};
+    run.track_manifest(manager, manifest, identity.instance_id);
     auto state_client =
         exec::StateClient::create(*node, *name, registry, manager, identity, &tracker);
     NX_CHECK(state_client.has_value());
@@ -878,18 +957,8 @@ void test_reverse_termination_order() {
     NX_CHECK(client.has_value());
 
     auto request = [&](const char* target) {
-        std::thread loop([&] {
-            for (int i = 0; i < 100; ++i) {
-                auto served = state_client->serve_once();
-                if (!served || !*served) {
-                    std::this_thread::sleep_for(std::chrono::milliseconds(5));
-                }
-            }
-        });
-        const auto response =
-            client->call(make_command("order_group", target), std::chrono::milliseconds(2000));
-        loop.join();
-        return response;
+        return call_serving(*state_client, *client, make_command("order_group", target),
+                            std::chrono::milliseconds(2000));
     };
 
     const auto started = request("Run");
@@ -901,8 +970,6 @@ void test_reverse_termination_order() {
 
     const std::string order = read_text_file(marker);
     NX_CHECK(order.find("consumer") < order.find("provider"));
-
-    remove_test_dir(run_dir);
 }
 
 void test_transition_cancellation() {
@@ -910,8 +977,9 @@ void test_transition_cancellation() {
     NX_CHECK(node.has_value());
     const auto name = com::ServiceName::create("Nexigen/Test/StateCancel");
     NX_CHECK(name.has_value());
-    const std::string run_dir = "/tmp/opencode/state_client_cancel";
-    std::filesystem::create_directories(run_dir);
+    exec::ExecutionManager manager;
+    StateClientTestRun run("cancel");
+    const std::string run_dir = run.run_dir();
 
     exec::SuiteManifest manifest;
     exec::FunctionGroupConfig group;
@@ -931,8 +999,8 @@ void test_transition_cancellation() {
 
     exec::FunctionGroupRegistry registry(manifest);
     exec::ExecutionStateTracker tracker;
-    exec::ExecutionManager manager;
     app::RunIdentity identity{"test", run_dir, "inst1", {}};
+    run.track_manifest(manager, manifest, identity.instance_id);
     auto state_client =
         exec::StateClient::create(*node, *name, registry, manager, identity, &tracker);
     NX_CHECK(state_client.has_value());
@@ -942,18 +1010,8 @@ void test_transition_cancellation() {
     NX_CHECK(client.has_value());
 
     auto request = [&](const char* target) {
-        std::thread loop([&] {
-            for (int i = 0; i < 100; ++i) {
-                auto served = state_client->serve_once();
-                if (!served || !*served) {
-                    std::this_thread::sleep_for(std::chrono::milliseconds(5));
-                }
-            }
-        });
-        const auto response =
-            client->call(make_command("cancel_group", target), std::chrono::milliseconds(2000));
-        loop.join();
-        return response;
+        return call_serving(*state_client, *client, make_command("cancel_group", target),
+                            std::chrono::milliseconds(2000));
     };
 
     const auto running = request("Run");
@@ -962,8 +1020,6 @@ void test_transition_cancellation() {
     NX_CHECK(parking.has_value() && parking->result == nexigen::contracts::StateResult::Success);
     NX_CHECK(registry.group_state(0) == "Parking");
     NX_CHECK(!app_running(manager, run_dir, "blocking_app"));
-
-    remove_test_dir(run_dir);
 }
 
 void test_process_handlers() {
@@ -971,8 +1027,9 @@ void test_process_handlers() {
     NX_CHECK(node.has_value());
     const auto name = com::ServiceName::create("Nexigen/Test/StateHandlers");
     NX_CHECK(name.has_value());
-    const std::string run_dir = "/tmp/opencode/state_client_handlers";
-    std::filesystem::create_directories(run_dir);
+    exec::ExecutionManager manager;
+    StateClientTestRun run("handlers");
+    const std::string run_dir = run.run_dir();
 
     exec::SuiteManifest manifest;
     exec::FunctionGroupConfig group;
@@ -993,8 +1050,8 @@ void test_process_handlers() {
     exec::FunctionGroupRegistry registry(manifest);
     NX_CHECK(registry.instance_of("handler_app") == "node7");
     exec::ExecutionStateTracker tracker;
-    exec::ExecutionManager manager;
     app::RunIdentity identity{"test", run_dir, "generic", {}};
+    run.track_manifest(manager, manifest, identity.instance_id);
     auto state_client =
         exec::StateClient::create(*node, *name, registry, manager, identity, &tracker);
     NX_CHECK(state_client.has_value());
@@ -1020,8 +1077,6 @@ void test_process_handlers() {
              nexigen::contracts::StateResult::Success);
     NX_CHECK(stopped.size() == 1U && stopped.front() == "handler_app");
     NX_CHECK(registry.group_state(0) == "Off");
-
-    remove_test_dir(run_dir);
 }
 
 void test_instance_directory_uses_manifest_instance() {
@@ -1029,9 +1084,9 @@ void test_instance_directory_uses_manifest_instance() {
     NX_CHECK(node.has_value());
     const auto name = com::ServiceName::create("Nexigen/Test/StateInstanceDir");
     NX_CHECK(name.has_value());
-    const std::string run_dir = "/tmp/opencode/state_client_instance_dir";
-    remove_test_dir(run_dir);
-    std::filesystem::create_directories(run_dir);
+    exec::ExecutionManager manager;
+    StateClientTestRun run("instance_dir");
+    const std::string run_dir = run.run_dir();
 
     exec::SuiteManifest manifest;
     exec::FunctionGroupConfig group;
@@ -1051,9 +1106,9 @@ void test_instance_directory_uses_manifest_instance() {
 
     exec::FunctionGroupRegistry registry(manifest);
     exec::ExecutionStateTracker tracker;
-    exec::ExecutionManager manager;
     // The run identity's own instance id must not override the manifest one.
     app::RunIdentity identity{"test", run_dir, "generic", {}};
+    run.track_manifest(manager, manifest, identity.instance_id);
     auto state_client =
         exec::StateClient::create(*node, *name, registry, manager, identity, &tracker);
     NX_CHECK(state_client.has_value());
@@ -1073,7 +1128,6 @@ void test_instance_directory_uses_manifest_instance() {
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
-    remove_test_dir(run_dir);
 }
 
 void test_root_function_group() {
@@ -1081,9 +1135,9 @@ void test_root_function_group() {
     NX_CHECK(node.has_value());
     const auto name = com::ServiceName::create("Nexigen/Test/StateMachineFg");
     NX_CHECK(name.has_value());
-    const std::string run_dir = "/tmp/opencode/state_client_machinefg";
-    remove_test_dir(run_dir);
-    std::filesystem::create_directories(run_dir);
+    exec::ExecutionManager manager;
+    StateClientTestRun run("machinefg");
+    const std::string run_dir = run.run_dir();
 
     exec::SuiteManifest manifest;
     exec::FunctionGroupConfig machine;
@@ -1105,8 +1159,8 @@ void test_root_function_group() {
     exec::FunctionGroupRegistry registry(manifest);
     NX_CHECK(registry.is_machine_group(0));
     exec::ExecutionStateTracker tracker;
-    exec::ExecutionManager manager;
     app::RunIdentity identity{"test", run_dir, "1", {}};
+    run.track_manifest(manager, manifest, identity.instance_id);
     auto state_client =
         exec::StateClient::create(*node, *name, registry, manager, identity, &tracker);
     NX_CHECK(state_client.has_value());
@@ -1120,8 +1174,6 @@ void test_root_function_group() {
 
     state_client->shutdown_machine();
     NX_CHECK(registry.group_state(0) == "Off");
-
-    remove_test_dir(run_dir);
 }
 
 void test_access_control() {
@@ -1129,9 +1181,9 @@ void test_access_control() {
     NX_CHECK(node.has_value());
     const auto name = com::ServiceName::create("Nexigen/Test/StateAccess");
     NX_CHECK(name.has_value());
-    const std::string run_dir = "/tmp/opencode/state_client_access";
-    remove_test_dir(run_dir);
-    std::filesystem::create_directories(run_dir);
+    exec::ExecutionManager manager;
+    StateClientTestRun run("access");
+    const std::string run_dir = run.run_dir();
 
     exec::SuiteManifest manifest;
     exec::FunctionGroupConfig group;
@@ -1154,8 +1206,8 @@ void test_access_control() {
     NX_CHECK(registry.is_authorized("sm", "auth_group"));
     NX_CHECK(!registry.is_authorized("other", "auth_group"));
     exec::ExecutionStateTracker tracker;
-    exec::ExecutionManager manager;
     app::RunIdentity identity{"test", run_dir, "1", {}};
+    run.track_manifest(manager, manifest, identity.instance_id);
     auto state_client =
         exec::StateClient::create(*node, *name, registry, manager, identity, &tracker);
     NX_CHECK(state_client.has_value());
@@ -1172,8 +1224,6 @@ void test_access_control() {
     std::snprintf(command.requester_id, sizeof(command.requester_id), "%s", "sm");
     NX_CHECK(state_client->execute(command) == nexigen::contracts::StateResult::Success);
     NX_CHECK(registry.group_state(0) == "Run");
-
-    remove_test_dir(run_dir);
 }
 
 void test_request_ids() {
@@ -1181,9 +1231,9 @@ void test_request_ids() {
     NX_CHECK(node.has_value());
     const auto name = com::ServiceName::create("Nexigen/Test/StateRequestIds");
     NX_CHECK(name.has_value());
-    const std::string run_dir = "/tmp/opencode/state_client_request_ids";
-    remove_test_dir(run_dir);
-    std::filesystem::create_directories(run_dir);
+    exec::ExecutionManager manager;
+    StateClientTestRun run("request_ids");
+    const std::string run_dir = run.run_dir();
 
     exec::SuiteManifest manifest;
     exec::FunctionGroupConfig group;
@@ -1209,8 +1259,8 @@ void test_request_ids() {
 
     exec::FunctionGroupRegistry registry(manifest);
     exec::ExecutionStateTracker tracker;
-    exec::ExecutionManager manager;
     app::RunIdentity identity{"test", run_dir, "1", {}};
+    run.track_manifest(manager, manifest, identity.instance_id);
     auto state_client =
         exec::StateClient::create(*node, *name, registry, manager, identity, &tracker);
     NX_CHECK(state_client.has_value());
@@ -1243,8 +1293,6 @@ void test_request_ids() {
              nexigen::contracts::StateResult::Success);
     NX_CHECK(state_client->execute(command("Run", 5)) ==
              nexigen::contracts::StateResult::InProgress);
-
-    remove_test_dir(run_dir);
 }
 
 void test_update_state() {
@@ -1252,9 +1300,9 @@ void test_update_state() {
     NX_CHECK(node.has_value());
     const auto name = com::ServiceName::create("Nexigen/Test/StateUpdate");
     NX_CHECK(name.has_value());
-    const std::string run_dir = "/tmp/opencode/state_client_update";
-    remove_test_dir(run_dir);
-    std::filesystem::create_directories(run_dir);
+    exec::ExecutionManager manager;
+    StateClientTestRun run("update");
+    const std::string run_dir = run.run_dir();
 
     exec::SuiteManifest manifest;
     exec::FunctionGroupConfig group;
@@ -1275,8 +1323,8 @@ void test_update_state() {
 
     exec::FunctionGroupRegistry registry(manifest);
     exec::ExecutionStateTracker tracker;
-    exec::ExecutionManager manager;
     app::RunIdentity identity{"test", run_dir, "1", {}};
+    run.track_manifest(manager, manifest, identity.instance_id);
     auto state_client =
         exec::StateClient::create(*node, *name, registry, manager, identity, &tracker);
     NX_CHECK(state_client.has_value());
@@ -1294,8 +1342,6 @@ void test_update_state() {
     NX_CHECK(registry.group_state(0) == "Update");
     NX_CHECK(state_client->execute(command("Run")) == nexigen::contracts::StateResult::Success);
     NX_CHECK(registry.group_state(0) == "Run");
-
-    remove_test_dir(run_dir);
 }
 
 } // namespace
@@ -1318,6 +1364,7 @@ int main() {
     test_access_control();
     test_request_ids();
     test_update_state();
+    NX_CHECK(count_processes_with_state_client_run() == 0);
     std::printf("TOTAL %d checks, %d failed\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

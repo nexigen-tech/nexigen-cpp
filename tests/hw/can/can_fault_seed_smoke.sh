@@ -1,14 +1,33 @@
 #!/usr/bin/env bash
 # Determinism smoke: the same seed produces the same injected fault sequence.
-# Startup waits for each tool's log and for the first monitor record; shutdown
-# waits for the fault stream to stop growing. No fixed startup/grace sleeps.
+#
+# Active-window contract: after virtual bus, receiver, transmitter and monitor
+# report "tracing started" and the monitor publishes its first BusIdle record
+# (proving the receive path is subscribed), the sender publishes its fixed
+# request stream. Each sender message is looped back by the virtual bus with
+# the five injected faults in deterministic order; after the sender exits the
+# script waits until the monitor's Error/Overload count is stable for 1.5 s,
+# then stops all participants and compares the two runs strictly.
+#
+# Monitor JSON lines are flushed atomically by canmon and stderr diagnostics
+# are kept separate, so logs/sanitizer reports can never interleave into a JSON
+# record or stay unflushed at teardown. Raw artifacts are retained under
+# /tmp/opencode/can-seed-fail.* on failure (or when NEXIGEN_CAN_SEED_KEEP=1).
+# No fixed startup/grace sleeps are used.
 set -euo pipefail
 vbus="$1"; rx="$2"; tx="$3"; mon="$4"; sender="$5"
 root="$(mktemp -d /tmp/opencode/can-seed.XXXXXX)"
 pids=()
 cleanup() {
+    local rc=$?
     for pid in "${pids[@]}"; do kill -TERM "$pid" 2>/dev/null || true; done
     wait 2>/dev/null || true
+    if (( rc != 0 )) || [[ "${NEXIGEN_CAN_SEED_KEEP:-0}" == "1" ]]; then
+        local keep
+        keep="$(mktemp -d "/tmp/opencode/can-seed-fail.XXXXXX")"
+        cp -a "$root"/. "$keep"/ 2>/dev/null || true
+        echo "fault seed smoke: artifacts kept in $keep" >&2
+    fi
     rm -rf "$root"
 }
 trap cleanup EXIT
@@ -92,19 +111,20 @@ run_once() {
     pids=()
     "$vbus" --app-id VBUS --channel can0=can0 --channel can1=can1 --embedded \
         --seed 42 --inject-errors --inject-overload --inject-warning \
-        --inject-passive --inject-bus-off >"$out.vbus" 2>&1 & local vbus_pid=$!
+        --inject-passive --inject-bus-off >"$out.vbus" 2>"$out.vbus.err" &
+    local vbus_pid=$!
     pids+=("$vbus_pid")
     wait_for_log "$out.vbus" "tracing started" "$vbus_pid" "virtual bus"
     "$rx" --app-id CANRX --channel can0=can0 --channel can1=can1 --backend virtual \
-        --embedded >"$out.rx" 2>&1 & local rx_pid=$!
+        --embedded >"$out.rx" 2>"$out.rx.err" & local rx_pid=$!
     pids+=("$rx_pid")
     wait_for_log "$out.rx" "tracing started" "$rx_pid" "receiver"
     "$tx" --app-id CANTX --channel can0=can0 --channel can1=can1 --backend virtual \
-        --embedded >"$out.tx" 2>&1 & local tx_pid=$!
+        --embedded >"$out.tx" 2>"$out.tx.err" & local tx_pid=$!
     pids+=("$tx_pid")
     wait_for_log "$out.tx" "tracing started" "$tx_pid" "transmitter"
     "$mon" --app-id CANMON --channel can0=can0 --channel can1=can1 --embedded --json \
-        >"$out.mon" 2>&1 & local mon_pid=$!
+        >"$out.mon" 2>"$out.mon.err" & local mon_pid=$!
     pids+=("$mon_pid")
     wait_for_log "$out.mon" "tracing started" "$mon_pid" "monitor"
     # A BusIdle record proves the virtual bus -> receiver -> monitor path is
@@ -118,7 +138,7 @@ run_once() {
         fi
     done
     "$sender" --app-id CANSND --channel can0=can0 --channel can1=can1 --embedded \
-        >"$out.sender" 2>&1 || true
+        >"$out.sender" 2>"$out.sender.err" || true
     # Wait until the injected fault stream stops growing instead of sleeping a
     # fixed grace period after the sender exits.
     wait_for_fault_quiescence "$out.mon" "$mon_pid" "monitor"
@@ -143,9 +163,27 @@ if ! diff -u "$root/a.sequence" "$root/b.sequence"; then
     echo "fault seed smoke: sequences differ" >&2
     exit 1
 fi
+python3 - "$root/a.sequence" "${NEXIGEN_CAN_TEST_COUNT:-10}" <<'PY'
+import sys
+path = sys.argv[1]
+count = int(sys.argv[2])
+pattern = ["Error|1", "Overload|0", "Error|32", "Error|128", "Error|64"]
+lines = open(path, encoding="utf-8").read().splitlines()
+expected = pattern * count
+for channel in ("1", "2"):
+    got = [line.rsplit("|", 1)[0] for line in lines if line.endswith(f"|{channel}")]
+    if got != expected:
+        print(
+            f"fault seed smoke: channel {channel} sequence mismatch "
+            f"(got {len(got)} records, expected {len(expected)})",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+PY
 lines=$(wc -l < "$root/a.sequence")
-if [[ "$lines" -lt 4 ]]; then
-    echo "fault seed smoke: too few injected faults ($lines)" >&2
+expected_lines=$(( ${NEXIGEN_CAN_TEST_COUNT:-10} * 10 ))
+if [[ "$lines" -ne "$expected_lines" ]]; then
+    echo "fault seed smoke: unexpected injected fault count ($lines != $expected_lines)" >&2
     exit 1
 fi
 echo "fault seed smoke: identical $lines fault records for seed 42"

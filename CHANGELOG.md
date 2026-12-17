@@ -1,5 +1,41 @@
 # Changelog
 
+## Unreleased — p3-42-quarantine-readmission
+
+Both quarantined tests are fixed at their root causes and re-admitted; the
+quarantine table is now header-only and the policy formalizes 1,000-run
+re-admission.
+
+- **`nexigen_state_client_tests`:** per-test RAII `StateClientTestRun` fixture
+  allocates a unique `/tmp/opencode/state_client_*` directory, tracks every
+  manifest application instance, stops still-running applications through
+  `ExecutionManager::stop`, waits boundedly for status/process reaping, removes
+  the directory only afterwards, and checks that no child still references the
+  run or any state-client run directory. Request helpers no longer spin a fixed
+  200-iteration server loop.
+- **`can_fault_seed_smoke`:** retained `can-seed-fail.*` artifacts showed
+  `canmon` JSON lines being split by raw logger writes on the shared stdout and
+  by merged stderr. `canmon` now flushes each JSON line, the script separates
+  stdout/stderr, keeps raw artifacts on failure (or `NEXIGEN_CAN_SEED_KEEP=1`),
+  and enforces the strict 10-message × 5-fault per-channel contract in addition
+  to the two-run diff. The open `.scratch` determinism issue is resolved.
+- **Recorded re-admission evidence:** 1,000/1,000 consecutive clean runs of
+  `nexigen_state_client_tests` (Debug COM, 53 m 33 s, no leftover dirs/children) and of
+  `can_fault_seed_smoke` (Debug COM, 3 h 05 m 39 s, all runs `identical 100 fault records
+  for seed 42`, no leftover dirs/processes), plus 20/20 Debug and 20/20 ASan loops for each.
+- **Quarantine policy:** `cmake/quarantine.tsv` has only its four-column header;
+  `check_flake_policy.py` self-test covers the header-only table,
+  `docs/agents/quality-gates.md` drops the stale example row and documents the
+  empty-table/re-admission rule, and `quality/definition-of-done` gains the
+  re-admission and empty-table requirement.
+
+## Unreleased — fix-todo-exec-followup-note
+
+Documentation-only roadmap truth correction. Aligns the `decompose-exec`
+follow-up sentence in `TODO.md` with the archived `latency-budget` and closed
+P3-40 state, naming P3-30, P3-42 and the `nexigen-hub` dashboard as the real
+remaining follow-ups; no code, spec, API or behavior changes.
+
 ## Unreleased — latency-budget
 
 Latency becomes a failing gate and closes P3-40. Baseline measurement is

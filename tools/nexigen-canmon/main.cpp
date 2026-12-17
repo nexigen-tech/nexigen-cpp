@@ -58,6 +58,7 @@ void print_message(const MonitorFilter& filter, const wire::CanMessage& message,
         nlohmann::json json;
         wire::to_json(json, message);
         std::printf("%s\n", json.dump().c_str());
+        std::fflush(stdout);
         return;
     }
     std::printf("[%s] %s\n", channel.c_str(), message.to_string().c_str());
@@ -69,6 +70,7 @@ void print_status(const MonitorFilter& filter, const wire::CanChannelStatus& sta
         nlohmann::json json;
         wire::to_json(json, status);
         std::printf("%s\n", json.dump().c_str());
+        std::fflush(stdout);
         return;
     }
     std::printf("[%s] %s\n", channel.c_str(), status.to_string().c_str());
@@ -77,6 +79,7 @@ void print_status(const MonitorFilter& filter, const wire::CanChannelStatus& sta
 void print_decoded(const MonitorFilter& filter, const decode::CoDecoded& decoded,
                    const std::string& channel) {
     std::printf("%s\n", canmon::render(decoded, channel, filter.json).c_str());
+    std::fflush(stdout);
 }
 
 const can::CanChannelConfig* find_channel(std::span<const can::CanChannelConfig> channels,

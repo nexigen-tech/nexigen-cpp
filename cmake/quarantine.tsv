@@ -1,3 +1,1 @@
 # test	owner	deadline	reason
-can_fault_seed_smoke	hw-team	2027-03-31	CAN fault-seed e2e sequence comparison flaked once on 2026-12-13 (one missing Error|64|2 line, 15 s run, machine under three concurrent heavy jobs); re-admit after 1000 clean runs on a quiet host
-nexigen_state_client_tests	exec-team	2027-03-31	state-client teardown flake named in commit 1d13ad6; the 2026-12-13 re-admission loop leaked detached child processes instead of running clean (finding in CHANGELOG close-hygiene); re-admit only after the teardown fix and a clean 1000-run loop

@@ -196,6 +196,12 @@ def self_test() -> int:
             print(f"self-test FAILED: valid quarantine produced {errors}")
             return 1
 
+        header_only = "# test\towner\tdeadline\treason\n"
+        tests, errors = parse_quarantine(header_only, today)
+        if errors or tests:
+            print(f"self-test FAILED: header-only quarantine produced {errors}")
+            return 1
+
         expired = good.replace("2026-12-21", "2026-12-01")
         _tests, errors = parse_quarantine(expired, today)
         if not any("has passed" in error and "exec-team" in error for error in errors):
@@ -236,8 +242,13 @@ def self_test() -> int:
         if run(root, today) != 0:
             print("self-test FAILED: a rate at the ceiling did not pass")
             return 1
-        print("flake policy self-test: retry, expired deadline, empty owner and "
-              "rate ceiling checked")
+        (root / QUARANTINE_FILE).write_text(header_only, encoding="utf-8")
+        report.unlink()
+        if run(root, today) != 0:
+            print("self-test FAILED: header-only quarantine rejected")
+            return 1
+        print("flake policy self-test: retry, expired deadline, empty owner, "
+              "header-only table and rate ceiling checked")
         return 0
 
 
