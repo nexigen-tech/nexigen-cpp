@@ -10,7 +10,9 @@ Authority: `docs/adr/0015-module-layering.md` (decision),
 `cmake/layering.tsv` (ranks), `cmake/check_layering.py` and
 `cmake/check_architecture_docs.py` (gates),
 `openspec/specs/quality/module-layering/spec.md` and
-`openspec/specs/contracts/shared-contracts/spec.md` (contracts).
+`openspec/specs/contracts/shared-contracts/spec.md` (contracts);
+`docs/adr/0048-com-rtti-mode.md` and `cmake/check_rtti_policy.py`
+(RTTI/exception build-mode policy).
 
 Status markers: **[now]** = enforced mechanically by the repository today (a gate
 or a build that fails), **[review]** = a convention that holds by practice and
@@ -106,6 +108,7 @@ in the wrong place.
 | 4.2 | The base module compiles and links with the gate OFF. Every new gate is covered by a build that has it OFF. | [now] |
 | 4.3 | A module that exists only with a gate is gated as a whole (`phm`, `sm`, `synchro` with `NEXIGEN_ENABLE_COM`). Do not split one module into a gated half and an ungated half. | [now] |
 | 4.4 | `recorder` does not link COM, media, MCAP or FFmpeg; `nexigen-export` is a separate target above it. | [now] |
+| 4.5 | **RTTI/exception mode is build-mode-wide, never target- or source-local.** COM-free is `-fno-exceptions -fno-rtti`; COM-on is `-fno-exceptions -frtti` for every project TU through `nexigen_options` (ADR 0048). Production sources in `include/`, `src/`, `tools/`, `examples/` and `benchmarks/` contain no `typeid`, `dynamic_cast`, `<typeinfo>` or `std::type_info`; tests may opt in only for ABI pins, and `// NX_ALLOW_RTTI <reason>` is a reviewed per-line source exemption. `cmake/check_rtti_policy.py` checks both production sources and compile-command modes; prevents a silent return to mixed RTTI/ABI. | [now] (`cmake/check_rtti_policy.py`, ADR 0048) |
 
 ## 5. Hot path and cold path
 
@@ -288,3 +291,12 @@ Before opening a change that touches module boundaries, answer in the proposal:
   `application_events.hpp`. Rule 3.6 now names all eight installed
   definitions-support headers; rules 1.7/7.2 record the policy/declaration split;
   `header_closure_over_50` lowers 11 → 6 and `json_direct_carriers` 17 → 16.
+- 2026-12-17: `formalize-com-rtti` landed (ADR 0048). Rule 4.5 became **[now]**:
+  RTTI/exception mode is build-mode-wide (`-fno-exceptions` always; COM-free
+  `-fno-rtti`, COM-on `-frtti` through `nexigen_options`) with no local
+  target/source overrides; production sources stay RTTI-construct-free and
+  `cmake/check_rtti_policy.py` checks both production sources and project
+  compile-command flags, while tests may opt in only for ABI pins. Local
+  `-frtti` overrides and `tools/nexigen-canview/model/rtti_anchor.cpp` were
+  removed; `openspec/config.yaml`, architecture/brief/overview/README and the
+  quality-gates page were synchronized.

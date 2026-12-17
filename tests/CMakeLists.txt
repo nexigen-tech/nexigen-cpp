@@ -48,6 +48,8 @@ add_executable(nexigen_core_mandate_standalone_tests core/mandate_standalone_tes
 target_include_directories(nexigen_core_mandate_standalone_tests PRIVATE
     "${PROJECT_SOURCE_DIR}/include")
 target_compile_features(nexigen_core_mandate_standalone_tests PRIVATE cxx_std_23)
+# Every project TU carries the build-mode RTTI/exception flag (ADR 0048).
+target_link_libraries(nexigen_core_mandate_standalone_tests PRIVATE nexigen_options)
 
 add_test(NAME nexigen_core_mandate_standalone_tests
     COMMAND nexigen_core_mandate_standalone_tests)
@@ -504,7 +506,7 @@ if(NEXIGEN_ENABLE_COM)
     target_compile_features(nexigen_app_policy_hooks_without_support_negative PRIVATE
         cxx_std_23)
     target_link_libraries(nexigen_app_policy_hooks_without_support_negative PRIVATE
-        nlohmann_json::nlohmann_json)
+        nlohmann_json::nlohmann_json nexigen_options)
     add_test(NAME nexigen_app_policy_hooks_without_support_negative_link
         COMMAND "${CMAKE_COMMAND}" --build "${CMAKE_BINARY_DIR}" --target
                 nexigen_app_policy_hooks_without_support_negative)
@@ -1047,6 +1049,9 @@ if(NEXIGEN_ENABLE_COM)
     # Negative-compile probe: non-trivially-copyable payloads (owning string,
     # virtuals, containers) must be rejected by concepts::Message at compile
     # time. Тот же механизм, что tests/core/negative_compile.sh.
+    # The explicit -frtti below is intentional: negative_compile.sh invokes the
+    # compiler directly without CMake target options, so it is outside the
+    # nexigen_options build-mode flag (ADR 0048).
     get_target_property(_nexigen_com_iox2_includes iceoryx2-cxx::static-lib-cxx
         INTERFACE_INCLUDE_DIRECTORIES)
     set(_nexigen_com_iox2_inc_flags "")
@@ -1500,6 +1505,23 @@ if(NEXIGEN_COMPLEXITY_PYTHON)
                 "\"${NEXIGEN_COMPLEXITY_PYTHON}\" \"${PROJECT_SOURCE_DIR}/cmake/check_naming.py\" --self-test && \"${NEXIGEN_COMPLEXITY_PYTHON}\" \"${PROJECT_SOURCE_DIR}/cmake/check_result_value.py\" --self-test && \"${NEXIGEN_COMPLEXITY_PYTHON}\" \"${PROJECT_SOURCE_DIR}/cmake/check_json_field_vocabulary.py\" --self-test")
     set_tests_properties(nexigen_lint_guard_selftest PROPERTIES
         LABELS "quality" TIMEOUT 120)
+
+    # RTTI policy (ADR 0048): production sources are RTTI-free and every
+    # project compile command carries the build-mode RTTI flag.
+    add_test(NAME nexigen_rtti_gate
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/cmake/check_rtti_policy.py"
+                --root "${PROJECT_SOURCE_DIR}"
+                --compile-commands "${CMAKE_BINARY_DIR}/compile_commands.json"
+                --expect-rtti "${NEXIGEN_ENABLE_COM}")
+    set_tests_properties(nexigen_rtti_gate PROPERTIES
+        LABELS "quality" TIMEOUT 300)
+
+    add_test(NAME nexigen_rtti_gate_selftest
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/tests/quality/rtti_gate_test.py")
+    set_tests_properties(nexigen_rtti_gate_selftest PROPERTIES
+        LABELS "quality" TIMEOUT 300)
 else()
     message(WARNING "nexigen_complexity_gate not registered — python3 not found")
     # The link-graph gate reports itself skipped (never a false pass) when the
@@ -1557,6 +1579,14 @@ else()
         COMMAND sh -c "echo 'viewer-duplication selftest: skipped (python3 not found)'; exit 77")
     set_tests_properties(nexigen_viewer_duplication_gate_selftest PROPERTIES
         SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
+    add_test(NAME nexigen_rtti_gate
+        COMMAND sh -c "echo 'rtti-policy: skipped (python3 not found)'; exit 77")
+    set_tests_properties(nexigen_rtti_gate PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 300)
+    add_test(NAME nexigen_rtti_gate_selftest
+        COMMAND sh -c "echo 'rtti-policy selftest: skipped (python3 not found)'; exit 77")
+    set_tests_properties(nexigen_rtti_gate_selftest PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 300)
 endif()
 
 # Юнит-тесты nexigen::recorder: raw session writer/reader, schema registry,
@@ -1586,10 +1616,8 @@ add_executable(nexigen_contracts_tests contracts/payload_golden_test.cpp)
 target_link_libraries(nexigen_contracts_tests PRIVATE nexigen_contracts)
 if(NEXIGEN_ENABLE_COM)
     target_compile_definitions(nexigen_contracts_tests PRIVATE NEXIGEN_CONTRACTS_COM=1)
-    # The COM identity pin uses typeid; a source-level option is appended after
-    # the inherited -fno-rtti.
-    set_source_files_properties(contracts/payload_golden_test.cpp
-        PROPERTIES COMPILE_OPTIONS "-frtti")
+    # The COM identity pin uses typeid and inherits -frtti from nexigen_options
+    # through the COM build mode (ADR 0048); no source-level override is needed.
 endif()
 add_test(NAME nexigen_contracts_tests COMMAND nexigen_contracts_tests)
 set_tests_properties(nexigen_contracts_tests PROPERTIES TIMEOUT 300 LABELS "contracts")

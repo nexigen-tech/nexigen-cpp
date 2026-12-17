@@ -20,10 +20,10 @@ The backbone of the **nexigen** ecosystem — an ultra-high performance C++23 co
 | `source_cpp` | 247 |
 | `cli_tools` | 20 |
 | `capabilities` | 196 |
-| `requirements` | 1501 |
-| `scenarios` | 4277 |
-| `adrs` | 46 |
-| `archived_changes` | 314 |
+| `requirements` | 1502 |
+| `scenarios` | 4282 |
+| `adrs` | 47 |
+| `archived_changes` | 315 |
 <!-- architecture-facts:end -->
 
 ## 🛠️ Core Components
@@ -82,6 +82,14 @@ All five GCC modes (Debug, Release, portable Release, TSan, ASan) must report
 `100% tests passed`. TSan and ASan are mutually exclusive — enabling both at once
 is a configure-time error. The same matrix runs in GitHub Actions via
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
+
+**RTTI/exception policy (ADR 0048).** `-fno-exceptions` is always applied.
+COM-free builds (`NEXIGEN_ENABLE_COM=OFF`) use `-fno-rtti`; COM-enabled builds
+(`NEXIGEN_ENABLE_COM=ON`) use `-frtti` for every project TU through
+`nexigen_options` because iceoryx2 public headers use `typeid` and mixed RTTI
+modes break ABI. Production code stays RTTI-free (no `typeid`, `dynamic_cast`,
+`<typeinfo>` or `std::type_info`), enforced by `cmake/check_rtti_policy.py`
+together with the compile-command mode check.
 
 The local authoritative eight-cell matrix (Debug/Release/TSan/ASan with COM off
 and on) is defined in `quality/test-matrix.tsv` and runs sequentially with `-j 64`

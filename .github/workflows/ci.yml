@@ -224,6 +224,9 @@ jobs:
       - name: Check viewer duplication
         run: python3 cmake/check_viewer_duplication.py --root .
 
+      - name: Check RTTI policy
+        run: python3 cmake/check_rtti_policy.py --root .
+
       - name: Check build budget self-test
         run: python3 cmake/check_build_budget.py --self-test
 

@@ -28,10 +28,10 @@ Hard-real-time платформа на C++23 для симуляторов, HIL-
 | `source_cpp` | 247 |
 | `cli_tools` | 20 |
 | `capabilities` | 196 |
-| `requirements` | 1501 |
-| `scenarios` | 4277 |
-| `adrs` | 46 |
-| `archived_changes` | 314 |
+| `requirements` | 1502 |
+| `scenarios` | 4282 |
+| `adrs` | 47 |
+| `archived_changes` | 315 |
 <!-- architecture-facts:end -->
 
 ---
@@ -41,8 +41,10 @@ Hard-real-time платформа на C++23 для симуляторов, HIL-
 Платформа рассчитана на жёсткий реальный масштаб времени, и это определяет
 архитектуру:
 
-- C++23, `-fno-exceptions`, `-fno-rtti`; ошибки — `nexigen::core::Result<T>` /
-  `Status` (`std::expected`), `.value()` запрещён.
+- C++23, `-fno-exceptions` всегда и `-fno-rtti` в COM-free сборке; при
+  `NEXIGEN_ENABLE_COM=ON` — `-frtti` для всех TU через `nexigen_options`
+  (ADR 0048), production-код RTTI-конструкции не использует; ошибки —
+  `nexigen::core::Result<T>` / `Status` (`std::expected`), `.value()` запрещён.
 - Никаких аллокаций в горячих путях: всё преаллоцируется на инициализации;
   `std::string`/`nlohmann::json` — только cold path.
 - Lock-free/wait-free: SPSC-кольца с per-thread шардами, `std::atomic` с

@@ -19,10 +19,10 @@
 | `source_cpp` | 247 |
 | `cli_tools` | 20 |
 | `capabilities` | 196 |
-| `requirements` | 1501 |
-| `scenarios` | 4277 |
-| `adrs` | 46 |
-| `archived_changes` | 314 |
+| `requirements` | 1502 |
+| `scenarios` | 4282 |
+| `adrs` | 47 |
+| `archived_changes` | 315 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение и принципы
@@ -37,9 +37,13 @@
 - **Контракт первичен.** Поведение описывается capability-спецификациями в
   `openspec/specs/<module>/<capability>/spec.md`; код приводится к спецификации,
   а не наоборот.
-- **Ошибки без исключений.** Глобальные `-fno-exceptions -fno-rtti`; публичные
-  fallible-API возвращают `core::Result<T, ErrorCode>` (или `core::Status`).
-  Ветвление — по `has_value()`/`.error()`, вызов `.value()` запрещён.
+- **Ошибки без исключений.** `-fno-exceptions` глобально; COM-free сборка —
+  `-fno-rtti`, COM-on — `-frtti` для всех TU через `nexigen_options` (ADR 0048:
+  iceoryx2 использует `typeid`, смешение режимов ломает ABI). Production-код
+  RTTI-конструкции не использует — запрет проверяет
+  `cmake/check_rtti_policy.py`. Публичные fallible-API возвращают
+  `core::Result<T, ErrorCode>` (или `core::Status`). Ветвление — по
+  `has_value()`/`.error()`, вызов `.value()` запрещён.
 - **Горячий путь без выделения памяти и блокировок.** Производитель пишет
   только в свой SPSC-shard; форматирование, JSON и файловый ввод-вывод
   вынесены на холодный путь.
@@ -521,8 +525,10 @@ TSC, эталонные часы процесса, периодические с
 - `com::Error` — собственная модель ошибок без утечки типов iceoryx2.
 
 **Особенности.** Модуль собирается только при `NEXIGEN_ENABLE_COM=ON`.
-Ради cold-path механизма имён типов iceoryx2 модуль локально включает RTTI,
-хотя остальной проект собирается с `-fno-rtti`.
+Публичные заголовки iceoryx2 используют `typeid`, поэтому COM-сборка включает
+`-frtti` для всех TU через `nexigen_options` — единый RTTI/ABI-режим на бинарник
+(ADR 0048). Production-код при этом RTTI-конструкции не использует (страж
+`cmake/check_rtti_policy.py`), а COM-free сборка остаётся на `-fno-rtti`.
 
 **Зависимости.** `core`, `iceoryx2-cxx`.
 
@@ -1740,9 +1746,10 @@ COM-зависимые инструменты появляются только 
 
 ### Ошибки и сериализация
 
-- Публичные fallible-функции возвращают `Result`/`Status`; исключения и
-  RTTI запрещены глобально (кроме cold-path исключения в `com` для
-  iceoryx2).
+- Публичные fallible-функции возвращают `Result`/`Status`; исключения
+  запрещены глобально (`-fno-exceptions`). Режим RTTI задаётся сборкой целиком
+  (ADR 0048): COM-free — `-fno-rtti`, COM-on — `-frtti` для всех TU; production-код
+  не использует RTTI-конструкции.
 - Каждый публичный тип имеет холодный `to_string()` (член и свободную
   функцию), `to_json`/`from_json` и `std::formatter`; перечисления —
   `constexpr to_string`/`from_string`.

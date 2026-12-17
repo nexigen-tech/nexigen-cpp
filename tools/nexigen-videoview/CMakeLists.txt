@@ -24,14 +24,9 @@ target_include_directories(nexigen_videoview_model PUBLIC
     $<BUILD_INTERFACE:${NEXIGEN_VIDEOVIEW_DIR}/backend>)
 target_compile_definitions(nexigen_videoview_model PUBLIC
     $<$<PLATFORM_ID:Linux>:_GNU_SOURCE>)
-# The transport dependency brings RTTI-enabled consumers; keep the model on the
-# same setting so its virtual FrameSource typeinfo matches (see canview).
-target_compile_options(nexigen_videoview_model PRIVATE -frtti)
-# Emit the virtual FrameSource typeinfo in the TUs that define the concrete
-# sources; a source-level option is appended after the inherited -fno-rtti.
-set_source_files_properties(
-    model/live_frame_source.cpp model/offline_frame_source.cpp
-    PROPERTIES COMPILE_OPTIONS "-frtti")
+# RTTI mode comes from nexigen_options for every project target (ADR 0048);
+# the model and its FrameSource TUs share the build-mode flag without a local
+# target/source override.
 target_link_libraries(nexigen_videoview_model PUBLIC
     nexigen_core nexigen_recorder nexigen_logging nexigen_metrics nexigen_viewer_common
     PRIVATE Threads::Threads)

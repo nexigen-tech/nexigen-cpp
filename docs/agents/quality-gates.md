@@ -21,6 +21,7 @@ It is idempotent.
 | Complexity (CCN ≤ 15) | `cmake/check_complexity.py` | `include/ src/ tests/ tools/ benchmarks/` |
 | Naming (PascalCase types) | `cmake/check_naming.py` | tracked C++ sources |
 | Result value (`.value()`) | `cmake/check_result_value.py` | tracked C++ sources |
+| RTTI policy (production sources + compile mode) | `cmake/check_rtti_policy.py` | production C++ sources under `include/ src/ tools/ examples/ benchmarks/`; project compile commands via `compile_commands.json` |
 | JSON field vocabulary | `cmake/check_json_field_vocabulary.py` | `--root .` |
 | Safety traceability | `cmake/check_safety_traceability.py` | mandate table |
 | Quality ratchet | `cmake/check_ratchet.py` | `quality/ratchet.tsv` |
@@ -48,6 +49,44 @@ It is idempotent.
 measurement tool, not an exemption. The three runner paths and the MCAP scan
 path are decomposed onto `benchmarks/recorder/run_common.hpp` and stay within
 the CCN budget.
+
+## RTTI policy
+
+```sh
+python3 cmake/check_rtti_policy.py --root .
+python3 cmake/check_rtti_policy.py --root . \
+    --compile-commands build/compile_commands.json --expect-rtti ON
+python3 cmake/check_rtti_policy.py --self-test
+```
+
+ADR 0048 makes RTTI a build-mode-wide contract: `-fno-exceptions` always;
+COM-free builds use `-fno-rtti`, COM-enabled builds use `-frtti` for every
+project TU through `nexigen_options`, with no target- or source-local override.
+The script has two checks. The **production source scan** inspects tracked C++
+sources under `include/`, `src/`, `tools/`, `examples/` and `benchmarks/`
+(excluding `build*/`, `.git/`, `_deps/`, `third_party/`, `external/` and
+`tests/`), strips comments and string/char/raw literals while preserving line
+numbers, and rejects `typeid`, `dynamic_cast`, `type_info`, `bad_cast`,
+`bad_typeid` and `#include <typeinfo>`/`"typeinfo"`. Violations print
+`path:line: forbidden RTTI construct: <detail>` and exit 1; a clean run prints
+the scanned file count. A per-line `// NX_ALLOW_RTTI <non-empty reason>` marker
+is the reviewed opt-out; tests are excluded so ABI pins and negative probes can
+use `typeid` under the build-mode flag. The **compile-command mode check**
+(`--compile-commands PATH --expect-rtti ON|OFF`) parses `compile_commands.json`
+(`arguments` or shell `command`), filters project sources under `include/`,
+`src/`, `tests/`, `tools/`, `examples/` or `benchmarks/` (excluding build,
+`_deps` and third-party entries), requires at least one project TU, and
+requires `-frtti` with no `-fno-rtti` for `ON` or `-fno-rtti` with no `-frtti`
+for `OFF`; mismatches name the file and flags and exit 1, while missing/invalid
+JSON, a bad `--expect-rtti` value or `--expect-rtti` without
+`--compile-commands` exit 2. Both checks run together when
+`--compile-commands` is given. The source scan runs in
+`scripts/run-quality-gates.sh` (and therefore the hooks and
+`scripts/validate.sh`) and in the CI static checks; `nexigen_rtti_gate` (source
+scan plus compile-command check) and `nexigen_rtti_gate_selftest` run in CTest
+with the Python-absent `SKIP_RETURN_CODE 77` fallback, and
+`tests/quality/rtti_gate_test.py` covers the failure/success matrix. The
+`--self-test` covers both parts with synthetic fixtures.
 
 ## Module layering
 
@@ -425,7 +464,11 @@ configuration independent where it must be: optional viewer targets and the
 global `nexigen_options` compile options (compiler warning set, sanitizers, LTO)
 are ignored because they legitimately differ per tree, and build-tree dependency
 paths are normalised to `${BUILD}`. The fixture is per COM setting; configuring
-a canonical COM or COM-off tree regenerates it.
+a canonical COM or COM-off tree regenerates it. Because `nexigen_options`
+compile options are ignored here, the RTTI mode is verified separately:
+`nexigen_rtti_gate` (`cmake/check_rtti_policy.py --compile-commands`) requires
+every project compile command to carry `-frtti` for COM ON or `-fno-rtti` for
+COM OFF in both configured trees, with no extra ignored baseline rows.
 
 ## Hooks
 

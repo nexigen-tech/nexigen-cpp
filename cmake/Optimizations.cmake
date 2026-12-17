@@ -5,14 +5,17 @@ function(nexigen_set_optimizations target_name)
         # Базовые ограничения архитектуры Real-Time (действуют всегда: и в Debug, и в Release)
         target_compile_options(${target_name} INTERFACE
             -fno-exceptions         # Полный запрет try/catch/throw
-            -fno-rtti               # Полный запрет dynamic_cast и typeid
         )
         if(NEXIGEN_ENABLE_COM)
-            # iceoryx2 public C++ headers use typeid; keep one RTTI/ABI mode
-            # across every COM-build TU so mixed -fno-rtti/-frtti weak
-            # vtables (for example std::shared_ptr control blocks) do not
-            # differ. Production code still never uses RTTI.
+            # COM-wide RTTI mode (ADR 0048): iceoryx2 public C++ headers use
+            # typeid and every project TU must share one RTTI/ABI mode so
+            # mixed -fno-rtti/-frtti weak vtables (for example std::shared_ptr
+            # control blocks) do not differ. Production code still never uses
+            # RTTI constructs (cmake/check_rtti_policy.py).
             target_compile_options(${target_name} INTERFACE -frtti)
+        else()
+            # COM-free strict no-RTTI mode (ADR 0048): no dynamic_cast/typeid.
+            target_compile_options(${target_name} INTERFACE -fno-rtti)
         endif()
 
         # Экстремальные оптимизации только для Release и RelWithDebInfo

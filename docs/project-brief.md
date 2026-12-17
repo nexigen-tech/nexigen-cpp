@@ -18,10 +18,10 @@
 | `source_cpp` | 247 |
 | `cli_tools` | 20 |
 | `capabilities` | 196 |
-| `requirements` | 1501 |
-| `scenarios` | 4277 |
-| `adrs` | 46 |
-| `archived_changes` | 314 |
+| `requirements` | 1502 |
+| `scenarios` | 4282 |
+| `adrs` | 47 |
+| `archived_changes` | 315 |
 <!-- architecture-facts:end -->
 
 ## 1. Что это
@@ -40,7 +40,9 @@ GUI-инструменты. Ubuntu 26.04 LTS, x86-64/ARM64. Актуальные
   Никаких мьютексов, аллокаций, форматирования и I/O у производителя.
 - **`-fno-exceptions -fno-rtti`** глобально в COM-free сборке; при
   `NEXIGEN_ENABLE_COM=ON` RTTI включается для всех TU сборки, потому что
-  публичные заголовки iceoryx2 используют `typeid` (см. §4). Fallible API
+  публичные заголовки iceoryx2 используют `typeid` (см. §4; решение —
+  `docs/adr/0048-com-rtti-mode.md`). Production-код RTTI-конструкции не
+  использует — это проверяет `cmake/check_rtti_policy.py`. Fallible API
   возвращает `core::Result<T, ErrorCode>` / `core::Status`
   поверх `std::expected`; `.value()` запрещён — ветвление по
   `has_value()`/`.error()` (есть страж `cmake/check_result_value.py`).
@@ -135,8 +137,10 @@ HTTP/SSE/Prometheus. Время: `chronod` → shm-блок `/nexigen-timebase` 
 - `nexigen_com` линкует `iceoryx2-cxx::static-lib-cxx` и требует RTTI (iceoryx2
   выводит имена payload-типов через `typeid`). В COM-сборке `-frtti` действует
   согласованно для всех TU, чтобы смешение `-fno-rtti`/`-frtti` не ломало ABI
-  `std::shared_ptr`; production-код RTTI не использует. COM-free сборка остаётся
-  на `-fno-rtti`. Это осознанное исключение.
+  `std::shared_ptr`; production-код RTTI не использует (запрет и проверка
+  compile-команд — `cmake/check_rtti_policy.py`). COM-free сборка остаётся
+  на `-fno-rtti`. Это осознанное исключение зафиксировано в
+  `docs/adr/0048-com-rtti-mode.md`.
 - `com` — тонкая обёртка, скрывающая `iox2::` от прикладного кода; `com::Error` —
   своя модель ошибок, типы iceoryx2 наружу не протекают.
 - **Event-система** (`com/event-system`, см. `docs/com-event-system.md`):

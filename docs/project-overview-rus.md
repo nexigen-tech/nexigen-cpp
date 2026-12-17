@@ -1,7 +1,7 @@
 # nexigen-cpp — краткое описание проекта
 
 **Актуально на:** 9 декабря 2026, `HEAD` = `28bd3ef`.
-**Платформа:** C++23, Linux (целевая — Ubuntu 26.04 LTS), GCC и Clang, `-fno-exceptions -fno-rtti`.
+**Платформа:** C++23, Linux (целевая — Ubuntu 26.04 LTS), GCC и Clang, `-fno-exceptions` всегда, `-fno-rtti` в COM-free сборке и `-frtti` для всех TU при `NEXIGEN_ENABLE_COM=ON` (ADR 0048); production-код RTTI-конструкции не использует.
 **Роль:** ядро экосистемы nexigen — библиотека и набор инструментов для систем жёсткого реального времени и симуляторов аппаратуры.
 
 Актуальные факты репозитория (обновляются командой
@@ -17,10 +17,10 @@
 | `source_cpp` | 247 |
 | `cli_tools` | 20 |
 | `capabilities` | 196 |
-| `requirements` | 1501 |
-| `scenarios` | 4277 |
-| `adrs` | 46 |
-| `archived_changes` | 314 |
+| `requirements` | 1502 |
+| `scenarios` | 4282 |
+| `adrs` | 47 |
+| `archived_changes` | 315 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение

@@ -53,9 +53,9 @@ int g_failures = 0;
 template <class T> void check_layout(std::size_t size, std::size_t alignment, const char* name) {
     NX_CHECK(sizeof(T) == size);
     NX_CHECK(alignof(T) == alignment);
-    // The iceoryx2 payload identity is the mangled C++ name; the COM build of
-    // this test opts into RTTI directly so the pin can call `typeid` without
-    // linking the transport target.
+    // The iceoryx2 payload identity is the mangled C++ name; in a COM build
+    // this test inherits -frtti from nexigen_options (ADR 0048), so the pin
+    // can call `typeid` without a local source override or linking transport.
 #if defined(NEXIGEN_CONTRACTS_COM)
     NX_CHECK(std::string_view(typeid(T).name()) == name);
 #else

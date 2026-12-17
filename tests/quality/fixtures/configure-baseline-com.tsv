@@ -293,7 +293,7 @@ nexigen_options	INTERFACE_LIBRARY	LINK_LIBRARIES
 nexigen_options	INTERFACE_LIBRARY	INTERFACE_LINK_LIBRARIES	
 nexigen_options	INTERFACE_LIBRARY	INTERFACE_INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/include>,$<INSTALL_INTERFACE:include>
 nexigen_options	INTERFACE_LIBRARY	INTERFACE_COMPILE_DEFINITIONS	
-nexigen_options	INTERFACE_LIBRARY	INTERFACE_COMPILE_OPTIONS	-Wall,-Wextra,-Wpedantic,-Werror,-Wshadow,-Wnon-virtual-dtor,-Wold-style-cast,-Wcast-align,-Wunused,-Woverloaded-virtual,-Wconversion,-Wsign-conversion,-Wnull-dereference,-Wdouble-promotion,-Wformat=2,-Wduplicated-cond,-Wduplicated-branches,-Wlogical-op,-Wuseless-cast,-fno-exceptions,-fno-rtti,$<$<OR:$<CONFIG:Release>,$<CONFIG:RelWithDebInfo>>:,-O3,-fno-signed-zeros,-fno-trapping-math,-fomit-frame-pointer,>,$<$<OR:$<CONFIG:Release>,$<CONFIG:RelWithDebInfo>>:,-march=native,-mtune=native,>,$<$<CONFIG:Release,RelWithDebInfo>:-flto=32>
+nexigen_options	INTERFACE_LIBRARY	INTERFACE_COMPILE_OPTIONS	-Wall,-Wextra,-Wpedantic,-Werror,-Wshadow,-Wnon-virtual-dtor,-Wold-style-cast,-Wcast-align,-Wunused,-Woverloaded-virtual,-Wconversion,-Wsign-conversion,-Wnull-dereference,-Wdouble-promotion,-Wformat=2,-Wduplicated-cond,-Wduplicated-branches,-Wlogical-op,-Wuseless-cast,-fno-exceptions,-frtti,$<$<OR:$<CONFIG:Release>,$<CONFIG:RelWithDebInfo>>:,-O3,-fno-signed-zeros,-fno-trapping-math,-fomit-frame-pointer,>,$<$<OR:$<CONFIG:Release>,$<CONFIG:RelWithDebInfo>>:,-march=native,-mtune=native,>,$<$<CONFIG:Release,RelWithDebInfo>:-flto=32>
 nexigen_options	INTERFACE_LIBRARY	PRECOMPILE_HEADERS	
 nexigen_options	INTERFACE_LIBRARY	INTERFACE_PRECOMPILE_HEADERS	
 nexigen_phm	STATIC_LIBRARY	SOURCES	${SOURCE}/src/phm/checkpoint_identity.cpp,${SOURCE}/src/phm/fault_log_verify.cpp,${SOURCE}/src/phm/fault_storage.cpp,${SOURCE}/src/phm/logical_fork.cpp,${SOURCE}/src/phm/phm_manifest.cpp,${SOURCE}/src/phm/posix_watchdog_device.cpp,${SOURCE}/src/phm/supervisor.cpp,${SOURCE}/src/phm/vocabulary_json.cpp,${SOURCE}/src/phm/watchdog.cpp,${SOURCE}/src/phm/watchdog_config.cpp
@@ -420,7 +420,7 @@ nexigen_videoview_com	STATIC_LIBRARY	INTERFACE_PRECOMPILE_HEADERS
 nexigen_videoview_model	STATIC_LIBRARY	SOURCES	model/decode.cpp,model/frame_handoff.cpp,model/live_frame_source.cpp,model/offline_frame_source.cpp,model/stream_entry.cpp,model/stream_registry.cpp,model/videoview_config.cpp,model/viewer_telemetry.cpp
 nexigen_videoview_model	STATIC_LIBRARY	INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/tools/nexigen-videoview>,$<BUILD_INTERFACE:${SOURCE}/tools/nexigen-videoview/model>,$<BUILD_INTERFACE:${SOURCE}/tools/nexigen-videoview/backend>
 nexigen_videoview_model	STATIC_LIBRARY	COMPILE_DEFINITIONS	$<$<PLATFORM_ID:Linux>:_GNU_SOURCE>
-nexigen_videoview_model	STATIC_LIBRARY	COMPILE_OPTIONS	-frtti
+nexigen_videoview_model	STATIC_LIBRARY	COMPILE_OPTIONS	
 nexigen_videoview_model	STATIC_LIBRARY	LINK_LIBRARIES	nexigen_core,nexigen_recorder,nexigen_logging,nexigen_metrics,nexigen_viewer_common,Threads::Threads
 nexigen_videoview_model	STATIC_LIBRARY	INTERFACE_LINK_LIBRARIES	nexigen_core,nexigen_recorder,nexigen_logging,nexigen_metrics,nexigen_viewer_common,$<LINK_ONLY:Threads::Threads>
 nexigen_videoview_model	STATIC_LIBRARY	INTERFACE_INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/tools/nexigen-videoview>,$<BUILD_INTERFACE:${SOURCE}/tools/nexigen-videoview/model>,$<BUILD_INTERFACE:${SOURCE}/tools/nexigen-videoview/backend>

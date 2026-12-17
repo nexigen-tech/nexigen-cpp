@@ -27,7 +27,6 @@ set(NEXIGEN_CANVIEW_MODEL_SOURCES
     model/heatmap.cpp
     model/overwrite_key.cpp
     model/overwrite_table.cpp
-    model/rtti_anchor.cpp
     model/sequence_tracker.cpp
     model/slot_bitset.cpp
     model/session_export.cpp
@@ -49,10 +48,8 @@ target_include_directories(nexigen_canview_model PUBLIC
     $<BUILD_INTERFACE:${NEXIGEN_CANVIEW_DIR}/model>)
 target_compile_definitions(nexigen_canview_model PUBLIC
     $<$<PLATFORM_ID:Linux>:_GNU_SOURCE>)
-# The test target links nexigen::com, whose iceoryx2 dependency enables RTTI;
-# keep the model on the same RTTI setting so polymorphic typeinfo matches.
-target_compile_options(nexigen_canview_model PRIVATE -frtti)
-set_source_files_properties(model/rtti_anchor.cpp model/snapshot_source.cpp PROPERTIES COMPILE_OPTIONS "-frtti")
+# RTTI mode comes from nexigen_options for every project target (ADR 0048);
+# no local -frtti override is needed, and the obsolete typeinfo anchor is gone.
 target_link_libraries(nexigen_canview_model PUBLIC
     nexigen_core nexigen_chrono nexigen_hw_can nexigen_canopen nexigen_canopen_decode
     nexigen_viewer_common

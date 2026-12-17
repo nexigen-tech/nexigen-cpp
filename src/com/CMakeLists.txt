@@ -12,7 +12,9 @@ target_compile_definitions(nexigen_com PUBLIC
     $<$<PLATFORM_ID:Linux>:_GNU_SOURCE>)
 target_link_libraries(nexigen_com PUBLIC nexigen_core
     iceoryx2-cxx::static-lib-cxx)
-target_compile_options(static-lib-cxx INTERFACE -frtti)
+# Do not mutate the third-party iceoryx2 target's RTTI options here:
+# nexigen_options supplies the COM-wide RTTI mode to every project target
+# (ADR 0048).
 
 target_sources(nexigen_com
     PUBLIC

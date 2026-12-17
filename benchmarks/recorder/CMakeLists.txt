@@ -34,8 +34,14 @@ target_compile_definitions(nexigen_mcap_bench INTERFACE
 # TU is isolated in its own object library compiled with exceptions enabled and
 # linked only into this benchmark. Production targets never see it.
 add_library(nexigen_mcap_bench_impl OBJECT mcap_impl.cpp mcap_adapter.cpp)
+# Keep the build-mode flag from nexigen_options (ADR 0048) and re-enable
+# exceptions after it for MCAP's throw; interface link order preserves that.
+add_library(mcap_bench_exceptions INTERFACE)
+target_compile_options(mcap_bench_exceptions INTERFACE -fexceptions)
 target_link_libraries(nexigen_mcap_bench_impl PRIVATE
     nexigen_mcap_bench
+    nexigen_options
+    mcap_bench_exceptions
     nlohmann_json::nlohmann_json
     Threads::Threads)
 target_include_directories(nexigen_mcap_bench_impl PRIVATE
@@ -45,7 +51,6 @@ target_compile_definitions(nexigen_mcap_bench_impl PRIVATE
     JSON_NOEXCEPTION=1
     _GNU_SOURCE
     _POSIX_C_SOURCE=200809L)
-target_compile_options(nexigen_mcap_bench_impl PRIVATE -fexceptions)
 
 add_executable(nexigen_storage_bench
     main.cpp

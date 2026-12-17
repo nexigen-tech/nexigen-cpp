@@ -1,5 +1,53 @@
 # Changelog
 
+## Unreleased — formalize-com-rtti
+
+Formalize the build-mode-wide COM RTTI policy (ADR 0048), clean up redundant
+overrides and add a mechanical RTTI policy gate; no runtime, hot-path, wire or
+public API changes.
+
+- **Decision and configuration sync.** Added `docs/adr/0048-com-rtti-mode.md`
+  recording the iceoryx2 `typeid` requirement, the mixed-RTTI ABI failure
+  evidence from `close-full-test-matrix` (`asan-com`), the decision (`-fno-exceptions`
+  always; COM-free `-fno-rtti`; COM-on `-frtti` for every project TU via
+  `nexigen_options`; production code never uses RTTI constructs) and rejected
+  localization/fork alternatives. Synchronized `cmake/Optimizations.cmake` to
+  one explicit mode branch and updated `openspec/config.yaml` mandate 2,
+  `docs/architecture.md`, `docs/project-brief.md`, `docs/project-overview*.md`,
+  `README.md`, `docs/agents/architecture-rules.md` (new rule 4.5 `[now]` plus
+  refinement log) and `docs/agents/quality-gates.md`.
+- **CMake cleanup.** Removed the redundant `src/com` `INTERFACE -frtti`, local
+  canview/videoview `-frtti` options, source-level `-frtti` on the contracts
+  payload golden test (comment updated), and deleted the obsolete
+  `tools/nexigen-canview/model/rtti_anchor.cpp`. Kept the explicit `-frtti` on
+  the standalone `nexigen_com_message_negative_compile` direct compiler command
+  and attached `nexigen_options` to the standalone test targets plus the opt-in
+  MCAP benchmark target (with its `-fexceptions` ordered last). Regenerated the
+  COM configure fixture (only the `nexigen_options` RTTI option and removed
+  viewer override changed); the nocom fixture is unchanged, and the
+  `header_ratio` reference ceiling is recorded at 1.485 (567 headers / 382 cpp)
+  after removing the obsolete tool TU.
+- **RTTI policy gate and wiring.** New `cmake/check_rtti_policy.py` scans
+  production sources under `include/ src/ tools/ examples/ benchmarks/` for
+  `typeid`, `dynamic_cast`, `type_info`, `bad_cast`, `bad_typeid` and
+  `<typeinfo>`/`"typeinfo"` (comments/literals ignored, `// NX_ALLOW_RTTI <reason>`
+  opt-out, tests excluded), and checks every project compile command in
+  `compile_commands.json` for the expected `-frtti`/`-fno-rtti` mode. New
+  `tests/quality/rtti_gate_test.py` covers the pass/fail matrix; `nexigen_rtti_gate`
+  and `nexigen_rtti_gate_selftest` are registered in CTest with the Python-absent
+  skip fallback, `check_rtti_policy` is in `scripts/run-quality-gates.sh`, CI
+  static checks run the source scan, and the `quality/definition-of-done`
+  traceability row/note names the gate.
+- **Recorded result.** Tested `HEAD dd6714bd9d849ea006bc58c93ff10957c2497589`
+  plus the applied change working tree on 2026-12-17 (host `v86e9-algo`) with
+  `NEXIGEN_ICEORYX2_SOURCE_DIR=$PWD/build-release-com/_deps/iceoryx2-src scripts/run-test-matrix.sh -j 64`:
+  all eight cells `PASS`, exit 0, zero failed tests, no omitted cell, 36 m 11 s
+  total. COM-free cells: 121 total / 119 passed / 2 skipped (`can_vcan_smoke`,
+  `nexigen_install_surface_test`); COM cells: 225 total / 224 passed / 1 skipped
+  (`can_vcan_smoke`). Targeted canview/videoview/contracts/app/negative/packaging
+  smoke tests and both configure-equivalence modes pass; per-cell evidence is
+  recorded in `openspec/changes/formalize-com-rtti/design.md` ("Recorded evidence").
+
 ## Unreleased — close-full-test-matrix
 
 Eight-cell sequential full test matrix and honest local validation; closes the
