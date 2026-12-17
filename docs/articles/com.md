@@ -84,7 +84,7 @@ application / daemon
 - E2E-профили защищают от искажения, повторов, потерь, переупорядочения и ошибочной доставки; `max_delta_counter` ограничивает допустимый разрыв.
 - `EventConsumerSet` — до 16 consumer'ов в одном наборе; больше — несколько наборов/потоков.
 - `EventHeader` фиксирован (72 байта); native domain/epoch — авторитетны, canonical projection — опциональна.
-- Модуль требует `NEXIGEN_ENABLE_COM=ON`; ради cold-path механизма имён типов iceoryx2 он локально включает RTTI, хотя остальной проект собирается с `-fno-rtti`.
+- Модуль требует `NEXIGEN_ENABLE_COM=ON`; ради механизма имён типов iceoryx2 (`typeid` в его публичных заголовках) COM-on сборка включает `-frtti` для каждого TU через `nexigen_options` (ADR 0048), тогда как COM-free сборка остаётся на `-fno-rtti`. Production-исходники не используют RTTI-конструкции и проверяются `cmake/check_rtti_policy.py` (тесты могут включать RTTI только для ABI pins).
 
 ## Capabilities
 

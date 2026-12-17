@@ -10,14 +10,7 @@ dependency discovery, and optional command-line tool installation.
 
 ### Requirement: Installable header and library tree
 
-The project SHALL define install rules that place the public headers of the package — the
-headers under `include/nexigen/` that are not under a `detail/` directory — under
-`<prefix>/<includedir>/nexigen/`, and every built module archive under `<prefix>/<libdir>/`,
-using the `GNUInstallDirs` conventions. A header under a `detail/` directory SHALL NOT be
-installed, except the two documented definitions-support headers
-`nexigen/app/detail/application_impl.hpp` and
-`nexigen/app/detail/application_impl_definitions.hpp`. No `.cpp`, `.cc` or `.c` file SHALL be
-installed under `<prefix>/<includedir>/`.
+The project SHALL define install rules that place public headers under `include/nexigen/` (not `detail/`) and every built module archive using `GNUInstallDirs`. Only the eight documented `app/detail/` definitions-support headers SHALL be installed as detail exceptions: `application_impl.hpp`, `application_impl_definitions.hpp`, `application_impl_state.hpp`, `application_instruments_definitions.hpp`, `application_supervision.hpp` and `iceoryx2_policy_impl.hpp` are COM-only; `telemetry_core_impl.hpp` and `policies_impl.hpp` install in both COM modes. No `.cpp`, `.cc` or `.c` file SHALL be installed under `<prefix>/<includedir>`.
 
 #### Scenario: Headers are installed
 
@@ -27,7 +20,7 @@ installed under `<prefix>/<includedir>/`.
 #### Scenario: Detail headers are not installed
 
 - **WHEN** the same install runs
-- **THEN** no path under `<prefix>/include/nexigen/*/detail/` exists except `nexigen/app/detail/application_impl.hpp` and `nexigen/app/detail/application_impl_definitions.hpp`
+- **THEN** no path under `<prefix>/include/nexigen/*/detail/` exists except the eight documented definitions-support headers allowed for that COM mode: the two COM-free support headers in both modes and all eight in a COM build
 
 #### Scenario: No source file is installed under include
 

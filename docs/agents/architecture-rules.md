@@ -134,7 +134,7 @@ in the wrong place.
 |---|---|---|
 | 7.1 | Cyclomatic complexity ≤ 15 per function (target 12). | [now] (`check_complexity.py`) |
 | 7.2 | A header over ~1 000 lines or a module directory over ~60 public headers needs a stated reason in its owning spec or an issue under `.scratch/` to split it. Split headers along declaration/definitions seams: a budgeted public facade declares the API over opaque `detail/` state, its runtime bodies and template definitions live in installed definitions-support headers under `detail/` (with compiled built-in instantiations in `src/<module>/`), and large translation units are split along their phase seams while keeping every function CCN ≤ 15. The budgeted public facades `app/application.hpp` (≤ 50), `app/telemetry_core.hpp` (≤ 15), the four policy declaration surfaces (≤ 30 each) and the `app/detail/` definitions-support headers are checked mechanically by `cmake/check_header_closure.py` against `cmake/header-closure-budget.tsv`; `application_impl.hpp` is a declaration surface over opaque `ApplicationImplState`, with optional instruments/events definitions and policy support split out (ADR 0047); the `exec` large units `suite_manifest.cpp` and `execution_manager.cpp` are split into validation/launch units in `nexigen_exec_manifest`/`nexigen_exec_supervision`. | [now] (`check_header_closure.py`) |
-| 7.3 | Build-budget fan-in ≤ 150, with JSON reachability (`json_reach_share`, `json_direct_carriers`) and closure concentration (`header_closure_over_50`) budgeted as shrink-only shares; the JSON rows' targets are met and carry no date, and only `header_closure_over_50` is dated (ADR 0030, ADR 0032). A header that many modules include is foundational and listed in `quality/foundational-headers.txt`. | [now] (`check_build_budget.py`) |
+| 7.3 | Build-budget fan-in ≤ 150, with JSON reachability (`json_reach_share`, `json_direct_carriers`) and closure concentration (`header_closure_over_50`) budgeted as shrink-only shares; the JSON rows' targets are met and carry no date, and only `header_closure_over_50` is dated (ADR 0030, ADR 0032). Ceiling, target or target-date relaxations require an ADR naming the metric and are rejected against the committed baseline by `check_build_budget.py` (ADR 0049). A header that many modules include is foundational and listed in `quality/foundational-headers.txt`. | [now] (`check_build_budget.py`) |
 | 7.4 | A change that makes a module's public surface larger is justified in the proposal's Impact section. | [review] |
 | 7.5 | A public facade **declares**, it does not define: the runtime body and state live in `detail/`, compiled units under `src/<module>/` provide the definitions, and the header's include closure is budgeted. | [now] for `app/application.hpp` and `app/telemetry_core.hpp` (`check_header_closure.py`); [review] elsewhere |
 | 7.6 | A facade, type or adapter header lives in the file set of the module target that owns it: `*_com` headers belong to the `*_com` target, not to the primary target it adapts. A module's build file is `src/<module>/CMakeLists.txt`; the root file does not define targets. | [now] |
@@ -300,3 +300,12 @@ Before opening a change that touches module boundaries, answer in the proposal:
   `-frtti` overrides and `tools/nexigen-canview/model/rtti_anchor.cpp` were
   removed; `openspec/config.yaml`, architecture/brief/overview/README and the
   quality-gates page were synchronized.
+- 2026-12-17: `quality-docs-governance` landed (ADR 0049). Rule 7.3 now records
+  baseline-backed build-budget governance: `quality/build-budget.tsv` has a
+  per-row `adr` cell and `check_build_budget.py` rejects ceiling/target/target-date
+  relaxations against `HEAD` (or `--baseline`/`--git-ref`) unless the row names
+  an existing ADR mentioning the metric, with legacy four-column baseline
+  compatibility and unchanged shrink-only/stale/dated-target checks. Active
+  quality-gates, RTTI guide/article wording and the packaging support-header
+  spec were synchronized (including the build-enforced MCAP `-fexceptions`
+  benchmark exception contract).

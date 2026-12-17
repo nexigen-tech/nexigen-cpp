@@ -9,10 +9,13 @@ zero-copy shared memory for a central daemon.
 This guide is the exhaustive reference: the object model, every public type,
 the concurrency contract, all six sinks, and runnable examples for each common
 pattern. It assumes C++23 (concepts, `std::source_location`, `std::jthread`) and
-a project built with exceptions and RTTI disabled — so every fallible call
-returns a `core::Result<T>` or `core::Status` (test with `has_value()` / the
-explicit `bool`, recover with `*result`, read the error with `.error()`; never
-call `.value()`).
+a project built with `-fno-exceptions` always and RTTI following the build mode
+(COM-free `-fno-rtti`; COM-on `-frtti` for every TU through `nexigen_options`,
+ADR 0048); production code never uses RTTI constructs and is checked by
+`cmake/check_rtti_policy.py` (tests may opt in only for ABI pins). Every
+fallible call returns a `core::Result<T>` or `core::Status` (test with
+`has_value()` / the explicit `bool`, recover with `*result`, read the error
+with `.error()`; never call `.value()`).
 
 Companions: [`trace-daemon.md`](trace-daemon.md) covers the central daemon;
 `openspec/specs/tracing/*` is the normative behaviour contract.

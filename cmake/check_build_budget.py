@@ -38,8 +38,16 @@ fails after that date while missing its target. `incremental_p95_ms` is
 report-only: `measure_build_budget.py` writes it and the gate does not enforce
 it.
 
+Every row carries an optional `adr` cell naming an existing decision record
+under `docs/adr/` that mentions the metric. The gate compares the current file
+with the committed baseline (`HEAD` by default, or `--baseline PATH` /
+`--git-ref REF`) and rejects a ceiling or target increase, or a target-date
+removal or extension, without a valid row ADR (ADR 0049). A legacy four-column
+baseline is accepted as `adr="-"`, and an absent baseline is treated as empty.
+
 Usage:
   check_build_budget.py [--root DIR] [--foundational PATH] [--budget PATH]
+                        [--baseline PATH] [--git-ref REF]
                         [--today YYYY-MM-DD] [--self-test]
 """
 
@@ -48,6 +56,7 @@ from __future__ import annotations
 import argparse
 import datetime as _dt
 import re
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -59,6 +68,8 @@ import header_graph  # noqa: E402  (shared project-include graph)
 
 DEFAULT_FOUNDATIONAL = "quality/foundational-headers.txt"
 DEFAULT_BUDGET = "quality/build-budget.tsv"
+DEFAULT_GIT_REF = "HEAD"
+ADR_DIR = "docs/adr"
 FAN_IN_CEILING = 150
 FOUNDATIONAL_CAP = 8
 ROOT_CMAKE_LINE_CEILING = 400
@@ -66,7 +77,16 @@ INCLUDE = re.compile(r'#\s*include\s*[<"]([^>"]+)[>"]')
 SOURCE_SUFFIXES = (".hpp", ".cpp", ".h", ".cc")
 SCAN_DIRS = ("include", "src", "tests", "tools")
 HEADER_COMMENT = "# header\treason"
-BUDGET_COMMENT = "# metric\tvalue\ttarget\ttarget_date"
+BUDGET_COMMENT = "# metric\tvalue\ttarget\ttarget_date\tadr"
+LEGACY_BUDGET_COMMENT = "# metric\tvalue\ttarget\ttarget_date"
+ADR_PATTERN = re.compile(r"[0-9]{4}-[a-z0-9][a-z0-9-]*\.md")
+ENFORCED_METRICS = (
+    "public_headers",
+    "header_ratio",
+    "json_reach_share",
+    "json_direct_carriers",
+    "header_closure_over_50",
+)
 # A closure above 50 project headers is the wide tail: the median public header
 # reaches about 6, and the concentration that costs compile time starts here
 # (ADR 0030).
@@ -101,8 +121,10 @@ def parse_foundational(text: str) -> tuple[dict[str, str], list[str]]:
     return entries, errors
 
 
-def parse_budget(text: str) -> tuple[dict[str, tuple[float, float, str]], list[str]]:
-    entries: dict[str, tuple[float, float, str]] = {}
+def parse_budget(text: str, root: Path, *,
+                 legacy: bool = False) -> tuple[
+        dict[str, tuple[float, float, str, str]], list[str]]:
+    entries: dict[str, tuple[float, float, str, str]] = {}
     errors: list[str] = []
     header_seen = False
     for number, raw in enumerate(text.splitlines(), start=1):
@@ -110,37 +132,63 @@ def parse_budget(text: str) -> tuple[dict[str, tuple[float, float, str]], list[s
             continue
         if raw.startswith("#"):
             if not header_seen:
-                header_seen = raw.strip() == BUDGET_COMMENT
+                stripped = raw.strip()
+                if stripped == BUDGET_COMMENT or (
+                        legacy and stripped == LEGACY_BUDGET_COMMENT):
+                    header_seen = True
             continue
         cells = raw.split("\t")
-        if len(cells) != 4:
-            errors.append(f"budget:{number}: expected 4 tab-separated fields, got {len(cells)}")
+        if len(cells) == 5:
+            metric, value_text, target_text, date_text, adr = (
+                cell.strip() for cell in cells)
+        elif legacy and len(cells) == 4:
+            metric, value_text, target_text, date_text = (
+                cell.strip() for cell in cells)
+            adr = "-"
+        else:
+            errors.append(f"budget:{number}: expected 5 tab-separated fields, "
+                          f"got {len(cells)}")
             continue
-        metric, value_text, target_text, date_text = (cell.strip() for cell in cells)
         try:
             value = float(value_text)
         except ValueError:
             if value_text == "-":
-                entries[metric] = (float("nan"), float("nan"), date_text)
+                value = float("nan")
+            else:
+                errors.append(f"budget:{number}: value '{value_text}' is not a number")
                 continue
-            errors.append(f"budget:{number}: value '{value_text}' is not a number")
-            continue
         try:
             target = float(target_text)
         except ValueError:
-            if target_text != "-":
+            if target_text == "-":
+                target = float("nan")
+            else:
                 errors.append(f"budget:{number}: target '{target_text}' is not a number")
                 continue
-            target = float("nan")
         if date_text != "-":
             try:
                 _dt.date.fromisoformat(date_text)
             except ValueError:
                 errors.append(f"budget:{number}: target_date '{date_text}' is not an ISO date")
                 continue
-        entries[metric] = (value, target, date_text)
+        if adr != "-":
+            if not ADR_PATTERN.fullmatch(adr):
+                errors.append(
+                    f"budget:{number}: adr '{adr}' is not a docs/adr file name")
+                continue
+            adr_path = root / ADR_DIR / adr
+            if not adr_path.is_file():
+                errors.append(
+                    f"budget:{number}: adr file is missing: {ADR_DIR}/{adr}")
+                continue
+            if metric not in adr_path.read_text(encoding="utf-8"):
+                errors.append(
+                    f"budget:{number}: {ADR_DIR}/{adr} does not mention metric "
+                    f"'{metric}'")
+                continue
+        entries[metric] = (value, target, date_text, adr)
     if not header_seen:
-        errors.append("budget: missing the metric/value/target/target_date header")
+        errors.append("budget: missing the metric/value/target/target_date/adr header")
     return entries, errors
 
 
@@ -235,14 +283,14 @@ def _number(value: float) -> str:
 
 
 def enforce_shrink_only(metric: str, value: float,
-                        entry: tuple[float, float, str] | None, today: _dt.date,
+                        entry: tuple[float, float, str, str] | None, today: _dt.date,
                         label: str, value_text: str, errors: list[str],
                         tolerance: float) -> None:
     """Apply the ceiling, shrink-only and dated-target rules to one row."""
     if entry is None:
         errors.append(f"budget: no {metric} row")
         return
-    ceiling, target, date_text = entry
+    ceiling, target, date_text, _adr = entry
     if value > ceiling + 1e-9:
         errors.append(f"budget: {label} {value_text} exceeds the recorded ceiling "
                       f"{_number(ceiling)}")
@@ -255,13 +303,78 @@ def enforce_shrink_only(metric: str, value: float,
                       f"dated {date_text}")
 
 
-def run(root: Path, foundational_path: Path, budget_path: Path, today: _dt.date) -> int:
+def _tolerance(metric: str) -> float:
+    return 1e-3 if metric == "header_ratio" else 1e-9
+
+
+def compare_baseline(current: dict[str, tuple[float, float, str, str]],
+                     baseline: dict[str, tuple[float, float, str, str]],
+                     _root: Path) -> list[str]:
+    """Reject relaxations relative to the committed baseline without a row ADR."""
+    errors: list[str] = []
+    for metric in ENFORCED_METRICS:
+        old = baseline.get(metric)
+        new = current.get(metric)
+        if old is None or new is None or new[3] != "-":
+            continue
+        old_value, old_target, old_date, _old_adr = old
+        new_value, new_target, new_date, _new_adr = new
+        tolerance = _tolerance(metric)
+        if new_value > old_value + tolerance:
+            errors.append(
+                f"budget: {metric}: value relaxed from {_number(old_value)} to "
+                f"{_number(new_value)} without an ADR")
+        if new_target > old_target + tolerance:
+            errors.append(
+                f"budget: {metric}: target relaxed from {_number(old_target)} to "
+                f"{_number(new_target)} without an ADR")
+        if old_date != "-" and (new_date == "-" or new_date > old_date):
+            new_desc = "- (removed)" if new_date == "-" else new_date
+            errors.append(
+                f"budget: {metric}: target_date relaxed from {old_date} to "
+                f"{new_desc} without an ADR")
+    return errors
+
+
+def load_baseline(root: Path, baseline_path: str | None, git_ref: str,
+                  budget_path: Path) -> dict[str, tuple[float, float, str, str]]:
+    """Load the baseline rows; an absent or malformed baseline is empty."""
+    if baseline_path:
+        path = Path(baseline_path)
+        if not path.is_absolute():
+            path = root / path
+        try:
+            text = path.read_text(encoding="utf-8")
+        except OSError:
+            return {}
+    else:
+        try:
+            relative = budget_path.relative_to(root)
+        except ValueError:
+            relative = Path(DEFAULT_BUDGET)
+        result = subprocess.run(
+            ["git", "-C", str(root), "show", f"{git_ref}:{relative.as_posix()}"],
+            capture_output=True,
+            text=True,
+        )
+        if result.returncode != 0:
+            return {}
+        text = result.stdout
+    rows, errors = parse_budget(text, root, legacy=True)
+    return {} if errors else rows
+
+
+def run(root: Path, foundational_path: Path, budget_path: Path, today: _dt.date,
+        baseline_path: str | None = None, git_ref: str = DEFAULT_GIT_REF) -> int:
     foundational, errors = parse_foundational(foundational_path.read_text(encoding="utf-8")) \
         if foundational_path.is_file() else ({}, [])
     errors = list(errors)
-    budget, budget_errors = parse_budget(budget_path.read_text(encoding="utf-8")) \
+    budget, budget_errors = parse_budget(budget_path.read_text(encoding="utf-8"), root) \
         if budget_path.is_file() else ({}, [])
     errors.extend(budget_errors)
+    if not budget_errors and budget_path.is_file():
+        baseline = load_baseline(root, baseline_path, git_ref, budget_path)
+        errors.extend(compare_baseline(budget, baseline, root))
     for header, reason in foundational.items():
         if not (root / header).is_file():
             errors.append(f"budget: foundational header is missing: {header}")
@@ -343,13 +456,13 @@ def self_test() -> int:
             budget.write_text(BUDGET_COMMENT +
                               f"\npublic_headers\t{public}\n"
                               f"header_ratio\t{ratio}\n"
-                              "json_reach_share\t0.0\t-\t-\n"
-                              "json_direct_carriers\t0\t-\t-\n"
-                              "header_closure_over_50\t0\t-\t-\n",
+                              "json_reach_share\t0.0\t-\t-\t-\n"
+                              "json_direct_carriers\t0\t-\t-\t-\n"
+                              "header_closure_over_50\t0\t-\t-\t-\n",
                               encoding="utf-8")
 
         foundational.write_text(HEADER_COMMENT + "\n", encoding="utf-8")
-        write_budget("1\t-\t-", "0.001\t-\t-")
+        write_budget("1\t-\t-\t-", "0.001\t-\t-\t-")
         if run(root, foundational, budget, today) != 1:
             print("self-test FAILED: fan-in above the ceiling passed")
             return 1
@@ -359,26 +472,26 @@ def self_test() -> int:
             print("self-test FAILED: a header ratio above the ceiling passed")
             return 1
         (root / "include/nexigen/b.hpp").write_text("#pragma once\n", encoding="utf-8")
-        write_budget("1\t-\t-", "1.0\t-\t-")
+        write_budget("1\t-\t-\t-", "1.0\t-\t-\t-")
         if run(root, foundational, budget, today) != 1:
             print("self-test FAILED: a public header above the ceiling passed")
             return 1
         (root / "include/nexigen/b.hpp").unlink()
-        write_budget("1\t-\t-", "0.001\t-\t-")
+        write_budget("1\t-\t-\t-", "0.001\t-\t-\t-")
         (root / "include/nexigen/a.hpp").unlink()
         if run(root, foundational, budget, today) != 1:
             print("self-test FAILED: a missing foundational header passed")
             return 1
         foundational.write_text(HEADER_COMMENT + "\n", encoding="utf-8")
-        write_budget("0\t-\t-", "0.001\t-\t-")
+        write_budget("0\t-\t-\t-", "0.001\t-\t-\t-")
         if run(root, foundational, budget, today) != 0:
             print("self-test FAILED: a clean budget was rejected")
             return 1
-        write_budget("1\t-\t-", "0.001\t-\t-")
+        write_budget("1\t-\t-\t-", "0.001\t-\t-\t-")
         if run(root, foundational, budget, today) != 1:
             print("self-test FAILED: a stale public-header ceiling passed")
             return 1
-        write_budget("0\t-\t-", "0.1\t-\t-")
+        write_budget("0\t-\t-\t-", "0.1\t-\t-\t-")
         if run(root, foundational, budget, today) != 1:
             print("self-test FAILED: a stale ratio ceiling passed")
             return 1
@@ -402,58 +515,240 @@ def self_test() -> int:
         budget = root / "budget.tsv"
         foundational.write_text(HEADER_COMMENT + "\n", encoding="utf-8")
 
-        def write_metrics(share: str, closure: str, ratio: str = "3.0\t-\t-",
-                          direct: str = "1\t-\t-") -> None:
+        def write_metrics(share: str, closure: str,
+                          ratio: str = "3.0\t-\t-\t-",
+                          direct: str = "1\t-\t-\t-") -> None:
             budget.write_text(BUDGET_COMMENT +
-                              "\npublic_headers\t3\t-\t-\n"
+                              "\npublic_headers\t3\t-\t-\t-\n"
                               f"header_ratio\t{ratio}\n"
                               f"json_reach_share\t{share}\n"
                               f"json_direct_carriers\t{direct}\n"
                               f"header_closure_over_50\t{closure}\n",
                               encoding="utf-8")
 
-        write_metrics("33.3\t40.0\t2027-06-30", "1\t12\t2027-06-30")
+        write_metrics("33.3\t40.0\t2027-06-30\t-", "1\t12\t2027-06-30\t-")
         if run(root, foundational, budget, today) != 0:
             print("self-test FAILED: a measured share and closure count were rejected")
             return 1
-        write_metrics("33.3\t40.0\t2027-06-30", "1\t12\t2027-06-30",
-                      direct="0\t-\t-")
+        write_metrics("33.3\t40.0\t2027-06-30\t-", "1\t12\t2027-06-30\t-",
+                      direct="0\t-\t-\t-")
         if run(root, foundational, budget, today) != 1:
             print("self-test FAILED: a direct-carrier rise above the ceiling passed")
             return 1
-        write_metrics("33.3\t40.0\t2027-06-30", "1\t12\t2027-06-30",
-                      direct="2\t-\t-")
+        write_metrics("33.3\t40.0\t2027-06-30\t-", "1\t12\t2027-06-30\t-",
+                      direct="2\t-\t-\t-")
         if run(root, foundational, budget, today) != 1:
             print("self-test FAILED: a stale direct-carrier ceiling passed")
             return 1
-        write_metrics("30.0\t40.0\t2027-06-30", "1\t12\t2027-06-30")
+        write_metrics("30.0\t40.0\t2027-06-30\t-", "1\t12\t2027-06-30\t-")
         if run(root, foundational, budget, today) != 1:
             print("self-test FAILED: a json share above the ceiling passed")
             return 1
-        write_metrics("40.0\t40.0\t2027-06-30", "1\t12\t2027-06-30")
+        write_metrics("40.0\t40.0\t2027-06-30\t-", "1\t12\t2027-06-30\t-")
         if run(root, foundational, budget, today) != 1:
             print("self-test FAILED: a json share below the ceiling passed")
             return 1
-        write_metrics("33.3\t40.0\t2027-06-30", "0\t12\t2027-06-30")
+        write_metrics("33.3\t40.0\t2027-06-30\t-", "0\t12\t2027-06-30\t-")
         if run(root, foundational, budget, today) != 1:
             print("self-test FAILED: a closure count above the ceiling passed")
             return 1
-        write_metrics("33.3\t40.0\t2027-06-30", "2\t12\t2027-06-30")
+        write_metrics("33.3\t40.0\t2027-06-30\t-", "2\t12\t2027-06-30\t-")
         if run(root, foundational, budget, today) != 1:
             print("self-test FAILED: a closure count below the ceiling passed")
             return 1
-        write_metrics("33.3\t10.0\t2026-01-01", "1\t12\t2027-06-30")
+        write_metrics("33.3\t10.0\t2026-01-01\t-", "1\t12\t2027-06-30\t-")
         if run(root, foundational, budget, today) != 1:
             print("self-test FAILED: a missed dated target passed")
             return 1
-        write_metrics("33.3\t40.0\t2027-06-30", "1\t12\t2027-06-30",
-                      ratio="2.0\t-\t-")
+        write_metrics("33.3\t40.0\t2027-06-30\t-", "1\t12\t2027-06-30\t-",
+                      ratio="2.0\t-\t-\t-")
         if run(root, foundational, budget, today) != 1:
             print("self-test FAILED: a reference row above its ceiling passed")
             return 1
+
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        (root / ADR_DIR).mkdir(parents=True)
+        (root / ADR_DIR / "0049-budget.md").write_text(
+            "# ADR 0049\n\nRaises public_headers with a recorded decision.\n",
+            encoding="utf-8")
+        (root / ADR_DIR / "0049-other.md").write_text(
+            "# ADR 0049\n\nUnrelated decision text.\n", encoding="utf-8")
+        base_rows = {
+            "public_headers": "567\t-\t-\t-",
+            "header_ratio": "1.485\t-\t-\t-",
+            "json_reach_share": "9.3\t10.9\t-\t-",
+            "json_direct_carriers": "16\t16\t-\t-",
+            "header_closure_over_50": "6\t6\t2027-03-31\t-",
+            "incremental_p95_ms": "1523.9\t-\t-\t-",
+        }
+
+        def budget_text(overrides: dict[str, str] | None = None,
+                        header: str = BUDGET_COMMENT) -> str:
+            rows = dict(base_rows)
+            if overrides:
+                rows.update(overrides)
+            return header + "\n" + "".join(
+                f"{metric}\t{row}\n" for metric, row in rows.items())
+
+        clean, errors = parse_budget(budget_text(), root)
+        if errors or len(clean) != 6:
+            print(f"self-test FAILED: clean five-column budget rejected: {errors}")
+            return 1
+        legacy = LEGACY_BUDGET_COMMENT + "\n" + "".join(
+            f"{metric}\t{row.rsplit(chr(9), 1)[0]}\n"
+            for metric, row in base_rows.items())
+        legacy_rows, legacy_errors = parse_budget(legacy, root, legacy=True)
+        if legacy_errors or legacy_rows.get("public_headers", ("", "", "", ""))[3] != "-":
+            print(f"self-test FAILED: legacy four-column baseline rejected: "
+                  f"{legacy_errors}")
+            return 1
+        _bad_rows, bad_errors = parse_budget(legacy, root)
+        if not bad_errors:
+            print("self-test FAILED: four-column current budget accepted")
+            return 1
+        _bad_header, header_errors = parse_budget(
+            budget_text(header=LEGACY_BUDGET_COMMENT), root)
+        if not any("missing the metric" in error for error in header_errors):
+            print(f"self-test FAILED: malformed header accepted: {header_errors}")
+            return 1
+        _bad_fields, field_errors = parse_budget(
+            budget_text({"public_headers": "567\t-"}), root)
+        if not any("expected 5 tab-separated fields" in error
+                   for error in field_errors):
+            print(f"self-test FAILED: malformed field count accepted: {field_errors}")
+            return 1
+
+        missing_adr, missing_errors = parse_budget(
+            budget_text({"public_headers": "568\t-\t-\t0099-missing.md"}), root)
+        if not any("adr file is missing" in error for error in missing_errors):
+            print(f"self-test FAILED: missing ADR accepted: {missing_errors}")
+            return 1
+        _other, other_errors = parse_budget(
+            budget_text({"public_headers": "568\t-\t-\t0049-other.md"}), root)
+        if not any("does not mention metric 'public_headers'" in error
+                   for error in other_errors):
+            print(f"self-test FAILED: non-mentioning ADR accepted: {other_errors}")
+            return 1
+        _invalid, invalid_errors = parse_budget(
+            budget_text({"public_headers": "568\t-\t-\tbad.md"}), root)
+        if not any("is not a docs/adr file name" in error
+                   for error in invalid_errors):
+            print(f"self-test FAILED: invalid ADR name accepted: {invalid_errors}")
+            return 1
+
+        baseline_rows, baseline_errors = parse_budget(legacy, root, legacy=True)
+        if baseline_errors:
+            print(f"self-test FAILED: baseline fixture rejected: {baseline_errors}")
+            return 1
+        if compare_baseline(clean, baseline_rows, root):
+            print("self-test FAILED: unchanged budget rejected against baseline")
+            return 1
+
+        raised, raised_errors = parse_budget(
+            budget_text({"public_headers": "568\t-\t-\t-"}), root)
+        if raised_errors:
+            print(f"self-test FAILED: raised fixture rejected by parser: {raised_errors}")
+            return 1
+        relax = compare_baseline(raised, baseline_rows, root)
+        if not any("public_headers" in error and "567" in error and "568" in error
+                   and "without an ADR" in error for error in relax):
+            print(f"self-test FAILED: silent ceiling increase accepted: {relax}")
+            return 1
+
+        decided, decided_errors = parse_budget(
+            budget_text({"public_headers": "568\t-\t-\t0049-budget.md"}), root)
+        if decided_errors:
+            print(f"self-test FAILED: valid ADR row rejected: {decided_errors}")
+            return 1
+        if compare_baseline(decided, baseline_rows, root):
+            print("self-test FAILED: ADR-backed ceiling increase rejected")
+            return 1
+        lowered, lowered_errors = parse_budget(
+            budget_text({"header_ratio": "1.484\t-\t-\t-"}), root)
+        if lowered_errors or compare_baseline(lowered, baseline_rows, root):
+            print("self-test FAILED: lowered header_ratio rejected")
+            return 1
+        raised_ratio, ratio_errors = parse_budget(
+            budget_text({"header_ratio": "1.487\t-\t-\t-"}), root)
+        if ratio_errors or not compare_baseline(raised_ratio, baseline_rows, root):
+            print("self-test FAILED: raised header_ratio accepted")
+            return 1
+
+        target_up, target_errors = parse_budget(
+            budget_text({"json_reach_share": "9.3\t11.0\t-\t-"}), root)
+        if target_errors or not any(
+                "target relaxed" in error and "10.9" in error and "11" in error
+                for error in compare_baseline(target_up, baseline_rows, root)):
+            print("self-test FAILED: silent target increase accepted")
+            return 1
+        target_down, target_down_errors = parse_budget(
+            budget_text({"json_reach_share": "9.3\t10.0\t-\t-"}), root)
+        if target_down_errors or compare_baseline(target_down, baseline_rows, root):
+            print("self-test FAILED: tightened target rejected")
+            return 1
+        date_removed, date_removed_errors = parse_budget(
+            budget_text({"header_closure_over_50": "6\t6\t-\t-"}), root)
+        if date_removed_errors or not any(
+                "target_date relaxed" in error and "2027-03-31" in error
+                and "removed" in error
+                for error in compare_baseline(date_removed, baseline_rows, root)):
+            print("self-test FAILED: removed target date accepted")
+            return 1
+        date_extended, date_ext_errors = parse_budget(
+            budget_text({"header_closure_over_50": "6\t6\t2027-04-01\t-"}), root)
+        if date_ext_errors or not any(
+                "2027-03-31" in error and "2027-04-01" in error
+                for error in compare_baseline(date_extended, baseline_rows, root)):
+            print("self-test FAILED: extended target date accepted")
+            return 1
+        date_shortened, date_short_errors = parse_budget(
+            budget_text({"header_closure_over_50": "6\t6\t2027-03-30\t-"}), root)
+        if date_short_errors or compare_baseline(date_shortened, baseline_rows, root):
+            print("self-test FAILED: shortened target date rejected")
+            return 1
+        report_only, report_errors = parse_budget(
+            budget_text({"incremental_p95_ms": "2500.0\t-\t-\t-"}), root)
+        if report_errors or compare_baseline(report_only, baseline_rows, root):
+            print("self-test FAILED: report-only incremental_p95_ms change rejected")
+            return 1
+
+        budget_path = root / DEFAULT_BUDGET
+        budget_path.parent.mkdir(parents=True)
+        budget_path.write_text(budget_text(), encoding="utf-8")
+        baseline_path = root / "baseline.tsv"
+        baseline_path.write_text(legacy, encoding="utf-8")
+        loaded = load_baseline(root, "baseline.tsv", "HEAD", budget_path)
+        if loaded.get("public_headers", ("", "", "", ""))[0] != 567.0:
+            print(f"self-test FAILED: explicit baseline did not load: {loaded}")
+            return 1
+        if load_baseline(root, "missing.tsv", "HEAD", budget_path):
+            print("self-test FAILED: absent baseline path was not empty")
+            return 1
+        if load_baseline(root, None, "HEAD", budget_path):
+            print("self-test FAILED: default non-git baseline was not empty")
+            return 1
+
+        repo = root / "repo"
+        (repo / "quality").mkdir(parents=True)
+        git_budget = repo / DEFAULT_BUDGET
+        git_budget.write_text(legacy, encoding="utf-8")
+        subprocess.run(["git", "-C", str(repo), "init", "-q"],
+                       check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.run(["git", "-C", str(repo), "add", DEFAULT_BUDGET],
+                       check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.run(["git", "-C", str(repo), "-c", "user.email=test@example.com",
+                        "-c", "user.name=test", "commit", "-q", "-m", "baseline"],
+                       check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        git_loaded = load_baseline(repo, None, "HEAD", git_budget)
+        if git_loaded.get("header_ratio", ("", "", "", ""))[0] != 1.485:
+            print(f"self-test FAILED: git-show baseline did not load: {git_loaded}")
+            return 1
+
         print("budget self-test: fan-in, exempt header, missing header, public count, "
-              "reference row, json share, direct carriers, closure count, monotonicity "
-              "and dated targets checked")
+              "reference row, json share, direct carriers, closure count, monotonicity, "
+              "dated targets, five/legacy baseline parsing, ADR-backed relaxations, "
+              "missing/non-mentioning ADRs, report-only rows and baseline loading checked")
         return 0
 
 
@@ -462,6 +757,16 @@ def main() -> int:
     parser.add_argument("--root", default=".")
     parser.add_argument("--foundational", default=DEFAULT_FOUNDATIONAL)
     parser.add_argument("--budget", default=DEFAULT_BUDGET)
+    parser.add_argument(
+        "--baseline",
+        default=None,
+        help="compare against this budget file instead of the git baseline",
+    )
+    parser.add_argument(
+        "--git-ref",
+        default=DEFAULT_GIT_REF,
+        help=f"revision that holds the accepted budget baseline (default: {DEFAULT_GIT_REF})",
+    )
     parser.add_argument("--today", default=None)
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args()
@@ -475,7 +780,7 @@ def main() -> int:
     if not budget.is_absolute():
         budget = root / budget
     today = _dt.date.fromisoformat(args.today) if args.today else _dt.date.today()
-    return run(root, foundational, budget, today)
+    return run(root, foundational, budget, today, args.baseline, args.git_ref)
 
 
 if __name__ == "__main__":

@@ -30,7 +30,7 @@ SAMPLE = (
     "src/hub/discovery.cpp",
 )
 DEFAULT_OUTPUT = "quality/build-budget.tsv"
-HEADER = "# metric\tvalue\ttarget\ttarget_date"
+HEADER = "# metric\tvalue\ttarget\ttarget_date\tadr"
 
 
 def command_for(entry: dict, output: Path) -> list[str]:
@@ -108,14 +108,14 @@ def main() -> int:
             continue
         cells = raw.split("\t")
         if cells[0] == "incremental_p95_ms":
-            rows.append(f"incremental_p95_ms\t{p95:.1f}\t-\t-")
+            rows.append(f"incremental_p95_ms\t{p95:.1f}\t-\t-\t-")
             found = True
         else:
             rows.append(raw)
     if not found:
         if not rows:
             rows.append(HEADER)
-        rows.append(f"incremental_p95_ms\t{p95:.1f}\t-\t-")
+        rows.append(f"incremental_p95_ms\t{p95:.1f}\t-\t-\t-")
     output.write_text("\n".join(rows) + "\n", encoding="utf-8")
     print(f"measure: incremental p95 {p95:.1f} ms over {len(durations)} sample(s) -> {output}")
     return 0

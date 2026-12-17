@@ -13,7 +13,10 @@ programming and latency budgets, but has not met this library. It explains the
 design from the outside in, grounds every concept, and calls out the traps. It
 assumes a C++23 toolchain and the standard-library pieces the code leans on —
 concepts, `std::jthread`, `std::to_chars`, atomics — and that the project is
-built with exceptions and RTTI disabled.
+built with `-fno-exceptions` always and RTTI following the build mode (COM-free
+`-fno-rtti`; COM-on `-frtti` for every TU through `nexigen_options`, ADR 0048);
+production code never uses RTTI constructs and is checked by
+`cmake/check_rtti_policy.py` (tests may opt in only for ABI pins).
 
 A shorter, recipe-oriented companion is [`metrics-guide.md`](metrics-guide.md);
 the library-user walkthrough is [`metrics.md`](metrics.md).
@@ -106,9 +109,10 @@ if (!meter) {
 }
 ```
 
-**`-fno-exceptions`, `-fno-rtti`.** Instruments and sinks are plain types. The
-provider type-erases sinks into function pointers rather than virtual methods,
-and instruments are addressed by a tag enum rather than dynamic dispatch.
+**`-fno-exceptions`; RTTI follows the build mode.** Instruments and sinks are
+plain types. The provider type-erases sinks into function pointers rather than
+virtual methods, and instruments are addressed by a tag enum rather than
+dynamic dispatch.
 
 Now the pipeline. `MetricProvider` is the root: it owns the registry of
 instruments, the reusable harvest buffer and the background harvester thread.

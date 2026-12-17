@@ -29,7 +29,7 @@ It is idempotent.
 | Capability binding | `cmake/check_traceability.py` | `quality/traceability.tsv` |
 | Scenario binding | `cmake/gen_scenario_map.py --check` | `// @scenario` annotations, `quality/scenario-map.tsv` |
 | Vocabulary | `cmake/check_vocabulary.py` | `GLOSSARY.md` aliases, `cmake/vocabulary-allowlist.tsv` |
-| Build budget | `cmake/check_build_budget.py` | `quality/build-budget.tsv`, `quality/foundational-headers.txt` |
+| Build budget | `cmake/check_build_budget.py` | `quality/build-budget.tsv` (five-column baseline/ADR governance, ADR 0049), `quality/foundational-headers.txt` |
 | Sampled header cost (release bar) | `cmake/measure_header_cost.py`, `cmake/release_bar.py` (`header-cost`) | `cmake/header-cost-sample.txt`, `quality/header-cost.tsv` |
 | Latency budget + regression | `cmake/check_latency.py --budget`, `cmake/release_bar.py` (`latency`) | `quality/latency.tsv`, `quality/latency-budget.tsv`, `quality/latency-history.tsv` (nightly artifacts) |
 | Module layering | `cmake/check_layering.py` | `cmake/layering.tsv`, `cmake/layering-baseline.tsv`, `quality/shim-budget.tsv` |
@@ -609,40 +609,61 @@ python3 cmake/check_build_budget.py --root .
 python3 cmake/measure_build_budget.py --build-dir build-tidy --samples 5
 ```
 
-Five numbers are recorded in `quality/build-budget.tsv`. Four are shrink-only:
-a value above the recorded ceiling fails now, and a value below it fails until
-the ceiling is lowered in the same change.
+`quality/build-budget.tsv` is the authority for the current build-budget rows:
+five enforced shrink-only rows (`public_headers`, `header_ratio`,
+`json_reach_share`, `json_direct_carriers`, `header_closure_over_50`) plus the
+report-only `incremental_p95_ms` row. The gate prints the current measured
+values and compares them with the recorded ceiling: a value above the ceiling
+fails now, and a value below it fails until the ceiling is lowered in the same
+change; a row with a target date fails after that date while missing its target.
+Current recorded measurements are `public_headers` 567, `header_ratio` ceiling
+1.485 (measured 1.484 = 567 headers / 382 `.cpp`), `json_reach_share` 9.3 %
+(53 / 567) with 10.9 % target, `json_direct_carriers` 16 with 16 target, and
+`header_closure_over_50` 6 with ceiling 6 and target 13 dated 2027-03-31.
 
 - **Fan-in** (not a row): a public header under `include/nexigen/` may be included
   by at most 150 maintained files. `quality/foundational-headers.txt` exempts at
   most eight ubiquitous headers, each with a written reason (`core/result.hpp` is
   the only entry). Adding an exemption requires review and a reason; the cap is
   part of the gate.
-- **`public_headers`**: installed public headers, non-`detail/`.
+- **`public_headers`**: installed public headers, non-`detail/`. Today 567.
 - **`header_ratio`**: public non-`detail/`, non-shim headers divided by `src/` +
   `tools/` translation units. It is a **reference** metric with no dated target:
   reuse work raises it while improving the tree, and an empty `.cpp` lowers it
   without changing the code. The ceiling still catches a sudden surface jump.
+  Current ceiling 1.485, measured 1.484 (567 headers / 382 cpp); the ceiling
+  moved 1.481 -> 1.485 in `formalize-com-rtti` after deleting the obsolete
+  `tools/nexigen-canview/model/rtti_anchor.cpp`, and that history is now
+  governed by ADR 0049.
 - **`json_reach_share`**: the percentage of public non-`detail/`, non-shim
   headers whose transitive project-include closure reaches the full
   `nlohmann/json.hpp` parser. Reaching only `nlohmann/json_fwd.hpp` does not
-  count; the forward declaration is cheap. Today 10.2 % (58 / 567), with the
-  ceiling lowered to 10.2 by the decompose-exec split; the pair program's
-  10.9 % target is met (10.2 % ≤ 10.9 %), so the row carries no date (ADR 0032,
-  re-measured in ADR 0046) and the shrink-only 10.2 % ceiling is what enforces it. Wave 1
-  crossed the 60 % milestone, wave 3 the 40 % milestone, and wave 4 completed
-  the pair programme.
+  count; the forward declaration is cheap. Today 9.3 % (53 / 567), with the
+  10.9 % target met and no target date (ADR 0032, re-measured in ADR 0046);
+  the shrink-only 9.3 % ceiling is what enforces it. Wave 1 crossed the 60 %
+  milestone, wave 3 the 40 % milestone, and wave 4 completed the pair
+  programme.
 - **`json_direct_carriers`**: the count of public non-`detail/`, non-shim
   headers that include `nlohmann/json.hpp` directly. It drops one per converted
-  header, so a conversion wave is visible immediately. Today 17; the 17
-  target — the non-convertible floor (the six keepers plus 11 stragglers: parser
+  header, so a conversion wave is visible immediately. Today 16; the 16 target
+  — the non-convertible floor (the six keepers plus 10 stragglers: parser
   helpers, settings loaders, `Result<json>` and template pairs) — is met
-  exactly, so the row carries no date (ADR 0032, wave 4 measured in
-  ADR 0035).
+  exactly, so the row carries no date (ADR 0032, wave 4 measured in ADR 0035).
 - **`header_closure_over_50`**: the count of public headers whose project-include
-  closure contains more than 50 headers. Today 11; ceiling 11 (lowered by
-  `decompose-exec` after `app/telemetry_core.hpp` left the wide tail), target 13
-  by 2027-03-31 (ADR 0046).
+  closure contains more than 50 headers. Today 6; ceiling 6, target 13 by
+  2027-03-31 (ADR 0046).
+
+The TSV has five tab-separated columns:
+`# metric<TAB>value<TAB>target<TAB>target_date<TAB>adr` (ADR 0049). `adr` is
+`-` or a `docs/adr/` file name; a non-`-` value must name an existing record
+that mentions the metric. `check_build_budget.py` compares every enforced row
+with the committed baseline loaded from `HEAD` by default (`--git-ref REF` or
+`--baseline PATH` selects another ref or file): raising a ceiling or target, or
+removing or extending a target date, fails unless the row names a valid ADR,
+while lowering a ceiling remains shrink-only and needs no ADR. A legacy
+four-column baseline is accepted with an implicit `adr="-"`, and an absent
+baseline is treated as empty. The report-only `incremental_p95_ms` row is
+excluded from relaxation checks.
 
 `header_closure_over_50` carries a dated target: missing it after its date
 fails. The two JSON rows keep their shrink-only ceilings but carry no date, so
@@ -653,7 +674,16 @@ and header-closure gates. The out-of-line program's per-module table, keep list
 and wave ladder come from `cmake/audit_json_carriers.py` (ADR 0032, ADR 0033). The
 incremental compile p95 is measured with Clang
 `-ftime-trace` over a fixed translation-unit sample and written to the same
-file; it is report-only. The decision record is ADR 0030.
+file; it is report-only. The decision record is ADR 0030; the baseline/ADR
+governance is ADR 0049.
+
+The opt-in MCAP storage-benchmark adapter (`benchmarks/recorder/CMakeLists.txt`)
+is the sole exception that re-enables `-fexceptions` after `nexigen_options`:
+`mcap_bench_exceptions` is an isolated interface target linked after
+`nexigen_options` on the benchmark target only. MCAP's writer contains an
+explicit `throw`, so a regression that puts `-fno-exceptions` last fails the
+MCAP compile itself; production targets never link or inherit this exception
+(ADR 0048).
 
 ### Sampled header cost
 

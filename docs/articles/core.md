@@ -60,7 +60,7 @@
 ## Контракты и границы
 
 - `core` зависит только от стандартной библиотеки и `nlohmann/json`.
-- Глобальные `-fno-exceptions -fno-rtti`; единственное исключение — cold-path RTTI в `com` для iceoryx2.
+- Глобальный `-fno-exceptions`; RTTI следует режиму сборки: COM-free — `-fno-rtti`, COM-on — `-frtti` для каждого TU через `nexigen_options` (ADR 0048). Production-код не использует RTTI-конструкции и проверяется `cmake/check_rtti_policy.py` (тесты могут включать RTTI только для ABI pins).
 - `.value()` на `Result`/`Status` запрещён; используйте `has_value()`, `*`, `->`, `.error()`.
 - Каждый публичный тип имеет `to_string` (член и свободную функцию), `to_json`/`from_json`, `std::formatter`; каждое перечисление — `constexpr to_string`/`from_string`.
 - `core` не содержит доменных типов и не зависит от `chrono`/`com`; если примитиву нужен доменный тип, он остаётся в модуле-владельце.

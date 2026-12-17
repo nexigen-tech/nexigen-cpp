@@ -119,7 +119,7 @@ raw   -> nexigen-export -> JSONL / Perfetto / MCAP / elementary video
 
 ## Сквозные контракты
 
-- **Ошибки без исключений.** Глобальные `-fno-exceptions -fno-rtti`; публичные fallible-API возвращают `core::Result<T, ErrorCode>`/`core::Status`; `.value()` запрещён. Исключение — cold-path RTTI в `com` для iceoryx2.
+- **Ошибки без исключений.** Глобальный `-fno-exceptions`; RTTI следует режиму сборки: COM-free — `-fno-rtti`, COM-on — `-frtti` для каждого TU через `nexigen_options` (ADR 0048). Публичные fallible-API возвращают `core::Result<T, ErrorCode>`/`core::Status`; `.value()` запрещён. Production-код не использует RTTI-конструкции и проверяется `cmake/check_rtti_policy.py` (тесты могут включать RTTI только для ABI pins).
 - **Сериализация как мандат.** У публичных типов есть `to_string()` (член и свободная функция), ADL `to_json`/`from_json`, `std::formatter`; у перечислений — `constexpr to_string`/`from_string`. Тела живут в `src/*/*_format.cpp`, чтобы не раздувать TU.
 - **Горячий и холодный путь.** Горячий: без выделений, wait-free atomics/SPSC, наносекундный бюджет. Холодный: `std::string`, `nlohmann::json`, файлы, мьютексы control plane.
 - **Потоки и affinity.** `CpuSet` до 1024 CPU; `ThreadSpec` задаёт имя, политику и приоритет; режим `required` откатывает инициализацию, `best-effort` виден в `ThreadApplyReport`.

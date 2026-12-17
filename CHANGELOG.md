@@ -1,5 +1,41 @@
 # Changelog
 
+## Unreleased — quality-docs-governance
+
+Synchronize active quality documentation and specs with the current tree and
+add baseline-backed build-budget governance (ADR 0049); no C++, CMake target or
+flag, runtime behavior, hot-path, wire or public API change.
+
+- **Build-budget governance.** Added `docs/adr/0049-build-budget-governance.md`.
+  `quality/build-budget.tsv` now has the five-column header
+  `# metric\tvalue\ttarget\ttarget_date\tadr` with `-` in every existing row and
+  no changed threshold or measurement (`public_headers 567`, `header_ratio`
+  1.485 measured 1.484, `json_reach_share` 9.3 % / 10.9 % target,
+  `json_direct_carriers` 16 / 16 target, `header_closure_over_50` 6 / 6 target
+  dated 2027-03-31, report-only `incremental_p95_ms 1523.9`).
+  `cmake/check_build_budget.py` validates the five-column current file and row
+  `adr` cells (existing `docs/adr/` file mentioning the metric), loads the
+  committed baseline from `HEAD` (or `--git-ref`/`--baseline`) with legacy
+  four-column compatibility and absent-baseline tolerance, rejects ceiling,
+  target and target-date relaxations without a valid row ADR, and keeps
+  shrink-only/stale/dated-target checks unchanged; the embedded `--self-test`
+  covers the new governance fixtures. `cmake/measure_build_budget.py` writes
+  five-column rows and preserves untouched rows including their `adr` cells.
+- **Documentation and spec sync.** Rewrote the `docs/agents/quality-gates.md`
+  Build budget section with current values, the five enforced rows plus
+  report-only `incremental_p95_ms`, the baseline/ADR contract (ADR 0049) and
+  the opt-in MCAP benchmark `-fexceptions` exception contract (isolated target
+  linked after `nexigen_options`; compile-enforced by MCAP's explicit `throw`;
+  production targets never inherit it). Updated
+  `docs/agents/architecture-rules.md` rule 7.3 and refinement log, plus
+  `quality/traceability.tsv` notes without adding test identifiers. Updated
+  global RTTI wording in `docs/tracing-guide*.md`,
+  `docs/metrics-deep-dive*.md`, `docs/articles/{platform,com,core}.md` to ADR
+  0048 (`-fno-exceptions` always; COM-free `-fno-rtti`; COM-on `-frtti` for
+  every TU; production RTTI-construct-free via `check_rtti_policy.py`; tests
+  opt in only for ABI pins) and corrected the `packaging` and
+  `quality/definition-of-done` specs. Dated historical analyses untouched.
+
 ## Unreleased — formalize-com-rtti
 
 Formalize the build-mode-wide COM RTTI policy (ADR 0048), clean up redundant
