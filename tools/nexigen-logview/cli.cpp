@@ -131,37 +131,44 @@ ParseOutcome parse_string_option(std::string_view arg, int argc, char* argv[], i
     return ParseOutcome::NotHandled;
 }
 
+ParseOutcome parse_outcome(bool ok) noexcept {
+    return ok ? ParseOutcome::Ok : ParseOutcome::Error;
+}
+
+bool take_memory_mb(int argc, char* argv[], int& index, CliOptions& options) {
+    std::uint64_t bytes = 0;
+    if (!take_u64(argc, argv, index, bytes) || bytes == 0U || bytes > 16384U) {
+        return false;
+    }
+    options.memory_mb = static_cast<std::uint32_t>(bytes);
+    options.memory_given = true;
+    return true;
+}
+
+bool take_soak(int argc, char* argv[], int& index, CliOptions& options) {
+    if (!take_u64(argc, argv, index, options.soak_seconds) || options.soak_seconds == 0U) {
+        return false;
+    }
+    options.headless = true;
+    return true;
+}
+
 ParseOutcome parse_numeric_option(std::string_view arg, int argc, char* argv[], int& index,
                                   CliOptions& options) {
     if (arg == "--memory-mb") {
-        std::uint64_t bytes = 0;
-        if (!take_u64(argc, argv, index, bytes) || bytes == 0U || bytes > 16384U) {
-            return ParseOutcome::Error;
-        }
-        options.memory_mb = static_cast<std::uint32_t>(bytes);
-        options.memory_given = true;
-        return ParseOutcome::Ok;
+        return parse_outcome(take_memory_mb(argc, argv, index, options));
     }
     if (arg == "--mock") {
-        return take_u64(argc, argv, index, options.mock_records) ? ParseOutcome::Ok
-                                                                 : ParseOutcome::Error;
+        return parse_outcome(take_u64(argc, argv, index, options.mock_records));
     }
     if (arg == "--soak") {
-        if (!take_u64(argc, argv, index, options.soak_seconds) || options.soak_seconds == 0U) {
-            return ParseOutcome::Error;
-        }
-        options.headless = true;
-        return ParseOutcome::Ok;
+        return parse_outcome(take_soak(argc, argv, index, options));
     }
     if (arg == "--ui-scale") {
-        if (!take_ui_scale(argc, argv, index, options.ui_scale)) {
-            return ParseOutcome::Error;
-        }
-        return ParseOutcome::Ok;
+        return parse_outcome(take_ui_scale(argc, argv, index, options.ui_scale));
     }
     if (arg == "--max-records") {
-        return take_u64(argc, argv, index, options.max_records) ? ParseOutcome::Ok
-                                                                : ParseOutcome::Error;
+        return parse_outcome(take_u64(argc, argv, index, options.max_records));
     }
     return ParseOutcome::NotHandled;
 }

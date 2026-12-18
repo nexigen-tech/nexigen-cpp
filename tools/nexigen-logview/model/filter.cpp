@@ -5,6 +5,75 @@
 
 namespace nexigen::logview {
 
+namespace {
+
+/// @brief Scan one bounded LIVE rebuild chunk by absolute sequence.
+/// @param source History to scan.
+/// @param criteria Active filter criteria.
+/// @param apps Application registry used to resolve sources.
+/// @param scan_seq Next absolute sequence to inspect.
+/// @param target_seq Absolute tail captured at rebuild start.
+/// @param chunk Maximum records to examine in this call.
+/// @param examined Records examined so far in this call.
+/// @param append Receives each matching absolute sequence.
+template <typename AppendFn>
+void scan_live_rebuild_chunk(const HistorySource& source, const FilterCriteria& criteria,
+                             const AppRegistry& apps, std::uint64_t& scan_seq,
+                             std::uint64_t target_seq, std::size_t chunk, std::size_t& examined,
+                             AppendFn append) noexcept {
+    // Use absolute sequence numbers so an eviction during the rebuild does
+    // not shift the scan window.
+    while (scan_seq < target_seq && examined < chunk) {
+        const std::uint64_t seq = scan_seq++;
+        ++examined;
+        if (criteria.matches(source, apps, seq)) {
+            append(seq);
+        }
+    }
+}
+
+/// @brief Append matches that arrived after the LIVE rebuild target.
+/// @param source History to scan.
+/// @param criteria Active filter criteria.
+/// @param apps Application registry used to resolve sources.
+/// @param target_seq Absolute tail captured at rebuild start.
+/// @param append Receives each matching absolute sequence.
+template <typename AppendFn>
+void append_live_catch_up(const HistorySource& source, const FilterCriteria& criteria,
+                          const AppRegistry& apps, std::uint64_t target_seq,
+                          AppendFn append) noexcept {
+    for (std::uint64_t seq = target_seq; seq < source.tail(); ++seq) {
+        if (criteria.matches(source, apps, seq)) {
+            append(seq);
+        }
+    }
+}
+
+/// @brief Scan one bounded frozen-history rebuild chunk by ordinal index.
+/// @param source History to scan.
+/// @param criteria Active filter criteria.
+/// @param apps Application registry used to resolve sources.
+/// @param scan Next ordinal source index to inspect.
+/// @param target Ordinal source count targeted by the rebuild.
+/// @param chunk Maximum records to examine in this call.
+/// @param examined Records examined so far in this call.
+/// @param append Receives each matching absolute sequence.
+template <typename AppendFn>
+void scan_frozen_rebuild_chunk(const HistorySource& source, const FilterCriteria& criteria,
+                               const AppRegistry& apps, std::size_t& scan, std::size_t target,
+                               std::size_t chunk, std::size_t& examined, AppendFn append) noexcept {
+    while (scan < target && examined < chunk) {
+        const std::uint64_t seq = source.seq_at(scan);
+        ++scan;
+        ++examined;
+        if (criteria.matches(source, apps, seq)) {
+            append(seq);
+        }
+    }
+}
+
+} // namespace
+
 bool FilterCriteria::matches(const nexigen::logging::LogFrame& frame,
                              const AppRegistry& registry) const noexcept {
     const auto level_index = static_cast<std::size_t>(frame.log_level);
@@ -90,37 +159,21 @@ FilterIndex::Progress FilterIndex::step_rebuild(const HistorySource& source,
     }
     const std::size_t chunk = max_records == 0U ? 1U : max_records;
     std::size_t examined = 0;
+    auto append_seq = [this](std::uint64_t seq) noexcept { append(seq); };
     if (source.is_live()) {
-        // Use absolute sequence numbers so an eviction during the rebuild does
-        // not shift the scan window.
-        while (scan_seq_ < target_seq_ && examined < chunk) {
-            const std::uint64_t seq = scan_seq_++;
-            ++examined;
-            if (criteria_.matches(source, *apps_, seq)) {
-                append(seq);
-            }
-        }
+        scan_live_rebuild_chunk(source, criteria_, *apps_, scan_seq_, target_seq_, chunk, examined,
+                                append_seq);
         if (scan_seq_ >= target_seq_) {
             active_ = false;
-            for (std::uint64_t seq = target_seq_; seq < source.tail(); ++seq) {
-                if (criteria_.matches(source, *apps_, seq)) {
-                    append(seq);
-                }
-            }
+            append_live_catch_up(source, criteria_, *apps_, target_seq_, append_seq);
             target_seq_ = source.tail();
             scan_seq_ = target_seq_;
             target_ = source.size();
             scan_ = target_;
         }
     } else {
-        while (scan_ < target_ && examined < chunk) {
-            const std::uint64_t seq = source.seq_at(scan_);
-            ++scan_;
-            ++examined;
-            if (criteria_.matches(source, *apps_, seq)) {
-                append(seq);
-            }
-        }
+        scan_frozen_rebuild_chunk(source, criteria_, *apps_, scan_, target_, chunk, examined,
+                                  append_seq);
         if (scan_ >= target_) {
             active_ = false;
         }

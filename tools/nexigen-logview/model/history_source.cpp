@@ -1,6 +1,7 @@
 #include "history_source.hpp"
 
 #include <algorithm>
+#include <utility>
 
 namespace nexigen::logview {
 
@@ -18,6 +19,86 @@ bool in_scope(const RecordView& view, std::string_view source, bool all) noexcep
     return view.frame->app_id_text() == source.substr(0, 16);
 }
 
+/// @brief Lowest selected sequence and number of matching frames.
+struct SnapshotSelection {
+    std::uint64_t low{0};
+    std::size_t frames{0};
+};
+
+/// @brief Buffers filled while collecting one frozen-history snapshot.
+struct SnapshotData {
+    std::vector<nexigen::logging::LogFrame> frames{};
+    std::vector<std::uint8_t> kinds{};
+    std::vector<std::int64_t> prev{};
+    std::vector<std::uint64_t> seqs{};
+};
+
+/// @brief Select the newest matching frames of the requested scope.
+/// @param ring Live history to scan.
+/// @param source Application id; ignored when `all` is true.
+/// @param all Copy every source.
+/// @return Lowest selected sequence and selected frame count.
+SnapshotSelection select_snapshot_low(const RecordRing& ring, std::string_view source, bool all) {
+    // Select the newest records of the requested scope. The resulting range is
+    // later materialised together with every gap record that falls inside it,
+    // so gaps count toward the same budget as frames.
+    SnapshotSelection selection{};
+    selection.low = ring.tail();
+    for (std::uint64_t seq = ring.tail(); seq > ring.head();) {
+        --seq;
+        const auto view = ring.find(seq);
+        if (!view.has_value() || !view->is_frame() || !in_scope(*view, source, all)) {
+            continue;
+        }
+        selection.low = seq;
+        ++selection.frames;
+        if (selection.frames >= kMaxSnapshotRecords) {
+            break;
+        }
+    }
+    return selection;
+}
+
+/// @brief Materialise every in-scope record from `low` up to the ring tail.
+/// @param ring Live history to read.
+/// @param source Application id; ignored when `all` is true.
+/// @param all Copy every source.
+/// @param low First absolute sequence to inspect.
+/// @param data Destination buffers, reserved to the snapshot budget.
+void collect_snapshot_records(const RecordRing& ring, std::string_view source, bool all,
+                              std::uint64_t low, SnapshotData& data) {
+    data.frames.reserve(kMaxSnapshotRecords);
+    data.kinds.reserve(kMaxSnapshotRecords);
+    data.prev.reserve(kMaxSnapshotRecords);
+    data.seqs.reserve(kMaxSnapshotRecords);
+
+    for (std::uint64_t seq = low; seq < ring.tail(); ++seq) {
+        const auto view = ring.find(seq);
+        if (!view.has_value() || !in_scope(*view, source, all)) {
+            continue;
+        }
+        data.frames.push_back(*view->frame);
+        data.kinds.push_back(static_cast<std::uint8_t>(view->kind));
+        data.prev.push_back(view->is_frame() ? view->prev_same_app_ns
+                                             : static_cast<std::int64_t>(view->gap_count));
+        data.seqs.push_back(seq);
+    }
+}
+
+/// @brief Drop oldest snapshot records beyond the snapshot budget.
+/// @param data Buffers holding the collected records.
+void trim_snapshot_data(SnapshotData& data) {
+    if (data.seqs.size() <= kMaxSnapshotRecords) {
+        return;
+    }
+    const std::size_t excess = data.seqs.size() - kMaxSnapshotRecords;
+    const auto count = static_cast<std::ptrdiff_t>(excess);
+    data.frames.erase(data.frames.begin(), data.frames.begin() + count);
+    data.kinds.erase(data.kinds.begin(), data.kinds.begin() + count);
+    data.prev.erase(data.prev.begin(), data.prev.begin() + count);
+    data.seqs.erase(data.seqs.begin(), data.seqs.begin() + count);
+}
+
 } // namespace
 
 std::shared_ptr<FrozenHistory> FrozenHistory::capture(const RecordRing& ring,
@@ -27,58 +108,21 @@ std::shared_ptr<FrozenHistory> FrozenHistory::capture(const RecordRing& ring,
         return frozen;
     }
 
-    // Select the newest records of the requested scope. The resulting range is
-    // later materialised together with every gap record that falls inside it,
-    // so gaps count toward the same budget as frames.
-    std::size_t selected_frames = 0;
-    std::uint64_t low = ring.tail();
-    for (std::uint64_t seq = ring.tail(); seq > ring.head();) {
-        --seq;
-        const auto view = ring.find(seq);
-        if (!view.has_value() || !view->is_frame() || !in_scope(*view, source, all)) {
-            continue;
-        }
-        low = seq;
-        ++selected_frames;
-        if (selected_frames >= kMaxSnapshotRecords) {
-            break;
-        }
-    }
-    if (selected_frames == 0U) {
+    SnapshotSelection selection = select_snapshot_low(ring, source, all);
+    if (selection.frames == 0U) {
         if (!all || ring.size() == 0U) {
             return frozen;
         }
-        low = ring.head();
+        selection.low = ring.head();
     }
 
-    frozen->frames_.reserve(kMaxSnapshotRecords);
-    frozen->kinds_.reserve(kMaxSnapshotRecords);
-    frozen->prev_.reserve(kMaxSnapshotRecords);
-    frozen->seqs_.reserve(kMaxSnapshotRecords);
-
-    for (std::uint64_t seq = low; seq < ring.tail(); ++seq) {
-        const auto view = ring.find(seq);
-        if (!view.has_value() || !in_scope(*view, source, all)) {
-            continue;
-        }
-        frozen->frames_.push_back(*view->frame);
-        frozen->kinds_.push_back(static_cast<std::uint8_t>(view->kind));
-        frozen->prev_.push_back(view->is_frame() ? view->prev_same_app_ns
-                                                 : static_cast<std::int64_t>(view->gap_count));
-        frozen->seqs_.push_back(seq);
-    }
-
-    if (frozen->seqs_.size() > kMaxSnapshotRecords) {
-        const std::size_t excess = frozen->seqs_.size() - kMaxSnapshotRecords;
-        frozen->frames_.erase(frozen->frames_.begin(),
-                              frozen->frames_.begin() + static_cast<std::ptrdiff_t>(excess));
-        frozen->kinds_.erase(frozen->kinds_.begin(),
-                             frozen->kinds_.begin() + static_cast<std::ptrdiff_t>(excess));
-        frozen->prev_.erase(frozen->prev_.begin(),
-                            frozen->prev_.begin() + static_cast<std::ptrdiff_t>(excess));
-        frozen->seqs_.erase(frozen->seqs_.begin(),
-                            frozen->seqs_.begin() + static_cast<std::ptrdiff_t>(excess));
-    }
+    SnapshotData data{};
+    collect_snapshot_records(ring, source, all, selection.low, data);
+    trim_snapshot_data(data);
+    frozen->frames_ = std::move(data.frames);
+    frozen->kinds_ = std::move(data.kinds);
+    frozen->prev_ = std::move(data.prev);
+    frozen->seqs_ = std::move(data.seqs);
     return frozen;
 }
 

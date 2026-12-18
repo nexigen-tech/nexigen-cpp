@@ -1,5 +1,72 @@
 # Changelog
 
+## Unreleased — logview-window-decompose
+
+Split the `nexigen-logview` GUI window monolith into private domain-focused
+translation units, isolate its scripted UI-test harness and close the remaining
+production complexity headroom in the same tool (ADR 0055; `skip_specs: true`,
+no capability changes).
+
+- **Private UI state header and modules.** Added private
+  `tools/nexigen-logview/ui/logview_ui_state.hpp` with the complete
+  `ViewUiState`/`UiState` layouts and cross-TU declarations, and moved GUI
+  bodies verbatim into `logview_controls.cpp` (toolbar, sources, navigation,
+  view actions, filters, find/time/progress/counters),
+  `logview_table.cpp` (table header, rows, cells, tooltips, context menu,
+  scroll, records table, log view), `logview_panels.cpp` (inspector, minimap,
+  status, workspace), `logview_modals.cpp` (save/clone/open/colors modals and
+  dispatch) and `logview_ui_tests.cpp` (scripted actions/input/view/focus/splash
+  harness, phase tables, result predicates and printers). `logview_window.cpp`
+  now owns only GLFW/ImGui lifecycle, default layout, model frame processing,
+  shortcut dispatch, present frame, splash phases, workspace frame loop,
+  startup/result orchestration and `run_ui` (2 987 → 635 lines; split UI
+  2 682 NLOC with private header/test harness, production mean CCN 3.2 → 3.0).
+  `logview_window.hpp`, `UiOptions`, `run_ui`, CLI flags, test names, scripts
+  and exact printed UI lines are unchanged.
+- **Complexity headroom.** Split the six UI production functions above 12 CCN:
+  `draw_view_actions` 13 → 1 (navigation/clone/save/bookmark/anchor helpers),
+  `draw_source_filter` 13 → 4 (popup entries/mask/buttons/popup helpers),
+  `draw_row_context_menu` 14 → 2 (prepare/message/record menu sections),
+  `draw_record_row` 14 → 7 (selection cell, delta cell, cells helper),
+  `apply_table_scroll` 15 → 4 (manual-scroll detection/reveal helpers) and
+  `handle_view_shortcuts` 15 → 2 (pause/anchor/navigation/selection helpers).
+  Split the five non-UI production functions above 12 in the same tool:
+  `FrozenHistory::capture` 15 → 5 (selection/collection/trim helpers),
+  `ExportWriter::run` 15 → 9 (thread/header/fd helpers),
+  `ExportWriter::write_record` 13 → 5 (format-specific line writers),
+  `FilterIndex::step_rebuild` 14 → 6 (live/frozen/catch-up scan helpers) and
+  `parse_numeric_option` 14 → 6 (validation helpers). All production functions
+  in `tools/nexigen-logview/` are now ≤ 12 CCN (UI max 12); the hard gate stays
+  15 and pre-existing model-test helpers at CCN 14–15 remain unchanged.
+- **CMake, docs and reference metric.** Wired the five new `.cpp` files into the
+  existing `if(NEXIGEN_LOGVIEW_GUI)` target list only; no new target, include
+  path, link library, installed file or headless dependency. Adding five
+  `tools/` TUs lowers the reference `header_ratio` ceiling 1.454 → 1.436
+  (measured 1.435 = 567 headers / 395 `.cpp`), recorded in
+  `quality/build-budget.tsv` and `docs/agents/quality-gates.md`; other facts
+  (`public_headers` 567,
+  `json_reach_share` 7.9 %, `json_direct_carriers` 16,
+  `header_closure_over_50` 3, installed headers 620, `source_cpp` 249,
+  modules 19, targets 32, edges 68) stay unchanged. Updated
+  `docs/architecture.md`, `docs/agents/monitor-tool-recipe.md` and added
+  ADR 0055. Shared viewer-UI extraction into `tools/support/ui` remains
+  deferred.
+- **Verification.** Targeted GUI COM Debug build passed all 15
+  `nexigen_logview_*` tests (including the eight Xvfb scripts, 5.37 s) with
+  names/scripts/expected strings unchanged; `nexigen_configure_equivalence`
+  passed in COM and COM-free trees; `scripts/run-quality-gates.sh`,
+  `clang-format --dry-run --Werror` on touched C++ files and
+  `scripts/validate.sh --tier viewers --j 64` (24/24 tests) passed. Coverage
+  tiers (`coverage` 50/50, 95.7%; `coverage-com` 129/129, 95.1%) and the
+  viewer-enabled COM coverage tree (`logview` 86.0% ≥ 85.5 floor, 137/137
+  tests) passed. Full sequential eight-cell Debug/Release/TSan/ASan ×
+  COM/COM-free matrix (`scripts/run-test-matrix.sh -j 64`): all eight cells
+  PASS with zero failures (`debug-nocom` 126/124/0/2 wall 104 s, `debug-com`
+  233/232/0/1 wall 307 s, `release-nocom` 126/124/0/2 wall 95 s, `release-com`
+  233/232/0/1 wall 315 s, `tsan-nocom` 126/124/0/2 wall 177 s, `tsan-com`
+  233/232/0/1 wall 396 s, `asan-nocom` 126/124/0/2 wall 168 s, `asan-com`
+  233/232/0/1 wall 362 s); per-cell step timings are recorded in ADR 0055.
+
 ## Unreleased — canview-window-decompose
 
 Split the `nexigen-canview` GUI window monolith into private domain-focused

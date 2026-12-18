@@ -21,8 +21,8 @@
 | `capabilities` | 196 |
 | `requirements` | 1508 |
 | `scenarios` | 4301 |
-| `adrs` | 53 |
-| `archived_changes` | 321 |
+| `adrs` | 54 |
+| `archived_changes` | 322 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение и принципы
@@ -1453,6 +1453,19 @@ Each view has First/Last navigation and a default-on auto-scroll toggle; the
 startup splash is rendered for one second while capture and UI ingestion already
 run, so it adds no lost-record window. `nexigen-logview` is read-only for the
 platform: stopping it changes no service or on-disk state.
+
+GUI-часть `nexigen-logview` разбита по доменам на приватные единицы
+трансляции под `ui/` (ADR 0055). `logview_window.cpp` отвечает за жизненный
+цикл GLFW/ImGui, раскладку, splash, обработку кадров модели, горячие клавиши,
+цикл кадров и публичный `run_ui`; `logview_ui_state.hpp` держит общее состояние
+`UiState` и межмодульные объявления; `logview_controls.cpp` — toolbar,
+sources, навигацию и фильтры; `logview_table.cpp` — таблицу записей, строки,
+tooltip и контекстное меню; `logview_panels.cpp` — inspector, minimap, status
+и workspace; `logview_modals.cpp` — модалки save/clone/open/colors;
+`logview_ui_tests.cpp` изолирует сценарный UI-тест-харнесс в GUI-цели.
+Публичный `logview_window.hpp`, CLI и выводимые UI-скриптами строки не
+изменились; выделение общего UI-кита в `tools/support/ui` остаётся отдельным
+отложенным решением.
 
 ### 5.1c Просмотр CAN/CAN-FD (`nexigen-canview`)
 

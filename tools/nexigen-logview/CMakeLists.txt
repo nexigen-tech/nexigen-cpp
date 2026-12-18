@@ -74,7 +74,12 @@ set(NEXIGEN_LOGVIEW_APP_SOURCES
     headless.cpp)
 if(NEXIGEN_LOGVIEW_GUI)
     list(APPEND NEXIGEN_LOGVIEW_APP_SOURCES
-        ui/logview_window.cpp)
+        ui/logview_window.cpp
+        ui/logview_controls.cpp
+        ui/logview_table.cpp
+        ui/logview_panels.cpp
+        ui/logview_modals.cpp
+        ui/logview_ui_tests.cpp)
 endif()
 
 add_executable(nexigen-logview ${NEXIGEN_LOGVIEW_APP_SOURCES})

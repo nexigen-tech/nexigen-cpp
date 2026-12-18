@@ -639,7 +639,7 @@ values and compares them with the recorded ceiling: a value above the ceiling
 fails now, and a value below it fails until the ceiling is lowered in the same
 change; a row with a target date fails after that date while missing its target.
 Current recorded measurements are `public_headers` 567, `header_ratio` ceiling
-1.454 (measured 1.454 = 567 headers / 390 `.cpp`), `json_reach_share` 7.9 %
+1.436 (measured 1.435 = 567 headers / 395 `.cpp`), `json_reach_share` 7.9 %
 (45 / 567) with 10.9 % target, `json_direct_carriers` 16 with 16 target, and
 `header_closure_over_50` 3 with ceiling 3 and target 3 dated 2027-03-31.
 
@@ -653,12 +653,14 @@ Current recorded measurements are `public_headers` 567, `header_ratio` ceiling
   `tools/` translation units. It is a **reference** metric with no dated target:
   reuse work raises it while improving the tree, and an empty `.cpp` lowers it
   without changing the code. The ceiling still catches a sudden surface jump.
-  Current ceiling 1.454, measured 1.454 (567 headers / 390 cpp); the ceiling
+  Current ceiling 1.436, measured 1.435 (567 headers / 395 cpp); the ceiling
   moved 1.481 -> 1.485 in `formalize-com-rtti` after deleting the obsolete
   `tools/nexigen-canview/model/rtti_anchor.cpp`, lowered 1.485 → 1.477 by
-  `hub-http-server-decompose` (ADR 0052), and lowered 1.477 → 1.454 by
+  `hub-http-server-decompose` (ADR 0052), lowered 1.477 → 1.454 by
   `canview-window-decompose` (ADR 0054) when six private UI translation units
-  joined `tools/`; that history is governed by ADR 0049.
+  joined `tools/`, and lowered 1.454 → 1.436 by `logview-window-decompose`
+  (ADR 0055) when five private UI translation units joined `tools/`; that
+  history is governed by ADR 0049.
 - **`json_reach_share`**: the percentage of public non-`detail/`, non-shim
   headers whose transitive project-include closure reaches the full
   `nlohmann/json.hpp` parser. Reaching only `nlohmann/json_fwd.hpp` does not
