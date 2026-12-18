@@ -15,13 +15,13 @@
 | `headers_total` | 617 |
 | `headers_public` | 567 |
 | `headers_detail` | 50 |
-| `source_cpp` | 247 |
+| `source_cpp` | 249 |
 | `cli_tools` | 20 |
 | `capabilities` | 196 |
-| `requirements` | 1505 |
-| `scenarios` | 4292 |
-| `adrs` | 50 |
-| `archived_changes` | 318 |
+| `requirements` | 1506 |
+| `scenarios` | 4295 |
+| `adrs` | 51 |
+| `archived_changes` | 319 |
 <!-- architecture-facts:end -->
 
 ## 1. Что это

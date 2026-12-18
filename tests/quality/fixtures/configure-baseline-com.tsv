@@ -186,7 +186,7 @@ nexigen_exec_supervision	STATIC_LIBRARY	INTERFACE_COMPILE_DEFINITIONS	$<$<PLATFO
 nexigen_exec_supervision	STATIC_LIBRARY	INTERFACE_COMPILE_OPTIONS	
 nexigen_exec_supervision	STATIC_LIBRARY	PRECOMPILE_HEADERS	$<BUILD_INTERFACE:${SOURCE}/include/nexigen/core/pch.hpp>
 nexigen_exec_supervision	STATIC_LIBRARY	INTERFACE_PRECOMPILE_HEADERS	
-nexigen_hub	STATIC_LIBRARY	SOURCES	${SOURCE}/src/hub/discovery.cpp,${SOURCE}/src/hub/http_server.cpp,${SOURCE}/src/hub/http_sse.cpp,${SOURCE}/src/hub/http_transport.cpp,${SOURCE}/src/hub/hub_format.cpp,${SOURCE}/src/hub/streaming.cpp,${SOURCE}/src/hub/web_assets.cpp
+nexigen_hub	STATIC_LIBRARY	SOURCES	${SOURCE}/src/hub/discovery.cpp,${SOURCE}/src/hub/http_router.cpp,${SOURCE}/src/hub/http_server.cpp,${SOURCE}/src/hub/http_sse.cpp,${SOURCE}/src/hub/http_sse_hub.cpp,${SOURCE}/src/hub/http_transport.cpp,${SOURCE}/src/hub/hub_format.cpp,${SOURCE}/src/hub/streaming.cpp,${SOURCE}/src/hub/web_assets.cpp
 nexigen_hub	STATIC_LIBRARY	INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/include>,$<INSTALL_INTERFACE:include>,$<BUILD_INTERFACE:${SOURCE}/include>
 nexigen_hub	STATIC_LIBRARY	COMPILE_DEFINITIONS	$<$<PLATFORM_ID:Linux>:_GNU_SOURCE>
 nexigen_hub	STATIC_LIBRARY	COMPILE_OPTIONS	
@@ -255,9 +255,9 @@ nexigen_mcap_bench	INTERFACE_LIBRARY	INTERFACE_PRECOMPILE_HEADERS
 nexigen_mcap_bench_impl	OBJECT_LIBRARY	SOURCES	mcap_impl.cpp,mcap_adapter.cpp
 nexigen_mcap_bench_impl	OBJECT_LIBRARY	INCLUDE_DIRECTORIES	${SOURCE}/benchmarks/recorder,${SOURCE}/include
 nexigen_mcap_bench_impl	OBJECT_LIBRARY	COMPILE_DEFINITIONS	JSON_NOEXCEPTION=1,_GNU_SOURCE,_POSIX_C_SOURCE=200809L
-nexigen_mcap_bench_impl	OBJECT_LIBRARY	COMPILE_OPTIONS	-fexceptions
-nexigen_mcap_bench_impl	OBJECT_LIBRARY	LINK_LIBRARIES	nexigen_mcap_bench,nlohmann_json::nlohmann_json,Threads::Threads
-nexigen_mcap_bench_impl	OBJECT_LIBRARY	INTERFACE_LINK_LIBRARIES	$<LINK_ONLY:nexigen_mcap_bench>,$<LINK_ONLY:nlohmann_json::nlohmann_json>,$<LINK_ONLY:Threads::Threads>
+nexigen_mcap_bench_impl	OBJECT_LIBRARY	COMPILE_OPTIONS	
+nexigen_mcap_bench_impl	OBJECT_LIBRARY	LINK_LIBRARIES	nexigen_mcap_bench,nexigen_options,mcap_bench_exceptions,nlohmann_json::nlohmann_json,Threads::Threads
+nexigen_mcap_bench_impl	OBJECT_LIBRARY	INTERFACE_LINK_LIBRARIES	$<LINK_ONLY:nexigen_mcap_bench>,$<LINK_ONLY:nexigen_options>,$<LINK_ONLY:mcap_bench_exceptions>,$<LINK_ONLY:nlohmann_json::nlohmann_json>,$<LINK_ONLY:Threads::Threads>
 nexigen_mcap_bench_impl	OBJECT_LIBRARY	INTERFACE_INCLUDE_DIRECTORIES	
 nexigen_mcap_bench_impl	OBJECT_LIBRARY	INTERFACE_COMPILE_DEFINITIONS	
 nexigen_mcap_bench_impl	OBJECT_LIBRARY	INTERFACE_COMPILE_OPTIONS	

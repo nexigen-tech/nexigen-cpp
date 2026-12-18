@@ -1123,8 +1123,11 @@ add_executable(nexigen_hub_tests
     hub/discovery_test.cpp
     hub/streaming_test.cpp
     hub/web_assets_test.cpp
-    hub/http_server_test.cpp)
+    hub/http_server_test.cpp
+    hub/http_routes_test.cpp
+    hub/http_sse_hub_test.cpp)
 target_link_libraries(nexigen_hub_tests PRIVATE nexigen_hub Threads::Threads)
+target_include_directories(nexigen_hub_tests PRIVATE ${PROJECT_SOURCE_DIR}/src/hub)
 
 add_test(NAME nexigen_hub_tests COMMAND nexigen_hub_tests)
 set_tests_properties(nexigen_hub_tests PROPERTIES TIMEOUT 600)

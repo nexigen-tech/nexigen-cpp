@@ -16,13 +16,13 @@
 | `headers_total` | 617 |
 | `headers_public` | 567 |
 | `headers_detail` | 50 |
-| `source_cpp` | 247 |
+| `source_cpp` | 249 |
 | `cli_tools` | 20 |
 | `capabilities` | 196 |
-| `requirements` | 1505 |
-| `scenarios` | 4292 |
-| `adrs` | 50 |
-| `archived_changes` | 318 |
+| `requirements` | 1506 |
+| `scenarios` | 4295 |
+| `adrs` | 51 |
+| `archived_changes` | 319 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение и принципы
@@ -1144,7 +1144,11 @@ flowchart LR
   байтам, `GapMarker` при переполнении, подписчики.
 - `HttpServer` — один epoll-цикл (listener, eventfd, inotify, клиенты,
   таймеры, polling потоков), HTTP/1.1 + SSE, встроенный web UI, только
-  `GET`; лимиты запроса и клиентов, `400`/`404`/`405`.
+  `GET`; лимиты запроса и клиентов, `400`/`404`/`405`. Внутренние швы:
+  сокетно-независимый `http_router` (парсинг/маршрутизация/ответы),
+  сокетно-независимый `http_sse_hub` (сессии, replay, live, heartbeat,
+  close-решения) и транспортный цикл `http_server` с низкоуровневыми
+  socket/epoll-хелперами в `http_transport`.
 - DTO: `HubTree`, `HubRun`, `HubSuite`, `HubApp`, `HubInstance`,
   `HubAttempt`, `HubStream`, `StreamRecord`, `StreamKind`.
 

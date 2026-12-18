@@ -1,67 +1,36 @@
 // nexigen::hub — minimal HTTP/1.1 + SSE server
 // (change nexigen-hub; spec hub/http-api).
-#include <algorithm>
 #include <array>
 #include <atomic>
 #include <cerrno>
-#include <chrono>
 #include <cstdint>
-#include <cstdio>
-#include <cstring>
 #include <format>
 #include <memory>
-#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
-#include <utility>
-#include <vector>
 
-#include <arpa/inet.h>
 #include <sys/epoll.h>
-#include <sys/eventfd.h>
-#include <fcntl.h>
-#include <netinet/in.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
-#include <nlohmann/json.hpp>
-
-#include <nexigen/core/result.hpp>
 #include <nexigen/core/fault_injection.hpp>
-#include <nexigen/core/http_parse.hpp>
+#include <nexigen/core/result.hpp>
+#include <nexigen/exec/process/sys_helpers.hpp>
 #include <nexigen/hub/discovery.hpp>
 #include <nexigen/hub/http_server.hpp>
-#include <nexigen/hub/gap_marker.hpp>
-#include <nexigen/hub/hub_tree.hpp>
-#include <nexigen/hub/stream_record.hpp>
 #include <nexigen/hub/streaming.hpp>
-#include <nexigen/hub/web_assets.hpp>
-#include <nexigen/exec/process/sys_helpers.hpp>
 
-#include "http_sse.hpp"
+#include "http_router.hpp"
+#include "http_sse_hub.hpp"
 #include "http_transport.hpp"
 
 namespace nexigen::hub {
 
 namespace {
 
-constexpr std::size_t max_request_line_bytes = std::size_t{4} * 1024U;
-constexpr std::size_t max_header_bytes = std::size_t{8} * 1024U;
-constexpr std::size_t max_request_bytes = max_request_line_bytes + max_header_bytes + 4U;
-constexpr std::size_t max_client_output_bytes = std::size_t{1} * 1024U * 1024U;
-constexpr std::size_t max_clients = 64;
-constexpr std::uint64_t heartbeat_interval_ns = 15ULL * 1'000'000'000ULL;
-constexpr std::uint64_t refresh_interval_ns = 1ULL * 1'000'000'000ULL;
-
 using nexigen::exec::monotonic_now_ns;
-
-using detail::json_text;
-using detail::sse_gap;
-using detail::sse_headers;
-using detail::sse_record;
-using detail::sse_tree_event;
-using detail::starts_with;
+namespace http_limits = detail::http_limits;
 
 } // namespace
 
@@ -71,27 +40,16 @@ struct HttpServer::Impl {
         std::string input{};
         std::string output{};
         bool close_after_write{false};
-        bool sse{false};
-        bool chunked{false};
-        bool tree_topic{false};
-        std::uint64_t subscriber{0};
-        std::uint64_t last_tree_revision{0};
-        std::uint64_t last_heartbeat_ns{0};
+        std::uint64_t sse_session{0};
     };
 
     Discovery& discovery;
     StreamManager& streaming;
+    detail::SseHub sse_hub;
     int listen_fd{-1};
     int epoll_fd{-1};
     int event_fd{-1};
     std::uint16_t port{0};
-    /// Bind target prepared before socket creation (IPv4 or IPv6-variant per
-    /// the parsed family; analysis #13).
-    union BindAddress {
-        sockaddr_in in{};
-        sockaddr_in6 in6;
-    };
-    BindAddress bind_address_{};
     std::unordered_map<int, Client> clients{};
     std::uint64_t last_refresh_ns{0};
     DiagnosticSink diagnostic_sink{nullptr};
@@ -109,29 +67,17 @@ struct HttpServer::Impl {
         }
     }
 
-    /// Append one SSE body chunk in HTTP/1.1 chunked-transfer framing
-    /// (`<size hex>\r\n<data>\r\n`), so browsers can stream the event body.
-    void append_sse(Client& client, std::string_view data) noexcept {
-        if (data.empty()) {
-            return;
-        }
-        char size_line[32];
-        const int size_len = std::snprintf(size_line, sizeof(size_line), "%zx\r\n", data.size());
-        client.output.append(size_line, static_cast<std::size_t>(size_len));
-        client.output.append(data.data(), data.size());
-        client.output.append("\r\n", 2);
-    }
-
     Impl(Discovery& discovery_ref, StreamManager& streaming_ref, DiagnosticSink sink,
          void* context) noexcept
-        : discovery(discovery_ref), streaming(streaming_ref) {
+        : discovery(discovery_ref), streaming(streaming_ref),
+          sse_hub(discovery_ref, streaming_ref) {
         set_diagnostic_sink(sink, context);
     }
 
     ~Impl() {
         for (auto& [fd, client] : clients) {
-            if (client.subscriber != 0) {
-                streaming.unsubscribe(client.subscriber);
+            if (client.sse_session != 0) {
+                sse_hub.close(client.sse_session);
             }
             static_cast<void>(::close(fd));
         }
@@ -144,123 +90,6 @@ struct HttpServer::Impl {
         if (epoll_fd >= 0) {
             static_cast<void>(::close(epoll_fd));
         }
-    }
-
-    [[nodiscard]] core::Status bind_listen(const std::string& host, std::uint16_t requested_port,
-                                           bool ipv6) noexcept {
-        if (ipv6) {
-            const bool dual_stack = host == "::";
-            const std::uint32_t v6_only = dual_stack ? 0U : 1U;
-            if (::inet_pton(AF_INET6, host.c_str(), &bind_address_.in6.sin6_addr) != 1) {
-                return std::unexpected(core::ErrorCode::InvalidArgument);
-            }
-            bind_address_.in6.sin6_family = AF_INET6;
-            bind_address_.in6.sin6_port = htons(requested_port);
-
-            if (core::fault_injection::fault(core::fault_injection::FaultPoint::Hub_socket)) {
-                return std::unexpected(core::ErrorCode::SystemError);
-            }
-            listen_fd = ::socket(AF_INET6, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
-            if (listen_fd < 0) {
-                return std::unexpected(core::ErrorCode::SystemError);
-            }
-
-            int enabled = 1;
-            static_cast<void>(
-                ::setsockopt(listen_fd, IPPROTO_IPV6, IPV6_V6ONLY, &v6_only, sizeof(v6_only)));
-            static_cast<void>(
-                ::setsockopt(listen_fd, SOL_SOCKET, SO_REUSEADDR, &enabled, sizeof(enabled)));
-            if (core::fault_injection::fault(core::fault_injection::FaultPoint::Hub_bind) ||
-                ::bind(listen_fd, reinterpret_cast<sockaddr*>(&bind_address_.in6),
-                       sizeof(bind_address_.in6)) != 0 ||
-                ::listen(listen_fd, 128) != 0) {
-                static_cast<void>(::close(listen_fd));
-                listen_fd = -1;
-                return std::unexpected(core::ErrorCode::SystemError);
-            }
-            return {};
-        }
-
-        sockaddr_in address{};
-        address.sin_family = AF_INET;
-        address.sin_port = htons(requested_port);
-        if (::inet_pton(AF_INET, host.c_str(), &address.sin_addr) != 1) {
-            return std::unexpected(core::ErrorCode::InvalidArgument);
-        }
-        if (core::fault_injection::fault(core::fault_injection::FaultPoint::Hub_socket)) {
-            return std::unexpected(core::ErrorCode::SystemError);
-        }
-        listen_fd = ::socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
-        if (listen_fd < 0) {
-            return std::unexpected(core::ErrorCode::SystemError);
-        }
-        int enabled = 1;
-        static_cast<void>(
-            ::setsockopt(listen_fd, SOL_SOCKET, SO_REUSEADDR, &enabled, sizeof(enabled)));
-        if (core::fault_injection::fault(core::fault_injection::FaultPoint::Hub_bind) ||
-            ::bind(listen_fd, reinterpret_cast<sockaddr*>(&address), sizeof(address)) != 0 ||
-            ::listen(listen_fd, 128) != 0) {
-            static_cast<void>(::close(listen_fd));
-            listen_fd = -1;
-            return std::unexpected(core::ErrorCode::SystemError);
-        }
-        return {};
-    }
-
-    void capture_bound_port() noexcept {
-        sockaddr_storage bound{};
-        socklen_t bound_length = sizeof(bound);
-        if (::getsockname(listen_fd, reinterpret_cast<sockaddr*>(&bound), &bound_length) == 0) {
-            if (bound.ss_family == AF_INET6) {
-                port = ntohs(reinterpret_cast<sockaddr_in6&>(bound).sin6_port);
-            } else if (bound.ss_family == AF_INET) {
-                port = ntohs(reinterpret_cast<sockaddr_in&>(bound).sin_port);
-            }
-        }
-    }
-
-    [[nodiscard]] core::Status create_epoll_set() noexcept {
-        epoll_fd = core::fault_injection::fault(core::fault_injection::FaultPoint::Hub_epoll)
-                       ? -1
-                       : ::epoll_create1(EPOLL_CLOEXEC);
-        event_fd = core::fault_injection::fault(core::fault_injection::FaultPoint::Hub_eventfd)
-                       ? -1
-                       : ::eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
-        if (epoll_fd >= 0 && event_fd >= 0) {
-            return {};
-        }
-        static_cast<void>(::close(listen_fd));
-        listen_fd = -1;
-        if (epoll_fd >= 0) {
-            static_cast<void>(::close(epoll_fd));
-            epoll_fd = -1;
-        }
-        if (event_fd >= 0) {
-            static_cast<void>(::close(event_fd));
-            event_fd = -1;
-        }
-        return std::unexpected(core::ErrorCode::SystemError);
-    }
-
-    void register_poll_sources() noexcept {
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wconversion"
-        epoll_event listen_event{};
-        listen_event.events = EPOLLIN;
-        listen_event.data.fd = listen_fd;
-        static_cast<void>(::epoll_ctl(epoll_fd, EPOLL_CTL_ADD, listen_fd, &listen_event));
-        epoll_event event_event{};
-        event_event.events = EPOLLIN;
-        event_event.data.fd = event_fd;
-        static_cast<void>(::epoll_ctl(epoll_fd, EPOLL_CTL_ADD, event_fd, &event_event));
-        if (discovery.inotify_fd() >= 0) {
-            epoll_event inotify_event{};
-            inotify_event.events = EPOLLIN;
-            inotify_event.data.fd = discovery.inotify_fd();
-            static_cast<void>(
-                ::epoll_ctl(epoll_fd, EPOLL_CTL_ADD, discovery.inotify_fd(), &inotify_event));
-        }
-#pragma GCC diagnostic pop
     }
 
     [[nodiscard]] core::Status initial_sync() noexcept {
@@ -277,16 +106,17 @@ struct HttpServer::Impl {
         if (!detail::parse_listen(listen, address)) {
             return std::unexpected(core::ErrorCode::InvalidArgument);
         }
-        const core::Status bound = bind_listen(address.host, address.port, address.ipv6);
+        const core::Status bound =
+            detail::bind_listen_socket(address.host, address.port, address.ipv6, listen_fd);
         if (!bound) {
             return bound;
         }
-        capture_bound_port();
-        const core::Status created = create_epoll_set();
+        port = detail::capture_bound_port(listen_fd);
+        const core::Status created = detail::create_epoll_set(listen_fd, epoll_fd, event_fd);
         if (!created) {
             return created;
         }
-        register_poll_sources();
+        detail::register_poll_sources(epoll_fd, listen_fd, event_fd, discovery.inotify_fd());
         return initial_sync();
     }
 
@@ -299,29 +129,11 @@ struct HttpServer::Impl {
     }
 
     void accept_clients() noexcept {
-        for (;;) {
-            const int fd = ::accept4(listen_fd, nullptr, nullptr, SOCK_NONBLOCK | SOCK_CLOEXEC);
-            if (fd < 0) {
-                if (errno == EINTR) {
-                    continue;
-                }
-                break;
-            }
-            if (clients.size() >= max_clients) {
-                static_cast<void>(::close(fd));
-                continue;
-            }
+        detail::accept_clients(listen_fd, epoll_fd, http_limits::max_clients, clients, [](int fd) {
             Client client{};
             client.fd = fd;
-            clients.emplace(fd, std::move(client));
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wconversion"
-            epoll_event event{};
-            event.events = EPOLLIN | EPOLLRDHUP;
-            event.data.fd = fd;
-            static_cast<void>(::epoll_ctl(epoll_fd, EPOLL_CTL_ADD, fd, &event));
-#pragma GCC diagnostic pop
-        }
+            return client;
+        });
     }
 
     void close_client(int fd) noexcept {
@@ -329,10 +141,8 @@ struct HttpServer::Impl {
         if (found == clients.end()) {
             return;
         }
-        if (found->second.subscriber != 0) {
-            streaming.unsubscribe(found->second.subscriber);
-        }
-        if (found->second.chunked) {
+        if (found->second.sse_session != 0) {
+            sse_hub.close(found->second.sse_session);
             static_cast<void>(::send(fd, "0\r\n\r\n", 5, MSG_NOSIGNAL));
         }
         static_cast<void>(::epoll_ctl(epoll_fd, EPOLL_CTL_DEL, fd, nullptr));
@@ -340,249 +150,25 @@ struct HttpServer::Impl {
         clients.erase(found);
     }
 
-    void update_interest(Client& client) noexcept {
-        if (client.fd < 0) {
-            return;
-        }
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wconversion"
-        epoll_event event{};
-        event.events = EPOLLIN | EPOLLRDHUP;
-        if (!client.output.empty()) {
-            event.events |= EPOLLOUT;
-        }
-        event.data.fd = client.fd;
-        static_cast<void>(::epoll_ctl(epoll_fd, EPOLL_CTL_MOD, client.fd, &event));
-#pragma GCC diagnostic pop
-    }
-
-    [[nodiscard]] bool flush_client(Client& client) noexcept {
-        while (!client.output.empty()) {
-            const ssize_t sent =
-                ::send(client.fd, client.output.data(), client.output.size(), MSG_NOSIGNAL);
-            if (sent > 0) {
-                client.output.erase(0, static_cast<std::size_t>(sent));
-                continue;
-            }
-            if (sent < 0 && (errno == EINTR)) {
-                continue;
-            }
-            if (sent < 0 && errno == EAGAIN) {
-                return true;
-            }
-            return false;
-        }
-        return true;
-    }
-
-    void respond(Client& client, int status, std::string_view reason, std::string_view content_type,
-                 std::string_view body, bool keep_alive) noexcept {
-        const std::string head = std::format(
-            "HTTP/1.1 {} {}\r\nContent-Type: {}\r\nContent-Length: {}\r\n"
-            "Cache-Control: no-store\r\nConnection: {}\r\n\r\n",
-            status, reason, content_type, body.size(), keep_alive ? "keep-alive" : "close");
-        client.output += head;
-        client.output.append(body);
-        if (!keep_alive) {
+    void send_response(Client& client, const detail::HttpResponse& response) noexcept {
+        detail::append_response(client.output, response);
+        if (!response.keep_alive) {
             client.close_after_write = true;
         }
     }
 
-    void respond_json(Client& client, int status, std::string_view reason,
-                      const nlohmann::json& document, bool keep_alive) noexcept {
-        respond(client, status, reason, "application/json", json_text(document), keep_alive);
-    }
-
-    void start_sse(Client& client, std::string_view path, std::string_view last_event_id) noexcept {
-        const std::size_t query_start = path.find('?');
-        const std::string_view query = query_start == std::string_view::npos
-                                           ? std::string_view{}
-                                           : path.substr(query_start + 1);
-        const std::string tree_topic = core::http_parse::query_value(query, "tree");
-        const std::string stream = core::http_parse::query_value(query, "stream");
-        if (tree_topic != "1" && !stream.empty() &&
-            find_stream(discovery.tree(), stream) == nullptr) {
-            respond_json(client, 404, "Not Found", {{"error", "unknown stream"}}, false);
+    void handle_route(Client& client, detail::RouteResult&& result) noexcept {
+        if (result.kind == detail::RouteKind::Response) {
+            send_response(client, result.response);
             return;
         }
-
-        client.sse = true;
-        client.chunked = true;
-        client.close_after_write = false;
-        client.output += sse_headers();
-        client.last_heartbeat_ns = monotonic_now_ns();
-
-        if (tree_topic == "1") {
-            client.tree_topic = true;
-            client.last_tree_revision = discovery.revision();
-            nlohmann::json document;
-            to_json(document, discovery.tree());
-            append_sse(client, sse_tree_event(document));
+        const detail::SseOpenResult opened = sse_hub.open(result.sse, client.output);
+        if (opened.status == detail::SseOpenStatus::Opened) {
+            client.sse_session = opened.session;
+            client.close_after_write = false;
             return;
         }
-
-        std::string since_text = core::http_parse::query_value(query, "since");
-        if (since_text.empty() && !last_event_id.empty()) {
-            const std::size_t colon = last_event_id.rfind(':');
-            if (colon != std::string_view::npos) {
-                since_text = std::string(last_event_id.substr(colon + 1));
-            }
-        }
-        std::uint64_t since = 0;
-        if (!since_text.empty()) {
-            for (const char c : since_text) {
-                if (c < '0' || c > '9') {
-                    since = 0;
-                    break;
-                }
-                since = since * std::uint64_t{10} + static_cast<std::uint64_t>(c - '0');
-            }
-        }
-        std::vector<StreamRecord> snapshot;
-        std::optional<GapMarker> gap;
-        client.subscriber = streaming.subscribe(stream, since, snapshot, gap);
-        append_sse(client, "event: snapshot_begin\ndata: {}\n\n");
-        for (const StreamRecord& record : snapshot) {
-            append_sse(client, sse_record(record));
-        }
-        if (gap.has_value()) {
-            append_sse(client, sse_gap(*gap));
-        }
-        append_sse(client, "event: snapshot_end\ndata: {}\n\n");
-    }
-
-    void handle_health(Client& client, bool keep_alive) noexcept {
-        respond_json(client, 200, "OK", {{"status", "ok"}, {"version", "nexigen-hub"}}, keep_alive);
-    }
-
-    void handle_tree(Client& client, bool keep_alive) noexcept {
-        nlohmann::json document;
-        to_json(document, discovery.tree());
-        respond_json(client, 200, "OK", document, keep_alive);
-    }
-
-    void handle_streams(Client& client, bool keep_alive) noexcept {
-        nlohmann::json document = nlohmann::json::array();
-        for (const HubStream& stream : all_streams(discovery.tree())) {
-            nlohmann::json entry;
-            to_json(entry, stream);
-            document.push_back(std::move(entry));
-        }
-        respond_json(client, 200, "OK", document, keep_alive);
-    }
-
-    void handle_recent(Client& client, std::string_view route, std::string_view path,
-                       std::size_t query_start, bool keep_alive) noexcept {
-        constexpr std::string_view recent_prefix = "/api/streams/";
-        constexpr std::string_view recent_suffix = "/recent";
-        const std::string id = core::http_parse::url_decode(route.substr(
-            recent_prefix.size(), route.size() - recent_prefix.size() - recent_suffix.size()));
-        const HubStream* const stream = find_stream(discovery.tree(), id);
-        if (stream == nullptr) {
-            respond_json(client, 404, "Not Found", {{"error", "unknown stream"}}, false);
-            return;
-        }
-        std::size_t limit = streaming.limits().ring_records;
-        if (query_start != std::string_view::npos) {
-            const std::string limit_text =
-                core::http_parse::query_value(path.substr(query_start + 1), "limit");
-            if (!limit_text.empty()) {
-                std::size_t parsed = 0;
-                for (const char c : limit_text) {
-                    if (c < '0' || c > '9') {
-                        parsed = 0;
-                        break;
-                    }
-                    parsed = parsed * 10U + static_cast<std::size_t>(c - '0');
-                }
-                if (parsed != 0) {
-                    limit = std::min(parsed, streaming.limits().ring_records);
-                }
-            }
-        }
-        std::vector<StreamRecord> records;
-        std::optional<GapMarker> gap;
-        streaming.recent(id, limit, records, gap);
-        nlohmann::json document;
-        to_json(document, *stream);
-        nlohmann::json array = nlohmann::json::array();
-        for (const StreamRecord& record : records) {
-            nlohmann::json entry;
-            to_json(entry, record);
-            array.push_back(std::move(entry));
-        }
-        document["records"] = std::move(array);
-        respond_json(client, 200, "OK", document, keep_alive);
-    }
-
-    void handle_events(Client& client, std::string_view request, std::string_view path) noexcept {
-        const std::string last_event_id(core::http_parse::header_value(request, "Last-Event-ID"));
-        start_sse(client, path, last_event_id);
-    }
-
-    [[nodiscard]] bool handle_assets(Client& client, std::string_view route,
-                                     bool keep_alive) noexcept {
-        if (route == "/" || route == "/index.html") {
-            respond(client, 200, "OK", "text/html; charset=utf-8", index_html(), keep_alive);
-            return true;
-        }
-        if (route == "/app.js") {
-            respond(client, 200, "OK", "text/javascript; charset=utf-8", app_js(), keep_alive);
-            return true;
-        }
-        if (route == "/style.css") {
-            respond(client, 200, "OK", "text/css; charset=utf-8", style_css(), keep_alive);
-            return true;
-        }
-        return false;
-    }
-
-    void handle_request(Client& client, std::string_view request, bool keep_alive) noexcept {
-        core::http_parse::RequestLine parsed;
-        switch (core::http_parse::parse_request_line(request, parsed)) {
-            case core::http_parse::RequestLineError::BadRequest:
-                respond_json(client, 400, "Bad Request", {{"error", "bad request"}}, false);
-                return;
-            case core::http_parse::RequestLineError::BadVersion:
-                respond_json(client, 400, "Bad Request", {{"error", "bad version"}}, false);
-                return;
-            case core::http_parse::RequestLineError::MethodNotAllowed:
-                respond_json(client, 405, "Method Not Allowed", {{"error", "read only"}}, false);
-                return;
-            case core::http_parse::RequestLineError::None: break;
-        }
-        const std::string_view path = parsed.path;
-
-        const std::size_t query_start = path.find('?');
-        const std::string_view route = path.substr(0, query_start);
-        if (route == "/api/health") {
-            handle_health(client, keep_alive);
-            return;
-        }
-        if (route == "/api/tree") {
-            handle_tree(client, keep_alive);
-            return;
-        }
-        if (route == "/api/streams") {
-            handle_streams(client, keep_alive);
-            return;
-        }
-        constexpr std::string_view recent_prefix = "/api/streams/";
-        constexpr std::string_view recent_suffix = "/recent";
-        if (starts_with(route, recent_prefix) &&
-            route.size() > recent_prefix.size() + recent_suffix.size() &&
-            route.substr(route.size() - recent_suffix.size()) == recent_suffix) {
-            handle_recent(client, route, path, query_start, keep_alive);
-            return;
-        }
-        if (route == "/api/events") {
-            handle_events(client, request, path);
-            return;
-        }
-        if (handle_assets(client, route, keep_alive)) {
-            return;
-        }
-        respond_json(client, 404, "Not Found", {{"error", "not found"}}, false);
+        send_response(client, detail::json_error_response(404, "Not Found", "unknown stream"));
     }
 
     void drain_input(int fd, Client& client, bool& peer_closed) noexcept {
@@ -591,9 +177,9 @@ struct HttpServer::Impl {
             const ssize_t count = ::recv(fd, buffer.data(), buffer.size(), 0);
             if (count > 0) {
                 client.input.append(buffer.data(), static_cast<std::size_t>(count));
-                if (client.input.size() > max_request_bytes) {
-                    respond_json(client, 400, "Bad Request", {{"error", "request too large"}},
-                                 false);
+                if (client.input.size() > http_limits::max_request_bytes) {
+                    send_response(client, detail::json_error_response(400, "Bad Request",
+                                                                      "request too large"));
                     break;
                 }
                 continue;
@@ -610,28 +196,22 @@ struct HttpServer::Impl {
     }
 
     void process_requests(Client& client) noexcept {
-        while (!client.sse && !client.close_after_write) {
-            const std::size_t header_end = client.input.find("\r\n\r\n");
-            if (header_end == std::string::npos) {
+        while (client.sse_session == 0 && !client.close_after_write) {
+            const detail::RequestFrame frame = detail::inspect_request_frame(client.input);
+            if (frame.status == detail::RequestFrameStatus::Incomplete) {
                 break;
             }
-            const std::size_t first_line_end = client.input.find("\r\n");
-            if (first_line_end == std::string::npos || first_line_end > max_request_line_bytes) {
-                respond_json(client, 400, "Bad Request", {{"error", "request line too large"}},
-                             false);
+            if (frame.status != detail::RequestFrameStatus::Ready) {
+                const bool line = frame.status == detail::RequestFrameStatus::RequestLineTooLarge;
+                send_response(client, detail::json_error_response(400, "Bad Request",
+                                                                  line ? "request line too large"
+                                                                       : "headers too large"));
                 break;
             }
-            const std::size_t header_bytes = header_end + 4U - (first_line_end + 2U);
-            if (header_bytes > max_header_bytes) {
-                respond_json(client, 400, "Bad Request", {{"error", "headers too large"}}, false);
-                break;
-            }
-            const std::string request = client.input.substr(0, header_end + 4);
-            client.input.erase(0, header_end + 4);
-            const bool keep_alive = !core::http_parse::equals_ignore_case(
-                core::http_parse::header_value(request, "Connection"), "close");
-            handle_request(client, request, keep_alive);
-            if (client.sse) {
+            const std::string request = client.input.substr(0, frame.frame_bytes);
+            client.input.erase(0, frame.frame_bytes);
+            handle_route(client, detail::route_request(discovery, streaming, request));
+            if (client.sse_session != 0) {
                 break;
             }
         }
@@ -649,7 +229,7 @@ struct HttpServer::Impl {
         if (peer_closed) {
             client.close_after_write = true;
         }
-        static_cast<void>(flush_client(client));
+        static_cast<void>(detail::flush_client_output(client.fd, client.output));
         if (client.close_after_write && client.output.empty()) {
             close_client(fd);
         }
@@ -660,7 +240,7 @@ struct HttpServer::Impl {
         if (found == clients.end()) {
             return;
         }
-        if (!flush_client(found->second)) {
+        if (!detail::flush_client_output(found->second.fd, found->second.output)) {
             close_client(fd);
             return;
         }
@@ -672,35 +252,12 @@ struct HttpServer::Impl {
     void dispatch_live() noexcept {
         for (auto it = clients.begin(); it != clients.end();) {
             Client& client = it->second;
-            if (!client.sse) {
+            if (client.sse_session == 0) {
                 ++it;
                 continue;
             }
-            if (client.tree_topic) {
-                if (client.last_tree_revision != discovery.revision()) {
-                    client.last_tree_revision = discovery.revision();
-                    nlohmann::json document;
-                    to_json(document, discovery.tree());
-                    append_sse(client, "event: tree\ndata: " + json_text(document) + "\n\n");
-                }
-            } else if (client.subscriber != 0) {
-                std::vector<StreamRecord> records;
-                std::vector<GapMarker> gaps;
-                streaming.take(client.subscriber, records, gaps);
-                for (const GapMarker& gap : gaps) {
-                    append_sse(client, sse_gap(gap));
-                }
-                for (const StreamRecord& record : records) {
-                    append_sse(client, sse_record(record));
-                }
-                if (streaming.overflowed(client.subscriber)) {
-                    const int fd = it->first;
-                    ++it;
-                    close_client(fd);
-                    continue;
-                }
-            }
-            if (client.output.size() > max_client_output_bytes) {
+            if (sse_hub.dispatch_live(client.sse_session, client.output) ==
+                detail::SseDecision::Close) {
                 const int fd = it->first;
                 ++it;
                 close_client(fd);
@@ -724,7 +281,7 @@ struct HttpServer::Impl {
 
     void timers() noexcept {
         const std::uint64_t now = monotonic_now_ns();
-        if (now - last_refresh_ns >= refresh_interval_ns) {
+        if (now - last_refresh_ns >= http_limits::refresh_interval_ns) {
             last_refresh_ns = now;
             try_rescan();
         }
@@ -734,15 +291,10 @@ struct HttpServer::Impl {
         }
         for (auto& [fd, client] : clients) {
             static_cast<void>(fd);
-            if (client.sse && now - client.last_heartbeat_ns >= heartbeat_interval_ns) {
-                client.last_heartbeat_ns = now;
-                append_sse(client, ": heartbeat\n\n");
+            if (client.sse_session != 0) {
+                sse_hub.heartbeat(client.sse_session, now, client.output);
             }
         }
-    }
-
-    [[nodiscard]] int wait_events(epoll_event* events, int max_events, int timeout_ms) noexcept {
-        return ::epoll_wait(epoll_fd, events, max_events, timeout_ms);
     }
 
     [[nodiscard]] bool dispatch_event(const epoll_event& event) noexcept {
@@ -781,7 +333,7 @@ struct HttpServer::Impl {
     void drain_client_outputs() noexcept {
         for (auto& [fd, client] : clients) {
             static_cast<void>(fd);
-            if (!flush_client(client)) {
+            if (!detail::flush_client_output(client.fd, client.output)) {
                 close_client(fd);
                 break;
             }
@@ -789,7 +341,7 @@ struct HttpServer::Impl {
                 close_client(fd);
                 break;
             }
-            update_interest(client);
+            detail::update_interest(epoll_fd, client.fd, !client.output.empty());
         }
     }
 
@@ -797,7 +349,8 @@ struct HttpServer::Impl {
         std::array<epoll_event, 64> events{};
         bool running = true;
         while (running && (stop_flag == nullptr || !*stop_flag)) {
-            const int count = wait_events(events.data(), static_cast<int>(events.size()), 500);
+            const int count = detail::wait_epoll_events(epoll_fd, events.data(),
+                                                        static_cast<int>(events.size()), 500);
             if (count < 0) {
                 if (errno == EINTR) {
                     continue;
@@ -820,35 +373,26 @@ struct HttpServer::Impl {
         }
     }
 };
-
 HttpServer::HttpServer(Discovery& discovery, StreamManager& streaming, DiagnosticSink sink,
                        void* context)
     : impl_(std::make_unique<Impl>(discovery, streaming, sink, context)) {}
-
 HttpServer::~HttpServer() = default;
-
 void HttpServer::set_diagnostic_sink(DiagnosticSink sink, void* context) noexcept {
     impl_->set_diagnostic_sink(sink, context);
 }
-
 core::Status HttpServer::start(std::string_view listen) noexcept {
     return impl_->start(listen);
 }
-
 void HttpServer::run(std::atomic<bool>* stop_flag) noexcept {
     impl_->run(stop_flag);
 }
-
 void HttpServer::stop() noexcept {
     impl_->stop();
 }
-
 std::uint16_t HttpServer::port() const noexcept {
     return impl_->port;
 }
-
 std::string HttpServer::to_string() const {
     return std::format("HttpServer(port={}, clients={})", impl_->port, impl_->clients.size());
 }
-
 } // namespace nexigen::hub

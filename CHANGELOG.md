@@ -1,5 +1,47 @@
 # Changelog
 
+## Unreleased — hub-http-server-decompose
+
+Decomposed the hub HTTP/1.1 + SSE server into socket-free routing and SSE
+session seams plus a slim transport loop (ADR 0052; spec `hub/http-api`), with
+no public API, wire, limit, JSON, asset or SSE behavior change.
+
+- **Routing seam.** Added source-private `src/hub/http_router.{hpp,cpp}`
+  owning `http_limits`, `inspect_request_frame`, `HttpResponse`/
+  `append_response`, `json_error_response`, the `SseRequest` descriptor and
+  `route_request` (request-line parsing, `/api/health`, `/api/tree`,
+  `/api/streams`, `/api/streams/<id>/recent`, assets, errors and keep-alive)
+  with no sockets, epoll or client state.
+- **SSE hub seam.** Added source-private `src/hub/http_sse_hub.{hpp,cpp}`
+  owning `SseHub` sessions (`open` unknown-stream rejection/headers/replay
+  snapshot/gaps/cursor from query or `Last-Event-ID`, `dispatch_live` tree
+  revision/live records/overflow and 1 MiB backpressure close decisions,
+  `heartbeat`, `close`/destructor unsubscribe) over in-memory output; the
+  transport performs actual socket close and chunked terminator sends.
+- **Slim transport and helpers.** Rewrote `src/hub/http_server.cpp` 854 → 398
+  lines (`HttpServer::Impl` ~756 → 339), retaining listener/epoll/eventfd/
+  inotify, clients, framing, timers/rescan, epoll dispatch, live delegation,
+  output draining and `run`; moved low-level socket/epoll helpers into existing
+  `src/hub/http_transport.{hpp,cpp}`. Every touched/new function stays within
+  the CCN ≤ 12 target; no `include/`, target or module graph change.
+- **Direct tests and budgets.** Added `tests/hub/http_routes_test.cpp` and
+  `tests/hub/http_sse_hub_test.cpp` to `nexigen_hub_tests` (private `src/hub`
+  include; `run_hub_http_internals_suites()`), keeping existing raw-socket/
+  fuzz/fault/pressure `http_server_test.cpp` cases unchanged. Lowered
+  `quality/build-budget.tsv` `header_ratio` 1.485 → 1.477 (567/384), updated
+  both configure fixtures' `nexigen_hub SOURCES`, traceability note,
+  architecture docs, architecture-rules refinement log, `TODO.md` P3-30 (closed)
+  and ADR 0052; `source_cpp` facts move 247 → 249 and the archived spec adds the
+  seam requirement/scenarios.
+- **Verification.** Targeted Debug/COM tests, CLI tests, both
+  configure-equivalence modes, RTTI gates, packaging smoke and static quality
+  gates pass; both coverage tiers hold `hub` at 97.5% (floor 97.0, COM-free
+  total 95.7%, COM total 95.1%). The full sequential eight-cell
+  Debug/Release/TSan/ASan × COM/COM-free matrix (`scripts/run-test-matrix.sh
+  -j 64`) passed all eight cells with zero failures (2424 s sum of cell wall
+  times; skips `can_vcan_smoke` everywhere and `nexigen_install_surface_test`
+  in COM-free cells); per-cell timings are recorded in `design.md`.
+
 ## Unreleased — definitions-support-registry
 
 Replace the duplicated definitions-support lists with a single validated

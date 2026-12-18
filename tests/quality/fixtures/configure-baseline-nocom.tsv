@@ -142,7 +142,7 @@ nexigen_exec_supervision	STATIC_LIBRARY	INTERFACE_COMPILE_DEFINITIONS	$<$<PLATFO
 nexigen_exec_supervision	STATIC_LIBRARY	INTERFACE_COMPILE_OPTIONS	
 nexigen_exec_supervision	STATIC_LIBRARY	PRECOMPILE_HEADERS	$<BUILD_INTERFACE:${SOURCE}/include/nexigen/core/pch.hpp>
 nexigen_exec_supervision	STATIC_LIBRARY	INTERFACE_PRECOMPILE_HEADERS	
-nexigen_hub	STATIC_LIBRARY	SOURCES	${SOURCE}/src/hub/discovery.cpp,${SOURCE}/src/hub/http_server.cpp,${SOURCE}/src/hub/http_sse.cpp,${SOURCE}/src/hub/http_transport.cpp,${SOURCE}/src/hub/hub_format.cpp,${SOURCE}/src/hub/streaming.cpp,${SOURCE}/src/hub/web_assets.cpp
+nexigen_hub	STATIC_LIBRARY	SOURCES	${SOURCE}/src/hub/discovery.cpp,${SOURCE}/src/hub/http_router.cpp,${SOURCE}/src/hub/http_server.cpp,${SOURCE}/src/hub/http_sse.cpp,${SOURCE}/src/hub/http_sse_hub.cpp,${SOURCE}/src/hub/http_transport.cpp,${SOURCE}/src/hub/hub_format.cpp,${SOURCE}/src/hub/streaming.cpp,${SOURCE}/src/hub/web_assets.cpp
 nexigen_hub	STATIC_LIBRARY	INCLUDE_DIRECTORIES	$<BUILD_INTERFACE:${SOURCE}/include>,$<INSTALL_INTERFACE:include>,$<BUILD_INTERFACE:${SOURCE}/include>
 nexigen_hub	STATIC_LIBRARY	COMPILE_DEFINITIONS	$<$<PLATFORM_ID:Linux>:_GNU_SOURCE>
 nexigen_hub	STATIC_LIBRARY	COMPILE_OPTIONS	

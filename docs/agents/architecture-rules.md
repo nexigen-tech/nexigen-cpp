@@ -332,3 +332,12 @@ Before opening a change that touches module boundaries, answer in the proposal:
   and packaging-smoke consumers. Root `CMakeLists.txt` shrank 399 → 394 lines
   under the unchanged 400-line ceiling; rules 3.6/7.2 point to the registry as
   the single authority.
+- 2026-12-18: `hub-http-server-decompose` landed (ADR 0052). Rule 7.2's large-TU
+  split moved `HttpServer` internals into the source-private socket-free
+  `src/hub/http_router.{hpp,cpp}` (routing/response construction) and
+  `src/hub/http_sse_hub.{hpp,cpp}` (SSE sessions/replay/live/heartbeat/close),
+  shrinking `src/hub/http_server.cpp` 854 → 398 lines and `HttpServer::Impl`
+  ~756 → 339 lines; low-level socket/epoll helpers stay in existing
+  `src/hub/http_transport.{hpp,cpp}`. Every touched function stays within the
+  CCN ≤ 12 target, no `include/`/public headers/targets/edges changed, and
+  `header_ratio` lowered 1.485 → 1.477 (567/384).

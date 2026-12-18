@@ -81,7 +81,7 @@ exec/subareas	nexigen_exec_tests,nexigen_exec_manifest_accessor_tests,nexigen_ex
 exec/trusted-executable	nexigen_exec_logging_tests,nexigen_exec_registry_tests,nexigen_exec_tests	
 exec/update-state	nexigen_exec_logging_tests,nexigen_exec_registry_tests,nexigen_exec_tests	
 hub/discovery	nexigen_hub_cli_tests,nexigen_hub_tests,nexigen_hub_help	
-hub/http-api	nexigen_hub_cli_tests,nexigen_hub_tests,nexigen_hub_help	
+hub/http-api	nexigen_hub_cli_tests,nexigen_hub_tests,nexigen_hub_help	routing/SSE-hub/transport seams with direct seam tests
 hub/streaming	nexigen_hub_cli_tests,nexigen_hub_tests,nexigen_hub_help	
 hub/web-ui	nexigen_hub_cli_tests,nexigen_hub_tests,nexigen_hub_help	
 hw/can/bus	nexigen_hw_can_bridge_tests,nexigen_can_client_tests,nexigen_hw_can_tests	
