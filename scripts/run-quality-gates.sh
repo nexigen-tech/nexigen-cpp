@@ -57,7 +57,7 @@ if [ "$FORMAT_STAGED" -eq 1 ]; then
     fi
 fi
 
-for gate in check_complexity check_naming check_result_value check_safety_traceability check_ratchet check_flake_policy check_traceability check_vocabulary check_build_budget check_layering check_architecture_docs check_detail_privacy check_link_graph check_json_free check_header_closure check_com_dependencies check_header_prints check_public_surface check_module_namespace check_viewer_duplication check_rtti_policy; do
+for gate in check_complexity check_naming check_result_value check_safety_traceability check_ratchet check_flake_policy check_traceability check_vocabulary check_build_budget check_definitions_support check_layering check_architecture_docs check_detail_privacy check_link_graph check_json_free check_header_closure check_com_dependencies check_header_prints check_public_surface check_module_namespace check_viewer_duplication check_rtti_policy; do
     echo "quality gates: ${gate}"
     python3 "cmake/${gate}.py" || exit 1
 done

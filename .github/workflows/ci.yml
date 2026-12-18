@@ -200,6 +200,9 @@ jobs:
       - name: Check safety traceability
         run: python3 cmake/check_safety_traceability.py
 
+      - name: Check definitions-support registry
+        run: python3 cmake/check_definitions_support.py --root .
+
       - name: Check module layering
         run: python3 cmake/check_layering.py --root .
 

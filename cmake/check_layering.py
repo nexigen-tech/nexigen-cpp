@@ -8,9 +8,9 @@ Two rules, both driven by `cmake/layering.tsv` and recorded in
   M itself or of modules with a strictly lower rank;
 * detail -- no file under `include/`, `src/` or `tools/` may include another
   module's `detail/` header (a tool may include the `detail/` of the module it
-  wraps; `core/detail` is counted and baselined instead of forbidden; the nine
-  documented installed definitions-support headers are the only allowed
-  cross-module detail includes);
+  wraps; `core/detail` is counted and baselined instead of forbidden; the
+  installed definitions-support rows in `cmake/definitions-support.tsv` are the
+  only allowed cross-module detail includes, ADR 0051);
 * core-runtime-type -- a header of `core` may not declare a thread, worker,
   pool, ring or affinity type/operation; those live in `runtime` (ADR 0024).
 
@@ -33,7 +33,8 @@ both fail.
 
 Usage:
   check_layering.py [--root DIR] [--table PATH] [--baseline PATH]
-                    [--shim-budget PATH] [--today YYYY-MM-DD]
+                    [--shim-budget PATH] [--definitions-support PATH]
+                    [--today YYYY-MM-DD]
 """
 
 from __future__ import annotations
@@ -44,9 +45,16 @@ import re
 import sys
 from pathlib import Path
 
+_HERE = Path(__file__).resolve().parent
+if str(_HERE) not in sys.path:
+    sys.path.insert(0, str(_HERE))
+
+from check_definitions_support import allowed_for_com, load_manifest  # noqa: E402
+
 DEFAULT_TABLE = "cmake/layering.tsv"
 DEFAULT_BASELINE = "cmake/layering-baseline.tsv"
 DEFAULT_SHIM_BUDGET = "quality/shim-budget.tsv"
+DEFAULT_DEFINITIONS_SUPPORT = "cmake/definitions-support.tsv"
 TABLE_HEADER = "# module\trank\tnote"
 BASELINE_HEADER = "# file\tline\trule\tinclude\tdeadline\treason"
 SHIM_BUDGET_HEADER = "# module\tcount\tdeadline\treason"
@@ -93,20 +101,6 @@ TOOL_MODULES = {
 
 INCLUDE = re.compile(r'^\s*#\s*include\s*[<"]([^>"]+)[>"]')
 NEXIGEN = re.compile(r"^nexigen/([A-Za-z0-9_]+)/")
-# The nine documented installed definitions-support headers (ADR 0022, ADR 0046,
-# ADR 0047, ADR 0050) are the only cross-module detail/ includes allowed: they
-# are installed in the package as definitions support, not private module detail.
-DEFINITIONS_SUPPORT = frozenset({
-    "nexigen/app/detail/application_impl.hpp",
-    "nexigen/app/detail/application_impl_definitions.hpp",
-    "nexigen/app/detail/application_impl_state.hpp",
-    "nexigen/app/detail/application_instruments_definitions.hpp",
-    "nexigen/app/detail/application_supervision.hpp",
-    "nexigen/app/detail/telemetry_core_impl.hpp",
-    "nexigen/app/detail/policies_impl.hpp",
-    "nexigen/app/detail/iceoryx2_policy_impl.hpp",
-    "nexigen/metrics/detail/meter_impl.hpp",
-})
 SHIM_MARKER = re.compile(r"^\s*//\s*nexigen-shim:\s*forwards to\s+(\S+)\s*$")
 # Lines a shim may contain once comments and blank lines are removed.
 NAME = r"(?:::)?[A-Za-z_][A-Za-z0-9_]*(?:::[A-Za-z_][A-Za-z0-9_]*)*"
@@ -398,11 +392,13 @@ def scan_core_runtime_types(root: Path) -> list[Violation]:
     return violations
 
 
-def scan(root: Path, ranks: dict[str, int]
+def scan(root: Path, ranks: dict[str, int],
+         definitions_support: set[str] | None = None
          ) -> tuple[list[Violation], dict[str, int], list[str], dict[str, str]]:
     violations: list[Violation] = []
     errors: list[str] = []
     core_detail: dict[str, int] = {}
+    allowed_support = definitions_support if definitions_support is not None else set()
     shims, shim_errors, shim_violations = read_shims(root)
     errors.extend(shim_errors)
     violations.extend(shim_violations)
@@ -461,7 +457,7 @@ def scan(root: Path, ranks: dict[str, int]
                 is_detail = f"/{target_module}/detail/" in "/" + target
                 if is_detail and directory in DETAIL_DIRS and target_module != "core":
                     allowed = (directory == "tools" and target_module in wrapped) or \
-                        target in DEFINITIONS_SUPPORT
+                        target in allowed_support
                     if not allowed:
                         violations.append(Violation(
                             rel_posix, number, DETAIL_RULE, target,
@@ -470,7 +466,8 @@ def scan(root: Path, ranks: dict[str, int]
 
 
 def run(root: Path, table_path: Path, baseline_path: Path, today: _dt.date,
-        shim_budget_path: Path | None = None) -> int:
+        shim_budget_path: Path | None = None,
+        definitions_support_path: Path | None = None) -> int:
     ranks, errors = parse_table(table_path.read_text(encoding="utf-8")) \
         if table_path.is_file() else ({}, [f"layering: rank table not found: {table_path}"])
     if not baseline_path.is_file():
@@ -481,7 +478,15 @@ def run(root: Path, table_path: Path, baseline_path: Path, today: _dt.date,
             baseline_path.read_text(encoding="utf-8"))
         errors.extend(baseline_errors)
 
-    violations, core_detail, scan_errors, shims = scan(root, ranks)
+    manifest_path = definitions_support_path or (root / DEFAULT_DEFINITIONS_SUPPORT)
+    definitions_rows, definitions_errors = load_manifest(root, manifest_path)
+    if definitions_errors:
+        errors.extend(definitions_errors)
+        allowed_support: set[str] = set()
+    else:
+        allowed_support = allowed_for_com(definitions_rows, True)
+
+    violations, core_detail, scan_errors, shims = scan(root, ranks, allowed_support)
     errors.extend(scan_errors)
     if shim_budget_path is not None:
         errors.extend(check_shim_budget(shim_budget_path, shims, today))
@@ -561,6 +566,9 @@ def main() -> int:
     parser.add_argument("--table", default=DEFAULT_TABLE)
     parser.add_argument("--baseline", default=DEFAULT_BASELINE)
     parser.add_argument("--shim-budget", default=DEFAULT_SHIM_BUDGET)
+    parser.add_argument("--definitions-support", "--manifest",
+                        dest="definitions_support",
+                        default=DEFAULT_DEFINITIONS_SUPPORT)
     parser.add_argument("--today", default=None)
     args = parser.parse_args()
     root = Path(args.root).resolve()
@@ -573,8 +581,11 @@ def main() -> int:
     shim_budget = Path(args.shim_budget)
     if not shim_budget.is_absolute():
         shim_budget = root / shim_budget
+    definitions_support = Path(args.definitions_support)
+    if not definitions_support.is_absolute():
+        definitions_support = root / definitions_support
     today = _dt.date.fromisoformat(args.today) if args.today else _dt.date.today()
-    return run(root, table, baseline, today, shim_budget)
+    return run(root, table, baseline, today, shim_budget, definitions_support)
 
 
 if __name__ == "__main__":

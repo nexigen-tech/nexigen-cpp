@@ -30,6 +30,7 @@ It is idempotent.
 | Scenario binding | `cmake/gen_scenario_map.py --check` | `// @scenario` annotations, `quality/scenario-map.tsv` |
 | Vocabulary | `cmake/check_vocabulary.py` | `GLOSSARY.md` aliases, `cmake/vocabulary-allowlist.tsv` |
 | Build budget | `cmake/check_build_budget.py` | `quality/build-budget.tsv` (five-column baseline/ADR governance, ADR 0049), `quality/foundational-headers.txt` |
+| Definitions-support registry | `cmake/check_definitions_support.py` | `cmake/definitions-support.tsv` (strict five-column registry, ADR 0051), `include/nexigen/`, `docs/adr/` |
 | Sampled header cost (release bar) | `cmake/measure_header_cost.py`, `cmake/release_bar.py` (`header-cost`) | `cmake/header-cost-sample.txt`, `quality/header-cost.tsv` |
 | Latency budget + regression | `cmake/check_latency.py --budget`, `cmake/release_bar.py` (`latency`) | `quality/latency.tsv`, `quality/latency-budget.tsv`, `quality/latency-history.tsv` (nightly artifacts) |
 | Module layering | `cmake/check_layering.py` | `cmake/layering.tsv`, `cmake/layering-baseline.tsv`, `quality/shim-budget.tsv` |
@@ -98,8 +99,10 @@ python3 cmake/check_layering.py --root .
 A file under `include/` or `src/` may include only its own module and strictly
 lower-ranked modules; a file under `include/`, `src/` or `tools/` may not include
 another module's `detail/` header (a tool may use the `detail/` of the module it
-wraps, the nine documented installed definitions-support headers are allowed
-support exceptions, and `core/detail` is counted instead of forbidden). It also rejects a
+wraps, the installed definitions-support rows in `cmake/definitions-support.tsv`
+are allowed support exceptions, and `core/detail` is counted instead of
+forbidden). A missing or invalid registry fails the gate closed instead of
+using an empty allowlist (ADR 0051). It also rejects a
 runtime type or affinity operation declared under `include/nexigen/core/`
 (`CpuSet`, `ThreadSpec`, `ThreadApplyReport`, `WorkerThread`, `SpscRingBuffer`,
 `ShardPool`, `pin_self`, `self_affinity`); comments are stripped before the
@@ -196,14 +199,13 @@ A header under `include/nexigen/<module>/` that is not itself under a `detail/`
 directory is public: it is installed and a consumer may include it. Such a
 header may not include a header under a `detail/` directory of the **same**
 module — `detail/` is private to the module and to the package, except for the
-nine documented definitions-support headers (ADR 0022, ADR 0046, ADR 0047,
-ADR 0050): the six `app/detail/` application and Iceoryx2 support headers are
-COM-gated and `app/detail/telemetry_core_impl.hpp`, `app/detail/policies_impl.hpp`
-and `metrics/detail/meter_impl.hpp` are installed in both COM modes, all
-excluded from the public `FILE_SET HEADERS` and allowlisted by
-`tests/packaging/smoke_test.sh`. The check
-prints one `file:line: from -> to` line per pair; a cross-module `detail/`
-include remains the layering gate's rule.
+installed definitions-support rows declared once in
+`cmake/definitions-support.tsv` (ADR 0051; currently nine rows: three `both` and
+six `com_only`, each with owner, ADR and reason). They are excluded from the
+public `FILE_SET HEADERS`; `both` rows install in both COM modes and `com_only`
+rows only with COM. The check prints one `file:line: from -> to` line per pair;
+a cross-module `detail/` include remains the layering gate's rule and also
+reads the same registry.
 
 "Public" is the ownership map produced by `cmake/check_link_graph.py` when
 `cmake/link-targets.tsv` and the module file sets are readable; a tree without
@@ -222,19 +224,19 @@ in CI next to the module-layering step, and as the
 `nexigen_detail_privacy_gate_selftest` covers the failure modes and the CTest
 entry reports skipped when Python is unavailable.
 
-Packaging smoke (`tests/packaging/smoke_test.sh`) checks the same nine
-definitions-support headers: `telemetry_core_impl.hpp`, `policies_impl.hpp` and
-`metrics/detail/meter_impl.hpp` in both COM modes, and the six COM-only
-application/policy support headers in COM builds, while
-`tests/quality/install_surface_test.py` asserts the installed set equals the
-public ownership set plus those nine. The packaging consumer
-`tests/packaging/consumer/metrics_meter.cpp` creates metrics through the
-installed `metrics/detail/meter_impl.hpp` and runs in both COM modes.
+Packaging smoke (`tests/packaging/smoke_test.sh`) parses
+`cmake/definitions-support.tsv` with Bash/awk (no Python dependency) and checks
+that exactly the rows allowed for the build's COM mode are installed; it fails
+on any extra or missing `detail/` file. `tests/quality/install_surface_test.py`
+loads the shared Python parser and asserts the installed set equals the public
+ownership set plus the registry rows allowed for the COM build. The packaging
+consumer `tests/packaging/consumer/metrics_meter.cpp` creates metrics through
+the installed `metrics/detail/meter_impl.hpp` and runs in both COM modes.
 
 Delete the module's rows when the last include goes. The install rule already
-excludes `detail/` (change `module-surface`), except the nine documented
-definitions-support headers (ADR 0022, ADR 0046, ADR 0047, ADR 0050), so there
-is no per-module switch to wait for. The decision record is
+excludes `detail/` (change `module-surface`), except the
+`cmake/definitions-support.tsv` rows (ADR 0051), so there is no per-module
+switch to wait for. The decision record is
 `docs/adr/0020-install-public-surface.md`.
 
 ## Link graph

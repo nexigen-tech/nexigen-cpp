@@ -1,5 +1,34 @@
 # Changelog
 
+## Unreleased — definitions-support-registry
+
+Replace the duplicated definitions-support lists with a single validated
+registry (ADR 0051); build-tooling/governance only, with no runtime,
+compiled-library, public-header or install-surface behavior change.
+
+- **Single registry.** Added `cmake/definitions-support.tsv` with the strict
+  five-column `# header\tcom_mode\towner\tadr\treason` header and nine rows
+  (three `both`, six `com_only`), `cmake/check_definitions_support.py`
+  (stdlib-only parser, `--root` gate and `--self-test`) and
+  `cmake/DefinitionsSupport.cmake` (configure-time validation/select and
+  `nexigen_install_definitions_support()`). Invalid/missing/duplicate rows,
+  unknown modes, missing files, owner mismatches, bad ADRs and empty reasons
+  fail closed with row/field diagnostics.
+- **Consumers and root headroom.** `cmake/check_layering.py`,
+  `tests/quality/install_surface_test.py` and `tests/packaging/smoke_test.sh`
+  read the registry instead of hardcoded nine-header sets (smoke parses the TSV
+  with Bash/awk, no Python dependency); root `CMakeLists.txt` install rules use
+  the helper and shrink from 399 to 394 lines under the unchanged 400-line
+  budget. Installed paths, destinations and COM modes stay identical and
+  configure-baseline fixtures are unchanged.
+- **Tests, docs and gates.** Added `tests/quality/definitions_support_test.py`,
+  CTest `nexigen_definitions_support_gate`/`_selftest` (with Python-absent
+  `SKIP_RETURN_CODE 77` fallback), the quality-gates loop/CI static gate and
+  traceability bindings; extended layering fixtures for manifest allow/deny and
+  fail-closed cases. Added ADR 0051 and synchronized architecture-rules,
+  quality-gates, architecture/brief wording, `packaging` and
+  `quality/definition-of-done` specs.
+
 ## Unreleased — metrics-meter-compile-surface
 
 Split the metrics meter/provider facade into declaration surfaces and an

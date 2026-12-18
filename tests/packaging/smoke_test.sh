@@ -2,14 +2,12 @@
 # Install nexigen into a scratch prefix and build the standalone consumer
 # against the installed CMake package (no in-tree targets, no add_subdirectory).
 #
-# It also checks the packaged public surface (spec packaging, change
-# install-public-surface, definition-support exception in
-# custom-policy-definitions, decompose-exec, app-compile-surface-wave2 and
-# metrics-meter-compile-surface): only the nine documented definitions-support
-# headers are installed, no source file is installed under include/, the
-# installed public header count equals the non-detail source count per module,
-# and every installed public header compiles as the only project include of its
-# own translation unit.
+# It also checks the packaged public surface (spec packaging, ADR 0051): the
+# definitions-support rows allowed for the COM mode are read from
+# cmake/definitions-support.tsv and are the only installed detail/ headers, no
+# source file is installed under include/, the installed public header count
+# equals the non-detail source count per module, and every installed public
+# header compiles as the only project include of its own translation unit.
 set -euo pipefail
 
 BUILD_DIR="${1:?usage: smoke_test.sh <build-dir> [prefix]}"
@@ -90,44 +88,74 @@ set(PACKAGE_VERSION_EXACT TRUE)
 EOF
 fi
 
-# The COM configuration is the only one that installs the two build-support
-# headers and the COM-gated adapters; read it before the install checks.
+# The COM configuration also installs the COM-gated support headers and
+# adapters; read it before the install checks.
 COM_BUILD=OFF
 if grep -q '^NEXIGEN_ENABLE_COM:BOOL=ON' "$BUILD_DIR/CMakeCache.txt"; then
     COM_BUILD=ON
 fi
 
-# Scenario: only the nine documented definitions-support headers are installed
-# under detail/, and no source file is installed under include/.
+# Scenario: only the definitions-support registry rows allowed for the COM mode
+# are installed under detail/ (ADR 0051), and no source file is installed under
+# include/. The TSV is parsed with Bash/awk only: packaging contexts do not
+# assume Python.
+DEFINITIONS_SUPPORT_TSV="$SOURCE_DIR/cmake/definitions-support.tsv"
+[[ -f "$DEFINITIONS_SUPPORT_TSV" ]] || fail "definitions-support manifest is missing: $DEFINITIONS_SUPPORT_TSV"
+declare -A ALLOWED_SUPPORT=()
+declare -A FORBIDDEN_SUPPORT=()
+support_both=0
+support_com_only=0
+while IFS=$'\t' read -r header mode owner adr reason extra; do
+    [[ -z "${header:-}" ]] && continue
+    [[ "$header" == \#* ]] && continue
+    [[ -n "${extra:-}" || -z "${owner:-}" || -z "${adr:-}" || -z "${reason:-}" ]] && \
+        fail "malformed definitions-support row: $header"
+    [[ "$header" =~ ^nexigen/[^/]+/detail/.+\.hpp$ ]] || \
+        fail "malformed definitions-support header path: $header"
+    case "$mode" in
+        both)
+            ALLOWED_SUPPORT["$header"]=1
+            support_both=$((support_both + 1))
+            ;;
+        com_only)
+            if [[ "$COM_BUILD" == "ON" ]]; then
+                ALLOWED_SUPPORT["$header"]=1
+            else
+                FORBIDDEN_SUPPORT["$header"]=1
+            fi
+            support_com_only=$((support_com_only + 1))
+            ;;
+        *)
+            fail "unknown definitions-support com_mode '$mode' for $header"
+            ;;
+    esac
+done < "$DEFINITIONS_SUPPORT_TSV"
+(( support_both + support_com_only > 0 )) || \
+    fail "definitions-support manifest has no rows"
+
 NEXIGEN_INCLUDE="$PREFIX/include/nexigen"
-unexpected_detail=$(find "$NEXIGEN_INCLUDE" -path '*/detail/*' -type f \
-    ! -path "$NEXIGEN_INCLUDE/app/detail/application_impl.hpp" \
-    ! -path "$NEXIGEN_INCLUDE/app/detail/application_impl_definitions.hpp" \
-    ! -path "$NEXIGEN_INCLUDE/app/detail/application_impl_state.hpp" \
-    ! -path "$NEXIGEN_INCLUDE/app/detail/application_instruments_definitions.hpp" \
-    ! -path "$NEXIGEN_INCLUDE/app/detail/application_supervision.hpp" \
-    ! -path "$NEXIGEN_INCLUDE/app/detail/telemetry_core_impl.hpp" \
-    ! -path "$NEXIGEN_INCLUDE/app/detail/policies_impl.hpp" \
-    ! -path "$NEXIGEN_INCLUDE/app/detail/iceoryx2_policy_impl.hpp" \
-    ! -path "$NEXIGEN_INCLUDE/metrics/detail/meter_impl.hpp")
+unexpected_detail=""
+while IFS= read -r installed_detail; do
+    rel="${installed_detail#"$PREFIX/include/"}"
+    if [[ -n "${ALLOWED_SUPPORT[$rel]:-}" ]]; then
+        continue
+    fi
+    if [[ -n "${FORBIDDEN_SUPPORT[$rel]:-}" ]]; then
+        fail "COM-only definitions-support header installed in COM-free package: nexigen/$rel"
+    fi
+    unexpected_detail+="$installed_detail"$'\n'
+done < <(find "$NEXIGEN_INCLUDE" -path '*/detail/*' -type f | sort)
 if [[ -n "$unexpected_detail" ]]; then
-    printf '%s\n' "$unexpected_detail" | head -5 >&2
+    printf '%s' "$unexpected_detail" | head -5 >&2
     fail "an undocumented detail/ path was installed under $NEXIGEN_INCLUDE"
 fi
-for support_header in telemetry_core_impl.hpp policies_impl.hpp; do
-    [[ -f "$NEXIGEN_INCLUDE/app/detail/$support_header" ]] || \
-        fail "definitions-support header is missing: nexigen/app/detail/$support_header"
+for header in "${!ALLOWED_SUPPORT[@]}"; do
+    [[ -f "$NEXIGEN_INCLUDE/${header#nexigen/}" ]] || \
+        fail "definitions-support header is missing: $header"
 done
-[[ -f "$NEXIGEN_INCLUDE/metrics/detail/meter_impl.hpp" ]] || \
-    fail "definitions-support header is missing: nexigen/metrics/detail/meter_impl.hpp"
-for support_header in application_impl.hpp application_impl_definitions.hpp \
-        application_impl_state.hpp application_instruments_definitions.hpp \
-        application_supervision.hpp iceoryx2_policy_impl.hpp; do
-    if [[ "$COM_BUILD" == "ON" ]]; then
-        [[ -f "$NEXIGEN_INCLUDE/app/detail/$support_header" ]] || \
-            fail "definitions-support header is missing: nexigen/app/detail/$support_header"
-    elif [[ -f "$NEXIGEN_INCLUDE/app/detail/$support_header" ]]; then
-        fail "COM-only definitions-support header installed in COM-free package: nexigen/app/detail/$support_header"
+for header in "${!FORBIDDEN_SUPPORT[@]}"; do
+    if [[ -f "$NEXIGEN_INCLUDE/${header#nexigen/}" ]]; then
+        fail "COM-only definitions-support header installed in COM-free package: $header"
     fi
 done
 if find "$PREFIX/include" -type f \( -name '*.cpp' -o -name '*.cc' -o -name '*.c' \) | grep -q .; then

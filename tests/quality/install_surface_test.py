@@ -11,6 +11,10 @@ that
 * no private-file-set header is installed, and
 * each ownership record names a target, file set and module.
 
+The installed `detail/` exceptions come from `cmake/definitions-support.tsv`
+via the shared `cmake/check_definitions_support.py` loader (ADR 0051): this COM
+build expects all allowed registry rows and no other `detail/` header.
+
 Usage:
   install_surface_test.py --build-dir <dir> --source-dir <dir>
 """
@@ -18,29 +22,23 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
-# The nine documented definitions-support headers (ADR 0022, ADR 0046,
-# ADR 0047, ADR 0050): installed by the root CMakeLists.txt for definitions
-# support translation units, but not part of the public FILE_SET HEADERS. They
-# are the only allowed detail/ entries in a COM build; the TelemetryCore,
-# COM-free policy and metrics meter support headers are also installed in a
-# COM-free package.
-DEFINITIONS_SUPPORT = {
-    "nexigen/app/detail/application_impl.hpp",
-    "nexigen/app/detail/application_impl_definitions.hpp",
-    "nexigen/app/detail/application_impl_state.hpp",
-    "nexigen/app/detail/application_instruments_definitions.hpp",
-    "nexigen/app/detail/application_supervision.hpp",
-    "nexigen/app/detail/telemetry_core_impl.hpp",
-    "nexigen/app/detail/policies_impl.hpp",
-    "nexigen/app/detail/iceoryx2_policy_impl.hpp",
-    "nexigen/metrics/detail/meter_impl.hpp",
-}
+
+def _load_definitions_support(source_dir: Path):
+    spec = importlib.util.spec_from_file_location(
+        "check_definitions_support",
+        source_dir / "cmake" / "check_definitions_support.py")
+    if spec is None or spec.loader is None:
+        raise RuntimeError("cannot load cmake/check_definitions_support.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def main() -> int:
@@ -51,6 +49,15 @@ def main() -> int:
 
     build_dir = Path(args.build_dir).resolve()
     source_dir = Path(args.source_dir).resolve()
+
+    registry = _load_definitions_support(source_dir)
+    rows, manifest_errors = registry.load_manifest(source_dir)
+    if manifest_errors:
+        for message in manifest_errors:
+            print(message)
+        print("install-surface: definitions-support manifest invalid")
+        return 1
+    definitions_support = registry.allowed_for_com(rows, True)
 
     with tempfile.TemporaryDirectory(prefix="nexigen-install-surface-") as tmp:
         tmp_path = Path(tmp)
@@ -100,14 +107,14 @@ def main() -> int:
         }
 
         missing = sorted(public - installed)
-        missing_support = sorted(DEFINITIONS_SUPPORT - installed)
+        missing_support = sorted(definitions_support - installed)
         if missing_support:
             for path in missing_support:
                 print(f"install-surface: definitions-support header not installed: {path}")
             return 1
-        extra = sorted(installed - public - DEFINITIONS_SUPPORT)
+        extra = sorted(installed - public - definitions_support)
         detail = sorted(path for path in installed
-                        if "/detail/" in path and path not in DEFINITIONS_SUPPORT)
+                        if "/detail/" in path and path not in definitions_support)
         if missing or extra or detail:
             for path in missing[:10]:
                 print(f"install-surface: public header not installed: {path}")

@@ -9,6 +9,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 # Подключаем наши скрипты из папки cmake/
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
+include(DefinitionsSupport)
 include(CompilerWarnings)
 include(Optimizations)
 include(Sanitizers)
@@ -337,17 +338,11 @@ if(NEXIGEN_ENABLE_COM)
     set_target_properties(nexigen_exec_control PROPERTIES EXPORT_NAME exec_control)
 endif()
 
-# Definitions support (custom-policy-definitions, decompose-exec, app-compile-surface-wave2,
-# metrics-meter-compile-surface): nine installed support headers. TelemetryCore, COM-free
-# policy support and the metrics meter definitions support install in both COM modes;
-# application/Iceoryx2 support is COM-only.
-install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/include/nexigen/app/detail/telemetry_core_impl.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/nexigen/app/detail/policies_impl.hpp" DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/nexigen/app/detail")
-install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/include/nexigen/metrics/detail/meter_impl.hpp" DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/nexigen/metrics/detail")
-if(NEXIGEN_ENABLE_COM)
-    install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/include/nexigen/app/detail/application_impl.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/nexigen/app/detail/application_impl_definitions.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/nexigen/app/detail/application_impl_state.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/nexigen/app/detail/application_instruments_definitions.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/nexigen/app/detail/application_supervision.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/nexigen/app/detail/iceoryx2_policy_impl.hpp" DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/nexigen/app/detail")
-endif()
+# Definitions support: install the cmake/definitions-support.tsv rows allowed by
+# the COM mode (ADR 0051).
+nexigen_install_definitions_support()
 # The installed header tree is the public FILE_SET HEADERS (change
-# module-surface, design D6) plus the definitions-support headers above; other
+# module-surface, design D6) plus the definitions-support registry rows; other
 # private file sets and internal sources stay out without a PATTERN hack.
 install(TARGETS ${NEXIGEN_EXPORT_TARGETS}
         EXPORT nexigenTargets

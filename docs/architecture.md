@@ -19,10 +19,10 @@
 | `source_cpp` | 247 |
 | `cli_tools` | 20 |
 | `capabilities` | 196 |
-| `requirements` | 1504 |
-| `scenarios` | 4289 |
-| `adrs` | 49 |
-| `archived_changes` | 317 |
+| `requirements` | 1505 |
+| `scenarios` | 4292 |
+| `adrs` | 50 |
+| `archived_changes` | 318 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение и принципы
@@ -942,14 +942,13 @@ support-заголовках `app/detail/policies_impl.hpp` (COM-free) и
 базовые тела — в `application_impl_state.hpp`, core-определения custom-policy
 — в `application_impl_definitions.hpp`, опциональные инструменты — в
 `application_instruments_definitions.hpp`, события — в публичном
-`application_events.hpp`. Девять установочных support-заголовков
-(`application_impl.hpp`, `application_impl_definitions.hpp`,
-`application_impl_state.hpp`, `application_instruments_definitions.hpp`,
-`application_supervision.hpp`, `telemetry_core_impl.hpp`, `policies_impl.hpp`,
-`iceoryx2_policy_impl.hpp` и `metrics/detail/meter_impl.hpp`) не входят в
-публичный `FILE_SET HEADERS` и перечислены в packaging allowlist;
-`telemetry_core_impl.hpp`, `policies_impl.hpp` и `metrics/detail/meter_impl.hpp`
-устанавливаются в обоих режимах COM, остальные шесть — только в COM.
+`application_events.hpp`. Установочные support-заголовки и режим их установки
+(`both`/`com_only`) объявлены один раз в `cmake/definitions-support.tsv`
+(ADR 0051; сейчас девять строк: три `both`, шесть `com_only`) и не входят в
+публичный `FILE_SET HEADERS`; CMake install, `check_layering.py`,
+`install_surface_test.py` и packaging smoke читают этот реестр, а не
+дублируют список. `both`-заголовки устанавливаются в обоих режимах COM,
+`com_only` — только в COM.
 Публичный набор остаётся 567 заголовков, `app` растёт 33 → 37
 (детальные detail-заголовки), `header_closure_over_50` падает 11 → 6.
 

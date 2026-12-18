@@ -1224,6 +1224,21 @@ if(NEXIGEN_COMPLEXITY_PYTHON)
     set_tests_properties(nexigen_layering_gate_selftest PROPERTIES
         LABELS "quality" TIMEOUT 120)
 
+    # Definitions-support registry gate (ADR 0051): validate the single
+    # manifest consumed by CMake, layering, install-surface and packaging.
+    add_test(NAME nexigen_definitions_support_gate
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/cmake/check_definitions_support.py"
+                --root "${PROJECT_SOURCE_DIR}")
+    set_tests_properties(nexigen_definitions_support_gate PROPERTIES
+        LABELS "quality" TIMEOUT 300)
+
+    add_test(NAME nexigen_definitions_support_gate_selftest
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/tests/quality/definitions_support_test.py")
+    set_tests_properties(nexigen_definitions_support_gate_selftest PROPERTIES
+        LABELS "quality" TIMEOUT 300)
+
     # Architecture-docs parity gate (spec quality/module-layering): the three
     # module tables and the mermaid map must state the ranks of
     # cmake/layering.tsv, also run from scripts/run-quality-gates.sh.
@@ -1571,6 +1586,14 @@ else()
         COMMAND sh -c "echo 'link-graph selftest: skipped (python3 not found)'; exit 77")
     set_tests_properties(nexigen_link_graph_gate_selftest PROPERTIES
         SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
+    add_test(NAME nexigen_definitions_support_gate
+        COMMAND sh -c "echo 'definitions-support gate: skipped (python3 not found)'; exit 77")
+    set_tests_properties(nexigen_definitions_support_gate PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 300)
+    add_test(NAME nexigen_definitions_support_gate_selftest
+        COMMAND sh -c "echo 'definitions-support gate selftest: skipped (python3 not found)'; exit 77")
+    set_tests_properties(nexigen_definitions_support_gate_selftest PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 300)
     add_test(NAME nexigen_latency_gate_selftest
         COMMAND sh -c "echo 'latency gate selftest: skipped (python3 not found)'; exit 77")
     set_tests_properties(nexigen_latency_gate_selftest PROPERTIES

@@ -32,6 +32,7 @@ class GateTest(unittest.TestCase):
         (self.root / "tools").mkdir()
         (self.root / "cmake").mkdir()
         (self.root / "cmake" / "layering.tsv").write_text(TABLE, encoding="utf-8")
+        self.write_manifest([])
         self.baseline = []
 
     def tearDown(self) -> None:
@@ -41,6 +42,13 @@ class GateTest(unittest.TestCase):
         path = self.root / rel
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
+
+    def write_manifest(self, rows: list[str]) -> None:
+        text = "# header\tcom_mode\towner\tadr\treason\n" + "".join(rows)
+        self.write("cmake/definitions-support.tsv", text)
+
+    def add_adr(self, token: str = "0010") -> None:
+        self.write(f"docs/adr/{token}-fixture.md", "# ADR\n")
 
     def run_gate(self, shim_budget: str | None = None) -> tuple[int, str]:
         baseline_path = self.root / "cmake" / "layering-baseline.tsv"
@@ -106,6 +114,46 @@ class GateTest(unittest.TestCase):
         self.write("include/nexigen/high/a.hpp",
                    "#pragma once\n#include <nexigen/low/detail/b.hpp>\n")
         self.assert_fails("high -> low (nexigen/low/detail/b.hpp)")
+
+    def test_documented_support_include_is_allowed_in_both_modes(self) -> None:
+        self.add_adr()
+        self.write("include/nexigen/low/detail/support.hpp", "#pragma once\n")
+        self.write("include/nexigen/high/a.hpp",
+                   "#pragma once\n#include <nexigen/low/detail/support.hpp>\n")
+        for mode in ("both", "com_only"):
+            with self.subTest(mode=mode):
+                self.write_manifest([
+                    f"nexigen/low/detail/support.hpp\t{mode}\tlow\t0010\tfixture support\n"])
+                self.assert_passes()
+
+    def test_non_listed_foreign_detail_include_fails_with_manifest(self) -> None:
+        self.add_adr()
+        self.write("include/nexigen/low/detail/support.hpp", "#pragma once\n")
+        self.write("include/nexigen/low/detail/other.hpp", "#pragma once\n")
+        self.write("include/nexigen/high/a.hpp",
+                   "#pragma once\n#include <nexigen/low/detail/other.hpp>\n")
+        self.write_manifest([
+            "nexigen/low/detail/support.hpp\tboth\tlow\t0010\tfixture support\n"])
+        self.assert_fails("high -> low (nexigen/low/detail/other.hpp)")
+
+    def test_missing_manifest_fails_closed(self) -> None:
+        (self.root / "cmake" / "definitions-support.tsv").unlink()
+        self.assert_fails("definitions-support: cannot read manifest")
+
+    def test_malformed_manifest_fails(self) -> None:
+        self.write("cmake/definitions-support.tsv",
+                   "# header\tcom_mode\towner\tadr\treason\n"
+                   "nexigen/low/detail/support.hpp\tboth\tlow\n")
+        self.assert_fails("expected 5 tab-separated fields")
+
+    def test_duplicate_manifest_row_fails(self) -> None:
+        self.add_adr()
+        self.write("include/nexigen/low/detail/support.hpp", "#pragma once\n")
+        self.write_manifest([
+            "nexigen/low/detail/support.hpp\tboth\tlow\t0010\tfirst\n",
+            "nexigen/low/detail/support.hpp\tcom_only\tlow\t0010\tsecond\n",
+        ])
+        self.assert_fails("duplicate header")
 
     def test_daemon_may_include_its_own_module_detail(self) -> None:
         self.write("tools/nexigen-metricsd/main.cpp",

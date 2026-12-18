@@ -10,7 +10,7 @@ dependency discovery, and optional command-line tool installation.
 
 ### Requirement: Installable header and library tree
 
-The project SHALL define install rules that place public headers under `include/nexigen/` (not `detail/`) and every built module archive using `GNUInstallDirs`. Only the nine documented definitions-support headers SHALL be installed as detail exceptions: the eight `app/detail/` headers (six COM-only: `application_impl.hpp`, `application_impl_definitions.hpp`, `application_impl_state.hpp`, `application_instruments_definitions.hpp`, `application_supervision.hpp`, `iceoryx2_policy_impl.hpp`; COM-free `telemetry_core_impl.hpp` and `policies_impl.hpp` in both modes) plus `metrics/detail/meter_impl.hpp` in both modes. No `.cpp`, `.cc` or `.c` file SHALL be installed under `<prefix>/<includedir>`.
+The project SHALL install public headers under `include/nexigen/` (not `detail/`) and every built module archive using `GNUInstallDirs`. The installed detail-header exceptions SHALL be exactly the rows of `cmake/definitions-support.tsv` allowed for the build's COM mode (`both` in both modes, `com_only` only with `NEXIGEN_ENABLE_COM=ON`); no other `detail/` header and no `.cpp`, `.cc` or `.c` file SHALL be installed under `<prefix>/<includedir>`.
 
 #### Scenario: Headers are installed
 
@@ -20,7 +20,7 @@ The project SHALL define install rules that place public headers under `include/
 #### Scenario: Detail headers are not installed
 
 - **WHEN** the same install runs
-- **THEN** no path under `<prefix>/include/nexigen/*/detail/` exists except the nine documented definitions-support headers allowed for that COM mode: three COM-free support headers (`telemetry_core_impl.hpp`, `policies_impl.hpp`, `metrics/detail/meter_impl.hpp`) in both modes and all nine in a COM build
+- **THEN** no path under `<prefix>/include/nexigen/*/detail/` exists except the `cmake/definitions-support.tsv` rows allowed for that COM mode (currently the three `both` support headers in COM-free and all nine in a COM build)
 
 #### Scenario: No source file is installed under include
 
