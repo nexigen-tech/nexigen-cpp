@@ -4,9 +4,9 @@
 #
 # It also checks the packaged public surface (spec packaging, change
 # install-public-surface, definition-support exception in
-# custom-policy-definitions, decompose-exec and app-compile-surface-wave2):
-# only the eight documented app/detail/ definitions-support headers are
-# installed, no source file is installed under include/, the
+# custom-policy-definitions, decompose-exec, app-compile-surface-wave2 and
+# metrics-meter-compile-surface): only the nine documented definitions-support
+# headers are installed, no source file is installed under include/, the
 # installed public header count equals the non-detail source count per module,
 # and every installed public header compiles as the only project include of its
 # own translation unit.
@@ -97,7 +97,7 @@ if grep -q '^NEXIGEN_ENABLE_COM:BOOL=ON' "$BUILD_DIR/CMakeCache.txt"; then
     COM_BUILD=ON
 fi
 
-# Scenario: only the eight documented definitions-support headers are installed
+# Scenario: only the nine documented definitions-support headers are installed
 # under detail/, and no source file is installed under include/.
 NEXIGEN_INCLUDE="$PREFIX/include/nexigen"
 unexpected_detail=$(find "$NEXIGEN_INCLUDE" -path '*/detail/*' -type f \
@@ -108,7 +108,8 @@ unexpected_detail=$(find "$NEXIGEN_INCLUDE" -path '*/detail/*' -type f \
     ! -path "$NEXIGEN_INCLUDE/app/detail/application_supervision.hpp" \
     ! -path "$NEXIGEN_INCLUDE/app/detail/telemetry_core_impl.hpp" \
     ! -path "$NEXIGEN_INCLUDE/app/detail/policies_impl.hpp" \
-    ! -path "$NEXIGEN_INCLUDE/app/detail/iceoryx2_policy_impl.hpp")
+    ! -path "$NEXIGEN_INCLUDE/app/detail/iceoryx2_policy_impl.hpp" \
+    ! -path "$NEXIGEN_INCLUDE/metrics/detail/meter_impl.hpp")
 if [[ -n "$unexpected_detail" ]]; then
     printf '%s\n' "$unexpected_detail" | head -5 >&2
     fail "an undocumented detail/ path was installed under $NEXIGEN_INCLUDE"
@@ -117,6 +118,8 @@ for support_header in telemetry_core_impl.hpp policies_impl.hpp; do
     [[ -f "$NEXIGEN_INCLUDE/app/detail/$support_header" ]] || \
         fail "definitions-support header is missing: nexigen/app/detail/$support_header"
 done
+[[ -f "$NEXIGEN_INCLUDE/metrics/detail/meter_impl.hpp" ]] || \
+    fail "definitions-support header is missing: nexigen/metrics/detail/meter_impl.hpp"
 for support_header in application_impl.hpp application_impl_definitions.hpp \
         application_impl_state.hpp application_instruments_definitions.hpp \
         application_supervision.hpp iceoryx2_policy_impl.hpp; do
@@ -235,6 +238,8 @@ cmake --build "$PREFIX/consumer-build" --target \
 
 cmake --build "$PREFIX/consumer-build" --target nexigen_telemetry_core_custom_consumer
 "$PREFIX/consumer-build/nexigen_telemetry_core_custom_consumer"
+cmake --build "$PREFIX/consumer-build" --target nexigen_metrics_meter_consumer
+"$PREFIX/consumer-build/nexigen_metrics_meter_consumer"
 if [[ "$COM_BUILD" == "ON" ]]; then
     cmake --build "$PREFIX/consumer-build"
     "$PREFIX/consumer-build/nexigen_consumer"

@@ -34,6 +34,7 @@
 #include <nexigen/com/pubsub/publisher.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/metrics/policy_enums.hpp>
+#include <nexigen/metrics/detail/meter_impl.hpp>
 #include <nexigen/tracing/scoped_span.hpp>
 #include <nexigen/tracing/span_kind.hpp>
 #include <nexigen/tracing/span_status.hpp>

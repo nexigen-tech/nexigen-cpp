@@ -29,6 +29,47 @@ template <class F> [[nodiscard]] double median_ns_per_op(F&& body, int batches, 
     return samples[samples.size() / 2];
 }
 
+/// Keep the strict timing loop on one allowed CPU for its duration.
+///
+/// The host exposes 32 physical cores plus SMT siblings; migrating the
+/// benchmark between cores mid-run adds measurable frequency/cache noise even
+/// though the gate thresholds are unchanged. The prior affinity mask is
+/// restored on scope exit.
+class ScopedLatencyAffinity {
+public:
+    ScopedLatencyAffinity() noexcept {
+        CPU_ZERO(&saved_);
+        if (::sched_getaffinity(0, sizeof(saved_), &saved_) != 0) {
+            return;
+        }
+        for (int cpu = 0; cpu < CPU_SETSIZE; ++cpu) {
+            if (!CPU_ISSET(static_cast<std::size_t>(cpu), &saved_)) {
+                continue;
+            }
+            cpu_set_t one;
+            CPU_ZERO(&one);
+            CPU_SET(static_cast<std::size_t>(cpu), &one);
+            if (::sched_setaffinity(0, sizeof(one), &one) == 0) {
+                active_ = true;
+            }
+            return;
+        }
+    }
+
+    ScopedLatencyAffinity(const ScopedLatencyAffinity&) = delete;
+    ScopedLatencyAffinity& operator=(const ScopedLatencyAffinity&) = delete;
+
+    ~ScopedLatencyAffinity() {
+        if (active_) {
+            static_cast<void>(::sched_setaffinity(0, sizeof(saved_), &saved_));
+        }
+    }
+
+private:
+    cpu_set_t saved_{};
+    bool active_{false};
+};
+
 } // namespace
 #endif
 
@@ -206,6 +247,7 @@ void test_latency_expo_wide() {
 }
 
 void test_latency_strict() {
+    const ScopedLatencyAffinity affinity;
     // The change-detection suites run earlier in this binary and set the sticky
     // flag; this suite is last and its provider uses the default
     // publish_unchanged == true, so reset the flag to measure the default

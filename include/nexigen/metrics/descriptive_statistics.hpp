@@ -38,7 +38,10 @@
 #include <nexigen/metrics/thread_slot.hpp>
 #include <nexigen/metrics/welford.hpp>
 #include <nexigen/metrics/metric_snapshot.hpp>
-#include <nexigen/metrics/policy_enums.hpp>
+#include <nexigen/metrics/access_policy.hpp>
+#include <nexigen/metrics/concurrency_policy.hpp>
+#include <nexigen/metrics/metric_kind.hpp>
+#include <nexigen/metrics/reset_policy.hpp>
 
 namespace nexigen::metrics {
 

@@ -27,7 +27,7 @@
 #include <nexigen/logging/format_param.hpp>
 #include <nexigen/logging/logger_convenience.hpp>
 #include <nexigen/metrics/metric_provider.hpp>
-#include <nexigen/metrics/meter.hpp>
+#include <nexigen/metrics/detail/meter_impl.hpp>
 #include <nexigen/metrics/metric_provider_config.hpp>
 #include <nexigen/metrics/metric_record.hpp>
 #include <nexigen/metrics/metric_snapshot.hpp>

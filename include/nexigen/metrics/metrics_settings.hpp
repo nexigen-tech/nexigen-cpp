@@ -22,7 +22,7 @@
 #include <nexigen/core/settings_diagnostic.hpp>
 #include <nexigen/core/settings_paths.hpp>
 #include <nexigen/core/settings_source.hpp>
-#include <nexigen/metrics/json_file_metric_sink.hpp>
+#include <nexigen/metrics/json_file_metric_sink_config.hpp>
 #include <nexigen/metrics/metric_provider_config.hpp>
 
 namespace nexigen::metrics {

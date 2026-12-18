@@ -53,6 +53,11 @@ void test_metric_daemon_config_validation() {
     auto bad_endpoint = base;
     bad_endpoint.endpoint = "metrics";
     NX_CHECK(!bad_endpoint.validate().has_value());
+
+    auto bad_http_thread = base;
+    NX_CHECK(bad_http_thread.http_thread.set_name("metrics-http").has_value());
+    bad_http_thread.http_thread.set_apply_mode(static_cast<nexigen::runtime::ThreadApplyMode>(99));
+    NX_CHECK(!bad_http_thread.validate().has_value());
 }
 
 void test_metric_daemon_config() {

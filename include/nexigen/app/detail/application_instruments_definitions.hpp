@@ -22,7 +22,7 @@
 #include <nexigen/metrics/counter.hpp>
 #include <nexigen/metrics/explicit_histogram.hpp>
 #include <nexigen/metrics/gauge.hpp>
-#include <nexigen/metrics/meter.hpp>
+#include <nexigen/metrics/detail/meter_impl.hpp>
 
 namespace nexigen::app::detail {
 

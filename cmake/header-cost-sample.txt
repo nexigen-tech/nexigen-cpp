@@ -26,7 +26,9 @@ app/detail/application_impl_definitions.hpp	Heaviest custom-policy definitions s
 app/detail/application_impl.hpp	Declaration surface for ApplicationImpl (closure 26 after the app-compile-surface-wave2 split); detail header sampled because the application body compiles through it.
 app/policies/iceoryx2_policy.hpp	Widest public policy declaration surface (closure 10; no JSON parser after the app-compile-surface-wave2 split); the transport policy a consumer pays for.
 app/telemetry_core.hpp	TelemetryCore declaration surface (closure 7 after the decompose-exec split; pre-split 125); included by most app consumers.
-metrics/meter.hpp	Metrics runtime template; named in the change as one of the six cost samples.
+metrics/meter.hpp	Metrics meter declaration surface (closure 11 after the metrics-meter-compile-surface split); supported by installed metrics/detail/meter_impl.hpp.
+metrics/metric_provider.hpp	Metrics provider declaration surface over opaque MetricProviderImpl (closure 28 after the metrics-meter-compile-surface split).
+app/detail/telemetry_core_impl.hpp	COM-free TelemetryCore definitions support (closure 102 after the metrics-meter-compile-surface split); sampled because custom-policy and application bodies compile through it.
 exec/instance/detail/instance_stop.hpp	Widest exec closure (109); detail header sampled because instance shutdown code compiles through it.
 metrics/metric_provider_config.hpp	Wave-2 heaviest JSON-free converted header (config struct pair compiled in the metrics unit; the header now reaches neither the parser nor enum_traits).
 tracing/trace_daemon_config.hpp	Wave-2 second-heaviest JSON-free converted header (daemon-config pair compiled in src/tracing/trace_daemon_config.cpp).

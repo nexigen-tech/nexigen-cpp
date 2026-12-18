@@ -27,7 +27,7 @@
 #include <nexigen/logging/settings.hpp>
 #include <nexigen/metrics/console_metric_sink.hpp>
 #include <nexigen/metrics/json_file_metric_sink.hpp>
-#include <nexigen/metrics/meter.hpp>
+#include <nexigen/metrics/detail/meter_impl.hpp>
 #include <nexigen/metrics/metrics_settings.hpp>
 #include <nexigen/metrics/null_metric_sink.hpp>
 #include <nexigen/runtime/thread_management.hpp>

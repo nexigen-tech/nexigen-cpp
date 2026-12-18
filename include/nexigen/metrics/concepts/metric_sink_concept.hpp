@@ -9,7 +9,12 @@
 #pragma once
 
 #include <nexigen/core/concepts/sink_concept.hpp>
-#include <nexigen/metrics/metric_snapshot.hpp>
+
+namespace nexigen::metrics {
+
+struct MetricBatchSnapshot;
+
+} // namespace nexigen::metrics
 
 namespace nexigen::metrics::concepts {
 

@@ -20,7 +20,7 @@
 #include <atomic>
 #include <cstdint>
 
-#include <nexigen/metrics/policy_enums.hpp>
+#include <nexigen/metrics/metric_kind.hpp>
 
 namespace nexigen::metrics::detail {
 

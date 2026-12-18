@@ -201,6 +201,38 @@ add_executable(nexigen_metrics_tests
     metrics/daemon_components_test.cpp
     metrics/latency_test.cpp)
 target_link_libraries(nexigen_metrics_tests PRIVATE nexigen_metrics Threads::Threads)
+
+# Meter declaration/definitions compile-surface probes (change
+# metrics-meter-compile-surface): declaration-only inclusion compiles and links
+# without the installed support header, Meter creation fails to link without
+# it, and adding the support header makes creation compile, link and run.
+add_executable(nexigen_metrics_declaration_only_probe
+    metrics/compile_surface/meter_declaration_only.cpp)
+target_link_libraries(nexigen_metrics_declaration_only_probe PRIVATE nexigen_metrics)
+add_test(NAME nexigen_metrics_declaration_only_probe
+    COMMAND nexigen_metrics_declaration_only_probe)
+set_tests_properties(nexigen_metrics_declaration_only_probe PROPERTIES
+    TIMEOUT 120 LABELS "metrics;compile-surface")
+
+add_executable(nexigen_metrics_meter_create_probe
+    metrics/compile_surface/meter_create_with_support.cpp)
+target_link_libraries(nexigen_metrics_meter_create_probe PRIVATE nexigen_metrics)
+add_test(NAME nexigen_metrics_meter_create_probe COMMAND nexigen_metrics_meter_create_probe)
+set_tests_properties(nexigen_metrics_meter_create_probe PROPERTIES
+    TIMEOUT 120 LABELS "metrics;compile-surface")
+
+add_executable(nexigen_metrics_create_without_support_negative EXCLUDE_FROM_ALL
+    metrics/compile_surface/meter_create_without_support.cpp)
+target_link_libraries(nexigen_metrics_create_without_support_negative PRIVATE nexigen_metrics)
+# CTest runs these nested build-directory targets concurrently by default;
+# serialize them so parallel ninja invocations cannot corrupt .ninja_log or
+# multiply a rebuild across jobs.
+add_test(NAME nexigen_metrics_create_without_support_negative_link
+    COMMAND "${CMAKE_COMMAND}" --build "${CMAKE_BINARY_DIR}" --target
+            nexigen_metrics_create_without_support_negative)
+set_tests_properties(nexigen_metrics_create_without_support_negative_link PROPERTIES
+    WILL_FAIL TRUE TIMEOUT 300 LABELS "metrics;negative"
+    RESOURCE_LOCK "nexigen-build-tree")
 # Ворота латентности включаются только в Release/RelWithDebInfo (design D16):
 # числа под Debug/санитайзерами нерепрезентативны, тест тогда проверяет только
 # корректность (bounded-time, non-blocking), но не наносекунды.
@@ -447,7 +479,8 @@ add_test(NAME nexigen_telemetry_core_custom_without_impl_negative_link
     COMMAND "${CMAKE_COMMAND}" --build "${CMAKE_BINARY_DIR}" --target
             nexigen_telemetry_core_custom_without_impl_negative)
 set_tests_properties(nexigen_telemetry_core_custom_without_impl_negative_link PROPERTIES
-    WILL_FAIL TRUE TIMEOUT 300 LABELS "app;negative")
+    WILL_FAIL TRUE TIMEOUT 300 LABELS "app;negative"
+    RESOURCE_LOCK "nexigen-build-tree")
 
 if(NEXIGEN_ENABLE_COM)
     # Policy declaration compile-surface probe: the public policy headers compile
@@ -491,7 +524,8 @@ if(NEXIGEN_ENABLE_COM)
             COMMAND "${CMAKE_COMMAND}" --build "${CMAKE_BINARY_DIR}" --target
                     nexigen_app_custom_policy_${_nexigen_optional_negative}_negative)
         set_tests_properties(nexigen_app_custom_policy_${_nexigen_optional_negative}_negative_link
-            PROPERTIES WILL_FAIL TRUE TIMEOUT 300 LABELS "app;negative")
+            PROPERTIES WILL_FAIL TRUE TIMEOUT 300 LABELS "app;negative"
+            RESOURCE_LOCK "nexigen-build-tree")
     endforeach()
     unset(_nexigen_optional_negative)
 
@@ -511,7 +545,8 @@ if(NEXIGEN_ENABLE_COM)
         COMMAND "${CMAKE_COMMAND}" --build "${CMAKE_BINARY_DIR}" --target
                 nexigen_app_policy_hooks_without_support_negative)
     set_tests_properties(nexigen_app_policy_hooks_without_support_negative_link
-        PROPERTIES WILL_FAIL TRUE TIMEOUT 300 LABELS "app;negative")
+        PROPERTIES WILL_FAIL TRUE TIMEOUT 300 LABELS "app;negative"
+        RESOURCE_LOCK "nexigen-build-tree")
 
     # Behaviour oracle for the compile-surface split (task 2.2): identity,
     # time-base mode, and supervision established before `run`.
@@ -571,7 +606,8 @@ if(NEXIGEN_ENABLE_COM)
         COMMAND "${CMAKE_COMMAND}" --build "${CMAKE_BINARY_DIR}" --target
                 nexigen_app_custom_policy_without_impl_negative)
     set_tests_properties(nexigen_app_custom_policy_without_impl_negative_link PROPERTIES
-        WILL_FAIL TRUE TIMEOUT 300 LABELS "app;negative")
+        WILL_FAIL TRUE TIMEOUT 300 LABELS "app;negative"
+        RESOURCE_LOCK "nexigen-build-tree")
 
     # COM-gated App<Policy> runtime tests: embedded time base, ports, signals.
     add_executable(nexigen_app_runtime_com_tests app/app_runtime_test.cpp)

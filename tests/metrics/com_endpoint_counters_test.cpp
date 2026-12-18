@@ -14,7 +14,8 @@
 #include <nexigen/com/pubsub/transport_header.hpp>
 #include <nexigen/metrics/metric_batch_snapshot.hpp>
 #include <nexigen/metrics/metric_provider.hpp>
-#include <nexigen/metrics/meter.hpp>
+#include <nexigen/metrics/detail/meter_impl.hpp>
+#include <nexigen/metrics/metric_provider_config.hpp>
 
 namespace {
 

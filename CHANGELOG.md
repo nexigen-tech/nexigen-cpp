@@ -1,5 +1,62 @@
 # Changelog
 
+## Unreleased — metrics-meter-compile-surface
+
+Split the metrics meter/provider facade into declaration surfaces and an
+installed definitions-support header, lower the telemetry/app compile floor and
+preserve all metric behavior, diagnostics, JSON and allocation contracts
+(ADR 0050; specs `metrics/metric-provider`, `packaging`).
+
+- **Metrics declaration surfaces.** `include/nexigen/metrics/meter.hpp` now
+  declares `MeterPasskey`/`Meter` and the six `create_*` templates over
+  lightweight identity/policy/core headers (closure 35 → 11, cost 3056.1 →
+  433.8 ms median) with the concept static assertions moved to
+  `src/metrics/instrument_assertions.cpp`.
+  `include/nexigen/metrics/metric_provider.hpp` keeps the public API over
+  opaque `detail::MetricProviderImpl` (closure 48 → 20, cost 3468.3 → 481.4 ms)
+  with all state, worker, mutex/condition-variable and non-template bodies in
+  `src/metrics/provider.cpp`; provider construction adds one cold-path impl
+  allocation while creation/harvest remain zero-allocation with the same single
+  aligned registry block, lock order and quiescence behavior.
+- **Definitions support and packaging.** Added COM-free
+  `include/nexigen/metrics/detail/meter_impl.hpp` (closure 35, 3512.4 ms) with
+  the concrete instrument headers and `Meter::create_instrument`/`create_*`
+  template bodies; it is the ninth documented definitions-support header,
+  installed in both COM modes outside public `FILE_SET HEADERS`, allowed by the
+  layering gate as installed support, and included by all in-tree creators.
+  Updated root/`src/metrics` CMake, install-surface/smoke checks (three
+  COM-free + six COM-only headers), both configure fixtures, and added the
+  installed-packaging consumer `tests/packaging/consumer/metrics_meter.cpp`.
+  New probes cover declaration-only compile/link/run, support-header creation
+  and missing-support negative link.
+- **Telemetry floor and include hygiene.** Removed the concrete instrument tree
+  and unnecessary settings-sink/includes from telemetry headers:
+  `app/detail/telemetry_core_impl.hpp` closure 126 → 95, cost 3956.2 → 1634.7
+  ms; `app/detail/application_impl_definitions.hpp` closure 180 → 149, cost
+  4165.1 → 1729.5 ms; `metrics_settings.hpp` 35 → 11 and
+  `tracing_settings.hpp` 49 → 12 via config-header includes;
+  `application.hpp` 25 → 23 and the metric-policy umbrella removed from metric
+  closures (`json_reach_share` 9.3 → 8.5 %, 48/567). Budgets, sample list
+  (30 → 32 headers), `quality/header-cost.tsv`, ADR 0050, architecture/agent
+  docs and traceability notes were updated; public headers stay 567, total
+  headers 616 → 617 (detail 49 → 50), `source_cpp` 247, modules/edges/targets
+  unchanged. Added `metrics/metric-provider` probe/consumer test identifiers to
+  traceability and extended recorder edge assertions to hold the coverage-com
+  floor after the fresh COM coverage run.
+
+- **Verification evidence (2026-12-18, `v86e9-algo`).** Full eight-cell
+  `scripts/run-test-matrix.sh -j 64` matrix passed all eight cells
+  (Debug/Release/TSan/ASan × COM/COM-free) with zero failures; fresh
+  `coverage`/`coverage-com` tiers passed with `metrics` 96.5 % / 96.7 % and
+  `recorder` 96.9 % / 96.7 %; packaging smoke + installed meter consumer
+  passed in both COM modes; targeted probes, configure-equivalence and RTTI
+  gates passed in both modes. Details are recorded in `design.md`. To keep
+  that verification deterministic, nested-build negative-link tests now share
+  `RESOURCE_LOCK "nexigen-build-tree"`, the strict latency benchmark pins its
+  timing thread to one allowed CPU (thresholds unchanged), and post-destruction
+  `MetricProvider::get_meter()` UB assertions were replaced by safe coverage
+  tests after TSan reported heap-use-after-free.
+
 ## Unreleased — quality-docs-governance
 
 Synchronize active quality documentation and specs with the current tree and

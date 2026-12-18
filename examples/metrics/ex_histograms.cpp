@@ -30,10 +30,11 @@
 #include <nexigen/core/result.hpp>
 #include <nexigen/metrics/explicit_histogram.hpp>
 #include <nexigen/metrics/exponential_histogram.hpp>
-#include <nexigen/metrics/meter.hpp>
+#include <nexigen/metrics/detail/meter_impl.hpp>
 #include <nexigen/metrics/metric_provider.hpp>
 #include <nexigen/metrics/metric_snapshot.hpp>
 #include <nexigen/metrics/null_metric_sink.hpp>
+#include <nexigen/metrics/metric_provider_config.hpp>
 
 namespace metrics = nexigen::metrics;
 namespace core = nexigen::core;

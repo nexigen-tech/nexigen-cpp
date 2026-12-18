@@ -98,7 +98,8 @@ python3 cmake/check_layering.py --root .
 A file under `include/` or `src/` may include only its own module and strictly
 lower-ranked modules; a file under `include/`, `src/` or `tools/` may not include
 another module's `detail/` header (a tool may use the `detail/` of the module it
-wraps, and `core/detail` is counted instead of forbidden). It also rejects a
+wraps, the nine documented installed definitions-support headers are allowed
+support exceptions, and `core/detail` is counted instead of forbidden). It also rejects a
 runtime type or affinity operation declared under `include/nexigen/core/`
 (`CpuSet`, `ThreadSpec`, `ThreadApplyReport`, `WorkerThread`, `SpscRingBuffer`,
 `ShardPool`, `pin_self`, `self_affinity`); comments are stripped before the
@@ -195,11 +196,12 @@ A header under `include/nexigen/<module>/` that is not itself under a `detail/`
 directory is public: it is installed and a consumer may include it. Such a
 header may not include a header under a `detail/` directory of the **same**
 module — `detail/` is private to the module and to the package, except for the
-eight documented definitions-support headers under `app/detail/` (ADR 0022,
-ADR 0046, ADR 0047): the six application and Iceoryx2 support headers are
-COM-gated and `telemetry_core_impl.hpp`/`policies_impl.hpp` are installed in
-both COM modes, all excluded from the public `FILE_SET HEADERS` and allowlisted
-by `tests/packaging/smoke_test.sh`. The check
+nine documented definitions-support headers (ADR 0022, ADR 0046, ADR 0047,
+ADR 0050): the six `app/detail/` application and Iceoryx2 support headers are
+COM-gated and `app/detail/telemetry_core_impl.hpp`, `app/detail/policies_impl.hpp`
+and `metrics/detail/meter_impl.hpp` are installed in both COM modes, all
+excluded from the public `FILE_SET HEADERS` and allowlisted by
+`tests/packaging/smoke_test.sh`. The check
 prints one `file:line: from -> to` line per pair; a cross-module `detail/`
 include remains the layering gate's rule.
 
@@ -220,16 +222,20 @@ in CI next to the module-layering step, and as the
 `nexigen_detail_privacy_gate_selftest` covers the failure modes and the CTest
 entry reports skipped when Python is unavailable.
 
-Packaging smoke (`tests/packaging/smoke_test.sh`) checks the same eight
-definitions-support headers: `telemetry_core_impl.hpp` and COM-free
-`policies_impl.hpp` in both COM modes, and the six COM-only application/policy
-support headers in COM builds, while `tests/quality/install_surface_test.py`
-asserts the installed set equals the public ownership set plus those eight.
+Packaging smoke (`tests/packaging/smoke_test.sh`) checks the same nine
+definitions-support headers: `telemetry_core_impl.hpp`, `policies_impl.hpp` and
+`metrics/detail/meter_impl.hpp` in both COM modes, and the six COM-only
+application/policy support headers in COM builds, while
+`tests/quality/install_surface_test.py` asserts the installed set equals the
+public ownership set plus those nine. The packaging consumer
+`tests/packaging/consumer/metrics_meter.cpp` creates metrics through the
+installed `metrics/detail/meter_impl.hpp` and runs in both COM modes.
 
 Delete the module's rows when the last include goes. The install rule already
-excludes `detail/` (change `module-surface`), except the eight documented
-app definitions-support headers (ADR 0022, ADR 0046, ADR 0047), so there is no
-per-module switch to wait for. The decision record is `docs/adr/0020-install-public-surface.md`.
+excludes `detail/` (change `module-surface`), except the nine documented
+definitions-support headers (ADR 0022, ADR 0046, ADR 0047, ADR 0050), so there
+is no per-module switch to wait for. The decision record is
+`docs/adr/0020-install-public-surface.md`.
 
 ## Link graph
 
@@ -370,16 +376,24 @@ python3 cmake/check_header_closure.py --root . --report
 `cmake/header-closure-budget.tsv` lists public facades, relative to
 `include/nexigen/`, and the maximum number of other project headers their
 transitive `#include` closure may reach. The header itself is not counted. The
-public-facade rows are `app/application.hpp` ≤ 50 (measured 25) and
+public-facade rows are `app/application.hpp` ≤ 50 (measured 23) and
 `app/telemetry_core.hpp` ≤ 15 (measured 7 after the declaration/definitions
-split, down from 125; ADR 0046); the tool-only `CanClient` header left the
-installed library surface for `tools/can-support` and has no row (ADR 0044). A
-row whose closure grows fails; a row naming a missing header fails as stale.
-Raising a row is a reviewed edit with a reason, like the ratchet. The gate runs
-in `scripts/run-quality-gates.sh`, CI next to the JSON-free step, and as the
+split, down from 125; ADR 0046), `metrics/meter.hpp` (measured 11, target ≤ 20;
+pre-split 35), `metrics/metric_provider.hpp` (measured 20, target ≤ 30;
+pre-split 48), `metrics/detail/meter_impl.hpp` (measured 35, target ≤ 60), and
+the `app/detail/` definitions-support headers including
+`telemetry_core_impl.hpp` (measured 95, target ≤ 105) and
+`application_impl_definitions.hpp` (lowered 180 → 149). ADR 0050 records the
+metrics declaration split and the settings/application include trims. The
+tool-only `CanClient` header left the installed library surface for
+`tools/can-support` and has no row (ADR 0044). A row whose closure grows fails;
+a row naming a missing header fails as stale. Raising a row is a reviewed edit
+with a reason, like the ratchet. The gate runs in
+`scripts/run-quality-gates.sh`, CI next to the JSON-free step, and as the
 `nexigen_header_closure_gate` CTest entry;
 `nexigen_header_closure_gate_selftest` covers the failure modes. The decision
-record is `docs/adr/0018-application-compile-surface.md` (extended by ADR 0046).
+record is `docs/adr/0018-application-compile-surface.md` (extended by ADR 0046
+and ADR 0050).
 
 ## Header prints
 
@@ -617,8 +631,8 @@ values and compares them with the recorded ceiling: a value above the ceiling
 fails now, and a value below it fails until the ceiling is lowered in the same
 change; a row with a target date fails after that date while missing its target.
 Current recorded measurements are `public_headers` 567, `header_ratio` ceiling
-1.485 (measured 1.484 = 567 headers / 382 `.cpp`), `json_reach_share` 9.3 %
-(53 / 567) with 10.9 % target, `json_direct_carriers` 16 with 16 target, and
+1.485 (measured 1.484 = 567 headers / 382 `.cpp`), `json_reach_share` 8.5 %
+(48 / 567) with 10.9 % target, `json_direct_carriers` 16 with 16 target, and
 `header_closure_over_50` 6 with ceiling 6 and target 13 dated 2027-03-31.
 
 - **Fan-in** (not a row): a public header under `include/nexigen/` may be included
@@ -638,9 +652,10 @@ Current recorded measurements are `public_headers` 567, `header_ratio` ceiling
 - **`json_reach_share`**: the percentage of public non-`detail/`, non-shim
   headers whose transitive project-include closure reaches the full
   `nlohmann/json.hpp` parser. Reaching only `nlohmann/json_fwd.hpp` does not
-  count; the forward declaration is cheap. Today 9.3 % (53 / 567), with the
-  10.9 % target met and no target date (ADR 0032, re-measured in ADR 0046);
-  the shrink-only 9.3 % ceiling is what enforces it. Wave 1 crossed the 60 %
+  count; the forward declaration is cheap. Today 8.5 % (48 / 567), with the
+  10.9 % target met and no target date (ADR 0032, re-measured in ADR 0046 and
+  lowered 9.3 → 8.5 % by ADR 0050 after the metrics declaration split); the
+  shrink-only 8.5 % ceiling is what enforces it. Wave 1 crossed the 60 %
   milestone, wave 3 the 40 % milestone, and wave 4 completed the pair
   programme.
 - **`json_direct_carriers`**: the count of public non-`detail/`, non-shim
@@ -691,8 +706,9 @@ MCAP compile itself; production targets never link or inherit this exception
 python3 cmake/measure_header_cost.py --build-dir build-release-com --output quality/header-cost.tsv
 ```
 
-`cmake/header-cost-sample.txt` names 30 headers: the most-included public header
-of each module plus the six recorded heavy headers. The tool compiles each one
+`cmake/header-cost-sample.txt` names 32 headers: the most-included public header
+of each module plus the recorded heavy headers (including the metrics meter,
+provider and telemetry-core declaration/support samples added by ADR 0050). The tool compiles each one
 standalone (`-fsyntax-only`, three runs) with the project's semantic front-end
 flags of the widest project translation unit in the build's compilation database
 and records the median, p95 and maximum per header together with the compiler,

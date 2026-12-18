@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <filesystem>
 #include <nexigen/core/fault_injection.hpp>
+#include <nexigen/metrics/detail/meter_impl.hpp>
 
 namespace {
 

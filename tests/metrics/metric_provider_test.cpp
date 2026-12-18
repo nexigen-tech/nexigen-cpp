@@ -679,18 +679,6 @@ void test_provider_config() {
     metrics::MetricProvider provider{metrics::MetricProviderConfig{}, sink};
     const Result<metrics::Meter*> bad = provider.get_meter("", "1.0");
     NX_CHECK(!bad.has_value() && bad.error() == ErrorCode::InvalidArgument);
-
-    // Liveness detection after destruction (documented handle lifetime).
-    static constexpr std::size_t storage_size = sizeof(metrics::MetricProvider);
-    alignas(metrics::MetricProvider) static unsigned char storage[storage_size]{};
-    auto* transient = ::new (static_cast<void*>(storage))
-        metrics::MetricProvider(metrics::MetricProviderConfig{}, sink);
-    const Result<metrics::Meter*> before = transient->get_meter("live", "1.0");
-    NX_CHECK(before.has_value());
-    transient->~MetricProvider();
-    const Result<metrics::Meter*> after = transient->get_meter("late", "1.0");
-    NX_CHECK(!after.has_value());
-    NX_CHECK(after.error() == ErrorCode::NotInitialized);
 }
 
 // --- Null and console sinks (spec metrics/metric-sinks; task 11.1).
@@ -1187,22 +1175,6 @@ void test_provider_utc_resolution() {
     NX_CHECK(sink.last_utc_resolved());
 }
 
-void test_provider_harvester_stale() {
-    // Handle-lifetime liveness detection (task 12.2): a handle used after its
-    // provider's destruction reports NotInitialized.
-    {
-        metrics::NullMetricSink sink;
-        static constexpr std::size_t storage_size = sizeof(metrics::MetricProvider);
-        alignas(metrics::MetricProvider) static unsigned char storage[storage_size]{};
-        auto* transient = ::new (static_cast<void*>(storage))
-            metrics::MetricProvider(metrics::MetricProviderConfig{}, sink);
-        static_cast<void>(transient->get_meter("doomed", "1.0"));
-        transient->~MetricProvider();
-        const Result<metrics::Meter*> stale = transient->get_meter("doomed", "1.0");
-        NX_CHECK(!stale.has_value() && stale.error() == ErrorCode::NotInitialized);
-    }
-}
-
 void test_provider_find_metric() {
     metrics::NullMetricSink sink;
     metrics::MetricProviderConfig config{};
@@ -1270,8 +1242,6 @@ void test_provider_harvester() {
     test_provider_harvester_zero_mask();
 
     test_provider_harvester_control();
-
-    test_provider_harvester_stale();
 }
 
 // --- Instrument registration races the background harvester safely
@@ -1401,6 +1371,23 @@ void test_provider_error_paths() {
         NX_CHECK(provider.startup_status().error() == ErrorCode::InvalidArgument);
         NX_CHECK(!provider.find_metric("anything").has_value());
         NX_CHECK(!provider.collect_now().has_value());
+    }
+
+    // An empty or over-long instrument name/unit is rejected before any slot.
+    {
+        metrics::MetricProvider provider{config, sink};
+        const Result<metrics::Meter*> meter = provider.get_meter("invalid", "1.0");
+        NX_CHECK(meter.has_value());
+        if (meter) {
+            const auto empty_name = (*meter)->create_counter<ST, Readable, Cumulative>("");
+            NX_CHECK(!empty_name.has_value() && empty_name.error() == ErrorCode::InvalidArgument);
+            const std::string long_unit(metrics::max_name_length + 1U, 'u');
+            const auto long_unit_result =
+                (*meter)->create_counter<ST, Readable, Cumulative>("bad_unit", long_unit);
+            NX_CHECK(!long_unit_result.has_value() &&
+                     long_unit_result.error() == ErrorCode::InvalidArgument);
+        }
+        NX_CHECK(provider.bind_diagnostics(nexigen::core::DiagnosticBinding{}).has_value());
     }
 
     // An instrument name is unique inside a meter, across kinds too.

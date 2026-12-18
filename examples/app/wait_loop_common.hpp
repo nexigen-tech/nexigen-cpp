@@ -20,9 +20,11 @@
 #include <nexigen/app/telemetry_core.hpp>
 #include <nexigen/metrics/metric_provider.hpp>
 #include <nexigen/tracing/tracer.hpp>
+#include <nexigen/tracing/tracer_provider.hpp>
 #include <nexigen/chrono/timestamp.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/metrics/policy_enums.hpp>
+#include <nexigen/metrics/detail/meter_impl.hpp>
 #include <nexigen/tracing/span_kind.hpp>
 
 #include "time_base_fixture.hpp"

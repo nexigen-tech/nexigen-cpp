@@ -3612,6 +3612,10 @@ void test_time_base_resolver_edges() {
     TimeBaseResolver with_gap{};
     NX_CHECK(with_gap.add(gap_entry));
     NX_CHECK(!with_gap.canonical_from_native(7U, 5U, 1'500U).has_value());
+
+    TimeBaseResolver empty{};
+    NX_CHECK(!empty.boot_token().has_value());
+    NX_CHECK(!empty.time_base_epoch().has_value());
 }
 
 void test_declaration_validation_errors() {

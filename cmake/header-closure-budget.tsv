@@ -2,8 +2,9 @@
 # Project-header closure budget for public facades (change split-application).
 app/application.hpp	50	Prototype 47; declaration surface, runtime body compiled.
 app/detail/application_impl.hpp	26	Declaration surface over opaque state (app-compile-surface-wave2, ADR 0047).
-app/detail/application_impl_definitions.hpp	180	Core custom-policy definitions support; includes the TelemetryCore floor (ADR 0047).
+app/detail/application_impl_definitions.hpp	149	Core custom-policy definitions support; measured 149 after the metrics declaration split (ADR 0050).
 app/detail/application_instruments_definitions.hpp	92	Optional instrument definitions support (ADR 0047).
+app/detail/telemetry_core_impl.hpp	95	Declaration/definitions support; measured 95 after the metrics split (ADR 0050; target <=105).
 app/detail/iceoryx2_policy_impl.hpp	141	COM-only Iceoryx2 policy definitions support (ADR 0047).
 app/detail/policies_impl.hpp	129	COM-free policy definitions support (ADR 0047).
 app/policies/console_policy.hpp	7	Console policy declaration surface (ADR 0047).
@@ -16,6 +17,9 @@ com/event/event_producer.hpp	27	Transport template; iceoryx2 is its cost (ADR 00
 com/field/field.hpp	11	Transport template; blackboard adapters (ADR 0025).
 com/pubsub/publisher.hpp	13	Transport template; iceoryx2 is its cost (ADR 0025).
 com/pubsub/subscriber.hpp	14	Transport template; iceoryx2 is its cost (ADR 0025).
+metrics/meter.hpp	11	Declaration surface over lightweight identity/policy/core headers (ADR 0050; target <=20; pre-split 35).
+metrics/metric_provider.hpp	20	Declaration surface over opaque MetricProviderImpl (ADR 0050; target <=30; pre-split 48).
+metrics/detail/meter_impl.hpp	35	Installed definitions-support header for Meter creation (ADR 0050; target <=60).
 runtime/affinity.hpp	2	Measured after split-core-runtime; declaration-only header.
 runtime/thread_management.hpp	2	Measured after split-core-runtime; compiled bodies, two EnumTraits tables inline.
 runtime/worker_thread.hpp	4	Measured after split-core-runtime; JSON and std::formatter moved to companion headers.

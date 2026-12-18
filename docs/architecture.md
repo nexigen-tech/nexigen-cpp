@@ -13,16 +13,16 @@
 | Fact | Value |
 |---|---:|
 | `modules` | 19 |
-| `headers_total` | 616 |
+| `headers_total` | 617 |
 | `headers_public` | 567 |
-| `headers_detail` | 49 |
+| `headers_detail` | 50 |
 | `source_cpp` | 247 |
 | `cli_tools` | 20 |
 | `capabilities` | 196 |
-| `requirements` | 1503 |
-| `scenarios` | 4285 |
-| `adrs` | 48 |
-| `archived_changes` | 316 |
+| `requirements` | 1504 |
+| `scenarios` | 4289 |
+| `adrs` | 49 |
+| `archived_changes` | 317 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение и принципы
@@ -85,7 +85,7 @@
 | R4 | `nexigen::canopen` | `nexigen_canopen` | STATIC | 59 | CiA 306 EDS/DCF, PDO unpacking, SDO frame assembly, COB-ID routing; `canopen_decode` — декодеры, реестр узлов, EDS-кэш; `canopen_observability` — runtime-телеметрия |
 | R3 | `nexigen::hw` | `nexigen_hw_can` | STATIC | 18 | CAN ISO-11898: `CanDriver`, channel config/tracker, ring/filter, service names; `nexigen_hw_can_com` — COM-мосты (`CanPublisher`, `CanReceiver`, `CanTransmitter`) |
 | R3 | `nexigen::logging` | `nexigen_logging` | STATIC | 43 | Асинхронные логгеры, `LogRecord`, уровни, anti-spam, ротация, кадры и настройки |
-| R3 | `nexigen::metrics` | `nexigen_metrics` | STATIC | 54 | Счётчики, gauge, гистограммы, статистика, `MetricProvider`, sinks, Prometheus, кадры |
+| R3 | `nexigen::metrics` | `nexigen_metrics` | STATIC | 55 | Счётчики, gauge, гистограммы, статистика, `MetricProvider`, sinks, Prometheus, кадры |
 | R3 | `nexigen::tracing` | `nexigen_tracing` | STATIC | 37 | `TracerProvider`, `ScopedSpan`, контекст трассировки, sinks, кадры и daemon-сессия |
 | R3 | `nexigen::diagnostics` | `nexigen_diagnostics` | STATIC | 5 | `Stopwatch`, `ScopedStopwatch`, снимки интервалов |
 | R4 | `nexigen::recorder` | `nexigen_recorder` | STATIC | 22 | Raw session storage: `.nxrec`/`.nxidx`/`.nxvid` + `session.json`, writer/reader, CRC-32C, rotation/retention, dataset inventory, video refs |
@@ -738,14 +738,25 @@ Transport type identity iceoryx2 выводит из mangled C++ имени, п�
 - `Counter`, `Gauge`, `StateGauge`.
 - `ExplicitHistogram`, `ExponentialHistogram`, `DescriptiveStatistics`,
   снимки `HistogramSnapshot`, `StatisticsSnapshot`.
-- `Meter` — фабрика инструментов и владелец идентичности метрики.
+- `Meter` — фабрика инструментов и владелец идентичности метрики; публичный
+  `metrics/meter.hpp` — декларационная поверхность (closure 11, бюджет ≤ 20),
+  которая объявляет `MeterPasskey`, `Meter` и шесть шаблонов `create_*` поверх
+  лёгких identity/policy/core-заголовков и forward-деклараций инструментов.
 - `MetricProvider` — реестр, фабричный корень и фоновый harvester: один
   выровненный блок памяти на арены, таблицы слотов и буфер сбора; поток
-  применяет `ThreadSpec` до первой партии. Ёмкости из конфигурации
-  применяются к своим kind-пулам через единую таблицу дескрипторов; публикация
-  реестра и снимок защищены `registry_mutex_`, а доставка sink'у
-  сериализуется отдельным `delivery_mutex_` вне реестрового лока, поэтому
-  блокирующий sink не задерживает создание инструментов.
+  применяет `ThreadSpec` до первой партии. Публичный
+  `metrics/metric_provider.hpp` — декларационная поверхность (closure 20,
+  бюджет ≤ 30) над непрозрачным `detail::MetricProviderImpl`; все
+  нешаблонные тела и деструктор скомпилированы в `src/metrics/provider.cpp`.
+  Ёмкости из конфигурации применяются к своим kind-пулам через единую таблицу
+  дескрипторов; публикация реестра и снимок защищены `registry_mutex_`, а
+  доставка sink'у сериализуется отдельным `delivery_mutex_` вне реестрового
+  лока, поэтому блокирующий sink не задерживает создание инструментов.
+  Конкретные заголовки инструментов и тела шаблонов `Meter::create_*` живут в
+  установочном definitions-support `metrics/detail/meter_impl.hpp` (COM-free,
+  устанавливается в обоих режимах COM, не входит в публичный `FILE_SET
+  HEADERS`); потребитель, создающий инструменты, включает этот support, а
+  declaration-only потребители остаются на лёгких декларациях.
 - Sinks: `ConsoleMetricSink`, `JsonFileMetricSink`, `Iceoryx2MetricSink`,
   `NullMetricSink`, `CompositeMetricSink`; тип-стёртая привязка через
   указатели на функции, без виртуальности и RTTI.
@@ -931,14 +942,15 @@ support-заголовках `app/detail/policies_impl.hpp` (COM-free) и
 базовые тела — в `application_impl_state.hpp`, core-определения custom-policy
 — в `application_impl_definitions.hpp`, опциональные инструменты — в
 `application_instruments_definitions.hpp`, события — в публичном
-`application_events.hpp`. Восемь установочных support-заголовков
+`application_events.hpp`. Девять установочных support-заголовков
 (`application_impl.hpp`, `application_impl_definitions.hpp`,
 `application_impl_state.hpp`, `application_instruments_definitions.hpp`,
 `application_supervision.hpp`, `telemetry_core_impl.hpp`, `policies_impl.hpp`,
-`iceoryx2_policy_impl.hpp`) не входят в публичный `FILE_SET HEADERS` и
-перечислены в packaging allowlist; `telemetry_core_impl.hpp` и
-`policies_impl.hpp` устанавливаются в обоих режимах COM, остальные шесть —
-только в COM. Публичный набор остаётся 567 заголовков, `app` растёт 33 → 37
+`iceoryx2_policy_impl.hpp` и `metrics/detail/meter_impl.hpp`) не входят в
+публичный `FILE_SET HEADERS` и перечислены в packaging allowlist;
+`telemetry_core_impl.hpp`, `policies_impl.hpp` и `metrics/detail/meter_impl.hpp`
+устанавливаются в обоих режимах COM, остальные шесть — только в COM.
+Публичный набор остаётся 567 заголовков, `app` растёт 33 → 37
 (детальные detail-заголовки), `header_closure_over_50` падает 11 → 6.
 
 **Диагностика.** Все подсистемы сообщают о переходах через общий

@@ -28,6 +28,7 @@
 #include <nexigen/com/pubsub/subscriber.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/metrics/policy_enums.hpp>
+#include <nexigen/metrics/detail/meter_impl.hpp>
 #include <nexigen/tracing/scoped_span.hpp>
 
 #include "receiver_app.hpp"

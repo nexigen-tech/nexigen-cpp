@@ -4,6 +4,9 @@
 #include <chrono>
 #include <cstdio>
 
+#include <nexigen/metrics/detail/meter_impl.hpp>
+#include <nexigen/metrics/metric_provider_config.hpp>
+
 namespace nexigen::videoview {
 
 namespace {

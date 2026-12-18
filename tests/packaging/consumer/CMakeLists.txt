@@ -106,6 +106,12 @@ add_executable(nexigen_telemetry_core_custom_consumer telemetry_core_custom.cpp)
 target_link_libraries(nexigen_telemetry_core_custom_consumer PRIVATE
     nexigen::app nexigen::logging nexigen::metrics nexigen::tracing)
 
+# Installed Meter definitions-support consumer (change
+# metrics-meter-compile-surface): creates instruments through the installed
+# metrics/detail/meter_impl.hpp in both COM modes.
+add_executable(nexigen_metrics_meter_consumer metrics_meter.cpp)
+target_link_libraries(nexigen_metrics_meter_consumer PRIVATE nexigen::metrics)
+
 # JSON-free vocabulary consumer (change slim-result-header): compile a TU that
 # includes only error_code.hpp with no nlohmann directory on its include line.
 get_target_property(_nexigen_core_includes nexigen::core INTERFACE_INCLUDE_DIRECTORIES)

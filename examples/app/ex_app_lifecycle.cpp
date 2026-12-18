@@ -16,6 +16,7 @@
 #include <nexigen/chrono/null_sink.hpp>
 #include <nexigen/logging/console_logger.hpp>
 #include <nexigen/metrics/console_metric_sink.hpp>
+#include <nexigen/metrics/detail/meter_impl.hpp>
 #include <nexigen/tracing/console_trace_sink.hpp>
 
 #include "time_base_fixture.hpp"

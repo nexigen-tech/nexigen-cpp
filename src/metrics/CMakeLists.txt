@@ -67,6 +67,7 @@ target_sources(nexigen_metrics
         "../../include/nexigen/metrics/detail/history_writer.hpp"
         "../../include/nexigen/metrics/detail/kind_registry.hpp"
         "../../include/nexigen/metrics/detail/layout.hpp"
+        "../../include/nexigen/metrics/detail/meter_impl.hpp"
         "../../include/nexigen/metrics/detail/metric_aggregator.hpp"
         "../../include/nexigen/metrics/detail/metric_http_server.hpp"
         "../../include/nexigen/metrics/detail/probes.hpp"

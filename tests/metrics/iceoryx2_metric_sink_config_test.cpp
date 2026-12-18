@@ -24,6 +24,15 @@ void test_iceoryx2_metric_sink_config() {
     NX_CHECK(metrics::to_string(config) == config.to_string());
     NX_CHECK(std::format("{}", config) == config.to_string());
     NX_CHECK(config.to_string().find("LIDR") != std::string::npos);
+
+    // Non-object documents are ignored; an invalid app_id clears the field.
+    metrics::Iceoryx2MetricSinkConfig untouched = config;
+    metrics::from_json(nlohmann::json::array(), untouched);
+    NX_CHECK(untouched.app_id.text() == "LIDR");
+    metrics::Iceoryx2MetricSinkConfig cleared;
+    cleared.app_id = nexigen::core::AppId::from_literal("LIDR");
+    metrics::from_json(nlohmann::json{{"app_id", "bad id!"}}, cleared);
+    NX_CHECK(cleared.app_id.text().empty());
 }
 
 } // namespace

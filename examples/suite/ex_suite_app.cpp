@@ -39,6 +39,7 @@
 #include <nexigen/logging/file_logger.hpp>
 #include <nexigen/metrics/json_file_metric_sink.hpp>
 #include <nexigen/metrics/policy_enums.hpp>
+#include <nexigen/metrics/detail/meter_impl.hpp>
 #include <nexigen/tracing/json_file_trace_sink.hpp>
 
 namespace {

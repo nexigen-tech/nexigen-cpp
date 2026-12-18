@@ -52,7 +52,7 @@
 #include <nexigen/metrics/explicit_histogram.hpp>
 #include <nexigen/metrics/gauge.hpp>
 #include <nexigen/metrics/json_file_metric_sink.hpp>
-#include <nexigen/metrics/meter.hpp>
+#include <nexigen/metrics/detail/meter_impl.hpp>
 #include <nexigen/metrics/metric_provider.hpp>
 #include <nexigen/metrics/json_writer.hpp>
 #include <nexigen/metrics/metric_snapshot.hpp>

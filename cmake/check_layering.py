@@ -8,7 +8,9 @@ Two rules, both driven by `cmake/layering.tsv` and recorded in
   M itself or of modules with a strictly lower rank;
 * detail -- no file under `include/`, `src/` or `tools/` may include another
   module's `detail/` header (a tool may include the `detail/` of the module it
-  wraps; `core/detail` is counted and baselined instead of forbidden);
+  wraps; `core/detail` is counted and baselined instead of forbidden; the nine
+  documented installed definitions-support headers are the only allowed
+  cross-module detail includes);
 * core-runtime-type -- a header of `core` may not declare a thread, worker,
   pool, ring or affinity type/operation; those live in `runtime` (ADR 0024).
 
@@ -91,6 +93,20 @@ TOOL_MODULES = {
 
 INCLUDE = re.compile(r'^\s*#\s*include\s*[<"]([^>"]+)[>"]')
 NEXIGEN = re.compile(r"^nexigen/([A-Za-z0-9_]+)/")
+# The nine documented installed definitions-support headers (ADR 0022, ADR 0046,
+# ADR 0047, ADR 0050) are the only cross-module detail/ includes allowed: they
+# are installed in the package as definitions support, not private module detail.
+DEFINITIONS_SUPPORT = frozenset({
+    "nexigen/app/detail/application_impl.hpp",
+    "nexigen/app/detail/application_impl_definitions.hpp",
+    "nexigen/app/detail/application_impl_state.hpp",
+    "nexigen/app/detail/application_instruments_definitions.hpp",
+    "nexigen/app/detail/application_supervision.hpp",
+    "nexigen/app/detail/telemetry_core_impl.hpp",
+    "nexigen/app/detail/policies_impl.hpp",
+    "nexigen/app/detail/iceoryx2_policy_impl.hpp",
+    "nexigen/metrics/detail/meter_impl.hpp",
+})
 SHIM_MARKER = re.compile(r"^\s*//\s*nexigen-shim:\s*forwards to\s+(\S+)\s*$")
 # Lines a shim may contain once comments and blank lines are removed.
 NAME = r"(?:::)?[A-Za-z_][A-Za-z0-9_]*(?:::[A-Za-z_][A-Za-z0-9_]*)*"
@@ -444,7 +460,8 @@ def scan(root: Path, ranks: dict[str, int]
                         f"{own} -> {target_module} ({target})"))
                 is_detail = f"/{target_module}/detail/" in "/" + target
                 if is_detail and directory in DETAIL_DIRS and target_module != "core":
-                    allowed = directory == "tools" and target_module in wrapped
+                    allowed = (directory == "tools" and target_module in wrapped) or \
+                        target in DEFINITIONS_SUPPORT
                     if not allowed:
                         violations.append(Violation(
                             rel_posix, number, DETAIL_RULE, target,

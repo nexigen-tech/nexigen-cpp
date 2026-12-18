@@ -37,6 +37,7 @@
 #include <nexigen/metrics/iceoryx2_metric_sink.hpp>
 #include <nexigen/metrics/iceoryx2_metric_sink_config.hpp>
 #include <nexigen/metrics/policy_enums.hpp>
+#include <nexigen/metrics/detail/meter_impl.hpp>
 #include <nexigen/tracing/iceoryx2_trace_sink.hpp>
 #include <nexigen/tracing/iceoryx2_trace_sink_config.hpp>
 #include <nexigen/tracing/scoped_span.hpp>

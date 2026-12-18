@@ -9,6 +9,7 @@
 #include <string_view>
 
 #include <nexigen/exec/control/platform_controls.hpp>
+#include <nexigen/metrics/detail/meter_impl.hpp>
 
 namespace nexigen::exec {
 

@@ -10,6 +10,8 @@
 #include <nexigen/logging/null_logger.hpp>
 #include <nexigen/metrics/metric_provider.hpp>
 #include <nexigen/metrics/null_metric_sink.hpp>
+#include <nexigen/metrics/detail/meter_impl.hpp>
+#include <nexigen/metrics/metric_provider_config.hpp>
 #include <nexigen/recorder/storage_settings.hpp>
 
 int main() {

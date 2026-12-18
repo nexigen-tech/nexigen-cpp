@@ -22,8 +22,8 @@
 #include <nexigen/core/settings_diagnostic.hpp>
 #include <nexigen/core/settings_paths.hpp>
 #include <nexigen/core/settings_source.hpp>
-#include <nexigen/tracing/json_file_trace_sink.hpp>
-#include <nexigen/tracing/tracer_provider.hpp>
+#include <nexigen/tracing/json_file_trace_sink_config.hpp>
+#include <nexigen/tracing/tracer_provider_config.hpp>
 
 namespace nexigen::tracing {
 

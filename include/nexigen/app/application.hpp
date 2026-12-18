@@ -42,7 +42,9 @@
 #include <nexigen/core/null_meter.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/core/settings_diagnostic.hpp>
-#include <nexigen/metrics/policy_enums.hpp>
+#include <nexigen/metrics/access_policy.hpp>
+#include <nexigen/metrics/concurrency_policy.hpp>
+#include <nexigen/metrics/reset_policy.hpp>
 #include <nexigen/phm/health_state.hpp>
 
 namespace nexigen::com {

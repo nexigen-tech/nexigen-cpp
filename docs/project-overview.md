@@ -22,16 +22,16 @@ Hard-real-time платформа на C++23 для симуляторов, HIL-
 | Fact | Value |
 |---|---:|
 | `modules` | 19 |
-| `headers_total` | 616 |
+| `headers_total` | 617 |
 | `headers_public` | 567 |
-| `headers_detail` | 49 |
+| `headers_detail` | 50 |
 | `source_cpp` | 247 |
 | `cli_tools` | 20 |
 | `capabilities` | 196 |
-| `requirements` | 1503 |
-| `scenarios` | 4285 |
-| `adrs` | 48 |
-| `archived_changes` | 316 |
+| `requirements` | 1504 |
+| `scenarios` | 4289 |
+| `adrs` | 49 |
+| `archived_changes` | 317 |
 <!-- architecture-facts:end -->
 
 ---
@@ -73,7 +73,7 @@ Hard-real-time платформа на C++23 для симуляторов, HIL-
 | R2 | `com` | `nexigen_com` | STATIC | 71 | Обёртки iceoryx2: `Node`, publish-subscribe, event-система, `Field`, request-response, waitset, zero-copy samples. |
 | R3 | `diagnostics` | `nexigen_diagnostics` | STATIC | 5 | Cold-path измерения: `Stopwatch`, снимки интервалов, `ScopedStopwatch`. |
 | R3 | `logging` | `nexigen_logging` | STATIC | 43 | Логгер-API, sink'и, SPSC-шарды, anti-spam, настройки, контракт `LogFrame`. |
-| R3 | `metrics` | `nexigen_metrics` | STATIC | 54 | `MetricProvider` → `Meter` → инструменты, snapshot'ы, sinks, контракт `MetricFrame`. |
+| R3 | `metrics` | `nexigen_metrics` | STATIC | 55 | `MetricProvider` → `Meter` → инструменты, snapshot'ы, sinks, контракт `MetricFrame` (декларационные поверхности + `metrics/detail/meter_impl.hpp` support). |
 | R3 | `tracing` | `nexigen_tracing` | STATIC | 37 | `Tracer`/`Span`/`ScopedSpan`, `TraceHeader`, sampling, sinks, контракт `SpanFrame`. |
 | R4 | `recorder` | `nexigen_recorder` | STATIC | 22 | Запись сессий: `.nxrec`/`.nxidx`/`.nxvid` + `session.json`, writer/reader, индексы, retention. |
 | R4 | `phm` | `nexigen_phm` | STATIC | 25 | Platform Health Management: supervised entity, checkpoints, watchdog, recovery, fault log. |

@@ -13,7 +13,10 @@
 #include <nexigen/metrics/histogram_snapshot.hpp>
 #include <nexigen/metrics/metric_identity.hpp>
 #include <nexigen/metrics/metric_value.hpp>
-#include <nexigen/metrics/policy_enums.hpp>
+#include <nexigen/metrics/access_policy.hpp>
+#include <nexigen/metrics/concurrency_policy.hpp>
+#include <nexigen/metrics/metric_kind.hpp>
+#include <nexigen/metrics/reset_policy.hpp>
 #include <nexigen/metrics/scalar_value.hpp>
 #include <nexigen/metrics/state_value.hpp>
 #include <nexigen/metrics/statistics_snapshot.hpp>
@@ -174,8 +177,8 @@ struct MetricRecord {
                 return scalar.is_double ? MetricValue{scalar.gauge_double}
                                         : MetricValue{scalar.gauge_int};
             case MetricKind::DescriptiveStatistics: return MetricValue{statistics};
-            case MetricKind::State:                  return MetricValue{state};
-            default:                                 return MetricValue{histogram};
+            case MetricKind::State:                 return MetricValue{state};
+            default:                                return MetricValue{histogram};
         }
     }
 

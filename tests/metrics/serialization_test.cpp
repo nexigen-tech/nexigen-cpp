@@ -6,6 +6,9 @@
 #include <csignal>
 #include <sys/wait.h>
 
+#include <nexigen/metrics/metric_daemon_config.hpp>
+#include <nexigen/metrics/metric_frame.hpp>
+
 namespace {
 
 template <class T>
@@ -36,6 +39,21 @@ void test_serialization_identity(const metrics::MetricIdentity& identity) {
         NX_CHECK(metrics::detail::view_name(back.meter_name) == "engine");
         NX_CHECK(metrics::detail::view_name(back.meter_version) == "1.2.0");
         NX_CHECK(metrics::detail::view_name(back.metric_name) == "hits");
+    }
+    // Non-object documents leave every destination unchanged without throwing.
+    {
+        const nlohmann::json hostile = 7;
+        metrics::MetricRecord record{};
+        metrics::from_json(hostile, record);
+        metrics::from_json_sink_record(hostile, record);
+        metrics::JsonFileMetricSinkConfig sink_config{};
+        metrics::from_json(hostile, sink_config);
+        metrics::MetricFrame frame{};
+        metrics::from_json(hostile, frame);
+        metrics::MetricDaemonConfig daemon_config{};
+        metrics::from_json(hostile, daemon_config);
+        metrics::from_json(nlohmann::json::object(), daemon_config);
+        NX_CHECK(sink_config.path.empty() && frame.pid == 0U && daemon_config.port == 9100U);
     }
 }
 

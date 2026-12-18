@@ -19,6 +19,7 @@
 #include <nexigen/com/pubsub/service_name.hpp>
 #include <nexigen/metrics/metric_provider.hpp>
 #include <nexigen/metrics/metric_record.hpp>
+#include <nexigen/metrics/metric_provider_config.hpp>
 #include <nexigen/synchro/sync_consumer.hpp>
 #include <nexigen/synchro/sync_consumer_state.hpp>
 #include <nexigen/synchro/sync_context.hpp>

@@ -8,7 +8,7 @@
 #include <string>
 #include <string_view>
 
-#include <nexigen/metrics/meter.hpp>
+#include <nexigen/metrics/detail/meter_impl.hpp>
 #include <nexigen/metrics/metric_provider.hpp>
 
 namespace nexigen::canopen::observability::detail {

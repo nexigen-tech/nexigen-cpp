@@ -54,6 +54,9 @@ void test_explicit_histogram() {
     const double infinite[] = {std::numeric_limits<double>::infinity()};
     const auto inf = (*meter)->create_explicit_histogram<ST, Readable, Cumulative>("inf", infinite);
     NX_CHECK(!inf.has_value() && inf.error() == ErrorCode::InvalidArgument);
+    const auto empty_bounds = (*meter)->create_explicit_histogram<ST, Readable, Cumulative>(
+        "empty-bounds", std::span<const double>{});
+    NX_CHECK(!empty_bounds.has_value() && empty_bounds.error() == ErrorCode::InvalidArgument);
 
     // Reset-on-read windows.
     const auto windowed =

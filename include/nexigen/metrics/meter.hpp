@@ -12,30 +12,94 @@
 // pre-allocated registry. The pointer stays valid until the provider is
 // destroyed.
 //
-// The method bodies live in metric_provider.hpp: they need the complete
-// MetricProvider type to reserve a registry slot.
+// This header is a declaration surface: the concrete instrument headers and
+// the Meter::create_* template bodies live in the installed definitions-support
+// header `nexigen/metrics/detail/meter_impl.hpp` (not public API). A
+// translation unit that creates instruments includes that support header;
+// declaration-only consumers keep using this lightweight header.
 #pragma once
 
 #include <cstddef>
 #include <cstdint>
+#include <format>
 #include <span>
 #include <string>
 #include <string_view>
 
 #include <nexigen/core/concepts/meter_concept.hpp>
 #include <nexigen/core/result.hpp>
-#include <nexigen/metrics/counter.hpp>
-#include <nexigen/metrics/descriptive_statistics.hpp>
-#include <nexigen/metrics/exponential_histogram.hpp>
-#include <nexigen/metrics/explicit_histogram.hpp>
-#include <nexigen/metrics/gauge.hpp>
-#include <nexigen/metrics/metric_snapshot.hpp>
-#include <nexigen/metrics/policy_enums.hpp>
-#include <nexigen/metrics/state_gauge.hpp>
+#include <nexigen/metrics/access_policy.hpp>
+#include <nexigen/metrics/concurrency_policy.hpp>
+#include <nexigen/metrics/metric_identity.hpp>
+#include <nexigen/metrics/metric_kind.hpp>
+#include <nexigen/metrics/reset_policy.hpp>
 
 namespace nexigen::metrics {
 
 class MetricProvider;
+struct MetricRecord;
+
+namespace detail {
+
+/// @brief Narrow provider hook used by the `Meter` creation templates.
+///
+/// Carries only the per-creation arguments across the declaration/support seam;
+/// the provider implementation locks the registry, reserves the slot, invokes
+/// the placement-construction callback and releases the lock in
+/// `src/metrics/provider.cpp`. Defined in the compiled unit, never inline.
+/// @note Spec `metrics/metric-provider`, requirement "Meter instrument
+///       creation".
+struct ProviderInstrumentRequest {
+    const MetricIdentity* meter_identity{nullptr}; ///< Owning meter identity.
+    MetricKind kind{MetricKind::Counter};          ///< Instrument kind selecting the pool.
+    std::size_t object_size{0};                    ///< Concrete instrument object size.
+    std::string_view name{};                       ///< Metric name; must be valid.
+    std::string_view unit{};                       ///< Optional unit string.
+    ConcurrencyPolicy concurrency{ConcurrencyPolicy::SingleThreaded}; ///< Slot policy.
+    AccessPolicy access{AccessPolicy::Readable};                      ///< Slot policy.
+    ResetPolicy reset{ResetPolicy::Cumulative};                       ///< Slot policy.
+    void (*harvest)(void*, MetricRecord&) noexcept {nullptr};         ///< Harvest hook.
+    void (*destroy)(void*) noexcept {nullptr};                        ///< Destroy hook.
+    std::uint64_t (*generation)(void*) noexcept {nullptr};            ///< Change-counter hook.
+    void* (*construct)(void*, MetricIdentity*, void*) noexcept {
+        nullptr}; ///< Placement-construction callback wiring the identity pointer.
+    void* construct_context{nullptr}; ///< Opaque construction callback context.
+};
+
+/// @brief Install one instrument slot under the provider's registry lock.
+///
+/// @param provider Owning provider; must still be constructed.
+/// @param request Creation request and callbacks.
+/// @return The constructed instrument pointer, or `InvalidArgument` /
+///         `BufferFull` / `NotInitialized`.
+[[nodiscard]] core::Result<void*>
+create_provider_instrument(MetricProvider& provider,
+                           const ProviderInstrumentRequest& request) noexcept;
+
+} // namespace detail
+
+/// @brief Concrete instrument templates, defined in their per-entity headers.
+///
+/// Forward-declared here without default template arguments; the definitions
+/// carry the defaults. The Meter creation declarations bind their policy and
+/// value template parameters explicitly.
+/// @note Spec `metrics/metric-provider`, requirement "Meter instrument
+///       creation".
+template <ConcurrencyPolicy Concurrency, AccessPolicy Access, ResetPolicy Reset> class Counter;
+/// @brief Forward declaration of the gauge instrument template.
+template <typename ValueType, ConcurrencyPolicy Concurrency, AccessPolicy Access, ResetPolicy Reset>
+class Gauge;
+/// @brief Forward declaration of the state-gauge instrument template.
+template <ConcurrencyPolicy Concurrency, AccessPolicy Access, ResetPolicy Reset> class StateGauge;
+/// @brief Forward declaration of the descriptive-statistics instrument template.
+template <ConcurrencyPolicy Concurrency, AccessPolicy Access, ResetPolicy Reset>
+class DescriptiveStatistics;
+/// @brief Forward declaration of the explicit-bucket histogram template.
+template <ConcurrencyPolicy Concurrency, AccessPolicy Access, ResetPolicy Reset>
+class ExplicitBucketHistogram;
+/// @brief Forward declaration of the exponential histogram template.
+template <ConcurrencyPolicy Concurrency, AccessPolicy Access, ResetPolicy Reset>
+class ExponentialHistogram;
 
 /// @brief Construction guard: only a `Meter` may create instruments.
 ///
@@ -78,6 +142,8 @@ public:
 /// pointed-to instrument stays at a fixed registry address until the provider is
 /// destroyed. Recording on the returned instrument is the only hot path.
 ///
+/// @note The `create_*` template bodies require the installed support header
+///       `nexigen/metrics/detail/meter_impl.hpp`.
 /// @note Spec `metrics/metric-provider`, requirement "Factory hierarchy and
 ///       passkey construction".
 /// @note Spec `metrics/metric-provider`, requirement "Meter instrument
@@ -303,22 +369,6 @@ private:
 [[nodiscard]] inline std::string to_string(const Meter& meter) {
     return meter.to_string();
 }
-
-static_assert(core::concepts::MeterLike<Meter>, "Meter must satisfy core::concepts::MeterLike");
-static_assert(core::concepts::InstrumentMeterLike<Meter>,
-              "Meter must create every instrument kind");
-static_assert(core::concepts::CounterLike<Counter<>>,
-              "Counter must satisfy core::concepts::CounterLike");
-static_assert(core::concepts::GaugeLike<Gauge<>, std::int64_t>,
-              "Gauge must satisfy core::concepts::GaugeLike");
-static_assert(core::concepts::StateGaugeLike<StateGauge<>>,
-              "StateGauge must satisfy core::concepts::StateGaugeLike");
-static_assert(core::concepts::DescriptiveStatisticsLike<DescriptiveStatistics<>>,
-              "DescriptiveStatistics must satisfy the statistics concept");
-static_assert(core::concepts::HistogramLike<ExplicitBucketHistogram<>>,
-              "ExplicitBucketHistogram must satisfy core::concepts::HistogramLike");
-static_assert(core::concepts::HistogramLike<ExponentialHistogram<>>,
-              "ExponentialHistogram must satisfy core::concepts::HistogramLike");
 
 } // namespace nexigen::metrics
 

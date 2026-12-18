@@ -31,6 +31,8 @@
 #include <nexigen/metrics/iceoryx2_metric_sink_config.hpp>
 #include <nexigen/metrics/metric_frame.hpp>
 #include <nexigen/metrics/metric_provider.hpp>
+#include <nexigen/metrics/detail/meter_impl.hpp>
+#include <nexigen/metrics/metric_provider_config.hpp>
 
 namespace metrics = nexigen::metrics;
 namespace com = nexigen::com;

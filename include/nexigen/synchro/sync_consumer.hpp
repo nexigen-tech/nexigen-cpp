@@ -42,7 +42,7 @@
 #include <nexigen/metrics/counter.hpp>
 #include <nexigen/metrics/explicit_histogram.hpp>
 #include <nexigen/metrics/gauge.hpp>
-#include <nexigen/metrics/meter.hpp>
+#include <nexigen/metrics/detail/meter_impl.hpp>
 #include <nexigen/synchro/sync_clock.hpp>
 #include <nexigen/synchro/late_event_policy.hpp>
 #include <nexigen/synchro/sync_consumer_config.hpp>

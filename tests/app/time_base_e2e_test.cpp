@@ -27,6 +27,7 @@
 #include <nexigen/chrono/time_base_host_domain.hpp>
 #include <nexigen/recorder/session_writer.hpp>
 #include <nexigen/recorder/time_base_resolver.hpp>
+#include <nexigen/metrics/detail/meter_impl.hpp>
 
 namespace {
 
