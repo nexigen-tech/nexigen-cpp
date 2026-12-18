@@ -1,5 +1,46 @@
 # Changelog
 
+## Unreleased — canview-window-decompose
+
+Split the `nexigen-canview` GUI window monolith into private domain-focused
+translation units (ADR 0054; `skip_specs: true`, no capability changes).
+
+- **Private UI state header and modules.** Added private
+  `tools/nexigen-canview/ui/canview_ui_state.hpp` with the complete `UiState`
+  layout and cross-TU declarations, and moved the GUI bodies verbatim into
+  `canview_core.cpp` (signal/clock, ingest/mock, initialization, scripted
+  runners), `canview_session.cpp` (session import/export), `canview_config_ui.cpp`
+  (toolbar/config/EDS/minimap/filter/find), `canview_trace_ui.cpp`
+  (Trace/Overwrite tables), `canview_views_ui.cpp` (views/inspector/status/
+  heatmap) and `canview_modals_ui.cpp` (clone/rename modals and hotkeys).
+  `canview_window.cpp` now owns only GLFW/ImGui lifecycle, dock layout, splash,
+  resource pacing, the workspace frame loop and `run_gui` (3 474 → 391 lines;
+  UI total 3 251 → 3 482 NLOC with the private header; production mean CCN 3.1).
+- **Complexity headroom.** Split the 15-CCN `load_decoded` into
+  `load_offline_decoded` (7 CCN), `load_live_decoded` (8 CCN) and the
+  offline-first dispatcher (3 CCN), preserving source/status/hash-mismatch,
+  summary completed-write lookup and inspector/CANopen behavior. All production
+  functions in `tools/nexigen-canview/` are now ≤ 12 CCN (UI max 11); the hard
+  gate stays 15 and existing test functions at 14–15 are unchanged.
+- **CMake and reference metric.** Wired the six `.cpp` modules into the existing
+  `if(NEXIGEN_CANVIEW_GUI)` target only; no new target, include path, link
+  library, installed file or headless dependency. Adding six `tools/` TUs lowers
+  `header_ratio` from 1.477 to 1.454 (567 headers / 390 cpp), so the ceiling in
+  `quality/build-budget.tsv` is lowered accordingly and documented; other facts
+  (`public_headers` 567, `json_reach_share` 7.9 %, `header_closure_over_50` 3,
+  installed headers 620, `source_cpp` 249, modules 19, targets 32, edges 68)
+  stay unchanged. Updated `docs/architecture.md`, `docs/agents/quality-gates.md`,
+  `docs/agents/monitor-tool-recipe.md` and added ADR 0054. Shared viewer-UI
+  extraction into `tools/support/ui` remains deferred.
+- **Verification.** Targeted GUI COM Debug build passed all 19
+  `nexigen_canview_*` tests (including the eight Xvfb scripts, 9.94 s) with
+  names/scripts/expected strings unchanged; `nexigen_configure_equivalence`
+  passed in COM and COM-free trees; `scripts/run-quality-gates.sh`,
+  `clang-format --dry-run --Werror` on touched C++ files and
+  `scripts/validate.sh --tier viewers --j 64` passed. Coverage reports:
+  `scripts/validate.sh --tier coverage --j 64` green: 50/50 tests, total 27 711/28 953 = 95.7%, tools 2 505/2 789 = 89.8%. `scripts/validate.sh --tier coverage-com --j 64` green: 129/129 tests, total 39 828/41 864 = 95.1%, tools 5 814/6 400 = 90.8%, synchro 1 214/1 264 = 96.0%. A viewer-enabled COM coverage tree (`-DNEXIGEN_BUILD_CANVIEW=ON -DNEXIGEN_CANVIEW_GUI=OFF`, the headless viewers configuration) scored `canview` at 5 962/6 642 = 89.8% ≥ 89.2 floor with 141/141 tests passed (branch 2 239/3 181 = 70.4%); that auxiliary tree's aggregate is 46 037/48 756 = 94.4% because the viewer bucket enters the denominator outside the stock coverage-com scope (stock coverage-com stays 95.1% green; no floor lowered). With `NEXIGEN_CANVIEW_GUI=ON`, 150/150 tests also passed under instrumentation, but the coverage report rejects the pre-existing compile-only `tools/nexigen-canview/tests/implot_smoke.cpp` object (no gcov data), so the headless viewer configuration supplies the canview bucket score.. Full sequential eight-cell Debug/Release/TSan/ASan × COM/COM-free
+  matrix (`scripts/run-test-matrix.sh -j 64`): all eight cells PASS with zero failures. `debug-nocom` 126 total / 124 passed / 0 failed / 2 skipped (`can_vcan_smoke`, `nexigen_install_surface_test`), configure 0.2 s / build 0.0 s / ctest 101.5 s / wall 102 s; `debug-com` 233 / 232 / 0 / 1 (`can_vcan_smoke`), 0.3 / 0.2 / 347.3 / 348 s; `release-nocom` 126 / 124 / 0 / 2, 0.3 / 0.0 / 94.9 / 95 s; `release-com` 233 / 232 / 0 / 1, 0.4 / 0.2 / 266.6 / 267 s; `tsan-nocom` 126 / 124 / 0 / 2, 0.3 / 0.0 / 213.3 / 214 s; `tsan-com` 233 / 232 / 0 / 1, 0.4 / 70.4 / 377.9 / 449 s; `asan-nocom` 126 / 124 / 0 / 2, 0.2 / 0.0 / 134.3 / 135 s; `asan-com` 233 / 232 / 0 / 1, 0.3 / 47.3 / 329.6 / 377 s. Earlier attempts hit two unrelated pre-existing flaky runs (`nexigen_logd_smoke` in release-com and a `nexigen_tracing_tests` timeout in tsan-nocom) that pass standalone and are not compiled from this change; the final canonical `NEXIGEN_ICEORYX2_SOURCE_DIR=... scripts/run-test-matrix.sh -j 64` run above passed all eight cells..
+
 ## Unreleased — synchro-header-compile-surface
 
 Turned the synchro generator, consumer and runner headers into declaration

@@ -113,7 +113,13 @@ if(NEXIGEN_CANVIEW_GUI)
     target_include_directories(nexigen-canview PRIVATE
         ${NEXIGEN_CANVIEW_DIR}/ui)
     target_sources(nexigen-canview PRIVATE
-        ui/canview_window.cpp)
+        ui/canview_window.cpp
+        ui/canview_core.cpp
+        ui/canview_session.cpp
+        ui/canview_config_ui.cpp
+        ui/canview_trace_ui.cpp
+        ui/canview_views_ui.cpp
+        ui/canview_modals_ui.cpp)
     set(NEXIGEN_CANVIEW_FONT_HEADER
         "${CMAKE_CURRENT_BINARY_DIR}/generated/jetbrains_mono_asset.hpp")
     file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/generated")

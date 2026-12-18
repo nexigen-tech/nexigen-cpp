@@ -332,6 +332,7 @@ this recipe. Suggested columns:
 | 2026-11-24 | logview | ~5.4k lines | 118 | 2 waves | ~2.9 | — | 1 day (red) | initial recipe |
 | 2026-11-25 | canview (delivered) | 15.8k lines (untracked) | 33 | 1 wave | 3.29 | 16 | 1 day (red) | duplication intentional, unification deferred; gate, CTest and format green at archive |
 | 2026-12-12 | viewer-common (shared layer) | 26 shared paths measured, 0 new viewer | — | — | — | — | 1 day | generic viewer helpers now start in `tools/viewer-common`; `check_viewer_duplication.py` fails a re-fork, exceptions carry a reason |
+| 2026-12-18 | canview (GUI decompose, ADR 0054) | 3 474-line `ui/canview_window.cpp` | 11 production max (`load_decoded` 15 split to 7/8/3 CCN) | 1 wave: 6 private UI `.cpp` modules + `canview_ui_state.hpp` | UI 4.6 / production 3.1 | 0 production functions >12 | same day | `canview_window.cpp` 3 474 -> 391 lines; all headless/CLI/Xvfb tests unchanged and exact output contracts held; `tools/support/ui` extraction remains deferred |
 
 Questions to answer next time:
 

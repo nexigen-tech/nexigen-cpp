@@ -21,8 +21,8 @@
 | `capabilities` | 196 |
 | `requirements` | 1508 |
 | `scenarios` | 4301 |
-| `adrs` | 52 |
-| `archived_changes` | 320 |
+| `adrs` | 53 |
+| `archived_changes` | 321 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение и принципы
@@ -1516,6 +1516,19 @@ decode-слой и не дублирует разбор протокола. То
 (first error, смена кода, recovery, ограниченный повтор). Паттерны описаны в
 [observability-embedding.md](observability-embedding.md) и
 [ADR 0005](adr/0005-observability-embedding.md).
+
+GUI-часть `nexigen-canview` разбита по доменам на приватные единицы
+трансляции под `ui/` (ADR 0054). `canview_window.cpp` отвечает только за
+жизненный цикл GLFW/ImGui, dock-раскладку, splash, pacing и публичный
+`run_gui`; `canview_ui_state.hpp` держит общее состояние `UiState` и
+межмодульные объявления; `canview_core.cpp` — сигналы/часы, ingest, mock и
+инициализацию; `canview_session.cpp` — импорт/экспорт сессий;
+`canview_config_ui.cpp` — toolbar/конфигурацию/EDS/minimap/filter/find;
+`canview_trace_ui.cpp` — таблицы Trace/Overwrite; `canview_views_ui.cpp` —
+вью/инспектор/статус/heatmap; `canview_modals_ui.cpp` — модалки и горячие
+клавиши. Публичный `canview_window.hpp`, CLI и выводимые UI-скриптами строки
+не изменились; выделение общего UI-кита в `tools/support/ui` остаётся
+отдельным отложенным решением.
 
 ```mermaid
 flowchart LR
