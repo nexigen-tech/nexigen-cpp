@@ -45,4 +45,13 @@ target_sources(nexigen_synchro
         "../../include/nexigen/synchro/sync_tracker.hpp"
 )
 
+# Definitions support (change synchro-header-compile-surface, ADR 0053): the
+# three COM-only template definitions headers are installed from
+# cmake/definitions-support.tsv and are not part of the public FILE_SET HEADERS.
+target_sources(nexigen_synchro PRIVATE
+    "../../include/nexigen/synchro/detail/sync_generator_impl.hpp"
+    "../../include/nexigen/synchro/detail/sync_consumer_impl.hpp"
+    "../../include/nexigen/synchro/detail/sync_runner_impl.hpp"
+)
+
 nexigen_precompile(nexigen_synchro)

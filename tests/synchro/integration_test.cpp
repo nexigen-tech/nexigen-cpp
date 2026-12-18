@@ -20,6 +20,9 @@
 #include <nexigen/metrics/metric_provider.hpp>
 #include <nexigen/metrics/metric_record.hpp>
 #include <nexigen/metrics/metric_provider_config.hpp>
+#include <nexigen/synchro/detail/sync_consumer_impl.hpp>
+#include <nexigen/synchro/detail/sync_generator_impl.hpp>
+#include <nexigen/synchro/detail/sync_runner_impl.hpp>
 #include <nexigen/synchro/sync_consumer.hpp>
 #include <nexigen/synchro/sync_consumer_state.hpp>
 #include <nexigen/synchro/sync_context.hpp>

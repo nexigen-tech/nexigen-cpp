@@ -8,3 +8,6 @@ nexigen/app/detail/iceoryx2_policy_impl.hpp	com_only	app	0047	Iceoryx2 policy de
 nexigen/app/detail/telemetry_core_impl.hpp	both	app	0046	COM-free TelemetryCore definitions support
 nexigen/app/detail/policies_impl.hpp	both	app	0047	COM-free policy definitions support
 nexigen/metrics/detail/meter_impl.hpp	both	metrics	0050	Meter creation definitions support
+nexigen/synchro/detail/sync_generator_impl.hpp	com_only	synchro	0053	SyncGenerator definitions support
+nexigen/synchro/detail/sync_consumer_impl.hpp	com_only	synchro	0053	SyncConsumer definitions support
+nexigen/synchro/detail/sync_runner_impl.hpp	com_only	synchro	0053	SyncRunner definitions support

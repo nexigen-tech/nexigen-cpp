@@ -24,6 +24,7 @@
 #include <nexigen/com/pubsub/node.hpp>
 #include <nexigen/com/pubsub/service_name.hpp>
 #include <nexigen/metrics/concurrency_policy.hpp>
+#include <nexigen/synchro/detail/sync_generator_impl.hpp>
 #include <nexigen/synchro/sync_faults.hpp>
 #include <nexigen/synchro/sync_error_kind.hpp>
 #include <nexigen/synchro/sync_generator.hpp>
@@ -1046,11 +1047,59 @@ void test_generator_instruments_are_registered() {
     generator.stop();
 }
 
+template <class Precreate>
+bool generator_metric_conflict(com::Node& node, CaptureLogger& logger, Precreate&& precreate) {
+    MeterFixture meter{};
+    if (meter.meter == nullptr) {
+        return false;
+    }
+    precreate(*meter.meter);
+    auto created = SyncGenerator<CaptureLogger>::create(
+        node, make_generator_config(unique_service("gen-metric-arm")), logger, *meter.meter);
+    return !created.has_value() && created.error().kind == synchro::SyncErrorKind::Metrics;
+}
+
+void test_create_reports_each_metric_conflict() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node) {
+        return;
+    }
+    CaptureLogger logger{};
+    using metrics::ConcurrencyPolicy;
+    constexpr auto mt = ConcurrencyPolicy::MultiThreaded;
+    static constexpr double bounds[] = {-1'000.0, 0.0, 1'000.0};
+
+    NX_CHECK(generator_metric_conflict(*node, logger, [](metrics::Meter& meter) {
+        NX_CHECK(meter.create_counter<mt>("sync_phases_total").has_value());
+    }));
+    NX_CHECK(generator_metric_conflict(*node, logger, [](metrics::Meter& meter) {
+        NX_CHECK(meter.create_counter<mt>("sync_overruns_total").has_value());
+    }));
+    NX_CHECK(generator_metric_conflict(*node, logger, [](metrics::Meter& meter) {
+        NX_CHECK(meter.create_explicit_histogram<mt>("sync_jitter_ns", bounds, "ns").has_value());
+    }));
+    NX_CHECK(generator_metric_conflict(*node, logger, [](metrics::Meter& meter) {
+        NX_CHECK((meter.create_gauge<std::int64_t, mt>("sync_state").has_value()));
+    }));
+
+    // Cold-path producer diagnostics remain available through the support
+    // definition on a healthy generator.
+    MeterFixture healthy{};
+    auto created = SyncGenerator<CaptureLogger>::create(
+        *node, make_generator_config(unique_service("gen-proc-stats")), logger, *healthy.meter);
+    NX_CHECK(created.has_value());
+    if (created.has_value()) {
+        NX_CHECK(!(*created)->proc_stats().empty());
+    }
+}
+
 } // namespace
 
 void run_generator_suite() {
     run_suite("generator config", test_create_rejects_invalid_config);
     run_suite("generator metrics failure", test_create_rejects_duplicate_metrics);
+    run_suite("generator metric conflicts", test_create_reports_each_metric_conflict);
     run_suite("generator eventfd fault", test_create_reports_eventfd_fault);
     run_suite("generator clock fault", test_start_reports_clock_fault);
     run_suite("generator lifecycle", test_lifecycle_and_publication);

@@ -22,16 +22,16 @@ Hard-real-time платформа на C++23 для симуляторов, HIL-
 | Fact | Value |
 |---|---:|
 | `modules` | 19 |
-| `headers_total` | 617 |
+| `headers_total` | 620 |
 | `headers_public` | 567 |
-| `headers_detail` | 50 |
+| `headers_detail` | 53 |
 | `source_cpp` | 249 |
 | `cli_tools` | 20 |
 | `capabilities` | 196 |
-| `requirements` | 1506 |
-| `scenarios` | 4295 |
-| `adrs` | 51 |
-| `archived_changes` | 319 |
+| `requirements` | 1508 |
+| `scenarios` | 4301 |
+| `adrs` | 52 |
+| `archived_changes` | 320 |
 <!-- architecture-facts:end -->
 
 ---
@@ -80,7 +80,7 @@ Hard-real-time платформа на C++23 для симуляторов, HIL-
 | R4 | `sm` | `nexigen_sm` | STATIC | 15 | State Manager: арбитраж Function Groups, RootFG, LSM, UCM, аудит переходов; `ApplicationStateReporter` для отчёта готовности в EM. |
 | R4 | `canopen` | `nexigen_canopen` | STATIC | 59 | Транспортно-независимый CANopen: CiA 306 EDS/DCF, PDO/SDO декодеры, COB-ID routing, NMT/EMCY. |
 | R5 | `app` | `nexigen_app` | STATIC | 37 | Фасад приложения: `Infrastructure`, `TelemetryCore`, настройки, telemetry layout, `signalfd`, graceful shutdown; `TelemetryCore`, `Application` и политики объявляют поверхности, определения — в установочных `app/detail/` support-заголовках. |
-| R5 | `synchro` | `nexigen_synchro` | STATIC | 23 | Фазово-синхронные периодические события: генератор/консьюмер, расписание, watchdog. |
+| R5 | `synchro` | `nexigen_synchro` | STATIC | 26 | Фазово-синхронные периодические события: генератор/консьюмер, расписание, watchdog. |
 | R6 | `exec` | `nexigen_exec` | INTERFACE | 63 | Модель сьюты: манифесты, `Application`, `Instance`, Function Groups, supervision, state client; INTERFACE-зонтик над `exec_manifest`/`exec_state_control`/`exec_supervision`. |
 | R3 | `hw` | `nexigen_hw_can` | STATIC | 18 | Аппаратные шины: CAN ISO-11898 (драйверы, виртуальная шина, COM-мосты); `CanClient` — в tool-only `tools/can-support`. |
 | R7 | `hub` | `nexigen_hub` | STATIC | 14 | Локальная обсерватория: discovery, SSE-стримы, HTTP API, web UI. |

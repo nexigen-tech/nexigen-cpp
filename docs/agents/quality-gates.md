@@ -200,8 +200,9 @@ directory is public: it is installed and a consumer may include it. Such a
 header may not include a header under a `detail/` directory of the **same**
 module — `detail/` is private to the module and to the package, except for the
 installed definitions-support rows declared once in
-`cmake/definitions-support.tsv` (ADR 0051; currently nine rows: three `both` and
-six `com_only`, each with owner, ADR and reason). They are excluded from the
+`cmake/definitions-support.tsv` (ADR 0051; currently twelve rows: three `both`
+and nine `com_only`, including the three COM-only synchro support headers from
+ADR 0053, each with owner, ADR and reason). They are excluded from the
 public `FILE_SET HEADERS`; `both` rows install in both COM modes and `com_only`
 rows only with COM. The check prints one `file:line: from -> to` line per pair;
 a cross-module `detail/` include remains the layering gate's rule and also
@@ -385,7 +386,12 @@ pre-split 35), `metrics/metric_provider.hpp` (measured 20, target ≤ 30;
 pre-split 48), `metrics/detail/meter_impl.hpp` (measured 35, target ≤ 60), and
 the `app/detail/` definitions-support headers including
 `telemetry_core_impl.hpp` (measured 95, target ≤ 105) and
-`application_impl_definitions.hpp` (lowered 180 → 149). ADR 0050 records the
+`application_impl_definitions.hpp` (lowered 180 → 149). The synchro declaration
+surfaces `synchro/sync_generator.hpp` / `sync_consumer.hpp` / `sync_runner.hpp`
+(measured 28/34/36, budget ≤ 50 each; pre-split 102/91/98) and their COM-only
+installed support headers `synchro/detail/sync_generator_impl.hpp` (103),
+`sync_consumer_impl.hpp` (92) and `sync_runner_impl.hpp` (100) were added by
+ADR 0053. ADR 0050 records the
 metrics declaration split and the settings/application include trims. The
 tool-only `CanClient` header left the installed library surface for
 `tools/can-support` and has no row (ADR 0044). A row whose closure grows fails;
@@ -633,9 +639,9 @@ values and compares them with the recorded ceiling: a value above the ceiling
 fails now, and a value below it fails until the ceiling is lowered in the same
 change; a row with a target date fails after that date while missing its target.
 Current recorded measurements are `public_headers` 567, `header_ratio` ceiling
-1.485 (measured 1.484 = 567 headers / 382 `.cpp`), `json_reach_share` 8.5 %
-(48 / 567) with 10.9 % target, `json_direct_carriers` 16 with 16 target, and
-`header_closure_over_50` 6 with ceiling 6 and target 13 dated 2027-03-31.
+1.477 (measured 1.477 = 567 headers / 384 `.cpp`), `json_reach_share` 7.9 %
+(45 / 567) with 10.9 % target, `json_direct_carriers` 16 with 16 target, and
+`header_closure_over_50` 3 with ceiling 3 and target 3 dated 2027-03-31.
 
 - **Fan-in** (not a row): a public header under `include/nexigen/` may be included
   by at most 150 maintained files. `quality/foundational-headers.txt` exempts at
@@ -647,17 +653,19 @@ Current recorded measurements are `public_headers` 567, `header_ratio` ceiling
   `tools/` translation units. It is a **reference** metric with no dated target:
   reuse work raises it while improving the tree, and an empty `.cpp` lowers it
   without changing the code. The ceiling still catches a sudden surface jump.
-  Current ceiling 1.485, measured 1.484 (567 headers / 382 cpp); the ceiling
+  Current ceiling 1.477, measured 1.477 (567 headers / 384 cpp); the ceiling
   moved 1.481 -> 1.485 in `formalize-com-rtti` after deleting the obsolete
-  `tools/nexigen-canview/model/rtti_anchor.cpp`, and that history is now
-  governed by ADR 0049.
+  `tools/nexigen-canview/model/rtti_anchor.cpp`, lowered 1.485 → 1.477 by
+  `hub-http-server-decompose` (ADR 0052), and that history is now governed by
+  ADR 0049.
 - **`json_reach_share`**: the percentage of public non-`detail/`, non-shim
   headers whose transitive project-include closure reaches the full
   `nlohmann/json.hpp` parser. Reaching only `nlohmann/json_fwd.hpp` does not
-  count; the forward declaration is cheap. Today 8.5 % (48 / 567), with the
-  10.9 % target met and no target date (ADR 0032, re-measured in ADR 0046 and
-  lowered 9.3 → 8.5 % by ADR 0050 after the metrics declaration split); the
-  shrink-only 8.5 % ceiling is what enforces it. Wave 1 crossed the 60 %
+  count; the forward declaration is cheap. Today 7.9 % (45 / 567), with the
+  10.9 % target met and no target date (ADR 0032, re-measured in ADR 0046,
+  lowered 9.3 → 8.5 % by ADR 0050 after the metrics declaration split and
+  8.5 → 7.9 % by ADR 0053 after the synchro declaration split); the
+  shrink-only 7.9 % ceiling is what enforces it. Wave 1 crossed the 60 %
   milestone, wave 3 the 40 % milestone, and wave 4 completed the pair
   programme.
 - **`json_direct_carriers`**: the count of public non-`detail/`, non-shim
@@ -667,8 +675,8 @@ Current recorded measurements are `public_headers` 567, `header_ratio` ceiling
   helpers, settings loaders, `Result<json>` and template pairs) — is met
   exactly, so the row carries no date (ADR 0032, wave 4 measured in ADR 0035).
 - **`header_closure_over_50`**: the count of public headers whose project-include
-  closure contains more than 50 headers. Today 6; ceiling 6, target 13 by
-  2027-03-31 (ADR 0046).
+  closure contains more than 50 headers. Today 3 (lowered 6 → 3 by ADR 0053
+  after the synchro declaration split); ceiling 3, target 3 by 2027-03-31.
 
 The TSV has five tab-separated columns:
 `# metric<TAB>value<TAB>target<TAB>target_date<TAB>adr` (ADR 0049). `adr` is
@@ -708,9 +716,10 @@ MCAP compile itself; production targets never link or inherit this exception
 python3 cmake/measure_header_cost.py --build-dir build-release-com --output quality/header-cost.tsv
 ```
 
-`cmake/header-cost-sample.txt` names 32 headers: the most-included public header
+`cmake/header-cost-sample.txt` names 35 headers: the most-included public header
 of each module plus the recorded heavy headers (including the metrics meter,
-provider and telemetry-core declaration/support samples added by ADR 0050). The tool compiles each one
+provider, telemetry-core and synchro declaration samples added by ADR 0050 and
+ADR 0053). The tool compiles each one
 standalone (`-fsyntax-only`, three runs) with the project's semantic front-end
 flags of the widest project translation unit in the build's compilation database
 and records the median, p95 and maximum per header together with the compiler,

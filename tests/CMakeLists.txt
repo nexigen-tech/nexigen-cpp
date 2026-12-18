@@ -1082,6 +1082,37 @@ if(NEXIGEN_ENABLE_COM)
     add_test(NAME nexigen_synchro_tests COMMAND nexigen_synchro_tests)
     set_tests_properties(nexigen_synchro_tests PROPERTIES TIMEOUT 900 RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
 
+    # Synchro declaration/definitions compile-surface probes (change
+    # synchro-header-compile-surface, ADR 0053): declaration-only inclusion
+    # compiles and links without the installed support headers, adding them
+    # instantiates/links/runs the templates, and creating a generator without
+    # the support header fails to link.
+    add_executable(nexigen_synchro_declaration_only_probe
+        synchro/compile_surface/synchro_declaration_only.cpp)
+    target_link_libraries(nexigen_synchro_declaration_only_probe PRIVATE nexigen_synchro)
+    add_test(NAME nexigen_synchro_declaration_only_probe
+        COMMAND nexigen_synchro_declaration_only_probe)
+    set_tests_properties(nexigen_synchro_declaration_only_probe PROPERTIES
+        TIMEOUT 120 LABELS "synchro;compile-surface")
+
+    add_executable(nexigen_synchro_with_support_probe
+        synchro/compile_surface/synchro_with_support.cpp)
+    target_link_libraries(nexigen_synchro_with_support_probe PRIVATE nexigen_synchro)
+    add_test(NAME nexigen_synchro_with_support_probe
+        COMMAND nexigen_synchro_with_support_probe)
+    set_tests_properties(nexigen_synchro_with_support_probe PROPERTIES
+        TIMEOUT 120 LABELS "synchro;compile-surface")
+
+    add_executable(nexigen_synchro_without_support_negative EXCLUDE_FROM_ALL
+        synchro/compile_surface/synchro_without_support.cpp)
+    target_link_libraries(nexigen_synchro_without_support_negative PRIVATE nexigen_synchro)
+    add_test(NAME nexigen_synchro_without_support_negative_link
+        COMMAND "${CMAKE_COMMAND}" --build "${CMAKE_BINARY_DIR}" --target
+                nexigen_synchro_without_support_negative)
+    set_tests_properties(nexigen_synchro_without_support_negative_link PROPERTIES
+        WILL_FAIL TRUE TIMEOUT 300 LABELS "synchro;negative"
+        RESOURCE_LOCK "nexigen-build-tree")
+
     # Negative-compile probe: non-trivially-copyable payloads (owning string,
     # virtuals, containers) must be rejected by concepts::Message at compile
     # time. Тот же механизм, что tests/core/negative_compile.sh.

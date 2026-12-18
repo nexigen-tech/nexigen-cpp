@@ -16,6 +16,7 @@
 #include <nexigen/com/pubsub/node.hpp>
 #include <nexigen/com/pubsub/service_name.hpp>
 #include <nexigen/metrics/concurrency_policy.hpp>
+#include <nexigen/synchro/detail/sync_consumer_impl.hpp>
 #include <nexigen/synchro/sync_faults.hpp>
 #include <nexigen/synchro/late_event_policy.hpp>
 #include <nexigen/synchro/sync_consumer.hpp>
@@ -759,11 +760,95 @@ void test_clock_fault_in_check_timeout() {
     NX_CHECK(!(*created)->check_timeout());
 }
 
+template <class Precreate>
+bool consumer_metric_conflict(com::Node& node, CaptureLogger& logger, Precreate&& precreate) {
+    MeterFixture meter{};
+    if (meter.meter == nullptr) {
+        return false;
+    }
+    precreate(*meter.meter);
+    auto created = SyncConsumer<CaptureLogger>::create(
+        node, make_consumer_config(unique_service("con-metric-arm")), logger, *meter.meter);
+    return !created.has_value() && created.error().kind == synchro::SyncErrorKind::Metrics;
+}
+
+void test_create_reports_each_metric_conflict() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node) {
+        return;
+    }
+    CaptureLogger logger{};
+    using metrics::ConcurrencyPolicy;
+    constexpr auto mt = ConcurrencyPolicy::MultiThreaded;
+    static constexpr double bounds[] = {-1'000.0, 0.0, 1'000.0};
+
+    NX_CHECK(consumer_metric_conflict(*node, logger, [](metrics::Meter& meter) {
+        NX_CHECK(meter.create_counter<mt>("sync_consumer_dropped_late_total").has_value());
+    }));
+    NX_CHECK(consumer_metric_conflict(*node, logger, [](metrics::Meter& meter) {
+        NX_CHECK(meter.create_counter<mt>("sync_consumer_transport_lost_total").has_value());
+    }));
+    NX_CHECK(consumer_metric_conflict(*node, logger, [](metrics::Meter& meter) {
+        NX_CHECK(meter.create_counter<mt>("sync_consumer_generator_skips_total").has_value());
+    }));
+    NX_CHECK(consumer_metric_conflict(*node, logger, [](metrics::Meter& meter) {
+        NX_CHECK(meter.create_explicit_histogram<mt>("sync_consumer_ipc_latency_ns", bounds, "ns")
+                     .has_value());
+    }));
+    NX_CHECK(consumer_metric_conflict(*node, logger, [](metrics::Meter& meter) {
+        NX_CHECK(meter.create_explicit_histogram<mt>("sync_consumer_e2e_latency_ns", bounds, "ns")
+                     .has_value());
+    }));
+    NX_CHECK(consumer_metric_conflict(*node, logger, [](metrics::Meter& meter) {
+        NX_CHECK((meter.create_gauge<std::int64_t, mt>("sync_consumer_locked").has_value()));
+    }));
+}
+
+void test_clock_fault_in_handle_event() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node) {
+        return;
+    }
+    CaptureLogger logger{};
+    MeterFixture meter{};
+    const auto service = unique_service("con-handle-clock");
+    auto config = make_consumer_config(service);
+    auto channel = com::EventChannel<synchro::SyncPayload>::create(
+        *node, *com::ServiceName::create(service.c_str()), config.channel.channel);
+    NX_CHECK(channel.has_value());
+    if (!channel.has_value()) {
+        return;
+    }
+    auto produced = channel->producer();
+    NX_CHECK(produced.has_value());
+    if (!produced.has_value()) {
+        return;
+    }
+    auto created = SyncConsumer<CaptureLogger>::create(*node, config, logger, *meter.meter);
+    NX_CHECK(created.has_value());
+    if (!created.has_value()) {
+        return;
+    }
+    clear_captured_records();
+    const std::uint64_t now = now_ns();
+    NX_CHECK(publish(*produced, make_payload(0U, 0U, 10U, now, 10'000'000U), now));
+
+    synchro::detail::SyncFaults::fail_clock = true;
+    NX_CHECK((*created)->drain().has_value());
+    synchro::detail::SyncFaults::fail_clock = false;
+
+    NX_CHECK_EQ((*created)->stats().received, 0U);
+    NX_CHECK(captured_contains("sync consumer clock read failed"));
+}
+
 } // namespace
 
 void run_consumer_suite() {
     run_suite("consumer config", test_create_rejects_invalid_config);
     run_suite("consumer metrics failure", test_create_rejects_duplicate_metrics);
+    run_suite("consumer metric conflicts", test_create_reports_each_metric_conflict);
     run_suite("consumer instruments", test_consumer_instruments_are_registered);
     run_suite("consumer attachment", test_attachment_and_delegation);
     run_suite("consumer handlers", test_handler_registration_and_dispatch_order);
@@ -777,4 +862,5 @@ void run_consumer_suite() {
     run_suite("consumer transport mapping", test_create_maps_service_name_failure);
     run_suite("consumer timeout rounding", test_wait_timeout_rounding);
     run_suite("consumer clock fault", test_clock_fault_in_check_timeout);
+    run_suite("consumer handle-event clock fault", test_clock_fault_in_handle_event);
 }

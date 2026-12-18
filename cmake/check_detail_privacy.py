@@ -4,10 +4,11 @@
 A public header under `include/nexigen/<module>/` that is not itself under a
 `detail/` directory is installed, and a consumer may include it. Such a header
 may not include a header under a `detail/` directory of the same module,
-because `detail/` is private to the module and is not installed — the nine
+because `detail/` is private to the module and is not installed — the
 installed definitions-support headers listed in `cmake/definitions-support.tsv`
-are the only exception (ADR 0022, ADR 0051). This gate itself does not load the
-registry; it enforces ownership and same-module privacy.
+(currently twelve rows: three `both`, nine `com_only`) are the only exception
+(ADR 0022, ADR 0051, ADR 0053). This gate itself does not load the registry; it
+enforces ownership and same-module privacy.
 
 "Public header" is the public `FILE_SET HEADERS` map produced by
 `cmake/check_link_graph.py` when the ownership table is readable; otherwise it

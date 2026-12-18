@@ -13,16 +13,16 @@
 | Fact | Value |
 |---|---:|
 | `modules` | 19 |
-| `headers_total` | 617 |
+| `headers_total` | 620 |
 | `headers_public` | 567 |
-| `headers_detail` | 50 |
+| `headers_detail` | 53 |
 | `source_cpp` | 249 |
 | `cli_tools` | 20 |
 | `capabilities` | 196 |
-| `requirements` | 1506 |
-| `scenarios` | 4295 |
-| `adrs` | 51 |
-| `archived_changes` | 319 |
+| `requirements` | 1508 |
+| `scenarios` | 4301 |
+| `adrs` | 52 |
+| `archived_changes` | 320 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение и принципы
@@ -94,7 +94,7 @@
 | R7 | `nexigen::hub` | `nexigen_hub` | STATIC | 14 | Discovery, ограниченные потоки с gap-маркерами, HTTP/SSE-сервер, web UI |
 | R4 | `nexigen::phm` | `nexigen_phm` | STATIC, gate | 25 | Platform Health Management: супервизия, checkpoints, claims, recovery, watchdog |
 | R4 | `nexigen::sm` | `nexigen_sm` | STATIC, gate | 15 | State Management: арбитраж Function Groups, RootFG, LSM, UCM, readiness `ApplicationStateReporter` |
-| R5 | `nexigen::synchro` | `nexigen_synchro` | STATIC, gate | 23 | Фазовая сетка поверх `com` event-каналов: `SyncGenerator`, `SyncConsumer`, `SyncRunner`, непрерывность фаз, watchdog |
+| R5 | `nexigen::synchro` | `nexigen_synchro` | STATIC, gate | 26 | Фазовая сетка поверх `com` event-каналов: `SyncGenerator`, `SyncConsumer`, `SyncRunner`, непрерывность фаз, watchdog |
 
 `nexigen_exec` — INTERFACE-зонтик ранга 6 над тремя упорядоченными
 STATIC-подцелями внутри того же модуля и namespace: `nexigen_exec_manifest`
@@ -586,18 +586,22 @@ flowchart LR
   `classify_overrun` для пропуска устаревших слотов и `resolve_start` для
   политик `NextCycle`/`AtTarget` (включая `Reject` и
   `RealignToNextCycle`).
-- `SyncGenerator<Logger>` — один `EventProducer<SyncPayload>` и один worker:
-  гибридное ожидание `ppoll` + финальный спин до дедлайна
-  (`CLOCK_MONOTONIC_RAW`), публикация с исходным `scheduled_time_ns` в
-  payload и фактическим временем в заголовке, счётчики перегрузок и джиттера.
-- `SyncConsumer<Logger>` — реализует `com::IEventConsumer`, владеет
-  `com::EventConsumer<SyncPayload>` и `SyncTracker`. Считает IPC- и
-  end-to-end-задержки, классифицирует опоздания (`DropAndWarn` /
+- `SyncGenerator<Logger>` — declaration surface over opaque
+  `detail::SyncGeneratorImpl`; both sides are COM-only, with the former inline
+  state and template bodies in installed
+  `synchro/detail/sync_generator_impl.hpp` (closure 102 → 28, ADR 0053).
+- `SyncConsumer<Logger>` — declaration surface over opaque
+  `detail::SyncConsumerImpl` implementing `com::IEventConsumer` with the
+  endpoint, handler table, tracker, watchdog and latency counters in installed
+  `synchro/detail/sync_consumer_impl.hpp` (closure 91 → 34, ADR 0053). Считает
+  IPC- и end-to-end-задержки, классифицирует опоздания (`DropAndWarn` /
   `DeliverWithFlag`), ведёт watchdog (`initial_sync_timeout_ns`,
   `sync_loss_timeout_ns`) и вызывает обработчики фаз.
-- `SyncRunner<Logger>` — ровно один consumer и один
-  `EventConsumerSet<16>`: `run_once()` возвращает `com::WaitOutcome`, `run()`
-  крутится до `stop_token`, `wake_up()` будит ожидание при остановке.
+- `SyncRunner<Logger>` — declaration surface over opaque
+  `detail::SyncRunnerImpl`: ровно один consumer и один
+  `EventConsumerSet<16>` in installed `synchro/detail/sync_runner_impl.hpp`
+  (closure 98 → 36, ADR 0053). `run_once()` возвращает `com::WaitOutcome`,
+  `run()` крутится до `stop_token`, `wake_up()` будит ожидание при остановке.
   Несколько каналов обслуживаются несколькими runner'ами.
 - `SyncError`/`SyncResult` — собственная модель ошибок с `SyncErrorKind`,
   транспортом `com::Error` и `core::ErrorCode`.
@@ -628,6 +632,14 @@ sequenceDiagram
     end
     Note over R: Timeout -> check_sync_loss -> Unsynced + WARN
 ```
+
+**Declaration surfaces.** Публичные заголовки generator/consumer/runner —
+declaration surfaces (закрытия 28/34/36), а их прежние inline-состояние и тела
+шаблонов лежат в трёх установочных COM-only definitions-support заголовках
+`synchro/detail/{sync_generator_impl,sync_consumer_impl,sync_runner_impl}.hpp`
+(реестр ADR 0051; ADR 0053). Потребитель включает нужный support-заголовок;
+declaration-only TU компилируется и линкуется без него, а пропуск даёт
+диагностируемую ошибку линковки.
 
 **Особенности.** Модуль собирается только при `NEXIGEN_ENABLE_COM=ON`.
 Каждый канал требует собственного `metrics::Meter`: имена инструментов

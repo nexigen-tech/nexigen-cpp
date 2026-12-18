@@ -1,5 +1,47 @@
 # Changelog
 
+## Unreleased — synchro-header-compile-surface
+
+Turned the synchro generator, consumer and runner headers into declaration
+surfaces backed by three installed COM-only definitions-support headers
+(ADR 0053; specs `synchro/generator`, `synchro/consumer`, `packaging`).
+
+- **Declaration surfaces.** `synchro/sync_generator.hpp` (closure 102 → 28),
+  `sync_consumer.hpp` (91 → 34) and `sync_runner.hpp` (98 → 36) now declare
+  `SyncGenerator<Logger>`, `SyncConsumer<Logger>` and `SyncRunner<Logger>` over
+  opaque `detail::Sync*Impl` state, preserving the public API, default
+  `NullLogger`, formatters, diagnostics, behavior and hot-path allocation
+  contracts. Their six cross-module forward declarations are documented module
+  namespace exceptions. The runtime state and former inline bodies moved
+  verbatim into COM-only installed `synchro/detail/sync_generator_impl.hpp`,
+  `sync_consumer_impl.hpp` and `sync_runner_impl.hpp` (closures 103/92/100).
+- **Registry, packaging and consumers.** Added the three `com_only` support rows
+  (registry now twelve rows: three `both`, nine `com_only`) and private
+  `nexigen_synchro` sources, updated the configure baseline fixture, tests,
+  docs and support tests; all in-tree synchro test suites include the needed
+  support headers. Added compile-surface probes for declaration-only link,
+  support instantiation and missing-support negative link, bound in
+  traceability. No public header, `.cpp`, module, edge or target changed:
+  public headers stay 567, total 620 (detail 53), `source_cpp` 249,
+  `header_ratio` 1.477; `header_closure_over_50` lowers 6 → 3,
+  `json_reach_share` lowers 8.5 → 7.9 % (45/567).
+- **Budgets and docs.** Added the three declaration rows (budget ≤ 50) and three
+  measured support rows to `cmake/header-closure-budget.tsv`, added the three
+  public headers to `cmake/header-cost-sample.txt` (32 → 35), re-measured
+  `quality/header-cost.tsv`, recorded creation cold-path allocation deltas
+  (+1 generator, +1 consumer, +2 runner opaque-state allocations; hot paths
+  remain allocation-free) and updated ADR 0053, `docs/architecture.md`,
+  `architecture-rules.md` and `quality-gates.md`.
+- **Verification.** Targeted synchro suites and probes, packaging smoke
+  COM/COM-free (12/3 support headers), install-surface, configure-equivalence,
+  RTTI and static quality gates pass; coverage tiers pass with `synchro`
+  1214/1264 = 96.0% (floor 95.0), COM-free total 95.7%, COM total 95.1%. The
+  full sequential eight-cell Debug/Release/TSan/ASan × COM/COM-free matrix
+  (`scripts/run-test-matrix.sh -j 64`) passed all eight cells with zero failures
+  (1834 s sum of wall times; 126/233 tests per cell, skips `can_vcan_smoke`
+  everywhere and `nexigen_install_surface_test` in COM-free cells); per-cell
+  timings are recorded in ADR 0053.
+
 ## Unreleased — hub-http-server-decompose
 
 Decomposed the hub HTTP/1.1 + SSE server into socket-free routing and SSE

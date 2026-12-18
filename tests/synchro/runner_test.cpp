@@ -13,6 +13,9 @@
 #include <nexigen/com/pubsub/node.hpp>
 #include <nexigen/com/pubsub/service_name.hpp>
 #include <nexigen/com/pubsub/wait_outcome.hpp>
+#include <nexigen/synchro/detail/sync_runner_impl.hpp>
+#include <nexigen/synchro/sync_error_kind.hpp>
+#include <nexigen/synchro/sync_faults.hpp>
 #include <nexigen/synchro/sync_runner.hpp>
 
 namespace {
@@ -233,6 +236,47 @@ void test_run_stops_promptly() {
     NX_CHECK(captured_contains("sync runner stopped"));
 }
 
+void test_clock_fault_in_run_once_and_loop() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node) {
+        return;
+    }
+    CaptureLogger logger{};
+    MeterFixture meter{};
+    auto config = make_consumer_config(unique_service("run-clock"));
+    config.initial_sync_timeout_ns = 5'000'000U;
+    auto created = SyncRunner<CaptureLogger>::create(*node, config, logger, *meter.meter);
+    NX_CHECK(created.has_value());
+    if (!created.has_value()) {
+        return;
+    }
+
+    synchro::detail::SyncFaults::fail_clock = true;
+    auto outcome = (*created)->run_once();
+    synchro::detail::SyncFaults::fail_clock = false;
+    NX_CHECK(!outcome.has_value());
+    if (!outcome.has_value()) {
+        NX_CHECK(outcome.error().kind == synchro::SyncErrorKind::Clock);
+    }
+
+    MeterFixture loop_meter{};
+    auto loop_config = make_consumer_config(unique_service("run-clock-loop"));
+    loop_config.initial_sync_timeout_ns = 5'000'000U;
+    auto loop_created =
+        SyncRunner<CaptureLogger>::create(*node, loop_config, logger, *loop_meter.meter);
+    NX_CHECK(loop_created.has_value());
+    if (!loop_created.has_value()) {
+        return;
+    }
+    clear_captured_records();
+    synchro::detail::SyncFaults::fail_clock = true;
+    std::stop_source stop{};
+    (*loop_created)->run(stop.get_token());
+    synchro::detail::SyncFaults::fail_clock = false;
+    NX_CHECK(captured_contains("sync runner stopping after error"));
+}
+
 } // namespace
 
 void run_runner_suite() {
@@ -240,4 +284,5 @@ void run_runner_suite() {
     run_suite("runner timeout/wake", test_run_once_timeout_and_wake);
     run_suite("runner events", test_run_once_events);
     run_suite("runner stop", test_run_stops_promptly);
+    run_suite("runner clock fault", test_clock_fault_in_run_once_and_loop);
 }
