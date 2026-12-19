@@ -1,5 +1,31 @@
 # Changelog
 
+## Unreleased — docs-drift-recursive-safety
+
+Extend the documentation drift gate to scan nested article and safety
+documentation recursively without changing gate rules, allowlist semantics or
+runtime/production code.
+
+- **Recursive articles and safety scope.** `cmake/check_docs_links.py`
+  `active_documents()` now collects `docs/articles/**/*.md` via `rglob` and adds
+  `docs/safety/**/*.md` when present, keeping sorted/dedup/allowlist filtering
+  and avoiding whole-`docs/` recursion over the `docs/specs` symlink. Updated the
+  module docstring and `docs/agents/quality-gates.md` scope text; active document
+  count rises `275 → 277` with `docs/articles/hw/can.md` and
+  `docs/safety/traceability.md`.
+- **Tests.** Extended `cmake/check_docs_links.py --self-test` with clean nested
+  article/safety fixtures and broken-link, missing-backticked-path and forbidden
+  token failure cases in both scopes; extended
+  `tests/quality/docs_drift_gate_test.py` with six dedicated nested-article and
+  safety tests (32 → 38 tests).
+- **Spec and traceability.** Updated the `quality/docs-drift` requirement to name
+  `docs/articles/**/*.md` and `docs/safety/**/*.md` and added one scenario;
+  updated the `quality/docs-drift` traceability note.
+- **Facts after archive:** `scenarios 4332 → 4333`, `archived_changes 332 → 333`;
+  capabilities 198, requirements 1521, ADRs 56, modules 19, headers 620
+  (567 + 53), `source_cpp` 249 and `cli_tools` 20 unchanged. `--write`
+  refreshed all five generated fact regions.
+
 ## Unreleased — close-archive-tails
 
 Close the five stale archived task tails so `openspec validate --archived` is

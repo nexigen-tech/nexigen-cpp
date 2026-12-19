@@ -35,7 +35,7 @@ It is idempotent.
 | Latency budget + regression | `cmake/check_latency.py --budget`, `cmake/release_bar.py` (`latency`) | `quality/latency.tsv`, `quality/latency-budget.tsv`, `quality/latency-history.tsv` (nightly artifacts) |
 | Module layering | `cmake/check_layering.py` | `cmake/layering.tsv`, `cmake/layering-baseline.tsv`, `quality/shim-budget.tsv` |
 | Architecture/documentation facts parity | `cmake/check_architecture_docs.py` | `docs/architecture.md`, `docs/project-brief.md`, `docs/project-overview-rus.md`, `docs/project-overview.md`, `README.md`, `cmake/layering.tsv`, `cmake/link-targets.tsv`, `include/nexigen/`, CMake targets, `openspec/specs/`, `docs/adr/` |
-| Docs drift (links, paths, legacy tokens) | `cmake/check_docs_links.py` | active docs (`README.md`, `TODO.md`, `GLOSSARY*.md`, `docs/*.md`, `docs/agents/*.md`, `docs/articles/*.md`), normative specs (`openspec/specs/**/*.md`; local links + legacy tokens, no path resolution), `cmake/docs-drift-allowlist.txt` |
+| Docs drift (links, paths, legacy tokens) | `cmake/check_docs_links.py` | active docs (`README.md`, `TODO.md`, `GLOSSARY*.md`, `docs/*.md`, `docs/agents/*.md`, `docs/articles/**/*.md`, `docs/safety/**/*.md`), normative specs (`openspec/specs/**/*.md`; local links + legacy tokens, no path resolution), `cmake/docs-drift-allowlist.txt` |
 | Detail privacy | `cmake/check_detail_privacy.py` | `cmake/detail-api-baseline.tsv` |
 | Link graph | `cmake/check_link_graph.py` | `cmake/link-targets.tsv`, `cmake/layering.tsv`, `cmake/link-graph-baseline.tsv` |
 | JSON-free headers | `cmake/check_json_free.py` | `cmake/json-free-headers.txt` |
@@ -245,7 +245,8 @@ python3 cmake/check_docs_links.py --self-test
 
 `cmake/check_docs_links.py` is the mechanical guard for the documentation sync.
 It audits active prose documents (`README.md`, `TODO.md`, `GLOSSARY*.md`,
-top-level `docs/*.md`, `docs/agents/*.md` and `docs/articles/*.md`) for local
+top-level `docs/*.md`, `docs/agents/*.md`, `docs/articles/**/*.md` and
+`docs/safety/**/*.md`) for local
 Markdown links, backticked path tokens and forbidden legacy identifiers, and
 audits normative specifications (`openspec/specs/**/*.md`) for local Markdown
 links and forbidden legacy identifiers. Backticked path tokens in normative

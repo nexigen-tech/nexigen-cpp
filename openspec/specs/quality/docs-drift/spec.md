@@ -13,10 +13,11 @@ drift from the tree again.
 
 The repository SHALL provide a documentation drift gate that audits active
 prose Markdown files (`README.md`, `TODO.md`, `GLOSSARY*.md`, active
-`docs/*.md`, `docs/agents/*.md` and `docs/articles/*.md`) for local Markdown
-link targets and backticked source/header/script/CMake/doc paths. Every finding
-SHALL name the file, line and offending target; the gate SHALL exit non-zero on
-any non-allowlisted finding and zero on a clean tree.
+`docs/*.md`, `docs/agents/*.md`, `docs/articles/**/*.md` and
+`docs/safety/**/*.md`) for local Markdown link targets and backticked
+source/header/script/CMake/doc paths. Every finding SHALL name the file, line
+and offending target; the gate SHALL exit non-zero on any non-allowlisted
+finding and zero on a clean tree.
 
 #### Scenario: Broken local Markdown link fails
 
@@ -37,6 +38,11 @@ any non-allowlisted finding and zero on a clean tree.
 
 - **WHEN** a document under `docs/articles/` contains a broken local link, a missing backticked path or a forbidden legacy identifier
 - **THEN** the gate exits non-zero and reports the article path, line and offending finding
+
+#### Scenario: Nested article and safety drift are in scope
+
+- **WHEN** a document under `docs/articles/**` or `docs/safety/**` contains a broken local link, a missing backticked path or a forbidden legacy identifier
+- **THEN** the gate exits non-zero and reports the document path, line and offending finding
 
 ### Requirement: Normative specifications are checked for link drift
 

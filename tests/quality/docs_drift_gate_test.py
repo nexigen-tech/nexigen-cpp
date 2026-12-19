@@ -41,6 +41,10 @@ class GateTest(unittest.TestCase):
         self.write("docs/guide.md", "# Guide\n\n[Readme](../README.md)\n")
         self.write("docs/articles/guide.md",
                    "# Article\n\n[Guide](../guide.md)\n\nSee `src/main.cpp`.\n")
+        self.write("docs/articles/hw/deep.md",
+                   "# Nested article\n\n[Guide](../../guide.md)\n\nSee `src/main.cpp`.\n")
+        self.write("docs/safety/traceability.md",
+                   "# Safety traceability\n\n[Guide](../guide.md)\n\nSee `src/main.cpp`.\n")
         self.write("openspec/specs/demo/spec.md", (
             "# Spec\n\n[Guide](../../../docs/guide.md)\n\n"
             "Retired `src/old_removed.cpp` and `include/nexigen/old_removed.hpp`.\n"
@@ -125,6 +129,36 @@ class GateTest(unittest.TestCase):
     def test_article_forbidden_token_fails(self) -> None:
         self.write("docs/articles/guide.md", "# Article\n\nOld Infrastructure facade.\n")
         self.assert_fails("docs/articles/guide.md:3: token: Infrastructure")
+
+    def test_nested_article_broken_link_fails(self) -> None:
+        self.write("docs/articles/hw/deep.md",
+                   "# Nested article\n\n[Missing](../../missing.md)\n")
+        self.assert_fails("docs/articles/hw/deep.md:3: link: ../../missing.md")
+
+    def test_nested_article_missing_backticked_path_fails(self) -> None:
+        self.write("docs/articles/hw/deep.md",
+                   "# Nested article\n\nSee `src/missing.cpp`.\n")
+        self.assert_fails("docs/articles/hw/deep.md:3: path: src/missing.cpp")
+
+    def test_nested_article_forbidden_token_fails(self) -> None:
+        self.write("docs/articles/hw/deep.md",
+                   "# Nested article\n\nOld Infrastructure facade.\n")
+        self.assert_fails("docs/articles/hw/deep.md:3: token: Infrastructure")
+
+    def test_safety_broken_link_fails(self) -> None:
+        self.write("docs/safety/traceability.md",
+                   "# Safety traceability\n\n[Missing](../missing.md)\n")
+        self.assert_fails("docs/safety/traceability.md:3: link: ../missing.md")
+
+    def test_safety_missing_backticked_path_fails(self) -> None:
+        self.write("docs/safety/traceability.md",
+                   "# Safety traceability\n\nSee `src/missing.cpp`.\n")
+        self.assert_fails("docs/safety/traceability.md:3: path: src/missing.cpp")
+
+    def test_safety_forbidden_token_fails(self) -> None:
+        self.write("docs/safety/traceability.md",
+                   "# Safety traceability\n\nOld Infrastructure facade.\n")
+        self.assert_fails("docs/safety/traceability.md:3: token: Infrastructure")
 
     def test_spec_forbidden_token_fails(self) -> None:
         self.write("openspec/specs/demo/spec.md", "# Spec\n\nOld Infrastructure facade.\n")

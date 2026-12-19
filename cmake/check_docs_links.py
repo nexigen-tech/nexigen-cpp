@@ -2,8 +2,9 @@
 """Reject link, path and legacy-token drift in active documentation.
 
 Active prose documents are `README.md`, `TODO.md`, `GLOSSARY*.md`, top-level
-`docs/*.md`, `docs/agents/*.md` and `docs/articles/*.md`. Normative
-specifications are `openspec/specs/**/*.md`. Historical files are excluded
+`docs/*.md`, `docs/agents/*.md`, `docs/articles/**/*.md` and
+`docs/safety/**/*.md`. Normative specifications are `openspec/specs/**/*.md`.
+Historical files are excluded
 through the allowlist; closed `[x]` checklist entries in `TODO.md` are skipped,
 and historical records under `docs/adr/` and `openspec/changes/archive/` are
 outside the active scope.
@@ -318,7 +319,10 @@ def active_documents(root: Path, historical: list[str]) -> list[Path]:
             candidates.extend(sorted(agents.glob("*.md")))
         articles = docs / "articles"
         if articles.is_dir():
-            candidates.extend(sorted(articles.glob("*.md")))
+            candidates.extend(sorted(articles.rglob("*.md")))
+        safety = docs / "safety"
+        if safety.is_dir():
+            candidates.extend(sorted(safety.rglob("*.md")))
     specs = root / "openspec" / "specs"
     if specs.is_dir():
         candidates.extend(sorted(specs.rglob("*.md")))
@@ -447,6 +451,14 @@ def self_test() -> int:
         (root / "docs" / "articles").mkdir()
         (root / "docs" / "articles" / "clean.md").write_text(
             "# Article\n\n[Clean](../clean.md) and `src/clean.cpp`.\n", encoding="utf-8")
+        (root / "docs" / "articles" / "hw").mkdir()
+        (root / "docs" / "articles" / "hw" / "deep.md").write_text(
+            "# Deep article\n\n[Clean](../../clean.md) and `src/clean.cpp`.\n",
+            encoding="utf-8")
+        (root / "docs" / "safety").mkdir()
+        (root / "docs" / "safety" / "traceability.md").write_text(
+            "# Safety traceability\n\n[Clean](../clean.md) and `src/clean.cpp`.\n",
+            encoding="utf-8")
         (root / "openspec" / "specs" / "demo").mkdir(parents=True)
         (root / "openspec" / "specs" / "demo" / "spec.md").write_text(
             "# Spec\n\n[Clean](../../../docs/clean.md).\n"
@@ -507,6 +519,18 @@ def self_test() -> int:
              "docs/articles/clean.md:1: token: Infrastructure"),
             ("docs/articles/clean.md", "`App` facade\n",
              "docs/articles/clean.md:1: token: `App`"),
+            ("docs/articles/hw/deep.md", "[broken](missing.md)\n",
+             "docs/articles/hw/deep.md:1: link: missing.md"),
+            ("docs/articles/hw/deep.md", "`src/missing.hpp`\n",
+             "docs/articles/hw/deep.md:1: path: src/missing.hpp"),
+            ("docs/articles/hw/deep.md", "Infrastructure\n",
+             "docs/articles/hw/deep.md:1: token: Infrastructure"),
+            ("docs/safety/traceability.md", "[broken](missing.md)\n",
+             "docs/safety/traceability.md:1: link: missing.md"),
+            ("docs/safety/traceability.md", "`src/missing.hpp`\n",
+             "docs/safety/traceability.md:1: path: src/missing.hpp"),
+            ("docs/safety/traceability.md", "Infrastructure\n",
+             "docs/safety/traceability.md:1: token: Infrastructure"),
             ("openspec/specs/demo/spec.md", "[broken](missing.md)\n",
              "openspec/specs/demo/spec.md:1: link: missing.md"),
             ("openspec/specs/demo/spec.md", "Infrastructure\n",
@@ -524,6 +548,12 @@ def self_test() -> int:
         (root / "docs" / "clean.md").write_text("# Clean\n", encoding="utf-8")
         (root / "docs" / "articles" / "clean.md").write_text(
             "# Article\n\n[Clean](../clean.md) and `src/clean.cpp`.\n", encoding="utf-8")
+        (root / "docs" / "articles" / "hw" / "deep.md").write_text(
+            "# Deep article\n\n[Clean](../../clean.md) and `src/clean.cpp`.\n",
+            encoding="utf-8")
+        (root / "docs" / "safety" / "traceability.md").write_text(
+            "# Safety traceability\n\n[Clean](../clean.md) and `src/clean.cpp`.\n",
+            encoding="utf-8")
         (root / "openspec" / "specs" / "demo" / "spec.md").write_text(
             "# Spec\n\n[Clean](../../../docs/clean.md).\n"
             "Retired `src/old_removed.cpp` is quoted, not resolved.\n"
