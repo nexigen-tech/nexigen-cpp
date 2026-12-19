@@ -57,7 +57,7 @@ under `src/` SHALL be satisfied by any link of the module's targets, as before.
 
 #### Scenario: A source include still uses the module's links
 
-- **WHEN** `src/exec/suite_supervisor.cpp` includes a header of `app` and `nexigen_exec` links `app`
+- **WHEN** `src/exec/suite/suite_supervisor.cpp` includes a header of `app` and `nexigen_exec` links `app`
 - **THEN** the check reports no violation
 
 ### Requirement: The install surface is the public file sets

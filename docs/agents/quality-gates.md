@@ -35,7 +35,7 @@ It is idempotent.
 | Latency budget + regression | `cmake/check_latency.py --budget`, `cmake/release_bar.py` (`latency`) | `quality/latency.tsv`, `quality/latency-budget.tsv`, `quality/latency-history.tsv` (nightly artifacts) |
 | Module layering | `cmake/check_layering.py` | `cmake/layering.tsv`, `cmake/layering-baseline.tsv`, `quality/shim-budget.tsv` |
 | Architecture/documentation facts parity | `cmake/check_architecture_docs.py` | `docs/architecture.md`, `docs/project-brief.md`, `docs/project-overview-rus.md`, `docs/project-overview.md`, `README.md`, `cmake/layering.tsv`, `cmake/link-targets.tsv`, `include/nexigen/`, CMake targets, `openspec/specs/`, `docs/adr/` |
-| Docs drift (links, paths, legacy tokens) | `cmake/check_docs_links.py` | active docs (`README.md`, `TODO.md`, `GLOSSARY*.md`, `docs/*.md`, `docs/agents/*.md`), `cmake/docs-drift-allowlist.txt` |
+| Docs drift (links, paths, legacy tokens) | `cmake/check_docs_links.py` | active docs (`README.md`, `TODO.md`, `GLOSSARY*.md`, `docs/*.md`, `docs/agents/*.md`, `docs/articles/*.md`), normative specs (`openspec/specs/**/*.md`; local links + legacy tokens, no path resolution), `cmake/docs-drift-allowlist.txt` |
 | Detail privacy | `cmake/check_detail_privacy.py` | `cmake/detail-api-baseline.tsv` |
 | Link graph | `cmake/check_link_graph.py` | `cmake/link-targets.tsv`, `cmake/layering.tsv`, `cmake/link-graph-baseline.tsv` |
 | JSON-free headers | `cmake/check_json_free.py` | `cmake/json-free-headers.txt` |
@@ -197,16 +197,21 @@ python3 cmake/check_docs_links.py --self-test
 ```
 
 `cmake/check_docs_links.py` is the mechanical guard for the documentation sync.
-It audits the active documents (`README.md`, `TODO.md`, `GLOSSARY*.md`,
-top-level `docs/*.md` and `docs/agents/*.md`), skipping closed `[x]` `TODO.md`
-entries and the historical files named in `cmake/docs-drift-allowlist.txt`;
-`docs/articles/` stays outside this gate as a known boundary. It checks local
-Markdown links outside fenced code blocks (relative to the document, with
-external schemes, fragment-only anchors, globs and placeholders skipped),
-backticked source/documentation path tokens with a documented extension and a
-`/` (resolved against the repository root, `include/`, `include/nexigen/` and
-the document directory, with placeholders, globs, URLs and external dependencies
-skipped), and forbidden legacy identifiers from the documentation-sync name
+It audits active prose documents (`README.md`, `TODO.md`, `GLOSSARY*.md`,
+top-level `docs/*.md`, `docs/agents/*.md` and `docs/articles/*.md`) for local
+Markdown links, backticked path tokens and forbidden legacy identifiers, and
+audits normative specifications (`openspec/specs/**/*.md`) for local Markdown
+links and forbidden legacy identifiers. Backticked path tokens in normative
+specifications are intentionally not resolved because specifications legitimately
+quote retired or hypothetical paths and include-style header names. Closed `[x]`
+`TODO.md` entries and the historical files named in
+`cmake/docs-drift-allowlist.txt` are skipped. Local Markdown links are checked
+outside fenced code blocks (relative to the document, with external schemes,
+fragment-only anchors, globs and placeholders skipped); backticked
+source/documentation path tokens with a documented extension and a `/` are
+resolved against the repository root, `include/`, `include/nexigen/` and the
+document directory (with placeholders, globs, URLs and external dependencies
+skipped), and forbidden legacy identifiers come from the documentation-sync name
 mapping. Findings print deterministically as `path:line: kind: detail`; a
 non-allowlisted finding exits non-zero and a clean run prints the checked
 document count.
@@ -214,14 +219,31 @@ document count.
 The allowlist is one reviewed TSV file, `cmake/docs-drift-allowlist.txt`
 (`kind<TAB>pattern<TAB>reason`), with narrow kinds for historical files,
 runtime-generated artifacts, external dependencies, illustrative example paths
-and contextual term exceptions (synchro runner terminology and canonical
-execution-manager manifest keys). A missing or malformed allowlist fails closed
-and names the path and row. The gate is stdlib-only and read-only; it runs in
-`scripts/run-quality-gates.sh` (and therefore the hooks, `scripts/validate.sh`
-and the CI static checks) and is registered in CTest as
-`nexigen_docs_links_gate` and `nexigen_docs_links_gate_selftest` with the
-Python-absent skip fallback. The fixture scenarios live in
-`tests/quality/docs_drift_gate_test.py`.
+and contextual term exceptions (synchro runner terminology, canonical
+execution-manager manifest keys and the illustrative `quality/docs-drift`
+specification scenario naming forbidden tokens as examples). A missing or
+malformed allowlist fails closed and names the path and row. The gate is
+stdlib-only and read-only; it runs in `scripts/run-quality-gates.sh` (and
+therefore the hooks, `scripts/validate.sh` and the CI static checks) and is
+registered in CTest as `nexigen_docs_links_gate` and
+`nexigen_docs_links_gate_selftest` with the Python-absent skip fallback. The
+fixture scenarios live in `tests/quality/docs_drift_gate_test.py`.
+
+### Word documentation exports
+
+`scripts/regenerate-rus-docs.py` is the reproducible offline helper that
+converts paired `docs/*-rus.md` sources to Word 97 `.doc` binaries. Its
+`--self-test` check (rendering, pair discovery, command construction and OLE2
+validation without LibreOffice) is registered in CTest as
+`nexigen_regenerate_rus_docs_selftest` in the `quality` label, with the
+Python-absent skip fallback.
+
+The `docs/*-rus.doc` binaries are **not** regenerated by fast gates or CI, and
+no gate invokes LibreOffice. After changing any `docs/*-rus.md`, run
+`python3 scripts/regenerate-rus-docs.py` manually as a **release-checklist**
+step, then commit the regenerated paired `docs/*-rus.doc` files. Missing
+`soffice` fails with a diagnostic naming LibreOffice before modifying any
+target; the `--self-test` CTest entry needs no LibreOffice.
 
 ## Detail privacy
 

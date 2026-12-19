@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines the core high-precision interval timer for real-time systems: the state machine (`Idle`/`Running`/`Stopped`) with resumed-accumulation control, the zero-gap `restart()`, O(1) lap/split statistics, non-mutating multi-unit elapsed queries, the `LapSnapshot` value type, clock-source selection between `Timestamp::now()` and a calibrated `Stamp_source`, and the zero-allocation hot-path guarantees with latency gates.
+Defines the core high-precision interval timer for real-time systems: the state machine (`Idle`/`Running`/`Stopped`) with resumed-accumulation control, the zero-gap `restart()`, O(1) lap/split statistics, non-mutating multi-unit elapsed queries, the `LapSnapshot` value type, clock-source selection between `Timestamp::now()` and a calibrated `StampSource`, and the zero-allocation hot-path guarantees with latency gates.
 
 ## Requirements
 
@@ -118,16 +118,16 @@ The module SHALL provide a trivially copyable `LapSnapshot` value struct: `lap_n
 
 ### Requirement: Sampled from the nexigen chrono clock domain
 
-A `Stopwatch` SHALL take its samples from `nexigen::chrono`: by default `Timestamp::now()` (`CLOCK_MONOTONIC_RAW`), or from a caller-owned `chrono::Stamp_source*` passed at construction for the calibrated-TSC sampling path (~3–5 ns per sample). A null source selects the default clock; the source is borrowed, not owned, and must outlive the stopwatch's use. Elapsed SHALL never report negative or silently wrapped values.
+A `Stopwatch` SHALL take its samples from `nexigen::chrono`: by default `Timestamp::now()` (`CLOCK_MONOTONIC_RAW`), or from a caller-owned `chrono::StampSource*` passed at construction for the calibrated-TSC sampling path (~3–5 ns per sample). A null source selects the default clock; the source is borrowed, not owned, and must outlive the stopwatch's use. Elapsed SHALL never report negative or silently wrapped values.
 
 #### Scenario: Default construction uses the raw monotonic clock
 
 - **WHEN** a stopwatch is started and stopped around a busy-wait interval, then repeated
 - **THEN** elapsed readings built on the default source are strictly positive across multiple loops and consistent with CLOCK_MONOTONIC_RAW semantics: intervals never decrease when measured serially
 
-#### Scenario: Explicit Stamp_source stamps drive the same semantics
+#### Scenario: Explicit StampSource stamps drive the same semantics
 
-- **WHEN** a stopwatch is constructed with a calibrated `Stamp_source*` pointer and the same lifecycle exercised around busy-wait segments
+- **WHEN** a stopwatch is constructed with a calibrated `StampSource*` pointer and the same lifecycle exercised around busy-wait segments
 - **THEN** elapsed is consistently positive and non-decreasing, and the lifecycle-restart accounting matches the default source's semantics (the two sources differ only in stamp cost, not in interval accounting)
 
 #### Scenario: Null source pointer falls back to the default clock

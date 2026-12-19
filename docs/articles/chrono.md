@@ -2,7 +2,7 @@
 
 `nexigen::chrono` отвечает на вопрос «который сейчас час» так, чтобы ответ был пригоден для реального времени. Это не обёртка над `clock_gettime`: модуль строит единую монотонную шкалу, калибрует TSC, публикует карту доменов через shared memory и следит за тем, чтобы UTC не оказался выдуманным.
 
-Модуль — слой L1: он зависит только от `core` и не зависит от `com`. `nexigen-chronod` собирается напрямую на `chrono`, без `app::Infrastructure`, и работает при выключенном `NEXIGEN_ENABLE_COM`.
+Модуль — слой L1: он зависит только от `core` и не зависит от `com`. `nexigen-chronod` собирается напрямую на `chrono`, без `Application`/`TelemetryCore`, и работает при выключенном `NEXIGEN_ENABLE_COM`.
 
 ## Ответственность
 
@@ -79,7 +79,7 @@ nexigen-chronod
                                                    |
                     +------------------------------+----------------------+
                     |                              |                      |
-             app::Infrastructure            logging/file sink       recorder
+             Application/TelemetryCore       logging/file sink       recorder
              TimeBaseClient/Clock           UTC from base           TimeBaseSessionBridge
 ```
 

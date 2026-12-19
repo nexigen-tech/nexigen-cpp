@@ -9,14 +9,14 @@ drift from the tree again.
 
 ## Requirements
 
-### Requirement: Active documentation is checked for link and path drift
+### Requirement: Active prose documentation is checked for link and path drift
 
 The repository SHALL provide a documentation drift gate that audits active
-Markdown files (`README.md`, `TODO.md`, `GLOSSARY*.md`, active `docs/*.md` and
-`docs/agents/*.md`) for local Markdown link targets and backticked
-source/header/script/CMake/doc paths. Every finding SHALL name the file, line
-and offending target; the gate SHALL exit non-zero on any non-allowlisted
-finding and zero on a clean tree.
+prose Markdown files (`README.md`, `TODO.md`, `GLOSSARY*.md`, active
+`docs/*.md`, `docs/agents/*.md` and `docs/articles/*.md`) for local Markdown
+link targets and backticked source/header/script/CMake/doc paths. Every finding
+SHALL name the file, line and offending target; the gate SHALL exit non-zero on
+any non-allowlisted finding and zero on a clean tree.
 
 #### Scenario: Broken local Markdown link fails
 
@@ -25,7 +25,7 @@ finding and zero on a clean tree.
 
 #### Scenario: Missing backticked source path fails
 
-- **WHEN** an active document names a backticked `.hpp`, `.cpp`, `.sh`, `.py`, `.cmake` or `.md` path that does not exist and is not allowlisted
+- **WHEN** an active prose document names a backticked `.hpp`, `.cpp`, `.sh`, `.py`, `.cmake` or `.md` path that does not exist and is not allowlisted
 - **THEN** the gate exits non-zero and reports the document, line and path
 
 #### Scenario: Clean active documentation passes
@@ -33,18 +33,44 @@ finding and zero on a clean tree.
 - **WHEN** every active link and referenced path resolves or is allowlisted
 - **THEN** the gate exits zero and prints a concise checked-document summary
 
-### Requirement: Forbidden legacy tokens fail outside a narrow allowlist
+#### Scenario: Article drift is in scope
+
+- **WHEN** a document under `docs/articles/` contains a broken local link, a missing backticked path or a forbidden legacy identifier
+- **THEN** the gate exits non-zero and reports the article path, line and offending finding
+
+### Requirement: Normative specifications are checked for link drift
+
+The gate SHALL audit normative specifications (`openspec/specs/**/*.md`) for
+local Markdown link targets. Backticked path tokens in normative specifications
+SHALL NOT be resolved as missing paths, because specifications legitimately
+quote retired or hypothetical paths and include-style header names.
+
+#### Scenario: Normative specification links are checked but path tokens are not
+
+- **WHEN** a normative specification under `openspec/specs/` contains a broken local Markdown link and a backticked retired path token
+- **THEN** the gate reports the broken link and does not report the backticked path token as a missing file
+
+### Requirement: Forbidden legacy tokens fail in active prose and specifications
 
 The gate SHALL reject forbidden legacy identifiers from the documentation sync
-name mapping in active documents. Historical records, synchro `runner`
-terminology, canonical/legacy execution-manager manifest keys and
-runtime-generated artifact names SHALL be exempt only through the allowlist
-data file, never through broad whole-document suppression.
+name mapping in active prose documents and normative specifications.
 
 #### Scenario: Legacy token outside history fails
 
 - **WHEN** an active document contains a forbidden legacy identifier such as `Infrastructure` or `nexigen-run`
 - **THEN** the gate exits non-zero and reports the document, line and token
+
+#### Scenario: Normative specification legacy token fails
+
+- **WHEN** a specification under `openspec/specs/` contains a forbidden legacy identifier that is not allowlisted
+- **THEN** the gate exits non-zero and reports the specification path, line and token
+
+### Requirement: Legacy token exemptions are narrow allowlist entries
+
+Historical records, synchro `runner` terminology, canonical/legacy
+execution-manager manifest keys, runtime-generated artifact names and reviewed
+illustrative mentions in a normative specification SHALL be exempt only through
+the allowlist data file, never through broad whole-document suppression.
 
 #### Scenario: Historical record is exempt
 
@@ -89,7 +115,7 @@ documentation SHALL list it among the static quality gates.
 #### Scenario: Fixture tests cover failure and success paths
 
 - **WHEN** the fixture test suite runs against temporary documentation trees
-- **THEN** it verifies broken links, missing paths, forbidden tokens, allowlist exemptions, historical exclusions and clean-tree success
+- **THEN** it verifies broken links, missing paths, forbidden tokens, article and specification scope, allowlist exemptions, historical exclusions and clean-tree success
 
 #### Scenario: Local and CI verdicts agree
 

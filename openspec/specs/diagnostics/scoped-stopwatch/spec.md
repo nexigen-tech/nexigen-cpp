@@ -8,7 +8,7 @@ Defines the zero-allocation RAII scope guard for measuring a scope's execution t
 
 ### Requirement: RAII scope measurement
 
-`ScopedStopwatch` SHALL be a non-copyable, non-movable RAII guard that samples the start timestamp at construction and, on destruction, computes the scope's elapsed nanoseconds and delivers it exactly once to a caller-provided destination: a `std::uint64_t&`, or a non-throwing callable sink. A supplied `chrono::Stamp_source*` stamps through that source; null or source-less construction selects the default clock. The whole surface is `noexcept`, zero-allocation, lock-free, atomic-free.
+`ScopedStopwatch` SHALL be a non-copyable, non-movable RAII guard that samples the start timestamp at construction and, on destruction, computes the scope's elapsed nanoseconds and delivers it exactly once to a caller-provided destination: a `std::uint64_t&`, or a non-throwing callable sink. A supplied `chrono::StampSource*` stamps through that source; null or source-less construction selects the default clock. The whole surface is `noexcept`, zero-allocation, lock-free, atomic-free.
 
 #### Scenario: Out-reference destination receives the elapsed value
 
@@ -46,11 +46,11 @@ Defines the zero-allocation RAII scope guard for measuring a scope's execution t
 
 ### Requirement: Construction overloads and default-clock fallback
 
-`ScopedStopwatch` SHALL be constructible for both destination kinds — a `std::uint64_t&` or a non-throwing sink — each with an optional leading `chrono::Stamp_source*` source and an optional trailing default budget (`0` meaning none). Constructor clients SHALL be able to combine source + destination + budget; the integer/budget parameters SHALL be distinguishable from the sink type (an integral literal SHALL bind to the integer destination, never to the sink template).
+`ScopedStopwatch` SHALL be constructible for both destination kinds — a `std::uint64_t&` or a non-throwing sink — each with an optional leading `chrono::StampSource*` source and an optional trailing default budget (`0` meaning none). Constructor clients SHALL be able to combine source + destination + budget; the integer/budget parameters SHALL be distinguishable from the sink type (an integral literal SHALL bind to the integer destination, never to the sink template).
 
 #### Scenario: Source and budget combine with each destination
 
-- **WHEN** guards are constructed with a `Stamp_source*` plus each destination kind, with and without a default budget
+- **WHEN** guards are constructed with a `StampSource*` plus each destination kind, with and without a default budget
 - **THEN** construction compiles cleanly and the guard's measurement uses the injected source, reporting elapsed normally at destruction
 
 #### Scenario: Destination construction is unambiguous
@@ -60,7 +60,7 @@ Defines the zero-allocation RAII scope guard for measuring a scope's execution t
 
 ### Requirement: Hot-path and layout guarantees
 
-Guard construction, destruction, and budget queries SHALL complete with at most one clock sample per boundary (one at construction, one at destruction) plus fixed store/register work; no heap allocation, no locks, no atomics at any point. In Release builds, a warm median harness SHALL gate construct + destruct ≤ 20 ns on the calibrated `Stamp_source` path. The guard SHALL stay a small stack object; destinations are borrowed references/callables, not owned state.
+Guard construction, destruction, and budget queries SHALL complete with at most one clock sample per boundary (one at construction, one at destruction) plus fixed store/register work; no heap allocation, no locks, no atomics at any point. In Release builds, a warm median harness SHALL gate construct + destruct ≤ 20 ns on the calibrated `StampSource` path. The guard SHALL stay a small stack object; destinations are borrowed references/callables, not owned state.
 
 #### Scenario: Guard lifecycle allocates nothing
 

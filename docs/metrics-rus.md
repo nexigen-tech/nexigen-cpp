@@ -275,7 +275,7 @@ producer-потоки.
 | Горячие счётчики «в никуда», без чтения в процессе | `MultiThreaded` | `WriteOnly` | `Cumulative` |
 
 `MultiThreaded + Readable + ResetOnRead` — безопасный интерактивный вариант по
-умолчанию; его же использует фасад `App` для помощников `counter()`, `gauge()`
+умолчанию; его же использует фасад `Application` для помощников `counter()`, `gauge()`
 и `histogram()`.
 
 ## 5. Инструменты

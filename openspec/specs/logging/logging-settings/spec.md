@@ -310,7 +310,7 @@ check.
 #### Scenario: Explicit message capacity is flagged
 
 - **WHEN** a source sets `message_capacity` to a valid positive value
-- **THEN** `message_capacity_set` is `true` in the merged `Logging_settings`
+- **THEN** `message_capacity_set` is `true` in the merged `Settings`
 
 #### Scenario: Rejected message capacity is not flagged
 

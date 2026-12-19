@@ -200,7 +200,7 @@ concept Logger = requires(T t, const T ct, LogLevel level) {
 <монотонные секунды>.<наносекунды> <level> <basename>:<line> (<function>) <message>
 ```
 
-Важно, что время здесь монотонное, а не UTC: консоль не пытается быть журналом для корреляции с внешним миром, она показывает порядок и относительное время. `Info` и ниже идут в stdout, `Warning` и выше — в stderr. Частичные записи и `EINTR` обрабатываются циклом. Закрытый tty/pipe или `EPIPE` больше не теряются молча: сбой запоминается на воркере, продюсер не блокируется, а ближайший `flush()` возвращает `SystemError` и очищает отметку, так что следующий `flush()` снова OK, если новых сбоев не было. `start()` блокирует `SIGPIPE` на потоке-воркере через `pthread_sigmask`, а после `EPIPE` воркер вычищает отложенный сигнал `sigtimedwait` с нулевым таймаутом — одиночный `ConsoleLogger` вне `App`/`SigpipeGuard` не может завершить процесс. `flush()` у консоли поэтому не no-op: fsync-цели нет, но накопленная ошибка записи возвращается ровно один раз.
+Важно, что время здесь монотонное, а не UTC: консоль не пытается быть журналом для корреляции с внешним миром, она показывает порядок и относительное время. `Info` и ниже идут в stdout, `Warning` и выше — в stderr. Частичные записи и `EINTR` обрабатываются циклом. Закрытый tty/pipe или `EPIPE` больше не теряются молча: сбой запоминается на воркере, продюсер не блокируется, а ближайший `flush()` возвращает `SystemError` и очищает отметку, так что следующий `flush()` снова OK, если новых сбоев не было. `start()` блокирует `SIGPIPE` на потоке-воркере через `pthread_sigmask`, а после `EPIPE` воркер вычищает отложенный сигнал `sigtimedwait` с нулевым таймаутом — одиночный `ConsoleLogger` вне `Application`/`SigpipeGuard` не может завершить процесс. `flush()` у консоли поэтому не no-op: fsync-цели нет, но накопленная ошибка записи возвращается ровно один раз.
 
 Усечение консоли больше не молчаливое. Если отрендеренное сообщение не влезло в 256-байтовый scratch или собранная строка заполнила 512-байтовый буфер, строка всё равно пишется (усечённой), но `ConsoleSink` один раз на запись увеличивает cumulative `truncated_`, а `ConsoleLogger::skipped_records()` показывает накопленное значение с любого потока. Одновременно взводится та же отложенная ошибка, что и у неудачной записи: ближайший `flush()` возвращает `SystemError` и очищает отчёт, следующий — снова OK. Усечение не блокирует продюсера и не аллоцирует. Край режется по границе UTF-8 code point: `detail::utf8_safe_prefix()` отступает через continuation-байты, а при полностью заполненном scratch отбрасывает незавершённую последовательность, поэтому частичный многобайтовый символ не попадает ни в сообщение, ни в собранную строку.
 
@@ -383,9 +383,9 @@ JSON-диалект всех трёх sink-конфигов общий и стр
 
 ## Интеграция в приложение
 
-`nexigen::app::Infrastructure` — это heap-only сервис, который собирает логирование, метрики и трейсинг по политике. Политика — stateless-тип с тремя статическими хуками; для логгера это `emplace_logger(out, logging_settings, app_name)`.
+`nexigen::app::TelemetryCore` — это heap-only ядро, которое собирает логирование, метрики, трейсинг и time base по политике; `Application<Policy>` — фасад, который владеет им и добавляет командную строку, настройки, `com::Node`, события и супервизию. Политика — stateless-тип с тремя статическими хуками; для логгера это `emplace_logger(out, logging_settings, identity)`, где `identity` несёт `app_name` и `app_id`.
 
-Порядок инициализации жёсткий: сначала прикрепляется time base, потому что без него файловый сток не получит UTC; затем создаётся логгер; только после этого — провайдеры метрик и трейсинга. Причина простая: всё, что стартует позже, должно уже иметь куда жаловаться. Если шаг падает, инфраструктура откатывает уже созданные компоненты и возвращает ошибку. `logger()` отдаёт ссылку на собранный логгер; ссылка живёт, пока жива инфраструктура.
+Порядок инициализации жёсткий: сначала сигналы и time base, потому что без него файловый сток не получит UTC; затем создаётся логгер; только после этого — провайдеры метрик и трейсинга и watcher. Причина простая: всё, что стартует позже, должно уже иметь куда жаловаться. Если шаг падает, ядро откатывает уже созданные компоненты и возвращает ошибку. `logger()` отдаёт `Result<Logger*>`; указатель живёт, пока жив `TelemetryCore`.
 
 Политика решает, куда писать. В `examples/app/ex_app_cli_settings.cpp` и `examples/suite/ex_suite_app.cpp` это `FileLogger<>` с `RotationSchedule::None`: один `<log_root_directory>/app.jsonl`, без часовых подкаталогов. В `examples/integration/suite_2_apps/` — `Iceoryx2Logger<>` с `app_id` из четырёх символов (`"RECV"`, `"GENS"`), а демон собирает кадры в общий `logs/`.
 
@@ -408,7 +408,7 @@ mkdir -p /tmp/nexigen-logging && cd /tmp/nexigen-logging
 ```cpp
 // nexigen::app — runnable file-logging example.
 //
-// One main() creates a heap-only Infrastructure with a FileLogger policy,
+// One main() creates a heap-only TelemetryCore with a FileLogger policy,
 // writes a flat JSONL file, exercises a second producer thread, flushes and
 // verifies the produced file. The time base is the in-process fixture used by
 // the other app examples; production applications attach to nexigen-chronod.
@@ -429,7 +429,8 @@ mkdir -p /tmp/nexigen-logging && cd /tmp/nexigen-logging
 #include <thread>
 #include <utility>
 
-#include <nexigen/app/infrastructure.hpp>
+#include <nexigen/app/telemetry_core.hpp>
+#include <nexigen/app/detail/telemetry_core_impl.hpp>
 #include <nexigen/chrono/null_sink.hpp>
 #include <nexigen/core/log_level.hpp>
 #include <nexigen/core/result.hpp>
@@ -453,7 +454,7 @@ constexpr std::string_view kOutputDir = "./nexigen-logging-example";
 /// Stateless policy: one FileLogger, flat directory, no rotation.
 ///
 /// The metrics and tracing sinks are null on purpose: this example is about
-/// logging, and the Infrastructure still requires all three components.
+/// logging, and the TelemetryCore still requires all three components.
 struct FilePolicy {
     using Logger = logging::FileLogger<>;
     using MetricsSink = metrics::NullMetricSink;
@@ -461,7 +462,7 @@ struct FilePolicy {
 
     static core::Status emplace_logger(std::optional<Logger>& out,
                                        const logging::Settings& settings,
-                                       std::string_view app_name) noexcept {
+                                       const nexigen::app::TelemetryIdentity& identity) noexcept {
         const core::Status capacity =
             logging::check_capacity<Logger::capacity(), Logger::max_threads(), 128>(settings);
         if (!capacity) {
@@ -472,20 +473,21 @@ struct FilePolicy {
         if (!applied) {
             return applied;
         }
-        cfg.app_name = std::string(app_name);
+        cfg.app_name = std::string(identity.app_name);
         cfg.rotation.kind = logging::RotationSchedule::None;
         out.emplace();
         return out->initialize(cfg);
     }
 
     static core::Status emplace_metrics_sink(std::optional<MetricsSink>& out,
-                                             const metrics::Settings&, std::string_view) noexcept {
+                                             const metrics::Settings&,
+                                             const nexigen::app::TelemetryIdentity&) noexcept {
         out.emplace();
         return {};
     }
 
     static core::Status emplace_trace_sink(std::optional<TraceSink>& out, const tracing::Settings&,
-                                           std::string_view) noexcept {
+                                           const nexigen::app::TelemetryIdentity&) noexcept {
         out.emplace();
         return {};
     }
@@ -516,9 +518,9 @@ int main() {
         return fail("local time base could not be created");
     }
 
-    auto created = app::make_infrastructure<FilePolicy, 256, 8>();
+    auto created = app::make_telemetry_core<FilePolicy, 256, 8>();
     if (!created.has_value()) {
-        return fail("make_infrastructure failed");
+        return fail("make_telemetry_core failed");
     }
     auto infra = std::move(*created);
 
@@ -530,37 +532,37 @@ int main() {
 
     const core::Status initialized = infra->initialize(settings);
     if (!initialized) {
-        return fail("Infrastructure::initialize failed");
+        return fail("TelemetryCore::initialize failed");
     }
 
-    infra->logger().info("infrastructure ready: app={}", std::string_view{"logging-example"});
-    infra->logger().debug("debug detail: shard={}", 0);
-    infra->logger().warning("warning goes to the file too");
+    (*infra->logger())->info("infrastructure ready: app={}", std::string_view{"logging-example"});
+    (*infra->logger())->debug("debug detail: shard={}", 0);
+    (*infra->logger())->warning("warning goes to the file too");
 
     std::thread producer(
-        [&infra] { infra->logger().info("record from a second producer thread"); });
+        [&infra] { (*infra->logger())->info("record from a second producer thread"); });
     producer.join();
 
     std::uint32_t ticks = 0;
-    const app::InfrastructureStopReason reason = infra->run([&] {
-        infra->logger().info("tick {}", ++ticks);
+    const app::StopReason reason = infra->run([&] {
+        (*infra->logger())->info("tick {}", ++ticks);
         if (ticks == 3) {
-            infra->request_stop(app::InfrastructureStopReason::Requested);
+            infra->request_stop(app::StopReason::Requested);
         }
     });
-    if (reason != app::InfrastructureStopReason::Requested) {
+    if (reason != app::StopReason::Requested) {
         return fail("run() did not return Requested");
     }
 
-    const core::Status flushed = infra->logger().flush();
+    const core::Status flushed = (*infra->logger())->flush();
     if (!flushed) {
         return fail("logger flush failed");
     }
-    const logging::DroppedStats dropped = infra->logger().dropped();
+    const logging::DroppedStats dropped = (*infra->logger())->dropped();
 
     const core::Status shutdown = infra->shutdown();
     if (!shutdown) {
-        return fail("Infrastructure::shutdown failed");
+        return fail("TelemetryCore::shutdown failed");
     }
 
     const std::string path = std::string(kOutputDir) + "/app.jsonl";
@@ -573,7 +575,7 @@ int main() {
 
 Что здесь важно:
 
-- **Политика — единственное место, где выбирается сток.** `using Logger = FileLogger<>` и `emplace_logger` — это и есть ответ на вопрос «куда писать». Метрики и трейсинг здесь нулевые: `Infrastructure` требует все три компонента, но пример про логирование.
+- **Политика — единственное место, где выбирается сток.** `using Logger = FileLogger<>` и `emplace_logger` — это и есть ответ на вопрос «куда писать». Метрики и трейсинг здесь нулевые: `TelemetryCore` требует все три компонента, но пример про логирование; в `Application<Policy>` фасад добавляет командную строку, транспорт и события поверх того же ядра.
 - **`check_capacity`** сравнивает явно заданные ёмкости из настроек с compile-time лимитами `FileLogger<>`. Если конфиг просит больше, чем есть у инстанциации, инициализация вернёт `InvalidArgument`, а не обрежет молча.
 - **`apply_to`** переносит `LoggerOptions` в `FileLoggerConfig`: `base_dir`, уровень, размерный лимит, worker spec, poll interval. Имя приложения и режим ротации пример задаёт сам: `app_name` — app-level, `RotationSchedule::None` — плоский файл.
 - **`time_base_fixture.hpp`** — только для примеров. В проде приложение прикрепляется к `nexigen-chronod` через `settings.chrono.segment_name`; без time base файловый сток оставит `timestamp` в JSON равным `null`, а `mono_ns` и `boot` — авторитетными.
@@ -590,10 +592,10 @@ ex_logging_file_policy: OK (ticks=3, lines=8, dropped=0, file=./nexigen-logging-
 Одна строка из полученного `app.jsonl`:
 
 ```json
-{"timestamp":"2026-11-21T08:04:23.639584784Z","mono_ns":57718333786199,"boot":"0397e3b78a374af3","level":"info","app":"logging-example","thread_id":526371,"message":"[ex_logging_file_policy.cpp:128] (int main()) infrastructure ready: app=logging-example"}
+{"timestamp":"2026-11-21T08:04:23.639584784Z","mono_ns":57718333786199,"boot":"0397e3b78a374af3","level":"info","app":"logging-example","thread_id":526371,"message":"[ex_logging_file_policy.cpp:130] (int main()) infrastructure ready: app=logging-example"}
 ```
 
-Восемь строк — это три стартовых сообщения, запись из второго потока, три тика и финальная строка `shutdown reason: requested`, которую `Infrastructure` пишет сам. Её локация — `infrastructure.hpp`, а не пользовательский код: это видно по полю `message`.
+Восемь строк — это три стартовых сообщения, запись из второго потока, три тика и финальная строка `shutdown reason: requested`, которую `TelemetryCore` пишет сам. Её локация — `telemetry_core_impl.hpp`, а не пользовательский код: это видно по полю `message`.
 
 ## Диагностика
 

@@ -278,7 +278,7 @@ Two consequences matter in practice:
 | Fire-and-forget hot counters, never read in-process | `MultiThreaded` | `WriteOnly` | `Cumulative` |
 
 `MultiThreaded + Readable + ResetOnRead` is the safe interactive default, and
-the one the `App` facade uses for its `counter()`, `gauge()` and `histogram()`
+the one the `Application` facade uses for its `counter()`, `gauge()` and `histogram()`
 helpers.
 
 ## 5. The instruments

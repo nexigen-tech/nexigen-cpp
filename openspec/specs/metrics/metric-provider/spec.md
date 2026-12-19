@@ -114,7 +114,7 @@ Metrics SHALL be created exclusively through a `Meter` obtained from `MetricProv
 
 ### Requirement: Background harvesting and collection period
 
-`MetricProvider` SHALL bind to a `MetricSink` and run a background harvester on a `std::jthread`, delivering a batch snapshot every configured `collect_interval` (a `std::chrono::nanoseconds` field of `MetricProvider_config`). A zero interval SHALL disable the background thread and leave `collect_now()` as the sole collection trigger.
+`MetricProvider` SHALL bind to a `MetricSink` and run a background harvester on a `std::jthread`, delivering a batch snapshot every configured `collect_interval` (a `std::chrono::nanoseconds` field of `MetricProviderConfig`). A zero interval SHALL disable the background thread and leave `collect_now()` as the sole collection trigger.
 
 #### Scenario: Configured period is honored
 
@@ -220,11 +220,11 @@ Destruction SHALL release the pre-allocated registry storage without allocating 
 
 ### Requirement: Provider configuration serialization
 
-`MetricProvider_config` SHALL implement `to_string() const` plus a free `to_string(const T&)`, non-throwing `to_json`/`from_json` for its complete visible state under `JSON_NOEXCEPTION=1`, and a `std::formatter` specialization, including the complete worker thread spec.
+`MetricProviderConfig` SHALL implement `to_string() const` plus a free `to_string(const T&)`, non-throwing `to_json`/`from_json` for its complete visible state under `JSON_NOEXCEPTION=1`, and a `std::formatter` specialization, including the complete worker thread spec.
 
 #### Scenario: Configuration JSON round-trip
 
-- **WHEN** a `MetricProvider_config` with a 10 ms interval and a named worker on CPUs `{2, 70}` with FIFO priority 30 is serialized and parsed back
+- **WHEN** a `MetricProviderConfig` with a 10 ms interval and a named worker on CPUs `{2, 70}` with FIFO priority 30 is serialized and parsed back
 - **THEN** the JSON carries the interval in nanoseconds and every worker attribute, and the parsed configuration compares equal to the original
 
 #### Scenario: Configuration renders diagnostics

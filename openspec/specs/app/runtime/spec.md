@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines `App<Policy>`, the application facade that owns the settings bootstrap, time-base mode,
+Defines `Application<Policy>`, the application facade that owns the settings bootstrap, time-base mode,
 `TelemetryCore` lifecycle, metric handles, one event input, an optional event output, and shutdown,
 so a minimal application stays within a small `main` body.
 

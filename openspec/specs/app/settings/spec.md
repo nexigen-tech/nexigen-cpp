@@ -76,7 +76,7 @@ members, whose own serialization is provided by their modules.
 - **THEN** the text and JSON name every metrics provider field plus the loaded flag
   and diagnostics
 
-#### Scenario: Chrono settings render through App_settings
+#### Scenario: Chrono settings render through Settings
 
 - **WHEN** `to_string()` and `to_json` are called on a populated `Settings` carrying
   a `chrono` member

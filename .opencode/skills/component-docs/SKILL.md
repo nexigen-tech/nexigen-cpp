@@ -73,6 +73,14 @@ python3 scripts/regenerate-rus-docs.py time-base-rus
 python3 scripts/regenerate-rus-docs.py --self-test
 ```
 
+`docs/*-rus.doc` — бинарники Word, которые **не** перегенерируются быстрыми
+гейтами и CI: после изменения любого `docs/*-rus.md` вручную запусти
+`python3 scripts/regenerate-rus-docs.py` как шаг **release-checklist** и закоммить
+обновлённые пары `docs/*-rus.doc`. Если `soffice` отсутствует в `PATH`, скрипт
+падает с диагностикой до изменения целей. `--self-test` зарегистрирован в CTest
+(`nexigen_regenerate_rus_docs_selftest`, метка `quality`) и проверяет рендеринг,
+пары, команду и OLE2 без LibreOffice.
+
 Пререквизиты: `python3` и `soffice` в `PATH` (пакет LibreOffice); если `soffice`
 не найден, скрипт завершается с диагностикой до изменения файлов. Проверка
 результата: `file docs/<name>-rus.doc` должен показывать

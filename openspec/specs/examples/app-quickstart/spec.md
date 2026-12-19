@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines the runnable quickstart example that proves the `App<Policy>` facade keeps a real
+Defines the runnable quickstart example that proves the `Application<Policy>` facade keeps a real
 application's `main` body within the platform's target of roughly 20–30 readable lines.
 
 ## Requirements
@@ -10,7 +10,7 @@ application's `main` body within the platform's target of roughly 20–30 readab
 ### Requirement: Quickstart application stays within the line budget
 
 The project SHALL provide a runnable `ex_app_quickstart` under `examples/app/` whose `main` body,
-excluding includes, blank lines, and comments, is at most 30 lines. It SHALL use `App<Policy>` with
+excluding includes, blank lines, and comments, is at most 30 lines. It SHALL use `Application<Policy>` with
 `TimeBaseMode::Embedded`, require `--app-id`, subscribe to one input service, and either print the
 received value or publish a transformed value on one output service.
 

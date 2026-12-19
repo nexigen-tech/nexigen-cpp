@@ -1,32 +1,37 @@
 #!/usr/bin/env python3
 """Reject link, path and legacy-token drift in active documentation.
 
-Active documents are `README.md`, `TODO.md`, `GLOSSARY*.md`, top-level
-`docs/*.md` and `docs/agents/*.md`. Historical files are excluded through the
-allowlist; closed `[x]` checklist entries in `TODO.md` are skipped, and
-historical records under `docs/adr/` and `openspec/changes/archive/` are
+Active prose documents are `README.md`, `TODO.md`, `GLOSSARY*.md`, top-level
+`docs/*.md`, `docs/agents/*.md` and `docs/articles/*.md`. Normative
+specifications are `openspec/specs/**/*.md`. Historical files are excluded
+through the allowlist; closed `[x]` checklist entries in `TODO.md` are skipped,
+and historical records under `docs/adr/` and `openspec/changes/archive/` are
 outside the active scope.
 
 Checks:
 
-* local Markdown links outside fenced code blocks, resolved relative to the
-  containing document (external schemes, fragment-only links, globs and
-  placeholders are skipped);
+* local Markdown links outside fenced code blocks in active prose and
+  normative specifications, resolved relative to the containing document
+  (external schemes, fragment-only links, globs and placeholders are skipped);
 * backticked source/documentation path tokens with a documented extension and
-  a `/`, resolved against the repository root, `include/`, `include/nexigen/`
-  and the document directory (placeholders, globs, URLs and external
-  dependencies are skipped through the allowlist where applicable);
+  a `/` in active prose documents only, resolved against the repository root,
+  `include/`, `include/nexigen/` and the document directory (placeholders,
+  globs, URLs and external dependencies are skipped through the allowlist where
+  applicable). Normative specifications are intentionally exempt from path
+  resolution because they legitimately quote retired or hypothetical paths and
+  include-style header names;
 * forbidden legacy identifiers left over from the documentation sync name
-  mapping, outside historical records and narrow allowlisted contexts.
+  mapping in active prose and normative specifications, outside historical
+  records and narrow allowlisted contexts.
 
 The allowlist is one reviewed TSV file (`# kind<TAB>pattern<TAB>reason`) with
 kinds: `historical` (document path glob excluded from the active scope),
 `runtime` (runtime-generated path target), `external` (externally installed
 dependency path target), `example` (reviewed illustrative/historical path in
-active prose) and `term` (regular-expression context for legitimate legacy
-terms such as synchro runner terminology or manifest keys). A missing or
-malformed allowlist fails closed. Findings are deterministic and printed as
-`path:line: kind: detail`.
+active prose) and `term` (regular-expression line-context for legitimate legacy
+terms such as synchro runner terminology, manifest keys or an illustrative
+specification scenario). A missing or malformed allowlist fails closed.
+Findings are deterministic and printed as `path:line: kind: detail`.
 
 The gate is read-only and uses only the Python standard library.
 
@@ -75,6 +80,10 @@ LEGACY_TOKEN_SPECS = (
     r"\bInfrastructure\b",
     r"\bApp_settings[A-Za-z0-9_]*\b",
     r"\bAppSettings\b",
+    r"`App`",
+    r"\bApp<[A-Za-z]",
+    r"\bapp::App\b",
+    r"\bApp::",
     r"\bLogging_settings\b",
     r"\bSettings_paths\b",
     r"\bSettings_diagnostic\b",
@@ -307,6 +316,12 @@ def active_documents(root: Path, historical: list[str]) -> list[Path]:
         agents = docs / "agents"
         if agents.is_dir():
             candidates.extend(sorted(agents.glob("*.md")))
+        articles = docs / "articles"
+        if articles.is_dir():
+            candidates.extend(sorted(articles.glob("*.md")))
+    specs = root / "openspec" / "specs"
+    if specs.is_dir():
+        candidates.extend(sorted(specs.rglob("*.md")))
     unique = {path for path in candidates if path.is_file()}
     selected: list[Path] = []
     for path in sorted(unique, key=lambda item: item.relative_to(root).as_posix()):
@@ -357,6 +372,8 @@ def scan(root: Path, allow: Allowlist) -> tuple[list[tuple[str, int, str, str]],
                     continue
                 if not (document.parent / target).exists():
                     findings.add((relative, number, "link", target))
+            if relative.startswith("openspec/specs/"):
+                continue
             for span in inline_code_spans(line):
                 for token in path_tokens(span):
                     normalized = posixpath.normpath(token)
@@ -414,7 +431,9 @@ def self_test() -> int:
             "runtime\tquality/latency.tsv\truntime artifact\n"
             "external\tnlohmann/json.hpp\tvendored parser\n"
             "example\tui/theme.cpp\trecipe-relative example\n"
-            "term\t\\brunner_control_thread\\b\tmanifest key context\n",
+            "term\t\\brunner_control_thread\\b\tmanifest key context\n"
+            "term\tforbidden legacy identifier such as.*(?:Infrastructure|nexigen-run)"
+            "\tquality/docs-drift spec scenario names forbidden tokens as examples\n",
             encoding="utf-8")
         (root / "README.md").write_text(
             "# Readme\n\n"
@@ -425,6 +444,16 @@ def self_test() -> int:
             encoding="utf-8")
         (root / "docs" / "clean.md").write_text("# Clean\n", encoding="utf-8")
         (root / "docs" / "historical.md").write_text("Infrastructure legacy\n", encoding="utf-8")
+        (root / "docs" / "articles").mkdir()
+        (root / "docs" / "articles" / "clean.md").write_text(
+            "# Article\n\n[Clean](../clean.md) and `src/clean.cpp`.\n", encoding="utf-8")
+        (root / "openspec" / "specs" / "demo").mkdir(parents=True)
+        (root / "openspec" / "specs" / "demo" / "spec.md").write_text(
+            "# Spec\n\n[Clean](../../../docs/clean.md).\n"
+            "Retired `src/old_removed.cpp` is quoted, not resolved.\n"
+            "An active document contains a forbidden legacy identifier such as "
+            "`Infrastructure` or `nexigen-run` as examples.\n",
+            encoding="utf-8")
         (root / "TODO.md").write_text(
             "# TODO\n\n- [x] old Infrastructure item\n  continuation old `nexigen-run`\n"
             "- [ ] open item\n",
@@ -470,11 +499,37 @@ def self_test() -> int:
             ("docs/clean.md", "[broken](missing.md)\n", "docs/clean.md:1: link: missing.md"),
             ("docs/clean.md", "`src/missing.hpp`\n", "docs/clean.md:1: path: src/missing.hpp"),
             ("docs/clean.md", "Infrastructure\n", "docs/clean.md:1: token: Infrastructure"),
+            ("docs/articles/clean.md", "[broken](missing.md)\n",
+             "docs/articles/clean.md:1: link: missing.md"),
+            ("docs/articles/clean.md", "`src/missing.hpp`\n",
+             "docs/articles/clean.md:1: path: src/missing.hpp"),
+            ("docs/articles/clean.md", "Infrastructure\n",
+             "docs/articles/clean.md:1: token: Infrastructure"),
+            ("docs/articles/clean.md", "`App` facade\n",
+             "docs/articles/clean.md:1: token: `App`"),
+            ("openspec/specs/demo/spec.md", "[broken](missing.md)\n",
+             "openspec/specs/demo/spec.md:1: link: missing.md"),
+            ("openspec/specs/demo/spec.md", "Infrastructure\n",
+             "openspec/specs/demo/spec.md:1: token: Infrastructure"),
+            ("openspec/specs/demo/spec.md", "App<Policy> and App::create\n",
+             "openspec/specs/demo/spec.md:1: token: App<P"),
+            ("openspec/specs/demo/spec.md",
+             "an active document contains a forbidden legacy identifier such as "
+             "`Infrastructure` or `nexigen-run`\nInfrastructure elsewhere\n",
+             "openspec/specs/demo/spec.md:2: token: Infrastructure"),
         ]
         for document, body, needle in cases:
             if not expect_failure(document, body, needle):
                 return 1
         (root / "docs" / "clean.md").write_text("# Clean\n", encoding="utf-8")
+        (root / "docs" / "articles" / "clean.md").write_text(
+            "# Article\n\n[Clean](../clean.md) and `src/clean.cpp`.\n", encoding="utf-8")
+        (root / "openspec" / "specs" / "demo" / "spec.md").write_text(
+            "# Spec\n\n[Clean](../../../docs/clean.md).\n"
+            "Retired `src/old_removed.cpp` is quoted, not resolved.\n"
+            "An active document contains a forbidden legacy identifier such as "
+            "`Infrastructure` or `nexigen-run` as examples.\n",
+            encoding="utf-8")
 
         # Malformed row and missing allowlist fail closed with a path/row.
         good_allowlist = allowlist.read_text(encoding="utf-8")

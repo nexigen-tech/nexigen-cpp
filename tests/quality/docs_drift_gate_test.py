@@ -34,9 +34,17 @@ class GateTest(unittest.TestCase):
         (self.root / "docs").mkdir()
         (self.root / "src").mkdir()
         (self.root / "include" / "nexigen" / "foo").mkdir(parents=True)
+        (self.root / "docs" / "articles").mkdir(parents=True)
+        (self.root / "openspec" / "specs" / "demo").mkdir(parents=True)
         self.write("README.md", CLEAN_README)
         self.write("TODO.md", "# TODO\n\n- [ ] Open item.\n")
         self.write("docs/guide.md", "# Guide\n\n[Readme](../README.md)\n")
+        self.write("docs/articles/guide.md",
+                   "# Article\n\n[Guide](../guide.md)\n\nSee `src/main.cpp`.\n")
+        self.write("openspec/specs/demo/spec.md", (
+            "# Spec\n\n[Guide](../../../docs/guide.md)\n\n"
+            "Retired `src/old_removed.cpp` and `include/nexigen/old_removed.hpp`.\n"
+        ))
         self.write("src/main.cpp", "int main() { return 0; }\n")
         self.write("include/nexigen/foo/bar.hpp", "#pragma once\n")
         self.allowlist_lines: list[str] = []
@@ -102,6 +110,71 @@ class GateTest(unittest.TestCase):
             "```\n"
         ))
         self.assert_passes()
+
+    # -- article and normative-spec scopes --------------------------------
+
+    def test_article_broken_link_fails(self) -> None:
+        self.write("docs/articles/guide.md",
+                   "# Article\n\n[Missing](../missing.md)\n")
+        self.assert_fails("docs/articles/guide.md:3: link: ../missing.md")
+
+    def test_article_missing_backticked_path_fails(self) -> None:
+        self.write("docs/articles/guide.md", "# Article\n\nSee `src/missing.cpp`.\n")
+        self.assert_fails("docs/articles/guide.md:3: path: src/missing.cpp")
+
+    def test_article_forbidden_token_fails(self) -> None:
+        self.write("docs/articles/guide.md", "# Article\n\nOld Infrastructure facade.\n")
+        self.assert_fails("docs/articles/guide.md:3: token: Infrastructure")
+
+    def test_spec_forbidden_token_fails(self) -> None:
+        self.write("openspec/specs/demo/spec.md", "# Spec\n\nOld Infrastructure facade.\n")
+        self.assert_fails("openspec/specs/demo/spec.md:3: token: Infrastructure")
+
+    def test_spec_broken_link_fails(self) -> None:
+        self.write("openspec/specs/demo/spec.md",
+                   "# Spec\n\n[Missing](missing.md)\n")
+        self.assert_fails("openspec/specs/demo/spec.md:3: link: missing.md")
+
+    def test_spec_backticked_retired_path_is_not_resolved(self) -> None:
+        self.write("openspec/specs/demo/spec.md", (
+            "# Spec\n\n"
+            "The retired `src/exec/old_manager.cpp`, `include/nexigen/old.hpp`,\n"
+            "and hypothetical `docs/old/spec.md` are quoted, not links.\n"
+        ))
+        self.assert_passes()
+
+    def test_legacy_facade_tokens_fail(self) -> None:
+        cases = [
+            ("`App` facade.\n", "token: `App`"),
+            ("Use App<Policy> here.\n", "token: App<P"),
+            ("Call app::App directly.\n", "token: app::App"),
+            ("Call App::create here.\n", "token: App::"),
+        ]
+        for body, needle in cases:
+            with self.subTest(needle=needle):
+                self.write("docs/guide.md", "# Guide\n\n" + body)
+                output, _error = self.assert_fails(needle)
+                self.assertIn("docs/guide.md:3: " + needle, output)
+
+    def test_reviewed_term_allowlist_exemption_is_line_scoped(self) -> None:
+        self.allowlist_lines.append(
+            "term\tforbidden legacy identifier such as.*(?:Infrastructure|nexigen-run)"
+            "\tquality/docs-drift spec scenario names forbidden tokens as examples\n")
+        self.write("openspec/specs/demo/spec.md", (
+            "# Spec\n\n"
+            "An active document contains a forbidden legacy identifier such as "
+            "`Infrastructure` or `nexigen-run` as examples.\n"
+        ))
+        code, output, error = self.run_gate()
+        self.assertEqual(code, 0, output + error)
+
+        self.write("openspec/specs/demo/spec.md", (
+            "# Spec\n\n"
+            "An active document contains a forbidden legacy identifier such as "
+            "`Infrastructure` or `nexigen-run` as examples.\n"
+            "Infrastructure elsewhere in the same specification.\n"
+        ))
+        self.assert_fails("openspec/specs/demo/spec.md:4: token: Infrastructure")
 
     # -- backticked paths ---------------------------------------------------
 

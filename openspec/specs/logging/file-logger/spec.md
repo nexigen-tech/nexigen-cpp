@@ -245,26 +245,26 @@ status of their own barrier.
 
 ### Requirement: Rotation schedule vocabulary
 
-`Rotation_schedule` (`detail::Rotation_kind`) SHALL provide, in its namespace: `[[nodiscard]] constexpr std::string_view to_string(Rotation_schedule) noexcept` naming each enumerator (`"none"`, `"hourly"`, `"daily"`, `"custom"`); `from_string` accepting those spellings; ADL `to_json`/`from_json` (from_json non-throwing under `JSON_NOEXCEPTION=1`, leaving the target unchanged on invalid input); and a `std::formatter` specialization delegating to `std::string_view`.
+`RotationSchedule` (`detail::Rotation_kind`) SHALL provide, in its namespace: `[[nodiscard]] constexpr std::string_view to_string(RotationSchedule) noexcept` naming each enumerator (`"none"`, `"hourly"`, `"daily"`, `"custom"`); `from_string` accepting those spellings; ADL `to_json`/`from_json` (from_json non-throwing under `JSON_NOEXCEPTION=1`, leaving the target unchanged on invalid input); and a `std::formatter` specialization delegating to `std::string_view`.
 
 #### Scenario: Schedule round-trips through JSON
 
-- **WHEN** each `Rotation_schedule` enumerator passes through `to_json` then `from_json`
+- **WHEN** each `RotationSchedule` enumerator passes through `to_json` then `from_json`
 - **THEN** the JSON is the lowercase name string and the recovered value is the original enumerator
 
 #### Scenario: Invalid schedule JSON is rejected silently
 
-- **WHEN** `from_json` reads `{"kind": 7}` or `{"kind": "weekly"}` into a `Rotation_schedule` pre-set to `Hourly`
+- **WHEN** `from_json` reads `{"kind": 7}` or `{"kind": "weekly"}` into a `RotationSchedule` pre-set to `Hourly`
 - **THEN** the call returns normally and the value remains `Hourly`
 
 #### Scenario: Schedule formats directly
 
-- **WHEN** `std::format("rotate={}", Rotation_schedule::Daily)` is evaluated
+- **WHEN** `std::format("rotate={}", RotationSchedule::Daily)` is evaluated
 - **THEN** it yields `"rotate=daily"`
 
 ### Requirement: File logger vocabulary diagnostic strings
 
-`Throttle_config`, `Rotation_config`, `FileLogger_config`, and `Dropped_stats`
+`ThrottleConfig`, `RotationConfig`, `FileLoggerConfig`, and `DroppedStats`
 SHALL each provide a cold-path `std::string to_string() const` (plus matching
 free `to_string(const T&)`) rendering every field (enabled flag, budgets and
 windows, schedule and custom period,
@@ -275,7 +275,7 @@ coverage for its background CPU set.
 
 #### Scenario: Config dump is complete
 
-- **WHEN** `to_string()` is called on a populated `FileLogger_config`
+- **WHEN** `to_string()` is called on a populated `FileLoggerConfig`
 - **THEN** the returned string contains the app name, base directory, file name, level name, maximum file size, throttle window, rotation schedule name, background CPU set, and worker poll interval
 
 #### Scenario: Config thread spec round-trips
@@ -285,12 +285,12 @@ coverage for its background CPU set.
 
 #### Scenario: Drop snapshot renders
 
-- **WHEN** `to_string()` is called on a `Dropped_stats` with nonzero counters
+- **WHEN** `to_string()` is called on a `DroppedStats` with nonzero counters
 - **THEN** the string names each cause and count
 
 ### Requirement: Runnable file logger example
 
-The project SHALL provide an `ex_file_logger` executable that initializes a `FileLogger` from a complete `FileLogger_config` (application name, base directory `/tmp/nexigen-examples-logs`, file name, hourly rotation, a pinned worker CPU set, and an enabled throttle budget), logs through the variadic API, flushes, and exits 0.
+The project SHALL provide an `ex_file_logger` executable that initializes a `FileLogger` from a complete `FileLoggerConfig` (application name, base directory `/tmp/nexigen-examples-logs`, file name, hourly rotation, a pinned worker CPU set, and an enabled throttle budget), logs through the variadic API, flushes, and exits 0.
 
 #### Scenario: Configured JSONL file is produced
 
@@ -299,7 +299,7 @@ The project SHALL provide an `ex_file_logger` executable that initializes a `Fil
 
 #### Scenario: Configuration is inspectable
 
-- **WHEN** the example renders `FileLogger_config::to_string()`
+- **WHEN** the example renders `FileLoggerConfig::to_string()`
 - **THEN** the text names the application, base directory, file name, initial level, throttle policy, rotation schedule, and worker thread spec
 
 #### Scenario: Affinity outcome is reported

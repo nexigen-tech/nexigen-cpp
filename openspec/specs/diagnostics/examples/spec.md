@@ -45,7 +45,7 @@ The example SHALL demonstrate stage-level profiling with `Stopwatch`: one instru
 
 ### Requirement: ex_stopwatch_histogram records measured scopes into a histogram
 
-The example SHALL measure per-tick work with a `ScopedStopwatch` bound to a calibrated `nexigen::chrono::Stamp_source` and record each scope's elapsed nanoseconds into an `ExplicitBucketHistogram` created through the `MetricProvider`/`Meter` factory, with bucket bounds derived from light/heavy probe measurements so the distribution is usable in every build mode.
+The example SHALL measure per-tick work with a `ScopedStopwatch` bound to a calibrated `nexigen::chrono::StampSource` and record each scope's elapsed nanoseconds into an `ExplicitBucketHistogram` created through the `MetricProvider`/`Meter` factory, with bucket bounds derived from light/heavy probe measurements so the distribution is usable in every build mode.
 
 #### Scenario: Every tick produces exactly one histogram sample
 

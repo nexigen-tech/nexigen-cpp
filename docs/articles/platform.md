@@ -20,12 +20,12 @@
 
 Посмотрим на платформу изнутри одного такта приложения.
 
-1. **Время.** `app::Infrastructure::run(tick)` читает `chrono::Timestamp::now()` и вызывает `time_base_->on_tick(...)`. Если time base потерян, цикл останавливается с причиной `TimeBaseLost`; приложение не продолжает работать по «примерно верному» времени.
+1. **Время.** `TelemetryCore<Policy>::run(tick)` (или `Application<Policy>::run(tick)`, который делегирует ядру) читает `chrono::Timestamp::now()` и проверяет time base через `TimeBaseClient`. Если time base потерян, цикл останавливается с причиной `TimeBaseLost`; приложение не продолжает работать по «примерно верному» времени.
 2. **Пользовательский такт.** Внутри callback приложение пишет лог, инкрементит счётчик, открывает спан, отправляет `com`-сообщение, ставит PHM checkpoint. Все эти вызовы идут через разные модули, но подчиняются одному правилу: горячий путь не выделяет память, не форматирует и не блокируется.
 3. **Телеметрия.** Логгер кладёт `LogRecord` в свой per-thread shard; метрики обновляют инструмент; tracing открывает `ScopedSpan`. Фоновые worker'ы/harvester'ы позже рендерят, сериализуют и отдают запись в sink: консоль, JSONL или фиксированный кадр в iceoryx2.
 4. **Транспорт.** `com` публикует сообщение zero-copy; `synchro` публикует фазу по абсолютной сетке; PHM получает checkpoints и health. Если транспорт теряет sample, потребитель видит `lost_count`, а не «дыру».
 5. **Наблюдаемость.** JSONL-файлы и кадры попадают в `nexigen-logd`/`nexigen-metricsd`/`nexigen-traced`, затем в run-директорию; `nexigen-hub` читает её и отдаёт HTTP/SSE; `nexigen-export` конвертирует raw-сессии. Ни один из этих шагов не находится на пути такта.
-6. **Остановка.** `Infrastructure::shutdown()` останавливает watcher, пишет финальную запись, делает `tracer.quiesce()`, `metrics.quiesce()`, `logger.flush()`/`quiesce()` и `TimeBaseClock::detach()`. Память провайдеров освобождает только деструктор, поэтому выданные ранее хэндлы остаются memory-safe до конца `main`.
+6. **Остановка.** `TelemetryCore::shutdown()` (его же вызывает `Application::shutdown()`) останавливает watcher, пишет финальную запись, делает `tracer.quiesce()`, `metrics.quiesce()`, `logger.flush()`/`quiesce()` и `TimeBaseClock::detach()`; `Application` дополнительно восстанавливает прежнюю диспозицию `SIGPIPE`. Память провайдеров освобождает только деструктор, поэтому выданные ранее хэндлы остаются memory-safe до конца `main`.
 
 Управляющая плоскость в этом такте не участвует напрямую: `exec` уже запустил процесс, `sm` уже разрешил состояние, `phm` ждёт checkpoint. Но именно они определяют, должен ли такт вообще происходить. Поэтому платформа — это не только runtime-путь, но и контекст, который его разрешает.
 
@@ -53,7 +53,7 @@
 | L2 | `tracing` | STATIC | спаны, контекст, sinks, `nexigen-traced` | [tracing.md](tracing.md) |
 | L2 | `diagnostics` | STATIC | `Stopwatch`, `ScopedStopwatch` | [diagnostics.md](diagnostics.md) |
 | L2 | `recorder` | STATIC | raw-сессии, writer/reader, конвертер | [recorder.md](recorder.md) |
-| L3 | `app` | STATIC | CLI, настройки, `Infrastructure`, signals | [app.md](app.md) |
+| L3 | `app` | STATIC | CLI, настройки, `Application`/`TelemetryCore`, signals | [app.md](app.md) |
 | L3 | `exec` | STATIC | suite/instance lifecycle, супервизия, Function Groups | [exec.md](exec.md) |
 | L3 | `hub` | STATIC | discovery, streaming, HTTP/SSE, web UI | [hub.md](hub.md) |
 | L3 | `phm` | STATIC, gate | супервизия, checkpoints, recovery, watchdog | [phm.md](phm.md) |

@@ -22,3 +22,4 @@ example	tools/nexigen-canview/model/rtti_anchor.cpp	removed RTTI anchor named in
 example	detail/layout.hpp	module-relative metrics detail path in fragment notes
 term	\b(?:SyncRunnerImpl|SyncRunner|sync_runner(?:_impl)?)\b	legitimate synchro runner terminology
 term	\b(?:runner_control_thread|runner_logger_thread|runner_control_cpus|runner_logger_cpus)\b	canonical execution-manager manifest keys
+term	forbidden legacy identifier such as.*(?:Infrastructure|nexigen-run)	quality/docs-drift spec scenario names forbidden tokens as examples

@@ -45,7 +45,7 @@ stop/status signal gate), and `version` (optional nexigen-version tag).
 
 - **WHEN** a human or tool reads `resource.json`
 - **THEN** the `run_id`, `app_name`, `instance_id`, and `instance_dir` keys
-  match the semantics of the `Run_identity` fields from `app/telemetry-layout`
+  match the semantics of the `RunIdentity` fields from `app/telemetry-layout`
 
 #### Scenario: proc_start_ticks is serializable round-trip
 

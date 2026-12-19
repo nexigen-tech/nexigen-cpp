@@ -37,7 +37,7 @@ Defines the TracerProvider → Tracer → ScopedSpan factory hierarchy: the pre-
 
 ### Requirement: Pre-allocated provider memory
 
-`TracerProvider` SHALL pre-allocate its entire memory footprint at construction as one aligned block — a pool of up to `Max_threads` (32) per-thread `SpscRingBuffer` shards, each of `ShardCapacity` records, plus the per-shard accounting and tracer pool — so span recording, shard drain, and sink delivery never allocate.
+`TracerProvider` SHALL pre-allocate its entire memory footprint at construction as one aligned block — a pool of up to `MaxThreads` (32) per-thread `SpscRingBuffer` shards, each of `ShardCapacity` records, plus the per-shard accounting and tracer pool — so span recording, shard drain, and sink delivery never allocate.
 
 #### Scenario: Recording runs allocation-free
 
@@ -46,7 +46,7 @@ Defines the TracerProvider → Tracer → ScopedSpan factory hierarchy: the pre-
 
 ### Requirement: Per-thread shard ownership
 
-Each producer thread SHALL own exactly one exclusive shard acquired through `thread_local` slot registration with no lock and no CAS on the steady path; slots are never recycled, and threads beyond the `Max_threads` pool are dropped and counted rather than blocked.
+Each producer thread SHALL own exactly one exclusive shard acquired through `thread_local` slot registration with no lock and no CAS on the steady path; slots are never recycled, and threads beyond the `MaxThreads` pool are dropped and counted rather than blocked.
 
 #### Scenario: Up to 32 producer threads get exclusive shards
 
@@ -168,6 +168,7 @@ The provider SHALL expose a `dropped()` snapshot counting each drop cause separa
 
 - **WHEN** a provider that has already been quiesced is destroyed
 - **THEN** the destructor performs no drain, no sink flush, and no sink stop, and no duplicate record reaches the sink
+
 ### Requirement: Provider serialization surfaces
 
 `TracerProvider`'s configuration SHALL provide member/free `to_string`, full `to_json`/`from_json` round-trip, and `std::formatter`, including its complete worker thread spec; the provider, its `Tracer` handles, and its drop snapshot SHALL provide member/free `to_string` and `std::formatter`, plus `to_json` with deliberately no `from_json` since they are factory-bound live objects.
