@@ -1,5 +1,6 @@
 #include "logview_window.hpp"
 #include "logview_ui_state.hpp"
+#include "pane_table.hpp"
 
 #include <chrono>
 #include <cmath>
@@ -23,6 +24,7 @@
 #include "backend/capture_thread.hpp"
 #include "logview_config.hpp"
 #include "ui_actions.hpp"
+#include <nexigen/viewer/process_time.hpp>
 #include <nexigen/viewer/resource_guard.hpp>
 #include <nexigen/viewer/splash_image.hpp>
 #include <nexigen/viewer/theme.hpp>
@@ -110,16 +112,21 @@ void draw_default_layout(ImGuiID dockspace, const LogViewModel& model) {
     ImGuiID bottom = ImGui::DockBuilderSplitNode(main, ImGuiDir_Down, 0.28F, nullptr, &main);
     ImGuiID left = ImGui::DockBuilderSplitNode(main, ImGuiDir_Left, 0.22F, nullptr, &main);
     ImGuiID right = ImGui::DockBuilderSplitNode(main, ImGuiDir_Right, 0.12F, nullptr, &main);
-    ImGui::DockBuilderDockWindow("Toolbar", top);
+    const std::string toolbar_label(pane_label("draw_global_toolbar"));
+    const std::string sources_label(pane_label("draw_sources"));
+    const std::string minimap_label(pane_label("draw_minimap"));
+    const std::string inspector_label(pane_label("draw_inspector"));
+    const std::string status_label(pane_label("draw_status"));
+    ImGui::DockBuilderDockWindow(toolbar_label.c_str(), top);
     for (std::size_t i = 0; i < model.view_count(); ++i) {
         if (const LogView* view = model.view_at(i); view != nullptr) {
             ImGui::DockBuilderDockWindow(window_title(*view).c_str(), main);
         }
     }
-    ImGui::DockBuilderDockWindow("Sources", left);
-    ImGui::DockBuilderDockWindow("Minimap", right);
-    ImGui::DockBuilderDockWindow("Inspector", bottom);
-    ImGui::DockBuilderDockWindow("Status", bottom);
+    ImGui::DockBuilderDockWindow(sources_label.c_str(), left);
+    ImGui::DockBuilderDockWindow(minimap_label.c_str(), right);
+    ImGui::DockBuilderDockWindow(inspector_label.c_str(), bottom);
+    ImGui::DockBuilderDockWindow(status_label.c_str(), bottom);
     ImGui::DockBuilderFinish(dockspace);
 }
 
@@ -133,7 +140,7 @@ void process_model_frame(LogViewModel& model, UiState& state, CaptureThread* cap
         }
     }
     const std::uint64_t now_ns = monotonic_now_ns();
-    static_cast<void>(model.tick(now_ns, process_cpu_ns()));
+    static_cast<void>(model.tick(now_ns, viewer::process_cpu_ns()));
     if (!model.guard().recompute_due(now_ns)) {
         return;
     }

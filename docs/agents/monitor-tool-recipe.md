@@ -45,9 +45,10 @@ from its sibling must still be written in the shapes below.
 
 Since change `viewer-common` the generic helpers are not copied at all: a new
 viewer starts on `tools/viewer-common` (ADR 0027) for the theme, the splash
-image and its render, the ECO trigger, the resource guard and the resource
-mode. `cmake/check_viewer_duplication.py` fails a viewer that re-forks one of
-those files.
+image and its render, the ECO trigger, the resource guard, the resource mode,
+the shared GUI-free `nexigen::viewer::PaneSpec` descriptor and
+`viewer::process_cpu_ns()` (ADR 0056). `cmake/check_viewer_duplication.py` fails
+a viewer that re-forks one of those files.
 
 A monitor that shows a protocol uses the module's decode layer, never its own
 decoder: `canmon --decode` and `canview` both call `nexigen_canopen_decode`
@@ -190,9 +191,13 @@ Register from day one:
 2. **Transport test** — real publisher/consumer, skips cleanly without transport.
 3. **Scripted UI tests** — `ui_smoke`, `ui_views`, `ui_focus`, `ui_splash`,
    `ui_actions` with `xvfb-run`; each asserts exact output lines.
-4. **Golden pane list** **[planned]** — print pane labels/order and diff against
-   a checked-in snapshot. This makes any later decomposition mechanical: if the
-   golden output is unchanged, the split is safe.
+4. **Golden pane list** **[now]** — keep a viewer-local fixed `pane_table`
+   and headless test pinning exact pane labels, ids and draw order, and use
+   `pane_label()` for fixed window titles and dock names. All three viewers
+   (`nexigen-canview`, `nexigen-logview`, `nexigen-videoview`) ship this test
+   and share the GUI-free `nexigen::viewer::PaneSpec` type through
+   `nexigen_viewer_common` (ADR 0056), so a later decomposition is mechanical:
+   if the golden pane list is unchanged, the split is safe.
 
 A UI split without golden output is a blind edit; with it, it is a refactor.
 
@@ -278,12 +283,17 @@ Before merging the tool:
   tests: `tools/nexigen-logview/`.
 - Shared GUI dependencies: `cmake/GuiDependencies.cmake` (one ImGui/GLFW pin
   for all GUI tools) — do not add a second `FetchContent` block.
-- Shared kit **[planned]**: `tools/support/ui/` — frame loop, `PaneSpec`,
-  panel builders, step tables, `view_model_base` (ring/filter/time/clone).
-  Until it exists, copy from logview and keep the three recipes above.
-- Deliberate duplication is allowed and expected before the unification
-  checkpoint (section 11). A sibling tool is not a required source of code,
-  but its decomposition discipline still applies.
+- Shared kit **[now, narrow]**: `tools/viewer-common/` — `nexigen_viewer_common`
+  (GUI-free `PaneSpec` pane descriptor, `process_cpu_ns()` process CPU-time
+  sampling, ECO trigger, resource guard, resource mode) and
+  `nexigen_viewer_common_ui` (theme, splash image and `draw_splash`, built only
+  under a viewer GUI gate). Frame loops, panel builders, step tables and
+  `view_model_base` (ring/filter/time/clone) stay per-viewer per ADR 0056 and
+  the unification decisions in section 11.
+- Deliberate duplication is allowed and expected for mechanisms ADR 0056 keeps
+  per-viewer; each viewer still owns its fixed `ui/pane_table.{hpp,cpp}` and
+  golden pane-list test. A sibling tool is not a required source of code, but
+  its decomposition discipline still applies.
 
 ---
 
@@ -297,18 +307,26 @@ the second tool. Trigger it only when:
 - no open complexity-split wave remains in either;
 - both have golden-output tests, so a shared regression cannot hide in both.
 
-Then run a comparison inventory and decide item by item:
+Then run a comparison inventory and decide item by item (recorded in full in
+ADR 0056 for the three viewers):
 
 | Concept | Where it appears | Decision (unify / keep duplicated / later) | Reason |
 |---|---|---|---|
-| frame loop, `PaneSpec`, step tables | both `ui/` | usually **unify** | pure mechanism, no domain knowledge |
-| panel builders (toolbar, table painter) | both `ui/` | usually **unify** | same ImGui idioms, same ordering rules |
-| ring/history buffer | `model/` both | **unify if semantics match** | share tests first |
-| filter criteria, time presenter | `model/` both | **later** if shapes differ | domain semantics may diverge |
-| clone state (`copy_state_from`) | `model/` both | **unify after split** | same concept; share the decomposed form, not the monolith |
+| `PaneSpec` descriptor | `viewer-common` (GUI-free); per-viewer tables stay local | **unified now** (ADR 0056) | pure value type, no GUI/domain dependency, proven in videoview |
+| golden pane lists | each viewer's headless tests | **added now** (ADR 0056) | deterministic oracle before any further UI split/sharing |
+| process CPU-time sampling (`process_cpu_ns`) | `viewer-common` | **unified now** (ADR 0056) | three identical GUI-free bodies, no behavior change |
+| monotonic clock sampling | per viewer | **keep per-viewer** (ADR 0056) | `steady_clock` vs `CLOCK_MONOTONIC_RAW` semantics differ |
+| frame loop, lifecycle, splash phases, pacing | both `ui/` | **keep per-viewer, revisit later** (ADR 0056) | different GUI feature sets and callback shapes; prototype required |
+| resource-guard sampling/pacing | each viewer | **keep per-viewer** (ADR 0056) | guard state machine is shared; feed inputs are domain-specific |
+| panel builders (toolbar, table painter) | both `ui/` | **keep per-viewer** (ADR 0056) | different domain models/widget sets; sharing would invent a god model |
+| scripted UI harness and step tables | both `ui/` | **keep per-viewer** (ADR 0056) | different drivers/state machines; only golden pane-list convention is shared |
+| ring/history buffer | `model/` both | **later** if shapes match (not in ADR 0056 scope) | share tests first |
+| filter criteria, time presenter | `model/` both | **later** if shapes differ (not in ADR 0056 scope) | domain semantics may diverge |
+| clone state (`copy_state_from`) | `model/` both | **later / keep** (not in ADR 0056 scope) | same concept; share the decomposed form, not the monolith |
 | record/sample types | CAN vs log | **keep separate** | different domains; do not build a god-model |
 | JSON config / session format | both | **later** | formats may evolve independently |
 | GUI dependency pins | `cmake/GuiDependencies.cmake` | **already shared** | one ImGui/GLFW pin for all GUI tools |
+| font asset embedding CMake snippets | per viewer | **keep per-viewer for now** (ADR 0056) | different asset guarantee/guard shapes |
 
 Rules:
 
@@ -334,6 +352,7 @@ this recipe. Suggested columns:
 | 2026-12-12 | viewer-common (shared layer) | 26 shared paths measured, 0 new viewer | — | — | — | — | 1 day | generic viewer helpers now start in `tools/viewer-common`; `check_viewer_duplication.py` fails a re-fork, exceptions carry a reason |
 | 2026-12-18 | canview (GUI decompose, ADR 0054) | 3 474-line `ui/canview_window.cpp` | 11 production max (`load_decoded` 15 split to 7/8/3 CCN) | 1 wave: 6 private UI `.cpp` modules + `canview_ui_state.hpp` | UI 4.6 / production 3.1 | 0 production functions >12 | same day | `canview_window.cpp` 3 474 -> 391 lines; all headless/CLI/Xvfb tests unchanged and exact output contracts held; `tools/support/ui` extraction remains deferred |
 | 2026-12-18 | logview (GUI decompose, ADR 0055) | 2 987-line `ui/logview_window.cpp` | 12 production max (six UI functions 13-15 split to 1-7 CCN; five non-UI functions 13-15 split to 5-9 CCN) | 1 wave: 5 private UI `.cpp` modules + `logview_ui_state.hpp` + non-UI helper splits | UI 4.5 / production 3.0 | 0 production functions >12 | same day | `logview_window.cpp` 2 987 -> 635 lines; scripted harness isolated in `logview_ui_tests.cpp`; all 15 logview headless/CLI/Xvfb tests unchanged and exact output contracts held; `tools/support/ui` extraction remains deferred |
+| 2026-12-19 | viewer-ui-convergence (viewer-common, ADR 0056) | — (no new viewer) | 0 production functions >12 (hard gate 15) | 1 narrow wave: shared `PaneSpec` + `process_cpu_ns()`, three local pane tables + golden pane-list tests | unchanged (canview/logview/videoview ≤3.1) | 0 production functions >12 | same day | fixed pane titles/dock names read `pane_label()`; all 47 viewer tests including 22 Xvfb scripts unchanged; `tools/support/ui` not created (`tools/viewer-common` is the single shared layer); frame loop, panel builders, scripted harness and models stay per-viewer |
 
 Questions to answer next time:
 
@@ -343,4 +362,6 @@ Questions to answer next time:
 3. Did the golden pane test catch a regression during a split?
 4. Did the tool mean stay under budget without an allowlist? Which entries were
    added, and why?
-5. What should move from the tool into `tools/support/ui` after this build?
+5. What should move from the tool into `tools/viewer-common` after this build,
+   and does it meet ADR 0056's revisit triggers (fourth viewer or a prototype
+   with identical call shapes and no domain coupling)?

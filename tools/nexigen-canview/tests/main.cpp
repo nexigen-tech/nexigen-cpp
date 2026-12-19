@@ -11,6 +11,7 @@ int main() {
     canview_test::run_config_tests();
     canview_test::run_heatmap_tests();
     canview_test::run_model_tests();
+    canview_test::run_pane_list_tests();
     canview_test::run_views_tests();
     canview_test::run_resources_tests();
     canview_test::run_ring_tests();

@@ -1,8 +1,9 @@
 // nexigen-videoview — golden pane-list test (change video-streams).
 #include <array>
+#include <cstddef>
 #include <string_view>
 
-#include "pane_spec.hpp"
+#include "pane_table.hpp"
 #include "suite.hpp"
 
 namespace nexigen::videoview::tests {
@@ -18,6 +19,10 @@ void test_pane_list() {
         NX_CHECK(panes[index].label == expected_labels[index]);
         NX_CHECK(panes[index].id == expected_ids[index]);
     }
+    for (const auto& pane : panes) {
+        NX_CHECK(pane_label(pane.id) == pane.label);
+    }
+    NX_CHECK(pane_label("unknown").empty());
 }
 
 } // namespace nexigen::videoview::tests

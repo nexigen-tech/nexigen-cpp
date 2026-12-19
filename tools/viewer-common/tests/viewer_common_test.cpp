@@ -1,9 +1,9 @@
 // nexigen_viewer_common — headless tests for the GUI-free layer (change
 // viewer-common).
 //
-// Covers the three pieces every viewer shares without a window: the ECO
-// trigger vocabulary, the resource mode vocabulary and the CPU/rate guard
-// state machine.
+// Covers the pieces every viewer shares without a window: the ECO trigger
+// vocabulary, the resource mode vocabulary, the CPU/rate guard state machine,
+// the pane descriptor and process CPU-time sampling.
 #include <cstdint>
 #include <cstdio>
 #include <string>
@@ -12,6 +12,8 @@
 #include <nlohmann/json.hpp>
 
 #include <nexigen/viewer/eco_trigger.hpp>
+#include <nexigen/viewer/pane_spec.hpp>
+#include <nexigen/viewer/process_time.hpp>
 #include <nexigen/viewer/resource_guard.hpp>
 #include <nexigen/viewer/resource_mode.hpp>
 
@@ -158,6 +160,24 @@ void test_recompute_gate() {
     NX_CHECK(guard.to_string().find("mode=") != std::string::npos);
 }
 
+void test_pane_spec() {
+    const nexigen::viewer::PaneSpec empty{};
+    NX_CHECK(empty.label.empty());
+    NX_CHECK(empty.id.empty());
+
+    const nexigen::viewer::PaneSpec pane{"Video", "draw_video"};
+    NX_CHECK(pane.label == "Video");
+    NX_CHECK(pane.id == "draw_video");
+}
+
+void test_process_cpu_ns() {
+    const std::uint64_t first = nexigen::viewer::process_cpu_ns();
+    const std::uint64_t second = nexigen::viewer::process_cpu_ns();
+    NX_CHECK(first > 0U);
+    NX_CHECK(second > 0U);
+    NX_CHECK(second >= first);
+}
+
 } // namespace
 
 int main() {
@@ -166,6 +186,8 @@ int main() {
     test_cpu_entry_and_exit();
     test_storm_and_both();
     test_recompute_gate();
+    test_pane_spec();
+    test_process_cpu_ns();
     std::printf("viewer-common tests: %d checks, %d failed\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

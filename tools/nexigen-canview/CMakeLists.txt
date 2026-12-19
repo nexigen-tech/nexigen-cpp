@@ -79,16 +79,18 @@ add_executable(nexigen_canview_tests
     tests/cli_test.cpp
     tests/config_test.cpp
     tests/model_test.cpp
+    tests/pane_list_test.cpp
     tests/resources_test.cpp
     tests/ring_test.cpp
     tests/session_test.cpp
     tests/time_test.cpp
     tests/views_test.cpp
+    ui/pane_table.cpp
     cli.cpp)
 target_link_libraries(nexigen_canview_tests PRIVATE
     nexigen_canview_com nexigen_canview_model nexigen_com Threads::Threads)
 target_include_directories(nexigen_canview_tests PRIVATE
-    ${NEXIGEN_CANVIEW_DIR} ${CMAKE_SOURCE_DIR}/tests)
+    ${NEXIGEN_CANVIEW_DIR} ${NEXIGEN_CANVIEW_DIR}/ui ${CMAKE_SOURCE_DIR}/tests)
 add_test(NAME nexigen_canview_tests COMMAND nexigen_canview_tests)
 set_tests_properties(nexigen_canview_tests PROPERTIES TIMEOUT 600 LABELS "tools;canview")
 
@@ -113,6 +115,7 @@ if(NEXIGEN_CANVIEW_GUI)
     target_include_directories(nexigen-canview PRIVATE
         ${NEXIGEN_CANVIEW_DIR}/ui)
     target_sources(nexigen-canview PRIVATE
+        ui/pane_table.cpp
         ui/canview_window.cpp
         ui/canview_core.cpp
         ui/canview_session.cpp

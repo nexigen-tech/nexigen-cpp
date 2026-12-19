@@ -10,6 +10,7 @@ void run_config_tests();
 void run_cli_tests();
 void run_heatmap_tests();
 void run_model_tests();
+void run_pane_list_tests();
 void run_views_tests();
 void run_resources_tests();
 void run_ring_tests();

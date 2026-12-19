@@ -22,6 +22,7 @@
 #include <vector>
 
 #include "canopen/canopen_reindex.hpp"
+#include "pane_table.hpp"
 #include "record_meta.hpp"
 #include "status_snapshot.hpp"
 #include "validate_for_view.hpp"
@@ -96,7 +97,8 @@ void draw_toolbar_actions(UiState& state) {
 }
 
 void draw_toolbar(UiState& state, const CanViewConfig& /*config*/, const CliOptions& options) {
-    if (!ImGui::Begin("Toolbar")) {
+    const std::string title(pane_label("draw_toolbar"));
+    if (!ImGui::Begin(title.c_str())) {
         ImGui::End();
         return;
     }
@@ -693,7 +695,8 @@ void draw_import_panel(UiState& state) {
 }
 
 void draw_channels(UiState& state, const CanViewConfig& config) {
-    if (!ImGui::Begin("Channels & CANopen")) {
+    const std::string title(pane_label("draw_channels"));
+    if (!ImGui::Begin(title.c_str())) {
         ImGui::End();
         return;
     }

@@ -9,6 +9,8 @@
 #include <imgui.h>
 #include <imgui_internal.h>
 
+#include "pane_table.hpp"
+
 namespace nexigen::logview {
 
 constexpr const char* kLevelNames[] = {"Verbose", "Debug", "Info", "Warning",
@@ -21,15 +23,6 @@ ImVec4 to_imgui(const Rgba& color) {
 std::uint64_t monotonic_now_ns() noexcept {
     timespec ts{};
     if (::clock_gettime(CLOCK_MONOTONIC_RAW, &ts) != 0) {
-        return 0;
-    }
-    return static_cast<std::uint64_t>(ts.tv_sec) * 1'000'000'000ULL +
-           static_cast<std::uint64_t>(ts.tv_nsec);
-}
-
-std::uint64_t process_cpu_ns() noexcept {
-    timespec ts{};
-    if (::clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &ts) != 0) {
         return 0;
     }
     return static_cast<std::uint64_t>(ts.tv_sec) * 1'000'000'000ULL +
@@ -170,7 +163,8 @@ void draw_toolbar_progress(LogViewModel& model) {
 }
 
 void draw_global_toolbar(LogViewModel& model, UiState& state) {
-    if (!ImGui::Begin("Toolbar")) {
+    const std::string title(pane_label("draw_global_toolbar"));
+    if (!ImGui::Begin(title.c_str())) {
         ImGui::End();
         return;
     }
@@ -189,7 +183,8 @@ void draw_sources(LogViewModel& model, UiState& state) {
         ImGui::SetNextWindowFocus();
         state.focus_sources_next = false;
     }
-    if (!ImGui::Begin("Sources")) {
+    const std::string title(pane_label("draw_sources"));
+    if (!ImGui::Begin(title.c_str())) {
         ImGui::End();
         return;
     }

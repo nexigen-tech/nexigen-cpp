@@ -51,11 +51,13 @@ target_link_libraries(nexigen_logview_com PUBLIC
 # Headless model and transport tests: no OpenGL, no window.
 add_executable(nexigen_logview_tests
     tests/logview_model_test.cpp
+    tests/pane_list_test.cpp
+    ui/pane_table.cpp
     cli.cpp)
 target_link_libraries(nexigen_logview_tests PRIVATE
     nexigen_logview_com nexigen_com Threads::Threads)
 target_include_directories(nexigen_logview_tests PRIVATE
-    ${NEXIGEN_LOGVIEW_DIR} ${CMAKE_SOURCE_DIR}/tests)
+    ${NEXIGEN_LOGVIEW_DIR} ${NEXIGEN_LOGVIEW_DIR}/ui ${CMAKE_SOURCE_DIR}/tests)
 add_test(NAME nexigen_logview_tests COMMAND nexigen_logview_tests)
 set_tests_properties(nexigen_logview_tests PROPERTIES TIMEOUT 600 LABELS "tools;logview")
 
@@ -74,6 +76,7 @@ set(NEXIGEN_LOGVIEW_APP_SOURCES
     headless.cpp)
 if(NEXIGEN_LOGVIEW_GUI)
     list(APPEND NEXIGEN_LOGVIEW_APP_SOURCES
+        ui/pane_table.cpp
         ui/logview_window.cpp
         ui/logview_controls.cpp
         ui/logview_table.cpp

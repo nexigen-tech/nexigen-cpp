@@ -152,10 +152,6 @@ ImVec4 to_imgui(const Rgba& color);
 /// @return Nanoseconds since an arbitrary origin, or zero on clock failure.
 std::uint64_t monotonic_now_ns() noexcept;
 
-/// @brief Process CPU time in nanoseconds.
-/// @return Process CPU time, or zero on clock failure.
-std::uint64_t process_cpu_ns() noexcept;
-
 /// @brief Directory part of a path.
 /// @param path File path.
 /// @return Substring before the last `/`, or `"."` when none exists.

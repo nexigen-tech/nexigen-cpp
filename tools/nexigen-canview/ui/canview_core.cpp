@@ -31,15 +31,6 @@ void on_signal(int) {
     g_stop.store(true, std::memory_order_relaxed);
 }
 
-std::uint64_t process_cpu_ns() {
-    timespec value{};
-    if (::clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &value) != 0) {
-        return 0U;
-    }
-    return static_cast<std::uint64_t>(value.tv_sec) * 1'000'000'000ULL +
-           static_cast<std::uint64_t>(value.tv_nsec);
-}
-
 std::uint64_t monotonic_ns() {
     return static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(
                                           std::chrono::steady_clock::now().time_since_epoch())

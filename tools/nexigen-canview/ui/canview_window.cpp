@@ -28,6 +28,8 @@
 #include <implot.h>
 
 #include "jetbrains_mono_asset.hpp"
+#include "pane_table.hpp"
+#include <nexigen/viewer/process_time.hpp>
 #include <nexigen/viewer/resource_guard.hpp>
 #include <nexigen/viewer/splash_image.hpp>
 #include <nexigen/viewer/theme.hpp>
@@ -155,7 +157,7 @@ bool show_splash(GLFWwindow* window, const CliOptions& options,
 }
 
 void observe_resources(UiState& state, std::uint64_t now) {
-    const std::uint64_t cpu = process_cpu_ns();
+    const std::uint64_t cpu = viewer::process_cpu_ns();
     std::uint64_t rate = 0U;
     const std::uint64_t received = state.ring->tail();
     if (state.last_rate_time != 0U && now > state.last_rate_time) {
@@ -212,11 +214,16 @@ void build_dock_layout(ImGuiID dockspace_id, UiState& state) {
     const ImGuiID status_id =
         ImGui::DockBuilderSplitNode(channels_id, ImGuiDir_Down, 0.42F, nullptr, &channels_id);
 
-    ImGui::DockBuilderDockWindow("Toolbar", toolbar_id);
-    ImGui::DockBuilderDockWindow("Channels & CANopen", channels_id);
-    ImGui::DockBuilderDockWindow("Status", status_id);
-    ImGui::DockBuilderDockWindow("Inspector", inspector_id);
-    ImGui::DockBuilderDockWindow("Heatmap", heatmap_id);
+    const std::string toolbar_label(pane_label("draw_toolbar"));
+    const std::string channels_label(pane_label("draw_channels"));
+    const std::string status_label(pane_label("draw_status"));
+    const std::string inspector_label(pane_label("draw_inspector"));
+    const std::string heatmap_label(pane_label("draw_heatmap"));
+    ImGui::DockBuilderDockWindow(toolbar_label.c_str(), toolbar_id);
+    ImGui::DockBuilderDockWindow(channels_label.c_str(), channels_id);
+    ImGui::DockBuilderDockWindow(status_label.c_str(), status_id);
+    ImGui::DockBuilderDockWindow(inspector_label.c_str(), inspector_id);
+    ImGui::DockBuilderDockWindow(heatmap_label.c_str(), heatmap_id);
     for (const auto& entry : state.model->views()) {
         if (entry->live()) {
             const std::string title = view_window_label(*entry);

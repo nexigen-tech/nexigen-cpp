@@ -896,8 +896,16 @@ The single target and file set that own a header under `include/nexigen/`: a pub
 _Avoid_: header table, header map
 
 **Viewer layer**:
-`tools/viewer-common/`, the shared code of the desktop viewers: `nexigen_viewer_common` (GUI-free: ECO trigger, resource guard, resource mode) and `nexigen_viewer_common_ui` (theme, splash image and `draw_splash`, built only under a viewer GUI gate). A viewer links the layer instead of carrying a copy; `cmake/check_viewer_duplication.py` fails a re-fork (ADR 0027).
+`tools/viewer-common/`, the shared code of the desktop viewers: `nexigen_viewer_common` (GUI-free: ECO trigger, resource guard, resource mode, the `PaneSpec` pane descriptor and `process_cpu_ns()`), and `nexigen_viewer_common_ui` (theme, splash image and `draw_splash`, built only under a viewer GUI gate). A viewer links the layer instead of carrying a copy; `cmake/check_viewer_duplication.py` fails a re-fork (ADR 0027, ADR 0056).
 _Avoid_: viewer framework, common viewer
+
+**Pane table**:
+A viewer-local private `ui/pane_table.{hpp,cpp}` that lists the viewer's fixed workspace panes in draw order over the shared GUI-free `nexigen::viewer::PaneSpec` and exposes `pane_specs()`/`pane_label()` for fixed window titles and default dock names. Dynamic per-view windows, modal/popup windows and conditional auxiliary panels stay outside the table.
+_Avoid_: shared pane list, global pane registry
+
+**Golden pane list**:
+A headless viewer test that pins the exact labels, ids and draw order of the viewer's `pane_specs()` and checks `pane_label()` round-trip for every id plus an empty result for an unknown id.
+_Avoid_: UI snapshot test, pane screenshot
 
 **Module build file**:
 `src/<module>/CMakeLists.txt`, which defines that module's targets, sources, header file sets, include directories, definitions, links and PCH. The root `CMakeLists.txt` only configures options, the shared options target, dependency discovery, the package export and `add_subdirectory` calls.

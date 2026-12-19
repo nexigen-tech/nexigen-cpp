@@ -5,7 +5,6 @@
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
-#include <ctime>
 #include <thread>
 
 #include <GL/gl.h>
@@ -15,7 +14,9 @@
 #include <backends/imgui_impl_glfw.h>
 #include <backends/imgui_impl_opengl3.h>
 
-#include "pane_spec.hpp"
+#include <nexigen/viewer/process_time.hpp>
+
+#include "pane_table.hpp"
 #include "video_fit.hpp"
 
 namespace nexigen::videoview {
@@ -39,15 +40,6 @@ constexpr int kWindowHeight = 720;
     return static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(
                                           std::chrono::steady_clock::now().time_since_epoch())
                                           .count());
-}
-
-[[nodiscard]] std::uint64_t process_cpu_ns() noexcept {
-    timespec value{};
-    if (::clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &value) != 0) {
-        return 0U;
-    }
-    return static_cast<std::uint64_t>(value.tv_sec) * 1'000'000'000ULL +
-           static_cast<std::uint64_t>(value.tv_nsec);
 }
 
 } // namespace
@@ -120,7 +112,7 @@ void VideoViewWindow::apply_resource_guard() {
     const std::uint64_t now = monotonic_now_ns();
     if (last_observe_ns_ == 0U) {
         last_observe_ns_ = now;
-        last_cpu_ns_ = process_cpu_ns();
+        last_cpu_ns_ = viewer::process_cpu_ns();
         last_rate_frames_ = frames_;
         return;
     }
@@ -132,7 +124,7 @@ void VideoViewWindow::apply_resource_guard() {
                                              : (static_cast<std::uint64_t>(frames_) -
                                                 static_cast<std::uint64_t>(last_rate_frames_)) *
                                                    1'000'000'000ULL / elapsed;
-    const viewer::ResourceMode mode = guard_.observe(now, process_cpu_ns(), rate);
+    const viewer::ResourceMode mode = guard_.observe(now, viewer::process_cpu_ns(), rate);
     last_observe_ns_ = now;
     last_rate_frames_ = frames_;
     if (mode == viewer::ResourceMode::Eco) {
@@ -191,13 +183,9 @@ void VideoViewWindow::draw_pane(std::string_view id) {
         ImGui::SetNextWindowPos(ImVec2(0.0F, height - kBottom));
         ImGui::SetNextWindowSize(ImVec2(kSide, kBottom));
     }
-    const char* label = "Pane";
-    for (const auto& pane : pane_specs()) {
-        if (pane.id == id) {
-            label = pane.label.data();
-        }
-    }
-    ImGui::Begin(label, nullptr, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize);
+    const std::string_view pane = pane_label(id);
+    const std::string label = pane.empty() ? std::string("Pane") : std::string(pane);
+    ImGui::Begin(label.c_str(), nullptr, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize);
     if (id == "draw_stream_list") {
         draw_stream_list();
     } else if (id == "draw_video") {

@@ -31,6 +31,7 @@
 #include "log_view_model.hpp"
 #include "logview_config.hpp"
 #include "minimap.hpp"
+#include "pane_list_test.hpp"
 #include "record_ring.hpp"
 #include <nexigen/viewer/resource_guard.hpp>
 #include "time_formatter.hpp"
@@ -1765,6 +1766,7 @@ int main() {
     suite_memory_budget();
     suite_import_session();
     suite_thread_spec();
+    nexigen::logview::tests::test_pane_list(g_checks, g_failures);
     std::printf("total: %d checks, %d failed\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

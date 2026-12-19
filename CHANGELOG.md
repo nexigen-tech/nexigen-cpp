@@ -1,5 +1,83 @@
 # Changelog
 
+## Unreleased — viewer-ui-convergence
+
+Extend `tools/viewer-common` with the shared GUI-free pane descriptor and
+process CPU-time helper, pin all three viewers' fixed pane tables with headless
+golden tests and couple fixed window titles/dock names to those tables
+(ADR 0056; spec delta in `quality/viewer-common`).
+
+- **Shared GUI-free layer.** Added header-only
+  `tools/viewer-common/include/nexigen/viewer/pane_spec.hpp`
+  (`nexigen::viewer::PaneSpec` with `label` and `id`) and
+  `tools/viewer-common/include/nexigen/viewer/process_time.hpp`
+  (`nexigen::viewer::process_cpu_ns()` over `CLOCK_PROCESS_CPUTIME_ID` with
+  unchanged zero-on-failure behavior). No `.cpp`, target, link edge or install
+  entry was added; `viewer_common_test.cpp` now covers `PaneSpec`
+  default/aggregate initialization and monotonic positive process-time samples.
+- **Per-viewer pane tables and golden pane-list tests.** Added private
+  `ui/pane_table.{hpp,cpp}` (`pane_specs()`, `pane_label()`) for canview
+  (`Toolbar`, `Channels & CANopen`, `Inspector`, `Status`, `Heatmap`) and
+  logview (`Toolbar`, `Sources`, `Workspace`, `Inspector`, `Minimap`,
+  `Status`), and migrated videoview's `ui/pane_spec.{hpp,cpp}` to
+  `ui/pane_table.{hpp,cpp}` (`Streams`, `Video`, `Controls`, `Stats`) over the
+  shared type. Fixed window titles and default dock-layout names now call
+  `pane_label()`, preserving every literal string, draw order, dock geometry
+  and scripted UI output; dynamic per-view windows, modals/popups and
+  conditional auxiliary panels stay outside the tables. Extended
+  `nexigen_canview_tests` and `nexigen_logview_tests` with headless
+  `tests/pane_list_test.cpp` (and logview's small `pane_list_test.hpp`) and
+  extended `nexigen_videoview_tests/pane_list_test.cpp`; no new CTest name,
+  target or GUI dependency was added to the headless tests.
+- **Process-time deduplication.** Removed the three duplicate
+  `process_cpu_ns()` bodies/declarations from canview, logview and videoview;
+  their resource sampling calls `viewer::process_cpu_ns()`. Monotonic clock
+  sampling stays per-viewer (`steady_clock` in canview/videoview,
+  `CLOCK_MONOTONIC_RAW` in logview).
+- **Budget, spec and docs.** Four new `tools/` translation units move the
+  reference `header_ratio` denominator 395 → 399 and measured value to
+  567 / 399 = 1.421; `quality/build-budget.tsv` lowers the ceiling
+  1.436 → 1.422. Updated `quality/traceability.tsv`, added ADR 0056 with the
+  measured baseline and unify/keep/defer inventory, updated
+  `docs/agents/{monitor-tool-recipe.md,quality-gates.md}`,
+  `docs/architecture.md`, `GLOSSARY.md`, `GLOSSARY_RUS.md` and generated
+  architecture facts; `tools/support/ui` is not created and
+  `tools/viewer-common` remains the single shared viewer layer.
+- **Verification.** Headless `scripts/validate.sh --tier viewers --j 64`
+  passed; fresh Debug COM GUI `build-viewers-gui` passed all 47
+  `nexigen_(canview|logview|videoview|viewer_common)` tests (including all 22
+  Xvfb scripted UI tests) with names/scripts/expected output unchanged;
+  `nexigen_configure_equivalence` passed in COM and COM-free trees;
+  `scripts/run-quality-gates.sh` and `clang-format --dry-run --Werror` passed;
+  production lizard scan reports 0 functions >12 CCN; stock
+  `scripts/validate.sh --tier coverage` (50/50 tests, total 95.7%, tools 89.8%)
+  and `--tier coverage-com` (129/129 tests, total 95.1%, tools 90.8%, synchro
+  96.1%) passed. The viewer-enabled COM coverage tree passed 154/154 tests with
+  all bucket floors held (`canview` 89.8% ≥ 89.2, `logview` 86.0% ≥ 85.5,
+  `videoview` 86.2% ≥ 85.3, `tools` 91.1% ≥ 90.8); its aggregate 93.4% is below
+  the stock 95% total floor because the viewer buckets join the denominator
+  outside the stock `coverage-com` scope (no floor lowered). Full sequential
+  eight-cell matrix on `fadcb65` + working tree at 2026-12-19
+  (32 cores / 64 threads, 122 GiB RAM; GCC 15.2, Ninja, ccache;
+  `NEXIGEN_ICEORYX2_SOURCE_DIR=... scripts/run-test-matrix.sh -j 64`): all
+  eight cells PASS with zero failures. `debug-nocom` 126/124/0/2
+  (`can_vcan_smoke`, `nexigen_install_surface_test`), configure 0.2 s / build
+  0.0 s / ctest 96.8 s / wall 97 s; `debug-com` 233/232/0/1
+  (`can_vcan_smoke`), 0.3 / 37.2 / 325.2 / 363 s; `release-nocom` 126/124/0/2,
+  0.3 / 0.0 / 94.6 / 95 s; `release-com` 233/232/0/1, 0.4 / 53.1 / 261.9 /
+  315 s; `tsan-nocom` 126/124/0/2, 0.3 / 0.0 / 250.0 / 250 s; `tsan-com`
+  233/232/0/1, 0.4 / 69.7 / 438.2 / 508 s; `asan-nocom` 126/124/0/2,
+  0.2 / 0.0 / 293.8 / 294 s; `asan-com` 233/232/0/1, 0.3 / 46.0 / 462.2 /
+  509 s. Canonical matrix cells keep optional viewer GUI targets off, so the
+  GUI-on 47-test/Xvfb run above supplies the UI-script evidence. After archive
+  (`2026-12-19-viewer-ui-convergence`), generated architecture facts were
+  refreshed idempotently to capabilities 196, requirements 1 510, scenarios
+  4 304, ADRs 55 and archived changes 323 (headers 620 = 567 public + 53
+  detail, `source_cpp` 249, modules 19, `cli_tools` 20, targets 32, edges 68
+  unchanged; budget `header_ratio` measured 1.421 / ceiling 1.422), and the
+  `quality/viewer-common` main spec carries the two added requirements and
+  three scenarios. No generated logs or summaries are committed.
+
 ## Unreleased — logview-window-decompose
 
 Split the `nexigen-logview` GUI window monolith into private domain-focused

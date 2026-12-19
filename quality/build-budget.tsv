@@ -1,6 +1,6 @@
 # metric	value	target	target_date	adr
 public_headers	567	-	-	-
-header_ratio	1.436	-	-	-
+header_ratio	1.422	-	-	-
 json_reach_share	7.9	10.9	-	-
 json_direct_carriers	16	16	-	-
 header_closure_over_50	3	3	2027-03-31	-

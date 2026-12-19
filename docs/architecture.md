@@ -19,10 +19,10 @@
 | `source_cpp` | 249 |
 | `cli_tools` | 20 |
 | `capabilities` | 196 |
-| `requirements` | 1508 |
-| `scenarios` | 4301 |
-| `adrs` | 54 |
-| `archived_changes` | 322 |
+| `requirements` | 1510 |
+| `scenarios` | 4304 |
+| `adrs` | 55 |
+| `archived_changes` | 323 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение и принципы
@@ -293,9 +293,14 @@ flowchart TB
   только ceilings `core/detail`.
 - Слой `tools/` может держать общую инфраструктуру для своих программ:
   `tools/viewer-common/` с целями `nexigen_viewer_common` (GUI-free состояние
-  viewer'ов) и `nexigen_viewer_common_ui` (тема и splash под GUI-гейтом).
+  viewer'ов: `PaneSpec`, `process_cpu_ns()`, ECO trigger, resource guard,
+  resource mode) и `nexigen_viewer_common_ui` (тема и splash под GUI-гейтом).
   Слой не зависит ни от одного viewer'а, а viewer линкует его вместо копии;
   повторное форканье валит `cmake/check_viewer_duplication.py` (ADR 0027).
+  Каждый viewer держит собственную таблицу фиксированных панелей
+  `ui/pane_table.{hpp,cpp}` и headless golden pane-list тест (ADR 0056);
+  `tools/support/ui` не создаётся — `tools/viewer-common/` остаётся
+  единственным общим слоем viewer'ов.
 
 ## 4. Модули
 
@@ -1463,9 +1468,15 @@ sources, навигацию и фильтры; `logview_table.cpp` — табл�
 tooltip и контекстное меню; `logview_panels.cpp` — inspector, minimap, status
 и workspace; `logview_modals.cpp` — модалки save/clone/open/colors;
 `logview_ui_tests.cpp` изолирует сценарный UI-тест-харнесс в GUI-цели.
+Фиксированные панели идут в draw-order таблице `ui/pane_table.{hpp,cpp}`;
+`draw_global_toolbar`/`draw_sources`/`draw_inspector`/`draw_minimap`/
+`draw_status`/`draw_workspace` и dock-раскладка берут подписи через
+`pane_label()`, а headless golden pane-list тест в
+`tests/pane_list_test.cpp` пинит точные метки, id и порядок. Динамические
+per-view окна (`Log: …###logview-<id>`), модалки и popup'ы в таблицу не входят.
 Публичный `logview_window.hpp`, CLI и выводимые UI-скриптами строки не
-изменились; выделение общего UI-кита в `tools/support/ui` остаётся отдельным
-отложенным решением.
+изменились; `tools/support/ui` не создаётся — общим слоем остаётся
+`tools/viewer-common/` (ADR 0027, ADR 0056).
 
 ### 5.1c Просмотр CAN/CAN-FD (`nexigen-canview`)
 
@@ -1539,9 +1550,16 @@ GUI-часть `nexigen-canview` разбита по доменам на при�
 `canview_config_ui.cpp` — toolbar/конфигурацию/EDS/minimap/filter/find;
 `canview_trace_ui.cpp` — таблицы Trace/Overwrite; `canview_views_ui.cpp` —
 вью/инспектор/статус/heatmap; `canview_modals_ui.cpp` — модалки и горячие
-клавиши. Публичный `canview_window.hpp`, CLI и выводимые UI-скриптами строки
-не изменились; выделение общего UI-кита в `tools/support/ui` остаётся
-отдельным отложенным решением.
+клавиши. Фиксированные панели идут в draw-order таблице
+`ui/pane_table.{hpp,cpp}`; `draw_toolbar`, `draw_channels`, `draw_inspector`,
+`draw_status`, `draw_heatmap` и dock-раскладка берут подписи через
+`pane_label()`, а headless golden pane-list тест в
+`tests/pane_list_test.cpp` пинит точные метки, id и порядок. Динамические
+per-view окна (`Can: …###canview-view-<id>`), модалки и условные
+вспомогательные окна (`Configure channels`, `Import session`) в таблицу не
+входят. Публичный `canview_window.hpp`, CLI и выводимые UI-скриптами строки
+не изменились; `tools/support/ui` не создаётся — общим слоем остаётся
+`tools/viewer-common/` (ADR 0027, ADR 0056).
 
 ```mermaid
 flowchart LR
@@ -1575,9 +1593,17 @@ flowchart LR
     SES["SessionReader<br/>.nxvid frames"] --> REP["ReplayThread<br/>bounded lookahead"]
     REP --> HOF
     HOF --> UI["render loop<br/>glTexSubImage2D · aspect-fit"]
-    UI --> PANES["PaneSpec table<br/>Streams · Video · Controls · Stats"]
+    UI --> PANES["pane_table · shared PaneSpec<br/>Streams · Video · Controls · Stats"]
+    COMMON["viewer-common<br/>PaneSpec · process_cpu_ns() · ResourceGuard"]
+    COMMON -.-> PANES
+    COMMON -.-> GUARD
     GUARD["ResourceGuard<br/>ECO @ reduced fps"] --> UI
 ```
+
+Viewer держит фиксированную таблицу панелей `ui/pane_table.{hpp,cpp}` над
+общим `nexigen::viewer::PaneSpec`; `draw_pane` и `tests/pane_list_test.cpp`
+пинят метки, id и порядок, а `process_cpu_ns()` приходит из
+`tools/viewer-common/` (ADR 0056).
 
 Список ограничен `max_streams`; live-запись удаляется после TTL без
 schema-анонса (по умолчанию 5 s), offline-записи живут, пока открыта сессия.

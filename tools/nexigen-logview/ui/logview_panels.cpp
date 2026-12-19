@@ -4,6 +4,7 @@
 
 #include <imgui.h>
 
+#include "pane_table.hpp"
 #include "time_formatter.hpp"
 
 namespace nexigen::logview {
@@ -16,7 +17,8 @@ void draw_inspector(LogViewModel& model, UiState& state) {
         ImGui::SetNextWindowCollapsed(false);
         ImGui::SetNextWindowFocus();
     }
-    if (!ImGui::Begin("Inspector")) {
+    const std::string title(pane_label("draw_inspector"));
+    if (!ImGui::Begin(title.c_str())) {
         ImGui::End();
         return;
     }
@@ -73,7 +75,8 @@ void draw_inspector(LogViewModel& model, UiState& state) {
 }
 
 void draw_minimap(LogViewModel& model) {
-    if (!ImGui::Begin("Minimap")) {
+    const std::string title(pane_label("draw_minimap"));
+    if (!ImGui::Begin(title.c_str())) {
         ImGui::End();
         return;
     }
@@ -109,7 +112,8 @@ void draw_minimap(LogViewModel& model) {
 }
 
 void draw_status(LogViewModel& model, UiState& state) {
-    if (!ImGui::Begin("Status")) {
+    const std::string title(pane_label("draw_status"));
+    if (!ImGui::Begin(title.c_str())) {
         ImGui::End();
         return;
     }
@@ -142,7 +146,8 @@ void draw_workspace(LogViewModel& model, UiState& state) {
     if (model.view_count() != 0U) {
         return;
     }
-    if (!ImGui::Begin("Workspace")) {
+    const std::string title(pane_label("draw_workspace"));
+    if (!ImGui::Begin(title.c_str())) {
         ImGui::End();
         return;
     }

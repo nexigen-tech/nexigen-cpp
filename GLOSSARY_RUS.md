@@ -896,8 +896,16 @@ _Избегать_: dependency list, import graph
 _Избегать_: header table, header map
 
 **Viewer layer** (слой viewer'ов):
-`tools/viewer-common/` — общий код десктопных viewer'ов: `nexigen_viewer_common` (без GUI: ECO trigger, resource guard, resource mode) и `nexigen_viewer_common_ui` (тема, splash image и `draw_splash`, собирается только под GUI-гейтом viewer'а). Viewer линкует слой вместо копии; `cmake/check_viewer_duplication.py` валит повторное форканье (ADR 0027).
+`tools/viewer-common/` — общий код десктопных viewer'ов: `nexigen_viewer_common` (без GUI: ECO trigger, resource guard, resource mode, дескриптор панели `PaneSpec` и `process_cpu_ns()`) и `nexigen_viewer_common_ui` (тема, splash image и `draw_splash`, собирается только под GUI-гейтом viewer'а). Viewer линкует слой вместо копии; `cmake/check_viewer_duplication.py` валит повторное форканье (ADR 0027, ADR 0056).
 _Избегать_: viewer framework, common viewer
+
+**Pane table** (таблица панелей):
+Приватная таблица `ui/pane_table.{hpp,cpp}` конкретного viewer'а, перечисляющая его фиксированные панели рабочей области в порядке отрисовки поверх общего GUI-free `nexigen::viewer::PaneSpec` и предоставляющая `pane_specs()`/`pane_label()` для фиксированных заголовков окон и имён default dock-раскладки. Динамические per-view окна, модалки/popup'ы и условные вспомогательные панели в таблицу не входят.
+_Избегать_: shared pane list, global pane registry
+
+**Golden pane list** (эталонный список панелей):
+Headless-тест viewer'а, пинящий точные метки, id и порядок отрисовки `pane_specs()` и проверяющий round-trip `pane_label()` для каждого id и пустой результат для неизвестного id.
+_Избегать_: UI snapshot test, pane screenshot
 
 **Module build file** (файл сборки модуля):
 `src/<module>/CMakeLists.txt`, который определяет цели модуля, источники, header file sets, include-каталоги, определения, связи и PCH. Корневой `CMakeLists.txt` только настраивает опции, общую options-цель, поиск зависимостей, экспорт пакета и вызовы `add_subdirectory`.

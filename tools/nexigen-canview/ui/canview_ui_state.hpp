@@ -167,9 +167,6 @@ extern std::atomic<bool> g_stop;
 /// @brief Signal handler that requests a graceful workspace shutdown.
 void on_signal(int signal);
 
-/// @brief Process CPU time in nanoseconds (cold status sampling).
-[[nodiscard]] std::uint64_t process_cpu_ns();
-
 /// @brief Monotonic steady-clock time in nanoseconds.
 [[nodiscard]] std::uint64_t monotonic_ns();
 

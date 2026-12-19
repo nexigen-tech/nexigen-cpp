@@ -446,9 +446,11 @@ python3 cmake/check_viewer_duplication.py --self-test
 ```
 
 `tools/viewer-common/` owns the code the desktop viewers share
-(`nexigen_viewer_common` for GUI-free state, `nexigen_viewer_common_ui` for the
-theme and splash under the GUI gate). A viewer that carries a file the layer
-owns has re-forked it: the gate compares each `tools/nexigen-<viewer>/` file by
+(`nexigen_viewer_common` for GUI-free state, including the `PaneSpec` pane
+descriptor and `process_cpu_ns()` process CPU-time helper, and
+`nexigen_viewer_common_ui` for the theme and splash under the GUI gate). Every
+viewer keeps its own fixed pane table and headless golden pane-list test. A
+viewer that carries a file the layer owns has re-forked it: the gate compares each `tools/nexigen-<viewer>/` file by
 basename with the shared payload under `include/nexigen/viewer/` and `src/`
 (so `ui/theme.cpp` finds `src/theme.cpp`), and by exact relative path for
 everything else (the per-viewer `CMakeLists.txt`). A pair is allowed only with a
@@ -639,7 +641,7 @@ values and compares them with the recorded ceiling: a value above the ceiling
 fails now, and a value below it fails until the ceiling is lowered in the same
 change; a row with a target date fails after that date while missing its target.
 Current recorded measurements are `public_headers` 567, `header_ratio` ceiling
-1.436 (measured 1.435 = 567 headers / 395 `.cpp`), `json_reach_share` 7.9 %
+1.422 (measured 1.421 = 567 headers / 399 `.cpp`), `json_reach_share` 7.9 %
 (45 / 567) with 10.9 % target, `json_direct_carriers` 16 with 16 target, and
 `header_closure_over_50` 3 with ceiling 3 and target 3 dated 2027-03-31.
 
@@ -653,13 +655,15 @@ Current recorded measurements are `public_headers` 567, `header_ratio` ceiling
   `tools/` translation units. It is a **reference** metric with no dated target:
   reuse work raises it while improving the tree, and an empty `.cpp` lowers it
   without changing the code. The ceiling still catches a sudden surface jump.
-  Current ceiling 1.436, measured 1.435 (567 headers / 395 cpp); the ceiling
+  Current ceiling 1.422, measured 1.421 (567 headers / 399 cpp); the ceiling
   moved 1.481 -> 1.485 in `formalize-com-rtti` after deleting the obsolete
   `tools/nexigen-canview/model/rtti_anchor.cpp`, lowered 1.485 → 1.477 by
   `hub-http-server-decompose` (ADR 0052), lowered 1.477 → 1.454 by
   `canview-window-decompose` (ADR 0054) when six private UI translation units
-  joined `tools/`, and lowered 1.454 → 1.436 by `logview-window-decompose`
-  (ADR 0055) when five private UI translation units joined `tools/`; that
+  joined `tools/`, lowered 1.454 → 1.436 by `logview-window-decompose`
+  (ADR 0055) when five private UI translation units joined `tools/`, and
+  lowered 1.436 → 1.422 by `viewer-ui-convergence` (ADR 0056) when the canview
+  and logview pane tables and golden pane-list tests joined `tools/`; that
   history is governed by ADR 0049.
 - **`json_reach_share`**: the percentage of public non-`detail/`, non-shim
   headers whose transitive project-include closure reaches the full

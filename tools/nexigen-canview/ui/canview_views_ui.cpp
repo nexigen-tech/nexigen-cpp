@@ -22,6 +22,7 @@
 #include <vector>
 
 #include "canopen/canopen_reindex.hpp"
+#include "pane_table.hpp"
 #include "record_meta.hpp"
 #include "status_snapshot.hpp"
 #include "validate_for_view.hpp"
@@ -259,7 +260,8 @@ const NodeBinding* inspector_binding(UiState& state, const std::optional<CanReco
 }
 
 void draw_inspector(UiState& state) {
-    if (!ImGui::Begin("Inspector")) {
+    const std::string title(pane_label("draw_inspector"));
+    if (!ImGui::Begin(title.c_str())) {
         ImGui::End();
         return;
     }
@@ -389,7 +391,8 @@ void draw_status_io(UiState& state) {
 }
 
 void draw_status(UiState& state, const CanViewConfig& /*config*/) {
-    if (!ImGui::Begin("Status")) {
+    const std::string title(pane_label("draw_status"));
+    if (!ImGui::Begin(title.c_str())) {
         ImGui::End();
         return;
     }
@@ -584,7 +587,8 @@ void draw_heatmap_plot(UiState& state) {
 }
 
 void draw_heatmap(UiState& state, const CanViewConfig& config) {
-    if (!ImGui::Begin("Heatmap")) {
+    const std::string title(pane_label("draw_heatmap"));
+    if (!ImGui::Begin(title.c_str())) {
         ImGui::End();
         return;
     }

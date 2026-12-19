@@ -53,7 +53,7 @@ add_executable(nexigen_videoview_tests
     tests/pane_list_test.cpp
     tests/resources_test.cpp
     cli.cpp
-    ui/pane_spec.cpp)
+    ui/pane_table.cpp)
 target_link_libraries(nexigen_videoview_tests PRIVATE
     nexigen_videoview_model nexigen_videoview_com nexigen_com Threads::Threads)
 target_include_directories(nexigen_videoview_tests PRIVATE
@@ -86,7 +86,7 @@ if(NEXIGEN_VIDEOVIEW_GUI)
     target_compile_definitions(nexigen-videoview PRIVATE NEXIGEN_VIDEOVIEW_GUI=1)
     target_include_directories(nexigen-videoview PRIVATE ${NEXIGEN_VIDEOVIEW_DIR}/ui)
     target_sources(nexigen-videoview PRIVATE
-        ui/pane_spec.cpp
+        ui/pane_table.cpp
         ui/videoview_window.cpp)
 endif()
 
