@@ -53,23 +53,34 @@ description: Сгенерировать техническую статью/до
 
 ## Регенерация .doc
 
-markdown → HTML → LibreOffice Word 97:
+Готовый воспроизводимый помощник — `scripts/regenerate-rus-docs.py` (Python 3
+stdlib + установленный `soffice`/LibreOffice). Он сам конвертирует markdown →
+HTML (заголовки, блоки кода, инлайн-разметка, таблицы, абзацы), вызывает
+LibreOffice с явным фильтром `"doc:MS Word 97"`, свежим временным профилем и
+выходной директорией, проверяет OLE2-сигнатуру и `Composite Document File V2`
+через `file(1)`, а затем атомарно заменяет целевые `.doc` (только после успешной
+конвертации всех выбранных пар). Ручная сборка `convert.py`/`soffice` больше не
+нужна.
 
 ```bash
-# 1) md → html. Самодельный конвертер:
-#    - h1/h2 → <h1>/<h2>; ```code``` → <pre><code>;
-#    - инлайн-разметку применяй в порядке ** → * → ` (иначе * съест **);
-#    - таблицы: строка `| ... |`, за которой идёт разделитель `|---|`, → <table>
-#      (шапка <th>, строки <td>); экранируй HTML перед разметкой.
-python3 convert.py docs/<name>-rus.md /tmp/opencode/<name>-rus.html
-# 2) html → .doc. ВАЖНО: `--convert-to doc` падает с "no export filter";
-#    нужен явный фильтр "doc:MS Word 97".
-soffice --headless -env:UserInstallation=file:///tmp/opencode/lo \
-  --convert-to "doc:MS Word 97" --outdir /tmp/opencode /tmp/opencode/<name>-rus.html
-mv /tmp/opencode/<name>-rus.doc docs/<name>-rus.doc
+# все пары docs/*-rus.md → docs/*-rus.doc
+python3 scripts/regenerate-rus-docs.py
+
+# только выбранные базовые имена
+python3 scripts/regenerate-rus-docs.py time-base-rus
+
+# самопроверка конвертера/валидации без LibreOffice
+python3 scripts/regenerate-rus-docs.py --self-test
 ```
 
-Gotcha: пиши в свежий `-env:UserInstallation` и в `/tmp`, а готовый `.doc`
-переноси `mv` в `docs/` — перезапись существующего `.doc` из `--outdir docs` и
-«убитый» профиль дают `SfxBaseModel::impl_store ... 0x11b`. Итог — настоящий
-Word 97-2003 (`Composite Document File V2`, проверяется `file docs/<name>-rus.doc`).
+Пререквизиты: `python3` и `soffice` в `PATH` (пакет LibreOffice); если `soffice`
+не найден, скрипт завершается с диагностикой до изменения файлов. Проверка
+результата: `file docs/<name>-rus.doc` должен показывать
+`Composite Document File V2 Document`.
+
+Gotcha (почему именно так): свежий `-env:UserInstallation` и вывод во временную
+директорию обязательны — перезапись существующего `.doc` напрямую из
+`--outdir docs` и «убитый»/переиспользованный профиль LibreOffice дают
+`SfxBaseModel::impl_store ... 0x11b`. Помощник копирует готовый файл во
+временный файл в `docs/` и делает `os.replace`, поэтому не пишет через
+`--outdir docs` и не ломает цели при ошибке.
