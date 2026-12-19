@@ -35,6 +35,7 @@ It is idempotent.
 | Latency budget + regression | `cmake/check_latency.py --budget`, `cmake/release_bar.py` (`latency`) | `quality/latency.tsv`, `quality/latency-budget.tsv`, `quality/latency-history.tsv` (nightly artifacts) |
 | Module layering | `cmake/check_layering.py` | `cmake/layering.tsv`, `cmake/layering-baseline.tsv`, `quality/shim-budget.tsv` |
 | Architecture/documentation facts parity | `cmake/check_architecture_docs.py` | `docs/architecture.md`, `docs/project-brief.md`, `docs/project-overview-rus.md`, `docs/project-overview.md`, `README.md`, `cmake/layering.tsv`, `cmake/link-targets.tsv`, `include/nexigen/`, CMake targets, `openspec/specs/`, `docs/adr/` |
+| Docs drift (links, paths, legacy tokens) | `cmake/check_docs_links.py` | active docs (`README.md`, `TODO.md`, `GLOSSARY*.md`, `docs/*.md`, `docs/agents/*.md`), `cmake/docs-drift-allowlist.txt` |
 | Detail privacy | `cmake/check_detail_privacy.py` | `cmake/detail-api-baseline.tsv` |
 | Link graph | `cmake/check_link_graph.py` | `cmake/link-targets.tsv`, `cmake/layering.tsv`, `cmake/link-graph-baseline.tsv` |
 | JSON-free headers | `cmake/check_json_free.py` | `cmake/json-free-headers.txt` |
@@ -187,6 +188,40 @@ stale document. The gate runs in `scripts/run-quality-gates.sh`, the hooks,
 `nexigen_architecture_docs_gate_selftest` /
 `nexigen_architecture_facts_integration_test` CTest entries beside the layering
 gate.
+
+## Docs drift
+
+```sh
+python3 cmake/check_docs_links.py --root .
+python3 cmake/check_docs_links.py --self-test
+```
+
+`cmake/check_docs_links.py` is the mechanical guard for the documentation sync.
+It audits the active documents (`README.md`, `TODO.md`, `GLOSSARY*.md`,
+top-level `docs/*.md` and `docs/agents/*.md`), skipping closed `[x]` `TODO.md`
+entries and the historical files named in `cmake/docs-drift-allowlist.txt`;
+`docs/articles/` stays outside this gate as a known boundary. It checks local
+Markdown links outside fenced code blocks (relative to the document, with
+external schemes, fragment-only anchors, globs and placeholders skipped),
+backticked source/documentation path tokens with a documented extension and a
+`/` (resolved against the repository root, `include/`, `include/nexigen/` and
+the document directory, with placeholders, globs, URLs and external dependencies
+skipped), and forbidden legacy identifiers from the documentation-sync name
+mapping. Findings print deterministically as `path:line: kind: detail`; a
+non-allowlisted finding exits non-zero and a clean run prints the checked
+document count.
+
+The allowlist is one reviewed TSV file, `cmake/docs-drift-allowlist.txt`
+(`kind<TAB>pattern<TAB>reason`), with narrow kinds for historical files,
+runtime-generated artifacts, external dependencies, illustrative example paths
+and contextual term exceptions (synchro runner terminology and canonical
+execution-manager manifest keys). A missing or malformed allowlist fails closed
+and names the path and row. The gate is stdlib-only and read-only; it runs in
+`scripts/run-quality-gates.sh` (and therefore the hooks, `scripts/validate.sh`
+and the CI static checks) and is registered in CTest as
+`nexigen_docs_links_gate` and `nexigen_docs_links_gate_selftest` with the
+Python-absent skip fallback. The fixture scenarios live in
+`tests/quality/docs_drift_gate_test.py`.
 
 ## Detail privacy
 

@@ -16,11 +16,11 @@
 | `headers_detail` | 53 |
 | `source_cpp` | 249 |
 | `cli_tools` | 20 |
-| `capabilities` | 196 |
-| `requirements` | 1511 |
-| `scenarios` | 4307 |
+| `capabilities` | 197 |
+| `requirements` | 1515 |
+| `scenarios` | 4318 |
 | `adrs` | 56 |
-| `archived_changes` | 325 |
+| `archived_changes` | 326 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение
@@ -132,7 +132,7 @@ benchmarks/         бенчмарки горячих путей
 | coverage | строки и ветви по модулям, честный знаменатель по `compile_commands.json`, scope `-`/`com`/`com-viewers` |
 | measurement | `check_ratchet.py` и self-test отчёта покрытия |
 | flake | запрет `until-pass`, сроки карантина, flake-rate |
-| static-depth | `scripts/run-quality-gates.sh`: 22 `check_*.py` (naming, CCN, result, JSON-free, vocabulary, traceability, build budget, definitions-support, layering, architecture docs, detail privacy, link graph, closure, com dependencies, header prints, public surface, module namespace, viewer duplication, RTTI policy) плюс `json_free_cycles`, `scenario_map`, `check_json_field_vocabulary` |
+| static-depth | `scripts/run-quality-gates.sh`: 23 `check_*.py` (naming, CCN, result, JSON-free, vocabulary, traceability, build budget, definitions-support, layering, architecture docs, docs drift, detail privacy, link graph, closure, com dependencies, header prints, public surface, module namespace, viewer duplication, RTTI policy) плюс `json_free_cycles`, `scenario_map`, `check_json_field_vocabulary` |
 | fuzzing | 6 целей и статус `quality/fuzz-status.tsv` (48 ч / 30 дней) |
 | mutation | Mull по `core`/`chrono`/`com` против ratchet |
 | latency | `quality/latency.tsv` против `quality/latency-budget.tsv` и `quality/latency-history.tsv` (бюджет и регрессия, ADR 0039; ночной артефакт) |

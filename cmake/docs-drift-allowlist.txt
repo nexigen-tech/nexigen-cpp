@@ -1,0 +1,24 @@
+# kind	pattern	reason
+# Kinds: historical = active-scope file excluded as a frozen record; runtime = runtime-generated artifact path; external = externally installed dependency path; example = reviewed illustrative/historical path in active prose; term = line-context regex for a legitimate legacy term.
+historical	docs/project-analysis.md	dated project analysis snapshot
+historical	docs/code-analysis-2026-11-03.md	dated code analysis snapshot
+historical	docs/header-compilation-audit.md	dated header compilation audit
+runtime	quality/abi-report.txt	ABI check runtime report
+runtime	quality/flake-report.tsv	nightly flake measurement artifact
+runtime	quality/fuzz-status.tsv	nightly fuzzing status artifact
+runtime	quality/latency.tsv	nightly latency measurement artifact
+runtime	quality/latency-history.tsv	nightly latency regression history
+external	nlohmann/json.hpp	externally installed nlohmann/json parser header
+external	nlohmann/json_fwd.hpp	externally installed nlohmann/json forward header
+external	iox2/iceoryx2.hpp	externally installed iceoryx2 header
+example	model/eco_trigger.hpp	recipe-relative viewer path that must not be copied
+example	model/resource_mode.hpp	recipe-relative viewer path that must not be copied
+example	ui/theme.cpp	recipe-relative viewer path that must not be copied
+example	ui/splash_image.cpp	recipe-relative viewer path that must not be copied
+example	ui/canview_window.cpp	historical viewer-relative path in refinement log
+example	ui/logview_window.cpp	historical viewer-relative path in refinement log
+example	src/theme.cpp	basename-matching illustration in viewer-duplication prose
+example	tools/nexigen-canview/model/rtti_anchor.cpp	removed RTTI anchor named in historical changelog entry
+example	detail/layout.hpp	module-relative metrics detail path in fragment notes
+term	\b(?:SyncRunnerImpl|SyncRunner|sync_runner(?:_impl)?)\b	legitimate synchro runner terminology
+term	\b(?:runner_control_thread|runner_logger_thread|runner_control_cpus|runner_logger_cpus)\b	canonical execution-manager manifest keys

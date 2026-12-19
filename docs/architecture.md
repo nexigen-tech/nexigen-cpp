@@ -18,11 +18,11 @@
 | `headers_detail` | 53 |
 | `source_cpp` | 249 |
 | `cli_tools` | 20 |
-| `capabilities` | 196 |
-| `requirements` | 1511 |
-| `scenarios` | 4307 |
+| `capabilities` | 197 |
+| `requirements` | 1515 |
+| `scenarios` | 4318 |
 | `adrs` | 56 |
-| `archived_changes` | 325 |
+| `archived_changes` | 326 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение и принципы
@@ -2035,7 +2035,7 @@ python3 cmake/release_bar.py --skip-heavy  # без повторного coverag
 | coverage | строки и ветви по модулям, честный знаменатель, зрители |
 | measurement | `check_ratchet.py` и self-test отчёта покрытия |
 | flake | запрет `until-pass`, сроки карантина, flake-rate |
-| static-depth | `scripts/run-quality-gates.sh`: 22 `check_*.py` (naming, CCN, result, JSON-free, vocabulary, traceability, budget, layering, architecture docs, detail/link/closure, RTTI policy и др.) плюс `json_free_cycles`, `scenario_map`, `check_json_field_vocabulary` |
+| static-depth | `scripts/run-quality-gates.sh`: 23 `check_*.py` (naming, CCN, result, JSON-free, vocabulary, traceability, budget, layering, architecture docs, docs drift, detail/link/closure, RTTI policy и др.) плюс `json_free_cycles`, `scenario_map`, `check_json_field_vocabulary` |
 | fuzzing | шесть целей и 48-часовой/30-дневный статус `quality/fuzz-status.tsv` |
 | mutation | Mull по `core`/`chrono`/`com`, score против ratchet |
 | latency | `quality/latency.tsv` против `quality/latency-budget.tsv` и `quality/latency-history.tsv` (бюджет/регрессия, ADR 0039; ночной артефакт) |
