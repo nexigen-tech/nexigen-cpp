@@ -158,6 +158,8 @@ Measured residual drift on `f7b5250`:
   `1515 → 1517`, scenarios `4318 → 4325`, archived changes `328 → 329`;
   modules 19, headers 620 (567 public + 53 detail), `source_cpp` 249,
   `cli_tools` 20, ADRs 56 and build budgets stay unchanged.
+  **Post-archive amendment:** expected requirements `1517` are superseded by
+  actual final requirements `1519`; see [amendment.md](amendment.md).
 - **Verification:** `openspec validate docs-residual-sync-rus-export --strict`,
   `scripts/run-quality-gates.sh` (including the expanded docs gate over 275
   active prose/spec documents after archive), `python3 cmake/check_docs_links.py

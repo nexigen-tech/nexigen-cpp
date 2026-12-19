@@ -1,5 +1,35 @@
 # Changelog
 
+## Unreleased — archive-integrity-reconcile
+
+Reconcile the archived `2026-12-19-docs-residual-sync-rus-export` record with
+the final facts and document the archive-integrity process rule. No runtime,
+production code or spec behavior changes.
+
+- **Post-archive amendment.** Added
+  `openspec/changes/archive/2026-12-19-docs-residual-sync-rus-export/amendment.md`
+  recording the closure facts (`capabilities 198`, `requirements 1519`,
+  `scenarios 4325`, `ADRs 56`, `archived_changes 329`, becoming `330` when this
+  reconciliation change is archived), the post-archive split of
+  `quality/docs-drift` from 4 requirements / 11 scenarios through the archived
+  3-block delta into 6 requirements / 14 scenarios, and the authoritative main
+  spec path.
+- **1517 → 1519 reconciliation.** Annotated every stale `1517` claim in the
+  archived `proposal.md`, `design.md` and `tasks.md` with a post-archive note
+  naming the actual requirements count `1519` and pointing to `amendment.md`,
+  without rewriting historical expectations or archived delta specs.
+- **Process rule.** Added `### Archive facts verification` to
+  `docs/agents/quality-gates.md`: compare `check_architecture_docs.py
+  --show-facts` against expected facts before close-out, refresh with `--write`
+  after archive and verify final values, require a new change for post-archive
+  spec restructures (or an append-only amendment and annotations if folded into
+  an archived change), and keep archived deltas historical while
+  `openspec/specs/` remains authoritative.
+- **Verification.** `openspec validate archive-integrity-reconcile --strict`,
+  `check_docs_links.py --root .` (275 active documents) and `--self-test`,
+  `check_architecture_docs.py --root .` and `scripts/run-quality-gates.sh`
+  passed; facts refreshed after archive for `archived_changes 329 → 330` only.
+
 ## Unreleased — docs-residual-sync-rus-export
 
 Close the residual documentation drift outside the original gate scope and

@@ -156,7 +156,8 @@ legacy terminology/path; scenario and requirement counts are preserved.
 
 - Existing main capabilities: 197. New `quality/docs-export`: **198**.
 - Requirements: 1515 + 2 added (`docs-export`) = **1517** (MODIFIED blocks do
-  not change the count).
+  not change the count). **Post-archive amendment:** actual final requirements
+  are `1519`; see [amendment.md](amendment.md).
 - Scenarios: 4318 + 3 added (`docs-drift`: Article scope, Spec link-vs-path,
   Spec legacy token) + 4 added (`docs-export`) = **4325**.
 - Archived changes: 328 + 1 = **329**; ADRs remain 56; all other facts
@@ -204,7 +205,8 @@ legacy terminology/path; scenario and requirement counts are preserved.
   its Python-absent fallback in `tests/CMakeLists.txt`).
 - `scripts/run-quality-gates.sh` green; `python3
   cmake/check_architecture_docs.py --root .` ok after archive with facts
-  `198 / 1517 / 4325 / 329`.
+  `198 / 1517 / 4325 / 329`. **Post-archive amendment:** actual final
+  requirements are `1519`; see [amendment.md](amendment.md).
 - `git diff --stat`: no `include/`, `src/`, `tools/`, `quality/*.tsv` threshold,
   `cmake/release_bar.py`, `.doc` binary or production code changes beyond the
   listed docs/spec/gate/test/CMake/traceability files.

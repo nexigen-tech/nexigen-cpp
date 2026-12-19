@@ -189,6 +189,28 @@ stale document. The gate runs in `scripts/run-quality-gates.sh`, the hooks,
 `nexigen_architecture_facts_integration_test` CTest entries beside the layering
 gate.
 
+### Archive facts verification
+
+Before closing out a change and again after archiving it:
+
+1. **Before completing close-out tasks or archiving:** run
+   `python3 cmake/check_architecture_docs.py --root . --show-facts` and compare
+   every expected fact recorded in the active change's `proposal.md`,
+   `design.md` and `tasks.md` with the actual output.
+2. **After archive:** refresh the generated fact regions with
+   `python3 cmake/check_architecture_docs.py --root . --write`, re-run
+   `python3 cmake/check_architecture_docs.py --root . --show-facts`, and verify
+   the final values against the archived change's expected numbers.
+3. **Post-archive spec restructures:** splitting, renaming or removing
+   requirements or scenarios is a new change with its own spec delta. If such a
+   restructure is folded into an archived change after the fact, the archived
+   change MUST carry an append-only `amendment.md` recording the actual facts
+   and the restructure, and every stale expected-fact line MUST be annotated
+   with the actual value and a pointer to that amendment; never leave a stale
+   expected number unqualified.
+4. **Immutability:** archived delta specs and as-planned expectations stay
+   historical; current `openspec/specs/` is authoritative for merged behavior.
+
 ## Docs drift
 
 ```sh
