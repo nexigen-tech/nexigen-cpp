@@ -56,7 +56,7 @@ The public surface SHALL expose only `nexigen::com` types: business code SHALL c
 
 Any background thread the module owns (telemetry aggregation, future gateways) SHALL read the background CPU mask from the process environment and pin itself to those service cores, never to real-time cores.
 
-#### Scenario: Infrastructure threads pin to background cores
+#### Scenario: Background threads pin to background cores
 
 - **WHEN** the background mask is set and a com background thread starts
 - **THEN** the thread's affinity equals the configured background mask

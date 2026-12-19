@@ -8,8 +8,10 @@
 #include <string>
 #include <string_view>
 
+#include <nexigen/logging/composite_logger.hpp>
 #include <nexigen/logging/console_logger.hpp>
 #include <nexigen/logging/console_logger_config.hpp>
+#include <nexigen/logging/null_logger.hpp>
 
 namespace {
 
@@ -40,6 +42,46 @@ struct RecordingSink {
 };
 
 static_assert(nexigen::metrics::concepts::MetricSink<RecordingSink>);
+
+/// @brief Logger member whose meter binding always rejects.
+struct RejectingBindLogger : logging::NullLogger {
+    /// @brief Reject every meter binding with `InvalidArgument`.
+    /// @tparam Meter Meter type; ignored.
+    /// @return `InvalidArgument`.
+    template <class Meter> [[nodiscard]] core::Status bind_meter(Meter*) noexcept {
+        return std::unexpected(core::ErrorCode::InvalidArgument);
+    }
+};
+
+static_assert(logging::concepts::Logger<RejectingBindLogger>);
+
+/// @brief Policy whose composite logger rejects the startup meter binding.
+struct RejectingCompositePolicy {
+    using Logger = logging::CompositeLogger<logging::NullLogger, RejectingBindLogger>;
+    using MetricsSink = RecordingSink;
+    using TraceSink = tracing::NullTraceSink;
+    using Sink = chrono::NullSink;
+
+    static core::Status emplace_logger(std::optional<Logger>& out, const logging::Settings&,
+                                       const nexigen::app::TelemetryIdentity&) noexcept {
+        out.emplace();
+        return {};
+    }
+    static core::Status emplace_metrics_sink(std::optional<MetricsSink>& out,
+                                             const nexigen::metrics::Settings&,
+                                             const nexigen::app::TelemetryIdentity&) noexcept {
+        out.emplace();
+        return {};
+    }
+    static core::Status emplace_trace_sink(std::optional<TraceSink>& out,
+                                           const nexigen::tracing::Settings&,
+                                           const nexigen::app::TelemetryIdentity&) noexcept {
+        out.emplace();
+        return {};
+    }
+};
+
+static_assert(app::TelemetryCorePolicy<RejectingCompositePolicy>);
 
 /// @brief Policy with a real logger (so `bind_meter` creates counters) and a
 /// recording metric sink.
@@ -190,10 +232,27 @@ void test_counter_capacity_failure_rolls_back() {
     NX_CHECK(!app->metrics().has_value());
 }
 
+void test_rejection_surfaces_at_startup() {
+    auto app = make_test_infra<RejectingCompositePolicy>();
+    NX_CHECK(app != nullptr);
+    if (!app) {
+        return;
+    }
+    const core::Status started = app->initialize(test_settings());
+    NX_CHECK(!started.has_value());
+    if (!started.has_value()) {
+        NX_CHECK(started.error() == core::ErrorCode::InvalidArgument);
+    }
+    NX_CHECK(!app->logger().has_value());
+    NX_CHECK(app->logger().error() == core::ErrorCode::NotInitialized);
+    NX_CHECK(!app->metrics().has_value());
+}
+
 } // namespace
 
 void suite_logging_self_metrics() {
     run_suite("logging_self_metrics", test_logger_self_metrics_are_harvested);
     run_suite("logging_counter_capacity", test_counter_capacity_failure_rolls_back);
     run_suite("logging_pre_bind", test_records_before_binding_are_uncounted);
+    run_suite("logging_bind_rejection", test_rejection_surfaces_at_startup);
 }

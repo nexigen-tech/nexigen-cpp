@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines the application-level settings pipeline: the aggregate `Settings` value and the `AppSettingsPaths` locations consumed by `Infrastructure::initialize`, assembled by delegating to the six subsystem settings loaders (logging, metrics, tracing, chrono, supervision and application).
+Defines the application-level settings pipeline: the aggregate `Settings` value and the `AppSettingsPaths` locations consumed by `Application::create`/`TelemetryCore::initialize`, assembled by delegating to the six subsystem settings loaders (logging, metrics, tracing, chrono, supervision and application).
 
 ## Requirements
 

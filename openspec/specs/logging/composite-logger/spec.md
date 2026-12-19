@@ -121,7 +121,7 @@ The project SHALL provide an `ex_composite_logger` executable that composes `Con
 core::Status` and forward the borrowed meter to every member exactly once in pack
 order. An empty composite SHALL report success. The composite SHALL add no member
 state, allocation, virtual dispatch, or atomic traffic, so it stays usable as the
-logger type of an `InfrastructurePolicy`.
+logger type of a `TelemetryCorePolicy`.
 
 #### Scenario: Every member receives the meter
 
@@ -163,9 +163,9 @@ control-plane call that performs no record-path work.
 
 #### Scenario: Rejection surfaces at startup
 
-- **WHEN** an `InfrastructurePolicy` logger is a composite whose member rejects the
+- **WHEN** a `TelemetryCorePolicy` logger is a composite whose member rejects the
   meter binding
-- **THEN** the composite propagates that failure to `Infrastructure`, which fails
+- **THEN** the composite propagates that failure to `TelemetryCore`, which fails
   initialization instead of running partially instrumented
 
 ### Requirement: Composite exposes aggregated diagnostics

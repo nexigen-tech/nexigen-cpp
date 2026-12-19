@@ -18,7 +18,7 @@
 #### Scenario: Harness-free startup
 
 - **WHEN** бинарник запускается вне suite и вне демонов
-- **THEN** он создаёт собственный `Infrastructure` из переданных настроек и использует только публичный API `nexigen`
+- **THEN** он создаёт собственный `TelemetryCore` из переданных настроек и использует только публичный API `nexigen`
 
 ### Requirement: Vector payload with canonical conversions
 

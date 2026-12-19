@@ -22,7 +22,7 @@
 | `requirements` | 1515 |
 | `scenarios` | 4318 |
 | `adrs` | 56 |
-| `archived_changes` | 326 |
+| `archived_changes` | 327 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение и принципы

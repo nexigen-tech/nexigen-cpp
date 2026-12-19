@@ -4,3 +4,11 @@
 # manifest; see examples/suite/run_suite_demo.sh and
 # openspec/changes/add-suite-demo for the scenario.
 nexigen_add_example(ex_suite_app ex_suite_app.cpp nexigen::app)
+
+# Invalid settings must fail visibly before the workload
+# (spec examples/suite-demo, scenario "Failure to initialize is visible").
+add_test(NAME ex_suite_app_invalid_settings
+    COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/check_invalid_settings.sh
+        $<TARGET_FILE:ex_suite_app>)
+set_tests_properties(ex_suite_app_invalid_settings PROPERTIES
+    TIMEOUT 60 LABELS "examples" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)

@@ -17,7 +17,7 @@ The project SHALL provide `ex_generator` and `ex_receiver` under `examples/integ
 #### Scenario: Self-contained and harness-free
 
 - **WHEN** either executable runs outside any suite or daemon
-- **THEN** it creates its own `Infrastructure` from the supplied settings and depends only on the public `nexigen` API
+- **THEN** it creates its own `TelemetryCore` from the supplied settings and depends only on the public `nexigen` API
 
 ### Requirement: One-hertz fixed-shape data generation
 
