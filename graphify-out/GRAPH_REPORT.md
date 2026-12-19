@@ -1,17 +1,17 @@
 # Graph Report - nexigen-cpp  (2026-12-19)
 
 ## Corpus Check
-- 4047 files · ~2,782,274 words
+- 4047 files · ~2,782,350 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 105 file(s) not represented in the graph (top: .tsv 30, (none) 26, .cmake 21)
 
 ## Summary
-- 59783 nodes · 101657 edges · 4402 communities (2330 shown, 2072 thin omitted)
+- 59784 nodes · 101660 edges · 4403 communities (2330 shown, 2073 thin omitted)
 - Extraction: 89% EXTRACTED · 11% INFERRED · 0% AMBIGUOUS · INFERRED: 11643 edges (avg confidence: 0.92)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `ce5edd61`
+- Built from commit: `c0e61208`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -2487,21 +2487,21 @@
 10. `MetricRecord` - 141 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `Context` --references--> `collect_facts()`  [INFERRED]
-  openspec/changes/archive/2026-12-19-change-closure-facts/design.md → cmake/check_architecture_docs.py
-- `Impact` --references--> `collect_facts()`  [INFERRED]
-  openspec/changes/archive/2026-12-19-change-closure-facts/proposal.md → cmake/check_architecture_docs.py
-- `Unreleased — definitions-support-registry` --references--> `_selftest()`  [INFERRED]
-  CHANGELOG.md → cmake/check_architecture_docs.py
-- `Verification` --references--> `_selftest()`  [INFERRED]
-  openspec/changes/archive/2026-12-18-definitions-support-registry/design.md → cmake/check_architecture_docs.py
-- `Unreleased — synchro-header-compile-surface` --references--> `json_reach_share()`  [INFERRED]
-  CHANGELOG.md → cmake/check_build_budget.py
+- `Виртуальное железо` --references--> `CanMessageBatch`  [INFERRED]
+  docs/articles/hw/can.md → include/nexigen/wire/can/can_message_batch.hpp
+- `Scenario: Payload diagnostics serialize` --references--> `SyncPayload`  [INFERRED]
+  openspec/changes/archive/2026-11-18-add-synchro-event-sync/specs/synchro/protocol/spec.md → include/nexigen/synchro/sync_payload.hpp
+- `Scenario: Payload layout is pinned` --references--> `SyncPayload`  [INFERRED]
+  openspec/changes/archive/2026-11-18-add-synchro-event-sync/specs/synchro/protocol/spec.md → include/nexigen/synchro/sync_payload.hpp
+- `Goals / Non-Goals` --references--> `SyncPayload`  [INFERRED]
+  openspec/changes/archive/2026-12-06-event-schema-type-name/design.md → include/nexigen/synchro/sync_payload.hpp
+- `1. Attach type names to event payload types` --references--> `SyncPayload`  [INFERRED]
+  openspec/changes/archive/2026-12-06-event-schema-type-name/tasks.md → include/nexigen/synchro/sync_payload.hpp
 
 ## Import Cycles
 - None detected.
 
-## Communities (4402 total, 2072 thin omitted)
+## Communities (4403 total, 2073 thin omitted)
 
 ### Community 0 - "SyncConsumerImpl"
 Cohesion: 0.05
@@ -11827,7 +11827,7 @@ Nodes (3): Requirement: COM-free storage boundary, Scenario: Build without COM o
 ## Knowledge Gaps
 - **6301 isolated node(s):** `config_`, `create_time_ns_`, `cycle_period_ns_`, `endpoint_`, `handler_count_` (+6296 more)
   These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 31101 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **2072 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **2073 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
@@ -11840,9 +11840,9 @@ _Questions this graph is uniquely positioned to answer:_
   _6301 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `SyncConsumerImpl` be split into smaller, more focused modules?**
   _Cohesion score 0.047719298245614036 - nodes in this community are weakly interconnected._
-- **Why does `FileLoggerConfig` connect `FileLoggerConfig` to `Логирование в nexigen: бюджет, запись и контракт`, `ConcurrencyPolicy`, `SuiteManifest`, `Requirement: File writer placement comes from the application pool`, `Proposal`, `LoggerOptions`, `load_logging_settings`, `Proposal`, `Tasks`, `execution_manager_logging.cpp`, `LogLevel`, `SettingsSource`, `Decisions`, `Requirements`, `format`, `Requirement: Background writer CPU core affinity`, `sample_utc_offset`, `What Changes`, `.initialize`, `SpamProtectionConfig`, `ADDED Requirements`, `Requirements`, `TracerProviderConfig`, `resolve_telemetry_paths`, `Iceoryx2LoggerConfig`, `A deep dive into `nexigen::metrics``, `ThrottleConfig`, `Spec Delta`?**
-  _High betweenness centrality (0.020) - this node is a cross-community bridge._
-- **Should `canview_config_ui.cpp` be split into smaller, more focused modules?**
-  _Cohesion score 0.06766917293233082 - nodes in this community are weakly interconnected._
 - **Why does `MetricRecord` connect `MetricRecord` to `sync_consumer_impl.hpp`, `ResetPolicy`, `ConcurrencyPolicy`, `Design`, `HistogramSnapshot`, `MetricKind`, `Tasks`, `ExplicitBucketHistogram`, `MetricIdentity`, `Requirements`, `JsonFileMetricSink`, `layout_bytes`, `StatisticsSnapshot`, `Requirement: Readable metric concept`, `Requirements`, `ADDED Requirements`, `DescriptiveStatistics`, `MetricFrame`, `MetricBatchSnapshot`, `Tasks`, `Requirements`, `ADDED Requirements`, `Requirement: JSON-file records carry the complete metric payload`, `execution_time_monitor.cpp`, `Requirement: JSON-file records carry the complete metric payload`, `snapshot_format.cpp`, `Requirements`, `metric_mapping_test.cpp`, `Requirement: JSON-file records carry the complete metric payload`, `Tasks`, `MetricAggregator`, `Requirements`, `ADDED Requirements`, `Approach`?**
   _High betweenness centrality (0.019) - this node is a cross-community bridge._
+- **Should `canview_config_ui.cpp` be split into smaller, more focused modules?**
+  _Cohesion score 0.06766917293233082 - nodes in this community are weakly interconnected._
+- **Why does `PhmManifest` connect `SupervisedProcess` to `Tasks`, `LogicalFork`, `ThreadSpec`, `FaultKind`, `WatchdogConfig`, `format`, `Requirement: PHM manifest carries background thread specs`, `Supervisor`, `ClaimRegistry`, `FaultKind`, `Decisions`, `Session`?**
+  _High betweenness centrality (0.017) - this node is a cross-community bridge._

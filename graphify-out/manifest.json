@@ -22674,9 +22674,9 @@
     "semantic_hash": ""
   },
   "tests/quality/architecture_docs_gate_test.py": {
-    "mtime": 1797695409.0959742,
-    "seen": 1797695630.9303596,
-    "ast_hash": "3f4214f9731e9de766bfa78f7d4d4094",
+    "mtime": 1797695930.7790859,
+    "seen": 1797695987.9267921,
+    "ast_hash": "cd689f9e6bf96e71587d6b9a5921c665",
     "semantic_hash": ""
   },
   "openspec/changes/archive/2026-12-13-architecture-docs-parity/.openspec.yaml": {

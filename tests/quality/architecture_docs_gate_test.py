@@ -282,6 +282,29 @@ class GateTest(unittest.TestCase):
         self.assertEqual(code, 0, output)
         self.assertNotIn("expected-facts.tsv", output)
 
+    def test_write_fails_on_active_change_errors_before_rewriting(self) -> None:
+        change = "openspec/changes/active-bad"
+        self.write(f"{change}/proposal.md", "# Proposal\n")
+        path = self.root / "docs" / "project-brief.md"
+        stale = path.read_text(encoding="utf-8").replace(
+            "| `modules` | 7 |", "| `modules` | 99 |")
+        path.write_text(stale, encoding="utf-8")
+
+        code, output = self.run_gate(write=True)
+        self.assertEqual(code, 1, output)
+        self.assertIn(
+            f"{change}/expected-facts.tsv: file not found "
+            "(active change requires expected-facts.tsv)", output)
+        self.assertIn("architecture-facts: 1 mismatch(es)", output)
+        self.assertEqual(path.read_text(encoding="utf-8"), stale)
+
+        self.write(f"{change}/expected-facts.tsv", "bad header\n")
+        code, output = self.run_gate(write=True)
+        self.assertEqual(code, 1, output)
+        self.assertIn(f"{change}/expected-facts.tsv:1: expected header", output)
+        self.assertIn("architecture-facts: 1 mismatch(es)", output)
+        self.assertEqual(path.read_text(encoding="utf-8"), stale)
+
     def test_change_facts_active_match_reports_after(self) -> None:
         change = "openspec/changes/active-change"
         self.write(f"{change}/proposal.md", "# Proposal\n")
