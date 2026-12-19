@@ -45,7 +45,7 @@
 #include <string>
 #include <string_view>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 #include <nexigen/core/result.hpp>
 #include <nexigen/tracing/active_span_stack.hpp>
@@ -57,6 +57,14 @@
 #include <nexigen/tracing/span_record.hpp>
 
 namespace nexigen::tracing::detail {
+
+/// @brief Write a tracer handle's diagnostic JSON object (cold path).
+///
+/// @param j Destination document or field to overwrite with `{"scope": <name>}`.
+/// @param scope Scope name returned by `Tracer::scope_name()`.
+/// @note Compiled in `src/tracing/record_format.cpp`; no `from_json` is
+///       provided for this factory-bound handle.
+void write_tracer_json(nlohmann::json& j, std::string_view scope);
 
 /// @brief The trace id and parent span id selected for a new span.
 ///
@@ -372,7 +380,7 @@ template <std::size_t SC, std::size_t MT>
 ///       surfaces", scenario "Live provider objects are not deserializable".
 template <std::size_t SC, std::size_t MT>
 void to_json(nlohmann::json& j, const Tracer<SC, MT>& tracer) {
-    j = nlohmann::json{{"scope", std::string(tracer.scope_name())}};
+    detail::write_tracer_json(j, tracer.scope_name());
 }
 
 } // namespace nexigen::tracing

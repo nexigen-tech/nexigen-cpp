@@ -7,7 +7,7 @@
 set -uo pipefail
 
 if [ "$#" -lt 5 ]; then
-    echo "usage: can_tool_cli_test.sh <nexigen-canrx> <nexigen-cantx> <nexigen-canmon> <nexigen-canvbus> <fixture.eds>" >&2
+    echo "usage: can_tool_cli_test.sh <nexigen-canrx> <nexigen-cantx> <nexigen-canmon> <nexigen-canvbus> <fixture.eds> [nexigen-canrx-hw] [nexigen-cantx-hw]" >&2
     exit 2
 fi
 
@@ -57,6 +57,33 @@ for bin in "$1" "$2" "$3" "$4"; do
     expect_exit 1 "$bin" --app-id X --channel can0=vcan0
     expect_exit 1 "$bin" --app-id X --channel can0=vcan0 --backend hardware
 done
+
+# Hardware entry points share the parser contract and fail fast on the vendor
+# driver scaffold instead of starting a daemon.
+expect_hw_fail_fast() {
+    local bin="$1"
+    local prefix="$2"
+    expect_exit 0 "$bin" --help
+    expect_exit 1 "$bin"
+    expect_exit 1 "$bin" --app-id X
+    expect_exit 1 "$bin" --app-id X --channel can0=vcan0 --backend bogus
+    expect_exit 1 "$bin" --app-id X --unknown-flag
+    expect_exit 1 "$bin" --app-id X --channel
+    expect_exit 1 "$bin" --app-id X --channel bad
+    expect_exit 1 "$bin" --app-id X --channel can0=vcan0 --embedded
+    if ! grep -q "$prefix: NotInitialized (fill VendorCanDriver)" "$OUT"; then
+        echo "expected $prefix hardware fail-fast diagnostic" >&2
+        cat "$OUT" >&2
+        exit 1
+    fi
+}
+
+if [ "$#" -ge 6 ] && [ -n "${6:-}" ]; then
+    expect_hw_fail_fast "$6" "canrx-hw"
+fi
+if [ "$#" -ge 7 ] && [ -n "${7:-}" ]; then
+    expect_hw_fail_fast "$7" "cantx-hw"
+fi
 
 # Monitor filter parsing: invalid names are rejected, valid names are accepted.
 expect_exit 1 "$MON" --app-id X --channel can0=vcan0 --backend virtual --filter-kind Bogus

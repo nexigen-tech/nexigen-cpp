@@ -1,7 +1,9 @@
 // Session JSONL, import, export and offline replay tests.
 #include <atomic>
 #include <cstdint>
+#include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -279,6 +281,131 @@ void test_async_export() {
     NX_CHECK(!std::ifstream(cancel_path + ".partial").good());
 }
 
+std::string read_file_text(const std::string& path) {
+    std::ifstream file(path, std::ios::binary);
+    return std::string((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+}
+
+void test_export_structured_formats() {
+    // Structured JSONL plus CSV/TXT headers and synthetic gap/status rows.
+    canview::SessionFrameRecord frame = make_frame(7U, 3'000U);
+    canview::SessionGapRecord gap{};
+    gap.seq = 8U;
+    gap.kind = canview::CanRecordKind::TransportGap;
+    gap.reason = canview::GapReason::HardwareSequence;
+    gap.lost = 4U;
+    gap.count_exact = true;
+    gap.hw_ts_ns = 3'100U;
+    gap.channel_id = 1U;
+    gap.channel_name = "powertrain";
+    canview::SessionStatusRecord status{};
+    status.seq = 9U;
+    status.channel_id = 1U;
+    status.channel_name = "powertrain";
+    status.status.rx_count = 3U;
+
+    const std::string jsonl_path = "/tmp/opencode/canview-structured.jsonl";
+    canview::AsyncExportWriter jsonl;
+    NX_CHECK(jsonl.start(jsonl_path, canview::SessionFormat::Jsonl, make_header()).has_value());
+    NX_CHECK(jsonl.enqueue(frame));
+    NX_CHECK(jsonl.enqueue(gap));
+    NX_CHECK(jsonl.enqueue(status));
+    jsonl.finish();
+    NX_CHECK(jsonl.progress().written == 3U);
+    NX_CHECK(jsonl.progress().enqueued == 3U);
+    const auto imported = canview::SessionImporter::load(jsonl_path);
+    NX_CHECK(imported.records.size() == 3U);
+    if (imported.records.size() == 3U) {
+        NX_CHECK(imported.records[1].type == canview::CanViewRecordType::Gap);
+        NX_CHECK(imported.records[2].type == canview::CanViewRecordType::Status);
+    }
+    static_cast<void>(std::remove(jsonl_path.c_str()));
+
+    const std::string csv_path = "/tmp/opencode/canview-structured.csv";
+    canview::AsyncExportWriter csv;
+    NX_CHECK(csv.start(csv_path, canview::SessionFormat::Csv, make_header()).has_value());
+    NX_CHECK(csv.enqueue(frame));
+    NX_CHECK(csv.enqueue(gap));
+    csv.finish();
+    NX_CHECK(csv.progress().written == 2U);
+    const std::string csv_text = read_file_text(csv_path);
+    NX_CHECK(csv_text.find("seq,hw_ts_ns") != std::string::npos);
+    NX_CHECK(csv_text.find("gap/status") != std::string::npos);
+    static_cast<void>(std::remove(csv_path.c_str()));
+
+    const std::string txt_path = "/tmp/opencode/canview-structured.txt";
+    canview::AsyncExportWriter txt;
+    NX_CHECK(txt.start(txt_path, canview::SessionFormat::Txt, make_header()).has_value());
+    NX_CHECK(txt.enqueue(frame));
+    NX_CHECK(txt.enqueue(status));
+    txt.finish();
+    NX_CHECK(txt.progress().written == 2U);
+    const std::string txt_text = read_file_text(txt_path);
+    NX_CHECK(txt_text.find("seq | hw_ts_ns") != std::string::npos);
+    NX_CHECK(txt_text.find("gap/status") != std::string::npos);
+    static_cast<void>(std::remove(txt_path.c_str()));
+}
+
+void test_export_from_ring_gap() {
+    auto ring = canview::CanRecordRing::create(64U);
+    NX_CHECK(ring.has_value());
+    if (!ring) {
+        return;
+    }
+    hwcan::CanMessage marker{};
+    marker.channel_id = 1U;
+    marker.hardware_timestamp_ns = 50U;
+    const std::uint8_t meta = canview::pack_gap_meta(canview::CanRecordKind::TransportGap,
+                                                     canview::GapReason::HardwareSequence, true);
+    const std::uint64_t seq = ring->push(marker, 5, 0, meta, 0U, 0U);
+    canview::RingRecordSource source{*ring};
+    const std::string path = "/tmp/opencode/canview-ring-gap.jsonl";
+    canview::AsyncExportWriter writer;
+    NX_CHECK(writer.start(path, canview::SessionFormat::Jsonl, make_header()).has_value());
+    NX_CHECK(writer.enqueue_from_source(source, seq, "powertrain"));
+    writer.finish();
+    NX_CHECK(writer.progress().written == 1U);
+    const auto imported = canview::SessionImporter::load(path);
+    NX_CHECK(imported.records.size() == 1U);
+    if (imported.records.size() == 1U) {
+        NX_CHECK(imported.records[0].type == canview::CanViewRecordType::Gap);
+    }
+    static_cast<void>(std::remove(path.c_str()));
+}
+
+void test_export_error_paths() {
+    canview::SessionFrameRecord frame = make_frame(1U, 100U);
+    canview::SessionGapRecord gap{};
+    canview::SessionStatusRecord status{};
+    canview::AsyncExportWriter idle;
+    idle.finish();
+    idle.cancel();
+    NX_CHECK(!idle.enqueue(frame));
+    NX_CHECK(!idle.enqueue(gap));
+    NX_CHECK(!idle.enqueue(status));
+
+    canview::AsyncExportWriter missing;
+    const auto failed_start = missing.start("/tmp/opencode/canview-no-dir-x/out.jsonl",
+                                            canview::SessionFormat::Jsonl, make_header());
+    NX_CHECK(!failed_start.has_value());
+    if (!failed_start.has_value()) {
+        NX_CHECK(failed_start.error() == nexigen::core::ErrorCode::SystemError);
+    }
+
+    const std::string dir_path = "/tmp/opencode/canview-export-dir";
+    std::error_code error;
+    std::filesystem::remove_all(dir_path, error);
+    NX_CHECK(std::filesystem::create_directories(dir_path, error));
+    canview::AsyncExportWriter directory_writer;
+    NX_CHECK(
+        directory_writer.start(dir_path, canview::SessionFormat::Jsonl, make_header()).has_value());
+    NX_CHECK(directory_writer.enqueue(frame));
+    directory_writer.finish();
+    NX_CHECK(directory_writer.progress().failed);
+    NX_CHECK(!std::filesystem::exists(dir_path + ".partial", error));
+    std::filesystem::remove_all(dir_path, error);
+}
+
 void test_offline_canopen() {
     constexpr std::string_view eds_text = R"([1A00]
 ObjectType=0x9
@@ -421,6 +548,9 @@ void run_session_tests() {
     test_import();
     test_export_rows();
     test_async_export();
+    test_export_structured_formats();
+    test_export_from_ring_gap();
+    test_export_error_paths();
     test_offline_canopen();
     test_offline_replay();
 }

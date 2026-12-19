@@ -815,10 +815,10 @@ public:
     /// @note Spec `metrics/exponential-histogram`, requirement "Exponential
     ///       histogram serialization contract".
     friend void to_json(nlohmann::json& j, const ExponentialHistogram& histogram) {
-        j = detail::classification_json(ExponentialHistogram::kind,
-                                        ExponentialHistogram::concurrency,
-                                        ExponentialHistogram::access, ExponentialHistogram::reset);
-        j["scale"] = histogram.scale_;
+        detail::write_classification_json(
+            j, ExponentialHistogram::kind, ExponentialHistogram::concurrency,
+            ExponentialHistogram::access, ExponentialHistogram::reset);
+        detail::write_exponential_histogram_scale_json(j, histogram.scale_);
     }
 
 private:

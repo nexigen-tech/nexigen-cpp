@@ -660,6 +660,32 @@ void test_supervision_settings() {
     NX_CHECK(round_trip.to_string() == before.to_string());
     app::from_json(nlohmann::json{{"unknown", 7}}, round_trip);
     NX_CHECK(round_trip.to_string() == before.to_string());
+    // All-or-nothing across known fields: one valid and one invalid field
+    // leaves every field untouched.
+    app::from_json(
+        nlohmann::json{{"checkpoint_service", "Nexigen/PHM/PARTIAL"}, {"health_service", 9}},
+        round_trip);
+    NX_CHECK(round_trip.to_string() == before.to_string());
+    // Unknown fields are ignored while every present known field merges.
+    app::from_json(nlohmann::json{{"unknown", 7}, {"checkpoint_service", "Nexigen/PHM/MERGED"}},
+                   round_trip);
+    NX_CHECK(round_trip.checkpoint_service == "Nexigen/PHM/MERGED");
+    NX_CHECK(round_trip.health_service == before.health_service);
+    // Oversized unsigned interval is rejected without partial claim updates.
+    app::from_json(
+        nlohmann::json{
+            {"claim", {{"channel", "changed"}, {"interval_ms", 18446744073709551615ULL}}}},
+        round_trip);
+    NX_CHECK(round_trip.claim.channel == before.claim.channel);
+    NX_CHECK(round_trip.claim.interval == before.claim.interval);
+    // Direct Claim reader keeps the same partial-field and all-or-nothing rules.
+    app::SupervisionSettings::Claim claim{};
+    app::from_json(nlohmann::json{{"channel", "Nexigen/PHM/Claim"}, {"interval_ms", 250}}, claim);
+    NX_CHECK(claim.channel == "Nexigen/PHM/Claim" &&
+             claim.interval == std::chrono::milliseconds{250});
+    const std::string claim_before = claim.to_string();
+    app::from_json(nlohmann::json{{"channel", "changed"}, {"event", 3}}, claim);
+    NX_CHECK(claim.to_string() == claim_before);
 
     // Missing file: unloaded, empty, no diagnostic.
     const std::string base = unique_path("supervision_missing");

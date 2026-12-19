@@ -429,9 +429,9 @@ public:
     friend void to_json(nlohmann::json& j, const StateGauge& gauge) {
         char buffer[max_state_length + 1];
         const std::size_t len = gauge.storage_.observe(buffer);
-        j = detail::classification_json(StateGauge::kind, StateGauge::concurrency,
-                                        StateGauge::access, StateGauge::reset);
-        j["value"] = std::string(buffer, len);
+        detail::write_classification_json(j, StateGauge::kind, StateGauge::concurrency,
+                                          StateGauge::access, StateGauge::reset);
+        detail::write_state_gauge_value_json(j, std::string_view(buffer, len));
     }
 
 private:

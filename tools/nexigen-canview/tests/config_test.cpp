@@ -1,6 +1,7 @@
 // CLI, configuration and status snapshot tests.
 #include <cstdint>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <string>
@@ -212,6 +213,93 @@ void test_config_roundtrip() {
     NX_CHECK(config.filter.errors_only);
 }
 
+void test_config_paths_and_edges() {
+    const char* old_home_raw = std::getenv("HOME");
+    const std::string old_home = old_home_raw != nullptr ? old_home_raw : "";
+    const bool had_home = old_home_raw != nullptr;
+    static_cast<void>(::unsetenv("XDG_CONFIG_HOME"));
+    static_cast<void>(::setenv("HOME", "/tmp/opencode/home", 1));
+    NX_CHECK(canview::default_config_path() == "/tmp/opencode/home/.config/nexigen/canview.json");
+    static_cast<void>(::unsetenv("HOME"));
+    NX_CHECK(canview::default_config_path() == "nexigen-canview.json");
+    if (had_home) {
+        static_cast<void>(::setenv("HOME", old_home.c_str(), 1));
+    } else {
+        static_cast<void>(::unsetenv("HOME"));
+    }
+
+    bool corrupted = true;
+    const auto missing =
+        canview::load_config("/tmp/opencode/canview-does-not-exist.json", &corrupted);
+    NX_CHECK(!corrupted);
+    NX_CHECK(missing.memory_mb == 256U);
+    const std::string path = "/tmp/opencode/canview-config-edge.json";
+    {
+        std::ofstream file(path, std::ios::binary | std::ios::trunc);
+        file << "[]";
+    }
+    const auto array_config = canview::load_config(path, &corrupted);
+    NX_CHECK(corrupted);
+    NX_CHECK(array_config.memory_mb == 256U);
+    static_cast<void>(std::remove(path.c_str()));
+
+    canview::CanViewConfig base{};
+    const auto default_views = base.views;
+    canview::from_json(nlohmann::json::array(), base);
+    canview::from_json(
+        nlohmann::json{
+            {"memory_mb", "x"}, {"channels", 4}, {"eds", 4}, {"defaults", 4}, {"filter", 4}},
+        base);
+    NX_CHECK(base.memory_mb == 256U);
+    NX_CHECK(base.views == default_views);
+
+    const auto failed_save = canview::save_config("/dev/null/canview.json", base);
+    NX_CHECK(!failed_save.has_value());
+    NX_CHECK(failed_save.error() == nexigen::core::ErrorCode::SystemError);
+    const std::string dir = "/tmp/opencode/canview-save-dir";
+    std::error_code error;
+    std::filesystem::remove_all(dir, error);
+    NX_CHECK(std::filesystem::create_directories(dir, error));
+    const auto failed_rename = canview::save_config(dir, base);
+    NX_CHECK(!failed_rename.has_value());
+    NX_CHECK(failed_rename.error() == nexigen::core::ErrorCode::SystemError);
+    std::filesystem::remove_all(dir, error);
+
+    canview::CanViewConfig invalid_name{};
+    invalid_name.channels.push_back(make_channel("Bad/Name", 1U));
+    NX_CHECK(!invalid_name.validate().has_value());
+    canview::CanViewConfig duplicate_id{};
+    duplicate_id.channels.push_back(make_channel("ch0", 1U));
+    duplicate_id.channels.push_back(make_channel("ch1", 1U));
+    NX_CHECK(!duplicate_id.validate().has_value());
+    canview::CanViewConfig disabled_duplicate{};
+    disabled_duplicate.channels.push_back(make_channel("ch0", 1U, false));
+    disabled_duplicate.channels.push_back(make_channel("ch1", 1U, true));
+    NX_CHECK(disabled_duplicate.validate().has_value());
+
+    canview::CliOptions options{};
+    options.views_given = true;
+    options.view_count = 3U;
+    options.memory_given = true;
+    options.memory_mb = 128U;
+    options.shared_given = true;
+    options.shared_timebase = true;
+    options.columns_given = true;
+    options.time_columns = canview::TimeColumnMode::Both;
+    options.timestamp_given = true;
+    options.timestamp_mode = canview::TimestampMode::SinceSessionStart;
+    options.delta_given = true;
+    options.delta_mode = canview::DeltaMode::PerCanId;
+    options.eds.push_back(canview::SessionEdsBinding{1U, 2U, "Drive", "drive.eds", 7U, 3U});
+    canview::apply_cli_overrides(base, options);
+    NX_CHECK(base.view_count == 3U && base.memory_mb == 128U);
+    NX_CHECK(base.shared_timebase && base.eds.size() == 1U);
+    NX_CHECK(base.defaults.time_columns == canview::TimeColumnMode::Both);
+    NX_CHECK(base.defaults.timestamp_mode == canview::TimestampMode::SinceSessionStart);
+    NX_CHECK(base.defaults.delta_mode == canview::DeltaMode::PerCanId);
+    NX_CHECK(!canview::to_string(canview::SessionFormat::Csv).empty());
+}
+
 void test_status_snapshot() {
     auto ring = canview::CanRecordRing::create(1024U);
     NX_CHECK(ring.has_value());
@@ -249,6 +337,7 @@ namespace canview_test {
 void run_config_tests() {
     test_cli_parser();
     test_config_roundtrip();
+    test_config_paths_and_edges();
     test_status_snapshot();
 }
 

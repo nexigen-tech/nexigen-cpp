@@ -462,7 +462,16 @@ covers the failure modes. The decision records are
 `docs/adr/0032-json-out-of-line-modules.md`,
 `docs/adr/0033-json-out-of-line-wave-2.md` and
 `docs/adr/0034-json-out-of-line-wave-3.md`. Wave 4 is
-`docs/adr/0035-json-out-of-line-wave-4.md`.
+`docs/adr/0035-json-out-of-line-wave-4.md`. Compile-surface wave 3
+(ADR 0059) adds the 35 newly parser-free public headers (3 `app`, 2
+`exec/control` metrics, 1 `logging`, 17 `metrics`, 12 `tracing`) for 242 total
+entries: inline diagnostic `to_json` templates and helpers now include only
+`nlohmann/json_fwd.hpp` and delegate construction to compiled non-template
+helpers in the owning module's existing unit (`snapshot_format.cpp`,
+`vocabulary_json.cpp`, `record_format.cpp`, `supervision_settings.cpp`), with
+no added public header. The gate runs in `scripts/run-quality-gates.sh`, CI and
+`nexigen_json_free_gate`; `nexigen_json_free_gate_selftest` covers its failure
+modes.
 
 ## com vocabulary/transport split
 
@@ -505,13 +514,18 @@ split, down from 125; ADR 0046), `metrics/meter.hpp` (measured 11, target ≤ 20
 pre-split 35), `metrics/metric_provider.hpp` (measured 20, target ≤ 30;
 pre-split 48), `metrics/detail/meter_impl.hpp` (measured 35, target ≤ 60), and
 the `app/detail/` definitions-support headers including
-`telemetry_core_impl.hpp` (measured 95, target ≤ 105) and
-`application_impl_definitions.hpp` (lowered 180 → 149). The synchro declaration
-surfaces `synchro/sync_generator.hpp` / `sync_consumer.hpp` / `sync_runner.hpp`
-(measured 28/34/36, budget ≤ 50 each; pre-split 102/91/98) and their COM-only
-installed support headers `synchro/detail/sync_generator_impl.hpp` (103),
-`sync_consumer_impl.hpp` (92) and `sync_runner_impl.hpp` (100) were added by
-ADR 0053. ADR 0050 records the
+`telemetry_core_impl.hpp` (measured 94, target ≤ 105) and
+`application_impl_definitions.hpp` (lowered 180 → 149 → 148). The synchro
+declaration surfaces `synchro/sync_generator.hpp` / `sync_consumer.hpp` /
+`sync_runner.hpp` (measured 28/34/36, budget ≤ 50 each; pre-split 102/91/98)
+and their COM-only installed support headers
+`synchro/detail/sync_generator_impl.hpp` (103), `sync_consumer_impl.hpp` (92)
+and `sync_runner_impl.hpp` (100) were added by ADR 0053. Compile-surface wave 3
+(ADR 0059) adds measured rows for `metrics/metric_record.hpp` (13),
+`metrics/metric_snapshot.hpp` (17), `metrics/instrument_helpers.hpp` (18),
+`tracing/span_record.hpp` (9), `tracing/tracer.hpp` (15),
+`tracing/scoped_span.hpp` (13), `tracing/composite_trace_sink.hpp` (15) and
+`exec/instance/detail/instance_stop.hpp` (7, down from 14). ADR 0050 records the
 metrics declaration split and the settings/application include trims. The
 tool-only `CanClient` header left the installed library surface for
 `tools/can-support` and has no row (ADR 0044). A row whose closure grows fails;
@@ -761,8 +775,8 @@ values and compares them with the recorded ceiling: a value above the ceiling
 fails now, and a value below it fails until the ceiling is lowered in the same
 change; a row with a target date fails after that date while missing its target.
 Current recorded measurements are `public_headers` 567, `header_ratio` ceiling
-1.422 (measured 1.421 = 567 headers / 399 `.cpp`), `json_reach_share` 7.9 %
-(45 / 567) with 10.9 % target, `json_direct_carriers` 16 with 16 target, and
+1.422 (measured 1.421 = 567 headers / 399 `.cpp`), `json_reach_share` 1.8 %
+(10 / 567) with 1.8 % target, `json_direct_carriers` 8 with 8 target, and
 `header_closure_over_50` 3 with ceiling 3 and target 3 dated 2027-03-31.
 
 - **Fan-in** (not a row): a public header under `include/nexigen/` may be included
@@ -788,19 +802,24 @@ Current recorded measurements are `public_headers` 567, `header_ratio` ceiling
 - **`json_reach_share`**: the percentage of public non-`detail/`, non-shim
   headers whose transitive project-include closure reaches the full
   `nlohmann/json.hpp` parser. Reaching only `nlohmann/json_fwd.hpp` does not
-  count; the forward declaration is cheap. Today 7.9 % (45 / 567), with the
-  10.9 % target met and no target date (ADR 0032, re-measured in ADR 0046,
-  lowered 9.3 → 8.5 % by ADR 0050 after the metrics declaration split and
-  8.5 → 7.9 % by ADR 0053 after the synchro declaration split); the
-  shrink-only 7.9 % ceiling is what enforces it. Wave 1 crossed the 60 %
-  milestone, wave 3 the 40 % milestone, and wave 4 completed the pair
-  programme.
+  count; the forward declaration is cheap. Today 1.8 % (10 / 567), with the
+  1.8 % target met and no target date (ADR 0032, re-measured in ADR 0046,
+  lowered 9.3 → 8.5 % by ADR 0050 after the metrics declaration split,
+  8.5 → 7.9 % by ADR 0053 after the synchro declaration split and 7.9 → 1.8 %
+  by ADR 0059 after compile-surface wave 3); the shrink-only 1.8 % ceiling is
+  what enforces it. The 10 reachable public headers transitively include
+  `exec/instance/instance_file_io.hpp` or the runtime JSON helpers and are the
+  recorded floor. Wave 1 crossed the 60 % milestone, wave 3 the 40 % milestone,
+  and wave 4 completed the pair programme.
 - **`json_direct_carriers`**: the count of public non-`detail/`, non-shim
   headers that include `nlohmann/json.hpp` directly. It drops one per converted
-  header, so a conversion wave is visible immediately. Today 16; the 16 target
-  — the non-convertible floor (the six keepers plus 10 stragglers: parser
-  helpers, settings loaders, `Result<json>` and template pairs) — is met
-  exactly, so the row carries no date (ADR 0032, wave 4 measured in ADR 0035).
+  header, so a conversion wave is visible immediately. Today 8; the 8 target —
+  the intentional non-convertible floor (`chrono/composite_sink.hpp`,
+  `core/{enum_traits,json_field,pch,settings_io}.hpp`,
+  `exec/instance/instance_file_io.hpp` and
+  `runtime/{thread_spec_settings_json,worker_thread_json}.hpp`) — is met
+  exactly, so the row carries no date (ADR 0032, wave 4 measured in ADR 0035,
+  lowered 16 → 8 by ADR 0059).
 - **`header_closure_over_50`**: the count of public headers whose project-include
   closure contains more than 50 headers. Today 3 (lowered 6 → 3 by ADR 0053
   after the synchro declaration split); ceiling 3, target 3 by 2027-03-31.
@@ -843,10 +862,13 @@ MCAP compile itself; production targets never link or inherit this exception
 python3 cmake/measure_header_cost.py --build-dir build-release-com --output quality/header-cost.tsv
 ```
 
-`cmake/header-cost-sample.txt` names 35 headers: the most-included public header
+`cmake/header-cost-sample.txt` names 41 headers: the most-included public header
 of each module plus the recorded heavy headers (including the metrics meter,
 provider, telemetry-core and synchro declaration samples added by ADR 0050 and
-ADR 0053). The tool compiles each one
+ADR 0053, and the six wave-3 samples added by ADR 0059: `tracing/tracer.hpp`,
+`tracing/scoped_span.hpp`, `tracing/composite_trace_sink.hpp`,
+`metrics/instrument_helpers.hpp`, `app/supervision_settings.hpp` and
+`logging/log_daemon_config.hpp`). The tool compiles each one
 standalone (`-fsyntax-only`, three runs) with the project's semantic front-end
 flags of the widest project translation unit in the build's compilation database
 and records the median, p95 and maximum per header together with the compiler,
@@ -858,9 +880,9 @@ improvements we chase. The release bar's `header-cost` row runs the measurement
 into a temporary file and fails when the tool fails or a sample's maximum exceeds
 the 5 000 ms hard bound; it reports the sample median and p95 and does not
 compare against the recorded numbers. A runner without a configured
-`build-release-com` reports the row as SKIP. The bound sits about 9 % above the
-measured maximum (4 561 ms), so a FAIL on a loaded runner means re-measure on a
-quiet machine, not relax a header.
+`build-release-com` reports the row as SKIP. The hard bound is 5 000 ms; the
+2026-12-20 wave-3 measurement's maximum is 2 095.9 ms, so a FAIL on a loaded
+runner means re-measure on a quiet machine, not relax a header.
 
 ### Latency budget and regression
 
@@ -1140,11 +1162,12 @@ reason.
 A non-COM floor is set to the measured value: `coverage_report.py` compares the
 displayed tenths with a 0.05 tolerance, which absorbs the one- or two-line drift
 gcov shows between identical runs. A `coverage.total` floor raised to its
-measured value has no headroom: the COM tree currently clears 95.0 % by about
-19 lines. Any change that moves the scored line set (a removed source file, a
-built TU that gains or loses scored lines, a quarantined test that was the only
-coverer of a path) must re-run both coverage tiers before `quality/ratchet.tsv`
-is touched. Branch counters move by a whole branch
+measured value has no headroom: the COM tree measures 53 997 / 56 706 = 95.2 %
+against the 95.2 % floor (about 13 lines over the floor, about 126 lines over
+the 95.0 % level). Any change that moves the scored line set (a removed source
+file, a built TU that gains or loses scored lines, a quarantined test that was
+the only coverer of a path) must re-run both coverage tiers before
+`quality/ratchet.tsv` is touched. Branch counters move by a whole branch
 (0.09–0.5 points), so branch floors keep 0.5–0.7 points of headroom instead.
 The COM build scores a different source set, so it reads `coverage.module.com`
 rows where they exist: those are set the same way from the COM measurement.
@@ -1171,12 +1194,28 @@ This is the lane that scores `synchro`, the `.com` module overrides and the
 `-DFETCHCONTENT_SOURCE_DIR_ICEORYX2` so CMake does not clone `iceoryx2` again.
 
 The aggregate scope is selected from the configuration: COM with all three
-headless viewers uses the `coverage.total com-viewers` row (measured floor and
-dated 95.0 target); COM without viewers keeps `coverage.total com`; non-COM
-uses `coverage.total -`. Configuring coverage with only one or two viewers
-fails with an error naming all three `NEXIGEN_BUILD_{CANVIEW,LOGVIEW,VIDEOVIEW}`
-options, and a missing `coverage.total` row for the selected scope fails
-configure instead of leaving the aggregate gate disabled.
+headless viewers uses the `coverage.total com-viewers` row (measured floor
+95.2, target collapsed to the floor with date `-` by ADR 0058); COM without
+viewers keeps `coverage.total com`; non-COM uses `coverage.total -`.
+Configuring coverage with only one or two viewers fails with an error naming
+all three `NEXIGEN_BUILD_{CANVIEW,LOGVIEW,VIDEOVIEW}` options, and a missing
+`coverage.total` row for the selected scope fails configure instead of leaving
+the aggregate gate disabled.
+
+The 2026-12-19 `coverage-debt-wave2` closure (ADR 0058) closed all six dated
+coverage rows with measured floors and no exclusions added:
+`coverage.module tools-hw` 110 / 110 = 100.0 % (branch 71 / 74 = 95.9 %;
+hardware help tests included and `tools/detail/can_hw_tool.hpp` in the same
+bucket), `coverage.module hw` non-COM 197 / 197 = 100.0 % (branch 152 / 162 =
+93.8 %) and `coverage.module.com hw` 713 / 741 = 96.2 % (branch 402 / 461 =
+87.2 %), `coverage.module com` 2 672 / 2 750 = 97.2 % (recorded floor 97.1),
+`coverage.branch com` 87.4 % (floor 87.3), and `coverage.total com-viewers`
+53 997 / 56 706 = 95.2 % (branch 27 431 / 33 748 = 81.3 %). Every closed row cites ADR 0058;
+`cmake/coverage-exclusions.tsv` remains 7 files / 14 lines. The canonical COM
+tier passes 156/156 tests and the non-COM tier 50/50; `coverage-com` now also
+runs `nexigen_can_tool_common_tests` against the extracted hardware-tool
+orchestration, and `nexigen_can_tool_cli` exercises the two hardware binaries'
+help, invalid-option and fail-fast paths.
 
 ## Viewers tier
 

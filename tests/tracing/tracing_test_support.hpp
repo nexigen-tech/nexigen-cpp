@@ -41,6 +41,8 @@
 
 #include "../support/test_temp.hpp"
 
+#include <nlohmann/json.hpp>
+
 #include <nexigen/core/result.hpp>
 #include <nexigen/core/fault_injection.hpp>
 #include <nexigen/runtime/spsc_ring_buffer.hpp>

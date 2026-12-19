@@ -17,10 +17,10 @@
 | `source_cpp` | 249 |
 | `cli_tools` | 20 |
 | `capabilities` | 198 |
-| `requirements` | 1522 |
-| `scenarios` | 4339 |
-| `adrs` | 56 |
-| `archived_changes` | 335 |
+| `requirements` | 1523 |
+| `scenarios` | 4342 |
+| `adrs` | 58 |
+| `archived_changes` | 337 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение
@@ -150,19 +150,20 @@ benchmarks/         бенчмарки горячих путей
 
 | Критерий | Значение | Источник |
 |---|---|---|
-| Покрытие строк | non-COM **96.4 %**; `com-viewers` **94.7 %** | `quality/ratchet.tsv`, `scripts/validate.sh --tier coverage[-com]` |
-| Покрытие ветвей `com` | **81.2 %** (цель 85.0 %, дедлайн 2027-03-31) | `quality/ratchet.tsv` |
+| Покрытие строк | non-COM **96.6 %**; `com-viewers` **95.2 %** (floor 95.2, ADR 0058) | `quality/ratchet.tsv`, `scripts/validate.sh --tier coverage[-com]` |
+| Покрытие ветвей `com` | **87.4 %** (floor 87.3, ADR 0058) | `quality/ratchet.tsv` |
 | CCN | 0 функций с CCN > 15 | `python3 cmake/check_complexity.py` |
 | Header : cpp | **1.421** измерено / **1.422** потолок | `python3 cmake/check_build_budget.py --root .` |
 | Mutation: core / chrono / com | **87.5 / 75.8 / 74.1** (floor 85 / 75 / 65) | `quality/mutation.tsv` |
 | Tidy | **164** строки / **480** принятых замечаний до 2027-03-31 | `cmake/tidy-baseline.tsv` |
+| Compile surface | JSON reach **1.8 %** (10 / 567), direct carriers **8**, closure >50 **3**, JSON-free **242** заголовка (+35), header-cost sample **41** (max 2 095.9 ms < 5 000 ms) | `quality/build-budget.tsv`, `cmake/json-free-headers.txt`, `quality/header-cost.tsv`, ADR 0059 |
 | Трассируемость | capability **196/196**; сценарии **9 / 4307 = 0.21 %** (floor 0.15, target 100) | `quality/traceability.tsv`, `quality/scenario-map.tsv` |
 | Release bar | **9 pass, 0 fail, 3 skip** (coverage/fuzzing/latency — отсутствующие или тяжёлые артефакты; `--strict` превращает skip в fail) | `quality/release-bar.tsv`, `python3 cmake/release_bar.py` |
 | TODO / FIXME | 8 / 0 | `grep -rn "TODO\|FIXME" include src tools` |
 
 Сильные стороны: нулевые нарушения сложности, честный знаменатель покрытия, исправленный счётчик gcov для форков, извлечённые швы `exec` с тестами, полный набор статических гейтов и ADR-дисциплина.
 
-Слабые места: `tools-hw` **38.6 %** при цели 88.0 %, `hw` **80.4 %** non-COM / **84.4 %** COM при цели 88.0 %, модуль `com` **94.9 %** при цели 97.0 %, ветви `com` **81.2 %** при цели 85.0 %, `com-viewers` **94.7 %** при цели 95.0 %, привязка сценариев **0.21 %** (9 / 4307), tidy-baseline **164 строки / 480 замечаний** до 2027-03-31, compile-surface волна 3 (дорогие заголовки из ADR 0053/`docs/agents/quality-gates.md`), а также открытые продуктовые задачи (`nexigen-hub` dashboard, `.scratch` `viewer-observability` и `canview-heatmap`).
+Слабые места: привязка сценариев **0.21 %** (9 / 4307), tidy-baseline **164 строки / 480 замечаний** до 2027-03-31, остаточный долг покрытия `com` (78 защитных/ошибочных строк), 8 намеренных JSON-keepers и тяжёлые support-заголовки для будущей волны, а также открытые продуктовые задачи (`nexigen-hub` dashboard, `.scratch` `viewer-observability` и `canview-heatmap`). Compile-surface wave 3 закрыта по ADR 0059: `json_reach_share` **1.8 %** (10 / 567), `json_direct_carriers` **8** (floor), `header_closure_over_50` **3**, 35 новых parser-free публичных заголовков (`json-free-headers.txt` 242), выборка header-cost **41** (максимум 2 095.9 ms < 5 000 ms), closures `instance_stop` 14 → 7, `span_record` 10 → 9, `application_impl_definitions` 149 → 148, `telemetry_core_impl` 95 → 94. Покрытие wave 2 закрыто по ADR 0058: `tools-hw` **100.0 %**, `hw` **100.0 %** non-COM / **96.2 %** COM, модуль `com` **97.2 %**, ветви `com` **87.4 %** (floor 87.3), `com-viewers` **95.2 %**.
 
 ## 8. Динамика
 
@@ -194,14 +195,20 @@ benchmarks/         бенчмарки горячих путей
 
 Измеримые разрывы по текущим артефактам (`quality/ratchet.tsv`, ADR 0053):
 
-- **Coverage wave 2** (цель 2027-03-31): `tools-hw` **38.6 %** → 88.0 %, `hw` **80.4 %**
-  non-COM / **84.4 %** COM → 88.0 %, модуль `com` **94.9 %** → 97.0 %, ветви `com`
-  **81.2 %** → 85.0 %, `com-viewers` **94.7 %** → 95.0 %; `tools` уже на floor 94.0 %.
+- ~~**Coverage wave 2**~~ — **закрыто 2026-12-19 (ADR 0058)**: `tools-hw` **100.0 %**,
+  `hw` **100.0 %** non-COM / **96.2 %** COM, модуль `com` **97.2 %**, ветви `com`
+  **87.4 %** (floor 87.3), `com-viewers` **95.2 %**; все шесть floor/целей сведены к измеренным
+  значениям с датой `-`.
 - **Scenario traceability**: **9 / 4307 = 0.21 %** сценариев (capability-level `@scenario`
   196/196) к цели ratchet 100 % (floor 0.15 %).
-- **Compile-surface wave 3**: дорогие заголовки, зафиксированные в ADR 0053 и
-  `docs/agents/quality-gates.md` (следующие кандидаты — оставшиеся `tracing`/`metrics`/`app`
-  и заголовки `exec`/`hub`).
+- ~~**Compile-surface wave 3**~~ — **закрыто 2026-12-19 (ADR 0059)**: inline
+  diagnostic JSON делегирован compiled-хелперам, `json_reach_share` 7.9 → 1.8 %
+  (10 / 567), `json_direct_carriers` 16 → 8, 35 parser-free заголовков,
+  closures `instance_stop`/`span_record`/`application_impl_definitions`/
+  `telemetry_core_impl` снижены, header-cost 41 / max 2 095.9 ms. Остаточный
+  долг — 8 намеренных carriers, 10 reachable public headers, 3 заголовка с
+  closure > 50 и тяжёлые support-заголовки (`application_impl_definitions.hpp`,
+  `telemetry_core_impl.hpp`, `synchro/detail/*_impl.hpp`) для следующей волны.
 - **Продуктовый бэклог**: дашборд метрик в web UI `nexigen-hub` (`TODO.md`), открытые
   `.scratch`-задачи `viewer-observability` и `canview-heatmap`.
 

@@ -56,6 +56,7 @@
 #include <nexigen/com/pubsub/publish_subscribe_options.hpp>
 #include <nexigen/com/pubsub/wait_outcome.hpp>
 #include <nexigen/com/event/event.hpp>
+#include <nexigen/com/event/event_channel.hpp>
 #include <nexigen/com/event/event_id.hpp>
 #include <nexigen/com/field/field.hpp>
 #include <nexigen/com/pubsub/node.hpp>
@@ -222,12 +223,18 @@ void test_service_name() {
 }
 
 void test_node() {
-    const auto node = com::Node::create();
+    auto node = com::Node::create();
     NX_CHECK(node.has_value());
     const std::string text = node->to_string();
     NX_CHECK(text.find("Node(") != std::string::npos);
     NX_CHECK(com::to_string(*node) == text);
     NX_CHECK(std::format("{}", *node) == text);
+    auto other = com::Node::create();
+    NX_CHECK(other.has_value());
+    if (node.has_value() && other.has_value()) {
+        *node = std::move(*other);
+        NX_CHECK(com::to_string(*node).find("Node(") != std::string::npos);
+    }
 }
 
 struct PodPayload {
@@ -316,6 +323,31 @@ void test_event() {
     NX_CHECK(id.as_value() == 7U);
     NX_CHECK(com::to_string(id) == "EventId(7)");
     NX_CHECK(std::format("{}", id) == "EventId(7)");
+
+    const auto lonely_name = com::ServiceName::create("Nexigen/Test/EventLonely");
+    NX_CHECK(lonely_name.has_value());
+    if (lonely_name.has_value()) {
+        auto lonely = com::EventNotifier::create(*node, *lonely_name);
+        NX_CHECK(lonely.has_value());
+        if (lonely.has_value()) {
+            static_cast<void>(lonely->notify());
+            static_cast<void>(lonely->notify_with(com::EventId{3}));
+            const auto too_large = lonely->notify_with(com::EventId{10'000'000});
+            NX_CHECK(!too_large.has_value());
+        }
+    }
+
+    const auto mismatch_name = com::ServiceName::create("Nexigen/Test/EventServiceMismatch");
+    NX_CHECK(mismatch_name.has_value());
+    if (mismatch_name.has_value()) {
+        auto first =
+            com::EventNotifier::create(*node, *mismatch_name, com::EventOptions{1U, 1U, 2U});
+        NX_CHECK(first.has_value());
+        static_cast<void>(
+            com::EventNotifier::create(*node, *mismatch_name, com::EventOptions{2U, 2U, 4U}));
+        static_cast<void>(
+            com::EventListener::create(*node, *mismatch_name, com::EventOptions{2U, 2U, 4U}));
+    }
 }
 
 void test_manifest() {
@@ -375,7 +407,16 @@ void test_waitset() {
         NX_CHECK(guard_b.has_value());
         NX_CHECK(waitset->len() == 2U);
         NX_CHECK(!waitset->is_empty());
+        auto duplicate = waitset->attach_notification(*listener_a);
+        NX_CHECK(!duplicate.has_value());
+        auto duplicate_deadline =
+            waitset->attach_deadline(*listener_a, std::chrono::milliseconds{10});
+        NX_CHECK(!duplicate_deadline.has_value());
 
+        const auto guard_id = com::WaitSetAttachmentId::from_guard(*guard_a);
+        NX_CHECK(guard_id.hash() != 0U);
+        NX_CHECK(com::to_string(guard_id) == "WaitSetAttachmentId()");
+        NX_CHECK(std::format("{}", guard_id) == "WaitSetAttachmentId()");
         NX_CHECK(notifier_a->notify().has_value());
         bool fired_a = false;
         bool fired_b = false;
@@ -504,6 +545,19 @@ void test_waitset() {
         NX_CHECK(com::to_string(static_cast<com::CallbackProgression>(0x7f)) == "Unknown");
     }
 
+    // Move construction/assignment transfer the handle; filling capacity makes
+    // the next periodic attachment report the mapped attach error.
+    {
+        auto source = com::WaitSet::create();
+        auto target = com::WaitSet::create();
+        NX_CHECK(source.has_value() && target.has_value());
+        if (source.has_value() && target.has_value()) {
+            com::WaitSet moved(std::move(*source));
+            *target = std::move(moved);
+            NX_CHECK(target->is_empty());
+        }
+    }
+
     // Error mapping unit cases (task 3.1): WaitSet error enums collapse onto
     // the com::Error vocabulary per design D3.
     {
@@ -587,6 +641,78 @@ void test_field() {
     if (other_field.has_value()) {
         *other_field = std::move(moved_field);
         NX_CHECK(other_field->get().x == 7);
+    }
+}
+
+void test_field_event_capacity() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    {
+        const auto name = com::ServiceName::create("Nexigen/Test/FieldNotifierLimit");
+        NX_CHECK(name.has_value());
+        if (!name.has_value()) {
+            return;
+        }
+        const auto event_name = com::ServiceName::create("Nexigen/Test/FieldNotifierLimit/Event");
+        NX_CHECK(event_name.has_value());
+        if (!event_name.has_value()) {
+            return;
+        }
+        const com::EventOptions options{2U, 1U, 4U};
+        auto first_notifier = com::EventNotifier::create(*node, *event_name, options);
+        NX_CHECK(first_notifier.has_value());
+        auto field = com::Field<PodPayload>::create(*node, *name, PodPayload{1, 0, 0.0});
+        NX_CHECK(!field.has_value());
+    }
+    {
+        const auto name = com::ServiceName::create("Nexigen/Test/FieldListenerLimit");
+        NX_CHECK(name.has_value());
+        if (!name.has_value()) {
+            return;
+        }
+        const auto event_name = com::ServiceName::create("Nexigen/Test/FieldListenerLimit/Event");
+        NX_CHECK(event_name.has_value());
+        if (!event_name.has_value()) {
+            return;
+        }
+        const com::EventOptions options{1U, 2U, 4U};
+        auto first_notifier = com::EventNotifier::create(*node, *event_name, options);
+        auto first_listener = com::EventListener::create(*node, *event_name, options);
+        NX_CHECK(first_notifier.has_value() && first_listener.has_value());
+        auto field = com::Field<PodPayload>::create(*node, *name, PodPayload{1, 0, 0.0});
+        NX_CHECK(field.has_value());
+        if (field.has_value()) {
+            auto listener = com::FieldListener<PodPayload>::open(*node, *name);
+            NX_CHECK(!listener.has_value());
+        }
+    }
+    {
+        const std::string long_name(250U, 'a');
+        const auto name = com::ServiceName::create(long_name.c_str());
+        NX_CHECK(name.has_value());
+        if (name.has_value()) {
+            auto field = com::Field<PodPayload>::create(*node, *name, PodPayload{1, 0, 0.0});
+            NX_CHECK(!field.has_value());
+        }
+    }
+    {
+        const std::string long_name(250U, 'b');
+        const auto name = com::ServiceName::create(long_name.c_str());
+        NX_CHECK(name.has_value());
+        if (name.has_value()) {
+            auto blackboard =
+                node->handle()
+                    .service_builder(name->handle())
+                    .blackboard_creator<com::FieldKey>()
+                    .template add<PodPayload>(com::k_field_entry_key, PodPayload{1, 0, 0.0})
+                    .create();
+            NX_CHECK(blackboard.has_value());
+            auto listener = com::FieldListener<PodPayload>::open(*node, *name);
+            NX_CHECK(!listener.has_value());
+        }
     }
 }
 
@@ -802,10 +928,33 @@ void test_pub_sub_roundtrip() {
     NX_CHECK((received_x[0] == 7 && received_x[1] == 8) ||
              (received_x[0] == 8 && received_x[1] == 7));
 
+    NX_CHECK(publisher->send_copy(PodPayload{9, 18, 4.5}).has_value());
+    NX_CHECK(publisher->send_copy(PodPayload{10, 20, 5.5}).has_value());
+    std::optional<com::Sample<PodPayload>> held_sample;
+    int held_count = 0;
+    for (int i = 0; i < 500 && held_count < 2; ++i) {
+        auto got = subscriber->receive();
+        NX_CHECK(got.has_value());
+        if (got.has_value() && got->has_value()) {
+            held_sample = std::move(**got);
+            ++held_count;
+        } else {
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+    }
+    NX_CHECK(held_count == 2);
+
+    const auto large_name = com::ServiceName::create("Nexigen/Test/RoundTripLarge");
+    NX_CHECK(large_name.has_value());
+    if (large_name.has_value()) {
+        auto large = com::Subscriber<PodPayload>::create(*node, *large_name, 8U, 4U);
+        NX_CHECK(large.has_value());
+    }
+
     // Diagnostics: member == free == formatter; telemetry send counter ticked.
     const std::string ptext = publisher->to_string();
     NX_CHECK(ptext.find("RoundTrip") != std::string::npos);
-    NX_CHECK(ptext.find("sent=2") != std::string::npos);
+    NX_CHECK(ptext.find("sent=4") != std::string::npos);
     NX_CHECK(com::to_string(*publisher) == ptext);
     NX_CHECK(std::format("{}", *publisher) == ptext);
     const std::string stext = subscriber->to_string();
@@ -910,6 +1059,8 @@ void test_pub_sub_send_copy() {
         NX_CHECK(first.has_value());
         auto second = publisher->loan_uninit();
         NX_CHECK(second.has_value());
+        auto third = publisher->loan_uninit();
+        NX_CHECK(!third.has_value());
         NX_CHECK(!publisher->send_copy(PodPayload{1, 2, 3.0}).has_value());
     }
 
@@ -1292,6 +1443,14 @@ void test_video_frame_schema() {
     }
     const auto truncated = com::parse_video_frame(std::span<const std::byte>(sample).first(10U));
     NX_CHECK(!truncated.has_value());
+    std::array<std::byte, com::kVideoFrameHeaderBytes> bad_length{};
+    com::VideoFrameHeader bad_header{};
+    bad_header.frame_bytes = 5U;
+    std::memcpy(bad_length.data(), &bad_header, sizeof(bad_header));
+    NX_CHECK(!com::parse_video_frame(bad_length).has_value());
+    NX_CHECK(!com::write_video_frame(std::span<std::byte>(bad_length).first(10U), bad_header,
+                                     std::span<const std::byte>{})
+                  .has_value());
 
     // Producer-announced stream configuration carries codec values and extradata.
     com::VideoStreamConfigDescriptor announced{};
@@ -1458,6 +1617,13 @@ void test_custom_header() {
         }
     }
     NX_CHECK(received);
+
+    auto other = com::Subscriber<int, TestHeader>::create(*node, *name);
+    NX_CHECK(other.has_value());
+    if (other.has_value()) {
+        *other = std::move(*subscriber);
+        NX_CHECK(other->to_string().find("CustomHeader") != std::string::npos);
+    }
 }
 
 void test_transport_header() {
@@ -1534,6 +1700,7 @@ void test_raw_subscriber() {
     auto raw = com::RawSubscriber::create(*name);
     NX_CHECK(raw.has_value());
     NX_CHECK(raw->payload_size() == sizeof(int));
+    NX_CHECK(raw->service_name() == "Nexigen/Test/RawSubscriber");
     NX_CHECK(!raw->payload_type().empty());
 
     com::TransportHeader header{};
@@ -1654,8 +1821,11 @@ void test_e2e_codec() {
     NX_CHECK(e2e::counter_mask(com::E2eProfile::P04) == 0xFFFFU);
     NX_CHECK(e2e::counter_mask(com::E2eProfile::P05) == 0xFFU);
     NX_CHECK(e2e::counter_mask(com::E2eProfile::P07) == 0xFFFFFFFFU);
+    NX_CHECK(e2e::counter_mask(static_cast<com::E2eProfile>(0x7f)) == 0U);
     NX_CHECK(e2e::checksum_bits(com::E2eProfile::P04) == 32U);
     NX_CHECK(e2e::checksum_bits(com::E2eProfile::P06) == 16U);
+    NX_CHECK(e2e::checksum_bits(com::E2eProfile::None) == 0U);
+    NX_CHECK(e2e::checksum_bits(static_cast<com::E2eProfile>(0x7f)) == 0U);
     NX_CHECK(sizeof(com::E2eHeader) == 16U);
     NX_CHECK(com::E2eHeader{}.to_string().find("E2eHeader") != std::string::npos);
     NX_CHECK(std::format("{}", com::E2eHeader{}) == com::to_string(com::E2eHeader{}));
@@ -1728,6 +1898,14 @@ void test_e2e_receiver() {
     NX_CHECK(receiver.state().repeated == 1U);
     NX_CHECK(receiver.state().wrong_sequence == 2U);
     NX_CHECK(receiver.to_string().find("profile=P04") != std::string::npos);
+
+    com::E2eReceiver none(com::E2eProfile::None, 0U, 0U);
+    com::E2eMessage<E2ePod> plain{};
+    plain.payload = {1U, 1};
+    NX_CHECK(none.accept(plain) == com::E2eStatus::Ok);
+    com::E2eReceiver clamped(com::E2eProfile::P04, 7U, 0U);
+    NX_CHECK(clamped.accept(make(1)) == com::E2eStatus::Ok);
+    NX_CHECK(clamped.accept(make(2)) == com::E2eStatus::Ok);
 }
 
 void test_e2e_ports() {
@@ -1850,6 +2028,105 @@ void test_e2e_methods() {
     NX_CHECK(com::e2e::check_message(answer, com::E2eProfile::P06, 21));
     NX_CHECK(com::to_string(*client).find("P06") != std::string::npos);
     NX_CHECK(com::to_string(*server).find("data_id=21") != std::string::npos);
+}
+
+void test_e2e_publisher_errors(com::Node& node, const com::E2eConfig& config) {
+    const auto mismatch_pub_name = com::ServiceName::create("Nexigen/Test/E2ePubMismatch");
+    NX_CHECK(mismatch_pub_name.has_value());
+    if (mismatch_pub_name.has_value()) {
+        auto fixed = com::Publisher<int>::create(node, *mismatch_pub_name);
+        NX_CHECK(fixed.has_value());
+        auto mismatch = com::E2ePublisher<E2ePod>::create(node, *mismatch_pub_name, config);
+        NX_CHECK(!mismatch.has_value());
+    }
+
+    const auto loan_name = com::ServiceName::create("Nexigen/Test/E2eLoanExhaust");
+    NX_CHECK(loan_name.has_value());
+    if (loan_name.has_value()) {
+        auto publisher = com::E2ePublisher<E2ePod>::create(node, *loan_name, config);
+        NX_CHECK(publisher.has_value());
+        if (publisher.has_value()) {
+            auto first = publisher->loan();
+            auto second = publisher->loan();
+            NX_CHECK(first.has_value() && second.has_value());
+            auto third = publisher->loan();
+            NX_CHECK(!third.has_value());
+            NX_CHECK(!publisher->publish(E2ePod{1U, 1}).has_value());
+        }
+    }
+}
+
+void test_e2e_subscriber_errors(com::Node& node, const com::E2eConfig& config) {
+    const auto sub_name = com::ServiceName::create("Nexigen/Test/E2eSubMismatch");
+    NX_CHECK(sub_name.has_value());
+    if (sub_name.has_value()) {
+        auto fixed = com::Publisher<int>::create(node, *sub_name);
+        NX_CHECK(fixed.has_value());
+        auto mismatch = com::E2eSubscriber<E2ePod>::create(node, *sub_name, config);
+        NX_CHECK(!mismatch.has_value());
+    }
+
+    const auto empty_sub_name = com::ServiceName::create("Nexigen/Test/E2eSubEmpty");
+    NX_CHECK(empty_sub_name.has_value());
+    if (empty_sub_name.has_value()) {
+        auto subscriber = com::E2eSubscriber<E2ePod>::create(node, *empty_sub_name, config);
+        NX_CHECK(subscriber.has_value());
+        if (subscriber.has_value()) {
+            const auto got = subscriber->receive();
+            NX_CHECK(got.has_value() && !got->has_value());
+        }
+    }
+}
+
+void test_e2e_rpc_errors(com::Node& node, const com::E2eConfig& config) {
+    const auto client_mismatch_name = com::ServiceName::create("Nexigen/Test/E2eClientMismatch");
+    NX_CHECK(client_mismatch_name.has_value());
+    if (client_mismatch_name.has_value()) {
+        auto server = com::Server<com::E2eMessage<E2eCommand>, com::E2eMessage<E2ePod>>::create(
+            node, *client_mismatch_name);
+        NX_CHECK(server.has_value());
+        auto client =
+            com::E2eClient<E2eCommand, E2eAck>::create(node, *client_mismatch_name, config);
+        NX_CHECK(!client.has_value());
+    }
+
+    const auto server_mismatch_name = com::ServiceName::create("Nexigen/Test/E2eServerMismatch");
+    NX_CHECK(server_mismatch_name.has_value());
+    if (server_mismatch_name.has_value()) {
+        auto server = com::Server<com::E2eMessage<E2eCommand>, com::E2eMessage<E2ePod>>::create(
+            node, *server_mismatch_name);
+        NX_CHECK(server.has_value());
+        auto mismatch =
+            com::E2eServer<E2eCommand, E2eAck>::create(node, *server_mismatch_name, config);
+        NX_CHECK(!mismatch.has_value());
+    }
+
+    const auto timeout_name = com::ServiceName::create("Nexigen/Test/E2eClientTimeout");
+    NX_CHECK(timeout_name.has_value());
+    if (timeout_name.has_value()) {
+        auto client = com::E2eClient<E2eCommand, E2eAck>::create(node, *timeout_name, config);
+        NX_CHECK(client.has_value());
+        if (client.has_value()) {
+            const auto response = client->call(E2eCommand{1U}, std::chrono::milliseconds{20});
+            NX_CHECK(!response.has_value());
+            NX_CHECK(response.error() == com::Error::Timeout);
+        }
+    }
+}
+
+void test_e2e_wrapper_errors() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    com::E2eConfig config{};
+    config.profile = com::E2eProfile::P04;
+    config.data_id = 7U;
+    config.max_delta_counter = 4U;
+    test_e2e_publisher_errors(*node, config);
+    test_e2e_subscriber_errors(*node, config);
+    test_e2e_rpc_errors(*node, config);
 }
 
 void test_e2e_config() {
@@ -2171,6 +2448,33 @@ void test_schema_announcer() {
 /// Unscoped schema announcement (change event-schema-announcer): without a run
 /// id the announcer opens no schema channel, publishes nothing, and leaves the
 /// producer's existing behavior untouched.
+void test_schema_announcer_failures() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    const std::string_view data = R"({"type":"object","fields":[]})";
+    const com::SchemaDescriptor descriptor =
+        com::make_schema_descriptor("nexigen.synchro.SyncPayload", "nexigen.pod.v1", data);
+
+    const std::string long_run_id(300, 'r');
+    static_cast<void>(::setenv("NEXIGEN_RUN_ID", long_run_id.c_str(), 1));
+    com::SchemaAnnouncer invalid_name(*node, descriptor, std::chrono::milliseconds{20});
+    NX_CHECK(!invalid_name.active());
+
+    static_cast<void>(::setenv("NEXIGEN_RUN_ID", "run-bad-schema", 1));
+    const auto conflicting_name = com::ServiceName::create("Nexigen/run-bad-schema/Schema");
+    NX_CHECK(conflicting_name.has_value());
+    if (conflicting_name.has_value()) {
+        auto conflicting = com::Subscriber<int>::create(*node, *conflicting_name);
+        NX_CHECK(conflicting.has_value());
+        com::SchemaAnnouncer failed(*node, descriptor, std::chrono::milliseconds{20});
+        NX_CHECK(!failed.active());
+    }
+    static_cast<void>(::unsetenv("NEXIGEN_RUN_ID"));
+}
+
 void test_schema_announcer_unscoped() {
     static_cast<void>(::unsetenv("NEXIGEN_RUN_ID"));
     auto node = com::Node::create();
@@ -2282,6 +2586,381 @@ struct ComTestMeter {
 };
 
 static_assert(nexigen::core::concepts::MeterLike<ComTestMeter>);
+
+struct PartialMeter {
+    struct Counter {
+        std::uint64_t value{0};
+        void add(std::uint64_t delta) noexcept { value += delta; }
+        void inc() noexcept { ++value; }
+    };
+
+    Counter published{};
+    Counter received{};
+
+    template <auto... Policies>
+    [[nodiscard]] nexigen::core::Result<Counter*> create_counter(std::string_view name,
+                                                                 std::string_view = {}) noexcept {
+        if (name == "published") return &published;
+        if (name == "received") return &received;
+        return std::unexpected(nexigen::core::ErrorCode::InvalidArgument);
+    }
+};
+
+static_assert(nexigen::core::concepts::MeterLike<PartialMeter>);
+
+struct EmptyMeter {
+    struct Counter {
+        std::uint64_t value{0};
+        void add(std::uint64_t delta) noexcept { value += delta; }
+        void inc() noexcept { ++value; }
+    };
+
+    template <auto... Policies>
+    [[nodiscard]] nexigen::core::Result<Counter*> create_counter(std::string_view,
+                                                                 std::string_view = {}) noexcept {
+        return std::unexpected(nexigen::core::ErrorCode::SystemError);
+    }
+};
+
+static_assert(nexigen::core::concepts::MeterLike<EmptyMeter>);
+
+void test_partial_meter_bindings() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    auto channel_name = com::ServiceName::create("Nexigen/Test/PartialMeterEvents");
+    NX_CHECK(channel_name.has_value());
+    if (channel_name.has_value()) {
+        com::ChannelConfig config{};
+        config.max_consumers = 2U;
+        config.queue_size = 4U;
+        config.history_size = 0U;
+        auto channel = com::EventChannel<PodPayload>::create(*node, *channel_name, config);
+        NX_CHECK(channel.has_value());
+        if (channel.has_value()) {
+            PartialMeter meter{};
+            auto producer = channel->producer(meter, "PARTIAL");
+            auto consumer = channel->consumer([](const com::EventHeader&, const PodPayload&) {},
+                                              [](const com::LossInfo&) {}, meter);
+            NX_CHECK(producer.has_value() && consumer.has_value());
+        }
+    }
+    auto pub_name = com::ServiceName::create("Nexigen/Test/PartialMeterPub");
+    NX_CHECK(pub_name.has_value());
+    if (pub_name.has_value()) {
+        PartialMeter meter{};
+        auto publisher = com::Publisher<PodPayload, void, PartialMeter>::create(
+            *node, *pub_name, com::PublishSubscribeOptions{}, &meter);
+        auto subscriber = com::Subscriber<PodPayload, void, PartialMeter>::create(
+            *node, *pub_name, com::PublishSubscribeOptions{}, &meter);
+        NX_CHECK(publisher.has_value() && subscriber.has_value());
+    }
+    auto var_name = com::ServiceName::create("Nexigen/Test/PartialMeterVar");
+    NX_CHECK(var_name.has_value());
+    if (var_name.has_value()) {
+        com::VariablePayloadOptions options{};
+        options.max_payload_bytes = 16U;
+        options.type_name = "Nexigen/Test/PartialMeterVar.Type";
+        PartialMeter meter{};
+        auto publisher = com::VariablePublisher<std::byte, PartialMeter>::create(
+            *node, *var_name, options, com::PublishSubscribeOptions{}, &meter);
+        auto subscriber = com::VariableSubscriber<std::byte, PartialMeter>::create(
+            *node, *var_name, options, com::PublishSubscribeOptions{}, &meter);
+        NX_CHECK(publisher.has_value() && subscriber.has_value());
+    }
+}
+
+void test_metered_publisher_failure() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    auto pub_name = com::ServiceName::create("Nexigen/Test/MeteredPublisherFailure");
+    NX_CHECK(pub_name.has_value());
+    if (!pub_name.has_value()) {
+        return;
+    }
+    ComTestMeter meter{};
+    auto publisher = com::Publisher<PodPayload, void, ComTestMeter>::create(
+        *node, *pub_name, com::PublishSubscribeOptions{}, &meter);
+    NX_CHECK(publisher.has_value());
+    if (!publisher.has_value()) {
+        return;
+    }
+    auto first = publisher->loan_uninit();
+    auto second = publisher->loan_uninit();
+    NX_CHECK(first.has_value() && second.has_value());
+    NX_CHECK(!publisher->send_copy(PodPayload{1, 2, 3.0}).has_value());
+    NX_CHECK(meter.publish_failed.value == 1U);
+}
+
+void test_metered_subscriber_loss() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    auto sub_name = com::ServiceName::create("Nexigen/Test/MeteredSubscriberLoss");
+    NX_CHECK(sub_name.has_value());
+    if (!sub_name.has_value()) {
+        return;
+    }
+    com::PublishSubscribeOptions options{};
+    options.subscriber_max_buffer_size = 8U;
+    options.subscriber_buffer_size = 8U;
+    ComTestMeter meter{};
+    auto publisher = com::Publisher<int, com::TransportHeader>::create(*node, *sub_name, options);
+    auto subscriber = com::Subscriber<int, com::TransportHeader, ComTestMeter>::create(
+        *node, *sub_name, options, &meter);
+    NX_CHECK(publisher.has_value() && subscriber.has_value());
+    if (!publisher.has_value() || !subscriber.has_value()) {
+        return;
+    }
+    com::TransportHeader header{};
+    std::memcpy(header.app_id, "MTR", 3U);
+    header.publisher_id = 1U;
+    header.sequence = 1U;
+    NX_CHECK(publisher->send_copy(1, header).has_value());
+    header.sequence = 4U;
+    NX_CHECK(publisher->send_copy(2, header).has_value());
+    std::size_t received = 0;
+    for (int attempt = 0; attempt < 500 && received < 2U; ++attempt) {
+        const auto got = subscriber->receive();
+        NX_CHECK(got.has_value());
+        if (got.has_value() && got->has_value()) {
+            ++received;
+        } else {
+            std::this_thread::sleep_for(std::chrono::milliseconds{5});
+        }
+    }
+    NX_CHECK(received == 2U);
+    NX_CHECK(meter.lost.value == 2U);
+    auto second = com::Subscriber<int, com::TransportHeader, ComTestMeter>::create(*node, *sub_name,
+                                                                                   options, &meter);
+    NX_CHECK(second.has_value());
+    if (second.has_value()) {
+        *subscriber = std::move(*second);
+        NX_CHECK(subscriber->to_string().find("MeteredSubscriberLoss") != std::string::npos);
+    }
+}
+
+void test_empty_meter_bindings() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    auto events_name = com::ServiceName::create("Nexigen/Test/EmptyMeterEvents");
+    NX_CHECK(events_name.has_value());
+    if (!events_name.has_value()) {
+        return;
+    }
+    com::ChannelConfig config{};
+    config.max_consumers = 2U;
+    config.queue_size = 4U;
+    config.history_size = 0U;
+    auto channel = com::EventChannel<PodPayload>::create(*node, *events_name, config);
+    NX_CHECK(channel.has_value());
+    if (channel.has_value()) {
+        EmptyMeter meter{};
+        auto producer = channel->producer(meter, "EMPTY");
+        auto consumer = channel->consumer([](const com::EventHeader&, const PodPayload&) {},
+                                          [](const com::LossInfo&) {}, meter);
+        NX_CHECK(producer.has_value() && consumer.has_value());
+    }
+    auto pub_name = com::ServiceName::create("Nexigen/Test/EmptyMeterPubSub");
+    NX_CHECK(pub_name.has_value());
+    if (pub_name.has_value()) {
+        EmptyMeter meter{};
+        auto publisher = com::Publisher<PodPayload, void, EmptyMeter>::create(
+            *node, *pub_name, com::PublishSubscribeOptions{}, &meter);
+        auto subscriber = com::Subscriber<PodPayload, void, EmptyMeter>::create(
+            *node, *pub_name, com::PublishSubscribeOptions{}, &meter);
+        NX_CHECK(publisher.has_value() && subscriber.has_value());
+    }
+    auto var_name = com::ServiceName::create("Nexigen/Test/EmptyMeterVar");
+    NX_CHECK(var_name.has_value());
+    if (var_name.has_value()) {
+        com::VariablePayloadOptions options{};
+        options.max_payload_bytes = 16U;
+        options.type_name = "Nexigen/Test/EmptyMeterVar.Type";
+        EmptyMeter meter{};
+        auto publisher = com::VariablePublisher<std::byte, EmptyMeter>::create(
+            *node, *var_name, options, com::PublishSubscribeOptions{}, &meter);
+        auto subscriber = com::VariableSubscriber<std::byte, EmptyMeter>::create(
+            *node, *var_name, options, com::PublishSubscribeOptions{}, &meter);
+        NX_CHECK(publisher.has_value() && subscriber.has_value());
+    }
+}
+
+void test_client_server_create_failures() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    auto name = com::ServiceName::create("Nexigen/Test/ClientMismatch");
+    NX_CHECK(name.has_value());
+    if (name.has_value()) {
+        auto server = com::Server<MethodRequest, MethodResponse>::create(*node, *name);
+        NX_CHECK(server.has_value());
+        auto client = com::Client<MethodRequest, OtherPayload>::create(*node, *name);
+        NX_CHECK(!client.has_value());
+    }
+    auto second_name = com::ServiceName::create("Nexigen/Test/ServerMismatch");
+    NX_CHECK(second_name.has_value());
+    if (second_name.has_value()) {
+        auto client = com::Client<MethodRequest, MethodResponse>::create(*node, *second_name);
+        NX_CHECK(client.has_value());
+        auto server = com::Server<MethodRequest, OtherPayload>::create(*node, *second_name);
+        NX_CHECK(!server.has_value());
+    }
+
+    auto client_limit_name = com::ServiceName::create("Nexigen/Test/ClientLimit");
+    NX_CHECK(client_limit_name.has_value());
+    if (client_limit_name.has_value()) {
+        auto service = node->handle()
+                           .service_builder(client_limit_name->handle())
+                           .request_response<MethodRequest, MethodResponse>()
+                           .max_clients(1U)
+                           .max_servers(1U)
+                           .max_nodes(4U)
+                           .open_or_create();
+        NX_CHECK(service.has_value());
+        auto first = com::Client<MethodRequest, MethodResponse>::create(*node, *client_limit_name);
+        auto second = com::Client<MethodRequest, MethodResponse>::create(*node, *client_limit_name);
+        NX_CHECK(first.has_value());
+        NX_CHECK(!second.has_value());
+    }
+
+    auto server_limit_name = com::ServiceName::create("Nexigen/Test/ServerLimit");
+    NX_CHECK(server_limit_name.has_value());
+    if (server_limit_name.has_value()) {
+        auto service = node->handle()
+                           .service_builder(server_limit_name->handle())
+                           .request_response<MethodRequest, MethodResponse>()
+                           .max_clients(1U)
+                           .max_servers(1U)
+                           .max_nodes(4U)
+                           .open_or_create();
+        NX_CHECK(service.has_value());
+        auto first = com::Server<MethodRequest, MethodResponse>::create(*node, *server_limit_name);
+        auto second = com::Server<MethodRequest, MethodResponse>::create(*node, *server_limit_name);
+        NX_CHECK(first.has_value());
+        NX_CHECK(!second.has_value());
+    }
+}
+
+void test_client_send_exhaustion() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    const auto name = com::ServiceName::create("Nexigen/Test/ClientExhaustion");
+    NX_CHECK(name.has_value());
+    if (!name.has_value()) {
+        return;
+    }
+    auto client = com::Client<MethodRequest, MethodResponse>::create(*node, *name);
+    auto server = com::Server<MethodRequest, MethodResponse>::create(*node, *name);
+    NX_CHECK(client.has_value() && server.has_value());
+    if (!client.has_value()) {
+        return;
+    }
+    std::vector<com::PendingResponse<MethodRequest, MethodResponse>> pending;
+    bool exhausted = false;
+    for (int index = 0; index < 8; ++index) {
+        auto sent = client->send(MethodRequest{index});
+        if (!sent.has_value()) {
+            exhausted = true;
+            break;
+        }
+        pending.push_back(std::move(*sent));
+    }
+    NX_CHECK(exhausted);
+    NX_CHECK(client->pending_count() == pending.size());
+    const auto blocked = client->call(MethodRequest{99}, std::chrono::milliseconds{5});
+    NX_CHECK(!blocked.has_value());
+}
+
+void test_variable_publisher_failures() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    com::VariablePayloadOptions options{};
+    options.max_payload_bytes = 64U;
+    options.type_name = "Nexigen/Test/VariableFailure.Type";
+
+    auto mismatch_name = com::ServiceName::create("Nexigen/Test/VariableMismatch");
+    NX_CHECK(mismatch_name.has_value());
+    if (mismatch_name.has_value()) {
+        auto fixed = com::Publisher<int>::create(*node, *mismatch_name);
+        NX_CHECK(fixed.has_value());
+        auto mismatch = com::VariablePublisher<>::create(*node, *mismatch_name, options);
+        NX_CHECK(!mismatch.has_value());
+    }
+
+    auto name = com::ServiceName::create("Nexigen/Test/VariableLoanExhaust");
+    NX_CHECK(name.has_value());
+    if (name.has_value()) {
+        auto publisher = com::VariablePublisher<>::create(*node, *name, options);
+        NX_CHECK(publisher.has_value());
+        if (publisher.has_value()) {
+            std::vector<com::VariableSampleMut<>> held;
+            bool exhausted = false;
+            for (int attempt = 0; attempt < 16; ++attempt) {
+                auto loaned = publisher->loan(8U);
+                if (!loaned.has_value()) {
+                    exhausted = true;
+                    break;
+                }
+                held.push_back(std::move(*loaned));
+            }
+            NX_CHECK(exhausted);
+            const std::vector<std::byte> payload(8U, std::byte{0x42});
+            NX_CHECK(!publisher->send_copy(payload).has_value());
+            held.clear();
+            NX_CHECK(publisher->send_copy(std::span<const std::byte>{}).has_value());
+            auto& same = *publisher;
+            *publisher = std::move(same);
+            NX_CHECK(publisher->to_string().find("VariablePublisher") != std::string::npos);
+        }
+    }
+}
+
+void test_variable_publisher_move_assignment() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    com::VariablePayloadOptions options{};
+    options.max_payload_bytes = 64U;
+    options.type_name = "Nexigen/Test/VariableMove.Type";
+    const auto first_name = com::ServiceName::create("Nexigen/Test/VariableMoveFirst");
+    const auto second_name = com::ServiceName::create("Nexigen/Test/VariableMoveSecond");
+    NX_CHECK(first_name.has_value() && second_name.has_value());
+    if (!first_name.has_value() || !second_name.has_value()) {
+        return;
+    }
+    auto first = com::VariablePublisher<>::create(*node, *first_name, options);
+    auto second = com::VariablePublisher<>::create(*node, *second_name, options);
+    NX_CHECK(first.has_value() && second.has_value());
+    if (!first.has_value() || !second.has_value()) {
+        return;
+    }
+    *first = std::move(*second);
+    NX_CHECK(first->to_string().find("VariableMoveSecond") != std::string::npos);
+    auto& same = *first;
+    *first = std::move(same);
+    NX_CHECK(first->to_string().find("VariableMoveSecond") != std::string::npos);
+}
 
 void test_com_mutation_boundaries() {
     for (const std::string_view edge : {"A", "Z", "a", "z", "0", "9", "_", "-"}) {
@@ -2763,11 +3442,13 @@ int main() {
     run_suite("schema_descriptor", test_schema_descriptor);
     run_suite("schema_publisher", test_schema_publisher);
     run_suite("schema_announcer", test_schema_announcer);
+    run_suite("schema_announcer_failures", test_schema_announcer_failures);
     run_suite("schema_announcer_unscoped", test_schema_announcer_unscoped);
     run_suite("schema_publisher_run_scoped", test_schema_publisher_run_scoped);
     run_suite("event", test_event);
     run_suite("waitset", test_waitset);
     run_suite("field", test_field);
+    run_suite("field_event_capacity", test_field_event_capacity);
     run_suite("method", test_method);
     run_suite("manifest", test_manifest);
     run_suite("e2e_vocabulary", test_e2e_vocabulary);
@@ -2776,8 +3457,17 @@ int main() {
     run_suite("e2e_ports", test_e2e_ports);
     run_suite("e2e_none_guard", test_e2e_none_guard);
     run_suite("e2e_methods", test_e2e_methods);
+    run_suite("e2e_wrapper_errors", test_e2e_wrapper_errors);
     run_suite("e2e_config", test_e2e_config);
     run_suite("e2e_overhead", test_e2e_overhead);
+    run_suite("partial_meter_bindings", test_partial_meter_bindings);
+    run_suite("metered_publisher_failure", test_metered_publisher_failure);
+    run_suite("metered_subscriber_loss", test_metered_subscriber_loss);
+    run_suite("empty_meter_bindings", test_empty_meter_bindings);
+    run_suite("client_server_failures", test_client_server_create_failures);
+    run_suite("client_send_exhaustion", test_client_send_exhaustion);
+    run_suite("variable_publisher_failures", test_variable_publisher_failures);
+    run_suite("variable_publisher_move", test_variable_publisher_move_assignment);
     run_suite("mutation_boundaries", test_com_mutation_boundaries);
     run_suite("mutation_manifest_text", test_com_mutation_manifest_text);
     run_suite("mutation_variable_arithmetic", test_com_mutation_variable_arithmetic);

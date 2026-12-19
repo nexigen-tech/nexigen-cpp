@@ -4,8 +4,8 @@ app/compile-surface	nexigen_app_builtin_console_link_probe,nexigen_app_builtin_f
 app/command-line	nexigen_app_policies_com_tests,nexigen_app_runtime_com_tests,nexigen_app_suite_tests	
 app/policies	nexigen_app_policies_com_tests,nexigen_app_runtime_com_tests,nexigen_app_suite_tests,nexigen_app_policy_hooks_without_support_negative_link	policy declaration surfaces and support hooks
 app/runtime	nexigen_app_policies_com_tests,nexigen_app_runtime_com_tests,nexigen_app_suite_tests	
-app/settings	nexigen_app_policies_com_tests,nexigen_app_runtime_com_tests,nexigen_app_suite_tests	
-app/supervision	nexigen_app_policies_com_tests,nexigen_app_runtime_com_tests,nexigen_app_suite_tests	
+app/settings	nexigen_app_policies_com_tests,nexigen_app_runtime_com_tests,nexigen_app_suite_tests	supervision settings JSON pair compiled in src/app/supervision_settings.cpp; parser-free public closure (ADR 0059)
+app/supervision	nexigen_app_policies_com_tests,nexigen_app_runtime_com_tests,nexigen_app_suite_tests	supervision channels/settings parser-free after compile-surface wave 3 (ADR 0059)
 app/telemetry-layout	nexigen_app_policies_com_tests,nexigen_app_runtime_com_tests,nexigen_app_suite_tests	
 canopen/core	nexigen_canopen_observability_tests,nexigen_canopen_tests	
 canopen/decoders	nexigen_canopen_decode_tests	
@@ -65,7 +65,7 @@ exec/application-state	nexigen_exec_logging_tests,nexigen_exec_registry_tests,ne
 exec/deterministic-execution	nexigen_exec_logging_tests,nexigen_exec_registry_tests,nexigen_exec_tests	
 exec/execution-time-supervision	nexigen_exec_logging_tests,nexigen_exec_registry_tests,nexigen_exec_tests	
 exec/function-group-state	nexigen_exec_logging_tests,nexigen_exec_registry_tests,nexigen_exec_tests	
-exec/instance-lifecycle	nexigen_exec_logging_tests,nexigen_exec_registry_tests,nexigen_exec_tests	
+exec/instance-lifecycle	nexigen_exec_logging_tests,nexigen_exec_registry_tests,nexigen_exec_tests	instance_stop.hpp includes resource_metadata directly (closure 7); parser-free public exec/control metrics headers (ADR 0059)
 exec/logging	nexigen_exec_logging_tests,nexigen_exec_registry_tests,nexigen_exec_tests	
 exec/machine-manifest	nexigen_exec_logging_tests,nexigen_exec_registry_tests,nexigen_exec_tests	
 exec/manifest-accessor	nexigen_exec_logging_tests,nexigen_exec_registry_tests,nexigen_exec_tests	
@@ -95,7 +95,7 @@ hw/can/viewer	nexigen_hw_can_bridge_tests,nexigen_can_client_tests,nexigen_hw_ca
 hw/can/viewer-session	nexigen_hw_can_bridge_tests,nexigen_can_client_tests,nexigen_hw_can_tests	
 hw/can/virtual-bus	nexigen_hw_can_bridge_tests,nexigen_can_client_tests,nexigen_hw_can_tests	
 logging/composite-logger	nexigen_logging_com_daemon_tests,nexigen_logging_com_tests,nexigen_logging_tests	
-logging/config-json	nexigen_logging_com_daemon_tests,nexigen_logging_com_tests,nexigen_logging_tests	
+logging/config-json	nexigen_logging_com_daemon_tests,nexigen_logging_com_tests,nexigen_logging_tests	LogDaemonConfig JSON definitions compiled in src/logging/log_daemon_config.cpp; header over json_fwd, parser-free (ADR 0059)
 logging/console-logger	nexigen_logging_com_daemon_tests,nexigen_logging_com_tests,nexigen_logging_tests	
 logging/file-logger	nexigen_logging_com_daemon_tests,nexigen_logging_com_tests,nexigen_logging_tests	
 logging/format-api	nexigen_logging_com_daemon_tests,nexigen_logging_com_tests,nexigen_logging_tests	
@@ -130,7 +130,7 @@ metrics/metric-sinks	nexigen_metrics_com_tests,nexigen_metrics_daemon_tests,nexi
 metrics/metrics-daemon	nexigen_metrics_com_tests,nexigen_metrics_daemon_tests,nexigen_metrics_tests	
 metrics/metrics-settings	nexigen_metrics_com_tests,nexigen_metrics_daemon_tests,nexigen_metrics_tests	
 metrics/policy-enums	nexigen_metrics_com_tests,nexigen_metrics_daemon_tests,nexigen_metrics_tests	
-metrics/snapshot-format	nexigen_metrics_com_tests,nexigen_metrics_daemon_tests,nexigen_metrics_tests	
+metrics/snapshot-format	nexigen_metrics_com_tests,nexigen_metrics_daemon_tests,nexigen_metrics_tests	record/classification JSON compiled in src/metrics/snapshot_format.cpp; metric headers over json_fwd, parser-free (ADR 0059)
 metrics/state-gauge	nexigen_metrics_com_tests,nexigen_metrics_daemon_tests,nexigen_metrics_tests	
 packaging	can_fault_seed_smoke,can_heartbeat_smoke,can_vcan_smoke,nexigen_definitions_support_gate,nexigen_definitions_support_gate_selftest,nexigen_install_surface_test	definitions-support registry and packaging smoke/install surface (ADR 0051)
 phm/health-channel	nexigen_phm_tests,nexigen_phmd_hostile_config,nexigen_phmd_identity	
@@ -142,13 +142,13 @@ phm/supervision	nexigen_phm_tests,nexigen_phmd_hostile_config,nexigen_phmd_ident
 phm/watchdog	nexigen_phm_tests,nexigen_phmd_hostile_config,nexigen_phmd_identity	
 quality/architecture-facts	nexigen_architecture_docs_gate,nexigen_architecture_docs_gate_selftest,nexigen_architecture_facts_integration_test	facts regions, module metadata, mermaid edge parity, --write, active-change expected-facts enforcement (active before equality with computed facts), structured amendment fact lines and exact amendment reference check, change-closure facts and amendment check, and entrypoint integration (ADR 0042)
 quality/code-structure	nexigen_complexity_gate,nexigen_json_vocabulary_gate,nexigen_lint_guard_selftest	
-quality/coverage	nexigen_complexity_gate,nexigen_json_vocabulary_gate,nexigen_lint_guard_selftest,nexigen_validate_script_test	coverage report ratchet and canonical viewer coverage tier (`coverage-com` configures the three headless viewers; aggregate scopes `-`/`com`/`com-viewers`; validation script contract)
+quality/coverage	nexigen_complexity_gate,nexigen_json_vocabulary_gate,nexigen_lint_guard_selftest,nexigen_validate_script_test	coverage report ratchet and canonical viewer coverage tier (`coverage-com` configures the three headless viewers; aggregate scopes `-`/`com`/`com-viewers`; validation script contract; wave-2 closures for `tools-hw`/`hw`/`com`/`com-viewers` in ADR 0058)
 quality/definition-of-done	nexigen_build_budget_gate,nexigen_build_budget_gate_selftest,nexigen_complexity_gate,nexigen_com_dependencies_gate,nexigen_definitions_support_gate,nexigen_definitions_support_gate_selftest,nexigen_detail_privacy_gate,nexigen_header_closure_gate,nexigen_json_free_gate,nexigen_layering_gate,nexigen_layering_gate_selftest,nexigen_link_graph_gate,nexigen_module_namespace_gate,nexigen_public_surface_gate,nexigen_rtti_gate,nexigen_rtti_gate_selftest,nexigen_test_matrix_runner_test,nexigen_validate_script_test	release-bar gate table and no lowering without an ADR (release_bar.py + ratchet), flake quarantine (check_flake_policy.py), static depth (check_complexity.py, clang-tidy), fuzzing/mutation/traceability/supply-chain gate rows, and the capability+scenario binding ratchet (check_traceability.py); full test matrix manifest/runner contract (quality/test-matrix.tsv: eight sequential -j 64 cells, missing/zero-test red); validate.sh sequential/default-64/missing-tree contract test; RTTI policy gate (production-source scan and compile-mode check, ADR 0048); build-budget baseline/ADR governance (check_build_budget.py, ADR 0049); definitions-support registry gate (check_definitions_support.py, ADR 0051)
 quality/detail-privacy	nexigen_detail_privacy_gate,nexigen_detail_privacy_gate_selftest	detail-privacy gate and its scenarios
 quality/docs-drift	nexigen_docs_links_gate,nexigen_docs_links_gate_selftest	active-document, nested-article and safety-document links, backticked paths and legacy tokens; normative-spec links and legacy tokens; reviewed fail-closed allowlist; fixture scenarios
 quality/docs-export	nexigen_regenerate_rus_docs_selftest	reproducible Russian Word export helper self-test; .doc binaries are manual release-checklist outputs
-quality/header-cost	nexigen_build_budget_gate,nexigen_build_budget_gate_selftest,nexigen_header_closure_gate,nexigen_header_closure_gate_selftest	reference ratio, JSON reach, closure count, sampled cost (release bar); build-budget baseline/ADR governance (ADR 0049)
-quality/json-out-of-line	nexigen_json_free_gate,nexigen_json_free_gate_selftest,nexigen_build_budget_gate,nexigen_build_budget_gate_selftest	out-of-line JSON pattern, direct-carrier budget
+quality/header-cost	nexigen_build_budget_gate,nexigen_build_budget_gate_selftest,nexigen_header_closure_gate,nexigen_header_closure_gate_selftest	reference ratio, JSON reach, closure count, sampled cost (release bar); build-budget baseline/ADR governance (ADR 0049); wave-3 sample 41 headers, max 2095.9 ms < 5000 ms (ADR 0059)
+quality/json-out-of-line	nexigen_json_free_gate,nexigen_json_free_gate_selftest,nexigen_build_budget_gate,nexigen_build_budget_gate_selftest	out-of-line JSON pattern, direct-carrier budget, compiled diagnostic-helper delegation; wave-3 reach 1.8 % (10/567), 8 direct carriers, 35 newly parser-free headers (ADR 0059)
 quality/latency	nexigen_latency_gate_selftest,nexigen_latency_binary_test,nexigen_latency_stats_tests,nexigen_release_bar_selftest,nexigen_latency_isolation_test	artifact schema, freshness, report and percentile rules (check_latency.py); pin and COM failure paths; release-bar SKIP/--strict; percentile unit test; default/opt-in configure isolation
 quality/module-layering	nexigen_layering_gate,nexigen_layering_gate_selftest	
 quality/tidy-baseline	nexigen_tidy_gate_unit,nexigen_tidy_gate_selftest	version pin, counted (path, check) rows, shrink-only matching, write mode, PCH substitution (ADR 0041)
@@ -180,10 +180,10 @@ synchro/protocol	nexigen_synchro_tests
 tools/can-support	nexigen_can_tool_options_tests,nexigen_can_client_tests,nexigen_can_client_header_cost,nexigen_can_tool_cli,nexigen_can_tool_common_tests,can_virtual_e2e	CAN tool support layer (ADR 0044)
 tracing/examples	nexigen_tracing_com_tests,nexigen_tracing_tests	
 tracing/iceoryx2-trace-sink	nexigen_tracing_com_tests,nexigen_tracing_tests	
-tracing/record-format	nexigen_tracing_com_tests,nexigen_tracing_tests	
+tracing/record-format	nexigen_tracing_com_tests,nexigen_tracing_tests	SpanRecord/Tracer/ScopedSpan/CompositeTraceSink diagnostic JSON delegated to compiled writers; parser-free tracing headers (ADR 0059)
 tracing/scoped-span	nexigen_tracing_com_tests,nexigen_tracing_tests	
 tracing/span-context	nexigen_tracing_com_tests,nexigen_tracing_tests	
-tracing/span-enums	nexigen_tracing_com_tests,nexigen_tracing_tests	
+tracing/span-enums	nexigen_tracing_com_tests,nexigen_tracing_tests	SpanAttributeType ADL to_json/from_json compiled in src/tracing/vocabulary_json.cpp; header uses enum_engine (ADR 0059)
 tracing/trace-daemon	nexigen_tracing_com_tests,nexigen_tracing_tests	
 tracing/trace-propagation	nexigen_tracing_com_tests,nexigen_tracing_tests	
 tracing/trace-sinks	nexigen_tracing_com_tests,nexigen_tracing_tests	

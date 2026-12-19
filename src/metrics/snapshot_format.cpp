@@ -8,6 +8,10 @@
 // (std::string, nlohmann::json) and is diagnostics-only: no recording or
 // harvesting path calls into this unit.
 
+#include <nlohmann/json.hpp>
+
+#include <nexigen/metrics/composite_metric_sink.hpp>
+#include <nexigen/metrics/instrument_helpers.hpp>
 #include <nexigen/metrics/metric_snapshot.hpp>
 #include <nexigen/metrics/metric_provider.hpp>
 
@@ -18,6 +22,52 @@
 #include <nexigen/chrono/boot_identity.hpp>
 
 namespace nexigen::metrics {
+
+namespace detail {
+
+void write_classification_json(nlohmann::json& j, MetricKind kind, ConcurrencyPolicy concurrency,
+                               AccessPolicy access, ResetPolicy reset) noexcept {
+    j = nlohmann::json{
+        {"kind", std::string(metrics::to_string(kind))},
+        {"concurrency", std::string(metrics::to_string(concurrency))},
+        {"access", std::string(metrics::to_string(access))},
+        {"reset", std::string(metrics::to_string(reset))},
+    };
+}
+
+void write_counter_value_json(nlohmann::json& j, std::uint64_t value) noexcept {
+    j["value"] = value;
+}
+
+void write_gauge_value_json(nlohmann::json& j, std::int64_t value) noexcept {
+    j["value"] = value;
+}
+
+void write_gauge_value_json(nlohmann::json& j, double value) noexcept {
+    j["value"] = value;
+}
+
+void write_state_gauge_value_json(nlohmann::json& j, std::string_view value) noexcept {
+    j["value"] = std::string(value);
+}
+
+void write_statistics_field_json(nlohmann::json& j, const StatisticsSnapshot& snapshot) noexcept {
+    j["statistics"] = snapshot;
+}
+
+void write_explicit_histogram_bounds_json(nlohmann::json& j, std::uint32_t bounds) noexcept {
+    j["bounds"] = bounds;
+}
+
+void write_exponential_histogram_scale_json(nlohmann::json& j, std::int32_t scale) noexcept {
+    j["scale"] = scale;
+}
+
+void write_composite_metric_sink_json(nlohmann::json& j, std::size_t members) {
+    j = nlohmann::json{{"type", "CompositeMetricSink"}, {"members", members}};
+}
+
+} // namespace detail
 
 // --- member to_string (mandate 9).
 

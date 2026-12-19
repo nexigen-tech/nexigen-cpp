@@ -19,10 +19,10 @@
 | `source_cpp` | 249 |
 | `cli_tools` | 20 |
 | `capabilities` | 198 |
-| `requirements` | 1522 |
-| `scenarios` | 4339 |
-| `adrs` | 56 |
-| `archived_changes` | 335 |
+| `requirements` | 1523 |
+| `scenarios` | 4342 |
+| `adrs` | 58 |
+| `archived_changes` | 337 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение и принципы
@@ -728,7 +728,9 @@ Transport type identity iceoryx2 выводит из mangled C++ имени, п�
 - Ротация: `RotationConfig`, `RotationSchedule`, размерные сегменты
   `app.jsonl → app.1.jsonl → …` и почасовые директории.
 - `LogFrame`/`LogDaemonConfig` — фиксированный кадр и конфигурация
-  центрального демона `nexigen-logd`.
+  центрального демона `nexigen-logd`. Заголовок `logging/log_daemon_config.hpp`
+  объявляет JSON-пару через `nlohmann/json_fwd.hpp` (тела в
+  `src/logging/log_daemon_config.cpp`, closure 12; ADR 0059).
 - Форма лог-сервиса: `log_service_capacity.hpp` задаёт 4 подписчика,
   64 паблишера, 64 узла, глубину 16 384 и safe overflow, а
   `log_service_options()` отдаёт их как `com::PublishSubscribeOptions`.
@@ -777,6 +779,13 @@ Transport type identity iceoryx2 выводит из mangled C++ имени, п�
 - Sinks: `ConsoleMetricSink`, `JsonFileMetricSink`, `Iceoryx2MetricSink`,
   `NullMetricSink`, `CompositeMetricSink`; тип-стёртая привязка через
   указатели на функции, без виртуальности и RTTI.
+- Compile-surface wave 3 (ADR 0059): `metrics/metric_record.hpp`,
+  `metrics/instrument_helpers.hpp` и конкретные заголовки инструментов
+  включают только `nlohmann/json_fwd.hpp`, а построение classification/payload
+  JSON делегировано нешаблонным writers в `src/metrics/snapshot_format.cpp`
+  (`write_classification_json`, шесть payload-хелперов). 17 публичных
+  `metrics`-заголовков стали parser-free; closures `metric_record` 13,
+  `metric_snapshot` 17, `instrument_helpers` 18.
 - `MetricFrame` — фиксированный кросс-процессный кадр; `MetricDaemonConfig`
   и `metrics_settings` — конфигурация демона и загрузчик настроек.
 - Cold-path рендеринг Prometheus и запись JSONL-истории.
@@ -813,6 +822,14 @@ same-module ownership rule `check_link_graph.py` остаётся без baselin
   `CompositeTraceSink`; `RotationPolicy` управляет ротацией файлов.
 - `TraceDaemonConfig` и `trace_daemon_session` — RAM-ring последних секунд и
   версионированный снимок по аварийному событию PHM.
+- Compile-surface wave 3 (ADR 0059): `span_record.hpp` использует
+  `nlohmann/json_fwd.hpp` + `core/enum_engine.hpp`, ADL-тела
+  `SpanAttributeType` вынесены в `src/tracing/vocabulary_json.cpp`;
+  `tracer.hpp`, `scoped_span.hpp` и `composite_trace_sink.hpp` оставляют
+  inline `to_json`-шаблоны, но делегируют построение объектов compiled-writers
+  из `src/tracing/record_format.cpp` (без `from_json` для live handles).
+  Closures `span_record` 9, `tracer` 15, `scoped_span` 13,
+  `composite_trace_sink` 15; 12 публичных `tracing`-заголовков parser-free.
 
 **Зависимости.** `core`, `chrono`; iceoryx2-sink — через
 `nexigen_tracing_com`.
@@ -968,6 +985,12 @@ support-заголовках `app/detail/policies_impl.hpp` (COM-free) и
 `com_only` — только в COM.
 Публичный набор остаётся 567 заголовков, `app` растёт 33 → 37
 (детальные detail-заголовки), `header_closure_over_50` падает 11 → 6.
+Compile-surface wave 3 (ADR 0059) переводит `app/supervision_settings.hpp` на
+`nlohmann/json_fwd.hpp` с переносом readers/`from_json` в
+`src/app/supervision_settings.cpp`; `app_settings.hpp`,
+`supervision_channels.hpp` и `supervision_settings.hpp` становятся parser-free,
+а closures `application_impl_definitions.hpp`/`telemetry_core_impl.hpp`
+снижаются 149 → 148 и 95 → 94.
 
 **Диагностика.** Все подсистемы сообщают о переходах через общий
 `core::DiagnosticBinding` (16 байт, borrowed, null = no-op). Событие несёт
@@ -1019,7 +1042,14 @@ time base, а startup-offset — только как fallback, отчитыва�
 — на оркестрацию и launch-юнит `fork`/`setsid`/`execvp`. Каждый модуль
 определяет цель, источники, header file set, зависимости и PCH в
 `src/<module>/CMakeLists.txt`; корневой файл только оркестрирует. Старые
-плоские пути удалены вместе с shim'ами (ADR 0021).
+плоские пути удалены вместе с shim'ами (ADR 0021). Compile-surface wave 3
+(ADR 0059): `exec/instance/detail/instance_stop.hpp` включает
+`exec/resource/resource_metadata.hpp` напрямую вместо `instance_lifecycle.hpp`
+(closure 14 → 7), сам `.cpp` держит JSON/файловые include; публичные
+`exec/control/execution_manager_metrics.hpp` и
+`execution_manager_metric_sink.hpp` становятся parser-free. Остаточный аудит:
+`execution_time_monitor.hpp` closure 55, `suite_runtime_state.hpp` 66,
+`hub_tree.hpp` 10 (parser-free, структурно не разрезались).
 
 **Ключевые типы.**
 
@@ -2052,9 +2082,12 @@ Coverage-знаменатель — скомпилированный набор 
 проверяет контракт, а канонический `coverage-com` конфигурирует все три
 headless-вьювера, оценивает их модульные floor и применяет отдельный агрегатный
 scope `com-viewers`; для COM без вьюверов сохраняется `com`, для non-COM — `-`.
-Тяжёлые тиры (`--tier sanitize`, `--tier tidy`, `--tier viewers`, ночные
-fuzz/mutation/analyzer) и их prerequisites описаны в
-[docs/agents/quality-gates.md](agents/quality-gates.md).
+Долг покрытия wave 2 закрыт 2026-12-19 (ADR 0058): `tools-hw` 100.0 %, `hw`
+100.0 % non-COM / 96.2 % COM, `com` 97.2 % (ветви 87.4 %, floor 87.3), `com-viewers` 95.2 %
+(branch 81.3 %); все шесть датированных целей сведены к измеренным floor с
+датой `-`, exclusions не добавлены. Тяжёлые тиры (`--tier sanitize`,
+`--tier tidy`, `--tier viewers`, ночные fuzz/mutation/analyzer) и их
+prerequisites описаны в [docs/agents/quality-gates.md](agents/quality-gates.md).
 
 ## 12. Источники
 

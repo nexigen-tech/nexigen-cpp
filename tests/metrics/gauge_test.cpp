@@ -121,6 +121,10 @@ void test_gauge() {
     NX_CHECK(std::format("{}", **int_gauge) == text);
     nlohmann::json j = **int_gauge;
     NX_CHECK(j.is_object());
+    nlohmann::json double_json = **double_gauge;
+    NX_CHECK(double_json.is_object());
+    NX_CHECK(double_json["kind"] == "Gauge");
+    NX_CHECK(double_json["value"].get<double>() == 1.0);
 }
 
 // --- state gauge (spec metrics/state-gauge; change add-state-gauge-metric).

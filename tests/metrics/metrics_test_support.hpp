@@ -36,6 +36,8 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <nlohmann/json.hpp>
+
 #include <nexigen/core/result.hpp>
 #include <nexigen/core/fault_injection.hpp>
 #include <nexigen/metrics/composite_metric_sink.hpp>

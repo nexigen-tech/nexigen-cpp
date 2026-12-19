@@ -64,6 +64,119 @@ void to_json(nlohmann::json& j, const SupervisionSettings& settings) {
                        {"diagnostics", std::move(diagnostics)}};
 }
 
+namespace detail {
+
+/// @brief Read an optional string field into a staged target.
+///
+/// @param j JSON object to probe.
+/// @param key Field name.
+/// @param target Destination, untouched for an absent key.
+/// @return `true` when absent or a string was stored; `false` for a wrong type.
+[[nodiscard]] bool read_supervision_string(const nlohmann::json& j, const char* key,
+                                           std::string& target) noexcept {
+    const auto it = j.find(key);
+    if (it == j.end()) {
+        return true;
+    }
+    if (!it->is_string()) {
+        return false;
+    }
+    const auto* const text = it->get_ptr<const nlohmann::json::string_t*>();
+    if (text == nullptr) {
+        return false;
+    }
+    target = std::string(*text);
+    return true;
+}
+
+/// @brief Read an optional `interval_ms` field into a staged target.
+///
+/// @param j JSON object to probe.
+/// @param target Destination, untouched for an absent key.
+/// @return `true` when absent or a non-negative integer was stored; `false`
+///         for a wrong type or a value outside the `std::int64_t` range.
+[[nodiscard]] bool read_claim_interval(const nlohmann::json& j,
+                                       std::chrono::milliseconds& target) noexcept {
+    const auto it = j.find("interval_ms");
+    if (it == j.end()) {
+        return true;
+    }
+    std::int64_t value = 0;
+    if (const auto* const signed_value = it->get_ptr<const nlohmann::json::number_integer_t*>();
+        signed_value != nullptr) {
+        if (*signed_value < 0) {
+            return false;
+        }
+        value = *signed_value;
+    } else if (const auto* const unsigned_value =
+                   it->get_ptr<const nlohmann::json::number_unsigned_t*>();
+               unsigned_value != nullptr) {
+        if (*unsigned_value >
+            static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max())) {
+            return false;
+        }
+        value = static_cast<std::int64_t>(*unsigned_value);
+    } else {
+        return false;
+    }
+    target = std::chrono::milliseconds{value};
+    return true;
+}
+
+/// @brief Read a claim object into a staged target.
+///
+/// @param j JSON value to probe.
+/// @param claim Destination, untouched unless every present field is valid.
+/// @return `true` when absent or valid; `false` for a non-object or a mistyped
+///         field.
+[[nodiscard]] bool read_claim(const nlohmann::json& j, SupervisionSettings::Claim& claim) noexcept {
+    const auto it = j.find("claim");
+    if (it == j.end()) {
+        return true;
+    }
+    if (!it->is_object()) {
+        return false;
+    }
+    SupervisionSettings::Claim parsed = claim;
+    if (!read_supervision_string(*it, "channel", parsed.channel) ||
+        !read_supervision_string(*it, "event", parsed.event) ||
+        !read_claim_interval(*it, parsed.interval)) {
+        return false;
+    }
+    claim = std::move(parsed);
+    return true;
+}
+
+} // namespace detail
+
+void from_json(const nlohmann::json& j, SupervisionSettings& settings) noexcept {
+    if (!j.is_object()) {
+        return;
+    }
+    SupervisionSettings parsed = settings;
+    if (!detail::read_supervision_string(j, "checkpoint_service", parsed.checkpoint_service) ||
+        !detail::read_supervision_string(j, "health_service", parsed.health_service) ||
+        !detail::read_claim(j, parsed.claim) ||
+        !detail::read_supervision_string(j, "function_group", parsed.function_group) ||
+        !detail::read_supervision_string(j, "trigger_service", parsed.trigger_service)) {
+        return;
+    }
+    settings = std::move(parsed);
+}
+
+void from_json(const nlohmann::json& j, SupervisionSettings::Claim& claim) noexcept {
+    if (!j.is_object()) {
+        return;
+    }
+    SupervisionSettings::Claim parsed = claim;
+    if (!detail::read_supervision_string(j, "channel", parsed.channel) ||
+        !detail::read_supervision_string(j, "event", parsed.event) ||
+        !detail::read_claim_interval(j, parsed.interval)) {
+        return;
+    }
+    claim = std::move(parsed);
+}
+
 namespace {
 
 /// @brief Read one optional string field, recording a finding on a wrong type.

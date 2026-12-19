@@ -74,6 +74,33 @@ void test_span_enums() {
         SamplingDecision sampling_back = SamplingDecision::Drop;
         nlohmann::from_json(j_sampling, sampling_back);
         NX_CHECK(sampling_back == SamplingDecision::RecordAndSample);
+
+        // SpanAttributeType keeps the shared enum vocabulary/JSON contract
+        // after the ADL definitions moved out of line (compile-surface wave 3).
+        struct AttributeCase {
+            tracing::SpanAttributeType value;
+            std::string_view name;
+        };
+        for (const AttributeCase& item : std::array<AttributeCase, 5>{{
+                 {tracing::SpanAttributeType::Int64, "Int64"},
+                 {tracing::SpanAttributeType::Uint64, "Uint64"},
+                 {tracing::SpanAttributeType::Double, "Double"},
+                 {tracing::SpanAttributeType::Bool, "Bool"},
+                 {tracing::SpanAttributeType::String, "String"},
+             }}) {
+            NX_CHECK(tracing::to_string(item.value) == item.name);
+            const nlohmann::json encoded = item.value;
+            NX_CHECK(encoded.is_string() && encoded.get<std::string>() == item.name);
+            tracing::SpanAttributeType parsed = tracing::SpanAttributeType::Int64;
+            nlohmann::from_json(encoded, parsed);
+            NX_CHECK(parsed == item.value);
+        }
+        for (const nlohmann::json& bad : std::array<nlohmann::json, 3>{
+                 nlohmann::json(42), nlohmann::json(nullptr), nlohmann::json("Bogus")}) {
+            tracing::SpanAttributeType kept = tracing::SpanAttributeType::Bool;
+            nlohmann::from_json(bad, kept);
+            NX_CHECK(kept == tracing::SpanAttributeType::Bool);
+        }
     }
 
     // Hostile JSON: numbers/objects/arrays/null/unknown strings on a

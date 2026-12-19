@@ -55,13 +55,13 @@
 #include <string_view>
 #include <type_traits>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 #include <nexigen/chrono/timestamp.hpp>
 #include <nexigen/tracing/span_context.hpp>
 #include <nexigen/tracing/span_enums.hpp>
 
-#include <nexigen/core/enum_traits.hpp>
+#include <nexigen/core/enum_engine.hpp>
 namespace nexigen::tracing {
 
 namespace detail {
@@ -158,20 +158,18 @@ namespace nexigen::tracing {
 /// @param j Destination document or field to overwrite.
 /// @param type Tag to serialize as its canonical-name string.
 /// @note Spec `tracing/span-enums`, requirement "Non-throwing span enum JSON
-///       serialization"; result.hpp get_ptr pattern.
-inline void to_json(nlohmann::json& j, const SpanAttributeType type) {
-    core::mandate::enum_to_json(j, type);
-}
+///       serialization"; result.hpp get_ptr pattern. The body lives in
+///       `src/tracing/vocabulary_json.cpp`.
+void to_json(nlohmann::json& j, const SpanAttributeType type);
 
 /// @brief ADL JSON reader for the attribute tag (cold path only).
 ///
 /// @param j JSON value to read.
 /// @param out Destination left unchanged for non-string or unknown input.
 /// @note Spec `tracing/span-enums`, requirement "Non-throwing span enum JSON
-///       serialization"; never throws under `JSON_NOEXCEPTION=1`.
-inline void from_json(const nlohmann::json& j, SpanAttributeType& out) noexcept {
-    core::mandate::enum_from_json(j, out);
-}
+///       serialization"; never throws under `JSON_NOEXCEPTION=1`. The body
+///       lives in `src/tracing/vocabulary_json.cpp`.
+void from_json(const nlohmann::json& j, SpanAttributeType& out) noexcept;
 
 /// @brief Inline bounds (design D5): key and value text capacities.
 ///

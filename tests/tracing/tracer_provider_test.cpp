@@ -60,6 +60,9 @@ void provider_lifecycle() {
         NX_CHECK((*first)->to_string() == "Tracer(scope=engine)");
         NX_CHECK(tracing::to_string(**first) == (*first)->to_string());
         NX_CHECK(std::format("{}", **first) == (*first)->to_string());
+        const nlohmann::json tracer_json = **first;
+        NX_CHECK(tracer_json.is_object());
+        NX_CHECK(tracer_json.at("scope").get<std::string>() == "engine");
         NX_CHECK(provider->to_string().find("TracerProvider(") == 0U);
         NX_CHECK(std::format("{}", *provider) == provider->to_string());
 

@@ -11,7 +11,7 @@
 #include <string>
 
 #include <nexigen/core/result.hpp>
-#include <nexigen/exec/instance/instance_lifecycle.hpp>
+#include <nexigen/exec/resource/resource_metadata.hpp>
 #include <nexigen/exec/process/terminated_by.hpp>
 
 namespace nexigen::exec::detail {

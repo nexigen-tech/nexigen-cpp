@@ -25,12 +25,27 @@
 #include <tuple>
 #include <utility>
 
+#include <nlohmann/json_fwd.hpp>
+
 #include <nexigen/core/result.hpp>
 #include <nexigen/core/sink_pack.hpp>
 #include <nexigen/metrics/concepts/metric_sink_concept.hpp>
 #include <nexigen/metrics/metric_snapshot.hpp>
 
 namespace nexigen::metrics {
+
+namespace detail {
+
+/// @brief Write a composite metric sink's diagnostic JSON object (cold path).
+///
+/// @param j Destination document or field to overwrite with `{"type":
+///        "CompositeMetricSink","members": members}`.
+/// @param members Number of member sinks in the composite.
+/// @note Compiled in `src/metrics/snapshot_format.cpp`; no `from_json` is
+///       provided for this factory-only composite.
+void write_composite_metric_sink_json(nlohmann::json& j, std::size_t members);
+
+} // namespace detail
 
 /// @brief Variadic fan-out over heterogeneous conforming sinks with no virtual dispatch.
 ///
@@ -138,8 +153,7 @@ template <concepts::MetricSink... Sinks>
 ///       contract"; project mandate 10 (JSON).
 template <concepts::MetricSink... Sinks>
 void to_json(nlohmann::json& j, const CompositeMetricSink<Sinks...>& sink) {
-    j = nlohmann::json{{"type", "CompositeMetricSink"},
-                       {"members", CompositeMetricSink<Sinks...>::size}};
+    detail::write_composite_metric_sink_json(j, CompositeMetricSink<Sinks...>::size);
     static_cast<void>(sink);
 }
 

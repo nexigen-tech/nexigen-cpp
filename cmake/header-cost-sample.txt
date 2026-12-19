@@ -11,8 +11,8 @@ com/pubsub/node.hpp	Module representative; most-included header in com (99 files
 contracts/app_state.hpp	Module representative; most-included header in contracts (17 files).
 diagnostics/stopwatch_state.hpp	Module representative; most-included header in diagnostics (4 files).
 logging/log_frame.hpp	Module representative; most-included header in logging (23 files).
-metrics/metric_snapshot.hpp	Module representative; most-included header in metrics (23 files).
-tracing/span_record.hpp	Module representative; most-included header in tracing (17 files).
+metrics/metric_snapshot.hpp	Module representative; most-included header in metrics (23 files); parser-free closure 17 after compile-surface-wave3 (ADR 0059).
+tracing/span_record.hpp	Module representative; most-included header in tracing (17 files); parser-free closure 9 after enum_traits->enum_engine and ADL body move (ADR 0059).
 recorder/wire_types.hpp	Module representative; most-included header in recorder (16 files).
 phm/checkpoint_claim.hpp	Module representative; most-included header in phm (8 files).
 sm/sm_manifest.hpp	Module representative; most-included header in sm (6 files).
@@ -22,16 +22,16 @@ exec/suite/suite_manifest.hpp	Module representative; most-included header in exe
 wire/can/can_message.hpp	Module representative; most-included header in wire (52 files).
 hub/hub_tree.hpp	Module representative; most-included header in hub (6 files).
 canopen/eds_dictionary.hpp	Module representative; most-included header in canopen (16 files).
-app/detail/application_impl_definitions.hpp	Heaviest custom-policy definitions support (closure 180 after the app-compile-surface-wave2 split); detail header sampled because the application body compiles through it.
-app/detail/application_impl.hpp	Declaration surface for ApplicationImpl (closure 26 after the app-compile-surface-wave2 split); detail header sampled because the application body compiles through it.
+app/detail/application_impl_definitions.hpp	Heaviest custom-policy definitions support (closure 148 after the compile-surface-wave3 parser trim; pre-wave 149); detail header sampled because the application body compiles through it.
+app/detail/application_impl.hpp	Declaration surface for ApplicationImpl (closure 24 after the compile-surface-wave3 parser trim); detail header sampled because the application body compiles through it.
 app/policies/iceoryx2_policy.hpp	Widest public policy declaration surface (closure 10; no JSON parser after the app-compile-surface-wave2 split); the transport policy a consumer pays for.
 app/telemetry_core.hpp	TelemetryCore declaration surface (closure 7 after the decompose-exec split; pre-split 125); included by most app consumers.
 metrics/meter.hpp	Metrics meter declaration surface (closure 11 after the metrics-meter-compile-surface split); supported by installed metrics/detail/meter_impl.hpp.
-metrics/metric_provider.hpp	Metrics provider declaration surface over opaque MetricProviderImpl (closure 28 after the metrics-meter-compile-surface split).
-app/detail/telemetry_core_impl.hpp	COM-free TelemetryCore definitions support (closure 102 after the metrics-meter-compile-surface split); sampled because custom-policy and application bodies compile through it.
-exec/instance/detail/instance_stop.hpp	Widest exec closure (109); detail header sampled because instance shutdown code compiles through it.
-metrics/metric_provider_config.hpp	Wave-2 heaviest JSON-free converted header (config struct pair compiled in the metrics unit; the header now reaches neither the parser nor enum_traits).
-tracing/trace_daemon_config.hpp	Wave-2 second-heaviest JSON-free converted header (daemon-config pair compiled in src/tracing/trace_daemon_config.cpp).
+metrics/metric_provider.hpp	Metrics provider declaration surface over opaque MetricProviderImpl (closure 20 after the compile-surface-wave3 parser trim).
+app/detail/telemetry_core_impl.hpp	COM-free TelemetryCore definitions support (closure 94 after the compile-surface-wave3 parser trim; pre-wave 95); sampled because custom-policy and application bodies compile through it.
+exec/instance/detail/instance_stop.hpp	Stop-path primitives over resource_metadata directly (closure 7 after the compile-surface-wave3 include trim; pre-wave 14); detail header sampled because instance shutdown code compiles through it.
+metrics/metric_provider_config.hpp	Wave-2 heaviest JSON-free converted header (closure 6; config struct pair compiled in the metrics unit; the header now reaches neither the parser nor enum_traits).
+tracing/trace_daemon_config.hpp	Wave-2 second-heaviest JSON-free converted header (closure 12; daemon-config pair compiled in src/tracing/trace_daemon_config.cpp).
 phm/phm_manifest.hpp	Wave-3 heaviest JSON-free converted header (manifest pair compiled in src/phm/phm_manifest.cpp; the header now reaches neither the parser nor enum_traits).
 recorder/recorder_daemon_config.hpp	Wave-3 second-heaviest JSON-free converted header (daemon-config pair compiled in src/recorder/recorder_daemon_config_json.cpp).
 sm/lightweight_state_machine.hpp	Wave-4 heaviest JSON-free converted header (enum pair compiled in src/sm/vocabulary_json.cpp; the header now reaches neither the parser nor enum_traits).
@@ -39,3 +39,9 @@ core/app_id.hpp	Wave-4 second-heaviest JSON-free converted header (identity pair
 synchro/sync_generator.hpp	Synchro generator declaration surface (closure 28 after the synchro-header-compile-surface split; pre-split 102); sampled because generator users include it (ADR 0053).
 synchro/sync_consumer.hpp	Synchro consumer declaration surface (closure 34 after the synchro-header-compile-surface split; pre-split 91); sampled because consumer users include it (ADR 0053).
 synchro/sync_runner.hpp	Synchro runner declaration surface (closure 36 after the synchro-header-compile-surface split; pre-split 98); sampled because runner users include it (ADR 0053).
+tracing/tracer.hpp	Wave-3 tracer handle over json_fwd; inline to_json template delegates to the compiled writer (closure 15; ADR 0059).
+tracing/scoped_span.hpp	Wave-3 span guard over json_fwd; inline to_json template delegates to the compiled writer (closure 13; ADR 0059).
+tracing/composite_trace_sink.hpp	Wave-3 composite sink over json_fwd; inline to_json template delegates to the compiled writer (closure 15; ADR 0059).
+metrics/instrument_helpers.hpp	Wave-3 instrument helper over json_fwd; classification construction compiled in snapshot_format.cpp (closure 18; ADR 0059).
+app/supervision_settings.hpp	Wave-3 supervision settings over json_fwd; readers/from_json compiled in src/app/supervision_settings.cpp (closure 7; ADR 0059).
+logging/log_daemon_config.hpp	Wave-3 daemon configuration over json_fwd; JSON bodies already compiled in src/logging/log_daemon_config.cpp (closure 12; ADR 0059).

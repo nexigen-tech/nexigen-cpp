@@ -312,8 +312,9 @@ class ValidateScriptTest(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("scope=com-viewers", probe)
-        self.assertIn("fail_under=94.7", probe)
-        for gate in ("logview=88.0", "videoview=88.0", "tools=94.0"):
+        self.assertIn("fail_under=95.2", probe)
+        for gate in ("logview=88.0", "videoview=88.0", "tools=94.0", "tools-hw=100.0",
+                     "com=97.1", "hw=96.2"):
             self.assertIn(f"--module-fail-under;{gate}", probe)
 
         result, probe = run_probe("scope_com", {"NEXIGEN_ENABLE_COM": "ON"})

@@ -28,10 +28,10 @@ Hard-real-time платформа на C++23 для симуляторов, HIL-
 | `source_cpp` | 249 |
 | `cli_tools` | 20 |
 | `capabilities` | 198 |
-| `requirements` | 1522 |
-| `scenarios` | 4339 |
-| `adrs` | 56 |
-| `archived_changes` | 335 |
+| `requirements` | 1523 |
+| `scenarios` | 4342 |
+| `adrs` | 58 |
+| `archived_changes` | 337 |
 <!-- architecture-facts:end -->
 
 ---
@@ -119,7 +119,7 @@ Hard-real-time платформа на C++23 для симуляторов, HIL-
 | `nexigen-logview` | GUI-просмотрщик живого лога | ImGui/GLFW, независимые dock-вкладки, фильтры, find, bookmarks, экспорт |
 | `nexigen-canview` | GUI-монитор CAN | ImGui/GLFW, CANopen, сессии, трассы, heatmap, клоны |
 | `nexigen-canmon`, `nexigen-canrx`, `nexigen-cantx`, `nexigen-canvbus` | Консольные CAN-утилиты (монитор, приём, передача, виртуальная шина) | общий `tools/detail/can_tool_common.hpp` |
-| `nexigen-canrx-hw`, `nexigen-cantx-hw` | Те же операции на реальном вендорском железе | вендорский адаптер |
+| `nexigen-canrx-hw`, `nexigen-cantx-hw` | Те же операции на реальном вендорском железе | вендорский адаптер и шаблонный `tools/detail/can_hw_tool.hpp` |
 
 Все инструменты собираются опционально (`NEXIGEN_BUILD_TOOLS`), GUI-инструменты —
 отдельно (`NEXIGEN_BUILD_LOGVIEW`/`NEXIGEN_BUILD_CANVIEW` + `*_GUI`).
@@ -236,7 +236,8 @@ shutdown с причиной (`requested`/`SIGINT`/`SIGTERM`/`time_base_lost`).
 |---|---|---|
 | Complexity | `cmake/check_complexity.py`, `complexity-check`, CTest `nexigen_complexity_gate` | CCN ≤ 15 в `include/ src/ tests/ tools/`, фильтр `alignas`-псевдофункций |
 | Format | CI job `format` | clang-format 22 |
-| Coverage | `coverage` target, `cmake/coverage_report.py` | line coverage, общий порог 91/92 % + пороги по модулям |
+| Coverage | `coverage`/`coverage-com` (`scripts/validate.sh --tier coverage[-com]`), `cmake/coverage_report.py` | line/branch coverage по модулям из `quality/ratchet.tsv`; 2026-12-19 измерено **96.6 %** non-COM и **95.2 %** `com-viewers`; шесть датированных целей закрыты в ADR 0058 (`tools-hw` 100 %, `hw` 100 %/96.2 %, `com` 97.2 %, ветви `com` 87.4 %, floor 87.3) |
+| Compile surface | `cmake/check_json_free.py`, `check_build_budget.py`, `check_header_closure.py` | JSON reach **1.8 %** (10 / 567), direct carriers **8**, closure >50 **3**, JSON-free список **242** заголовка (+35), header-cost sample **41** (максимум 2 095.9 ms < 5 000 ms); волна 3 закрыта ADR 0059 |
 | Sanitizers | `build-asan`, `build-tsan`, CI | ASan/UBSan и TSan |
 | Fault injection | `NEXIGEN_ENABLE_FAULT_INJECTION` | отказные пути control-plane |
 | Latency | `NEXIGEN_STRICT_LATENCY_TESTS` | гейты задержек логирования/сенсоров |

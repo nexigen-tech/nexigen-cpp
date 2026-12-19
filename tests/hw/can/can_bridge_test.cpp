@@ -11,13 +11,32 @@
 
 #include <nexigen/com/event/event_producer.hpp>
 #include <nexigen/com/pubsub/node.hpp>
+#include <nexigen/com/pubsub/service_name.hpp>
 #include <nexigen/hw/can/can_channel_config.hpp>
+#include <nexigen/hw/can/can_service_names.hpp>
 #include <nexigen/wire/can/can_message_batch.hpp>
+#include <nexigen/hw/can/com/can_message_batch_schema.hpp>
+#include <nexigen/hw/can/com/can_publisher.hpp>
 #include <nexigen/hw/can/com/can_receiver.hpp>
 #include <nexigen/hw/can/com/can_transmitter.hpp>
+#include <nexigen/hw/can/com/vendor_can_driver.hpp>
+#include <nexigen/hw/can/com/virtual_can_driver.hpp>
+
+#include <unistd.h>
 
 namespace can = nexigen::hw::can;
 namespace wire = nexigen::wire::can;
+
+#if defined(__has_feature)
+#if __has_feature(thread_sanitizer)
+#define NEXIGEN_BRIDGE_TSAN 1
+#endif
+#endif
+#if defined(__SANITIZE_THREAD__)
+#ifndef NEXIGEN_BRIDGE_TSAN
+#define NEXIGEN_BRIDGE_TSAN 1
+#endif
+#endif
 
 namespace {
 int failures = 0;
@@ -234,6 +253,324 @@ void test_backpressure_accounting() {
     check(transmitter.dropped() == 0U, "driver failure is not a queue drop");
 }
 
+class CountingSink final : public can::ICanMessageSink {
+public:
+    int count{0};
+    wire::CanMessage last{};
+    void on_message(const wire::CanMessage& message) noexcept override {
+        ++count;
+        last = message;
+    }
+};
+
+void test_vendor_driver_contract() {
+    can::VendorCanDriver driver{};
+    const auto caps = driver.capabilities();
+    check(caps.has_value(), "vendor capabilities available");
+    if (caps.has_value()) {
+        check(caps->supports_fd && caps->supports_remote && caps->hardware_timestamps,
+              "vendor capabilities flags");
+        check(caps->hardware_sequence && caps->error_frames && caps->overload_frames,
+              "vendor capabilities diagnostics");
+        check(caps->heartbeats && caps->max_channels == 16U, "vendor capabilities limits");
+    }
+    const can::CanChannelConfig config = channel("can0", 1);
+    CountingSink sink{};
+    const auto opened = driver.open_channel(config, sink);
+    check(!opened.has_value() && opened.error() == nexigen::core::ErrorCode::NotInitialized,
+          "vendor open not initialized");
+    const auto submitted = driver.submit("can0", make_message(1U, 0x123U, 10U));
+    check(!submitted.has_value() && submitted.error() == nexigen::core::ErrorCode::NotInitialized,
+          "vendor submit not initialized");
+    const auto closed = driver.close_channel("can0");
+    check(!closed.has_value() && closed.error() == nexigen::core::ErrorCode::NotInitialized,
+          "vendor close not initialized");
+}
+
+#if !defined(NEXIGEN_BRIDGE_TSAN)
+void test_virtual_driver_contract() {
+    const std::string name = std::format("vc{}", ::getpid());
+    can::VirtualCanDriver driver{"virtual-test"};
+    check(driver.usable(), "virtual driver usable");
+    const auto caps = driver.capabilities();
+    check(caps.has_value() && caps->batch_submission && caps->supports_fd, "virtual capabilities");
+    CountingSink sink{};
+    can::CanChannelConfig invalid = channel(name, 1);
+    invalid.bit_rate = 0;
+    const auto invalid_open = driver.open_channel(invalid, sink);
+    check(!invalid_open.has_value() &&
+              invalid_open.error() == nexigen::core::ErrorCode::InvalidArgument,
+          "virtual open rejects invalid config");
+    const can::CanChannelConfig config = channel(name, 1);
+    check(driver.open_channel(config, sink).has_value(), "virtual open succeeds");
+    const auto duplicate = driver.open_channel(config, sink);
+    check(!duplicate.has_value() && duplicate.error() == nexigen::core::ErrorCode::Conflict,
+          "virtual duplicate open rejected");
+    wire::CanMessage message = make_message(1U, 0x321U, 42U);
+    check(driver.submit("missing", message).error() == nexigen::core::ErrorCode::NotFound,
+          "virtual submit missing channel");
+    check(driver.submit(name, message).has_value(), "virtual single submit succeeds");
+    wire::CanMessageBatch packet = make_packet(1U, 2U);
+    check(driver.submit_batch(name, packet).has_value(), "virtual batch submit succeeds");
+    wire::CanMessageBatch empty{};
+    const auto invalid_batch = driver.submit_batch(name, empty);
+    check(!invalid_batch.has_value() &&
+              invalid_batch.error() == nexigen::core::ErrorCode::InvalidArgument,
+          "virtual batch rejects invalid packet");
+    check(driver.close_channel(name).has_value(), "virtual close succeeds");
+    check(driver.close_channel(name).error() == nexigen::core::ErrorCode::NotFound,
+          "virtual close missing channel");
+    check(driver.submit(name, message).error() == nexigen::core::ErrorCode::NotFound,
+          "virtual submit after close");
+
+    const can::CanChannelConfig rx_config = channel(name, 1);
+    check(driver.open_channel(rx_config, sink).has_value(), "virtual reopen for rx");
+    auto node = nexigen::com::Node::create();
+    check(node.has_value(), "virtual rx node created");
+    if (node.has_value()) {
+        auto service = can::vbus_rx_service(name);
+        check(service.has_value(), "virtual rx service name");
+        if (service.has_value()) {
+            auto service_name = nexigen::com::ServiceName::create(service->c_str());
+            check(service_name.has_value(), "virtual rx service name created");
+            if (service_name.has_value()) {
+                auto producer = nexigen::com::EventProducer<wire::CanMessageBatch>::create(
+                    *node, *service_name, can::batch_channel_config(), "VBRX");
+                check(producer.has_value(), "virtual rx producer created");
+                if (producer.has_value()) {
+                    const wire::CanMessageBatch batch = make_packet(1U, 1U, 500U);
+                    bool delivered = false;
+                    for (int attempt = 0; attempt < 100 && !delivered; ++attempt) {
+                        static_cast<void>(
+                            producer->publish(batch, wire::event_rx,
+                                              nexigen::com::EventTime{
+                                                  500U, nexigen::com::TimestampDomain::Hardware}));
+                        delivered = wait_for([&] { return sink.count >= 1; });
+                    }
+                    check(delivered, "virtual rx delivers batch callback");
+                    wire::CanMessageBatch wrong = make_packet(2U, 1U, 600U);
+                    static_cast<void>(producer->publish(
+                        wrong, wire::event_rx,
+                        nexigen::com::EventTime{600U, nexigen::com::TimestampDomain::Hardware}));
+                    wire::CanMessageBatch gap = batch;
+                    gap.first_sequence = 20U;
+                    const int before_gap = sink.count;
+                    check(producer
+                              ->publish(gap, wire::event_rx,
+                                        nexigen::com::EventTime{
+                                            700U, nexigen::com::TimestampDomain::Hardware})
+                              .has_value(),
+                          "virtual rx gap publish");
+                    check(wait_for([&] { return sink.count >= before_gap + 1; }),
+                          "virtual rx gap delivered");
+                }
+            }
+        }
+    }
+}
+
+void test_virtual_driver_attach_limit() {
+    can::VirtualCanDriver driver{"virtual-limit"};
+    std::array<CountingSink, 17> sinks{};
+    bool failed = false;
+    for (std::size_t index = 0U; index < sinks.size(); ++index) {
+        const std::string name = std::format("lim{}{}", ::getpid(), index);
+        const can::CanChannelConfig config = channel(name, static_cast<std::uint16_t>(index + 1U));
+        const auto opened = driver.open_channel(config, sinks[index]);
+        if (!opened.has_value()) {
+            check(index == 16U, "virtual attach limit at sixteenth slot");
+            check(opened.error() == nexigen::core::ErrorCode::SystemError,
+                  "virtual attach failure is SystemError");
+            failed = true;
+            break;
+        }
+    }
+    check(failed, "virtual open hits consumer capacity");
+}
+
+#endif
+
+void test_can_publisher_contract() {
+    auto node = nexigen::com::Node::create();
+    check(node.has_value(), "publisher node created");
+    if (!node.has_value()) {
+        return;
+    }
+    const std::string name = std::format("pub{}", ::getpid());
+    auto service = can::tx_service(name);
+    check(service.has_value(), "publisher tx service");
+    if (!service.has_value()) {
+        return;
+    }
+    auto service_name = nexigen::com::ServiceName::create(service->c_str());
+    check(service_name.has_value(), "publisher service name");
+    if (!service_name.has_value()) {
+        return;
+    }
+    auto producer = nexigen::com::EventProducer<wire::CanMessageBatch>::create(
+        *node, *service_name, can::batch_channel_config());
+    check(producer.has_value(), "publisher event producer");
+    if (!producer.has_value()) {
+        return;
+    }
+    can::CanPublisher publisher{&*producer, 1U, *node, can::can_message_batch_schema()};
+    check(publisher.to_string().find("channel_id=1") != std::string::npos, "publisher to_string");
+    check(std::format("{}", publisher) == publisher.to_string(), "publisher formatter");
+    wire::CanMessage valid = make_message(1U, 0x10U, 100U);
+    check(publisher.send(valid).has_value(), "publisher accepts valid message");
+    check(wait_for([&] { return publisher.stats().sent >= 1U; }), "publisher flushes batch");
+    wire::CanMessage wrong = make_message(2U, 0x11U, 100U);
+    check(publisher.send(wrong).error() == nexigen::core::ErrorCode::InvalidArgument,
+          "publisher rejects wrong channel");
+    wire::CanMessage invalid = make_message(1U, 0x12U, 100U);
+    invalid.dlc = 9U;
+    check(publisher.send(invalid).error() == nexigen::core::ErrorCode::InvalidArgument,
+          "publisher rejects invalid message");
+    wire::CanMessage error = make_message(1U, 0x13U, 100U);
+    error.kind = wire::CanMessageKind::Error;
+    error.dlc = 0U;
+    check(publisher.send(error).error() == nexigen::core::ErrorCode::InvalidArgument,
+          "publisher rejects error frame");
+    wire::CanMessage no_stamp = make_message(1U, 0x14U, 0U);
+    no_stamp.origin = wire::CanMessageOrigin::Unknown;
+    check(publisher.send(no_stamp).has_value(), "publisher fills zero timestamp");
+    check(publisher.stats().failed >= 3U, "publisher counts failed sends");
+
+    can::CanPublisher unbound{nullptr, 1U, *node, can::can_message_batch_schema()};
+    check(unbound.send(valid).error() == nexigen::core::ErrorCode::NotInitialized,
+          "publisher rejects null producer");
+}
+
+void test_receiver_branches() {
+    auto node = nexigen::com::Node::create();
+    check(node.has_value(), "receiver node created");
+    if (!node.has_value()) {
+        return;
+    }
+    const std::string name = std::format("rx{}", ::getpid());
+    can::CanChannelConfig config = channel(name, 1);
+    config.status_interval_ns = 0U;
+    const std::vector<can::CanChannelConfig> configs{config};
+    auto rx_service = can::rx_service(name);
+    auto status_service = can::status_service(name);
+    check(rx_service.has_value() && status_service.has_value(), "receiver service names");
+    if (!rx_service.has_value() || !status_service.has_value()) {
+        return;
+    }
+    auto rx_name = nexigen::com::ServiceName::create(rx_service->c_str());
+    auto status_name = nexigen::com::ServiceName::create(status_service->c_str());
+    if (!rx_name.has_value() || !status_name.has_value()) {
+        return;
+    }
+    auto producer = nexigen::com::EventProducer<wire::CanMessageBatch>::create(
+        *node, *rx_name, can::batch_channel_config());
+    auto status_producer = nexigen::com::EventProducer<wire::CanChannelStatus>::create(
+        *node, *status_name, can::status_channel_config());
+    check(producer.has_value() && status_producer.has_value(), "receiver producers created");
+    if (!producer.has_value() || !status_producer.has_value()) {
+        return;
+    }
+    std::array<nexigen::com::EventProducer<wire::CanMessageBatch>*, 1> producers{&*producer};
+    std::array<nexigen::com::EventProducer<wire::CanChannelStatus>*, 1> statuses{&*status_producer};
+    can::test::FakeCanDriver driver{};
+    can::CanReceiver receiver{driver, *node, configs, producers, statuses};
+    check(receiver.to_string().find("channels=1") != std::string::npos, "receiver to_string");
+    check(std::format("{}", receiver) == receiver.to_string(), "receiver formatter");
+    wire::CanMessage unknown = make_message(9U, 0x1U, 10U);
+    receiver.on_message(unknown);
+    check(receiver.start().has_value(), "receiver starts with producers");
+    driver.emit(make_message(1U, 0x20U, 100U));
+    driver.emit(make_message(1U, 0x21U, 110U));
+    check(wait_for([&] { return receiver.to_string().find("published=0") == std::string::npos; }),
+          "receiver publishes message batch");
+    receiver.stop();
+    check(producer->stats().published >= 1U, "receiver batch publish recorded");
+    check(status_producer->stats().published >= 1U, "receiver status publish recorded");
+    receiver.stop();
+
+    can::CanChannelConfig drop_config = channel(name, 1);
+    drop_config.drop_oldest = true;
+    const std::vector<can::CanChannelConfig> drop_configs{drop_config};
+    std::array<nexigen::com::EventProducer<wire::CanMessageBatch>*, 1> nulls{nullptr};
+    can::test::FakeCanDriver drop_driver{};
+    can::CanReceiver dropping{drop_driver, *node, drop_configs, nulls};
+    for (int index = 0; index < 5000; ++index) {
+        dropping.on_message(make_message(1U, static_cast<std::uint32_t>(index), 100U));
+    }
+    check(dropping.start().has_value(), "dropping receiver starts");
+    drop_driver.emit(make_message(1U, 0x99U, 200U));
+    dropping.stop();
+    check(drop_driver.opened.empty(), "dropping receiver closes channels");
+}
+
+void test_transmitter_status_and_retry() {
+    auto node = nexigen::com::Node::create();
+    check(node.has_value(), "transmitter node created");
+    if (!node.has_value()) {
+        return;
+    }
+    const std::string name = std::format("tx{}", ::getpid());
+    can::CanChannelConfig config = channel(name, 1);
+    config.status_interval_ns = 0U;
+    const std::vector<can::CanChannelConfig> configs{config};
+    auto status_service = can::status_service(name);
+    if (!status_service.has_value()) {
+        return;
+    }
+    auto status_name = nexigen::com::ServiceName::create(status_service->c_str());
+    if (!status_name.has_value()) {
+        return;
+    }
+    auto status_producer = nexigen::com::EventProducer<wire::CanChannelStatus>::create(
+        *node, *status_name, can::status_channel_config());
+    check(status_producer.has_value(), "transmitter status producer");
+    if (!status_producer.has_value()) {
+        return;
+    }
+    std::array<nexigen::com::EventProducer<wire::CanChannelStatus>*, 1> statuses{&*status_producer};
+
+    {
+        can::test::FakeCanDriver driver{};
+        driver.fail_submits = 2;
+        can::CanTransmitter transmitter{driver, *node, configs, statuses};
+        wire::CanMessageBatch reserved = make_packet(1U, 1U);
+        reserved.reserved = 1U;
+        check(!transmitter.enqueue_batch(name, reserved).has_value(),
+              "transmitter rejects reserved batch field");
+        check(transmitter.enqueue("missing", make_message(1U, 0x33U, 100U)).error() ==
+                  nexigen::core::ErrorCode::NotFound,
+              "transmitter rejects unknown channel");
+        check(transmitter.start().has_value(), "transmitter starts with status");
+        check(transmitter.enqueue(name, make_message(1U, 0x31U, 100U)).has_value(),
+              "retry message enqueued");
+        check(wait_for([&] { return transmitter.submitted() == 1U; }), "retry message delivered");
+        transmitter.stop();
+        check(driver.opened.empty(), "retry stop closes channels");
+    }
+    {
+        can::test::FakeCanDriver driver{};
+        driver.submit_status = std::unexpected(nexigen::core::ErrorCode::SystemError);
+        can::CanTransmitter transmitter{driver, *node, configs, statuses};
+        check(transmitter.start().has_value(), "failing transmitter starts");
+        check(transmitter.enqueue(name, make_message(1U, 0x32U, 100U)).has_value(),
+              "failing message enqueued");
+        check(wait_for([&] { return transmitter.failed() == 1U; }), "system error counted");
+        transmitter.stop();
+        check(driver.opened.empty(), "failing stop closes channels");
+    }
+    {
+        can::test::FakeCanDriver driver{};
+        can::CanTransmitter transmitter{driver, *node, configs, statuses};
+        check(transmitter.start().has_value(), "status transmitter starts");
+        const std::uint64_t before = status_producer->stats().published;
+        driver.emit(make_message(1U, 0x30U, 100U));
+        check(status_producer->stats().published == before + 1U,
+              "transmitter publishes driver status");
+        transmitter.stop();
+        check(driver.opened.empty(), "status stop closes channels");
+    }
+}
+
 void test_single_message_compat() {
     can::test::FakeCanDriver driver{};
     const std::vector<can::CanChannelConfig> configs{channel("can0", 1)};
@@ -258,6 +595,14 @@ int main() {
     test_packet_rejection();
     test_full_queue_accounting();
     test_backpressure_accounting();
+    test_vendor_driver_contract();
+#if !defined(NEXIGEN_BRIDGE_TSAN)
+    test_virtual_driver_contract();
+    test_virtual_driver_attach_limit();
+#endif
+    test_can_publisher_contract();
+    test_receiver_branches();
+    test_transmitter_status_and_retry();
     test_single_message_compat();
 
     can::test::FakeCanDriver driver{};

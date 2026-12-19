@@ -357,10 +357,10 @@ public:
         snapshot.max = state.max;
         snapshot.mean = state.mean;
         snapshot.stddev = detail::population_std(state);
-        j = detail::classification_json(
-            DescriptiveStatistics::kind, DescriptiveStatistics::concurrency,
+        detail::write_classification_json(
+            j, DescriptiveStatistics::kind, DescriptiveStatistics::concurrency,
             DescriptiveStatistics::access, DescriptiveStatistics::reset);
-        j["statistics"] = snapshot;
+        detail::write_statistics_field_json(j, snapshot);
     }
 
 private:

@@ -1,5 +1,141 @@
 # Changelog
 
+## Unreleased — compile-surface-wave3
+
+Remove the full `nlohmann/json.hpp` parser from inline diagnostic/template JSON
+headers without adding a public header, support header, `.cpp`, module, edge or
+target (ADR 0059; byte-identical JSON/diagnostics, no runtime or hot-path change).
+
+- **Metrics.** `metrics/metric_record.hpp` and
+  `metrics/instrument_helpers.hpp` use `nlohmann/json_fwd.hpp`; the former
+  inline `classification_json`, the six concrete instrument `to_json` payload
+  writes and `CompositeMetricSink`'s write-only template delegate to compiled
+  non-template writers in `src/metrics/snapshot_format.cpp`; 17 public
+  `metrics` headers become parser-free (`metric_record` closure 13,
+  `metric_snapshot` 17, `instrument_helpers` 18).
+- **Tracing.** `tracing/span_record.hpp` uses `json_fwd` + `enum_engine`, with
+  `SpanAttributeType` ADL bodies moved to `src/tracing/vocabulary_json.cpp`;
+  `tracer.hpp`, `scoped_span.hpp` and `composite_trace_sink.hpp` keep their
+  inline `to_json` templates but delegate to compiled writers in
+  `src/tracing/record_format.cpp` (no `from_json` added for factory-bound live
+  handles). 12 public `tracing` headers become parser-free (`span_record` 9,
+  `tracer` 15, `scoped_span` 13, `composite_trace_sink` 15).
+- **App / logging / exec.** `app/supervision_settings.hpp` moves its readers
+  and both `from_json` bodies into `src/app/supervision_settings.cpp` and uses
+  `json_fwd`; `logging/log_daemon_config.hpp` switches to `json_fwd`;
+  `exec/instance/detail/instance_stop.hpp` includes
+  `exec/resource/resource_metadata.hpp` directly (closure 14 → 7) while its
+  `.cpp` keeps the file-I/O/JSON includes; `app/detail/application_impl_definitions.hpp`
+  and `telemetry_core_impl.hpp` become transitively parser-free and lose one
+  closure each (149 → 148, 95 → 94).
+- **Budgets and JSON-free list.** `cmake/json-free-headers.txt` gains 35
+  previously parser-free public headers (3 app, 2 exec-control metrics,
+  1 logging, 17 metrics, 12 tracing; 207 → 242 entries). `quality/build-budget.tsv`
+  lowers `json_reach_share` 7.9 → 1.8 % (45/567 → 10/567), `json_direct_carriers`
+  16 → 8 with ADR 0059 cited; `public_headers` 567, `header_ratio` 1.422,
+  `header_closure_over_50` 3 and `source_cpp` 249 stay unchanged. Eight direct
+  JSON keepers and 10 reachable public headers are recorded as the floor.
+- **Sampled cost.** `cmake/header-cost-sample.txt` grows 35 → 41 headers (new
+  samples `tracing/tracer.hpp`, `tracing/scoped_span.hpp`,
+  `tracing/composite_trace_sink.hpp`, `metrics/instrument_helpers.hpp`,
+  `app/supervision_settings.hpp`, `logging/log_daemon_config.hpp`); the release
+  COM measurement records all 41 maxima below 5 000 ms (max 2 095.9 ms; changed
+  samples dropped 28–43 % despite host drift).
+- **Docs and facts.** Added `docs/adr/0059-compile-surface-wave3.md`; updated
+  `docs/agents/quality-gates.md`, `docs/agents/architecture-rules.md`,
+  `docs/architecture.md`, `docs/project-brief.md`, `docs/project-overview.md`,
+  `docs/project-overview-rus.md` (+ regenerated
+  `docs/project-overview-rus.doc`), `quality/traceability.tsv` and generated
+  fact regions. Facts after archive: requirements 1 522 → 1 523, scenarios
+  4 339 → 4 342, ADRs 57 → 58, archived changes 336 → 337; headers 620
+  (567 public + 53 detail), `source_cpp` 249, modules 19, CLI tools 20
+  unchanged.
+- **Verification.** Targeted Debug COM-free (6/6) and Release COM (13/13,
+  including configure equivalence and install surface) checks are green;
+  `tests/packaging/smoke_test.sh build-release-com` passes (standalone public
+  headers and installed JSON consumers); `scripts/run-quality-gates.sh` and
+  static gates are green. Canonical coverage tiers run sequentially with
+  `-j 64`: non-COM 50/50 tests, 28 072 / 29 065 = 96.6 % lines / 15 871 /
+  18 680 = 85.0 % branches; COM 156/156 tests, 54 057 / 56 761 = 95.2 % lines
+  / 27 449 / 33 765 = 81.3 % branches, `metrics` 96.8 %, `tracing` 96.9 %,
+  `com` 97.2 % (branch 87.4 %). The first COM coverage pass caught the new
+  double-gauge/exponential-scale writers at metrics 96.5 % against 96.6 %; two
+  existing-suite serialization assertions closed the gap without changing any
+  floor or exclusion. Full sequential eight-cell matrix
+  (`NEXIGEN_ICEORYX2_SOURCE_DIR=$PWD/build-release-com/_deps/iceoryx2-src scripts/run-test-matrix.sh -j 64`)
+  passed all eight Debug/Release/TSan/ASan × COM/COM-free cells with zero
+  failures: `debug-nocom` 128/130 (2 skipped, 118 s), `debug-com` 236/237
+  (1 skipped, 312 s), `release-nocom` 128/130 (119 s), `release-com` 236/237
+  (312 s), `tsan-nocom` 128/130 (241 s), `tsan-com` 236/237 (446 s),
+  `asan-nocom` 128/130 (148 s), `asan-com` 236/237 (396 s); only the named
+  pre-existing `can_vcan_smoke` and COM-free `nexigen_install_surface_test`
+  skips remain. Facts after archive: requirements 1 522 → 1 523, scenarios
+  4 339 → 4 342, ADRs 57 → 58, archived changes 336 → 337; headers 620,
+  `source_cpp` 249, modules 19 and CLI tools 20 unchanged.
+
+## Unreleased — coverage-debt-wave2
+
+Close the six remaining dated coverage targets with deterministic tests and
+ratchet them to their measured values (ADR 0058; no production behavior, API,
+floor reduction or exclusion changes).
+
+- **Hardware tools (`tools-hw` → 100.0 %).** The coverage CTest filter now runs
+  the deterministic `nexigen_canrx_hw_help` / `nexigen_cantx_hw_help` tests;
+  `nexigen_can_tool_cli` and `tests/tools/can_tool_cli_test.sh` exercise both
+  hardware binaries' help, invalid/missing options and `NotInitialized`
+  fail-fast paths. Shared rx/tx orchestration moved to
+  `tools/detail/can_hw_tool.hpp` (templated runtime factory/driver; thin
+  `main.cpp` wrappers pass `VendorCanDriver`), added to the `tools-hw` bucket
+  in `cmake/coverage_report.py`; `nexigen_can_tool_common_tests` drives it
+  with a fake runtime and `FakeCanDriver`.
+- **`hw` → 100.0 % non-COM / 96.2 % COM.** Extended `tests/hw/can/` vocabulary,
+  transport and bridge suites for `CanChannelConfig`, service names,
+  capabilities, channel sets/tracker, default batch fallback,
+  `VendorCanDriver`, `VirtualCanDriver`, `CanReceiver`, `CanTransmitter` and
+  `CanPublisher` success/error/rollback/status paths.
+- **`com` line ≥ 97.0 %, branch ≥ 85.0 %.** Extended existing `tests/com/`
+  event-system and COM suites for event consumer/set/waitset/field/schema,
+  pub/sub and request-response error branches, e2e wrappers/codec, partial and
+  empty meter bindings, variable publisher exhaustion/move assignment, sample
+  move assignment and video-frame validation; measured **2 672 / 2 750 = 97.2
+  %** lines (branch **1 092 / 1 249 = 87.4 %**).
+- **Viewers aggregate `com-viewers` → 95.2 %.** Added deterministic canview
+  session-export format/error and config path/validation tests; canonical COM
+  viewer aggregate measures **53 997 / 56 706 = 95.2 %** (branch **27 431 /
+  33 748 = 81.3 %**) with `canview` 91.0 %, `logview` 93.2 %, `videoview` 94.7
+  % and `tools` 94.1 %.
+- **Fixture and sanitizer notes.** Updated `tests/quality/validate_script_test.py`
+  expectations for the new `com-viewers` floor `95.2` and closed module rows
+  (`tools-hw=100.0`, `com=97.1`, `hw=96.2`). The virtual-driver open/close
+  contract tests are skipped only in the TSan cell (`NEXIGEN_BRIDGE_TSAN`)
+  because the existing virtual-driver wait-loop shares the `EventConsumerSet`
+  with channel mutation; the canonical non-TSan coverage tier exercises them
+  (accepted and documented in ADR 0058).
+- **Ratchet (ADR 0058).** Closed the dated rows `coverage.module tools-hw`
+  (`100.0 100.0 -`), `coverage.module hw` (`96.2 96.2 -`),
+  `coverage.module.com hw` (`96.2 96.2 -`), `coverage.module com`
+  (`97.1 97.1 -`), `coverage.branch com` (`87.3 87.3 -`) and
+  `coverage.total com-viewers` (`95.2 95.2 -`), all citing
+  `0058-coverage-debt-wave2.md`; every other row is unchanged and no
+  exclusion was added (`cmake/coverage-exclusions.tsv` remains 7 files / 14
+  lines).
+- **Docs and facts.** Added `docs/adr/0058-coverage-debt-wave2.md` and updated
+  `docs/agents/quality-gates.md`, `docs/architecture.md`,
+  `docs/project-brief.md`, `docs/project-overview.md`,
+  `docs/project-overview-rus.md` (+ regenerated
+  `docs/project-overview-rus.doc`), `README.md`, `quality/traceability.tsv` and
+  the canonical fact regions (ADRs 56 → 57; archived changes 335 → 336 after
+  archive; capabilities 198, requirements 1 522, scenarios 4 339, headers 620
+  (567 public + 53 detail), `source_cpp` 249, modules 19, CLI tools 20).
+- **Verification.** Canonical `--tier coverage` (50/50 tests; 28 015 / 29 012 =
+  96.6 %, `hw` 197 / 197 = 100.0 %), `--tier coverage-com` (156/156 tests;
+  53 997 / 56 706 = 95.2 %, `com` 97.2 % line / 87.4 % branch, `hw` 96.2 %,
+  `tools-hw` 100.0 %, `canview` 91.0 %, `logview` 93.2 %, `videoview` 94.7 %)
+  and `--tier viewers` (24/24) are green with the new floors; the full
+  sequential eight-cell matrix (`scripts/run-test-matrix.sh -j 64`) passed all
+  Debug/Release/TSan/ASan × COM/COM-free cells with zero failures (per-cell
+  results in ADR 0058).
+
 ## Unreleased — harden-closeout-checks
 
 Harden the change close-out checks without changing runtime, production code,

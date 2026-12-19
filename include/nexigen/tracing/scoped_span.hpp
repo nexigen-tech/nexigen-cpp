@@ -25,7 +25,7 @@
 #include <type_traits>
 #include <utility>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 #include <nexigen/core/result.hpp>
 #include <nexigen/tracing/active_span_stack.hpp>
@@ -34,6 +34,23 @@
 #include <nexigen/tracing/span_record.hpp>
 
 namespace nexigen::tracing {
+
+namespace detail {
+
+/// @brief Write a guard's live diagnostic JSON object (cold path).
+///
+/// @param j Destination document or field to overwrite with `name`, `kind`,
+///        `status` and `active`.
+/// @param name Guard record name view.
+/// @param kind Guard record kind.
+/// @param status Current guard status.
+/// @param active Whether the guard is active (`ScopedSpan::active()`).
+/// @note Compiled in `src/tracing/record_format.cpp`; no `from_json` is
+///       provided for this factory-bound guard.
+void write_scoped_span_json(nlohmann::json& j, std::string_view name, SpanKind kind,
+                            SpanStatus status, bool active);
+
+} // namespace detail
 
 /// @brief Construction tag defined in `tracer.hpp`; only a `Tracer` can mint one.
 class SpanPasskey; // defined in tracer.hpp; the by-ref parameter below keeps
@@ -368,12 +385,8 @@ template <std::size_t SC, std::size_t MT>
 ///       surface": factory-bound types are deliberately not deserializable.
 template <std::size_t SC, std::size_t MT>
 void to_json(nlohmann::json& j, const ScopedSpan<SC, MT>& span) {
-    j = nlohmann::json{
-        {"name", std::string(span.record().name_view())},
-        {"kind", span.record().kind},
-        {"status", span.record().status},
-        {"active", span.active()},
-    };
+    detail::write_scoped_span_json(j, span.record().name_view(), span.record().kind,
+                                   span.record().status, span.active());
 }
 
 } // namespace nexigen::tracing

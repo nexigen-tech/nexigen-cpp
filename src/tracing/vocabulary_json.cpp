@@ -11,6 +11,7 @@
 #include <nexigen/tracing/rotation_policy.hpp>
 #include <nexigen/tracing/sampling_decision.hpp>
 #include <nexigen/tracing/span_kind.hpp>
+#include <nexigen/tracing/span_record.hpp>
 #include <nexigen/tracing/span_status.hpp>
 
 namespace nexigen::tracing {
@@ -44,6 +45,14 @@ void to_json(nlohmann::json& j, const SpanStatus spanStatus) {
 }
 
 void from_json(const nlohmann::json& j, SpanStatus& out) noexcept {
+    core::mandate::enum_from_json(j, out);
+}
+
+void to_json(nlohmann::json& j, const SpanAttributeType type) {
+    core::mandate::enum_to_json(j, type);
+}
+
+void from_json(const nlohmann::json& j, SpanAttributeType& out) noexcept {
     core::mandate::enum_from_json(j, out);
 }
 

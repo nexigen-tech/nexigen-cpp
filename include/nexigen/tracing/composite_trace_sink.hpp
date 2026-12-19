@@ -28,7 +28,7 @@
 #include <tuple>
 #include <utility>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 #include <nexigen/core/result.hpp>
 #include <nexigen/core/sink_pack.hpp>
@@ -36,6 +36,19 @@
 #include <nexigen/tracing/span_record.hpp>
 
 namespace nexigen::tracing {
+
+namespace detail {
+
+/// @brief Write a composite sink's diagnostic JSON object (cold path).
+///
+/// @param j Destination document or field to overwrite with `{"type":
+///        "CompositeTraceSink","members": members}`.
+/// @param members Number of member sinks in the composite.
+/// @note Compiled in `src/tracing/record_format.cpp`; no `from_json` is
+///       provided for this factory-bound composite.
+void write_composite_trace_sink_json(nlohmann::json& j, std::size_t members);
+
+} // namespace detail
 
 /// @brief Variadic fan-out over heterogeneous conforming sinks, no virtual
 ///        dispatch.
@@ -174,8 +187,7 @@ template <concepts::TraceSink... Sinks>
 ///       surfaces"; project mandate 10 (JSON).
 template <concepts::TraceSink... Sinks>
 void to_json(nlohmann::json& j, const CompositeTraceSink<Sinks...>& sink) {
-    j = nlohmann::json{{"type", "CompositeTraceSink"},
-                       {"members", CompositeTraceSink<Sinks...>::size}};
+    detail::write_composite_trace_sink_json(j, CompositeTraceSink<Sinks...>::size);
     static_cast<void>(sink);
 }
 

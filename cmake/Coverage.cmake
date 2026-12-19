@@ -139,12 +139,12 @@ if(NEXIGEN_ENABLE_COVERAGE)
         # lifecycle tests drive each daemon's argument parsing, validation,
         # startup and shutdown. Live COM services stay serialized via
         # RUN_SERIAL/RESOURCE_LOCK, and the coverage target itself runs tests
-        # without parallelism. Only hardware-only help stays excluded (change
-        # raise-tools-coverage, design D2; change raise-aggregate-coverage).
+        # without parallelism. The hardware tool help tests are deterministic
+        # and included; the hardware entry points are exercised further by
+        # nexigen_can_tool_cli (change coverage-debt-wave2, task 1.1).
         COMMAND ${CMAKE_CTEST_COMMAND} --test-dir ${CMAKE_BINARY_DIR}
                 --output-on-failure
                 -R "^(nexigen_.*_tests|nexigen_(exec|hub|chronod|phmd|sm|em|logd|metricsd|traced|recd|export|canrx|cantx|canmon|canvbus)_.*|nexigen_can_tool_cli|nexigen_(canview|logview|videoview)_.*|can_virtual_e2e|can_fault_seed_smoke|can_heartbeat_smoke|can_decode_smoke)$"
-                -E "(^nexigen_.*_hw_help$)"
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cmake/coverage_report.py
                 --build-dir ${CMAKE_BINARY_DIR}
                 --source-dir ${CMAKE_CURRENT_SOURCE_DIR}

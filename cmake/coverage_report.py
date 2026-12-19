@@ -50,7 +50,7 @@ SOURCE_SUFFIXES = (".cpp", ".cc", ".cxx", ".c")
 HARDWARE_TOOLS = ("nexigen-canrx-hw", "nexigen-cantx-hw")
 # Shared glue included only by the hardware CAN entry points above; it belongs
 # to the same deferred bucket (change raise-aggregate-coverage).
-HARDWARE_TOOL_FILES = ("tools/detail/can_tool_common.hpp",)
+HARDWARE_TOOL_FILES = ("tools/detail/can_tool_common.hpp", "tools/detail/can_hw_tool.hpp")
 # The report prints one decimal, so a value that displays as the floor must not
 # fail it: allow half of the displayed unit (0.05 percentage points).
 TOLERANCE = 0.05

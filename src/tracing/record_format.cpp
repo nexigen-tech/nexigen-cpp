@@ -401,6 +401,28 @@ std::string to_string(const SpanRecord& record) {
     return record.to_string();
 }
 
+namespace detail {
+
+void write_tracer_json(nlohmann::json& j, std::string_view scope) {
+    j = nlohmann::json{{"scope", std::string(scope)}};
+}
+
+void write_scoped_span_json(nlohmann::json& j, std::string_view name, SpanKind kind,
+                            SpanStatus status, bool active) {
+    j = nlohmann::json{
+        {"name", std::string(name)},
+        {"kind", kind},
+        {"status", status},
+        {"active", active},
+    };
+}
+
+void write_composite_trace_sink_json(nlohmann::json& j, std::size_t members) {
+    j = nlohmann::json{{"type", "CompositeTraceSink"}, {"members", members}};
+}
+
+} // namespace detail
+
 void to_json(nlohmann::json& j, const SpanRecord& record) {
     nlohmann::json attributes = nlohmann::json::array();
     for (std::size_t i = 0; i < record.attribute_count && i < MaxAttributes; ++i) {

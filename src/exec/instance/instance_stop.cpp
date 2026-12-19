@@ -12,6 +12,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <nexigen/exec/process/exit_metadata.hpp>
 #include <nexigen/exec/process/sys_helpers.hpp>
 #include <nexigen/exec/instance/instance_file_io.hpp>
 

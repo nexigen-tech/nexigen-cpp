@@ -1895,6 +1895,7 @@ void test_consumer_set_timeout_and_text() {
     if (timed.has_value()) {
         NX_CHECK(*timed == com::WaitOutcome::Timeout);
     }
+    static_cast<void>(set.wait_for(std::chrono::milliseconds{0}));
     // A coalesced wake-up is observed by the blocking wait.
     set.wake_up();
     const auto woken = set.wait();
@@ -1958,12 +1959,388 @@ void test_endpoint_limits() {
 }
 
 /// @brief Clears injected producer faults on construction and destruction.
+/// @brief Clears injected producer faults on construction and destruction.
 struct FaultGuard {
     FaultGuard() noexcept { com::detail::EventProducerFaults::reset(); }
     ~FaultGuard() { com::detail::EventProducerFaults::reset(); }
     FaultGuard(const FaultGuard&) = delete;
     FaultGuard& operator=(const FaultGuard&) = delete;
 };
+
+class FailingDrainConsumer final : public com::IEventConsumer {
+public:
+    explicit FailingDrainConsumer(com::EventListener listener) noexcept
+        : listener_(std::move(listener)) {}
+
+    [[nodiscard]] com::Status drain() noexcept override {
+        return std::unexpected(com::Error::ConnectionFailure);
+    }
+
+    [[nodiscard]] com::Status consume_activation() noexcept override { return {}; }
+
+    [[nodiscard]] const com::EventListener& listener() const noexcept override { return listener_; }
+
+    [[nodiscard]] bool attached_to_set() const noexcept override { return attached_; }
+
+    void set_attached_to_set(bool attached) noexcept override { attached_ = attached; }
+
+    [[nodiscard]] std::uint64_t received() const noexcept override { return 0U; }
+
+    [[nodiscard]] std::string to_string() const override { return "FailingDrainConsumer()"; }
+
+private:
+    com::EventListener listener_;
+    bool attached_{false};
+};
+
+struct EventTestMeter {
+    struct Counter {
+        std::uint64_t value{0};
+        void add(std::uint64_t delta) noexcept { value += delta; }
+        void inc() noexcept { ++value; }
+    };
+
+    Counter published{};
+    Counter publish_failed{};
+    Counter received{};
+    Counter lost{};
+    Counter duplicates{};
+
+    template <auto... Policies>
+    [[nodiscard]] nexigen::core::Result<Counter*> create_counter(std::string_view name,
+                                                                 std::string_view = {}) noexcept {
+        if (name == "published") return &published;
+        if (name == "publish_failed") return &publish_failed;
+        if (name == "received") return &received;
+        if (name == "lost") return &lost;
+        if (name == "duplicates") return &duplicates;
+        return std::unexpected(nexigen::core::ErrorCode::InvalidArgument);
+    }
+};
+
+static_assert(nexigen::core::concepts::MeterLike<EventTestMeter>);
+
+void test_consumer_set_drain_failure() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    auto name = make_name("drain-failure");
+    NX_CHECK(name.has_value());
+    if (!name.has_value()) {
+        return;
+    }
+    const com::EventOptions options{1U, 1U, 1U};
+    auto listener = com::EventListener::create(*node, *name, options);
+    auto notifier = com::EventNotifier::create(*node, *name, options);
+    NX_CHECK(listener.has_value() && notifier.has_value());
+    if (!listener.has_value() || !notifier.has_value()) {
+        return;
+    }
+    FailingDrainConsumer consumer(std::move(*listener));
+    com::EventConsumerSet<1> set{*node};
+    NX_CHECK(static_cast<bool>(set));
+    NX_CHECK(set.attach(consumer).has_value());
+    const auto drained = set.drain_all();
+    NX_CHECK(!drained.has_value() && drained.error() == com::Error::ConnectionFailure);
+    const auto timed = set.wait_for(std::chrono::milliseconds{5});
+    NX_CHECK(!timed.has_value() && timed.error() == com::Error::ConnectionFailure);
+    NX_CHECK(notifier->notify().has_value());
+    const auto waited = set.wait();
+    NX_CHECK(!waited.has_value() && waited.error() == com::Error::ConnectionFailure);
+}
+
+class FailingDrainAfterActivationConsumer final : public com::IEventConsumer {
+public:
+    explicit FailingDrainAfterActivationConsumer(com::EventListener listener) noexcept
+        : listener_(std::move(listener)) {}
+
+    [[nodiscard]] com::Status drain() noexcept override {
+        if (armed_) {
+            return std::unexpected(com::Error::ConnectionFailure);
+        }
+        return {};
+    }
+
+    [[nodiscard]] com::Status consume_activation() noexcept override {
+        armed_ = true;
+        return {};
+    }
+
+    [[nodiscard]] const com::EventListener& listener() const noexcept override { return listener_; }
+    [[nodiscard]] bool attached_to_set() const noexcept override { return attached_; }
+    void set_attached_to_set(bool attached) noexcept override { attached_ = attached; }
+    [[nodiscard]] std::uint64_t received() const noexcept override { return 0U; }
+    [[nodiscard]] std::string to_string() const override {
+        return "FailingDrainAfterActivationConsumer()";
+    }
+
+private:
+    com::EventListener listener_;
+    bool attached_{false};
+    bool armed_{false};
+};
+
+class ListenerAliasConsumer final : public com::IEventConsumer {
+public:
+    explicit ListenerAliasConsumer(const com::EventListener& listener) noexcept
+        : listener_(listener) {}
+
+    [[nodiscard]] com::Status drain() noexcept override { return {}; }
+    [[nodiscard]] com::Status consume_activation() noexcept override { return {}; }
+    [[nodiscard]] const com::EventListener& listener() const noexcept override { return listener_; }
+    [[nodiscard]] bool attached_to_set() const noexcept override { return false; }
+    void set_attached_to_set(bool) noexcept override {}
+    [[nodiscard]] std::uint64_t received() const noexcept override { return 0U; }
+    [[nodiscard]] std::string to_string() const override { return "ListenerAliasConsumer()"; }
+
+private:
+    const com::EventListener& listener_;
+};
+
+void test_consumer_set_process_failures() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    auto name = make_name("drain-after-activation");
+    NX_CHECK(name.has_value());
+    if (!name.has_value()) {
+        return;
+    }
+    const com::EventOptions options{1U, 1U, 2U};
+    auto listener = com::EventListener::create(*node, *name, options);
+    auto notifier = com::EventNotifier::create(*node, *name, options);
+    NX_CHECK(listener.has_value() && notifier.has_value());
+    if (listener.has_value() && notifier.has_value()) {
+        FailingDrainAfterActivationConsumer consumer(std::move(*listener));
+        com::EventConsumerSet<1> set{*node};
+        NX_CHECK(static_cast<bool>(set));
+        NX_CHECK(set.attach(consumer).has_value());
+        NX_CHECK(notifier->notify().has_value());
+        const auto waited = set.wait();
+        NX_CHECK(!waited.has_value() && waited.error() == com::Error::ConnectionFailure);
+    }
+
+    auto channels = make_channel_pair(*node);
+    NX_CHECK(channels.has_value());
+    if (!channels.has_value()) {
+        return;
+    }
+    auto real = channels->data.consumer([](const com::EventHeader&, const Pod&) {},
+                                        [](const com::LossInfo&) {});
+    NX_CHECK(real.has_value());
+    if (!real.has_value()) {
+        return;
+    }
+    com::EventConsumerSet<2> set{*node};
+    NX_CHECK(static_cast<bool>(set));
+    NX_CHECK(set.capacity() == 2U);
+    NX_CHECK(set.attach(*real).has_value());
+    ListenerAliasConsumer alias{real->listener()};
+    const auto duplicate_listener = set.attach(alias);
+    NX_CHECK(!duplicate_listener.has_value());
+    NX_CHECK(set.size() == 1U);
+}
+
+void test_metered_event_endpoints() {
+    FaultGuard guard;
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    auto name = make_name("metered-events");
+    NX_CHECK(name.has_value());
+    if (!name.has_value()) {
+        return;
+    }
+    com::ChannelConfig config{};
+    config.max_consumers = 2U;
+    config.queue_size = 2U;
+    config.history_size = 0U;
+    auto channel_result = com::EventChannel<Pod>::create(*node, *name, config);
+    NX_CHECK(channel_result.has_value());
+    if (!channel_result.has_value()) {
+        return;
+    }
+    auto& channel = *channel_result;
+    EventTestMeter meter{};
+    std::size_t events = 0;
+    std::size_t losses = 0;
+    auto consumer = channel.consumer([&events](const com::EventHeader&, const Pod&) { ++events; },
+                                     [&losses](const com::LossInfo&) { ++losses; }, meter);
+    auto producer = channel.producer(meter, "METERED");
+    NX_CHECK(consumer.has_value() && producer.has_value());
+    if (!consumer.has_value() || !producer.has_value()) {
+        return;
+    }
+    com::detail::EventProducerFaults::fail_loan = true;
+    NX_CHECK(!producer->publish_now(Pod{0U, 0U}, 1U).has_value());
+    com::detail::EventProducerFaults::fail_loan = false;
+    NX_CHECK(meter.publish_failed.value == 1U);
+    NX_CHECK(producer->publish_now(Pod{1U, 0U}, 1U).has_value());
+    NX_CHECK(meter.published.value == 1U);
+    NX_CHECK(consumer->wait().has_value());
+    NX_CHECK(events == 1U && meter.received.value == 1U);
+    for (std::uint64_t index = 2U; index < 6U; ++index) {
+        NX_CHECK(producer->publish_now(Pod{index, 0U}, 1U).has_value());
+    }
+    NX_CHECK(consumer->wait().has_value());
+    NX_CHECK(losses == 1U);
+    NX_CHECK(meter.lost.value == 2U);
+
+    auto second_name = make_name("metered-events-plain");
+    NX_CHECK(second_name.has_value());
+    if (second_name.has_value()) {
+        auto second_channel = com::EventChannel<Pod>::create(*node, *second_name);
+        NX_CHECK(second_channel.has_value());
+        if (second_channel.has_value()) {
+            auto plain = second_channel->producer(meter);
+            NX_CHECK(plain.has_value());
+        }
+    }
+}
+
+void test_metered_duplicate_loss() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    auto name = make_name("metered-duplicate");
+    NX_CHECK(name.has_value());
+    if (!name.has_value()) {
+        return;
+    }
+    com::ChannelConfig config{};
+    config.max_consumers = 1U;
+    config.max_publishers = 1U;
+    config.queue_size = 4U;
+    config.history_size = 0U;
+    auto channel_result = com::EventChannel<Pod>::create(*node, *name, config);
+    NX_CHECK(channel_result.has_value());
+    if (!channel_result.has_value()) {
+        return;
+    }
+    EventTestMeter meter{};
+    std::size_t losses = 0;
+    auto consumer = channel_result->consumer([](const com::EventHeader&, const Pod&) {},
+                                             [&losses](const com::LossInfo&) { ++losses; }, meter);
+    NX_CHECK(consumer.has_value());
+    if (!consumer.has_value()) {
+        return;
+    }
+    auto publisher = com::Publisher<Pod, com::EventHeader>::create(
+        *node, *name, config.publish_subscribe_options());
+    NX_CHECK(publisher.has_value());
+    if (!publisher.has_value()) {
+        return;
+    }
+    for (int index = 0; index < 2; ++index) {
+        auto loaned = publisher->loan_uninit();
+        NX_CHECK(loaned.has_value());
+        auto sample = loaned->write_payload(Pod{1U, 0U});
+        com::EventHeader header{};
+        header.sequence_id = 5U;
+        header.producer_epoch = 1U;
+        header.app_id[0] = 'A';
+        sample.user_header_mut() = header;
+        NX_CHECK(publisher->send(std::move(sample)).has_value());
+    }
+    NX_CHECK(consumer->drain().has_value());
+    NX_CHECK(losses == 1U);
+    NX_CHECK(meter.duplicates.value == 1U);
+    NX_CHECK(meter.received.value == 1U);
+}
+
+void test_consumer_wake_from_thread() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    com::EventConsumerSet<1> set{*node};
+    NX_CHECK(static_cast<bool>(set));
+    if (!set) {
+        return;
+    }
+    std::thread waker([&set] {
+        std::this_thread::sleep_for(std::chrono::milliseconds{10});
+        set.wake_up();
+    });
+    const auto outcome = set.wait();
+    waker.join();
+    NX_CHECK(outcome.has_value());
+    if (outcome.has_value()) {
+        NX_CHECK(*outcome == com::WaitOutcome::WokenUp);
+    }
+}
+
+void test_event_create_error_paths() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    auto name = make_name("create-errors");
+    NX_CHECK(name.has_value());
+    if (!name.has_value()) {
+        return;
+    }
+    com::ChannelConfig invalid{};
+    invalid.max_consumers = 0U;
+    const auto bad_producer = com::EventProducer<Pod>::create(*node, *name, invalid);
+    NX_CHECK(!bad_producer.has_value());
+
+    com::ChannelConfig config{};
+    config.max_consumers = 1U;
+    config.max_publishers = 1U;
+    config.queue_size = 4U;
+    config.history_size = 0U;
+
+    const auto other_name = make_name("producer-type-mismatch");
+    NX_CHECK(other_name.has_value());
+    if (!other_name.has_value()) {
+        return;
+    }
+    auto other_channel = com::EventChannel<Other>::create(*node, *other_name, config);
+    NX_CHECK(other_channel.has_value());
+    if (other_channel.has_value()) {
+        auto other_producer = other_channel->producer();
+        NX_CHECK(other_producer.has_value());
+        auto mismatched = com::EventProducer<Pod>::create(*node, *other_name, config);
+        NX_CHECK(!mismatched.has_value());
+    }
+
+    const auto limited_name = make_name("producer-notifier-limit");
+    NX_CHECK(limited_name.has_value());
+    if (!limited_name.has_value()) {
+        return;
+    }
+    const com::EventOptions options{1U, 1U, 2U};
+    auto first_notifier = com::EventNotifier::create(*node, *limited_name, options);
+    NX_CHECK(first_notifier.has_value());
+    auto limited = com::EventProducer<Pod>::create(*node, *limited_name, config);
+    NX_CHECK(!limited.has_value());
+
+    const auto consumer_name = make_name("consumer-listener-limit");
+    NX_CHECK(consumer_name.has_value());
+    if (!consumer_name.has_value()) {
+        return;
+    }
+    auto pub = com::Publisher<Pod, com::EventHeader>::create(*node, *consumer_name,
+                                                             config.publish_subscribe_options());
+    auto first_listener = com::EventListener::create(*node, *consumer_name, config.event_options());
+    NX_CHECK(pub.has_value() && first_listener.has_value());
+    auto on_event = [](const com::EventHeader&, const Pod&) {};
+    auto on_loss = [](const com::LossInfo&) {};
+    auto no_listener = com::EventConsumer<Pod, decltype(on_event), decltype(on_loss)>::create(
+        *node, *consumer_name, config, on_event, on_loss);
+    NX_CHECK(!no_listener.has_value());
+}
 
 void test_failed_send_preserves_sequence() {
     FaultGuard guard;
@@ -2086,6 +2463,8 @@ void test_notify_failure_and_retry() {
     NX_CHECK(producer->stats().notify_failures == 1U);
     NX_CHECK(producer->stats().last_notify_error == com::Error::ConnectionFailure);
 
+    NX_CHECK(!producer->notify().has_value());
+    NX_CHECK(producer->stats().notify_failures == 2U);
     com::detail::EventProducerFaults::fail_notify = false;
     NX_CHECK(producer->notify().has_value());
     NX_CHECK(producer->stats().published == 1U);
@@ -2145,6 +2524,12 @@ int main() {
     test_fired_consumer_wait_no_spin();
     test_activation_failure_surfaced();
     test_endpoint_limits();
+    test_consumer_set_drain_failure();
+    test_consumer_set_process_failures();
+    test_metered_event_endpoints();
+    test_metered_duplicate_loss();
+    test_consumer_wake_from_thread();
+    test_event_create_error_paths();
     test_failed_send_preserves_sequence();
     test_notify_failure_and_retry();
     std::printf("event-system tests: %d checks, %d failed\n", g_checks, g_failures);

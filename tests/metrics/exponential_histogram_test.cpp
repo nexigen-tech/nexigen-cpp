@@ -213,6 +213,10 @@ void test_exponential_histogram_serialization(
     NX_CHECK(!text.empty());
     NX_CHECK(metrics::to_string(**histogram) == text);
     NX_CHECK(std::format("{}", **histogram) == text);
+    const nlohmann::json instrument_json = **histogram;
+    NX_CHECK(instrument_json.is_object());
+    NX_CHECK(instrument_json["kind"] == "ExponentialHistogram");
+    NX_CHECK(instrument_json["scale"] == 10);
 
     const metrics::HistogramSnapshot snapshot = (*histogram)->read();
     // A cumulative histogram persists across reads: this is the same instrument

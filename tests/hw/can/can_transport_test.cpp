@@ -43,6 +43,27 @@ int main() {
     check(can::event_code_for(wire::CanMessageKind::ClassicData) == wire::event_rx, "rx code");
     check(can::event_code_for(wire::CanMessageKind::Error) == wire::event_error, "error code");
     check(can::event_code_for(wire::CanMessageKind::BusIdle) == wire::event_bus_idle, "idle code");
+    check(can::event_code_for(wire::CanMessageKind::Overload) == wire::event_overload,
+          "overload code");
+    check(can::event_code_for(wire::CanMessageKind::FdData) == wire::event_rx, "fd rx code");
+    check(can::event_code_for(wire::CanMessageKind::Remote) == wire::event_rx, "remote rx code");
+
+    wire::CanMessage fallback{};
+    fallback.kind = wire::CanMessageKind::ClassicData;
+    fallback.timestamp_source = wire::CanTimestampSource::DriverFallback;
+    fallback.hardware_timestamp_ns = 77U;
+    const com::EventTime fallback_time = can::event_time(fallback);
+    check(fallback_time.ns == 77U, "fallback time ns");
+    check(fallback_time.domain == com::TimestampDomain::MonotonicRaw, "fallback time domain");
+    const com::HardwareMetadata bare = can::hardware_metadata(fallback);
+    check(!bare.has_sequence && !bare.has_ticks, "bare metadata flags");
+    check(bare.has_canonical && bare.canonical_ns == 77U && bare.native_ticks == 77U,
+          "bare metadata canonical");
+
+    const com::ChannelConfig batch = can::batch_channel_config();
+    check(batch.queue_size == 32U && batch.history_size == 8U, "batch channel config");
+    const com::ChannelConfig status = can::status_channel_config();
+    check(status.max_publishers == 2U, "status channel config");
 
     std::printf("hw can transport: %d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;

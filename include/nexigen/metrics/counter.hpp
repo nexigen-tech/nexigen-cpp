@@ -287,9 +287,9 @@ public:
     /// @note Spec `metrics/counter-gauge`, requirement "Counter serialization
     ///       contract".
     friend void to_json(nlohmann::json& j, const Counter& counter) {
-        j = detail::classification_json(Counter::kind, Counter::concurrency, Counter::access,
-                                        Counter::reset);
-        j["value"] = counter.storage_.observe();
+        detail::write_classification_json(j, Counter::kind, Counter::concurrency, Counter::access,
+                                          Counter::reset);
+        detail::write_counter_value_json(j, counter.storage_.observe());
     }
 
 private:

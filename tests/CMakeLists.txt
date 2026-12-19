@@ -622,7 +622,7 @@ if(NEXIGEN_ENABLE_COM)
         add_executable(nexigen_can_tool_common_tests tools/can_tool_common_test.cpp)
         target_link_libraries(nexigen_can_tool_common_tests PRIVATE
             nexigen_app nexigen_hw_can_com nexigen_com nexigen_logging nexigen_metrics
-            nexigen_tracing Threads::Threads)
+            nexigen_tracing nexigen_can_tool_support Threads::Threads)
         add_test(NAME nexigen_can_tool_common_tests COMMAND nexigen_can_tool_common_tests)
         set_tests_properties(nexigen_can_tool_common_tests PROPERTIES TIMEOUT 120)
     endif()
@@ -684,7 +684,9 @@ if(NEXIGEN_ENABLE_COM)
                 $<TARGET_FILE:nexigen-cantx>
                 $<TARGET_FILE:nexigen-canmon>
                 $<TARGET_FILE:nexigen-canvbus>
-                ${CMAKE_CURRENT_SOURCE_DIR}/hw/can/fixtures/node5.eds)
+                ${CMAKE_CURRENT_SOURCE_DIR}/hw/can/fixtures/node5.eds
+                $<TARGET_FILE:nexigen-canrx-hw>
+                $<TARGET_FILE:nexigen-cantx-hw>)
         set_tests_properties(nexigen_can_tool_cli PROPERTIES
             TIMEOUT 120 LABELS "tools;can" RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)
     endif()

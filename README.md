@@ -20,10 +20,10 @@ The backbone of the **nexigen** ecosystem — an ultra-high performance C++23 co
 | `source_cpp` | 249 |
 | `cli_tools` | 20 |
 | `capabilities` | 198 |
-| `requirements` | 1522 |
-| `scenarios` | 4339 |
-| `adrs` | 56 |
-| `archived_changes` | 335 |
+| `requirements` | 1523 |
+| `scenarios` | 4342 |
+| `adrs` | 58 |
+| `archived_changes` | 337 |
 <!-- architecture-facts:end -->
 
 ## 🛠️ Core Components
@@ -127,10 +127,10 @@ Every per-module line/branch floor is read from [`quality/ratchet.tsv`](quality/
 the target computes the `--module-fail-under`/`--branch-fail-under` gates itself (do not
 pass `-DNEXIGEN_COVERAGE_FAIL_UNDER`). The canonical tiers are:
 
-- `scripts/validate.sh --tier coverage` — the non-COM coverage tree; measured 96.4 %.
+- `scripts/validate.sh --tier coverage` — the non-COM coverage tree; measured 96.6 %.
 - `scripts/validate.sh --tier coverage-com` — the COM tree with all three headless viewers
   (`canview`, `logview`, `videoview`), scored under the `com-viewers` aggregate scope with
-  a 94.7 % floor and a dated 95.0 % target.
+  a 95.2 % floor (measured 95.2 %, target collapsed to the floor by ADR 0058).
 - `scripts/validate.sh --tier viewers --j 64` — the fast headless viewer contract tier
   (COM plus the three GUI-disabled viewers; no coverage measurement).
 

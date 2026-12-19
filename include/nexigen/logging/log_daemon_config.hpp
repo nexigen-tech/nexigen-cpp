@@ -6,7 +6,7 @@
 #include <format>
 #include <string>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 #include <nexigen/com/pubsub/service_naming.hpp>
 #include <nexigen/runtime/affinity.hpp>

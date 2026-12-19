@@ -458,10 +458,10 @@ public:
     /// @note Spec `metrics/explicit-histogram`, requirement "Explicit histogram
     ///       serialization contract".
     friend void to_json(nlohmann::json& j, const ExplicitBucketHistogram& histogram) {
-        j = detail::classification_json(
-            ExplicitBucketHistogram::kind, ExplicitBucketHistogram::concurrency,
+        detail::write_classification_json(
+            j, ExplicitBucketHistogram::kind, ExplicitBucketHistogram::concurrency,
             ExplicitBucketHistogram::access, ExplicitBucketHistogram::reset);
-        j["bounds"] = histogram.bound_count_;
+        detail::write_explicit_histogram_bounds_json(j, histogram.bound_count_);
     }
 
 private:
