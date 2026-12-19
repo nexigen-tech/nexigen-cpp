@@ -68,6 +68,12 @@ printf '{"segment_name":"/nexigen-chronod-cli-phc","history_path":"%s/phc.jsonl"
 expect_exit 0 --once --settings "$DIR/phc.json" \
     --segment /nexigen-chronod-cli-override --history "$DIR/override.jsonl"
 
+# A cross-timestamp PHC whose device cannot be opened is reported as unbounded.
+printf '{"segment_name":"/nexigen-chronod-cli-phc-open","history_path":"%s/phc-open.jsonl","domains":[{"name":"phc0","uuid":"x","access":"/dev/nexigen-nonexistent","mode":"phc_cross_timestamp"}]}' \
+    "$DIR" >"$DIR/phc-open.json"
+expect_exit 0 --once --settings "$DIR/phc-open.json"
+grep -q "cannot open /dev/nexigen-nonexistent" "$DIR/out"
+
 if [ -n "$PROBE" ]; then
     timeout 10 "$PROBE" >"$DIR/out" 2>&1
     [ $? -eq 2 ] || { echo "probe without arguments must exit 2" >&2; exit 1; }

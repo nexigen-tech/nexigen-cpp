@@ -57,12 +57,55 @@ for _ in {1..50}; do
 done
 grep -q "event=command" "$EXECUTION_MANAGER_LOG"
 grep -q "event=suite_started" "$EXECUTION_MANAGER_LOG"
+# A working-directory fallback for diagnostics when cwd was removed.
+EXPECT_DELETED="$ROOT/deleted-cwd"
+mkdir -p "$EXPECT_DELETED"
+set +e
+(cd "$EXPECT_DELETED" && rmdir "$EXPECT_DELETED" && "$BIN" start \
+    --run-id cli-deleted --app del-app --instance 1 \
+    --instance-dir "$ROOT/deleted-instance" -- /nonexistent/del-binary) \
+    >"$ROOT/deleted.out" 2>&1
+DELETED_STATUS=$?
+set -e
+if [ "$DELETED_STATUS" -eq 0 ]; then
+    echo "deleted-cwd start unexpectedly succeeded" >&2
+    exit 1
+fi
 "$BIN" --help | grep -q -- "--config"
 "$BIN" status --config "$MANIFEST" | grep -q "suite: running"
 "$BIN" status --config "$MANIFEST" --json | grep -q '"state": "running"'
 CONFIG_STATUS="$("$BIN" status --config "$MANIFEST")"
 DIR_STATUS="$("$BIN" status --suite-dir "$ROOT/.suite/cli")"
 [ "$CONFIG_STATUS" = "$DIR_STATUS" ]
+# A read-only suite directory rejects the stop request cleanly.
+chmod 0500 "$ROOT/.suite/cli"
+set +e
+"$BIN" stop --suite-dir "$ROOT/.suite/cli" >"$ROOT/readonly-stop.out" 2>&1
+READONLY_STATUS=$?
+set -e
+chmod 0700 "$ROOT/.suite/cli"
+if [ "$READONLY_STATUS" -ne 1 ] || ! grep -q "suite stop failed" "$ROOT/readonly-stop.out"; then
+    echo "read-only suite stop did not fail as expected" >&2
+    cat "$ROOT/readonly-stop.out" >&2
+    exit 1
+fi
+# An unwritable logging target falls back from a non-writable cwd and warns.
+BAD_ART_MANIFEST="$ROOT/bad-art.json"
+sed -e 's/"suite_id": "cli"/"suite_id": "badart"/' \
+    -e 's/"run_id": "run-cli"/"run_id": "run-badart"/' \
+    -e "s|\"artifacts_path\": \"$ART\"|\"artifacts_path\": \"/proc/nexigen-cli-art\"|" \
+    -e 's|exec sleep 60|/bin/true|' "$MANIFEST" > "$BAD_ART_MANIFEST"
+set +e
+(cd /proc && "$BIN" start --config "$BAD_ART_MANIFEST") >"$ROOT/badart.out" 2>&1
+BADART_STATUS=$?
+set -e
+if [ "$BADART_STATUS" -ne 0 ]; then
+    echo "start with fallback logging unexpectedly failed" >&2
+    cat "$ROOT/badart.out" >&2
+    exit 1
+fi
+grep -q "event=logging_unavailable" "$ROOT/badart.out"
+(cd /proc && "$BIN" stop --config "$BAD_ART_MANIFEST" --grace 1 >/dev/null 2>&1) || true
 "$BIN" stop --config "$MANIFEST" --grace 2 | grep -q "stopped:"
 grep -q "event=suite_stopped" "$EXECUTION_MANAGER_LOG"
 "$BIN" status --config "$MANIFEST" | grep -q "suite: stopped"
@@ -203,6 +246,8 @@ expect_exit 2 start --instance-dir
 expect_exit 2 start --manifest-sha256
 expect_exit 2 stop
 expect_exit 2 stop --grace
+expect_exit 2 stop --grace ""
+expect_exit 2 stop --grace not-a-number
 expect_exit 2 stop --config "$MANIFEST" --suite-dir "$ROOT/.suite/cli"
 expect_exit 2 stop --unknown "$ROOT"
 expect_exit 2 status

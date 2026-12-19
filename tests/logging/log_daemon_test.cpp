@@ -249,10 +249,12 @@ std::string make_unique_service(const char* prefix) {
 
 void write_logd_config(const std::string& cfg_path, const std::string& service,
                        const std::string& log_dir, unsigned flush_ms = 50U,
-                       std::uint64_t max_file_size_mb = 20U, std::uint32_t max_archive_files = 5U) {
+                       std::uint64_t max_file_size_mb = 20U, std::uint32_t max_archive_files = 5U,
+                       std::string_view min_level = "verbose") {
     std::ofstream cfg_file(cfg_path, std::ios::out | std::ios::trunc);
     cfg_file << "{\"service_name\":\"" << service << "\",\"log_directory\":\"" << log_dir
-             << "\",\"min_log_level_storage\":\"verbose\",\"batch_flush_interval_ms\":" << flush_ms
+             << "\",\"min_log_level_storage\":\"" << min_level
+             << "\",\"batch_flush_interval_ms\":" << flush_ms
              << ",\"max_file_size_mb\":" << max_file_size_mb
              << ",\"max_archive_files\":" << max_archive_files << "}";
 }
@@ -1094,6 +1096,11 @@ void test_real_daemon_archive_name_edges() {
         std::ofstream file(hour_dir + "/" + name, std::ios::binary | std::ios::trunc);
         file << "seed";
     }
+    // A pre-existing numbered archive makes the next index skip it.
+    {
+        std::ofstream existing(hour_dir + "/nexigen.6.jsonl", std::ios::binary | std::ios::trunc);
+        existing << "seed";
+    }
 
     const std::string payload(211U, 'n');
     std::vector<FrameSpec> frames(4000U, FrameSpec{payload, mono_frame});
@@ -1172,6 +1179,93 @@ void test_real_daemon_rotation_failure() {
 
     std::filesystem::permissions(hour_dir, std::filesystem::perms::owner_all,
                                  std::filesystem::perm_options::replace, error);
+    stop_logd(pid);
+    cleanup_root(root);
+}
+
+// After a successful open, a read-only hour directory and active file make
+// size rotation fail its rename and reopen. The daemon must report both storage
+// failures, drop the in-memory batch for the broken file, and keep running.
+void test_real_daemon_rotation_rename_failure() {
+    if (g_daemon_bin == nullptr || g_daemon_bin[0] == '\0') {
+        std::printf("  (skipped: no daemon binary path)\n");
+        return;
+    }
+    const auto now = chrono::Timestamp::now();
+    NX_CHECK(now.has_value());
+    if (!now.has_value()) {
+        return;
+    }
+    const std::string service = make_unique_service("Nexigen/Test/LogdRenameFail");
+    const std::string root = "/tmp/opencode/logd_renamefail_" + std::to_string(::getpid());
+    const std::string log_dir = root + "/logs";
+    prepare_root(root, log_dir);
+    write_logd_config(root + "/config.json", service, log_dir, 50U, 1U, 0U);
+    const pid_t pid = spawn_logd(g_daemon_bin, root + "/config.json", root + "/out");
+    NX_CHECK(pid >= 0);
+    if (pid < 0) {
+        return;
+    }
+    NX_CHECK(wait_for_log_subdir(log_dir));
+    std::filesystem::path hour_dir{};
+    std::error_code error;
+    for (const auto& entry : std::filesystem::directory_iterator(log_dir, error)) {
+        if (entry.is_directory()) {
+            hour_dir = entry.path();
+            break;
+        }
+    }
+    NX_CHECK(!hour_dir.empty());
+    const std::string active = (hour_dir / "nexigen.jsonl").string();
+    for (int attempt = 0; attempt < 50 && !std::filesystem::exists(active); ++attempt) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+    NX_CHECK(std::filesystem::exists(active));
+    std::filesystem::permissions(active, std::filesystem::perms::owner_read,
+                                 std::filesystem::perm_options::replace, error);
+    std::filesystem::permissions(
+        hour_dir, std::filesystem::perms::owner_read | std::filesystem::perms::owner_exec,
+        std::filesystem::perm_options::replace, error);
+
+    const std::string payload(211U, 'x');
+    std::vector<FrameSpec> frames(4000U, FrameSpec{payload, now->nanoseconds()});
+    NX_CHECK(publish_frames(service, frames, 5, std::chrono::milliseconds(50)));
+    NX_CHECK(wait_for_file_text(root + "/out", "storage: rename", 200));
+    NX_CHECK(wait_for_file_text(root + "/out", "storage: open", 200));
+    NX_CHECK(kill(pid, 0) == 0);
+    std::filesystem::permissions(hour_dir, std::filesystem::perms::owner_all,
+                                 std::filesystem::perm_options::replace, error);
+    std::filesystem::permissions(
+        active, std::filesystem::perms::owner_read | std::filesystem::perms::owner_write,
+        std::filesystem::perm_options::replace, error);
+    stop_logd(pid);
+    cleanup_root(root);
+}
+
+// Frames below min_log_level_storage are skipped without being written.
+void test_real_daemon_storage_level_filter() {
+    if (g_daemon_bin == nullptr || g_daemon_bin[0] == '\0') {
+        std::printf("  (skipped: no daemon binary path)\n");
+        return;
+    }
+    const std::string service = make_unique_service("Nexigen/Test/LogdLevel");
+    const std::string root = "/tmp/opencode/logd_level_" + std::to_string(::getpid());
+    const std::string log_dir = root + "/logs";
+    prepare_root(root, log_dir);
+    write_logd_config(root + "/config.json", service, log_dir, 50U, 20U, 5U, "error");
+    const pid_t pid = spawn_logd(g_daemon_bin, root + "/config.json", root + "/out");
+    NX_CHECK(pid >= 0);
+    if (pid < 0) {
+        return;
+    }
+    NX_CHECK(wait_for_log_subdir(log_dir));
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    NX_CHECK(publish_frames(service,
+                            {FrameSpec{"filtered-info-line", 123U, core::LogLevel::Info},
+                             FrameSpec{"kept-error-line", 124U, core::LogLevel::Error}},
+                            20, std::chrono::milliseconds(50)));
+    NX_CHECK(logdir_contains(log_dir, "kept-error-line", 100));
+    NX_CHECK(!logdir_contains(log_dir, "filtered-info-line", 2));
     stop_logd(pid);
     cleanup_root(root);
 }
@@ -1405,6 +1499,8 @@ int main(int argc, char* argv[]) {
     run_suite("real_daemon_size_rotation", test_real_daemon_size_rotation);
     run_suite("real_daemon_archive_names", test_real_daemon_archive_name_edges);
     run_suite("real_daemon_rotation_failure", test_real_daemon_rotation_failure);
+    run_suite("real_daemon_rotation_rename", test_real_daemon_rotation_rename_failure);
+    run_suite("real_daemon_storage_level", test_real_daemon_storage_level_filter);
     run_suite("real_daemon_storage", test_real_daemon_storage_diagnostic);
     run_suite("real_daemon_non_object", test_real_daemon_rejects_non_object_config);
     run_suite("real_daemon_shutdown_flush", test_real_daemon_flushes_on_shutdown);

@@ -144,5 +144,6 @@ run_case rejected operation_failed
 run_case rejected_off operation_failed "$DIR/manifest-off.json" "" rejected
 run_case success success
 run_case timeout "" "$DIR/manifest.json" early
+run_case timeout_off "" "$DIR/manifest-off.json" early
 
 echo "sm EM acknowledgement checks passed"

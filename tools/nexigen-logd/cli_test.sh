@@ -47,6 +47,13 @@ python3 -c "print('{\"service_name\":\"N'+'N'*299+'\",\"log_directory\":\"/tmp/n
     >"$DIR/service-limit.json"
 expect_exit 1 --config "$DIR/service-limit.json"
 
+# A service name that fits the base limit but overflows once "Event" is
+# appended fails at event-listener creation.
+python3 -c "print('{\"service_name\":\"Nexigen/Test/'+'L'*238+'\",\"log_directory\":\"/tmp/nexigen-logd-event\"}')" \
+    >"$DIR/event-limit.json"
+expect_exit 1 --config "$DIR/event-limit.json"
+grep -q "invalid event service name" "$DIR/out"
+
 # A required main-thread specification that cannot be applied is fatal.
 printf '{"service_name":"Nexigen/Test/LogdCli","log_directory":"/tmp/nexigen-logd-ts","main_thread":{"cpus":[999],"mode":"required"}}' \
     >"$DIR/thread.json"

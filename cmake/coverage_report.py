@@ -28,9 +28,11 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import contextlib
 import fnmatch
 import gzip
 import glob
+import io
 import json
 import os
 import subprocess
@@ -594,8 +596,38 @@ def self_test() -> int:
             print("self-test FAILED: a synthetic missing-file fixture did not fail the run")
             return 1
 
-        print("coverage self-test: unexecuted zero, branches, exclusions and "
-              "missing-file fixture checked")
+        # Floor failure paths: aggregate and module floors must exit non-zero
+        # and name the offending gate/module.
+        with open(database, "w", encoding="utf-8") as handle:
+            json.dump([{"file": source}], handle)
+        argv.require_exclusion = True
+        argv.fail_under = 95.0
+        argv.module_fail_under = []
+        captured = io.StringIO()
+        with contextlib.redirect_stdout(captured):
+            aggregate_rc = run_report(argv)
+        aggregate_out = captured.getvalue()
+        if aggregate_rc != 1 or (
+                "coverage: 50.0% is below the required 95.0%" not in aggregate_out):
+            print("self-test FAILED: aggregate floor failure was not reported")
+            print(aggregate_out)
+            return 1
+
+        argv.fail_under = 0.0
+        argv.module_fail_under = ["core=95.0"]
+        captured = io.StringIO()
+        with contextlib.redirect_stdout(captured):
+            module_rc = run_report(argv)
+        module_out = captured.getvalue()
+        if module_rc != 1 or (
+                "coverage: module 'core' is 50.0%, below the required 95.0%"
+                not in module_out):
+            print("self-test FAILED: module floor failure was not reported")
+            print(module_out)
+            return 1
+
+        print("coverage self-test: unexecuted zero, branches, exclusions, "
+              "missing-file fixture and floor gates checked")
         return 0
 
 

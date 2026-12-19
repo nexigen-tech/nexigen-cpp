@@ -1,6 +1,7 @@
 # gate	scope	floor	target	target_date	adr
 coverage.total	-	95.0	95.0	2027-03-31	0010-honest-coverage-baseline.md
 coverage.total	com	95.0	95.0	2027-03-31	0010-honest-coverage-baseline.md
+coverage.total	com-viewers	94.7	95.0	2027-03-31	0057-viewer-coverage-tiers.md
 coverage.module	core	97.4	97.4	-	-
 coverage.module	chrono	96.5	96.5	-	-
 coverage.module	logging	96.4	96.4	-	0010-honest-coverage-baseline.md
@@ -15,9 +16,9 @@ coverage.module	contracts	100.0	100.0	-	-
 coverage.module	phm	96.8	96.8	-	-
 coverage.module	sm	97.0	97.0	-	0045-contracts-core-only.md
 coverage.module	canview	89.2	89.2	-	-
-coverage.module	logview	85.5	88.0	2027-03-31	-
-coverage.module	videoview	85.3	88.0	2027-03-31	-
-coverage.module	tools	89.8	94.0	2027-03-31	0044-can-tool-support.md
+coverage.module	logview	88.0	88.0	-	0057-viewer-coverage-tiers.md
+coverage.module	videoview	88.0	88.0	-	0057-viewer-coverage-tiers.md
+coverage.module	tools	94.0	94.0	-	0057-viewer-coverage-tiers.md
 coverage.module	tools-hw	38.6	88.0	2027-03-31	0014-hardware-tool-glue-floor.md
 coverage.module	canopen	96.9	96.9	-	-
 coverage.module	wire	94.7	94.7	-	-
@@ -50,5 +51,5 @@ coverage.module.com	logging	96.1	96.1	-	-
 coverage.module.com	metrics	96.6	96.6	-	-
 coverage.module.com	tracing	96.9	96.9	-	-
 coverage.module.com	exec	95.5	95.5	-	0046-decompose-exec.md
-coverage.module.com	tools	90.8	94.0	2027-03-31	0044-can-tool-support.md
+coverage.module.com	tools	94.0	94.0	-	0057-viewer-coverage-tiers.md
 coverage.module.com	hw	82.7	88.0	2027-03-31	0045-contracts-core-only.md

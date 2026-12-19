@@ -31,4 +31,38 @@ status=$?
 [ "$status" -eq 2 ] || exit 1
 diff -u "$tmp/help.expected" "$tmp/invalid.err" || exit 1
 [ -s "$tmp/invalid.out" ] && exit 1
+
+gui_built=0
+if command -v ldd >/dev/null 2>&1 && ldd "$viewer" 2>/dev/null | grep -Eq 'libOpenGL|libGL\.'; then
+    gui_built=1
+fi
+
+# A valid configuration reaches the GUI boundary: a GUI-less binary reports
+# the missing layer, while a GUI build would open a window.
+if [ "$gui_built" -eq 0 ]; then
+    printf '{broken json\n' >"$tmp/corrupt.json"
+    "$viewer" --config "$tmp/corrupt.json" >"$tmp/corrupt.out" 2>"$tmp/corrupt.err"
+    status=$?
+    [ "$status" -eq 1 ] || exit 1
+    grep -q "ignoring corrupt configuration" "$tmp/corrupt.err" || exit 1
+    grep -q "GUI support is not built" "$tmp/corrupt.err" || exit 1
+fi
+
+printf '{"max_streams":0}\n' >"$tmp/invalid.json"
+"$viewer" --config "$tmp/invalid.json" >"$tmp/config.out" 2>"$tmp/config.err"
+status=$?
+[ "$status" -eq 1 ] || exit 1
+grep -q "invalid configuration" "$tmp/config.err" || exit 1
+
+"$viewer" --session "$tmp/missing-session" >"$tmp/session.out" 2>"$tmp/session.err"
+status=$?
+[ "$status" -eq 1 ] || exit 1
+grep -q "cannot open session" "$tmp/session.err" || exit 1
+
+if [ "$gui_built" -eq 0 ]; then
+    "$viewer" --stream front >"$tmp/live.out" 2>"$tmp/live.err"
+    status=$?
+    [ "$status" -eq 1 ] || exit 1
+    grep -q "GUI support is not built" "$tmp/live.err" || exit 1
+fi
 exit 0

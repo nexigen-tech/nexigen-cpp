@@ -25,10 +25,31 @@ if(NEXIGEN_ENABLE_COVERAGE)
     set(_nexigen_coverage_scopes
         core chrono logging metrics tracing diagnostics app exec hub canopen wire hw recorder
         contracts)
+    # Count enabled realtime viewer headless builds. Viewer coverage is either
+    # all three viewers or none: a partial viewer coverage tree would silently
+    # mis-size the aggregate scope and fail to score the missing buckets.
+    set(_nexigen_enabled_viewer_count 0)
+    foreach(_nexigen_viewer_option
+            NEXIGEN_BUILD_CANVIEW NEXIGEN_BUILD_LOGVIEW NEXIGEN_BUILD_VIDEOVIEW)
+        if(${_nexigen_viewer_option})
+            math(EXPR _nexigen_enabled_viewer_count "${_nexigen_enabled_viewer_count} + 1")
+        endif()
+    endforeach()
+    if(_nexigen_enabled_viewer_count GREATER 0
+       AND _nexigen_enabled_viewer_count LESS 3)
+        message(FATAL_ERROR
+            "❌ coverage with viewers requires all three "
+            "NEXIGEN_BUILD_CANVIEW=ON, NEXIGEN_BUILD_LOGVIEW=ON and "
+            "NEXIGEN_BUILD_VIDEOVIEW=ON (${_nexigen_enabled_viewer_count} of 3 enabled)")
+    endif()
     set(_nexigen_coverage_total_scope "-")
     if(NEXIGEN_ENABLE_COM)
         list(APPEND _nexigen_coverage_scopes com phm sm tools tools-hw synchro)
-        set(_nexigen_coverage_total_scope com)
+        if(_nexigen_enabled_viewer_count EQUAL 3)
+            set(_nexigen_coverage_total_scope com-viewers)
+        else()
+            set(_nexigen_coverage_total_scope com)
+        endif()
     endif()
     # The realtime viewers are scored as their own buckets when their headless
     # builds are configured (change quality-9-5, design D3).
@@ -61,6 +82,7 @@ if(NEXIGEN_ENABLE_COVERAGE)
             endif()
         endforeach()
     endif()
+    set(_nexigen_coverage_total_row_matched FALSE)
     foreach(_nexigen_ratchet_line IN LISTS _nexigen_ratchet_lines)
         if(_nexigen_ratchet_line MATCHES "^#" OR _nexigen_ratchet_line STREQUAL "")
             continue()
@@ -72,6 +94,7 @@ if(NEXIGEN_ENABLE_COVERAGE)
         if(_nexigen_gate STREQUAL "coverage.total"
            AND _nexigen_scope STREQUAL _nexigen_coverage_total_scope)
             set(NEXIGEN_COVERAGE_FAIL_UNDER "${_nexigen_floor}")
+            set(_nexigen_coverage_total_row_matched TRUE)
         elseif(_nexigen_gate STREQUAL "coverage.module"
                AND _nexigen_scope IN_LIST _nexigen_coverage_scopes
                AND NOT _nexigen_scope IN_LIST _nexigen_coverage_com_module_scopes)
@@ -86,6 +109,11 @@ if(NEXIGEN_ENABLE_COVERAGE)
                 --file-fail-under "${_nexigen_scope}=${_nexigen_floor}")
         endif()
     endforeach()
+    if(NOT _nexigen_coverage_total_row_matched)
+        message(FATAL_ERROR
+            "❌ coverage ratchet has no coverage.total row for scope "
+            "'${_nexigen_coverage_total_scope}' in ${NEXIGEN_COVERAGE_RATCHET}")
+    endif()
 
     set(_nexigen_coverage_viewer_depends)
     foreach(_nexigen_viewer_test

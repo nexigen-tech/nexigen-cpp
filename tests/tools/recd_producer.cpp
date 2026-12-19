@@ -112,6 +112,20 @@ template <class Publisher, class Frame>
     if (!send(*endpoints->log, *endpoints->log_notifier, log, header)) {
         return false;
     }
+    logging::LogFrame invalid_version = log;
+    invalid_version.version = 99U;
+    std::memcpy(invalid_version.app_id, "BADV", 4U);
+    header.sequence = 2U;
+    if (!send(*endpoints->log, *endpoints->log_notifier, invalid_version, header)) {
+        return false;
+    }
+    logging::LogFrame dropped = log;
+    dropped.app_id[0] = 'D';
+    dropped.dropped_counter = 2U;
+    header.sequence = 3U;
+    if (!send(*endpoints->log, *endpoints->log_notifier, dropped, header)) {
+        return false;
+    }
     std::this_thread::sleep_for(std::chrono::milliseconds(50));
     header.sequence = 4U;
     if (!send(*endpoints->log, *endpoints->log_notifier, log, header)) {
@@ -119,8 +133,26 @@ template <class Publisher, class Frame>
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(50));
     header.sequence = 1U;
-    if (!send(*endpoints->metric, *endpoints->metric_notifier, metric, header) ||
-        !send(*endpoints->trace, *endpoints->trace_notifier, span, header)) {
+    for (std::uint64_t index = 0; index < 24U; ++index) {
+        metric.timestamp_ns = static_cast<std::int64_t>(2U + index);
+        if (!send(*endpoints->metric, *endpoints->metric_notifier, metric, header)) {
+            return false;
+        }
+        header.sequence += 1U;
+    }
+    header.sequence = 1U;
+    for (std::uint64_t index = 0; index < 24U; ++index) {
+        span.start_ns = 3U + index;
+        span.end_ns = 4U + index;
+        if (!send(*endpoints->trace, *endpoints->trace_notifier, span, header)) {
+            return false;
+        }
+        header.sequence += 1U;
+    }
+    tracing::SpanFrame invalid_span = span;
+    invalid_span.version = 99U;
+    header.sequence = 2U;
+    if (!send(*endpoints->trace, *endpoints->trace_notifier, invalid_span, header)) {
         return false;
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(50));
@@ -165,10 +197,14 @@ int main(int argc, char** argv) {
     }
     if (argc > 1 && std::string_view(argv[1]) == "--hold") {
         // Keep the event service alive while the collector subscribes, then
-        // publish one sample from this same process (two EventChannels on one
-        // service cannot coexist).
+        // publish two samples from this same process (two EventChannels on one
+        // service cannot coexist). The second reuses the unannounced type.
         std::this_thread::sleep_for(std::chrono::milliseconds(1500));
         if (!event_producer->publish_now(EventPayload{7U}, 1U).has_value()) {
+            return 1;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        if (!event_producer->publish_now(EventPayload{8U}, 2U).has_value()) {
             return 1;
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(500));

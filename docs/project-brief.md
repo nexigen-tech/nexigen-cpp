@@ -18,10 +18,10 @@
 | `source_cpp` | 249 |
 | `cli_tools` | 20 |
 | `capabilities` | 196 |
-| `requirements` | 1510 |
-| `scenarios` | 4304 |
-| `adrs` | 55 |
-| `archived_changes` | 323 |
+| `requirements` | 1511 |
+| `scenarios` | 4307 |
+| `adrs` | 56 |
+| `archived_changes` | 324 |
 <!-- architecture-facts:end -->
 
 ## 1. Что это
@@ -200,7 +200,11 @@ scripts/run-test-matrix.sh -j 64   # авторитетная 8-ячеечная
   **92 %** без COM / **91 %** с COM + per-module floors (`core 96`, `metrics 95`,
   `app 95`, `hub 95`, `logging 94`, `tracing 94`, `chrono 93`, `diagnostics 93`,
   `exec 82`; при COM — `phm 91`, `sm 88`, `com 85`, `tools 85`) и файловые floors
-  для phmd/claim/identity.
+  для phmd/claim/identity. Канонический `--tier coverage-com` (и CI job
+  `coverage-com`) конфигурирует все три headless-вьювера (`*_GUI=OFF`) и применяет
+  их модульные floor и агрегатный scope `com-viewers`; COM без вьюверов
+  использует `com`, non-COM — `-`, а быстрый тир `viewers` остаётся контрактным
+  headless-прогоном.
 - **Complexity**: `python3 cmake/check_complexity.py`, цель `complexity-check`,
   CTest `nexigen_complexity_gate` — жёсткий предел **CCN 15**, цель **12**;
   для нового GUI-инструмента средняя CCN ≤ 3.0 (таргет 2.5). Сейчас гейт зелёный,

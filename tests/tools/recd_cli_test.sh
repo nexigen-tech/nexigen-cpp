@@ -46,9 +46,27 @@ expect_exit 1 --event-service "not a valid service name" --no-logs --no-metrics 
 expect_exit 1 --video-service "not a valid service name" --no-logs --no-metrics --no-traces
 expect_exit 1 --video-raw-service "not a valid service name" --no-logs --no-metrics --no-traces
 
+# A run id too long for the transport service name fails frame-service setup.
+LONG_RUN_ID="$(python3 -c "print('N'*300)")"
+expect_exit 1 --session-root "$DIR/long-run" --run-id "$LONG_RUN_ID" --logs \
+    --no-metrics --no-traces
+grep -q "cannot open frame services" "$DIR/out"
+
 # Session creation failure is reported with exit 1.
 expect_exit 1 --session-root /proc/nexigen-recd --no-logs --no-metrics --no-traces \
     --event-service Nexigen/Test/RecdImpossible
+
+# Service names beyond the transport limit fail the corresponding setup stage.
+LONG_SERVICE="$(python3 -c "print('N'*600)")"
+expect_exit 1 --session-root "$DIR/long-video" --video-service "$LONG_SERVICE" \
+    --no-logs --no-metrics --no-traces
+grep -q "cannot open video topics" "$DIR/out"
+expect_exit 1 --session-root "$DIR/long-video-raw" --video-raw-service "$LONG_SERVICE" \
+    --no-logs --no-metrics --no-traces
+grep -q "cannot open video topics" "$DIR/out"
+expect_exit 1 --session-root "$DIR/long-event" --event-service "$LONG_SERVICE" \
+    --no-logs --no-metrics --no-traces
+grep -q "cannot open waitset attachments" "$DIR/out"
 
 # A configured collector starts, creates a session and stops cleanly.
 run_lifecycle() {
@@ -113,6 +131,12 @@ run_lifecycle "$DIR/video-raw" --video-raw-service Nexigen/Test/RecdVideoRaw \
 run_lifecycle "$DIR/run-scoped-events" --events --run-id recd-cli-run \
     --no-logs --no-metrics --no-traces
 run_lifecycle "$DIR/events" --event-service Nexigen/Test/RecdEvent \
+    --no-logs --no-metrics --no-traces
+run_lifecycle "$DIR/bad-event-name" --event-service "not a valid service name" \
+    --no-logs --no-metrics --no-traces
+run_lifecycle "$DIR/bad-video-name" --video-service "not a valid service name" \
+    --no-logs --no-metrics --no-traces
+run_lifecycle "$DIR/bad-raw-video-name" --video-raw-service "not a valid service name" \
     --no-logs --no-metrics --no-traces
 
 echo "recd cli checks passed"

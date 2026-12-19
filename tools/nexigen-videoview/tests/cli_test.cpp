@@ -37,6 +37,9 @@ void test_cli() {
     const auto stream = parse({"nexigen-videoview", "--stream", "rear"});
     NX_CHECK(stream.has_value() && stream->stream_given);
     NX_CHECK(stream.has_value() && stream->stream == "rear");
+    const auto configured = parse({"nexigen-videoview", "--config", "/tmp/viewer.json"});
+    NX_CHECK(configured.has_value() && configured->config_given);
+    NX_CHECK(configured.has_value() && configured->config_path == "/tmp/viewer.json");
 
     const auto unknown = parse({"nexigen-videoview", "--no-such-option"});
     NX_CHECK(!unknown.has_value());

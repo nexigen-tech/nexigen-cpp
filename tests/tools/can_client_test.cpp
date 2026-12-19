@@ -137,12 +137,13 @@ make_raw_rx(const std::vector<can::CanChannelConfig>& configs) {
     return endpoints;
 }
 
-bool send_rx(RxProducer& producer, const can::CanChannelConfig& config) {
+bool send_rx(RxProducer& producer, const can::CanChannelConfig& config,
+             std::uint16_t message_channel_id) {
     wire::CanMessageBatch packet{};
     packet.channel_id = config.channel_id;
     packet.count = 1U;
     packet.messages[0].kind = wire::CanMessageKind::ClassicData;
-    packet.messages[0].channel_id = config.channel_id;
+    packet.messages[0].channel_id = message_channel_id;
     packet.messages[0].can_id = 0x100U + config.channel_id;
     packet.messages[0].dlc = 1;
     packet.messages[0].data[0] = 0x5A;
@@ -167,9 +168,12 @@ void feed_tx(std::span<can::CanPublisher*> publishers, std::span<RxProducer*> rx
         message.dlc = 1;
         message.data[0] = 0x11;
         check(publishers[index]->send(message).has_value(), "send tx");
-        check(send_rx(*rx_producers[index], config), "raw rx publish");
+        check(send_rx(*rx_producers[index], config, config.channel_id), "raw rx publish");
+        check(send_rx(*rx_producers[index], config,
+                      static_cast<std::uint16_t>(config.channel_id + 100U)),
+              "raw rx wrong channel publish");
         std::this_thread::sleep_for(std::chrono::milliseconds{150});
-        check(send_rx(*rx_producers[index], config), "raw rx publish 2");
+        check(send_rx(*rx_producers[index], config, config.channel_id), "raw rx publish 2");
         check(send_status(config), "raw status publish");
         std::this_thread::sleep_for(std::chrono::milliseconds{150});
     }
@@ -189,6 +193,7 @@ void check_stats(tools_can::CanClient<app::policies::ConsolePolicy>& client,
     const auto stats1 = client.stats("can1");
     check(stats0.has_value() && stats0->sent >= 1U && stats0->received >= 1U, "can0 stats");
     check(stats1.has_value() && stats1->sent >= 1U && stats1->received >= 1U, "can1 stats");
+    check(stats0.has_value() && stats0->dropped >= 1U, "wrong-channel drop counter");
     if (publisher0 != nullptr) {
         wire::CanMessage invalid{};
         invalid.kind = wire::CanMessageKind::Error;
@@ -213,6 +218,8 @@ void check_stats(tools_can::CanClient<app::policies::ConsolePolicy>& client,
     }
     check(!client.subscribe("can0", [](const wire::CanMessage&) {}), "late subscribe rejected");
     check(!client.publish("can0").has_value(), "late publish rejected");
+    check(!client.channels().empty(), "configured channels");
+    check(!client.to_string().empty(), "client to_string");
     std::atomic<int> concurrent{0};
     std::jthread first{[&] {
         wire::CanMessage message{};
@@ -241,25 +248,37 @@ void check_stats(tools_can::CanClient<app::policies::ConsolePolicy>& client,
     first.join();
     second.join();
     check(concurrent.load() > 0, "concurrent publishers");
+    check(!client.subscribe_status("can0", [](const wire::CanChannelStatus&) {}),
+          "late status subscribe rejected");
+    check(!client.subscribe_with_loss(
+              "can0", [](const wire::CanMessage&) {}, [](const com::LossInfo&) {}),
+          "late loss subscribe rejected");
+    check(!client.run().has_value(), "late run rejected");
     check(client.shutdown().has_value(), "shutdown");
     check(client.shutdown().has_value(), "idempotent shutdown");
 }
 
 bool setup_client(tools_can::CanClient<app::policies::ConsolePolicy>& client, std::atomic<int>& rx0,
-                  std::atomic<int>& rx1, std::atomic<std::thread::id>& callback_thread,
-                  can::CanPublisher*& publisher0, can::CanPublisher*& publisher1) {
+                  std::atomic<int>& rx1, std::atomic<int>& status_seen,
+                  std::atomic<std::thread::id>& callback_thread, can::CanPublisher*& publisher0,
+                  can::CanPublisher*& publisher1) {
     check(client.subscribe("can0",
                            [&](const wire::CanMessage&) {
                                rx0.fetch_add(1);
                                callback_thread.store(std::this_thread::get_id());
                            }),
           "subscribe can0");
-    check(client.subscribe("can1",
-                           [&](const com::EventHeader&, const wire::CanMessage&) {
-                               rx1.fetch_add(1);
-                               callback_thread.store(std::this_thread::get_id());
-                           }),
+    check(client.subscribe_with_loss(
+              "can1",
+              [&](const com::EventHeader&, const wire::CanMessage&) {
+                  rx1.fetch_add(1);
+                  callback_thread.store(std::this_thread::get_id());
+              },
+              [](const com::LossInfo&) {}),
           "subscribe can1");
+    check(client.subscribe_status("can0",
+                                  [&](const wire::CanChannelStatus&) { status_seen.fetch_add(1); }),
+          "subscribe status can0");
     auto first = client.publish("can0");
     auto second = client.publish("can1");
     check(first.has_value() && second.has_value(), "publish channels");
@@ -268,6 +287,8 @@ bool setup_client(tools_can::CanClient<app::policies::ConsolePolicy>& client, st
     }
     publisher0 = *first;
     publisher1 = *second;
+    auto cached = client.publish("can0");
+    check(cached.has_value() && *cached == publisher0, "publish cached");
     return true;
 }
 
@@ -309,13 +330,22 @@ void run_client_test() {
     auto& client = **created;
     std::atomic<int> rx0{0};
     std::atomic<int> rx1{0};
+    std::atomic<int> status_seen{0};
     std::atomic<std::thread::id> callback_thread{};
     const auto caller = std::this_thread::get_id();
     can::CanPublisher* publisher0 = nullptr;
     can::CanPublisher* publisher1 = nullptr;
-    if (!setup_client(client, rx0, rx1, callback_thread, publisher0, publisher1)) {
+    if (!setup_client(client, rx0, rx1, status_seen, callback_thread, publisher0, publisher1)) {
         return;
     }
+    check(!client.subscribe("missing", [](const wire::CanMessage&) {}), "unknown subscribe");
+    check(!client.subscribe_with_loss(
+              "missing", [](const wire::CanMessage&) {}, [](const com::LossInfo&) {}),
+          "unknown loss subscribe");
+    check(!client.subscribe_status("missing", [](const wire::CanChannelStatus&) {}),
+          "unknown status subscribe");
+    check(!client.publish("missing").has_value(), "unknown publish");
+    check(!client.stats("missing").has_value(), "unknown stats");
     std::array<can::CanPublisher*, 2> publishers{publisher0, publisher1};
 
     auto raw_rx = make_raw_rx(configs);
@@ -348,11 +378,22 @@ void test_rejections() {
         1, no_id, "can-client-test", configs, app::TimeBaseMode::Embedded);
     check(!missing.has_value(), "missing app-id rejected");
 
+    const char* help_args[] = {"can-client-test", "--help"};
+    auto help = tools_can::CanClient<app::policies::ConsolePolicy>::create(
+        2, help_args, "can-client-test", configs, app::TimeBaseMode::Embedded);
+    check(help.has_value() && *help == nullptr, "help returns null client");
+
     const std::vector<can::CanChannelConfig> duplicate{channel("dup", 1), channel("dup", 2)};
     auto bad = tools_can::CanClient<app::policies::ConsolePolicy>::create(
         static_cast<int>(args().size()), args().data(), "can-client-test", duplicate,
         app::TimeBaseMode::Embedded);
     check(!bad.has_value(), "duplicate channels rejected");
+
+    const std::vector<can::CanChannelConfig> excessive(17, channel("can0", 1));
+    auto many = tools_can::CanClient<app::policies::ConsolePolicy>::create(
+        static_cast<int>(args().size()), args().data(), "can-client-test", excessive,
+        app::TimeBaseMode::Embedded);
+    check(!many.has_value(), "excessive channels rejected");
 }
 
 /// Producer-announced `CanMessageBatch` schema (change

@@ -12,7 +12,15 @@ if [ "$#" -lt 5 ]; then
 fi
 
 OUT="$(mktemp)"
-trap 'rm -f "$OUT"' EXIT
+TB_PID=""
+cleanup() {
+    if [ -n "$TB_PID" ]; then
+        kill "$TB_PID" 2>/dev/null || true
+        wait "$TB_PID" 2>/dev/null || true
+    fi
+    rm -f "$OUT"
+}
+trap cleanup EXIT
 
 expect_exit() {
     local want="$1"
@@ -88,6 +96,17 @@ for bin in "$1" "$2" "$4"; do
     expect_unknown_option "$bin" "${BASE[@]}" --eds "can0:5:$EDS"
 done
 
+# A published time base lets the valid virtual-bus runs start the runtime.
+FIXTURE="$(dirname "$1")/nexigen_traced_timebase_fixture"
+if [ -x "$FIXTURE" ] && [ ! -e /dev/shm/nexigen-timebase ]; then
+    "$FIXTURE" >/dev/null 2>&1 &
+    TB_PID=$!
+    for _ in $(seq 1 50); do
+        [ -e /dev/shm/nexigen-timebase ] && break
+        sleep 0.05
+    done
+fi
+
 # A second receiver with the same application identity is rejected by the
 # runtime bootstrap path while the first is live.
 CANRX="$1"
@@ -104,6 +123,24 @@ if [ "$STATUS" -ne 1 ]; then
     echo "duplicate application identity exited $STATUS, expected 1" >&2
     cat "$OUT" >&2
     exit 1
+fi
+
+# Valid short-lived virtual runs: exercise startup, option/filter/decode setup
+# and graceful shutdown in every CAN tool entry point.
+if [ -e /dev/shm/nexigen-timebase ]; then
+    expect_exit 0 "$4" --app-id VBus --app-name VBusName --channel can0=vcan0 \
+        --backend virtual --duration-ms 120 --external --inject-errors \
+        --inject-overload --inject-bus-off --inject-warning --inject-passive \
+        --inject-burst --inject-drop --inject-duplicate --inject-reorder --seed 7 \
+        --latency-ns 1 --jitter-ns 1
+    timeout -s TERM 0.4 "$1" --app-id RxRun --app-name RxName --channel can0=vcan0 \
+        --backend virtual >"$OUT" 2>&1 || true
+    timeout -s TERM 0.4 "$2" --app-id TxRun --app-name TxName --channel can0=vcan0 \
+        --backend virtual >"$OUT" 2>&1 || true
+    timeout -s TERM 0.4 "$3" --app-id MonRun --app-name MonName --channel can0=vcan0 \
+        --backend virtual --filter-kind ClassicData --filter-origin LocalTransmit \
+        --filter-id 1 --json --errors-only --decode --eds "can0:5:$EDS" \
+        >"$OUT" 2>&1 || true
 fi
 
 echo "can tool cli checks passed"

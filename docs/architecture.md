@@ -19,10 +19,10 @@
 | `source_cpp` | 249 |
 | `cli_tools` | 20 |
 | `capabilities` | 196 |
-| `requirements` | 1510 |
-| `scenarios` | 4304 |
-| `adrs` | 55 |
-| `archived_changes` | 323 |
+| `requirements` | 1511 |
+| `scenarios` | 4307 |
+| `adrs` | 56 |
+| `archived_changes` | 324 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение и принципы
@@ -2044,9 +2044,12 @@ python3 cmake/release_bar.py --skip-heavy  # без повторного coverag
 Порог не понижается без ADR; `cmake/check_ratchet.py` валит такую попытку.
 Coverage-знаменатель — скомпилированный набор (`compile_commands.json`), а
 не только исполненные файлы; устаревшие `.gcno` прежней конфигурации не
-учитываются. Viewer-вьюеры собираются headless в CI и получают отдельные
-бакеты. Тяжёлые тиры (`--tier sanitize`, `--tier tidy`, `--tier viewers`,
-ночные fuzz/mutation/analyzer) и их prerequisites описаны в
+учитываются. Viewer-вьюеры собираются headless в CI: быстрый тир `viewers`
+проверяет контракт, а канонический `coverage-com` конфигурирует все три
+headless-вьювера, оценивает их модульные floor и применяет отдельный агрегатный
+scope `com-viewers`; для COM без вьюверов сохраняется `com`, для non-COM — `-`.
+Тяжёлые тиры (`--tier sanitize`, `--tier tidy`, `--tier viewers`, ночные
+fuzz/mutation/analyzer) и их prerequisites описаны в
 [docs/agents/quality-gates.md](agents/quality-gates.md).
 
 ## 12. Источники

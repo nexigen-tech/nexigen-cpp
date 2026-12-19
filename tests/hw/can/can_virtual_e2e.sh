@@ -50,4 +50,37 @@ if [[ "$data_count" -lt 10 ]]; then
     cat "$root/mon.out" >&2
     exit 1
 fi
+
+# Second phase: a full sender batch with burst injection fills the loopback
+# output batch, exercising the batch-flush and burst-echo branches.
+pids=()
+"$vbus_bin" --app-id VBUS2 --channel can0=can0 --embedded --seed 7 --inject-burst \
+    >"$root/vbus2.out" 2>&1 & pids+=($!)
+sleep 0.4
+"$tx_bin" --app-id CANTX2 --channel can0=can0 --backend virtual --embedded \
+    >"$root/tx2.out" 2>&1 & pids+=($!)
+sleep 0.4
+NEXIGEN_CAN_TEST_COUNT=80 NEXIGEN_CAN_TEST_BATCH=80 NEXIGEN_CAN_TEST_PERIOD_US=1000 \
+    "$sender_bin" --app-id CANSND2 --channel can0=can0 --embedded \
+    >"$root/sender2.out" 2>&1
+sleep 0.4
+for pid in "${pids[@]}"; do kill -TERM "$pid" 2>/dev/null || true; done
+for pid in "${pids[@]}"; do wait "$pid" 2>/dev/null || true; done
+
+# Duplicate injection runs in its own bus so the reorder branch does not hide
+# the duplicate echo branch.
+pids=()
+"$vbus_bin" --app-id VBUS3 --channel can0=can0 --embedded --seed 7 --inject-duplicate \
+    >"$root/vbus3.out" 2>&1 & pids+=($!)
+sleep 0.4
+"$tx_bin" --app-id CANTX3 --channel can0=can0 --backend virtual --embedded \
+    >"$root/tx3.out" 2>&1 & pids+=($!)
+sleep 0.4
+NEXIGEN_CAN_TEST_COUNT=50 NEXIGEN_CAN_TEST_PERIOD_US=1000 \
+    "$sender_bin" --app-id CANSND3 --channel can0=can0 --embedded \
+    >"$root/sender3.out" 2>&1
+sleep 0.4
+for pid in "${pids[@]}"; do kill -TERM "$pid" 2>/dev/null || true; done
+for pid in "${pids[@]}"; do wait "$pid" 2>/dev/null || true; done
+
 echo "can e2e: virtual batch ($data_count data frames) and heartbeat reached the monitor"

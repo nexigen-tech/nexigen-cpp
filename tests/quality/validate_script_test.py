@@ -19,6 +19,9 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 VALIDATE_SCRIPT = REPO_ROOT / "scripts" / "validate.sh"
+COVERAGE_CMAKE = REPO_ROOT / "cmake" / "Coverage.cmake"
+RATCHET_FILE = REPO_ROOT / "quality" / "ratchet.tsv"
+REAL_CMAKE = shutil.which("cmake") or "cmake"
 GATE_SCRIPTS = (
     "check_naming.py",
     "check_safety_traceability.py",
@@ -207,6 +210,153 @@ class ValidateScriptTest(unittest.TestCase):
             else:
                 self.assertEqual(args[:2], ["--test-dir", event["cell"]])
                 self.assertIn("--output-on-failure", args)
+
+    def test_coverage_com_tier_configures_viewers_and_runs_coverage(self) -> None:
+        fixture = ValidateFixture(self, ("build-verify",))
+        result = fixture.run("--tier", "coverage-com", "--j", "64")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("VALIDATION GREEN", result.stdout)
+
+        events = fixture.events()
+        self._assert_sequential(
+            events,
+            [("cmake", ""), ("cmake", "build-coverage-com")],
+        )
+        starts = [event for event in events if event["event"] == "start"]
+        configure = list(starts[0]["args"])
+        for expected in (
+            "-DNEXIGEN_ENABLE_COVERAGE=ON",
+            "-DNEXIGEN_ENABLE_FAULT_INJECTION=ON",
+            "-DNEXIGEN_ENABLE_COM=ON",
+            "-DNEXIGEN_ENABLE_MCAP=ON",
+            "-DNEXIGEN_BUILD_CANVIEW=ON",
+            "-DNEXIGEN_BUILD_LOGVIEW=ON",
+            "-DNEXIGEN_BUILD_VIDEOVIEW=ON",
+            "-DNEXIGEN_CANVIEW_GUI=OFF",
+            "-DNEXIGEN_LOGVIEW_GUI=OFF",
+            "-DNEXIGEN_VIDEOVIEW_GUI=OFF",
+        ):
+            self.assertIn(expected, configure)
+        ratchet = [
+            arg for arg in configure if arg.startswith("-DNEXIGEN_COVERAGE_RATCHET=")
+        ]
+        self.assertEqual(len(ratchet), 1)
+        self.assertTrue(ratchet[0].endswith("/quality/ratchet.tsv"))
+
+        build = list(starts[1]["args"])
+        self.assertEqual(build[:3], ["--build", "build-coverage-com", "--target"])
+        self.assertEqual(build[3], "coverage")
+        self.assertIn("-j", build)
+        self.assertEqual(build[build.index("-j") + 1], "64")
+        self.assertFalse(any(event["tool"] == "ctest" for event in starts))
+
+    def test_coverage_scope_selection_and_configure_failures(self) -> None:
+        def run_probe(
+            name: str,
+            variables: dict[str, str],
+            ratchet_text: str | None = None,
+        ) -> tuple[subprocess.CompletedProcess[str], str]:
+            temp = tempfile.TemporaryDirectory()
+            self.addCleanup(temp.cleanup)
+            root = Path(temp.name)
+            source = root / "src"
+            build = root / "build"
+            source.mkdir()
+            ratchet = root / "ratchet.tsv"
+            if ratchet_text is None:
+                shutil.copy2(RATCHET_FILE, ratchet)
+            else:
+                ratchet.write_text(ratchet_text, encoding="utf-8")
+            settings = "\n".join(
+                f"set({key} {value})" for key, value in variables.items()
+            )
+            (source / "CMakeLists.txt").write_text(
+                "cmake_minimum_required(VERSION 3.20)\n"
+                f"project({name} NONE)\n"
+                "set(NEXIGEN_ENABLE_COVERAGE ON)\n"
+                "set(NEXIGEN_BUILD_TESTS ON)\n"
+                f"set(NEXIGEN_COVERAGE_RATCHET \"{ratchet.as_posix()}\")\n"
+                f"{settings}\n"
+                f"include(\"{COVERAGE_CMAKE.as_posix()}\")\n"
+                "file(WRITE \"${CMAKE_BINARY_DIR}/probe.txt\" "
+                "\"scope=${_nexigen_coverage_total_scope}\\n"
+                "fail_under=${NEXIGEN_COVERAGE_FAIL_UNDER}\\n"
+                "modules=${NEXIGEN_COVERAGE_MODULE_GATES}\\n\")\n",
+                encoding="utf-8",
+            )
+            result = subprocess.run(
+                [
+                    REAL_CMAKE,
+                    "-S",
+                    str(source),
+                    "-B",
+                    str(build),
+                    f"-DGCOV_EXECUTABLE={sys.executable}",
+                    f"-DPython3_EXECUTABLE={sys.executable}",
+                ],
+                capture_output=True,
+                text=True,
+                timeout=120,
+            )
+            probe = build / "probe.txt"
+            contents = probe.read_text(encoding="utf-8") if probe.is_file() else ""
+            return result, contents
+
+        all_viewers = {
+            "NEXIGEN_BUILD_CANVIEW": "ON",
+            "NEXIGEN_BUILD_LOGVIEW": "ON",
+            "NEXIGEN_BUILD_VIDEOVIEW": "ON",
+        }
+        result, probe = run_probe(
+            "scope_com_viewers", {"NEXIGEN_ENABLE_COM": "ON", **all_viewers}
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("scope=com-viewers", probe)
+        self.assertIn("fail_under=94.7", probe)
+        for gate in ("logview=88.0", "videoview=88.0", "tools=94.0"):
+            self.assertIn(f"--module-fail-under;{gate}", probe)
+
+        result, probe = run_probe("scope_com", {"NEXIGEN_ENABLE_COM": "ON"})
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("scope=com", probe)
+        self.assertIn("fail_under=95.0", probe)
+        self.assertNotIn("--module-fail-under;logview=", probe)
+        self.assertIn("--module-fail-under;tools=94.0", probe)
+
+        result, probe = run_probe("scope_noncom", {"NEXIGEN_ENABLE_COM": "OFF"})
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("scope=-", probe)
+        self.assertIn("fail_under=95.0", probe)
+        self.assertNotIn("--module-fail-under;synchro=", probe)
+
+        result, _ = run_probe(
+            "scope_partial",
+            {"NEXIGEN_ENABLE_COM": "ON", "NEXIGEN_BUILD_LOGVIEW": "ON"},
+        )
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        output = result.stdout + result.stderr
+        for option in (
+            "NEXIGEN_BUILD_CANVIEW",
+            "NEXIGEN_BUILD_LOGVIEW",
+            "NEXIGEN_BUILD_VIDEOVIEW",
+        ):
+            self.assertIn(option, output)
+
+        ratchet_without_viewers = "\n".join(
+            line
+            for line in RATCHET_FILE.read_text(encoding="utf-8").splitlines()
+            if not line.startswith("coverage.total\tcom-viewers\t")
+        ) + "\n"
+        result, _ = run_probe(
+            "scope_missing_row",
+            {"NEXIGEN_ENABLE_COM": "ON", **all_viewers},
+            ratchet_without_viewers,
+        )
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn(
+            "coverage.total row for scope 'com-viewers'",
+            result.stdout + result.stderr,
+        )
 
     def test_missing_configured_tree_fails_red_and_names_tree(self) -> None:
         fixture = ValidateFixture(

@@ -17,7 +17,9 @@
 #       enforces the per-module line-coverage floors from the ratchet file
 #   scripts/validate.sh --tier coverage-com
 #       same coverage gate in the COM tree (the CI `coverage-com` job): scores
-#       the COM-only modules (for example `synchro`) and their `.com` floors
+#       the COM-only modules (for example `synchro`), their `.com` floors and
+#       all three headless viewers as their own buckets under the `com-viewers`
+#       aggregate scope
 #   scripts/validate.sh --tier viewers
 #       configure a COM tree with the three realtime viewers GUI-disabled and run
 #       their headless, transport and CLI-contract tests (requires the Rust
@@ -61,7 +63,7 @@ TIDY_BUILD_DIR="build-tidy"
 FAILED=()
 
 usage() {
-    sed -n '2,44p' "${BASH_SOURCE[0]}"
+    sed -n '2,45p' "${BASH_SOURCE[0]}"
     exit 0
 }
 
@@ -217,10 +219,12 @@ if [ "$TIER" = "coverage" ]; then
         cmake --build "$COVERAGE_BUILD_DIR" --target coverage -j "$JOBS"
 elif [ "$TIER" = "coverage-com" ]; then
     # COM coverage tier: parity with the CI `coverage-com` job. The COM build
-    # scores the COM-only modules (for example `synchro`) and reads the
-    # `coverage.module.com` overrides. Configure into a fresh tree: the report
-    # globs every `.gcno` under the build dir, so a tree left by an older
-    # generator would leak stale notes into the denominator.
+    # scores the COM-only modules (for example `synchro`), reads the
+    # `coverage.module.com` overrides and configures all three headless viewers
+    # so the viewer buckets share the canonical `com-viewers` aggregate scope.
+    # Configure into a fresh tree: the report globs every `.gcno` under the
+    # build dir, so a tree left by an older generator would leak stale notes
+    # into the denominator.
     rm -rf "$COVERAGE_COM_BUILD_DIR"
     mkdir -p "$COVERAGE_COM_BUILD_DIR"
     _nexigen_com_cache=()
@@ -234,6 +238,12 @@ elif [ "$TIER" = "coverage-com" ]; then
             -DNEXIGEN_ENABLE_FAULT_INJECTION=ON \
             -DNEXIGEN_ENABLE_COM=ON \
             -DNEXIGEN_ENABLE_MCAP=ON \
+            -DNEXIGEN_BUILD_CANVIEW=ON \
+            -DNEXIGEN_BUILD_LOGVIEW=ON \
+            -DNEXIGEN_BUILD_VIDEOVIEW=ON \
+            -DNEXIGEN_CANVIEW_GUI=OFF \
+            -DNEXIGEN_LOGVIEW_GUI=OFF \
+            -DNEXIGEN_VIDEOVIEW_GUI=OFF \
             -DNEXIGEN_COVERAGE_RATCHET="$ROOT/quality/ratchet.tsv" \
             "${_nexigen_com_cache[@]}"
     timed coverage-com "${COVERAGE_COM_BUILD_DIR}/validate-coverage-com.log" \

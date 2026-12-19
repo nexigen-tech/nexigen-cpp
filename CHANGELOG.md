@@ -1,5 +1,74 @@
 # Changelog
 
+# Changelog
+
+## Unreleased — coverage-viewer-tiers
+
+Close the viewer/tool coverage gap by making the canonical COM coverage tier
+configure and score all three headless viewers, giving viewer-enabled COM
+coverage its own aggregate scope, and raising the viewer/tool floors to their
+measured targets (ADR 0057; delta in `quality/coverage`).
+
+- **Canonical COM coverage tier includes the viewers.** `scripts/validate.sh
+  --tier coverage-com` and the CI `coverage-com` job now configure
+  `-DNEXIGEN_BUILD_{CANVIEW,LOGVIEW,VIDEOVIEW}=ON` with all three `*_GUI=OFF`
+  alongside coverage, COM, MCAP and fault injection, so the existing `coverage`
+  target builds and scores the three headless viewer buckets and enforces their
+  module floors. The fast `--tier viewers` headless contract tier is unchanged.
+- **Aggregate scope validation.** `cmake/Coverage.cmake` selects
+  `coverage.total com-viewers` for COM plus all three viewers, keeps `com` for
+  COM without viewers and `-` for non-COM, rejects partial viewer coverage
+  configurations with an error naming all three build options, and fails
+  configure when the selected aggregate row is absent instead of silently
+  disabling the aggregate gate. Existing COM module floors and `.com` overrides
+  remain in force. `tests/quality/validate_script_test.py` adds the
+  `coverage-com` command contract test under `nexigen_validate_script_test`,
+  and real CMake configure probes cover `com-viewers`, stock `com`/`-`,
+  partial-viewer rejection and missing-row failure. `cmake/coverage_report.py
+  --self-test` also checks failing aggregate/module floor diagnostics name the
+  gate.
+- **Targets and ratchet.** `quality/ratchet.tsv` adds
+  `coverage.total com-viewers 94.7 95.0 2027-03-31
+  0057-viewer-coverage-tiers.md` and raises `coverage.module logview` and
+  `coverage.module videoview` to `88.0 88.0 -`, `coverage.module tools` and
+  `coverage.module.com tools` to `94.0 94.0 -`, all referencing ADR 0057; the
+  stock `-`/`com` rows and all other rows are unchanged.
+- **Coverage-debt tests (tests/scripts only).** Extended existing suites for
+  `logview` (`logview_model_test.cpp`, `logview_transport_test.cpp`,
+  `ui_scale_cli_test.sh`), `videoview` (`model_test.cpp`, `cli_test.cpp`,
+  `cli_contract_test.sh`), and `tools` (CAN option/client/CLI tests, export
+  CLI/MCAP tests and scripts, logd/chronod/exec/hub/sm/recd/phmd/em/traced
+  scripts and helpers, `tests/tools/recd_producer.cpp`,
+  `tests/logging/log_daemon_test.cpp`, `tests/hub/hub_cli_test.sh`,
+  `tests/hw/can/can_virtual_e2e.sh`). MCAP-only export test code is compiled
+  only when `NEXIGEN_ENABLE_MCAP=ON` (`NEXIGEN_HAS_MCAP` on the test target),
+  keeping the non-COM denominator honest, and the exception-enabled MCAP
+  adapter now receives the build-mode RTTI flag required by the RTTI gate. The
+  GUI-aware viewer CLI contracts keep headless-only assertions out of
+  GUI-enabled trees via OpenGL-linkage detection. No production source, public
+  header, target, link edge, exclusion or behavior changed.
+- **Docs, spec and facts.** Added ADR 0057, updated `docs/agents/quality-gates.md`,
+  `docs/architecture.md`, `docs/project-brief.md`, `quality/traceability.tsv`
+  and the `quality/coverage` delta spec; archived the change and refreshed the
+  generated architecture facts.
+- **Verification.** Canonical `scripts/validate.sh --tier coverage` passed
+  (50/50 tests; total 27 970 / 29 003 = 96.4 %, `tools` 2 744 / 2 840 = 96.6 % (branch 1 611 / 2 158 = 74.7 %));
+  `scripts/validate.sh --tier coverage-com` passed (154/154 tests;
+  total 53 481 / 56 466 = 94.7 %, `logview` 4 744 / 5 089 = 93.2 % (branch 1 887 / 2 549 = 74.0 %), `videoview` 2 266 / 2 393 = 94.7 % (branch 1 152 / 1 715 = 67.2 %),
+  `canview` 5 986 / 6 665 = 89.8 % (branch 2 251 / 3 193 = 70.5 %), `tools` 6 445 / 6 852 = 94.1 % (branch 3 635 / 4 842 = 75.1 %)). `scripts/validate.sh --tier
+  viewers --j 64` passed; targeted viewer-GUI COM tests passed unchanged;
+  configure probes verified scope selection/partial rejection/missing row;
+  static gates including complexity (CCN ≤15) and traceability passed; full
+  sequential eight-cell matrix `scripts/run-test-matrix.sh -j 64` passed with
+  zero failures (skips `can_vcan_smoke` and `nexigen_install_surface_test` in
+  non-COM only; `debug-nocom` 124/126 103 s, `debug-com` 232/233 419 s,
+  `release-nocom` 124/126 98 s, `release-com` 232/233 283 s, `tsan-nocom`
+  124/126 245 s, `tsan-com` 232/233 430 s, `asan-nocom` 124/126 115 s,
+  `asan-com` 232/233 311 s). Facts after archive: requirements
+  1 510 → 1 511, scenarios 4 304 → 4 307, ADRs 55 → 56, archived changes
+  323 → 324; capabilities 196, headers 620, `source_cpp` 249, modules 19,
+  CLI tools 20, targets 32, edges 68 and build budget unchanged.
+
 ## Unreleased — viewer-ui-convergence
 
 Extend `tools/viewer-common` with the shared GUI-free pane descriptor and

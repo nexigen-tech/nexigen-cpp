@@ -249,6 +249,16 @@ int main() {
     }
 
     run_idle_check(*capture);
+    NX_CHECK(!capture->stats().to_string().empty());
+    NX_CHECK(!capture->start().has_value());
+    {
+        nexigen::runtime::ThreadSpec invalid_spec;
+        invalid_spec.set_apply_mode(static_cast<nexigen::runtime::ThreadApplyMode>(9));
+        auto bad_spec = std::make_unique<CaptureThread>(kService, invalid_spec);
+        NX_CHECK(!bad_spec->start().has_value());
+        auto bad_service = std::make_unique<CaptureThread>("", nexigen::runtime::ThreadSpec{});
+        NX_CHECK(!bad_service->start().has_value());
+    }
 
     const auto event_name =
         nexigen::com::ServiceName::create((std::string(kService) + "Event").c_str());

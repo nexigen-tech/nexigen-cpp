@@ -9,6 +9,7 @@
 #include <fstream>
 #include <malloc.h>
 #include <new>
+#include <optional>
 #include <span>
 #include <string>
 #include <system_error>
@@ -572,6 +573,247 @@ void test_config() {
 
 } // namespace
 
+[[nodiscard]] std::optional<std::string> environment_value(const char* name) {
+    const char* value = std::getenv(name);
+    return value == nullptr ? std::nullopt : std::optional<std::string>{value};
+}
+
+void restore_environment(const char* name, const std::optional<std::string>& value) {
+    if (value.has_value()) {
+        static_cast<void>(::setenv(name, value->c_str(), 1));
+    } else {
+        static_cast<void>(::unsetenv(name));
+    }
+}
+
+void test_config_io() {
+    const auto old_xdg = environment_value("XDG_CONFIG_HOME");
+    const auto old_home = environment_value("HOME");
+    static_cast<void>(::setenv("XDG_CONFIG_HOME", "/tmp/xdg", 1));
+    static_cast<void>(::unsetenv("HOME"));
+    NX_CHECK(default_config_path() == "/tmp/xdg/nexigen/videoview.json");
+    static_cast<void>(::unsetenv("XDG_CONFIG_HOME"));
+    static_cast<void>(::setenv("HOME", "/tmp/home", 1));
+    NX_CHECK(default_config_path() == "/tmp/home/.config/nexigen/videoview.json");
+    static_cast<void>(::unsetenv("HOME"));
+    NX_CHECK(default_config_path() == "videoview.json");
+    restore_environment("XDG_CONFIG_HOME", old_xdg);
+    restore_environment("HOME", old_home);
+
+    const std::string root = temp_root() + "-config";
+    std::error_code error;
+    std::filesystem::remove_all(root, error);
+    std::filesystem::create_directories(root, error);
+
+    VideoViewConfig config{};
+    bool warning = true;
+    NX_CHECK(load_config(root + "/missing.json", config, warning).has_value());
+    NX_CHECK(!warning);
+    NX_CHECK(config.service_name == VideoViewConfig{}.service_name);
+
+    {
+        std::ofstream out(root + "/corrupt.json", std::ios::trunc);
+        out << "{not json\n";
+    }
+    NX_CHECK(!load_config(root + "/corrupt.json", config, warning).has_value());
+    NX_CHECK(warning);
+    {
+        std::ofstream out(root + "/array.json", std::ios::trunc);
+        out << "[]\n";
+    }
+    warning = false;
+    NX_CHECK(!load_config(root + "/array.json", config, warning).has_value());
+    NX_CHECK(warning);
+
+    {
+        std::ofstream out(root + "/valid.json", std::ios::trunc);
+        out << R"({"service_name":"Svc","max_streams":4,"stream_ttl_ns":123,)"
+               R"("storm_rate":9,"resources":{"max_memory_mb":96},)"
+               R"("aliases":[{"name":"front","label":"Front"},7,{"name":"rear"}],)"
+               R"("state":{"mode":"replay"}})";
+    }
+    VideoViewConfig loaded{};
+    warning = true;
+    NX_CHECK(load_config(root + "/valid.json", loaded, warning).has_value());
+    NX_CHECK(!warning);
+    NX_CHECK(loaded.service_name == "Svc");
+    NX_CHECK(loaded.max_streams == 4U);
+    NX_CHECK(loaded.stream_ttl_ns == 123U);
+    NX_CHECK(loaded.storm_rate == 9U);
+    NX_CHECK(loaded.resources.max_memory_mb == 96U);
+    NX_CHECK(loaded.aliases.size() == 2U);
+    NX_CHECK(loaded.state.mode == ViewerMode::Replay);
+
+    loaded.aliases.push_back(AliasEntry{"rear", "Rear camera"});
+    NX_CHECK(save_config(root + "/nested/dir/viewer.json", loaded).has_value());
+    NX_CHECK(std::filesystem::is_regular_file(root + "/nested/dir/viewer.json"));
+    VideoViewConfig roundtrip{};
+    warning = true;
+    NX_CHECK(load_config(root + "/nested/dir/viewer.json", roundtrip, warning).has_value());
+    NX_CHECK(!warning);
+    NX_CHECK(roundtrip.aliases.size() == 3U);
+    NX_CHECK(roundtrip.resources.max_memory_mb == 96U);
+
+    {
+        std::ofstream blocker(root + "/blocker", std::ios::trunc);
+        blocker << "x";
+    }
+    NX_CHECK(!save_config(root + "/blocker/sub/viewer.json", loaded).has_value());
+    NX_CHECK(!save_config("/proc/nexigen-videoview-save.json", loaded).has_value());
+    NX_CHECK(std::filesystem::create_directories(root + "/rename-dir", error));
+    NX_CHECK(!save_config(root + "/rename-dir", loaded).has_value());
+
+    VideoViewConfig invalid{};
+    invalid.service_name.clear();
+    NX_CHECK(!invalid.validate().has_value());
+    invalid = VideoViewConfig{};
+    invalid.max_streams = 0U;
+    NX_CHECK(!invalid.validate().has_value());
+    invalid = VideoViewConfig{};
+    invalid.resources.max_memory_mb = 0U;
+    NX_CHECK(!invalid.validate().has_value());
+    NX_CHECK(!to_string(loaded).empty());
+    NX_CHECK(std::format("{}", loaded) == loaded.to_string());
+    std::filesystem::remove_all(root, error);
+}
+
+void test_telemetry_edges() {
+    ViewerTelemetry telemetry;
+    telemetry.record_received(3U);
+    telemetry.record_dropped(2U);
+    telemetry.record_rejections(4U);
+    telemetry.record_transport_errors(5U);
+    telemetry.set_handoff_depth(6);
+    telemetry.set_decode_latency_ns(7);
+    NX_CHECK(telemetry.received() == 3U);
+    NX_CHECK(telemetry.dropped() == 2U);
+    NX_CHECK(telemetry.rejections() == 4U);
+    NX_CHECK(telemetry.transport_errors() == 5U);
+    NX_CHECK(telemetry.handoff_depth() == 6);
+    NX_CHECK(telemetry.decode_latency_ns() == 7);
+    NX_CHECK(!telemetry.to_string().empty());
+    NX_CHECK(std::format("{}", telemetry) == telemetry.to_string());
+    telemetry.log_transport_error("transport boom");
+    telemetry.log_decode_rejection("decode rejection");
+}
+
+void test_controller_and_discovery_edges() {
+    const std::string root = temp_root() + "-edges";
+    const std::string session = temp_root();
+    NX_CHECK(write_replay_session(session));
+
+    VideoViewConfig invalid_config{};
+    invalid_config.service_name.clear();
+    ViewerController invalid_controller(invalid_config, "");
+    NX_CHECK(!invalid_controller.initialize());
+    NX_CHECK(invalid_controller.status_message() == "invalid configuration");
+
+    VideoViewConfig config{};
+    config.resources.max_memory_mb = 64U;
+    config.service_name = "Nexigen/Test/VideoViewEdges";
+    ViewerController controller(config, "");
+    NX_CHECK(controller.initialize());
+    NX_CHECK(controller.set_mode(ViewerMode::Live));
+    NX_CHECK(!controller.set_mode(ViewerMode::Replay));
+    NX_CHECK(!controller.select_stream("missing"));
+    NX_CHECK(controller.add_live_stream("front", 100U));
+    NX_CHECK(controller.add_live_stream("front", 200U));
+    NX_CHECK(controller.find("front") != nullptr);
+    controller.pause();
+    NX_CHECK(!controller.playing());
+    controller.play();
+    NX_CHECK(controller.playing());
+    NX_CHECK(!controller.step());
+    NX_CHECK(!controller.seek(1U));
+    NX_CHECK(controller.first_capture_ns() == 0U);
+    NX_CHECK(controller.last_capture_ns() == 0U);
+    NX_CHECK(controller.position_ns() == 0U);
+    static_cast<void>(controller.stats());
+    NX_CHECK(controller.select_stream("front"));
+    controller.refresh(300U);
+    NX_CHECK(!controller.open_session(root + "/missing-session"));
+    std::error_code directory_error;
+    NX_CHECK(std::filesystem::create_directories(root + "/not-a-session", directory_error));
+    NX_CHECK(!controller.open_session(root + "/not-a-session"));
+    NX_CHECK(controller.open_session(session + "/sess"));
+    NX_CHECK(controller.open_session(session + "/sess", "rear"));
+    NX_CHECK(!to_string(controller).empty());
+    controller.config().state.mode = ViewerMode::Live;
+
+    VideoViewConfig invalid_run_config{};
+    invalid_run_config.resources.max_memory_mb = 64U;
+    const auto saved_run_id = environment_value("NEXIGEN_RUN_ID");
+    static_cast<void>(::unsetenv("NEXIGEN_RUN_ID"));
+    ViewerController invalid_run_controller(invalid_run_config, "bad run");
+    NX_CHECK(invalid_run_controller.initialize());
+    NX_CHECK(invalid_run_controller.add_live_stream("front", 100U));
+    NX_CHECK(!invalid_run_controller.select_stream("front"));
+    NX_CHECK(invalid_run_controller.status_message() == "invalid stream service");
+    restore_environment("NEXIGEN_RUN_ID", saved_run_id);
+
+    StreamRegistry registry(1'000U, 1U);
+    NX_CHECK(registry.add_live(make_entry("front", StreamKind::Live, 10U)));
+    NX_CHECK(!registry.add_live(make_entry("rear", StreamKind::Live, 10U)));
+    NX_CHECK(!registry.set_alias("missing", "label"));
+    NX_CHECK(!to_string(StreamEntry{}).empty());
+    NX_CHECK(!nlohmann::json(StreamEntry{}).is_null());
+    StreamEntry ignored_entry{};
+    ignored_entry.name = "keep";
+    from_json(nlohmann::json::array(), ignored_entry);
+    NX_CHECK(ignored_entry.name == "keep");
+    registry.add_offline(make_entry("offline", StreamKind::Offline, 0U));
+    registry.add_offline(make_entry("offline", StreamKind::Offline, 1U));
+    NX_CHECK(registry.size() == 2U);
+    from_json(nlohmann::json::array(), registry);
+    NX_CHECK(registry.size() == 2U);
+
+    LiveDiscovery blank_discovery(registry, "");
+    NX_CHECK(!blank_discovery.start());
+    blank_discovery.poll(2'000U);
+    NX_CHECK(!blank_discovery.to_string().empty());
+    LiveDiscovery stopped(registry, "stopped");
+    stopped.stop();
+
+    FrameHandoff empty_handoff(4U, 4U);
+    DecodedFrame output{};
+    NX_CHECK(!empty_handoff.acquire(output));
+    DecodedFrame invalid_frame{};
+    empty_handoff.publish(invalid_frame);
+    NX_CHECK(empty_handoff.dropped() == 1U);
+    FrameHandoff overflow(2U, 2U);
+    DecodedFrame frame{};
+    frame.width = 2U;
+    frame.height = 2U;
+    frame.rgb = {1U, 2U, 3U, 4U, 5U, 6U, 7U, 8U, 9U, 10U, 11U, 12U};
+    for (std::uint64_t index = 0; index < 10U; ++index) {
+        frame.capture_mono_ns = index;
+        overflow.publish(frame);
+    }
+    NX_CHECK(overflow.published() >= 4U);
+    NX_CHECK(overflow.dropped() > 0U);
+
+    OfflineFrameSource missing_source;
+    NX_CHECK(!missing_source.open(root + "/missing", "front"));
+    NX_CHECK(!missing_source.open(session + "/sess", "missing"));
+    OfflineFrameSource tied_source;
+    const std::string tied_root = temp_root() + "-tied";
+    NX_CHECK(write_replay_session(tied_root, 0U));
+    NX_CHECK(tied_source.open(tied_root + "/sess", "up_right_front_cam"));
+    NX_CHECK(tied_source.frame_count() == 2U);
+
+    std::vector<std::uint8_t> pixels{};
+    const std::array<std::uint8_t, 12> rgb{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
+    NX_CHECK(decode_raw_frame(recorder::VideoCodec::RawRgb24, rgb, 0U, 2U, pixels) ==
+             DecodeStatus::InvalidPayload);
+    NX_CHECK(decode_raw_frame(recorder::VideoCodec::RawRgb24, rgb, 2U, 0U, pixels) ==
+             DecodeStatus::InvalidPayload);
+
+    std::error_code error;
+    std::filesystem::remove_all(root, error);
+    std::filesystem::remove_all(tied_root, error);
+    std::filesystem::remove_all(session, error);
+}
+
 void test_model() {
     test_registry();
     test_decode_raw();
@@ -588,6 +830,9 @@ void test_model() {
     test_live_discovery_expiry();
     test_budget_rejection();
     test_config();
+    test_config_io();
+    test_telemetry_edges();
+    test_controller_and_discovery_edges();
 }
 
 } // namespace nexigen::videoview::tests

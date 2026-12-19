@@ -35,4 +35,23 @@ cat >"$DIR/invalid.json" <<EOF
 EOF
 expect_exit 1 --config "$DIR/invalid.json"
 
+# A valid config without a published suite time base fails during start.
+cat >"$DIR/valid.json" <<EOF
+{"service_name":"Nexigen/Test/TracedCli","drain_interval_ms":10,
+ "ring_capacity_records":64,"dump_directory":"$DIR/dumps","max_dump_files":4,
+ "app_name":"TR"}
+EOF
+expect_exit 1 --config "$DIR/valid.json"
+grep -q "failed to start" "$DIR/out"
+
+# An impossible background affinity is reported but does not mask the startup
+# failure that follows.
+cat >"$DIR/affinity.json" <<EOF
+{"service_name":"Nexigen/Test/TracedCliAffinity","drain_interval_ms":10,
+ "ring_capacity_records":64,"dump_directory":"$DIR/dumps","max_dump_files":4,
+ "app_name":"TR","bg_cpu_affinity":{"cpus":[999],"mode":"required"}}
+EOF
+expect_exit 1 --config "$DIR/affinity.json"
+grep -q "thread affinity not fully applied" "$DIR/out"
+
 echo "traced cli checks passed"

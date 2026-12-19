@@ -149,11 +149,28 @@ void test_write_error_latches() {
     remove_tree(dir);
 }
 
+void test_move_assignment() {
+    const std::string dir = unique_dir("assign");
+    auto first = nexigen::exportc::McapOutput::create(dir + "/first.mcap");
+    auto second = nexigen::exportc::McapOutput::create(dir + "/second.mcap");
+    NX_CHECK(first.has_value() && second.has_value());
+    if (first.has_value() && second.has_value()) {
+        *first = std::move(*second);
+        const auto channel = first->add_channel("moved/topic", "", "", "", "");
+        NX_CHECK(channel.has_value());
+        NX_CHECK(first->write(channel.value_or(0U), 1U, 10U, 11U, R"({"moved":1})"));
+        NX_CHECK(first->close());
+        NX_CHECK(nexigen::exportc::McapOutput::verify(dir + "/second.mcap").has_value());
+    }
+    remove_tree(dir);
+}
+
 } // namespace
 
 int main() {
     test_create_and_verify();
     test_moved_from_guards();
+    test_move_assignment();
     test_create_failure();
     test_verify_failures();
     test_write_error_latches();

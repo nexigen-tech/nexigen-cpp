@@ -468,6 +468,13 @@ if(NEXIGEN_ENABLE_MCAP)
     target_compile_definitions(nx_mcap_export_impl PRIVATE
         JSON_NOEXCEPTION=1 _GNU_SOURCE _POSIX_C_SOURCE=200809L)
     target_compile_options(nx_mcap_export_impl PRIVATE -fexceptions)
+    # Keep the exception-enabled adapter in the build-mode-wide RTTI mode
+    # (ADR 0048) even though it does not link nexigen_options.
+    if(NEXIGEN_ENABLE_COM)
+        target_compile_options(nx_mcap_export_impl PRIVATE -frtti)
+    else()
+        target_compile_options(nx_mcap_export_impl PRIVATE -fno-rtti)
+    endif()
     if(NEXIGEN_ENABLE_COVERAGE)
         # The adapter object library is exception-enabled and does not link
         # nexigen_options, so add the instrumentation flags explicitly; the
@@ -501,6 +508,9 @@ add_executable(nexigen_export_cli_tests nexigen-export/export_cli_test.cpp)
 target_link_libraries(nexigen_export_cli_tests PRIVATE
     nexigen_recorder nexigen_tracing Threads::Threads)
 add_dependencies(nexigen_export_cli_tests nexigen-export)
+if(NEXIGEN_ENABLE_MCAP)
+    target_compile_definitions(nexigen_export_cli_tests PRIVATE NEXIGEN_HAS_MCAP=1)
+endif()
 
 if(NEXIGEN_ENABLE_MCAP)
     set(NEXIGEN_EXPORT_CLI_MCAP mcap-on)

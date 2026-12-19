@@ -47,8 +47,24 @@ EOF
 expect_exit 1 --config "$DIR/suite.json" --machine "$DIR/absent-machine.json"
 printf '{bad machine' >"$DIR/bad-machine.json"
 expect_exit 1 --config "$DIR/suite.json" --machine "$DIR/bad-machine.json"
-
+cat >"$DIR/mismatch-machine.json" <<EOF
+{"machines":[{"name":"host","function_groups":[{"name":"fg","id":"FG","states":["Off","Running"]}],
+ "processes":[{"name":"a","executable":"/bin/false","function_group_ref":"/host/FunctionGroups/FG"}]}]}
+EOF
+expect_exit 1 --config "$DIR/suite.json" --machine "$DIR/mismatch-machine.json"
+grep -q "machine reference mismatch" "$DIR/out"
+printf '{"version":1,"suite_id":"em-empty","run_id":"r","run_dir":"%s/empty","artifacts_path":"%s/empty-art","log_level":"info"}' \
+    "$DIR" "$DIR" >"$DIR/empty-groups.json"
+mkdir -p "$DIR/empty" "$DIR/empty-art"
+expect_exit 1 --config "$DIR/empty-groups.json"
+mkdir -p "$DIR/unwritable-run"
 printf '{bad json' >"$DIR/bad.json"
 expect_exit 1 --config "$DIR/bad.json"
+
+# A valid suite whose run directory cannot be created fails inside start_suite.
+sed "s|\"run_dir\":\"$DIR\"|\"run_dir\":\"/proc/nexigen-em-run\"|" "$DIR/suite.json" \
+    >"$DIR/bad-run.json"
+expect_exit 1 --config "$DIR/bad-run.json" --run-id run-bad
+grep -q "start failed" "$DIR/out"
 
 echo "em cli checks passed"

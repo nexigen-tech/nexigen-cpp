@@ -41,7 +41,6 @@ int g_failures = 0;
 std::string g_exporter;
 std::string g_root;
 std::string g_session;
-bool g_mcap_enabled = false;
 
 #define NX_CHECK(...)                                                                              \
     do {                                                                                           \
@@ -206,11 +205,13 @@ struct Run {
     return static_cast<bool>(out);
 }
 
+#if defined(NEXIGEN_HAS_MCAP)
 [[nodiscard]] bool mcap_contains_u64(const std::string& bytes, std::uint64_t value) {
     std::string needle(sizeof(value), '\0');
     std::memcpy(needle.data(), &value, sizeof(value));
     return bytes.find(needle) != std::string::npos;
 }
+#endif
 
 // Fixture --------------------------------------------------------------------
 
@@ -426,8 +427,43 @@ constexpr std::uint64_t kFixtureRealtimeBase = 1'700'000'000'000'000'000ULL;
 /// @param append_legacy Also append a retired-layout payload, as an old runtime
 ///        would have written.
 /// @return `true` when the session closed cleanly.
+[[nodiscard]] bool write_time_base_schema_fixture(nexigen::recorder::SessionWriter& writer,
+                                                  std::string_view native_domain,
+                                                  std::string_view field_name) {
+    nexigen::recorder::SchemaDeclare ticks{};
+    ticks.id = 10;
+    ticks.name = "test.FpgaTicks";
+    ticks.encoding = "jsonschema";
+    const std::string ticks_schema =
+        std::string(R"({"type":"object","fields":[{"name":")") + std::string(field_name) +
+        R"(","type":"u64","offset":0,"element_size":8,"count":1,"stride":8}]})";
+    ticks.data = json_bytes(ticks_schema);
+    if (!writer.declare_schema(ticks).has_value()) {
+        return false;
+    }
+    nexigen::recorder::ChannelDeclare channel{};
+    channel.id = 1;
+    channel.schema_id = 10;
+    channel.topic = "fpga/events";
+    channel.kind = nexigen::recorder::DatasetKind::Telemetry;
+    channel.message_encoding = "nexigen.pod";
+    channel.native_domain = native_domain.empty() ? "device" : std::string(native_domain);
+    channel.domain_id = native_domain.empty() ? 7U : 0U;
+    channel.domain_epoch = 5;
+    if (!writer.declare_channel(channel).has_value()) {
+        return false;
+    }
+    nexigen::recorder::ChannelDeclare meta = channel;
+    meta.id = 2;
+    meta.topic = "fpga/meta";
+    return writer.declare_channel(meta).has_value();
+}
+
 [[nodiscard]] bool write_time_base_fixture(const std::string& root, bool append_legacy,
-                                           bool unresolved = false) {
+                                           bool unresolved = false,
+                                           std::string_view native_domain = {},
+                                           std::string_view field_name = "native_ticks",
+                                           bool delayed_utc_window = false) {
     nexigen::recorder::StorageSettings settings{};
     settings.session_root = root;
     settings.session_id = "sess";
@@ -444,32 +480,7 @@ constexpr std::uint64_t kFixtureRealtimeBase = 1'700'000'000'000'000'000ULL;
     if (!writer.has_value()) {
         return false;
     }
-
-    nexigen::recorder::SchemaDeclare ticks{};
-    ticks.id = 10;
-    ticks.name = "test.FpgaTicks";
-    ticks.encoding = "jsonschema";
-    ticks.data = json_bytes(
-        R"({"type":"object","fields":[{"name":"native_ticks","type":"u64","offset":0,"element_size":8,"count":1,"stride":8}]})");
-    if (!writer->declare_schema(ticks).has_value()) {
-        return false;
-    }
-    nexigen::recorder::ChannelDeclare channel{};
-    channel.id = 1;
-    channel.schema_id = 10;
-    channel.topic = "fpga/events";
-    channel.kind = nexigen::recorder::DatasetKind::Telemetry;
-    channel.message_encoding = "nexigen.pod";
-    channel.native_domain = "device";
-    channel.domain_id = 7;
-    channel.domain_epoch = 5;
-    if (!writer->declare_channel(channel).has_value()) {
-        return false;
-    }
-    nexigen::recorder::ChannelDeclare meta = channel;
-    meta.id = 2;
-    meta.topic = "fpga/meta";
-    if (!writer->declare_channel(meta).has_value()) {
+    if (!write_time_base_schema_fixture(*writer, native_domain, field_name)) {
         return false;
     }
 
@@ -494,9 +505,9 @@ constexpr std::uint64_t kFixtureRealtimeBase = 1'700'000'000'000'000'000ULL;
     entry.rows[0].scale_fwd_q32 = 1ULL << 32U;
     entry.rows[0].scale_rev_q32 = 1ULL << 32U;
     entry.rows[0].valid_from_native = 0U;
-    entry.rows[0].valid_to_native = unresolved ? 5'000U : 10'000U;
+    entry.rows[0].valid_to_native = (unresolved && !delayed_utc_window) ? 5'000U : 10'000U;
     entry.rows[0].valid_from_canonical = 1'000U;
-    entry.rows[0].valid_to_canonical = unresolved ? 6'000U : 11'000U;
+    entry.rows[0].valid_to_canonical = (unresolved && !delayed_utc_window) ? 6'000U : 11'000U;
     entry.rows[0].flags = nexigen::chrono::DomainCoefficient::has_reverse_bit;
     entry.rows[1].domain_id = nexigen::chrono::k_realtime_domain_id;
     entry.rows[1].domain_class = nexigen::chrono::TimeDomainClass::SystemClock;
@@ -529,7 +540,7 @@ constexpr std::uint64_t kFixtureRealtimeBase = 1'700'000'000'000'000'000ULL;
     snapshot.boot_token = entry.boot_token;
     snapshot.status = nexigen::chrono::TimeBaseStatus::Ready;
     snapshot.sync_mode = nexigen::chrono::SyncMode::PtpSynced;
-    snapshot.monotonic_raw_ns = unresolved ? 50'000U : 5'000U;
+    snapshot.monotonic_raw_ns = (unresolved || delayed_utc_window) ? 50'000U : 5'000U;
     snapshot.realtime_ns = kFixtureRealtimeBase + 3'000U;
     snapshot.tai_ns = kFixtureRealtimeBase + 37'000'000'000ULL + 3'000U;
     snapshot.domain_count = 1U;
@@ -625,7 +636,8 @@ void test_error_contract() {
                                               "jsonl", "--output", "/proc/nexigen-export-out"});
         NX_CHECK_RUN("unwritable", unwritable, unwritable.code == 1);
     }
-    if (g_mcap_enabled) {
+#if defined(NEXIGEN_HAS_MCAP)
+    {
         const auto mcap =
             run_exporter({"extract", g_session, "--dataset", "1", "--format", "mcap"});
         NX_CHECK_RUN("mcap-no-output", mcap, mcap.code == 1);
@@ -634,6 +646,7 @@ void test_error_contract() {
                           "/proc/nexigen-export.mcap"});
         NX_CHECK_RUN("mcap-unwritable", mcap_unwritable, mcap_unwritable.code == 1);
     }
+#endif
     // Unknown formats fall through to the usage contract.
     {
         const auto bad_format = run_exporter({"extract", g_session, "--dataset", "1", "--format",
@@ -679,12 +692,12 @@ void test_corrupt_artifacts() {
             file.write(&byte, 1);
             file.close();
 
-            const std::string session = root + "/sess";
+            const std::string session = root;
             const auto extracted = run_exporter({"extract", session, "--dataset", "2", "--format",
                                                  "elementary", "--output", g_root + "/bad.h265"});
             NX_CHECK_RUN("corrupt-video-extract", extracted, extracted.code == 1);
             const auto listed = run_exporter({"list", session});
-            NX_CHECK_RUN("corrupt-video-list", listed, listed.code == 1);
+            NX_CHECK_RUN("corrupt-video-list", listed, listed.code == 0);
             const auto verified = run_exporter({"verify", session});
             NX_CHECK_RUN("corrupt-video-verify", verified, verified.code == 1);
         }
@@ -706,8 +719,13 @@ void test_corrupt_artifacts() {
             std::ofstream file(rec, std::ios::binary | std::ios::trunc);
             file.write("\0\0\0\0", 4);
             file.close();
-            const auto listed = run_exporter({"list", root + "/sess"});
-            NX_CHECK_RUN("corrupt-rec-list", listed, listed.code == 1);
+            const auto listed = run_exporter({"list", root});
+            NX_CHECK_RUN("corrupt-rec-list", listed, listed.code == 0);
+
+            const auto verified = run_exporter({"verify", root});
+            NX_CHECK_RUN("corrupt-rec-verify", verified, verified.code == 1);
+            const auto inspected = run_exporter({"inspect", root});
+            NX_CHECK_RUN("corrupt-rec-inspect", inspected, inspected.code == 0);
         }
     }
 }
@@ -1398,12 +1416,11 @@ void test_mcap() {
     const std::string path = g_root + "/export.mcap";
     const auto result = run_exporter(
         {"extract", g_session, "--channels", "1,2,3,4", "--format", "mcap", "--output", path});
-    if (!g_mcap_enabled) {
-        NX_CHECK_RUN("mcap-disabled", result, result.code == 1);
-        NX_CHECK(result.err.find("NEXIGEN_ENABLE_MCAP=OFF") != std::string::npos);
-        NX_CHECK(!std::filesystem::exists(path));
-        return;
-    }
+#if !defined(NEXIGEN_HAS_MCAP)
+    NX_CHECK_RUN("mcap-disabled", result, result.code == 1);
+    NX_CHECK(result.err.find("NEXIGEN_ENABLE_MCAP=OFF") != std::string::npos);
+    NX_CHECK(!std::filesystem::exists(path));
+#else
     NX_CHECK_RUN("mcap", result, result.code == 0);
     const std::string bytes = read_file(path);
     NX_CHECK(bytes.size() > 64U);
@@ -1438,6 +1455,79 @@ void test_mcap() {
         }
         NX_CHECK(found == commits.size());
     }
+#endif
+}
+
+#if defined(NEXIGEN_HAS_MCAP)
+[[nodiscard]] bool write_time_sync_fixture(const std::string& root, std::int64_t offset_ns) {
+    nexigen::recorder::StorageSettings settings{};
+    settings.session_root = root;
+    settings.session_id = "sess";
+    settings.max_segment_bytes = 1U << 20U;
+    settings.write_buffer_bytes = 4096;
+    settings.index_buffer_bytes = 4096;
+    settings.index_stride_bytes = 4096;
+    settings.max_record_bytes = 4096;
+    settings.min_free_bytes = 0;
+    auto writer = nexigen::recorder::SessionWriter::create(settings);
+    if (!writer.has_value()) {
+        return false;
+    }
+    FixtureChannels ids{};
+    const bool declared = declare_schemas(*writer) && declare_channels(*writer, ids);
+    std::vector<std::byte> payload(16, std::byte{0});
+    put_u64(payload, 0, 10U);
+    nexigen::tracing::SpanFrame span{};
+    span.start_ns = 100U;
+    span.end_ns = 100U;
+    span.pid = 7U;
+    span.thread_id = 9U;
+    std::snprintf(span.name, sizeof(span.name), "%s", "zero.span");
+    const auto span_bytes =
+        std::span<const std::byte>(reinterpret_cast<const std::byte*>(&span), sizeof(span));
+    const bool appended =
+        declared && writer->append_time_sync(offset_ns).has_value() &&
+        writer->append(nexigen::recorder::RecordType::ComPayload, ids.telemetry, payload, 10U, 0, 1)
+            .has_value() &&
+        writer->append(nexigen::recorder::RecordType::SpanFrame, ids.trace, span_bytes, 100U, 0, 1)
+            .has_value();
+    return appended && writer->close().has_value();
+}
+#endif
+
+[[nodiscard]] bool write_bulk_fixture(const std::string& root) {
+    nexigen::recorder::StorageSettings settings{};
+    settings.session_root = root;
+    settings.session_id = "sess";
+    settings.max_segment_bytes = 1U << 22U;
+    settings.write_buffer_bytes = 8192;
+    settings.index_buffer_bytes = 8192;
+    settings.index_stride_bytes = 4096;
+    settings.max_record_bytes = 4096;
+    settings.min_free_bytes = 0;
+    auto writer = nexigen::recorder::SessionWriter::create(settings);
+    if (!writer.has_value()) {
+        return false;
+    }
+    FixtureChannels ids{};
+    bool ok = declare_schemas(*writer) && declare_channels(*writer, ids) &&
+              writer->append_time_sync(1'700'000'000'000'000'000LL).has_value();
+    const std::vector<std::byte> opaque(2048U, std::byte{0x2A});
+    for (std::uint64_t index = 0; ok && index < 250U; ++index) {
+        std::vector<std::byte> payload(16, std::byte{0});
+        put_u64(payload, 0, index + 1U);
+        ok = writer
+                 ->append(nexigen::recorder::RecordType::ComPayload, ids.telemetry, payload,
+                          index + 1U, index, 1)
+                 .has_value();
+    }
+    for (std::uint64_t index = 0; ok && index < 80U; ++index) {
+        ok = writer
+                 ->append(nexigen::recorder::RecordType::ComPayload, ids.opaque, opaque, index + 1U,
+                          index, 1)
+                 .has_value();
+    }
+    return ok && writer->close().has_value();
 }
 
 void test_time_base_resolution() {
@@ -1495,6 +1585,118 @@ void test_time_base_resolution() {
         NX_CHECK(!legacy_lines[0].contains("native_ns"));
         NX_CHECK(!legacy_lines[0].contains("boot"));
     }
+
+    const std::string named_root = g_root + "/tb-domain-named";
+    NX_CHECK(write_time_base_fixture(named_root, false, false, "realtime"));
+    const std::string named_path = g_root + "/tb-domain-named.jsonl";
+    const auto named =
+        run_exporter({"jsonl", named_root + "/sess", "--dataset", "1", "--output", named_path});
+    NX_CHECK_RUN("time-base-domain-named", named, named.code == 0);
+    NX_CHECK(parse_lines(read_file(named_path)).size() == 1U);
+
+    const std::string ticks_root = g_root + "/tb-ticks";
+    NX_CHECK(write_time_base_fixture(ticks_root, false, false, {}, "ticks"));
+    const std::string ticks_path = g_root + "/tb-ticks.jsonl";
+    const auto ticks =
+        run_exporter({"jsonl", ticks_root + "/sess", "--dataset", "1", "--output", ticks_path});
+    NX_CHECK_RUN("time-base-ticks", ticks, ticks.code == 0);
+    const auto ticks_lines = parse_lines(read_file(ticks_path));
+    NX_CHECK(ticks_lines.size() == 1U);
+    if (ticks_lines.size() == 1U) {
+        NX_CHECK(ticks_lines[0].contains("native_ns") && ticks_lines[0]["native_ns"] == 1'500U);
+    }
+
+    const std::string other_root = g_root + "/tb-other-field";
+    NX_CHECK(write_time_base_fixture(other_root, false, false, {}, "other"));
+    const std::string other_path = g_root + "/tb-other-field.jsonl";
+    const auto other =
+        run_exporter({"jsonl", other_root + "/sess", "--dataset", "1", "--output", other_path});
+    NX_CHECK_RUN("time-base-other-field", other, other.code == 0);
+    const auto other_lines = parse_lines(read_file(other_path));
+    NX_CHECK(other_lines.size() == 1U);
+    if (other_lines.size() == 1U) {
+        NX_CHECK(!other_lines[0].contains("native_ns"));
+    }
+
+    const std::string delayed_root = g_root + "/tb-delayed-utc";
+    NX_CHECK(write_time_base_fixture(delayed_root, false, true, {}, "native_ticks", true));
+    const std::string delayed_path = g_root + "/tb-delayed-utc.jsonl";
+    const auto delayed =
+        run_exporter({"jsonl", delayed_root + "/sess", "--dataset", "1", "--output", delayed_path});
+    NX_CHECK_RUN("time-base-delayed-utc", delayed, delayed.code == 0);
+    const auto delayed_lines = parse_lines(read_file(delayed_path));
+    NX_CHECK(delayed_lines.size() == 1U);
+    if (delayed_lines.size() == 1U) {
+        NX_CHECK(delayed_lines[0].contains("time_base") &&
+                 delayed_lines[0]["time_base"] == "unresolved");
+    }
+
+#if defined(NEXIGEN_HAS_MCAP)
+    {
+        const std::string mcap_path = g_root + "/tb-valid.mcap";
+        const auto mcap_run = run_exporter({"extract", valid_root + "/sess", "--dataset", "1",
+                                            "--format", "mcap", "--output", mcap_path});
+        NX_CHECK_RUN("time-base-mcap-no-utc", mcap_run, mcap_run.code == 0);
+    }
+#endif
+}
+
+void test_coverage_edges() {
+    // Direct helper error branches in the harness.
+    NX_CHECK(read_file(g_root + "/does-not-exist").empty());
+    NX_CHECK(!write_json(g_root, nlohmann::json{{"x", 1}}));
+    NX_CHECK(find_entry(nlohmann::json::object(), 0U) == nullptr);
+    NX_CHECK(find_entry(nlohmann::json::array(), 0U) == nullptr);
+    NX_CHECK(parse_lines("{\"x\":1}").size() == 1U);
+
+    const auto no_dataset = run_exporter({"info", g_session});
+    NX_CHECK_RUN("info-no-dataset", no_dataset, no_dataset.code == 1);
+
+    const auto multi_elementary =
+        run_exporter({"extract", g_session, "--channels", "1,2", "--format", "elementary",
+                      "--output", g_root + "/multi-elementary.bin"});
+    NX_CHECK_RUN("multi-elementary", multi_elementary, multi_elementary.code == 2);
+
+    const auto perfetto_unwritable =
+        run_exporter({"extract", g_session, "--dataset", "2", "--format", "perfetto", "--output",
+                      "/proc/nexigen-perfetto.json"});
+    NX_CHECK_RUN("perfetto-unwritable", perfetto_unwritable, perfetto_unwritable.code == 1);
+
+    const auto video_unwritable =
+        run_exporter({"extract", g_session, "--dataset", "2", "--format", "elementary", "--output",
+                      "/proc/nexigen-video.bin"});
+    NX_CHECK_RUN("video-unwritable", video_unwritable, video_unwritable.code == 1);
+
+#if defined(NEXIGEN_HAS_MCAP)
+    {
+        const auto mcap_full = run_exporter(
+            {"extract", g_session, "--dataset", "1", "--format", "mcap", "--output", "/dev/full"});
+        NX_CHECK_RUN("mcap-full", mcap_full, mcap_full.code == 1);
+        const std::string negative_root = g_root + "/negative-offset";
+        NX_CHECK(write_time_sync_fixture(negative_root, -1'000'000'000LL));
+        const std::string negative_path = g_root + "/negative-offset.mcap";
+        const auto negative_run =
+            run_exporter({"extract", negative_root + "/sess", "--dataset", "1", "--format", "mcap",
+                          "--output", negative_path});
+        NX_CHECK_RUN("negative-offset-mcap", negative_run, negative_run.code == 0);
+        const std::string zero_span_path = g_root + "/zero-span.json";
+        const auto zero_span = run_exporter(
+            {"perfetto", negative_root + "/sess", "--dataset", "4", "--output", zero_span_path});
+        NX_CHECK_RUN("zero-duration-span", zero_span, zero_span.code == 0);
+        const auto zero_document = parse_json(read_file(zero_span_path));
+        NX_CHECK(zero_document.is_object() && zero_document.contains("traceEvents"));
+        if (zero_document.is_object() && zero_document.contains("traceEvents") &&
+            zero_document["traceEvents"].is_array() && !zero_document["traceEvents"].empty()) {
+            NX_CHECK(zero_document["traceEvents"][0].value("dur", 1ULL) == 0ULL);
+        }
+    }
+#endif
+
+    const std::string bulk_root = g_root + "/bulk";
+    NX_CHECK(write_bulk_fixture(bulk_root));
+    const auto bulk_full =
+        run_exporter({"jsonl", bulk_root + "/sess", "--dataset", "1", "--output", "/dev/full"});
+    NX_CHECK_RUN("bulk-jsonl-full", bulk_full, bulk_full.code == 1);
 }
 
 } // namespace
@@ -1505,7 +1707,6 @@ int main(int argc, char** argv) {
         return 2;
     }
     g_exporter = argv[1];
-    g_mcap_enabled = argc > 2 && std::string_view(argv[2]) == "mcap-on";
 
     std::error_code error;
     // Respect TMPDIR: CI images and sandboxes rarely pre-create a fixed prefix.
@@ -1545,6 +1746,7 @@ int main(int argc, char** argv) {
     test_missing_video_metadata();
     test_time_base_resolution();
     test_mcap();
+    test_coverage_edges();
 
     std::printf("export CLI tests: %d checks, %d failed\n", g_checks, g_failures);
     if (std::getenv("NEXIGEN_EXPORT_CLI_KEEP") == nullptr) {

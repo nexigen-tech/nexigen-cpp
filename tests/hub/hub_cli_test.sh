@@ -109,4 +109,28 @@ kill "$HUB_PID"
 wait "$HUB_PID" 2>/dev/null || true
 HUB_PID=""
 
+# A stream file that cannot be opened is reported through the CLI diagnostic
+# hook while the server still comes up.
+mkdir -p "$ROOT/unreadable_run/alpha"
+printf '{}' >"$ROOT/unreadable_run/alpha/resource.json"
+printf '{"a":1}\n' >"$ROOT/unreadable_run/alpha/app.jsonl"
+chmod 000 "$ROOT/unreadable_run/alpha/app.jsonl"
+"$BIN" --run-dir "$ROOT/unreadable_run" --listen 127.0.0.1:0 --ring-records 16 \
+    >"$OUT" 2>&1 &
+HUB_PID=$!
+for _ in {1..150}; do
+    grep -q "listening on" "$OUT" && break
+    sleep 0.1
+done
+grep -q "listening on" "$OUT"
+grep -q "event=hub_sync_failed phase=start" "$OUT"
+kill "$HUB_PID"
+wait "$HUB_PID" 2>/dev/null || true
+HUB_PID=""
+chmod 600 "$ROOT/unreadable_run/alpha/app.jsonl"
+
+# An empty listen address falls back to the loopback default classification
+# before the server rejects the invalid address.
+expect_exit 1 --run-dir "$ROOT" --listen ""
+
 echo "hub cli checks passed"

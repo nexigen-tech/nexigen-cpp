@@ -58,6 +58,31 @@ expect_exit 1 --config "$DIR/empty.json"
 expect_exit 1 --config "$DIR/no_off.json"
 expect_exit 1 --config "$DIR/good.json" --config-sha256 "$(printf '0%.0s' $(seq 1 64))"
 
+# Real-time configuration failures: an out-of-range FIFO priority rejects the
+# scheduler; the EASY_SM_RT_CPU_MASK fallback exercises the env-mask branch.
+expect_exit 1 --config "$DIR/good.json" --audit-log "$DIR/audit.log" --priority 200
+grep -q "invalid scheduler config" "$DIR/out"
+EASY_SM_RT_CPU_MASK=1 timeout 10 "$BIN" --config "$DIR/good.json" \
+    --audit-log "$DIR/audit.log" --priority 200 >"$DIR/out" 2>&1
+STATUS=$?
+if [ "$STATUS" -ne 1 ] || ! grep -q "invalid scheduler config" "$DIR/out"; then
+    echo "expected env rt-core mask / priority failure, got $STATUS" >&2
+    cat "$DIR/out" >&2
+    exit 1
+fi
+GOOD_CORE="$(python3 -c 'import os; print(hex(1 << sorted(os.sched_getaffinity(0))[0]))')"
+
+# Invalid and incomplete task metadata.
+cat >"$DIR/state_machine.json" <<'JSON'
+{"function_groups":[{"name":"FG","states":["Off","Active"],
+ "allowed_transitions":[{"from":"Off","to":"Active"}],
+ "application_group":false,"transition_max_time_ms":200,"preparation_timeout_ms":50}],
+ "state_machines":[{"name":"m","function_group":"FG","states":["Active"],
+ "initial_state":"Active","actions":[],"transitions":[],"error_recovery":[]}]}
+JSON
+expect_exit 1 --config "$DIR/state_machine.json" --audit-log "$DIR/audit.log"
+grep -q "LSM runtime creation failed" "$DIR/out"
+
 # The application name falls back to NEXIGEN_APP_NAME when no flag is given.
 NEXIGEN_APP_NAME=sm-env "$BIN" --config "$DIR/absent.json" >"$DIR/env.out" 2>&1
 [ $? -eq 1 ] || { echo "env app-name run must fail on the missing manifest" >&2; exit 1; }
@@ -73,7 +98,7 @@ expect_exit 1 --config "$DIR/app_no_off.json"
 
 # A valid manifest enters Startup/Run and leaves through the graceful path.
 "$BIN" --config "$DIR/good.json" --audit-log "$DIR/audit.log" \
-    --rt-core 0 --priority 85 --app-name sm-cli \
+    --rt-core "$GOOD_CORE" --priority 85 --app-name sm-cli \
     >"$DIR/live.out" 2>&1 &
 PID=$!
 for _ in $(seq 1 100); do
@@ -86,6 +111,18 @@ if ! grep -q "ready (kRunning)" "$DIR/live.out"; then
     exit 1
 fi
 kill -TERM "$PID"
+# A second SM instance cannot share the state-publication service.
+set +e
+timeout 5 "$BIN" --config "$DIR/good.json" --audit-log "$DIR/audit2.log" \
+    >"$DIR/second.out" 2>&1
+SECOND_STATUS=$?
+set -e
+if [ "$SECOND_STATUS" -ne 1 ] || ! grep -q "state publication failed" "$DIR/second.out"; then
+    echo "second state manager exited $SECOND_STATUS without the publication diagnostic" >&2
+    cat "$DIR/second.out" >&2
+    kill -KILL "$PID" 2>/dev/null || true
+    exit 1
+fi
 wait "$PID"
 STATUS=$?
 PID=""

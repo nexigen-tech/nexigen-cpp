@@ -1736,6 +1736,396 @@ void suite_navigation_actions() {
     NX_CHECK(!empty.auto_scroll);
 }
 
+bool parse_cli_ok(std::initializer_list<const char*> tokens, CliOptions* out = nullptr) {
+    std::vector<char*> argv;
+    argv.reserve(tokens.size() + 1U);
+    argv.push_back(const_cast<char*>("nexigen-logview"));
+    for (const char* token : tokens) {
+        argv.push_back(const_cast<char*>(token));
+    }
+    const auto parsed = parse_cli(static_cast<int>(argv.size()), argv.data());
+    if (!parsed) {
+        return false;
+    }
+    if (out != nullptr) {
+        *out = *parsed;
+    }
+    return true;
+}
+
+void suite_cli_parser() {
+    CliOptions options;
+    NX_CHECK(parse_cli_ok({}, &options));
+    NX_CHECK(!options.help);
+    NX_CHECK(!options.headless);
+    NX_CHECK(!options.offline);
+    NX_CHECK(parse_cli_ok({"--help"}, &options));
+    NX_CHECK(options.help);
+    NX_CHECK(parse_cli_ok({"-h"}, &options));
+    NX_CHECK(options.help);
+    NX_CHECK(parse_cli_ok({"--headless", "--ui-smoke", "--ui-actions-test", "--ui-input-test",
+                           "--ui-view-test", "--ui-focus-test", "--ui-splash-test"},
+                          &options));
+    NX_CHECK(options.headless);
+    NX_CHECK(options.ui_smoke);
+    NX_CHECK(options.ui_actions_test);
+    NX_CHECK(options.ui_input_test);
+    NX_CHECK(options.ui_view_test);
+    NX_CHECK(options.ui_focus_test);
+    NX_CHECK(options.ui_splash_test);
+    NX_CHECK(parse_cli_ok({"--config", "cfg.json", "--service", "Svc", "--offline", "file.jsonl"},
+                          &options));
+    NX_CHECK(options.config_given);
+    NX_CHECK(options.config_path == "cfg.json");
+    NX_CHECK(options.service_given);
+    NX_CHECK(options.service_name == "Svc");
+    NX_CHECK(options.offline);
+    NX_CHECK(options.offline_file == "file.jsonl");
+    NX_CHECK(parse_cli_ok({"--memory-mb", "64", "--mock", "10", "--soak", "3", "--ui-scale", "2.5",
+                           "--max-records", "7"},
+                          &options));
+    NX_CHECK(options.memory_given);
+    NX_CHECK(options.memory_mb == 64U);
+    NX_CHECK(options.mock_records == 10U);
+    NX_CHECK(options.soak_seconds == 3U);
+    NX_CHECK(options.ui_scale == 2.5F);
+    NX_CHECK(options.max_records == 7U);
+    NX_CHECK(parse_cli_ok({"--memory-mb", "16384"}, &options));
+    NX_CHECK(options.memory_mb == 16384U);
+    const std::initializer_list<std::initializer_list<const char*>> bad = {
+        {"--config"},           {"--service"},
+        {"--offline"},          {"--memory-mb"},
+        {"--memory-mb", "0"},   {"--memory-mb", "16385"},
+        {"--memory-mb", "abc"}, {"--mock"},
+        {"--mock", "abc"},      {"--soak"},
+        {"--soak", "0"},        {"--ui-scale"},
+        {"--ui-scale", "0.4"},  {"--max-records"},
+        {"--max-records", "x"}, {"--bogus"},
+        {"--offline", ""},      {"--help", "--bogus"},
+    };
+    for (const auto& tokens : bad) {
+        NX_CHECK(!parse_cli_ok(tokens));
+    }
+}
+
+void suite_creation_and_views() {
+    LogViewConfig bad;
+    bad.max_memory_mb = 8;
+    NX_CHECK(!LogViewModel::create(64ULL * 1024ULL * 1024ULL, bad).has_value());
+    LogViewConfig config;
+    config.max_memory_mb = 16;
+    const auto tiny = LogViewModel::create(1U, config);
+    NX_CHECK(tiny.has_value());
+    LogViewConfig no_views;
+    no_views.max_memory_mb = 16;
+    no_views.views_saved = true;
+    NX_CHECK(LogViewModel::create(16ULL * 1024ULL * 1024ULL, no_views).has_value());
+
+    LogViewConfig many;
+    many.max_memory_mb = 16;
+    many.views_saved = true;
+    for (int i = 0; i < 9; ++i) {
+        ViewConfig definition;
+        definition.id = static_cast<std::uint64_t>(static_cast<unsigned>(i) + 1U);
+        definition.source = "S" + std::to_string(i);
+        many.views.push_back(definition);
+    }
+    NX_CHECK(LogViewModel::create(16ULL * 1024ULL * 1024ULL, many).has_value());
+
+    LogViewConfig hidden;
+    hidden.max_memory_mb = 16;
+    hidden.views_saved = true;
+    ViewConfig all;
+    all.id = 1;
+    all.title = "All logs";
+    all.hidden_apps.push_back("Hidden");
+    hidden.views.push_back(all);
+    auto hidden_model = LogViewModel::create(16ULL * 1024ULL * 1024ULL, hidden);
+    NX_CHECK(hidden_model.has_value());
+    if (hidden_model.has_value()) {
+        (*hidden_model)->ingest_frame(make_frame(10, "Hidden", core::LogLevel::Info, "x"), 0);
+        const std::size_t slot = (*hidden_model)->ring().apps().find("Hidden");
+        NX_CHECK(slot < AppRegistry::capacity);
+        if (slot < AppRegistry::capacity) {
+            NX_CHECK(!(*hidden_model)->filter().criteria().apps[slot]);
+            NX_CHECK((*hidden_model)->filter().criteria().app_filter_active);
+        }
+    }
+
+    LogViewConfig live_config;
+    live_config.max_memory_mb = 32;
+    auto created = LogViewModel::create(32ULL * 1024ULL * 1024ULL, live_config);
+    NX_CHECK(created.has_value());
+    if (!created.has_value()) {
+        return;
+    }
+    std::unique_ptr<LogViewModel> model = std::move(*created);
+    model->ingest_frame(make_frame(100, "Engine", core::LogLevel::Info, "needle"), 0);
+    model->ingest_frame(make_frame(200, "Hidden", core::LogLevel::Warning, "needle"), 0);
+    drain_view_rebuilds(*model);
+    const LogViewModel& const_model = *model;
+    NX_CHECK(const_model.view(9999U) == nullptr);
+    NX_CHECK(const_model.view_at(9999U) == nullptr);
+    NX_CHECK(const_model.view(const_model.focused_id()) != nullptr);
+    NX_CHECK(const_model.view_at(0U) != nullptr);
+    const ViewId all_id = model->focused_id();
+    const auto again = model->create_view(ViewKind::All, {});
+    NX_CHECK(again.has_value());
+    if (again.has_value()) {
+        NX_CHECK(*again == all_id);
+    }
+    NX_CHECK(!model->create_view(ViewKind::Source, {}).has_value());
+    const auto long_view = model->create_view(ViewKind::Source, "LongApplicationName");
+    NX_CHECK(long_view.has_value());
+    if (long_view.has_value()) {
+        const LogView* view = model->view(*long_view);
+        NX_CHECK(view != nullptr);
+        if (view != nullptr) {
+            NX_CHECK(view->source().size() == 16U);
+        }
+    }
+    model->set_view_index_budget(0U);
+    NX_CHECK(!model->create_view(ViewKind::Source, "Blocked").has_value());
+    NX_CHECK(!model->clone_view(all_id, CloneMode::Live).has_value());
+    NX_CHECK(!model->clone_view(all_id, CloneMode::Paused).has_value());
+    model->set_view_index_budget(static_cast<std::size_t>(-1));
+    while (model->live_view_count() < kMaxLiveViews) {
+        static_cast<void>(model->create_view(ViewKind::Source, "Filler"));
+    }
+    NX_CHECK(!model->clone_view(all_id, CloneMode::Live).has_value());
+    const auto paused = model->clone_view(all_id, CloneMode::Paused);
+    NX_CHECK(paused.has_value());
+    const auto configs = model->view_configs();
+    NX_CHECK(!configs.empty());
+    NX_CHECK(configs.size() < model->view_count());
+    const std::size_t hidden_slot = model->ring().apps().find("Hidden");
+    if (hidden_slot < AppRegistry::capacity && model->view(all_id) != nullptr) {
+        model->view(all_id)->filter().criteria().apps[hidden_slot] = false;
+        const auto saved = model->view_configs();
+        bool has_hidden = false;
+        for (const auto& definition : saved) {
+            has_hidden = has_hidden || !definition.hidden_apps.empty();
+        }
+        NX_CHECK(has_hidden);
+    }
+    NX_CHECK(!model->close_view(9999U).has_value());
+}
+
+void suite_no_focus_and_tick() {
+    LogViewConfig config;
+    config.max_memory_mb = 32;
+    auto created = LogViewModel::create(32ULL * 1024ULL * 1024ULL, config);
+    NX_CHECK(created.has_value());
+    if (!created.has_value()) {
+        return;
+    }
+    std::unique_ptr<LogViewModel> model = std::move(*created);
+    model->ingest_frame(make_frame(1'000, "Engine", core::LogLevel::Info, "first"), 0);
+    static_cast<void>(model->tick(1'000'000'000ULL, 100U));
+    model->ingest_frame(make_frame(2'000, "Engine", core::LogLevel::Info, "second"), 0);
+    static_cast<void>(model->tick(3'000'000'000ULL, 500U));
+    NX_CHECK(model->rate() > 0.0);
+    model->ingest_transport_gap(2, 2'500);
+    NX_CHECK(model->counters().synthetic >= 1U);
+    auto queue = std::make_unique<nexigen::runtime::SpscRingBuffer<IngressRecord, 65536>>();
+    IngressRecord gap{};
+    gap.kind = RecordKind::TransportGap;
+    gap.lost_before = 3;
+    gap.frame.timestamp_ns = 2'600;
+    NX_CHECK(queue->try_push(gap).has_value());
+    NX_CHECK(model->drain(*queue, 0U) == 1U);
+    NX_CHECK(model->counters().synthetic >= 2U);
+    model->ingest_gap(RecordKind::Frame, 4, 2'700);
+    model->ingest_gap(RecordKind::TransportGap, 0, 2'700);
+
+    const ViewId only = model->focused_id();
+    NX_CHECK(model->close_view(only).has_value());
+    NX_CHECK(model->focused_view() == nullptr);
+    NX_CHECK(!model->toggle_bookmark(1U));
+    NX_CHECK(!model->next_bookmark(std::nullopt).has_value());
+    NX_CHECK(!model->previous_bookmark(std::nullopt).has_value());
+    NX_CHECK(!model->next_attention(std::nullopt).has_value());
+    NX_CHECK(!model->previous_attention(std::nullopt).has_value());
+    model->begin_filter_rebuild();
+    model->step_filter_rebuild(10U);
+    model->begin_find("x");
+    model->step_find(10U);
+    NX_CHECK(!model->find_next().has_value());
+    NX_CHECK(!model->find_previous().has_value());
+    model->set_paused(true);
+    model->select_only(1U);
+    model->toggle_selection(1U);
+    model->select_to(1U);
+    model->select_all_visible();
+    model->clear_selection();
+    NX_CHECK(!model->start_export("unused.jsonl", ExportFormat::Jsonl).has_value());
+    model->step_export(10U);
+    NX_CHECK(model->export_stats().written == 0U);
+}
+
+void suite_filter_find_export_gaps() {
+    LogViewConfig config;
+    config.max_memory_mb = 32;
+    auto created = LogViewModel::create(32ULL * 1024ULL * 1024ULL, config);
+    NX_CHECK(created.has_value());
+    if (!created.has_value()) {
+        return;
+    }
+    std::unique_ptr<LogViewModel> model = std::move(*created);
+    NX_CHECK(!model->next_bookmark(std::nullopt).has_value());
+    NX_CHECK(!model->previous_bookmark(std::nullopt).has_value());
+    NX_CHECK(!model->next_attention(std::nullopt).has_value());
+    NX_CHECK(!model->previous_attention(std::nullopt).has_value());
+    model->ingest_frame(make_frame(1'000, "Engine", core::LogLevel::Info, "needle one"), 0);
+    model->ingest_frame(make_frame(1'100, "Viz", core::LogLevel::Warning, "needle two"), 0);
+    model->ingest_frame(make_frame(1'200, "Engine", core::LogLevel::Error, "haystack"), 0);
+    drain_view_rebuilds(*model);
+    LogView* view = model->focused_view();
+    NX_CHECK(view != nullptr);
+    if (view == nullptr) {
+        return;
+    }
+    NX_CHECK(!model->toggle_bookmark(9999U));
+    NX_CHECK(!model->next_bookmark(std::nullopt).has_value());
+    NX_CHECK(!model->previous_bookmark(std::nullopt).has_value());
+    NX_CHECK(model->next_attention(std::nullopt).has_value());
+    NX_CHECK(model->previous_attention(std::nullopt).has_value());
+    view->filter().criteria().levels[static_cast<std::size_t>(core::LogLevel::Warning)] = false;
+    view->filter().criteria().levels[static_cast<std::size_t>(core::LogLevel::Error)] = false;
+    model->begin_filter_rebuild(*view);
+    drain_view_rebuilds(*model);
+    NX_CHECK(!model->next_attention(std::nullopt).has_value());
+    NX_CHECK(!model->previous_attention(std::nullopt).has_value());
+    view->filter().criteria().levels.fill(true);
+    model->begin_filter_rebuild(*view);
+    drain_view_rebuilds(*model);
+    model->begin_find("needle");
+    NX_CHECK(view->find().active());
+    NX_CHECK(!view->find().current().has_value());
+    NX_CHECK(!view->find().previous().has_value());
+    model->step_finds(100U);
+    NX_CHECK(view->find().previous().has_value());
+    model->step_find(100U);
+    NX_CHECK(model->find_next().has_value());
+    NX_CHECK(view->find().current().has_value());
+    NX_CHECK(model->find_previous().has_value());
+    model->begin_find("absent");
+    model->step_finds(100U);
+    model->step_finds(100U);
+    NX_CHECK(!model->find_next().has_value());
+    NX_CHECK(!model->find_previous().has_value());
+    NX_CHECK(!to_string(view->find()).empty());
+    model->begin_find("needle");
+    model->step_find(100U);
+    view->find().clear();
+    model->step_find(100U);
+
+    const std::uint64_t head = model->ring().head();
+    model->select_only(head);
+    model->toggle_selection(head + 1U);
+    model->select_to(head + 2U);
+    model->select_to(9999U);
+    model->clear_selection();
+    model->select_only(head);
+    model->select_to(head + 1U);
+    model->select_all_visible();
+    model->select_to(head + 2U);
+    NX_CHECK(model->selection_anchor().has_value());
+    NX_CHECK(view->to_string().find("LogView") != std::string::npos);
+    NX_CHECK(to_string(*view) == view->to_string());
+
+    SlotBitset bits;
+    bits.init(128);
+    NX_CHECK(bits.set(0, true));
+    NX_CHECK(bits.set(0, false));
+    NX_CHECK(bits.count() == 0U);
+    NX_CHECK(!bits.set(200, true));
+    NX_CHECK(!bits.test(200));
+
+    FilterCriteria criteria;
+    criteria.source = "Engine";
+    criteria.text = "needle";
+    NX_CHECK(!criteria.to_string().empty());
+    FilterIndex::Progress progress{};
+    NX_CHECK(progress.ratio() == 1.0);
+    progress.active = true;
+    NX_CHECK(progress.ratio() == 1.0);
+    progress.total = 4;
+    progress.scanned = 2;
+    NX_CHECK(progress.ratio() == 0.5);
+    NX_CHECK(!progress.to_string().empty());
+    FilterIndex index;
+    index.init(8, model->ring().apps());
+    NX_CHECK(!index.to_string().empty());
+    NX_CHECK(!to_string(index).empty());
+    NX_CHECK(index.visible_at(5) == 0U);
+    index.begin_rebuild(view->history());
+    while (index.rebuilding()) {
+        index.step_rebuild(view->history(), 1U);
+    }
+    NX_CHECK(index.compact(view->history()) == 0U);
+    NX_CHECK(index.stale(view->history()) == 0U);
+
+    const std::string export_path = temp_path("gaps-export.jsonl");
+    model->select_only(head);
+    model->toggle_selection(head + 1U);
+    NX_CHECK(model->start_export(export_path, ExportFormat::Jsonl).has_value());
+    NX_CHECK(!model->start_export(export_path, ExportFormat::Jsonl).has_value());
+    model->step_export(0U);
+    while (model->exporting()) {
+        model->step_export(1U);
+    }
+    static_cast<void>(std::remove(export_path.c_str()));
+
+    model->clear_selection();
+    NX_CHECK(!model->start_export(export_path, ExportFormat::Jsonl).has_value());
+    model->select_only(head);
+    NX_CHECK(model->start_export(export_path, ExportFormat::Jsonl).has_value());
+    model->ring().clear();
+    model->step_export(10U);
+    NX_CHECK(!model->exporting());
+    static_cast<void>(std::remove(export_path.c_str()));
+
+    model->ingest_frame(make_frame(1'300, "Engine", core::LogLevel::Info, "after clear"), 0);
+    drain_view_rebuilds(*model);
+    model->select_only(model->ring().head());
+    NX_CHECK(model->start_export(export_path, ExportFormat::Jsonl).has_value());
+    model->cancel_export();
+    NX_CHECK(!model->exporting());
+    NX_CHECK(model->start_export(export_path, ExportFormat::Jsonl).has_value());
+    model->clear_history();
+    NX_CHECK(!model->exporting());
+    static_cast<void>(std::remove(export_path.c_str()));
+
+    ImportStats stats{};
+    NX_CHECK(!model->import_now("/nonexistent/logview.jsonl", stats).has_value());
+    NX_CHECK(!model->begin_import("/nonexistent/logview.jsonl", stats).has_value());
+    NX_CHECK(model->import_progress() == 1.0);
+    const std::string import_path = temp_path("gaps-import.jsonl");
+    {
+        std::ofstream file(import_path, std::ios::trunc);
+        file << "{\"mono_ns\":1000,\"timestamp\":\"2026-01-01T00:00:01.000000000Z\","
+                "\"app\":\"Engine\",\"level\":\"info\",\"message\":\"imported\"}\n";
+        file << "{\"mono_ns\":2000,\"app\":\"Viz\",\"level\":\"warn\",\"message\":\"second\"}\n";
+    }
+    ImportStats live_stats{};
+    NX_CHECK(model->begin_import(import_path, stats).has_value());
+    NX_CHECK(!model->begin_import(import_path, live_stats).has_value());
+    NX_CHECK(model->import_progress() >= 0.0);
+    model->step_import(1U);
+    while (model->importing()) {
+        model->step_import(10U);
+    }
+    NX_CHECK(model->import_progress() == 1.0);
+    model->step_import(10U);
+    NX_CHECK(model->base_time().utc_offset_ns != 0);
+    static_cast<void>(std::remove(import_path.c_str()));
+
+    model->reset_colors();
+    NX_CHECK(model->to_string().find("LogViewModel") != std::string::npos);
+    NX_CHECK(to_string(*model) == model->to_string());
+}
+
 } // namespace
 
 int main() {
@@ -1766,6 +2156,10 @@ int main() {
     suite_memory_budget();
     suite_import_session();
     suite_thread_spec();
+    suite_cli_parser();
+    suite_creation_and_views();
+    suite_no_focus_and_tick();
+    suite_filter_find_export_gaps();
     nexigen::logview::tests::test_pane_list(g_checks, g_failures);
     std::printf("total: %d checks, %d failed\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;

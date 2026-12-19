@@ -160,6 +160,35 @@ void test_recompute_gate() {
     NX_CHECK(guard.to_string().find("mode=") != std::string::npos);
 }
 
+void test_guard_edge_transitions() {
+    using nexigen::viewer::EcoTrigger;
+    using nexigen::viewer::ResourceGuard;
+    using nexigen::viewer::ResourceGuardConfig;
+    using nexigen::viewer::ResourceMode;
+
+    ResourceGuardConfig config{};
+    config.entry_windows = 1U;
+    config.exit_windows = 2U;
+    config.exit_ratio = 0.1;
+    config.storm_rate = 1'000U;
+    ResourceGuard guard(config);
+    NX_CHECK(guard.observe(0U, 500'000'000ULL, 0U) == ResourceMode::Normal);
+    // Lower CPU sample than the previous window clamps the CPU delta to zero.
+    NX_CHECK(guard.observe(1'000'000'000ULL, 100'000'000ULL, 5'000U) == ResourceMode::Eco);
+    NX_CHECK(guard.trigger() == EcoTrigger::Storm);
+    NX_CHECK(guard.observe(2'000'000'000ULL, 900'000'000ULL, 10U) == ResourceMode::Eco);
+    NX_CHECK(guard.trigger() == EcoTrigger::Cpu);
+    NX_CHECK(guard.observe(3'000'000'000ULL, 900'000'000ULL, 5'000U) == ResourceMode::Eco);
+    NX_CHECK(guard.trigger() == EcoTrigger::Storm);
+
+    ResourceGuardConfig mid{};
+    mid.window_ns = 1U;
+    ResourceGuard middle(mid);
+    NX_CHECK(middle.observe(0U, 0U, 0U) == ResourceMode::Normal);
+    NX_CHECK(middle.observe(1'000'000ULL, 400'000ULL, 0U) == ResourceMode::Normal);
+    NX_CHECK(middle.observe(2'000'000ULL, 900'000ULL, 0U) == ResourceMode::Normal);
+}
+
 void test_pane_spec() {
     const nexigen::viewer::PaneSpec empty{};
     NX_CHECK(empty.label.empty());
@@ -186,6 +215,7 @@ int main() {
     test_cpu_entry_and_exit();
     test_storm_and_both();
     test_recompute_gate();
+    test_guard_edge_transitions();
     test_pane_spec();
     test_process_cpu_ns();
     std::printf("viewer-common tests: %d checks, %d failed\n", g_checks, g_failures);

@@ -1039,14 +1039,24 @@ scripts/validate.sh --tier coverage-com --j 64
 ```
 
 It configures a fresh `build-coverage-com` with `-DNEXIGEN_ENABLE_COM=ON`,
-`-DNEXIGEN_ENABLE_COVERAGE=ON`, fault injection and MCAP, shares the ratchet
-through `-DNEXIGEN_COVERAGE_RATCHET`, and runs the `coverage` target. The tree
-is removed first because the report globs every `.gcno` under the build dir: a
+`-DNEXIGEN_ENABLE_COVERAGE=ON`, fault injection and MCAP, all three
+`-DNEXIGEN_BUILD_{CANVIEW,LOGVIEW,VIDEOVIEW}=ON` and all three
+`-DNEXIGEN_{CANVIEW,LOGVIEW,VIDEOVIEW}_GUI=OFF`, shares the ratchet through
+`-DNEXIGEN_COVERAGE_RATCHET`, and runs the `coverage` target. The tree is
+removed first because the report globs every `.gcno` under the build dir: a
 tree left by an older generator would leak stale notes into the denominator.
-This is the lane that scores `synchro` and the `.com` module overrides.
-For an offline run, point `NEXIGEN_ICEORYX2_SOURCE_DIR` at an existing clone;
-the tier passes it as `-DFETCHCONTENT_SOURCE_DIR_ICEORYX2` so CMake does not
-clone `iceoryx2` again.
+This is the lane that scores `synchro`, the `.com` module overrides and the
+`canview`/`logview`/`videoview` buckets. For an offline run, point
+`NEXIGEN_ICEORYX2_SOURCE_DIR` at an existing clone; the tier passes it as
+`-DFETCHCONTENT_SOURCE_DIR_ICEORYX2` so CMake does not clone `iceoryx2` again.
+
+The aggregate scope is selected from the configuration: COM with all three
+headless viewers uses the `coverage.total com-viewers` row (measured floor and
+dated 95.0 target); COM without viewers keeps `coverage.total com`; non-COM
+uses `coverage.total -`. Configuring coverage with only one or two viewers
+fails with an error naming all three `NEXIGEN_BUILD_{CANVIEW,LOGVIEW,VIDEOVIEW}`
+options, and a missing `coverage.total` row for the selected scope fails
+configure instead of leaving the aggregate gate disabled.
 
 ## Viewers tier
 
@@ -1059,8 +1069,11 @@ Configures `build-viewers` with `-DNEXIGEN_ENABLE_COM=ON`, all three
 binaries and headless test executables and runs every
 `nexigen_{canview,logview,videoview}_*` test. It needs the Rust toolchain
 (`cargo`) because the viewers link `nexigen::com`; it never opens a window.
-The CI `viewers` job runs the same configure/build/test triple, and the coverage
-job scores `canview`, `logview` and `videoview` as separate buckets.
+The CI `viewers` job runs the same configure/build/test triple as the quick
+headless contract check. The canonical COM coverage tier (`coverage-com`, CI
+job `coverage-com`) also configures all three headless viewers and scores
+`canview`, `logview` and `videoview` as separate buckets under the `com-viewers`
+aggregate scope; the fast `viewers` tier does not replace that coverage gate.
 
 ## Flakes and quarantine
 
