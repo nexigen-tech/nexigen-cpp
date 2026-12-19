@@ -22,7 +22,7 @@
 | `requirements` | 1511 |
 | `scenarios` | 4307 |
 | `adrs` | 56 |
-| `archived_changes` | 324 |
+| `archived_changes` | 325 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение и принципы
@@ -682,7 +682,7 @@ COM-зависимый `ApplicationStateReporter` живёт в COM-gated `sm`
 (`<nexigen/sm/application_state_reporter.hpp>`, namespace `nexigen::sm`).
 
 **Совместимость.** Старые пути (`exec/`, `phm/`, `sm/`) и
-`contracts/application_state.hpp` удалены без shim, потому что релиз их не
+старые заголовки application-state контрактов удалены без shim, потому что релиз их не
 выставлял (ADR 0021, ADR 0045); layout, JSON, `to_string` и `std::formatter`
 заморожены `tests/contracts/payload_golden_test.cpp`.
 Transport type identity iceoryx2 выводит из mangled C++ имени, поэтому
@@ -1472,7 +1472,7 @@ tooltip и контекстное меню; `logview_panels.cpp` — inspector, 
 `draw_global_toolbar`/`draw_sources`/`draw_inspector`/`draw_minimap`/
 `draw_status`/`draw_workspace` и dock-раскладка берут подписи через
 `pane_label()`, а headless golden pane-list тест в
-`tests/pane_list_test.cpp` пинит точные метки, id и порядок. Динамические
+`tools/nexigen-logview/tests/pane_list_test.cpp` пинит точные метки, id и порядок. Динамические
 per-view окна (`Log: …###logview-<id>`), модалки и popup'ы в таблицу не входят.
 Публичный `logview_window.hpp`, CLI и выводимые UI-скриптами строки не
 изменились; `tools/support/ui` не создаётся — общим слоем остаётся
@@ -1554,7 +1554,7 @@ GUI-часть `nexigen-canview` разбита по доменам на при�
 `ui/pane_table.{hpp,cpp}`; `draw_toolbar`, `draw_channels`, `draw_inspector`,
 `draw_status`, `draw_heatmap` и dock-раскладка берут подписи через
 `pane_label()`, а headless golden pane-list тест в
-`tests/pane_list_test.cpp` пинит точные метки, id и порядок. Динамические
+`tools/nexigen-canview/tests/pane_list_test.cpp` пинит точные метки, id и порядок. Динамические
 per-view окна (`Can: …###canview-view-<id>`), модалки и условные
 вспомогательные окна (`Configure channels`, `Import session`) в таблицу не
 входят. Публичный `canview_window.hpp`, CLI и выводимые UI-скриптами строки
@@ -1601,8 +1601,9 @@ flowchart LR
 ```
 
 Viewer держит фиксированную таблицу панелей `ui/pane_table.{hpp,cpp}` над
-общим `nexigen::viewer::PaneSpec`; `draw_pane` и `tests/pane_list_test.cpp`
-пинят метки, id и порядок, а `process_cpu_ns()` приходит из
+общим `nexigen::viewer::PaneSpec`; `draw_pane` и
+`tools/nexigen-videoview/tests/pane_list_test.cpp` пинят метки, id и порядок, а
+`process_cpu_ns()` приходит из
 `tools/viewer-common/` (ADR 0056).
 
 Список ограничен `max_streams`; live-запись удаляется после TTL без
@@ -2020,8 +2021,9 @@ flowchart LR
 
 ## 11. Quality gates
 
-Релизная планка — десять именованных гейтов, которые локально и в CI читают
-один `quality/ratchet.tsv` и запускаются одной командой:
+Релизная планка — двенадцать именованных гейтов из `cmake/release_bar.py::gates()`,
+которые локально и в CI читают один `quality/ratchet.tsv` и запускаются одной
+командой:
 
 ```bash
 python3 cmake/release_bar.py            # полный прогон, включая coverage
@@ -2033,12 +2035,14 @@ python3 cmake/release_bar.py --skip-heavy  # без повторного coverag
 | coverage | строки и ветви по модулям, честный знаменатель, зрители |
 | measurement | `check_ratchet.py` и self-test отчёта покрытия |
 | flake | запрет `until-pass`, сроки карантина, flake-rate |
-| static-depth | `scripts/run-quality-gates.sh`: naming, CCN, result, JSON, vocabulary, traceability, budget, layering (`cmake/check_layering.py`) |
+| static-depth | `scripts/run-quality-gates.sh`: 22 `check_*.py` (naming, CCN, result, JSON-free, vocabulary, traceability, budget, layering, architecture docs, detail/link/closure, RTTI policy и др.) плюс `json_free_cycles`, `scenario_map`, `check_json_field_vocabulary` |
 | fuzzing | шесть целей и 48-часовой/30-дневный статус `quality/fuzz-status.tsv` |
 | mutation | Mull по `core`/`chrono`/`com`, score против ratchet |
+| latency | `quality/latency.tsv` против `quality/latency-budget.tsv` и `quality/latency-history.tsv` (бюджет/регрессия, ADR 0039; ночной артефакт) |
 | traceability | capability → тест и scenario-map ratchet |
 | safety | матрица `docs/safety/traceability.md` с owner/date |
 | maintainability | fan-in ≤150, installed-header count, header/cpp ratio, shim budget, foundational cap |
+| header-cost | `cmake/measure_header_cost.py` по `build-release-com/compile_commands.json`: максимум выборки ≤ 5000 мс, медиана/p95 в отчёте (SKIP без configured build) |
 | supply-chain | CycloneDX SBOM, OSV, ABI (release artifacts) |
 
 Порог не понижается без ADR; `cmake/check_ratchet.py` валит такую попытку.

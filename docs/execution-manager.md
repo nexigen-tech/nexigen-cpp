@@ -43,7 +43,7 @@ forwards an empty `StartOptions`. The pipeline is strict: validate, then
 prepare, then fork — and any failure returns before anything is forked.
 
 ```cpp
-// src/exec/execution_manager.cpp
+// src/exec/control/execution_manager.cpp
 core::Status ExecutionManager::start(const app::RunIdentity& identity, std::string_view app_name,
                                      const std::vector<std::string>& command,
                                      std::uint64_t timeout_s, const StartOptions& options) {
@@ -81,7 +81,7 @@ pure: no I/O, no fork.
    rather than clobber it:
 
 ```cpp
-// src/exec/execution_manager.cpp
+// src/exec/control/execution_manager.cpp
     if (file_exists(resource_path) && !file_exists(out.exit_path)) {
         return std::unexpected(core::ErrorCode::Conflict);
     }
@@ -107,7 +107,7 @@ from the resolved identity. Then a **start-report pipe** is created and the
 supervisor is forked:
 
 ```cpp
-// src/exec/execution_manager.cpp
+// src/exec/control/execution_manager.cpp
     const pid_t supervisor =
         core::fault_injection::fault(core::fault_injection::FaultPoint::ExecutionManager_fork)
             ? -1
@@ -137,7 +137,7 @@ exits from inside). It detaches itself (`setsid`), forks the actual application
 child, and waits.
 
 ```cpp
-// src/exec/execution_manager.cpp
+// src/exec/control/execution_manager.cpp
 [[noreturn]] void run_instance_supervisor(SupervisorContext& context) noexcept {
     static_cast<void>(reset_execution_manager_affinity());
     static_cast<void>(::setsid());
@@ -180,7 +180,7 @@ and exits.
 strict setup sequence before replacing its image:
 
 ```cpp
-// src/exec/execution_manager.cpp
+// src/exec/control/execution_manager.cpp
 [[noreturn]] void launch_application_child(SupervisorContext& context, int setup_pipe[2]) {
     static_cast<void>(::close(context.report_fd));
     static_cast<void>(::close(setup_pipe[0]));
@@ -198,7 +198,7 @@ pipe and exits 127. The pipe is the **exec handshake**, and its design is the
 subtle part:
 
 ```cpp
-// src/exec/execution_manager.cpp
+// src/exec/control/execution_manager.cpp
 [[nodiscard]] bool await_exec_handshake(int setup_read_fd) noexcept {
     std::int32_t setup_status = 0;
     const bool failure_reported = read_all(setup_read_fd, &setup_status, sizeof(setup_status));
@@ -224,7 +224,7 @@ the Linux `/proc/<pid>/stat` `starttime`, read by the supervisor *while it owns
 the child*, before `resource.json` is written.
 
 ```cpp
-// src/exec/execution_manager.cpp  (finalize_supervision)
+// src/exec/control/execution_manager.cpp  (finalize_supervision)
     context.metadata.proc_start_ticks = detail::proc_start_ticks(child);
     const core::Status resource_status =
         write_resource_json(*context.instance_dir, context.metadata);
@@ -243,7 +243,7 @@ finalizes the instance as `terminated_by: "unknown"`. A legacy anchor of `0`
 `supervise_child` dispatches to a blocking wait (no timeout) or a deadline wait:
 
 ```cpp
-// src/exec/execution_manager.cpp
+// src/exec/control/execution_manager.cpp
 [[nodiscard]] SuperviseResult supervise_child(pid_t child, std::uint64_t timeout_s,
                                               std::uint64_t start_mono_ns, int& status) noexcept {
     if (timeout_s == 0) {
@@ -268,7 +268,7 @@ Two rules matter here:
 - **Attribution** — `TerminatedBy` is derived, not guessed:
 
 ```cpp
-// src/exec/execution_manager.cpp
+// src/exec/control/execution_manager.cpp
 [[nodiscard]] TerminatedBy attribution(bool execution_manager_stopped, bool reaped,
                                        int status) noexcept {
     if (execution_manager_stopped) return TerminatedBy::ExecutionManager;
@@ -294,7 +294,7 @@ sequence is `ExecutionManager`; a signal death by any other signal is `Unknown`.
 signals.
 
 ```cpp
-// src/exec/execution_manager.cpp
+// src/exec/control/execution_manager.cpp
 core::Status ExecutionManager::stop(std::string_view instance_dir, std::uint64_t grace_s) {
     if (instance_dir.empty()) return std::unexpected(core::ErrorCode::InvalidArgument);
     // ... resolve resource.json/exit.json paths ...
@@ -340,7 +340,7 @@ still alive.
 `status` derives four states from the files and `/proc`:
 
 ```cpp
-// src/exec/execution_manager.cpp
+// src/exec/control/execution_manager.cpp
 core::Status ExecutionManager::status(std::string_view instance_dir, std::string& state) noexcept {
     state = "unknown";
     // ... read resource.json; a missing record means unknown ...
@@ -380,7 +380,7 @@ unrelated process — **not** this instance running.
 
 ## Code map
 
-| Step | Function (in `src/exec/execution_manager.cpp`) |
+| Step | Function (in `src/exec/control/execution_manager.cpp`) |
 |---|---|
 | Validate | `validate_start_request`, `validate_start_inputs`, `validate_cpu_set`, `validate_artifact_dir`, `validate_settings_dir` |
 | Layout | `resolve_start_layout`, `resolve_instance_identity`, `resolve_instance_paths`, `prepare_start_layout`, `prepare_instance_layout` |

@@ -25,9 +25,9 @@ implementation, next to `nexigen::synchro`, `nexigen::com`, and `nexigen::app`.
   log owner. A COM publish failure uses `EventProducer`'s `publish_failed`
   counter; the CANopen runtime logs only the edge and creates no second
   publish-failure counter.
-- **Self-telemetry is bound late when the platform owns the provider.** `App`
-  creates the logger before the metric provider (the documented order), then
-  binds meter `logging`/`1` to the running logger. The binding publishes one
+- **Self-telemetry is bound late when the platform owns the provider.**
+  `TelemetryCore` creates the logger before the metric provider (the documented
+  order), then binds meter `logging`/`1` to the running logger. The binding publishes one
   immutable counter table with a release store; the producer reads it with one
   acquire load. Records emitted before the binding are accepted but uncounted.
 - **Errors are values.** Use `core::Result<T, E>`/`core::Status`; never throw.
@@ -60,8 +60,12 @@ settings load, time-base attach, node creation).
 - Once the logger exists, stop using the bootstrap channel for that process.
 - Never buffer unbounded text waiting for the logger.
 
-**Code reference:** `include/nexigen/app/app.hpp` — `std::fprintf(stderr, ...)`
-before `Infrastructure`/logger publication, each followed by a `Result` return.
+**Code reference:** `include/nexigen/app/bootstrap_diagnostics.hpp` —
+`BootstrapDiagnostics::diagnostic()` renders one bounded line to `stderr` via
+`write(2)` before `TelemetryCore` constructs and publishes the policy logger;
+errors are returned as `core::Result`/`core::Status`. Once the logger exists,
+`include/nexigen/app/diagnostic_forwarder.hpp` (`DiagnosticForwarder`) forwards
+later diagnostics through the logger instead.
 
 ### `OBS-COLD` — detailed lifecycle and configuration journal
 
@@ -90,7 +94,7 @@ loading, and shutdown.
 
 **Code reference:** `include/nexigen/canopen/observability/cold_path_logging.hpp`
 — `log_runtime_transition()`, `log_nmt_transition()`; recovery edge in
-`detail/error_gate.hpp`.
+`include/nexigen/canopen/observability/detail/error_gate.hpp`.
 
 ### `OBS-HOT-ERR` — bounded hot-path error event
 
@@ -110,7 +114,7 @@ loading, and shutdown.
 `include/nexigen/canopen/observability/detail/error_gate.hpp` —
 `ErrorGate::on_error()`; `include/nexigen/canopen/observability/detail/metric_mapping.hpp` —
 `record_hot_error()` (metric increment before the gate); design D5/D6 in
-`openspec/changes/add-canopen-observability/design.md`.
+`openspec/changes/archive/2026-11-28-add-canopen-observability/design.md`.
 
 ### `OBS-HOT-MET` — metrics-first hot path
 
@@ -206,8 +210,8 @@ This change reserves the names; the CANopen runtime change implements them.
 
 ## 6. References
 
-- `openspec/changes/add-canopen-observability/` — proposal, design, spec, tasks.
-- `openspec/changes/add-canopen-observability/specs/canopen/observability/spec.md`
+- `openspec/changes/archive/2026-11-28-add-canopen-observability/` — proposal, design, spec, tasks.
+- `openspec/changes/archive/2026-11-28-add-canopen-observability/specs/canopen/observability/spec.md`
   — normative requirements and scenarios.
 - `docs/adr/0005-observability-embedding.md` — decision record.
 - `include/nexigen/synchro/sync_generator.hpp` — logger template parameter,

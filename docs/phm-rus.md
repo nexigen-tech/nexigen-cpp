@@ -229,12 +229,14 @@ struct SupervisedProcess {
 Восстановление — лестница эскалирующих действий:
 
 ```cpp
-// include/nexigen/phm/recovery_action.hpp
+// include/nexigen/contracts/recovery_action.hpp
+namespace nexigen::contracts {
 enum class RecoveryAction : std::uint8_t {
     RestartProcess,           // попросить EM перезапустить упавший процесс
     SwitchFunctionGroupState, // эскалация: перевести Function Group в SafeState
     TriggerWatchdogReset,     // эскалация: жёсткий сброс через аппаратный сторожевой таймер
 };
+} // namespace nexigen::contracts
 ```
 
 - **RestartProcess** — локальное восстановление по request-response каналу PHM→EM.
@@ -311,7 +313,7 @@ magic close при чистой остановке.
 | Забота | Заголовок / исходник |
 |---|---|
 | Движок супервизии | `include/nexigen/phm/supervisor.hpp`, `src/phm/supervisor.cpp` |
-| Словарь статуса / отказа / действия / жизненного цикла | `supervision_status.hpp`, `fault_kind.hpp`, `recovery_action.hpp`, `em_lifecycle.hpp` |
+| Словарь статуса / отказа / действия / жизненного цикла | `supervision_status.hpp`, `fault_kind.hpp`, `include/nexigen/contracts/recovery_action.hpp`, `em_lifecycle.hpp` |
 | Канал здоровья + контрольная точка | `health_channel.hpp`, `checkpoint.hpp`, `health_state.hpp` |
 | Клиент на стороне приложения | `supervised_entity.hpp` |
 | Манифест | `phm_manifest.hpp`, `logical_fork.hpp`, `src/phm/phm_manifest.cpp` |

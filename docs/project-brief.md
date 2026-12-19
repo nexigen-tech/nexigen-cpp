@@ -21,7 +21,7 @@
 | `requirements` | 1511 |
 | `scenarios` | 4307 |
 | `adrs` | 56 |
-| `archived_changes` | 324 |
+| `archived_changes` | 325 |
 <!-- architecture-facts:end -->
 
 ## 1. Что это
@@ -81,7 +81,7 @@ GUI-инструменты. Ubuntu 26.04 LTS, x86-64/ARM64. Актуальные
 | R4 | `recorder` | `nexigen_recorder` | STATIC | Self-contained raw-сессии: `.nxrec` + `.nxidx` + `.nxvid` + `session.json`, writer/reader, CRC-32C, ротация/retention, inventory; schema-layout берёт из `wire::schema`. **Не линкует COM/media/MCAP** |
 | R4 | `phm` | `nexigen_phm` | STATIC, gate | Checkpoints (alive/logical/deadline), claims/security, recovery, fault log, `/dev/watchdog` |
 | R4 | `sm` | `nexigen_sm` | STATIC, gate | Арбитраж Function Groups, RootFG, LSM, UCM, аудит переходов, `ApplicationStateReporter` |
-| R5 | `app` | `nexigen_app` | STATIC | CLI, слияние настроек, telemetry layout, `TelemetryCore`/`Application`/политики (декларационные поверхности + definitions-support заголовки по реестру `cmake/definitions-support.tsv`, девять всего), `Infrastructure<Policy>` (логгер+метрики+трейсинг+time base, `signalfd`) |
+| R5 | `app` | `nexigen_app` | STATIC | CLI, слияние настроек, telemetry layout, `TelemetryCore`/`Application` и политики (`ConsolePolicy`/`FilePolicy`/`NullPolicy`/COM-gated `Iceoryx2Policy`), definitions-support: 12 заголовков по реестру `cmake/definitions-support.tsv` (3 `both` + 9 `com_only`), надзор, `signalfd` |
 | R5 | `synchro` | `nexigen_synchro` | STATIC, gate | Фазовая сетка поверх `com` event-каналов: `SyncGenerator`/`SyncConsumer`/`SyncRunner`, `SyncSchedule`, watchdog, латентность IPC/e2e |
 | R6 | `exec` | `nexigen_exec` | INTERFACE | Suite/instance lifecycle, detached-супервизор, `fork`/`setsid`/`execvp`, readiness, Function Groups, манифесты, cgroup/rlimit; INTERFACE-зонтик над `exec_manifest`/`exec_state_control`/`exec_supervision` |
 | R4 | `canopen` | `nexigen_canopen` | STATIC | Транспортно-независимые CANopen-примитивы: CiA 306 EDS/DCF, PDO unpack, SDO decode/segmented, COB-ID routing, NMT/EMCY словари. Зависит от `core`, `wire`, `logging`, `metrics`; **без COM** |
@@ -122,8 +122,8 @@ HTTP/SSE/Prometheus. Время: `chronod` → shm-блок `/nexigen-timebase` 
   tool-only `tools/can-support` (`nexigen::tools::can`).
 
 Сборка: `NEXIGEN_BUILD_TOOLS` (ON по умолчанию), GUI — отдельно
-`NEXIGEN_BUILD_LOGVIEW`/`NEXIGEN_BUILD_CANVIEW` (OFF, требуют COM) и
-`*_GUI` для X11/OpenGL-части.
+`NEXIGEN_BUILD_LOGVIEW`/`NEXIGEN_BUILD_CANVIEW`/`NEXIGEN_BUILD_VIDEOVIEW`
+(OFF, требуют COM) и `*_GUI` для X11/OpenGL-части.
 
 ## 4. iceoryx2 (обязательно к учёту)
 
@@ -196,15 +196,15 @@ scripts/run-test-matrix.sh -j 64   # авторитетная 8-ячеечная
   (`-O3 -march=native`+LTO, `-Werror`), Portable Release
   (`-DNEXIGEN_NATIVE_ARCH=OFF`), TSan, ASan/UBSan (TSan+ASan — ошибка конфигурации),
   Clang с C++23-libstdc++; плюс COM-деревья, coverage и GUI.
-- **Coverage**: `NEXIGEN_ENABLE_COVERAGE=ON`, цель `coverage`; CI-ратчет
-  **92 %** без COM / **91 %** с COM + per-module floors (`core 96`, `metrics 95`,
-  `app 95`, `hub 95`, `logging 94`, `tracing 94`, `chrono 93`, `diagnostics 93`,
-  `exec 82`; при COM — `phm 91`, `sm 88`, `com 85`, `tools 85`) и файловые floors
-  для phmd/claim/identity. Канонический `--tier coverage-com` (и CI job
-  `coverage-com`) конфигурирует все три headless-вьювера (`*_GUI=OFF`) и применяет
-  их модульные floor и агрегатный scope `com-viewers`; COM без вьюверов
-  использует `com`, non-COM — `-`, а быстрый тир `viewers` остаётся контрактным
-  headless-прогоном.
+- **Coverage**: `NEXIGEN_ENABLE_COVERAGE=ON`, цель `coverage`; все пороги
+  читаются из [`quality/ratchet.tsv`](../quality/ratchet.tsv) (не передаются как
+  `-DNEXIGEN_COVERAGE_FAIL_UNDER`), контракт и правила скоринга — в
+  [`docs/agents/quality-gates.md`](agents/quality-gates.md#coverage). Канонические
+  тиры: `scripts/validate.sh --tier coverage` (non-COM; измерено **96.4 %**),
+  `--tier coverage-com` (COM + все три headless-вьювера, scope `com-viewers`, floor
+  **94.7 %**, датированная цель **95.0 %** до 2027-03-31) и быстрый `--tier viewers`
+  (headless-контракт без coverage). COM без вьюверов использует scope `com`,
+  non-COM — `-`.
 - **Complexity**: `python3 cmake/check_complexity.py`, цель `complexity-check`,
   CTest `nexigen_complexity_gate` — жёсткий предел **CCN 15**, цель **12**;
   для нового GUI-инструмента средняя CCN ≤ 3.0 (таргет 2.5). Сейчас гейт зелёный,
@@ -217,8 +217,10 @@ scripts/run-test-matrix.sh -j 64   # авторитетная 8-ячеечная
   fault injection, latency-гейты (`NEXIGEN_STRICT_LATENCY_TESTS`), бенчмарки
   хранилища (`NEXIGEN_BUILD_STORAGE_BENCHMARKS`), MCAP (`NEXIGEN_ENABLE_MCAP`).
 - CI (`.github/workflows/ci.yml`, `CMAKE_BUILD_PARALLEL_LEVEL=2` — не менять):
-  `build-test`, `clang`, `format`, `coverage`, `com`, `coverage-com`, `openspec`,
-  `complexity`.
+  `build-test`, `real-cgroup` (opt-in `workflow_dispatch`), `clang`, `format`,
+  `coverage`, `com`, `viewers`, `coverage-com`, `flake-nightly`, `tidy`,
+  `analyzer-nightly`, `fuzz-nightly`, `mutation-nightly`, `latency-nightly`,
+  `supply-chain`, `abi`, `release-bar`, `openspec`, `complexity`.
 - Установка: `cmake --install`, `find_package(nexigen CONFIG)`, цели
   `nexigen::core|chrono|logging|metrics|tracing|diagnostics|app|exec|hub|recorder`
   (+ `com`/`phm`/`sm` при gate); пакет сам разрешает `Threads` и nlohmann.
@@ -246,12 +248,12 @@ scripts/run-test-matrix.sh -j 64   # авторитетная 8-ячеечная
 
 ## 7. Отложено / беклог (кратко)
 
-- **`TODO.md`**: дашборд метрик в web UI `nexigen-hub`; P3-30 — разрезка
-  `HttpServer::Impl` (854 строки; транспорт и SSE уже вынесены, остался роутинг).
-- **`.scratch/` (Status: open)**: `canopen-observability` (где включать
-  логи/метрики/трейсинг CANopen; предусловие для multi-node runtime и
-  `nexigen-canopend`), `viewer-observability` (локальная наблюдаемость
-  canview/logview без демонов), `canview-heatmap` (доводить или выключить opt-in).
+- **`TODO.md`**: дашборд метрик в web UI `nexigen-hub`; P3-38(b) —
+  `rename-machine-manifest` отложен отдельной сменой (`HostCapacity`, P3-38(a),
+  и разрезка `HttpServer::Impl`, P3-30, закрыты).
+- **`.scratch/` (Status: open)**: `viewer-observability` (локальная наблюдаемость
+  canview/logview без демонов) и `canview-heatmap` (доводить или выключить opt-in).
+  `canopen-observability` — `resolved`, в открытые не входит.
 - **`docs/em-deferred.md`**: REQ_EM_010 authentic execution (SHA-256 для
   executable/manifest/settings уже есть; остались подпись и security-лог),
   полная capability-политика `CAP_SYS_NICE`, REQ_SM_008 OTA/UCM, YAML-манифесты
@@ -294,7 +296,7 @@ scripts/run-test-matrix.sh -j 64   # авторитетная 8-ячеечная
 | Trace-демон и дампы | `docs/trace-daemon.md` |
 | Hub API/UI | `docs/nexigen-hub.md` |
 | Низкие задержки, потоки, метрики | `docs/low-latency-guide.md`, `docs/thread-management.md`, `docs/metrics-guide.md` |
-| Suite runner | `docs/runner-suite.md` |
+| Suite execution | `docs/exec-suite.md` |
 | Термины и спорные названия | `GLOSSARY.md` |
 | Решения | `docs/adr/` |
 | Требования по capability | `openspec/specs/<module>/<capability>/spec.md` |

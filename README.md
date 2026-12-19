@@ -23,18 +23,18 @@ The backbone of the **nexigen** ecosystem — an ultra-high performance C++23 co
 | `requirements` | 1511 |
 | `scenarios` | 4307 |
 | `adrs` | 56 |
-| `archived_changes` | 324 |
+| `archived_changes` | 325 |
 <!-- architecture-facts:end -->
 
 ## 🛠️ Core Components
 * **`core`** — wait-free SPSC ring buffers, the `Result`/`Status` error model, and JSON vocabularies; plus the shared observability plumbing in one place (`sink_pack::Fanout` fan-out scaffold, `sink_io` file-descriptor path, `settings_io` loader vocabulary, `affinity` pinning) and the cold-path thread vocabulary (`CpuSet`, `ThreadSpec`, `ThreadApplyReport`, `apply_thread_spec_self`).
-* **`chrono`** — monotonic timestamps, the calibrated TSC `Stamp_source`, UTC formatting, and the clock service.
+* **`chrono`** — monotonic timestamps, the calibrated TSC `StampSource`, UTC formatting, and the clock service.
 * **`logging`** — asynchronous sharded loggers (console, file, composite, null) with anti-spam and JSONL output.
 * **`metrics`** — wait-free counters, gauges, statistics, and histograms with background harvesting and sinks.
 * **`tracing`** — RAII spans, cross-thread context propagation, and console/JSONL/Perfetto trace sinks.
 * **`diagnostics`** — the allocation-free `Stopwatch` and the RAII `ScopedStopwatch` budget guard.
-* **`app`** — `Infrastructure` bootstrap: subsystem ownership, settings loading, and `signalfd` lifecycle.
-* **`runner`** — per-instance and per-suite process supervision (`nexigen-run`).
+* **`app`** — `Application<Policy>` over `TelemetryCore<Policy>`: CLI, settings, transport node, policy-selected telemetry, optional supervision, and the `signalfd` lifecycle.
+* **`exec`** — Execution Manager, per-instance and per-suite supervision, detached suite supervisor, and the `nexigen-exec` CLI.
 * **`hub`** — read-only run observatory with discovery, replay streams, and an HTTP/SSE API (`nexigen-hub`).
 
 ### Running the `nexigen::core` unit tests
@@ -116,38 +116,28 @@ ctest --test-dir build/clang --output-on-failure
 ### Coverage target
 
 `NEXIGEN_ENABLE_COVERAGE=ON` instruments every target with `--coverage` and adds a
-`coverage` custom target (GCC/Clang, unit tests only, no gcovr/lcov required):
+`coverage` custom target (GCC/Clang; no gcovr/lcov required):
 
 ```bash
 cmake -B build/coverage -G Ninja -DCMAKE_BUILD_TYPE=Debug -DNEXIGEN_ENABLE_COVERAGE=ON
 cmake --build build/coverage --target coverage
 ```
 
-The target cleans old `.gcda` counters, builds and runs the eleven
-`nexigen_*_tests` unit binaries (CLI smoke tests are excluded), and prints line
-coverage per module. Add `-DNEXIGEN_COVERAGE_FAIL_UNDER=95` to fail the target below
-the requested percentage; the target also enforces `runner >= 90` and `hub >= 90`.
-Coverage cannot be combined with ASan/TSan. Forked runner supervisors flush gcov
+Every per-module line/branch floor is read from [`quality/ratchet.tsv`](quality/ratchet.tsv);
+the target computes the `--module-fail-under`/`--branch-fail-under` gates itself (do not
+pass `-DNEXIGEN_COVERAGE_FAIL_UNDER`). The canonical tiers are:
+
+- `scripts/validate.sh --tier coverage` — the non-COM coverage tree; measured 96.4 %.
+- `scripts/validate.sh --tier coverage-com` — the COM tree with all three headless viewers
+  (`canview`, `logview`, `videoview`), scored under the `com-viewers` aggregate scope with
+  a 94.7 % floor and a dated 95.0 % target.
+- `scripts/validate.sh --tier viewers --j 64` — the fast headless viewer contract tier
+  (COM plus the three GUI-disabled viewers; no coverage measurement).
+
+See [`docs/agents/quality-gates.md`](docs/agents/quality-gates.md#coverage) for the scoring
+rules and [`quality/ratchet.tsv`](quality/ratchet.tsv) for the current per-module floors.
+Coverage cannot be combined with ASan/TSan. Forked execution-manager supervisors flush gcov
 counters before `_exit()`/`exec`, so control-plane work is measured too.
-
-Current unit-test line coverage is **95.3%** (≈10 735 / 11 268):
-
-| Module | Coverage |
-|---|---:|
-| diagnostics | 100.0% |
-| core | 97.5% |
-| metrics | 96.8% |
-| chrono | 96.3% |
-| tracing | 96.2% |
-| logging | 95.4% |
-| hub | 95.2% |
-| app | 94.7% |
-| runner | 92.3% |
-
-The project target is **≥95%** and CI enforces it
-(`-DNEXIGEN_COVERAGE_FAIL_UNDER=95`) together with the 90% runner/hub module
-gates. The per-module breakdown and the remaining backlog are tracked in
-[`docs/project-analysis.md`](docs/project-analysis.md).
 
 Optional verification depth:
 
@@ -194,7 +184,7 @@ deliberately group headers by ownership.
 
 ### Install and consume
 
-`cmake --install` writes headers, static archives, the `nexigen-run`/`nexigen-hub`
+`cmake --install` writes headers, static archives, the `nexigen-exec`/`nexigen-hub`
 tools, and a CMake package (`nexigenConfig.cmake`, version file, exported targets
 with the `nexigen::` namespace):
 
@@ -345,15 +335,16 @@ lock-free; the compiled units are cold-path only.
   nanosecond instant from `clock_gettime(CLOCK_MONOTONIC_RAW)`. Total ordering,
   saturating subtraction, deadline arithmetic. `Timestamp::now()` returns
   `core::Result<Timestamp>` — a failed clock read is `SystemError`, never a silent zero.
-* **`<nexigen/chrono/stamp_source.hpp>`** — `Stamp_source`: a producer-owned,
+* **`<nexigen/chrono/stamp_source.hpp>`** — `StampSource`: a producer-owned,
   single-cache-line monotonic nanosecond clock. `calibrate()` (cold, sleeps ~2 ms) samples
   the TSC↔nanosecond scale once on x86-64; the inline `sample()` hot path then costs a
   multiply-shift — no syscall — with a per-source clamp that never lets stamps regress and
-  a `Timestamp::now()` fallback on other targets. `sample_utc_offset()` snapshots the
+  a `Timestamp::now()` fallback on other targets.
+* **`<nexigen/chrono/utc_offset.hpp>`** — `sample_utc_offset()` snapshots the
   `CLOCK_REALTIME − CLOCK_MONOTONIC_RAW` offset on cold paths; `utc_from_mono_ns()`
   converts a record stamp to UTC ns on the consumer thread (never `CLOCK_REALTIME` on
   the hot path).
-* **`<nexigen/chrono/time_format.hpp>`** — allocation-free UTC civil math: `Civil_time`,
+* **`<nexigen/chrono/civil_time.hpp>`** — allocation-free UTC civil math: `CivilTime`,
   `days_from_utc_ns`, `civil_from_utc_ns` (Howard Hinnant's civil_from_days, correct for
   the pre-epoch negative domain), and `format_utc_iso8601_ns` rendering exactly
   `YYYY-MM-DDTHH:MM:SS.nnnnnnnnnZ` (30 chars + NUL into a caller-owned `char (&)[31]`,
@@ -362,7 +353,7 @@ lock-free; the compiled units are cold-path only.
 
 ## 📡 `nexigen::logging` API
 
-Unified runtime configuration (`LoggerOptions` + `SpamProtectionConfig`) and wait-free anti-spam live in `<nexigen/logging/logger_options.hpp>`; see the API section below for per-sink usage. Every async sink carries the policy in its construction config: the per-shard token bucket defaults to `100000` messages/s with `Fatal` always passing, while repeat suppression is **opt-in** (`enable_repeat_suppression = false`) because enabling it adds one FNV hash (~70 ns) to every accepted record. Settings JSON configures both. A logger created with a `metrics::Meter` exposes `accepted`, `dropped.rate_limited`, `dropped.buffer_full`, `dropped.slot_exhausted`, `suppressed_repeat_total`, and `suppressed_rate_total`; `App` late-binds meter `logging`/`1` after the provider starts.
+Unified runtime configuration (`LoggerOptions` + `SpamProtectionConfig`) and wait-free anti-spam live in `<nexigen/logging/logger_options.hpp>`; see the API section below for per-sink usage. Every async sink carries the policy in its construction config: the per-shard token bucket defaults to `100000` messages/s with `Fatal` always passing, while repeat suppression is **opt-in** (`enable_repeat_suppression = false`) because enabling it adds one FNV hash (~70 ns) to every accepted record. Settings JSON configures both. A logger created with a `metrics::Meter` exposes `accepted`, `dropped.rate_limited`, `dropped.buffer_full`, `dropped.slot_exhausted`, `suppressed_repeat_total`, and `suppressed_rate_total`; `TelemetryCore` late-binds meter `logging`/`1` after the provider starts.
 
 Zero-virtual logging built on the `concepts::Logger` structural contract (`set_level`/`level`,
 the variadic `log(LogLevel, FormatWithLocation<Args...>, Args&&...) noexcept -> void` entry
@@ -374,45 +365,47 @@ implicit source-location capture, and `flush() -> Status`). Link `nexigen::loggi
   `consteval` wrapper pairing a compile-time-checked `std::format_string<Args...>` literal
   with the `std::source_location` of the *caller's* statement. Passing a bare literal is the
   normal shape; format/argument mismatches are build errors, not runtime paths.
-* **`<nexigen/logging/log_level.hpp>`** — `LogLevel` (`Verbose..Fatal, Off`, declared in
+* **`<nexigen/core/log_level.hpp>`** — `core::LogLevel` (`Verbose..Fatal, Off`, declared in
   severity order so relational `<` *is* the ordering), constexpr lowercase `to_string`,
   `from_string`, `to_json`/`from_json` (non-throwing under `JSON_NOEXCEPTION=1`) and a
-  `std::formatter<LogLevel>` so `std::format("{}", LogLevel::Warning)` → `"warning"`.
+  `std::formatter<core::LogLevel>` so `std::format("{}", core::LogLevel::Warning)` → `"warning"`.
   The runtime threshold is one relaxed-atomic cell per logger: `level()` is a snapshot, and
   a filtered call ends in ≈ 1 ns without touching the ring.
-* **`<nexigen/logging/log_record.hpp>`** — `LogRecord<Message_capacity = 128>`: the fixed
+* **`<nexigen/logging/log_record.hpp>`** — `LogRecord<MessageCapacity = 128>`: the fixed
   192-byte `alignas(64)` trivially-copyable payload crossing the producer/consumer boundary —
   calibrated monotonic-ns stamp, cached `SYS_gettid` thread id, extracted source-location
   fields, and a **deferred format pack**: the raw literal pointer, a type-erased render
   callback, and serialized arguments in an inline blob (oversized string copies truncate,
   flagged; rendering happens on the consumer thread, never the producer).
-* **`<nexigen/logging/logging_settings.hpp>`** — cold-path global/local settings loader:
-  `Settings_paths` (explicit file paths; empty disables a source), merged
-  `Logging_settings` (`LoggerOptions` + load flags + explicit-capacity flags +
-  `Settings_diagnostic` list), `load_logging_settings`, `apply_to(...)` for
-  `FileLogger_config`/`ConsoleLogger_config`, and `check_capacity<...>`. The loader
-  never runs on a producer path; diagnostics are data, not log calls.
+* **`<nexigen/logging/settings.hpp>`** — cold-path single-file settings loader: merged
+  `logging::Settings` (`LoggerOptions` + `loaded`/capacity flags +
+  `core::SettingsDiagnostic` list), `load_logging_settings(core::SettingsPath, Settings&)`
+  (one explicit file, empty path disables the file source, then `NEXIGEN_LOG_*` environment
+  overrides), `apply_to(...)` for `FileLoggerConfig`/`ConsoleLoggerConfig`, and
+  `check_capacity<ShardCapacity, MaxThreads, MessageCapacity>`. The loader never runs on a
+  producer path; diagnostics are data, not log calls.
 * **`<nexigen/logging/null_logger.hpp>`** — `NullLogger`: the zero-cost stub; at `-O1+`
   nothing survives into the emitted code (objdump-pinned by the tests).
-* **`<nexigen/logging/console_logger.hpp>`** — `ConsoleLogger<Shard_capacity = 128, Message_capacity = 128, Max_threads = 32>`:
+* **`<nexigen/logging/console_logger.hpp>`** — `ConsoleLogger<ShardCapacity = 128, MessageCapacity = 128, MaxThreads = 32>`:
   asynchronous wait-free plain-text sink; Verbose/Debug/Info → stdout, Warning and above →
   stderr, via raw `::write` (never `std::cout`/`printf`, which allocate). The consumer renders
   each deferred pack into a pre-allocated line scratch.
-* **`<nexigen/logging/file_logger.hpp>`** — `FileLogger<Shard_capacity = 128, Message_capacity = 128, Max_threads = 32>`:
-  asynchronous wait-free JSON-lines writer with a configurable worker (`worker_thread`), lock-free
-  windowed throttling with per-cause drop counters and automatic drop-summary records, and
-  hitch-free Hourly/Daily/Custom directory rotation (`Rotation_schedule` carries the full
-  enum vocabulary: `to_string`/`from_string`/JSON/`std::formatter`). `max_file_size_bytes`
-  adds optional size-based rotation: once the active file would exceed the limit, the
-  writer continues in a numbered segment in the same period directory (`app.jsonl` →
-  `app.1.jsonl` → `app.2.jsonl`); `0` keeps the previous single-file behaviour. Wall time
-  is UTC ISO-8601 with nanoseconds, `CLOCK_REALTIME`↔`CLOCK_MONOTONIC_RAW` calibrated at
-  init and re-sampled on rotation/flush.
+* **`<nexigen/logging/file_logger.hpp>`** — `FileLogger<ShardCapacity = 128, MessageCapacity = 128, MaxThreads = 32>`:
+  asynchronous wait-free JSON-lines writer with a configurable background worker
+  (`background_cpus`), lock-free windowed throttling with per-cause drop counters and
+  automatic drop-summary records, and hitch-free Hourly/Daily/Custom directory rotation
+  (`RotationSchedule` carries the full enum vocabulary: `to_string`/`from_string`/JSON/
+  `std::formatter`). `max_file_size_bytes` adds optional size-based rotation: once the
+  active file would exceed the limit, the writer continues in a numbered segment in the
+  same period directory (`app.jsonl` → `app.1.jsonl` → `app.2.jsonl`); `0` keeps the
+  previous single-file behaviour. Wall time is UTC ISO-8601 with nanoseconds,
+  `CLOCK_REALTIME`↔`CLOCK_MONOTONIC_RAW` calibrated at init and re-sampled on
+  rotation/flush.
 * **`<nexigen/logging/composite_logger.hpp>`** — `CompositeLogger<Loggers...>`: variadic
   fan-out over a `std::tuple` with fold expressions, `get<Index>()`/`get<LoggerType>()`
   sub-logger access, no virtual dispatch; composites nest and the empty pack is valid.
 
-**Hot-path rules:** each asynchronous logger pre-allocates a pool of `Max_threads` (default 32)
+**Hot-path rules:** each asynchronous logger pre-allocates a pool of `MaxThreads` (default 32)
 per-thread SPSC shards; **up to 32 distinct producer threads** may log to one instance, and the
 first call on a thread registers its shard once (thread-local slot; steady state never touches
 a shared write index). An accepted enqueue — filter, stamp, argument pack, shard `try_push` —
@@ -432,7 +425,7 @@ snapshot and the in-stream drop summary:
 |---|---|
 | `dropped().buffer_full` | the calling thread's shard ring was full; the record was not enqueued |
 | `dropped().rate_limited` | throttle budget spent for the window (file sink); the next window opens with a drop-summary record reporting exact per-cause counts |
-| `dropped().slot_exhausted` | more distinct producer threads than `Max_threads`; extra threads' records are dropped (never blocking, never corrupting a registered shard) |
+| `dropped().slot_exhausted` | more distinct producer threads than `MaxThreads`; extra threads' records are dropped (never blocking, never corrupting a registered shard) |
 
 Anti-spam outcomes are **suppressed**, not dropped from the ring: `suppressed_repeat_total`
 counts identical-message collapse (when enabled) and `suppressed_rate_total` counts the
@@ -441,37 +434,38 @@ emitted. The `dropped()` snapshot remains drop-only and unchanged.
 
 Every public type carries the project serialization contract too: cold-path
 `std::string to_string() const` + free `to_string(const T&)` for diagnostics (`Timestamp`,
-`Stamp_source`, `Civil_time`, `LogRecord`, `Dropped_stats`, the config structs, every logger,
+`StampSource`, `CivilTime`, `LogRecord`, `DroppedStats`, the config structs, every logger,
 and the ring itself).
 
 Usage example (console + file in a composite, pinned writer, deferred-format calls from two
 threads):
 
 ```cpp
+#include <nexigen/core/log_level.hpp>
 #include <nexigen/logging/composite_logger.hpp>
 #include <nexigen/logging/console_logger.hpp>
 #include <nexigen/logging/file_logger.hpp>
-#include <nexigen/logging/log_level.hpp>
 
 #include <thread>
 
 int main() {
     using namespace nexigen::logging;
+    using nexigen::core::LogLevel;
 
     // One static composite owns both sinks (static storage: the shard pools are
     // non-movable). initialize() is the pre-real-time phase: it calibrates
     // clocks and starts each logger's background writer thread.
     static CompositeLogger<ConsoleLogger<>, FileLogger<>> app{};
 
-    FileLogger_config file_cfg{};
+    FileLoggerConfig file_cfg{};
     file_cfg.app_name = "hil-demo";
     file_cfg.base_dir = "/tmp/hil-logs";
     file_cfg.file_name = "sim.jsonl";
     file_cfg.initial_level = LogLevel::Info;
-    file_cfg.rotation.kind = Rotation_schedule::Hourly;
-    file_cfg.worker_thread.set_cpus(nexigen::runtime::CpuSet::from_core_mask(0x1ULL));
+    file_cfg.rotation.kind = RotationSchedule::Hourly;
+    file_cfg.background_cpus = nexigen::runtime::CpuSet::from_core_mask(0x1ULL);
 
-    ConsoleLogger_config console_cfg{}; // level defaults to Info, inherited worker placement
+    ConsoleLoggerConfig console_cfg{}; // level defaults to Info, inherited worker placement
     if (!app.get<ConsoleLogger<>>().initialize(console_cfg).has_value()) { return 1; }
     if (!app.get<FileLogger<>>().initialize(file_cfg).has_value()) { return 1; }
 
@@ -540,45 +534,48 @@ ctest --test-dir build/asan --output-on-failure
 
 ### `LoggerOptions` and anti-spam configuration
 
-`LoggerOptions` replaces compile-time template parameters with a single runtime configuration structure. Anti-spam is opt-in:
+`LoggerOptions` is the validated settings request: it carries the sink root/level/size
+limit, the requested capacities (`spsc_ring_buffer_capacity`, `message_capacity`,
+`max_producer_threads`), `worker_poll_interval_us`, and `spam_protection`. Anti-spam is
+opt-in:
 
 ```cpp
+#include <nexigen/core/log_level.hpp>
 #include <nexigen/logging/logger_options.hpp>
 
 nexigen::logging::LoggerOptions opts{};
-opts.app_name = "hil-demo";
 opts.log_root_directory = "/var/log/hil";
-opts.max_producer_threads = 64;
-opts.spsc_ring_buffer_capacity = 65536; // rounded up via std::bit_ceil
-opts.overflow_policy = nexigen::logging::OverflowPolicy::DropNewest;
+opts.initial_log_level = nexigen::core::LogLevel::Info;
+opts.spsc_ring_buffer_capacity = 128; // must fit the logger's ShardCapacity
+opts.message_capacity = 128;          // must fit MessageCapacity
+opts.max_producer_threads = 32;       // must fit MaxThreads
 opts.spam_protection.enable_repeat_suppression = true;
 opts.spam_protection.max_messages_per_sec_per_shard = 100000;
-opts.spam_protection.bypass_min_level = nexigen::logging::LogLevel::Fatal;
+opts.spam_protection.bypass_min_level = nexigen::core::LogLevel::Fatal;
 
 // to_string / to_json / from_json / std::formatter for all types (mandates 9-11):
 std::string diag = opts.to_string();
 ```
 
-Wait-free runtime reconfiguration: `set_log_level(LogLevel)` and `set_spam_protection_config(SpamProtectionConfig)` publish new thresholds/quotas through relaxed atomics without blocking producers.
+Wait-free runtime reconfiguration: `set_log_level(core::LogLevel)` and
+`set_spam_protection_config(SpamProtectionConfig)` publish new thresholds/quotas through
+relaxed atomics without blocking producers.
 
-### Global and local settings
+### Settings file and environment overrides
 
-`<nexigen/logging/logging_settings.hpp>` adds a cold-path loader that turns explicitly
-supplied deployment files into `LoggerOptions`. Precedence is deterministic:
-built-in defaults → global JSON → local JSON → environment. A field absent from a
-higher-priority source inherits the lower-priority value; `app_name` is read only from
-the local source (the global file's `app_name` is ignored).
+`<nexigen/logging/settings.hpp>` adds a cold-path loader for one explicit deployment file
+plus `NEXIGEN_LOG_*` environment overrides. Precedence is deterministic: built-in defaults →
+file → environment. A field absent from a higher-priority source inherits the
+lower-priority value; a supplied file that exists but cannot be read returns `SystemError`,
+malformed content records diagnostics and keeps the previous/default value, and a missing
+file is not an error (`Settings::loaded` reports presence, not success).
 
 ```cpp
-#include <nexigen/logging/logging_settings.hpp>
+#include <nexigen/logging/settings.hpp>
 
-nexigen::logging::Settings_paths paths{
-    .global_file = "/etc/nexigen/logging.json",   // optional; empty disables
-    .local_file = "hil-runner.json"};              // optional; empty disables
-
-nexigen::logging::Logging_settings settings{};
-const nexigen::core::Status loaded =
-    nexigen::logging::load_logging_settings(paths, settings);
+nexigen::logging::Settings settings{};
+const nexigen::core::Status loaded = nexigen::logging::load_logging_settings(
+    nexigen::core::SettingsPath{"/etc/nexigen/logging.json"}, settings);
 
 // Best effort: `settings` is always populated; diagnostics name every problem.
 for (const auto& diagnostic : settings.diagnostics) {
@@ -590,36 +587,17 @@ if (!loaded.has_value()) { /* decide whether to continue */ }
 if (!logger.initialize(settings).has_value()) { return 1; }
 ```
 
-Environment overrides: `NEXIGEN_LOG_LEVEL`, `NEXIGEN_LOG_DIR`, `NEXIGEN_LOG_APP_NAME`,
-`NEXIGEN_LOG_MAX_FILE_SIZE_BYTES`, `NEXIGEN_LOG_CPU_AFFINITY` (`0,2-3`),
-`NEXIGEN_LOG_RING_CAPACITY`, `NEXIGEN_LOG_MAX_PRODUCER_THREADS`,
-`NEXIGEN_LOG_OVERFLOW_POLICY`. Invalid values become diagnostics and leave the previous
-value intact; missing files are not errors. The canonical worker object supports every
-attribute, including CPUs above 63; legacy `core_mask`/`flush_cpu_affinity` and
-`NEXIGEN_LOG_CPU_AFFINITY` remain compatibility inputs. Within one source canonical
-fields override legacy affinity, while the environment retains the highest priority:
-
-```json
-{
-  "worker_thread": {
-    "name": "file-writer",
-    "cpus": [2, 64],
-    "policy": "rr",
-    "priority": 40,
-    "mode": "required"
-  }
-}
-```
-
-`mode` is `best_effort` by default: failures are reported without stopping the worker.
-`required` aborts logger initialization and rolls back the worker. Empty `cpus` preserves
-inherited placement. Console uses only canonical worker attributes and never inherits the
-legacy file-only affinity. Explicitly configured
-`spsc_ring_buffer_capacity`/`max_producer_threads` are checked against the logger's
-compile-time limits; defaults are never checked. `sync_flush_on_critical`,
-`overflow_policy`, and the repeat-suppression/byte-budget part of `SpamProtectionConfig`
-are parsed and merged but not yet enforced by the current engine — they land with the
-runtime-sized `Producer` follow-up.
+Environment overrides: `NEXIGEN_LOG_LEVEL`, `NEXIGEN_LOG_DIR`,
+`NEXIGEN_LOG_MAX_FILE_SIZE_BYTES`, `NEXIGEN_LOG_RING_CAPACITY`,
+`NEXIGEN_LOG_MESSAGE_CAPACITY`, `NEXIGEN_LOG_MAX_PRODUCER_THREADS`. Invalid values become
+diagnostics and leave the previous value intact. Background placement is app-level
+(`background_cpus` on `FileLoggerConfig`/`app::Settings`); `worker_thread`, legacy
+`core_mask`/`flush_cpu_affinity` and `NEXIGEN_LOG_CPU_AFFINITY` are ignored by the logging
+loader. Explicitly configured `spsc_ring_buffer_capacity`, `message_capacity` and
+`max_producer_threads` are checked against the logger's compile-time limits
+(`check_capacity<ShardCapacity, MaxThreads, MessageCapacity>`); defaults are never checked.
+`SpamProtectionConfig` controls repeat suppression and the per-shard token bucket; both
+are consumed by the current engine.
 
 `worker_poll_interval_us` (default 1000, clamped to 50–100000) is the ceiling of the
 background worker's idle sleep for `FileLogger` and `ConsoleLogger`. After a few failed
@@ -670,11 +648,10 @@ transitively — and include what you use. Deep dive with copy-paste recipes:
   `create_counter/create_gauge/create_statistics/create_explicit_histogram/create_exponential_histogram`,
   each returning `core::Result<T*>` valid until the provider is destroyed. All
   storage is pre-allocated at construction (one aligned block; zero allocation
-  during creation and harvesting). `MetricProvider_config` carries
-  `collect_interval` (ns; `0` disables the background thread), `worker_thread`
-  (0 = inherit; the harvester pins itself with `pthread_setaffinity_np`) and the
-  per-kind capacities. Control plane: `collect_now()`, `flush()`,
-  `startup_status()`.
+  during creation and harvesting). `MetricProviderConfig` carries
+  `collect_interval` (ns; `0` disables the background thread), `background_cpus`
+  (harvester affinity pool), the per-kind capacities and `publish_unchanged`. Control
+  plane: `collect_now()`, `flush()`, `startup_status()`.
 * **`<nexigen/metrics/null_metric_sink.hpp>`, `console_metric_sink.hpp`,
   `json_file_metric_sink.hpp`, `composite_metric_sink.hpp>`** — the sink contract
   (`concepts::MetricSink`: `on_event(const MetricBatchSnapshot&) noexcept` +
@@ -701,7 +678,7 @@ namespace metrics = nexigen::metrics;
 
 int main() {
     metrics::NullMetricSink sink;                  // cold path, may allocate
-    metrics::MetricProvider_config config{};
+    metrics::MetricProviderConfig config{};
     config.collect_interval = std::chrono::nanoseconds{50'000'000}; // 50 ms
     metrics::MetricProvider provider{config, sink};
 
@@ -753,9 +730,10 @@ brings `nexigen_core`, `nexigen_runtime` and `nexigen_chrono` transitively.
 * **`<nexigen/tracing/tracer_provider.hpp>`** — the factory root and owner of the
   whole footprint (`~10 MiB` with the defaults — keep it in static or heap
   storage, never on the stack). `TracerProvider<ShardCapacity = 1024,
-  Max_threads = 32>` takes a `TracerProvider_config` (`worker_thread`,
-  `max_tracers`, optional span-rate window) and a sink; `get_tracer(scope)` is
-  the only way to obtain a `Tracer`.
+  MaxThreads = 32>` takes a `TracerProviderConfig` (`background_cpus`,
+  `max_tracers`, optional span-rate window, poll interval) and a sink;
+  `initialize()` calibrates and starts the background consumer, and
+  `get_tracer(scope)` is the only way to obtain a `Tracer`.
 * **`<nexigen/tracing/tracer.hpp>`, `<nexigen/tracing/scoped_span.hpp>`** —
   `start_span(name, kind, parent = nullptr)` returns a non-movable `ScopedSpan`
   guard. Nested same-thread spans inherit the active parent automatically; pass
@@ -792,7 +770,9 @@ brings `nexigen_core`, `nexigen_runtime` and `nexigen_chrono` transitively.
 
 int main() {
     static nexigen::tracing::ConsoleTraceSink sink{};
-    static nexigen::tracing::TracerProvider<1024, 32> provider{{}, sink};
+    static nexigen::tracing::TracerProvider<1024, 32> provider{
+        nexigen::tracing::TracerProviderConfig{}, sink};
+    if (!provider.initialize().has_value()) { return 1; }
 
     const auto tracer = provider.get_tracer("engine");
     if (!tracer) { return 1; }
@@ -812,172 +792,184 @@ The provider's drop accounting separates `rate_limited`, `buffer_full`, and
 
 ## 📡 `nexigen::app` API
 
-Application infrastructure service for real-time programs: one heap-owned object manages the
-logger, the metric/tracing sinks and providers, loads per-subsystem settings, watches
-`SIGINT`/`SIGTERM`, and flushes everything on the way out. Applications **own** it; they do
-not inherit from it. Link `nexigen::app` (alias of `nexigen_app`) — it brings logging,
-metrics, tracing and chrono transitively.
+`nexigen::app` has two layers:
 
-`Infrastructure<Policy, Tracer_capacity = 1024, Tracer_threads = 32>` is heap-only: the
-constructor is private and `make_infrastructure<Policy>()` returns
-`core::Result<std::unique_ptr<Infrastructure<...>>>`. A stateless `Policy` supplies the
-component types and the in-place creation hooks:
+* **`Application<Policy>`** — the application facade. It owns the command line and settings
+  bootstrap, the optional embedded time base, the transport `com::Node`, `TelemetryCore`,
+  one meter with borrowed counter/gauge/histogram handles, up to sixteen event
+  subscriptions, optional event outputs, optional PHM/SM/EM supervision, the run loop and
+  the `SIGPIPE` guard.
+* **`TelemetryCore<Policy>`** — the reusable kernel. It owns the time-base attachment, the
+  logger, the metric provider, the tracer provider and the `signalfd` signal watcher.
+
+Link `nexigen::app` (alias `nexigen_app`) — it brings logging, metrics, tracing and chrono
+transitively. See [`docs/application.md`](docs/application.md) for the facade guide and
+[`docs/telemetry-core.md`](docs/telemetry-core.md) for the kernel.
+
+A stateless policy names the component types and supplies the three in-place emplacement
+hooks; each receives the component's settings and the `TelemetryIdentity` (`app_name` and
+canonical `app_id`):
 
 ```cpp
-struct My_policy {
-    using Logger = My_logger;
-    using Metrics_sink = My_metrics_sink;
-    using Trace_sink = My_trace_sink;
+struct MyPolicy {
+    using Logger = MyLogger;
+    using MetricsSink = MyMetricsSink;
+    using TraceSink = MyTraceSink;
 
     static nexigen::core::Status emplace_logger(
-        std::optional<Logger>&, const nexigen::logging::Logging_settings&) noexcept;
+        std::optional<Logger>&, const nexigen::logging::Settings&,
+        const nexigen::app::TelemetryIdentity&) noexcept;
     static nexigen::core::Status emplace_metrics_sink(
-        std::optional<Metrics_sink>&, const nexigen::app::Metrics_settings&) noexcept;
+        std::optional<MetricsSink>&, const nexigen::metrics::Settings&,
+        const nexigen::app::TelemetryIdentity&) noexcept;
     static nexigen::core::Status emplace_trace_sink(
-        std::optional<Trace_sink>&, const nexigen::app::Tracing_settings&) noexcept;
+        std::optional<TraceSink>&, const nexigen::tracing::Settings&,
+        const nexigen::app::TelemetryIdentity&) noexcept;
 };
 ```
 
-Lifecycle and accessors:
+The built-in policies live in `include/nexigen/app/policies/`: `ConsolePolicy`, `FilePolicy`
+and `NullPolicy` are COM-free; `Iceoryx2Policy<A, B, C, D>` is COM-gated
+(`BuiltInIceoryx2Policy` is the canonical `'I','C','E','X'` tag). A user-defined policy
+includes the installed definitions-support header in the translation unit that instantiates
+it; the library instantiates the built-in policies.
+
+### `Application<Policy>`
+
+`Application<Policy>` is heap-owned, non-copyable and non-movable, and follows an explicit
+**create → declare → run → shutdown** lifecycle:
 
 ```cpp
-nexigen::app::App_settings_paths paths{};   // logging / metrics / tracing: global + local files
-nexigen::app::App_settings settings{};
-if (!nexigen::app::load_app_settings(paths, settings).has_value()) { return 1; }
+#include <nexigen/app/application.hpp>
+#include <nexigen/app/policies/console_policy.hpp>
 
-auto created = nexigen::app::make_infrastructure<My_policy>();
-if (!created.has_value()) { return 1; }      // SystemError on allocation failure
-auto infra = std::move(*created);
-
-if (!infra->initialize(settings).has_value()) { return 1; }
-(*infra->logger())->info("started");                 // configured logger
-const auto meter = infra->meter("sim", "1.0");       // MetricProvider::get_meter
-const auto tracer = infra->tracer_for("sim.loop");   // TracerProvider::get_tracer
-const auto reason = infra->run([] { /* one tick */ });
-static_cast<void>(infra->shutdown());                // quiesces all three; storage stays
-// ...handles issued above are still memory-safe here...
-// ~Infrastructure() releases the registries at the end of main.
-```
-
-* `initialize(settings)` claims the **process-global signal ownership** first; a second
-  initialized `Infrastructure` (any policy) receives `ErrorCode::Conflict`. It then blocks
-  `SIGINT`/`SIGTERM`, runs the policy hooks, constructs the providers and starts the
-  `signalfd` watcher.
-* `run(tick)` loops until `stop_requested()`; a `bool` tick returning `false` requests
-  `Infrastructure_stop_reason::Requested`.
-* SIGINT/SIGTERM become `Infrastructure_stop_reason::Sigint`/`Sigterm`; shutdown logs exactly
-  one `"shutdown reason: ..."` record.
-* `shutdown()` is idempotent: it quiesces tracing, quiesces metrics, flushes and quiesces the
-  logger (tracing → metrics → logger), detaches the time base, restores the signal mask and
-  releases signal ownership. It does **not** destroy component storage: already-issued
-  handles stay memory-safe until the `Infrastructure` object is destroyed, and the destructor
-  calls `shutdown()` if it was not called explicitly.
-* Metrics and tracing emit lifecycle diagnostics only on state transitions through the
-  `core::DiagnosticBinding`; the application binds them to the policy logger after it starts.
-  Time-base attach failures are reported by `BootstrapDiagnostics` on stderr before the logger
-  exists.
-* There is no `current()` accessor: pass the `Infrastructure&` (or the logger/provider
-  references) to code that needs it.
-* Settings are explicit per-subsystem global/local pairs (`App_settings_paths`), merged
-  defaults → global → local → environment with the same best-effort diagnostics as logging.
-
-### Command-line settings
-
-`include/nexigen/app/command_line.hpp` provides a cold-path, boost::program_options-style
-parser for the two settings directories and the initial log level:
-
-| Option | Meaning |
-| --- | --- |
-| `-gs, --global-settings <absolute-dir>` | global settings directory; must be an absolute path |
-| `-ls, --local-settings <relative-dir>` | local settings directory; must be a relative path |
-| `-lgl, --log-level <level>` | `verbose`, `debug`, `info`, `warning`, `error`, `fatal`, or `off` |
-| `-h, --help` | print usage; short-circuits every other argument |
-
-Both directories use the same fixed file names: `logging.json`, `metrics.json`,
-`tracing.json`, and `chrono.json`. Omitting a directory disables that source; supplying an
-empty value, a relative global directory, or an absolute local directory is
-`ErrorCode::InvalidArgument`. **At least one** of `--global-settings` or `--local-settings`
-must be supplied unless `--help` is present. If neither is given, parsing fails with a
-diagnostic stating that one settings directory is required; the application prints the
-diagnostic and usage text to stderr and exits with a non-zero status instead of loading
-built-in defaults.
-
-Accepted value forms are `--name value`, `--name=value`, `-name value`, `-namevalue`, and
-`-name=value` (for example `-gs/etc/nexigen`, `-lgl=warning`). A standalone `--` ends option
-parsing; positional arguments are rejected. Use `--name=value` when a value starts with `-`.
-
-The CLI log level has the highest precedence: `apply_to` overwrites
-`logging.options.initial_log_level` after the global → local → environment load. Without
-`--log-level`, the loaded value is preserved.
-
-Minimal startup flow:
-
-```cpp
-#include <cstdio>
-#include <string_view>
-
-#include <nexigen/app/command_line.hpp>
-#include <nexigen/app/infrastructure.hpp>
+using Policy = nexigen::app::policies::ConsolePolicy;
 
 int main(int argc, char** argv) {
-    const auto parsed = nexigen::app::parse_command_line(argc, argv);
-    if (!parsed.has_value()) {
-        for (const auto& diagnostic : parsed.error().diagnostics) {
-            std::fprintf(stderr, "%s: %s\n", diagnostic.option.c_str(),
-                         diagnostic.message.c_str());
-        }
-        const std::string_view usage = nexigen::app::command_line_usage();
-        std::fwrite(usage.data(), 1, usage.size(), stderr);
-        return 2; // usage error
-    }
-    if (parsed->help) {
-        const std::string_view usage = nexigen::app::command_line_usage();
-        std::fwrite(usage.data(), 1, usage.size(), stdout);
-        return 0;
-    }
+    auto created = nexigen::app::Application<Policy>::create(
+        argc, argv, "demo", nexigen::app::TimeBaseMode::External);
+    if (!created) { return 1; }
+    if (!*created) { return 0; } // --help printed successfully
+    auto app = std::move(*created);
 
-    auto created = nexigen::app::make_infrastructure<My_policy>();
-    if (!created.has_value()) {
-        return 1; // allocation failure
-    }
-    auto& infra = *created;
+    auto* ticks = app->counter("ticks");
+    auto logger = app->logger();
+    if (ticks == nullptr || !logger) { static_cast<void>(app->shutdown()); return 1; }
 
-    nexigen::app::App_settings loaded{};
-    if (!infra->initialize(*parsed, loaded).has_value()) {
-        // Fail fast: loaded still holds best-effort settings and diagnostics.
-        // Inspect them, or explicitly call infra->initialize(loaded) for a
-        // degraded startup.
-        return 1;
-    }
-    // ... run the application ...
-    static_cast<void>(infra->shutdown());
-    return 0;
+    const auto reason = app->run([&] {
+        ticks->inc();
+        (*logger)->info("tick {}", ticks->read());
+        return true; // false requests a stop
+    });
+    const auto status = app->shutdown();
+    return status && reason ? nexigen::app::exit_code(*reason) : 1;
 }
 ```
 
-`Infrastructure::initialize(options, loaded)` maps the directories, loads all four
-subsystems, applies the CLI level, and delegates to the existing
-`initialize(const App_settings&)` only when loading succeeds. A loader failure is fail-fast:
-no signal ownership is claimed and no component is created. Help is rejected as an
-initialization input.
+* `Application::create(argc, argv, app_name, mode)` returns
+  `core::Result<std::unique_ptr<Application>, ApplicationCreateError>`. It parses the
+  standard options or builds defaults, requires a canonical non-empty `app_id`, selects
+  `TimeBaseMode::External` (default; attaches to a published base) or `Embedded`, sets
+  `SIGPIPE` to `SIG_IGN`, creates the transport node, initializes `TelemetryCore`, prepares
+  the event consumer set and constructs optional supervision when `NEXIGEN_FUNCTION_GROUP`
+  is set. A second live `Application` returns `Conflict`.
+* Declarations between `create` and `run`: `counter(name, unit)`, `gauge(name, unit)` and
+  `histogram(name, bounds, unit)` return provider-owned pointers (the meter is created
+  lazily); `subscribe<T>(service, callback, ...)` attaches up to
+  `Application::max_subscriptions` (16) event inputs on the `run()` thread;
+  `publish<T>(service, ...)` returns a borrowed `EventProducer` whose headers carry
+  `app_id`. A failed declaration is retained in `diagnostics()`, and `run()` returns
+  `InvalidArgument` instead of starting partially declared.
+* `run()` waits on the subscription set (100 ms timeout) and dispatches callbacks;
+  `run(tick)` drains subscriptions then invokes `tick()` with no wait (the tick owns
+  pacing). Both return `core::Result<StopReason>`; a `bool` tick returning `false` requests
+  `StopReason::Requested`.
+* `shutdown()` is idempotent: it drains tracing, metrics and the logger, detaches the time
+  base and restores the previous `SIGPIPE` disposition. Component storage stays alive until
+  the `Application` is destroyed, so previously issued handles remain memory-safe.
+* Optional supervision (`NEXIGEN_FUNCTION_GROUP`-gated, channel overrides from
+  `supervision.json`) exposes `supervised()`, `report_checkpoint`, `report_health`,
+  `report_ready`, `group_state` and `trigger`. `logger()` and `tracer_for(scope)` expose
+  the policy-created handles; `diagnostics()` returns the retained declaration failures.
 
-The equivalent manual sequence is:
+### `TelemetryCore<Policy>`
+
+`TelemetryCore<Policy, TracerCapacity = 256, TracerThreads = 8>` is the heap-only kernel,
+created exclusively through `make_telemetry_core<Policy, ...>()`:
 
 ```cpp
+auto created = nexigen::app::make_telemetry_core<MyPolicy, 256, 8>();
+if (!created) { return 1; }
+auto core = std::move(*created);
+
+nexigen::app::Settings settings{};
+if (!core->initialize(settings).has_value()) { return 1; }
+(*core->logger())->info("telemetry core ready");
+const auto meter = core->meter("sim", "1.0");
+const auto tracer = core->tracer_for("sim.loop");
+const auto reason = core->run([] { /* one tick */ });
+static_cast<void>(core->shutdown());
+```
+
+`initialize(const Settings&)` claims process-global signal ownership (a second core of any
+policy returns `Conflict`), blocks `SIGINT`/`SIGTERM`/`SIGHUP`, attaches the required time
+base, builds the chrono provider, logger, metric provider and tracer provider, and starts
+the `signalfd` watcher. `run(Tick&&)` checks the time-base health and stop state each
+iteration and returns the winning `StopReason`; `request_stop(StopReason)` records the first
+cause. `shutdown()` is idempotent and flushes tracing → metrics → logger while keeping
+storage alive. Accessors `logger()`, `metrics()`, `tracer()`, `chrono()`, `meter()` and
+`tracer_for()` return `NotInitialized` before initialization or after shutdown; `chrono()`
+is the documented reference accessor valid after successful initialization.
+
+`StopReason` is `None`, `Requested`, `Sigint`, `Sigterm`, `Sighup` or `TimeBaseLost`.
+`exit_code(StopReason)` maps graceful stops to `0`, `TimeBaseLost` to `75` and `None` to `1`.
+
+### Command-line settings
+
+`include/nexigen/app/command_line.hpp` provides the cold-path parser and
+`command_line_usage()` returning the static usage text:
+
+| Option | Meaning |
+| --- | --- |
+| `-s, --settings <dir>` | settings directory (absolute or relative); optional, empty disables the file source |
+| `-lgl, --log-level <level>` | `verbose`, `debug`, `info`, `warning`, `error`, `fatal`, or `off` |
+| `-an, --app-name <name>` | application name for telemetry |
+| `-ai, --app-id <id>` | 1..16 characters from `A-Z`, `a-z`, `0-9`, `_` or `-` |
+| `-h, --help` | print usage; short-circuits every other argument |
+
+Accepted value forms are `--name value`, `--name=value`, `-name value`, `-namevalue`, and
+`-name=value` (for example `-lgl=warning`). A standalone `--` ends option parsing;
+positional arguments are rejected, and use `--name=value` when a value starts with `-`. The
+directory may contain `logging.json`, `metrics.json`, `tracing.json`, `chrono.json`,
+`supervision.json` and `application.json`. Without `--settings`, built-in defaults and
+`NEXIGEN_*` environment overrides apply.
+
+`parse_command_line` returns `CommandLineOptions` or `CommandLineError` with one
+`CommandLineDiagnostic` per finding. `make_app_settings_paths(options)` maps the settings
+directory to `AppSettingsPaths` (the six explicit `core::SettingsPath` locations);
+`apply_to(options, settings)` copies `app_name`, validates/assigns `app_id` and overwrites
+`logging.options.initial_log_level` when `--log-level` was given. The complete pipeline is:
+
+```cpp
+nexigen::app::Settings settings{};
 const auto paths = nexigen::app::make_app_settings_paths(*parsed);
-nexigen::app::App_settings settings{};
-const auto load_status = nexigen::app::load_app_settings(paths, settings);
+const nexigen::core::Status loaded = nexigen::app::load_app_settings(paths, settings);
 nexigen::app::apply_to(*parsed, settings); // CLI level wins even after a load error
 ```
 
-`load_app_settings(*parsed, settings)` is a convenience that performs the same sequence and
-rejects a manually built options value when both directories are empty.
+`load_app_settings(const AppSettingsPaths&, Settings&)` loads the six subsystem files into
+`nexigen::app::Settings` best-effort; the aggregate carries `logging`, `metrics`,
+`tracing()`, `chrono`, `supervision`, `background_cpus` and `app_id`. The
+`CommandLineOptions` overload `load_app_settings(options, settings)` combines mapping,
+loading and `apply_to`.
 
-### Telemetry output and run identity
+### Telemetry output, settings and run identity
 
-Metrics, tracing, and chrono settings carry an optional `sink` block next to their provider
-fields. The block reuses the file-sink configuration directly; an empty `path` means "this
-source does not configure a sink" and is not an error.
+Metrics and tracing settings carry an optional `sink` block next to their provider fields;
+an empty `path` means "this source does not configure a sink" and is not an error. Chrono
+settings carry `collect_interval_ns`, the worker thread spec, `kind`, `segment_name`,
+`required_domains`, `stale_after_ns` and `holdover_ns`; sink construction is a policy
+concern.
 
 ```json
 // metrics.json
@@ -988,116 +980,111 @@ source does not configure a sink" and is not an error.
 { "max_tracers": 4,
   "sink": { "path": "/var/nexigen/runs/r1/controller/i1/traces.jsonl",
             "rotation": "None", "max_spans_per_window": 0, "window_ns": 0 } }
-
-// chrono.json
-{ "collect_interval_ns": 1000000000,
-  "sink": { "path": "/var/nexigen/runs/r1/controller/i1/chrono.jsonl", "append": true } }
 ```
 
-`rotation` accepts `"None"`, `"Hourly"`, or `"Daily"`. Sink fields merge field by field with
-the same precedence as provider fields (defaults → global → local). Sink configuration is
-file-only: the documented `NEXIGEN_METRICS_*`, `NEXIGEN_TRACING_*`, and `NEXIGEN_CHRONO_*`
-overrides never modify a sink path. Invalid types or an unknown rotation produce a settings
-diagnostic (`sink`, `sink.path`, `sink.rotation`, ...) and keep the previous value; loading
-does not open or create the file.
+Sink fields merge field by field with provider fields; invalid types or unknown values
+produce a settings diagnostic and keep the previous value; loading does not open or create
+the file.
 
-`include/nexigen/app/telemetry_layout.hpp` adds the environment identity contract and a
-resolver for launchers that cannot write settings:
+`include/nexigen/app/telemetry_layout.hpp` reads the fixed environment contract and resolves
+output paths for launchers that cannot write settings:
 
-| Variable | Field |
+| Variable | `RunIdentity` field |
 | --- | --- |
-| `NEXIGEN_RUN_ID` | `Run_identity::run_id` |
-| `NEXIGEN_RUN_DIR` | `Run_identity::run_dir` |
-| `NEXIGEN_APP_NAME` | `Run_identity::app_name` |
-| `NEXIGEN_INSTANCE_ID` | `Run_identity::instance_id` |
-| `NEXIGEN_INSTANCE_DIR` | `Run_identity::instance_dir` |
+| `NEXIGEN_RUN_ID` | `run_id` |
+| `NEXIGEN_EXEC_DIR` | `run_dir` |
+| `NEXIGEN_INSTANCE_ID` | `instance_id` |
+| `NEXIGEN_INSTANCE_DIR` | `instance_dir` |
 
-When `NEXIGEN_INSTANCE_DIR` is unset and the run directory, app name, and instance id are all
-present, the loader derives `<run_dir>/<app_name>/<instance_id>`. Ids are validated as 1–128
-bytes of `A-Z`, `a-z`, `0-9`, `.`, `_`, `-`; `.`/`..` and `..` substrings are rejected, and
-present directories must be POSIX-absolute. A completely empty identity is valid and means the
-application does not use the contract.
+`load_run_identity()` fills only the present variables; the application name is supplied
+separately (`--app-name` or `Settings::app_name`), never read as run identity. When
+`NEXIGEN_INSTANCE_DIR` is unset and run directory, app name and instance id are present,
+`derive_instance_dir(run_dir, app_name, instance_id)` produces
+`<run_dir>/<app_name>/<instance_id>`. `validate_run_identity(identity)` accepts present ids
+of 1–128 bytes from `A-Z`, `a-z`, `0-9`, `.`, `_`, `-` (rejecting `.`, `..` and `..`
+substrings) and requires present directories to be POSIX-absolute; a completely empty
+identity is valid.
 
-Resolution is per signal and has no I/O side effects:
-
-1. a non-empty `settings.<signal>.sink.path` wins verbatim;
-2. otherwise, with a validated instance directory, the path is
-   `<instance_dir>/metrics.jsonl`, `<instance_dir>/traces.jsonl`, or
-   `<instance_dir>/chrono.jsonl`;
-3. otherwise the path is empty and the policy keeps its own choice.
+`resolve_telemetry_paths(identity, explicit_metrics_path, explicit_traces_path, out)` (and
+the settings overload taking `metrics::Settings`/`tracing::Settings`) fills `TelemetryPaths`
+without I/O: a non-empty explicit sink path wins verbatim; otherwise a validated instance
+directory yields `<instance_dir>/metrics.jsonl` and `<instance_dir>/traces.jsonl`;
+otherwise the field stays empty and the policy chooses.
 
 ```cpp
-nexigen::app::App_settings loaded{};
-const auto paths = nexigen::app::make_app_settings_paths(*parsed);
-if (!nexigen::app::load_app_settings(paths, loaded).has_value()) {
+nexigen::app::Settings loaded{};
+if (!nexigen::app::load_app_settings(*parsed, loaded).has_value()) {
     return 1; // best-effort settings and diagnostics remain in `loaded`
 }
 
-const nexigen::app::Run_identity identity = nexigen::app::load_run_identity();
-nexigen::app::Telemetry_paths resolved{};
+const nexigen::app::RunIdentity identity = nexigen::app::load_run_identity();
+nexigen::app::TelemetryPaths resolved{};
 if (!nexigen::app::resolve_telemetry_paths(
-        identity, loaded.metrics, loaded.tracing(), resolved)
-         .has_value()) {
+        identity, loaded.metrics, loaded.tracing(), resolved).has_value()) {
     return 1; // invalid identity
 }
 loaded.metrics.sink.path = resolved.metrics; // empty stays empty
-nexigen::tracing::Settings tracing = loaded.tracing(); // merge into the accessor
+nexigen::tracing::Settings tracing = loaded.tracing();
 tracing.sink.path = resolved.traces;
 loaded.set_tracing(std::move(tracing));
-loaded.chrono.sink.path  = resolved.chrono;
-// pass `loaded` to Infrastructure::initialize
+// Pass `loaded` to Application/TelemetryCore initialization.
 ```
 
-Logging keeps its existing `log_root_directory` and `app_name` keys; a launcher sets
-`log_root_directory` to the instance directory so all four streams share one layout.
+## 📡 `nexigen::exec` API
 
-## 📡 `nexigen::runner` API
+Process and suite supervision for HIL and multi-application benches. The library owns
+the instance directory layout, generated settings, detached supervisors, `fork`/`exec`
+with `setsid`, signal escalation, restart and impact policy, Function Group/state
+integration, and the dedicated `execution_manager.jsonl` control log; the `nexigen-exec`
+CLI is the front end. Link `nexigen::exec` (alias of `nexigen_exec`) — an INTERFACE
+umbrella over `nexigen_exec_manifest`, `nexigen_exec_state_control` and
+`nexigen_exec_supervision`; it brings `nexigen_app` and the lower modules transitively.
 
-Process supervision for HIL and multi-application benches. The library owns the
-instance directory layout, generated settings, `fork`/`exec` with `setsid`,
-signal escalation, restart policy, and JSON-lines runner logging; the
-`nexigen-run` CLI is the default front end. Link `nexigen::runner` (alias of
-`nexigen_runner`) — it brings `nexigen_app` and the lower modules transitively.
-
-* **`<nexigen/runner/runner.hpp>`** — `Runner::start()`, `start_suite()`,
-  `stop()`, and `status()` over explicit run/instance directories;
-  `<nexigen/runner/start_options.hpp>` carries the stream location, settings
-  sources, child environment, CPU set, and log-level override.
-* **`<nexigen/runner/instance_lifecycle.hpp>`** — umbrella for the on-disk
-  instance contract; each entity lives in its own header
-  (`resource_metadata.hpp`, `exit_metadata.hpp`, `instance_file_io.hpp`,
-  `instance_layout.hpp`, `instance_settings.hpp`).
-* **`<nexigen/runner/app_suite.hpp>`** — umbrella for the suite vocabulary;
-  each entity lives in its own header (`app_spec.hpp`, `suite_manifest.hpp`,
-  `suite_metadata.hpp`, `suite_status.hpp`, `suite_paths.hpp`,
-  `suite_control.hpp`, and the per-record metadata/status headers).
-* **`<nexigen/runner/runner_logging.hpp>`** — the dedicated JSONL runner log
-  that records lifecycle transitions without touching application hot paths;
-  also the control/logger thread-spec application surface
-  (`apply_runner_thread_spec`, `describe_thread_apply_report`).
+* **`<nexigen/exec/control/execution_manager.hpp>`** — `ExecutionManager::start()`,
+  `start_suite()`, `stop()`, and `status()` over explicit run/instance/suite directories;
+  `<nexigen/exec/control/start_options.hpp>` carries the stream location, settings
+  sources, child environment, CPU set, and log-level override. The detached suite
+  supervisor holds the manifest read-only, supervises the applications and writes
+  `suite.json`, `suite-state.json` and `suite-exit.json`.
+* **`<nexigen/exec/control/execution_manager_logging.hpp>`** — the dedicated JSONL
+  execution-manager log (`execution_manager.jsonl`, app name `nexigen-exec`) and the
+  control/logger thread-spec surface (`apply_execution_manager_thread_spec`,
+  `describe_thread_apply_report`, legacy `apply_execution_manager_affinity`).
+* **`<nexigen/exec/suite/suite_manifest.hpp>`**, **`<nexigen/exec/suite/suite_status.hpp>`**,
+  **`<nexigen/exec/suite/suite_paths.hpp>`** — umbrella `app_suite.hpp` and the suite
+  vocabulary: manifest parsing/validation, metadata/status records, deterministic suite
+  and attempt paths.
+* **`<nexigen/exec/instance/instance_layout.hpp>`**, **`<nexigen/exec/process/process_type.hpp>`**
+  — umbrella headers under `include/nexigen/exec/{control,suite,instance,process,resource,state}/`:
+  instance control layout, metadata (`resource.json`, `exit.json`), process types
+  (`daemon`/`oneshot`), resource groups, and the state-dependent startup contract.
 
 ```bash
-nexigen-run start -- /opt/app --flag
-nexigen-run status /var/run/nexigen/app/1
-nexigen-run stop /var/run/nexigen/app/1
+nexigen-exec start -- /opt/app --flag
+nexigen-exec start --config /etc/nexigen/hil.json
+nexigen-exec status /var/run/nexigen/app/1
+nexigen-exec status --config /etc/nexigen/hil.json --json
+nexigen-exec stop --suite-dir /var/run/nexigen/.suite/hil --grace 10
 ```
 
-Suite manifests, restart semantics, and the full CLI contract are documented in
-[`docs/runner-suite.md`](docs/runner-suite.md); the shared thread vocabulary is in
+The Execution Manager, manifest schema and Function Group/state model are documented
+in [`docs/exec.md`](docs/exec.md) and [`docs/exec-manifest.md`](docs/exec-manifest.md);
+suite commands, restart semantics, artifact layout and execution-manager logging in
+[`docs/exec-suite.md`](docs/exec-suite.md); the shared thread vocabulary in
 [`docs/thread-management.md`](docs/thread-management.md).
 
 ## 📡 `nexigen::hub` API
 
 A read-only observatory over explicit run roots. It follows the streams written
-by `nexigen-run`, keeps bounded replay rings with explicit gap markers, and
+by `nexigen-exec`, keeps bounded replay rings with explicit gap markers, and
 serves an HTTP/SSE API plus an embedded Web UI. It never starts, stops, or
 modifies applications; every path is a cold control-plane path. Link
-`nexigen::hub` (alias of `nexigen_hub`) — it brings `nexigen_runner` and the
+`nexigen::hub` (alias of `nexigen_hub`) — it brings `nexigen_exec` and the
 lower modules transitively.
 
-* **`<nexigen/hub/discovery.hpp>`** — `Run_root` and `Discovery`: inotify-based
+* **`<nexigen/hub/discovery.hpp>`** — `RunRoot` and `Discovery`: inotify-based
   enumeration of suites, instances, attempts, and artifact streams.
-* **`<nexigen/hub/streaming.hpp>`** — `Stream_manager`/`Stream_limits`: bounded
+* **`<nexigen/hub/streaming.hpp>`** — `StreamManager`/`StreamLimits`: bounded
   record and byte rings, replay from `Last-Event-ID`, and gap reporting when a
   producer outruns the ring or a line exceeds the limit.
 * **`<nexigen/hub/hub_tree.hpp>`** — the `HubTree` (`run → suite → app →
@@ -1156,7 +1143,7 @@ int main() {
 }
 ```
 
-Both types take an optional `nexigen::chrono::Stamp_source*` for calibrated-TSC
+Both types take an optional `nexigen::chrono::StampSource*` for calibrated-TSC
 sampling (~3–5 ns per sample vs ~20–25 ns for the default `Timestamp::now()`)
 and render cold-path diagnostics through `to_string()` / `std::format`. The
 Release build enables the `NEXIGEN_DIAGNOSTICS_STRICT_LATENCY` median gates
@@ -1220,16 +1207,16 @@ does this for you):
 * **`ex_composite_logger`** — `CompositeLogger<ConsoleLogger<>, FileLogger<>, NullLogger>`
   with global `set_level()` fan-out, per-sink configuration through `get<Type>()` /
   `get<Index>()`, multi-threaded logging, and one unified `flush()`.
-* **`ex_logging_settings`** — the global/local settings pipeline: writes a temporary
-  global/local JSON pair, applies `NEXIGEN_LOG_LEVEL`/`NEXIGEN_LOG_CPU_AFFINITY`
-  overrides, loads the merged `Logging_settings`, initializes a `FileLogger` through
-  `initialize(settings)`, flushes, and verifies the produced JSONL (level, app name,
-  record count) on the cold path.
+* **`ex_logging_settings`** — the single-file settings pipeline: writes a temporary
+  `logging.json`, applies `NEXIGEN_LOG_LEVEL`/`NEXIGEN_LOG_CPU_AFFINITY` environment
+  overrides, loads the merged `logging::Settings` through `load_logging_settings`, initializes
+  a `FileLogger` through `initialize(settings)`, flushes, and verifies the produced JSONL
+  (debug level, at least two lines) on the cold path.
 * **`ex_logging_settings_simple`** — the minimal version of the same flow: writes one
-  small global JSON and one small local JSON, loads them through explicit
-  `Settings_paths` (no environment overrides), initializes a `FileLogger` from the
-  merged settings, logs a couple of records, flushes, and exits 0. Failures print
-  the loader diagnostics and return a non-zero status.
+  small `logging.json`, loads it through an explicit `core::SettingsPath` (no environment
+  overrides), initializes a `FileLogger` from the merged settings, logs a couple of
+  records, flushes, and exits 0. Failures print the loader diagnostics and return a
+  non-zero status.
 * **`ex_counters_and_gauges`** — `MetricProvider`/`Meter` factory hierarchy with
   `SingleThreaded` vs `MultiThreaded` `Counter` and `Gauge` (`std::int64_t` + `double`),
   `Readable` `read()`/`snapshot()` vs `WriteOnly` worker-updated instruments harvested by
@@ -1240,13 +1227,13 @@ does this for you):
   polled between ticks with multiple producers (exactly-once windows), and `to_string()` /
   `std::format` output with policy enums.
 * **`ex_histograms`** — simulated task durations measured per-producer with
-  `nexigen::chrono::Stamp_source` and recorded into both families: an
+  `nexigen::chrono::StampSource` and recorded into both families: an
   `ExplicitBucketHistogram` with latency bounds `{10, 25, 50, 100, 250, 500, 1000}` ns and
   an `ExponentialHistogram` with automatic base-2 mapping across wide dynamic ranges;
   reports `count`/`sum`/`min`/`max` and `p50`/`p90`/`p99`/`p99.9` for both.
 * **`ex_metric_provider_and_sinks`** — an end-to-end HIL telemetry pipeline: a
-  `MetricProvider` with a 50 ms `collect_interval` and a CPU `worker_thread` pinning the
-  background harvester, a `CompositeMetricSink<ConsoleMetricSink, JsonFileMetricSink,
+  `MetricProvider` with a 50 ms `collect_interval` and a `background_cpus` pool pinning
+  the background harvester, a `CompositeMetricSink<ConsoleMetricSink, JsonFileMetricSink,
   NullMetricSink>` over configured members, concurrent producers across every instrument
   kind, and cold-path read-back verification of the JSONL batches written to
   `/tmp/nexigen-examples-metrics/telemetry_<pid>.jsonl`.
@@ -1269,7 +1256,7 @@ does this for you):
   interval into a fresh one, and an out-argument guard writing a scope's elapsed
   into a caller's `std::uint64_t&`.
 * **`ex_stopwatch_histogram`** — the cross-module pipeline from measurement to
-  telemetry: a calibrated `Stamp_source` clocks two `ScopedStopwatch` probes whose
+  telemetry: a calibrated `StampSource` clocks two `ScopedStopwatch` probes whose
   light/heavy envelope derives strictly increasing geometric bucket bounds, then
   every measured tick runs inside a `ScopedStopwatch` whose sink records the elapsed
   nanoseconds straight into an `ExplicitBucketHistogram` created through the
@@ -1278,34 +1265,34 @@ does this for you):
   table with ASCII bars, and the cold-path `HistogramSnapshot::to_string()`
   diagnostic; the example self-verifies one sample per tick, bucket counts summing
   to the total, ordered percentiles and samples inside the whole-run measurement.
-* **`ex_app_lifecycle`** — the minimal `Infrastructure` flow in one direct `main`:
-  an inline stateless `Simple_policy` (console logger, metric sink and trace sink),
-  `make_infrastructure<Simple_policy>()`, `initialize(App_settings{})`, a log line,
-  a counter created through `meter()`, a span through `tracer_for()`, three ticks,
-  `request_stop(Requested)`, and `shutdown()` — no application class, no settings
-  files and no signal helper.
+* **`ex_app_lifecycle`** — the minimal `TelemetryCore` flow in one direct `main`:
+  an inline stateless `SimplePolicy` (console logger, metric sink, trace sink and chrono
+  `NullSink`), `make_telemetry_core<SimplePolicy, 256, 8>()`, `initialize(Settings{})`
+  with a local time-base segment, a log line, a counter created through `meter()`, a span
+  through `tracer_for()`, three ticks, `request_stop(Requested)`, and `shutdown()` — no
+  application class, no settings files and no signal helper.
 * **`ex_app_cli_settings`** — the command-line settings flow: prepares
   `./nexigen-example-settings/` with `logging.json`, `metrics.json`, `tracing.json` and
-  `chrono.json` (metrics and chrono set `collect_interval_ns` to one second and each
-  subsystem sets a `sink` path under `./nexigen-example-output/`) and clears
-  `./nexigen-example-output/` before parsing
-  `-gs/--global-settings`, `-ls/--local-settings`, `-lgl/--log-level` and `-h/--help`,
-  initializes `Infrastructure` through `initialize(options, loaded)` with file-backed
-  sinks, runs a fifteen-second paced workload (counter, gauge, periodic logs and
-  one-second background metric batches and chrono snapshots) recorded as three nested
-  traces — `startup`, `tick-loop` with per-batch Producer/Consumer children, and
-  `shutdown` — and verifies the artifact floors (metric batches, chrono snapshots,
-  distinct trace ids) in `app.jsonl`, `metrics.jsonl`, `traces.jsonl` and `chrono.jsonl`.
-  The example-local `--fail-demo` token (stripped before the standard parser) writes
-  one malformed settings file so the run fails through the real settings-loading path
-  — a diagnostic on stderr and a non-zero exit, for exercising the failure branch.
+  `chrono.json` (metrics and tracing set `collect_interval_ns`/`max_tracers` and sink
+  paths under `./nexigen-example-output/`) and clears `./nexigen-example-output/` before
+  parsing `-s/--settings`, `-lgl/--log-level`, `-an/--app-name`, `-ai/--app-id` and
+  `-h/--help`, initializes `TelemetryCore<CliFilePolicy, 256, 8>` through
+  `app::load_app_settings(options, loaded)` and `TelemetryCore::initialize(loaded)` with
+  file-backed sinks, runs a fifteen-second paced workload (counter, gauge, periodic logs
+  and one-second background metric batches) recorded as three nested traces — `startup`,
+  `tick-loop` with per-batch Producer/Consumer children, and `shutdown` — and verifies the
+  artifact floors (metric batches >= 10, distinct trace ids >= 3, parent-child edges >= 1,
+  span kinds >= 2) in `app.jsonl`, `metrics.jsonl` and `traces.jsonl`. The example-local
+  `--fail-demo` token (stripped before the standard parser) writes one malformed settings
+  file so the run fails through the real settings-loading path — a diagnostic on stderr
+  and a non-zero exit, for exercising the failure branch.
 * **`ex_suite_app`** — the configurable multi-application suite demonstration
   application: one binary whose role (`worker`/`degrade`/`failure`) and crash intervals
-  come from environment variables, launched under `nexigen-run` from a suite manifest.
+  come from environment variables, launched under `nexigen-exec` from a suite manifest.
   Each instance writes all four telemetry streams and records one instrument of every
   metric kind (`ResetOnRead` with a one-second collection cadence and ~1–2 logs/s); the
   `degrade` role exits non-zero on its interval and the `failure` role aborts (SIGABRT).
-  See the suite runner below for the orchestrated scenario.
+  See the suite demonstration below for the orchestrated scenario.
 * **`ex_generator`** / **`ex_receiver`** — the two-application integration
   demonstration (built only with `-DNEXIGEN_ENABLE_COM=ON`, which needs the Rust
   toolchain): `ex_generator` publishes one `DataSample` per second over `nexigen::com`
@@ -1313,7 +1300,7 @@ does this for you):
   spans; both publish their logs/metrics/traces to the three daemons through the iceoryx2
   sinks. See the integration runner below for the orchestrated scenario.
 
-### Command-line settings example: runner and cleanup
+### Command-line settings example: example and cleanup
 
 `examples/app/run_ex_app_cli_settings.sh` locates (or builds) `ex_app_cli_settings`,
 runs it from the repository root under a 60-second `timeout`, and forwards extra
@@ -1328,9 +1315,8 @@ The example generates:
 
 - `./nexigen-example-settings/logging.json`, `metrics.json`, `tracing.json` and
   `chrono.json` — local settings written before the command line is applied.
-- `./nexigen-example-output/app.jsonl`, `metrics.jsonl`, `traces.jsonl` and
-  `chrono.jsonl` — log records, metric batches, span records and chrono snapshots. The
-  output directory is cleared on every run.
+- `./nexigen-example-output/app.jsonl`, `metrics.jsonl` and `traces.jsonl` — log records,
+  metric batches and span records. The output directory is cleared on every run.
 
 `examples/app/clean_ex_app_cli_settings.sh` removes both directories and succeeds when
 they are already absent:
@@ -1339,16 +1325,16 @@ they are already absent:
 ./examples/app/clean_ex_app_cli_settings.sh
 ```
 
-Set `BUILD_DIR` to point the runner at a non-default build tree.
+Set `BUILD_DIR` to point the script at a non-default build tree.
 
 The test configuration also registers `ex_app_cli_settings_help`, an
 argument-driven smoke variant that runs `ex_app_cli_settings --help` and passes
 when the command-line usage is printed and the exit status is 0.
 
-### Suite demonstration: runner and cleanup
+### Suite demonstration: example and cleanup
 
 `examples/suite/run_suite_demo.sh` builds (when needed) and starts a three-application
-suite through `nexigen-run`: a `worker` (`not_impact`) that runs until stopped, a
+suite through `nexigen-exec`: a `worker` (`not_impact`) that runs until stopped, a
 `degrade` instance that exits non-zero every `NEXIGEN_DEMO_EXIT_AFTER_S` seconds
 (default 60) and is retried until its per-application budget is exhausted (suite becomes
 `degraded`), and a `failure` instance that aborts every `NEXIGEN_DEMO_ABORT_AFTER_S`
@@ -1357,17 +1343,17 @@ suite failure:
 
 ```bash
 ./examples/suite/run_suite_demo.sh
-./build/tools/nexigen-run status --config /tmp/opencode/nexigen-suite-demo/suite.json
-./build/tools/nexigen-run stop --config /tmp/opencode/nexigen-suite-demo/suite.json
+./build/tools/nexigen-exec status --config /tmp/opencode/nexigen-suite-demo/suite.json
+./build/tools/nexigen-exec stop --config /tmp/opencode/nexigen-suite-demo/suite.json
 ```
 
 The script generates the manifest, the run/control files, the per-attempt artifact
-directories and `runner.jsonl` under the demo root (`/tmp/opencode/nexigen-suite-demo` by
-default, overridable via `NEXIGEN_DEMO_ROOT`). Observe the timeline with
-`nexigen-run status --json` and `runner.jsonl` (`retry_scheduled`, `suite_restart`);
-`suite-exit.json` records the final `failed` outcome with reason `restart_exhausted`, and
-each instance's `exit.json` records an exit code for the degrade instance and a signal for
-the failure instance.
+directories and `execution_manager.jsonl` under the demo root
+(`/tmp/opencode/nexigen-suite-demo` by default, overridable via `NEXIGEN_DEMO_ROOT`).
+Observe the timeline with `nexigen-exec status --json` and `execution_manager.jsonl`
+(`retry_scheduled`, `suite_restart`); `suite-exit.json` records the final `failed` outcome
+with reason `restart_exhausted`, and each instance's `exit.json` records an exit code for
+the degrade instance and a signal for the failure instance.
 
 `examples/suite/clean_suite_demo.sh` removes the demo root idempotently:
 
@@ -1375,12 +1361,12 @@ the failure instance.
 ./examples/suite/clean_suite_demo.sh
 ```
 
-Set `BUILD_DIR` to point the runner at a non-default build tree. The interval knobs
+Set `BUILD_DIR` to point the script at a non-default build tree. The interval knobs
 `NEXIGEN_DEMO_EXIT_AFTER_S`, `NEXIGEN_DEMO_ABORT_AFTER_S`, `NEXIGEN_DEMO_RESTART_ATTEMPTS`,
 `NEXIGEN_DEMO_RESTART_DELAY_S`, `NEXIGEN_DEMO_SUITE_RESTART_ATTEMPTS` and
 `NEXIGEN_DEMO_SUITE_RESTART_DELAY_S` compress the scenario for a quick smoke run.
 
-### Two-application integration example: runner and cleanup
+### Two-application integration example: example and cleanup
 
 `examples/integration/suite_2_apps/run_suite_2_apps.sh` (requires
 `-DNEXIGEN_ENABLE_COM=ON` and the Rust toolchain) starts the three telemetry daemons —
@@ -1407,7 +1393,7 @@ the demo root idempotently:
 ./examples/integration/suite_2_apps/clean_suite_2_apps.sh
 ```
 
-Set `BUILD_DIR` to point the runner at a non-default build tree.
+Set `BUILD_DIR` to point the script at a non-default build tree.
 
 ### Simulation suite example: supervised crash and recovery
 

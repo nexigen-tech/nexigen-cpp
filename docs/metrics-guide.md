@@ -29,7 +29,7 @@ The shortest complete pipeline:
 namespace metrics = nexigen::metrics;
 
 metrics::ConsoleMetricSink sink;                 // render batches to stdout
-metrics::MetricProvider_config config{};
+metrics::MetricProviderConfig config{};
 config.collect_interval = std::chrono::nanoseconds{50'000'000};
 metrics::MetricProvider provider{config, sink};  // one per process/application
 const auto meter = provider.get_meter("engine", "1.2.0");
@@ -61,9 +61,10 @@ Rules of thumb:
 * `MultiThreaded` + `Readable` + `ResetOnRead` is the safe interactive default.
 * Never harvest a `SingleThreaded` instrument concurrently with its recorder —
   read it via `collect_now()` on the recording thread.
-* `Gauge::set(v)` on a `MultiThreaded` gauge moves the **observed aggregate** to
-  `v` (`fetch_add(v - Σshards)`); concurrent deltas from other threads land on
-  top — this is the documented aggregate semantics, not a bug.
+* `Gauge::set(v)` on a `MultiThreaded` gauge **reassigns the observed aggregate**
+  to `v` (shard 0 takes `v`, every other shard is zeroed); concurrent deltas from
+  other threads land before or after that pass — this is the documented aggregate
+  semantics, not a bug.
 
 ## 3. Thread capacity and windows
 
@@ -89,9 +90,9 @@ force.
 Two triggers, both cold-path:
 
 * **Background** — `config.collect_interval > 0` starts a `std::jthread`
-  harvester that self-pins to `config.core_mask` (`0` inherits the process
-  mask; pinning failures surface via `startup_status()`, never silently). Batches
-  arrive through `sink.on_event` at the fixed rate.
+  harvester that applies `config.background_cpus` (empty inherits the process
+  placement; placement failures surface via `startup_status()`, never silently).
+  Batches arrive through `sink.on_event` at the fixed rate.
 * **Deterministic** — `provider.collect_now()` harvests and delivers
   synchronously on the calling thread and returns a `core::Status`; this is what
   tests and shutdown paths should use. `provider.flush()` forwards to the sink;
@@ -106,7 +107,7 @@ Two triggers, both cold-path:
   recording thread, or `MultiThreaded` (the safe default when a background
   harvester runs). Harvesting a `SingleThreaded` instrument while its recorder
   is live is a data race — ThreadSanitizer reports it as a race in
-  `Counter_storage`/`Gauge_storage::take()`.
+  `detail::CounterStorage`/`detail::GaugeStorage::take()`.
 
 ## 5. Sinks
 
@@ -162,20 +163,20 @@ histogram parameters (unsorted/non-finite bounds, scale outside 0–20) return
 * Create instruments during startup (before the hot loop); the registry is
   append-only and never resized.
 * Metric handles are borrowed: a `Meter`/instrument pointer stays memory-safe
-  until the `Infrastructure` (and therefore the provider) is destroyed. After
-  `Infrastructure::shutdown()`, recording is accepted and discarded, while
+  until the `TelemetryCore` (and therefore the provider) is destroyed. After
+  `TelemetryCore::shutdown()`, recording is accepted and discarded, while
   `get_meter`/`collect_now`/`flush` return `NotInitialized`. A stale pointer
-  after `~Infrastructure` is a documented lifetime violation.
+  after `~TelemetryCore` is a documented lifetime violation.
 
 ## 8. Troubleshooting
 
 | Symptom | Cause / fix |
 |---|---|
-| `create_*` returns `BufferFull` | raise the corresponding `max_*` capacity in `MetricProvider_config` |
+| `create_*` returns `BufferFull` | raise the corresponding `max_*` capacity in `MetricProviderConfig` |
 | `create_*` returns `InvalidArgument` | name > 63 chars, duplicate name (across kinds in one meter), unsorted/non-finite histogram bounds, or exponential scale outside 0–20 |
 | `get_meter`/`collect_now` after destruction → `NotInitialized` | you held the provider or its handles past its lifetime |
-| `startup_status()` → `SystemError` | harvester could not pin `core_mask` — pick CPUs inside the process's allowed set, or use `0` |
+| `startup_status()` → `SystemError` | invalid config or the provider worker failed to start — check the capacity fields and `background_cpus` membership |
 | No background batches | `collect_interval == 0` — the thread is disabled by design; call `collect_now()` |
-| TSan race in `Counter_storage`/`Gauge_storage::take()` | a `SingleThreaded` instrument is harvested by the background thread while its recorder is live — switch to `MultiThreaded`, or harvest with `collect_now()` on the recording thread |
+| TSan race in `detail::CounterStorage`/`detail::GaugeStorage::take()` | a `SingleThreaded` instrument is harvested by the background thread while its recorder is live — switch to `MultiThreaded`, or harvest with `collect_now()` on the recording thread |
 | Statistics drop samples under load | more than 32 threads record that kind concurrently — check `dropped_samples`, or reduce the thread set |
 | Percentiles look coarse after a wide range | coarsening lowered `effective_scale`; counts stay exact, resolution degrades as documented |

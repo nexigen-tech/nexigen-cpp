@@ -212,7 +212,7 @@ std::printf("%s\n", (*events)->to_string().c_str());
 переиспользуется.
 
 ```cpp
-// include/nexigen/metrics/detail/thread_slot.hpp:80
+// include/nexigen/metrics/thread_slot.hpp:80
 [[nodiscard]] inline std::uint8_t thread_slot(MetricKind kind) noexcept {
     static std::array<std::atomic<std::uint32_t>, slot_kind_count> counters{};
     static thread_local std::array<std::uint8_t, slot_kind_count> slots{};
@@ -248,7 +248,7 @@ read-modify-write.
 про ваших producers. Если работает фоновый харвестер (`collect_interval > 0`),
 он читает каждый инструмент на своём потоке, поэтому `SingleThreaded`-инструмент,
 в который одновременно пишут, — гонка данных; ThreadSanitizer сообщает о ней в
-`Counter_storage` / `Gauge_storage::take()`. Безопасный вариант по умолчанию при
+`detail::CounterStorage` / `detail::GaugeStorage::take()`. Безопасный вариант по умолчанию при
 работающем харвестере — `MultiThreaded`; альтернатива — `collect_interval = 0`
 плюс `collect_now()` на потоке записи.
 
@@ -307,7 +307,7 @@ const std::uint64_t total = (*requests)->read();
 обнуляет все остальные шарды, так что агрегат равен `v` на момент вызова.
 
 ```cpp
-// include/nexigen/metrics/detail/sharded_scalar.hpp:137
+// include/nexigen/metrics/sharded_scalar.hpp:137
 void assign(ValueType value) noexcept {
     shards_[0].value.store(value, std::memory_order_relaxed);
     for (std::size_t i = 1; i < shard_count; ++i) {
@@ -377,7 +377,7 @@ const metrics::StatisticsSnapshot s = (*latency)->read();
 однопоточный, без хранения samples.
 
 ```cpp
-// include/nexigen/metrics/detail/welford.hpp:98
+// include/nexigen/metrics/welford.hpp:98
 out.count = a.count + b.count;
 const double n = static_cast<double>(out.count);
 const double delta = b.mean - a.mean;
@@ -473,14 +473,14 @@ real-time потоки. На нуле поток отключён, и единс
 ```cpp
 metrics::MetricProviderConfig config{};
 config.collect_interval = std::chrono::nanoseconds{50'000'000};
-config.worker_thread.set_cpus(runtime::CpuSet::from_core_mask(core_mask)); // увести подальше
+config.background_cpus = runtime::CpuSet::from_core_mask(core_mask); // увести подальше
 
 metrics::MetricProvider provider{config, sink};
 if (!provider.startup_status()) { /* ошибка affinity/config/старта воркера */ }
 ```
 
-По умолчанию привязка best-effort; `Required` заставляет `Infrastructure`
-отказаться от старта при ошибке. `worker_thread_report()` отдаёт, что реально
+По умолчанию привязка best-effort; `TelemetryCore` отказывается от старта при
+ошибке запуска провайдера. `worker_thread_report()` отдаёт, что реально
 применено.
 
 `collect_now()` детерминирован и синхронен: берёт мьютекс доставки (сериализует
@@ -614,8 +614,8 @@ listener'а; простаивающий демон спит в ядре (без 
 ## 14. Конфигурация
 
 `MetricProviderConfig` — обычное значение, копируемое при создании. Важные поля:
-`collect_interval` (нс; ноль отключает поток), `worker_thread` (имя/CPU/
-планирование харвестера) и ёмкости по видам — по умолчанию 16 meters, 64
+`collect_interval` (нс; ноль отключает поток), `background_cpus` (пул CPU
+харвестера; пусто наследует размещение приложения) и ёмкости по видам — по умолчанию 16 meters, 64
 counter, 64 gauge, 16 state, 32 statistics, 16 explicit и 8 exponential
 histograms, в сумме около 3,3 МиБ. `publish_unchanged` по умолчанию `true`.
 
@@ -626,8 +626,8 @@ histograms, в сумме около 3,3 МиБ. `publish_unchanged` по умо
 `load_metrics_settings(path, out)` читает явный JSON-файл, затем применяет
 переопределения из окружения поле за полем, всегда заполняя `out` best-effort.
 Приоритет: значения по умолчанию → файл → окружение; документированные
-переопределения — `NEXIGEN_METRICS_COLLECT_INTERVAL_NS` и
-`NEXIGEN_METRICS_CORE_MASK`. Отсутствующий файл — не ошибка; некорректное
+переопределения — `NEXIGEN_METRICS_COLLECT_INTERVAL_NS`. Отсутствующий файл —
+не ошибка; некорректное
 значение оставляет предыдущее. Двух полей намеренно нет в таблице настроек —
 `max_states` и `publish_unchanged` — задавайте их в коде.
 
@@ -644,7 +644,7 @@ status или result, а режимы ошибок перечислены.
 | `get_meter`/`collect_now`/`flush` вернули `NotInitialized` | провайдер невалиден или запечатан |
 | `startup_status()` вернул ошибку | некорректная конфигурация или сорвался обязательный шаг affinity |
 | нет фоновых батчей | `collect_interval == 0`; вызывайте `collect_now()` |
-| TSan-гонка в `Counter_storage`/`Gauge_storage::take()` | `SingleThreaded`-инструмент собирается, пока в него пишут |
+| TSan-гонка в `detail::CounterStorage`/`detail::GaugeStorage::take()` | `SingleThreaded`-инструмент собирается, пока в него пишут |
 | samples статистики пропадают | вид пишут более 32 потоков; проверьте `dropped_samples` |
 | перцентили грубые | exponential histogram огрубился; counts остаются точными |
 | батч JSONL отсутствует | строка не влезла в scratch; `harvest_status()` возвращает `BufferFull` |

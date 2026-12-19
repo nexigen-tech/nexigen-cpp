@@ -1,16 +1,16 @@
-# nexigen-run application suites
+# nexigen-exec application suites
 
-`nexigen-run` can supervise a coordinated set of applications from one JSON
+`nexigen-exec` can supervise a coordinated set of applications from one JSON
 manifest. Each application still runs as an independent instance with its own
 per-instance supervisor; a detached **suite supervisor** owns restart and
 impact policy for the set.
 
-Single-instance forms remain unchanged:
+Single-instance forms remain available alongside the suite commands:
 
 ```bash
-nexigen-run start -- /opt/app --flag
-nexigen-run status /var/run/nexigen/app/1
-nexigen-run stop /var/run/nexigen/app/1
+nexigen-exec start -- /opt/app --flag
+nexigen-exec status /var/run/nexigen/app/1
+nexigen-exec stop /var/run/nexigen/app/1
 ```
 
 ## Suite manifest
@@ -19,6 +19,7 @@ nexigen-run stop /var/run/nexigen/app/1
 {
   "version": 1,
   "suite_id": "hil",
+  "execution_manager_name": "nexigen-exec",
   "run_id": "run-42",
   "run_dir": "/var/run/nexigen",
   "settings_path": "/etc/nexigen",
@@ -27,22 +28,34 @@ nexigen-run stop /var/run/nexigen/app/1
   "suite_restart_attempts": 2,
   "suite_restart_delay_s": 10,
   "time_base": {"process": "chronod", "segment": "/nexigen-timebase-hil"},
-  "runner_control_thread": {"name": "suite-control", "cpus": [0, 1], "mode": "best_effort"},
-  "runner_logger_thread": {"name": "runner-logger", "cpus": [2], "mode": "best_effort"},
+  "background_cpu_affinity": [2],
+  "execution_manager_control_thread": {"name": "suite-control", "cpus": [0, 1], "mode": "best_effort"},
+  "execution_manager_logger_thread": {"name": "em-logger", "cpus": [2], "mode": "best_effort"},
+  "function_groups": [
+    {"name": "RootFG", "states": ["Off", "Startup", "Run", "Shutdown"], "initial_state": "Startup"},
+    {"name": "app", "states": ["Off", "Running"], "initial_state": "Running"}
+  ],
   "apps": [
     {
       "app": "plant",
       "instance": "1",
       "app_id": "PLANT_1",
       "command": "/opt/plant",
-      "args": ["--bus", "can0", "--rate", "100"],
-      "env": {"PLANT_MODE": "fast"},
+      "function_group": "app",
+      "startup_configs": [
+        {
+          "state": "Running",
+          "args": ["--bus", "can0", "--rate", "100"],
+          "env": {"PLANT_MODE": "fast"},
+          "restart_attempts": 3,
+          "restart_delay_s": 2
+        }
+      ],
       "cpus": [0, 1],
       "idle_timeout_s": 0,
-      "stop_grace_s": 5,
-      "restart_attempts": 3,
-      "restart_delay_s": 2,
       "impact_on_app_suite_operability": "degrade",
+      "type": "daemon",
+      "reporting": true,
       "settings_path": "config/plant",
       "log_level": "debug"
     }
@@ -56,17 +69,28 @@ nexigen-run stop /var/run/nexigen/app/1
 |---|---|---|
 | `version` | yes | Must be `1`. |
 | `suite_id` | yes | Safe identifier; also the suite metadata directory name. |
+| `execution_manager_name` | no | Execution-manager telemetry name recorded in logs; empty selects `nexigen-exec`. |
 | `run_id` | no | Copied into each application's identity. |
 | `run_dir` | yes | Absolute control-file root. Instances live at `<run_dir>/<app>/<instance>/`. |
-| `settings_path` | no | Absolute directory with `logging.json`, `metrics.json`, `tracing.json`, `chrono.json`. |
-| `artifacts_path` | yes | Absolute root for logs, metrics, traces, and timestamps. |
+| `settings_path` | no | Absolute directory with optional `logging.json`, `metrics.json`, `tracing.json` and `chrono.json`. |
+| `artifacts_path` | yes | Absolute root for per-attempt logs, metrics, traces and timestamps. |
 | `log_level` | no | Suite-wide `verbose`, `debug`, `info`, `warning`, `error`, `fatal`, or `off`. |
 | `suite_restart_attempts` | no | Whole-suite relaunches for `failure` applications. Default `0`. |
 | `suite_restart_delay_s` | no | Pause before a whole-suite relaunch. Default `5`. |
 | `time_base` | no | `{"process": "<daemon app>", "segment": "/<shm name>"}`. Binds the time-base gate: dependents wait for the daemon to be `Running` **and** the published base to be `ready`. `segment` defaults to `/nexigen-timebase-<suite_id>`; a segment without a process is rejected. |
-| `runner_control_thread` | no | Thread spec (`name`, `cpus`, `policy`, `priority`, `mode`) for the CLI/suite-supervisor control thread. |
-| `runner_logger_thread` | no | Thread spec for the runner logger worker; defaults to `worker_thread` or legacy `flush_cpu_affinity` from `logging.json`. |
+| `background_cpu_affinity` | no | Suite-wide background core pool for the execution-manager logger and application workers; an application may override it. |
+| `execution_manager_control_thread` | no | Thread spec (`name`, `cpus`, `policy`, `priority`, `mode`) for the CLI/suite-supervisor control thread. |
+| `execution_manager_logger_thread` | no | Compatibility record for the EM logger thread; the logger worker follows `background_cpu_affinity`. |
+| `resource_groups` | no | Named resource limits (CPUs, `RLIMIT_AS`, working directory, cgroup CPU/memory budget). |
+| `trusted_platform` | no | Executable-digest and non-root policy. |
+| `settings_digests` | no | SHA-256 digests verified before any application starts. |
+| `cgroup_root` | no | cgroup v2 mount; empty selects `/sys/fs/cgroup`. |
+| `function_group_port_mapping` | no | Authorized `(requester, Function Group)` pairs for SM transitions. |
+| `function_groups` | no | Declared Function Groups and their states. |
 | `apps` | yes | 1–256 application entries. |
+
+Legacy `execution_manager_control_cpus` and `execution_manager_logger_cpus` arrays remain
+accepted inputs and normalize to best-effort thread specs.
 
 ### Application fields
 
@@ -76,20 +100,24 @@ nexigen-run stop /var/run/nexigen/app/1
 | `instance` | yes | Safe identifier; `(app, instance)` must be unique. |
 | `app_id` | no | Telemetry identifier: 1–16 bytes from `A-Z`, `a-z`, `0-9`, `_`, `-`. Unique within the suite; defaults to `app`; a longer or malformed name is a validation error, never a truncation. Passed to the child as `--app-id`. Two different suites may reuse a code. |
 | `command` | yes | `argv[0]`, resolved through the child's `PATH` when relative. |
-| `args` | no | Arguments passed verbatim; no shell is involved. |
-| `env` | no | Extra child-only environment entries. |
-| `cpus` | no | Allowed CPU indices; empty means no affinity restriction. |
+| `function_group` | yes | The single Function Group this application belongs to. |
+| `startup_configs` | yes | One or more state-dependent launch configurations: `state`, `args`, `env`, `startup_timeout_ms`, `termination_timeout_ms` (SIGTERM grace before SIGKILL, default `5000`), `restart_attempts`, `restart_delay_s`, and `dependencies`. |
+| `cpus` | no | Allowed CPU indices; empty means no affinity restriction (or the resource group default). |
+| `background_cpu_affinity` | no | Per-application override of the suite background core pool; must be a subset of the application CPUs. |
 | `idle_timeout_s` | no | Terminate the application after this many seconds; `0` disables. |
-| `stop_grace_s` | no | SIGTERM grace before SIGKILL. Default `5`. |
-| `restart_attempts` | no | Per-application retries for `degrade`/`not_impact`. Default `0`. |
-| `restart_delay_s` | no | Pause before a per-application retry. Default `0`. |
-| `impact_on_app_suite_operability` | yes | `failure`, `degrade`, or `not_impact`. |
+| `impact_on_app_suite_operability` | no | `failure`, `degrade`, or `not_impact` (default `degrade`). |
+| `type` | no | `daemon` (default) or `oneshot`; selects termination classification and readiness contract. |
+| `reporting` | no | When `true` (default), readiness must be reported before the process is `Running`; `false` enters `Running` immediately. |
 | `settings_path` | no | Directory replacing the suite-level settings directory (absolute or relative to the manifest). |
 | `log_level` | no | Per-application level overriding the suite level. |
+| `resource_group` | no | Optional named resource-group binding. |
+| `executable_digest` | no | Optional SHA-256 hex digest of the executable. |
+| `uid` / `gid` | no | Optional target user/group for the child; `0` is rejected and `gid` requires `uid`. |
+| `allow_rt_priority` | no | Keep `CAP_SYS_NICE` in the child's bounding set (incompatible with a non-root `uid`). |
 
 ## Settings resolution
 
-For each application the runner merges, in order:
+For each application the execution manager merges, in order:
 
 1. built-in defaults;
 2. the suite `settings_path`;
@@ -97,11 +125,13 @@ For each application the runner merges, in order:
    resolved against the manifest file's directory when relative;
 4. an explicit suite or application `log_level`.
 
-The runner writes the four merged files into
-`<run_dir>/<app>/<instance>/settings/`. Every sink path is replaced with the
-current attempt artifact directory, and `log_root_directory` is that directory.
-When neither the suite nor the application names a `log_level`, the merged
-settings value is kept and `NEXIGEN_LOG_LEVEL` is not forced.
+It writes the merged `logging.json`, `metrics.json` and `tracing.json` plus the resolved
+`application.json` (`background_cpus`) into `<run_dir>/<app>/<instance>/settings/`. Every
+sink path is replaced with the current attempt artifact directory, and
+`log_root_directory` is that directory. The time-base history is suite-level
+(`nexigen-chronod`), so no per-instance `chrono.json` is generated. When neither the
+suite nor the application names a `log_level`, the merged settings value is kept and
+`NEXIGEN_LOG_LEVEL` is not forced.
 
 Identity variables (`NEXIGEN_*`) always win over manifest `env` values.
 
@@ -143,15 +173,15 @@ relaunch; attempt numbers keep increasing so artifact directories stay unique.
 
 ```bash
 # Start the detached suite supervisor.
-nexigen-run start --config /etc/nexigen/hil.json
+nexigen-exec start --config /etc/nexigen/hil.json
 
 # Aggregate + per-application state, text or JSON.
-nexigen-run status --config /etc/nexigen/hil.json
-nexigen-run status --suite-dir /var/run/nexigen/.suite/hil --json
+nexigen-exec status --config /etc/nexigen/hil.json
+nexigen-exec status --suite-dir /var/run/nexigen/.suite/hil --json
 
 # Final stop: SIGTERM, grace, SIGKILL; no restarts.
-nexigen-run stop --config /etc/nexigen/hil.json --grace 10
-nexigen-run stop --suite-dir /var/run/nexigen/.suite/hil
+nexigen-exec stop --config /etc/nexigen/hil.json --grace 10
+nexigen-exec stop --suite-dir /var/run/nexigen/.suite/hil
 ```
 
 `--config` resolves the suite directory from the manifest; `--suite-dir`
@@ -166,19 +196,19 @@ Suite metadata lives in `<run_dir>/.suite/<suite_id>/`:
 - `suite-exit.json` — final `stopped`/`failed` outcome and reason;
 - `stop.request` — empty marker used by `stop`.
 
-## Runner logging
+## Execution manager logging
 
-`nexigen-run` writes its own JSONL log through `nexigen::logging::FileLogger`:
+`nexigen-exec` writes its own JSONL log through `nexigen::logging::FileLogger`:
 
 ```text
-<artifacts_path>/<suite_id>/runner.jsonl
+<artifacts_path>/<suite_id>/execution_manager.jsonl
 ```
 
 When no manifest is available (single-instance commands, invalid manifest, or
 unreadable suite metadata), it uses:
 
 ```text
-<cwd>/.nexigen-run/runner.jsonl
+<cwd>/.nexigen-exec/execution_manager.jsonl
 ```
 
 Level selection is:
@@ -189,14 +219,15 @@ Level selection is:
 
 `--suite-dir` uses the settings path recorded in `suite.json` and the
 same file-level fallback. Per-application `log_level` does not affect the
-runner.
+execution manager.
 
 Operational logger fields from `logging.json` are honored when the file loads:
-`worker_thread` or legacy `flush_cpu_affinity` (logger-worker fallback), `max_file_size_bytes` (size
-segmentation), and `spam_protection` (throttle). Path, file name, app name, and
-scheduled rotation remain runner-specific: `runner.jsonl`, app `nexigen-run`,
-and `RotationConfig::None`. Without a file, the runner uses no size limit and
-no throttle.
+`max_file_size_bytes` (size segmentation) and `spam_protection` (anti-spam/rate
+throttle); `worker_poll_interval_us` controls the worker poll ceiling. Path, file
+name, app name, and scheduled rotation remain execution-manager-specific:
+`execution_manager.jsonl`, app `nexigen-exec` (or `execution_manager_name`),
+and `RotationSchedule::None`. Without a file, the execution manager uses no size
+limit and no throttle.
 
 The log contains CLI `command` records and suite-supervisor lifecycle records
 (`suite_started`, `app_launch`, `app_exit`, `retry_scheduled`, `app_failed`,
@@ -208,22 +239,22 @@ The logger worker is flushed and joined before every fork performed after
 initialization, then recreated afterwards. Before `_exit`, accepted records are
 flushed.
 
-## Runner thread affinity
+## Execution manager thread affinity
 
 The shared `CpuSet`/`ThreadSpec` contract and the report semantics are documented
 in [`thread-management.md`](thread-management.md).
 
 ```json
 {
-  "runner_control_thread": {
+  "execution_manager_control_thread": {
     "name": "suite-control",
     "cpus": [0, 1],
     "policy": "other",
     "priority": 0,
     "mode": "best_effort"
   },
-  "runner_logger_thread": {
-    "name": "runner-logger",
+  "execution_manager_logger_thread": {
+    "name": "em-logger",
     "cpus": [2, 64],
     "policy": "rr",
     "priority": 40,
@@ -234,10 +265,13 @@ in [`thread-management.md`](thread-management.md).
 
 - Each spec accepts `name` (up to 15 bytes), `cpus` (0–1023), `policy`
   (`other`, `fifo`, `rr`), `priority`, and `mode` (`best_effort` or `required`).
-  Empty `cpus` means inherited placement. Legacy `runner_control_cpus` and
-  `runner_logger_cpus` arrays remain valid inputs and normalize to best-effort specs.
-- The control spec is applied on the CLI/suite-supervisor calling thread; the
-  logger spec is applied by the FileLogger worker before its first write.
+  Empty `cpus` means inherited placement. Legacy
+  `execution_manager_control_cpus` and `execution_manager_logger_cpus` arrays
+  remain valid inputs and normalize to best-effort specs.
+- The control spec is applied on the CLI/suite-supervisor calling thread through
+  `apply_execution_manager_thread_spec`; the logger worker follows the suite
+  `background_cpu_affinity` pool (the `execution_manager_logger_thread` record is
+  retained for compatibility).
 - Best-effort failures are warnings/partial startup reports and do not stop
   supervision. The warning is rendered from the resulting `ThreadApplyReport`:
   it names which of name, affinity, and scheduler were requested, applied, and
@@ -247,13 +281,13 @@ in [`thread-management.md`](thread-management.md).
   unpinned worker.
 - The suite supervisor reports its control-thread warning on stderr (it forks
   before the logger bridge is available); the CLI path records
-  `event=thread_spec_warning thread=control detail=<report>` once the runner log
-  is active.
-- Application processes and per-instance supervisors do not inherit the runner
+  `event=thread_spec_warning thread=control detail=<report>` once the execution
+  manager log is active.
+- Application processes and per-instance supervisors do not inherit the control
   pin. Forked children reset to all online CPUs, and an application with
   explicit `cpus` applies that list afterwards.
-- `suite.json` records both lists so `stop --suite-dir` and `status --suite-dir`
-  can reproduce the affinity without the manifest.
+- `suite.json` records both thread specs so `stop --suite-dir` and
+  `status --suite-dir` can reproduce the affinity without the manifest.
 
 ## Limitations
 
@@ -264,7 +298,7 @@ in [`thread-management.md`](thread-management.md).
   the `time_base_lost` code is not retried until the daemon is running again.
 - No dynamic manifest reload.
 - No scheduled log rotation; every application attempt keeps its own files, so
-  disk usage grows with attempts. The runner log also uses no scheduled
+  disk usage grows with attempts. The execution-manager log also uses no scheduled
   rotation; `max_file_size_bytes` from `logging.json` may create segments.
 - If the suite supervisor dies, per-instance supervisors keep the applications
   running and `status`/`stop` still work, but automatic restarts stop.

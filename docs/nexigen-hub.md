@@ -1,7 +1,7 @@
 # nexigen-hub
 
 `nexigen-hub` is a read-only observatory for nexigen runs. It watches explicit run
-roots, follows the runtime streams written by `nexigen-run`, and serves a local
+roots, follows the runtime streams written by `nexigen-exec`, and serves a local
 HTTP/SSE API with an embedded Web UI. It never starts, stops, or modifies
 applications.
 
@@ -39,7 +39,7 @@ For each root the hub watches:
 
 The live tree is `run → suite → app → instance → attempt`. State is derived from
 `suite-state.json`, `suite-exit.json`, `resource.json`, and `exit.json` and uses
-the runner vocabulary (`running`, `degraded`, `failed`, `stopped`, `unknown`).
+the suite/instance vocabulary (`running`, `degraded`, `failed`, `stopped`, `unknown`).
 inotify drives updates; a periodic reconciliation rescans on overflow or missed
 events.
 
@@ -54,7 +54,7 @@ The hub tails:
 <attempt>/chrono.jsonl
 <attempt>/stdout.log
 <attempt>/stderr.log
-<artifacts>/<suite_id>/runner.jsonl
+<artifacts>/<suite_id>/execution_manager.jsonl
 ```
 
 Each stream has a bounded replay ring. New subscribers receive recent records,
@@ -113,4 +113,4 @@ do not expose it directly to an untrusted network.
   spans.
 - History is in memory only and is lost when the hub restarts.
 - No retention, compaction, federation, or multi-host aggregation.
-- No control-plane operations; use `nexigen-run` for start/stop/status.
+- No control-plane operations; use `nexigen-exec` for start/stop/status.

@@ -24,7 +24,7 @@ enum class TimeDomain : std::uint16_t {
 A domain map is three numbers: an anchor pair — one native counter value and the monotonic nanosecond instant it was measured at — and a scale, the ratio of nanoseconds per tick. To convert a tick value to nanoseconds you subtract the anchor, multiply by the scale, and shift right: `ns = anchor_ns + ((ticks - anchor_ticks) * scale) >> 32`. The scale is a fixed-point fraction with 32 fractional bits, because a real clock's nanosecond-per-tick ratio is not an integer — it is about 0.333 for a 3 GHz counter. Here is that conversion as it actually lives in the code:
 
 ```cpp
-// include/nexigen/chrono/detail/domain_map.hpp — forward map, native → hub
+// include/nexigen/chrono/domain_map.hpp — forward map, native → hub
 std::int64_t map_forward(std::uint64_t native, std::uint64_t native_anchor,
                          std::int64_t canonical_anchor,
                          std::uint64_t scale_fwd_q32) noexcept {
@@ -149,7 +149,7 @@ static_assert(sizeof(TimeBaseBlock) == 5120U, "block size is a wire constant");
 The trick that makes this safe is a seqlock: the writer bumps a version word to an odd number, writes, and bumps it back to even; a reader only trusts a copy it took across an even word that stayed even.
 
 ```cpp
-// include/nexigen/chrono/detail/time_base_seqlock.hpp — the read side
+// include/nexigen/chrono/time_base_seqlock.hpp — the read side
 bool TimeBaseReader::read(TimeBaseBlock& out) const noexcept {
     for (unsigned attempt = 0; attempt < 64; ++attempt) {
         const std::uint64_t before = generation();

@@ -31,7 +31,7 @@ Hard-real-time платформа на C++23 для симуляторов, HIL-
 | `requirements` | 1511 |
 | `scenarios` | 4307 |
 | `adrs` | 56 |
-| `archived_changes` | 324 |
+| `archived_changes` | 325 |
 <!-- architecture-facts:end -->
 
 ---
@@ -79,7 +79,7 @@ Hard-real-time платформа на C++23 для симуляторов, HIL-
 | R4 | `phm` | `nexigen_phm` | STATIC | 25 | Platform Health Management: supervised entity, checkpoints, watchdog, recovery, fault log. |
 | R4 | `sm` | `nexigen_sm` | STATIC | 15 | State Manager: арбитраж Function Groups, RootFG, LSM, UCM, аудит переходов; `ApplicationStateReporter` для отчёта готовности в EM. |
 | R4 | `canopen` | `nexigen_canopen` | STATIC | 59 | Транспортно-независимый CANopen: CiA 306 EDS/DCF, PDO/SDO декодеры, COB-ID routing, NMT/EMCY. |
-| R5 | `app` | `nexigen_app` | STATIC | 37 | Фасад приложения: `Infrastructure`, `TelemetryCore`, настройки, telemetry layout, `signalfd`, graceful shutdown; `TelemetryCore`, `Application` и политики объявляют поверхности, определения — в установочных `app/detail/` support-заголовках. |
+| R5 | `app` | `nexigen_app` | STATIC | 37 | Фасад `Application<Policy>` над ядром `TelemetryCore<Policy>`: CLI, настройки, transport node, телеметрия, надзор, telemetry layout, `signalfd`, graceful shutdown; `TelemetryCore`, `Application` и политики объявляют поверхности, определения — в установочных `app/detail/` support-заголовках. |
 | R5 | `synchro` | `nexigen_synchro` | STATIC | 26 | Фазово-синхронные периодические события: генератор/консьюмер, расписание, watchdog. |
 | R6 | `exec` | `nexigen_exec` | INTERFACE | 63 | Модель сьюты: манифесты, `Application`, `Instance`, Function Groups, supervision, state client; INTERFACE-зонтик над `exec_manifest`/`exec_state_control`/`exec_supervision`. |
 | R3 | `hw` | `nexigen_hw_can` | STATIC | 18 | Аппаратные шины: CAN ISO-11898 (драйверы, виртуальная шина, COM-мосты); `CanClient` — в tool-only `tools/can-support`. |
@@ -198,9 +198,9 @@ flowchart LR
 
 **Старт приложения**
 
-`RunIdentity` из `NEXIGEN_*` → настройки → attach time base → `Infrastructure`
-(logger → metrics → tracer) → бизнес-логика → graceful shutdown с причиной
-(`requested`/`SIGINT`/`SIGTERM`/`time_base_lost`).
+`RunIdentity` из `NEXIGEN_*` → настройки → attach time base → `TelemetryCore`
+(logger → metrics → tracer, под `Application`) → бизнес-логика → graceful
+shutdown с причиной (`requested`/`SIGINT`/`SIGTERM`/`time_base_lost`).
 
 ---
 

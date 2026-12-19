@@ -2,7 +2,7 @@
 
 `nexigen::runtime` owns the cold-path vocabulary for describing and applying
 background-thread attributes: thread name, CPU affinity, and scheduling policy.
-It is shared by the logging, metrics, tracing, chrono, and runner modules, so a
+It is shared by the logging, metrics, tracing, chrono, and exec modules, so a
 worker is configured the same way everywhere. The types are declared in
 `nexigen::runtime` and live under `nexigen/runtime/` (ADR 0026).
 
@@ -95,7 +95,7 @@ The report is a bitmask pair plus the first error:
 | `complete()` | no failed and no rollback-failed attributes |
 
 Bits are `name_mask`, `affinity_mask`, and `scheduler_mask`. For operator-facing
-text use `nexigen::runner::describe_thread_apply_report(report)`, which names the
+text use `nexigen::exec::describe_thread_apply_report(report)`, which names the
 attributes instead of printing raw masks.
 
 ## Application semantics
@@ -119,8 +119,8 @@ Before the first change it snapshots the current name, affinity, and scheduler.
   attribute is reported failed, and `Required` returns an error.
 
 Applying a spec only affects the **calling thread**. Forked children start with
-the inherited affinity reset by the runner, and an application with explicit
-`cpus` applies its own list afterwards.
+the inherited affinity reset by the execution manager, and an application with
+explicit `cpus` applies its own list afterwards.
 
 ## Module integration
 
@@ -128,35 +128,37 @@ The same spec type is accepted by every background worker:
 
 | Module | Configuration point |
 |---|---|
-| logging | `LoggerOptions::worker_thread` / `worker_thread` in `logging.json` |
-| metrics | `MetricProvider_config::worker_thread` |
-| tracing | `TracerProvider_config::worker_thread` |
-| chrono | `ChronoProvider_config::worker_thread` |
-| runner | suite manifest `runner_control_thread` / `runner_logger_thread` |
+| logging | `FileLoggerConfig::background_cpus` (app `background_cpus` pool) |
+| metrics | `MetricProviderConfig::background_cpus` |
+| tracing | `TracerProviderConfig::background_cpus` |
+| chrono | `chrono::ProviderConfig::worker_thread` |
+| exec | suite manifest `execution_manager_control_thread` / `background_cpu_affinity` (with legacy `execution_manager_logger_thread` record) |
 
 Each provider exposes the resulting `ThreadApplyReport` (for example
 `MetricProvider::worker_thread_report()`) so a host application can log the
 per-attribute outcome without re-querying the kernel. A `Required` failure
 prevents the provider's worker loop from starting.
 
-The runner applies the control spec on the CLI/suite-supervisor calling thread
-and the logger spec on the logging worker before its first write. See
-[`runner-suite.md`](runner-suite.md#runner-thread-affinity) for the manifest
-fields and the best-effort warning contract.
+The Execution Manager (`nexigen-exec`/suite supervisor) applies the control spec
+with `apply_execution_manager_thread_spec` on the CLI/suite-supervisor calling
+thread and takes the logger-worker placement from the suite background core
+pool. See
+[`exec-suite.md`](exec-suite.md#execution-manager-thread-affinity) for the
+manifest fields and the best-effort warning contract.
 
 ### JSON manifest form
 
 ```json
 {
-  "runner_control_thread": {
+  "execution_manager_control_thread": {
     "name": "suite-control",
     "cpus": [0, 1],
     "policy": "other",
     "priority": 0,
     "mode": "best_effort"
   },
-  "runner_logger_thread": {
-    "name": "runner-logger",
+  "execution_manager_logger_thread": {
+    "name": "em-logger",
     "cpus": [2, 64],
     "policy": "rr",
     "priority": 40,
@@ -166,8 +168,9 @@ fields and the best-effort warning contract.
 ```
 
 Omitting `policy` and `priority` preserves inherited scheduling. Omitting `cpus`
-preserves inherited affinity. The legacy `runner_control_cpus` and
-`runner_logger_cpus` arrays remain valid and normalize to best-effort specs.
+preserves inherited affinity. The legacy `execution_manager_control_cpus` and
+`execution_manager_logger_cpus` arrays remain valid and normalize to best-effort
+specs.
 
 ## WorkerThread
 
@@ -227,10 +230,11 @@ only where a background policy exists.
 |---|---|---|
 | PHM fault storage | `PhmManifest::fault_storage_thread` | `PhmManifest::bg_thread` |
 | SM transition audit | `SmManifest::audit_thread` | `SmManifest::bg_thread` |
-| app signal watcher | `app::Settings::signal_thread` | inherited |
+| app signal watcher | `app::Settings::background_cpus` | inherited |
 | metricsd HTTP | `MetricDaemonConfig::http_thread` | `MetricDaemonConfig::bg_cpu_affinity` |
 | logd main | `LogDaemonConfig::main_thread` | legacy `LogDaemonConfig::bg_cpu_affinity` |
-| logging/tracing/metrics/chrono workers | `worker_thread` | inherited |
+| logging/tracing/metrics workers | `background_cpus` | inherited |
+| chrono worker | `worker_thread` | inherited |
 
 `logd` now actually applies its legacy `bg_cpu_affinity` on the main thread
 (previously the field was read but ignored); an explicit `main_thread` wins over
@@ -240,17 +244,19 @@ failed HTTP start. `FaultStorage` and `TransitionAudit` expose
 `startup_status()`, `thread_ready()`, `thread_report()`, and `thread_mask()` for
 diagnostics.
 
-`app::Settings::signal_thread` is supplied programmatically by the host
-application; the app settings loader has no separate app-level file for it.
-`app::Settings::create(name)` is the named construction path, while the type
-remains an aggregate with the new field appended last for positional
-compatibility. `LogDaemonConfig::main_thread` is likewise appended last.
+`app::Settings::background_cpus` is populated from `application.json` by the
+app settings loader and applied to the kernel's logger writer, metrics
+harvester, tracing worker and signal watcher (the application run thread is not
+pinned). `app::Settings::create(name)` is the named construction path for the
+aggregate; the tracing settings are published through `set_tracing`.
+`LogDaemonConfig::main_thread` is likewise appended last.
 
 `runtime::probe_thread_spec(spec)` runs the same self-application on a one-shot
 thread and returns the status; the Execution Manager uses it to preflight its
-control/logger specs without touching its own thread.
+control spec without touching its own thread.
 
 ## Diagnostics
+
 
 Best-effort warnings are rendered from the report, not from the requested spec.
 A message therefore distinguishes:
@@ -261,7 +267,7 @@ A message therefore distinguishes:
 - a name or affinity failure that has nothing to do with an "invalid CPU" list.
 
 In particular, a warning never claims the thread is unpinned when only a
-non-CPU attribute failed. The runner CLI logs
+non-CPU attribute failed. The execution manager CLI logs
 `event=thread_spec_warning thread=control detail=<report>`; the suite supervisor,
 which forks before the logger bridge exists, writes the same report-derived detail
 to stderr.
@@ -270,5 +276,5 @@ to stderr.
 
 - `openspec/specs/core/thread-management/spec.md` — normative requirements and
   scenarios.
-- [`runner-suite.md`](runner-suite.md) — manifest fields, restarts, and runner logging.
+- [`exec-suite.md`](exec-suite.md) — manifest fields, restarts, and execution-manager logging.
 - [`architecture.md`](architecture.md) — hot/cold separation and module mandates.

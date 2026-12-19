@@ -133,7 +133,7 @@ The client's conversions are hot-path arithmetic over rows it cached at attach: 
 
 ## The application doesn't wire it
 
-A nexigen application does not wire any of this by hand. `Infrastructure` attaches the `TimeBaseClient` (required domains from settings) and `TimeBaseClock` at bootstrap, ticks the client on its own cadence, and on `Lost` stops the process with the exit code `time_base_lost`. A restart that preserves every required epoch is transparent; a lost domain or an epoch change is a hard stop.
+A nexigen application does not wire any of this by hand. `TelemetryCore` attaches the `TimeBaseClient` (required domains from settings) and `TimeBaseClock` at bootstrap, ticks the client on its own cadence, and on `Lost` stops the process with the exit code `time_base_lost`. A restart that preserves every required epoch is transparent; a lost domain or an epoch change is a hard stop.
 
 ## A complete example (application)
 
@@ -186,6 +186,6 @@ int main() {
 
 `hot` and `cold` are monotonic-raw nanoseconds; `utc` is the wall clock resolved from the base, or nothing when no calibration covers the instant. An application owns only the stamper on the hot path — UTC is read, never produced.
 
-The `Provider`/`Sink`/`ChronoWorker` machinery from the sections above is the *producer* side: the shape the `nexigen-chronod` daemon (or a standalone tool that is itself the clock authority) takes when it samples clocks and publishes them. An ordinary application never owns those — it attaches to what the producer publishes. In practice even this is mostly wired for you: `Infrastructure` attaches the base and gates on `TimeBaseClient` at bootstrap, so most applications write none of the above.
+The `Provider`/`Sink`/`ChronoWorker` machinery from the sections above is the *producer* side: the shape the `nexigen-chronod` daemon (or a standalone tool that is itself the clock authority) takes when it samples clocks and publishes them. An ordinary application never owns those — it attaches to what the producer publishes. In practice even this is mostly wired for you: `TelemetryCore` attaches the base and gates on `TimeBaseClient` at bootstrap, so most applications write none of the above.
 
 So the three jobs from the opening map to three answers. The logger stamps a record with `StampSource::sample()` — one multiply and shift, no syscall. The control loop reads the clock with `Timestamp::now()`. The export resolves UTC — either by adding the offset it was given, or by walking the published table through `TimeBaseClock`. The library never asks you to pay a syscall for what a cached anchor can predict, and it never invents a wall time it cannot vouch for.

@@ -90,7 +90,7 @@ auto child = (*tracer)->start_span("handle", tracing::SpanKind::Consumer, &recei
   принятое на старте родителя, так что ребёнок знает, был ли он отобран.
 
 Полная запускаемая форма —
-[`examples/tracing/ex_nested_and_cross_thread_spans.cpp`](examples/tracing/ex_nested_and_cross_thread_spans.cpp),
+[`../examples/tracing/ex_nested_and_cross_thread_spans.cpp`](../examples/tracing/ex_nested_and_cross_thread_spans.cpp),
 которая передаёт контекст живого корня воркеру и проверяет ребро родитель-ребёнок
 при дренаже.
 
@@ -248,5 +248,5 @@ Wire-запись — это [`SpanFrame`](trace-daemon.md) (384 байта, poi
   деревья.
 * `openspec/specs/tracing/{span-context,trace-propagation,tracer-concepts}.md` —
   нормативный контракт каждого механизма.
-* `examples/tracing/ex_nested_and_cross_thread_spans.cpp` — запускаемая
+* `../examples/tracing/ex_nested_and_cross_thread_spans.cpp` — запускаемая
   межпоточная передача.

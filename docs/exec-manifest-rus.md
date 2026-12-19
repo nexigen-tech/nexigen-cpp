@@ -422,5 +422,5 @@ Suite проверяет файлы настроек и ставит гейт с
 |---|---|
 | Структуры манифеста | `include/nexigen/exec/suite/suite_manifest.hpp`, `app_spec.hpp`, `state_dependent_startup_config.hpp`, `execution_dependency.hpp`, `process_type.hpp`, `impact_on_app_suite_operability.hpp` |
 | Подобъекты платформы / целостности | `include/nexigen/exec/control/platform_controls.hpp`, `settings_digest.hpp` |
-| Загрузка + валидация + JSON | `src/exec/suite_manifest.cpp` |
+| Загрузка + валидация + JSON | `src/exec/suite/suite_manifest.cpp` |
 | Реальный демо-манифест | `examples/suite/run_suite_demo.sh` |

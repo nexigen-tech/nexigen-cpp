@@ -64,7 +64,7 @@ The client's conversions are **hot-path arithmetic over cached rows**. `canonica
 
 ---
 
-The application does not wire this by hand: **`Infrastructure` does it**. It attaches the `TimeBaseClient` (required domains from settings) and `TimeBaseClock` at bootstrap, ticks the client on its own cadence, and on `Lost` stops the process with the exit code `time_base_lost` (75). A restart that preserves every required epoch is transparent; a lost domain or an epoch change is a hard stop.
+The application does not wire this by hand: **`TelemetryCore` does it**. It attaches the `TimeBaseClient` (required domains from settings) and `TimeBaseClock` at bootstrap, ticks the client on its own cadence, and on `Lost` stops the process with the exit code `time_base_lost` (75). A restart that preserves every required epoch is transparent; a lost domain or an epoch change is a hard stop.
 
 ---
 

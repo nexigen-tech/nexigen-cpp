@@ -60,7 +60,7 @@ Leading word — **self-metrics bind late.** After the metric provider starts an
 
 ---
 
-Leading word — **the settings are a five-subsystem aggregate.** `app::Settings` carries `logging`, `metrics`, `tracing`, `chrono` and `supervision` members plus `app_name`, `signal_thread` and `app_id`. `load_app_settings` delegates to the five subsystem loaders, and the aggregate has `to_json` but no `from_json` — it is reconstructed by the loader, and a compile-time assertion pins that contract.
+Leading word — **the settings are a six-subsystem aggregate.** `app::Settings` carries `logging`, `metrics`, `tracing` (the `tracing()` accessor and `set_tracing`), `chrono`, `supervision` and `application` (`background_cpus`) members plus `app_name` and `app_id`. `load_app_settings(const AppSettingsPaths&, Settings&)` delegates to the six subsystem loaders, `load_app_settings(const CommandLineOptions&, Settings&)` maps the directory, loads and applies CLI overrides, and the aggregate has `to_json` but no `from_json` — it is reconstructed by the loader, and a compile-time assertion pins that contract.
 
 ---
 
@@ -72,8 +72,8 @@ Code map:
 
 - `include/nexigen/app/telemetry_core.hpp` — the kernel: `TelemetryCore<Policy, TracerCapacity, TracerThreads>`, the `TelemetryCorePolicy` concept, `detail::SignalWatcher`, `detail::signal_owner`, `make_telemetry_core`.
 - `include/nexigen/app/stop_reason.hpp` — `StopReason`, `exit_code`, the `EnumTraits` vocabulary table, `to_string`/`from_string`/`to_json`/`from_json`.
-- `include/nexigen/app/detail/bootstrap_diagnostics.hpp` — pre-logger stderr writer.
-- `include/nexigen/app/detail/diagnostic_forwarder.hpp` — `DiagnosticEvent` → policy logger adapter.
-- `include/nexigen/app/app_settings.hpp` / `app_settings_paths.hpp` — the five-subsystem `Settings` aggregate and its five file locations.
+- `include/nexigen/app/bootstrap_diagnostics.hpp` — pre-logger stderr writer.
+- `include/nexigen/app/diagnostic_forwarder.hpp` — `DiagnosticEvent` → policy logger adapter.
+- `include/nexigen/app/app_settings.hpp` / `app_settings_paths.hpp` — the six-subsystem `Settings` aggregate and its six file locations.
 - `include/nexigen/app/application.hpp` — the `Application` facade that owns a `TelemetryCore`.
 - `openspec/specs/app/application/spec.md` — the normative contract (16 requirements).

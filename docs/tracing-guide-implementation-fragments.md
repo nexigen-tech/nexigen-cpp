@@ -11,9 +11,9 @@ anchored to a header/example.
 | Factory | `tracer.hpp` (370), `tracer_provider.hpp` (1047), `tracer_provider_config.hpp` (94) |
 | Guard | `scoped_span.hpp` (401) |
 | Data model | `span_record.hpp` (596), `span_context.hpp` (254), `span_enums.hpp`, `span_kind.hpp`, `span_status.hpp`, `sampling_decision.hpp` |
-| Concepts | `concepts/tracer_concept.hpp` (269: `SpanGuard`, `Tracer`, `TraceSink`, `NullTracer`) |
+| Concepts | `tracing/concepts/tracer_concept.hpp` (269: `SpanGuard`, `Tracer`, `TraceSink`, `NullTracer`) |
 | Sinks | `null_`, `console_` (329), `json_file_` (414) + config (88), `composite_` (205), `chrome_` (333) + config (76), `iceoryx2_` (392) + config (117) |
-| Cross-process | `span_frame.hpp` (201), `trace_header.hpp` (99), `detail/trace_context.hpp` (114) |
+| Cross-process | `span_frame.hpp` (201), `trace_header.hpp` (99), `trace_context.hpp` (114) |
 | Config/daemon | `trace_daemon_config.hpp` (164), `tracing_settings.hpp` (96), `rotation_policy.hpp`, `dropped_stats.hpp` |
 | Examples | `examples/tracing/ex_nested_and_cross_thread_spans.cpp` (197), `ex_perfetto_chrome_trace.cpp` (162) |
 

@@ -13,9 +13,9 @@ the daemon) must be grounded on first use.
 | Policy vocabulary | `include/nexigen/metrics/{access,concurrency,reset}_policy.hpp`, `metric_kind.hpp` | ~250 |
 | Factory + registry | `meter.hpp` (346), `metric_provider.hpp` (652), `metric_provider_config.hpp` (139) | ~1.1k |
 | Instruments | `counter.hpp` (396), `gauge.hpp` (463), `state_gauge.hpp` (538) | ~1.4k |
-| Statistics | `descriptive_statistics.hpp` (567), `detail/welford.hpp` (118) | ~700 |
+| Statistics | `descriptive_statistics.hpp` (567), `welford.hpp` (118) | ~700 |
 | Histograms | `explicit_histogram.hpp` (738), `exponential_histogram.hpp` (1160) | ~1.9k |
-| Shared storage | `detail/{sharded_scalar,thread_slot,seq_lock_bank,registry_slot,layout,change_detection}.hpp` | ~600 |
+| Shared storage | `{sharded_scalar,thread_slot}.hpp`, `detail/{seq_lock_bank,registry_slot,layout,change_detection}.hpp` | ~600 |
 | Snapshots | `metric_{record,batch_snapshot,identity,value}.hpp`, `{scalar,state}_value.hpp`, `{histogram,statistics}_snapshot.hpp` | ~1k |
 | Sinks | `{null,console,json_file,composite,iceoryx2}_metric_sink*.hpp` | ~1.1k |
 | Cold paths | `src/metrics/{provider,prometheus_render,snapshot_format,metrics_settings}.cpp` | ~1.8k |
@@ -73,7 +73,7 @@ the daemon) must be grounded on first use.
 
 ### Thread slot per kind
 ```cpp
-// include/nexigen/metrics/detail/thread_slot.hpp:80
+// include/nexigen/metrics/thread_slot.hpp:80
 [[nodiscard]] inline std::uint8_t thread_slot(MetricKind kind) noexcept {
     static std::array<std::atomic<std::uint32_t>, slot_kind_count> counters{};
     static thread_local std::array<std::uint8_t, slot_kind_count> slots{};
@@ -90,7 +90,7 @@ the daemon) must be grounded on first use.
 
 ### Gauge set = reassign, not delta
 ```cpp
-// include/nexigen/metrics/detail/sharded_scalar.hpp:137
+// include/nexigen/metrics/sharded_scalar.hpp:137
 void assign(ValueType value) noexcept {
     shards_[0].value.store(value, std::memory_order_relaxed);
     for (std::size_t i = 1; i < shard_count; ++i) {
@@ -122,7 +122,7 @@ for (;;) {
 
 ### Chan merge
 ```cpp
-// include/nexigen/metrics/detail/welford.hpp:98
+// include/nexigen/metrics/welford.hpp:98
 out.count = a.count + b.count;
 const double n = static_cast<double>(out.count);
 const double delta = b.mean - a.mean;
@@ -209,9 +209,3 @@ if (status && binding_.on_event != nullptr) {
   `timestamp, mono_ns, boot, app, omitted_count, records`; flat record schema;
   double gauge rendered `200000.0`.
 
-## Contradictions in existing docs (do not copy)
-
-`docs/metrics-guide.md` and `README.md` still say `MetricProvider_config`; the
-real type is `MetricProviderConfig`. The guide also describes MT `Gauge::set(v)`
-as `fetch_add(v - Σshards)`; the code now *reassigns* the aggregate
-(`sharded_scalar.hpp:137`). Document the code.

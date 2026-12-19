@@ -104,8 +104,8 @@ constructor records the error, allocates nothing, and leaves the provider
 unusable; `startup_status()` is how you find out. A failed worker start (for
 example, a required affinity step) still allocates the registry, so instruments
 and `collect_now()` work, but the background thread never runs. In an
-application built on `Infrastructure`, a `Required` worker spec turns that into
-a startup failure for you.
+application built on `Application`/`TelemetryCore`, a provider startup failure
+turns that into a startup failure for you.
 
 Everything the provider will ever hand out is carved from **one** 64-byte
 aligned block allocated in the constructor. With the default capacities
@@ -166,14 +166,14 @@ if (!events) {
 
 The returned pointer points into the provider's block. It is valid until the
 provider is destroyed — not until the next harvest, not until `shutdown()`.
-After `Infrastructure::shutdown()` the provider is sealed: recording still
+After `TelemetryCore::shutdown()` the provider is sealed: recording still
 writes into the still-allocated cells (and is simply never harvested again),
 while `get_meter`, `collect_now` and `flush` return `NotInitialized`. A pointer
 used after the provider's destructor is a lifetime violation.
 
 `MetricProvider::quiesce()` makes that boundary explicit: stop the harvester,
 deliver one final batch, flush the sink, seal. The destructor then does no
-second drain. `Infrastructure` calls it during shutdown, after tracing has
+second drain. `TelemetryCore` calls it during shutdown, after tracing has
 delivered its final counters and while the logger is still able to report a
 failure.
 
@@ -200,7 +200,7 @@ assigned once per instrument **kind** from a relaxed atomic counter and kept in
 `thread_local` storage; it is never recycled.
 
 ```cpp
-// include/nexigen/metrics/detail/thread_slot.hpp:80
+// include/nexigen/metrics/thread_slot.hpp:80
 [[nodiscard]] inline std::uint8_t thread_slot(MetricKind kind) noexcept {
     static std::array<std::atomic<std::uint32_t>, slot_kind_count> counters{};
     static thread_local std::array<std::uint8_t, slot_kind_count> slots{};
@@ -235,7 +235,7 @@ producer threads.
 If a background harvester is running (`collect_interval > 0`), it reads every
 registered instrument on its own thread. A `SingleThreaded` instrument that is
 being recorded at the same time is a data race — ThreadSanitizer reports it in
-`Counter_storage` / `Gauge_storage::take()`. Choose one:
+`detail::CounterStorage` / `detail::GaugeStorage::take()`. Choose one:
 
 * make the instrument `MultiThreaded` (the safe default when a harvester runs);
 * keep `collect_interval = 0` and call `collect_now()` on the recording thread;
@@ -318,7 +318,7 @@ Two details are worth knowing:
   "observed at call time" semantics:
 
 ```cpp
-// include/nexigen/metrics/detail/sharded_scalar.hpp:137
+// include/nexigen/metrics/sharded_scalar.hpp:137
 void assign(ValueType value) noexcept {
     shards_[0].value.store(value, std::memory_order_relaxed);
     for (std::size_t i = 1; i < shard_count; ++i) {
@@ -469,18 +469,18 @@ not.
 metrics::MetricProviderConfig config{};
 config.collect_interval = std::chrono::nanoseconds{50'000'000};
 
-// Pin the harvester away from the real-time cores when the platform allows it.
-config.worker_thread.set_cpus(runtime::CpuSet::from_core_mask(core_mask));
+// Place the harvester away from the real-time cores when the platform allows it.
+config.background_cpus = runtime::CpuSet::from_core_mask(core_mask);
 
 metrics::MetricProvider provider{config, sink};
 if (!provider.startup_status()) {
-    // affinity failure, invalid config, or a failed worker start
+    // invalid config or a failed worker start
 }
 ```
 
-Pinning is best effort by default. If the spec is `Required`, `startup_status()`
-reports the failure and `Infrastructure` refuses to start. `worker_thread_report()`
-exposes the applied name, affinity and scheduling policy for diagnostics.
+Background placement is best effort; `startup_status()` reports invalid
+configuration or a worker startup failure, which makes `TelemetryCore` refuse to
+start. `worker_thread_report()` exposes the applied affinity for diagnostics.
 
 ### 6.2 What one collection does
 
@@ -671,7 +671,7 @@ flushes and `fsync`s the history.
 | Field | Default | Meaning |
 |---|---|---|
 | `collect_interval` | `0 ns` | harvest period; zero disables the thread |
-| `worker_thread` | empty | harvester name, CPUs, scheduling, apply mode |
+| `background_cpus` | empty | harvester background core pool; empty inherits the app placement |
 | `max_meters` | 16 | meter capacity |
 | `max_counters` | 64 | counter capacity |
 | `max_gauges` | 64 | gauge capacity |
@@ -705,14 +705,14 @@ const core::Status status = metrics::load_metrics_settings(path, settings);
 {
   "collect_interval_ns": 50000000,
   "max_counters": 128,
-  "worker_thread": { "name": "metrics", "cpus": [3] },
+  "background_cpus": [3],
   "sink": { "path": "/var/log/nexigen/metrics.jsonl", "append": true }
 }
 ```
 
 Precedence is built-in defaults → file → environment. The documented overrides
-are `NEXIGEN_METRICS_COLLECT_INTERVAL_NS` and `NEXIGEN_METRICS_CORE_MASK`;
-everything else is file-only, and the sink block is file-only. A missing file is
+are `NEXIGEN_METRICS_COLLECT_INTERVAL_NS`; everything else is file-only, and the
+sink block is file-only. A missing file is
 not a failure, and an invalid value leaves the previous value in place so you
 can still initialize a provider.
 
@@ -720,14 +720,15 @@ Two fields are deliberately not in the settings table: `max_states` and
 `publish_unchanged`. Set them in code if you need them. The generic
 `MetricProviderConfig` JSON reader does understand both.
 
-### 8.3 Integration with `App` / `Infrastructure`
+### 8.3 Integration with `Application` / `TelemetryCore`
 
-`Infrastructure` owns the provider and the sink, loads `metrics.json`, and
-exposes the provider through `metrics()` and `meter(name, version)`. `App`
-creates one app meter lazily and offers `counter(name, unit)`,
-`gauge(name, unit)` and `histogram(name, bounds, unit)` helpers, all
-`MultiThreaded + Readable + ResetOnRead`. A failed declaration is recorded as a
-settings diagnostic and prevents `run()` from starting silently under-specified.
+`TelemetryCore` owns the provider and the sink, loads `metrics.json`, and
+exposes the provider through `metrics()` and `meter(name, version)`.
+`Application` wraps it with one lazily created app meter and the
+`counter(name, unit)`, `gauge(name, unit)` and `histogram(name, bounds, unit)`
+helpers, all `MultiThreaded + Readable + ResetOnRead`. A failed declaration is
+recorded as a settings diagnostic and prevents `run()` from starting silently
+under-specified.
 
 Shutdown order is tracing → metrics → logger, so the final metric harvest can
 capture counters updated by the tracer's final drain, and any failure can still
@@ -741,9 +742,9 @@ be logged.
 | `create_*` returns `InvalidArgument` | empty/over-63 name, duplicate name in the meter (across kinds), unsorted/non-finite bounds, scale outside 0–20 |
 | `get_meter` returns `InvalidArgument` | empty name/version, or the name is already bound to another version |
 | `get_meter`/`collect_now`/`flush` return `NotInitialized` | provider was never valid, or was quiesced/sealed |
-| `startup_status()` fails | invalid configuration or a required worker-affinity step failed |
+| `startup_status()` fails | invalid configuration or the provider worker failed to start |
 | No background batches | `collect_interval == 0`; call `collect_now()` |
-| TSan race in `Counter_storage` / `Gauge_storage::take()` | a `SingleThreaded` instrument is harvested while its recorder is live |
+| TSan race in `detail::CounterStorage` / `detail::GaugeStorage::take()` | a `SingleThreaded` instrument is harvested while its recorder is live |
 | Statistics samples vanish under load | more than 32 threads record that kind; check `dropped_samples` |
 | Percentiles look coarse | exponential histogram coarsened (`effective_scale < configured_scale`) or a wide explicit range; counts stay exact |
 | JSONL batch missing | the rendered line exceeded the scratch; the sink's `to_string()` shows `discarded_batches`, and `harvest_status()` returns `BufferFull` |

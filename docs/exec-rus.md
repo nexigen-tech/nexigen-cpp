@@ -342,8 +342,8 @@ Alive», чтобы намеренная остановка не сообщал�
 
 | Забота | Заголовок / исходник |
 |---|---|
-| Управляющая поверхность супервизора | `include/nexigen/exec/control/execution_manager.hpp`, `src/exec/execution_manager.cpp` |
-| Цикл супервизора suite | `include/nexigen/exec/suite/detail/suite_supervisor.hpp`, `src/exec/suite_supervisor.cpp` |
+| Управляющая поверхность супервизора | `include/nexigen/exec/control/execution_manager.hpp`, `src/exec/control/execution_manager.cpp` |
+| Цикл супервизора suite | `include/nexigen/exec/suite/detail/suite_supervisor.hpp`, `src/exec/suite/suite_supervisor.cpp` |
 | Манифест + спецификация приложения | `include/nexigen/exec/suite/suite_manifest.hpp`, `include/nexigen/exec/instance/app_spec.hpp` |
 | Модель завершения процессов | `include/nexigen/exec/process/process_type.hpp` |
 | Раскладка экземпляра + метаданные | `include/nexigen/exec/instance/instance_layout.hpp`, `resource_metadata.hpp`, `exit_metadata.hpp` |

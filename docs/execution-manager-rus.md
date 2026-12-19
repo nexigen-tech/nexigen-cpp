@@ -44,7 +44,7 @@ public:
 подготовить, затем форкнуть — и любая ошибка возвращается до любого fork.
 
 ```cpp
-// src/exec/execution_manager.cpp
+// src/exec/control/execution_manager.cpp
 core::Status ExecutionManager::start(const app::RunIdentity& identity, std::string_view app_name,
                                      const std::vector<std::string>& command,
                                      std::uint64_t timeout_s, const StartOptions& options) {
@@ -82,7 +82,7 @@ core::Status ExecutionManager::start(const app::RunIdentity& identity, std::stri
    вместо того, чтобы затереть его:
 
 ```cpp
-// src/exec/execution_manager.cpp
+// src/exec/control/execution_manager.cpp
     if (file_exists(resource_path) && !file_exists(out.exit_path)) {
         return std::unexpected(core::ErrorCode::Conflict);
     }
@@ -108,7 +108,7 @@ core::Status ExecutionManager::start(const app::RunIdentity& identity, std::stri
 супервизор:
 
 ```cpp
-// src/exec/execution_manager.cpp
+// src/exec/control/execution_manager.cpp
     const pid_t supervisor =
         core::fault_injection::fault(core::fault_injection::FaultPoint::ExecutionManager_fork)
             ? -1
@@ -138,7 +138,7 @@ core::Status ExecutionManager::start(const app::RunIdentity& identity, std::stri
 ждёт.
 
 ```cpp
-// src/exec/execution_manager.cpp
+// src/exec/control/execution_manager.cpp
 [[noreturn]] void run_instance_supervisor(SupervisorContext& context) noexcept {
     static_cast<void>(reset_execution_manager_affinity());
     static_cast<void>(::setsid());
@@ -181,7 +181,7 @@ report, затем блокируется в `supervise_child`, пока реб�
 строгую последовательность настройки до замены своего образа:
 
 ```cpp
-// src/exec/execution_manager.cpp
+// src/exec/control/execution_manager.cpp
 [[noreturn]] void launch_application_child(SupervisorContext& context, int setup_pipe[2]) {
     static_cast<void>(::close(context.report_fd));
     static_cast<void>(::close(setup_pipe[0]));
@@ -199,7 +199,7 @@ report, затем блокируется в `supervise_child`, пока реб�
 тонкое место:
 
 ```cpp
-// src/exec/execution_manager.cpp
+// src/exec/control/execution_manager.cpp
 [[nodiscard]] bool await_exec_handshake(int setup_read_fd) noexcept {
     std::int32_t setup_status = 0;
     const bool failure_reported = read_all(setup_read_fd, &setup_status, sizeof(setup_status));
@@ -225,7 +225,7 @@ Setup pipe открывается с `O_CLOEXEC`. **Успешный `execvp` з
 ребёнком*, до записи `resource.json`.
 
 ```cpp
-// src/exec/execution_manager.cpp  (finalize_supervision)
+// src/exec/control/execution_manager.cpp  (finalize_supervision)
     context.metadata.proc_start_ticks = detail::proc_start_ticks(child);
     const core::Status resource_status =
         write_resource_json(*context.instance_dir, context.metadata);
@@ -246,7 +246,7 @@ Setup pipe открывается с `O_CLOEXEC`. **Успешный `execvp` з
 ожидание с дедлайном:
 
 ```cpp
-// src/exec/execution_manager.cpp
+// src/exec/control/execution_manager.cpp
 [[nodiscard]] SuperviseResult supervise_child(pid_t child, std::uint64_t timeout_s,
                                               std::uint64_t start_mono_ns, int& status) noexcept {
     if (timeout_s == 0) {
@@ -270,7 +270,7 @@ grace, затем SIGKILL — и помечает `execution_manager_stopped`.
 - **Атрибуция** — `TerminatedBy` выводится, а не угадывается:
 
 ```cpp
-// src/exec/execution_manager.cpp
+// src/exec/control/execution_manager.cpp
 [[nodiscard]] TerminatedBy attribution(bool execution_manager_stopped, bool reaped,
                                        int status) noexcept {
     if (execution_manager_stopped) return TerminatedBy::ExecutionManager;
@@ -296,7 +296,7 @@ grace, затем SIGKILL — и помечает `execution_manager_stopped`.
 сигналит.
 
 ```cpp
-// src/exec/execution_manager.cpp
+// src/exec/control/execution_manager.cpp
 core::Status ExecutionManager::stop(std::string_view instance_dir, std::uint64_t grace_s) {
     if (instance_dir.empty()) return std::unexpected(core::ErrorCode::InvalidArgument);
     // ... резолв путей resource.json/exit.json ...
@@ -341,7 +341,7 @@ core::Status ExecutionManager::stop(std::string_view instance_dir, std::uint64_t
 `status` выводит четыре состояния из файлов и `/proc`:
 
 ```cpp
-// src/exec/execution_manager.cpp
+// src/exec/control/execution_manager.cpp
 core::Status ExecutionManager::status(std::string_view instance_dir, std::string& state) noexcept {
     state = "unknown";
     // ... читаем resource.json; отсутствие записи означает unknown ...
@@ -381,7 +381,7 @@ start-ticks расходятся с `resource.json`, — это перерабо
 
 ## Карта кода
 
-| Шаг | Функция (в `src/exec/execution_manager.cpp`) |
+| Шаг | Функция (в `src/exec/control/execution_manager.cpp`) |
 |---|---|
 | Валидация | `validate_start_request`, `validate_start_inputs`, `validate_cpu_set`, `validate_artifact_dir`, `validate_settings_dir` |
 | Layout | `resolve_start_layout`, `resolve_instance_identity`, `resolve_instance_paths`, `prepare_start_layout`, `prepare_instance_layout` |

@@ -24,7 +24,7 @@ enum class TimeDomain : std::uint16_t {
 Карта домена — это три числа: пара якорей — одно значение нативного счётчика и тот момент в монотонных наносекундах, когда оно было измерено, — и масштаб, отношение наносекунд к тику. Чтобы перевести значение тиков в наносекунды, вычти якорь, умножь на масштаб и сдвинь вправо: `ns = anchor_ns + ((ticks - anchor_ticks) * scale) >> 32`. Масштаб — дробь с фиксированной точкой и 32 дробными битами, потому что реальное отношение «наносекунд на тик» не целое — у 3-гигагерцового счётчика это примерно 0.333. Вот это преобразование так, как оно живёт в коде:
 
 ```cpp
-// include/nexigen/chrono/detail/domain_map.hpp — прямое отображение, native → hub
+// include/nexigen/chrono/domain_map.hpp — прямое отображение, native → hub
 std::int64_t map_forward(std::uint64_t native, std::uint64_t native_anchor,
                          std::int64_t canonical_anchor,
                          std::uint64_t scale_fwd_q32) noexcept {
@@ -149,7 +149,7 @@ static_assert(sizeof(TimeBaseBlock) == 5120U, "block size is a wire constant");
 Трюк, который делает это безопасным, — seqlock: писатель увеличивает слово версии до нечётного, пишет и возвращает его к чётному; читатель доверяет только копии, снятой через чётное слово, которое так и осталось чётным.
 
 ```cpp
-// include/nexigen/chrono/detail/time_base_seqlock.hpp — сторона чтения
+// include/nexigen/chrono/time_base_seqlock.hpp — сторона чтения
 bool TimeBaseReader::read(TimeBaseBlock& out) const noexcept {
     for (unsigned attempt = 0; attempt < 64; ++attempt) {
         const std::uint64_t before = generation();

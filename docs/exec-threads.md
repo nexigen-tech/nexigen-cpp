@@ -175,7 +175,7 @@ is:
    default), applied inside the child before `exec`:
 
 ```cpp
-// src/exec/execution_manager.cpp  (apply_child_environment)
+// src/exec/control/execution_manager.cpp  (apply_child_environment)
 if (!context.options->cpus.empty()) {
     cpu_set_t mask;
     core::thread_management_detail::fill_native_cpu_set(context.options->cpus, mask);
@@ -350,6 +350,6 @@ a non-root `uid` (the credential drop clears the capability).
 | `CpuSet`, `ThreadSpec`, `SchedulingPolicy`, `ThreadApplyMode` | `include/nexigen/runtime/thread_management.hpp` |
 | Apply + rollback (`apply_thread_spec_self`) | `include/nexigen/runtime/thread_management.hpp` |
 | Worker thread applying a spec | `include/nexigen/runtime/worker_thread.hpp` |
-| Child affinity (`apply_child_environment`) | `src/exec/execution_manager.cpp` |
-| Child capabilities/credentials/cgroup | `src/exec/execution_manager.cpp` (`apply_child_capabilities`, `apply_child_credentials`, `apply_child_cgroup`) |
+| Child affinity (`apply_child_environment`) | `src/exec/control/execution_manager.cpp` |
+| Child capabilities/credentials/cgroup | `src/exec/control/execution_manager.cpp` (`apply_child_capabilities`, `apply_child_credentials`, `apply_child_cgroup`) |
 | Manifest thread fields | `include/nexigen/exec/suite/suite_manifest.hpp` |

@@ -100,8 +100,8 @@ if (!provider.startup_status()) {                 // конструктор не
 провайдер неработоспособным; узнать об этом можно через `startup_status()`.
 Сорвавшийся старт воркера (например, обязательный шаг affinity) всё же выделяет
 реестр, поэтому инструменты и `collect_now()` работают, но фоновый поток не
-запускается. В приложении на `Infrastructure` режим `Required` у worker-спеки
-сам превращает это в ошибку старта.
+запускается. В приложении на `Application`/`TelemetryCore` ошибка запуска
+провайдера превращается в ошибку старта.
 
 Всё, что провайдер когда-либо выдаст, нарезано из **одного** выровненного по
 64 байтам блока, выделенного в конструкторе. При ёмкостях по умолчанию
@@ -161,14 +161,14 @@ if (!events) {
 
 Возвращённый указатель указывает в блок провайдера. Он валиден до разрушения
 провайдера — не до следующего harvest и не до `shutdown()`. После
-`Infrastructure::shutdown()` провайдер запечатан: запись всё ещё пишет в
+`TelemetryCore::shutdown()` провайдер запечатан: запись всё ещё пишет в
 выделенные ячейки (и просто больше никогда не собирается), а `get_meter`,
 `collect_now` и `flush` возвращают `NotInitialized`. Указатель, использованный
 после деструктора провайдера, — нарушение времени жизни.
 
 `MetricProvider::quiesce()` делает эту границу явной: остановить харвестер,
 доставить один финальный батч, сбросить сток, запечатать. После этого
-деструктор не делает второго дренажа. `Infrastructure` вызывает его при
+деструктор не делает второго дренажа. `TelemetryCore` вызывает его при
 остановке — после того как tracing доставил свои финальные счётчики и пока
 logger ещё способен сообщить об ошибке.
 
@@ -195,7 +195,7 @@ logger ещё способен сообщить об ошибке.
 счётчика и хранится в `thread_local`; он никогда не переиспользуется.
 
 ```cpp
-// include/nexigen/metrics/detail/thread_slot.hpp:80
+// include/nexigen/metrics/thread_slot.hpp:80
 [[nodiscard]] inline std::uint8_t thread_slot(MetricKind kind) noexcept {
     static std::array<std::atomic<std::uint32_t>, slot_kind_count> counters{};
     static thread_local std::array<std::uint8_t, slot_kind_count> slots{};
@@ -230,7 +230,7 @@ producer-потоки.
 Если работает фоновый харвестер (`collect_interval > 0`), он читает каждый
 зарегистрированный инструмент на своём потоке. `SingleThreaded`-инструмент,
 в который в это время пишут, — гонка данных; ThreadSanitizer сообщает о ней в
-`Counter_storage` / `Gauge_storage::take()`. Выберите одно:
+`detail::CounterStorage` / `detail::GaugeStorage::take()`. Выберите одно:
 
 * сделайте инструмент `MultiThreaded` (безопасный вариант по умолчанию, когда
   работает харвестер);
@@ -316,7 +316,7 @@ Gauge хранит текущее числовое значение: `set(v)`, `
   документированная семантика «observed at call time»:
 
 ```cpp
-// include/nexigen/metrics/detail/sharded_scalar.hpp:137
+// include/nexigen/metrics/sharded_scalar.hpp:137
 void assign(ValueType value) noexcept {
     shards_[0].value.store(value, std::memory_order_relaxed);
     for (std::size_t i = 1; i < shard_count; ++i) {
@@ -471,18 +471,18 @@ metrics::MetricProviderConfig config{};
 config.collect_interval = std::chrono::nanoseconds{50'000'000};
 
 // Уведите харвестер с real-time ядер, когда платформа это позволяет.
-config.worker_thread.set_cpus(runtime::CpuSet::from_core_mask(core_mask));
+config.background_cpus = runtime::CpuSet::from_core_mask(core_mask);
 
 metrics::MetricProvider provider{config, sink};
 if (!provider.startup_status()) {
-    // ошибка affinity, некорректная конфигурация или сбой старта воркера
+    // некорректная конфигурация или сбой старта воркера
 }
 ```
 
-По умолчанию привязка best-effort. Если спека `Required`,
-`startup_status()` сообщает об ошибке, а `Infrastructure` отказывается
-стартовать. `worker_thread_report()` отдаёт применённые имя, affinity и
-политику планирования для диагностики.
+Привязка фонового пула best-effort; `startup_status()` сообщает о некорректной
+конфигурации или сбое старта воркера, и тогда `TelemetryCore` отказывается
+стартовать. `worker_thread_report()` отдаёт применённую affinity для
+диагностики.
 
 ### 6.2 Что делает один сбор
 
@@ -676,7 +676,7 @@ listener'а. Простаивающий демон спит в ядре (без 
 | Поле | По умолчанию | Смысл |
 |---|---|---|
 | `collect_interval` | `0 ns` | период harvest; ноль отключает поток |
-| `worker_thread` | пусто | имя, CPU, планирование и режим применения харвестера |
+| `background_cpus` | пусто | фоновый пул ядер харвестера; пусто наследует размещение приложения |
 | `max_meters` | 16 | ёмкость meters |
 | `max_counters` | 64 | ёмкость counters |
 | `max_gauges` | 64 | ёмкость gauges |
@@ -710,30 +710,30 @@ const core::Status status = metrics::load_metrics_settings(path, settings);
 {
   "collect_interval_ns": 50000000,
   "max_counters": 128,
-  "worker_thread": { "name": "metrics", "cpus": [3] },
+  "background_cpus": [3],
   "sink": { "path": "/var/log/nexigen/metrics.jsonl", "append": true }
 }
 ```
 
 Приоритет: встроенные значения → файл → окружение. Документированные
-переопределения — `NEXIGEN_METRICS_COLLECT_INTERVAL_NS` и
-`NEXIGEN_METRICS_CORE_MASK`; всё остальное только из файла, и блок `sink` тоже
-только из файла. Отсутствующий файл — не ошибка, а некорректное значение
+переопределения — `NEXIGEN_METRICS_COLLECT_INTERVAL_NS`; всё остальное только
+из файла, и блок `sink` тоже только из файла. Отсутствующий файл — не ошибка, а
+некорректное значение
 оставляет предыдущее, чтобы провайдер всё равно можно было инициализировать.
 
 Двух полей намеренно нет в таблице настроек: `max_states` и
 `publish_unchanged`. Задавайте их в коде, если они нужны. Общий JSON-ридер
 `MetricProviderConfig` понимает оба.
 
-### 8.3 Интеграция с `App` / `Infrastructure`
+### 8.3 Интеграция с `Application` / `TelemetryCore`
 
-`Infrastructure` владеет провайдером и стоком, загружает `metrics.json` и
-отдаёт провайдер через `metrics()` и `meter(name, version)`. `App` лениво
-создаёт один app-meter и предлагает помощники `counter(name, unit)`,
-`gauge(name, unit)` и `histogram(name, bounds, unit)` — все
-`MultiThreaded + Readable + ResetOnRead`. Неудачное объявление записывается
-как settings-диагностика и не даёт `run()` молча стартовать с неполной
-конфигурацией.
+`TelemetryCore` владеет провайдером и стоком, загружает `metrics.json` и
+отдаёт провайдер через `metrics()` и `meter(name, version)`. `Application`
+оборачивает его одним лениво создаваемым app-meter и помощниками
+`counter(name, unit)`, `gauge(name, unit)` и `histogram(name, bounds, unit)` —
+все `MultiThreaded + Readable + ResetOnRead`. Неудачное объявление
+записывается как settings-диагностика и не даёт `run()` молча стартовать с
+неполной конфигурацией.
 
 Порядок остановки — tracing → metrics → logger, поэтому финальный harvest
 метрик успевает захватить счётчики, обновлённые финальным дренажом трейсера, а
@@ -747,9 +747,9 @@ const core::Status status = metrics::load_metrics_settings(path, settings);
 | `create_*` вернул `InvalidArgument` | пустое/длиннее 63 имя, дубликат имени в meter (между видами), несортированные/неконечные границы, scale вне 0–20 |
 | `get_meter` вернул `InvalidArgument` | пустые имя/версия или имя уже привязано к другой версии |
 | `get_meter`/`collect_now`/`flush` вернули `NotInitialized` | провайдер не был валиден или был запечатан через quiesce |
-| `startup_status()` вернул ошибку | некорректная конфигурация или сорвался обязательный шаг affinity |
+| `startup_status()` вернул ошибку | некорректная конфигурация или воркер провайдера не запустился |
 | Нет фоновых батчей | `collect_interval == 0`; вызывайте `collect_now()` |
-| TSan-гонка в `Counter_storage` / `Gauge_storage::take()` | `SingleThreaded`-инструмент собирается, пока его пишущий поток жив |
+| TSan-гонка в `detail::CounterStorage` / `detail::GaugeStorage::take()` | `SingleThreaded`-инструмент собирается, пока его пишущий поток жив |
 | Samples статистики пропадают под нагрузкой | тот вид пишут более 32 потоков; проверьте `dropped_samples` |
 | Перцентили слишком грубые | exponential histogram огрубился (`effective_scale < configured_scale`) или широкий explicit-диапазон; counts остаются точными |
 | Батч JSONL отсутствует | отрендеренная строка не влезла в scratch; `to_string()` стока показывает `discarded_batches`, `harvest_status()` возвращает `BufferFull` |

@@ -471,5 +471,5 @@ daemon's published base before treating the application as ready.
 |---|---|
 | Manifest structs | `include/nexigen/exec/suite/suite_manifest.hpp`, `app_spec.hpp`, `state_dependent_startup_config.hpp`, `execution_dependency.hpp`, `process_type.hpp`, `impact_on_app_suite_operability.hpp` |
 | Platform / integrity sub-objects | `include/nexigen/exec/control/platform_controls.hpp`, `settings_digest.hpp` |
-| Load + validate + JSON | `src/exec/suite_manifest.cpp` |
+| Load + validate + JSON | `src/exec/suite/suite_manifest.cpp` |
 | Real demo manifest | `examples/suite/run_suite_demo.sh` |

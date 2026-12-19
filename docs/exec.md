@@ -338,8 +338,8 @@ Two integrity gates run before anything launches:
 
 | Concern | Header / source |
 |---|---|
-| Supervisor control surface | `include/nexigen/exec/control/execution_manager.hpp`, `src/exec/execution_manager.cpp` |
-| Suite supervisor loop | `include/nexigen/exec/suite/detail/suite_supervisor.hpp`, `src/exec/suite_supervisor.cpp` |
+| Supervisor control surface | `include/nexigen/exec/control/execution_manager.hpp`, `src/exec/control/execution_manager.cpp` |
+| Suite supervisor loop | `include/nexigen/exec/suite/detail/suite_supervisor.hpp`, `src/exec/suite/suite_supervisor.cpp` |
 | Manifest + per-app spec | `include/nexigen/exec/suite/suite_manifest.hpp`, `include/nexigen/exec/instance/app_spec.hpp` |
 | Process termination model | `include/nexigen/exec/process/process_type.hpp` |
 | Instance layout + metadata | `include/nexigen/exec/instance/instance_layout.hpp`, `resource_metadata.hpp`, `exit_metadata.hpp` |

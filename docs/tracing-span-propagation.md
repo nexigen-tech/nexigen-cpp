@@ -90,7 +90,7 @@ Three details:
   the parent's start, so a child knows whether it was sampled in.
 
 The full runnable form is
-[`examples/tracing/ex_nested_and_cross_thread_spans.cpp`](examples/tracing/ex_nested_and_cross_thread_spans.cpp),
+[`../examples/tracing/ex_nested_and_cross_thread_spans.cpp`](../examples/tracing/ex_nested_and_cross_thread_spans.cpp),
 which hands a live root's context to a worker and verifies the parent-child
 edge on drain.
 
@@ -246,5 +246,5 @@ never changes; only the mechanism that carries it does.
   cross-process trees.
 * `openspec/specs/tracing/{span-context,trace-propagation,tracer-concepts}.md` —
   the normative contract for each mechanism.
-* `examples/tracing/ex_nested_and_cross_thread_spans.cpp` — the runnable
+* `../examples/tracing/ex_nested_and_cross_thread_spans.cpp` — the runnable
   cross-thread handoff.

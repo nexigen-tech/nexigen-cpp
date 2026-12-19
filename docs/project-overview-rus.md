@@ -20,7 +20,7 @@
 | `requirements` | 1511 |
 | `scenarios` | 4307 |
 | `adrs` | 56 |
-| `archived_changes` | 324 |
+| `archived_changes` | 325 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение
@@ -125,42 +125,44 @@ benchmarks/         бенчмарки горячих путей
 
 ## 6. Система обеспечения качества
 
-Релизная планка — **десять именованных гейтов**, которые читают один `quality/ratchet.tsv` и запускаются одной командой `python3 cmake/release_bar.py`. Порог нельзя понизить без ADR: `cmake/check_ratchet.py` валит такую попытку.
+Релизная планка — **двенадцать именованных гейтов** из `cmake/release_bar.py::gates()`, которые читают один `quality/ratchet.tsv` и запускаются одной командой `python3 cmake/release_bar.py`. Порог нельзя понизить без ADR: `cmake/check_ratchet.py` валит такую попытку.
 
 | Гейт | Что проверяет |
 |---|---|
-| coverage | строки и ветви по модулям, честный знаменатель по `compile_commands.json` |
+| coverage | строки и ветви по модулям, честный знаменатель по `compile_commands.json`, scope `-`/`com`/`com-viewers` |
 | measurement | `check_ratchet.py` и self-test отчёта покрытия |
 | flake | запрет `until-pass`, сроки карантина, flake-rate |
-| static-depth | 15 `check_*.py`: именование, CCN, `Result`, JSON-словарь, трассируемость, бюджет |
+| static-depth | `scripts/run-quality-gates.sh`: 22 `check_*.py` (naming, CCN, result, JSON-free, vocabulary, traceability, build budget, definitions-support, layering, architecture docs, detail privacy, link graph, closure, com dependencies, header prints, public surface, module namespace, viewer duplication, RTTI policy) плюс `json_free_cycles`, `scenario_map`, `check_json_field_vocabulary` |
 | fuzzing | 6 целей и статус `quality/fuzz-status.tsv` (48 ч / 30 дней) |
 | mutation | Mull по `core`/`chrono`/`com` против ratchet |
+| latency | `quality/latency.tsv` против `quality/latency-budget.tsv` и `quality/latency-history.tsv` (бюджет и регрессия, ADR 0039; ночной артефакт) |
 | traceability | capability → тест (жёсткий гейт) и scenario-map (ratchet) |
 | safety | матрица `docs/safety/traceability.md` с владельцем и датой |
 | maintainability | fan-in ≤ 150, header/cpp, лимит фундаментальных заголовков |
+| header-cost | `cmake/measure_header_cost.py` по `build-release-com/compile_commands.json`: максимум выборки ≤ 5000 мс, отчёт medians/p95 (SKIP без configured build) |
 | supply-chain | CycloneDX SBOM, OSV, ABI-совместимость (`abidiff`) |
 
-Дополнительно: ASan/UBSan и TSan-сборки, `-fanalyzer`, clang-tidy по всему дереву с baseline из 165 строк на 481 принятое замечание (дедлайн 2027-03-31), 6 fuzz-целей с корпусами, карантин флейков с владельцем и датой, mutation-скоринг, матрица безопасности с owner/date.
+Дополнительно: ASan/UBSan и TSan-сборки, `-fanalyzer`, clang-tidy по всему дереву с baseline из 164 строк на 480 принятых замечаний (дедлайн 2027-03-31), 6 fuzz-целей с корпусами, карантин флейков с владельцем и датой, mutation-скоринг, матрица безопасности с owner/date.
 
 ## 7. Текущее качество
 
-**Вердикт: 9.0 / 10.** Код стабильно на уровне 9.2–9.3; ниже девятки его тянет не качество, а свежесть доказательств и дисциплина измерения.
+Значения ниже получены из текущих артефактов и команд на 19.12.2026; вольные ячейки заменены командой-источником.
 
-| Критерий | Значение | Оценка |
-|---|---|---:|
-| Покрытие строк / ветвей | 89.4% / 77.0% (замер 08.12) | 8.5 |
-| Средняя CCN | 2.88 | 9.6 |
-| Функций с CCN > 15 | 0 | — |
-| Header : cpp | 1.490 (цель 1.4) | 8.3 |
-| Mutation: core / chrono / com | 76.2 / 75.1 / 100.0 (пол 65) | 9.0 |
-| Tidy | 481 принятое замечание в 165 строках до 2027-03-31 | 9.3 |
-| Трассируемость: capability / сценарии | capability — см. таблицу фактов; 6 сценариев (снимок 09.12) | 8.5 |
-| Release bar | 8 pass, 0 fail, 2 skip | 8.9 |
-| TODO / FIXME | 8 / 0 | 8.0 |
+| Критерий | Значение | Источник |
+|---|---|---|
+| Покрытие строк | non-COM **96.4 %**; `com-viewers` **94.7 %** | `quality/ratchet.tsv`, `scripts/validate.sh --tier coverage[-com]` |
+| Покрытие ветвей `com` | **81.2 %** (цель 85.0 %, дедлайн 2027-03-31) | `quality/ratchet.tsv` |
+| CCN | 0 функций с CCN > 15 | `python3 cmake/check_complexity.py` |
+| Header : cpp | **1.421** измерено / **1.422** потолок | `python3 cmake/check_build_budget.py --root .` |
+| Mutation: core / chrono / com | **87.5 / 75.8 / 74.1** (floor 85 / 75 / 65) | `quality/mutation.tsv` |
+| Tidy | **164** строки / **480** принятых замечаний до 2027-03-31 | `cmake/tidy-baseline.tsv` |
+| Трассируемость | capability **196/196**; сценарии **9 / 4307 = 0.21 %** (floor 0.15, target 100) | `quality/traceability.tsv`, `quality/scenario-map.tsv` |
+| Release bar | **9 pass, 0 fail, 3 skip** (coverage/fuzzing/latency — отсутствующие или тяжёлые артефакты; `--strict` превращает skip в fail) | `quality/release-bar.tsv`, `python3 cmake/release_bar.py` |
+| TODO / FIXME | 8 / 0 | `grep -rn "TODO\|FIXME" include src tools` |
 
 Сильные стороны: нулевые нарушения сложности, честный знаменатель покрытия, исправленный счётчик gcov для форков, извлечённые швы `exec` с тестами, полный набор статических гейтов и ADR-дисциплина.
 
-Слабые места: агрегатное покрытие 89.4% при цели 95%, ветви `com` 77% при цели 85%, привязка сценариев — 6 сценариев (снимок 09.12), 481 tidy-замечание, отсутствие `quality/fuzz-status.tsv` и `--strict` у release bar, 25 пустых `namespace nexigen::core {}` в публичных заголовках.
+Слабые места: `tools-hw` **38.6 %** при цели 88.0 %, `hw` **80.4 %** non-COM / **84.4 %** COM при цели 88.0 %, модуль `com` **94.9 %** при цели 97.0 %, ветви `com` **81.2 %** при цели 85.0 %, `com-viewers` **94.7 %** при цели 95.0 %, привязка сценариев **0.21 %** (9 / 4307), tidy-baseline **164 строки / 480 замечаний** до 2027-03-31, compile-surface волна 3 (дорогие заголовки из ADR 0053/`docs/agents/quality-gates.md`), а также открытые продуктовые задачи (`nexigen-hub` dashboard, `.scratch` `viewer-observability` и `canview-heatmap`).
 
 ## 8. Динамика
 
@@ -190,13 +192,17 @@ benchmarks/         бенчмарки горячих путей
 
 ## 9. Ближайшая цель
 
-До оценки 9.5 остаётся не «написать ещё код», а закрыть измеримые разрывы:
+Измеримые разрывы по текущим артефактам (`quality/ratchet.tsv`, ADR 0053):
 
-- переизмерить покрытие после серии тестов и перебазировать флоры `tools` (47.5), `sm` (83.9), `app` (87.9), `com` (87.8);
-- поднять ветви `com` 77% → 85% (failure-ветки транспорта);
-- довести привязку сценариев с 0.15% до целевой;
-- убрать 481 tidy-замечание или продлить baseline осознанно;
-- включить `--strict` в release bar и производить `quality/fuzz-status.tsv`;
-- добавить бюджет детерминизма (латентность и джиттер, `P3-40`).
+- **Coverage wave 2** (цель 2027-03-31): `tools-hw` **38.6 %** → 88.0 %, `hw` **80.4 %**
+  non-COM / **84.4 %** COM → 88.0 %, модуль `com` **94.9 %** → 97.0 %, ветви `com`
+  **81.2 %** → 85.0 %, `com-viewers` **94.7 %** → 95.0 %; `tools` уже на floor 94.0 %.
+- **Scenario traceability**: **9 / 4307 = 0.21 %** сценариев (capability-level `@scenario`
+  196/196) к цели ratchet 100 % (floor 0.15 %).
+- **Compile-surface wave 3**: дорогие заголовки, зафиксированные в ADR 0053 и
+  `docs/agents/quality-gates.md` (следующие кандидаты — оставшиеся `tracing`/`metrics`/`app`
+  и заголовки `exec`/`hub`).
+- **Продуктовый бэклог**: дашборд метрик в web UI `nexigen-hub` (`TODO.md`), открытые
+  `.scratch`-задачи `viewer-observability` и `canview-heatmap`.
 
 Ориентир по трудозатратам — 12–18 person-month; это менее 4% полной стоимости проекта.

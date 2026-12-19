@@ -230,12 +230,14 @@ feed period that is not positive and at most half the timeout.
 Recovery is a ladder of escalating actions:
 
 ```cpp
-// include/nexigen/phm/recovery_action.hpp
+// include/nexigen/contracts/recovery_action.hpp
+namespace nexigen::contracts {
 enum class RecoveryAction : std::uint8_t {
     RestartProcess,           // ask the EM to restart the failed process
     SwitchFunctionGroupState, // escalate: move the Function Group to SafeState
     TriggerWatchdogReset,     // escalate: hard-reset via the hardware watchdog
 };
+} // namespace nexigen::contracts
 ```
 
 - **RestartProcess** is local recovery over a PHM→EM request-response channel.
@@ -309,7 +311,7 @@ shutdown.
 | Concern | Header / source |
 |---|---|
 | Supervision engine | `include/nexigen/phm/supervisor.hpp`, `src/phm/supervisor.cpp` |
-| Status / fault / action / lifecycle vocab | `supervision_status.hpp`, `fault_kind.hpp`, `recovery_action.hpp`, `em_lifecycle.hpp` |
+| Status / fault / action / lifecycle vocab | `supervision_status.hpp`, `fault_kind.hpp`, `include/nexigen/contracts/recovery_action.hpp`, `em_lifecycle.hpp` |
 | Health channel + checkpoint | `health_channel.hpp`, `checkpoint.hpp`, `health_state.hpp` |
 | App-side client | `supervised_entity.hpp` |
 | Manifest | `phm_manifest.hpp`, `logical_fork.hpp`, `src/phm/phm_manifest.cpp` |

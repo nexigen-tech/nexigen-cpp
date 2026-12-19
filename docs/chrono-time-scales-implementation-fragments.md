@@ -94,7 +94,7 @@ uncertainty_ns, latched, ptm_capable}`. Backends (type-erased `TimeBaseDeviceBac
   residual; scale from the two window endpoints. Uncertainty = residual spread;
   `Locked` vs `Holdover` by `max_residual_ns`.
 - **System offsets** (monotonic−hub, TAI−hub, realtime−hub) go through
-  `Kalman2` (`detail/kalman2.hpp`): two-state (offset, drift) integer Q12/Q20,
+  `Kalman2` (`chrono/detail/kalman2.hpp`): two-state (offset, drift) integer Q12/Q20,
   bit-for-bit reproducible.
 
 ## The published base (time_base_block.hpp)
@@ -104,7 +104,7 @@ capacity 32 rows, `status`, `sync_mode`, `domain_count`, `service_flags`,
 `utc_offset_ns`, `utc_unc_ns`, `heartbeat_ns` (own cache line), `rows[32]`,
 `last_snapshot` (`TimeSnapshot` 896 bytes: `monotonic_raw_ns`, `monotonic_ns`,
 `tai_ns`, `realtime_ns`, offsets, per-domain values).
-Seqlock read (`detail/time_base_seqlock.hpp`): copy in three pieces skipping the
+Seqlock read (`chrono/time_base_seqlock.hpp`): copy in three pieces skipping the
 two atomic words, accept only when generation stayed even across the copy (≤64
 attempts).
 

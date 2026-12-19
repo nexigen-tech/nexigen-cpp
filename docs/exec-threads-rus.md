@@ -171,7 +171,7 @@ Supervised-ребёнок **не** получает от манифеста по
    применяется внутри ребёнка до `exec`:
 
 ```cpp
-// src/exec/execution_manager.cpp  (apply_child_environment)
+// src/exec/control/execution_manager.cpp  (apply_child_environment)
 if (!context.options->cpus.empty()) {
     cpu_set_t mask;
     core::thread_management_detail::fill_native_cpu_set(context.options->cpus, mask);
@@ -343,6 +343,6 @@ affinity, name, mode); **дети** берут affinity + cgroup + RT capability
 | `CpuSet`, `ThreadSpec`, `SchedulingPolicy`, `ThreadApplyMode` | `include/nexigen/runtime/thread_management.hpp` |
 | Применение + откат (`apply_thread_spec_self`) | `include/nexigen/runtime/thread_management.hpp` |
 | Worker-поток, применяющий spec | `include/nexigen/runtime/worker_thread.hpp` |
-| Аффинность ребёнка (`apply_child_environment`) | `src/exec/execution_manager.cpp` |
-| Capabilities/credentials/cgroup ребёнка | `src/exec/execution_manager.cpp` (`apply_child_capabilities`, `apply_child_credentials`, `apply_child_cgroup`) |
+| Аффинность ребёнка (`apply_child_environment`) | `src/exec/control/execution_manager.cpp` |
+| Capabilities/credentials/cgroup ребёнка | `src/exec/control/execution_manager.cpp` (`apply_child_capabilities`, `apply_child_credentials`, `apply_child_cgroup`) |
 | Поля потоков манифеста | `include/nexigen/exec/suite/suite_manifest.hpp` |

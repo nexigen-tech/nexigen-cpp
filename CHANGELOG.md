@@ -1,6 +1,42 @@
 # Changelog
 
-# Changelog
+## Unreleased — docs-desync-sync
+
+Synchronize the active hand-written documentation with the current tree, without
+changing production code, public headers, targets, gates, thresholds or spec
+behavior.
+
+- **README sync.** Rebuilt the `nexigen::app` section around `Application<Policy>` /
+  `TelemetryCore<Policy>`, the policy hooks and `TelemetryIdentity`, current CLI
+  options and settings pipeline (`AppSettingsPaths`, `app::Settings`, `RunIdentity`,
+  `TelemetryPaths`); replaced the `nexigen::runner` section with `nexigen::exec`
+  (`nexigen_exec`, `ExecutionManager`, `nexigen-exec`); updated logging, metrics,
+  tracing and chrono API names/headers/snippets; rewrote the coverage section for
+  the `quality/ratchet.tsv` contract and canonical `coverage`/`coverage-com`/`viewers`
+  tiers; synced hub/install/example descriptions (`nexigen-exec`,
+  `execution_manager.jsonl`).
+- **Renamed `docs/runner-suite.md` → `docs/exec-suite.md`** and rewrote it for
+  `nexigen-exec`, the execution-manager log paths, manifest tables, metadata names
+  and thread-affinity contract; updated inbound links and the exec/hub/thread
+  articles' source paths and type names.
+- **Synced article paths, names and links.** Metrics (promoted
+  `thread_slot`/`sharded_scalar`/`welford` headers, `MetricProviderConfig`,
+  `detail::CounterStorage`/`detail::GaugeStorage`, `TelemetryCore`/`Application`),
+  chrono/time-base (`TelemetryCore`, promoted `domain_map`/`time_base_seqlock`
+  paths), PHM (`contracts/recovery_action.hpp`), observability/telemetry
+  (`BootstrapDiagnostics`, archived CANopen paths), tracing (`trace_context.hpp`,
+  relative example links) and the low-latency guide (`Application::run(tick)`).
+- **Refreshed backlog and quality prose.** `TODO.md` §JSON now records the current
+  `7.9 % (45/567)` / 16 direct-carrier baseline with the actual carrier list;
+  `docs/project-brief.md` app/definitions-support/viewer/coverage/CI/backlog rows;
+  `docs/project-overview-rus.md` 12-gate release bar, measured quality table and
+  goals; `docs/project-overview.md` `Application`/`TelemetryCore` rows;
+  `docs/architecture.md` §11 12-gate table; removed the duplicate `# Changelog`
+  heading.
+- **Verification.** `openspec validate docs-desync-sync --strict`,
+  `python3 cmake/check_architecture_docs.py --root .` (facts unchanged before
+  archive; after archive `archived_changes 324 → 325`, all other counts unchanged),
+  `scripts/run-quality-gates.sh`, and the active-doc path/link/legacy-token audit.
 
 ## Unreleased — coverage-viewer-tiers
 

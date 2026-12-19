@@ -46,7 +46,7 @@ anchored to headers/specs.
 - The concrete `Tracer<SC,MT>` is non-copyable/non-movable; pass a pointer or
   reference.
 
-## Cross-process (trace_header.hpp, detail/trace_context.hpp, span_frame.hpp)
+## Cross-process (trace_header.hpp, trace_context.hpp, span_frame.hpp)
 - `TraceHeader` — 32 B pointer-free custom header on an iceoryx2 sample:
   `{trace_id, source_span_id, publish_timestamp_ns, sequence_number}`.
   `make_trace_header(seq)` fills trace_id from `current_trace_context()` and
@@ -60,7 +60,7 @@ anchored to headers/specs.
 - `SpanFrame` — 384 B pointer-free frame published by `Iceoryx2TraceSink`;
   `TraceHeader` rides as the transport custom header.
 
-## Ids (detail/id_generator.hpp)
+## Ids (id_generator.hpp)
 - xorshift64* per thread, splitmix64-seeded from `(tid << 32 | process_counter)`,
   forced odd → non-zero; generation is one register round, no lock/atomic.
 - `0` reserved as unset; `cached_thread_id()` = SYS_gettid once per thread.

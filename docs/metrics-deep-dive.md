@@ -208,7 +208,7 @@ is assigned once per instrument *kind* from a relaxed atomic counter and kept
 in `thread_local` storage; it is never recycled.
 
 ```cpp
-// include/nexigen/metrics/detail/thread_slot.hpp:80
+// include/nexigen/metrics/thread_slot.hpp:80
 [[nodiscard]] inline std::uint8_t thread_slot(MetricKind kind) noexcept {
     static std::array<std::atomic<std::uint32_t>, slot_kind_count> counters{};
     static thread_local std::array<std::uint8_t, slot_kind_count> slots{};
@@ -244,7 +244,7 @@ fastest path, but "single-threaded" is a contract about *all* access, not just
 your producers. If a background harvester runs (`collect_interval > 0`), it
 reads every instrument on its own thread, so a `SingleThreaded` instrument
 being recorded at the same time is a data race — ThreadSanitizer reports it in
-`Counter_storage` / `Gauge_storage::take()`. The safe default when a harvester
+`detail::CounterStorage` / `detail::GaugeStorage::take()`. The safe default when a harvester
 runs is `MultiThreaded`; the alternative is `collect_interval = 0` plus
 `collect_now()` on the recording thread.
 
@@ -303,7 +303,7 @@ delta: it writes `v` to shard 0 and zeroes every other shard, so the aggregate
 equals `v` at the moment of the call.
 
 ```cpp
-// include/nexigen/metrics/detail/sharded_scalar.hpp:137
+// include/nexigen/metrics/sharded_scalar.hpp:137
 void assign(ValueType value) noexcept {
     shards_[0].value.store(value, std::memory_order_relaxed);
     for (std::size_t i = 1; i < shard_count; ++i) {
@@ -373,7 +373,7 @@ partial moments into one, so a sharded instrument reports the same moments a
 single-threaded one would, without storing the samples.
 
 ```cpp
-// include/nexigen/metrics/detail/welford.hpp:98
+// include/nexigen/metrics/welford.hpp:98
 out.count = a.count + b.count;
 const double n = static_cast<double>(out.count);
 const double delta = b.mean - a.mean;
@@ -468,14 +468,14 @@ thread is disabled and `collect_now()` is the only trigger.
 ```cpp
 metrics::MetricProviderConfig config{};
 config.collect_interval = std::chrono::nanoseconds{50'000'000};
-config.worker_thread.set_cpus(runtime::CpuSet::from_core_mask(core_mask)); // pin it away
+config.background_cpus = runtime::CpuSet::from_core_mask(core_mask); // place it away
 
 metrics::MetricProvider provider{config, sink};
 if (!provider.startup_status()) { /* affinity/config/worker-start failure */ }
 ```
 
-Pinning is best effort by default; `Required` makes `Infrastructure` refuse to
-start on failure. `worker_thread_report()` exposes what was actually applied.
+Pinning is best effort by default; `TelemetryCore` refuses to start on provider
+startup failure. `worker_thread_report()` exposes what was actually applied.
 
 `collect_now()` is deterministic and synchronous: it takes a delivery mutex
 (serializing batches and sink calls), then a registry mutex to fill the reused
@@ -605,8 +605,8 @@ flushes and `fsync`s the history.
 ## 14. Configuration
 
 `MetricProviderConfig` is a plain value copied at construction. The fields that
-matter: `collect_interval` (ns; zero disables the thread), `worker_thread`
-(harvester name/CPUs/scheduling), and the per-kind capacities — default 16
+matter: `collect_interval` (ns; zero disables the thread), `background_cpus`
+(harvester CPU pool; empty inherits the app placement), and the per-kind capacities — default 16
 meters, 64 counters, 64 gauges, 16 states, 32 statistics, 16 explicit and 8
 exponential histograms, totalling roughly 3.3 MiB. `publish_unchanged` is
 `true` by default.
@@ -618,8 +618,8 @@ bad configuration fails cleanly rather than requesting gigabytes.
 `load_metrics_settings(path, out)` reads an explicit JSON file, then applies
 environment overrides, field by field, always populating `out` best-effort.
 Precedence is defaults → file → environment; the documented overrides are
-`NEXIGEN_METRICS_COLLECT_INTERVAL_NS` and `NEXIGEN_METRICS_CORE_MASK`. A missing
-file is not a failure; an invalid value keeps the previous one. Two fields are
+`NEXIGEN_METRICS_COLLECT_INTERVAL_NS`. A missing file is not a failure; an
+invalid value keeps the previous one. Two fields are
 deliberately absent from the settings table — `max_states` and
 `publish_unchanged` — set them in code.
 
@@ -636,7 +636,7 @@ result, and failure modes are enumerated.
 | `get_meter`/`collect_now`/`flush` return `NotInitialized` | provider invalid or sealed |
 | `startup_status()` fails | invalid config or a required affinity step failed |
 | no background batches | `collect_interval == 0`; call `collect_now()` |
-| TSan race in `Counter_storage`/`Gauge_storage::take()` | a `SingleThreaded` instrument is harvested while recorded |
+| TSan race in `detail::CounterStorage`/`detail::GaugeStorage::take()` | a `SingleThreaded` instrument is harvested while recorded |
 | statistics samples vanish | more than 32 threads record that kind; check `dropped_samples` |
 | percentiles look coarse | exponential histogram coarsened; counts stay exact |
 | JSONL batch missing | line exceeded the scratch; `harvest_status()` returns `BufferFull` |
