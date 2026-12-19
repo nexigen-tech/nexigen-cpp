@@ -1,5 +1,34 @@
 # Changelog
 
+## Unreleased — change-closure-facts
+
+Add a mechanical close-out contract for change facts without changing runtime,
+production code, thresholds or coverage.
+
+- **`--check-change-facts <dir>`.** Extended `cmake/check_architecture_docs.py`
+  with a read-only mode that parses each change's strict
+  `expected-facts.tsv` (`# fact<TAB>before<TAB>after`, all canonical facts),
+  verifies active changes against `before` and archived changes against `after`,
+  and rejects missing/malformed files, invalid change paths or `--write`
+  combinations with exit 2. Active mismatches exit 1; archived mismatches exit 1
+  unless a valid referenced `amendment.md` records `Date:`/`Status:`, every
+  mismatched fact name and its actual value, and is pointed to from the change
+  artifacts.
+- **Tests.** Extended `--self-test` (parsing, active/archived classification and
+  amendment validation), `tests/quality/architecture_docs_gate_test.py`
+  (all match/mismatch/amendment/exit-2/read-only/CLI scenarios) and
+  `tests/quality/architecture_facts_integration_test.py` (entrypoint scenarios
+  plus a regression fixture modeled on the real
+  `docs-residual-sync-rus-export/amendment.md`).
+- **Docs and traceability.** Documented the `expected-facts.tsv` and
+  `--check-change-facts` close-out flow (active check, post-archive `--write`,
+  archived check, amendment exit codes; fast quality gates do not run the
+  selected-change mode) in `docs/agents/quality-gates.md` and noted the mode in
+  `quality/traceability.tsv`.
+- **Facts after archive:** requirements `1519→1521` (+2), scenarios `4325→4332`
+  (+7), archived_changes `330→331`; capabilities 198, ADRs 56 and all other
+  facts unchanged. `--write` refreshed all five generated fact regions.
+
 ## Unreleased — archive-integrity-reconcile
 
 Reconcile the archived `2026-12-19-docs-residual-sync-rus-export` record with

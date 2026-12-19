@@ -35,6 +35,7 @@ text-parser scenarios without reading the repository.
 Usage:
   check_architecture_docs.py [--root DIR] [--table PATH] [--docs PATH ...]
                              [--write] [--show-facts] [--self-test]
+                             [--check-change-facts DIR]
 """
 
 from __future__ import annotations
@@ -42,6 +43,7 @@ from __future__ import annotations
 import argparse
 import re
 import sys
+import tempfile
 from pathlib import Path
 from typing import NamedTuple
 
@@ -72,6 +74,11 @@ FACT_ORDER = (
     "archived_changes",
 )
 FACT_ROW = re.compile(r"^\|\s*`([^`]+)`\s*\|\s*(\d+)\s*\|\s*$")
+EXPECTED_FACTS_NAME = "expected-facts.tsv"
+EXPECTED_FACTS_HEADER = "# fact\tbefore\tafter"
+AMENDMENT_DATE = re.compile(r"^Date:\s*\d{4}-\d{2}-\d{2}\s*$", re.M)
+AMENDMENT_STATUS = re.compile(r"^Status:\s*\S", re.M)
+ARCHIVED_CHANGE_NAME = re.compile(r"^\d{4}-\d{2}-\d{2}-.+$")
 
 RANK_ROW = re.compile(r"^([RL])(\d+)$")
 BACKTICK = re.compile(r"^`([^`]+)`$")
@@ -253,6 +260,226 @@ def collect_facts(root: Path,
 
     ordered = {key: facts[key] for key in FACT_ORDER if key in facts}
     return ordered, errors
+
+
+# ---------------------------------------------------------------------------
+# change closure facts
+
+
+def parse_expected_facts(
+        text: str) -> tuple[dict[str, tuple[int, int]], list[str]]:
+    """Parse a change's expected-facts.tsv strictly without writing files."""
+    rows: dict[str, tuple[int, int]] = {}
+    seen: set[str] = set()
+    errors: list[str] = []
+    header_seen = False
+    for number, raw in enumerate(text.splitlines(), start=1):
+        if raw.strip() == "":
+            continue
+        if not header_seen:
+            header_seen = True
+            if raw != EXPECTED_FACTS_HEADER:
+                errors.append(
+                    f"{EXPECTED_FACTS_NAME}:{number}: expected header "
+                    f"'{EXPECTED_FACTS_HEADER}'")
+                return rows, errors
+            continue
+        cells = raw.split("\t")
+        if len(cells) != 3:
+            errors.append(
+                f"{EXPECTED_FACTS_NAME}:{number}: expected 3 tab-separated "
+                f"fields, got {len(cells)}")
+            continue
+        key, before_text, after_text = cells
+        if key not in FACT_ORDER:
+            errors.append(
+                f"{EXPECTED_FACTS_NAME}:{number}: unknown fact '{key}'")
+            continue
+        if key in seen:
+            errors.append(
+                f"{EXPECTED_FACTS_NAME}:{number}: fact '{key}' is declared "
+                f"twice")
+            continue
+        seen.add(key)
+        values: list[int] = []
+        valid = True
+        for label, value_text in (("before", before_text), ("after", after_text)):
+            if not re.fullmatch(r"\d+", value_text):
+                errors.append(
+                    f"{EXPECTED_FACTS_NAME}:{number}: {label} value "
+                    f"'{value_text}' is not a non-negative base-10 integer")
+                valid = False
+                continue
+            values.append(int(value_text))
+        if valid:
+            rows[key] = (values[0], values[1])
+    if not header_seen:
+        errors.append(
+            f"{EXPECTED_FACTS_NAME}: missing header '{EXPECTED_FACTS_HEADER}'")
+        return rows, errors
+    for key in FACT_ORDER:
+        if key not in seen:
+            errors.append(
+                f"{EXPECTED_FACTS_NAME}: missing fact '{key}'")
+    return rows, errors
+
+
+def resolve_change_phase(
+        root: Path,
+        change_dir: str | Path) -> tuple[Path | None, str | None, list[str]]:
+    """Resolve a change directory and classify it as active or archived."""
+    root_resolved = root.resolve()
+    requested = Path(change_dir)
+    candidate = requested if requested.is_absolute() else root_resolved / requested
+    candidate = candidate.resolve()
+    try:
+        relative = candidate.relative_to(root_resolved)
+    except ValueError:
+        return None, None, [
+            f"change-facts: {change_dir}: expected openspec/changes/<slug> "
+            f"(active) or openspec/changes/archive/<date>-<slug> (archived)"]
+    label = relative.as_posix()
+    parts = relative.parts
+    phase: str | None = None
+    if (len(parts) == 3 and parts[0] == "openspec" and parts[1] == "changes"
+            and parts[2] != "archive"):
+        phase = "active"
+    elif (len(parts) == 4 and parts[0] == "openspec"
+          and parts[1] == "changes" and parts[2] == "archive"
+          and ARCHIVED_CHANGE_NAME.fullmatch(parts[3])):
+        phase = "archived"
+    if phase is None:
+        return None, None, [
+            f"change-facts: {label}: expected openspec/changes/<slug> "
+            f"(active) or openspec/changes/archive/<date>-<slug> (archived)"]
+    if not candidate.is_dir():
+        return None, phase, [
+            f"change-facts: {label}: change directory not found"]
+    return candidate, phase, []
+
+
+def _fact_name_pattern(key: str) -> re.Pattern[str]:
+    parts = [re.escape(part) for part in key.split("_")]
+    return re.compile(
+        r"(?<![a-z0-9_])" + r"[ _]+".join(parts) + r"(?![a-z0-9_])",
+        re.I)
+
+
+def _fact_value_pattern(value: int) -> re.Pattern[str]:
+    return re.compile(
+        rf"(?<![0-9A-Za-z]){value}(?![0-9A-Za-z])")
+
+
+def validate_amendment(
+        change_dir: Path,
+        mismatched: list[tuple[str, int]]) -> list[str]:
+    """Return deterministic reasons why amendment.md does not accept drift."""
+    reasons: list[str] = []
+    amendment = change_dir / "amendment.md"
+    text: str | None = None
+    if not amendment.is_file():
+        reasons.append("file not found")
+    else:
+        text = amendment.read_text(encoding="utf-8")
+        if not text.strip():
+            reasons.append("file is empty")
+            text = None
+    if text is not None:
+        if AMENDMENT_DATE.search(text) is None:
+            reasons.append("missing `Date: YYYY-MM-DD` line")
+        if AMENDMENT_STATUS.search(text) is None:
+            reasons.append("missing `Status:` line")
+    mismatched_by_key = {key: actual for key, actual in mismatched}
+    if text is not None:
+        for key in FACT_ORDER:
+            if key not in mismatched_by_key:
+                continue
+            actual = mismatched_by_key[key]
+            if _fact_name_pattern(key).search(text) is None:
+                reasons.append(f"missing mismatched fact name `{key}`")
+            if _fact_value_pattern(actual).search(text) is None:
+                reasons.append(
+                    f"missing actual value {actual} for `{key}`")
+    referenced = any(
+        (change_dir / name).is_file()
+        and "amendment.md" in (change_dir / name).read_text(encoding="utf-8")
+        for name in ("proposal.md", "design.md", "tasks.md"))
+    if not referenced:
+        reasons.append(
+            "not referenced as amendment.md in proposal.md, design.md or "
+            "tasks.md")
+    return list(dict.fromkeys(reasons))
+
+
+def check_change_facts(root: Path, table_path: Path,
+                       change_dir: str | Path) -> int:
+    """Verify one active or archived change's expected-facts.tsv contract."""
+    change_path, phase, path_errors = resolve_change_phase(root, change_dir)
+    if path_errors:
+        for message in path_errors:
+            print(message)
+        return 2
+    assert change_path is not None and phase is not None
+    facts_path = change_path / EXPECTED_FACTS_NAME
+    if not facts_path.is_file():
+        print(f"{EXPECTED_FACTS_NAME}: file not found: "
+              f"{relative_name(root, facts_path)}")
+        return 2
+    expected, parse_errors = parse_expected_facts(
+        facts_path.read_text(encoding="utf-8"))
+    if parse_errors:
+        for message in parse_errors:
+            print(message)
+        return 2
+    facts, fact_errors = collect_facts(root, table_path)
+    if fact_errors:
+        for message in fact_errors:
+            print(message)
+        return 2
+    missing_facts = [key for key in FACT_ORDER if key not in facts]
+    if missing_facts:
+        for key in missing_facts:
+            print(f"architecture-facts: computed fact '{key}' is unavailable")
+        return 2
+
+    if phase == "active":
+        mismatches = [
+            (key, expected[key][0], facts[key])
+            for key in FACT_ORDER
+            if facts[key] != expected[key][0]
+        ]
+        if not mismatches:
+            after = " ".join(
+                f"{key}={expected[key][1]}" for key in FACT_ORDER)
+            print("change-facts: ok (active; before matches; after: "
+                  f"{after})")
+            return 0
+        for key, want, actual in mismatches:
+            print(f"change-facts: {key}: expected before {want}, "
+                  f"actual {actual}")
+        print(f"change-facts: {len(mismatches)} mismatch(es)")
+        return 1
+
+    mismatches = [
+        (key, expected[key][1], facts[key])
+        for key in FACT_ORDER
+        if facts[key] != expected[key][1]
+    ]
+    if not mismatches:
+        print("change-facts: ok (archived; after matches)")
+        return 0
+    amendment_errors = validate_amendment(
+        change_path, [(key, actual) for key, _, actual in mismatches])
+    if not amendment_errors:
+        keys = ", ".join(key for key, _, _ in mismatches)
+        print(f"change-facts: ok (archived; amended: {keys})")
+        return 0
+    for key, want, actual in mismatches:
+        print(f"change-facts: {key}: expected after {want}, actual {actual}")
+    print(f"change-facts: {len(mismatches)} mismatch(es)")
+    for reason in amendment_errors:
+        print(f"amendment.md: {reason}")
+    return 1
 
 
 # ---------------------------------------------------------------------------
@@ -993,6 +1220,108 @@ def _selftest() -> int:
     expect("missing end marker", check_facts_region("doc.md", missing_marker, facts),
            "missing")
 
+    expected_tsv = EXPECTED_FACTS_HEADER + "\n" + "".join(
+        f"{key}\t{facts[key]}\t{facts[key] + 1}\n" for key in FACT_ORDER)
+    parsed, parse_errors = parse_expected_facts(expected_tsv + "\n")
+    cases.append((
+        "expected facts parse",
+        not parse_errors
+        and parsed["modules"] == (facts["modules"], facts["modules"] + 1)
+        and list(parsed.keys()) == list(FACT_ORDER)))
+    _, errors = parse_expected_facts(
+        expected_tsv.replace(EXPECTED_FACTS_HEADER, "fact\tbefore\tafter"))
+    expect("expected facts header", errors, "expected header")
+    _, errors = parse_expected_facts(expected_tsv + "modules\t1\n")
+    expect("expected facts fields", errors, "expected 3 tab-separated fields")
+    _, errors = parse_expected_facts(expected_tsv + "modules\t1\t1\n")
+    expect("expected facts duplicate", errors, "declared twice")
+    _, errors = parse_expected_facts(expected_tsv.replace(
+        f"modules\t{facts['modules']}\t{facts['modules'] + 1}",
+        "mystery\t1\t1"))
+    expect("expected facts unknown", errors, "unknown fact 'mystery'")
+    _, errors = parse_expected_facts(expected_tsv.replace(
+        f"modules\t{facts['modules']}\t{facts['modules'] + 1}",
+        "modules\tx\t1"))
+    expect("expected facts non-integer", errors, "non-negative base-10 integer")
+    _, errors = parse_expected_facts(expected_tsv.replace(
+        f"modules\t{facts['modules']}\t{facts['modules'] + 1}",
+        "modules\t-1\t1"))
+    expect("expected facts negative", errors, "non-negative base-10 integer")
+    _, errors = parse_expected_facts(expected_tsv.replace(
+        f"modules\t{facts['modules']}\t{facts['modules'] + 1}\n", ""))
+    expect("expected facts missing", errors, "missing fact 'modules'")
+
+    with tempfile.TemporaryDirectory() as temporary:
+        root = Path(temporary)
+        active = root / "openspec" / "changes" / "active-one"
+        archived = (root / "openspec" / "changes" / "archive" /
+                    "2026-12-19-archived-one")
+        active.mkdir(parents=True)
+        archived.mkdir(parents=True)
+        path, phase, errors = resolve_change_phase(
+            root, "openspec/changes/active-one")
+        cases.append((
+            "active change phase",
+            not errors and path == active.resolve() and phase == "active"))
+        path, phase, errors = resolve_change_phase(
+            root, "openspec/changes/archive/2026-12-19-archived-one")
+        cases.append((
+            "archived change phase",
+            not errors and path == archived.resolve() and phase == "archived"))
+        _, _, errors = resolve_change_phase(
+            root, "openspec/changes/archive")
+        expect("archive root rejected", errors, "expected openspec/changes/")
+        _, _, errors = resolve_change_phase(
+            root, "openspec/changes/active-one/nested")
+        expect("nested change rejected", errors, "expected openspec/changes/")
+        _, _, errors = resolve_change_phase(
+            root, "openspec/changes/missing-one")
+        expect("missing change rejected", errors, "change directory not found")
+
+        drift = archived
+        mismatched = [("requirements", 1519), ("archived_changes", 331)]
+        (drift / "proposal.md").write_text(
+            "See amendment.md for the correction.\n", encoding="utf-8")
+        amendment = drift / "amendment.md"
+        valid_amendment = (
+            "# Amendment\n\nDate: 2026-12-19\nStatus: accepted\n\n"
+            "requirements actual 1519\n"
+            "archived changes actual 331\n")
+        amendment.write_text(valid_amendment, encoding="utf-8")
+        cases.append((
+            "valid amendment",
+            not validate_amendment(drift, mismatched)))
+        amendment.write_text(
+            valid_amendment.replace("Date: 2026-12-19\n", ""),
+            encoding="utf-8")
+        expect("amendment missing date",
+               validate_amendment(drift, mismatched), "Date:")
+        amendment.write_text(
+            valid_amendment.replace("Status: accepted\n", ""),
+            encoding="utf-8")
+        expect("amendment missing status",
+               validate_amendment(drift, mismatched), "Status:")
+        amendment.write_text(
+            valid_amendment.replace("1519", "999"), encoding="utf-8")
+        expect("amendment missing value",
+               validate_amendment(drift, mismatched),
+               "missing actual value 1519")
+        amendment.write_text(
+            valid_amendment.replace("requirements", "reqs"),
+            encoding="utf-8")
+        expect("amendment missing fact name",
+               validate_amendment(drift, mismatched),
+               "missing mismatched fact name `requirements`")
+        amendment.write_text(valid_amendment, encoding="utf-8")
+        (drift / "proposal.md").write_text(
+            "No pointer here.\n", encoding="utf-8")
+        expect("amendment unreferenced",
+               validate_amendment(drift, mismatched),
+               "not referenced as amendment.md")
+        amendment.unlink()
+        expect("amendment missing file",
+               validate_amendment(drift, mismatched), "file not found")
+
     failed = [name for name, ok in cases if not ok]
     for name, ok in cases:
         print(f"self-test: {'ok  ' if ok else 'FAIL'} {name}")
@@ -1003,7 +1332,7 @@ def _selftest() -> int:
     return 0
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--root", default=".")
     parser.add_argument("--table", default=DEFAULT_TABLE)
@@ -1013,13 +1342,22 @@ def main() -> int:
     parser.add_argument("--show-facts", action="store_true",
                         help="print the computed facts and exit")
     parser.add_argument("--self-test", action="store_true")
-    args = parser.parse_args()
+    parser.add_argument("--check-change-facts", metavar="DIR",
+                        help="verify one change's expected-facts.tsv "
+                             "(active before/after or archived after/amendment; "
+                             "read-only, incompatible with --write)")
+    args = parser.parse_args(argv)
     root = Path(args.root).resolve()
     table = Path(args.table)
     if not table.is_absolute():
         table = root / table
+    if args.check_change_facts is not None and args.write:
+        print("change-facts: --check-change-facts cannot be combined with --write")
+        return 2
     if args.self_test:
         return _selftest()
+    if args.check_change_facts is not None:
+        return check_change_facts(root, table, args.check_change_facts)
     if args.show_facts:
         facts, errors = collect_facts(root, table)
         for message in errors:

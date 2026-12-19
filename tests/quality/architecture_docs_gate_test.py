@@ -212,6 +212,218 @@ class GateTest(unittest.TestCase):
         code, output = self.run_gate()
         self.assertEqual(code, 0, output)
 
+    def write_change_facts(self, change_dir: str,
+                           before: dict[str, int] | None = None,
+                           after: dict[str, int] | None = None) -> dict[str, int]:
+        facts, errors = docs_gate.collect_facts(self.root)
+        self.assertEqual(errors, [])
+        before = before if before is not None else facts
+        after = after if after is not None else facts
+        lines = [docs_gate.EXPECTED_FACTS_HEADER]
+        for key in docs_gate.FACT_ORDER:
+            lines.append(f"{key}\t{before[key]}\t{after[key]}")
+        self.write(f"{change_dir}/expected-facts.tsv",
+                   "\n".join(lines) + "\n")
+        return facts
+
+    def run_change_facts(self, change_dir: str) -> tuple[int, str]:
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            code = docs_gate.check_change_facts(
+                self.root, self.root / docs_gate.DEFAULT_TABLE, change_dir)
+        return code, output.getvalue()
+
+    def file_snapshot(self) -> dict[str, bytes]:
+        return {
+            path.relative_to(self.root).as_posix(): path.read_bytes()
+            for path in sorted(self.root.rglob("*"))
+            if path.is_file()
+        }
+
+    # --- change closure facts --------------------------------------------
+
+    def test_change_facts_active_match_reports_after(self) -> None:
+        change = "openspec/changes/active-change"
+        self.write(f"{change}/proposal.md", "# Proposal\n")
+        facts, _ = docs_gate.collect_facts(self.root)
+        after = dict(facts)
+        after["requirements"] = facts["requirements"] + 2
+        after["scenarios"] = facts["scenarios"] + 7
+        after["archived_changes"] = facts["archived_changes"] + 1
+        self.write_change_facts(change, before=facts, after=after)
+        code, output = self.run_change_facts(change)
+        self.assertEqual(code, 0, output)
+        self.assertIn("change-facts: ok (active; before matches; after: ", output)
+        self.assertIn(f"requirements={facts['requirements'] + 2}", output)
+        self.assertIn(f"scenarios={facts['scenarios'] + 7}", output)
+        self.assertIn(
+            f"archived_changes={facts['archived_changes'] + 1}", output)
+
+    def test_change_facts_active_mismatch_fails(self) -> None:
+        change = "openspec/changes/active-change"
+        self.write(f"{change}/proposal.md", "# Proposal\n")
+        facts, _ = docs_gate.collect_facts(self.root)
+        before = dict(facts)
+        before["requirements"] = facts["requirements"] - 1
+        self.write_change_facts(change, before=before, after=facts)
+        code, output = self.run_change_facts(change)
+        self.assertEqual(code, 1, output)
+        self.assertIn(
+            f"change-facts: requirements: expected before "
+            f"{facts['requirements'] - 1}, actual {facts['requirements']}",
+            output)
+        self.assertIn("change-facts: 1 mismatch(es)", output)
+
+    def test_change_facts_archived_match(self) -> None:
+        change = "openspec/changes/archive/2026-12-19-archived-change"
+        self.write(f"{change}/proposal.md", "# Proposal\n")
+        facts = self.write_change_facts(change)
+        self.assertGreaterEqual(facts["archived_changes"], 3)
+        code, output = self.run_change_facts(change)
+        self.assertEqual(code, 0, output)
+        self.assertIn("change-facts: ok (archived; after matches)", output)
+
+    def test_change_facts_archived_valid_amendment(self) -> None:
+        change = "openspec/changes/archive/2026-12-19-archived-change"
+        self.write(f"{change}/proposal.md",
+                   "Correction record: `amendment.md`.\n")
+        facts, _ = docs_gate.collect_facts(self.root)
+        stale_after = dict(facts)
+        stale_after["requirements"] = facts["requirements"] - 1
+        self.write_change_facts(change, after=stale_after)
+        self.write(f"{change}/amendment.md",
+                   "# Amendment\n\n"
+                   "Date: 2026-12-19\n"
+                   "Status: accepted\n\n"
+                   f"requirements actual {facts['requirements']}\n")
+        code, output = self.run_change_facts(change)
+        self.assertEqual(code, 0, output)
+        self.assertIn(
+            "change-facts: ok (archived; amended: requirements)", output)
+
+    def test_change_facts_archived_missing_and_incomplete_amendment(self) -> None:
+        change = "openspec/changes/archive/2026-12-19-archived-change"
+        self.write(f"{change}/proposal.md", "# Proposal\n")
+        facts, _ = docs_gate.collect_facts(self.root)
+        stale_after = dict(facts)
+        stale_after["requirements"] = facts["requirements"] - 1
+        self.write_change_facts(change, after=stale_after)
+        code, output = self.run_change_facts(change)
+        self.assertEqual(code, 1, output)
+        self.assertIn(
+            f"change-facts: requirements: expected after "
+            f"{facts['requirements'] - 1}, actual {facts['requirements']}",
+            output)
+        self.assertIn("amendment.md: file not found", output)
+
+        (self.root / change / "proposal.md").write_text(
+            "See amendment.md.\n", encoding="utf-8")
+        self.write(f"{change}/amendment.md",
+                   "# Amendment\n\nStatus: accepted\n\n"
+                   "requirements actual 999\n")
+        code, output = self.run_change_facts(change)
+        self.assertEqual(code, 1, output)
+        self.assertIn("amendment.md: missing `Date: YYYY-MM-DD` line", output)
+        self.assertIn(
+            f"amendment.md: missing actual value {facts['requirements']} "
+            f"for `requirements`", output)
+
+    def test_change_facts_archived_unreferenced_amendment(self) -> None:
+        change = "openspec/changes/archive/2026-12-19-archived-change"
+        self.write(f"{change}/proposal.md", "No pointer here.\n")
+        facts, _ = docs_gate.collect_facts(self.root)
+        stale_after = dict(facts)
+        stale_after["requirements"] = facts["requirements"] - 1
+        self.write_change_facts(change, after=stale_after)
+        self.write(f"{change}/amendment.md",
+                   "# Amendment\n\nDate: 2026-12-19\nStatus: accepted\n\n"
+                   f"requirements actual {facts['requirements']}\n")
+        code, output = self.run_change_facts(change)
+        self.assertEqual(code, 1, output)
+        self.assertIn(
+            "amendment.md: not referenced as amendment.md in proposal.md, "
+            "design.md or tasks.md", output)
+
+    def test_change_facts_expected_facts_errors_exit_2(self) -> None:
+        change = "openspec/changes/active-change"
+        self.write(f"{change}/proposal.md", "# Proposal\n")
+        code, output = self.run_change_facts(change)
+        self.assertEqual(code, 2, output)
+        self.assertIn("expected-facts.tsv: file not found:", output)
+        self.assertIn(f"{change}/expected-facts.tsv", output)
+
+        self.write(f"{change}/expected-facts.tsv",
+                   "bad header\nmodules\t1\t1\n")
+        code, output = self.run_change_facts(change)
+        self.assertEqual(code, 2, output)
+        self.assertIn("expected-facts.tsv:1: expected header", output)
+
+        facts, _ = docs_gate.collect_facts(self.root)
+        self.write(f"{change}/expected-facts.tsv",
+                   docs_gate.EXPECTED_FACTS_HEADER + "\n"
+                   f"modules\t{facts['modules']}\tnot-int\n")
+        code, output = self.run_change_facts(change)
+        self.assertEqual(code, 2, output)
+        self.assertIn("expected-facts.tsv:2:", output)
+        self.assertIn("not a non-negative base-10 integer", output)
+
+    def test_change_facts_invalid_path_and_write_combination_exit_2(self) -> None:
+        code, output = self.run_change_facts("openspec/changes/archive")
+        self.assertEqual(code, 2, output)
+        self.assertIn("expected openspec/changes/<slug>", output)
+        code, output = self.run_change_facts(
+            "openspec/changes/active-change/nested")
+        self.assertEqual(code, 2, output)
+        self.assertIn("expected openspec/changes/<slug>", output)
+        code, output = self.run_change_facts("openspec/changes/missing-change")
+        self.assertEqual(code, 2, output)
+        self.assertIn("change directory not found", output)
+
+        change = "openspec/changes/active-change"
+        self.write(f"{change}/proposal.md", "# Proposal\n")
+        self.write_change_facts(change)
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            code = docs_gate.main([
+                "--root", str(self.root),
+                "--check-change-facts", change, "--write"])
+        self.assertEqual(code, 2, output.getvalue())
+        self.assertIn("cannot be combined with --write", output.getvalue())
+
+    def test_change_facts_cli_main_output(self) -> None:
+        change = "openspec/changes/active-change"
+        self.write(f"{change}/proposal.md", "# Proposal\n")
+        facts = self.write_change_facts(change)
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            code = docs_gate.main([
+                "--root", str(self.root), "--check-change-facts", change])
+        self.assertEqual(code, 0, output.getvalue())
+        self.assertIn("change-facts: ok (active; before matches; after: ",
+                      output.getvalue())
+        self.assertIn(f"modules={facts['modules']}", output.getvalue())
+
+    def test_change_facts_read_only_invariance(self) -> None:
+        active = "openspec/changes/active-change"
+        self.write(f"{active}/proposal.md", "# Proposal\n")
+        archived = "openspec/changes/archive/2026-12-19-archived-change"
+        self.write(f"{archived}/proposal.md", "See amendment.md.\n")
+        facts, _ = docs_gate.collect_facts(self.root)
+        self.write_change_facts(active, before=facts, after=facts)
+        stale_after = dict(facts)
+        stale_after["requirements"] = facts["requirements"] - 1
+        self.write_change_facts(archived, after=stale_after)
+        self.write(f"{archived}/amendment.md",
+                   "# Amendment\n\nDate: 2026-12-19\nStatus: accepted\n\n"
+                   f"requirements actual {facts['requirements']}\n")
+        before = self.file_snapshot()
+        self.assertEqual(self.run_change_facts(active)[0], 0)
+        self.assertEqual(self.run_change_facts(archived)[0], 0)
+        self.assertEqual(self.run_change_facts("openspec/changes/nope")[0], 2)
+        self.assertEqual(self.run_change_facts(active + "/nested")[0], 2)
+        after = self.file_snapshot()
+        self.assertEqual(before, after)
+
     # --- facts extraction -------------------------------------------------
 
     def test_facts_ignore_non_authority_trees(self) -> None:

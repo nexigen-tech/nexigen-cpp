@@ -81,6 +81,59 @@ def stale_facts_document(root: Path) -> Path:
     return path
 
 
+def show_facts(root: Path) -> dict[str, int]:
+    script = root / "cmake" / "check_architecture_docs.py"
+    result = subprocess.run(
+        [sys.executable, str(script), "--root", str(root), "--show-facts"],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    if result.returncode != 0:
+        raise AssertionError(result.stdout + result.stderr)
+    facts: dict[str, int] = {}
+    for line in result.stdout.splitlines():
+        key, _, value = line.partition(": ")
+        facts[key] = int(value)
+    return facts
+
+
+def write_expected_facts(path: Path, before: dict[str, int],
+                         after: dict[str, int]) -> None:
+    keys = (
+        "modules",
+        "headers_total",
+        "headers_public",
+        "headers_detail",
+        "source_cpp",
+        "cli_tools",
+        "capabilities",
+        "requirements",
+        "scenarios",
+        "adrs",
+        "archived_changes",
+    )
+    lines = ["# fact\tbefore\tafter"]
+    for key in keys:
+        lines.append(f"{key}\t{before[key]}\t{after[key]}")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def run_change_facts(root: Path,
+                     change_dir: str) -> subprocess.CompletedProcess[str]:
+    script = root / "cmake" / "check_architecture_docs.py"
+    return subprocess.run(
+        [sys.executable, str(script), "--root", str(root),
+         "--check-change-facts", change_dir],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+
+
 class ArchitectureFactsIntegrationTest(unittest.TestCase):
     def test_shared_runner_and_ctest_fail_together(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -144,6 +197,114 @@ class ArchitectureFactsIntegrationTest(unittest.TestCase):
                             "scripts/validate.sh did not run the architecture-docs gate")
             self.assertIn("fact `capabilities` is 68",
                           log.read_text(encoding="utf-8"))
+
+    def test_change_facts_entrypoint_scenarios(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = copy_repo(Path(temporary))
+
+            active = "openspec/changes/integration-active"
+            active_dir = root / active
+            active_dir.mkdir(parents=True)
+            (active_dir / "proposal.md").write_text(
+                "# Active fixture\n", encoding="utf-8")
+            facts = show_facts(root)
+            write_expected_facts(active_dir / "expected-facts.tsv",
+                                 facts, facts)
+            active_check = run_change_facts(root, active)
+            self.assertEqual(active_check.returncode, 0,
+                             active_check.stdout + active_check.stderr)
+            self.assertIn("change-facts: ok (active; before matches; after: ",
+                          active_check.stdout)
+
+            archived_match = (
+                "openspec/changes/archive/2026-12-19-integration-match")
+            archived_match_dir = root / archived_match
+            archived_match_dir.mkdir(parents=True)
+            (archived_match_dir / "proposal.md").write_text(
+                "# Archived match fixture\n", encoding="utf-8")
+            facts = show_facts(root)
+            write_expected_facts(archived_match_dir / "expected-facts.tsv",
+                                 facts, facts)
+            match_check = run_change_facts(root, archived_match)
+            self.assertEqual(match_check.returncode, 0,
+                             match_check.stdout + match_check.stderr)
+            self.assertIn("change-facts: ok (archived; after matches)",
+                          match_check.stdout)
+
+            mismatch = (
+                "openspec/changes/archive/2026-12-19-integration-mismatch")
+            mismatch_dir = root / mismatch
+            mismatch_dir.mkdir(parents=True)
+            (mismatch_dir / "proposal.md").write_text(
+                "# Archived mismatch fixture\n", encoding="utf-8")
+            facts = show_facts(root)
+            stale_after = dict(facts)
+            stale_after["requirements"] = facts["requirements"] - 1
+            write_expected_facts(mismatch_dir / "expected-facts.tsv",
+                                 facts, stale_after)
+            mismatch_check = run_change_facts(root, mismatch)
+            self.assertEqual(mismatch_check.returncode, 1,
+                             mismatch_check.stdout + mismatch_check.stderr)
+            self.assertIn(
+                f"change-facts: requirements: expected after "
+                f"{facts['requirements'] - 1}, actual {facts['requirements']}",
+                mismatch_check.stdout)
+            self.assertIn("amendment.md: file not found",
+                          mismatch_check.stdout)
+
+            (mismatch_dir / "proposal.md").write_text(
+                "See amendment.md for the correction.\n", encoding="utf-8")
+            (mismatch_dir / "amendment.md").write_text(
+                "# Amendment\n\n"
+                "Date: 2026-12-19\n"
+                "Status: accepted\n\n"
+                f"requirements actual {facts['requirements']}\n",
+                encoding="utf-8")
+            amended_check = run_change_facts(root, mismatch)
+            self.assertEqual(amended_check.returncode, 0,
+                             amended_check.stdout + amended_check.stderr)
+            self.assertIn(
+                "change-facts: ok (archived; amended: requirements)",
+                amended_check.stdout)
+
+    def test_change_facts_real_amendment_regression(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = copy_repo(Path(temporary))
+            archived = (
+                "openspec/changes/archive/2026-12-19-docs-residual-sync-rus-export")
+            fixture = root / archived
+            amendment = fixture / "amendment.md"
+            self.assertTrue(amendment.is_file(),
+                            "real amendment fixture is missing from copy")
+            facts = show_facts(root)
+            text = amendment.read_text(encoding="utf-8")
+            missing_lines: list[str] = []
+            if not re.search(
+                    rf"(?<![0-9A-Za-z]){facts['requirements']}(?![0-9A-Za-z])",
+                    text):
+                missing_lines.append(
+                    f"requirements: **{facts['requirements']}**")
+            if not re.search(
+                    rf"(?<![0-9A-Za-z]){facts['archived_changes']}"
+                    rf"(?![0-9A-Za-z])", text):
+                missing_lines.append(
+                    f"archived changes: **{facts['archived_changes']}**")
+            if missing_lines:
+                amendment.write_text(
+                    text + "\n## Synthetic fixture actuals\n\n"
+                    + "\n".join(f"- {line}" for line in missing_lines) + "\n",
+                    encoding="utf-8")
+            stale_after = dict(facts)
+            stale_after["requirements"] = facts["requirements"] - 2
+            stale_after["archived_changes"] = facts["archived_changes"] - 1
+            write_expected_facts(fixture / "expected-facts.tsv",
+                                 facts, stale_after)
+            result = run_change_facts(root, archived)
+            self.assertEqual(result.returncode, 0,
+                             result.stdout + result.stderr)
+            self.assertIn(
+                "change-facts: ok (archived; amended: requirements, "
+                "archived_changes)", result.stdout)
 
     def test_precommit_hook_blocks_staged_stale_document(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

@@ -135,6 +135,7 @@ decision record is `docs/adr/0015-module-layering.md`.
 
 ```sh
 python3 cmake/check_architecture_docs.py --root .
+python3 cmake/check_architecture_docs.py --root . --check-change-facts <dir>
 ```
 
 The gate checks four authorities against the published documents (ADR 0015 rule
@@ -191,24 +192,43 @@ gate.
 
 ### Archive facts verification
 
-Before closing out a change and again after archiving it:
+Every active change MUST carry `expected-facts.tsv` in its change directory with
+header `# fact<TAB>before<TAB>after` and one non-negative integer row for each
+canonical fact key (`modules`, `headers_total`, `headers_public`,
+`headers_detail`, `source_cpp`, `cli_tools`, `capabilities`, `requirements`,
+`scenarios`, `adrs`, `archived_changes`). The `--check-change-facts <dir>` mode
+is read-only and checks one selected change during close-out; the fast
+`scripts/run-quality-gates.sh` ladder does not invoke it, because archived
+changes legitimately diverge as later changes raise facts.
 
 1. **Before completing close-out tasks or archiving:** run
-   `python3 cmake/check_architecture_docs.py --root . --show-facts` and compare
-   every expected fact recorded in the active change's `proposal.md`,
-   `design.md` and `tasks.md` with the actual output.
+   `python3 cmake/check_architecture_docs.py --root . --check-change-facts openspec/changes/<slug>`.
+   It exits 0 only when computed facts match `before` and prints the expected
+   `after` values (the state `--write` will produce after archive); a mismatch
+   exits 1 naming the fact, expected `before` and actual value. Active changes
+   never accept an amendment.
 2. **After archive:** refresh the generated fact regions with
-   `python3 cmake/check_architecture_docs.py --root . --write`, re-run
-   `python3 cmake/check_architecture_docs.py --root . --show-facts`, and verify
-   the final values against the archived change's expected numbers.
-3. **Post-archive spec restructures:** splitting, renaming or removing
+   `python3 cmake/check_architecture_docs.py --root . --write`, then run
+   `python3 cmake/check_architecture_docs.py --root . --check-change-facts openspec/changes/archive/<date>-<slug>`.
+   It exits 0 when computed facts match `after`; otherwise it exits 1 with each
+   fact mismatch and any amendment errors.
+3. **Mismatch and amendments:** an archived mismatch passes only when the
+   archived change has a non-empty `amendment.md` containing a
+   `Date: YYYY-MM-DD` line, a `Status:` line, every mismatched fact name
+   (underscore or space form) with its actual value, and a reference to
+   `amendment.md` from at least one of `proposal.md`, `design.md` or
+   `tasks.md`; the check then exits 0 reporting the amended keys. Otherwise it
+   exits 1 naming every failed condition. Missing/malformed
+   `expected-facts.tsv`, invalid change paths and combining
+   `--check-change-facts` with `--write` exit 2 without writing.
+4. **Post-archive spec restructures:** splitting, renaming or removing
    requirements or scenarios is a new change with its own spec delta. If such a
    restructure is folded into an archived change after the fact, the archived
    change MUST carry an append-only `amendment.md` recording the actual facts
    and the restructure, and every stale expected-fact line MUST be annotated
    with the actual value and a pointer to that amendment; never leave a stale
    expected number unqualified.
-4. **Immutability:** archived delta specs and as-planned expectations stay
+5. **Immutability:** archived delta specs and as-planned expectations stay
    historical; current `openspec/specs/` is authoritative for merged behavior.
 
 ## Docs drift
