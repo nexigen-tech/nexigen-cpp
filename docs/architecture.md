@@ -20,9 +20,9 @@
 | `cli_tools` | 20 |
 | `capabilities` | 198 |
 | `requirements` | 1522 |
-| `scenarios` | 4337 |
+| `scenarios` | 4339 |
 | `adrs` | 56 |
-| `archived_changes` | 334 |
+| `archived_changes` | 335 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение и принципы

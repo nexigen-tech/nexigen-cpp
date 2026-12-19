@@ -327,8 +327,13 @@ def parse_expected_facts(
     return rows, errors
 
 
-def check_active_changes(root: Path) -> list[str]:
+def check_active_changes(
+        root: Path, facts: dict[str, int] | None = None) -> list[str]:
     """Require a valid expected-facts.tsv for every active change directory."""
+    if facts is None:
+        facts, fact_errors = collect_facts(root)
+        if fact_errors:
+            return fact_errors
     changes_dir = root / "openspec" / "changes"
     if not changes_dir.is_dir():
         return []
@@ -343,9 +348,20 @@ def check_active_changes(root: Path) -> list[str]:
                 f"{relative}: file not found (active change requires "
                 f"{EXPECTED_FACTS_NAME})")
             continue
-        _, parse_errors = parse_expected_facts(
+        expected, parse_errors = parse_expected_facts(
             facts_path.read_text(encoding="utf-8"), source=relative)
-        errors.extend(parse_errors)
+        if parse_errors:
+            errors.extend(parse_errors)
+            continue
+        for key in FACT_ORDER:
+            if key not in facts:
+                errors.append(
+                    f"openspec/changes/{change.name}: computed fact "
+                    f"'{key}' is unavailable")
+            elif expected[key][0] != facts[key]:
+                errors.append(
+                    f"{relative}: {key}: expected before {expected[key][0]}, "
+                    f"actual {facts[key]}")
     return errors
 
 
@@ -383,16 +399,13 @@ def resolve_change_phase(
     return candidate, phase, []
 
 
-def _fact_name_pattern(key: str) -> re.Pattern[str]:
-    parts = [re.escape(part) for part in key.split("_")]
-    return re.compile(
-        r"(?<![a-z0-9_])" + r"[ _]+".join(parts) + r"(?![a-z0-9_])",
-        re.I)
-
-
-def _fact_value_pattern(value: int) -> re.Pattern[str]:
-    return re.compile(
-        rf"(?<![0-9A-Za-z]){value}(?![0-9A-Za-z])")
+def _has_structured_fact_line(text: str, key: str, actual: int) -> bool:
+    fact = r"[ _]+".join(re.escape(part) for part in key.split("_"))
+    pattern = re.compile(
+        rf"^\s*(?:[-*]\s+)?[`*]*{fact}[`*]*\s*[:=]\s*[`*]*{actual}[`*]*"
+        rf"(?![0-9A-Za-z])",
+        re.I | re.M)
+    return pattern.search(text) is not None
 
 
 def validate_amendment(
@@ -420,11 +433,10 @@ def validate_amendment(
             if key not in mismatched_by_key:
                 continue
             actual = mismatched_by_key[key]
-            if _fact_name_pattern(key).search(text) is None:
-                reasons.append(f"missing mismatched fact name `{key}`")
-            if _fact_value_pattern(actual).search(text) is None:
+            if not _has_structured_fact_line(text, key, actual):
                 reasons.append(
-                    f"missing actual value {actual} for `{key}`")
+                    f"missing structured fact line for `{key}` with actual "
+                    f"value {actual}")
     referenced = any(
         (change_dir / name).is_file()
         and AMENDMENT_REFERENCE.search(
@@ -1063,7 +1075,7 @@ def run(root: Path, table_path: Path, doc_paths: list[Path],
         print(f"architecture-facts: {len(fact_errors)} error(s) in fact sources")
         return 1
 
-    active_errors = check_active_changes(root)
+    active_errors = check_active_changes(root, facts)
     if fact_docs is None:
         fact_docs = _default_fact_docs(root, doc_paths)
 
@@ -1297,21 +1309,31 @@ def _selftest() -> int:
             "active change phase",
             not errors and path == active.resolve() and phase == "active"))
         expect("active change missing expected facts",
-               check_active_changes(root),
+               check_active_changes(root, facts),
                "openspec/changes/active-one/expected-facts.tsv: file not "
                "found")
         (active / EXPECTED_FACTS_NAME).write_text(
             expected_tsv, encoding="utf-8")
         cases.append((
             "active change valid expected facts",
-            not check_active_changes(root)))
+            not check_active_changes(root, facts)))
         (active / EXPECTED_FACTS_NAME).write_text(
             expected_tsv.replace(EXPECTED_FACTS_HEADER, "fact\tbefore\tafter"),
             encoding="utf-8")
         expect("active change malformed expected facts",
-               check_active_changes(root),
+               check_active_changes(root, facts),
                "openspec/changes/active-one/expected-facts.tsv:1: "
                "expected header")
+        (active / EXPECTED_FACTS_NAME).write_text(
+            expected_tsv.replace(
+                f"modules\t{facts['modules']}\t{facts['modules'] + 1}",
+                f"modules\t{facts['modules'] + 5}\t{facts['modules'] + 1}"),
+            encoding="utf-8")
+        expect("active change before mismatch",
+               check_active_changes(root, facts),
+               f"openspec/changes/active-one/expected-facts.tsv: modules: "
+               f"expected before {facts['modules'] + 5}, "
+               f"actual {facts['modules']}")
         (active / EXPECTED_FACTS_NAME).write_text(
             expected_tsv, encoding="utf-8")
         path, phase, errors = resolve_change_phase(
@@ -1336,12 +1358,25 @@ def _selftest() -> int:
         amendment = drift / "amendment.md"
         valid_amendment = (
             "# Amendment\n\nDate: 2026-12-19\nStatus: accepted\n\n"
-            "requirements actual 1519\n"
-            "archived changes actual 331\n")
+            "- requirements: **1519**\n"
+            "archived changes = 331 (after split)\n")
         amendment.write_text(valid_amendment, encoding="utf-8")
         cases.append((
             "valid amendment",
             not validate_amendment(drift, mismatched)))
+        for name, body in (
+                ("amendment plain form", "requirements: 1519\n"
+                 "archived changes: 331\n"),
+                ("amendment bullet form", "- requirements: **1519**\n"
+                 "- archived changes: 331\n"),
+                ("amendment backtick form", "- `requirements`: 1519\n"
+                 "- `archived changes`: 331\n"),
+                ("amendment equals form", "requirements = 1519\n"
+                 "archived changes = 331\n")):
+            amendment.write_text(
+                "# Amendment\n\nDate: 2026-12-19\nStatus: accepted\n\n" + body,
+                encoding="utf-8")
+            cases.append((name, not validate_amendment(drift, mismatched)))
         amendment.write_text(
             valid_amendment.replace("Date: 2026-12-19\n", ""),
             encoding="utf-8")
@@ -1354,15 +1389,30 @@ def _selftest() -> int:
                validate_amendment(drift, mismatched), "Status:")
         amendment.write_text(
             valid_amendment.replace("1519", "999"), encoding="utf-8")
-        expect("amendment missing value",
+        expect("amendment wrong value",
                validate_amendment(drift, mismatched),
-               "missing actual value 1519")
+               "missing structured fact line for `requirements` with actual "
+               "value 1519")
         amendment.write_text(
             valid_amendment.replace("requirements", "reqs"),
             encoding="utf-8")
         expect("amendment missing fact name",
                validate_amendment(drift, mismatched),
-               "missing mismatched fact name `requirements`")
+               "missing structured fact line for `requirements` with actual "
+               "value 1519")
+        amendment.write_text(
+            "# Amendment\n\nDate: 2026-12-19\nStatus: accepted\n\n"
+            "requirements actual 1519\n"
+            "the archived changes count is 331\n",
+            encoding="utf-8")
+        expect("amendment prose only rejected",
+               validate_amendment(drift, mismatched),
+               "missing structured fact line for `requirements` with actual "
+               "value 1519")
+        expect("amendment prose archived rejected",
+               validate_amendment(drift, mismatched),
+               "missing structured fact line for `archived_changes` with "
+               "actual value 331")
         amendment.write_text(valid_amendment, encoding="utf-8")
         (drift / "proposal.md").write_text(
             "See ./amendment.md for the correction.\n", encoding="utf-8")

@@ -1,5 +1,44 @@
 # Changelog
 
+## Unreleased — harden-closeout-checks
+
+Harden the change close-out checks without changing runtime, production code,
+thresholds or coverage.
+
+- **Active `before` enforcement in the normal gate.**
+  `check_active_changes(root, facts=None)` in
+  `cmake/check_architecture_docs.py` now compares every active change's parsed
+  `expected-facts.tsv` `before` column against the computed facts and reports
+  deterministic per-fact errors naming the change path, fact, expected `before`
+  and actual value (plus a defensive message when a computed fact is missing).
+  `run()` passes its already-computed facts; `--write` prints the errors and
+  `architecture-facts: N mismatch(es)` and returns 1 before rewriting any fact
+  region. Missing/malformed file diagnostics, `archive` exclusion,
+  `--show-facts`, `--self-test` and `--check-change-facts` contracts stay
+  unchanged.
+- **Structured amendment fact entries.** `validate_amendment()` now requires a
+  structured start-of-line `<fact>: <actual>` or `<fact> = <actual>` entry for
+  each mismatched fact via `_has_structured_fact_line()` (optional `-`/`*`
+  bullet and markdown backticks/bold, underscores or spaces, optional trailing
+  text) and reports
+  `missing structured fact line for \`<key>\` with actual value <actual>`.
+  Prose-only mentions and wrong values no longer satisfy the check; the exact
+  `amendment.md` reference and `Date:`/`Status:` rules are preserved.
+- **Tests and docs.** Extended `cmake/check_architecture_docs.py --self-test`
+  (39 → 46 scenarios) with active `before` mismatch, structured form acceptance
+  and prose-only rejection; extended
+  `tests/quality/architecture_docs_gate_test.py` (46 → 51 tests) with normal
+  gate active mismatch, `--write` refusal, structured form cases and prose-only
+  failure; updated `tests/quality/architecture_facts_integration_test.py`
+  fixtures and real-amendment regression to use the structured matcher; updated
+  `docs/agents/quality-gates.md` Archive facts verification and the
+  `quality/architecture-facts` traceability note.
+- **Facts after archive:** scenarios `4337 → 4339` (+2) and
+  `archived_changes 334 → 335`; capabilities 198, requirements 1522, ADRs 56,
+  modules 19, headers 620 (567 public + 53 detail), `source_cpp` 249 and
+  `cli_tools` 20 unchanged. `--write` refreshed all five generated fact
+  regions.
+
 ## Unreleased — enforce-change-closure
 
 Enforce the change close-out contract in the normal static gate and tighten

@@ -15,6 +15,7 @@ writes to the repository.
 
 from __future__ import annotations
 
+import importlib.util
 import re
 import shutil
 import subprocess
@@ -24,6 +25,10 @@ import unittest
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+SPEC = importlib.util.spec_from_file_location(
+    "check_architecture_docs", REPO_ROOT / "cmake" / "check_architecture_docs.py")
+docs_gate = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(docs_gate)
 IGNORED_NAMES = {
     ".git",
     "graphify-out",
@@ -282,7 +287,7 @@ class ArchitectureFactsIntegrationTest(unittest.TestCase):
                 "# Amendment\n\n"
                 "Date: 2026-12-19\n"
                 "Status: accepted\n\n"
-                f"requirements actual {facts['requirements']}\n",
+                f"- requirements: {facts['requirements']}\n",
                 encoding="utf-8")
             amended_check = run_change_facts(root, mismatch)
             self.assertEqual(amended_check.returncode, 0,
@@ -303,14 +308,12 @@ class ArchitectureFactsIntegrationTest(unittest.TestCase):
             facts = show_facts(root)
             text = amendment.read_text(encoding="utf-8")
             missing_lines: list[str] = []
-            if not re.search(
-                    rf"(?<![0-9A-Za-z]){facts['requirements']}(?![0-9A-Za-z])",
-                    text):
+            if not docs_gate._has_structured_fact_line(
+                    text, "requirements", facts["requirements"]):
                 missing_lines.append(
                     f"requirements: **{facts['requirements']}**")
-            if not re.search(
-                    rf"(?<![0-9A-Za-z]){facts['archived_changes']}"
-                    rf"(?![0-9A-Za-z])", text):
+            if not docs_gate._has_structured_fact_line(
+                    text, "archived_changes", facts["archived_changes"]):
                 missing_lines.append(
                     f"archived changes: **{facts['archived_changes']}**")
             if missing_lines:
