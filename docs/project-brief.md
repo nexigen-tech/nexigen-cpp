@@ -21,7 +21,7 @@
 | `requirements` | 1521 |
 | `scenarios` | 4332 |
 | `adrs` | 56 |
-| `archived_changes` | 331 |
+| `archived_changes` | 332 |
 <!-- architecture-facts:end -->
 
 ## 1. Что это

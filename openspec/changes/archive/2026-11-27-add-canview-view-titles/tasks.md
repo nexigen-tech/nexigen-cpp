@@ -30,4 +30,4 @@
 ## 5. Workflow follow-up
 
 - [x] 5.1 Run `openspec validate add-canview-view-titles` (valid).
-- [ ] 5.2 Archive this change after review.
+- [x] 5.2 Archive this change after review. **Archive closure (2026-12-19):** archived in `e07140e` (2026-11-27); altered spec is `openspec/specs/hw/can/viewer/spec.md`; all substantive tasks complete.

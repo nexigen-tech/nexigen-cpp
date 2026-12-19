@@ -1,5 +1,36 @@
 # Changelog
 
+## Unreleased — close-archive-tails
+
+Close the five stale archived task tails so `openspec validate --archived` is
+green across the whole archive, and record the closure rule. No runtime,
+production code, spec behavior or threshold changes.
+
+- **Closed archived task tails (Archive closure 2026-12-19).**
+  - `2026-11-07-refactor-logging-json-deserialization`: marked the final archive
+    task complete — archived at this path in `9fe318d`, all 19 substantive tasks
+    complete.
+  - `2026-11-11-refactor-complexity-hotspots`: marked task 6.4 complete after
+    re-verifying `check_naming.py` and `check_result_value.py` exit 0, static
+    ladder green, `clang-format --dry-run --Werror` clean on surviving `a7e7929`
+    C++ files, and `graphify-out/` current.
+  - `2026-11-27-add-canview-view-titles`: marked task 5.2 complete — archived in
+    `e07140e`, altered spec `openspec/specs/hw/can/viewer/spec.md`.
+  - `2026-11-27-fix-com-multi-publisher-sequence`: marked task 6.2 complete —
+    archived in `e07140e`, altered spec
+    `openspec/specs/com/event-system/spec.md`.
+  - `2026-12-17-app-compile-surface-wave2`: marked task 5.1 complete —
+    verification debt closed by archived `2026-12-17-close-full-test-matrix`
+    (8/8 matrix cells PASS on `HEAD 9ab088f` plus applied working tree).
+- **Archive-tail rule.** Added item 6 to `### Archive facts verification` in
+  `docs/agents/quality-gates.md`: `openspec validate --archived` must stay green;
+  a resolved or superseded unchecked task in an archived change is marked `[x]`
+  with a short evidence note appended, never deleted or left red.
+- **Facts after archive:** `archived_changes 331 → 332`; capabilities 198,
+  requirements 1521, scenarios 4332, ADRs 56, modules 19, headers 620 (567 + 53),
+  `source_cpp` 249 and `cli_tools` 20 unchanged. `--write` refreshed all five
+  generated fact regions.
+
 ## Unreleased — change-closure-facts
 
 Add a mechanical close-out contract for change facts without changing runtime,

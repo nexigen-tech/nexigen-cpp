@@ -34,4 +34,4 @@
 ## 6. Workflow follow-up
 
 - [x] 6.1 Run `openspec validate fix-com-multi-publisher-sequence` (valid).
-- [ ] 6.2 Archive this change after review.
+- [x] 6.2 Archive this change after review. **Archive closure (2026-12-19):** archived in `e07140e` (2026-11-27); altered spec is `openspec/specs/com/event-system/spec.md`; all substantive tasks complete.

@@ -45,4 +45,4 @@
 
 ## Workflow follow-up
 
-- [ ] Archive the change after the project's review requirements are satisfied.
+- [x] Archive the change after the project's review requirements are satisfied. **Archive closure (2026-12-19):** archived at this path in commit `9fe318d`; all 19 substantive tasks complete.

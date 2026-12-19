@@ -230,6 +230,11 @@ changes legitimately diverge as later changes raise facts.
    expected number unqualified.
 5. **Immutability:** archived delta specs and as-planned expectations stay
    historical; current `openspec/specs/` is authoritative for merged behavior.
+6. **Archived task tails:** `openspec validate --archived` MUST stay green. An
+   archived change whose remaining unchecked task is already complete or
+   superseded is closed by marking that task `[x]` with a short evidence note
+   (archive commit, follow-up change, or re-verified gate) appended to the task;
+   never delete the task or leave the archive red.
 
 ## Docs drift
 

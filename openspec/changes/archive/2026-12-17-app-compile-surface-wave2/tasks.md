@@ -121,9 +121,9 @@ Doxygen comments in every touched header.
 
 ## 5. Verification
 
-- [ ] 5.1 Compile and pass 100% of unit/integration/CLI tests under Debug, Release
+- [x] 5.1 Compile and pass 100% of unit/integration/CLI tests under Debug, Release
   (`-O3 -march=native -flto` with latency gates), TSan and ASan with `-j 64`, including COM
-  and COM-free configurations and all app/policy/compile-surface/packaging tests.
+  and COM-free configurations and all app/policy/compile-surface/packaging tests. **Archive closure (2026-12-19):** verification debt closed by archived `2026-12-17-close-full-test-matrix` (8/8 matrix cells PASS on `HEAD 9ab088f` plus applied working tree; recorded in its design.md and CHANGELOG.md); no code/test edits here.
 - [x] 5.2 Run `tests/packaging/smoke_test.sh` on COM and COM-free builds; verify all eight
   documented support headers install/compile as expected, public header count 567 and
   installed-header self-compilation passes.

@@ -42,7 +42,7 @@
 - [x] 6.1 Compile and pass 100% of unit tests in all four configurations: Debug, Release (`-O3 -march=native -flto`, latency gates), ThreadSanitizer (`-DNEXIGEN_ENABLE_TSAN=ON`), AddressSanitizer (`-DNEXIGEN_ENABLE_ASAN=ON`). Verify each configuration reports zero failures and the Release latency gates stay within their budgets.
 - [x] 6.2 Diff the symbol baselines from 1.1 against the post-change `nm` output for `libnexigen_{logging,metrics,com,exec,phm,sm}.a`. Verify no public (`T`) symbol was removed or added; only internal (`t`/`W`) additions are acceptable.
 - [x] 6.3 Diff all CLI goldens from 1.1 and the test-name/assertion inventory. Verify identical output and exit codes, unchanged `run_suite` names, and assertion counts ≥ baseline.
-- [ ] 6.4 Run the project gates: `cmake/check_naming.py`, `cmake/check_result_value.py`, `clang-format` check, plus `graphify update .`. Verify each exits 0 and the graph rebuild completes.
+- [x] 6.4 Run the project gates: `cmake/check_naming.py`, `cmake/check_result_value.py`, `clang-format` check, plus `graphify update .`. Verify each exits 0 and the graph rebuild completes. **Archive closure (2026-12-19):** re-verified on the current tree: `cmake/check_naming.py` and `cmake/check_result_value.py` exit 0, static ladder (`scripts/run-quality-gates.sh`) green, `clang-format --dry-run --Werror` clean on surviving C++ files changed by `a7e7929`, and `graphify-out/` refreshed and current.
 - [x] 6.5 Run `openspec validate refactor-complexity-hotspots --strict` and `openspec validate --specs`. Verify both report the change and specs as valid.
 
 ## Workflow follow-up
