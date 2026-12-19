@@ -78,6 +78,8 @@ EXPECTED_FACTS_NAME = "expected-facts.tsv"
 EXPECTED_FACTS_HEADER = "# fact\tbefore\tafter"
 AMENDMENT_DATE = re.compile(r"^Date:\s*\d{4}-\d{2}-\d{2}\s*$", re.M)
 AMENDMENT_STATUS = re.compile(r"^Status:\s*\S", re.M)
+AMENDMENT_REFERENCE = re.compile(
+    r"(?<![A-Za-z0-9_.-])(?:[A-Za-z0-9_.-]+/)*amendment\.md(?![A-Za-z0-9_.-])")
 ARCHIVED_CHANGE_NAME = re.compile(r"^\d{4}-\d{2}-\d{2}-.+$")
 
 RANK_ROW = re.compile(r"^([RL])(\d+)$")
@@ -267,7 +269,8 @@ def collect_facts(root: Path,
 
 
 def parse_expected_facts(
-        text: str) -> tuple[dict[str, tuple[int, int]], list[str]]:
+        text: str, source: str = EXPECTED_FACTS_NAME
+) -> tuple[dict[str, tuple[int, int]], list[str]]:
     """Parse a change's expected-facts.tsv strictly without writing files."""
     rows: dict[str, tuple[int, int]] = {}
     seen: set[str] = set()
@@ -280,24 +283,24 @@ def parse_expected_facts(
             header_seen = True
             if raw != EXPECTED_FACTS_HEADER:
                 errors.append(
-                    f"{EXPECTED_FACTS_NAME}:{number}: expected header "
+                    f"{source}:{number}: expected header "
                     f"'{EXPECTED_FACTS_HEADER}'")
                 return rows, errors
             continue
         cells = raw.split("\t")
         if len(cells) != 3:
             errors.append(
-                f"{EXPECTED_FACTS_NAME}:{number}: expected 3 tab-separated "
+                f"{source}:{number}: expected 3 tab-separated "
                 f"fields, got {len(cells)}")
             continue
         key, before_text, after_text = cells
         if key not in FACT_ORDER:
             errors.append(
-                f"{EXPECTED_FACTS_NAME}:{number}: unknown fact '{key}'")
+                f"{source}:{number}: unknown fact '{key}'")
             continue
         if key in seen:
             errors.append(
-                f"{EXPECTED_FACTS_NAME}:{number}: fact '{key}' is declared "
+                f"{source}:{number}: fact '{key}' is declared "
                 f"twice")
             continue
         seen.add(key)
@@ -306,7 +309,7 @@ def parse_expected_facts(
         for label, value_text in (("before", before_text), ("after", after_text)):
             if not re.fullmatch(r"\d+", value_text):
                 errors.append(
-                    f"{EXPECTED_FACTS_NAME}:{number}: {label} value "
+                    f"{source}:{number}: {label} value "
                     f"'{value_text}' is not a non-negative base-10 integer")
                 valid = False
                 continue
@@ -315,13 +318,35 @@ def parse_expected_facts(
             rows[key] = (values[0], values[1])
     if not header_seen:
         errors.append(
-            f"{EXPECTED_FACTS_NAME}: missing header '{EXPECTED_FACTS_HEADER}'")
+            f"{source}: missing header '{EXPECTED_FACTS_HEADER}'")
         return rows, errors
     for key in FACT_ORDER:
         if key not in seen:
             errors.append(
-                f"{EXPECTED_FACTS_NAME}: missing fact '{key}'")
+                f"{source}: missing fact '{key}'")
     return rows, errors
+
+
+def check_active_changes(root: Path) -> list[str]:
+    """Require a valid expected-facts.tsv for every active change directory."""
+    changes_dir = root / "openspec" / "changes"
+    if not changes_dir.is_dir():
+        return []
+    errors: list[str] = []
+    for change in sorted(changes_dir.iterdir(), key=lambda path: path.name):
+        if not change.is_dir() or change.name == "archive":
+            continue
+        relative = f"openspec/changes/{change.name}/{EXPECTED_FACTS_NAME}"
+        facts_path = change / EXPECTED_FACTS_NAME
+        if not facts_path.is_file():
+            errors.append(
+                f"{relative}: file not found (active change requires "
+                f"{EXPECTED_FACTS_NAME})")
+            continue
+        _, parse_errors = parse_expected_facts(
+            facts_path.read_text(encoding="utf-8"), source=relative)
+        errors.extend(parse_errors)
+    return errors
 
 
 def resolve_change_phase(
@@ -402,7 +427,8 @@ def validate_amendment(
                     f"missing actual value {actual} for `{key}`")
     referenced = any(
         (change_dir / name).is_file()
-        and "amendment.md" in (change_dir / name).read_text(encoding="utf-8")
+        and AMENDMENT_REFERENCE.search(
+            (change_dir / name).read_text(encoding="utf-8"))
         for name in ("proposal.md", "design.md", "tasks.md"))
     if not referenced:
         reasons.append(
@@ -1037,10 +1063,16 @@ def run(root: Path, table_path: Path, doc_paths: list[Path],
         print(f"architecture-facts: {len(fact_errors)} error(s) in fact sources")
         return 1
 
+    active_errors = check_active_changes(root)
     if fact_docs is None:
         fact_docs = _default_fact_docs(root, doc_paths)
 
     if write:
+        if active_errors:
+            for message in active_errors:
+                print(message)
+            print(f"architecture-facts: {len(active_errors)} mismatch(es)")
+            return 1
         new_texts: dict[Path, str] = {}
         errors: list[str] = []
         for path in fact_docs:
@@ -1067,6 +1099,7 @@ def run(root: Path, table_path: Path, doc_paths: list[Path],
         ranks, errors = parse_table(table_path.read_text(encoding="utf-8"))
     else:
         ranks, errors = {}, [f"architecture-docs: rank table not found: {table_path}"]
+    errors.extend(active_errors)
 
     authorities, authority_errors = load_authorities(root)
     errors.extend(authority_errors)
@@ -1263,6 +1296,24 @@ def _selftest() -> int:
         cases.append((
             "active change phase",
             not errors and path == active.resolve() and phase == "active"))
+        expect("active change missing expected facts",
+               check_active_changes(root),
+               "openspec/changes/active-one/expected-facts.tsv: file not "
+               "found")
+        (active / EXPECTED_FACTS_NAME).write_text(
+            expected_tsv, encoding="utf-8")
+        cases.append((
+            "active change valid expected facts",
+            not check_active_changes(root)))
+        (active / EXPECTED_FACTS_NAME).write_text(
+            expected_tsv.replace(EXPECTED_FACTS_HEADER, "fact\tbefore\tafter"),
+            encoding="utf-8")
+        expect("active change malformed expected facts",
+               check_active_changes(root),
+               "openspec/changes/active-one/expected-facts.tsv:1: "
+               "expected header")
+        (active / EXPECTED_FACTS_NAME).write_text(
+            expected_tsv, encoding="utf-8")
         path, phase, errors = resolve_change_phase(
             root, "openspec/changes/archive/2026-12-19-archived-one")
         cases.append((
@@ -1313,6 +1364,27 @@ def _selftest() -> int:
                validate_amendment(drift, mismatched),
                "missing mismatched fact name `requirements`")
         amendment.write_text(valid_amendment, encoding="utf-8")
+        (drift / "proposal.md").write_text(
+            "See ./amendment.md for the correction.\n", encoding="utf-8")
+        cases.append((
+            "amendment relative path reference",
+            not validate_amendment(drift, mismatched)))
+        (drift / "proposal.md").write_text(
+            "See [amendment.md](amendment.md) for the correction.\n",
+            encoding="utf-8")
+        cases.append((
+            "amendment markdown link reference",
+            not validate_amendment(drift, mismatched)))
+        (drift / "proposal.md").write_text(
+            "See old-amendment.md for the correction.\n", encoding="utf-8")
+        expect("amendment substring name rejected",
+               validate_amendment(drift, mismatched),
+               "not referenced as amendment.md")
+        (drift / "proposal.md").write_text(
+            "See amendment.md.bak for the correction.\n", encoding="utf-8")
+        expect("amendment substring suffix rejected",
+               validate_amendment(drift, mismatched),
+               "not referenced as amendment.md")
         (drift / "proposal.md").write_text(
             "No pointer here.\n", encoding="utf-8")
         expect("amendment unreferenced",

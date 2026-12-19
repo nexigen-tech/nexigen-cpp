@@ -198,6 +198,30 @@ class ArchitectureFactsIntegrationTest(unittest.TestCase):
             self.assertIn("fact `capabilities` is 68",
                           log.read_text(encoding="utf-8"))
 
+    def test_shared_runner_fails_on_active_change_without_expected_facts(
+            self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = copy_repo(Path(temporary))
+            init_git(root)
+            change = root / "openspec" / "changes" / "missing-facts"
+            change.mkdir(parents=True)
+            (change / "proposal.md").write_text(
+                "# Missing facts fixture\n", encoding="utf-8")
+            runner = subprocess.run(
+                ["bash", str(root / "scripts" / "run-quality-gates.sh")],
+                cwd=root,
+                capture_output=True,
+                text=True,
+                timeout=240,
+            )
+            self.assertNotEqual(runner.returncode, 0,
+                                runner.stdout + runner.stderr)
+            self.assertIn(
+                "openspec/changes/missing-facts/expected-facts.tsv",
+                runner.stdout)
+            self.assertIn("active change requires expected-facts.tsv",
+                          runner.stdout)
+
     def test_change_facts_entrypoint_scenarios(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = copy_repo(Path(temporary))

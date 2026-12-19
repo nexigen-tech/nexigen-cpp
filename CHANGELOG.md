@@ -1,5 +1,42 @@
 # Changelog
 
+## Unreleased — enforce-change-closure
+
+Enforce the change close-out contract in the normal static gate and tighten
+amendment reference matching without changing runtime, production code,
+thresholds or coverage.
+
+- **Active `expected-facts.tsv` enforcement.** `cmake/check_architecture_docs.py`
+  now adds `check_active_changes(root)` to the normal architecture-docs check
+  (`run()` in check and `--write` modes), so
+  `scripts/run-quality-gates.sh`, the git hooks, CTest and
+  `scripts/validate.sh` fail when any active change directory under
+  `openspec/changes/<slug>` lacks a valid `expected-facts.tsv`. Missing or
+  malformed files report the full change-relative path and parser row/missing
+  key; archived legacy changes without the file remain accepted.
+  `parse_expected_facts()` accepts an optional `source` label for full-path
+  diagnostics, while `--show-facts`, `--self-test` and `--check-change-facts`
+  keep their existing behavior.
+- **Exact amendment reference.** `validate_amendment()` replaces the
+  `"amendment.md" in text` substring test with the exact
+  `AMENDMENT_REFERENCE` filename/path token regex, accepting bare, relative,
+  directory-prefixed and markdown-link references while rejecting longer names
+  such as `old-amendment.md` and `amendment.md.bak`.
+- **Tests and docs.** Extended `cmake/check_architecture_docs.py --self-test`
+  with active-change and exact-reference scenarios (39 total);
+  `tests/quality/architecture_docs_gate_test.py` with normal-gate missing,
+  valid, malformed and legacy-archive active-change cases plus exact versus
+  substring amendment references (46 tests);
+  `tests/quality/architecture_facts_integration_test.py` with a shared-runner
+  entrypoint test for an active change missing `expected-facts.tsv` (6 tests);
+  updated `docs/agents/quality-gates.md` and the
+  `quality/architecture-facts` traceability note.
+- **Facts after archive:** requirements `1521 → 1522` (+1), scenarios
+  `4333 → 4337` (+4) and `archived_changes 333 → 334`; capabilities 198, ADRs
+  56, modules 19, headers 620 (567 public + 53 detail), `source_cpp` 249 and
+  `cli_tools` 20 unchanged. `--write` refreshed all five generated fact
+  regions.
+
 ## Unreleased — docs-drift-recursive-safety
 
 Extend the documentation drift gate to scan nested article and safety

@@ -196,10 +196,17 @@ Every active change MUST carry `expected-facts.tsv` in its change directory with
 header `# fact<TAB>before<TAB>after` and one non-negative integer row for each
 canonical fact key (`modules`, `headers_total`, `headers_public`,
 `headers_detail`, `source_cpp`, `cli_tools`, `capabilities`, `requirements`,
-`scenarios`, `adrs`, `archived_changes`). The `--check-change-facts <dir>` mode
-is read-only and checks one selected change during close-out; the fast
-`scripts/run-quality-gates.sh` ladder does not invoke it, because archived
-changes legitimately diverge as later changes raise facts.
+`scenarios`, `adrs`, `archived_changes`). The normal architecture-docs check
+(`python3 cmake/check_architecture_docs.py --root .`, invoked by
+`scripts/run-quality-gates.sh`, the git hooks, CTest and `scripts/validate.sh`)
+enforces this for every active change directory under `openspec/changes/<slug>`:
+a missing or malformed file fails naming the full path
+(`openspec/changes/<slug>/expected-facts.tsv`) and parser row or missing key;
+archived legacy changes without the file remain accepted.
+`--check-change-facts <dir>` remains the read-only selected-change phase
+comparator run during close-out; the fast `scripts/run-quality-gates.sh` ladder
+does not invoke it, because archived changes legitimately diverge as later
+changes raise facts.
 
 1. **Before completing close-out tasks or archiving:** run
    `python3 cmake/check_architecture_docs.py --root . --check-change-facts openspec/changes/<slug>`.
@@ -215,9 +222,12 @@ changes legitimately diverge as later changes raise facts.
 3. **Mismatch and amendments:** an archived mismatch passes only when the
    archived change has a non-empty `amendment.md` containing a
    `Date: YYYY-MM-DD` line, a `Status:` line, every mismatched fact name
-   (underscore or space form) with its actual value, and a reference to
-   `amendment.md` from at least one of `proposal.md`, `design.md` or
-   `tasks.md`; the check then exits 0 reporting the amended keys. Otherwise it
+   (underscore or space form) with its actual value, and an exact
+   `amendment.md` filename/path reference token from at least one of
+   `proposal.md`, `design.md` or `tasks.md` (a bare filename, relative or
+   directory-prefixed path, or markdown link counts; substrings such as
+   `old-amendment.md` or `amendment.md.bak` do not); the check then exits 0
+   reporting the amended keys. Otherwise it
    exits 1 naming every failed condition. Missing/malformed
    `expected-facts.tsv`, invalid change paths and combining
    `--check-change-facts` with `--write` exit 2 without writing.

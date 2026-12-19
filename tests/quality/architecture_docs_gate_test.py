@@ -242,6 +242,46 @@ class GateTest(unittest.TestCase):
 
     # --- change closure facts --------------------------------------------
 
+    def test_gate_active_change_requires_expected_facts(self) -> None:
+        change = "openspec/changes/active-one"
+        self.write(f"{change}/proposal.md", "# Proposal\n")
+        code, output = self.run_gate()
+        self.assertEqual(code, 1, output)
+        self.assertIn(
+            f"{change}/expected-facts.tsv: file not found "
+            "(active change requires expected-facts.tsv)", output)
+        self.write_change_facts(change)
+        code, output = self.run_gate()
+        self.assertEqual(code, 0, output)
+        self.assertNotIn("expected-facts.tsv", output)
+
+    def test_gate_active_change_malformed_expected_facts_fails(self) -> None:
+        change = "openspec/changes/active-bad"
+        self.write(f"{change}/proposal.md", "# Proposal\n")
+        self.write(f"{change}/expected-facts.tsv", "bad header\n")
+        code, output = self.run_gate()
+        self.assertEqual(code, 1, output)
+        self.assertIn(f"{change}/expected-facts.tsv:1: expected header", output)
+
+        self.write_change_facts(change)
+        path = self.root / change / "expected-facts.tsv"
+        path.write_text(
+            "\n".join(line for line in path.read_text(encoding="utf-8").splitlines()
+                      if not line.startswith("modules\t")) + "\n",
+            encoding="utf-8")
+        code, output = self.run_gate()
+        self.assertEqual(code, 1, output)
+        self.assertIn(f"{change}/expected-facts.tsv: missing fact 'modules'",
+                      output)
+
+    def test_gate_accepts_archived_changes_without_expected_facts(self) -> None:
+        self.assertFalse(
+            (self.root / "openspec/changes/archive/change-a" /
+             "expected-facts.tsv").exists())
+        code, output = self.run_gate()
+        self.assertEqual(code, 0, output)
+        self.assertNotIn("expected-facts.tsv", output)
+
     def test_change_facts_active_match_reports_after(self) -> None:
         change = "openspec/changes/active-change"
         self.write(f"{change}/proposal.md", "# Proposal\n")
@@ -344,6 +384,32 @@ class GateTest(unittest.TestCase):
             "amendment.md: not referenced as amendment.md in proposal.md, "
             "design.md or tasks.md", output)
 
+    def test_change_facts_amendment_reference_requires_exact_token(self) -> None:
+        change = "openspec/changes/archive/2026-12-19-archived-change"
+        self.write(f"{change}/proposal.md", "# Proposal\n")
+        facts, _ = docs_gate.collect_facts(self.root)
+        stale_after = dict(facts)
+        stale_after["requirements"] = facts["requirements"] - 1
+        self.write_change_facts(change, after=stale_after)
+        self.write(f"{change}/amendment.md",
+                   "# Amendment\n\nDate: 2026-12-19\nStatus: accepted\n\n"
+                   f"requirements actual {facts['requirements']}\n")
+        for pointer in ("See old-amendment.md.\n",
+                        "See amendment.md.bak.\n"):
+            self.write(f"{change}/proposal.md", pointer)
+            code, output = self.run_change_facts(change)
+            self.assertEqual(code, 1, output)
+            self.assertIn(
+                "amendment.md: not referenced as amendment.md in proposal.md, "
+                "design.md or tasks.md", output)
+        for pointer in ("See ./amendment.md for the correction.\n",
+                        "See [amendment.md](amendment.md) for the correction.\n"):
+            self.write(f"{change}/proposal.md", pointer)
+            code, output = self.run_change_facts(change)
+            self.assertEqual(code, 0, output)
+            self.assertIn(
+                "change-facts: ok (archived; amended: requirements)", output)
+
     def test_change_facts_expected_facts_errors_exit_2(self) -> None:
         change = "openspec/changes/active-change"
         self.write(f"{change}/proposal.md", "# Proposal\n")
@@ -407,7 +473,8 @@ class GateTest(unittest.TestCase):
         active = "openspec/changes/active-change"
         self.write(f"{active}/proposal.md", "# Proposal\n")
         archived = "openspec/changes/archive/2026-12-19-archived-change"
-        self.write(f"{archived}/proposal.md", "See amendment.md.\n")
+        self.write(f"{archived}/proposal.md",
+                   "See amendment.md for the correction.\n")
         facts, _ = docs_gate.collect_facts(self.root)
         self.write_change_facts(active, before=facts, after=facts)
         stale_after = dict(facts)
