@@ -107,7 +107,9 @@ Baseline on clean `HEAD 149f55f` (2026-12-20, after `compile-surface-wave5`):
     initialization.
   Update `cmake/tidy-baseline.tsv` only through a real pinned-analyzer run
   (`--write-baseline`) to **133 rows / 410 findings** (or record the exact
-  honest residual if a confirmed false positive must stay). Do not add
+  honest residual if a confirmed false positive must stay). **Post-archive
+  amendment:** actual honest residual is 143 rows / 450 findings; see
+  [amendment.md](amendment.md). Do not add
   `NOLINT`, suppressions, exclusions or new checks; do not touch the pin.
   Update the tidy counts in `docs/project-overview-rus.md` and the
   `quality/tidy-baseline` note in `quality/traceability.tsv`.

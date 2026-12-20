@@ -1,0 +1,24 @@
+# Post-Archive Amendment: quick-hygiene-closeout
+
+Date: 2026-12-20
+Status: Append-only correction record for
+`openspec/changes/archive/2026-12-20-quick-hygiene-closeout`.
+
+## Tidy baseline accounting
+
+The as-planned design, proposal and tasks named a post-change tidy baseline
+target of **133 rows / 410 findings** (`164 rows / 480 findings` minus the
+selected `31 rows / 70 findings` slice). The actual pinned-analyzer refresh
+(`clang-tidy==19.1.0.1`, `build-tidy`, `--scope all`, `--write-baseline`)
+recorded the honest residual **143 rows / 450 findings** in
+`cmake/tidy-baseline.tsv`.
+
+All 70 selected findings were removed from the five families with real code
+fixes and no suppressions, pin changes, or threshold changes. The additional
+10 rows / 40 findings reflect pre-existing baseline drift from earlier file
+splits (renamed test and implementation paths and their updated counts) that
+`--write-baseline` reconciled in the same fresh run. The original as-planned
+`133 / 410` wording in the archived documents remains historical; the current
+recorded values are `143 rows / 450 findings`, also documented in
+`docs/agents/quality-gates.md`, `docs/project-overview-rus.md`,
+`quality/traceability.tsv` and `CHANGELOG.md`.

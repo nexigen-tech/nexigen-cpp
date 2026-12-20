@@ -63,12 +63,15 @@ record the site/rationale instead of hiding it.
   100 % coverage/zero closure or widen exclusions and to revisit only with a
   new deterministic seam or stable measured win. Clarify the ratchet rule
   wording: rows whose target equals the floor use `-`. Update the tidy section
-  with the post-change baseline counts (target 133 rows / 410 findings).
+  with the post-change baseline counts (target 133 rows / 410 findings;
+  **post-archive amendment:** actual honest residual is 143 rows / 450
+  findings, see [amendment.md](amendment.md)).
 - [x] 2.3 Update residual prose to match the accepted list:
   - `docs/project-overview-rus.md`: replace "тяжёлые support-заголовки для
     будущей волны" with the accepted residual floors and update tidy counts
     (164/480 → 133/410 if the slice lands cleanly; otherwise actual honest
-    counts); regenerate `docs/project-overview-rus.doc` with `python3
+    counts; **post-archive amendment:** actual honest residual is 143/450,
+    see [amendment.md](amendment.md)); regenerate `docs/project-overview-rus.doc` with `python3
     scripts/regenerate-rus-docs.py`;
   - `docs/project-brief.md`: rewrite the compile-surface paragraph so wave 3's
     "следующий тяжёлый слой" is not presented as pending; state the current
@@ -128,7 +131,9 @@ record the site/rationale instead of hiding it.
   `python3 cmake/check_tidy.py --build-dir build-tidy --scope all
   --clang-tidy .venv-tidy/bin/clang-tidy --write-baseline`; then run check
   mode. Verify baseline shrinks to **133 rows / 410 findings** (or record the
-  exact honest residual if a confirmed false positive stays). Confirm no new
+  exact honest residual if a confirmed false positive stays). **Post-archive
+  amendment:** actual honest residual is 143 rows / 450 findings; see
+  [amendment.md](amendment.md). Confirm no new
   findings, no expired rows, no NOLINT/suppression and no pin change.
 
 ## 4. Verification and archive
@@ -163,5 +168,7 @@ record the site/rationale instead of hiding it.
   change. Add `## Unreleased — quick-hygiene-closeout` to `CHANGELOG.md`
   recording duplicate-annotation removal, ratchet date cleanup, accepted-floor
   documentation, tidy baseline 164/480 → 133/410 (or actual residual), gate
-  and matrix evidence, and final facts. Confirm `openspec list` empty and
+  and matrix evidence, and final facts. **Post-archive amendment:** actual
+  honest residual is 143 rows / 450 findings; see
+  [amendment.md](amendment.md). Confirm `openspec list` empty and
   `git status` clean after commit.

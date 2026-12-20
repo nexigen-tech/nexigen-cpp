@@ -42,7 +42,8 @@ without changing public API, thresholds, floors, exclusions or specs.
   (`clang-tidy==19.1.0.1`, `build-tidy`, `--scope all`, 482 TUs) re-baselined
   `cmake/tidy-baseline.tsv` through `--write-baseline` to **143 rows / 450
   findings** (from 164/480; the honest residual also reconciles pre-existing
-  split-path drift from earlier refactors, not just 133/410). `check_tidy.py`
+  split-path drift from earlier refactors, not just 133/410; recorded in the
+  archived `amendment.md`). `check_tidy.py`
   check mode passes; self-test and `tidy_gate_test.py` pass.
 - **Verification.** Targeted affected suites passed 46/46 with one existing
   skip (`can_vcan_smoke`). Static gates passed: `gen_scenario_map.py

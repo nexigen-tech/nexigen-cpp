@@ -38,6 +38,8 @@ Current measurements:
 - Fix the 31 selected tidy rows / 70 findings in existing code and shrink
   `cmake/tidy-baseline.tsv` to 133 rows / 410 findings, preserving public API,
   documented behavior, allocation/latency contracts and coverage floors.
+  **Post-archive amendment:** actual honest residual is 143 rows / 450
+  findings; see [amendment.md](amendment.md).
 
 **Non-Goals:**
 
@@ -119,7 +121,9 @@ Update stale prose:
 - `docs/project-overview.md` and `docs/architecture.md`: align compile-surface
   residual wording with the same accepted list where they mention it.
 - `docs/agents/quality-gates.md` tidy section: record the shrunk baseline
-  (133 rows / 410 findings after this change, from 164/480).
+  (133 rows / 410 findings after this change, from 164/480; **post-archive
+  amendment:** actual honest residual is 143 rows / 450 findings, see
+  [amendment.md](amendment.md)).
 
 No new ADR: no threshold, budget or decision policy changes; the content is a
 consolidation of ADR 0062/0063/0065 decisions.
@@ -140,7 +144,9 @@ the analyzer pin.
 After real fixes, run the pinned analyzer (`clang-tidy==19.1.0.1` in
 `.venv-tidy`; the system `clang-tidy` 21.1.8 does not match the pin) over
 `build-tidy` with `--scope all` and `--write-baseline`. Target baseline:
-**133 rows / 410 findings** (164/480 minus 31/70). If a selected finding is a
+**133 rows / 410 findings** (164/480 minus 31/70). **Post-archive amendment:**
+actual honest residual is 143 rows / 450 findings; see
+[amendment.md](amendment.md). If a selected finding is a
 confirmed false positive where any code change would obscure intent, keep its
 row, record the site and rationale in the change/CHANGELOG, and never add
 `NOLINT` or grow the baseline. Verify `check_tidy.py --self-test` and
@@ -159,7 +165,9 @@ row, record the site and rationale in the change/CHANGELOG, and never add
   `NEXIGEN_CLANG_TIDY=.venv-tidy/bin/clang-tidy` (or direct
   `check_tidy.py --build-dir build-tidy --scope all --clang-tidy
   .venv-tidy/bin/clang-tidy --write-baseline` then check mode), baseline
-  133 rows / 410 findings or documented honest residual.
+  133 rows / 410 findings or documented honest residual; **post-archive
+  amendment:** actual honest residual is 143 rows / 450 findings, see
+  [amendment.md](amendment.md).
 - `python3 cmake/check_architecture_docs.py --root .`,
   `python3 cmake/check_docs_links.py --root .`,
   `python3 cmake/check_traceability.py --root .`,
