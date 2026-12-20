@@ -149,3 +149,6 @@ only; refresh `expected-facts.tsv` before archiving if it lands first.
   report-only-budget requirement with two scenarios), ADRs 66 → 67, archived
   changes 346 → 347. Refresh the baseline if the sibling active change archives
   first.
+  Post-archive note (2026-12-21): the follow-up
+  `disambiguate-remaining-scenario-headings` raised the tree total to 348
+  archived changes; see [amendment.md](amendment.md) for the correction.

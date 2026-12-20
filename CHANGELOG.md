@@ -1,5 +1,37 @@
 # Changelog
 
+## Unreleased — quick-hygiene-closeout-wave2
+
+Close out the remaining governance bookkeeping after
+`test-cycle-performance` and `disambiguate-remaining-scenario-headings`:
+amend the archived facts, enforce duplicate scenario-heading rejection
+mechanically, and sync active traceability prose to the final counts, with no
+production, test, map, ratchet, compile-budget or coverage-exclusion edits and
+no new ADR.
+
+- **Archive amendment.** Added append-only `amendment.md` to archived
+  `2026-12-21-test-cycle-performance` recording `archived_changes: 348` (the
+  follow-up `disambiguate-remaining-scenario-headings` archived after it); all
+  other archived facts are unchanged. Referenced the amendment from its
+  `proposal.md`, `design.md` and `tasks.md`;
+  `check_architecture_docs.py --check-change-facts` passes on the archive.
+- **Duplicate-heading gate and spec scenario.** `cmake/gen_scenario_map.py`
+  now rejects duplicate `Scenario:` headings within one capability, naming
+  capability, heading and occurrence count, in both `--root .` and `--check`
+  runs; the self-test covers a temporary duplicate fixture and restoration.
+  Added the `quality/definition-of-done` requirement delta and
+  `Duplicate scenario heading fails` scenario (4 350 → 4 351 scenario
+  headings, 1 525 requirements unchanged).
+- **Documentation sync.** Updated `docs/agents/quality-gates.md`,
+  `docs/architecture.md`, `docs/project-overview.md`,
+  `docs/project-overview-rus.md` (and regenerated its paired `.doc`),
+  `docs/project-brief.md` and `quality/traceability.tsv` to **4 351 scenarios**,
+  **433 / 4 351 = 9.95 %** (9.9517 %), residual **3 918**, and documented the
+  duplicate-heading rule. Historical ADRs 0063–0067 remain unchanged.
+- **Unchanged map/ratchet/ADRs.** `quality/scenario-map.tsv` remains 433 data
+  rows / 433 unique annotations, all 61 `quality/ratchet.tsv` gates and floors
+  stay unchanged, and the ADR count remains 67.
+
 ## Unreleased — disambiguate-remaining-scenario-headings
 
 Rename the remaining 12 duplicate scenario headings across 7 capabilities so

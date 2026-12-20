@@ -146,6 +146,9 @@ cell/tier/gate/release bar.
   changes 346 → 347 (refresh baseline if sibling active change archived first).
   Run `--check-change-facts` on archived change. Confirm `openspec list` empty
   and `git status` clean after commit.
+  Post-archive note (2026-12-21): the follow-up
+  `disambiguate-remaining-scenario-headings` raised the tree total to 348
+  archived changes; see [amendment.md](amendment.md) for the correction.
 
 ## Workflow follow-up
 

@@ -25,6 +25,7 @@ import argparse
 import re
 import sys
 import tempfile
+from collections import Counter
 from pathlib import Path
 
 DEFAULT_OUTPUT = "quality/scenario-map.tsv"
@@ -78,6 +79,12 @@ def build(root: Path) -> tuple[list[tuple[str, str, str, str, int]], list[str], 
     total = sum(len(names) for names in known.values())
     rows: list[tuple[str, str, str, str, int]] = []
     errors: list[str] = []
+    for capability, names in known.items():
+        for scenario, count in Counter(names).items():
+            if count > 1:
+                errors.append(
+                    f"scenario: duplicate scenario heading {capability}#{scenario} "
+                    f"({count} occurrences)")
     seen: set[tuple[str, str]] = set()
     for capability, scenario, source, line in annotations(root):
         if capability not in known:
@@ -288,6 +295,23 @@ def self_test() -> int:
             print(f"self-test FAILED: dated target rule missing: {errors}")
             return 1
 
+        result_spec = root / SPEC_ROOT / "core/result/spec.md"
+        saved_spec = result_spec.read_text(encoding="utf-8")
+        result_spec.write_text(
+            saved_spec + "#### Scenario: Success is representable\n", encoding="utf-8")
+        _rows, errors, _share, _stats, _ratchet = evaluate(root, check=False)
+        duplicate = (
+            "scenario: duplicate scenario heading "
+            "core/result#Success is representable (2 occurrences)")
+        if duplicate not in errors:
+            print(f"self-test FAILED: duplicate heading not rejected: {errors}")
+            return 1
+        result_spec.write_text(saved_spec, encoding="utf-8")
+        _rows, errors, _share, _stats, _ratchet = evaluate(root, check=False)
+        if any("duplicate scenario heading" in error for error in errors):
+            print(f"self-test FAILED: restored fixture still reports duplicate: {errors}")
+            return 1
+
         (root / "tests/core/core_test.cpp").write_text(
             "// @scenario core/result#Missing scenario\n", encoding="utf-8")
         _rows, errors, _share, _stats, _ratchet = evaluate(root, check=False)
@@ -300,7 +324,8 @@ def self_test() -> int:
         if not any("unknown capability ghost/capability" in error for error in errors):
             print(f"self-test FAILED: unknown capability was accepted: {errors}")
             return 1
-        print("scenario map self-test: global/module floors, targets, scopes and annotations checked")
+        print("scenario map self-test: global/module floors, targets, scopes, annotations "
+              "and duplicate headings checked")
         return 0
 
 

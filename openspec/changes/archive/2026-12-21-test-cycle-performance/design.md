@@ -205,3 +205,6 @@ Add `cmake/report_test_cycle.py`:
   capabilities 198 unchanged; requirements 1 524 → 1 525, scenarios 4 348 →
   4 350, ADRs 66 → 67, archived changes 346 → 347 (refresh baseline if sibling
   active change archives first).
+  Post-archive note (2026-12-21): the follow-up
+  `disambiguate-remaining-scenario-headings` raised the tree total to 348
+  archived changes; see [amendment.md](amendment.md) for the correction.

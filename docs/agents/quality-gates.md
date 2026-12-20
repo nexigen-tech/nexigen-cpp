@@ -70,14 +70,14 @@ annotations and missing global rows fail too. Staged module shares are
 computed from the same parsed spec headings, so one subsystem's annotations
 cannot hide a regression or stalled wave in another.
 
-Current wave 2 (ADR 0066, headings completed by ADR 0067): **433 / 4 348
-scenarios = 9.96 %** globally (floor **9.95**; target 100 dated 2027-03-31),
+Current wave 2 (ADR 0066, headings completed by ADR 0067): **433 / 4 351
+scenarios = 9.95 %** globally (floor **9.95**; target 100 dated 2027-03-31),
 with module floors `app` 40.82 (109/267), `com` 37.05 (73/197), `exec` 20.26
 (93/459), plus unchanged `core` 8.63 (24/278), `canopen` 8.10 (9/111), `hw`
 7.29 (27/370) and `synchro` 100.0 (98/98; target=floor=100, dateless). Wave 2
 binds four complete capabilities (`com/publish-subscribe`, `app/application`,
 `exec/process-supervision`, `app/runtime`) truthfully beside real assertions;
-the residual 3 915 scenarios stay staged for later waves. The change archived
+the residual 3 918 scenarios stay staged for later waves. The change archived
 at 431 / 9.91 % because two spec headings were verbatim duplicates
 (`a late consumer learns the schema` twice in `com/publish-subscribe` and
 `A failed drop starts nothing` twice in `exec/process-supervision`); its
@@ -93,9 +93,13 @@ unknown scenario/capability annotations and valid staged rows. Wave 1
 
 The follow-up `disambiguate-remaining-scenario-headings` renamed the remaining
 12 duplicate scenario headings across 7 capabilities (second occurrences only),
-so all **4 350 scenario headings** now have unique `(capability, scenario)`
-keys. `quality/scenario-map.tsv` remains **433 data rows** at **433 / 4 350 =
-9.95 %** globally with residual **3 917**; all ratchet floors are unchanged.
+so all existing scenario headings now have unique `(capability, scenario)`
+keys; with the uniqueness scenario added, all **4 351 scenario headings** are
+unique. Duplicate `Scenario:` headings within one capability now fail
+`gen_scenario_map.py --check` naming the capability, heading and occurrence
+count (self-test covered). `quality/scenario-map.tsv` remains **433 data rows**
+at **433 / 4 351 = 9.95 %** globally with residual **3 918**; all ratchet floors
+are unchanged.
 
 ## RTTI policy
 
