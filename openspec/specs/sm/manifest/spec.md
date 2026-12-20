@@ -85,7 +85,7 @@ declare. Manifests without `state_machines` SHALL remain valid.
 - **WHEN** an LSM names a Function Group absent from `function_groups`
 - **THEN** validation fails
 
-#### Scenario: Existing manifest remains valid
+#### Scenario: Manifest without state machines passes LSM validation
 
 - **WHEN** a manifest omits `state_machines`
 - **THEN** validation succeeds

@@ -91,6 +91,12 @@ unknown scenario/capability annotations and valid staged rows. Wave 1
 `exec/instance-lifecycle`, `synchro/{generator,consumer,protocol}`,
 `hw/can/transport`) truthfully beside real assertions.
 
+The follow-up `disambiguate-remaining-scenario-headings` renamed the remaining
+12 duplicate scenario headings across 7 capabilities (second occurrences only),
+so all **4 350 scenario headings** now have unique `(capability, scenario)`
+keys. `quality/scenario-map.tsv` remains **433 data rows** at **433 / 4 350 =
+9.95 %** globally with residual **3 917**; all ratchet floors are unchanged.
+
 ## RTTI policy
 
 ```sh

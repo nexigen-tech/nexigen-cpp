@@ -142,7 +142,7 @@ Export SHALL run on a low-priority writer fed by a bounded queue, SHALL report p
 - **WHEN** a large selection is exported
 - **THEN** the UI continues to drain capture and render while progress is shown
 
-#### Scenario: Cancel
+#### Scenario: Export cancellation removes the partial file
 - **WHEN** the export is cancelled
 - **THEN** the partial file is removed and the cancelled status is shown
 
@@ -214,10 +214,10 @@ Every public session enum and struct SHALL provide a canonical string representa
 - **WHEN** a `CanViewSessionHeader` is serialized and parsed back
 - **THEN** its format, version, boot token, channels, and EDS bindings survive the round-trip
 
-#### Scenario: Frame record
+#### Scenario: Frame record round-trips
 - **WHEN** a `CanViewFrameRecord` is serialized and parsed back
 - **THEN** its hardware time, channel, identifier, flags, and payload survive the round-trip
 
-#### Scenario: Gap record
+#### Scenario: Gap record round-trips
 - **WHEN** a `CanViewGapRecord` is serialized and parsed back
 - **THEN** its reason, count, and reference time survive the round-trip

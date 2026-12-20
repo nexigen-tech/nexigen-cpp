@@ -1,5 +1,58 @@
 # Changelog
 
+## Unreleased — disambiguate-remaining-scenario-headings
+
+Rename the remaining 12 duplicate scenario headings across 7 capabilities so
+every `(capability, scenario)` key is unique, with no production, behavior,
+annotation, test, map or ratchet changes and no new ADR.
+
+- **Spec heading cleanup (12 renames / 7 capabilities; second occurrences
+  only).**
+  - `sm/manifest`: `Existing manifest remains valid` →
+    `Manifest without state machines passes LSM validation`.
+  - `tracing/examples`: `The example is self-contained` →
+    `Perfetto example is self-contained`.
+  - `app/compile-surface`: `The header carries no runtime body` → `The
+    TelemetryCore header carries no runtime body`; `Built-in policies link
+    without consumer instantiation` → `Built-in TelemetryCore policies link
+    without consumer instantiation`; `All four built-in policies are covered` →
+    `All four TelemetryCore built-in policies are covered`.
+  - `logging/config-json`: `Malformed scalar rejects the document` →
+    `Malformed daemon scalar rejects the document`.
+  - `hw/can/viewer-session`: `Cancel` → `Export cancellation removes the
+    partial file`; `Frame record` → `Frame record round-trips`; `Gap record` →
+    `Gap record round-trips`.
+  - `canopen/core`: `Interleaved nodes` → `Monitor advances interleaved nodes
+    independently`.
+  - `diagnostics/examples`: `Example runs to exit zero` → `Histogram example
+    runs to exit zero`; `Example seeds its own data and needs no harness` →
+    `Histogram example seeds its own data and needs no harness`.
+
+  Requirement prose, requirement names, first occurrences, WHEN/THEN steps and
+  totals (198 capabilities, 1 525 requirements, 4 350 scenarios) are unchanged;
+  `.openspec.yaml` keeps `skip_specs: true` for the OpenSpec 1.14.3
+  scenario-rename limitation.
+- **Unique keys; map and ratchet unchanged.** The repository-wide duplicate
+  scan reports **0 duplicate scenario headings** across all 4 350 keys.
+  `quality/scenario-map.tsv` remains **433 data rows / 433 unique annotations**
+  at **433 / 4 350 = 9.95 %** globally (floor 9.95), residual **3 917**;
+  `quality/ratchet.tsv` remains **61 gates** with unchanged floors
+  (global 9.95, `app` 40.82, `com` 37.05, `exec` 20.26, `core` 8.63,
+  `canopen` 8.10, `hw` 7.29, `synchro` 100.0). No annotations or tests changed
+  and no ADR was added (ADR 0067 records the duplicate-heading policy).
+- **Docs.** Updated the scenario-binding section of
+  `docs/agents/quality-gates.md` with the duplicate-free state.
+- **Verification.** `openspec validate
+  disambiguate-remaining-scenario-headings --strict`,
+  `gen_scenario_map.py --self-test` and `--root . --check`,
+  `check_ratchet.py`, `check_traceability.py`,
+  `check_architecture_docs.py`, `check_docs_links.py`, `check_vocabulary.py`,
+  `scripts/run-quality-gates.sh`, and post-archive `openspec validate
+  --archived --strict` (347 passed / 0 failed before archive) pass; facts
+  unchanged (19 modules, 620 headers = 567 + 53, `source_cpp` 249, 20 CLI
+  tools, 198 capabilities, 1 525 requirements, 4 350 scenarios, 67 ADRs) with
+  archived changes 347 → 348.
+
 ## Unreleased — test-cycle-performance
 
 Profile and speed up the canonical test cycle with test-only/script

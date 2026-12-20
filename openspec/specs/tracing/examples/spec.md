@@ -39,7 +39,7 @@ The project SHALL provide a self-contained executable `ex_perfetto_chrome_trace`
 - **WHEN** the example's console output is read
 - **THEN** it names the produced file and explains how to load it at `ui.perfetto.dev` to visualize the execution timeline
 
-#### Scenario: The example is self-contained
+#### Scenario: Perfetto example is self-contained
 
 - **WHEN** the example is built and run outside the test harness
 - **THEN** it creates its own configuration and output location, requires no test execution_manager or fixture, and depends only on the public tracing API

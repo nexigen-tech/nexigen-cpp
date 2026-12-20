@@ -73,7 +73,7 @@ field is malformed: a wrong-typed string or unsigned value, an unknown
 non-object documents SHALL be ignored; no exception SHALL escape under
 `JSON_NOEXCEPTION=1`.
 
-#### Scenario: Malformed scalar rejects the document
+#### Scenario: Malformed daemon scalar rejects the document
 
 - **WHEN** `service_name` is not a string or `max_file_size_mb` is not an
   in-range unsigned value

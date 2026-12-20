@@ -220,7 +220,7 @@ The core SHALL provide a passive, single-threaded monitor that consumes frames i
 - **WHEN** a successful SDO write changes TPDO1 of node 2 and a later TPDO1 frame is fed
 - **THEN** the later result carries the incremented epoch and the new configuration
 
-#### Scenario: Interleaved nodes
+#### Scenario: Monitor advances interleaved nodes independently
 - **WHEN** frames from two nodes are fed interleaved
 - **THEN** each node's SDO assembly and configuration advance independently
 

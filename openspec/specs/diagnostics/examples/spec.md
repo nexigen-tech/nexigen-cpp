@@ -75,12 +75,12 @@ The example SHALL print count, sum, min, max, `p50`/`p90`/`p99`/`p99.9`, a per-b
 
 `ex_stopwatch_histogram` SHALL be a self-contained executable under `examples/diagnostics/`, registered through the shared `nexigen_add_example` helper against the `nexigen::diagnostics` and `nexigen::metrics` targets, exposed as a CTest entry with the `examples` label and the shared timeout, exiting 0 on success, and passing under the project's Debug, Release, ThreadSanitizer, and AddressSanitizer configurations.
 
-#### Scenario: Example runs to exit zero
+#### Scenario: Histogram example runs to exit zero
 
 - **WHEN** `ex_stopwatch_histogram` is built and launched directly (or via CTest) without arguments
 - **THEN** it completes its demonstration, exits with status 0, and emits no sanitizer diagnostics in any build mode
 
-#### Scenario: Example seeds its own data and needs no harness
+#### Scenario: Histogram example seeds its own data and needs no harness
 
 - **WHEN** the example is run outside any test execution_manager
 - **THEN** it creates its own clock, provider, workloads and bucket bounds, requires no fixture or pre-existing files, and prints its report to stdout

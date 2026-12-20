@@ -164,7 +164,7 @@ recorded budget (≤ 15 headers), while the stop atomic and lock-free run loop r
   split, and the header reaches neither `nlohmann/json.hpp` nor the telemetry implementation
   headers through its own includes
 
-#### Scenario: The header carries no runtime body
+#### Scenario: The TelemetryCore header carries no runtime body
 
 - **WHEN** `nexigen/app/telemetry_core.hpp` is inspected
 - **THEN** it declares the class, factories and pure concept over the opaque implementation
@@ -193,14 +193,14 @@ The library SHALL explicitly instantiate `TelemetryCore<Policy>` and
 `nexigen/app/telemetry_core.hpp`. A built-in consumer SHALL link the library instantiation;
 another `Iceoryx2Policy` tag is a custom policy and uses the definitions support header.
 
-#### Scenario: Built-in policies link without consumer instantiation
+#### Scenario: Built-in TelemetryCore policies link without consumer instantiation
 
 - **WHEN** a program calls `make_telemetry_core<policies::ConsolePolicy>()` (and likewise for
   File, Null and the canonical Iceoryx2 policy) and links `nexigen::app`
 - **THEN** it links and its object file contains no definition of the instantiated
   `TelemetryCore` members or factory
 
-#### Scenario: All four built-in policies are covered
+#### Scenario: All four TelemetryCore built-in policies are covered
 
 - **WHEN** the compiled instantiation units and probe executables are inspected
 - **THEN** each of the four built-in policies has exactly one explicit instantiation and its
