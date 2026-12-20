@@ -35,9 +35,7 @@
 #include <nexigen/app/application_templates.hpp>
 #include <nexigen/app/detail/application_impl_state.hpp>
 #include <nexigen/app/detail/telemetry_core_impl.hpp>
-#include <nexigen/app/embedded_time_base.hpp>
 #include <nexigen/app/sigpipe_guard.hpp>
-#include <nexigen/com/event/event_consumer_set.hpp>
 #include <nexigen/com/pubsub/node.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/phm/health_state.hpp>
@@ -100,12 +98,11 @@ ApplicationImplState<Policy>::initialize(int argc, const char* const argv[]) noe
     }
 
     if (mode_ == TimeBaseMode::Embedded) {
-        embedded_ = std::make_unique<detail::EmbeddedTimeBase>(app_name_);
-        if (!embedded_->is_open()) {
+        if (!embedded_.initialize(app_name_)) {
             return std::unexpected(ApplicationCreateError{
                 core::ErrorCode::SystemError, "app: embedded time base could not be created\n"});
         }
-        settings.chrono.segment_name = embedded_->name();
+        settings.chrono.segment_name = embedded_.name();
     }
 
     sigpipe_ = std::make_unique<detail::SigpipeGuard>();
@@ -133,8 +130,7 @@ ApplicationImplState<Policy>::initialize(int argc, const char* const argv[]) noe
                                 std::string(core::to_string(status.error())) + "\n"});
     }
 
-    consumer_set_.emplace(*node_);
-    if (!*consumer_set_) {
+    if (!consumer_set_.initialize(*node_)) {
         return std::unexpected(ApplicationCreateError{
             core::ErrorCode::SystemError, "app: event consumer set could not be created\n"});
     }
@@ -159,8 +155,7 @@ template <class Policy> core::Result<StopReason> ApplicationImplState<Policy>::r
             wait_failed = true;
             return false;
         }
-        auto waited = consumer_set_->wait_for(std::chrono::milliseconds{100});
-        if (!waited) {
+        if (!consumer_set_.wait_for(std::chrono::milliseconds{100})) {
             wait_failed = true;
             return false;
         }
@@ -212,11 +207,11 @@ ApplicationImplState<Policy>::tracer_for(std::string_view scope) noexcept {
 template <class Policy>
 bool ApplicationImplState<Policy>::attach_input(com::IEventConsumer& consumer,
                                                 std::string_view service) noexcept {
-    if (!consumer_set_) {
+    if (!consumer_set_.valid()) {
         record_failure(service, "event consumer set is not initialized");
         return false;
     }
-    if (auto attached = consumer_set_->attach(consumer); !attached) {
+    if (!consumer_set_.attach(consumer)) {
         record_failure(service, "event consumer could not be attached");
         return false;
     }

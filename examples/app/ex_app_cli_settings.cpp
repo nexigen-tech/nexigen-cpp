@@ -5,6 +5,7 @@
 // the settings through the command-line overload, and runs a fifteen-second
 // paced workload that writes logs, metric batches, three nested traces and
 // chrono snapshots to files.
+#include <nexigen/chrono/time_base_client.hpp>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>

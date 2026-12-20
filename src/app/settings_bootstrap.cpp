@@ -13,6 +13,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <memory>
+#include <new>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -24,8 +25,10 @@
 #include <nexigen/app/command_line.hpp>
 #include <nexigen/app/detail/application_impl_definitions.hpp>
 #include <nexigen/app/detail/application_supervision.hpp>
+#include <nexigen/app/embedded_time_base.hpp>
 #include <nexigen/app/supervision_channels.hpp>
 #include <nexigen/app/supervision_settings.hpp>
+#include <nexigen/com/event/event_consumer_set.hpp>
 #include <nexigen/com/field/field.hpp>
 #include <nexigen/com/pubsub/client.hpp>
 #include <nexigen/com/pubsub/loss_info.hpp>
@@ -149,6 +152,58 @@ parse_identity_only(int argc, const char* const argv[], app::Settings& out) {
 }
 
 } // namespace
+
+void EmbeddedTimeBaseDeleter::operator()(EmbeddedTimeBase* base) const noexcept {
+    delete base;
+}
+
+EmbeddedTimeBaseGuard::~EmbeddedTimeBaseGuard() = default;
+
+bool EmbeddedTimeBaseGuard::initialize(std::string_view suffix) noexcept {
+    base_.reset(new (std::nothrow) EmbeddedTimeBase(suffix));
+    return base_ != nullptr && base_->is_open();
+}
+
+bool EmbeddedTimeBaseGuard::is_open() const noexcept {
+    return base_ != nullptr && base_->is_open();
+}
+
+const std::string& EmbeddedTimeBaseGuard::name() const noexcept {
+    static const std::string empty{};
+    return base_ != nullptr ? base_->name() : empty;
+}
+
+/// @brief Compiled wait-set state behind `ApplicationConsumerSet`.
+class ApplicationConsumerSet::Impl {
+public:
+    explicit Impl(com::Node& node) noexcept : set(node) {}
+
+    com::EventConsumerSet<16> set;
+};
+
+ApplicationConsumerSet::ApplicationConsumerSet() noexcept = default;
+ApplicationConsumerSet::~ApplicationConsumerSet() = default;
+
+bool ApplicationConsumerSet::initialize(com::Node& node) noexcept {
+    impl_.reset(new (std::nothrow) Impl(node));
+    return impl_ != nullptr && static_cast<bool>(impl_->set);
+}
+
+bool ApplicationConsumerSet::valid() const noexcept {
+    return impl_ != nullptr && static_cast<bool>(impl_->set);
+}
+
+bool ApplicationConsumerSet::attach(com::IEventConsumer& consumer) noexcept {
+    return impl_ != nullptr && impl_->set.attach(consumer).has_value();
+}
+
+bool ApplicationConsumerSet::drain_all() noexcept {
+    return impl_ != nullptr && impl_->set.drain_all().has_value();
+}
+
+bool ApplicationConsumerSet::wait_for(std::chrono::milliseconds timeout) noexcept {
+    return impl_ != nullptr && impl_->set.wait_for(timeout).has_value();
+}
 
 std::size_t loss_count(const com::LossInfo& loss) noexcept {
     return loss.lost_count;

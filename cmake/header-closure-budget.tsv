@@ -2,11 +2,11 @@
 # Project-header closure budget for public facades (change split-application).
 app/application.hpp	50	Prototype 47; declaration surface, runtime body compiled.
 app/detail/application_impl.hpp	26	Declaration surface over opaque state (app-compile-surface-wave2, ADR 0047).
-app/detail/application_impl_definitions.hpp	129	Core custom-policy definitions support; measured 129 after the compile-surface-wave4 supervision/telemetry trim (ADR 0062; pre-wave 148).
-app/detail/application_impl_state.hpp	47	Declaration surface over opaque state and light support headers; measured 47 after wave 4 (ADR 0062; pre-wave 64).
+app/detail/application_impl_definitions.hpp	98	Core custom-policy definitions support; measured 98 after the compile-surface-wave5 compiled runtime/consumer-set boundary (ADR 0065; pre-wave 129).
+app/detail/application_impl_state.hpp	36	Declaration surface over opaque state and light support headers; measured 36 after the compile-surface-wave5 compiled consumer-set/embedded guard (ADR 0065; pre-wave 47).
 app/detail/application_supervision.hpp	13	Declaration surface over compiled supervision Impl; measured 13 after wave 4 (ADR 0062; pre-wave 40).
 app/detail/application_instruments_definitions.hpp	92	Optional instrument definitions support (ADR 0047).
-app/detail/telemetry_core_impl.hpp	90	Definitions support; measured 90 after the compile-surface-wave4 compiled watcher/settings helpers (ADR 0062; pre-wave 94).
+app/detail/telemetry_core_impl.hpp	74	Definitions support; measured 74 after the compile-surface-wave5 compiled time-base/bootstrap runtime (ADR 0065; pre-wave 90).
 app/detail/iceoryx2_policy_impl.hpp	141	COM-only Iceoryx2 policy definitions support (ADR 0047).
 app/detail/policies_impl.hpp	129	COM-free policy definitions support (ADR 0047).
 app/policies/console_policy.hpp	7	Console policy declaration surface (ADR 0047).
@@ -30,8 +30,8 @@ tracing/tracer.hpp	15	Tracer handle over parser-free declarations; measured 15 (
 tracing/scoped_span.hpp	13	Scoped guard over parser-free declarations; measured 13 (ADR 0059; prototype 14).
 tracing/composite_trace_sink.hpp	15	Composite sink over parser-free declarations; measured 15 (ADR 0059; prototype 16).
 exec/instance/detail/instance_stop.hpp	7	Stop-path primitives over resource_metadata directly; measured 7 (ADR 0059; pre-trim 14).
-exec/control/detail/execution_time_monitor.hpp	43	Declaration surface over compiled monitor state; measured 43 after wave 4 (ADR 0062; pre-wave 55).
-exec/suite/detail/suite_runtime_state.hpp	46	Private runtime state over forward declarations and the light monitor surface; measured 46 after wave 4 (ADR 0062; pre-wave 66).
+exec/control/detail/execution_time_monitor.hpp	17	Declaration surface over compiled monitor state and opaque metrics surface; measured 17 after wave 5 (ADR 0065; pre-wave 43).
+exec/suite/detail/suite_runtime_state.hpp	20	Private runtime state over forward declarations and the light monitor surface; measured 20 after wave 5 (ADR 0065; pre-wave 46).
 runtime/affinity.hpp	2	Measured after split-core-runtime; declaration-only header.
 runtime/thread_management.hpp	2	Measured after split-core-runtime; compiled bodies, two EnumTraits tables inline.
 runtime/worker_thread.hpp	4	Measured after split-core-runtime; JSON and std::formatter moved to companion headers.
@@ -39,6 +39,6 @@ app/telemetry_core.hpp	15	Declared surface over the opaque implementation; measu
 synchro/sync_generator.hpp	50	Declaration surface over opaque SyncGeneratorImpl; measured 28, pre-split 102 (ADR 0053).
 synchro/sync_consumer.hpp	50	Declaration surface over opaque SyncConsumerImpl; measured 34, pre-split 91 (ADR 0053).
 synchro/sync_runner.hpp	50	Declaration surface over opaque SyncRunnerImpl; measured 36, pre-split 98 (ADR 0053).
-synchro/detail/sync_generator_impl.hpp	97	Installed COM-only definitions support for SyncGenerator; measured 97 after compiled metric registration (ADR 0062; pre-wave 103).
-synchro/detail/sync_consumer_impl.hpp	86	Installed COM-only definitions support for SyncConsumer; measured 86 after compiled metric registration (ADR 0062; pre-wave 92).
-synchro/detail/sync_runner_impl.hpp	94	Installed COM-only definitions support for SyncRunner; measured 94 after compiled metric registration (ADR 0062; pre-wave 100).
+synchro/detail/sync_generator_impl.hpp	87	Installed COM-only definitions support for SyncGenerator; measured 87 after direct EventProducer creation (ADR 0065; pre-wave 97).
+synchro/detail/sync_consumer_impl.hpp	76	Installed COM-only definitions support for SyncConsumer; measured 76 after direct EventConsumer creation (ADR 0065; pre-wave 86).
+synchro/detail/sync_runner_impl.hpp	85	Installed COM-only definitions support for SyncRunner; measured 85 after the consumer support trim (ADR 0065; pre-wave 94).

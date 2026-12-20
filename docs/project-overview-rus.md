@@ -19,8 +19,8 @@
 | `capabilities` | 198 |
 | `requirements` | 1524 |
 | `scenarios` | 4348 |
-| `adrs` | 63 |
-| `archived_changes` | 342 |
+| `adrs` | 64 |
+| `archived_changes` | 343 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение
@@ -156,14 +156,14 @@ benchmarks/         бенчмарки горячих путей
 | Header : cpp | **1.421** измерено / **1.422** потолок | `python3 cmake/check_build_budget.py --root .` |
 | Mutation: core / chrono / com | **87.5 / 75.8 / 74.1** (floor 85 / 75 / 65) | `quality/mutation.tsv` |
 | Tidy | **164** строки / **480** принятых замечаний до 2027-03-31 | `cmake/tidy-baseline.tsv` |
-| Compile surface | JSON reach **1.8 %** (10 / 567), direct carriers **8**, closure >50 **3**, JSON-free **242** заголовка (+35), header-cost sample **48** (max median 1 418.5 ms / max 1 448.4 ms < 5 000 ms, худший spread 19.1 % — тайминг inconclusive по ADR 0060, графовые метрики решают) | `quality/build-budget.tsv`, `cmake/json-free-headers.txt`, `quality/header-cost.tsv`, ADR 0059, ADR 0060, ADR 0062 |
+| Compile surface | JSON reach **1.8 %** (10 / 567), direct carriers **8**, closure >50 **2**, JSON-free **242** заголовка (+35), header-cost sample **49** (max median 1 362.7 ms / max p95 1 412.1 ms < 5 000 ms, худший spread 18.7 % — тайминг inconclusive по ADR 0060, графовые метрики решают) | `quality/build-budget.tsv`, `cmake/json-free-headers.txt`, `quality/header-cost.tsv`, ADR 0059, ADR 0060, ADR 0065 |
 | Трассируемость | capability **198/198**; сценарии **173 / 4348 = 3.98 %** (floor 3.97, target 100; модульные floor `core` 8.63, `canopen` 8.10, `exec` 3.26, `hw` 7.29, `synchro` 100.0) | `quality/traceability.tsv`, `quality/scenario-map.tsv`, ADR 0064 |
 | Release bar | **9 pass, 0 fail, 3 skip** (coverage/fuzzing/latency — отсутствующие или тяжёлые артефакты; `--strict` превращает skip в fail) | `quality/release-bar.tsv`, `python3 cmake/release_bar.py` |
 | TODO / FIXME | 8 / 0 | `grep -rn "TODO\|FIXME" include src tools` |
 
 Сильные стороны: нулевые нарушения сложности, честный знаменатель покрытия, исправленный счётчик gcov для форков, извлечённые швы `exec` с тестами, полный набор статических гейтов и ADR-дисциплина.
 
-Слабые места: привязка сценариев **3.98 %** (173 / 4348; остаточные 4 175; модульные floor по ADR 0064), tidy-baseline **164 строки / 480 замечаний** до 2027-03-31, остаточный долг покрытия `com` (70 защитных/ошибочных строк) и `app` (48 защитных строк; классификация по `path:line` в ADR 0063), 8 намеренных JSON-keepers и тяжёлые support-заголовки для будущей волны, а также открытые продуктовые задачи (`nexigen-hub` dashboard, `.scratch` `viewer-observability` и `canview-heatmap`). Coverage-debt wave 3 закрыта по ADR 0063: `app` **1 937 / 1 985 = 97.6 %** (floor 97.5), `claim_publisher.hpp` **31 / 31 = 100.0 %**, `supervised_entity.hpp` **72 / 72 = 100.0 %**, `time_sync_monitor.cpp` **55 / 55 = 100.0 %**, `com` **2 680 / 2 750 = 97.5 %** (floor 97.4, ветви **89.0 %**), product-only floors `canview` 89.7 / `logview` 91.3 / `videoview` 92.8 / `tools` 97.8, exclusions без изменений (7 файлов / 14 строк); канонические тиры: 26 961 / 27 883 = **96.7 %** non-COM (ветви 15 271 / 17 645 = 86.5 %) и 47 126 / 49 385 = **95.4 %** `com-viewers` (ветви 25 355 / 30 115 = 84.2 %). Compile-surface wave 4 закрыта по ADR 0062: `json_reach_share` **1.8 %** (10 / 567), `json_direct_carriers` **8** (floor), `header_closure_over_50` **3**, `json-free-headers.txt` 242, выборка header-cost **48** (max median 1 418.5 ms / max 1 448.4 ms < 5 000 ms, худший spread 19.1 % — тайминг записан как inconclusive по ADR 0060, решают детерминированные closures), `ApplicationSupervision` 40 → 13, `application_impl_state` 64 → 47, `application_impl_definitions` 148 → 129, `telemetry_core_impl` 94 → 90, synchro supports 103/92/100 → 97/86/94, `execution_time_monitor` 55 → 43, `suite_runtime_state` 66 → 46. Остаточный долг: 3 публичных заголовка с closure >50, 8 JSON keepers и floor `telemetry_core_impl` 90. Предыдущая волна 3 закрыта по ADR 0059: 35 новых parser-free публичных заголовков, closures `instance_stop` 14 → 7, `span_record` 10 → 9, `application_impl_definitions` 149 → 148, `telemetry_core_impl` 95 → 94. Покрытие wave 2 закрыто по ADR 0058: `tools-hw` **100.0 %**, `hw` **100.0 %** non-COM / **96.2 %** COM, модуль `com` **97.2 %**, ветви `com` **87.4 %** (floor 87.3), `com-viewers` **95.2 %**. На 2026-12-20 (`test-architecture-hygiene`) измерено **96.7 %** non-COM и **95.3 %** `com-viewers` после отдельного учёта test-only источников и product-тестов.
+Слабые места: привязка сценариев **3.98 %** (173 / 4348; остаточные 4 175; модульные floor по ADR 0064), tidy-baseline **164 строки / 480 замечаний** до 2027-03-31, остаточный долг покрытия `com` (70 защитных/ошибочных строк) и `app` (48 защитных строк; классификация по `path:line` в ADR 0063), 8 намеренных JSON-keepers и тяжёлые support-заголовки для будущей волны, а также открытые продуктовые задачи (`nexigen-hub` dashboard, `.scratch` `viewer-observability` и `canview-heatmap`). Coverage-debt wave 3 закрыта по ADR 0063: `app` **1 937 / 1 985 = 97.6 %** (floor 97.5), `claim_publisher.hpp` **31 / 31 = 100.0 %**, `supervised_entity.hpp` **72 / 72 = 100.0 %**, `time_sync_monitor.cpp` **55 / 55 = 100.0 %**, `com` **2 680 / 2 750 = 97.5 %** (floor 97.4, ветви **89.0 %**), product-only floors `canview` 89.7 / `logview` 91.3 / `videoview` 92.8 / `tools` 97.8, exclusions без изменений (7 файлов / 14 строк); канонические тиры: 26 961 / 27 883 = **96.7 %** non-COM (ветви 15 271 / 17 645 = 86.5 %) и 47 126 / 49 385 = **95.4 %** `com-viewers` (ветви 25 355 / 30 115 = 84.2 %). Compile-surface wave 4 закрыта по ADR 0062: `json_reach_share` **1.8 %** (10 / 567), `json_direct_carriers` **8** (floor), `header_closure_over_50` **3**, `json-free-headers.txt` 242, выборка header-cost **48** (max median 1 418.5 ms / max 1 448.4 ms < 5 000 ms, худший spread 19.1 % — тайминг записан как inconclusive по ADR 0060, решают детерминированные closures), `ApplicationSupervision` 40 → 13, `application_impl_state` 64 → 47, `application_impl_definitions` 148 → 129, `telemetry_core_impl` 94 → 90, synchro supports 103/92/100 → 97/86/94, `execution_time_monitor` 55 → 43, `suite_runtime_state` 66 → 46. Compile-surface wave 5 закрыта по ADR 0065: time-trace аудит и границы `TelemetryCoreRuntime`, `ApplicationConsumerSet`/`EmbeddedTimeBaseGuard`, прямые `EventProducer`/`EventConsumer` в synchro, declaration surface `ExecutionManagerMetrics` и `virtual_can_driver.hpp`; closures `telemetry_core_impl` 90 → 74, `application_impl_definitions` 129 → 98, `application_impl_state` 47 → 36, synchro supports 97/86/94 → 87/76/85, `execution_time_monitor` 43 → 17, `suite_runtime_state` 46 → 20, `virtual_can_driver` 60 → 16; `header_closure_over_50` **3 → 2**, выборка header-cost **49** (max median 1 362.7 ms / max p95 1 412.1 ms < 5 000 ms, худший spread 18.7 %, контрольный дрейф +45.7 % — тайминг inconclusive по ADR 0060, решают детерминированные closures), report-only `incremental_p95_ms` 740.9 → 727.0 ms. Остаточный долг: 2 публичных заголовка с closure >50 (`application_events.hpp` 55, `iceoryx2_logger.hpp` 64), 8 JSON keepers и floor `telemetry_core_impl` 74. Предыдущая волна 3 закрыта по ADR 0059: 35 новых parser-free публичных заголовков, closures `instance_stop` 14 → 7, `span_record` 10 → 9, `application_impl_definitions` 149 → 148, `telemetry_core_impl` 95 → 94. Покрытие wave 2 закрыто по ADR 0058: `tools-hw` **100.0 %**, `hw` **100.0 %** non-COM / **96.2 %** COM, модуль `com` **97.2 %**, ветви `com` **87.4 %** (floor 87.3), `com-viewers` **95.2 %**. На 2026-12-20 (`test-architecture-hygiene`) измерено **96.7 %** non-COM и **95.3 %** `com-viewers` после отдельного учёта test-only источников и product-тестов.
 
 ## 8. Динамика
 
@@ -203,6 +203,18 @@ benchmarks/         бенчмарки горячих путей
   198/198) к цели ratchet 100 % (floor 3.97; staged module floors `core` 8.63,
   `canopen` 8.10, `exec` 3.26, `hw` 7.29, `synchro` 100.0; ADR 0064); остаточные
   4 175 сценариев — следующие волны.
+- ~~**Compile-surface wave 5**~~ — **закрыто 2026-12-20 (ADR 0065)**: time-trace-driven
+  границы `TelemetryCoreRuntime`, compiled `ApplicationConsumerSet`/
+  `EmbeddedTimeBaseGuard`, прямые endpoint-фабрики synchro, declaration
+  surface `ExecutionManagerMetrics` и `virtual_can_driver.hpp`; closures
+  `telemetry_core_impl` 90 → 74, `application_impl_definitions` 129 → 98,
+  `application_impl_state` 47 → 36, synchro supports 97/86/94 → 87/76/85,
+  `execution_time_monitor` 43 → 17, `suite_runtime_state` 46 → 20,
+  `virtual_can_driver` 60 → 16; `header_closure_over_50` 3 → 2, header-cost
+  sample 48 → 49 (max median 1 362.7 ms / max p95 1 412.1 ms; худший spread
+  18.7 %, контрольный дрейф +45.7 % — inconclusive по ADR 0060). Остаточный
+  долг — 2 заголовка с closure > 50, 8 JSON keepers и floor
+  `telemetry_core_impl` 74.
 - ~~**Compile-surface wave 4**~~ — **закрыто 2026-12-20 (ADR 0062)**: support/private
   заголовки `app`/`synchro`/`exec` переведены на declaration surfaces и
   скомпилированные unit'ы; closures `application_impl_definitions` 148 → 129,

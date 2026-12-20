@@ -33,7 +33,6 @@
 #include <sys/eventfd.h>
 #include <unistd.h>
 
-#include <nexigen/com/event/event_channel.hpp>
 #include <nexigen/com/event/event_producer.hpp>
 #include <nexigen/com/event/event_time.hpp>
 #include <nexigen/com/pubsub/error.hpp>
@@ -135,12 +134,8 @@ public:
         if (!name.has_value()) {
             return std::unexpected(make_transport_error(name.error()));
         }
-        auto channel =
-            com::EventChannel<SyncPayload>::create(node, std::move(*name), config.channel.channel);
-        if (!channel.has_value()) {
-            return std::unexpected(make_transport_error(channel.error()));
-        }
-        auto producer = channel->producer();
+        auto producer =
+            com::EventProducer<SyncPayload>::create(node, std::move(*name), config.channel.channel);
         if (!producer.has_value()) {
             return std::unexpected(make_transport_error(producer.error()));
         }

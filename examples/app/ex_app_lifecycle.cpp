@@ -4,6 +4,7 @@
 // creates the heap-only infrastructure with a stateless policy, initializes
 // it with defaults, demonstrates logging, a metric and a span, runs three
 // ticks, requests a stop and shuts everything down.
+#include <nexigen/chrono/time_base_client.hpp>
 #include <cstdint>
 #include <cstdio>
 #include <memory>

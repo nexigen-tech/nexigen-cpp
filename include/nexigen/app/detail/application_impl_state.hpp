@@ -33,7 +33,6 @@
 #include <nexigen/app/detail/application_impl.hpp>
 #include <nexigen/app/detail/application_supervision.hpp>
 #include <nexigen/app/telemetry_core.hpp>
-#include <nexigen/com/event/event_consumer_set.hpp>
 #include <nexigen/com/pubsub/channel_config.hpp>
 #include <nexigen/core/app_id.hpp>
 
@@ -42,6 +41,98 @@ namespace detail {
 
 /// @brief In-process embedded time-base publisher (defined in embedded_time_base.hpp).
 class EmbeddedTimeBase;
+
+/// @brief Deleter for the opaque embedded time-base publisher.
+struct EmbeddedTimeBaseDeleter {
+    /// @brief Destroy one embedded time-base publisher (compiled unit owns it).
+    /// @param base Publisher instance, or null.
+    void operator()(EmbeddedTimeBase* base) const noexcept;
+};
+
+/// @brief Opaque owner of the optional embedded time-base publisher.
+///
+/// Hides the publisher's shared-memory layout from the definitions-support
+/// header while preserving the single cold allocation on the Embedded path.
+class EmbeddedTimeBaseGuard {
+public:
+    /// @brief Construct an empty guard without opening a segment.
+    EmbeddedTimeBaseGuard() noexcept = default;
+    /// @brief Release the publisher, if any.
+    ~EmbeddedTimeBaseGuard();
+
+    /// @brief Copying is impossible: the guard owns one published segment.
+    EmbeddedTimeBaseGuard(const EmbeddedTimeBaseGuard&) = delete;
+    /// @brief Copy assignment is impossible: the guard owns one published segment.
+    EmbeddedTimeBaseGuard& operator=(const EmbeddedTimeBaseGuard&) = delete;
+    /// @brief Moving is impossible: the guard owns a published segment.
+    EmbeddedTimeBaseGuard(EmbeddedTimeBaseGuard&&) = delete;
+    /// @brief Move assignment is impossible: the guard owns a published segment.
+    EmbeddedTimeBaseGuard& operator=(EmbeddedTimeBaseGuard&&) = delete;
+
+    /// @brief Create the embedded publisher for `suffix`.
+    /// @param suffix Distinguishes this process's segment.
+    /// @return `true` when the segment was created and published.
+    [[nodiscard]] bool initialize(std::string_view suffix) noexcept;
+
+    /// @brief Whether the segment was created and published.
+    [[nodiscard]] bool is_open() const noexcept;
+
+    /// @brief Published segment name.
+    /// @return Borrowed name owned by the guard.
+    [[nodiscard]] const std::string& name() const noexcept;
+
+private:
+    std::unique_ptr<EmbeddedTimeBase, EmbeddedTimeBaseDeleter> base_{};
+};
+
+/// @brief Compiled multiplexed input wait set for one application runtime.
+///
+/// Owns the fixed `EventConsumerSet<16>` behind an opaque compiled
+/// implementation so the definitions support does not pull the transport
+/// wait-set chain into every custom-policy translation unit.
+class ApplicationConsumerSet {
+public:
+    /// @brief Construct an uninitialized consumer set without allocating.
+    ApplicationConsumerSet() noexcept;
+    /// @brief Release the compiled wait set and its attachments.
+    ~ApplicationConsumerSet();
+
+    /// @brief Copying is impossible: the set owns transport handles.
+    ApplicationConsumerSet(const ApplicationConsumerSet&) = delete;
+    /// @brief Copy assignment is impossible: the set owns transport handles.
+    ApplicationConsumerSet& operator=(const ApplicationConsumerSet&) = delete;
+    /// @brief Moving is impossible: the set owns stable-address handles.
+    ApplicationConsumerSet(ApplicationConsumerSet&&) = delete;
+    /// @brief Move assignment is impossible: the set owns stable-address handles.
+    ApplicationConsumerSet& operator=(ApplicationConsumerSet&&) = delete;
+
+    /// @brief Create the wait set on `node`.
+    /// @param node Transport node that must outlive the set.
+    /// @return `true` when the wait set was created successfully.
+    [[nodiscard]] bool initialize(com::Node& node) noexcept;
+
+    /// @brief Whether the wait set exists and was created successfully.
+    [[nodiscard]] bool valid() const noexcept;
+
+    /// @brief Attach one event consumer listener.
+    /// @param consumer Consumer that must outlive the attachment.
+    /// @return `true` when attached.
+    [[nodiscard]] bool attach(com::IEventConsumer& consumer) noexcept;
+
+    /// @brief Drain every attached consumer once.
+    /// @return `true` when every consumer drained cleanly.
+    [[nodiscard]] bool drain_all() noexcept;
+
+    /// @brief Wait for one notification batch or timeout.
+    /// @param timeout Maximum wait duration.
+    /// @return `true` when the wait completed successfully (event or timeout).
+    [[nodiscard]] bool wait_for(std::chrono::milliseconds timeout) noexcept;
+
+private:
+    /// @brief Compiled wait-set state.
+    class Impl;
+    std::unique_ptr<Impl> impl_{};
+};
 
 /// @brief Process-wide SIGPIPE disposition guard (defined in sigpipe_guard.hpp).
 class SigpipeGuard;
@@ -205,10 +296,10 @@ public:
 
     /// @brief Drain every attached input once.
     [[nodiscard]] bool drain_inputs() noexcept {
-        if (!consumer_set_) {
+        if (!consumer_set_.valid()) {
             return true;
         }
-        return static_cast<bool>(consumer_set_->drain_all());
+        return consumer_set_.drain_all();
     }
 
 private:
@@ -219,14 +310,13 @@ private:
 
     std::string app_name_{}; ///< Effective long application name.
     core::AppId app_id_{};   ///< Required canonical identity for headers and telemetry.
-    TimeBaseMode mode_{TimeBaseMode::External};            ///< Selected time-base ownership.
-    std::unique_ptr<detail::EmbeddedTimeBase> embedded_{}; ///< Local base in Embedded mode.
-    std::unique_ptr<com::Node> node_{}; ///< One transport node for input and outputs.
+    TimeBaseMode mode_{TimeBaseMode::External}; ///< Selected time-base ownership.
+    detail::EmbeddedTimeBaseGuard embedded_{};  ///< Local base in Embedded mode.
+    std::unique_ptr<com::Node> node_{};         ///< One transport node for input and outputs.
     std::unique_ptr<TelemetryCore<Policy, 256, 8>> infra_{}; ///< Telemetry/runtime owner.
     metrics::Meter* meter_{nullptr};                         ///< Lazily created app meter.
     std::vector<std::unique_ptr<detail::InputAttachment>> subscriptions_{}; ///< Type-erased inputs.
-    std::optional<com::EventConsumerSet<Application<Policy>::max_subscriptions>>
-        consumer_set_{};                   ///< Input WaitSet.
+    detail::ApplicationConsumerSet consumer_set_{};                         ///< Input WaitSet.
     ApplicationSupervision supervision_{}; ///< Optional PHM/EM/SM supervision ownership.
     std::vector<std::unique_ptr<detail::OutputAttachment>>
         outputs_{};                                       ///< Type-erased output ports.

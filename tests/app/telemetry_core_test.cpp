@@ -1,5 +1,6 @@
 // Split from app_test.cpp: nexigen::app TelemetryCore lifecycle and signal handling.
 
+#include <nexigen/chrono/time_base_client.hpp>
 #include "app_test_support.hpp"
 #include <nexigen/app/detail/telemetry_core_impl.hpp>
 

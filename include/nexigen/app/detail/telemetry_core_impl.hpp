@@ -28,14 +28,12 @@
 #include <signal.h>
 
 #include <nexigen/app/app_settings.hpp>
-#include <nexigen/app/bootstrap_diagnostics.hpp>
 #include <nexigen/app/diagnostic_forwarder.hpp>
 #include <nexigen/app/stop_reason.hpp>
 #include <nexigen/app/telemetry_core.hpp>
 #include <nexigen/app/telemetry_identity.hpp>
 #include <nexigen/chrono/settings.hpp>
-#include <nexigen/chrono/time_base_client.hpp>
-#include <nexigen/chrono/time_base_clock.hpp>
+#include <nexigen/core/diagnostic_binding.hpp>
 #include <nexigen/core/diagnostic_event.hpp>
 #include <nexigen/core/log_level.hpp>
 #include <nexigen/core/result.hpp>
@@ -189,6 +187,55 @@ private:
     std::unique_ptr<Impl> impl_{}; ///< Allocated lazily on the cold `start` path.
 };
 
+/// @brief Compiled runtime state behind one `TelemetryCoreImpl`.
+///
+/// Owns the non-template fixed infrastructure: the attached time-base client,
+/// the pre-logger bootstrap diagnostics target and the clock detach. The state
+/// is allocated lazily on the cold `initialize` path so default construction
+/// and the heap-only factory keep their allocation count.
+class TelemetryCoreRuntime {
+public:
+    /// @brief Construct an unattached runtime without allocating state.
+    TelemetryCoreRuntime() noexcept;
+
+    /// @brief Release the attached time-base client and compiled state.
+    ~TelemetryCoreRuntime();
+
+    /// @brief Copying is impossible: the runtime owns the attached segment.
+    TelemetryCoreRuntime(const TelemetryCoreRuntime&) = delete;
+    /// @brief Copy assignment is impossible: the runtime owns the attached segment.
+    TelemetryCoreRuntime& operator=(const TelemetryCoreRuntime&) = delete;
+    /// @brief Moving is impossible: the runtime owns stable-address state.
+    TelemetryCoreRuntime(TelemetryCoreRuntime&&) = delete;
+    /// @brief Move assignment is impossible: the runtime owns stable-address state.
+    TelemetryCoreRuntime& operator=(TelemetryCoreRuntime&&) = delete;
+
+    /// @brief Attach the time-base client and clock for the supplied settings.
+    /// @param settings Merged settings carrying the chrono configuration.
+    /// @return OK, or the mapped attach/clock failure.
+    [[nodiscard]] core::Status attach_time_base(const Settings& settings) noexcept;
+
+    /// @brief Rebind the time-base diagnostics consumer after the logger exists.
+    /// @param binding Borrowed logger diagnostics consumer.
+    void bind_time_base_diagnostics(core::DiagnosticBinding binding) noexcept;
+
+    /// @brief Check the time base for one run-loop iteration.
+    /// @return `true` when a timestamp exists and the base is not `Lost`.
+    [[nodiscard]] bool begin_tick() noexcept;
+
+    /// @brief Detach the clock and release the attached time-base client.
+    void detach_time_base() noexcept;
+
+    /// @brief Access the attached time-base client.
+    /// @return Mutable client reference; valid after successful attach.
+    [[nodiscard]] chrono::TimeBaseClient& chrono() noexcept;
+
+private:
+    /// @brief Compiled runtime state (time base, bootstrap diagnostics).
+    class Impl;
+    Impl* impl_{nullptr}; ///< Allocated lazily on the cold initialize path.
+};
+
 /// @brief Load command-line settings without pulling the parser into the support header.
 ///
 /// Compiled in `src/app/telemetry_core.cpp`; shared by every policy
@@ -317,14 +364,7 @@ public:
     /// @brief Check the time base for one run-loop iteration.
     ///
     /// @return `true` when a timestamp exists and the base is not `Lost`.
-    [[nodiscard]] bool begin_tick() noexcept {
-        const core::Result<chrono::Timestamp> now = chrono::Timestamp::now();
-        if (!now || !time_base_ ||
-            time_base_->on_tick(now->nanoseconds()) == chrono::ClientState::Lost) {
-            return false;
-        }
-        return true;
-    }
+    [[nodiscard]] bool begin_tick() noexcept { return runtime_.begin_tick(); }
 
     /// @brief Stop and flush every component, keeping their storage alive.
     ///
@@ -358,8 +398,7 @@ public:
 
         // The time base is a read-only mapping: releasing it needs no flush.
         // Detach only after every sink has delivered its final batch.
-        chrono::TimeBaseClock::detach();
-        time_base_.reset();
+        runtime_.detach_time_base();
 
         static_cast<void>(::pthread_sigmask(SIG_SETMASK, &previous_mask_, nullptr));
 
@@ -399,7 +438,7 @@ public:
     }
 
     /// @brief Access the attached time base.
-    [[nodiscard]] chrono::TimeBaseClient& chrono() noexcept { return *time_base_; }
+    [[nodiscard]] chrono::TimeBaseClient& chrono() noexcept { return runtime_.chrono(); }
 
     /// @brief Create or fetch a meter through the metrics provider.
     [[nodiscard]] core::Result<metrics::Meter*> meter(std::string_view name,
@@ -436,8 +475,7 @@ public:
         logger_.reset();
         metrics_.reset();
         metrics_sink_.reset();
-        chrono::TimeBaseClock::detach();
-        time_base_.reset();
+        runtime_.detach_time_base();
         static_cast<void>(::pthread_sigmask(SIG_SETMASK, &previous_mask_, nullptr));
         initialized_ = false;
         detail::signal_owner.store(nullptr, std::memory_order_release);
@@ -463,35 +501,8 @@ private:
 
     /// @brief Attach the time base and build the logger.
     [[nodiscard]] core::Status build_time_and_logging(const Settings& settings) noexcept {
-        chrono::TimeBaseClientConfig client{};
-        if (settings.chrono.required_domains.size() > client.required_domains.size()) {
-            return fail(std::unexpected(core::ErrorCode::InvalidArgument));
-        }
-        for (std::size_t i = 0; i < settings.chrono.required_domains.size(); ++i) {
-            client.required_domains[i] = settings.chrono.required_domains[i];
-        }
-        client.required_count = static_cast<std::uint8_t>(settings.chrono.required_domains.size());
-        client.stale_after = settings.chrono.stale_after;
-        client.holdover = settings.chrono.holdover;
-
-        const core::DiagnosticBinding bootstrap_binding{
-            &bootstrap_, [](void* self, const core::DiagnosticEvent& event) noexcept {
-                static_cast<detail::BootstrapDiagnostics*>(self)->diagnostic(event);
-            }};
-        auto attached =
-            chrono::TimeBaseClient::attach(settings.chrono.segment_name, client, bootstrap_binding);
-        if (!attached) {
-            return fail(std::unexpected(attached.error()));
-        }
-        time_base_.emplace(std::move(*attached));
-
-        // Telemetry renderers derive UTC from the same published calibration;
-        // binding the segment here keeps the sinks independent of the client
-        // object's lifetime and of the settings plumbing.
-        const core::Status clock_bound =
-            chrono::TimeBaseClock::attach(settings.chrono.segment_name);
-        if (!clock_bound) {
-            return fail(clock_bound);
+        if (const core::Status attached = runtime_.attach_time_base(settings); !attached) {
+            return fail(attached);
         }
 
         const TelemetryIdentity identity{settings.app_name, settings.app_id};
@@ -513,7 +524,7 @@ private:
         // transitions are logged. The bootstrap channel stays unused afterwards.
         logger_ready_ = true;
         diagnostics_.emplace(*logger_);
-        time_base_->bind_diagnostics(diagnostics_binding());
+        runtime_.bind_time_base_diagnostics(diagnostics_binding());
         return {};
     }
 
@@ -639,8 +650,8 @@ private:
     // Declaration order is the lifetime contract: the time base has no
     // dependencies, the logger is next, and the providers reference their
     // sinks. Reverse-declaration teardown releases providers before sinks.
-    std::optional<chrono::TimeBaseClient> time_base_{}; ///< Attached time-base client.
-    std::optional<Logger> logger_{};                    ///< Logger component, built first.
+    TelemetryCoreRuntime runtime_{}; ///< Attached time base and bootstrap state.
+    std::optional<Logger> logger_{}; ///< Logger component, built first.
     /// @brief Diagnostics adapter over the policy logger; declared after it so
     ///        the adapter dies before the logger, and before providers so it
     ///        outlives them.
@@ -650,9 +661,6 @@ private:
     std::optional<TraceSink> trace_sink_{};            ///< Trace sink component.
     std::optional<TracerProvider> tracer_{};           ///< Tracer provider over the sink.
     detail::SignalWatcher signals_{}; ///< Signal watcher, stopped first on teardown.
-
-    /// @brief Pre-logger synchronous diagnostics; used only during startup.
-    detail::BootstrapDiagnostics bootstrap_{};
 
     Owner* owner_{nullptr};                     ///< Facade receiving stop requests.
     sigset_t previous_mask_{};                  ///< Mask restored by shutdown/rollback.

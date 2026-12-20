@@ -21,8 +21,8 @@
 | `capabilities` | 198 |
 | `requirements` | 1524 |
 | `scenarios` | 4348 |
-| `adrs` | 63 |
-| `archived_changes` | 342 |
+| `adrs` | 64 |
+| `archived_changes` | 343 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение и принципы
@@ -649,7 +649,12 @@ non-template `register_metrics` для generator/consumer из этих support-
 `metrics/detail/meter_impl.hpp`), оставляя сырые указатели инструментов и
 inline-increment/observe на горячем пути; closures support-заголовков снижаются
 103 → 97, 92 → 86 и 100 → 94, а `sync_runner_impl.hpp` объявляет
-`metrics::Meter` вперёд вместо включения `metrics/meter.hpp`.
+`metrics::Meter` вперёд вместо включения `metrics/meter.hpp`. Compile-surface
+wave 5 (ADR 0065) убирает временный `EventChannel`-обёрточный слой: generator
+создаёт `EventProducer` напрямую, consumer — `EventConsumer` напрямую, сохраняя
+порядок регистрации метрик, маппинг ошибок и inline горячий путь; closures
+`sync_generator_impl.hpp`/`sync_consumer_impl.hpp`/`sync_runner_impl.hpp`
+снижаются 97/86/94 → 87/76/85.
 
 **Особенности.** Модуль собирается только при `NEXIGEN_ENABLE_COM=ON`.
 Каждый канал требует собственного `metrics::Meter`: имена инструментов
@@ -1004,7 +1009,14 @@ command-line настроек — в `src/app/telemetry_core.cpp`; closures
 `application_impl_definitions.hpp` 148 → 129 и `telemetry_core_impl.hpp` 94 → 90
 (остаток — конкретные `TracerProvider`/`MetricProvider`/`TimeBaseClient`-члены
 шаблона), hot/query-пути остаются allocation-free, а фабрика аллокаций не
-меняется.
+меняется. Compile-surface wave 5 (ADR 0065) выносит фиксированное
+time-base/bootstrap-состояние в компилируемый `detail::TelemetryCoreRuntime`
+(`src/app/telemetry_core.cpp`, ленивая холодная аллокация на `initialize`),
+прячет `ApplicationConsumerSet` и `EmbeddedTimeBaseGuard` в
+`src/app/settings_bootstrap.cpp`; closures `telemetry_core_impl.hpp` 90 → 74,
+`application_impl_state.hpp` 47 → 36 и `application_impl_definitions.hpp`
+129 → 98, шаблоны Policy, порядок build/quiesce/signal и диагностика
+сохранены.
 
 **Диагностика.** Все подсистемы сообщают о переходах через общий
 `core::DiagnosticBinding` (16 байт, borrowed, null = no-op). Событие несёт
@@ -1068,9 +1080,14 @@ wave 4 (ADR 0062) переводит `exec/control/detail/execution_time_monitor
 `initialize`; `sample`/`record_tick_duration_us` остаются wait-free и
 allocation-free) и сокращает `exec/suite/detail/suite_runtime_state.hpp` до
 forward-деклараций `SuiteManifest`/`ControlHost`/`ChildProcess` поверх лёгкого
-monitor-заголовка; closures снижаются 55 → 43 и 66 → 46. Остаточный аудит:
-`hub_tree.hpp` 10 (parser-free, структурно не разрезался), а тяжёлые
-support-заголовки закрыты волной 4.
+monitor-заголовка; closures снижаются 55 → 43 и 66 → 46. Compile-surface
+wave 5 (ADR 0065) превращает `execution_manager_metrics.hpp` в declaration
+surface поверх скомпилированного `Impl` в существующем
+`src/exec/control/execution_manager_metrics.cpp` (регистрация, синхронный
+`publish()`, wait-free запись гистограммы и формат `to_string` сохранены);
+closures `execution_time_monitor.hpp` 43 → 17 и `suite_runtime_state.hpp`
+46 → 20. Остаточный аудит: `hub_tree.hpp` 10 (parser-free, структурно не
+разрезался), а тяжёлые support-заголовки закрыты волнами 4–5.
 
 **Ключевые типы.**
 
@@ -1468,6 +1485,11 @@ wake-listener до `drain()`, а `Events`/`WokenUp` отдаёт только п
 за 2 с) это снизило `nexigen-cantx` с ~201 % до **2.5 %**, `nexigen-canrx` с
 ~101 % до **2.0 %**, `nexigen-canvbus` с ~100 % до **1.2 %**; `canview`
 остаётся ~5.5 %. Пакетный submit-поток `cantx` занимает ~1 %.
+Compile-surface wave 5 (ADR 0065) делает `hw/can/com/virtual_can_driver.hpp`
+declaration surface: `Endpoint`/wait set/состояние драйвера и wait-loop живут
+за скомпилированным `VirtualCanDriver::Impl` в
+`src/hw/can/com/virtual_can_driver.cpp` (closure 60 → 16), поэтому
+`header_closure_over_50` падает 3 → 2.
 
 ### 5.1b Log viewer data path
 
@@ -2093,7 +2115,7 @@ python3 cmake/release_bar.py --skip-heavy  # без повторного coverag
 | traceability | capability → тест (198/198) и scenario-map ratchet: **173 / 4348 = 3.98 %** сценариев (глобальный floor 3.97, target 100; staged module floors `core` 8.63, `canopen` 8.10, `exec` 3.26, `hw` 7.29, `synchro` 100.0; ADR 0064) |
 | safety | матрица `docs/safety/traceability.md` с owner/date |
 | maintainability | fan-in ≤150, installed-header count, header/cpp ratio, shim budget, foundational cap |
-| header-cost | `cmake/measure_header_cost.py` по `build-release-com/compile_commands.json`: протокол warmup+interleaved (9 колонок `runs`/`spread_pct`), максимум выборки ≤ 5000 мс, в отчёте медиана/p95 и худший spread (SKIP без configured build); графовые метрики решают, тайминг подтверждает (ADR 0060) |
+| header-cost | `cmake/measure_header_cost.py` по `build-release-com/compile_commands.json`: протокол warmup+interleaved (9 колонок `runs`/`spread_pct`), выборка 49 заголовков, максимум выборки ≤ 5000 мс, в отчёте медиана/p95 и худший spread (SKIP без configured build); графовые метрики решают, тайминг подтверждает (ADR 0060, ADR 0065) |
 | supply-chain | CycloneDX SBOM, OSV, ABI (release artifacts) |
 
 Порог не понижается без ADR; `cmake/check_ratchet.py` валит такую попытку.

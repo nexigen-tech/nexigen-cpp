@@ -543,17 +543,17 @@ split, down from 125; ADR 0046), `metrics/meter.hpp` (measured 11, target ≤ 20
 pre-split 35), `metrics/metric_provider.hpp` (measured 20, target ≤ 30;
 pre-split 48), `metrics/detail/meter_impl.hpp` (measured 35, target ≤ 60), and
 the `app/detail/` definitions-support headers including
-`telemetry_core_impl.hpp` (measured 90, target ≤ 105) and
-`application_impl_definitions.hpp` (lowered 180 → 149 → 148 → 129);
+`telemetry_core_impl.hpp` (measured 74, target ≤ 105) and
+`application_impl_definitions.hpp` (lowered 180 → 149 → 148 → 129 → 98);
 compile-surface wave 4 (ADR 0062) adds measured rows for
-`app/detail/application_impl_state.hpp` (47, down from 64) and
+`app/detail/application_impl_state.hpp` (36 after wave 5, down from 47) and
 `app/detail/application_supervision.hpp` (13, down from 40). The synchro
 declaration surfaces `synchro/sync_generator.hpp` / `sync_consumer.hpp` /
 `sync_runner.hpp` (measured 28/34/36, budget ≤ 50 each; pre-split 102/91/98)
 and their COM-only installed support headers
-`synchro/detail/sync_generator_impl.hpp` (97), `sync_consumer_impl.hpp` (86)
-and `sync_runner_impl.hpp` (94) were added by ADR 0053 and lowered by
-compile-surface wave 4. Compile-surface wave 3
+`synchro/detail/sync_generator_impl.hpp` (87), `sync_consumer_impl.hpp` (76)
+and `sync_runner_impl.hpp` (85) were added by ADR 0053 and lowered by
+compile-surface waves 4 and 5. Compile-surface wave 3
 (ADR 0059) adds measured rows for `metrics/metric_record.hpp` (13),
 `metrics/metric_snapshot.hpp` (17), `metrics/instrument_helpers.hpp` (18),
 `tracing/span_record.hpp` (9), `tracing/tracer.hpp` (15),
@@ -563,8 +563,13 @@ wave 4 (ADR 0062) lowers `app/detail/application_impl_definitions.hpp`
 148 → 129 and `app/detail/telemetry_core_impl.hpp` 94 → 90 and adds measured
 rows for `app/detail/application_impl_state.hpp` (47, down from 64),
 `app/detail/application_supervision.hpp` (13, down from 40),
-`exec/control/detail/execution_time_monitor.hpp` (43, down from 55) and
-`exec/suite/detail/suite_runtime_state.hpp` (46, down from 66). ADR 0050 records the
+`exec/control/detail/execution_time_monitor.hpp` (17 after wave 5, down from 43)
+and `exec/suite/detail/suite_runtime_state.hpp` (20 after wave 5, down from 46).
+Compile-surface wave 5 (ADR 0065) lowers those rows to their measured values
+and lowers `telemetry_core_impl.hpp` 90 → 74, `application_impl_definitions.hpp`
+129 → 98, `application_impl_state.hpp` 47 → 36, synchro supports 97/86/94 →
+87/76/85, `execution_time_monitor.hpp` 43 → 17 and `suite_runtime_state.hpp`
+46 → 20. ADR 0050 records the
 metrics declaration split and the settings/application include trims. The
 tool-only `CanClient` header left the installed library surface for
 `tools/can-support` and has no row (ADR 0044). A row whose closure grows fails;
@@ -813,8 +818,8 @@ rounds (default five) in rotated interleaved TU order and reads each
 sample count, median and `spread_pct`, and only the report-only
 `incremental_p95_ms` row (aggregate p95 over all measured durations) is replaced
 in the five-column `quality/build-budget.tsv`; every other row, comment and
-order stays byte-identical. The current recorded value is **728.4 ms**
-(2026-12-20, Clang 21.1.8 `build-tidy`; previous stale value 1 523.9 ms). One
+order stays byte-identical. The current recorded value is **727.0 ms**
+(2026-12-20, Clang 21.1.8 `build-tidy`; previous values 740.9 ms and 1 523.9 ms). One
 warmup compile per present sample TU adds 15 → 18 compiles for the three
 present fixed sample paths (two fixed sample entries for the old exec/logging
 locations are absent from the tree and warn); there is no gate, ceiling or
@@ -831,7 +836,7 @@ change; a row with a target date fails after that date while missing its target.
 Current recorded measurements are `public_headers` 567, `header_ratio` ceiling
 1.422 (measured 1.421 = 567 headers / 399 `.cpp`), `json_reach_share` 1.8 %
 (10 / 567) with 1.8 % target, `json_direct_carriers` 8 with 8 target, and
-`header_closure_over_50` 3 with ceiling 3 and target 3 dated 2027-03-31.
+`header_closure_over_50` 2 with ceiling 2 and target 2 (lowered 3 → 2 by ADR 0065, no target date; the ADR row removes the former 2027-03-31 date).
 
 - **Fan-in** (not a row): a public header under `include/nexigen/` may be included
   by at most 150 maintained files. `quality/foundational-headers.txt` exempts at
@@ -875,8 +880,11 @@ Current recorded measurements are `public_headers` 567, `header_ratio` ceiling
   exactly, so the row carries no date (ADR 0032, wave 4 measured in ADR 0035,
   lowered 16 → 8 by ADR 0059).
 - **`header_closure_over_50`**: the count of public headers whose project-include
-  closure contains more than 50 headers. Today 3 (lowered 6 → 3 by ADR 0053
-  after the synchro declaration split); ceiling 3, target 3 by 2027-03-31.
+  closure contains more than 50 headers. Today 2 (lowered 6 → 3 by ADR 0053
+  after the synchro declaration split and 3 → 2 by ADR 0065 after
+  `hw/can/com/virtual_can_driver.hpp` became a declaration surface); ceiling 2,
+  target 2, no date. The two remaining public headers over 50 are
+  `app/application_events.hpp` (55) and `logging/iceoryx2_logger.hpp` (64).
 
 The TSV has five tab-separated columns:
 `# metric<TAB>value<TAB>target<TAB>target_date<TAB>adr` (ADR 0049). `adr` is
@@ -890,9 +898,11 @@ four-column baseline is accepted with an implicit `adr="-"`, and an absent
 baseline is treated as empty. The report-only `incremental_p95_ms` row is
 excluded from relaxation checks.
 
-`header_closure_over_50` carries a dated target: missing it after its date
-fails. The two JSON rows keep their shrink-only ceilings but carry no date, so
-they fail only above the ceiling or below it until it is lowered. All of them
+`header_closure_over_50` is now met at 2/2 with no target date (ADR 0065
+lowered it from 3 after the virtual CAN driver declaration surface; the ADR
+row authorizes removing the former 2027-03-31 date). The two JSON rows keep
+their shrink-only ceilings without a date, so they fail only above the ceiling
+or below it until it is lowered. All of them
 are computed from the include graph without a compiler.
 `cmake/header_graph.py` is the single closure walk, shared with the JSON-free
 and header-closure gates. The out-of-line program's per-module table, keep list
@@ -918,7 +928,7 @@ python3 cmake/measure_header_cost.py --build-dir build-release-com --runs 5 --wa
 python3 cmake/measure_header_cost.py --self-test
 ```
 
-`cmake/header-cost-sample.txt` names 48 headers: the most-included public header
+`cmake/header-cost-sample.txt` names 49 headers: the most-included public header
 of each module plus the recorded heavy headers (including the metrics meter,
 provider, telemetry-core and synchro declaration samples added by ADR 0050 and
 ADR 0053, the six wave-3 samples added by ADR 0059: `tracing/tracer.hpp`,
@@ -931,7 +941,8 @@ added by ADR 0062: `app/detail/application_impl_state.hpp`,
 `exec/suite/detail/suite_runtime_state.hpp`,
 `synchro/detail/sync_generator_impl.hpp`,
 `synchro/detail/sync_consumer_impl.hpp` and
-`synchro/detail/sync_runner_impl.hpp`). The tool validates every sampled header, then
+`synchro/detail/sync_runner_impl.hpp`, and the wave-5 public-closure sample
+added by ADR 0065: `hw/can/com/virtual_can_driver.hpp`, closure 60 → 16). The tool validates every sampled header, then
 compiles each one standalone (`-fsyntax-only`) with the project's semantic
 front-end flags of the widest project translation unit in the build's
 compilation database: `--warmup` discarded warmup compiles per header (default
@@ -943,23 +954,26 @@ the compiler, flags and date. `quality/header-cost.tsv` starts with
 header (`header`, `median_ms`, `p95_ms`, `max_ms`, `compiler`, `flags`, `date`,
 `runs`, `spread_pct`); the old seven columns keep their names/order/format and
 all `#` lines are skipped by parsers. Protocol v1 applies to the wave-4
-48-header measurement as well; deterministic graph metrics decide, timing is
+48-header measurement and the wave-5 49-header measurement as well; deterministic graph metrics decide, timing is
 corroborating evidence only. Optimizer, LTO and codegen flags are
 dropped: the sample measures the front-end parse cost.
 
 This is **not** a pre-commit gate, because runners vary by more than the
 improvements we chase. The release bar's `header-cost` row runs the measurement
-into a temporary file (default `--runs 3 --warmup 1`: 48 warmup + 144 measured =
-192 compiles), parses the nine-column rows, fails when the tool fails, a row is
+into a temporary file (default `--runs 3 --warmup 1`: 49 warmup + 147 measured =
+196 compiles), parses the nine-column rows, fails when the tool fails, a row is
 malformed or a sample's maximum exceeds the 5 000 ms hard bound, and reports the
 sample median, p95 and worst `spread_pct` with its header. It does not compare
 against recorded numbers or gate on spread. A runner without a configured
 `build-release-com` reports the row as SKIP. The committed `--runs 5` evidence
-run (2026-12-20) has 48 rows, max median 1 418.5 ms, max p95/max 1 448.4 ms and
-worst spread 19.1 % (`metrics/instrument_helpers.hpp`; unchanged-control median
-drift ≤ 3.6 %, but the spread is above the 15 % warning band, so the timing is
-recorded as inconclusive under ADR 0060 and never cited as budget evidence;
-wave-4 deterministic closures decide — ADR 0062). The previous 41-header
+run (2026-12-20, wave 5) has 49 rows, max median 1 362.7 ms, max p95
+1 412.1 ms and worst spread 18.7 %
+(`exec/instance/detail/instance_stop.hpp`); the worst unchanged-control median
+drift is +45.7 % (`app/detail/application_supervision.hpp`), so the timing is
+recorded as inconclusive under ADR 0060 and is not cited for budget decisions;
+wave-5 deterministic closures decide — ADR 0065. The previous wave-4 run had 48 rows,
+max median 1 418.5 ms, max p95/max 1 448.4 ms and worst spread 19.1 %
+(`metrics/instrument_helpers.hpp`; also inconclusive — ADR 0062). The previous 41-header
 baseline ran max median 1 594.0 ms, max p95/max 1 602.7 ms and worst spread
 13.2 %, so a FAIL on a loaded runner means re-measure on a quiet machine, not
 relax a header.

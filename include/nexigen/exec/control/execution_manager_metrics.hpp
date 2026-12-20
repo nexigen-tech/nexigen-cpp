@@ -14,17 +14,13 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <vector>
 
 #include <nexigen/core/result.hpp>
-#include <nexigen/exec/control/execution_manager_metric_sink.hpp>
-#include <nexigen/metrics/counter.hpp>
-#include <nexigen/metrics/explicit_histogram.hpp>
-#include <nexigen/metrics/histogram_snapshot.hpp>
-#include <nexigen/metrics/meter.hpp>
-#include <nexigen/metrics/metric_provider.hpp>
-#include <nexigen/metrics/metric_provider_config.hpp>
 #include <nexigen/metrics/metric_record.hpp>
+
+namespace nexigen::exec {
+class ExecutionManagerMetricSink;
+} // namespace nexigen::exec
 
 namespace nexigen::exec {
 
@@ -236,52 +232,9 @@ public:
     [[nodiscard]] std::string to_string() const;
 
 private:
-    /// @brief Counter instrument owned by this meter.
-    ///
-    /// Multi-threaded sharding keeps a future harvester or diagnostic reader
-    /// safe while the supervisor records; the counter remains cumulative.
-    using Counter =
-        metrics::Counter<metrics::ConcurrencyPolicy::MultiThreaded, metrics::AccessPolicy::Readable,
-                         metrics::ResetPolicy::Cumulative>;
-
-    /// @brief Histogram type of the supervisor-tick jitter metric.
-    using TickJitterHistogram =
-        metrics::ExplicitBucketHistogram<metrics::ConcurrencyPolicy::MultiThreaded,
-                                         metrics::AccessPolicy::Readable,
-                                         metrics::ResetPolicy::Cumulative>;
-
-    /// @brief One registered group and its counter.
-    struct GroupCounter {
-        std::string group{};       ///< Resource-group name.
-        Counter* counter{nullptr}; ///< Registry-owned `exec.cpu.throttled_usec.<group>`.
-    };
-
-    /// @brief Build the zero-interval provider configuration.
-    ///
-    /// @param max_groups Counter capacity to reserve.
-    /// @param max_explicit_histograms Explicit-histogram capacity to reserve.
-    /// @return Configuration with one meter slot, the requested histogram
-    ///         capacity and no background harvester.
-    [[nodiscard]] static metrics::MetricProviderConfig
-    provider_config(std::uint32_t max_groups, std::uint32_t max_explicit_histograms = 1U) noexcept;
-
-    /// @brief Find a registered group's counter.
-    ///
-    /// @param group Resource-group name.
-    /// @return Counter pointer, or `nullptr` when the group is not registered.
-    [[nodiscard]] Counter* find(std::string_view group) noexcept;
-    /// @brief Find a registered group's counter (const overload).
-    ///
-    /// @param group Resource-group name.
-    /// @return Counter pointer, or `nullptr` when the group is not registered.
-    [[nodiscard]] const Counter* find(std::string_view group) const noexcept;
-
-    std::unique_ptr<ExecutionManagerMetricSink> sink_{}; ///< Transport sink, or null fallback.
-    metrics::MetricProvider provider_;                   ///< Instrument registry and factory.
-    metrics::Meter* meter_{nullptr};       ///< Execution-manager meter, or null on startup failure.
-    std::vector<GroupCounter> counters_{}; ///< One counter per budgeted group.
-    TickJitterHistogram* tick_jitter_{nullptr}; ///< `exec.supervisor.tick_jitter_us`, when set.
-    bool sink_started_{false};                  ///< The transport sink was started successfully.
+    /// @brief Compiled metric-surface state (sink, provider, counters).
+    class Impl;
+    std::unique_ptr<Impl> impl_{}; ///< Opaque compiled state.
 };
 
 /// @brief Free `to_string` overload mirroring the member (project mandate 9).

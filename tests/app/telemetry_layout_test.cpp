@@ -1,5 +1,6 @@
 // Split from app_test.cpp: nexigen::app telemetry layout resolution.
 
+#include <nexigen/chrono/time_base_client.hpp>
 #include "app_test_support.hpp"
 
 void test_telemetry_layout() {

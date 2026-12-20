@@ -1,25 +1,10 @@
 #pragma once
 
 #include <memory>
-#include <optional>
-#include <string>
 #include <string_view>
-#include <functional>
-#include <thread>
-#include <utility>
-#include <vector>
 
-#include <nexigen/com/event/event_channel.hpp>
-#include <nexigen/com/event/event_consumer.hpp>
-#include <nexigen/com/event/event_consumer_set.hpp>
-#include <nexigen/com/pubsub/node.hpp>
-#include <nexigen/com/pubsub/service_name.hpp>
 #include <nexigen/core/result.hpp>
-#include <nexigen/hw/can/can_channel_config.hpp>
 #include <nexigen/hw/can/can_driver.hpp>
-#include <nexigen/wire/can/can_message_batch.hpp>
-#include <nexigen/hw/can/can_service_names.hpp>
-#include <nexigen/hw/can/com/can_transport.hpp>
 
 namespace nexigen::hw::can {
 
@@ -27,7 +12,9 @@ namespace nexigen::hw::can {
 ///
 /// The driver subscribes to each channel's `vbus/rx` service and publishes
 /// transmission requests on `vbus/tx`. It is the virtual-hardware backend used
-/// by `nexigen-canrx` and `nexigen-cantx`.
+/// by `nexigen-canrx` and `nexigen-cantx`. The runtime state and endpoint
+/// plumbing are compiled in `src/hw/can/com/virtual_can_driver.cpp` so this
+/// header stays a declaration surface.
 class VirtualCanDriver final : public CanDriver {
 public:
     /// @brief Create the transport node and wait set.
@@ -75,67 +62,13 @@ public:
 
     /// @brief Current usable state.
     /// @return `true` when the node and wait set were created.
-    [[nodiscard]] bool usable() const noexcept { return worker_.joinable(); }
+    [[nodiscard]] bool usable() const noexcept { return usable_; }
 
 private:
-    class EndpointBase {
-    public:
-        virtual ~EndpointBase() = default;
-        [[nodiscard]] virtual com::IEventConsumer& consumer() noexcept = 0;
-        [[nodiscard]] virtual com::EventProducer<wire::can::CanMessageBatch>*
-        ensure_producer() noexcept = 0;
-    };
-
-    template <class OnEvent, class OnLoss> class Endpoint final : public EndpointBase {
-    public:
-        Endpoint(com::Node& node, com::ServiceName tx_name, com::ChannelConfig config,
-                 std::string app_id, com::EventChannel<wire::can::CanMessageBatch> rx_channel,
-                 com::EventConsumer<wire::can::CanMessageBatch, OnEvent, OnLoss> consumer)
-            : node_(&node), tx_name_(std::move(tx_name)), config_(config),
-              app_id_(std::move(app_id)), rx_channel_(std::move(rx_channel)),
-              consumer_(std::move(consumer)) {}
-
-        [[nodiscard]] com::IEventConsumer& consumer() noexcept override { return consumer_; }
-
-        [[nodiscard]] com::EventProducer<wire::can::CanMessageBatch>*
-        ensure_producer() noexcept override {
-            if (producer_.has_value()) {
-                return &*producer_;
-            }
-            auto created = com::EventProducer<wire::can::CanMessageBatch>::create(*node_, tx_name_,
-                                                                                  config_, app_id_);
-            if (!created.has_value()) {
-                return nullptr;
-            }
-            producer_.emplace(std::move(*created));
-            return &*producer_;
-        }
-
-    private:
-        com::Node* node_{nullptr};
-        com::ServiceName tx_name_;
-        com::ChannelConfig config_{};
-        std::string app_id_{};
-        com::EventChannel<wire::can::CanMessageBatch> rx_channel_;
-        com::EventConsumer<wire::can::CanMessageBatch, OnEvent, OnLoss> consumer_;
-        std::optional<com::EventProducer<wire::can::CanMessageBatch>> producer_{};
-    };
-
-    void wait_loop(std::stop_token token) noexcept;
-    [[nodiscard]] EndpointBase* find(std::string_view channel) noexcept;
-
-    /// @brief Message-level losses derived from batch first sequences.
-    /// @return Lost message count.
-    [[nodiscard]] std::uint64_t lost_messages() const noexcept {
-        return lost_messages_.load(std::memory_order_relaxed);
-    }
-
-    std::string app_id_{};
-    std::unique_ptr<com::Node> node_{};
-    std::optional<com::EventConsumerSet<16>> set_{};
-    std::vector<std::pair<std::string, std::unique_ptr<EndpointBase>>> channels_{};
-    std::atomic<std::uint64_t> lost_messages_{0};
-    std::jthread worker_{};
+    /// @brief Compiled driver state (node, wait set, endpoints, worker).
+    class Impl;
+    std::unique_ptr<Impl> impl_{}; ///< Owns the compiled driver state.
+    bool usable_{false};           ///< Published node/wait-set readiness.
 };
 
 } // namespace nexigen::hw::can

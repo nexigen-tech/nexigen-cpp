@@ -20,8 +20,8 @@
 | `capabilities` | 198 |
 | `requirements` | 1524 |
 | `scenarios` | 4348 |
-| `adrs` | 63 |
-| `archived_changes` | 342 |
+| `adrs` | 64 |
+| `archived_changes` | 343 |
 <!-- architecture-facts:end -->
 
 ## 1. Что это
@@ -240,9 +240,23 @@ scripts/run-test-matrix.sh -j 64   # авторитетная 8-ячеечная
   `application_impl_definitions` 148 → 129, выборка header-cost **48**
   (max median 1 418.5 ms / max 1 448.4 ms < 5 000 ms, худший spread 19.1 % —
   тайминг записан как inconclusive по ADR 0060, решают графовые метрики).
-  JSON reach/direct carriers/closure >50 и 8 намеренных keepers не менялись;
-  остаточный долг — 3 публичных заголовка с closure >50, 8 JSON keepers и
-  `telemetry_core_impl` floor 90 (конкретные provider-члены шаблона).
+  JSON reach/direct carriers/closure >50 и 8 намеренных keepers не менялись.
+  Compile-surface wave 5 (ADR 0065) добавляет time-trace аудит и следующие
+  границы: `TelemetryCoreRuntime` в `src/app/telemetry_core.cpp` снижает
+  `telemetry_core_impl` 90 → 74, compiled `ApplicationConsumerSet`/
+  `EmbeddedTimeBaseGuard` — `application_impl_state` 47 → 36 и
+  `application_impl_definitions` 129 → 98; synchro создаёт
+  `EventProducer`/`EventConsumer` напрямую (closures 97/86/94 → 87/76/85);
+  `ExecutionManagerMetrics` становится declaration surface над compiled `Impl`
+  (`execution_time_monitor` 43 → 17, `suite_runtime_state` 46 → 20);
+  `virtual_can_driver.hpp` — declaration surface (closure 60 → 16), поэтому
+  `header_closure_over_50` **3 → 2**, выборка header-cost **48 → 49**
+  (max median 1 362.7 ms / max p95 1 412.1 ms < 5 000 ms, худший spread 18.7 %,
+  контрольный дрейф +45.7 % — тайминг снова inconclusive по ADR 0060,
+  решают графовые метрики), report-only `incremental_p95_ms` 740.9 → 727.0 ms.
+  JSON reach/direct carriers остаются 1.8 % / **8**; остаточный долг — 2
+  публичных заголовка с closure >50 (`application_events.hpp` 55,
+  `iceoryx2_logger.hpp` 64), 8 JSON keepers и floor `telemetry_core_impl` 74.
   Публичных заголовков, `.cpp`, модулей, рёбер и целей не добавлено
   (567 публичных / 620 всего, `source_cpp` 249).
 - **Complexity**: `python3 cmake/check_complexity.py`, цель `complexity-check`,

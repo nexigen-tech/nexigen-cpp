@@ -1,5 +1,80 @@
 # Changelog
 
+## Unreleased — compile-surface-wave5
+
+Time-trace-driven compile-surface wave (ADR 0065): move fixed non-template
+runtime/support state behind compiled boundaries, replace synchro channel
+wrapper allocation with direct endpoint creation, make `ExecutionManagerMetrics`
+and `VirtualCanDriver` declaration surfaces, and lower the public >50 closure
+floor without adding any header, `.cpp`, module, target, edge, exclusion,
+packaging row or spec delta.
+
+- **App.** `telemetry_core_impl.hpp` declares `detail::TelemetryCoreRuntime`
+  compiled in existing `src/app/telemetry_core.cpp` (time-base attach/detach,
+  `begin_tick`, bootstrap diagnostics, lazy cold `initialize` allocation);
+  `application_impl_state.hpp` hides `EventConsumerSet<16>` and the embedded
+  time base behind compiled `ApplicationConsumerSet`/`EmbeddedTimeBaseGuard` in
+  existing `src/app/settings_bootstrap.cpp`; `application_impl_definitions.hpp`
+  drops the resulting chains. Closures `telemetry_core_impl` 90 → 74,
+  `application_impl_definitions` 129 → 98, `application_impl_state` 47 → 36.
+  Policy templates, component build/quiesce/signal ordering, rollback,
+  diagnostics, formatter output and factory/tick/run allocation contracts stay
+  unchanged.
+- **Synchro.** `sync_generator_impl.hpp`/`sync_consumer_impl.hpp` create
+  `EventProducer`/`EventConsumer` directly instead of a temporary
+  `EventChannel`; closures 97/86/94 → 87/76/85 with raw metric pointers and
+  inline hot-path increments/observes preserved.
+- **Exec.** `execution_manager_metrics.hpp` becomes a declaration surface over
+  a compiled `Impl` in existing
+  `src/exec/control/execution_manager_metrics.cpp`; registration order,
+  synchronous `publish()`, wait-free/allocation-free histogram recording and
+  formatter text are preserved. Closures `execution_time_monitor.hpp` 43 → 17
+  and `suite_runtime_state.hpp` 46 → 20.
+- **Public >50 closure.** `hw/can/com/virtual_can_driver.hpp` moves its nested
+  endpoints, wait set, node, loss counter and wait loop behind compiled
+  `VirtualCanDriver::Impl` (closure 60 → 16); `header_closure_over_50` lowers
+  3 → 2 in `quality/build-budget.tsv` (ADR 0065), and the header joins
+  `cmake/header-cost-sample.txt` (48 → 49). `app/application_events.hpp` (55),
+  `logging/iceoryx2_logger.hpp` (64), `app/policies/iceoryx2_policy.hpp` (10)
+  and `com/pubsub/node.hpp` (4) are audited and left unsplit.
+- **Budgets/measurements.** All eight improved closure rows lower to measured
+  values (42 rows green); JSON reach/direct-carrier rows (1.8 % / 8) stay
+  untouched. `quality/header-cost.tsv` regenerated under protocol v1
+  (`--runs 5 --warmup 1`): 49 rows, max median 1 362.7 ms, max p95
+  1 412.1 ms, worst spread 18.7 %; unchanged-control drift +45.7 %
+  (`application_supervision.hpp`), so timing is recorded as inconclusive under
+  ADR 0060 and deterministic closures decide. Report-only
+  `incremental_p95_ms` 740.9 → 727.0 ms (Clang 21.1.8 `build-tidy`; per-TU
+  medians 702.5/104.6/719.2 ms, spreads 4.2/5.8/3.1 %).
+- **Docs/facts.** Added `docs/adr/0065-compile-surface-wave5.md`; updated
+  `docs/agents/{quality-gates,architecture-rules}.md`,
+  `docs/architecture.md`, `docs/project-brief.md`, both project overviews
+  (+ regenerated `.doc`), `quality/traceability.tsv` note and this changelog.
+  No spec delta (`skip_specs: true`).
+- **Verification.** Targeted app/synchro/exec/hw/compile-surface suites passed
+  30/30 on `build-release-com`; packaging smoke passed in both COM modes and
+  `nexigen_configure_equivalence` passed in both modes; all static gates are
+  green. Coverage tiers ran sequentially with `-j 64`: non-COM `validate.sh
+  --tier coverage` passed 50/50 tests, **27 019 / 27 945 = 96.7 %** lines
+  (branch 15 281 / 17 667 = 86.5 %, CTest 249.97 s, coverage step 286 s); COM
+  viewer-enabled `validate.sh --tier coverage-com` passed 156/156 tests,
+  **47 224 / 49 484 = 95.4 %** lines (branch 25 386 / 30 174 = 84.1 %, `app`
+  97.6 %, `exec` 95.8 %, `com` 97.5 % branch 89.0 %, `synchro` 96.2 %, CTest
+  444.80 s, coverage-com step 517 s); all existing ratchet floors/exclusions
+  stayed green. Full sequential eight-cell matrix
+  (`NEXIGEN_ICEORYX2_SOURCE_DIR=... scripts/run-test-matrix.sh -j 64`) passed
+  all eight cells with zero failures and only existing named skips
+  (`can_vcan_smoke` and COM-free `nexigen_install_surface_test`): `debug-nocom`
+  134/132/0/2 (108 s), `debug-com` 241/240/0/1 (301 s), `release-nocom`
+  134/132/0/2 (101 s), `release-com` 241/240/0/1 (281 s), `tsan-nocom`
+  134/132/0/2 (199 s), `tsan-com` 241/240/0/1 (470 s), `asan-nocom`
+  134/132/0/2 (215 s), `asan-com` 241/240/0/1 (346 s). Earlier attempts hit the
+  pre-existing `nexigen_tracing_tests` TSan timing flake in `tsan-nocom`; the
+  final canonical run passed all cells. Post-archive facts: ADRs 63 → 64,
+  archived changes 342 → 343; modules 19, headers 620 (567 + 53),
+  `source_cpp` 249, CLI tools 20, capabilities 198, requirements 1 524 and
+  scenarios 4 348 unchanged.
+
 ## Unreleased — scenario-traceability-wave1
 
 Bind the first truthful wave of scenario-level traceability in existing tests

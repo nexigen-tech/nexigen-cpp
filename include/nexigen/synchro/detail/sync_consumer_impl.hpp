@@ -29,7 +29,6 @@
 #include <utility>
 
 #include <nexigen/chrono/timestamp.hpp>
-#include <nexigen/com/event/event_channel.hpp>
 #include <nexigen/com/event/event_consumer.hpp>
 #include <nexigen/com/event/event_header.hpp>
 #include <nexigen/com/event/i_event_consumer.hpp>
@@ -146,12 +145,9 @@ public:
         if (!name.has_value()) {
             return std::unexpected(make_transport_error(name.error()));
         }
-        auto channel =
-            com::EventChannel<SyncPayload>::create(node, std::move(*name), config.channel.channel);
-        if (!channel.has_value()) {
-            return std::unexpected(make_transport_error(channel.error()));
-        }
-        auto endpoint = channel->consumer(EventCallback{impl.get()}, LossCallback{impl.get()});
+        auto endpoint = com::EventConsumer<SyncPayload, EventCallback, LossCallback>::create(
+            node, std::move(*name), config.channel.channel, EventCallback{impl.get()},
+            LossCallback{impl.get()});
         if (!endpoint.has_value()) {
             return std::unexpected(make_transport_error(endpoint.error()));
         }
