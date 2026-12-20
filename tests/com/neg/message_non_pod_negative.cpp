@@ -23,6 +23,7 @@ struct OwnsContainer {
 };
 
 // All three violate the trivially-copyable contract — each line must trip.
+// @scenario com/publish-subscribe#Non-POD payload is a compile error
 static_assert(nexigen::com::concepts::Message<OwnsString>);
 static_assert(nexigen::com::concepts::Message<HasVirtual>);
 static_assert(nexigen::com::concepts::Message<OwnsContainer>);

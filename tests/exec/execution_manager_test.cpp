@@ -10,6 +10,7 @@
 #include <format>
 #include <fstream>
 #include <iterator>
+#include <limits>
 #include <optional>
 #include <set>
 #include <string>
@@ -24,6 +25,7 @@
 #include <linux/capability.h>
 #include <sched.h>
 #include <signal.h>
+#include <sys/resource.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -164,6 +166,19 @@ std::optional<std::uint32_t> first_allowed_cpu() {
 #pragma GCC diagnostic pop
     return std::nullopt;
 }
+
+#if defined(NEXIGEN_ENABLE_FAULT_INJECTION)
+std::size_t open_fd_count() {
+    std::error_code error;
+    std::size_t count = 0;
+    for (const auto& entry : std::filesystem::directory_iterator("/proc/self/fd", error)) {
+        if (!entry.path().filename().empty()) {
+            ++count;
+        }
+    }
+    return count;
+}
+#endif
 
 #if defined(NEXIGEN_ENABLE_FAULT_INJECTION)
 core::fault_injection::FaultPoint g_fault_point =
@@ -526,6 +541,7 @@ void test_start_status_stop() {
 
     exec::ExecutionManager execution_manager;
     const core::Status started = execution_manager.start(identity, k_test_app, command, 0);
+    // @scenario exec/process-supervision#Successful exec observes EOF, not a pre-exec magic write
     NX_CHECK(started.has_value());
     if (!started) {
         remove_tree(root);
@@ -535,6 +551,7 @@ void test_start_status_stop() {
 
     std::string state;
     NX_CHECK(execution_manager.status(identity.instance_dir, state).has_value());
+    // @scenario exec/process-supervision#Status after start is running
     NX_CHECK(state == "running");
 
     // A second start on a live instance is rejected without touching it.
@@ -552,6 +569,7 @@ void test_start_status_stop() {
     NX_CHECK(metadata.proc_start_ticks > 0);
     NX_CHECK(metadata.app_name == "test_app");
     NX_CHECK(metadata.instance_dir == identity.instance_dir);
+    // @scenario exec/process-supervision#Child starts in a separate session
     NX_CHECK(::getsid(static_cast<pid_t>(metadata.pid)) != ::getsid(::getpid()));
 
     // @scenario exec/instance-lifecycle#Directory layout is created on start
@@ -564,9 +582,11 @@ void test_start_status_stop() {
         NX_CHECK(::stat((identity.instance_dir + "/" + name).c_str(), &status_info) == 0);
     }
 
+    // @scenario exec/process-supervision#Child stdout goes to the instance log
     NX_CHECK(wait_until(
         [&] { return contains(read_text(identity.instance_dir + "/stdout.log"), "hello-out"); },
         3000));
+    // @scenario exec/process-supervision#Child stderr goes to the instance log
     NX_CHECK(wait_until(
         [&] { return contains(read_text(identity.instance_dir + "/stderr.log"), "hello-err"); },
         3000));
@@ -575,6 +595,7 @@ void test_start_status_stop() {
     NX_CHECK(stopped.has_value());
 
     NX_CHECK(execution_manager.status(identity.instance_dir, state).has_value());
+    // @scenario exec/process-supervision#Status after stop is stopped
     NX_CHECK(state == "stopped");
 
     const exec::ExitMetadata exit_metadata = read_exit(identity.instance_dir);
@@ -586,6 +607,7 @@ void test_start_status_stop() {
     NX_CHECK(!exit_metadata.exit_code.has_value());
 
     // Idempotent double stop: no second signal, still successful.
+    // @scenario exec/process-supervision#Already-stopped instance is idempotent
     NX_CHECK(execution_manager.stop(identity.instance_dir, 0).has_value());
     NX_CHECK(::kill(static_cast<pid_t>(metadata.pid), 0) != 0);
 
@@ -630,6 +652,7 @@ void test_failed_exec_visible() {
         int orphan_status = 0;
         errno = 0;
         const pid_t orphan = ::waitpid(-1, &orphan_status, WNOHANG);
+        // @scenario exec/process-supervision#Failed handshake leaves no zombie
         NX_CHECK(orphan <= 0);
     }
 
@@ -704,8 +727,10 @@ void test_recycled_pid_identity() {
     NX_CHECK(state != "running");
 
     // Stop: mismatch finalizes the instance (unknown), never signals.
+    // @scenario exec/process-supervision#Recycled PID is not signaled
     NX_CHECK(execution_manager.stop(identity.instance_dir, 2).has_value());
     const exec::ExitMetadata exit_metadata = read_exit(identity.instance_dir);
+    // @scenario exec/process-supervision#Recycled PID is not signalled
     NX_CHECK(exit_metadata.terminated_by == exec::TerminatedBy::Unknown);
     NX_CHECK(!exit_metadata.exit_code.has_value());
     NX_CHECK(!exit_metadata.signal.has_value());
@@ -722,6 +747,7 @@ void test_recycled_pid_identity() {
         NX_CHECK(exec::write_json_file(identity.instance_dir + "/resource.json", genuine_json)
                      .has_value());
     }
+    // @scenario exec/process-supervision#Verified identity is still signalled
     NX_CHECK(execution_manager.stop(identity.instance_dir, 2).has_value());
     const exec::ExitMetadata real_stop = read_exit(identity.instance_dir);
     NX_CHECK(real_stop.terminated_by == exec::TerminatedBy::ExecutionManager);
@@ -755,9 +781,11 @@ void test_self_exit_status() {
 
     std::string state;
     NX_CHECK(execution_manager.status(identity.instance_dir, state).has_value());
+    // @scenario exec/process-supervision#Status after child self-exits is exited
     NX_CHECK(state == "exited");
 
     const exec::ExitMetadata exit_metadata = read_exit(identity.instance_dir);
+    // @scenario exec/process-supervision#Normal reaping is unchanged
     NX_CHECK(exit_metadata.exit_code.has_value());
     NX_CHECK(*exit_metadata.exit_code == 7);
     NX_CHECK(!exit_metadata.signal.has_value());
@@ -853,22 +881,34 @@ void test_log_truncation_on_restart() {
     const app::RunIdentity identity = identity_for(root);
     exec::ExecutionManager execution_manager;
 
-    const std::vector<std::string> first{"/bin/sh", "-c", "echo first-run; exec sleep 60"};
+    const std::vector<std::string> first{"/bin/sh", "-c",
+                                         "echo first-run; echo first-err >&2; exec sleep 60"};
     NX_CHECK(execution_manager.start(identity, k_test_app, first, 0).has_value());
     NX_CHECK(wait_until(
-        [&] { return contains(read_text(identity.instance_dir + "/stdout.log"), "first-run"); },
+        [&] {
+            return contains(read_text(identity.instance_dir + "/stdout.log"), "first-run") &&
+                   contains(read_text(identity.instance_dir + "/stderr.log"), "first-err");
+        },
         3000));
     NX_CHECK(execution_manager.stop(identity.instance_dir, 2).has_value());
 
-    const std::vector<std::string> second{"/bin/sh", "-c", "echo second-run; exec sleep 60"};
+    const std::vector<std::string> second{"/bin/sh", "-c",
+                                          "echo second-run; echo second-err >&2; exec sleep 60"};
     NX_CHECK(execution_manager.start(identity, k_test_app, second, 0).has_value());
     NX_CHECK(wait_until(
-        [&] { return contains(read_text(identity.instance_dir + "/stdout.log"), "second-run"); },
+        [&] {
+            return contains(read_text(identity.instance_dir + "/stdout.log"), "second-run") &&
+                   contains(read_text(identity.instance_dir + "/stderr.log"), "second-err");
+        },
         3000));
 
     const std::string stdout_text = read_text(identity.instance_dir + "/stdout.log");
+    const std::string stderr_text = read_text(identity.instance_dir + "/stderr.log");
+    // @scenario exec/process-supervision#Log files are truncated on each start
     NX_CHECK(contains(stdout_text, "second-run"));
     NX_CHECK(!contains(stdout_text, "first-run"));
+    NX_CHECK(contains(stderr_text, "second-err"));
+    NX_CHECK(!contains(stderr_text, "first-err"));
 
     NX_CHECK(execution_manager.stop(identity.instance_dir, 2).has_value());
 
@@ -897,6 +937,7 @@ void test_graceful_sigterm() {
         [&] { return contains(read_text(identity.instance_dir + "/stdout.log"), "trap-ready"); },
         3000));
 
+    // @scenario exec/process-supervision#SIGTERM stops the process gracefully
     NX_CHECK(execution_manager.stop(identity.instance_dir, 5).has_value());
 
     std::string state;
@@ -958,6 +999,9 @@ void test_execution_manager_session_isolation() {
 
         std::string state;
         NX_CHECK(execution_manager.status(identity.instance_dir, state).has_value());
+        // clang-format off
+        // @scenario exec/process-supervision#Killing the execution_manager session does not reach the child
+        // clang-format on
         NX_CHECK(state == "running");
 
         const exec::ResourceMetadata metadata = read_resource(identity.instance_dir);
@@ -981,7 +1025,7 @@ void test_idle_timeout() {
     const std::vector<std::string> command{"/bin/sh", "-c", "exec sleep 60"};
 
     exec::ExecutionManager execution_manager;
-    const core::Status started = execution_manager.start(identity, k_test_app, command, 1);
+    const core::Status started = execution_manager.start(identity, k_test_app, command, 2);
     NX_CHECK(started.has_value());
     if (!started) {
         remove_tree(root);
@@ -989,6 +1033,7 @@ void test_idle_timeout() {
         return;
     }
 
+    // @scenario exec/process-supervision#Timeout stops the child
     NX_CHECK(wait_until(
         [&] {
             struct stat status{};
@@ -1030,6 +1075,7 @@ void test_sigkill_after_grace() {
     // Let the shell install the ignored-SIGTERM disposition before stopping.
     std::this_thread::sleep_for(std::chrono::milliseconds(250));
 
+    // @scenario exec/process-supervision#SIGKILL terminates an unresponsive child
     const core::Status stopped = execution_manager.stop(identity.instance_dir, 0);
     NX_CHECK(stopped.has_value());
 
@@ -1071,6 +1117,7 @@ void test_idle_timeout_sigkill() {
         15000));
 
     const exec::ExitMetadata exit_metadata = read_exit(identity.instance_dir);
+    // @scenario exec/process-supervision#Deadline expires and forces termination
     NX_CHECK(exit_metadata.terminated_by == exec::TerminatedBy::ExecutionManager);
     NX_CHECK(exit_metadata.signal.has_value());
     NX_CHECK(*exit_metadata.signal == SIGKILL);
@@ -1124,9 +1171,11 @@ void test_start_options() {
     // NUL inside an env VALUE is rejected like keys/suite manifests
     // (spec process-supervision "Supervisor environment rejects NUL in
     // values"; analysis #14 CLI-path parity).
+    // @scenario exec/process-supervision#NUL byte in an environment value is rejected before fork
     NX_CHECK(invalid(bad));
     bad = {};
     static_cast<void>(bad.cpus.add(1023));
+    // @scenario exec/process-supervision#Invalid CPU index is rejected before fork
     NX_CHECK(invalid(bad));
     if (const auto cpu = first_allowed_cpu(); cpu.has_value()) {
         bad = {};
@@ -1148,14 +1197,23 @@ void test_start_options() {
     // An executable digest mismatch is a security failure, not InvalidArgument.
     bad = {};
     bad.expected_executable_digest = std::string(64, '0');
+    // @scenario exec/process-supervision#Trust gate runs before the fork
     NX_CHECK(failed_with(execution_manager.start(identity, k_test_app, command, 0, bad),
                          core::ErrorCode::SecurityError));
+    NX_CHECK(!std::filesystem::exists(identity.instance_dir));
+    {
+        int orphan_status = 0;
+        errno = 0;
+        NX_CHECK(::waitpid(-1, &orphan_status, WNOHANG) <= 0);
+    }
 
     // A missing cgroup and an impossible working directory fail the start.
     bad = {};
     bad.cgroup_path = "/nonexistent/nexigen-cgroup";
+    // @scenario exec/process-supervision#Setup failures still fail the start before exec
     NX_CHECK(failed_with(execution_manager.start(identity, k_test_app, command, 0, bad),
                          core::ErrorCode::SystemError));
+    NX_CHECK(!std::filesystem::exists(identity.instance_dir + "/resource.json"));
     bad = {};
     bad.working_dir = "/proc/nexigen-no-working-dir";
     NX_CHECK(failed_with(execution_manager.start(identity, k_test_app, command, 0, bad),
@@ -1194,6 +1252,7 @@ void test_start_options() {
     const std::vector<std::string> child_command{
         "/bin/sh", "-c", "echo \"option=$NEXIGEN_TEST_OPTION\"; exec sleep 60"};
     NX_CHECK(execution_manager.start(identity, k_test_app, child_command, 0, options).has_value());
+    // @scenario exec/process-supervision#Environment entries are visible to the child
     NX_CHECK(wait_until(
         [&] { return contains(read_text(artifacts + "/stdout.log"), "option=yes"); }, 3000));
     NX_CHECK(execution_manager.stop(identity.instance_dir, 2).has_value());
@@ -1231,6 +1290,7 @@ void test_platform_controls_start() {
                                            "pwd > cwd.txt; ulimit -v > limit.txt; exec sleep 60"};
     NX_CHECK(execution_manager.start(identity, k_test_app, command, 0, options).has_value());
     NX_CHECK(wait_until([&] { return std::filesystem::exists(working + "/cwd.txt"); }, 3000));
+    // @scenario exec/process-supervision#Working folder is applied before exec
     NX_CHECK(read_text(working + "/cwd.txt") == working + "\n");
     NX_CHECK(!read_text(working + "/limit.txt").empty());
     NX_CHECK(execution_manager.stop(identity.instance_dir, 2).has_value());
@@ -1253,10 +1313,13 @@ void test_platform_controls_start() {
     const app::RunIdentity refused_identity = identity_for(refused_root);
     exec::StartOptions refused;
     refused.expected_executable_digest = std::string(64, '0');
+    // @scenario exec/process-supervision#Failed trust gate creates no layout
     NX_CHECK(failed_with(
         execution_manager.start(refused_identity, k_test_app, {"/bin/true"}, 0, refused),
         core::ErrorCode::SecurityError));
+    NX_CHECK(!std::filesystem::exists(refused_identity.instance_dir));
     NX_CHECK(!std::filesystem::exists(refused_identity.instance_dir + "/resource.json"));
+    NX_CHECK(!std::filesystem::exists(refused_identity.instance_dir + "/exit.json"));
 
     reap_supervisors();
     remove_tree(root);
@@ -1348,8 +1411,11 @@ void test_fault_injection() {
 
     NX_CHECK(failed_with(run_fault(core::fault_injection::FaultPoint::ExecutionManager_pipe2),
                          core::ErrorCode::SystemError));
+    const std::size_t fds_before_fork = open_fd_count();
     NX_CHECK(failed_with(run_fault(core::fault_injection::FaultPoint::ExecutionManager_fork),
                          core::ErrorCode::SystemError));
+    // @scenario exec/process-supervision#Failed fork closes all opened fds
+    NX_CHECK(open_fd_count() == fds_before_fork);
     NX_CHECK(failed_with(run_fault(core::fault_injection::FaultPoint::ExecutionManager_open_null),
                          core::ErrorCode::SystemError));
     core::fault_injection::set_fault_hook(nullptr);
@@ -1374,8 +1440,10 @@ void test_error_paths() {
     const std::string root = unique_dir("errors");
     app::RunIdentity identity = identity_for(root);
     const std::vector<std::string> empty_command;
+    // @scenario exec/process-supervision#Empty command returns early
     NX_CHECK(failed_with(execution_manager.start(identity, k_test_app, empty_command, 0),
                          core::ErrorCode::InvalidArgument));
+    NX_CHECK(!std::filesystem::exists(root));
 
     // Empty identity cannot derive an instance directory.
     const app::RunIdentity empty_identity{};
@@ -1471,6 +1539,218 @@ void test_error_paths() {
     remove_tree(stream_root);
 }
 
+// --- Legacy resource.json without a proc_start_ticks anchor ---
+void test_legacy_resource_anchor() {
+    const std::string root = unique_dir("legacy_anchor");
+    const app::RunIdentity identity = identity_for(root);
+    const std::vector<std::string> command{"/bin/sh", "-c", "echo legacy; exec sleep 60"};
+
+    exec::ExecutionManager execution_manager;
+    const core::Status started = execution_manager.start(identity, k_test_app, command, 0);
+    NX_CHECK(started.has_value());
+    if (!started) {
+        remove_tree(root);
+        reap_supervisors();
+        return;
+    }
+
+    const auto document = exec::read_json_file(identity.instance_dir + "/resource.json");
+    NX_CHECK(document.has_value());
+    if (document) {
+        nlohmann::json legacy = *document;
+        legacy.erase("proc_start_ticks");
+        NX_CHECK(
+            exec::write_json_file(identity.instance_dir + "/resource.json", legacy).has_value());
+    }
+    NX_CHECK(wait_until(
+        [&] { return contains(read_text(identity.instance_dir + "/stdout.log"), "legacy"); },
+        3000));
+
+    std::string state;
+    NX_CHECK(execution_manager.status(identity.instance_dir, state).has_value());
+    // @scenario exec/process-supervision#Legacy resource.json without the anchor
+    NX_CHECK(state == "running");
+    NX_CHECK(execution_manager.stop(identity.instance_dir, 2).has_value());
+    const exec::ExitMetadata exit_metadata = read_exit(identity.instance_dir);
+    NX_CHECK(exit_metadata.terminated_by == exec::TerminatedBy::ExecutionManager);
+
+    reap_supervisors();
+    remove_tree(root);
+}
+
+// --- ECHILD during the SIGKILL leg records an unknown outcome ---
+void test_echild_sigkill_unknown() {
+    const std::string root = unique_dir("echild");
+    const app::RunIdentity identity = identity_for(root);
+    const std::vector<std::string> command{"/bin/sh", "-c", "trap '' TERM; exec sleep 60"};
+
+    using SignalHandler = void (*)(int);
+    const SignalHandler previous = ::signal(SIGCHLD, SIG_IGN);
+    NX_CHECK(previous != SIG_ERR);
+
+    exec::ExecutionManager execution_manager;
+    const core::Status started = execution_manager.start(identity, k_test_app, command, 1);
+    NX_CHECK(started.has_value());
+    if (started) {
+        NX_CHECK(wait_until(
+            [&] {
+                struct stat status{};
+                return ::stat((identity.instance_dir + "/exit.json").c_str(), &status) == 0;
+            },
+            9000));
+        const exec::ExitMetadata exit_metadata = read_exit(identity.instance_dir);
+        // @scenario exec/process-supervision#ECHILD during the SIGKILL leg reports unknown
+        NX_CHECK(exit_metadata.terminated_by == exec::TerminatedBy::Unknown);
+        NX_CHECK(!exit_metadata.exit_code.has_value());
+        NX_CHECK(!exit_metadata.signal.has_value());
+    }
+
+    ::signal(SIGCHLD, previous);
+    reap_supervisors();
+    remove_tree(root);
+}
+
+// --- A setrlimit(RLIMIT_AS) failure in the child fails the start ---
+std::uint64_t read_vm_size_bytes() {
+    std::ifstream status("/proc/self/status");
+    std::string line;
+    while (std::getline(status, line)) {
+        if (line.rfind("VmSize:", 0) == 0) {
+            const unsigned long long kilobytes = std::strtoull(line.c_str() + 7, nullptr, 10);
+            return static_cast<std::uint64_t>(kilobytes) * 1024ULL;
+        }
+    }
+    return 0;
+}
+
+bool lower_memory_hard_limit(std::uint64_t& hard) {
+    const std::uint64_t vm_bytes = read_vm_size_bytes();
+    struct rlimit current{};
+    if (vm_bytes == 0 || ::getrlimit(RLIMIT_AS, &current) != 0) {
+        return false;
+    }
+    hard = current.rlim_max == RLIM_INFINITY ? vm_bytes + 256ULL * 1024ULL * 1024ULL
+                                             : static_cast<std::uint64_t>(current.rlim_max);
+    if (hard < vm_bytes + 16ULL * 1024ULL * 1024ULL ||
+        hard > std::numeric_limits<std::uint64_t>::max() - (1ULL << 20)) {
+        return false;
+    }
+    const rlimit limited{static_cast<rlim_t>(hard), static_cast<rlim_t>(hard)};
+    return ::setrlimit(RLIMIT_AS, &limited) == 0;
+}
+
+bool run_memory_limit_trial(const std::string& root, std::uint64_t hard) {
+    const std::string instance_root = root + "/mem";
+    const app::RunIdentity identity{"run-mem", instance_root, "1", instance_root + "/mem_app/1"};
+    exec::StartOptions options{};
+    options.memory_limit_bytes = hard + (1ULL << 20);
+    exec::ExecutionManager manager;
+    const core::Status result = manager.start(identity, "mem_app", {"/bin/true"}, 0, options);
+    return failed_with(result, core::ErrorCode::SystemError) &&
+           !std::filesystem::exists(identity.instance_dir + "/resource.json");
+}
+
+void test_memory_limit_failure() {
+    const std::string root = unique_dir("memory_fail");
+    std::error_code error;
+    std::filesystem::create_directories(root, error);
+    NX_CHECK(::chmod(root.c_str(), 0777) == 0);
+
+    int report_pipe[2]{-1, -1};
+    NX_CHECK(::pipe(report_pipe) == 0);
+    const pid_t trial = ::fork();
+    NX_CHECK(trial >= 0);
+    if (trial == 0) {
+        static_cast<void>(::close(report_pipe[0]));
+        if (::geteuid() == 0 && (::setgid(65534U) != 0 || ::setuid(65534U) != 0)) {
+            _exit(2);
+        }
+        std::uint64_t hard = 0;
+        const bool ok = lower_memory_hard_limit(hard) && run_memory_limit_trial(root, hard);
+        const char byte = ok ? 1 : 0;
+        if (::write(report_pipe[1], &byte, sizeof(byte)) != 1) {
+            _exit(3);
+        }
+        static_cast<void>(::close(report_pipe[1]));
+        _exit(ok ? 0 : 1);
+    }
+
+    static_cast<void>(::close(report_pipe[1]));
+    char byte = 0;
+    const ssize_t received = ::read(report_pipe[0], &byte, sizeof(byte));
+    static_cast<void>(::close(report_pipe[0]));
+    int trial_status = 0;
+    static_cast<void>(::waitpid(trial, &trial_status, 0));
+    // @scenario exec/process-supervision#Memory limit failure fails the start
+    NX_CHECK(received == 1 && byte == 1);
+    NX_CHECK(WIFEXITED(trial_status) && WEXITSTATUS(trial_status) == 0);
+    reap_supervisors();
+    remove_tree(root);
+}
+
+// --- Non-root launch policy (exercised when the test runs as root) ---
+void test_non_root_policy() {
+    if (::geteuid() != 0) {
+        std::printf("[non_root_policy] skipped (requires root)\n");
+        return;
+    }
+    const std::string root = unique_dir("nonroot_policy");
+    std::error_code error;
+    std::filesystem::create_directories(root, error);
+    exec::ExecutionManager execution_manager;
+
+    const std::string drop_root = root + "/drop";
+    const app::RunIdentity drop_identity{"run-nr", drop_root, "1", drop_root + "/drop_app/1"};
+    exec::StartOptions policy{};
+    policy.require_non_root = true;
+    policy.uid = 65534U;
+    policy.gid = 65534U;
+    const core::Status started =
+        execution_manager.start(drop_identity, "drop_app", {"/bin/sh", "-c", "id -u"}, 0, policy);
+    // @scenario exec/process-supervision#An explicit uid satisfies the policy
+    NX_CHECK(started.has_value());
+    if (started) {
+        NX_CHECK(wait_until(
+            [&] {
+                struct stat status{};
+                return ::stat((drop_identity.instance_dir + "/exit.json").c_str(), &status) == 0;
+            },
+            5000));
+        NX_CHECK(contains(read_text(drop_identity.instance_dir + "/stdout.log"), "65534"));
+    }
+
+    const std::string refuse_root = root + "/refuse";
+    const app::RunIdentity refuse_identity{"run-nr2", refuse_root, "1", refuse_root + "/refused/1"};
+    exec::StartOptions refuse{};
+    refuse.require_non_root = true;
+    // @scenario exec/process-supervision#Root is refused under the policy
+    NX_CHECK(
+        failed_with(execution_manager.start(refuse_identity, "refused", {"/bin/true"}, 0, refuse),
+                    core::ErrorCode::SecurityError));
+    NX_CHECK(!std::filesystem::exists(refuse_identity.instance_dir + "/resource.json"));
+
+    const std::string allow_root = root + "/allow";
+    const app::RunIdentity allow_identity{"run-nr3", allow_root, "1", allow_root + "/allow_app/1"};
+    exec::StartOptions allow{};
+    const core::Status default_started =
+        execution_manager.start(allow_identity, "allow_app", {"/bin/sh", "-c", "id -u"}, 0, allow);
+    // @scenario exec/process-supervision#The policy is off by default
+    NX_CHECK(!allow.require_non_root);
+    NX_CHECK(default_started.has_value());
+    if (default_started) {
+        NX_CHECK(wait_until(
+            [&] {
+                struct stat status{};
+                return ::stat((allow_identity.instance_dir + "/exit.json").c_str(), &status) == 0;
+            },
+            5000));
+        NX_CHECK(contains(read_text(allow_identity.instance_dir + "/stdout.log"), "0"));
+    }
+
+    reap_supervisors();
+    remove_tree(root);
+}
+
 } // namespace
 
 // --- Least privilege: the child drops to the configured user ---
@@ -1484,6 +1764,18 @@ void test_child_credentials() {
     exec::StartOptions options{};
     options.uid = ::getuid();
     options.gid = ::getgid();
+
+    // A setuid failure in the child fails the setup handshake and starts nothing.
+    exec::StartOptions failed_drop{};
+    failed_drop.uid = std::numeric_limits<std::uint32_t>::max();
+    failed_drop.gid = ::getgid() != 0 ? ::getgid() : 65534U;
+    const app::RunIdentity fail_identity{"run-cr-fail", root + "/faildrop", "1",
+                                         root + "/faildrop/instance"};
+    // @scenario exec/process-supervision#A failed drop starts nothing
+    NX_CHECK(
+        failed_with(execution_manager.start(fail_identity, "drop_app", command, 0, failed_drop),
+                    core::ErrorCode::SystemError));
+    NX_CHECK(!std::filesystem::exists(fail_identity.instance_dir + "/resource.json"));
 
     if (::getuid() == 0) {
         // UID 0 is rejected by validation; the drop path cannot be exercised.
@@ -1506,6 +1798,7 @@ void test_child_credentials() {
         std::ifstream marker_in(marker);
         std::uint32_t observed = 0;
         marker_in >> observed;
+        // @scenario exec/process-supervision#The child runs as the configured user
         NX_CHECK(observed == ::getuid());
     }
 
@@ -1620,7 +1913,9 @@ void test_rt_capability() {
         return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
     };
 
+    // @scenario exec/process-supervision#The default drops CAP_SYS_NICE
     NX_CHECK(!cap_bnd_has_sys_nice(bounding_after(false)));
+    // @scenario exec/process-supervision#Opt-in keeps the capability
     NX_CHECK(cap_bnd_has_sys_nice(bounding_after(true)));
 
 #if defined(NEXIGEN_ENABLE_FAULT_INJECTION)
@@ -1639,6 +1934,7 @@ void test_rt_capability() {
         g_fault_enabled = false;
         core::fault_injection::set_fault_hook(nullptr);
         NX_CHECK(failed_with(failed, core::ErrorCode::SystemError));
+        NX_CHECK(!std::filesystem::exists(fail_root + "/rt_fail/1/resource.json"));
         remove_tree(fail_root);
     }
 #endif
@@ -1676,7 +1972,15 @@ int main() {
 #if defined(NEXIGEN_ENABLE_FAULT_INJECTION)
     run_suite("fault_injection", test_fault_injection);
 #endif
+    run_suite("legacy_resource_anchor", test_legacy_resource_anchor);
+    run_suite("echild_sigkill_unknown", test_echild_sigkill_unknown);
+    run_suite("memory_limit_failure", test_memory_limit_failure);
+    run_suite("non_root_policy", test_non_root_policy);
 
+    // clang-format off
+    // @scenario exec/process-supervision#Existing execution_manager supervision tests pass unchanged
+    // clang-format on
+    NX_CHECK(g_failures == 0);
     std::printf("total: %d checks, %d failed\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

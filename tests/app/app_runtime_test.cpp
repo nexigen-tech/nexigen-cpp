@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
+#include <limits>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -21,6 +22,7 @@
 #include <nexigen/app/application.hpp>
 #include <nexigen/app/application_events.hpp>
 #include <nexigen/app/policies/console_policy.hpp>
+#include <nexigen/chrono/time_base_clock.hpp>
 #include <nexigen/com/event/event_channel.hpp>
 #include <nexigen/com/field/field.hpp>
 #include <nexigen/com/pubsub/node.hpp>
@@ -76,27 +78,77 @@ void write_settings_directory(const std::string& dir, std::string_view metrics) 
     write_text(dir + "/chrono.json", "{}");
 }
 
+template <class Fn> std::string capture_stdout(Fn&& action) {
+    std::fflush(stdout);
+    int pipe_fds[2]{};
+    NX_CHECK(::pipe(pipe_fds) == 0);
+    const int saved_out = ::dup(STDOUT_FILENO);
+    NX_CHECK(saved_out >= 0);
+    NX_CHECK(::dup2(pipe_fds[1], STDOUT_FILENO) == STDOUT_FILENO);
+    static_cast<void>(::close(pipe_fds[1]));
+    action();
+    std::fflush(stdout);
+    NX_CHECK(::dup2(saved_out, STDOUT_FILENO) == STDOUT_FILENO);
+    static_cast<void>(::close(saved_out));
+    std::string captured;
+    char buffer[256]{};
+    for (;;) {
+        const ssize_t n = ::read(pipe_fds[0], buffer, sizeof buffer);
+        if (n <= 0) {
+            break;
+        }
+        captured.append(buffer, static_cast<std::size_t>(n));
+    }
+    static_cast<void>(::close(pipe_fds[0]));
+    return captured;
+}
+
 void test_time_base_mode_serialization() {
     NX_CHECK(app::to_string(app::TimeBaseMode::External) == "external");
     NX_CHECK(app::to_string(app::TimeBaseMode::Embedded) == "embedded");
     app::TimeBaseMode mode = app::TimeBaseMode::External;
     NX_CHECK(app::from_string("embedded", mode));
     NX_CHECK(mode == app::TimeBaseMode::Embedded);
+    // @scenario app/runtime#Mode formats directly
+    NX_CHECK(std::format("{}", app::TimeBaseMode::Embedded) == "embedded");
     NX_CHECK(std::format("{}", mode) == "embedded");
     nlohmann::json json;
     app::to_json(json, app::TimeBaseMode::External);
     NX_CHECK(json == "external");
     app::from_json(nlohmann::json("embedded"), mode);
     NX_CHECK(mode == app::TimeBaseMode::Embedded);
+
+    // @scenario app/runtime#Mode names round-trip
+    struct ModeCase {
+        app::TimeBaseMode value;
+        std::string_view text;
+    };
+    constexpr ModeCase kModes[] = {
+        {app::TimeBaseMode::External, "external"},
+        {app::TimeBaseMode::Embedded, "embedded"},
+    };
+    for (const ModeCase& entry : kModes) {
+        NX_CHECK(app::to_string(entry.value) == entry.text);
+        app::TimeBaseMode parsed = app::TimeBaseMode::External;
+        NX_CHECK(app::from_string(entry.text, parsed));
+        NX_CHECK(parsed == entry.value);
+        nlohmann::json encoded;
+        app::to_json(encoded, entry.value);
+        NX_CHECK(encoded.get<std::string>() == entry.text);
+        app::from_json(encoded, parsed);
+        NX_CHECK(parsed == entry.value);
+    }
 }
 
 void test_app_requires_identity() {
     auto argv = args({});
     auto created = TestApp::create(static_cast<int>(argv.size()), argv.data(), "runtime",
                                    app::TimeBaseMode::Embedded);
+    // @scenario app/runtime#Missing identifier fails create
     NX_CHECK(!created.has_value());
     if (!created.has_value()) {
         NX_CHECK(created.error() == core::ErrorCode::InvalidArgument);
+        NX_CHECK(created.error().message.find("--app-id") != std::string::npos);
     }
 }
 
@@ -226,11 +278,13 @@ void test_app_lifecycle_and_sigpipe() {
     auto argv = args({"--app-id", "RUNTIME"});
     auto created = TestApp::create(static_cast<int>(argv.size()), argv.data(), "runtime",
                                    app::TimeBaseMode::Embedded);
+    // @scenario app/runtime#Create without a settings directory
     NX_CHECK(created.has_value());
     if (!created.has_value()) {
         return;
     }
     auto app = std::move(*created);
+    // @scenario app/runtime#Embedded mode runs standalone
     NX_CHECK(app != nullptr);
     if (!app) {
         return;
@@ -238,6 +292,7 @@ void test_app_lifecycle_and_sigpipe() {
 
     struct sigaction during{};
     NX_CHECK(::sigaction(SIGPIPE, nullptr, &during) == 0);
+    // @scenario app/runtime#SIGPIPE cannot kill the process
     NX_CHECK(during.sa_handler == SIG_IGN);
     int pipe_fds[2]{-1, -1};
     NX_CHECK(::pipe(pipe_fds) == 0);
@@ -249,8 +304,14 @@ void test_app_lifecycle_and_sigpipe() {
         NX_CHECK(errno == EPIPE);
         static_cast<void>(::close(pipe_fds[1]));
     }
-    NX_CHECK(!app->to_string().empty());
-    NX_CHECK(std::format("{}", *app) == app->to_string());
+    const std::string rendered = app->to_string();
+    // @scenario app/runtime#App renders its state
+    NX_CHECK(!rendered.empty());
+    NX_CHECK(rendered.find("name=runtime") != std::string::npos);
+    NX_CHECK(rendered.find("mode=embedded") != std::string::npos);
+    NX_CHECK(rendered.find("initialized=true") != std::string::npos);
+    NX_CHECK(rendered.find("diagnostics=0") != std::string::npos);
+    NX_CHECK(std::format("{}", *app) == rendered);
     NX_CHECK(app->counter("signals_processed") != nullptr);
     NX_CHECK(app->gauge("last_value") != nullptr);
     const double bounds[] = {1.0, 2.0, 3.0};
@@ -267,6 +328,7 @@ void test_app_lifecycle_and_sigpipe() {
     if (reason.has_value()) {
         NX_CHECK(*reason == app::StopReason::Sigterm);
     }
+    // @scenario app/runtime#Shutdown drains telemetry
     NX_CHECK(app->shutdown().has_value());
     stopper.join();
 
@@ -274,6 +336,24 @@ void test_app_lifecycle_and_sigpipe() {
     NX_CHECK(::sigaction(SIGPIPE, nullptr, &after) == 0);
     NX_CHECK(after.sa_handler == before.sa_handler);
     NX_CHECK(app->shutdown().has_value());
+}
+
+template <class T>
+std::optional<com::EventProducer<T>>
+make_event_producer(com::Node& node, const std::string& service, const char* tag) {
+    auto name = com::ServiceName::create(service.c_str());
+    if (!name) {
+        return std::nullopt;
+    }
+    auto channel = com::EventChannel<T>::create(node, *name);
+    if (!channel) {
+        return std::nullopt;
+    }
+    auto producer = channel->producer(tag);
+    if (!producer) {
+        return std::nullopt;
+    }
+    return std::optional<com::EventProducer<T>>{std::move(*producer)};
 }
 
 void send_runtime_input_once(const std::string& in_service) {
@@ -306,6 +386,8 @@ bool observe_runtime_output(
         if (got && got->has_value()) {
             NX_CHECK((**got).payload().sequence == 42U);
             NX_CHECK((**got).payload().value == 7.0);
+            // @scenario app/runtime#Manifest identity is accepted
+            // @scenario app/runtime#Output carries the application identity
             NX_CHECK((**got).user_header().app_id_text() == "IO_TEST");
             NX_CHECK((**got).user_header().event_code == 0x2001U);
             return true;
@@ -350,8 +432,10 @@ void test_app_input_and_output() {
                      std::string(com::to_string(output_subscriber.error())).c_str());
     }
     std::atomic<std::uint32_t> input_code{0};
+    std::thread::id input_thread{};
     const bool subscribed = app->subscribe<RuntimeSignal>(
         in_service, [&](const com::EventHeader& header, const RuntimeSignal& signal) {
+            input_thread = std::this_thread::get_id();
             received.store(signal.sequence + 1U, std::memory_order_release);
             input_code.store(header.event_code, std::memory_order_release);
             if (output != nullptr) {
@@ -365,21 +449,31 @@ void test_app_input_and_output() {
 
     const auto reason = app->run();
     NX_CHECK(reason.has_value());
+    // @scenario app/runtime#Input is delivered to the callback
     NX_CHECK(received.load(std::memory_order_acquire) == 43U);
     NX_CHECK(input_code.load(std::memory_order_acquire) == 0x1001U);
+    NX_CHECK(input_thread == std::this_thread::get_id());
     NX_CHECK(observe_runtime_output(output_subscriber));
     NX_CHECK(app->shutdown().has_value());
     sender.join();
 }
 
 void test_app_help_and_short_identity() {
-    auto help_argv = args({"--help"});
-    auto help = TestApp::create(static_cast<int>(help_argv.size()), help_argv.data(), "runtime",
-                                app::TimeBaseMode::Embedded);
+    std::string usage;
+    decltype(TestApp::create(0, nullptr, "", app::TimeBaseMode::Embedded)) help =
+        std::unexpected(app::ApplicationCreateError{core::ErrorCode::InvalidArgument, "unset"});
+    usage = capture_stdout([&] {
+        auto help_argv = args({"--help"});
+        help = TestApp::create(static_cast<int>(help_argv.size()), help_argv.data(), "runtime",
+                               app::TimeBaseMode::Embedded);
+    });
+    // @scenario app/runtime#Help is not an error
     NX_CHECK(help.has_value());
     if (help.has_value()) {
         NX_CHECK(*help == nullptr);
     }
+    NX_CHECK(usage.find("Usage:") != std::string::npos);
+    NX_CHECK(usage.find("--app-id") != std::string::npos);
 
     // --help through the settings-directory branch prints usage and returns a
     // null application without loading the directory.
@@ -417,6 +511,7 @@ void test_app_second_instance_rejected() {
     }
     auto second = TestApp::create(static_cast<int>(second_argv.size()), second_argv.data(),
                                   "second", app::TimeBaseMode::Embedded);
+    // @scenario app/runtime#Second App is rejected
     NX_CHECK(!second.has_value());
     if (!second.has_value()) {
         NX_CHECK(second.error() == core::ErrorCode::Conflict);
@@ -430,6 +525,7 @@ void test_app_settings_directory_path() {
     auto argv = args({"--settings", dir.c_str(), "--app-id", "FILED"});
     auto created = TestApp::create(static_cast<int>(argv.size()), argv.data(), "runtime-file",
                                    app::TimeBaseMode::Embedded);
+    // @scenario app/runtime#Create with a settings directory
     NX_CHECK(created.has_value());
     if (created.has_value() && *created) {
         NX_CHECK((*created)->shutdown().has_value());
@@ -453,9 +549,11 @@ void test_app_settings_failure_returns_diagnostics() {
     auto argv = args({"--settings", dir.c_str(), "--app-id", "BADCFG"});
     auto created = TestApp::create(static_cast<int>(argv.size()), argv.data(), "runtime-bad",
                                    app::TimeBaseMode::Embedded);
+    // @scenario app/runtime#Settings failure prints diagnostics
     NX_CHECK(!created.has_value());
     if (!created.has_value()) {
         NX_CHECK(created.error() == core::ErrorCode::InvalidArgument);
+        NX_CHECK(created.error().message.find("settings diagnostic") != std::string::npos);
         NX_CHECK(created.error().message.find("initial_log_level") != std::string::npos);
         NX_CHECK(created.error().message.find("settings failed") != std::string::npos);
     }
@@ -486,6 +584,7 @@ void test_app_counter_capacity_gate() {
     auto app = std::move(*created);
     NX_CHECK(app->counter("filler") != nullptr);
     auto* signals = app->counter("signals_processed");
+    // @scenario app/runtime#Failed counter blocks run
     NX_CHECK(signals == nullptr);
     if (signals == nullptr) {
         const auto reason = app->run();
@@ -497,6 +596,7 @@ void test_app_counter_capacity_gate() {
         for (const auto& diagnostic : app->diagnostics()) {
             named = named || diagnostic.field == "signals_processed";
         }
+        // @scenario app/runtime#Diagnostics are inspectable
         NX_CHECK(named);
     }
     NX_CHECK(app->shutdown().has_value());
@@ -568,10 +668,12 @@ void test_app_external_base_missing() {
     auto argv = args({"--settings", dir.c_str(), "--app-id", "EXT"});
     auto created = TestApp::create(static_cast<int>(argv.size()), argv.data(), "runtime-external",
                                    app::TimeBaseMode::External);
+    // @scenario app/runtime#Missing external base fails
     NX_CHECK(!created.has_value());
     if (!created.has_value()) {
         NX_CHECK(created.error() == core::ErrorCode::NotFound);
     }
+    NX_CHECK(!chrono::TimeBaseClock::attached());
     std::error_code error;
     std::filesystem::remove_all(dir, error);
 }
@@ -593,6 +695,7 @@ void test_app_sighup() {
         static_cast<void>(::kill(::getpid(), SIGHUP));
     }};
     const auto reason = app->run();
+    // @scenario app/runtime#SIGHUP drains and exits cleanly
     NX_CHECK(reason.has_value());
     if (reason.has_value()) {
         NX_CHECK(*reason == app::StopReason::Sighup);
@@ -621,12 +724,80 @@ void test_app_multiple_subscriptions() {
         static_cast<void>(::kill(::getpid(), SIGTERM));
     }};
     const auto reason = app->run();
+    // @scenario app/runtime#Idle input still observes stop
     NX_CHECK(reason.has_value());
     if (reason.has_value()) {
         NX_CHECK(*reason == app::StopReason::Sigterm);
     }
     NX_CHECK(app->shutdown().has_value());
     stopper.join();
+}
+
+void test_app_multiple_subscription_dispatch() {
+    auto argv = args({"--app-id", "MULTI"});
+    auto created = TestApp::create(static_cast<int>(argv.size()), argv.data(), "runtime-multi",
+                                   app::TimeBaseMode::Embedded);
+    NX_CHECK(created.has_value());
+    if (!created.has_value() || !*created) {
+        return;
+    }
+    auto app = std::move(*created);
+    const std::string first_service = unique_service("multi-first");
+    const std::string second_service = unique_service("multi-second");
+    std::atomic<std::uint64_t> first_value{0};
+    std::atomic<std::uint64_t> second_value{0};
+    std::thread::id first_thread{};
+    std::thread::id second_thread{};
+    // @scenario app/runtime#Multiple subscriptions are accepted
+    NX_CHECK(app->subscribe<RuntimeSignal>(first_service, [&](const RuntimeSignal& signal) {
+        first_thread = std::this_thread::get_id();
+        first_value.store(signal.sequence + 1U, std::memory_order_release);
+    }));
+    NX_CHECK(app->subscribe<OtherSignal>(second_service, [&](const OtherSignal& signal) {
+        second_thread = std::this_thread::get_id();
+        second_value.store(signal.sequence + 2U, std::memory_order_release);
+    }));
+
+    std::jthread sender{[&] {
+        auto node = com::Node::create();
+        if (!node) {
+            static_cast<void>(::kill(::getpid(), SIGTERM));
+            return;
+        }
+        auto first_producer = make_event_producer<RuntimeSignal>(*node, first_service, "MUL1");
+        auto second_producer = make_event_producer<OtherSignal>(*node, second_service, "MUL2");
+        if (!first_producer || !second_producer) {
+            static_cast<void>(::kill(::getpid(), SIGTERM));
+            return;
+        }
+        for (int attempt = 0; attempt < 5000; ++attempt) {
+            if (first_value.load(std::memory_order_acquire) == 0U) {
+                static_cast<void>(first_producer->publish_now(RuntimeSignal{41U, 3.5}, 0x4001U));
+            }
+            if (second_value.load(std::memory_order_acquire) == 0U) {
+                static_cast<void>(second_producer->publish_now(OtherSignal{7U}, 0x4002U));
+            }
+            if (first_value.load(std::memory_order_acquire) != 0U &&
+                second_value.load(std::memory_order_acquire) != 0U) {
+                break;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds{1});
+        }
+        static_cast<void>(::kill(::getpid(), SIGTERM));
+    }};
+
+    const auto reason = app->run();
+    NX_CHECK(reason.has_value());
+    if (reason.has_value()) {
+        NX_CHECK(*reason == app::StopReason::Sigterm);
+    }
+    sender.join();
+    NX_CHECK(first_value.load(std::memory_order_acquire) == 42U);
+    NX_CHECK(second_value.load(std::memory_order_acquire) == 9U);
+    // @scenario app/runtime#Callback work stays on the run thread
+    NX_CHECK(first_thread == std::this_thread::get_id());
+    NX_CHECK(second_thread == std::this_thread::get_id());
+    NX_CHECK(app->shutdown().has_value());
 }
 
 void test_app_subscription_limits() {
@@ -644,8 +815,14 @@ void test_app_subscription_limits() {
         NX_CHECK(app->subscribe<RuntimeSignal>(unique_service("limit" + std::to_string(i)),
                                                [](const RuntimeSignal&) {}));
     }
+    // @scenario app/runtime#Seventeenth subscription is rejected
     NX_CHECK(
         !app->subscribe<RuntimeSignal>(unique_service("limit16"), [](const RuntimeSignal&) {}));
+    bool limit_named = false;
+    for (const auto& diagnostic : app->diagnostics()) {
+        limit_named = limit_named || diagnostic.field.find("limit16") != std::string::npos;
+    }
+    NX_CHECK(limit_named);
     NX_CHECK(app->shutdown().has_value());
 }
 
@@ -662,10 +839,28 @@ void test_app_output_config_and_loss_overload() {
     valid.max_publishers = 2U;
     const std::string service = unique_service("outcfg");
     NX_CHECK(app->publish<RuntimeSignal>(service, valid) != nullptr);
+    auto service_name = com::ServiceName::create(service.c_str());
+    NX_CHECK(service_name.has_value());
+    if (service_name.has_value()) {
+        auto second_channel =
+            com::EventChannel<RuntimeSignal>::create(app->node(), *service_name, valid);
+        NX_CHECK(second_channel.has_value());
+        if (second_channel.has_value()) {
+            auto second_producer = second_channel->producer("SECOND");
+            // @scenario app/runtime#Output channel uses explicit limits
+            NX_CHECK(second_producer.has_value());
+        }
+    }
     com::ChannelConfig invalid{};
     invalid.queue_size = 0U;
+    // @scenario app/runtime#Invalid output configuration is diagnosed
     NX_CHECK(app->publish<RuntimeSignal>(unique_service("badcfg"), invalid) == nullptr);
     NX_CHECK(!app->diagnostics().empty());
+    bool badcfg_named = false;
+    for (const auto& diagnostic : app->diagnostics()) {
+        badcfg_named = badcfg_named || diagnostic.field.find("badcfg") != std::string::npos;
+    }
+    NX_CHECK(badcfg_named);
     NX_CHECK(app->subscribe<RuntimeSignal>(
         unique_service("loss"), [](const RuntimeSignal&) {}, [](const com::LossInfo&) {}));
     NX_CHECK(app->shutdown().has_value());
@@ -762,10 +957,12 @@ void test_app_explicit_loss_callback() {
     const std::string service = unique_service("loss-explicit");
     std::atomic<std::uint64_t> lost{0};
     std::atomic<std::uint64_t> events{0};
+    std::thread::id loss_thread{};
     NX_CHECK(app->subscribe_with_config<RuntimeSignal>(
         service,
         [&events](const RuntimeSignal&) { events.fetch_add(1U, std::memory_order_relaxed); },
-        [&lost](const com::LossInfo& info) {
+        [&lost, &loss_thread](const com::LossInfo& info) {
+            loss_thread = std::this_thread::get_id();
             lost.fetch_add(info.lost_count, std::memory_order_relaxed);
         },
         config));
@@ -820,7 +1017,9 @@ void test_app_explicit_loss_callback() {
         NX_CHECK(*reason == app::StopReason::Requested);
     }
     NX_CHECK(stage == 2);
+    // @scenario app/runtime#Loss callback receives transport loss
     NX_CHECK(lost.load(std::memory_order_relaxed) == 2U);
+    NX_CHECK(loss_thread == std::this_thread::get_id());
     NX_CHECK(events.load(std::memory_order_relaxed) == 5U);
     NX_CHECK(app->shutdown().has_value());
 }
@@ -932,14 +1131,22 @@ void test_app_consumer_create_failure() {
             existing_listener.emplace(std::move(*listener));
         }
     }
-    NX_CHECK(
-        !app->subscribe_with_config<RuntimeSignal>(service, [](const RuntimeSignal&) {}, config));
+    std::atomic<std::uint64_t> callbacks{0};
+    // @scenario app/runtime#Failed subscription blocks run
+    NX_CHECK(!app->subscribe_with_config<RuntimeSignal>(
+        service, [&callbacks](const RuntimeSignal&) { callbacks.fetch_add(1U); }, config));
     NX_CHECK(!app->diagnostics().empty());
+    bool service_named = false;
+    for (const auto& diagnostic : app->diagnostics()) {
+        service_named = service_named || diagnostic.field == service;
+    }
+    NX_CHECK(service_named);
     const auto reason = app->run();
     NX_CHECK(!reason.has_value());
     if (!reason.has_value()) {
         NX_CHECK(reason.error() == core::ErrorCode::InvalidArgument);
     }
+    NX_CHECK(callbacks.load() == 0U);
     NX_CHECK(app->shutdown().has_value());
 }
 
@@ -985,6 +1192,8 @@ void test_app_diagnostic_gate() {
         NX_CHECK(reason.error() == core::ErrorCode::InvalidArgument);
     }
     NX_CHECK(!app->diagnostics().empty());
+    NX_CHECK(!app->to_string().empty());
+    NX_CHECK(app->to_string().find("diagnostics=") != std::string::npos);
     const auto cyclic = app->run([] { return false; });
     NX_CHECK(!cyclic.has_value());
     if (!cyclic.has_value()) {
@@ -1003,6 +1212,7 @@ void test_app_cyclic_run_tick() {
     }
     auto app = std::move(*created);
     int ticks = 0;
+    // @scenario app/runtime#Cyclic tick runs each iteration
     const auto reason = app->run([&ticks]() {
         ++ticks;
         return ticks < 3;
@@ -1013,6 +1223,55 @@ void test_app_cyclic_run_tick() {
     }
     NX_CHECK(ticks == 3);
     NX_CHECK(app->shutdown().has_value());
+}
+
+void test_app_cyclic_run_time_base_lost() {
+    const std::string segment_name =
+        "/nexigen-app-runtime-cyclic-lost-" + std::to_string(static_cast<long>(::getpid()));
+    auto created = chrono::time_base_access::TimeBaseSegment::create(segment_name, 0x5255U);
+    NX_CHECK(created.has_value());
+    if (!created.has_value()) {
+        return;
+    }
+    chrono::time_base_access::TimeBaseSegment segment = std::move(*created);
+    chrono::TimeBaseBlock block{};
+    block.status = chrono::TimeBaseStatus::Ready;
+    block.boot_token = 0x5255U;
+    block.domain_count = 1U;
+    block.rows[0].domain_id = chrono::k_monotonic_raw_domain_id;
+    block.rows[0].domain_class = chrono::TimeDomainClass::SystemClock;
+    block.rows[0].lock = chrono::LockState::Locked;
+    block.rows[0].scale_fwd_q32 = 1ULL << 32U;
+    block.rows[0].native_anchor = 1U;
+    block.rows[0].canonical_anchor_ns = 1;
+    block.rows[0].valid_from_native = 1U;
+    block.rows[0].valid_to_native = std::numeric_limits<std::uint64_t>::max();
+    block.rows[0].valid_from_canonical = 1U;
+    block.rows[0].valid_to_canonical = std::numeric_limits<std::uint64_t>::max();
+    chrono::time_base_access::TimeBaseWriter{*segment.block()}.publish(block, 1U);
+
+    const std::string dir = "/tmp/opencode/app-runtime-cyclic-lost-" + std::to_string(::getpid());
+    write_settings_directory(dir, "{}");
+    write_text(dir + "/chrono.json", std::string(R"({"segment_name":")") + segment_name +
+                                         R"(","stale_after_ns":1,"holdover_ns":2})");
+    auto argv = args({"--settings", dir.c_str(), "--app-id", "TBLOST"});
+    auto app_created = TestApp::create(static_cast<int>(argv.size()), argv.data(),
+                                       "runtime-cyclic-lost", app::TimeBaseMode::External);
+    NX_CHECK(app_created.has_value());
+    if (app_created.has_value() && *app_created) {
+        auto app = std::move(*app_created);
+        int ticks = 0;
+        const auto reason = app->run([&ticks] { ++ticks; });
+        // @scenario app/runtime#Cyclic tick observes stop and time base
+        NX_CHECK(reason.has_value());
+        if (reason.has_value()) {
+            NX_CHECK(*reason == app::StopReason::TimeBaseLost);
+        }
+        NX_CHECK(ticks == 0);
+        NX_CHECK(app->shutdown().has_value());
+    }
+    std::error_code error;
+    std::filesystem::remove_all(dir, error);
 }
 
 void test_app_cyclic_run_subscriptions() {
@@ -1036,6 +1295,7 @@ void test_app_cyclic_run_subscriptions() {
     if (reason.has_value()) {
         NX_CHECK(*reason == app::StopReason::Sigterm);
     }
+    // @scenario app/runtime#Cyclic tick still dispatches subscriptions
     NX_CHECK(received.load(std::memory_order_acquire) == 43U);
     NX_CHECK(ticks.load(std::memory_order_relaxed) > 0U);
     NX_CHECK(app->shutdown().has_value());
@@ -1082,6 +1342,7 @@ void test_supervision_gate_and_reporting() {
             return;
         }
         auto app = std::move(*created);
+        // @scenario app/runtime#No supervision without the signal
         NX_CHECK(!app->supervised());
         NX_CHECK(app->report_checkpoint(1).error() == com::Error::InvalidState);
         NX_CHECK(app->report_health(phm::HealthState::Ok).error() == com::Error::InvalidState);
@@ -1106,6 +1367,7 @@ void test_supervision_gate_and_reporting() {
         return;
     }
     auto app = std::move(*created);
+    // @scenario app/runtime#Supervision is enabled from the environment
     NX_CHECK(app->supervised());
     NX_CHECK(app->report_checkpoint(2).has_value());
     NX_CHECK(app->report_health(phm::HealthState::Warning).has_value());
@@ -1503,6 +1765,8 @@ void run_app_runtime_suites() {
     run_suite("app_runtime_supervision_rollback", test_supervision_rollback_on_checkpoint_failure);
     run_suite("app_runtime_supervision_trigger", test_supervision_trigger_response);
     run_suite("app_runtime_supervision_alloc", test_supervision_tick_allocation);
+    run_suite("app_runtime_multi_dispatch", test_app_multiple_subscription_dispatch);
+    run_suite("app_runtime_cyclic_lost", test_app_cyclic_run_time_base_lost);
 }
 
 int main() {

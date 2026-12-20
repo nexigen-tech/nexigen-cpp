@@ -26,6 +26,9 @@ namespace fs = std::filesystem;
 static_assert(app::TelemetryCorePolicy<app::policies::ConsolePolicy>);
 static_assert(app::TelemetryCorePolicy<app::policies::FilePolicy>);
 static_assert(app::TelemetryCorePolicy<app::policies::NullPolicy>);
+// @scenario app/application#Stack construction is impossible
+static_assert(!std::is_constructible_v<app::TelemetryCore<app::policies::ConsolePolicy>>,
+              "TelemetryCore constructor must remain private to the factory");
 
 namespace {
 
@@ -56,6 +59,7 @@ struct NoBindPolicy {
     }
 };
 
+// @scenario app/application#Policy types are validated at compile time
 static_assert(!app::TelemetryCorePolicy<NoBindPolicy>,
               "a logger without bind_meter must not satisfy the policy contract");
 

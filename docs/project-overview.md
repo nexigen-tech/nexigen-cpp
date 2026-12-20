@@ -30,8 +30,8 @@ Hard-real-time платформа на C++23 для симуляторов, HIL-
 | `capabilities` | 198 |
 | `requirements` | 1524 |
 | `scenarios` | 4348 |
-| `adrs` | 64 |
-| `archived_changes` | 344 |
+| `adrs` | 65 |
+| `archived_changes` | 345 |
 <!-- architecture-facts:end -->
 
 ---
@@ -237,7 +237,7 @@ shutdown с причиной (`requested`/`SIGINT`/`SIGTERM`/`time_base_lost`).
 | Complexity | `cmake/check_complexity.py`, `complexity-check`, CTest `nexigen_complexity_gate` | CCN ≤ 15 в `include/ src/ tests/ tools/`, фильтр `alignas`-псевдофункций |
 | Format | CI job `format` | clang-format 22 |
 | Coverage | `coverage`/`coverage-com` (`scripts/validate.sh --tier coverage[-com]`), `cmake/coverage_report.py` | line/branch coverage по модулям из `quality/ratchet.tsv`; 2026-12-20 измерено **96.7 %** non-COM (`app` 97.8 %, `tools` 97.8 %) и **95.4 %** `com-viewers`; волна 3 по ADR 0063 закрыла `app` 97.6 % (floor 97.5), три файловых цели 100.0 % (`claim_publisher`, `supervised_entity`, `time_sync_monitor`), `com` 97.5 % (floor 97.4, ветви 89.0 %), подняла product-only floors (`canview` 89.7, `logview` 91.3, `videoview` 92.8, `tools` 97.8) и классифицировала 70 остаточных строк `com` |
-| Traceability | `cmake/check_traceability.py`, `cmake/gen_scenario_map.py --check`, CTest `nexigen_scenario_map_selftest` | capability **198/198**; сценарии **173 / 4348 = 3.98 %** (глобальный floor 3.97, target 100; staged module floors `core` 8.63, `canopen` 8.10, `exec` 3.26, `hw` 7.29, `synchro` 100.0; ADR 0064); остаточные 4 175 сценариев |
+| Traceability | `cmake/check_traceability.py`, `cmake/gen_scenario_map.py --check`, CTest `nexigen_scenario_map_selftest` | capability **198/198**; сценарии **431 / 4348 = 9.91 %** (глобальный floor 9.91, target 100; staged module floors `app` 40.82, `com` 36.54, `exec` 20.04, `core` 8.63, `canopen` 8.10, `hw` 7.29, `synchro` 100.0; ADR 0066); остаточные 3 917 сценариев |
 | Compile surface | `cmake/check_json_free.py`, `check_build_budget.py`, `check_header_closure.py` | JSON reach **1.8 %** (10 / 567), direct carriers **8**, closure >50 **2**, JSON-free список **242** заголовка (+35), header-cost sample **49** (max median 1 362.7 ms / max p95 1 412.1 ms < 5 000 ms, худший spread 18.7 % — тайминг inconclusive по ADR 0060, графовые метрики решают); волна 5 закрыта ADR 0065, принятые остаточные floor'ы — в [`docs/agents/quality-gates.md`](agents/quality-gates.md#accepted-residual-floors) |
 | Sanitizers | `build-asan`, `build-tsan`, CI | ASan/UBSan и TSan |
 | Fault injection | `NEXIGEN_ENABLE_FAULT_INJECTION` | отказные пути control-plane |

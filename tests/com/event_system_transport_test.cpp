@@ -700,6 +700,7 @@ void test_event_node_limit() {
         return;
     }
 
+    // @scenario com/publish-subscribe#Event node limit is applied
     const pid_t child = fork();
     NX_CHECK(child >= 0);
     if (child == 0) {
@@ -769,11 +770,24 @@ void test_config_validation_and_options() {
     small.enable_safe_overflow = true;
     auto publisher = com::Publisher<Pod>::create(*node, *name, small);
     NX_CHECK(publisher.has_value());
+    // @scenario com/publish-subscribe#Safe overflow and history settings are applied
+    auto created = node->handle().service_builder(name->handle()).publish_subscribe<Pod>().open();
+    NX_CHECK(created.has_value());
+    if (created.has_value()) {
+        const auto service = created->static_config();
+        NX_CHECK(service.max_subscribers() == 2U);
+        NX_CHECK(service.max_publishers() == 1U);
+        NX_CHECK(service.max_nodes() == 3U);
+        NX_CHECK(service.subscriber_max_buffer_size() == 4U);
+        NX_CHECK(service.history_size() == 2U);
+        NX_CHECK(service.has_safe_overflow());
+    }
     auto compatible = com::Subscriber<Pod>::create(*node, *name, small);
     NX_CHECK(compatible.has_value());
     com::PublishSubscribeOptions large = small;
     large.max_subscribers = 4U;
     large.max_nodes = 5U;
+    // @scenario com/publish-subscribe#Incompatible options are rejected
     auto incompatible = com::Subscriber<Pod>::create(*node, *name, large);
     NX_CHECK(!incompatible.has_value());
 }

@@ -524,6 +524,18 @@ void test_endpoint_limits() {
     const com::PublishSubscribeOptions options{16U, 1U, 17U, 4U, 4U, 0U, 0U, true};
     auto publisher = com::Publisher<Pod>::create(*node, *data_name, options);
     NX_CHECK(publisher.has_value());
+    // @scenario com/publish-subscribe#Subscriber and publisher limits are applied
+    auto created =
+        node->handle().service_builder(data_name->handle()).publish_subscribe<Pod>().open();
+    NX_CHECK(created.has_value());
+    if (created.has_value()) {
+        const auto service = created->static_config();
+        NX_CHECK(service.max_subscribers() == 16U);
+        NX_CHECK(service.max_publishers() == 1U);
+        NX_CHECK(service.max_nodes() == 17U);
+    }
+    auto extra_publisher = com::Publisher<Pod>::create(*node, *data_name, options);
+    NX_CHECK(!extra_publisher.has_value());
     std::vector<com::Subscriber<Pod>> subscribers;
     subscribers.reserve(16U);
     for (std::size_t i = 0; i < 16U; ++i) {
@@ -545,6 +557,7 @@ void test_endpoint_limits() {
     const com::EventOptions event_options{16U, 1U, 17U};
     auto notifier = com::EventNotifier::create(*node, *event_name, event_options);
     NX_CHECK(notifier.has_value());
+    // @scenario com/publish-subscribe#Event listener limit is applied
     std::vector<com::EventListener> listeners;
     listeners.reserve(16U);
     for (std::size_t i = 0; i < 16U; ++i) {
@@ -798,6 +811,7 @@ void test_metered_duplicate_loss() {
         sample.user_header_mut() = header;
         NX_CHECK(publisher->send(std::move(sample)).has_value());
     }
+    // @scenario com/publish-subscribe#Event duplicates are counted
     NX_CHECK(consumer->drain().has_value());
     NX_CHECK(losses == 1U);
     NX_CHECK(meter.duplicates.value == 1U);

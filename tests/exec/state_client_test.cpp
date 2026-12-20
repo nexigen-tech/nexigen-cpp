@@ -23,11 +23,13 @@
 #include <nexigen/sm/application_state_reporter.hpp>
 #include <nexigen/com/pubsub/service_name.hpp>
 #include <nexigen/exec/control/execution_manager.hpp>
+#include <nexigen/exec/control/execution_manager_logging.hpp>
 #include <nexigen/exec/control/function_group_registry.hpp>
 #include <nexigen/contracts/state_ack.hpp>
 #include <nexigen/exec/state/state_client.hpp>
 #include <nexigen/contracts/state_command.hpp>
 #include <nexigen/exec/suite/suite_manifest.hpp>
+#include <nexigen/logging/settings.hpp>
 
 namespace com = nexigen::com;
 namespace exec = nexigen::exec;
@@ -649,6 +651,7 @@ void test_dependency_order() {
 
     const auto started = request("Run");
     NX_CHECK(started.has_value() && started->result == nexigen::contracts::StateResult::InProgress);
+    // @scenario exec/process-supervision#Dependent waits for Terminated
     NX_CHECK(!app_running(manager, run_dir, "service"));
     for (int i = 0; i < 50; ++i) {
         const auto served = state_client->serve_once();
@@ -721,6 +724,7 @@ void test_readiness_dependency() {
 
     const auto started = request("Run");
     NX_CHECK(started.has_value() && started->result == nexigen::contracts::StateResult::InProgress);
+    // @scenario exec/process-supervision#Dependent waits for its dependency
     NX_CHECK(!app_running(manager, run_dir, "client"));
     NX_CHECK(reporter->report(nexigen::contracts::AppState::Running).has_value());
     for (int i = 0; i < 50 && tracker.state("service") != nexigen::contracts::AppState::Running;
@@ -836,6 +840,7 @@ void test_termination_timeout() {
     const auto started = request("Run");
     NX_CHECK(started.has_value() && started->result == nexigen::contracts::StateResult::Success);
     const auto stopped = request("Off");
+    // @scenario exec/process-supervision#Termination timeout continues
     NX_CHECK(stopped.has_value() && stopped->result == nexigen::contracts::StateResult::Success);
     NX_CHECK(registry.group_state(0) == "Off");
     NX_CHECK(!app_running(manager, run_dir, "stubborn"));
@@ -849,6 +854,13 @@ void test_transition_timeout() {
     exec::ExecutionManager manager;
     StateClientTestRun run("timeout");
     const std::string run_dir = run.run_dir();
+    const std::string log_dir = run_dir + "/logs";
+    std::error_code log_error;
+    std::filesystem::create_directories(log_dir, log_error);
+    exec::shutdown_execution_manager_logging();
+    NX_CHECK(exec::init_execution_manager_logging(log_dir, nexigen::logging::Settings{},
+                                                  core::LogLevel::Info)
+                 .has_value());
 
     exec::SuiteManifest manifest;
     exec::FunctionGroupConfig group;
@@ -889,13 +901,24 @@ void test_transition_timeout() {
     const auto started = request("Run");
     NX_CHECK(started.has_value() && started->result == nexigen::contracts::StateResult::InProgress);
     std::this_thread::sleep_for(std::chrono::milliseconds(30));
+    // @scenario exec/process-supervision#Timed-out process is logged and recovered
     const auto retried = request("Run");
     NX_CHECK(retried.has_value() && retried->result == nexigen::contracts::StateResult::InProgress);
+    NX_CHECK(exec::flush_execution_manager_logging().has_value());
+    const std::string first_log = read_text_file(log_dir + "/execution_manager.jsonl");
+    NX_CHECK(first_log.find("event=transition_timeout") != std::string::npos);
+    NX_CHECK(first_log.find("group=timeout_group") != std::string::npos);
     std::this_thread::sleep_for(std::chrono::milliseconds(30));
     const auto failed = request("Run");
+    // @scenario exec/process-supervision#Exhausted startup budget fails the transition
     NX_CHECK(failed.has_value() &&
              failed->result == nexigen::contracts::StateResult::OperationFailed);
     NX_CHECK(registry.group_state(0) == "Undefined");
+    NX_CHECK(exec::flush_execution_manager_logging().has_value());
+    const std::string final_log = read_text_file(log_dir + "/execution_manager.jsonl");
+    NX_CHECK(final_log.find("event=transition_failed") != std::string::npos);
+    NX_CHECK(final_log.find("reason=startup_exhausted") != std::string::npos);
+    exec::shutdown_execution_manager_logging();
 }
 
 void test_reverse_termination_order() {

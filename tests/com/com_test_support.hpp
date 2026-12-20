@@ -146,6 +146,7 @@ template <class S>
 struct has_user_header<S, std::void_t<decltype(std::declval<const S&>().user_header())>>
     : std::true_type {};
 
+// @scenario com/publish-subscribe#Non-telemetry services keep the default header
 static_assert(!has_user_header<com::Sample<int>>::value,
               "user_header() must be hidden when H = void");
 static_assert(has_user_header<com::Sample<int, TestHeader>>::value,

@@ -125,13 +125,20 @@ grep -q "event=command" "$ROOT/fallback_cwd/.nexigen-exec/execution_manager.json
 # exit.json is published for the failed start (spec execution_manager/process-supervision
 # "A failed exec fails the start visibly").
 FAIL_DIR="$ROOT/failedstart"
+# @scenario exec/process-supervision#Nonexistent binary fails visibly without resource.json
 if "$BIN" start --run-id run-fail --app fail_app --instance 1 \
         --run-dir "$FAIL_DIR" -- /nonexistent/nexigen/definitely-missing \
         >"$ROOT/fail.out" 2>"$ROOT/fail.err"; then
     echo "start of a missing binary unexpectedly succeeded" >&2
     exit 1
 fi
+# @scenario exec/process-supervision#Redirected streams do not hide the failure
 grep -q "start failed" "$ROOT/fail.err"
+if [ -f "$FAIL_DIR/fail_app/1/stderr.log" ] && \
+        grep -q "start failed" "$FAIL_DIR/fail_app/1/stderr.log"; then
+    echo "start failure diagnostic came from the redirected child stream" >&2
+    exit 1
+fi
 [ ! -e "$FAIL_DIR/fail_app/1/resource.json" ]
 [ ! -e "$FAIL_DIR/fail_app/1/exit.json" ]
 
@@ -418,6 +425,10 @@ for _ in {1..100}; do
     sleep 0.1
 done
 "$BIN" status "$FAST_INSTANCE" | grep -q "exited"
+# @scenario exec/process-supervision#Child exits before deadline
+grep -q '"exit_code": 0' "$FAST_INSTANCE/exit.json"
+grep -q '"signal": null' "$FAST_INSTANCE/exit.json"
+grep -q '"terminated_by": "self"' "$FAST_INSTANCE/exit.json"
 
 STUBBORN_INSTANCE="$ROOT/instance-stubborn/1"
 "$BIN" start --run-id cli-stubborn --app stubborn-app --instance 1 \
@@ -578,5 +589,13 @@ EOF
 expect_exit 0 stop --suite-dir "$BAD_SUITE"
 
 rm -rf "$ARXML_ROOT" "$ARXML_ART"
+
+# The execution-manager supervision TU stays within the project complexity ceiling.
+# @scenario exec/process-supervision#Post-refactor lizard report
+if command -v lizard >/dev/null 2>&1; then
+    COMPLEXITY_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+    python3 "$COMPLEXITY_ROOT/cmake/check_complexity.py" --threshold 15 \
+        "$COMPLEXITY_ROOT/src/exec/control/execution_manager.cpp"
+fi
 
 echo "cli checks passed"

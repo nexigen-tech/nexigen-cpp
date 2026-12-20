@@ -559,10 +559,24 @@ void test_control_handlers() {
     // Recovery admission: unknown names and exhausted budgets are rejected;
     // beta already spent its budget.
     NX_CHECK(send_command(manifest, "admission ghost", "cmd_admission:UnknownProcess ghost"));
+    const exec::SuiteStatus beta_before = read_status(suite_dir);
+    NX_CHECK(find_app(beta_before, "beta").attempt == 1U);
     NX_CHECK(send_command(manifest, "admission beta", "cmd_admission:AlreadyRestarting beta"));
+    const exec::SuiteStatus beta_after = read_status(suite_dir);
+    // @scenario exec/process-supervision#Budget exhaustion is not a crash retry
+    NX_CHECK(find_app(beta_after, "beta").attempt == 1U);
+    NX_CHECK(find_app(beta_after, "beta").restarts_used == 0U);
 
     // A running application can be force-restarted by PHM recovery.
     NX_CHECK(send_command(manifest, "restart alpha", "cmd_restart_ok alpha"));
+    // @scenario exec/process-supervision#Each recovery restart spends one attempt
+    NX_CHECK(wait_until(
+        [&] {
+            const exec::SuiteStatus current = read_status(suite_dir);
+            const exec::SuiteAppStatus alpha_status = find_app(current, "alpha");
+            return alpha_status.restarts_used == 1U && alpha_status.attempt == 3U;
+        },
+        5000));
     NX_CHECK(send_command(manifest, "admission alpha", "cmd_admission:None alpha"));
     finish(manifest, suite_dir);
 }
@@ -705,6 +719,7 @@ void test_dependency_gating_gate_off() {
 
         std::string suite_dir;
         NX_CHECK(exec::start_suite(manifest, suite_dir).has_value());
+        // @scenario exec/process-supervision#Missing dependency fails startup
         NX_CHECK(wait_until(
             [&] {
                 const exec::SuiteStatus status = read_status(suite_dir);

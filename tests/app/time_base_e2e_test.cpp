@@ -208,6 +208,7 @@ void test_e2e_records_and_resolution() {
         NX_CHECK((*infra->metrics())->collect_now().has_value());
         NX_CHECK((*infra->metrics())->flush().has_value());
         NX_CHECK((*infra->tracer())->flush().has_value());
+        // @scenario app/application#Every accepted record is flushed
         NX_CHECK(infra->shutdown().has_value());
     }
     chrono::TimeBaseClock::detach();
@@ -218,8 +219,12 @@ void test_e2e_records_and_resolution() {
     NX_CHECK(log.find("\"mono_ns\":") != std::string::npos);
     NX_CHECK(log.find("\"boot\":\"") != std::string::npos);
     NX_CHECK(log.find("\"timestamp\":null") == std::string::npos);
+    // @scenario app/application#Logger access is the application logging path
+    NX_CHECK(log.find("e2e record 42") != std::string::npos);
     NX_CHECK(metrics_file.find("\"mono_ns\":") != std::string::npos);
     NX_CHECK(traces.find("\"start_mono_ns\":") != std::string::npos);
+    // @scenario app/application#Tracer creation goes through the infrastructure
+    NX_CHECK(traces.find("\"name\":\"work\"") != std::string::npos);
 
     // The recorder captures the same rows as one TimeBase history entry.
     recorder::TimeBasePayload payload{};

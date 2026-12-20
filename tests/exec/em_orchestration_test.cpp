@@ -176,6 +176,7 @@ void test_crash_cleanup() {
 
     // The relaunch registers the same identifiers without AlreadyExists.
     auto publisher = com::Publisher<PodPayload>::create(*node, *name);
+    // @scenario exec/process-supervision#Relaunch reuses the same identifiers
     NX_CHECK(publisher.has_value());
 }
 

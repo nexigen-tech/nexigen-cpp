@@ -1,18 +1,221 @@
 // Split from app_test.cpp: nexigen::app TelemetryCore lifecycle and signal handling.
 
 #include <nexigen/chrono/time_base_client.hpp>
+#include <nexigen/chrono/time_base_clock.hpp>
 #include "app_test_support.hpp"
 #include <nexigen/app/detail/telemetry_core_impl.hpp>
 
+#include <array>
 #include <limits>
 #include <set>
 #include <algorithm>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <fcntl.h>
 #include <nexigen/core/fault_injection.hpp>
 #include <nexigen/metrics/detail/meter_impl.hpp>
+#include <nexigen/metrics/metric_batch_snapshot.hpp>
+#include <nexigen/metrics/metric_record.hpp>
 
 namespace {
+
+using nexigen::metrics::MetricKind;
+using nexigen::metrics::MetricRecord;
+
+[[nodiscard]] std::string read_source_file(std::string_view relative) {
+    const std::filesystem::path root =
+        std::filesystem::path(__FILE__).parent_path().parent_path().parent_path();
+    std::ifstream input{root / std::string(relative), std::ios::binary};
+    return std::string{std::istreambuf_iterator<char>{input}, std::istreambuf_iterator<char>{}};
+}
+
+[[nodiscard]] bool source_contains_all(const std::string& source,
+                                       std::initializer_list<std::string_view> tokens) {
+    for (const std::string_view token : tokens) {
+        if (source.find(token) == std::string::npos) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/// @brief Policy recording the order of its emplacement hooks.
+struct OrderingPolicy {
+    using Logger = CaptureLogger;
+    using MetricsSink = metrics::NullMetricSink;
+    using TraceSink = tracing::NullTraceSink;
+    using Sink = chrono::NullSink;
+
+    static inline std::vector<std::string> calls{};
+
+    static core::Status emplace_logger(std::optional<Logger>& out, const logging::Settings&,
+                                       const nexigen::app::TelemetryIdentity&) noexcept {
+        calls.push_back("logger");
+        out.emplace();
+        return {};
+    }
+    static core::Status emplace_metrics_sink(std::optional<MetricsSink>& out,
+                                             const metrics::Settings&,
+                                             const nexigen::app::TelemetryIdentity&) noexcept {
+        calls.push_back("metrics_sink");
+        out.emplace();
+        return {};
+    }
+    static core::Status emplace_trace_sink(std::optional<TraceSink>& out, const tracing::Settings&,
+                                           const nexigen::app::TelemetryIdentity&) noexcept {
+        calls.push_back("trace_sink");
+        out.emplace();
+        return {};
+    }
+};
+
+/// @brief Policy capturing the application name observed by each hook.
+struct IdentityCapturePolicy {
+    using Logger = CaptureLogger;
+    using MetricsSink = metrics::NullMetricSink;
+    using TraceSink = tracing::NullTraceSink;
+    using Sink = chrono::NullSink;
+
+    static inline std::string logger_name{};
+    static inline std::string metrics_name{};
+    static inline std::string trace_name{};
+
+    static core::Status emplace_logger(std::optional<Logger>& out, const logging::Settings&,
+                                       const nexigen::app::TelemetryIdentity& identity) noexcept {
+        logger_name = std::string(identity.app_name);
+        out.emplace();
+        return {};
+    }
+    static core::Status
+    emplace_metrics_sink(std::optional<MetricsSink>& out, const metrics::Settings&,
+                         const nexigen::app::TelemetryIdentity& identity) noexcept {
+        metrics_name = std::string(identity.app_name);
+        out.emplace();
+        return {};
+    }
+    static core::Status
+    emplace_trace_sink(std::optional<TraceSink>& out, const tracing::Settings&,
+                       const nexigen::app::TelemetryIdentity& identity) noexcept {
+        trace_name = std::string(identity.app_name);
+        out.emplace();
+        return {};
+    }
+};
+
+/// @brief Metric sink retaining the records of the last harvested batch.
+struct CapturingMetricSink {
+    static constexpr std::uint32_t capacity = 32U;
+    static inline std::array<MetricRecord, capacity> records{};
+    static inline std::uint32_t count{0U};
+
+    [[nodiscard]] core::Status on_event(const metrics::MetricBatchSnapshot& batch) noexcept {
+        count = 0U;
+        if (batch.records == nullptr) {
+            return {};
+        }
+        const std::uint32_t copied = std::min(batch.record_count, capacity);
+        for (std::uint32_t i = 0U; i < copied; ++i) {
+            records[i] = batch.records[i];
+        }
+        count = copied;
+        return {};
+    }
+    [[nodiscard]] core::Status flush() noexcept { return {}; }
+    [[nodiscard]] std::string to_string() const { return "CapturingMetricSink"; }
+};
+
+static_assert(metrics::concepts::MetricSink<CapturingMetricSink>);
+
+struct CapturingMetricPolicy {
+    using Logger = CaptureLogger;
+    using MetricsSink = CapturingMetricSink;
+    using TraceSink = tracing::NullTraceSink;
+    using Sink = chrono::NullSink;
+
+    static core::Status emplace_logger(std::optional<Logger>& out, const logging::Settings&,
+                                       const nexigen::app::TelemetryIdentity&) noexcept {
+        out.emplace();
+        return {};
+    }
+    static core::Status emplace_metrics_sink(std::optional<MetricsSink>& out,
+                                             const metrics::Settings&,
+                                             const nexigen::app::TelemetryIdentity&) noexcept {
+        out.emplace();
+        return {};
+    }
+    static core::Status emplace_trace_sink(std::optional<TraceSink>& out, const tracing::Settings&,
+                                           const nexigen::app::TelemetryIdentity&) noexcept {
+        out.emplace();
+        return {};
+    }
+};
+
+/// @brief Logger counting its destruction.
+struct TrackingLogger : CaptureLogger {
+    static inline int destroyed{0};
+    ~TrackingLogger() { ++destroyed; }
+};
+
+/// @brief Metric sink counting its destruction.
+struct TrackingMetricSink : metrics::NullMetricSink {
+    static inline int destroyed{0};
+    ~TrackingMetricSink() { ++destroyed; }
+};
+
+/// @brief Trace sink counting its destruction.
+struct TrackingTraceSink : tracing::NullTraceSink {
+    static inline int destroyed{0};
+    ~TrackingTraceSink() { ++destroyed; }
+};
+
+struct ComponentTrackingPolicy {
+    using Logger = TrackingLogger;
+    using MetricsSink = TrackingMetricSink;
+    using TraceSink = TrackingTraceSink;
+    using Sink = chrono::NullSink;
+
+    static core::Status emplace_logger(std::optional<Logger>& out, const logging::Settings&,
+                                       const nexigen::app::TelemetryIdentity&) noexcept {
+        out.emplace();
+        return {};
+    }
+    static core::Status emplace_metrics_sink(std::optional<MetricsSink>& out,
+                                             const metrics::Settings&,
+                                             const nexigen::app::TelemetryIdentity&) noexcept {
+        out.emplace();
+        return {};
+    }
+    static core::Status emplace_trace_sink(std::optional<TraceSink>& out, const tracing::Settings&,
+                                           const nexigen::app::TelemetryIdentity&) noexcept {
+        out.emplace();
+        return {};
+    }
+};
+
+/// @brief Policy whose trace sink emplacement fails after logger and metrics exist.
+struct RollbackTrackingPolicy {
+    using Logger = TrackingLogger;
+    using MetricsSink = TrackingMetricSink;
+    using TraceSink = tracing::NullTraceSink;
+    using Sink = chrono::NullSink;
+
+    static core::Status emplace_logger(std::optional<Logger>& out, const logging::Settings&,
+                                       const nexigen::app::TelemetryIdentity&) noexcept {
+        out.emplace();
+        return {};
+    }
+    static core::Status emplace_metrics_sink(std::optional<MetricsSink>& out,
+                                             const metrics::Settings&,
+                                             const nexigen::app::TelemetryIdentity&) noexcept {
+        out.emplace();
+        return {};
+    }
+    static core::Status emplace_trace_sink(std::optional<TraceSink>&, const tracing::Settings&,
+                                           const nexigen::app::TelemetryIdentity&) noexcept {
+        return std::unexpected(core::ErrorCode::InvalidArgument);
+    }
+};
 
 /// @brief Trace sink whose flush always fails (tracing quiescence logging).
 struct FailingFlushTraceSink {
@@ -161,6 +364,82 @@ struct BackgroundPoolPolicy {
     return matched;
 }
 
+/// @brief Read the signal-block mask (`SigBlk`) of one thread from procfs.
+[[nodiscard]] std::optional<std::uint64_t> task_signal_block_mask(pid_t tid) {
+    std::ifstream status("/proc/self/task/" + std::to_string(tid) + "/status");
+    std::string line;
+    while (std::getline(status, line)) {
+        if (!line.starts_with("SigBlk:")) {
+            continue;
+        }
+        const std::size_t offset = line.find_first_not_of(" \t", 7U);
+        if (offset == std::string::npos) {
+            return std::nullopt;
+        }
+        return static_cast<std::uint64_t>(std::strtoull(line.c_str() + offset, nullptr, 16));
+    }
+    return std::nullopt;
+}
+
+/// @brief Count fresh threads whose blocked mask contains every required bit.
+[[nodiscard]] std::size_t count_fresh_tasks_blocking(const std::vector<pid_t>& before,
+                                                     std::uint64_t required_mask,
+                                                     int timeout_ms = 3000) {
+    std::size_t matched = 0;
+    for (int spins = 0; spins < timeout_ms; ++spins) {
+        matched = 0;
+        for (const pid_t tid : task_ids()) {
+            if (std::find(before.begin(), before.end(), tid) != before.end()) {
+                continue;
+            }
+            const std::optional<std::uint64_t> mask = task_signal_block_mask(tid);
+            if (mask.has_value() && (*mask & required_mask) == required_mask) {
+                ++matched;
+            }
+        }
+        if (matched >= 4U) {
+            break;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    return matched;
+}
+
+template <class... Optionals> [[nodiscard]] bool all_have_value(const Optionals&... values) {
+    return (values.has_value() && ...);
+}
+
+[[nodiscard]] int count_log_lines(std::string_view needle) {
+    int count = 0;
+    for (const std::string& line : g_log_lines) {
+        if (line.find(needle) != std::string::npos) {
+            ++count;
+        }
+    }
+    return count;
+}
+
+void check_post_shutdown_control_plane(auto& app, auto& metrics_provider, auto& tracer_provider) {
+    // @scenario app/application#Control plane is closed after shutdown
+    const auto late_meter = app.meter("late", "1.0");
+    NX_CHECK(!late_meter.has_value() && late_meter.error() == core::ErrorCode::NotInitialized);
+    const auto late_tracer = app.tracer_for("late");
+    NX_CHECK(!late_tracer.has_value() && late_tracer.error() == core::ErrorCode::NotInitialized);
+    const auto late_provider_meter = (*metrics_provider)->get_meter("late", "1.0");
+    NX_CHECK(!late_provider_meter.has_value() &&
+             late_provider_meter.error() == core::ErrorCode::NotInitialized);
+    const auto late_collect = (*metrics_provider)->collect_now();
+    NX_CHECK(!late_collect.has_value() && late_collect.error() == core::ErrorCode::NotInitialized);
+    const auto late_flush = (*metrics_provider)->flush();
+    NX_CHECK(!late_flush.has_value() && late_flush.error() == core::ErrorCode::NotInitialized);
+    const auto late_provider_tracer = (*tracer_provider)->get_tracer("late");
+    NX_CHECK(!late_provider_tracer.has_value() &&
+             late_provider_tracer.error() == core::ErrorCode::NotInitialized);
+    const auto late_tracer_flush = (*tracer_provider)->flush();
+    NX_CHECK(!late_tracer_flush.has_value() &&
+             late_tracer_flush.error() == core::ErrorCode::NotInitialized);
+}
+
 } // namespace
 
 void test_infrastructure_lifecycle() {
@@ -170,6 +449,7 @@ void test_infrastructure_lifecycle() {
         return;
     }
 
+    // @scenario app/application#Factory access before initialization is rejected
     NX_CHECK(!app->meter("sim", "1.0").has_value());
     NX_CHECK(app->meter("sim", "1.0").error() == core::ErrorCode::NotInitialized);
     NX_CHECK(!app->tracer_for("sim").has_value());
@@ -181,6 +461,7 @@ void test_infrastructure_lifecycle() {
     NX_CHECK(!app->tracer().has_value());
     NX_CHECK(app->tracer().error() == core::ErrorCode::NotInitialized);
 
+    // @scenario app/application#Repeated initialization is idempotent
     NX_CHECK(app->initialize(test_settings()).has_value());
     NX_CHECK(app->initialize(test_settings()).has_value()); // idempotent
 
@@ -212,6 +493,7 @@ void test_infrastructure_lifecycle() {
     }
 
     int ticks = 0;
+    // @scenario app/application#Host can request a stop
     const app::StopReason reason = app->run([&] {
         ++ticks;
         if (ticks == 3) {
@@ -222,14 +504,10 @@ void test_infrastructure_lifecycle() {
     NX_CHECK(ticks == 3);
 
     NX_CHECK(app->shutdown().has_value());
+    // @scenario app/application#Double shutdown is harmless
     NX_CHECK(app->shutdown().has_value()); // idempotent
-    int logged = 0;
-    for (const std::string& line : g_log_lines) {
-        if (line.find("shutdown reason: requested") != std::string::npos) {
-            ++logged;
-        }
-    }
-    NX_CHECK(logged == 1);
+    // @scenario app/application#Shutdown reason is logged once
+    NX_CHECK(count_log_lines("shutdown reason: requested") == 1);
     NX_CHECK(!app->meter("x", "1").has_value());
     NX_CHECK(!app->logger().has_value());
     NX_CHECK(app->logger().error() == core::ErrorCode::NotInitialized);
@@ -284,6 +562,8 @@ void test_infrastructure_failures() {
     }
 }
 
+std::atomic<int> g_affinity_failures{0};
+
 void test_infrastructure_required_thread_rollback() {
 #if defined(NEXIGEN_ENABLE_FAULT_INJECTION)
     cpu_set_t allowed;
@@ -309,11 +589,18 @@ void test_infrastructure_required_thread_rollback() {
         settings.metrics.options.collect_interval = std::chrono::nanoseconds{1'000'000};
         settings.background_cpus =
             nexigen::runtime::CpuSet::from_core_mask(std::uint64_t{1} << first_cpu);
+        g_affinity_failures.store(0, std::memory_order_relaxed);
         auto fail_affinity = [](nexigen::core::fault_injection::FaultPoint point) noexcept {
-            return point == nexigen::core::fault_injection::FaultPoint::Thread_set_affinity;
+            if (point == nexigen::core::fault_injection::FaultPoint::Thread_set_affinity) {
+                g_affinity_failures.fetch_add(1, std::memory_order_relaxed);
+                return true;
+            }
+            return false;
         };
         nexigen::core::fault_injection::set_fault_hook(fail_affinity);
+        // @scenario app/application#Best-effort partial application does not trigger rollback
         NX_CHECK(infra->initialize(settings).has_value());
+        NX_CHECK(g_affinity_failures.load(std::memory_order_relaxed) > 0);
         nexigen::core::fault_injection::set_fault_hook(nullptr);
         NX_CHECK(infra->shutdown().has_value());
         NX_CHECK(infra->shutdown().has_value()); // idempotent
@@ -342,16 +629,12 @@ void test_infrastructure_signals() {
         running.store(true, std::memory_order_release);
         std::this_thread::sleep_for(std::chrono::milliseconds{1});
     });
+    // @scenario app/application#Signal stops the loop
     NX_CHECK(reason == app::StopReason::Sigint);
+    // @scenario app/application#Signals cannot terminate the process abruptly
     NX_CHECK(int_app->shutdown().has_value());
     raiser.join();
-    int logged = 0;
-    for (const std::string& line : g_log_lines) {
-        if (line.find("shutdown reason: sigint (2)") != std::string::npos) {
-            ++logged;
-        }
-    }
-    NX_CHECK(logged == 1);
+    NX_CHECK(count_log_lines("shutdown reason: sigint (2)") == 1);
 
     auto term_app = make_test_infra<TestPolicy>();
     NX_CHECK(term_app != nullptr);
@@ -373,6 +656,7 @@ void test_infrastructure_signals() {
     NX_CHECK(term_reason == app::StopReason::Sigterm);
     NX_CHECK(term_app->shutdown().has_value());
     term_raiser.join();
+    NX_CHECK(count_log_lines("shutdown reason: sigterm (15)") == 1);
 
     auto hup_app = make_test_infra<TestPolicy>();
     NX_CHECK(hup_app != nullptr);
@@ -392,16 +676,11 @@ void test_infrastructure_signals() {
         hup_running.store(true, std::memory_order_release);
         std::this_thread::sleep_for(std::chrono::milliseconds{1});
     });
+    // @scenario app/application#SIGHUP cannot terminate the process abruptly
     NX_CHECK(hup_reason == app::StopReason::Sighup);
     NX_CHECK(hup_app->shutdown().has_value());
     hup_raiser.join();
-    int hup_logged = 0;
-    for (const std::string& line : g_log_lines) {
-        if (line.find("shutdown reason: sighup (1)") != std::string::npos) {
-            ++hup_logged;
-        }
-    }
-    NX_CHECK(hup_logged == 1);
+    NX_CHECK(count_log_lines("shutdown reason: sighup (1)") == 1);
 }
 
 void test_infrastructure_tick_allocation() {
@@ -481,10 +760,13 @@ void test_watcher_required_failure() {
         };
         const std::size_t fds_before = count_fds();
         app::detail::SignalWatcher failing_watcher{};
-        const core::Status failed =
-            failing_watcher.start<WatchTarget>(nullptr, blocked, failing_spec);
+        core::Status failed{};
+        // @scenario app/application#Required worker-attribute failure starts no non-RT fallback
+        failed = failing_watcher.start<WatchTarget>(nullptr, blocked, failing_spec);
         NX_CHECK(!failed.has_value());
         NX_CHECK(!failing_watcher.active());
+        NX_CHECK(!failing_watcher.thread_ready());
+        NX_CHECK(failing_watcher.thread_report().first_error() != core::ErrorCode::Ok);
         NX_CHECK(count_fds() == fds_before);
     }
     NX_CHECK(::pthread_sigmask(SIG_SETMASK, &previous, nullptr) == 0);
@@ -549,9 +831,11 @@ void test_infrastructure_conflict() {
         return;
     }
     NX_CHECK(first->initialize(test_settings()).has_value());
+    // @scenario app/application#Second infrastructure is rejected
     const core::Status conflict = second->initialize(test_settings());
     NX_CHECK(!conflict.has_value());
     NX_CHECK(conflict.error() == core::ErrorCode::Conflict);
+    // @scenario app/application#Shutdown releases signal ownership
     NX_CHECK(first->shutdown().has_value());
     NX_CHECK(second->initialize(test_settings()).has_value());
     NX_CHECK(second->shutdown().has_value());
@@ -560,6 +844,7 @@ void test_infrastructure_conflict() {
     auto failing = make_test_infra<FailLoggerPolicy>();
     NX_CHECK(failing != nullptr);
     if (failing) {
+        // @scenario app/application#Failed initialization releases ownership
         NX_CHECK(!failing->initialize(test_settings()).has_value());
         auto after_failure = make_test_infra<TestPolicy>();
         NX_CHECK(after_failure != nullptr);
@@ -575,6 +860,7 @@ void test_infrastructure_conflict() {
     NX_CHECK(trace_first != nullptr && trace_second != nullptr);
     if (trace_first && trace_second) {
         NX_CHECK(trace_first->initialize(test_settings()).has_value());
+        // @scenario app/application#Different policies still conflict
         const core::Status policy_conflict = trace_second->initialize(test_settings());
         NX_CHECK(!policy_conflict.has_value());
         NX_CHECK(policy_conflict.error() == core::ErrorCode::Conflict);
@@ -593,6 +879,7 @@ void test_infrastructure_stop_and_mask() {
             NX_CHECK(!first->stop_requested());
             first->request_stop(app::StopReason::Requested);
             first->request_stop(app::StopReason::Sigint);
+            // @scenario app/application#First stop reason wins
             NX_CHECK(first->stop_reason() == app::StopReason::Requested);
             NX_CHECK(first->shutdown().has_value());
         }
@@ -675,11 +962,14 @@ void test_time_base_loss() {
         return;
     }
     NX_CHECK(app->initialize(settings).has_value());
+    g_log_lines.clear();
     int ticks = 0;
     const app::StopReason reason = app->run([&] { ++ticks; });
+    // @scenario app/application#Lost time base is a distinct reason
     NX_CHECK(reason == app::StopReason::TimeBaseLost);
     NX_CHECK(ticks == 0);
     NX_CHECK(app->shutdown().has_value());
+    NX_CHECK(count_log_lines("shutdown reason: time_base_lost") == 1);
 }
 
 void test_infrastructure_handles_survive_shutdown() {
@@ -697,13 +987,23 @@ void test_infrastructure_handles_survive_shutdown() {
                              ->create_counter<metrics::ConcurrencyPolicy::SingleThreaded,
                                               metrics::AccessPolicy::Readable>("ticks");
     NX_CHECK(counter.has_value());
+    const auto gauge = (*meter)->create_gauge("level");
+    NX_CHECK(gauge.has_value());
+    const auto statistics = (*meter)->create_statistics("latency");
+    NX_CHECK(statistics.has_value());
     const auto tracer = app->tracer_for("survive");
     NX_CHECK(tracer.has_value());
-    if (!counter || !tracer) {
+    const auto metrics_provider = app->metrics();
+    const auto tracer_provider = app->tracer();
+    NX_CHECK(metrics_provider.has_value());
+    NX_CHECK(tracer_provider.has_value());
+    if (!all_have_value(counter, gauge, statistics, tracer, metrics_provider, tracer_provider)) {
         return;
     }
 
     (*counter)->add(3U);
+    (*gauge)->set(4);
+    (*statistics)->record(1.5);
     const auto logger_handle = app->logger();
     NX_CHECK(logger_handle.has_value());
     (*logger_handle)->info("before shutdown");
@@ -711,13 +1011,15 @@ void test_infrastructure_handles_survive_shutdown() {
 
     // Every factory is closed after shutdown, but the storage behind issued
     // handles is alive.
-    const auto late_meter = app->meter("late", "1.0");
-    NX_CHECK(!late_meter.has_value() && late_meter.error() == core::ErrorCode::NotInitialized);
-    const auto late_tracer = app->tracer_for("late");
-    NX_CHECK(!late_tracer.has_value() && late_tracer.error() == core::ErrorCode::NotInitialized);
+    check_post_shutdown_control_plane(*app, metrics_provider, tracer_provider);
 
+    // @scenario app/application#Issued handles survive shutdown
     (*counter)->add(2U);
     NX_CHECK((*counter)->read() == 5U); // recording stays memory-safe and visible
+    (*gauge)->set(9);
+    NX_CHECK((*gauge)->read() == 9);
+    (*statistics)->record(2.5);
+    NX_CHECK((*statistics)->read().count == 2U);
     auto span = (*tracer)->start_span("late", tracing::SpanKind::Internal);
     NX_CHECK(!span.active());
     NX_CHECK(span.error() == core::ErrorCode::NotInitialized);
@@ -730,6 +1032,7 @@ void test_infrastructure_handles_survive_shutdown() {
     // Destruction does not drain again: the metric batch count is stable.
     const std::uint32_t batches_after_shutdown = CountingMetricSink::batches.load();
     app.reset();
+    // @scenario app/application#Telemetry storage survives shutdown
     NX_CHECK(CountingMetricSink::batches.load() == batches_after_shutdown);
 }
 
@@ -890,6 +1193,7 @@ void test_infrastructure_logs_quiesce_failures() {
     }
     NX_CHECK(app->initialize(test_settings()).has_value());
 
+    // @scenario app/application#Quiescence failures reach the log
     const core::Status status = app->shutdown();
     NX_CHECK(!status.has_value());
     NX_CHECK(status.error() == core::ErrorCode::SystemError);
@@ -917,6 +1221,7 @@ void test_infrastructure_logger_quiesced_last() {
     NX_CHECK(status.error() == core::ErrorCode::SystemError);
 
     const std::vector<std::string>& events = SequencedLogger::events;
+    // @scenario app/application#Logger is quiesced last
     NX_CHECK(!events.empty());
     NX_CHECK(events.back() == "quiesce"); // logger quiesced last
 
@@ -957,6 +1262,7 @@ void test_infrastructure_bootstrap_diagnostics() {
     ::close(pipefd[0]);
     NX_CHECK(n > 0);
     if (n > 0) {
+        // @scenario app/application#Attach failure reaches the bootstrap channel
         NX_CHECK(std::strstr(buffer, "nexigen-bootstrap") != nullptr);
         NX_CHECK(std::strstr(buffer, "source=chrono") != nullptr);
         NX_CHECK(std::strstr(buffer, "kind=degraded") != nullptr);
@@ -987,6 +1293,7 @@ void test_infrastructure_logs_startup_failures() {
     }
     // The time-base client was bound to the logger before the metrics stage
     // ran, which is what makes the startup failure loggable.
+    // @scenario app/application#Provider startup failures are logged
     NX_CHECK(chrono_index != std::string::npos);
     NX_CHECK(metrics_index != std::string::npos);
     NX_CHECK(chrono_index < metrics_index);
@@ -1036,11 +1343,14 @@ void test_infrastructure_background_pool() {
     cpu_set_t expected;
     CPU_ZERO(&expected);
     CPU_SET(static_cast<std::size_t>(first_cpu), &expected);
+    // @scenario app/runtime#Every background thread inherits the pool
     NX_CHECK(count_fresh_tasks_with_affinity(before, expected) >= 4U);
+    // @scenario app/runtime#Background threads stay on the time-sharing scheduler
     NX_CHECK(count_fresh_tasks_with_scheduler(before, SCHED_OTHER) >= 4U);
     cpu_set_t run_thread_after;
     CPU_ZERO(&run_thread_after);
     NX_CHECK(::sched_getaffinity(0, sizeof(run_thread_after), &run_thread_after) == 0);
+    // @scenario app/runtime#The run thread is unaffected
     NX_CHECK(CPU_EQUAL(&allowed, &run_thread_after) != 0);
     NX_CHECK(infra->shutdown().has_value());
 
@@ -1056,10 +1366,406 @@ void test_infrastructure_background_pool() {
     }
     const std::vector<pid_t> before_empty = task_ids();
     NX_CHECK(empty_infra->initialize(settings).has_value());
+    // @scenario app/runtime#Empty pool requests no placement
     NX_CHECK(count_fresh_tasks_with_affinity(before_empty, allowed) >= 4U);
     NX_CHECK(empty_infra->shutdown().has_value());
 
     std::filesystem::remove_all(directory, error);
+}
+
+void test_infrastructure_initialization_order() {
+    OrderingPolicy::calls.clear();
+    auto app = make_test_infra<OrderingPolicy>();
+    NX_CHECK(app != nullptr);
+    if (!app) {
+        return;
+    }
+    NX_CHECK(app->initialize(test_settings()).has_value());
+    // @scenario app/application#Logger is ready before providers start
+    NX_CHECK((OrderingPolicy::calls ==
+              std::vector<std::string>{"logger", "metrics_sink", "trace_sink"}));
+    NX_CHECK(app->shutdown().has_value());
+
+    OrderingPolicy::calls.clear();
+    auto missing = make_test_infra<OrderingPolicy>();
+    NX_CHECK(missing != nullptr);
+    if (!missing) {
+        return;
+    }
+    app::Settings settings{};
+    settings.chrono.segment_name = "/nexigen-timebase-missing-order";
+    const core::Status failed = missing->initialize(settings);
+    // @scenario app/application#Missing time base fails initialization
+    NX_CHECK(!failed.has_value());
+    NX_CHECK(OrderingPolicy::calls.empty());
+    NX_CHECK(missing->shutdown().has_value());
+}
+
+void test_infrastructure_diagnostics_binding() {
+    g_log_lines.clear();
+    auto app = make_test_infra<TestPolicy>();
+    NX_CHECK(app != nullptr);
+    if (!app) {
+        return;
+    }
+    NX_CHECK(app->initialize(test_settings()).has_value());
+    std::size_t chrono_index = std::string::npos;
+    std::size_t metrics_index = std::string::npos;
+    std::size_t tracing_index = std::string::npos;
+    for (std::size_t i = 0; i < g_log_lines.size(); ++i) {
+        if (g_log_lines[i].find("chrono started") != std::string::npos) {
+            chrono_index = i;
+        }
+        if (g_log_lines[i].find("metrics started") != std::string::npos) {
+            metrics_index = i;
+        }
+        if (g_log_lines[i].find("tracing started") != std::string::npos) {
+            tracing_index = i;
+        }
+    }
+    // @scenario app/application#Diagnostics are bound before providers start
+    NX_CHECK(chrono_index != std::string::npos);
+    NX_CHECK(metrics_index != std::string::npos);
+    NX_CHECK(tracing_index != std::string::npos);
+    NX_CHECK(chrono_index < metrics_index);
+    NX_CHECK(metrics_index < tracing_index);
+    NX_CHECK(app->shutdown().has_value());
+}
+
+void test_infrastructure_trace_failure_rollback() {
+    TrackingLogger::destroyed = 0;
+    TrackingMetricSink::destroyed = 0;
+    sigset_t before{};
+    NX_CHECK(::pthread_sigmask(SIG_BLOCK, nullptr, &before) == 0);
+    auto failing = make_test_infra<RollbackTrackingPolicy>();
+    NX_CHECK(failing != nullptr);
+    if (!failing) {
+        return;
+    }
+    // @scenario app/application#Failure rolls back partial initialization
+    const core::Status status = failing->initialize(test_settings());
+    NX_CHECK(!status.has_value());
+    if (!status.has_value()) {
+        NX_CHECK(status.error() == core::ErrorCode::InvalidArgument);
+    }
+    NX_CHECK(TrackingLogger::destroyed == 1);
+    NX_CHECK(TrackingMetricSink::destroyed == 1);
+    sigset_t after{};
+    NX_CHECK(::pthread_sigmask(SIG_BLOCK, nullptr, &after) == 0);
+    NX_CHECK(::sigismember(&before, SIGINT) == ::sigismember(&after, SIGINT));
+    NX_CHECK(::sigismember(&before, SIGTERM) == ::sigismember(&after, SIGTERM));
+    NX_CHECK(::sigismember(&before, SIGHUP) == ::sigismember(&after, SIGHUP));
+    auto next = make_test_infra<TestPolicy>();
+    NX_CHECK(next != nullptr);
+    if (next) {
+        NX_CHECK(next->initialize(test_settings()).has_value());
+        NX_CHECK(next->shutdown().has_value());
+    }
+}
+
+void test_infrastructure_signal_mask_workers() {
+    const std::string directory = unique_path("app-signal-mask-workers");
+    std::error_code error;
+    std::filesystem::create_directories(directory, error);
+    NX_CHECK(!error);
+    auto settings = test_settings();
+    settings.app_name = "signal-mask-workers";
+    settings.logging.options.log_root_directory = directory;
+    settings.metrics.options.collect_interval = std::chrono::nanoseconds{1'000'000};
+    nexigen::tracing::Settings tracing = settings.tracing();
+    tracing.options.max_tracers = 4;
+    settings.set_tracing(std::move(tracing));
+    auto infra = make_test_infra<BackgroundPoolPolicy>();
+    NX_CHECK(infra != nullptr);
+    if (!infra) {
+        std::filesystem::remove_all(directory, error);
+        return;
+    }
+    const std::vector<pid_t> before = task_ids();
+    NX_CHECK(infra->initialize(settings).has_value());
+    const std::uint64_t int_term_mask = (1ULL << (SIGINT - 1)) | (1ULL << (SIGTERM - 1));
+    const std::uint64_t hup_mask = 1ULL << (SIGHUP - 1);
+    // @scenario app/application#Workers inherit the blocked mask
+    NX_CHECK(count_fresh_tasks_blocking(before, int_term_mask) >= 4U);
+    // @scenario app/application#Workers inherit the SIGHUP mask
+    NX_CHECK(count_fresh_tasks_blocking(before, hup_mask) >= 4U);
+    NX_CHECK(infra->shutdown().has_value());
+    std::filesystem::remove_all(directory, error);
+}
+
+void test_infrastructure_chrono_handle_lifetime() {
+    // @scenario app/application#Chrono access requires successful initialization
+    NX_CHECK(!chrono::TimeBaseClock::attached());
+    auto app = make_test_infra<TestPolicy>();
+    NX_CHECK(app != nullptr);
+    if (!app) {
+        return;
+    }
+    app::Settings settings = test_settings();
+    settings.chrono.required_domains = {chrono::k_host_counter_domain_id};
+    NX_CHECK(app->initialize(settings).has_value());
+    NX_CHECK(chrono::TimeBaseClock::attached());
+    auto& handle = app->chrono();
+    const auto now = chrono::Timestamp::now();
+    NX_CHECK(now.has_value());
+    if (now) {
+        NX_CHECK(handle.on_tick(now->nanoseconds()) != chrono::ClientState::Lost);
+    }
+    // @scenario app/application#Chrono access exposes the clock service
+    NX_CHECK(handle.status() == chrono::TimeBaseStatus::Ready);
+    NX_CHECK(handle.coefficient(chrono::k_monotonic_raw_domain_id) != nullptr);
+    NX_CHECK(handle.coefficient(chrono::k_host_counter_domain_id) != nullptr);
+    NX_CHECK(app->shutdown().has_value());
+    NX_CHECK(!chrono::TimeBaseClock::attached());
+}
+
+void test_infrastructure_factory_contract() {
+    auto created = app::make_telemetry_core<TestPolicy, 64, 4>();
+    // @scenario app/application#Factory returns heap ownership
+    NX_CHECK(created.has_value());
+    NX_CHECK(created.has_value() && *created != nullptr);
+    if (!created.has_value() || *created == nullptr) {
+        return;
+    }
+    NX_CHECK((*created)->initialize(test_settings()).has_value());
+    NX_CHECK((*created)->shutdown().has_value());
+}
+
+void test_infrastructure_allocation_failure_contract() {
+    const std::string source =
+        read_source_file("include/nexigen/app/detail/telemetry_core_impl.hpp");
+    // @scenario app/application#Allocation failure is a status
+    NX_CHECK(source.contains("Type* const raw = new (std::nothrow) Type{};"));
+    NX_CHECK(source.contains("new (std::nothrow) detail::TelemetryCoreImpl<Policy, "
+                             "TracerCapacity, TracerThreads>{}"));
+    NX_CHECK(source.contains("delete raw;"));
+    NX_CHECK(source.contains("return std::unexpected(core::ErrorCode::SystemError);"));
+    NX_CHECK(source.contains("make_telemetry_core() noexcept {"));
+}
+
+void test_infrastructure_component_lifetime() {
+    TrackingLogger::destroyed = 0;
+    TrackingMetricSink::destroyed = 0;
+    TrackingTraceSink::destroyed = 0;
+    auto app = make_test_infra<ComponentTrackingPolicy>();
+    NX_CHECK(app != nullptr);
+    if (!app) {
+        return;
+    }
+    NX_CHECK(app->initialize(test_settings()).has_value());
+    NX_CHECK(app->shutdown().has_value());
+    // @scenario app/application#Components outlive the providers
+    NX_CHECK(TrackingLogger::destroyed == 0);
+    NX_CHECK(TrackingMetricSink::destroyed == 0);
+    NX_CHECK(TrackingTraceSink::destroyed == 0);
+    app.reset();
+    NX_CHECK(TrackingLogger::destroyed == 1);
+    NX_CHECK(TrackingMetricSink::destroyed == 1);
+    NX_CHECK(TrackingTraceSink::destroyed == 1);
+}
+
+void test_infrastructure_policy_identity() {
+    IdentityCapturePolicy::logger_name.clear();
+    IdentityCapturePolicy::metrics_name.clear();
+    IdentityCapturePolicy::trace_name.clear();
+    auto app = make_test_infra<IdentityCapturePolicy>();
+    NX_CHECK(app != nullptr);
+    if (!app) {
+        return;
+    }
+    app::Settings settings = test_settings();
+    settings.app_name = "named-app";
+    NX_CHECK(app->initialize(settings).has_value());
+    // @scenario app/application#Logger and sinks receive the application name
+    NX_CHECK(IdentityCapturePolicy::logger_name == "named-app");
+    NX_CHECK(IdentityCapturePolicy::metrics_name == "named-app");
+    NX_CHECK(IdentityCapturePolicy::trace_name == "named-app");
+    NX_CHECK(app->shutdown().has_value());
+}
+
+void test_infrastructure_metric_creation() {
+    CapturingMetricSink::count = 0U;
+    auto app = make_test_infra<CapturingMetricPolicy>();
+    NX_CHECK(app != nullptr);
+    if (!app) {
+        return;
+    }
+    NX_CHECK(app->initialize(test_settings()).has_value());
+    const auto meter = app->meter("sim", "1.0");
+    NX_CHECK(meter.has_value());
+    if (!meter.has_value()) {
+        return;
+    }
+    const auto counter = (*meter)
+                             ->create_counter<metrics::ConcurrencyPolicy::SingleThreaded,
+                                              metrics::AccessPolicy::Readable>("ticks");
+    NX_CHECK(counter.has_value());
+    if (!counter.has_value()) {
+        return;
+    }
+    (*counter)->inc();
+    (*counter)->inc();
+    const auto provider = app->metrics();
+    NX_CHECK(provider.has_value());
+    if (!provider.has_value()) {
+        return;
+    }
+    // @scenario app/application#Metrics access exposes the provider
+    NX_CHECK((*provider)->collect_now().has_value());
+    const MetricRecord* found = nullptr;
+    for (std::uint32_t i = 0U; i < CapturingMetricSink::count; ++i) {
+        const MetricRecord& record = CapturingMetricSink::records[i];
+        if (nexigen::metrics::detail::view_name(record.identity.meter_name) == "sim" &&
+            nexigen::metrics::detail::view_name(record.identity.metric_name) == "ticks") {
+            found = &record;
+        }
+    }
+    // @scenario app/application#Metric creation goes through the infrastructure
+    NX_CHECK(found != nullptr);
+    if (found != nullptr) {
+        NX_CHECK(found->kind == MetricKind::Counter);
+        NX_CHECK(found->scalar.counter == 2U);
+    }
+    NX_CHECK(app->shutdown().has_value());
+}
+
+void test_infrastructure_lifetime_documentation() {
+    const std::string meter_header = read_source_file("include/nexigen/metrics/meter.hpp");
+    const std::string core_header = read_source_file("include/nexigen/app/telemetry_core.hpp");
+    // @scenario app/application#Handles do not survive the infrastructure
+    NX_CHECK(meter_header.find("destroyed is a lifetime violation.") != std::string::npos);
+    NX_CHECK(core_header.find("handles stay valid until the `TelemetryCore`") != std::string::npos);
+    NX_CHECK(core_header.find("object is destroyed.") != std::string::npos);
+}
+
+void test_application_lifecycle_example_source() {
+    const std::string source = read_source_file("examples/app/ex_app_lifecycle.cpp");
+    const std::string cmake = read_source_file("examples/app/CMakeLists.txt");
+    // @scenario app/application#Example exercises logging, metrics and tracing
+    NX_CHECK(source_contains_all(source, {"(*infra->logger())->info(\"infrastructure ready\")",
+                                          "infra->meter(\"demo\", \"1.0\")", "create_counter",
+                                          "(*ticks)->inc()", "infra->tracer_for(\"demo.loop\")",
+                                          "start_span(\"loop\"", "span.set_attribute", "span.end()",
+                                          "infra->chrono().on_tick", "return 0;"}));
+    NX_CHECK(cmake.find("nexigen_add_example(ex_app_lifecycle ex_app_lifecycle.cpp "
+                        "nexigen::app)") != std::string::npos);
+
+    // @scenario app/application#Example uses a direct main flow
+    NX_CHECK(source_contains_all(source, {"int main()", "struct SimplePolicy", "using Logger",
+                                          "using MetricsSink", "using TraceSink"}));
+    NX_CHECK(source.find("Application<") == std::string::npos);
+    NX_CHECK(source.find("load_app_settings") == std::string::npos);
+    NX_CHECK(source.find("parse_command_line") == std::string::npos);
+
+    // @scenario app/application#Example stops and flushes
+    NX_CHECK(source_contains_all(source, {"if (count == 3) {",
+                                          "infra->request_stop(app::StopReason::Requested);",
+                                          "if (reason != app::StopReason::Requested)",
+                                          "if (!infra->shutdown().has_value())", "return 0;"}));
+
+    // @scenario app/application#Example reports failures
+    NX_CHECK(source_contains_all(source, {"int fail(std::string_view message)",
+                                          "std::fprintf(stderr,", "if (!created.has_value())",
+                                          "if (!infra->initialize(settings).has_value())",
+                                          "if (!infra->shutdown().has_value())", "return 1;"}));
+}
+
+void test_cli_settings_example_source() {
+    const std::string source = read_source_file("examples/app/ex_app_cli_settings.cpp");
+    const std::string cmake = read_source_file("examples/app/CMakeLists.txt");
+
+    // @scenario app/application#Inputs are prepared before parsing
+    NX_CHECK(source_contains_all(
+        source,
+        {"prepare_directories() || !prepare_settings(fail_demo)", "prepare_directories",
+         "prepare_settings", "create_directories(std::filesystem::path(kLocalSettingsDir)",
+         "kLocalSettingsDir = \"./nexigen-example-settings\"",
+         "kOutputDir = \"./nexigen-example-output\"", "\"logging.json\"", "\"metrics.json\"",
+         "\"tracing.json\"", "\"chrono.json\"", "\"collect_interval_ns\": 1000000000",
+         "if (!has_directory_option(args))", "args.emplace_back(\"--settings\");",
+         "args.emplace_back(kLocalSettingsDir);", "app::parse_command_line"}));
+    NX_CHECK(source.find("--global-settings") == std::string::npos);
+
+    // @scenario app/application#Existing output directory is cleared
+    NX_CHECK(source_contains_all(
+        source, {"std::filesystem::remove_all(std::filesystem::path(kOutputDir), ec)",
+                 "create_directories(std::filesystem::path(kOutputDir), ec)"}));
+
+    // @scenario app/application#Command-line options drive initialization
+    NX_CHECK(source_contains_all(
+        source, {"const bool fail_demo = strip_token(args, \"--fail-demo\");",
+                 "has_directory_option(args)", "app::parse_command_line", "options = *parsed;",
+                 "app::load_app_settings(options, loaded)", "infra->initialize(loaded)"}));
+
+    // @scenario app/application#Help prints usage without initializing
+    NX_CHECK(source_contains_all(
+        source, {"if (options.help) {",
+                 "const std::string_view usage = "
+                 "app::command_line_usage();",
+                 "static_cast<void>(std::fwrite(usage.data(), 1, usage.size(), stdout));",
+                 "return 0;", "if (early_exit.has_value()) {"}));
+    NX_CHECK(cmake.find("add_test(NAME ex_app_cli_settings_help COMMAND "
+                        "ex_app_cli_settings --help)") != std::string::npos);
+
+    // @scenario app/application#All four artifact kinds are written
+    NX_CHECK(source_contains_all(source,
+                                 {"kLogPath = \"./nexigen-example-output/app.jsonl\"",
+                                  "kMetricsPath = \"./nexigen-example-output/metrics.jsonl\"",
+                                  "kTracesPath = \"./nexigen-example-output/traces.jsonl\"",
+                                  "\"path\": \"./nexigen-example-output/chrono.jsonl\"",
+                                  "using Sink = chrono::JsonFileSink;",
+                                  "{std::string_view(\"chrono.json\"), "
+                                  "kChronoSettings}",
+                                  "artifact_present(kLogPath)", "count_lines(kMetricsPath",
+                                  "count_trace_ids(kTracesPath", "scan_trace_shape(kTracesPath"}));
+
+    // @scenario app/application#Periodic collection runs every second
+    const std::string interval = "\"collect_interval_ns\": 1000000000";
+    NX_CHECK(source.find(interval) != std::string::npos);
+    NX_CHECK(source.find(interval) != source.rfind(interval));
+    NX_CHECK(
+        source_contains_all(source, {"kMinMetricBatches = 10", "metric_batches < kMinMetricBatches",
+                                     "kRunDuration{15}", "verify_artifacts"}));
+
+    // @scenario app/application#Several traces with nested spans
+    NX_CHECK(source_contains_all(source,
+                                 {"start_span(\"startup\"", "start_span(\"create-instruments\"",
+                                  "start_span(\"tick-loop\"", "start_span(\"tick-batch\"",
+                                  "tracing::SpanKind::Producer", "tracing::SpanKind::Consumer",
+                                  "set_attribute(\"batch\"", "start_span(\"shutdown\"",
+                                  "kMinTraceIds = 3", "kMinParentEdges = 1", "kMinSpanKinds = 2",
+                                  "count_trace_ids(kTracesPath", "scan_trace_shape(kTracesPath"}));
+
+    // @scenario app/application#Trace shape is self-verified
+    NX_CHECK(source_contains_all(
+        source,
+        {"if (trace_ids < kMinTraceIds) {", "print_error(\"too few distinct trace ids: \"",
+         "if (parent_edges < kMinParentEdges) {", "print_error(\"no parent-child span edges in \"",
+         "if (span_kinds < kMinSpanKinds) {", "print_error(\"too few span kinds: \"",
+         "if (!verify_artifacts(counts)) {", "return 1;"}));
+
+    // @scenario app/application#Run is bounded
+    NX_CHECK(source_contains_all(source, {"constexpr std::chrono::seconds kRunDuration{15};",
+                                          "const auto deadline = start + kRunDuration;",
+                                          "while (std::chrono::steady_clock::now() < deadline)",
+                                          "std::chrono::steady_clock::now() < batch_deadline",
+                                          "return 0;"}));
+
+    // @scenario app/application#Failures are reported
+    NX_CHECK(source_contains_all(
+        source, {"int fail(std::string_view message)", "int fail_status(std::string_view action,",
+                 "print_error(", "if (!prepare_directories() || !prepare_settings(fail_demo))",
+                 "if (!parsed.has_value()) {", "if (!loaded_status) {", "if (!initialized) {",
+                 "if (!shutdown_status) {", "return 1;", "return 2;"}));
+
+    // @scenario app/application#Failure demo exercises a real failure path
+    NX_CHECK(source_contains_all(
+        source, {"const bool fail_demo = strip_token(args, \"--fail-demo\");",
+                 "kMalformedMetricsSettings = R\"({\"collect_interval_ns\": )\"",
+                 "fail_demo ? kMalformedMetricsSettings : kMetricsSettings",
+                 "app::load_app_settings(options, loaded)", "if (!loaded_status) {",
+                 "print_loaded_diagnostics(loaded)",
+                 "return fail_status(\"app::load_app_settings\", loaded_status);"}));
 }
 
 void suite_background_pool() {
@@ -1086,4 +1792,17 @@ void run_app_infrastructure_suites() {
     run_suite("stop_and_mask", test_infrastructure_stop_and_mask);
     run_suite("signals", test_infrastructure_signals);
     run_suite("tick_allocation", test_infrastructure_tick_allocation);
+    run_suite("init_order", test_infrastructure_initialization_order);
+    run_suite("diagnostics_binding", test_infrastructure_diagnostics_binding);
+    run_suite("trace_failure_rollback", test_infrastructure_trace_failure_rollback);
+    run_suite("signal_mask_workers", test_infrastructure_signal_mask_workers);
+    run_suite("chrono_handle_lifetime", test_infrastructure_chrono_handle_lifetime);
+    run_suite("factory_contract", test_infrastructure_factory_contract);
+    run_suite("allocation_failure_contract", test_infrastructure_allocation_failure_contract);
+    run_suite("component_lifetime", test_infrastructure_component_lifetime);
+    run_suite("policy_identity", test_infrastructure_policy_identity);
+    run_suite("metric_creation", test_infrastructure_metric_creation);
+    run_suite("lifetime_documentation", test_infrastructure_lifetime_documentation);
+    run_suite("application_example_source", test_application_lifecycle_example_source);
+    run_suite("cli_settings_example_source", test_cli_settings_example_source);
 }

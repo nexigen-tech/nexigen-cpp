@@ -1,5 +1,12 @@
 #include "com_test_support.hpp"
 
+#include <set>
+
+#include <nexigen/hw/can/com/can_channel_status_schema.hpp>
+#include <nexigen/hw/can/com/can_message_batch_schema.hpp>
+#include <nexigen/synchro/sync_payload_schema.hpp>
+#include <nexigen/wire/can/can_message_batch.hpp>
+
 void test_error() {
     // Full conversion set: round-trip every canonical name.
     const com::Error all[] = {
@@ -77,12 +84,20 @@ void test_service_name() {
 }
 
 void test_message_concept() {
+    // @scenario com/publish-subscribe#POD payload is accepted
     static_assert(com::concepts::Message<PodPayload>);
     static_assert(com::concepts::Message<std::int32_t>);
     static_assert(com::concepts::Message<double>);
     static_assert(!com::concepts::Message<NonPodPayload>);
     static_assert(!com::concepts::Message<std::string>);
     static_assert(!com::concepts::Message<std::vector<int>>);
+    // @scenario com/publish-subscribe#Alias resolves to the core concept
+    static_assert(com::concepts::Message<PodPayload> ==
+                  nexigen::core::concepts::Message<PodPayload>);
+    static_assert(com::concepts::Message<NonPodPayload> ==
+                  nexigen::core::concepts::Message<NonPodPayload>);
+    static_assert(com::concepts::Message<std::vector<int>> ==
+                  nexigen::core::concepts::Message<std::vector<int>>);
     NX_CHECK(true); // the concept predicates above are compile-time law
 }
 
@@ -97,14 +112,30 @@ void test_safe_id_and_video_naming() {
     NX_CHECK(!com::is_safe_id(std::string(129U, 'a')));
     NX_CHECK(com::is_safe_stream_name("rear"));
 
+    // @scenario com/publish-subscribe#Each stream uses its own service
     auto exact = com::video_stream_service("run-42", "up_right_front_cam");
     NX_CHECK(exact.has_value());
     if (exact.has_value()) {
         NX_CHECK(*exact == "Nexigen/run-42/Video/up_right_front_cam");
     }
+    const auto rear_exact = com::video_stream_service("run-42", "rear");
+    NX_CHECK(rear_exact.has_value());
+    if (rear_exact.has_value()) {
+        NX_CHECK(*rear_exact == "Nexigen/run-42/Video/rear");
+    }
     NX_CHECK(!com::video_stream_service("", "rear").has_value());
     NX_CHECK(!com::video_stream_service("run/42", "rear").has_value());
-    NX_CHECK(!com::video_stream_service("run-42", "re/ar").has_value());
+    // @scenario com/publish-subscribe#Invalid name is rejected
+    const auto rejected_slash = com::video_stream_service("run-42", "re/ar");
+    NX_CHECK(!rejected_slash.has_value());
+    if (!rejected_slash.has_value()) {
+        NX_CHECK(rejected_slash.error() == com::Error::InvalidArgument);
+    }
+    const auto rejected_dots = com::video_stream_service("run-42", "..");
+    NX_CHECK(!rejected_dots.has_value());
+    if (!rejected_dots.has_value()) {
+        NX_CHECK(rejected_dots.error() == com::Error::InvalidArgument);
+    }
     static_cast<void>(::setenv("NEXIGEN_RUN_ID", "run-42", 1));
     const auto from_env = com::video_stream_service_for_env("rear");
     NX_CHECK(from_env.has_value());
@@ -180,6 +211,7 @@ void test_schema_publisher() {
     // Re-announce every 20 ms; the announcer owns its worker thread.
     com::SchemaPublisher announcer(&*publisher, descriptor, std::chrono::milliseconds(20));
 
+    // @scenario com/publish-subscribe#a late consumer learns the schema
     // A late subscriber connects after the announcer has already published.
     std::this_thread::sleep_for(std::chrono::milliseconds(30));
     auto subscriber = com::Subscriber<com::SchemaDescriptor>::create(*node, *name);
@@ -204,12 +236,14 @@ void test_schema_publisher() {
 /// back to the caller's default when the variable is unset.
 void test_service_naming() {
     static_cast<void>(::unsetenv("NEXIGEN_RUN_ID"));
+    // @scenario com/publish-subscribe#an unscoped producer keeps the default name
     NX_CHECK(com::run_scoped_service("Log", "Nexigen/Log/nexigen") == "Nexigen/Log/nexigen");
     NX_CHECK(com::run_scoped_service("Metrics", "nexigen/metrics/stream") ==
              "nexigen/metrics/stream");
     NX_CHECK(com::run_scoped_service("Tracing", "nexigen/trace/stream") == "nexigen/trace/stream");
 
     static_cast<void>(::setenv("NEXIGEN_RUN_ID", "run-42", 1));
+    // @scenario com/publish-subscribe#a run-scoped producer publishes on its run's service
     NX_CHECK(com::run_scoped_service("Log", "Nexigen/Log/nexigen") == "Nexigen/run-42/Log");
     NX_CHECK(com::run_scoped_service("Metrics", "nexigen/metrics/stream") ==
              "Nexigen/run-42/Metrics");
@@ -236,6 +270,7 @@ void test_schema_announcer() {
     const com::SchemaDescriptor descriptor =
         com::make_schema_descriptor("nexigen.synchro.SyncPayload", "nexigen.pod.v1", data);
 
+    // @scenario com/publish-subscribe#a producer owns a reusable announcer
     com::SchemaAnnouncer announcer(*node, descriptor, std::chrono::milliseconds(20));
     static_cast<void>(::unsetenv("NEXIGEN_RUN_ID"));
     NX_CHECK(announcer.active());
@@ -268,6 +303,35 @@ void test_schema_announcer() {
         }
     }
     NX_CHECK(received);
+
+    // @scenario com/publish-subscribe#the schema names the type
+    const auto data_name = com::ServiceName::create("Nexigen/Test/SchemaAnnouncerData");
+    NX_CHECK(data_name.has_value());
+    if (data_name.has_value()) {
+        com::VariablePayloadOptions data_options{};
+        data_options.max_payload_bytes = 16U;
+        data_options.type_name = "nexigen.synchro.SyncPayload";
+        com::PublishSubscribeOptions data_service{};
+        data_service.subscriber_max_buffer_size = 8U;
+        data_service.subscriber_buffer_size = 8U;
+        auto data_publisher =
+            com::VariablePublisher<>::create(*node, *data_name, data_options, data_service);
+        NX_CHECK(data_publisher.has_value());
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        std::optional<com::RawSubscriber> raw{};
+        for (int attempt = 0; attempt < 200 && !raw.has_value(); ++attempt) {
+            auto created = com::RawSubscriber::create(*data_name);
+            if (created.has_value()) {
+                raw.emplace(std::move(*created));
+            } else {
+                std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            }
+        }
+        NX_CHECK(raw.has_value());
+        if (raw.has_value()) {
+            NX_CHECK(raw->payload_type() == "nexigen.synchro.SyncPayload");
+        }
+    }
 }
 
 /// Unscoped schema announcement (change event-schema-announcer): without a run
@@ -300,6 +364,7 @@ void test_schema_announcer_failures() {
     static_cast<void>(::unsetenv("NEXIGEN_RUN_ID"));
 }
 
+// @scenario com/publish-subscribe#an unscoped producer does not announce
 void test_schema_announcer_unscoped() {
     static_cast<void>(::unsetenv("NEXIGEN_RUN_ID"));
     auto node = com::Node::create();
@@ -341,6 +406,8 @@ void test_schema_announcer_unscoped() {
 /// Run-scoped schema announcement (change recorder-producer-schema-publication):
 /// a producer re-announces its schema descriptor on `Nexigen/<run_id>/Schema`,
 /// so a run-scoped recorder embeds the layout and decodes the payload.
+// @scenario com/publish-subscribe#a producer publishes its schema
+// @scenario com/publish-subscribe#a producer announces its schema
 void test_schema_publisher_run_scoped() {
     static_cast<void>(::setenv("NEXIGEN_RUN_ID", "run-42", 1));
     const std::string service = com::run_scoped_service("Schema", "");
@@ -430,13 +497,18 @@ void test_compiled_vocabulary_surface() {
     NX_CHECK(com::to_string(com::WaitOutcome::Events) == "Events");
     NX_CHECK(com::to_string(com::CallbackProgression::Continue) == "Continue");
 
+    // @scenario com/publish-subscribe#Header is diagnosed
     com::TransportHeader transport{};
     std::memcpy(transport.app_id, "ABCD", 4U);
     transport.pid = 3U;
     transport.publisher_id = 5U;
     transport.sequence = 8U;
     NX_CHECK(transport.to_string() == com::to_string(transport));
+    NX_CHECK(transport.to_string().find("app=ABCD") != std::string::npos);
     NX_CHECK(transport.to_string().find("pid=3") != std::string::npos);
+    NX_CHECK(transport.to_string().find("publisher=5") != std::string::npos);
+    NX_CHECK(transport.to_string().find("sequence=8") != std::string::npos);
+    NX_CHECK(std::format("{}", transport) == transport.to_string());
     nlohmann::json transport_json = transport;
     com::TransportHeader transport_back{};
     com::from_json(transport_json, transport_back);
@@ -559,4 +631,75 @@ void test_compiled_vocabulary_surface() {
     }
     tracked = tracker.stats();
     NX_CHECK(tracked.has_received);
+}
+
+void test_schema_announcer_distinct_types() {
+    static_cast<void>(::setenv("NEXIGEN_RUN_ID", "run-42", 1));
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        static_cast<void>(::unsetenv("NEXIGEN_RUN_ID"));
+        return;
+    }
+    // @scenario com/publish-subscribe#the announcer is payload-type-agnostic
+    com::SchemaAnnouncer batch(*node, nexigen::hw::can::can_message_batch_schema(),
+                               std::chrono::milliseconds(20));
+    com::SchemaAnnouncer status(*node, nexigen::hw::can::can_channel_status_schema(),
+                                std::chrono::milliseconds(20));
+    com::SchemaAnnouncer sync(*node, nexigen::synchro::sync_payload_schema(),
+                              std::chrono::milliseconds(20));
+    static_cast<void>(::unsetenv("NEXIGEN_RUN_ID"));
+    NX_CHECK(batch.active() && status.active() && sync.active());
+    const auto name = com::ServiceName::create("Nexigen/run-42/Schema");
+    NX_CHECK(name.has_value());
+    if (!name.has_value()) {
+        return;
+    }
+    auto subscriber = com::Subscriber<com::SchemaDescriptor>::create(*node, *name);
+    NX_CHECK(subscriber.has_value());
+    if (!subscriber.has_value()) {
+        return;
+    }
+    std::set<std::string_view> seen{};
+    for (int attempt = 0; attempt < 300 && seen.size() < 3U; ++attempt) {
+        const auto got = subscriber->receive();
+        NX_CHECK(got.has_value());
+        if (got.has_value() && got->has_value()) {
+            seen.insert((*got)->payload().name_view());
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    NX_CHECK(seen.contains("nexigen.hw.can.CanMessageBatch"));
+    NX_CHECK(seen.contains("nexigen.hw.can.CanChannelStatus"));
+    NX_CHECK(seen.contains("nexigen.synchro.SyncPayload"));
+}
+
+void test_schema_name_identity() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    const com::SchemaDescriptor descriptor = nexigen::hw::can::can_message_batch_schema();
+    NX_CHECK(descriptor.name_view() == nexigen::wire::can::CanMessageBatch::IOX2_TYPE_NAME);
+    const auto name = com::ServiceName::create("Nexigen/Test/SchemaNameIdentity");
+    NX_CHECK(name.has_value());
+    if (!name.has_value()) {
+        return;
+    }
+    com::PublishSubscribeOptions options{};
+    options.subscriber_max_buffer_size = 8U;
+    options.subscriber_buffer_size = 8U;
+    auto publisher =
+        com::Publisher<nexigen::wire::can::CanMessageBatch>::create(*node, *name, options);
+    NX_CHECK(publisher.has_value());
+    if (!publisher.has_value()) {
+        return;
+    }
+    // @scenario com/publish-subscribe#the transport and descriptor agree on the name
+    auto raw = com::RawSubscriber::create(*name);
+    NX_CHECK(raw.has_value());
+    if (raw.has_value()) {
+        NX_CHECK(raw->payload_type() == descriptor.name_view());
+    }
 }

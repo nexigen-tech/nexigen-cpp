@@ -844,11 +844,13 @@ void test_manifest_validation() {
     bad.apps.back().function_group = "other";
     bad.function_groups.push_back({"other", {"Off", "Running"}, "Running"});
     first_config(bad.apps.front()).dependencies.push_back({"beta", exec::ProcessState::Running});
+    // @scenario exec/process-supervision#Cross-state dependency is rejected
     NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
 
     bad = manifest;
     first_config(bad.apps.front()).dependencies.push_back({"beta", exec::ProcessState::Running});
     first_config(bad.apps.back()).dependencies.push_back({"alpha", exec::ProcessState::Running});
+    // @scenario exec/process-supervision#Mutual dependency is rejected
     NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
 
     const std::string path = root + "/manifest.json";
@@ -1101,15 +1103,20 @@ void test_app_credentials() {
 
     exec::SuiteManifest bad = manifest;
     bad.apps[0].uid = 0U;
+    // @scenario exec/process-supervision#UID zero is rejected
     NX_CHECK(!exec::validate_suite_manifest(bad).has_value());
+    NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
 
     bad = manifest;
     bad.apps[0].uid.reset();
+    // @scenario exec/process-supervision#GID without UID is rejected
     NX_CHECK(!exec::validate_suite_manifest(bad).has_value()); // gid without uid
+    NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
 
     bad = manifest;
     bad.apps[0].gid = 0U;
     NX_CHECK(!exec::validate_suite_manifest(bad).has_value());
+    NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
 
     // RT priority is opt-in and round-trips.
     manifest.apps[0].uid.reset();
@@ -1136,10 +1143,14 @@ void test_app_credentials() {
 
     // A non-root target cannot keep the capability: the combination is invalid.
     manifest.apps[0].uid = 1000U;
+    // @scenario exec/process-supervision#The opt-in cannot target a non-root uid
     NX_CHECK(!exec::validate_suite_manifest(manifest).has_value());
+    NX_CHECK(
+        failed_with(exec::validate_suite_manifest(manifest), core::ErrorCode::InvalidArgument));
     manifest.apps[0].uid.reset();
 
     // Non-root policy round-trips.
+    NX_CHECK(!manifest.trusted_platform.require_non_root);
     manifest.trusted_platform.require_non_root = true;
     exec::to_json(document, manifest);
     exec::from_json(document, parsed);
@@ -1729,9 +1740,15 @@ void test_env_affinity_and_log_level() {
     first_config(spec).args = {"-c",
                                "echo SUITE_ENV=$SUITE_ENV; "
                                "echo LEVEL=$NEXIGEN_LOG_LEVEL; "
+                               "echo RUN_ID=$NEXIGEN_RUN_ID; "
+                               "echo APP_NAME_ENV=$NEXIGEN_APP_NAME; "
+                               "echo APP_ID_ENV=${NEXIGEN_APP_ID-unset}; "
                                "printf 'ARG=%s\\n' \"$@\"; exec sleep 60",
                                "sh"};
-    first_config(spec).env = {{"SUITE_ENV", "visible"}, {"NEXIGEN_LOG_LEVEL", "debug"}};
+    first_config(spec).env = {{"SUITE_ENV", "visible"},
+                              {"NEXIGEN_LOG_LEVEL", "debug"},
+                              {"NEXIGEN_RUN_ID", "caller-spoof"},
+                              {"NEXIGEN_APP_NAME", "caller-spoof"}};
     spec.cpus = nexigen::runtime::CpuSet::from_core_mask(1ULL);
     spec.log_level = core::LogLevel::Error;
     manifest.apps.push_back(spec);
@@ -1750,9 +1767,24 @@ void test_env_affinity_and_log_level() {
         [&] {
             const std::string output = read_text(app.artifact_dir + "/stdout.log");
             return contains(output, "SUITE_ENV=visible") && contains(output, "LEVEL=error") &&
-                   contains(output, "ARG=--app-id") && contains(output, "ARG=CN_LOOP_1");
+                   contains(output, "RUN_ID=run-1") && contains(output, "APP_NAME_ENV=envapp") &&
+                   contains(output, "APP_ID_ENV=unset") && contains(output, "ARG=--app-name") &&
+                   contains(output, "ARG=envapp") && contains(output, "ARG=--app-id") &&
+                   contains(output, "ARG=CN_LOOP_1");
         },
         5000));
+
+    const std::string child_output = read_text(app.artifact_dir + "/stdout.log");
+    // @scenario exec/process-supervision#ExecutionManager identity takes precedence
+    NX_CHECK(contains(child_output, "RUN_ID=run-1"));
+    NX_CHECK(contains(child_output, "APP_NAME_ENV=envapp"));
+    // @scenario exec/process-supervision#Application name is passed via argv
+    NX_CHECK(contains(child_output, "ARG=--app-name"));
+    NX_CHECK(contains(child_output, "ARG=envapp"));
+    // @scenario exec/process-supervision#Application identifier is passed via argv
+    NX_CHECK(contains(child_output, "ARG=--app-id"));
+    NX_CHECK(contains(child_output, "ARG=CN_LOOP_1"));
+    NX_CHECK(contains(child_output, "APP_ID_ENV=unset"));
 
     const core::Result<nlohmann::json> resource =
         exec::read_json_file(app.instance_dir + "/resource.json");
@@ -1762,6 +1794,7 @@ void test_env_affinity_and_log_level() {
         cpu_set_t mask;
         CPU_ZERO(&mask);
         NX_CHECK(::sched_getaffinity(pid, sizeof(mask), &mask) == 0);
+        // @scenario exec/process-supervision#CPU affinity restricts the child
         NX_CHECK(CPU_ISSET(0, &mask));
         NX_CHECK(CPU_COUNT(&mask) == 1);
     }
@@ -1857,7 +1890,10 @@ void test_not_impact_retries_new_attempts() {
     exec::SuiteManifest manifest = base_manifest(root, artifacts);
     exec::AppSpec spec =
         app_spec("crash", "1", "/bin/sh", exec::ImpactOnAppSuiteOperability::Not_impact);
-    first_config(spec).args = {"-c", "exit 1"};
+    const std::string run_counter = root + "/crash.count";
+    first_config(spec).args = {"-c", "n=$(cat '" + run_counter +
+                                         "' 2>/dev/null || echo 0); n=$((n+1)); echo $n > '" +
+                                         run_counter + "'; echo out-$n; echo err-$n >&2; exit 1"};
     first_config(spec).restart_attempts = 2;
     first_config(spec).restart_delay_s = 0;
     manifest.apps.push_back(spec);
@@ -1886,6 +1922,14 @@ void test_not_impact_retries_new_attempts() {
                          "/stdout.log"));
     NX_CHECK(file_exists(exec::attempt_dir_path(artifacts, manifest.suite_id, "crash", "1", 3) +
                          "/stdout.log"));
+    // @scenario exec/process-supervision#Restarted attempts use a new log file
+    for (std::uint32_t attempt = 1U; attempt <= 3U; ++attempt) {
+        const std::string attempt_dir =
+            exec::attempt_dir_path(artifacts, manifest.suite_id, "crash", "1", attempt);
+        const std::string number = std::to_string(attempt);
+        NX_CHECK(read_text(attempt_dir + "/stdout.log") == "out-" + number + "\n");
+        NX_CHECK(read_text(attempt_dir + "/stderr.log") == "err-" + number + "\n");
+    }
     NX_CHECK(exec::stop_suite(suite_dir, 2).has_value());
 
     remove_tree(root);
@@ -2201,6 +2245,7 @@ void test_execution_manager_logging_and_affinity() {
         NX_CHECK(::sched_getaffinity(child_pid, sizeof(app_mask), &app_mask) == 0);
         const long online = ::sysconf(_SC_NPROCESSORS_ONLN);
         if (online > 1) {
+            // @scenario exec/process-supervision#Empty CPU set retains existing reset behavior
             NX_CHECK(CPU_COUNT(&app_mask) > 1);
         }
     }
@@ -2712,6 +2757,7 @@ void test_time_base_dependency_orders_start() {
     }
     NX_CHECK(file_exists(root + "/alpha.started"));
     std::this_thread::sleep_for(std::chrono::milliseconds{500});
+    // @scenario exec/process-supervision#Time-base dependency waits for readiness
     NX_CHECK(!file_exists(root + "/beta.started"));
 
     const auto now = nexigen::chrono::Timestamp::now();
@@ -2787,7 +2833,11 @@ void test_time_base_retry_hold() {
     // The base is not Ready: the retry is held and no relaunch happens even
     // though the restart delay is zero.
     std::this_thread::sleep_for(std::chrono::milliseconds{1'000});
+    // @scenario exec/process-supervision#Retry is held until the daemon returns
     NX_CHECK(read_text(root + "/beta.runs").size() == 1U);
+    const exec::SuiteStatus held_status = read_status(suite_dir);
+    NX_CHECK(find_app(held_status, "beta").restarts_used == 0U);
+    NX_CHECK(find_app(held_status, "beta").attempt == 1U);
 
     const auto now = nexigen::chrono::Timestamp::now();
     NX_CHECK(now.has_value());
@@ -2810,6 +2860,7 @@ void test_time_base_retry_hold() {
             block, now->nanoseconds());
     }
 
+    // @scenario exec/process-supervision#Retry resumes after readiness
     for (int attempt = 0; attempt < 100 && read_text(root + "/beta.runs").size() < 2U; ++attempt) {
         std::this_thread::sleep_for(std::chrono::milliseconds{100});
     }
@@ -2893,8 +2944,40 @@ void test_time_base_gate() {
 
     NX_CHECK(exec::detail::hold_retry_for_time_base(name, /*daemon_running=*/false,
                                                     nexigen::app::time_base_lost_exit_code));
+    // @scenario exec/process-supervision#Other exit reasons are unaffected
     NX_CHECK(!exec::detail::hold_retry_for_time_base(name, /*daemon_running=*/false, 1));
     NX_CHECK(!exec::detail::time_base_ready("/nexigen-tb-gate-missing"));
+}
+
+void test_application_tick_purity() {
+    const std::filesystem::path root =
+        std::filesystem::path(__FILE__).parent_path().parent_path().parent_path();
+    std::vector<std::filesystem::path> files;
+    std::error_code error;
+    for (const char* directory : {"include/nexigen/app", "src/app"}) {
+        const std::filesystem::path base = root / directory;
+        NX_CHECK(std::filesystem::is_directory(base));
+        for (const auto& entry : std::filesystem::recursive_directory_iterator(base, error)) {
+            if (entry.is_regular_file()) {
+                files.push_back(entry.path());
+            }
+        }
+    }
+    NX_CHECK(!files.empty());
+    const std::array<std::string_view, 11> forbidden{"fork(",   "fork (",  "vfork(",  "execv(",
+                                                     "execvp(", "execl(",  "execlp(", "kill(",
+                                                     "kill (",  "waitid(", "waitid ("};
+    bool clean = true;
+    for (const std::filesystem::path& path : files) {
+        const std::string text = read_text(path.string());
+        for (const std::string_view token : forbidden) {
+            if (text.find(token) != std::string::npos) {
+                clean = false;
+            }
+        }
+    }
+    // @scenario exec/process-supervision#Supervision APIs are not called from application ticks
+    NX_CHECK(clean);
 }
 
 int main() {
@@ -2935,6 +3018,7 @@ int main() {
     run_suite("required_affinity_failure", test_required_affinity_failure);
     run_suite("setup_failure", test_setup_failure);
     run_suite("forced_stop", test_forced_stop);
+    run_suite("application_tick_purity", test_application_tick_purity);
 
     std::printf("total: %d checks, %d failed\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;

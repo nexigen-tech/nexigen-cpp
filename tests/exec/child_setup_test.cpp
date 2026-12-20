@@ -11,6 +11,7 @@
 #include <system_error>
 #include <vector>
 
+#include <sched.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -83,6 +84,18 @@ void test_prepare_working_directory() {
     options.working_dir = "/proc/nexigen-no-working-dir";
     NX_CHECK(!exec::detail::prepare_working_directory(options).has_value());
     remove_tree(root);
+}
+
+void test_cpu_mask_above_63() {
+    nexigen::runtime::CpuSet cpus = nexigen::runtime::CpuSet::from_core_mask(1ULL);
+    NX_CHECK(cpus.add(64U).has_value());
+    cpu_set_t mask;
+    CPU_ZERO(&mask);
+    nexigen::runtime::thread_management_detail::fill_native_cpu_set(cpus, mask);
+    NX_CHECK(CPU_ISSET(0, &mask));
+    // @scenario exec/process-supervision#CPUs above 63 reach the child unchanged
+    NX_CHECK(CPU_ISSET(64, &mask));
+    NX_CHECK(CPU_COUNT(&mask) == 2);
 }
 
 void test_child_cgroup() {
@@ -189,6 +202,7 @@ void test_privileged_setup() {
 int main() {
     test_verify_executable_trust();
     test_prepare_working_directory();
+    test_cpu_mask_above_63();
     test_child_cgroup();
     test_child_capabilities();
     test_child_credentials();

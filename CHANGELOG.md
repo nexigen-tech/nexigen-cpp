@@ -1,5 +1,60 @@
 # Changelog
 
+## Unreleased — scenario-traceability-wave2
+
+Bind the complete scenario sets of four capabilities with truthful `@scenario`
+annotations in existing tests only and raise the global and module scenario
+floors (ADR 0066), without production/API/behavior changes or spec deltas.
+
+- **Truthful bindings (258 unique pairs / 431 total bound).** Bound
+  `com/publish-subscribe`, `app/application`, `exec/process-supervision` and
+  `app/runtime` beside real deterministic assertions; added focused checks in
+  existing suites where a scenario lacked one. Two spec headings are verbatim
+  duplicates (`com/publish-subscribe`: `a late consumer learns the schema`;
+  `exec/process-supervision`: `A failed drop starts nothing`), so 260 heading
+  occurrences yield 258 unique string-keyed rows and the achievable total is
+  **431 / 4 348 = 9.91 %** (measured 9.9126 %), residual **3 917** scenarios
+  (not the 433 predicted in the proposal/design). `quality/scenario-map.tsv`
+  has 431 data rows; `tests/` has 431 annotation lines / 431 unique bindings,
+  one canonical annotation per pair.
+- **Ratchet (ADR 0066).** Updated only `traceability.scenario` rows in
+  `quality/ratchet.tsv`: global `-` 3.97 → **9.91**; added `app` **40.82**
+  (109/267), `com` **36.54** (72/197), raised `exec` 3.26 → **20.04** (92/459);
+  left `core` 8.63, `canopen` 8.10, `hw` 7.29 and `synchro` 100.0
+  byte-identical. `check_ratchet.py --root .` accepts all 61 gates;
+  `gen_scenario_map.py --root . --check` reports all eight scopes within
+  floors. No generator change, no row lowered/removed, no spec delta
+  (`skip_specs: true`).
+- **Docs and evidence.** Added `docs/adr/0066-scenario-traceability-wave2.md`;
+  updated `docs/agents/quality-gates.md`, `docs/architecture.md`,
+  `docs/project-brief.md`, `docs/project-overview.md`,
+  `docs/project-overview-rus.md` (+ regenerated `.doc`) and the
+  `quality/definition-of-done` scenario note in `quality/traceability.tsv`.
+  Static gates green: `gen_scenario_map.py --self-test/--check`,
+  `check_ratchet.py`, `check_traceability.py`, `check_complexity.py
+  --threshold 15`, `check_docs_links.py`, `check_architecture_docs.py`,
+  `check_vocabulary.py`, `scripts/run-quality-gates.sh`,
+  `openspec validate scenario-traceability-wave2 --strict`.
+- **Verification.** Targeted affected suites in the COM ASan build passed
+  27/27 (com, event-system, app/runtime/policies/suite/compile-surface, exec
+  supervision/child/time-budget/registry/state/suite-control/CLI,
+  `nexigen_recd_schema_smoke`, `nexigen_run_cli_tests`), with existing
+  assertions and CTest names preserved. Canonical coverage tiers ran
+  sequentially with `-j 64`: non-COM passed 50/50 tests, **27 027 / 27 945 =
+  96.7 %** lines / 15 291 / 17 667 = 86.6 % branches (Test time 311.89 s,
+  coverage step 343 s); COM passed 156/156 tests, **47 281 / 49 536 = 95.4 %**
+  lines / 25 398 / 30 183 = 84.1 % branches (Test time 467.57 s,
+  coverage-com step 540 s), existing floors/exclusions unchanged. Full
+  sequential eight-cell matrix passed all cells with zero failures and only
+  existing named skips: `debug-nocom` 134/132/0/2 (181 s), `debug-com`
+  241/240/0/1 (311 s), `release-nocom` 134/132/0/2 (103 s), `release-com`
+  241/240/0/1 (281 s), `tsan-nocom` 134/132/0/2 (275 s), `tsan-com`
+  241/240/0/1 (528 s), `asan-nocom` 134/132/0/2 (142 s), `asan-com`
+  241/240/0/1 (406 s). No generated logs/reports committed. Expected facts
+  after archive: modules 19, headers 620 (567 + 53), `source_cpp` 249, CLI
+  tools 20, capabilities 198, requirements 1 524, scenarios 4 348 unchanged;
+  ADRs 64 → 65, archived changes 344 → 345.
+
 ## Unreleased — quick-hygiene-closeout
 
 Close four review-noise items and record the accepted residual floors once,

@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <initializer_list>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -198,6 +199,7 @@ void test_control_host() {
     NX_CHECK(host->request_state("ready_group", "Off") == nexigen::contracts::StateResult::Success);
     NX_CHECK(host->group_state("ready_group") == "Off");
     NX_CHECK(stopped.size() == 2U);
+    // @scenario exec/process-supervision#Termination follows reverse order
     NX_CHECK(stopped.size() == 2U && stopped[0] == "client" && stopped[1] == "service");
 
     // Reset re-arms the transition, proving a whole-suite restart can re-enter
@@ -258,6 +260,41 @@ void drain_lifecycle(com::Subscriber<exec::ProcessLifecycleEvent>& subscriber,
            *terminating < *terminated;
 }
 
+/// Whether the named states for one application appear in the given order.
+[[nodiscard]] bool lifecycle_sequence_ok(const std::vector<std::string>& events,
+                                         std::string_view app,
+                                         std::initializer_list<std::string_view> states) {
+    std::size_t search_from = 0;
+    for (const std::string_view state : states) {
+        bool found = false;
+        for (std::size_t i = search_from; i < events.size(); ++i) {
+            if (events[i] == std::string(app) + ":" + std::string(state)) {
+                search_from = i + 1;
+                found = true;
+                break;
+            }
+        }
+        if (!found) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/// Report the service ready and poll until the host observes it.
+[[nodiscard]] bool report_service_running(exec::ControlHost& host,
+                                          nexigen::sm::ApplicationStateReporter& reporter) {
+    if (!reporter.report(nexigen::contracts::AppState::Running).has_value()) {
+        return false;
+    }
+    for (int i = 0; i < 100 && !host.ready("service"); ++i) {
+        host.poll();
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    host.poll();
+    return host.ready("service");
+}
+
 /// Observe the EM→PHM lifecycle samples across one Run/Off cycle.
 void test_lifecycle_publication() {
     exec::install_control_host_factory();
@@ -311,6 +348,7 @@ void test_lifecycle_publication() {
     // A spent restart budget publishes the terminal lifecycle state.
     host->on_failed("service");
     drain_lifecycle(*subscriber, lifecycle);
+    // @scenario exec/process-supervision#Exhausted budget reports Failed
     NX_CHECK(lifecycle_seen(lifecycle, "service", "Failed"));
 
     NX_CHECK(host->request_state("ready_group", "Run") == nexigen::contracts::StateResult::Success);
@@ -323,6 +361,72 @@ void test_lifecycle_publication() {
     drain_lifecycle(*subscriber, lifecycle);
     NX_CHECK(lifecycle_order_ok(lifecycle, "service"));
     NX_CHECK(lifecycle_order_ok(lifecycle, "client"));
+    exec::set_control_host_factory(nullptr);
+}
+
+/// An accepted recovery restart and its following stop/relaunch publish the
+/// Terminating, Terminated and Running lifecycle samples in order.
+void test_recovery_restart_lifecycle() {
+    exec::install_control_host_factory();
+    const exec::SuiteManifest manifest =
+        make_manifest("/tmp/opencode/suite_control_recovery_lifecycle");
+    app::RunIdentity identity{manifest.run_id, manifest.run_dir, "1", {}};
+    auto host = exec::control_host_factory()(manifest, identity);
+    NX_CHECK(host != nullptr);
+    if (host == nullptr) {
+        return;
+    }
+    host->set_start_handler([](std::string_view, std::string_view) -> core::Status { return {}; });
+    host->set_stop_handler([](std::string_view, std::string_view) -> core::Status { return {}; });
+    int restarts = 0;
+    host->set_restart_handler([&restarts](std::string_view) -> core::Status {
+        ++restarts;
+        return {};
+    });
+
+    auto observer_node = com::Node::create();
+    NX_CHECK(observer_node.has_value());
+    const auto lifecycle_name = com::ServiceName::create("Nexigen/PHM/ExecutionState");
+    const auto lifecycle_event_name = com::ServiceName::create("Nexigen/PHM/ExecutionStateEvent");
+    NX_CHECK(lifecycle_name.has_value() && lifecycle_event_name.has_value());
+    if (!observer_node.has_value() || !lifecycle_name.has_value() ||
+        !lifecycle_event_name.has_value()) {
+        return;
+    }
+    auto subscriber = com::Subscriber<exec::ProcessLifecycleEvent>::create(*observer_node,
+                                                                           *lifecycle_name, 64, 64);
+    auto listener = com::EventListener::create(*observer_node, *lifecycle_event_name);
+    NX_CHECK(subscriber.has_value() && listener.has_value());
+    if (!subscriber.has_value() || !listener.has_value()) {
+        return;
+    }
+    std::vector<std::string> lifecycle;
+
+    auto reporter_node = com::Node::create();
+    NX_CHECK(reporter_node.has_value());
+    auto reporter = nexigen::sm::ApplicationStateReporter::create(*reporter_node, "service");
+    NX_CHECK(reporter.has_value());
+    if (!reporter_node.has_value() || !reporter.has_value()) {
+        return;
+    }
+
+    NX_CHECK(host->request_state("ready_group", "Run") ==
+             nexigen::contracts::StateResult::InProgress);
+    NX_CHECK(report_service_running(*host, *reporter));
+    drain_lifecycle(*subscriber, lifecycle);
+    NX_CHECK(lifecycle_seen(lifecycle, "service", "Running"));
+    lifecycle.clear();
+
+    NX_CHECK(host->restart_process("service").has_value());
+    NX_CHECK(restarts == 1);
+    NX_CHECK(host->request_state("ready_group", "Off") == nexigen::contracts::StateResult::Success);
+    host->poll();
+    NX_CHECK(host->request_state("ready_group", "Run") ==
+             nexigen::contracts::StateResult::InProgress);
+    NX_CHECK(report_service_running(*host, *reporter));
+    drain_lifecycle(*subscriber, lifecycle);
+    // @scenario exec/process-supervision#Accepted restart still publishes lifecycle
+    NX_CHECK(lifecycle_sequence_ok(lifecycle, "service", {"Terminating", "Terminated", "Running"}));
     exec::set_control_host_factory(nullptr);
 }
 
@@ -609,6 +713,7 @@ void test_recovery_handler() {
     }
 
     nexigen::contracts::RecoveryRequest request{};
+    request.request_id = 4711U;
     request.action = nexigen::contracts::RecoveryAction::RestartProcess;
     std::snprintf(request.name, sizeof(request.name), "%s", "service");
 
@@ -624,9 +729,11 @@ void test_recovery_handler() {
         return {};
     });
     // Admission answers before the restart runs: the callback has not fired yet.
+    // @scenario exec/process-supervision#Answer arrives before the process stops
     const auto admitted = handler->handle(request);
     NX_CHECK(admitted.outcome == nexigen::contracts::RecoveryOutcome::Accepted);
     NX_CHECK(admitted.reason == nexigen::contracts::RecoveryReason::None);
+    // @scenario exec/process-supervision#Accepted answer echoes the request id
     NX_CHECK(admitted.request_id == request.request_id);
     NX_CHECK(restarted.empty());
     NX_CHECK(handler->pending() == 1U);
@@ -639,13 +746,16 @@ void test_recovery_handler() {
     nexigen::contracts::RecoveryRequest unknown = request;
     std::snprintf(unknown.name, sizeof(unknown.name), "%s", "ghost");
     const auto ghost = handler->handle(unknown);
+    // @scenario exec/process-supervision#Rejection is answered immediately
     NX_CHECK(ghost.outcome == nexigen::contracts::RecoveryOutcome::Rejected);
     NX_CHECK(ghost.reason == nexigen::contracts::RecoveryReason::UnknownProcess);
+    NX_CHECK(restarted == "service");
 
     // The watchdog belongs to PHM, so the EM rejects the action.
     nexigen::contracts::RecoveryRequest watchdog = request;
     watchdog.action = nexigen::contracts::RecoveryAction::TriggerWatchdogReset;
     const auto rejected_action = handler->handle(watchdog);
+    // @scenario exec/process-supervision#Unsupported action rejects
     NX_CHECK(rejected_action.outcome == nexigen::contracts::RecoveryOutcome::Rejected);
     NX_CHECK(rejected_action.reason == nexigen::contracts::RecoveryReason::InvalidAction);
 
@@ -661,6 +771,7 @@ void test_recovery_handler() {
     handler->set_validate(
         [](std::string_view) { return nexigen::contracts::RecoveryReason::NotOperational; });
     const auto blocked = handler->handle(request);
+    // @scenario exec/process-supervision#Not-operational suite rejects
     NX_CHECK(blocked.outcome == nexigen::contracts::RecoveryOutcome::Rejected);
     NX_CHECK(blocked.reason == nexigen::contracts::RecoveryReason::NotOperational);
     handler->set_validate({});
@@ -699,6 +810,7 @@ void test_recovery_handler() {
     caller.join();
     NX_CHECK(done.load(std::memory_order_acquire));
     NX_CHECK(answer.outcome == nexigen::contracts::RecoveryOutcome::Accepted);
+    NX_CHECK(answer.request_id == request.request_id);
 }
 
 } // namespace
@@ -709,6 +821,7 @@ int main() {
     test_lifecycle_publication();
     test_recovery_handler();
     test_suite_control_path();
+    test_recovery_restart_lifecycle();
     std::printf("TOTAL %d checks, %d failed\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

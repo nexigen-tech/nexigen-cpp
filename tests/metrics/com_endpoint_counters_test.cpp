@@ -12,6 +12,7 @@
 #include <nexigen/com/pubsub/service_name.hpp>
 #include <nexigen/com/pubsub/subscriber.hpp>
 #include <nexigen/com/pubsub/transport_header.hpp>
+#include <nexigen/core/concepts/meter_concept.hpp>
 #include <nexigen/metrics/metric_batch_snapshot.hpp>
 #include <nexigen/metrics/metric_provider.hpp>
 #include <nexigen/metrics/detail/meter_impl.hpp>
@@ -32,6 +33,29 @@ int g_failures = 0;
 struct EventPayload {
     std::uint32_t value{0};
 };
+
+struct ConcurrentMeter {
+    using Counter = nexigen::metrics::Counter<nexigen::metrics::ConcurrencyPolicy::MultiThreaded,
+                                              nexigen::metrics::AccessPolicy::Readable,
+                                              nexigen::metrics::ResetPolicy::Cumulative>;
+
+    nexigen::metrics::Meter* meter{nullptr};
+    Counter* last{nullptr};
+
+    template <auto... Policies>
+    [[nodiscard]] nexigen::core::Result<Counter*>
+    create_counter(std::string_view name, std::string_view unit = {}) noexcept {
+        auto created = meter->create_counter<nexigen::metrics::ConcurrencyPolicy::MultiThreaded,
+                                             nexigen::metrics::AccessPolicy::Readable,
+                                             nexigen::metrics::ResetPolicy::Cumulative>(name, unit);
+        if (created.has_value()) {
+            last = *created;
+        }
+        return created;
+    }
+};
+
+static_assert(nexigen::core::concepts::MeterLike<ConcurrentMeter>);
 
 struct CaptureSink {
     std::vector<std::string> names{};
@@ -101,6 +125,97 @@ bool test_event_counters(nexigen::metrics::MetricProvider& provider, CaptureSink
     return true;
 }
 
+bool test_meter_endpoint_scope(nexigen::com::Node& node) {
+    using namespace nexigen;
+    CaptureSink sink{};
+    metrics::MetricProviderConfig config{};
+    config.max_meters = 4;
+    config.max_counters = 16;
+    metrics::MetricProvider provider{config, sink};
+    auto meter_a = provider.get_meter("Nexigen/Test/EndpointScopeA", "1");
+    auto meter_c = provider.get_meter("Nexigen/Test/EndpointScopeC", "1");
+    CHECK(meter_a.has_value());
+    CHECK(meter_c.has_value());
+    if (!meter_a.has_value() || !meter_c.has_value()) {
+        return false;
+    }
+    com::PublishSubscribeOptions options{};
+    options.subscriber_max_buffer_size = 2U;
+    options.subscriber_buffer_size = 2U;
+    const auto name_a = com::ServiceName::create("Nexigen/Test/EndpointScopeA");
+    const auto name_b = com::ServiceName::create("Nexigen/Test/EndpointScopeB");
+    const auto name_c = com::ServiceName::create("Nexigen/Test/EndpointScopeC");
+    CHECK(name_a.has_value() && name_b.has_value() && name_c.has_value());
+    if (!name_a.has_value() || !name_b.has_value() || !name_c.has_value()) {
+        return false;
+    }
+    auto first = com::Publisher<int, com::TransportHeader, metrics::Meter>::create(
+        node, *name_a, options, *meter_a);
+    CHECK(first.has_value());
+    if (!first.has_value()) {
+        return false;
+    }
+    auto same_meter = com::Publisher<int, com::TransportHeader, metrics::Meter>::create(
+        node, *name_b, options, *meter_a);
+    CHECK(same_meter.has_value());
+    // @scenario com/publish-subscribe#Meter is endpoint-scoped
+    const auto duplicate = (*meter_a)->create_counter<>("published", "1");
+    CHECK(!duplicate.has_value());
+    if (!duplicate.has_value()) {
+        CHECK(duplicate.error() == core::ErrorCode::InvalidArgument);
+    }
+    auto own = com::Publisher<int, com::TransportHeader, metrics::Meter>::create(node, *name_c,
+                                                                                 options, *meter_c);
+    CHECK(own.has_value());
+    CHECK(metrics::detail::view_name((*meter_a)->identity().meter_name) ==
+          "Nexigen/Test/EndpointScopeA");
+    CHECK(metrics::detail::view_name((*meter_c)->identity().meter_name) ==
+          "Nexigen/Test/EndpointScopeC");
+    return true;
+}
+
+bool test_counter_concurrency_follows_meter(nexigen::com::Node& node) {
+    using namespace nexigen;
+    CaptureSink sink{};
+    metrics::MetricProviderConfig config{};
+    config.max_meters = 2;
+    config.max_counters = 8;
+    metrics::MetricProvider provider{config, sink};
+    auto meter = provider.get_meter("com.concurrent", "1");
+    CHECK(meter.has_value());
+    if (!meter.has_value()) {
+        return false;
+    }
+    ConcurrentMeter supplied{*meter, nullptr};
+    const auto name = com::ServiceName::create("Nexigen/Test/EndpointConcurrentCounter");
+    CHECK(name.has_value());
+    if (!name.has_value()) {
+        return false;
+    }
+    auto publisher = com::Publisher<int, com::TransportHeader, ConcurrentMeter>::create(
+        node, *name, com::PublishSubscribeOptions{}, &supplied);
+    CHECK(publisher.has_value());
+    CHECK(supplied.last != nullptr);
+    if (!publisher.has_value() || supplied.last == nullptr) {
+        return false;
+    }
+    // @scenario com/publish-subscribe#Counter concurrency follows the meter
+    std::vector<std::thread> workers;
+    workers.reserve(8);
+    for (int t = 0; t < 8; ++t) {
+        workers.emplace_back([&supplied] {
+            for (int i = 0; i < 1000; ++i) {
+                supplied.last->add(1U);
+            }
+        });
+    }
+    for (auto& worker : workers) {
+        worker.join();
+    }
+    CHECK(supplied.last->read() == 8000U);
+    return true;
+}
+
 } // namespace
 
 int main() {
@@ -153,11 +268,14 @@ int main() {
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(2));
     }
+    // @scenario com/publish-subscribe#Counters leave through the metric sink
     CHECK(provider.collect_now().has_value());
     CHECK(has_counter(sink, "published", 3U));
     CHECK(has_counter(sink, "received", 1U));
 
     CHECK(test_event_counters(provider, sink, *node));
+    CHECK(test_meter_endpoint_scope(*node));
+    CHECK(test_counter_concurrency_follows_meter(*node));
     std::printf("endpoint counters: %zu records, %d failures\n", sink.names.size(), g_failures);
     return g_failures == 0 ? 0 : 1;
 }

@@ -1,6 +1,7 @@
 #include "event_system_test_support.hpp"
 
 void test_value_serialization() {
+    // @scenario com/publish-subscribe#Options round-trip
     com::PublishSubscribeOptions ps{};
     ps.max_subscribers = 16;
     ps.max_publishers = 1;
@@ -8,6 +9,7 @@ void test_value_serialization() {
     ps.subscriber_max_buffer_size = 512;
     ps.subscriber_buffer_size = 512;
     ps.history_size = 16;
+    ps.subscriber_history_request = 3;
     ps.enable_safe_overflow = true;
     const nlohmann::json ps_json = ps;
     com::PublishSubscribeOptions ps_back{};
@@ -18,6 +20,7 @@ void test_value_serialization() {
     NX_CHECK(ps_back.subscriber_max_buffer_size == 512U);
     NX_CHECK(ps_back.subscriber_buffer_size == 512U);
     NX_CHECK(ps_back.history_size == 16U);
+    NX_CHECK(ps_back.subscriber_history_request == 3U);
     NX_CHECK(ps_back.enable_safe_overflow);
     NX_CHECK(std::format("{}", ps) == ps.to_string());
 
@@ -33,6 +36,7 @@ void test_value_serialization() {
     NX_CHECK(eo_back.max_nodes == 17U);
     NX_CHECK(std::format("{}", eo) == eo.to_string());
 
+    // @scenario com/publish-subscribe#Hostile JSON is rejected safely
     com::PublishSubscribeOptions ps_untouched = ps;
     com::from_json(nlohmann::json{42}, ps_untouched);
     NX_CHECK(ps_untouched.to_string() == ps.to_string());

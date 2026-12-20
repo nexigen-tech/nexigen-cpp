@@ -64,6 +64,58 @@ struct EmptyMeter {
 
 static_assert(nexigen::core::concepts::MeterLike<EmptyMeter>);
 
+template <class Endpoint> struct EndpointMeter;
+template <class T, class H, class M> struct EndpointMeter<com::Publisher<T, H, M>> {
+    using type = M;
+};
+template <class T, class H, class M> struct EndpointMeter<com::Subscriber<T, H, M>> {
+    using type = M;
+};
+template <class T, class M> struct EndpointMeter<com::EventProducer<T, M>> {
+    using type = M;
+};
+template <class T, class OnEvent, class OnLoss, class M>
+struct EndpointMeter<com::EventConsumer<T, OnEvent, OnLoss, M>> {
+    using type = M;
+};
+using EventCallback = void (*)(const com::EventHeader&, const PodPayload&);
+using LossCallback = void (*)(const com::LossInfo&);
+
+// @scenario com/publish-subscribe#Default meter disables counters
+static_assert(
+    std::is_same_v<EndpointMeter<com::Publisher<PodPayload>>::type, nexigen::core::NullMeter>);
+static_assert(
+    std::is_same_v<EndpointMeter<com::Subscriber<PodPayload>>::type, nexigen::core::NullMeter>);
+static_assert(
+    std::is_same_v<EndpointMeter<com::EventProducer<PodPayload>>::type, nexigen::core::NullMeter>);
+static_assert(
+    std::is_same_v<EndpointMeter<com::EventConsumer<PodPayload, EventCallback, LossCallback>>::type,
+                   nexigen::core::NullMeter>);
+// @scenario com/publish-subscribe#Meter is the last template argument
+static_assert(std::is_same_v<
+              EndpointMeter<com::Publisher<PodPayload, com::TransportHeader, ComTestMeter>>::type,
+              ComTestMeter>);
+static_assert(std::is_same_v<
+              EndpointMeter<com::Subscriber<PodPayload, com::TransportHeader, ComTestMeter>>::type,
+              ComTestMeter>);
+static_assert(std::is_same_v<EndpointMeter<com::EventProducer<PodPayload, ComTestMeter>>::type,
+                             ComTestMeter>);
+static_assert(std::is_same_v<EndpointMeter<com::EventConsumer<PodPayload, EventCallback,
+                                                              LossCallback, ComTestMeter>>::type,
+                             ComTestMeter>);
+
+bool receive_pod_with_retry(com::Subscriber<PodPayload, void, ComTestMeter>& subscriber) {
+    for (int attempt = 0; attempt < 500; ++attempt) {
+        const auto got = subscriber.receive();
+        NX_CHECK(got.has_value());
+        if (got.has_value() && got->has_value()) {
+            return true;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds{2});
+    }
+    return false;
+}
+
 void test_partial_meter_bindings() {
     auto node = com::Node::create();
     NX_CHECK(node.has_value());
@@ -666,6 +718,7 @@ void test_com_mutation_event_limits() {
     auto notifier_name = com::ServiceName::create("Nexigen/Test/MutationLimitNotifier");
     NX_CHECK(notifier_name.has_value());
     if (notifier_name.has_value()) {
+        // @scenario com/publish-subscribe#Event notifier limit is applied
         auto first = com::EventNotifier::create(*node, *notifier_name, options);
         NX_CHECK(first.has_value());
         auto second = com::EventNotifier::create(*node, *notifier_name, options);
@@ -682,4 +735,137 @@ void test_com_mutation_event_limits() {
         auto second = com::EventListener::create(*node, *listener_name, listener_options);
         NX_CHECK(!second.has_value());
     }
+}
+
+void test_producer_loss_total() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    const auto name = com::ServiceName::create("Nexigen/Test/MeteredProducerLoss");
+    NX_CHECK(name.has_value());
+    if (!name.has_value()) {
+        return;
+    }
+    ComTestMeter meter{};
+    auto publisher = com::Publisher<PodPayload, void, ComTestMeter>::create(
+        *node, *name, com::PublishSubscribeOptions{}, &meter);
+    NX_CHECK(publisher.has_value());
+    if (!publisher.has_value()) {
+        return;
+    }
+    {
+        auto first = publisher->loan_uninit();
+        auto second = publisher->loan_uninit();
+        NX_CHECK(first.has_value() && second.has_value());
+        NX_CHECK(!publisher->send_copy(PodPayload{1, 0, 0.0}).has_value());
+        NX_CHECK(!publisher->send_copy(PodPayload{2, 0, 0.0}).has_value());
+        NX_CHECK(!publisher->send_copy(PodPayload{3, 0, 0.0}).has_value());
+    }
+    // @scenario com/publish-subscribe#Producer loss total is carried
+    NX_CHECK(meter.publish_failed.value == 3U);
+    NX_CHECK(publisher->send_copy(PodPayload{4, 5, 6.0}).has_value());
+    NX_CHECK(meter.published.value == 1U);
+    NX_CHECK(meter.publish_failed.value == 3U);
+}
+
+void test_endpoint_activity_counters() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    const auto name = com::ServiceName::create("Nexigen/Test/EndpointActivity");
+    NX_CHECK(name.has_value());
+    if (!name.has_value()) {
+        return;
+    }
+    com::PublishSubscribeOptions options{};
+    options.subscriber_max_buffer_size = 1U;
+    options.subscriber_buffer_size = 1U;
+    ComTestMeter meter{};
+    auto publisher =
+        com::Publisher<PodPayload, void, ComTestMeter>::create(*node, *name, options, &meter);
+    NX_CHECK(publisher.has_value());
+    auto subscriber =
+        com::Subscriber<PodPayload, void, ComTestMeter>::create(*node, *name, options, &meter);
+    NX_CHECK(subscriber.has_value());
+    if (!publisher.has_value() || !subscriber.has_value()) {
+        return;
+    }
+    NX_CHECK(publisher->send_copy(PodPayload{99, 0, 0.0}).has_value());
+    NX_CHECK(receive_pod_with_retry(*subscriber));
+    meter.published.value = 0U;
+    meter.publish_failed.value = 0U;
+    meter.evicted.value = 0U;
+    meter.received.value = 0U;
+    meter.lost.value = 0U;
+    // @scenario com/publish-subscribe#Counters track endpoint activity
+    NX_CHECK(publisher->send_copy(PodPayload{1, 0, 0.0}).has_value());
+    NX_CHECK(publisher->send_copy(PodPayload{2, 0, 0.0}).has_value());
+    NX_CHECK(publisher->lost_samples() == 1U);
+    NX_CHECK(receive_pod_with_retry(*subscriber));
+    NX_CHECK(publisher->send_copy(PodPayload{3, 0, 0.0}).has_value());
+    NX_CHECK(receive_pod_with_retry(*subscriber));
+    NX_CHECK(publisher->send_copy(PodPayload{4, 0, 0.0}).has_value());
+    NX_CHECK(receive_pod_with_retry(*subscriber));
+    {
+        auto first = publisher->loan_uninit();
+        auto second = publisher->loan_uninit();
+        NX_CHECK(first.has_value() && second.has_value());
+        NX_CHECK(!publisher->send_copy(PodPayload{5, 0, 0.0}).has_value());
+    }
+    NX_CHECK(meter.published.value == 4U);
+    NX_CHECK(meter.publish_failed.value == 1U);
+    NX_CHECK(meter.evicted.value == 1U);
+}
+
+void test_subscriber_counts_gap_three() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    const auto name = com::ServiceName::create("Nexigen/Test/SubscriberGapThree");
+    NX_CHECK(name.has_value());
+    if (!name.has_value()) {
+        return;
+    }
+    com::PublishSubscribeOptions options{};
+    options.subscriber_max_buffer_size = 8U;
+    options.subscriber_buffer_size = 8U;
+    ComTestMeter meter{};
+    auto publisher = com::Publisher<int, com::TransportHeader>::create(*node, *name, options);
+    auto subscriber = com::Subscriber<int, com::TransportHeader, ComTestMeter>::create(
+        *node, *name, options, &meter);
+    NX_CHECK(publisher.has_value());
+    NX_CHECK(subscriber.has_value());
+    if (!publisher.has_value() || !subscriber.has_value()) {
+        return;
+    }
+    com::TransportHeader header{};
+    std::memcpy(header.app_id, "GAP3", 4U);
+    header.publisher_id = 11U;
+    header.sequence = 1U;
+    NX_CHECK(publisher->send_copy(1, header).has_value());
+    header.sequence = 5U;
+    NX_CHECK(publisher->send_copy(2, header).has_value());
+    // @scenario com/publish-subscribe#Subscriber counts received and lost
+    std::size_t received = 0;
+    std::uint64_t lost = 0;
+    for (int attempt = 0; attempt < 500 && received < 2U; ++attempt) {
+        const auto got = subscriber->receive();
+        NX_CHECK(got.has_value());
+        if (got.has_value() && got->has_value()) {
+            lost += (*got)->lost_before();
+            ++received;
+        } else {
+            std::this_thread::sleep_for(std::chrono::milliseconds{2});
+        }
+    }
+    NX_CHECK(received == 2U);
+    NX_CHECK(lost == 3U);
+    NX_CHECK(meter.received.value == 2U);
+    NX_CHECK(meter.lost.value == 3U);
 }

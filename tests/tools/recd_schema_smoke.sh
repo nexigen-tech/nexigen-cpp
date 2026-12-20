@@ -25,6 +25,7 @@ wait "$ppid" 2>/dev/null || true
 session="$(find "$root" -mindepth 1 -maxdepth 1 -type d | head -1)"
 [ -n "$session" ] || exit 1
 
+# @scenario com/publish-subscribe#the recorder captures the announced schema
 "$exporter" inspect "$session" >"$root/inspect.txt" || exit 1
 grep -q "name=nexigen.hw.can.CanMessageBatch" "$root/inspect.txt" || exit 1
 grep -q "name=nexigen.synchro.SyncPayload" "$root/inspect.txt" || exit 1
@@ -32,6 +33,7 @@ grep -q "name=nexigen.synchro.SyncPayload" "$root/inspect.txt" || exit 1
 "$exporter" list "$session" >"$root/list.txt" || exit 1
 grep -Eq "name=event\.nexigen\.hw\.can\.CanMessageBatch.*records=[1-9]" "$root/list.txt" || exit 1
 
+# @scenario com/publish-subscribe#an event associates with its announced schema
 "$exporter" extract "$session" --dataset "event.nexigen.hw.can.CanMessageBatch" \
     --format jsonl --output "$root/event.jsonl" || exit 1
 grep -q '"payload":{' "$root/event.jsonl" || exit 1

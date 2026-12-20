@@ -70,16 +70,25 @@ annotations and missing global rows fail too. Staged module shares are
 computed from the same parsed spec headings, so one subsystem's annotations
 cannot hide a regression or stalled wave in another.
 
-Current wave 1 (ADR 0064): **173 / 4 348 scenarios = 3.98 %** globally (floor
-**3.97**; target 100 dated 2027-03-31), with module floors `core` 8.63
-(24/278), `canopen` 8.10 (9/111), `exec` 3.26 (15/459), `hw` 7.29 (27/370) and
-`synchro` 100.0 (98/98; target=floor=100, dateless). The self-test is registered
+Current wave 2 (ADR 0066): **431 / 4 348 scenarios = 9.91 %** globally (floor
+**9.91**; target 100 dated 2027-03-31), with module floors `app` 40.82
+(109/267), `com` 36.54 (72/197), `exec` 20.04 (92/459), plus unchanged `core`
+8.63 (24/278), `canopen` 8.10 (9/111), `hw` 7.29 (27/370) and `synchro` 100.0
+(98/98; target=floor=100, dateless). Wave 2 binds four complete capabilities
+(`com/publish-subscribe`, `app/application`, `exec/process-supervision`,
+`app/runtime`) truthfully beside real assertions; the residual 3 917 scenarios
+stay staged for later waves. Two spec headings are verbatim duplicates
+(`a late consumer learns the schema` twice in `com/publish-subscribe` and
+`A failed drop starts nothing` twice in `exec/process-supervision`), so the
+map's unique `(capability, scenario)` rows are 431 while the authoritative
+denominator counts all 4 348 heading occurrences; measured floors use the
+actual truncated shares. The self-test is registered
 as CTest `nexigen_scenario_map_selftest` and covers global/module floor pass and
 fail, unknown module scope, target mismatch, dated/dateless target rules,
-unknown scenario/capability annotations and valid staged rows. Wave 1 binds
-seven capabilities (`core/result`, `canopen/decoders`, `exec/instance-lifecycle`,
-`synchro/{generator,consumer,protocol}`, `hw/can/transport`) truthfully beside
-real assertions; the residual 4 175 scenarios stay staged for later waves.
+unknown scenario/capability annotations and valid staged rows. Wave 1
+(ADR 0064) bound seven capabilities (`core/result`, `canopen/decoders`,
+`exec/instance-lifecycle`, `synchro/{generator,consumer,protocol}`,
+`hw/can/transport`) truthfully beside real assertions.
 
 ## RTTI policy
 

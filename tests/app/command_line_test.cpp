@@ -240,6 +240,7 @@ void test_command_line_parser_directory_validation() {
         }
     }
     {
+        // @scenario app/application#Missing directories are rejected
         auto parsed = parse_args({"--settings="});
         NX_CHECK(!parsed.has_value());
         if (!parsed.has_value()) {
@@ -573,6 +574,7 @@ void test_command_line_infrastructure() {
     NX_CHECK(infra != nullptr);
     if (infra) {
         app::Settings loaded{};
+        // @scenario app/application#Valid options initialize from loaded settings
         const core::Status status = infra->initialize(options, loaded);
         NX_CHECK(status.has_value());
         NX_CHECK(loaded.logging.loaded);
@@ -584,19 +586,28 @@ void test_command_line_infrastructure() {
     // Fail fast on a loader error; loaded keeps best-effort data and a later
     // explicit initialize(loaded) opts into degraded startup.
     write_text(dir + "/logging.json", "{");
+    write_text(dir + "/metrics.json", "{");
+    write_text(dir + "/tracing.json", "{");
+    write_text(dir + "/chrono.json", "{");
     auto failing = make_test_infra<TestPolicy>();
     NX_CHECK(failing != nullptr);
     if (failing) {
         app::Settings failed{};
+        // @scenario app/application#Loader failure skips initialization
         const core::Status status = failing->initialize(options, failed);
         NX_CHECK(!status.has_value());
         if (!status.has_value()) {
             NX_CHECK(status.error() == core::ErrorCode::InvalidArgument);
         }
         NX_CHECK(!failing->meter("x", "1").has_value());
+        // @scenario app/application#Best-effort settings remain available
         NX_CHECK(!failed.logging.diagnostics.empty());
+        NX_CHECK(!failed.metrics.diagnostics.empty());
+        NX_CHECK(!failed.tracing().diagnostics.empty());
+        NX_CHECK(!failed.chrono.diagnostics.empty());
         NX_CHECK(failed.logging.options.initial_log_level == core::LogLevel::Warning);
         failed.chrono.segment_name = std::string(DefaultTimeBaseFixture::name());
+        // @scenario app/application#Caller can opt into degraded startup
         NX_CHECK(failing->initialize(failed).has_value());
         NX_CHECK(failing->meter("x", "1").has_value());
         NX_CHECK(failing->shutdown().has_value());
@@ -609,6 +620,7 @@ void test_command_line_infrastructure() {
         app::CommandLineOptions help_options{};
         help_options.help = true;
         app::Settings help_loaded{};
+        // @scenario app/application#Help options are not initialized
         const core::Status status = help_infra->initialize(help_options, help_loaded);
         NX_CHECK(!status.has_value());
         if (!status.has_value()) {
@@ -639,11 +651,14 @@ void test_command_line_infrastructure() {
     auto direct = make_test_infra<TestPolicy>();
     NX_CHECK(direct != nullptr);
     if (direct) {
+        // @scenario app/application#Existing settings overload still works
         NX_CHECK(direct->initialize(test_settings()).has_value());
         NX_CHECK(direct->shutdown().has_value());
     }
 
     static_cast<void>(std::remove((dir + "/logging.json").c_str()));
+    static_cast<void>(std::remove((dir + "/metrics.json").c_str()));
+    static_cast<void>(std::remove((dir + "/tracing.json").c_str()));
     static_cast<void>(std::remove((dir + "/chrono.json").c_str()));
     static_cast<void>(::rmdir(dir.c_str()));
 }

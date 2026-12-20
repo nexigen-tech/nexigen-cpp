@@ -1,5 +1,44 @@
 #include "com_test_support.hpp"
 
+bool receive_pod_payload(com::Subscriber<PodPayload>& subscriber, std::int32_t& x) {
+    for (int attempt = 0; attempt < 500; ++attempt) {
+        const auto got = subscriber.receive();
+        NX_CHECK(got.has_value());
+        if (got.has_value() && got->has_value()) {
+            x = (*got)->payload().x;
+            return true;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    return false;
+}
+
+bool receive_any_pod_payload(com::Subscriber<PodPayload>& subscriber) {
+    std::int32_t x = 0;
+    return receive_pod_payload(subscriber, x);
+}
+
+bool receive_pod_header(com::Subscriber<PodPayload, com::TransportHeader>& subscriber,
+                        com::TransportHeader& header, std::uint64_t& lost_before) {
+    for (int attempt = 0; attempt < 500; ++attempt) {
+        const auto got = subscriber.receive();
+        NX_CHECK(got.has_value());
+        if (got.has_value() && got->has_value()) {
+            header = (*got)->user_header();
+            lost_before = (*got)->lost_before();
+            return true;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    return false;
+}
+
+bool receive_any_pod_header(com::Subscriber<PodPayload, com::TransportHeader>& subscriber) {
+    com::TransportHeader header{};
+    std::uint64_t lost_before = 0;
+    return receive_pod_header(subscriber, header, lost_before);
+}
+
 void test_node() {
     auto node = com::Node::create();
     NX_CHECK(node.has_value());
@@ -21,11 +60,19 @@ void test_event() {
     const auto name = com::ServiceName::create("Nexigen/Test/Event");
     NX_CHECK(name.has_value());
 
+    // @scenario com/publish-subscribe#Existing event callers are unchanged
     auto notifier = com::EventNotifier::create(*node, *name);
     NX_CHECK(notifier.has_value());
     auto listener = com::EventListener::create(*node, *name);
     NX_CHECK(listener.has_value());
 
+    auto publisher = com::Publisher<PodPayload>::create(*node, *name);
+    NX_CHECK(publisher.has_value());
+    if (publisher.has_value()) {
+        NX_CHECK(publisher->send_copy(PodPayload{1, 2, 3.0}).has_value());
+    }
+
+    // @scenario com/publish-subscribe#Listener wakes on publish
     // Notify (default id + custom id); the listener's blocking wait must wake
     // with the accumulated activations — no polling.
     NX_CHECK(notifier->notify().has_value());
@@ -111,11 +158,14 @@ void test_pub_sub_roundtrip() {
     const auto name = com::ServiceName::create("Nexigen/Test/RoundTrip");
     NX_CHECK(name.has_value());
 
+    // @scenario com/publish-subscribe#Existing zero-argument callers are unaffected
+    // @scenario com/publish-subscribe#Existing callers keep the old defaults
     auto publisher = com::Publisher<PodPayload>::create(*node, *name);
     NX_CHECK(publisher.has_value());
     auto subscriber = com::Subscriber<PodPayload>::create(*node, *name);
     NX_CHECK(subscriber.has_value());
 
+    // @scenario com/publish-subscribe#Loan and send delivers the message
     // Zero-copy loan → in-place write → send.
     auto loaned = publisher->loan_uninit();
     NX_CHECK(loaned.has_value());
@@ -131,6 +181,7 @@ void test_pub_sub_roundtrip() {
         NX_CHECK(publisher->send(std::move(second)).has_value());
     }
 
+    // @scenario com/publish-subscribe#Received sample is the published value
     // Receive both (connection establishment may lag the first send).
     std::int32_t received_x[2] = {0, 0};
     int received = 0;
@@ -171,10 +222,13 @@ void test_pub_sub_roundtrip() {
         NX_CHECK(large.has_value());
     }
 
+    // @scenario com/publish-subscribe#Ports render their state
     // Diagnostics: member == free == formatter; telemetry send counter ticked.
     const std::string ptext = publisher->to_string();
     NX_CHECK(ptext.find("RoundTrip") != std::string::npos);
     NX_CHECK(ptext.find("sent=4") != std::string::npos);
+    NX_CHECK(ptext.find("queued=") != std::string::npos);
+    NX_CHECK(ptext.find("lost=") != std::string::npos);
     NX_CHECK(com::to_string(*publisher) == ptext);
     NX_CHECK(std::format("{}", *publisher) == ptext);
     const std::string stext = subscriber->to_string();
@@ -194,6 +248,7 @@ void test_pub_sub_overflow() {
     auto subscriber = com::Subscriber<PodPayload>::create(*node, *name, 2);
     NX_CHECK(subscriber.has_value());
 
+    // @scenario com/publish-subscribe#Slow subscriber cannot block the publisher
     // A slow subscriber cannot block the publisher: a full queue discards per
     // the DiscardData policy and every send completes immediately. 100 sends
     // would hang forever under a retry policy, so the run completes at all.
@@ -207,6 +262,7 @@ void test_pub_sub_overflow() {
     const auto elapsed = std::chrono::steady_clock::now() - start;
     NX_CHECK(elapsed < std::chrono::seconds(5));
 
+    // @scenario com/publish-subscribe#Counters track fill and loss
     // Fill and loss counters ticked: sent=100, queued (fill events) and lost
     // (evicted samples) each equal 98 — everything past the 2-slot buffer.
     const std::string ptext = publisher->to_string();
@@ -246,6 +302,7 @@ void test_pub_sub_send_copy() {
     auto subscriber = com::Subscriber<PodPayload>::create(*node, *name);
     NX_CHECK(subscriber.has_value());
 
+    // @scenario com/publish-subscribe#Payload is delivered unchanged
     // One transport call publishes the caller-owned value byte for byte.
     NX_CHECK(publisher->send_copy(PodPayload{21, 42, 6.25}).has_value());
 
@@ -264,6 +321,7 @@ void test_pub_sub_send_copy() {
     NX_CHECK(received);
     NX_CHECK(received_value.x == 21 && received_value.y == 42 && received_value.funky == 6.25);
 
+    // @scenario com/publish-subscribe#Diagnostics stay consistent
     // Diagnostics: the send_copy counts as a publication and the formatter
     // matches the member text.
     const std::string ptext = publisher->to_string();
@@ -272,6 +330,15 @@ void test_pub_sub_send_copy() {
     NX_CHECK(com::to_string(*publisher) == ptext);
     NX_CHECK(std::format("{}", *publisher) == ptext);
 
+    // @scenario com/publish-subscribe#Publication is allocation-free
+    const std::size_t allocation_before = g_allocation_count.load(std::memory_order_relaxed);
+    g_count_allocations.store(true, std::memory_order_relaxed);
+    const com::Status sent_without_allocation = publisher->send_copy(PodPayload{22, 44, 6.5});
+    g_count_allocations.store(false, std::memory_order_relaxed);
+    NX_CHECK(sent_without_allocation.has_value());
+    NX_CHECK(g_allocation_count.load(std::memory_order_relaxed) == allocation_before);
+
+    // @scenario com/publish-subscribe#Transport refusal is reported, not blocked
     // Slot starvation is an error, not a block: the default pool is two
     // loans, so holding both leaves send_copy with nothing to borrow.
     {
@@ -287,6 +354,7 @@ void test_pub_sub_send_copy() {
     // Releasing the loans frees the slot again.
     NX_CHECK(publisher->send_copy(PodPayload{3, 4, 5.0}).has_value());
 
+    // @scenario com/publish-subscribe#Lost-sample snapshot spans the call
     // The lost-sample snapshot spans the call: a 2-deep receiver queue is
     // saturated, so the next publication evicts a sample and the counter grows.
     const auto overflow_name = com::ServiceName::create("Nexigen/Test/SendCopyOverflow");
@@ -331,6 +399,7 @@ void test_pub_sub_type_mismatch() {
     auto publisher = com::Publisher<PodPayload>::create(*node, *name);
     NX_CHECK(publisher.has_value());
 
+    // @scenario com/publish-subscribe#Mismatched layouts are rejected
     // Connecting a port of a different payload type must report the layout
     // mismatch, not silently exchange bytes.
     auto bad_subscriber = com::Subscriber<OtherPayload>::create(*node, *name);
@@ -373,6 +442,7 @@ void test_variable_payload_roundtrip() {
     NX_CHECK(publisher->send_copy(first).has_value());
     NX_CHECK(publisher->send_copy(second).has_value());
 
+    // @scenario com/publish-subscribe#a variable-length sample round-trips
     std::vector<std::vector<std::byte>> received{};
     for (int attempt = 0; attempt < 500 && received.size() < 2U; ++attempt) {
         const auto got = subscriber->receive();
@@ -391,6 +461,7 @@ void test_variable_payload_roundtrip() {
         NX_CHECK(in_order || reversed);
     }
 
+    // @scenario com/publish-subscribe#an oversized sample is rejected
     // An oversized sample is rejected without corrupting the service: the next
     // valid sample still round-trips.
     std::vector<std::byte> oversized(257U, std::byte{0xEE});
@@ -552,6 +623,9 @@ void test_raw_subscriber_variable() {
                      std::string(com::to_string(last_error)).c_str());
         return;
     }
+    // @scenario com/publish-subscribe#Payload stays opaque
+    // The raw subscriber exposes the exact bytes and runtime type name without
+    // interpreting the application-defined payload.
     NX_CHECK(raw->variable_size());
     NX_CHECK(raw->payload_type() == options.type_name);
 
@@ -703,6 +777,12 @@ void test_video_frame_schema() {
                             announced.extradata.begin() + announced.extradata_size,
                             parsed_config->extradata.begin()));
     }
+    // @scenario com/publish-subscribe#The descriptor carries the name
+    const auto stream_service = com::video_stream_service("run-42", announced.stream_name_view());
+    NX_CHECK(stream_service.has_value());
+    if (stream_service.has_value()) {
+        NX_CHECK(*stream_service == "Nexigen/run-42/Video/up_right_front_cam");
+    }
     com::SchemaDescriptor wrong_name = config_descriptor;
     wrong_name.name[0] = 'X';
     NX_CHECK(!com::parse_video_stream_config_descriptor(wrong_name).has_value());
@@ -786,6 +866,7 @@ void test_custom_header() {
     auto subscriber = com::Subscriber<int, TestHeader>::create(*node, *name);
     NX_CHECK(subscriber.has_value());
 
+    // @scenario com/publish-subscribe#Custom header is written before send and read after receive
     auto loaned = publisher->loan_uninit();
     NX_CHECK(loaned.has_value());
     auto sample = loaned->write_payload(42);
@@ -798,6 +879,7 @@ void test_custom_header() {
         NX_CHECK(got.has_value());
         if (got->has_value()) {
             NX_CHECK((*got)->payload() == 42);
+            // @scenario com/publish-subscribe#Subscriber reads custom header
             const TestHeader& header = (*got)->user_header();
             NX_CHECK(header.value == 0xCAFEULL);
             NX_CHECK(header.seq == 5U);
@@ -823,6 +905,7 @@ void test_transport_header() {
     header.publisher_id = 7U;
     header.sequence = 11U;
 
+    // @scenario com/publish-subscribe#Header round-trips
     nlohmann::json encoded = header;
     com::TransportHeader decoded{};
     com::from_json(encoded, decoded);
@@ -870,8 +953,10 @@ void test_transport_header() {
         }
     }
     NX_CHECK(lost.size() == 3U);
+    // @scenario com/publish-subscribe#First sample is a baseline
     NX_CHECK(lost[0] == 0U);
     NX_CHECK(lost[1] == 0U);
+    // @scenario com/publish-subscribe#Subscriber reports a gap
     NX_CHECK(lost[2] == 2U);
 }
 
@@ -887,6 +972,7 @@ void test_raw_subscriber() {
     auto publisher = com::Publisher<int, com::TransportHeader>::create(*node, *name, options);
     NX_CHECK(publisher.has_value());
 
+    // @scenario com/publish-subscribe#Subscriber matches the service type
     auto raw = com::RawSubscriber::create(*name);
     NX_CHECK(raw.has_value());
     NX_CHECK(raw->payload_size() == sizeof(int));
@@ -902,6 +988,9 @@ void test_raw_subscriber() {
     header.sequence = 2U;
     NX_CHECK(publisher->send_copy(18, header).has_value());
 
+    // @scenario com/publish-subscribe#Raw subscription does not allocate per sample
+    const std::size_t allocation_before = g_allocation_count.load(std::memory_order_relaxed);
+    g_count_allocations.store(true, std::memory_order_relaxed);
     int received = 0;
     for (int attempt = 0; attempt < 500 && received < 2; ++attempt) {
         const auto sample = raw->receive();
@@ -921,10 +1010,288 @@ void test_raw_subscriber() {
         ++received;
     }
     NX_CHECK(received == 2);
+    g_count_allocations.store(false, std::memory_order_relaxed);
+    NX_CHECK(g_allocation_count.load(std::memory_order_relaxed) == allocation_before);
 
+    // @scenario com/publish-subscribe#Unknown service is rejected
     const auto missing = com::ServiceName::create("Nexigen/Test/NoSuchRawService");
     NX_CHECK(missing.has_value());
     const auto absent = com::RawSubscriber::create(*missing);
     NX_CHECK(!absent.has_value());
     NX_CHECK(absent.error() == com::Error::ServiceNotFound);
+}
+
+void test_loan_drop_returns_slot() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    const auto name = com::ServiceName::create("Nexigen/Test/LoanDropSlot");
+    NX_CHECK(name.has_value());
+    if (!name.has_value()) {
+        return;
+    }
+    auto publisher = com::Publisher<PodPayload>::create(*node, *name);
+    NX_CHECK(publisher.has_value());
+    if (!publisher.has_value()) {
+        return;
+    }
+    // @scenario com/publish-subscribe#Loan without send returns the slot
+    for (int i = 0; i < 4; ++i) {
+        auto dropped = publisher->loan_uninit();
+        NX_CHECK(dropped.has_value());
+    }
+    auto again = publisher->loan_uninit();
+    NX_CHECK(again.has_value());
+}
+
+void test_released_sample_returns_to_pool() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    const auto name = com::ServiceName::create("Nexigen/Test/ReleasedSample");
+    NX_CHECK(name.has_value());
+    if (!name.has_value()) {
+        return;
+    }
+    com::PublishSubscribeOptions options{};
+    options.subscriber_max_buffer_size = 1U;
+    options.subscriber_buffer_size = 1U;
+    auto publisher = com::Publisher<PodPayload>::create(*node, *name, options);
+    NX_CHECK(publisher.has_value());
+    auto subscriber = com::Subscriber<PodPayload>::create(*node, *name, options);
+    NX_CHECK(subscriber.has_value());
+    if (!publisher.has_value() || !subscriber.has_value()) {
+        return;
+    }
+    NX_CHECK(publisher->send_copy(PodPayload{1, 0, 0.0}).has_value());
+    std::int32_t first_x = 0;
+    NX_CHECK(receive_pod_payload(*subscriber, first_x));
+    NX_CHECK(first_x == 1);
+    // @scenario com/publish-subscribe#Released sample returns to the pool
+    const std::uint64_t lost_before = publisher->lost_samples();
+    NX_CHECK(publisher->send_copy(PodPayload{2, 0, 0.0}).has_value());
+    std::int32_t second_x = 0;
+    NX_CHECK(receive_pod_payload(*subscriber, second_x));
+    NX_CHECK(second_x == 2);
+    NX_CHECK(publisher->lost_samples() == lost_before);
+}
+
+void test_pool_follows_payload_type() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    const auto name = com::ServiceName::create("Nexigen/Test/PoolSizing");
+    NX_CHECK(name.has_value());
+    if (!name.has_value()) {
+        return;
+    }
+    com::PublishSubscribeOptions options{};
+    options.max_subscribers = 3U;
+    options.subscriber_max_buffer_size = 7U;
+    auto publisher = com::Publisher<PodPayload>::create(*node, *name, options);
+    NX_CHECK(publisher.has_value());
+    if (!publisher.has_value()) {
+        return;
+    }
+    // @scenario com/publish-subscribe#Pool follows the payload type
+    auto service =
+        node->handle().service_builder(name->handle()).publish_subscribe<PodPayload>().open();
+    NX_CHECK(service.has_value());
+    if (service.has_value()) {
+        const auto config = service->static_config();
+        const auto payload = config.message_type_details().payload();
+        NX_CHECK(config.max_subscribers() == 3U);
+        NX_CHECK(config.subscriber_max_buffer_size() == 7U);
+        NX_CHECK(payload.size() == sizeof(PodPayload));
+        NX_CHECK(payload.alignment() == alignof(PodPayload));
+    }
+}
+
+void test_subscriber_buffer_depth() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    const auto name = com::ServiceName::create("Nexigen/Test/BufferDepth");
+    NX_CHECK(name.has_value());
+    if (!name.has_value()) {
+        return;
+    }
+    com::PublishSubscribeOptions options{};
+    options.subscriber_max_buffer_size = 4U;
+    options.subscriber_buffer_size = 4U;
+    auto publisher = com::Publisher<PodPayload>::create(*node, *name, options);
+    NX_CHECK(publisher.has_value());
+    auto subscriber = com::Subscriber<PodPayload>::create(*node, *name, options);
+    NX_CHECK(subscriber.has_value());
+    if (!publisher.has_value() || !subscriber.has_value()) {
+        return;
+    }
+    NX_CHECK(publisher->send_copy(PodPayload{99, 0, 0.0}).has_value());
+    NX_CHECK(receive_any_pod_payload(*subscriber));
+    const std::uint64_t lost_before = publisher->lost_samples();
+    // @scenario com/publish-subscribe#A full publish burst survives
+    // @scenario com/publish-subscribe#Buffer depth still works
+    for (int i = 0; i < 4; ++i) {
+        NX_CHECK(publisher->send_copy(PodPayload{i, 0, 0.0}).has_value());
+    }
+    int received = 0;
+    for (int i = 0; i < 4; ++i) {
+        if (receive_any_pod_payload(*subscriber)) {
+            ++received;
+        }
+    }
+    NX_CHECK(received == 4);
+    NX_CHECK(publisher->lost_samples() == lost_before);
+}
+
+void test_zero_option_keeps_transport_default() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    const auto name = com::ServiceName::create("Nexigen/Test/ZeroBufferDefault");
+    NX_CHECK(name.has_value());
+    if (!name.has_value()) {
+        return;
+    }
+    com::PublishSubscribeOptions zero{};
+    NX_CHECK(zero.subscriber_max_buffer_size == 0U);
+    auto publisher = com::Publisher<PodPayload>::create(*node, *name, zero);
+    NX_CHECK(publisher.has_value());
+    auto subscriber = com::Subscriber<PodPayload>::create(*node, *name, zero);
+    NX_CHECK(subscriber.has_value());
+    if (!publisher.has_value() || !subscriber.has_value()) {
+        return;
+    }
+    // @scenario com/publish-subscribe#Zero preserves the transport default
+    auto service =
+        node->handle().service_builder(name->handle()).publish_subscribe<PodPayload>().open();
+    NX_CHECK(service.has_value());
+    if (service.has_value()) {
+        NX_CHECK(service->static_config().subscriber_max_buffer_size() == 2U);
+    }
+    NX_CHECK(publisher->send_copy(PodPayload{5, 0, 0.0}).has_value());
+    bool received = false;
+    for (int attempt = 0; attempt < 500 && !received; ++attempt) {
+        const auto got = subscriber->receive();
+        NX_CHECK(got.has_value());
+        if (got.has_value() && got->has_value()) {
+            received = true;
+        } else {
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+    }
+    NX_CHECK(received);
+}
+
+void test_telemetry_sequence_headers() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    const auto name = com::ServiceName::create("Nexigen/Test/TelemetrySequence");
+    NX_CHECK(name.has_value());
+    if (!name.has_value()) {
+        return;
+    }
+    com::PublishSubscribeOptions options{};
+    options.subscriber_max_buffer_size = 8U;
+    options.subscriber_buffer_size = 8U;
+    auto publisher =
+        com::Publisher<PodPayload, com::TransportHeader>::create(*node, *name, options);
+    NX_CHECK(publisher.has_value());
+    auto subscriber =
+        com::Subscriber<PodPayload, com::TransportHeader>::create(*node, *name, options);
+    NX_CHECK(subscriber.has_value());
+    if (!publisher.has_value() || !subscriber.has_value()) {
+        return;
+    }
+    com::TransportHeader header{};
+    std::memcpy(header.app_id, "LIDR", 4U);
+    header.pid = static_cast<std::uint32_t>(::getpid());
+    header.publisher_id = 111U;
+    header.sequence = 0U;
+    NX_CHECK(publisher->send_copy(PodPayload{0, 0, 0.0}, header).has_value());
+    NX_CHECK(receive_any_pod_header(*subscriber));
+    for (std::uint64_t sequence = 1U; sequence <= 3U; ++sequence) {
+        header.sequence = sequence;
+        NX_CHECK(publisher->send_copy(PodPayload{static_cast<int>(sequence), 0, 0.0}, header)
+                     .has_value());
+    }
+    std::vector<com::TransportHeader> received{};
+    for (int i = 0; i < 3; ++i) {
+        com::TransportHeader seen{};
+        std::uint64_t lost_before = 0;
+        if (receive_pod_header(*subscriber, seen, lost_before)) {
+            // @scenario com/publish-subscribe#Header carries publisher identity
+            NX_CHECK(seen.app_id_text() == "LIDR");
+            NX_CHECK(seen.pid == static_cast<std::uint32_t>(::getpid()));
+            NX_CHECK(seen.publisher_id == 111U);
+            received.push_back(seen);
+        }
+    }
+    NX_CHECK(received.size() == 3U);
+    // @scenario com/publish-subscribe#Sequence increments per send
+    if (received.size() == 3U) {
+        NX_CHECK(received[0].sequence == 1U);
+        NX_CHECK(received[1].sequence == 2U);
+        NX_CHECK(received[2].sequence == 3U);
+    }
+}
+
+void test_publisher_restart_baseline() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    const auto name = com::ServiceName::create("Nexigen/Test/RestartBaseline");
+    NX_CHECK(name.has_value());
+    if (!name.has_value()) {
+        return;
+    }
+    com::PublishSubscribeOptions options{};
+    options.max_publishers = 2U;
+    options.subscriber_max_buffer_size = 8U;
+    options.subscriber_buffer_size = 8U;
+    auto first = com::Publisher<PodPayload, com::TransportHeader>::create(*node, *name, options);
+    NX_CHECK(first.has_value());
+    auto subscriber =
+        com::Subscriber<PodPayload, com::TransportHeader>::create(*node, *name, options);
+    NX_CHECK(subscriber.has_value());
+    if (!first.has_value() || !subscriber.has_value()) {
+        return;
+    }
+    com::TransportHeader header{};
+    std::memcpy(header.app_id, "LIDR", 4U);
+    header.pid = static_cast<std::uint32_t>(::getpid());
+    header.publisher_id = 11U;
+    header.sequence = 7U;
+    NX_CHECK(first->send_copy(PodPayload{1, 0, 0.0}, header).has_value());
+    NX_CHECK(receive_any_pod_header(*subscriber));
+    auto restarted =
+        com::Publisher<PodPayload, com::TransportHeader>::create(*node, *name, options);
+    NX_CHECK(restarted.has_value());
+    if (!restarted.has_value()) {
+        return;
+    }
+    header.publisher_id = 22U;
+    header.sequence = 42U;
+    NX_CHECK(restarted->send_copy(PodPayload{2, 0, 0.0}, header).has_value());
+    com::TransportHeader seen{};
+    std::uint64_t lost_before = 0;
+    NX_CHECK(receive_pod_header(*subscriber, seen, lost_before));
+    // @scenario com/publish-subscribe#Publisher restart starts a new baseline
+    NX_CHECK(seen.publisher_id == 22U);
+    NX_CHECK(lost_before == 0U);
 }
