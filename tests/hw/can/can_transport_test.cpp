@@ -61,9 +61,12 @@ int main() {
           "bare metadata canonical");
 
     const com::ChannelConfig batch = can::batch_channel_config();
+    // @scenario hw/can/transport#Configured limits are applied
     check(batch.queue_size == 32U && batch.history_size == 8U, "batch channel config");
+    check(batch.validate().has_value(), "batch channel config valid");
     const com::ChannelConfig status = can::status_channel_config();
     check(status.max_publishers == 2U, "status channel config");
+    check(status.validate().has_value(), "status channel config valid");
 
     std::printf("hw can transport: %d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;

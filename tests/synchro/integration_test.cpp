@@ -219,9 +219,11 @@ void test_restart_resync() {
 
     NX_CHECK_EQ(epoch_changes.load(std::memory_order_relaxed), 1U);
     NX_CHECK_EQ(first_sequence_of_new_epoch.load(std::memory_order_relaxed), 0U);
+    // @scenario synchro/protocol#Cycle numbering starts at zero
     NX_CHECK(saw_cycle_zero.load(std::memory_order_relaxed));
 
     const auto stats = (*runner)->stats();
+    // @scenario synchro/consumer#Epoch change resynchronizes
     NX_CHECK_EQ(stats.producer_restarts, 1U);
     NX_CHECK(stats.resyncs >= 1U);
     NX_CHECK_EQ(stats.generator_skips, 0U);
@@ -280,6 +282,8 @@ void test_allocation_free_steady_state() {
     (*generator)->stop();
 
     NX_CHECK(delivered.load(std::memory_order_relaxed) >= before + 20U);
+    // @scenario synchro/generator#Steady-state path is allocation-free
+    // @scenario synchro/consumer#Handler dispatch is allocation-free
     NX_CHECK_EQ(allocations, 0U);
 }
 
@@ -333,6 +337,7 @@ void test_sixteen_consumer_boundary() {
     if (!extra.has_value()) {
         return;
     }
+    // @scenario synchro/consumer#Seventeenth consumer is rejected
     const auto rejected = set.attach(*extra);
     NX_CHECK(!rejected.has_value());
     if (!rejected.has_value()) {
@@ -436,6 +441,7 @@ void test_multiple_channels_use_separate_runners() {
     thread_a.join();
     thread_b.join();
 
+    // @scenario synchro/consumer#Multiple channels use separate runners
     NX_CHECK_EQ(received_a.load(std::memory_order_relaxed), 1U);
     NX_CHECK_EQ(received_b.load(std::memory_order_relaxed), 1U);
     NX_CHECK_EQ((*runner_a)->stats().received, 1U);
@@ -488,6 +494,7 @@ void test_logging_and_metrics_integration() {
     collecting.store(false, std::memory_order_release);
     collector.join();
 
+    // @scenario synchro/generator#Metrics are harvester-safe
     NX_CHECK_EQ(collect_failures.load(std::memory_order_relaxed), 0U);
     NX_CHECK(provider.collect_now().has_value());
 

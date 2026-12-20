@@ -266,6 +266,24 @@ struct RecordingMeterFixture {
         out = record->scalar.counter;
         return true;
     }
+
+    /// @brief Harvest and read one histogram observation count.
+    /// @param name Metric name.
+    /// @param out Receives the observation count.
+    /// @return `true` when the metric was harvested as a histogram.
+    [[nodiscard]] bool histogram_count(std::string_view name, std::uint64_t& out) noexcept {
+        if (!provider.collect_now().has_value()) {
+            return false;
+        }
+        const auto* record = find_metric_record(sink, name);
+        if (record == nullptr ||
+            (record->kind != nexigen::metrics::MetricKind::ExplicitHistogram &&
+             record->kind != nexigen::metrics::MetricKind::ExponentialHistogram)) {
+            return false;
+        }
+        out = record->histogram.count;
+        return true;
+    }
 };
 
 // --- configuration helpers ---------------------------------------------------
@@ -333,6 +351,8 @@ struct CollectedEvents {
     bool monotonic{true};
     nexigen::com::LossReason last_loss{nexigen::com::LossReason::TransportGap};
     nexigen::synchro::SyncPayload last_payload{};
+    std::uint64_t last_timestamp_ns{0};
+    std::uint64_t last_ingest_timestamp_ns{0};
 
     /// @brief Forget the continuity position but keep cumulative counters.
     void reset_positions() noexcept {
@@ -366,6 +386,8 @@ struct CollectingEventCallback {
         out->last_absolute = absolute;
         out->has_previous = true;
         out->last_payload = payload;
+        out->last_timestamp_ns = header.timestamp_ns;
+        out->last_ingest_timestamp_ns = header.ingest_timestamp_ns;
     }
 };
 

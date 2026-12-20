@@ -11,9 +11,9 @@ in a test source. The capability must exist as `openspec/specs/<capability>/spec
 and the scenario must be one of its `Scenario:` headings. The script writes
 `quality/scenario-map.tsv` and prints the bound share.
 
-With `--check` it also reads `traceability.scenario` from
-`quality/ratchet.tsv`: the share may not fall below the floor and the target
-must stay 100 %.
+With `--check` it also reads every `traceability.scenario` row from
+`quality/ratchet.tsv`: the global share (scope `-`) and each staged module share
+may not fall below its floor and every target must stay 100 %.
 
 Usage:
   gen_scenario_map.py [--root DIR] [--output PATH] [--check] [--self-test]
@@ -31,22 +31,22 @@ DEFAULT_OUTPUT = "quality/scenario-map.tsv"
 RATCHET = "quality/ratchet.tsv"
 SPEC_ROOT = "openspec/specs"
 SCENARIO = re.compile(r"^#+\s*Scenario:\s*(.+?)\s*$")
-ANNOTATION = re.compile(r"@scenario\s+([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)#(.+?)\s*$")
+ANNOTATION = re.compile(r"@scenario\s+([A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)+)#(.+?)\s*$")
 SOURCE_SUFFIXES = (".cpp", ".hpp", ".sh")
 
 
-def scenarios(root: Path) -> dict[str, set[str]]:
-    found: dict[str, set[str]] = {}
+def scenarios(root: Path) -> dict[str, list[str]]:
+    found: dict[str, list[str]] = {}
     base = root / SPEC_ROOT
     if not base.is_dir():
         return found
     for path in base.rglob("spec.md"):
         capability = path.parent.relative_to(base).as_posix()
-        names: set[str] = set()
+        names: list[str] = []
         for line in path.read_text(encoding="utf-8").splitlines():
             match = SCENARIO.match(line.strip())
             if match is not None:
-                names.add(match.group(1))
+                names.append(match.group(1))
         found[capability] = names
     return found
 
@@ -95,14 +95,107 @@ def build(root: Path) -> tuple[list[tuple[str, str, str, str, int]], list[str], 
     return rows, errors, share
 
 
-def ratchet(text: str) -> tuple[float, float] | None:
-    for raw in text.splitlines():
+def module_shares(known: dict[str, list[str]],
+                  rows: list[tuple[str, str, str, str, int]]) -> dict[str, tuple[int, int, float]]:
+    """Return module -> (bound, total, share) from the same parsed specs."""
+    totals: dict[str, int] = {}
+    bounds: dict[str, int] = {}
+    for capability, names in known.items():
+        module = capability.split("/", 1)[0]
+        totals[module] = totals.get(module, 0) + len(names)
+    for capability, _scenario, _test, _source, _line in rows:
+        module = capability.split("/", 1)[0]
+        bounds[module] = bounds.get(module, 0) + 1
+    return {
+        module: (bounds.get(module, 0), total,
+                 100.0 * bounds.get(module, 0) / total if total else 0.0)
+        for module, total in totals.items()
+    }
+
+
+def ratchet(text: str) -> tuple[dict[str, tuple[float, float, str]], list[str]]:
+    """Parse every traceability.scenario row as scope -> (floor, target, date)."""
+    rows: dict[str, tuple[float, float, str]] = {}
+    errors: list[str] = []
+    for number, raw in enumerate(text.splitlines(), start=1):
         if raw.startswith("#") or not raw:
             continue
         cells = raw.split("\t")
-        if len(cells) >= 5 and cells[0] == "traceability.scenario":
-            return float(cells[2]), float(cells[3])
-    return None
+        if len(cells) < 5 or cells[0] != "traceability.scenario":
+            continue
+        scope = cells[1]
+        try:
+            floor = float(cells[2])
+            target = float(cells[3])
+        except ValueError:
+            errors.append(
+                f"scenario: malformed traceability.scenario row at quality/ratchet.tsv:{number}")
+            continue
+        if scope in rows:
+            errors.append(
+                f"scenario: duplicate traceability.scenario scope {scope!r} at "
+                f"quality/ratchet.tsv:{number}")
+            continue
+        rows[scope] = (floor, target, cells[4])
+    return rows, errors
+
+
+def evaluate(root: Path, check: bool) -> tuple[
+        list[tuple[str, str, str, str, int]], list[str], float,
+        dict[str, tuple[int, int, float]], dict[str, tuple[float, float, str]]]:
+    known = scenarios(root)
+    rows, errors, share = build(root)
+    stats = module_shares(known, rows)
+    ratchet_rows: dict[str, tuple[float, float, str]] = {}
+    if check:
+        path = root / RATCHET
+        if not path.is_file():
+            errors.append("scenario: no traceability.scenario row in quality/ratchet.tsv")
+        else:
+            ratchet_rows, parse_errors = ratchet(path.read_text(encoding="utf-8"))
+            errors.extend(parse_errors)
+            if not ratchet_rows:
+                errors.append("scenario: no traceability.scenario row in quality/ratchet.tsv")
+            else:
+                if "-" not in ratchet_rows:
+                    errors.append(
+                        "scenario: no global traceability.scenario row (scope '-') in "
+                        "quality/ratchet.tsv")
+                for scope, (floor, target, target_date) in ratchet_rows.items():
+                    if scope == "-":
+                        measured = share
+                    else:
+                        if scope not in stats or stats[scope][1] == 0:
+                            errors.append(
+                                f"scenario: unknown module scope {scope!r} in "
+                                "quality/ratchet.tsv")
+                            continue
+                        measured = stats[scope][2]
+                    if target < floor:
+                        errors.append(
+                            f"scenario: scope {scope}: target {target:.2f}% is below floor "
+                            f"{floor:.2f}%")
+                    if measured + 1e-9 < floor:
+                        if scope == "-":
+                            errors.append(
+                                f"scenario: bound share {measured:.2f}% is below the floor "
+                                f"{floor:.2f}%")
+                        else:
+                            errors.append(
+                                f"scenario: bound share {measured:.2f}% is below the floor "
+                                f"{floor:.2f}% for module {scope}")
+                    if abs(target - 100.0) > 1e-9:
+                        if scope == "-":
+                            errors.append(
+                                f"scenario: target must stay 100%, got {target:.2f}%")
+                        else:
+                            errors.append(
+                                f"scenario: target for module {scope} must stay 100%, got "
+                                f"{target:.2f}%")
+                    if target > floor and target_date == "-":
+                        errors.append(
+                            f"scenario: scope {scope}: target above floor needs a target date")
+    return rows, errors, share, stats, ratchet_rows
 
 
 def write(output: Path, rows: list[tuple[str, str, str, str, int]]) -> None:
@@ -116,28 +209,98 @@ def write(output: Path, rows: list[tuple[str, str, str, str, int]]) -> None:
 def self_test() -> int:
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
-        spec = root / SPEC_ROOT / "core/result"
-        spec.mkdir(parents=True)
-        (spec / "spec.md").write_text(
-            "# spec\n#### Scenario: Success is representable\n"
-            "#### Scenario: Conflict has stable value\n", encoding="utf-8")
-        tests = root / "tests/core"
-        tests.mkdir(parents=True)
-        (tests / "core_test.cpp").write_text(
-            "// @scenario core/result#Success is representable\n"
-            "void test() {}\n", encoding="utf-8")
-        rows, errors, share = build(root)
-        if errors or len(rows) != 1 or abs(share - 50.0) > 1e-9:
-            print(f"self-test FAILED: valid fixture produced rows={rows} errors={errors} "
-                  f"share={share}")
+        for capability, scenario_names in (
+            ("core/result", ["Success is representable", "Conflict has stable value and naming"]),
+            ("canopen/decoders", ["Fixture frames decode identically", "Decode tests run without a viewer"]),
+            ("hw/can/transport", ["Services are derived from the channel name"]),
+        ):
+            spec = root / SPEC_ROOT / capability
+            spec.mkdir(parents=True)
+            headings = "".join(f"#### Scenario: {name}\n" for name in scenario_names)
+            (spec / "spec.md").write_text(f"# spec\n{headings}", encoding="utf-8")
+        for test_dir in ("core", "canopen", "hw"):
+            (root / "tests" / test_dir).mkdir(parents=True)
+        (root / "tests/core/core_test.cpp").write_text(
+            "// @scenario core/result#Success is representable\nvoid test() {}\n",
+            encoding="utf-8")
+        (root / "tests/canopen/decode_test.cpp").write_text(
+            "// @scenario canopen/decoders#Fixture frames decode identically\nvoid test() {}\n",
+            encoding="utf-8")
+        (root / "tests/hw/transport_test.cpp").write_text(
+            "// @scenario hw/can/transport#Services are derived from the channel name\nvoid test() {}\n",
+            encoding="utf-8")
+        ratchet_path = root / RATCHET
+        ratchet_path.parent.mkdir(parents=True)
+        header = "# gate\tscope\tfloor\ttarget\ttarget_date\tadr\n"
+
+        def run_check(extra_rows: list[str]) -> tuple[list[str], float, dict[str, tuple[int, int, float]], dict[str, tuple[float, float, str]]]:
+            ratchet_path.write_text(header + "".join(row + "\n" for row in extra_rows),
+                                    encoding="utf-8")
+            _rows, errors, share, stats, ratchet_rows = evaluate(root, check=True)
+            return errors, share, stats, ratchet_rows
+
+        valid_rows = [
+            "traceability.scenario\t-\t60.0\t100.0\t2027-03-31\t-",
+            "traceability.scenario\tcore\t50.0\t100.0\t2027-03-31\t-",
+            "traceability.scenario\tcanopen\t50.0\t100.0\t2027-03-31\t-",
+            "traceability.scenario\thw\t100.0\t100.0\t-\t-",
+        ]
+        errors, share, stats, ratchet_rows = run_check(valid_rows)
+        if errors or abs(share - 60.0) > 1e-9 or stats["core"][2] != 50.0 or \
+                stats["canopen"][2] != 50.0 or stats["hw"][2] != 100.0 or len(ratchet_rows) != 4:
+            print(f"self-test FAILED: valid staged fixture errors={errors} share={share} "
+                  f"stats={stats} ratchet={ratchet_rows}")
             return 1
-        (tests / "core_test.cpp").write_text(
+
+        errors, _share, _stats, _ratchet = run_check(
+            ["traceability.scenario\t-\t60.01\t100.0\t2027-03-31\t-"])
+        if not any("bound share 60.00% is below the floor 60.01%" in error for error in errors):
+            print(f"self-test FAILED: global floor failure missing: {errors}")
+            return 1
+
+        errors, _share, _stats, _ratchet = run_check(
+            ["traceability.scenario\t-\t60.0\t100.0\t2027-03-31\t-",
+             "traceability.scenario\tcore\t50.01\t100.0\t2027-03-31\t-",
+             "traceability.scenario\tcanopen\t50.0\t100.0\t2027-03-31\t-",
+             "traceability.scenario\thw\t100.0\t100.0\t-\t-"])
+        if not any("bound share 50.00% is below the floor 50.01% for module core" in error
+                   for error in errors):
+            print(f"self-test FAILED: module floor failure missing: {errors}")
+            return 1
+
+        errors, _share, _stats, _ratchet = run_check(
+            ["traceability.scenario\t-\t60.0\t100.0\t2027-03-31\t-",
+             "traceability.scenario\tbogus\t0.0\t100.0\t2027-03-31\t-"])
+        if not any("unknown module scope 'bogus'" in error for error in errors):
+            print(f"self-test FAILED: unknown module scope not rejected: {errors}")
+            return 1
+
+        errors, _share, _stats, _ratchet = run_check(
+            ["traceability.scenario\t-\t60.0\t100.0\t2027-03-31\t-",
+             "traceability.scenario\tcore\t50.0\t99.0\t2027-03-31\t-"])
+        if not any("target for module core must stay 100%" in error for error in errors):
+            print(f"self-test FAILED: module target rejection missing: {errors}")
+            return 1
+
+        errors, _share, _stats, _ratchet = run_check(
+            ["traceability.scenario\t-\t60.0\t100.0\t-\t-"])
+        if not any("target above floor needs a target date" in error for error in errors):
+            print(f"self-test FAILED: dated target rule missing: {errors}")
+            return 1
+
+        (root / "tests/core/core_test.cpp").write_text(
             "// @scenario core/result#Missing scenario\n", encoding="utf-8")
-        _rows, errors, _share = build(root)
+        _rows, errors, _share, _stats, _ratchet = evaluate(root, check=False)
         if not any("unknown scenario" in error for error in errors):
             print(f"self-test FAILED: unknown scenario was accepted: {errors}")
             return 1
-        print("scenario map self-test: share and unknown annotation checked")
+        (root / "tests/core/core_test.cpp").write_text(
+            "// @scenario ghost/capability#Some scenario\n", encoding="utf-8")
+        _rows, errors, _share, _stats, _ratchet = evaluate(root, check=False)
+        if not any("unknown capability ghost/capability" in error for error in errors):
+            print(f"self-test FAILED: unknown capability was accepted: {errors}")
+            return 1
+        print("scenario map self-test: global/module floors, targets, scopes and annotations checked")
         return 0
 
 
@@ -151,23 +314,21 @@ def main() -> int:
     if args.self_test:
         return self_test()
     root = Path(args.root).resolve()
-    rows, errors, share = build(root)
+    rows, errors, share, stats, ratchet_rows = evaluate(root, check=args.check)
     output = Path(args.output)
     if not output.is_absolute():
         output = root / output
     write(output, rows)
-    if args.check:
-        path = root / RATCHET
-        values = ratchet(path.read_text(encoding="utf-8")) if path.is_file() else None
-        if values is None:
-            errors.append("scenario: no traceability.scenario row in quality/ratchet.tsv")
-        else:
-            floor, target = values
-            if share + 1e-9 < floor:
-                errors.append(f"scenario: bound share {share:.2f}% is below the floor "
-                              f"{floor:.2f}%")
-            if abs(target - 100.0) > 1e-9:
-                errors.append(f"scenario: target must stay 100%, got {target:.2f}%")
+    if args.check and ratchet_rows:
+        for scope, (floor, target, _date) in ratchet_rows.items():
+            if scope == "-":
+                measured = share
+            elif scope in stats:
+                measured = stats[scope][2]
+            else:
+                continue
+            print(f"scenario: scope {scope} share {measured:.2f}% floor {floor:.2f}% "
+                  f"target {target:.2f}%")
     if errors:
         for message in errors:
             print(message)

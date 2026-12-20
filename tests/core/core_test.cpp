@@ -75,7 +75,6 @@
 // @scenario core/result#Success is representable
 // @scenario core/result#Conflict is distinguishable from NotInitialized
 // @scenario core/result#Conflict has stable value and naming
-// @scenario core/result#Conflict formats by name
 // @scenario core/result#ResourceExhausted has stable value and naming
 static_assert(nexigen::core::to_string(nexigen::core::ErrorCode::Ok) == "Ok");
 static_assert(nexigen::core::to_string(nexigen::core::ErrorCode::BufferFull) == "BufferFull");
@@ -93,6 +92,7 @@ static_assert(nexigen::core::to_string(nexigen::core::ErrorCode::SecurityError) 
 
 // Append-only contract (logging change): existing enumerator values are pinned,
 // so RateLimited joins the catalogue as enumerator 6 without renumbering.
+// @scenario core/result#Existing error values are stable
 static_assert(static_cast<std::uint8_t>(nexigen::core::ErrorCode::Ok) == 0);
 static_assert(static_cast<std::uint8_t>(nexigen::core::ErrorCode::NotInitialized) == 5);
 static_assert(static_cast<std::uint8_t>(nexigen::core::ErrorCode::RateLimited) == 6);
@@ -101,6 +101,7 @@ static_assert(static_cast<std::uint8_t>(nexigen::core::ErrorCode::ResourceExhaus
 static_assert(static_cast<std::uint8_t>(nexigen::core::ErrorCode::SecurityError) == 9);
 
 // Alias identity: Result's default error type IS ErrorCode; Status is the void form.
+// @scenario core/result#Default error type
 static_assert(
     std::is_same_v<nexigen::core::Result<int>, std::expected<int, nexigen::core::ErrorCode>>);
 static_assert(std::is_same_v<nexigen::core::Status, std::expected<void, nexigen::core::ErrorCode>>);
@@ -264,6 +265,7 @@ void test_result() {
         ErrorCode::ResourceExhausted,
         ErrorCode::SecurityError,
     };
+    // @scenario core/result#Enumerators are available and distinct
     for (int i = 0; i < 10; ++i) {
         for (int j = i + 1; j < 10; ++j) {
             NX_CHECK(all_codes[i] != all_codes[j]);
@@ -272,7 +274,14 @@ void test_result() {
     // Ok is distinguishable from every failure code (success is representable).
     NX_CHECK(all_codes[0] != all_codes[1] && all_codes[0] != all_codes[5]);
 
+    // @scenario core/result#Throttle rejection is distinguishable from queue rejection
+    NX_CHECK(ErrorCode::RateLimited != ErrorCode::BufferFull);
+    // @scenario core/result#Resource pool exhaustion is distinguishable from queue rejection
+    NX_CHECK(ErrorCode::ResourceExhausted != ErrorCode::BufferFull);
+
     // to_string at runtime matches the compile-time (static_assert'ed) names.
+    // @scenario core/result#Naming allocates nothing
+    const std::size_t before_naming = g_alloc_used;
     NX_CHECK(to_string(ErrorCode::Ok) == "Ok");
     NX_CHECK(to_string(ErrorCode::BufferFull) == "BufferFull");
     NX_CHECK(to_string(ErrorCode::BufferEmpty) == "BufferEmpty");
@@ -283,15 +292,18 @@ void test_result() {
     NX_CHECK(to_string(ErrorCode::Conflict) == "Conflict");
     NX_CHECK(to_string(ErrorCode::ResourceExhausted) == "ResourceExhausted");
     NX_CHECK(to_string(ErrorCode::SecurityError) == "SecurityError");
+    NX_CHECK(g_alloc_used == before_naming);
     // Garbage-cast value is well-defined via the default arm.
     NX_CHECK(to_string(static_cast<ErrorCode>(200)) == "Unknown");
 
     // Result<int> success: branch on has_value(), dereference — never value().
+    // @scenario core/result#Constructing and reading a success
     const Result<int> ok_res = parse_succeeds();
     NX_CHECK(ok_res.has_value());
     NX_CHECK(*ok_res == 42);
 
     // Result<int> failure: error code readable as the code it was built with.
+    // @scenario core/result#Constructing and reading a failure
     const Result<int> err_res = parse_fails();
     NX_CHECK(!err_res.has_value());
     NX_CHECK(err_res.error() == ErrorCode::BufferEmpty);
@@ -303,11 +315,23 @@ void test_result() {
     NX_CHECK(!constructed_err.has_value() && constructed_err.error() == ErrorCode::BufferFull);
 
     // Status: Status{} is success; failure carries the code.
+    // @scenario core/result#Successful status
     const Status ok_status = status_succeeds();
     NX_CHECK(ok_status.has_value());
+    // @scenario core/result#Failed status carries the code
     const Status err_status = status_fails_not_initialized();
     NX_CHECK(!err_status.has_value());
     NX_CHECK(err_status.error() == ErrorCode::NotInitialized);
+
+    // @scenario core/result#Return-by-value of a result is allocation-free
+    const std::size_t before_return = g_alloc_used;
+    const Result<int> returned_ok = parse_succeeds();
+    const Result<int> returned_err = parse_fails();
+    const Status returned_status = status_succeeds();
+    NX_CHECK(returned_ok.has_value() && *returned_ok == 42);
+    NX_CHECK(!returned_err.has_value() && returned_err.error() == ErrorCode::BufferEmpty);
+    NX_CHECK(returned_status.has_value());
+    NX_CHECK(g_alloc_used == before_return);
 
     // Hot-path shape: return-by-value carries no payload beyond T + ErrorCode
     // (checked by sizeof below); construction/read of both states allocates nothing.
@@ -790,11 +814,13 @@ void test_json_field_structures() {
 void test_error_code_vocabulary() {
     // from_string: every canonical name parses; everything else leaves the
     // out-parameter untouched and returns false (including "Unknown").
+    // @scenario core/result#Every enumerator name parses
     for (const ErrorCode code : k_all_codes) {
         ErrorCode parsed = ErrorCode::SystemError; // sentinel
         NX_CHECK(from_string(to_string(code), parsed));
         NX_CHECK(parsed == code);
     }
+    // @scenario core/result#Bogus name is rejected
     for (std::string_view bad : {"Nope", "", "unknown", "Unknown", "bufferfull"}) {
         ErrorCode keep = ErrorCode::NotInitialized;
         NX_CHECK(!from_string(bad, keep));
@@ -802,6 +828,7 @@ void test_error_code_vocabulary() {
     }
 
     // to_json/from_json round-trip: the JSON value is exactly to_string(code).
+    // @scenario core/result#Round-trip every error code
     for (const ErrorCode code : k_all_codes) {
         nlohmann::json j;
         to_json(j, code);
@@ -815,6 +842,7 @@ void test_error_code_vocabulary() {
     // from_json hostile inputs (spec core/serialization): never terminate,
     // leave the fallback. JSON_NOEXCEPTION would abort on .get<> mistakes —
     // get_ptr is the mandated non-throwing inspection.
+    // @scenario core/result#Invalid JSON input does not terminate
     for (const nlohmann::json& hostile :
          {nlohmann::json(7), nlohmann::json::array(), nlohmann::json::object(),
           nlohmann::json(), // null
@@ -825,9 +853,23 @@ void test_error_code_vocabulary() {
     }
 
     // std::formatter<ErrorCode>: name via "{}", fill/align via string_view rules.
+    // @scenario core/result#Error code formats by name
     NX_CHECK(std::format("{}", ErrorCode::BufferFull) == "BufferFull");
+    // @scenario core/result#Conflict formats by name
+    NX_CHECK(std::format("{}", ErrorCode::Conflict) == "Conflict");
     NX_CHECK(std::format("[{:*>8}]", ErrorCode::Ok) == "[******Ok]");
     static_assert(std::formattable<const ErrorCode&, char>);
+
+    // @scenario core/result#SecurityError round-trips
+    ErrorCode security = ErrorCode::Ok;
+    NX_CHECK(from_string("SecurityError", security));
+    NX_CHECK(security == ErrorCode::SecurityError);
+    nlohmann::json security_json;
+    to_json(security_json, security);
+    ErrorCode security_back = ErrorCode::Ok;
+    from_json(security_json, security_back);
+    NX_CHECK(security_back == ErrorCode::SecurityError);
+    NX_CHECK(std::format("{}", ErrorCode::SecurityError) == "SecurityError");
 }
 
 // --- settings vocabulary suite (change refactor-settings-into-subsystem-modules;

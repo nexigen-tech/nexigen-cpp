@@ -20,7 +20,7 @@
 | `capabilities` | 198 |
 | `requirements` | 1524 |
 | `scenarios` | 4348 |
-| `adrs` | 62 |
+| `adrs` | 63 |
 | `archived_changes` | 342 |
 <!-- architecture-facts:end -->
 
@@ -211,6 +211,12 @@ scripts/run-test-matrix.sh -j 64   # авторитетная 8-ячеечная
   строк `app` классифицированы по `path:line` в ADR 0063) и быстрый
   `--tier viewers` (headless-контракт без coverage). COM без вьюверов
   использует scope `com`, non-COM — `-`.
+- **Traceability**: `cmake/check_traceability.py` (198/198 capability) и
+  `cmake/gen_scenario_map.py --check` (173 / 4348 сценариев = **3.98 %**,
+  глобальный floor **3.97**, target 100; staged module floors `core` 8.63,
+  `canopen` 8.10, `exec` 3.26, `hw` 7.29, `synchro` 100.0; ADR 0064; CTest
+  `nexigen_scenario_map_selftest`). Остаточные 4 175 сценариев закрываются
+  следующими волнами.
 - **Compile surface**: `cmake/check_json_free.py`,
   `check_build_budget.py`, `check_header_closure.py`; после волны 3 (ADR 0059)
   `json_reach_share` **1.8 %** (10 / 567), `json_direct_carriers` **8**

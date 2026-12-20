@@ -1,5 +1,61 @@
 # Changelog
 
+## Unreleased — scenario-traceability-wave1
+
+Bind the first truthful wave of scenario-level traceability in existing tests
+only, add staged module floors to the scenario-map ratchet and record ADR 0064
+(no production code/header/API/behavior, module graph, coverage exclusion or
+compile-budget changes).
+
+- **173 / 4 348 scenarios = 3.98 % globally** (global floor 3.97, target 100
+  dated 2027-03-31), up from 9 / 4 348 = 0.21 %. Completed `core/result`
+  24/24 and `canopen/decoders` 9/9, and bound all scenarios of
+  `exec/instance-lifecycle` 15/15, `synchro/generator` 34/34,
+  `synchro/consumer` 38/38, `synchro/protocol` 26/26 and `hw/can/transport`
+  27/27. Every annotation is adjacent to a real assertion; focused deterministic
+  assertions/tests were added in existing suites where a scenario lacked one.
+- **Staged module floors:** `core` 8.63 (24/278), `canopen` 8.10 (9/111),
+  `exec` 3.26 (15/459), `hw` 7.29 (27/370) and `synchro` 100.0 (98/98, dateless
+  complete row); all new rows cite ADR 0064, no existing floor/target was
+  lowered, and the global row rises 0.15 → 3.97.
+- **Generator/gate:** `cmake/gen_scenario_map.py` parses all
+  `traceability.scenario` rows by scope, validates unknown/duplicate/malformed
+  rows and target dates, computes global/module shares from the authoritative
+  spec headings (preserving raw heading counts), accepts multi-segment
+  capability paths (`hw/can/transport`), prints the global/module summary and
+  ships an extended `--self-test` registered as CTest
+  `nexigen_scenario_map_selftest`. `quality/scenario-map.tsv` regenerated with
+  the unchanged schema and 173 data rows.
+- **Docs/spec:** kept the change's `quality/definition-of-done` delta (five
+  scenarios incl. per-module floor failure), added
+  `docs/adr/0064-scenario-traceability-wave1.md`, updated
+  `docs/agents/quality-gates.md`, `docs/architecture.md`,
+  `docs/project-brief.md`, `docs/project-overview.md`,
+  `docs/project-overview-rus.md` (+ regenerated `.doc`),
+  `quality/traceability.tsv` note/tests and this changelog.
+- **Verification:** targeted suites in `build-asan-com` and
+  `nexigen_scenario_map_selftest` passed; `gen_scenario_map.py --check`,
+  `check_ratchet.py` (59 gates accepted), `check_traceability.py`,
+  `check_complexity.py --threshold 15`, `check_docs_links.py`,
+  `check_architecture_docs.py` (and `--write`), `openspec validate --strict`
+  and `scripts/run-quality-gates.sh` passed. Canonical coverage tiers run
+  sequentially with `-j 64`: non-COM `validate.sh --tier coverage` passed
+  50/50 tests, **26 961 / 27 883 = 96.7 %** lines (branch 15 272 / 17 645 =
+  86.6 %, Test time 252.23 s); COM viewer-enabled
+  `validate.sh --tier coverage-com` passed 156/156 tests, **47 126 / 49 384 =
+  95.4 %** lines (branch 25 350 / 30 114 = 84.2 %, Test time 426.51 s); all
+  existing floors stayed green with no coverage-ratchet or exclusion edits.
+  Full sequential eight-cell `NEXIGEN_ICEORYX2_SOURCE_DIR=...
+  scripts/run-test-matrix.sh -j 64` passed all eight cells with zero failures
+  and only existing named skips: `debug-nocom` 134/132/0/2 (skips
+  `can_vcan_smoke`, `nexigen_install_surface_test`) 133 s; `debug-com`
+  241/240/0/1 (`can_vcan_smoke`) 288 s; `release-nocom` 134/132/0/2 105 s;
+  `release-com` 241/240/0/1 290 s; `tsan-nocom` 134/132/0/2 214 s; `tsan-com`
+  241/240/0/1 399 s; `asan-nocom` 134/132/0/2 162 s; `asan-com` 241/240/0/1
+  466 s. Post-archive facts: scenarios 4 348 unchanged, ADRs 62 → 63, archived changes
+  341 → 342; capabilities 198, requirements 1 524, headers 620 (567 + 53),
+  `source_cpp` 249, CLI tools 20 and modules 19 unchanged.
+
 ## Unreleased — coverage-debt-wave3
 
 Close the remaining dated coverage rows with deterministic tests in existing

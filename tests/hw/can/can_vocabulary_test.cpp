@@ -133,9 +133,12 @@ void test_config_and_services() {
     config.rx_ring = 4096;
 
     auto service = can::rx_service("can0");
+    // @scenario hw/can/transport#Services are derived from the channel name
     check(service.has_value() && *service == "nexigen/hw/can/can0/rx", "rx service");
     auto status = can::status_service("bad/name");
-    check(!status.has_value(), "bad channel service rejected");
+    // @scenario hw/can/transport#Invalid names never reach the transport
+    check(!status.has_value() && status.error() == core::ErrorCode::InvalidArgument,
+          "bad channel service rejected");
 
     can::CanChannelConfig second = config;
     second.name = "can1";
@@ -143,6 +146,7 @@ void test_config_and_services() {
     const can::CanChannelConfig list[] = {config, second};
     check(can::validate_channels(list).has_value(), "unique channel list");
     const can::CanChannelConfig duplicate[] = {config, config};
+    // @scenario hw/can/transport#Two channels cannot share a service
     check(!can::validate_channels(duplicate).has_value(), "duplicate channel rejected");
     can::CanChannelConfig duplicate_id = second;
     duplicate_id.name = "can2";
@@ -225,10 +229,13 @@ void test_service_names() {
     auto vbus_tx = can::vbus_tx_service("can0");
     check(rx.has_value() && *rx == "nexigen/hw/can/can0/rx", "rx service");
     check(tx.has_value() && *tx == "nexigen/hw/can/can0/tx", "tx service");
+    // @scenario hw/can/transport#Status is bound to the channel
     check(status.has_value() && *status == "nexigen/hw/can/can0/status", "status service");
     check(vbus_rx.has_value() && *vbus_rx == "nexigen/hw/can/can0/vbus/rx", "vbus rx service");
     check(vbus_tx.has_value() && *vbus_tx == "nexigen/hw/can/can0/vbus/tx", "vbus tx service");
-    check(!can::rx_service("").has_value(), "empty rx service rejected");
+    auto empty_rx = can::rx_service("");
+    check(!empty_rx.has_value() && empty_rx.error() == core::ErrorCode::InvalidArgument,
+          "empty rx service rejected");
     check(!can::tx_service("CAN").has_value(), "uppercase tx service rejected");
     check(!can::vbus_rx_service("bad/name").has_value(), "invalid vbus rx service rejected");
     check(!can::vbus_tx_service("bad/name").has_value(), "invalid vbus tx service rejected");

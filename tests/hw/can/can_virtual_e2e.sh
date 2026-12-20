@@ -15,6 +15,17 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# @scenario hw/can/transport#Missing identity is rejected
+if "$vbus_bin" --channel can0=can0 --embedded >"$root/no-app-id.out" 2>&1; then
+    echo "can e2e: missing --app-id was accepted" >&2
+    exit 1
+fi
+if ! grep -q -- "--app-id" "$root/no-app-id.out"; then
+    echo "can e2e: missing --app-id diagnostic did not name --app-id" >&2
+    cat "$root/no-app-id.out" >&2
+    exit 1
+fi
+
 args=(--app-id VBUS --app-name VbusApp --channel can0=can0 --channel can1=can1 --embedded --seed 42 --inject-errors --inject-overload --inject-warning --inject-passive --inject-bus-off --inject-duplicate --inject-reorder --inject-burst --inject-drop --latency-ns 1000 --jitter-ns 500 --external)
 "$vbus_bin" "${args[@]}" >"$root/vbus.out" 2>&1 & pids+=($!)
 sleep 0.5

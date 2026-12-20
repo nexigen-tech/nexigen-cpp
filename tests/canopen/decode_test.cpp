@@ -2,15 +2,20 @@
 //
 // The decoders, the node registry, the router rebuild and the EDS cache are
 // part of `nexigen::canopen::decode`; these cases build without a viewer.
+#include <algorithm>
 #include <array>
+#include <cctype>
 #include <cstdint>
 #include <cstdio>
+#include <filesystem>
 #include <fstream>
 #include <initializer_list>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include <nlohmann/json.hpp>
 
@@ -492,6 +497,116 @@ void test_sdo_present() {
     }
 }
 
+std::string read_source(const std::filesystem::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    std::string out;
+    if (in) {
+        in.seekg(0, std::ios::end);
+        out.resize(static_cast<std::size_t>(in.tellg()));
+        in.seekg(0, std::ios::beg);
+        in.read(out.data(), static_cast<std::streamsize>(out.size()));
+    }
+    return out;
+}
+
+std::string ascii_lower(std::string text) {
+    std::transform(text.begin(), text.end(), text.begin(),
+                   [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+    return text;
+}
+
+void test_decode_layer_surface() {
+    const std::filesystem::path root =
+        std::filesystem::path{NEXIGEN_DECODE_FIXTURE_DIR}.parent_path().parent_path().parent_path();
+    const std::string decode_cmake = read_source(root / "src/canopen/decode/CMakeLists.txt");
+    const std::string tests_cmake = read_source(root / "tests/CMakeLists.txt");
+
+    // @scenario canopen/decoders#The decode layer builds without a viewer
+    CO_CHECK(decode_cmake.find("add_library(nexigen_canopen_decode") != std::string::npos);
+    CO_CHECK(tests_cmake.find("add_executable(nexigen_canopen_decode_tests") != std::string::npos);
+    CO_CHECK(tests_cmake.find("target_link_libraries(nexigen_canopen_decode_tests PRIVATE "
+                              "nexigen_canopen_decode)") != std::string::npos);
+    CO_CHECK(tests_cmake.find("canopen/decode_main.cpp") != std::string::npos);
+
+    // @scenario canopen/decoders#The decode layer has no GUI dependency
+    const std::array<std::string_view, 4> forbidden{"imgui", "glfw", "opengl", "tools/"};
+    std::vector<std::filesystem::path> decode_files;
+    for (const auto& entry :
+         std::filesystem::recursive_directory_iterator(root / "include/nexigen/canopen/decode")) {
+        if (entry.is_regular_file()) {
+            decode_files.push_back(entry.path());
+        }
+    }
+    for (const auto& entry :
+         std::filesystem::recursive_directory_iterator(root / "src/canopen/decode")) {
+        if (entry.is_regular_file()) {
+            decode_files.push_back(entry.path());
+        }
+    }
+    decode_files.push_back(root / "src/canopen/decode/CMakeLists.txt");
+    CO_CHECK(!decode_files.empty());
+    bool gui_free = true;
+    for (const auto& path : decode_files) {
+        const std::string text = ascii_lower(read_source(path));
+        for (const std::string_view token : forbidden) {
+            gui_free = gui_free && text.find(token) == std::string::npos;
+        }
+    }
+    CO_CHECK(gui_free);
+
+    // @scenario canopen/decoders#Decoding is available to a CLI
+    const std::string tools_cmake = read_source(root / "tools/CMakeLists.txt");
+    const std::size_t canmon = tools_cmake.find("add_executable(nexigen-canmon");
+    const std::size_t canmon_end = tools_cmake.find("add_test(NAME nexigen_canmon_help", canmon);
+    CO_CHECK(canmon != std::string::npos && canmon_end != std::string::npos);
+    if (canmon != std::string::npos && canmon_end != std::string::npos) {
+        CO_CHECK(tools_cmake.substr(canmon, canmon_end - canmon).find("nexigen_canopen_decode") !=
+                 std::string::npos);
+    }
+    CO_CHECK(std::filesystem::exists(root / "tools/nexigen-canmon/decode_output.cpp"));
+
+    // @scenario canopen/decoders#The viewer carries no decoder
+    const std::filesystem::path viewer_history = root / "tools/nexigen-canview/canopen";
+    std::set<std::string> viewer_entries;
+    for (const auto& entry : std::filesystem::directory_iterator(viewer_history)) {
+        if (entry.is_regular_file()) {
+            viewer_entries.insert(entry.path().filename().string());
+        }
+    }
+    const std::set<std::string> expected_viewer{"README.md", "canopen_reindex.cpp",
+                                                "canopen_reindex.hpp"};
+    CO_CHECK(viewer_entries == expected_viewer);
+    for (const char* decoder : {"canopen_decoder.hpp", "pdo_decoder.hpp", "sdo_decoder.hpp",
+                                "nmt_decoder.hpp", "emcy_decoder.hpp"}) {
+        CO_CHECK(std::filesystem::exists(root / "include/nexigen/canopen/decode" / decoder));
+    }
+    for (const char* decoder : {"canopen_decoder.cpp", "pdo_decoder.cpp", "sdo_decoder.cpp",
+                                "nmt_decoder.cpp", "emcy_decoder.cpp"}) {
+        CO_CHECK(std::filesystem::exists(root / "src/canopen/decode" / decoder));
+    }
+
+    // @scenario canopen/decoders#The reindex pass stays with its history
+    const std::string reindex_hpp =
+        read_source(root / "tools/nexigen-canview/canopen/canopen_reindex.hpp");
+    const std::string reindex_cpp =
+        read_source(root / "tools/nexigen-canview/canopen/canopen_reindex.cpp");
+    CO_CHECK(reindex_hpp.find("#include \"can_record_ring.hpp\"") != std::string::npos);
+    CO_CHECK(reindex_hpp.find("#include <nexigen/canopen/decode/router_bindings.hpp>") !=
+             std::string::npos);
+    CO_CHECK(reindex_hpp.find("void begin(const CanRecordRing& ring, const CobIdRouter& router)") !=
+             std::string::npos);
+    CO_CHECK(reindex_cpp.find("router_->lookup(") != std::string::npos);
+    CO_CHECK(reindex_cpp.find("ring.set_co_node_index(seq, slot)") != std::string::npos);
+
+    // @scenario canopen/decoders#Coverage sees the moved lines
+    const std::string coverage = read_source(root / "cmake/coverage_report.py");
+    CO_CHECK(coverage.find("if len(parts) >= 2 and parts[0] == \"src\":") != std::string::npos);
+    CO_CHECK(coverage.find("return parts[1]") != std::string::npos);
+    const std::string ratchet = read_source(root / "quality/ratchet.tsv");
+    CO_CHECK(ratchet.find("coverage.module\tcanopen\t") != std::string::npos);
+    CO_CHECK(std::filesystem::exists(root / "src/canopen/decode/canopen_decoder.cpp"));
+}
+
 std::shared_ptr<const cod::EdsDictionary> dictionary_from(std::string_view text) {
     auto parsed = co::EdsParser::parse(text, "memory.eds");
     if (!parsed.ok()) {
@@ -683,6 +798,7 @@ int run_decode_tests() {
     test_registry();
     test_router();
     test_eds_library();
+    test_decode_layer_surface();
     if (g_failures != 0) {
         std::fprintf(stderr, "canopen decode tests: %d failure(s) in %d check(s)\n", g_failures,
                      g_checks);

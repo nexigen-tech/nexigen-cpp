@@ -38,6 +38,7 @@ template <class Enum> void check_enum_roundtrip(Enum value) {
     NX_CHECK(synchro::from_string(name, parsed));
     NX_CHECK(parsed == value);
 
+    NX_CHECK(std::format("{}", value) == name);
     nlohmann::json encoded = value;
     NX_CHECK(encoded.is_string());
     NX_CHECK(encoded.get<std::string>() == name);
@@ -61,6 +62,7 @@ synchro::SyncChannelConfig valid_channel() {
 }
 
 void test_payload_layout() {
+    // @scenario synchro/protocol#Payload layout is pinned
     static_assert(sizeof(synchro::SyncPayload) == 32U);
     static_assert(alignof(synchro::SyncPayload) == 8U);
     static_assert(std::is_trivially_copyable_v<synchro::SyncPayload>);
@@ -73,6 +75,7 @@ void test_payload_layout() {
     payload.cycle_period_ns = 100'000'000U;
 
     const nlohmann::json encoded = payload;
+    // @scenario synchro/protocol#Payload carries the full schedule identity
     NX_CHECK_EQ(encoded.at("cycle_number").get<std::uint64_t>(), 7U);
     NX_CHECK_EQ(encoded.at("phase_index").get<std::uint32_t>(), 3U);
     NX_CHECK_EQ(encoded.at("phases_total").get<std::uint32_t>(), 10U);
@@ -87,6 +90,7 @@ void test_payload_layout() {
     NX_CHECK_EQ(decoded.scheduled_time_ns, 123'456'789U);
     NX_CHECK_EQ(decoded.cycle_period_ns, 100'000'000U);
 
+    // @scenario synchro/protocol#Payload diagnostics serialize
     NX_CHECK(std::format("{}", payload) == payload.to_string());
 
     synchro::SyncPayload untouched = decoded;
@@ -188,8 +192,10 @@ void test_enum_roundtrips() {
     check_enum_roundtrip(synchro::StartMode::AtTarget);
     check_enum_roundtrip(synchro::PastTargetPolicy::Reject);
     check_enum_roundtrip(synchro::PastTargetPolicy::RealignToNextCycle);
+    // @scenario synchro/protocol#Late-event policy serializes
     check_enum_roundtrip(synchro::LateEventPolicy::DropAndWarn);
     check_enum_roundtrip(synchro::LateEventPolicy::DeliverWithFlag);
+    // @scenario synchro/protocol#State vocabularies serialize
     check_enum_roundtrip(synchro::SyncState::Stopped);
     check_enum_roundtrip(synchro::SyncState::WaitingForStart);
     check_enum_roundtrip(synchro::SyncState::Running);
@@ -207,6 +213,7 @@ void test_enum_roundtrips() {
 
 void test_error_model() {
     const auto transport = synchro::make_transport_error(com::Error::ConnectionFailure);
+    // @scenario synchro/protocol#Transport failure preserves the transport cause
     NX_CHECK(transport.kind == synchro::SyncErrorKind::Transport);
     NX_CHECK(transport.transport == com::Error::ConnectionFailure);
 
@@ -215,10 +222,12 @@ void test_error_model() {
     NX_CHECK(metrics.core == core::ErrorCode::BufferFull);
 
     const auto os = synchro::make_os_error(synchro::SyncErrorKind::EventFd, 24);
+    // @scenario synchro/protocol#OS failure carries errno
     NX_CHECK(os.kind == synchro::SyncErrorKind::EventFd);
     NX_CHECK_EQ(os.os_errno, 24);
     NX_CHECK(os.core == core::ErrorCode::SystemError);
 
+    // @scenario synchro/protocol#Error model serializes
     const nlohmann::json encoded = transport;
     synchro::SyncError decoded{};
     nlohmann::json::parse(encoded.dump()).get_to(decoded);
@@ -237,6 +246,7 @@ void test_error_model() {
 }
 
 void test_schedule_policy_serialization() {
+    // @scenario synchro/protocol#Start policy serializes
     synchro::StartPolicy policy{};
     policy.mode = synchro::StartMode::AtTarget;
     policy.target_time_ns = 42U;
@@ -261,6 +271,7 @@ void test_schedule_policy_serialization() {
 
 void test_config_serialization() {
     auto channel = valid_channel();
+    // @scenario synchro/protocol#Channel configuration serializes
     const nlohmann::json channel_json = channel;
     synchro::SyncChannelConfig decoded_channel{};
     nlohmann::json::parse(channel_json.dump()).get_to(decoded_channel);
@@ -310,6 +321,7 @@ void test_stats_and_context_serialization() {
     generator.last_jitter_ns = -8;
     generator.max_jitter_ns = 9U;
 
+    // @scenario synchro/protocol#Statistics serialize
     const nlohmann::json generator_json = generator;
     synchro::SyncGeneratorStats decoded_generator{};
     nlohmann::json::parse(generator_json.dump()).get_to(decoded_generator);
@@ -337,6 +349,7 @@ void test_stats_and_context_serialization() {
     NX_CHECK(std::format("{}", consumer) == consumer.to_string());
 
     static_assert(sizeof(synchro::SyncContext) == 88U);
+    // @scenario synchro/consumer#Context serializes
     synchro::SyncContext context{};
     context.cycle_number = 2U;
     context.phase_index = 3U;

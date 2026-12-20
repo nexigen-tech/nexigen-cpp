@@ -1,9 +1,16 @@
 # Proposal
 
+> **State note (2026-12-20):** this change was archived before implementation
+> (`0/16` tasks) and has been restored to the active changes tree. The main
+> `quality/definition-of-done` spec already carries the five-scenario
+> requirement merged by that premature archive; the implementation, module
+> floors, ADR 0064 and documentation work below are still required. Baseline
+> facts are refreshed to the current tree after `coverage-debt-wave3`.
+
 ## Why
 
 Capability traceability is mechanically enforced (198/198 capabilities bound to
-existing tests), but scenario-level binding is still only **9 / 4 347 =
+existing tests), but scenario-level binding is still only **9 / 4 348 =
 0.21 %** against the 100 % target in `quality/ratchet.tsv`
 (`traceability.scenario - 0.15 100.0 2027-03-31`). All nine current bindings
 are partial capability starts:
@@ -22,7 +29,7 @@ another.
 
 Wave 1 should therefore be a bounded, auditable first slice of critical
 runtime paths plus the mechanism to ratchet staged progress without pretending
-all 4 347 scenarios are covered. Target capabilities (all scenario names exact):
+all 4 348 scenarios are covered. Target capabilities (all scenario names exact):
 
 | Capability | Total scenarios | Existing | Wave-1 additions |
 |---|---:|---:|---:|
@@ -35,16 +42,17 @@ all 4 347 scenarios are covered. Target capabilities (all scenario names exact):
 | `hw/can/transport` | 27 | 0 | 27 |
 | **Total** | **173** | **9** | **164** |
 
-With the spec-delta scenario added below, main-spec scenarios are 4 348 and
-the wave-1 global bound share is 173 / 4 348 = **3.98 %** (floor rounded down
-to 3.97 %), up from 0.21 %. Per-module bound shares are `core` 24/278 = 8.63 %,
-`canopen` 9/111 = 8.10 %, `exec` 15/459 = 3.26 %, `hw` 27/370 = 7.29 % and
-`synchro` 98/98 = 100.0 %.
+The main spec already contains the five-scenario requirement (4 348
+scenarios); the wave-1 global bound share is 173 / 4 348 = **3.98 %** (floor
+rounded down to 3.97 %), up from 0.21 %. Per-module bound shares are `core`
+24/278 = 8.63 %, `canopen` 9/111 = 8.10 %, `exec` 15/459 = 3.26 %, `hw`
+27/370 = 7.29 % and `synchro` 98/98 = 100.0 %.
 
-Baseline facts on the current tree (2026-12-20, after wave-4 implementation
-baseline): 19 modules, 620 headers (567 public + 53 detail), 249 `src/` `.cpp`,
-20 CLI tools, 198 capabilities, 1 524 requirements, 4 347 scenarios, 60 ADRs,
-339 archived changes; `quality/scenario-map.tsv` has 9 data rows.
+Baseline facts on the current tree (2026-12-20, after `coverage-debt-wave3`
+archived and this change restored active): 19 modules, 620 headers (567 public
++ 53 detail), 249 `src/` `.cpp`, 20 CLI tools, 198 capabilities, 1 524
+requirements, 4 348 scenarios, 62 ADRs, 341 archived changes;
+`quality/scenario-map.tsv` has 9 data rows.
 
 ## What Changes
 
@@ -129,8 +137,9 @@ baseline): 19 modules, 620 headers (567 public + 53 detail), 249 `src/` `.cpp`,
   `scripts/run-quality-gates.sh`, affected test binaries/scripts, canonical
   coverage tiers sequentially and full sequential
   `scripts/run-test-matrix.sh -j 64` (all 8 cells PASS, zero failures).
-- **Expected facts after archive (baseline current):** modules 19, headers 620
-  (567 public + 53 detail), `source_cpp` 249, CLI tools 20, capabilities 198,
-  requirements 1 524 unchanged; scenarios 4 347 → 4 348, ADRs 61 → 62,
-  archived changes 339 → 340. Refresh baseline cells if another active change
-  archives first.
+- **Expected facts after archive (baseline current active tree):** modules 19,
+  headers 620 (567 public + 53 detail), `source_cpp` 249, CLI tools 20,
+  capabilities 198, requirements 1 524, scenarios 4 348 unchanged; ADRs
+  62 → 63, archived changes 341 → 342. The main spec already has the
+  five-scenario requirement; implementation still adds ADR 0064 and archives
+  this change. Refresh baseline cells if another active change archives first.

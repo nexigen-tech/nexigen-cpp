@@ -21,7 +21,7 @@
 | `capabilities` | 198 |
 | `requirements` | 1524 |
 | `scenarios` | 4348 |
-| `adrs` | 62 |
+| `adrs` | 63 |
 | `archived_changes` | 342 |
 <!-- architecture-facts:end -->
 
@@ -2090,7 +2090,7 @@ python3 cmake/release_bar.py --skip-heavy  # без повторного coverag
 | fuzzing | шесть целей и 48-часовой/30-дневный статус `quality/fuzz-status.tsv` |
 | mutation | Mull по `core`/`chrono`/`com`, score против ratchet |
 | latency | `quality/latency.tsv` против `quality/latency-budget.tsv` и `quality/latency-history.tsv` (бюджет/регрессия, ADR 0039; ночной артефакт) |
-| traceability | capability → тест и scenario-map ratchet |
+| traceability | capability → тест (198/198) и scenario-map ratchet: **173 / 4348 = 3.98 %** сценариев (глобальный floor 3.97, target 100; staged module floors `core` 8.63, `canopen` 8.10, `exec` 3.26, `hw` 7.29, `synchro` 100.0; ADR 0064) |
 | safety | матрица `docs/safety/traceability.md` с owner/date |
 | maintainability | fan-in ≤150, installed-header count, header/cpp ratio, shim budget, foundational cap |
 | header-cost | `cmake/measure_header_cost.py` по `build-release-com/compile_commands.json`: протокол warmup+interleaved (9 колонок `runs`/`spread_pct`), максимум выборки ≤ 5000 мс, в отчёте медиана/p95 и худший spread (SKIP без configured build); графовые метрики решают, тайминг подтверждает (ADR 0060) |

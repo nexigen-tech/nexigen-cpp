@@ -1256,6 +1256,14 @@ if(NEXIGEN_COMPLEXITY_PYTHON)
     set_tests_properties(nexigen_json_vocabulary_gate PROPERTIES
         LABELS "quality" TIMEOUT 300)
 
+    # Scenario-map floor/target/annotation self-test (spec
+    # quality/definition-of-done): global and staged module ratchet rules.
+    add_test(NAME nexigen_scenario_map_selftest
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/cmake/gen_scenario_map.py" --self-test)
+    set_tests_properties(nexigen_scenario_map_selftest PROPERTIES
+        LABELS "quality" TIMEOUT 120)
+
     # Module layering gate (spec quality/module-layering): the rank table, the
     # foreign-detail rule and the shrink-only baseline, with the same inputs as
     # scripts/run-quality-gates.sh so both report the same verdict.

@@ -1415,12 +1415,17 @@ void test_start_status_stop() {
     NX_CHECK(status.apps.size() == 2);
     for (const exec::SuiteAppStatus& app : status.apps) {
         NX_CHECK(app.attempt == 1);
+        // @scenario exec/instance-lifecycle#Separate artifact root moves runtime streams
         NX_CHECK(file_exists(app.artifact_dir + "/stdout.log"));
         NX_CHECK(file_exists(app.artifact_dir + "/stderr.log"));
         NX_CHECK(file_exists(app.artifact_dir + "/app.jsonl"));
         NX_CHECK(file_exists(app.artifact_dir + "/metrics.jsonl"));
         NX_CHECK(file_exists(app.artifact_dir + "/traces.jsonl"));
+        // @scenario exec/instance-lifecycle#Four settings files are written
         NX_CHECK(file_exists(app.instance_dir + "/settings/logging.json"));
+        NX_CHECK(file_exists(app.instance_dir + "/settings/metrics.json"));
+        NX_CHECK(file_exists(app.instance_dir + "/settings/tracing.json"));
+        NX_CHECK(file_exists(app.instance_dir + "/settings/application.json"));
     }
 
     // A second start while the supervisor is alive is rejected.
@@ -1442,8 +1447,18 @@ void test_start_status_stop() {
         exec::read_json_file(alpha.instance_dir + "/settings/logging.json");
     NX_CHECK(logging_document.has_value());
     if (logging_document) {
+        // @scenario exec/instance-lifecycle#Artifact root relocates sink paths
         NX_CHECK((*logging_document)["log_root_directory"] == alpha.artifact_dir);
         NX_CHECK((*logging_document)["sink"]["path"] == alpha.artifact_dir + "/app.jsonl");
+    }
+    for (const auto* name : {"metrics.json", "tracing.json"}) {
+        const auto settings_document =
+            exec::read_json_file(alpha.instance_dir + "/settings/" + std::string(name));
+        NX_CHECK(settings_document.has_value());
+        if (settings_document) {
+            const std::string sink = (*settings_document)["sink"]["path"].get<std::string>();
+            NX_CHECK(sink.rfind(alpha.artifact_dir + "/", 0) == 0);
+        }
     }
 
     if (background_cpu >= 0) {

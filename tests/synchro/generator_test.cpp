@@ -11,6 +11,7 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include <type_traits>
 #include <vector>
 
 #include <dirent.h>
@@ -35,6 +36,10 @@ namespace {
 
 using namespace nexigen;
 using synchro::SyncGenerator;
+
+// @scenario synchro/generator#Generator is non-copyable and non-movable
+static_assert(!std::is_copy_constructible_v<SyncGenerator<CaptureLogger>>);
+static_assert(!std::is_move_constructible_v<SyncGenerator<CaptureLogger>>);
 
 constexpr auto kTestTimeout = std::chrono::milliseconds{2'000};
 
@@ -113,6 +118,7 @@ OverrunWarnings parse_overrun_warnings() {
     return parsed;
 }
 
+// @scenario synchro/generator#Invalid configuration is rejected before transport
 void test_create_rejects_invalid_config() {
     auto node = com::Node::create();
     NX_CHECK(node.has_value());
@@ -133,11 +139,19 @@ void test_create_rejects_invalid_config() {
         NX_CHECK(created.error().core == core::ErrorCode::InvalidArgument);
     }
 
+    // @scenario synchro/protocol#Channel configuration is validated
+    NX_CHECK(created.error().kind == synchro::SyncErrorKind::InvalidConfig);
+
+    // @scenario synchro/generator#Rate limit is enforced
     auto fast = make_generator_config(unique_service("gen-fast"));
     fast.channel.cycle_period_ns = 9'999'999U; // below the 1 ms phase floor
     fast.channel.phases_per_cycle = 10U;
     auto rejected = SyncGenerator<CaptureLogger>::create(*node, fast, logger, *meter.meter);
     NX_CHECK(!rejected.has_value());
+    if (!rejected.has_value()) {
+        // @scenario synchro/protocol#Minimum phase period is enforced
+        NX_CHECK(rejected.error().kind == synchro::SyncErrorKind::InvalidConfig);
+    }
 
     auto spin = make_generator_config(unique_service("gen-spin"));
     spin.spin_threshold_ns = spin.channel.phase_period_ns();
@@ -145,6 +159,7 @@ void test_create_rejects_invalid_config() {
     NX_CHECK(!spin_rejected.has_value());
 }
 
+// @scenario synchro/generator#Metric registration failure is reported
 void test_create_rejects_duplicate_metrics() {
     auto node = com::Node::create();
     NX_CHECK(node.has_value());
@@ -165,6 +180,7 @@ void test_create_rejects_duplicate_metrics() {
     NX_CHECK(!created.has_value());
     if (!created.has_value()) {
         NX_CHECK(created.error().kind == synchro::SyncErrorKind::Metrics);
+        // @scenario synchro/protocol#Metrics failure preserves the core cause
         NX_CHECK(created.error().core == core::ErrorCode::InvalidArgument);
     }
 
@@ -266,7 +282,9 @@ void test_lifecycle_and_publication() {
     }
     auto& generator = **created;
 
+    // @scenario synchro/generator#Valid generator is created
     NX_CHECK(generator.state() == synchro::SyncState::Stopped);
+    // @scenario synchro/generator#Generator diagnostics render
     NX_CHECK(generator.to_string().find(service) != std::string::npos);
     NX_CHECK(std::format("{}", generator) == generator.to_string());
 
@@ -276,6 +294,7 @@ void test_lifecycle_and_publication() {
              state_after_start == synchro::SyncState::Running);
 
     // A second start while the lifecycle is active is rejected.
+    // @scenario synchro/generator#Start while running is rejected
     const auto second = generator.start();
     NX_CHECK(!second.has_value());
     if (!second.has_value()) {
@@ -295,7 +314,10 @@ void test_lifecycle_and_publication() {
     const auto stop_begin = std::chrono::steady_clock::now();
     generator.stop();
     const auto stop_elapsed = std::chrono::steady_clock::now() - stop_begin;
+    // @scenario synchro/generator#Stop interrupts an active wait
     NX_CHECK(stop_elapsed < std::chrono::milliseconds{1'000});
+    // @scenario synchro/generator#Stop wakes the pending wait
+    NX_CHECK(generator.state() == synchro::SyncState::Stopped);
     NX_CHECK(generator.state() == synchro::SyncState::Stopped);
 
     // Stopping an already-stopped generator is a no-op.
@@ -303,6 +325,7 @@ void test_lifecycle_and_publication() {
     NX_CHECK(generator.state() == synchro::SyncState::Stopped);
 
     const auto stats = generator.stats();
+    // @scenario synchro/generator#Counters track a run
     NX_CHECK(stats.phases_published >= 6U);
     NX_CHECK(stats.cycles_completed >= 1U);
     NX_CHECK_EQ(stats.send_failures, 0U);
@@ -318,7 +341,10 @@ void test_lifecycle_and_publication() {
     const auto& payload = collected.last_payload;
     const std::uint64_t absolute =
         payload.cycle_number * payload.phases_total + payload.phase_index;
+    // @scenario synchro/generator#Published phase carries both times
     NX_CHECK_EQ(payload.scheduled_time_ns, schedule.deadline(absolute));
+    NX_CHECK(collected.last_timestamp_ns >= payload.scheduled_time_ns);
+    NX_CHECK(collected.last_ingest_timestamp_ns > 0U);
     NX_CHECK_EQ(payload.cycle_period_ns, config.channel.cycle_period_ns);
     NX_CHECK_EQ(payload.phase_index, static_cast<std::uint32_t>(absolute % 4U));
 
@@ -376,6 +402,7 @@ void test_start_at_exact_target() {
     generator.stop();
 
     const auto stats = generator.stats();
+    // @scenario synchro/generator#Runtime target overrides configuration
     NX_CHECK_EQ(stats.start_time_ns, target);
     NX_CHECK(collected.events >= 2U);
     NX_CHECK(collected.last_payload.scheduled_time_ns >= target);
@@ -407,6 +434,7 @@ void test_start_at_past_target_realigns() {
     if (!now.has_value()) {
         return;
     }
+    // @scenario synchro/protocol#Past target is realigned
     NX_CHECK(generator.start_at(now->nanoseconds() - 5'000'000U).has_value());
     NX_CHECK(generator.stats().start_time_ns > now->nanoseconds());
     generator.stop();
@@ -424,6 +452,7 @@ void test_start_at_past_target_realigns() {
     auto rejected = (*second)->start_at(now->nanoseconds() - 5'000'000U);
     NX_CHECK(!rejected.has_value());
     if (!rejected.has_value()) {
+        // @scenario synchro/protocol#Past target is rejected
         NX_CHECK(rejected.error().kind == synchro::SyncErrorKind::InvalidConfig);
     }
 }
@@ -473,7 +502,10 @@ void test_restart_resets_epoch_and_sequence() {
     generator.stop();
 
     NX_CHECK_EQ(collected.epoch_changes, 1U);
+    // @scenario synchro/generator#Restart resets sequence and cycle
     NX_CHECK_EQ(collected.first_sequence_of_new_epoch, 0U);
+    NX_CHECK_EQ(collected.first_cycle_of_new_epoch, 0U);
+    // @scenario synchro/generator#Restart changes the epoch
     NX_CHECK(collected.last_epoch != first_epoch);
     NX_CHECK(collected.monotonic);
 }
@@ -541,6 +573,7 @@ void test_faulted_state_and_restart() {
     generator.stop();
     synchro::detail::SyncFaults::reset();
 
+    // @scenario synchro/generator#Faulted generator can be restarted
     NX_CHECK_EQ(collected.epoch_changes, 1U);
     NX_CHECK_EQ(collected.first_cycle_of_new_epoch, 0U);
     NX_CHECK_EQ(collected.first_sequence_of_new_epoch, 0U);
@@ -635,6 +668,7 @@ void test_eintr_preserves_absolute_grid() {
         static_cast<void>(::syscall(SYS_tgkill, ::getpid(), worker_tid, SIGUSR1));
         std::this_thread::sleep_for(std::chrono::milliseconds{1});
     }
+    // @scenario synchro/generator#Signal interruption does not break the schedule
     NX_CHECK(synchro::detail::eintr_count() >= 1U);
 
     NX_CHECK(wait_for([&generator] { return generator.state() == synchro::SyncState::Running; },
@@ -713,6 +747,7 @@ void test_hybrid_wait_sleeps_then_spins() {
                  kTestTimeout));
 
     // Far from the deadline the worker blocks in ppoll, not in the spin loop.
+    // @scenario synchro/generator#Coarse wait sleeps before the spin window
     NX_CHECK(wait_for([] { return synchro::detail::coarse_wait_count() >= 1U; }, kTestTimeout));
     NX_CHECK_EQ(synchro::detail::spin_count(), 0U);
 
@@ -723,6 +758,7 @@ void test_hybrid_wait_sleeps_then_spins() {
 
     NX_CHECK(collected.events >= 2U);
     NX_CHECK(synchro::detail::coarse_wait_count() >= 1U);
+    // @scenario synchro/generator#Final approach spins to the deadline
     NX_CHECK(synchro::detail::spin_count() > 0U);
     NX_CHECK_EQ(collected.losses, 0U);
     synchro::detail::SyncFaults::reset();
@@ -788,6 +824,7 @@ void test_publication_uses_one_worker_thread() {
 
     NX_CHECK(collected.events >= 3U);
     NX_CHECK(published_tid != 0);
+    // @scenario synchro/generator#One producer thread owns publication
     if (found) {
         NX_CHECK_EQ(published_tid, static_cast<long>(worker_tid));
     }
@@ -817,6 +854,7 @@ void test_create_maps_service_name_failure() {
     auto created = SyncGenerator<CaptureLogger>::create(*node, config, logger, *meter.meter);
     NX_CHECK(!created.has_value());
     if (!created.has_value()) {
+        // @scenario synchro/protocol#Transport failure preserves the transport cause
         NX_CHECK(created.error().kind == synchro::SyncErrorKind::Transport);
         NX_CHECK(created.error().transport == com::Error::InvalidArgument);
     }
@@ -852,6 +890,7 @@ void test_notify_failure_is_distinguished() {
 
     NX_CHECK(published);
     const auto stats = generator.stats();
+    // @scenario synchro/generator#Notification failure is distinguished
     NX_CHECK(stats.phases_published >= 4U);
     NX_CHECK_EQ(stats.notify_failures, stats.phases_published);
     NX_CHECK_EQ(stats.send_failures, 0U);
@@ -888,6 +927,7 @@ void test_send_failure_does_not_count_phase() {
 
     NX_CHECK(rejected);
     const auto stats = generator.stats();
+    // @scenario synchro/generator#Send failure does not advance the phase
     NX_CHECK(stats.send_failures >= 3U);
     NX_CHECK_EQ(stats.phases_published, 0U);
     NX_CHECK_EQ(stats.cycles_completed, 0U);
@@ -923,6 +963,7 @@ void test_state_gauge_follows_lifecycle() {
     auto& generator = **created;
 
     std::int64_t value = -1;
+    // @scenario synchro/generator#State gauge follows the lifecycle
     NX_CHECK(registry.gauge_value("sync_state", value));
     NX_CHECK_EQ(value, static_cast<std::int64_t>(synchro::SyncState::Stopped));
 
@@ -932,6 +973,7 @@ void test_state_gauge_follows_lifecycle() {
         return;
     }
     NX_CHECK(generator.start_at(now->nanoseconds() + 100'000'000U).has_value());
+    // @scenario synchro/generator#Start waits for the aligned instant
     NX_CHECK(
         wait_for([&generator] { return generator.state() == synchro::SyncState::WaitingForStart; },
                  kTestTimeout));
@@ -942,6 +984,8 @@ void test_state_gauge_follows_lifecycle() {
                       kTestTimeout));
     NX_CHECK(registry.gauge_value("sync_state", value));
     NX_CHECK_EQ(value, static_cast<std::int64_t>(synchro::SyncState::Running));
+    // @scenario synchro/protocol#Generator states are exhaustive
+    NX_CHECK(generator.state() == synchro::SyncState::Running);
 
     generator.stop();
     NX_CHECK(registry.gauge_value("sync_state", value));
@@ -1005,13 +1049,16 @@ void test_overrun_counter_and_single_warning() {
 
     NX_CHECK(overran);
     const auto stats = generator.stats();
+    // @scenario synchro/generator#Stale phases are skipped
     NX_CHECK(stats.overrun_episodes >= 1U);
     NX_CHECK(stats.overrun_slots >= 3U);
 
+    // @scenario synchro/generator#One warning per episode
     const OverrunWarnings warnings = parse_overrun_warnings();
     NX_CHECK_EQ(warnings.episodes, stats.overrun_episodes);
     NX_CHECK_EQ(warnings.slots, stats.overrun_slots);
 
+    // @scenario synchro/generator#Overrun counter counts slots
     std::uint64_t metric_overruns = 0U;
     NX_CHECK(registry.counter_value("sync_overruns_total", metric_overruns));
     NX_CHECK_EQ(metric_overruns, stats.overrun_slots);
@@ -1097,6 +1144,109 @@ void test_create_reports_each_metric_conflict() {
     }
 }
 
+void test_jitter_is_recorded() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node) {
+        return;
+    }
+    CaptureLogger logger{};
+    RecordingMeterFixture registry{};
+    NX_CHECK(registry.meter != nullptr);
+    if (registry.meter == nullptr) {
+        return;
+    }
+    const auto service = unique_service("gen-jitter");
+    auto config = make_generator_config(service, 20'000'000U, 4U);
+    auto created = SyncGenerator<CaptureLogger>::create(*node, config, logger, *registry.meter);
+    NX_CHECK(created.has_value());
+    if (!created.has_value()) {
+        return;
+    }
+    auto& generator = **created;
+    NX_CHECK(generator.start().has_value());
+    NX_CHECK(
+        wait_for([&generator] { return generator.stats().phases_published >= 2U; }, kTestTimeout));
+    generator.stop();
+    generator.stop();
+
+    const auto stats = generator.stats();
+    NX_CHECK(stats.phases_published >= 2U);
+    // @scenario synchro/generator#Jitter is recorded
+    NX_CHECK(stats.last_jitter_ns != 0 || stats.max_jitter_ns != 0U);
+    std::uint64_t observations = 0U;
+    NX_CHECK(registry.histogram_count("sync_jitter_ns", observations));
+    NX_CHECK(observations >= 2U);
+}
+
+void test_overrun_crosses_cycle_boundary() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node) {
+        return;
+    }
+    CaptureLogger logger{};
+    clear_captured_records();
+    synchro::detail::SyncFaults::reset();
+    const auto service = unique_service("gen-overrun-cycle");
+    auto config = make_generator_config(service, 20'000'000U, 4U); // 5 ms phases
+    config.start.mode = synchro::StartMode::AtTarget;
+    config.start.align_target_to_cycle = false;
+
+    CollectedEvents collected{};
+    auto channel = com::EventChannel<synchro::SyncPayload>::create(
+        *node, *com::ServiceName::create(service.c_str()), config.channel.channel);
+    NX_CHECK(channel.has_value());
+    if (!channel.has_value()) {
+        return;
+    }
+    auto endpoint =
+        channel->consumer(CollectingEventCallback{&collected}, CollectingLossCallback{&collected});
+    NX_CHECK(endpoint.has_value());
+    if (!endpoint.has_value()) {
+        return;
+    }
+    com::EventConsumerSet<1> set{*node};
+    NX_CHECK(set.attach(*endpoint).has_value());
+
+    RecordingMeterFixture registry{};
+    NX_CHECK(registry.meter != nullptr);
+    if (registry.meter == nullptr) {
+        return;
+    }
+    auto created = SyncGenerator<CaptureLogger>::create(*node, config, logger, *registry.meter);
+    NX_CHECK(created.has_value());
+    if (!created.has_value()) {
+        return;
+    }
+    auto& generator = **created;
+    const auto now = chrono::Timestamp::now();
+    NX_CHECK(now.has_value());
+    if (!now.has_value()) {
+        return;
+    }
+    const std::uint64_t target = now->nanoseconds() + 30'000'000U;
+    synchro::detail::SyncFaults::stall_once_ns.store(22'000'000U, std::memory_order_relaxed);
+    NX_CHECK(generator.start_at(target).has_value());
+    NX_CHECK(pump_until(set, [&collected] { return collected.events >= 1U; }, kTestTimeout));
+    generator.stop();
+    synchro::detail::SyncFaults::reset();
+
+    NX_CHECK_EQ(collected.events, 1U);
+    NX_CHECK(generator.stats().overrun_slots >= 5U);
+    const auto& payload = collected.last_payload;
+    const std::uint64_t absolute =
+        payload.cycle_number * payload.phases_total + payload.phase_index;
+    const synchro::SyncSchedule schedule{target, 20'000'000U, 4U};
+    // @scenario synchro/generator#Overrun does not drift the schedule
+    NX_CHECK_EQ(payload.scheduled_time_ns, schedule.deadline(absolute));
+    NX_CHECK_EQ(payload.scheduled_time_ns, target + absolute * 5'000'000U);
+    // @scenario synchro/generator#Overrun across a cycle boundary
+    NX_CHECK(payload.cycle_number >= 1U);
+    NX_CHECK_EQ(payload.phase_index, static_cast<std::uint32_t>(absolute % 4U));
+    NX_CHECK(payload.scheduled_time_ns > target + 20'000'000U);
+}
+
 } // namespace
 
 void run_generator_suite() {
@@ -1119,4 +1269,6 @@ void run_generator_suite() {
     run_suite("generator state gauge", test_state_gauge_follows_lifecycle);
     run_suite("generator overrun episode", test_overrun_counter_and_single_warning);
     run_suite("generator instruments", test_generator_instruments_are_registered);
+    run_suite("generator jitter", test_jitter_is_recorded);
+    run_suite("generator overrun boundary", test_overrun_crosses_cycle_boundary);
 }

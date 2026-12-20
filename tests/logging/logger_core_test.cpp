@@ -125,6 +125,7 @@ void test_file_core_parity() {
     cfg.file_name = "core.jsonl";
     cfg.rotation.kind = RotationSchedule::None;
     NX_CHECK(logger.initialize(cfg).has_value());
+    logger.error("failed: {}", ErrorCode::SystemError);
 
     // The rejected second call leaves the live sink in place: the record
     // written by exercise_common still reaches the original file.
@@ -142,6 +143,8 @@ void test_file_core_parity() {
     NX_CHECK(size != SIZE_MAX);
     NX_CHECK(std::string_view(content, size).find("logger core parity 7") !=
              std::string_view::npos);
+    // @scenario core/result#Error code formats inside a log call
+    NX_CHECK(std::string_view(content, size).find("failed: SystemError") != std::string_view::npos);
 }
 
 /// (c) A real meter still binds through the inherited entry point.

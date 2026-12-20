@@ -56,6 +56,7 @@ void test_schedule_grid() {
     NX_CHECK_EQ(schedule.deadline(137U), 1'000U + 13U * 100U + 7U * 10U);
 
     // The grid is absolute: no deadline is derived from its predecessor.
+    // @scenario synchro/protocol#Phase deadlines never accumulate rounding drift
     for (std::uint64_t slot = 0U; slot < 50U; ++slot) {
         NX_CHECK_EQ(schedule.deadline(slot + 1U) - schedule.deadline(slot), 10U);
     }
@@ -155,7 +156,10 @@ void test_overrun_classification() {
 void test_resolve_start_next_cycle() {
     synchro::StartPolicy policy{};
     policy.mode = synchro::StartMode::NextCycle;
+    policy.target_time_ns = 1'150U;
 
+    // @scenario synchro/protocol#Next-cycle start ignores a target
+    // @scenario synchro/protocol#Auto-aligned start is strictly in the future
     auto resolved = synchro::resolve_start(1'000U, 100U, policy);
     NX_CHECK(resolved.has_value());
     NX_CHECK_EQ(resolved->start_time_ns, 1'100U);
@@ -183,6 +187,7 @@ void test_resolve_start_at_target() {
     policy.align_target_to_cycle = false;
     auto resolved = synchro::resolve_start(1'000U, 100U, policy);
     NX_CHECK(resolved.has_value());
+    // @scenario synchro/protocol#Future target is used exactly
     NX_CHECK_EQ(resolved->start_time_ns, 1'150U);
     NX_CHECK(!resolved->realigned);
 
@@ -190,6 +195,7 @@ void test_resolve_start_at_target() {
     policy.align_target_to_cycle = true;
     resolved = synchro::resolve_start(1'000U, 100U, policy);
     NX_CHECK(resolved.has_value());
+    // @scenario synchro/protocol#Future target is aligned to the grid
     NX_CHECK_EQ(resolved->start_time_ns, 1'200U);
 
     // A target already on the grid stays there.
@@ -201,12 +207,14 @@ void test_resolve_start_at_target() {
     // Past target rejected.
     policy.target_time_ns = 900U;
     policy.past_target = synchro::PastTargetPolicy::Reject;
+    // @scenario synchro/protocol#Past target is rejected
     NX_CHECK(!synchro::resolve_start(1'000U, 100U, policy).has_value());
 
     // Past target realigned to the next boundary.
     policy.past_target = synchro::PastTargetPolicy::RealignToNextCycle;
     resolved = synchro::resolve_start(1'000U, 100U, policy);
     NX_CHECK(resolved.has_value());
+    // @scenario synchro/protocol#Past target is realigned
     NX_CHECK_EQ(resolved->start_time_ns, 1'100U);
     NX_CHECK(resolved->realigned);
 
@@ -294,6 +302,7 @@ void test_tracker_transport_gap_reconciliation() {
     tracker.note_loss(loss(com::LossReason::TransportGap, 2U));
     observation = tracker.observe(header, position(0U, 8U)); // absolute 8
     NX_CHECK(!observation.resync);
+    // @scenario synchro/consumer#Transport gap plus generator overrun
     NX_CHECK_EQ(observation.generator_skips, 1U);
 }
 
@@ -316,6 +325,7 @@ void test_tracker_resync_causes() {
         synchro::SyncTracker tracker{};
         static_cast<void>(tracker.observe(header, position(5U, 5U)));
         const auto observation = tracker.observe(header_with_epoch(2U), position(5U, 6U));
+        // @scenario synchro/consumer#Epoch change resynchronizes
         NX_CHECK(observation.resync);
         NX_CHECK(observation.epoch_changed);
         NX_CHECK_EQ(observation.generator_skips, 0U);
@@ -345,6 +355,7 @@ void test_tracker_resync_causes() {
         synchro::SyncTracker tracker{};
         static_cast<void>(tracker.observe(header, position(3U, 0U)));
         const auto observation = tracker.observe(header, position(2U, 9U));
+        // @scenario synchro/consumer#Backward cycle resynchronizes
         NX_CHECK(observation.resync);
     }
 
@@ -366,6 +377,7 @@ void test_tracker_duplicate_and_reset() {
     // the duplicate sample itself.
     tracker.note_loss(loss(com::LossReason::Duplicate));
     auto observation = tracker.observe(header, position(0U, 1U));
+    // @scenario synchro/consumer#Duplicate is not a generator skip
     NX_CHECK(!observation.resync);
     NX_CHECK_EQ(observation.generator_skips, 0U);
 

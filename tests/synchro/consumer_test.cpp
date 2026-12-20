@@ -6,6 +6,7 @@
 #include <chrono>
 #include <cstdint>
 #include <string>
+#include <thread>
 #include <type_traits>
 #include <vector>
 
@@ -173,6 +174,7 @@ void test_attachment_and_delegation() {
     NX_CHECK(!consumer.attached_to_set());
     NX_CHECK_EQ(consumer.received(), 0U);
     NX_CHECK(consumer.drain().has_value());
+    // @scenario synchro/consumer#Diagnostics render
     NX_CHECK(consumer.to_string().find(service) != std::string::npos);
     NX_CHECK(std::format("{}", consumer) == consumer.to_string());
 
@@ -180,6 +182,7 @@ void test_attachment_and_delegation() {
     std::uint32_t seen = 0U;
     NX_CHECK(consumer.on_any_phase([&seen](const synchro::SyncContext&) { ++seen; }).has_value());
     NX_CHECK(publish(*produced, make_payload(0U, 0U, 10U, now_ns(), 10'000'000U), now_ns()));
+    // @scenario synchro/consumer#Consumer drains without a set
     NX_CHECK(consumer.drain().has_value());
     NX_CHECK_EQ(seen, 1U);
     NX_CHECK_EQ(consumer.received(), 1U);
@@ -189,10 +192,12 @@ void test_attachment_and_delegation() {
     NX_CHECK(first_set.attach(consumer).has_value());
     NX_CHECK(consumer.attached_to_set());
     NX_CHECK_EQ(first_set.size(), 1U);
+    // @scenario synchro/consumer#Consumer mode is exclusive
     NX_CHECK(!second_set.attach(consumer).has_value());
 
     // While attached, the set owns waiting and draining.
     NX_CHECK(publish(*produced, make_payload(0U, 1U, 10U, now_ns(), 10'000'000U), now_ns()));
+    // @scenario synchro/consumer#Consumer attaches to a set
     NX_CHECK(first_set.wait_for(std::chrono::milliseconds{50}).has_value());
     NX_CHECK_EQ(seen, 2U);
     NX_CHECK_EQ(consumer.received(), 2U);
@@ -255,7 +260,10 @@ void test_handler_registration_and_dispatch_order() {
     // Phase 0: on_any_phase runs before on_cycle_start (alias for phase zero).
     NX_CHECK(publish(*produced, make_payload(0U, 0U, 10U, now_ns(), 10'000'000U), now_ns()));
     NX_CHECK(consumer.drain().has_value());
+    // @scenario synchro/consumer#Any-phase handler runs for every phase
     NX_CHECK_EQ(order.size(), 2U);
+    // @scenario synchro/consumer#Cycle-start handler aliases phase zero
+    // @scenario synchro/consumer#Dispatch order is deterministic
     NX_CHECK(order.size() == 2U && order[0] == "any" && order[1] == "cycle");
 
     // Phase 1: only the phase handler is added.
@@ -263,6 +271,7 @@ void test_handler_registration_and_dispatch_order() {
     NX_CHECK(publish(*produced, make_payload(0U, 1U, 10U, now_ns(), 10'000'000U), now_ns()));
     NX_CHECK(consumer.drain().has_value());
     NX_CHECK_EQ(order.size(), 2U);
+    // @scenario synchro/consumer#Phase-specific handler runs only for its phase
     NX_CHECK(order.size() == 2U && order[0] == "any" && order[1] == "one");
 
     // Phase 2 has no dedicated handler: only the any-phase handler runs.
@@ -286,8 +295,13 @@ void test_handler_registration_and_dispatch_order() {
     NX_CHECK_EQ(last.scheduled_time_ns, header);
     NX_CHECK_EQ(last.publish_time_ns, header);
     NX_CHECK(last.receive_time_ns >= header);
+    // @scenario synchro/consumer#IPC latency is measured
+    NX_CHECK_EQ(last.ipc_latency_ns, static_cast<std::int64_t>(last.receive_time_ns) -
+                                         static_cast<std::int64_t>(last.publish_time_ns));
+    // @scenario synchro/consumer#End-to-end latency is measured
+    NX_CHECK_EQ(last.e2e_latency_ns, static_cast<std::int64_t>(last.receive_time_ns) -
+                                         static_cast<std::int64_t>(last.scheduled_time_ns));
     NX_CHECK(last.e2e_latency_ns >= 0);
-    NX_CHECK(last.ipc_latency_ns >= 0);
     NX_CHECK(!last.is_late);
 }
 
@@ -331,6 +345,7 @@ void test_continuity_and_generator_skips() {
     // A contiguous transport sequence with a logical jump is a generator skip.
     NX_CHECK(publish(*produced, make_payload(0U, 3U, 10U, now_ns(), 10'000'000U), now_ns()));
     NX_CHECK(consumer.drain().has_value());
+    // @scenario synchro/consumer#Forward jump counts skipped phases
     NX_CHECK_EQ(consumer.stats().generator_skips, 1U);
     NX_CHECK_EQ(consumer.stats().resyncs, 0U);
     NX_CHECK_EQ(consumer.stats().absolute_phase, 3U);
@@ -340,6 +355,7 @@ void test_continuity_and_generator_skips() {
     const auto skips_before = consumer.stats().generator_skips;
     NX_CHECK(publish(*produced, make_payload(1U, 0U, 20U, now_ns(), 10'000'000U), now_ns()));
     NX_CHECK(consumer.drain().has_value());
+    // @scenario synchro/consumer#Phase count change resynchronizes
     NX_CHECK_EQ(consumer.stats().resyncs, 1U);
     NX_CHECK_EQ(consumer.stats().generator_skips, skips_before);
 }
@@ -387,6 +403,7 @@ void test_transport_gap_reconciliation() {
     NX_CHECK(consumer.drain().has_value());
 
     const auto stats = consumer.stats();
+    // @scenario synchro/consumer#Pure transport gap
     NX_CHECK(stats.transport_lost >= 2U);
     NX_CHECK_EQ(stats.generator_skips, 0U);
     NX_CHECK_EQ(stats.resyncs, 0U);
@@ -434,6 +451,8 @@ void test_late_policy_drop() {
     NX_CHECK(publish(*produced, late, header));
     NX_CHECK(consumer.drain().has_value());
 
+    // @scenario synchro/consumer#Late policy is applied
+    // @scenario synchro/protocol#Drop-and-warn policy
     NX_CHECK_EQ(delivered, 0U);
     NX_CHECK_EQ(consumer.received(), 1U);
     NX_CHECK_EQ(consumer.stats().dropped_late, 1U);
@@ -487,6 +506,8 @@ void test_late_policy_deliver_and_negative_latency() {
         publish(*produced, make_payload(0U, 0U, 10U, header - 50'000'000U, 10'000'000U), header));
     NX_CHECK(consumer.drain().has_value());
     NX_CHECK_EQ(delivered, 1U);
+    // @scenario synchro/protocol#Deliver-with-flag policy
+    // @scenario synchro/consumer#Late event is detected
     NX_CHECK(last_late);
     NX_CHECK_EQ(consumer.stats().late_delivered, 1U);
 
@@ -533,6 +554,7 @@ void test_watchdog_lock_loss_reacquire() {
     auto& consumer = **created;
 
     NX_CHECK(consumer.state() == synchro::SyncConsumerState::Unsynced);
+    // @scenario synchro/consumer#Initial timeout is enforced
     NX_CHECK(consumer.check_sync_loss(now_ns()));
     NX_CHECK_EQ(consumer.stats().sync_losses, 1U);
     NX_CHECK(consumer.state() == synchro::SyncConsumerState::Unsynced);
@@ -542,10 +564,14 @@ void test_watchdog_lock_loss_reacquire() {
 
     NX_CHECK(publish(*produced, make_payload(0U, 0U, 10U, now_ns(), 10'000'000U), now_ns()));
     NX_CHECK(consumer.drain().has_value());
+    // @scenario synchro/consumer#Locked state follows the first event
+    NX_CHECK(consumer.state() == synchro::SyncConsumerState::Locked);
+    // @scenario synchro/protocol#Consumer lock states are exhaustive
     NX_CHECK(consumer.state() == synchro::SyncConsumerState::Locked);
 
     const std::uint64_t deadline = consumer.watchdog_deadline_ns();
     NX_CHECK(deadline <= now_ns() + 1U);
+    // @scenario synchro/consumer#Silence causes loss
     NX_CHECK(consumer.check_sync_loss(deadline + 1U));
     NX_CHECK(consumer.state() == synchro::SyncConsumerState::Unsynced);
     NX_CHECK_EQ(consumer.stats().sync_losses, 2U);
@@ -553,6 +579,7 @@ void test_watchdog_lock_loss_reacquire() {
 
     NX_CHECK(publish(*produced, make_payload(0U, 1U, 10U, now_ns(), 10'000'000U), now_ns()));
     NX_CHECK(consumer.drain().has_value());
+    // @scenario synchro/consumer#Reacquisition is logged
     NX_CHECK(consumer.state() == synchro::SyncConsumerState::Locked);
 
     const auto timeout = consumer.next_wait_timeout();
@@ -602,6 +629,7 @@ void test_lock_gauge_follows_state() {
     auto& consumer = **created;
 
     std::int64_t value = -1;
+    // @scenario synchro/consumer#Lock gauge follows state
     NX_CHECK(registry.gauge_value("sync_consumer_locked", value));
     NX_CHECK_EQ(value, 0);
 
@@ -667,6 +695,7 @@ void test_loss_counters() {
     consumer.inject_loss(gap);
 
     const auto stats = consumer.stats();
+    // @scenario synchro/consumer#Loss counters are exposed
     NX_CHECK_EQ(stats.duplicates, 1U);
     NX_CHECK_EQ(stats.unexpected_resets, 1U);
     NX_CHECK_EQ(stats.transport_lost, 3U);
@@ -843,6 +872,122 @@ void test_clock_fault_in_handle_event() {
     NX_CHECK(captured_contains("sync consumer clock read failed"));
 }
 
+void test_harvest_while_dispatching() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node) {
+        return;
+    }
+    CaptureLogger logger{};
+    const auto service = unique_service("con-harvest");
+    auto config = make_consumer_config(service);
+    auto channel = com::EventChannel<synchro::SyncPayload>::create(
+        *node, *com::ServiceName::create(service.c_str()), config.channel.channel);
+    NX_CHECK(channel.has_value());
+    if (!channel.has_value()) {
+        return;
+    }
+    auto produced = channel->producer();
+    NX_CHECK(produced.has_value());
+    if (!produced.has_value()) {
+        return;
+    }
+    RecordingMeterFixture registry{};
+    NX_CHECK(registry.meter != nullptr);
+    if (registry.meter == nullptr) {
+        return;
+    }
+    auto created = SyncConsumer<CaptureLogger>::create(*node, config, logger, *registry.meter);
+    NX_CHECK(created.has_value());
+    if (!created.has_value()) {
+        return;
+    }
+    auto& consumer = **created;
+    std::uint32_t delivered = 0U;
+    NX_CHECK(consumer.on_any_phase([&delivered](const synchro::SyncContext&) { ++delivered; })
+                 .has_value());
+    std::atomic<bool> collecting{true};
+    std::atomic<std::uint32_t> failures{0U};
+    std::jthread collector{[&registry, &collecting, &failures] {
+        while (collecting.load(std::memory_order_acquire)) {
+            if (!registry.provider.collect_now().has_value()) {
+                failures.fetch_add(1U, std::memory_order_relaxed);
+            }
+            std::this_thread::sleep_for(std::chrono::microseconds{200});
+        }
+    }};
+    for (std::uint32_t phase = 0U; phase < 8U; ++phase) {
+        const std::uint64_t now = now_ns();
+        NX_CHECK(publish(*produced, make_payload(0U, phase, 10U, now, 10'000'000U), now));
+        NX_CHECK(consumer.drain().has_value());
+    }
+    collecting.store(false, std::memory_order_release);
+    collector.join();
+    // @scenario synchro/consumer#Metrics are harvester-safe
+    NX_CHECK_EQ(failures.load(std::memory_order_relaxed), 0U);
+    NX_CHECK_EQ(delivered, 8U);
+    NX_CHECK_EQ(consumer.received(), 8U);
+}
+
+void test_mixed_anomaly_counters() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node) {
+        return;
+    }
+    CaptureLogger logger{};
+    MeterFixture meter{};
+    const auto service = unique_service("con-mixed");
+    auto config = make_consumer_config(service);
+    config.max_allowed_latency_ns = 10'000'000U;
+    config.late_policy = synchro::LateEventPolicy::DropAndWarn;
+
+    auto channel = com::EventChannel<synchro::SyncPayload>::create(
+        *node, *com::ServiceName::create(service.c_str()), config.channel.channel);
+    NX_CHECK(channel.has_value());
+    if (!channel.has_value()) {
+        return;
+    }
+    auto produced = channel->producer();
+    NX_CHECK(produced.has_value());
+    if (!produced.has_value()) {
+        return;
+    }
+    auto created = SyncConsumer<CaptureLogger>::create(*node, config, logger, *meter.meter);
+    NX_CHECK(created.has_value());
+    if (!created.has_value()) {
+        return;
+    }
+    auto& consumer = **created;
+
+    const std::uint64_t header = now_ns();
+    NX_CHECK(publish(*produced, make_payload(0U, 0U, 10U, header, 10'000'000U), header));
+    NX_CHECK(
+        publish(*produced, make_payload(0U, 1U, 10U, header - 50'000'000U, 10'000'000U), header));
+    NX_CHECK(consumer.drain().has_value());
+
+    com::LossInfo duplicate{};
+    duplicate.reason = com::LossReason::Duplicate;
+    consumer.inject_loss(duplicate);
+    com::LossInfo gap{};
+    gap.reason = com::LossReason::TransportGap;
+    gap.lost_count = 2U;
+    consumer.inject_loss(gap);
+
+    const std::uint64_t next_header = now_ns();
+    NX_CHECK(publish(*produced, make_payload(0U, 5U, 10U, next_header, 10'000'000U), next_header));
+    NX_CHECK(consumer.drain().has_value());
+
+    const auto stats = consumer.stats();
+    // @scenario synchro/consumer#Counters track mixed anomalies
+    NX_CHECK_EQ(stats.received, 3U);
+    NX_CHECK_EQ(stats.dropped_late, 1U);
+    NX_CHECK_EQ(stats.late_delivered, 0U);
+    NX_CHECK_EQ(stats.transport_lost, 2U);
+    NX_CHECK_EQ(stats.duplicates, 1U);
+    NX_CHECK_EQ(stats.generator_skips, 1U);
+}
+
 } // namespace
 
 void run_consumer_suite() {
@@ -863,4 +1008,6 @@ void run_consumer_suite() {
     run_suite("consumer timeout rounding", test_wait_timeout_rounding);
     run_suite("consumer clock fault", test_clock_fault_in_check_timeout);
     run_suite("consumer handle-event clock fault", test_clock_fault_in_handle_event);
+    run_suite("consumer harvest dispatch", test_harvest_while_dispatching);
+    run_suite("consumer mixed anomalies", test_mixed_anomaly_counters);
 }

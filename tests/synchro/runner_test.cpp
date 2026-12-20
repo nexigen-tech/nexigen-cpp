@@ -55,6 +55,7 @@ void test_create_and_ownership() {
     }
     auto& runner = **created;
 
+    // @scenario synchro/consumer#Runner owns one channel
     NX_CHECK_EQ(runner.wait_set().size(), 1U);
     NX_CHECK_EQ(runner.wait_set().capacity(), 16U);
     NX_CHECK(runner.consumer().attached_to_set());
@@ -107,6 +108,8 @@ void test_run_once_timeout_and_wake() {
     // The wait honors the watchdog-derived budget instead of busy-spinning; the
     // 20 ms window may elapse, but the call must not block for seconds.
     NX_CHECK(elapsed < std::chrono::milliseconds{1'000});
+    // @scenario synchro/consumer#Runner checks the watchdog
+    NX_CHECK_EQ(runner.consumer().stats().sync_losses, 1U);
 
     // A pending wake is consumed by the next wait.
     runner.wake_up();
@@ -164,6 +167,7 @@ void test_run_once_events() {
     auto outcome = runner.run_once();
     NX_CHECK(outcome.has_value());
     if (outcome.has_value()) {
+        // @scenario synchro/consumer#Runner drains a fired consumer
         NX_CHECK(*outcome == com::WaitOutcome::Events);
     }
     NX_CHECK_EQ(delivered, 1U);
@@ -231,6 +235,7 @@ void test_run_stops_promptly() {
     stop.request_stop();
     thread.join();
     const auto stop_elapsed = std::chrono::steady_clock::now() - stop_begin;
+    // @scenario synchro/consumer#Stop wakes the runner
     NX_CHECK(stop_elapsed < std::chrono::milliseconds{1'000});
     NX_CHECK(delivered.load(std::memory_order_relaxed) >= 1U);
     NX_CHECK(captured_contains("sync runner started"));

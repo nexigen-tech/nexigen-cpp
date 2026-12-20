@@ -11,6 +11,7 @@
 #include <fstream>
 #include <iterator>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -221,8 +222,9 @@ void test_terminated_by() {
 void test_resource_metadata() {
     const app::RunIdentity identity{"run-1", "/runs/run-1", "instance-1",
                                     "/runs/run-1/app/instance-1"};
-    const exec::ResourceMetadata metadata =
+    exec::ResourceMetadata metadata =
         exec::ResourceMetadata::from_identity(identity, "app", 12345, 67890);
+    metadata.proc_start_ticks = 123456ULL;
 
     NX_CHECK(metadata.run_id == "run-1");
     NX_CHECK(metadata.app_name == "app");
@@ -239,8 +241,21 @@ void test_resource_metadata() {
     exec::to_json(json, metadata);
     NX_CHECK(json["ppid"] == 67890);
 
+    // clang-format off
+    // @scenario exec/instance-lifecycle#resource.json uses the same names as the telemetry-layout contract
+    // clang-format on
+    NX_CHECK(json["run_id"] == metadata.run_id);
+    NX_CHECK(json["app_name"] == metadata.app_name);
+    NX_CHECK(json["instance_id"] == metadata.instance_id);
+    NX_CHECK(json["instance_dir"] == metadata.instance_dir);
+
+    // @scenario exec/instance-lifecycle#proc_start_ticks is serializable round-trip
+    NX_CHECK(json["proc_start_ticks"] == metadata.proc_start_ticks);
+    NX_CHECK(json.dump().find('\0') == std::string::npos);
+
     exec::ResourceMetadata parsed{};
     exec::from_json(json, parsed);
+    // @scenario exec/instance-lifecycle#Start metadata round-trips through JSON
     NX_CHECK(parsed.run_id == metadata.run_id);
     NX_CHECK(parsed.app_name == metadata.app_name);
     NX_CHECK(parsed.instance_id == metadata.instance_id);
@@ -249,11 +264,13 @@ void test_resource_metadata() {
     NX_CHECK(parsed.ppid == metadata.ppid);
     NX_CHECK(parsed.start_time_rfc3339 == metadata.start_time_rfc3339);
     NX_CHECK(parsed.start_time_mono_ns == metadata.start_time_mono_ns);
+    NX_CHECK(parsed.proc_start_ticks == metadata.proc_start_ticks);
     NX_CHECK(parsed.version == metadata.version);
 
     NX_CHECK(std::format("{}", metadata) == metadata.to_string());
 
     // Hostile JSON: arrays, wrong types, and extra fields change nothing.
+    // @scenario exec/instance-lifecycle#Hostile JSON leaves metadata unchanged
     exec::from_json(nlohmann::json::array(), parsed);
     NX_CHECK(parsed.run_id == metadata.run_id);
     exec::from_json(nlohmann::json{{"pid", "bad"}, {"ppid", nullptr}, {"extra", true}}, parsed);
@@ -382,6 +399,7 @@ void test_generate_settings() {
     const auto logging = exec::read_json_file(directory + "/settings/logging.json");
     NX_CHECK(logging.has_value());
     if (logging) {
+        // @scenario exec/instance-lifecycle#Logging settings use the correct root
         NX_CHECK((*logging)["log_root_directory"] == directory);
         NX_CHECK((*logging)["sink"]["path"] == directory + "/app.jsonl");
     }
@@ -398,6 +416,12 @@ void test_generate_settings() {
     NX_CHECK(tracing.has_value());
     if (tracing) {
         NX_CHECK((*tracing)["sink"]["path"] == directory + "/traces.jsonl");
+    }
+
+    // @scenario exec/instance-lifecycle#Every sink.path points under the instance directory
+    for (const auto& document : {*logging, *metrics, *tracing}) {
+        const std::string sink = document["sink"]["path"].get<std::string>();
+        NX_CHECK(sink.rfind(directory + "/", 0) == 0);
     }
 
     // The time-base history is suite-level (nexigen-chronod), not per instance.
@@ -518,6 +542,9 @@ void test_start_status_stop() {
                          core::ErrorCode::Conflict));
 
     const exec::ResourceMetadata metadata = read_resource(identity.instance_dir);
+    // @scenario exec/instance-lifecycle#resource.json is present after start
+    struct stat resource_status{};
+    NX_CHECK(::stat((identity.instance_dir + "/resource.json").c_str(), &resource_status) == 0);
     NX_CHECK(metadata.pid > 0);
     NX_CHECK(metadata.ppid > 0);
     // Identity anchor present on real starts (spec execution_manager/instance-lifecycle
@@ -527,6 +554,7 @@ void test_start_status_stop() {
     NX_CHECK(metadata.instance_dir == identity.instance_dir);
     NX_CHECK(::getsid(static_cast<pid_t>(metadata.pid)) != ::getsid(::getpid()));
 
+    // @scenario exec/instance-lifecycle#Directory layout is created on start
     for (const auto* name : {"logging.json", "metrics.json", "tracing.json"}) {
         struct stat status_info{};
         NX_CHECK(::stat((identity.instance_dir + "/settings/" + name).c_str(), &status_info) == 0);
@@ -550,6 +578,8 @@ void test_start_status_stop() {
     NX_CHECK(state == "stopped");
 
     const exec::ExitMetadata exit_metadata = read_exit(identity.instance_dir);
+    struct stat exit_file_status{};
+    NX_CHECK(::stat((identity.instance_dir + "/exit.json").c_str(), &exit_file_status) == 0);
     NX_CHECK(exit_metadata.terminated_by == exec::TerminatedBy::ExecutionManager);
     NX_CHECK(exit_metadata.signal.has_value());
     NX_CHECK(*exit_metadata.signal == SIGTERM);
@@ -560,7 +590,15 @@ void test_start_status_stop() {
     NX_CHECK(::kill(static_cast<pid_t>(metadata.pid), 0) != 0);
 
     // Atomic writes must not leave scratch files behind.
+    // @scenario exec/instance-lifecycle#Creating the layout before launch leaves no residual
     NX_CHECK(!has_temporary_files(identity.instance_dir));
+    for (const auto& entry : std::filesystem::directory_iterator(identity.instance_dir)) {
+        const std::string name = entry.path().filename().string();
+        static const std::set<std::string> expected{
+            "resource.json", "exit.json",    "settings",   "app.jsonl",
+            "metrics.jsonl", "traces.jsonl", "stdout.log", "stderr.log"};
+        NX_CHECK(expected.contains(name));
+    }
 
     reap_supervisors();
     remove_tree(root);
@@ -730,6 +768,40 @@ void test_self_exit_status() {
     remove_tree(root);
 }
 
+// --- Normal self exit with code 0 ---
+void test_normal_exit_zero() {
+    const std::string root = unique_dir("normalexit");
+    const app::RunIdentity identity = identity_for(root);
+    const std::vector<std::string> command{"/bin/sh", "-c", "sleep 1; exit 0"};
+
+    exec::ExecutionManager execution_manager;
+    const core::Status started = execution_manager.start(identity, k_test_app, command, 0);
+    NX_CHECK(started.has_value());
+    if (!started) {
+        remove_tree(root);
+        reap_supervisors();
+        return;
+    }
+
+    NX_CHECK(wait_until(
+        [&] {
+            struct stat status{};
+            return ::stat((identity.instance_dir + "/exit.json").c_str(), &status) == 0;
+        },
+        5000));
+
+    const exec::ExitMetadata exit_metadata = read_exit(identity.instance_dir);
+    // @scenario exec/instance-lifecycle#exit.json records a normal exit
+    NX_CHECK(exit_metadata.exit_code.has_value());
+    NX_CHECK(*exit_metadata.exit_code == 0);
+    NX_CHECK(!exit_metadata.signal.has_value());
+    NX_CHECK(exit_metadata.terminated_by == exec::TerminatedBy::Self);
+    NX_CHECK(exit_metadata.uptime_s >= 1);
+
+    reap_supervisors();
+    remove_tree(root);
+}
+
 // --- Identity supplied through the environment contract ---
 void test_env_identity_layout() {
     const std::string root = unique_dir("env");
@@ -750,6 +822,7 @@ void test_env_identity_layout() {
     NX_CHECK(started.has_value());
 
     const std::string instance_dir = root + "/env_app/env_instance";
+    // @scenario exec/instance-lifecycle#Non-null identity fields produce the same layout
     if (started) {
         for (const auto* name : {"logging.json", "metrics.json", "tracing.json"}) {
             struct stat status_info{};
@@ -961,6 +1034,7 @@ void test_sigkill_after_grace() {
     NX_CHECK(stopped.has_value());
 
     const exec::ExitMetadata exit_metadata = read_exit(identity.instance_dir);
+    // @scenario exec/instance-lifecycle#exit.json records a signal kill
     NX_CHECK(exit_metadata.terminated_by == exec::TerminatedBy::ExecutionManager);
     NX_CHECK(exit_metadata.signal.has_value());
     NX_CHECK(*exit_metadata.signal == SIGKILL);
@@ -1584,6 +1658,7 @@ int main() {
     run_suite("failed_exec_visible", test_failed_exec_visible);
     run_suite("recycled_pid_identity", test_recycled_pid_identity);
     run_suite("self_exit_status", test_self_exit_status);
+    run_suite("normal_exit_zero", test_normal_exit_zero);
     run_suite("env_identity_layout", test_env_identity_layout);
     run_suite("child_credentials", test_child_credentials);
     run_suite("cgroup_join", test_cgroup_join);

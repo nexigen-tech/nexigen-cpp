@@ -52,6 +52,35 @@ measurement tool, not an exemption. The three runner paths and the MCAP scan
 path are decomposed onto `benchmarks/recorder/run_common.hpp` and stay within
 the CCN budget.
 
+## Scenario binding ratchet
+
+`python3 cmake/gen_scenario_map.py --root . --check` scans exact
+`@scenario <capability>#<Scenario: heading>` annotations under `tests/`
+(`.cpp`, `.hpp`, `.sh`), validates capability and scenario names against
+`openspec/specs/**/spec.md`, regenerates `quality/scenario-map.tsv`
+(header + bound rows, unchanged schema) and enforces every
+`traceability.scenario` row in `quality/ratchet.tsv`. Global scope `-` is
+required; staged module scopes must name a module present in the specs
+(`core`, `canopen`, `exec`, `hw`, `synchro`, later waves), every target must
+stay 100 %, and target > floor must carry the configured `2027-03-31` date
+(rows whose target equals a complete 100 % floor may use `-`). A share below
+its floor fails naming the scope/module, measured share and floor; unknown
+module scopes, malformed/duplicate rows, unknown capability/scenario
+annotations and missing global rows fail too. Staged module shares are
+computed from the same parsed spec headings, so one subsystem's annotations
+cannot hide a regression or stalled wave in another.
+
+Current wave 1 (ADR 0064): **173 / 4 348 scenarios = 3.98 %** globally (floor
+**3.97**; target 100 dated 2027-03-31), with module floors `core` 8.63
+(24/278), `canopen` 8.10 (9/111), `exec` 3.26 (15/459), `hw` 7.29 (27/370) and
+`synchro` 100.0 (98/98; target=floor=100, dateless). The self-test is registered
+as CTest `nexigen_scenario_map_selftest` and covers global/module floor pass and
+fail, unknown module scope, target mismatch, dated/dateless target rules,
+unknown scenario/capability annotations and valid staged rows. Wave 1 binds
+seven capabilities (`core/result`, `canopen/decoders`, `exec/instance-lifecycle`,
+`synchro/{generator,consumer,protocol}`, `hw/can/transport`) truthfully beside
+real assertions; the residual 4 175 scenarios stay staged for later waves.
+
 ## RTTI policy
 
 ```sh

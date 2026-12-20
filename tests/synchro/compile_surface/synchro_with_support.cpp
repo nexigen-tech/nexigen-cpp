@@ -162,9 +162,11 @@ int main() {
         return 1;
     }
     logging::NullLogger logger{};
+    // @scenario synchro/generator#Generator creation uses installed support
     if (!check_generator(*node, logger)) {
         return 1;
     }
+    // @scenario synchro/consumer#Consumer and runner use installed support
     if (!check_consumer(*node, logger)) {
         return 1;
     }

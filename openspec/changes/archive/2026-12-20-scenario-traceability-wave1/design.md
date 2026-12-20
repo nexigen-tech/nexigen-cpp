@@ -4,8 +4,9 @@
 
 `cmake/gen_scenario_map.py` currently:
 - scans `openspec/specs/**/spec.md` for `Scenario:` headings, grouped by
-  capability (198 capabilities, 4 347 scenarios before this change; 4 348 after
-  the spec-delta scenario);
+  capability (198 capabilities, 4 348 scenarios; the five-scenario
+  `quality/definition-of-done` requirement is already in the main spec from the
+  premature archive);
 - scans `tests/**/*.{cpp,hpp,sh}` for `@scenario <capability>#<scenario>`
   comments, validates exact names, deduplicates `(capability, scenario)` and
   writes `quality/scenario-map.tsv` with columns
@@ -119,7 +120,8 @@ No other module gets a row in this wave; later waves add their module rows.
 
 ### D3. Ratchet rows and spec delta
 
-- Expected final rows after annotations and spec-delta scenario (4 348 total):
+- Expected final rows after annotations (4 348 total scenarios already in the
+  main spec):
   - `traceability.scenario\t-\t3.97\t100.0\t2027-03-31\t0064-scenario-traceability-wave1.md`
     (3.97 is floor rounded down from 173/4348 = 3.9788 %; if final measured
     differs by one scenario, set floor = floor down to two decimals of actual
@@ -139,7 +141,7 @@ No other module gets a row in this wave; later waves add their module rows.
   module/share/floor. Keep the four existing scenario names and add
   `Per-module staged floor falls` (net +1 scenario).
 - ADR 0064 (`docs/adr/0064-scenario-traceability-wave1.md`, Accepted,
-  2026-12-20): baseline 9/4347=0.21 %, capability table, 173/4348=3.98 %
+  2026-12-20): baseline 9/4348=0.21 %, capability table, 173/4348=3.98 %
   outcome, module floors, annotation/assertion policy, generator extension,
   residual 4 175 unbound scenarios and next-wave candidates (`com/publish-subscribe`
   73, `app/runtime`37, `app/application`72, `exec/process-supervision`78,
@@ -164,5 +166,6 @@ No other module gets a row in this wave; later waves add their module rows.
   `scripts/run-test-matrix.sh -j 64` (8 PASS, zero failures, only existing
   named skips); docs gates. Record evidence in ADR 0064/CHANGELOG; no logs
   committed. After archive facts: requirements 1 524 unchanged, scenarios
-  4 347 → 4 348, ADRs 61 → 62, archived changes 339 → 340; headers/source/
-  modules/CLI/capabilities unchanged.
+  4 348 unchanged (main spec already carries the delta scenario), ADRs
+  62 → 63, archived changes 341 → 342; headers/source/modules/CLI/capabilities
+  unchanged.
