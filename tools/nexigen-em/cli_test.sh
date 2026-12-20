@@ -67,4 +67,12 @@ sed "s|\"run_dir\":\"$DIR\"|\"run_dir\":\"/proc/nexigen-em-run\"|" "$DIR/suite.j
 expect_exit 1 --config "$DIR/bad-run.json" --run-id run-bad
 grep -q "start failed" "$DIR/out"
 
+# A valid machine manifest overrides the host capacity before start_suite.
+cat >"$DIR/valid-machine.json" <<EOF
+{"machines":[{"name":"host","function_groups":[{"name":"fg","id":"FG","states":["Off","Running"]}],
+ "processes":[{"name":"a","executable":"/bin/true","function_group_ref":"/host/FunctionGroups/FG"}]}]}
+EOF
+expect_exit 1 --config "$DIR/bad-run.json" --run-id run-machine --machine "$DIR/valid-machine.json"
+grep -q "start failed" "$DIR/out"
+
 echo "em cli checks passed"

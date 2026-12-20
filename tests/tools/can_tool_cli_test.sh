@@ -56,6 +56,7 @@ for bin in "$1" "$2" "$3" "$4"; do
     expect_exit 1 "$bin" --app-id X --channel can0
     expect_exit 1 "$bin" --app-id X --channel can0=vcan0
     expect_exit 1 "$bin" --app-id X --channel can0=vcan0 --backend hardware
+    expect_exit 1 "$bin" --app-id "bad id" --channel can0=vcan0 --backend virtual
 done
 
 # Hardware entry points share the parser contract and fail fast on the vendor

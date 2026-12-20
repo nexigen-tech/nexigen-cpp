@@ -1,6 +1,6 @@
 // Shared harness for the nexigen::synchro test suite.
 //
-// Zero-dependency style, mirroring tests/com/event_system_test.cpp: a plain
+// Zero-dependency style, mirroring tests/com/event_system_test_support.hpp: a plain
 // NX_CHECK counter, run_suite registration, a recording logger, and an armed
 // global allocation counter.
 #pragma once

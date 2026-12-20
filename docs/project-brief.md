@@ -18,10 +18,10 @@
 | `source_cpp` | 249 |
 | `cli_tools` | 20 |
 | `capabilities` | 198 |
-| `requirements` | 1523 |
-| `scenarios` | 4342 |
-| `adrs` | 58 |
-| `archived_changes` | 337 |
+| `requirements` | 1524 |
+| `scenarios` | 4347 |
+| `adrs` | 60 |
+| `archived_changes` | 339 |
 <!-- architecture-facts:end -->
 
 ## 1. Что это
@@ -200,9 +200,9 @@ scripts/run-test-matrix.sh -j 64   # авторитетная 8-ячеечная
   читаются из [`quality/ratchet.tsv`](../quality/ratchet.tsv) (не передаются как
   `-DNEXIGEN_COVERAGE_FAIL_UNDER`), контракт и правила скоринга — в
   [`docs/agents/quality-gates.md`](agents/quality-gates.md#coverage). Канонические
-  тиры: `scripts/validate.sh --tier coverage` (non-COM; измерено **96.6 %**,
+  тиры: `scripts/validate.sh --tier coverage` (non-COM; измерено **96.7 %**,
   `hw` 100.0 %), `--tier coverage-com` (COM + все три headless-вьювера, scope
-  `com-viewers`, измерено **95.2 %**, floor **95.2 %**, цель сведена к floor с
+  `com-viewers`, измерено **95.3 %**, floor **95.2 %**, цель сведена к floor с
   датой `-` по ADR 0058; `tools-hw` 100.0 %, `hw` COM 96.2 %, `com` 97.2 %,
   ветви `com` 87.4 %, floor 87.3) и быстрый `--tier viewers` (headless-контракт без
   coverage). COM без вьюверов использует scope `com`, non-COM — `-`.
@@ -210,8 +210,9 @@ scripts/run-test-matrix.sh -j 64   # авторитетная 8-ячеечная
   `check_build_budget.py`, `check_header_closure.py`; после волны 3 (ADR 0059)
   `json_reach_share` **1.8 %** (10 / 567), `json_direct_carriers` **8**
   (намеренные keepers), `header_closure_over_50` **3**, JSON-free список
-  **242** заголовка (+35), выборка header-cost **41** (максимум 2 095.9 ms <
-  5 000 ms). Inline diagnostic `to_json`-шаблоны и хелперы включают только
+  **242** заголовка (+35), выборка header-cost **41** (максимум 1 602.7 ms <
+  5 000 ms, худший spread 13.2 %, протокол warmup/interleaved; графовые метрики
+  решают, тайминг подтверждает — ADR 0060). Inline diagnostic `to_json`-шаблоны и хелперы включают только
   `nlohmann/json_fwd.hpp` и делегируют построение compiled-хелперам в
   существующих unit'ах (`src/metrics/snapshot_format.cpp`,
   `src/tracing/vocabulary_json.cpp`, `src/tracing/record_format.cpp`,

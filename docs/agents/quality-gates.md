@@ -764,8 +764,23 @@ Prerequisites: `clang++`, the pinned `clang-tidy` (or a matching package whose
 
 ```sh
 python3 cmake/check_build_budget.py --root .
-python3 cmake/measure_build_budget.py --build-dir build-tidy --samples 5
+python3 cmake/measure_build_budget.py --build-dir build-tidy --samples 5 --warmup 1
 ```
+
+The incremental measurement discards `--warmup` compiles (default one) per
+available fixed sample translation unit, then runs the `--samples` measured
+rounds (default five) in rotated interleaved TU order and reads each
+`ExecuteCompiler` duration from Clang's `-ftime-trace`. stdout prints each TU's
+sample count, median and `spread_pct`, and only the report-only
+`incremental_p95_ms` row (aggregate p95 over all measured durations) is replaced
+in the five-column `quality/build-budget.tsv`; every other row, comment and
+order stays byte-identical. The current recorded value is **728.4 ms**
+(2026-12-20, Clang 21.1.8 `build-tidy`; previous stale value 1 523.9 ms). One
+warmup compile per present sample TU adds 15 → 18 compiles for the three
+present fixed sample paths (two fixed sample entries for the old exec/logging
+locations are absent from the tree and warn); there is no gate, ceiling or
+spread threshold. `cmake/measure_build_budget.py --self-test` is compiler-free
+and CTest registers it as `nexigen_measure_build_budget_selftest`.
 
 `quality/build-budget.tsv` is the authority for the current build-budget rows:
 five enforced shrink-only rows (`public_headers`, `header_ratio`,
@@ -860,6 +875,8 @@ MCAP compile itself; production targets never link or inherit this exception
 
 ```sh
 python3 cmake/measure_header_cost.py --build-dir build-release-com --output quality/header-cost.tsv
+python3 cmake/measure_header_cost.py --build-dir build-release-com --runs 5 --warmup 1
+python3 cmake/measure_header_cost.py --self-test
 ```
 
 `cmake/header-cost-sample.txt` names 41 headers: the most-included public header
@@ -868,21 +885,43 @@ provider, telemetry-core and synchro declaration samples added by ADR 0050 and
 ADR 0053, and the six wave-3 samples added by ADR 0059: `tracing/tracer.hpp`,
 `tracing/scoped_span.hpp`, `tracing/composite_trace_sink.hpp`,
 `metrics/instrument_helpers.hpp`, `app/supervision_settings.hpp` and
-`logging/log_daemon_config.hpp`). The tool compiles each one
-standalone (`-fsyntax-only`, three runs) with the project's semantic front-end
-flags of the widest project translation unit in the build's compilation database
-and records the median, p95 and maximum per header together with the compiler,
-the flags and the date in `quality/header-cost.tsv`. Optimizer, LTO and codegen
-flags are dropped: the sample measures the front-end parse cost.
+`logging/log_daemon_config.hpp`). The tool validates every sampled header, then
+compiles each one standalone (`-fsyntax-only`) with the project's semantic
+front-end flags of the widest project translation unit in the build's
+compilation database: `--warmup` discarded warmup compiles per header (default
+one) followed by `--runs` measured rounds (default three) in rotated,
+interleaved header order. It records median, p95, maximum, `runs` and
+`spread_pct = 100 * (max - min) / median` (0.0 when median ≤ 0) per header with
+the compiler, flags and date. `quality/header-cost.tsv` starts with
+`# protocol	measure-header-cost-v1	warmup=<n>	rounds=<runs>` and a nine-column
+header (`header`, `median_ms`, `p95_ms`, `max_ms`, `compiler`, `flags`, `date`,
+`runs`, `spread_pct`); the old seven columns keep their names/order/format and
+all `#` lines are skipped by parsers. Optimizer, LTO and codegen flags are
+dropped: the sample measures the front-end parse cost.
 
 This is **not** a pre-commit gate, because runners vary by more than the
 improvements we chase. The release bar's `header-cost` row runs the measurement
-into a temporary file and fails when the tool fails or a sample's maximum exceeds
-the 5 000 ms hard bound; it reports the sample median and p95 and does not
-compare against the recorded numbers. A runner without a configured
-`build-release-com` reports the row as SKIP. The hard bound is 5 000 ms; the
-2026-12-20 wave-3 measurement's maximum is 2 095.9 ms, so a FAIL on a loaded
-runner means re-measure on a quiet machine, not relax a header.
+into a temporary file (default `--runs 3 --warmup 1`: 41 warmup + 123 measured =
+164 compiles), parses the nine-column rows, fails when the tool fails, a row is
+malformed or a sample's maximum exceeds the 5 000 ms hard bound, and reports the
+sample median, p95 and worst `spread_pct` with its header. It does not compare
+against recorded numbers or gate on spread. A runner without a configured
+`build-release-com` reports the row as SKIP. The committed `--runs 5` evidence
+run (2026-12-20) has max median 1 594.0 ms, max p95/max 1 602.7 ms and worst
+spread 13.2 % (`metrics/instrument_helpers.hpp`), so a FAIL on a loaded runner
+means re-measure on a quiet machine, not relax a header.
+
+**Decision rule (ADR 0060).** Deterministic include-graph metrics
+(`check_build_budget.py`, JSON-free and closure gates) decide compile-surface
+budget/floor/closure changes; sampled header cost and the report-only
+incremental p95 are corroborating evidence only. Before/after timing must use
+the warmup/interleaved protocol in the same session on a quiet host; if an
+unchanged control header drifts by more than **15 %** median (or a run reports
+an unstable spread), the timing result is inconclusive and re-run, and must not
+be cited as evidence for a budget change. The 15 % bound is a decision-process
+rule, not a release-bar failure threshold. `cmake/measure_header_cost.py
+--self-test` is compiler-free and CTest registers it as
+`nexigen_measure_header_cost_selftest`.
 
 ### Latency budget and regression
 
@@ -1157,7 +1196,14 @@ and branch percentages per module (gcov runs with `-b`), and the `coverage.branc
 rows gate branch coverage just like `coverage.module` gates lines. A module with
 a declared branch floor but no branch data fails instead of passing silently.
 The report prints the declared exclusions with their file/line counts and their
-reason.
+reason. Test-only tool sources — every compiled source or header under `tools/`
+whose path has a `tests/` segment or whose basename stem ends in `_test`/`_tests`
+— are reported separately as `test-only: N file(s), M line(s)` and excluded
+from the scored module and aggregate line/branch ratios; product headers they
+exercise still count. Test-only tool tests remain colocated under their tools;
+`cmake/coverage-exclusions.tsv` stays at its 7 COM / 2 non-COM product rows and
+never lists a test path. `coverage_report.py --self-test` is registered in CTest
+as the compiler-free `nexigen_coverage_report_selftest`.
 
 A non-COM floor is set to the measured value: `coverage_report.py` compares the
 displayed tenths with a 0.05 tolerance, which absorbs the one- or two-line drift
@@ -1196,7 +1242,19 @@ This is the lane that scores `synchro`, the `.com` module overrides and the
 The aggregate scope is selected from the configuration: COM with all three
 headless viewers uses the `coverage.total com-viewers` row (measured floor
 95.2, target collapsed to the floor with date `-` by ADR 0058); COM without
-viewers keeps `coverage.total com`; non-COM uses `coverage.total -`.
+viewers keeps `coverage.total com`; non-COM uses `coverage.total -`. On the
+2026-12-20 `test-architecture-hygiene` baseline (after product-only test-only
+classification and focused product tests), the canonical COM viewer-enabled
+tier reports 47 028 / 49 335 = 95.3 % lines (branch 25 233 / 30 019 = 84.1 %;
+test-only 29 files / 7 604 lines = 13.4 %), with `canview` 3 653 / 4 071 =
+89.7 % (branch 1 839 / 2 443 = 75.3 %), `logview` 2 889 / 3 163 = 91.3 %
+(branch 1 492 / 1 945 = 76.7 %), `videoview` 1 349 / 1 453 = 92.8 % (branch
+681 / 849 = 80.2 %), `tools` 4 771 / 5 075 = 94.0 % (branch 2 775 / 3 368 =
+82.4 %) and `tools-hw` 110 / 110 = 100.0 %; the non-COM tier reports
+26 917 / 27 846 = 96.7 % lines (branch 15 209 / 17 584 = 86.5 %; test-only 1
+file / 1 328 lines = 4.6 %), `tools` 1 584 / 1 619 = 97.8 % (branch 947 / 1 062
+= 89.2 %) and `hw` 197 / 197 = 100.0 %. Every existing ratchet floor and
+`cmake/coverage-exclusions.tsv` row stays unchanged.
 Configuring coverage with only one or two viewers fails with an error naming
 all three `NEXIGEN_BUILD_{CANVIEW,LOGVIEW,VIDEOVIEW}` options, and a missing
 `coverage.total` row for the selected scope fails configure instead of leaving
@@ -1260,6 +1318,22 @@ Re-admit a quarantined test only after its root cause is fixed and a recorded
 loop of 1 000 consecutive clean runs on a quiet host has passed; remove its row
 in the same change. The requirement and scenarios live in
 `quality/definition-of-done`.
+
+The 2026-12-20 `test-architecture-hygiene` work root-caused both known
+timing-sensitive suites without adding retries, quarantine rows or blanket
+timeout inflation. The ASan COM `nexigen_synchro_tests` `generator faulted
+restart` failure came from arming the clock fault before the first epoch event
+was delivered, so some runs had no prior epoch to compare against after
+restart; the test now pumps one event through the consumer set before arming
+the fault, and runner/integration waits use bounded event-driven conditions
+instead of fixed sleeps. The Release COM `nexigen_logging_tests` idle
+wake/stop and newer-barrier tests used tight scheduler-dependent bounds and a
+50 ms request-record sleep; the idle bound is a generous bounded deadline and
+the superseded-barrier test observes the recorded request through a test-only
+`NEXIGEN_LOGGING_TESTING` accessor; the strict Release latency benchmark keeps
+its pinned measurement placement through the metered/anti-spam and suppression
+windows without changing the 20 ns gate. Both suites were then verified by 100
+consecutive clean runs in each canonical cell and the full sequential matrix.
 
 ## CI
 

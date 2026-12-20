@@ -206,7 +206,8 @@ void test_restart_resync() {
     NX_CHECK(wait_for([&count] { return count.load(std::memory_order_relaxed) >= 5U; },
                       std::chrono::milliseconds{3'000}));
     (*generator)->stop();
-    std::this_thread::sleep_for(std::chrono::milliseconds{20});
+    NX_CHECK(wait_for([&generator] { return (*generator)->state() == synchro::SyncState::Stopped; },
+                      std::chrono::milliseconds{1'000}));
     NX_CHECK((*generator)->start().has_value());
     NX_CHECK(
         wait_for([&epoch_changes] { return epoch_changes.load(std::memory_order_relaxed) >= 1U; },
@@ -405,7 +406,8 @@ void test_multiple_channels_use_separate_runners() {
     std::stop_source stop{};
     std::jthread thread_a{[&runner_a, token = stop.get_token()] { (*runner_a)->run(token); }};
     std::jthread thread_b{[&runner_b, token = stop.get_token()] { (*runner_b)->run(token); }};
-    std::this_thread::sleep_for(std::chrono::milliseconds{20});
+    NX_CHECK(wait_for([&] { return captured_count("sync runner started") >= 2U; },
+                      std::chrono::milliseconds{1'000}));
 
     const auto now = chrono::Timestamp::now();
     const std::uint64_t header = now.has_value() ? now->nanoseconds() : 0U;

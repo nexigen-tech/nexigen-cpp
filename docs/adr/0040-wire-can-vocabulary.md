@@ -4,7 +4,7 @@
 - **Date:** 2026-12-14
 - **Scope:** `include/nexigen/wire/can/`, `src/wire/can/`, `include/nexigen/hw/can/`,
   `src/hw/can/`, `src/canopen/`, `tools/nexigen-can*`, `tests/wire/can/`,
-  `tests/hw/can/`, `tests/com/com_test.cpp`, `tests/tools/`,
+  `tests/hw/can/`, `tests/com/com_pubsub_test.cpp`, `tests/tools/`,
   `tests/packaging/consumer/hw_json.cpp`, `cmake/layering.tsv`,
   `cmake/link-targets.tsv`, `cmake/Coverage.cmake`, `cmake/json-free-headers.txt`,
   `cmake/header-cost-sample.txt`, `quality/header-cost.tsv`, `quality/ratchet.tsv`,

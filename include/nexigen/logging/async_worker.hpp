@@ -704,6 +704,17 @@ public:
         return {};
     }
 
+#if defined(NEXIGEN_LOGGING_TESTING)
+    /// @brief Test-only observation of the accepted flush request sequence.
+    ///
+    /// Lets tests wait for a concurrent `flush()` request to be recorded instead
+    /// of guessing with a fixed sleep. Compiled only into the logging test target.
+    /// @return Latest requested barrier sequence.
+    [[nodiscard]] std::uint64_t flush_request_count_for_test() const noexcept {
+        return flush_.requested.load(std::memory_order_acquire);
+    }
+#endif
+
     /// @brief Explain the last flush attempt.
     ///
     /// Empty after a successful flush (or before the first attempt) and otherwise

@@ -367,3 +367,30 @@ Before opening a change that touches module boundaries, answer in the proposal:
   `instance_stop` 14 → 7, `span_record` 10 → 9, `application_impl_definitions`
   149 → 148 and `telemetry_core_impl` 95 → 94, and the header-cost sample grows
   35 → 41; no public header, `.cpp`, module, edge or target was added.
+- 2026-12-20: `measurement-hardening` landed (ADR 0060). Deterministic
+  include-graph metrics remain the acceptance authority for compile-surface
+  changes; sampled timing is corroborating evidence only and is inconclusive
+  when an unchanged control header drifts more than 15 % median or the run's
+  spread is unstable. `cmake/measure_header_cost.py` gained discarded warmup
+  compiles, rotated interleaved measured rounds, `runs`/`spread_pct` columns
+  and a protocol comment in the nine-column `quality/header-cost.tsv`;
+  `cmake/measure_build_budget.py` gained warmup, interleaved sample TUs,
+  per-TU median/spread reporting and a compiler-free self-test while keeping
+  the five-column build-budget TSV and report-only `incremental_p95_ms`
+  (1 523.9 → 728.4 ms); `release_bar.py` parses nine columns and reports worst
+  spread without adding a spread gate or recorded-median comparison. Both new
+  self-tests are registered in CTest; no public header, `.cpp`, module, edge,
+  target or enforced budget row was added or changed.
+- 2026-12-20: `test-architecture-hygiene` landed (ADR 0061). The two COM test
+  monoliths were split by domain under `tests/com/` (including separate
+  `com_services_test.cpp` and shared support headers/sources) with the same
+  target/CTest names, suite order and check totals; every new file stays within
+  CCN 15. `cmake/coverage_report.py` now classifies `tools/` test-only paths
+  (`tests/` segment or `_test`/`_tests` basename stem) into a separately printed
+  test-only count excluded from scored module/aggregate ratios while product
+  headers covered by test objects remain scored; `coverage_report.py --self-test`
+  is a CTest entry. Existing coverage floors, ratchet rows and exclusions stayed
+  unchanged, backed by focused product tests in the colocated viewer/tool suites.
+  The synchro faulted-restart and logging idle/barrier test races were fixed at
+  their synchronization seams (bounded event-driven waits and a test-only logging
+  accessor), with no production hot-path or public-API change.

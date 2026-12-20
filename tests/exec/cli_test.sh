@@ -238,6 +238,7 @@ expect_exit 2 start --machine
 expect_exit 2 start --log-level
 expect_exit 2 stop
 expect_exit 2 999999999999999999999999 -- /bin/true
+expect_exit 2 start --timeout 999999999999999999999999 -- /bin/true
 expect_exit 2 start --run-id
 expect_exit 2 start --app
 expect_exit 2 start --instance
@@ -512,6 +513,7 @@ set -e
 grep -q "suite start failed" "$ROOT/digest.out"
 
 # Missing values for every value option.
+expect_exit 2 start --timeout 999999999999999999999999 -- /bin/true
 expect_exit 2 start --run-id
 expect_exit 2 start --app
 expect_exit 2 start --instance

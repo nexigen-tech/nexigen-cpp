@@ -518,6 +518,9 @@ void test_faulted_state_and_restart() {
     NX_CHECK(generator.start().has_value());
     NX_CHECK(wait_for([&generator] { return generator.state() == synchro::SyncState::Running; },
                       kTestTimeout));
+    // Deliver at least one event from the first epoch before arming the fault
+    // so the restart below is guaranteed to observe an epoch change.
+    NX_CHECK(pump_until(set, [&collected] { return collected.events >= 1U; }, kTestTimeout));
 
     // A clock fault inside the worker wait must publish `Faulted` and keep it.
     synchro::detail::SyncFaults::fail_clock = true;

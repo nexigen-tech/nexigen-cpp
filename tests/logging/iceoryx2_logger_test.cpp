@@ -1,7 +1,7 @@
 // Тесты nexigen::logging::Iceoryx2Logger (change add-iceoryx2-logger).
 // Сборка только при NEXIGEN_ENABLE_COM=ON (зависимость от nexigen::com).
 //
-// Самодостаточный харнес (NX_CHECK + run_suite), как tests/com/com_test.cpp:
+// Самодостаточный харнес (NX_CHECK + run_suite), как tests/com/com_test_support.hpp:
 // без override operator new — iceoryx2 (Rust через FFI) аллоцирует через
 // системный malloc, а не C++ operator new, так что arena-счётчик логирования
 // здесь не применим.
@@ -623,7 +623,7 @@ template <class Sink> void check_batch_notification(com::EventListener& listener
 // A rejected send_copy() is mapped to SystemError in the sink
 // (iceoryx2_sink.hpp:170-175) and surfaces through the worker's event-failure
 // latch. The COM transport has no deterministic delivery-failure injection
-// point (tests/com/com_test.cpp:163-170 pins the error mapping instead), so
+// point (tests/com/com_test_support.hpp:163-170 pins the error mapping instead), so
 // that latch path is covered end-to-end by FailingSink in
 // tests/logging/async_worker_test.cpp (event_failure_reporting); this suite
 // covers the batch/drop behavior.

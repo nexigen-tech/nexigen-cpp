@@ -1,5 +1,139 @@
 # Changelog
 
+## Unreleased — test-architecture-hygiene
+
+Split the two COM test monoliths into domain translation units, make tool-only
+test sources visibly non-product in the coverage denominator, restore every
+existing floor with real product tests, and root-cause the known logging and
+synchro timing flakes (ADR 0061; no public API, hot-path, module, target or
+floor change).
+
+- **COM test split.** `tests/com/com_test.cpp` (3 481 lines) became shared
+  support plus vocabulary, pub/sub, services, e2e, failures and thin main
+  files; `tests/com/event_system_test.cpp` (2 537 lines) became shared support
+  plus vocabulary, transport, waitset and thin main files. Existing
+  `nexigen_com_tests` / `nexigen_event_system_tests` names, compile definitions,
+  timeouts, suite order and check totals (1 385 / 785, 0 failed) are preserved;
+  each file is ≤ 1 000 lines and CCN ≤ 15; only the two existing target source
+  lists changed (`nexigen_configure_equivalence` green in COM and non-COM).
+- **Product-only coverage.** `cmake/coverage_report.py` classifies `tools/`
+  paths with a `tests/` segment or `_test`/`_tests` basename stem as a separate
+  `test-only` count excluded from scored module/aggregate line and branch ratios
+  while product headers exercised by tests still count; the exclusions table is
+  unchanged (7 COM / 2 non-COM rows). `--self-test` covers the classifier and
+  report contract and is registered as `nexigen_coverage_report_selftest`.
+  Focused tests in existing colocated suites raise product-only `canview` to
+  3 653 / 4 071 = 89.7 % and `tools` COM to 4 771 / 5 075 = 94.0 % with no
+  floor/exclusion edit. Canonical tiers (sequential `-j 64`): non-COM
+  26 917 / 27 846 = 96.7 % lines (branch 15 209 / 17 584 = 86.5 %), test-only 1
+  file / 1 328 lines; COM viewer-enabled 47 028 / 49 335 = 95.3 % lines (branch
+  25 233 / 30 019 = 84.1 %), `logview` 91.3 %, `videoview` 92.8 %, `canview`
+  89.7 %, `tools` 94.0 %, test-only 29 files / 7 604 lines.
+- **Timing-sensitive suites.** The synchro `generator faulted restart` flake was
+  a test ordering race (clock fault armed before the first epoch event reached
+  the collector); the test now pumps one event before arming the fault and
+  replaces fixed sleeps in runner/integration tests with bounded event-driven
+  waits. Logging idle wake bound and the superseded-barrier request handshake now
+  use a generous bounded deadline and a `NEXIGEN_LOGGING_TESTING` request-count
+  accessor instead of scheduler-sensitive 90 ms / 50 ms assumptions. The strict
+  Release latency benchmark now keeps its pinned measurement placement through
+  the metered/anti-spam and suppression windows (no threshold or product
+  change). No retries, quarantine rows or production hot-path changes.
+- **Decision record and docs.** Added `docs/adr/0061-test-architecture-hygiene.md`
+  with baseline, split map, classification semantics, product-only coverage
+  before/after tables, flake root causes and verification evidence; synchronized
+  `docs/agents/quality-gates.md`, `docs/agents/architecture-rules.md`,
+  `docs/architecture.md`, `docs/project-overview*.md` (+ paired Russian `.doc`),
+  `docs/project-brief.md`, `quality/traceability.tsv`, safety traceability old
+  file references and generated fact regions.
+- **Verification.** `coverage_report.py --self-test`,
+  `check_complexity.py --threshold 15`, `scripts/run-quality-gates.sh`,
+  `check_ratchet.py --root .` (54 gates), `check_traceability.py`,
+  `check_architecture_docs.py --root .` and `check_docs_links.py` green; both
+  canonical coverage tiers re-run sequentially with `-j 64` green (non-COM
+  50/50, 26 917 / 27 846 = 96.7 %, branch 15 209 / 17 584 = 86.5 %, ctest
+  493.60 s; COM 156/156, 47 028 / 49 335 = 95.3 %, branch 25 233 / 30 019 =
+  84.1 %, ctest 716.84 s). Stress loops: 100/100 Release COM logging (745 s),
+  100/100 ASan COM synchro (190 s), 100/100 Release COM synchro (140 s).
+  Targeted COM/event/logging/synchro tests, `nexigen_configure_equivalence`
+  (COM and non-COM) and `nexigen_coverage_report_selftest` pass. Full
+  sequential eight-cell `NEXIGEN_ICEORYX2_SOURCE_DIR=$PWD/build-release-com/_deps/iceoryx2-src
+  scripts/run-test-matrix.sh -j 64` passed all cells with zero failures
+  (`debug-nocom` 131/133, `debug-com` 239/240, `release-nocom` 131/133,
+  `release-com` 239/240, `tsan-nocom` 131/133, `tsan-com` 239/240, `asan-nocom`
+  131/133, `asan-com` 239/240; only the named pre-existing skips). After
+  archive, facts: requirements 1 524 unchanged, scenarios 4 345 → 4 347, ADRs
+  59 → 60, archived changes 338 → 339; modules 19, headers 620 (567 public +
+  53 detail), `source_cpp` 249, CLI tools 20 and capabilities 198 unchanged.
+
+## Unreleased — measurement-hardening
+
+Harden the compile-surface measurement protocol so deterministic include-graph
+metrics decide budget changes while sampled timing remains corroborating
+evidence (ADR 0060; no runtime/API/build-surface change, no budget ceiling or
+floor changes).
+
+- **Header-cost protocol v1.** `cmake/measure_header_cost.py` adds `--warmup`
+  (default 1) discarded warmups per header, rotated interleaved `--runs` rounds,
+  `spread_pct` and `runs` after the seven existing columns, a protocol comment
+  and a worst-spread summary; `--self-test` is compiler-free. Regenerated
+  `quality/header-cost.tsv` with `--runs 5 --warmup 1` on `build-release-com`:
+  41 rows × 9 columns, max median 1 594.0 ms, max p95/max 1 602.7 ms (were
+  2 052.3 / 2 095.9 ms), worst spread 13.2 %
+  (`metrics/instrument_helpers.hpp`), all maxima < 5 000 ms; sample composition
+  and row order unchanged.
+- **Release bar.** `cmake/release_bar.py::header_cost_verdict` parses the
+  nine-column rows, rejects malformed/short/non-numeric rows, reports
+  median/p95 plus worst spread and its header, keeps the 5 000 ms hard bound and
+  adds no recorded-median comparison or spread gate; self-test fixtures cover
+  the new shape, malformed rows and spread detail.
+- **Incremental measurement.** `cmake/measure_build_budget.py` adds `--warmup`
+  (default 1), rotated interleaved sample TUs, per-TU sample count/median/spread
+  output and compiler-free `--self-test`, preserving the fixed five sample TUs,
+  five-column build-budget TSV and report-only semantics. `quality/build-budget.tsv`
+  changes only `incremental_p95_ms` 1 523.9 → 728.4 ms (Clang 21.1.8
+  `build-tidy`, 15 samples over 3 present fixed sample TUs; a quiet re-run
+  recorded 731.5 ms with 2.2–5.9 % spreads). All enforced rows are
+  byte-identical.
+- **Decision record and tests.** Added `docs/adr/0060-measurement-protocol.md`
+  (graph metrics authoritative; timing corroborating; 15 % unchanged-control
+  median-drift bound; protocol, costs, rejected alternatives and caveats);
+  `quality/traceability.tsv` binds the two new CTest entries
+  `nexigen_measure_header_cost_selftest` and
+  `nexigen_measure_build_budget_selftest` (python3-missing SKIP blocks added).
+- **Docs.** Updated `docs/agents/quality-gates.md`,
+  `docs/agents/architecture-rules.md`, `docs/architecture.md`,
+  `docs/project-brief.md`, `docs/project-overview.md`,
+  `docs/project-overview-rus.md` (+ paired `.doc`), `quality/traceability.tsv`
+  and generated fact regions.
+- **Verification.** Targeted self-tests (`measure_header_cost.py`,
+  `measure_build_budget.py`, `release_bar.py`, `check_build_budget.py`) and
+  `check_can_client_header_cost.py --build-dir build-release-com` (median
+  959.3 ms) pass; `ctest --test-dir build-release-com -L quality -j 64` passes
+  47/47 quality tests; `scripts/run-quality-gates.sh`,
+  `check_traceability.py`, `check_architecture_docs.py --root .`,
+  `check_docs_links.py`, `check_vocabulary.py` and
+  `check_build_budget.py --root .` are green. Canonical coverage tiers run
+  sequentially with `-j 64`: non-COM 50/50 tests, 28 072 / 29 065 = 96.6 %
+  lines / 15 871 / 18 680 = 85.0 % branches (ctest 272.05 s, coverage 293 s);
+  COM 156/156 tests, 54 055 / 56 761 = 95.2 % lines / 27 448 / 33 765 = 81.3 %
+  branches (ctest 420.48 s, coverage 482 s), no floor/exclusion changes. Full
+  sequential eight-cell
+  `NEXIGEN_ICEORYX2_SOURCE_DIR=$PWD/build-release-com/_deps/iceoryx2-src scripts/run-test-matrix.sh -j 64`
+  passed all cells with zero failures: `debug-nocom` 130/132 (2 skipped,
+  111 s), `debug-com` 238/239 (1 skipped, 303 s), `release-nocom` 130/132
+  (101 s), `release-com` 238/239 (279 s), `tsan-nocom` 130/132 (230 s),
+  `tsan-com` 238/239 (434 s), `asan-nocom` 130/132 (314 s), `asan-com` 238/239
+  (415 s); only the named pre-existing `can_vcan_smoke` and COM-free
+  `nexigen_install_surface_test` skips remain. `graphify update .` and OpenSpec
+  archive completed (`openspec/changes/archive/2026-12-20-measurement-hardening`);
+  facts after archive: requirements 1 523 → 1 524, scenarios 4 342 → 4 345,
+  ADRs 58 → 59, archived changes 337 → 338; modules 19, headers 620
+  (567 public + 53 detail), `source_cpp` 249 and CLI tools 20 unchanged.
+  `check_architecture_docs.py --write` updated the fact regions, a second
+  `--write` updated 0 documents, and `--check-change-facts` on the archived
+  change reports archived after matches.
+
 ## Unreleased — compile-surface-wave3
 
 Remove the full `nlohmann/json.hpp` parser from inline diagnostic/template JSON

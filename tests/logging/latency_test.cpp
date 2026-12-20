@@ -261,20 +261,24 @@ void test_latency() {
     consumer.join();
     NX_CHECK(popped ==
              accepted_warm + accepted); // everything accepted (warmup included) is delivered
-    if (pinned) {                       // restore the process's original placement for later suites
-        static_cast<void>(
-            ::pthread_setaffinity_np(pthread_self(), sizeof(placement.orig), &placement.orig));
-    }
 
     std::printf("latency: best-of-%d accepted median %.2f ns (gate 20), filtered median %.3f ns "
                 "p99.9 %.3f ns max %.3f ns (ceiling 2), meas-overhead %.2f ns, ns/tick %.4f\n",
                 passes, medians.accepted, medians.filtered, medians.filtered_p999,
                 medians.filtered_max, medians.overhead, ns_per_tick);
 
+    // Keep the benchmark placement for every latency window (including the
+    // metered/anti-spam and suppression passes), so a migration to a cold or
+    // frequency-capped core cannot contaminate one window by 2x while the
+    // accepted/filtered windows stay on the pinned measurement core.
     [[maybe_unused]] const double metered_ns =
         measure_metered_accepted(ns_per_tick, medians.overhead);
     [[maybe_unused]] const double suppression_ns =
         measure_repeat_suppression_cost(ns_per_tick, medians.overhead);
+    if (pinned) { // restore the process's original placement for later suites
+        static_cast<void>(
+            ::pthread_setaffinity_np(pthread_self(), sizeof(placement.orig), &placement.orig));
+    }
 
 #if defined(NEXIGEN_LOGGING_STRICT_LATENCY) && !defined(NX_SANITIZER_BUILD)
     // The spec numbers: <= 20 ns median accepted enqueue; the filtered path's

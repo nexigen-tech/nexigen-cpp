@@ -35,6 +35,7 @@ import glob
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -211,6 +212,39 @@ def missing_compiled(compiled: set[str], seen: set[str],
                      excluded: dict[str, str]) -> list[str]:
     """Compiled sources that produced no gcov data and are not declared."""
     return sorted(path for path in compiled if path not in seen and path not in excluded)
+
+
+def is_test_source(path: str, source_dir: str) -> bool:
+    """Return whether a built source is a test-only tool translation unit.
+
+    Only paths under `tools/` are candidates. A `tests` path segment or a
+    basename stem ending in `_test`/`_tests` marks a test-only file; product
+    tool sources (`main.cpp`, `model/*.cpp`, ...) stay in the scored set.
+    """
+    root = os.path.realpath(source_dir)
+    name = os.path.realpath(path)
+    try:
+        rel = os.path.relpath(name, root)
+    except ValueError:
+        return False
+    rel = rel.replace(os.sep, "/")
+    if rel == ".." or rel.startswith("../"):
+        return False
+    parts = rel.split("/")
+    if not parts or parts[0] != "tools":
+        return False
+    if any(part == "tests" for part in parts):
+        return True
+    stem = os.path.splitext(parts[-1])[0]
+    return stem.endswith("_test") or stem.endswith("_tests")
+
+
+def test_only_paths(counts: dict, branches: dict,
+                    source_dir: str) -> set[str]:
+    """Return every test-only tool path present in gcov line/branch counts."""
+    paths = {path for path, _ in counts}
+    paths |= {path for path, _line, _index in branches}
+    return {path for path in paths if is_test_source(path, source_dir)}
 
 
 def summarize(counts: dict, branches: dict, source_dir: str) -> tuple[
@@ -457,9 +491,12 @@ def run_report(args: argparse.Namespace) -> int:
             "--require-exclusion needs the compilation database")
 
     counts, branches, seen = collect_line_counts(args.gcov, build_dir, source_dir, all_compiled)
+    test_only = test_only_paths(counts, branches, source_dir)
+    product_compiled = {path for path in compiled
+                        if not is_test_source(path, source_dir)}
     excluded = excluded_paths(compiled | seen, exclusions, source_dir)
     if args.require_exclusion:
-        missing = missing_compiled(compiled, seen, excluded)
+        missing = missing_compiled(product_compiled, seen, excluded)
         if missing:
             for path in missing:
                 rel = path[len(source_dir) + 1:]
@@ -468,17 +505,22 @@ def run_report(args: argparse.Namespace) -> int:
             print(f"coverage: {len(missing)} built file(s) would silently leave the denominator")
             return 1
     else:
-        for path in missing_compiled(compiled, seen, excluded):
+        for path in missing_compiled(product_compiled, seen, excluded):
             rel = path[len(source_dir) + 1:]
             print(f"coverage: warning: compiled source '{rel}' produced no gcov data")
 
     scored = {key: count for key, count in counts.items()
-              if key[0] not in excluded}
+              if key[0] not in excluded and key[0] not in test_only}
     scored_branches = {key: count for key, count in branches.items()
-                       if key[0] not in excluded}
+                       if key[0] not in excluded and key[0] not in test_only}
     (hit, total, branch_hit, branch_total, modules, branch_modules) = summarize(
         scored, scored_branches, source_dir)
     report_exclusions(counts, branches, compiled, seen, exclusions, source_dir)
+    test_only_lines = sum(1 for path, _line in counts if path in test_only)
+    built_lines = len(counts)
+    share = 100.0 * test_only_lines / built_lines if built_lines else 0.0
+    print(f"test-only: {len(test_only)} file(s), {test_only_lines} line(s) "
+          f"({share:.1f}% of the built source set)")
     failed = evaluate(args, hit, total, branch_hit, branch_total, modules,
                       branch_modules, module_gates, file_gates, branch_gates,
                       scored)
@@ -491,12 +533,16 @@ _FAKE_GCOV = """#!/usr/bin/env python3
 import gzip, json, os, sys
 note = sys.argv[-1]
 name = os.path.basename(note).removesuffix(".gcno")
-source = os.environ["FAKE_GCOV_SOURCE"]
-data = {"files": [{"file": source, "lines": [
-    {"line_number": 1, "count": 3, "branches": [
-        {"count": 2, "fallthrough": True, "throw": False},
-        {"count": 0, "fallthrough": False, "throw": False}]},
-    {"line_number": 2, "count": 0, "branches": []}]}]}
+cases = os.environ.get("FAKE_GCOV_CASES")
+if cases:
+    data = {"files": json.loads(cases)[os.path.basename(note)]}
+else:
+    source = os.environ["FAKE_GCOV_SOURCE"]
+    data = {"files": [{"file": source, "lines": [
+        {"line_number": 1, "count": 3, "branches": [
+            {"count": 2, "fallthrough": True, "throw": False},
+            {"count": 0, "fallthrough": False, "throw": False}]},
+        {"line_number": 2, "count": 0, "branches": []}]}]}
 with gzip.open(f"{name}.gcov.json.gz", "wt", encoding="utf-8") as handle:
     json.dump(data, handle)
 """
@@ -531,6 +577,21 @@ def self_test() -> int:
         if errors or len(entries) != 1:
             print(f"self-test FAILED: exclusion fixture produced {errors}")
             return 1
+
+        test_source_cases = {
+            "tools/x/tests/y.cpp": True,
+            "tools/x/tests/nested/helper.hpp": True,
+            "tools/x/model/foo_test.cpp": True,
+            "tools/nexigen-logview/ui/logview_ui_tests.cpp": True,
+            "tools/x/main.cpp": False,
+            "tools/x/model/foo.cpp": False,
+            "src/core/foo_test.cpp": False,
+        }
+        for rel_path, expected in test_source_cases.items():
+            actual = is_test_source(os.path.join(source_dir, rel_path), source_dir)
+            if actual != expected:
+                print(f"self-test FAILED: is_test_source({rel_path}) = {actual}")
+                return 1
 
         counts, branches, seen = collect_line_counts(fake, build_dir, source_dir, {source})
         if counts.get((source, 1)) != 3 or counts.get((source, 2)) != 0:
@@ -626,8 +687,87 @@ def self_test() -> int:
             print(module_out)
             return 1
 
+        # Test-only tool sources: lines/branches leave the scored totals and
+        # get their own summary, while product headers covered by a test object
+        # stay scored and a compiled test source without gcov data is not a
+        # missing product file.
+        product_header = os.path.join(source_dir, "include", "nexigen", "core", "thing.hpp")
+        test_file = os.path.join(source_dir, "tools", "x", "tests", "y.cpp")
+        missing_test = os.path.join(source_dir, "tools", "x", "tests", "missing_test.cpp")
+        os.makedirs(os.path.dirname(product_header), exist_ok=True)
+        os.makedirs(os.path.dirname(test_file), exist_ok=True)
+        with open(product_header, "w", encoding="utf-8") as handle:
+            handle.write("// product header\nint header() { return 1; }\n")
+        with open(test_file, "w", encoding="utf-8") as handle:
+            handle.write("int test_only() { return 1; }\n")
+        second_note = os.path.join(ojb, "test.gcno")
+        open(second_note, "w", encoding="utf-8").close()
+        os.environ["FAKE_GCOV_CASES"] = json.dumps({
+            "thing.gcno": [{
+                "file": source,
+                "lines": [
+                    {"line_number": 1, "count": 3, "branches": []},
+                    {"line_number": 2, "count": 0, "branches": []},
+                ],
+            }],
+            "test.gcno": [
+                {
+                    "file": product_header,
+                    "lines": [
+                        {"line_number": 1, "count": 4, "branches": []},
+                        {"line_number": 2, "count": 0, "branches": []},
+                    ],
+                },
+                {
+                    "file": test_file,
+                    "lines": [
+                        {"line_number": 1, "count": 5, "branches": [
+                            {"count": 3, "fallthrough": True, "throw": False},
+                            {"count": 0, "fallthrough": False, "throw": False}]},
+                        {"line_number": 2, "count": 5, "branches": []},
+                        {"line_number": 3, "count": 5, "branches": []},
+                        {"line_number": 4, "count": 5, "branches": []},
+                    ],
+                },
+            ],
+        })
+        with open(database, "w", encoding="utf-8") as handle:
+            json.dump([
+                {"file": source},
+                {"file": product_header},
+                {"file": test_file},
+                {"file": missing_test},
+            ], handle)
+        argv.require_exclusion = True
+        argv.fail_under = 0.0
+        argv.module_fail_under = []
+        held_argv = argparse.Namespace(**vars(argv))
+        captured = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(captured):
+                test_only_rc = run_report(held_argv)
+        finally:
+            os.environ.pop("FAKE_GCOV_CASES", None)
+        test_only_out = captured.getvalue()
+        if test_only_rc != 0:
+            print("self-test FAILED: test-only fixture failed the report")
+            print(test_only_out)
+            return 1
+        if "test-only: 1 file(s), 4 line(s)" not in test_only_out:
+            print("self-test FAILED: test-only summary missing or wrong")
+            print(test_only_out)
+            return 1
+        if not re.search(r"^core\s+2\s+4\s+50\.0%", test_only_out, re.MULTILINE):
+            print("self-test FAILED: test-only lines/branches leaked into product totals")
+            print(test_only_out)
+            return 1
+        if re.search(r"^tools\s", test_only_out, re.MULTILINE):
+            print("self-test FAILED: test-only tool bucket stayed in the module table")
+            print(test_only_out)
+            return 1
+
         print("coverage self-test: unexecuted zero, branches, exclusions, "
-              "missing-file fixture and floor gates checked")
+              "missing-file fixture, test-only classification and floor gates checked")
         return 0
 
 

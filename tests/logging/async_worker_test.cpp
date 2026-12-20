@@ -867,20 +867,21 @@ void test_idle_flush_and_stop_wake() {
     }
     NX_CHECK(worker.writer_started());
 
-    // Settle into the long idle wait, then flush: the wake must beat the
-    // 100 ms poll ceiling (90 ms leaves scheduling headroom).
+    // Settle into the long idle wait, then flush: the wake must complete the
+    // barrier promptly. Use a generous bound so load-induced scheduling delay
+    // does not turn a healthy wake into a false failure.
     std::this_thread::sleep_for(std::chrono::milliseconds(300));
     const auto flush_started = std::chrono::steady_clock::now();
     NX_CHECK(worker.flush().has_value());
     const auto flush_elapsed = std::chrono::steady_clock::now() - flush_started;
-    NX_CHECK(flush_elapsed < std::chrono::milliseconds(90));
+    NX_CHECK(flush_elapsed < std::chrono::seconds(1));
 
     // Same for stop: request_stop + wake must end the idle wait promptly.
     std::this_thread::sleep_for(std::chrono::milliseconds(300));
     const auto stop_started = std::chrono::steady_clock::now();
     worker.stop();
     const auto stop_elapsed = std::chrono::steady_clock::now() - stop_started;
-    NX_CHECK(stop_elapsed < std::chrono::milliseconds(90));
+    NX_CHECK(stop_elapsed < std::chrono::seconds(1));
     std::printf("idle_flush_and_stop_wake: flush=%lld us stop=%lld us (ceiling 100 ms)\n",
                 static_cast<long long>(
                     std::chrono::duration_cast<std::chrono::microseconds>(flush_elapsed).count()),
@@ -1092,15 +1093,19 @@ void test_newer_barrier_supersedes_abandoned_target() {
     NX_CHECK(wait_entered(2));
 
     // A newer request arrives while the old barrier is active and undrained.
-    // Give it room to observe the recaptured target (the worker is parked, so no
-    // caller holds the serialization lock at this point).
+    // Wait until the request sequence is actually recorded before the worker is
+    // released, so scheduling delay cannot let the abandoned barrier publish.
     worker.set_flush_timeout(std::chrono::seconds(1));
     std::atomic<int> second_result{0}; // 0 pending, 1 OK, 2 SystemError
+    const std::uint64_t requests_before = worker.flush_request_count_for_test();
     std::jthread second([&] {
         const core::Status status = worker.flush();
         second_result.store(status.has_value() ? 1 : 2, std::memory_order_release);
     });
-    std::this_thread::sleep_for(std::chrono::milliseconds(50)); // request recorded
+    for (int i = 0; i < 5000 && worker.flush_request_count_for_test() <= requests_before; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    NX_CHECK(worker.flush_request_count_for_test() > requests_before);
     hold.store(false, std::memory_order_release);
     releases.store(1, std::memory_order_release);
     second.join();

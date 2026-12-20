@@ -130,6 +130,27 @@ void test_budget_ring() {
     NX_CHECK(ring->capacity() >= 1024U);
 }
 
+void test_ring_move_assignment() {
+    auto first = canview::CanRecordRing::create(16U);
+    auto second = canview::CanRecordRing::create(32U);
+    NX_CHECK(first.has_value() && second.has_value());
+    if (!first || !second) {
+        return;
+    }
+    const std::uint8_t meta = canview::pack_frame_meta(canview::CanRecordKind::Frame);
+    static_cast<void>(
+        second->push(make_frame(1U), 0, canview::CanRecordView::no_node, meta, 0U, 0U));
+    *first = std::move(*second);
+    NX_CHECK(first->capacity() == 32U);
+    NX_CHECK(first->size() == 1U);
+    NX_CHECK(first->find(0U).has_value());
+    NX_CHECK(!first->to_string().empty());
+    NX_CHECK(!first->set_co_node_index(99U, 1U));
+    NX_CHECK(first->set_co_node_index(0U, 5U));
+    const auto updated = first->find(0U);
+    NX_CHECK(updated.has_value() && updated->co_node_index == 5U);
+}
+
 void test_queues_single_thread() {
     canview::StatusQueue statuses{};
     canview::StatusEvent status{};
@@ -201,6 +222,7 @@ void run_ring_tests() {
     test_ring_push_find_evict();
     test_synthetic_record();
     test_budget_ring();
+    test_ring_move_assignment();
     test_queues_single_thread();
     test_queues_cross_thread();
 }

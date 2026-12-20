@@ -213,8 +213,9 @@ void test_run_stops_promptly() {
     std::stop_source stop{};
     std::jthread thread{[&runner, token = stop.get_token()] { runner.run(token); }};
 
-    // Give the loop a moment to enter the wait, then publish an event.
-    std::this_thread::sleep_for(std::chrono::milliseconds{10});
+    // Wait for the run loop to announce itself before publishing an event.
+    NX_CHECK(wait_for([&] { return captured_contains("sync runner started"); },
+                      std::chrono::milliseconds{1'000}));
     const std::uint64_t header = runner_now_ns();
     auto payload = runner_payload(0U);
     payload.scheduled_time_ns = header;

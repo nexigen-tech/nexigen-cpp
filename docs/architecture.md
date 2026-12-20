@@ -19,10 +19,10 @@
 | `source_cpp` | 249 |
 | `cli_tools` | 20 |
 | `capabilities` | 198 |
-| `requirements` | 1523 |
-| `scenarios` | 4342 |
-| `adrs` | 58 |
-| `archived_changes` | 337 |
+| `requirements` | 1524 |
+| `scenarios` | 4347 |
+| `adrs` | 60 |
+| `archived_changes` | 339 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение и принципы
@@ -2072,20 +2072,27 @@ python3 cmake/release_bar.py --skip-heavy  # без повторного coverag
 | traceability | capability → тест и scenario-map ratchet |
 | safety | матрица `docs/safety/traceability.md` с owner/date |
 | maintainability | fan-in ≤150, installed-header count, header/cpp ratio, shim budget, foundational cap |
-| header-cost | `cmake/measure_header_cost.py` по `build-release-com/compile_commands.json`: максимум выборки ≤ 5000 мс, медиана/p95 в отчёте (SKIP без configured build) |
+| header-cost | `cmake/measure_header_cost.py` по `build-release-com/compile_commands.json`: протокол warmup+interleaved (9 колонок `runs`/`spread_pct`), максимум выборки ≤ 5000 мс, в отчёте медиана/p95 и худший spread (SKIP без configured build); графовые метрики решают, тайминг подтверждает (ADR 0060) |
 | supply-chain | CycloneDX SBOM, OSV, ABI (release artifacts) |
 
 Порог не понижается без ADR; `cmake/check_ratchet.py` валит такую попытку.
 Coverage-знаменатель — скомпилированный набор (`compile_commands.json`), а
 не только исполненные файлы; устаревшие `.gcno` прежней конфигурации не
-учитываются. Viewer-вьюеры собираются headless в CI: быстрый тир `viewers`
+учитываются. Test-only источники инструментов (сегмент `tests/` или суффикс
+`_test`/`_tests` под `tools/`) выводятся отдельной строкой `test-only` и не
+входят в оцениваемые line/branch-доли, тогда как product-заголовки,
+покрываемые test-объектами, остаются в скоре. Viewer-вьюеры собираются headless в CI: быстрый тир `viewers`
 проверяет контракт, а канонический `coverage-com` конфигурирует все три
 headless-вьювера, оценивает их модульные floor и применяет отдельный агрегатный
 scope `com-viewers`; для COM без вьюверов сохраняется `com`, для non-COM — `-`.
 Долг покрытия wave 2 закрыт 2026-12-19 (ADR 0058): `tools-hw` 100.0 %, `hw`
 100.0 % non-COM / 96.2 % COM, `com` 97.2 % (ветви 87.4 %, floor 87.3), `com-viewers` 95.2 %
 (branch 81.3 %); все шесть датированных целей сведены к измеренным floor с
-датой `-`, exclusions не добавлены. Тяжёлые тиры (`--tier sanitize`,
+датой `-`, exclusions не добавлены. На 2026-12-20 (`test-architecture-hygiene`)
+после отдельного учёта test-only и product-тестов измерено 26 917 / 27 846 =
+96.7 % non-COM (ветви 15 209 / 17 584 = 86.5 %) и 47 028 / 49 335 = 95.3 %
+`com-viewers` (ветви 25 233 / 30 019 = 84.1 %), `canview` 89.7 %, `logview`
+91.3 %, `videoview` 92.8 %, `tools` 94.0 %; floor/exclusions без изменений. Тяжёлые тиры (`--tier sanitize`,
 `--tier tidy`, `--tier viewers`, ночные fuzz/mutation/analyzer) и их
 prerequisites описаны в [docs/agents/quality-gates.md](agents/quality-gates.md).
 

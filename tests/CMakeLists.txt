@@ -148,6 +148,7 @@ add_executable(nexigen_logging_tests
     logging/log_frame_test.cpp
     logging/log_daemon_config_test.cpp)
 target_link_libraries(nexigen_logging_tests PRIVATE nexigen_logging Threads::Threads)
+target_compile_definitions(nexigen_logging_tests PRIVATE NEXIGEN_LOGGING_TESTING)
 # Ворота латентности ≤20 ns включаются только в Release/RelWithDebInfo (design D18):
 # числа под Debug/санитайзерами нерепрезентативны, тест тогда проверяет только
 # корректность (bounded-time, non-blocking), но не наносекунды.
@@ -843,7 +844,14 @@ set_tests_properties(nexigen_exec_time_budgets_tests PROPERTIES TIMEOUT 300)
 # Юнит-тесты nexigen::com — словарь ошибок, имена сервисов, Node и концепт
 # Message<T>. Только при NEXIGEN_ENABLE_COM=ON (зависимость от iceoryx2).
 if(NEXIGEN_ENABLE_COM)
-    add_executable(nexigen_com_tests com/com_test.cpp)
+    add_executable(nexigen_com_tests
+        com/com_test_support.cpp
+        com/com_vocabulary_test.cpp
+        com/com_pubsub_test.cpp
+        com/com_services_test.cpp
+        com/com_e2e_test.cpp
+        com/com_failures_test.cpp
+        com/com_test_main.cpp)
     target_link_libraries(nexigen_com_tests PRIVATE nexigen_com Threads::Threads)
 
     add_test(NAME nexigen_com_tests COMMAND nexigen_com_tests)
@@ -861,7 +869,12 @@ if(NEXIGEN_ENABLE_COM)
     add_test(NAME nexigen_com_branch_tests COMMAND nexigen_com_branch_tests)
     set_tests_properties(nexigen_com_branch_tests PROPERTIES TIMEOUT 60)
 
-    add_executable(nexigen_event_system_tests com/event_system_test.cpp)
+    add_executable(nexigen_event_system_tests
+        com/event_system_test_support.cpp
+        com/event_system_vocabulary_test.cpp
+        com/event_system_transport_test.cpp
+        com/event_system_waitset_test.cpp
+        com/event_system_test_main.cpp)
     target_link_libraries(nexigen_event_system_tests PRIVATE nexigen_com Threads::Threads)
     target_compile_definitions(nexigen_event_system_tests PRIVATE NEXIGEN_EVENT_SYSTEM_TESTING)
 
@@ -1380,6 +1393,27 @@ if(NEXIGEN_COMPLEXITY_PYTHON)
     set_tests_properties(nexigen_release_bar_selftest PROPERTIES
         LABELS "quality" TIMEOUT 120)
 
+    # Coverage report self-test (spec quality/coverage): denominator, declared
+    # exclusions and test-only tool source classification, compiler-free.
+    add_test(NAME nexigen_coverage_report_selftest
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/cmake/coverage_report.py" --self-test)
+    set_tests_properties(nexigen_coverage_report_selftest PROPERTIES
+        LABELS "quality" TIMEOUT 120)
+
+    # Compiler-free measurement-protocol self-tests (spec quality/header-cost,
+    # ADR 0060): warmup/interleaved rounds, spread/schema and row preservation.
+    add_test(NAME nexigen_measure_header_cost_selftest
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/cmake/measure_header_cost.py" --self-test)
+    set_tests_properties(nexigen_measure_header_cost_selftest PROPERTIES
+        LABELS "quality" TIMEOUT 120)
+    add_test(NAME nexigen_measure_build_budget_selftest
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/cmake/measure_build_budget.py" --self-test)
+    set_tests_properties(nexigen_measure_build_budget_selftest PROPERTIES
+        LABELS "quality" TIMEOUT 120)
+
     # clang-tidy gate (spec quality/tidy-baseline): the built-in rule self-test
     # (toolchain, version, grammar, families, PCH, write) and the scenario tests
     # with a stub analyzer (version gate before analysis, counted rows,
@@ -1663,6 +1697,14 @@ else()
     add_test(NAME nexigen_release_bar_selftest
         COMMAND sh -c "echo 'release-bar selftest: skipped (python3 not found)'; exit 77")
     set_tests_properties(nexigen_release_bar_selftest PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
+    add_test(NAME nexigen_measure_header_cost_selftest
+        COMMAND sh -c "echo 'measure-header-cost selftest: skipped (python3 not found)'; exit 77")
+    set_tests_properties(nexigen_measure_header_cost_selftest PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
+    add_test(NAME nexigen_measure_build_budget_selftest
+        COMMAND sh -c "echo 'measure-build-budget selftest: skipped (python3 not found)'; exit 77")
+    set_tests_properties(nexigen_measure_build_budget_selftest PROPERTIES
         SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
     add_test(NAME nexigen_latency_isolation_test
         COMMAND sh -c "echo 'latency isolation test: skipped (python3 not found)'; exit 77")

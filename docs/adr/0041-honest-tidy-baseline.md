@@ -214,7 +214,7 @@ Every removed row is explained:
 Every added row is a real undercount at `HEAD` under the pinned analyzer:
 28 groups (61 findings) that the old snapshot lacked, all absent under LLVM 21
 and all observed under LLVM 19; the largest is
-`tests/com/com_test.cpp bugprone-unchecked-optional-access` (19 sites).
+`tests/com/com_pubsub_test.cpp bugprone-unchecked-optional-access` (19 sites).
 
 The 242 rows added by `extract-wire-module` were **not** 21-only noise: all 85
 `(path, check)` groups they span are genuine findings under LLVM 21, 81 of 85

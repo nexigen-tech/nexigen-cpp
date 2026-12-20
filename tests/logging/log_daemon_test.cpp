@@ -27,6 +27,14 @@
 #include <nexigen/com/pubsub/transport_header.hpp>
 #include <nexigen/com/pubsub/waitset.hpp>
 #include <nexigen/chrono/civil_time.hpp>
+#include <nexigen/chrono/domain_coefficient.hpp>
+#include <nexigen/chrono/lock_state.hpp>
+#include <nexigen/chrono/service_flags.hpp>
+#include <nexigen/chrono/sync_mode.hpp>
+#include <nexigen/chrono/time_base_access.hpp>
+#include <nexigen/chrono/time_base_block.hpp>
+#include <nexigen/chrono/time_base_status.hpp>
+#include <nexigen/chrono/time_domain.hpp>
 #include <nexigen/chrono/timestamp.hpp>
 #include <nexigen/chrono/utc_offset.hpp>
 #include <nexigen/core/log_level.hpp>
@@ -1089,9 +1097,9 @@ void test_real_daemon_archive_name_edges() {
     std::error_code error;
     std::filesystem::create_directories(hour_dir, error);
 
-    const std::vector<std::string> malformed{"nexigen.bad.jsonl", "nexigen..jsonl",
-                                             "nexigen.7x.jsonl",  "other.log",
-                                             "nexigen.2.txt",     "nexigen.0.jsonl"};
+    const std::vector<std::string> malformed{
+        "nexigen.bad.jsonl", "nexigen..jsonl",  "nexigen.7x.jsonl", "other.log",
+        "nexigen.2.txt",     "nexigen.0.jsonl", "nexigen.1.jsonx"};
     for (const std::string& name : malformed) {
         std::ofstream file(hour_dir + "/" + name, std::ios::binary | std::ios::trunc);
         file << "seed";
@@ -1481,6 +1489,74 @@ void test_real_daemon_reports_write_failure() {
     cleanup_root(root);
 }
 
+// A published time base drives UTC in the JSON line; instants outside its
+// validity window emit an explicit null timestamp.
+void test_real_daemon_published_timebase() {
+    if (g_daemon_bin == nullptr || g_daemon_bin[0] == '\0') {
+        std::printf("  (skipped: no daemon binary path)\n");
+        return;
+    }
+    const std::string service = make_unique_service("Nexigen/Test/LogdTimeBase");
+    const std::string root = "/tmp/opencode/logd_timebase_" + std::to_string(::getpid());
+    const std::string log_dir = root + "/logs";
+    prepare_root(root, log_dir);
+
+    auto segment = chrono::time_base_access::TimeBaseSegment::create("/nexigen-timebase", 0x7465U);
+    NX_CHECK(segment.has_value());
+    if (!segment.has_value()) {
+        cleanup_root(root);
+        return;
+    }
+    constexpr std::int64_t kUtcBase = 1'700'000'000'000'000'000LL;
+    chrono::TimeBaseBlock block{};
+    block.status = chrono::TimeBaseStatus::Ready;
+    block.boot_token = 0x7465U;
+    block.domain_count = 1U;
+    block.rows[0].domain_id = chrono::k_realtime_domain_id;
+    block.rows[0].domain_class = chrono::TimeDomainClass::SystemClock;
+    block.rows[0].lock = chrono::LockState::Locked;
+    block.rows[0].epoch = 1U;
+    block.rows[0].scale_fwd_q32 = 1ULL << 32U;
+    block.rows[0].scale_rev_q32 = 1ULL << 32U;
+    block.rows[0].native_anchor = kUtcBase;
+    block.rows[0].canonical_anchor_ns = 2'000;
+    block.rows[0].valid_from_canonical = 1'000;
+    block.rows[0].valid_to_canonical = 1'000'000;
+    block.rows[0].valid_from_native = kUtcBase;
+    block.rows[0].valid_to_native = kUtcBase + 1'000'000;
+    block.rows[0].flags = chrono::DomainCoefficient::has_reverse_bit;
+    chrono::time_base_access::TimeBaseWriter{*segment->block()}.publish(block, 5'000U);
+
+    write_logd_config(root + "/config.json", service, log_dir);
+    const pid_t pid = spawn_logd(g_daemon_bin, root + "/config.json", root + "/out");
+    NX_CHECK(pid >= 0);
+    if (pid < 0) {
+        cleanup_root(root);
+        return;
+    }
+    NX_CHECK(wait_for_log_subdir(log_dir));
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    NX_CHECK(publish_frames(
+        service, {FrameSpec{"inside-window", 5'000U}, FrameSpec{"outside-window", 2'000'000U}}, 20,
+        std::chrono::milliseconds(50)));
+    NX_CHECK(logdir_contains(log_dir, "inside-window", 100));
+    NX_CHECK(logdir_contains(log_dir, "outside-window", 100));
+    bool null_timestamp = false;
+    std::error_code ec;
+    for (const auto& entry : std::filesystem::recursive_directory_iterator(log_dir, ec)) {
+        if (!entry.is_regular_file() || entry.file_size() == 0U) {
+            continue;
+        }
+        const std::string content = read_text_file(entry.path().string());
+        if (content.find("\"timestamp\":null,\"mono_ns\":2000000") != std::string::npos) {
+            null_timestamp = true;
+        }
+    }
+    NX_CHECK(null_timestamp);
+    stop_logd(pid);
+    cleanup_root(root);
+}
+
 } // namespace
 
 int main(int argc, char* argv[]) {
@@ -1505,6 +1581,7 @@ int main(int argc, char* argv[]) {
     run_suite("real_daemon_non_object", test_real_daemon_rejects_non_object_config);
     run_suite("real_daemon_shutdown_flush", test_real_daemon_flushes_on_shutdown);
     run_suite("real_daemon_write_failure", test_real_daemon_reports_write_failure);
+    run_suite("real_daemon_published_timebase", test_real_daemon_published_timebase);
     std::printf("TOTAL %d checks, %d failed\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

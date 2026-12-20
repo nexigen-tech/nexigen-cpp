@@ -15,12 +15,14 @@ report is absent). The script exits non-zero when any gate fails; a skip is
 reported but does not hide a failure.
 
 The `header-cost` gate runs `cmake/measure_header_cost.py` against
-`build-release-com` into a temporary file and fails when the tool fails or a
-sample exceeds the hard bound (`header-cost-metrics`, ADR 0030). It reports the
-sample median and p95; it does not compare against the recorded medians,
-because the runners vary by more than the improvements we chase. A runner
-without `build-release-com/compile_commands.json` reports the gate as SKIP, like
-the other artifact-only gates.
+`build-release-com` into a temporary file and fails when the tool fails, a row
+is malformed, or a sample exceeds the hard bound (`header-cost-metrics`,
+ADR 0030). It parses the nine-column protocol rows (ADR 0060), reports the
+sample median/p95 and the worst spread with its header, and does not compare
+against the recorded medians or gate on spread, because the runners vary by
+more than the improvements we chase. A runner without
+`build-release-com/compile_commands.json` reports the gate as SKIP, like the
+other artifact-only gates.
 
 Usage:
   release_bar.py [--root DIR] [--skip-heavy] [--report PATH]
@@ -63,16 +65,40 @@ def _percentile(values: list[float], fraction: float) -> float:
 
 
 def header_cost_verdict(rows: list[list[str]]) -> tuple[bool, str]:
-    """Verdict and report detail from the measured header-cost rows."""
+    """Verdict and report detail from the measured nine-column header-cost rows."""
     if not rows:
         return False, "the measurement produced no rows"
-    medians = [float(row[1]) for row in rows]
-    worst = max(rows, key=lambda row: float(row[3]))
-    if float(worst[3]) > HARD_BOUND_MS:
-        return False, (f"{worst[0]} {float(worst[3]):.0f} ms exceeds the "
+    parsed: list[tuple[str, float, float, float, float]] = []
+    for index, row in enumerate(rows, start=1):
+        if len(row) != 9:
+            name = row[0] if row and row[0] else "<empty>"
+            return False, (f"malformed header-cost row {index} ({name}): expected "
+                           f"9 columns, got {len(row)}")
+        header = row[0].strip()
+        if not header:
+            return False, f"malformed header-cost row {index}: empty header name"
+        try:
+            median = float(row[1])
+            p95 = float(row[2])
+            maximum = float(row[3])
+            runs = int(row[7])
+            spread = float(row[8])
+        except ValueError:
+            return False, (f"malformed header-cost row {index} ({header}): "
+                           "non-numeric value")
+        if runs < 1:
+            return False, (f"malformed header-cost row {index} ({header}): "
+                           "invalid run count")
+        parsed.append((header, median, p95, maximum, spread))
+    medians = [row[1] for row in parsed]
+    worst = max(parsed, key=lambda row: row[3])
+    if worst[3] > HARD_BOUND_MS:
+        return False, (f"{worst[0]} {worst[3]:.0f} ms exceeds the "
                        f"{HARD_BOUND_MS:.0f} ms hard bound")
-    return True, (f"{len(rows)} header(s): median {_percentile(medians, 0.5):.0f} ms, "
-                  f"p95 {_percentile(medians, 0.95):.0f} ms")
+    worst_spread = max(parsed, key=lambda row: row[4])
+    return True, (f"{len(parsed)} header(s): median {_percentile(medians, 0.5):.0f} ms, "
+                  f"p95 {_percentile(medians, 0.95):.0f} ms, worst spread "
+                  f"{worst_spread[4]:.1f}% on {worst_spread[0]}")
 
 
 def latency_verdict(text: str) -> tuple[bool, str]:
@@ -222,21 +248,38 @@ def run(root: Path, report: Path, skip_heavy: bool, strict: bool) -> int:
 
 
 def self_test() -> int:
+    def row(header: str, median: str, p95: str, maximum: str,
+            runs: str = "3", spread: str = "1.0") -> list[str]:
+        return [header, median, p95, maximum, "/usr/bin/c++", "-std=c++23",
+                "2026-12-20", runs, spread]
+
     cases = [
-        ([["core/a.hpp", "900.0", "950.0", "980.0"]], True, "within the bound"),
-        ([["app/x.hpp", "4900.0", "5100.0", "6200.0"]], False, "over the bound"),
-        ([["h.hpp", "4900.0", "5000.0", "5000.0"]], True, "exactly at the bound"),
+        ([row("core/a.hpp", "900.0", "950.0", "980.0")], True, "within the bound"),
+        ([row("app/x.hpp", "4900.0", "5100.0", "6200.0")], False, "over the bound"),
+        ([row("h.hpp", "4900.0", "5000.0", "5000.0")], True, "exactly at the bound"),
         ([], False, "no rows"),
+        ([["core/a.hpp", "900.0", "950.0", "980.0"]], False, "malformed"),
+        ([row("bad.hpp", "oops", "950.0", "980.0")], False, "malformed"),
+        ([row("bad.hpp", "900.0", "950.0", "980.0", runs="0")], False, "malformed"),
     ]
     for rows, expected, label in cases:
         passed, detail = header_cost_verdict(rows)
         if passed != expected:
             print(f"self-test FAILED: {label} returned {passed} ({detail})")
             return 1
-    passed, detail = header_cost_verdict([["a.hpp", "100.0", "100.0", "100.0"],
-                                          ["b.hpp", "200.0", "200.0", "200.0"],
-                                          ["c.hpp", "300.0", "300.0", "300.0"]])
-    if not passed or "median 200 ms" not in detail or "p95 300 ms" not in detail:
+    for rows, label in [
+        ([["core/a.hpp", "900.0", "950.0", "980.0"]], "short row"),
+        ([row("bad.hpp", "oops", "950.0", "980.0")], "non-numeric row"),
+    ]:
+        passed, detail = header_cost_verdict(rows)
+        if passed or "malformed" not in detail:
+            print(f"self-test FAILED: a malformed row ({label}) was not rejected ({detail})")
+            return 1
+    passed, detail = header_cost_verdict([row("a.hpp", "100.0", "100.0", "100.0", spread="5.0"),
+                                          row("b.hpp", "200.0", "200.0", "200.0", spread="25.5"),
+                                          row("c.hpp", "300.0", "300.0", "300.0", spread="10.0")])
+    if not passed or "median 200 ms" not in detail or "p95 300 ms" not in detail or \
+            "worst spread 25.5% on b.hpp" not in detail:
         print(f"self-test FAILED: the sample statistics are wrong ({detail})")
         return 1
     latency_rows = ("# scenario\tmethod\tsamples\tp50_ns\tp99_ns\tp99_9_ns\tmax_ns\t"
@@ -328,8 +371,9 @@ def self_test() -> int:
             print("self-test FAILED: a missing latency artifact is not SKIP without --strict")
             return 1
     print("release-bar self-test: header-cost verdict (within, over, at the bound, empty, "
-          "statistics), the latency budget PASS/breach/missing-budget/missing-history verdicts "
-          "and the missing-artifact SKIP/--strict path checked")
+          "malformed/short rows, statistics and worst-spread detail), the latency budget "
+          "PASS/breach/missing-budget/missing-history verdicts and the missing-artifact "
+          "SKIP/--strict path checked")
     return 0
 
 

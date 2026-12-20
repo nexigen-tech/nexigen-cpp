@@ -743,6 +743,13 @@ void test_ensure_focused_state() {
     if (focused != nullptr) {
         NX_CHECK(focused->id() == *first);
         NX_CHECK(model.focused_id() == *first);
+        focused->set_aliases("channel", "node");
+        NX_CHECK(focused->channel_alias() == "channel");
+        NX_CHECK(focused->node_alias() == "node");
+        NX_CHECK(!focused->to_string().empty());
+        NX_CHECK(!focused->toggle_bookmark(99U));
+        focused->toggle_selection(99U);
+        focused->select_only(99U);
     }
 
     // An existing focus is preserved.

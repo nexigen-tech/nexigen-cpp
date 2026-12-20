@@ -576,6 +576,71 @@ constexpr std::uint64_t kFixtureRealtimeBase = 1'700'000'000'000'000'000ULL;
 
 // Scenario checks ------------------------------------------------------------
 
+[[nodiscard]] bool write_bulk_video_fixture(const std::string& root, std::size_t frame_count) {
+    nexigen::recorder::StorageSettings settings{};
+    settings.session_root = root;
+    settings.session_id = "sess";
+    settings.video_frame_buffer_bytes = 16384;
+    settings.write_buffer_bytes = 8192;
+    settings.index_buffer_bytes = 4096;
+    settings.index_stride_bytes = 4096;
+    settings.index_interval_ns = 1;
+    settings.max_record_bytes = 8192;
+    settings.min_free_bytes = 0;
+    auto writer = nexigen::recorder::SessionWriter::create(settings);
+    if (!writer.has_value()) {
+        return false;
+    }
+    nexigen::recorder::SchemaDeclare schema{};
+    schema.id = 1;
+    schema.name = "test.BulkVideo";
+    schema.encoding = "jsonschema";
+    schema.data = json_bytes(R"({"fields":[]})");
+    if (!writer->declare_schema(schema).has_value()) {
+        return false;
+    }
+    const auto channel = writer->declare_channel(
+        "test/bulkvideo", 1, nexigen::recorder::DatasetKind::Video, "nexigen.pod");
+    if (!channel.has_value()) {
+        return false;
+    }
+    nexigen::recorder::VideoStreamConfig config{};
+    config.set_stream_name("bulk");
+    config.codec = static_cast<std::uint16_t>(nexigen::recorder::VideoCodec::H265);
+    config.bitstream = static_cast<std::uint16_t>(nexigen::recorder::BitstreamFormat::AnnexB);
+    config.width = 320;
+    config.height = 240;
+    config.config_epoch = 1;
+    for (std::size_t index = 0; index < frame_count; ++index) {
+        const auto frame = make_frame(300U, static_cast<std::uint8_t>(index));
+        nexigen::recorder::VideoFrameRef reference{};
+        reference.set_stream_name("bulk");
+        reference.capture_mono_ns = (index + 1U) * 1'000U;
+        reference.source_sequence = index;
+        reference.config_epoch = 1;
+        if (!writer->append_video(*channel, config, reference, frame).has_value()) {
+            return false;
+        }
+    }
+    // Malformed trailing records are skipped by the visitors instead of failing.
+    const std::array<std::byte, 4> malformed_frame{std::byte{1}, std::byte{2}, std::byte{3},
+                                                   std::byte{4}};
+    if (!writer
+             ->append(nexigen::recorder::RecordType::VideoFrameRef, *channel, malformed_frame,
+                      1'000'000U, 1'000U, 1)
+             .has_value()) {
+        return false;
+    }
+    const std::array<std::byte, 1> malformed_gap{std::byte{0}};
+    if (!writer
+             ->append(nexigen::recorder::RecordType::GapMarker, *channel, malformed_gap, 1'000'000U,
+                      1'001U, 1)
+             .has_value()) {
+        return false;
+    }
+    return writer->close().has_value();
+}
+
 void test_help_and_usage() {
     const auto help = run_exporter({"--help"});
     NX_CHECK_RUN("help", help, help.code == 0);
@@ -804,6 +869,9 @@ void test_info() {
     const auto by_topic = run_exporter({"info", g_session, "--dataset", "test/camera"});
     NX_CHECK_RUN("info-topic", by_topic, by_topic.code == 0);
     NX_CHECK(by_topic.out.find("DatasetInfo(id=2, name=test/camera") != std::string::npos);
+    const auto with_fields = run_exporter({"info", g_session, "--dataset", "1"});
+    NX_CHECK_RUN("info-fields", with_fields, with_fields.code == 0);
+    NX_CHECK(with_fields.out.find("  field ") != std::string::npos);
 
     const auto unknown = run_exporter({"info", g_session, "--dataset", "nope"});
     NX_CHECK_RUN("info-unknown", unknown, unknown.code == 1);
@@ -1697,6 +1765,71 @@ void test_coverage_edges() {
     const auto bulk_full =
         run_exporter({"jsonl", bulk_root + "/sess", "--dataset", "1", "--output", "/dev/full"});
     NX_CHECK_RUN("bulk-jsonl-full", bulk_full, bulk_full.code == 1);
+
+    // Malformed trailing records are skipped, and video output failures are
+    // reported for both the stream and its timestamp sidecar.
+    {
+        const std::string root = g_root + "/bulk-video";
+        NX_CHECK(write_bulk_video_fixture(root, 100U));
+        const std::string session = root + "/sess";
+        const std::string normal_path = g_root + "/bulk-video.bin";
+        const auto normal =
+            run_exporter({"video", session, "--dataset", "1", "--output", normal_path});
+        NX_CHECK_RUN("bulk-video", normal, normal.code == 0);
+        const auto perfetto = run_exporter(
+            {"perfetto", session, "--dataset", "1", "--output", g_root + "/bulk-video-trace.json"});
+        NX_CHECK_RUN("bulk-video-perfetto", perfetto, perfetto.code == 0);
+        std::error_code ec;
+        const std::string full_stream = g_root + "/bulk-video-full.bin";
+        std::filesystem::create_symlink("/dev/full", full_stream, ec);
+        NX_CHECK(!ec);
+        std::filesystem::create_symlink("/dev/null", full_stream + ".timestamps.jsonl", ec);
+        NX_CHECK(!ec);
+        const auto stream_failed =
+            run_exporter({"video", session, "--dataset", "1", "--output", full_stream});
+        NX_CHECK_RUN("bulk-video-stream-full", stream_failed, stream_failed.code == 1);
+        std::filesystem::remove(full_stream, ec);
+        std::filesystem::remove(full_stream + ".timestamps.jsonl", ec);
+        const std::string full_sidecar = g_root + "/bulk-video-sidecar.bin";
+        std::filesystem::create_symlink("/dev/null", full_sidecar, ec);
+        NX_CHECK(!ec);
+        std::filesystem::create_symlink("/dev/full", full_sidecar + ".timestamps.jsonl", ec);
+        NX_CHECK(!ec);
+        const auto sidecar_failed =
+            run_exporter({"video", session, "--dataset", "1", "--output", full_sidecar});
+        NX_CHECK_RUN("bulk-video-sidecar-full", sidecar_failed, sidecar_failed.code == 1);
+        std::filesystem::remove(full_sidecar, ec);
+        std::filesystem::remove(full_sidecar + ".timestamps.jsonl", ec);
+    }
+
+    // A corrupted record payload fails extraction for every output format.
+    {
+        const std::string root = g_root + "/corrupt-payload";
+        NX_CHECK(copy_tree(g_session, root));
+        const std::string rec = root + "/sess_000000.nxrec";
+        std::fstream input(rec, std::ios::in | std::ios::out | std::ios::binary);
+        NX_CHECK(input.good());
+        if (input.good()) {
+            input.seekg(64, std::ios::beg);
+            char byte = 0;
+            input.read(&byte, 1);
+            byte = static_cast<char>(byte ^ 0x5A);
+            input.seekp(64, std::ios::beg);
+            input.write(&byte, 1);
+            input.close();
+            const auto perfetto = run_exporter(
+                {"perfetto", root, "--dataset", "1", "--output", g_root + "/corrupt-payload.json"});
+            NX_CHECK_RUN("corrupt-payload-perfetto", perfetto, perfetto.code == 1);
+            const auto video = run_exporter(
+                {"video", root, "--dataset", "2", "--output", g_root + "/corrupt-payload.bin"});
+            NX_CHECK_RUN("corrupt-payload-video", video, video.code == 1);
+#if defined(NEXIGEN_HAS_MCAP)
+            const auto mcap = run_exporter({"extract", root, "--dataset", "1", "--format", "mcap",
+                                            "--output", g_root + "/corrupt-payload.mcap"});
+            NX_CHECK_RUN("corrupt-payload-mcap", mcap, mcap.code == 1);
+#endif
+        }
+    }
 }
 
 } // namespace

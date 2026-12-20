@@ -27,6 +27,12 @@ if [ ! -e /dev/shm/nexigen-timebase ]; then
     exit 1
 fi
 
+# A second fixture instance cannot recreate the live segment and must exit 1.
+if "$FIXTURE" >"$DIR/fixture-conflict.out" 2>&1; then
+    echo "a second time-base fixture unexpectedly succeeded" >&2
+    exit 1
+fi
+
 CFG="$DIR/config.json"
 cat >"$CFG" <<EOF
 {
