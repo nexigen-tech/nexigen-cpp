@@ -68,15 +68,23 @@ Baseline on clean `HEAD d7819fe` (2026-12-20, after
   `quality/ratchet.tsv` from measured shares (share truncated down to two
   decimals, target 100.0 dated 2027-03-31, ADR 0066):
   - global: 173 → 433 bound / 4 348 = **9.96 %** (9.9586 %), raise floor
-    **3.97 → 9.95**;
+    **3.97 → 9.95**; *(Post-archive amendment: actual closure was 431 / 4 348 =
+    9.91 %, floor 9.91; see [amendment.md](amendment.md).)*
   - `app`: new row **109 / 267 = 40.82 %** (40.8240 %), floor **40.82**;
   - `com`: new row **73 / 197 = 37.06 %** (37.0558 %), floor **37.05**;
+    *(Post-archive amendment: actual closure was 72 / 197 = 36.55 %, floor
+    36.54; follow-up `disambiguate-scenario-headings` reaches 73 / 197 and
+    floor 37.05; see [amendment.md](amendment.md).)*
   - `exec`: raise **15 → 93 / 459 = 20.26 %** (20.2614 %), floor **20.26**
-    (was 3.26);
+    (was 3.26); *(Post-archive amendment: actual closure was 92 / 459 =
+    20.04 %, floor 20.04; follow-up reaches 93 / 459 and floor 20.26; see
+    [amendment.md](amendment.md).)*
   - keep existing `core` 8.63, `canopen` 8.10, `hw` 7.29 and `synchro` 100.0
     rows unchanged.
   Regenerate `quality/scenario-map.tsv`: **433 data rows**, residual **3 915
-  unbound** scenarios. Never lower/remove an existing row; no generator
+  unbound** scenarios. *(Post-archive amendment: actual closure had 431 data
+  rows and residual 3 917; follow-up reaches 433 / 3 915; see
+  [amendment.md](amendment.md).)* Never lower/remove an existing row; no generator
   change is expected (its module-floor support is already implemented and
   tested).
 - **ADR 0066 and documentation sync.** Add

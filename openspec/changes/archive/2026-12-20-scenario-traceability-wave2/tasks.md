@@ -81,25 +81,34 @@ budgets.
   paths under `tests/`, no duplicate `(capability, scenario)` pairs; existing
   173 bindings preserved; module counts `app` 109, `com` 73, `exec` 93,
   `core` 24, `canopen` 9, `hw` 27, `synchro` 98. Confirm annotated tests pass
-  in appropriate COM/COM-free builds.
+  in appropriate COM/COM-free builds. *(Post-archive amendment: actual
+  closure had 431 data rows / module counts `com` 72 and `exec` 92;
+  follow-up `disambiguate-scenario-headings` reaches 433 with `com` 73 and
+  `exec` 93; see [amendment.md](amendment.md).)*
 
 ## 2. Ratchet, ADR and documentation
 
 - [x] 2.1 Update `quality/ratchet.tsv` `traceability.scenario` rows only
   (keep all other rows, format, targets and dates unchanged):
   - global `-` floor `3.97 → 9.95`, target 100.0 dated 2027-03-31, adr
-    `0066-scenario-traceability-wave2.md`;
+    `0066-scenario-traceability-wave2.md`; *(Post-archive amendment: actual
+    closure floor was 9.91; follow-up restores 9.95; see
+    [amendment.md](amendment.md).)*
   - add `app` floor `40.82`, target 100.0 dated 2027-03-31, adr 0066;
-  - add `com` floor `37.05`, target 100.0 dated 2027-03-31, adr 0066;
+  - add `com` floor `37.05`, target 100.0 dated 2027-03-31, adr 0066; *(Post-archive amendment: actual closure floor 36.54; follow-up restores 37.05; see [amendment.md](amendment.md).)*
   - raise `exec` floor `3.26 → 20.26`, target 100.0 dated 2027-03-31, adr
-    0066;
+    0066; *(Post-archive amendment: actual closure floor 20.04; follow-up
+    restores 20.26; see [amendment.md](amendment.md).)*
   - keep `core` 8.63, `canopen` 8.10, `hw` 7.29, `synchro` 100.0 (dateless)
     rows byte-identical. If final measured counts differ, set floor to actual
     share truncated down to two decimals and record it in ADR 0066; never
     lower/remove a row. Run `python3 cmake/check_ratchet.py --root .` (59
     gates accepted) and `python3 cmake/gen_scenario_map.py --root . --check`
     (global 9.96 % / floor 9.95; app 40.82/40.82; com 37.06/37.05; exec
-    20.26/20.26; core/canopen/hw/synchro unchanged).
+    20.26/20.26; core/canopen/hw/synchro unchanged). *(Post-archive
+    amendment: actual closure output was 431 / 4 348 = 9.91 %, floor 9.91;
+    app 40.82/40.82; com 36.55/36.54; exec 20.04/20.04; follow-up restores
+    the as-planned output above; see [amendment.md](amendment.md).)*
 - [x] 2.2 Write/finalize `docs/adr/0066-scenario-traceability-wave2.md`
   (Accepted, 2026-12-20): baseline 173/4348, capability/wave table (260
   additions, 433 total), exact annotation-to-test mapping/evidence,
@@ -109,7 +118,9 @@ budgets.
   false bindings, lowering floors), and verification evidence. Keep
   `.openspec.yaml` `skip_specs: true`; no spec delta (main
   `quality/definition-of-done` requirement already covers global + module
-  floors from wave 1).
+  floors from wave 1). *(Post-archive amendment: actual closure bound 431 /
+  residual 3 917; follow-up reaches 433 / 3 915; see
+  [amendment.md](amendment.md).)*
 - [x] 2.3 Update `docs/agents/quality-gates.md` scenario-binding section
   (wave 2: 433 / 4 348 = 9.96 %, floor 9.95; module floors `app` 40.82,
   `com` 37.05, `exec` 20.26, plus unchanged `core` 8.63, `canopen` 8.10,
@@ -118,7 +129,10 @@ budgets.
   paired `docs/project-overview-rus.md` (+ regenerate
   `docs/project-overview-rus.doc` with `python3 scripts/regenerate-rus-docs.py`
   when Russian changed), `quality/traceability.tsv` scenario-map note/tests,
-  and `CHANGELOG.md`. Run `check_docs_links.py`,
+  and `CHANGELOG.md`. *(Post-archive amendment: actual closure stats were
+  431 / 4 348 = 9.91 %, floor 9.91; module floors app 40.82, com 36.54, exec
+  20.04; residual 3 917; follow-up reaches the as-planned stats above; see
+  [amendment.md](amendment.md).)* Run `check_docs_links.py`,
   `check_architecture_docs.py --root .`, `check_traceability.py`,
   `check_vocabulary.py`.
 
@@ -159,7 +173,7 @@ budgets.
 
 ## Workflow follow-up
 
-- Residual after wave 2: 3 915 unbound scenarios. Next-wave candidates
+- Residual after wave 2: 3 915 unbound scenarios. *(Post-archive amendment: actual closure residual was 3 917; follow-up reaches 3 915; see [amendment.md](amendment.md).)* Next-wave candidates
   (separate changes, same truthful mechanism): remaining `logging`, `metrics`,
   `hw/can/viewer`, `exec/app-suite`, `chrono`, `tracing`, `recorder`, `sm`,
   `phm`, `hub` and `quality` capabilities. Do not bulk-annotate in one wave;

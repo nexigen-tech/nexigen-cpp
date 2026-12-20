@@ -8,6 +8,11 @@
   `@scenario` annotations in existing tests only, raise the global
   `traceability.scenario` floor and add/raise module floors to the actual
   measured shares without lowering or removing any existing row.
+- **Follow-up:** `disambiguate-scenario-headings` (ADR 0067, 2026-12-20)
+  renamed the two duplicate headings, added the two remaining canonical
+  annotations and raised the current totals to 433 / 4 348 = 9.96 % with
+  floors global 9.95, `com` 37.05 and `exec` 20.26; the archived wave-2
+  closure remains recorded here and in `amendment.md`.
 - **Gates:** `python3 cmake/gen_scenario_map.py --self-test`,
   `python3 cmake/gen_scenario_map.py --root . --check` (and `--root .` map
   regeneration), `python3 cmake/check_ratchet.py --root .`,

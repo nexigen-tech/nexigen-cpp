@@ -70,20 +70,21 @@ annotations and missing global rows fail too. Staged module shares are
 computed from the same parsed spec headings, so one subsystem's annotations
 cannot hide a regression or stalled wave in another.
 
-Current wave 2 (ADR 0066): **431 / 4 348 scenarios = 9.91 %** globally (floor
-**9.91**; target 100 dated 2027-03-31), with module floors `app` 40.82
-(109/267), `com` 36.54 (72/197), `exec` 20.04 (92/459), plus unchanged `core`
-8.63 (24/278), `canopen` 8.10 (9/111), `hw` 7.29 (27/370) and `synchro` 100.0
-(98/98; target=floor=100, dateless). Wave 2 binds four complete capabilities
-(`com/publish-subscribe`, `app/application`, `exec/process-supervision`,
-`app/runtime`) truthfully beside real assertions; the residual 3 917 scenarios
-stay staged for later waves. Two spec headings are verbatim duplicates
+Current wave 2 (ADR 0066, headings completed by ADR 0067): **433 / 4 348
+scenarios = 9.96 %** globally (floor **9.95**; target 100 dated 2027-03-31),
+with module floors `app` 40.82 (109/267), `com` 37.05 (73/197), `exec` 20.26
+(93/459), plus unchanged `core` 8.63 (24/278), `canopen` 8.10 (9/111), `hw`
+7.29 (27/370) and `synchro` 100.0 (98/98; target=floor=100, dateless). Wave 2
+binds four complete capabilities (`com/publish-subscribe`, `app/application`,
+`exec/process-supervision`, `app/runtime`) truthfully beside real assertions;
+the residual 3 915 scenarios stay staged for later waves. The change archived
+at 431 / 9.91 % because two spec headings were verbatim duplicates
 (`a late consumer learns the schema` twice in `com/publish-subscribe` and
-`A failed drop starts nothing` twice in `exec/process-supervision`), so the
-map's unique `(capability, scenario)` rows are 431 while the authoritative
-denominator counts all 4 348 heading occurrences; measured floors use the
-actual truncated shares. The self-test is registered
-as CTest `nexigen_scenario_map_selftest` and covers global/module floor pass and
+`A failed drop starts nothing` twice in `exec/process-supervision`); its
+amendment records that closure, and `disambiguate-scenario-headings` (ADR 0067)
+renamed the two duplicate headings, bound both newly distinct scenarios and
+raised the floors to the measured 433 shares. The self-test is registered as
+CTest `nexigen_scenario_map_selftest` and covers global/module floor pass and
 fail, unknown module scope, target mismatch, dated/dateless target rules,
 unknown scenario/capability annotations and valid staged rows. Wave 1
 (ADR 0064) bound seven capabilities (`core/result`, `canopen/decoders`,

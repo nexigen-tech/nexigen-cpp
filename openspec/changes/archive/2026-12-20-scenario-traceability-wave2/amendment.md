@@ -1,0 +1,47 @@
+# Post-Archive Amendment: scenario-traceability-wave2
+
+Date: 2026-12-20
+Status: Append-only correction record for
+`openspec/changes/archive/2026-12-20-scenario-traceability-wave2`.
+
+## Actual closure counts and duplicate-heading discrepancy
+
+The as-planned proposal, design and tasks predicted **433 bound scenarios**
+(173 + 260), global floor **9.95**, `com` floor **37.05**, `exec` floor
+**20.26** and residual **3 915**. At wave-2 closure the actual measured result
+was **431 bound / 4 348 = 9.91 %** (9.9126 %), global floor **9.91**,
+`app` **109 / 267 = 40.82 %** (floor 40.82), `com` **72 / 197 = 36.55 %**
+(floor 36.54), `exec` **92 / 459 = 20.04 %** (floor 20.04), and residual
+**3 917** scenarios; `core` 8.63, `canopen` 8.10, `hw` 7.29 and `synchro`
+100.0 stayed unchanged.
+
+Two specifications contained verbatim duplicate `Scenario:` headings:
+`com/publish-subscribe` had `a late consumer learns the schema` twice and
+`exec/process-supervision` had `A failed drop starts nothing` twice. The
+authoritative denominator counts both heading occurrences (4 348), while
+`gen_scenario_map.py` keys rows by `(capability, scenario)` and the
+one-canonical-annotation rule forbids duplicate bindings, so only 258 of the
+260 predicted additions were addressable (431 total). ADR 0066, the ratchet,
+`quality/scenario-map.tsv`, quality/architecture docs and `CHANGELOG.md`
+recorded the actual measured shares at closure.
+
+## Follow-up spec cleanup
+
+The follow-up change `disambiguate-scenario-headings` (ADR 0067) renames the
+duplicate announcer and RT-capability headings
+(`a late consumer learns the schema from an announcer` and
+`A failed capability drop starts nothing`), adds the two canonical annotations
+beside the existing verifier assertions, regenerates the map to **433 data
+rows** and raises the global/`com`/`exec` floors to **9.95 / 37.05 / 20.26**
+(measured 9.96 % / 37.06 % / 20.26 %, residual **3 915**). The as-planned
+expectations in the archived wave-2 documents remain historical, and each
+stale expected figure is annotated with the closure measurement and a pointer
+to this amendment.
+
+## Post-follow-up facts
+
+- `adrs`: 66 (65 at wave-2 archive; 66 after ADR 0067)
+- `archived_changes`: 346 (345 at wave-2 archive; 346 after the follow-up
+  change is archived)
+- Unchanged: modules 19, headers 620 (567 public + 53 detail), `source_cpp`
+  249, CLI tools 20, capabilities 198, requirements 1 524, scenarios 4 348.

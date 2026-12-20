@@ -1,5 +1,43 @@
 # Changelog
 
+## Unreleased — disambiguate-scenario-headings
+
+Disambiguate the two duplicate scenario headings and complete the wave-2
+scenario bindings (ADR 0067) with no production, behavior or API changes.
+
+- **Spec heading cleanup.** Renamed the duplicate `a late consumer learns the
+  schema` under `com/publish-subscribe` / `Reusable schema announcer` to
+  `a late consumer learns the schema from an announcer`, and the duplicate
+  `A failed drop starts nothing` under `exec/process-supervision` /
+  `RT priority capability is opt-in` to `A failed capability drop starts
+  nothing`. Requirement prose, requirement names, other scenarios and the
+  4 348 heading total are unchanged.
+- **Bindings and ratchet.** Added the two canonical annotations beside the
+  existing verifier assertions in `tests/com/com_vocabulary_test.cpp`
+  (`test_schema_announcer`) and `tests/exec/execution_manager_test.cpp`
+  (`test_rt_capability`). `quality/scenario-map.tsv` regenerates to **433 data
+  rows** (com 73, exec 78), 433 unique annotations, global **433 / 4 348 =
+  9.96 %** and residual **3 915**. Raised the global/`com`/`exec` floors in
+  `quality/ratchet.tsv` to **9.95 / 37.05 / 20.26** (ADR 0067); kept `app`
+  40.82 and `core` 8.63, `canopen` 8.10, `hw` 7.29, `synchro` 100.0 rows
+  byte-identical.
+- **Docs and amendment.** Added `docs/adr/0067-disambiguate-scenario-headings.md`
+  and cross-referenced it from ADR 0066; synced `docs/agents/quality-gates.md`,
+  `docs/architecture.md`, `docs/project-brief.md`, both project overviews
+  (+ regenerated `.doc`), `quality/traceability.tsv` and `CHANGELOG.md`.
+  Added the append-only `amendment.md` to archived
+  `2026-12-20-scenario-traceability-wave2` (historical closure 431 / 9.91 %,
+  all stale expected figures annotated with pointers to the amendment) and
+  recorded the post-follow-up facts: ADRs 66, archived changes 346, scenarios
+  4 348 unchanged.
+- **Verification.** `gen_scenario_map.py --self-test` and `--root . --check`
+  (433 bound, all eight scopes within floors), `check_ratchet.py`,
+  `check_traceability.py`, `check_complexity.py --threshold 15`,
+  `check_docs_links.py`, `check_architecture_docs.py`,
+  `check_vocabulary.py`, `scripts/run-quality-gates.sh`, `openspec validate
+  disambiguate-scenario-headings --strict`, and affected `nexigen_com_tests` /
+  `nexigen_exec_tests` in COM and COM-free builds pass.
+
 ## Unreleased — scenario-traceability-wave2
 
 Bind the complete scenario sets of four capabilities with truthful `@scenario`

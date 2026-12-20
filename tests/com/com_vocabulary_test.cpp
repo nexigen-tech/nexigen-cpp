@@ -281,6 +281,7 @@ void test_schema_announcer() {
     if (!name.has_value()) {
         return;
     }
+    // @scenario com/publish-subscribe#a late consumer learns the schema from an announcer
     std::this_thread::sleep_for(std::chrono::milliseconds(30));
     auto subscriber = com::Subscriber<com::SchemaDescriptor>::create(*node, *name);
     NX_CHECK(subscriber.has_value());

@@ -435,7 +435,7 @@ An event producer SHALL announce its payload type's schema through a reusable an
 - **WHEN** an event producer is constructed without a `NEXIGEN_RUN_ID`
 - **THEN** its announcer performs no schema publication, and the producer keeps its existing behavior
 
-#### Scenario: a late consumer learns the schema
+#### Scenario: a late consumer learns the schema from an announcer
 
 - **WHEN** a recorder subscribes to the schema channel after the announcer has already published
 - **THEN** it still receives the descriptor because the announcer re-announces it on an interval

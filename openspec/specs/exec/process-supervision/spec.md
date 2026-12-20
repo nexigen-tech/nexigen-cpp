@@ -509,7 +509,7 @@ application; a non-root child SHALL skip the call.
 - **WHEN** an application declares `allow_rt_priority: true`
 - **THEN** the bounding set is left unchanged
 
-#### Scenario: A failed drop starts nothing
+#### Scenario: A failed capability drop starts nothing
 
 - **WHEN** the privileged child cannot drop the capability
 - **THEN** the setup handshake reports a failure and the application does not start

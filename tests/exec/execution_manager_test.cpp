@@ -1933,6 +1933,7 @@ void test_rt_capability() {
             execution_manager.start(fail_identity, "rt_fail", fail_command, 0, fail_options);
         g_fault_enabled = false;
         core::fault_injection::set_fault_hook(nullptr);
+        // @scenario exec/process-supervision#A failed capability drop starts nothing
         NX_CHECK(failed_with(failed, core::ErrorCode::SystemError));
         NX_CHECK(!std::filesystem::exists(fail_root + "/rt_fail/1/resource.json"));
         remove_tree(fail_root);

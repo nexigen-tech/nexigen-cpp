@@ -27,12 +27,12 @@ down to 2 decimals, matching ADR 0064):
 
 | Scope | Bound / total | Measured | Floor | Target |
 |---|---:|---:|---:|---|
-| `-` global | 433 / 4 348 | 9.96 % (9.9586 %) | **9.95** | 100.0 @ 2027-03-31 |
+| `-` global | 433 / 4 348 | 9.96 % (9.9586 %) | **9.95** | 100.0 @ 2027-03-31; post-archive amendment: actual closure 431 / 4 348 = 9.91 %, floor 9.91, follow-up restores 433 and floor 9.95; see [amendment.md](amendment.md) |
 | `app` | 109 / 267 | 40.82 % (40.8240 %) | **40.82** | 100.0 @ 2027-03-31 |
-| `com` | 73 / 197 | 37.06 % (37.0558 %) | **37.05** | 100.0 @ 2027-03-31 |
-| `exec` | 93 / 459 | 20.26 % (20.2614 %) | **20.26** | 100.0 @ 2027-03-31 |
+| `com` | 73 / 197 | 37.06 % (37.0558 %) | **37.05** | 100.0 @ 2027-03-31; post-archive amendment: actual closure 72 / 197 = 36.55 %, floor 36.54, follow-up restores 73 / 197 and floor 37.05; see [amendment.md](amendment.md) |
+| `exec` | 93 / 459 | 20.26 % (20.2614 %) | **20.26** | 100.0 @ 2027-03-31; post-archive amendment: actual closure 92 / 459 = 20.04 %, floor 20.04, follow-up restores 93 / 459 and floor 20.26; see [amendment.md](amendment.md) |
 
-Residual unbound scenarios: 4 348 − 433 = **3 915**.
+Residual unbound scenarios: 4 348 − 433 = **3 915**. *(Post-archive amendment: actual closure residual was 3 917; follow-up reaches 3 915; see [amendment.md](amendment.md).)*
 
 ## Goals / Non-Goals
 
@@ -43,10 +43,14 @@ Residual unbound scenarios: 4 348 − 433 = **3 915**.
   `@scenario` annotations beside deterministic assertions.
 - Raise the global `traceability.scenario` floor 3.97 → 9.95, add `app`
   40.82 and `com` 37.05 rows, raise `exec` 3.26 → 20.26, keep every other
-  row unchanged; all new/raised rows cite ADR 0066.
+  row unchanged; all new/raised rows cite ADR 0066. *(Post-archive
+  amendment: actual closure raised global to 9.91, com to 36.54 and exec to
+  20.04; follow-up restores 9.95 / 37.05 / 20.26; see
+  [amendment.md](amendment.md).)*
 - Regenerate `quality/scenario-map.tsv` to 433 data rows; add ADR 0066 and
   sync quality/architecture/overview docs + Russian `.doc` + traceability +
-  CHANGELOG.
+  CHANGELOG. *(Post-archive amendment: actual closure map had 431 rows;
+  follow-up reaches 433; see [amendment.md](amendment.md).)*
 - Preserve production code/headers/API/behavior, existing tests/assertions,
   CTest names/order, coverage floors/exclusions, compile budgets and all
   non-scenario ratchet rows.
@@ -55,7 +59,9 @@ Residual unbound scenarios: 4 348 − 433 = **3 915**.
 
 - No bulk annotation of the remaining 3 915 scenarios; no automatic source
   parsing to infer annotations without assertions; no annotation allowlist or
-  false/comment-only bindings.
+  false/comment-only bindings. *(Post-archive amendment: actual closure
+  residual was 3 917; follow-up reaches 3 915; see
+  [amendment.md](amendment.md).)*
 - No generator rewrite (module-scope support and `--self-test` already exist);
   no spec delta (main spec already carries the requirement).
 - No production edits under `include/`, `src/`, `tools/`, no new compiled
@@ -131,10 +137,10 @@ Update `quality/ratchet.tsv` `traceability.scenario` rows only (preserve all
 other 53 ratchet rows and all dates/format rules):
 
 ```
-traceability.scenario	-	9.95	100.0	2027-03-31	0066-scenario-traceability-wave2.md
+traceability.scenario	-	9.95	100.0	2027-03-31	0066-scenario-traceability-wave2.md  # post-archive amendment: actual closure floor 9.91; see amendment.md
 traceability.scenario	app	40.82	100.0	2027-03-31	0066-scenario-traceability-wave2.md
-traceability.scenario	com	37.05	100.0	2027-03-31	0066-scenario-traceability-wave2.md
-traceability.scenario	exec	20.26	100.0	2027-03-31	0066-scenario-traceability-wave2.md
+traceability.scenario	com	37.05	100.0	2027-03-31	0066-scenario-traceability-wave2.md  # post-archive amendment: actual closure floor 36.54; follow-up restores 37.05; see amendment.md
+traceability.scenario	exec	20.26	100.0	2027-03-31	0066-scenario-traceability-wave2.md  # post-archive amendment: actual closure floor 20.04; follow-up restores 20.26; see amendment.md
 ```
 
 Keep existing `core` 8.63, `canopen` 8.10, `hw` 7.29 and `synchro` 100.0
@@ -147,7 +153,9 @@ traceability rows). Regenerate `quality/scenario-map.tsv` via
 annotations with no duplicates, exact scenario names recognized, all source
 paths under `tests/`. No `cmake/gen_scenario_map.py` change is expected; keep
 its self-test green (extend only if a genuine gap is found, without changing
-the map schema or weakening validation).
+the map schema or weakening validation). *(Post-archive amendment: actual
+closure map had 431 rows; follow-up reaches 433; see
+[amendment.md](amendment.md).)*
 
 ### D3. ADR 0066, spec and docs
 
@@ -156,7 +164,9 @@ the map schema or weakening validation).
   no-false-binding rule, ratchet rows, residual 3 915 scenarios and next-wave
   candidates (remaining `logging`, `metrics`, `hw/can/viewer`,
   `exec/app-suite`, `chrono`, etc.), rejected alternatives (bulk annotation,
-  false bindings, lowering floors) and verification evidence.
+  false bindings, lowering floors) and verification evidence. *(Post-archive
+  amendment: actual closure residual was 3 917 and ADR 0066 recorded 431;
+  follow-up reaches 433 / 3 915; see [amendment.md](amendment.md).)*
 - No spec delta: the main `quality/definition-of-done` spec already carries
   the five-scenario global+module requirement merged by wave 1; `.openspec.yaml`
   uses `skip_specs: true`.
@@ -166,7 +176,10 @@ the map schema or weakening validation).
   `docs/project-brief.md`, `docs/project-overview.md` and paired
   `docs/project-overview-rus.md` (+ regenerate `.doc` with `python3
   scripts/regenerate-rus-docs.py`), `quality/traceability.tsv` scenario-map
-  note/tests, `CHANGELOG.md`.
+  note/tests, `CHANGELOG.md`. *(Post-archive amendment: actual closure stats
+  were 431 / 4 348 = 9.91 %, floors 9.91 / app 40.82 / com 36.54 / exec
+  20.04, residual 3 917; follow-up reaches 433 / floors 9.95 / 37.05 / 20.26
+  and residual 3 915; see [amendment.md](amendment.md).)*
 
 ### D4. Verification and archive
 
