@@ -66,16 +66,16 @@ public:
     [[nodiscard]] static Result<EventNotifier> create(Node& node, const ServiceName& name,
                                                       const EventOptions& options) noexcept {
         auto builder = node.handle().service_builder(name.handle()).event();
-        if (options.max_listeners > 0U) {
-            static_cast<void>(std::move(builder).max_listeners(options.max_listeners));
-        }
-        if (options.max_notifiers > 0U) {
-            static_cast<void>(std::move(builder).max_notifiers(options.max_notifiers));
-        }
-        if (options.max_nodes > 0U) {
-            static_cast<void>(std::move(builder).max_nodes(options.max_nodes));
-        }
-        auto service = std::move(builder).open_or_create();
+        auto&& with_listeners = options.max_listeners > 0U
+                                    ? std::move(builder).max_listeners(options.max_listeners)
+                                    : std::move(builder);
+        auto&& with_notifiers = options.max_notifiers > 0U
+                                    ? std::move(with_listeners).max_notifiers(options.max_notifiers)
+                                    : std::move(with_listeners);
+        auto&& configured = options.max_nodes > 0U
+                                ? std::move(with_notifiers).max_nodes(options.max_nodes)
+                                : std::move(with_notifiers);
+        auto service = std::move(configured).open_or_create();
         if (!service) {
             return std::unexpected(detail::map_error(service.error()));
         }
@@ -214,16 +214,16 @@ public:
     [[nodiscard]] static Result<EventListener> create(Node& node, const ServiceName& name,
                                                       const EventOptions& options) noexcept {
         auto builder = node.handle().service_builder(name.handle()).event();
-        if (options.max_listeners > 0U) {
-            static_cast<void>(std::move(builder).max_listeners(options.max_listeners));
-        }
-        if (options.max_notifiers > 0U) {
-            static_cast<void>(std::move(builder).max_notifiers(options.max_notifiers));
-        }
-        if (options.max_nodes > 0U) {
-            static_cast<void>(std::move(builder).max_nodes(options.max_nodes));
-        }
-        auto service = std::move(builder).open_or_create();
+        auto&& with_listeners = options.max_listeners > 0U
+                                    ? std::move(builder).max_listeners(options.max_listeners)
+                                    : std::move(builder);
+        auto&& with_notifiers = options.max_notifiers > 0U
+                                    ? std::move(with_listeners).max_notifiers(options.max_notifiers)
+                                    : std::move(with_listeners);
+        auto&& configured = options.max_nodes > 0U
+                                ? std::move(with_notifiers).max_nodes(options.max_nodes)
+                                : std::move(with_notifiers);
+        auto service = std::move(configured).open_or_create();
         if (!service) {
             return std::unexpected(detail::map_error(service.error()));
         }

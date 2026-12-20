@@ -22,7 +22,7 @@
 | `requirements` | 1524 |
 | `scenarios` | 4348 |
 | `adrs` | 64 |
-| `archived_changes` | 343 |
+| `archived_changes` | 344 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение и принципы
@@ -1087,7 +1087,11 @@ surface поверх скомпилированного `Impl` в существ
 `publish()`, wait-free запись гистограммы и формат `to_string` сохранены);
 closures `execution_time_monitor.hpp` 43 → 17 и `suite_runtime_state.hpp`
 46 → 20. Остаточный аудит: `hub_tree.hpp` 10 (parser-free, структурно не
-разрезался), а тяжёлые support-заголовки закрыты волнами 4–5.
+разрезался), а тяжёлые support-заголовки закрыты волнами 4–5; принятые
+остаточные floor'ы (2 заголовка closure >50, 8 JSON carriers / 10 reachable
+public headers, closures `telemetry_core_impl` 74, `application_impl_definitions`
+98, `application_impl_state` 36, synchro supports 87/76/85, exec supports 17/20)
+перечислены в [`docs/agents/quality-gates.md`](agents/quality-gates.md#accepted-residual-floors).
 
 **Ключевые типы.**
 

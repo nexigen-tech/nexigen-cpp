@@ -43,7 +43,7 @@ public:
                  com::Node& node, com::SchemaDescriptor schema) noexcept
         : producer_(producer), channel_id_(channel_id) {
         worker_ = std::jthread([this](std::stop_token token) { publish_loop(token); });
-        schema_announcer_.emplace(node, std::move(schema));
+        schema_announcer_.emplace(node, schema);
     }
 
     /// @brief Stop the publish worker.

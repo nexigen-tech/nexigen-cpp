@@ -21,6 +21,17 @@ struct TracingTestSeam {
 
 namespace {
 
+bool same_config(const tracing::TracerProviderConfig& a, const tracing::TracerProviderConfig& b) {
+    return a.background_cpus == b.background_cpus && a.max_tracers == b.max_tracers &&
+           a.max_spans_per_window == b.max_spans_per_window && a.window_ns == b.window_ns &&
+           a.worker_poll_interval_us == b.worker_poll_interval_us;
+}
+
+bool same_stats(const tracing::DroppedStats& a, const tracing::DroppedStats& b) {
+    return a.rate_limited == b.rate_limited && a.buffer_full == b.buffer_full &&
+           a.slot_exhausted == b.slot_exhausted;
+}
+
 void provider_lifecycle() {
     using Provider = tracing::TracerProvider<64, 32>;
     using BigProvider = tracing::TracerProvider<1024, 32>;
@@ -162,7 +173,7 @@ void provider_serialization() {
              {nlohmann::json(1), nlohmann::json{1, 2}, nlohmann::json(nullptr),
               nlohmann::json{{"core_mask", "x"}, {"max_tracers", false}}}) {
             nlohmann::from_json(bad, back);
-            NX_CHECK(std::memcmp(&back, &before, sizeof(back)) == 0);
+            NX_CHECK(same_config(back, before));
         }
 
         const tracing::DroppedStats stats{3, 5, 7};
@@ -178,7 +189,7 @@ void provider_serialization() {
         for (const nlohmann::json& bad :
              {nlohmann::json(1), nlohmann::json{1, 2}, nlohmann::json(nullptr)}) {
             nlohmann::from_json(bad, stats_back);
-            NX_CHECK(std::memcmp(&stats_back, &stats_before, sizeof(stats_back)) == 0);
+            NX_CHECK(same_stats(stats_back, stats_before));
         }
     }
 }

@@ -14,8 +14,8 @@ namespace nexigen::sm {
 
 namespace {
 
-constexpr std::string_view command_service_name = "Nexigen/EM/StateCommand";
-constexpr std::string_view query_service_name = "Nexigen/EM/InitialRootStateTransitionResult";
+constexpr const char* command_service_name = "Nexigen/EM/StateCommand";
+constexpr const char* query_service_name = "Nexigen/EM/InitialRootStateTransitionResult";
 constexpr auto retry_interval = std::chrono::milliseconds(10);
 
 [[nodiscard]] std::chrono::milliseconds
@@ -43,7 +43,7 @@ com::Result<RootLifecycleClient> RootLifecycleClient::create(com::Node& node,
     if (!reporter) {
         return std::unexpected(reporter.error());
     }
-    const auto query_name = com::ServiceName::create(query_service_name.data());
+    const auto query_name = com::ServiceName::create(query_service_name);
     if (!query_name) {
         return std::unexpected(query_name.error());
     }
@@ -53,7 +53,7 @@ com::Result<RootLifecycleClient> RootLifecycleClient::create(com::Node& node,
     if (!query) {
         return std::unexpected(query.error());
     }
-    const auto command_name = com::ServiceName::create(command_service_name.data());
+    const auto command_name = com::ServiceName::create(command_service_name);
     if (!command_name) {
         return std::unexpected(command_name.error());
     }

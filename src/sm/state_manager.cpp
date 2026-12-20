@@ -21,7 +21,7 @@ StateManager::StateManager(SmManifest manifest) : manifest_(std::move(manifest))
     for (std::size_t i = 0; i < manifest_.function_groups.size(); ++i) {
         GroupRuntime runtime;
         runtime.state_index = 0U; // first declared state
-        groups_.push_back(std::move(runtime));
+        groups_.push_back(runtime);
     }
 }
 
@@ -123,8 +123,11 @@ StateManager::request_transition(std::size_t index, std::string_view target,
 
     group.state_index = target_index;
     group.holder_priority = priority;
-    std::snprintf(group.holder_requester, sizeof(group.holder_requester), "%s",
-                  requester_id.data());
+    const std::size_t requester_length = requester_id.size() < sizeof(group.holder_requester) - 1U
+                                             ? requester_id.size()
+                                             : sizeof(group.holder_requester) - 1U;
+    requester_id.copy(group.holder_requester, requester_length);
+    group.holder_requester[requester_length] = '\0';
     return nexigen::contracts::TransitionResult::Success;
 }
 

@@ -256,7 +256,11 @@ void test_sinks_console() {
             NX_CHECK(::pipe(second) == 0);
             tracing::ConsoleTraceSink target{first[1]};
             tracing::ConsoleTraceSink source{second[1]};
-            target = std::move(source);
+            auto move_assign = [](tracing::ConsoleTraceSink& dst,
+                                  tracing::ConsoleTraceSink& src) noexcept {
+                dst = std::move(src);
+            };
+            move_assign(target, source);
             NX_CHECK(target.descriptor() == second[1]);
             NX_CHECK(source.descriptor() == -1);
             NX_CHECK(::fcntl(first[1], F_GETFD) >= 0); // borrowed fd still open

@@ -171,7 +171,7 @@ void test_video_drain_roundtrip() {
     NX_CHECK(drain->adopt_schema(nexigen::com::make_video_stream_config_descriptor(announced)));
     NX_CHECK(drain->config_announced());
 
-    const auto name = nexigen::com::ServiceName::create(service.data());
+    const auto name = nexigen::com::ServiceName::create("Nexigen/Test/RecdVideo");
     NX_CHECK(name.has_value());
     if (!name.has_value()) {
         return;
@@ -438,7 +438,7 @@ void test_video_drain_parse_edges() {
     NX_CHECK(drain->stats().unmatched_configs == 1U);
     NX_CHECK(!drain->config_announced());
 
-    const auto name = nexigen::com::ServiceName::create(service.data());
+    const auto name = nexigen::com::ServiceName::create("Nexigen/Test/RecdVideo");
     NX_CHECK(name.has_value());
     if (!name.has_value()) {
         return;

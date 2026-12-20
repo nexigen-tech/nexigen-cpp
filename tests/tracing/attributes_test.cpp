@@ -4,6 +4,31 @@
 
 namespace {
 
+bool same_attribute(const tracing::SpanAttribute& a, const tracing::SpanAttribute& b) {
+    using tracing::SpanAttributeType;
+    if (a.type != b.type || a.text_inline != b.text_inline) {
+        return false;
+    }
+    if (a.key_view() != b.key_view()) {
+        return false;
+    }
+    switch (a.type) {
+        case SpanAttributeType::Int64:  return a.value.i64 == b.value.i64;
+        case SpanAttributeType::Uint64: return a.value.u64 == b.value.u64;
+        case SpanAttributeType::Double: return a.value.f64 == b.value.f64;
+        case SpanAttributeType::Bool:   return a.value.b == b.value.b;
+        case SpanAttributeType::String:
+            if (a.text_inline) {
+                return a.value.inline_text.length == b.value.inline_text.length &&
+                       std::string_view(a.value.inline_text.text, a.value.inline_text.length) ==
+                           std::string_view(b.value.inline_text.text, b.value.inline_text.length);
+            }
+            return a.value.view.data == b.value.view.data &&
+                   a.value.view.length == b.value.view.length;
+    }
+    return false;
+}
+
 void test_attributes() {
     using tracing::SpanAttribute;
     using tracing::SpanAttributeType;
@@ -79,7 +104,7 @@ void test_attributes() {
         static_cast<void>(attr.store("ok", 1));
         const SpanAttribute before = attr;            // trivially copyable snapshot
         NX_CHECK(!attr.store("0123456789abcdef", 2)); // 16 chars: rejected
-        NX_CHECK(std::memcmp(&attr, &before, sizeof(SpanAttribute)) == 0);
+        NX_CHECK(same_attribute(attr, before));
         NX_CHECK(attr.key_view() == "ok");          // untouched
         NX_CHECK(attr.store("0123456789abcde", 2)); // 15 chars: accepted
         NX_CHECK(attr.key_view() == "0123456789abcde");
@@ -155,7 +180,7 @@ void test_attributes() {
             nlohmann::json{{"key", "k"}, {"type", "Int64"}, {"value", "not-a-number"}}};
         for (const nlohmann::json& bad : hostile) {
             nlohmann::from_json(bad, hostile_target);
-            NX_CHECK(std::memcmp(&hostile_target, &hostile_before, sizeof(SpanAttribute)) == 0);
+            NX_CHECK(same_attribute(hostile_target, hostile_before));
         }
     }
 }

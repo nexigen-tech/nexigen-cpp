@@ -82,16 +82,18 @@ public:
     /// `k_group_state_length - 1` bytes.
     ///
     /// @param index Group index in manifest order.
-    /// @param state New NUL-terminated state name.
+    /// @param state New state name.
     /// @return Empty `com::Status` on success, or the Field publish error.
     /// @warning `index` must be below `manifest.function_groups.size()`; the
-    ///          accessor performs no bounds check. `state` must be
-    ///          NUL-terminated because it is formatted as a C string.
+    ///          accessor performs no bounds check.
     /// @note Spec `sm/ipc`, requirement "Current state publication".
     [[nodiscard]] com::Status publish(std::size_t index, std::string_view state) noexcept {
         nexigen::contracts::GroupStatePayload payload{};
-        std::snprintf(payload.state, sizeof(payload.state), "%s", state.data());
-        return fields_[index].set(std::move(payload));
+        const std::size_t state_length =
+            state.size() < sizeof(payload.state) - 1U ? state.size() : sizeof(payload.state) - 1U;
+        state.copy(payload.state, state_length);
+        payload.state[state_length] = '\0';
+        return fields_[index].set(payload);
     }
 
     /// @brief Render the publication as a diagnostic string.

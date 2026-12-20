@@ -15,6 +15,7 @@ namespace {
 // SMT-sibling co-scheduling can't bill cross-thread cache noise to the
 // enqueue median.
 constexpr int kN = 10'000;
+constexpr int kMid = kN / 2;
 constexpr int kWarmup = 2'000;
 
 /// Benchmark thread placement: producer on the lowest permitted core, consumer
@@ -95,9 +96,9 @@ void measure_one_pass(detail::Producer<8192, 128, 1>& bench, std::uint64_t* raw,
     std::sort(raw, raw + kN);
     std::sort(flt, flt + kN);
     std::sort(ovr, ovr + kN);
-    medians.overhead = static_cast<double>(ovr[kN / 2]) * ns_per_tick;
-    const double acc_ns = static_cast<double>(raw[kN / 2] - ovr[kN / 2]) * ns_per_tick;
-    const double flt_ns = static_cast<double>(flt[kN / 2]) * ns_per_tick - medians.overhead;
+    medians.overhead = static_cast<double>(ovr[kMid]) * ns_per_tick;
+    const double acc_ns = static_cast<double>(raw[kMid] - ovr[kMid]) * ns_per_tick;
+    const double flt_ns = static_cast<double>(flt[kMid]) * ns_per_tick - medians.overhead;
     // Filtered tail: p99.9 and max (spec ceiling 2 ns / 10 CPU cycles). A rare
     // OS interrupt can inflate a single max sample, so p99.9 is the enforceable
     // ceiling and the max is reported for visibility.
@@ -133,7 +134,7 @@ void measure_one_pass(detail::Producer<8192, 128, 1>& bench, std::uint64_t* raw,
             metered_raw[pass][i] = r1 - r0;
         }
         std::sort(metered_raw[pass], metered_raw[pass] + kN);
-        const double ns = static_cast<double>(metered_raw[pass][kN / 2]) * ns_per_tick - overhead;
+        const double ns = static_cast<double>(metered_raw[pass][kMid]) * ns_per_tick - overhead;
         best = std::min(best, ns);
     }
     std::printf("latency: metered+anti-spam accepted median %.2f ns (gate 20, best-of-3)\n", best);
@@ -165,7 +166,7 @@ void measure_one_pass(detail::Producer<8192, 128, 1>& bench, std::uint64_t* raw,
         samples[i] = r1 - r0;
     }
     std::sort(samples, samples + kN);
-    const double ns = static_cast<double>(samples[kN / 2]) * ns_per_tick - overhead;
+    const double ns = static_cast<double>(samples[kMid]) * ns_per_tick - overhead;
     std::printf("latency: opt-in repeat suppression %.2f ns/accepted (not gated)\n", ns);
     return ns;
 }

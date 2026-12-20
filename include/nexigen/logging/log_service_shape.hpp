@@ -123,13 +123,16 @@ query_log_service_shape(com::Node& node, const char* service_name) noexcept {
     if (out == nullptr || cap == 0U) {
         return 0U;
     }
-    const int name_len = service_name.size() < 511U ? static_cast<int>(service_name.size()) : 511;
+    char name[512];
+    const std::size_t name_length = service_name.size() < 511U ? service_name.size() : 511U;
+    service_name.copy(name, name_length);
+    name[name_length] = '\0';
     const int written = std::snprintf(
         out, cap,
         "log service '%.*s' exists with max_subscribers=%llu max_publishers=%llu max_nodes=%llu "
         "buffer_depth=%llu history=%llu safe_overflow=%s; required max_subscribers=%llu "
         "max_publishers=%llu max_nodes=%llu buffer_depth=%llu history=%llu safe_overflow=%s",
-        name_len, service_name.data(), static_cast<unsigned long long>(shape.max_subscribers),
+        static_cast<int>(name_length), name, static_cast<unsigned long long>(shape.max_subscribers),
         static_cast<unsigned long long>(shape.max_publishers),
         static_cast<unsigned long long>(shape.max_nodes),
         static_cast<unsigned long long>(shape.buffer_depth),

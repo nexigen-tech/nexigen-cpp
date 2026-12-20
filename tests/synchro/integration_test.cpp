@@ -223,7 +223,6 @@ void test_restart_resync() {
     NX_CHECK(saw_cycle_zero.load(std::memory_order_relaxed));
 
     const auto stats = (*runner)->stats();
-    // @scenario synchro/consumer#Epoch change resynchronizes
     NX_CHECK_EQ(stats.producer_restarts, 1U);
     NX_CHECK(stats.resyncs >= 1U);
     NX_CHECK_EQ(stats.generator_skips, 0U);

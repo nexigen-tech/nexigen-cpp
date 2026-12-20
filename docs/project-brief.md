@@ -21,7 +21,7 @@
 | `requirements` | 1524 |
 | `scenarios` | 4348 |
 | `adrs` | 64 |
-| `archived_changes` | 343 |
+| `archived_changes` | 344 |
 <!-- architecture-facts:end -->
 
 ## 1. Что это
@@ -229,8 +229,8 @@ scripts/run-test-matrix.sh -j 64   # авторитетная 8-ячеечная
   `src/tracing/vocabulary_json.cpp`, `src/tracing/record_format.cpp`,
   `src/app/supervision_settings.cpp`); closures `instance_stop` 14 → 7,
   `span_record` 10 → 9, `application_impl_definitions` 149 → 148,
-  `telemetry_core_impl` 95 → 94. Compile-surface wave 4 (ADR 0062) закрывает
-  следующий тяжёлый слой support/private-заголовков: `ApplicationSupervision`
+  `telemetry_core_impl` 95 → 94. Compile-surface wave 4 (ADR 0062) закрыла
+  слой support/private-заголовков: `ApplicationSupervision`
   и `ExecutionTimeMonitor` становятся declaration surface поверх скомпилированных
   pimpl (11 / 43), `SignalWatcher` и загрузчик command-line настроек уходят в
   `src/app/telemetry_core.cpp` (`telemetry_core_impl` 90), synchro-регистрация
@@ -254,9 +254,15 @@ scripts/run-test-matrix.sh -j 64   # авторитетная 8-ячеечная
   (max median 1 362.7 ms / max p95 1 412.1 ms < 5 000 ms, худший spread 18.7 %,
   контрольный дрейф +45.7 % — тайминг снова inconclusive по ADR 0060,
   решают графовые метрики), report-only `incremental_p95_ms` 740.9 → 727.0 ms.
-  JSON reach/direct carriers остаются 1.8 % / **8**; остаточный долг — 2
+  JSON reach/direct carriers остаются 1.8 % / **8**; принятый остаток — 2
   публичных заголовка с closure >50 (`application_events.hpp` 55,
-  `iceoryx2_logger.hpp` 64), 8 JSON keepers и floor `telemetry_core_impl` 74.
+  `iceoryx2_logger.hpp` 64), 8 JSON keepers / 10 reachable public headers и
+  измеренные closures `telemetry_core_impl` 74, `application_impl_definitions`
+  98, `application_impl_state` 36, synchro supports 87/76/85, exec supports
+  17/20, а также 7 файлов / 14 строк exclusions и 70/48 классифицированных
+  защитных строк `com`/`app` по ADR 0063. Это принятые floor'ы, а не забытый
+  долг: они перечислены в
+  [`docs/agents/quality-gates.md`](agents/quality-gates.md#accepted-residual-floors).
   Публичных заголовков, `.cpp`, модулей, рёбер и целей не добавлено
   (567 публичных / 620 всего, `source_cpp` 249).
 - **Complexity**: `python3 cmake/check_complexity.py`, цель `complexity-check`,

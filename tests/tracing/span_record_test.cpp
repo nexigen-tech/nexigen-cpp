@@ -4,6 +4,59 @@
 
 namespace {
 
+bool same_attribute(const tracing::SpanAttribute& a, const tracing::SpanAttribute& b) {
+    using tracing::SpanAttributeType;
+    if (a.type != b.type || a.text_inline != b.text_inline) {
+        return false;
+    }
+    if (a.key_view() != b.key_view()) {
+        return false;
+    }
+    switch (a.type) {
+        case SpanAttributeType::Int64:  return a.value.i64 == b.value.i64;
+        case SpanAttributeType::Uint64: return a.value.u64 == b.value.u64;
+        case SpanAttributeType::Double: return a.value.f64 == b.value.f64;
+        case SpanAttributeType::Bool:   return a.value.b == b.value.b;
+        case SpanAttributeType::String:
+            if (a.text_inline) {
+                return a.value.inline_text.length == b.value.inline_text.length &&
+                       std::string_view(a.value.inline_text.text, a.value.inline_text.length) ==
+                           std::string_view(b.value.inline_text.text, b.value.inline_text.length);
+            }
+            return a.value.view.data == b.value.view.data &&
+                   a.value.view.length == b.value.view.length;
+    }
+    return false;
+}
+
+bool same_record_identity(const tracing::SpanRecord& a, const tracing::SpanRecord& b) {
+    return a.trace_id == b.trace_id && a.span_id == b.span_id &&
+           a.parent_span_id == b.parent_span_id && a.kind == b.kind && a.status == b.status &&
+           a.flags == b.flags && a.attribute_count == b.attribute_count &&
+           a.thread_id == b.thread_id;
+}
+
+bool same_record_location(const tracing::SpanRecord& a, const tracing::SpanRecord& b) {
+    if (a.start != b.start || a.end != b.end || a.line != b.line || a.column != b.column ||
+        a.name_view() != b.name_view()) {
+        return false;
+    }
+    return std::string_view(a.file_name) == std::string_view(b.file_name) &&
+           std::string_view(a.function_name) == std::string_view(b.function_name);
+}
+
+bool same_record(const tracing::SpanRecord& a, const tracing::SpanRecord& b) {
+    if (!same_record_identity(a, b) || !same_record_location(a, b)) {
+        return false;
+    }
+    for (std::size_t i = 0; i < tracing::MaxAttributes; ++i) {
+        if (!same_attribute(a.attributes[i], b.attributes[i])) {
+            return false;
+        }
+    }
+    return true;
+}
+
 void test_span_record() {
     using tracing::SpanRecord;
     using tracing::SpanAttributeType;
@@ -145,7 +198,7 @@ void test_span_record() {
             nlohmann::json{{"name", nullptr}}};
         for (const nlohmann::json& bad : hostile) {
             nlohmann::from_json(bad, record);
-            NX_CHECK(std::memcmp(&record, &before, sizeof(SpanRecord)) == 0);
+            NX_CHECK(same_record(record, before));
         }
         // A valid attributes array with only unparseable elements resets the
         // count but leaves the rest of the record untouched.

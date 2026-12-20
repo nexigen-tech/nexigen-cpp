@@ -318,7 +318,7 @@ void answer(Harness& harness, Counters& counters, std::string_view mode, std::ui
     if (harness.group_state) {
         nexigen::contracts::GroupStatePayload safe{};
         std::snprintf(safe.state, sizeof(safe.state), "%s", "SafeState");
-        static_cast<void>(harness.group_state->set(std::move(safe)));
+        static_cast<void>(harness.group_state->set(safe));
     }
     if (mode == "acked") {
         send_ack(harness, counters, request_id, nexigen::contracts::RecoveryOutcome::Accepted,

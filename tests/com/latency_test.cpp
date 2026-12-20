@@ -120,6 +120,7 @@ void print_stats(const char* label, const LatencyStats& s) {
 }
 
 constexpr int kN = 10'000;
+constexpr int kMid = kN / 2;
 constexpr int kWarmup = 2'000;
 
 /// Benchmark placement: publisher on the lowest permitted core, consumer thread
@@ -328,7 +329,7 @@ void test_latency() {
         ovr[i] = r1 - r0;
     }
     std::sort(ovr, ovr + kN);
-    const double ovh_ns = static_cast<double>(ovr[kN / 2]) * ns_per_tick;
+    const double ovh_ns = static_cast<double>(ovr[kMid]) * ns_per_tick;
 
 #if defined(NEXIGEN_COM_STRICT_LATENCY) && !defined(NX_SANITIZER_BUILD)
     constexpr int passes = 3;

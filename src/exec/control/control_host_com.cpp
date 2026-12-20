@@ -344,7 +344,7 @@ private:
         if (!loaned) {
             return;
         }
-        auto sample = loaned->write_payload(std::move(event));
+        auto sample = loaned->write_payload(event);
         if (!lifecycle_publisher_->send(std::move(sample))) {
             return;
         }

@@ -295,9 +295,15 @@ void test_ring() {
 
     // Move leaves the source empty and safe to reuse; a moved-from ring must
     // never retain capacity with a null slot buffer.
+    auto take_ring = [](tdetail::SpanRing& from) noexcept {
+        return tdetail::SpanRing(std::move(from));
+    };
+    auto assign_ring = [](tdetail::SpanRing& destination, tdetail::SpanRing& origin) noexcept {
+        destination = std::move(origin);
+    };
     tdetail::SpanRing source{2U};
     source.push(make_frame(11U, 11'000U, "source"));
-    tdetail::SpanRing moved{std::move(source)};
+    tdetail::SpanRing moved = take_ring(source);
     NX_CHECK(source.capacity() == 0U);
     NX_CHECK(source.empty());
     source.push(make_frame(12U, 12'000U, "moved-from")); // no-op, not null deref
@@ -306,7 +312,7 @@ void test_ring() {
     NX_CHECK(moved.at(0U).sequence == 11U);
 
     tdetail::SpanRing target{1U};
-    target = std::move(moved);
+    assign_ring(target, moved);
     NX_CHECK(moved.capacity() == 0U);
     NX_CHECK(target.count() == 1U);
     NX_CHECK(target.at(0U).sequence == 11U);

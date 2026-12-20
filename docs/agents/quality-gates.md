@@ -63,7 +63,7 @@ the CCN budget.
 required; staged module scopes must name a module present in the specs
 (`core`, `canopen`, `exec`, `hw`, `synchro`, later waves), every target must
 stay 100 %, and target > floor must carry the configured `2027-03-31` date
-(rows whose target equals a complete 100 % floor may use `-`). A share below
+(rows whose target equals the floor use `-`). A share below
 its floor fails naming the scope/module, measured share and floor; unknown
 module scopes, malformed/duplicate rows, unknown capability/scenario
 annotations and missing global rows fail too. Staged module shares are
@@ -787,6 +787,14 @@ row), on a row with no finding at all (delete the row) and on an expired
 deadline. A line shift therefore changes nothing; only a change in the finding
 count does. The reason is the check family (`analyzer`, `bugprone`,
 `performance`, `security`, `other`) plus the review rule and ADR 0041.
+After `quick-hygiene-closeout` the baseline is **143 rows / 450 findings** (was
+164 rows / 480 findings): the five correctness/performance families
+(`bugprone-use-after-move`, `bugprone-suspicious-stringview-data-usage`,
+`bugprone-integer-division`, `performance-move-const-arg`,
+`bugprone-suspicious-memory-comparison`) were fixed without suppressions (all
+70 findings removed). The refresh also reconciled pre-existing renamed split
+files in the baseline, hence the honest residual is 143/450 rather than
+133/410.
 
 Regeneration is explicit and prints what it wrote:
 
@@ -1245,6 +1253,33 @@ python3 cmake/check_ratchet.py --root .
 CI never passes a floor: the coverage jobs configure with
 `-DNEXIGEN_COVERAGE_RATCHET=<path>` and CMake builds
 `NEXIGEN_COVERAGE_MODULE_GATES` from the rows whose scope is built.
+
+### Accepted residual floors
+
+These remainders are accepted floors, not forgotten debt. They were decided in
+[ADR 0059](../adr/0059-compile-surface-wave3.md),
+[ADR 0062](../adr/0062-compile-surface-wave4.md),
+[ADR 0063](../adr/0063-coverage-debt-wave3.md) and
+[ADR 0065](../adr/0065-compile-surface-wave5.md):
+
+- **Closure > 50 (2 public headers):** `app/application_events.hpp` (55) and
+  `logging/iceoryx2_logger.hpp` (64). Template/full-class bodies dominate;
+  splitting them would add support headers without a measured payoff
+  (ADR 0065).
+- **JSON reach 1.8 %:** 8 intentional JSON direct carriers across 10 reachable
+  public headers (10/567). They are deliberate keepers (ADR 0059/0065).
+- **Measured closure floors:** `telemetry_core_impl` 74 (template-bound
+  `TracerProvider`/`MetricProvider`/policy sinks),
+  `application_impl_definitions` 98, `application_impl_state` 36, synchro
+  supports 87/76/85 and exec supports 17/20 (ADR 0062/0065).
+- **Coverage:** 7 files / 14 lines of declared exclusions, and classified
+  defensive lines `com` 70 / `app` 48 (ADR 0063).
+- **Rule:** revisit only when a new deterministic fault-injection seam or a
+  stable measured compile-time win appears. Do not chase 100 % coverage or
+  zero closure for their own sake; do not lower floors or widen exclusions.
+  Active dated debt stays separate: the tidy baseline (2027-03-31), the
+  scenario target 100 % (2027-03-31), and mutation floors below measured
+  scores.
 
 ## Coverage
 

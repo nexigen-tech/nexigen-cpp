@@ -395,7 +395,7 @@ void test_spsc_single_threaded() {
 
     // Move-rvalue push path.
     std::uint64_t payload = 42;
-    const Status moved = q.try_push(std::move(payload));
+    const Status moved = q.try_push(std::uint64_t{payload});
     NX_CHECK(moved.has_value());
     NX_CHECK(q.try_pop(out).has_value());
     NX_CHECK(out == 42);

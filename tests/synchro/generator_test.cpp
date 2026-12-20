@@ -434,7 +434,6 @@ void test_start_at_past_target_realigns() {
     if (!now.has_value()) {
         return;
     }
-    // @scenario synchro/protocol#Past target is realigned
     NX_CHECK(generator.start_at(now->nanoseconds() - 5'000'000U).has_value());
     NX_CHECK(generator.stats().start_time_ns > now->nanoseconds());
     generator.stop();
@@ -452,7 +451,6 @@ void test_start_at_past_target_realigns() {
     auto rejected = (*second)->start_at(now->nanoseconds() - 5'000'000U);
     NX_CHECK(!rejected.has_value());
     if (!rejected.has_value()) {
-        // @scenario synchro/protocol#Past target is rejected
         NX_CHECK(rejected.error().kind == synchro::SyncErrorKind::InvalidConfig);
     }
 }
@@ -854,7 +852,6 @@ void test_create_maps_service_name_failure() {
     auto created = SyncGenerator<CaptureLogger>::create(*node, config, logger, *meter.meter);
     NX_CHECK(!created.has_value());
     if (!created.has_value()) {
-        // @scenario synchro/protocol#Transport failure preserves the transport cause
         NX_CHECK(created.error().kind == synchro::SyncErrorKind::Transport);
         NX_CHECK(created.error().transport == com::Error::InvalidArgument);
     }

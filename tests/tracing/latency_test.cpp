@@ -144,6 +144,7 @@ void test_latency_measured_pass(tracing::TracerProvider<1024, 1>* bench,
     alignas(64) static std::uint64_t flt[static_cast<std::size_t>(N)]; // short-circuit samples
     alignas(
         64) static std::uint64_t ovr[static_cast<std::size_t>(N)]; // rdtsc-pair overhead samples
+    constexpr std::size_t kMid = static_cast<std::size_t>(N) / 2U;
 
     for (int pass = 0; pass < passes; ++pass) {
         // (a) full span lifecycle: start_span + destruction enqueue, the
@@ -175,9 +176,9 @@ void test_latency_measured_pass(tracing::TracerProvider<1024, 1>* bench,
         std::sort(raw, raw + N);
         std::sort(flt, flt + N);
         std::sort(ovr, ovr + N);
-        overhead_ns = static_cast<double>(ovr[N / 2]) * ns_per_tick;
-        const double lifecycle_ns = static_cast<double>(raw[N / 2]) * ns_per_tick - overhead_ns;
-        const double short_ns = static_cast<double>(flt[N / 2]) * ns_per_tick - overhead_ns;
+        overhead_ns = static_cast<double>(ovr[kMid]) * ns_per_tick;
+        const double lifecycle_ns = static_cast<double>(raw[kMid]) * ns_per_tick - overhead_ns;
+        const double short_ns = static_cast<double>(flt[kMid]) * ns_per_tick - overhead_ns;
         if (best_lifecycle_ns < 0.0 || lifecycle_ns < best_lifecycle_ns) {
             best_lifecycle_ns = lifecycle_ns;
         }

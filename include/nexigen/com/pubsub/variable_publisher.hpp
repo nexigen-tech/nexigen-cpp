@@ -78,23 +78,27 @@ public:
                            .service_builder(name.handle())
                            .publish_subscribe<detail::VariablePayloadSlice>();
         detail::apply_variable_payload_type(builder, options.type_name);
-        if (service_options.max_subscribers > 0U) {
-            static_cast<void>(std::move(builder).max_subscribers(service_options.max_subscribers));
-        }
-        if (service_options.max_publishers > 0U) {
-            static_cast<void>(std::move(builder).max_publishers(service_options.max_publishers));
-        }
-        if (service_options.max_nodes > 0U) {
-            static_cast<void>(std::move(builder).max_nodes(service_options.max_nodes));
-        }
-        if (service_options.subscriber_max_buffer_size > 0U) {
-            static_cast<void>(std::move(builder).subscriber_max_buffer_size(
-                service_options.subscriber_max_buffer_size));
-        }
-        if (service_options.history_size > 0U) {
-            static_cast<void>(std::move(builder).history_size(service_options.history_size));
-        }
-        auto service = std::move(builder)
+        auto&& with_subscribers =
+            service_options.max_subscribers > 0U
+                ? std::move(builder).max_subscribers(service_options.max_subscribers)
+                : std::move(builder);
+        auto&& with_publishers =
+            service_options.max_publishers > 0U
+                ? std::move(with_subscribers).max_publishers(service_options.max_publishers)
+                : std::move(with_subscribers);
+        auto&& with_nodes = service_options.max_nodes > 0U
+                                ? std::move(with_publishers).max_nodes(service_options.max_nodes)
+                                : std::move(with_publishers);
+        auto&& with_buffer =
+            service_options.subscriber_max_buffer_size > 0U
+                ? std::move(with_nodes)
+                      .subscriber_max_buffer_size(service_options.subscriber_max_buffer_size)
+                : std::move(with_nodes);
+        auto&& with_history =
+            service_options.history_size > 0U
+                ? std::move(with_buffer).history_size(service_options.history_size)
+                : std::move(with_buffer);
+        auto service = std::move(with_history)
                            .enable_safe_overflow(service_options.enable_safe_overflow)
                            .open_or_create();
         if (!service) {

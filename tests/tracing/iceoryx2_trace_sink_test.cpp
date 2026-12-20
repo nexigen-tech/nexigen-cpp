@@ -517,6 +517,7 @@ void test_latency() {
         static_cast<double>(m1->nanoseconds() - m0->nanoseconds()) / static_cast<double>(t1 - t0);
 
     constexpr std::size_t n = 10'000U;
+    constexpr std::size_t kMid = n / 2U;
     static std::uint64_t raw[n]{};
     static std::uint64_t overhead[n]{};
     // In the strict (Release, no-sanitizer) config run up to 3 windows and
@@ -545,7 +546,7 @@ void test_latency() {
         }
         std::sort(raw, raw + n);
         std::sort(overhead, overhead + n);
-        overhead_ns = static_cast<double>(overhead[n / 2U]) * ns_per_tick;
+        overhead_ns = static_cast<double>(overhead[kMid]) * ns_per_tick;
         const LatencyStats stats = stats_of(raw, n, ns_per_tick, overhead_ns);
         if (pass == 0 || stats.median_ns < best.median_ns) {
             best = stats;

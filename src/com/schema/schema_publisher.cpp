@@ -12,7 +12,7 @@ namespace nexigen::com {
 
 SchemaPublisher::SchemaPublisher(Publisher<SchemaDescriptor>* publisher,
                                  SchemaDescriptor descriptor, std::chrono::milliseconds interval)
-    : publisher_(publisher), descriptor_(std::move(descriptor)), interval_(interval) {
+    : publisher_(publisher), descriptor_(descriptor), interval_(interval) {
     worker_ = std::jthread([this](std::stop_token token) { publish_loop(token); });
 }
 

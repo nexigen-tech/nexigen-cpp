@@ -57,6 +57,12 @@ namespace {
 
 using Clock = std::chrono::steady_clock;
 
+template <std::size_t N> void copy_c_string(char (&dest)[N], std::string_view source) noexcept {
+    const std::size_t length = source.size() < N - 1U ? source.size() : N - 1U;
+    source.copy(dest, length);
+    dest[length] = '\0';
+}
+
 volatile std::sig_atomic_t g_stop = 0;
 
 void stop_handler(int /*signal*/) {
@@ -225,7 +231,7 @@ void serve_one_request(TriggerServer& server, nexigen::sm::StateManager& manager
     record.timestamp_ns = static_cast<std::uint64_t>(now.time_since_epoch().count());
     std::snprintf(record.function_group, sizeof(record.function_group), "%s",
                   request.function_group);
-    std::snprintf(record.old_state, sizeof(record.old_state), "%s", old_state.data());
+    copy_c_string(record.old_state, old_state);
     std::snprintf(record.new_state, sizeof(record.new_state), "%s", request.target_state);
     std::snprintf(record.requester_id, sizeof(record.requester_id), "%s", request.requester_id);
     record.result = result;
@@ -240,8 +246,7 @@ void serve_one_request(TriggerServer& server, nexigen::sm::StateManager& manager
         const auto timeout = std::chrono::milliseconds(manager.preparation_timeout_ms(index));
         PendingTransition pending_transition;
         pending_transition.group_index = index;
-        std::snprintf(pending_transition.target_state, sizeof(pending_transition.target_state),
-                      "%s", manager.state(index).data());
+        copy_c_string(pending_transition.target_state, manager.state(index));
         std::snprintf(pending_transition.requester_id, sizeof(pending_transition.requester_id),
                       "%s", request.requester_id);
         pending_transition.request_id = request_id;
@@ -262,8 +267,7 @@ void drive_pending(nexigen::sm::StateManager& manager, EmClient& em_client,
         }
         const std::size_t index = pending[i].group_index;
         nexigen::contracts::StateCommand command{};
-        std::snprintf(command.function_group, sizeof(command.function_group), "%s",
-                      manager.group_name(index).data());
+        copy_c_string(command.function_group, manager.group_name(index));
         std::snprintf(command.target_state, sizeof(command.target_state), "%s",
                       pending[i].target_state);
         std::snprintf(command.requester_id, sizeof(command.requester_id), "%s",
@@ -548,8 +552,7 @@ void install_recovery_actuation(Session& session, nexigen::sm::StateManager& man
                     nexigen::contracts::RecoveryReason::EmUnavailable};
             }
             nexigen::contracts::StateCommand command{};
-            std::snprintf(command.function_group, sizeof(command.function_group), "%s",
-                          manager.group_name(index).data());
+            copy_c_string(command.function_group, manager.group_name(index));
             std::snprintf(command.target_state, sizeof(command.target_state), "%s",
                           std::string(target_state).c_str());
             std::snprintf(command.requester_id, sizeof(command.requester_id), "%s", "phm-recovery");

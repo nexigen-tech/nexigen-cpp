@@ -1,5 +1,73 @@
 # Changelog
 
+## Unreleased — quick-hygiene-closeout
+
+Close four review-noise items and record the accepted residual floors once,
+without changing public API, thresholds, floors, exclusions or specs.
+
+- **Duplicate scenario annotations.** Removed the four redundant `@scenario`
+  lines while keeping every assertion: one in
+  `tests/synchro/integration_test.cpp` and three in
+  `tests/synchro/generator_test.cpp` (canonical annotations stay in
+  `tests/synchro/{schedule_tracker,protocol}_test.cpp`). `tests/` now has 173
+  annotation lines / 173 unique bindings; `quality/scenario-map.tsv` has 173
+  data rows and the global share stays **173 / 4 348 = 3.98 %** (module shares
+  unchanged). Generator/deduplication behavior untouched.
+- **Ratchet dates and accepted residual floors.** Set `target_date` to `-` on
+  the five achieved rows where `floor == target` (`coverage.total -`,
+  `coverage.total com`, `mutation.score core`, `mutation.score chrono`,
+  `mutation.score com`); all floors, targets, scopes and ADRs stay
+  byte-identical and `traceability.scenario` rows stay dated. Documented the
+  general rule (`target == floor` uses `-`) and the accepted residual floors
+  once in `docs/agents/quality-gates.md` (2 public headers >50 closure: 55/64;
+  8 JSON direct carriers / 10 reachable public headers / 1.8 %; measured
+  closures `telemetry_core_impl` 74, `application_impl_definitions` 98,
+  `application_impl_state` 36, synchro supports 87/76/85, exec supports 17/20;
+  7 files / 14 lines exclusions and classified defensive lines `com` 70 /
+  `app` 48; ADR 0059/0062/0063/0065), plus stale compile-surface prose in
+  `docs/project-overview-rus.md` (+ regenerated `.doc`),
+  `docs/project-brief.md`, `docs/project-overview.md` and
+  `docs/architecture.md`. No new ADR or spec delta (`skip_specs: true`).
+- **Tidy quick slice (31 rows / 70 findings fixed, no suppressions).** Fixed
+  `bugprone-use-after-move` (33/7) in the com event/pubsub headers and tracing
+  tests via explicit move chains/ownership transfer, preserved tracing
+  moved-from assertions through test-local move helpers;
+  `bugprone-suspicious-stringview-data-usage` (14/8) by replacing assumed-NUL
+  `.data()` calls with range-aware copies; `bugprone-integer-division` (10/4)
+  by naming the median index constant in latency tests;
+  `performance-move-const-arg` (9/9) by dropping redundant `std::move` on
+  trivially copyable/scalar arguments; and
+  `bugprone-suspicious-memory-comparison` (4/3) with field-wise helpers in
+  tracing tests. No NOLINT, exclusions or pin change. Fresh pinned analyzer
+  (`clang-tidy==19.1.0.1`, `build-tidy`, `--scope all`, 482 TUs) re-baselined
+  `cmake/tidy-baseline.tsv` through `--write-baseline` to **143 rows / 450
+  findings** (from 164/480; the honest residual also reconciles pre-existing
+  split-path drift from earlier refactors, not just 133/410). `check_tidy.py`
+  check mode passes; self-test and `tidy_gate_test.py` pass.
+- **Verification.** Targeted affected suites passed 46/46 with one existing
+  skip (`can_vcan_smoke`). Static gates passed: `gen_scenario_map.py
+  --self-test/--check` (173 bindings), `check_ratchet.py` (59 gates),
+  `check_traceability.py` (198 capabilities), `check_architecture_docs.py`,
+  `check_docs_links.py`, `check_vocabulary.py`, `check_complexity.py
+  --threshold 15`, `scripts/run-quality-gates.sh`, `openspec validate
+  quick-hygiene-closeout --strict` and `openspec validate --archived --strict`
+  (343 passed / 0 failed pre-archive). Canonical coverage tiers run
+  sequentially with `-j 64`: non-COM `validate.sh --tier coverage` passed
+  50/50 tests, **27 022 / 27 945 = 96.7 %** lines / 15 284 / 17 667 = 86.5 %
+  branches (Test time 379.35 s, coverage step 400 s); `--tier coverage-com`
+  passed 156/156 tests, **47 269 / 49 531 = 95.4 %** lines / 25 388 / 30 180 =
+  84.1 % branches (Test time 537.25 s, coverage-com step 593 s), existing
+  floors/exclusions unchanged. Full sequential eight-cell matrix passed all
+  cells with zero failures and existing named skips only: `debug-nocom`
+  132/134 (119 s), `debug-com` 240/241 (320 s), `release-nocom` 132/134
+  (101 s), `release-com` 240/241 (280 s), `tsan-nocom` 132/134 (418 s),
+  `tsan-com` 240/241 (451 s), `asan-nocom` 132/134 (152 s), `asan-com` 240/241
+  (383 s); earlier attempts hit pre-existing timing flakes
+  (`nexigen_metrics_tests`, `ex_stopwatch`) and the final canonical run was
+  clean. Post-archive facts: modules 19, headers 620 (567 + 53), `source_cpp`
+  249, CLI tools 20, capabilities 198, requirements 1 524, scenarios 4 348,
+  ADRs 64 unchanged; archived changes 343 → 344.
+
 ## Unreleased — compile-surface-wave5
 
 Time-trace-driven compile-surface wave (ADR 0065): move fixed non-template

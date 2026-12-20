@@ -98,29 +98,31 @@ public:
                                                    const PublishSubscribeOptions& options,
                                                    M* meter = nullptr) noexcept {
         auto builder = node.handle().service_builder(name.handle()).publish_subscribe<T>();
-        if (options.max_subscribers > 0U) {
-            static_cast<void>(std::move(builder).max_subscribers(options.max_subscribers));
-        }
-        if (options.max_publishers > 0U) {
-            static_cast<void>(std::move(builder).max_publishers(options.max_publishers));
-        }
-        if (options.max_nodes > 0U) {
-            static_cast<void>(std::move(builder).max_nodes(options.max_nodes));
-        }
-        if (options.subscriber_max_buffer_size > 0U) {
-            static_cast<void>(
-                std::move(builder).subscriber_max_buffer_size(options.subscriber_max_buffer_size));
-        }
-        if (options.history_size > 0U) {
-            static_cast<void>(std::move(builder).history_size(options.history_size));
-        }
+        auto&& with_subscribers = options.max_subscribers > 0U
+                                      ? std::move(builder).max_subscribers(options.max_subscribers)
+                                      : std::move(builder);
+        auto&& with_publishers =
+            options.max_publishers > 0U
+                ? std::move(with_subscribers).max_publishers(options.max_publishers)
+                : std::move(with_subscribers);
+        auto&& with_nodes = options.max_nodes > 0U
+                                ? std::move(with_publishers).max_nodes(options.max_nodes)
+                                : std::move(with_publishers);
+        auto&& with_buffer =
+            options.subscriber_max_buffer_size > 0U
+                ? std::move(with_nodes)
+                      .subscriber_max_buffer_size(options.subscriber_max_buffer_size)
+                : std::move(with_nodes);
+        auto&& with_history = options.history_size > 0U
+                                  ? std::move(with_buffer).history_size(options.history_size)
+                                  : std::move(with_buffer);
         auto service = [&]() {
             if constexpr (std::is_void_v<H>) {
-                return std::move(builder)
+                return std::move(with_history)
                     .enable_safe_overflow(options.enable_safe_overflow)
                     .open_or_create();
             } else {
-                return std::move(builder)
+                return std::move(with_history)
                     .template user_header<H>()
                     .enable_safe_overflow(options.enable_safe_overflow)
                     .open_or_create();
@@ -130,15 +132,15 @@ public:
             return std::unexpected(detail::map_error(service.error()));
         }
         auto subscriber_builder = service->subscriber_builder();
-        if (options.subscriber_buffer_size > 0U) {
-            static_cast<void>(
-                std::move(subscriber_builder).buffer_size(options.subscriber_buffer_size));
-        }
-        if (options.subscriber_history_request > 0U) {
-            static_cast<void>(
-                std::move(subscriber_builder).history_request(options.subscriber_history_request));
-        }
-        auto subscriber = std::move(subscriber_builder).create();
+        auto&& with_buffer_size =
+            options.subscriber_buffer_size > 0U
+                ? std::move(subscriber_builder).buffer_size(options.subscriber_buffer_size)
+                : std::move(subscriber_builder);
+        auto&& with_history_request =
+            options.subscriber_history_request > 0U
+                ? std::move(with_buffer_size).history_request(options.subscriber_history_request)
+                : std::move(with_buffer_size);
+        auto subscriber = std::move(with_history_request).create();
         if (!subscriber) {
             return std::unexpected(detail::map_error(subscriber.error()));
         }

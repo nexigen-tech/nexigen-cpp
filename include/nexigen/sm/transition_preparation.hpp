@@ -103,23 +103,26 @@ public:
     /// Loans a sample, writes the payload, and sends it. The name is copied as
     /// a C string and truncated to `k_preparation_state_length - 1` bytes.
     ///
-    /// @param target_state NUL-terminated state name to announce.
+    /// @param target_state State name to announce.
     /// @return Empty `com::Status` when the sample was sent, or the loan/send
     ///         error.
-    /// @warning `target_state` must be NUL-terminated because it is formatted
-    ///          as a C string.
+    /// @note `target_state` is copied into the fixed payload field and
+    ///       truncated to fit.
     /// @note Spec `sm/ipc`, requirement "Prepare-for-transition handshake"
     ///       (services acknowledge before the switch, or the timeout forces
     ///       it).
     [[nodiscard]] com::Status notify(std::string_view target_state) noexcept {
         TransitionPreparationPayload payload{};
-        std::snprintf(payload.target_state, sizeof(payload.target_state), "%s",
-                      target_state.data());
+        const std::size_t state_length = target_state.size() < sizeof(payload.target_state) - 1U
+                                             ? target_state.size()
+                                             : sizeof(payload.target_state) - 1U;
+        target_state.copy(payload.target_state, state_length);
+        payload.target_state[state_length] = '\0';
         auto loaned = publisher_.loan_uninit();
         if (!loaned) {
             return std::unexpected(loaned.error());
         }
-        auto sample = loaned->write_payload(std::move(payload));
+        auto sample = loaned->write_payload(payload);
         return publisher_.send(std::move(sample));
     }
 

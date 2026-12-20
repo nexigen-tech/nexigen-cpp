@@ -10,6 +10,7 @@
 //     arbitrates and commands the EM through nexigen::exec::StateClient.
 #pragma once
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstdint>
@@ -121,8 +122,7 @@ public:
     /// @note Spec `phm/recovery`, requirement "Local process recovery": the
     ///       request identifies the process and is delivered without a
     ///       serialization step.
-    /// @warning `name` must be NUL-terminated within the viewed range, because
-    ///          the field is filled with `%s`.
+    /// @note `name` is copied into the fixed field and truncated to fit.
     [[nodiscard]] com::Result<nexigen::contracts::RecoveryResponse>
     restart_process(std::uint32_t pid, std::string_view name,
                     std::chrono::milliseconds timeout) noexcept {
@@ -131,7 +131,10 @@ public:
         request.request_id = next_request_id();
         last_request_id_ = request.request_id;
         request.pid = pid;
-        std::snprintf(request.name, sizeof(request.name), "%s", name.data());
+        const std::size_t name_length =
+            name.size() < sizeof(request.name) - 1U ? name.size() : sizeof(request.name) - 1U;
+        name.copy(request.name, name_length);
+        request.name[name_length] = '\0';
         return send(request, timeout);
     }
 
@@ -152,19 +155,21 @@ public:
     /// @note Spec `phm/recovery`, requirement "SafeState escalation"
     ///       (HLR-SM-030/REQ_SM_007): the notification is an event over the
     ///       `com` transport.
-    /// @warning `function_group` must be NUL-terminated within the viewed
-    ///          range, because the field is filled with `%s`.
+    /// @note `function_group` is copied into the fixed payload field and
+    ///       truncated to fit.
     [[nodiscard]] com::Status notify_sm_recovery(std::string_view function_group) noexcept {
         nexigen::contracts::RecoveryNotification notification{};
         notification.request_id = next_request_id();
         last_request_id_ = notification.request_id;
-        std::snprintf(notification.function_group, sizeof(notification.function_group), "%s",
-                      function_group.data());
+        const std::size_t max_group_length = sizeof(notification.function_group) - 1U;
+        const std::size_t group_length = std::min(function_group.size(), max_group_length);
+        function_group.copy(notification.function_group, group_length);
+        notification.function_group[group_length] = '\0';
         auto loaned = sm_notifier_.loan_uninit();
         if (!loaned) {
             return std::unexpected(loaned.error());
         }
-        auto sample = loaned->write_payload(std::move(notification));
+        auto sample = loaned->write_payload(notification);
         const com::Status sent = sm_notifier_.send(std::move(sample));
         if (!sent) {
             return sent;
