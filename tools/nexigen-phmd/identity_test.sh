@@ -92,7 +92,7 @@ start_phmd() { # tag service-name fault-log
         if ! kill -0 "$PHMD_PID" 2>/dev/null; then
             break
         fi
-        sleep 0.05
+        sleep 0.02
     done
     echo "nexigen-phmd did not start:" >&2
     cat "$DIR/phmd-$1.out" >&2
@@ -187,7 +187,7 @@ fi
 # 2. A matching claim: checkpoints reach the supervisor and no fault appears.
 start_phmd verified "Nexigen/Test/PhmdIdentity/Verified" "$DIR/faults-verified.log"
 start_helper "Nexigen/Test/PhmdIdentity/Verified" "$CLAIM_SAMPLE" "$CLAIM_EVENT" self 5000
-sleep 1.5
+sleep 0.8
 stop_phmd
 stop_helper
 expect_no_fault "$DIR/faults-verified.log" "verified checkpoints are processed"
@@ -199,9 +199,9 @@ expect_no_fault "$DIR/faults-verified.log" "verified checkpoints are processed"
 SECURITY_PID=$!
 start_phmd foreign "Nexigen/Test/PhmdIdentity/Foreign" "$DIR/faults-foreign.log"
 start_helper "Nexigen/Test/PhmdIdentity/Foreign" "$CLAIM_SAMPLE" "$CLAIM_EVENT" foreign 3000
-for _ in $(seq 1 100); do
+for _ in $(seq 1 500); do
     [ -s "$DIR/security.txt" ] && break
-    sleep 0.05
+    sleep 0.02
 done
 wait "$SECURITY_PID" || true
 stop_phmd

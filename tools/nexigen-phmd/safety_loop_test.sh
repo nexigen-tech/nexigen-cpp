@@ -64,7 +64,7 @@ start_daemon() {
         >"$DIR/daemon.log" 2>&1 &
     PHMD_PID=$!
     local started=0
-    for _ in $(seq 1 100); do
+    for _ in $(seq 1 500); do
         if grep -q "supervising 1 process(es)" "$DIR/daemon.log" 2>/dev/null; then
             started=1
             break
@@ -72,7 +72,7 @@ start_daemon() {
         if ! kill -0 "$PHMD_PID" 2>/dev/null; then
             break
         fi
-        sleep 0.1
+        sleep 0.02
     done
     if [ "$started" -ne 1 ]; then
         fail "the daemon did not start supervision"
@@ -82,9 +82,9 @@ start_daemon() {
 stop_daemon() {
     if [ -n "$PHMD_PID" ] && kill -0 "$PHMD_PID" 2>/dev/null; then
         kill -TERM "$PHMD_PID" 2>/dev/null || true
-        for _ in $(seq 1 50); do
+        for _ in $(seq 1 250); do
             kill -0 "$PHMD_PID" 2>/dev/null || break
-            sleep 0.1
+            sleep 0.02
         done
         if kill -0 "$PHMD_PID" 2>/dev/null; then
             kill -KILL "$PHMD_PID" 2>/dev/null || true
@@ -111,8 +111,18 @@ run_case() {
         fail "the helper failed in mode '$mode' (status $helper_status)"
     fi
 
-    # Give the daemon room to finish its budget and log the verdict.
-    sleep 0.6
+    # Wait for the daemon to record the escalation and, for the rejected/noack
+    # modes, the watchdog reaction.
+    if [ "$expect_watchdog" = "yes" ]; then
+        local deadline=$((SECONDS + 10))
+        while (( SECONDS < deadline )); do
+            grep -q -- "-> watchdog" "$DIR/daemon.log" 2>/dev/null && break
+            kill -0 "$PHMD_PID" 2>/dev/null || break
+            sleep 0.02
+        done
+    fi
+    grep -q "exhausted -> escalation" "$DIR/daemon.log" 2>/dev/null ||
+        fail "mode '$mode': the daemon did not escalate exhaustion"
     stop_daemon
 
     if [ ! -f "$summary" ]; then

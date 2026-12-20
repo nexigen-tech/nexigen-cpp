@@ -125,7 +125,7 @@ template <class Predicate> bool wait_until(Predicate predicate, int timeout_ms) 
         if (predicate()) {
             return true;
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
     return predicate();
 }

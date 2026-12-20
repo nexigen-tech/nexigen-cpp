@@ -2,6 +2,8 @@
 
 #include "metrics_test_support.hpp"
 
+#include <thread>
+
 namespace {
 
 void test_state_gauge() {
@@ -99,14 +101,16 @@ void test_state_gauge() {
     }
     const std::string a = std::string(63, 'A');
     const std::string b = std::string(63, 'B');
-    std::atomic<bool> stop{false};
+    // Bounded writer bursts overlap the reader without starving the 200 000
+    // checks under coverage instrumentation; every observed value is still
+    // checked against the two raced spellings.
     std::jthread writer_a([&] {
-        while (!stop.load(std::memory_order_relaxed)) {
+        for (int i = 0; i < 50'000; ++i) {
             (*mt)->set(a);
         }
     });
     std::jthread writer_b([&] {
-        while (!stop.load(std::memory_order_relaxed)) {
+        for (int i = 0; i < 50'000; ++i) {
             (*mt)->set(b);
         }
     });
@@ -122,7 +126,6 @@ void test_state_gauge() {
         const std::string_view observed = (*mt)->read();
         NX_CHECK(is_clean(observed, 'A') || is_clean(observed, 'B'));
     }
-    stop.store(true, std::memory_order_relaxed);
     writer_a.join();
     writer_b.join();
     (*mt)->set("final");

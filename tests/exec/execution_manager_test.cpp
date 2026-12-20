@@ -116,9 +116,24 @@ template <class Predicate> bool wait_until(Predicate predicate, int timeout_ms) 
         if (predicate()) {
             return true;
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
     return predicate();
+}
+
+/// @brief Whether the process has SIGTERM (signal 15) ignored.
+[[nodiscard]] bool sigterm_ignored(std::uint32_t pid) {
+    std::ifstream status("/proc/" + std::to_string(pid) + "/status");
+    std::string line;
+    while (std::getline(status, line)) {
+        if (line.rfind("SigIgn:", 0) != 0) {
+            continue;
+        }
+        const std::string hex = line.substr(7);
+        const unsigned long long mask = std::strtoull(hex.c_str(), nullptr, 16);
+        return ((mask >> (SIGTERM - 1)) & 1ULL) != 0ULL;
+    }
+    return false;
 }
 
 void reap_supervisors() {
@@ -1072,8 +1087,9 @@ void test_sigkill_after_grace() {
     const exec::ResourceMetadata metadata = read_resource(identity.instance_dir);
     NX_CHECK(metadata.pid > 0);
 
-    // Let the shell install the ignored-SIGTERM disposition before stopping.
-    std::this_thread::sleep_for(std::chrono::milliseconds(250));
+    // Wait for the shell to install the ignored-SIGTERM disposition.
+    NX_CHECK(wait_until([&] { return sigterm_ignored(static_cast<std::uint32_t>(metadata.pid)); },
+                        5000));
 
     // @scenario exec/process-supervision#SIGKILL terminates an unresponsive child
     const core::Status stopped = execution_manager.stop(identity.instance_dir, 0);

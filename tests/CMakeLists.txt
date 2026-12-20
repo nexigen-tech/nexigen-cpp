@@ -1409,6 +1409,15 @@ if(NEXIGEN_COMPLEXITY_PYTHON)
     set_tests_properties(nexigen_coverage_report_selftest PROPERTIES
         LABELS "quality" TIMEOUT 120)
 
+    # Report-only test-cycle wall-time budget helper (spec
+    # quality/definition-of-done, ADR 0068): strict budget grammar, known
+    # scopes, missing-observation SKIP and non-failing overrun reporting.
+    add_test(NAME nexigen_test_cycle_report_selftest
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/cmake/report_test_cycle.py" --self-test)
+    set_tests_properties(nexigen_test_cycle_report_selftest PROPERTIES
+        LABELS "quality" TIMEOUT 120)
+
     # Compiler-free measurement-protocol self-tests (spec quality/header-cost,
     # ADR 0060): warmup/interleaved rounds, spread/schema and row preservation.
     add_test(NAME nexigen_measure_header_cost_selftest
@@ -1713,6 +1722,10 @@ else()
     add_test(NAME nexigen_measure_build_budget_selftest
         COMMAND sh -c "echo 'measure-build-budget selftest: skipped (python3 not found)'; exit 77")
     set_tests_properties(nexigen_measure_build_budget_selftest PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
+    add_test(NAME nexigen_test_cycle_report_selftest
+        COMMAND sh -c "echo 'test-cycle report selftest: skipped (python3 not found)'; exit 77")
+    set_tests_properties(nexigen_test_cycle_report_selftest PROPERTIES
         SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
     add_test(NAME nexigen_latency_isolation_test
         COMMAND sh -c "echo 'latency isolation test: skipped (python3 not found)'; exit 77")

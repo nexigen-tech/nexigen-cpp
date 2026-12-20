@@ -148,7 +148,7 @@ void publish_reset(LifecycleChannel& channel, std::string_view name) {
             claim_active = false;
             publish_reset(*lifecycle, name);
         }
-        sleep_for(5ms);
+        sleep_for(1ms);
     }
     return true;
 }
@@ -254,7 +254,7 @@ open_claimer(nexigen::com::Node& node, const ScenarioArgs& args, std::uint32_t& 
             return 0;
         }
         static_cast<void>(listener->try_wait([](nexigen::com::EventId) {}));
-        sleep_for(5ms);
+        sleep_for(1ms);
     }
     std::fprintf(stderr, "identity-helper: no security event within the timeout\n");
     return 1;

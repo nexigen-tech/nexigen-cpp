@@ -1,0 +1,11 @@
+# scope	budget_s	target_date	adr
+debug-nocom	101	-	0068-test-cycle-performance.md
+debug-com	194	-	0068-test-cycle-performance.md
+release-nocom	101	-	0068-test-cycle-performance.md
+release-com	190	-	0068-test-cycle-performance.md
+tsan-nocom	133	-	0068-test-cycle-performance.md
+tsan-com	225	-	0068-test-cycle-performance.md
+asan-nocom	114	-	0068-test-cycle-performance.md
+asan-com	225	-	0068-test-cycle-performance.md
+coverage	192	-	0068-test-cycle-performance.md
+coverage-com	309	-	0068-test-cycle-performance.md

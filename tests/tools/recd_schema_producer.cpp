@@ -75,18 +75,20 @@ int main() {
 
     const com::SchemaDescriptor batch = hw::can::can_message_batch_schema();
     const com::SchemaDescriptor sync = synchro::sync_payload_schema();
+    std::printf("ready\n");
+    std::fflush(stdout);
 
     // Re-announce both descriptors every 200 ms from one thread (a Publisher is
     // single-threaded), then publish one matching event once a late recorder has
     // had time to subscribe and embed the schemas.
     const auto started = std::chrono::steady_clock::now();
-    const auto deadline = started + std::chrono::milliseconds(3000);
+    const auto deadline = started + std::chrono::milliseconds(1500);
     bool event_published = false;
     while (std::chrono::steady_clock::now() < deadline) {
         static_cast<void>(publisher->send_copy(batch));
         static_cast<void>(publisher->send_copy(sync));
         if (!event_published &&
-            std::chrono::steady_clock::now() - started >= std::chrono::milliseconds(1200)) {
+            std::chrono::steady_clock::now() - started >= std::chrono::milliseconds(800)) {
             const wire::can::CanMessageBatch payload = make_event_payload();
             const wire::can::CanMessage& first = payload.messages[0];
             const auto outcome =

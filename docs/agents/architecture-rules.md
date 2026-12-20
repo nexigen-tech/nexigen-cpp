@@ -425,3 +425,10 @@ Before opening a change that touches module boundaries, answer in the proposal:
   `app/policies/iceoryx2_policy.hpp` (10) and `com/pubsub/node.hpp` (4) were
   audited and left unsplit. No public header, support header, `.cpp`, module,
   edge, target, registry row or exclusion was added.
+- 2026-12-20: `test-cycle-performance` landed (ADR 0068). Test-cycle
+  performance work stayed in test code/scripts, `cmake/report_test_cycle.py`,
+  `quality/test-cycle-budget.tsv` and docs/spec artifacts only; report-only
+  wall-time budgets cover the eight matrix cells and two coverage tiers with a
+  compiler-free self-test (`nexigen_test_cycle_report_selftest`), and no
+  production header, `.cpp`, module, edge, target, registry row, ratchet
+  floor, coverage exclusion or compile budget changed.

@@ -1,6 +1,7 @@
 // Test-only producer for the nexigen-recd smoke test.
 #include <chrono>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <optional>
 #include <thread>
@@ -195,6 +196,8 @@ int main(int argc, char** argv) {
     if (!event_producer.has_value()) {
         return 1;
     }
+    std::printf("ready\n");
+    std::fflush(stdout);
     if (argc > 1 && std::string_view(argv[1]) == "--hold") {
         // Keep the event service alive while the collector subscribes, then
         // publish two samples from this same process (two EventChannels on one

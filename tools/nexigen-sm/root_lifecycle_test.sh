@@ -47,7 +47,9 @@ cat >"$DIR/manifest.json" <<'JSON'
       "preparation_timeout_ms": 50
     }
   ],
-  "requester_priorities": [{ "requester_id": "sm-root", "priority": 50 }]
+  "requester_priorities": [{ "requester_id": "sm-root", "priority": 50 }],
+  "metrics_flush_interval_ms": 50,
+  "startup_timeout_ms": 200
 }
 JSON
 
@@ -93,7 +95,9 @@ cat >"$DIR/manifest-lsm.json" <<'JSON'
       "error_recovery": []
     }
   ],
-  "requester_priorities": [{ "requester_id": "sm-root", "priority": 50 }]
+  "requester_priorities": [{ "requester_id": "sm-root", "priority": 50 }],
+  "metrics_flush_interval_ms": 50,
+  "startup_timeout_ms": 200
 }
 JSON
 
@@ -103,9 +107,9 @@ start_mock() {
     local log="$3"
     "$MOCK" "$scenario" 10 "$root_mode" >"$log" 2>&1 &
     MOCK_PID=$!
-    for _ in $(seq 1 100); do
+    for _ in $(seq 1 500); do
         grep -q "ready" "$log" && return 0
-        sleep 0.05
+        sleep 0.02
     done
     echo "mock EM did not become ready ($scenario/$root_mode)" >&2
     cat "$log" >&2
@@ -114,9 +118,9 @@ start_mock() {
 
 wait_ready() {
     local log="$1"
-    for _ in $(seq 1 100); do
+    for _ in $(seq 1 500); do
         grep -q "ready (kRunning)" "$log" && return 0
-        sleep 0.1
+        sleep 0.02
     done
     return 1
 }

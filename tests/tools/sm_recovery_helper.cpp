@@ -52,7 +52,7 @@ int print_ack(Acks& acks, std::uint64_t request_id) {
                         std::string(nexigen::contracts::to_string(ack.reason)).c_str());
             return 0;
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds{5});
+        std::this_thread::sleep_for(std::chrono::milliseconds{1});
     }
     std::fprintf(stderr, "no acknowledgement\n");
     return 1;

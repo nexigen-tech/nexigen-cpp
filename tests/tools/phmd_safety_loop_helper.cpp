@@ -49,13 +49,13 @@ using namespace std::chrono_literals;
 constexpr int kChannelFailure = 3;
 
 /// @brief How long the harness lets the transport discover its endpoints.
-constexpr auto k_warmup = 1200ms;
+constexpr auto k_warmup = 400ms;
 
 /// @brief How long the harness waits for one daemon reaction.
 constexpr auto k_reaction_timeout = 3000ms;
 
 /// @brief How long the harness keeps answering after the last verdict.
-constexpr auto k_drain = 900ms;
+constexpr auto k_drain = 250ms;
 
 [[nodiscard]] std::optional<nexigen::com::ServiceName> make_name(std::string_view text) {
     const std::string owned(text);

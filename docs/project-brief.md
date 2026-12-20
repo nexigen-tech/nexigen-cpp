@@ -18,10 +18,10 @@
 | `source_cpp` | 249 |
 | `cli_tools` | 20 |
 | `capabilities` | 198 |
-| `requirements` | 1524 |
-| `scenarios` | 4348 |
-| `adrs` | 66 |
-| `archived_changes` | 346 |
+| `requirements` | 1525 |
+| `scenarios` | 4350 |
+| `adrs` | 67 |
+| `archived_changes` | 347 |
 <!-- architecture-facts:end -->
 
 ## 1. Что это
@@ -191,6 +191,14 @@ scripts/run-test-matrix.sh -j 64   # авторитетная 8-ячеечная
   тестов или пропущенной ячейке; `--keep-going`, `--dry-run`, `--list` — для
   разбора. `scripts/validate.sh --tier ci` остаётся быстрым внешним циклом и
   теперь тоже последователен (по умолчанию `-j 64`, отсутствующее дерево — FAIL).
+
+- **Отчётные бюджеты времени тестового цикла**: `quality/test-cycle-budget.tsv`
+  хранит планировочные потолки для восьми ячеек матрицы и тиров
+  `coverage`/`coverage-com`; `python3 cmake/report_test_cycle.py --root .`
+  печатает `within`/`OVER`/`SKIP` и предупреждение при превышении, но всегда
+  выходит с кодом 0 (код 2 — только при ошибке грамматики/аргументов). Это не
+  тайминговый гейт, не строка release-bar и не условие отказа (ADR 0068;
+  self-test — `nexigen_test_cycle_report_selftest`).
 
 - Оси матрицы: Debug (+`NEXIGEN_ENABLE_FAULT_INJECTION`), Release
   (`-O3 -march=native`+LTO, `-Werror`), Portable Release

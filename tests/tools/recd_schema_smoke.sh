@@ -11,17 +11,63 @@ root=""
 cleanup() { rm -rf "$root"; }
 trap cleanup EXIT
 
+WAIT_TIMEOUT=10
+POLL_INTERVAL=0.02
+
+wait_for_log() { # file pattern pid label
+    local file="$1" pattern="$2" pid="$3" label="$4"
+    local deadline=$((SECONDS + WAIT_TIMEOUT))
+    while (( SECONDS < deadline )); do
+        if grep -qF "$pattern" "$file" 2>/dev/null; then
+            return 0
+        fi
+        if ! kill -0 "$pid" 2>/dev/null; then
+            echo "recd schema smoke: $label exited before becoming ready" >&2
+            cat "$file" >&2 || true
+            return 1
+        fi
+        sleep "$POLL_INTERVAL"
+    done
+    echo "recd schema smoke: $label did not become ready in ${WAIT_TIMEOUT}s" >&2
+    return 1
+}
+
+wait_for_service() { # pid service label
+    local pid="$1" service="$2" label="$3"
+    local deadline=$((SECONDS + WAIT_TIMEOUT))
+    while (( SECONDS < deadline )); do
+        local link target
+        for link in /proc/"$pid"/fd/*; do
+            target="$(readlink "$link" 2>/dev/null || true)"
+            case "$target" in
+                *.service)
+                    if grep -qF "service_name = \"$service\"" "$target" 2>/dev/null; then
+                        return 0
+                    fi
+                    ;;
+            esac
+        done
+        if ! kill -0 "$pid" 2>/dev/null; then
+            echo "recd schema smoke: $label exited before opening $service" >&2
+            return 1
+        fi
+        sleep "$POLL_INTERVAL"
+    done
+    echo "recd schema smoke: $label did not open $service in ${WAIT_TIMEOUT}s" >&2
+    return 1
+}
+
 root="$(mktemp -d)"
-NEXIGEN_RUN_ID="$run_id" "$producer" >/dev/null 2>&1 &
+NEXIGEN_RUN_ID="$run_id" "$producer" >"$root/producer.out" 2>&1 &
 ppid=$!
-sleep 0.3
+wait_for_log "$root/producer.out" "ready" "$ppid" "schema producer"
 "$recd" --session-root "$root" --run-id "$run_id" --events \
     --no-logs --no-metrics --no-traces >/dev/null 2>"$root/recd.err" &
 rpid=$!
-sleep 1.6
+wait_for_service "$rpid" "Nexigen/$run_id/Schema" "recorder"
+wait "$ppid" 2>/dev/null || true
 kill -TERM "$rpid" 2>/dev/null || true
 wait "$rpid" 2>/dev/null || true
-wait "$ppid" 2>/dev/null || true
 session="$(find "$root" -mindepth 1 -maxdepth 1 -type d | head -1)"
 [ -n "$session" ] || exit 1
 

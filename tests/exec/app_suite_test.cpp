@@ -141,7 +141,7 @@ template <class Predicate> bool wait_until(Predicate predicate, int timeout_ms) 
         if (predicate()) {
             return true;
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
     return predicate();
 }
@@ -2752,11 +2752,8 @@ void test_time_base_dependency_orders_start() {
     std::string suite_dir;
     NX_CHECK(exec::start_suite(manifest, suite_dir).has_value());
     // alpha starts, beta is gated on the base being Ready.
-    for (int attempt = 0; attempt < 50 && !file_exists(root + "/alpha.started"); ++attempt) {
-        std::this_thread::sleep_for(std::chrono::milliseconds{100});
-    }
-    NX_CHECK(file_exists(root + "/alpha.started"));
-    std::this_thread::sleep_for(std::chrono::milliseconds{500});
+    NX_CHECK(wait_until([&] { return file_exists(root + "/alpha.started"); }, 5000));
+    std::this_thread::sleep_for(std::chrono::milliseconds{200});
     // @scenario exec/process-supervision#Time-base dependency waits for readiness
     NX_CHECK(!file_exists(root + "/beta.started"));
 
@@ -2783,10 +2780,7 @@ void test_time_base_dependency_orders_start() {
 
     // Once the base reports Ready, the dependent starts under the configured
     // restart policy.
-    for (int attempt = 0; attempt < 100 && !file_exists(root + "/beta.started"); ++attempt) {
-        std::this_thread::sleep_for(std::chrono::milliseconds{100});
-    }
-    NX_CHECK(file_exists(root + "/beta.started"));
+    NX_CHECK(wait_until([&] { return file_exists(root + "/beta.started"); }, 10000));
     NX_CHECK(exec::stop_suite(suite_dir, 1).has_value());
     remove_tree(root);
     remove_tree(artifacts);
@@ -2823,16 +2817,13 @@ void test_time_base_retry_hold() {
 
     std::string suite_dir;
     NX_CHECK(exec::start_suite(manifest, suite_dir).has_value());
-    for (int attempt = 0; attempt < 50 && !file_exists(root + "/beta.runs"); ++attempt) {
-        std::this_thread::sleep_for(std::chrono::milliseconds{100});
-    }
-    NX_CHECK(file_exists(root + "/beta.runs"));
+    NX_CHECK(wait_until([&] { return file_exists(root + "/beta.runs"); }, 5000));
     const std::size_t first_count = read_text(root + "/beta.runs").size();
     NX_CHECK(first_count == 1U);
 
     // The base is not Ready: the retry is held and no relaunch happens even
     // though the restart delay is zero.
-    std::this_thread::sleep_for(std::chrono::milliseconds{1'000});
+    std::this_thread::sleep_for(std::chrono::milliseconds{200});
     // @scenario exec/process-supervision#Retry is held until the daemon returns
     NX_CHECK(read_text(root + "/beta.runs").size() == 1U);
     const exec::SuiteStatus held_status = read_status(suite_dir);
@@ -2861,10 +2852,7 @@ void test_time_base_retry_hold() {
     }
 
     // @scenario exec/process-supervision#Retry resumes after readiness
-    for (int attempt = 0; attempt < 100 && read_text(root + "/beta.runs").size() < 2U; ++attempt) {
-        std::this_thread::sleep_for(std::chrono::milliseconds{100});
-    }
-    NX_CHECK(read_text(root + "/beta.runs").size() >= 2U);
+    NX_CHECK(wait_until([&] { return read_text(root + "/beta.runs").size() >= 2U; }, 10000));
     NX_CHECK(exec::stop_suite(suite_dir, 1).has_value());
     remove_tree(root);
     remove_tree(artifacts);

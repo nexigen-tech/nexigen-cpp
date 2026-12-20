@@ -34,16 +34,18 @@ cat >"$DIR/manifest.json" <<'JSON'
       "preparation_timeout_ms": 50
     }
   ],
-  "requester_priorities": [{ "requester": "sm-test", "priority": 50 }]
+  "requester_priorities": [{ "requester": "sm-test", "priority": 50 }],
+  "metrics_flush_interval_ms": 50,
+  "startup_timeout_ms": 200
 }
 JSON
 
 "$BIN" --config "$DIR/manifest.json" --audit-log "$DIR/audit.log" \
     >"$DIR/out" 2>&1 &
 PID=$!
-for _ in $(seq 1 100); do
+for _ in $(seq 1 500); do
     grep -q "ready (kRunning)" "$DIR/out" && break
-    sleep 0.1
+    sleep 0.02
 done
 if ! grep -q "ready (kRunning)" "$DIR/out"; then
     echo "state manager did not reach Running" >&2
@@ -66,11 +68,8 @@ expect_result() {
 }
 
 expect_result FG Active Success
-sleep 0.4
 expect_result FG SafeState Success
-sleep 0.4
 expect_result FG Active Success
-sleep 0.4
 expect_result Nope Active InvalidGraph
 expect_result FG Nope InvalidGraph
 expect_result FG Startup InvalidGraph
@@ -91,9 +90,9 @@ grep -q "nexigen-sm: stopping" "$DIR/out"
 "$BIN" --config "$DIR/manifest.json" --audit-log "$DIR/audit2.log" \
     --app-name SM-COVERAGE >"$DIR/lifecycle.out" 2>&1 &
 PID=$!
-for _ in $(seq 1 100); do
+for _ in $(seq 1 500); do
     grep -q "ready (kRunning)" "$DIR/lifecycle.out" && break
-    sleep 0.1
+    sleep 0.02
 done
 if ! grep -q "ready (kRunning)" "$DIR/lifecycle.out"; then
     echo "state manager did not reach Running with a lifecycle client" >&2

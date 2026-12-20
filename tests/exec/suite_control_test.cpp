@@ -141,7 +141,7 @@ void test_control_host() {
                 [&saw_heartbeat](com::EventId id) { saw_heartbeat = id.as_value() == 1U; });
             NX_CHECK(collected.has_value());
             if (!saw_heartbeat) {
-                std::this_thread::sleep_for(std::chrono::milliseconds(10));
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
             }
         }
         NX_CHECK(saw_heartbeat);
@@ -179,7 +179,7 @@ void test_control_host() {
     }
     for (int i = 0; i < 100 && !host->ready("service"); ++i) {
         host->poll();
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
     NX_CHECK(host->ready("service"));
     NX_CHECK(host->app_state("service") == nexigen::contracts::AppState::Running);
@@ -289,7 +289,7 @@ void drain_lifecycle(com::Subscriber<exec::ProcessLifecycleEvent>& subscriber,
     }
     for (int i = 0; i < 100 && !host.ready("service"); ++i) {
         host.poll();
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
     host.poll();
     return host.ready("service");
@@ -331,7 +331,7 @@ void test_lifecycle_publication() {
     }
     for (int i = 0; i < 100 && !host->ready("service"); ++i) {
         host->poll();
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
     host->poll();
     drain_lifecycle(*subscriber, lifecycle, &lifecycle_groups);
@@ -525,7 +525,7 @@ request_state(com::Client<nexigen::contracts::StateCommand, nexigen::contracts::
                 break;
             }
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
     return ack;
 }
@@ -557,16 +557,18 @@ void test_machinefg_off_initial() {
             create(*node, *query_name);
     NX_CHECK(query.has_value());
     nexigen::contracts::StateResult result = nexigen::contracts::StateResult::InProgress;
-    std::thread poller([&host] {
-        for (int i = 0; i < 100; ++i) {
+    std::atomic<bool> query_done{false};
+    std::thread poller([&host, &query_done] {
+        while (!query_done.load(std::memory_order_acquire)) {
             host->poll();
-            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
     });
     const auto response = query->call(std::monostate{}, std::chrono::milliseconds(500));
     if (response) {
         result = response->result;
     }
+    query_done.store(true, std::memory_order_release);
     poller.join();
     NX_CHECK(result == nexigen::contracts::StateResult::Success);
     exec::set_control_host_factory(nullptr);
@@ -582,7 +584,7 @@ void test_machinefg_off_initial() {
         if (response) {
             result = response->result;
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
     return result;
 }
@@ -612,7 +614,7 @@ void test_machinefg_off_initial() {
         if (all_stopped && saw_group_app) {
             return true;
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
     return false;
 }
@@ -645,7 +647,7 @@ void test_suite_control_path() {
     // The provider is launched by the transition engine; the dependent must not
     // start until the provider reports readiness.
     static_cast<void>(wait_for_path(suite_dir + "/suite-state.json", 100, 20));
-    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
     NX_CHECK(!std::filesystem::exists(marker));
 
     auto node = com::Node::create();
@@ -666,7 +668,7 @@ void test_suite_control_path() {
         if (reporter) {
             NX_CHECK(reporter->report(nexigen::contracts::AppState::Running).has_value());
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds(25));
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
     NX_CHECK(std::filesystem::exists(marker));
 
@@ -805,7 +807,7 @@ void test_recovery_handler() {
     });
     for (int i = 0; i < 1000 && !done.load(std::memory_order_acquire); ++i) {
         static_cast<void>(handler->serve_once());
-        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
     caller.join();
     NX_CHECK(done.load(std::memory_order_acquire));

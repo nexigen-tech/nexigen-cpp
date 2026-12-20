@@ -56,6 +56,10 @@ namespace chrono = nexigen::chrono;
 
 namespace {
 
+using Clock = std::chrono::steady_clock;
+constexpr auto kReadinessTimeout = std::chrono::milliseconds{10000};
+constexpr auto kPollInterval = std::chrono::milliseconds{5};
+
 int g_checks = 0;
 int g_failures = 0;
 const char* g_daemon_bin = nullptr;
@@ -214,30 +218,36 @@ void test_e2e() {
     NX_CHECK(listener.has_value());
 
     std::atomic<bool> stop{false};
+    std::atomic<std::size_t> frame_count{0};
     std::vector<logging::LogFrame> frames;
     std::jthread drain([&] {
         while (!stop.load(std::memory_order_relaxed)) {
             auto got = sub->receive();
-            if (got && got->has_value())
+            if (got && got->has_value()) {
                 frames.push_back((*got)->payload());
-            else
+                frame_count.fetch_add(1U, std::memory_order_release);
+            } else {
                 std::this_thread::sleep_for(std::chrono::microseconds(100));
+            }
         }
         for (;;) {
             auto got = sub->receive();
             if (!got || !got->has_value()) break;
             frames.push_back((*got)->payload());
+            frame_count.fetch_add(1U, std::memory_order_release);
         }
     });
 
+    // Let the subscriber connect to the logger's service before publishing.
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
     logger.info("hello daemon");
-    std::this_thread::sleep_for(std::chrono::milliseconds(50));
     logger.warning("calibration lost");
-    std::this_thread::sleep_for(std::chrono::milliseconds(50));
     logger.error("fatal error {}", 42);
     NX_CHECK(logger.flush().has_value());
-    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    const auto frame_deadline = Clock::now() + std::chrono::seconds(5);
+    while (frame_count.load(std::memory_order_acquire) < 3U && Clock::now() < frame_deadline) {
+        std::this_thread::sleep_for(kPollInterval);
+    }
     stop.store(true, std::memory_order_relaxed);
     drain.join();
 
@@ -293,8 +303,9 @@ std::string read_text_file(const std::string& path) {
     return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
 }
 
-bool wait_for_exit(pid_t pid, int& status, int attempts = 250) {
-    for (int attempt = 0; attempt < attempts; ++attempt) {
+bool wait_for_exit(pid_t pid, int& status, std::chrono::milliseconds timeout = kReadinessTimeout) {
+    const auto deadline = Clock::now() + timeout;
+    while (Clock::now() < deadline) {
         const pid_t reaped = ::waitpid(pid, &status, WNOHANG);
         if (reaped == pid) {
             return true;
@@ -302,38 +313,60 @@ bool wait_for_exit(pid_t pid, int& status, int attempts = 250) {
         if (reaped < 0) {
             return false;
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        std::this_thread::sleep_for(kPollInterval);
+    }
+    const pid_t reaped = ::waitpid(pid, &status, WNOHANG);
+    return reaped == pid;
+}
+
+bool logdir_contains_now(const std::string& log_dir, std::string_view needle) {
+    std::error_code ec;
+    for (auto it = std::filesystem::recursive_directory_iterator(log_dir, ec);
+         !ec && it != std::filesystem::recursive_directory_iterator(); it.increment(ec)) {
+        if (!it->is_regular_file() || it->file_size() == 0U) {
+            continue;
+        }
+        const std::string content = read_text_file(it->path().string());
+        if (content.find(needle) != std::string::npos) {
+            return true;
+        }
     }
     return false;
 }
 
-bool logdir_contains(const std::string& log_dir, std::string_view needle, int attempts = 100) {
-    for (int attempt = 0; attempt < attempts; ++attempt) {
-        for (const auto& entry : std::filesystem::recursive_directory_iterator(log_dir)) {
-            if (!entry.is_regular_file() || entry.file_size() == 0U) {
-                continue;
-            }
-            std::ifstream in(entry.path());
-            const std::string content((std::istreambuf_iterator<char>(in)),
-                                      std::istreambuf_iterator<char>());
-            if (content.find(needle) != std::string::npos) {
-                return true;
-            }
+bool logdir_contains(const std::string& log_dir, std::string_view needle,
+                     std::chrono::milliseconds timeout = kReadinessTimeout) {
+    const auto deadline = Clock::now() + timeout;
+    while (true) {
+        if (logdir_contains_now(log_dir, needle)) {
+            return true;
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        if (Clock::now() >= deadline) {
+            return false;
+        }
+        std::this_thread::sleep_for(kPollInterval);
     }
-    return false;
+}
+
+bool file_contains_now(const std::string& path, std::string_view needle) {
+    if (!std::filesystem::exists(path)) {
+        return false;
+    }
+    return read_text_file(path).find(needle) != std::string::npos;
 }
 
 void stop_logd(pid_t pid) {
-    ::kill(pid, SIGTERM);
     int status = 0;
-    for (int i = 0; i < 50; ++i) {
-        const pid_t reaped = ::waitpid(pid, &status, WNOHANG);
-        if (reaped == pid || reaped < 0) {
-            break;
+    ::kill(pid, SIGTERM);
+    const auto deadline = Clock::now() + kReadinessTimeout;
+    while (Clock::now() < deadline) {
+        if (wait_for_exit(pid, status, std::chrono::milliseconds{10})) {
+            return;
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        // A signal that lands while the WaitSet callback is draining is not
+        // observed until the next blocking wait returns; re-raise it to
+        // interrupt that wait instead of waiting for the kill fallback.
+        ::kill(pid, SIGTERM);
     }
     ::kill(pid, SIGKILL);
     ::waitpid(pid, &status, 0);
@@ -341,50 +374,6 @@ void stop_logd(pid_t pid) {
 
 void cleanup_root(const std::string& root) {
     reset_path(root);
-}
-
-// Publish one LogFrame from a main-thread publisher, mirroring how the metrics
-// sink constructs its transport (node + publisher + notifier on the caller's
-// thread), then notify the companion event service.
-bool publish_main_thread(const std::string& service, std::string_view msg,
-                         std::uint16_t version = logging::LogFrame::format_version) {
-    auto node = com::Node::create();
-    if (!node) {
-        return false;
-    }
-    const auto name = com::ServiceName::create(service.c_str());
-    if (!name) {
-        return false;
-    }
-    auto publisher = com::Publisher<logging::LogFrame, com::TransportHeader>::create(
-        *node, *name, logging::log_service_options());
-    if (!publisher) {
-        return false;
-    }
-    const auto ev_name = com::ServiceName::create((service + "Event").c_str());
-    auto notifier = ev_name ? com::EventNotifier::create(*node, *ev_name)
-                            : com::Result<com::EventNotifier>{std::unexpected(com::Error::Unknown)};
-
-    logging::LogFrame frame{};
-    frame.timestamp_ns = 123;
-    std::memcpy(frame.app_id, "TEST", 4);
-    frame.pid = static_cast<std::uint32_t>(::getpid());
-    frame.log_level = core::LogLevel::Info;
-    const std::size_t n = msg.size() < sizeof(frame.payload) ? msg.size() : sizeof(frame.payload);
-    std::memcpy(frame.payload, msg.data(), n);
-    frame.payload_size = static_cast<std::uint16_t>(n);
-    frame.version = version;
-
-    std::this_thread::sleep_for(std::chrono::milliseconds(50));
-    com::TransportHeader header{};
-    std::memcpy(header.app_id, "TEST", 4);
-    header.pid = static_cast<std::uint32_t>(::getpid());
-    header.sequence = 1U;
-    const auto sent = publisher->send_copy(frame, header);
-    if (sent.has_value() && notifier) {
-        static_cast<void>(notifier->notify());
-    }
-    return sent.has_value();
 }
 
 // A single frame description for the richer daemon tests below: the message,
@@ -395,64 +384,117 @@ struct FrameSpec {
     core::LogLevel level{core::LogLevel::Info};
     std::string_view app{"TEST"};
     std::uint32_t thread_id{7U};
+    std::uint16_t version{logging::LogFrame::format_version};
 };
 
-// Publish a batch of frames through one transport publisher, notifying the
-// daemon after each send. `repetitions` resends the same batch on that live
-// publisher, which matters because iceoryx2 connection setup can lag the first
-// send; keeping the publisher alive across retries avoids connection churn.
-bool publish_frames(const std::string& service, const std::vector<FrameSpec>& specs,
-                    int repetitions = 1,
-                    std::chrono::milliseconds interval = std::chrono::milliseconds(0)) {
-    auto node = com::Node::create();
-    if (!node) {
-        return false;
-    }
-    const auto name = com::ServiceName::create(service.c_str());
-    if (!name) {
-        return false;
-    }
-    auto publisher = com::Publisher<logging::LogFrame, com::TransportHeader>::create(
-        *node, *name, logging::log_service_options());
-    if (!publisher) {
-        return false;
-    }
-    const auto ev_name = com::ServiceName::create((service + "Event").c_str());
-    auto notifier = ev_name ? com::EventNotifier::create(*node, *ev_name)
-                            : com::Result<com::EventNotifier>{std::unexpected(com::Error::Unknown)};
-
-    std::this_thread::sleep_for(std::chrono::milliseconds(50));
-    for (int repetition = 0; repetition < repetitions; ++repetition) {
-        for (const FrameSpec& spec : specs) {
-            logging::LogFrame frame{};
-            frame.timestamp_ns = spec.timestamp_ns;
-            const std::size_t app_len =
-                spec.app.size() < sizeof(frame.app_id) ? spec.app.size() : sizeof(frame.app_id);
-            std::memcpy(frame.app_id, spec.app.data(), app_len);
-            frame.thread_id = spec.thread_id;
-            frame.pid = static_cast<std::uint32_t>(::getpid());
-            frame.log_level = spec.level;
-            const std::size_t n = spec.message.size() < sizeof(frame.payload)
-                                      ? spec.message.size()
-                                      : sizeof(frame.payload);
-            std::memcpy(frame.payload, spec.message.data(), n);
-            frame.payload_size = static_cast<std::uint16_t>(n);
-            frame.version = logging::LogFrame::format_version;
-
-            com::TransportHeader header{};
-            std::memcpy(header.app_id, "TEST", 4);
-            header.pid = static_cast<std::uint32_t>(::getpid());
-            header.sequence = 1U;
-            const auto sent = publisher->send_copy(frame, header);
-            if (!sent) {
-                return false;
-            }
+// Publish frames from a main-thread transport (node + publisher + notifier on
+// the caller's thread), mirroring how the metrics sink constructs its transport.
+class LogPublisher {
+public:
+    bool open(const std::string& service) {
+        auto node = com::Node::create();
+        if (!node) {
+            return false;
+        }
+        const auto name = com::ServiceName::create(service.c_str());
+        if (!name) {
+            return false;
+        }
+        auto publisher = com::Publisher<logging::LogFrame, com::TransportHeader>::create(
+            *node, *name, logging::log_service_options());
+        if (!publisher) {
+            return false;
+        }
+        const auto ev_name = com::ServiceName::create((service + "Event").c_str());
+        if (ev_name) {
+            auto notifier = com::EventNotifier::create(*node, *ev_name);
             if (notifier) {
-                static_cast<void>(notifier->notify());
+                notifier_.emplace(std::move(*notifier));
             }
         }
-        if (repetition + 1 < repetitions && interval.count() > 0) {
-            std::this_thread::sleep_for(interval);
+        node_.emplace(std::move(*node));
+        publisher_.emplace(std::move(*publisher));
+        return true;
+    }
+
+    bool send(const FrameSpec& spec) {
+        if (!publisher_) {
+            return false;
+        }
+        logging::LogFrame frame{};
+        frame.timestamp_ns = spec.timestamp_ns;
+        const std::size_t app_len =
+            spec.app.size() < sizeof(frame.app_id) ? spec.app.size() : sizeof(frame.app_id);
+        std::memcpy(frame.app_id, spec.app.data(), app_len);
+        frame.thread_id = spec.thread_id;
+        frame.pid = static_cast<std::uint32_t>(::getpid());
+        frame.log_level = spec.level;
+        const std::size_t n = spec.message.size() < sizeof(frame.payload) ? spec.message.size()
+                                                                          : sizeof(frame.payload);
+        std::memcpy(frame.payload, spec.message.data(), n);
+        frame.payload_size = static_cast<std::uint16_t>(n);
+        frame.version = spec.version;
+
+        com::TransportHeader header{};
+        std::memcpy(header.app_id, "TEST", 4);
+        header.pid = static_cast<std::uint32_t>(::getpid());
+        header.sequence = 1U;
+        if (!publisher_->send_copy(frame, header)) {
+            return false;
+        }
+        if (notifier_) {
+            static_cast<void>(notifier_->notify());
+        }
+        return true;
+    }
+
+private:
+    std::optional<com::Node> node_{};
+    std::optional<com::EventNotifier> notifier_{};
+    std::optional<com::Publisher<logging::LogFrame, com::TransportHeader>> publisher_{};
+};
+
+// Publish repeatedly on one live publisher until the readiness predicate holds
+// or the bounded timeout expires (connection discovery can lag the first send).
+template <class Predicate>
+bool publish_until(LogPublisher& publisher, const std::vector<FrameSpec>& specs, Predicate&& ready,
+                   std::chrono::milliseconds timeout = kReadinessTimeout) {
+    const auto deadline = Clock::now() + timeout;
+    while (true) {
+        for (const FrameSpec& spec : specs) {
+            if (!publisher.send(spec)) {
+                return false;
+            }
+        }
+        if (ready()) {
+            return true;
+        }
+        if (Clock::now() >= deadline) {
+            return false;
+        }
+        std::this_thread::sleep_for(kPollInterval);
+    }
+}
+
+bool publish_after_ready(LogPublisher& publisher, const FrameSpec& probe,
+                         const std::vector<FrameSpec>& batch, auto&& ready,
+                         std::chrono::milliseconds timeout = kReadinessTimeout) {
+    const auto deadline = Clock::now() + timeout;
+    while (true) {
+        if (!publisher.send(probe)) {
+            return false;
+        }
+        if (ready()) {
+            break;
+        }
+        if (Clock::now() >= deadline) {
+            return false;
+        }
+        std::this_thread::sleep_for(kPollInterval);
+    }
+    for (const FrameSpec& spec : batch) {
+        if (!publisher.send(spec)) {
+            return false;
         }
     }
     return true;
@@ -460,15 +502,18 @@ bool publish_frames(const std::string& service, const std::vector<FrameSpec>& sp
 
 // Wait until the daemon has created its startup hour directory, which proves
 // its subscriber exists before the test creates a publisher.
-bool wait_for_log_subdir(const std::string& log_dir, int attempts = 100) {
-    for (int attempt = 0; attempt < attempts; ++attempt) {
+bool wait_for_log_subdir(const std::string& log_dir,
+                         std::chrono::milliseconds timeout = kReadinessTimeout) {
+    const auto deadline = Clock::now() + timeout;
+    while (Clock::now() < deadline) {
         std::error_code ec;
-        for (const auto& entry : std::filesystem::directory_iterator(log_dir, ec)) {
-            if (!ec && entry.is_directory()) {
+        for (auto it = std::filesystem::directory_iterator(log_dir, ec);
+             !ec && it != std::filesystem::directory_iterator(); it.increment(ec)) {
+            if (it->is_directory()) {
                 return true;
             }
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        std::this_thread::sleep_for(kPollInterval);
     }
     return false;
 }
@@ -489,22 +534,22 @@ bool notify_event(const std::string& service) {
     if (!notifier) {
         return false;
     }
-    std::this_thread::sleep_for(std::chrono::milliseconds(50));
     return notifier->notify().has_value();
 }
 
 // Wait until `path` exists and contains `needle`.
-bool wait_for_file_text(const std::string& path, std::string_view needle, int attempts = 50) {
-    for (int attempt = 0; attempt < attempts; ++attempt) {
-        if (std::filesystem::exists(path)) {
-            const std::string text = read_text_file(path);
-            if (text.find(needle) != std::string::npos) {
-                return true;
-            }
+bool wait_for_file_text(const std::string& path, std::string_view needle,
+                        std::chrono::milliseconds timeout = kReadinessTimeout) {
+    const auto deadline = Clock::now() + timeout;
+    while (true) {
+        if (file_contains_now(path, needle)) {
+            return true;
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        if (Clock::now() >= deadline) {
+            return false;
+        }
+        std::this_thread::sleep_for(kPollInterval);
     }
-    return false;
 }
 
 // UTC hour directory label, e.g. "2026-11-21T14".
@@ -542,25 +587,34 @@ bool parse_test_archive_index(std::string_view name, std::uint64_t& index) {
 }
 
 // Read the first JSON line from the first non-empty file under `log_dir`.
-std::string first_daemon_line(const std::string& log_dir, int attempts = 50) {
-    for (int attempt = 0; attempt < attempts; ++attempt) {
-        std::error_code ec;
-        for (const auto& entry : std::filesystem::recursive_directory_iterator(log_dir, ec)) {
-            if (ec) {
-                break;
-            }
-            if (!entry.is_regular_file() || entry.file_size() == 0U) {
-                continue;
-            }
-            const std::string content = read_text_file(entry.path().string());
-            const std::size_t newline = content.find('\n');
-            if (!content.empty()) {
-                return content.substr(0, newline);
-            }
+std::string first_daemon_line_now(const std::string& log_dir) {
+    std::error_code ec;
+    for (auto it = std::filesystem::recursive_directory_iterator(log_dir, ec);
+         !ec && it != std::filesystem::recursive_directory_iterator(); it.increment(ec)) {
+        if (!it->is_regular_file() || it->file_size() == 0U) {
+            continue;
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        const std::string content = read_text_file(it->path().string());
+        if (!content.empty()) {
+            return content.substr(0, content.find('\n'));
+        }
     }
     return {};
+}
+
+std::string first_daemon_line(const std::string& log_dir,
+                              std::chrono::milliseconds timeout = kReadinessTimeout) {
+    const auto deadline = Clock::now() + timeout;
+    while (true) {
+        std::string line = first_daemon_line_now(log_dir);
+        if (!line.empty()) {
+            return line;
+        }
+        if (Clock::now() >= deadline) {
+            return {};
+        }
+        std::this_thread::sleep_for(kPollInterval);
+    }
 }
 
 // Real-daemon end-to-end: spawn `nexigen-logd` and assert it writes a record
@@ -581,7 +635,7 @@ void test_real_daemon_e2e() {
     if (pid < 0) {
         return;
     }
-    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    NX_CHECK(wait_for_log_subdir(log_dir));
 
     // The daemon starts first and must publish the shared service shape.
     {
@@ -589,10 +643,11 @@ void test_real_daemon_e2e() {
         NX_CHECK(shape_node.has_value());
         if (shape_node.has_value()) {
             std::optional<logging::test_support::ServiceShape> shape;
-            for (int attempt = 0; attempt < 50 && !shape.has_value(); ++attempt) {
+            const auto shape_deadline = Clock::now() + std::chrono::seconds(5);
+            while (!shape.has_value() && Clock::now() < shape_deadline) {
                 shape = logging::test_support::query_service_shape(service, *shape_node);
                 if (!shape.has_value()) {
-                    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+                    std::this_thread::sleep_for(kPollInterval);
                 }
             }
             NX_CHECK(shape.has_value());
@@ -614,11 +669,13 @@ void test_real_daemon_e2e() {
         cfg.app_id = nexigen::core::AppId::from_literal("TEST");
         if (logger.initialize(cfg).has_value()) {
             wait_writer(logger);
-            for (int attempt = 0; attempt < 50 && !observed; ++attempt) {
+            const auto publish_deadline = Clock::now() + std::chrono::seconds(5);
+            while (!observed && Clock::now() < publish_deadline) {
                 logger.info("hello e2e daemon");
                 static_cast<void>(logger.flush());
                 published = true;
-                observed = logdir_contains(log_dir, "hello e2e daemon", 2);
+                observed =
+                    logdir_contains(log_dir, "hello e2e daemon", std::chrono::milliseconds{20});
             }
         }
     }
@@ -646,25 +703,20 @@ void test_real_daemon_main_thread_publisher() {
     if (pid < 0) {
         return;
     }
-    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    NX_CHECK(wait_for_log_subdir(log_dir));
 
-    const bool published = publish_main_thread(service, "hello main thread");
-    NX_CHECK(published);
-    bool observed = false;
-    for (int attempt = 0; attempt < 50 && !observed; ++attempt) {
-        observed = logdir_contains(log_dir, "hello main thread", 2);
-        if (!observed) {
-            static_cast<void>(publish_main_thread(service, "hello main thread"));
-        }
-    }
-    NX_CHECK(observed);
+    LogPublisher publisher;
+    NX_CHECK(publisher.open(service));
+    NX_CHECK(publish_until(publisher, {FrameSpec{"hello main thread"}},
+                           [&] { return logdir_contains_now(log_dir, "hello main thread"); }));
 
     // A rendered message longer than the 211-byte frame payload is clipped.
     const std::string long_message = std::string(250U, 'x') + "TAIL";
-    NX_CHECK(publish_main_thread(service, long_message));
-    NX_CHECK(logdir_contains(log_dir, std::string(211U, 'x'), 20));
-    NX_CHECK(!logdir_contains(log_dir, std::string(212U, 'x'), 1));
-    NX_CHECK(!logdir_contains(log_dir, "TAIL", 1));
+    NX_CHECK(publish_until(publisher, {FrameSpec{long_message}},
+                           [&] { return logdir_contains_now(log_dir, std::string(211U, 'x')); }));
+    NX_CHECK(logdir_contains(log_dir, std::string(211U, 'x')));
+    NX_CHECK(!logdir_contains(log_dir, std::string(212U, 'x'), std::chrono::milliseconds{100}));
+    NX_CHECK(!logdir_contains(log_dir, "TAIL", std::chrono::milliseconds{100}));
 
     stop_logd(pid);
     cleanup_root(root);
@@ -686,12 +738,18 @@ void test_real_daemon_rejects_unknown_version() {
     if (pid < 0) {
         return;
     }
-    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    NX_CHECK(wait_for_log_subdir(log_dir));
 
-    NX_CHECK(publish_main_thread(service, "bad version must not appear", 1U));
-    NX_CHECK(publish_main_thread(service, "valid after bad version"));
-    NX_CHECK(logdir_contains(log_dir, "valid after bad version", 20));
-    NX_CHECK(!logdir_contains(log_dir, "bad version must not appear", 1));
+    LogPublisher publisher;
+    NX_CHECK(publisher.open(service));
+    FrameSpec bad{"bad version must not appear"};
+    bad.version = 1U;
+    NX_CHECK(publish_until(publisher, {bad, FrameSpec{"valid after bad version"}}, [&] {
+        return logdir_contains_now(log_dir, "valid after bad version");
+    }));
+    NX_CHECK(logdir_contains(log_dir, "valid after bad version"));
+    NX_CHECK(
+        !logdir_contains(log_dir, "bad version must not appear", std::chrono::milliseconds{100}));
 
     stop_logd(pid);
     cleanup_root(root);
@@ -744,19 +802,8 @@ void test_real_daemon_incompatible_shape() {
         return;
     }
 
-    bool saw_existing = false;
-    bool saw_required = false;
-    for (int attempt = 0; attempt < 100; ++attempt) {
-        std::ifstream in(root + "/out");
-        const std::string text((std::istreambuf_iterator<char>(in)),
-                               std::istreambuf_iterator<char>());
-        saw_existing = text.find("buffer_depth=2") != std::string::npos;
-        saw_required = text.find("buffer_depth=16384") != std::string::npos;
-        if (saw_existing && saw_required) {
-            break;
-        }
-        std::this_thread::sleep_for(std::chrono::milliseconds(20));
-    }
+    const bool saw_existing = wait_for_file_text(root + "/out", "buffer_depth=2");
+    const bool saw_required = wait_for_file_text(root + "/out", "buffer_depth=16384");
     NX_CHECK(saw_existing);
     NX_CHECK(saw_required);
     stop_logd(pid);
@@ -908,9 +955,11 @@ void test_real_daemon_escapes_payload() {
     std::string message = "q\"bs\\ tab\t nl\n ct";
     message.push_back('\x01');
     message += " кириллица";
-    NX_CHECK(
-        publish_frames(service, {FrameSpec{message, 123U}}, 40, std::chrono::milliseconds(100)));
-    const std::string line = first_daemon_line(log_dir, 50);
+    LogPublisher publisher;
+    NX_CHECK(publisher.open(service));
+    NX_CHECK(publish_until(publisher, {FrameSpec{message, 123U}},
+                           [&] { return !first_daemon_line_now(log_dir).empty(); }));
+    const std::string line = first_daemon_line(log_dir);
     NX_CHECK(!line.empty());
     const nlohmann::json parsed = nlohmann::json::parse(line, nullptr, false);
     NX_CHECK(!parsed.is_discarded());
@@ -975,13 +1024,15 @@ void test_real_daemon_hour_rotation() {
     const std::string file_b = log_dir + "/" + hour_label_of(utc_b) + "/nexigen.jsonl";
 
     // Publish the newer hour first, then the delayed previous-hour frame, so a
-    // switch back to an earlier hour must also keep the files separate. Sending
-    // the pair repeatedly on one live publisher rides out iceoryx2 connection
-    // setup without filling the subscriber's connection table.
-    NX_CHECK(publish_frames(
-        service,
-        {FrameSpec{"hour-b-line", to_mono(utc_b)}, FrameSpec{"hour-a-line", to_mono(utc_a)}}, 40,
-        std::chrono::milliseconds(100)));
+    // switch back to an earlier hour must also keep the files separate.
+    LogPublisher publisher;
+    NX_CHECK(publisher.open(service));
+    NX_CHECK(publish_until(
+        publisher,
+        {FrameSpec{"hour-b-line", to_mono(utc_b)}, FrameSpec{"hour-a-line", to_mono(utc_a)}}, [&] {
+            return file_contains_now(file_a, "hour-a-line") &&
+                   file_contains_now(file_b, "hour-b-line");
+        }));
     const bool saw_a = wait_for_file_text(file_a, "hour-a-line");
     const bool saw_b = wait_for_file_text(file_b, "hour-b-line");
     NX_CHECK(saw_a);
@@ -1028,12 +1079,16 @@ void test_real_daemon_size_rotation() {
     const std::string active = hour_dir + "/nexigen.jsonl";
     const std::string payload(211U, 'x');
 
-    std::vector<FrameSpec> frames(4000U, FrameSpec{payload, mono_frame});
-    const bool published = publish_frames(service, frames, 5, std::chrono::milliseconds(50));
-    NX_CHECK(published);
+    std::vector<FrameSpec> frames(12000U, FrameSpec{payload, mono_frame});
+    LogPublisher publisher;
+    NX_CHECK(publisher.open(service));
+    const FrameSpec probe{payload, mono_frame};
+    NX_CHECK(publish_after_ready(publisher, probe, frames,
+                                 [&] { return file_contains_now(active, payload); }));
 
     std::vector<std::uint64_t> archives;
-    for (int attempt = 0; attempt < 100; ++attempt) {
+    const auto archive_deadline = Clock::now() + kReadinessTimeout;
+    while (Clock::now() < archive_deadline) {
         archives.clear();
         std::error_code ec;
         for (const auto& entry : std::filesystem::directory_iterator(hour_dir, ec)) {
@@ -1048,7 +1103,7 @@ void test_real_daemon_size_rotation() {
         if (std::filesystem::exists(active) && archives.size() == 2U) {
             break;
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        std::this_thread::sleep_for(kPollInterval);
     }
     std::sort(archives.begin(), archives.end());
     NX_CHECK(std::filesystem::exists(active));
@@ -1112,10 +1167,16 @@ void test_real_daemon_archive_name_edges() {
 
     const std::string payload(211U, 'n');
     std::vector<FrameSpec> frames(4000U, FrameSpec{payload, mono_frame});
-    NX_CHECK(publish_frames(service, frames, 5, std::chrono::milliseconds(50)));
+    LogPublisher publisher;
+    NX_CHECK(publisher.open(service));
+    const std::string active = hour_dir + "/nexigen.jsonl";
+    const FrameSpec probe{payload, mono_frame};
+    NX_CHECK(publish_after_ready(publisher, probe, frames,
+                                 [&] { return file_contains_now(active, payload); }));
 
     std::vector<std::uint64_t> archives;
-    for (int attempt = 0; attempt < 100; ++attempt) {
+    const auto archive_deadline = Clock::now() + kReadinessTimeout;
+    while (Clock::now() < archive_deadline) {
         archives.clear();
         for (const auto& entry : std::filesystem::directory_iterator(hour_dir, error)) {
             std::uint64_t index = 0;
@@ -1126,7 +1187,7 @@ void test_real_daemon_archive_name_edges() {
         if (archives.size() >= 2U) {
             break;
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds{100});
+        std::this_thread::sleep_for(kPollInterval);
     }
     NX_CHECK(archives.size() >= 2U);
     for (const std::string& name : malformed) {
@@ -1181,8 +1242,12 @@ void test_real_daemon_rotation_failure() {
 
     const std::string payload(211U, 'r');
     std::vector<FrameSpec> frames(4000U, FrameSpec{payload, mono_frame});
-    NX_CHECK(publish_frames(service, frames, 5, std::chrono::milliseconds(50)));
-    std::this_thread::sleep_for(std::chrono::milliseconds{200});
+    LogPublisher publisher;
+    NX_CHECK(publisher.open(service));
+    const FrameSpec probe{payload, mono_frame};
+    NX_CHECK(publish_after_ready(publisher, probe, frames, [&] {
+        return file_contains_now(root + "/out", "nexigen-logd: storage:");
+    }));
     NX_CHECK(kill(pid, 0) == 0);
 
     std::filesystem::permissions(hour_dir, std::filesystem::perms::owner_all,
@@ -1225,10 +1290,7 @@ void test_real_daemon_rotation_rename_failure() {
     }
     NX_CHECK(!hour_dir.empty());
     const std::string active = (hour_dir / "nexigen.jsonl").string();
-    for (int attempt = 0; attempt < 50 && !std::filesystem::exists(active); ++attempt) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(20));
-    }
-    NX_CHECK(std::filesystem::exists(active));
+    NX_CHECK(wait_for_file_text(active, ""));
     std::filesystem::permissions(active, std::filesystem::perms::owner_read,
                                  std::filesystem::perm_options::replace, error);
     std::filesystem::permissions(
@@ -1237,9 +1299,13 @@ void test_real_daemon_rotation_rename_failure() {
 
     const std::string payload(211U, 'x');
     std::vector<FrameSpec> frames(4000U, FrameSpec{payload, now->nanoseconds()});
-    NX_CHECK(publish_frames(service, frames, 5, std::chrono::milliseconds(50)));
-    NX_CHECK(wait_for_file_text(root + "/out", "storage: rename", 200));
-    NX_CHECK(wait_for_file_text(root + "/out", "storage: open", 200));
+    LogPublisher publisher;
+    NX_CHECK(publisher.open(service));
+    const FrameSpec probe{payload, now->nanoseconds()};
+    NX_CHECK(publish_after_ready(publisher, probe, frames,
+                                 [&] { return file_contains_now(active, payload); }));
+    NX_CHECK(wait_for_file_text(root + "/out", "storage: rename"));
+    NX_CHECK(wait_for_file_text(root + "/out", "storage: open"));
     NX_CHECK(kill(pid, 0) == 0);
     std::filesystem::permissions(hour_dir, std::filesystem::perms::owner_all,
                                  std::filesystem::perm_options::replace, error);
@@ -1267,13 +1333,14 @@ void test_real_daemon_storage_level_filter() {
         return;
     }
     NX_CHECK(wait_for_log_subdir(log_dir));
-    std::this_thread::sleep_for(std::chrono::milliseconds(200));
-    NX_CHECK(publish_frames(service,
-                            {FrameSpec{"filtered-info-line", 123U, core::LogLevel::Info},
-                             FrameSpec{"kept-error-line", 124U, core::LogLevel::Error}},
-                            20, std::chrono::milliseconds(50)));
-    NX_CHECK(logdir_contains(log_dir, "kept-error-line", 100));
-    NX_CHECK(!logdir_contains(log_dir, "filtered-info-line", 2));
+    LogPublisher publisher;
+    NX_CHECK(publisher.open(service));
+    NX_CHECK(publish_until(publisher,
+                           {FrameSpec{"filtered-info-line", 123U, core::LogLevel::Info},
+                            FrameSpec{"kept-error-line", 124U, core::LogLevel::Error}},
+                           [&] { return logdir_contains_now(log_dir, "kept-error-line"); }));
+    NX_CHECK(logdir_contains(log_dir, "kept-error-line"));
+    NX_CHECK(!logdir_contains(log_dir, "filtered-info-line", std::chrono::milliseconds{100}));
     stop_logd(pid);
     cleanup_root(root);
 }
@@ -1304,17 +1371,7 @@ void test_real_daemon_storage_diagnostic() {
         cleanup_root(root);
         return;
     }
-    std::this_thread::sleep_for(std::chrono::milliseconds(500));
-    static_cast<void>(publish_frames(service, {FrameSpec{"storage-failure-line", 123U}}));
-
-    bool saw_diagnostic = false;
-    for (int attempt = 0; attempt < 50 && !saw_diagnostic; ++attempt) {
-        saw_diagnostic =
-            read_text_file(root + "/out").find("nexigen-logd: storage:") != std::string::npos;
-        if (!saw_diagnostic) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(50));
-        }
-    }
+    const bool saw_diagnostic = wait_for_file_text(root + "/out", "nexigen-logd: storage:");
     NX_CHECK(saw_diagnostic);
     NX_CHECK(::kill(pid, 0) == 0); // still draining, not crashed
 
@@ -1373,33 +1430,31 @@ void test_real_daemon_flushes_on_shutdown() {
         return;
     }
     NX_CHECK(wait_for_log_subdir(log_dir));
-    std::this_thread::sleep_for(std::chrono::milliseconds(200));
 
+    LogPublisher publisher;
+    NX_CHECK(publisher.open(service));
     // The first batch proves the daemon is draining and moves its flush clock.
-    NX_CHECK(publish_frames(service, {FrameSpec{"shutdown-first-flushed", 123U}}, 20,
-                            std::chrono::milliseconds(50)));
-    NX_CHECK(logdir_contains(log_dir, "shutdown-first-flushed", 50));
+    NX_CHECK(publish_until(publisher, {FrameSpec{"shutdown-first-flushed", 123U}},
+                           [&] { return logdir_contains_now(log_dir, "shutdown-first-flushed"); }));
 
     // The second batch arrives well inside the 60 s window and stays buffered.
-    NX_CHECK(publish_frames(service, {FrameSpec{"shutdown-buffered-line", 123U}}, 40,
-                            std::chrono::milliseconds(50)));
-    NX_CHECK(!logdir_contains(log_dir, "shutdown-buffered-line", 2));
+    NX_CHECK(publisher.send(FrameSpec{"shutdown-buffered-line", 123U}));
+    NX_CHECK(!logdir_contains(log_dir, "shutdown-buffered-line", std::chrono::milliseconds{100}));
 
     ::kill(pid, SIGTERM);
-    for (int attempt = 0; attempt < 20; ++attempt) {
-        static_cast<void>(notify_event(service));
-        std::this_thread::sleep_for(std::chrono::milliseconds(20));
-    }
-
     int status = 0;
-    const bool exited = wait_for_exit(pid, status);
+    bool exited = false;
+    for (int attempt = 0; attempt < 50 && !exited; ++attempt) {
+        static_cast<void>(notify_event(service));
+        exited = wait_for_exit(pid, status, std::chrono::milliseconds{100});
+    }
     NX_CHECK(exited);
     if (!exited) {
         ::kill(pid, SIGKILL);
         ::waitpid(pid, &status, 0);
     }
     NX_CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0);
-    NX_CHECK(logdir_contains(log_dir, "shutdown-buffered-line", 50));
+    NX_CHECK(logdir_contains(log_dir, "shutdown-buffered-line"));
 
     cleanup_root(root);
 }
@@ -1447,25 +1502,17 @@ void test_real_daemon_reports_write_failure() {
         return;
     }
     NX_CHECK(wait_for_log_subdir(log_dir));
-    std::this_thread::sleep_for(std::chrono::milliseconds(200));
-
-    NX_CHECK(publish_frames(service, {FrameSpec{"write-failure-line", failed_mono}}, 20,
-                            std::chrono::milliseconds(50)));
-    bool saw_write_failure = false;
-    for (int attempt = 0; attempt < 50 && !saw_write_failure; ++attempt) {
-        saw_write_failure = read_text_file(root + "/out").find("nexigen-logd: storage: write ") !=
-                            std::string::npos;
-        if (!saw_write_failure) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(50));
-        }
-    }
-    NX_CHECK(saw_write_failure);
+    LogPublisher publisher;
+    NX_CHECK(publisher.open(service));
+    NX_CHECK(publish_until(publisher, {FrameSpec{"write-failure-line", failed_mono}}, [&] {
+        return file_contains_now(root + "/out", "nexigen-logd: storage: write ");
+    }));
 
     // A later-hour frame switches descriptor to a real directory; it must be
     // written despite the previous write failure.
-    NX_CHECK(publish_frames(service, {FrameSpec{"write-after-failure", next_mono}}, 20,
-                            std::chrono::milliseconds(50)));
-    NX_CHECK(logdir_contains(log_dir, "write-after-failure", 100));
+    NX_CHECK(publish_until(publisher, {FrameSpec{"write-after-failure", next_mono}},
+                           [&] { return logdir_contains_now(log_dir, "write-after-failure"); }));
+    NX_CHECK(logdir_contains(log_dir, "write-after-failure"));
 
     ::kill(pid, SIGTERM);
     int status = 0;
@@ -1535,12 +1582,16 @@ void test_real_daemon_published_timebase() {
         return;
     }
     NX_CHECK(wait_for_log_subdir(log_dir));
-    std::this_thread::sleep_for(std::chrono::milliseconds(200));
-    NX_CHECK(publish_frames(
-        service, {FrameSpec{"inside-window", 5'000U}, FrameSpec{"outside-window", 2'000'000U}}, 20,
-        std::chrono::milliseconds(50)));
-    NX_CHECK(logdir_contains(log_dir, "inside-window", 100));
-    NX_CHECK(logdir_contains(log_dir, "outside-window", 100));
+    LogPublisher publisher;
+    NX_CHECK(publisher.open(service));
+    NX_CHECK(publish_until(
+        publisher, {FrameSpec{"inside-window", 5'000U}, FrameSpec{"outside-window", 2'000'000U}},
+        [&] {
+            return logdir_contains_now(log_dir, "inside-window") &&
+                   logdir_contains_now(log_dir, "outside-window");
+        }));
+    NX_CHECK(logdir_contains(log_dir, "inside-window"));
+    NX_CHECK(logdir_contains(log_dir, "outside-window"));
     bool null_timestamp = false;
     std::error_code ec;
     for (const auto& entry : std::filesystem::recursive_directory_iterator(log_dir, ec)) {

@@ -1,5 +1,65 @@
 # Changelog
 
+## Unreleased — test-cycle-performance
+
+Profile and speed up the canonical test cycle with test-only/script
+optimizations and add report-only wall-time budgets (ADR 0068), with no
+production/API/behavior or test-name/assertion changes.
+
+- **Fixture and wait optimizations.** Replaced fixed startup/teardown sleeps
+  with bounded readiness polling/event waits in daemon/e2e/CLI/SM/PHM scripts
+  and C++ fixtures; recorder collectors wait for session/service readiness and
+  reuse one collector per phase where safe, parity-running smoke scripts share
+  a readiness helper, SM/PHM test manifests use fast tick/startup budgets where
+  the scenario is not asserting a sleep, and `stop_logd` re-raises SIGTERM to
+  interrupt WaitSet waits. Targeted before/after (debug-com unless noted):
+  `nexigen_logging_com_daemon_tests` 24.22 → 1.55 s (asan-com 35.0 → 2.43 s),
+  `nexigen_metrics_tests` 51.61 → 2.69 s (TSan 155.5 → 18.27–19.57 s,
+  coverage 207.3/146.4 → 64.14/64.29 s), `nexigen_tracing_tests` tsan-com
+  79.0 → 2.74 s, `nexigen_sm_em_ack` 18.1 → 2.08 s, `nexigen_sm_trigger`
+  11.6 → 1.50 s, `nexigen_phmd_cli` 10.4 → 0.12 s,
+  `nexigen_phmd_safety_sections` 11.4 → 0.73 s, `can_virtual_e2e`
+  12.0 → 4.77 s, `can_heartbeat_smoke` 8.23 → 2.34 s, `can_decode_smoke`
+  5.01 → 1.70 s, `quickstart_recorder_smoke` 5.67 → 1.17 s,
+  `nexigen_recd_smoke` 8.61 → 4.42 s, `nexigen_sm_root_lifecycle`
+  6.8 → 0.62 s, `nexigen_sm_lifecycle` 5.69 → 0.81 s. Heavy suites kept all
+  checks: serialization abort probes exit via a SIGABRT sentinel instead of the
+  host core-dump helper, state-gauge race writers yield between sets, and the
+  tracing/counter concurrency fixtures release TLS slots one thread at a time
+  to avoid TSan spinlock livelock; residual CPU-bound work is recorded in ADR
+  0068.
+- **Report-only budgets.** Added `quality/test-cycle-budget.tsv` (strict
+  `# scope<TAB>budget_s<TAB>target_date<TAB>adr` grammar for all eight matrix
+  cells plus `coverage`/`coverage-com`; final ceilings = post-change measured
+  + ~15 %: matrix 101/194/101/190/133/225/114/225 s, coverage 192 s,
+  coverage-com 309 s), `cmake/report_test_cycle.py` (compiler-free report over
+  matrix summary and coverage logs: `within`/`OVER`/`SKIP`, `unknown` for
+  missing observations, warning on overrun with exit 0, exit 2 only on
+  malformed budget/usage) and CTest
+  `nexigen_test_cycle_report_selftest`. Budgets are never a timing gate,
+  release-bar row or matrix/coverage failure condition.
+- **Spec, docs and archive.** Added the `quality/definition-of-done` spec delta
+  (report-only wall-time-budget requirement and two scenarios), ADR 0068,
+  updated `docs/agents/quality-gates.md`, `docs/architecture.md`,
+  `docs/agents/architecture-rules.md`, `docs/project-brief.md`,
+  `docs/project-overview.md`, `docs/project-overview-rus.md` (+ regenerated
+  `.doc`), `quality/traceability.tsv` and fact regions.
+- **Final measurements.** Full sequential eight-cell matrix (`-j 64`) all
+  `PASS`: debug-nocom 87 s, debug-com 168 s, release-nocom 87 s, release-com
+  165 s, tsan-nocom 115 s, tsan-com 195 s, asan-nocom 99 s, asan-com 195 s —
+  sum **1 111 s** (baseline 2 227 s, −50.1 %). Coverage tiers green:
+  `coverage` CTest real 166.70 s / step 190 s (baseline 311.89 s / ~343 s),
+  `coverage-com` CTest real 268.22 s / step 323 s (baseline 467.57 s / ~540 s).
+  All floors green, zero failures, existing named skips only
+  (135/133/2 and 242/241/1 totals/passed/skipped), no retries/quarantine and
+  no production edits. Verification: `openspec validate
+  test-cycle-performance --strict`; report helper self-test/report (all rows
+  `within`, exit 0); scenario map/ratchet/traceability/complexity/
+  architecture-docs/docs-links/vocabulary gates;
+  `scripts/run-quality-gates.sh`; post-archive facts: requirements
+  1 524 → 1 525, scenarios 4 348 → 4 350, ADRs 66 → 67, archived changes
+  346 → 347.
+
 ## Unreleased — disambiguate-scenario-headings
 
 Disambiguate the two duplicate scenario headings and complete the wave-2

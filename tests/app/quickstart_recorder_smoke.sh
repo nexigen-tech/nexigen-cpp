@@ -16,22 +16,69 @@ trap cleanup EXIT
 app_pid=0
 rec_pid=0
 
+WAIT_TIMEOUT=10
+POLL_INTERVAL=0.02
+
+wait_for_process_service() { # pid service label
+    local pid="$1" service="$2" label="$3"
+    local deadline=$((SECONDS + WAIT_TIMEOUT))
+    while (( SECONDS < deadline )); do
+        local link target
+        for link in /proc/"$pid"/fd/*; do
+            target="$(readlink "$link" 2>/dev/null || true)"
+            case "$target" in
+                *.service)
+                    if grep -qF "service_name = \"$service\"" "$target" 2>/dev/null; then
+                        return 0
+                    fi
+                    ;;
+            esac
+        done
+        if ! kill -0 "$pid" 2>/dev/null; then
+            echo "quickstart recorder: $label exited before opening $service" >&2
+            return 1
+        fi
+        sleep "$POLL_INTERVAL"
+    done
+    echo "quickstart recorder: $label did not open $service in ${WAIT_TIMEOUT}s" >&2
+    return 1
+}
+
+wait_for_session() { # root pid label
+    local target_root="$1" pid="$2" label="$3"
+    local deadline=$((SECONDS + WAIT_TIMEOUT))
+    while (( SECONDS < deadline )); do
+        if find "$target_root" -mindepth 1 -maxdepth 1 -type d -print -quit 2>/dev/null | grep -q .; then
+            return 0
+        fi
+        if ! kill -0 "$pid" 2>/dev/null; then
+            echo "quickstart recorder: $label exited before creating a session" >&2
+            return 1
+        fi
+        sleep "$POLL_INTERVAL"
+    done
+    echo "quickstart recorder: $label did not create a session in ${WAIT_TIMEOUT}s" >&2
+    return 1
+}
+
 "${app_bin}" --app-id QSTRT >"${root}/app.out" 2>&1 &
 app_pid=$!
-sleep 1
+wait_for_process_service "$app_pid" "Nexigen/Example/Quickstart/In" "quickstart app"
+wait_for_process_service "$app_pid" "Nexigen/Example/Quickstart/Out" "quickstart app"
 "${recd_bin}" --session-root "${root}/session" \
     --service-metrics nexigen/metrics/stream \
     --service-traces nexigen/trace/stream \
     --event-service Nexigen/Example/Quickstart/In \
     --event-service Nexigen/Example/Quickstart/Out >"${root}/recd.out" 2>&1 &
 rec_pid=$!
-sleep 1
+wait_for_session "${root}/session" "$rec_pid" "collector"
+wait_for_process_service "$rec_pid" "Nexigen/Example/Quickstart/Out" "collector"
+wait_for_process_service "$rec_pid" "nexigen/metrics/stream" "collector"
+wait_for_process_service "$rec_pid" "nexigen/trace/stream" "collector"
 "${sender_bin}"
-sleep 2
 kill -TERM "${app_pid}" 2>/dev/null || true
 wait "${app_pid}" 2>/dev/null || true
 app_pid=0
-sleep 1
 kill -TERM "${rec_pid}" 2>/dev/null || true
 wait "${rec_pid}" 2>/dev/null || true
 rec_pid=0

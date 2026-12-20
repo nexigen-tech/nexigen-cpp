@@ -20,10 +20,10 @@ The backbone of the **nexigen** ecosystem — an ultra-high performance C++23 co
 | `source_cpp` | 249 |
 | `cli_tools` | 20 |
 | `capabilities` | 198 |
-| `requirements` | 1524 |
-| `scenarios` | 4348 |
-| `adrs` | 66 |
-| `archived_changes` | 346 |
+| `requirements` | 1525 |
+| `scenarios` | 4350 |
+| `adrs` | 67 |
+| `archived_changes` | 347 |
 <!-- architecture-facts:end -->
 
 ## 🛠️ Core Components
@@ -103,6 +103,11 @@ It writes per-cell logs and `build-matrix/test-matrix-summary.tsv`; use
 `--dry-run` or `--list` to inspect the cells, and `--keep-going` to run past the
 first failing cell. See
 [`docs/agents/quality-gates.md`](docs/agents/quality-gates.md#full-test-matrix).
+
+Wall-time budgets for the eight matrix cells and the two coverage tiers are
+recorded as planning/reference ceilings in `quality/test-cycle-budget.tsv`.
+`python3 cmake/report_test_cycle.py --root .` prints the measured-versus-budget
+table and warns on overruns without failing any cell, tier or gate (ADR 0068).
 
 Clang is supported when paired with a C++23 standard library (`std::expected` is
 required; an older libstdc++ fails even with a modern Clang):

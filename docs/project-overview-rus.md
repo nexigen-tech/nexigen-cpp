@@ -17,10 +17,10 @@
 | `source_cpp` | 249 |
 | `cli_tools` | 20 |
 | `capabilities` | 198 |
-| `requirements` | 1524 |
-| `scenarios` | 4348 |
-| `adrs` | 66 |
-| `archived_changes` | 346 |
+| `requirements` | 1525 |
+| `scenarios` | 4350 |
+| `adrs` | 67 |
+| `archived_changes` | 347 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение
@@ -138,6 +138,7 @@ benchmarks/         бенчмарки горячих путей
 | latency | `quality/latency.tsv` против `quality/latency-budget.tsv` и `quality/latency-history.tsv` (бюджет и регрессия, ADR 0039; ночной артефакт) |
 | traceability | capability → тест (жёсткий гейт; 198/198) и scenario-map (ratchet; 433/4348 = 9.96 %, глобальный floor 9.95 и staged module floors `app` 40.82, `com` 37.05, `exec` 20.26, `core` 8.63, `canopen` 8.10, `hw` 7.29, `synchro` 100.0; ADR 0067) |
 | safety | матрица `docs/safety/traceability.md` с владельцем и датой |
+| Test-cycle budgets | `quality/test-cycle-budget.tsv`, `cmake/report_test_cycle.py`, CTest `nexigen_test_cycle_report_selftest` | отчётные потолки времени 8 ячеек матрицы и `coverage`/`coverage-com`; `OVER` предупреждает, но не валит гейт (ADR 0068) |
 | maintainability | fan-in ≤ 150, header/cpp, лимит фундаментальных заголовков |
 | header-cost | `cmake/measure_header_cost.py` по `build-release-com/compile_commands.json`: протокол warmup+interleaved (9 колонок `runs`/`spread_pct`), максимум выборки ≤ 5000 мс, отчёт median/p95 и худшего spread (SKIP без configured build); графовые метрики решают, тайминг подтверждает (ADR 0060) |
 | supply-chain | CycloneDX SBOM, OSV, ABI-совместимость (`abidiff`) |

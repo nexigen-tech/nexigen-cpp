@@ -39,14 +39,16 @@ cat >"$DIR/manifest.json" <<'JSON'
       "preparation_timeout_ms": 50
     }
   ],
-  "requester_priorities": [{ "requester_id": "sm-test", "priority": 50 }]
+  "requester_priorities": [{ "requester_id": "sm-test", "priority": 50 }],
+  "metrics_flush_interval_ms": 50,
+  "startup_timeout_ms": 200
 }
 JSON
 
 wait_ready() {
-    for _ in $(seq 1 100); do
+    for _ in $(seq 1 500); do
         grep -q "ready (kRunning)" "$1" && return 0
-        sleep 0.1
+        sleep 0.02
     done
     return 1
 }

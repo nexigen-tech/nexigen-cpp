@@ -19,10 +19,10 @@
 | `source_cpp` | 249 |
 | `cli_tools` | 20 |
 | `capabilities` | 198 |
-| `requirements` | 1524 |
-| `scenarios` | 4348 |
-| `adrs` | 66 |
-| `archived_changes` | 346 |
+| `requirements` | 1525 |
+| `scenarios` | 4350 |
+| `adrs` | 67 |
+| `archived_changes` | 347 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение и принципы
@@ -2121,6 +2121,14 @@ python3 cmake/release_bar.py --skip-heavy  # без повторного coverag
 | maintainability | fan-in ≤150, installed-header count, header/cpp ratio, shim budget, foundational cap |
 | header-cost | `cmake/measure_header_cost.py` по `build-release-com/compile_commands.json`: протокол warmup+interleaved (9 колонок `runs`/`spread_pct`), выборка 49 заголовков, максимум выборки ≤ 5000 мс, в отчёте медиана/p95 и худший spread (SKIP без configured build); графовые метрики решают, тайминг подтверждает (ADR 0060, ADR 0065) |
 | supply-chain | CycloneDX SBOM, OSV, ABI (release artifacts) |
+
+Бюджеты времени тестового цикла (`quality/test-cycle-budget.tsv`, восемь ячеек
+`scripts/run-test-matrix.sh` и два coverage-тира) проверяет только
+отчётный помощник `cmake/report_test_cycle.py` (`--self-test` в CTest как
+`nexigen_test_cycle_report_selftest`): превышение печатается как
+предупреждение и не меняет код выхода; это планировочные ориентиры, не
+тайминговый гейт, не строка release-bar и не условие отказа ячейки/тира
+(ADR 0068).
 
 Порог не понижается без ADR; `cmake/check_ratchet.py` валит такую попытку.
 Coverage-знаменатель — скомпилированный набор (`compile_commands.json`), а

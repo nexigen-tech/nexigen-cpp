@@ -72,9 +72,9 @@ MASK="$(python3 -c 'import os; print(hex(1 << sorted(os.sched_getaffinity(0))[0]
 "$BIN" --manifest "$DIR/runtime.json" --core "$MASK" --priority 85 --app-name phmd-cli \
     --fault-log "$DIR/fault.log" >"$DIR/live.out" 2>&1 &
 PID=$!
-for _ in $(seq 1 100); do
-    grep -q "ready" "$DIR/live.out" && break
-    sleep 0.1
+for _ in $(seq 1 500); do
+    grep -q "supervising 1 process(es)" "$DIR/live.out" && break
+    sleep 0.02
 done
 kill -TERM "$PID" 2>/dev/null || true
 wait "$PID" 2>/dev/null

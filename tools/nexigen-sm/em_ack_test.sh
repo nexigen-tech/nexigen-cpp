@@ -40,7 +40,9 @@ cat >"$DIR/manifest.json" <<'JSON'
       "preparation_timeout_ms": 50
     }
   ],
-  "requester_priorities": [{ "requester_id": "sm-test", "priority": 50 }]
+  "requester_priorities": [{ "requester_id": "sm-test", "priority": 50 }],
+  "metrics_flush_interval_ms": 50,
+  "startup_timeout_ms": 200
 }
 JSON
 
@@ -55,9 +57,9 @@ run_case() {
 
     "$MOCK" "$mock_scenario" 8 >"$mock_log" 2>&1 &
     MOCK_PID=$!
-    for _ in $(seq 1 100); do
+    for _ in $(seq 1 500); do
         grep -q "ready" "$mock_log" && break
-        sleep 0.05
+        sleep 0.02
     done
     if ! grep -q "ready" "$mock_log"; then
         echo "$scenario: mock EM did not become ready" >&2
@@ -68,9 +70,9 @@ run_case() {
     "$BIN" --config "$manifest" --audit-log "$DIR/$scenario.audit" \
         >"$sm_log" 2>&1 &
     SM_PID=$!
-    for _ in $(seq 1 100); do
+    for _ in $(seq 1 500); do
         grep -q "ready (kRunning)" "$sm_log" && break
-        sleep 0.1
+        sleep 0.02
     done
     if ! grep -q "ready (kRunning)" "$sm_log"; then
         echo "$scenario: state manager did not reach Running" >&2
@@ -92,8 +94,18 @@ run_case() {
         MOCK_PID=""
     fi
 
-    # The preparation deadline is 50 ms; give the drive loop time to answer.
-    sleep 1.5
+    # Wait for the scripted EM acknowledgement (or, for the timeout cases
+    # with the mock killed, for the 200 ms transition timeout to elapse).
+    if [ -n "$kill_mock_early" ]; then
+        sleep 0.5
+    elif [ -n "$expected" ]; then
+        local deadline=$((SECONDS + 10))
+        while (( SECONDS < deadline )); do
+            grep -q "ack $expected" "$mock_log" && break
+            kill -0 "$SM_PID" 2>/dev/null || break
+            sleep 0.02
+        done
+    fi
 
     kill -TERM "$SM_PID" 2>/dev/null || true
     wait "$SM_PID" 2>/dev/null || true
@@ -134,7 +146,9 @@ cat >"$DIR/manifest-off.json" <<'JSON'
       "preparation_timeout_ms": 50
     }
   ],
-  "requester_priorities": [{ "requester_id": "sm-test", "priority": 50 }]
+  "requester_priorities": [{ "requester_id": "sm-test", "priority": 50 }],
+  "metrics_flush_interval_ms": 50,
+  "startup_timeout_ms": 200
 }
 JSON
 

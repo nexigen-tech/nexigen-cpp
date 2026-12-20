@@ -30,14 +30,14 @@ expect_exit() {
 cat >"$DIR/good.json" <<'JSON'
 {"function_groups":[{"name":"FG","states":["Off","Startup","Running"],
  "allowed_transitions":[{"from":"Off","to":"Startup"},{"from":"Startup","to":"Running"}],
- "transition_max_time_ms":500,"preparation_timeout_ms":100}]}
+ "transition_max_time_ms":500,"preparation_timeout_ms":100}],"metrics_flush_interval_ms":50,"startup_timeout_ms":200}
 JSON
 printf '{"function_groups":[]}' >"$DIR/empty.json"
 printf '{bad json' >"$DIR/bad.json"
 cat >"$DIR/no_off.json" <<'JSON'
 {"function_groups":[{"name":"FG","states":["Startup","Running"],
  "allowed_transitions":[{"from":"Startup","to":"Running"}],
- "transition_max_time_ms":500,"preparation_timeout_ms":100}]}
+ "transition_max_time_ms":500,"preparation_timeout_ms":100}],"metrics_flush_interval_ms":50,"startup_timeout_ms":200}
 JSON
 
 # Argument validation.
@@ -101,9 +101,9 @@ expect_exit 1 --config "$DIR/app_no_off.json"
     --rt-core "$GOOD_CORE" --priority 85 --app-name sm-cli \
     >"$DIR/live.out" 2>&1 &
 PID=$!
-for _ in $(seq 1 100); do
+for _ in $(seq 1 500); do
     grep -q "ready (kRunning)" "$DIR/live.out" && break
-    sleep 0.1
+    sleep 0.02
 done
 if ! grep -q "ready (kRunning)" "$DIR/live.out"; then
     echo "state manager did not reach Running" >&2

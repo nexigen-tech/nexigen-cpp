@@ -12,6 +12,51 @@ root=""
 cleanup() { rm -rf "$root"; }
 trap cleanup EXIT
 
+WAIT_TIMEOUT=10
+POLL_INTERVAL=0.02
+
+wait_for_session() { # root pid label
+    local target_root="$1" pid="$2" label="$3"
+    local deadline=$((SECONDS + WAIT_TIMEOUT))
+    while (( SECONDS < deadline )); do
+        if find "$target_root" -mindepth 1 -maxdepth 1 -type d -print -quit 2>/dev/null | grep -q .; then
+            return 0
+        fi
+        if ! kill -0 "$pid" 2>/dev/null; then
+            echo "recd video smoke: $label exited before creating a session" >&2
+            return 1
+        fi
+        sleep "$POLL_INTERVAL"
+    done
+    echo "recd video smoke: $label did not create a session in ${WAIT_TIMEOUT}s" >&2
+    return 1
+}
+
+wait_for_service() { # pid service label
+    local pid="$1" service="$2" label="$3"
+    local deadline=$((SECONDS + WAIT_TIMEOUT))
+    while (( SECONDS < deadline )); do
+        local link target
+        for link in /proc/"$pid"/fd/*; do
+            target="$(readlink "$link" 2>/dev/null || true)"
+            case "$target" in
+                *.service)
+                    if grep -qF "service_name = \"$service\"" "$target" 2>/dev/null; then
+                        return 0
+                    fi
+                    ;;
+            esac
+        done
+        if ! kill -0 "$pid" 2>/dev/null; then
+            echo "recd video smoke: $label exited before opening $service" >&2
+            return 1
+        fi
+        sleep "$POLL_INTERVAL"
+    done
+    echo "recd video smoke: $label did not open $service in ${WAIT_TIMEOUT}s" >&2
+    return 1
+}
+
 root="$(mktemp -d)"
 "$recd" --help | grep -q -- "--video" || exit 1
 "$recd" --help | grep -q -- "--video-service" || exit 1
@@ -20,9 +65,9 @@ root="$(mktemp -d)"
     --video --video-max-bytes 1048576 \
     --no-logs --no-metrics --no-traces >/dev/null 2>"$root/recd.err" &
 rpid=$!
-sleep 0.4
+wait_for_session "$root" "$rpid" "recorder"
+wait_for_service "$rpid" "Nexigen/$run_id/Schema" "recorder"
 NEXIGEN_RUN_ID="$run_id" "$producer" || exit 1
-sleep 0.6
 kill -TERM "$rpid" 2>/dev/null || true
 wait "$rpid" 2>/dev/null || true
 session="$(find "$root" -mindepth 1 -maxdepth 1 -type d | head -1)"

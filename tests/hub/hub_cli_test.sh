@@ -23,9 +23,9 @@ fi
     >"$OUT" 2>&1 &
 HUB_PID=$!
 # Process startup under a loaded `ctest -j64` can exceed 5 s; allow 15 s.
-for _ in {1..150}; do
+for _ in {1..750}; do
     grep -q "listening on" "$OUT" && break
-    sleep 0.1
+    sleep 0.02
 done
 grep -q "warning: listening on non-loopback" "$OUT"
 grep -q "listening on http://0.0.0.0:" "$OUT"
@@ -39,9 +39,9 @@ HUB_PID=""
 "$BIN" --run-dir "$ROOT" --listen "[::1]:0" --ring-records 16 \
     >"$OUT" 2>&1 &
 HUB_PID=$!
-for _ in {1..150}; do
+for _ in {1..750}; do
     grep -q "listening on" "$OUT" && break
-    sleep 0.1
+    sleep 0.02
 done
 if grep -q "warning: listening on non-loopback" "$OUT"; then
     echo "[::1] must not warn (loopback)" >&2
@@ -55,9 +55,9 @@ HUB_PID=""
 "$BIN" --run-dir "$ROOT" --listen "[::]:0" --ring-records 16 \
     >"$OUT" 2>&1 &
 HUB_PID=$!
-for _ in {1..150}; do
+for _ in {1..750}; do
     grep -q "listening on" "$OUT" && break
-    sleep 0.1
+    sleep 0.02
 done
 grep -q "warning: listening on non-loopback" "$OUT"
 kill "$HUB_PID"
@@ -96,9 +96,9 @@ expect_exit 1 --run-dir "$ROOT" --listen 127.0.0.1
 # non-loopback warning.
 "$BIN" --run-dir "$ROOT" --listen localhost:0 --ring-records 16 >"$OUT" 2>&1 &
 HUB_PID=$!
-for _ in {1..150}; do
+for _ in {1..750}; do
     grep -q "listening on" "$OUT" && break
-    sleep 0.1
+    sleep 0.02
 done
 if grep -q "warning: listening on non-loopback" "$OUT"; then
     echo "localhost must not warn (loopback)" >&2
@@ -118,9 +118,9 @@ chmod 000 "$ROOT/unreadable_run/alpha/app.jsonl"
 "$BIN" --run-dir "$ROOT/unreadable_run" --listen 127.0.0.1:0 --ring-records 16 \
     >"$OUT" 2>&1 &
 HUB_PID=$!
-for _ in {1..150}; do
+for _ in {1..750}; do
     grep -q "listening on" "$OUT" && break
-    sleep 0.1
+    sleep 0.02
 done
 grep -q "listening on" "$OUT"
 grep -q "event=hub_sync_failed phase=start" "$OUT"

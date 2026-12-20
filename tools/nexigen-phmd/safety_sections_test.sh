@@ -21,7 +21,7 @@ set +e
     --fault-log "$DIR/faults.log" >"$DIR/out" 2>&1 &
 PID=$!
 STARTED=0
-for _ in $(seq 1 100); do
+for _ in $(seq 1 500); do
     if grep -q "supervising 3 process(es)" "$DIR/out" 2>/dev/null; then
         STARTED=1
         break
@@ -29,7 +29,7 @@ for _ in $(seq 1 100); do
     if ! kill -0 "$PID" 2>/dev/null; then
         break
     fi
-    sleep 0.1
+    sleep 0.02
 done
 if [ "$STARTED" -ne 1 ]; then
     wait "$PID"
@@ -38,9 +38,9 @@ if [ "$STARTED" -ne 1 ]; then
     exit 1
 fi
 kill -TERM "$PID" 2>/dev/null
-for _ in $(seq 1 50); do
+for _ in $(seq 1 250); do
     kill -0 "$PID" 2>/dev/null || break
-    sleep 0.1
+    sleep 0.02
 done
 if kill -0 "$PID" 2>/dev/null; then
     kill -KILL "$PID" 2>/dev/null
@@ -131,18 +131,18 @@ LOG="$DIR/fast-faults.log"
 set +e
 "$BIN" --manifest "$FAST" --fault-log "$LOG" >"$DIR/fast_out" 2>&1 &
 PID=$!
-for _ in $(seq 1 100); do
-    if grep -q "supervising 3 process(es)" "$DIR/fast_out" 2>/dev/null; then
+for _ in $(seq 1 500); do
+    if grep -q "supervising 1 process(es)" "$DIR/fast_out" 2>/dev/null; then
         break
     fi
     kill -0 "$PID" 2>/dev/null || break
-    sleep 0.1
+    sleep 0.02
 done
-sleep 0.8
+sleep 0.6
 kill -TERM "$PID" 2>/dev/null
-for _ in $(seq 1 50); do
+for _ in $(seq 1 250); do
     kill -0 "$PID" 2>/dev/null || break
-    sleep 0.1
+    sleep 0.02
 done
 kill -KILL "$PID" 2>/dev/null
 wait "$PID"

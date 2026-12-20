@@ -80,9 +80,9 @@ int main() {
 
     // Let the recorder adopt the frame schema and the per-epoch configuration
     // before the first frame so extradata is available for the first frame.
-    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
 
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(800);
     std::uint64_t sequence = 1U;
     while (std::chrono::steady_clock::now() < deadline) {
         com::VideoFrameHeader header{};

@@ -736,6 +736,42 @@ contract down with stub `cmake`/`ctest`: sequential fixed-order execution, defau
 `build-matrix/` is ignored by the `build-*/` rule and kept by
 `scripts/clean.sh`.
 
+**Report-only wall-time budgets.** `quality/test-cycle-budget.tsv` records a
+planning ceiling for the eight matrix cells and the two coverage tiers with
+the strict grammar `# scope<TAB>budget_s<TAB>target_date<TAB>adr` (positive
+integer seconds, ISO date or `-`, existing `docs/adr/` file or `-`; ADR 0068).
+Compare the latest measurements with:
+
+```sh
+python3 cmake/report_test_cycle.py --root .
+python3 cmake/report_test_cycle.py --self-test
+```
+
+The helper reads `build-matrix/test-matrix-summary.tsv` (`config`/`wall_s`)
+and the coverage logs' last `Total Test time (real) = N sec`, prints
+`scope<TAB>measured_s<TAB>budget_s<TAB>status` (`within`, `OVER`, `SKIP`),
+prints `unknown`/`SKIP` for missing observations, and prints a report-only
+warning for an `OVER` while still exiting `0`. It exits `2` only on malformed
+budget/usage (`--budget`, `--matrix-summary`, `--coverage-log`,
+`--coverage-com-log` override the defaults). `nexigen_test_cycle_report_selftest`
+runs the compiler-free self-test in CTest. **No timing gate:** the helper is
+never wired into `scripts/run-quality-gates.sh`, `release_bar.py`, the matrix
+runner's exit status or any failing gate, and an overrun never fails a cell,
+tier, gate or release bar. Current ceilings (planning references only):
+
+| Scope | Budget (s) |
+|---|---:|
+| `debug-nocom` | 101 |
+| `debug-com` | 194 |
+| `release-nocom` | 101 |
+| `release-com` | 190 |
+| `tsan-nocom` | 133 |
+| `tsan-com` | 225 |
+| `asan-nocom` | 114 |
+| `asan-com` | 225 |
+| `coverage` | 192 |
+| `coverage-com` | 309 |
+
 ### Sanitizers
 
 ```sh
@@ -1316,6 +1352,15 @@ exercise still count. Test-only tool tests remain colocated under their tools;
 `cmake/coverage-exclusions.tsv` stays at its 7 COM / 2 non-COM product rows and
 never lists a test path. `coverage_report.py --self-test` is registered in CTest
 as the compiler-free `nexigen_coverage_report_selftest`.
+
+The canonical coverage tiers have report-only wall-time budgets as well
+(`coverage` and `coverage-com` rows of `quality/test-cycle-budget.tsv`); the
+same `python3 cmake/report_test_cycle.py --root .` report reads
+`build-coverage/validate-coverage.log` and
+`build-coverage-com/validate-coverage-com.log`, prints `unknown`/`SKIP` when a log
+or `Total Test time (real)` line is absent, and warns without failing on any
+overrun (ADR 0068). The budgets are planning ceilings, never coverage-floor,
+ratchet, release-bar or CI timing assertions.
 
 A non-COM floor is set to the measured value: `coverage_report.py` compares the
 displayed tenths with a 0.05 tolerance, which absorbs the one- or two-line drift

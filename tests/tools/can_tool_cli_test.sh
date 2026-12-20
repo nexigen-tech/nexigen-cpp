@@ -137,11 +137,30 @@ fi
 
 # A second receiver with the same application identity is rejected by the
 # runtime bootstrap path while the first is live.
+WAIT_TIMEOUT=10
+POLL_INTERVAL=0.02
+wait_for_log() { # file pattern pid label
+    local file="$1" pattern="$2" pid="$3" label="$4"
+    local deadline=$((SECONDS + WAIT_TIMEOUT))
+    while (( SECONDS < deadline )); do
+        if grep -qF "$pattern" "$file" 2>/dev/null; then
+            return 0
+        fi
+        if ! kill -0 "$pid" 2>/dev/null; then
+            echo "can tool cli: $label exited before becoming ready" >&2
+            cat "$file" >&2 || true
+            return 1
+        fi
+        sleep "$POLL_INTERVAL"
+    done
+    echo "can tool cli: $label did not become ready in ${WAIT_TIMEOUT}s" >&2
+    return 1
+}
 CANRX="$1"
 "$CANRX" --app-id CanToolCli --channel can0=vcan0 --backend virtual --duration-ms 5000 \
     >"$OUT" 2>&1 &
 FIRST=$!
-sleep 0.8
+wait_for_log "$OUT" "tracing started" "$FIRST" "receiver"
 timeout 5 "$CANRX" --app-id CanToolCli --channel can0=vcan0 --backend virtual \
     >"$OUT" 2>&1
 STATUS=$?

@@ -193,14 +193,14 @@ public:
                 if (state != "running") {
                     break;
                 }
-                std::this_thread::sleep_for(std::chrono::milliseconds(10));
+                std::this_thread::sleep_for(std::chrono::milliseconds(2));
             }
             NX_CHECK(state != "running");
         }
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
         int remaining = count_processes_for_run(dir_);
         while (remaining > 0 && std::chrono::steady_clock::now() < deadline) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
             remaining = count_processes_for_run(dir_);
         }
         NX_CHECK(remaining == 0);
@@ -357,7 +357,7 @@ void test_state_client() {
         NX_CHECK(served.has_value());
         NX_CHECK(*served);
         for (int i = 0; i < 50 && !emergency_done.load(std::memory_order_acquire); ++i) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
         }
         NX_CHECK(emergency_done.load(std::memory_order_acquire));
         NX_CHECK(emergency_result.accepted == 1U);
@@ -369,7 +369,7 @@ void test_state_client() {
         NX_CHECK(served2.has_value());
         NX_CHECK(*served2);
         for (int i = 0; i < 50 && !ordinary_done.load(std::memory_order_acquire); ++i) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
         }
         NX_CHECK(ordinary_done.load(std::memory_order_acquire));
         ordinary_sender.join();
@@ -446,7 +446,7 @@ void test_run_confirmation() {
          ++i) {
         const auto served = state_client->serve_once();
         NX_CHECK(served.has_value());
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
     }
     NX_CHECK(tracker.state("daemon_app") == nexigen::contracts::AppState::Running);
     nexigen::contracts::StateAck confirmed =
@@ -584,7 +584,15 @@ void test_transition_undefined() {
 
     const auto started = request("Run");
     NX_CHECK(started.has_value() && started->result == nexigen::contracts::StateResult::InProgress);
-    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (std::chrono::steady_clock::now() < deadline) {
+        std::string state;
+        static_cast<void>(manager.status(run_dir + "/failing_app/1", state));
+        if (state != "running") {
+            break;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
     const auto failed = request("Run");
     NX_CHECK(failed.has_value() &&
              failed->result == nexigen::contracts::StateResult::UnexpectedTermination);
@@ -656,7 +664,7 @@ void test_dependency_order() {
     for (int i = 0; i < 50; ++i) {
         const auto served = state_client->serve_once();
         NX_CHECK(served.has_value());
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
     }
     const auto confirmed = request("Run");
     NX_CHECK(confirmed.has_value() &&
@@ -731,7 +739,7 @@ void test_readiness_dependency() {
          ++i) {
         const auto served = state_client->serve_once();
         NX_CHECK(served.has_value());
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
     }
     const auto confirmed = request("Run");
     NX_CHECK(confirmed.has_value() &&
@@ -787,7 +795,7 @@ void test_daemon_exit_detection() {
          ++i) {
         const auto served = state_client->serve_once();
         NX_CHECK(served.has_value());
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
     }
     NX_CHECK(tracker.state("quick_daemon") == nexigen::contracts::AppState::Failed);
     NX_CHECK(tracker.process_state("quick_daemon") == exec::ProcessState::Terminated);
@@ -1149,7 +1157,7 @@ void test_instance_directory_uses_manifest_instance() {
         if (state != "running") {
             break;
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
     }
 }
 

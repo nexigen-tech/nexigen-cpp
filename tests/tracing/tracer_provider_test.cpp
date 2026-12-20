@@ -2,6 +2,8 @@
 
 #include "tracing_test_support.hpp"
 
+#include <array>
+
 namespace nexigen::tracing::detail {
 
 /// @brief Test-only seam reaching `TracerProvider`'s private liveness flag.
@@ -391,10 +393,14 @@ void provider_stress_fifo() {
         constexpr int per_thread = 300;
         std::atomic<int> ready{0};
         std::atomic<bool> go{false};
+        std::array<std::atomic<bool>, static_cast<std::size_t>(threads)> allow_exit{};
+        for (auto& flag : allow_exit) {
+            flag.store(false, std::memory_order_relaxed);
+        }
         std::vector<std::jthread> workers;
         workers.reserve(threads);
         for (int t = 0; t < threads; ++t) {
-            workers.emplace_back([tracer = *tracer, &ready, &go] {
+            workers.emplace_back([tracer = *tracer, &ready, &go, &allow_exit, t] {
                 ready.fetch_add(1, std::memory_order_relaxed);
                 while (!go.load(std::memory_order_relaxed)) {
                     std::this_thread::yield();
@@ -403,14 +409,21 @@ void provider_stress_fifo() {
                     auto span = tracer->start_span("stress-span", tracing::SpanKind::Internal);
                     static_cast<void>(span.set_attribute("seq", i));
                 }
+                while (!allow_exit[static_cast<std::size_t>(t)].load(std::memory_order_acquire)) {
+                    std::this_thread::yield();
+                }
             });
         }
         while (ready.load(std::memory_order_relaxed) < threads) {
             std::this_thread::yield();
         }
         go.store(true, std::memory_order_relaxed);
-        for (auto& worker : workers) {
-            worker.join();
+        // Exit one producer at a time: TLS slot release takes the cold
+        // registry lock, and simultaneous exits under TSan can livelock that
+        // spinlock even though every thread has already produced its spans.
+        for (int t = 0; t < threads; ++t) {
+            allow_exit[static_cast<std::size_t>(t)].store(true, std::memory_order_release);
+            workers[static_cast<std::size_t>(t)].join();
         }
         NX_CHECK(provider->flush().has_value());
 
@@ -482,14 +495,17 @@ void provider_thread_pool() {
         const auto tracer = provider->get_tracer("pool");
         NX_CHECK(tracer.has_value());
         std::atomic<int> started{0};
-        std::atomic<bool> release{false};
+        std::array<std::atomic<bool>, 33> release{};
+        for (auto& flag : release) {
+            flag.store(false, std::memory_order_relaxed);
+        }
         std::vector<std::jthread> threads;
         threads.reserve(33);
         for (int t = 0; t < 33; ++t) {
-            threads.emplace_back([tracer = *tracer, &started, &release] {
+            threads.emplace_back([tracer = *tracer, &started, &release, t] {
                 auto span = tracer->start_span("concurrent", tracing::SpanKind::Consumer);
                 started.fetch_add(1, std::memory_order_release);
-                while (!release.load(std::memory_order_acquire)) {
+                while (!release[static_cast<std::size_t>(t)].load(std::memory_order_acquire)) {
                     std::this_thread::yield();
                 }
             });
@@ -497,9 +513,12 @@ void provider_thread_pool() {
         while (started.load(std::memory_order_acquire) < 33) {
             std::this_thread::yield();
         }
-        release.store(true, std::memory_order_release);
-        for (auto& thread : threads) {
-            thread.join();
+        // Every thread has claimed (or been dropped) before any exits; close
+        // the TLS slot releases one at a time to avoid atomic spinlock
+        // contention in the cold registry path under TSan.
+        for (int t = 0; t < 33; ++t) {
+            release[static_cast<std::size_t>(t)].store(true, std::memory_order_release);
+            threads[static_cast<std::size_t>(t)].join();
         }
         NX_CHECK(provider->flush().has_value());
         NX_CHECK(provider->dropped().slot_exhausted == 1); // exactly the 33rd

@@ -427,10 +427,23 @@ void test_sink_kind_matrix() {
 /// @brief Run `call` in a child process and report whether it aborted.
 ///
 /// The checked accessors abort on a mismatched kind, which cannot be caught
-/// in-process; rejection is unconditional in every build.
+/// in-process; rejection is unconditional in every build. The child installs
+/// a SIGABRT handler that exits with a sentinel status instead of letting the
+/// kernel invoke the host's core-dump handler, keeping the check fast while
+/// still proving that the accessor raised SIGABRT rather than returning.
+int g_abort_sentinel = 42;
+
+void abort_sentinel_handler(int) {
+    ::_exit(g_abort_sentinel);
+}
+
 template <class Fn> bool accessor_aborts(Fn&& call) {
     const pid_t child = ::fork();
     if (child == 0) {
+        struct sigaction action{};
+        action.sa_handler = abort_sentinel_handler;
+        ::sigemptyset(&action.sa_mask);
+        ::sigaction(SIGABRT, &action, nullptr);
         call();
         ::_exit(0);
     }
@@ -441,7 +454,7 @@ template <class Fn> bool accessor_aborts(Fn&& call) {
     if (::waitpid(child, &status, 0) != child) {
         return false;
     }
-    return WIFSIGNALED(status) && WTERMSIG(status) == SIGABRT;
+    return WIFEXITED(status) && WEXITSTATUS(status) == g_abort_sentinel;
 }
 
 void test_typed_accessors() {

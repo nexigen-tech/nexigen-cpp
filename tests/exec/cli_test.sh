@@ -51,9 +51,9 @@ EOF
 
 "$BIN" start --config "$MANIFEST" | grep -q "started:"
 EXECUTION_MANAGER_LOG="$ART/cli/execution_manager.jsonl"
-for _ in {1..50}; do
+for _ in {1..250}; do
     [ -f "$EXECUTION_MANAGER_LOG" ] && grep -q "event=suite_started" "$EXECUTION_MANAGER_LOG" && break
-    sleep 0.1
+    sleep 0.02
 done
 grep -q "event=command" "$EXECUTION_MANAGER_LOG"
 grep -q "event=suite_started" "$EXECUTION_MANAGER_LOG"
@@ -352,9 +352,9 @@ cat >"$RESTART_MANIFEST" <<EOF
           "impact_on_app_suite_operability":"not_impact"}]}
 EOF
 "$BIN" start --config "$RESTART_MANIFEST" | grep -q "started:"
-for _ in {1..50}; do
+for _ in {1..250}; do
     "$BIN" status --config "$RESTART_MANIFEST" | grep -q "failed attempt=2" && break
-    sleep 0.1
+    sleep 0.02
 done
 "$BIN" status --config "$RESTART_MANIFEST" | grep -q "failed attempt=2"
 "$BIN" stop --config "$RESTART_MANIFEST" --grace 1 >/dev/null
@@ -377,9 +377,9 @@ cat >"$DEPENDENCY_MANIFEST" <<EOF
    "impact_on_app_suite_operability":"not_impact"}]}
 EOF
 "$BIN" start --config "$DEPENDENCY_MANIFEST" | grep -q "started:"
-for _ in {1..50}; do
+for _ in {1..250}; do
     "$BIN" status --config "$DEPENDENCY_MANIFEST" | grep -q "dep_a/1: failed" && break
-    sleep 0.1
+    sleep 0.02
 done
 "$BIN" status --config "$DEPENDENCY_MANIFEST" | grep -q "dep_a/1: failed"
 "$BIN" stop --config "$DEPENDENCY_MANIFEST" --grace 1 >/dev/null
@@ -396,9 +396,9 @@ cat >"$FAILURE_MANIFEST" <<EOF
           "impact_on_app_suite_operability":"failure"}]}
 EOF
 "$BIN" start --config "$FAILURE_MANIFEST" | grep -q "started:"
-for _ in {1..50}; do
+for _ in {1..250}; do
     "$BIN" status --config "$FAILURE_MANIFEST" | grep -q "suite: failed" && break
-    sleep 0.1
+    sleep 0.02
 done
 "$BIN" status --config "$FAILURE_MANIFEST" | grep -q "suite: failed"
 "$BIN" stop --config "$FAILURE_MANIFEST" --grace 1 >/dev/null
@@ -408,9 +408,9 @@ done
 TIMEOUT_INSTANCE="$ROOT/instance-timeout/1"
 "$BIN" start --run-id cli-timeout --app timeout-app --instance 1 \
     --instance-dir "$TIMEOUT_INSTANCE" --timeout 1 -- /bin/sh -c "exec sleep 30" >/dev/null
-for _ in {1..100}; do
+for _ in {1..500}; do
     [ -f "$TIMEOUT_INSTANCE/exit.json" ] && break
-    sleep 0.1
+    sleep 0.02
 done
 grep -q '"execution_manager"' "$TIMEOUT_INSTANCE/exit.json"
 "$BIN" status "$TIMEOUT_INSTANCE" | grep -q "stopped"
@@ -420,9 +420,9 @@ grep -q '"execution_manager"' "$TIMEOUT_INSTANCE/exit.json"
 FAST_INSTANCE="$ROOT/instance-fast/1"
 "$BIN" start --run-id cli-fast --app fast-app --instance 1 \
     --instance-dir "$FAST_INSTANCE" --timeout 5 -- /bin/sh -c "exit 0" >/dev/null
-for _ in {1..100}; do
+for _ in {1..500}; do
     [ -f "$FAST_INSTANCE/exit.json" ] && break
-    sleep 0.1
+    sleep 0.02
 done
 "$BIN" status "$FAST_INSTANCE" | grep -q "exited"
 # @scenario exec/process-supervision#Child exits before deadline
@@ -433,9 +433,9 @@ grep -q '"terminated_by": "self"' "$FAST_INSTANCE/exit.json"
 STUBBORN_INSTANCE="$ROOT/instance-stubborn/1"
 "$BIN" start --run-id cli-stubborn --app stubborn-app --instance 1 \
     --instance-dir "$STUBBORN_INSTANCE" --timeout 1 -- /bin/sh -c "trap '' TERM; sleep 30" >/dev/null
-for _ in {1..150}; do
+for _ in {1..750}; do
     [ -f "$STUBBORN_INSTANCE/exit.json" ] && break
-    sleep 0.1
+    sleep 0.02
 done
 grep -q '"execution_manager"' "$STUBBORN_INSTANCE/exit.json"
 "$BIN" status "$STUBBORN_INSTANCE" | grep -q "stopped"
@@ -455,9 +455,9 @@ cat >"$SIGNAL_MANIFEST" <<EOF
           "impact_on_app_suite_operability":"not_impact"}]}
 EOF
 "$BIN" start --config "$SIGNAL_MANIFEST" | grep -q "started:"
-for _ in {1..50}; do
+for _ in {1..250}; do
     "$BIN" status --config "$SIGNAL_MANIFEST" | grep -q "sig_app/1: failed" && break
-    sleep 0.1
+    sleep 0.02
 done
 "$BIN" status --config "$SIGNAL_MANIFEST" | grep -q "sig_app/1: failed"
 "$BIN" stop --config "$SIGNAL_MANIFEST" --grace 1 >/dev/null
@@ -475,9 +475,9 @@ cat >"$ONESHOT_MANIFEST" <<EOF
           "impact_on_app_suite_operability":"not_impact"}]}
 EOF
 "$BIN" start --config "$ONESHOT_MANIFEST" | grep -q "started:"
-for _ in {1..50}; do
+for _ in {1..250}; do
     "$BIN" status --config "$ONESHOT_MANIFEST" | grep -q "one_app/1: exited" && break
-    sleep 0.1
+    sleep 0.02
 done
 "$BIN" status --config "$ONESHOT_MANIFEST" | grep -q "one_app/1: exited"
 "$BIN" stop --config "$ONESHOT_MANIFEST" --grace 1 >/dev/null

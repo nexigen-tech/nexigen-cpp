@@ -74,11 +74,11 @@ run_lifecycle() {
     shift
     "$BIN" "$@" --session-root "$root" >"$DIR/live.out" 2>&1 &
     PID=$!
-    for _ in $(seq 1 50); do
+    for _ in $(seq 1 500); do
         if find "$root" -mindepth 1 -maxdepth 1 -type d -print -quit 2>/dev/null | grep -q .; then
             break
         fi
-        sleep 0.1
+        sleep 0.02
     done
     if ! find "$root" -mindepth 1 -maxdepth 1 -type d -print -quit 2>/dev/null | grep -q .; then
         echo "collector did not create a session for: $*" >&2
@@ -100,11 +100,11 @@ run_lifecycle() {
     --max-bytes 4096 --retention-bytes 65536 --video-max-bytes 65536 \
     >"$DIR/live.out" 2>&1 &
 PID=$!
-for _ in $(seq 1 50); do
+for _ in $(seq 1 500); do
     if find "$DIR/sessions" -mindepth 1 -maxdepth 1 -type d -print -quit 2>/dev/null | grep -q .; then
         break
     fi
-    sleep 0.1
+    sleep 0.02
 done
 if ! find "$DIR/sessions" -mindepth 1 -maxdepth 1 -type d -print -quit 2>/dev/null | grep -q .; then
     echo "collector did not create a session" >&2
