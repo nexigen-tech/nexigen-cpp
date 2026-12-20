@@ -376,6 +376,10 @@ void test_command_line_serialization() {
     NX_CHECK(app::to_string(error) == error.to_string());
     NX_CHECK(std::format("{}", error) == error.to_string());
     NX_CHECK(error.to_string().find("InvalidArgument") != std::string::npos);
+    const app::CommandLineError two_diagnostics{
+        core::ErrorCode::InvalidArgument,
+        {diagnostic, app::CommandLineDiagnostic{"--settings", "missing"}}};
+    NX_CHECK(two_diagnostics.to_string().find("; ") != std::string::npos);
 
     nlohmann::json diagnostic_json;
     app::to_json(diagnostic_json, diagnostic);

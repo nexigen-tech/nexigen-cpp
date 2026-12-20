@@ -7,10 +7,61 @@
 #include <set>
 #include <algorithm>
 #include <filesystem>
+#include <fcntl.h>
 #include <nexigen/core/fault_injection.hpp>
 #include <nexigen/metrics/detail/meter_impl.hpp>
 
 namespace {
+
+/// @brief Trace sink whose flush always fails (tracing quiescence logging).
+struct FailingFlushTraceSink {
+    [[nodiscard]] core::Status start() noexcept { return {}; }
+    [[nodiscard]] core::Status on_event(const tracing::SpanRecord&) noexcept { return {}; }
+    [[nodiscard]] core::Status flush() noexcept {
+        return std::unexpected(core::ErrorCode::SystemError);
+    }
+    void stop() noexcept {}
+    [[nodiscard]] std::string to_string() const { return "FailingFlushTraceSink"; }
+};
+
+static_assert(tracing::concepts::TraceSink<FailingFlushTraceSink>);
+
+/// @brief Policy toggling whether each emplace hook constructs its optional.
+template <bool EmplaceLogger, bool EmplaceMetrics, bool EmplaceTrace,
+          class TraceSinkType = tracing::NullTraceSink>
+struct EmplaceEdgePolicy {
+    using Logger = CaptureLogger;
+    using MetricsSink = metrics::NullMetricSink;
+    using TraceSink = TraceSinkType;
+
+    static core::Status emplace_logger(std::optional<Logger>& out, const logging::Settings&,
+                                       const nexigen::app::TelemetryIdentity&) noexcept {
+        if constexpr (EmplaceLogger) {
+            out.emplace();
+        }
+        return {};
+    }
+    static core::Status emplace_metrics_sink(std::optional<MetricsSink>& out,
+                                             const metrics::Settings&,
+                                             const nexigen::app::TelemetryIdentity&) noexcept {
+        if constexpr (EmplaceMetrics) {
+            out.emplace();
+        }
+        return {};
+    }
+    static core::Status emplace_trace_sink(std::optional<TraceSink>& out, const tracing::Settings&,
+                                           const nexigen::app::TelemetryIdentity&) noexcept {
+        if constexpr (EmplaceTrace) {
+            out.emplace();
+        }
+        return {};
+    }
+};
+
+using NoEmplaceLoggerPolicy = EmplaceEdgePolicy<false, true, true>;
+using NoEmplaceMetricsPolicy = EmplaceEdgePolicy<true, false, true>;
+using NoEmplaceTracePolicy = EmplaceEdgePolicy<true, true, false>;
+using FailingFlushTracePolicy = EmplaceEdgePolicy<true, true, true, FailingFlushTraceSink>;
 
 /// @brief Policy with a real file logger so the writer thread exists.
 struct BackgroundPoolPolicy {
@@ -681,6 +732,154 @@ void test_infrastructure_handles_survive_shutdown() {
     NX_CHECK(CountingMetricSink::batches.load() == batches_after_shutdown);
 }
 
+void test_infrastructure_emplace_and_domain_edges() {
+    auto no_logger = make_test_infra<NoEmplaceLoggerPolicy>();
+    NX_CHECK(no_logger != nullptr);
+    if (no_logger) {
+        const auto status = no_logger->initialize(test_settings());
+        NX_CHECK(!status.has_value());
+        if (!status.has_value()) {
+            NX_CHECK(status.error() == core::ErrorCode::InvalidArgument);
+        }
+        NX_CHECK(no_logger->shutdown().has_value());
+    }
+
+    auto no_metrics = make_test_infra<NoEmplaceMetricsPolicy>();
+    NX_CHECK(no_metrics != nullptr);
+    if (no_metrics) {
+        const auto status = no_metrics->initialize(test_settings());
+        NX_CHECK(!status.has_value());
+        if (!status.has_value()) {
+            NX_CHECK(status.error() == core::ErrorCode::InvalidArgument);
+        }
+        NX_CHECK(no_metrics->shutdown().has_value());
+    }
+
+    auto no_trace = make_test_infra<NoEmplaceTracePolicy>();
+    NX_CHECK(no_trace != nullptr);
+    if (no_trace) {
+        const auto status = no_trace->initialize(test_settings());
+        NX_CHECK(!status.has_value());
+        if (!status.has_value()) {
+            NX_CHECK(status.error() == core::ErrorCode::InvalidArgument);
+        }
+        NX_CHECK(no_trace->shutdown().has_value());
+    }
+
+    // More required domains than TimeBaseClientConfig can hold fails before
+    // any transport attach; one required domain exercises the copy loop.
+    auto too_many = make_test_infra<TestPolicy>();
+    NX_CHECK(too_many != nullptr);
+    if (too_many) {
+        app::Settings settings = test_settings();
+        settings.chrono.required_domains.assign(9U, chrono::k_monotonic_raw_domain_id);
+        const auto status = too_many->initialize(settings);
+        NX_CHECK(!status.has_value());
+        if (!status.has_value()) {
+            NX_CHECK(status.error() == core::ErrorCode::InvalidArgument);
+        }
+        NX_CHECK(too_many->shutdown().has_value());
+    }
+    auto one_domain = make_test_infra<TestPolicy>();
+    NX_CHECK(one_domain != nullptr);
+    if (one_domain) {
+        app::Settings settings = test_settings();
+        settings.chrono.required_domains.assign(1U, chrono::k_monotonic_raw_domain_id);
+        NX_CHECK(one_domain->initialize(settings).has_value());
+        NX_CHECK(one_domain->shutdown().has_value());
+    }
+}
+
+void test_infrastructure_tracing_quiesce_failure() {
+    g_log_lines.clear();
+    auto app = make_test_infra<FailingFlushTracePolicy>();
+    NX_CHECK(app != nullptr);
+    if (!app) {
+        return;
+    }
+    NX_CHECK(app->initialize(test_settings()).has_value());
+    const core::Status status = app->shutdown();
+    NX_CHECK(!status.has_value());
+    if (!status.has_value()) {
+        NX_CHECK(status.error() == core::ErrorCode::SystemError);
+    }
+    bool logged = false;
+    for (const std::string& line : g_log_lines) {
+        if (line.find("tracing quiesce failed") != std::string::npos) {
+            logged = true;
+        }
+    }
+    NX_CHECK(logged);
+}
+
+void test_watcher_default_report_and_ignored_signal() {
+    app::detail::SignalWatcher empty{};
+    NX_CHECK(!empty.active());
+    NX_CHECK(!empty.thread_ready());
+    NX_CHECK(empty.thread_mask() == 0U);
+    NX_CHECK(empty.thread_report().requested() == 0U);
+
+    sigset_t previous{};
+    sigset_t blocked{};
+    ::sigemptyset(&previous);
+    ::sigemptyset(&blocked);
+    ::sigaddset(&blocked, SIGUSR1);
+    ::sigaddset(&blocked, SIGTERM);
+    NX_CHECK(::pthread_sigmask(SIG_BLOCK, &blocked, &previous) == 0);
+
+    struct WatchTarget {
+        std::atomic<int> reason{-1};
+        void request_stop(app::StopReason value) noexcept {
+            reason.store(static_cast<int>(value), std::memory_order_release);
+        }
+    };
+    WatchTarget target{};
+    // Both signals are pending before the watcher starts; the lowest-numbered
+    // pending signal (SIGUSR1) is drained and ignored, then SIGTERM dispatches.
+    NX_CHECK(::kill(::getpid(), SIGUSR1) == 0);
+    NX_CHECK(::kill(::getpid(), SIGTERM) == 0);
+    app::detail::SignalWatcher watcher{};
+    NX_CHECK(
+        watcher.start<WatchTarget>(&target, blocked, nexigen::runtime::ThreadSpec{}).has_value());
+    for (int spin = 0; spin < 100000 && target.reason.load(std::memory_order_acquire) < 0; ++spin) {
+        std::this_thread::yield();
+    }
+    NX_CHECK(target.reason.load(std::memory_order_acquire) ==
+             static_cast<int>(app::StopReason::Sigterm));
+    watcher.stop();
+    NX_CHECK(!watcher.active());
+    // Drain any still-pending test signal so restoring the mask cannot raise it
+    // with its default disposition.
+    const timespec zero{0, 0};
+    while (::sigtimedwait(&blocked, nullptr, &zero) > 0) {}
+    NX_CHECK(::pthread_sigmask(SIG_SETMASK, &previous, nullptr) == 0);
+}
+
+void test_infrastructure_bootstrap_write_failure() {
+    std::fflush(stderr);
+    const int full = ::open("/dev/full", O_WRONLY);
+    NX_CHECK(full >= 0);
+    if (full < 0) {
+        return;
+    }
+    const int saved_err = ::dup(STDERR_FILENO);
+    NX_CHECK(saved_err >= 0);
+    NX_CHECK(::dup2(full, STDERR_FILENO) == STDERR_FILENO);
+    static_cast<void>(::close(full));
+    {
+        auto infra = make_test_infra<TestPolicy>();
+        NX_CHECK(infra != nullptr);
+        if (infra) {
+            app::Settings settings{};
+            settings.chrono.segment_name = "/nexigen-timebase-missing-bootstrap-full";
+            NX_CHECK(!infra->initialize(settings).has_value());
+            NX_CHECK(infra->shutdown().has_value());
+        }
+    }
+    NX_CHECK(::dup2(saved_err, STDERR_FILENO) == STDERR_FILENO);
+    static_cast<void>(::close(saved_err));
+}
+
 void test_infrastructure_logs_quiesce_failures() {
     g_log_lines.clear();
     auto app = make_test_infra<FailingMetricSinkPolicy>();
@@ -870,6 +1069,10 @@ void run_app_infrastructure_suites() {
     run_suite("lifecycle", test_infrastructure_lifecycle);
     run_suite("handles_survive_shutdown", test_infrastructure_handles_survive_shutdown);
     run_suite("quiesce_failure_logging", test_infrastructure_logs_quiesce_failures);
+    run_suite("emplace_and_domain_edges", test_infrastructure_emplace_and_domain_edges);
+    run_suite("tracing_quiesce_failure", test_infrastructure_tracing_quiesce_failure);
+    run_suite("watcher_default_and_ignored", test_watcher_default_report_and_ignored_signal);
+    run_suite("bootstrap_write_failure", test_infrastructure_bootstrap_write_failure);
     run_suite("logger_quiesced_last", test_infrastructure_logger_quiesced_last);
     run_suite("bootstrap_diagnostics", test_infrastructure_bootstrap_diagnostics);
     run_suite("startup_failure_logging", test_infrastructure_logs_startup_failures);

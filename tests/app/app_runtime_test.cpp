@@ -28,6 +28,7 @@
 #include <nexigen/com/pubsub/service_name.hpp>
 #include <nexigen/com/pubsub/subscriber.hpp>
 #include <nexigen/com/pubsub/transport_header.hpp>
+#include <nexigen/core/fault_injection.hpp>
 #include <nexigen/phm/health_state.hpp>
 #include <nexigen/contracts/group_state_payload.hpp>
 #include <nexigen/contracts/transition_result.hpp>
@@ -178,6 +179,45 @@ void test_app_identity_option_forms() {
             NX_CHECK((*created)->shutdown().has_value());
         }
     }
+}
+
+void test_app_create_error_and_embedded_guard() {
+    const app::ApplicationCreateError plain{core::ErrorCode::InvalidArgument, "bad option"};
+    NX_CHECK(plain.to_string().find("message=bad option") != std::string::npos);
+    NX_CHECK(plain.user_message() == "bad option");
+    const app::ApplicationCreateError transport{core::ErrorCode::SystemError, com::Error::Timeout};
+    NX_CHECK(transport.to_string().find("transport=Timeout") != std::string::npos);
+    NX_CHECK(transport.user_message() == transport.to_string());
+
+    // A pre-existing embedded segment makes the embedded time base fail fast
+    // before the signal/transport setup.
+    const std::string suffix = "runtime-embedded-conflict";
+    const std::string segment =
+        "/nexigen-example-timebase-" + std::to_string(static_cast<long>(::getpid())) + "-" + suffix;
+    auto conflicting = chrono::time_base_access::TimeBaseSegment::create(segment, 0x4558U);
+    NX_CHECK(conflicting.has_value());
+    auto argv = args({"--app-id", "EMBCONF"});
+    auto created = TestApp::create(static_cast<int>(argv.size()), argv.data(), suffix.c_str(),
+                                   app::TimeBaseMode::Embedded);
+    NX_CHECK(!created.has_value());
+    if (!created.has_value()) {
+        NX_CHECK(created.error() == core::ErrorCode::SystemError);
+        NX_CHECK(created.error().message.find("embedded time base") != std::string::npos);
+    }
+}
+
+void test_app_parse_error_with_settings() {
+    const std::string dir = "/tmp/opencode/app-runtime-parse-error-" + std::to_string(::getpid());
+    write_settings_directory(dir, "{}");
+    auto argv = args({"--settings", dir.c_str(), "--app-id", "PARSE", "--bogus"});
+    auto created = TestApp::create(static_cast<int>(argv.size()), argv.data(), "runtime-parse",
+                                   app::TimeBaseMode::Embedded);
+    NX_CHECK(!created.has_value());
+    if (!created.has_value()) {
+        NX_CHECK(created.error() == core::ErrorCode::InvalidArgument);
+    }
+    std::error_code error;
+    std::filesystem::remove_all(dir, error);
 }
 
 void test_app_lifecycle_and_sigpipe() {
@@ -679,6 +719,230 @@ void test_app_subscribe_with_config_overloads() {
     NX_CHECK(app->shutdown().has_value());
 }
 
+void test_app_meter_capacity_gates() {
+    const std::string dir = "/tmp/opencode/app-runtime-meter-gate-" + std::to_string(::getpid());
+    write_settings_directory(dir, R"({"max_meters":1})");
+    auto argv = args({"--settings", dir.c_str(), "--app-id", "METERGATE"});
+    auto created = TestApp::create(static_cast<int>(argv.size()), argv.data(), "runtime-meter",
+                                   app::TimeBaseMode::Embedded);
+    NX_CHECK(created.has_value());
+    if (created.has_value() && *created) {
+        auto app = std::move(*created);
+        // The logging meter consumed the single slot during TelemetryCore
+        // initialization, so every app instrument records the meter failure.
+        NX_CHECK(app->counter("late_counter") == nullptr);
+        NX_CHECK(app->gauge("late_gauge") == nullptr);
+        const std::array<double, 1> bounds{1.0};
+        NX_CHECK(app->histogram("late_histogram", bounds) == nullptr);
+        NX_CHECK(!app->diagnostics().empty());
+        const auto reason = app->run();
+        NX_CHECK(!reason.has_value());
+        if (!reason.has_value()) {
+            NX_CHECK(reason.error() == core::ErrorCode::InvalidArgument);
+        }
+        NX_CHECK(app->shutdown().has_value());
+    }
+    std::error_code error;
+    std::filesystem::remove_all(dir, error);
+}
+
+void test_app_explicit_loss_callback() {
+    auto argv = args({"--app-id", "LOSSIO"});
+    auto created = TestApp::create(static_cast<int>(argv.size()), argv.data(), "runtime-loss",
+                                   app::TimeBaseMode::Embedded);
+    NX_CHECK(created.has_value());
+    if (!created.has_value() || !*created) {
+        return;
+    }
+    auto app = std::move(*created);
+    com::ChannelConfig config{};
+    config.max_consumers = 2U;
+    config.queue_size = 4U;
+    config.history_size = 0U;
+    const std::string service = unique_service("loss-explicit");
+    std::atomic<std::uint64_t> lost{0};
+    std::atomic<std::uint64_t> events{0};
+    NX_CHECK(app->subscribe_with_config<RuntimeSignal>(
+        service,
+        [&events](const RuntimeSignal&) { events.fetch_add(1U, std::memory_order_relaxed); },
+        [&lost](const com::LossInfo& info) {
+            lost.fetch_add(info.lost_count, std::memory_order_relaxed);
+        },
+        config));
+
+    auto node = com::Node::create();
+    auto name = com::ServiceName::create(service.c_str());
+    NX_CHECK(node.has_value() && name.has_value());
+    if (!node || !name) {
+        NX_CHECK(app->shutdown().has_value());
+        return;
+    }
+    auto channel = com::EventChannel<RuntimeSignal>::create(*node, *name, config);
+    NX_CHECK(channel.has_value());
+    if (!channel) {
+        NX_CHECK(app->shutdown().has_value());
+        return;
+    }
+    auto producer = channel->producer("LOSS");
+    NX_CHECK(producer.has_value());
+    if (!producer) {
+        NX_CHECK(app->shutdown().has_value());
+        return;
+    }
+
+    // Establish the subscriber with one event, then overflow the four-slot
+    // queue with six events in the next tick; the following drain invokes the
+    // explicit loss callback with the two dropped events.
+    int stage = 0;
+    const auto reason = app->run([&] {
+        if (stage == 0) {
+            NX_CHECK(producer->publish_now(RuntimeSignal{0U, 0.0}, 0x3001U).has_value());
+            stage = 1;
+            return true;
+        }
+        if (stage == 1) {
+            if (events.load(std::memory_order_relaxed) == 0U) {
+                return true;
+            }
+            for (std::uint64_t sequence = 1U; sequence <= 6U; ++sequence) {
+                NX_CHECK(producer
+                             ->publish_now(RuntimeSignal{sequence, static_cast<double>(sequence)},
+                                           0x3001U)
+                             .has_value());
+            }
+            stage = 2;
+            return true;
+        }
+        return false;
+    });
+    NX_CHECK(reason.has_value());
+    if (reason.has_value()) {
+        NX_CHECK(*reason == app::StopReason::Requested);
+    }
+    NX_CHECK(stage == 2);
+    NX_CHECK(lost.load(std::memory_order_relaxed) == 2U);
+    NX_CHECK(events.load(std::memory_order_relaxed) == 5U);
+    NX_CHECK(app->shutdown().has_value());
+}
+
+void test_app_default_loss_callback() {
+    auto argv = args({"--app-id", "LOSSDEF"});
+    auto created = TestApp::create(static_cast<int>(argv.size()), argv.data(), "runtime-lossdef",
+                                   app::TimeBaseMode::Embedded);
+    NX_CHECK(created.has_value());
+    if (!created.has_value() || !*created) {
+        return;
+    }
+    auto app = std::move(*created);
+    com::ChannelConfig config{};
+    config.max_consumers = 2U;
+    config.queue_size = 4U;
+    config.history_size = 0U;
+    const std::string service = unique_service("loss-default");
+    std::atomic<std::uint64_t> events{0};
+    NX_CHECK(app->subscribe_with_config<RuntimeSignal>(
+        service,
+        [&events](const RuntimeSignal&) { events.fetch_add(1U, std::memory_order_relaxed); },
+        config));
+
+    auto node = com::Node::create();
+    auto name = com::ServiceName::create(service.c_str());
+    NX_CHECK(node.has_value() && name.has_value());
+    if (!node || !name) {
+        NX_CHECK(app->shutdown().has_value());
+        return;
+    }
+    auto channel = com::EventChannel<RuntimeSignal>::create(*node, *name, config);
+    NX_CHECK(channel.has_value());
+    if (!channel) {
+        NX_CHECK(app->shutdown().has_value());
+        return;
+    }
+    auto producer = channel->producer("LOSS");
+    NX_CHECK(producer.has_value());
+    if (!producer) {
+        NX_CHECK(app->shutdown().has_value());
+        return;
+    }
+
+    // Same overflow through the default logger-backed loss callback.
+    int stage = 0;
+    const auto reason = app->run([&] {
+        if (stage == 0) {
+            NX_CHECK(producer->publish_now(RuntimeSignal{0U, 0.0}, 0x3002U).has_value());
+            stage = 1;
+            return true;
+        }
+        if (stage == 1) {
+            if (events.load(std::memory_order_relaxed) == 0U) {
+                return true;
+            }
+            for (std::uint64_t sequence = 1U; sequence <= 6U; ++sequence) {
+                NX_CHECK(producer
+                             ->publish_now(RuntimeSignal{sequence, static_cast<double>(sequence)},
+                                           0x3002U)
+                             .has_value());
+            }
+            stage = 2;
+            return true;
+        }
+        return false;
+    });
+    NX_CHECK(reason.has_value());
+    NX_CHECK(stage == 2);
+    NX_CHECK(events.load(std::memory_order_relaxed) == 5U);
+    NX_CHECK(app->shutdown().has_value());
+}
+
+void test_app_consumer_create_failure() {
+    auto argv = args({"--app-id", "SUBCREATE"});
+    auto created = TestApp::create(static_cast<int>(argv.size()), argv.data(), "runtime-subcreate",
+                                   app::TimeBaseMode::Embedded);
+    NX_CHECK(created.has_value());
+    if (!created.has_value() || !*created) {
+        return;
+    }
+    auto app = std::move(*created);
+    const std::string service = unique_service("sub-create-fail");
+    auto node = com::Node::create();
+    auto name = com::ServiceName::create(service.c_str());
+    NX_CHECK(node.has_value() && name.has_value());
+    com::ChannelConfig config{};
+    config.max_consumers = 1U;
+    config.max_publishers = 1U;
+    config.queue_size = 4U;
+    config.history_size = 0U;
+    std::optional<com::EventChannel<RuntimeSignal>> other_channel{};
+    std::optional<com::EventProducer<RuntimeSignal>> other_producer{};
+    std::optional<com::EventListener> existing_listener{};
+    if (node && name) {
+        auto channel = com::EventChannel<RuntimeSignal>::create(*node, *name, config);
+        NX_CHECK(channel.has_value());
+        if (channel) {
+            other_channel.emplace(std::move(*channel));
+            auto producer = other_channel->producer("OTHER");
+            NX_CHECK(producer.has_value());
+            if (producer.has_value()) {
+                other_producer.emplace(std::move(*producer));
+            }
+        }
+        auto listener = com::EventListener::create(*node, *name, config.event_options());
+        NX_CHECK(listener.has_value());
+        if (listener.has_value()) {
+            existing_listener.emplace(std::move(*listener));
+        }
+    }
+    NX_CHECK(
+        !app->subscribe_with_config<RuntimeSignal>(service, [](const RuntimeSignal&) {}, config));
+    NX_CHECK(!app->diagnostics().empty());
+    const auto reason = app->run();
+    NX_CHECK(!reason.has_value());
+    if (!reason.has_value()) {
+        NX_CHECK(reason.error() == core::ErrorCode::InvalidArgument);
+    }
+    NX_CHECK(app->shutdown().has_value());
+}
+
 void test_app_after_shutdown_and_type_mismatch() {
     {
         auto argv = args({"--app-id", "DONE1"});
@@ -692,6 +956,8 @@ void test_app_after_shutdown_and_type_mismatch() {
         NX_CHECK(app->shutdown().has_value());
         NX_CHECK(!app->run().has_value());
         NX_CHECK(!app->run([] {}).has_value());
+        NX_CHECK(!app->logger().has_value());
+        NX_CHECK(app->logger().error() == core::ErrorCode::NotInitialized);
         NX_CHECK(app->shutdown().has_value());
     }
 }
@@ -719,6 +985,11 @@ void test_app_diagnostic_gate() {
         NX_CHECK(reason.error() == core::ErrorCode::InvalidArgument);
     }
     NX_CHECK(!app->diagnostics().empty());
+    const auto cyclic = app->run([] { return false; });
+    NX_CHECK(!cyclic.has_value());
+    if (!cyclic.has_value()) {
+        NX_CHECK(cyclic.error() == core::ErrorCode::InvalidArgument);
+    }
     NX_CHECK(app->shutdown().has_value());
 }
 
@@ -911,6 +1182,125 @@ void test_supervision_channel_failures() {
     claim_case(false);
 }
 
+/// Supervision setup failures across health names, reporter, trigger and PHM.
+void test_supervision_setup_failures() {
+    EnvGuard function_group{"NEXIGEN_FUNCTION_GROUP"};
+    function_group.set("Simulation");
+
+    // An over-long health service name fails after the checkpoint name opened.
+    {
+        const std::string dir = "/tmp/opencode/app-runtime-health-" + std::to_string(::getpid());
+        write_settings_directory(dir, "{}");
+        write_text(dir + "/supervision.json",
+                   R"({"health_service":")" + std::string(300, 'H') + R"("})");
+        auto argv = args({"--settings", dir.c_str(), "--app-id", "BADHEALTH"});
+        auto created = TestApp::create(static_cast<int>(argv.size()), argv.data(), "runtime-health",
+                                       app::TimeBaseMode::Embedded);
+        NX_CHECK(!created.has_value());
+        if (!created.has_value()) {
+            NX_CHECK(created.error().has_transport_error());
+            if (created.error().has_transport_error()) {
+                NX_CHECK(*created.error().transport == com::Error::InvalidArgument);
+            }
+        }
+        std::error_code error;
+        std::filesystem::remove_all(dir, error);
+    }
+
+    // A long application name fails only at the readiness reporter once the
+    // external time base is valid.
+    {
+        const std::string dir = "/tmp/opencode/app-runtime-reporter-" + std::to_string(::getpid());
+        write_settings_directory(dir, "{}");
+        write_text(dir + "/chrono.json", std::string(R"({"segment_name":")") +
+                                             std::string(DefaultTimeBaseFixture::name()) + R"("})");
+        const std::string long_name(300, 'R');
+        auto argv = args(
+            {"--settings", dir.c_str(), "--app-id", "LONGREP", "--app-name", long_name.c_str()});
+        auto created = TestApp::create(static_cast<int>(argv.size()), argv.data(),
+                                       "runtime-reporter", app::TimeBaseMode::External);
+        NX_CHECK(!created.has_value());
+        if (!created.has_value()) {
+            NX_CHECK(created.error().has_transport_error());
+            if (created.error().has_transport_error()) {
+                NX_CHECK(*created.error().transport == com::Error::InvalidArgument);
+            }
+        }
+        std::error_code error;
+        std::filesystem::remove_all(dir, error);
+    }
+
+    // An over-long trigger service name fails after the group-state reader.
+    {
+        auto field = make_group_state_field("Simulation");
+        NX_CHECK(field.has_value());
+        if (field.has_value()) {
+            const std::string dir =
+                "/tmp/opencode/app-runtime-trigger-bad-" + std::to_string(::getpid());
+            write_settings_directory(dir, "{}");
+            write_text(dir + "/supervision.json",
+                       R"({"trigger_service":")" + std::string(300, 'T') + R"("})");
+            auto argv = args({"--settings", dir.c_str(), "--app-id", "BADTRIG"});
+            auto created = TestApp::create(static_cast<int>(argv.size()), argv.data(),
+                                           "runtime-badtrig", app::TimeBaseMode::Embedded);
+            NX_CHECK(!created.has_value());
+            if (!created.has_value()) {
+                NX_CHECK(created.error().has_transport_error());
+                if (created.error().has_transport_error()) {
+                    NX_CHECK(*created.error().transport == com::Error::InvalidArgument);
+                }
+            }
+            std::error_code error;
+            std::filesystem::remove_all(dir, error);
+        }
+    }
+
+#if defined(NEXIGEN_ENABLE_FAULT_INJECTION)
+    {
+        const auto hook = [](core::fault_injection::FaultPoint point) noexcept {
+            return point == core::fault_injection::FaultPoint::Phm_checkpoint_channel;
+        };
+        core::fault_injection::set_fault_hook(hook);
+        auto argv = args({"--app-id", "FAULTENT"});
+        auto created = TestApp::create(static_cast<int>(argv.size()), argv.data(),
+                                       "runtime-faultent", app::TimeBaseMode::Embedded);
+        core::fault_injection::set_fault_hook(nullptr);
+        NX_CHECK(!created.has_value());
+        if (!created.has_value()) {
+            NX_CHECK(created.error().has_transport_error());
+            if (created.error().has_transport_error()) {
+                NX_CHECK(*created.error().transport == com::Error::CreationFailed);
+            }
+        }
+    }
+#endif
+}
+
+/// Successful ClaimConfig wiring passes both resolved claim names to PHM.
+void test_supervision_claim_configuration() {
+    EnvGuard function_group{"NEXIGEN_FUNCTION_GROUP"};
+    function_group.set("Simulation");
+    auto field = make_group_state_field("Simulation");
+    NX_CHECK(field.has_value());
+    if (!field.has_value()) {
+        return;
+    }
+    const std::string dir = "/tmp/opencode/app-runtime-claim-ok-" + std::to_string(::getpid());
+    write_settings_directory(dir, "{}");
+    write_text(dir + "/supervision.json", R"({"claim":{"channel":"Nexigen/Test/AppClaim",)"
+                                          R"("event":"Nexigen/Test/AppClaimEvent"}})");
+    auto argv = args({"--settings", dir.c_str(), "--app-id", "CLAIMOK"});
+    auto created = TestApp::create(static_cast<int>(argv.size()), argv.data(), "runtime-claimok",
+                                   app::TimeBaseMode::Embedded);
+    NX_CHECK(created.has_value());
+    if (created.has_value() && *created) {
+        NX_CHECK((*created)->supervised());
+        NX_CHECK((*created)->shutdown().has_value());
+    }
+    std::error_code error;
+    std::filesystem::remove_all(dir, error);
+}
+
 void test_supervision_rollback_on_checkpoint_failure() {
     EnvGuard function_group{"NEXIGEN_FUNCTION_GROUP"};
     function_group.set("Simulation");
@@ -1081,6 +1471,8 @@ void run_app_runtime_suites() {
     run_suite("app_runtime_time_base", test_time_base_mode_serialization);
     run_suite("app_runtime_identity", test_app_requires_identity);
     run_suite("app_runtime_identity_forms", test_app_identity_option_forms);
+    run_suite("app_runtime_create_error", test_app_create_error_and_embedded_guard);
+    run_suite("app_runtime_parse_error", test_app_parse_error_with_settings);
     run_suite("app_runtime_lifecycle", test_app_lifecycle_and_sigpipe);
     run_suite("app_runtime_help", test_app_help_and_short_identity);
     run_suite("app_runtime_sighup", test_app_sighup);
@@ -1089,10 +1481,14 @@ void run_app_runtime_suites() {
     run_suite("app_runtime_counter_gate", test_app_counter_capacity_gate);
     run_suite("app_runtime_gauge_histogram_gates", test_app_gauge_histogram_capacity_gates);
     run_suite("app_runtime_invalid_metrics", test_app_invalid_metrics_capacity);
+    run_suite("app_runtime_meter_gate", test_app_meter_capacity_gates);
     run_suite("app_runtime_external", test_app_external_base_missing);
     run_suite("app_runtime_single", test_app_second_instance_rejected);
     run_suite("app_runtime_outcfg", test_app_output_config_and_loss_overload);
     run_suite("app_runtime_cfgsub", test_app_subscribe_with_config_overloads);
+    run_suite("app_runtime_loss", test_app_explicit_loss_callback);
+    run_suite("app_runtime_loss_default", test_app_default_loss_callback);
+    run_suite("app_runtime_consumer_fail", test_app_consumer_create_failure);
     run_suite("app_runtime_done", test_app_after_shutdown_and_type_mismatch);
     run_suite("app_runtime_ports", test_app_input_and_output);
     run_suite("app_runtime_second", test_app_multiple_subscriptions);
@@ -1102,6 +1498,8 @@ void run_app_runtime_suites() {
     run_suite("app_runtime_cyclic_subscriptions", test_app_cyclic_run_subscriptions);
     run_suite("app_runtime_supervision", test_supervision_gate_and_reporting);
     run_suite("app_runtime_supervision_failures", test_supervision_channel_failures);
+    run_suite("app_runtime_supervision_setup", test_supervision_setup_failures);
+    run_suite("app_runtime_supervision_claim", test_supervision_claim_configuration);
     run_suite("app_runtime_supervision_rollback", test_supervision_rollback_on_checkpoint_failure);
     run_suite("app_runtime_supervision_trigger", test_supervision_trigger_response);
     run_suite("app_runtime_supervision_alloc", test_supervision_tick_allocation);

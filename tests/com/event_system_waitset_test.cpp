@@ -561,6 +561,61 @@ void test_endpoint_limits() {
     NX_CHECK(!extra_notifier.has_value());
 }
 
+/// Creation failures leave a typed invalid set whose guarded operations all
+/// surface the original creation error.
+void test_consumer_set_invalid_status() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    auto channels = make_channel_pair(*node);
+    NX_CHECK(channels.has_value());
+    if (!channels.has_value()) {
+        return;
+    }
+    auto consumer = channels->data.consumer([](const com::EventHeader&, const Pod&) {},
+                                            [](const com::LossInfo&) {});
+    NX_CHECK(consumer.has_value());
+    if (!consumer.has_value()) {
+        return;
+    }
+
+    // A pre-existing notifier consumes the single allowed notifier slot.
+    {
+        const auto next = com::detail::next_event_set_id();
+        const std::string wake = std::format("Nexigen/EventSet/Wake/{}/{}", ::getpid(), next + 1U);
+        auto name = com::ServiceName::create(wake.c_str());
+        NX_CHECK(name.has_value());
+        const com::EventOptions options{1U, 1U, 1U};
+        auto existing = com::EventNotifier::create(*node, *name, options);
+        NX_CHECK(existing.has_value());
+        com::EventConsumerSet<1> invalid{*node};
+        NX_CHECK(!static_cast<bool>(invalid));
+        NX_CHECK(!invalid.status().has_value());
+        NX_CHECK(!invalid.attach(*consumer).has_value());
+        NX_CHECK(!invalid.detach(*consumer).has_value());
+        NX_CHECK(!invalid.drain_all().has_value());
+        NX_CHECK(!invalid.wait().has_value());
+        NX_CHECK(!invalid.wait_for(std::chrono::milliseconds{1}).has_value());
+    }
+
+    // A pre-existing listener consumes the single allowed listener slot, so
+    // the notifier opens and the listener creation fails.
+    {
+        const auto next = com::detail::next_event_set_id();
+        const std::string wake = std::format("Nexigen/EventSet/Wake/{}/{}", ::getpid(), next + 1U);
+        auto name = com::ServiceName::create(wake.c_str());
+        NX_CHECK(name.has_value());
+        const com::EventOptions options{1U, 1U, 1U};
+        auto existing = com::EventListener::create(*node, *name, options);
+        NX_CHECK(existing.has_value());
+        com::EventConsumerSet<1> invalid{*node};
+        NX_CHECK(!static_cast<bool>(invalid));
+        NX_CHECK(!invalid.status().has_value());
+    }
+}
+
 void test_consumer_set_drain_failure() {
     auto node = com::Node::create();
     NX_CHECK(node.has_value());

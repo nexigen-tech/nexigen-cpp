@@ -31,6 +31,7 @@ void test_consumer_wait_after_publication();
 void test_consumer_create_failures();
 void test_consumer_set_invalid();
 void test_consumer_set_timeout_and_text();
+void test_consumer_set_invalid_status();
 void test_idle_wait_no_spin();
 void test_fired_consumer_wait_no_spin();
 void test_activation_failure_surfaced();
@@ -76,6 +77,7 @@ int main() {
     test_consumer_create_failures();
     test_consumer_set_invalid();
     test_consumer_set_timeout_and_text();
+    test_consumer_set_invalid_status();
     test_idle_wait_no_spin();
     test_fired_consumer_wait_no_spin();
     test_activation_failure_surfaced();

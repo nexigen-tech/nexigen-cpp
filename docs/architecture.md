@@ -21,8 +21,8 @@
 | `capabilities` | 198 |
 | `requirements` | 1524 |
 | `scenarios` | 4348 |
-| `adrs` | 61 |
-| `archived_changes` | 341 |
+| `adrs` | 62 |
+| `archived_changes` | 342 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение и принципы
@@ -2109,11 +2109,17 @@ scope `com-viewers`; для COM без вьюверов сохраняется `
 Долг покрытия wave 2 закрыт 2026-12-19 (ADR 0058): `tools-hw` 100.0 %, `hw`
 100.0 % non-COM / 96.2 % COM, `com` 97.2 % (ветви 87.4 %, floor 87.3), `com-viewers` 95.2 %
 (branch 81.3 %); все шесть датированных целей сведены к измеренным floor с
-датой `-`, exclusions не добавлены. На 2026-12-20 (`test-architecture-hygiene`)
-после отдельного учёта test-only и product-тестов измерено 26 917 / 27 846 =
+датой `-`, exclusions не добавлены. На 2026-12-20 (`test-architecture-hygiene`) после отдельного учёта test-only и product-тестов измерено 26 917 / 27 846 =
 96.7 % non-COM (ветви 15 209 / 17 584 = 86.5 %) и 47 028 / 49 335 = 95.3 %
 `com-viewers` (ветви 25 233 / 30 019 = 84.1 %), `canview` 89.7 %, `logview`
-91.3 %, `videoview` 92.8 %, `tools` 94.0 %; floor/exclusions без изменений. Тяжёлые тиры (`--tier sanitize`,
+91.3 %, `videoview` 92.8 %, `tools` 94.0 %. Coverage-debt wave 3 закрыта по
+ADR 0063: `app` 1 937 / 1 985 = 97.6 % (floor 97.5), `claim_publisher.hpp`
+100.0 %, `supervised_entity.hpp` 100.0 %, `time_sync_monitor.cpp` 100.0 %,
+`com` 2 680 / 2 750 = 97.5 % (floor 97.4, ветви 89.0 %), product-only floors
+`canview` 89.7 / `logview` 91.3 / `videoview` 92.8 / `tools` 97.8; итоговые
+канонические замеры 26 961 / 27 883 = 96.7 % non-COM (ветви 15 271 / 17 645 =
+86.5 %) и 47 126 / 49 385 = 95.4 % `com-viewers` (ветви 25 355 / 30 115 =
+84.2 %) без новых exclusions. Тяжёлые тиры (`--tier sanitize`,
 `--tier tidy`, `--tier viewers`, ночные fuzz/mutation/analyzer) и их
 prerequisites описаны в [docs/agents/quality-gates.md](agents/quality-gates.md).
 

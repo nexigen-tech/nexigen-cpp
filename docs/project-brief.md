@@ -20,8 +20,8 @@
 | `capabilities` | 198 |
 | `requirements` | 1524 |
 | `scenarios` | 4348 |
-| `adrs` | 61 |
-| `archived_changes` | 341 |
+| `adrs` | 62 |
+| `archived_changes` | 342 |
 <!-- architecture-facts:end -->
 
 ## 1. Что это
@@ -201,11 +201,16 @@ scripts/run-test-matrix.sh -j 64   # авторитетная 8-ячеечная
   `-DNEXIGEN_COVERAGE_FAIL_UNDER`), контракт и правила скоринга — в
   [`docs/agents/quality-gates.md`](agents/quality-gates.md#coverage). Канонические
   тиры: `scripts/validate.sh --tier coverage` (non-COM; измерено **96.7 %**,
-  `hw` 100.0 %), `--tier coverage-com` (COM + все три headless-вьювера, scope
-  `com-viewers`, измерено **95.3 %**, floor **95.2 %**, цель сведена к floor с
-  датой `-` по ADR 0058; `tools-hw` 100.0 %, `hw` COM 96.2 %, `com` 97.2 %,
-  ветви `com` 87.4 %, floor 87.3) и быстрый `--tier viewers` (headless-контракт без
-  coverage). COM без вьюверов использует scope `com`, non-COM — `-`.
+  `app` 97.8 %, `tools` 97.8 %, `hw` 100.0 %), `--tier coverage-com` (COM + все
+  три headless-вьювера, scope `com-viewers`, измерено **95.4 %**, floor
+  **95.2 %**, цель сведена к floor с датой `-` по ADR 0058; волна 3 по ADR
+  0063: `app` 97.6 % против floor 97.5, `tools-hw` 100.0 %, `hw` COM 96.2 %,
+  `com` 97.5 % против floor 97.4, ветви `com` 89.0 % против floor 87.3,
+  три файловых цели 100.0 %, viewer/tool floors `canview` 89.7 / `logview`
+  91.3 / `videoview` 92.8 / `tools` 97.8; остаточные 70 строк `com` и 48
+  строк `app` классифицированы по `path:line` в ADR 0063) и быстрый
+  `--tier viewers` (headless-контракт без coverage). COM без вьюверов
+  использует scope `com`, non-COM — `-`.
 - **Compile surface**: `cmake/check_json_free.py`,
   `check_build_budget.py`, `check_header_closure.py`; после волны 3 (ADR 0059)
   `json_reach_share` **1.8 %** (10 / 567), `json_direct_carriers` **8**

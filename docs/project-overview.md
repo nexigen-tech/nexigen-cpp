@@ -30,8 +30,8 @@ Hard-real-time платформа на C++23 для симуляторов, HIL-
 | `capabilities` | 198 |
 | `requirements` | 1524 |
 | `scenarios` | 4348 |
-| `adrs` | 61 |
-| `archived_changes` | 341 |
+| `adrs` | 62 |
+| `archived_changes` | 342 |
 <!-- architecture-facts:end -->
 
 ---
@@ -236,7 +236,7 @@ shutdown с причиной (`requested`/`SIGINT`/`SIGTERM`/`time_base_lost`).
 |---|---|---|
 | Complexity | `cmake/check_complexity.py`, `complexity-check`, CTest `nexigen_complexity_gate` | CCN ≤ 15 в `include/ src/ tests/ tools/`, фильтр `alignas`-псевдофункций |
 | Format | CI job `format` | clang-format 22 |
-| Coverage | `coverage`/`coverage-com` (`scripts/validate.sh --tier coverage[-com]`), `cmake/coverage_report.py` | line/branch coverage по модулям из `quality/ratchet.tsv`; 2026-12-20 измерено **96.7 %** non-COM и **95.3 %** `com-viewers`; шесть датированных целей закрыты в ADR 0058 (`tools-hw` 100 %, `hw` 100 %/96.2 %, `com` 97.2 %, ветви `com` 87.4 %, floor 87.3) |
+| Coverage | `coverage`/`coverage-com` (`scripts/validate.sh --tier coverage[-com]`), `cmake/coverage_report.py` | line/branch coverage по модулям из `quality/ratchet.tsv`; 2026-12-20 измерено **96.7 %** non-COM (`app` 97.8 %, `tools` 97.8 %) и **95.4 %** `com-viewers`; волна 3 по ADR 0063 закрыла `app` 97.6 % (floor 97.5), три файловых цели 100.0 % (`claim_publisher`, `supervised_entity`, `time_sync_monitor`), `com` 97.5 % (floor 97.4, ветви 89.0 %), подняла product-only floors (`canview` 89.7, `logview` 91.3, `videoview` 92.8, `tools` 97.8) и классифицировала 70 остаточных строк `com` |
 | Compile surface | `cmake/check_json_free.py`, `check_build_budget.py`, `check_header_closure.py` | JSON reach **1.8 %** (10 / 567), direct carriers **8**, closure >50 **3**, JSON-free список **242** заголовка (+35), header-cost sample **48** (max median 1 418.5 ms / max 1 448.4 ms < 5 000 ms, худший spread 19.1 % — тайминг inconclusive по ADR 0060, графовые метрики решают); волна 4 закрыта ADR 0062 |
 | Sanitizers | `build-asan`, `build-tsan`, CI | ASan/UBSan и TSan |
 | Fault injection | `NEXIGEN_ENABLE_FAULT_INJECTION` | отказные пути control-plane |

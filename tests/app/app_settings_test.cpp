@@ -687,6 +687,19 @@ void test_supervision_settings() {
     app::from_json(nlohmann::json{{"channel", "changed"}, {"event", 3}}, claim);
     NX_CHECK(claim.to_string() == claim_before);
 
+    // A present claim without interval_ms keeps the prior period; an unsigned
+    // interval stores the value and a mistyped one is rejected untouched.
+    app::SupervisionSettings::Claim claim_edges{};
+    claim_edges.interval = std::chrono::milliseconds{777};
+    app::from_json(nlohmann::json{{"channel", "only-channel"}}, claim_edges);
+    NX_CHECK(claim_edges.channel == "only-channel");
+    NX_CHECK(claim_edges.interval == std::chrono::milliseconds{777});
+    app::from_json(nlohmann::json{{"interval_ms", "not-a-number"}}, claim_edges);
+    NX_CHECK(claim_edges.interval == std::chrono::milliseconds{777});
+    app::from_json(nlohmann::json{{"interval_ms", nlohmann::json(321U)}}, claim_edges);
+    NX_CHECK(claim_edges.interval == std::chrono::milliseconds{321});
+    NX_CHECK(claim_edges.channel == "only-channel");
+
     // Missing file: unloaded, empty, no diagnostic.
     const std::string base = unique_path("supervision_missing");
     app::SupervisionSettings missing{};

@@ -1,5 +1,74 @@
 # Changelog
 
+## Unreleased — coverage-debt-wave3
+
+Close the remaining dated coverage rows with deterministic tests in existing
+app/COM/PHM/chrono suites, raise only measured ratchet values and classify the
+residual `com`/`app` defensive lines by `path:line` (ADR 0063; no production
+code, public header, module, target, guard, exclusion or budget change; the
+exclusion table stays 7 files / 14 lines).
+
+- **COM `app` → 97.6 %.** `tests/app/` suites were extended for
+  `ApplicationCreateError` formatting, `--settings` parser failures and an
+  embedded time-base segment conflict; `max_meters=1` meter/instrument failure
+  diagnostics; explicit and default input-loss callbacks over deterministic
+  queue overflow; consumer-creation failure after an exhausted listener slot;
+  supervision setup failures (health/trigger names, readiness reporter,
+  fault-injected checkpoint channel) and a successful `ClaimConfig`; plus
+  `TelemetryCore` emplace-option edges, required-domain bounds, tracing
+  quiescence logging, watcher default-report/unsupported-signal handling, a
+  `/dev/full` bootstrap write error, two-diagnostic `CommandLineError` text and
+  supervision claim JSON interval edges. Measured **1 937 / 1 985 = 97.6 %**
+  lines (baseline 1 885 / 1 985 = 95.0 %, +52 covered lines; branch
+  1 037 / 1 196 = 86.7 %); recorded floor/target 97.5 / 97.5, date `-`.
+- **Dated file targets → 100.0 %.** Fresh gcov already scored
+  `include/nexigen/phm/claim_publisher.hpp` 31 / 31 (branch 14 / 14),
+  `include/nexigen/phm/supervised_entity.hpp` 72 / 72 (branch 39 / 42 after a
+  cached-group/reopen test) and `src/chrono/time_sync_monitor.cpp` 55 / 55
+  (branch 37 / 40 after a negative-step boundary test); all three rows moved
+  from dated 99.0 targets to 100.0 / 100.0, date `-`.
+- **`com` residual audit.** Existing `tests/com/` suites gained
+  `test_consumer_set_invalid_status` (exhausted wake notifier/listener slots
+  create an invalid `EventConsumerSet` and exercise attach/detach/drain/wait
+  guards), covering 8 previously uncovered lines. Measured `com`
+  **2 680 / 2 750 = 97.5 %** lines (floor 97.4; baseline 2 672 / 2 750 = 97.2 %)
+  and branch **1 103 / 1 239 = 89.0 %** (floor 87.3 unchanged); the remaining
+  70 lines are recorded by `path:line`/reason in ADR 0063 as defensive
+  OS/transport failure arms or invariants, alongside 48 residual `app` lines.
+- **Viewer/tool and ratchet floors.** Product-only floors were raised to
+  measured values: `canview` 89.7, `logview` 91.3, `videoview` 92.8 and
+  `coverage.module tools` 97.8 (non-COM; `coverage.module.com tools` stays
+  94.0); `coverage.module com` moved 97.1 → 97.4. All other rows and
+  `coverage.total com-viewers` 95.2 / `coverage.branch com` 87.3 are
+  unchanged (`check_ratchet.py` accepts all 54 gates).
+- **Docs and facts.** Added ADR 0063; updated `docs/agents/quality-gates.md`,
+  `docs/architecture.md`, `docs/project-brief.md`,
+  `docs/project-overview.md`, `docs/project-overview-rus.md` (+ regenerated
+  `.doc`), `README.md`, `quality/traceability.tsv`, the change's
+  `expected-facts.tsv` baseline (scenarios 4348, ADRs 61 → 62, archived
+  changes 341 → 342) and the generated fact regions.
+- **Verification.** Canonical coverage tiers run sequentially with `-j 64`:
+  non-COM 50/50 tests, **26 961 / 27 883 = 96.7 %** lines (branch
+  15 271 / 17 645 = 86.5 %), `app` 97.8 %, `tools` 97.8 %; COM viewer-enabled
+  156/156 tests, **47 126 / 49 385 = 95.4 %** lines (branch 25 355 / 30 115 =
+  84.2 %), `app` 97.6 %, `com` 97.5 %, `phm` 96.8 %, `canview` 89.7 %,
+  `logview` 91.3 %, `videoview` 92.8 %, `tools` 94.0 %, `tools-hw` 100.0 %.
+  `tests/quality/validate_script_test.py`, targeted suites and static gates
+  pass. Full sequential eight-cell matrix
+  (`NEXIGEN_ICEORYX2_SOURCE_DIR=$PWD/build-release-com/_deps/iceoryx2-src
+  scripts/run-test-matrix.sh -j 64`) passed all eight cells with zero failures
+  and only the existing named skips (`can_vcan_smoke` and COM-free
+  `nexigen_install_surface_test`): `debug-nocom` 131/133 (2 skipped, 121 s),
+  `debug-com` 239/240 (1 skipped, 298 s), `release-nocom` 131/133 (2, 110 s),
+  `release-com` 239/240 (1, 290 s), `tsan-nocom` 131/133 (2, 214 s),
+  `tsan-com` 239/240 (1, 580 s), `asan-nocom` 131/133 (2, 179 s),
+  `asan-com` 239/240 (1, 423 s). Post-archive facts: requirements 1 524 and
+  scenarios 4 348 unchanged, ADRs 61 → 62, archived changes 341 → 342;
+  modules 19, headers 620 (567 public + 53 detail), `source_cpp` 249, CLI
+  tools 20 and capabilities 198 unchanged; `check_architecture_docs.py --write`
+  is clean on a second pass and `--check-change-facts` reports archived after
+  matches.
+
 ## Unreleased — compile-surface-wave4
 
 Turn the heavy app/synchro/exec support headers into declaration surfaces

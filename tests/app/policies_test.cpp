@@ -148,6 +148,16 @@ void test_file_policy_rejects_invalid_settings() {
     const std::string root = unique_path("app-policy-file-invalid");
     fs::remove_all(root);
 
+    // Empty root directory is rejected by logging::apply_to().
+    logging::Settings empty_root{};
+    empty_root.options.log_root_directory.clear();
+    std::optional<app::policies::FilePolicy::Logger> root_logger;
+    const core::Status root_status =
+        app::policies::FilePolicy::emplace_logger(root_logger, empty_root, policy_identity());
+    NX_CHECK(!root_status.has_value());
+    NX_CHECK(root_status.error() == core::ErrorCode::InvalidArgument);
+    NX_CHECK(!root_logger.has_value());
+
     logging::Settings log_settings{};
     log_settings.options.log_root_directory = root;
     log_settings.ring_capacity_set = true;

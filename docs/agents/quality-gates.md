@@ -1232,9 +1232,9 @@ as the compiler-free `nexigen_coverage_report_selftest`.
 A non-COM floor is set to the measured value: `coverage_report.py` compares the
 displayed tenths with a 0.05 tolerance, which absorbs the one- or two-line drift
 gcov shows between identical runs. A `coverage.total` floor raised to its
-measured value has no headroom: the COM tree measures 53 997 / 56 706 = 95.2 %
-against the 95.2 % floor (about 13 lines over the floor, about 126 lines over
-the 95.0 % level). Any change that moves the scored line set (a removed source
+measured value has no headroom: the COM viewer-enabled tree measures
+47 126 / 49 385 = 95.4 % against the 95.2 % floor (recorded floor unchanged by
+ADR 0063). Any change that moves the scored line set (a removed source
 file, a built TU that gains or loses scored lines, a quarantined test that was
 the only coverer of a path) must re-run both coverage tiers before
 `quality/ratchet.tsv` is touched. Branch counters move by a whole branch
@@ -1266,19 +1266,37 @@ This is the lane that scores `synchro`, the `.com` module overrides and the
 The aggregate scope is selected from the configuration: COM with all three
 headless viewers uses the `coverage.total com-viewers` row (measured floor
 95.2, target collapsed to the floor with date `-` by ADR 0058); COM without
-viewers keeps `coverage.total com`; non-COM uses `coverage.total -`. On the
-2026-12-20 `test-architecture-hygiene` baseline (after product-only test-only
-classification and focused product tests), the canonical COM viewer-enabled
-tier reports 47 028 / 49 335 = 95.3 % lines (branch 25 233 / 30 019 = 84.1 %;
-test-only 29 files / 7 604 lines = 13.4 %), with `canview` 3 653 / 4 071 =
-89.7 % (branch 1 839 / 2 443 = 75.3 %), `logview` 2 889 / 3 163 = 91.3 %
-(branch 1 492 / 1 945 = 76.7 %), `videoview` 1 349 / 1 453 = 92.8 % (branch
-681 / 849 = 80.2 %), `tools` 4 771 / 5 075 = 94.0 % (branch 2 775 / 3 368 =
-82.4 %) and `tools-hw` 110 / 110 = 100.0 %; the non-COM tier reports
-26 917 / 27 846 = 96.7 % lines (branch 15 209 / 17 584 = 86.5 %; test-only 1
-file / 1 328 lines = 4.6 %), `tools` 1 584 / 1 619 = 97.8 % (branch 947 / 1 062
-= 89.2 %) and `hw` 197 / 197 = 100.0 %. Every existing ratchet floor and
-`cmake/coverage-exclusions.tsv` row stays unchanged.
+viewers keeps `coverage.total com`; non-COM uses `coverage.total -`. The 2026-12-20 `test-architecture-hygiene` baseline (before wave 3) reported
+47 028 / 49 335 = 95.3 % lines (branch 25 233 / 30 019 = 84.1 %; test-only 29
+files / 7 604 lines = 13.4 %), with `canview` 3 653 / 4 071 = 89.7 %,
+`logview` 2 889 / 3 163 = 91.3 %, `videoview` 1 349 / 1 453 = 92.8 %,
+`tools` 4 771 / 5 075 = 94.0 % and `tools-hw` 110 / 110 = 100.0 %; the non-COM
+tier reported 26 917 / 27 846 = 96.7 % lines (branch 15 209 / 17 584 = 86.5 %;
+test-only 1 file / 1 328 lines = 4.6 %), `tools` 1 584 / 1 619 = 97.8 %
+(branch 947 / 1 062 = 89.2 %) and `hw` 197 / 197 = 100.0 %.
+
+The 2026-12-20 `coverage-debt-wave3` closure (ADR 0063) closed the remaining
+dated rows with deterministic tests in existing suites, raised only measured
+floors and added no exclusions (still 7 files / 14 lines):
+`coverage.module.com app` **1 937 / 1 985 = 97.6 %** (recorded floor/target
+97.5), `coverage.file include/nexigen/phm/claim_publisher.hpp` **31 / 31 =
+100.0 %**, `coverage.file include/nexigen/phm/supervised_entity.hpp` **72 / 72
+= 100.0 %** and `coverage.file src/chrono/time_sync_monitor.cpp` **55 / 55 =
+100.0 %** (all three 100.0 floors/targets, branch 14 / 14, 39 / 42 and 37 / 40
+respectively), `coverage.module com` **2 680 / 2 750 = 97.5 %** (recorded floor
+97.4, branch 1 103 / 1 239 = 89.0 % above the 87.3 floor). Product-only
+viewer/tool floors rose to measured values: `canview` 89.7, `logview` 91.3,
+`videoview` 92.8 and plain `coverage.module tools` 97.8 (non-COM measurement;
+the COM bucket keeps `coverage.module.com tools` 94.0). Canonical tiers after
+the change: non-COM **26 961 / 27 883 = 96.7 %** (branch 15 271 / 17 645 =
+86.5 %), 50/50 tests, `app` 1 143 / 1 169 = 97.8 %, `tools` 1 584 / 1 619 =
+97.8 %; COM viewer-enabled **47 126 / 49 385 = 95.4 %** (branch
+25 355 / 30 115 = 84.2 %), 156/156 tests, `app` 97.6 %, `com` 97.5 %, `phm` 96.8 %,
+`canview` 89.7 %, `logview` 91.3 %, `videoview` 92.8 %, `tools` 94.0 %,
+`tools-hw` 100.0 %. The remaining 70 `com` uncovered lines and 48 `app` lines
+are classified by `path:line` and reason in ADR 0063 (defensive
+OS/transport/error arms and private invariants; no new fault-injection seams,
+production edits or exclusion-table rows).
 Configuring coverage with only one or two viewers fails with an error naming
 all three `NEXIGEN_BUILD_{CANVIEW,LOGVIEW,VIDEOVIEW}` options, and a missing
 `coverage.total` row for the selected scope fails configure instead of leaving

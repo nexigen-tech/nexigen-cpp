@@ -1680,6 +1680,24 @@ void test_supervised_entity() {
     NX_CHECK(state->has_value());
     NX_CHECK(std::string((*state)->state) == "SafeState");
 
+    // Re-reading the cached group keeps the listener; switching to another
+    // published group replaces it.
+    const auto cached = entity->current_group_state("motion_control");
+    NX_CHECK(cached.has_value());
+    NX_CHECK(cached->has_value());
+    const auto second_group_service =
+        com::ServiceName::create("Nexigen/SM/State/motion_control_standby");
+    NX_CHECK(second_group_service.has_value());
+    nexigen::contracts::GroupStatePayload standby{};
+    std::snprintf(standby.state, sizeof(standby.state), "Standby");
+    auto second_field = com::Field<nexigen::contracts::GroupStatePayload>::create(
+        *node, *second_group_service, standby);
+    NX_CHECK(second_field.has_value());
+    const auto switched = entity->current_group_state("motion_control_standby");
+    NX_CHECK(switched.has_value());
+    NX_CHECK(switched->has_value());
+    NX_CHECK(std::string((*switched)->state) == "Standby");
+
     // An unknown (unpublished) group reports no state without blocking.
     const auto unknown = entity->current_group_state("unpublished_group");
     NX_CHECK(unknown.has_value());

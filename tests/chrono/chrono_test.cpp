@@ -2226,6 +2226,20 @@ void test_time_sync_monitor_classification() {
     NX_CHECK(same_mono.has_value());
     NX_CHECK(same_mono->step_ns == 100);
 
+    // A negative step beyond the tolerance takes the GoingBackwards branch
+    // and skips the rate calculation.
+    TimeSyncPolicy negative_edge{};
+    negative_edge.max_step_ns = 1'000;
+    negative_edge.min_window_ns = 1;
+    negative_edge.max_rate_ppm = 1'000'000;
+    TimeSyncMonitor negative_monitor{negative_edge};
+    NX_CHECK(negative_monitor.sample(10'000'000'000LL, 1'000'000'000ULL).has_value());
+    const auto backwards = negative_monitor.sample(10'999'998'999LL, 2'000'000'000LL);
+    NX_CHECK(backwards.has_value());
+    NX_CHECK(backwards->step_ns == -1'001);
+    NX_CHECK(backwards->status == TimeSyncStatus::GoingBackwards);
+    NX_CHECK(backwards->rate_ppm == 0);
+
     // The largest representable monotonic value is accepted; only the next
     // value is rejected.
     TimeSyncMonitor max_mono{policy};
