@@ -131,3 +131,5 @@ rejects a renamed scenario in MODIFIED as a dropped scenario).
   occurrences and the one-canonical-annotation rule will surface it; consider
   a separate hardening change to reject duplicate headings mechanically if
   desired.
+
+**Post-archive amendment:** later tree totals after `quick-hygiene-closeout-wave2` are `scenarios` 4 351 and `archived_changes` 349; see [amendment.md](amendment.md).

@@ -124,3 +124,5 @@ changing requirements (1 525) or capabilities (198).
   appear unexpectedly. Archive, refresh facts with `check_architecture_docs.py
   --root . --write` twice clean; expected after: scenarios 4 351, archived
   changes 349, all other facts unchanged.
+
+**Post-archive amendment:** the later `archive-amendment-closeout` archive raised `archived_changes` to 350; see [amendment.md](amendment.md).

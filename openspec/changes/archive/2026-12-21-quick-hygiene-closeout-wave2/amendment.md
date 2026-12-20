@@ -1,0 +1,16 @@
+# Amendment
+
+Date: 2026-12-21
+Status: Append-only correction record; historical implementation text unchanged.
+
+## Post-archive fact correction
+
+This change closed with `scenarios` 4351 and `archived_changes` 349. The
+follow-up change `archive-amendment-closeout` archived after it and raised the
+tree total to 350 archived changes, so the archived-facts contract now expects:
+
+archived_changes: 350
+
+All other archived facts remain unchanged: modules 19, headers 620 (567 public
++ 53 detail), `source_cpp` 249, CLI tools 20, capabilities 198, requirements
+1 525, scenarios 4 351, ADRs 67.

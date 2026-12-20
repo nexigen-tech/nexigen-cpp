@@ -1,5 +1,47 @@
 # Changelog
 
+## Unreleased — archive-amendment-closeout
+
+Close out the remaining archived-change fact drift after
+`quick-hygiene-closeout-wave2` and document the successor-archive check, with
+no production, test, spec, map, ratchet, compile-budget or coverage-exclusion
+edits and no new ADR.
+
+- **Archive amendment.** Added an append-only `amendment.md` to archived
+  `2026-12-21-disambiguate-remaining-scenario-headings` recording
+  `scenarios: 4351` and `archived_changes: 349` (the change closed at 4 350
+  scenarios / 348 archived changes before `quick-hygiene-closeout-wave2` added
+  the duplicate-heading uniqueness scenario and archived; all other archived
+  facts unchanged). Referenced the amendment from its `proposal.md`,
+  `design.md` and `tasks.md`; `check_architecture_docs.py --check-change-facts`
+  passes on the amended archive.
+- **Successor archive amendments.** Applying the new rule at this change's own
+  archive raised `archived_changes` to 350, so append-only corrections recording
+  `archived_changes: 350` were added to archived
+  `2026-12-21-quick-hygiene-closeout-wave2` (plus its reference notes) and
+  appended to the existing amendments of
+  `2026-12-21-test-cycle-performance` and
+  `2026-12-21-disambiguate-remaining-scenario-headings`; all four archives now
+  pass `--check-change-facts`.
+- **Successor archive rule.** Added item 7 «Successor archive check» to the
+  `Archive facts verification` section of `docs/agents/quality-gates.md`:
+  close-out runs `--check-change-facts` on affected preceding archive(s), adds
+  any needed append-only amendment and references in the same commit as the new
+  archive, and verifies both; the fast `scripts/run-quality-gates.sh` ladder
+  does not check archived facts, so close-out must do it explicitly.
+- **Unchanged code/spec/map/ratchet/facts.** No C++/test/CMake/OpenSpec spec
+  changes; scenario map, ratchet, compile budgets and coverage exclusions stay
+  unchanged; facts remain modules 19, headers 620 (567 + 53), `source_cpp`
+  249, CLI tools 20, capabilities 198, requirements 1 525, scenarios 4 351,
+  ADRs 67, except `archived_changes 349 → 350` on archive.
+- **Verification.** `check_architecture_docs.py --check-change-facts` passes
+  for the amended archive and the two preceding archives;
+  `check_architecture_docs.py --root .`, `check_docs_links.py --root .`,
+  `check_vocabulary.py --root .`, `check_complexity.py --threshold 15`,
+  `scripts/run-quality-gates.sh`, `openspec validate
+  archive-amendment-closeout --strict` and `openspec validate --archived
+  --strict` (349 passed / 0 failed before this change is archived).
+
 ## Unreleased — quick-hygiene-closeout-wave2
 
 Close out the remaining governance bookkeeping after

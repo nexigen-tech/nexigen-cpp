@@ -104,3 +104,5 @@ scenario annotations and the 433-row scenario map unchanged. No new ADR.
   archived `test-cycle-performance` (amended) and on archived
   `2026-12-21-quick-hygiene-closeout-wave2`. Confirm `openspec list` empty and
   `git status` clean after commit.
+
+**Post-archive amendment:** the later `archive-amendment-closeout` archive raised `archived_changes` to 350; see [amendment.md](amendment.md).

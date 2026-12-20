@@ -115,3 +115,5 @@ above.
   (567 public + 53 detail), `source_cpp` 249, CLI tools 20, capabilities 198,
   requirements 1 525, scenarios 4 350, ADRs 67 unchanged; archived changes
   347 → 348.
+
+**Post-archive amendment:** later tree totals after `quick-hygiene-closeout-wave2` are `scenarios` 4 351 and `archived_changes` 349; see [amendment.md](amendment.md).

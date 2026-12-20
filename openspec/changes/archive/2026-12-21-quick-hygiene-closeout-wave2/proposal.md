@@ -108,3 +108,5 @@ requirements, 4 350 scenarios, 67 ADRs, 348 archived changes; no active changes.
   (567 public + 53 detail), `source_cpp` 249, CLI tools 20, capabilities 198,
   requirements 1 525, ADRs 67 unchanged; scenarios 4 350 → 4 351, archived
   changes 348 → 349.
+
+**Post-archive amendment:** the later `archive-amendment-closeout` archive raised `archived_changes` to 350; see [amendment.md](amendment.md).

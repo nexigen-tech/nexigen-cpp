@@ -1,0 +1,29 @@
+# Amendment
+
+Date: 2026-12-21
+Status: Append-only correction record; historical implementation text unchanged.
+
+## Post-archive fact correction
+
+This change closed with `scenarios` 4350 and `archived_changes` 348. The
+follow-up change `quick-hygiene-closeout-wave2` added the duplicate-heading
+uniqueness scenario (main spec scenarios 4350 -> 4351) and archived after it
+(archived_changes 348 -> 349), so the archived-facts contract now expects:
+
+scenarios: 4351
+archived_changes: 349
+
+All other archived facts remain unchanged: modules 19, headers 620 (567 public
++ 53 detail), `source_cpp` 249, CLI tools 20, capabilities 198, requirements
+1 525, ADRs 67.
+
+## Subsequent archive fact correction
+
+The follow-up `archive-amendment-closeout` then archived and raised the tree
+total to 350 archived changes, so the archived-facts contract now expects:
+
+archived_changes: 350
+
+All other archived facts remain unchanged: modules 19, headers 620 (567 public
++ 53 detail), `source_cpp` 249, CLI tools 20, capabilities 198, requirements
+1 525, scenarios 4 351, ADRs 67.

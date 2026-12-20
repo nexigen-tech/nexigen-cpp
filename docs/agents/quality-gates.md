@@ -299,6 +299,18 @@ changes legitimately diverge as later changes raise facts.
    superseded is closed by marking that task `[x]` with a short evidence note
    (archive commit, follow-up change, or re-verified gate) appended to the task;
    never delete the task or leave the archive red.
+7. **Successor archive check:** at each close-out/archive, run
+   `python3 cmake/check_architecture_docs.py --root . --check-change-facts`
+   on the immediately preceding archived change(s) whose `after` facts are
+   affected by the new archive (at minimum the previous archive, plus any
+   recent archive whose `scenarios`/`requirements`/`archived_changes`
+   after-values moved). If drift exists, add an append-only `amendment.md` to
+   the affected archive with `Date:`, `Status:`, structured `<fact>: <actual>`
+   lines for every mismatched key, and an exact `amendment.md` reference from
+   its `proposal.md`/`design.md`/`tasks.md`, all in the same commit as the new
+   archive; verify both with `--check-change-facts`. The fast
+   `scripts/run-quality-gates.sh` ladder deliberately does not invoke archived
+   checks, so close-out must run this explicitly and never leave a stale tail.
 
 ## Docs drift
 

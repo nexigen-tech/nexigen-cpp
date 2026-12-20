@@ -133,3 +133,5 @@ No ADR: this is a spec-id cleanup, not a threshold/budget/policy change; ADR
   cmake/check_architecture_docs.py --root . --write` twice clean,
   `--check-change-facts` on archived change. Expected facts: all unchanged
   except `archived_changes 347 → 348`; ADRs stay 67.
+
+**Post-archive amendment:** later tree totals after `quick-hygiene-closeout-wave2` are `scenarios` 4 351 and `archived_changes` 349; see [amendment.md](amendment.md).
