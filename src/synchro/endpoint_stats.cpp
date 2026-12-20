@@ -1,12 +1,17 @@
 // nexigen::synchro — cold-path serialization of endpoint statistics and the
 // per-event context (change add-synchro-event-sync; spec synchro/protocol).
+#include <array>
 #include <cstdint>
 #include <format>
+#include <span>
 #include <string>
 
 #include <nlohmann/json.hpp>
 
 #include <nexigen/core/json_field.hpp>
+#include <nexigen/metrics/detail/meter_impl.hpp>
+#include <nexigen/synchro/detail/sync_consumer_impl.hpp>
+#include <nexigen/synchro/detail/sync_generator_impl.hpp>
 #include <nexigen/synchro/sync_config.hpp>
 #include <nexigen/synchro/sync_consumer_stats.hpp>
 #include <nexigen/synchro/sync_context.hpp>
@@ -148,3 +153,107 @@ void from_json(const nlohmann::json& j, SyncContext& context) noexcept {
 }
 
 } // namespace nexigen::synchro
+
+namespace nexigen::synchro::detail {
+
+SyncResult<SyncGeneratorMetrics> register_sync_generator_metrics(metrics::Meter& meter) noexcept {
+    static constexpr std::array<double, 11> jitter_bounds{
+        -10'000'000.0, -1'000'000.0, -100'000.0, -10'000.0,   -1'000.0,    0.0,
+        1'000.0,       10'000.0,     100'000.0,  1'000'000.0, 10'000'000.0};
+
+    SyncGeneratorMetrics m{};
+    auto cycles =
+        meter.create_counter<metrics::ConcurrencyPolicy::MultiThreaded>("sync_cycles_total");
+    if (!cycles.has_value()) {
+        return std::unexpected(make_metrics_error(cycles.error()));
+    }
+    m.cycles = *cycles;
+
+    auto phases =
+        meter.create_counter<metrics::ConcurrencyPolicy::MultiThreaded>("sync_phases_total");
+    if (!phases.has_value()) {
+        return std::unexpected(make_metrics_error(phases.error()));
+    }
+    m.phases = *phases;
+
+    auto overruns =
+        meter.create_counter<metrics::ConcurrencyPolicy::MultiThreaded>("sync_overruns_total");
+    if (!overruns.has_value()) {
+        return std::unexpected(make_metrics_error(overruns.error()));
+    }
+    m.overruns = *overruns;
+
+    auto jitter = meter.create_explicit_histogram<metrics::ConcurrencyPolicy::MultiThreaded>(
+        "sync_jitter_ns", std::span<const double>{jitter_bounds}, "ns");
+    if (!jitter.has_value()) {
+        return std::unexpected(make_metrics_error(jitter.error()));
+    }
+    m.jitter = *jitter;
+
+    auto state =
+        meter.create_gauge<std::int64_t, metrics::ConcurrencyPolicy::MultiThreaded>("sync_state");
+    if (!state.has_value()) {
+        return std::unexpected(make_metrics_error(state.error()));
+    }
+    m.state = *state;
+    return m;
+}
+
+SyncResult<SyncConsumerMetrics> register_sync_consumer_metrics(metrics::Meter& meter) noexcept {
+    static constexpr std::array<double, 12> latency_bounds{
+        -1'000'000.0, -100'000.0, -10'000.0,   -1'000.0,     0.0,           1'000.0,
+        10'000.0,     100'000.0,  1'000'000.0, 10'000'000.0, 100'000'000.0, 1'000'000'000.0};
+
+    SyncConsumerMetrics m{};
+    auto received = meter.create_counter<metrics::ConcurrencyPolicy::MultiThreaded>(
+        "sync_consumer_received_total");
+    if (!received.has_value()) {
+        return std::unexpected(make_metrics_error(received.error()));
+    }
+    m.received = *received;
+
+    auto dropped = meter.create_counter<metrics::ConcurrencyPolicy::MultiThreaded>(
+        "sync_consumer_dropped_late_total");
+    if (!dropped.has_value()) {
+        return std::unexpected(make_metrics_error(dropped.error()));
+    }
+    m.dropped_late = *dropped;
+
+    auto lost = meter.create_counter<metrics::ConcurrencyPolicy::MultiThreaded>(
+        "sync_consumer_transport_lost_total");
+    if (!lost.has_value()) {
+        return std::unexpected(make_metrics_error(lost.error()));
+    }
+    m.transport_lost = *lost;
+
+    auto skips = meter.create_counter<metrics::ConcurrencyPolicy::MultiThreaded>(
+        "sync_consumer_generator_skips_total");
+    if (!skips.has_value()) {
+        return std::unexpected(make_metrics_error(skips.error()));
+    }
+    m.generator_skips = *skips;
+
+    auto ipc = meter.create_explicit_histogram<metrics::ConcurrencyPolicy::MultiThreaded>(
+        "sync_consumer_ipc_latency_ns", std::span<const double>{latency_bounds}, "ns");
+    if (!ipc.has_value()) {
+        return std::unexpected(make_metrics_error(ipc.error()));
+    }
+    m.ipc_latency = *ipc;
+
+    auto e2e = meter.create_explicit_histogram<metrics::ConcurrencyPolicy::MultiThreaded>(
+        "sync_consumer_e2e_latency_ns", std::span<const double>{latency_bounds}, "ns");
+    if (!e2e.has_value()) {
+        return std::unexpected(make_metrics_error(e2e.error()));
+    }
+    m.e2e_latency = *e2e;
+
+    auto locked = meter.create_gauge<std::int64_t, metrics::ConcurrencyPolicy::MultiThreaded>(
+        "sync_consumer_locked");
+    if (!locked.has_value()) {
+        return std::unexpected(make_metrics_error(locked.error()));
+    }
+    m.locked = *locked;
+    return m;
+}
+
+} // namespace nexigen::synchro::detail

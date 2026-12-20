@@ -19,9 +19,9 @@
 | `cli_tools` | 20 |
 | `capabilities` | 198 |
 | `requirements` | 1524 |
-| `scenarios` | 4347 |
-| `adrs` | 60 |
-| `archived_changes` | 339 |
+| `scenarios` | 4348 |
+| `adrs` | 61 |
+| `archived_changes` | 341 |
 <!-- architecture-facts:end -->
 
 ## 1. Что это
@@ -210,7 +210,7 @@ scripts/run-test-matrix.sh -j 64   # авторитетная 8-ячеечная
   `check_build_budget.py`, `check_header_closure.py`; после волны 3 (ADR 0059)
   `json_reach_share` **1.8 %** (10 / 567), `json_direct_carriers` **8**
   (намеренные keepers), `header_closure_over_50` **3**, JSON-free список
-  **242** заголовка (+35), выборка header-cost **41** (максимум 1 602.7 ms <
+  **242** заголовка (+35), выборка header-cost выросла до **41** (максимум 1 602.7 ms <
   5 000 ms, худший spread 13.2 %, протокол warmup/interleaved; графовые метрики
   решают, тайминг подтверждает — ADR 0060). Inline diagnostic `to_json`-шаблоны и хелперы включают только
   `nlohmann/json_fwd.hpp` и делегируют построение compiled-хелперам в
@@ -218,8 +218,22 @@ scripts/run-test-matrix.sh -j 64   # авторитетная 8-ячеечная
   `src/tracing/vocabulary_json.cpp`, `src/tracing/record_format.cpp`,
   `src/app/supervision_settings.cpp`); closures `instance_stop` 14 → 7,
   `span_record` 10 → 9, `application_impl_definitions` 149 → 148,
-  `telemetry_core_impl` 95 → 94. Публичных заголовков, `.cpp`, модулей, рёбер и
-  целей не добавлено (567 публичных / 620 всего, `source_cpp` 249).
+  `telemetry_core_impl` 95 → 94. Compile-surface wave 4 (ADR 0062) закрывает
+  следующий тяжёлый слой support/private-заголовков: `ApplicationSupervision`
+  и `ExecutionTimeMonitor` становятся declaration surface поверх скомпилированных
+  pimpl (11 / 43), `SignalWatcher` и загрузчик command-line настроек уходят в
+  `src/app/telemetry_core.cpp` (`telemetry_core_impl` 90), synchro-регистрация
+  метрик компилируется в `src/synchro/endpoint_stats.cpp` (support-closures
+  97 / 86 / 94), а `suite_runtime_state.hpp` использует forward-декларации (46);
+  также снижены `application_impl_state` 64 → 47 и
+  `application_impl_definitions` 148 → 129, выборка header-cost **48**
+  (max median 1 418.5 ms / max 1 448.4 ms < 5 000 ms, худший spread 19.1 % —
+  тайминг записан как inconclusive по ADR 0060, решают графовые метрики).
+  JSON reach/direct carriers/closure >50 и 8 намеренных keepers не менялись;
+  остаточный долг — 3 публичных заголовка с closure >50, 8 JSON keepers и
+  `telemetry_core_impl` floor 90 (конкретные provider-члены шаблона).
+  Публичных заголовков, `.cpp`, модулей, рёбер и целей не добавлено
+  (567 публичных / 620 всего, `source_cpp` 249).
 - **Complexity**: `python3 cmake/check_complexity.py`, цель `complexity-check`,
   CTest `nexigen_complexity_gate` — жёсткий предел **CCN 15**, цель **12**;
   для нового GUI-инструмента средняя CCN ≤ 3.0 (таргет 2.5). Сейчас гейт зелёный,

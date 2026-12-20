@@ -514,18 +514,28 @@ split, down from 125; ADR 0046), `metrics/meter.hpp` (measured 11, target ≤ 20
 pre-split 35), `metrics/metric_provider.hpp` (measured 20, target ≤ 30;
 pre-split 48), `metrics/detail/meter_impl.hpp` (measured 35, target ≤ 60), and
 the `app/detail/` definitions-support headers including
-`telemetry_core_impl.hpp` (measured 94, target ≤ 105) and
-`application_impl_definitions.hpp` (lowered 180 → 149 → 148). The synchro
+`telemetry_core_impl.hpp` (measured 90, target ≤ 105) and
+`application_impl_definitions.hpp` (lowered 180 → 149 → 148 → 129);
+compile-surface wave 4 (ADR 0062) adds measured rows for
+`app/detail/application_impl_state.hpp` (47, down from 64) and
+`app/detail/application_supervision.hpp` (13, down from 40). The synchro
 declaration surfaces `synchro/sync_generator.hpp` / `sync_consumer.hpp` /
 `sync_runner.hpp` (measured 28/34/36, budget ≤ 50 each; pre-split 102/91/98)
 and their COM-only installed support headers
-`synchro/detail/sync_generator_impl.hpp` (103), `sync_consumer_impl.hpp` (92)
-and `sync_runner_impl.hpp` (100) were added by ADR 0053. Compile-surface wave 3
+`synchro/detail/sync_generator_impl.hpp` (97), `sync_consumer_impl.hpp` (86)
+and `sync_runner_impl.hpp` (94) were added by ADR 0053 and lowered by
+compile-surface wave 4. Compile-surface wave 3
 (ADR 0059) adds measured rows for `metrics/metric_record.hpp` (13),
 `metrics/metric_snapshot.hpp` (17), `metrics/instrument_helpers.hpp` (18),
 `tracing/span_record.hpp` (9), `tracing/tracer.hpp` (15),
 `tracing/scoped_span.hpp` (13), `tracing/composite_trace_sink.hpp` (15) and
-`exec/instance/detail/instance_stop.hpp` (7, down from 14). ADR 0050 records the
+`exec/instance/detail/instance_stop.hpp` (7, down from 14). Compile-surface
+wave 4 (ADR 0062) lowers `app/detail/application_impl_definitions.hpp`
+148 → 129 and `app/detail/telemetry_core_impl.hpp` 94 → 90 and adds measured
+rows for `app/detail/application_impl_state.hpp` (47, down from 64),
+`app/detail/application_supervision.hpp` (13, down from 40),
+`exec/control/detail/execution_time_monitor.hpp` (43, down from 55) and
+`exec/suite/detail/suite_runtime_state.hpp` (46, down from 66). ADR 0050 records the
 metrics declaration split and the settings/application include trims. The
 tool-only `CanClient` header left the installed library surface for
 `tools/can-support` and has no row (ADR 0044). A row whose closure grows fails;
@@ -879,13 +889,20 @@ python3 cmake/measure_header_cost.py --build-dir build-release-com --runs 5 --wa
 python3 cmake/measure_header_cost.py --self-test
 ```
 
-`cmake/header-cost-sample.txt` names 41 headers: the most-included public header
+`cmake/header-cost-sample.txt` names 48 headers: the most-included public header
 of each module plus the recorded heavy headers (including the metrics meter,
 provider, telemetry-core and synchro declaration samples added by ADR 0050 and
-ADR 0053, and the six wave-3 samples added by ADR 0059: `tracing/tracer.hpp`,
+ADR 0053, the six wave-3 samples added by ADR 0059: `tracing/tracer.hpp`,
 `tracing/scoped_span.hpp`, `tracing/composite_trace_sink.hpp`,
 `metrics/instrument_helpers.hpp`, `app/supervision_settings.hpp` and
-`logging/log_daemon_config.hpp`). The tool validates every sampled header, then
+`logging/log_daemon_config.hpp`, and the seven wave-4 support/private samples
+added by ADR 0062: `app/detail/application_impl_state.hpp`,
+`app/detail/application_supervision.hpp`,
+`exec/control/detail/execution_time_monitor.hpp`,
+`exec/suite/detail/suite_runtime_state.hpp`,
+`synchro/detail/sync_generator_impl.hpp`,
+`synchro/detail/sync_consumer_impl.hpp` and
+`synchro/detail/sync_runner_impl.hpp`). The tool validates every sampled header, then
 compiles each one standalone (`-fsyntax-only`) with the project's semantic
 front-end flags of the widest project translation unit in the build's
 compilation database: `--warmup` discarded warmup compiles per header (default
@@ -896,20 +913,27 @@ the compiler, flags and date. `quality/header-cost.tsv` starts with
 `# protocol	measure-header-cost-v1	warmup=<n>	rounds=<runs>` and a nine-column
 header (`header`, `median_ms`, `p95_ms`, `max_ms`, `compiler`, `flags`, `date`,
 `runs`, `spread_pct`); the old seven columns keep their names/order/format and
-all `#` lines are skipped by parsers. Optimizer, LTO and codegen flags are
+all `#` lines are skipped by parsers. Protocol v1 applies to the wave-4
+48-header measurement as well; deterministic graph metrics decide, timing is
+corroborating evidence only. Optimizer, LTO and codegen flags are
 dropped: the sample measures the front-end parse cost.
 
 This is **not** a pre-commit gate, because runners vary by more than the
 improvements we chase. The release bar's `header-cost` row runs the measurement
-into a temporary file (default `--runs 3 --warmup 1`: 41 warmup + 123 measured =
-164 compiles), parses the nine-column rows, fails when the tool fails, a row is
+into a temporary file (default `--runs 3 --warmup 1`: 48 warmup + 144 measured =
+192 compiles), parses the nine-column rows, fails when the tool fails, a row is
 malformed or a sample's maximum exceeds the 5 000 ms hard bound, and reports the
 sample median, p95 and worst `spread_pct` with its header. It does not compare
 against recorded numbers or gate on spread. A runner without a configured
 `build-release-com` reports the row as SKIP. The committed `--runs 5` evidence
-run (2026-12-20) has max median 1 594.0 ms, max p95/max 1 602.7 ms and worst
-spread 13.2 % (`metrics/instrument_helpers.hpp`), so a FAIL on a loaded runner
-means re-measure on a quiet machine, not relax a header.
+run (2026-12-20) has 48 rows, max median 1 418.5 ms, max p95/max 1 448.4 ms and
+worst spread 19.1 % (`metrics/instrument_helpers.hpp`; unchanged-control median
+drift ≤ 3.6 %, but the spread is above the 15 % warning band, so the timing is
+recorded as inconclusive under ADR 0060 and never cited as budget evidence;
+wave-4 deterministic closures decide — ADR 0062). The previous 41-header
+baseline ran max median 1 594.0 ms, max p95/max 1 602.7 ms and worst spread
+13.2 %, so a FAIL on a loaded runner means re-measure on a quiet machine, not
+relax a header.
 
 **Decision rule (ADR 0060).** Deterministic include-graph metrics
 (`check_build_budget.py`, JSON-free and closure gates) decide compile-surface

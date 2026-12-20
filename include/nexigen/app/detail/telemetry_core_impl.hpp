@@ -15,7 +15,6 @@
 #pragma once
 
 #include <atomic>
-#include <cerrno>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -23,19 +22,13 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <thread>
-#include <type_traits>
 #include <utility>
 
-#include <poll.h>
 #include <pthread.h>
 #include <signal.h>
-#include <sys/signalfd.h>
-#include <unistd.h>
 
 #include <nexigen/app/app_settings.hpp>
 #include <nexigen/app/bootstrap_diagnostics.hpp>
-#include <nexigen/app/command_line.hpp>
 #include <nexigen/app/diagnostic_forwarder.hpp>
 #include <nexigen/app/stop_reason.hpp>
 #include <nexigen/app/telemetry_core.hpp>
@@ -54,13 +47,14 @@
 #include <nexigen/metrics/metric_provider.hpp>
 #include <nexigen/metrics/metrics_settings.hpp>
 #include <nexigen/runtime/thread_management.hpp>
-#include <nexigen/runtime/worker_thread.hpp>
 #include <nexigen/tracing/concepts/tracer_concept.hpp>
 #include <nexigen/tracing/tracer.hpp>
 #include <nexigen/tracing/tracer_provider.hpp>
 #include <nexigen/tracing/tracing_settings.hpp>
 
 namespace nexigen::app {
+
+struct CommandLineOptions;
 
 namespace detail {
 
@@ -80,9 +74,10 @@ alignas(64) inline std::atomic<const void*> signal_owner{nullptr};
 /// any worker starts; this watcher is then the only consumer of those signals
 /// and calls `Target::request_stop` with `Sigint`, `Sigterm` or `Sighup`.
 /// Application code never runs here. The type is non-copyable and non-movable
-/// because it directly owns a signalfd descriptor and one
-/// `nexigen::runtime::WorkerThread`; the worker is the last member so it joins
-/// before the descriptor closes.
+/// because it directly owns a signalfd descriptor and one background worker;
+/// the compiled implementation owns the descriptor and joins the worker before
+/// closing the descriptor. The opaque state is allocated lazily on the cold
+/// `start` path, so default construction stays allocation-free.
 ///
 /// @note Spec `app/application`, requirement "SIGINT and SIGTERM request a
 ///       graceful stop".
@@ -91,7 +86,7 @@ alignas(64) inline std::atomic<const void*> signal_owner{nullptr};
 class SignalWatcher {
 public:
     /// @brief Construct an inactive watcher (no descriptor, no thread).
-    SignalWatcher() noexcept = default;
+    SignalWatcher() noexcept;
 
     /// @brief Copying is impossible: the watcher owns a descriptor and a thread.
     SignalWatcher(const SignalWatcher&) = delete;
@@ -106,7 +101,7 @@ public:
     SignalWatcher& operator=(SignalWatcher&&) = delete;
 
     /// @brief Stop and join the watcher, then close the descriptor.
-    ~SignalWatcher() { stop(); }
+    ~SignalWatcher();
 
     /// @brief Create the signalfd and start the watcher thread.
     ///
@@ -133,29 +128,9 @@ public:
     template <class Target>
     [[nodiscard]] core::Status start(Target* target, const sigset_t& mask,
                                      const nexigen::runtime::ThreadSpec& spec) noexcept {
-        // Double-start guard (app/application "the second call returns
-        // Conflict and installs no watcher"; analysis #22): a second
-        // signalfd would leak a descriptor and a second watcher thread.
-        if (active() || worker_.joinable()) {
-            return std::unexpected(core::ErrorCode::Conflict);
-        }
-        fd_ = ::signalfd(-1, &mask, SFD_CLOEXEC | SFD_NONBLOCK);
-        if (fd_ < 0) {
-            return std::unexpected(core::ErrorCode::SystemError);
-        }
-        target_ = target;
-        dispatch_ = [](void* raw, SignalWatcher& self, std::stop_token token) noexcept {
-            self.run<Target>(static_cast<Target*>(raw), token);
-        };
-        const core::Status started = worker_.start(spec, Body{this});
-        if (!started) {
-            target_ = nullptr;
-            dispatch_ = nullptr;
-            static_cast<void>(::close(fd_));
-            fd_ = -1;
-            return started;
-        }
-        return {};
+        return start_erased(target, mask, spec, [](void* receiver, StopReason reason) noexcept {
+            static_cast<Target*>(receiver)->request_stop(reason);
+        });
     }
 
     /// @brief Request a stop, join the watcher thread, close the descriptor.
@@ -165,27 +140,19 @@ public:
     ///
     /// @note Spec `app/application`, requirement "Shutdown is idempotent and
     ///       flushes in order".
-    void stop() noexcept {
-        worker_.stop();
-        if (fd_ >= 0) {
-            static_cast<void>(::close(fd_));
-            fd_ = -1;
-        }
-        target_ = nullptr;
-        dispatch_ = nullptr;
-    }
+    void stop() noexcept;
 
     /// @brief Whether a signalfd is currently installed.
     ///
     /// @return `true` while a descriptor is open (started and not yet stopped).
-    [[nodiscard]] bool active() const noexcept { return fd_ >= 0; }
+    [[nodiscard]] bool active() const noexcept;
 
     /// @brief Whether the watcher thread published its readiness snapshot.
     ///
     /// @return The worker's `ready()` flag.
     /// @note Spec `core/worker-thread`, requirement "Start publishes a readable
     ///       readiness snapshot".
-    [[nodiscard]] bool thread_ready() const noexcept { return worker_.ready(); }
+    [[nodiscard]] bool thread_ready() const noexcept;
 
     /// @brief Diagnostic affinity snapshot of the watcher thread.
     ///
@@ -193,67 +160,46 @@ public:
     ///         63 are dropped by that diagnostic form.
     /// @note Spec `core/worker-thread`, requirement "WorkerThread keeps its
     ///       lifetime contract observable".
-    [[nodiscard]] std::uint64_t thread_mask() const noexcept { return worker_.mask(); }
+    [[nodiscard]] std::uint64_t thread_mask() const noexcept;
 
     /// @brief Startup attribute report of the watcher thread.
     ///
     /// @return The published `ThreadApplyReport`; safe to read after `start`.
     /// @note Spec `core/thread-management`, requirement "ThreadApplyReport is a
     ///       serializable startup snapshot".
-    [[nodiscard]] const nexigen::runtime::ThreadApplyReport& thread_report() const noexcept {
-        return worker_.report();
-    }
+    [[nodiscard]] const nexigen::runtime::ThreadApplyReport& thread_report() const noexcept;
 
 private:
-    /// @brief Type-erased dispatch shim binding `Target` to the worker body.
-    using Dispatch = void (*)(void*, SignalWatcher&, std::stop_token) noexcept;
+    /// @brief Type-erased signal-to-stop receiver.
+    using StopDispatch = void (*)(void*, StopReason) noexcept;
 
-    /// @brief Worker body invoking the bound `Target` dispatch once per thread.
-    struct Body {
-        SignalWatcher* self{nullptr}; ///< Owning watcher; outlived by the worker.
-
-        /// @brief Worker entry point; forwards to the bound `Target` dispatch.
-        ///
-        /// @param token Stop token owned by the worker thread.
-        void run(std::stop_token token) noexcept { self->dispatch_(self->target_, *self, token); }
-    };
-
-    /// @brief Poll the signalfd until the stop token is requested.
+    /// @brief Create the descriptor and start the watcher for one receiver.
     ///
-    /// A 100 ms poll timeout keeps the loop stop-aware without another
-    /// descriptor. `SIGINT`, `SIGTERM` and `SIGHUP` map to a stop reason; a short
-    /// read or timeout simply re-checks the token.
-    ///
-    /// @tparam Target Receiver of `request_stop`.
-    /// @param target Receiver bound at `start`.
-    /// @param token Stop token owned by the worker thread.
-    template <class Target> void run(Target* target, std::stop_token token) noexcept {
-        while (!token.stop_requested()) {
-            pollfd descriptor{fd_, POLLIN, 0};
-            const int ready = ::poll(&descriptor, 1, 100);
-            if (ready <= 0) {
-                continue; // timeout: re-check the stop token
-            }
-            signalfd_siginfo info{};
-            const ssize_t got = ::read(fd_, &info, sizeof info);
-            if (got != static_cast<ssize_t>(sizeof info)) {
-                continue;
-            }
-            if (info.ssi_signo == static_cast<std::uint32_t>(SIGINT)) {
-                target->request_stop(StopReason::Sigint);
-            } else if (info.ssi_signo == static_cast<std::uint32_t>(SIGTERM)) {
-                target->request_stop(StopReason::Sigterm);
-            } else if (info.ssi_signo == static_cast<std::uint32_t>(SIGHUP)) {
-                target->request_stop(StopReason::Sighup);
-            }
-        }
-    }
+    /// @param target Type-erased receiver pointer.
+    /// @param mask Signal mask to consume.
+    /// @param spec Thread specification applied on the watcher thread.
+    /// @param dispatch Receiver callback translating each signal to a reason.
+    /// @return OK when started, or the conflict/signalfd/worker failure.
+    [[nodiscard]] core::Status start_erased(void* target, const sigset_t& mask,
+                                            const nexigen::runtime::ThreadSpec& spec,
+                                            StopDispatch dispatch) noexcept;
 
-    int fd_{-1};
-    void* target_{nullptr};
-    Dispatch dispatch_{nullptr};
-    nexigen::runtime::WorkerThread<Body> worker_{}; ///< LAST member: joins before fd_ closes
+    /// @brief Compiled watcher state (signalfd, worker thread, dispatch).
+    class Impl;
+    std::unique_ptr<Impl> impl_{}; ///< Allocated lazily on the cold `start` path.
 };
+
+/// @brief Load command-line settings without pulling the parser into the support header.
+///
+/// Compiled in `src/app/telemetry_core.cpp`; shared by every policy
+/// instantiation and kept non-template so the definitions support does not
+/// include `app/command_line.hpp`.
+///
+/// @param options Parsed command line; a set help flag is rejected.
+/// @param loaded Destination carrying the loaded settings even on failure.
+/// @return Loader status, or `InvalidArgument` when help was requested.
+[[nodiscard]] core::Status load_telemetry_core_settings(const CommandLineOptions& options,
+                                                        Settings& loaded) noexcept;
 
 /// @brief Opaque runtime state behind one `TelemetryCore` facade.
 ///
@@ -361,12 +307,7 @@ public:
     /// @return Loader or initialization status.
     [[nodiscard]] core::Status initialize(Owner& owner, const CommandLineOptions& options,
                                           Settings& loaded) noexcept {
-        if (options.help) {
-            return std::unexpected(core::ErrorCode::InvalidArgument);
-        }
-        Settings settings{};
-        const core::Status status = load_app_settings(options, settings);
-        loaded = std::move(settings);
+        const core::Status status = detail::load_telemetry_core_settings(options, loaded);
         if (!status) {
             return status;
         }

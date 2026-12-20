@@ -30,7 +30,6 @@
 #include <nexigen/core/result.hpp>
 #include <nexigen/logging/concepts/logger_concept.hpp>
 #include <nexigen/logging/null_logger.hpp>
-#include <nexigen/metrics/meter.hpp>
 #include <nexigen/synchro/detail/sync_consumer_impl.hpp>
 #include <nexigen/synchro/sync_clock.hpp>
 #include <nexigen/synchro/sync_consumer.hpp>

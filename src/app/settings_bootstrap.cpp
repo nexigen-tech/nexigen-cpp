@@ -11,6 +11,8 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdio>
+#include <cstdlib>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -21,8 +23,22 @@
 #include <nexigen/app/app_settings.hpp>
 #include <nexigen/app/command_line.hpp>
 #include <nexigen/app/detail/application_impl_definitions.hpp>
+#include <nexigen/app/detail/application_supervision.hpp>
+#include <nexigen/app/supervision_channels.hpp>
+#include <nexigen/app/supervision_settings.hpp>
+#include <nexigen/com/field/field.hpp>
+#include <nexigen/com/pubsub/client.hpp>
 #include <nexigen/com/pubsub/loss_info.hpp>
+#include <nexigen/com/pubsub/node.hpp>
+#include <nexigen/com/pubsub/service_name.hpp>
+#include <nexigen/contracts/app_state.hpp>
+#include <nexigen/contracts/group_state_payload.hpp>
+#include <nexigen/contracts/trigger_request.hpp>
+#include <nexigen/contracts/trigger_response.hpp>
 #include <nexigen/core/result.hpp>
+#include <nexigen/phm/health_state.hpp>
+#include <nexigen/phm/supervised_entity.hpp>
+#include <nexigen/sm/application_state_reporter.hpp>
 #include <nexigen/tracing/tracing_settings.hpp>
 
 namespace nexigen::app::detail {
@@ -207,6 +223,190 @@ load_or_default_settings(int argc, const char* const argv[], std::string_view ap
         return std::unexpected(parsed.error());
     }
     return *parsed;
+}
+
+// --- ApplicationSupervision compiled declaration surface -------------------
+
+/// @brief Owned supervision channels and optional PHM/EM/SM handles.
+class ApplicationSupervision::Impl {
+public:
+    /// @brief Copy a bounded name into a fixed SM request buffer.
+    template <std::size_t N>
+    [[nodiscard]] static bool fill_name(char (&destination)[N], std::string_view text) noexcept {
+        if (text.size() >= N) {
+            return false;
+        }
+        for (std::size_t index = 0; index < text.size(); ++index) {
+            destination[index] = text[index];
+        }
+        destination[text.size()] = '\0';
+        return true;
+    }
+
+    /// @brief Build the optional PHM claim configuration from resolved names.
+    [[nodiscard]] static core::Result<std::optional<phm::ClaimConfig>, ApplicationCreateError>
+    make_claim_config(const SupervisionChannels& channels) noexcept {
+        std::optional<phm::ClaimConfig> claim{};
+        if (!channels.claim_enabled) {
+            return claim;
+        }
+        auto claim_channel = com::ServiceName::create(channels.claim_channel.c_str());
+        if (!claim_channel) {
+            return std::unexpected(transport_error(claim_channel.error()));
+        }
+        auto claim_event = com::ServiceName::create(channels.claim_event.c_str());
+        if (!claim_event) {
+            return std::unexpected(transport_error(claim_event.error()));
+        }
+        claim.emplace(phm::ClaimConfig{*claim_channel, *claim_event, channels.claim_interval});
+        return claim;
+    }
+
+    /// @brief Map a transport failure onto the application's error vocabulary.
+    [[nodiscard]] static ApplicationCreateError transport_error(com::Error error) noexcept {
+        return ApplicationCreateError::from_transport(error);
+    }
+
+    SupervisionChannels channels_{}; ///< Resolved supervision service names.
+    std::optional<phm::SupervisedEntity> supervised_entity_{}; ///< PHM checkpoint/health handle.
+    std::optional<nexigen::sm::ApplicationStateReporter> readiness_reporter_{}; ///< EM readiness.
+    std::optional<com::FieldListener<nexigen::contracts::GroupStatePayload>>
+        group_state_reader_{}; ///< SM state.
+    std::optional<
+        com::Client<nexigen::contracts::TriggerRequest, nexigen::contracts::TriggerResponse>>
+        trigger_client_{}; ///< SM trigger.
+};
+
+ApplicationSupervision::ApplicationSupervision() noexcept = default;
+ApplicationSupervision::~ApplicationSupervision() = default;
+
+core::Result<void, ApplicationCreateError>
+ApplicationSupervision::initialize(com::Node& node, const SupervisionSettings& settings,
+                                   std::string_view app_id, std::string_view app_name) noexcept {
+    const char* const environment_group = std::getenv("NEXIGEN_FUNCTION_GROUP");
+    SupervisionChannels channels = resolve_supervision_channels(
+        settings, app_id, app_name,
+        environment_group == nullptr ? std::string_view{} : std::string_view{environment_group});
+    if (!channels.enabled) {
+        return {};
+    }
+
+    if (!impl_) {
+        // Cold active path only: the disabled path never allocates.
+        impl_.reset(new (std::nothrow) Impl{});
+        if (!impl_) {
+            return std::unexpected(ApplicationCreateError{
+                core::ErrorCode::ResourceExhausted, "app: supervision state allocation failed\n"});
+        }
+    }
+    impl_->channels_ = std::move(channels);
+
+    auto checkpoint = com::ServiceName::create(impl_->channels_.checkpoint_service.c_str());
+    if (!checkpoint) {
+        return std::unexpected(Impl::transport_error(checkpoint.error()));
+    }
+    auto health = com::ServiceName::create(impl_->channels_.health_service.c_str());
+    if (!health) {
+        return std::unexpected(Impl::transport_error(health.error()));
+    }
+
+    auto claim = Impl::make_claim_config(impl_->channels_);
+    if (!claim) {
+        return std::unexpected(claim.error());
+    }
+
+    auto entity = phm::SupervisedEntity::create(node, app_name, *checkpoint, *health, *claim);
+    if (!entity) {
+        return std::unexpected(Impl::transport_error(entity.error()));
+    }
+    impl_->supervised_entity_.emplace(std::move(*entity));
+
+    auto reporter = nexigen::sm::ApplicationStateReporter::create(node, app_name);
+    if (!reporter) {
+        return std::unexpected(Impl::transport_error(reporter.error()));
+    }
+    impl_->readiness_reporter_.emplace(std::move(*reporter));
+
+    auto group_name = com::ServiceName::create(impl_->channels_.group_state_service.c_str());
+    if (!group_name) {
+        return std::unexpected(Impl::transport_error(group_name.error()));
+    }
+    auto reader =
+        com::FieldListener<nexigen::contracts::GroupStatePayload>::open(node, *group_name);
+    if (!reader) {
+        return std::unexpected(Impl::transport_error(reader.error()));
+    }
+    impl_->group_state_reader_.emplace(std::move(*reader));
+
+    auto trigger_name = com::ServiceName::create(impl_->channels_.trigger_service.c_str());
+    if (!trigger_name) {
+        return std::unexpected(Impl::transport_error(trigger_name.error()));
+    }
+    auto client = com::Client<nexigen::contracts::TriggerRequest,
+                              nexigen::contracts::TriggerResponse>::create(node, *trigger_name);
+    if (!client) {
+        return std::unexpected(Impl::transport_error(client.error()));
+    }
+    impl_->trigger_client_.emplace(std::move(*client));
+    return {};
+}
+
+bool ApplicationSupervision::supervised() const noexcept {
+    return impl_ && impl_->supervised_entity_.has_value();
+}
+
+com::Status ApplicationSupervision::report_checkpoint(std::uint32_t checkpoint_id) noexcept {
+    if (!impl_ || !impl_->supervised_entity_) {
+        return std::unexpected(com::Error::InvalidState);
+    }
+    return impl_->supervised_entity_->report_checkpoint(checkpoint_id);
+}
+
+com::Status ApplicationSupervision::report_health(phm::HealthState state) noexcept {
+    if (!impl_ || !impl_->supervised_entity_) {
+        return std::unexpected(com::Error::InvalidState);
+    }
+    return impl_->supervised_entity_->report_health(state);
+}
+
+com::Status ApplicationSupervision::report_ready() noexcept {
+    if (!impl_ || !impl_->readiness_reporter_) {
+        return std::unexpected(com::Error::InvalidState);
+    }
+    return impl_->readiness_reporter_->report(nexigen::contracts::AppState::Running);
+}
+
+com::Result<nexigen::contracts::GroupStatePayload>
+ApplicationSupervision::group_state() const noexcept {
+    if (!impl_ || !impl_->group_state_reader_) {
+        return std::unexpected(com::Error::InvalidState);
+    }
+    return impl_->group_state_reader_->get();
+}
+
+com::Result<nexigen::contracts::TriggerResponse>
+ApplicationSupervision::trigger(std::string_view target_state, std::string_view requester_id,
+                                std::chrono::milliseconds timeout) noexcept {
+    if (!impl_ || !impl_->trigger_client_) {
+        return std::unexpected(com::Error::InvalidState);
+    }
+    nexigen::contracts::TriggerRequest request{};
+    if (!Impl::fill_name(request.function_group, impl_->channels_.function_group) ||
+        !Impl::fill_name(request.target_state, target_state) ||
+        !Impl::fill_name(request.requester_id, requester_id)) {
+        return std::unexpected(com::Error::InvalidArgument);
+    }
+    return impl_->trigger_client_->call(request, timeout);
+}
+
+void ApplicationSupervision::shutdown() noexcept {
+    if (!impl_) {
+        return;
+    }
+    impl_->trigger_client_.reset();
+    impl_->group_state_reader_.reset();
+    impl_->readiness_reporter_.reset();
+    impl_->supervised_entity_.reset();
 }
 
 } // namespace nexigen::app::detail

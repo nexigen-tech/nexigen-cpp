@@ -138,10 +138,7 @@ the gate.
 
 ### Requirement: Capabilities are bound to tests and scenario binding ratchets
 
-A generated matrix SHALL map every maintained capability to at least one
-existing test identifier, and the gate SHALL fail on an unmapped capability or a
-binding to a test that does not exist. Scenario-level binding SHALL be reported
-as a share that may only rise, with its declared target in the quality ratchet.
+A generated matrix SHALL map every maintained capability to at least one existing test identifier and fail on an unmapped capability or dangling test. Scenario binding SHALL be reported globally and per staged module as shares that may only rise, with floors and 100 % targets in the quality ratchet; a module share below its floor SHALL fail naming the module, share and floor.
 
 #### Scenario: Unmapped capability fails
 
@@ -162,6 +159,11 @@ as a share that may only rise, with its declared target in the quality ratchet.
 
 - **WHEN** every scenario carries a binding
 - **THEN** the gate exits zero and reports the share per capability
+
+#### Scenario: Per-module staged floor falls
+
+- **WHEN** a module's bound scenario share falls below its traceability.scenario row
+- **THEN** the gate exits non-zero naming the module, measured share and floor
 
 ### Requirement: Safety positions are honest and dated
 

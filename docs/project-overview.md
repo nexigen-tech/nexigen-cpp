@@ -29,9 +29,9 @@ Hard-real-time платформа на C++23 для симуляторов, HIL-
 | `cli_tools` | 20 |
 | `capabilities` | 198 |
 | `requirements` | 1524 |
-| `scenarios` | 4347 |
-| `adrs` | 60 |
-| `archived_changes` | 339 |
+| `scenarios` | 4348 |
+| `adrs` | 61 |
+| `archived_changes` | 341 |
 <!-- architecture-facts:end -->
 
 ---
@@ -237,7 +237,7 @@ shutdown с причиной (`requested`/`SIGINT`/`SIGTERM`/`time_base_lost`).
 | Complexity | `cmake/check_complexity.py`, `complexity-check`, CTest `nexigen_complexity_gate` | CCN ≤ 15 в `include/ src/ tests/ tools/`, фильтр `alignas`-псевдофункций |
 | Format | CI job `format` | clang-format 22 |
 | Coverage | `coverage`/`coverage-com` (`scripts/validate.sh --tier coverage[-com]`), `cmake/coverage_report.py` | line/branch coverage по модулям из `quality/ratchet.tsv`; 2026-12-20 измерено **96.7 %** non-COM и **95.3 %** `com-viewers`; шесть датированных целей закрыты в ADR 0058 (`tools-hw` 100 %, `hw` 100 %/96.2 %, `com` 97.2 %, ветви `com` 87.4 %, floor 87.3) |
-| Compile surface | `cmake/check_json_free.py`, `check_build_budget.py`, `check_header_closure.py` | JSON reach **1.8 %** (10 / 567), direct carriers **8**, closure >50 **3**, JSON-free список **242** заголовка (+35), header-cost sample **41** (максимум 1 602.7 ms < 5 000 ms, худший spread 13.2 %; протокол warmup/interleaved, графовые метрики решают — ADR 0060); волна 3 закрыта ADR 0059 |
+| Compile surface | `cmake/check_json_free.py`, `check_build_budget.py`, `check_header_closure.py` | JSON reach **1.8 %** (10 / 567), direct carriers **8**, closure >50 **3**, JSON-free список **242** заголовка (+35), header-cost sample **48** (max median 1 418.5 ms / max 1 448.4 ms < 5 000 ms, худший spread 19.1 % — тайминг inconclusive по ADR 0060, графовые метрики решают); волна 4 закрыта ADR 0062 |
 | Sanitizers | `build-asan`, `build-tsan`, CI | ASan/UBSan и TSan |
 | Fault injection | `NEXIGEN_ENABLE_FAULT_INJECTION` | отказные пути control-plane |
 | Latency | `NEXIGEN_STRICT_LATENCY_TESTS` | гейты задержек логирования/сенсоров |

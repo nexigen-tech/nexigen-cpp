@@ -394,3 +394,17 @@ Before opening a change that touches module boundaries, answer in the proposal:
   The synchro faulted-restart and logging idle/barrier test races were fixed at
   their synchronization seams (bounded event-driven waits and a test-only logging
   accessor), with no production hot-path or public-API change.
+- 2026-12-20: `compile-surface-wave4` landed (ADR 0062). `ApplicationSupervision`
+  and `ExecutionTimeMonitor` became declaration surfaces over compiled pimpls in
+  existing units (lazy allocation only on the cold active path; hot/query paths
+  remain allocation-free), synchro metric registration moved out-of-line into
+  `src/synchro/endpoint_stats.cpp` while raw instrument increments stay inline,
+  `SignalWatcher` and the command-line settings loader became compiled helpers,
+  and `suite_runtime_state.hpp` uses forward declarations. Closures lower
+  `application_impl_definitions` 148 → 129, `application_impl_state` 64 → 47,
+  `application_supervision` 40 → 13, `telemetry_core_impl` 94 → 90,
+  `sync_generator_impl` 103 → 97, `sync_consumer_impl` 92 → 86,
+  `sync_runner_impl` 100 → 94, `execution_time_monitor` 55 → 43 and
+  `suite_runtime_state` 66 → 46; the header-cost sample grows 41 → 48, with
+  the deterministic graph metrics deciding. No public header, support header,
+  `.cpp`, module, edge, target, registry row or enforced budget row was added.

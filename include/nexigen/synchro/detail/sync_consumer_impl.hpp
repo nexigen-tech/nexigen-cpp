@@ -42,7 +42,6 @@
 #include <nexigen/logging/null_logger.hpp>
 #include <nexigen/metrics/concurrency_policy.hpp>
 #include <nexigen/metrics/counter.hpp>
-#include <nexigen/metrics/detail/meter_impl.hpp>
 #include <nexigen/metrics/explicit_histogram.hpp>
 #include <nexigen/metrics/gauge.hpp>
 #include <nexigen/synchro/late_event_policy.hpp>
@@ -57,6 +56,39 @@
 #include <nexigen/synchro/sync_tracker.hpp>
 
 namespace nexigen::synchro::detail {
+
+/// @brief Raw consumer instrument pointers owned by the dedicated meter.
+///
+/// No ownership: the registry owns every instrument and the caller owns the
+/// meter/provider. All instruments are `MultiThreaded` so the provider
+/// harvester can read while the dispatch thread records.
+struct SyncConsumerMetrics {
+    metrics::Counter<metrics::ConcurrencyPolicy::MultiThreaded>* received{
+        nullptr}; ///< Accepted events.
+    metrics::Counter<metrics::ConcurrencyPolicy::MultiThreaded>* dropped_late{
+        nullptr}; ///< Late drops.
+    metrics::Counter<metrics::ConcurrencyPolicy::MultiThreaded>* transport_lost{
+        nullptr}; ///< Lost samples.
+    metrics::Counter<metrics::ConcurrencyPolicy::MultiThreaded>* generator_skips{
+        nullptr}; ///< Skipped phases.
+    metrics::ExplicitBucketHistogram<metrics::ConcurrencyPolicy::MultiThreaded>* ipc_latency{
+        nullptr}; ///< Publication-to-receive latency.
+    metrics::ExplicitBucketHistogram<metrics::ConcurrencyPolicy::MultiThreaded>* e2e_latency{
+        nullptr}; ///< Scheduled-to-receive latency.
+    metrics::Gauge<std::int64_t, metrics::ConcurrencyPolicy::MultiThreaded>* locked{
+        nullptr}; ///< 1 when locked, 0 when unsynced.
+};
+
+/// @brief Register the seven consumer instruments on the dedicated meter.
+///
+/// Compiled in `src/synchro/endpoint_stats.cpp` so the support header does not
+/// reach `metrics/detail/meter_impl.hpp`. The raw pointers stay inline for the
+/// hot-path increment/observe operations.
+///
+/// @param meter Meter that must outlive the consumer.
+/// @return Instrument pointers, or the first registration error.
+[[nodiscard]] SyncResult<SyncConsumerMetrics>
+register_sync_consumer_metrics(metrics::Meter& meter) noexcept;
 
 /// @brief Opaque consumer state with the former inline definitions.
 ///
@@ -92,7 +124,7 @@ public:
         if (!now.has_value()) {
             return std::unexpected(now.error());
         }
-        auto registered = register_metrics(meter);
+        auto registered = register_sync_consumer_metrics(meter);
         if (!registered.has_value()) {
             return std::unexpected(registered.error());
         }
@@ -300,24 +332,6 @@ public:
     }
 
 private:
-    /// @brief Raw instrument pointers owned by the dedicated meter.
-    struct SyncMetrics {
-        metrics::Counter<metrics::ConcurrencyPolicy::MultiThreaded>* received{
-            nullptr}; ///< Accepted events.
-        metrics::Counter<metrics::ConcurrencyPolicy::MultiThreaded>* dropped_late{
-            nullptr}; ///< Late drops.
-        metrics::Counter<metrics::ConcurrencyPolicy::MultiThreaded>* transport_lost{
-            nullptr}; ///< Lost samples.
-        metrics::Counter<metrics::ConcurrencyPolicy::MultiThreaded>* generator_skips{
-            nullptr}; ///< Skipped phases.
-        metrics::ExplicitBucketHistogram<metrics::ConcurrencyPolicy::MultiThreaded>* ipc_latency{
-            nullptr}; ///< Publication-to-receive latency.
-        metrics::ExplicitBucketHistogram<metrics::ConcurrencyPolicy::MultiThreaded>* e2e_latency{
-            nullptr}; ///< Scheduled-to-receive latency.
-        metrics::Gauge<std::int64_t, metrics::ConcurrencyPolicy::MultiThreaded>* locked{
-            nullptr}; ///< 1 when locked, 0 when unsynced.
-    };
-
     /// @brief Trampoline from the transport event callback to the owner.
     struct EventCallback {
         SyncConsumerImpl* owner{nullptr}; ///< Owner address; stable for the object lifetime.
@@ -345,70 +359,10 @@ private:
     /// @brief Private constructor; `create()` is the only entry point.
     SyncConsumerImpl(const SyncConsumerConfig& config, Logger& logger, metrics::Meter& meter,
                      std::unique_ptr<Handler[]> handlers, std::uint32_t handler_count,
-                     std::uint64_t create_time_ns, const SyncMetrics& metrics) noexcept
+                     std::uint64_t create_time_ns, const SyncConsumerMetrics& metrics) noexcept
         : config_(config), logger_(&logger), meter_(&meter), metrics_(metrics),
           handlers_(std::move(handlers)), handler_count_(handler_count),
           create_time_ns_(create_time_ns) {}
-
-    /// @brief Register the seven consumer instruments on the dedicated meter.
-    /// @param meter Meter that must outlive the consumer.
-    /// @return Instrument pointers, or the first registration error.
-    [[nodiscard]] static SyncResult<SyncMetrics> register_metrics(metrics::Meter& meter) noexcept {
-        static constexpr std::array<double, 12> latency_bounds{
-            -1'000'000.0, -100'000.0, -10'000.0,   -1'000.0,     0.0,           1'000.0,
-            10'000.0,     100'000.0,  1'000'000.0, 10'000'000.0, 100'000'000.0, 1'000'000'000.0};
-
-        SyncMetrics m{};
-        auto received = meter.create_counter<metrics::ConcurrencyPolicy::MultiThreaded>(
-            "sync_consumer_received_total");
-        if (!received.has_value()) {
-            return std::unexpected(make_metrics_error(received.error()));
-        }
-        m.received = *received;
-
-        auto dropped = meter.create_counter<metrics::ConcurrencyPolicy::MultiThreaded>(
-            "sync_consumer_dropped_late_total");
-        if (!dropped.has_value()) {
-            return std::unexpected(make_metrics_error(dropped.error()));
-        }
-        m.dropped_late = *dropped;
-
-        auto lost = meter.create_counter<metrics::ConcurrencyPolicy::MultiThreaded>(
-            "sync_consumer_transport_lost_total");
-        if (!lost.has_value()) {
-            return std::unexpected(make_metrics_error(lost.error()));
-        }
-        m.transport_lost = *lost;
-
-        auto skips = meter.create_counter<metrics::ConcurrencyPolicy::MultiThreaded>(
-            "sync_consumer_generator_skips_total");
-        if (!skips.has_value()) {
-            return std::unexpected(make_metrics_error(skips.error()));
-        }
-        m.generator_skips = *skips;
-
-        auto ipc = meter.create_explicit_histogram<metrics::ConcurrencyPolicy::MultiThreaded>(
-            "sync_consumer_ipc_latency_ns", std::span<const double>{latency_bounds}, "ns");
-        if (!ipc.has_value()) {
-            return std::unexpected(make_metrics_error(ipc.error()));
-        }
-        m.ipc_latency = *ipc;
-
-        auto e2e = meter.create_explicit_histogram<metrics::ConcurrencyPolicy::MultiThreaded>(
-            "sync_consumer_e2e_latency_ns", std::span<const double>{latency_bounds}, "ns");
-        if (!e2e.has_value()) {
-            return std::unexpected(make_metrics_error(e2e.error()));
-        }
-        m.e2e_latency = *e2e;
-
-        auto locked = meter.create_gauge<std::int64_t, metrics::ConcurrencyPolicy::MultiThreaded>(
-            "sync_consumer_locked");
-        if (!locked.has_value()) {
-            return std::unexpected(make_metrics_error(locked.error()));
-        }
-        m.locked = *locked;
-        return m;
-    }
 
     /// @brief Publish the lock state and mirror it into the gauge.
     /// @param next New state.
@@ -633,7 +587,7 @@ private:
     SyncConsumerConfig config_{};           ///< Immutable consumer configuration.
     Logger* logger_{nullptr};               ///< Borrowed logger; never owned.
     metrics::Meter* meter_{nullptr};        ///< Borrowed dedicated meter; never owned.
-    SyncMetrics metrics_{};                 ///< Raw instrument pointers.
+    SyncConsumerMetrics metrics_{};         ///< Raw instrument pointers.
     std::unique_ptr<Handler[]> handlers_{}; ///< Phase-indexed handlers; sized at creation.
     std::uint32_t handler_count_{0};        ///< Number of phase slots.
     Handler any_handler_{};                 ///< Handler invoked before the phase handler.

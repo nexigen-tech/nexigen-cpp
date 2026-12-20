@@ -12,12 +12,15 @@
 #include <string>
 #include <vector>
 
-#include <nexigen/exec/control/control_host.hpp>
 #include <nexigen/exec/control/detail/execution_time_monitor.hpp>
-#include <nexigen/exec/process/child_process.hpp>
 #include <nexigen/exec/state/unrecoverable_state.hpp>
-#include <nexigen/exec/suite/suite_manifest.hpp>
 #include <nexigen/exec/suite/suite_state.hpp>
+
+namespace nexigen::exec {
+struct SuiteManifest;
+class ControlHost;
+class ChildProcess;
+} // namespace nexigen::exec
 
 namespace nexigen::exec::detail {
 
@@ -43,7 +46,7 @@ struct RuntimeSuite {
     bool suite_restart_pending{false};
     std::uint64_t next_suite_restart_ns{0};
     std::uint64_t start_mono_ns{0};
-    std::vector<RuntimeApp> apps{};
+    std::vector<RuntimeApp> apps;
     std::unique_ptr<ControlHost> control{};
     std::vector<PendingGroupState> pending_states{};
     UnrecoverableState unrecoverable{};

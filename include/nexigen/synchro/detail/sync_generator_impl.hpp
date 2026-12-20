@@ -47,7 +47,6 @@
 #include <nexigen/logging/null_logger.hpp>
 #include <nexigen/metrics/concurrency_policy.hpp>
 #include <nexigen/metrics/counter.hpp>
-#include <nexigen/metrics/detail/meter_impl.hpp>
 #include <nexigen/metrics/explicit_histogram.hpp>
 #include <nexigen/metrics/gauge.hpp>
 #include <nexigen/runtime/worker_thread.hpp>
@@ -64,6 +63,35 @@
 
 namespace nexigen::synchro::detail {
 
+/// @brief Raw generator instrument pointers owned by the dedicated meter.
+///
+/// No ownership: the registry owns every instrument and the caller owns the
+/// meter/provider. All instruments are `MultiThreaded` so the provider
+/// harvester can read while the worker records.
+struct SyncGeneratorMetrics {
+    metrics::Counter<metrics::ConcurrencyPolicy::MultiThreaded>* cycles{
+        nullptr}; ///< Completed cycles.
+    metrics::Counter<metrics::ConcurrencyPolicy::MultiThreaded>* phases{
+        nullptr}; ///< Published phases.
+    metrics::Counter<metrics::ConcurrencyPolicy::MultiThreaded>* overruns{
+        nullptr}; ///< Skipped slots.
+    metrics::ExplicitBucketHistogram<metrics::ConcurrencyPolicy::MultiThreaded>* jitter{
+        nullptr}; ///< Signed publication jitter.
+    metrics::Gauge<std::int64_t, metrics::ConcurrencyPolicy::MultiThreaded>* state{
+        nullptr}; ///< Lifecycle code.
+};
+
+/// @brief Register the five generator instruments on the dedicated meter.
+///
+/// Compiled in `src/synchro/endpoint_stats.cpp` so the support header does not
+/// reach `metrics/detail/meter_impl.hpp`. The raw pointers stay inline for the
+/// hot-path increment/observe operations.
+///
+/// @param meter Meter that must outlive the generator.
+/// @return Instrument pointers, or the first registration error.
+[[nodiscard]] SyncResult<SyncGeneratorMetrics>
+register_sync_generator_metrics(metrics::Meter& meter) noexcept;
+
 /// @brief Opaque generator state with the former inline definitions.
 ///
 /// Holds the configuration, logger/meter borrowings, registered metrics,
@@ -77,24 +105,6 @@ namespace nexigen::synchro::detail {
 ///       declaration surface with installed definitions support".
 template <logging::concepts::Logger Logger> class SyncGeneratorImpl {
 public:
-    /// @brief Raw instrument pointers owned by the dedicated meter.
-    ///
-    /// No ownership: the registry owns every instrument and the caller owns the
-    /// meter/provider. All instruments are `MultiThreaded` so the provider
-    /// harvester can read while the worker records.
-    struct SyncMetrics {
-        metrics::Counter<metrics::ConcurrencyPolicy::MultiThreaded>* cycles{
-            nullptr}; ///< Completed cycles.
-        metrics::Counter<metrics::ConcurrencyPolicy::MultiThreaded>* phases{
-            nullptr}; ///< Published phases.
-        metrics::Counter<metrics::ConcurrencyPolicy::MultiThreaded>* overruns{
-            nullptr}; ///< Skipped slots.
-        metrics::ExplicitBucketHistogram<metrics::ConcurrencyPolicy::MultiThreaded>* jitter{
-            nullptr}; ///< Signed publication jitter.
-        metrics::Gauge<std::int64_t, metrics::ConcurrencyPolicy::MultiThreaded>* state{
-            nullptr}; ///< Lifecycle code.
-    };
-
     /// @brief Create a generator after validating configuration and metrics.
     ///
     /// Registration order is configuration -> metrics -> transport, so a metric
@@ -117,7 +127,7 @@ public:
         if (!valid.has_value()) {
             return std::unexpected(make_config_error());
         }
-        auto registered = register_metrics(meter);
+        auto registered = register_sync_generator_metrics(meter);
         if (!registered.has_value()) {
             return std::unexpected(registered.error());
         }
@@ -224,58 +234,10 @@ private:
     /// @param stop_fd Wake eventfd.
     SyncGeneratorImpl(com::Node& node, const SyncConfig& config, Logger& logger,
                       metrics::Meter& meter, com::EventProducer<SyncPayload> producer,
-                      const SyncMetrics& metrics, int stop_fd) noexcept
+                      const SyncGeneratorMetrics& metrics, int stop_fd) noexcept
         : config_(config), logger_(&logger), meter_(&meter), metrics_(metrics),
           producer_(std::move(producer)),
           schema_announcer_(std::in_place, node, sync_payload_schema()), stop_fd_(stop_fd) {}
-
-    /// @brief Register the five generator instruments on the dedicated meter.
-    /// @param meter Meter that must outlive the generator.
-    /// @return Instrument pointers, or the first registration error.
-    /// @note Spec `synchro/generator`, requirement "Generator observability";
-    ///       design D10.
-    [[nodiscard]] static SyncResult<SyncMetrics> register_metrics(metrics::Meter& meter) noexcept {
-        static constexpr std::array<double, 11> jitter_bounds{
-            -10'000'000.0, -1'000'000.0, -100'000.0, -10'000.0,   -1'000.0,    0.0,
-            1'000.0,       10'000.0,     100'000.0,  1'000'000.0, 10'000'000.0};
-
-        SyncMetrics m{};
-        auto cycles =
-            meter.create_counter<metrics::ConcurrencyPolicy::MultiThreaded>("sync_cycles_total");
-        if (!cycles.has_value()) {
-            return std::unexpected(make_metrics_error(cycles.error()));
-        }
-        m.cycles = *cycles;
-
-        auto phases =
-            meter.create_counter<metrics::ConcurrencyPolicy::MultiThreaded>("sync_phases_total");
-        if (!phases.has_value()) {
-            return std::unexpected(make_metrics_error(phases.error()));
-        }
-        m.phases = *phases;
-
-        auto overruns =
-            meter.create_counter<metrics::ConcurrencyPolicy::MultiThreaded>("sync_overruns_total");
-        if (!overruns.has_value()) {
-            return std::unexpected(make_metrics_error(overruns.error()));
-        }
-        m.overruns = *overruns;
-
-        auto jitter = meter.create_explicit_histogram<metrics::ConcurrencyPolicy::MultiThreaded>(
-            "sync_jitter_ns", std::span<const double>{jitter_bounds}, "ns");
-        if (!jitter.has_value()) {
-            return std::unexpected(make_metrics_error(jitter.error()));
-        }
-        m.jitter = *jitter;
-
-        auto state = meter.create_gauge<std::int64_t, metrics::ConcurrencyPolicy::MultiThreaded>(
-            "sync_state");
-        if (!state.has_value()) {
-            return std::unexpected(make_metrics_error(state.error()));
-        }
-        m.state = *state;
-        return m;
-    }
 
     /// @brief Publish one lifecycle state and mirror it into the gauge.
     /// @param next New state.
@@ -627,7 +589,7 @@ private:
     SyncConfig config_{};                      ///< Immutable generator configuration.
     Logger* logger_{nullptr};                  ///< Borrowed logger; never owned.
     metrics::Meter* meter_{nullptr};           ///< Borrowed dedicated meter; never owned.
-    SyncMetrics metrics_{};                    ///< Raw instrument pointers.
+    SyncGeneratorMetrics metrics_{};           ///< Raw instrument pointers.
     com::EventProducer<SyncPayload> producer_; ///< Owned transport endpoint.
     std::optional<com::SchemaAnnouncer> schema_announcer_{}; ///< `SyncPayload` schema announcer.
     std::optional<SyncSchedule> schedule_{}; ///< Resolved grid of the active lifecycle.

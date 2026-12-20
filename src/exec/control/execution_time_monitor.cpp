@@ -2,17 +2,66 @@
 // (change execution-time-budgets; spec exec/execution-time-supervision).
 #include <nexigen/exec/control/detail/execution_time_monitor.hpp>
 
+#include <cstddef>
+#include <cstdint>
+#include <format>
+#include <memory>
+#include <new>
+#include <optional>
+#include <string>
+#include <string_view>
 #include <utility>
+#include <vector>
 
+#include <nexigen/exec/control/execution_manager_logging.hpp>
 #include <nexigen/exec/resource/cgroup_budget.hpp>
 #include <nexigen/exec/resource/detail/cpu_stat.hpp>
-#include <nexigen/exec/control/execution_manager_logging.hpp>
+#include <nexigen/exec/resource/detail/throttle_tracker.hpp>
+#include <nexigen/exec/suite/suite_manifest.hpp>
+#include <nexigen/metrics/histogram_snapshot.hpp>
+#include <nexigen/metrics/metric_record.hpp>
 
 namespace nexigen::exec::detail {
+
+/// @brief One budgeted group and the cgroup directory to read.
+struct GroupProbe {
+    std::string group{};       ///< Resource-group name.
+    std::string cgroup_path{}; ///< `<cgroup_root>/nexigen/<suite>/<group>`.
+};
+
+/// @brief Compiled monitor state behind `ExecutionTimeMonitor`.
+class ExecutionTimeMonitor::Impl {
+public:
+    /// @brief Prime every group's previous counters at initialization.
+    void prime_baseline() noexcept {
+        for (const GroupProbe& probe : probes_) {
+            CpuStat current{};
+            if (read_cpu_stat(probe.cgroup_path, current).has_value()) {
+                static_cast<void>(tracker_.observe(probe.group, current));
+            }
+        }
+    }
+
+    std::vector<GroupProbe> probes_{};                 ///< Budgeted groups only.
+    ThrottleTracker tracker_{};                        ///< Previous samples and edge flags.
+    std::optional<ExecutionManagerMetrics> metrics_{}; ///< Lazily sized meter.
+};
+
+ExecutionTimeMonitor::ExecutionTimeMonitor() noexcept = default;
+ExecutionTimeMonitor::~ExecutionTimeMonitor() = default;
 
 core::Result<void, ExecutionManagerMetrics::RegistrationFailure>
 ExecutionTimeMonitor::initialize(const SuiteManifest& manifest,
                                  std::uint32_t max_explicit_histograms) {
+    if (!impl_) {
+        // Cold active path only: the default-constructed monitor allocates nothing.
+        impl_.reset(new (std::nothrow) Impl{});
+        if (!impl_) {
+            return std::unexpected(ExecutionManagerMetrics::RegistrationFailure{
+                core::ErrorCode::ResourceExhausted, std::string_view{}});
+        }
+    }
+
     std::uint32_t budgeted_groups = 0;
     for (const ResourceGroupConfig& group : manifest.resource_groups) {
         if (group.cpu_quota_us > 0U) {
@@ -20,25 +69,26 @@ ExecutionTimeMonitor::initialize(const SuiteManifest& manifest,
         }
     }
 
-    probes_.clear();
-    probes_.reserve(budgeted_groups);
-    tracker_ = ThrottleTracker::from_manifest(manifest);
-    metrics_.emplace(budgeted_groups, manifest.run_id, max_explicit_histograms);
+    impl_->probes_.clear();
+    impl_->probes_.reserve(budgeted_groups);
+    impl_->tracker_ = ThrottleTracker::from_manifest(manifest);
+    impl_->metrics_.emplace(budgeted_groups, manifest.run_id, max_explicit_histograms);
 
     for (const ResourceGroupConfig& group : manifest.resource_groups) {
         if (group.cpu_quota_us == 0U) {
             continue;
         }
         if (core::Result<void, ExecutionManagerMetrics::RegistrationFailure> registered =
-                metrics_->register_group(group.name);
+                impl_->metrics_->register_group(group.name);
             !registered.has_value()) {
             return std::unexpected(registered.error());
         }
-        probes_.push_back(GroupProbe{group.name, resource_group_cgroup_path(manifest, group)});
+        impl_->probes_.push_back(
+            GroupProbe{group.name, resource_group_cgroup_path(manifest, group)});
     }
 
     if (core::Result<void, ExecutionManagerMetrics::RegistrationFailure> registered =
-            metrics_->register_tick_jitter();
+            impl_->metrics_->register_tick_jitter();
         !registered.has_value()) {
         return std::unexpected(registered.error());
     }
@@ -47,32 +97,26 @@ ExecutionTimeMonitor::initialize(const SuiteManifest& manifest,
     // counters are zero, so the first tick diffs against launch time and does
     // not discard throttling that happened during startup. The transport stays
     // unstarted until every counter is registered.
-    prime_baseline();
-    static_cast<void>(metrics_->start());
+    impl_->prime_baseline();
+    static_cast<void>(impl_->metrics_->start());
     return {};
 }
 
-void ExecutionTimeMonitor::prime_baseline() noexcept {
-    for (const GroupProbe& probe : probes_) {
-        CpuStat current{};
-        if (read_cpu_stat(probe.cgroup_path, current).has_value()) {
-            static_cast<void>(tracker_.observe(probe.group, current));
-        }
-    }
-}
-
 void ExecutionTimeMonitor::sample() noexcept {
-    for (const GroupProbe& probe : probes_) {
+    if (!impl_) {
+        return;
+    }
+    for (const GroupProbe& probe : impl_->probes_) {
         CpuStat current{};
         if (!read_cpu_stat(probe.cgroup_path, current).has_value()) {
             continue;
         }
-        const ThrottleTracker::Delta delta = tracker_.observe(probe.group, current);
+        const ThrottleTracker::Delta delta = impl_->tracker_.observe(probe.group, current);
         if (!delta.advanced) {
             continue;
         }
-        if (metrics_.has_value()) {
-            metrics_->add_throttled_usec(probe.group, delta.advance_usec);
+        if (impl_->metrics_.has_value()) {
+            impl_->metrics_->add_throttled_usec(probe.group, delta.advance_usec);
         }
         if (delta.entered) {
             log_execution_manager(
@@ -83,48 +127,56 @@ void ExecutionTimeMonitor::sample() noexcept {
                             delta.advance_usec));
         }
     }
-    if (metrics_.has_value()) {
-        static_cast<void>(metrics_->publish());
+    if (impl_->metrics_.has_value()) {
+        static_cast<void>(impl_->metrics_->publish());
     }
 }
 
 bool ExecutionTimeMonitor::tracks(std::string_view group) const noexcept {
-    return tracker_.tracks(group);
+    return impl_ && impl_->tracker_.tracks(group);
 }
 
 bool ExecutionTimeMonitor::throttled(std::string_view group) const noexcept {
-    return tracker_.throttled(group);
+    return impl_ && impl_->tracker_.throttled(group);
 }
 
 std::uint64_t ExecutionTimeMonitor::throttled_usec(std::string_view group) const noexcept {
-    if (!metrics_.has_value()) {
+    if (!impl_ || !impl_->metrics_.has_value()) {
         return 0U;
     }
-    return metrics_->throttled_usec(group);
+    return impl_->metrics_->throttled_usec(group);
+}
+
+std::size_t ExecutionTimeMonitor::group_count() const noexcept {
+    return impl_ ? impl_->probes_.size() : 0U;
 }
 
 bool ExecutionTimeMonitor::has_tick_jitter() const noexcept {
-    return metrics_.has_value() && metrics_->has_tick_jitter();
+    return impl_ && impl_->metrics_.has_value() && impl_->metrics_->has_tick_jitter();
 }
 
 void ExecutionTimeMonitor::record_tick_duration_us(double tick_us) noexcept {
-    if (metrics_.has_value()) {
-        metrics_->record_tick_jitter_us(tick_us);
+    if (impl_ && impl_->metrics_.has_value()) {
+        impl_->metrics_->record_tick_jitter_us(tick_us);
     }
 }
 
 metrics::HistogramSnapshot ExecutionTimeMonitor::tick_jitter_snapshot() const noexcept {
-    if (!metrics_.has_value()) {
+    if (!impl_ || !impl_->metrics_.has_value()) {
         return {};
     }
-    return metrics_->tick_jitter_snapshot();
+    return impl_->metrics_->tick_jitter_snapshot();
 }
 
 std::optional<metrics::MetricRecord> ExecutionTimeMonitor::tick_jitter_record() const noexcept {
-    if (!metrics_.has_value()) {
+    if (!impl_ || !impl_->metrics_.has_value()) {
         return std::nullopt;
     }
-    return metrics_->tick_jitter_record();
+    return impl_->metrics_->tick_jitter_record();
+}
+
+std::string ExecutionTimeMonitor::to_string() const {
+    return std::format("ExecutionTimeMonitor(groups={})", group_count());
 }
 
 } // namespace nexigen::exec::detail

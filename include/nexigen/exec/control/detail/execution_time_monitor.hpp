@@ -5,20 +5,26 @@
 // `cpu.stat` for every budgeted group, records the throttled-time difference in
 // the execution-manager meter, and emits one edge-triggered log record when a
 // group enters throttling. No application hot path is touched.
+//
+// The header is a declaration surface over an opaque compiled implementation;
+// the probe set, throttle tracker and metric provider live in
+// `src/exec/control/execution_time_monitor.cpp`.
 #pragma once
 
 #include <cstddef>
 #include <cstdint>
 #include <format>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
-#include <vector>
 
 #include <nexigen/core/result.hpp>
-#include <nexigen/exec/resource/detail/throttle_tracker.hpp>
 #include <nexigen/exec/control/execution_manager_metrics.hpp>
-#include <nexigen/exec/suite/suite_manifest.hpp>
+
+namespace nexigen::exec {
+struct SuiteManifest;
+} // namespace nexigen::exec
 
 namespace nexigen::exec::detail {
 
@@ -37,6 +43,21 @@ namespace nexigen::exec::detail {
 ///       path only".
 class ExecutionTimeMonitor {
 public:
+    /// @brief Construct an uninitialized monitor without allocating state.
+    ExecutionTimeMonitor() noexcept;
+
+    /// @brief Release the compiled monitor state.
+    ~ExecutionTimeMonitor();
+
+    /// @brief Copying is impossible: the monitor owns metric registration.
+    ExecutionTimeMonitor(const ExecutionTimeMonitor&) = delete;
+    /// @brief Copy assignment is impossible: the monitor owns metric registration.
+    ExecutionTimeMonitor& operator=(const ExecutionTimeMonitor&) = delete;
+    /// @brief Moving is impossible: the monitor owns stable-address state.
+    ExecutionTimeMonitor(ExecutionTimeMonitor&&) = delete;
+    /// @brief Move assignment is impossible: the monitor owns stable-address state.
+    ExecutionTimeMonitor& operator=(ExecutionTimeMonitor&&) = delete;
+
     /// @brief Register the tick-jitter histogram and per-group counters.
     ///
     /// Registers `exec.supervisor.tick_jitter_us` and one monotonic counter per
@@ -91,7 +112,7 @@ public:
     /// @brief Number of probed (budgeted) groups.
     ///
     /// @return Probe count fixed by `initialize`.
-    [[nodiscard]] std::size_t group_count() const noexcept { return probes_.size(); }
+    [[nodiscard]] std::size_t group_count() const noexcept;
 
     /// @brief Whether the supervisor-tick jitter histogram is registered.
     ///
@@ -123,27 +144,12 @@ public:
     /// @brief Cold-path diagnostic rendering (project mandate 9).
     ///
     /// @return `ExecutionTimeMonitor(groups=<n>)`.
-    [[nodiscard]] std::string to_string() const {
-        return std::format("ExecutionTimeMonitor(groups={})", probes_.size());
-    }
+    [[nodiscard]] std::string to_string() const;
 
 private:
-    /// @brief One budgeted group and the cgroup directory to read.
-    struct GroupProbe {
-        std::string group{};       ///< Resource-group name.
-        std::string cgroup_path{}; ///< `<cgroup_root>/nexigen/<suite>/<group>`.
-    };
-
-    /// @brief Prime every group's previous counters at initialization.
-    ///
-    /// Reads `cpu.stat` once per budgeted group and stores the sample without
-    /// reporting a violation or publishing a batch, so the first supervisor tick
-    /// counts throttling since application launch. No transport is open yet.
-    void prime_baseline() noexcept;
-
-    std::vector<GroupProbe> probes_{};                 ///< Budgeted groups only.
-    ThrottleTracker tracker_{};                        ///< Previous samples and edge flags.
-    std::optional<ExecutionManagerMetrics> metrics_{}; ///< Lazily sized meter.
+    /// @brief Compiled monitor state (probes, tracker, metric provider).
+    class Impl;
+    std::unique_ptr<Impl> impl_{}; ///< Lazily allocated on cold initialize.
 };
 
 /// @brief Free `to_string` overload mirroring the member (project mandate 9).

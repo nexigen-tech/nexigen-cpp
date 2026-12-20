@@ -1,5 +1,85 @@
 # Changelog
 
+## Unreleased — compile-surface-wave4
+
+Turn the heavy app/synchro/exec support headers into declaration surfaces
+with compiled implementations in existing units, lower their deterministic
+include closures, grow the sampled header-cost set 41 → 48 and record ADR 0062
+(no public API, behavior, hot-path allocation, module, target or registry
+change).
+
+- **App.** `ApplicationSupervision` becomes a declaration surface over a
+  compiled `Impl` in existing `src/app/settings_bootstrap.cpp`: lazy nothrow
+  allocation only on the cold enabled `initialize` path, zero allocations on
+  the disabled/query/run/shutdown paths, unchanged error mapping/rollback/
+  shutdown order. `application_supervision.hpp` closure 40 → 13,
+  `application_impl_state.hpp` 64 → 47 and
+  `application_impl_definitions.hpp` 148 → 129. `SignalWatcher` and the
+  command-line settings loader move behind compiled declarations in existing
+  `src/app/telemetry_core.cpp`; `make_telemetry_core` allocation count and
+  signal/shutdown semantics stay unchanged, `telemetry_core_impl.hpp` closure
+  94 → 90 with the concrete provider members recorded as the residual floor.
+  Examples that relied on the removed transitive `command_line.hpp` include now
+  include it directly.
+- **Synchro.** Non-template `register_metrics` bodies move from
+  `synchro/detail/sync_{generator,consumer}_impl.hpp` into existing
+  `src/synchro/endpoint_stats.cpp` via namespace-scope metric structs and
+  declared registration helpers; `metrics/detail/meter_impl.hpp` leaves all
+  three support headers and `sync_runner_impl.hpp` forward-declares
+  `metrics::Meter`. Raw instrument pointers stay inline for hot-path
+  increment/observe; metric names/units/order and failure mapping are
+  unchanged. Support closures 103/92/100 → 97/86/94; public declaration
+  surfaces stay 28/34/36.
+- **Exec.** `ExecutionTimeMonitor` becomes a declaration surface over a
+  compiled `Impl` in existing `src/exec/control/execution_time_monitor.cpp`
+  (cold `initialize` allocation only; wait-free allocation-free
+  `sample`/`record_tick_duration_us`; identical diagnostics, thresholds,
+  priming and formatter text). `execution_time_monitor.hpp` closure 55 → 43;
+  `suite_runtime_state.hpp` forward-declares `SuiteManifest`/`ControlHost`/
+  `ChildProcess` and drops to 46 with the benchmark seam unchanged.
+- **Budgets and samples.** `cmake/header-closure-budget.tsv` lowers all nine
+  touched rows to measured values; `cmake/header-cost-sample.txt` grows 41 → 48
+  by adding the seven heavy support/private headers. `quality/header-cost.tsv`
+  is regenerated under protocol v1 (`--runs 5 --warmup 1`): 48 rows, all maxima
+  below 5 000 ms (max median 1 418.5 ms, max p95/max 1 448.4 ms), worst spread
+  19.1 % (`metrics/instrument_helpers.hpp`). Unchanged-control median drift is
+  ≤ 3.6 %, but the >15 % spread makes timing inconclusive under ADR 0060; the
+  deterministic closure graph decides. Report-only `incremental_p95_ms` moved
+  728.4 → 740.9 ms on `build-tidy` (Clang 21.1.8, Debug COM; three available
+  sample TUs, 15 samples); every enforced `quality/build-budget.tsv` row stayed
+  byte-identical.
+- **Docs and facts.** Added `docs/adr/0062-compile-surface-wave4.md`; updated
+  `docs/agents/{quality-gates,architecture-rules}.md`, `docs/architecture.md`
+  (including removing the `app → sm` header-edge arrow after the supervision
+  include moved to the compiled unit), `docs/project-brief.md`,
+  `docs/project-overview.md`, `docs/project-overview-rus.md` (+ regenerated
+  `docs/project-overview-rus.doc`), `quality/traceability.tsv` and generated
+  fact regions. No new header, support header, `.cpp`, module, rank, edge,
+  target, packaging row, exclusion or ratchet row; 12 definitions-support rows
+  and the public surface remain unchanged.
+- **Verification.** Targeted Release COM suites/probes
+  (29/29 including app/telemetry/synchro/exec and configure equivalence) and
+  static gates are green (final static-gate/architecture-docs pass recorded
+  after archive in ADR 0062); canonical coverage tiers passed sequentially
+  with `-j 64`: non-COM 50/50 tests, 26 945 / 27 882 = 96.6 % lines, branch
+  15 243 / 17 644 = 86.4 %; COM viewer-enabled 156/156 tests, 47 065 / 49 386 =
+  95.3 % lines, branch 25 293 / 30 110 = 84.0 %, `com` 97.2 %, `synchro`
+  96.1 %, `canview` 89.7 %, `logview` 91.3 %, `videoview` 92.8 %, `tools`
+  94.0 %. Packaging smoke in both COM and COM-free modes and
+  `nexigen_configure_equivalence` in both modes pass. Full sequential
+  eight-cell `NEXIGEN_ICEORYX2_SOURCE_DIR=$PWD/build-release-com/_deps/iceoryx2-src
+  scripts/run-test-matrix.sh -j 64` passed all cells with zero failures:
+  `debug-nocom` 133 total / 131 passed / 2 skipped (157 s), `debug-com`
+  240 / 239 / 1 (319 s), `release-nocom` 133 / 131 / 2 (112 s), `release-com`
+  240 / 239 / 1 (300 s), `tsan-nocom` 133 / 131 / 2 (276 s), `tsan-com`
+  240 / 239 / 1 (443 s), `asan-nocom` 133 / 131 / 2 (174 s), `asan-com`
+  240 / 239 / 1 (346 s); only the named pre-existing skips remain. After
+  archive, facts: requirements 1 524 and scenarios 4 347 unchanged, ADRs
+  60 → 61, archived changes 339 → 340; modules 19, headers 620 (567 public +
+  53 detail), `source_cpp` 249, CLI tools 20 and capabilities 198 unchanged;
+  `check_architecture_docs.py --write` is clean on a second pass and
+  `--check-change-facts` reports archived after matches.
+
 ## Unreleased — test-architecture-hygiene
 
 Split the two COM test monoliths into domain translation units, make tool-only

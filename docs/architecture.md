@@ -20,9 +20,9 @@
 | `cli_tools` | 20 |
 | `capabilities` | 198 |
 | `requirements` | 1524 |
-| `scenarios` | 4347 |
-| `adrs` | 60 |
-| `archived_changes` | 339 |
+| `scenarios` | 4348 |
+| `adrs` | 61 |
+| `archived_changes` | 341 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение и принципы
@@ -209,7 +209,6 @@ flowchart TB
     APP --> CON
     APP --> COM
     APP --> PHM
-    APP --> SM
     APP --> CHR
     APP --> RUNT
     APP --> CORE
@@ -644,7 +643,13 @@ declaration surfaces (закрытия 28/34/36), а их прежние inline-
 `synchro/detail/{sync_generator_impl,sync_consumer_impl,sync_runner_impl}.hpp`
 (реестр ADR 0051; ADR 0053). Потребитель включает нужный support-заголовок;
 declaration-only TU компилируется и линкуется без него, а пропуск даёт
-диагностируемую ошибку линковки.
+диагностируемую ошибку линковки. Compile-surface wave 4 (ADR 0062) переносит
+non-template `register_metrics` для generator/consumer из этих support-заголовков
+в существующий `src/synchro/endpoint_stats.cpp` (с
+`metrics/detail/meter_impl.hpp`), оставляя сырые указатели инструментов и
+inline-increment/observe на горячем пути; closures support-заголовков снижаются
+103 → 97, 92 → 86 и 100 → 94, а `sync_runner_impl.hpp` объявляет
+`metrics::Meter` вперёд вместо включения `metrics/meter.hpp`.
 
 **Особенности.** Модуль собирается только при `NEXIGEN_ENABLE_COM=ON`.
 Каждый канал требует собственного `metrics::Meter`: имена инструментов
@@ -990,7 +995,16 @@ Compile-surface wave 3 (ADR 0059) переводит `app/supervision_settings.h
 `src/app/supervision_settings.cpp`; `app_settings.hpp`,
 `supervision_channels.hpp` и `supervision_settings.hpp` становятся parser-free,
 а closures `application_impl_definitions.hpp`/`telemetry_core_impl.hpp`
-снижаются 149 → 148 и 95 → 94.
+снижаются 149 → 148 и 95 → 94. Compile-surface wave 4 (ADR 0062) переводит
+`ApplicationSupervision` и `ExecutionTimeMonitor` в declaration surface поверх
+скомпилированных pimpl в существующих unit'ах (`src/app/settings_bootstrap.cpp`
+и `src/exec/control/execution_time_monitor.cpp`), `SignalWatcher` и загрузчик
+command-line настроек — в `src/app/telemetry_core.cpp`; closures
+`application_supervision.hpp` 40 → 13, `application_impl_state.hpp` 64 → 47,
+`application_impl_definitions.hpp` 148 → 129 и `telemetry_core_impl.hpp` 94 → 90
+(остаток — конкретные `TracerProvider`/`MetricProvider`/`TimeBaseClient`-члены
+шаблона), hot/query-пути остаются allocation-free, а фабрика аллокаций не
+меняется.
 
 **Диагностика.** Все подсистемы сообщают о переходах через общий
 `core::DiagnosticBinding` (16 байт, borrowed, null = no-op). Событие несёт
@@ -1047,9 +1061,16 @@ time base, а startup-offset — только как fallback, отчитыва�
 `exec/resource/resource_metadata.hpp` напрямую вместо `instance_lifecycle.hpp`
 (closure 14 → 7), сам `.cpp` держит JSON/файловые include; публичные
 `exec/control/execution_manager_metrics.hpp` и
-`execution_manager_metric_sink.hpp` становятся parser-free. Остаточный аудит:
-`execution_time_monitor.hpp` closure 55, `suite_runtime_state.hpp` 66,
-`hub_tree.hpp` 10 (parser-free, структурно не разрезались).
+`execution_manager_metric_sink.hpp` становятся parser-free. Compile-surface
+wave 4 (ADR 0062) переводит `exec/control/detail/execution_time_monitor.hpp`
+в declaration surface поверх скомпилированного `Impl` в существующем
+`src/exec/control/execution_time_monitor.cpp` (cold-path allocation только в
+`initialize`; `sample`/`record_tick_duration_us` остаются wait-free и
+allocation-free) и сокращает `exec/suite/detail/suite_runtime_state.hpp` до
+forward-деклараций `SuiteManifest`/`ControlHost`/`ChildProcess` поверх лёгкого
+monitor-заголовка; closures снижаются 55 → 43 и 66 → 46. Остаточный аудит:
+`hub_tree.hpp` 10 (parser-free, структурно не разрезался), а тяжёлые
+support-заголовки закрыты волной 4.
 
 **Ключевые типы.**
 
