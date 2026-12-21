@@ -107,7 +107,7 @@ core (header-only)
 - Repeated runs of `nexigen_hub_tests` (5x), `nexigen_runner_tests`, and
   `nexigen_app_suite_tests` (3x) were stable.
 - Release latency gates pass with margin:
-  - logging: **0.50 ns** against a 20 ns gate;
+  - logging: **0.50 ns** against a 25 ns gate (ADR 0073);
   - tracing lifecycle: **10.0 ns** against a 20 ns gate;
   - metrics increment: **0.18 ns** single-thread, **4.39 ns** multi-thread;
   - diagnostics calibrated start+stop: **16.7 ns**.
@@ -294,8 +294,8 @@ P0 was implemented in `openspec/changes/archive/2026-11-01-improve-quality-gates
   `.github/workflows/ci.yml`. TSan uses `--security-opt seccomp=unconfined`
   because Docker's default profile blocks `personality(ADDR_NO_RANDOMIZE)`.
 - Shared runners measure 80–100 ns on the logging enqueue benchmark, so CI
-  Release sets `-DNEXIGEN_STRICT_LATENCY_TESTS=OFF`; the 20 ns gate remains the
-  default for dedicated hardware.
+  Release sets `-DNEXIGEN_STRICT_LATENCY_TESTS=OFF`; the 25 ns gate remains the
+  default for dedicated hardware (ADR 0073).
 - Tests now create their `/tmp/opencode` scratch root instead of assuming it
   exists, which makes the suites pass in a clean container.
 - CI enforces the honest interim 85% coverage gate; raising runner/hub coverage

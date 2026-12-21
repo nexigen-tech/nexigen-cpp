@@ -22,8 +22,8 @@ The backbone of the **nexigen** ecosystem — an ultra-high performance C++23 co
 | `capabilities` | 198 |
 | `requirements` | 1526 |
 | `scenarios` | 4356 |
-| `adrs` | 71 |
-| `archived_changes` | 355 |
+| `adrs` | 72 |
+| `archived_changes` | 356 |
 <!-- architecture-facts:end -->
 
 ## 🛠️ Core Components
@@ -417,7 +417,7 @@ implicit source-location capture, and `flush() -> Status`). Link `nexigen::loggi
 per-thread SPSC shards; **up to 32 distinct producer threads** may log to one instance, and the
 first call on a thread registers its shard once (thread-local slot; steady state never touches
 a shared write index). An accepted enqueue — filter, stamp, argument pack, shard `try_push` —
-measures ≤ 20 ns median with zero allocations (Release-gated; the bench carries float +
+measures ≤ 25 ns median with zero allocations (Release-gated; ADR 0073; the bench carries float +
 `string_view` arguments); a filtered call ≈ 1 ns. Producers never block, spin, lock, or
 format, and never notice the consumer or another thread's stall. Threads past the pool capacity
 are dropped and counted. Cross-thread `set_level`/`level`/`dropped`/`pending`/`writer_*`
@@ -504,7 +504,8 @@ int main() {
 ### Running the `nexigen::logging` unit tests
 
 All five GCC build modes (including portable Release) must report `100% tests passed`
-(the numeric ≤ 20 ns latency gate is Release-only; correctness runs everywhere).
+(the numeric ≤ 25 ns latency gate is Release-only and applies on dedicated
+hardware; ADR 0073; correctness runs everywhere).
 The full local eight-cell matrix runs one cell at a time via
 `scripts/run-test-matrix.sh -j 64` (`quality/test-matrix.tsv`).
 

@@ -1590,7 +1590,8 @@ wake/stop and newer-barrier tests used tight scheduler-dependent bounds and a
 the superseded-barrier test observes the recorded request through a test-only
 `NEXIGEN_LOGGING_TESTING` accessor; the strict Release latency benchmark keeps
 its pinned measurement placement through the metered/anti-spam and suppression
-windows without changing the 20 ns gate. Both suites were then verified by 100
+windows without changing the then-current 20 ns gate (now 25 ns per
+ADR 0073). Both suites were then verified by 100
 consecutive clean runs in each canonical cell and the full sequential matrix.
 
 ## CI

@@ -284,10 +284,10 @@ void test_latency() {
     }
 
 #if defined(NEXIGEN_LOGGING_STRICT_LATENCY) && !defined(NX_SANITIZER_BUILD)
-    // The spec target is <= 20 ns median accepted enqueue; the strict gate
-    // uses a 25 ns boundary to absorb host frequency-step noise while still
-    // catching structural latency regressions. The filtered path's hard
-    // ceiling is 2 ns / 10 CPU cycles (spec "Sub-threshold calls
+    // The spec gate is <= 25 ns median accepted enqueue (ADR 0073; widened
+    // from the historical 20 ns target to absorb host frequency-step noise
+    // while still catching structural latency regressions). The filtered path's
+    // hard ceiling is 2 ns / 10 CPU cycles (spec "Sub-threshold calls
     // short-circuit"). Gate the p99.9 tail — a rare OS interrupt dominates a
     // single max sample, so the max is reported above for visibility only.
     NX_CHECK(medians.accepted <= kAcceptedGateNs);

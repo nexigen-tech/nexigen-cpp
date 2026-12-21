@@ -91,3 +91,14 @@ requirements: 1526
 scenarios: 4356
 adrs: 71
 archived_changes: 355
+
+## Final archive fact correction — logging-latency-gate-25ns
+
+The successor archive `logging-latency-gate-25ns` raised the current tree facts. The archived-facts contract now expects:
+
+requirements: 1526
+scenarios: 4356
+adrs: 72
+archived_changes: 356
+
+All other archived facts remain unchanged: modules 19, headers_total 620, headers_public 567, headers_detail 53, source_cpp 249, cli_tools 20, capabilities 198.

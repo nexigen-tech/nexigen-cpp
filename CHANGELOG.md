@@ -1,5 +1,34 @@
 # Changelog
 
+## Unreleased — logging-latency-gate-25ns
+
+Record the 25 ns strict logging latency gate as an explicit decision (ADR 0073)
+and synchronize the normative spec and active documentation; no production,
+test behavior, ratchet, coverage-exclusion, compile-budget or test-cycle-budget
+changes.
+
+- **Decision and spec delta.** Added
+  `docs/adr/0073-logging-latency-gate-25ns.md` (Accepted, 2026-12-21)
+  recording the 25 ns strict gate for accepted enqueue and metered+anti-spam
+  paths, the host frequency-step noise rationale, the dedicated-hardware
+  boundary (shared CI runners keep `NEXIGEN_STRICT_LATENCY_TESTS=OFF`),
+  unchanged filtered ceilings (3 ns / 2 ns), unchanged tracing/diagnostics
+  20 ns gates and rejected alternatives. Modified the
+  `logging/log-record` requirement `Hot-path latency budget` and its
+  `Release benchmark proves the bound` scenario from ≤ 20 ns to ≤ 25 ns
+  (requirement/scenario counts unchanged); kept `Budget excludes background
+  work` and historical ADR 0061 unchanged.
+- **Documentation and comments.** Updated `README.md`,
+  `docs/articles/logging.md`, `docs/articles/platform.md`,
+  `docs/project-analysis.md`, `docs/agents/quality-gates.md`, the logging
+  comment in `tests/CMakeLists.txt`, the comment in
+  `tests/logging/latency_test.cpp` and this changelog to the 25 ns gate and
+  ADR 0073. `kAcceptedGateNs = 25.0` and all assertions remain as committed
+  in `8e118f0d`.
+- **Facts after archive.** Requirements 1 526 and scenarios 4 356 unchanged;
+  ADRs 71 → 72; archived changes 355 → 356. All affected predecessor archives
+  receive append-only `adrs: 72` / `archived_changes: 356` amendments.
+
 ## Unreleased — scenario-traceability-wave4
 
 Bind the complete scenario sets of four more capabilities with truthful

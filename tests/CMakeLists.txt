@@ -149,7 +149,7 @@ add_executable(nexigen_logging_tests
     logging/log_daemon_config_test.cpp)
 target_link_libraries(nexigen_logging_tests PRIVATE nexigen_logging Threads::Threads)
 target_compile_definitions(nexigen_logging_tests PRIVATE NEXIGEN_LOGGING_TESTING)
-# Ворота латентности ≤20 ns включаются только в Release/RelWithDebInfo (design D18):
+# Ворота латентности логирования ≤25 ns (ADR 0073) включаются только в Release/RelWithDebInfo (design D18):
 # числа под Debug/санитайзерами нерепрезентативны, тест тогда проверяет только
 # корректность (bounded-time, non-blocking), но не наносекунды.
 if(NEXIGEN_STRICT_LATENCY_TESTS)
