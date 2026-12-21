@@ -206,6 +206,9 @@ jobs:
       - name: Check module layering
         run: python3 cmake/check_layering.py --root .
 
+      - name: Check layering review rules
+        run: python3 cmake/check_layering_review_rules.py --root .
+
       - name: Check detail privacy
         run: python3 cmake/check_detail_privacy.py --root .
 

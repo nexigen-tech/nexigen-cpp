@@ -1281,6 +1281,21 @@ if(NEXIGEN_COMPLEXITY_PYTHON)
     set_tests_properties(nexigen_layering_gate_selftest PROPERTIES
         LABELS "quality" TIMEOUT 120)
 
+    # Reviewed layering rules gate (spec quality/module-layering): library entry
+    # points, sibling daemon names and bare top-level detail namespaces.
+    add_test(NAME nexigen_layering_review_rules_gate
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/cmake/check_layering_review_rules.py"
+                --root "${PROJECT_SOURCE_DIR}")
+    set_tests_properties(nexigen_layering_review_rules_gate PROPERTIES
+        LABELS "quality" TIMEOUT 120)
+
+    add_test(NAME nexigen_layering_review_rules_gate_selftest
+        COMMAND bash -c
+                "\"${NEXIGEN_COMPLEXITY_PYTHON}\" \"${PROJECT_SOURCE_DIR}/cmake/check_layering_review_rules.py\" --self-test && \"${NEXIGEN_COMPLEXITY_PYTHON}\" \"${PROJECT_SOURCE_DIR}/tests/quality/layering_review_rules_gate_test.py\"")
+    set_tests_properties(nexigen_layering_review_rules_gate_selftest PROPERTIES
+        LABELS "quality" TIMEOUT 120)
+
     # Definitions-support registry gate (ADR 0051): validate the single
     # manifest consumed by CMake, layering, install-surface and packaging.
     add_test(NAME nexigen_definitions_support_gate
@@ -1754,6 +1769,14 @@ else()
     add_test(NAME nexigen_module_namespace_gate_selftest
         COMMAND sh -c "echo 'module-namespace selftest: skipped (python3 not found)'; exit 77")
     set_tests_properties(nexigen_module_namespace_gate_selftest PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
+    add_test(NAME nexigen_layering_review_rules_gate
+        COMMAND sh -c "echo 'layering-review-rules: skipped (python3 not found)'; exit 77")
+    set_tests_properties(nexigen_layering_review_rules_gate PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
+    add_test(NAME nexigen_layering_review_rules_gate_selftest
+        COMMAND sh -c "echo 'layering-review-rules selftest: skipped (python3 not found)'; exit 77")
+    set_tests_properties(nexigen_layering_review_rules_gate_selftest PROPERTIES
         SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
     add_test(NAME nexigen_viewer_duplication_gate
         COMMAND sh -c "echo 'viewer-duplication: skipped (python3 not found)'; exit 77")

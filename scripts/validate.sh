@@ -180,6 +180,8 @@ timed result_value "${TESTS_BUILD_DIR}/validate-result-value.log" \
     python3 cmake/check_result_value.py
 gate_filtered layering "${TESTS_BUILD_DIR}/validate-layering.log" \
     python3 cmake/check_layering.py
+timed layering_review_rules "${TESTS_BUILD_DIR}/validate-layering-review-rules.log" \
+    python3 cmake/check_layering_review_rules.py --root .
 timed architecture_docs "${TESTS_BUILD_DIR}/validate-architecture-docs.log" \
     python3 cmake/check_architecture_docs.py --root .
 timed link_graph "${TESTS_BUILD_DIR}/validate-link-graph.log" \

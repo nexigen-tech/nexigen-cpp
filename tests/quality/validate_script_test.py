@@ -28,6 +28,7 @@ GATE_SCRIPTS = (
     "check_complexity.py",
     "check_result_value.py",
     "check_layering.py",
+    "check_layering_review_rules.py",
     "check_architecture_docs.py",
     "check_link_graph.py",
 )

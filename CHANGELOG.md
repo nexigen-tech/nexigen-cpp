@@ -1,5 +1,43 @@
 # Changelog
 
+## Unreleased — layering-review-rules-gate
+
+Mechanize reviewed layering rules 2.5 (library entry points), 2.8 (sibling
+daemon names) and 3.4 (bare top-level `detail` namespaces) with a new
+fail-closed static gate; tooling, spec, tests, ADR and docs only.
+
+- **Gate.** Added `cmake/check_layering_review_rules.py` with `--root`,
+  `--layering` and `--self-test`: no exception baseline, comment/literal
+  masking preserving line numbers, complete 20-entry `DAEMON_MODULES` map
+  cross-checked against `check_layering.TOOL_MODULES` for the 11 shared
+  entries, own-daemon allowance, and exit 0/1/2 semantics. It reports
+  `layering-review-rules: ok (875 file(s), 3 rule(s) checked)` on the clean
+  tree.
+- **Tests and wiring.** Added `--self-test` fixtures and
+  `tests/quality/layering_review_rules_gate_test.py` binding the four new
+  `quality/module-layering` scenarios truthfully; wired the gate into
+  `scripts/run-quality-gates.sh`, `scripts/validate.sh`,
+  `tests/quality/validate_script_test.py`, `.github/workflows/ci.yml` and CTest
+  (`nexigen_layering_review_rules_gate` and
+  `nexigen_layering_review_rules_gate_selftest`, with exit-77 Python-absent
+  fallback). Updated `quality/traceability.tsv`.
+- **Spec, ADR and docs.** Added the `quality/module-layering` spec delta
+  (requirement `Reviewed layering rules have mechanical gates`, four scenarios;
+  requirements 1 526 → 1 527, scenarios 4 356 → 4 360 on archive),
+  `docs/adr/0076-layering-review-rules-gate.md`, architecture-rule status
+  updates (2.5 partial, 2.8, 3.4, 5.2 note, 5.3/7.4/2.12 partial existing-gate
+  coverage) and refinement log, `docs/agents/quality-gates.md` gate-table row
+  and `Layering review rules` section, and scenario-binding numbers
+  1 046 / 4 360 = 23.99 % (floor 23.92 unchanged, residual 3 314, wave 4
+  history retained).
+- **Verification.** `layering-review-rules-gate` static gates, new quality
+  tests, `scripts/run-quality-gates.sh`, `scripts/validate.sh --tier ci --j 64`
+  and the full sequential eight-cell `scripts/run-test-matrix.sh -j 64` passed
+  with no budget, floor, exclusion, production header, `.cpp`, module, rank or
+  target changes; after archive, facts are 19 modules, 620 headers (567 public
+  + 53 detail), `source_cpp` 249, CLI tools 20, capabilities 198, requirements
+  1 527, scenarios 4 360, ADRs 75 and archived changes 359.
+
 ## Unreleased — shrink-module-namespace-exceptions
 
 Replace 14 reviewed cross-module namespace forward declarations with existing

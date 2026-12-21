@@ -34,6 +34,7 @@ It is idempotent.
 | Sampled header cost (release bar) | `cmake/measure_header_cost.py`, `cmake/release_bar.py` (`header-cost`) | `cmake/header-cost-sample.txt`, `quality/header-cost.tsv` |
 | Latency budget + regression | `cmake/check_latency.py --budget`, `cmake/release_bar.py` (`latency`) | `quality/latency.tsv`, `quality/latency-budget.tsv`, `quality/latency-history.tsv` (nightly artifacts) |
 | Module layering | `cmake/check_layering.py` | `cmake/layering.tsv`, `cmake/layering-baseline.tsv`, `quality/shim-budget.tsv` |
+| Layering review rules | `cmake/check_layering_review_rules.py` | `include/nexigen/`, `src/`, `tools/nexigen-*` |
 | Architecture/documentation facts parity | `cmake/check_architecture_docs.py` | `docs/architecture.md`, `docs/project-brief.md`, `docs/project-overview-rus.md`, `docs/project-overview.md`, `README.md`, `cmake/layering.tsv`, `cmake/link-targets.tsv`, `include/nexigen/`, CMake targets, `openspec/specs/`, `docs/adr/` |
 | Docs drift (links, paths, legacy tokens) | `cmake/check_docs_links.py` | active docs (`README.md`, `TODO.md`, `GLOSSARY*.md`, `docs/*.md`, `docs/agents/*.md`, `docs/articles/**/*.md`, `docs/safety/**/*.md`), normative specs (`openspec/specs/**/*.md`; local links + legacy tokens, no path resolution), `cmake/docs-drift-allowlist.txt` |
 | Detail privacy | `cmake/check_detail_privacy.py` | `cmake/detail-api-baseline.tsv` |
@@ -71,18 +72,21 @@ annotations and missing global rows fail too. Staged module shares are
 computed from the same parsed spec headings, so one subsystem's annotations
 cannot hide a regression or stalled wave in another.
 
-Current wave 4 (ADR 0072): **1 042 / 4 356 scenarios = 23.92 %** globally
-(floor **23.92**; target 100 dated 2027-03-31), with module floors `app` 40.82
-(109/267), `com` 68.02 (134/197), `exec` 61.43 (282/459), `metrics` 23.68
-(81/342), `logging` 30.22 (120/397), new `chrono` 24.46 (57/233), plus
-unchanged `core` 8.63 (24/278), `canopen` 8.10 (9/111), `hw` 33.24 (123/370)
-and `synchro` 100.0 (98/98; target=floor=100, dateless). Wave 4 binds four
-complete capabilities (`hw/can/viewer`, `logging/multi-producer`,
-`chrono/time-base`, `exec/logging`) truthfully beside real assertions; the
-`hw/can/viewer` bindings live in the existing tool-local
-`tools/nexigen-canview/tests/` suite, so the scanner accepts annotations under
-both `tests/` and `tools/*/tests/`. The residual **3 314** scenarios remain
-staged for later waves. The self-test is registered as CTest
+Current after `layering-review-rules-gate` (ADR 0076): **1 046 / 4 360
+scenarios = 23.99 %** globally (floor **23.92** unchanged; target 100 dated
+2027-03-31), with module floors `app` 40.82 (109/267), `com` 68.02 (134/197),
+`exec` 61.43 (282/459), `metrics` 23.68 (81/342), `logging` 30.22 (120/397),
+`chrono` 24.46 (57/233), `core` 8.63 (24/278), `canopen` 8.10 (9/111), `hw`
+33.24 (123/370) and `synchro` 100.0 (98/98; target=floor=100, dateless). Wave
+4 (ADR 0072) history is retained: it bound **1 042 / 4 356 = 23.92 %**
+(measured 23.9210 %) across four complete capabilities
+(`hw/can/viewer`, `logging/multi-producer`, `chrono/time-base`,
+`exec/logging`) truthfully beside real assertions; the `hw/can/viewer`
+bindings live in the existing tool-local `tools/nexigen-canview/tests/` suite,
+so the scanner accepts annotations under both `tests/` and `tools/*/tests/`.
+`layering-review-rules-gate` adds four truthful `quality/module-layering`
+scenarios, moving the global share to **1 046 / 4 360 = 23.99 %** and leaving
+the residual **3 314** scenarios staged for later waves. The self-test is registered as CTest
 `nexigen_scenario_map_selftest` and covers global/module floor pass and fail,
 unknown module scope, target mismatch, dated/dateless target rules, unknown
 scenario/capability annotations, tool-local source recording and valid staged
@@ -101,13 +105,17 @@ real assertions.
 The follow-up `disambiguate-remaining-scenario-headings` renamed the remaining
 12 duplicate scenario headings across 7 capabilities (second occurrences only),
 so all existing scenario headings now have unique `(capability, scenario)`
-keys; with the uniqueness scenario added, all **4 356 scenario headings** are
-unique. Duplicate `Scenario:` headings within one capability fail
+keys; with the uniqueness scenario added, all **4 360 scenario headings** are
+unique after `layering-review-rules-gate` (wave 4's **4 356** headings plus the
+four new scenarios). Duplicate `Scenario:` headings within one capability fail
 `gen_scenario_map.py --check` naming the capability, heading and occurrence
-count (self-test covered). After wave 4, `quality/scenario-map.tsv` holds
+count (self-test covered). After `layering-review-rules-gate`,
+`quality/scenario-map.tsv` holds **1 046 data rows / 1 046 unique annotations**
+(1 042 after wave 4 plus the four reviewed-rules bindings) at **1 046 / 4 360 =
+23.99 %** globally (measured 23.99 %, floor **23.92** unchanged) with residual
+**3 314**; the ratchet holds **64 gates** (`chrono` added). Wave 4 history:
 **1 042 data rows / 1 042 unique annotations** (776 existing plus 266 wave-4
-bindings) at **1 042 / 4 356 = 23.92 %** globally (measured 23.9210 %) with
-residual **3 314**; the ratchet holds **64 gates** (`chrono` added).
+bindings) at **1 042 / 4 356 = 23.92 %** (measured 23.9210 %).
 
 ## RTTI policy
 
@@ -187,6 +195,51 @@ To add a module, create `include/nexigen/<module>/` and add its row to
 `cmake/layering.tsv`; an unranked directory under `include/nexigen/` fails the
 check. Changing a rank is a one-line, reviewed edit of the same table. The
 decision record is `docs/adr/0015-module-layering.md`.
+
+## Layering review rules
+
+```sh
+python3 cmake/check_layering_review_rules.py --root .
+python3 cmake/check_layering_review_rules.py --self-test
+```
+
+Mechanizes the objective reviewed rules in `docs/agents/architecture-rules.md`
+(ADR 0076) with no baseline or exception file: exit 0 is clean, 1 is a
+violation, and 2 is a missing or invalid input. Masking strips comments with
+raw strings and digit separators handled while preserving line numbers; rules
+2.5 and 3.4 also mask string/char literals, whereas rule 2.8 keeps string
+literals so a library string naming a sibling daemon is caught.
+
+- **Rule 2.5:** no `int main(` under `include/nexigen/` or `src/`, and no
+  `main.cpp`/`main.cc` under `include/` or `src/`; diagnostics name file, line
+  and rule (`library code defines an entry point`).
+- **Rule 2.8:** module code under `include/nexigen/<module>/` or
+  `src/<module>/` may not name a sibling daemon. The complete reviewed map
+  covers all 20 `tools/nexigen-*` directories: `hw` owns `nexigen-canmon`,
+  `nexigen-canrx`, `nexigen-canrx-hw`, `nexigen-cantx`, `nexigen-cantx-hw`,
+  `nexigen-canvbus` and `nexigen-canview`; `chrono` owns `nexigen-chronod`;
+  `exec` owns `nexigen-em` and `nexigen-exec`; `hub` owns `nexigen-hub`;
+  `logging` owns `nexigen-logd` and `nexigen-logview`; `metrics` owns
+  `nexigen-metricsd`; `phm` owns `nexigen-phmd`; `recorder` owns
+  `nexigen-recd`, `nexigen-export` and `nexigen-videoview`; `sm` owns
+  `nexigen-sm`; and `tracing` owns `nexigen-traced`. The 11 shared entries are
+  cross-checked against `check_layering.TOOL_MODULES`; an unknown tool
+  directory or stale entry fails closed (exit 2). Own wrapping daemon names
+  pass.
+- **Rule 3.4:** a `namespace detail` block must be nested under
+  `nexigen::<module>` (or deeper) for a module row in `cmake/layering.tsv`;
+  global `namespace detail`, `nexigen::detail` and foreign top-level detail
+  fail, while nested `nexigen::<module>::detail` remains allowed.
+
+The gate runs in `scripts/run-quality-gates.sh` immediately after
+`check_layering`, as a fail-closed `timed layering_review_rules` step in
+`scripts/validate.sh`, in CI as `Check layering review rules`, and as CTest
+`nexigen_layering_review_rules_gate` (whole tree) and
+`nexigen_layering_review_rules_gate_selftest` (script `--self-test` plus
+`tests/quality/layering_review_rules_gate_test.py`), with the Python-absent
+`Skipped` (exit 77) fallback pair. It reports
+`layering-review-rules: ok (875 file(s), 3 rule(s) checked)` on the clean tree.
+The decision record is ADR 0076.
 
 ## Architecture documentation parity
 
