@@ -1,5 +1,37 @@
 # Changelog
 
+## Unreleased — enforce-archived-facts
+
+Enforce archived change `expected-facts.tsv` in the normal architecture-docs
+static gate (ADR 0071), keeping amendment validation shared, legacy archives
+accepted and `--write` fail-closed.
+
+- **Gate enforcement.** `cmake/check_architecture_docs.py` adds
+  `check_archived_changes(root, facts)` scanning directories directly under
+  `openspec/changes/archive/` and validating every present
+  `expected-facts.tsv` strictly (archive-relative path and row/key on parse
+  errors), accepting matching `after` values or a valid append-only
+  `amendment.md` (`Date:`, `Status:`, structured fact lines and exact
+  reference), and failing closed naming archive path, expected/actual facts
+  and `amendment.md` reason. `run()` checks active and archived changes
+  together; `--write` refuses to rewrite any facts region while either has
+  errors, and `--check-change-facts <dir>` keeps its read-only
+  selected-change contract. Legacy archives without `expected-facts.tsv` remain
+  accepted; the shared runner/hooks/CTest/`scripts/validate.sh` all invoke the
+  same default gate and need no new step.
+- **Docs and tests.** Added ADR 0071, updated the archive-facts and
+  architecture-parity documentation in `docs/agents/quality-gates.md`,
+  `quality/traceability.tsv` and the `scripts/run-quality-gates.sh` header
+  comment. Extended `check_architecture_docs.py --self-test`,
+  `tests/quality/architecture_docs_gate_test.py` and
+  `tests/quality/architecture_facts_integration_test.py` for stale archives,
+  valid amendments, malformed archived facts, `--write` refusal and shared
+  runner/CTest entrypoint failure and recovery. Extended the scenario-map
+  scanner to accept `# @scenario` annotations in Python tests and bound the
+  five new `quality/architecture-facts` scenarios to the new gate tests so the
+  global scenario-binding share stays above its locked floor without touching
+  any ratchet threshold.
+
 ## Unreleased — mutation-wave1
 
 Add deterministic behavior-asserting tests in existing suites only, re-measure

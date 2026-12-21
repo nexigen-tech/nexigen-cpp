@@ -19,10 +19,10 @@
 | `source_cpp` | 249 |
 | `cli_tools` | 20 |
 | `capabilities` | 198 |
-| `requirements` | 1525 |
-| `scenarios` | 4351 |
-| `adrs` | 69 |
-| `archived_changes` | 353 |
+| `requirements` | 1526 |
+| `scenarios` | 4356 |
+| `adrs` | 70 |
+| `archived_changes` | 354 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение и принципы

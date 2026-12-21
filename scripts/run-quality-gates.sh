@@ -8,7 +8,7 @@
 #   JSON field vocabulary (single definition site in core)
 #   safety traceability (mandate table stays complete)
 #   module layering (rank table, foreign detail, shrink-only baseline)
-#   architecture docs (module ranks and the diagram match cmake/layering.tsv)
+#   architecture docs (module ranks, the diagram and active/archived change facts)
 #   docs links (active docs + normative specs: links; prose paths and legacy tokens)
 #   detail privacy (a public header does not include its module's detail/)
 #   link graph (target map, include-versus-link, rank direction, unused links)

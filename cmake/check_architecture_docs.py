@@ -26,11 +26,15 @@ The checker validates:
   `tools/*` pseudo-node and its arrows are ignored);
 * the generated facts region (`<!-- architecture-facts:begin -->` ..
   `<!-- architecture-facts:end -->`) in the four architecture documents and
-  `README.md`.
+  `README.md`;
+* active change `expected-facts.tsv` files (`before` must match computed facts)
+  and archived change `expected-facts.tsv` files (matching `after` values or a
+  valid `amendment.md`, while legacy archives without the file remain accepted).
 
 `--write` rewrites only the body between existing facts markers; check mode is
-read-only. `--show-facts` prints the computed fact table. `--self-test` runs the
-text-parser scenarios without reading the repository.
+read-only. `--write` refuses to rewrite while any active or archived
+change-facts error exists. `--show-facts` prints the computed fact table.
+`--self-test` runs the text-parser scenarios without reading the repository.
 
 Usage:
   check_architecture_docs.py [--root DIR] [--table PATH] [--docs PATH ...]
@@ -362,6 +366,53 @@ def check_active_changes(
                 errors.append(
                     f"{relative}: {key}: expected before {expected[key][0]}, "
                     f"actual {facts[key]}")
+    return errors
+
+
+def check_archived_changes(
+        root: Path, facts: dict[str, int] | None = None) -> list[str]:
+    """Validate archived expected-facts.tsv files, accepting valid amendments."""
+    if facts is None:
+        facts, fact_errors = collect_facts(root)
+        if fact_errors:
+            return fact_errors
+    archive_dir = root / "openspec" / "changes" / "archive"
+    if not archive_dir.is_dir():
+        return []
+    errors: list[str] = []
+    for change in sorted(archive_dir.iterdir(), key=lambda path: path.name):
+        if not change.is_dir():
+            continue
+        facts_path = change / EXPECTED_FACTS_NAME
+        if not facts_path.is_file():
+            continue
+        relative_dir = f"openspec/changes/archive/{change.name}"
+        relative = f"{relative_dir}/{EXPECTED_FACTS_NAME}"
+        expected, parse_errors = parse_expected_facts(
+            facts_path.read_text(encoding="utf-8"), source=relative)
+        if parse_errors:
+            errors.extend(parse_errors)
+            continue
+        mismatches: list[tuple[str, int, int]] = []
+        missing = False
+        for key in FACT_ORDER:
+            if key not in facts:
+                errors.append(
+                    f"{relative_dir}: computed fact '{key}' is unavailable")
+                missing = True
+            elif expected[key][1] != facts[key]:
+                mismatches.append((key, expected[key][1], facts[key]))
+        if missing or not mismatches:
+            continue
+        amendment_errors = validate_amendment(
+            change, [(key, actual) for key, _, actual in mismatches])
+        if not amendment_errors:
+            continue
+        for key, want, actual in mismatches:
+            errors.append(
+                f"{relative}: {key}: expected after {want}, actual {actual}")
+        for reason in amendment_errors:
+            errors.append(f"{relative_dir}/amendment.md: {reason}")
     return errors
 
 
@@ -1076,14 +1127,16 @@ def run(root: Path, table_path: Path, doc_paths: list[Path],
         return 1
 
     active_errors = check_active_changes(root, facts)
+    archived_errors = check_archived_changes(root, facts)
+    change_errors = active_errors + archived_errors
     if fact_docs is None:
         fact_docs = _default_fact_docs(root, doc_paths)
 
     if write:
-        if active_errors:
-            for message in active_errors:
+        if change_errors:
+            for message in change_errors:
                 print(message)
-            print(f"architecture-facts: {len(active_errors)} mismatch(es)")
+            print(f"architecture-facts: {len(change_errors)} mismatch(es)")
             return 1
         new_texts: dict[Path, str] = {}
         errors: list[str] = []
@@ -1111,7 +1164,7 @@ def run(root: Path, table_path: Path, doc_paths: list[Path],
         ranks, errors = parse_table(table_path.read_text(encoding="utf-8"))
     else:
         ranks, errors = {}, [f"architecture-docs: rank table not found: {table_path}"]
-    errors.extend(active_errors)
+    errors.extend(change_errors)
 
     authorities, authority_errors = load_authorities(root)
     errors.extend(authority_errors)
@@ -1341,6 +1394,47 @@ def _selftest() -> int:
         cases.append((
             "archived change phase",
             not errors and path == archived.resolve() and phase == "archived"))
+        cases.append((
+            "archived legacy accepted",
+            not check_archived_changes(root, facts)))
+        archived_tsv = EXPECTED_FACTS_HEADER + "\n" + "".join(
+            f"{key}\t{facts[key]}\t{facts[key]}\n" for key in FACT_ORDER)
+        (archived / EXPECTED_FACTS_NAME).write_text(
+            archived_tsv, encoding="utf-8")
+        cases.append((
+            "archived matching after accepted",
+            not check_archived_changes(root, facts)))
+        stale_archived_tsv = archived_tsv.replace(
+            f"requirements\t{facts['requirements']}\t"
+            f"{facts['requirements']}",
+            f"requirements\t{facts['requirements']}\t"
+            f"{facts['requirements'] - 1}")
+        (archived / EXPECTED_FACTS_NAME).write_text(
+            stale_archived_tsv, encoding="utf-8")
+        expect("archived stale rejected",
+               check_archived_changes(root, facts),
+               f"openspec/changes/archive/2026-12-19-archived-one/"
+               f"expected-facts.tsv: requirements: expected after "
+               f"{facts['requirements'] - 1}, actual {facts['requirements']}")
+        expect("archived stale amendment reason",
+               check_archived_changes(root, facts),
+               "amendment.md: file not found")
+        (archived / "proposal.md").write_text(
+            "See amendment.md for the correction.\n", encoding="utf-8")
+        (archived / "amendment.md").write_text(
+            "# Amendment\n\nDate: 2026-12-19\nStatus: accepted\n\n"
+            f"- requirements: **{facts['requirements']}**\n",
+            encoding="utf-8")
+        cases.append((
+            "archived valid amendment accepted",
+            not check_archived_changes(root, facts)))
+        (archived / EXPECTED_FACTS_NAME).write_text(
+            stale_archived_tsv.replace(EXPECTED_FACTS_HEADER, "bad header"),
+            encoding="utf-8")
+        expect("archived malformed rejected",
+               check_archived_changes(root, facts),
+               "openspec/changes/archive/2026-12-19-archived-one/"
+               "expected-facts.tsv:1: expected header")
         _, _, errors = resolve_change_phase(
             root, "openspec/changes/archive")
         expect("archive root rejected", errors, "expected openspec/changes/")
@@ -1455,7 +1549,11 @@ def _selftest() -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(
+        description=__doc__.splitlines()[0],
+        epilog="Default check mode validates active and archived change "
+               "expected-facts.tsv records (archived drift requires a valid "
+               "amendment.md).")
     parser.add_argument("--root", default=".")
     parser.add_argument("--table", default=DEFAULT_TABLE)
     parser.add_argument("--docs", nargs="+", default=list(DEFAULT_DOCS))

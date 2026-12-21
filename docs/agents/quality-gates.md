@@ -56,7 +56,8 @@ the CCN budget.
 
 `python3 cmake/gen_scenario_map.py --root . --check` scans exact
 `@scenario <capability>#<Scenario: heading>` annotations under `tests/`
-(`.cpp`, `.hpp`, `.sh`), validates capability and scenario names against
+(C++/C++ header `//`, shell/Python `#` comments), validates capability and
+scenario names against
 `openspec/specs/**/spec.md`, regenerates `quality/scenario-map.tsv`
 (header + bound rows, unchanged schema) and enforces every
 `traceability.scenario` row in `quality/ratchet.tsv`. Global scope `-` is
@@ -70,15 +71,16 @@ annotations and missing global rows fail too. Staged module shares are
 computed from the same parsed spec headings, so one subsystem's annotations
 cannot hide a regression or stalled wave in another.
 
-Current wave 3 (ADR 0069): **771 / 4 351 scenarios = 17.72 %** globally
+Current wave 3 (ADR 0069): **776 / 4 356 scenarios = 17.81 %** globally
 (floor **17.72**; target 100 dated 2027-03-31), with module floors `app` 40.82
 (109/267), `com` 68.02 (134/197), `exec` 49.45 (227/459), new `metrics` 23.68
 (81/342) and `logging` 15.61 (62/397), plus unchanged `core` 8.63 (24/278),
 `canopen` 8.10 (9/111), `hw` 7.29 (27/370) and `synchro` 100.0 (98/98;
 target=floor=100, dateless). Wave 3 binds four complete capabilities
 (`exec/app-suite`, `metrics/metric-provider`, `com/event-system`,
-`logging/file-logger`) truthfully beside real assertions; the residual 3 580
-scenarios stay staged for later waves. The self-test is registered as CTest
+`logging/file-logger`) truthfully beside real assertions; `enforce-archived-facts`
+binds its five `quality/architecture-facts` gate scenarios to the Python gate
+tests, leaving the residual 3 580 scenarios staged for later waves. The self-test is registered as CTest
 `nexigen_scenario_map_selftest` and covers global/module floor pass and fail,
 unknown module scope, target mismatch, dated/dateless target rules, unknown
 scenario/capability annotations and valid staged rows. Wave 2 (ADR 0066,
@@ -96,9 +98,10 @@ so all existing scenario headings now have unique `(capability, scenario)`
 keys; with the uniqueness scenario added, all **4 351 scenario headings** are
 unique. Duplicate `Scenario:` headings within one capability now fail
 `gen_scenario_map.py --check` naming the capability, heading and occurrence
-count (self-test covered). `quality/scenario-map.tsv` now holds **771 data
-rows / 771 unique annotations** at **771 / 4 351 = 17.72 %** globally with
-residual **3 580**; the ratchet grows from 61 to **63 gates**.
+count (self-test covered). After `enforce-archived-facts`, `quality/scenario-map.tsv`
+holds **776 data rows** (the 771 wave-3 rows plus five bound archived-facts
+scenarios) at **776 / 4 356 = 17.81 %** globally with residual **3 580**; the
+ratchet remains **63 gates** with the same thresholds.
 
 ## RTTI policy
 
@@ -223,18 +226,27 @@ The gate checks four authorities against the published documents (ADR 0015 rule
   `include/nexigen/` (guarded optional headers included). A missing edge fails as
   `missing edge A -> B` and an extra edge as `extra edge A -> B`; the
   `tools/*` pseudo-node and its arrows are ignored.
+- **Change facts.** Every active change carrying `expected-facts.tsv` must have
+  its `before` value equal computed facts, and every archived change carrying
+  `expected-facts.tsv` must match computed facts via `after` or a valid
+  `amendment.md` (see Archive facts verification). Legacy archives without the
+  file remain accepted, and `--write` refuses while any active or archived
+  change-fact error exists.
 
-`--self-test` covers the text-parser and facts-region failure modes; the synthetic
-tree scenarios in `tests/quality/architecture_docs_gate_test.py` exercise stale,
-missing, duplicated, nested and unbalanced regions, `--write` idempotence and
-refusal, wrong/absent/ambiguous target and type, wrong header counts, missing and
-extra diagram edges, tools arrows and all rank/placement regressions.
-`tests/quality/architecture_facts_integration_test.py` verifies the entrypoints
-on a temporary copy of the tree: the shared runner and the CTest gate command
-both fail on the same stale fact, and `.githooks/pre-commit` blocks a staged
-stale document. The gate runs in `scripts/run-quality-gates.sh`, the hooks,
-`scripts/validate.sh` and as the `nexigen_architecture_docs_gate` /
-`nexigen_architecture_docs_gate_selftest` /
+`--self-test` covers the text-parser, facts-region and archived-change failure
+modes; the synthetic tree scenarios in
+`tests/quality/architecture_docs_gate_test.py` exercise stale, missing,
+duplicated, nested and unbalanced regions, `--write` idempotence and refusal,
+wrong/absent/ambiguous target and type, wrong header counts, missing and extra
+diagram edges, tools arrows and all rank/placement regressions. It also covers
+active and archived change facts, valid archived amendments and malformed
+archived expected-facts files. `tests/quality/architecture_facts_integration_test.py`
+verifies the entrypoints on a temporary copy of the tree: the shared runner
+and the CTest gate command both fail on the same stale fact or stale archived
+change (and pass after a valid amendment/reference), and `.githooks/pre-commit`
+blocks a staged stale document. The gate runs in
+`scripts/run-quality-gates.sh`, the hooks, `scripts/validate.sh` and as the
+`nexigen_architecture_docs_gate` / `nexigen_architecture_docs_gate_selftest` /
 `nexigen_architecture_facts_integration_test` CTest entries beside the layering
 gate.
 
@@ -251,13 +263,16 @@ enforces this for every active change directory under `openspec/changes/<slug>`:
 a missing or malformed file fails naming the full path
 (`openspec/changes/<slug>/expected-facts.tsv`) and parser row or missing key;
 a valid file whose `before` value differs from the computed fact fails naming
-the change path, fact, expected `before` and actual value, and `--write`
-refuses to rewrite any fact region while such an error exists; archived legacy
-changes without the file remain accepted. `--check-change-facts <dir>` remains
-the read-only selected-change phase comparator (including archived `after` and
-amendment verification) run during close-out; the fast
-`scripts/run-quality-gates.sh` ladder does not invoke it, because archived
-changes legitimately diverge as later changes raise facts.
+the change path, fact, expected `before` and actual value. The same gate also
+validates every archived change under `openspec/changes/archive/<date>-<slug>`
+that carries `expected-facts.tsv`: matching `after` values pass, a mismatch
+passes only with a valid amendment (rules in item 3), and malformed archived
+files fail closed naming the archive-relative path and row/missing key.
+Archived legacy changes without the file remain accepted. `--write` refuses to
+rewrite any fact region while any active or archived change-fact error exists.
+`--check-change-facts <dir>` remains the read-only selected-change phase
+comparator (active before/after or archived after/amendment verification) run
+during close-out and is unchanged.
 
 1. **Before completing close-out tasks or archiving:** run
    `python3 cmake/check_architecture_docs.py --root . --check-change-facts openspec/changes/<slug>`.
@@ -269,7 +284,9 @@ changes legitimately diverge as later changes raise facts.
    `python3 cmake/check_architecture_docs.py --root . --write`, then run
    `python3 cmake/check_architecture_docs.py --root . --check-change-facts openspec/changes/archive/<date>-<slug>`.
    It exits 0 when computed facts match `after`; otherwise it exits 1 with each
-   fact mismatch and any amendment errors.
+   fact mismatch and any amendment errors. The same check runs for every
+   archived change in the normal architecture-docs static gate after each
+   archive.
 3. **Mismatch and amendments:** an archived mismatch passes only when the
    archived change has a non-empty `amendment.md` containing a
    `Date: YYYY-MM-DD` line, a `Status:` line, a structured start-of-line fact
@@ -279,11 +296,14 @@ changes legitimately diverge as later changes raise facts.
    not count), and an exact `amendment.md` filename/path reference token from
    at least one of `proposal.md`, `design.md` or `tasks.md` (a bare filename,
    relative or directory-prefixed path, or markdown link counts; substrings
-   such as `old-amendment.md` or `amendment.md.bak` do not); the check then
-   exits 0 reporting the amended keys. Otherwise it
-   exits 1 naming every failed condition. Missing/malformed
-   `expected-facts.tsv`, invalid change paths and combining
-   `--check-change-facts` with `--write` exit 2 without writing.
+   such as `old-amendment.md` or `amendment.md.bak` do not); the selected
+   check then exits 0 reporting the amended keys and the normal static gate
+   accepts the archive. Otherwise the check exits 1 naming every failed
+   condition and the normal gate fails naming the archive path, mismatched
+   fact and amendment reason. Missing/malformed `expected-facts.tsv`, invalid
+   change paths and combining `--check-change-facts` with `--write` exit 2
+   without writing; malformed archived files also fail the normal gate without
+   writing.
 4. **Post-archive spec restructures:** splitting, renaming or removing
    requirements or scenarios is a new change with its own spec delta. If such a
    restructure is folded into an archived change after the fact, the archived
@@ -307,9 +327,11 @@ changes legitimately diverge as later changes raise facts.
    the affected archive with `Date:`, `Status:`, structured `<fact>: <actual>`
    lines for every mismatched key, and an exact `amendment.md` reference from
    its `proposal.md`/`design.md`/`tasks.md`, all in the same commit as the new
-   archive; verify both with `--check-change-facts`. The fast
-   `scripts/run-quality-gates.sh` ladder deliberately does not invoke archived
-   checks, so close-out must run this explicitly and never leave a stale tail.
+   archive; verify both with `--check-change-facts`. The normal
+   architecture-docs static gate (`scripts/run-quality-gates.sh`, hooks, CTest
+   and `scripts/validate.sh`) now enforces every archived `expected-facts.tsv`
+   and amendment, so successor amendments must be present in the same commit
+   and a stale tail fails the gate instead of relying on discipline.
 
 ## Docs drift
 

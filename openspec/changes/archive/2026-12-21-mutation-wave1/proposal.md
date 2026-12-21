@@ -132,3 +132,5 @@ behavior; no spec delta is required.
   (567 public + 53 detail), `source_cpp` 249, CLI tools 20, capabilities 198,
   requirements 1 525, scenarios 4 351 unchanged; ADRs **68 → 69**, archived
   changes **352 → 353**.
+
+See [amendment.md](amendment.md) for the successor archive fact correction.

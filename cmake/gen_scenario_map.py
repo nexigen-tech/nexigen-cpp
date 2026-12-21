@@ -7,7 +7,7 @@ Annotations use the form
 // @scenario core/result#Success is representable
 ```
 
-in a test source. The capability must exist as `openspec/specs/<capability>/spec.md`
+in a test source (C++ `//`, shell or Python `#` comment). The capability must exist as `openspec/specs/<capability>/spec.md`
 and the scenario must be one of its `Scenario:` headings. The script writes
 `quality/scenario-map.tsv` and prints the bound share.
 
@@ -33,7 +33,7 @@ RATCHET = "quality/ratchet.tsv"
 SPEC_ROOT = "openspec/specs"
 SCENARIO = re.compile(r"^#+\s*Scenario:\s*(.+?)\s*$")
 ANNOTATION = re.compile(r"@scenario\s+([A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)+)#(.+?)\s*$")
-SOURCE_SUFFIXES = (".cpp", ".hpp", ".sh")
+SOURCE_SUFFIXES = (".cpp", ".hpp", ".sh", ".py")
 
 
 def scenarios(root: Path) -> dict[str, list[str]]:
@@ -311,6 +311,18 @@ def self_test() -> int:
         if any("duplicate scenario heading" in error for error in errors):
             print(f"self-test FAILED: restored fixture still reports duplicate: {errors}")
             return 1
+
+        py_test = root / "tests/core/core_py_test.py"
+        py_test.write_text(
+            "# @scenario core/result#Conflict has stable value and naming\n",
+            encoding="utf-8")
+        rows, errors, share, _stats, _ratchet = evaluate(root, check=False)
+        if errors or abs(share - 80.0) > 1e-9 or not any(
+                row[3] == "tests/core/core_py_test.py" for row in rows):
+            print(f"self-test FAILED: Python test annotation not accepted: "
+                  f"errors={errors} share={share}")
+            return 1
+        py_test.unlink()
 
         (root / "tests/core/core_test.cpp").write_text(
             "// @scenario core/result#Missing scenario\n", encoding="utf-8")

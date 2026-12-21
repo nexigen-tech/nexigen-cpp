@@ -140,6 +140,93 @@ def run_change_facts(root: Path,
 
 
 class ArchitectureFactsIntegrationTest(unittest.TestCase):
+    def test_shared_runner_and_ctest_enforce_archived_change_facts(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = copy_repo(Path(temporary))
+            init_git(root)
+            (root / "build-matrix").mkdir()
+            (root / "build-matrix" / "test-matrix-summary.tsv").write_text(
+                "", encoding="utf-8")
+            archived = "openspec/changes/archive/2026-12-21-mutation-wave1"
+            fixture = root / archived
+            proposal = fixture / "proposal.md"
+            amendment = fixture / "amendment.md"
+            if amendment.exists():
+                amendment.unlink()
+            facts = show_facts(root)
+            stale_after = dict(facts)
+            stale_after["requirements"] = facts["requirements"] - 1
+            write_expected_facts(fixture / "expected-facts.tsv",
+                                 facts, stale_after)
+            expected_error = (
+                f"{archived}/expected-facts.tsv: requirements: expected after "
+                f"{facts['requirements'] - 1}, actual {facts['requirements']}")
+
+            build_dir = Path(temporary) / "ctest-build"
+            build_dir.mkdir()
+            (build_dir / "CTestTestfile.cmake").write_text(
+                "add_test(nexigen_architecture_docs_gate "
+                f"\"{sys.executable}\" "
+                f"\"{root / 'cmake' / 'check_architecture_docs.py'}\" "
+                f"--root \"{root}\")\n",
+                encoding="utf-8",
+            )
+
+            def run_ctest() -> subprocess.CompletedProcess[str]:
+                return subprocess.run(
+                    ["ctest", "--test-dir", str(build_dir),
+                     "-R", "^nexigen_architecture_docs_gate$",
+                     "--output-on-failure"],
+                    capture_output=True,
+                    text=True,
+                    timeout=120,
+                )
+
+            runner = subprocess.run(
+                ["bash", str(root / "scripts" / "run-quality-gates.sh")],
+                cwd=root,
+                capture_output=True,
+                text=True,
+                timeout=240,
+            )
+            self.assertNotEqual(runner.returncode, 0,
+                                runner.stdout + runner.stderr)
+            self.assertIn(expected_error, runner.stdout)
+            self.assertIn(f"{archived}/amendment.md: file not found",
+                          runner.stdout)
+
+            ctest = run_ctest()
+            self.assertNotEqual(ctest.returncode, 0,
+                                ctest.stdout + ctest.stderr)
+            self.assertIn(expected_error, ctest.stdout)
+            self.assertIn(f"{archived}/amendment.md: file not found",
+                          ctest.stdout)
+
+            proposal.write_text(
+                proposal.read_text(encoding="utf-8")
+                + "\nSee amendment.md for the corrected fact.\n",
+                encoding="utf-8")
+            amendment.write_text(
+                "# Amendment\n\n"
+                "Date: 2026-12-21\n"
+                "Status: accepted\n\n"
+                f"- requirements: **{facts['requirements']}**\n",
+                encoding="utf-8")
+
+            amended_runner = subprocess.run(
+                ["bash", str(root / "scripts" / "run-quality-gates.sh")],
+                cwd=root,
+                capture_output=True,
+                text=True,
+                timeout=240,
+            )
+            self.assertEqual(amended_runner.returncode, 0,
+                             amended_runner.stdout + amended_runner.stderr)
+
+            amended_ctest = run_ctest()
+            self.assertEqual(amended_ctest.returncode, 0,
+                             amended_ctest.stdout + amended_ctest.stderr)
+
     def test_shared_runner_and_ctest_fail_together(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = copy_repo(Path(temporary))

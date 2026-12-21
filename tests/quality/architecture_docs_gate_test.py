@@ -274,6 +274,7 @@ class GateTest(unittest.TestCase):
         self.assertIn(f"{change}/expected-facts.tsv: missing fact 'modules'",
                       output)
 
+    # @scenario quality/architecture-facts#Legacy archive without expected-facts remains accepted
     def test_gate_accepts_archived_changes_without_expected_facts(self) -> None:
         self.assertFalse(
             (self.root / "openspec/changes/archive/change-a" /
@@ -281,6 +282,73 @@ class GateTest(unittest.TestCase):
         code, output = self.run_gate()
         self.assertEqual(code, 0, output)
         self.assertNotIn("expected-facts.tsv", output)
+
+    # @scenario quality/architecture-facts#Stale archived change without amendment fails the static gate
+    def test_gate_rejects_stale_archived_change_without_amendment(self) -> None:
+        change = "openspec/changes/archive/change-a"
+        self.write(f"{change}/proposal.md", "# Proposal\n")
+        facts, _ = docs_gate.collect_facts(self.root)
+        stale_after = dict(facts)
+        stale_after["requirements"] = facts["requirements"] - 1
+        self.write_change_facts(change, after=stale_after)
+        code, output = self.run_gate()
+        self.assertEqual(code, 1, output)
+        self.assertIn(
+            f"{change}/expected-facts.tsv: requirements: expected after "
+            f"{facts['requirements'] - 1}, actual {facts['requirements']}",
+            output)
+        self.assertIn(f"{change}/amendment.md: file not found", output)
+
+    # @scenario quality/architecture-facts#Valid amendment passes the static gate
+    def test_gate_accepts_archived_change_with_valid_amendment(self) -> None:
+        change = "openspec/changes/archive/change-a"
+        self.write(f"{change}/proposal.md",
+                   "Correction record: see amendment.md for details.\n")
+        facts, _ = docs_gate.collect_facts(self.root)
+        stale_after = dict(facts)
+        stale_after["requirements"] = facts["requirements"] - 1
+        self.write_change_facts(change, after=stale_after)
+        self.write(f"{change}/amendment.md",
+                   "# Amendment\n\n"
+                   "Date: 2026-12-19\n"
+                   "Status: accepted\n\n"
+                   f"- requirements: **{facts['requirements']}**\n")
+        code, output = self.run_gate()
+        self.assertEqual(code, 0, output)
+        self.assertIn("architecture-docs: ok", output)
+
+    # @scenario quality/architecture-facts#Malformed archived expected-facts fails closed
+    def test_gate_rejects_malformed_archived_expected_facts(self) -> None:
+        change = "openspec/changes/archive/change-a"
+        self.write(f"{change}/expected-facts.tsv", "bad header\n")
+        code, output = self.run_gate()
+        self.assertEqual(code, 1, output)
+        self.assertIn(
+            f"{change}/expected-facts.tsv:1: expected header", output)
+
+    # @scenario quality/architecture-facts#Write mode refuses while archived facts drift
+    def test_write_refuses_when_archived_change_is_stale(self) -> None:
+        change = "openspec/changes/archive/change-a"
+        self.write(f"{change}/proposal.md", "# Proposal\n")
+        facts, _ = docs_gate.collect_facts(self.root)
+        stale_after = dict(facts)
+        stale_after["requirements"] = facts["requirements"] - 1
+        self.write_change_facts(change, after=stale_after)
+        path = self.root / "docs" / "project-brief.md"
+        stale = path.read_text(encoding="utf-8").replace(
+            "| `modules` | 7 |", "| `modules` | 99 |")
+        path.write_text(stale, encoding="utf-8")
+        before = self.file_snapshot()
+
+        code, output = self.run_gate(write=True)
+        self.assertEqual(code, 1, output)
+        self.assertIn(
+            f"{change}/expected-facts.tsv: requirements: expected after "
+            f"{facts['requirements'] - 1}, actual {facts['requirements']}",
+            output)
+        self.assertIn("architecture-facts:", output)
+        self.assertIn("mismatch(es)", output)
+        self.assertEqual(self.file_snapshot(), before)
 
     def test_write_fails_on_active_change_errors_before_rewriting(self) -> None:
         change = "openspec/changes/active-bad"
