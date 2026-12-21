@@ -221,3 +221,7 @@ exclusions.
   `app/detail/telemetry_core_impl.hpp`, `synchro/detail/*_impl.hpp`) are
   separate future waves with their own measurement and ADR. Do not mix them
   into coverage wave 2.
+
+## Amendment reference
+
+See [amendment.md](amendment.md) for the append-only archived-facts correction recorded after successor archives raised the current tree facts.

@@ -202,3 +202,7 @@ remain colocated and are classified test-only), not in product libraries.
   and a clean product coverage baseline. Do not mix further test splits or
   product-backlog work into that wave; any future relocation of colocated tool
   tests is a separate layout decision, not a silent coverage change.
+
+## Amendment reference
+
+See [amendment.md](amendment.md) for the append-only archived-facts correction recorded after successor archives raised the current tree facts.

@@ -212,3 +212,7 @@ No new `include/` or `src/` file may be created by this change.
   public headers, and any measured residual support floor recorded in ADR 0062.
   Treat them as separate waves only with deterministic graph payoff; do not
   reopen coverage/test-architecture work in this change.
+
+## Amendment reference
+
+See [amendment.md](amendment.md) for the append-only archived-facts correction recorded after successor archives raised the current tree facts.

@@ -168,3 +168,7 @@ header is unavoidable, stop and update facts/design before adding it.
   >50 headers), plus 8 intentional JSON keepers/10 reachable headers. Do not
   mix scenario-traceability, tidy/mutation or product-backlog work into this
   wave; schedule them separately with measured payoff.
+
+## Amendment reference
+
+See [amendment.md](amendment.md) for the append-only archived-facts correction recorded after successor archives raised the current tree facts.

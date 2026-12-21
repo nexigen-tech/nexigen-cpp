@@ -22,3 +22,14 @@ splits (renamed test and implementation paths and their updated counts) that
 recorded values are `143 rows / 450 findings`, also documented in
 `docs/agents/quality-gates.md`, `docs/project-overview-rus.md`,
 `quality/traceability.tsv` and `CHANGELOG.md`.
+
+## Final archive fact correction
+
+The successor archives through `mutation-wave1` raised the current tree facts. The archived-facts contract now expects:
+
+requirements: 1525
+scenarios: 4351
+adrs: 69
+archived_changes: 353
+
+All other archived facts remain unchanged: modules 19, headers_total 620, headers_public 567, headers_detail 53, source_cpp 249, cli_tools 20, capabilities 198.

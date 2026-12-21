@@ -165,3 +165,7 @@ unavoidable (prefer existing suites). Keep test functions CCN ≤12 target
   `app/application` 72, `exec/process-supervision` 78 and remaining hw/can
   capabilities; reuse the module-floor mechanism and truthfulness rule. Do not
   bulk-annotate in a single wave.
+
+## Amendment reference
+
+See [amendment.md](amendment.md) for the append-only archived-facts correction recorded after successor archives raised the current tree facts.

@@ -114,3 +114,7 @@ Keep test CCN ≤12 target (≤15 hard); no fixed sleeps, retries or quarantine.
   Confirm `openspec list` empty and `git status` clean after commit.
 
 Archive evidence: archived as `2026-12-21-tidy-critical-burndown`; graph updated, architecture facts written twice (second clean, `archived_changes` 352), successor amendments appended to the five affected Dec-21 archives and all pass `--check-change-facts`; commit verified `openspec list` empty and `git status` clean.
+
+## Amendment reference
+
+See [amendment.md](amendment.md) for the append-only archived-facts correction recorded after successor archives raised the current tree facts.

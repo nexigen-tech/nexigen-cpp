@@ -57,3 +57,13 @@ The follow-up `tidy-critical-burndown` archived and raised the tree total to 352
 archived_changes: 352
 
 All other archived facts remain unchanged: modules 19, headers 620 (567 public + 53 detail), `source_cpp` 249, CLI tools 20, capabilities 198, requirements 1 525, scenarios 4 351, ADRs 68.
+
+## Final archive fact correction
+
+The successor archives through `mutation-wave1` raised the current tree facts. The archived-facts contract now expects:
+
+scenarios: 4351
+adrs: 69
+archived_changes: 353
+
+All other archived facts remain unchanged: modules 19, headers_total 620, headers_public 567, headers_detail 53, source_cpp 249, cli_tools 20, capabilities 198, requirements 1525.

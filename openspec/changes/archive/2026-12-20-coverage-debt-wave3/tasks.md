@@ -126,3 +126,7 @@ New tests belong in existing suites; keep test functions within CCN ≤12 target
 - Remaining quality debt after this change is owned by separate changes:
   scenario traceability wave 1, mutation/tidy baselines, compile-surface wave 4
   residual floors and product backlog. Do not mix them into coverage wave 3.
+
+## Amendment reference
+
+See [amendment.md](amendment.md) for the append-only archived-facts correction recorded after successor archives raised the current tree facts.

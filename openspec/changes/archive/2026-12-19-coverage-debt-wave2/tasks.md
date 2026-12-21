@@ -171,3 +171,7 @@ existing suites unless a deterministic test seam is proven necessary.
 - Remaining quality debt after this change: compile-surface wave 3 (separate
   change), scenario-level traceability, strict OpenSpec long requirements and
   product backlogs. Do not fold those into this coverage change.
+
+## Amendment reference
+
+See [amendment.md](amendment.md) for the append-only archived-facts correction recorded after successor archives raised the current tree facts.

@@ -169,3 +169,7 @@ the leading TSV columns.
   metrics as acceptance evidence and the hardened timing protocol as
   corroboration. Do not start compile-surface wave 4 until task 6.4 facts and
   the protocol self-tests are committed and green.
+
+## Amendment reference
+
+See [amendment.md](amendment.md) for the append-only archived-facts correction recorded after successor archives raised the current tree facts.
