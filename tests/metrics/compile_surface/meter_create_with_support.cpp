@@ -23,6 +23,7 @@ int main() {
     if (!meter.has_value()) {
         return 1;
     }
+    // @scenario metrics/metric-provider#Meter is the only instrument factory
     const auto counter = (*meter)->create_counter<>("counter");
     const auto gauge = (*meter)->create_gauge<std::int64_t>("gauge");
     const auto state = (*meter)->create_state<>("state");
@@ -35,6 +36,7 @@ int main() {
         !exponential_histogram) {
         return 1;
     }
+    // @scenario metrics/metric-provider#Meter creation uses installed support
     (*counter)->inc();
     (*gauge)->set(2);
     if (!(*state)->set("ready")) {

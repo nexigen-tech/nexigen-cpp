@@ -569,6 +569,7 @@ void test_control_handlers() {
 
     // A running application can be force-restarted by PHM recovery.
     NX_CHECK(send_command(manifest, "restart alpha", "cmd_restart_ok alpha"));
+    // @scenario exec/app-suite#Restart request relaunches the application
     // @scenario exec/process-supervision#Each recovery restart spends one attempt
     NX_CHECK(wait_until(
         [&] {
@@ -772,6 +773,41 @@ void test_manager_settings_write_failures() {
     }
 }
 
+void test_phm_restart_exited_application() {
+    const std::string root = unique_dir("restart_exited");
+    const std::string artifacts = unique_dir("restart_exited_artifacts");
+    exec::SuiteManifest manifest = base_manifest(root, artifacts);
+    exec::AppSpec alpha =
+        app_spec("alpha", "/bin/sh", "exit 0", exec::ImpactOnAppSuiteOperability::Not_impact);
+    alpha.type = exec::ProcessType::Oneshot;
+    first_config(alpha).restart_attempts = 1;
+    first_config(alpha).restart_delay_s = 0;
+    manifest.apps.push_back(alpha);
+    std::filesystem::create_directories(root);
+    write_config(manifest, "in_progress=0\n");
+
+    std::string suite_dir;
+    NX_CHECK(start_with_host(manifest, suite_dir));
+    const std::string events = events_of(manifest);
+    NX_CHECK(wait_until(
+        [&] {
+            const exec::SuiteStatus status = read_status(suite_dir);
+            const exec::SuiteAppStatus app = find_app(status, "alpha");
+            return app.state == contracts::AppState::Exited && app.attempt == 1U;
+        },
+        8000));
+    NX_CHECK(send_command(manifest, "restart alpha", "cmd_restart_ok alpha"));
+    // @scenario exec/app-suite#PHM restart bypasses the normal-exit rule
+    NX_CHECK(wait_until(
+        [&] {
+            const exec::SuiteAppStatus app = find_app(read_status(suite_dir), "alpha");
+            return app.attempt == 2U;
+        },
+        5000));
+    NX_CHECK(contains(read_text(events), "cmd_restart_ok alpha"));
+    finish(manifest, suite_dir);
+}
+
 } // namespace
 
 int main() {
@@ -783,6 +819,7 @@ int main() {
     run_suite("control_logging_unavailable", test_control_logging_unavailable);
     run_suite("dependency_gating", test_dependency_gating_gate_off);
     run_suite("settings_write", test_manager_settings_write_failures);
+    run_suite("restart_exited", test_phm_restart_exited_application);
     const int failures = g_failures;
     std::printf("total: %d checks, %d failed\n", g_checks, failures);
     return failures;

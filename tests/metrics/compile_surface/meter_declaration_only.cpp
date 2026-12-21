@@ -13,10 +13,44 @@
 
 namespace {
 
+template <class T>
+concept Complete = requires { sizeof(T); };
+
 static_assert(!std::is_constructible_v<nexigen::metrics::MeterPasskey>,
               "the passkey must stay private to Meter");
 static_assert(std::is_class_v<nexigen::metrics::MetricProvider>);
 static_assert(std::formattable<nexigen::metrics::MeterPasskey, char>);
+// @scenario metrics/metric-provider#Meter creation goes through the provider
+static_assert(!std::is_constructible_v<nexigen::metrics::Meter>,
+              "a Meter must only be obtainable from MetricProvider::get_meter");
+// @scenario metrics/metric-provider#Declaration headers stay lightweight
+static_assert(
+    !Complete<nexigen::metrics::Counter<nexigen::metrics::ConcurrencyPolicy::SingleThreaded,
+                                        nexigen::metrics::AccessPolicy::Readable,
+                                        nexigen::metrics::ResetPolicy::Cumulative>>);
+static_assert(
+    !Complete<nexigen::metrics::Gauge<
+        std::int64_t, nexigen::metrics::ConcurrencyPolicy::SingleThreaded,
+        nexigen::metrics::AccessPolicy::Readable, nexigen::metrics::ResetPolicy::Cumulative>>);
+static_assert(
+    !Complete<nexigen::metrics::StateGauge<nexigen::metrics::ConcurrencyPolicy::SingleThreaded,
+                                           nexigen::metrics::AccessPolicy::Readable,
+                                           nexigen::metrics::ResetPolicy::Cumulative>>);
+static_assert(
+    !Complete<nexigen::metrics::DescriptiveStatistics<
+        nexigen::metrics::ConcurrencyPolicy::SingleThreaded,
+        nexigen::metrics::AccessPolicy::Readable, nexigen::metrics::ResetPolicy::Cumulative>>);
+static_assert(
+    !Complete<nexigen::metrics::ExplicitBucketHistogram<
+        nexigen::metrics::ConcurrencyPolicy::SingleThreaded,
+        nexigen::metrics::AccessPolicy::Readable, nexigen::metrics::ResetPolicy::Cumulative>>);
+static_assert(
+    !Complete<nexigen::metrics::ExponentialHistogram<
+        nexigen::metrics::ConcurrencyPolicy::SingleThreaded,
+        nexigen::metrics::AccessPolicy::Readable, nexigen::metrics::ResetPolicy::Cumulative>>);
+#if defined(INCLUDE_NLOHMANN_JSON_HPP_)
+#error "meter.hpp and metric_provider.hpp must not include the JSON parser"
+#endif
 
 } // namespace
 

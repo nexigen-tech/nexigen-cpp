@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include <nexigen/com/concepts/event_payload_concept.hpp>
 #include <nexigen/com/concepts/message_concept.hpp>
 
 struct OwnsString {
@@ -27,3 +28,9 @@ struct OwnsContainer {
 static_assert(nexigen::com::concepts::Message<OwnsString>);
 static_assert(nexigen::com::concepts::Message<HasVirtual>);
 static_assert(nexigen::com::concepts::Message<OwnsContainer>);
+
+// The event-system alias must reject the same non-POD payloads at compile time.
+// @scenario com/event-system#Non-POD payload is a compile error
+static_assert(nexigen::com::concepts::EventPayload<OwnsString>);
+static_assert(nexigen::com::concepts::EventPayload<HasVirtual>);
+static_assert(nexigen::com::concepts::EventPayload<OwnsContainer>);

@@ -3,6 +3,7 @@
 #include "metrics_test_support.hpp"
 
 #include <cmath>
+#include <concepts>
 #include <csignal>
 #include <sys/wait.h>
 
@@ -98,12 +99,23 @@ void test_serialization_record(const metrics::MetricRecord& record) {
         NX_CHECK(!j.contains("scalar")); // only the active union member
         metrics::MetricRecord back{};
         metrics::from_json(j, back);
+        // @scenario metrics/metric-provider#Record JSON round-trip
         NX_CHECK(back.kind == metrics::MetricKind::ExplicitHistogram);
         NX_CHECK(back.concurrency == MT && back.reset == ResetOnRead);
-        NX_CHECK(back.histogram.count == 3U && back.histogram.sum == 7.5);
-        NX_CHECK(back.histogram.p999 == 3.5 && back.histogram.bucket_count == 3U);
-        NX_CHECK(back.histogram.buckets_count[1] == 1U);
+        NX_CHECK(back.access == Readable);
+        NX_CHECK(metrics::detail::view_name(back.identity.meter_name) == "engine");
+        NX_CHECK(metrics::detail::view_name(back.identity.meter_version) == "1.2.0");
         NX_CHECK(metrics::detail::view_name(back.identity.metric_name) == "hits");
+        NX_CHECK(back.histogram.count == 3U && back.histogram.sum == 7.5);
+        NX_CHECK(back.histogram.min == 1.5 && back.histogram.max == 3.5);
+        NX_CHECK(back.histogram.zero_count == 1U && back.histogram.effective_scale == 4);
+        NX_CHECK(back.histogram.p50 == 2.0 && back.histogram.p90 == 3.0);
+        NX_CHECK(back.histogram.p99 == 3.5 && back.histogram.p999 == 3.5);
+        NX_CHECK(back.histogram.bucket_count == 3U);
+        NX_CHECK(back.histogram.buckets_lower[0] == 1.0 && back.histogram.buckets_lower[1] == 2.0 &&
+                 back.histogram.buckets_lower[2] == 4.0);
+        NX_CHECK(back.histogram.buckets_count[0] == 1U && back.histogram.buckets_count[1] == 1U &&
+                 back.histogram.buckets_count[2] == 1U);
     }
 }
 
@@ -130,16 +142,23 @@ void test_serialization_event(const metrics::MetricRecord& record,
         back.records = buffer;
         back.record_capacity = 2;
         metrics::from_json(j, back);
+        // @scenario metrics/metric-provider#Batch JSON round-trip
         NX_CHECK(back.record_count == 2U);
         NX_CHECK(back.stamp.nanoseconds() == 123456789ULL);
         NX_CHECK(back.utc_ns == 1'700'000'000'123'456'789LL);
+        NX_CHECK(back.utc_resolved);
         NX_CHECK(buffer[0].kind == metrics::MetricKind::ExplicitHistogram);
         NX_CHECK(buffer[0].histogram.count == 3U);
         NX_CHECK(buffer[1].kind == metrics::MetricKind::Counter);
         NX_CHECK(buffer[1].scalar.counter == 42U);
     }
+    // @scenario metrics/metric-provider#Snapshot diagnostics render
     NX_CHECK(metrics::to_string(batch) == batch.to_string());
     NX_CHECK(std::format("{}", batch) == batch.to_string());
+    NX_CHECK(!batch.to_string().empty());
+    NX_CHECK(!record.to_string().empty());
+    NX_CHECK(metrics::to_string(record) == record.to_string());
+    NX_CHECK(std::format("{}", record) == record.to_string());
 
     // An unresolved window carries the marker and omits UTC from JSON.
     metrics::MetricBatchSnapshot unresolved{};
@@ -229,6 +248,14 @@ void test_serialization() {
         !DeserializableFromJson<metrics::ExplicitBucketHistogram<ST, Readable, Cumulative>>);
     static_assert(!DeserializableFromJson<metrics::ExponentialHistogram<ST, Readable, Cumulative>>);
     static_assert(!DeserializableFromJson<metrics::CompositeMetricSink<metrics::NullMetricSink>>);
+    // @scenario metrics/metric-provider#Passkey tag carries the diagnostic contract
+    static_assert(!DeserializableFromJson<metrics::MeterPasskey>);
+    static_assert(std::is_invocable_r_v<std::string, decltype(&metrics::MeterPasskey::to_string),
+                                        const metrics::MeterPasskey&>);
+    static_assert(std::formattable<metrics::MeterPasskey, char>);
+    static_assert(requires(const metrics::MeterPasskey& key) {
+        { metrics::to_string(key) } -> std::same_as<std::string>;
+    });
 }
 
 // --- Slot exhaustion is visible (spec metrics/descriptive-statistics
@@ -926,10 +953,40 @@ void test_snapshot_serialization_full() {
     test_metric_value();
 }
 
+void test_unit_roundtrip_contract() {
+    metrics::MetricIdentity with_unit{};
+    std::snprintf(with_unit.meter_name, sizeof(with_unit.meter_name), "engine");
+    std::snprintf(with_unit.meter_version, sizeof(with_unit.meter_version), "1.0");
+    std::snprintf(with_unit.metric_name, sizeof(with_unit.metric_name), "duration");
+    std::snprintf(with_unit.unit, sizeof(with_unit.unit), "ms");
+    metrics::MetricRecord record{};
+    record.identity = with_unit;
+    record.kind = metrics::MetricKind::Counter;
+    record.scalar.counter = 5;
+    nlohmann::json json = record;
+    metrics::MetricRecord back{};
+    metrics::from_json(json, back);
+    // @scenario metrics/metric-provider#Unit round-trips
+    NX_CHECK(metrics::detail::view_name(back.identity.unit) == "ms");
+
+    metrics::MetricRecord empty{};
+    empty.identity = with_unit;
+    empty.identity.unit[0] = '\0';
+    empty.kind = metrics::MetricKind::Counter;
+    nlohmann::json empty_json = empty;
+    metrics::MetricRecord empty_back{};
+    metrics::from_json(empty_json, empty_back);
+    NX_CHECK(metrics::detail::view_name(empty_back.identity.unit).empty());
+}
+
 } // namespace
 
 void suite_serialization() {
     run_suite("serialization", test_serialization);
+}
+
+void suite_serialization_wave3_contract() {
+    run_suite("serialization_wave3_contract", test_unit_roundtrip_contract);
 }
 
 void suite_writer_bounds_full() {

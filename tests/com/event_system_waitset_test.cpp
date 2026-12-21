@@ -1,5 +1,33 @@
 #include "event_system_test_support.hpp"
 
+class SignalingDrainConsumer final : public com::IEventConsumer {
+public:
+    SignalingDrainConsumer(com::EventListener listener, std::atomic<bool>& entered) noexcept
+        : listener_(std::move(listener)), entered_(&entered) {}
+
+    [[nodiscard]] com::Status drain() noexcept override {
+        entered_->store(true, std::memory_order_release);
+        return {};
+    }
+
+    [[nodiscard]] com::Status consume_activation() noexcept override { return {}; }
+
+    [[nodiscard]] const com::EventListener& listener() const noexcept override { return listener_; }
+
+    [[nodiscard]] bool attached_to_set() const noexcept override { return attached_; }
+
+    void set_attached_to_set(bool attached) noexcept override { attached_ = attached; }
+
+    [[nodiscard]] std::uint64_t received() const noexcept override { return 0U; }
+
+    [[nodiscard]] std::string to_string() const override { return "SignalingDrainConsumer()"; }
+
+private:
+    com::EventListener listener_;
+    std::atomic<bool>* entered_;
+    bool attached_{false};
+};
+
 void test_consumer_set() {
     auto node = com::Node::create();
     NX_CHECK(node.has_value());
@@ -33,6 +61,7 @@ void test_consumer_set() {
     NX_CHECK(set.attach(*consumer_a).has_value());
     NX_CHECK(set.attach(*consumer_b).has_value());
     NX_CHECK(set.size() == 2U);
+    // @scenario com/event-system#Consumer modes are exclusive
     NX_CHECK(!consumer_a->wait().has_value());
     const auto exclusive = consumer_a->wait();
     NX_CHECK(!exclusive.has_value() && exclusive.error() == com::Error::InvalidState);
@@ -153,6 +182,7 @@ void test_idle_wait_no_spin() {
         NX_CHECK(*warmup == com::WaitOutcome::Timeout);
     }
 
+    // @scenario com/event-system#Idle wait does not spin
     const std::uint64_t cpu_before = thread_cpu_time_ns();
     const auto outcome = set.wait_for(std::chrono::milliseconds{100});
     const std::uint64_t cpu_after = thread_cpu_time_ns();
@@ -166,6 +196,7 @@ void test_idle_wait_no_spin() {
     }
 }
 
+// @scenario com/event-system#Fired consumer activation is consumed
 void test_fired_consumer_wait_no_spin() {
     auto node = com::Node::create();
     NX_CHECK(node.has_value());
@@ -195,6 +226,7 @@ void test_fired_consumer_wait_no_spin() {
     NX_CHECK(fired.has_value() && *fired == com::WaitOutcome::Events);
     NX_CHECK(received == 1U);
 
+    // @scenario com/event-system#Idle wait after traffic does not spin
     const std::uint64_t cpu_before = thread_cpu_time_ns();
     const auto idle = set.wait_for(std::chrono::milliseconds{100});
     const std::uint64_t cpu_after = thread_cpu_time_ns();
@@ -204,9 +236,11 @@ void test_fired_consumer_wait_no_spin() {
         NX_CHECK(cpu_after - cpu_before < 50'000'000ULL);
     }
 
+    // @scenario com/event-system#Wake activation is consumed
     set.wake_up();
     const auto woken = set.wait_for(std::chrono::milliseconds{100});
     NX_CHECK(woken.has_value() && *woken == com::WaitOutcome::WokenUp);
+    // @scenario com/event-system#Wake flag is authoritative
     const std::uint64_t wake_cpu_before = thread_cpu_time_ns();
     const auto wake_idle = set.wait_for(std::chrono::milliseconds{100});
     const std::uint64_t wake_cpu_after = thread_cpu_time_ns();
@@ -239,6 +273,7 @@ void test_activation_failure_surfaced() {
     com::EventConsumerSet<1> set{*node};
     NX_CHECK(static_cast<bool>(set));
     NX_CHECK(set.attach(consumer).has_value());
+    // @scenario com/event-system#Activation consumption failure is surfaced
     NX_CHECK(notifier->notify().has_value());
     const auto outcome = set.wait_for(std::chrono::milliseconds{100});
     NX_CHECK(!outcome.has_value() && outcome.error() == com::Error::ConnectionFailure);
@@ -304,12 +339,17 @@ void test_consumer_set_sixteen_full_capacity() {
         NX_CHECK(set.attach(consumers[i]).has_value());
     }
     NX_CHECK(set.size() == 16U);
+    // @scenario com/event-system#Capacity is fixed
+    g_allocation_count.store(0U, std::memory_order_relaxed);
+    g_count_allocations.store(true, std::memory_order_relaxed);
     const auto overflow = set.attach(consumers[16]);
+    g_count_allocations.store(false, std::memory_order_relaxed);
     NX_CHECK(!overflow.has_value());
     if (!overflow.has_value()) {
         NX_CHECK(overflow.error() == com::Error::OutOfSamples);
     }
     NX_CHECK(set.size() == 16U);
+    NX_CHECK(g_allocation_count.load(std::memory_order_relaxed) == 0U);
 }
 
 void test_wake_from_thread() {
@@ -399,6 +439,7 @@ void test_consumer_wait_after_publication() {
         std::this_thread::sleep_for(std::chrono::milliseconds{30});
         static_cast<void>(producer->publish_now(Pod{6U, 0U}, 6U));
     });
+    // @scenario com/event-system#Single consumer waits without a timeout
     const auto waited = consumer->wait();
     publisher.join();
     NX_CHECK(waited.has_value());
@@ -944,6 +985,7 @@ void test_failed_send_preserves_sequence() {
     NX_CHECK(producer->stats().published == 1U);
     NX_CHECK(producer->stats().current_sequence == 1U);
 
+    // @scenario com/event-system#Failed send does not consume a sequence
     com::detail::EventProducerFaults::fail_send = true;
     const auto failed = producer->publish_now(Pod{2U, 2U}, 2U);
     NX_CHECK(!failed.has_value());
@@ -1014,6 +1056,7 @@ void test_notify_failure_and_retry() {
         return;
     }
 
+    // @scenario com/event-system#Notify failure is distinct from publish failure
     com::detail::EventProducerFaults::fail_notify = true;
     const auto outcome = producer->publish_now(Pod{7U, 7U}, 7U);
     NX_CHECK(outcome.has_value());
@@ -1046,4 +1089,276 @@ void test_notify_failure_and_retry() {
     }
     NX_CHECK(producer->stats().published == 2U);
     NX_CHECK(producer->stats().current_sequence == 2U);
+}
+
+void test_consumer_set_wakes_on_single_consumer() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    auto channels = make_channel_pair(*node);
+    NX_CHECK(channels.has_value());
+    if (!channels.has_value()) {
+        return;
+    }
+    auto& channel_a = channels->data;
+    auto& channel_b = channels->other;
+    std::size_t received_a = 0;
+    std::size_t received_b = 0;
+    auto consumer_a =
+        channel_a.consumer([&received_a](const com::EventHeader&, const Pod&) { ++received_a; },
+                           [](const com::LossInfo&) {});
+    auto consumer_b =
+        channel_b.consumer([&received_b](const com::EventHeader&, const Other&) { ++received_b; },
+                           [](const com::LossInfo&) {});
+    NX_CHECK(consumer_a.has_value() && consumer_b.has_value());
+    if (!consumer_a.has_value() || !consumer_b.has_value()) {
+        return;
+    }
+    com::EventConsumerSet<2> set{*node};
+    NX_CHECK(static_cast<bool>(set));
+    NX_CHECK(set.attach(*consumer_a).has_value());
+    NX_CHECK(set.attach(*consumer_b).has_value());
+    auto producer_a = channel_a.producer();
+    NX_CHECK(producer_a.has_value());
+    if (!producer_a.has_value()) {
+        return;
+    }
+    NX_CHECK(producer_a->publish_now(Pod{5U, 0U}, 5U).has_value());
+    // @scenario com/event-system#Set wakes on any consumer
+    const auto outcome = set.wait_for(std::chrono::milliseconds{200});
+    NX_CHECK(outcome.has_value());
+    if (outcome.has_value()) {
+        NX_CHECK(*outcome == com::WaitOutcome::Events);
+    }
+    NX_CHECK(received_a == 1U);
+    NX_CHECK(received_b == 0U);
+}
+
+void wake_and_publish(com::EventConsumerSet<2>& set,
+                      com::Publisher<Pod, com::EventHeader>& publisher, std::atomic<bool>& entered,
+                      std::atomic<bool>& finished, bool& published) {
+    while (!entered.load(std::memory_order_acquire) && !finished.load(std::memory_order_acquire)) {
+        std::this_thread::yield();
+    }
+    if (!entered.load(std::memory_order_acquire)) {
+        return;
+    }
+    set.wake_up();
+    auto loaned = publisher.loan_uninit();
+    if (!loaned.has_value()) {
+        return;
+    }
+    auto sample = loaned->write_payload(Pod{9U, 0U});
+    com::EventHeader header{};
+    header.sequence_id = 0U;
+    header.producer_epoch = 1U;
+    header.app_id[0] = 'R';
+    sample.user_header_mut() = header;
+    published = publisher.send(std::move(sample)).has_value();
+}
+
+void test_wake_up_interrupts_wait_and_preserves_data() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    auto name = make_name("wake-pending-data");
+    auto signal_name = make_name("wake-signal");
+    NX_CHECK(name.has_value());
+    if (!name.has_value()) {
+        return;
+    }
+    NX_CHECK(signal_name.has_value());
+    if (!signal_name.has_value()) {
+        return;
+    }
+    com::ChannelConfig config{};
+    config.max_consumers = 1U;
+    config.max_publishers = 1U;
+    config.queue_size = 4U;
+    config.history_size = 0U;
+    auto channel_result = com::EventChannel<Pod>::create(*node, *name, config);
+    NX_CHECK(channel_result.has_value());
+    if (!channel_result.has_value()) {
+        return;
+    }
+    auto& channel = *channel_result;
+    std::size_t received = 0;
+    auto consumer =
+        channel.consumer([&received](const com::EventHeader&, const Pod&) { ++received; },
+                         [](const com::LossInfo&) {});
+    NX_CHECK(consumer.has_value());
+    if (!consumer.has_value()) {
+        return;
+    }
+    const com::EventOptions signal_options{1U, 1U, 1U};
+    auto signal_listener = com::EventListener::create(*node, *signal_name, signal_options);
+    NX_CHECK(signal_listener.has_value());
+    if (!signal_listener.has_value()) {
+        return;
+    }
+    auto publisher = com::Publisher<Pod, com::EventHeader>::create(
+        *node, *name, config.publish_subscribe_options());
+    NX_CHECK(publisher.has_value());
+    if (!publisher.has_value()) {
+        return;
+    }
+    com::EventConsumerSet<2> set{*node};
+    NX_CHECK(static_cast<bool>(set));
+    NX_CHECK(set.attach(*consumer).has_value());
+    std::atomic<bool> entered{false};
+    SignalingDrainConsumer signal{std::move(*signal_listener), entered};
+    NX_CHECK(set.attach(signal).has_value());
+    std::atomic<bool> finished{false};
+    bool published = false;
+    std::thread waker([&] { wake_and_publish(set, *publisher, entered, finished, published); });
+    const auto outcome = set.wait_for(std::chrono::seconds{1});
+    finished.store(true, std::memory_order_release);
+    waker.join();
+    // @scenario com/event-system#Wake-up interrupts the wait
+    NX_CHECK(outcome.has_value());
+    if (outcome.has_value()) {
+        NX_CHECK(*outcome == com::WaitOutcome::WokenUp);
+    }
+    NX_CHECK(received == 0U);
+    NX_CHECK(published);
+    const auto later = set.wait_for(std::chrono::milliseconds{200});
+    NX_CHECK(later.has_value());
+    if (later.has_value()) {
+        NX_CHECK(*later == com::WaitOutcome::Events);
+    }
+    NX_CHECK(received == 1U);
+}
+
+void test_exact_gap_loss_callback() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    auto name = make_name("exact-gap-callback");
+    NX_CHECK(name.has_value());
+    if (!name.has_value()) {
+        return;
+    }
+    com::ChannelConfig config{};
+    config.max_consumers = 1U;
+    config.max_publishers = 1U;
+    config.queue_size = 4U;
+    config.history_size = 0U;
+    auto channel_result = com::EventChannel<Pod>::create(*node, *name, config);
+    NX_CHECK(channel_result.has_value());
+    if (!channel_result.has_value()) {
+        return;
+    }
+    std::size_t received = 0;
+    std::vector<com::LossInfo> losses;
+    auto consumer =
+        channel_result->consumer([&received](const com::EventHeader&, const Pod&) { ++received; },
+                                 [&losses](const com::LossInfo& info) { losses.push_back(info); });
+    auto publisher = com::Publisher<Pod, com::EventHeader>::create(
+        *node, *name, config.publish_subscribe_options());
+    NX_CHECK(consumer.has_value() && publisher.has_value());
+    if (!consumer.has_value() || !publisher.has_value()) {
+        return;
+    }
+    auto send = [&publisher](std::uint64_t sequence) {
+        auto loaned = publisher->loan_uninit();
+        if (!loaned.has_value()) {
+            return false;
+        }
+        auto sample = loaned->write_payload(Pod{sequence, 0U});
+        com::EventHeader header{};
+        header.sequence_id = sequence;
+        header.producer_epoch = 1U;
+        header.app_id[0] = 'A';
+        sample.user_header_mut() = header;
+        return publisher->send(std::move(sample)).has_value();
+    };
+    NX_CHECK(send(9U));
+    NX_CHECK(send(13U));
+    NX_CHECK(consumer->drain().has_value());
+    // @scenario com/event-system#Gap reports the exact loss
+    NX_CHECK(received == 2U);
+    NX_CHECK(losses.size() == 1U);
+    if (losses.size() == 1U) {
+        NX_CHECK(losses[0].reason == com::LossReason::TransportGap);
+        NX_CHECK(losses[0].expected_sequence == 10U);
+        NX_CHECK(losses[0].actual_sequence == 13U);
+        NX_CHECK(losses[0].lost_count == 3U);
+    }
+}
+
+void test_multi_publisher_gap_and_new_baseline() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    auto name = make_name("multi-publisher-gap");
+    NX_CHECK(name.has_value());
+    if (!name.has_value()) {
+        return;
+    }
+    com::ChannelConfig config{};
+    config.max_consumers = 1U;
+    config.max_publishers = 2U;
+    config.queue_size = 8U;
+    config.history_size = 0U;
+    auto channel_result = com::EventChannel<Pod>::create(*node, *name, config);
+    NX_CHECK(channel_result.has_value());
+    if (!channel_result.has_value()) {
+        return;
+    }
+    std::vector<std::string> applications;
+    std::vector<com::LossInfo> losses;
+    auto consumer = channel_result->consumer(
+        [&applications](const com::EventHeader& header, const Pod&) {
+            applications.emplace_back(std::string{header.app_id_text()});
+        },
+        [&losses](const com::LossInfo& info) { losses.push_back(info); });
+    auto publisher = com::Publisher<Pod, com::EventHeader>::create(
+        *node, *name, config.publish_subscribe_options());
+    NX_CHECK(consumer.has_value() && publisher.has_value());
+    if (!consumer.has_value() || !publisher.has_value()) {
+        return;
+    }
+    auto send = [&publisher](std::uint64_t sequence, const char* application) {
+        auto loaned = publisher->loan_uninit();
+        if (!loaned.has_value()) {
+            return false;
+        }
+        auto sample = loaned->write_payload(Pod{sequence, 0U});
+        com::EventHeader header{};
+        header.sequence_id = sequence;
+        header.producer_epoch = 1U;
+        std::memcpy(header.app_id, application, std::strlen(application));
+        sample.user_header_mut() = header;
+        return publisher->send(std::move(sample)).has_value();
+    };
+    NX_CHECK(send(0U, "CANRX"));
+    NX_CHECK(send(0U, "CANTX"));
+    NX_CHECK(consumer->drain().has_value());
+    // @scenario com/event-system#New publisher establishes its own baseline
+    NX_CHECK(applications.size() == 2U);
+    NX_CHECK(losses.empty());
+    if (applications.size() == 2U) {
+        NX_CHECK(applications[0] == "CANRX");
+        NX_CHECK(applications[1] == "CANTX");
+    }
+    NX_CHECK(send(1U, "CANTX"));
+    NX_CHECK(send(2U, "CANRX"));
+    NX_CHECK(consumer->drain().has_value());
+    // @scenario com/event-system#Gaps stay per publisher
+    NX_CHECK(applications.size() == 4U);
+    NX_CHECK(losses.size() == 1U);
+    if (losses.size() == 1U) {
+        NX_CHECK(losses[0].reason == com::LossReason::TransportGap);
+        NX_CHECK(losses[0].expected_sequence == 1U);
+        NX_CHECK(losses[0].actual_sequence == 2U);
+        NX_CHECK(losses[0].lost_count == 1U);
+    }
 }

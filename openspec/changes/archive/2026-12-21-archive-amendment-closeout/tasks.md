@@ -84,3 +84,5 @@ reference notes. No new ADR.
 at 350 archived changes; all four final `--check-change-facts` runs pass
 (`archive-amendment-closeout` after matches; the three preceding archives
 carry append-only amendments recording `archived_changes: 350`).
+
+**Post-archive amendment:** later `scenario-traceability-wave3` totals are `adrs` 68 and `archived_changes` 351; see [amendment.md](amendment.md).

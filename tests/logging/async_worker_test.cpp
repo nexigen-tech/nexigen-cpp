@@ -1165,6 +1165,77 @@ void test_sink_failure_diagnostic() {
         "sink_failure_diagnostic: sink code named and cleared; idle names not-initialized\n");
 }
 
+/// @brief Sink whose first event stalls like a blocked disk write.
+struct StalledWriteSink {
+    std::atomic<bool>* entered{nullptr};            ///< Set once the first event stalls.
+    std::atomic<bool>* release{nullptr};            ///< Releases the stalled worker.
+    std::atomic<std::uint64_t>* delivered{nullptr}; ///< Delivered event count.
+
+    /// @brief Lifecycle start: nothing to set up.
+    [[nodiscard]] core::Status start() noexcept { return {}; }
+    /// @brief Stall the first event until the test releases the gate.
+    core::Status on_event(const LogRecord<128>&) noexcept {
+        bool expected = false;
+        if (entered->compare_exchange_strong(expected, true, std::memory_order_acq_rel)) {
+            while (!release->load(std::memory_order_acquire)) {
+                std::this_thread::yield();
+            }
+        }
+        delivered->fetch_add(1U, std::memory_order_relaxed);
+        return {};
+    }
+    /// @brief Sink-side flush: always OK.
+    [[nodiscard]] core::Status flush() noexcept { return {}; }
+    /// @brief Lifecycle stop: nothing to tear down.
+    void stop() noexcept {}
+};
+
+/// The producer never waits for a stalled sink: calls stay bounded and excess
+/// records are counted as drops instead of blocking.
+void test_producer_not_blocked_by_stalled_sink() {
+    using P = detail::Producer<8, 128, 1>;
+    static P prod{};
+    NX_CHECK(prod.initialize().has_value());
+    prod.set_level(LogLevel::Info);
+
+    std::atomic<bool> entered{false};
+    std::atomic<bool> release{false};
+    std::atomic<std::uint64_t> delivered{0};
+    detail::AsyncWorker<P, StalledWriteSink> worker{};
+    NX_CHECK(worker.start(prod, nexigen::runtime::ThreadSpec{}, &entered, &release, &delivered)
+                 .has_value());
+    for (int i = 0; i < 5000 && !worker.writer_started(); ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    NX_CHECK(worker.writer_started());
+
+    prod.emit(LogLevel::Info, "stalled first");
+    for (int i = 0; i < 5000 && !entered.load(std::memory_order_acquire); ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    NX_CHECK(entered.load(std::memory_order_acquire));
+
+    const std::size_t arena_before = g_alloc_used;
+    const std::size_t heap_before = heap_in_use();
+    const auto started = std::chrono::steady_clock::now();
+    for (int i = 0; i < 64; ++i) {
+        prod.emit(LogLevel::Info, "during stall {}", i);
+    }
+    const auto elapsed = std::chrono::steady_clock::now() - started;
+    // @scenario logging/file-logger#Producer is never exposed to disk behavior
+    NX_CHECK(elapsed < std::chrono::seconds(1));
+    NX_CHECK(prod.dropped().buffer_full > 0U);
+    NX_CHECK(prod.dropped().rate_limited == 0U);
+    NX_CHECK(delivered.load(std::memory_order_relaxed) == 0U);
+    NX_CHECK(g_alloc_used == arena_before);
+    NX_CHECK(heap_in_use() == heap_before);
+
+    release.store(true, std::memory_order_release);
+    NX_CHECK(worker.flush().has_value());
+    NX_CHECK(delivered.load(std::memory_order_relaxed) >= 2U);
+    worker.stop();
+}
+
 } // namespace
 
 void suite_concurrent_flush_status() {
@@ -1221,4 +1292,5 @@ void suite_newer_barrier_supersedes() {
 
 void suite_sink_failure_diagnostic() {
     run_suite("sink_failure_diagnostic", test_sink_failure_diagnostic);
+    run_suite("producer_stalled_sink", test_producer_not_blocked_by_stalled_sink);
 }

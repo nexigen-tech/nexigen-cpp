@@ -20,8 +20,8 @@
 | `capabilities` | 198 |
 | `requirements` | 1525 |
 | `scenarios` | 4351 |
-| `adrs` | 67 |
-| `archived_changes` | 350 |
+| `adrs` | 68 |
+| `archived_changes` | 351 |
 <!-- architecture-facts:end -->
 
 ## 1. Что это
@@ -220,11 +220,12 @@ scripts/run-test-matrix.sh -j 64   # авторитетная 8-ячеечная
   `--tier viewers` (headless-контракт без coverage). COM без вьюверов
   использует scope `com`, non-COM — `-`.
 - **Traceability**: `cmake/check_traceability.py` (198/198 capability) и
-  `cmake/gen_scenario_map.py --check` (433 / 4351 сценариев = **9.95 %**,
-  глобальный floor **9.95**, target 100; staged module floors `app` 40.82,
-  `com` 37.05, `exec` 20.26, `core` 8.63, `canopen` 8.10, `hw` 7.29,
-  `synchro` 100.0; ADR 0067; CTest `nexigen_scenario_map_selftest`). Остаточные
-  3 918 сценариев закрываются следующими волнами.
+  `cmake/gen_scenario_map.py --check` (771 / 4351 сценариев = **17.72 %**,
+  глобальный floor **17.72**, target 100; staged module floors `app` 40.82,
+  `com` 68.02, `exec` 49.45, `metrics` 23.68, `logging` 15.61, `core` 8.63,
+  `canopen` 8.10, `hw` 7.29, `synchro` 100.0; ADR 0069; CTest
+  `nexigen_scenario_map_selftest`). Остаточные 3 580 сценариев закрываются
+  следующими волнами.
 - **Compile surface**: `cmake/check_json_free.py`,
   `check_build_budget.py`, `check_header_closure.py`; после волны 3 (ADR 0059)
   `json_reach_share` **1.8 %** (10 / 567), `json_direct_carriers` **8**

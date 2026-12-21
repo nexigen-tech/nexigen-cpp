@@ -72,6 +72,7 @@ namespace chrono = nexigen::chrono;
 
 // --- Compile-time claims (design D16): the factory hierarchy and the
 // compile-time read gating are pinned before the first suite runs.
+// @scenario metrics/metric-provider#Direct construction is rejected
 static_assert(!std::is_constructible_v<nexigen::metrics::MeterPasskey>,
               "the passkey must not be constructible by user code");
 static_assert(
@@ -172,6 +173,7 @@ public:
         last_count_ = batch.record_count;
         last_utc_resolved_ = batch.utc_resolved;
         last_utc_ns_ = batch.utc_ns;
+        last_stamp_ns_ = static_cast<std::int64_t>(batch.stamp.nanoseconds());
         if (batch.record_count > 0U && batch.records != nullptr) {
             first_ = batch.records[0];
             have_first_ = true;
@@ -193,6 +195,7 @@ public:
     [[nodiscard]] std::uint32_t last_count() const noexcept { return last_count_.load(); }
     [[nodiscard]] bool last_utc_resolved() const noexcept { return last_utc_resolved_.load(); }
     [[nodiscard]] std::int64_t last_utc_ns() const noexcept { return last_utc_ns_.load(); }
+    [[nodiscard]] std::int64_t last_stamp_ns() const noexcept { return last_stamp_ns_.load(); }
     [[nodiscard]] bool have_first() const noexcept { return have_first_.load(); }
     [[nodiscard]] metrics::MetricRecord first() const noexcept { return first_; }
 
@@ -203,6 +206,7 @@ private:
     std::atomic<std::uint32_t> last_count_{0};
     std::atomic<bool> last_utc_resolved_{false};
     std::atomic<std::int64_t> last_utc_ns_{0};
+    std::atomic<std::int64_t> last_stamp_ns_{0};
     std::atomic<bool> have_first_{false};
     metrics::MetricRecord first_{};
     core::Status status_{};

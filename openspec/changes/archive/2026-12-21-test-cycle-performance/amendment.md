@@ -37,3 +37,15 @@ archived_changes: 350
 All other archived facts remain unchanged: modules 19, headers 620 (567 public
 + 53 detail), `source_cpp` 249, CLI tools 20, capabilities 198, requirements
 1 525, scenarios 4 351, ADRs 67.
+
+## Subsequent archive fact correction
+
+The follow-up `scenario-traceability-wave3` added ADR 0069 and archived,
+raising the tree totals to:
+
+adrs: 68
+archived_changes: 351
+
+All other archived facts remain unchanged: modules 19, headers 620 (567 public
++ 53 detail), `source_cpp` 249, CLI tools 20, capabilities 198, requirements
+1 525, scenarios 4 351.

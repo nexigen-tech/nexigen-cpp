@@ -1,5 +1,8 @@
 #include "event_system_test_support.hpp"
 
+#include <nexigen/hw/can/com/can_transport.hpp>
+#include <nexigen/wire/can/can_message.hpp>
+
 void test_channel_roundtrip() {
     auto node = com::Node::create();
     NX_CHECK(node.has_value());
@@ -41,6 +44,7 @@ void test_channel_roundtrip() {
         return;
     }
 
+    // @scenario com/event-system#Publish consumes one transport sequence
     Pod first{10U, 1U};
     auto outcome = producer->publish_now(first, 0x1234U);
     NX_CHECK(outcome.has_value());
@@ -54,7 +58,9 @@ void test_channel_roundtrip() {
         NX_CHECK(received[0].sequence_id == 0U);
         NX_CHECK(received[0].event_code == 0x1234U);
         NX_CHECK(received[0].has_payload());
+        // @scenario com/event-system#Sixteen-byte identifier travels whole
         NX_CHECK(received[0].app_id_text() == "CN_LOOP_1_FULL16");
+        // @scenario com/event-system#Software event time is host-domain
         NX_CHECK(received[0].domain_id == 0U);
         NX_CHECK(received[0].has_canonical_projection());
         NX_CHECK(received[0].ingest_timestamp_ns > 0U);
@@ -62,11 +68,15 @@ void test_channel_roundtrip() {
         NX_CHECK(!received[0].has_hardware_sequence());
         NX_CHECK(!received[0].has_hardware_timestamp());
         NX_CHECK(!received[0].has_hardware_event_code());
+        // @scenario com/event-system#Normal publication keeps the epoch
         NX_CHECK(received[1].sequence_id == 1U);
+        NX_CHECK(received[1].producer_epoch != 0U);
+        NX_CHECK(received[1].producer_epoch == received[0].producer_epoch);
     }
     NX_CHECK(losses.empty());
     NX_CHECK(consumer->stats().received == 2U);
 
+    // @scenario com/event-system#Consumer reports producer restart
     producer->on_source_reset();
     Pod third{30U, 3U};
     outcome = producer->publish_now(third, 0x1236U);
@@ -76,8 +86,10 @@ void test_channel_roundtrip() {
     if (received.size() == 3U) {
         NX_CHECK(received[2].sequence_id == 0U);
     }
+    // @scenario com/event-system#Single-publisher channel is unchanged
     NX_CHECK(losses.size() == 1U);
     if (losses.size() == 1U) {
+        NX_CHECK(channel.config().max_publishers == 1U);
         NX_CHECK(losses[0].reason == com::LossReason::ProducerRestart);
         NX_CHECK(losses[0].new_epoch != losses[0].old_epoch);
     }
@@ -125,6 +137,7 @@ void test_multi_publisher_channel() {
     if (!rx.has_value() || !tx.has_value()) {
         return;
     }
+    // @scenario com/event-system#Interleaved publishers do not restart
     const Pod payload{1U, 1U};
     NX_CHECK(rx->publish_now(payload, 0x100U).has_value());
     NX_CHECK(tx->publish_now(payload, 0x101U).has_value());
@@ -136,6 +149,7 @@ void test_multi_publisher_channel() {
     NX_CHECK(consumer->stats().received == 4U);
     NX_CHECK(consumer->stats().restarts == 0U);
 
+    // @scenario com/event-system#One publisher restarts
     rx->on_source_reset();
     NX_CHECK(rx->publish_now(payload, 0x104U).has_value());
     NX_CHECK(consumer->wait().has_value());
@@ -203,7 +217,9 @@ void test_empty_payload_and_hardware() {
     NX_CHECK(received.size() == 1U);
     if (received.size() == 1U) {
         const auto& header = received[0];
+        // @scenario com/event-system#Empty payload is supported
         NX_CHECK(!header.has_payload());
+        // @scenario com/event-system#Hardware metadata is preserved
         NX_CHECK(header.has_hardware_sequence());
         NX_CHECK(header.has_hardware_timestamp());
         NX_CHECK(header.has_hardware_event_code());
@@ -309,10 +325,13 @@ void test_default_channel_and_std_function() {
         return;
     }
     auto& channel = *channel_result;
+    // @scenario com/event-system#Defaults match the event contract
     NX_CHECK(channel.config().max_consumers == 16U);
+    NX_CHECK(channel.config().max_publishers == 1U);
     NX_CHECK(channel.config().queue_size == 512U);
     NX_CHECK(channel.config().history_size == 16U);
 
+    // @scenario com/event-system#std::function callbacks are accepted
     std::function<void(const com::EventHeader&, const Pod&)> on_event = [](const com::EventHeader&,
                                                                            const Pod&) {};
     std::function<void(const com::LossInfo&)> on_loss = [](const com::LossInfo&) {};
@@ -327,6 +346,26 @@ void test_default_channel_and_std_function() {
     NX_CHECK(consumer->wait().has_value());
     NX_CHECK(consumer->stats().received == 1U);
 
+    {
+        // @scenario com/event-system#Minimal channel uses defaults
+        auto created = node->handle()
+                           .service_builder(name->handle())
+                           .publish_subscribe<Pod>()
+                           .user_header<com::EventHeader>()
+                           .open();
+        NX_CHECK(created.has_value());
+        if (created.has_value()) {
+            const auto service = created->static_config();
+            NX_CHECK(service.max_subscribers() == 16U);
+            NX_CHECK(service.max_publishers() == 1U);
+            NX_CHECK(service.max_nodes() == 17U);
+            NX_CHECK(service.subscriber_max_buffer_size() == 512U);
+            NX_CHECK(service.history_size() == 16U);
+            NX_CHECK(service.has_safe_overflow());
+        }
+    }
+
+    // @scenario com/event-system#Second publisher is rejected
     auto second = channel.producer();
     NX_CHECK(!second.has_value());
 }
@@ -349,8 +388,12 @@ void test_empty_publish_overload_and_timeout() {
     }
     auto& channel = *channel_result;
     std::size_t received = 0;
+    bool saw_payload = false;
     auto consumer = channel.consumer(
-        [&received](const com::EventHeader&, const com::EmptyPayload&) { ++received; },
+        [&received, &saw_payload](const com::EventHeader& header, const com::EmptyPayload&) {
+            ++received;
+            saw_payload = header.has_payload();
+        },
         [](const com::LossInfo&) {});
     NX_CHECK(consumer.has_value());
     auto producer = channel.producer();
@@ -358,12 +401,15 @@ void test_empty_publish_overload_and_timeout() {
     if (!consumer.has_value() || !producer.has_value()) {
         return;
     }
+    // @scenario com/event-system#Empty payload is published
     NX_CHECK(producer->publish_now(0x99U).has_value());
     NX_CHECK(consumer->wait().has_value());
     NX_CHECK(received == 1U);
+    NX_CHECK(!saw_payload);
 
     com::EventConsumerSet<1> set{*node};
     NX_CHECK(static_cast<bool>(set));
+    // @scenario com/event-system#Timeout is a normal outcome
     const auto timeout = set.wait_for(std::chrono::milliseconds{2});
     NX_CHECK(timeout.has_value());
     if (timeout.has_value()) {
@@ -430,10 +476,16 @@ void test_hardware_ring() {
     NX_CHECK(consumer->wait().has_value());
     NX_CHECK(received.size() == 1U);
     if (received.size() == 1U) {
+        // @scenario com/event-system#FPGA metadata crosses the gateway
         NX_CHECK(received[0].hardware_sequence == 12U);
         NX_CHECK(received[0].native_ticks == 3456U);
         NX_CHECK(received[0].hardware_event_code == 0x77U);
         NX_CHECK(received[0].domain_id != 0U);
+        NX_CHECK(received[0].domain_id == 7U);
+        NX_CHECK(received[0].domain_epoch == 9U);
+        NX_CHECK(received[0].has_hardware_sequence());
+        NX_CHECK(received[0].has_hardware_timestamp());
+        NX_CHECK(received[0].has_hardware_event_code());
     }
 
     // The ring is quiesced (popped above); a new source lifecycle changes the
@@ -454,9 +506,12 @@ void test_hardware_ring() {
     NX_CHECK(consumer->wait().has_value());
     NX_CHECK(received.size() == 2U);
     if (received.size() == 2U) {
+        // @scenario com/event-system#Source reset starts a new lifecycle
         NX_CHECK(received[1].native_ticks == 3500U); // unchanged by the gateway
         NX_CHECK(received[1].domain_epoch == 10U);
         NX_CHECK(received[1].producer_epoch != first_epoch);
+        NX_CHECK(received[1].sequence_id == 0U);
+        NX_CHECK(received[1].producer_epoch != received[0].producer_epoch);
     }
 }
 
@@ -519,6 +574,7 @@ void test_partial_hardware_flags() {
     NX_CHECK(consumer->wait().has_value());
     NX_CHECK(received.size() == 3U);
     if (received.size() == 3U) {
+        // @scenario com/event-system#Optional hardware fields are explicit
         NX_CHECK(received[0].has_hardware_sequence());
         NX_CHECK(!received[0].has_hardware_timestamp());
         NX_CHECK(!received[0].has_hardware_event_code());
@@ -571,6 +627,7 @@ void test_source_reset_after_quiescence() {
     com::HardwareEvent<Pod> old_event{};
     old_event.payload = Pod{1U, 0U};
     old_event.native_ticks = 100U;
+    old_event.domain_epoch = 5U;
     old_event.hardware_event_code = 1U;
     old_event.has_ticks = true;
     old_event.has_event_code = true;
@@ -606,6 +663,7 @@ void test_source_reset_after_quiescence() {
     com::HardwareEvent<Pod> fresh{};
     fresh.payload = Pod{3U, 0U};
     fresh.native_ticks = 300U;
+    fresh.domain_epoch = 6U;
     fresh.hardware_event_code = 3U;
     fresh.has_ticks = true;
     fresh.has_event_code = true;
@@ -624,10 +682,14 @@ void test_source_reset_after_quiescence() {
                            fresh_metadata)
                  .has_value());
     NX_CHECK(consumer->wait().has_value());
+    // @scenario com/event-system#Source reset follows ring quiescence
     NX_CHECK(headers.size() == 2U && payloads.size() == 2U);
     if (headers.size() == 2U && payloads.size() == 2U) {
         NX_CHECK(headers[1].producer_epoch != old_epoch);
         NX_CHECK(headers[1].sequence_id == 0U);
+        NX_CHECK(headers[1].domain_epoch == 6U);
+        NX_CHECK(headers[0].domain_epoch == 5U);
+        NX_CHECK(headers[1].domain_epoch != headers[0].domain_epoch);
         NX_CHECK(payloads[0] == 1U);
         NX_CHECK(payloads[1] == 3U);
     }
@@ -661,6 +723,7 @@ void test_channel_port_isolation() {
     }
     auto producer = producer_channel->producer();
     NX_CHECK(producer.has_value());
+    // @scenario com/event-system#Producer creates no subscriber
     auto external_subscriber = com::Subscriber<Pod, com::EventHeader>::create(
         *node, *name_a, config.publish_subscribe_options());
     auto external_listener = com::EventListener::create(*node, *name_a, config.event_options());
@@ -675,6 +738,7 @@ void test_channel_port_isolation() {
     auto consumer = consumer_channel->consumer([](const com::EventHeader&, const Pod&) {},
                                                [](const com::LossInfo&) {});
     NX_CHECK(consumer.has_value());
+    // @scenario com/event-system#Consumer creates no publisher
     auto external_publisher = com::Publisher<Pod, com::EventHeader>::create(
         *node, *name_b, config.publish_subscribe_options());
     auto external_notifier = com::EventNotifier::create(*node, *name_b, config.event_options());
@@ -825,10 +889,12 @@ void test_hardware_sequence_is_trace_only() {
     }
     auto& channel = *channel_result;
     std::vector<std::uint64_t> sequences;
+    std::vector<std::uint64_t> transport_sequences;
     std::size_t losses = 0;
     auto consumer = channel.consumer(
-        [&sequences](const com::EventHeader& header, const Pod&) {
+        [&sequences, &transport_sequences](const com::EventHeader& header, const Pod&) {
             sequences.push_back(header.hardware_sequence);
+            transport_sequences.push_back(header.sequence_id);
         },
         [&losses](const com::LossInfo&) { ++losses; });
     NX_CHECK(consumer.has_value());
@@ -847,9 +913,13 @@ void test_hardware_sequence_is_trace_only() {
                      .has_value());
     }
     NX_CHECK(consumer->wait().has_value());
+    // @scenario com/event-system#Non-monotonic hardware sequence is trace-only
     NX_CHECK(losses == 0U);
     NX_CHECK(sequences.size() == 3U);
     NX_CHECK(sequences[0] == 10U && sequences[1] == 2U && sequences[2] == 7U);
+    NX_CHECK(transport_sequences.size() == 3U);
+    NX_CHECK(transport_sequences[0] == 0U && transport_sequences[1] == 1U &&
+             transport_sequences[2] == 2U);
 }
 
 void test_notify_outcome_mapping() {
@@ -897,6 +967,7 @@ void test_allocation_free_hot_paths() {
     event.has_ticks = true;
     com::HardwareEvent<Pod> popped{};
 
+    // @scenario com/event-system#ISR path is allocation-free
     g_allocation_count.store(0U, std::memory_order_relaxed);
     g_count_allocations.store(true, std::memory_order_relaxed);
     NX_CHECK(ring.try_push(event).has_value());
@@ -905,4 +976,362 @@ void test_allocation_free_hot_paths() {
     NX_CHECK(consumer->drain().has_value());
     g_count_allocations.store(false, std::memory_order_relaxed);
     NX_CHECK(g_allocation_count.load(std::memory_order_relaxed) == 0U);
+}
+
+void test_hardware_timestamp_domain_provenance() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    auto name = make_name("hardware-domain");
+    NX_CHECK(name.has_value());
+    if (!name.has_value()) {
+        return;
+    }
+    com::ChannelConfig config{};
+    config.max_consumers = 2U;
+    config.queue_size = 4U;
+    config.history_size = 0U;
+    auto channel_result = com::EventChannel<Pod>::create(*node, *name, config);
+    NX_CHECK(channel_result.has_value());
+    if (!channel_result.has_value()) {
+        return;
+    }
+    auto& channel = *channel_result;
+    std::vector<com::EventHeader> received;
+    auto consumer = channel.consumer(
+        [&received](const com::EventHeader& header, const Pod&) { received.push_back(header); },
+        [](const com::LossInfo&) {});
+    auto producer = channel.producer();
+    NX_CHECK(consumer.has_value() && producer.has_value());
+    if (!consumer.has_value() || !producer.has_value()) {
+        return;
+    }
+    com::HardwareMetadata hw{};
+    hw.native_ticks = 123456U;
+    hw.domain_id = 7U;
+    hw.domain_epoch = 5U;
+    hw.has_ticks = true;
+    const auto outcome = producer->publish(
+        Pod{1U, 0U}, 0x42U, com::EventTime{123456U, com::TimestampDomain::Hardware}, hw);
+    NX_CHECK(outcome.has_value());
+    NX_CHECK(consumer->wait().has_value());
+    NX_CHECK(received.size() == 1U);
+    if (received.size() == 1U) {
+        // @scenario com/event-system#Timestamp domains are distinguished
+        const auto& header = received[0];
+        NX_CHECK(header.has_hardware_timestamp());
+        NX_CHECK(header.domain_id == 7U);
+        NX_CHECK(header.domain_epoch == 5U);
+        NX_CHECK(header.native_ticks == 123456U);
+        NX_CHECK(!header.has_canonical_projection());
+        NX_CHECK(header.timestamp_ns == 0U);
+        NX_CHECK(header.ingest_timestamp_ns > 0U);
+    }
+}
+
+void test_canonical_projection_optional() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    auto name = make_name("canonical-projection");
+    NX_CHECK(name.has_value());
+    if (!name.has_value()) {
+        return;
+    }
+    com::ChannelConfig config{};
+    config.max_consumers = 2U;
+    config.queue_size = 4U;
+    config.history_size = 0U;
+    auto channel_result = com::EventChannel<Pod>::create(*node, *name, config);
+    NX_CHECK(channel_result.has_value());
+    if (!channel_result.has_value()) {
+        return;
+    }
+    auto& channel = *channel_result;
+    std::vector<com::EventHeader> received;
+    auto consumer = channel.consumer(
+        [&received](const com::EventHeader& header, const Pod&) { received.push_back(header); },
+        [](const com::LossInfo&) {});
+    auto producer = channel.producer();
+    NX_CHECK(consumer.has_value() && producer.has_value());
+    if (!consumer.has_value() || !producer.has_value()) {
+        return;
+    }
+    com::HardwareMetadata marked{};
+    marked.native_ticks = 500U;
+    marked.domain_id = 7U;
+    marked.domain_epoch = 5U;
+    marked.canonical_ns = 777U;
+    marked.has_canonical = true;
+    marked.has_ticks = true;
+    NX_CHECK(
+        producer
+            ->publish(Pod{1U, 0U}, 1U, com::EventTime{500U, com::TimestampDomain::Hardware}, marked)
+            .has_value());
+    com::HardwareMetadata unmarked{};
+    unmarked.native_ticks = 600U;
+    unmarked.domain_id = 7U;
+    unmarked.domain_epoch = 5U;
+    unmarked.canonical_ns = 999U;
+    unmarked.has_canonical = false;
+    unmarked.has_ticks = true;
+    NX_CHECK(producer
+                 ->publish(Pod{2U, 0U}, 2U, com::EventTime{600U, com::TimestampDomain::Hardware},
+                           unmarked)
+                 .has_value());
+    NX_CHECK(consumer->wait().has_value());
+    NX_CHECK(received.size() == 2U);
+    if (received.size() == 2U) {
+        // @scenario com/event-system#Canonical projection is optional
+        NX_CHECK(received[0].has_canonical_projection());
+        NX_CHECK(received[0].timestamp_ns == 777U);
+        NX_CHECK(received[0].native_ticks == 500U);
+        NX_CHECK(!received[1].has_canonical_projection());
+        NX_CHECK(received[1].timestamp_ns == 0U);
+        NX_CHECK(received[1].native_ticks == 600U);
+    }
+}
+
+void test_application_code_travels_with_header() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    auto name = make_name("application-code");
+    NX_CHECK(name.has_value());
+    if (!name.has_value()) {
+        return;
+    }
+    com::ChannelConfig config{};
+    config.max_consumers = 1U;
+    config.max_publishers = 2U;
+    config.queue_size = 4U;
+    config.history_size = 0U;
+    auto channel_result = com::EventChannel<Pod>::create(*node, *name, config);
+    NX_CHECK(channel_result.has_value());
+    if (!channel_result.has_value()) {
+        return;
+    }
+    auto& channel = *channel_result;
+    std::vector<com::EventHeader> headers;
+    auto consumer = channel.consumer(
+        [&headers](const com::EventHeader& header, const Pod&) { headers.push_back(header); },
+        [](const com::LossInfo&) {});
+    auto stamped = channel.producer(std::string_view{"CN_LOOP_1"});
+    auto unstamped = channel.producer();
+    NX_CHECK(consumer.has_value() && stamped.has_value() && unstamped.has_value());
+    if (!consumer.has_value() || !stamped.has_value() || !unstamped.has_value()) {
+        return;
+    }
+    NX_CHECK(stamped->publish_now(Pod{1U, 0U}, 1U).has_value());
+    NX_CHECK(unstamped->publish_now(Pod{2U, 0U}, 2U).has_value());
+    NX_CHECK(consumer->wait().has_value());
+    NX_CHECK(headers.size() == 2U);
+    // @scenario com/event-system#Application code travels with the header
+    bool found_stamped = false;
+    bool found_unstamped = false;
+    for (const auto& header : headers) {
+        if (header.event_code == 1U) {
+            NX_CHECK(header.app_id_text() == "CN_LOOP_1");
+            found_stamped = true;
+        }
+        if (header.event_code == 2U) {
+            NX_CHECK(header.app_id_text().empty());
+            found_unstamped = true;
+        }
+    }
+    NX_CHECK(found_stamped);
+    NX_CHECK(found_unstamped);
+}
+
+void test_producer_stamps_application_code() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    auto name = make_name("producer-app-id");
+    NX_CHECK(name.has_value());
+    if (!name.has_value()) {
+        return;
+    }
+    com::ChannelConfig config{};
+    config.max_consumers = 1U;
+    config.queue_size = 4U;
+    config.history_size = 0U;
+    auto channel_result = com::EventChannel<Pod>::create(*node, *name, config);
+    NX_CHECK(channel_result.has_value());
+    if (!channel_result.has_value()) {
+        return;
+    }
+    auto& channel = *channel_result;
+    std::vector<com::EventHeader> headers;
+    auto consumer = channel.consumer(
+        [&headers](const com::EventHeader& header, const Pod&) { headers.push_back(header); },
+        [](const com::LossInfo&) {});
+    auto producer = channel.producer(std::string_view{"LIDR"});
+    NX_CHECK(consumer.has_value() && producer.has_value());
+    if (!consumer.has_value() || !producer.has_value()) {
+        return;
+    }
+    NX_CHECK(producer->publish_now(Pod{1U, 0U}, 1U).has_value());
+    NX_CHECK(producer->publish_now(Pod{2U, 0U}, 2U).has_value());
+    NX_CHECK(consumer->wait().has_value());
+    NX_CHECK(headers.size() == 2U);
+    if (headers.size() == 2U) {
+        // @scenario com/event-system#Producer stamps the application code
+        NX_CHECK(headers[0].app_id_text() == "LIDR");
+        NX_CHECK(headers[1].app_id_text() == "LIDR");
+    }
+}
+
+void test_channel_limit_rejections() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    auto rejected = [&node](std::string_view suffix, const com::ChannelConfig& config) {
+        auto name = make_name(suffix);
+        if (!name.has_value()) {
+            return false;
+        }
+        const auto created = com::EventChannel<Pod>::create(*node, *name, config);
+        return !created.has_value() && created.error() == com::Error::InvalidArgument;
+    };
+    com::ChannelConfig zero_consumers{};
+    zero_consumers.max_consumers = 0U;
+    com::ChannelConfig high_consumers{};
+    high_consumers.max_consumers = 17U;
+    // @scenario com/event-system#Invalid limits are rejected
+    NX_CHECK(rejected("invalid-consumers-zero", zero_consumers));
+    NX_CHECK(rejected("invalid-consumers-high", high_consumers));
+
+    com::ChannelConfig zero_publishers{};
+    zero_publishers.max_publishers = 0U;
+    com::ChannelConfig high_publishers{};
+    high_publishers.max_publishers = 17U;
+    // @scenario com/event-system#Invalid publisher limit is rejected
+    NX_CHECK(rejected("invalid-publishers-zero", zero_publishers));
+    NX_CHECK(rejected("invalid-publishers-high", high_publishers));
+
+    com::ChannelConfig history_over_queue{};
+    history_over_queue.queue_size = 4U;
+    history_over_queue.history_size = 5U;
+    // @scenario com/event-system#History cannot exceed the queue
+    NX_CHECK(rejected("history-over-queue", history_over_queue));
+}
+
+void check_two_publisher_service(com::Node& node) {
+    auto second_name = make_name("service-limits-16-2");
+    NX_CHECK(second_name.has_value());
+    if (!second_name.has_value()) {
+        return;
+    }
+    com::ChannelConfig two_config{};
+    two_config.max_consumers = 16U;
+    two_config.max_publishers = 2U;
+    two_config.queue_size = 8U;
+    two_config.history_size = 0U;
+    auto two_channel = com::EventChannel<Pod>::create(node, *second_name, two_config);
+    NX_CHECK(two_channel.has_value());
+    if (!two_channel.has_value()) {
+        return;
+    }
+    auto rx = two_channel->producer(std::string_view{"CANRX"});
+    auto tx = two_channel->producer(std::string_view{"CANTX"});
+    std::size_t received = 0;
+    auto consumer =
+        two_channel->consumer([&received](const com::EventHeader&, const Pod&) { ++received; },
+                              [](const com::LossInfo&) {});
+    NX_CHECK(rx.has_value());
+    if (!rx.has_value()) {
+        return;
+    }
+    NX_CHECK(tx.has_value());
+    if (!tx.has_value()) {
+        return;
+    }
+    NX_CHECK(consumer.has_value());
+    if (!consumer.has_value()) {
+        return;
+    }
+    // @scenario com/event-system#Two publishers share one service
+    auto two_created = node.handle()
+                           .service_builder(second_name->handle())
+                           .publish_subscribe<Pod>()
+                           .user_header<com::EventHeader>()
+                           .open();
+    NX_CHECK(two_created.has_value());
+    if (two_created.has_value()) {
+        const auto service = two_created->static_config();
+        NX_CHECK(service.max_subscribers() == 16U);
+        NX_CHECK(service.max_publishers() == 2U);
+        NX_CHECK(service.max_nodes() == 18U);
+    }
+    NX_CHECK(rx->publish_now(Pod{1U, 0U}, 1U).has_value());
+    NX_CHECK(tx->publish_now(Pod{2U, 0U}, 2U).has_value());
+    NX_CHECK(consumer->wait().has_value());
+    NX_CHECK(received == 2U);
+}
+
+void test_channel_service_limits() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    auto name = make_name("service-limits-16-1");
+    NX_CHECK(name.has_value());
+    if (!name.has_value()) {
+        return;
+    }
+    com::ChannelConfig config{};
+    config.max_consumers = 16U;
+    config.max_publishers = 1U;
+    auto channel_result = com::EventChannel<Pod>::create(*node, *name, config);
+    NX_CHECK(channel_result.has_value());
+    if (!channel_result.has_value()) {
+        return;
+    }
+    auto producer = channel_result->producer();
+    NX_CHECK(producer.has_value());
+    if (!producer.has_value()) {
+        return;
+    }
+    auto created = node->handle()
+                       .service_builder(name->handle())
+                       .publish_subscribe<Pod>()
+                       .user_header<com::EventHeader>()
+                       .open();
+    NX_CHECK(created.has_value());
+    if (created.has_value()) {
+        // @scenario com/event-system#Service limits follow the configuration
+        const auto service = created->static_config();
+        NX_CHECK(service.max_subscribers() == 16U);
+        NX_CHECK(service.max_publishers() == 1U);
+        NX_CHECK(service.max_nodes() == 17U);
+        NX_CHECK(service.subscriber_max_buffer_size() == 512U);
+        NX_CHECK(service.history_size() == 16U);
+        NX_CHECK(service.has_safe_overflow());
+    }
+    check_two_publisher_service(*node);
+}
+
+void test_driver_preserves_raw_ticks() {
+    nexigen::wire::can::CanMessage message{};
+    message.hardware_timestamp_ns = 0x123456789ULL;
+    message.frame_flags.bits = nexigen::wire::can::CanFrameFlags::has_hardware_timestamp;
+    const auto time = nexigen::hw::can::event_time(message);
+    const auto metadata = nexigen::hw::can::hardware_metadata(message);
+    // @scenario com/event-system#Driver does not convert ticks
+    NX_CHECK(time.ns == 0x123456789ULL);
+    NX_CHECK(time.domain == com::TimestampDomain::Hardware);
+    NX_CHECK(metadata.has_ticks);
+    NX_CHECK(metadata.native_ticks == 0x123456789ULL);
 }

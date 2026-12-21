@@ -44,6 +44,19 @@ void test_consumer_wake_from_thread();
 void test_event_create_error_paths();
 void test_failed_send_preserves_sequence();
 void test_notify_failure_and_retry();
+void test_consumer_stats_reflect_every_outcome();
+void test_runtime_object_diagnostics();
+void test_hardware_timestamp_domain_provenance();
+void test_canonical_projection_optional();
+void test_application_code_travels_with_header();
+void test_producer_stamps_application_code();
+void test_channel_limit_rejections();
+void test_channel_service_limits();
+void test_driver_preserves_raw_ticks();
+void test_consumer_set_wakes_on_single_consumer();
+void test_wake_up_interrupts_wait_and_preserves_data();
+void test_exact_gap_loss_callback();
+void test_multi_publisher_gap_and_new_baseline();
 
 int main() {
     test_value_serialization();
@@ -90,6 +103,19 @@ int main() {
     test_event_create_error_paths();
     test_failed_send_preserves_sequence();
     test_notify_failure_and_retry();
+    test_consumer_stats_reflect_every_outcome();
+    test_runtime_object_diagnostics();
+    test_hardware_timestamp_domain_provenance();
+    test_canonical_projection_optional();
+    test_application_code_travels_with_header();
+    test_producer_stamps_application_code();
+    test_channel_limit_rejections();
+    test_channel_service_limits();
+    test_driver_preserves_raw_ticks();
+    test_consumer_set_wakes_on_single_consumer();
+    test_wake_up_interrupts_wait_and_preserves_data();
+    test_exact_gap_loss_callback();
+    test_multi_publisher_gap_and_new_baseline();
     std::printf("event-system tests: %d checks, %d failed\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

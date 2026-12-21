@@ -530,6 +530,58 @@ void test_producer_edge_cases() {
 // the sink exactly once, per-thread order must be FIFO, flush must complete
 // across all shards, and no thread may be starved by another's flooding.
 
+/// The throttle check is shard-local and allocation-free on accepted calls;
+/// one producer's burst never consumes or blocks another shard's allowance.
+void test_throttle_shard_local_accepted_path() {
+    static detail::Producer<8, 128, 2> prod{};
+    NX_CHECK(prod.initialize().has_value());
+    prod.set_level(LogLevel::Info);
+    prod.configure_throttle(ThrottleConfig{true, 1ULL, 10'000'000'000ULL});
+
+    std::atomic<bool> start{false};
+    std::atomic<bool> b_done{false};
+    std::jthread a([&] {
+        while (!start.load(std::memory_order_acquire)) {}
+        for (int i = 0; i < 3; ++i) {
+            prod.emit(LogLevel::Info, "a {}", i);
+        }
+        while (!b_done.load(std::memory_order_acquire)) {}
+    });
+    std::jthread b([&] {
+        while (!start.load(std::memory_order_acquire)) {}
+        for (int i = 0; i < 3; ++i) {
+            prod.emit(LogLevel::Info, "b {}", i);
+        }
+        b_done.store(true, std::memory_order_release);
+    });
+    start.store(true, std::memory_order_release);
+    a.join();
+    b.join();
+
+    // @scenario logging/file-logger#Throttle adds no lock or loop
+    NX_CHECK(prod.dropped().rate_limited == 4U);
+    NX_CHECK(prod.dropped().buffer_full == 0U);
+    NX_CHECK(prod.ring_size() == 2U);
+
+    static detail::Producer<2048, 128, 1> alloc{};
+    NX_CHECK(alloc.initialize().has_value());
+    alloc.set_level(LogLevel::Info);
+    alloc.configure_throttle(ThrottleConfig{true, 2048ULL, 10'000'000'000ULL});
+    alloc.emit(LogLevel::Info, "warm");
+    LogRecord<128> rec{};
+    while (alloc.pop(rec)) {}
+    const std::size_t arena_before = g_alloc_used;
+    const std::size_t heap_before = heap_in_use();
+    for (int i = 0; i < 1000; ++i) {
+        alloc.emit(LogLevel::Info, "accepted {}", i);
+    }
+    NX_CHECK(alloc.dropped().rate_limited == 0U);
+    NX_CHECK(alloc.ring_size() == 1000U);
+    NX_CHECK(g_alloc_used == arena_before);
+    NX_CHECK(heap_in_use() == heap_before);
+    while (alloc.pop(rec)) {}
+}
+
 } // namespace
 
 void suite_producer() {
@@ -538,4 +590,5 @@ void suite_producer() {
 
 void suite_producer_edge_cases() {
     run_suite("producer_edge_cases", test_producer_edge_cases);
+    run_suite("throttle_shard_local", test_throttle_shard_local_accepted_path);
 }

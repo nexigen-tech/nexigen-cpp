@@ -1,6 +1,7 @@
 // nexigen::exec instance layout and atomic JSON file I/O (change
 // raise-aggregate-coverage, task 3.2): directory creation and read/write error
 // branches.
+#include <atomic>
 #include <cstdio>
 #include <filesystem>
 #include <csignal>
@@ -8,6 +9,7 @@
 #include <string>
 #include <sys/resource.h>
 #include <system_error>
+#include <thread>
 
 #include <nlohmann/json.hpp>
 
@@ -123,12 +125,87 @@ void test_write_failure() {
     remove_tree(root);
 }
 
+[[nodiscard]] bool known_metadata_document(const nlohmann::json& document,
+                                           const nlohmann::json& previous,
+                                           const nlohmann::json& next) {
+    if (!document.is_object()) {
+        return false;
+    }
+    if (!document.contains("state") || !document.contains("payload")) {
+        return false;
+    }
+    if (document["state"] == "running" && document["payload"] == previous["payload"]) {
+        return true;
+    }
+    return document["state"] == "stopped" && document["payload"] == next["payload"];
+}
+
+void read_metadata_loop(const std::string& path, const nlohmann::json& previous,
+                        const nlohmann::json& next, std::atomic<bool>& ready,
+                        std::atomic<bool>& stop, std::atomic<int>& failures,
+                        std::atomic<int>& reads) {
+    ready.store(true, std::memory_order_release);
+    while (!stop.load(std::memory_order_acquire)) {
+        const auto document = exec::read_json_file(path);
+        if (!document) {
+            failures.fetch_add(1);
+            continue;
+        }
+        if (!known_metadata_document(*document, previous, next)) {
+            failures.fetch_add(1);
+        }
+        reads.fetch_add(1);
+    }
+}
+
+void write_metadata_loop(const std::string& path, const nlohmann::json& previous,
+                         const nlohmann::json& next, std::atomic<int>& failures) {
+    for (int i = 0; i < 200; ++i) {
+        const core::Status wrote = exec::write_json_file(path, (i % 2) == 0 ? next : previous);
+        if (!wrote.has_value()) {
+            failures.fetch_add(1);
+        }
+    }
+}
+
+void test_atomic_metadata_visibility() {
+    const std::string root = temp_dir();
+    const std::string path = root + "/suite-state.json";
+    const nlohmann::json previous{{"state", "running"}, {"payload", std::string(2048, 'a')}};
+    const nlohmann::json next{{"state", "stopped"}, {"payload", std::string(2048, 'b')}};
+    NX_CHECK(exec::write_json_file(path, previous).has_value());
+
+    std::atomic<bool> ready{false};
+    std::atomic<bool> stop{false};
+    std::atomic<int> failures{0};
+    std::atomic<int> reads{0};
+    std::thread reader(
+        [&] { read_metadata_loop(path, previous, next, ready, stop, failures, reads); });
+    while (!ready.load(std::memory_order_acquire)) {
+        std::this_thread::yield();
+    }
+    write_metadata_loop(path, previous, next, failures);
+    stop.store(true, std::memory_order_release);
+    reader.join();
+    // @scenario exec/app-suite#Metadata writes are atomic
+    NX_CHECK(failures.load() == 0);
+    NX_CHECK(reads.load() > 0);
+    const auto final_document = exec::read_json_file(path);
+    NX_CHECK(final_document.has_value());
+    if (final_document) {
+        const std::string state = (*final_document)["state"].get<std::string>();
+        NX_CHECK(state == "running" || state == "stopped");
+    }
+    remove_tree(root);
+}
+
 } // namespace
 
 int main() {
     test_instance_dirs();
     test_json_io();
     test_write_failure();
+    test_atomic_metadata_visibility();
     std::printf("instance_io: %d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

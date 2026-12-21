@@ -49,6 +49,20 @@ static_assert(metrics::concepts::MetricSink<metrics::NullMetricSink>);
 static_assert(metrics::concepts::MetricSink<metrics::ConsoleMetricSink>);
 static_assert(metrics::concepts::MetricSink<metrics::JsonFileMetricSink>);
 
+// @scenario metrics/metric-provider#Concept conformance is pinned
+static_assert(nexigen::core::concepts::InstrumentMeterLike<metrics::Meter>);
+static_assert(nexigen::core::concepts::CounterLike<metrics::Counter<ST, Readable, Cumulative>>);
+static_assert(nexigen::core::concepts::GaugeLike<
+              metrics::Gauge<std::int64_t, ST, Readable, Cumulative>, std::int64_t>);
+static_assert(
+    nexigen::core::concepts::StateGaugeLike<metrics::StateGauge<ST, Readable, Cumulative>>);
+static_assert(nexigen::core::concepts::DescriptiveStatisticsLike<
+              metrics::DescriptiveStatistics<ST, Readable, Cumulative>>);
+static_assert(nexigen::core::concepts::HistogramLike<
+              metrics::ExplicitBucketHistogram<ST, Readable, Cumulative>>);
+static_assert(nexigen::core::concepts::HistogramLike<
+              metrics::ExponentialHistogram<ST, Readable, Cumulative>>);
+
 void test_concepts() {
     // The instruments satisfy the concept in both concurrency modes, and the
     // Readable refinement holds only for Readable instantiations.

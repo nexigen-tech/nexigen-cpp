@@ -2,6 +2,8 @@
 
 #include "metrics_test_support.hpp"
 
+#include <nexigen/metrics/detail/layout.hpp>
+
 namespace {
 
 void test_registry() {
@@ -308,6 +310,101 @@ void test_registration_race() {
 // --- extended sink/writer coverage (change improve-test-coverage):
 // every MetricKind, escaping classes, numeric boundaries, batch edge cases.
 
+template <class R> [[nodiscard]] bool aligned_result(const R& result) noexcept {
+    return result.has_value() && (reinterpret_cast<std::uintptr_t>(*result) % 64U) == 0U;
+}
+
+void test_registry_full_capacity_zero_alloc() {
+    RecordingSink recorder;
+    metrics::MetricProviderConfig config{};
+    config.collect_interval = std::chrono::nanoseconds{0};
+    config.max_meters = 1;
+    config.max_counters = 2;
+    config.max_gauges = 1;
+    config.max_statistics = 1;
+    config.max_explicit_histograms = 1;
+    config.max_exponential_histograms = 1;
+    config.max_states = 1;
+    metrics::MetricProvider provider{config, recorder};
+    const std::size_t armed = g_alloc_used;
+    const std::size_t heap_armed = heap_in_use();
+    // @scenario metrics/metric-provider#No allocation during creation or harvest
+    const auto meter = provider.get_meter("full", "1.0");
+    NX_CHECK(meter.has_value());
+    if (!meter) {
+        return;
+    }
+    bool created = true;
+    for (std::uint32_t i = 0; i < config.max_counters; ++i) {
+        char name[24];
+        std::snprintf(name, sizeof name, "counter-%u", i);
+        created = created && (*meter)->create_counter<ST, Readable, Cumulative>(name).has_value();
+    }
+    created = created &&
+              (*meter)->create_gauge<std::int64_t, ST, Readable, Cumulative>("gauge").has_value();
+    created = created && (*meter)->create_statistics<ST, Readable, Cumulative>("stats").has_value();
+    created = created && (*meter)->create_state<ST, Readable, Cumulative>("state").has_value();
+    const double bounds[] = {1.0, 2.0};
+    created = created && (*meter)
+                             ->create_explicit_histogram<ST, Readable, Cumulative>(
+                                 "explicit", std::span<const double>{bounds})
+                             .has_value();
+    created =
+        created && (*meter)
+                       ->create_exponential_histogram<ST, Readable, Cumulative>("exponential", 4)
+                       .has_value();
+    NX_CHECK(created);
+    NX_CHECK(g_alloc_used == armed);
+    NX_CHECK(heap_in_use() == heap_armed);
+    for (int round = 0; round < 4; ++round) {
+        NX_CHECK(provider.collect_now().has_value());
+    }
+    NX_CHECK(recorder.batches() == 4U);
+    NX_CHECK(recorder.records() == 7U * 4U);
+    NX_CHECK(g_alloc_used == armed);
+    NX_CHECK(heap_in_use() == heap_armed);
+}
+
+void test_registry_slot_alignment() {
+    metrics::NullMetricSink sink;
+    metrics::MetricProviderConfig config{};
+    config.collect_interval = std::chrono::nanoseconds{0};
+    metrics::MetricProvider provider{config, sink};
+    const auto meter = provider.get_meter("aligned", "1.0");
+    NX_CHECK(meter.has_value());
+    if (!meter) {
+        return;
+    }
+    const double bounds[] = {1.0, 2.0};
+    const auto counter0 = (*meter)->create_counter<ST, Readable, Cumulative>("c0");
+    const auto counter1 = (*meter)->create_counter<ST, Readable, Cumulative>("c1");
+    const auto gauge = (*meter)->create_gauge<std::int64_t, ST, Readable, Cumulative>("g");
+    const auto state = (*meter)->create_state<ST, Readable, Cumulative>("s");
+    const auto stats = (*meter)->create_statistics<ST, Readable, Cumulative>("st");
+    const auto explicit_hist = (*meter)->create_explicit_histogram<ST, Readable, Cumulative>(
+        "eh", std::span<const double>{bounds});
+    const auto exp_hist = (*meter)->create_exponential_histogram<ST, Readable, Cumulative>("xh", 4);
+    // @scenario metrics/metric-provider#Storage is cache-line aligned
+    NX_CHECK(metrics::detail::instrument_alignment == 64U);
+    NX_CHECK(aligned_result(meter));
+    NX_CHECK(aligned_result(counter0));
+    NX_CHECK(aligned_result(counter1));
+    NX_CHECK(aligned_result(gauge));
+    NX_CHECK(aligned_result(state));
+    NX_CHECK(aligned_result(stats));
+    NX_CHECK(aligned_result(explicit_hist));
+    NX_CHECK(aligned_result(exp_hist));
+}
+
+void test_provider_handle_ownership_surface() {
+    // @scenario metrics/metric-provider#Handles do not outlive the provider
+    static_assert(!std::is_copy_constructible_v<metrics::Meter>);
+    static_assert(!std::is_move_constructible_v<metrics::Meter>);
+    static_assert(!std::is_copy_constructible_v<metrics::Counter<ST, Readable, Cumulative>>);
+    static_assert(!std::is_move_constructible_v<metrics::Counter<ST, Readable, Cumulative>>);
+    NX_CHECK(true);
+}
+
 } // namespace
 
 void suite_registry() {
@@ -328,4 +425,18 @@ void suite_registry_zero_alloc() {
 
 void suite_registration_race() {
     run_suite("registration_race", test_registration_race);
+}
+
+namespace {
+
+void test_registry_wave3_contract() {
+    test_registry_full_capacity_zero_alloc();
+    test_registry_slot_alignment();
+    test_provider_handle_ownership_surface();
+}
+
+} // namespace
+
+void suite_registry_wave3_contract() {
+    run_suite("registry_wave3_contract", test_registry_wave3_contract);
 }

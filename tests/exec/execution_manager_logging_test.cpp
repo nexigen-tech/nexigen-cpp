@@ -294,6 +294,7 @@ void test_config_mapper() {
                                                         core::LogLevel::Info, pool, config)
                  .has_value());
     NX_CHECK(config.max_file_size_bytes == 0ULL);
+    // @scenario exec/app-suite#ExecutionManager name is optional
     NX_CHECK(config.app_name == "nexigen-exec");
 
     // An explicit zero is applied as unlimited through its presence flag.

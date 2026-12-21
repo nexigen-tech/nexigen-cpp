@@ -115,6 +115,7 @@ void test_legacy_log_line_reader() {
     constexpr std::string_view legacy =
         R"({"timestamp":"2026-07-23T23:42:00.321841133Z","level":"warning","app":"hil","thread_id":1,"message":"[app.cpp:42] (void drive()) bus 3"})";
     ParsedLogLine parsed{};
+    // @scenario logging/file-logger#Legacy lines remain readable
     NX_CHECK(read_log_line(legacy, parsed));
     NX_CHECK(!parsed.has_mono);
     NX_CHECK(!parsed.has_boot);
@@ -432,6 +433,7 @@ void test_config_json_strict_dialect() {
                 {"non-object", nlohmann::json(3)},
                 {"non-object array", nlohmann::json::array()},
             });
+        // @scenario logging/file-logger#File config JSON round-trips the policy
         expect_valid_round_trip(file);
     }
 
@@ -580,12 +582,85 @@ void test_config_json_strict_dialect() {
     std::printf("logging_config_json_dialect: three configs share one strict dialect\n");
 }
 
+/// Scenario-exact schema: src/app.cpp:42 warning("bus {}", 3) key order/shape.
+void test_json_scenario_field_shape() {
+    alignas(64) static char scratch[nexigen::logging::detail::json_scratch_capacity];
+    const std::size_t len = nexigen::logging::detail::format_json_line(
+        1'784'850'120'321'841'133LL, true, 9'876'543'210ULL, "0123456789abcdef", LogLevel::Warning,
+        "hil", 1'772'393U, "src/app.cpp", 42U, "void drive()", "bus 3", scratch);
+    NX_CHECK(len > 0U);
+    if (len == 0U) {
+        return;
+    }
+    scratch[len] = '\0';
+    const std::string_view line(scratch, len);
+    const nlohmann::ordered_json doc = nlohmann::ordered_json::parse(scratch, nullptr, false);
+    // @scenario logging/file-logger#Field order and shape are exact
+    NX_CHECK(line.back() == '\n');
+    NX_CHECK(!doc.is_discarded() && doc.is_object());
+    if (!doc.is_object()) {
+        return;
+    }
+    std::vector<std::string> keys;
+    for (auto it = doc.begin(); it != doc.end(); ++it) {
+        keys.push_back(it.key());
+    }
+    const std::vector<std::string> expected_keys = {"timestamp", "mono_ns",   "boot",   "level",
+                                                    "app",       "thread_id", "message"};
+    NX_CHECK(keys == expected_keys);
+    NX_CHECK(doc.at("timestamp").is_string());
+    NX_CHECK(doc.at("mono_ns").get<std::uint64_t>() == 9'876'543'210ULL);
+    NX_CHECK(doc.at("boot").get<std::string>().size() == 16U);
+    NX_CHECK(doc.at("level") == "warning");
+    NX_CHECK(doc.at("app") == "hil");
+    NX_CHECK(doc.at("thread_id").is_number_unsigned() || doc.at("thread_id").is_number_integer());
+    const std::string message = doc.at("message").get<std::string>();
+    NX_CHECK(message.rfind("[app.cpp:42] (void drive()) bus 3", 0) == 0);
+}
+
+/// Escaped control/quote/backslash payloads stay valid JSON and allocate none.
+void test_json_escaping_allocation_free() {
+    alignas(64) static char scratch[nexigen::logging::detail::json_scratch_capacity];
+    const char evil[] = "q\"bs\\ tab\tnl\nct\x01\x1fx";
+    const std::size_t warm = nexigen::logging::detail::format_json_line(
+        0LL, true, 1ULL, "0000000000000000", LogLevel::Error, "app", 7U, "f.cpp", 1U, "main", evil,
+        scratch);
+    NX_CHECK(warm > 0U);
+    if (warm == 0U) {
+        return;
+    }
+    scratch[warm] = '\0';
+    const std::string_view line(scratch, warm);
+    const nlohmann::json parsed = nlohmann::json::parse(scratch, nullptr, false);
+    // @scenario logging/file-logger#Escaping is correct and allocation-free
+    NX_CHECK(!parsed.is_discarded() && parsed.is_object());
+    NX_CHECK(line.find("q\\\"bs\\\\") != std::string_view::npos);
+    NX_CHECK(line.find("tab\\t") != std::string_view::npos);
+    NX_CHECK(line.find("nl\\n") != std::string_view::npos);
+    NX_CHECK(line.find("ct\\u0001\\u001f") != std::string_view::npos);
+    if (parsed.is_object()) {
+        NX_CHECK(parsed.at("message").get<std::string>().find(evil) != std::string::npos);
+    }
+    const std::size_t arena_before = g_alloc_used;
+    const std::size_t heap_before = heap_in_use();
+    for (int i = 0; i < 200; ++i) {
+        const std::size_t n = nexigen::logging::detail::format_json_line(
+            0LL, true, static_cast<std::uint64_t>(i), "0000000000000000", LogLevel::Error, "app",
+            7U, "f.cpp", 1U, "main", evil, scratch);
+        NX_CHECK(n > 0U);
+    }
+    NX_CHECK(g_alloc_used == arena_before);
+    NX_CHECK(heap_in_use() == heap_before);
+}
+
 } // namespace
 
 void suite_json() {
     run_suite("json", test_json);
     run_suite("legacy_log_reader", test_legacy_log_line_reader);
     run_suite("dropped_stats_json", test_dropped_stats_json);
+    run_suite("json_scenario_field_shape", test_json_scenario_field_shape);
+    run_suite("json_escaping_allocation_free", test_json_escaping_allocation_free);
 }
 
 void suite_logging_json_rejections() {

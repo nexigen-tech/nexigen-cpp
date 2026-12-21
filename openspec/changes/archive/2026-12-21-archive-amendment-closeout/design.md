@@ -124,3 +124,5 @@ semantics change.
   --write` twice (second clean), check `--check-change-facts` on archived
   `archive-amendment-closeout`; expected all facts unchanged except
   `archived_changes 349 → 350`.
+
+**Post-archive amendment:** later `scenario-traceability-wave3` totals are `adrs` 68 and `archived_changes` 351; see [amendment.md](amendment.md).

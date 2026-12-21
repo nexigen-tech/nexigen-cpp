@@ -99,3 +99,5 @@ close-out rule and changelog; no OpenSpec requirement or scenario text changes.
   (modules 19, headers 620 = 567 + 53, `source_cpp` 249, CLI tools 20,
   capabilities 198, requirements 1 525, scenarios 4 351, ADRs 67) except
   `archived_changes 349 → 350`.
+
+**Post-archive amendment:** later `scenario-traceability-wave3` totals are `adrs` 68 and `archived_changes` 351; see [amendment.md](amendment.md).

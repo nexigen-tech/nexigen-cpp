@@ -110,6 +110,7 @@ void test_logger_options() {
     // remains the unlimited request (spec logging/file-logger "Default file
     // config matches the shared size default").
     const FileLoggerConfig file_cfg{};
+    // @scenario logging/file-logger#Default config requests 100 MiB
     NX_CHECK(file_cfg.max_file_size_bytes == 104857600ULL);
     NX_CHECK(file_cfg.to_string().find("max_file_size_bytes=104857600") != std::string::npos);
     FileLoggerConfig unlimited{};

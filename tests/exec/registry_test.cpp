@@ -498,13 +498,18 @@ void test_startup_config_json() {
 
     exec::StateDependentStartupConfig parsed;
     exec::from_json(encoded, parsed);
+    // @scenario exec/app-suite#Startup configuration round-trips
     NX_CHECK(parsed.state == "Running");
     NX_CHECK(parsed.args.size() == 2U);
+    NX_CHECK(parsed.args[1] == "echo hi");
     NX_CHECK(parsed.env.size() == 2U);
     NX_CHECK(parsed.startup_timeout_ms == 1500U);
+    NX_CHECK(parsed.termination_timeout_ms == 250U);
+    NX_CHECK(parsed.restart_attempts == 3U);
     NX_CHECK(parsed.restart_delay_s == 7U);
     NX_CHECK(parsed.dependencies.size() == 1U);
     NX_CHECK(parsed.dependencies.front().process == "app0");
+    NX_CHECK(std::format("{}", parsed) == parsed.to_string());
 
     exec::StateDependentStartupConfig kept;
     kept.state = "Off";

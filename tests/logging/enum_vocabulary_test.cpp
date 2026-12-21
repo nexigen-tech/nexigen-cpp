@@ -54,6 +54,7 @@ void test_enum_vocab() {
                                       RotationSchedule::Daily, RotationSchedule::Custom};
     for (const RotationSchedule k : kinds) {
         RotationSchedule parsed = RotationSchedule::None;
+        // @scenario logging/file-logger#Schedule round-trips through JSON
         NX_CHECK(from_string(to_string(k), parsed));
         NX_CHECK(parsed == k);
         nlohmann::json j;
@@ -63,10 +64,12 @@ void test_enum_vocab() {
         from_json(j, back);
         NX_CHECK(back == k);
     }
+    // @scenario logging/file-logger#Schedule formats directly
     NX_CHECK(std::format("rotate={}", RotationSchedule::Daily) == "rotate=daily");
     NX_CHECK(std::format("[{:*>8}]", RotationSchedule::Hourly) == "[**hourly]");
     RotationSchedule keep = RotationSchedule::Hourly;
     from_json(nlohmann::json("weekly"), keep);
+    // @scenario logging/file-logger#Invalid schedule JSON is rejected silently
     NX_CHECK(keep == RotationSchedule::Hourly);
     from_json(nlohmann::json(7), keep);
     NX_CHECK(keep == RotationSchedule::Hourly);
@@ -132,6 +135,7 @@ void test_config_strings() {
     NX_CHECK(s.find("custom_ns=42") != std::string::npos);
     NX_CHECK(s.find("background_cpus=6") != std::string::npos);
     NX_CHECK(to_string(cfg) == s);
+    // @scenario logging/file-logger#Config thread spec round-trips
     NX_CHECK(std::format("{}", cfg) == s);
     FileLoggerConfig cfg_back{};
     from_json(nlohmann::json(cfg), cfg_back);
@@ -174,6 +178,74 @@ void test_config_strings() {
                 "dumps render every field\n");
 }
 
+/// FileLoggerConfig diagnostics cover every field, the poll ceiling, the
+/// example configuration, anti-spam fields, and the DroppedStats snapshot.
+void test_file_config_diagnostics_wave3() {
+    FileLoggerConfig cfg{};
+    cfg.app_name = "nexigen-example";
+    cfg.base_dir = "/tmp/nexigen-examples-logs";
+    cfg.file_name = "ex_file_logger.jsonl";
+    cfg.initial_level = LogLevel::Debug;
+    cfg.throttle = ThrottleConfig{
+        .enabled = true, .max_records_per_window = 4096, .window_ns = 1'000'000'000ULL};
+    cfg.spam_protection.enable_repeat_suppression = true;
+    cfg.spam_protection.repeat_suppression_window_ms = 77U;
+    cfg.spam_protection.max_messages_per_sec_per_shard = 13U;
+    cfg.spam_protection.bypass_min_level = LogLevel::Error;
+    cfg.rotation = RotationConfig{.kind = RotationSchedule::Hourly, .custom_ns = 123ULL};
+    cfg.background_cpus = nexigen::runtime::CpuSet::from_core_mask(1ULL);
+    cfg.max_file_size_bytes = 8192ULL;
+    cfg.worker_poll_interval_us = 4321U;
+
+    const std::string dump = cfg.to_string();
+    // @scenario logging/file-logger#Config dump renders the ceiling
+    NX_CHECK(dump.find("worker_poll_interval_us") != std::string::npos);
+    NX_CHECK(dump.find("worker_poll_interval_us=4321") != std::string::npos);
+
+    // @scenario logging/file-logger#Config dump is complete
+    NX_CHECK(dump.find("app=nexigen-example") != std::string::npos);
+    NX_CHECK(dump.find("base_dir=/tmp/nexigen-examples-logs") != std::string::npos);
+    NX_CHECK(dump.find("file_name=ex_file_logger.jsonl") != std::string::npos);
+    NX_CHECK(dump.find("level=debug") != std::string::npos);
+    NX_CHECK(dump.find("max_file_size_bytes=8192") != std::string::npos);
+    NX_CHECK(dump.find("window_ns=1000000000") != std::string::npos);
+    NX_CHECK(dump.find("rotation=RotationConfig(kind=hourly") != std::string::npos);
+    NX_CHECK(dump.find("background_cpus=0") != std::string::npos);
+    NX_CHECK(dump.find("worker_poll_interval_us=4321") != std::string::npos);
+
+    const std::string example_text = std::format("config: {}", cfg.to_string());
+    // @scenario logging/file-logger#Configuration is inspectable
+    NX_CHECK(example_text.find("nexigen-example") != std::string::npos);
+    NX_CHECK(example_text.find("/tmp/nexigen-examples-logs") != std::string::npos);
+    NX_CHECK(example_text.find("ex_file_logger.jsonl") != std::string::npos);
+    NX_CHECK(example_text.find("level=debug") != std::string::npos);
+    NX_CHECK(example_text.find("throttle=ThrottleConfig(enabled=true") != std::string::npos);
+    NX_CHECK(example_text.find("rotation=RotationConfig(kind=hourly") != std::string::npos);
+    NX_CHECK(example_text.find("background_cpus=0") != std::string::npos);
+    NX_CHECK(example_text.find("worker_poll_interval_us=4321") != std::string::npos);
+
+    // @scenario logging/file-logger#File config diagnostics include anti-spam fields
+    NX_CHECK(dump.find("spam_protection=SpamProtectionConfig(") != std::string::npos);
+    NX_CHECK(dump.find("enable_repeat_suppression=true") != std::string::npos);
+    NX_CHECK(dump.find("repeat_suppression_window_ms=77") != std::string::npos);
+    NX_CHECK(dump.find("max_messages_per_sec_per_shard=13") != std::string::npos);
+    NX_CHECK(dump.find("bypass_min_level=error") != std::string::npos);
+    NX_CHECK(std::format("{}", cfg) == dump);
+
+    DroppedStats stats{};
+    stats.rate_limited = 3;
+    stats.buffer_full = 5;
+    stats.slot_exhausted = 7;
+    stats.throttled = 11;
+    const std::string dropped = stats.to_string();
+    // @scenario logging/file-logger#Drop snapshot renders
+    NX_CHECK(dropped.find("rate_limited=3") != std::string::npos);
+    NX_CHECK(dropped.find("buffer_full=5") != std::string::npos);
+    NX_CHECK(dropped.find("slot_exhausted=7") != std::string::npos);
+    NX_CHECK(dropped.find("throttled=11") != std::string::npos);
+    NX_CHECK(dropped.find("total=26") != std::string::npos);
+}
+
 } // namespace
 
 void suite_enum_vocab() {
@@ -182,4 +254,5 @@ void suite_enum_vocab() {
 
 void suite_config_strings() {
     run_suite("config_strings", test_config_strings);
+    run_suite("file_config_diagnostics", test_file_config_diagnostics_wave3);
 }

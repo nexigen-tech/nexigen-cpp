@@ -6,6 +6,14 @@
 
 namespace {
 
+/// Wait until a logger's worker published readiness.
+template <class Logger> void wait_writer_started(Logger& logger) {
+    for (int i = 0; i < 5000 && !logger.writer_started(); ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    NX_CHECK(logger.writer_started());
+}
+
 void test_logger_required_thread_failure() {
 #if defined(NEXIGEN_ENABLE_FAULT_INJECTION)
     char base[512];
@@ -70,6 +78,7 @@ void test_worker_idle_tuning() {
         cfg.rotation.kind = RotationSchedule::None;
         const long wakeups = idle_wakeups(logger, cfg, 500);
         std::printf("worker_idle_tuning: default poll -> %ld wake-ups / 500 ms\n", wakeups);
+        // @scenario logging/file-logger#Idle writer wake-ups are bounded by the ceiling
         NX_CHECK(wakeups >= 0 && wakeups < 1200);
     }
 
@@ -84,6 +93,7 @@ void test_worker_idle_tuning() {
         cfg.worker_poll_interval_us = 20'000U;
         const long wakeups = idle_wakeups(logger, cfg, 500);
         std::printf("worker_idle_tuning: 20 ms poll -> %ld wake-ups / 500 ms\n", wakeups);
+        // @scenario logging/file-logger#A raised ceiling reduces wake-ups further
         NX_CHECK(wakeups >= 0 && wakeups < 120);
 
         logger.info("tuned record {}", 7);
@@ -106,6 +116,124 @@ void test_worker_idle_tuning() {
         logger.info("clamped record");
         NX_CHECK(logger.flush().has_value());
     }
+}
+
+/// NEXIGEN_LOG_CPU_AFFINITY is ignored: the library FileLogger starts unpinned.
+void test_file_writer_ignores_legacy_affinity_env() {
+    EnvGuard affinity_env{"NEXIGEN_LOG_CPU_AFFINITY"};
+    affinity_env.set("0,2");
+    const std::string base = fresh_path("file-legacy-affinity");
+    const std::string path = unique_path("legacy_affinity_settings");
+    write_text(path, std::string{"{\"log_root_directory\":\""} + base + "\"}");
+    Settings merged{};
+    NX_CHECK(load_logging_settings(core::SettingsPath{path}, merged).has_value());
+    NX_CHECK(merged.diagnostics.empty());
+    FileLoggerConfig cfg{};
+    NX_CHECK(apply_to(merged, cfg).has_value());
+    cfg.file_name = "legacy.jsonl";
+    cfg.rotation.kind = RotationSchedule::None;
+    cfg.spam_protection.max_messages_per_sec_per_shard = 0;
+    NX_CHECK(cfg.background_cpus.empty());
+
+    static FileLogger<2, 128> logger{};
+    NX_CHECK(logger.initialize(cfg).has_value());
+    wait_writer_started(logger);
+    // @scenario logging/file-logger#Legacy affinity is ignored by the file writer
+    NX_CHECK(logger.writer_start_code() == ErrorCode::Ok);
+    NX_CHECK(logger.writer_thread_report().requested() == 0U);
+    NX_CHECK(logger.writer_thread_report().applied() == 0U);
+    NX_CHECK(logger.writer_thread_report().failed() == 0U);
+    logger.info("legacy affinity ignored");
+    NX_CHECK(logger.flush().has_value());
+    char out[560];
+    std::snprintf(out, sizeof out, "%s/legacy.jsonl", base.c_str());
+    NX_CHECK(file_line_count(out) == 1U);
+    NX_CHECK(logger.quiesce().has_value());
+    static_cast<void>(std::remove(path.c_str()));
+    reset_path(base);
+}
+
+/// A legacy worker_thread settings object pins nothing in the file writer.
+void test_worker_thread_object_pins_nothing() {
+    const std::string base = fresh_path("file-worker-settings");
+    const std::string path = unique_path("worker_thread_object_settings");
+    write_text(path, std::string{"{\"log_root_directory\":\""} + base +
+                         "\",\"worker_thread\":{\"name\":\"file-worker\","
+                         "\"policy\":\"rr\",\"priority\":40,\"cpus\":[64,65]}}");
+    Settings merged{};
+    NX_CHECK(load_logging_settings(core::SettingsPath{path}, merged).has_value());
+    NX_CHECK(merged.diagnostics.empty());
+    FileLoggerConfig cfg{};
+    NX_CHECK(apply_to(merged, cfg).has_value());
+    NX_CHECK(cfg.background_cpus.empty());
+    cfg.file_name = "settings.jsonl";
+    cfg.rotation.kind = RotationSchedule::None;
+    cfg.spam_protection.max_messages_per_sec_per_shard = 0;
+
+    static FileLogger<4, 128> logger{};
+    NX_CHECK(logger.initialize(cfg).has_value());
+    wait_writer_started(logger);
+    // @scenario logging/file-logger#Worker thread settings object is ignored
+    NX_CHECK(logger.writer_start_code() == ErrorCode::Ok);
+    NX_CHECK(logger.writer_thread_report().requested() == 0U);
+    NX_CHECK(logger.writer_thread_report().applied() == 0U);
+    NX_CHECK(logger.writer_thread_report().failed() == 0U);
+    logger.info("worker_thread ignored");
+    NX_CHECK(logger.flush().has_value());
+    char out[560];
+    std::snprintf(out, sizeof out, "%s/settings.jsonl", base.c_str());
+    NX_CHECK(file_line_count(out) == 1U);
+    NX_CHECK(logger.quiesce().has_value());
+    static_cast<void>(std::remove(path.c_str()));
+    reset_path(base);
+}
+
+/// A rejected affinity stays visible in the startup report while the writer
+/// keeps draining with inherited placement.
+void test_file_logger_best_effort_affinity_failure() {
+    cpu_set_t allowed{};
+    CPU_ZERO(&allowed);
+    NX_CHECK(::sched_getaffinity(0, sizeof allowed, &allowed) == 0);
+    int rejected_cpu = -1;
+    for (int cpu = 0;
+         cpu < CPU_SETSIZE && cpu <= static_cast<int>(nexigen::runtime::CpuSet::max_cpu_id);
+         ++cpu) {
+        if (!CPU_ISSET(static_cast<std::size_t>(cpu), &allowed)) {
+            rejected_cpu = cpu;
+            break;
+        }
+    }
+    NX_CHECK(rejected_cpu >= 0);
+    if (rejected_cpu < 0) {
+        return;
+    }
+
+    const std::string base = fresh_path("file-affinity-failure");
+    static FileLogger<8, 128> logger{};
+    FileLoggerConfig cfg{};
+    cfg.app_name = "affinity-failure";
+    cfg.base_dir = base;
+    cfg.file_name = "failure.jsonl";
+    cfg.rotation.kind = RotationSchedule::None;
+    cfg.spam_protection.max_messages_per_sec_per_shard = 0;
+    NX_CHECK(cfg.background_cpus.add(rejected_cpu).has_value());
+    NX_CHECK(logger.initialize(cfg).has_value());
+    wait_writer_started(logger);
+    // @scenario logging/file-logger#Affinity outcome is reported
+    NX_CHECK(logger.writer_start_code() == ErrorCode::SystemError);
+    const nexigen::runtime::ThreadApplyReport& report = logger.writer_thread_report();
+    NX_CHECK((report.requested() & nexigen::runtime::ThreadApplyReport::affinity_mask) != 0U);
+    NX_CHECK((report.failed() & nexigen::runtime::ThreadApplyReport::affinity_mask) != 0U);
+    NX_CHECK((report.applied() & nexigen::runtime::ThreadApplyReport::affinity_mask) == 0U);
+    NX_CHECK(report.first_error() == ErrorCode::SystemError);
+    logger.info("after best-effort affinity failure");
+    // @scenario logging/file-logger#Best-effort failure remains non-fatal and visible
+    NX_CHECK(logger.flush().has_value());
+    char path[560];
+    std::snprintf(path, sizeof path, "%s/failure.jsonl", base.c_str());
+    NX_CHECK(file_line_count(path) == 1U);
+    NX_CHECK(logger.quiesce().has_value());
+    reset_path(base);
 }
 
 void test_logging_worker_thread_settings() {
@@ -156,4 +284,7 @@ void suite_worker_idle_tuning() {
 
 void suite_logging_worker_thread_settings() {
     run_suite("logging_worker_thread_settings", test_logging_worker_thread_settings);
+    run_suite("file_legacy_affinity_ignored", test_file_writer_ignores_legacy_affinity_env);
+    run_suite("worker_thread_object_ignored", test_worker_thread_object_pins_nothing);
+    run_suite("affinity_failure_best_effort", test_file_logger_best_effort_affinity_failure);
 }

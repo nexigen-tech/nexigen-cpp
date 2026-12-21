@@ -145,6 +145,7 @@ void test_state_gauge() {
         metrics::to_json(json, round);
         metrics::MetricRecord back{};
         metrics::from_json(json, back);
+        // @scenario metrics/metric-provider#State record JSON round-trip
         NX_CHECK(back.kind == metrics::MetricKind::State);
         NX_CHECK(metrics::detail::view_name(back.state.value) == "running");
         NX_CHECK(round.to_string().find("State") != std::string::npos);

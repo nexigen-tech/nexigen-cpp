@@ -101,6 +101,7 @@ void test_rotation() {
     NX_CHECK(::write(fd2, "b\n", 2) == 2);
     ::close(fd2);
 
+    // @scenario logging/file-logger#Zero allocation during rotation
     NX_CHECK(g_alloc_used == arena_b);
     NX_CHECK(heap_in_use() == heap_b); // mkdirat/openat/write are allocation-free
 
@@ -137,6 +138,72 @@ void test_rotation() {
 
 // Count newlines in a file; SIZE_MAX if the file cannot be opened.
 
+/// Hourly FileSink switch: records before the hour boundary stay complete in
+/// the old period directory; later records land in the next one.
+void test_hourly_files_switch_at_boundary() {
+    const std::string base = fresh_path("hourly_boundary");
+    nexigen::logging::detail::FileSink::Settings settings{};
+    std::snprintf(settings.app, sizeof settings.app, "%s", "hour");
+    settings.app_len = std::strlen(settings.app);
+    std::snprintf(settings.base_dir, sizeof settings.base_dir, "%s", base.c_str());
+    settings.base_len = std::strlen(settings.base_dir);
+    std::snprintf(settings.file_name, sizeof settings.file_name, "%s", "hour.jsonl");
+    settings.file_name_len = std::strlen(settings.file_name);
+    settings.kind = RotationSchedule::Hourly;
+    nexigen::logging::detail::FileSink sink{settings};
+    NX_CHECK(sink.start().has_value());
+
+    LogRecord<128> rec{};
+    const Timestamp now = Timestamp::now().value_or(Timestamp{0});
+    rec.stamp = now;
+    rec.thread_id = 1U;
+    rec.level = LogLevel::Info;
+    rec.file_name = "rotation_test.cpp";
+    rec.function_name = "before_boundary";
+    rec.line = 1U;
+    rec.fmt = "before boundary";
+    rec.render = &nexigen::logging::detail::render_impl<128U>;
+    NX_CHECK(sink.on_event(rec).has_value());
+    rec.stamp = Timestamp{now.nanoseconds() + 3'600'000'000'000ULL};
+    rec.function_name = "after_boundary";
+    rec.fmt = "after boundary";
+    NX_CHECK(sink.on_event(rec).has_value());
+    NX_CHECK(sink.flush().has_value());
+
+    int dirs = 0;
+    std::size_t lines = 0;
+    bool one_per_dir = true;
+    DIR* d = ::opendir(base.c_str());
+    NX_CHECK(d != nullptr);
+    if (d != nullptr) {
+        while (const dirent* e = ::readdir(d)) {
+            const std::string_view name{e->d_name};
+            if (name == "." || name == "..") {
+                continue;
+            }
+            char path[560];
+            std::snprintf(path, sizeof path, "%s/%.*s/hour.jsonl", base.c_str(),
+                          static_cast<int>(name.size()), name.data());
+            const std::size_t count = file_line_count(path);
+            if (count == SIZE_MAX) {
+                continue;
+            }
+            ++dirs;
+            lines += count;
+            if (count != 1U) {
+                one_per_dir = false;
+            }
+        }
+        ::closedir(d);
+    }
+    // @scenario logging/file-logger#Rotation switches at the boundary
+    NX_CHECK(dirs == 2);
+    NX_CHECK(lines == 2U);
+    NX_CHECK(one_per_dir);
+    sink.stop();
+    reset_path(base);
+}
+
 // --- size-based rotation (spec logging/file-logger "Size-based file rotation").
 void test_file_size_rotation() {
     const std::string base = fresh_path("settings_size_split");
@@ -154,8 +221,10 @@ void test_file_size_rotation() {
             logger.info("record {} padding padding padding padding padding padding padding",
                         static_cast<std::uint64_t>(i));
         }
+        // @scenario logging/file-logger#Flush covers the active segment
         NX_CHECK(logger.flush().has_value());
         const std::vector<std::string> files = list_regular_files(base);
+        // @scenario logging/file-logger#Limit reached starts the next segment
         NX_CHECK(files.size() > 1U);
         NX_CHECK(has_basename(files, "sz.jsonl"));
         NX_CHECK(has_basename(files, "sz.1.jsonl"));
@@ -179,8 +248,10 @@ void test_file_size_rotation() {
         }
         NX_CHECK(logger.flush().has_value());
         const std::vector<std::string> files = list_regular_files(zero_dir);
+        // @scenario logging/file-logger#Zero disables size-based rotation
         NX_CHECK(files.size() == 1U);
         NX_CHECK(has_basename(files, "sz.jsonl"));
+        // @scenario logging/file-logger#Explicit zero remains unlimited
         NX_CHECK(!has_basename(files, "sz.1.jsonl"));
         NX_CHECK(total_lines(files) == 10U);
     }
@@ -220,6 +291,7 @@ void test_file_size_rotation() {
         logger.info("next segment please");
         NX_CHECK(logger.flush().has_value());
         const std::vector<std::string> files = list_regular_files(old_dir);
+        // @scenario logging/file-logger#Pre-existing content counts toward the limit
         NX_CHECK(has_basename(files, "sz.1.jsonl"));
         NX_CHECK(line_count(old_dir + "/sz.1.jsonl") == 1U);
     }
@@ -237,6 +309,7 @@ void test_file_size_rotation() {
         if (fd >= 0) {
             static_cast<void>(::close(fd));
         }
+        // @scenario logging/file-logger#Segment naming preserves the extension
         NX_CHECK(std::string(scratch.file).find("app.2.jsonl") != std::string::npos);
         NX_CHECK(detail::open_segment(RotationSchedule::None, 0, 0, dir, "noext", 3U, scratch, fd)
                      .has_value());
@@ -286,6 +359,7 @@ void test_spam_window_and_rotation_errors() {
 
 void suite_rotation() {
     run_suite("rotation", test_rotation);
+    run_suite("hourly_boundary_rotation", test_hourly_files_switch_at_boundary);
 }
 
 void suite_file_size_rotation() {

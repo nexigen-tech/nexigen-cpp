@@ -109,6 +109,7 @@ void test_file_applies_policy() {
     }
     logger.info("different file line");
     NX_CHECK(logger.flush().has_value());
+    // @scenario logging/file-logger#File logger applies the configured policy
     NX_CHECK_EQ(value(meter.suppressed_repeat), std::uint64_t{9});
     NX_CHECK_EQ(value(meter.accepted), std::uint64_t{2});
 
@@ -343,6 +344,66 @@ void test_slot_reuse_resets_spam_state() {
     NX_CHECK_EQ(value(meter.suppressed_repeat), std::uint64_t{4});
 }
 
+/// Default FileLoggerConfig carries the default anti-spam policy and no throttle.
+void test_default_file_config_anti_spam_policy() {
+    const FileLoggerConfig cfg{};
+    const SpamProtectionConfig defaults{};
+    // @scenario logging/file-logger#Default file config uses the default anti-spam policy
+    NX_CHECK(cfg.spam_protection.enable_repeat_suppression == defaults.enable_repeat_suppression);
+    NX_CHECK(cfg.spam_protection.repeat_suppression_window_ms ==
+             defaults.repeat_suppression_window_ms);
+    NX_CHECK(cfg.spam_protection.max_messages_per_sec_per_shard ==
+             defaults.max_messages_per_sec_per_shard);
+    NX_CHECK(cfg.spam_protection.bypass_min_level == defaults.bypass_min_level);
+    NX_CHECK(defaults.enable_repeat_suppression == false);
+    NX_CHECK(defaults.repeat_suppression_window_ms == 1000U);
+    NX_CHECK(defaults.max_messages_per_sec_per_shard == 100000U);
+    NX_CHECK(defaults.bypass_min_level == LogLevel::Fatal);
+    NX_CHECK(!cfg.throttle.enabled);
+}
+
+/// A file config with both throttle and anti-spam enabled keeps each rejection
+/// on its own counter path.
+void test_file_throttle_and_spam_are_independent() {
+    using Logger = FileLogger<2048, 128, 32, CountingMeter>;
+    const std::string base = fresh_path("file-throttle-spam");
+    CountingMeter meter{};
+    static Logger logger{};
+    FileLoggerConfig cfg{};
+    cfg.base_dir = base;
+    cfg.file_name = "independent.jsonl";
+    cfg.rotation.kind = RotationSchedule::None;
+    cfg.initial_level = LogLevel::Info;
+    cfg.throttle = ThrottleConfig{true, 5ULL, 1'000'000'000ULL};
+    cfg.spam_protection.enable_repeat_suppression = true;
+    cfg.spam_protection.repeat_suppression_window_ms = 1000U;
+    cfg.spam_protection.max_messages_per_sec_per_shard = 4U;
+    cfg.spam_protection.bypass_min_level = LogLevel::Fatal;
+    NX_CHECK(logger.initialize(cfg, &meter).has_value());
+    for (int i = 0; i < 2; ++i) {
+        logger.info("duplicate");
+    }
+    logger.info("rate slot one");
+    logger.info("rate slot two");
+    logger.info("rate slot three");   // token bucket exhausted (4 accepted checks)
+    logger.info("window over limit"); // window throttle exhausted (5 tokens used)
+    NX_CHECK(logger.flush().has_value());
+
+    // @scenario logging/file-logger#Anti-spam and throttle stay independent
+    NX_CHECK_EQ(value(meter.accepted), std::uint64_t{3});
+    NX_CHECK_EQ(value(meter.rate_limited), std::uint64_t{1});
+    NX_CHECK_EQ(value(meter.suppressed_rate), std::uint64_t{1});
+    NX_CHECK_EQ(value(meter.suppressed_repeat), std::uint64_t{1});
+    NX_CHECK_EQ(value(meter.buffer_full), std::uint64_t{0});
+    const DroppedStats dropped = logger.dropped();
+    NX_CHECK(dropped.rate_limited == 1U);
+    NX_CHECK(dropped.throttled == 1U);
+    NX_CHECK(dropped.buffer_full == 0U);
+    NX_CHECK(dropped.slot_exhausted == 0U);
+    NX_CHECK(logger.quiesce().has_value());
+    reset_path(base);
+}
+
 } // namespace
 
 void suite_suppression() {
@@ -357,4 +418,6 @@ void suite_suppression() {
     test_late_binding_counts_only_after_publish();
     test_multi_producer_counts_without_race();
     test_slot_reuse_resets_spam_state();
+    test_default_file_config_anti_spam_policy();
+    test_file_throttle_and_spam_are_independent();
 }

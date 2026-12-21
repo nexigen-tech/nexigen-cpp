@@ -55,6 +55,9 @@ void suite_slot_exhaustion();
 void suite_explicit_histogram_mt();
 void suite_exponential_histogram_mt();
 void suite_latency();
+void suite_registry_wave3_contract();
+void suite_serialization_wave3_contract();
+void suite_provider_wave3_contract();
 
 int main() {
     nexigen::tests::install_test_time_base("metrics");
@@ -111,6 +114,9 @@ int main() {
     suite_latency();
     // Last: deliberately exhausts the statistics thread-slot pool.
     suite_change_detection_dropped();
+    suite_registry_wave3_contract();
+    suite_serialization_wave3_contract();
+    suite_provider_wave3_contract();
     nexigen::tests::detach_test_time_base();
     const int failures = g_failures;
     std::printf("total: %d checks, %d failed\n", g_checks, failures);

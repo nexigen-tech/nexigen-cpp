@@ -43,6 +43,11 @@
 #include <nexigen/exec/suite/suite_status.hpp>
 #include <nexigen/contracts/recovery_request.hpp>
 #include <nexigen/contracts/recovery_response.hpp>
+#include <nexigen/phm/supervisor.hpp>
+#include <nexigen/phm/watchdog.hpp>
+
+#include "../../src/phm/supervisor.cpp"
+#include "../../src/phm/watchdog.cpp"
 
 namespace app = nexigen::app;
 namespace com = nexigen::com;
@@ -134,6 +139,7 @@ void test_control_host() {
         NX_CHECK(health_name.has_value());
         auto health_listener = com::EventListener::create(*health_node, *health_name);
         NX_CHECK(health_listener.has_value());
+        // @scenario exec/app-suite#The EM heartbeat reaches PHM
         bool saw_heartbeat = false;
         for (int i = 0; i < 100 && !saw_heartbeat; ++i) {
             host->poll();
@@ -637,6 +643,7 @@ void test_suite_control_path() {
 
     const exec::SuiteManifest manifest = make_e2e_manifest(run_dir, artifacts, marker);
     std::string suite_dir;
+    // @scenario exec/app-suite#A deployment without the channel is unaffected
     NX_CHECK(exec::start_suite(manifest, suite_dir).has_value());
     NX_CHECK(!suite_dir.empty());
     if (suite_dir.empty()) {
@@ -670,6 +677,7 @@ void test_suite_control_path() {
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
+    // @scenario exec/app-suite#Suite start enters the configured state
     NX_CHECK(std::filesystem::exists(marker));
 
     const auto service = com::ServiceName::create("Nexigen/EM/StateCommand");
@@ -748,6 +756,7 @@ void test_recovery_handler() {
     nexigen::contracts::RecoveryRequest unknown = request;
     std::snprintf(unknown.name, sizeof(unknown.name), "%s", "ghost");
     const auto ghost = handler->handle(unknown);
+    // @scenario exec/app-suite#Unknown application is rejected
     // @scenario exec/process-supervision#Rejection is answered immediately
     NX_CHECK(ghost.outcome == nexigen::contracts::RecoveryOutcome::Rejected);
     NX_CHECK(ghost.reason == nexigen::contracts::RecoveryReason::UnknownProcess);
@@ -757,6 +766,7 @@ void test_recovery_handler() {
     nexigen::contracts::RecoveryRequest watchdog = request;
     watchdog.action = nexigen::contracts::RecoveryAction::TriggerWatchdogReset;
     const auto rejected_action = handler->handle(watchdog);
+    // @scenario exec/app-suite#Watchdog action is rejected by the EM
     // @scenario exec/process-supervision#Unsupported action rejects
     NX_CHECK(rejected_action.outcome == nexigen::contracts::RecoveryOutcome::Rejected);
     NX_CHECK(rejected_action.reason == nexigen::contracts::RecoveryReason::InvalidAction);
@@ -815,6 +825,117 @@ void test_recovery_handler() {
     NX_CHECK(answer.request_id == request.request_id);
 }
 
+class TestWatchdogDevice final : public nexigen::phm::WatchdogDevice {
+public:
+    [[nodiscard]] core::Status open(std::string_view path) noexcept override {
+        opened_path = std::string(path);
+        opened_ = true;
+        return {};
+    }
+    [[nodiscard]] core::Result<std::uint32_t>
+    set_timeout(std::uint32_t requested_ms) noexcept override {
+        if (!opened_) {
+            return std::unexpected(core::ErrorCode::NotInitialized);
+        }
+        return requested_ms;
+    }
+    [[nodiscard]] core::Status feed() noexcept override {
+        if (!opened_) {
+            return std::unexpected(core::ErrorCode::NotInitialized);
+        }
+        ++feeds;
+        return {};
+    }
+    [[nodiscard]] core::Status disarm() noexcept override {
+        ++disarms;
+        opened_ = false;
+        return {};
+    }
+
+    std::string opened_path{};
+    int feeds{0};
+    int disarms{0};
+
+private:
+    bool opened_{false};
+};
+
+void test_missing_heartbeat_expires_em() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    const auto health_name = com::ServiceName::create("Nexigen/EM/Health");
+    NX_CHECK(health_name.has_value());
+    auto listener = com::EventListener::create(*node, *health_name);
+    NX_CHECK(listener.has_value());
+
+    nexigen::phm::PhmManifest manifest;
+    nexigen::phm::SupervisedProcess process;
+    process.name = "em";
+    process.service_name = "Nexigen/EM/Health";
+    process.alive_reference_cycle_ms = 100;
+    process.alive_min_margin_ms = 0;
+    process.alive_max_margin_ms = 100;
+    process.failed_supervision_cycles_tolerance = 1;
+    process.checkpoints = {1};
+    manifest.processes.push_back(process);
+    nexigen::phm::Supervisor supervisor(manifest);
+
+    exec::install_control_host_factory();
+    const exec::SuiteManifest suite_manifest =
+        make_manifest("/tmp/opencode/suite_control_heartbeat_expiry");
+    app::RunIdentity identity{suite_manifest.run_id, suite_manifest.run_dir, "1", {}};
+    auto host = exec::control_host_factory()(suite_manifest, identity);
+    NX_CHECK(host != nullptr);
+    if (!host || !listener) {
+        exec::set_control_host_factory(nullptr);
+        return;
+    }
+
+    bool saw_heartbeat = false;
+    for (int i = 0; i < 100 && !saw_heartbeat; ++i) {
+        host->poll();
+        const auto collected = listener->try_wait(
+            [&saw_heartbeat](com::EventId id) { saw_heartbeat = id.as_value() == 1U; });
+        NX_CHECK(collected.has_value());
+        if (!saw_heartbeat) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+    }
+    NX_CHECK(saw_heartbeat);
+    const auto t0 = nexigen::phm::Supervisor::Clock::now();
+    supervisor.on_checkpoint(0, 1, t0);
+    supervisor.on_alive_tick(0, t0 + std::chrono::milliseconds(100));
+    NX_CHECK(supervisor.status(0) == nexigen::phm::SupervisionStatus::Ok);
+
+    // The suite stops polling: two missed alive windows exceed the tolerance.
+    supervisor.on_alive_tick(0, t0 + std::chrono::milliseconds(200));
+    NX_CHECK(supervisor.status(0) == nexigen::phm::SupervisionStatus::Failed);
+    supervisor.on_alive_tick(0, t0 + std::chrono::milliseconds(300));
+    // @scenario exec/app-suite#A missing heartbeat expires the EM
+    NX_CHECK(supervisor.status(0) == nexigen::phm::SupervisionStatus::Expired);
+
+    TestWatchdogDevice device;
+    nexigen::phm::WatchdogConfig config;
+    config.enabled = true;
+    config.device = "/dev/watchdog";
+    config.timeout_ms = 1000;
+    config.feed_period_ms = 100;
+    auto watchdog = nexigen::phm::Watchdog::create(device, config);
+    NX_CHECK(watchdog.has_value());
+    if (watchdog) {
+        NX_CHECK(device.opened_path == "/dev/watchdog");
+        watchdog->tick(t0, false);
+        const int feeds_before = device.feeds;
+        watchdog->tick(t0 + std::chrono::milliseconds(200), true);
+        NX_CHECK(!watchdog->feeding());
+        NX_CHECK(watchdog->state() == nexigen::phm::WatchdogState::Stopped);
+        NX_CHECK(device.feeds == feeds_before);
+        watchdog->disarm();
+        NX_CHECK(device.disarms == 1);
+    }
+    exec::set_control_host_factory(nullptr);
+}
+
 } // namespace
 
 int main() {
@@ -824,6 +945,7 @@ int main() {
     test_recovery_handler();
     test_suite_control_path();
     test_recovery_restart_lifecycle();
+    test_missing_heartbeat_expires_em();
     std::printf("TOTAL %d checks, %d failed\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

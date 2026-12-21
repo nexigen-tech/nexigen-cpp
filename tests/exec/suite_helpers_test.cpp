@@ -53,6 +53,9 @@ void test_active_state() {
 
     group.initial_state.clear();
     NX_CHECK(exec::detail::active_state_for_group(group) == "Running");
+    // @scenario exec/app-suite#Default initial state is the first non-Off state
+    group.states = {"Off", "Starting", "Running"};
+    NX_CHECK(exec::detail::active_state_for_group(group) == "Starting");
 
     group.states = {"Off"};
     NX_CHECK(exec::detail::active_state_for_group(group) == "Off");
@@ -62,6 +65,9 @@ void test_active_state() {
     root.states = {"Off", "Startup", "Run"};
     root.initial_state = "Run";
     NX_CHECK(!exec::detail::active_state_for_group(root).empty());
+    root.initial_state.clear();
+    // @scenario exec/app-suite#RootFG starts in Startup
+    NX_CHECK(exec::detail::active_state_for_group(root) == "Startup");
 }
 
 void test_termination_order() {

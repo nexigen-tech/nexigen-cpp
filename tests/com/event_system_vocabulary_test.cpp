@@ -50,6 +50,7 @@ void test_value_serialization() {
     com::from_json(nlohmann::json{{"max_listeners", false}, {"max_notifiers", -1}}, eo_untouched);
     NX_CHECK(eo_untouched.to_string() == eo.to_string());
 
+    // @scenario com/event-system#Value structs serialize
     com::ChannelConfig config{};
     NX_CHECK(config.validate().has_value());
     NX_CHECK(config.max_consumers == 16U);
@@ -221,6 +222,7 @@ template <class E, std::size_t N> void check_enum_roundtrip(const std::array<E, 
     }
 }
 
+// @scenario com/event-system#Enums round-trip
 void test_enum_roundtrip_table() {
     check_enum_roundtrip<com::TimestampDomain>(
         std::array{com::TimestampDomain::Unknown, com::TimestampDomain::MonotonicRaw,
@@ -241,6 +243,7 @@ void test_sequence_tracker() {
     header.producer_epoch = 1U;
 
     header.sequence_id = 5U;
+    // @scenario com/event-system#First sample establishes the baseline
     auto observation = tracker.observe(header);
     NX_CHECK(!observation.has_loss);
     NX_CHECK(observation.deliver);
@@ -260,19 +263,26 @@ void test_sequence_tracker() {
     NX_CHECK(tracker.stats().transport_lost == 2U);
 
     header.sequence_id = 7U;
+    // @scenario com/event-system#Duplicate is dropped
     observation = tracker.observe(header);
     NX_CHECK(observation.has_loss);
     NX_CHECK(observation.reason == com::LossReason::Duplicate);
     NX_CHECK(!observation.deliver);
     NX_CHECK(tracker.stats().duplicates == 1U);
+    header.sequence_id = 10U;
+    observation = tracker.observe(header);
+    NX_CHECK(!observation.has_loss);
+    NX_CHECK(observation.deliver);
 
     header.sequence_id = 0U;
     header.producer_epoch = 2U;
+    // @scenario com/event-system#Producer restart is reported
     observation = tracker.observe(header);
     NX_CHECK(observation.has_loss);
     NX_CHECK(observation.reason == com::LossReason::ProducerRestart);
     NX_CHECK(observation.old_epoch == 1U);
     NX_CHECK(observation.new_epoch == 2U);
+    NX_CHECK(observation.lost_count == 0U);
     NX_CHECK(observation.deliver);
     NX_CHECK(tracker.stats().restarts == 1U);
 
@@ -282,11 +292,17 @@ void test_sequence_tracker() {
     reset.sequence_id = 5U;
     static_cast<void>(reset_tracker.observe(reset));
     reset.sequence_id = 0U;
+    // @scenario com/event-system#Unexpected sequence reset is recovered
     observation = reset_tracker.observe(reset);
     NX_CHECK(observation.has_loss);
     NX_CHECK(observation.reason == com::LossReason::UnexpectedSequenceReset);
     NX_CHECK(observation.deliver);
     NX_CHECK(reset_tracker.stats().unexpected_resets == 1U);
+    reset.sequence_id = 1U;
+    observation = reset_tracker.observe(reset);
+    NX_CHECK(!observation.has_loss);
+    NX_CHECK(observation.deliver);
+    NX_CHECK(reset_tracker.stats().received == 3U);
 }
 
 void test_multi_publisher_sequence_tracker() {
@@ -327,4 +343,75 @@ void test_multi_publisher_sequence_tracker() {
     NX_CHECK(observation.old_epoch == 22U);
     NX_CHECK(observation.new_epoch == 23U);
     NX_CHECK(tracker.stats().restarts == 1U);
+}
+
+void test_consumer_stats_reflect_every_outcome() {
+    com::detail::EventSequenceTracker tracker{};
+    com::EventHeader header{};
+    header.producer_epoch = 1U;
+
+    header.sequence_id = 5U;
+    static_cast<void>(tracker.observe(header));
+    header.sequence_id = 8U;
+    static_cast<void>(tracker.observe(header));
+    header.sequence_id = 7U;
+    static_cast<void>(tracker.observe(header));
+    header.sequence_id = 0U;
+    static_cast<void>(tracker.observe(header));
+    header.producer_epoch = 2U;
+    header.sequence_id = 0U;
+    static_cast<void>(tracker.observe(header));
+
+    // @scenario com/event-system#Statistics reflect every outcome
+    const auto& stats = tracker.stats();
+    NX_CHECK(stats.received == 4U);
+    NX_CHECK(stats.transport_lost == 2U);
+    NX_CHECK(stats.duplicates == 1U);
+    NX_CHECK(stats.unexpected_resets == 1U);
+    NX_CHECK(stats.restarts == 1U);
+    NX_CHECK(stats.first_sequence == 5U);
+    NX_CHECK(stats.last_sequence == 0U);
+    NX_CHECK(stats.history_skipped == 5U);
+    NX_CHECK(stats.current_epoch == 2U);
+    NX_CHECK(stats.has_received);
+}
+
+void test_runtime_object_diagnostics() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    auto name = make_name("runtime-diagnostics");
+    NX_CHECK(name.has_value());
+    if (!name.has_value()) {
+        return;
+    }
+    com::ChannelConfig config{};
+    config.max_consumers = 1U;
+    config.queue_size = 4U;
+    config.history_size = 0U;
+    auto channel = com::EventChannel<Pod>::create(*node, *name, config);
+    NX_CHECK(channel.has_value());
+    if (!channel.has_value()) {
+        return;
+    }
+    auto consumer =
+        channel->consumer([](const com::EventHeader&, const Pod&) {}, [](const com::LossInfo&) {});
+    auto producer = channel->producer();
+    NX_CHECK(consumer.has_value() && producer.has_value());
+    if (!consumer.has_value() || !producer.has_value()) {
+        return;
+    }
+    com::EventConsumerSet<1> set{*node};
+    NX_CHECK(static_cast<bool>(set));
+    if (!set) {
+        return;
+    }
+
+    // @scenario com/event-system#Runtime objects render diagnostics
+    NX_CHECK(std::format("{}", *channel) == channel->to_string());
+    NX_CHECK(std::format("{}", *producer) == producer->to_string());
+    NX_CHECK(std::format("{}", *consumer) == consumer->to_string());
+    NX_CHECK(std::format("{}", set) == set.to_string());
 }

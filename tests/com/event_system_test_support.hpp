@@ -15,6 +15,7 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include <type_traits>
 #include <vector>
 
 #include <sys/wait.h>
@@ -117,14 +118,17 @@ struct Other {
     std::uint64_t value{0};
 };
 
+// @scenario com/event-system#POD payload is accepted
 static_assert(com::concepts::EventPayload<Pod>);
 static_assert(com::concepts::EventPayload<com::EmptyPayload>);
 static_assert(!com::concepts::EventPayload<std::string>);
 static_assert(!com::concepts::EventPayload<std::vector<int>>);
 static_assert(!com::concepts::EventPayload<int&>);
 static_assert(!com::concepts::EventPayload<void>);
+// @scenario com/event-system#Header layout is pinned
 static_assert(sizeof(com::EventHeader) == 80U);
 static_assert(alignof(com::EventHeader) == 8U);
+static_assert(std::is_trivially_copyable_v<com::EventHeader>);
 
 struct ChannelPair {
     com::EventChannel<Pod> data;

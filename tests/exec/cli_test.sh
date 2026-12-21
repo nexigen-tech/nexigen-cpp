@@ -75,7 +75,14 @@ fi
 "$BIN" status --config "$MANIFEST" | grep -q "suite: running"
 "$BIN" status --config "$MANIFEST" --json | grep -q '"state": "running"'
 CONFIG_STATUS="$("$BIN" status --config "$MANIFEST")"
+JSON_STATUS="$("$BIN" status --config "$MANIFEST" --json)"
+# @scenario exec/app-suite#JSON output matches text output
+grep -Fq "cli_app/1: running attempt=1 artifact=$ART/cli/cli_app/1/attempt-0001" <<<"$CONFIG_STATUS"
+grep -Fq '"app": "cli_app"' <<<"$JSON_STATUS"
+grep -Fq '"attempt": 1' <<<"$JSON_STATUS"
+grep -Fq '"artifact_dir": "'"$ART"'/cli/cli_app/1/attempt-0001"' <<<"$JSON_STATUS"
 DIR_STATUS="$("$BIN" status --suite-dir "$ROOT/.suite/cli")"
+# @scenario exec/app-suite#Status is independent of the query route
 [ "$CONFIG_STATUS" = "$DIR_STATUS" ]
 # A read-only suite directory rejects the stop request cleanly.
 chmod 0500 "$ROOT/.suite/cli"
@@ -110,6 +117,27 @@ grep -q "event=logging_unavailable" "$ROOT/badart.out"
 grep -q "event=suite_stopped" "$EXECUTION_MANAGER_LOG"
 "$BIN" status --config "$MANIFEST" | grep -q "suite: stopped"
 "$BIN" stop --config "$MANIFEST" --grace 0 | grep -q "stopped:"
+
+# Another process can inspect and stop a suite using only its suite directory.
+PROCDIR_ROOT="$ROOT/procdir-run"
+mkdir -p "$PROCDIR_ROOT"
+PROCDIR_MANIFEST="$ROOT/procdir-manifest.json"
+cat >"$PROCDIR_MANIFEST" <<EOF
+{"version":1,"suite_id":"procdir","run_id":"r","run_dir":"$PROCDIR_ROOT",
+ "artifacts_path":"$ART","log_level":"info","suite_restart_attempts":0,
+ "suite_restart_delay_s":0,
+ "function_groups":[{"name":"fg","states":["Off","Running"],"initial_state":"Running"}],
+ "apps":[{"app":"proc_app","instance":"1","command":"/bin/sh","function_group":"fg",
+          "startup_configs":[{"state":"Running","args":["-c","exec sleep 60"],
+                              "restart_attempts":0,"restart_delay_s":0}],
+          "impact_on_app_suite_operability":"not_impact"}]}
+EOF
+"$BIN" start --config "$PROCDIR_MANIFEST" | grep -q "started:"
+PROCDIR_SUITE="$PROCDIR_ROOT/.suite/procdir"
+# @scenario exec/app-suite#Another process can operate from the suite directory
+"$BIN" status --suite-dir "$PROCDIR_SUITE" | grep -q "suite: running"
+"$BIN" stop --suite-dir "$PROCDIR_SUITE" --grace 1 | grep -q "stopped:"
+"$BIN" status --suite-dir "$PROCDIR_SUITE" | grep -q "suite: stopped"
 
 # An invalid manifest still logs through the working-directory fallback.
 mkdir -p "$ROOT/fallback_cwd"
@@ -204,7 +232,10 @@ cat > "$ARXML_MACHINE" <<EOF
   </MACHINES>
 </MACHINE-MANIFEST>
 EOF
+# @scenario exec/app-suite#Matching machine starts
 "$BIN" start --config "$ARXML_MANIFEST" --machine "$ARXML_MACHINE" | grep -q "started:"
+"$BIN" status --config "$ARXML_MANIFEST" | grep -q "suite: running"
+[ -d "$ARXML_ART/cli-arxml/arxml_app/1/attempt-0001" ]
 "$BIN" stop --config "$ARXML_MANIFEST" --grace 1 | grep -q "stopped:"
 
 # --- argument and manifest error contract (change raise-aggregate-coverage) ---
@@ -290,6 +321,25 @@ POSITIONAL_INSTANCE="$ROOT/instance-positional/1"
 
 # A machine that does not match the suite is rejected before start.
 expect_exit 1 start --config "$MANIFEST" --machine "$ARXML_MACHINE"
+MISMATCH_ROOT="$ROOT/mismatch-run"
+MISMATCH_MANIFEST="$ROOT/mismatch-manifest.json"
+cat >"$MISMATCH_MANIFEST" <<EOF
+{"version":1,"suite_id":"mismatch","run_id":"r","run_dir":"$MISMATCH_ROOT",
+ "artifacts_path":"$ART","log_level":"info","suite_restart_attempts":0,
+ "suite_restart_delay_s":0,
+ "function_groups":[{"name":"fg","states":["Off","Running"],"initial_state":"Running"}],
+ "apps":[{"app":"mismatch_app","instance":"1","command":"/bin/true","function_group":"fg",
+          "startup_configs":[{"state":"Running","args":[],"restart_attempts":0,
+                              "restart_delay_s":0}],
+          "impact_on_app_suite_operability":"not_impact"}]}
+EOF
+# @scenario exec/app-suite#Mismatch refuses startup
+if "$BIN" start --config "$MISMATCH_MANIFEST" --machine "$ARXML_MACHINE" \
+        >"$ROOT/mismatch.out" 2>&1; then
+    echo "mismatched machine unexpectedly started" >&2
+    exit 1
+fi
+[ ! -e "$MISMATCH_ROOT/.suite" ]
 expect_exit 1 stop --config "$ROOT/absent-manifest.json"
 expect_exit 1 status --config "$ROOT/absent-manifest.json"
 
@@ -331,6 +381,7 @@ cat >"$FAIL_MANIFEST" <<EOF
   ]
 }
 EOF
+# @scenario exec/app-suite#A per-application launch failure does not fail start
 "$BIN" start --config "$FAIL_MANIFEST" | grep -q "started:"
 if ! "$BIN" status --config "$FAIL_MANIFEST" | grep -q "bad_app/1: failed"; then
     echo "failed application was not reported by status" >&2
@@ -596,6 +647,14 @@ if command -v lizard >/dev/null 2>&1; then
     COMPLEXITY_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
     python3 "$COMPLEXITY_ROOT/cmake/check_complexity.py" --threshold 15 \
         "$COMPLEXITY_ROOT/src/exec/control/execution_manager.cpp"
+fi
+
+# The decomposed app-suite source stays within the project complexity ceiling.
+# @scenario exec/app-suite#Post-refactor lizard report
+if command -v lizard >/dev/null 2>&1; then
+    APP_SUITE_COMPLEXITY_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+    python3 "$APP_SUITE_COMPLEXITY_ROOT/cmake/check_complexity.py" --threshold 15 \
+        "$APP_SUITE_COMPLEXITY_ROOT/src/exec/suite"
 fi
 
 echo "cli checks passed"

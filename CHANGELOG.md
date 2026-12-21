@@ -1,5 +1,54 @@
 # Changelog
 
+## Unreleased — scenario-traceability-wave3
+
+Bind the complete scenario sets of four more capabilities with truthful
+`@scenario` annotations in existing tests only and raise/add the scenario
+ratchet global and module floors (ADR 0069), with no production, header,
+`src/`, tool, CMake, spec-delta or generator changes.
+
+- **Bindings.** Bound all 338 scenarios of `exec/app-suite` (134),
+  `metrics/metric-provider` (81), `com/event-system` (61) and
+  `logging/file-logger` (62) in existing exec/metrics/com/logging test suites,
+  adding focused deterministic tests/assertions where the existing suites
+  lacked an explicit verifier. `quality/scenario-map.tsv` regenerates to
+  **771 data rows / 771 unique annotations** at **771 / 4 351 = 17.72 %**
+  (measured 17.7201 %), residual **3 580** unbound scenarios; all headings
+  unique, 0 duplicate annotations, source paths under `tests/`, existing 433
+  bindings preserved.
+- **Ratchet (ADR 0069).** Updated only `traceability.scenario` rows in
+  `quality/ratchet.tsv` (61 → 63 gates): global `-` 9.95 → **17.72**,
+  `exec` 20.26 → **49.45**, `com` 37.05 → **68.02**, added `metrics`
+  **23.68** and `logging` **15.61** (target 100.0 dated 2027-03-31, ADR
+  0069); kept `app` 40.82, `core` 8.63, `canopen` 8.10, `hw` 7.29 and
+  `synchro` 100.0 rows byte-identical.
+- **Docs and evidence.** Added
+  `docs/adr/0069-scenario-traceability-wave3.md` with baseline, capability
+  table, exact annotation-to-test mapping/evidence, no-false-binding rule,
+  ratchet rows, residual and verification; updated
+  `docs/agents/quality-gates.md`, `docs/architecture.md`,
+  `docs/project-brief.md`, `docs/project-overview.md`,
+  `docs/project-overview-rus.md` (+ regenerated paired `.doc`),
+  `quality/traceability.tsv` and this changelog. No spec delta
+  (`.openspec.yaml` keeps `skip_specs: true`).
+- **Verification.** `gen_scenario_map.py --self-test/--check` (771 bound,
+  all ten scopes within floors), `check_ratchet.py --root .` (63 gates),
+  `check_traceability.py`, `check_architecture_docs.py`, `check_docs_links.py`,
+  `check_vocabulary.py`, `check_complexity.py --threshold 15`,
+  `scripts/run-quality-gates.sh`, `report_test_cycle.py --self-test`,
+  `openspec validate scenario-traceability-wave3 --strict`, affected suites in
+  COM (`build-release-com`, 27/27 selected tests) and COM-free (`build-verify`,
+  15/15 selected tests) builds. Canonical coverage tiers sequentially with
+  `-j 64`: `coverage` 202 s (report 172.14 s / 192 s budget, within),
+  `coverage-com` 348 s (report 273.71 s / 309 s budget, within), green with
+  floors/exclusions unchanged. Full sequential eight-cell
+  `scripts/run-test-matrix.sh -j 64`: all eight PASS, zero failures, only
+  existing named skips (`can_vcan_smoke`; `nexigen_install_surface_test` in
+  COM-free cells): debug-nocom 91 s, debug-com 174 s, release-nocom 94 s,
+  release-com 174 s, tsan-nocom 123 s, tsan-com 213 s, asan-nocom 107 s,
+  asan-com 201 s; report-only `report_test_cycle.py --root .` all ten scopes
+  within budget (no budgets tightened).
+
 ## Unreleased — archive-amendment-closeout
 
 Close out the remaining archived-change fact drift after

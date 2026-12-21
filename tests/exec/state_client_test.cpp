@@ -16,6 +16,8 @@
 
 #include <unistd.h>
 
+#include <nlohmann/json.hpp>
+
 #include <nexigen/app/run_identity.hpp>
 #include <nexigen/com/pubsub/client.hpp>
 #include <nexigen/com/pubsub/node.hpp>
@@ -25,6 +27,7 @@
 #include <nexigen/exec/control/execution_manager.hpp>
 #include <nexigen/exec/control/execution_manager_logging.hpp>
 #include <nexigen/exec/control/function_group_registry.hpp>
+#include <nexigen/exec/instance/instance_file_io.hpp>
 #include <nexigen/contracts/state_ack.hpp>
 #include <nexigen/exec/state/state_client.hpp>
 #include <nexigen/contracts/state_command.hpp>
@@ -460,6 +463,14 @@ bool app_running(exec::ExecutionManager& manager, const std::string& run_dir, co
     std::string state;
     static_cast<void>(manager.status(run_dir + "/" + app + "/1", state));
     return state == "running";
+}
+
+[[nodiscard]] int instance_pid(const std::string& instance_dir) {
+    const auto document = exec::read_json_file(instance_dir + "/resource.json");
+    if (!document || !document->is_object() || !document->contains("pid")) {
+        return 0;
+    }
+    return (*document)["pid"].get<int>();
 }
 
 void test_state_transitions() {
@@ -918,6 +929,7 @@ void test_transition_timeout() {
     NX_CHECK(first_log.find("group=timeout_group") != std::string::npos);
     std::this_thread::sleep_for(std::chrono::milliseconds(30));
     const auto failed = request("Run");
+    // @scenario exec/app-suite#Initial-state transition failure is visible
     // @scenario exec/process-supervision#Exhausted startup budget fails the transition
     NX_CHECK(failed.has_value() &&
              failed->result == nexigen::contracts::StateResult::OperationFailed);
@@ -1375,6 +1387,83 @@ void test_update_state() {
     NX_CHECK(registry.group_state(0) == "Run");
 }
 
+void test_group_switch_behavior() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    const auto name = com::ServiceName::create("Nexigen/Test/StateGroupSwitch");
+    NX_CHECK(name.has_value());
+    exec::ExecutionManager manager;
+    StateClientTestRun run("group_switch");
+    const std::string run_dir = run.run_dir();
+
+    exec::SuiteManifest manifest;
+    exec::FunctionGroupConfig adas{};
+    adas.name = "ADAS";
+    adas.states = {"Off", "Running", "Fallback"};
+    manifest.function_groups.push_back(adas);
+    exec::FunctionGroupConfig vehicle{};
+    vehicle.name = "Vehicle";
+    vehicle.states = {"Off", "Driving"};
+    manifest.function_groups.push_back(vehicle);
+
+    auto add_app = [&](const char* app_name, const char* group, std::vector<std::string> states) {
+        exec::AppSpec app;
+        app.app = app_name;
+        app.instance = "1";
+        app.command = "/bin/sh";
+        app.function_group = group;
+        app.reporting = false;
+        for (const std::string& state : states) {
+            exec::StateDependentStartupConfig config;
+            config.state = state;
+            config.args = {"-c", "exec sleep 60"};
+            app.startup_configs.push_back(std::move(config));
+        }
+        manifest.apps.push_back(std::move(app));
+    };
+    add_app("adas_run", "ADAS", {"Running"});
+    add_app("adas_fallback", "ADAS", {"Fallback"});
+    add_app("adas_both", "ADAS", {"Running", "Fallback"});
+    add_app("vehicle_app", "Vehicle", {"Driving"});
+
+    exec::FunctionGroupRegistry registry(manifest);
+    exec::ExecutionStateTracker tracker;
+    app::RunIdentity identity{"test", run_dir, "1", {}};
+    run.track_manifest(manager, manifest, identity.instance_id);
+    auto state_client =
+        exec::StateClient::create(*node, *name, registry, manager, identity, &tracker);
+    NX_CHECK(state_client.has_value());
+    if (!state_client) {
+        return;
+    }
+    NX_CHECK(state_client->request_state("Vehicle", "Driving") ==
+             nexigen::contracts::StateResult::Success);
+    NX_CHECK(app_running(manager, run_dir, "vehicle_app"));
+
+    // @scenario exec/app-suite#Group switch starts its processes
+    NX_CHECK(state_client->request_state("ADAS", "Running") ==
+             nexigen::contracts::StateResult::Success);
+    NX_CHECK(app_running(manager, run_dir, "adas_run"));
+    NX_CHECK(app_running(manager, run_dir, "adas_both"));
+    NX_CHECK(!app_running(manager, run_dir, "adas_fallback"));
+    const int both_pid = instance_pid(run_dir + "/adas_both/1");
+    NX_CHECK(both_pid > 0);
+
+    // @scenario exec/app-suite#Process unchanged between states keeps running
+    NX_CHECK(state_client->request_state("ADAS", "Fallback") ==
+             nexigen::contracts::StateResult::Success);
+    NX_CHECK(instance_pid(run_dir + "/adas_both/1") == both_pid);
+    NX_CHECK(app_running(manager, run_dir, "adas_fallback"));
+    NX_CHECK(!app_running(manager, run_dir, "adas_run"));
+
+    // @scenario exec/app-suite#Group switch stops its processes
+    NX_CHECK(state_client->request_state("ADAS", "Off") ==
+             nexigen::contracts::StateResult::Success);
+    NX_CHECK(!app_running(manager, run_dir, "adas_both"));
+    NX_CHECK(!app_running(manager, run_dir, "adas_fallback"));
+    NX_CHECK(app_running(manager, run_dir, "vehicle_app"));
+}
+
 } // namespace
 
 int main() {
@@ -1395,6 +1484,7 @@ int main() {
     test_access_control();
     test_request_ids();
     test_update_state();
+    test_group_switch_behavior();
     NX_CHECK(count_processes_with_state_client_run() == 0);
     std::printf("TOTAL %d checks, %d failed\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;

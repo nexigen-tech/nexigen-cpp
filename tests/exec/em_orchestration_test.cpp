@@ -145,6 +145,7 @@ void test_function_group_registry() {
     NX_CHECK(registry.group_state(0) == "SafeState");
     const std::string text = registry.to_string();
     NX_CHECK(text.find("motion_control=SafeState") != std::string::npos);
+    // @scenario exec/app-suite#Groups render their states
     NX_CHECK(std::format("{}", registry) == text);
 }
 

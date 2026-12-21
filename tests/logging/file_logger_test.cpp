@@ -46,6 +46,55 @@ void expect_invalid(Status status) {
     }
 }
 
+/// @brief Cold-path read-back: every line is a JSON object and one message
+/// contains the expected marker.
+bool verify_jsonl_message(const std::string& path, std::string_view expected_message) {
+    std::ifstream input{path};
+    if (!input.is_open()) {
+        return false;
+    }
+    std::string line;
+    bool found = false;
+    std::size_t lines = 0;
+    while (std::getline(input, line)) {
+        if (line.empty()) {
+            continue;
+        }
+        const nlohmann::json parsed = nlohmann::json::parse(line, nullptr, false);
+        if (parsed.is_discarded() || !parsed.is_object()) {
+            return false;
+        }
+        const auto message = parsed.find("message");
+        if (message == parsed.end() || !message->is_string()) {
+            return false;
+        }
+        if (message->get<std::string>().find(expected_message) != std::string::npos) {
+            found = true;
+        }
+        ++lines;
+    }
+    return lines != 0U && found;
+}
+
+/// @brief Locate one file inside the first period directory under `base`.
+std::string find_period_file(const std::string& base, std::string_view file_name) {
+    std::error_code ec;
+    for (const auto& entry : std::filesystem::directory_iterator(base, ec)) {
+        if (ec) {
+            break;
+        }
+        if (!entry.is_directory(ec) || ec) {
+            continue;
+        }
+        const auto candidate = entry.path() / std::string(file_name);
+        std::error_code exists_ec;
+        if (std::filesystem::exists(candidate, exists_ec) && !exists_ec) {
+            return candidate.string();
+        }
+    }
+    return {};
+}
+
 /// (a) config validation rejects bad setups WITHOUT starting the worker.
 void test_file_logger_validation() {
     const char* flbase = file_logger_base();
@@ -90,6 +139,7 @@ void test_file_logger_happy_path() {
         flh.info("file hello");
         flh.warning("second line");
         flh.info("rendered {} {}", 3.5, LogLevel::Info);
+        // @scenario logging/file-logger#Flushed data is durable
         NX_CHECK(flh.flush().has_value());
 
         char path[560];
@@ -125,7 +175,9 @@ void test_file_logger_happy_path() {
         NX_CHECK(sv.find("test_file_logger") != std::string_view::npos);
         NX_CHECK(sv.find("second line") != std::string_view::npos);
         NX_CHECK(sv.find("rendered 3.5 info") != std::string_view::npos); // deferred render (spec)
+        // @scenario logging/file-logger#No drops means no summary
         NX_CHECK(file_line_count(path) == 3);
+        NX_CHECK(sv.find("Dropped ") == std::string_view::npos);
         const std::string fl_dump = flh.to_string();
         NX_CHECK(fl_dump.find("FileLogger(level=info") != std::string::npos);
         NX_CHECK(fl_dump.find("shard_capacity=256") != std::string::npos);
@@ -168,6 +220,7 @@ void test_file_logger_batch_order() {
 
     char path[560];
     std::snprintf(path, sizeof path, "%s/batch.jsonl", batch_base);
+    // @scenario logging/file-logger#Accepted records land in the file
     NX_CHECK(file_line_count(path) == static_cast<std::size_t>(kRecords));
 
     char content[40096];
@@ -194,6 +247,7 @@ void test_file_logger_batch_order() {
 
     // A later partially filled batch is drained by the next flush too.
     flb.info("batch tail");
+    // @scenario logging/file-logger#Flush drains the pending batch
     NX_CHECK(flb.flush().has_value());
     NX_CHECK(file_line_count(path) == static_cast<std::size_t>(kRecords) + 1U);
 
@@ -216,6 +270,7 @@ void test_file_logger_write_failure() {
         wait_writer(fld);
         fld.info("into the void"); // accepted wait-free regardless of the eventual write failure
         const Status f = fld.flush();
+        // @scenario logging/file-logger#Flush surfaces write failure
         NX_CHECK(!f.has_value());
         NX_CHECK(f.error() == ErrorCode::SystemError); // spec: "Flush surfaces write failure"
     }
@@ -258,8 +313,10 @@ void test_file_sink_skipped_line() {
     if (!emitted.has_value()) {
         NX_CHECK(emitted.error() == ErrorCode::SystemError);
     }
+    // @scenario logging/file-logger#Unrepresentable line is skipped and reported
     NX_CHECK(sink.skipped_records() == 1U); // cumulative overflow count
     const Status first = sink.flush();
+    // @scenario logging/file-logger#Flush surfaces a skipped line
     NX_CHECK(!first.has_value());
     if (!first.has_value()) {
         NX_CHECK(first.error() == ErrorCode::SystemError);
@@ -355,6 +412,7 @@ void test_file_sink_rotation_failure() {
     const Status emitted = sink.on_event(rec);
     NX_CHECK(emitted.has_value()); // delivered to the still-live old descriptor
     const Status flushed = sink.flush();
+    // @scenario logging/file-logger#Flush surfaces a rotation open failure
     NX_CHECK(!flushed.has_value());
     if (!flushed.has_value()) {
         NX_CHECK(flushed.error() == ErrorCode::SystemError);
@@ -466,6 +524,7 @@ void test_file_logger_throttling() {
         const DroppedStats thr_after = flt.dropped();
         const std::uint64_t rl = thr_after.rate_limited - thr_before.rate_limited;
         const int ok = 10 - static_cast<int>(rl);
+        // @scenario logging/file-logger#Over-limit burst is throttled
         NX_CHECK(ok == 3);
         NX_CHECK(rl == 7);
         NX_CHECK(thr_after.buffer_full == 0ULL);
@@ -484,6 +543,7 @@ void test_file_logger_throttling() {
         const std::size_t n = read_whole_file(path, content);
         NX_CHECK(n != SIZE_MAX);
         const std::string_view sv(content, n);
+        // @scenario logging/file-logger#Drops are announced on resume
         NX_CHECK(file_line_count(path) == 5); // 3 + summary + 1
         const std::size_t p_user3 =
             sv.find("thr user\"}", sv.find("thr user", sv.find("thr user") + 1) + 1);
@@ -546,8 +606,10 @@ void test_file_logger_high_cpu() {
     NX_CHECK(logger.initialize(runtime_cfg).has_value());
     wait_writer(logger);
     NX_CHECK(logger.writer_start_code() == ErrorCode::Ok);
+    // @scenario logging/file-logger#CPU above 63 is supported
     NX_CHECK((logger.writer_thread_report().requested() &
               nexigen::runtime::ThreadApplyReport::affinity_mask) != 0U);
+    // @scenario logging/file-logger#No scheduler request is made
     NX_CHECK((logger.writer_thread_report().requested() &
               nexigen::runtime::ThreadApplyReport::scheduler_mask) == 0U);
     NX_CHECK((logger.writer_thread_report().applied() &
@@ -586,6 +648,7 @@ void test_file_logger_rotation() {
         if (target != 0ULL) {
             // spec: pinned writer reports the configured mask
             NX_CHECK(flr.writer_mask() == target);
+            // @scenario logging/file-logger#Background pool pins the file writer
             NX_CHECK((flr.writer_thread_report().applied() &
                       nexigen::runtime::ThreadApplyReport::affinity_mask) != 0U);
             NX_CHECK((flr.writer_thread_report().requested() &
@@ -597,15 +660,23 @@ void test_file_logger_rotation() {
 
         // ~600 ms of 10 ms-paced records spans >= 3 period windows.
         std::uint64_t accepted = 0;
+        std::chrono::steady_clock::duration slowest_info{};
         for (int i = 0; i < 60; ++i) {
             const std::uint64_t drops_b = flr.dropped().total();
+            const auto info_start = std::chrono::steady_clock::now();
             flr.info("rot stream");
+            const auto info_elapsed = std::chrono::steady_clock::now() - info_start;
+            if (info_elapsed > slowest_info) {
+                slowest_info = info_elapsed;
+            }
             if (flr.dropped().total() == drops_b) {
                 ++accepted;
             }
             std::this_thread::sleep_for(std::chrono::milliseconds(10));
         }
         NX_CHECK(flr.flush().has_value());
+        // @scenario logging/file-logger#Producers feel nothing at rotation
+        NX_CHECK(slowest_info < std::chrono::milliseconds(500));
         NX_CHECK(accepted == 60); // 256-shard with a 10 ms cadence drains easily
 
         int period_dirs = 0;
@@ -734,6 +805,7 @@ void test_file_logger_time_base_source() {
             chrono::format_utc_iso8601_ns(static_cast<std::int64_t>(mono) + 3'600'000'000'000LL,
                                           expected);
             NX_CHECK(timestamp == std::string_view(expected, 30U));
+            // @scenario logging/file-logger#Order within file matches monotonic order
             NX_CHECK(mono >= previous_mono);
             NX_CHECK(timestamp >= previous_timestamp);
             previous_mono = mono;
@@ -766,6 +838,7 @@ void test_file_logger_time_base_source() {
         NX_CHECK(input.is_open());
         std::string line;
         NX_CHECK(static_cast<bool>(std::getline(input, line)));
+        // @scenario logging/file-logger#Uncalibrated instant is explicit
         NX_CHECK(line.find("\"timestamp\":null") != std::string::npos);
         NX_CHECK(line.find("\"mono_ns\":") != std::string::npos);
         NX_CHECK(line.find("\"boot\":\"") != std::string::npos);
@@ -805,6 +878,7 @@ void test_file_logger_time_base_source() {
             const std::string timestamp = parsed.at("timestamp").get<std::string>();
             // Same second, or the immediately neighbouring one when the log
             // crossed a second boundary.
+            // @scenario logging/file-logger#File timestamps track wall time
             NX_CHECK(timestamp.substr(0, 19) == std::string_view(expected, 19U) ||
                      timestamp.substr(0, 19) == std::string_view(previous, 19U));
         }
@@ -891,6 +965,7 @@ void test_file_logger_continuous_flush() {
     const auto started = std::chrono::steady_clock::now();
     const core::Status first = cont.flush();
     const auto elapsed = std::chrono::steady_clock::now() - started;
+    // @scenario logging/file-logger#Continuous production does not extend the barrier
     NX_CHECK(first.has_value());
     NX_CHECK(elapsed < std::chrono::seconds(2));
 
@@ -914,6 +989,397 @@ void test_file_logger_continuous_flush() {
     std::printf("file_continuous_flush: marker durable without the escape hatch, tail next\n");
 }
 
+/// Batched writes cross the 16 KiB batch buffer; every line stays complete.
+void test_file_logger_batch_lines_complete() {
+    const std::string base = fresh_path("file-batch-lines");
+    static FileLogger<512, 128, 1> logger{};
+    FileLoggerConfig cfg{};
+    cfg.app_name = "batch-complete";
+    cfg.base_dir = base;
+    cfg.file_name = "batch.jsonl";
+    cfg.rotation.kind = RotationSchedule::None;
+    cfg.spam_protection.max_messages_per_sec_per_shard = 0;
+    NX_CHECK(logger.initialize(cfg).has_value());
+    wait_writer(logger);
+
+    constexpr int kRecords = 200;
+    for (int i = 0; i < kRecords; ++i) {
+        logger.info("batched record {} padding padding padding padding padding padding padding", i);
+    }
+    NX_CHECK(logger.flush().has_value());
+    char path[560];
+    std::snprintf(path, sizeof path, "%s/batch.jsonl", base.c_str());
+    NX_CHECK(file_line_count(path) == static_cast<std::size_t>(kRecords));
+
+    std::ifstream input{path};
+    NX_CHECK(input.is_open());
+    std::size_t lines = 0;
+    bool every_line_complete = true;
+    std::string line;
+    while (std::getline(input, line)) {
+        ++lines;
+        const nlohmann::json parsed = nlohmann::json::parse(line, nullptr, false);
+        if (parsed.is_discarded() || !parsed.is_object() || !parsed.contains("message")) {
+            every_line_complete = false;
+        }
+    }
+    // @scenario logging/file-logger#Batched write keeps every line complete
+    NX_CHECK(lines == static_cast<std::size_t>(kRecords));
+    NX_CHECK(every_line_complete);
+    NX_CHECK(logger.quiesce().has_value());
+    reset_path(base);
+}
+
+/// Traffic below the configured window budget is accepted and written.
+void test_file_logger_within_limit_passes() {
+    const std::string base = fresh_path("file-within-limit");
+    static FileLogger<1024, 128, 1> logger{};
+    FileLoggerConfig cfg{};
+    cfg.app_name = "within";
+    cfg.base_dir = base;
+    cfg.file_name = "within.jsonl";
+    cfg.rotation.kind = RotationSchedule::None;
+    cfg.throttle = ThrottleConfig{true, 5ULL, 1'000'000'000ULL};
+    cfg.spam_protection.max_messages_per_sec_per_shard = 0;
+    NX_CHECK(logger.initialize(cfg).has_value());
+    wait_writer(logger);
+
+    for (int i = 0; i < 5; ++i) {
+        logger.info("within {}", i);
+    }
+    NX_CHECK(logger.flush().has_value());
+    // @scenario logging/file-logger#Within-limit traffic passes
+    NX_CHECK(logger.dropped().rate_limited == 0U);
+    NX_CHECK(logger.pending_dropped().rate_limited == 0U);
+    char path[560];
+    std::snprintf(path, sizeof path, "%s/within.jsonl", base.c_str());
+    NX_CHECK(file_line_count(path) == 5U);
+    NX_CHECK(logger.quiesce().has_value());
+    reset_path(base);
+}
+
+/// Size-based segment switches stay off the producer path and allocate nothing.
+void test_file_logger_size_rotation_producer_hitch() {
+    const std::string base = fresh_path("file-size-hitch");
+    static FileLogger<2048, 128, 1> logger{};
+    FileLoggerConfig cfg{};
+    cfg.app_name = "size-hitch";
+    cfg.base_dir = base;
+    cfg.file_name = "hitch.jsonl";
+    cfg.rotation.kind = RotationSchedule::None;
+    cfg.max_file_size_bytes = 256ULL;
+    cfg.spam_protection.max_messages_per_sec_per_shard = 0;
+    NX_CHECK(logger.initialize(cfg).has_value());
+    wait_writer(logger);
+
+    logger.info("warmup line");
+    logger.info("trigger segment");
+    char segment_one[560];
+    std::snprintf(segment_one, sizeof segment_one, "%s/hitch.1.jsonl", base.c_str());
+    bool switched = false;
+    for (int i = 0; i < 5000 && !switched; ++i) {
+        struct stat st{};
+        switched = ::stat(segment_one, &st) == 0;
+        if (!switched) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+    }
+    NX_CHECK(switched);
+
+    const std::size_t arena_before = g_alloc_used;
+    const std::size_t heap_before = heap_in_use();
+    std::chrono::steady_clock::duration slowest{};
+    constexpr int kRecords = 64;
+    for (int i = 0; i < kRecords; ++i) {
+        const auto started = std::chrono::steady_clock::now();
+        logger.info("size hitch record {} padding padding padding padding padding padding", i);
+        const auto elapsed = std::chrono::steady_clock::now() - started;
+        if (elapsed > slowest) {
+            slowest = elapsed;
+        }
+    }
+    NX_CHECK(logger.flush().has_value());
+    // @scenario logging/file-logger#Producers observe no size-rotation hitch
+    NX_CHECK(slowest < std::chrono::milliseconds(500));
+    NX_CHECK(g_alloc_used == arena_before);
+    NX_CHECK(heap_in_use() == heap_before);
+    const std::vector<std::string> files = list_regular_files(base);
+    NX_CHECK(files.size() >= 2U);
+    NX_CHECK(total_lines(files) == static_cast<std::size_t>(kRecords) + 2U);
+    NX_CHECK(logger.quiesce().has_value());
+    reset_path(base);
+}
+
+/// Cyrillic format strings and arguments survive into the JSONL line.
+void test_file_logger_utf8_line_round_trip() {
+    const std::string base = fresh_path("file-utf8-round-trip");
+    static FileLogger<4096, 128, 1> logger{};
+    FileLoggerConfig cfg{};
+    cfg.app_name = "utf8";
+    cfg.base_dir = base;
+    cfg.file_name = "utf8.jsonl";
+    cfg.rotation.kind = RotationSchedule::None;
+    cfg.spam_protection.max_messages_per_sec_per_shard = 0;
+    NX_CHECK(logger.initialize(cfg).has_value());
+    wait_writer(logger);
+
+    logger.info("Привет, {}: {}", "мир", "значение");
+    NX_CHECK(logger.flush().has_value());
+    char path[560];
+    std::snprintf(path, sizeof path, "%s/utf8.jsonl", base.c_str());
+    char content[4096];
+    const std::size_t n = read_whole_file(path, content);
+    NX_CHECK(n != SIZE_MAX);
+    const std::string_view raw(content, n);
+    const nlohmann::json parsed = nlohmann::json::parse(raw, nullptr, false);
+    // @scenario logging/file-logger#Non-ASCII payloads are preserved
+    NX_CHECK(!parsed.is_discarded() && parsed.is_object());
+    NX_CHECK(raw.find("Привет, мир: значение") != std::string_view::npos);
+    if (parsed.is_object()) {
+        const std::string message = parsed.at("message").get<std::string>();
+        NX_CHECK(message.find("Привет, мир: значение") != std::string::npos);
+    }
+    NX_CHECK(logger.quiesce().has_value());
+    reset_path(base);
+}
+
+/// The example's exact Cyrillic debug sentence round-trips through the file.
+void test_file_logger_utf8_example_message() {
+    const std::string base = fresh_path("file-utf8-example");
+    static FileLogger<8192, 128, 1> logger{};
+    FileLoggerConfig cfg{};
+    cfg.app_name = "nexigen-example";
+    cfg.base_dir = base;
+    cfg.file_name = "ex_file_logger.jsonl";
+    cfg.initial_level = LogLevel::Debug;
+    cfg.rotation.kind = RotationSchedule::None;
+    cfg.spam_protection.max_messages_per_sec_per_shard = 0;
+    NX_CHECK(logger.initialize(cfg).has_value());
+    wait_writer(logger);
+
+    logger.debug("Прямой вызов метода debug. Давление: {:.4f}", 0.0025);
+    NX_CHECK(logger.flush().has_value());
+    char path[560];
+    std::snprintf(path, sizeof path, "%s/ex_file_logger.jsonl", base.c_str());
+    char content[4096];
+    const std::size_t n = read_whole_file(path, content);
+    NX_CHECK(n != SIZE_MAX);
+    const std::string_view raw(content, n);
+    const nlohmann::json parsed = nlohmann::json::parse(raw, nullptr, false);
+    // @scenario logging/file-logger#UTF-8 messages survive the pipeline
+    NX_CHECK(!parsed.is_discarded() && parsed.is_object());
+    NX_CHECK(raw.find("Прямой вызов метода debug. Давление: 0.0025") != std::string_view::npos);
+    if (parsed.is_object()) {
+        const std::string message = parsed.at("message").get<std::string>();
+        NX_CHECK(message.find("Прямой вызов метода debug. Давление: 0.0025") != std::string::npos);
+    }
+    NX_CHECK(logger.quiesce().has_value());
+    reset_path(base);
+}
+
+/// Example-shaped hourly configuration produces the period JSONL file.
+void test_file_logger_example_jsonl_produced() {
+    const std::string base = fresh_path("file-example-jsonl");
+    static FileLogger<16384, 128, 1> logger{};
+    FileLoggerConfig cfg{};
+    cfg.app_name = "nexigen-example";
+    cfg.base_dir = base;
+    cfg.file_name = "ex_file_logger.jsonl";
+    cfg.initial_level = LogLevel::Debug;
+    cfg.rotation.kind = RotationSchedule::Hourly;
+    cfg.background_cpus = nexigen::runtime::CpuSet::from_core_mask(1ULL);
+    cfg.throttle = ThrottleConfig{true, 4096ULL, 1'000'000'000ULL};
+    NX_CHECK(logger.initialize(cfg).has_value());
+    wait_writer(logger);
+
+    logger.info("example accepted record one");
+    logger.warning("example accepted record two");
+    NX_CHECK(logger.flush().has_value());
+    const std::string path = find_period_file(base, "ex_file_logger.jsonl");
+    // @scenario logging/file-logger#Configured JSONL file is produced
+    NX_CHECK(!path.empty());
+    if (!path.empty()) {
+        NX_CHECK(file_line_count(path.c_str()) == 2U);
+        NX_CHECK(verify_jsonl_message(path, "example accepted record one"));
+        NX_CHECK(verify_jsonl_message(path, "example accepted record two"));
+    }
+    NX_CHECK(logger.quiesce().has_value());
+    reset_path(base);
+}
+
+/// Cold-path reopen verification accepts matching records and detects mismatch.
+void test_file_logger_example_cold_path_readback() {
+    const std::string base = fresh_path("file-example-readback");
+    static FileLogger<16384, 128, 1> logger{};
+    FileLoggerConfig cfg{};
+    cfg.app_name = "nexigen-example";
+    cfg.base_dir = base;
+    cfg.file_name = "readback.jsonl";
+    cfg.initial_level = LogLevel::Debug;
+    cfg.rotation.kind = RotationSchedule::None;
+    cfg.spam_protection.max_messages_per_sec_per_shard = 0;
+    NX_CHECK(logger.initialize(cfg).has_value());
+    wait_writer(logger);
+
+    logger.info("expected cold-path record");
+    logger.debug("expected second record {}", 42);
+    NX_CHECK(logger.flush().has_value());
+    const std::string path = base + "/readback.jsonl";
+    // @scenario logging/file-logger#Cold-path read-back verification
+    NX_CHECK(verify_jsonl_message(path, "expected cold-path record"));
+    NX_CHECK(verify_jsonl_message(path, "expected second record 42"));
+    NX_CHECK(!verify_jsonl_message(path, "missing expectation"));
+    NX_CHECK(!verify_jsonl_message(base + "/absent.jsonl", "expected cold-path record"));
+    NX_CHECK(logger.quiesce().has_value());
+    reset_path(base);
+}
+
+/// Direct sink: calibration change keeps mono_ns and derives UTC; steady state
+/// formatting neither samples the wall clock nor allocates.
+void test_file_sink_time_base_authority() {
+    const std::string base = fresh_path("file-tb-authority");
+    chrono::TimeBaseClock::detach();
+    const std::string name_a =
+        nexigen::tests::publish_test_time_base("file-auth-a", 3'600'000'000'000LL, true);
+    NX_CHECK(!name_a.empty());
+
+    nexigen::logging::detail::FileSink::Settings settings{};
+    fill_file_sink_settings(settings, base.c_str(), "time.jsonl", RotationSchedule::None);
+    nexigen::logging::detail::FileSink sink{settings};
+    NX_CHECK(sink.start().has_value());
+
+    LogRecord<128> rec{};
+    rec.stamp = Timestamp{2'000'000'000ULL};
+    rec.thread_id = 1U;
+    rec.level = LogLevel::Info;
+    rec.file_name = "src/app.cpp";
+    rec.function_name = "void drive()";
+    rec.line = 42U;
+    rec.fmt = "authority";
+    rec.render = &nexigen::logging::detail::render_impl<128U>;
+
+    NX_CHECK(sink.on_event(rec).has_value());
+    NX_CHECK(sink.flush().has_value());
+
+    chrono::TimeBaseClock::detach();
+    const std::string name_b = nexigen::tests::publish_test_time_base("file-auth-b", 0LL, true);
+    NX_CHECK(!name_b.empty());
+    const std::size_t arena_before = g_alloc_used;
+    const std::size_t heap_before = heap_in_use();
+    const Status steady = sink.on_event(rec);
+    NX_CHECK(steady.has_value());
+    NX_CHECK(sink.flush().has_value());
+    // @scenario logging/file-logger#Sink does not sample the wall clock
+    NX_CHECK(g_alloc_used == arena_before);
+    NX_CHECK(heap_in_use() == heap_before);
+
+    std::ifstream input{base + "/time.jsonl"};
+    NX_CHECK(input.is_open());
+    std::string line1;
+    std::string line2;
+    NX_CHECK(static_cast<bool>(std::getline(input, line1)));
+    NX_CHECK(static_cast<bool>(std::getline(input, line2)));
+    const nlohmann::json doc1 = nlohmann::json::parse(line1, nullptr, false);
+    const nlohmann::json doc2 = nlohmann::json::parse(line2, nullptr, false);
+    NX_CHECK(!doc1.is_discarded() && doc1.is_object());
+    NX_CHECK(!doc2.is_discarded() && doc2.is_object());
+    char expected_a[31];
+    char expected_b[31];
+    chrono::format_utc_iso8601_ns(2'000'000'000LL + 3'600'000'000'000LL, expected_a);
+    chrono::format_utc_iso8601_ns(2'000'000'000LL, expected_b);
+    if (doc1.is_object() && doc2.is_object()) {
+        // @scenario logging/file-logger#Monotonic instant is the source of truth
+        NX_CHECK(doc1.at("mono_ns").get<std::uint64_t>() == 2'000'000'000ULL);
+        NX_CHECK(doc2.at("mono_ns").get<std::uint64_t>() == 2'000'000'000ULL);
+        NX_CHECK(doc1.at("timestamp").get<std::string>() == std::string_view(expected_a, 30U));
+        NX_CHECK(doc2.at("timestamp").get<std::string>() == std::string_view(expected_b, 30U));
+    }
+    sink.stop();
+    chrono::TimeBaseClock::detach();
+    nexigen::tests::install_test_time_base();
+    reset_path(base);
+}
+
+/// A valid background CPU set is applied and its effective mask is reported.
+void test_file_logger_pinned_writer_mask() {
+    cpu_set_t allowed{};
+    CPU_ZERO(&allowed);
+    int cpu = -1;
+    if (::sched_getaffinity(0, sizeof allowed, &allowed) == 0) {
+        for (int c = 0; c < 64 && cpu < 0; ++c) {
+            if (CPU_ISSET(static_cast<std::size_t>(c), &allowed)) {
+                cpu = c;
+            }
+        }
+        for (int c = 0; c < CPU_SETSIZE && cpu < 0; ++c) {
+            if (CPU_ISSET(static_cast<std::size_t>(c), &allowed) &&
+                c <= static_cast<int>(nexigen::runtime::CpuSet::max_cpu_id)) {
+                cpu = c;
+            }
+        }
+    }
+    NX_CHECK(cpu >= 0);
+    if (cpu < 0) {
+        return;
+    }
+
+    const std::string base = fresh_path("file-pin-mask");
+    static FileLogger<8, 128, 1> logger{};
+    FileLoggerConfig cfg{};
+    cfg.app_name = "pin";
+    cfg.base_dir = base;
+    cfg.file_name = "pin.jsonl";
+    cfg.rotation.kind = RotationSchedule::None;
+    cfg.spam_protection.max_messages_per_sec_per_shard = 0;
+    NX_CHECK(cfg.background_cpus.add(cpu).has_value());
+    NX_CHECK(logger.initialize(cfg).has_value());
+    wait_writer(logger);
+    // @scenario logging/file-logger#Pinned writer reports the configured mask
+    NX_CHECK(logger.writer_start_code() == ErrorCode::Ok);
+    NX_CHECK((logger.writer_thread_report().requested() &
+              nexigen::runtime::ThreadApplyReport::affinity_mask) != 0U);
+    NX_CHECK((logger.writer_thread_report().applied() &
+              nexigen::runtime::ThreadApplyReport::affinity_mask) != 0U);
+    NX_CHECK(logger.writer_thread_report().failed() == 0U);
+    if (cpu < 64) {
+        NX_CHECK(logger.writer_mask() == (1ULL << static_cast<unsigned>(cpu)));
+    }
+    logger.info("pinned writer output");
+    NX_CHECK(logger.flush().has_value());
+    char path[560];
+    std::snprintf(path, sizeof path, "%s/pin.jsonl", base.c_str());
+    NX_CHECK(file_line_count(path) == 1U);
+    NX_CHECK(logger.quiesce().has_value());
+    reset_path(base);
+}
+
+/// An empty background pool preserves inherited placement with no pin request.
+void test_file_logger_unpinned_inherited_placement() {
+    const std::string base = fresh_path("file-unpinned");
+    static FileLogger<16, 128, 1> logger{};
+    FileLoggerConfig cfg{};
+    cfg.app_name = "unpinned";
+    cfg.base_dir = base;
+    cfg.file_name = "unpinned.jsonl";
+    cfg.rotation.kind = RotationSchedule::None;
+    cfg.spam_protection.max_messages_per_sec_per_shard = 0;
+    NX_CHECK(cfg.background_cpus.empty());
+    NX_CHECK(logger.initialize(cfg).has_value());
+    wait_writer(logger);
+    // @scenario logging/file-logger#Unpinned configuration is valid
+    NX_CHECK(logger.writer_start_code() == ErrorCode::Ok);
+    NX_CHECK(logger.writer_thread_report().requested() == 0U);
+    NX_CHECK(logger.writer_thread_report().applied() == 0U);
+    NX_CHECK(logger.writer_thread_report().failed() == 0U);
+    logger.info("unpinned writer output");
+    NX_CHECK(logger.flush().has_value());
+    char path[560];
+    std::snprintf(path, sizeof path, "%s/unpinned.jsonl", base.c_str());
+    NX_CHECK(file_line_count(path) == 1U);
+    NX_CHECK(logger.quiesce().has_value());
+    reset_path(base);
+}
+
 void test_file_logger() {
     test_file_logger_validation();
     test_file_logger_happy_path();
@@ -930,6 +1396,16 @@ void test_file_logger() {
     test_file_logger_time_base_source();
     test_file_logger_settings_initialize();
     test_file_logger_continuous_flush();
+    test_file_logger_batch_lines_complete();
+    test_file_logger_within_limit_passes();
+    test_file_logger_size_rotation_producer_hitch();
+    test_file_logger_utf8_line_round_trip();
+    test_file_logger_utf8_example_message();
+    test_file_logger_example_jsonl_produced();
+    test_file_logger_example_cold_path_readback();
+    test_file_sink_time_base_authority();
+    test_file_logger_pinned_writer_mask();
+    test_file_logger_unpinned_inherited_placement();
 }
 } // namespace
 
