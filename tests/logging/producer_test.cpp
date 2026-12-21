@@ -2,12 +2,32 @@
 
 #include "logging_test_support.hpp"
 
+#include <memory>
+#include <utility>
+
 namespace {
 
 // --- producer suite (tasks 5.1/5.2 / design D5/D6/D9 / spec
 // logging/multi-producer, logging/log-record): filter short-circuit, pack+push
 // field integrity, per-shard drops, FIFO, registration isolation, slot
 // exhaustion, and aggregation — the drain/render round-trips stay here.
+
+// @scenario logging/multi-producer#Each shard keeps SPSC wait-free layout
+static_assert(alignof(nexigen::runtime::SpscRingBuffer<LogRecord<128>, 8>) == 64);
+static_assert(sizeof(nexigen::runtime::SpscRingBuffer<LogRecord<128>, 8>) % 64 == 0);
+static_assert(alignof(nexigen::runtime::ShardPoolState) == 64);
+static_assert(sizeof(nexigen::runtime::ShardPoolState) % 64 == 0);
+static_assert(sizeof(detail::Producer<8, 128, 4>) >=
+              4U * sizeof(nexigen::runtime::SpscRingBuffer<LogRecord<128>, 8>));
+static_assert(std::is_same_v<decltype(std::declval<detail::Producer<8, 128, 4>&>().shard(0)),
+                             nexigen::runtime::SpscRingBuffer<LogRecord<128>, 8>&>);
+
+template <std::size_t Capacity>
+[[nodiscard]] std::string rendered_text(const LogRecord<Capacity>& rec) {
+    char buf[512];
+    const std::size_t n = rec.render_into(buf, sizeof buf);
+    return std::string(buf, n);
+}
 
 [[nodiscard]] std::uint64_t rendered_value(const LogRecord<128>& rec) {
     // "v {N}" records from concurrent drains: parse the number back out.
@@ -227,6 +247,7 @@ void test_producer_multi_producer_isolation() {
     }
     NX_CHECK(total_popped == 10U);
     NX_CHECK(low_range.count == 5U && high_range.count == 5U);
+    // @scenario logging/multi-producer#Two threads get two distinct shards
     NX_CHECK(low_range.tid != high_range.tid && low_range.tid != 0U && high_range.tid != 0U);
     NX_CHECK(low_range.order_ok && high_range.order_ok);
     NX_CHECK(mp.dropped().total() == 0); // nobody starved another thread
@@ -240,6 +261,7 @@ void test_producer_shard_limits() {
     for (int i = 0; i < 6; ++i) {
         isolation.emit(LogLevel::Info, "v {}", static_cast<std::uint64_t>(i));
     }
+    // @scenario logging/multi-producer#Full shard drops only that shard's producer
     NX_CHECK(isolation.dropped().buffer_full == 2U); // main thread: 4 accepted, 2 dropped
     std::uint64_t other_accepted = 0;
     std::thread helper([&] {
@@ -251,6 +273,7 @@ void test_producer_shard_limits() {
         other_accepted = isolation.ring_size();
     });
     helper.join();
+    // @scenario logging/multi-producer#One busy shard does not stall another
     NX_CHECK(other_accepted == 7U);                  // 4 (main) + 3 (helper shard)
     NX_CHECK(isolation.dropped().buffer_full == 2U); // helper dropped nothing
     LogRecord<128> tmp{};
@@ -265,6 +288,7 @@ void test_producer_shard_limits() {
     t2.join();
     std::jthread t3([&] { tiny.emit(LogLevel::Info, "overflow-thread"); });
     t3.join();
+    // @scenario logging/multi-producer#Pool exhaustion counts drops instead of aborting
     NX_CHECK(tiny.dropped().slot_exhausted == 1U);
     std::size_t tiny_popped = 0;
     while (tiny.pop(tmp)) {
@@ -327,6 +351,546 @@ void test_producer() {
     test_producer_multi_producer_isolation();
     test_producer_shard_limits();
     test_producer_flush_targets();
+}
+
+void test_producer_static_storage_and_steady_state() {
+    using P = detail::Producer<1024, 127, 4>;
+    using PoolT = std::remove_reference_t<decltype(std::declval<P&>().pool_)>;
+    static P prod{};
+    NX_CHECK(prod.initialize().has_value());
+    prod.set_level(LogLevel::Info);
+
+    constexpr int kThreads = 4;
+    constexpr int kPerThread = 500;
+    std::atomic<int> ready{0};
+    std::atomic<bool> go{false};
+    std::atomic<int> finished{0};
+    std::atomic<bool> release{false};
+    std::array<std::jthread, kThreads> threads{};
+    for (int t = 0; t < kThreads; ++t) {
+        threads[static_cast<std::size_t>(t)] = std::jthread([&, t] {
+            prod.emit(LogLevel::Info, "steady warm {} {}", t, 0);
+            ready.fetch_add(1, std::memory_order_release);
+            while (!go.load(std::memory_order_acquire)) {
+                std::this_thread::yield();
+            }
+            for (int i = 1; i <= kPerThread; ++i) {
+                prod.emit(LogLevel::Info, "steady warm {} {}", t, i);
+            }
+            finished.fetch_add(1, std::memory_order_release);
+            while (!release.load(std::memory_order_acquire)) {
+                std::this_thread::yield();
+            }
+        });
+    }
+    NX_CHECK(wait_until_test([&] { return ready.load(std::memory_order_acquire) == kThreads; }));
+    bool slots_active = prod.pool_.active() == static_cast<std::uint32_t>(kThreads);
+    for (std::size_t slot = 0; slot < kThreads; ++slot) {
+        slots_active = slots_active && prod.pool_.slot_state(slot) == PoolT::SlotState::Active;
+    }
+    NX_CHECK(slots_active);
+
+    const std::size_t arena_before = g_alloc_used;
+    const std::size_t heap_before = heap_in_use();
+    go.store(true, std::memory_order_release);
+    NX_CHECK(wait_until_test([&] { return finished.load(std::memory_order_acquire) == kThreads; }));
+
+    // @scenario logging/multi-producer#Steady-state path never contends
+    NX_CHECK(prod.dropped().total() == 0U);
+    NX_CHECK(prod.pool_.active() == static_cast<std::uint32_t>(kThreads));
+    NX_CHECK(prod.ring_size() == static_cast<std::size_t>(kThreads) * (kPerThread + 1));
+
+    // @scenario logging/multi-producer#Shards are static storage
+    NX_CHECK(g_alloc_used == arena_before);
+    NX_CHECK(heap_in_use() == heap_before);
+
+    release.store(true, std::memory_order_release);
+    for (auto& thread : threads) {
+        thread.join();
+    }
+    LogRecord<127> rec{};
+    std::size_t drained = 0;
+    while (prod.pop(rec)) {
+        ++drained;
+    }
+    NX_CHECK(drained == static_cast<std::size_t>(kThreads) * (kPerThread + 1));
+}
+
+void test_producer_tls_cache_exhaustion() {
+    using P = detail::Producer<2, 127, 2>;
+    static std::array<P, 9> pools{};
+    for (P& pool : pools) {
+        NX_CHECK(pool.initialize().has_value());
+        pool.set_level(LogLevel::Info);
+    }
+    for (std::size_t i = 0; i < 8U; ++i) {
+        pools[i].emit(LogLevel::Info, "cached");
+        NX_CHECK(pools[i].ring_size() == 1U);
+    }
+    for (int i = 0; i < 3; ++i) {
+        pools[8].emit(LogLevel::Info, "overflow");
+    }
+
+    // clang-format off
+    // @scenario logging/multi-producer#TLS cache exhaustion drops without burning registration slots
+    // clang-format on
+    NX_CHECK(pools[8].dropped().slot_exhausted == 3U);
+    NX_CHECK(pools[8].pending_dropped().slot_exhausted == 3U);
+    NX_CHECK(pools[8].pool_.active() == 0U);
+    NX_CHECK(pools[8].ring_size() == 0U);
+    for (std::size_t i = 0; i < 8U; ++i) {
+        pools[i].emit(LogLevel::Info, "cached steady");
+        NX_CHECK(pools[i].ring_size() == 2U);
+        NX_CHECK(pools[i].dropped().total() == 0U);
+    }
+}
+
+void test_producer_registration_once() {
+    using P = detail::Producer<1, 126, 4>;
+    using PoolT = std::remove_reference_t<decltype(std::declval<P&>().pool_)>;
+    static P prod{};
+    NX_CHECK(prod.initialize().has_value());
+    prod.set_level(LogLevel::Info);
+    for (int i = 0; i < 1'000'000; ++i) {
+        prod.emit(LogLevel::Info, "once");
+    }
+
+    // @scenario logging/multi-producer#Registration happens once per thread
+    NX_CHECK(prod.pool_.active() == 1U);
+    NX_CHECK(prod.pool_.slot_state(0) == PoolT::SlotState::Active);
+    bool others_free = true;
+    for (std::size_t slot = 1; slot < 4; ++slot) {
+        others_free = others_free && prod.pool_.slot_state(slot) == PoolT::SlotState::Free;
+    }
+    NX_CHECK(others_free);
+    NX_CHECK(prod.ring_size() == 1U);
+    NX_CHECK(prod.dropped().buffer_full == 999'999U);
+}
+
+void test_producer_snapshot_aggregates_all_shards() {
+    using P = detail::Producer<2, 125, 3>;
+    static P prod{};
+    NX_CHECK(prod.initialize().has_value());
+    prod.set_level(LogLevel::Info);
+    const auto emit_burst = [&](const char* tag, int count) {
+        for (int i = 0; i < count; ++i) {
+            prod.emit(LogLevel::Info, "{} {}", tag, i);
+        }
+    };
+    std::jthread a([&] { emit_burst("a", 4); });
+    std::jthread b([&] { emit_burst("b", 4); });
+    a.join();
+    b.join();
+    SpamProtectionConfig quota{};
+    quota.enable_repeat_suppression = false;
+    quota.max_messages_per_sec_per_shard = 1U;
+    quota.bypass_min_level = LogLevel::Fatal;
+    prod.set_spam_protection_config(quota);
+    std::jthread c([&] { emit_burst("c", 4); });
+    c.join();
+    std::jthread d([&] { prod.emit(LogLevel::Info, "overflow"); });
+    d.join();
+    const DroppedStats before = prod.dropped();
+
+    // @scenario logging/multi-producer#Snapshot aggregates all shards
+    NX_CHECK(before.rate_limited == 0U);
+    NX_CHECK(before.buffer_full == 4U);
+    NX_CHECK(before.throttled == 3U);
+    NX_CHECK(before.slot_exhausted == 1U);
+    NX_CHECK(prod.pending_dropped().total() == before.total());
+    LogRecord<125> summary{};
+    std::size_t summaries = 0;
+    while (summaries < 8U && prod.synthesize_flush_summary(summary)) {
+        ++summaries;
+    }
+    NX_CHECK(summaries > 0U);
+    NX_CHECK(prod.pending_dropped().total() == 0U);
+    const DroppedStats after = prod.dropped();
+    NX_CHECK(after.rate_limited == before.rate_limited);
+    NX_CHECK(after.buffer_full == before.buffer_full);
+    NX_CHECK(after.slot_exhausted == before.slot_exhausted);
+    NX_CHECK(after.throttled == before.throttled);
+}
+
+void test_producer_summary_accumulates_after_reset() {
+    using P = detail::Producer<2, 124, 1>;
+    static P prod{};
+    NX_CHECK(prod.initialize().has_value());
+    prod.set_level(LogLevel::Info);
+    prod.emit(LogLevel::Info, "a");
+    prod.emit(LogLevel::Info, "b");
+    prod.emit(LogLevel::Info, "drop c");
+    prod.emit(LogLevel::Info, "drop d");
+    NX_CHECK(prod.pending_dropped().buffer_full == 2U);
+    LogRecord<124> summary{};
+    NX_CHECK(prod.synthesize_flush_summary(summary));
+    NX_CHECK(rendered_text(summary).find("buffer-full: 2") != std::string::npos);
+    NX_CHECK(prod.pending_dropped().buffer_full == 0U);
+    NX_CHECK(prod.dropped().buffer_full == 2U);
+    prod.emit(LogLevel::Info, "drop e");
+    prod.emit(LogLevel::Info, "drop f");
+    NX_CHECK(prod.pending_dropped().buffer_full == 2U);
+    NX_CHECK(prod.dropped().buffer_full == 4U);
+    NX_CHECK(prod.synthesize_flush_summary(summary));
+
+    const std::string second = rendered_text(summary);
+    // @scenario logging/multi-producer#Drops accumulating after a summary reach the next summary
+    NX_CHECK(second.find("Dropped 2 record(s)") != std::string::npos);
+    NX_CHECK(second.find("buffer-full: 2") != std::string::npos);
+    NX_CHECK(second.find("Dropped 4") == std::string::npos);
+    NX_CHECK(prod.pending_dropped().buffer_full == 0U);
+    NX_CHECK(prod.dropped().buffer_full == 4U);
+}
+
+void test_producer_failed_owner_summary_restores_claims() {
+    using P = detail::Producer<2, 123, 1>;
+    static P prod{};
+    NX_CHECK(prod.initialize().has_value());
+    prod.set_level(LogLevel::Info);
+    prod.emit(LogLevel::Info, "a");
+    prod.emit(LogLevel::Info, "b");
+    prod.emit(LogLevel::Info, "full drop");
+    std::jthread overflow([&] { prod.emit(LogLevel::Info, "no slot"); });
+    overflow.join();
+    NX_CHECK(prod.pending_dropped().buffer_full == 1U);
+    NX_CHECK(prod.pending_dropped().slot_exhausted == 1U);
+    prod.emit_summary_if_needed(0U, Timestamp{1234ULL});
+
+    // @scenario logging/multi-producer#Failed owner push retries the same counts
+    NX_CHECK(prod.pending_dropped().buffer_full == 1U);
+    NX_CHECK(prod.pending_dropped().slot_exhausted == 1U);
+    NX_CHECK(prod.dropped().buffer_full == 1U);
+    NX_CHECK(prod.dropped().slot_exhausted == 1U);
+    NX_CHECK(prod.ring_size() == 2U);
+    LogRecord<123> rec{};
+    NX_CHECK(prod.pop(rec).has_value());
+    NX_CHECK(prod.pop(rec).has_value());
+    NX_CHECK(prod.ring_empty());
+    prod.emit_summary_if_needed(0U, Timestamp{5678ULL});
+    NX_CHECK(prod.pending_dropped().buffer_full == 0U);
+    NX_CHECK(prod.pending_dropped().slot_exhausted == 0U);
+    NX_CHECK(prod.dropped().buffer_full == 1U);
+    NX_CHECK(prod.dropped().slot_exhausted == 1U);
+    NX_CHECK(prod.pop(rec).has_value());
+    const std::string summary = rendered_text(rec);
+    NX_CHECK(rec.level == LogLevel::Warning);
+    NX_CHECK(summary.find("buffer-full: 1") != std::string::npos);
+    NX_CHECK(summary.find("slot-exhausted: 1") != std::string::npos);
+    NX_CHECK(prod.ring_empty());
+}
+
+void test_producer_slot_exhaustion_all_alive() {
+    using P = detail::Producer<2, 122, 2>;
+    static P prod{};
+    NX_CHECK(prod.initialize().has_value());
+    prod.set_level(LogLevel::Info);
+    std::atomic<int> logged{0};
+    std::atomic<bool> release{false};
+    std::array<std::jthread, 2> threads{};
+    for (int t = 0; t < 2; ++t) {
+        threads[static_cast<std::size_t>(t)] = std::jthread([&, t] {
+            prod.emit(LogLevel::Info, "thread {}", t);
+            logged.fetch_add(1, std::memory_order_release);
+            while (!release.load(std::memory_order_acquire)) {
+                std::this_thread::yield();
+            }
+        });
+    }
+    prod.emit(LogLevel::Info, "main");
+    NX_CHECK(wait_until_test([&] { return logged.load(std::memory_order_acquire) == 2; }));
+
+    // @scenario logging/multi-producer#Thread beyond capacity loses records safely
+    NX_CHECK(prod.ring_size() == 2U);
+    NX_CHECK(prod.dropped().slot_exhausted == 1U);
+    NX_CHECK(prod.pool_.active() == 2U);
+    release.store(true, std::memory_order_release);
+    for (auto& thread : threads) {
+        thread.join();
+    }
+}
+
+void test_producer_freed_shard_reusable() {
+    using P = detail::Producer<4, 121, 1>;
+    using PoolT = std::remove_reference_t<decltype(std::declval<P&>().pool_)>;
+    static P prod{};
+    NX_CHECK(prod.initialize().has_value());
+    prod.set_level(LogLevel::Info);
+    std::jthread first([&] {
+        prod.emit(LogLevel::Info, "first A");
+        prod.emit(LogLevel::Info, "second A");
+    });
+    first.join();
+    NX_CHECK(prod.pool_.slot_state(0) == PoolT::SlotState::Draining);
+    LogRecord<121> rec{};
+    std::size_t drained = 0;
+    while (prod.pop(rec)) {
+        ++drained;
+    }
+    NX_CHECK(drained == 2U);
+    NX_CHECK(prod.pool_.slot_state(0) == PoolT::SlotState::Free);
+    std::jthread second([&] {
+        prod.emit(LogLevel::Info, "first B");
+        prod.emit(LogLevel::Info, "second B");
+    });
+    second.join();
+
+    // @scenario logging/multi-producer#Freed shard is reusable
+    NX_CHECK(prod.pool_.slot_state(0) == PoolT::SlotState::Draining);
+    NX_CHECK(prod.dropped().slot_exhausted == 0U);
+    NX_CHECK(prod.ring_size() == 2U);
+    std::string texts[2];
+    std::size_t index = 0;
+    while (index < 2U && prod.pop(rec)) {
+        texts[index++] = rendered_text(rec);
+    }
+    NX_CHECK(index == 2U);
+    NX_CHECK(texts[0] == "first B");
+    NX_CHECK(texts[1] == "second B");
+    NX_CHECK(prod.ring_empty());
+}
+
+void test_producer_slot_reuse_records() {
+    using RecordT = LogRecord<120>;
+    using P = detail::Producer<4, 120, 1>;
+    using PoolT = std::remove_reference_t<decltype(std::declval<P&>().pool_)>;
+    static P prod{};
+    NX_CHECK(prod.initialize().has_value());
+    prod.set_level(LogLevel::Info);
+    char arena[4096]{};
+    detail::AsyncWorker<P, LinesSink<RecordT>> worker{};
+    NX_CHECK(worker.start(prod, nexigen::runtime::ThreadSpec{}, arena, sizeof arena).has_value());
+    NX_CHECK(wait_until_test([&] { return worker.writer_started(); }));
+    std::jthread first([&] {
+        for (int i = 0; i < 3; ++i) {
+            prod.emit(LogLevel::Info, "reuse A {}", i);
+        }
+    });
+    first.join();
+    NX_CHECK(wait_until_test([&] { return prod.pool_.slot_state(0) == PoolT::SlotState::Free; }));
+    std::jthread second([&] {
+        for (int i = 0; i < 3; ++i) {
+            prod.emit(LogLevel::Info, "reuse B {}", i);
+        }
+    });
+    second.join();
+    NX_CHECK(worker.flush().has_value());
+
+    const LinesSink<RecordT> probe(arena, sizeof arena);
+    const std::string_view view(arena, sizeof arena);
+    const std::array<std::string_view, 6> expected = {"reuse A 0", "reuse A 1", "reuse A 2",
+                                                      "reuse B 0", "reuse B 1", "reuse B 2"};
+    bool ordered_once = true;
+    std::size_t cursor = 0;
+    for (const std::string_view needle : expected) {
+        const std::size_t pos = view.find(needle, cursor);
+        ordered_once = ordered_once && pos != std::string_view::npos && probe.count(needle) == 1U;
+        if (pos != std::string_view::npos) {
+            cursor = pos + needle.size();
+        }
+    }
+    // @scenario logging/multi-producer#No record crosses a slot reuse
+    NX_CHECK(ordered_once);
+    NX_CHECK(prod.dropped().slot_exhausted == 0U);
+    worker.stop();
+}
+
+void test_producer_draining_not_claimable() {
+    using P = detail::Producer<4, 119, 1>;
+    using PoolT = std::remove_reference_t<decltype(std::declval<P&>().pool_)>;
+    static P prod{};
+    NX_CHECK(prod.initialize().has_value());
+    prod.set_level(LogLevel::Info);
+    std::jthread first([&] {
+        prod.emit(LogLevel::Info, "pending 0");
+        prod.emit(LogLevel::Info, "pending 1");
+    });
+    first.join();
+    NX_CHECK(prod.pool_.slot_state(0) == PoolT::SlotState::Draining);
+    std::jthread second([&] { prod.emit(LogLevel::Info, "blocked"); });
+    second.join();
+
+    // @scenario logging/multi-producer#Draining shard is not claimable before it is drained
+    NX_CHECK(prod.dropped().slot_exhausted == 1U);
+    NX_CHECK(prod.ring_size() == 2U);
+    NX_CHECK(prod.pool_.slot_state(0) == PoolT::SlotState::Draining);
+    LogRecord<119> rec{};
+    std::size_t drained = 0;
+    while (prod.pop(rec)) {
+        ++drained;
+    }
+    NX_CHECK(drained == 2U);
+    NX_CHECK(prod.pool_.slot_state(0) == PoolT::SlotState::Free);
+    std::jthread third([&] { prod.emit(LogLevel::Info, "after free"); });
+    third.join();
+    NX_CHECK(prod.pool_.slot_state(0) == PoolT::SlotState::Draining);
+    NX_CHECK(prod.pop(rec).has_value());
+    NX_CHECK(rendered_text(rec) == "after free");
+    NX_CHECK(prod.dropped().slot_exhausted == 1U);
+}
+
+void test_producer_sequential_churn() {
+    using P = detail::Producer<2, 118, 2>;
+    static P prod{};
+    NX_CHECK(prod.initialize().has_value());
+    prod.set_level(LogLevel::Info);
+    std::size_t drained = 0;
+    for (int i = 0; i < 10; ++i) {
+        std::jthread thread([&, i] {
+            prod.emit(LogLevel::Info, "churn {} {}", i, 0);
+            prod.emit(LogLevel::Info, "churn {} {}", i, 1);
+        });
+        thread.join();
+        LogRecord<118> rec{};
+        while (prod.pop(rec)) {
+            ++drained;
+        }
+    }
+
+    // @scenario logging/multi-producer#Sequential thread churn beyond the slot count keeps logging
+    NX_CHECK(drained == 20U);
+    NX_CHECK(prod.dropped().slot_exhausted == 0U);
+    NX_CHECK(prod.dropped().total() == 0U);
+}
+
+void test_shard_pool_stale_cache_entry() {
+    using Pool = nexigen::runtime::ShardPool<std::uint64_t, 4, 1>;
+    alignas(64) std::byte storage[sizeof(Pool)]{};
+    Pool* first = new (static_cast<void*>(storage)) Pool();
+    NX_CHECK(first->claim_slot() == 0);
+    NX_CHECK(first->slot_state(0) == Pool::SlotState::Active);
+    NX_CHECK(first->ring(0).try_push(42U).has_value());
+    first->~Pool();
+    Pool* second = new (static_cast<void*>(storage)) Pool();
+    NX_CHECK(second->claim_slot() == 0);
+
+    // @scenario logging/multi-producer#Stale cache entry never adopts another pool's slot
+    NX_CHECK(second->slot_state(0) == Pool::SlotState::Active);
+    NX_CHECK(second->ring(0).is_empty());
+    NX_CHECK(second->ring(0).try_push(7U).has_value());
+    std::uint64_t value = 0;
+    NX_CHECK(second->pop(value).has_value());
+    NX_CHECK(value == 7U);
+    second->~Pool();
+}
+
+void test_shard_pool_destructor_after_destroyed() {
+    using Pool = nexigen::runtime::ShardPool<std::uint64_t, 2, 2>;
+    auto pool = std::make_unique<Pool>();
+    std::atomic<std::int32_t> slot{-2};
+    std::atomic<bool> claimed{false};
+    std::atomic<bool> release{false};
+    std::atomic<bool> exited{false};
+    std::jthread producer([&] {
+        slot.store(pool->claim_slot(), std::memory_order_release);
+        claimed.store(true, std::memory_order_release);
+        while (!release.load(std::memory_order_acquire)) {
+            std::this_thread::yield();
+        }
+        exited.store(true, std::memory_order_release);
+    });
+    NX_CHECK(wait_until_test([&] { return claimed.load(std::memory_order_acquire); }));
+    pool.reset();
+    release.store(true, std::memory_order_release);
+    producer.join();
+
+    // @scenario logging/multi-producer#Destructor after pool destruction is a no-op
+    NX_CHECK(slot.load(std::memory_order_acquire) == 0);
+    NX_CHECK(exited.load(std::memory_order_acquire));
+}
+
+void test_shard_pool_registry_unbounded() {
+    using Pool = nexigen::runtime::ShardPool<std::uint64_t, 8, 1>;
+    constexpr std::size_t kPools = 65U;
+    std::array<Pool, kPools> pools{};
+    std::array<std::atomic<std::int32_t>, kPools> slots{};
+    for (auto& slot : slots) {
+        slot.store(-2, std::memory_order_relaxed);
+    }
+    std::vector<std::jthread> producers;
+    producers.reserve(kPools);
+    for (std::size_t i = 0; i < kPools; ++i) {
+        producers.emplace_back(
+            [&, i] { slots[i].store(pools[i].claim_slot(), std::memory_order_release); });
+    }
+    for (std::jthread& producer : producers) {
+        producer.join();
+    }
+
+    bool all_draining = true;
+    for (std::size_t i = 0; i < kPools; ++i) {
+        all_draining = all_draining && slots[i].load(std::memory_order_acquire) == 0 &&
+                       pools[i].slot_state(0) == Pool::SlotState::Draining;
+    }
+    // @scenario logging/multi-producer#More than 64 live pools keep slot release
+    NX_CHECK(all_draining);
+}
+
+void test_shard_pool_destroyed_untouched_by_tls() {
+    using Pool = nexigen::runtime::ShardPool<std::uint32_t, 4, 1>;
+    alignas(64) std::byte storage[sizeof(Pool)]{};
+    Pool* pool = new (static_cast<void*>(storage)) Pool();
+    std::atomic<std::int32_t> slot{-2};
+    std::atomic<bool> claimed{false};
+    std::atomic<bool> release{false};
+    std::jthread producer([&] {
+        slot.store(pool->claim_slot(), std::memory_order_release);
+        claimed.store(true, std::memory_order_release);
+        while (!release.load(std::memory_order_acquire)) {
+            std::this_thread::yield();
+        }
+    });
+    NX_CHECK(wait_until_test([&] { return claimed.load(std::memory_order_acquire); }));
+    pool->~Pool();
+    std::array<unsigned char, sizeof(Pool)> snapshot{};
+    std::memcpy(snapshot.data(), storage, sizeof storage);
+    release.store(true, std::memory_order_release);
+    producer.join();
+
+    // @scenario logging/multi-producer#A destroyed pool is never touched by a stale TLS entry
+    NX_CHECK(slot.load(std::memory_order_acquire) == 0);
+    NX_CHECK(std::memcmp(snapshot.data(), storage, sizeof storage) == 0);
+}
+
+void test_producer_steady_state_registry_churn() {
+    using P = detail::Producer<16, 117, 1>;
+    using PoolT = std::remove_reference_t<decltype(std::declval<P&>().pool_)>;
+    static P prod{};
+    NX_CHECK(prod.initialize().has_value());
+    prod.set_level(LogLevel::Info);
+    prod.emit(LogLevel::Info, "warm");
+    LogRecord<117> rec{};
+    while (prod.pop(rec)) {}
+
+    std::atomic<bool> stop{false};
+    std::atomic<bool> started{false};
+    std::jthread churn([&] {
+        { PoolT pool{}; }
+        started.store(true, std::memory_order_release);
+        while (!stop.load(std::memory_order_relaxed)) {
+            PoolT pool{};
+        }
+    });
+    NX_CHECK(wait_until_test([&] { return started.load(std::memory_order_acquire); }));
+
+    const std::size_t arena_before = g_alloc_used;
+    const std::size_t heap_before = heap_in_use();
+    constexpr int kEmits = 1000;
+    for (int i = 0; i < kEmits; ++i) {
+        prod.emit(LogLevel::Info, "steady registry {}", i);
+    }
+    const DroppedStats snapshot = prod.dropped();
+    const std::size_t pending = prod.ring_size();
+
+    // @scenario logging/multi-producer#Producer steady state stays registry-free
+    NX_CHECK(prod.pool_.active() == 1U);
+    NX_CHECK(prod.pool_.slot_state(0) == PoolT::SlotState::Active);
+    NX_CHECK(snapshot.rate_limited == 0U && snapshot.throttled == 0U &&
+             snapshot.slot_exhausted == 0U);
+    NX_CHECK(pending + snapshot.buffer_full == static_cast<std::uint64_t>(kEmits));
+    NX_CHECK(g_alloc_used == arena_before);
+    NX_CHECK(heap_in_use() == heap_before);
+    stop.store(true, std::memory_order_release);
+    churn.join();
 }
 
 // Owner summary push failure preserves the claim and retries it once.
@@ -453,6 +1017,7 @@ void test_producer_edge_cases() {
         NX_CHECK(worker.writer_started());
         NX_CHECK(worker.flush().has_value());
         const LinesSink<LogRecord<128>> probe(arena, sizeof arena);
+        // @scenario logging/multi-producer#No drops means no summary
         NX_CHECK(probe.count("Dropped") == 0);
         NX_CHECK(probe.count("clean") == 1);
     }
@@ -586,6 +1151,25 @@ void test_throttle_shard_local_accepted_path() {
 
 void suite_producer() {
     run_suite("producer", test_producer);
+}
+
+void suite_producer_wave4() {
+    run_suite("producer_static_storage_steady", test_producer_static_storage_and_steady_state);
+    run_suite("producer_tls_cache_exhaustion", test_producer_tls_cache_exhaustion);
+    run_suite("producer_registration_once", test_producer_registration_once);
+    run_suite("producer_snapshot_aggregates", test_producer_snapshot_aggregates_all_shards);
+    run_suite("producer_summary_accumulation", test_producer_summary_accumulates_after_reset);
+    run_suite("producer_failed_summary", test_producer_failed_owner_summary_restores_claims);
+    run_suite("producer_slot_exhaustion_all_alive", test_producer_slot_exhaustion_all_alive);
+    run_suite("producer_freed_shard_reuse", test_producer_freed_shard_reusable);
+    run_suite("producer_slot_reuse_records", test_producer_slot_reuse_records);
+    run_suite("producer_draining_not_claimable", test_producer_draining_not_claimable);
+    run_suite("producer_sequential_churn", test_producer_sequential_churn);
+    run_suite("producer_pool_stale_cache", test_shard_pool_stale_cache_entry);
+    run_suite("producer_pool_destructor_after_destroy", test_shard_pool_destructor_after_destroyed);
+    run_suite("producer_pool_registry_unbounded", test_shard_pool_registry_unbounded);
+    run_suite("producer_pool_destroyed_untouched", test_shard_pool_destroyed_untouched_by_tls);
+    run_suite("producer_steady_registry_churn", test_producer_steady_state_registry_churn);
 }
 
 void suite_producer_edge_cases() {

@@ -307,6 +307,7 @@ void test_multi_producer_counts_without_race() {
         thread.join();
     }
     NX_CHECK(logger.flush().has_value());
+    // @scenario logging/multi-producer#Multi-threaded producers count without a race
     NX_CHECK_EQ(value(meter.accepted),
                 static_cast<std::uint64_t>(kThreads) * static_cast<std::uint64_t>(kPerThread));
 }
@@ -340,8 +341,38 @@ void test_slot_reuse_resets_spam_state() {
     std::jthread second([&] { producer.emit(LogLevel::Info, "same adopted line"); });
     second.join();
     while (producer.pop(rec)) {}
+    // @scenario logging/multi-producer#New owner is not suppressed by the previous owner's repeats
     NX_CHECK_EQ(value(meter.accepted), std::uint64_t{2});
     NX_CHECK_EQ(value(meter.suppressed_repeat), std::uint64_t{4});
+}
+
+void test_suppression_counters_are_separate() {
+    using Producer = nexigen::logging::detail::Producer<8, 127, 1, CountingMeter>;
+    Producer producer{};
+    CountingMeter meter{};
+    NX_CHECK(producer.bind_meter(&meter).has_value());
+    NX_CHECK(producer.initialize().has_value());
+    producer.set_level(LogLevel::Info);
+    SpamProtectionConfig cfg{};
+    cfg.enable_repeat_suppression = true;
+    cfg.repeat_suppression_window_ms = 1000U;
+    cfg.max_messages_per_sec_per_shard = 3U;
+    cfg.bypass_min_level = LogLevel::Fatal;
+    producer.set_spam_protection_config(cfg);
+    for (int i = 0; i < 4; ++i) {
+        producer.emit(LogLevel::Info, "same suppression message");
+    }
+
+    // @scenario logging/multi-producer#Suppression causes have their own counters
+    NX_CHECK_EQ(value(meter.accepted), std::uint64_t{1});
+    NX_CHECK_EQ(value(meter.suppressed_repeat), std::uint64_t{2});
+    NX_CHECK_EQ(value(meter.suppressed_rate), std::uint64_t{1});
+    NX_CHECK_EQ(value(meter.rate_limited), std::uint64_t{0});
+    NX_CHECK_EQ(value(meter.buffer_full), std::uint64_t{0});
+    NX_CHECK_EQ(value(meter.slot_exhausted), std::uint64_t{0});
+    NX_CHECK_EQ(producer.dropped().rate_limited, std::uint64_t{0});
+    NX_CHECK_EQ(producer.dropped().buffer_full, std::uint64_t{0});
+    NX_CHECK_EQ(producer.dropped().slot_exhausted, std::uint64_t{0});
 }
 
 /// Default FileLoggerConfig carries the default anti-spam policy and no throttle.
@@ -418,6 +449,7 @@ void suite_suppression() {
     test_late_binding_counts_only_after_publish();
     test_multi_producer_counts_without_race();
     test_slot_reuse_resets_spam_state();
+    test_suppression_counters_are_separate();
     test_default_file_config_anti_spam_policy();
     test_file_throttle_and_spam_are_independent();
 }

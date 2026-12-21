@@ -26,4 +26,14 @@ for i in 1 2 3 4 5 6 7 8; do eight+=(--channel "ch$i:$i"); done
 # 1M / 2M capacity plans are covered by the unit suite.
 "$bin" --config "$config" --headless --mock 1 --memory-mb 256 >/dev/null 2>&1 || exit 1
 "$bin" --config "$config" --headless --mock 1 --memory-mb 384 >/dev/null 2>&1 || exit 1
+
+corrupt_config="$work/corrupt.json"
+printf '{not json' > "$corrupt_config"
+cp "$corrupt_config" "$work/corrupt.before"
+warnings="$("$bin" --config "$corrupt_config" --headless --offline "$fixture" --max-records 1 2>&1 >/dev/null)"
+corrupt_status=$?
+# @scenario hw/can/viewer#Corrupted configuration
+[ "$corrupt_status" -eq 0 ] || exit 1
+cmp -s "$corrupt_config" "$work/corrupt.before" || exit 1
+[ "$(printf '%s\n' "$warnings" | grep -c 'malformed')" -eq 1 ] || exit 1
 exit 0

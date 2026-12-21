@@ -276,6 +276,7 @@ void test_async_export() {
         cancelled.start(cancel_path, canview::SessionFormat::Jsonl, make_header()).has_value());
     static_cast<void>(cancelled.enqueue_from_source(source, 0U, "powertrain"));
     cancelled.cancel();
+    // @scenario hw/can/viewer#Export during shutdown
     NX_CHECK(!cancelled.active());
     NX_CHECK(!std::ifstream(cancel_path).good());
     NX_CHECK(!std::ifstream(cancel_path + ".partial").good());
@@ -539,6 +540,75 @@ void test_offline_replay() {
     }
 }
 
+void test_export_selected_keys_in_sequence_order() {
+    auto ring = canview::CanRecordRing::create(64U);
+    NX_CHECK(ring.has_value());
+    if (!ring) {
+        return;
+    }
+    const auto push = [&](std::uint32_t can_id, std::uint64_t timestamp, std::uint8_t marker) {
+        hwcan::CanMessage message{};
+        message.channel_id = 1U;
+        message.can_id = can_id;
+        message.dlc = 1U;
+        message.hardware_timestamp_ns = timestamp;
+        message.data[0] = marker;
+        return ring->push(message, 0, canview::CanRecordView::no_node,
+                          canview::pack_frame_meta(canview::CanRecordKind::Frame), 0U, 0U);
+    };
+    const auto first_a = push(0x100U, 1'000U, 0x01U);
+    const auto key_b = push(0x200U, 2'000U, 0x02U);
+    const auto second_a = push(0x100U, 3'000U, 0x03U);
+    canview::OverwriteTable table;
+    table.init(8U);
+    for (const auto seq : {first_a, key_b, second_a}) {
+        if (const auto record = ring->find(seq); record.has_value()) {
+            static_cast<void>(table.update(*record, record->message->hardware_timestamp_ns, 0));
+        }
+    }
+    canview::OverwriteKey selected{};
+    selected.channel_id = 1U;
+    selected.can_id = 0x100U;
+    selected.kind = hwcan::CanMessageKind::ClassicData;
+    table.select_key(selected);
+    std::vector<std::uint64_t> seqs;
+    for (std::uint64_t seq = ring->head(); seq < ring->tail(); ++seq) {
+        const auto record = ring->find(seq);
+        if (!record.has_value() || !record->is_frame()) {
+            continue;
+        }
+        canview::OverwriteKey key{};
+        key.channel_id = record->message->channel_id;
+        key.can_id = record->message->can_id;
+        key.extended = record->message->extended;
+        key.kind = record->message->kind;
+        if (table.is_key_selected(key)) {
+            seqs.push_back(seq);
+        }
+    }
+    // @scenario hw/can/viewer#All frames for selected keys
+    NX_CHECK(seqs.size() == 2U);
+    NX_CHECK(seqs[0] == first_a);
+    NX_CHECK(seqs[1] == second_a);
+    canview::RingRecordSource source{*ring};
+    const std::string path = "/tmp/opencode/canview-selected-keys.jsonl";
+    canview::AsyncExportWriter writer;
+    NX_CHECK(writer.start(path, canview::SessionFormat::Jsonl, make_header()).has_value());
+    for (const auto seq : seqs) {
+        NX_CHECK(writer.enqueue_from_source(source, seq, "powertrain"));
+    }
+    writer.finish();
+    const auto imported = canview::SessionImporter::load(path);
+    NX_CHECK(imported.records.size() == 2U);
+    if (imported.records.size() == 2U) {
+        NX_CHECK(imported.records[0].frame.message.data[0] == 0x01U);
+        NX_CHECK(imported.records[1].frame.message.data[0] == 0x03U);
+        NX_CHECK(imported.records[0].frame.seq == 1U);
+        NX_CHECK(imported.records[1].frame.seq == 2U);
+    }
+    static_cast<void>(std::remove(path.c_str()));
+}
+
 } // namespace
 
 namespace canview_test {
@@ -553,6 +623,7 @@ void run_session_tests() {
     test_export_error_paths();
     test_offline_canopen();
     test_offline_replay();
+    test_export_selected_keys_in_sequence_order();
 }
 
 } // namespace canview_test

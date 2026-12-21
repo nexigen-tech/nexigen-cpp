@@ -9,8 +9,28 @@
 
 #include <cstdint>
 #include <string>
+#include <type_traits>
+#include <utility>
 
 namespace {
+
+template <class Logger, class Config, class Meter, class = void>
+struct CanInitializeWithMeter : std::false_type {};
+
+template <class Logger, class Config, class Meter>
+struct CanInitializeWithMeter<Logger, Config, Meter,
+                              std::void_t<decltype(std::declval<Logger&>().initialize(
+                                  std::declval<const Config&>(), std::declval<Meter*>()))>>
+    : std::true_type {};
+
+// @scenario logging/multi-producer#Null meter removes counter code
+static_assert(
+    CanInitializeWithMeter<ConsoleLogger<64, 128>, ConsoleLoggerConfig, core::NullMeter>::value);
+static_assert(
+    !CanInitializeWithMeter<ConsoleLogger<64, 128>, ConsoleLoggerConfig, CountingMeter>::value);
+static_assert(
+    CanInitializeWithMeter<FileLogger<64, 128>, FileLoggerConfig, core::NullMeter>::value);
+static_assert(!CanInitializeWithMeter<FileLogger<64, 128>, FileLoggerConfig, CountingMeter>::value);
 
 /// Per-run base directory under the shared scratch root; the file logger
 /// creates the leaf directory itself.

@@ -19,6 +19,25 @@ const char* stress_base() {
     return base;
 }
 
+/// Verify each stress thread's sequence appears in ascending FIFO order.
+[[nodiscard]] bool stress_file_per_thread_fifo(std::string_view content, int threads,
+                                               int per_thread) {
+    for (int t = 0; t < threads; ++t) {
+        std::size_t cursor = 0;
+        for (int i = 0; i < per_thread; ++i) {
+            char needle[48];
+            const int nn = std::snprintf(needle, sizeof needle, "stress t%d #%d\"}", t, i);
+            const std::size_t pos =
+                content.find(std::string_view(needle, static_cast<std::size_t>(nn)), cursor);
+            if (pos == std::string_view::npos) {
+                return false;
+            }
+            cursor = pos + static_cast<std::size_t>(nn);
+        }
+    }
+    return true;
+}
+
 /// (a) FileLogger: exact per-thread content in the JSONL file.
 void test_stress_file() {
     const char* sb = stress_base();
@@ -75,7 +94,9 @@ void test_stress_file() {
             }
         }
     }
+    // @scenario logging/multi-producer#All threads' records reach the sink
     NX_CHECK(all_present);
+    NX_CHECK(stress_file_per_thread_fifo(fsv, k_threads, k_per_thread));
     NX_CHECK(file_line_count(fpath) == static_cast<std::size_t>(k_threads * k_per_thread));
     NX_CHECK(fl.dropped().total() == 0ULL); // flush drained every shard
     std::printf("stress: %d threads x %d records -> file sink, all present once, 0 dropped\n",

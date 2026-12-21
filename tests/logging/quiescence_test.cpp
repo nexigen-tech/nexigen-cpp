@@ -186,8 +186,11 @@ template <class Record> struct CountingStopSink {
     static inline std::atomic<int> starts{0};
     static inline std::atomic<int> stops{0};
     static inline std::atomic<int> events{0};
+    static inline std::atomic<int> events_at_start{0};
+    static inline std::atomic<int> events_at_stop{0};
 
     [[nodiscard]] core::Status start() noexcept {
+        events_at_start.store(events.load(std::memory_order_relaxed), std::memory_order_relaxed);
         starts.fetch_add(1, std::memory_order_relaxed);
         return {};
     }
@@ -196,7 +199,10 @@ template <class Record> struct CountingStopSink {
         return {};
     }
     [[nodiscard]] core::Status flush() noexcept { return {}; }
-    void stop() noexcept { stops.fetch_add(1, std::memory_order_relaxed); }
+    void stop() noexcept {
+        events_at_stop.store(events.load(std::memory_order_relaxed), std::memory_order_relaxed);
+        stops.fetch_add(1, std::memory_order_relaxed);
+    }
     [[nodiscard]] std::string to_string() const { return "CountingStopSink"; }
 };
 
@@ -208,6 +214,8 @@ void test_worker_stop_once() {
     Sink::starts.store(0, std::memory_order_relaxed);
     Sink::stops.store(0, std::memory_order_relaxed);
     Sink::events.store(0, std::memory_order_relaxed);
+    Sink::events_at_start.store(0, std::memory_order_relaxed);
+    Sink::events_at_stop.store(0, std::memory_order_relaxed);
 
     Producer producer{};
     NX_CHECK(producer.initialize().has_value());
@@ -216,16 +224,17 @@ void test_worker_stop_once() {
 
     nexigen::logging::detail::AsyncWorker<Producer, Sink> worker{};
     NX_CHECK(worker.start(producer, nexigen::runtime::ThreadSpec{}).has_value());
-    for (int i = 0; i < 5000 && !worker.writer_started(); ++i) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
-    }
-    NX_CHECK(worker.writer_started());
+    NX_CHECK(wait_until_test([&] { return worker.writer_started(); }));
     NX_CHECK(Sink::starts.load() == 1);
     NX_CHECK(worker.running());
 
     worker.stop();
     NX_CHECK(!worker.running());
     NX_CHECK(Sink::stops.load() == 1);
+    // @scenario logging/multi-producer#Start and stop are part of the contract
+    NX_CHECK(Sink::starts.load() == 1 && Sink::events_at_start.load() == 0 &&
+             Sink::stops.load() == 1 && Sink::events_at_stop.load() == Sink::events.load());
+    // @scenario logging/multi-producer#Delivery uses on_event
     NX_CHECK(Sink::events.load() >= 1); // the queued record was drained
 
     worker.stop();

@@ -56,6 +56,10 @@ for _ in {1..250}; do
     sleep 0.02
 done
 grep -q "event=command" "$EXECUTION_MANAGER_LOG"
+# @scenario exec/logging#Valid manifest selects the suite artifact directory
+test -f "$EXECUTION_MANAGER_LOG"
+# @scenario exec/logging#Successful suite start is recorded
+grep -Fq "event=command command=start mode=suite target=$ROOT/.suite/cli result=ok" "$EXECUTION_MANAGER_LOG"
 grep -q "event=suite_started" "$EXECUTION_MANAGER_LOG"
 # A working-directory fallback for diagnostics when cwd was removed.
 EXPECT_DELETED="$ROOT/deleted-cwd"
@@ -74,6 +78,8 @@ fi
 "$BIN" --help | grep -q -- "--config"
 "$BIN" status --config "$MANIFEST" | grep -q "suite: running"
 "$BIN" status --config "$MANIFEST" --json | grep -q '"state": "running"'
+# @scenario exec/logging#Stop and status are recorded
+grep -Fq "event=command command=status mode=suite target=$ROOT/.suite/cli result=ok detail=state=running" "$EXECUTION_MANAGER_LOG"
 CONFIG_STATUS="$("$BIN" status --config "$MANIFEST")"
 JSON_STATUS="$("$BIN" status --config "$MANIFEST" --json)"
 # @scenario exec/app-suite#JSON output matches text output
@@ -106,6 +112,7 @@ set +e
 (cd /proc && "$BIN" start --config "$BAD_ART_MANIFEST") >"$ROOT/badart.out" 2>&1
 BADART_STATUS=$?
 set -e
+# @scenario exec/logging#Both locations fail without changing outcome
 if [ "$BADART_STATUS" -ne 0 ]; then
     echo "start with fallback logging unexpectedly failed" >&2
     cat "$ROOT/badart.out" >&2
@@ -115,6 +122,7 @@ grep -q "event=logging_unavailable" "$ROOT/badart.out"
 (cd /proc && "$BIN" stop --config "$BAD_ART_MANIFEST" --grace 1 >/dev/null 2>&1) || true
 "$BIN" stop --config "$MANIFEST" --grace 2 | grep -q "stopped:"
 grep -q "event=suite_stopped" "$EXECUTION_MANAGER_LOG"
+grep -Fq "event=command command=stop mode=suite target=$ROOT/.suite/cli result=ok" "$EXECUTION_MANAGER_LOG"
 "$BIN" status --config "$MANIFEST" | grep -q "suite: stopped"
 "$BIN" stop --config "$MANIFEST" --grace 0 | grep -q "stopped:"
 
@@ -138,6 +146,10 @@ PROCDIR_SUITE="$PROCDIR_ROOT/.suite/procdir"
 "$BIN" status --suite-dir "$PROCDIR_SUITE" | grep -q "suite: running"
 "$BIN" stop --suite-dir "$PROCDIR_SUITE" --grace 1 | grep -q "stopped:"
 "$BIN" status --suite-dir "$PROCDIR_SUITE" | grep -q "suite: stopped"
+PROCDIR_LOG="$ART/procdir/execution_manager.jsonl"
+# @scenario exec/logging#Suite directory selects the recorded artifact path
+grep -Fq "event=command command=status mode=suite target=$PROCDIR_SUITE result=ok detail=state=running" "$PROCDIR_LOG"
+grep -Fq "event=command command=stop mode=suite target=$PROCDIR_SUITE result=ok" "$PROCDIR_LOG"
 
 # An invalid manifest still logs through the working-directory fallback.
 mkdir -p "$ROOT/fallback_cwd"
@@ -146,6 +158,7 @@ if (cd "$ROOT/fallback_cwd" && "$BIN" start --config "$ROOT/bad.json"); then
     echo "invalid manifest unexpectedly succeeded" >&2
     exit 1
 fi
+# @scenario exec/logging#Missing manifest uses the working-directory fallback
 grep -q "event=command" "$ROOT/fallback_cwd/.nexigen-exec/execution_manager.jsonl"
 
 # Failed exec is reported visibly (change fix-p0-critical-defects): the CLI
@@ -350,6 +363,40 @@ INSTANCE_DIR="$ROOT/instance-app/1"
 "$BIN" status "$INSTANCE_DIR" | grep -q "running"
 "$BIN" stop "$INSTANCE_DIR" --grace 1 >/dev/null
 "$BIN" status "$INSTANCE_DIR" | grep -q "stopped"
+
+# A single-instance start records its outcome in the working-directory fallback.
+SINGLE_CWD="$ROOT/single-cwd"
+mkdir -p "$SINGLE_CWD"
+SINGLE_INSTANCE="$ROOT/single-instance/1"
+(cd "$SINGLE_CWD" && "$BIN" start --run-id cli-single --app single-app --instance 1 \
+    --instance-dir "$SINGLE_INSTANCE" -- /bin/sh -c "exec sleep 30" >/dev/null)
+# @scenario exec/logging#Successful single-instance start is recorded
+grep -Fq "event=command command=start mode=single target=$SINGLE_INSTANCE result=ok" "$SINGLE_CWD/.nexigen-exec/execution_manager.jsonl"
+(cd "$SINGLE_CWD" && "$BIN" stop "$SINGLE_INSTANCE" --grace 1 >/dev/null)
+
+# A failing command records the error and its reason in the fallback log.
+FAIL_CWD="$ROOT/fail-cwd"
+mkdir -p "$FAIL_CWD"
+set +e
+(cd "$FAIL_CWD" && "$BIN" start --config "$ROOT/absent-manifest.json") >"$ROOT/cmd-fail.out" 2>&1
+CMD_FAIL_CODE=$?
+set -e
+[ "$CMD_FAIL_CODE" -eq 1 ]
+# @scenario exec/logging#Command failure is recorded
+grep -Fq "event=command command=start mode=suite target=$ROOT/absent-manifest.json result=error detail=InvalidArgument" "$FAIL_CWD/.nexigen-exec/execution_manager.jsonl"
+
+# Unreadable suite metadata falls back to the working directory for logging.
+MISSING_SUITE="$ROOT/unreadable-suite"
+mkdir -p "$MISSING_SUITE"
+MISSING_CWD="$ROOT/missing-suite-cwd"
+mkdir -p "$MISSING_CWD"
+set +e
+(cd "$MISSING_CWD" && "$BIN" stop --suite-dir "$MISSING_SUITE") >"$ROOT/missing-suite.out" 2>&1
+MISSING_SUITE_CODE=$?
+set -e
+[ "$MISSING_SUITE_CODE" -eq 1 ]
+# @scenario exec/logging#Unreadable suite metadata uses the fallback
+grep -Fq "event=command command=stop mode=suite target=$MISSING_SUITE result=error detail=suite metadata unreadable" "$MISSING_CWD/.nexigen-exec/execution_manager.jsonl"
 
 # A suite whose application cannot be launched reports the app failure while
 # the suite stays running (impact=not_impact).
@@ -638,6 +685,54 @@ cat >"$BAD_SUITE/suite.json" <<EOF
  "settings_path":"$ROOT/badsettings"}
 EOF
 expect_exit 0 stop --suite-dir "$BAD_SUITE"
+
+# Invalid settings values next to a valid level are non-fatal; the valid level
+# applies while the warning is emitted and the suite continues.
+MIXED_SETTINGS="$ROOT/mixed-settings"
+mkdir -p "$MIXED_SETTINGS"
+printf '{"initial_log_level":"error","max_file_size_bytes":"oops"}\n' > "$MIXED_SETTINGS/logging.json"
+MIXED_MANIFEST="$ROOT/mixed-manifest.json"
+cat >"$MIXED_MANIFEST" <<EOF
+{"version":1,"suite_id":"mixlog","run_id":"r","run_dir":"$ROOT",
+ "artifacts_path":"$ART","settings_path":"$MIXED_SETTINGS",
+ "suite_restart_attempts":0,"suite_restart_delay_s":0,
+ "function_groups":[{"name":"fg","states":["Off","Running"],"initial_state":"Running"}],
+ "apps":[{"app":"mix_app","instance":"1","command":"/bin/true","type":"oneshot",
+          "reporting":false,"function_group":"fg",
+          "startup_configs":[{"state":"Running","args":[],"restart_attempts":0,
+                              "restart_delay_s":0}],
+          "impact_on_app_suite_operability":"not_impact"}]}
+EOF
+"$BIN" start --config "$MIXED_MANIFEST" >"$ROOT/mixed.out" 2>&1
+grep -q "started:" "$ROOT/mixed.out"
+grep -q "event=logging_settings_invalid" "$ROOT/mixed.out"
+MIXED_LOG="$ART/mixlog/execution_manager.jsonl"
+test -f "$MIXED_LOG"
+# @scenario exec/logging#Invalid settings file is non-fatal
+if grep -q "event=suite_started" "$MIXED_LOG"; then
+    echo "error-level execution_manager log unexpectedly contains suite_started" >&2
+    exit 1
+fi
+"$BIN" stop --config "$MIXED_MANIFEST" --grace 1 >/dev/null
+
+# The suite directory log level comes from the recorded settings path.
+ERR_LEVEL_SETTINGS="$ROOT/err-settings"
+mkdir -p "$ERR_LEVEL_SETTINGS"
+printf '{"initial_log_level":"error"}\n' > "$ERR_LEVEL_SETTINGS/logging.json"
+ERR_SUITE="$ROOT/err-suite"
+mkdir -p "$ERR_SUITE"
+cat >"$ERR_SUITE/suite.json" <<EOF
+{"suite_id":"errsuite","run_id":"r","run_dir":"$ROOT","artifacts_path":"$ART",
+ "settings_path":"$ERR_LEVEL_SETTINGS"}
+EOF
+"$BIN" status --suite-dir "$ERR_SUITE" >/dev/null
+ERR_LOG="$ART/errsuite/execution_manager.jsonl"
+test -f "$ERR_LOG"
+# @scenario exec/logging#Suite directory uses recorded settings
+if grep -q "event=command" "$ERR_LOG"; then
+    echo "error-level execution_manager log unexpectedly contains an info command record" >&2
+    exit 1
+fi
 
 rm -rf "$ARXML_ROOT" "$ARXML_ART"
 

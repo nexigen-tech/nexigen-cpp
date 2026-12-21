@@ -10,7 +10,9 @@
 #include <nexigen/wire/can/can_message.hpp>
 
 #include "budget.hpp"
+#include "can_record_ring.hpp"
 #include "delta_mode.hpp"
+#include "filter_criteria.hpp"
 #include "gap_reason.hpp"
 #include "overwrite_key.hpp"
 #include "record_kind.hpp"
@@ -59,10 +61,12 @@ hwcan::CanMessage make_message(hwcan::CanMessageKind kind, std::uint8_t dlc,
 }
 
 void test_enums() {
+    // @scenario hw/can/viewer#View and time enums
     check_enum_vocabulary<canview::ViewKind>();
     check_enum_vocabulary<canview::TimeColumnMode>();
     check_enum_vocabulary<canview::TimestampMode>();
     check_enum_vocabulary<canview::DeltaMode>();
+    // @scenario hw/can/viewer#Record and gap enums
     check_enum_vocabulary<canview::CanRecordKind>();
     check_enum_vocabulary<canview::GapReason>();
     check_enum_vocabulary<canview::SequenceOutcome>();
@@ -79,6 +83,7 @@ void test_channel_and_key() {
     const nlohmann::json encoded = channel;
     canview::CanViewChannel decoded{};
     canview::from_json(encoded, decoded);
+    // @scenario hw/can/viewer#Channel configuration
     NX_CHECK(decoded.name == channel.name);
     NX_CHECK(decoded.channel_id == channel.channel_id);
     NX_CHECK(decoded.nominal_bitrate == channel.nominal_bitrate);
@@ -95,6 +100,7 @@ void test_channel_and_key() {
     const nlohmann::json key_json = key;
     canview::OverwriteKey key_back{};
     canview::from_json(key_json, key_back);
+    // @scenario hw/can/viewer#Overwrite key
     NX_CHECK(key_back == key);
     NX_CHECK(std::hash<canview::OverwriteKey>{}(key) ==
              std::hash<canview::OverwriteKey>{}(key_back));
@@ -213,6 +219,10 @@ void test_validation() {
         NX_CHECK(
             canview::validate_for_view(make_message(hwcan::CanMessageKind::Remote, length)).valid);
     }
+    const auto remote_six = make_message(hwcan::CanMessageKind::Remote, 6U);
+    // @scenario hw/can/viewer#Remote frame with requested length
+    NX_CHECK(canview::validate_for_view(remote_six).valid);
+    NX_CHECK(remote_six.dlc == 6U);
     NX_CHECK(!canview::validate_for_view(make_message(hwcan::CanMessageKind::Remote, 9U)).valid);
 
     NX_CHECK(
@@ -243,20 +253,29 @@ void test_validation() {
 }
 
 void test_budget() {
+    // @scenario hw/can/viewer#Default history capacity
     NX_CHECK(canview::capacity_for_budget(256U) == 1'048'576U);
+    // @scenario hw/can/viewer#Large history capacity
     NX_CHECK(canview::capacity_for_budget(384U) == 2'097'152U);
     NX_CHECK(canview::capacity_for_budget(16U) == 1'024U);
 
     const canview::MemoryPlan full = canview::plan_for_budget(256U);
+    // @scenario hw/can/viewer#Capacity from budget
     NX_CHECK(!full.degraded);
     NX_CHECK(full.ring_capacity == 1'048'576U);
+    NX_CHECK(full.live_views == 8U);
+    NX_CHECK(full.ring_capacity * canview::CanRecordRing::bytes_per_slot <=
+             256ULL * 1024ULL * 1024ULL);
+    NX_CHECK(full.ring_capacity * canview::worst_case_bytes_per_slot +
+                 canview::fixed_reserve_bytes <=
+             256ULL * 1024ULL * 1024ULL);
     NX_CHECK(full.overwrite_rows == 4096U);
     NX_CHECK(full.heatmap_columns == 2048U);
     NX_CHECK(full.eds_enabled);
-    NX_CHECK(full.live_views == 8U);
     NX_CHECK(full.paused_snapshots == 16U);
 
     const canview::MemoryPlan degraded = canview::plan_for_budget(16U);
+    // @scenario hw/can/viewer#Sixteen MiB mode
     NX_CHECK(degraded.degraded);
     NX_CHECK(degraded.ring_capacity >= 1024U);
     NX_CHECK(!degraded.eds_enabled);
@@ -264,6 +283,43 @@ void test_budget() {
     NX_CHECK(degraded.heatmap_columns < full.heatmap_columns);
     NX_CHECK(degraded.paused_snapshots <= 1U);
     NX_CHECK(!degraded.to_string().empty());
+}
+
+void test_invalid_frame_is_retained() {
+    auto ring = canview::CanRecordRing::create(16U);
+    NX_CHECK(ring.has_value());
+    if (!ring) {
+        return;
+    }
+    auto invalid = make_message(hwcan::CanMessageKind::ClassicData, 9U);
+    invalid.hardware_timestamp_ns = 1'000U;
+    const auto validation = canview::validate_for_view(invalid);
+    const std::uint8_t invalid_meta = canview::pack_frame_meta(canview::CanRecordKind::Frame,
+                                                               canview::RecordFlags::InvalidStruct);
+    const auto invalid_seq =
+        ring->push(invalid, 0, canview::CanRecordView::no_node, invalid_meta, 0U, 0U);
+    auto valid = make_message(hwcan::CanMessageKind::ClassicData, 8U);
+    valid.hardware_timestamp_ns = 2'000U;
+    const auto valid_seq =
+        ring->push(valid, 0, canview::CanRecordView::no_node,
+                   canview::pack_frame_meta(canview::CanRecordKind::Frame), 0U, 0U);
+    const auto bad_record = ring->find(invalid_seq);
+    const auto good_record = ring->find(valid_seq);
+    // @scenario hw/can/viewer#Invalid frame is retained
+    NX_CHECK(!validation.valid);
+    NX_CHECK(validation.reason != nullptr);
+    NX_CHECK(bad_record.has_value());
+    NX_CHECK(good_record.has_value());
+    if (bad_record && good_record) {
+        NX_CHECK(bad_record->kind() == canview::CanRecordKind::Frame);
+        NX_CHECK(bad_record->is_frame());
+        NX_CHECK(canview::has_flag(bad_record->meta, canview::RecordFlags::InvalidStruct));
+        NX_CHECK(good_record->is_frame());
+        canview::FilterCriteria errors_only{};
+        errors_only.errors_only = true;
+        NX_CHECK(errors_only.matches(*bad_record));
+        NX_CHECK(!errors_only.matches(*good_record));
+    }
 }
 
 } // namespace
@@ -277,6 +333,7 @@ void run_model_tests() {
     test_sequence_tracker();
     test_validation();
     test_budget();
+    test_invalid_frame_is_retained();
 }
 
 } // namespace canview_test

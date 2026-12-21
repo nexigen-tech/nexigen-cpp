@@ -13,6 +13,7 @@
 #include <thread>
 
 #include <sched.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 #include <nlohmann/json.hpp>
@@ -122,6 +123,21 @@ int first_allowed_cpu() {
     return -1;
 }
 
+std::uint64_t self_affinity_mask() {
+    cpu_set_t mask;
+    CPU_ZERO(&mask);
+    if (::sched_getaffinity(0, sizeof(mask), &mask) != 0) {
+        return 0;
+    }
+    std::uint64_t bits = 0;
+    for (int cpu = 0; cpu < 64; ++cpu) {
+        if (cpu_is_set(cpu, mask)) {
+            bits |= (1ULL << static_cast<unsigned>(cpu));
+        }
+    }
+    return bits;
+}
+
 template <class Fn> std::string capture_stderr(Fn&& fn) {
     int pipe_fds[2]{};
     if (::pipe(pipe_fds) != 0) {
@@ -169,6 +185,57 @@ void test_init_level_and_file() {
     remove_tree(directory);
 }
 
+void test_append_only_reinit_impl() {
+    exec::shutdown_execution_manager_logging();
+    const std::string directory = unique_dir("append");
+    const logging::Settings settings{};
+    NX_CHECK(exec::init_execution_manager_logging(directory, settings, core::LogLevel::Info)
+                 .has_value());
+    exec::log_execution_manager(core::LogLevel::Info, "first-record");
+    NX_CHECK(exec::flush_execution_manager_logging().has_value());
+    exec::shutdown_execution_manager_logging();
+    const std::string first_text = read_text(directory + "/execution_manager.jsonl");
+    NX_CHECK(!first_text.empty());
+    NX_CHECK(exec::init_execution_manager_logging(directory, settings, core::LogLevel::Info)
+                 .has_value());
+    exec::log_execution_manager(core::LogLevel::Info, "second-record");
+    NX_CHECK(exec::flush_execution_manager_logging().has_value());
+    exec::shutdown_execution_manager_logging();
+    const std::string all = read_text(directory + "/execution_manager.jsonl");
+    // @scenario exec/logging#Records are append-only
+    NX_CHECK(all.size() > first_text.size() && all.rfind(first_text, 0) == 0);
+    NX_CHECK(contains(all, "first-record"));
+    NX_CHECK(contains(all, "second-record"));
+    remove_tree(directory);
+}
+
+void test_application_logs_stay_separate_impl() {
+    exec::shutdown_execution_manager_logging();
+    const std::string directory = unique_dir("separate");
+    const logging::Settings settings{};
+    NX_CHECK(exec::init_execution_manager_logging(directory, settings, core::LogLevel::Info)
+                 .has_value());
+    exec::log_execution_manager(core::LogLevel::Info, "execution-manager-only");
+    NX_CHECK(exec::flush_execution_manager_logging().has_value());
+    {
+        std::ofstream application(directory + "/app.jsonl", std::ios::binary | std::ios::trunc);
+        application << R"({"app":"app","message":"application-only"})" << '\n';
+    }
+    exec::log_execution_manager(core::LogLevel::Info, "second-execution-manager");
+    NX_CHECK(exec::flush_execution_manager_logging().has_value());
+    exec::shutdown_execution_manager_logging();
+    const std::string app_text = read_text(directory + "/app.jsonl");
+    const std::string em_text = read_text(directory + "/execution_manager.jsonl");
+    // @scenario exec/logging#Application logs stay separate
+    NX_CHECK(contains(app_text, "application-only"));
+    NX_CHECK(!contains(app_text, "execution-manager-only"));
+    NX_CHECK(!contains(app_text, "second-execution-manager"));
+    NX_CHECK(contains(em_text, "execution-manager-only"));
+    NX_CHECK(contains(em_text, "second-execution-manager"));
+    NX_CHECK(!contains(em_text, "application-only"));
+    remove_tree(directory);
+}
+
 void test_reinit() {
     exec::shutdown_execution_manager_logging();
     const std::string first = unique_dir("reinit1");
@@ -196,7 +263,9 @@ void test_settings_loader() {
     {
         std::ofstream file(directory + "/logging.json", std::ios::binary | std::ios::trunc);
         file
-            << R"({"initial_log_level":"debug","flush_cpu_affinity":[0],"max_file_size_bytes":4096})";
+            << R"({"initial_log_level":"debug","flush_cpu_affinity":[0],"max_file_size_bytes":4096,)"
+               R"("worker_poll_interval_us":2500,"spam_protection":{"enable_repeat_suppression":true,)"
+               R"("max_messages_per_sec_per_shard":25,"bypass_min_level":"error"}})";
     }
     logging::Settings settings{};
     NX_CHECK(exec::load_execution_manager_logging_settings(directory, settings).has_value());
@@ -204,6 +273,43 @@ void test_settings_loader() {
     NX_CHECK(settings.options.initial_log_level == core::LogLevel::Debug);
     NX_CHECK(settings.diagnostics.empty()); // legacy affinity ignored
     NX_CHECK(settings.options.max_file_size_bytes == 4096ULL);
+    NX_CHECK(settings.options.worker_poll_interval_us == 2500U);
+    NX_CHECK(settings.options.spam_protection.max_messages_per_sec_per_shard == 25U);
+    NX_CHECK(settings.options.spam_protection.enable_repeat_suppression);
+    NX_CHECK(settings.options.spam_protection.bypass_min_level == core::LogLevel::Error);
+
+    logging::FileLoggerConfig mapped{};
+    // @scenario exec/logging#Operational fields are applied
+    NX_CHECK(exec::make_execution_manager_logger_config(settings, directory, "suite-em",
+                                                        settings.options.initial_log_level,
+                                                        nexigen::runtime::CpuSet{}, mapped)
+                 .has_value());
+    NX_CHECK(mapped.base_dir == directory);
+    NX_CHECK(mapped.file_name == "execution_manager.jsonl");
+    NX_CHECK(mapped.rotation.kind == logging::RotationSchedule::None);
+    NX_CHECK(mapped.initial_level == core::LogLevel::Debug);
+    NX_CHECK(mapped.worker_poll_interval_us == 2500U);
+    NX_CHECK(mapped.max_file_size_bytes == 4096ULL);
+    NX_CHECK(mapped.spam_protection.max_messages_per_sec_per_shard == 25U);
+    NX_CHECK(mapped.spam_protection.enable_repeat_suppression);
+    NX_CHECK(mapped.spam_protection.bypass_min_level == core::LogLevel::Error);
+    NX_CHECK(!mapped.throttle.enabled);
+
+    {
+        std::ofstream file(directory + "/logging.json", std::ios::binary | std::ios::trunc);
+        file << R"({"flush_cpu_affinity":[0]})";
+    }
+    logging::Settings legacy{};
+    NX_CHECK(exec::load_execution_manager_logging_settings(directory, legacy).has_value());
+    NX_CHECK(legacy.diagnostics.empty());
+    logging::FileLoggerConfig legacy_config{};
+    NX_CHECK(exec::make_execution_manager_logger_config(legacy, directory, "suite-em",
+                                                        core::LogLevel::Info,
+                                                        nexigen::runtime::CpuSet{}, legacy_config)
+                 .has_value());
+    // @scenario exec/logging#Legacy affinity remains readable
+    NX_CHECK(legacy_config.background_cpus.empty());
+    NX_CHECK(legacy_config.file_name == "execution_manager.jsonl");
 
     {
         std::ofstream file(directory + "/logging.json", std::ios::binary | std::ios::trunc);
@@ -244,9 +350,69 @@ void test_environment_only_settings() {
     NX_CHECK(settings.max_file_size_set);
     NX_CHECK(settings.diagnostics.empty()); // legacy affinity ignored
 
+    const nexigen::runtime::CpuSet pool =
+        nexigen::runtime::CpuSet::from_core_mask(1ULL << static_cast<std::uint32_t>(cpu));
+    logging::FileLoggerConfig env_config{};
+    NX_CHECK(exec::make_execution_manager_logger_config(
+                 settings, "/tmp/opencode/env-em", "nexigen-exec",
+                 settings.options.initial_log_level, pool, env_config)
+                 .has_value());
+    // @scenario exec/logging#Environment-only operational fields apply
+    NX_CHECK(env_config.initial_level == core::LogLevel::Debug);
+    NX_CHECK(env_config.max_file_size_bytes == 8192ULL);
+    NX_CHECK(env_config.base_dir == "/tmp/opencode/env-em");
+    NX_CHECK(env_config.file_name == "execution_manager.jsonl");
+    NX_CHECK(env_config.rotation.kind == logging::RotationSchedule::None);
+    NX_CHECK(env_config.background_cpus == pool);
+
+    const std::string env_directory = unique_dir("env_level");
+    NX_CHECK(exec::init_execution_manager_logging(env_directory, settings,
+                                                  settings.options.initial_log_level)
+                 .has_value());
+    exec::log_execution_manager(core::LogLevel::Debug, "env-debug");
+    NX_CHECK(exec::flush_execution_manager_logging().has_value());
+    const std::string env_log = read_text(env_directory + "/execution_manager.jsonl");
+    // @scenario exec/logging#Environment level applies without a settings file
+    NX_CHECK(contains(env_log, "env-debug"));
+    exec::shutdown_execution_manager_logging();
+    remove_tree(env_directory);
+
     level_env.clear();
     size_env.clear();
     affinity_env.clear();
+
+    logging::Settings defaults{};
+    NX_CHECK(exec::load_execution_manager_logging_settings("", defaults).has_value());
+    NX_CHECK(!defaults.loaded);
+    NX_CHECK(defaults.options.initial_log_level == core::LogLevel::Info);
+    NX_CHECK(!defaults.max_file_size_set);
+    NX_CHECK(defaults.diagnostics.empty());
+    logging::FileLoggerConfig default_config{};
+    NX_CHECK(exec::make_execution_manager_logger_config(defaults, "/tmp/opencode/default-em", "",
+                                                        defaults.options.initial_log_level, pool,
+                                                        default_config)
+                 .has_value());
+    // @scenario exec/logging#Missing settings file keeps execution_manager defaults
+    NX_CHECK(default_config.max_file_size_bytes == 0ULL);
+    NX_CHECK(!default_config.throttle.enabled);
+    NX_CHECK(default_config.spam_protection.max_messages_per_sec_per_shard == 100000U);
+    NX_CHECK(default_config.file_name == "execution_manager.jsonl");
+    NX_CHECK(default_config.background_cpus == pool);
+    NX_CHECK(default_config.app_name == "nexigen-exec");
+
+    const std::string default_directory = unique_dir("default_level");
+    NX_CHECK(exec::init_execution_manager_logging(default_directory, defaults,
+                                                  defaults.options.initial_log_level)
+                 .has_value());
+    exec::log_execution_manager(core::LogLevel::Info, "default-info");
+    exec::log_execution_manager(core::LogLevel::Debug, "default-debug");
+    NX_CHECK(exec::flush_execution_manager_logging().has_value());
+    const std::string default_log = read_text(default_directory + "/execution_manager.jsonl");
+    // @scenario exec/logging#Missing settings fall through to info
+    NX_CHECK(contains(default_log, "default-info"));
+    NX_CHECK(!contains(default_log, "default-debug"));
+    exec::shutdown_execution_manager_logging();
+    remove_tree(default_directory);
 }
 
 void test_config_mapper() {
@@ -285,6 +451,7 @@ void test_config_mapper() {
     NX_CHECK(config.spam_protection.enable_repeat_suppression);
     NX_CHECK(config.spam_protection.bypass_min_level == core::LogLevel::Error);
     NX_CHECK(config.max_file_size_bytes == 4096ULL);
+    // @scenario exec/logging#Anti-spam settings do not become a file throttle
     NX_CHECK(!config.throttle.enabled);
 
     // An absent presence flag keeps the execution_manager unlimited default.
@@ -385,6 +552,7 @@ void test_affinity_and_logger_mask() {
     const nexigen::runtime::CpuSet pool = nexigen::runtime::CpuSet::from_core_mask(1ULL << core);
     NX_CHECK(exec::init_execution_manager_logging(directory, settings, core::LogLevel::Info, pool)
                  .has_value());
+    // @scenario exec/logging#Logger worker is pinned
     NX_CHECK(exec::execution_manager_logging_writer_mask() == (1ULL << core));
     exec::shutdown_execution_manager_logging();
     remove_tree(directory);
@@ -403,12 +571,18 @@ void test_suite_metadata_background_pool() {
     metadata.run_dir = "/tmp/opencode";
     metadata.artifacts_path = "/tmp/opencode";
     metadata.background_cpu_affinity = nexigen::runtime::CpuSet::from_core_mask(1ULL << cpu);
+    NX_CHECK(metadata.execution_manager_control_thread.set_name("em-control").has_value());
+    nexigen::runtime::CpuSet wide_cpus{};
+    NX_CHECK(wide_cpus.add(64).has_value());
+    metadata.execution_manager_control_thread.set_cpus(wide_cpus);
 
     nlohmann::json document;
     exec::to_json(document, metadata);
     exec::SuiteMetadata parsed{};
     exec::from_json(document, parsed);
     NX_CHECK(parsed.background_cpu_affinity == metadata.background_cpu_affinity);
+    NX_CHECK(parsed.execution_manager_control_thread.name() == "em-control");
+    NX_CHECK(parsed.execution_manager_control_thread.cpus().contains(64U));
 
     // `--suite-dir` feeds exactly this recorded set into the logger target.
     const std::string directory = unique_dir("metadata-pool");
@@ -416,7 +590,124 @@ void test_suite_metadata_background_pool() {
     NX_CHECK(exec::init_execution_manager_logging(directory, settings, core::LogLevel::Info,
                                                   parsed.background_cpu_affinity)
                  .has_value());
+    // @scenario exec/logging#Suite directory reproduces affinity
     NX_CHECK(exec::execution_manager_logging_writer_mask() == (1ULL << cpu));
+    exec::shutdown_execution_manager_logging();
+    remove_tree(directory);
+}
+
+void test_legacy_metadata_affinity_impl() {
+    const std::uint64_t inherited = self_affinity_mask();
+    nlohmann::json document;
+    document["suite_id"] = "legacy";
+    document["execution_manager_control_cpus"] = nlohmann::json::array({0U, 1U});
+    document["execution_manager_logger_cpus"] = nlohmann::json::array({2U});
+    exec::SuiteMetadata metadata{};
+    exec::from_json(document, metadata);
+    NX_CHECK(metadata.execution_manager_control_thread.cpus().contains(0U));
+    NX_CHECK(metadata.execution_manager_control_thread.cpus().contains(1U));
+    NX_CHECK(metadata.execution_manager_control_thread.apply_mode() ==
+             nexigen::runtime::ThreadApplyMode::BestEffort);
+    NX_CHECK(metadata.execution_manager_logger_thread.cpus().contains(2U));
+    NX_CHECK(metadata.background_cpu_affinity.empty());
+
+    const std::string directory = unique_dir("legacy_meta");
+    const logging::Settings settings{};
+    NX_CHECK(exec::init_execution_manager_logging(directory, settings, core::LogLevel::Info,
+                                                  metadata.background_cpu_affinity)
+                 .has_value());
+    // @scenario exec/logging#Legacy suite metadata remains readable
+    NX_CHECK(exec::execution_manager_logging_writer_mask() == inherited);
+    exec::shutdown_execution_manager_logging();
+    remove_tree(directory);
+}
+
+void test_missing_metadata_affinity_impl() {
+    const std::uint64_t inherited = self_affinity_mask();
+    const nlohmann::json document{{"suite_id", "plain"}};
+    exec::SuiteMetadata metadata{};
+    exec::from_json(document, metadata);
+    NX_CHECK(metadata.execution_manager_control_thread.cpus().empty());
+    NX_CHECK(metadata.execution_manager_logger_thread.cpus().empty());
+    NX_CHECK(metadata.background_cpu_affinity.empty());
+    nexigen::runtime::ThreadApplyReport report{};
+    NX_CHECK(exec::apply_execution_manager_thread_spec(metadata.execution_manager_control_thread,
+                                                       report, "empty")
+                 .has_value());
+    NX_CHECK(report.requested() == 0U);
+    NX_CHECK(self_affinity_mask() == inherited);
+
+    const std::string directory = unique_dir("missing_meta");
+    const logging::Settings settings{};
+    NX_CHECK(exec::init_execution_manager_logging(directory, settings, core::LogLevel::Info,
+                                                  metadata.background_cpu_affinity)
+                 .has_value());
+    // @scenario exec/logging#Missing execution_manager lists mean no pinning
+    NX_CHECK(exec::execution_manager_logging_writer_mask() == inherited);
+    exec::shutdown_execution_manager_logging();
+    remove_tree(directory);
+}
+
+void test_empty_lists_no_pinning_impl() {
+    const std::uint64_t inherited = self_affinity_mask();
+    nexigen::runtime::ThreadSpec empty{};
+    empty.set_cpus(nexigen::runtime::CpuSet{});
+    nexigen::runtime::ThreadApplyReport report{};
+    NX_CHECK(exec::apply_execution_manager_thread_spec(empty, report, "empty").has_value());
+    NX_CHECK(report.requested() == 0U);
+    NX_CHECK(self_affinity_mask() == inherited);
+
+    const std::string directory = unique_dir("empty_lists");
+    const logging::Settings settings{};
+    NX_CHECK(exec::init_execution_manager_logging(directory, settings, core::LogLevel::Info)
+                 .has_value());
+    // @scenario exec/logging#Empty lists mean no pinning
+    NX_CHECK(exec::execution_manager_logging_writer_mask() == inherited);
+    exec::shutdown_execution_manager_logging();
+    remove_tree(directory);
+}
+
+void test_inherited_logger_affinity_impl() {
+    const std::uint64_t inherited = self_affinity_mask();
+    const std::string directory = unique_dir("inherited_affinity");
+    const logging::Settings settings{};
+    NX_CHECK(exec::init_execution_manager_logging(directory, settings, core::LogLevel::Info)
+                 .has_value());
+    // @scenario exec/logging#Logger falls back to global affinity
+    NX_CHECK(exec::execution_manager_logging_writer_mask() == inherited);
+    exec::shutdown_execution_manager_logging();
+    remove_tree(directory);
+}
+
+void test_fork_safe_lifecycle_impl() {
+    exec::shutdown_execution_manager_logging();
+    const std::string directory = unique_dir("fork_safe");
+    const logging::Settings settings{};
+    NX_CHECK(exec::init_execution_manager_logging(directory, settings, core::LogLevel::Info)
+                 .has_value());
+    exec::log_execution_manager(core::LogLevel::Info, "before-restart");
+    NX_CHECK(exec::flush_execution_manager_logging().has_value());
+    exec::suspend_execution_manager_logging();
+    // @scenario exec/logging#Restart does not inherit a logger thread
+    NX_CHECK(!exec::execution_manager_logging_active());
+    NX_CHECK(exec::execution_manager_logging_path().empty());
+    const pid_t child = ::fork();
+    NX_CHECK(child >= 0);
+    if (child == 0) {
+        _exit(exec::execution_manager_logging_active() ? 1 : 0);
+    }
+    if (child > 0) {
+        int status = 0;
+        NX_CHECK(::waitpid(child, &status, 0) == child);
+        NX_CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+        NX_CHECK(exec::resume_execution_manager_logging().has_value());
+        NX_CHECK(exec::execution_manager_logging_active());
+        exec::log_execution_manager(core::LogLevel::Info, "after-restart");
+        NX_CHECK(exec::flush_execution_manager_logging().has_value());
+        const std::string text = read_text(directory + "/execution_manager.jsonl");
+        NX_CHECK(contains(text, "before-restart"));
+        NX_CHECK(contains(text, "after-restart"));
+    }
     exec::shutdown_execution_manager_logging();
     remove_tree(directory);
 }
@@ -437,6 +728,34 @@ void test_state_write_warning() {
     const std::string text = read_text(directory + "/execution_manager.jsonl");
     NX_CHECK(contains(text, "json_write_failed"));
     NX_CHECK(contains(text, "state.json"));
+    exec::shutdown_execution_manager_logging();
+    remove_tree(directory);
+}
+
+void test_instance_exit_write_warning_and_quiet_impl() {
+    exec::shutdown_execution_manager_logging();
+    const std::string directory = unique_dir("exit_write");
+    const logging::Settings settings{};
+    NX_CHECK(exec::init_execution_manager_logging(directory, settings, core::LogLevel::Info)
+                 .has_value());
+    const nlohmann::json document{{"state", "running"}};
+    NX_CHECK(exec::write_json_file(directory + "/ok-state.json", document).has_value());
+    NX_CHECK(exec::flush_execution_manager_logging().has_value());
+    const std::string quiet = read_text(directory + "/execution_manager.jsonl");
+    // @scenario exec/logging#Successful writes stay quiet
+    NX_CHECK(!contains(quiet, "json_write_failed"));
+    NX_CHECK(!contains(quiet, "ok-state.json"));
+
+    std::error_code error;
+    std::filesystem::create_directories(directory + "/exit.json", error);
+    exec::ExitMetadata metadata{};
+    NX_CHECK(!exec::write_exit_json(directory, metadata).has_value());
+    NX_CHECK(exec::flush_execution_manager_logging().has_value());
+    const std::string text = read_text(directory + "/execution_manager.jsonl");
+    // @scenario exec/logging#Failed instance exit write is recorded
+    NX_CHECK(contains(text, "event=json_write_failed"));
+    NX_CHECK(contains(text, "exit.json"));
+    NX_CHECK(contains(text, "\"level\":\"warning\""));
     exec::shutdown_execution_manager_logging();
     remove_tree(directory);
 }
@@ -519,13 +838,20 @@ void test_thread_spec_report_diagnostics() {
             worker.join();
             nexigen::core::fault_injection::set_fault_hook(nullptr);
             NX_CHECK(!status.has_value());
+            // @scenario exec/logging#Kernel rejection is ignored
             NX_CHECK(report.applied() == (nexigen::runtime::ThreadApplyReport::name_mask |
                                           nexigen::runtime::ThreadApplyReport::affinity_mask));
             NX_CHECK(report.failed() == nexigen::runtime::ThreadApplyReport::scheduler_mask);
             NX_CHECK(report.first_error() == core::ErrorCode::SystemError);
             const std::string text = exec::describe_thread_apply_report(report);
+            // @scenario exec/logging#Scheduler rejection is reported by attribute
             NX_CHECK(contains(text, "failed=scheduler"));
             NX_CHECK(!contains(text, "failed=name,affinity"));
+            NX_CHECK(!contains(text, "cpus"));
+            // @scenario exec/logging#Partial application is reported accurately
+            NX_CHECK(contains(text, "applied=name,affinity"));
+            NX_CHECK(!contains(text, "unpinned"));
+            NX_CHECK(!contains(text, "invalid cpus"));
         }
     }
 #endif
@@ -540,12 +866,19 @@ void test_initialization_failures() {
     // An offline pool disables placement but must not fail logging.
     {
         const std::string directory = unique_dir("offline_pool");
+        const std::uint64_t inherited = self_affinity_mask();
         const std::array<std::uint32_t, 1> offline_cpus{1000U};
         const nexigen::runtime::CpuSet offline = *nexigen::runtime::CpuSet::from_cpus(offline_cpus);
-        NX_CHECK(
-            exec::init_execution_manager_logging(directory, settings, core::LogLevel::Info, offline)
-                .has_value());
+        core::Status initialized{};
+        const std::string warning = capture_stderr([&] {
+            initialized = exec::init_execution_manager_logging(directory, settings,
+                                                               core::LogLevel::Info, offline);
+        });
+        NX_CHECK(initialized.has_value());
+        NX_CHECK(contains(warning, "logger background CPU set is invalid; affinity disabled"));
         NX_CHECK(!exec::execution_manager_logging_path().empty());
+        // @scenario exec/logging#Invalid logger CPU is ignored
+        NX_CHECK(exec::execution_manager_logging_writer_mask() == inherited);
         exec::shutdown_execution_manager_logging();
         remove_tree(directory);
     }
@@ -624,6 +957,7 @@ void test_initialization_failures() {
 void test_thread_spec_edges() {
     NX_CHECK(exec::apply_execution_manager_affinity(std::span<const std::uint32_t>{}).has_value());
 
+    const std::uint64_t inherited = self_affinity_mask();
     const std::array<std::uint32_t, 1> offline_cpus{1000U};
     const nexigen::runtime::CpuSet offline = *nexigen::runtime::CpuSet::from_cpus(offline_cpus);
     nexigen::runtime::ThreadSpec required{};
@@ -636,11 +970,44 @@ void test_thread_spec_edges() {
     best_effort.set_cpus(offline);
     best_effort.set_apply_mode(nexigen::runtime::ThreadApplyMode::BestEffort);
     nexigen::runtime::ThreadApplyReport best_effort_report{};
-    NX_CHECK(exec::apply_execution_manager_thread_spec(best_effort, best_effort_report, "edge")
-                 .has_value());
+    core::Status best_effort_status{};
+    const std::string warning = capture_stderr([&] {
+        best_effort_status =
+            exec::apply_execution_manager_thread_spec(best_effort, best_effort_report, "edge");
+    });
+    // @scenario exec/logging#Invalid control CPU is ignored
+    NX_CHECK(best_effort_status.has_value());
+    NX_CHECK(contains(warning, "execution_manager control CPU set is invalid; affinity disabled"));
+    NX_CHECK(best_effort_report.requested() == 0U);
+    NX_CHECK(self_affinity_mask() == inherited);
 }
 
 } // namespace
+
+void test_append_only_reinit() {
+    std::thread(&test_append_only_reinit_impl).join();
+}
+void test_application_logs_stay_separate() {
+    std::thread(&test_application_logs_stay_separate_impl).join();
+}
+void test_empty_lists_no_pinning() {
+    std::thread(&test_empty_lists_no_pinning_impl).join();
+}
+void test_fork_safe_lifecycle() {
+    std::thread(&test_fork_safe_lifecycle_impl).join();
+}
+void test_inherited_logger_affinity() {
+    std::thread(&test_inherited_logger_affinity_impl).join();
+}
+void test_instance_exit_write_warning_and_quiet() {
+    std::thread(&test_instance_exit_write_warning_and_quiet_impl).join();
+}
+void test_legacy_metadata_affinity() {
+    std::thread(&test_legacy_metadata_affinity_impl).join();
+}
+void test_missing_metadata_affinity() {
+    std::thread(&test_missing_metadata_affinity_impl).join();
+}
 
 int main() {
     run_suite("init_level_file", test_init_level_and_file);
@@ -656,6 +1023,14 @@ int main() {
     run_suite("inactive_invalid_config", test_inactive_and_invalid_config);
     run_suite("thread_spec_report", test_thread_spec_report_diagnostics);
     run_suite("initialization_failures", test_initialization_failures);
+    run_suite("append_only", test_append_only_reinit);
+    run_suite("application_logs_separate", test_application_logs_stay_separate);
+    run_suite("legacy_metadata_affinity", test_legacy_metadata_affinity);
+    run_suite("missing_metadata_affinity", test_missing_metadata_affinity);
+    run_suite("empty_lists_no_pinning", test_empty_lists_no_pinning);
+    run_suite("inherited_logger_affinity", test_inherited_logger_affinity);
+    run_suite("fork_safe_lifecycle", test_fork_safe_lifecycle);
+    run_suite("exit_write_warning_quiet", test_instance_exit_write_warning_and_quiet);
     run_suite("thread_spec_edges", test_thread_spec_edges);
 
     std::printf("total: %d checks, %d failed\n", g_checks, g_failures);

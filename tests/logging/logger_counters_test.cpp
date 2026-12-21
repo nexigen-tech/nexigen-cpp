@@ -43,6 +43,27 @@ struct FakeMeter {
 
 static_assert(nexigen::core::concepts::MeterLike<FakeMeter>);
 
+/// @brief Meter that fails creation of one required producer counter.
+struct FailingMeter {
+    struct Counter {
+        void add(std::uint64_t) noexcept {}
+        void inc() noexcept {}
+    };
+
+    Counter counter{};
+
+    template <auto... Policies>
+    [[nodiscard]] nexigen::core::Result<Counter*> create_counter(std::string_view name,
+                                                                 std::string_view = {}) noexcept {
+        if (name == "dropped.slot_exhausted") {
+            return std::unexpected(nexigen::core::ErrorCode::SystemError);
+        }
+        return &counter;
+    }
+};
+
+static_assert(nexigen::core::concepts::MeterLike<FailingMeter>);
+
 } // namespace
 
 void test_logger_counters_body() {
@@ -60,6 +81,7 @@ void test_logger_counters_body() {
 
     const auto dropped = producer.dropped();
     NX_CHECK(dropped.buffer_full == 1U);
+    // @scenario logging/multi-producer#Accepted record increments the counter
     NX_CHECK(meter.accepted.value == 1U);
     NX_CHECK(meter.buffer_full.value == 1U);
     NX_CHECK(meter.buffer_full.value == dropped.buffer_full);
@@ -83,6 +105,127 @@ void test_logger_counters_body() {
     NX_CHECK(meter2.accepted.value == 1U);
 }
 
+void test_logger_counters_throttled_three() {
+    using Producer = nexigen::logging::detail::Producer<4, 127, 1, CountingMeter>;
+    CountingMeter meter{};
+    Producer producer{};
+    NX_CHECK(producer.bind_meter(&meter).has_value());
+    NX_CHECK(producer.initialize().has_value());
+    producer.set_level(nexigen::core::LogLevel::Info);
+    producer.set_spam_protection_config(SpamProtectionConfig{
+        .enable_repeat_suppression = false,
+        .repeat_suppression_window_ms = 1000U,
+        .max_messages_per_sec_per_shard = 1U,
+        .bypass_min_level = nexigen::core::LogLevel::Fatal,
+    });
+    for (int i = 0; i < 4; ++i) {
+        producer.emit(nexigen::core::LogLevel::Info, "tick {}", i);
+    }
+
+    // @scenario logging/multi-producer#Throttled drops are a separate audited cause
+    NX_CHECK(producer.dropped().throttled == 3U);
+    NX_CHECK(producer.dropped().rate_limited == 0U);
+    NX_CHECK(meter.suppressed_rate.value.load(std::memory_order_relaxed) == 3U);
+    NX_CHECK(meter.rate_limited.value.load(std::memory_order_relaxed) == 0U);
+    NX_CHECK(meter.accepted.value.load(std::memory_order_relaxed) == 1U);
+}
+
+void test_logger_counters_each_drop_cause() {
+    using Producer = nexigen::logging::detail::Producer<1, 126, 1, CountingMeter>;
+    CountingMeter meter{};
+    Producer producer{};
+    NX_CHECK(producer.bind_meter(&meter).has_value());
+    NX_CHECK(producer.initialize().has_value());
+    producer.set_level(nexigen::core::LogLevel::Info);
+    producer.configure_throttle(ThrottleConfig{true, 1ULL, 10'000'000'000ULL});
+    producer.emit(nexigen::core::LogLevel::Info, "accepted");
+    NX_CHECK(meter.accepted.value.load(std::memory_order_relaxed) == 1U);
+
+    producer.emit(nexigen::core::LogLevel::Info, "rate limited");
+    NX_CHECK(meter.rate_limited.value.load(std::memory_order_relaxed) == 1U);
+    NX_CHECK(meter.buffer_full.value.load(std::memory_order_relaxed) == 0U);
+    NX_CHECK(meter.slot_exhausted.value.load(std::memory_order_relaxed) == 0U);
+    NX_CHECK(meter.suppressed_rate.value.load(std::memory_order_relaxed) == 0U);
+    NX_CHECK(meter.suppressed_repeat.value.load(std::memory_order_relaxed) == 0U);
+
+    producer.configure_throttle(ThrottleConfig{});
+    producer.emit(nexigen::core::LogLevel::Info, "buffer full");
+    NX_CHECK(meter.buffer_full.value.load(std::memory_order_relaxed) == 1U);
+    NX_CHECK(meter.rate_limited.value.load(std::memory_order_relaxed) == 1U);
+    NX_CHECK(meter.slot_exhausted.value.load(std::memory_order_relaxed) == 0U);
+    NX_CHECK(meter.accepted.value.load(std::memory_order_relaxed) == 1U);
+
+    std::thread overflow([&] { producer.emit(nexigen::core::LogLevel::Info, "slot exhausted"); });
+    overflow.join();
+
+    // @scenario logging/multi-producer#Each drop cause has its own counter
+    NX_CHECK(meter.slot_exhausted.value.load(std::memory_order_relaxed) == 1U);
+    NX_CHECK(meter.buffer_full.value.load(std::memory_order_relaxed) == 1U);
+    NX_CHECK(meter.rate_limited.value.load(std::memory_order_relaxed) == 1U);
+    NX_CHECK(meter.accepted.value.load(std::memory_order_relaxed) == 1U);
+    NX_CHECK(meter.suppressed_rate.value.load(std::memory_order_relaxed) == 0U);
+    NX_CHECK(meter.suppressed_repeat.value.load(std::memory_order_relaxed) == 0U);
+}
+
+void test_logger_counters_snapshot_agreement() {
+    using Producer = nexigen::logging::detail::Producer<1, 125, 1, CountingMeter>;
+    CountingMeter meter{};
+    Producer producer{};
+    NX_CHECK(producer.bind_meter(&meter).has_value());
+    NX_CHECK(producer.initialize().has_value());
+    producer.set_level(nexigen::core::LogLevel::Info);
+    producer.configure_throttle(ThrottleConfig{true, 2ULL, 10'000'000'000ULL});
+    producer.set_spam_protection_config(SpamProtectionConfig{
+        .enable_repeat_suppression = false,
+        .repeat_suppression_window_ms = 1000U,
+        .max_messages_per_sec_per_shard = 1U,
+        .bypass_min_level = nexigen::core::LogLevel::Fatal,
+    });
+    for (int i = 0; i < 3; ++i) {
+        producer.emit(nexigen::core::LogLevel::Info, "cause {}", i);
+    }
+    producer.configure_throttle(ThrottleConfig{});
+    SpamProtectionConfig open{};
+    open.max_messages_per_sec_per_shard = 0U;
+    producer.set_spam_protection_config(open);
+    producer.emit(nexigen::core::LogLevel::Info, "ring full");
+    std::thread overflow([&] { producer.emit(nexigen::core::LogLevel::Info, "no slot"); });
+    overflow.join();
+    const DroppedStats dropped = producer.dropped();
+
+    // @scenario logging/multi-producer#Snapshot and counters agree
+    NX_CHECK(dropped.rate_limited == meter.rate_limited.value.load(std::memory_order_relaxed));
+    NX_CHECK(dropped.rate_limited == 1U);
+    NX_CHECK(dropped.buffer_full == meter.buffer_full.value.load(std::memory_order_relaxed));
+    NX_CHECK(dropped.buffer_full == 1U);
+    NX_CHECK(dropped.slot_exhausted == meter.slot_exhausted.value.load(std::memory_order_relaxed));
+    NX_CHECK(dropped.slot_exhausted == 1U);
+    NX_CHECK(dropped.throttled == meter.suppressed_rate.value.load(std::memory_order_relaxed));
+    NX_CHECK(dropped.throttled == 1U);
+    NX_CHECK(meter.accepted.value.load(std::memory_order_relaxed) == 1U);
+}
+
+void test_logger_counters_creation_failure() {
+    using Logger = ConsoleLogger<64, 128, 32, FailingMeter>;
+    FailingMeter meter{};
+    Logger logger{};
+    ConsoleLoggerConfig cfg{};
+    cfg.initial_level = nexigen::core::LogLevel::Info;
+    const core::Status status = logger.initialize(cfg, &meter);
+
+    // @scenario logging/multi-producer#Counter creation failure fails initialization
+    NX_CHECK(!status.has_value());
+    NX_CHECK(status.error() == nexigen::core::ErrorCode::SystemError);
+    NX_CHECK(!logger.writer_started());
+    const core::Status flushed = logger.flush();
+    NX_CHECK(!flushed.has_value());
+    NX_CHECK(flushed.error() == nexigen::core::ErrorCode::NotInitialized);
+}
+
 void suite_logger_counters() {
     run_suite("logger_counters", test_logger_counters_body);
+    run_suite("logger_counters_throttled_three", test_logger_counters_throttled_three);
+    run_suite("logger_counters_each_drop_cause", test_logger_counters_each_drop_cause);
+    run_suite("logger_counters_snapshot_agreement", test_logger_counters_snapshot_agreement);
+    run_suite("logger_counters_creation_failure", test_logger_counters_creation_failure);
 }

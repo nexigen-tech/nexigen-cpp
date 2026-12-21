@@ -178,6 +178,7 @@ void test_throttled_survives_slot_adoption() {
     std::jthread second([&] { prod.emit(LogLevel::Info, "adoption second"); });
     second.join();
     while (prod.pop(rec)) {}
+    // @scenario logging/multi-producer#Unreported throttled drops survive adoption
     NX_CHECK(prod.pending_dropped().throttled == 1U);
 
     RecordT summary{};

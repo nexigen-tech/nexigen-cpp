@@ -540,6 +540,25 @@ long idle_wakeups(Logger& logger, const Config& cfg, int window_ms) {
     return (start < 0 || end < 0) ? -1 : end - start;
 }
 
+/// @brief Yield-poll a predicate until it holds or the test wait budget expires.
+///
+/// Deterministic event wait without fixed sleeps: callers coordinate on
+/// atomics/conditions already published by the code under test.
+template <class Predicate> [[nodiscard]] inline bool wait_until_test(Predicate predicate) {
+    std::chrono::seconds budget{5};
+#if defined(NX_SANITIZER_BUILD)
+    budget = std::chrono::seconds{30};
+#endif
+    const auto deadline = std::chrono::steady_clock::now() + budget;
+    while (std::chrono::steady_clock::now() < deadline) {
+        if (predicate()) {
+            return true;
+        }
+        std::this_thread::yield();
+    }
+    return predicate();
+}
+
 #if defined(NEXIGEN_ENABLE_FAULT_INJECTION)
 inline bool logger_fail_scheduler(nexigen::core::fault_injection::FaultPoint point) noexcept {
     return point == nexigen::core::fault_injection::FaultPoint::Thread_set_scheduler;

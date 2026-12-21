@@ -26,6 +26,7 @@ void test_resource_guard() {
         cpu += 600'000'000ULL;
         static_cast<void>(guard.observe(window * 1'000'000'000ULL, cpu, 0U));
     }
+    // @scenario hw/can/viewer#CPU pressure
     NX_CHECK(guard.mode() == nexigen::viewer::ResourceMode::Eco);
     NX_CHECK(guard.trigger() == nexigen::viewer::EcoTrigger::Cpu);
     NX_CHECK(guard.frame_interval_seconds() > 0.0);
@@ -38,13 +39,16 @@ void test_resource_guard() {
         cpu += 100'000'000ULL;
         static_cast<void>(guard.observe(window * 1'000'000'000ULL, cpu, 0U));
     }
+    // @scenario hw/can/viewer#Recovery
     NX_CHECK(guard.mode() == nexigen::viewer::ResourceMode::Normal);
 
     nexigen::viewer::ResourceGuard storm;
     static_cast<void>(storm.observe(0U, 0U, 0U));
     static_cast<void>(storm.observe(1'000'000'000ULL, 0U, 200'000U));
+    // @scenario hw/can/viewer#Storm
     NX_CHECK(storm.mode() == nexigen::viewer::ResourceMode::Eco);
     NX_CHECK(storm.trigger() == nexigen::viewer::EcoTrigger::Storm);
+    NX_CHECK(storm.frame_interval_seconds() > 0.0);
 }
 
 void test_allocation_failures() {
@@ -54,12 +58,22 @@ void test_allocation_failures() {
         return;
     }
     canview::CanViewModel model{*ring};
+    const auto existing =
+        model.create_view(canview::ViewKind::All, 0U, 0U, "existing", canview::ViewDefaults{});
+    NX_CHECK(existing.has_value());
     model.fail_view_allocation_for_tests(true);
     const auto rejected =
         model.create_view(canview::ViewKind::All, 0U, 0U, "fail", canview::ViewDefaults{});
+    // @scenario hw/can/viewer#View allocation failure
     NX_CHECK(!rejected);
     if (!rejected) {
         NX_CHECK(rejected.error() == nexigen::core::ErrorCode::ResourceExhausted);
+    }
+    canview::CanView* existing_view = existing.has_value() ? model.view(*existing) : nullptr;
+    NX_CHECK(existing_view != nullptr);
+    if (existing_view != nullptr) {
+        existing_view->set_table_mode(canview::TableMode::Overwrite);
+        NX_CHECK(existing_view->table_mode() == canview::TableMode::Overwrite);
     }
     model.fail_view_allocation_for_tests(false);
     const auto view =

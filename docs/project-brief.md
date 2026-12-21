@@ -20,8 +20,8 @@
 | `capabilities` | 198 |
 | `requirements` | 1526 |
 | `scenarios` | 4356 |
-| `adrs` | 70 |
-| `archived_changes` | 354 |
+| `adrs` | 71 |
+| `archived_changes` | 355 |
 <!-- architecture-facts:end -->
 
 ## 1. Что это
@@ -220,11 +220,12 @@ scripts/run-test-matrix.sh -j 64   # авторитетная 8-ячеечная
   `--tier viewers` (headless-контракт без coverage). COM без вьюверов
   использует scope `com`, non-COM — `-`.
 - **Traceability**: `cmake/check_traceability.py` (198/198 capability) и
-  `cmake/gen_scenario_map.py --check` (771 / 4351 сценариев = **17.72 %**,
-  глобальный floor **17.72**, target 100; staged module floors `app` 40.82,
-  `com` 68.02, `exec` 49.45, `metrics` 23.68, `logging` 15.61, `core` 8.63,
-  `canopen` 8.10, `hw` 7.29, `synchro` 100.0; ADR 0069; CTest
-  `nexigen_scenario_map_selftest`). Остаточные 3 580 сценариев закрываются
+  `cmake/gen_scenario_map.py --check` (1 042 / 4 356 сценариев = **23.92 %**,
+  глобальный floor **23.92**, target 100; staged module floors `app` 40.82,
+  `com` 68.02, `exec` 61.43, `metrics` 23.68, `logging` 30.22, `chrono` 24.46,
+  `core` 8.63, `canopen` 8.10, `hw` 33.24, `synchro` 100.0; ADR 0072; CTest
+  `nexigen_scenario_map_selftest`). Сканер принимает аннотации под `tests/` и
+  tool-local `tools/*/tests/`. Остаточные 3 314 сценариев закрываются
   следующими волнами.
 - **Compile surface**: `cmake/check_json_free.py`,
   `check_build_budget.py`, `check_header_closure.py`; после волны 3 (ADR 0059)

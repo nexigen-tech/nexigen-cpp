@@ -115,6 +115,26 @@ bool contains(std::string_view text, std::string_view needle) {
     return text.find(needle) != std::string_view::npos;
 }
 
+bool all_lines_are_json_objects(std::string_view text) {
+    bool any = false;
+    std::size_t offset = 0;
+    while (offset < text.size()) {
+        const std::size_t end = text.find('\n', offset);
+        const std::size_t line_end = end == std::string_view::npos ? text.size() : end;
+        const std::string_view line = text.substr(offset, line_end - offset);
+        offset = line_end + 1;
+        if (line.empty()) {
+            continue;
+        }
+        const nlohmann::json parsed = nlohmann::json::parse(line, nullptr, false);
+        if (parsed.is_discarded() || !parsed.is_object()) {
+            return false;
+        }
+        any = true;
+    }
+    return any;
+}
+
 bool cpu_is_set(int cpu, const cpu_set_t& mask) {
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wsign-conversion"
@@ -1796,6 +1816,7 @@ void test_suite_edge_paths() {
             mixed_artifacts + "/" + mixed_log.suite_id + "/execution_manager.jsonl";
         NX_CHECK(wait_until([&] { return file_exists(mixed_log_path); }, 5000));
         NX_CHECK(exec::stop_suite(mixed_log_dir, 1).has_value());
+        // @scenario exec/logging#Settings level applies when the manifest omits it
         NX_CHECK(!contains(read_text(mixed_log_path), "event=suite_started"));
     }
     remove_tree(mixed_root);
@@ -1948,6 +1969,9 @@ void test_env_affinity_and_log_level() {
         // @scenario exec/app-suite#Generated logging settings carry the level
         NX_CHECK((*logging_document)["initial_log_level"] == "error");
     }
+    const std::string em_log = artifacts + "/" + manifest.suite_id + "/execution_manager.jsonl";
+    // @scenario exec/logging#Application level does not affect the execution_manager
+    NX_CHECK(wait_until([&] { return contains(read_text(em_log), "event=suite_started"); }, 5000));
 
     NX_CHECK(exec::stop_suite(suite_dir, 2).has_value());
     remove_tree(root);
@@ -2222,6 +2246,29 @@ void test_failure_impact_restarts_suite() {
     const std::string log_path = artifacts + "/" + manifest.suite_id + "/execution_manager.jsonl";
     NX_CHECK(wait_until([&] { return contains(read_text(log_path), "event=unrecoverable_state"); },
                         5000));
+    // @scenario exec/logging#Whole-suite restart is recorded
+    // @scenario exec/logging#Application exit is recorded
+    NX_CHECK(wait_until(
+        [&] {
+            const std::string text = read_text(log_path);
+            return contains(text, "event=app_exit app=crashing instance=1 attempt=1 exit_code=1") &&
+                   contains(text, "event=suite_restart trigger=failure used=1 limit=1") &&
+                   contains(text, "event=app_launch app=crashing instance=1 attempt=2");
+        },
+        5000));
+    const std::string final_log = read_text(log_path);
+    const std::size_t started_pos = final_log.find("event=suite_started");
+    const std::size_t exit_pos =
+        final_log.find("event=app_exit app=crashing instance=1 attempt=1 exit_code=1");
+    const std::size_t restart_pos =
+        final_log.find("event=suite_restart trigger=failure used=1 limit=1");
+    const std::size_t relaunch_pos =
+        final_log.find("event=app_launch app=crashing instance=1 attempt=2");
+    // @scenario exec/logging#Pre-restart records are durable
+    NX_CHECK(started_pos != std::string::npos && exit_pos != std::string::npos &&
+             restart_pos != std::string::npos && relaunch_pos != std::string::npos);
+    NX_CHECK(started_pos < exit_pos && exit_pos < restart_pos && restart_pos < relaunch_pos);
+    NX_CHECK(contains(final_log, "event=suite_failed suite=suite reason=restart_exhausted"));
 
     remove_tree(root);
     remove_tree(artifacts);
@@ -2428,6 +2475,7 @@ void test_execution_manager_logging_and_affinity() {
     }
     exec::SuiteManifest manifest = base_manifest(root, artifacts);
     manifest.log_level = core::LogLevel::Debug;
+    manifest.execution_manager_name = "suite-em";
     // The settings file asks for a stricter level; the manifest must win, so
     // the Info start record is still written at Debug.
     const std::string settings = unique_dir("execution_manager_log_settings");
@@ -2435,7 +2483,9 @@ void test_execution_manager_logging_and_affinity() {
     std::filesystem::create_directories(settings, error);
     {
         std::ofstream output(settings + "/logging.json", std::ios::binary | std::ios::trunc);
-        output << R"({"initial_log_level":"error"})";
+        output
+            << R"({"initial_log_level":"error","log_root_directory":"/tmp/opencode/not-this-dir",)"
+               R"("app_name":"from-settings"})";
     }
     manifest.settings_path = settings;
     manifest.execution_manager_control_thread.set_cpus(
@@ -2458,6 +2508,7 @@ void test_execution_manager_logging_and_affinity() {
 
     const std::string log_path = artifacts + "/" + manifest.suite_id + "/execution_manager.jsonl";
     NX_CHECK(wait_until([&] { return file_exists(log_path); }, 5000));
+    // @scenario exec/logging#Explicit suite level wins
     NX_CHECK(
         wait_until([&] { return contains(read_text(log_path), "event=suite_started"); }, 5000));
 
@@ -2469,6 +2520,7 @@ void test_execution_manager_logging_and_affinity() {
     cpu_set_t control_mask;
     CPU_ZERO(&control_mask);
     NX_CHECK(::sched_getaffinity(metadata.pid, sizeof(control_mask), &control_mask) == 0);
+    // @scenario exec/logging#Control thread is pinned
     NX_CHECK(CPU_COUNT(&control_mask) == 1);
     NX_CHECK(cpu_is_set(cpu, control_mask));
 
@@ -2485,14 +2537,22 @@ void test_execution_manager_logging_and_affinity() {
         const long online = ::sysconf(_SC_NPROCESSORS_ONLN);
         if (online > 1) {
             // @scenario exec/process-supervision#Empty CPU set retains existing reset behavior
+            // @scenario exec/logging#Applications keep their own affinity
             NX_CHECK(CPU_COUNT(&app_mask) > 1);
         }
     }
 
     NX_CHECK(exec::stop_suite(suite_dir, 2).has_value());
+    // @scenario exec/logging#Final records survive process exit
     NX_CHECK(
         wait_until([&] { return contains(read_text(log_path), "event=suite_stopped"); }, 5000));
     NX_CHECK(contains(read_text(log_path), "event=stop_requested"));
+    const std::string log_text = read_text(log_path);
+    // @scenario exec/logging#Suite run writes execution_manager.jsonl
+    NX_CHECK(all_lines_are_json_objects(log_text));
+    // @scenario exec/logging#ExecutionManager identity is not overridden by the file
+    NX_CHECK(contains(log_text, "\"app\":\"suite-em\""));
+    NX_CHECK(!contains(log_text, "\"app\":\"from-settings\""));
 
     remove_tree(root);
     remove_tree(artifacts);
@@ -2532,6 +2592,7 @@ void test_required_affinity_failure() {
         const core::Status started = exec::start_suite(manifest, suite_dir);
         nexigen::core::fault_injection::set_fault_hook(nullptr);
         // @scenario exec/app-suite#Rejected affinity is a launch failure
+        // @scenario exec/logging#Required control or logger failure aborts initialization
         NX_CHECK(!started.has_value());
         NX_CHECK(started.error() == core::ErrorCode::SystemError);
         NX_CHECK(!file_exists(suite_dir + "/suite.json"));
@@ -2558,6 +2619,20 @@ void test_invalid_affinity_nonfatal() {
     NX_CHECK(exec::start_suite(manifest, suite_dir).has_value());
     if (file_exists(suite_dir + "/suite.json")) {
         NX_CHECK(read_status(suite_dir).state == exec::SuiteState::Running);
+        const exec::SuiteAppStatus app = find_app(read_status(suite_dir), "bad_pin");
+        const auto resource = exec::read_json_file(app.instance_dir + "/resource.json");
+        NX_CHECK(resource.has_value());
+        if (resource) {
+            const std::int32_t child_pid = (*resource)["pid"].get<std::int32_t>();
+            cpu_set_t mask;
+            CPU_ZERO(&mask);
+            NX_CHECK(::sched_getaffinity(child_pid, sizeof(mask), &mask) == 0);
+            const long online = ::sysconf(_SC_NPROCESSORS_ONLN);
+            if (online > 1) {
+                // @scenario exec/logging#Applications are not affected by a failed pin
+                NX_CHECK(CPU_COUNT(&mask) > 1);
+            }
+        }
         NX_CHECK(exec::stop_suite(suite_dir, 2).has_value());
         NX_CHECK(read_status(suite_dir).state == exec::SuiteState::Stopped);
     }
@@ -2621,6 +2696,7 @@ void test_forced_stop() {
             NX_CHECK(exit_document.has_value());
             // @scenario exec/app-suite#Forced stop writes terminal files
             if (exit_document) {
+                // @scenario exec/logging#Stop and forced stop are recorded
                 NX_CHECK((*exit_document)["reason"] == "forced_stop");
                 NX_CHECK((*exit_document)["state"] == "stopped");
             }
@@ -3394,6 +3470,17 @@ void test_abnormal_exit_delayed_retry() {
     NX_CHECK(find_app(retried, "crash").attempt == 2U);
     NX_CHECK(find_app(retried, "crash").artifact_dir ==
              exec::attempt_dir_path(artifacts, manifest.suite_id, "crash", "1", 2U));
+    const std::string log_path = artifacts + "/" + manifest.suite_id + "/execution_manager.jsonl";
+    // @scenario exec/logging#Retry and failure decisions are recorded
+    NX_CHECK(wait_until(
+        [&] {
+            const std::string text = read_text(log_path);
+            return contains(text, "event=retry_scheduled app=crash instance=1 attempt=1 "
+                                  "impact=not_impact delay_s=1") &&
+                   contains(text, "event=app_failed app=crash instance=1 impact=not_impact "
+                                  "suite_state=running");
+        },
+        5000));
     NX_CHECK(exec::stop_suite(suite_dir, 2).has_value());
     remove_tree(root);
     remove_tree(artifacts);
@@ -4217,6 +4304,151 @@ void test_time_base_gate() {
     NX_CHECK(!exec::detail::time_base_ready("/nexigen-tb-gate-missing"));
 }
 
+void test_state_write_warning_logs() {
+    std::error_code error;
+    {
+        const std::string root = unique_dir("state_log");
+        const std::string artifacts = unique_dir("state_log_artifacts");
+        exec::SuiteManifest manifest = base_manifest(root, artifacts);
+        exec::AppSpec spec =
+            app_spec("state_app", "1", "/bin/sh", exec::ImpactOnAppSuiteOperability::Not_impact);
+        first_config(spec).args = {"-c", "exec sleep 60"};
+        manifest.apps.push_back(spec);
+        std::string suite_dir;
+        NX_CHECK(exec::start_suite(manifest, suite_dir).has_value());
+        if (file_exists(suite_dir + "/suite.json")) {
+            const std::string log_path =
+                artifacts + "/" + manifest.suite_id + "/execution_manager.jsonl";
+            NX_CHECK(wait_until(
+                [&] { return contains(read_text(log_path), "event=suite_started"); }, 5000));
+            std::filesystem::remove(suite_dir + "/suite-state.json", error);
+            std::filesystem::create_directories(suite_dir + "/suite-state.json", error);
+            NX_CHECK(exec::stop_suite(suite_dir, 1).has_value());
+            // @scenario exec/logging#Failed suite state write is recorded
+            NX_CHECK(wait_until(
+                [&] {
+                    const std::string text = read_text(log_path);
+                    return contains(text, "event=json_write_failed") &&
+                           contains(text, "path=" + suite_dir + "/suite-state.json");
+                },
+                5000));
+        }
+        remove_tree(root);
+        remove_tree(artifacts);
+    }
+    {
+        const std::string root = unique_dir("exit_log");
+        const std::string artifacts = unique_dir("exit_log_artifacts");
+        exec::SuiteManifest manifest = base_manifest(root, artifacts);
+        exec::AppSpec spec =
+            app_spec("exit_app", "1", "/bin/sh", exec::ImpactOnAppSuiteOperability::Not_impact);
+        first_config(spec).args = {"-c", "exec sleep 60"};
+        manifest.apps.push_back(spec);
+        std::string suite_dir;
+        NX_CHECK(exec::start_suite(manifest, suite_dir).has_value());
+        if (file_exists(suite_dir + "/suite.json")) {
+            const std::string log_path =
+                artifacts + "/" + manifest.suite_id + "/execution_manager.jsonl";
+            NX_CHECK(wait_until(
+                [&] { return contains(read_text(log_path), "event=suite_started"); }, 5000));
+            const exec::SuiteMetadata metadata = read_metadata(suite_dir);
+            NX_CHECK(metadata.pid > 0);
+            std::filesystem::create_directories(
+                suite_dir + "/suite-exit.json.tmp." + std::to_string(metadata.pid), error);
+            NX_CHECK(exec::stop_suite(suite_dir, 1).has_value());
+            // @scenario exec/logging#Failed suite exit write is recorded
+            NX_CHECK(wait_until(
+                [&] {
+                    const std::string text = read_text(log_path);
+                    return contains(text, "event=json_write_failed") &&
+                           contains(text, "path=" + suite_dir + "/suite-exit.json") &&
+                           contains(text, "event=suite_stopped");
+                },
+                5000));
+        }
+        remove_tree(root);
+        remove_tree(artifacts);
+    }
+}
+
+void test_runtime_log_failure_continues() {
+    const std::string root = unique_dir("runtime_log_fail");
+    const std::string artifacts = unique_dir("runtime_log_fail_artifacts");
+    const std::string settings = unique_dir("runtime_log_fail_settings");
+    std::error_code error;
+    std::filesystem::create_directories(settings, error);
+    {
+        std::ofstream output(settings + "/logging.json", std::ios::binary | std::ios::trunc);
+        output << R"({"max_file_size_bytes":64})";
+    }
+    exec::SuiteManifest manifest = base_manifest(root, artifacts);
+    manifest.settings_path = settings;
+    manifest.log_level = core::LogLevel::Info;
+    exec::AppSpec spec =
+        app_spec("rotating", "1", "/bin/sh", exec::ImpactOnAppSuiteOperability::Not_impact);
+    first_config(spec).args = {"-c", "exit 1"};
+    first_config(spec).restart_attempts = 1;
+    first_config(spec).restart_delay_s = 0;
+    manifest.apps.push_back(spec);
+    const std::string suite_artifacts = artifacts + "/" + manifest.suite_id;
+    std::filesystem::create_directories(suite_artifacts + "/execution_manager.1.jsonl", error);
+
+    std::string suite_dir;
+    NX_CHECK(exec::start_suite(manifest, suite_dir).has_value());
+    if (file_exists(suite_dir + "/suite.json")) {
+        // @scenario exec/logging#Runtime write failure does not stop supervision
+        NX_CHECK(wait_until(
+            [&] {
+                const exec::SuiteAppStatus app = find_app(read_status(suite_dir), "rotating");
+                return app.attempt == 2U && app.state == nexigen::contracts::AppState::Failed;
+            },
+            10000));
+        NX_CHECK(std::filesystem::is_directory(suite_artifacts + "/execution_manager.1.jsonl"));
+        NX_CHECK(exec::stop_suite(suite_dir, 2).has_value());
+    }
+    remove_tree(root);
+    remove_tree(artifacts);
+    remove_tree(settings);
+}
+
+void test_execution_manager_log_writer_boundary() {
+    const std::filesystem::path root =
+        std::filesystem::path(__FILE__).parent_path().parent_path().parent_path();
+    std::vector<std::filesystem::path> files;
+    std::error_code error;
+    for (const char* directory : {"include/nexigen", "src", "tools"}) {
+        const std::filesystem::path base = root / directory;
+        NX_CHECK(std::filesystem::is_directory(base));
+        for (const auto& entry : std::filesystem::recursive_directory_iterator(base, error)) {
+            if (entry.is_regular_file()) {
+                files.push_back(entry.path());
+            }
+        }
+    }
+    NX_CHECK(!files.empty());
+    bool only_writer_sources = true;
+    for (const std::filesystem::path& path : files) {
+        const std::string text = read_text(path.string());
+        const bool references = contains(text, "execution_manager_logging.hpp") ||
+                                contains(text, "log_execution_manager(") ||
+                                contains(text, "warn_execution_manager(") ||
+                                contains(text, "init_execution_manager_logging(");
+        if (!references) {
+            continue;
+        }
+        const std::string relative = path.lexically_relative(root).generic_string();
+        const bool allowed =
+            relative.rfind("src/exec/", 0) == 0 ||
+            relative == "include/nexigen/exec/control/execution_manager_logging.hpp" ||
+            relative.rfind("tools/nexigen-exec/", 0) == 0;
+        if (!allowed) {
+            only_writer_sources = false;
+        }
+    }
+    // @scenario exec/logging#Only execution_manager processes write the execution_manager log
+    NX_CHECK(only_writer_sources);
+}
+
 void test_application_tick_purity() {
     const std::filesystem::path root =
         std::filesystem::path(__FILE__).parent_path().parent_path().parent_path();
@@ -4235,7 +4467,11 @@ void test_application_tick_purity() {
     const std::array<std::string_view, 11> forbidden{"fork(",   "fork (",  "vfork(",  "execv(",
                                                      "execvp(", "execl(",  "execlp(", "kill(",
                                                      "kill (",  "waitid(", "waitid ("};
+    const std::array<std::string_view, 5> forbidden_logging{
+        "execution_manager_logging.hpp", "execution_manager.jsonl", "log_execution_manager",
+        "warn_execution_manager", "init_execution_manager_logging"};
     bool clean = true;
+    bool logging_clean = true;
     for (const std::filesystem::path& path : files) {
         const std::string text = read_text(path.string());
         for (const std::string_view token : forbidden) {
@@ -4243,10 +4479,17 @@ void test_application_tick_purity() {
                 clean = false;
             }
         }
+        for (const std::string_view token : forbidden_logging) {
+            if (text.find(token) != std::string::npos) {
+                logging_clean = false;
+            }
+        }
     }
     // @scenario exec/app-suite#No supervision work on application hot paths
     // @scenario exec/process-supervision#Supervision APIs are not called from application ticks
     NX_CHECK(clean);
+    // @scenario exec/logging#Application hot paths are untouched
+    NX_CHECK(logging_clean);
 }
 
 int main() {
@@ -4287,6 +4530,9 @@ int main() {
     run_suite("required_affinity_failure", test_required_affinity_failure);
     run_suite("setup_failure", test_setup_failure);
     run_suite("forced_stop", test_forced_stop);
+    run_suite("state_write_warning_logs", test_state_write_warning_logs);
+    run_suite("runtime_log_failure_continues", test_runtime_log_failure_continues);
+    run_suite("log_writer_boundary", test_execution_manager_log_writer_boundary);
     run_suite("application_tick_purity", test_application_tick_purity);
     run_suite("manifest_schema_contract", test_manifest_schema_contract);
     run_suite("cpu_above_63", test_cpu_above_63_validation);

@@ -7,8 +7,10 @@ Annotations use the form
 // @scenario core/result#Success is representable
 ```
 
-in a test source (C++ `//`, shell or Python `#` comment). The capability must exist as `openspec/specs/<capability>/spec.md`
-and the scenario must be one of its `Scenario:` headings. The script writes
+in a test source under `tests/` or a tool-local `tools/*/tests/` directory
+(C++ `//`, shell or Python `#` comment). The capability must exist as
+`openspec/specs/<capability>/spec.md` and the scenario must be one of its
+`Scenario:` headings. The script writes
 `quality/scenario-map.tsv` and prints the bound share.
 
 With `--check` it also reads every `traceability.scenario` row from
@@ -57,20 +59,30 @@ def test_id(capability: str) -> str:
     return f"nexigen_{module}_tests"
 
 
+def annotation_roots(root: Path) -> list[Path]:
+    roots: list[Path] = []
+    tests = root / "tests"
+    if tests.is_dir():
+        roots.append(tests)
+    tools = root / "tools"
+    if tools.is_dir():
+        roots.extend(sorted(path / "tests" for path in tools.iterdir()
+                            if path.is_dir() and (path / "tests").is_dir()))
+    return roots
+
+
 def annotations(root: Path) -> list[tuple[str, str, str, int]]:
     found: list[tuple[str, str, str, int]] = []
-    tests = root / "tests"
-    if not tests.is_dir():
-        return found
-    for path in sorted(tests.rglob("*")):
-        if not path.is_file() or path.suffix not in SOURCE_SUFFIXES:
-            continue
-        for number, line in enumerate(path.read_text(encoding="utf-8", errors="ignore").splitlines(),
-                                      start=1):
-            match = ANNOTATION.search(line)
-            if match is not None:
-                found.append((match.group(1), match.group(2), path.relative_to(root).as_posix(),
-                              number))
+    for test_root in annotation_roots(root):
+        for path in sorted(test_root.rglob("*")):
+            if not path.is_file() or path.suffix not in SOURCE_SUFFIXES:
+                continue
+            for number, line in enumerate(
+                    path.read_text(encoding="utf-8", errors="ignore").splitlines(), start=1):
+                match = ANNOTATION.search(line)
+                if match is not None:
+                    found.append((match.group(1), match.group(2),
+                                  path.relative_to(root).as_posix(), number))
     return found
 
 
@@ -323,6 +335,21 @@ def self_test() -> int:
                   f"errors={errors} share={share}")
             return 1
         py_test.unlink()
+
+        demo_dir = root / "tools" / "nexigen-demo" / "tests"
+        demo_dir.mkdir(parents=True)
+        demo_test = demo_dir / "demo_test.cpp"
+        demo_test.write_text(
+            "// @scenario canopen/decoders#Decode tests run without a viewer\n"
+            "void test() {}\n",
+            encoding="utf-8")
+        rows, errors, share, _stats, _ratchet = evaluate(root, check=False)
+        if errors or abs(share - 80.0) > 1e-9 or not any(
+                row[3] == "tools/nexigen-demo/tests/demo_test.cpp" for row in rows):
+            print(f"self-test FAILED: tool-local test annotation not accepted: "
+                  f"errors={errors} share={share}")
+            return 1
+        demo_test.unlink()
 
         (root / "tests/core/core_test.cpp").write_text(
             "// @scenario core/result#Missing scenario\n", encoding="utf-8")

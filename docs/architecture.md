@@ -21,8 +21,8 @@
 | `capabilities` | 198 |
 | `requirements` | 1526 |
 | `scenarios` | 4356 |
-| `adrs` | 70 |
-| `archived_changes` | 354 |
+| `adrs` | 71 |
+| `archived_changes` | 355 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение и принципы
@@ -2116,7 +2116,7 @@ python3 cmake/release_bar.py --skip-heavy  # без повторного coverag
 | fuzzing | шесть целей и 48-часовой/30-дневный статус `quality/fuzz-status.tsv` |
 | mutation | Mull по `core`/`chrono`/`com`, score против ratchet |
 | latency | `quality/latency.tsv` против `quality/latency-budget.tsv` и `quality/latency-history.tsv` (бюджет/регрессия, ADR 0039; ночной артефакт) |
-| traceability | capability → тест (198/198) и scenario-map ratchet: **771 / 4351 = 17.72 %** сценариев (глобальный floor 17.72, target 100; staged module floors `app` 40.82, `com` 68.02, `exec` 49.45, `metrics` 23.68, `logging` 15.61, `core` 8.63, `canopen` 8.10, `hw` 7.29, `synchro` 100.0; ADR 0069) |
+| traceability | capability → тест (198/198) и scenario-map ratchet: **1 042 / 4 356 = 23.92 %** сценариев (глобальный floor 23.92, target 100; staged module floors `app` 40.82, `com` 68.02, `exec` 61.43, `metrics` 23.68, `logging` 30.22, `chrono` 24.46, `core` 8.63, `canopen` 8.10, `hw` 33.24, `synchro` 100.0; ADR 0072) |
 | safety | матрица `docs/safety/traceability.md` с owner/date |
 | maintainability | fan-in ≤150, installed-header count, header/cpp ratio, shim budget, foundational cap |
 | header-cost | `cmake/measure_header_cost.py` по `build-release-com/compile_commands.json`: протокол warmup+interleaved (9 колонок `runs`/`spread_pct`), выборка 49 заголовков, максимум выборки ≤ 5000 мс, в отчёте медиана/p95 и худший spread (SKIP без configured build); графовые метрики решают, тайминг подтверждает (ADR 0060, ADR 0065) |

@@ -8,6 +8,7 @@ void suite_levels();
 void suite_fixed_text();
 void suite_record();
 void suite_producer();
+void suite_producer_wave4();
 void suite_latency();
 void suite_null_logger();
 void suite_console();
@@ -66,6 +67,7 @@ int main() {
     suite_record();
     suite_producer();
     suite_latency();
+    suite_producer_wave4();
     suite_null_logger();
     suite_console();
     suite_logger_core();

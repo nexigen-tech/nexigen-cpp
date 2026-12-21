@@ -620,7 +620,9 @@ void test_control_transition_active() {
 void test_control_logging_unavailable() {
     const std::string root = unique_dir("logging_fail");
     const std::string artifacts = unique_dir("logging_fail_artifacts");
-    std::filesystem::create_directories(root);
+    const std::string fallback_cwd = root + "/fallback-cwd";
+    std::error_code error;
+    std::filesystem::create_directories(root, error);
     {
         std::ofstream blocker(artifacts, std::ios::binary);
         blocker << "not a directory";
@@ -630,8 +632,18 @@ void test_control_logging_unavailable() {
         app_spec("alpha", "/bin/sh", "exec sleep 60", exec::ImpactOnAppSuiteOperability::Degrade));
     write_config(manifest, "in_progress=0\n");
 
+    std::filesystem::create_directories(fallback_cwd, error);
+    char previous[4096]{};
+    NX_CHECK(::getcwd(previous, sizeof(previous)) != nullptr);
+    NX_CHECK(::chdir(fallback_cwd.c_str()) == 0);
     std::string suite_dir;
-    NX_CHECK(start_with_host(manifest, suite_dir));
+    const bool started = start_with_host(manifest, suite_dir);
+    NX_CHECK(::chdir(previous) == 0);
+    NX_CHECK(started);
+    const std::string fallback_log = fallback_cwd + "/.nexigen-exec/execution_manager.jsonl";
+    // @scenario exec/logging#Unwritable primary path falls back
+    NX_CHECK(
+        wait_until([&] { return contains(read_text(fallback_log), "event=suite_started"); }, 8000));
     NX_CHECK(wait_until([&] { return file_exists(suite_dir + "/suite-state.json"); }, 8000));
     // The launch itself cannot create the attempt directory, so the app fails;
     // the suite keeps running because the host owns the failure reaction.

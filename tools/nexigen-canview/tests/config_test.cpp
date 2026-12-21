@@ -8,10 +8,12 @@
 #include <vector>
 
 #include "can_record_ring.hpp"
+#include "can_view_model.hpp"
 #include "canview_config.hpp"
 #include "cli.hpp"
 #include <nexigen/canopen/decode/eds_library.hpp>
 #include "overwrite_table.hpp"
+#include "record_meta.hpp"
 #include "session_import.hpp"
 #include "status_snapshot.hpp"
 #include "suite.hpp"
@@ -21,6 +23,7 @@ namespace {
 
 namespace canview = nexigen::canview;
 namespace cod = nexigen::canopen::decode;
+namespace hwcan = nexigen::wire::can;
 
 canview::CanViewChannel make_channel(std::string name, std::uint16_t id, bool enabled = true) {
     canview::CanViewChannel channel{};
@@ -300,12 +303,55 @@ void test_config_paths_and_edges() {
     NX_CHECK(!canview::to_string(canview::SessionFormat::Csv).empty());
 }
 
+void test_default_workspace() {
+    canview::CanViewConfig config{};
+    auto ring = canview::CanRecordRing::create(64U);
+    NX_CHECK(ring.has_value());
+    if (!ring) {
+        return;
+    }
+    canview::CanViewModel model{*ring};
+    const auto id =
+        model.create_view(canview::ViewKind::All, 0U, 0U, "All channels", config.defaults);
+    NX_CHECK(id.has_value());
+    if (!id) {
+        return;
+    }
+    canview::CanView* view = model.view(*id);
+    NX_CHECK(view != nullptr);
+    if (view == nullptr) {
+        return;
+    }
+    // @scenario hw/can/viewer#Default workspace
+    NX_CHECK(config.view_count == 1U);
+    NX_CHECK(model.live_count() == 1U);
+    NX_CHECK(view->live());
+    NX_CHECK(!view->paused());
+    NX_CHECK(view->kind() == canview::ViewKind::All);
+    NX_CHECK(view->title() == "All channels");
+}
+
 void test_status_snapshot() {
     auto ring = canview::CanRecordRing::create(1024U);
     NX_CHECK(ring.has_value());
     if (!ring) {
         return;
     }
+    hwcan::CanMessage status_frame{};
+    status_frame.channel_id = 1U;
+    status_frame.can_id = 0x100U;
+    status_frame.hardware_timestamp_ns = 100U;
+    status_frame.dlc = 1U;
+    static_cast<void>(ring->push(status_frame, 0, canview::CanRecordView::no_node,
+                                 canview::pack_frame_meta(canview::CanRecordKind::Frame), 0U, 0U));
+    hwcan::CanMessage overflow_marker{};
+    overflow_marker.channel_id = 1U;
+    overflow_marker.hardware_timestamp_ns = 200U;
+    const auto overflow_seq =
+        ring->push(overflow_marker, 3, canview::CanRecordView::no_node,
+                   canview::pack_gap_meta(canview::CanRecordKind::IngressOverflow,
+                                          canview::GapReason::IngressOverflow, false),
+                   0U, 0U);
     canview::OverwriteTable overwrite;
     overwrite.init(16U);
     cod::EdsLibrary eds;
@@ -349,8 +395,18 @@ void test_status_snapshot() {
     NX_CHECK(status.ingress_size == 4U);
     NX_CHECK(status.received == 10U);
     NX_CHECK(status.bus_idle == 2U);
+    // @scenario hw/can/viewer#Overload is visible
     NX_CHECK(status.synthetic == 1U);
     NX_CHECK(status.overflow == 3U);
+    const auto overload_record = ring->find(overflow_seq);
+    NX_CHECK(overload_record.has_value());
+    if (overload_record.has_value()) {
+        NX_CHECK(overload_record->kind() == canview::CanRecordKind::IngressOverflow);
+        NX_CHECK(canview::meta_gap_reason(overload_record->meta) ==
+                 canview::GapReason::IngressOverflow);
+        NX_CHECK(!overload_record->is_frame());
+        NX_CHECK(overload_record->gap_count() == 3U);
+    }
     NX_CHECK(status.mismatched == 1U);
     NX_CHECK(status.duplicates == 2U);
     NX_CHECK(status.resets == 1U);
@@ -362,8 +418,19 @@ void test_status_snapshot() {
     NX_CHECK(status.export_skipped == 0U);
     NX_CHECK(!status.export_active);
     NX_CHECK(status.rejected == 9U);
+    // @scenario hw/can/viewer#Rebuild is visible
+    NX_CHECK(status.reindex_total == 2U);
+    NX_CHECK(status.reindex_scanned == 0U);
+    NX_CHECK(status.reindex_active);
+    NX_CHECK(status.to_string().find("reindex=0/2 active=true") != std::string::npos);
     NX_CHECK(status.history_capacity == 1024U);
+    // @scenario hw/can/viewer#Memory is visible
     NX_CHECK(status.memory_bytes > 0U);
+    NX_CHECK(status.memory_bytes == 1024U * canview::CanRecordRing::bytes_per_slot);
+    NX_CHECK(status.eds_files == eds.file_count());
+    NX_CHECK(status.eds_bytes == eds.total_bytes());
+    NX_CHECK(status.to_string().find("memory=") != std::string::npos);
+    NX_CHECK(status.to_string().find("eds=0/0 B") != std::string::npos);
     NX_CHECK(status.import_records == 3U);
     NX_CHECK(status.import_malformed == 1U);
     NX_CHECK(!status.to_string().empty());
@@ -377,6 +444,7 @@ void run_config_tests() {
     test_cli_parser();
     test_config_roundtrip();
     test_config_paths_and_edges();
+    test_default_workspace();
     test_status_snapshot();
 }
 

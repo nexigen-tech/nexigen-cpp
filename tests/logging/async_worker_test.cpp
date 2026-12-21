@@ -4,6 +4,25 @@
 
 namespace {
 
+struct MissingStopSink {
+    [[nodiscard]] core::Status start() noexcept { return {}; }
+    core::Status on_event(const LogRecord<128>&) noexcept { return {}; }
+    [[nodiscard]] core::Status flush() noexcept { return {}; }
+};
+
+struct HandleOnlySink {
+    core::Status handle(const LogRecord<128>&) noexcept { return {}; }
+    [[nodiscard]] core::Status flush() noexcept { return {}; }
+};
+
+// @scenario logging/multi-producer#Sink is checked at compile time
+static_assert(nexigen::core::concepts::LifecycleSink<LinesSink<LogRecord<128>>, LogRecord<128>>);
+static_assert(detail::RecordSink<LinesSink<LogRecord<128>>, LogRecord<128>>);
+static_assert(!nexigen::core::concepts::LifecycleSink<MissingStopSink, LogRecord<128>>);
+static_assert(!nexigen::core::concepts::LifecycleSink<HandleOnlySink, LogRecord<128>>);
+static_assert(!detail::RecordSink<MissingStopSink, LogRecord<128>>);
+static_assert(!detail::RecordSink<HandleOnlySink, LogRecord<128>>);
+
 // --- flush_summary race suite (change fix-p0-critical-defects): the owner
 // thread floods its own shard (buffer-full drops pile up) while three
 // application threads hammer flush() concurrently — every summary comes from
@@ -208,14 +227,17 @@ void test_drop_visibility() {
         NX_CHECK(prod.ring_empty());          // all accepted records handled
 
         const LinesSink<LogRecord<128>> probe(arena, sizeof arena);
-        NX_CHECK(probe.count("v ") == 4);                  // 4 user records
+        NX_CHECK(probe.count("v ") == 4); // 4 user records
+        // @scenario logging/multi-producer#Flush-time summary content is unchanged
         NX_CHECK(probe.count("Dropped 2 record(s)") == 1); // exactly one summary
+        NX_CHECK(probe.find("rate-limited: 0"));
         NX_CHECK(probe.find("buffer-full: 2"));
         NX_CHECK(probe.find("slot-exhausted: 0"));
         NX_CHECK(probe.find("throttled: 0"));
         NX_CHECK(prod.pending_dropped().buffer_full == 0); // reported cells reset
         NX_CHECK(prod.dropped().buffer_full == 2);         // cumulative total stays
         // A summary-less second flush does not re-report the same counts.
+        // @scenario logging/multi-producer#Reported counters are not re-reported
         NX_CHECK(worker.flush().has_value());
         NX_CHECK(probe.count("Dropped 2 record(s)") == 1);
     }
@@ -290,6 +312,7 @@ void test_drop_visibility() {
         NX_CHECK(worker.writer_started());
         NX_CHECK(worker.flush().has_value());
         const LinesSink<LogRecord<128>> probe(arena, sizeof arena);
+        // @scenario logging/multi-producer#Slot exhaustion is reported once
         NX_CHECK(probe.count("Dropped") == 1);
         NX_CHECK(probe.find("slot-exhausted: 1"));
         NX_CHECK(prod3.pending_dropped().slot_exhausted == 0);
@@ -349,7 +372,9 @@ void test_summary_claim_race() {
     const LinesSink<RecordT> probe(g_summary_claim_arena, sizeof g_summary_claim_arena);
     const std::uint64_t reported = sum_buffer_full_reports(
         std::string_view(g_summary_claim_arena, sizeof g_summary_claim_arena));
+    // @scenario logging/multi-producer#Owner and worker summaries do not double-report
     NX_CHECK(probe.count("Dropped") >= 1U);
+    // @scenario logging/multi-producer#Consumer is the only resetter of reported cells
     NX_CHECK(reported == prod.dropped().buffer_full);
     std::printf("summary_claim_race: %llu buffer-full drops reported exactly once\n",
                 static_cast<unsigned long long>(reported));
@@ -427,8 +452,10 @@ void test_event_failure_reporting() {
     fail_events.store(false, std::memory_order_relaxed);
     prod.emit(LogLevel::Info, "success after failure");
     const core::Status first = worker.flush();
+    // @scenario logging/multi-producer#Sink event failure is surfaced by the next flush
     NX_CHECK(!first.has_value());
     NX_CHECK(first.error() == core::ErrorCode::SystemError);
+    // @scenario logging/multi-producer#Failure report is cleared and draining continues
     NX_CHECK(worker.flush().has_value()); // the report was cleared
 
     // Records after the failed event still reach the sink.
@@ -463,6 +490,7 @@ void test_event_failure_reporting() {
     // precedence assertion above is not vacuous.
     fail_flush.store(true, std::memory_order_relaxed);
     const core::Status flush_only = worker.flush();
+    // @scenario logging/multi-producer#Flush uses the shared name
     NX_CHECK(!flush_only.has_value());
     NX_CHECK(flush_only.error() == core::ErrorCode::Conflict);
     fail_flush.store(false, std::memory_order_relaxed);
@@ -581,6 +609,8 @@ void test_batch_boundary() {
     }
     NX_CHECK(events.load(std::memory_order_relaxed) == 1U);
     NX_CHECK(hooks.load(std::memory_order_relaxed) >= 1U);
+    // @scenario logging/multi-producer#Batch-aware sink receives the batch boundary
+    NX_CHECK(hooks.load(std::memory_order_relaxed) == 1U);
     NX_CHECK(events_at_hook.load(std::memory_order_relaxed) == 1U); // non-empty batch
 
     NX_CHECK(worker.flush().has_value());
@@ -702,11 +732,13 @@ void test_concurrent_flush_status() {
 
     // Serialized callers: the armed failure reaches exactly one of them, and
     // each barrier consumed exactly one sink flush.
+    // @scenario logging/multi-producer#One failure reaches one caller
     NX_CHECK(errors.load() == 1);
     NX_CHECK(ok.load() == 1);
     NX_CHECK(flushes.load() == 2U);
 
     // A later clean barrier is OK (the failure was not latched globally).
+    // @scenario logging/multi-producer#A later clean barrier is OK
     NX_CHECK(worker.flush().has_value());
     NX_CHECK(flushes.load() == 3U);
     worker.stop();
@@ -783,6 +815,7 @@ void test_barrier_ignores_late_records() {
     gate.store(true, std::memory_order_release);
     flusher.join();
     NX_CHECK(flush_ok.load() == 1);
+    // @scenario logging/multi-producer#Records after the barrier do not extend it
     NX_CHECK(events_at_flush.load() == 1U); // only the early record at publish time
 
     // The late record is drained by the next barrier.
@@ -842,6 +875,7 @@ void test_sustained_producer_barrier() {
     }
     stop_producer.store(true, std::memory_order_release);
     producer.join();
+    // @scenario logging/multi-producer#Sustained production does not starve the barrier
     NX_CHECK(all_fast);
     NX_CHECK(worker.flush().has_value()); // final barrier drains the tail
     worker.stop();
@@ -872,6 +906,7 @@ void test_idle_flush_and_stop_wake() {
     // does not turn a healthy wake into a false failure.
     std::this_thread::sleep_for(std::chrono::milliseconds(300));
     const auto flush_started = std::chrono::steady_clock::now();
+    // @scenario logging/multi-producer#Idle flush does not wait for the poll ceiling
     NX_CHECK(worker.flush().has_value());
     const auto flush_elapsed = std::chrono::steady_clock::now() - flush_started;
     NX_CHECK(flush_elapsed < std::chrono::seconds(1));
@@ -881,6 +916,7 @@ void test_idle_flush_and_stop_wake() {
     const auto stop_started = std::chrono::steady_clock::now();
     worker.stop();
     const auto stop_elapsed = std::chrono::steady_clock::now() - stop_started;
+    // @scenario logging/multi-producer#Stop wakes an idle worker
     NX_CHECK(stop_elapsed < std::chrono::seconds(1));
     std::printf("idle_flush_and_stop_wake: flush=%lld us stop=%lld us (ceiling 100 ms)\n",
                 static_cast<long long>(
@@ -926,6 +962,7 @@ void test_flush_timeout_then_success() {
     const auto started = std::chrono::steady_clock::now();
     const core::Status timed_out = worker.flush();
     const auto elapsed = std::chrono::steady_clock::now() - started;
+    // @scenario logging/multi-producer#Timeout is reported and then cleared
     NX_CHECK(!timed_out.has_value());
     NX_CHECK(timed_out.error() == core::ErrorCode::SystemError);
     NX_CHECK(elapsed >= std::chrono::milliseconds(50)); // used the injected deadline
@@ -981,6 +1018,7 @@ void test_flush_busy_caller_bounded() {
     const auto started = std::chrono::steady_clock::now();
     const core::Status second = worker.flush();
     const auto elapsed = std::chrono::steady_clock::now() - started;
+    // @scenario logging/multi-producer#A busy caller is bounded by its deadline
     NX_CHECK(!second.has_value());
     NX_CHECK(second.error() == core::ErrorCode::SystemError);
     NX_CHECK(elapsed < std::chrono::milliseconds(500)); // its own deadline only
@@ -1110,6 +1148,7 @@ void test_newer_barrier_supersedes_abandoned_target() {
     releases.store(1, std::memory_order_release);
     second.join();
 
+    // @scenario logging/multi-producer#A newer barrier supersedes an abandoned target
     NX_CHECK(second_result.load(std::memory_order_acquire) == 1);
     NX_CHECK(worker.flush_diagnostic().empty());
     // The abandoned barrier never reached the sink: only the newer sequence was
@@ -1144,6 +1183,7 @@ void test_sink_failure_diagnostic() {
     // clears the diagnostic.
     fail_flush.store(true, std::memory_order_relaxed);
     const core::Status failed = worker.flush();
+    // @scenario logging/multi-producer#Sink failure is named
     NX_CHECK(!failed.has_value());
     NX_CHECK(failed.error() == core::ErrorCode::Conflict);
     NX_CHECK(worker.flush_diagnostic() == core::to_string(core::ErrorCode::Conflict));
@@ -1236,6 +1276,146 @@ void test_producer_not_blocked_by_stalled_sink() {
     worker.stop();
 }
 
+void test_empty_barrier_completes_immediately() {
+    using P = detail::Producer<32, 128, 1>;
+    static P prod{};
+    NX_CHECK(prod.initialize().has_value());
+    prod.set_level(LogLevel::Info);
+
+    std::atomic<std::uint64_t> events{0};
+    std::atomic<std::uint64_t> events_at_flush{0};
+    std::atomic<bool> flush_entered{false};
+    std::atomic<bool> gate{false};
+
+    detail::AsyncWorker<P, GatedFlushSink> worker{};
+    NX_CHECK(worker
+                 .start(prod, nexigen::runtime::ThreadSpec{}, &events, &events_at_flush,
+                        &flush_entered, &gate)
+                 .has_value());
+    NX_CHECK(wait_until_test([&] { return worker.writer_started(); }));
+
+    std::atomic<int> flush_ok{0};
+    std::jthread flusher(
+        [&] { flush_ok.store(worker.flush().has_value() ? 1 : 0, std::memory_order_relaxed); });
+    NX_CHECK(wait_until_test([&] { return flush_entered.load(std::memory_order_acquire); }));
+
+    prod.emit(LogLevel::Info, "late after empty barrier");
+    gate.store(true, std::memory_order_release);
+    flusher.join();
+
+    // @scenario logging/multi-producer#An empty barrier completes immediately
+    NX_CHECK(flush_ok.load(std::memory_order_acquire) == 1);
+    NX_CHECK(events_at_flush.load(std::memory_order_relaxed) == 0U);
+    NX_CHECK(worker.flush().has_value());
+    NX_CHECK(events.load(std::memory_order_relaxed) == 1U);
+    worker.stop();
+}
+
+/// @brief Sink that stalls on the first event and records drop summaries.
+struct SummaryGateSink {
+    std::atomic<std::uint64_t>* events{nullptr};
+    std::atomic<std::uint64_t>* summaries{nullptr};
+    std::atomic<std::uint64_t>* flushes{nullptr};
+    std::atomic<bool>* entered{nullptr};
+    std::atomic<bool>* release{nullptr};
+    char* summary_text{nullptr};
+    std::size_t summary_capture{0};
+
+    [[nodiscard]] core::Status start() noexcept { return {}; }
+    core::Status on_event(const LogRecord<128>& rec) noexcept {
+        if (entered != nullptr && !entered->exchange(true, std::memory_order_acq_rel)) {
+            while (!release->load(std::memory_order_acquire)) {
+                std::this_thread::yield();
+            }
+        }
+        events->fetch_add(1U, std::memory_order_relaxed);
+        char msg[256];
+        const std::size_t n = rec.render_into(msg, sizeof msg);
+        if (std::string_view(msg, n).find("Dropped") != std::string_view::npos) {
+            summaries->fetch_add(1U, std::memory_order_relaxed);
+            if (summary_text != nullptr && summary_capture > 0U) {
+                const std::size_t take = n < summary_capture - 1U ? n : summary_capture - 1U;
+                std::memcpy(summary_text, msg, take);
+                summary_text[take] = '\0';
+            }
+        }
+        return {};
+    }
+    [[nodiscard]] core::Status flush() noexcept {
+        if (flushes != nullptr) {
+            flushes->fetch_add(1U, std::memory_order_relaxed);
+        }
+        return {};
+    }
+    void stop() noexcept {}
+};
+
+void test_foreign_flush_summary_not_pushed_into_owner_ring() {
+    using P = detail::Producer<4, 128, 1>;
+    static P prod{};
+    NX_CHECK(prod.initialize().has_value());
+    prod.set_level(LogLevel::Info);
+
+    std::atomic<std::uint64_t> events{0};
+    std::atomic<std::uint64_t> summaries{0};
+    std::atomic<std::uint64_t> flushes{0};
+    std::atomic<bool> entered{false};
+    std::atomic<bool> gate{false};
+    char summary_text[256]{};
+
+    detail::AsyncWorker<P, SummaryGateSink> worker{};
+    NX_CHECK(worker
+                 .start(prod, nexigen::runtime::ThreadSpec{}, &events, &summaries, &flushes,
+                        &entered, &gate, summary_text, sizeof summary_text)
+                 .has_value());
+    NX_CHECK(wait_until_test([&] { return worker.writer_started(); }));
+
+    std::atomic<bool> fill_go{false};
+    std::atomic<bool> drops_ready{false};
+    std::atomic<bool> owner_logging{false};
+    std::atomic<bool> owner_stop{false};
+    std::jthread owner([&] {
+        prod.emit(LogLevel::Info, "owner trigger");
+        while (!fill_go.load(std::memory_order_acquire)) {
+            std::this_thread::yield();
+        }
+        for (int i = 0; i < 8; ++i) {
+            prod.emit(LogLevel::Info, "owner fill {}", i);
+        }
+        drops_ready.store(true, std::memory_order_release);
+        while (!owner_logging.load(std::memory_order_acquire)) {
+            std::this_thread::yield();
+        }
+        std::uint64_t sequence = 0;
+        while (!owner_stop.load(std::memory_order_relaxed)) {
+            prod.emit(LogLevel::Info, "owner live {}", sequence++);
+        }
+    });
+    NX_CHECK(wait_until_test([&] { return entered.load(std::memory_order_acquire); }));
+    fill_go.store(true, std::memory_order_release);
+    NX_CHECK(wait_until_test([&] { return drops_ready.load(std::memory_order_acquire); }));
+    NX_CHECK(prod.dropped().buffer_full >= 4U);
+
+    const std::uint64_t requests_before = worker.flush_request_count_for_test();
+    std::atomic<int> flush_result{0};
+    std::jthread flusher(
+        [&] { flush_result.store(worker.flush().has_value() ? 1 : 2, std::memory_order_release); });
+    NX_CHECK(
+        wait_until_test([&] { return worker.flush_request_count_for_test() > requests_before; }));
+    owner_logging.store(true, std::memory_order_release);
+    gate.store(true, std::memory_order_release);
+    flusher.join();
+    owner_stop.store(true, std::memory_order_release);
+    owner.join();
+    NX_CHECK(flush_result.load(std::memory_order_acquire) == 1);
+    NX_CHECK(summaries.load(std::memory_order_acquire) == 1U);
+    worker.stop();
+
+    // @scenario logging/multi-producer#Foreign-thread flush never touches another shard's ring
+    NX_CHECK(summaries.load(std::memory_order_acquire) == 1U);
+    NX_CHECK(std::string_view(summary_text).find("buffer-full: ") != std::string_view::npos);
+}
+
 } // namespace
 
 void suite_concurrent_flush_status() {
@@ -1244,6 +1424,7 @@ void suite_concurrent_flush_status() {
 
 void suite_barrier_ignores_late_records() {
     run_suite("barrier_ignores_late_records", test_barrier_ignores_late_records);
+    run_suite("empty_barrier_completes", test_empty_barrier_completes_immediately);
 }
 
 void suite_sustained_producer_barrier() {
@@ -1256,6 +1437,7 @@ void suite_idle_flush_and_stop_wake() {
 
 void suite_flush_summary_race() {
     run_suite("flush_summary_race", test_flush_summary_race);
+    run_suite("foreign_flush_summary", test_foreign_flush_summary_not_pushed_into_owner_ring);
 }
 
 void suite_shutdown_drain_race() {

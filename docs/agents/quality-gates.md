@@ -55,9 +55,9 @@ the CCN budget.
 ## Scenario binding ratchet
 
 `python3 cmake/gen_scenario_map.py --root . --check` scans exact
-`@scenario <capability>#<Scenario: heading>` annotations under `tests/`
-(C++/C++ header `//`, shell/Python `#` comments), validates capability and
-scenario names against
+`@scenario <capability>#<Scenario: heading>` annotations under `tests/` and
+tool-local `tools/*/tests/` (C++/C++ header `//`, shell/Python `#` comments),
+validates capability and scenario names against
 `openspec/specs/**/spec.md`, regenerates `quality/scenario-map.tsv`
 (header + bound rows, unchanged schema) and enforces every
 `traceability.scenario` row in `quality/ratchet.tsv`. Global scope `-` is
@@ -71,37 +71,43 @@ annotations and missing global rows fail too. Staged module shares are
 computed from the same parsed spec headings, so one subsystem's annotations
 cannot hide a regression or stalled wave in another.
 
-Current wave 3 (ADR 0069): **776 / 4 356 scenarios = 17.81 %** globally
-(floor **17.72**; target 100 dated 2027-03-31), with module floors `app` 40.82
-(109/267), `com` 68.02 (134/197), `exec` 49.45 (227/459), new `metrics` 23.68
-(81/342) and `logging` 15.61 (62/397), plus unchanged `core` 8.63 (24/278),
-`canopen` 8.10 (9/111), `hw` 7.29 (27/370) and `synchro` 100.0 (98/98;
-target=floor=100, dateless). Wave 3 binds four complete capabilities
-(`exec/app-suite`, `metrics/metric-provider`, `com/event-system`,
-`logging/file-logger`) truthfully beside real assertions; `enforce-archived-facts`
-binds its five `quality/architecture-facts` gate scenarios to the Python gate
-tests, leaving the residual 3 580 scenarios staged for later waves. The self-test is registered as CTest
+Current wave 4 (ADR 0072): **1 042 / 4 356 scenarios = 23.92 %** globally
+(floor **23.92**; target 100 dated 2027-03-31), with module floors `app` 40.82
+(109/267), `com` 68.02 (134/197), `exec` 61.43 (282/459), `metrics` 23.68
+(81/342), `logging` 30.22 (120/397), new `chrono` 24.46 (57/233), plus
+unchanged `core` 8.63 (24/278), `canopen` 8.10 (9/111), `hw` 33.24 (123/370)
+and `synchro` 100.0 (98/98; target=floor=100, dateless). Wave 4 binds four
+complete capabilities (`hw/can/viewer`, `logging/multi-producer`,
+`chrono/time-base`, `exec/logging`) truthfully beside real assertions; the
+`hw/can/viewer` bindings live in the existing tool-local
+`tools/nexigen-canview/tests/` suite, so the scanner accepts annotations under
+both `tests/` and `tools/*/tests/`. The residual **3 314** scenarios remain
+staged for later waves. The self-test is registered as CTest
 `nexigen_scenario_map_selftest` and covers global/module floor pass and fail,
 unknown module scope, target mismatch, dated/dateless target rules, unknown
-scenario/capability annotations and valid staged rows. Wave 2 (ADR 0066,
-headings completed by ADR 0067) bound `com/publish-subscribe`,
-`app/application`, `exec/process-supervision` and `app/runtime`,
-`disambiguate-scenario-headings` renamed the two duplicate headings and raised
-the then-current floors to the measured 433 shares, and Wave 1 (ADR 0064)
-bound seven capabilities (`core/result`, `canopen/decoders`,
-`exec/instance-lifecycle`, `synchro/{generator,consumer,protocol}`,
-`hw/can/transport`) truthfully beside real assertions.
+scenario/capability annotations, tool-local source recording and valid staged
+rows. Wave 3 (ADR 0069) bound `exec/app-suite`, `metrics/metric-provider`,
+`com/event-system` and `logging/file-logger`, and `enforce-archived-facts`
+bound its five `quality/architecture-facts` gate scenarios to the Python gate
+tests. Wave 2 (ADR 0066, headings completed by ADR 0067) bound
+`com/publish-subscribe`, `app/application`, `exec/process-supervision` and
+`app/runtime`, `disambiguate-scenario-headings` renamed the two duplicate
+headings and raised the then-current floors to the measured 433 shares, and
+Wave 1 (ADR 0064) bound seven capabilities (`core/result`,
+`canopen/decoders`, `exec/instance-lifecycle`,
+`synchro/{generator,consumer,protocol}`, `hw/can/transport`) truthfully beside
+real assertions.
 
 The follow-up `disambiguate-remaining-scenario-headings` renamed the remaining
 12 duplicate scenario headings across 7 capabilities (second occurrences only),
 so all existing scenario headings now have unique `(capability, scenario)`
-keys; with the uniqueness scenario added, all **4 351 scenario headings** are
-unique. Duplicate `Scenario:` headings within one capability now fail
+keys; with the uniqueness scenario added, all **4 356 scenario headings** are
+unique. Duplicate `Scenario:` headings within one capability fail
 `gen_scenario_map.py --check` naming the capability, heading and occurrence
-count (self-test covered). After `enforce-archived-facts`, `quality/scenario-map.tsv`
-holds **776 data rows** (the 771 wave-3 rows plus five bound archived-facts
-scenarios) at **776 / 4 356 = 17.81 %** globally with residual **3 580**; the
-ratchet remains **63 gates** with the same thresholds.
+count (self-test covered). After wave 4, `quality/scenario-map.tsv` holds
+**1 042 data rows / 1 042 unique annotations** (776 existing plus 266 wave-4
+bindings) at **1 042 / 4 356 = 23.92 %** globally (measured 23.9210 %) with
+residual **3 314**; the ratchet holds **64 gates** (`chrono` added).
 
 ## RTTI policy
 

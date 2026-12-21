@@ -75,6 +75,18 @@ std::uint64_t push_bus_idle(canview::CanRecordRing& ring, std::uint16_t channel,
     return ring.push(marker, 0, canview::CanRecordView::no_node, meta, 0U, 0U);
 }
 
+std::uint64_t push_invalid_frame(canview::CanRecordRing& ring, std::uint16_t channel,
+                                 std::uint64_t timestamp) {
+    hwcan::CanMessage message{};
+    message.channel_id = channel;
+    message.can_id = 0x100U;
+    message.dlc = 9U;
+    message.hardware_timestamp_ns = timestamp;
+    const std::uint8_t meta = canview::pack_frame_meta(canview::CanRecordKind::Frame,
+                                                       canview::RecordFlags::InvalidStruct);
+    return ring.push(message, 0, canview::CanRecordView::no_node, meta, 0U, 0U);
+}
+
 std::optional<canview::CanRecordView> record_at(const canview::CanRecordRing& ring,
                                                 std::uint64_t seq) {
     return ring.find(seq);
@@ -107,6 +119,19 @@ void test_filter_criteria() {
     error.dlc = 0U;
     const auto error_seq = push_frame(*ring, error);
 
+    FrameSpec overload{};
+    overload.channel = 1U;
+    overload.kind = hwcan::CanMessageKind::Overload;
+    overload.dlc = 0U;
+    const auto overload_seq = push_frame(*ring, overload);
+    const auto invalid_seq = push_invalid_frame(*ring, 1U, 4'000U);
+
+    FrameSpec matching_id{};
+    matching_id.channel = 1U;
+    matching_id.can_id = 0x181U;
+    matching_id.timestamp = 5'000U;
+    const auto matching_seq = push_frame(*ring, matching_id);
+
     canview::FilterCriteria criteria{};
     criteria.channel_mask = canview::FilterCriteria::channel_bit(1U);
     NX_CHECK(criteria.matches(*record_at(*ring, text_seq)));
@@ -117,14 +142,21 @@ void test_filter_criteria() {
     criteria.id = 0x180U;
     criteria.id_mask = 0x780U;
     criteria.id_filter_active = true;
+    // @scenario hw/can/viewer#Identifier mask
     NX_CHECK(!criteria.matches(*record_at(*ring, text_seq)));
+    NX_CHECK(criteria.matches(*record_at(*ring, matching_seq)));
+    // @scenario hw/can/viewer#ID filter does not hide gaps
     NX_CHECK(criteria.matches(*record_at(*ring, gap_seq))); // gaps bypass ID filters
 
     criteria = {};
     criteria.errors_only = true;
+    // @scenario hw/can/viewer#Errors-only
     NX_CHECK(!criteria.matches(*record_at(*ring, text_seq)));
     NX_CHECK(criteria.matches(*record_at(*ring, error_seq)));
+    NX_CHECK(criteria.matches(*record_at(*ring, overload_seq)));
+    NX_CHECK(criteria.matches(*record_at(*ring, invalid_seq)));
     NX_CHECK(criteria.matches(*record_at(*ring, gap_seq)));
+    NX_CHECK(!criteria.matches(*record_at(*ring, idle_seq)));
 
     criteria = {};
     criteria.show_bus_idle = true;
@@ -153,6 +185,7 @@ void test_filter_criteria() {
     criteria = {};
     criteria.node_filter_active = true;
     criteria.set_node_visible(3U, false);
+    // @scenario hw/can/viewer#Unbound frames
     NX_CHECK(!criteria.matches(*record_at(*ring, text_seq)));
 
     criteria = {};
@@ -280,6 +313,7 @@ void test_view_state_and_find() {
     view_a->filter().channel_mask = canview::FilterCriteria::channel_bit(1U);
     view_a->begin_rebuild();
     model.step_rebuilds();
+    // @scenario hw/can/viewer#Channel scopes are isolated
     NX_CHECK(view_a->display_count() == 1U);
     NX_CHECK(view_b->display_count() == 2U);
     view_a->rebuild_minimap();
@@ -294,8 +328,11 @@ void test_view_state_and_find() {
     view_a->set_timestamp_mode(canview::TimestampMode::RelativeT0);
     view_a->set_delta_mode(canview::DeltaMode::PerCanId);
     view_a->set_time_columns(canview::TimeColumnMode::Both);
+    // @scenario hw/can/viewer#Two time columns
+    NX_CHECK(view_a->time_columns() == canview::TimeColumnMode::Both);
     NX_CHECK(view_b->table_mode() == canview::TableMode::Trace);
     NX_CHECK(view_b->timestamp_mode() == canview::TimestampMode::Driver);
+    NX_CHECK(view_b->time_columns() == canview::TimeColumnMode::HwOnly);
 
     const std::uint64_t selected = view_a->display_at(0U);
     view_a->select_only(selected);
@@ -330,8 +367,14 @@ void test_view_state_and_find() {
     NX_CHECK(view_a->scroll() == 0U);
     NX_CHECK(!view_a->auto_scroll());
     view_a->set_paused(false);
+    // @scenario hw/can/viewer#Manual scroll disables following
+    NX_CHECK(!view_a->paused());
+    NX_CHECK(!view_a->auto_scroll());
 
     view_a->set_paused(true);
+    // @scenario hw/can/viewer#Pause focused view
+    NX_CHECK(view_a->paused());
+    NX_CHECK(!view_b->paused());
     const std::uint64_t frozen_end = view_a->display_end();
     FrameSpec third{};
     third.channel = 1U;
@@ -339,6 +382,8 @@ void test_view_state_and_find() {
     const std::uint64_t third_seq = push_frame(*ring, third);
     model.ingest(third_seq);
     NX_CHECK(view_a->display_end() == frozen_end);
+    // @scenario hw/can/viewer#Auto-scroll follows new records
+    NX_CHECK(view_b->auto_scroll());
     NX_CHECK(view_b->display_end() == ring->tail());
     view_a->set_paused(false);
     NX_CHECK(view_a->display_end() == ring->tail());
@@ -375,12 +420,19 @@ void test_view_limits_and_scopes() {
         NX_CHECK(model.create_view(canview::ViewKind::All, 0U, 0U, "View", defaults).has_value());
     }
     const auto ninth = model.create_view(canview::ViewKind::All, 0U, 0U, "Ninth", defaults);
+    // @scenario hw/can/viewer#Ninth LIVE view
     NX_CHECK(!ninth);
     NX_CHECK(ninth.error() == nexigen::core::ErrorCode::Conflict);
 
     const auto channel_view =
         model.create_view(canview::ViewKind::Channel, 2U, 0U, "Channel", defaults);
     NX_CHECK(!channel_view); // still at the LIVE limit
+    auto* first_live = model.view(1U);
+    NX_CHECK(first_live != nullptr);
+    if (first_live != nullptr) {
+        model.step_rebuilds();
+        NX_CHECK(first_live->display_count() == 4U);
+    }
 
     canview::CanViewModel scope_model{*ring};
     const auto channel =
@@ -412,6 +464,7 @@ void test_view_limits_and_scopes() {
         if (view != nullptr) {
             view->begin_rebuild();
             scope_model.step_rebuilds();
+            // @scenario hw/can/viewer#Node view is scope-bound
             NX_CHECK(view->display_count() == 1U);
             const auto record = view->source().find(view->display_at(0U));
             NX_CHECK(record.has_value());
@@ -419,6 +472,11 @@ void test_view_limits_and_scopes() {
                 NX_CHECK(record->co_node_index == 2U);
                 NX_CHECK(record->message->channel_id == 1U);
             }
+            view->filter().channel_mask = 0xFFFFFFFFU;
+            view->filter().node_filter_active = false;
+            view->begin_rebuild();
+            scope_model.step_rebuilds();
+            NX_CHECK(view->display_count() == 1U);
         }
     }
 }
@@ -448,6 +506,7 @@ void test_node_orphan_recovery() {
     if (view == nullptr) {
         return;
     }
+    // @scenario hw/can/viewer#Orphaned node view
     NX_CHECK(view->orphaned());
     NX_CHECK(view->display_count() == 0U);
 
@@ -505,9 +564,11 @@ void test_clone_clipping_and_immutability() {
     const auto paused = model.clone_view(*live, true, "Paused", canview::CloneOptions{},
                                          canview::ViewDefaults{}, &adjustments);
     NX_CHECK(paused.has_value());
+    // @scenario hw/can/viewer#Clone clipping
     NX_CHECK(adjustments.selection_dropped == 0U);
     NX_CHECK(adjustments.bookmarks_dropped == 1U);
     NX_CHECK(adjustments.t0_cleared);
+    NX_CHECK(!adjustments.to_string().empty());
     if (!paused) {
         return;
     }
@@ -557,6 +618,7 @@ void test_clone_clipping_and_immutability() {
     extra.channel = 1U;
     const std::uint64_t extra_seq = push_frame(*ring, extra);
     model.ingest(extra_seq);
+    // @scenario hw/can/viewer#PAUSED clone is isolated
     NX_CHECK(paused_view->display_count() == frozen);
     NX_CHECK(live_view->display_count() >= frozen);
 
@@ -582,8 +644,10 @@ void test_clone_clipping_and_immutability() {
     }
     const auto too_many =
         model.clone_view(*live, true, "P17", canview::CloneOptions{}, canview::ViewDefaults{});
+    // @scenario hw/can/viewer#Seventeenth PAUSED view
     NX_CHECK(!too_many);
     NX_CHECK(too_many.error() == nexigen::core::ErrorCode::Conflict);
+    NX_CHECK(model.paused_count() == canview::CanViewModel::max_paused_views);
 }
 
 void test_rename_view() {
@@ -605,13 +669,31 @@ void test_rename_view() {
     if (!first || !second) {
         return;
     }
+    canview::CanView* first_view = model.view(*first);
+    NX_CHECK(first_view != nullptr);
+    if (first_view != nullptr) {
+        first_view->filter().set_text("keep-filter");
+        first_view->set_table_mode(canview::TableMode::Overwrite);
+        first_view->select_only(0U);
+        first_view->toggle_bookmark(0U);
+    }
     NX_CHECK(model.rename_view(*first, "  renamed tab  ").has_value());
     const canview::CanView* renamed = model.view(*first);
     NX_CHECK(renamed != nullptr);
     if (renamed != nullptr) {
+        // @scenario hw/can/viewer#Rename keeps view state and docking
         NX_CHECK(renamed->title() == "renamed tab");
+        NX_CHECK(renamed->id() == *first);
+        NX_CHECK(renamed->filter().text == "keep-filter");
+        NX_CHECK(renamed->table_mode() == canview::TableMode::Overwrite);
+        NX_CHECK(renamed->is_selected(0U));
+        NX_CHECK(renamed->is_bookmarked(0U));
     }
+    NX_CHECK(model.views().size() == 2U);
+    NX_CHECK(model.views().front()->id() == *first);
+    // @scenario hw/can/viewer#Empty title is rejected
     NX_CHECK(model.rename_view(*first, "   ").error() == nexigen::core::ErrorCode::InvalidArgument);
+    NX_CHECK(model.view(*first) != nullptr && model.view(*first)->title() == "renamed tab");
     NX_CHECK(model.rename_view(9999U, "missing").error() == nexigen::core::ErrorCode::NotFound);
 
     const nlohmann::json persisted = model.to_json();
@@ -624,6 +706,17 @@ void test_rename_view() {
     NX_CHECK(restored_first != nullptr);
     if (restored_first != nullptr) {
         NX_CHECK(restored_first->title() == "renamed tab");
+    }
+    const auto custom = model.clone_view(*first, true, "Powertrain", canview::CloneOptions{},
+                                         canview::ViewDefaults{});
+    // @scenario hw/can/viewer#Clone with a custom title
+    NX_CHECK(custom.has_value());
+    if (custom.has_value()) {
+        const canview::CanView* custom_view = model.view(*custom);
+        NX_CHECK(custom_view != nullptr);
+        if (custom_view != nullptr) {
+            NX_CHECK(custom_view->title() == "Powertrain");
+        }
     }
 }
 
@@ -654,9 +747,12 @@ void test_focus_and_persistence() {
         return;
     }
 
+    // @scenario hw/can/viewer#No focus
     NX_CHECK(!model.set_focused_channel_visible(2U, false));
+    NX_CHECK(!model.set_focused_node_visible(5U, false));
     model.focus(*first);
     NX_CHECK(model.focused() == view_a);
+    // @scenario hw/can/viewer#Left-panel shortcut
     NX_CHECK(model.set_focused_channel_visible(2U, false));
     NX_CHECK(!view_a->filter().channel_visible(2U));
     NX_CHECK(view_b->filter().channel_visible(2U));
@@ -764,6 +860,154 @@ void test_ensure_focused_state() {
     NX_CHECK(model.focused() == nullptr);
 }
 
+void test_find_navigation_and_zero_matches() {
+    auto ring = canview::CanRecordRing::create(1024U);
+    NX_CHECK(ring.has_value());
+    if (!ring) {
+        return;
+    }
+    FrameSpec first{};
+    first.channel = 1U;
+    first.data = {'A', 'B', 'C', 0U, 0U, 0U, 0U, 0U};
+    const auto first_seq = push_frame(*ring, first);
+    FrameSpec middle{};
+    middle.channel = 1U;
+    middle.can_id = 0x200U;
+    middle.data = {'X', 'Y', 'Z', 0U, 0U, 0U, 0U, 0U};
+    push_frame(*ring, middle);
+    FrameSpec last{};
+    last.channel = 1U;
+    last.can_id = 0x300U;
+    last.data = {'a', 'b', 'c', 0U, 0U, 0U, 0U, 0U};
+    const auto last_seq = push_frame(*ring, last);
+
+    canview::CanViewModel model{*ring};
+    const auto id =
+        model.create_view(canview::ViewKind::All, 0U, 0U, "All", canview::ViewDefaults{});
+    NX_CHECK(id.has_value());
+    if (!id) {
+        return;
+    }
+    model.rebuild_all();
+    canview::CanView* view = model.view(*id);
+    NX_CHECK(view != nullptr);
+    if (view == nullptr) {
+        return;
+    }
+    view->find().set_query("abc");
+    view->find().begin_rebuild(view->index());
+    while (view->find().step_rebuild(view->source(), view->index(), view->labels(), 1U)) {}
+    // @scenario hw/can/viewer#Trace find
+    NX_CHECK(view->display_count() == 3U);
+    NX_CHECK(view->find().count() == 2U);
+    NX_CHECK(view->find().current() == first_seq);
+    NX_CHECK(view->find().contains(first_seq));
+    NX_CHECK(view->find().contains(last_seq));
+    // @scenario hw/can/viewer#Cyclic navigation
+    NX_CHECK(view->find().next() == last_seq);
+    NX_CHECK(view->find().next() == first_seq);
+    NX_CHECK(view->find().previous() == last_seq);
+    view->find().set_query("zzz");
+    view->find().rebuild(view->source(), view->index(), view->labels());
+    // @scenario hw/can/viewer#Zero matches
+    NX_CHECK(view->find().count() == 0U);
+    NX_CHECK(!view->find().active());
+    NX_CHECK(!view->find().current().has_value());
+    NX_CHECK(view->display_count() == 3U);
+}
+
+void test_incremental_rebuild_budget() {
+    auto ring = canview::CanRecordRing::create(65536U);
+    NX_CHECK(ring.has_value());
+    if (!ring) {
+        return;
+    }
+    constexpr std::uint64_t total = 20'001U;
+    for (std::uint64_t index = 0U; index < total; ++index) {
+        FrameSpec frame{};
+        frame.channel = 1U;
+        frame.timestamp = 1'000U + index;
+        push_frame(*ring, frame);
+    }
+    canview::CanViewModel model{*ring};
+    const auto id =
+        model.create_view(canview::ViewKind::All, 0U, 0U, "All", canview::ViewDefaults{});
+    NX_CHECK(id.has_value());
+    if (!id) {
+        return;
+    }
+    canview::CanView* view = model.view(*id);
+    NX_CHECK(view != nullptr);
+    if (view == nullptr) {
+        return;
+    }
+    // @scenario hw/can/viewer#Incremental rebuild
+    NX_CHECK(view->index().rebuilding());
+    NX_CHECK(view->display_count() == 0U);
+    model.step_rebuilds();
+    const auto progress = view->index().progress();
+    NX_CHECK(progress.active);
+    NX_CHECK(progress.scanned == 20'000U);
+    NX_CHECK(progress.total == total);
+    NX_CHECK(progress.ratio() > 0.0 && progress.ratio() < 1.0);
+    NX_CHECK(!progress.to_string().empty());
+    NX_CHECK(view->display_count() == 20'000U);
+    model.step_rebuilds();
+    NX_CHECK(!view->index().rebuilding());
+    NX_CHECK(view->display_count() == total);
+    NX_CHECK(view->index().progress().ratio() == 1.0);
+}
+
+void test_same_named_views_stay_distinct() {
+    auto ring = canview::CanRecordRing::create(1024U);
+    NX_CHECK(ring.has_value());
+    if (!ring) {
+        return;
+    }
+    FrameSpec one{};
+    one.channel = 1U;
+    push_frame(*ring, one);
+    FrameSpec two{};
+    two.channel = 2U;
+    two.can_id = 0x200U;
+    push_frame(*ring, two);
+
+    canview::CanViewModel model{*ring};
+    canview::ViewDefaults defaults{};
+    const auto first = model.create_view(canview::ViewKind::All, 0U, 0U, "Same", defaults);
+    const auto second = model.create_view(canview::ViewKind::All, 0U, 0U, "Same", defaults);
+    NX_CHECK(first.has_value());
+    NX_CHECK(second.has_value());
+    if (!first || !second) {
+        return;
+    }
+    NX_CHECK(*first != *second);
+    canview::CanView* view_one = model.view(*first);
+    canview::CanView* view_two = model.view(*second);
+    NX_CHECK(view_one != nullptr && view_two != nullptr);
+    if (view_one == nullptr || view_two == nullptr) {
+        return;
+    }
+    view_one->filter().channel_mask = canview::FilterCriteria::channel_bit(1U);
+    view_one->set_table_mode(canview::TableMode::Overwrite);
+    view_one->begin_rebuild();
+    view_two->begin_rebuild();
+    model.step_rebuilds();
+    // @scenario hw/can/viewer#Same-named clones stay distinct
+    NX_CHECK(view_one != view_two);
+    NX_CHECK(view_one->title() == "Same");
+    NX_CHECK(view_two->title() == "Same");
+    NX_CHECK(view_one->display_count() == 1U);
+    NX_CHECK(view_two->display_count() == 2U);
+    NX_CHECK(view_one->table_mode() == canview::TableMode::Overwrite);
+    NX_CHECK(view_two->table_mode() == canview::TableMode::Trace);
+    view_one->select_only(0U);
+    NX_CHECK(view_one->is_selected(0U));
+    NX_CHECK(!view_two->is_selected(0U));
+    NX_CHECK(model.views().front()->id() == *first);
+    NX_CHECK(model.views().back()->id() == *second);
+}
+
 } // namespace
 
 namespace canview_test {
@@ -778,6 +1022,9 @@ void run_views_tests() {
     test_rename_view();
     test_focus_and_persistence();
     test_ensure_focused_state();
+    test_find_navigation_and_zero_matches();
+    test_incremental_rebuild_budget();
+    test_same_named_views_stay_distinct();
 }
 
 } // namespace canview_test

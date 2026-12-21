@@ -17,6 +17,7 @@
 #include <nexigen/wire/can/can_message.hpp>
 
 #include "can_record_ring.hpp"
+#include "filter_criteria.hpp"
 #include <nexigen/canopen/decode/canopen_registry.hpp>
 #include "canopen/canopen_reindex.hpp"
 #include <nexigen/canopen/decode/eds_library.hpp>
@@ -239,6 +240,53 @@ void test_reindex() {
     NX_CHECK(!reindexer.progress().to_string().empty());
 }
 
+void test_same_node_on_two_channels() {
+    auto dictionary = make_dictionary(kEds);
+    NX_CHECK(dictionary != nullptr);
+    auto ring = canview::CanRecordRing::create(64U);
+    NX_CHECK(ring.has_value());
+    if (!ring || dictionary == nullptr) {
+        return;
+    }
+    const auto first = push_frame(*ring, 1U, 0x202U);
+    const auto second = push_frame(*ring, 2U, 0x202U);
+    cod::CanOpenRegistry registry;
+    const auto slot_one = registry.bind(1U, 2U, "DriveOne", 0U, dictionary, "one.eds");
+    const auto slot_two = registry.bind(2U, 2U, "DriveTwo", 0U, dictionary, "two.eds");
+    NX_CHECK(slot_one.has_value());
+    NX_CHECK(slot_two.has_value());
+    if (!slot_one || !slot_two) {
+        return;
+    }
+    NX_CHECK(*slot_one != *slot_two);
+    cod::CobIdRouter router;
+    cod::rebuild_router(router, registry);
+    canview::CanOpenReindexer reindexer;
+    reindexer.begin(*ring, router);
+    while (reindexer.active()) {
+        static_cast<void>(reindexer.step(*ring, 8U));
+    }
+    const auto first_record = ring->find(first);
+    const auto second_record = ring->find(second);
+    NX_CHECK(first_record.has_value() && second_record.has_value());
+    if (!first_record || !second_record) {
+        return;
+    }
+    NX_CHECK(first_record->co_node_index == *slot_one);
+    NX_CHECK(second_record->co_node_index == *slot_two);
+    canview::FilterCriteria criteria{};
+    criteria.node_filter_active = true;
+    criteria.set_node_visible(*slot_one, true);
+    criteria.set_node_visible(*slot_two, false);
+    // @scenario hw/can/viewer#Same node number on two channels
+    NX_CHECK(criteria.matches(*first_record));
+    NX_CHECK(!criteria.matches(*second_record));
+    criteria.set_node_visible(*slot_one, false);
+    criteria.set_node_visible(*slot_two, true);
+    NX_CHECK(!criteria.matches(*first_record));
+    NX_CHECK(criteria.matches(*second_record));
+}
+
 } // namespace
 
 namespace canview_test {
@@ -246,6 +294,7 @@ namespace canview_test {
 void run_canopen_tests() {
     test_eds_parser();
     test_reindex();
+    test_same_node_on_two_channels();
 }
 
 } // namespace canview_test

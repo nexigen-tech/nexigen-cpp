@@ -82,6 +82,7 @@ void test_ring_push_find_evict() {
     NX_CHECK(next == 1024U);
     NX_CHECK(ring->head() == 1U);
     NX_CHECK(ring->size() == 1024U);
+    // @scenario hw/can/viewer#Eviction keeps identity
     NX_CHECK(ring->evictions() == 1U);
     NX_CHECK(!ring->find(0U));
     NX_CHECK(ring->find(1U).has_value());
@@ -117,10 +118,31 @@ void test_synthetic_record() {
     const std::uint64_t seq = ring->push(marker, 5, canview::CanRecordView::no_node, meta, 1U, 0U);
     const auto view = ring->find(seq);
     NX_CHECK(view.has_value());
+    // @scenario hw/can/viewer#Synthetic record is not a frame
     NX_CHECK(view->kind() == canview::CanRecordKind::TransportGap);
     NX_CHECK(!view->is_frame());
+    NX_CHECK(canview::meta_gap_reason(view->meta) == canview::GapReason::HardwareSequence);
     NX_CHECK(view->gap_count() == 5U);
     NX_CHECK(canview::is_loss(view->kind()));
+}
+
+void test_ring_no_runtime_growth() {
+    auto ring = canview::CanRecordRing::create(16U);
+    NX_CHECK(ring.has_value());
+    if (!ring) {
+        return;
+    }
+    const std::uint8_t meta = canview::pack_frame_meta(canview::CanRecordKind::Frame);
+    const std::size_t mapped_before = ring->mapped_bytes();
+    const std::size_t capacity_before = ring->capacity();
+    for (std::uint64_t index = 0U; index < 100U; ++index) {
+        static_cast<void>(
+            ring->push(make_frame(index), 0, canview::CanRecordView::no_node, meta, 0U, 0U));
+    }
+    // @scenario hw/can/viewer#No runtime growth
+    NX_CHECK(ring->capacity() == capacity_before);
+    NX_CHECK(ring->mapped_bytes() == mapped_before);
+    NX_CHECK(ring->evictions() == 84U);
 }
 
 void test_budget_ring() {
@@ -221,6 +243,7 @@ void run_ring_tests() {
     test_ring_creation();
     test_ring_push_find_evict();
     test_synthetic_record();
+    test_ring_no_runtime_growth();
     test_budget_ring();
     test_ring_move_assignment();
     test_queues_single_thread();

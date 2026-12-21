@@ -1,5 +1,70 @@
 # Changelog
 
+## Unreleased — scenario-traceability-wave4
+
+Bind the complete scenario sets of four more capabilities with truthful
+`@scenario` annotations in existing tests only, extend the scenario-map scanner
+to tool-local `tools/*/tests/`, and raise/add the scenario ratchet global and
+module floors (ADR 0072), with no production, header, `src/`, tool
+implementation, CMake or spec-delta changes.
+
+- **Bindings.** Bound all 266 scenarios of `hw/can/viewer` (96),
+  `logging/multi-producer` (58), `chrono/time-base` (57) and `exec/logging`
+  (55) in existing `tools/nexigen-canview/tests/`, `tests/logging/`,
+  `tests/chrono/` and `tests/exec/` suites, adding focused deterministic
+  tests/assertions where existing suites lacked an explicit verifier.
+  Bounded-evidence caveats (canview default heatmap axis/UI warning, logging
+  steady-state instruction/seam checks, exec forced-stop record) are recorded
+  in ADR 0072. `quality/scenario-map.tsv` regenerates to **1 042 data rows /
+  1 042 unique annotations** at **1 042 / 4 356 = 23.92 %** (measured
+  23.9210 %), residual **3 314** unbound scenarios; all headings unique,
+  0 duplicate annotations, source paths under `tests/` or `tools/*/tests/`,
+  existing 776 pair/source bindings preserved (line shifts only).
+- **Tool-local scanner.** `cmake/gen_scenario_map.py` scans both `tests/**` and
+  tool-local `tools/*/tests/**` with the same suffix set, validation,
+  duplicate-heading rules, `test_id` and TSV schema; `--self-test` adds a
+  synthetic `tools/nexigen-demo/tests/demo_test.cpp` fixture proving tool-local
+  source recording. `docs/agents/quality-gates.md` states the expanded roots;
+  `quality/traceability.tsv` `hw/can/viewer` and `hw/can/viewer-session` rows
+  include `nexigen_canview_tests`.
+- **Ratchet (ADR 0072).** Updated only `traceability.scenario` rows in
+  `quality/ratchet.tsv` (63 → 64 gates): global `-` 17.72 → **23.92**, `hw`
+  7.29 → **33.24**, `logging` 15.61 → **30.22**, added `chrono` **24.46**,
+  `exec` 49.45 → **61.43** (target 100.0 dated 2027-03-31, ADR 0072); kept
+  `app` 40.82, `com` 68.02, `metrics` 23.68, `core` 8.63, `canopen` 8.10 and
+  `synchro` 100.0 rows byte-identical.
+- **Docs and evidence.** Added
+  `docs/adr/0072-scenario-traceability-wave4.md` with baseline, capability
+  table, exact annotation-to-test mapping/evidence, tool-local scanner
+  decision, bounded-evidence notes, ratchet rows, residual 3 314 and next-wave
+  candidates; updated `docs/agents/quality-gates.md`, `docs/architecture.md`,
+  `docs/project-brief.md`, `docs/project-overview.md`,
+  `docs/project-overview-rus.md` (+ regenerated paired `.doc`),
+  `quality/traceability.tsv` `quality/definition-of-done` note and this
+  changelog. No spec delta (`.openspec.yaml` keeps `skip_specs: true`).
+- **Verification.** `gen_scenario_map.py --self-test/--check` (1 042 bound,
+  all 64 ratchet gates within floors), `check_ratchet.py --root .` (64 gates),
+  `check_traceability.py`, `check_docs_links.py`, `check_vocabulary.py`,
+  `check_complexity.py --threshold 15`, `scripts/run-quality-gates.sh`,
+  `report_test_cycle.py --self-test`, `openspec validate
+  scenario-traceability-wave4 --strict` before archive and archived validation
+  (355 passed / 0 failed), affected suites in COM (`build-release-com`) and
+  COM-free (`build-verify`) builds plus all 19 `nexigen_canview_*` tests in
+  `build-canview`. Canonical coverage tiers sequentially with `-j 64` were
+  green with floors/exclusions unchanged: `coverage` 212 s (report 179.98 s /
+  192 s budget; total 27 077 / 27 999 = 96.7 %, branches 15 327 / 17 681 =
+  86.7 %), `coverage-com` 372 s (report 282.23 s / 309 s budget). Full
+  sequential eight-cell `scripts/run-test-matrix.sh -j 64`: all eight PASS,
+  zero failures, only existing named skips (`can_vcan_smoke`;
+  `nexigen_install_surface_test` in COM-free cells): debug-nocom 103 s,
+  debug-com 183 s, release-nocom 101 s, release-com 180 s, tsan-nocom 128 s,
+  tsan-com 213 s, asan-nocom 121 s, asan-com 215 s; report-only
+  `report_test_cycle.py --root .` warns only for debug-nocom (103 s > 101 s
+  budget) and asan-nocom (121 s > 114 s), no budgets tightened. `graphify
+  update .`; archive facts verified with `expected-facts.tsv` and append-only
+  `amendment.md` updates across all 23 predecessor archives; no generated
+  logs/reports committed.
+
 ## Unreleased — enforce-archived-facts
 
 Enforce archived change `expected-facts.tsv` in the normal architecture-docs

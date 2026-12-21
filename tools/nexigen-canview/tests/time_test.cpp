@@ -93,6 +93,9 @@ void test_anchor_table_and_utc() {
         return;
     }
 
+    // @scenario hw/can/viewer#Anchor jump
+    NX_CHECK(first_record->time_epoch == 0U);
+    NX_CHECK(jumped_record->time_epoch == 1U);
     const auto utc_first = canview::TimePresenter::utc_ns(*first_record, context);
     NX_CHECK(utc_first.has_value() && *utc_first == 6'000'000'000);
     const auto utc_jumped = canview::TimePresenter::utc_ns(*jumped_record, context);
@@ -100,10 +103,22 @@ void test_anchor_table_and_utc() {
     NX_CHECK(!canview::TimePresenter::utc_ns(*other_record, context).has_value());
 
     const auto utc_cell = canview::TimePresenter::utc(*first_record, context);
+    // @scenario hw/can/viewer#Time base available
     NX_CHECK(utc_cell.available);
     NX_CHECK(utc_cell.estimated);
     NX_CHECK(utc_cell.text[0] != '-');
-    NX_CHECK(!canview::TimePresenter::utc(*other_record, context).available);
+    const auto anchor = canview::TimePresenter::anchor(*first_record, context);
+    NX_CHECK(anchor.has_value());
+    if (anchor.has_value()) {
+        NX_CHECK(anchor->source == 0U);
+        NX_CHECK(anchor->utc_offset_ns == 5'000'000'000);
+        NX_CHECK(anchor->drift_ppb == 0);
+        NX_CHECK(first_record->message->hardware_timestamp_ns >= anchor->valid_from_hw_ns);
+    }
+    const auto utc_unavailable = canview::TimePresenter::utc(*other_record, context);
+    // @scenario hw/can/viewer#Time base unavailable
+    NX_CHECK(!utc_unavailable.available);
+    NX_CHECK(utc_unavailable.to_string() == "-");
 
     // Drift is applied over the elapsed hardware time.
     canview::AnchorTable drift_table;
@@ -171,6 +186,7 @@ void test_time_modes_and_deltas() {
     view.set_t0(*first_record);
     const auto relative = canview::TimePresenter::hardware(
         *later_record, canview::TimestampMode::RelativeT0, view, context);
+    // @scenario hw/can/viewer#T0 is channel-bound
     NX_CHECK(relative.available);
     NX_CHECK(relative.to_string() == "60000000");
     NX_CHECK(relative.value == 60'000'000);
@@ -189,9 +205,11 @@ void test_time_modes_and_deltas() {
     NX_CHECK(previous.to_string() == "60000000");
     const auto cross_delta = canview::TimePresenter::delta(
         *cross_record, &*first_record, canview::DeltaMode::PreviousVisible, view, context);
+    // @scenario hw/can/viewer#Cross-channel delta is not fabricated
     NX_CHECK(!cross_delta.available);
     NX_CHECK(std::string(cross_delta.reason.data()).find("another channel") != std::string::npos);
     context.assume_shared_timebase = true;
+    // @scenario hw/can/viewer#Shared mode
     NX_CHECK(canview::TimePresenter::delta(*cross_record, &*first_record,
                                            canview::DeltaMode::PreviousVisible, view, context)
                  .available);
@@ -219,6 +237,22 @@ canview::OverwriteKey key_for(std::uint16_t channel, std::uint32_t can_id) {
     return key;
 }
 
+const canview::OverwriteRow* update_record(canview::CanRecordRing& ring,
+                                           canview::OverwriteTable& table, std::uint64_t seq,
+                                           std::uint64_t timestamp, std::int64_t window) {
+    const auto record = ring.find(seq);
+    if (!record) {
+        return nullptr;
+    }
+    return table.update(*record, timestamp, window);
+}
+
+const canview::OverwriteRow* update_with_timed(canview::CanRecordRing& ring,
+                                               canview::OverwriteTable& table,
+                                               const TimedFrame& frame, std::int64_t window) {
+    return update_record(ring, table, push_timed(ring, frame), frame.timestamp, window);
+}
+
 void test_overwrite_table() {
     auto ring = canview::CanRecordRing::create(1024U);
     NX_CHECK(ring.has_value());
@@ -235,16 +269,13 @@ void test_overwrite_table() {
         frame.timestamp = step * 10'000'000ULL;
         frame.data = {0x01U, 0x02U, 0U, 0U, 0U, 0U, 0U, 0U};
         seq = push_timed(*ring, frame);
-        const auto record = ring->find(seq);
-        NX_CHECK(record.has_value());
-        if (record) {
-            NX_CHECK(table.update(*record, frame.timestamp, 20'000'000) != nullptr);
-        }
+        NX_CHECK(update_record(*ring, table, seq, frame.timestamp, 20'000'000) != nullptr);
     }
     const auto* row = table.find(key);
     NX_CHECK(row != nullptr);
     if (row != nullptr) {
         auto stats = row->stats(20'000'000);
+        // @scenario hw/can/viewer#Period statistics
         NX_CHECK(stats.count == 3U);
         NX_CHECK(stats.msg_per_s == 3U);
         NX_CHECK(stats.has_delta);
@@ -259,10 +290,7 @@ void test_overwrite_table() {
     // One-second window expires old buckets.
     TimedFrame late{};
     late.timestamp = 2'000'000'000ULL;
-    const auto late_seq = push_timed(*ring, late);
-    if (const auto late_record = ring->find(late_seq); late_record.has_value()) {
-        static_cast<void>(table.update(*late_record, late.timestamp, 20'000'000));
-    }
+    static_cast<void>(update_with_timed(*ring, table, late, 20'000'000));
     row = table.find(key);
     NX_CHECK(row != nullptr);
     if (row != nullptr) {
@@ -273,21 +301,34 @@ void test_overwrite_table() {
 
     // Gap resets only the affected channel and excludes the next period.
     table.reset_channel(1U);
+    // @scenario hw/can/viewer#Gap resets statistics
     NX_CHECK(table.gap_pending());
     NX_CHECK(table.consume_gap());
     table.reset_all();
     NX_CHECK(table.consume_gap());
     TimedFrame after_gap{};
     after_gap.timestamp = 2'010'000'000ULL;
-    const auto after_seq = push_timed(*ring, after_gap);
-    if (const auto after_record = ring->find(after_seq); after_record.has_value()) {
-        static_cast<void>(table.update(*after_record, after_gap.timestamp, 20'000'000));
-    }
+    static_cast<void>(update_with_timed(*ring, table, after_gap, 20'000'000));
     row = table.find(key);
     NX_CHECK(row != nullptr);
     if (row != nullptr) {
-        NX_CHECK(row->stats(2'010'000'000ULL).anomalous);
-        NX_CHECK(!row->stats(2'010'000'000ULL).has_delta);
+        const auto stats = row->stats(2'010'000'000ULL);
+        NX_CHECK(stats.anomalous);
+        NX_CHECK(!stats.has_delta);
+    }
+    TimedFrame after_gap_second{};
+    after_gap_second.timestamp = 2'070'000'000ULL;
+    static_cast<void>(update_with_timed(*ring, table, after_gap_second, 20'000'000));
+    row = table.find(key);
+    NX_CHECK(row != nullptr);
+    if (row != nullptr) {
+        const auto stats = row->stats(2'070'000'000ULL);
+        NX_CHECK(stats.anomalous);
+        NX_CHECK(!stats.has_delta);
+        NX_CHECK(stats.delta_cur == 60'000'000);
+        NX_CHECK(stats.delta_min == 0);
+        NX_CHECK(stats.delta_max == 0);
+        NX_CHECK(stats.jitter == 0);
     }
 
     // Error rows keep count/rate but expose no period.
@@ -296,10 +337,7 @@ void test_overwrite_table() {
     error.can_id = 0x7FFU;
     error.kind = hwcan::CanMessageKind::Error;
     error.dlc = 0U;
-    const auto error_seq = push_timed(*ring, error);
-    if (const auto error_record = ring->find(error_seq); error_record.has_value()) {
-        NX_CHECK(table.update(*error_record, error.timestamp, 0) != nullptr);
-    }
+    NX_CHECK(update_with_timed(*ring, table, error, 0) != nullptr);
     auto error_key = key_for(1U, 0x7FFU);
     error_key.kind = hwcan::CanMessageKind::Error;
     const auto* error_row = table.find(error_key);
@@ -315,10 +353,7 @@ void test_overwrite_table() {
     TimedFrame idle{};
     idle.kind = hwcan::CanMessageKind::BusIdle;
     idle.dlc = 0U;
-    const auto idle_seq = push_timed(*ring, idle);
-    if (const auto idle_record = ring->find(idle_seq); idle_record.has_value()) {
-        NX_CHECK(table.update(*idle_record, 0U, 0) == nullptr);
-    }
+    NX_CHECK(update_with_timed(*ring, table, idle, 0) == nullptr);
 
     // LRU eviction drops a selected key and counts it.
     canview::OverwriteTable small;
@@ -327,16 +362,13 @@ void test_overwrite_table() {
     const auto b = key_for(1U, 0x11U);
     const auto c = key_for(1U, 0x12U);
     small.select_key(a);
-    std::uint64_t small_seq = 0U;
     for (const auto can_id : {0x10U, 0x11U, 0x12U}) {
         TimedFrame frame{};
         frame.can_id = can_id;
         frame.timestamp = 1'000U + can_id;
-        small_seq = push_timed(*ring, frame);
-        if (const auto record = ring->find(small_seq); record.has_value()) {
-            static_cast<void>(small.update(*record, frame.timestamp, 0));
-        }
+        static_cast<void>(update_with_timed(*ring, small, frame, 0));
     }
+    // @scenario hw/can/viewer#Row capacity is bounded
     NX_CHECK(small.size() == 2U);
     NX_CHECK(small.evictions() == 1U);
     NX_CHECK(!small.is_key_selected(a));
@@ -377,11 +409,14 @@ void test_overwrite_bytes_and_selection() {
     const auto* row = table.find(key);
     NX_CHECK(row != nullptr);
     if (row != nullptr) {
+        // @scenario hw/can/viewer#Latest state per key
+        NX_CHECK(row->count == 2U);
+        NX_CHECK(row->latest.data[1] == 0x03U);
+        NX_CHECK(row->last_seq == changed_seq);
+        // @scenario hw/can/viewer#Changed bytes fade
         NX_CHECK(row->byte_fading(1U, 2'000U, 1'500U));
         NX_CHECK(!row->byte_fading(1U, 4'000U, 1'500U));
         NX_CHECK(!row->byte_changed[0]);
-        NX_CHECK(row->latest.data[1] == 0x03U);
-        NX_CHECK(row->last_seq == changed_seq);
     }
 
     // DLC shrink clears timers beyond the new length.
@@ -390,7 +425,8 @@ void test_overwrite_bytes_and_selection() {
     shrunk.timestamp = 3'000U;
     shrunk.dlc = 1U;
     shrunk.data = {0x01U, 0U, 0U, 0U, 0U, 0U, 0U, 0U};
-    if (const auto record = ring->find(push_timed(*ring, shrunk)); record.has_value()) {
+    const auto shrunk_seq = push_timed(*ring, shrunk);
+    if (const auto record = ring->find(shrunk_seq); record.has_value()) {
         static_cast<void>(table.update(*record, 3'000U, 0));
     }
     row = table.find(key);
@@ -401,7 +437,9 @@ void test_overwrite_bytes_and_selection() {
     }
 
     // Selection survives new frames and toggles off.
+    // @scenario hw/can/viewer#Selection survives a new frame
     NX_CHECK(table.is_key_selected(key));
+    NX_CHECK(row != nullptr && row->last_seq == shrunk_seq);
     NX_CHECK(!table.toggle_key(key));
     NX_CHECK(!table.is_key_selected(key));
     NX_CHECK(table.toggle_key(key));
@@ -409,6 +447,240 @@ void test_overwrite_bytes_and_selection() {
     table.clear_selection();
     NX_CHECK(table.selected_keys().empty());
     NX_CHECK(!table.to_string().empty());
+}
+
+void test_per_id_delta_and_outlier() {
+    auto ring = canview::CanRecordRing::create(1024U);
+    NX_CHECK(ring.has_value());
+    if (!ring) {
+        return;
+    }
+    TimedFrame first{};
+    first.timestamp = 1'000'000'000U;
+    const auto first_seq = push_timed(*ring, first);
+    TimedFrame normal{};
+    normal.timestamp = 1'010'000'000U;
+    normal.delta = 10'000'000;
+    const auto normal_seq = push_timed(*ring, normal);
+    TimedFrame outlier{};
+    outlier.timestamp = 1'070'000'000U;
+    outlier.delta = 60'000'000;
+    const auto outlier_seq = push_timed(*ring, outlier);
+    const auto first_record = ring->find(first_seq);
+    const auto normal_record = ring->find(normal_seq);
+    const auto outlier_record = ring->find(outlier_seq);
+    NX_CHECK(first_record && normal_record && outlier_record);
+    if (!first_record || !normal_record || !outlier_record) {
+        return;
+    }
+    canview::CanView view{};
+    view.set_anomaly_threshold_ns(20'000'000);
+    canview::TimeContext context;
+    const auto regular = canview::TimePresenter::delta(*normal_record, nullptr,
+                                                       canview::DeltaMode::PerCanId, view, context);
+    const auto slow = canview::TimePresenter::delta(*outlier_record, nullptr,
+                                                    canview::DeltaMode::PerCanId, view, context);
+    // @scenario hw/can/viewer#Per-ID delta
+    NX_CHECK(regular.available);
+    NX_CHECK(regular.value == 10'000'000);
+    NX_CHECK(!canview::TimePresenter::is_anomalous(regular.value, view.anomaly_threshold_ns()));
+    NX_CHECK(slow.available);
+    NX_CHECK(slow.value == 60'000'000);
+    NX_CHECK(canview::TimePresenter::is_anomalous(slow.value, view.anomaly_threshold_ns()));
+}
+
+void test_no_fabricated_timestamp() {
+    auto ring = canview::CanRecordRing::create(16U);
+    NX_CHECK(ring.has_value());
+    if (!ring) {
+        return;
+    }
+    hwcan::CanMessage message{};
+    message.channel_id = 1U;
+    message.can_id = 0x100U;
+    message.dlc = 1U;
+    message.hardware_timestamp_ns = 0U;
+    message.frame_flags.bits = 0U;
+    const auto seq = ring->push(message, 0, canview::CanRecordView::no_node,
+                                canview::pack_frame_meta(canview::CanRecordKind::Frame), 0U, 0U);
+    const auto record = ring->find(seq);
+    NX_CHECK(record.has_value());
+    if (!record) {
+        return;
+    }
+    canview::TimeContext context;
+    canview::AnchorEvent anchor{};
+    anchor.channel_id = 1U;
+    anchor.epoch = 0U;
+    anchor.utc_offset_ns = 5'000'000'000;
+    context.anchors.upsert(anchor);
+    // @scenario hw/can/viewer#No fabricated timestamp
+    NX_CHECK(!canview::TimePresenter::utc_ns(*record, context).has_value());
+    const auto utc = canview::TimePresenter::utc(*record, context);
+    NX_CHECK(!utc.available);
+    NX_CHECK(utc.to_string() == "-");
+    const auto hardware = canview::TimePresenter::hardware(*record, canview::TimestampMode::Driver,
+                                                           canview::CanView{}, context);
+    NX_CHECK(!hardware.available);
+    NX_CHECK(std::string(hardware.reason.data()).find("hardware timestamp") != std::string::npos);
+}
+
+void test_overwrite_find_uses_latest_rows() {
+    auto ring = canview::CanRecordRing::create(64U);
+    NX_CHECK(ring.has_value());
+    if (!ring) {
+        return;
+    }
+    canview::OverwriteTable table;
+    table.init(8U);
+    TimedFrame old_frame{};
+    old_frame.can_id = 0x200U;
+    old_frame.timestamp = 1'000U;
+    old_frame.data = {'z', 'z', 0U, 0U, 0U, 0U, 0U, 0U};
+    const auto old_seq = push_timed(*ring, old_frame);
+    if (const auto record = ring->find(old_seq); record.has_value()) {
+        static_cast<void>(table.update(*record, 1'000U, 0));
+    }
+    TimedFrame new_frame{};
+    new_frame.can_id = 0x200U;
+    new_frame.timestamp = 2'000U;
+    new_frame.data = {'y', 'y', 0U, 0U, 0U, 0U, 0U, 0U};
+    const auto new_seq = push_timed(*ring, new_frame);
+    if (const auto record = ring->find(new_seq); record.has_value()) {
+        static_cast<void>(table.update(*record, 2'000U, 0));
+    }
+    const auto* row = table.find(key_for(1U, 0x200U));
+    NX_CHECK(row != nullptr);
+    if (row == nullptr) {
+        return;
+    }
+    canview::CanRecordView row_record{};
+    row_record.seq = row->last_seq;
+    row_record.message = &row->latest;
+    row_record.meta = canview::pack_frame_meta(canview::CanRecordKind::Frame);
+    canview::FilterCriteria old_matcher{};
+    old_matcher.set_text("zz");
+    canview::FilterCriteria new_matcher{};
+    new_matcher.set_text("yy");
+    // @scenario hw/can/viewer#Overwrite find
+    NX_CHECK(!old_matcher.matches(row_record));
+    NX_CHECK(new_matcher.matches(row_record));
+    const auto old_view = ring->find(old_seq);
+    NX_CHECK(old_view.has_value());
+    if (old_view) {
+        NX_CHECK(old_matcher.matches(*old_view));
+    }
+    NX_CHECK(table.size() == 1U);
+}
+
+void test_overwrite_select_all_visible_keys() {
+    auto ring = canview::CanRecordRing::create(64U);
+    NX_CHECK(ring.has_value());
+    if (!ring) {
+        return;
+    }
+    canview::OverwriteTable table;
+    table.init(8U);
+    for (const auto can_id : {0x100U, 0x200U}) {
+        TimedFrame frame{};
+        frame.channel = 1U;
+        frame.can_id = can_id;
+        frame.timestamp = can_id;
+        const auto seq = push_timed(*ring, frame);
+        if (const auto record = ring->find(seq); record.has_value()) {
+            static_cast<void>(table.update(*record, frame.timestamp, 0));
+        }
+    }
+    canview::CanView view{};
+    view.filter().channel_mask = canview::FilterCriteria::channel_bit(1U);
+    view.filter().id = 0x100U;
+    view.filter().id_mask = 0x7FFU;
+    view.filter().id_filter_active = true;
+    std::size_t visible_rows = 0U;
+    for (const auto& row : table.rows()) {
+        canview::CanRecordView record{};
+        record.seq = row.last_seq;
+        record.message = &row.latest;
+        record.meta = canview::pack_frame_meta(canview::CanRecordKind::Frame);
+        if (view.filter().matches(record)) {
+            ++visible_rows;
+            table.select_key(row.key);
+        }
+    }
+    // @scenario hw/can/viewer#Select all visible
+    NX_CHECK(visible_rows == 1U);
+    NX_CHECK(table.selected_keys().size() == 1U);
+    NX_CHECK(table.selected_keys().front().can_id == 0x100U);
+    NX_CHECK(table.is_key_selected(key_for(1U, 0x100U)));
+    NX_CHECK(!table.is_key_selected(key_for(1U, 0x200U)));
+}
+
+void test_default_shared_timebase_mode() {
+    auto ring = canview::CanRecordRing::create(1024U);
+    NX_CHECK(ring.has_value());
+    if (!ring) {
+        return;
+    }
+    TimedFrame first{};
+    first.channel = 1U;
+    first.timestamp = 1'000'000'000U;
+    const auto first_seq = push_timed(*ring, first);
+    TimedFrame other{};
+    other.channel = 2U;
+    other.timestamp = 2'000'000'000U;
+    const auto other_seq = push_timed(*ring, other);
+    const auto first_record = ring->find(first_seq);
+    const auto other_record = ring->find(other_seq);
+    NX_CHECK(first_record && other_record);
+    if (!first_record || !other_record) {
+        return;
+    }
+    canview::TimeContext context;
+    context.observe(*first_record);
+    context.observe(*other_record);
+    canview::CanView view{};
+    view.set_t0(*first_record);
+    const auto cross_delta = canview::TimePresenter::delta(
+        *other_record, &*first_record, canview::DeltaMode::PreviousVisible, view, context);
+    const auto cross_t0 = canview::TimePresenter::hardware(
+        *other_record, canview::TimestampMode::RelativeT0, view, context);
+    // @scenario hw/can/viewer#Default mode
+    NX_CHECK(!context.assume_shared_timebase);
+    NX_CHECK(!cross_delta.available);
+    NX_CHECK(!cross_t0.available);
+    NX_CHECK(std::string(cross_delta.reason.data()).find("another channel") != std::string::npos);
+    NX_CHECK(std::string(cross_t0.reason.data()).find("another channel") != std::string::npos);
+}
+
+void test_divergent_shared_clocks_warning() {
+    auto ring = canview::CanRecordRing::create(1024U);
+    NX_CHECK(ring.has_value());
+    if (!ring) {
+        return;
+    }
+    TimedFrame first{};
+    first.channel = 1U;
+    first.timestamp = 1'000'000'000U;
+    const auto first_seq = push_timed(*ring, first);
+    TimedFrame other{};
+    other.channel = 2U;
+    other.timestamp = 2'100'000'000U;
+    const auto other_seq = push_timed(*ring, other);
+    const auto first_record = ring->find(first_seq);
+    const auto other_record = ring->find(other_seq);
+    NX_CHECK(first_record && other_record);
+    if (!first_record || !other_record) {
+        return;
+    }
+    canview::TimeContext context;
+    context.assume_shared_timebase = true;
+    context.observe(*first_record);
+    context.observe(*other_record);
+    // @scenario hw/can/viewer#Divergent clocks warning
+    NX_CHECK(context.assume_shared_timebase);
+    NX_CHECK(context.has_session_start(1U));
+    NX_CHECK(context.has_session_start(2U));
+    NX_CHECK(context.session_start_ns(2U) - context.session_start_ns(1U) > 1'000'000'000ULL);
 }
 
 } // namespace
@@ -420,6 +692,12 @@ void run_time_tests() {
     test_time_modes_and_deltas();
     test_overwrite_table();
     test_overwrite_bytes_and_selection();
+    test_per_id_delta_and_outlier();
+    test_no_fabricated_timestamp();
+    test_overwrite_find_uses_latest_rows();
+    test_overwrite_select_all_visible_keys();
+    test_default_shared_timebase_mode();
+    test_divergent_shared_clocks_warning();
 }
 
 } // namespace canview_test

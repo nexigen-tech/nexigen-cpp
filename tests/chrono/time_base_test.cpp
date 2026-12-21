@@ -62,6 +62,25 @@
 #include <nexigen/chrono/time_base_block.hpp>
 #include <nexigen/chrono/time_base_history_entry.hpp>
 #include <nexigen/chrono/time_base_status.hpp>
+#include <nexigen/recorder/time_base_resolver.hpp>
+#include <nexigen/recorder/wire_types.hpp>
+
+// The post-hoc resolution scenarios are implemented by the recorder resolver.
+// Compile its production unit into this existing chrono test translation unit
+// so those scenarios are verified against the real implementation without
+// changing the test target graph; the layout guard is the one small predicate
+// defined by the recorder formatting unit, duplicated here verbatim.
+#include "../../src/recorder/time_base_resolver.cpp"
+
+namespace nexigen::recorder {
+bool TimeBasePayload::has_current_layout() const noexcept {
+    return layout == kTimeBasePayloadLayout && domain_count <= kTimeBaseMaxRows &&
+           static_cast<std::uint8_t>(status) <=
+               static_cast<std::uint8_t>(nexigen::chrono::TimeBaseStatus::Lost) &&
+           static_cast<std::uint8_t>(sync_mode) <=
+               static_cast<std::uint8_t>(nexigen::chrono::SyncMode::Holdover);
+}
+} // namespace nexigen::recorder
 
 using namespace nexigen::chrono;
 
@@ -240,11 +259,14 @@ void test_time_base_layout() {
     NX_CHECK(block.find(9U) == nullptr);
 
     // Affine evaluation, positive and negative deltas.
+    // @scenario chrono/time-base#Map converts a native instant
     NX_CHECK(canonical_from_native(block.rows[0], 1'500U) == 5'500);
     NX_CHECK(canonical_from_native(block.rows[0], 500U) == 4'500);
+    // @scenario chrono/time-base#Reverse map converts a hub instant
     NX_CHECK(native_from_canonical(block.rows[0], 5'500) == 1'500U);
 
     // Validity in both domains.
+    // @scenario chrono/time-base#Validity is expressed in both domains
     NX_CHECK(contains_native(block.rows[0], 0U));
     NX_CHECK(contains_native(block.rows[0], 10'000U));
     NX_CHECK(!contains_native(block.rows[0], 10'001U));
@@ -263,13 +285,20 @@ void test_time_base_serialization() {
     coefficient.native_anchor = 100U;
     coefficient.canonical_anchor_ns = 1'000;
     coefficient.scale_fwd_q32 = 2ULL << 20U;
+    coefficient.scale_rev_q32 = 3ULL << 20U;
+    coefficient.flags = DomainCoefficient::has_reverse_bit;
     coefficient.unc_ns = 55U;
     coefficient.valid_from_native = 10U;
     coefficient.valid_to_native = 1'000U;
     coefficient.valid_from_canonical = 900U;
     coefficient.valid_to_canonical = 3'000U;
+    const char coefficient_name[] = "coeff3";
+    for (std::size_t i = 0; i < sizeof(coefficient_name); ++i) {
+        coefficient.name[i] = coefficient_name[i];
+    }
 
     NX_CHECK(!coefficient.to_string().empty());
+    // @scenario chrono/time-base#Diagnostics are deterministic
     NX_CHECK(std::format("{}", coefficient) == coefficient.to_string());
     NX_CHECK(to_string(coefficient) == coefficient.to_string());
 
@@ -277,14 +306,21 @@ void test_time_base_serialization() {
     to_json(row_json, coefficient);
     DomainCoefficient decoded{};
     from_json(row_json, decoded);
+    // @scenario chrono/time-base#Value structs round-trip
     NX_CHECK(decoded.domain_id == coefficient.domain_id);
     NX_CHECK(decoded.domain_class == coefficient.domain_class);
+    NX_CHECK(decoded.name_view() == "coeff3");
     NX_CHECK(decoded.lock == coefficient.lock);
+    NX_CHECK(decoded.flags == coefficient.flags);
     NX_CHECK(decoded.epoch == coefficient.epoch);
     NX_CHECK(decoded.native_anchor == coefficient.native_anchor);
     NX_CHECK(decoded.canonical_anchor_ns == coefficient.canonical_anchor_ns);
     NX_CHECK(decoded.scale_fwd_q32 == coefficient.scale_fwd_q32);
+    NX_CHECK(decoded.scale_rev_q32 == coefficient.scale_rev_q32);
     NX_CHECK(decoded.unc_ns == coefficient.unc_ns);
+    NX_CHECK(decoded.valid_from_native == coefficient.valid_from_native);
+    NX_CHECK(decoded.valid_to_native == coefficient.valid_to_native);
+    NX_CHECK(decoded.valid_from_canonical == coefficient.valid_from_canonical);
     NX_CHECK(decoded.valid_to_canonical == coefficient.valid_to_canonical);
 
     // Hostile input leaves the row untouched.
@@ -303,10 +339,17 @@ void test_time_base_serialization() {
     snapshot.service_flags = ServiceFlags{static_cast<std::uint32_t>(ServiceFlag::PhcPresent) |
                                           static_cast<std::uint32_t>(ServiceFlag::TaiSynchronized)};
     snapshot.monotonic_raw_ns = 5'000U;
+    snapshot.monotonic_ns = 5'100U;
+    snapshot.tai_ns = 5'200U;
+    snapshot.realtime_ns = 5'300U;
+    snapshot.tai_offset_ns = 37'000'000'000LL;
+    snapshot.utc_offset_ns = -1'000;
+    snapshot.unc_ns = 42U;
     snapshot.domain_count = 1U;
     snapshot.domains[0].domain_id = k_realtime_domain_id;
     snapshot.domains[0].domain_class = TimeDomainClass::SystemClock;
     snapshot.domains[0].lock = LockState::Locked;
+    snapshot.domains[0].flags = 0x5U;
     snapshot.domains[0].epoch = 3U;
     snapshot.domains[0].value = 7'000U;
     NX_CHECK(!snapshot.to_string().empty());
@@ -314,17 +357,44 @@ void test_time_base_serialization() {
     const nlohmann::json snapshot_json = snapshot;
     TimeSnapshot snapshot_back{};
     from_json(snapshot_json, snapshot_back);
+    // @scenario chrono/time-base#Snapshot serializes losslessly
     NX_CHECK(snapshot_back.generation == 11U);
+    NX_CHECK(snapshot_back.boot_token == 0x1234U);
+    NX_CHECK(snapshot_back.status == TimeBaseStatus::Ready);
     NX_CHECK(snapshot_back.sync_mode == SyncMode::PtpSynced);
     NX_CHECK(snapshot_back.service_flags.has(ServiceFlag::PhcPresent));
     NX_CHECK(snapshot_back.service_flags.has(ServiceFlag::TaiSynchronized));
+    NX_CHECK(snapshot_back.monotonic_raw_ns == 5'000U);
+    NX_CHECK(snapshot_back.monotonic_ns == 5'100U);
+    NX_CHECK(snapshot_back.tai_ns == 5'200U);
+    NX_CHECK(snapshot_back.realtime_ns == 5'300U);
+    NX_CHECK(snapshot_back.tai_offset_ns == 37'000'000'000LL);
+    NX_CHECK(snapshot_back.utc_offset_ns == -1'000);
+    NX_CHECK(snapshot_back.unc_ns == 42U);
     NX_CHECK(snapshot_back.domain_count == 1U);
+    NX_CHECK(snapshot_back.domains[0].domain_id == k_realtime_domain_id);
+    NX_CHECK(snapshot_back.domains[0].domain_class == TimeDomainClass::SystemClock);
+    NX_CHECK(snapshot_back.domains[0].lock == LockState::Locked);
+    NX_CHECK(snapshot_back.domains[0].flags == 0x5U);
+    NX_CHECK(snapshot_back.domains[0].epoch == 3U);
     NX_CHECK(snapshot_back.domains[0].value == 7'000U);
+    const TimeSnapshot snapshot_before_hostile = snapshot_back;
+    from_json(nlohmann::json{{"generation", "x"}, {"domains", 5}}, snapshot_back);
+    NX_CHECK(snapshot_back.generation == snapshot_before_hostile.generation);
+    NX_CHECK(snapshot_back.domain_count == snapshot_before_hostile.domain_count);
 
     TimeBaseBlock block{};
     block.status = TimeBaseStatus::Degraded;
+    block.sync_mode = SyncMode::Holdover;
+    block.service_flags.set(ServiceFlag::PhcPresent);
     block.domain_count = 1U;
     block.generation = 9U;
+    block.boot_token = 0x5678U;
+    block.tai_offset_ns = 37;
+    block.utc_offset_ns = -5;
+    block.utc_unc_ns = 77U;
+    block.heartbeat_ns = 123'456U;
+    block.last_snapshot = snapshot;
     block.rows[0] = coefficient;
 
     NX_CHECK(!block.to_string().empty());
@@ -335,14 +405,30 @@ void test_time_base_serialization() {
     to_json(block_json, block);
     TimeBaseBlock decoded_block{};
     from_json(block_json, decoded_block);
+    NX_CHECK(decoded_block.magic == time_base_magic);
+    NX_CHECK(decoded_block.version == time_base_version);
+    NX_CHECK(decoded_block.capacity == time_base_max_domains);
     NX_CHECK(decoded_block.status == TimeBaseStatus::Degraded);
+    NX_CHECK(decoded_block.sync_mode == SyncMode::Holdover);
+    NX_CHECK(decoded_block.service_flags.has(ServiceFlag::PhcPresent));
     NX_CHECK(decoded_block.generation == 9U);
+    NX_CHECK(decoded_block.boot_token == 0x5678U);
+    NX_CHECK(decoded_block.tai_offset_ns == 37);
+    NX_CHECK(decoded_block.utc_offset_ns == -5);
+    NX_CHECK(decoded_block.utc_unc_ns == 77U);
+    NX_CHECK(decoded_block.heartbeat_ns == 123'456U);
+    NX_CHECK(decoded_block.last_snapshot.generation == snapshot.generation);
     NX_CHECK(decoded_block.domain_count == 1U);
     NX_CHECK(decoded_block.rows[0].domain_id == 3U);
+    NX_CHECK(decoded_block.rows[0].scale_fwd_q32 == coefficient.scale_fwd_q32);
+    NX_CHECK(decoded_block.rows[0].scale_rev_q32 == coefficient.scale_rev_q32);
 
     TimeBaseHistoryEntry entry{};
     entry.generation = 9U;
     entry.status = TimeBaseStatus::Degraded;
+    entry.sync_mode = SyncMode::Holdover;
+    entry.service_flags.set(ServiceFlag::StepDetected);
+    entry.gap = true;
     entry.coefficient = coefficient;
     entry.set_boot_uuid("01234567-89ab-cdef-0123-456789abcdef");
     NX_CHECK(entry.boot_uuid_view() == "01234567-89ab-cdef-0123-456789abcdef");
@@ -355,8 +441,12 @@ void test_time_base_serialization() {
     from_json(entry_json, decoded_entry);
     NX_CHECK(decoded_entry.generation == 9U);
     NX_CHECK(decoded_entry.status == TimeBaseStatus::Degraded);
+    NX_CHECK(decoded_entry.sync_mode == SyncMode::Holdover);
+    NX_CHECK(decoded_entry.service_flags.has(ServiceFlag::StepDetected));
+    NX_CHECK(decoded_entry.gap);
     NX_CHECK(decoded_entry.boot_uuid_view() == entry.boot_uuid_view());
     NX_CHECK(decoded_entry.coefficient.domain_id == 3U);
+    NX_CHECK(decoded_entry.coefficient.scale_fwd_q32 == coefficient.scale_fwd_q32);
 }
 
 // --- seqlock (spec chrono/time-base "Shared-memory publication contract").
@@ -378,6 +468,7 @@ void test_time_base_seqlock() {
     writer.publish(staged, 12'345U);
 
     TimeBaseBlock snapshot{};
+    // @scenario chrono/time-base#Late reader gets the current block
     NX_CHECK(reader.read(snapshot));
     NX_CHECK(snapshot.utc_offset_ns == 77);
     NX_CHECK(snapshot.rows[0].domain_id == 77U);
@@ -417,6 +508,7 @@ void test_time_base_seqlock() {
     producer.join();
     consumer.join();
 
+    // @scenario chrono/time-base#Readers never observe a torn block
     NX_CHECK(torn.load() == 0U);
     NX_CHECK(accepted.load() > 0U);
 
@@ -484,10 +576,12 @@ void test_time_base_segment() {
 
     // A second live owner is rejected, not silently shared.
     auto second = TimeBaseSegment::create(name, 1U);
+    // @scenario chrono/time-base#Single writer is enforced
     NX_CHECK(!second.has_value());
     if (!second) {
         NX_CHECK(second.error() == nexigen::core::ErrorCode::Conflict);
     }
+    NX_CHECK(owner->is_owner());
 
     // An empty shared segment is rejected as corrupt instead of mapped.
     {
@@ -640,6 +734,20 @@ void test_time_base_daemon_config() {
     NX_CHECK(untouched.segment_name == loaded.segment_name);
     NX_CHECK(untouched.publish_interval == loaded.publish_interval);
     NX_CHECK(untouched.domains.size() == loaded.domains.size());
+
+    // An invalid domain declaration fails initialization and leaves no block.
+    const std::string invalid_name =
+        "/nexigen-tb-invalid-cfg-" + std::to_string(static_cast<long>(::getpid()));
+    const std::string invalid_config = write_temp_text(
+        std::string{"{\"segment_name\":\""} + invalid_name + "\",\"domains\":[{\"name\":\"\"}]}");
+    NX_CHECK(!invalid_config.empty());
+    TimeBaseDaemonConfig invalid_destination{};
+    NX_CHECK(!load_time_base_daemon_config(invalid_config, invalid_destination).has_value());
+    ::unlink(invalid_config.c_str());
+    const auto unpublished = nexigen::chrono::detail::TimeBaseSegment::attach(invalid_name);
+    // @scenario chrono/time-base#Invalid configuration is rejected before publication
+    NX_CHECK(!unpublished.has_value());
+    NX_CHECK(!unpublished.has_value() && unpublished.error() == nexigen::core::ErrorCode::NotFound);
 }
 
 // --- host-domain sampling (spec chrono/time-base "Canonical monotonic scale",
@@ -711,11 +819,15 @@ void test_host_domains() {
         sample_host_domains(source, block, 0x42U, 1'000'000U,
                             /*counter_scale_fwd_q32=*/0U, /*publish_tsc=*/false);
     NX_CHECK(result.rows == 1U);
+    // @scenario chrono/time-base#Ready with no hardware
     NX_CHECK(result.status == TimeBaseStatus::Ready);
     NX_CHECK(block.domain_count == 1U);
+    // @scenario chrono/time-base#Canonical row is always present
     NX_CHECK(block.rows[0].domain_id == k_monotonic_raw_domain_id);
     NX_CHECK(block.rows[0].domain_class == TimeDomainClass::SystemClock);
     NX_CHECK(block.rows[0].scale_fwd_q32 == (1ULL << 32U));
+    NX_CHECK(block.rows[0].scale_rev_q32 == (1ULL << 32U));
+    NX_CHECK(block.rows[0].flags == DomainCoefficient::has_reverse_bit);
     NX_CHECK(block.rows[0].epoch == 0x42U);
     NX_CHECK(block.rows[0].unc_ns == 0U);
     NX_CHECK(canonical_from_native(block.rows[0], state.mono_ns) ==
@@ -733,7 +845,9 @@ void test_host_domains() {
     state.synchronized = false;
     result = sample_host_domains(source, block, 0x42U, 1'000'000U, 1ULL << 32U, true);
     NX_CHECK(result.rows == 1U);
+    // @scenario chrono/time-base#Incoherent counters are rejected
     NX_CHECK(result.status == TimeBaseStatus::Degraded);
+    NX_CHECK(block.find(k_host_counter_domain_id) == nullptr);
 
     // Eligible counter publishes a measured TSC row.
     state.synchronized = true;
@@ -743,12 +857,32 @@ void test_host_domains() {
     const DomainCoefficient* tsc = block.find(k_host_counter_domain_id);
     NX_CHECK(tsc != nullptr);
     if (tsc != nullptr) {
+        // @scenario chrono/time-base#Coherent counter is published
         NX_CHECK(tsc->domain_class == TimeDomainClass::CycleCounter);
         NX_CHECK(tsc->lock == LockState::Locked);
         NX_CHECK(tsc->scale_fwd_q32 == (1ULL << 32U));
+        NX_CHECK(tsc->unc_ns > 0U);
         NX_CHECK(canonical_from_native(*tsc, state.ticks + 500U) ==
                  static_cast<std::int64_t>(state.mono_ns + 500U));
+        NX_CHECK(block.rows[0].domain_id == k_monotonic_raw_domain_id);
     }
+    // @scenario chrono/time-base#Host cycle counter is an ordinary domain
+    NX_CHECK(tsc != nullptr && tsc->domain_class == TimeDomainClass::CycleCounter);
+
+    // A zero measured scale is rejected and degrades the settled block.
+    TimeBaseBlock zero_scale_block{};
+    const HostDomainResult zero_scale =
+        sample_host_domains(source, zero_scale_block, 0x42U, 1'000'000U, 0U, true);
+    DomainCoefficient zero_reverse{};
+    zero_reverse.domain_id = 7U;
+    zero_reverse.scale_fwd_q32 = 1ULL << 32U;
+    zero_reverse.scale_rev_q32 = 0U;
+    zero_reverse.flags = DomainCoefficient::has_reverse_bit;
+    // @scenario chrono/time-base#Non-positive scale is rejected
+    NX_CHECK(!TimeBasePublisher::row_publishable(zero_reverse));
+    NX_CHECK(zero_scale.status == TimeBaseStatus::Degraded);
+    NX_CHECK(zero_scale.rows == 1U);
+    NX_CHECK(zero_scale_block.find(k_host_counter_domain_id) == nullptr);
 
     // A zero counter read is not a valid domain.
     state.ticks = 0U;
@@ -1071,11 +1205,14 @@ void test_time_base_client() {
         NX_CHECK(hub_instant->value == now + 30U);
     }
     const auto to_realtime = client.convert(from_tsc, k_realtime_domain_id);
+    // @scenario chrono/time-base#Any pair resolves through the hub
     NX_CHECK(to_realtime.has_value());
     if (to_realtime.has_value()) {
         NX_CHECK(to_realtime->epoch == 1U);
+        NX_CHECK(to_realtime->value == now + 1'000'030ULL);
     }
     const auto same = client.convert(from_tsc, k_host_counter_domain_id);
+    // @scenario chrono/time-base#Same domain is the identity
     NX_CHECK(same.has_value() && same->value == from_tsc.value);
     // A same-domain conversion also respects the native validity window.
     NX_CHECK(
@@ -1091,6 +1228,7 @@ void test_time_base_client() {
     NX_CHECK(!client.convert(from_tsc, k_realtime_domain_id, 2U).has_value());
     // A destination row that does not cover the converted hub instant fails
     // instead of extrapolating: realtime is only valid for one second here.
+    // @scenario chrono/time-base#Invalid interval is unresolved
     NX_CHECK(!client
                   .convert(DomainInstant{k_monotonic_raw_domain_id, 0U, now + 2'000'000'000ULL},
                            k_realtime_domain_id)
@@ -1106,14 +1244,24 @@ void test_time_base_client() {
     // Freshness: attached -> holdover -> lost, all on the canonical scale.
     NX_CHECK(client.on_tick(now) == ClientState::Attached);
     NX_CHECK(client.on_tick(now + 60'000'000ULL) == ClientState::Holdover);
+    // The daemon returning inside the window with the same epoch recovers.
+    publish_block(now + 60'000'000ULL, 5U, now + 1'000'000'000ULL);
+    // @scenario chrono/time-base#Recovery inside the window is silent
+    NX_CHECK(client.on_tick(now + 60'000'000ULL) == ClientState::Attached);
+    publish_block(now, 5U, now + 1'000'000'000ULL);
+    // @scenario chrono/time-base#Stale heartbeat is observable
     NX_CHECK(client.on_tick(now + 101'000'000ULL) == ClientState::Lost);
+    // @scenario chrono/time-base#Holdover is bounded
+    NX_CHECK(client.on_tick(now + 102'000'000ULL) == ClientState::Lost);
 
     // A daemon restart that preserves the epoch is transparent.
     publish_block(now + 200'000'000ULL, 5U, now + 2'000'000'000ULL);
+    // @scenario chrono/time-base#Restart with unchanged epochs is transparent
     NX_CHECK(client.on_tick(now + 200'000'000ULL) == ClientState::Attached);
 
     // A non-required domain may disappear without stopping the client.
     publish_block(now + 220'000'000ULL, 5U, now + 2'000'000'000ULL, TimeBaseStatus::Ready, true);
+    // @scenario chrono/time-base#Non-required degradation does not stop the client
     NX_CHECK(client.on_tick(now + 220'000'000ULL) == ClientState::Attached);
     NX_CHECK(client.coefficient(9U) != nullptr);
     publish_block(now + 230'000'000ULL, 5U, now + 2'000'000'000ULL, TimeBaseStatus::Degraded,
@@ -1123,6 +1271,7 @@ void test_time_base_client() {
 
     // An epoch change is immediate loss, without a holdover window.
     publish_block(now + 250'000'000ULL, 6U, now + 2'000'000'000ULL);
+    // @scenario chrono/time-base#Epoch change fails fast
     NX_CHECK(client.on_tick(now + 250'000'000ULL) == ClientState::Lost);
 
     // Attaching while a required domain is absent fails outright.
@@ -1189,7 +1338,15 @@ void test_tsc_probe_tolerates_jitter() {
     const bool certified = probe_tsc_synchronized();
     core::fault_injection::set_fault_hook(nullptr);
     NX_CHECK(g_tsc_jitter_stalled.load(std::memory_order_relaxed));
+    // @scenario chrono/time-base#Scheduling jitter is not counter skew
     NX_CHECK(certified);
+    FakeHostState jitter_state{};
+    jitter_state.synchronized = certified;
+    TimeBaseBlock jitter_block{};
+    const HostDomainResult jitter_result = sample_host_domains(
+        fake_source(jitter_state), jitter_block, 0x42U, 1'000'000U, 1ULL << 32U, true);
+    NX_CHECK(jitter_result.status == TimeBaseStatus::Ready);
+    NX_CHECK(jitter_block.find(k_host_counter_domain_id) != nullptr);
 #else
     std::printf("tsc probe jitter: fault injection disabled; skipped\n");
 #endif
@@ -1226,6 +1383,10 @@ void test_tsc_probe_rejects_skew() {
     core::fault_injection::set_fault_hook(nullptr);
     g_tsc_skew_cpu.store(-1, std::memory_order_relaxed);
     NX_CHECK(!certified);
+    cpu_set_t restored{};
+    CPU_ZERO(&restored);
+    NX_CHECK(::sched_getaffinity(0, sizeof(restored), &restored) == 0);
+    NX_CHECK(CPU_EQUAL(&mask, &restored) != 0);
 #else
     std::printf("tsc probe skew: fault injection disabled; skipped\n");
 #endif
@@ -1264,6 +1425,7 @@ void test_host_domain_production() {
     cpu_set_t restored{};
     CPU_ZERO(&restored);
     NX_CHECK(::sched_getaffinity(0, sizeof(restored), &restored) == 0);
+    // @scenario chrono/time-base#Certification preserves the caller's affinity
     NX_CHECK(CPU_EQUAL(&original, &restored) != 0);
 
     const std::uint64_t scale = measure_counter_scale(source, std::chrono::milliseconds{1});
@@ -1388,6 +1550,7 @@ void test_time_base_publisher() {
 
     // First publication: canonical plus TSC rows, both recorded.
     publisher.publish(now);
+    // @scenario chrono/time-base#Host-only configuration is valid
     NX_CHECK(publisher.status() == TimeBaseStatus::Ready);
     NX_CHECK(publisher.generation() == 4U);
     NX_CHECK(history.entries.size() == 2U);
@@ -1402,11 +1565,15 @@ void test_time_base_publisher() {
     TimeBaseBlock snapshot{};
     NX_CHECK(reader.read(snapshot));
     NX_CHECK(snapshot.status == TimeBaseStatus::Ready);
+    // @scenario chrono/time-base#No hardware domains is a valid configuration
     NX_CHECK(snapshot.domain_count == 2U);
     NX_CHECK(snapshot.generation == publisher.generation());
     NX_CHECK(snapshot.heartbeat_ns == now);
     NX_CHECK(snapshot.service_flags.has(ServiceFlag::HostCounterAvailable));
     NX_CHECK(snapshot.service_flags.has(ServiceFlag::HostCounterSynchronized));
+    // @scenario chrono/time-base#Snapshot references the map generation
+    NX_CHECK(snapshot.last_snapshot.generation == snapshot.generation);
+    NX_CHECK(history.entries[0].generation == snapshot.generation);
 
     // A second publication with an unchanged map records nothing new.
     publisher.publish(now + 1'000'000'000ULL);
@@ -1434,6 +1601,12 @@ void test_time_base_publisher() {
         NX_CHECK(history.entries.back().coefficient.domain_id == k_monotonic_raw_domain_id);
         NX_CHECK(history.entries.back().coefficient.lock == LockState::Unsupported);
     }
+    // @scenario chrono/time-base#Every change is appended
+    NX_CHECK(history.entries[0].generation == 4U);
+    NX_CHECK(history.entries[0].coefficient.lock == LockState::Locked);
+    NX_CHECK(history.entries[1].generation == 4U);
+    NX_CHECK(history.entries[1].coefficient.domain_id == k_host_counter_domain_id);
+    NX_CHECK(history.entries[1].coefficient.lock == LockState::Locked);
 
     // Recovery, then a long silence is recorded as an explicit gap.
     clock.fail_clock = false;
@@ -1448,6 +1621,7 @@ void test_time_base_publisher() {
             saw_gap = true;
         }
     }
+    // @scenario chrono/time-base#Downtime is a gap
     NX_CHECK(saw_gap);
 
     // Shutdown publishes a final Lost block and records a Lost gap in the
@@ -1732,10 +1906,28 @@ void test_time_base_hardware() {
     NX_CHECK(snapshot.service_flags.has(ServiceFlag::DeclaredDomainsComplete));
 
     // The 1 Hz snapshot appears only after one second of publication time.
-    NX_CHECK(snapshot.last_snapshot.domain_count >= 3U);
-    NX_CHECK(snapshot.last_snapshot.generation != 0U);
-    NX_CHECK(snapshot.last_snapshot.sync_mode == SyncMode::Holdover);
-    NX_CHECK(snapshot.last_snapshot.find(nexigen::chrono::device_domain_base) != nullptr);
+    const TimeSnapshot& published_snapshot = snapshot.last_snapshot;
+    NX_CHECK(published_snapshot.domain_count >= 3U);
+    NX_CHECK(published_snapshot.generation != 0U);
+    NX_CHECK(published_snapshot.sync_mode == SyncMode::Holdover);
+    NX_CHECK(published_snapshot.find(nexigen::chrono::device_domain_base) != nullptr);
+
+    // @scenario chrono/time-base#Snapshot carries every domain
+    NX_CHECK(published_snapshot.domain_count == snapshot.domain_count);
+    std::uint32_t snapshot_entries = 0U;
+    for (std::uint32_t i = 0U; i < snapshot.domain_count; ++i) {
+        const DomainCoefficient& row = snapshot.rows[i];
+        const SnapshotDomainValue* const value = published_snapshot.find(row.domain_id);
+        NX_CHECK(value != nullptr);
+        if (value != nullptr) {
+            NX_CHECK(value->domain_id == row.domain_id);
+            NX_CHECK(value->epoch == row.epoch);
+            NX_CHECK(value->lock == row.lock);
+            NX_CHECK(value->value != 0U);
+            ++snapshot_entries;
+        }
+    }
+    NX_CHECK(snapshot_entries == snapshot.domain_count);
 
     // Manual pair: the published row must carry `manual_pair` and not PTM.
     struct ManualHwState {
@@ -1766,8 +1958,10 @@ void test_time_base_hardware() {
     const DomainCoefficient* const manual_row = snapshot.find(18U);
     NX_CHECK(manual_row != nullptr);
     if (manual_row != nullptr) {
+        // @scenario chrono/time-base#Manual pair for legacy modules
         NX_CHECK(manual_row->manual_pair());
         NX_CHECK(!manual_row->ptm_capable());
+        NX_CHECK(manual_row->unc_ns > 0U);
     }
 
     // A declared PHC that never binds degrades the base.
@@ -1788,9 +1982,11 @@ void test_time_base_hardware() {
             TimeBasePublisher::HistorySink{&missing_history, &record_history},
             "01234567-89ab-cdef-0123-456789abcdef",
             0x4D49U};
+        // @scenario chrono/time-base#Declared domain is expected
         NX_CHECK(missing_publisher.missing_domain_count() == 1U);
         missing_publisher.measure(std::chrono::milliseconds{1});
         missing_publisher.publish(now);
+        // @scenario chrono/time-base#Declared but absent domain degrades
         NX_CHECK(missing_publisher.status() == TimeBaseStatus::Degraded);
         TimeBaseBlock missing_block{};
         NX_CHECK(
@@ -1880,6 +2076,19 @@ void test_time_base_history_restart() {
     TimeBaseHistoryEntry first{};
     first.generation = 5U;
     first.status = TimeBaseStatus::Ready;
+    first.coefficient.domain_id = 7U;
+    first.coefficient.domain_class = TimeDomainClass::DeviceClock;
+    first.coefficient.lock = LockState::Locked;
+    first.coefficient.epoch = 3U;
+    first.coefficient.native_anchor = 1'000U;
+    first.coefficient.canonical_anchor_ns = 2'000;
+    first.coefficient.scale_fwd_q32 = 1ULL << 32U;
+    first.coefficient.scale_rev_q32 = 1ULL << 32U;
+    first.coefficient.flags = DomainCoefficient::has_reverse_bit;
+    first.coefficient.valid_from_native = 0U;
+    first.coefficient.valid_to_native = 10'000U;
+    first.coefficient.valid_from_canonical = 1'000U;
+    first.coefficient.valid_to_canonical = 11'000U;
     first.set_boot_uuid("01234567-89ab-cdef-0123-456789abcdef");
     TimeBaseHistoryEntry second{};
     second.generation = 7U;
@@ -1924,12 +2133,17 @@ void test_time_base_history_restart() {
     while (std::getline(input, line)) {
         lines.push_back(line);
     }
+    // @scenario chrono/time-base#History survives a daemon restart
     NX_CHECK(lines.size() == 2U);
     if (lines.size() == 2U) {
         const nlohmann::json line_one = nlohmann::json::parse(lines[0], nullptr, false);
         const nlohmann::json line_two = nlohmann::json::parse(lines[1], nullptr, false);
         NX_CHECK(!line_one.is_discarded() && line_one["generation"] == 5);
         NX_CHECK(!line_two.is_discarded() && line_two["generation"] == 7);
+        NX_CHECK(line_one["coefficient"]["domain_id"] == 7);
+        NX_CHECK(line_one["coefficient"]["epoch"] == 3);
+        NX_CHECK(line_one["coefficient"]["valid_from_canonical"] == 1'000);
+        NX_CHECK(line_one["coefficient"]["valid_to_canonical"] == 11'000);
     }
     ::unlink(path.c_str());
 }
@@ -2062,6 +2276,7 @@ void test_device_backend() {
     SimulatedPhcDevice phc{9U, 2U, 1ULL << 32U, 500U, 4U};
     auto phc_backend = phc.backend();
     NX_CHECK(phc_backend.valid());
+    // @scenario chrono/time-base#PHC cross-timestamp
     NX_CHECK(phc_backend.mode() == DeviceAccessMode::PhcCrossTimestamp);
     TimeBaseCorrelationPair phc_pair{};
     NX_CHECK(phc_backend.read(phc_pair));
@@ -2094,6 +2309,7 @@ void test_device_backend() {
     NX_CHECK(manual_backend.mode() == DeviceAccessMode::ManualPair);
     TimeBaseCorrelationPair manual_pair{};
     NX_CHECK(manual_backend.read(manual_pair));
+    NX_CHECK(manual_pair.native_ticks == 6'000U);
     NX_CHECK(manual_pair.read_latency_ns == 2U);
     NX_CHECK(manual_pair.uncertainty_ns == 2U);
     NX_CHECK(!manual_pair.latched);
@@ -2126,6 +2342,7 @@ void test_device_backend() {
             return static_cast<SimulatedTimeBaseDevice*>(self)->snapshot_registers(out);
         }};
     TimeBaseCorrelationPair latched{};
+    // @scenario chrono/time-base#Latched register pair
     NX_CHECK(latch_reader.read_pair(latched));
     NX_CHECK(latched.latched);
     NX_CHECK(latched.ptm_capable);
@@ -2384,6 +2601,7 @@ void test_deadline_arithmetic() {
 
     // Steady state: prev + interval lands exactly on now (not strictly behind).
     const ::timespec steady = next_deadline(a, {10, 600'000'000L}, 0L, 100'000'000L);
+    // @scenario chrono/time-base#Publication cadence does not drift
     NX_CHECK(steady.tv_sec == 10);
     NX_CHECK(steady.tv_nsec == 600'000'000L);
 
@@ -2501,6 +2719,54 @@ void test_daemon_runtime() {
     DaemonRuntimeReport applied{};
     NX_CHECK(nexigen::runtime::apply_thread_spec_self(sched, applied.thread).has_value());
     NX_CHECK(runtime_service_flags(SyncMode::Standalone, applied).has(ServiceFlag::RtSchedApplied));
+
+    // The bootstrap report exposes requested and applied scheduling, affinity
+    // and memory-locking state through the service flags.
+    cpu_set_t original{};
+    CPU_ZERO(&original);
+    NX_CHECK(::sched_getaffinity(0, sizeof(original), &original) == 0);
+    int first_cpu = -1;
+    for (int cpu = 0; cpu < 64; ++cpu) {
+        if (CPU_ISSET(static_cast<std::size_t>(cpu), &original)) {
+            first_cpu = cpu;
+            break;
+        }
+    }
+    NX_CHECK(first_cpu >= 0);
+    nexigen::runtime::ThreadSpec observable_spec{};
+    NX_CHECK(
+        observable_spec.set_scheduler(nexigen::runtime::SchedulingPolicy::Other, 0).has_value());
+    observable_spec.set_cpus(
+        nexigen::runtime::CpuSet::from_core_mask(std::uint64_t{1} << first_cpu));
+    observable_spec.set_apply_mode(nexigen::runtime::ThreadApplyMode::BestEffort);
+    DaemonRuntimeConfig observable_config{};
+    observable_config.thread = observable_spec;
+    observable_config.lock_memory = false;
+    DaemonRuntimeReport observable_report{};
+    NX_CHECK(apply_daemon_runtime(observable_config, observable_report).has_value());
+    // @scenario chrono/time-base#RT setup is observable
+    NX_CHECK((observable_report.thread.applied() &
+              nexigen::runtime::ThreadApplyReport::affinity_mask) != 0U);
+    NX_CHECK((observable_report.thread.applied() &
+              nexigen::runtime::ThreadApplyReport::scheduler_mask) != 0U);
+    NX_CHECK(runtime_service_flags(SyncMode::Standalone, observable_report)
+                 .has(ServiceFlag::RtSchedApplied));
+    NX_CHECK(!runtime_service_flags(SyncMode::Standalone, observable_report)
+                  .has(ServiceFlag::MlockApplied));
+    DaemonRuntimeReport locked_view = observable_report;
+    locked_view.memory_locked = true;
+    NX_CHECK(
+        runtime_service_flags(SyncMode::Standalone, locked_view).has(ServiceFlag::MlockApplied));
+    cpu_set_t pinned{};
+    CPU_ZERO(&pinned);
+    NX_CHECK(::sched_getaffinity(0, sizeof(pinned), &pinned) == 0);
+    NX_CHECK(CPU_COUNT(&pinned) == 1);
+    NX_CHECK(CPU_ISSET(static_cast<std::size_t>(first_cpu), &pinned) != 0);
+    NX_CHECK(::sched_setaffinity(0, sizeof(original), &original) == 0);
+    cpu_set_t restored{};
+    CPU_ZERO(&restored);
+    NX_CHECK(::sched_getaffinity(0, sizeof(restored), &restored) == 0);
+    NX_CHECK(CPU_EQUAL(&original, &restored) != 0);
 }
 
 // --- Q32 map saturation (spec chrono/time-base "Domain coefficient row").
@@ -2830,6 +3096,288 @@ void test_allocation_free_paths() {
     owner->unlink();
 }
 
+void test_time_base_enum_roundtrip() {
+    TimeBaseStatus untouched_status = TimeBaseStatus::Ready;
+    from_json(nlohmann::json(42), untouched_status);
+    // @scenario chrono/time-base#Enums round-trip
+    NX_CHECK(untouched_status == TimeBaseStatus::Ready);
+    for (const auto& entry : nexigen::core::EnumTraits<TimeBaseStatus>::entries) {
+        check_enum_roundtrip(entry.value, entry.name);
+        TimeBaseStatus untouched = entry.value;
+        from_json(nlohmann::json("bogus"), untouched);
+        NX_CHECK(untouched == entry.value);
+    }
+    for (const auto& entry : nexigen::core::EnumTraits<SyncMode>::entries) {
+        check_enum_roundtrip(entry.value, entry.name);
+        SyncMode untouched = entry.value;
+        from_json(nlohmann::json(42), untouched);
+        NX_CHECK(untouched == entry.value);
+    }
+    for (const auto& entry : nexigen::core::EnumTraits<LockState>::entries) {
+        check_enum_roundtrip(entry.value, entry.name);
+        LockState untouched = entry.value;
+        from_json(nlohmann::json("bogus"), untouched);
+        NX_CHECK(untouched == entry.value);
+    }
+    for (const auto& entry : nexigen::core::EnumTraits<TimeDomainClass>::entries) {
+        check_enum_roundtrip(entry.value, entry.name);
+        TimeDomainClass untouched = entry.value;
+        from_json(nlohmann::json(42), untouched);
+        NX_CHECK(untouched == entry.value);
+    }
+    for (const auto& entry : nexigen::core::EnumTraits<TimeDomain>::entries) {
+        check_enum_roundtrip(entry.value, entry.name);
+        TimeDomain untouched = entry.value;
+        from_json(nlohmann::json("bogus"), untouched);
+        NX_CHECK(untouched == entry.value);
+    }
+    ServiceFlags all_flags{};
+    for (const auto& entry : nexigen::core::EnumTraits<ServiceFlag>::entries) {
+        check_enum_roundtrip(entry.value, entry.name);
+        all_flags.set(entry.value);
+    }
+    const nlohmann::json all_flags_json = all_flags;
+    ServiceFlags flags_back{};
+    from_json(all_flags_json, flags_back);
+    NX_CHECK(flags_back == all_flags);
+    NX_CHECK(std::format("{}", all_flags) == to_string(all_flags));
+    ServiceFlags flags_untouched = all_flags;
+    from_json(nlohmann::json{{"bogus", true}}, flags_untouched);
+    NX_CHECK(flags_untouched == all_flags);
+}
+
+void test_time_base_multiple_hardware_domains() {
+    using nexigen::chrono::detail::TimeBaseReader;
+    using nexigen::chrono::detail::TimeBaseSegment;
+
+    const std::string name =
+        "/nexigen-tb-multi-hw-" + std::to_string(static_cast<long>(::getpid()));
+    auto segment = TimeBaseSegment::create(name, 0x4D48U);
+    NX_CHECK(segment.has_value());
+    if (!segment) {
+        return;
+    }
+
+    AdvancingFake clock{};
+    RecordingHistory history{};
+    TimeBaseDaemonConfig config{};
+    config.segment_name = name;
+    config.domains.push_back(HardwareDomainConfig{"simulated", "phc-uuid", "/dev/ptp9", 25'000'000U,
+                                                  DeviceAccessMode::PhcCrossTimestamp});
+    config.domains.push_back(HardwareDomainConfig{"legacy", "legacy-uuid", "/dev/legacy",
+                                                  1'000'000U, DeviceAccessMode::ManualPair});
+    TimeBasePublisher publisher{*segment,
+                                config,
+                                advancing_source(clock),
+                                TimeBasePublisher::HistorySink{&history, &record_history},
+                                "01234567-89ab-cdef-0123-456789abcdef",
+                                0x4D48U};
+
+    SimulatedPhcDevice phc{nexigen::chrono::device_domain_base, 5U, 1ULL << 32U, 1'000U, 4U};
+    struct ManualHwState {
+        std::uint64_t ticks{5'000U};
+        std::uint64_t raw{1'000'000U};
+    };
+    ManualHwState manual_state{};
+    ManualPairDevice legacy{17U,
+                            9U,
+                            "legacy",
+                            &manual_state,
+                            +[](void* self) noexcept -> std::uint64_t {
+                                auto* const state = static_cast<ManualHwState*>(self);
+                                state->ticks += 1'000U;
+                                return state->ticks;
+                            },
+                            +[](void* self) noexcept -> std::uint64_t {
+                                auto* const state = static_cast<ManualHwState*>(self);
+                                state->raw += 1'000U;
+                                return state->raw;
+                            }};
+    NX_CHECK(publisher.bind_device(phc.backend()));
+    NX_CHECK(publisher.bind_device(legacy.backend()));
+    NX_CHECK(publisher.device_count() == 2U);
+    NX_CHECK(publisher.missing_domain_count() == 0U);
+
+    publisher.measure(std::chrono::milliseconds{1});
+    const auto now_result = Timestamp::now();
+    NX_CHECK(now_result.has_value());
+    if (!now_result) {
+        segment->unlink();
+        return;
+    }
+    const std::uint64_t now = now_result->nanoseconds();
+    for (std::uint64_t step = 0U; step < 12U; ++step) {
+        publisher.publish(now + step * 100'000'000ULL);
+    }
+
+    TimeBaseBlock block{};
+    NX_CHECK(TimeBaseReader{*segment->block()}.read(block));
+    const DomainCoefficient* const phc_row = block.find(nexigen::chrono::device_domain_base);
+    const DomainCoefficient* const legacy_row = block.find(17U);
+    // @scenario chrono/time-base#Multiple hardware domains
+    NX_CHECK(phc_row != nullptr);
+    NX_CHECK(legacy_row != nullptr);
+    if (phc_row != nullptr) {
+        NX_CHECK(phc_row->epoch == 5U);
+        NX_CHECK(!phc_row->manual_pair());
+    }
+    if (legacy_row != nullptr) {
+        NX_CHECK(legacy_row->epoch == 9U);
+        NX_CHECK(legacy_row->manual_pair());
+    }
+    bool phc_history = false;
+    bool legacy_history = false;
+    for (const TimeBaseHistoryEntry& entry : history.entries) {
+        if (entry.coefficient.domain_id == nexigen::chrono::device_domain_base) {
+            phc_history = true;
+        }
+        if (entry.coefficient.domain_id == 17U) {
+            legacy_history = true;
+        }
+    }
+    NX_CHECK(phc_history);
+    NX_CHECK(legacy_history);
+
+    const TimeSnapshot& last_snapshot = block.last_snapshot;
+    const SnapshotDomainValue* const phc_value =
+        last_snapshot.find(nexigen::chrono::device_domain_base);
+    const SnapshotDomainValue* const legacy_value = last_snapshot.find(17U);
+    // @scenario chrono/time-base#All declared domains are processed
+    NX_CHECK(last_snapshot.domain_count == block.domain_count);
+    NX_CHECK(phc_value != nullptr);
+    NX_CHECK(legacy_value != nullptr);
+    if (phc_value != nullptr) {
+        NX_CHECK(phc_value->epoch == 5U);
+        NX_CHECK(phc_value->lock == LockState::Locked);
+        NX_CHECK(phc_value->value != 0U);
+    }
+    if (legacy_value != nullptr) {
+        NX_CHECK(legacy_value->epoch == 9U);
+        NX_CHECK(legacy_value->lock == LockState::Locked);
+        NX_CHECK(legacy_value->value != 0U);
+    }
+    segment->unlink();
+}
+
+void test_time_base_post_hoc_resolution() {
+    using nexigen::recorder::TimeBasePayload;
+    using nexigen::recorder::TimeBaseResolver;
+
+    constexpr std::uint64_t realtime_base = 1'700'000'000'000'000'000ULL;
+    TimeBasePayload entry{};
+    entry.generation = 7U;
+    entry.time_base_epoch = 42U;
+    entry.boot_token = 0x0123456789abcdefULL;
+    entry.status = TimeBaseStatus::Ready;
+    entry.sync_mode = SyncMode::PtpSynced;
+    entry.domain_count = 2U;
+    entry.rows[0].domain_id = 7U;
+    entry.rows[0].domain_class = TimeDomainClass::DeviceClock;
+    entry.rows[0].lock = LockState::Locked;
+    entry.rows[0].epoch = 5U;
+    entry.rows[0].native_anchor = 1'000U;
+    entry.rows[0].canonical_anchor_ns = 2'000;
+    entry.rows[0].scale_fwd_q32 = 1ULL << 32U;
+    entry.rows[0].scale_rev_q32 = 1ULL << 32U;
+    entry.rows[0].flags = DomainCoefficient::has_reverse_bit;
+    entry.rows[0].unc_ns = 40U;
+    entry.rows[0].valid_from_native = 0U;
+    entry.rows[0].valid_to_native = 10'000U;
+    entry.rows[0].valid_from_canonical = 1'000U;
+    entry.rows[0].valid_to_canonical = 11'000U;
+    entry.rows[1].domain_id = k_realtime_domain_id;
+    entry.rows[1].domain_class = TimeDomainClass::SystemClock;
+    entry.rows[1].lock = LockState::Locked;
+    entry.rows[1].epoch = 1U;
+    entry.rows[1].native_anchor = realtime_base;
+    entry.rows[1].canonical_anchor_ns = 2'000;
+    entry.rows[1].scale_fwd_q32 = 1ULL << 32U;
+    entry.rows[1].scale_rev_q32 = 1ULL << 32U;
+    entry.rows[1].flags = DomainCoefficient::has_reverse_bit;
+    entry.rows[1].valid_from_canonical = 1'000U;
+    entry.rows[1].valid_to_canonical = 11'000U;
+
+    TimeBaseResolver resolver{};
+    NX_CHECK(resolver.add(entry));
+    const std::optional<std::int64_t> hub = resolver.canonical_from_native(7U, 5U, 1'500U);
+    // @scenario chrono/time-base#Native hardware instant resolves
+    NX_CHECK(hub == std::optional<std::int64_t>{2'500});
+    NX_CHECK(resolver.convert(7U, 5U, 1'500U, k_realtime_domain_id) ==
+             std::optional<std::uint64_t>{realtime_base + 500U});
+
+    TimeBasePayload gap{};
+    gap.generation = 8U;
+    gap.time_base_epoch = 42U;
+    gap.boot_token = entry.boot_token;
+    gap.gap = 1U;
+    gap.domain_count = 1U;
+    gap.rows[0] = entry.rows[0];
+    gap.rows[0].native_anchor = 12'000U;
+    gap.rows[0].canonical_anchor_ns = 12'000;
+    gap.rows[0].valid_from_native = 11'000U;
+    gap.rows[0].valid_to_native = 20'000U;
+    gap.rows[0].valid_from_canonical = 11'000U;
+    gap.rows[0].valid_to_canonical = 20'000U;
+    NX_CHECK(resolver.add(gap));
+    // @scenario chrono/time-base#Unknown interval stays unresolved
+    NX_CHECK(!resolver.canonical_from_native(7U, 5U, 15'000U).has_value());
+    NX_CHECK(!resolver.convert(7U, 5U, 15'000U, k_realtime_domain_id).has_value());
+
+    // @scenario chrono/time-base#UTC is derived last
+    NX_CHECK(resolver.utc_from_canonical(2'500U) ==
+             std::optional<std::int64_t>{static_cast<std::int64_t>(realtime_base + 500U)});
+    NX_CHECK(!resolver.utc_from_canonical(500U).has_value());
+    NX_CHECK(!resolver.utc_from_canonical(12'000U).has_value());
+}
+
+void test_daemon_required_failure() {
+    using namespace nexigen;
+
+    cpu_set_t allowed{};
+    CPU_ZERO(&allowed);
+    NX_CHECK(::sched_getaffinity(0, sizeof(allowed), &allowed) == 0);
+    int denied_cpu = -1;
+    for (int cpu = 0; cpu < CPU_SETSIZE; ++cpu) {
+        if (!CPU_ISSET(static_cast<std::size_t>(cpu), &allowed)) {
+            denied_cpu = cpu;
+            break;
+        }
+    }
+    NX_CHECK(denied_cpu >= 0);
+    if (denied_cpu < 0) {
+        return;
+    }
+    runtime::ThreadSpec spec{};
+    runtime::CpuSet cpus{};
+    NX_CHECK(cpus.add(denied_cpu).has_value());
+    spec.set_cpus(cpus);
+    spec.set_apply_mode(runtime::ThreadApplyMode::Required);
+
+    DaemonRuntimeConfig config{};
+    config.thread = spec;
+    config.lock_memory = true;
+    DaemonRuntimeReport report{};
+
+    const std::string name =
+        "/nexigen-tb-required-" + std::to_string(static_cast<long>(::getpid()));
+    auto segment = chrono::detail::TimeBaseSegment::create(name, 0x4346U);
+    NX_CHECK(segment.has_value());
+    if (!segment) {
+        return;
+    }
+    const core::Status failed = chrono::apply_daemon_runtime(config, report);
+    // @scenario chrono/time-base#Required failure stops startup
+    NX_CHECK(!failed.has_value());
+    NX_CHECK(failed.error() == core::ErrorCode::SystemError);
+    NX_CHECK((report.thread.failed() & runtime::ThreadApplyReport::affinity_mask) != 0U);
+    NX_CHECK(!report.memory_locked);
+    TimeBaseBlock block{};
+    NX_CHECK(chrono::detail::TimeBaseReader{*segment->block()}.read(block));
+    NX_CHECK(block.heartbeat_ns == 0U);
+    NX_CHECK(block.status == TimeBaseStatus::NotReady);
+    segment->unlink();
+}
+
 } // namespace
 
 struct DiagCollector {
@@ -2857,7 +3405,9 @@ void test_time_base_diagnostics() {
 
     // Attach failure reports exactly one Degraded through the binding.
     auto missing = TimeBaseClient::attach("/nexigen-tb-diag-missing", config, binding);
+    // @scenario chrono/time-base#Attach requires a published base
     NX_CHECK(!missing.has_value());
+    // @scenario chrono/time-base#Attach failure reaches the bootstrap channel
     NX_CHECK(collector.count == 1);
     NX_CHECK(collector.last.source == DiagnosticSource::Chrono);
     NX_CHECK(collector.last.kind == DiagnosticKind::Degraded);
@@ -2866,6 +3416,7 @@ void test_time_base_diagnostics() {
     // A silent attach invokes no callback.
     auto silent = TimeBaseClient::attach("/nexigen-tb-diag-missing", config);
     NX_CHECK(!silent.has_value());
+    // @scenario chrono/time-base#Silent attach remains available
     NX_CHECK(collector.count == 1);
 
     const std::string name = "/nexigen-tb-diag-" + std::to_string(static_cast<long>(::getpid()));
@@ -2915,6 +3466,7 @@ void test_time_base_diagnostics() {
 
     // Binding a healthy client reports Started once.
     client.bind_diagnostics(binding);
+    // @scenario chrono/time-base#Binding a healthy client reports Started
     NX_CHECK(collector.count == 1);
     NX_CHECK(collector.last.kind == DiagnosticKind::Started);
 
@@ -2924,6 +3476,7 @@ void test_time_base_diagnostics() {
 
     // Stale heartbeat inside the holdover window degrades once.
     publish(now - 60'000'000ULL, TimeBaseStatus::Ready);
+    // @scenario chrono/time-base#Holdover degrades once
     NX_CHECK(client.on_tick(now) == ClientState::Holdover);
     NX_CHECK(collector.count == 2);
     NX_CHECK(collector.last.kind == DiagnosticKind::Degraded);
@@ -2932,6 +3485,7 @@ void test_time_base_diagnostics() {
     NX_CHECK(collector.count == 2);
 
     // Beyond the window the base is lost.
+    // @scenario chrono/time-base#Loss degrades once
     NX_CHECK(client.on_tick(now + 200'000'000ULL) == ClientState::Lost);
     NX_CHECK(collector.count == 3);
     NX_CHECK(collector.last.error == ErrorCode::NotFound);
@@ -2940,12 +3494,36 @@ void test_time_base_diagnostics() {
 
     // A fresh heartbeat recovers.
     publish(now, TimeBaseStatus::Ready);
+    // @scenario chrono/time-base#Recovery is reported once
     NX_CHECK(client.on_tick(now) == ClientState::Attached);
     NX_CHECK(collector.count == 4);
     NX_CHECK(collector.last.kind == DiagnosticKind::Recovered);
+    NX_CHECK(client.on_tick(now) == ClientState::Attached);
+    NX_CHECK(collector.count == 4);
 
     // Conversion never reports.
     static_cast<void>(client.utc_from_canonical(static_cast<std::int64_t>(now)));
+    static_cast<void>(client.canonical_from_native(k_monotonic_raw_domain_id, now));
+    static_cast<void>(client.convert(DomainInstant{k_monotonic_raw_domain_id, 0U, now},
+                                     k_monotonic_raw_domain_id));
+    // @scenario chrono/time-base#Conversion never reports
+    NX_CHECK(collector.count == 4);
+
+    // An unbound client stays silent through holdover and back.
+    DiagCollector silent_collector{};
+    auto unbound = TimeBaseClient::attach(name, config);
+    NX_CHECK(unbound.has_value());
+    if (!unbound) {
+        segment->unlink();
+        return;
+    }
+    publish(now - 60'000'000ULL, TimeBaseStatus::Ready);
+    // @scenario chrono/time-base#Unbound client stays silent
+    NX_CHECK(unbound->on_tick(now) == ClientState::Holdover);
+    publish(now, TimeBaseStatus::Ready);
+    NX_CHECK(unbound->on_tick(now) == ClientState::Attached);
+    NX_CHECK(unbound->state() == ClientState::Attached);
+    NX_CHECK(silent_collector.count == 0);
     NX_CHECK(collector.count == 4);
 
     segment->unlink();
@@ -2994,6 +3572,10 @@ int main() {
     run_suite("deadline_arithmetic", test_deadline_arithmetic);
     run_suite("publisher_holdover", test_publisher_holdover_paths);
     run_suite("allocation_free_paths", test_allocation_free_paths);
+    run_suite("time_base_enum_roundtrip", test_time_base_enum_roundtrip);
+    run_suite("time_base_multiple_hardware_domains", test_time_base_multiple_hardware_domains);
+    run_suite("time_base_post_hoc_resolution", test_time_base_post_hoc_resolution);
+    run_suite("daemon_required_failure", test_daemon_required_failure);
 
     std::printf("%d checks, %d failed\n", g_checks, g_failures);
     return g_failures;

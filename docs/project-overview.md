@@ -30,8 +30,8 @@ Hard-real-time платформа на C++23 для симуляторов, HIL-
 | `capabilities` | 198 |
 | `requirements` | 1526 |
 | `scenarios` | 4356 |
-| `adrs` | 70 |
-| `archived_changes` | 354 |
+| `adrs` | 71 |
+| `archived_changes` | 355 |
 <!-- architecture-facts:end -->
 
 ---
@@ -237,7 +237,7 @@ shutdown с причиной (`requested`/`SIGINT`/`SIGTERM`/`time_base_lost`).
 | Complexity | `cmake/check_complexity.py`, `complexity-check`, CTest `nexigen_complexity_gate` | CCN ≤ 15 в `include/ src/ tests/ tools/`, фильтр `alignas`-псевдофункций |
 | Format | CI job `format` | clang-format 22 |
 | Coverage | `coverage`/`coverage-com` (`scripts/validate.sh --tier coverage[-com]`), `cmake/coverage_report.py` | line/branch coverage по модулям из `quality/ratchet.tsv`; 2026-12-20 измерено **96.7 %** non-COM (`app` 97.8 %, `tools` 97.8 %) и **95.4 %** `com-viewers`; волна 3 по ADR 0063 закрыла `app` 97.6 % (floor 97.5), три файловых цели 100.0 % (`claim_publisher`, `supervised_entity`, `time_sync_monitor`), `com` 97.5 % (floor 97.4, ветви 89.0 %), подняла product-only floors (`canview` 89.7, `logview` 91.3, `videoview` 92.8, `tools` 97.8) и классифицировала 70 остаточных строк `com` |
-| Traceability | `cmake/check_traceability.py`, `cmake/gen_scenario_map.py --check`, CTest `nexigen_scenario_map_selftest` | capability **198/198**; сценарии **771 / 4351 = 17.72 %** (глобальный floor 17.72, target 100; staged module floors `app` 40.82, `com` 68.02, `exec` 49.45, `metrics` 23.68, `logging` 15.61, `core` 8.63, `canopen` 8.10, `hw` 7.29, `synchro` 100.0; ADR 0069); остаточные 3 580 сценариев |
+| Traceability | `cmake/check_traceability.py`, `cmake/gen_scenario_map.py --check`, CTest `nexigen_scenario_map_selftest` | capability **198/198**; сценарии **1 042 / 4 356 = 23.92 %** (глобальный floor 23.92, target 100; staged module floors `app` 40.82, `com` 68.02, `exec` 61.43, `metrics` 23.68, `logging` 30.22, `chrono` 24.46, `core` 8.63, `canopen` 8.10, `hw` 33.24, `synchro` 100.0; ADR 0072); остаточные 3 314 сценариев |
 | Compile surface | `cmake/check_json_free.py`, `check_build_budget.py`, `check_header_closure.py` | JSON reach **1.8 %** (10 / 567), direct carriers **8**, closure >50 **2**, JSON-free список **242** заголовка (+35), header-cost sample **49** (max median 1 362.7 ms / max p95 1 412.1 ms < 5 000 ms, худший spread 18.7 % — тайминг inconclusive по ADR 0060, графовые метрики решают); волна 5 закрыта ADR 0065, принятые остаточные floor'ы — в [`docs/agents/quality-gates.md`](agents/quality-gates.md#accepted-residual-floors) |
 | Sanitizers | `build-asan`, `build-tsan`, CI | ASan/UBSan и TSan |
 | Fault injection | `NEXIGEN_ENABLE_FAULT_INJECTION` | отказные пути control-plane |
