@@ -66,6 +66,19 @@ void test_variable_publisher_move_assignment();
 void test_variable_subscriber_options_and_meter();
 void test_video_frame_schema();
 void test_waitset();
+void test_wave1_event_options_and_try_wait();
+void test_wave1_pubsub_options_config();
+void test_wave1_transport_header_edges();
+void test_wave1_subscriber_sequence_cursor();
+void test_wave1_publisher_and_variable_moves();
+void test_wave1_publisher_header_exhaustion_and_raw();
+void test_wave1_method_and_server_edges();
+void test_wave1_event_header_and_values();
+void test_wave1_event_sequence_tracker();
+void test_wave1_event_channel_and_time_source();
+void test_wave1_variable_moves_and_invalid();
+void test_wave1_e2e_and_video_edges();
+void test_wave1_variable_options_and_equal_delivery();
 void test_zero_option_keeps_transport_default();
 
 int main() {
@@ -136,6 +149,21 @@ int main() {
     run_suite("producer_loss_total", test_producer_loss_total);
     run_suite("endpoint_activity_counters", test_endpoint_activity_counters);
     run_suite("subscriber_counts_gap_three", test_subscriber_counts_gap_three);
+    run_suite("wave1_event_options_and_try_wait", test_wave1_event_options_and_try_wait);
+    run_suite("wave1_pubsub_options_config", test_wave1_pubsub_options_config);
+    run_suite("wave1_transport_header_edges", test_wave1_transport_header_edges);
+    run_suite("wave1_subscriber_sequence_cursor", test_wave1_subscriber_sequence_cursor);
+    run_suite("wave1_publisher_and_variable_moves", test_wave1_publisher_and_variable_moves);
+    run_suite("wave1_publisher_header_exhaustion_and_raw",
+              test_wave1_publisher_header_exhaustion_and_raw);
+    run_suite("wave1_method_and_server_edges", test_wave1_method_and_server_edges);
+    run_suite("wave1_event_header_and_values", test_wave1_event_header_and_values);
+    run_suite("wave1_event_sequence_tracker", test_wave1_event_sequence_tracker);
+    run_suite("wave1_event_channel_and_time_source", test_wave1_event_channel_and_time_source);
+    run_suite("wave1_variable_moves_and_invalid", test_wave1_variable_moves_and_invalid);
+    run_suite("wave1_e2e_and_video_edges", test_wave1_e2e_and_video_edges);
+    run_suite("wave1_variable_options_and_equal_delivery",
+              test_wave1_variable_options_and_equal_delivery);
     std::printf("TOTAL %d checks, %d failed\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

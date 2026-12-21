@@ -1,5 +1,49 @@
 # Changelog
 
+## Unreleased — mutation-wave1
+
+Add deterministic behavior-asserting tests in existing suites only, re-measure
+the three mutation modules with pinned Mull 18 and the serialized no-cache
+two-run protocol, and raise the three `mutation.score` ratchet floors
+(ADR 0070); no production/header/source/tool/CMake/spec edits, new test targets,
+suppressions, fixed sleeps, retries or budget/exclusion changes.
+
+- **Fresh baseline and clusters.** Re-measured `HEAD e1c9f3b` with the honest
+  protocol before test edits: `core 135/159 = 84.9`, `chrono 185/304 = 60.9`,
+  `com 188/304 = 61.8` (borrowed 179 / 194 / 127). The fresh report corrected
+  stale paths and ownership after decomposition; clusters were time-base
+  serialization/event-system/sink/monitor/tracker/serialization edges rather
+  than the stale 2026-12-10 list.
+- **Behavior tests (existing suites only).** Added deterministic edge/boundary
+  contracts in `tests/core/core_test.cpp` (`integrity_wave1`,
+  `settings_vocabulary_wave1`, `sink_io_wave1` with deterministic EINTR/partial
+  pipe handshakes), `tests/chrono/chrono_test.cpp` (time-base
+  serialization/block/snapshot, monitor, provider meter/offset, fd-0 sinks and
+  history writer, service flags/civil dates/config, stamp re-anchor) and
+  `tests/com/com_failures_test.cpp` + `tests/com/com_test_main.cpp` (event
+  options/try_wait, pub/sub options, transport header, sequence cursor,
+  moves/raw/method, event header/sequence tracker/consumer meters/time source,
+  E2E counters/video config, variable options/equal delivery). Each test
+  asserts a documented observable behavior contract; no production hooks,
+  mutant constants, sleeps, retries, quarantine or suppression.
+- **Final measurement and floors.** Serialized no-cache two-run final:
+  `core 144/159 = 90.6` (11 survived, 4 timeout, 2.5 %), `chrono 259/304 =
+  85.2` (44 survived, 1 timeout, 0.3 %), `com 263/304 = 86.5` (40 survived,
+  1 timeout, 0.3 %); borrowed 179 / 194 / 127. Updated only the three
+  `mutation.score` rows in `quality/ratchet.tsv` to `core 90.0 / chrono 80.0 /
+  com 80.0` (`target_date = "-"`, ADR `0070-mutation-wave1.md`), keeping every
+  other row byte-identical; `quality/mutation.tsv` and
+  `quality/mutation-survivors.tsv` regenerated from the run.
+- **Docs and evidence.** Added `docs/adr/0070-mutation-wave1.md` (baseline,
+  clusters, test/assertion mapping, final scores, floors, residuals, rejected
+  alternatives and verification); updated the mutation section of
+  `docs/agents/quality-gates.md` and the active mutation score/floor row in
+  `docs/project-overview-rus.md` (+ regenerated `.doc`). No spec delta
+  (`skip_specs: true`): existing `quality/definition-of-done` already covers
+  the floors. Verification: static gates, affected COM/COM-free suites,
+  sequential coverage tiers with `-j 64`, full sequential eight-cell test
+  matrix with `-j 64`, and `graphify update .`/archive fact checks.
+
 ## Unreleased — tidy-critical-burndown
 
 Fix the five high-signal clang-tidy families selected by the change into the

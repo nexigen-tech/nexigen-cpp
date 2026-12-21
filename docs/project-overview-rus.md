@@ -19,8 +19,8 @@
 | `capabilities` | 198 |
 | `requirements` | 1525 |
 | `scenarios` | 4351 |
-| `adrs` | 68 |
-| `archived_changes` | 352 |
+| `adrs` | 69 |
+| `archived_changes` | 353 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение
@@ -155,7 +155,7 @@ benchmarks/         бенчмарки горячих путей
 | Покрытие ветвей `com` | **89.0 %** (floor 87.3, ADR 0058) | `quality/ratchet.tsv` |
 | CCN | 0 функций с CCN > 15 | `python3 cmake/check_complexity.py` |
 | Header : cpp | **1.421** измерено / **1.422** потолок | `python3 cmake/check_build_budget.py --root .` |
-| Mutation: core / chrono / com | **87.5 / 75.8 / 74.1** (floor 85 / 75 / 65) | `quality/mutation.tsv` |
+| Mutation: core / chrono / com | **90.6 / 85.2 / 86.5** (floor 90 / 80 / 80, ADR 0070) | `quality/mutation.tsv` |
 | Tidy | **80** строк / **245** принятых замечаний до 2027-03-31 | `cmake/tidy-baseline.tsv` |
 | Compile surface | JSON reach **1.8 %** (10 / 567), direct carriers **8**, closure >50 **2**, JSON-free **242** заголовка (+35), header-cost sample **49** (max median 1 362.7 ms / max p95 1 412.1 ms < 5 000 ms, худший spread 18.7 % — тайминг inconclusive по ADR 0060, графовые метрики решают) | `quality/build-budget.tsv`, `cmake/json-free-headers.txt`, `quality/header-cost.tsv`, ADR 0059, ADR 0060, ADR 0065 |
 | Трассируемость | capability **198/198**; сценарии **771 / 4351 = 17.72 %** (floor 17.72, target 100; модульные floor `app` 40.82, `com` 68.02, `exec` 49.45, `metrics` 23.68, `logging` 15.61, `core` 8.63, `canopen` 8.10, `hw` 7.29, `synchro` 100.0) | `quality/traceability.tsv`, `quality/scenario-map.tsv`, ADR 0069 |

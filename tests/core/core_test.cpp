@@ -4,6 +4,7 @@
 // run_suite печатает строку-резюме на каждый набор, main возвращает число
 // падений — ненулевой код выхода роняет тест в CTest.
 
+#include <algorithm>
 #include <bit>
 #include <array>
 #include <chrono>
@@ -18,6 +19,7 @@
 #include <limits>
 #include <memory>
 #include <new>
+#include <span>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -27,8 +29,10 @@
 
 #include <fcntl.h>
 #include <poll.h>
+#include <pthread.h>
 #include <signal.h>
 #include <sys/stat.h>
+#include <sys/syscall.h>
 #include <sys/time.h>
 #include <unistd.h>
 
@@ -3152,6 +3156,246 @@ void test_app_id() {
     NX_CHECK(unchanged.text() == "KEEP");
 }
 
+// --- mutation-wave1 helpers (change mutation-wave1, ADR 0070).
+
+std::atomic<bool> g_sink_signal_seen{false};
+
+void sink_wave1_signal_handler(int) {
+    const int saved_errno = errno;
+    g_sink_signal_seen.store(true, std::memory_order_release);
+    errno = saved_errno;
+}
+
+bool sink_thread_blocked(pid_t tid) {
+    char path[64];
+    std::snprintf(path, sizeof(path), "/proc/self/task/%d/stat", static_cast<int>(tid));
+    const int fd = ::open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) {
+        return false;
+    }
+    char buf[256];
+    const ssize_t n = ::read(fd, buf, sizeof(buf) - 1U);
+    ::close(fd);
+    if (n <= 0) {
+        return false;
+    }
+    buf[n] = '\0';
+    const char* state = nullptr;
+    for (ssize_t i = 0; i < n; ++i) {
+        if (buf[i] == ')') {
+            state = buf + i + 1;
+        }
+    }
+    if (state == nullptr || state + 1 >= buf + n) {
+        return false;
+    }
+    return state[1] == 'S' || state[1] == 'D';
+}
+
+void run_sink_eintr_wave1() {
+    int fds[2] = {-1, -1};
+    NX_CHECK(::pipe2(fds, O_CLOEXEC) == 0);
+    if (fds[0] < 0 || fds[1] < 0) {
+        return;
+    }
+    static char filler[4096] = {};
+    const int old_flags = ::fcntl(fds[1], F_GETFL);
+    NX_CHECK(old_flags >= 0);
+    NX_CHECK(::fcntl(fds[1], F_SETFL, old_flags | O_NONBLOCK) == 0);
+    bool full = false;
+    for (int i = 0; i < 1024 && !full; ++i) {
+        const ssize_t w = ::write(fds[1], filler, sizeof(filler));
+        if (w < 0 && errno == EAGAIN) {
+            full = true;
+        } else if (w <= 0) {
+            break;
+        }
+    }
+    NX_CHECK(full);
+    NX_CHECK(::fcntl(fds[1], F_SETFL, old_flags) == 0);
+
+    struct sigaction previous{};
+    struct sigaction action{};
+    action.sa_handler = &sink_wave1_signal_handler;
+    g_sink_signal_seen.store(false, std::memory_order_release);
+    NX_CHECK(::sigaction(SIGUSR1, &action, &previous) == 0);
+    const pid_t main_tid = static_cast<pid_t>(::syscall(SYS_gettid));
+    const pthread_t main_thread = ::pthread_self();
+    std::atomic<bool> main_done{false};
+    std::jthread helper([&]() {
+        bool blocked = false;
+        for (int i = 0; i < 50'000'000 && !blocked && !main_done.load(std::memory_order_acquire);
+             ++i) {
+            blocked = sink_thread_blocked(main_tid);
+            if (!blocked) {
+                std::this_thread::yield();
+            }
+        }
+        if (!blocked) {
+            return;
+        }
+        static_cast<void>(::pthread_kill(main_thread, SIGUSR1));
+        while (!g_sink_signal_seen.load(std::memory_order_acquire)) {
+            std::this_thread::yield();
+        }
+        char drain[4096];
+        const ssize_t drained_bytes = ::read(fds[0], drain, sizeof(drain));
+        static_cast<void>(drained_bytes);
+    });
+    const nexigen::core::Status retried = nexigen::core::sink_io::write_all(fds[1], "x", 1);
+    main_done.store(true, std::memory_order_release);
+    helper.join();
+    NX_CHECK(retried.has_value());
+    NX_CHECK(::sigaction(SIGUSR1, &previous, nullptr) == 0);
+    ::close(fds[0]);
+    ::close(fds[1]);
+}
+
+void run_sink_partial_wave1() {
+    int fds[2] = {-1, -1};
+    NX_CHECK(::pipe2(fds, O_CLOEXEC) == 0);
+    if (fds[0] < 0 || fds[1] < 0) {
+        return;
+    }
+    const int capacity = ::fcntl(fds[1], F_GETPIPE_SZ);
+    NX_CHECK(capacity > 4096);
+    if (capacity <= 4096) {
+        ::close(fds[0]);
+        ::close(fds[1]);
+        return;
+    }
+    const std::size_t prefill = static_cast<std::size_t>(capacity) - 4096U;
+    static char fill_buf[4096] = {};
+    std::size_t filled = 0;
+    while (filled < prefill) {
+        const std::size_t chunk = std::min(prefill - filled, sizeof(fill_buf));
+        const ssize_t w = ::write(fds[1], fill_buf, chunk);
+        if (w <= 0) {
+            break;
+        }
+        filled += static_cast<std::size_t>(w);
+    }
+    NX_CHECK(filled == prefill);
+
+    static char wave_blob[16384] = {};
+    for (std::size_t i = 0; i < 8192U; ++i) {
+        wave_blob[i] = static_cast<char>((i * 13U + 1U) & 0xFFU);
+    }
+    struct sigaction previous{};
+    struct sigaction action{};
+    action.sa_handler = &sink_wave1_signal_handler;
+    g_sink_signal_seen.store(false, std::memory_order_release);
+    NX_CHECK(::sigaction(SIGUSR1, &action, &previous) == 0);
+    const pid_t main_tid = static_cast<pid_t>(::syscall(SYS_gettid));
+    const pthread_t main_thread = ::pthread_self();
+    std::atomic<bool> main_done{false};
+    std::atomic<std::size_t> drained{0};
+    std::jthread helper([&]() {
+        bool blocked = false;
+        for (int i = 0; i < 50'000'000 && !blocked && !main_done.load(std::memory_order_acquire);
+             ++i) {
+            blocked = sink_thread_blocked(main_tid);
+            if (!blocked) {
+                std::this_thread::yield();
+            }
+        }
+        if (!blocked) {
+            return;
+        }
+        static_cast<void>(::pthread_kill(main_thread, SIGUSR1));
+        while (!g_sink_signal_seen.load(std::memory_order_acquire)) {
+            std::this_thread::yield();
+        }
+        char buf[4096];
+        std::size_t total = 0;
+        ssize_t n = 0;
+        while ((n = ::read(fds[0], buf, sizeof(buf))) > 0) {
+            total += static_cast<std::size_t>(n);
+        }
+        drained.store(total, std::memory_order_release);
+    });
+    const nexigen::core::Status full = nexigen::core::sink_io::write_all(fds[1], wave_blob, 8192U);
+    main_done.store(true, std::memory_order_release);
+    ::close(fds[1]);
+    helper.join();
+    NX_CHECK(full.has_value());
+    NX_CHECK(drained.load(std::memory_order_acquire) == prefill + 8192U);
+    NX_CHECK(::sigaction(SIGUSR1, &previous, nullptr) == 0);
+    ::close(fds[0]);
+}
+
+void test_integrity_wave1() {
+    struct ShaVector {
+        std::size_t size;
+        const char* hex;
+    };
+    constexpr ShaVector vectors[] = {
+        {32U, "ab5f8b5cb9435354c7b58603592d5faf081e17ceb05f7a7c67f4b666f12ca457"},
+        {55U, "e7313d333c272e639f790978283f9eb392e843d0f29b7016828bb1daa4aac70b"},
+        {56U, "4324d65f3c103567f5589c710bc08f8523f929a9272e3af36fc968e52abc6c27"},
+        {57U, "35df609437dcfea3279283ab79fd554e2bf78f8f7ae2de532d8ee300b09e8f73"},
+        {63U, "81c80242132f230c3bd41b3e63bbcff16107339549214a99614ff26664625055"},
+        {64U, "39e3d7b6b5d075d37d053ad89b24b41bef4f3c29760c84447cab3f3be1882241"},
+        {65U, "aacca6ff74fdbb296d165a45cecfa04e5127bc008770fbbdd48006f2d2fae95e"},
+        {100U, "5a2cda2351d1cdd9dd7957e57c0b3c8522451f25b6494569b7e94388c46f0980"},
+        {128U, "d2742f1f4ac6bb7ca2b239ee18402ba8b3f9f8e652d2a72973c2b9ba11c08cf6"},
+    };
+    std::array<std::uint8_t, 128> data{};
+    for (std::size_t i = 0; i < data.size(); ++i) {
+        data[i] = static_cast<std::uint8_t>((i * 7U + 3U) & 0xFFU);
+    }
+    for (const auto& vector : vectors) {
+        const std::string digest =
+            integrity::sha256_hex(std::span<const std::uint8_t>(data.data(), vector.size));
+        NX_CHECK(digest == vector.hex);
+    }
+
+    std::array<std::uint8_t, 65> split_data{};
+    split_data.fill(static_cast<std::uint8_t>('a'));
+    split_data[63] = static_cast<std::uint8_t>('b');
+    split_data[64] = 0U;
+    const std::string one_shot =
+        integrity::sha256_hex(std::span<const std::uint8_t>(split_data.data(), split_data.size()));
+    integrity::Sha256 split;
+    split.update(std::span<const std::uint8_t>(split_data.data(), 63U));
+    split.update(std::span<const std::uint8_t>(split_data.data() + 63U, 2U));
+    const std::array<std::uint8_t, 32> split_digest = split.finish();
+    integrity::Sha256 reference;
+    reference.update(std::span<const std::uint8_t>(split_data.data(), split_data.size()));
+    NX_CHECK(split_digest == reference.finish());
+    NX_CHECK(integrity::detail::to_hex(split_digest) == one_shot);
+}
+
+void test_settings_vocabulary_wave1() {
+    SettingsDiagnostic diag{SettingsSource::Local, "field", "message"};
+    from_json(nlohmann::json{{"source", 7}, {"field", false}, {"message", 9}}, diag);
+    NX_CHECK(diag.source == SettingsSource::Local);
+    NX_CHECK(diag.field == "field");
+    NX_CHECK(diag.message == "message");
+    NX_CHECK(diag.to_string().find("source=local") != std::string::npos);
+}
+
+void test_sink_io_wave1() {
+    const int saved_stdin = ::dup(STDIN_FILENO);
+    char path[] = "/tmp/opencode/nexigen-sink-io-wave1-XXXXXX";
+    const int temp_fd = ::mkstemp(path);
+    NX_CHECK(saved_stdin >= 0 && temp_fd >= 0);
+    if (saved_stdin >= 0 && temp_fd >= 0) {
+        NX_CHECK(::dup2(temp_fd, STDIN_FILENO) == STDIN_FILENO);
+        NX_CHECK(nexigen::core::sink_io::fsync_fd(STDIN_FILENO).has_value());
+        NX_CHECK(::dup2(saved_stdin, STDIN_FILENO) == STDIN_FILENO);
+    }
+    if (saved_stdin >= 0) {
+        ::close(saved_stdin);
+    }
+    if (temp_fd >= 0) {
+        ::close(temp_fd);
+    }
+    ::unlink(path);
+    run_sink_eintr_wave1();
+    run_sink_partial_wave1();
+}
+
 int main() {
     run_suite("app_id", test_app_id);
     run_suite("result", test_result);
@@ -3187,6 +3431,9 @@ int main() {
     run_suite("rt_integration_opt_in", test_rt_integration_opt_in);
     run_suite("null_meter", test_null_meter);
     run_suite("core_concepts", test_core_concepts);
+    run_suite("integrity_wave1", test_integrity_wave1);
+    run_suite("settings_vocabulary_wave1", test_settings_vocabulary_wave1);
+    run_suite("sink_io_wave1", test_sink_io_wave1);
 
     const int failures = g_failures;
     std::printf("total: %d checks, %d failed\n", g_checks, failures);

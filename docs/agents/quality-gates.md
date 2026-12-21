@@ -1233,7 +1233,7 @@ The score is honest about what it measures (change
 
 ```text
 # module	mutants	killed	survived	timeout	score	borrowed	last_run
-core	334	222	71	41	66.5	0	2026-12-08T18:55:33Z
+core	159	144	11	4	90.6	179	2026-12-21T06:43:35Z
 ```
 
 `mutants` is `killed + survived + timeout`; `score` is the strict score.
@@ -1265,9 +1265,16 @@ MUTATION_RUNS=2 MUTATION_WORKERS=1 MUTATION_NO_CACHE=1 \
 
 Serialized measurement is the honest baseline. The parallel `com` run used to
 report 100.0% because the test process failed under contention for every
-mutant; the serialized pre-test baseline was 50.0%, and the targeted com tests
-in this change raise it to 74.1%. A module that falls below its floor still
-needs either targeted tests or a documented floor re-baseline.
+mutant; the serialized pre-test baseline was 50.0%. Mutation wave 1
+(`mutation-wave1`, ADR `0070-mutation-wave1.md`) re-measured the current tree
+with the serialized no-cache two-run protocol: fresh baseline
+`core 84.9 / chrono 60.9 / com 61.8`, final behavior tests
+`core 144/159 = 90.6 / chrono 259/304 = 85.2 / com 263/304 = 86.5`, timeout
+shares `2.5 % / 0.3 % / 0.3 %`; the three `mutation.score` ratchet floors are
+`core 90.0 / chrono 80.0 / com 80.0` (ADR 0070). Residual equivalent,
+unreachable and hard-to-inject survivors remain in
+`quality/mutation-survivors.tsv` and ADR 0070. A module that falls below its
+floor still needs either targeted tests or a documented floor re-baseline.
 
 Prerequisites: `mull-18` (Cloudsmith repository, LLVM 18 plugin), `clang`,
 `cargo` (the `com` target links iceoryx2). The CI `mutation-nightly` job installs
