@@ -411,47 +411,61 @@ bool ApplicationSupervision::supervised() const noexcept {
 }
 
 com::Status ApplicationSupervision::report_checkpoint(std::uint32_t checkpoint_id) noexcept {
-    if (!impl_ || !impl_->supervised_entity_) {
+    if (!impl_) {
         return std::unexpected(com::Error::InvalidState);
     }
-    return impl_->supervised_entity_->report_checkpoint(checkpoint_id);
+    auto& entity = impl_->supervised_entity_;
+    return entity.has_value() ? entity->report_checkpoint(checkpoint_id)
+                              : com::Status{std::unexpected(com::Error::InvalidState)};
 }
 
 com::Status ApplicationSupervision::report_health(phm::HealthState state) noexcept {
-    if (!impl_ || !impl_->supervised_entity_) {
+    if (!impl_) {
         return std::unexpected(com::Error::InvalidState);
     }
-    return impl_->supervised_entity_->report_health(state);
+    auto& entity = impl_->supervised_entity_;
+    return entity.has_value() ? entity->report_health(state)
+                              : com::Status{std::unexpected(com::Error::InvalidState)};
 }
 
 com::Status ApplicationSupervision::report_ready() noexcept {
-    if (!impl_ || !impl_->readiness_reporter_) {
+    if (!impl_) {
         return std::unexpected(com::Error::InvalidState);
     }
-    return impl_->readiness_reporter_->report(nexigen::contracts::AppState::Running);
+    auto& reporter = impl_->readiness_reporter_;
+    return reporter.has_value() ? reporter->report(nexigen::contracts::AppState::Running)
+                                : com::Status{std::unexpected(com::Error::InvalidState)};
 }
 
 com::Result<nexigen::contracts::GroupStatePayload>
 ApplicationSupervision::group_state() const noexcept {
-    if (!impl_ || !impl_->group_state_reader_) {
+    if (!impl_) {
         return std::unexpected(com::Error::InvalidState);
     }
-    return impl_->group_state_reader_->get();
+    const auto& reader = impl_->group_state_reader_;
+    return reader.has_value() ? reader->get()
+                              : com::Result<nexigen::contracts::GroupStatePayload>{
+                                    std::unexpected(com::Error::InvalidState)};
 }
 
 com::Result<nexigen::contracts::TriggerResponse>
 ApplicationSupervision::trigger(std::string_view target_state, std::string_view requester_id,
                                 std::chrono::milliseconds timeout) noexcept {
-    if (!impl_ || !impl_->trigger_client_) {
+    if (!impl_) {
         return std::unexpected(com::Error::InvalidState);
     }
-    nexigen::contracts::TriggerRequest request{};
-    if (!Impl::fill_name(request.function_group, impl_->channels_.function_group) ||
-        !Impl::fill_name(request.target_state, target_state) ||
-        !Impl::fill_name(request.requester_id, requester_id)) {
-        return std::unexpected(com::Error::InvalidArgument);
-    }
-    return impl_->trigger_client_->call(request, timeout);
+    auto& client = impl_->trigger_client_;
+    return client.has_value()
+           ? [&]() -> com::Result<nexigen::contracts::TriggerResponse> {
+                 nexigen::contracts::TriggerRequest request{};
+                 if (!Impl::fill_name(request.function_group, impl_->channels_.function_group) ||
+                     !Impl::fill_name(request.target_state, target_state) ||
+                     !Impl::fill_name(request.requester_id, requester_id)) {
+                     return std::unexpected(com::Error::InvalidArgument);
+                 }
+                 return client->call(request, timeout);
+             }()
+           : com::Result<nexigen::contracts::TriggerResponse>{std::unexpected(com::Error::InvalidState)};
 }
 
 void ApplicationSupervision::shutdown() noexcept {

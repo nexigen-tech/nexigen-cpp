@@ -543,6 +543,13 @@ void test_app_settings_failure_returns_diagnostics() {
     NX_CHECK(::pipe(pipe_fds) == 0);
     const int saved_err = ::dup(STDERR_FILENO);
     NX_CHECK(saved_err >= 0);
+    if (saved_err < 0) {
+        ::close(pipe_fds[0]);
+        ::close(pipe_fds[1]);
+        std::error_code error;
+        std::filesystem::remove_all(dir, error);
+        return;
+    }
     NX_CHECK(::dup2(pipe_fds[1], STDERR_FILENO) == STDERR_FILENO);
     ::close(pipe_fds[1]);
 

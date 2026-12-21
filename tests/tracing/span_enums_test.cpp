@@ -1,4 +1,6 @@
 // Split from tracing_test.cpp: nexigen::tracing span enums.
+#include <type_traits>
+#include <bit>
 
 #include "tracing_test_support.hpp"
 
@@ -51,9 +53,12 @@ void test_span_enums() {
     NX_CHECK(pre_kind == SpanKind::Server);
 
     // Garbage casts render "Unknown" (static storage, no throw).
-    NX_CHECK(tracing::to_string(static_cast<SpanKind>(99)) == "Unknown");
-    NX_CHECK(tracing::to_string(static_cast<SpanStatus>(250)) == "Unknown");
-    NX_CHECK(tracing::to_string(static_cast<SamplingDecision>(7)) == "Unknown");
+    NX_CHECK(tracing::to_string(std::bit_cast<SpanKind>(
+                 static_cast<std::underlying_type_t<SpanKind>>(99))) == "Unknown");
+    NX_CHECK(tracing::to_string(std::bit_cast<SpanStatus>(
+                 static_cast<std::underlying_type_t<SpanStatus>>(250))) == "Unknown");
+    NX_CHECK(tracing::to_string(std::bit_cast<SamplingDecision>(
+                 static_cast<std::underlying_type_t<SamplingDecision>>(7))) == "Unknown");
 
     // --- task 2.2: JSON round-trips through nlohmann under -fno-exceptions.
     {

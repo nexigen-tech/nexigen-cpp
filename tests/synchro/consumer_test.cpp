@@ -2,6 +2,7 @@
 // (change add-synchro-event-sync; spec synchro/consumer; tasks 5.1-5.7).
 #include "synchro_test_support.hpp"
 
+#include <bit>
 #include <atomic>
 #include <chrono>
 #include <cstdint>
@@ -76,7 +77,8 @@ void test_create_rejects_invalid_config() {
     }
 
     auto policy = make_consumer_config(unique_service("con-policy"));
-    policy.late_policy = static_cast<synchro::LateEventPolicy>(42);
+    policy.late_policy = std::bit_cast<synchro::LateEventPolicy>(
+        static_cast<std::underlying_type_t<synchro::LateEventPolicy>>(42));
     auto rejected = SyncConsumer<CaptureLogger>::create(*node, policy, logger, *meter.meter);
     NX_CHECK(!rejected.has_value());
 }

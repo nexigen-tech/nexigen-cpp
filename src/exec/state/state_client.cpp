@@ -155,15 +155,16 @@ com::Result<bool> StateClient::serve_from(
     if (!received) {
         return std::unexpected(received.error());
     }
-    if (!received->has_value()) {
+    auto& pending = *received;
+    if (!pending.has_value()) {
         return false;
     }
-    const nexigen::contracts::StateCommand& command = (*received)->payload();
+    const nexigen::contracts::StateCommand& command = pending->payload();
     const nexigen::contracts::StateResult result = execute(command);
     const bool accepted = result == nexigen::contracts::StateResult::Success ||
                           result == nexigen::contracts::StateResult::InProgress;
     last_command_ = command.to_string();
-    auto sent = (*received)->send_copy(nexigen::contracts::StateAck{accepted ? 1U : 0U, result});
+    auto sent = pending->send_copy(nexigen::contracts::StateAck{accepted ? 1U : 0U, result});
     if (!sent) {
         return std::unexpected(sent.error());
     }

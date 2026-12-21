@@ -4,6 +4,7 @@
 // This TU includes only error_code.hpp and enum_engine.hpp: no umbrella
 // result.hpp and no nlohmann header. The umbrella JSON/formatter assertions
 // live in json_free_vocabulary_test.cpp.
+#include <bit>
 #include <array>
 #include <cstdint>
 #include <cstdio>
@@ -81,7 +82,8 @@ void test_names_round_trip() {
     ErrorCode untouched = ErrorCode::Conflict;
     NX_CHECK(!nexigen::core::from_string("NotAnErrorCode", untouched));
     NX_CHECK(untouched == ErrorCode::Conflict);
-    NX_CHECK(nexigen::core::to_string(static_cast<ErrorCode>(200)) == "Unknown");
+    NX_CHECK(nexigen::core::to_string(std::bit_cast<ErrorCode>(
+                 static_cast<std::underlying_type_t<ErrorCode>>(200))) == "Unknown");
 }
 
 void test_enum_engine() {

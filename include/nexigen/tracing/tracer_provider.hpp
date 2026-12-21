@@ -138,7 +138,7 @@ public:
     /// The small 256 KiB background default is not enough for a sink whose
     /// start/event path enters the Rust runtime, so the provider reserves
     /// 1 MiB per consumer thread.
-    static constexpr std::size_t worker_stack_size = 1U * 1024U * 1024U;
+    static constexpr std::size_t worker_stack_size = std::size_t{1U} * 1024U * 1024U;
 
     /// @brief The record type this provider transports (`SpanRecord`).
     using Record = SpanRecord;

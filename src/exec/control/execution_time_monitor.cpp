@@ -72,14 +72,15 @@ ExecutionTimeMonitor::initialize(const SuiteManifest& manifest,
     impl_->probes_.clear();
     impl_->probes_.reserve(budgeted_groups);
     impl_->tracker_ = ThrottleTracker::from_manifest(manifest);
-    impl_->metrics_.emplace(budgeted_groups, manifest.run_id, max_explicit_histograms);
+    auto& metrics =
+        impl_->metrics_.emplace(budgeted_groups, manifest.run_id, max_explicit_histograms);
 
     for (const ResourceGroupConfig& group : manifest.resource_groups) {
         if (group.cpu_quota_us == 0U) {
             continue;
         }
         if (core::Result<void, ExecutionManagerMetrics::RegistrationFailure> registered =
-                impl_->metrics_->register_group(group.name);
+                metrics.register_group(group.name);
             !registered.has_value()) {
             return std::unexpected(registered.error());
         }
@@ -88,7 +89,7 @@ ExecutionTimeMonitor::initialize(const SuiteManifest& manifest,
     }
 
     if (core::Result<void, ExecutionManagerMetrics::RegistrationFailure> registered =
-            impl_->metrics_->register_tick_jitter();
+            metrics.register_tick_jitter();
         !registered.has_value()) {
         return std::unexpected(registered.error());
     }
@@ -98,7 +99,7 @@ ExecutionTimeMonitor::initialize(const SuiteManifest& manifest,
     // not discard throttling that happened during startup. The transport stays
     // unstarted until every counter is registered.
     impl_->prime_baseline();
-    static_cast<void>(impl_->metrics_->start());
+    static_cast<void>(metrics.start());
     return {};
 }
 
@@ -115,8 +116,9 @@ void ExecutionTimeMonitor::sample() noexcept {
         if (!delta.advanced) {
             continue;
         }
-        if (impl_->metrics_.has_value()) {
-            impl_->metrics_->add_throttled_usec(probe.group, delta.advance_usec);
+        auto& metrics = impl_->metrics_;
+        if (metrics.has_value()) {
+            metrics->add_throttled_usec(probe.group, delta.advance_usec);
         }
         if (delta.entered) {
             log_execution_manager(
@@ -127,8 +129,9 @@ void ExecutionTimeMonitor::sample() noexcept {
                             delta.advance_usec));
         }
     }
-    if (impl_->metrics_.has_value()) {
-        static_cast<void>(impl_->metrics_->publish());
+    auto& metrics = impl_->metrics_;
+    if (metrics.has_value()) {
+        static_cast<void>(metrics->publish());
     }
 }
 
@@ -141,10 +144,14 @@ bool ExecutionTimeMonitor::throttled(std::string_view group) const noexcept {
 }
 
 std::uint64_t ExecutionTimeMonitor::throttled_usec(std::string_view group) const noexcept {
-    if (!impl_ || !impl_->metrics_.has_value()) {
+    if (!impl_) {
         return 0U;
     }
-    return impl_->metrics_->throttled_usec(group);
+    const auto& metrics = impl_->metrics_;
+    if (!metrics.has_value()) {
+        return 0U;
+    }
+    return metrics->throttled_usec(group);
 }
 
 std::size_t ExecutionTimeMonitor::group_count() const noexcept {
@@ -152,27 +159,43 @@ std::size_t ExecutionTimeMonitor::group_count() const noexcept {
 }
 
 bool ExecutionTimeMonitor::has_tick_jitter() const noexcept {
-    return impl_ && impl_->metrics_.has_value() && impl_->metrics_->has_tick_jitter();
+    if (!impl_) {
+        return false;
+    }
+    const auto& metrics = impl_->metrics_;
+    return metrics.has_value() && metrics->has_tick_jitter();
 }
 
 void ExecutionTimeMonitor::record_tick_duration_us(double tick_us) noexcept {
-    if (impl_ && impl_->metrics_.has_value()) {
-        impl_->metrics_->record_tick_jitter_us(tick_us);
+    if (!impl_) {
+        return;
+    }
+    auto& metrics = impl_->metrics_;
+    if (metrics.has_value()) {
+        metrics->record_tick_jitter_us(tick_us);
     }
 }
 
 metrics::HistogramSnapshot ExecutionTimeMonitor::tick_jitter_snapshot() const noexcept {
-    if (!impl_ || !impl_->metrics_.has_value()) {
+    if (!impl_) {
         return {};
     }
-    return impl_->metrics_->tick_jitter_snapshot();
+    const auto& metrics = impl_->metrics_;
+    if (!metrics.has_value()) {
+        return {};
+    }
+    return metrics->tick_jitter_snapshot();
 }
 
 std::optional<metrics::MetricRecord> ExecutionTimeMonitor::tick_jitter_record() const noexcept {
-    if (!impl_ || !impl_->metrics_.has_value()) {
+    if (!impl_) {
         return std::nullopt;
     }
-    return impl_->metrics_->tick_jitter_record();
+    const auto& metrics = impl_->metrics_;
+    if (!metrics.has_value()) {
+        return std::nullopt;
+    }
+    return metrics->tick_jitter_record();
 }
 
 std::string ExecutionTimeMonitor::to_string() const {

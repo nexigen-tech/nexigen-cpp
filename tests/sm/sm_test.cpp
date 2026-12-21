@@ -4,6 +4,8 @@
 // Наборы: vocabulary (enum'ы), state_machine (граф/арбитраж/sequencing),
 // ipc (Field-публикация + prepare), recovery_handler (PHM fault → SafeState),
 // telemetry (audit + метрики), manifest (round-trip).
+#include <type_traits>
+#include <bit>
 #include <chrono>
 #include <cstdint>
 #include <cstdlib>
@@ -158,7 +160,8 @@ void test_vocabulary() {
     sm::RootFG legacy_state = sm::RootFG::Off;
     NX_CHECK(!sm::from_string("NormalRunning", legacy_state));
     NX_CHECK(legacy_state == sm::RootFG::Off);
-    NX_CHECK(to_string(static_cast<sm::RootFG>(0x7f)) == "Unknown");
+    NX_CHECK(to_string(std::bit_cast<sm::RootFG>(
+                 static_cast<std::underlying_type_t<sm::RootFG>>(0x7f))) == "Unknown");
     for (const sm::LsmActionType value :
          {sm::LsmActionType::None, sm::LsmActionType::RequestFunctionGroupState,
           sm::LsmActionType::PublishState}) {
@@ -178,7 +181,9 @@ void test_vocabulary() {
     static_assert(com::concepts::Message<nexigen::contracts::RecoveryNotification>);
     static_assert(com::concepts::Message<nexigen::contracts::GroupStatePayload>);
     static_assert(com::concepts::Message<sm::TransitionPreparationPayload>);
-    NX_CHECK(to_string(static_cast<nexigen::contracts::TransitionResult>(0x7f)) == "Unknown");
+    NX_CHECK(to_string(std::bit_cast<nexigen::contracts::TransitionResult>(
+                 static_cast<std::underlying_type_t<nexigen::contracts::TransitionResult>>(
+                     0x7f))) == "Unknown");
 }
 
 void test_state_machine() {

@@ -2,6 +2,7 @@
 // (change add-synchro-event-sync; spec synchro/protocol).
 #include "synchro_test_support.hpp"
 
+#include <bit>
 #include <cstddef>
 #include <string>
 #include <type_traits>
@@ -170,7 +171,8 @@ void test_config_validation() {
     NX_CHECK(!spin_too_large.validate().has_value());
 
     auto bad_start = config;
-    bad_start.start.past_target = static_cast<synchro::PastTargetPolicy>(99);
+    bad_start.start.past_target = std::bit_cast<synchro::PastTargetPolicy>(
+        static_cast<std::underlying_type_t<synchro::PastTargetPolicy>>(99));
     NX_CHECK(!bad_start.validate().has_value());
 
     synchro::SyncConsumerConfig consumer{};
@@ -178,7 +180,8 @@ void test_config_validation() {
     NX_CHECK(consumer.validate().has_value());
 
     auto bad_policy = consumer;
-    bad_policy.late_policy = static_cast<synchro::LateEventPolicy>(99);
+    bad_policy.late_policy = std::bit_cast<synchro::LateEventPolicy>(
+        static_cast<std::underlying_type_t<synchro::LateEventPolicy>>(99));
     NX_CHECK(!bad_policy.validate().has_value());
 
     NX_CHECK_EQ(consumer.resolve_max_latency(0U), 0U);

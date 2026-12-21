@@ -46,9 +46,6 @@
 #include <nexigen/phm/supervisor.hpp>
 #include <nexigen/phm/watchdog.hpp>
 
-#include "../../src/phm/supervisor.cpp"
-#include "../../src/phm/watchdog.cpp"
-
 namespace app = nexigen::app;
 namespace com = nexigen::com;
 namespace core = nexigen::core;

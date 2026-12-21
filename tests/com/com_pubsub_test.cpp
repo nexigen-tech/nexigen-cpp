@@ -4,9 +4,12 @@ bool receive_pod_payload(com::Subscriber<PodPayload>& subscriber, std::int32_t& 
     for (int attempt = 0; attempt < 500; ++attempt) {
         const auto got = subscriber.receive();
         NX_CHECK(got.has_value());
-        if (got.has_value() && got->has_value()) {
-            x = (*got)->payload().x;
-            return true;
+        if (got.has_value()) {
+            auto& pending = *got;
+            if (pending.has_value()) {
+                x = pending->payload().x;
+                return true;
+            }
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(2));
     }
@@ -23,10 +26,13 @@ bool receive_pod_header(com::Subscriber<PodPayload, com::TransportHeader>& subsc
     for (int attempt = 0; attempt < 500; ++attempt) {
         const auto got = subscriber.receive();
         NX_CHECK(got.has_value());
-        if (got.has_value() && got->has_value()) {
-            header = (*got)->user_header();
-            lost_before = (*got)->lost_before();
-            return true;
+        if (got.has_value()) {
+            auto& pending = *got;
+            if (pending.has_value()) {
+                header = pending->user_header();
+                lost_before = pending->lost_before();
+                return true;
+            }
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(2));
     }

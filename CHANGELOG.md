@@ -1,5 +1,49 @@
 # Changelog
 
+## Unreleased — tidy-critical-burndown
+
+Fix the five high-signal clang-tidy families selected by the change into the
+existing baseline and regenerate the baseline with the pinned analyzer; no
+public API, documented behavior, pin, check, scope, deadline or budget
+changes, and no suppressions.
+
+- **Selected families fixed (62 rows / 203 findings).** Production
+  `bugprone-unchecked-optional-access` (22 rows / 68 findings) with direct
+  optional guards/early returns in `include/nexigen/**` and `src/**`;
+  production `bugprone-implicit-widening-of-multiplication-result` (6/6) with
+  explicit `std::size_t` operands before multiplication;
+  `clang-analyzer-optin.core.EnumCastOutOfRange` (24/66) in tests by avoiding
+  out-of-range enum casts (raw-value construction where the fallback path is
+  under test); `clang-analyzer-cplusplus.NewDeleteLeaks` (5/45) in
+  `tests/app/` by fixing the test-factory ownership transfer;
+  `clang-analyzer-unix.StdCLibraryFunctions` (5/18) with explicit
+  `fd >= 0` / return-value guards. Also cleared one incidental unselected row
+  (`tests/core/core_test.cpp` `clang-analyzer-core.NonNullParamChecker`, 2
+  findings) and nine post-baseline-frozen findings already present on the
+  clean tree (two `bugprone-suspicious-missing-comma`, two
+  `bugprone-suspicious-include`, and test optional-access sites) so the
+  regenerated baseline stays shrink-only; `tests/exec/suite_control_test.cpp`
+  now links `nexigen_phm` instead of including `src/phm/*.cpp`.
+- **Baseline.** Fresh pinned analyzer (`clang-tidy==19.1.0.1`,
+  `build-tidy`, `--scope all`) re-baseline through `--write-baseline`:
+  `cmake/tidy-baseline.tsv` **143 rows / 450 findings → 80 rows / 245
+  findings** (the 62 selected rows / 203 findings, the incidental
+  NonNullParamChecker row / 2 findings, and no new rows); deadline
+  `2027-03-31` and ADR 0041 policy unchanged.
+- **Docs and gates.** Updated `docs/agents/quality-gates.md` tidy section,
+  `quality/traceability.tsv` `quality/tidy-baseline` note,
+  `docs/project-overview-rus.md` (+ regenerated `.doc`) and this changelog.
+  No new ADR and no spec delta. Verification: `openspec validate
+  tidy-critical-burndown --strict`, `check_tidy.py --self-test`,
+  `tests/quality/tidy_gate_test.py`, pinned tidy tier (482 TUs, 245 findings,
+  80 accepted rows / 245 accepted findings), static gates, affected COM and
+  COM-free suites, sequential coverage tiers with `-j 64` (`coverage` green
+  199 s, `coverage-com` green 340 s, floors/exclusions unchanged) and
+  sequential eight-cell test matrix (`scripts/run-test-matrix.sh -j 64`: all
+  eight PASS, zero failures, existing named skips only: 135/133/0/2 COM-free
+  cells and 242/241/0/1 COM cells; report-only `report_test_cycle.py --root .`
+  shows only report-only wall-time warnings, no budgets tightened).
+
 ## Unreleased — scenario-traceability-wave3
 
 Bind the complete scenario sets of four more capabilities with truthful

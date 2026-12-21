@@ -1,4 +1,6 @@
 // Split from hub_test.cpp: nexigen::hub model serialization.
+#include <type_traits>
+#include <bit>
 
 #include "hub_test_support.hpp"
 
@@ -6,7 +8,8 @@ void test_model_serialization() {
     for (const auto kind : {hub::StreamKind::App, hub::StreamKind::Metrics, hub::StreamKind::Traces,
                             hub::StreamKind::Chrono, hub::StreamKind::Stdout,
                             hub::StreamKind::Stderr, hub::StreamKind::ExecutionManager}) {
-        hub::StreamKind parsed = static_cast<hub::StreamKind>(0xff);
+        hub::StreamKind parsed = std::bit_cast<hub::StreamKind>(
+            static_cast<std::underlying_type_t<hub::StreamKind>>(0xff));
         NX_CHECK(hub::from_string(hub::to_string(kind), parsed));
         NX_CHECK(parsed == kind);
         NX_CHECK(std::format("{}", kind) == hub::to_string(kind));

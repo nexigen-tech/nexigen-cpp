@@ -53,7 +53,7 @@ inline constexpr std::size_t kVideoAlignment = 4096U;
 /// @brief Maximum embedded schema descriptor size (256 KiB).
 /// @note Spec `recorder/raw-storage`, requirement "Embedded schema and channel
 ///       registry".
-inline constexpr std::size_t kMaxSchemaBytes = 256U * 1024U;
+inline constexpr std::size_t kMaxSchemaBytes = std::size_t{256U} * 1024U;
 /// @brief Maximum number of declared channels in one session.
 inline constexpr std::size_t kMaxChannels = 64U;
 /// @brief Maximum number of declared schemas in one session.

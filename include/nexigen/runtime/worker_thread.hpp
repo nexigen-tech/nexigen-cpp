@@ -85,7 +85,7 @@ public:
     /// 256 KiB instead of the 8 MiB process default: background workers only
     /// run bounded, allocation-free loops, so the smaller mapping removes the
     /// per-thread virtual/resident cost.
-    static constexpr std::size_t default_stack_size = 256U * 1024U;
+    static constexpr std::size_t default_stack_size = std::size_t{256U} * 1024U;
 
     /// @brief Construct an idle owner with no thread and no body.
     WorkerThread() noexcept = default;
@@ -287,6 +287,9 @@ private:
     /// @return Always `nullptr`; the body's result is published separately.
     static void* thread_entry(void* context) noexcept {
         auto* const self = static_cast<WorkerThread*>(context);
+        if (!self->stop_source_.has_value()) {
+            return nullptr;
+        }
         self->run(self->stop_source_->get_token());
         return nullptr;
     }

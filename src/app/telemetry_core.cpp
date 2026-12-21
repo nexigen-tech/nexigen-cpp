@@ -214,7 +214,12 @@ public:
         time_base_.reset();
     }
 
-    [[nodiscard]] chrono::TimeBaseClient& chrono() noexcept { return *time_base_; }
+    [[nodiscard]] chrono::TimeBaseClient& chrono() noexcept {
+        if (!time_base_.has_value()) {
+            std::unreachable();
+        }
+        return *time_base_;
+    }
 
     std::optional<chrono::TimeBaseClient> time_base_{};
     detail::BootstrapDiagnostics bootstrap_{};

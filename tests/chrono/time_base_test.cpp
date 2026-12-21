@@ -6,6 +6,7 @@
 // Suites are added as the change progresses: value vocabularies first, then the
 // shared-memory block layout, seqlock, segment lifecycle and client contract.
 
+#include <bit>
 #include <atomic>
 #include <chrono>
 #include <cstdint>
@@ -120,7 +121,8 @@ void test_time_base_status() {
     check_enum_roundtrip(TimeBaseStatus::Lost, "lost");
 
     // Out-of-table values render "Unknown" and never parse.
-    const auto bogus = static_cast<TimeBaseStatus>(0x7FU);
+    const auto bogus =
+        std::bit_cast<TimeBaseStatus>(static_cast<std::underlying_type_t<TimeBaseStatus>>(0x7FU));
     NX_CHECK(to_string(bogus) == "Unknown");
 
     TimeBaseStatus untouched = TimeBaseStatus::Ready;
@@ -2471,7 +2473,8 @@ void test_daemon_runtime() {
     NX_CHECK(apply_daemon_runtime(config, report).has_value());
     NX_CHECK(!report.memory_locked);
 
-    config.thread.set_apply_mode(static_cast<nexigen::runtime::ThreadApplyMode>(99));
+    config.thread.set_apply_mode(std::bit_cast<nexigen::runtime::ThreadApplyMode>(
+        static_cast<std::underlying_type_t<nexigen::runtime::ThreadApplyMode>>(99)));
     const auto invalid = apply_daemon_runtime(config, report);
     NX_CHECK(!invalid.has_value());
     NX_CHECK(invalid.error() == nexigen::core::ErrorCode::InvalidArgument);

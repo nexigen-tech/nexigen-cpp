@@ -857,12 +857,17 @@ void test_subscriber_counts_gap_three() {
     for (int attempt = 0; attempt < 500 && received < 2U; ++attempt) {
         const auto got = subscriber->receive();
         NX_CHECK(got.has_value());
-        if (got.has_value() && got->has_value()) {
-            lost += (*got)->lost_before();
-            ++received;
-        } else {
+        if (!got.has_value()) {
             std::this_thread::sleep_for(std::chrono::milliseconds{2});
+            continue;
         }
+        auto& pending = *got;
+        if (!pending.has_value()) {
+            std::this_thread::sleep_for(std::chrono::milliseconds{2});
+            continue;
+        }
+        lost += pending->lost_before();
+        ++received;
     }
     NX_CHECK(received == 2U);
     NX_CHECK(lost == 3U);

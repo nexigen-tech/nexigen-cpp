@@ -1,4 +1,6 @@
 // Split from hub_test.cpp: nexigen::hub discovery tree and containment.
+#include <type_traits>
+#include <bit>
 
 #include "hub_test_support.hpp"
 
@@ -458,7 +460,8 @@ void test_discovery_skips_malformed_suites() {
     hub::StreamKind rejected = hub::StreamKind::App;
     NX_CHECK(!hub::from_string("bogus", rejected));
     NX_CHECK(rejected == hub::StreamKind::App);
-    NX_CHECK(hub::to_string(static_cast<hub::StreamKind>(99)) == "unknown");
+    NX_CHECK(hub::to_string(std::bit_cast<hub::StreamKind>(
+                 static_cast<std::underlying_type_t<hub::StreamKind>>(99))) == "unknown");
 }
 
 void run_hub_discovery_suites() {

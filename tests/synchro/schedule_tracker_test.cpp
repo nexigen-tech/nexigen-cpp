@@ -2,6 +2,8 @@
 // (change add-synchro-event-sync; spec synchro/protocol; tasks 3.1-3.5).
 #include "synchro_test_support.hpp"
 
+#include <type_traits>
+#include <bit>
 #include <cstdint>
 
 #include <nexigen/com/pubsub/loss_info.hpp>
@@ -226,11 +228,13 @@ void test_resolve_start_at_target() {
     NX_CHECK_EQ(resolved->start_time_ns, 1'300U);
 
     // Invalid vocabulary is rejected.
-    policy.mode = static_cast<synchro::StartMode>(42);
+    policy.mode = std::bit_cast<synchro::StartMode>(
+        static_cast<std::underlying_type_t<synchro::StartMode>>(42));
     NX_CHECK(!synchro::resolve_start(1'000U, 100U, policy).has_value());
 
     policy.mode = synchro::StartMode::AtTarget;
-    policy.past_target = static_cast<synchro::PastTargetPolicy>(42);
+    policy.past_target = std::bit_cast<synchro::PastTargetPolicy>(
+        static_cast<std::underlying_type_t<synchro::PastTargetPolicy>>(42));
     NX_CHECK(!synchro::resolve_start(1'000U, 100U, policy).has_value());
 }
 

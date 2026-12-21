@@ -1,4 +1,6 @@
 // Split from metrics_test.cpp: nexigen::metrics policy enums.
+#include <type_traits>
+#include <bit>
 
 #include "metrics_test_support.hpp"
 
@@ -35,10 +37,14 @@ void test_policy_names() {
     NX_CHECK(metrics::to_string(MetricKind::State) == "State");
 
     // Garbage-cast values render as "Unknown" and never throw.
-    NX_CHECK(metrics::to_string(static_cast<ConcurrencyPolicy>(200)) == "Unknown");
-    NX_CHECK(metrics::to_string(static_cast<AccessPolicy>(200)) == "Unknown");
-    NX_CHECK(metrics::to_string(static_cast<ResetPolicy>(200)) == "Unknown");
-    NX_CHECK(metrics::to_string(static_cast<MetricKind>(200)) == "Unknown");
+    NX_CHECK(metrics::to_string(std::bit_cast<ConcurrencyPolicy>(
+                 static_cast<std::underlying_type_t<ConcurrencyPolicy>>(200))) == "Unknown");
+    NX_CHECK(metrics::to_string(std::bit_cast<AccessPolicy>(
+                 static_cast<std::underlying_type_t<AccessPolicy>>(200))) == "Unknown");
+    NX_CHECK(metrics::to_string(std::bit_cast<ResetPolicy>(
+                 static_cast<std::underlying_type_t<ResetPolicy>>(200))) == "Unknown");
+    NX_CHECK(metrics::to_string(std::bit_cast<MetricKind>(
+                 static_cast<std::underlying_type_t<MetricKind>>(200))) == "Unknown");
 
     // from_string accepts only the canonical spelling and leaves the output
     // untouched otherwise.

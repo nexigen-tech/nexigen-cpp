@@ -124,6 +124,9 @@ template <class OnFailure>
 /// @note Spec `core/sink-plumbing`, requirement "Shared full-write loop": the
 ///       per-sink flush path requests durable persistence.
 [[nodiscard]] inline core::Status fsync_fd(int fd) noexcept {
+    if (fd < 0) {
+        return std::unexpected(core::ErrorCode::SystemError);
+    }
     if (::fsync(fd) != 0) {
         return std::unexpected(core::ErrorCode::SystemError);
     }

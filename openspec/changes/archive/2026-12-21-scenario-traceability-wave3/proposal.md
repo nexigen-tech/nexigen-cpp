@@ -136,3 +136,5 @@ OpenSpec requirement or scenario text changes (`skip_specs: true`).
   (567 public + 53 detail), `source_cpp` 249, CLI tools 20, capabilities 198,
   requirements 1 525, scenarios 4 351 unchanged; ADRs 67 → 68, archived
   changes 350 → 351.
+
+**Post-archive amendment:** the later `tidy-critical-burndown` archive raised `archived_changes` to 352; see [amendment.md](amendment.md).

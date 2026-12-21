@@ -123,12 +123,12 @@ public:
     /// @note Spec `sm/recovery-handler`, requirements "PHM fault-event
     ///       interface" and "Recovery acknowledgement event".
     void handle_pending() noexcept {
-        for (;;) {
-            auto received = subscriber_.receive();
-            if (!received || !received->has_value()) {
+        for (auto received = subscriber_.receive(); received; received = subscriber_.receive()) {
+            auto& pending = *received;
+            if (!pending.has_value()) {
                 break;
             }
-            const nexigen::contracts::RecoveryNotification& notification = (*received)->payload();
+            const nexigen::contracts::RecoveryNotification& notification = pending->payload();
             const std::size_t index = manager_->find_group_index(notification.function_group);
             if (index == npos) {
                 publish_ack(ack_for(notification.request_id,

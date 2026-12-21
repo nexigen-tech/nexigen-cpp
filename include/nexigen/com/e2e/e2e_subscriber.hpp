@@ -131,12 +131,13 @@ public:
         if (!received) {
             return std::unexpected(received.error());
         }
-        if (!received->has_value()) {
+        auto& pending = *received;
+        if (!pending.has_value()) {
             return std::optional<E2eSample<T>>{};
         }
-        const E2eStatus status = receiver_.accept((**received).payload());
+        const E2eStatus status = receiver_.accept(pending->payload());
         return std::optional<E2eSample<T>>{
-            E2eSample<T>{std::move(**received), status, receiver_.state()}};
+            E2eSample<T>{std::move(*pending), status, receiver_.state()}};
     }
 
     /// @brief Counters accumulated by this subscriber.

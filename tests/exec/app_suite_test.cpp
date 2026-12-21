@@ -1,4 +1,6 @@
 // nexigen::exec suite tests — manifest, policy, artifacts, and CLI-facing state.
+#include <type_traits>
+#include <bit>
 #include <chrono>
 #include <array>
 #include <cstdint>
@@ -239,8 +241,8 @@ void test_enums_and_serialization() {
          {exec::ImpactOnAppSuiteOperability::Failure, exec::ImpactOnAppSuiteOperability::Degrade,
           exec::ImpactOnAppSuiteOperability::Not_impact}) {
         const std::string_view text = exec::to_string(value);
-        exec::ImpactOnAppSuiteOperability parsed =
-            static_cast<exec::ImpactOnAppSuiteOperability>(0xff);
+        exec::ImpactOnAppSuiteOperability parsed = std::bit_cast<exec::ImpactOnAppSuiteOperability>(
+            static_cast<std::underlying_type_t<exec::ImpactOnAppSuiteOperability>>(0xff));
         NX_CHECK(exec::from_string(text, parsed));
         NX_CHECK(parsed == value);
         NX_CHECK(std::format("{}", value) == text);
@@ -249,11 +251,14 @@ void test_enums_and_serialization() {
         exec::from_json(json, parsed);
         NX_CHECK(parsed == value);
     }
-    NX_CHECK(exec::to_string(static_cast<exec::ImpactOnAppSuiteOperability>(0x7f)) == "unknown");
+    NX_CHECK(exec::to_string(std::bit_cast<exec::ImpactOnAppSuiteOperability>(
+                 static_cast<std::underlying_type_t<exec::ImpactOnAppSuiteOperability>>(0x7f))) ==
+             "unknown");
 
     for (const auto value : {exec::ProcessType::Daemon, exec::ProcessType::Oneshot}) {
         const std::string_view text = exec::to_string(value);
-        exec::ProcessType parsed = static_cast<exec::ProcessType>(0xff);
+        exec::ProcessType parsed = std::bit_cast<exec::ProcessType>(
+            static_cast<std::underlying_type_t<exec::ProcessType>>(0xff));
         NX_CHECK(exec::from_string(text, parsed));
         NX_CHECK(parsed == value);
         NX_CHECK(std::format("{}", value) == text);
@@ -262,13 +267,15 @@ void test_enums_and_serialization() {
         exec::from_json(json, parsed);
         NX_CHECK(parsed == value);
     }
-    NX_CHECK(exec::to_string(static_cast<exec::ProcessType>(0x7f)) == "unknown");
+    NX_CHECK(exec::to_string(std::bit_cast<exec::ProcessType>(
+                 static_cast<std::underlying_type_t<exec::ProcessType>>(0x7f))) == "unknown");
 
     for (const auto value :
          {exec::ProcessState::Idle, exec::ProcessState::Starting, exec::ProcessState::Running,
           exec::ProcessState::Terminating, exec::ProcessState::Terminated}) {
         const std::string_view text = exec::to_string(value);
-        exec::ProcessState parsed = static_cast<exec::ProcessState>(0xff);
+        exec::ProcessState parsed = std::bit_cast<exec::ProcessState>(
+            static_cast<std::underlying_type_t<exec::ProcessState>>(0xff));
         NX_CHECK(exec::from_string(text, parsed));
         NX_CHECK(parsed == value);
         NX_CHECK(std::format("{}", value) == text);
@@ -277,7 +284,8 @@ void test_enums_and_serialization() {
         exec::from_json(json, parsed);
         NX_CHECK(parsed == value);
     }
-    NX_CHECK(exec::to_string(static_cast<exec::ProcessState>(0x7f)) == "unknown");
+    NX_CHECK(exec::to_string(std::bit_cast<exec::ProcessState>(
+                 static_cast<std::underlying_type_t<exec::ProcessState>>(0x7f))) == "unknown");
 
     for (const auto value :
          {nexigen::contracts::StateResult::Success, nexigen::contracts::StateResult::InProgress,
@@ -288,7 +296,8 @@ void test_enums_and_serialization() {
           nexigen::contracts::StateResult::InvalidArgument,
           nexigen::contracts::StateResult::AccessDenied}) {
         const std::string_view text = nexigen::contracts::to_string(value);
-        nexigen::contracts::StateResult parsed = static_cast<nexigen::contracts::StateResult>(0xff);
+        nexigen::contracts::StateResult parsed = std::bit_cast<nexigen::contracts::StateResult>(
+            static_cast<std::underlying_type_t<nexigen::contracts::StateResult>>(0xff));
         NX_CHECK(nexigen::contracts::from_string(text, parsed));
         NX_CHECK(parsed == value);
         NX_CHECK(std::format("{}", value) == text);
@@ -297,20 +306,23 @@ void test_enums_and_serialization() {
         nexigen::contracts::from_json(json, parsed);
         NX_CHECK(parsed == value);
     }
-    NX_CHECK(nexigen::contracts::to_string(static_cast<nexigen::contracts::StateResult>(0x7f)) ==
+    NX_CHECK(nexigen::contracts::to_string(std::bit_cast<nexigen::contracts::StateResult>(
+                 static_cast<std::underlying_type_t<nexigen::contracts::StateResult>>(0x7f))) ==
              "unknown");
 
     for (const auto value :
          {exec::SuiteState::Running, exec::SuiteState::Degraded, exec::SuiteState::Failed,
           exec::SuiteState::Stopped, exec::SuiteState::Unknown}) {
-        exec::SuiteState parsed = static_cast<exec::SuiteState>(0xff);
+        exec::SuiteState parsed = std::bit_cast<exec::SuiteState>(
+            static_cast<std::underlying_type_t<exec::SuiteState>>(0xff));
         NX_CHECK(exec::from_string(exec::to_string(value), parsed));
         NX_CHECK(parsed == value);
         NX_CHECK(std::format("{}", value) == exec::to_string(value));
         nlohmann::json state_json;
         exec::to_json(state_json, value);
         NX_CHECK(state_json.is_string());
-        exec::SuiteState state_round = static_cast<exec::SuiteState>(0xff);
+        exec::SuiteState state_round = std::bit_cast<exec::SuiteState>(
+            static_cast<std::underlying_type_t<exec::SuiteState>>(0xff));
         exec::from_json(state_json, state_round);
         NX_CHECK(state_round == value);
     }
@@ -318,7 +330,8 @@ void test_enums_and_serialization() {
          {nexigen::contracts::AppState::Running, nexigen::contracts::AppState::Restarting,
           nexigen::contracts::AppState::Exited, nexigen::contracts::AppState::Stopped,
           nexigen::contracts::AppState::Failed, nexigen::contracts::AppState::Unknown}) {
-        nexigen::contracts::AppState parsed = static_cast<nexigen::contracts::AppState>(0xff);
+        nexigen::contracts::AppState parsed = std::bit_cast<nexigen::contracts::AppState>(
+            static_cast<std::underlying_type_t<nexigen::contracts::AppState>>(0xff));
         NX_CHECK(nexigen::contracts::from_string(nexigen::contracts::to_string(value), parsed));
         NX_CHECK(parsed == value);
         NX_CHECK(std::format("{}", value) == nexigen::contracts::to_string(value));
@@ -650,7 +663,8 @@ void test_manifest_validation() {
 
     // @scenario exec/app-suite#Unknown impact value is rejected
     bad = manifest;
-    bad.apps.front().impact = static_cast<exec::ImpactOnAppSuiteOperability>(0x7f);
+    bad.apps.front().impact = std::bit_cast<exec::ImpactOnAppSuiteOperability>(
+        static_cast<std::underlying_type_t<exec::ImpactOnAppSuiteOperability>>(0x7f));
     NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
 
     // @scenario exec/app-suite#Invalid settings paths are rejected
@@ -728,7 +742,8 @@ void test_manifest_validation() {
 
     // @scenario exec/app-suite#Unknown log level is rejected
     bad = manifest;
-    bad.log_level = static_cast<core::LogLevel>(0x7f);
+    bad.log_level =
+        std::bit_cast<core::LogLevel>(static_cast<std::underlying_type_t<core::LogLevel>>(0x7f));
     NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
 
     // @scenario exec/app-suite#Unsafe identity or relative run directory is rejected
@@ -784,7 +799,8 @@ void test_manifest_validation() {
     NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
 
     bad = manifest;
-    bad.apps.front().log_level = static_cast<core::LogLevel>(0x7f);
+    bad.apps.front().log_level =
+        std::bit_cast<core::LogLevel>(static_cast<std::underlying_type_t<core::LogLevel>>(0x7f));
     NX_CHECK(failed_with(exec::validate_suite_manifest(bad), core::ErrorCode::InvalidArgument));
 
     bad = manifest;
@@ -2665,7 +2681,8 @@ void test_process_lifecycle_serialization() {
          {exec::ProcessLifecycleState::Running, exec::ProcessLifecycleState::Terminating,
           exec::ProcessLifecycleState::Terminated}) {
         const std::string_view text = exec::to_string(value);
-        exec::ProcessLifecycleState parsed = static_cast<exec::ProcessLifecycleState>(0xff);
+        exec::ProcessLifecycleState parsed = std::bit_cast<exec::ProcessLifecycleState>(
+            static_cast<std::underlying_type_t<exec::ProcessLifecycleState>>(0xff));
         NX_CHECK(exec::from_string(text, parsed));
         NX_CHECK(parsed == value);
         NX_CHECK(std::format("{}", value) == text);
@@ -2674,7 +2691,9 @@ void test_process_lifecycle_serialization() {
         exec::from_json(json, parsed);
         NX_CHECK(parsed == value);
     }
-    NX_CHECK(exec::to_string(static_cast<exec::ProcessLifecycleState>(0x7f)) == "Unknown");
+    NX_CHECK(exec::to_string(std::bit_cast<exec::ProcessLifecycleState>(
+                 static_cast<std::underlying_type_t<exec::ProcessLifecycleState>>(0x7f))) ==
+             "Unknown");
 
     exec::ProcessLifecycleEvent event{};
     std::snprintf(event.app, sizeof(event.app), "%s", "alpha");
@@ -4006,8 +4025,8 @@ void test_suite_serialization_contract() {
         NX_CHECK(std::format("{}", value) == text);
         nlohmann::json document;
         exec::to_json(document, value);
-        exec::ImpactOnAppSuiteOperability parsed =
-            static_cast<exec::ImpactOnAppSuiteOperability>(0xff);
+        exec::ImpactOnAppSuiteOperability parsed = std::bit_cast<exec::ImpactOnAppSuiteOperability>(
+            static_cast<std::underlying_type_t<exec::ImpactOnAppSuiteOperability>>(0xff));
         exec::from_json(document, parsed);
         NX_CHECK(parsed == value);
     }
@@ -4018,7 +4037,8 @@ void test_suite_serialization_contract() {
         NX_CHECK(std::format("{}", value) == text);
         nlohmann::json document;
         exec::to_json(document, value);
-        exec::SuiteState parsed = static_cast<exec::SuiteState>(0xff);
+        exec::SuiteState parsed = std::bit_cast<exec::SuiteState>(
+            static_cast<std::underlying_type_t<exec::SuiteState>>(0xff));
         exec::from_json(document, parsed);
         NX_CHECK(parsed == value);
     }
@@ -4030,7 +4050,8 @@ void test_suite_serialization_contract() {
         NX_CHECK(std::format("{}", value) == text);
         nlohmann::json document;
         nexigen::contracts::to_json(document, value);
-        nexigen::contracts::AppState parsed = static_cast<nexigen::contracts::AppState>(0xff);
+        nexigen::contracts::AppState parsed = std::bit_cast<nexigen::contracts::AppState>(
+            static_cast<std::underlying_type_t<nexigen::contracts::AppState>>(0xff));
         nexigen::contracts::from_json(document, parsed);
         NX_CHECK(parsed == value);
     }

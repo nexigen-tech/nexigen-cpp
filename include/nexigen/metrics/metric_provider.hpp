@@ -76,7 +76,7 @@ public:
     /// The small 256 KiB background default is enough for the pure C++ loop but
     /// not for a sink whose `start`/`on_event` enters the Rust runtime, so the
     /// provider reserves 1 MiB per harvester thread.
-    static constexpr std::size_t worker_stack_size = 1U * 1024U * 1024U;
+    static constexpr std::size_t worker_stack_size = std::size_t{1U} * 1024U * 1024U;
 
     /// @brief Bind a sink and start the provider.
     ///

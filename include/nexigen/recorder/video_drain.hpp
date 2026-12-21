@@ -180,10 +180,11 @@ public:
                     ok = false;
                     break;
                 }
-                if (!received->has_value()) {
+                auto& pending = *received;
+                if (!pending.has_value()) {
                     break;
                 }
-                auto sample = std::move(**received);
+                auto sample = std::move(*pending);
                 ++stats_.samples_received;
                 const auto frame = com::parse_video_frame(sample.payload());
                 if (!frame.has_value()) {

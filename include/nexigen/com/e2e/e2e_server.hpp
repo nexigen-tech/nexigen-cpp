@@ -100,11 +100,12 @@ public:
         if (!received) {
             return std::unexpected(received.error());
         }
-        if (!received->has_value()) {
+        auto& pending = *received;
+        if (!pending.has_value()) {
             return {};
         }
-        const E2eMessage<Resp> response = handle((*received)->payload(), handler);
-        return (*received)->send_copy(response);
+        const E2eMessage<Resp> response = handle(pending->payload(), handler);
+        return pending->send_copy(response);
     }
 
     /// @brief Counters accumulated on the request direction.

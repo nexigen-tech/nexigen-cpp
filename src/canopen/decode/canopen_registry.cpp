@@ -56,10 +56,11 @@ bool NodeBinding::stale(std::uint64_t now_ns) const noexcept {
 std::uint16_t CanOpenRegistry::slot_for(std::uint16_t channel_id,
                                         std::uint8_t node_id) const noexcept {
     for (std::size_t slot = 0; slot < slots_.size(); ++slot) {
-        if (!slots_[slot].has_value()) {
+        const auto& entry = slots_[slot];
+        if (!entry.has_value()) {
             continue;
         }
-        if (slots_[slot]->channel_id == channel_id && slots_[slot]->node_id == node_id) {
+        if (entry->channel_id == channel_id && entry->node_id == node_id) {
             return static_cast<std::uint16_t>(slot);
         }
     }
@@ -137,27 +138,33 @@ bool CanOpenRegistry::unbind_slot(std::uint16_t slot) noexcept {
 
 const NodeBinding* CanOpenRegistry::find(std::uint16_t channel_id,
                                          std::uint8_t node_id) const noexcept {
-    const std::uint16_t slot = slot_for(channel_id, node_id);
-    return slot < capacity ? &*slots_[slot] : nullptr;
+    return at(slot_for(channel_id, node_id));
 }
 
 NodeBinding* CanOpenRegistry::find(std::uint16_t channel_id, std::uint8_t node_id) noexcept {
-    const std::uint16_t slot = slot_for(channel_id, node_id);
-    return slot < capacity ? &*slots_[slot] : nullptr;
+    return at(slot_for(channel_id, node_id));
 }
 
 const NodeBinding* CanOpenRegistry::at(std::uint16_t slot) const noexcept {
-    if (slot >= slots_.size() || !slots_[slot].has_value()) {
+    if (slot >= slots_.size()) {
         return nullptr;
     }
-    return &*slots_[slot];
+    const auto& entry = slots_[slot];
+    if (!entry.has_value()) {
+        return nullptr;
+    }
+    return &*entry;
 }
 
 NodeBinding* CanOpenRegistry::at(std::uint16_t slot) noexcept {
-    if (slot >= slots_.size() || !slots_[slot].has_value()) {
+    if (slot >= slots_.size()) {
         return nullptr;
     }
-    return &*slots_[slot];
+    auto& entry = slots_[slot];
+    if (!entry.has_value()) {
+        return nullptr;
+    }
+    return &*entry;
 }
 
 std::size_t CanOpenRegistry::refresh_dictionary(std::string_view path,

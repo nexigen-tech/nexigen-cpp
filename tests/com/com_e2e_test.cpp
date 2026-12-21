@@ -1,4 +1,6 @@
 #include "com_test_support.hpp"
+#include <type_traits>
+#include <bit>
 
 namespace e2e_test {
 
@@ -65,7 +67,8 @@ void test_e2e_vocabulary() {
         NX_CHECK(j == std::string(name));
         NX_CHECK(std::format("{}", status) == std::string(name));
     }
-    NX_CHECK(com::to_string(static_cast<com::E2eProfile>(0x7f)) == "Unknown");
+    NX_CHECK(com::to_string(std::bit_cast<com::E2eProfile>(
+                 static_cast<std::underlying_type_t<com::E2eProfile>>(0x7f))) == "Unknown");
 }
 
 void test_e2e_codec() {
@@ -80,11 +83,13 @@ void test_e2e_codec() {
     NX_CHECK(e2e::counter_mask(com::E2eProfile::P04) == 0xFFFFU);
     NX_CHECK(e2e::counter_mask(com::E2eProfile::P05) == 0xFFU);
     NX_CHECK(e2e::counter_mask(com::E2eProfile::P07) == 0xFFFFFFFFU);
-    NX_CHECK(e2e::counter_mask(static_cast<com::E2eProfile>(0x7f)) == 0U);
+    NX_CHECK(e2e::counter_mask(std::bit_cast<com::E2eProfile>(
+                 static_cast<std::underlying_type_t<com::E2eProfile>>(0x7f))) == 0U);
     NX_CHECK(e2e::checksum_bits(com::E2eProfile::P04) == 32U);
     NX_CHECK(e2e::checksum_bits(com::E2eProfile::P06) == 16U);
     NX_CHECK(e2e::checksum_bits(com::E2eProfile::None) == 0U);
-    NX_CHECK(e2e::checksum_bits(static_cast<com::E2eProfile>(0x7f)) == 0U);
+    NX_CHECK(e2e::checksum_bits(std::bit_cast<com::E2eProfile>(
+                 static_cast<std::underlying_type_t<com::E2eProfile>>(0x7f))) == 0U);
     NX_CHECK(sizeof(com::E2eHeader) == 16U);
     NX_CHECK(com::E2eHeader{}.to_string().find("E2eHeader") != std::string::npos);
     NX_CHECK(std::format("{}", com::E2eHeader{}) == com::to_string(com::E2eHeader{}));

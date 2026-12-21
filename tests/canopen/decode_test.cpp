@@ -2,6 +2,8 @@
 //
 // The decoders, the node registry, the router rebuild and the EDS cache are
 // part of `nexigen::canopen::decode`; these cases build without a viewer.
+#include <type_traits>
+#include <bit>
 #include <algorithm>
 #include <array>
 #include <cctype>
@@ -385,7 +387,8 @@ void test_vocabulary() {
          {cod::CoDecodeStatus::Ok, cod::CoDecodeStatus::TooLarge, cod::CoDecodeStatus::Aborted}) {
         nlohmann::json j;
         cod::to_json(j, status);
-        cod::CoDecodeStatus back = static_cast<cod::CoDecodeStatus>(0xff);
+        cod::CoDecodeStatus back = std::bit_cast<cod::CoDecodeStatus>(
+            static_cast<std::underlying_type_t<cod::CoDecodeStatus>>(0xff));
         cod::from_json(j, back);
         CO_CHECK(back == status);
         cod::from_json(nlohmann::json{7}, back);
@@ -640,6 +643,10 @@ void test_registry() {
     CO_CHECK(replaced.has_value() && *replaced == *slot);
     CO_CHECK(registry.find(1U, 2U)->alias == "Replaced");
     CO_CHECK(!registry.bind(1U, 0U, "Bad", 0U, nullptr, "").has_value());
+
+    const auto& const_registry = registry;
+    CO_CHECK(const_registry.find(7U, 7U) == nullptr);
+    CO_CHECK(const_registry.at(cod::CanOpenRegistry::capacity) == nullptr);
 
     registry.observe_heartbeat(*slot, cod::NmtState::Operational, 1'000'000'000ULL);
     CO_CHECK(registry.find(1U, 2U)->nmt_state == cod::NmtState::Operational);

@@ -854,14 +854,29 @@ row), on a row with no finding at all (delete the row) and on an expired
 deadline. A line shift therefore changes nothing; only a change in the finding
 count does. The reason is the check family (`analyzer`, `bugprone`,
 `performance`, `security`, `other`) plus the review rule and ADR 0041.
-After `quick-hygiene-closeout` the baseline is **143 rows / 450 findings** (was
+After `quick-hygiene-closeout` the baseline was **143 rows / 450 findings** (was
 164 rows / 480 findings): the five correctness/performance families
 (`bugprone-use-after-move`, `bugprone-suspicious-stringview-data-usage`,
 `bugprone-integer-division`, `performance-move-const-arg`,
 `bugprone-suspicious-memory-comparison`) were fixed without suppressions (all
 70 findings removed). The refresh also reconciled pre-existing renamed split
-files in the baseline, hence the honest residual is 143/450 rather than
+files in the baseline, hence the honest residual was 143/450 rather than
 133/410.
+
+After `tidy-critical-burndown` the baseline is **80 rows / 245 findings**
+(143/450 → 80/245): the 62 selected rows / 203 findings in five families were
+fixed without suppressions — production `bugprone-unchecked-optional-access`
+(22 rows / 68 findings), production
+`bugprone-implicit-widening-of-multiplication-result` (6/6),
+`clang-analyzer-optin.core.EnumCastOutOfRange` (24/66),
+`clang-analyzer-cplusplus.NewDeleteLeaks` (5/45) and
+`clang-analyzer-unix.StdCLibraryFunctions` (5/18). The return-value guards also
+cleared one incidental unselected row (`tests/core/core_test.cpp`
+`clang-analyzer-core.NonNullParamChecker`, 2 findings), and nine post-baseline
+findings already present on the clean tree before the change were reconciled
+without adding new rows, so the regenerated baseline is shrink-only. The
+unselected residual is **80 rows / 245 findings**; the deadline
+(`2027-03-31`), analyzer pin, checks, scope and ADR 0041 policy are unchanged.
 
 Regeneration is explicit and prints what it wrote:
 

@@ -937,7 +937,7 @@ if(NEXIGEN_ENABLE_COM)
     # gating, start/stop handlers, and restart reset through the COM host.
     add_executable(nexigen_suite_control_tests exec/suite_control_test.cpp)
     target_link_libraries(nexigen_suite_control_tests PRIVATE
-        nexigen_exec_control nexigen_com nexigen_sm Threads::Threads)
+        nexigen_exec_control nexigen_com nexigen_sm nexigen_phm Threads::Threads)
 
     add_test(NAME nexigen_suite_control_tests COMMAND nexigen_suite_control_tests)
     set_tests_properties(nexigen_suite_control_tests PROPERTIES TIMEOUT 600 RESOURCE_LOCK "nexigen-heavy-com" RUN_SERIAL TRUE)

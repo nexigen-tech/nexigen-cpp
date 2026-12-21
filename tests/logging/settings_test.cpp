@@ -2,6 +2,8 @@
 // settings→config mapping (change simplify-settings-sources).
 #include "logging_test_support.hpp"
 
+#include <type_traits>
+#include <bit>
 #include <cstdio>
 #include <cstdlib>
 #include <string>
@@ -33,7 +35,8 @@ void test_settings_vocabulary() {
     NX_CHECK(to_string(core::SettingsSource::Local) == "local");
     NX_CHECK(to_string(core::SettingsSource::Environment) == "environment");
     NX_CHECK(to_string(core::SettingsSource::Computed) == "computed");
-    NX_CHECK(to_string(static_cast<core::SettingsSource>(0x7f)) == "Unknown");
+    NX_CHECK(to_string(std::bit_cast<core::SettingsSource>(
+                 static_cast<std::underlying_type_t<core::SettingsSource>>(0x7f))) == "Unknown");
     core::SettingsSource source = core::SettingsSource::Local;
     NX_CHECK(!from_string("global", source)); // removed layer spelling
     NX_CHECK(!from_string("bogus", source));

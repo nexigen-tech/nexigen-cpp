@@ -1,4 +1,6 @@
 // nexigen::recorder — unit tests.
+#include <type_traits>
+#include <bit>
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -3623,7 +3625,8 @@ void test_declaration_validation_errors() {
 
     StorageSettings settings{};
     NX_CHECK(settings.validate().has_value());
-    settings.format = static_cast<RecorderFormat>(200);
+    settings.format =
+        std::bit_cast<RecorderFormat>(static_cast<std::underlying_type_t<RecorderFormat>>(200));
     NX_CHECK(!settings.validate().has_value());
     settings = StorageSettings{};
     settings.session_root = "relative";

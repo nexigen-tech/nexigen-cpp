@@ -1699,9 +1699,7 @@ void test_cli_settings_example_source() {
 
     // @scenario app/application#Help prints usage without initializing
     NX_CHECK(source_contains_all(
-        source, {"if (options.help) {",
-                 "const std::string_view usage = "
-                 "app::command_line_usage();",
+        source, {"if (options.help) {", "const std::string_view usage = app::command_line_usage();",
                  "static_cast<void>(std::fwrite(usage.data(), 1, usage.size(), stdout));",
                  "return 0;", "if (early_exit.has_value()) {"}));
     NX_CHECK(cmake.find("add_test(NAME ex_app_cli_settings_help COMMAND "
@@ -1714,8 +1712,7 @@ void test_cli_settings_example_source() {
                                   "kTracesPath = \"./nexigen-example-output/traces.jsonl\"",
                                   "\"path\": \"./nexigen-example-output/chrono.jsonl\"",
                                   "using Sink = chrono::JsonFileSink;",
-                                  "{std::string_view(\"chrono.json\"), "
-                                  "kChronoSettings}",
+                                  "{std::string_view(\"chrono.json\"), kChronoSettings}",
                                   "artifact_present(kLogPath)", "count_lines(kMetricsPath",
                                   "count_trace_ids(kTracesPath", "scan_trace_shape(kTracesPath"}));
 

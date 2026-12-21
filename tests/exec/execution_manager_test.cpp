@@ -1,5 +1,6 @@
 // nexigen::exec tests — instance lifecycle and process supervision.
 // Same zero-dependency NX_CHECK harness as the other modules.
+#include <bit>
 #include <chrono>
 #include <cerrno>
 #include <cstdint>
@@ -230,11 +231,13 @@ void test_terminated_by() {
     for (const auto value : {exec::TerminatedBy::Self, exec::TerminatedBy::ExecutionManager,
                              exec::TerminatedBy::Unknown}) {
         const std::string_view text = exec::to_string(value);
-        exec::TerminatedBy parsed = static_cast<exec::TerminatedBy>(0xff);
+        exec::TerminatedBy parsed = std::bit_cast<exec::TerminatedBy>(
+            static_cast<std::underlying_type_t<exec::TerminatedBy>>(0xff));
         NX_CHECK(exec::from_string(text, parsed));
         NX_CHECK(parsed == value);
     }
-    NX_CHECK(exec::to_string(static_cast<exec::TerminatedBy>(0x7f)) == "Unknown");
+    NX_CHECK(exec::to_string(std::bit_cast<exec::TerminatedBy>(
+                 static_cast<std::underlying_type_t<exec::TerminatedBy>>(0x7f))) == "Unknown");
 
     nlohmann::json json;
     exec::to_json(json, exec::TerminatedBy::ExecutionManager);

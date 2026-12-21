@@ -10,6 +10,23 @@
 
 namespace nexigen::canopen {
 
+namespace {
+
+template <class Trackers>
+[[nodiscard]] auto tracker_at(Trackers& trackers, std::uint16_t slot) noexcept
+    -> decltype(&*trackers[0]) {
+    if (slot >= trackers.size()) {
+        return nullptr;
+    }
+    auto& tracker = trackers[slot];
+    if (!tracker.has_value()) {
+        return nullptr;
+    }
+    return &*tracker;
+}
+
+} // namespace
+
 void Monitor::rebuild(std::span<const CobIdBinding> bindings) {
     std::array<bool, max_bindings> seen{};
     for (const CobIdBinding& binding : bindings) {
@@ -25,8 +42,8 @@ void Monitor::rebuild(std::span<const CobIdBinding> bindings) {
             continue;
         }
         if (binding.dictionary != nullptr) {
-            trackers_[binding.slot].emplace();
-            trackers_[binding.slot]->init(*binding.dictionary, binding.node_id);
+            auto& tracker = trackers_[binding.slot].emplace();
+            tracker.init(*binding.dictionary, binding.node_id);
         } else {
             trackers_[binding.slot].reset();
         }
@@ -73,18 +90,17 @@ void Monitor::handle_sdo(const nexigen::wire::can::CanMessage& message, const Co
         if (!write.has_value()) {
             break;
         }
-        if (route.slot >= max_bindings || !trackers_[route.slot].has_value()) {
-            continue;
-        }
-        const PdoConfigWrite outcome = trackers_[route.slot]->apply_write(
-            write->index, write->subindex, write->data.data(), write->size);
-        if (outcome.changed) {
-            result.config_changed = true;
-        }
-        result.completed_write = MonitorFrameResult::CompletedWrite{
-            write->index, write->subindex, static_cast<std::uint16_t>(write->size)};
-        if (outcome.cob_changed) {
-            apply_route_change(message.channel_id, route.slot, route.node_id, outcome);
+        if (auto* tracker = tracker_at(trackers_, route.slot); tracker != nullptr) {
+            const PdoConfigWrite outcome = tracker->apply_write(write->index, write->subindex,
+                                                                write->data.data(), write->size);
+            if (outcome.changed) {
+                result.config_changed = true;
+            }
+            result.completed_write = MonitorFrameResult::CompletedWrite{
+                write->index, write->subindex, static_cast<std::uint16_t>(write->size)};
+            if (outcome.cob_changed) {
+                apply_route_change(message.channel_id, route.slot, route.node_id, outcome);
+            }
         }
     }
 }
@@ -116,8 +132,8 @@ MonitorFrameResult Monitor::feed(const nexigen::wire::can::CanMessage& message,
         default:                     break;
     }
 
-    if (result.slot < max_bindings && trackers_[result.slot].has_value()) {
-        result.epoch = trackers_[result.slot]->current_epoch();
+    if (const auto* tracker = tracker_at(trackers_, result.slot); tracker != nullptr) {
+        result.epoch = tracker->current_epoch();
     }
     return result;
 }
@@ -127,10 +143,11 @@ void Monitor::expire(std::uint64_t now_ns) noexcept {
 }
 
 const PdoConfig* Monitor::config(std::uint16_t slot) const noexcept {
-    if (slot >= max_bindings || !trackers_[slot].has_value()) {
+    const auto* tracker = tracker_at(trackers_, slot);
+    if (tracker == nullptr) {
         return nullptr;
     }
-    return &trackers_[slot]->current();
+    return &tracker->current();
 }
 
 std::size_t Monitor::active_assemblies() const noexcept {
@@ -149,8 +166,9 @@ std::string Monitor::to_string() const {
             continue;
         }
         ++bound;
-        if (trackers_[slot].has_value()) {
-            max_epoch = std::max(max_epoch, trackers_[slot]->current_epoch());
+        const auto& tracker = trackers_[slot];
+        if (tracker.has_value()) {
+            max_epoch = std::max(max_epoch, tracker->current_epoch());
         }
     }
     return std::format("Monitor(bindings={}, routes={}, assemblies={}, epoch={})", bound,

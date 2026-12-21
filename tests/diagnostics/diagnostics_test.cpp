@@ -10,6 +10,7 @@
 // Правило Result (core/result.hpp): ветвиться по has_value(), никогда не
 // звать .value().
 
+#include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -167,7 +168,8 @@ void test_stopwatch_state() {
     NX_CHECK(out == StopwatchState::Running);
 
     // Garbage-cast values stay well-defined (spec scenario): no UB, "Unknown".
-    const auto garbage = static_cast<StopwatchState>(99U);
+    const auto garbage =
+        std::bit_cast<StopwatchState>(static_cast<std::underlying_type_t<StopwatchState>>(99U));
     NX_CHECK(to_string(garbage) == "Unknown");
     NX_CHECK(!from_string("Unknown", out)); // "Unknown" round-trips nothing
 

@@ -3,6 +3,8 @@
 
 #include "metrics_test_support.hpp"
 
+#include <type_traits>
+#include <bit>
 #include <nexigen/metrics/metric_daemon_config.hpp>
 
 namespace {
@@ -56,7 +58,8 @@ void test_metric_daemon_config_validation() {
 
     auto bad_http_thread = base;
     NX_CHECK(bad_http_thread.http_thread.set_name("metrics-http").has_value());
-    bad_http_thread.http_thread.set_apply_mode(static_cast<nexigen::runtime::ThreadApplyMode>(99));
+    bad_http_thread.http_thread.set_apply_mode(std::bit_cast<nexigen::runtime::ThreadApplyMode>(
+        static_cast<std::underlying_type_t<nexigen::runtime::ThreadApplyMode>>(99)));
     NX_CHECK(!bad_http_thread.validate().has_value());
 }
 

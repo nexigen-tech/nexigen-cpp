@@ -415,7 +415,7 @@ public:
 
     /// @brief Access the application logger.
     [[nodiscard]] core::Result<Logger*> logger() noexcept {
-        if (!initialized_) {
+        if (!initialized_ || !logger_.has_value()) {
             return std::unexpected(core::ErrorCode::NotInitialized);
         }
         return &*logger_;
@@ -423,7 +423,7 @@ public:
 
     /// @brief Access the metrics provider.
     [[nodiscard]] core::Result<metrics::MetricProvider*> metrics() noexcept {
-        if (!initialized_) {
+        if (!initialized_ || !metrics_.has_value()) {
             return std::unexpected(core::ErrorCode::NotInitialized);
         }
         return &*metrics_;
@@ -431,7 +431,7 @@ public:
 
     /// @brief Access the tracer provider.
     [[nodiscard]] core::Result<TracerProvider*> tracer() noexcept {
-        if (!initialized_) {
+        if (!initialized_ || !tracer_.has_value()) {
             return std::unexpected(core::ErrorCode::NotInitialized);
         }
         return &*tracer_;
@@ -443,7 +443,7 @@ public:
     /// @brief Create or fetch a meter through the metrics provider.
     [[nodiscard]] core::Result<metrics::Meter*> meter(std::string_view name,
                                                       std::string_view version) noexcept {
-        if (!initialized_) {
+        if (!initialized_ || !metrics_.has_value()) {
             return std::unexpected(core::ErrorCode::NotInitialized);
         }
         return metrics_->get_meter(name, version);
@@ -451,7 +451,7 @@ public:
 
     /// @brief Create or fetch a tracer through the tracer provider.
     [[nodiscard]] core::Result<TracerType*> tracer_for(std::string_view scope) noexcept {
-        if (!initialized_) {
+        if (!initialized_ || !tracer_.has_value()) {
             return std::unexpected(core::ErrorCode::NotInitialized);
         }
         return tracer_->get_tracer(scope);
@@ -522,6 +522,9 @@ private:
 
         // The logger now exists: bind the time-base client to it so runtime
         // transitions are logged. The bootstrap channel stays unused afterwards.
+        if (!logger_.has_value()) {
+            return fail(std::unexpected(core::ErrorCode::InvalidArgument));
+        }
         logger_ready_ = true;
         diagnostics_.emplace(*logger_);
         runtime_.bind_time_base_diagnostics(diagnostics_binding());

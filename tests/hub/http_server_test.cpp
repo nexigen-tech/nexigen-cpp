@@ -28,6 +28,9 @@ void test_http_start_errors() {
 
     const int occupied = ::socket(AF_INET, SOCK_STREAM, 0);
     NX_CHECK(occupied >= 0);
+    if (occupied < 0) {
+        return;
+    }
     sockaddr_in address{};
     address.sin_family = AF_INET;
     address.sin_port = 0;
@@ -93,6 +96,12 @@ void test_http_server_ipv6_listen() {
 
     const int fd = ::socket(AF_INET6, SOCK_STREAM, 0);
     NX_CHECK(fd >= 0);
+    if (fd < 0) {
+        stop.store(true);
+        server.stop();
+        thread.join();
+        return;
+    }
     sockaddr_in6 target{};
     target.sin6_family = AF_INET6;
     target.sin6_port = htons(server.port());
@@ -125,6 +134,10 @@ void test_http_server_ipv6_listen() {
     NX_CHECK(dual.port() != 0);
     const int v4fd = ::socket(AF_INET, SOCK_STREAM, 0);
     NX_CHECK(v4fd >= 0);
+    if (v4fd < 0) {
+        dual.stop();
+        return;
+    }
     sockaddr_in v4target{};
     v4target.sin_family = AF_INET;
     v4target.sin_port = htons(dual.port());
@@ -157,6 +170,12 @@ void test_http_sse_gaps() {
 
     const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
     NX_CHECK(fd >= 0);
+    if (fd < 0) {
+        stop.store(true);
+        server.stop();
+        thread.join();
+        return;
+    }
     sockaddr_in address{};
     address.sin_family = AF_INET;
     address.sin_port = htons(port);
@@ -219,6 +238,9 @@ void test_http_fuzz_corpus() {
     auto exchange = [&](std::string_view payload) {
         const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
         NX_CHECK(fd >= 0);
+        if (fd < 0) {
+            return std::string{};
+        }
         sockaddr_in address{};
         address.sin_family = AF_INET;
         address.sin_port = htons(port);
@@ -399,6 +421,9 @@ std::string test_http_server_request(std::uint16_t port, std::string_view method
     {
         const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
         NX_CHECK(fd >= 0);
+        if (fd < 0) {
+            return std::string{};
+        }
         sockaddr_in address{};
         address.sin_family = AF_INET;
         address.sin_port = htons(port);
@@ -424,6 +449,9 @@ std::string test_http_server_raw(std::uint16_t port, std::string_view payload) {
     {
         const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
         NX_CHECK(fd >= 0);
+        if (fd < 0) {
+            return std::string{};
+        }
         sockaddr_in address{};
         address.sin_family = AF_INET;
         address.sin_port = htons(port);
@@ -509,6 +537,10 @@ void test_http_server_keep_alive(std::uint16_t port) {
     // HTTP/1.1 keep-alive serves two requests on one connection.
     {
         const int keep_fd = ::socket(AF_INET, SOCK_STREAM, 0);
+        NX_CHECK(keep_fd >= 0);
+        if (keep_fd < 0) {
+            return;
+        }
         sockaddr_in keep_address{};
         keep_address.sin_family = AF_INET;
         keep_address.sin_port = htons(port);
@@ -566,6 +598,10 @@ void test_http_server_keep_alive(std::uint16_t port) {
 void test_http_server_sse_live(const Fixture& fixture, std::uint16_t port) {
     // SSE snapshot headers and boundary over a raw socket.
     const int sse_fd = ::socket(AF_INET, SOCK_STREAM, 0);
+    NX_CHECK(sse_fd >= 0);
+    if (sse_fd < 0) {
+        return;
+    }
     sockaddr_in address{};
     address.sin_family = AF_INET;
     address.sin_port = htons(port);
@@ -607,6 +643,10 @@ void test_http_server_tree_topic(const Fixture& fixture, std::uint16_t port) {
     // Tree topic emits the current snapshot.
     {
         const int tree_fd = ::socket(AF_INET, SOCK_STREAM, 0);
+        NX_CHECK(tree_fd >= 0);
+        if (tree_fd < 0) {
+            return;
+        }
         sockaddr_in tree_address{};
         tree_address.sin_family = AF_INET;
         tree_address.sin_port = htons(port);
@@ -653,6 +693,10 @@ void test_http_server_all_stream_sse(std::uint16_t port) {
     // All-stream SSE includes records from discovered streams.
     {
         const int all_fd = ::socket(AF_INET, SOCK_STREAM, 0);
+        NX_CHECK(all_fd >= 0);
+        if (all_fd < 0) {
+            return;
+        }
         sockaddr_in all_address{};
         all_address.sin_family = AF_INET;
         all_address.sin_port = htons(port);
@@ -685,6 +729,10 @@ void test_http_server_cursor_resume(const Fixture& fixture, std::uint16_t port) 
     // Last-Event-ID resumes a stream cursor.
     {
         const int cursor_fd = ::socket(AF_INET, SOCK_STREAM, 0);
+        NX_CHECK(cursor_fd >= 0);
+        if (cursor_fd < 0) {
+            return;
+        }
         sockaddr_in cursor_address{};
         cursor_address.sin_family = AF_INET;
         cursor_address.sin_port = htons(port);
@@ -722,6 +770,9 @@ std::string test_http_server_sse_with_header(const Fixture& fixture, std::uint16
     {
         const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
         NX_CHECK(fd >= 0);
+        if (fd < 0) {
+            return {};
+        }
         sockaddr_in sse_address{};
         sse_address.sin_family = AF_INET;
         sse_address.sin_port = htons(port);

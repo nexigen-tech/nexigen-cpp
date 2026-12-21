@@ -580,6 +580,9 @@ struct LongLineConsoleSink {
 void test_console_concurrent_truncation() {
     const int devnull = ::open("/dev/null", O_WRONLY);
     NX_CHECK(devnull >= 0);
+    if (devnull < 0) {
+        return;
+    }
     const int saved_out = ::dup(STDOUT_FILENO);
     NX_CHECK(saved_out >= 0);
     NX_CHECK(::dup2(devnull, STDOUT_FILENO) == STDOUT_FILENO);

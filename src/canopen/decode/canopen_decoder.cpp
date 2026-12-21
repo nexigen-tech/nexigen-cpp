@@ -38,15 +38,16 @@ void CanOpenDecoder::rebuild() {
             dictionaries_[slot] = nullptr;
             continue;
         }
-        if (!runtimes_[slot].has_value() || dictionaries_[slot] != binding->dictionary.get()) {
+        auto& runtime = runtimes_[slot];
+        if (!runtime.has_value() || dictionaries_[slot] != binding->dictionary.get()) {
             const canopen::PdoConfig* config = monitor_.config(slot);
             if (config == nullptr) {
-                runtimes_[slot].reset();
+                runtime.reset();
                 dictionaries_[slot] = nullptr;
                 continue;
             }
-            runtimes_[slot].emplace();
-            runtimes_[slot]->seed(*config);
+            auto& seeded = runtime.emplace();
+            seeded.seed(*config);
             dictionaries_[slot] = binding->dictionary.get();
         }
     }
@@ -60,16 +61,18 @@ CoNodeRuntime* CanOpenDecoder::ensure_runtime(std::uint16_t slot) {
     if (binding == nullptr || binding->dictionary == nullptr) {
         return nullptr;
     }
-    if (!runtimes_[slot].has_value() || dictionaries_[slot] != binding->dictionary.get()) {
+    auto& runtime = runtimes_[slot];
+    if (!runtime.has_value() || dictionaries_[slot] != binding->dictionary.get()) {
         const canopen::PdoConfig* config = monitor_.config(slot);
         if (config == nullptr) {
             return nullptr;
         }
-        runtimes_[slot].emplace();
-        runtimes_[slot]->seed(*config);
+        auto& seeded = runtime.emplace();
+        seeded.seed(*config);
         dictionaries_[slot] = binding->dictionary.get();
+        return &seeded;
     }
-    return &*runtimes_[slot];
+    return &*runtime;
 }
 
 void CanOpenDecoder::append_config(std::uint16_t slot) {
@@ -81,10 +84,14 @@ void CanOpenDecoder::append_config(std::uint16_t slot) {
 }
 
 const CoNodeRuntime* CanOpenDecoder::runtime(std::uint16_t slot) const noexcept {
-    if (slot >= CanOpenRegistry::capacity || !runtimes_[slot].has_value()) {
+    if (slot >= CanOpenRegistry::capacity) {
         return nullptr;
     }
-    return &*runtimes_[slot];
+    const auto& runtime = runtimes_[slot];
+    if (!runtime.has_value()) {
+        return nullptr;
+    }
+    return &*runtime;
 }
 
 std::uint32_t CanOpenDecoder::colour(const CoDecoded& decoded) const noexcept {

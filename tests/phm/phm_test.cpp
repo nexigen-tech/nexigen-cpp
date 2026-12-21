@@ -4,6 +4,8 @@
 // Наборы: health_channel (каналы + чекпоинты), supervision (alive/logical/
 // deadline/tolerance), recovery (RecoveryClient против mock-EM + fault
 // storage), manifest (round-trip + hostile input).
+#include <type_traits>
+#include <bit>
 #include <array>
 #include <atomic>
 #include <chrono>
@@ -179,7 +181,8 @@ void test_vocabulary() {
     check_enum_round_trip(
         {phm::WatchdogState::Disabled, phm::WatchdogState::Armed, phm::WatchdogState::Stopped});
     check_enum_round_trip({phm::SecurityEventKind::ClaimRejected});
-    NX_CHECK(to_string(static_cast<phm::HealthState>(0x7f)) == "Unknown");
+    NX_CHECK(to_string(std::bit_cast<phm::HealthState>(
+                 static_cast<std::underlying_type_t<phm::HealthState>>(0x7f))) == "Unknown");
 }
 
 void test_health_channel() {

@@ -92,10 +92,11 @@ public:
             if (!received.has_value()) {
                 return std::unexpected(received.error());
             }
-            if (!received->has_value()) {
+            auto& pending = *received;
+            if (!pending.has_value()) {
                 return {};
             }
-            auto sample = std::move(**received);
+            auto sample = std::move(*pending);
             handle(sample.user_header(), sample.payload());
         }
     }

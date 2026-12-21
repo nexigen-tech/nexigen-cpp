@@ -75,7 +75,7 @@ public:
         node_.reset();
     }
 
-    [[nodiscard]] bool usable() const noexcept { return worker_.joinable(); }
+    [[nodiscard]] bool usable() const noexcept { return worker_.joinable() && set_.has_value(); }
 
     [[nodiscard]] core::Result<CanDriverCapabilities> capabilities() noexcept {
         if (!usable()) {
@@ -96,7 +96,7 @@ public:
 
     [[nodiscard]] core::Status open_channel(const CanChannelConfig& config,
                                             ICanMessageSink& sink) noexcept {
-        if (!usable()) {
+        if (!usable() || !set_.has_value()) {
             return std::unexpected(core::ErrorCode::NotInitialized);
         }
         if (core::Status valid = config.validate(); !valid) {
@@ -176,7 +176,9 @@ public:
             if (it->first != channel) {
                 continue;
             }
-            static_cast<void>(set_->detach(it->second->consumer()));
+            if (set_.has_value()) {
+                static_cast<void>(set_->detach(it->second->consumer()));
+            }
             channels_.erase(it);
             return {};
         }

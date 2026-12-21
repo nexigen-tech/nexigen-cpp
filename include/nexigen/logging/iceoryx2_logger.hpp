@@ -101,7 +101,7 @@ public:
     ///
     /// The Rust service builder uses more stack than the small background
     /// default, so this sink opts into a 1 MiB stack explicitly.
-    static constexpr std::size_t worker_stack_size = 1U * 1024U * 1024U;
+    static constexpr std::size_t worker_stack_size = std::size_t{1U} * 1024U * 1024U;
 
     /// @brief Construct the logger; `initialize()` must run before logging.
     Iceoryx2Logger() noexcept = default;

@@ -92,7 +92,10 @@ using E2eInfra = app::TelemetryCore<E2ePolicy, 64, 4>;
 [[nodiscard]] std::unique_ptr<E2eInfra> make_e2e_infra() {
     auto created = app::make_telemetry_core<E2ePolicy, 64, 4>();
     NX_CHECK(created.has_value());
-    return created.has_value() ? std::move(*created) : nullptr;
+    if (!created.has_value()) {
+        return nullptr;
+    }
+    return std::unique_ptr<E2eInfra>(std::move(*created));
 }
 
 /// Publish one Ready block with a UTC calibration window.

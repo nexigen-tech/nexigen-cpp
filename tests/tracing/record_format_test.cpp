@@ -2,6 +2,8 @@
 
 #include "tracing_test_support.hpp"
 
+#include <type_traits>
+#include <bit>
 #include <nexigen/tracing/detail/attribute_format.hpp>
 #include <nexigen/tracing/detail/location_intern.hpp>
 
@@ -192,7 +194,8 @@ void test_record_serialization_full() {
 
         // An unknown attribute tag renders as Unknown/null instead of aborting.
         tracing::SpanAttribute bogus{};
-        bogus.type = static_cast<tracing::SpanAttributeType>(200U);
+        bogus.type = std::bit_cast<tracing::SpanAttributeType>(
+            static_cast<std::underlying_type_t<tracing::SpanAttributeType>>(200U));
         NX_CHECK(bogus.to_string().find("Unknown") != std::string::npos);
         nlohmann::json bogus_json;
         tracing::to_json(bogus_json, bogus);

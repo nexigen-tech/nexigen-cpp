@@ -187,6 +187,9 @@ public:
     /// @brief Listener used by an `EventConsumerSet`.
     /// @return Borrowed listener; it must outlive the attachment.
     [[nodiscard]] const com::EventListener& listener() const noexcept {
+        if (!endpoint_.has_value()) {
+            std::unreachable();
+        }
         return endpoint_->listener();
     }
 

@@ -4,6 +4,7 @@
 // run_suite печатает строку-резюме на каждый набор, main возвращает число
 // падений — ненулевой код выхода роняет тест в CTest.
 
+#include <bit>
 #include <array>
 #include <chrono>
 #include <cstddef>
@@ -294,7 +295,8 @@ void test_result() {
     NX_CHECK(to_string(ErrorCode::SecurityError) == "SecurityError");
     NX_CHECK(g_alloc_used == before_naming);
     // Garbage-cast value is well-defined via the default arm.
-    NX_CHECK(to_string(static_cast<ErrorCode>(200)) == "Unknown");
+    NX_CHECK(to_string(std::bit_cast<ErrorCode>(
+                 static_cast<std::underlying_type_t<ErrorCode>>(200))) == "Unknown");
 
     // Result<int> success: branch on has_value(), dereference — never value().
     // @scenario core/result#Constructing and reading a success
@@ -887,7 +889,8 @@ void test_settings_vocabulary() {
     NX_CHECK(to_string(SettingsSource::Local) == "local");
     NX_CHECK(to_string(SettingsSource::Environment) == "environment");
     NX_CHECK(to_string(SettingsSource::Computed) == "computed");
-    NX_CHECK(to_string(static_cast<SettingsSource>(0x7f)) == "Unknown");
+    NX_CHECK(to_string(std::bit_cast<SettingsSource>(
+                 static_cast<std::underlying_type_t<SettingsSource>>(0x7f))) == "Unknown");
     for (const SettingsSource src : all_sources) {
         SettingsSource back = SettingsSource::Local;
         NX_CHECK(from_string(to_string(src), back));
@@ -1700,7 +1703,9 @@ void test_sink_io_open_flags() {
     NX_CHECK(nexigen::core::sink_io::write_all(created, "hello\n", 6).has_value());
     {
         struct stat st{};
-        NX_CHECK(::fstat(created, &st) == 0);
+        if (created >= 0) {
+            NX_CHECK(::fstat(created, &st) == 0);
+        }
         NX_CHECK((st.st_mode & 07777U) == expected_mode);
         NX_CHECK((::fcntl(created, F_GETFD) & FD_CLOEXEC) != 0);
     }
@@ -2084,14 +2089,18 @@ void test_thread_spec() {
     NX_CHECK(!spec.set_scheduler(SchedulingPolicy::FIFO, 0).has_value());
     NX_CHECK(!spec.set_scheduler(SchedulingPolicy::RR, 100).has_value());
     NX_CHECK(!spec.set_scheduler(SchedulingPolicy::Other, 1).has_value());
-    NX_CHECK(!spec.set_scheduler(static_cast<SchedulingPolicy>(77), 1).has_value());
+    NX_CHECK(!spec.set_scheduler(std::bit_cast<SchedulingPolicy>(
+                                     static_cast<std::underlying_type_t<SchedulingPolicy>>(77)),
+                                 1)
+                  .has_value());
     NX_CHECK(spec.policy() == SchedulingPolicy::RR && spec.priority() == 99);
     NX_CHECK(spec.scheduler_configured()); // rejected setters leave state intact
 
     spec.set_apply_mode(ThreadApplyMode::Required);
     NX_CHECK(spec.apply_mode() == ThreadApplyMode::Required);
     NX_CHECK(spec.validate().has_value());
-    spec.set_apply_mode(static_cast<ThreadApplyMode>(88));
+    spec.set_apply_mode(
+        std::bit_cast<ThreadApplyMode>(static_cast<std::underlying_type_t<ThreadApplyMode>>(88)));
     NX_CHECK(!spec.validate().has_value());
     NX_CHECK(spec.validate().error() == ErrorCode::InvalidArgument);
     spec.set_apply_mode(ThreadApplyMode::BestEffort);
@@ -2485,7 +2494,8 @@ void test_thread_apply() {
     NX_CHECK(report.complete() && report.first_error() == ErrorCode::Ok);
 
     ThreadSpec invalid{};
-    invalid.set_apply_mode(static_cast<ThreadApplyMode>(99));
+    invalid.set_apply_mode(
+        std::bit_cast<ThreadApplyMode>(static_cast<std::underlying_type_t<ThreadApplyMode>>(99)));
     NX_CHECK(!apply_thread_spec_self(invalid, report).has_value());
     NX_CHECK(report.first_error() == ErrorCode::InvalidArgument);
     NX_CHECK(report.applied() == 0U && report.failed() == 0U);
@@ -2816,7 +2826,10 @@ void test_settings_fields() {
     NX_CHECK(::close(STDIN_FILENO) == 0);
     std::string low_fd_text;
     const io::FileRead low_fd_read = io::read_text_file(file_path, low_fd_text);
-    const int restored_stdin = ::dup2(saved_stdin, STDIN_FILENO);
+    int restored_stdin = -1;
+    if (saved_stdin >= 0) {
+        restored_stdin = ::dup2(saved_stdin, STDIN_FILENO);
+    }
     static_cast<void>(::close(saved_stdin));
     NX_CHECK(restored_stdin == STDIN_FILENO);
     NX_CHECK(low_fd_read == io::FileRead::Ok);

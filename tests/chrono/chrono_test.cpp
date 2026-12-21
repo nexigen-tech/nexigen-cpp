@@ -10,6 +10,7 @@
 // Правило Result (core/result.hpp): ветвиться по has_value(), никогда не
 // звать .value().
 
+#include <bit>
 #include <atomic>
 #include <chrono>
 #include <cstddef>
@@ -631,7 +632,8 @@ void test_int128_and_maps() {
 
 void test_enum_contracts() {
     // Rendering an out-of-range enumerator is well-defined ("Unknown").
-    NX_CHECK(to_string(static_cast<TimeDomain>(0x7f)) == "Unknown");
+    NX_CHECK(to_string(std::bit_cast<TimeDomain>(
+                 static_cast<std::underlying_type_t<TimeDomain>>(0x7f))) == "Unknown");
 
     // core::SettingsSource: all values round-trip; unknown spellings are
     // rejected without touching the out-parameter.
@@ -644,7 +646,8 @@ void test_enum_contracts() {
     }
     NX_CHECK(to_string(core::SettingsSource::Environment) == "environment");
     NX_CHECK(to_string(core::SettingsSource::Computed) == "computed");
-    NX_CHECK(to_string(static_cast<core::SettingsSource>(0x7f)) == "Unknown");
+    NX_CHECK(to_string(std::bit_cast<core::SettingsSource>(
+                 static_cast<std::underlying_type_t<core::SettingsSource>>(0x7f))) == "Unknown");
     core::SettingsSource source = core::SettingsSource::Local;
     NX_CHECK(!from_string("bogus", source));
     NX_CHECK(source == core::SettingsSource::Local);
@@ -679,7 +682,8 @@ void test_enum_contracts() {
     NX_CHECK(kind == ProviderKind::daemon);
     from_json(nlohmann::json{42}, kind);
     NX_CHECK(kind == ProviderKind::daemon);
-    NX_CHECK(to_string(static_cast<ProviderKind>(0x7f)) == "Unknown");
+    NX_CHECK(to_string(std::bit_cast<ProviderKind>(
+                 static_cast<std::underlying_type_t<ProviderKind>>(0x7f))) == "Unknown");
     NX_CHECK(std::format("{}", ProviderKind::manual) == "manual");
 }
 

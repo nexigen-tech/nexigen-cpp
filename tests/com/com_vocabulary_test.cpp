@@ -665,8 +665,11 @@ void test_schema_announcer_distinct_types() {
     for (int attempt = 0; attempt < 300 && seen.size() < 3U; ++attempt) {
         const auto got = subscriber->receive();
         NX_CHECK(got.has_value());
-        if (got.has_value() && got->has_value()) {
-            seen.insert((*got)->payload().name_view());
+        if (got.has_value()) {
+            auto& pending = *got;
+            if (pending.has_value()) {
+                seen.insert(pending->payload().name_view());
+            }
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }

@@ -122,11 +122,12 @@ com::Status RecoveryHandler::serve_once() noexcept {
     if (!received) {
         return std::unexpected(received.error());
     }
-    if (!received->has_value()) {
+    auto& pending = *received;
+    if (!pending.has_value()) {
         return {};
     }
-    const nexigen::contracts::RecoveryResponse response = handle((*received)->payload());
-    return (*received)->send_copy(response);
+    const nexigen::contracts::RecoveryResponse response = handle(pending->payload());
+    return pending->send_copy(response);
 }
 
 std::string RecoveryHandler::to_string() const {

@@ -381,6 +381,9 @@ private:
     void publish_phase(std::uint64_t absolute_phase, std::uint64_t deadline,
                        std::uint64_t publish_time) noexcept {
         note_publish_thread();
+        if (!schedule_.has_value()) {
+            return;
+        }
         const std::uint64_t phases = schedule_->phases_per_cycle();
         if (phases == 0U) {
             return;

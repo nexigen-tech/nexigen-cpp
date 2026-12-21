@@ -153,11 +153,12 @@ UpdateCoordinator::serve_once(com::Server<UpdateRequest, UpdateResponse>& server
     if (!received) {
         return std::unexpected(received.error());
     }
-    if (!received->has_value()) {
+    auto& pending = *received;
+    if (!pending.has_value()) {
         return false;
     }
-    const UpdateResponse response = handle((*received)->payload());
-    auto sent = (*received)->send_copy(response);
+    const UpdateResponse response = handle(pending->payload());
+    auto sent = pending->send_copy(response);
     if (!sent) {
         return std::unexpected(sent.error());
     }

@@ -1,6 +1,8 @@
 // Split from tracing_test.cpp: nexigen::tracing sinks.
 
 #include "tracing_test_support.hpp"
+#include <type_traits>
+#include <bit>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -736,7 +738,9 @@ void test_sinks_config_diagnostics() {
         NX_CHECK(tracing::to_string(tracing::RotationPolicy::None) == "None");
         NX_CHECK(tracing::to_string(tracing::RotationPolicy::Hourly) == "Hourly");
         NX_CHECK(tracing::to_string(tracing::RotationPolicy::Daily) == "Daily");
-        NX_CHECK(tracing::to_string(static_cast<tracing::RotationPolicy>(9)) == "Unknown");
+        NX_CHECK(tracing::to_string(std::bit_cast<tracing::RotationPolicy>(
+                     static_cast<std::underlying_type_t<tracing::RotationPolicy>>(9))) ==
+                 "Unknown");
         tracing::RotationPolicy parsed = tracing::RotationPolicy::None;
         NX_CHECK(tracing::from_string("Daily", parsed) && parsed == tracing::RotationPolicy::Daily);
         NX_CHECK(!tracing::from_string("daily", parsed));

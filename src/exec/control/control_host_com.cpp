@@ -255,13 +255,17 @@ private:
 
     /// @brief Create the lifecycle publisher and wake event, if available.
     void init_lifecycle_channels() {
+        if (!node_.has_value()) {
+            return;
+        }
+        auto& node = *node_;
         const auto lifecycle_name = com::ServiceName::create(lifecycle_service_name);
         const auto lifecycle_event = com::ServiceName::create(lifecycle_event_name);
         if (!lifecycle_name || !lifecycle_event) {
             return;
         }
-        auto publisher = LifecyclePublisher::create(*node_, *lifecycle_name, 64);
-        auto event = com::EventNotifier::create(*node_, *lifecycle_event);
+        auto publisher = LifecyclePublisher::create(node, *lifecycle_name, 64);
+        auto event = com::EventNotifier::create(node, *lifecycle_event);
         if (!publisher || !event) {
             return;
         }
@@ -271,11 +275,15 @@ private:
 
     /// @brief Create the initial root-state query server, if available.
     void init_root_query() {
+        if (!node_.has_value()) {
+            return;
+        }
+        auto& node = *node_;
         const auto query_name = com::ServiceName::create(root_query_service_name);
         if (!query_name) {
             return;
         }
-        auto server = RootQueryServer::create(*node_, *query_name);
+        auto server = RootQueryServer::create(node, *query_name);
         if (server) {
             query_server_.emplace(std::move(*server));
         }
@@ -283,11 +291,15 @@ private:
 
     /// @brief Create the recovery handler, if available.
     void init_recovery(const SuiteManifest& manifest) {
+        if (!node_.has_value()) {
+            return;
+        }
+        auto& node = *node_;
         const auto recovery_name = com::ServiceName::create(recovery_service_name);
         if (!recovery_name) {
             return;
         }
-        auto handler = RecoveryHandler::create(*node_, *recovery_name, manifest);
+        auto handler = RecoveryHandler::create(node, *recovery_name, manifest);
         if (handler) {
             recovery_.emplace(std::move(*handler));
         }
@@ -295,11 +307,15 @@ private:
 
     /// @brief Create the state-command client; absence leaves the host invalid.
     void init_state_client() {
+        if (!node_.has_value()) {
+            return;
+        }
+        auto& node = *node_;
         const auto name = com::ServiceName::create(control_service_name);
         if (!name) {
             return;
         }
-        auto client = StateClient::create(*node_, *name, registry_, manager_, identity_, &tracker_);
+        auto client = StateClient::create(node, *name, registry_, manager_, identity_, &tracker_);
         if (client) {
             client_.emplace(std::move(*client));
         }
@@ -307,11 +323,15 @@ private:
 
     /// @brief Open the EM→PHM heartbeat channel; absence disables the signal.
     void open_health_channel() noexcept {
+        if (!node_.has_value()) {
+            return;
+        }
+        auto& node = *node_;
         const auto health_name = com::ServiceName::create(health_service_name);
         if (!health_name) {
             return;
         }
-        auto health = com::EventNotifier::create(*node_, *health_name);
+        auto health = com::EventNotifier::create(node, *health_name);
         if (health) {
             health_event_.emplace(std::move(*health));
         }
@@ -389,7 +409,11 @@ private:
             return;
         }
         auto received = query_server_->receive();
-        if (!received || !received->has_value()) {
+        if (!received) {
+            return;
+        }
+        auto& pending = *received;
+        if (!pending.has_value()) {
             return;
         }
         nexigen::contracts::InitialRootStateTransitionResultResponse response{};
@@ -400,7 +424,7 @@ private:
         } else {
             response.result = initial_machine_result_;
         }
-        static_cast<void>((*received)->send_copy(response));
+        static_cast<void>(pending->send_copy(response));
     }
     std::optional<com::Node> node_;
     FunctionGroupRegistry registry_;

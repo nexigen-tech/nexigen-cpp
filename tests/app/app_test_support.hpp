@@ -492,7 +492,10 @@ template <class Policy> using TestInfra = app::TelemetryCore<Policy, 64, 4>;
 template <class Policy> [[nodiscard]] std::unique_ptr<TestInfra<Policy>> make_test_infra() {
     auto created = app::make_telemetry_core<Policy, 64, 4>();
     NX_CHECK(created.has_value());
-    return created.has_value() ? std::move(*created) : nullptr;
+    if (!created.has_value()) {
+        return nullptr;
+    }
+    return std::unique_ptr<TestInfra<Policy>>(std::move(*created));
 }
 
 // --- default time-base fixture ---------------------------------------------

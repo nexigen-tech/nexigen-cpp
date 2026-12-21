@@ -9,10 +9,10 @@ namespace nexigen::canopen {
 
 /// @brief Parser limits.
 struct EdsLimits {
-    std::size_t max_file_bytes{8U * 1024U * 1024U}; ///< Maximum input file size.
-    std::size_t max_objects{65'536U};               ///< Maximum object entries.
-    std::size_t max_name_bytes{128U};               ///< Maximum parameter name.
-    std::size_t max_line_bytes{4'096U};             ///< Maximum source line.
+    std::size_t max_file_bytes{std::size_t{8U} * 1024U * 1024U}; ///< Maximum input file size.
+    std::size_t max_objects{65'536U};                            ///< Maximum object entries.
+    std::size_t max_name_bytes{128U};                            ///< Maximum parameter name.
+    std::size_t max_line_bytes{4'096U};                          ///< Maximum source line.
 
     /// @brief Cold-path diagnostic rendering.
     /// @return One-line limits summary.

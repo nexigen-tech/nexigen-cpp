@@ -85,6 +85,9 @@ public:
         if (free_slot == nullptr) {
             return std::unexpected(Error::OutOfSamples);
         }
+        if (!waitset_.has_value()) {
+            return std::unexpected(Error::InvalidState);
+        }
         auto guard = waitset_->attach_notification(consumer.listener());
         if (!guard.has_value()) {
             return std::unexpected(guard.error());
@@ -144,8 +147,12 @@ public:
             if (!early.has_value()) {
                 return std::unexpected(early.error());
             }
-            if (early->has_value()) {
-                return **early;
+            auto& early_outcome = *early;
+            if (early_outcome.has_value()) {
+                return *early_outcome;
+            }
+            if (!waitset_.has_value()) {
+                return std::unexpected(Error::InvalidState);
             }
             WaitState state{};
             auto callback = [this, &state](WaitSetAttachmentId id) {
@@ -177,8 +184,12 @@ public:
         if (!early.has_value()) {
             return std::unexpected(early.error());
         }
-        if (early->has_value()) {
-            return **early;
+        auto& early_outcome = *early;
+        if (early_outcome.has_value()) {
+            return *early_outcome;
+        }
+        if (!waitset_.has_value()) {
+            return std::unexpected(Error::InvalidState);
         }
         WaitState state{};
         auto callback = [this, &state](WaitSetAttachmentId id) {

@@ -156,8 +156,9 @@ public:
             if (!response) {
                 return std::unexpected(response.error());
             }
-            if (response->has_value()) {
-                return **response;
+            auto& response_value = *response;
+            if (response_value.has_value()) {
+                return *response_value;
             }
             if (std::chrono::steady_clock::now() >= deadline) {
                 return std::unexpected(Error::Timeout);
