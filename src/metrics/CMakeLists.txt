@@ -19,7 +19,6 @@ target_sources(nexigen_metrics
     BASE_DIRS "${PROJECT_SOURCE_DIR}/include"
     FILES
         "../../include/nexigen/metrics/access_policy.hpp"
-        "../../include/nexigen/metrics/change_detection.hpp"
         "../../include/nexigen/metrics/composite_metric_sink.hpp"
         "../../include/nexigen/metrics/concurrency_policy.hpp"
         "../../include/nexigen/metrics/console_metric_sink.hpp"
@@ -33,7 +32,6 @@ target_sources(nexigen_metrics
         "../../include/nexigen/metrics/instrument_helpers.hpp"
         "../../include/nexigen/metrics/json_file_metric_sink.hpp"
         "../../include/nexigen/metrics/json_file_metric_sink_config.hpp"
-        "../../include/nexigen/metrics/json_writer.hpp"
         "../../include/nexigen/metrics/meter.hpp"
         "../../include/nexigen/metrics/metric_batch_snapshot.hpp"
         "../../include/nexigen/metrics/concepts/metric_concept.hpp"

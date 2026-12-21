@@ -4,7 +4,7 @@
 #include <atomic>
 #include <cstdint>
 
-#include <nexigen/tracing/json_writer.hpp>
+#include <nexigen/core/fixed_writer.hpp>
 #include <nexigen/tracing/span_record.hpp>
 
 namespace nexigen::tracing::detail {
@@ -37,7 +37,7 @@ inline std::atomic<std::uint64_t> attribute_string_drop_count{0};
 /// @note Cold path only (sink rendering). The JSONL and Chrome sinks must keep
 ///       identical output, so any change to the vocabulary updates this one arm
 ///       instead of two copies.
-inline void append_attribute_value(FixedWriter& writer, const SpanAttribute& attr) noexcept {
+inline void append_attribute_value(core::FixedWriter& writer, const SpanAttribute& attr) noexcept {
     switch (attr.type) {
         case SpanAttributeType::Int64:  static_cast<void>(writer.append_i64(attr.value.i64)); break;
         case SpanAttributeType::Uint64: static_cast<void>(writer.append_u64(attr.value.u64)); break;

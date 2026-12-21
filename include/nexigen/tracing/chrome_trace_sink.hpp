@@ -36,7 +36,6 @@
 #include <nexigen/core/sink_io.hpp>
 #include <nexigen/tracing/chrome_trace_sink_config.hpp>
 #include <nexigen/tracing/concepts/tracer_concept.hpp>
-#include <nexigen/tracing/json_writer.hpp>
 #include <nexigen/tracing/span_record.hpp>
 
 namespace nexigen::tracing {

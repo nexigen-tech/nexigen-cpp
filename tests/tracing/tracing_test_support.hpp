@@ -50,7 +50,6 @@
 #include <nexigen/chrono/utc_offset.hpp>
 #include <nexigen/tracing/span_enums.hpp>
 #include <nexigen/tracing/span_context.hpp>
-#include <nexigen/tracing/json_writer.hpp>
 #include <nexigen/tracing/span_record.hpp>
 #include <nexigen/tracing/active_span_stack.hpp>
 #include <nexigen/tracing/detail/affinity.hpp>

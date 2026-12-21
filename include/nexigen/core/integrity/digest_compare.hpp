@@ -12,15 +12,6 @@
 
 namespace nexigen::core::integrity {
 
-namespace detail {
-
-/// @brief Lowercase one ASCII hex character (other characters pass through).
-[[nodiscard]] constexpr unsigned char fold_hex(unsigned char value) noexcept {
-    return (value >= 'A' && value <= 'F') ? static_cast<unsigned char>(value + 32U) : value;
-}
-
-} // namespace detail
-
 /// @brief Compare two hex digests without an early exit.
 ///
 /// @param left First digest.
@@ -32,11 +23,13 @@ namespace detail {
     if (left.size() != right.size()) {
         return false;
     }
+    const auto fold_hex = [](unsigned char value) constexpr noexcept {
+        return (value >= 'A' && value <= 'F') ? static_cast<unsigned char>(value + 32U) : value;
+    };
     unsigned char difference = 0;
     for (std::size_t i = 0; i < left.size(); ++i) {
-        difference |=
-            static_cast<unsigned char>(detail::fold_hex(static_cast<unsigned char>(left[i])) ^
-                                       detail::fold_hex(static_cast<unsigned char>(right[i])));
+        difference |= static_cast<unsigned char>(fold_hex(static_cast<unsigned char>(left[i])) ^
+                                                 fold_hex(static_cast<unsigned char>(right[i])));
     }
     return difference == 0;
 }

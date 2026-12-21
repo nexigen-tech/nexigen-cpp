@@ -60,7 +60,7 @@ settings load, time-base attach, node creation).
 - Once the logger exists, stop using the bootstrap channel for that process.
 - Never buffer unbounded text waiting for the logger.
 
-**Code reference:** `include/nexigen/app/bootstrap_diagnostics.hpp` —
+**Code reference:** `src/app/bootstrap_diagnostics.hpp` —
 `BootstrapDiagnostics::diagnostic()` renders one bounded line to `stderr` via
 `write(2)` before `TelemetryCore` constructs and publishes the policy logger;
 errors are returned as `core::Result`/`core::Status`. Once the logger exists,

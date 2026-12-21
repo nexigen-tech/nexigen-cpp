@@ -925,15 +925,15 @@ _Избегать_: wrapper target, bridge target
 _Избегать_: exposed header, API file
 
 **Detail header** (`detail/`-заголовок):
-Заголовок из каталога `detail/` модуля. Он приватный для модуля и для пакета: входит в private file set (или во внутренние источники), и его включают только код самого модуля и его тесты. Он не устанавливается; единственное исключение — восемь задокументированных `app/detail/` definitions-support заголовков (см. **Definitions support**).
+Заголовок из каталога `detail/` модуля. Он приватный для модуля и для пакета: входит в private file set (или во внутренние источники), и его включают только код самого модуля и его тесты. Он не устанавливается; единственное исключение — шесть задокументированных `app/detail/` definitions-support заголовков (см. **Definitions support**).
 _Избегать_: internal header, private include
 
 **Definitions support** (поддержка определений):
-Восемь установленных, но непубличных `app/detail/`-заголовков: `application_impl.hpp`, `application_impl_definitions.hpp`, `application_impl_state.hpp`, `application_instruments_definitions.hpp`, `application_supervision.hpp`, `telemetry_core_impl.hpp`, `policies_impl.hpp` и `iceoryx2_policy_impl.hpp`. Translation unit с custom policy включает `application_impl_definitions.hpp` (плюс `application_instruments_definitions.hpp`/`application_events.hpp` только для используемых опциональных возможностей), а потребители, вызывающие хуки политик или сериализующие их, включают `policies_impl.hpp`/`iceoryx2_policy_impl.hpp`; все восемь исключены из публичного набора заголовков и его бюджета.
+Шесть установленных, но непубличных `app/detail/`-заголовков: `application_impl_definitions.hpp`, `application_impl_state.hpp`, `application_instruments_definitions.hpp`, `telemetry_core_impl.hpp`, `policies_impl.hpp` и `iceoryx2_policy_impl.hpp`. `application_impl_state.hpp` несёт `ApplicationImpl<Policy>`, `ApplicationImplState<Policy>` и `ApplicationSupervision`. Translation unit с custom policy включает `application_impl_definitions.hpp` (плюс `application_instruments_definitions.hpp`/`application_events.hpp` только для используемых опциональных возможностей), а потребители, вызывающие хуки политик или сериализующие их, включают `policies_impl.hpp`/`iceoryx2_policy_impl.hpp`; все шесть исключены из публичного набора заголовков и его бюджета.
 _Избегать_: definitions unit, definitions library
 
 **Package surface** (поверхность пакета):
-Дерево заголовков, которое релиз устанавливает в `<prefix>/include/nexigen/`, — ровно публичные заголовки модулей, собираемых конфигурацией, плюс восемь задокументированных `app/detail/` definitions-support заголовков (два в обоих режимах COM, шесть только в COM). Каждый установленный публичный заголовок компилируется сам по себе; это проверяют `tests/packaging/public_headers` и `tests/packaging/smoke_test.sh` — по каждому заголовку и для каждой конфигурации сборки.
+Дерево заголовков, которое релиз устанавливает в `<prefix>/include/nexigen/`, — ровно публичные заголовки модулей, собираемых конфигурацией, плюс десять задокументированных definitions-support заголовков (три `both` в обоих режимах COM, семь `com_only` только в COM; шесть из них — `app/detail/` заголовки выше). Каждый установленный публичный заголовок компилируется сам по себе; это проверяют `tests/packaging/public_headers` и `tests/packaging/smoke_test.sh` — по каждому заголовку и для каждой конфигурации сборки.
 _Избегать_: installed tree, exported headers
 
 **Demotion** (демоция):

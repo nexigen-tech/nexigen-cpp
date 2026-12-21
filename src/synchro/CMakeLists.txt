@@ -25,7 +25,6 @@ target_sources(nexigen_synchro
         "../../include/nexigen/synchro/start_mode.hpp"
         "../../include/nexigen/synchro/start_policy.hpp"
         "../../include/nexigen/synchro/sync_channel_config.hpp"
-        "../../include/nexigen/synchro/sync_clock.hpp"
         "../../include/nexigen/synchro/sync_config.hpp"
         "../../include/nexigen/synchro/sync_consumer.hpp"
         "../../include/nexigen/synchro/sync_consumer_config.hpp"

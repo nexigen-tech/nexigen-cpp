@@ -24,7 +24,7 @@
 #include <string>
 
 #include <nexigen/metrics/concepts/metric_concept.hpp>
-#include <nexigen/metrics/change_detection.hpp>
+#include <nexigen/metrics/thread_slot.hpp>
 #include <nexigen/metrics/instrument_facade.hpp>
 #include <nexigen/metrics/instrument_helpers.hpp>
 #include <nexigen/metrics/sharded_scalar.hpp>

@@ -28,7 +28,7 @@
 #include <nexigen/chrono/civil_time.hpp>
 #include <nexigen/chrono/time_base_clock.hpp>
 #include <nexigen/metrics/concepts/metric_sink_concept.hpp>
-#include <nexigen/metrics/json_writer.hpp>
+#include <nexigen/core/fixed_writer.hpp>
 #include <nexigen/metrics/json_file_metric_sink_config.hpp>
 #include <nexigen/metrics/metric_snapshot.hpp>
 
@@ -40,7 +40,7 @@ namespace nexigen::metrics {
 /// destructor or by move-assignment. One line per batch carries the UTC
 /// ISO-8601 timestamp, the configured application name and the record array;
 /// the write path is allocation-free (fixed scratch plus the bounds-checked
-/// `detail::FixedWriter`) and `flush` pushes the data with `fsync`. Not
+/// `core::FixedWriter`) and `flush` pushes the data with `fsync`. Not
 /// copyable; movable so a configured sink can be injected into a composite.
 ///
 /// @note Spec `metrics/metric-sinks`, requirement "JSON-lines file sink".
@@ -122,7 +122,7 @@ public:
     /// @param batch Snapshot harvested by the provider; `records` may be null.
     /// @return Success, `core::ErrorCode::SystemError` when the descriptor is
     ///         closed or the write fails, or `core::ErrorCode::BufferFull` when
-    ///         the rendered line exceeds `detail::json_scratch_capacity`.
+    ///         the rendered line exceeds `json_scratch_capacity`.
     /// @note Spec `metrics/metric-sinks`, requirement "JSON-lines file sink"
     ///       and scenario "Scratch overflow discards the batch and counts
     ///       it"; the callback stays allocation-free.
@@ -135,7 +135,7 @@ public:
         const std::uint64_t mono = batch.stamp.nanoseconds();
         const std::optional<std::int64_t> utc =
             chrono::TimeBaseClock::utc_from_canonical(static_cast<std::int64_t>(mono));
-        detail::FixedWriter writer{scratch_, detail::json_scratch_capacity};
+        core::FixedWriter writer{scratch_, json_scratch_capacity};
         static_cast<void>(writer.append_sv("{\"timestamp\":"));
         if (utc.has_value()) {
             // UTC ISO-8601 stamp of this collection window.
@@ -225,7 +225,7 @@ private:
     /// @param value Gauge value to render.
     /// @note Spec `metrics/metric-sinks`, scenario "Double gauge preserves its
     ///       type".
-    static void append_gauge_double(detail::FixedWriter& writer, double value) noexcept {
+    static void append_gauge_double(core::FixedWriter& writer, double value) noexcept {
         char digits[40];
         const auto result = std::to_chars(digits, digits + sizeof(digits), value);
         if (result.ec != std::errc{}) {
@@ -248,7 +248,7 @@ private:
     /// @param record Record to render.
     /// @note Spec `metrics/metric-sinks`, requirement "JSON-file records carry
     ///       the complete metric payload".
-    static void render_record(detail::FixedWriter& writer, const MetricRecord& record) noexcept {
+    static void render_record(core::FixedWriter& writer, const MetricRecord& record) noexcept {
         static_cast<void>(writer.append_sv("{\"meter\":\""));
         static_cast<void>(writer.append_escaped(detail::view_name(record.identity.meter_name)));
         static_cast<void>(writer.append_sv("\",\"version\":\""));
@@ -359,13 +359,20 @@ private:
         static_cast<void>(writer.append_char('}'));
     }
 
+    /// @brief Scratch size for one metric batch line — 64 KiB (design D13).
+    ///
+    /// A batch can carry every counter, gauge and histogram of one harvest
+    /// window. A complete histogram record carries its 256 edges and 256
+    /// counts. A rendering that does not fit is a counted, whole-batch loss.
+    static constexpr std::size_t json_scratch_capacity = 65536;
+
     int fd_{-1};
     std::size_t discarded_batches_{0}; ///< batches over the JSON scratch (P2-18)
     char app_[64]{};
     std::size_t app_len_{0};
     std::uint64_t boot_token_{0};                         ///< kernel boot token of this process
     char boot_text_[chrono::boot_token_text_size + 1U]{}; ///< 16-hex boot token
-    char scratch_[detail::json_scratch_capacity]{};
+    char scratch_[json_scratch_capacity]{};
 };
 
 /// @brief Free `to_string` helper mirroring the member function.

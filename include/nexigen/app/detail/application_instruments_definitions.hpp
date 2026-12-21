@@ -17,7 +17,6 @@
 #include <string_view>
 
 #include <nexigen/app/application.hpp>
-#include <nexigen/app/detail/application_impl.hpp>
 #include <nexigen/app/detail/application_impl_state.hpp>
 #include <nexigen/metrics/counter.hpp>
 #include <nexigen/metrics/explicit_histogram.hpp>

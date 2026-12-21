@@ -23,7 +23,6 @@ wire/can/can_message.hpp	Module representative; most-included header in wire (52
 hub/hub_tree.hpp	Module representative; most-included header in hub (6 files).
 canopen/eds_dictionary.hpp	Module representative; most-included header in canopen (16 files).
 app/detail/application_impl_definitions.hpp	Heaviest custom-policy definitions support (closure 98 after the compile-surface-wave5 compiled telemetry runtime/consumer-set trim; pre-wave 129); detail header sampled because the application body compiles through it.
-app/detail/application_impl.hpp	Declaration surface for ApplicationImpl (closure 24 after the compile-surface-wave3 parser trim); detail header sampled because the application body compiles through it.
 app/policies/iceoryx2_policy.hpp	Widest public policy declaration surface (closure 10; no JSON parser after the app-compile-surface-wave2 split); the transport policy a consumer pays for.
 app/telemetry_core.hpp	TelemetryCore declaration surface (closure 7 after the decompose-exec split; pre-split 125); included by most app consumers.
 metrics/meter.hpp	Metrics meter declaration surface (closure 11 after the metrics-meter-compile-surface split); supported by installed metrics/detail/meter_impl.hpp.
@@ -46,7 +45,6 @@ metrics/instrument_helpers.hpp	Wave-3 instrument helper over json_fwd; classific
 app/supervision_settings.hpp	Wave-3 supervision settings over json_fwd; readers/from_json compiled in src/app/supervision_settings.cpp (closure 7; ADR 0059).
 logging/log_daemon_config.hpp	Wave-3 daemon configuration over json_fwd; JSON bodies already compiled in src/logging/log_daemon_config.cpp (closure 12; ADR 0059).
 app/detail/application_impl_state.hpp	Wave-5 app heavy support sample (closure 36 after the compiled consumer-set/embedded guard; pre-wave 47); declaration/state support compiled through by the application body.
-app/detail/application_supervision.hpp	Wave-4 app heavy support sample (closure 13 after the compiled pimpl declaration surface; pre-wave 40); optional PHM/EM/SM supervision support.
 exec/control/detail/execution_time_monitor.hpp	Wave-5 exec heavy support sample (closure 17 after the opaque execution-manager metrics surface; pre-wave 43); execution-time budget supervision support.
 exec/suite/detail/suite_runtime_state.hpp	Wave-5 exec heavy support sample (closure 20 after the light monitor/metrics surfaces; pre-wave 46); private suite runtime state shared with the benchmark seam.
 synchro/detail/sync_generator_impl.hpp	Wave-5 synchro heavy support sample (closure 87 after direct EventProducer creation; pre-wave 97); installed COM-only generator definitions support.

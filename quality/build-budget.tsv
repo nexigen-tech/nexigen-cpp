@@ -1,6 +1,6 @@
 # metric	value	target	target_date	adr
-public_headers	567	-	-	-
-header_ratio	1.422	-	-	-
+public_headers	556	-	-	-
+header_ratio	1.394	-	-	-
 json_reach_share	1.8	1.8	-	0059-compile-surface-wave3.md
 json_direct_carriers	8	8	-	0059-compile-surface-wave3.md
 header_closure_over_50	4	4	-	0075-shrink-module-namespace-exceptions.md

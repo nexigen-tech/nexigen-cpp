@@ -238,7 +238,7 @@ The gate runs in `scripts/run-quality-gates.sh` immediately after
 `nexigen_layering_review_rules_gate_selftest` (script `--self-test` plus
 `tests/quality/layering_review_rules_gate_test.py`), with the Python-absent
 `Skipped` (exit 77) fallback pair. It reports
-`layering-review-rules: ok (875 file(s), 3 rule(s) checked)` on the clean tree.
+`layering-review-rules: ok (864 file(s), 3 rule(s) checked)` on the clean tree.
 The decision record is ADR 0076.
 
 ## Architecture documentation parity
@@ -461,8 +461,8 @@ directory is public: it is installed and a consumer may include it. Such a
 header may not include a header under a `detail/` directory of the **same**
 module — `detail/` is private to the module and to the package, except for the
 installed definitions-support rows declared once in
-`cmake/definitions-support.tsv` (ADR 0051; currently twelve rows: three `both`
-and nine `com_only`, including the three COM-only synchro support headers from
+`cmake/definitions-support.tsv` (ADR 0051; currently ten rows: three `both`
+and seven `com_only`, including the three COM-only synchro support headers from
 ADR 0053, each with owner, ADR and reason). They are excluded from the
 public `FILE_SET HEADERS`; `both` rows install in both COM modes and `com_only`
 rows only with COM. The check prints one `file:line: from -> to` line per pair;
@@ -655,23 +655,26 @@ public-facade rows are `app/application.hpp` ≤ 50 (measured 38 after
 split, down from 125; ADR 0046), `metrics/meter.hpp` (measured 11, target ≤ 20;
 pre-split 35), `metrics/metric_provider.hpp` (measured 20, target ≤ 30;
 pre-split 48), `metrics/detail/meter_impl.hpp` (measured 35, target ≤ 60), and
-the `app/detail/` definitions-support headers including
-`telemetry_core_impl.hpp` (measured 74, target ≤ 105) and
-`application_impl_definitions.hpp` (lowered 180 → 149 → 148 → 129 → 98 → 102
-after ADR 0075); compile-surface wave 4 (ADR 0062) adds measured rows for
-`app/detail/application_impl.hpp` (39 after ADR 0075, up from 26),
-`app/detail/application_impl_state.hpp` (55 after ADR 0075, up from 36 after
-wave 5, down from 47) and
-`app/detail/application_supervision.hpp` (13, down from 40). The synchro
+the six `app/detail/` definitions-support headers including
+`application_impl_state.hpp` (measured 53 after ADR 0077, carrying
+`ApplicationImpl<Policy>`, `ApplicationImplState<Policy>` and
+`ApplicationSupervision`), `application_impl_definitions.hpp` (lowered
+180 → 149 → 148 → 129 → 98 → 102 → 99), `application_instruments_definitions.hpp`
+(measured 76, budget lowered 92 → 76), `telemetry_core_impl.hpp` (measured 74,
+target ≤ 105), `application_impl_state.hpp` (55 → 53 after ADR 0077, up from 36
+after wave 5, down from 47) and `metrics/detail/meter_impl.hpp` (measured 34,
+target ≤ 60); the former separate application declaration and supervision rows were merged
+into `app/detail/application_impl_state.hpp` by ADR 0077. The synchro
 declaration surfaces `synchro/sync_generator.hpp` / `sync_consumer.hpp` /
 `sync_runner.hpp` (measured 38/42/44 after ADR 0075, up from 28/34/36, budget
 ≤ 50 each; pre-split 102/91/98) and their COM-only installed support headers
-`synchro/detail/sync_generator_impl.hpp` (88 after ADR 0075, up from 87),
-`sync_consumer_impl.hpp` (77 after ADR 0075, up from 76)
-and `sync_runner_impl.hpp` (86 after ADR 0075, up from 85) were added by
+`synchro/detail/sync_generator_impl.hpp` (86 after ADR 0077, down from 88),
+`sync_consumer_impl.hpp` (75, down from 77)
+and `sync_runner_impl.hpp` (84, down from 86) were added by
 ADR 0053 and lowered by compile-surface waves 4 and 5; ADR 0075 updated the
 six affected dependent rows to their measured values without adding a row or
-raising a public facade budget. Compile-surface wave 3
+raising a public facade budget, and ADR 0077 removed the two deleted support
+rows (42 → 40 closure rows). Compile-surface wave 3
 (ADR 0059) adds measured rows for `metrics/metric_record.hpp` (13),
 `metrics/metric_snapshot.hpp` (17), `metrics/instrument_helpers.hpp` (18),
 `tracing/span_record.hpp` (9), `tracing/tracer.hpp` (15),
@@ -680,7 +683,7 @@ raising a public facade budget. Compile-surface wave 3
 wave 4 (ADR 0062) lowers `app/detail/application_impl_definitions.hpp`
 148 → 129 and `app/detail/telemetry_core_impl.hpp` 94 → 90 and adds measured
 rows for `app/detail/application_impl_state.hpp` (47, down from 64),
-`app/detail/application_supervision.hpp` (13, down from 40),
+the later-merged application supervision row (13, down from 40),
 `exec/control/detail/execution_time_monitor.hpp` (17 after wave 5, down from 43)
 and `exec/suite/detail/suite_runtime_state.hpp` (20 after wave 5, down from 46).
 Compile-surface wave 5 (ADR 0065) lowers those rows to their measured values
@@ -786,7 +789,7 @@ promoted helper. It stays installed only when one of its declared names appears
 in another public header, or when it has a row in `cmake/public-surface.tsv`
 (`header<TAB>module<TAB>reason<TAB>deadline`). Rows are shrink-only: a row whose header is
 no longer public, or whose deadline passed, fails. Headers that declare in the
-module's public namespace are API by construction and need no row. The gate runs
+module's public namespace are API by construction and need no row. The current registry holds 13 rows for 556 public headers (ADR 0077). The gate runs
 in `scripts/run-quality-gates.sh`, CI and as the `nexigen_public_surface_gate`
 CTest entry; `nexigen_public_surface_gate_selftest` covers the unlisted, expired,
 stale signature-backed and module-mismatch cases. The decision record is ADR 0023.
@@ -1037,24 +1040,25 @@ report-only `incremental_p95_ms` row. The gate prints the current measured
 values and compares them with the recorded ceiling: a value above the ceiling
 fails now, and a value below it fails until the ceiling is lowered in the same
 change; a row with a target date fails after that date while missing its target.
-Current recorded measurements are `public_headers` 567, `header_ratio` ceiling
-1.422 (measured 1.421 = 567 headers / 399 `.cpp`), `json_reach_share` 1.8 %
-(10 / 567) with 1.8 % target, `json_direct_carriers` 8 with 8 target, and
+Current recorded measurements are `public_headers` 556, `header_ratio` ceiling
+1.394 (measured 1.393 = 556 headers / 399 `.cpp`), `json_reach_share` 1.8 %
+(10 / 556) with 1.8 % target, `json_direct_carriers` 8 with 8 target, and
 `header_closure_over_50` 4 with ceiling 4 and target 4 (raised 2 → 4 by ADR 0075
 after the shrink-module-namespace-exceptions header includes; the ADR row
-authorizes the increase and carries no target date).
+authorizes the increase and carries no target date). `public_headers` lowered
+567 → 556 and `header_ratio` lowered 1.422 → 1.394 by ADR 0077.
 
 - **Fan-in** (not a row): a public header under `include/nexigen/` may be included
   by at most 150 maintained files. `quality/foundational-headers.txt` exempts at
   most eight ubiquitous headers, each with a written reason (`core/result.hpp` is
   the only entry). Adding an exemption requires review and a reason; the cap is
   part of the gate.
-- **`public_headers`**: installed public headers, non-`detail/`. Today 567.
+- **`public_headers`**: installed public headers, non-`detail/`. Today 556.
 - **`header_ratio`**: public non-`detail/`, non-shim headers divided by `src/` +
   `tools/` translation units. It is a **reference** metric with no dated target:
   reuse work raises it while improving the tree, and an empty `.cpp` lowers it
   without changing the code. The ceiling still catches a sudden surface jump.
-  Current ceiling 1.422, measured 1.421 (567 headers / 399 cpp); the ceiling
+  Current ceiling 1.394, measured 1.393 (556 headers / 399 cpp); the ceiling
   moved 1.481 -> 1.485 in `formalize-com-rtti` after deleting the obsolete
   `tools/nexigen-canview/model/rtti_anchor.cpp`, lowered 1.485 → 1.477 by
   `hub-http-server-decompose` (ADR 0052), lowered 1.477 → 1.454 by
@@ -1062,12 +1066,14 @@ authorizes the increase and carries no target date).
   joined `tools/`, lowered 1.454 → 1.436 by `logview-window-decompose`
   (ADR 0055) when five private UI translation units joined `tools/`, and
   lowered 1.436 → 1.422 by `viewer-ui-convergence` (ADR 0056) when the canview
-  and logview pane tables and golden pane-list tests joined `tools/`; that
-  history is governed by ADR 0049.
+  and logview pane tables and golden pane-list tests joined `tools/`, and
+  lowered 1.422 → 1.394 by `public-surface-and-definitions-shrink` (ADR 0077)
+  when 11 public headers were demoted, merged or deleted; that history is
+  governed by ADR 0049.
 - **`json_reach_share`**: the percentage of public non-`detail/`, non-shim
   headers whose transitive project-include closure reaches the full
   `nlohmann/json.hpp` parser. Reaching only `nlohmann/json_fwd.hpp` does not
-  count; the forward declaration is cheap. Today 1.8 % (10 / 567), with the
+  count; the forward declaration is cheap. Today 1.8 % (10 / 556), with the
   1.8 % target met and no target date (ADR 0032, re-measured in ADR 0046,
   lowered 9.3 → 8.5 % by ADR 0050 after the metrics declaration split,
   8.5 → 7.9 % by ADR 0053 after the synchro declaration split and 7.9 → 1.8 %
@@ -1138,15 +1144,16 @@ python3 cmake/measure_header_cost.py --build-dir build-release-com --runs 5 --wa
 python3 cmake/measure_header_cost.py --self-test
 ```
 
-`cmake/header-cost-sample.txt` names 49 headers: the most-included public header
+`cmake/header-cost-sample.txt` names 47 headers (49 before ADR 0077 dropped
+the two deleted application support samples):
+the most-included public header
 of each module plus the recorded heavy headers (including the metrics meter,
 provider, telemetry-core and synchro declaration samples added by ADR 0050 and
 ADR 0053, the six wave-3 samples added by ADR 0059: `tracing/tracer.hpp`,
 `tracing/scoped_span.hpp`, `tracing/composite_trace_sink.hpp`,
 `metrics/instrument_helpers.hpp`, `app/supervision_settings.hpp` and
-`logging/log_daemon_config.hpp`, and the seven wave-4 support/private samples
+`logging/log_daemon_config.hpp`, and the wave-4 support/private samples
 added by ADR 0062: `app/detail/application_impl_state.hpp`,
-`app/detail/application_supervision.hpp`,
 `exec/control/detail/execution_time_monitor.hpp`,
 `exec/suite/detail/suite_runtime_state.hpp`,
 `synchro/detail/sync_generator_impl.hpp`,
@@ -1176,12 +1183,11 @@ malformed or a sample's maximum exceeds the 5 000 ms hard bound, and reports the
 sample median, p95 and worst `spread_pct` with its header. It does not compare
 against recorded numbers or gate on spread. A runner without a configured
 `build-release-com` reports the row as SKIP. The committed `--runs 5` evidence
-run (2026-12-20, wave 5) has 49 rows, max median 1 362.7 ms, max p95
-1 412.1 ms and worst spread 18.7 %
-(`exec/instance/detail/instance_stop.hpp`); the worst unchanged-control median
-drift is +45.7 % (`app/detail/application_supervision.hpp`), so the timing is
-recorded as inconclusive under ADR 0060 and is not cited for budget decisions;
-wave-5 deterministic closures decide — ADR 0065. The previous wave-4 run had 48 rows,
+run (2026-12-20, wave 5) covered 49 headers; ADR 0077 dropped the two deleted
+support rows, leaving 47 rows with max median 1 362.7 ms, max p95 1 412.1 ms
+and worst spread 18.7 % (`exec/instance/detail/instance_stop.hpp`). The timing
+is recorded as inconclusive under ADR 0060 and is not cited for budget
+decisions; deterministic closures decide — ADR 0065/0077. The previous wave-4 run had 48 rows,
 max median 1 418.5 ms, max p95/max 1 448.4 ms and worst spread 19.1 %
 (`metrics/instrument_helpers.hpp`; also inconclusive — ADR 0062). The previous 41-header
 baseline ran max median 1 594.0 ms, max p95/max 1 602.7 ms and worst spread
@@ -1476,11 +1482,12 @@ These remainders are accepted floors, not forgotten debt. They were decided in
   splitting them would add support headers without a measured payoff
   (ADR 0065).
 - **JSON reach 1.8 %:** 8 intentional JSON direct carriers across 10 reachable
-  public headers (10/567). They are deliberate keepers (ADR 0059/0065).
+  public headers (10/556). They are deliberate keepers (ADR 0059/0065).
 - **Measured closure floors:** `telemetry_core_impl` 74 (template-bound
   `TracerProvider`/`MetricProvider`/policy sinks),
-  `application_impl_definitions` 98, `application_impl_state` 36, synchro
-  supports 87/76/85 and exec supports 17/20 (ADR 0062/0065).
+  `application_impl_definitions` 99, `application_impl_state` 53,
+  `application_instruments_definitions` 76, synchro supports 86/75/84 and exec
+  supports 17/20 (ADR 0062/0065/0077).
 - **Coverage:** 7 files / 14 lines of declared exclusions, and classified
   defensive lines `com` 70 / `app` 48 (ADR 0063).
 - **Rule:** revisit only when a new deterministic fault-injection seam or a

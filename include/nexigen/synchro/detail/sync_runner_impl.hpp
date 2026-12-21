@@ -31,7 +31,7 @@
 #include <nexigen/logging/concepts/logger_concept.hpp>
 #include <nexigen/logging/null_logger.hpp>
 #include <nexigen/synchro/detail/sync_consumer_impl.hpp>
-#include <nexigen/synchro/sync_clock.hpp>
+#include <nexigen/synchro/sync_faults.hpp>
 #include <nexigen/synchro/sync_consumer.hpp>
 #include <nexigen/synchro/sync_consumer_config.hpp>
 #include <nexigen/synchro/sync_consumer_stats.hpp>

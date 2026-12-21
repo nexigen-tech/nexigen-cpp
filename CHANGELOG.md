@@ -1,5 +1,54 @@
 # Changelog
 
+## Unreleased — public-surface-and-definitions-shrink
+
+Shrink `cmake/public-surface.tsv` 28 → 13 rows and installed public headers
+567 → 556, shrink `cmake/definitions-support.tsv` 12 → 10 rows (3 `both`,
+7 `com_only`), and lower the public-header, header-ratio and application
+closure budgets. Public API behavior, wire formats, module ranks and link
+targets are unchanged.
+
+- **Public surface (15 rows removed, 11 public headers removed).** Moved
+  `app/bootstrap_diagnostics.hpp` to `src/app/` and `app/embedded_time_base.hpp`
+  to `app/detail/`; merged `sigpipe_guard.hpp` into
+  `app/detail/application_impl_definitions.hpp`; merged logging JSON/rotation
+  helpers into `logging/file_sink.hpp` and `log_service_shape.hpp` into
+  `logging/iceoryx2_logger.hpp`; merged metrics JSON writer into
+  `metrics/json_file_metric_sink.hpp` (with private scratch constant) and
+  change-detection flag into `metrics/thread_slot.hpp`; merged tracing FNV-1a
+  and JSON scratch constant into `tracing/span_record.hpp`; merged
+  `synchro/sync_clock.hpp` into `synchro/sync_faults.hpp`; removed nested
+  `namespace detail` misclassifications in `core/integrity/{crc32c,crc64,digest_compare}.hpp`
+  and `com/e2e/e2e_codec.hpp` (CRC tables became private static members).
+  Thirteen dated rows remain.
+- **Definitions support (12 → 10 rows).** Merged
+  `app/detail/application_impl.hpp` and `app/detail/application_supervision.hpp`
+  into `app/detail/application_impl_state.hpp`; the six `app/detail/` support
+  headers remain (`application_impl_definitions`, `application_impl_state`,
+  `application_instruments_definitions`, `telemetry_core_impl`,
+  `policies_impl`, `iceoryx2_policy_impl`). `ApplicationImpl<Policy>`,
+  `ApplicationImplState<Policy>` and `ApplicationSupervision` stay in
+  `nexigen::app::detail`.
+- **Budgets and tooling.** `quality/build-budget.tsv` lowers `public_headers`
+  567 → 556 and `header_ratio` 1.422 → 1.394; `cmake/header-closure-budget.tsv`
+  removes the two deleted rows and lowers state/definitions/instruments to
+  53/99/76; `cmake/header-cost-sample.txt` and `quality/header-cost.tsv` drop
+  the two deleted samples (49 → 47). Per-module CMake file sets, both configure
+  fixtures and `tests/quality/definitions_support_test.py` were updated. No new
+  baseline, exception, coverage exclusion, requirement, scenario, `.cpp`,
+  module, rank or link target was added.
+- **Specs, ADR and docs.** Three MODIFIED requirements
+  (`app/compile-surface`, `packaging`, `metrics/metric-provider`), new
+  `docs/adr/0077-public-surface-and-definitions-shrink.md`, architecture rules
+  and quality-gates, architecture/brief/overview facts, glossaries,
+  observability/metrics fragments and TODO paths updated.
+- **Verification.** Static gates, affected unit suites, configure equivalence
+  in COM and COM-free trees, packaging smoke/install surface, canonical
+  coverage tiers and full sequential eight-cell `scripts/run-test-matrix.sh -j
+  64` pass. After archive: 19 modules, 608 headers (556 public + 52 detail),
+  249 `src/` `.cpp`, 20 CLI tools, 198 capabilities, 1 527 requirements,
+  4 360 scenarios, 76 ADRs and 360 archived changes.
+
 ## Unreleased — layering-review-rules-gate
 
 Mechanize reviewed layering rules 2.5 (library entry points), 2.8 (sibling

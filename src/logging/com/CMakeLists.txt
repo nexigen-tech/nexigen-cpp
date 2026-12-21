@@ -16,5 +16,4 @@ target_sources(nexigen_logging_com
         "../../../include/nexigen/logging/iceoryx2_sink.hpp"
         "../../../include/nexigen/logging/log_daemon_config.hpp"
         "../../../include/nexigen/logging/log_service_options.hpp"
-        "../../../include/nexigen/logging/log_service_shape.hpp"
 )

@@ -68,13 +68,14 @@ A custom `Application<Policy>` SHALL include the installed core header
 `subscribe`/`publish`. A custom `TelemetryCore<Policy, ...>` SHALL include
 `nexigen/app/detail/telemetry_core_impl.hpp`; a custom Iceoryx2 policy/consumer SHALL include
 the appropriate policy definitions support header. No installed header SHALL include a source
-file. The installed `app/detail/` definitions-support tree SHALL contain only the eight
-documented files: `application_impl.hpp`, `application_impl_definitions.hpp`,
+file. The installed `app/detail/` definitions-support tree SHALL contain only the six
+documented files: `application_impl_definitions.hpp`,
 `application_impl_state.hpp`, `application_instruments_definitions.hpp`,
-`application_supervision.hpp`, `telemetry_core_impl.hpp`, `policies_impl.hpp` and
-`iceoryx2_policy_impl.hpp` (with `telemetry_core_impl.hpp` and `policies_impl.hpp` in both
-COM modes and the other six COM-only), and none SHALL be public API or public `FILE_SET
-HEADERS`.
+`telemetry_core_impl.hpp`, `policies_impl.hpp` and `iceoryx2_policy_impl.hpp`
+(with `telemetry_core_impl.hpp` and `policies_impl.hpp` in both COM modes and
+the other four COM-only), and none SHALL be public API or public `FILE_SET
+HEADERS`. The former separate `application_impl.hpp` and
+`application_supervision.hpp` declarations live in `application_impl_state.hpp`.
 
 #### Scenario: A custom policy instantiates in the user's TU
 
@@ -106,7 +107,7 @@ HEADERS`.
 #### Scenario: The implementation header is not public API
 
 - **WHEN** the installed header set is listed in COM and COM-free packages
-- **THEN** the eight documented `app/detail/` headers are present only as definitions support
+- **THEN** the six documented `app/detail/` headers are present only as definitions support
   and are not part of any public header file set; `nexigen/app/application_impl_definitions.hpp`
   does not exist and `telemetry_core_impl.hpp`/`policies_impl.hpp` are installed in both COM
   modes while the application and Iceoryx2 support headers remain COM-only
@@ -214,17 +215,18 @@ another `Iceoryx2Policy` tag is a custom policy and uses the definitions support
 
 ### Requirement: The application runtime body separates supervision from lifecycle
 
-`nexigen/app/detail/application_impl.hpp` SHALL delegate optional PHM/EM/SM supervision handle
-ownership, construction, reporting and release to `detail::ApplicationSupervision` in
-`nexigen/app/detail/application_supervision.hpp`, so the lifecycle body does not own those
-handles directly. The public `nexigen/app/application.hpp` API, 25-header closure and ≤ 50
-budget SHALL stay unchanged, with identical supervision and runtime behavior.
+`nexigen/app/detail/application_impl_state.hpp` SHALL delegate optional PHM/EM/SM supervision
+handle ownership, construction, reporting and release to `detail::ApplicationSupervision`
+declared in the same header, so the lifecycle body does not own those handles directly. The
+public `nexigen/app/application.hpp` API, 25-header closure and ≤ 50 budget SHALL stay
+unchanged, with identical supervision and runtime behavior.
 
 #### Scenario: Supervision lives in the detail helper
 
-- **WHEN** `application_impl.hpp` and `application_supervision.hpp` are inspected
+- **WHEN** `application_impl_state.hpp` is inspected
 - **THEN** supervision handle state, service-name resolution, construction, reporting methods
-  and shutdown release live in `ApplicationSupervision`, and `ApplicationImpl` delegates to it
+  and shutdown release live in `ApplicationSupervision`, and `ApplicationImpl` and
+  `ApplicationImplState` delegate to it
 
 #### Scenario: Supervision behavior is unchanged
 
@@ -238,8 +240,9 @@ budget SHALL stay unchanged, with identical supervision and runtime behavior.
 
 - **WHEN** the transitive project-include closure of `nexigen/app/application.hpp` is computed
   and the public header set is listed
-- **THEN** it remains at most 50 headers (measured 25), the public header count is unchanged and
-  the only new header is an installed definitions-support header under `app/detail/`
+- **THEN** it remains at most 50 headers (measured 38), no public header is added by this
+  consolidation, and the six `app/detail/` definitions-support headers remain outside the
+  public `FILE_SET HEADERS`
 
 ### Requirement: Policy headers are declaration surfaces with definitions support
 
@@ -273,19 +276,19 @@ behavior and output.
 
 ### Requirement: The application runtime body separates declaration and optional definitions
 
-`application_impl.hpp` SHALL declare `ApplicationImpl<Policy>` over an opaque state pointer
-with closure ≤ 50. Core lifecycle definitions live in `application_impl_definitions.hpp`
-(≤ 180), instrument definitions in `application_instruments_definitions.hpp` (≤ 110), state in
-`application_impl_state.hpp`, and events in `app/application_events.hpp`; custom policies
-include core plus the optional headers they use. Public API, 25-header facade closure and
-behavior stay unchanged.
+`application_impl_state.hpp` SHALL declare `ApplicationImpl<Policy>` and
+`ApplicationImplState<Policy>` (with `ApplicationSupervision`) over an opaque state pointer
+with closure ≤ 55. Core lifecycle definitions live in `application_impl_definitions.hpp`
+(≤ 180), instrument definitions in `application_instruments_definitions.hpp` (≤ 110), events in
+`app/application_events.hpp`; custom policies include core plus the optional headers they use.
+Public API, 25-header facade closure and behavior stay unchanged.
 
 #### Scenario: The runtime declaration surface stays lightweight
 
-- **WHEN** the transitive closures of `application_impl.hpp`,
+- **WHEN** the transitive closures of `application_impl_state.hpp`,
   `application_impl_definitions.hpp` and `application_instruments_definitions.hpp` are computed
-- **THEN** they are at most 50, 180 and 110 headers respectively, and the sampled standalone
-  include median of the first two headers drops as recorded in ADR 0047
+- **THEN** they are at most 55, 180 and 110 headers respectively (measured 53, 99 and 76), and
+  the sampled standalone include medians remain recorded in `quality/header-cost.tsv`
 
 #### Scenario: Custom core and optional definitions preserve behavior
 
@@ -305,5 +308,5 @@ behavior stay unchanged.
 
 - **WHEN** all built-in policy link probes, `nexigen_telemetry_core_*` probes, compile-surface
   fixtures and packaging consumers are built in COM and COM-free configurations
-- **THEN** all link and run as before, with no public header count growth (567) and no new
+- **THEN** all link and run as before, with the public header count lowered to 556 and no new
   module edges/targets

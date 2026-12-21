@@ -17,8 +17,8 @@
 // through as raw bytes — so UTF-8 (Cyrillic included) round-trips verbatim
 // inside valid JSON.
 //
-// Consumed through the per-module `detail/json_writer.hpp` aliases, which
-// also keep their own scratch-size contracts (4096 / 16384 / 8192).
+// Consumed directly by the logging/metrics/tracing writers; each module keeps
+// its own scratch-size contract (logging 4096 / metrics 64 KiB / tracing 8192).
 // Header-only by design — the bodies are inline so no cargo TU exists.
 #pragma once
 

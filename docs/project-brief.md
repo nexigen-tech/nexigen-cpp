@@ -12,16 +12,16 @@
 | Fact | Value |
 |---|---:|
 | `modules` | 19 |
-| `headers_total` | 620 |
-| `headers_public` | 567 |
-| `headers_detail` | 53 |
+| `headers_total` | 608 |
+| `headers_public` | 556 |
+| `headers_detail` | 52 |
 | `source_cpp` | 249 |
 | `cli_tools` | 20 |
 | `capabilities` | 198 |
 | `requirements` | 1527 |
 | `scenarios` | 4360 |
-| `adrs` | 75 |
-| `archived_changes` | 359 |
+| `adrs` | 76 |
+| `archived_changes` | 360 |
 <!-- architecture-facts:end -->
 
 ## 1. Что это
@@ -81,7 +81,7 @@ GUI-инструменты. Ubuntu 26.04 LTS, x86-64/ARM64. Актуальные
 | R4 | `recorder` | `nexigen_recorder` | STATIC | Self-contained raw-сессии: `.nxrec` + `.nxidx` + `.nxvid` + `session.json`, writer/reader, CRC-32C, ротация/retention, inventory; schema-layout берёт из `wire::schema`. **Не линкует COM/media/MCAP** |
 | R4 | `phm` | `nexigen_phm` | STATIC, gate | Checkpoints (alive/logical/deadline), claims/security, recovery, fault log, `/dev/watchdog` |
 | R4 | `sm` | `nexigen_sm` | STATIC, gate | Арбитраж Function Groups, RootFG, LSM, UCM, аудит переходов, `ApplicationStateReporter` |
-| R5 | `app` | `nexigen_app` | STATIC | CLI, слияние настроек, telemetry layout, `TelemetryCore`/`Application` и политики (`ConsolePolicy`/`FilePolicy`/`NullPolicy`/COM-gated `Iceoryx2Policy`), definitions-support: 12 заголовков по реестру `cmake/definitions-support.tsv` (3 `both` + 9 `com_only`), надзор, `signalfd` |
+| R5 | `app` | `nexigen_app` | STATIC | CLI, слияние настроек, telemetry layout, `TelemetryCore`/`Application` и политики (`ConsolePolicy`/`FilePolicy`/`NullPolicy`/COM-gated `Iceoryx2Policy`), definitions-support: 10 заголовков по реестру `cmake/definitions-support.tsv` (3 `both` + 7 `com_only`), надзор, `signalfd` |
 | R5 | `synchro` | `nexigen_synchro` | STATIC, gate | Фазовая сетка поверх `com` event-каналов: `SyncGenerator`/`SyncConsumer`/`SyncRunner`, `SyncSchedule`, watchdog, латентность IPC/e2e |
 | R6 | `exec` | `nexigen_exec` | INTERFACE | Suite/instance lifecycle, detached-супервизор, `fork`/`setsid`/`execvp`, readiness, Function Groups, манифесты, cgroup/rlimit; INTERFACE-зонтик над `exec_manifest`/`exec_state_control`/`exec_supervision` |
 | R4 | `canopen` | `nexigen_canopen` | STATIC | Транспортно-независимые CANopen-примитивы: CiA 306 EDS/DCF, PDO unpack, SDO decode/segmented, COB-ID routing, NMT/EMCY словари. Зависит от `core`, `wire`, `logging`, `metrics`; **без COM** |
@@ -274,7 +274,7 @@ scripts/run-test-matrix.sh -j 64   # авторитетная 8-ячеечная
   долг: они перечислены в
   [`docs/agents/quality-gates.md`](agents/quality-gates.md#accepted-residual-floors).
   Публичных заголовков, `.cpp`, модулей, рёбер и целей не добавлено
-  (567 публичных / 620 всего, `source_cpp` 249).
+  (556 публичных / 608 всего после ADR 0077, `source_cpp` 249).
 - **Complexity**: `python3 cmake/check_complexity.py`, цель `complexity-check`,
   CTest `nexigen_complexity_gate` — жёсткий предел **CCN 15**, цель **12**;
   для нового GUI-инструмента средняя CCN ≤ 3.0 (таргет 2.5). Сейчас гейт зелёный,

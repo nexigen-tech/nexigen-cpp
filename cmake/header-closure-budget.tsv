@@ -1,11 +1,9 @@
 # header	budget	note
 # Project-header closure budget for public facades (change split-application).
 app/application.hpp	50	Prototype 47; declaration surface, runtime body compiled.
-app/detail/application_impl.hpp	39	Declaration surface over opaque state (app-compile-surface-wave2, ADR 0047; measured 39 after shrink-module-namespace-exceptions, ADR 0075).
-app/detail/application_impl_definitions.hpp	102	Core custom-policy definitions support; measured 102 after shrink-module-namespace-exceptions (ADR 0075; pre-change 98 after the compile-surface-wave5 compiled runtime/consumer-set boundary, ADR 0065; pre-wave 129).
-app/detail/application_impl_state.hpp	55	Declaration surface over opaque state and light support headers; measured 55 after shrink-module-namespace-exceptions (ADR 0075; pre-change 36 after compile-surface-wave5, ADR 0065; pre-wave 47).
-app/detail/application_supervision.hpp	13	Declaration surface over compiled supervision Impl; measured 13 after wave 4 (ADR 0062; pre-wave 40).
-app/detail/application_instruments_definitions.hpp	92	Optional instrument definitions support (ADR 0047).
+app/detail/application_impl_definitions.hpp	99	Core custom-policy definitions support; measured 99 after public-surface-and-definitions-shrink (ADR 0077; pre-change 102 after shrink-module-namespace-exceptions, ADR 0075; pre-wave 98).
+app/detail/application_impl_state.hpp	53	Declaration surface over opaque state and light support headers; measured 53 after public-surface-and-definitions-shrink (ADR 0077; pre-change 55 after shrink-module-namespace-exceptions, ADR 0075; pre-wave 36).
+app/detail/application_instruments_definitions.hpp	76	Optional instrument definitions support (ADR 0047); measured 76 after public-surface-and-definitions-shrink (ADR 0077; pre-change 92).
 app/detail/telemetry_core_impl.hpp	74	Definitions support; measured 74 after the compile-surface-wave5 compiled time-base/bootstrap runtime (ADR 0065; pre-wave 90).
 app/detail/iceoryx2_policy_impl.hpp	141	COM-only Iceoryx2 policy definitions support (ADR 0047).
 app/detail/policies_impl.hpp	129	COM-free policy definitions support (ADR 0047).

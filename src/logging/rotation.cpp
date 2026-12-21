@@ -16,7 +16,7 @@
 
 #include <nexigen/core/result.hpp>
 #include <nexigen/chrono/civil_time.hpp>
-#include <nexigen/logging/rotation.hpp>
+#include <nexigen/logging/file_sink.hpp>
 
 namespace nexigen::logging::detail {
 

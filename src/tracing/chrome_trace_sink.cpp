@@ -1,5 +1,6 @@
 // nexigen::tracing — ChromeTraceSink event rendering (cold consumer path).
 #include <nexigen/tracing/chrome_trace_sink.hpp>
+#include <nexigen/core/fixed_writer.hpp>
 #include <nexigen/tracing/detail/attribute_format.hpp>
 
 namespace nexigen::tracing {
@@ -20,7 +21,7 @@ core::Status ChromeTraceSink::on_event(const SpanRecord& record) noexcept {
                                     : 0ULL;
     const std::uint64_t dur_us = record.duration_ns() / 1000U;
 
-    detail::FixedWriter writer{scratch_, detail::json_scratch_capacity};
+    core::FixedWriter writer{scratch_, detail::json_scratch_capacity};
     if (!first_event_) {
         static_cast<void>(writer.append_char(','));
     }

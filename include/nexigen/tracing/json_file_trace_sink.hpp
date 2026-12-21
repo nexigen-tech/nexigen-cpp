@@ -50,7 +50,7 @@
 #include <nexigen/core/result.hpp>
 #include <nexigen/core/sink_io.hpp>
 #include <nexigen/tracing/concepts/tracer_concept.hpp>
-#include <nexigen/tracing/json_writer.hpp>
+#include <nexigen/core/fixed_writer.hpp>
 #include <nexigen/tracing/json_file_trace_sink_config.hpp>
 #include <nexigen/tracing/span_record.hpp>
 
@@ -322,7 +322,7 @@ private:
 
     /// The drop-summary line (exact count, valid JSON).
     [[nodiscard]] core::Status write_drop_summary() noexcept {
-        detail::FixedWriter writer{scratch_, detail::json_scratch_capacity};
+        core::FixedWriter writer{scratch_, detail::json_scratch_capacity};
         static_cast<void>(writer.append_sv("{\"drop_summary\":{\"dropped\":"));
         static_cast<void>(writer.append_u64(dropped_in_window_));
         static_cast<void>(writer.append_sv("}}\n"));

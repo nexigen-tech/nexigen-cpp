@@ -2,6 +2,8 @@
 
 #include "metrics_test_support.hpp"
 
+#include <nexigen/core/fixed_writer.hpp>
+
 #include <cmath>
 #include <concepts>
 #include <csignal>
@@ -263,7 +265,7 @@ void test_serialization() {
 
 void test_writer_bounds_full() {
     char small[3]{};
-    metrics::detail::FixedWriter writer{small, sizeof small};
+    core::FixedWriter writer{small, sizeof small};
     NX_CHECK(writer.append_char('a'));
     NX_CHECK(writer.append_sv("bc"));
     NX_CHECK(!writer.append_char('d')); // full
@@ -275,7 +277,7 @@ void test_writer_bounds_full() {
     NX_CHECK(!writer.append_escaped("x"));
 
     char buffer[128]{};
-    metrics::detail::FixedWriter all{buffer, sizeof buffer};
+    core::FixedWriter all{buffer, sizeof buffer};
     NX_CHECK(all.append_u64(std::numeric_limits<std::uint64_t>::max()));
     NX_CHECK(all.append_i64(std::numeric_limits<std::int64_t>::min()));
     NX_CHECK(all.append_double(-0.0));
@@ -283,18 +285,18 @@ void test_writer_bounds_full() {
     NX_CHECK(all.ok());
 
     char tiny[4]{};
-    metrics::detail::FixedWriter escaped{tiny, sizeof tiny};
+    core::FixedWriter escaped{tiny, sizeof tiny};
     NX_CHECK(!escaped.append_escaped("\x01")); // escape expansion overflows
     NX_CHECK(!escaped.ok());
 
     // Shared writer contract: non-finite doubles serialize as JSON null, never
     // as the invalid nan/inf literals.
     char nonfinite[8]{};
-    metrics::detail::FixedWriter nan_writer{nonfinite, sizeof nonfinite};
+    core::FixedWriter nan_writer{nonfinite, sizeof nonfinite};
     NX_CHECK(nan_writer.append_double(std::numeric_limits<double>::quiet_NaN()));
     NX_CHECK(std::string_view(nonfinite) == "null");
     char infinity[8]{};
-    metrics::detail::FixedWriter inf_writer{infinity, sizeof infinity};
+    core::FixedWriter inf_writer{infinity, sizeof infinity};
     NX_CHECK(inf_writer.append_double(std::numeric_limits<double>::infinity()));
     NX_CHECK(std::string_view(infinity) == "null");
 }

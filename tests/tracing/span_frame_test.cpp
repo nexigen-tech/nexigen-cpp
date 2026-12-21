@@ -5,7 +5,7 @@
 
 #include "tracing_test_support.hpp"
 
-#include <nexigen/tracing/fnv1a_64.hpp>
+#include <nexigen/tracing/span_record.hpp>
 #include <nexigen/tracing/iceoryx2_trace_sink_config.hpp>
 #include <nexigen/tracing/span_frame.hpp>
 

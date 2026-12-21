@@ -23,7 +23,7 @@
 #include <atomic>
 #include <cstdint>
 
-#include <nexigen/metrics/change_detection.hpp>
+#include <nexigen/metrics/thread_slot.hpp>
 
 namespace nexigen::metrics::detail {
 

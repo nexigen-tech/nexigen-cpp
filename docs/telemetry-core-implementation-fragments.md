@@ -72,7 +72,7 @@ Code map:
 
 - `include/nexigen/app/telemetry_core.hpp` — the kernel: `TelemetryCore<Policy, TracerCapacity, TracerThreads>`, the `TelemetryCorePolicy` concept, `detail::SignalWatcher`, `detail::signal_owner`, `make_telemetry_core`.
 - `include/nexigen/app/stop_reason.hpp` — `StopReason`, `exit_code`, the `EnumTraits` vocabulary table, `to_string`/`from_string`/`to_json`/`from_json`.
-- `include/nexigen/app/bootstrap_diagnostics.hpp` — pre-logger stderr writer.
+- `src/app/bootstrap_diagnostics.hpp` — pre-logger stderr writer.
 - `include/nexigen/app/diagnostic_forwarder.hpp` — `DiagnosticEvent` → policy logger adapter.
 - `include/nexigen/app/app_settings.hpp` / `app_settings_paths.hpp` — the six-subsystem `Settings` aggregate and its six file locations.
 - `include/nexigen/app/application.hpp` — the `Application` facade that owns a `TelemetryCore`.

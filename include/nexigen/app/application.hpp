@@ -9,7 +9,7 @@
 /// lifecycle decisions.
 ///
 /// This header is a declaration surface. The runtime state lives in
-/// `nexigen/app/detail/application_impl.hpp` and the member definitions in
+/// `nexigen/app/detail/application_impl_state.hpp` and the member definitions in
 /// `nexigen/app/detail/application_impl_definitions.hpp` (compiled through
 /// `src/app/application.cpp` for the built-in policies); the library compiles
 /// one explicit instantiation per built-in policy. A user-defined policy

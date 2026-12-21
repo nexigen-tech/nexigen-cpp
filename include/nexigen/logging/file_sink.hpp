@@ -18,12 +18,168 @@
 #include <nexigen/chrono/boot_identity.hpp>
 #include <nexigen/chrono/time_base_clock.hpp>
 #include <nexigen/chrono/timestamp.hpp>
-#include <nexigen/logging/json_writer.hpp>
-#include <nexigen/logging/rotation.hpp>
+#include <nexigen/core/fixed_writer.hpp>
 #include <nexigen/core/log_level.hpp>
 #include <nexigen/logging/rotation_schedule.hpp>
 
 namespace nexigen::logging::detail {
+
+/// @brief Shared bounds-checked appender re-exported for logging JSON lines.
+///
+/// Stages bytes into caller-owned fixed storage; the first overflow marks the
+/// writer failed permanently so the caller skips the whole record. Re-exporting
+/// this single core type keeps the module free of a private escaping copy.
+///
+/// @note Spec `logging/file-logger`, requirement "Strict JSON record schema";
+///       the escaping policy is inherited from the shared core writer.
+using nexigen::core::FixedWriter;
+
+/// @brief Scratch capacity for one fully escaped JSON line, in bytes.
+///
+/// Budget: timestamp (29) + decoration (~70) + app (≤64) + thread id (≤10) +
+/// function name (bounded by escaping) + message (≤128 × 6 worst-case escape
+/// expansion); 4 KiB is a generous static bound.
+///
+/// @note Spec `logging/file-logger`, requirement "Asynchronous wait-free
+///       JSON-lines file output": the buffer is pre-allocated, so line
+///       rendering never allocates.
+inline constexpr std::size_t json_scratch_capacity = 4096;
+
+/// @brief Format one record as a complete JSON line in `scratch`.
+///
+/// Emits the exact schema and field order
+/// `timestamp, mono_ns, boot, level, app, thread_id, message`; the message is
+/// decorated as `"[<basename>:<line>] (<function>) <user message>"`. Escaping
+/// uses the shared `FixedWriter` policy, so UTF-8 passes through verbatim. When
+/// no calibration covers the record's instant, `timestamp` is the JSON literal
+/// `null` and `mono_ns`/`boot` stay authoritative.
+///
+/// @param utc_ns UTC timestamp in nanoseconds since the Unix epoch, or any
+///        value when `utc_valid` is `false`.
+/// @param utc_valid Whether a time-base calibration covers this instant.
+/// @param mono_ns Canonical `CLOCK_MONOTONIC_RAW` nanoseconds of the record.
+/// @param boot 16-character boot token text.
+/// @param level Severity whose lowercase name is emitted.
+/// @param app Configured application name, escaped.
+/// @param thread_id Producing thread id, emitted as a JSON number.
+/// @param file_name Source path; only its basename is emitted.
+/// @param line Source line number.
+/// @param function_name Function text exactly as `std::source_location`
+///        reports it (no demangling).
+/// @param message Rendered user message, escaped.
+/// @param scratch Caller-owned buffer of exactly `json_scratch_capacity` bytes.
+/// @return Line length in bytes including the trailing `'\n'`, or 0 when the
+///         line would not fit; the caller then skips the record.
+/// @note Spec `logging/file-logger`, requirement "Strict JSON record schema"
+///       and requirement "Nanosecond UTC timestamps via calibrated clocks".
+///       Mandate 10 (JSON serialization): rendering is allocation-free and
+///       never emits a half line.
+[[nodiscard]] std::size_t
+format_json_line(std::int64_t utc_ns, bool utc_valid, std::uint64_t mono_ns, std::string_view boot,
+                 core::LogLevel level, std::string_view app, std::uint32_t thread_id,
+                 std::string_view file_name, std::uint32_t line, std::string_view function_name,
+                 std::string_view message, char (&scratch)[json_scratch_capacity]) noexcept;
+
+/// @brief Caller-owned path scratch: two fixed buffers, reused every rotation.
+///
+/// Both buffers are sized 560 bytes: `base_dir` (≤511) + '/' + a label
+/// (≤`"epoch-"` + 20 digits) fits, and the file path adds '/' + `file_name`
+/// (≤255); the rotation builder's `put()` bounds logic checks every append.
+/// The owner is the consumer thread, which reuses one instance for the
+/// logger's lifetime, so rotation performs no heap allocation.
+///
+/// @note Spec `logging/file-logger`, requirement "Hitch-free scheduled
+///       directory rotation"; size-based segments reuse the same buffers under
+///       requirement "Size-based file rotation".
+struct RotationScratch {
+    char dir[560]{};  ///< `"<base_dir>/<label>"` staging buffer, NUL-terminated.
+    char file[560]{}; ///< `"<dir>/<file_name>"` staging buffer, NUL-terminated.
+};
+
+/// @brief Period identity for a UTC timestamp, monotonic in `utc_ns`.
+///
+/// Hourly keys are `floor(day * 24 + hour)`, Daily keys `floor(day)`, Custom
+/// keys `floor(utc_ns / custom_ns)`; None always yields 0. A key change is
+/// exactly what the consumer treats as a rotation boundary, so the key and
+/// the rendered label can never disagree.
+///
+/// @param kind Rotation schedule selector.
+/// @param custom_ns Custom period length in nanoseconds; 0 returns 0 without
+///        rotating (the config error is surfaced at initialization).
+/// @param utc_ns UTC timestamp in nanoseconds since the Unix epoch.
+/// @return Opaque window index, non-decreasing in `utc_ns`.
+/// @note Spec `logging/file-logger`, requirement "Hitch-free scheduled
+///       directory rotation"; consumer thread only, allocation-free.
+[[nodiscard]] std::int64_t period_key(RotationSchedule kind, std::uint64_t custom_ns,
+                                      std::int64_t utc_ns) noexcept;
+
+/// @brief Render the human-readable period label into `buf`, NUL-terminated.
+///
+/// Hourly produces `"YYYY-MM-DDTHH"` (13 chars), Daily `"YYYY-MM-DD"` (10),
+/// Custom `"epoch-<n>"`; None produces 0.
+///
+/// @param kind Rotation schedule selector.
+/// @param custom_ns Custom period length in nanoseconds, used by Custom.
+/// @param utc_ns UTC timestamp in nanoseconds since the Unix epoch.
+/// @param buf Caller-owned 64-byte label buffer.
+/// @return The label length, or 0 when `buf` is too small (never partial).
+/// @note Spec `logging/file-logger`, requirement "Hitch-free scheduled
+///       directory rotation"; the label becomes the period directory name.
+std::size_t period_label(RotationSchedule kind, std::uint64_t custom_ns, std::int64_t utc_ns,
+                         char (&buf)[64]) noexcept;
+
+/// @brief Create (if needed) and open the file for the period containing
+///        `utc_ns`.
+///
+/// Directory is `"<base_dir>/<label>"` and file `"<dir>/<file_name>"`; for
+/// `RotationSchedule::None` the directory is `base_dir` directly (single fixed
+/// directory). `mkdirat` failures other than `EEXIST` and `openat` failures map
+/// to `SystemError`.
+///
+/// @param kind Rotation schedule selector.
+/// @param custom_ns Custom period length in nanoseconds, used by Custom.
+/// @param utc_ns UTC timestamp in nanoseconds since the Unix epoch.
+/// @param base_dir Root log directory; ≤511 bytes, no embedded NUL.
+/// @param file_name Active file name; ≤255 bytes, no embedded NUL.
+/// @param scratch Caller-owned path buffers, reused in place.
+/// @param fd_out Receives the opened append descriptor; set to -1 on failure.
+/// @return `Status`: OK on success, `InvalidArgument` for empty/oversized/NUL
+///         path inputs or a rendered path that does not fit the scratch,
+///         `SystemError` for directory/open failures.
+/// @warning The previous descriptor is not touched here; the caller closes it
+///          only after this open succeeds, so a failed rotation leaves the
+///          previous file live.
+/// @note Spec `logging/file-logger`, requirement "Hitch-free scheduled
+///       directory rotation": fixed scratch only, no allocation.
+[[nodiscard]] core::Status open_period(RotationSchedule kind, std::uint64_t custom_ns,
+                                       std::int64_t utc_ns, std::string_view base_dir,
+                                       std::string_view file_name, RotationScratch& scratch,
+                                       int& fd_out) noexcept;
+
+/// @brief Open a numbered size-based segment inside the period directory.
+///
+/// Segment 0 keeps `file_name`; segment N inserts `.<N>` before the last
+/// extension (`app.jsonl` -> `app.1.jsonl`) or appends it when the name has no
+/// usable extension. The directory selection matches `open_period`.
+///
+/// @param kind Rotation schedule selector.
+/// @param custom_ns Custom period length in nanoseconds, used by Custom.
+/// @param utc_ns UTC timestamp in nanoseconds since the Unix epoch.
+/// @param base_dir Root log directory; ≤511 bytes, no embedded NUL.
+/// @param file_name Configured file name; ≤255 bytes, no embedded NUL.
+/// @param segment Segment index; 0 is the active file, 1 the first rollover.
+/// @param scratch Caller-owned path buffers, reused in place.
+/// @param fd_out Receives the opened append descriptor; set to -1 on failure.
+/// @return `Status`: OK on success, `InvalidArgument` when a rendered name
+///         would overflow the pre-allocated scratch (never truncation) or the
+///         path inputs are unusable, `SystemError` for directory/open
+///         failures.
+/// @note Spec `logging/file-logger`, requirement "Size-based file rotation";
+///       the write itself stays on the consumer thread with no allocation.
+[[nodiscard]] core::Status open_segment(RotationSchedule kind, std::uint64_t custom_ns,
+                                        std::int64_t utc_ns, std::string_view base_dir,
+                                        std::string_view file_name, std::uint64_t segment,
+                                        RotationScratch& scratch, int& fd_out) noexcept;
 
 /// @brief Consumer-thread writer: JSON lines to the active rotated descriptor.
 ///

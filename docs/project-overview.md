@@ -22,16 +22,16 @@ Hard-real-time платформа на C++23 для симуляторов, HIL-
 | Fact | Value |
 |---|---:|
 | `modules` | 19 |
-| `headers_total` | 620 |
-| `headers_public` | 567 |
-| `headers_detail` | 53 |
+| `headers_total` | 608 |
+| `headers_public` | 556 |
+| `headers_detail` | 52 |
 | `source_cpp` | 249 |
 | `cli_tools` | 20 |
 | `capabilities` | 198 |
 | `requirements` | 1527 |
 | `scenarios` | 4360 |
-| `adrs` | 75 |
-| `archived_changes` | 359 |
+| `adrs` | 76 |
+| `archived_changes` | 360 |
 <!-- architecture-facts:end -->
 
 ---
@@ -72,15 +72,15 @@ Hard-real-time платформа на C++23 для симуляторов, HIL-
 | R2 | `chrono` | `nexigen_chrono` | STATIC | 53 | Time base: каноническая шкала, домены, seqlock-блок, history, UTC-авторитет, stamp sources, time-sync monitor. |
 | R2 | `com` | `nexigen_com` | STATIC | 71 | Обёртки iceoryx2: `Node`, publish-subscribe, event-система, `Field`, request-response, waitset, zero-copy samples. |
 | R3 | `diagnostics` | `nexigen_diagnostics` | STATIC | 5 | Cold-path измерения: `Stopwatch`, снимки интервалов, `ScopedStopwatch`. |
-| R3 | `logging` | `nexigen_logging` | STATIC | 43 | Логгер-API, sink'и, SPSC-шарды, anti-spam, настройки, контракт `LogFrame`. |
-| R3 | `metrics` | `nexigen_metrics` | STATIC | 55 | `MetricProvider` → `Meter` → инструменты, snapshot'ы, sinks, контракт `MetricFrame` (декларационные поверхности + `metrics/detail/meter_impl.hpp` support). |
-| R3 | `tracing` | `nexigen_tracing` | STATIC | 37 | `Tracer`/`Span`/`ScopedSpan`, `TraceHeader`, sampling, sinks, контракт `SpanFrame`. |
+| R3 | `logging` | `nexigen_logging` | STATIC | 40 | Логгер-API, sink'и, SPSC-шарды, anti-spam, настройки, контракт `LogFrame`. |
+| R3 | `metrics` | `nexigen_metrics` | STATIC | 53 | `MetricProvider` → `Meter` → инструменты, snapshot'ы, sinks, контракт `MetricFrame` (декларационные поверхности + `metrics/detail/meter_impl.hpp` support). |
+| R3 | `tracing` | `nexigen_tracing` | STATIC | 35 | `Tracer`/`Span`/`ScopedSpan`, `TraceHeader`, sampling, sinks, контракт `SpanFrame`. |
 | R4 | `recorder` | `nexigen_recorder` | STATIC | 22 | Запись сессий: `.nxrec`/`.nxidx`/`.nxvid` + `session.json`, writer/reader, индексы, retention. |
 | R4 | `phm` | `nexigen_phm` | STATIC | 25 | Platform Health Management: supervised entity, checkpoints, watchdog, recovery, fault log. |
 | R4 | `sm` | `nexigen_sm` | STATIC | 15 | State Manager: арбитраж Function Groups, RootFG, LSM, UCM, аудит переходов; `ApplicationStateReporter` для отчёта готовности в EM. |
 | R4 | `canopen` | `nexigen_canopen` | STATIC | 59 | Транспортно-независимый CANopen: CiA 306 EDS/DCF, PDO/SDO декодеры, COB-ID routing, NMT/EMCY. |
-| R5 | `app` | `nexigen_app` | STATIC | 37 | Фасад `Application<Policy>` над ядром `TelemetryCore<Policy>`: CLI, настройки, transport node, телеметрия, надзор, telemetry layout, `signalfd`, graceful shutdown; `TelemetryCore`, `Application` и политики объявляют поверхности, определения — в установочных `app/detail/` support-заголовках. |
-| R5 | `synchro` | `nexigen_synchro` | STATIC | 26 | Фазово-синхронные периодические события: генератор/консьюмер, расписание, watchdog. |
+| R5 | `app` | `nexigen_app` | STATIC | 33 | Фасад `Application<Policy>` над ядром `TelemetryCore<Policy>`: CLI, настройки, transport node, телеметрия, надзор, telemetry layout, `signalfd`, graceful shutdown; `TelemetryCore`, `Application` и политики объявляют поверхности, определения — в установочных `app/detail/` support-заголовках. |
+| R5 | `synchro` | `nexigen_synchro` | STATIC | 25 | Фазово-синхронные периодические события: генератор/консьюмер, расписание, watchdog. |
 | R6 | `exec` | `nexigen_exec` | INTERFACE | 63 | Модель сьюты: манифесты, `Application`, `Instance`, Function Groups, supervision, state client; INTERFACE-зонтик над `exec_manifest`/`exec_state_control`/`exec_supervision`. |
 | R3 | `hw` | `nexigen_hw_can` | STATIC | 18 | Аппаратные шины: CAN ISO-11898 (драйверы, виртуальная шина, COM-мосты); `CanClient` — в tool-only `tools/can-support`. |
 | R7 | `hub` | `nexigen_hub` | STATIC | 14 | Локальная обсерватория: discovery, SSE-стримы, HTTP API, web UI. |
@@ -238,7 +238,7 @@ shutdown с причиной (`requested`/`SIGINT`/`SIGTERM`/`time_base_lost`).
 | Format | CI job `format` | clang-format 22 |
 | Coverage | `coverage`/`coverage-com` (`scripts/validate.sh --tier coverage[-com]`), `cmake/coverage_report.py` | line/branch coverage по модулям из `quality/ratchet.tsv`; 2026-12-20 измерено **96.7 %** non-COM (`app` 97.8 %, `tools` 97.8 %) и **95.4 %** `com-viewers`; волна 3 по ADR 0063 закрыла `app` 97.6 % (floor 97.5), три файловых цели 100.0 % (`claim_publisher`, `supervised_entity`, `time_sync_monitor`), `com` 97.5 % (floor 97.4, ветви 89.0 %), подняла product-only floors (`canview` 89.7, `logview` 91.3, `videoview` 92.8, `tools` 97.8) и классифицировала 70 остаточных строк `com` |
 | Traceability | `cmake/check_traceability.py`, `cmake/gen_scenario_map.py --check`, CTest `nexigen_scenario_map_selftest` | capability **198/198**; сценарии **1 042 / 4 356 = 23.92 %** (глобальный floor 23.92, target 100; staged module floors `app` 40.82, `com` 68.02, `exec` 61.43, `metrics` 23.68, `logging` 30.22, `chrono` 24.46, `core` 8.63, `canopen` 8.10, `hw` 33.24, `synchro` 100.0; ADR 0072); остаточные 3 314 сценариев |
-| Compile surface | `cmake/check_json_free.py`, `check_build_budget.py`, `check_header_closure.py` | JSON reach **1.8 %** (10 / 567), direct carriers **8**, closure >50 **2**, JSON-free список **242** заголовка (+35), header-cost sample **49** (max median 1 362.7 ms / max p95 1 412.1 ms < 5 000 ms, худший spread 18.7 % — тайминг inconclusive по ADR 0060, графовые метрики решают); волна 5 закрыта ADR 0065, принятые остаточные floor'ы — в [`docs/agents/quality-gates.md`](agents/quality-gates.md#accepted-residual-floors) |
+| Compile surface | `cmake/check_json_free.py`, `check_build_budget.py`, `check_header_closure.py` | JSON reach **1.8 %** (10 / 556), direct carriers **8**, closure >50 **4**, JSON-free список **242** заголовка (+35), header-cost sample **47** (max median 1 362.7 ms / max p95 1 412.1 ms < 5 000 ms, худший spread 18.7 % — тайминг inconclusive по ADR 0060, графовые метрики решают); волна 5 закрыта ADR 0065, публичная поверхность сжата ADR 0077, принятые остаточные floor'ы — в [`docs/agents/quality-gates.md`](agents/quality-gates.md#accepted-residual-floors) |
 | Sanitizers | `build-asan`, `build-tsan`, CI | ASan/UBSan и TSan |
 | Fault injection | `NEXIGEN_ENABLE_FAULT_INJECTION` | отказные пути control-plane |
 | Latency | `NEXIGEN_STRICT_LATENCY_TESTS` | гейты задержек логирования/сенсоров |

@@ -56,7 +56,6 @@
 #include <nexigen/metrics/json_file_metric_sink.hpp>
 #include <nexigen/metrics/detail/meter_impl.hpp>
 #include <nexigen/metrics/metric_provider.hpp>
-#include <nexigen/metrics/json_writer.hpp>
 #include <nexigen/metrics/metric_snapshot.hpp>
 #include <nexigen/metrics/metrics_settings.hpp>
 #include <nexigen/metrics/null_metric_sink.hpp>

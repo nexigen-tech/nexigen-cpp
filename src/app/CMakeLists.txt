@@ -36,19 +36,16 @@ target_sources(nexigen_app
     FILES
         "../../include/nexigen/app/app_settings.hpp"
         "../../include/nexigen/app/app_settings_paths.hpp"
-        "../../include/nexigen/app/bootstrap_diagnostics.hpp"
         "../../include/nexigen/app/command_line.hpp"
         "../../include/nexigen/app/command_line_diagnostic.hpp"
         "../../include/nexigen/app/command_line_error.hpp"
         "../../include/nexigen/app/command_line_options.hpp"
         "../../include/nexigen/app/diagnostic_forwarder.hpp"
-        "../../include/nexigen/app/embedded_time_base.hpp"
         "../../include/nexigen/app/policies/console_policy.hpp"
         "../../include/nexigen/app/policies/file_policy.hpp"
         "../../include/nexigen/app/policies/null_policy.hpp"
         "../../include/nexigen/app/policies/policies.hpp"
         "../../include/nexigen/app/run_identity.hpp"
-        "../../include/nexigen/app/sigpipe_guard.hpp"
         "../../include/nexigen/app/stop_reason.hpp"
         "../../include/nexigen/app/supervision_channels.hpp"
         "../../include/nexigen/app/supervision_settings.hpp"
@@ -65,7 +62,8 @@ target_sources(nexigen_app
 # FILE_SET HEADERS.
 target_sources(nexigen_app PRIVATE
     "../../include/nexigen/app/detail/telemetry_core_impl.hpp"
-    "../../include/nexigen/app/detail/policies_impl.hpp")
+    "../../include/nexigen/app/detail/policies_impl.hpp"
+    "../../include/nexigen/app/detail/embedded_time_base.hpp")
 
 nexigen_precompile(nexigen_app)
 
@@ -92,10 +90,8 @@ if(NEXIGEN_ENABLE_COM)
     # package's public surface. Listing them as internal sources also satisfies
     # the ownership gate for a detail/ header.
     target_sources(nexigen_app PRIVATE
-        "../../include/nexigen/app/detail/application_impl.hpp"
         "../../include/nexigen/app/detail/application_impl_definitions.hpp"
         "../../include/nexigen/app/detail/application_impl_state.hpp"
         "../../include/nexigen/app/detail/application_instruments_definitions.hpp"
-        "../../include/nexigen/app/detail/application_supervision.hpp"
         "../../include/nexigen/app/detail/iceoryx2_policy_impl.hpp")
 endif()

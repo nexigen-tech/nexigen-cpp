@@ -2,6 +2,8 @@
 
 #include "tracing_test_support.hpp"
 
+#include <nexigen/core/fixed_writer.hpp>
+
 #include <type_traits>
 #include <bit>
 #include <nexigen/tracing/detail/attribute_format.hpp>
@@ -17,7 +19,7 @@ namespace {
 // every escaped byte class through both JSON writers plus empty chrome trace.
 void test_trace_writer_bounds_full() {
     char small[3]{};
-    tracing::detail::FixedWriter writer{small, sizeof small};
+    core::FixedWriter writer{small, sizeof small};
     NX_CHECK(writer.append_char('a'));
     NX_CHECK(writer.append_sv("bc"));
     NX_CHECK(!writer.append_char('d'));
@@ -30,7 +32,7 @@ void test_trace_writer_bounds_full() {
     NX_CHECK(!writer.append_escaped("x"));
 
     char buffer[256]{};
-    tracing::detail::FixedWriter all{buffer, sizeof buffer};
+    core::FixedWriter all{buffer, sizeof buffer};
     NX_CHECK(all.append_u64(std::numeric_limits<std::uint64_t>::max()));
     NX_CHECK(all.append_i64(std::numeric_limits<std::int64_t>::min()));
     NX_CHECK(all.append_double(-0.0));
@@ -39,22 +41,22 @@ void test_trace_writer_bounds_full() {
     NX_CHECK(all.ok());
 
     char tiny[4]{};
-    tracing::detail::FixedWriter escaped{tiny, sizeof tiny};
+    core::FixedWriter escaped{tiny, sizeof tiny};
     NX_CHECK(!escaped.append_escaped("\x01"));
     NX_CHECK(!escaped.ok());
 
     // Non-finite doubles have no JSON literal: they render as null exactly
     // like nlohmann::json, so a JSONL/Chrome line stays parseable.
     char nonfinite[8]{};
-    tracing::detail::FixedWriter nan_writer{nonfinite, sizeof nonfinite};
+    core::FixedWriter nan_writer{nonfinite, sizeof nonfinite};
     NX_CHECK(nan_writer.append_double(std::numeric_limits<double>::quiet_NaN()));
     NX_CHECK(std::string_view(nonfinite) == "null");
     char infinity[8]{};
-    tracing::detail::FixedWriter inf_writer{infinity, sizeof infinity};
+    core::FixedWriter inf_writer{infinity, sizeof infinity};
     NX_CHECK(inf_writer.append_double(std::numeric_limits<double>::infinity()));
     NX_CHECK(std::string_view(infinity) == "null");
     char negative_infinity[8]{};
-    tracing::detail::FixedWriter neg_inf_writer{negative_infinity, sizeof negative_infinity};
+    core::FixedWriter neg_inf_writer{negative_infinity, sizeof negative_infinity};
     NX_CHECK(neg_inf_writer.append_double(-std::numeric_limits<double>::infinity()));
     NX_CHECK(std::string_view(negative_infinity) == "null");
 }

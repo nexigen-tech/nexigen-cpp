@@ -16,58 +16,6 @@
 
 namespace nexigen::com::e2e {
 
-namespace detail {
-
-/// @brief Build the CRC-32/AUTOSAR table (poly `0xF4ACFB13`, reflected).
-///
-/// @return A 256-entry lookup table for the reflected CRC-32 polynomial.
-/// @note Spec `com/e2e`, requirement "E2E profile vocabulary"; `constexpr`, so
-///       the table is built at compile time.
-[[nodiscard]] constexpr std::array<std::uint32_t, 256> make_crc32_table() noexcept {
-    std::array<std::uint32_t, 256> table{};
-    for (std::uint32_t index = 0; index < 256U; ++index) {
-        std::uint32_t value = index;
-        for (int bit = 0; bit < 8; ++bit) {
-            value = (value & 1U) != 0U ? (value >> 1U) ^ 0xC8DF352FU : value >> 1U;
-        }
-        table[index] = value;
-    }
-    return table;
-}
-
-/// @brief Build the CRC-16/CCITT table (poly `0x1021`, non-reflected).
-///
-/// @return A 256-entry lookup table for the CRC-16/CCITT polynomial.
-/// @note Spec `com/e2e`, requirement "E2E profile vocabulary"; `constexpr`, so
-///       the table is built at compile time.
-[[nodiscard]] constexpr std::array<std::uint16_t, 256> make_crc16_table() noexcept {
-    std::array<std::uint16_t, 256> table{};
-    for (std::uint32_t index = 0; index < 256U; ++index) {
-        std::uint16_t value = static_cast<std::uint16_t>(index << 8U);
-        for (int bit = 0; bit < 8; ++bit) {
-            value = (value & 0x8000U) != 0U
-                        ? static_cast<std::uint16_t>((static_cast<std::uint32_t>(value) << 1U) ^
-                                                     0x1021U)
-                        : static_cast<std::uint16_t>(static_cast<std::uint32_t>(value) << 1U);
-        }
-        table[index] = value;
-    }
-    return table;
-}
-
-/// @brief Compile-time CRC-32/AUTOSAR lookup table.
-inline constexpr std::array<std::uint32_t, 256> k_crc32_table = make_crc32_table();
-/// @brief Compile-time CRC-16/CCITT lookup table.
-inline constexpr std::array<std::uint16_t, 256> k_crc16_table = make_crc16_table();
-
-/// @brief Byte offset of the CRC field inside `E2eHeader`.
-///
-/// The checksum covers every header byte before this offset plus the payload,
-/// so the CRC field itself is excluded from the digest.
-inline constexpr std::size_t k_header_crc_offset = offsetof(E2eHeader, crc);
-
-} // namespace detail
-
 /// @brief Incremental CRC-32/AUTOSAR.
 ///
 /// Feed the header prefix and payload in any number of chunks, then read the
@@ -84,7 +32,7 @@ public:
     void update(std::span<const std::uint8_t> bytes) noexcept {
         std::uint32_t crc = state_;
         for (const std::uint8_t byte : bytes) {
-            crc = detail::k_crc32_table[(crc ^ byte) & 0xffU] ^ (crc >> 8U);
+            crc = k_crc32_table[(crc ^ byte) & 0xffU] ^ (crc >> 8U);
         }
         state_ = crc;
     }
@@ -95,6 +43,19 @@ public:
     [[nodiscard]] std::uint32_t finish() const noexcept { return state_ ^ 0xFFFFFFFFU; }
 
 private:
+    /// @brief Compile-time CRC-32/AUTOSAR lookup table (poly `0xF4ACFB13`, reflected).
+    static constexpr std::array<std::uint32_t, 256> k_crc32_table = []() constexpr noexcept {
+        std::array<std::uint32_t, 256> table{};
+        for (std::uint32_t index = 0; index < 256U; ++index) {
+            std::uint32_t value = index;
+            for (int bit = 0; bit < 8; ++bit) {
+                value = (value & 1U) != 0U ? (value >> 1U) ^ 0xC8DF352FU : value >> 1U;
+            }
+            table[index] = value;
+        }
+        return table;
+    }();
+
     std::uint32_t state_{0xFFFFFFFFU};
 };
 
@@ -115,7 +76,7 @@ public:
         for (const std::uint8_t byte : bytes) {
             const std::uint8_t index = static_cast<std::uint8_t>(((crc >> 8U) ^ byte) & 0xffU);
             crc = static_cast<std::uint16_t>((static_cast<std::uint32_t>(crc) << 8U) ^
-                                             detail::k_crc16_table[index]);
+                                             k_crc16_table[index]);
         }
         state_ = crc;
     }
@@ -126,6 +87,22 @@ public:
     [[nodiscard]] std::uint16_t finish() const noexcept { return state_; }
 
 private:
+    /// @brief Compile-time CRC-16/CCITT lookup table (poly `0x1021`, non-reflected).
+    static constexpr std::array<std::uint16_t, 256> k_crc16_table = []() constexpr noexcept {
+        std::array<std::uint16_t, 256> table{};
+        for (std::uint32_t index = 0; index < 256U; ++index) {
+            std::uint16_t value = static_cast<std::uint16_t>(index << 8U);
+            for (int bit = 0; bit < 8; ++bit) {
+                value = (value & 0x8000U) != 0U
+                            ? static_cast<std::uint16_t>((static_cast<std::uint32_t>(value) << 1U) ^
+                                                         0x1021U)
+                            : static_cast<std::uint16_t>(static_cast<std::uint32_t>(value) << 1U);
+            }
+            table[index] = value;
+        }
+        return table;
+    }();
+
     std::uint16_t state_{0xFFFFU};
 };
 
@@ -239,7 +216,7 @@ void seal_message(E2eMessage<T>& message, E2eProfile profile, std::uint32_t data
         return;
     }
     const auto header = std::span<const std::uint8_t>(
-        reinterpret_cast<const std::uint8_t*>(&message.header), detail::k_header_crc_offset);
+        reinterpret_cast<const std::uint8_t*>(&message.header), offsetof(E2eHeader, crc));
     if (checksum_bits(profile) == 32U) {
         Crc32P4 crc;
         crc.update(header);
@@ -276,7 +253,7 @@ template <concepts::Message T>
         return false;
     }
     const auto header = std::span<const std::uint8_t>(
-        reinterpret_cast<const std::uint8_t*>(&message.header), detail::k_header_crc_offset);
+        reinterpret_cast<const std::uint8_t*>(&message.header), offsetof(E2eHeader, crc));
     if (checksum_bits(profile) == 32U) {
         Crc32P4 crc;
         crc.update(header);

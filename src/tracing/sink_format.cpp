@@ -14,7 +14,7 @@
 #include <nexigen/tracing/chrome_trace_sink.hpp>
 #include <nexigen/tracing/console_trace_sink.hpp>
 #include <nexigen/tracing/detail/attribute_format.hpp>
-#include <nexigen/tracing/json_writer.hpp>
+#include <nexigen/core/fixed_writer.hpp>
 #include <nexigen/tracing/detail/text_format.hpp>
 #include <nexigen/tracing/json_file_trace_sink.hpp>
 #include <nexigen/tracing/null_trace_sink.hpp>
@@ -28,7 +28,7 @@ namespace {
 /// @param writer Destination writer.
 /// @param utc UTC nanoseconds, or empty.
 /// @note Hot path safe: fixed buffer, no allocation.
-void append_utc_or_null(detail::FixedWriter& writer, std::optional<std::int64_t> utc) noexcept {
+void append_utc_or_null(core::FixedWriter& writer, std::optional<std::int64_t> utc) noexcept {
     if (!utc.has_value()) {
         static_cast<void>(writer.append_sv("null"));
         return;
@@ -43,7 +43,7 @@ void append_utc_or_null(detail::FixedWriter& writer, std::optional<std::int64_t>
 /// Zero-padded decimal append into a char buffer (fixed-width fields).
 
 /// Append the identity fields of one span (app, ids, kind, status, thread id).
-void append_identity_fields(detail::FixedWriter& writer, const SpanRecord& record,
+void append_identity_fields(core::FixedWriter& writer, const SpanRecord& record,
                             std::string_view app) noexcept {
     static_cast<void>(writer.append_sv("{\"app\":\""));
     static_cast<void>(writer.append_escaped(app));
@@ -62,7 +62,7 @@ void append_identity_fields(detail::FixedWriter& writer, const SpanRecord& recor
 }
 
 /// Append the timing fields (start/end UTC, mono stamps, boot token, duration).
-void append_timing_fields(detail::FixedWriter& writer, const SpanRecord& record,
+void append_timing_fields(core::FixedWriter& writer, const SpanRecord& record,
                           std::string_view boot_text, std::optional<std::int64_t> utc,
                           std::optional<std::int64_t> end_utc) noexcept {
     static_cast<void>(writer.append_sv(",\"start\":"));
@@ -80,7 +80,7 @@ void append_timing_fields(detail::FixedWriter& writer, const SpanRecord& record,
 }
 
 /// Append the name and source-location fields of one span.
-void append_location_fields(detail::FixedWriter& writer, const SpanRecord& record) noexcept {
+void append_location_fields(core::FixedWriter& writer, const SpanRecord& record) noexcept {
     static_cast<void>(writer.append_sv(",\"name\":\""));
     static_cast<void>(writer.append_escaped(record.name_view()));
     static_cast<void>(writer.append_sv("\",\"file\":\""));
@@ -97,7 +97,7 @@ void append_location_fields(detail::FixedWriter& writer, const SpanRecord& recor
 }
 
 /// Append the attribute array and the closing `}\n` of one span line.
-void append_attributes(detail::FixedWriter& writer, const SpanRecord& record) noexcept {
+void append_attributes(core::FixedWriter& writer, const SpanRecord& record) noexcept {
     static_cast<void>(writer.append_sv(",\"attributes\":["));
     for (std::size_t i = 0; i < record.attribute_count && i < MaxAttributes; ++i) {
         const SpanAttribute& attr = record.attributes[i];
@@ -215,7 +215,7 @@ core::Status JsonFileTraceSink::write_record_line(const SpanRecord& record,
     const std::optional<std::int64_t> end_utc =
         chrono::TimeBaseClock::utc_from_canonical(static_cast<std::int64_t>(end_mono));
 
-    detail::FixedWriter writer{scratch_, detail::json_scratch_capacity};
+    core::FixedWriter writer{scratch_, detail::json_scratch_capacity};
     append_identity_fields(writer, record, std::string_view(app_, app_len_));
     append_timing_fields(writer, record, std::string_view(boot_text_, chrono::boot_token_text_size),
                          utc, end_utc);

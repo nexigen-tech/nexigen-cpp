@@ -24,8 +24,7 @@
 #include <nexigen/app/app_settings.hpp>
 #include <nexigen/app/command_line.hpp>
 #include <nexigen/app/detail/application_impl_definitions.hpp>
-#include <nexigen/app/detail/application_supervision.hpp>
-#include <nexigen/app/embedded_time_base.hpp>
+#include <nexigen/app/detail/embedded_time_base.hpp>
 #include <nexigen/app/supervision_channels.hpp>
 #include <nexigen/app/supervision_settings.hpp>
 #include <nexigen/com/event/event_consumer_set.hpp>

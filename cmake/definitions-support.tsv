@@ -1,9 +1,7 @@
 # header	com_mode	owner	adr	reason
-nexigen/app/detail/application_impl.hpp	com_only	app	0022/0046	custom-policy ApplicationImpl declaration support
 nexigen/app/detail/application_impl_definitions.hpp	com_only	app	0022/0046	custom-policy ApplicationImpl definitions support
 nexigen/app/detail/application_impl_state.hpp	com_only	app	0047	opaque ApplicationImpl state definitions support
 nexigen/app/detail/application_instruments_definitions.hpp	com_only	app	0047	optional Application instruments definitions support
-nexigen/app/detail/application_supervision.hpp	com_only	app	0046	Application supervision definitions support
 nexigen/app/detail/iceoryx2_policy_impl.hpp	com_only	app	0047	Iceoryx2 policy definitions support
 nexigen/app/detail/telemetry_core_impl.hpp	both	app	0046	COM-free TelemetryCore definitions support
 nexigen/app/detail/policies_impl.hpp	both	app	0047	COM-free policy definitions support

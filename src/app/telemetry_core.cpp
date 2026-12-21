@@ -13,7 +13,7 @@
 #include <sys/signalfd.h>
 #include <unistd.h>
 
-#include <nexigen/app/bootstrap_diagnostics.hpp>
+#include "bootstrap_diagnostics.hpp"
 #include <nexigen/app/command_line.hpp>
 #include <nexigen/chrono/time_base_client.hpp>
 #include <nexigen/chrono/time_base_clock.hpp>

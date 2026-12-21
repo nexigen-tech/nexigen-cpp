@@ -10,7 +10,7 @@ dependency discovery, and optional command-line tool installation.
 
 ### Requirement: Installable header and library tree
 
-The project SHALL install public headers under `include/nexigen/` (not `detail/`) and every built module archive using `GNUInstallDirs`. The installed detail-header exceptions SHALL be exactly the rows of `cmake/definitions-support.tsv` allowed for the build's COM mode (`both` in both modes, `com_only` only with `NEXIGEN_ENABLE_COM=ON`); currently twelve documented rows: three `both` and nine `com_only` (including the three `synchro/detail/*_impl.hpp` headers). No other `detail/` header and no `.cpp`, `.cc` or `.c` file SHALL be installed under `<prefix>/<includedir>`.
+The project SHALL install public headers under `include/nexigen/` (not `detail/`) and every built module archive using `GNUInstallDirs`. The installed detail-header exceptions SHALL be exactly the rows of `cmake/definitions-support.tsv` allowed for the build's COM mode (`both` in both modes, `com_only` only with `NEXIGEN_ENABLE_COM=ON`); currently ten documented rows: three `both` and seven `com_only` (including the three `synchro/detail/*_impl.hpp` headers). No other `detail/` header and no `.cpp`, `.cc` or `.c` file SHALL be installed under `<prefix>/<includedir>`.
 
 #### Scenario: Headers are installed
 
@@ -20,7 +20,7 @@ The project SHALL install public headers under `include/nexigen/` (not `detail/`
 #### Scenario: Detail headers are not installed
 
 - **WHEN** the same install runs
-- **THEN** no path under `<prefix>/include/nexigen/*/detail/` exists except the `cmake/definitions-support.tsv` rows allowed for that COM mode (currently three `both` support headers in COM-free and all twelve in a COM build)
+- **THEN** no path under `<prefix>/include/nexigen/*/detail/` exists except the `cmake/definitions-support.tsv` rows allowed for that COM mode (currently three `both` support headers in COM-free and all ten in a COM build)
 
 #### Scenario: No source file is installed under include
 

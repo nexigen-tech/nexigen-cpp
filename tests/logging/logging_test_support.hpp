@@ -48,10 +48,9 @@
 #include <nexigen/logging/console_logger.hpp>
 #include <nexigen/runtime/affinity.hpp>
 #include <nexigen/logging/async_worker.hpp>
-#include <nexigen/logging/json_writer.hpp>
 #include <nexigen/logging/level_control.hpp>
 #include <nexigen/logging/producer.hpp>
-#include <nexigen/logging/rotation.hpp>
+#include <nexigen/logging/file_sink.hpp>
 #include <nexigen/logging/file_logger.hpp>
 #include <nexigen/core/log_level.hpp>
 #include <nexigen/logging/log_record.hpp>

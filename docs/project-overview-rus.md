@@ -11,16 +11,16 @@
 | Fact | Value |
 |---|---:|
 | `modules` | 19 |
-| `headers_total` | 620 |
-| `headers_public` | 567 |
-| `headers_detail` | 53 |
+| `headers_total` | 608 |
+| `headers_public` | 556 |
+| `headers_detail` | 52 |
 | `source_cpp` | 249 |
 | `cli_tools` | 20 |
 | `capabilities` | 198 |
 | `requirements` | 1527 |
 | `scenarios` | 4360 |
-| `adrs` | 75 |
-| `archived_changes` | 359 |
+| `adrs` | 76 |
+| `archived_changes` | 360 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение
@@ -157,7 +157,7 @@ benchmarks/         бенчмарки горячих путей
 | Header : cpp | **1.421** измерено / **1.422** потолок | `python3 cmake/check_build_budget.py --root .` |
 | Mutation: core / chrono / com | **90.6 / 85.2 / 86.5** (floor 90 / 80 / 80, ADR 0070) | `quality/mutation.tsv` |
 | Tidy | **80** строк / **245** принятых замечаний до 2027-03-31 | `cmake/tidy-baseline.tsv` |
-| Compile surface | JSON reach **1.8 %** (10 / 567), direct carriers **8**, closure >50 **2**, JSON-free **242** заголовка (+35), header-cost sample **49** (max median 1 362.7 ms / max p95 1 412.1 ms < 5 000 ms, худший spread 18.7 % — тайминг inconclusive по ADR 0060, графовые метрики решают) | `quality/build-budget.tsv`, `cmake/json-free-headers.txt`, `quality/header-cost.tsv`, ADR 0059, ADR 0060, ADR 0065 |
+| Compile surface | JSON reach **1.8 %** (10 / 556), direct carriers **8**, closure >50 **4**, JSON-free **242** заголовка (+35), header-cost sample **47** (max median 1 362.7 ms / max p95 1 412.1 ms < 5 000 ms, худший spread 18.7 % — тайминг inconclusive по ADR 0060, графовые метрики решают) | `quality/build-budget.tsv`, `cmake/json-free-headers.txt`, `quality/header-cost.tsv`, ADR 0059, ADR 0060, ADR 0065, ADR 0077 |
 | Трассируемость | capability **198/198**; сценарии **1 042 / 4 356 = 23.92 %** (floor 23.92, target 100; модульные floor `app` 40.82, `com` 68.02, `exec` 61.43, `metrics` 23.68, `logging` 30.22, `chrono` 24.46, `core` 8.63, `canopen` 8.10, `hw` 33.24, `synchro` 100.0) | `quality/traceability.tsv`, `quality/scenario-map.tsv`, ADR 0072 |
 | Release bar | **9 pass, 0 fail, 3 skip** (coverage/fuzzing/latency — отсутствующие или тяжёлые артефакты; `--strict` превращает skip в fail) | `quality/release-bar.tsv`, `python3 cmake/release_bar.py` |
 | TODO / FIXME | 8 / 0 | `grep -rn "TODO\|FIXME" include src tools` |

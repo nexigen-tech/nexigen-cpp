@@ -13,16 +13,16 @@
 | Fact | Value |
 |---|---:|
 | `modules` | 19 |
-| `headers_total` | 620 |
-| `headers_public` | 567 |
-| `headers_detail` | 53 |
+| `headers_total` | 608 |
+| `headers_public` | 556 |
+| `headers_detail` | 52 |
 | `source_cpp` | 249 |
 | `cli_tools` | 20 |
 | `capabilities` | 198 |
 | `requirements` | 1527 |
 | `scenarios` | 4360 |
-| `adrs` | 75 |
-| `archived_changes` | 359 |
+| `adrs` | 76 |
+| `archived_changes` | 360 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение и принципы
@@ -84,17 +84,17 @@
 | R2 | `nexigen::com` | `nexigen_com` | STATIC, gate | 71 | SOA поверх iceoryx2: `Node`, pub/sub, request/response, `Event`, event channels, `Field`, `WaitSet`, `ServiceManifest`, E2E |
 | R4 | `nexigen::canopen` | `nexigen_canopen` | STATIC | 59 | CiA 306 EDS/DCF, PDO unpacking, SDO frame assembly, COB-ID routing; `canopen_decode` — декодеры, реестр узлов, EDS-кэш; `canopen_observability` — runtime-телеметрия |
 | R3 | `nexigen::hw` | `nexigen_hw_can` | STATIC | 18 | CAN ISO-11898: `CanDriver`, channel config/tracker, ring/filter, service names; `nexigen_hw_can_com` — COM-мосты (`CanPublisher`, `CanReceiver`, `CanTransmitter`) |
-| R3 | `nexigen::logging` | `nexigen_logging` | STATIC | 43 | Асинхронные логгеры, `LogRecord`, уровни, anti-spam, ротация, кадры и настройки |
-| R3 | `nexigen::metrics` | `nexigen_metrics` | STATIC | 55 | Счётчики, gauge, гистограммы, статистика, `MetricProvider`, sinks, Prometheus, кадры |
-| R3 | `nexigen::tracing` | `nexigen_tracing` | STATIC | 37 | `TracerProvider`, `ScopedSpan`, контекст трассировки, sinks, кадры и daemon-сессия |
+| R3 | `nexigen::logging` | `nexigen_logging` | STATIC | 40 | Асинхронные логгеры, `LogRecord`, уровни, anti-spam, ротация, кадры и настройки |
+| R3 | `nexigen::metrics` | `nexigen_metrics` | STATIC | 53 | Счётчики, gauge, гистограммы, статистика, `MetricProvider`, sinks, Prometheus, кадры |
+| R3 | `nexigen::tracing` | `nexigen_tracing` | STATIC | 35 | `TracerProvider`, `ScopedSpan`, контекст трассировки, sinks, кадры и daemon-сессия |
 | R3 | `nexigen::diagnostics` | `nexigen_diagnostics` | STATIC | 5 | `Stopwatch`, `ScopedStopwatch`, снимки интервалов |
 | R4 | `nexigen::recorder` | `nexigen_recorder` | STATIC | 22 | Raw session storage: `.nxrec`/`.nxidx`/`.nxvid` + `session.json`, writer/reader, CRC-32C, rotation/retention, dataset inventory, video refs |
-| R5 | `nexigen::app` | `nexigen_app` | STATIC | 37 | Командная строка, настройки, `TelemetryCore`, `Application`, политики, надзор, телеметрическая раскладка, `signalfd` |
+| R5 | `nexigen::app` | `nexigen_app` | STATIC | 33 | Командная строка, настройки, `TelemetryCore`, `Application`, политики, надзор, телеметрическая раскладка, `signalfd` |
 | R6 | `nexigen::exec` | `nexigen_exec` | INTERFACE | 63 | Suite/instance lifecycle, супервизия процессов, Function Groups, манифесты, platform controls |
 | R7 | `nexigen::hub` | `nexigen_hub` | STATIC | 14 | Discovery, ограниченные потоки с gap-маркерами, HTTP/SSE-сервер, web UI |
 | R4 | `nexigen::phm` | `nexigen_phm` | STATIC, gate | 25 | Platform Health Management: супервизия, checkpoints, claims, recovery, watchdog |
 | R4 | `nexigen::sm` | `nexigen_sm` | STATIC, gate | 15 | State Management: арбитраж Function Groups, RootFG, LSM, UCM, readiness `ApplicationStateReporter` |
-| R5 | `nexigen::synchro` | `nexigen_synchro` | STATIC, gate | 26 | Фазовая сетка поверх `com` event-каналов: `SyncGenerator`, `SyncConsumer`, `SyncRunner`, непрерывность фаз, watchdog |
+| R5 | `nexigen::synchro` | `nexigen_synchro` | STATIC, gate | 25 | Фазовая сетка поверх `com` event-каналов: `SyncGenerator`, `SyncConsumer`, `SyncRunner`, непрерывность фаз, watchdog |
 
 `nexigen_exec` — INTERFACE-зонтик ранга 6 над тремя упорядоченными
 STATIC-подцелями внутри того же модуля и namespace: `nexigen_exec_manifest`
@@ -967,11 +967,10 @@ sequenceDiagram
     I->>L: destroy (storage)
 ```
 
-Опциональное владение надзорными хэндлами PHM/EM/SM вынесено из
-`app/detail/application_impl.hpp` в `detail::ApplicationSupervision`
-(`app/detail/application_supervision.hpp`), установочный COM-only
-support-заголовок; жизненный цикл приложения делегирует ему создание,
-отчётность и упорядоченный shutdown.
+Опциональное владение надзорными хэндлами PHM/EM/SM объявлено как
+`detail::ApplicationSupervision` в установочном COM-only support-заголовке
+`app/detail/application_impl_state.hpp`; жизненный цикл приложения делегирует
+ему создание, отчётность и упорядоченный shutdown.
 
 Публичные policy-заголовки (`console_policy.hpp`, `file_policy.hpp`,
 `null_policy.hpp`, `iceoryx2_policy.hpp` и `policies.hpp`) — декларационные
@@ -980,21 +979,26 @@ support-заголовок; жизненный цикл приложения д�
 вложенные алиасы, сигнатуры хуков, `to_string`, formatter и JSON-объявления
 остаются на публичных путях, а тела хуков и шаблонный JSON — в
 support-заголовках `app/detail/policies_impl.hpp` (COM-free) и
-`app/detail/iceoryx2_policy_impl.hpp` (COM-only). `application_impl.hpp`
-объявляет `ApplicationImpl<Policy>` поверх непрозрачного
-`std::unique_ptr<detail::ApplicationImplState<Policy>>`; состояние и
-базовые тела — в `application_impl_state.hpp`, core-определения custom-policy
-— в `application_impl_definitions.hpp`, опциональные инструменты — в
-`application_instruments_definitions.hpp`, события — в публичном
-`application_events.hpp`. Установочные support-заголовки и режим их установки
+`app/detail/iceoryx2_policy_impl.hpp` (COM-only). Установочный
+`app/detail/application_impl_state.hpp` объявляет `ApplicationImpl<Policy>`
+поверх непрозрачного `std::unique_ptr<detail::ApplicationImplState<Policy>>`
+и несёт `ApplicationImplState<Policy>` и `ApplicationSupervision`;
+core-определения custom-policy — в `application_impl_definitions.hpp`,
+опциональные инструменты — в `application_instruments_definitions.hpp`,
+события — в публичном `application_events.hpp`. Шесть установочных
+`app/detail/` support-заголовков и остальные четыре support-заголовка
+(`metrics/detail/meter_impl.hpp` и три synchro) с режимом установки
 (`both`/`com_only`) объявлены один раз в `cmake/definitions-support.tsv`
-(ADR 0051; сейчас девять строк: три `both`, шесть `com_only`) и не входят в
+(ADR 0051; ADR 0077: десять строк — три `both`, семь `com_only`) и не входят в
 публичный `FILE_SET HEADERS`; CMake install, `check_layering.py`,
 `install_surface_test.py` и packaging smoke читают этот реестр, а не
 дублируют список. `both`-заголовки устанавливаются в обоих режимах COM,
 `com_only` — только в COM.
-Публичный набор остаётся 567 заголовков, `app` растёт 33 → 37
-(детальные detail-заголовки), `header_closure_over_50` падает 11 → 6.
+ADR 0077 уменьшает публичный набор до 556 заголовков (всего 608, detail 52),
+удаляя 11 публичных заголовков и сливая два `app/detail/` support-заголовка в
+`application_impl_state.hpp`; `app` теперь 33 заголовка, `logging` 40,
+`metrics` 53, `tracing` 35, `synchro` 25. Ранее публичный набор был 567
+заголовков, `app` рос 33 → 37, `header_closure_over_50` падал 11 → 6.
 Compile-surface wave 3 (ADR 0059) переводит `app/supervision_settings.hpp` на
 `nlohmann/json_fwd.hpp` с переносом readers/`from_json` в
 `src/app/supervision_settings.cpp`; `app_settings.hpp`,
@@ -1005,7 +1009,7 @@ Compile-surface wave 3 (ADR 0059) переводит `app/supervision_settings.h
 скомпилированных pimpl в существующих unit'ах (`src/app/settings_bootstrap.cpp`
 и `src/exec/control/execution_time_monitor.cpp`), `SignalWatcher` и загрузчик
 command-line настроек — в `src/app/telemetry_core.cpp`; closures
-`application_supervision.hpp` 40 → 13, `application_impl_state.hpp` 64 → 47,
+the supervision row (later merged into `application_impl_state.hpp`) 40 → 13, `application_impl_state.hpp` 64 → 47,
 `application_impl_definitions.hpp` 148 → 129 и `telemetry_core_impl.hpp` 94 → 90
 (остаток — конкретные `TracerProvider`/`MetricProvider`/`TimeBaseClient`-члены
 шаблона), hot/query-пути остаются allocation-free, а фабрика аллокаций не

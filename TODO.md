@@ -22,7 +22,7 @@
   `suite_manifest.cpp` и `execution_manager.cpp` разделены по фазам;
   `telemetry_core.hpp` стал декларационной поверхностью (замыкание 7 вместо
   125) с `app/detail/telemetry_core_impl.hpp` и явными инстанциациями;
-  надзор приложения вынесен в `app/detail/application_supervision.hpp`;
+  надзор приложения вынесен в отдельный detail-заголовок (позже объединён в `app/detail/application_impl_state.hpp`, ADR 0077);
   четыре definitions-support заголовка в packaging allowlist. Закрыто
   2026-12-16 ([ADR 0046](docs/adr/0046-decompose-exec.md)). Остаются
   follow-up'ы: P3-42 (гигиена карантина) и дашборд `nexigen-hub`

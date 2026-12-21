@@ -12,7 +12,7 @@ Audience for the derived article: a library user who knows C++23 but not this re
 | Instruments | `counter.hpp` (396), `gauge.hpp` (463), `state_gauge.hpp` (538) | ~1.4k |
 | Statistics | `descriptive_statistics.hpp` (567), `welford.hpp` (118) | ~700 |
 | Histograms | `explicit_histogram.hpp` (738), `exponential_histogram.hpp` (1160) | ~1.9k |
-| Shared storage | `{sharded_scalar,thread_slot}.hpp`, `detail/{seq_lock_bank,registry_slot,layout,change_detection}.hpp` | ~600 |
+| Shared storage | `{sharded_scalar,thread_slot}.hpp`, `detail/{seq_lock_bank,registry_slot,layout}.hpp` | ~600 |
 | Snapshots | `metric_{record,batch_snapshot,identity,value}.hpp`, `{scalar,state}_value.hpp`, `{histogram,statistics}_snapshot.hpp` | ~1k |
 | Sinks | `{null,console,json_file,composite,iceoryx2}_metric_sink*.hpp` | ~1.1k |
 | Cold paths | `src/metrics/{provider,prometheus_render,snapshot_format,metrics_settings}.cpp` | ~1.8k |
@@ -34,7 +34,7 @@ Audience for the derived article: a library user who knows C++23 but not this re
   (`provider.cpp:225`, `:352`). Instrument recording paths are `noexcept` and plain
   loads/atomics.
 - **Per-kind thread slots.** 32 exclusive + 1 fallback; index acquired once per
-  (thread, kind) from a relaxed counter, never recycled (`thread_slot.hpp:80-91`).
+  (thread, kind) from a relaxed counter, never recycled (`thread_slot.hpp:91-102`).
 - **Counter/gauge exact at any thread count.** Sharded scalar aggregates all 33 cells;
   `ResetOnRead` uses `exchange` per cell (`sharded_scalar.hpp:111-122`).
 - **Statistics drops beyond 32 threads.** Welford is single-writer, so the shared
@@ -46,7 +46,7 @@ Audience for the derived article: a library user who knows C++23 but not this re
 - **Bounded handshake.** 64 attempts (`seq_lock_bank.hpp:34`); failure returns an empty
   value rather than tearing or losing the window.
 - **Change detection is opt-in and sticky.** `publish_unchanged=false` sets a
-  process-wide atomic OR once (`provider.cpp:77-79`, `change_detection.hpp:26`);
+  process-wide atomic OR once (`provider.cpp:77-79`, `thread_slot.hpp:36`);
   generation bumps are skipped entirely when it is false. First publish always happens
   because `last_generation` starts at `UINT64_MAX` (`registry_slot.hpp:18`).
 - **Invalid config never throws.** Constructor records `startup_error_` and returns;
@@ -71,7 +71,7 @@ Audience for the derived article: a library user who knows C++23 but not this re
 
 ### Thread slot per kind
 ```cpp
-// include/nexigen/metrics/thread_slot.hpp:80
+// include/nexigen/metrics/thread_slot.hpp:91
 [[nodiscard]] inline std::uint8_t thread_slot(MetricKind kind) noexcept {
     static std::array<std::atomic<std::uint32_t>, slot_kind_count> counters{};
     static thread_local std::array<std::uint8_t, slot_kind_count> slots{};

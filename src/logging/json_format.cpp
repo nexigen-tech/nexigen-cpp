@@ -1,12 +1,12 @@
 // nexigen::logging — JSON line implementation (design.md D12). See
-// detail/json_writer.hpp for the schema and escaping contract.
+// logging/file_sink.hpp for the schema and escaping contract.
 #include <cstddef>
 #include <cstdint>
 #include <string_view>
 
 #include <nexigen/core/result.hpp>
 #include <nexigen/chrono/civil_time.hpp>
-#include <nexigen/logging/json_writer.hpp>
+#include <nexigen/logging/file_sink.hpp>
 #include <nexigen/core/log_level.hpp>
 
 namespace nexigen::logging::detail {

@@ -15,7 +15,7 @@
 #include <cstdint>
 #include <type_traits>
 
-#include <nexigen/metrics/change_detection.hpp>
+#include <nexigen/metrics/thread_slot.hpp>
 #include <nexigen/metrics/thread_slot.hpp>
 #include <nexigen/metrics/metric_kind.hpp>
 #include <nexigen/metrics/reset_policy.hpp>

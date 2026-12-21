@@ -493,7 +493,7 @@ A bound provider SHALL emit `Started` once after the harvester starts, `Degraded
 #### Scenario: Support header is packaged in both COM modes
 
 - **WHEN** the package is installed in COM-free and COM modes
-- **THEN** `nexigen/metrics/detail/meter_impl.hpp` is present as definitions support, excluded from the public header file set, and the packaging smoke/install-surface checks pass with nine documented support headers
+- **THEN** `nexigen/metrics/detail/meter_impl.hpp` is present as definitions support, excluded from the public header file set, and the packaging smoke/install-surface checks pass with ten documented support headers
 
 #### Scenario: Provider behavior and allocation contract stay unchanged
 

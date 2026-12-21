@@ -24,6 +24,16 @@
 
 namespace nexigen::metrics::detail {
 
+/// @brief Sticky process-wide flag: `true` once any provider enables
+///        change-detection publishing.
+///
+/// Read relaxed at the top of every generation bump. Write-once (false -> true)
+/// by the owning `MetricProvider` constructor; never reset. A provider that
+/// reads generations sets the flag before it creates instruments, so a relaxed
+/// read may miss the transition by at most one record for a provider that does
+/// not read generations anyway.
+inline std::atomic<bool> change_detection_active{false};
+
 /// @brief Number of exclusive per-thread slots (32).
 ///
 /// @note Spec `metrics/counter-gauge`, requirement "Counter multi-threaded

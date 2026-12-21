@@ -19,11 +19,9 @@ SPEC.loader.exec_module(definitions_support)
 
 HEADER = definitions_support.MANIFEST_HEADER + "\n"
 EXPECTED = {
-    "nexigen/app/detail/application_impl.hpp": ("com_only", "app"),
     "nexigen/app/detail/application_impl_definitions.hpp": ("com_only", "app"),
     "nexigen/app/detail/application_impl_state.hpp": ("com_only", "app"),
     "nexigen/app/detail/application_instruments_definitions.hpp": ("com_only", "app"),
-    "nexigen/app/detail/application_supervision.hpp": ("com_only", "app"),
     "nexigen/app/detail/iceoryx2_policy_impl.hpp": ("com_only", "app"),
     "nexigen/app/detail/telemetry_core_impl.hpp": ("both", "app"),
     "nexigen/app/detail/policies_impl.hpp": ("both", "app"),
@@ -67,16 +65,16 @@ def valid_rows() -> str:
 
 
 class CommittedManifestTest(unittest.TestCase):
-    def test_committed_manifest_is_exactly_the_twelve_headers(self) -> None:
+    def test_committed_manifest_is_exactly_the_ten_headers(self) -> None:
         rows, errors = definitions_support.load_manifest(REPO_ROOT)
         self.assertEqual(errors, [])
         actual = {row["header"]: (row["com_mode"], row["owner"]) for row in rows}
         self.assertEqual(actual, EXPECTED)
-        self.assertEqual(len(rows), 12)
+        self.assertEqual(len(rows), 10)
         both = [row for row in rows if row["com_mode"] == "both"]
         com_only = [row for row in rows if row["com_mode"] == "com_only"]
         self.assertEqual(len(both), 3)
-        self.assertEqual(len(com_only), 9)
+        self.assertEqual(len(com_only), 7)
 
     def test_every_row_has_an_existing_header_adr_and_reason(self) -> None:
         rows, errors = definitions_support.load_manifest(REPO_ROOT)
@@ -102,7 +100,7 @@ class CommittedManifestTest(unittest.TestCase):
             [sys.executable, str(SCRIPT), "--root", str(REPO_ROOT)],
             capture_output=True, text=True, check=False)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("definitions-support: ok (12 headers: 3 both, 9 com_only)",
+        self.assertIn("definitions-support: ok (10 headers: 3 both, 7 com_only)",
                       result.stdout)
 
     def test_self_test_passes(self) -> None:
