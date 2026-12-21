@@ -30,21 +30,15 @@
 #include <nexigen/com/event/i_event_consumer.hpp>
 #include <nexigen/com/pubsub/error.hpp>
 #include <nexigen/com/pubsub/loss_info.hpp>
+#include <nexigen/com/pubsub/node.hpp>
 #include <nexigen/logging/concepts/logger_concept.hpp>
 #include <nexigen/logging/null_logger.hpp>
+#include <nexigen/metrics/meter.hpp>
 #include <nexigen/synchro/sync_consumer_config.hpp>
 #include <nexigen/synchro/sync_consumer_state.hpp>
 #include <nexigen/synchro/sync_consumer_stats.hpp>
 #include <nexigen/synchro/sync_context.hpp>
 #include <nexigen/synchro/sync_error.hpp>
-
-namespace nexigen::com {
-class Node;
-} // namespace nexigen::com
-
-namespace nexigen::metrics {
-class Meter;
-} // namespace nexigen::metrics
 
 namespace nexigen::synchro {
 

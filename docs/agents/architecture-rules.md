@@ -432,3 +432,20 @@ Before opening a change that touches module boundaries, answer in the proposal:
   compiler-free self-test (`nexigen_test_cycle_report_selftest`), and no
   production header, `.cpp`, module, edge, target, registry row, ratchet
   floor, coverage exclusion or compile budget changed.
+- 2026-12-21: `shrink-module-namespace-exceptions` landed (ADR 0075).
+  `cmake/module-namespace-exceptions.tsv` shrank 25 → 11 rows: 14 reviewed
+  cross-module namespace blocks were replaced by including existing
+  owning-module headers (`app/application`, `application_ports`,
+  `telemetry_layout`, `canopen/observability/detail/runtime_metrics`,
+  synchro consumer/generator/runner, `hw/can/com` receiver/transmitter), and
+  `com/pubsub/node.hpp` gained the module-local `com::EventConsumerSet`
+  forward declaration so `sync_runner.hpp` no longer opens `nexigen::com`.
+  The 11 retained rows are the deliberate opaque-storage/closure cases
+  (`app/application.hpp` com; `app/telemetry_identity.hpp` logging/metrics/
+  tracing; `app/app_settings.hpp` tracing; `app/telemetry_core.hpp`
+  chrono/logging/metrics/tracing; `core/serialization_mandate.hpp` nexigen;
+  `metrics/metric_provider.hpp` runtime). Six dependent
+  `cmake/header-closure-budget.tsv` rows were updated to measured closures
+  (39/102/55/88/77/86), `header_closure_over_50` rose 2 → 4 with ADR 0075 as
+  the decision reference, and no public header, public API, module rank or
+  link target changed.

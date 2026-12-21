@@ -19,14 +19,8 @@
 #include <nexigen/core/result.hpp>
 #include <nexigen/app/run_identity.hpp>
 #include <nexigen/app/telemetry_paths.hpp>
-
-namespace nexigen::metrics {
-struct Settings;
-} // namespace nexigen::metrics
-
-namespace nexigen::tracing {
-struct Settings;
-} // namespace nexigen::tracing
+#include <nexigen/metrics/metrics_settings.hpp>
+#include <nexigen/tracing/tracing_settings.hpp>
 
 namespace nexigen::app {
 

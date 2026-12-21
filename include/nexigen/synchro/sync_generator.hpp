@@ -27,20 +27,14 @@
 #include <string>
 #include <string_view>
 
+#include <nexigen/com/pubsub/node.hpp>
 #include <nexigen/logging/concepts/logger_concept.hpp>
 #include <nexigen/logging/null_logger.hpp>
+#include <nexigen/metrics/meter.hpp>
 #include <nexigen/synchro/sync_config.hpp>
 #include <nexigen/synchro/sync_error.hpp>
 #include <nexigen/synchro/sync_generator_stats.hpp>
 #include <nexigen/synchro/sync_state.hpp>
-
-namespace nexigen::com {
-class Node;
-} // namespace nexigen::com
-
-namespace nexigen::metrics {
-class Meter;
-} // namespace nexigen::metrics
 
 namespace nexigen::synchro {
 

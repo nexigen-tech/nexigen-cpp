@@ -1,5 +1,72 @@
 # Changelog
 
+## Unreleased — shrink-module-namespace-exceptions
+
+Replace 14 reviewed cross-module namespace forward declarations with existing
+owning-module headers and shrink `cmake/module-namespace-exceptions.tsv` from
+25 to 11 rows; no public header, public API, module rank, link target or
+public facade closure budget changes.
+
+- **Namespace exceptions removed (14).** `app/application.hpp` now includes
+  `metrics/meter.hpp` and `tracing/tracer.hpp` (closure 23 → 38, budget 50);
+  `app/application_ports.hpp` includes `com/event/i_event_consumer.hpp`
+  (0 → 10); `app/telemetry_layout.hpp` includes metrics/tracing settings
+  headers (6 → 19); `canopen/observability/detail/runtime_metrics.hpp` includes
+  `metrics/meter.hpp` (31 → 33); `synchro/sync_consumer.hpp`,
+  `sync_generator.hpp` and `sync_runner.hpp` include `com/pubsub/node.hpp` and
+  `metrics/meter.hpp` (34/28/36 → 42/38/44, budget 50 each);
+  `hw/can/com/can_receiver.hpp` and `can_transmitter.hpp` include
+  `com/event/event_producer.hpp` (48/40 → 55/53). `com/pubsub/node.hpp` gains
+  the module-local `com::EventConsumerSet` forward declaration so
+  `sync_runner.hpp` drops its `nexigen::com` block without including the event
+  transport templates. The 11 retained rows keep their reasons:
+  `app/application.hpp` com; `app/telemetry_identity.hpp` logging/metrics/
+  tracing; `app/app_settings.hpp` tracing; `app/telemetry_core.hpp`
+  chrono/logging/metrics/tracing; `core/serialization_mandate.hpp` `nexigen`;
+  and `metrics/metric_provider.hpp` runtime.
+- **Budget updates.** Six dependent `cmake/header-closure-budget.tsv` rows
+  move to measured closures: `app/detail/application_impl.hpp` 26 → 39,
+  `app/detail/application_impl_definitions.hpp` 98 → 102,
+  `app/detail/application_impl_state.hpp` 36 → 55, and
+  `synchro/detail/sync_{generator,consumer,runner}_impl.hpp`
+  87/76/85 → 88/77/86. `quality/build-budget.tsv` records
+  `header_closure_over_50` 2 → 4 with ADR 0075 as its decision reference
+  (`hw/can/com/can_receiver.hpp` 55 and `can_transmitter.hpp` 53 join
+  `app/application_events.hpp` 70 and `logging/iceoryx2_logger.hpp` 64). No
+  new budget rows and no public facade budget raises.
+- **Records.** Added `docs/adr/0075-shrink-module-namespace-exceptions.md`
+  (Accepted, 2026-12-21), updated `docs/agents/architecture-rules.md`
+  Refinement log and `docs/agents/quality-gates.md` module-namespace and
+  closure/build-budget sections. No spec delta (`skip_specs: true`).
+- **Verification.** Static gates pass with `check_module_namespace.py`
+  reporting `ok (11 exception(s))`, `check_header_closure.py` green with the
+  42 budgeted rows (including the six updated rows), and
+  `check_build_budget.py` green with the ADR 0075-backed
+  `header_closure_over_50` 4/4 row. Targeted COM-free (`build-verify`) and COM
+  (`build-release-com`) compile-surface/header probes and suites passed (app
+  compile surface and policy probes, synchro declaration/support/negative-link
+  probes, hw CAN and canopen observability suites, packaging/install-surface
+  test; canview tests passed in the COM coverage tree). Canonical coverage
+  tiers ran sequentially with `-j 64`: `coverage` 220 s (tests 179.70 s;
+  27 077 / 27 999 = 96.7 % lines, 15 325 / 17 681 = 86.7 % branches; 50/50
+  tests), `coverage-com` 365 s (tests 283.42 s; 47 452 / 49 669 = 95.5 % lines,
+  25 502 / 30 234 = 84.3 % branches; 156/156 tests including
+  `nexigen_canview_tests` and the other 10 canview tests). The full sequential
+  eight-cell `scripts/run-test-matrix.sh -j 64` passed with zero failures:
+  each COM-free cell ran 133 passed / 2 named skipped of 135 total and each COM
+  cell ran 241 passed / 1 named skipped of 242 total (`can_vcan_smoke` in every
+  cell and `nexigen_install_surface_test` in the COM-free cells), with wall times
+  debug-nocom 103 s, debug-com 201 s, release-nocom 113 s, release-com 207 s,
+  tsan-nocom 145 s, tsan-com 255 s, asan-nocom 125 s, asan-com 232 s.
+  Report-only `report_test_cycle.py --root .` warned on the eight matrix cell
+  wall times with exit status 0 and no budgets tightened. After archive, facts
+  stay at modules 19, headers 620 (567 public + 53 detail), `source_cpp` 249,
+  CLI tools 20, capabilities 198, requirements 1 526 and scenarios 4 356;
+  ADRs 73 → 74 and archived changes 357 → 358, with append-only predecessor
+  `amendment.md` fact corrections in the same commit; all 27 archives pass
+  `--check-change-facts` and `openspec validate --archived --strict` passes
+  358 / 0.
+
 ## Unreleased — canview-default-timebase
 
 Align canview default timebase behavior with the existing `hw/can/viewer`

@@ -596,23 +596,29 @@ python3 cmake/check_header_closure.py --root . --report
 `cmake/header-closure-budget.tsv` lists public facades, relative to
 `include/nexigen/`, and the maximum number of other project headers their
 transitive `#include` closure may reach. The header itself is not counted. The
-public-facade rows are `app/application.hpp` ≤ 50 (measured 23) and
+public-facade rows are `app/application.hpp` ≤ 50 (measured 38 after
+`shrink-module-namespace-exceptions`, ADR 0075) and
 `app/telemetry_core.hpp` ≤ 15 (measured 7 after the declaration/definitions
 split, down from 125; ADR 0046), `metrics/meter.hpp` (measured 11, target ≤ 20;
 pre-split 35), `metrics/metric_provider.hpp` (measured 20, target ≤ 30;
 pre-split 48), `metrics/detail/meter_impl.hpp` (measured 35, target ≤ 60), and
 the `app/detail/` definitions-support headers including
 `telemetry_core_impl.hpp` (measured 74, target ≤ 105) and
-`application_impl_definitions.hpp` (lowered 180 → 149 → 148 → 129 → 98);
-compile-surface wave 4 (ADR 0062) adds measured rows for
-`app/detail/application_impl_state.hpp` (36 after wave 5, down from 47) and
+`application_impl_definitions.hpp` (lowered 180 → 149 → 148 → 129 → 98 → 102
+after ADR 0075); compile-surface wave 4 (ADR 0062) adds measured rows for
+`app/detail/application_impl.hpp` (39 after ADR 0075, up from 26),
+`app/detail/application_impl_state.hpp` (55 after ADR 0075, up from 36 after
+wave 5, down from 47) and
 `app/detail/application_supervision.hpp` (13, down from 40). The synchro
 declaration surfaces `synchro/sync_generator.hpp` / `sync_consumer.hpp` /
-`sync_runner.hpp` (measured 28/34/36, budget ≤ 50 each; pre-split 102/91/98)
-and their COM-only installed support headers
-`synchro/detail/sync_generator_impl.hpp` (87), `sync_consumer_impl.hpp` (76)
-and `sync_runner_impl.hpp` (85) were added by ADR 0053 and lowered by
-compile-surface waves 4 and 5. Compile-surface wave 3
+`sync_runner.hpp` (measured 38/42/44 after ADR 0075, up from 28/34/36, budget
+≤ 50 each; pre-split 102/91/98) and their COM-only installed support headers
+`synchro/detail/sync_generator_impl.hpp` (88 after ADR 0075, up from 87),
+`sync_consumer_impl.hpp` (77 after ADR 0075, up from 76)
+and `sync_runner_impl.hpp` (86 after ADR 0075, up from 85) were added by
+ADR 0053 and lowered by compile-surface waves 4 and 5; ADR 0075 updated the
+six affected dependent rows to their measured values without adding a row or
+raising a public facade budget. Compile-surface wave 3
 (ADR 0059) adds measured rows for `metrics/metric_record.hpp` (13),
 `metrics/metric_snapshot.hpp` (17), `metrics/instrument_helpers.hpp` (18),
 `tracing/span_record.hpp` (9), `tracing/tracer.hpp` (15),
@@ -674,6 +680,21 @@ file is shrink-only, so a stale row fails. The gate runs in
 CTest entry; `nexigen_module_namespace_gate_selftest` covers the wrong
 namespace, the allowed blocks, a listed exception and a stale row. It reports
 `Skipped` when Python is unavailable. The decision record is ADR 0026.
+
+`shrink-module-namespace-exceptions` (ADR 0075) shrank the exception file
+25 → 11 rows by replacing 14 cross-module namespace blocks with existing
+owning-module headers (`app/application.hpp` metrics/tracing;
+`app/application_ports.hpp` com; `app/telemetry_layout.hpp` metrics/tracing;
+`canopen/observability/detail/runtime_metrics.hpp` metrics; synchro
+consumer/generator/runner com/metrics; `hw/can/com` receiver/transmitter com).
+`com/pubsub/node.hpp` now carries the module-local
+`com::EventConsumerSet` forward declaration so `sync_runner.hpp` keeps its
+`wait_set()` signatures without opening `nexigen::com`. The 11 remaining rows
+are the deliberate cases: `app/application.hpp` com; `app/telemetry_identity.hpp`
+logging/metrics/tracing; `app/app_settings.hpp` tracing; `app/telemetry_core.hpp`
+chrono/logging/metrics/tracing; `core/serialization_mandate.hpp` `nexigen`;
+and `metrics/metric_provider.hpp` runtime. The gate reports
+`ok (11 exception(s))`.
 
 ## Viewer duplication
 
@@ -966,7 +987,9 @@ change; a row with a target date fails after that date while missing its target.
 Current recorded measurements are `public_headers` 567, `header_ratio` ceiling
 1.422 (measured 1.421 = 567 headers / 399 `.cpp`), `json_reach_share` 1.8 %
 (10 / 567) with 1.8 % target, `json_direct_carriers` 8 with 8 target, and
-`header_closure_over_50` 2 with ceiling 2 and target 2 (lowered 3 → 2 by ADR 0065, no target date; the ADR row removes the former 2027-03-31 date).
+`header_closure_over_50` 4 with ceiling 4 and target 4 (raised 2 → 4 by ADR 0075
+after the shrink-module-namespace-exceptions header includes; the ADR row
+authorizes the increase and carries no target date).
 
 - **Fan-in** (not a row): a public header under `include/nexigen/` may be included
   by at most 150 maintained files. `quality/foundational-headers.txt` exempts at
@@ -1010,11 +1033,14 @@ Current recorded measurements are `public_headers` 567, `header_ratio` ceiling
   exactly, so the row carries no date (ADR 0032, wave 4 measured in ADR 0035,
   lowered 16 → 8 by ADR 0059).
 - **`header_closure_over_50`**: the count of public headers whose project-include
-  closure contains more than 50 headers. Today 2 (lowered 6 → 3 by ADR 0053
-  after the synchro declaration split and 3 → 2 by ADR 0065 after
-  `hw/can/com/virtual_can_driver.hpp` became a declaration surface); ceiling 2,
-  target 2, no date. The two remaining public headers over 50 are
-  `app/application_events.hpp` (55) and `logging/iceoryx2_logger.hpp` (64).
+  closure contains more than 50 headers. Today 4 (lowered 6 → 3 by ADR 0053
+  after the synchro declaration split, lowered 3 → 2 by ADR 0065 after
+  `hw/can/com/virtual_can_driver.hpp` became a declaration surface, and raised
+  2 → 4 by ADR 0075 after including existing owning-module headers in
+  `app/application.hpp` and the two `hw/can/com` headers); ceiling 4, target 4,
+  no date. The four public headers over 50 are `app/application_events.hpp`
+  (70), `logging/iceoryx2_logger.hpp` (64), `hw/can/com/can_receiver.hpp` (55)
+  and `hw/can/com/can_transmitter.hpp` (53).
 
 The TSV has five tab-separated columns:
 `# metric<TAB>value<TAB>target<TAB>target_date<TAB>adr` (ADR 0049). `adr` is
@@ -1028,11 +1054,12 @@ four-column baseline is accepted with an implicit `adr="-"`, and an absent
 baseline is treated as empty. The report-only `incremental_p95_ms` row is
 excluded from relaxation checks.
 
-`header_closure_over_50` is now met at 2/2 with no target date (ADR 0065
-lowered it from 3 after the virtual CAN driver declaration surface; the ADR
-row authorizes removing the former 2027-03-31 date). The two JSON rows keep
-their shrink-only ceilings without a date, so they fail only above the ceiling
-or below it until it is lowered. All of them
+`header_closure_over_50` is now met at 4/4 with no target date (ADR 0075
+raised it from 2 with an ADR-backed row after the namespace-exception shrink;
+ADR 0065 had lowered it from 3 after the virtual CAN driver declaration
+surface, and the ADR row authorizes removing the former 2027-03-31 date). The
+two JSON rows keep their shrink-only ceilings without a date, so they fail
+only above the ceiling or below it until it is lowered. All of them
 are computed from the include graph without a compiler.
 `cmake/header_graph.py` is the single closure walk, shared with the JSON-free
 and header-closure gates. The out-of-line program's per-module table, keep list

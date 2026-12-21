@@ -30,8 +30,8 @@ Hard-real-time платформа на C++23 для симуляторов, HIL-
 | `capabilities` | 198 |
 | `requirements` | 1526 |
 | `scenarios` | 4356 |
-| `adrs` | 73 |
-| `archived_changes` | 357 |
+| `adrs` | 74 |
+| `archived_changes` | 358 |
 <!-- architecture-facts:end -->
 
 ---

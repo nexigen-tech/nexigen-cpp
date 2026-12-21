@@ -8,6 +8,7 @@
 // start before any subscriber and vice versa.
 #pragma once
 
+#include <cstddef>
 #include <format>
 #include <string>
 #include <utility>
@@ -18,6 +19,15 @@
 #include <nexigen/com/pubsub/error.hpp>
 
 namespace nexigen::com {
+
+/// @brief Fixed-capacity multiplexer for heterogeneous event consumers.
+///
+/// Defined in `com/event/event_consumer_set.hpp`; forward-declared here so
+/// lightweight declaration surfaces (for example the synchro headers) can name
+/// the wait set without pulling the event transport templates.
+/// @note Spec `com/event-system`, requirement "Consumer waiting and
+///       multiplexing".
+template <std::size_t MaxConsumers> class EventConsumerSet;
 
 /// @brief One process's membership in the local IPC fabric.
 ///

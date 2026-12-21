@@ -44,8 +44,10 @@
 #include <nexigen/core/settings_diagnostic.hpp>
 #include <nexigen/metrics/access_policy.hpp>
 #include <nexigen/metrics/concurrency_policy.hpp>
+#include <nexigen/metrics/meter.hpp>
 #include <nexigen/metrics/reset_policy.hpp>
 #include <nexigen/phm/health_state.hpp>
+#include <nexigen/tracing/tracer.hpp>
 
 namespace nexigen::com {
 
@@ -70,22 +72,6 @@ template <char A, char B, char C, char D, class NodeProvider> struct Iceoryx2Pol
 using BuiltInIceoryx2Policy = Iceoryx2Policy<'I', 'C', 'E', 'X', SharedNodeProvider>;
 
 } // namespace nexigen::app::policies
-
-namespace nexigen::metrics {
-
-template <ConcurrencyPolicy Concurrency, AccessPolicy Access, ResetPolicy Reset> class Counter;
-template <typename ValueType, ConcurrencyPolicy Concurrency, AccessPolicy Access, ResetPolicy Reset>
-class Gauge;
-template <ConcurrencyPolicy Concurrency, AccessPolicy Access, ResetPolicy Reset>
-class ExplicitBucketHistogram;
-
-} // namespace nexigen::metrics
-
-namespace nexigen::tracing {
-
-template <std::size_t ShardCapacity, std::size_t MaxThreads> class Tracer;
-
-} // namespace nexigen::tracing
 
 namespace nexigen::app {
 

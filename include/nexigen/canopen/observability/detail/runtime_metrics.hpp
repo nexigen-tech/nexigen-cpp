@@ -11,14 +11,9 @@
 #include <nexigen/metrics/counter.hpp>
 #include <nexigen/metrics/explicit_histogram.hpp>
 #include <nexigen/metrics/gauge.hpp>
+#include <nexigen/metrics/meter.hpp>
 #include <nexigen/metrics/policy_enums.hpp>
 #include <nexigen/metrics/state_gauge.hpp>
-
-namespace nexigen::metrics {
-
-class Meter;
-
-} // namespace nexigen::metrics
 
 namespace nexigen::canopen::observability::detail {
 

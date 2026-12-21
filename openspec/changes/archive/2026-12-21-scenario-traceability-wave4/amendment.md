@@ -21,3 +21,13 @@ The successor archive `canview-default-timebase` raised the current tree facts. 
 
 adrs: 73
 archived_changes: 357
+
+## Successor archive correction (2026-12-21 shrink-module-namespace-exceptions)
+
+Date: 2026-12-21
+Status: accepted
+
+The successor archive `shrink-module-namespace-exceptions` raised the current tree facts. Current values:
+
+adrs: 74
+archived_changes: 358

@@ -12,9 +12,7 @@
 ///       declares the facade and does not define the runtime".
 #pragma once
 
-namespace nexigen::com {
-class IEventConsumer;
-} // namespace nexigen::com
+#include <nexigen/com/event/i_event_consumer.hpp>
 
 namespace nexigen::app::detail {
 

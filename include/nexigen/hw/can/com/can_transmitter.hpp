@@ -14,6 +14,7 @@
 
 #include <nexigen/chrono/timestamp.hpp>
 #include <nexigen/com/concepts/event_payload_concept.hpp>
+#include <nexigen/com/event/event_producer.hpp>
 #include <nexigen/com/pubsub/node.hpp>
 #include <nexigen/com/schema/schema_announcer.hpp>
 #include <nexigen/core/null_meter.hpp>
@@ -26,18 +27,6 @@
 #include <nexigen/wire/can/can_message_batch.hpp>
 #include <nexigen/hw/can/com/can_channel_status_schema.hpp>
 #include <nexigen/hw/can/can_message_ring.hpp>
-
-namespace nexigen::com {
-/// @brief Producer handle (defined in `com/event/event_producer.hpp`).
-///
-/// The transmitter only stores and forwards producer pointers, so the template
-/// is forward-declared here and the producer header stays out of this closure. A
-/// class-template declaration has to name the same constrained parameters as the
-/// definition, and the default meter cannot be repeated, so the two-argument
-/// spelling appears at the use sites below.
-template <nexigen::com::concepts::EventPayload T, nexigen::core::concepts::MeterLike M>
-class EventProducer;
-} // namespace nexigen::com
 
 namespace nexigen::hw::can {
 

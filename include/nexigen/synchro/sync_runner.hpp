@@ -22,22 +22,15 @@
 #include <string>
 #include <string_view>
 
+#include <nexigen/com/pubsub/node.hpp>
 #include <nexigen/com/pubsub/wait_outcome.hpp>
 #include <nexigen/logging/concepts/logger_concept.hpp>
 #include <nexigen/logging/null_logger.hpp>
+#include <nexigen/metrics/meter.hpp>
 #include <nexigen/synchro/sync_consumer.hpp>
 #include <nexigen/synchro/sync_consumer_config.hpp>
 #include <nexigen/synchro/sync_consumer_stats.hpp>
 #include <nexigen/synchro/sync_error.hpp>
-
-namespace nexigen::com {
-class Node;
-template <std::size_t MaxConsumers> class EventConsumerSet;
-} // namespace nexigen::com
-
-namespace nexigen::metrics {
-class Meter;
-} // namespace nexigen::metrics
 
 namespace nexigen::synchro {
 
