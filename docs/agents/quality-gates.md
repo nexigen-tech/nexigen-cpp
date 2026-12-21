@@ -878,6 +878,18 @@ without adding new rows, so the regenerated baseline is shrink-only. The
 unselected residual is **80 rows / 245 findings**; the deadline
 (`2027-03-31`), analyzer pin, checks, scope and ADR 0041 policy are unchanged.
 
+Two deviations from the original change plan are accepted and recorded here:
+the projected **81 rows / 247 findings** and 60-file scope became **80 rows /
+245 findings** and **63 source/test/CMake files** because the incidental
+`NonNullParamChecker` row and nine pre-baseline findings were cleared and the
+fix required `tests/app/app_test_support.hpp` (test-factory ownership),
+`tests/com/com_failures_test.cpp` (test optional guard) and
+`tests/CMakeLists.txt` (`nexigen_phm` link for `suite_control_test`). The
+`EnumCastOutOfRange` test fixes use `std::bit_cast` from the enum's underlying
+integer type as the accepted underlying-integer path for out-of-range
+rendering/validation assertions; no out-of-range `static_cast` to an enum
+remains.
+
 Regeneration is explicit and prints what it wrote:
 
 ```sh

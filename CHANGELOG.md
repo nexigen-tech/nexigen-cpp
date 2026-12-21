@@ -13,17 +13,24 @@ changes, and no suppressions.
   production `bugprone-implicit-widening-of-multiplication-result` (6/6) with
   explicit `std::size_t` operands before multiplication;
   `clang-analyzer-optin.core.EnumCastOutOfRange` (24/66) in tests by avoiding
-  out-of-range enum casts (raw-value construction where the fallback path is
-  under test); `clang-analyzer-cplusplus.NewDeleteLeaks` (5/45) in
-  `tests/app/` by fixing the test-factory ownership transfer;
+  out-of-range `static_cast` enum casts through `std::bit_cast` from the
+  underlying integer type (the accepted underlying-integer path where the
+  fallback/rejection path is under test);
+  `clang-analyzer-cplusplus.NewDeleteLeaks` (5/45) in
+  `tests/app/` by fixing the test-factory ownership transfer in
+  `tests/app/app_test_support.hpp` and `tests/app/time_base_e2e_test.cpp`;
   `clang-analyzer-unix.StdCLibraryFunctions` (5/18) with explicit
   `fd >= 0` / return-value guards. Also cleared one incidental unselected row
   (`tests/core/core_test.cpp` `clang-analyzer-core.NonNullParamChecker`, 2
   findings) and nine post-baseline-frozen findings already present on the
   clean tree (two `bugprone-suspicious-missing-comma`, two
-  `bugprone-suspicious-include`, and test optional-access sites) so the
-  regenerated baseline stays shrink-only; `tests/exec/suite_control_test.cpp`
-  now links `nexigen_phm` instead of including `src/phm/*.cpp`.
+  `bugprone-suspicious-include`, and test optional-access sites in
+  `tests/com/com_failures_test.cpp`, `tests/com/com_pubsub_test.cpp` and
+  `tests/com/com_vocabulary_test.cpp`) so the regenerated baseline stays
+  shrink-only; `tests/exec/suite_control_test.cpp` now links `nexigen_phm`
+  through `tests/CMakeLists.txt` instead of including `src/phm/*.cpp`. The
+  planned 60-file scope therefore ended at 63 source/test/CMake files, accepted
+  as the documented shrink-only deviation.
 - **Baseline.** Fresh pinned analyzer (`clang-tidy==19.1.0.1`,
   `build-tidy`, `--scope all`) re-baseline through `--write-baseline`:
   `cmake/tidy-baseline.tsv` **143 rows / 450 findings → 80 rows / 245
