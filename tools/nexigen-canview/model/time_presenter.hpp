@@ -52,6 +52,11 @@ struct TimeContext {
     [[nodiscard]] std::uint64_t session_start_ns(std::uint16_t channel_id) const noexcept {
         return session_start[channel_id % channels];
     }
+    /// @brief Whether session starts diverge beyond a threshold across channels.
+    /// @param threshold_ns Strict divergence threshold in nanoseconds.
+    /// @return `true` when at least two channels have starts and max - min > threshold.
+    [[nodiscard]] bool
+    shared_timebase_diverges(std::uint64_t threshold_ns = 1'000'000'000ULL) const noexcept;
     /// @brief Reset session starts.
     void reset_session() noexcept;
 };

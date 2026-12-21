@@ -451,8 +451,8 @@ void rebuild_heatmap(UiState& state, const CanViewConfig& /*config*/) {
         newest = record->message->hardware_timestamp_ns;
     }
     const std::uint64_t start = newest > 10'000'000'000ULL ? newest - 10'000'000'000ULL : 0U;
-    state.heatmap.rebuild(*state.source, &state.time, HeatmapAxis::SharedHardware, start,
-                          newest + 1U, state.heatmap_channel, timings);
+    state.heatmap.rebuild(*state.source, &state.time, state.heatmap.axis(), start, newest + 1U,
+                          state.heatmap_channel, timings);
 }
 
 int heatmap_channel_index(const UiState& state) {

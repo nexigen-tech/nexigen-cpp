@@ -602,3 +602,13 @@ Rejected alternatives:
   `check_architecture_docs.py --root . --write` refreshed generated facts;
   `--check-change-facts` passed on the archived change and all 23 predecessor
   archives after append-only `amendment.md` updates.
+
+## Follow-up (2026-12-21)
+
+ADR 0074 resolves the two `hw/can/viewer` bounded-evidence caveats recorded in
+D4: the heatmap default is now `HardwareLanes` (shared-timebase mode selects
+`SharedHardware` through `default_heatmap_axis` and rebuilds preserve the
+selected `state.heatmap.axis()`), and shared-timebase divergence detection moved
+to the model-level `TimeContext::shared_timebase_diverges` covered by the
+headless canview tests. The `logging/multi-producer` and `exec/logging`
+bounded-evidence caveats above remain unchanged.

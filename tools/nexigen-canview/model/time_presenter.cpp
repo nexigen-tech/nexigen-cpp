@@ -1,5 +1,6 @@
 #include "time_presenter.hpp"
 
+#include <algorithm>
 #include <charconv>
 #include <cstdlib>
 
@@ -113,6 +114,27 @@ void TimeContext::observe(const CanRecordView& record) noexcept {
 void TimeContext::reset_session() noexcept {
     session_start.fill(0U);
     session_started.fill(false);
+}
+
+bool TimeContext::shared_timebase_diverges(std::uint64_t threshold_ns) const noexcept {
+    std::uint64_t minimum = 0U;
+    std::uint64_t maximum = 0U;
+    std::size_t count = 0U;
+    for (std::size_t channel = 0U; channel < channels; ++channel) {
+        if (!session_started[channel]) {
+            continue;
+        }
+        const std::uint64_t start = session_start[channel];
+        if (count == 0U) {
+            minimum = start;
+            maximum = start;
+        } else {
+            minimum = std::min(minimum, start);
+            maximum = std::max(maximum, start);
+        }
+        ++count;
+    }
+    return count > 1U && maximum - minimum > threshold_ns;
 }
 
 std::optional<AnchorEvent> TimePresenter::anchor(const CanRecordView& record,

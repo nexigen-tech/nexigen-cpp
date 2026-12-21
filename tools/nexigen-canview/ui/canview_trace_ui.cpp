@@ -132,36 +132,11 @@ void capture_table_widths(CanView& view, TableMode mode) {
     view.set_table_widths(mode, std::span<const float>{widths.data(), count});
 }
 
-void session_start_range(const UiState& state, std::uint64_t& minimum, std::uint64_t& maximum,
-                         std::size_t& count) {
-    for (std::size_t channel = 0; channel < TimeContext::channels; ++channel) {
-        if (!state.time.session_started[channel]) {
-            continue;
-        }
-        const std::uint64_t start = state.time.session_start[channel];
-        if (count == 0U || start < minimum) {
-            minimum = start;
-        }
-        if (count == 0U || start > maximum) {
-            maximum = start;
-        }
-        ++count;
-    }
-}
-
-bool shared_timebase_diverges(std::uint64_t minimum, std::uint64_t maximum, std::size_t count) {
-    return count > 1U && maximum > minimum && maximum - minimum > 1'000'000'000ULL;
-}
-
 void check_shared_timebase(UiState& state) {
     if (!state.time.assume_shared_timebase || state.shared_time_warning) {
         return;
     }
-    std::uint64_t minimum = 0U;
-    std::uint64_t maximum = 0U;
-    std::size_t count = 0U;
-    session_start_range(state, minimum, maximum, count);
-    if (shared_timebase_diverges(minimum, maximum, count)) {
+    if (state.time.shared_timebase_diverges()) {
         state.shared_time_warning = true;
         state.status = "warning: channel hardware clocks diverge";
     }

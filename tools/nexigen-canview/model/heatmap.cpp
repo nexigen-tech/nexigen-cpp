@@ -29,7 +29,7 @@ void HeatmapWindow::init(std::size_t max_columns_value) noexcept {
     column_cap_ = std::max<std::size_t>(1U, std::min(max_columns_value, max_columns));
     requested_step_ns_ = 10'000'000ULL;
     effective_step_ns_ = requested_step_ns_;
-    axis_ = HeatmapAxis::SharedHardware;
+    axis_ = HeatmapAxis::HardwareLanes;
     selected_channel_ = 0U;
     follow_ = true;
 }

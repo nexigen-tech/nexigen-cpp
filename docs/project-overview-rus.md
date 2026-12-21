@@ -19,8 +19,8 @@
 | `capabilities` | 198 |
 | `requirements` | 1526 |
 | `scenarios` | 4356 |
-| `adrs` | 72 |
-| `archived_changes` | 356 |
+| `adrs` | 73 |
+| `archived_changes` | 357 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение

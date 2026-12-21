@@ -8,6 +8,7 @@
 #include "anchor_table.hpp"
 #include "can_record_ring.hpp"
 #include "can_view.hpp"
+#include "heatmap.hpp"
 #include "overwrite_table.hpp"
 #include "suite.hpp"
 #include "support/check.hpp"
@@ -644,12 +645,19 @@ void test_default_shared_timebase_mode() {
         *other_record, &*first_record, canview::DeltaMode::PreviousVisible, view, context);
     const auto cross_t0 = canview::TimePresenter::hardware(
         *other_record, canview::TimestampMode::RelativeT0, view, context);
+    canview::HeatmapWindow default_heatmap;
+    canview::HeatmapWindow heatmap;
+    heatmap.init();
     // @scenario hw/can/viewer#Default mode
     NX_CHECK(!context.assume_shared_timebase);
     NX_CHECK(!cross_delta.available);
     NX_CHECK(!cross_t0.available);
     NX_CHECK(std::string(cross_delta.reason.data()).find("another channel") != std::string::npos);
     NX_CHECK(std::string(cross_t0.reason.data()).find("another channel") != std::string::npos);
+    NX_CHECK(default_heatmap.axis() == canview::HeatmapAxis::HardwareLanes);
+    NX_CHECK(heatmap.axis() == canview::HeatmapAxis::HardwareLanes);
+    NX_CHECK(canview::default_heatmap_axis(false) == canview::HeatmapAxis::HardwareLanes);
+    NX_CHECK(canview::default_heatmap_axis(true) == canview::HeatmapAxis::SharedHardware);
 }
 
 void test_divergent_shared_clocks_warning() {
@@ -666,21 +674,41 @@ void test_divergent_shared_clocks_warning() {
     other.channel = 2U;
     other.timestamp = 2'100'000'000U;
     const auto other_seq = push_timed(*ring, other);
+    TimedFrame close{};
+    close.channel = 2U;
+    close.timestamp = 1'500'000'000U;
+    const auto close_seq = push_timed(*ring, close);
     const auto first_record = ring->find(first_seq);
     const auto other_record = ring->find(other_seq);
-    NX_CHECK(first_record && other_record);
-    if (!first_record || !other_record) {
+    const auto close_record = ring->find(close_seq);
+    NX_CHECK(first_record && other_record && close_record);
+    if (!first_record || !other_record || !close_record) {
         return;
     }
     canview::TimeContext context;
     context.assume_shared_timebase = true;
     context.observe(*first_record);
     context.observe(*other_record);
+    canview::TimeContext single_context;
+    single_context.assume_shared_timebase = true;
+    single_context.observe(*first_record);
+    canview::TimeContext close_context;
+    close_context.assume_shared_timebase = true;
+    close_context.observe(*first_record);
+    close_context.observe(*close_record);
     // @scenario hw/can/viewer#Divergent clocks warning
     NX_CHECK(context.assume_shared_timebase);
     NX_CHECK(context.has_session_start(1U));
     NX_CHECK(context.has_session_start(2U));
     NX_CHECK(context.session_start_ns(2U) - context.session_start_ns(1U) > 1'000'000'000ULL);
+    NX_CHECK(context.shared_timebase_diverges());
+    NX_CHECK(!context.shared_timebase_diverges(1'100'000'000ULL));
+    NX_CHECK(context.shared_timebase_diverges(1'099'999'999ULL));
+    NX_CHECK(context.assume_shared_timebase);
+    NX_CHECK(!single_context.shared_timebase_diverges());
+    NX_CHECK(single_context.assume_shared_timebase);
+    NX_CHECK(!close_context.shared_timebase_diverges());
+    NX_CHECK(close_context.assume_shared_timebase);
 }
 
 } // namespace

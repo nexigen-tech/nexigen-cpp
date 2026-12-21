@@ -26,6 +26,13 @@ enum class HeatmapAxis : std::uint8_t {
     SharedHardware, ///< One shared hardware axis.
 };
 
+/// @brief Default heatmap axis for a shared-timebase mode.
+/// @param shared_timebase Whether shared hardware time is enabled.
+/// @return `SharedHardware` when enabled, otherwise `HardwareLanes`.
+[[nodiscard]] constexpr HeatmapAxis default_heatmap_axis(bool shared_timebase) noexcept {
+    return shared_timebase ? HeatmapAxis::SharedHardware : HeatmapAxis::HardwareLanes;
+}
+
 /// @brief Aggregate of one channel inside one heatmap column.
 struct HeatmapCell {
     std::uint64_t bit_time_ns{0}; ///< Estimated frame occupancy.
@@ -161,7 +168,7 @@ private:
     std::vector<HeatmapColumn> columns_{};           ///< Built columns.
     std::uint64_t requested_step_ns_{10'000'000ULL}; ///< Requested step.
     std::uint64_t effective_step_ns_{10'000'000ULL}; ///< Capped step.
-    HeatmapAxis axis_{HeatmapAxis::SharedHardware};  ///< Time axis.
+    HeatmapAxis axis_{HeatmapAxis::HardwareLanes};   ///< Time axis.
     std::uint16_t selected_channel_{0};              ///< ID-bin channel.
     bool follow_{true};                              ///< Follow the newest history.
     bool fail_allocation_{false};                    ///< Test-only allocation failure.

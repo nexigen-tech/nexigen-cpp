@@ -364,6 +364,7 @@ bool initialize(UiState& state, const CliOptions& options, const CanViewConfig& 
     state.model = std::make_unique<CanViewModel>(*state.ring);
     state.overwrite.init(state.plan.overwrite_rows);
     state.heatmap.init(state.plan.heatmap_columns);
+    state.heatmap.set_axis(default_heatmap_axis(config.shared_timebase));
     state.model->set_paused_limit(state.plan.paused_snapshots);
 
     if (options.offline) {

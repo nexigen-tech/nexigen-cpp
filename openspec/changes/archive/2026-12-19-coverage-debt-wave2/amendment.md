@@ -48,3 +48,13 @@ adrs: 72
 archived_changes: 356
 
 All other archived facts remain unchanged: modules 19, headers_total 620, headers_public 567, headers_detail 53, source_cpp 249, cli_tools 20, capabilities 198.
+
+## Successor archive correction (2026-12-21 canview-default-timebase)
+
+Date: 2026-12-21
+Status: accepted
+
+The successor archive `canview-default-timebase` raised the current tree facts. Current values:
+
+adrs: 73
+archived_changes: 357

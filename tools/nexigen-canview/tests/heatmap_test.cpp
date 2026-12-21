@@ -103,9 +103,12 @@ void test_heatmap() {
     std::array<canview::ChannelTiming, 32> timings{};
     timings[1] = canview::ChannelTiming{500'000U, 2'000'000U, true};
     canview::HeatmapWindow heatmap;
+    NX_CHECK(heatmap.axis() == canview::HeatmapAxis::HardwareLanes);
     heatmap.init();
-    heatmap.rebuild(source, &context, canview::HeatmapAxis::SharedHardware, 0U, 100'000'000ULL, 1U,
-                    timings);
+    NX_CHECK(heatmap.axis() == canview::HeatmapAxis::HardwareLanes);
+    heatmap.set_axis(canview::HeatmapAxis::SharedHardware);
+    NX_CHECK(heatmap.axis() == canview::HeatmapAxis::SharedHardware);
+    heatmap.rebuild(source, &context, heatmap.axis(), 0U, 100'000'000ULL, 1U, timings);
     NX_CHECK(heatmap.column_count() == 10U);
     NX_CHECK(heatmap.effective_step_ns() == 10'000'000ULL);
     NX_CHECK(heatmap.axis() == canview::HeatmapAxis::SharedHardware);

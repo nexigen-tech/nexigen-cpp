@@ -1,0 +1,13 @@
+# Amendment
+
+Date: 2026-12-21
+Status: Append-only correction record; historical implementation text unchanged.
+
+## Successor archive correction (2026-12-21 canview-default-timebase)
+
+The successor archive `canview-default-timebase` raised the current tree facts. The archived-facts contract now expects:
+
+adrs: 73
+archived_changes: 357
+
+All other archived facts remain unchanged: modules 19, headers_total 620, headers_public 567, headers_detail 53, source_cpp 249, cli_tools 20, capabilities 198, requirements 1526, scenarios 4356.

@@ -1,5 +1,66 @@
 # Changelog
 
+## Unreleased — canview-default-timebase
+
+Align canview default timebase behavior with the existing `hw/can/viewer`
+specification without changing specs, scenario counts or ratchet gates.
+
+- **Default heatmap axis and shared-mode flow.** `HeatmapWindow` now defaults
+  its `axis_` member and `init()` reset to `HeatmapAxis::HardwareLanes`; added
+  `default_heatmap_axis(bool)` returning `SharedHardware` only when shared
+  timebase is enabled. `ui/canview_core.cpp::initialize()` applies
+  `config.shared_timebase` after `state.heatmap.init(...)`, and
+  `ui/canview_views_ui.cpp::rebuild_heatmap()` passes `state.heatmap.axis()` to
+  `rebuild(...)` so the default and explicit axis selector persist (replacing
+  the hardcoded `SharedHardware`).
+- **Model-level divergence seam.** Added pure
+  `TimeContext::shared_timebase_diverges(threshold_ns = 1'000'000'000ULL)`
+  (strict `>`, at least two started channels) in
+  `model/time_presenter.hpp/.cpp`; `ui/canview_trace_ui.cpp::check_shared_timebase()`
+  calls it while keeping the shared-mode guard, warning flag and status text,
+  and the duplicate GUI-only threshold helper is removed. The warning does not
+  clear `assume_shared_timebase` or disable shared mode.
+- **Headless test strengthening.** Updated existing
+  `tools/nexigen-canview/tests/time_test.cpp` and `heatmap_test.cpp` only:
+  `Default mode` checks default/`init()` `HardwareLanes` and the
+  `default_heatmap_axis(false/true)` mapping; `Divergent clocks warning` checks
+  the model condition (diverged, strict threshold boundary, single channel,
+  below threshold) and that shared mode stays enabled; heatmap tests assert the
+  default axis and `set_axis(SharedHardware)` preservation through rebuild.
+  No new test files/targets; no sleeps/retries.
+- **Records.** Added `docs/adr/0074-canview-default-timebase.md` (Accepted,
+  2026-12-21) and an append-only follow-up note to ADR 0072 resolving only its
+  `hw/can/viewer#Default mode` and `Divergent clocks warning` bounded-evidence
+  caveats, leaving the logging/exec caveats and historical text intact.
+  `quality/scenario-map.tsv` regenerated for line shifts only: 1 042 data rows
+  / 1 042 unique annotations, 1 042 / 4 356 = 23.92 %, 0 duplicate headings,
+  64 ratchet gates unchanged.
+- **Verification.** Static gates
+  (`openspec validate canview-default-timebase --strict`,
+  `gen_scenario_map.py --self-test/--check`, `check_ratchet.py`,
+  `check_traceability.py`, `check_architecture_docs.py`, `check_docs_links.py`,
+  `check_vocabulary.py`, `check_complexity.py --threshold 15`,
+  `scripts/run-quality-gates.sh`, `report_test_cycle.py --self-test`),
+  `nexigen_canview_tests` in a canview/viewers tree, canonical coverage tiers
+  sequentially with `-j 64` and the full sequential eight-cell
+  `scripts/run-test-matrix.sh -j 64` passed with only existing named skips and
+  no budget/floor/exclusion changes. Coverage: `coverage` 207 s (report
+  179.70 s ≤ 192 s; 27 075 / 27 999 = 96.7 % lines, 15 324 / 17 681 = 86.7 %
+  branches), `coverage-com` 341 s (report 282.30 s ≤ 309 s; 47 451 / 49 669 =
+  95.5 % lines, 25 497 / 30 234 = 84.3 % branches; canview 3 729 / 4 094 =
+  91.1 % lines, 1 902 / 2 455 = 77.5 % branches). Matrix wall times:
+  debug-nocom 102 s, debug-com 184 s, release-nocom 101 s, release-com 180 s,
+  tsan-nocom 128 s, tsan-com 214 s, asan-nocom 113 s, asan-com 210 s;
+  report-only `report_test_cycle.py --root .` warns only for debug-nocom
+  (102 s > 101 s budget) and no budgets were tightened. After archive,
+  `openspec validate --archived --strict` passes 357 / 0 and all 26 archives
+  with `expected-facts.tsv` pass `--check-change-facts`.
+- **Facts after archive.** Modules 19, headers 620 (567 public + 53 detail),
+  `source_cpp` 249, CLI tools 20, capabilities 198, requirements 1 526 and
+  scenarios 4 356 unchanged; ADRs 72 → 73; archived changes 356 → 357.
+  Predecessor archives with stale `adrs`/`archived_changes` after-values
+  receive append-only `amendment.md` corrections in the same commit.
+
 ## Unreleased — logging-latency-gate-25ns
 
 Record the 25 ns strict logging latency gate as an explicit decision (ADR 0073)
