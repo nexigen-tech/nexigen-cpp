@@ -1,5 +1,63 @@
 # Changelog
 
+## Unreleased — risk-based-traceability
+
+Replace the blanket 100 % scenario-binding target with an explicit
+risk-tiered policy per capability (ADR 0091): `quality/traceability-risk.tsv`
+records one `critical`, `standard` or `low` tier, a shrink-only floor and a
+reason for each of the 198 capabilities, and `cmake/gen_scenario_map.py`
+enforces tiers, per-capability floors, tier floors and dated targets. No
+production code, public API/ABI, header, compiled target, threshold, floor
+lowering, coverage exclusion or test removal.
+
+- **Risk registry and policy.** Added `quality/traceability-risk.tsv` (198
+  rows: 85 `critical`, 62 `standard`, 51 `low`) with strict validation
+  (missing/duplicate/stale/unknown-tier/malformed-floor/empty-reason failures).
+  Floors are the truncated measured baseline shares: 28 rows at 100.0, 166 at
+  0.0, and partial rows `quality/architecture-facts` 20.51,
+  `quality/definition-of-done` 21.42, `quality/header-cost` 36.0 and
+  `quality/module-layering` 12.9. Critical capabilities target 100 % dated
+  `2027-12-31`; standard and low capabilities are floor-only with no 100 %
+  target (a standard/low row targeting 100 % is rejected).
+- **Scenario-map gate and ratchet.** Extended `cmake/gen_scenario_map.py` to
+  validate the risk registry, compute global/module/tier/per-capability shares,
+  enforce per-capability floors, recognize `tier:critical`/`tier:standard`/
+  `tier:low` scopes, apply general `target >= floor` / dated-target rules (with
+  deterministic `--today YYYY-MM-DD`), require 100 % for `tier:critical`,
+  reject 100 % for standard/low tiers, and fail critical capabilities missing
+  any scenario at/after the critical target date; summary reports tier shares
+  and `capabilities_below_floor`; `--check` remains read-only. Updated
+  `quality/ratchet.tsv`: all 14 existing `traceability.scenario` floors stay
+  byte-identical, global/module rows become floor-only with ADR 0091, and three
+  tier rows are added (`tier:critical` floor 50.05 target 100.0 dated
+  2027-12-31, `tier:standard` 25.34 floor-only, `tier:low` 15.91 floor-only);
+  gates 67 → **70**. After archive the global floor rises 33.69 → **33.79** and
+  the map moves 1 478 / 4 387 = 33.69 % → **1 485 / 4 394 = 33.80 %** (residual
+  2 909).
+- **Tests, spec and records.** Modified the `quality/definition-of-done`
+  requirement `Capabilities are bound to tests and scenario binding ratchets`
+  (13 scenarios: 6 existing + 7 added; net +7 scenarios at archive, requirements
+  1 534 unchanged), added `tests/quality/traceability_risk_test.py` with the
+  seven new scenario annotations and registered
+  `nexigen_traceability_risk_test` in both `tests/CMakeLists.txt` Python
+  branches; extended `gen_scenario_map.py --self-test` and updated
+  `tests/quality/scenario_map_soundness_test.py` fixture risk registries.
+  Added `docs/adr/0091-risk-based-traceability.md` and its ADR index row;
+  updated `docs/agents/quality-gates.md` Scenario binding section (tier policy,
+  registry, gate rules, current state), `quality/traceability.tsv` note for
+  `quality/definition-of-done`, active architecture/project overviews,
+  generated facts regions, Russian overview `.doc`, and append-only archive
+  amendments. At closeout ADRs 89 → **90**, archived changes 373 → **374**,
+  scenarios 4 387 → **4 394**, requirements 1 534 unchanged.
+- **Verification.** Static gates and `scripts/run-quality-gates.sh` green;
+  `gen_scenario_map.py` self-test and read-only check pass (70 gates,
+  1 485 / 4 394 = 33.80 %, `capabilities_below_floor 0`);
+  `check_traceability.py` and `--self-test`, `check_ratchet.py` (70 gates),
+  `check_architecture_docs.py` and `--self-test`, `traceability_risk_test.py`
+  and `scenario_map_soundness_test.py` pass; targeted quality CTests, both
+  coverage tiers with `-j 64`, the canonical sequential eight-cell
+  `scripts/run-test-matrix.sh -j 64`, and archive-fact checks pass.
+
 ## Unreleased — zero-header-size-budget
 
 Retire the two temporary oversized-header rows from ADR 0089 by splitting

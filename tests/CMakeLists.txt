@@ -1304,6 +1304,15 @@ if(NEXIGEN_COMPLEXITY_PYTHON)
     set_tests_properties(nexigen_scenario_map_soundness_test PROPERTIES
         LABELS "quality" TIMEOUT 120)
 
+    # Risk-tiered traceability policy fixture tests (spec
+    # quality/definition-of-done, ADR 0091): risk registry, per-capability
+    # floors, tier shares, critical target and dated target expiry.
+    add_test(NAME nexigen_traceability_risk_test
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/tests/quality/traceability_risk_test.py")
+    set_tests_properties(nexigen_traceability_risk_test PROPERTIES
+        LABELS "quality" TIMEOUT 120)
+
     # Module layering gate (spec quality/module-layering): the rank table, the
     # foreign-detail rule and the shrink-only baseline, with the same inputs as
     # scripts/run-quality-gates.sh so both report the same verdict.
@@ -1950,6 +1959,10 @@ else()
     add_test(NAME nexigen_scenario_map_soundness_test
         COMMAND sh -c "echo 'scenario-map soundness test: skipped (python3 not found)'; exit 77")
     set_tests_properties(nexigen_scenario_map_soundness_test PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
+    add_test(NAME nexigen_traceability_risk_test
+        COMMAND sh -c "echo 'traceability risk test: skipped (python3 not found)'; exit 77")
+    set_tests_properties(nexigen_traceability_risk_test PROPERTIES
         SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
     add_test(NAME nexigen_header_size_gate
         COMMAND sh -c "echo 'header-size: skipped (python3 not found)'; exit 77")

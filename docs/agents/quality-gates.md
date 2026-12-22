@@ -62,21 +62,39 @@ the CCN budget.
 `@scenario <capability>#<Scenario: heading>` annotations under `tests/` and
 tool-local `tools/*/tests/` (C++/C++ header `//`, shell/Python `#` comments),
 validates capability and scenario names against
-`openspec/specs/**/spec.md`, compares the regenerated five-column rows with the
-committed `quality/scenario-map.tsv` **read-only** (stale or missing output
-fails naming the changed row count; the gate never writes), and enforces every
-`traceability.scenario` row in `quality/ratchet.tsv`. Default write mode
-regenerates the map only when validation has zero errors. Global scope `-` is
-required; staged module scopes must name a module present in the specs
-(`core`, `canopen`, `exec`, `hw`, `synchro`, later waves), every target must
-stay 100 %, and target > floor must carry the configured `2027-03-31` date
-(rows whose target equals the floor use `-`). A share below its floor fails
-naming the scope/module, measured share and floor; unknown module scopes,
-malformed/duplicate rows, unknown capability/scenario annotations and missing
-global rows fail too. Staged module shares are computed from the same parsed
-spec headings so one subsystem cannot hide a regression in another. Duplicate
-`Scenario:` headings within one capability fail `gen_scenario_map.py --check`
-naming the capability, heading and occurrence count.
+`openspec/specs/**/spec.md`, and validates `quality/traceability-risk.tsv`: one
+row per capability (`# capability<TAB>tier<TAB>floor<TAB>reason`, 198 rows)
+with tier `critical` (85), `standard` (62) or `low` (51), a shrink-only
+percentage floor in `[0, 100]` and a non-empty reason. Missing, duplicate,
+stale, malformed or unknown-tier risk rows fail with deterministic diagnostics
+naming the row/line, capability and invalid tier/floor. Floors are the
+truncated measured baseline share (28 rows at 100.0, 166 at 0.0 and partial
+rows `quality/architecture-facts` 20.51, `quality/definition-of-done` 21.42,
+`quality/header-cost` 36.0, `quality/module-layering` 12.9); a capability
+below its registered floor fails naming the capability, measured share and
+floor. `--today YYYY-MM-DD` overrides the target-date clock for deterministic
+checks.
+
+The gate compares the regenerated five-column rows with the committed
+`quality/scenario-map.tsv` **read-only** (stale or missing output fails naming
+the changed row count; the gate never writes in `--check`), reports global,
+module, tier and per-capability shares, and enforces every
+`traceability.scenario` row in `quality/ratchet.tsv`. Scopes are the required
+global `-`, known modules, and the tier scopes `tier:critical`,
+`tier:standard` and `tier:low`. General rules apply to every scope:
+`target >= floor`; `target > floor` requires an ISO `YYYY-MM-DD` target date;
+once that date is reached, measured share below target fails naming scope,
+measured share, target and date. `tier:critical` must target 100 % and
+`tier:standard`/`tier:low` must target below 100 %; when the `tier:critical`
+date passes, any critical capability with an unbound scenario fails naming the
+capability, bound share and unbound count. The global scope and modules are no
+longer restricted to target 100 %: floor-only rows (`target = floor`, date
+`-`) are valid. Default write mode regenerates the map only when validation
+has zero errors; a non-zero summary reports `tier:critical`,
+`tier:standard`, `tier:low` shares and `capabilities_below_floor` (zero on a
+green tree). Unknown scopes, malformed/duplicate ratchet rows, unknown
+capability/scenario annotations and duplicate `Scenario:` headings within one
+capability fail `gen_scenario_map.py --check` naming the relevant values.
 
 Every annotation source resolves statically to exactly one registered CTest
 owner or one validated `ci:<id>` evidence identifier. The build-free index
@@ -98,35 +116,36 @@ Provisional active-delta annotations resolve an owner and are checked for
 duplicates but are not counted or row-checked until archive.
 
 Current state after archive (2026-12-22; ADR 0072, ADR 0078, ADR 0080,
-ADR 0081, ADR 0082, ADR 0083, ADR 0084, ADR 0085, ADR 0087, ADR 0089):
-**1 478 / 4 387 scenarios = 33.69 %** globally (floor **33.69** raised from
-33.59; target 100 dated 2027-03-31; residual **2 909**), with module floors
-`app` 59.17 (158/267), `recorder` 55.49 (101/182), `hub` 40.0 (54/135),
-`tracing` 19.55 (53/271), `com` 68.02 (134/197), `exec` 61.43 (282/459),
-`metrics` 23.68 (81/342), `logging` 42.06 (167/397), `chrono` 24.46 (57/233),
-`core` 8.63 (24/278), `canopen` 50.45 (56/111), `hw` 45.13 (167/370) and
-`synchro` 100.0 (98/98; target=floor=100, dateless); the 12 module floors stay
-byte-identical. All **4 387 scenario headings** are unique.
-`quality/scenario-map.tsv` holds **1 478 data rows / 1 478 unique
-annotations** at **1 478 / 4 387 = 33.69 %** (measured 33.6904 %, floor
-**33.69**); 647 existing `test` cells were re-owned to real owners (9 to
-`ci:packaging-smoke`), `quality/traceability.tsv` gained the 44 missing
-owner-capability entries across 17 rows (plus the two header-size gate owners
-for `quality/header-cost`), and the ratchet holds **67 gates**. `nexigen_scenario_map_selftest` covers global/module floor pass
-and fail, unknown module scope, target mismatch, dated/dateless target rules,
-unknown capability/scenario, tool-local sources, staged rows, provisional
-annotations, static executable/script/negative/nested path resolution, branch
-union, shared-header ownership, unresolved/ambiguous/duplicate/unlisted/stale
-failures, no-write on errors and `ci:` validation;
+ADR 0081, ADR 0082, ADR 0083, ADR 0084, ADR 0085, ADR 0087, ADR 0089,
+ADR 0091): **1 485 / 4 394 scenarios = 33.80 %** globally (floor **33.79**
+raised from 33.69; residual **2 909**), with the 13 existing staged module
+floors unchanged: `app` 59.17 (158/267), `recorder` 55.49 (101/182), `hub` 40.0
+(54/135), `tracing` 19.55 (53/271), `com` 68.02 (134/197), `exec` 61.43
+(282/459), `metrics` 23.68 (81/342), `logging` 42.06 (167/397), `chrono` 24.46
+(57/233), `core` 8.63 (24/278), `canopen` 50.45 (56/111), `hw` 45.13 (167/370)
+and `synchro` 100.0 (98/98); tier floors are `tier:critical` 50.05 (target
+100.0 dated `2027-12-31`), `tier:standard` 25.34 and `tier:low` 15.91 (both
+floor-only). `quality/scenario-map.tsv` holds **1 485 data rows / 1 485 unique
+annotations** at measured **33.7961 %**; all **4 394 scenario headings** are
+unique and the ratchet holds **70 gates**. `nexigen_scenario_map_selftest`
+covers risk-registry missing/unknown/stale/duplicate/malformed failures,
+per-capability and tier floor pass/fail, critical target requirement,
+standard/low target-100 rejection, dated-target expiry with `--today`,
+global/module floor-only targets below 100 %, unknown scopes, capability and
+scenario validation, tool-local/staged/provisional annotations, static
+owner resolution, branch/header ownership and read-only no-write failures;
+`nexigen_traceability_risk_test`
+(`tests/quality/traceability_risk_test.py`) binds the seven new risk-policy
+scenarios with fixture trees (registered in both Python CTest branches), and
 `nexigen_scenario_map_soundness_test`
-(`tests/quality/scenario_map_soundness_test.py`, Python-absent skip 77) covers
-the seven end-to-end fixture scenarios against temporary trees. History of
-waves 1–6 and disambiguation is retained in ADR 0064, ADR 0066, ADR 0067,
-ADR 0069, ADR 0072, ADR 0083, ADR 0085 and ADR 0087, and
-[`docs/adr/README.md`](../adr/README.md). Deferred next-wave candidates include
-`quality/definition-of-done`, `logview/presentation` (50),
-`recorder/export` (47 + scanner-root note), `canopen/observability` (43),
-`hw/can/viewer-session` (41) and `core/thread-management` (39).
+(`tests/quality/scenario_map_soundness_test.py`) covers the seven end-to-end
+soundness scenarios. History of waves 1–6, risk policy and disambiguation is
+retained in ADR 0064, ADR 0066, ADR 0067, ADR 0069, ADR 0072, ADR 0083,
+ADR 0085, ADR 0087 and ADR 0091, and [`docs/adr/README.md`](../adr/README.md).
+Deferred next-wave candidates include `quality/definition-of-done` (55
+unbound), `logview/presentation` (50), `recorder/export` (47 + scanner-root
+note), `canopen/observability` (43), `hw/can/viewer-session` (41) and
+`core/thread-management` (39).
 
 ## RTTI policy
 

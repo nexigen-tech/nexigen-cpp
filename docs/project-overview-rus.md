@@ -18,9 +18,9 @@
 | `cli_tools` | 20 |
 | `capabilities` | 198 |
 | `requirements` | 1534 |
-| `scenarios` | 4387 |
-| `adrs` | 89 |
-| `archived_changes` | 373 |
+| `scenarios` | 4394 |
+| `adrs` | 90 |
+| `archived_changes` | 374 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение
@@ -136,7 +136,7 @@ benchmarks/         бенчмарки горячих путей
 | fuzzing | 6 целей и статус `quality/fuzz-status.tsv` (48 ч / 30 дней) |
 | mutation | Mull по `core`/`chrono`/`com` против ratchet |
 | latency | `quality/latency.tsv` против `quality/latency-budget.tsv` и `quality/latency-history.tsv` (бюджет и регрессия, ADR 0039; ночной артефакт) |
-| traceability | capability → тест (жёсткий гейт; 198/198) и scenario-map (ratchet; 1 478 / 4 387 = 33.69 %, глобальный floor 33.69 и staged module floors `app` 59.17, `recorder` 55.49, `hub` 40.0, `tracing` 19.55, `com` 68.02, `exec` 61.43, `metrics` 23.68, `logging` 42.06, `chrono` 24.46, `core` 8.63, `canopen` 50.45, `hw` 45.13, `synchro` 100.0; ADR 0072, ADR 0083, ADR 0085, ADR 0087, ADR 0089) |
+| traceability | capability → тест (жёсткий гейт; 198/198) и risk-tiered scenario-map (ratchet; 1 485 / 4 394 = 33.80 %, глобальный floor 33.79, 70 gates; tiers `critical` 50.05 → 100 к 2027-12-31, `standard` 25.34 и `low` 15.91 floor-only; неизменные staged module floors `app` 59.17, `recorder` 55.49, `hub` 40.0, `tracing` 19.55, `com` 68.02, `exec` 61.43, `metrics` 23.68, `logging` 42.06, `chrono` 24.46, `core` 8.63, `canopen` 50.45, `hw` 45.13, `synchro` 100.0; ADR 0072, ADR 0083, ADR 0085, ADR 0087, ADR 0089, ADR 0091) |
 | safety | матрица `docs/safety/traceability.md` с владельцем и датой |
 | Test-cycle budgets | `quality/test-cycle-budget.tsv`, `cmake/report_test_cycle.py`, CTest `nexigen_test_cycle_report_selftest` | отчётные потолки времени 8 ячеек матрицы и `coverage`/`coverage-com`; `OVER` предупреждает, но не валит гейт (ADR 0068; потолки ужаты ADR 0080: 68/166/67/163/98/203/80/195 и 208/327, внутренний цикл и parallel gate runner — ADR 0080) |
 | maintainability | fan-in ≤ 150, header/cpp, лимит фундаментальных заголовков |
@@ -158,13 +158,13 @@ benchmarks/         бенчмарки горячих путей
 | Mutation: core / chrono / com | **90.6 / 85.2 / 86.5** (floor 90 / 80 / 80, ADR 0070) | `quality/mutation.tsv` |
 | Tidy | **80** строк / **245** принятых замечаний до 2027-03-31 | `cmake/tidy-baseline.tsv` |
 | Compile surface | JSON reach **1.8 %** (10 / 549), direct carriers **8**, header ratio **1.376** (549/399), public-surface rows **6**, closure >50 **2**, JSON-free **241** заголовок, header-cost sample **49** (max median 1 313.1 ms / max p95 1 319.2 ms < 5 000 ms, худший spread 18.2 % — тайминг inconclusive по ADR 0060, решают графовые метрики), 42 closure-budget заголовка и 0 строк header-size бюджета (`# ceiling 0`; ADR 0089, ADR 0090) | `quality/build-budget.tsv`, `cmake/json-free-headers.txt`, `quality/header-cost.tsv`, [`docs/adr/README.md`](adr/README.md), ADR 0059, ADR 0060, ADR 0065, ADR 0077, ADR 0078, ADR 0079, ADR 0082, ADR 0086, ADR 0089, ADR 0090 |
-| Трассируемость | capability **198/198**; сценарии **1 478 / 4 387 = 33.69 %** (floor 33.69, target 100; модульные floor `app` 59.17, `recorder` 55.49, `hub` 40.0, `tracing` 19.55, `com` 68.02, `exec` 61.43, `metrics` 23.68, `logging` 42.06, `chrono` 24.46, `core` 8.63, `canopen` 50.45, `hw` 45.13, `synchro` 100.0) | `quality/traceability.tsv`, `quality/scenario-map.tsv`, ADR 0072, ADR 0083, ADR 0085, ADR 0087, ADR 0089 |
+| Трассируемость | capability **198/198**; сценарии **1 485 / 4 394 = 33.80 %** (глобальный floor **33.79**, 70 gates; tiers `critical` 50.05 → 100 к 2027-12-31, `standard` 25.34 и `low` 15.91 floor-only; неизменные модульные floor `app` 59.17, `recorder` 55.49, `hub` 40.0, `tracing` 19.55, `com` 68.02, `exec` 61.43, `metrics` 23.68, `logging` 42.06, `chrono` 24.46, `core` 8.63, `canopen` 50.45, `hw` 45.13, `synchro` 100.0) | `quality/traceability.tsv`, `quality/traceability-risk.tsv`, `quality/scenario-map.tsv`, ADR 0072, ADR 0083, ADR 0085, ADR 0087, ADR 0089, ADR 0091 |
 | Release bar | **9 pass, 0 fail, 3 skip** (coverage/fuzzing/latency — отсутствующие или тяжёлые артефакты; `--strict` превращает skip в fail) | `quality/release-bar.tsv`, `python3 cmake/release_bar.py` |
 | TODO / FIXME | 8 / 0 | `grep -rn "TODO\|FIXME" include src tools` |
 
 Сильные стороны: нулевые нарушения сложности, честный знаменатель покрытия, исправленный счётчик gcov для форков, извлечённые швы `exec` с тестами, полный набор статических гейтов и ADR-дисциплина.
 
-Слабые места: привязка сценариев **1 478 / 4 387 = 33.69 %** (остаточные 2 909; глобальный floor 33.69 и staged module floors по ADR 0072, ADR 0083, ADR 0085, ADR 0087, ADR 0089), tidy-baseline **80 строк / 245 замечаний** до 2027-03-31, принятые остаточные floor'ы (2 публичных заголовка с closure >50: `application_events.hpp` 70, `iceoryx2_logger.hpp` 63; CAN bridge closures 43/43; 8 намеренных JSON-keepers / 10 reachable public headers = 1.8 %; измеренные closures `telemetry_core_impl` 74, `application_impl_definitions` 99, `application_impl_state` 53, `application_instruments_definitions` 76, synchro supports 86/75/84, exec supports 17/20; 7 файлов / 14 строк exclusions и классифицированные 70 защитных строк `com` / 48 `app` по ADR 0063; сводка — в [`docs/agents/quality-gates.md`](agents/quality-gates.md#accepted-residual-floors)), а также открытые продуктовые задачи (`nexigen-hub` dashboard, `.scratch` `viewer-observability` и `canview-heatmap`). Исторические волны и их переходы — в [`docs/adr/README.md`](adr/README.md) и ADR-записях.
+Слабые места: привязка сценариев **1 485 / 4 394 = 33.80 %** (остаточные 2 909; глобальный floor 33.79 и неизменные staged module floors, risk tiers `critical` 50.05 → 100 к 2027-12-31, `standard` 25.34, `low` 15.91 по ADR 0072, ADR 0083, ADR 0085, ADR 0087, ADR 0089, ADR 0091), tidy-baseline **80 строк / 245 замечаний** до 2027-03-31, принятые остаточные floor'ы (2 публичных заголовка с closure >50: `application_events.hpp` 70, `iceoryx2_logger.hpp` 63; CAN bridge closures 43/43; 8 намеренных JSON-keepers / 10 reachable public headers = 1.8 %; измеренные closures `telemetry_core_impl` 74, `application_impl_definitions` 99, `application_impl_state` 53, `application_instruments_definitions` 76, synchro supports 86/75/84, exec supports 17/20; 7 файлов / 14 строк exclusions и классифицированные 70 защитных строк `com` / 48 `app` по ADR 0063; сводка — в [`docs/agents/quality-gates.md`](agents/quality-gates.md#accepted-residual-floors)), а также открытые продуктовые задачи (`nexigen-hub` dashboard, `.scratch` `viewer-observability` и `canview-heatmap`). Исторические волны и их переходы — в [`docs/adr/README.md`](adr/README.md) и ADR-записях.
 
 ## 8. Динамика
 
@@ -196,11 +196,13 @@ benchmarks/         бенчмарки горячих путей
 
 Измеримые разрывы по текущим артефактам (`quality/ratchet.tsv`, ADR 0072, ADR 0081, ADR 0083):
 
-- **Scenario traceability**: **1 478 / 4 387 = 33.69 %** сценариев (capability-level `@scenario`
-  198/198) к цели ratchet 100 % (floor 33.69; staged module floors `app` 59.17,
-  `recorder` 55.49, `hub` 40.0, `tracing` 19.55, `com` 68.02, `exec` 61.43,
-  `metrics` 23.68, `logging` 42.06, `chrono` 24.46, `core` 8.63, `canopen` 50.45,
-  `hw` 45.13, `synchro` 100.0; ADR 0072, ADR 0083, ADR 0085, ADR 0087, ADR 0089); остаточные 2 909
+- **Scenario traceability**: **1 485 / 4 394 = 33.80 %** сценариев (capability-level `@scenario`
+  198/198) при risk-tiered ratchet (глобальный floor 33.79, 70 gates; tiers
+  `critical` 50.05 → 100 к 2027-12-31, `standard` 25.34 и `low` 15.91 floor-only;
+  неизменные staged module floors `app` 59.17, `recorder` 55.49, `hub` 40.0,
+  `tracing` 19.55, `com` 68.02, `exec` 61.43, `metrics` 23.68, `logging` 42.06,
+  `chrono` 24.46, `core` 8.63, `canopen` 50.45, `hw` 45.13, `synchro` 100.0;
+  ADR 0072, ADR 0083, ADR 0085, ADR 0087, ADR 0089, ADR 0091); остаточные 2 909
   сценариев — следующие волны.
 - **Compile surface**: текущие closures и бюджеты — по `quality/build-budget.tsv`,
   `cmake/header-closure-budget.tsv`, `cmake/header-size-budget.tsv` и

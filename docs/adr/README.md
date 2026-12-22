@@ -190,3 +190,4 @@ decision for a topic before reading individual records.
 | [0088](0088-logging-producer-header-split.md) | Logging producer header split — move the anti-spam controller into `spam_shard_state.hpp` | Accepted | Compile surface |
 | [0089](0089-header-size-cost-budget.md) | Header-size cost budget — shrink-only registry and closure rows | Accepted | Compile surface |
 | [0090](0090-header-size-budget-zero.md) | Header-size budget zero — split the two oversized headers | Accepted | Compile surface |
+| [0091](0091-risk-based-traceability.md) | Risk-based traceability — per-capability tiers, floors and dated targets | Accepted | Quality gates |

@@ -17,17 +17,26 @@ ambiguous, duplicate and unlisted bindings fail the gate. The script writes
 `quality/scenario-map.tsv` and prints the bound share.
 
 With `--check` it reads the committed map without rewriting it, failing on
-drift, and reads every `traceability.scenario` row from `quality/ratchet.tsv`:
-the global share (scope `-`) and each staged module share may not fall below
-its floor and every target must stay 100 %.
+drift. It validates `quality/traceability-risk.tsv` (one risk tier and
+shrink-only floor per capability), reports global, module, tier and
+per-capability shares, enforces per-capability floors, and reads every
+`traceability.scenario` row from `quality/ratchet.tsv`: scopes are the global
+scope `-`, known modules, or the tier scopes `tier:critical`, `tier:standard`
+and `tier:low`. General ratchet rules apply (`target >= floor`; a target above
+the floor needs an ISO target date, and an expired date fails when measured is
+below target). `tier:critical` targets 100 % dated `2027-12-31`;
+`tier:standard` and `tier:low` must target below 100 %. `--today YYYY-MM-DD`
+overrides the clock for deterministic target-expiry checks.
 
 Usage:
-  gen_scenario_map.py [--root DIR] [--output PATH] [--check] [--self-test]
+  gen_scenario_map.py [--root DIR] [--output PATH] [--check]
+                      [--today YYYY-MM-DD] [--self-test]
 """
 
 from __future__ import annotations
 
 import argparse
+import datetime as _dt
 import posixpath
 import re
 import shlex
@@ -42,6 +51,10 @@ import ci_evidence  # noqa: E402
 DEFAULT_OUTPUT = "quality/scenario-map.tsv"
 RATCHET = "quality/ratchet.tsv"
 TRACEABILITY = "quality/traceability.tsv"
+RISK = "quality/traceability-risk.tsv"
+RISK_HEADER = "# capability\ttier\tfloor\treason"
+TIERS = ("critical", "standard", "low")
+FIXTURE_TODAY = _dt.date(2026, 12, 22)
 SPEC_ROOT = "openspec/specs"
 SCENARIO = re.compile(r"^#+\s*Scenario:\s*(.+?)\s*$")
 ANNOTATION = re.compile(r"@scenario\s+([A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*)#(.+?)\s*$")
@@ -572,6 +585,119 @@ def build(root: Path) -> tuple[list[tuple[str, str, str, str, int]], list[str], 
     return rows, errors, share
 
 
+def load_risk(root: Path,
+              known: dict[str, list[str]]) -> tuple[dict[str, tuple[str, float]], list[str]]:
+    """Load and validate the per-capability risk registry."""
+    rows: dict[str, tuple[str, float]] = {}
+    errors: list[str] = []
+    declared: set[str] = set()
+    path = root / RISK
+    if not path.is_file():
+        return rows, [f"scenario: risk registry missing: {RISK}"]
+    lines = path.read_text(encoding="utf-8").splitlines()
+    if not lines or lines[0] != RISK_HEADER:
+        return rows, [
+            f"scenario: risk registry header must be {RISK_HEADER!r} at {RISK}:1"]
+    for number, raw in enumerate(lines[1:], start=2):
+        if raw.strip() == "" or raw.startswith("#"):
+            continue
+        if raw != raw.strip():
+            errors.append(
+                f"scenario: risk row at {RISK}:{number} has surrounding whitespace")
+            continue
+        cells = raw.split("\t")
+        if len(cells) != 4:
+            errors.append(
+                f"scenario: risk row at {RISK}:{number} expected 4 tab-separated "
+                f"fields, got {len(cells)}")
+            continue
+        capability, tier, floor_text, reason = cells
+        if any(cell != cell.strip() for cell in cells):
+            errors.append(
+                f"scenario: risk row at {RISK}:{number} has surrounding whitespace")
+            continue
+        if not capability:
+            errors.append(f"scenario: risk row at {RISK}:{number} has empty capability")
+            continue
+        declared.add(capability)
+        if tier not in TIERS:
+            errors.append(
+                f"scenario: risk row for capability {capability} at {RISK}:{number}: "
+                f"unknown tier {tier!r}")
+        if not re.fullmatch(r"\d+(?:\.\d+)?", floor_text):
+            errors.append(
+                f"scenario: risk row for capability {capability} at {RISK}:{number}: "
+                f"malformed floor {floor_text!r}")
+            floor: float | None = None
+        else:
+            parsed = float(floor_text)
+            if not (0.0 <= parsed <= 100.0):
+                errors.append(
+                    f"scenario: risk row for capability {capability} at "
+                    f"{RISK}:{number}: floor {parsed:.2f}% is outside [0, 100]")
+                floor = None
+            else:
+                floor = parsed
+        if not reason.strip():
+            errors.append(
+                f"scenario: risk row for capability {capability} at {RISK}:{number}: "
+                "missing reason")
+            reason = ""
+        if capability in rows:
+            errors.append(
+                f"scenario: duplicate risk row for capability {capability} at "
+                f"{RISK}:{number}")
+            continue
+        if capability not in known:
+            errors.append(
+                f"scenario: stale risk row for capability {capability} at "
+                f"{RISK}:{number}")
+            continue
+        if tier in TIERS and floor is not None and reason.strip():
+            rows[capability] = (tier, floor)
+    for capability in sorted(known):
+        if capability not in declared:
+            errors.append(f"scenario: missing risk tier row for capability {capability}")
+    return rows, errors
+
+
+def capability_shares(known: dict[str, list[str]],
+                      rows: list[tuple[str, str, str, str, int]]
+                      ) -> dict[str, tuple[int, int, float]]:
+    """Return capability -> (bound, total, share)."""
+    totals = {capability: len(names) for capability, names in known.items()}
+    bounds: Counter[str] = Counter(capability for capability, *_ in rows)
+    return {
+        capability: (bounds.get(capability, 0), total,
+                      100.0 * bounds.get(capability, 0) / total if total else 0.0)
+        for capability, total in totals.items()
+    }
+
+
+def tier_shares(known: dict[str, list[str]],
+                rows: list[tuple[str, str, str, str, int]],
+                risk: dict[str, tuple[str, float]]
+                ) -> dict[str, tuple[int, int, float]]:
+    """Return tier:<tier> -> (bound, total, share) from the risk tiers."""
+    totals = {tier: 0 for tier in TIERS}
+    bounds = {tier: 0 for tier in TIERS}
+    for capability, names in known.items():
+        tier = risk.get(capability, ("standard", 0.0))[0]
+        if tier not in totals:
+            tier = "standard"
+        totals[tier] += len(names)
+    for capability, *_ in rows:
+        tier = risk.get(capability, ("standard", 0.0))[0]
+        if tier not in bounds:
+            tier = "standard"
+        bounds[tier] += 1
+    return {
+        f"tier:{tier}": (bounds[tier], totals[tier],
+                         100.0 * bounds[tier] / totals[tier] if totals[tier] else 0.0)
+        for tier in TIERS
+    }
+
+
 def module_shares(known: dict[str, list[str]],
                   rows: list[tuple[str, str, str, str, int]]) -> dict[str, tuple[int, int, float]]:
     """Return module -> (bound, total, share) from the same parsed specs."""
@@ -590,15 +716,28 @@ def module_shares(known: dict[str, list[str]],
     }
 
 
+def _parse_iso_date(text: str) -> _dt.date | None:
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", text):
+        return None
+    try:
+        return _dt.date.fromisoformat(text)
+    except ValueError:
+        return None
+
+
 def ratchet(text: str) -> tuple[dict[str, tuple[float, float, str]], list[str]]:
     """Parse every traceability.scenario row as scope -> (floor, target, date)."""
     rows: dict[str, tuple[float, float, str]] = {}
     errors: list[str] = []
     for number, raw in enumerate(text.splitlines(), start=1):
-        if raw.startswith("#") or not raw:
+        if raw.startswith("#") or not raw.strip():
             continue
         cells = raw.split("\t")
-        if len(cells) < 5 or cells[0] != "traceability.scenario":
+        if cells[0] != "traceability.scenario":
+            continue
+        if len(cells) != 6:
+            errors.append(
+                f"scenario: malformed traceability.scenario row at quality/ratchet.tsv:{number}")
             continue
         scope = cells[1]
         try:
@@ -608,21 +747,43 @@ def ratchet(text: str) -> tuple[dict[str, tuple[float, float, str]], list[str]]:
             errors.append(
                 f"scenario: malformed traceability.scenario row at quality/ratchet.tsv:{number}")
             continue
+        if not (0.0 <= floor <= 100.0 and 0.0 <= target <= 100.0):
+            errors.append(
+                f"scenario: malformed traceability.scenario row at quality/ratchet.tsv:{number}")
+            continue
+        target_date = cells[4]
+        if target_date != "-" and _parse_iso_date(target_date) is None:
+            errors.append(
+                f"scenario: malformed traceability.scenario target date {target_date!r} "
+                f"at quality/ratchet.tsv:{number}")
+            continue
         if scope in rows:
             errors.append(
                 f"scenario: duplicate traceability.scenario scope {scope!r} at "
                 f"quality/ratchet.tsv:{number}")
             continue
-        rows[scope] = (floor, target, cells[4])
+        rows[scope] = (floor, target, target_date)
     return rows, errors
 
 
-def evaluate(root: Path, check: bool) -> tuple[
+def evaluate(root: Path, check: bool, today: _dt.date | None = None) -> tuple[
         list[tuple[str, str, str, str, int]], list[str], float,
         dict[str, tuple[int, int, float]], dict[str, tuple[float, float, str]]]:
+    today = today or _dt.date.today()
     known = scenarios(root)
     rows, errors, share = build(root)
     stats = module_shares(known, rows)
+    risk, risk_errors = load_risk(root, known)
+    errors.extend(risk_errors)
+    cap_stats = capability_shares(known, rows)
+    stats.update(tier_shares(known, rows, risk))
+    for capability, (tier, floor) in sorted(risk.items()):
+        _bound, _total, measured = cap_stats[capability]
+        if measured + 1e-9 < floor:
+            errors.append(
+                f"scenario: capability {capability} bound share {measured:.2f}% is "
+                f"below floor {floor:.2f}%")
+        _ = tier
     ratchet_rows: dict[str, tuple[float, float, str]] = {}
     if check:
         path = root / RATCHET
@@ -641,6 +802,13 @@ def evaluate(root: Path, check: bool) -> tuple[
                 for scope, (floor, target, target_date) in ratchet_rows.items():
                     if scope == "-":
                         measured = share
+                    elif scope.startswith("tier:"):
+                        if scope not in stats:
+                            errors.append(
+                                f"scenario: unknown tier scope {scope!r} in "
+                                "quality/ratchet.tsv")
+                            continue
+                        measured = stats[scope][2]
                     else:
                         if scope not in stats or stats[scope][1] == 0:
                             errors.append(
@@ -657,21 +825,51 @@ def evaluate(root: Path, check: bool) -> tuple[
                             errors.append(
                                 f"scenario: bound share {measured:.2f}% is below the floor "
                                 f"{floor:.2f}%")
+                        elif scope.startswith("tier:"):
+                            errors.append(
+                                f"scenario: tier {scope} bound share {measured:.2f}% is below "
+                                f"the floor {floor:.2f}%")
                         else:
                             errors.append(
                                 f"scenario: bound share {measured:.2f}% is below the floor "
                                 f"{floor:.2f}% for module {scope}")
-                    if abs(target - 100.0) > 1e-9:
-                        if scope == "-":
+                    if scope == "tier:critical":
+                        if abs(target - 100.0) > 1e-9:
                             errors.append(
-                                f"scenario: target must stay 100%, got {target:.2f}%")
-                        else:
-                            errors.append(
-                                f"scenario: target for module {scope} must stay 100%, got "
+                                f"scenario: tier:critical target must be 100.00%, got "
                                 f"{target:.2f}%")
-                    if target > floor and target_date == "-":
-                        errors.append(
-                            f"scenario: scope {scope}: target above floor needs a target date")
+                    elif scope in ("tier:standard", "tier:low"):
+                        if target >= 100.0 - 1e-9:
+                            errors.append(
+                                f"scenario: {scope} target must be below 100.00%, got "
+                                f"{target:.2f}%")
+                    if target > floor:
+                        if target_date == "-":
+                            errors.append(
+                                f"scenario: scope {scope}: target above floor needs a "
+                                "target date")
+                        else:
+                            target_day = _parse_iso_date(target_date)
+                            if target_day is not None and today >= target_day and \
+                                    measured + 1e-9 < target:
+                                errors.append(
+                                    f"scenario: scope {scope}: target {target:.2f}% dated "
+                                    f"{target_date} missed (measured {measured:.2f}%)")
+                critical_row = ratchet_rows.get("tier:critical")
+                if critical_row is not None:
+                    _cfloor, ctarget, cdate = critical_row
+                    cday = _parse_iso_date(cdate) if cdate != "-" else None
+                    if abs(ctarget - 100.0) <= 1e-9 and cday is not None and today >= cday:
+                        for capability, (tier, _floor) in sorted(risk.items()):
+                            if tier != "critical" or capability not in known:
+                                continue
+                            bound, total, measured = cap_stats[capability]
+                            unbound = total - bound
+                            if unbound > 0:
+                                errors.append(
+                                    f"scenario: critical capability {capability} bound "
+                                    f"share {measured:.2f}% misses 100.00% target dated "
+                                    f"{cdate} ({unbound} unbound)")
     return rows, errors, share, stats, ratchet_rows
 
 
@@ -735,10 +933,11 @@ def compare_output(output: Path, rows: list[tuple[str, str, str, str, int]],
             "gen_scenario_map.py without --check to regenerate"]
 
 
-def run_gate(root: Path, output: Path, check: bool) -> tuple[
+def run_gate(root: Path, output: Path, check: bool,
+             today: _dt.date | None = None) -> tuple[
         list[tuple[str, str, str, str, int]], list[str], float,
         dict[str, tuple[int, int, float]], dict[str, tuple[float, float, str]]]:
-    rows, errors, share, stats, ratchet_rows = evaluate(root, check)
+    rows, errors, share, stats, ratchet_rows = evaluate(root, check, today)
     if check:
         errors.extend(compare_output(output, rows, root))
     elif not errors:
@@ -796,28 +995,93 @@ def self_test() -> int:
             "hw/can/transport\tnexigen_hw_tests\t\n"
             "packaging\tnexigen_packaging_tests\t\n",
             encoding="utf-8")
+        risk_path = root / RISK
+
+        def write_risk(rows: dict[str, tuple[str, float]]) -> None:
+            lines = [RISK_HEADER]
+            for capability in sorted(rows):
+                tier, floor = rows[capability]
+                floor_text = f"{floor:.2f}".rstrip("0")
+                if floor_text.endswith("."):
+                    floor_text += "0"
+                lines.append(
+                    f"{capability}\t{tier}\t{floor_text}\tfixture risk reason")
+            risk_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+        base_risk: dict[str, tuple[str, float]] = {
+            "core/result": ("critical", 0.0),
+            "canopen/decoders": ("standard", 0.0),
+            "hw/can/transport": ("low", 0.0),
+        }
+        write_risk(base_risk)
         ratchet_path = root / RATCHET
         ratchet_path.parent.mkdir(parents=True, exist_ok=True)
         header = "# gate\tscope\tfloor\ttarget\ttarget_date\tadr\n"
 
-        def run_check(extra_rows: list[str]) -> tuple[list[str], float, dict[str, tuple[int, int, float]], dict[str, tuple[float, float, str]]]:
+        def run_check(extra_rows: list[str], today: _dt.date = FIXTURE_TODAY) -> tuple[list[str], float, dict[str, tuple[int, int, float]], dict[str, tuple[float, float, str]]]:
             ratchet_path.write_text(header + "".join(row + "\n" for row in extra_rows),
                                     encoding="utf-8")
-            _rows, errors, share, stats, ratchet_rows = evaluate(root, check=True)
+            _rows, errors, share, stats, ratchet_rows = evaluate(
+                root, check=True, today=today)
             return errors, share, stats, ratchet_rows
 
         valid_rows = [
-            "traceability.scenario\t-\t60.0\t100.0\t2027-03-31\t-",
-            "traceability.scenario\tcore\t50.0\t100.0\t2027-03-31\t-",
-            "traceability.scenario\tcanopen\t50.0\t100.0\t2027-03-31\t-",
+            "traceability.scenario\t-\t60.0\t60.0\t-\t-",
+            "traceability.scenario\tcore\t50.0\t50.0\t-\t-",
+            "traceability.scenario\tcanopen\t50.0\t50.0\t-\t-",
             "traceability.scenario\thw\t100.0\t100.0\t-\t-",
+            "traceability.scenario\ttier:critical\t50.0\t100.0\t2027-12-31\t-",
+            "traceability.scenario\ttier:standard\t50.0\t50.0\t-\t-",
+            "traceability.scenario\ttier:low\t0.0\t0.0\t-\t-",
         ]
         errors, share, stats, ratchet_rows = run_check(valid_rows)
         if errors or abs(share - 60.0) > 1e-9 or stats["core"][2] != 50.0 or \
-                stats["canopen"][2] != 50.0 or stats["hw"][2] != 100.0 or len(ratchet_rows) != 4:
+                stats["canopen"][2] != 50.0 or stats["hw"][2] != 100.0 or \
+                stats["tier:critical"][2] != 50.0 or \
+                stats["tier:standard"][2] != 50.0 or \
+                stats["tier:low"][2] != 100.0 or len(ratchet_rows) != 7:
             print(f"self-test FAILED: valid staged fixture errors={errors} share={share} "
                   f"stats={stats} ratchet={ratchet_rows}")
             return 1
+
+        # Per-capability risk registry failure cases.
+        saved_risk = risk_path.read_text(encoding="utf-8")
+        write_risk({k: v for k, v in base_risk.items() if k != "hw/can/transport"})
+        _rows, errors, _share, _stats, _ratchet = evaluate(root, check=False, today=FIXTURE_TODAY)
+        if not any("missing risk tier row for capability hw/can/transport" in error for error in errors):
+            print(f"self-test FAILED: missing risk row not rejected: {errors}")
+            return 1
+        write_risk({**base_risk, "hw/can/transport": ("urgent", 0.0)})
+        _rows, errors, _share, _stats, _ratchet = evaluate(root, check=False, today=FIXTURE_TODAY)
+        if not any("capability hw/can/transport" in error and "unknown tier 'urgent'" in error
+                   for error in errors):
+            print(f"self-test FAILED: unknown risk tier not rejected: {errors}")
+            return 1
+        risk_path.write_text(saved_risk + "ghost/old\tlow\t0.0\tstale row\n", encoding="utf-8")
+        _rows, errors, _share, _stats, _ratchet = evaluate(root, check=False, today=FIXTURE_TODAY)
+        if not any("stale risk row for capability ghost/old" in error for error in errors):
+            print(f"self-test FAILED: stale risk row not rejected: {errors}")
+            return 1
+        risk_path.write_text(saved_risk + "core/result\tcritical\t0.0\tduplicate row\n", encoding="utf-8")
+        _rows, errors, _share, _stats, _ratchet = evaluate(root, check=False, today=FIXTURE_TODAY)
+        if not any("duplicate risk row for capability core/result" in error for error in errors):
+            print(f"self-test FAILED: duplicate risk row not rejected: {errors}")
+            return 1
+        write_risk({**base_risk, "core/result": ("critical", 0.0)})
+        risk_path.write_text(saved_risk.replace("core/result\tcritical\t0.0", "core/result\tcritical\tnope"),
+                             encoding="utf-8")
+        _rows, errors, _share, _stats, _ratchet = evaluate(root, check=False, today=FIXTURE_TODAY)
+        if not any("capability core/result" in error and "malformed floor" in error
+                   for error in errors):
+            print(f"self-test FAILED: malformed risk floor not rejected: {errors}")
+            return 1
+        write_risk({**base_risk, "core/result": ("critical", 50.01)})
+        _rows, errors, _share, _stats, _ratchet = evaluate(root, check=False, today=FIXTURE_TODAY)
+        if not any("capability core/result bound share 50.00% is below floor 50.01%" in error
+                   for error in errors):
+            print(f"self-test FAILED: per-capability floor failure missing: {errors}")
+            return 1
+        write_risk(base_risk)
 
         errors, _share, _stats, _ratchet = run_check(
             ["traceability.scenario\t-\t60.01\t100.0\t2027-03-31\t-"])
@@ -842,11 +1106,49 @@ def self_test() -> int:
             print(f"self-test FAILED: unknown module scope not rejected: {errors}")
             return 1
 
-        errors, _share, _stats, _ratchet = run_check(
-            ["traceability.scenario\t-\t60.0\t100.0\t2027-03-31\t-",
-             "traceability.scenario\tcore\t50.0\t99.0\t2027-03-31\t-"])
-        if not any("target for module core must stay 100%" in error for error in errors):
-            print(f"self-test FAILED: module target rejection missing: {errors}")
+        critical_bad = [
+            row if not row.startswith("traceability.scenario\ttier:critical\t")
+            else "traceability.scenario\ttier:critical\t50.0\t99.0\t2027-12-31\t-"
+            for row in valid_rows
+        ]
+        errors, _share, _stats, _ratchet = run_check(critical_bad)
+        if not any("tier:critical target must be 100.00%" in error for error in errors):
+            print(f"self-test FAILED: critical target requirement missing: {errors}")
+            return 1
+
+        standard_bad = [
+            row if not row.startswith("traceability.scenario\ttier:standard\t")
+            else "traceability.scenario\ttier:standard\t50.0\t100.0\t2027-12-31\t-"
+            for row in valid_rows
+        ]
+        errors, _share, _stats, _ratchet = run_check(standard_bad)
+        if not any("tier:standard target must be below 100.00%" in error for error in errors):
+            print(f"self-test FAILED: standard target-100 rejection missing: {errors}")
+            return 1
+
+        low_bad = [
+            row if not row.startswith("traceability.scenario\ttier:low\t")
+            else "traceability.scenario\ttier:low\t0.0\t100.0\t2027-12-31\t-"
+            for row in valid_rows
+        ]
+        errors, _share, _stats, _ratchet = run_check(low_bad)
+        if not any("tier:low target must be below 100.00%" in error for error in errors):
+            print(f"self-test FAILED: low target-100 rejection missing: {errors}")
+            return 1
+
+        expired = [
+            row if not row.startswith("traceability.scenario\ttier:critical\t")
+            else "traceability.scenario\ttier:critical\t50.0\t100.0\t2026-12-21\t-"
+            for row in valid_rows
+        ]
+        errors, _share, _stats, _ratchet = run_check(expired, today=_dt.date(2026, 12, 22))
+        if not any("scope tier:critical: target 100.00% dated 2026-12-21 missed "
+                   "(measured 50.00%)" in error for error in errors):
+            print(f"self-test FAILED: expired dated target not rejected: {errors}")
+            return 1
+        if not any("critical capability core/result bound share 50.00% misses 100.00% "
+                   "target dated 2026-12-21 (1 unbound)" in error for error in errors):
+            print(f"self-test FAILED: critical capability miss not reported: {errors}")
             return 1
 
         errors, _share, _stats, _ratchet = run_check(
@@ -855,11 +1157,18 @@ def self_test() -> int:
             print(f"self-test FAILED: dated target rule missing: {errors}")
             return 1
 
+        errors, _share, _stats, _ratchet = run_check(
+            ["traceability.scenario\t-\t60.0\t60.0\t-\t-",
+             "traceability.scenario\ttier:standard\t50.0\t40.0\t-\t-"])
+        if not any("target 40.00% is below floor 50.00%" in error for error in errors):
+            print(f"self-test FAILED: target below floor not rejected: {errors}")
+            return 1
+
         result_spec = root / SPEC_ROOT / "core/result/spec.md"
         saved_spec = result_spec.read_text(encoding="utf-8")
         result_spec.write_text(
             saved_spec + "#### Scenario: Success is representable\n", encoding="utf-8")
-        _rows, errors, _share, _stats, _ratchet = evaluate(root, check=False)
+        _rows, errors, _share, _stats, _ratchet = evaluate(root, check=False, today=FIXTURE_TODAY)
         duplicate = (
             "scenario: duplicate scenario heading "
             "core/result#Success is representable (2 occurrences)")
@@ -867,7 +1176,7 @@ def self_test() -> int:
             print(f"self-test FAILED: duplicate heading not rejected: {errors}")
             return 1
         result_spec.write_text(saved_spec, encoding="utf-8")
-        _rows, errors, _share, _stats, _ratchet = evaluate(root, check=False)
+        _rows, errors, _share, _stats, _ratchet = evaluate(root, check=False, today=FIXTURE_TODAY)
         if any("duplicate scenario heading" in error for error in errors):
             print(f"self-test FAILED: restored fixture still reports duplicate: {errors}")
             return 1
@@ -876,7 +1185,7 @@ def self_test() -> int:
         py_test.write_text(
             "# @scenario core/result#Conflict has stable value and naming\n",
             encoding="utf-8")
-        rows, errors, share, _stats, _ratchet = evaluate(root, check=False)
+        rows, errors, share, _stats, _ratchet = evaluate(root, check=False, today=FIXTURE_TODAY)
         if errors or abs(share - 80.0) > 1e-9 or not any(
                 row[3] == "tests/core/core_py_test.py" and
                 row[2] == "nexigen_core_py_test" for row in rows):
@@ -892,7 +1201,7 @@ def self_test() -> int:
             "// @scenario canopen/decoders#Decode tests run without a viewer\n"
             "void test() {}\n",
             encoding="utf-8")
-        rows, errors, share, _stats, _ratchet = evaluate(root, check=False)
+        rows, errors, share, _stats, _ratchet = evaluate(root, check=False, today=FIXTURE_TODAY)
         if errors or abs(share - 80.0) > 1e-9 or not any(
                 row[3] == "tools/nexigen-demo/tests/demo_test.cpp" and
                 row[2] == "nexigen_demo_tests" for row in rows):
@@ -910,7 +1219,9 @@ def self_test() -> int:
         packaging_test = packaging_tests / "contract_test.py"
         packaging_test.write_text(
             "# @scenario packaging#Tools are installed\n", encoding="utf-8")
-        rows, errors, _share, _stats, _ratchet = evaluate(root, check=False)
+        write_risk({**base_risk, "packaging": ("standard", 0.0)})
+        rows, errors, _share, _stats, _ratchet = evaluate(
+            root, check=False, today=FIXTURE_TODAY)
         if errors or not any(row[0] == "packaging" and
                              row[1] == "Tools are installed" and
                              row[2] == "nexigen_packaging_tests" for row in rows):
@@ -921,10 +1232,11 @@ def self_test() -> int:
         packaging_tests.rmdir()
         (top_spec / "spec.md").unlink()
         top_spec.rmdir()
+        write_risk(base_risk)
 
         (root / "tests/core/core_test.cpp").write_text(
             "// @scenario core/result#Missing scenario\n", encoding="utf-8")
-        _rows, errors, _share, _stats, _ratchet = evaluate(root, check=False)
+        _rows, errors, _share, _stats, _ratchet = evaluate(root, check=False, today=FIXTURE_TODAY)
         if not any("unknown scenario" in error for error in errors):
             print(f"self-test FAILED: unknown scenario was accepted: {errors}")
             return 1
@@ -938,7 +1250,7 @@ def self_test() -> int:
             "#### Scenario: Provisional result\n", encoding="utf-8")
         (root / "tests/core/core_test.cpp").write_text(
             "// @scenario core/result#Provisional result\n", encoding="utf-8")
-        rows, errors, share, _stats, _ratchet = evaluate(root, check=False)
+        rows, errors, share, _stats, _ratchet = evaluate(root, check=False, today=FIXTURE_TODAY)
         if errors or abs(share - 40.0) > 1e-9 or any(
                 row[1] == "Provisional result" for row in rows):
             print(f"self-test FAILED: active-change scenario was counted or rejected: "
@@ -951,7 +1263,7 @@ def self_test() -> int:
         (root / "openspec" / "changes" / "demo-change").rmdir()
         (root / "tests/core/core_test.cpp").write_text(
             "// @scenario ghost/capability#Some scenario\n", encoding="utf-8")
-        _rows, errors, _share, _stats, _ratchet = evaluate(root, check=False)
+        _rows, errors, _share, _stats, _ratchet = evaluate(root, check=False, today=FIXTURE_TODAY)
         if not any("unknown capability ghost/capability" in error for error in errors):
             print(f"self-test FAILED: unknown capability was accepted: {errors}")
             return 1
@@ -1022,7 +1334,11 @@ def _test_static_resolution(root: Path) -> None:
         "mod/cap\tnexigen_mod_tests,nexigen_mod_script,nexigen_mod_nested,"
         "nexigen_mod_negative,nexigen_mod_union,nexigen_mod_header_tests\t\n",
         encoding="utf-8")
-    rows, errors, share, _stats, _ratchet = evaluate(root, check=False)
+    risk = root / RISK
+    risk.write_text(risk.read_text(encoding="utf-8") +
+                    "mod/cap\tstandard\t0.0\tfixture risk reason\n",
+                    encoding="utf-8")
+    rows, errors, share, _stats, _ratchet = evaluate(root, check=False, today=FIXTURE_TODAY)
     owners = {(row[0], row[1]): row[2] for row in rows}
     expected = {
         ("mod/cap", "Executable owner"): "nexigen_mod_tests",
@@ -1040,7 +1356,7 @@ def _test_static_resolution(root: Path) -> None:
     # Unlisted owner: remove mod_script from the traceability row.
     saved_trace = traceability.read_text(encoding="utf-8")
     traceability.write_text(saved_trace.replace(",nexigen_mod_script", ""), encoding="utf-8")
-    _rows, errors, _share, _stats, _ratchet = evaluate(root, check=False)
+    _rows, errors, _share, _stats, _ratchet = evaluate(root, check=False, today=FIXTURE_TODAY)
     if not any("omits owner nexigen_mod_script" in error for error in errors):
         print(f"self-test FAILED: unlisted owner not rejected: {errors}")
         raise SystemExit(1)
@@ -1050,7 +1366,7 @@ def _test_static_resolution(root: Path) -> None:
     script = root / "tests/scripts/run.sh"
     saved_script = script.read_text(encoding="utf-8")
     script.write_text("# @scenario mod/cap#Executable owner\n", encoding="utf-8")
-    _rows, errors, _share, _stats, _ratchet = evaluate(root, check=False)
+    _rows, errors, _share, _stats, _ratchet = evaluate(root, check=False, today=FIXTURE_TODAY)
     if not any("duplicate annotation mod/cap#Executable owner" in error and
                "tests/mod/exec.cpp" in error and "tests/scripts/run.sh" in error
                for error in errors):
@@ -1066,7 +1382,7 @@ def _test_static_resolution(root: Path) -> None:
         "add_test(NAME nexigen_mod_script_two COMMAND bash "
         "${CMAKE_CURRENT_SOURCE_DIR}/scripts/run.sh)\n",
         encoding="utf-8")
-    _rows, errors, _share, _stats, _ratchet = evaluate(root, check=False)
+    _rows, errors, _share, _stats, _ratchet = evaluate(root, check=False, today=FIXTURE_TODAY)
     if not any("ambiguous annotation owner" in error and
                "nexigen_mod_script" in error and "nexigen_mod_script_two" in error
                for error in errors):
@@ -1079,7 +1395,7 @@ def _test_static_resolution(root: Path) -> None:
         f"# spec\n{headings}#### Scenario: Orphan scenario\n", encoding="utf-8")
     orphan = root / "tests/orphan.sh"
     orphan.write_text("# @scenario mod/cap#Orphan scenario\n", encoding="utf-8")
-    _rows, errors, _share, _stats, _ratchet = evaluate(root, check=False)
+    _rows, errors, _share, _stats, _ratchet = evaluate(root, check=False, today=FIXTURE_TODAY)
     if not any("unresolved annotation source tests/orphan.sh:1" in error
                for error in errors):
         print(f"self-test FAILED: unresolved source not rejected: {errors}")
@@ -1095,7 +1411,7 @@ def _test_gate_failures(root: Path, ratchet_path: Path, valid_rows: list[str]) -
     ratchet_path.write_text(
         "# gate\tscope\tfloor\ttarget\ttarget_date\tadr\n" +
         "".join(row + "\n" for row in valid_rows), encoding="utf-8")
-    rows, errors, _share, _stats, _ratchet = run_gate(root, output, check=False)
+    rows, errors, _share, _stats, _ratchet = run_gate(root, output, check=False, today=FIXTURE_TODAY)
     if errors or not output.is_file():
         print(f"self-test FAILED: write mode did not generate map: {errors}")
         raise SystemExit(1)
@@ -1108,7 +1424,7 @@ def _test_gate_failures(root: Path, ratchet_path: Path, valid_rows: list[str]) -
     cells[2] = "nexigen_wrong_tests"
     stale = "\n".join([lines[0], "\t".join(cells), *lines[2:]]) + "\n"
     output.write_text(stale, encoding="utf-8")
-    _rows, errors, _share, _stats, _ratchet = run_gate(root, output, check=True)
+    _rows, errors, _share, _stats, _ratchet = run_gate(root, output, check=True, today=FIXTURE_TODAY)
     if not any("changed row" in error and "1" in error for error in errors):
         print(f"self-test FAILED: stale map drift not reported with count: {errors}")
         raise SystemExit(1)
@@ -1116,7 +1432,7 @@ def _test_gate_failures(root: Path, ratchet_path: Path, valid_rows: list[str]) -
         print("self-test FAILED: --check rewrote the scenario map")
         raise SystemExit(1)
     output.unlink()
-    _rows, errors, _share, _stats, _ratchet = run_gate(root, output, check=True)
+    _rows, errors, _share, _stats, _ratchet = run_gate(root, output, check=True, today=FIXTURE_TODAY)
     if not any("missing" in error for error in errors) or output.exists():
         print(f"self-test FAILED: missing map not handled read-only: {errors}")
         raise SystemExit(1)
@@ -1125,7 +1441,7 @@ def _test_gate_failures(root: Path, ratchet_path: Path, valid_rows: list[str]) -
     core_test = root / "tests/core/core_test.cpp"
     saved = core_test.read_text(encoding="utf-8")
     core_test.write_text("// @scenario core/result#Missing scenario\n", encoding="utf-8")
-    rows, errors, _share, _stats, _ratchet = run_gate(root, output, check=False)
+    rows, errors, _share, _stats, _ratchet = run_gate(root, output, check=False, today=FIXTURE_TODAY)
     if not errors or output.read_text(encoding="utf-8") != "sentinel\n":
         print(f"self-test FAILED: write mode mutated map despite errors: {errors}")
         raise SystemExit(1)
@@ -1156,6 +1472,10 @@ def _test_ci_evidence(root: Path, traceability: Path) -> None:
     spec.mkdir(parents=True)
     (spec / "spec.md").write_text(
         "# spec\n#### Scenario: Smoke is run in CI\n", encoding="utf-8")
+    risk = root / RISK
+    saved_risk = risk.read_text(encoding="utf-8")
+    risk.write_text(saved_risk + "packaging\tstandard\t0.0\tfixture risk reason\n",
+                    encoding="utf-8")
     packaging = root / "tests/packaging"
     packaging.mkdir(parents=True)
     smoke = packaging / "smoke_test.sh"
@@ -1165,7 +1485,7 @@ def _test_ci_evidence(root: Path, traceability: Path) -> None:
         saved_trace.replace("packaging\tnexigen_packaging_tests\t",
                             "packaging\tnexigen_packaging_tests,ci:packaging-smoke\t"),
         encoding="utf-8")
-    rows, errors, _share, _stats, _ratchet = evaluate(root, check=False)
+    rows, errors, _share, _stats, _ratchet = evaluate(root, check=False, today=FIXTURE_TODAY)
     if errors or not any(row[1] == "Smoke is run in CI" and
                          row[2] == "ci:packaging-smoke" for row in rows):
         print(f"self-test FAILED: valid ci evidence not accepted: errors={errors} rows={rows}")
@@ -1174,7 +1494,7 @@ def _test_ci_evidence(root: Path, traceability: Path) -> None:
         "# id\tworkflow\tjob\tpath\n"
         "packaging-smoke\tci.yml\tmissing\ttests/packaging/smoke_test.sh\n",
         encoding="utf-8")
-    _rows, errors, _share, _stats, _ratchet = evaluate(root, check=False)
+    _rows, errors, _share, _stats, _ratchet = evaluate(root, check=False, today=FIXTURE_TODAY)
     if not any("ci-evidence" in error and "packaging-smoke" in error and
                "ci.yml" in error and "missing" in error for error in errors):
         print(f"self-test FAILED: invalid ci evidence row not rejected: {errors}")
@@ -1184,7 +1504,15 @@ def _test_ci_evidence(root: Path, traceability: Path) -> None:
     (spec / "spec.md").unlink()
     spec.rmdir()
     packaging.rmdir()
+    risk.write_text(saved_risk, encoding="utf-8")
     traceability.write_text(saved_trace, encoding="utf-8")
+
+
+def _cli_today(text: str) -> _dt.date:
+    day = _parse_iso_date(text)
+    if day is None:
+        raise argparse.ArgumentTypeError("--today must be YYYY-MM-DD")
+    return day
 
 
 def main() -> int:
@@ -1192,6 +1520,9 @@ def main() -> int:
     parser.add_argument("--root", default=".")
     parser.add_argument("--output", default=DEFAULT_OUTPUT)
     parser.add_argument("--check", action="store_true")
+    parser.add_argument("--today", type=_cli_today, default=_dt.date.today(),
+                        metavar="YYYY-MM-DD",
+                        help="override the target-date clock for deterministic checks")
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args()
     if args.self_test:
@@ -1200,7 +1531,8 @@ def main() -> int:
     output = Path(args.output)
     if not output.is_absolute():
         output = root / output
-    rows, errors, share, stats, ratchet_rows = run_gate(root, output, args.check)
+    rows, errors, share, stats, ratchet_rows = run_gate(
+        root, output, args.check, args.today)
     if args.check and ratchet_rows:
         for scope, (floor, target, _date) in ratchet_rows.items():
             if scope == "-":
@@ -1216,7 +1548,15 @@ def main() -> int:
             print(message)
         print(f"scenario: {len(errors)} violation(s)")
         return 1
-    print(f"scenario: {len(rows)} bound scenario(s), share {share:.2f}% -> {output}")
+    below_floor = sum(
+        1 for message in errors
+        if re.match(r"scenario: capability .+ bound share .+ is below floor ", message))
+    tier_critical = stats.get("tier:critical", (0, 0, 0.0))[2]
+    tier_standard = stats.get("tier:standard", (0, 0, 0.0))[2]
+    tier_low = stats.get("tier:low", (0, 0, 0.0))[2]
+    print(f"scenario: {len(rows)} bound scenario(s), share {share:.2f}%, "
+          f"tier:critical {tier_critical:.2f}%, tier:standard {tier_standard:.2f}%, "
+          f"tier:low {tier_low:.2f}%, capabilities_below_floor {below_floor} -> {output}")
     return 0
 
 

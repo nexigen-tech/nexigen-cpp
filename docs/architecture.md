@@ -20,9 +20,9 @@
 | `cli_tools` | 20 |
 | `capabilities` | 198 |
 | `requirements` | 1534 |
-| `scenarios` | 4387 |
-| `adrs` | 89 |
-| `archived_changes` | 373 |
+| `scenarios` | 4394 |
+| `adrs` | 90 |
+| `archived_changes` | 374 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение и принципы
@@ -2110,7 +2110,7 @@ python3 cmake/release_bar.py --skip-heavy  # без повторного coverag
 | fuzzing | шесть целей и 48-часовой/30-дневный статус `quality/fuzz-status.tsv` |
 | mutation | Mull по `core`/`chrono`/`com`, score против ratchet |
 | latency | `quality/latency.tsv` против `quality/latency-budget.tsv` и `quality/latency-history.tsv` (бюджет/регрессия, ADR 0039; ночной артефакт) |
-| traceability | capability → тест (198/198) и scenario-map ratchet: **1 478 / 4 387 = 33.69 %** сценариев (глобальный floor 33.69, target 100; staged module floors `app` 59.17, `recorder` 55.49, `hub` 40.0, `tracing` 19.55, `com` 68.02, `exec` 61.43, `metrics` 23.68, `logging` 42.06, `chrono` 24.46, `core` 8.63, `canopen` 50.45, `hw` 45.13, `synchro` 100.0; ADR 0072, ADR 0083, ADR 0085, ADR 0087, ADR 0089) |
+| traceability | capability → тест (198/198) и risk-tiered scenario-map ratchet: **1 485 / 4 394 = 33.80 %** сценариев (глобальный floor 33.79, residual 2 909, 70 gates; tiers `critical` 50.05 → 100 к 2027-12-31, `standard` 25.34 и `low` 15.91 floor-only; staged module floors `app` 59.17, `recorder` 55.49, `hub` 40.0, `tracing` 19.55, `com` 68.02, `exec` 61.43, `metrics` 23.68, `logging` 42.06, `chrono` 24.46, `core` 8.63, `canopen` 50.45, `hw` 45.13, `synchro` 100.0; ADR 0072, ADR 0083, ADR 0085, ADR 0087, ADR 0089, ADR 0091) |
 | safety | матрица `docs/safety/traceability.md` с owner/date |
 | maintainability | fan-in ≤150, installed-header count, header/cpp ratio, shim budget, foundational cap |
 | header-cost | `cmake/measure_header_cost.py` по `build-release-com/compile_commands.json`: протокол warmup+interleaved (9 колонок `runs`/`spread_pct`), выборка 49 заголовков, максимум выборки ≤ 5000 мс, в отчёте медиана/p95 и худший spread (SKIP без configured build); графовые метрики решают, тайминг подтверждает (ADR 0060, ADR 0065) |

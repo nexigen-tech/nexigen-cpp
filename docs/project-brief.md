@@ -19,9 +19,9 @@
 | `cli_tools` | 20 |
 | `capabilities` | 198 |
 | `requirements` | 1534 |
-| `scenarios` | 4387 |
-| `adrs` | 89 |
-| `archived_changes` | 373 |
+| `scenarios` | 4394 |
+| `adrs` | 90 |
+| `archived_changes` | 374 |
 <!-- architecture-facts:end -->
 
 ## 1. Что это
@@ -222,15 +222,18 @@ scripts/run-test-matrix.sh -j 64   # авторитетная 8-ячеечная
   `--tier viewers` (headless-контракт без coverage). COM без вьюверов
   использует scope `com`, non-COM — `-`.
 - **Traceability**: `cmake/check_traceability.py` (198/198 capability) и
-  `cmake/gen_scenario_map.py --check` (1 478 / 4 387 сценариев = **33.69 %**,
-  глобальный floor **33.69**, target 100; staged module floors `app` 59.17,
-  `recorder` 55.49, `hub` 40.0, `tracing` 19.55, `com` 68.02, `exec` 61.43,
-  `metrics` 23.68, `logging` 42.06, `chrono` 24.46, `core` 8.63, `canopen`
-  50.45, `hw` 45.13, `synchro` 100.0; ADR 0072, ADR 0083, ADR 0085, ADR 0087,
-  ADR 0089; CTest `nexigen_scenario_map_selftest`,
-  `nexigen_scenario_map_soundness_test`). Сканер принимает аннотации под
-  `tests/` и tool-local `tools/*/tests/`. Остаточные 2 909 сценариев
-  закрываются следующими волнами.
+  risk-tiered `cmake/gen_scenario_map.py --check` (1 485 / 4 394 сценариев =
+  **33.80 %**, глобальный floor **33.79**, residual 2 909, 70 gates; tiers
+  `critical` 50.05 → 100 к 2027-12-31, `standard` 25.34 и `low` 15.91
+  floor-only; неизменные staged module floors `app` 59.17, `recorder` 55.49,
+  `hub` 40.0, `tracing` 19.55, `com` 68.02, `exec` 61.43, `metrics` 23.68,
+  `logging` 42.06, `chrono` 24.46, `core` 8.63, `canopen` 50.45, `hw` 45.13,
+  `synchro` 100.0; ADR 0072, ADR 0083, ADR 0085, ADR 0087, ADR 0089, ADR 0091;
+  CTest `nexigen_scenario_map_selftest`,
+  `nexigen_scenario_map_soundness_test`, `nexigen_traceability_risk_test`).
+  Реестр `quality/traceability-risk.tsv` задаёт 198 per-capability tiers и
+  shrink-only floors; сканер принимает аннотации под `tests/` и tool-local
+  `tools/*/tests/`. Остаточные 2 909 сценариев закрываются следующими волнами.
 - **Compile surface**: `cmake/check_json_free.py`,
   `check_build_budget.py`, `check_header_closure.py`, `check_header_size.py`;
   текущие значения —

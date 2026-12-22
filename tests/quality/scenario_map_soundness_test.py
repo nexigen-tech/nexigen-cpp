@@ -20,6 +20,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[2]
 GEN_MAP = REPO_ROOT / "cmake" / "gen_scenario_map.py"
 CHECK_TRACEABILITY = REPO_ROOT / "cmake" / "check_traceability.py"
+RISK = "quality/traceability-risk.tsv"
 
 MARKER = "@" + "scenario"
 
@@ -63,6 +64,13 @@ class Fixture:
                    annotation_line("//", "core/result", "Success is representable") +
                    "void test() {}\n")
         self.write("quality/traceability.tsv", traceability)
+        self.write_risk("core/result")
+
+    def write_risk(self, *capabilities: str) -> None:
+        lines = ["# capability\ttier\tfloor\treason"]
+        lines.extend(f"{capability}\tstandard\t0.0\tfixture reason"
+                     for capability in capabilities)
+        self.write(RISK, "\n".join(lines) + "\n")
 
 
 def run_gate(script: Path, root: Path, *extra: str) -> subprocess.CompletedProcess[str]:
@@ -168,6 +176,7 @@ class ScenarioMapSoundnessTest(unittest.TestCase):
         fixture.write("quality/traceability.tsv",
                       "# capability\ttests\tnote\n"
                       "packaging\tci:packaging-smoke\t\n")
+        fixture.write_risk("packaging")
         return fixture
 
     def test_ci_evidence_resolves_to_workflow_job_step(self) -> None:
