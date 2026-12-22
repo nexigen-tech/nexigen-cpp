@@ -823,6 +823,19 @@ void test_metrics_worker_thread_settings() {
     NX_CHECK(merged.options.background_cpus.empty());
     NX_CHECK(::unsetenv("NEXIGEN_METRICS_CORE_MASK") == 0);
 
+    // File-only mode skips the documented environment interval override;
+    // apply_environment=true still applies it.
+    NX_CHECK(::setenv("NEXIGEN_METRICS_COLLECT_INTERVAL_NS", "42", 1) == 0);
+    {
+        metrics::Settings file_only{};
+        NX_CHECK(load_metrics_settings(core::SettingsPath{path}, file_only, false).has_value());
+        NX_CHECK(file_only.options.collect_interval == std::chrono::nanoseconds{0});
+        NX_CHECK(file_only.diagnostics.empty());
+    }
+    NX_CHECK(load_metrics_settings(core::SettingsPath{path}, merged).has_value());
+    NX_CHECK(merged.options.collect_interval == std::chrono::nanoseconds{42});
+    NX_CHECK(::unsetenv("NEXIGEN_METRICS_COLLECT_INTERVAL_NS") == 0);
+
     // A non-object settings document is rejected with one diagnostic.
     write(path, "[]");
     metrics::Settings rejected{};

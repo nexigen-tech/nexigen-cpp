@@ -93,6 +93,9 @@ void to_json(nlohmann::json& j, const Settings& settings);
 ///
 /// @param path Explicit settings file; empty disables the file source.
 /// @param out Destination merged settings, populated even on failure.
+/// @param apply_environment When `true` (default) the documented environment
+///        overrides are applied after the file merge; when `false` the
+///        environment is ignored and only defaults and the file contribute.
 /// @return `core::ErrorCode::Ok` when no diagnostic was recorded,
 ///         `core::ErrorCode::InvalidArgument` when a value, type, or JSON
 ///         problem was recorded, or `core::ErrorCode::SystemError` when a
@@ -101,8 +104,8 @@ void to_json(nlohmann::json& j, const Settings& settings);
 ///       explicit"; requirement "Merge precedence is deterministic";
 ///       requirement "Invalid input degrades to best effort"; requirement
 ///       "Settings loading is cold path only".
-[[nodiscard]] core::Status load_chrono_settings(const core::SettingsPath& path,
-                                                Settings& out) noexcept;
+[[nodiscard]] core::Status load_chrono_settings(const core::SettingsPath& path, Settings& out,
+                                                bool apply_environment = true) noexcept;
 
 /// @brief Map merged settings into a provider construction config.
 ///

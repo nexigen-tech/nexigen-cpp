@@ -31,6 +31,18 @@ void test_tracing_worker_thread_settings() {
     NX_CHECK(merged.options.background_cpus.empty());
     NX_CHECK(::unsetenv("NEXIGEN_TRACING_CORE_MASK") == 0);
 
+    // File-only mode skips the documented environment overrides.
+    NX_CHECK(::setenv("NEXIGEN_TRACING_MAX_TRACERS", "32", 1) == 0);
+    {
+        tracing::Settings file_only{};
+        NX_CHECK(load_tracing_settings(core::SettingsPath{path}, file_only, false).has_value());
+        NX_CHECK(file_only.options.max_tracers == 16U);
+        NX_CHECK(file_only.diagnostics.empty());
+    }
+    NX_CHECK(load_tracing_settings(core::SettingsPath{path}, merged).has_value());
+    NX_CHECK(merged.options.max_tracers == 32U);
+    NX_CHECK(::unsetenv("NEXIGEN_TRACING_MAX_TRACERS") == 0);
+
     nlohmann::json json;
     to_json(json, merged);
     NX_CHECK(!json.contains("worker_thread"));

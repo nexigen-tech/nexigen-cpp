@@ -765,8 +765,8 @@ void test_dependency_gating_gate_off() {
 /// Settings files the supervisor cannot write fail the start before any child
 /// is forked (one case per generated document).
 void test_manager_settings_write_failures() {
-    for (const char* blocked :
-         {"logging.json", "metrics.json", "tracing.json", "application.json"}) {
+    for (const char* blocked : {"logging.json", "metrics.json", "tracing.json", "chrono.json",
+                                "supervision.json", "application.json"}) {
         const std::string root = unique_dir("settings_write");
         app::RunIdentity identity{};
         identity.run_id = "run-1";

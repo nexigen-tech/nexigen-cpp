@@ -266,15 +266,26 @@ load_or_default_settings(int argc, const char* const argv[], std::string_view ap
         return loaded;
     }
 
-    loaded.settings = app::Settings::create(std::string(app_name));
+    const core::Status result = app::load_app_settings(app::AppSettingsPaths{}, loaded.settings);
+    if (!result) {
+        return std::unexpected(ApplicationCreateError{
+            result.error(),
+            format_settings_diagnostics(loaded.settings) +
+                "app: settings failed: " + std::string(core::to_string(result.error())) + "\n"});
+    }
     // The aggregate default has metric harvesting disabled (interval 0). A
     // standalone quickstart still expects its counters to reach the recorder,
-    // so the no-settings path enables the normal one-second harvest cadence. A
-    // supplied settings file keeps whatever it says.
-    loaded.settings.metrics.options.collect_interval = std::chrono::seconds{1};
+    // so the no-settings path enables the normal one-second harvest cadence
+    // unless a documented environment override selected a cadence already.
+    if (loaded.settings.metrics.options.collect_interval == std::chrono::nanoseconds{0}) {
+        loaded.settings.metrics.options.collect_interval = std::chrono::seconds{1};
+    }
     auto parsed = parse_identity_only(argc, argv, loaded.settings);
     if (!parsed) {
         return std::unexpected(parsed.error());
+    }
+    if (parsed->settings.app_name.empty()) {
+        parsed->settings.app_name = std::string(app_name);
     }
     return *parsed;
 }
@@ -282,6 +293,10 @@ load_or_default_settings(int argc, const char* const argv[], std::string_view ap
 // --- ApplicationSupervision compiled declaration surface -------------------
 
 /// @brief Owned supervision channels and optional PHM/EM/SM handles.
+///
+/// Supervision is enabled when the loaded snapshot `supervision.function_group`
+/// or the `NEXIGEN_FUNCTION_GROUP` environment fallback is non-empty; the
+/// snapshot group takes precedence over the environment value.
 class ApplicationSupervision::Impl {
 public:
     /// @brief Copy a bounded name into a fixed SM request buffer.
@@ -337,6 +352,8 @@ ApplicationSupervision::~ApplicationSupervision() = default;
 core::Result<void, ApplicationCreateError>
 ApplicationSupervision::initialize(com::Node& node, const SupervisionSettings& settings,
                                    std::string_view app_id, std::string_view app_name) noexcept {
+    // The snapshot Function Group enables supervision and wins over the
+    // environment fallback; both empty leaves the runtime unsupervised.
     const char* const environment_group = std::getenv("NEXIGEN_FUNCTION_GROUP");
     SupervisionChannels channels = resolve_supervision_channels(
         settings, app_id, app_name,

@@ -114,7 +114,6 @@ cat > "${manifest}" <<EOF
       "startup_configs": [
         {
           "state": "Running",
-          "args": ["--settings", "${run_dir}/worker/1/settings"],
           "env": {"NEXIGEN_DEMO_ROLE": "worker", "NEXIGEN_DEMO_RUN_FOREVER": "1"}
         }
       ],
@@ -128,7 +127,6 @@ cat > "${manifest}" <<EOF
       "startup_configs": [
         {
           "state": "Running",
-          "args": ["--settings", "${run_dir}/degrade/1/settings"],
           "env": {"NEXIGEN_DEMO_ROLE": "degrade", "NEXIGEN_DEMO_EXIT_AFTER_S": "${degrade_exit_s}"},
           "restart_attempts": ${restart_attempts},
           "restart_delay_s": ${restart_delay_s}
@@ -144,7 +142,6 @@ cat > "${manifest}" <<EOF
       "startup_configs": [
         {
           "state": "Running",
-          "args": ["--settings", "${run_dir}/failure/1/settings"],
           "env": {"NEXIGEN_DEMO_ROLE": "failure", "NEXIGEN_DEMO_ABORT_AFTER_S": "${failure_abort_s}"}
         }
       ],

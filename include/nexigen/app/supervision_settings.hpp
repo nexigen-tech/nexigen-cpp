@@ -59,7 +59,8 @@ struct SupervisionSettings {
     std::string checkpoint_service{}; ///< Checkpoint channel override.
     std::string health_service{};     ///< Health channel override.
     Claim claim{};                    ///< Identity-claim override (off when empty).
-    std::string function_group{};     ///< Function Group override.
+    std::string function_group{};     ///< Function Group override; non-empty enables supervision
+                                      ///< and takes precedence over `NEXIGEN_FUNCTION_GROUP`.
     std::string trigger_service{};    ///< SM trigger service override.
     bool loaded{false};               ///< Whether `supervision.json` was present.
     std::vector<core::SettingsDiagnostic> diagnostics{}; ///< Every rejected field.

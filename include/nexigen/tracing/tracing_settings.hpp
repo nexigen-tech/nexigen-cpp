@@ -82,15 +82,18 @@ void to_json(nlohmann::json& j, const Settings& settings);
 /// becomes a diagnostic while the last valid/default value is retained, so `out` is always
 /// populated best-effort.
 ///
-/// @param paths Explicit global and local source paths supplied by the caller.
+/// @param path Explicit settings file supplied by the caller.
 /// @param out Destination settings, always populated; never reset on failure.
+/// @param apply_environment When `true` (default) the documented environment
+///        overrides are applied after the file merge; when `false` the
+///        environment is ignored and only defaults and the file contribute.
 /// @return Success when no diagnostic was recorded, `InvalidArgument` when a
 ///         value/type/JSON problem was recorded, or `SystemError` when a
 ///         supplied file exists but cannot be read.
 /// @note Spec `tracing/tracing-settings`, requirements "Settings sources are
 ///       explicit", "Merge precedence matches the other subsystems", and
 ///       "Invalid input degrades to best effort"; cold path only.
-[[nodiscard]] core::Status load_tracing_settings(const core::SettingsPath& path,
-                                                 Settings& out) noexcept;
+[[nodiscard]] core::Status load_tracing_settings(const core::SettingsPath& path, Settings& out,
+                                                 bool apply_environment = true) noexcept;
 
 } // namespace nexigen::tracing

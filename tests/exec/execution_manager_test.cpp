@@ -1286,6 +1286,28 @@ void test_start_options() {
     remove_tree(settings);
 }
 
+void test_start_argv_without_snapshot_fields() {
+    const std::string root = unique_dir("argv_default");
+    std::error_code error;
+    std::filesystem::create_directories(root, error);
+    const app::RunIdentity identity = identity_for(root);
+    exec::ExecutionManager manager;
+    const std::vector<std::string> command{"/bin/sh", "-c", "printf 'ARG=%s\\n' \"$@\"", "sh"};
+    NX_CHECK(manager.start(identity, k_test_app, command, 0).has_value());
+    NX_CHECK(wait_until(
+        [&] {
+            struct stat status_info{};
+            return ::stat((identity.instance_dir + "/exit.json").c_str(), &status_info) == 0;
+        },
+        3000));
+    const std::string output = read_text(identity.instance_dir + "/stdout.log");
+    NX_CHECK(contains(output, "ARG=--app-name"));
+    NX_CHECK(contains(output, "ARG=test_app"));
+    NX_CHECK(!contains(output, "--settings"));
+    reap_supervisors();
+    remove_tree(root);
+}
+
 // --- P2 platform controls: digest, working folder, memory limit ---
 void test_platform_controls_start() {
     NX_CHECK(exec::sha256_hex("") ==
@@ -1986,6 +2008,7 @@ int main() {
     run_suite("idle_timeout_sigkill", test_idle_timeout_sigkill);
     run_suite("sigkill_after_grace", test_sigkill_after_grace);
     run_suite("start_options", test_start_options);
+    run_suite("start_argv_default", test_start_argv_without_snapshot_fields);
     run_suite("platform_controls_start", test_platform_controls_start);
     run_suite("lifecycle_edges", test_lifecycle_edges);
     run_suite("error_paths", test_error_paths);

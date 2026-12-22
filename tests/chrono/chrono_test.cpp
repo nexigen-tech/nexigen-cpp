@@ -1747,6 +1747,15 @@ void test_settings() {
         NX_CHECK(settings.options.worker_thread.cpus() ==
                  nexigen::runtime::CpuSet::from_core_mask(5));
     }
+    {
+        // File-only mode skips the environment overlay; the file `core_mask`
+        // alias (3) survives.
+        Settings settings;
+        NX_CHECK(load_chrono_settings(core::SettingsPath{path}, settings, false).has_value());
+        NX_CHECK(settings.options.worker_thread.cpus() ==
+                 nexigen::runtime::CpuSet::from_core_mask(0x3));
+        NX_CHECK(settings.diagnostics.empty());
+    }
     ::unsetenv("NEXIGEN_CHRONO_CORE_MASK");
 
     // Malformed JSON: InvalidArgument, defaults, one diagnostic.

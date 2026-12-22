@@ -81,6 +81,9 @@ void to_json(nlohmann::json& j, const Settings& settings);
 ///
 /// @param path Explicit settings file; empty means "not supplied".
 /// @param out Destination, always usable after the call.
+/// @param apply_environment When `true` (default) the documented environment
+///        overrides are applied after the file merge; when `false` the
+///        environment is ignored and only defaults and the file contribute.
 /// @return `Ok` when no diagnostic was recorded; `InvalidArgument` when a
 ///         value, type, or JSON problem was recorded; `SystemError` when a
 ///         supplied file exists but cannot be read. Missing files are not
@@ -90,7 +93,7 @@ void to_json(nlohmann::json& j, const Settings& settings);
 /// @note Spec `metrics/metrics-settings`, requirement "Invalid input degrades
 ///       to best effort".
 /// @note Cold path only: never called from a collection or sink hot path.
-[[nodiscard]] core::Status load_metrics_settings(const core::SettingsPath& path,
-                                                 Settings& out) noexcept;
+[[nodiscard]] core::Status load_metrics_settings(const core::SettingsPath& path, Settings& out,
+                                                 bool apply_environment = true) noexcept;
 
 } // namespace nexigen::metrics

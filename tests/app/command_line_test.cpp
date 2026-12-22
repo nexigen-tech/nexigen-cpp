@@ -253,6 +253,13 @@ void test_command_line_parser_errors() {
         }
     }
     {
+        auto parsed = parse_args({"--settings", "/etc/a", "--settings=/etc/b"});
+        NX_CHECK(parsed.has_value());
+        if (parsed.has_value()) {
+            NX_CHECK(parsed->settings_dir == "/etc/b");
+        }
+    }
+    {
         auto parsed = parse_args({"config"});
         // @scenario app/command-line#Positional argument is rejected
         NX_CHECK(!parsed.has_value());
@@ -326,6 +333,8 @@ void test_command_line_parser_required_directory() {
             NX_CHECK(paths.metrics.file.empty());
             NX_CHECK(paths.tracing.file.empty());
             NX_CHECK(paths.chrono.file.empty());
+            NX_CHECK(paths.supervision.file.empty());
+            NX_CHECK(paths.application.file.empty());
         }
     }
     {
@@ -351,7 +360,8 @@ void test_command_line_parser_usage() {
     // @scenario app/command-line#Usage text lists the contract
     for (const std::string_view token :
          {"-s", "--settings", "-lgl", "--log-level", "-h", "--help", "verbose", "off",
-          "logging.json", "metrics.json", "tracing.json", "chrono.json", "supervision.json"}) {
+          "logging.json", "metrics.json", "tracing.json", "chrono.json", "supervision.json",
+          "application.json"}) {
         NX_CHECK(usage.find(token) != std::string_view::npos);
     }
     NX_CHECK(usage.find("--global-settings") == std::string_view::npos);
@@ -418,6 +428,7 @@ void test_command_line_mapping() {
     NX_CHECK(paths.tracing.file.empty());
     NX_CHECK(paths.chrono.file.empty());
     NX_CHECK(paths.supervision.file.empty());
+    NX_CHECK(paths.application.file.empty());
 
     app::Settings settings{};
     settings.logging.options.initial_log_level = core::LogLevel::Debug;
@@ -596,7 +607,9 @@ void test_command_line_serialization() {
 
 void test_command_line_loading() {
     EnvGuard log_level_env{"NEXIGEN_LOG_LEVEL"};
+    EnvGuard interval_env{"NEXIGEN_METRICS_COLLECT_INTERVAL_NS"};
     log_level_env.clear();
+    interval_env.clear();
 
     const std::string dir = unique_path("app_cli_settings");
     make_dir(dir);
@@ -631,6 +644,31 @@ void test_command_line_loading() {
     NX_CHECK(status.has_value());
     NX_CHECK(!defaults.logging.loaded);
     NX_CHECK(defaults.logging.options.initial_log_level == core::LogLevel::Info);
+
+    // Without --settings the documented narrow environment overrides still
+    // reach the merged settings.
+    log_level_env.set("debug");
+    interval_env.set("42");
+    {
+        app::Settings with_env{};
+        status = app::load_app_settings(empty, with_env);
+        NX_CHECK(status.has_value());
+        NX_CHECK(!with_env.logging.loaded);
+        NX_CHECK(with_env.logging.options.initial_log_level == core::LogLevel::Debug);
+        NX_CHECK(with_env.metrics.options.collect_interval == std::chrono::nanoseconds{42});
+    }
+    interval_env.clear();
+    log_level_env.set("chatty");
+    {
+        app::Settings bad_env{};
+        status = app::load_app_settings(empty, bad_env);
+        NX_CHECK(!status.has_value());
+        if (!status.has_value()) {
+            NX_CHECK(status.error() == core::ErrorCode::InvalidArgument);
+        }
+        NX_CHECK(!bad_env.logging.diagnostics.empty());
+    }
+    log_level_env.clear();
 
     static_cast<void>(std::remove((dir + "/logging.json").c_str()));
     static_cast<void>(::rmdir(dir.c_str()));

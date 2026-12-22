@@ -172,7 +172,10 @@ constexpr std::uint64_t poll_interval_ms = 20;
         paths.metrics = make_path("metrics.json");
         paths.tracing = make_path("tracing.json");
         paths.chrono = make_path("chrono.json");
-        const core::Status loaded = app::load_app_settings(paths, settings);
+        paths.supervision = make_path("supervision.json");
+        // The snapshot must be isolated from the EM process environment: only
+        // defaults and the selected settings files contribute.
+        const core::Status loaded = app::load_app_settings(paths, settings, false);
         if (!loaded) {
             return loaded;
         }
@@ -185,6 +188,12 @@ constexpr std::uint64_t poll_interval_ms = 20;
 
     settings.metrics.sink.path = instance_file_path(stream_root, "metrics.jsonl");
     settings.metrics.sink.append = true;
+    if (!options.time_base_segment.empty()) {
+        settings.chrono.segment_name = options.time_base_segment;
+    }
+    if (!options.function_group.empty()) {
+        settings.supervision.function_group = options.function_group;
+    }
     nexigen::tracing::Settings tracing = settings.tracing();
     tracing.sink.path = instance_file_path(stream_root, "traces.jsonl");
     settings.set_tracing(std::move(tracing));
@@ -218,6 +227,20 @@ constexpr std::uint64_t poll_interval_ms = 20;
         return tracing_status;
     }
 
+    nlohmann::json chrono_json;
+    to_json(chrono_json, settings.chrono);
+    const core::Status chrono_status = write("chrono.json", chrono_json);
+    if (!chrono_status) {
+        return chrono_status;
+    }
+
+    nlohmann::json supervision_json;
+    to_json(supervision_json, settings.supervision);
+    const core::Status supervision_status = write("supervision.json", supervision_json);
+    if (!supervision_status) {
+        return supervision_status;
+    }
+
     // The resolved background core pool is delivered as a dedicated app-level
     // file: the child reads it into `app::Settings::background_cpus` and applies
     // it to every background thread it owns.
@@ -227,8 +250,6 @@ constexpr std::uint64_t poll_interval_ms = 20;
         return application_status;
     }
 
-    // The time-base history is suite-level (nexigen-chronod); no per-instance
-    // chrono settings file is generated.
     return {};
 }
 
@@ -464,9 +485,10 @@ resolve_stop_state(const std::string& resource_path, const std::string& exit_pat
 
 [[nodiscard]] std::vector<const char*> build_argv(const std::vector<std::string>& command,
                                                   const std::string& app_name_arg,
-                                                  const std::string& app_id_arg) noexcept {
+                                                  const std::string& app_id_arg,
+                                                  const std::string& settings_dir_arg) {
     std::vector<const char*> argv;
-    argv.reserve(command.size() + 5);
+    argv.reserve(command.size() + 7);
     for (const std::string& argument : command) {
         argv.push_back(argument.c_str());
     }
@@ -477,6 +499,10 @@ resolve_stop_state(const std::string& resource_path, const std::string& exit_pat
     if (!app_id_arg.empty()) {
         argv.push_back("--app-id");
         argv.push_back(app_id_arg.c_str());
+    }
+    if (!settings_dir_arg.empty()) {
+        argv.push_back("--settings");
+        argv.push_back(settings_dir_arg.c_str());
     }
     argv.push_back(nullptr);
     return argv;
@@ -520,7 +546,8 @@ void close_start_fds(int stdout_fd, int stderr_fd, int null_fd) noexcept {
 std::string StartOptions::to_string() const {
     return std::format("StartOptions(app_id={}, artifact_dir={}, settings_dir={}, "
                        "log_level={}, env={}, cpus={}, background_cpus={}, memory_limit_bytes={}, "
-                       "working_dir={}, digest={}, uid={}, gid={}, require_non_root={}, cgroup={})",
+                       "working_dir={}, digest={}, uid={}, gid={}, require_non_root={}, cgroup={}, "
+                       "settings_snapshot_dir={}, function_group={}, time_base_segment={})",
                        app_id.text(), artifact_dir, settings_dir,
                        log_level.has_value() ? std::string(core::to_string(*log_level))
                                              : std::string("inherit"),
@@ -528,7 +555,8 @@ std::string StartOptions::to_string() const {
                        working_dir, expected_executable_digest.empty() ? "none" : "set",
                        uid.has_value() ? std::to_string(*uid) : std::string("inherit"),
                        gid.has_value() ? std::to_string(*gid) : std::string("inherit"),
-                       require_non_root, cgroup_path.empty() ? std::string("none") : cgroup_path);
+                       require_non_root, cgroup_path.empty() ? std::string("none") : cgroup_path,
+                       settings_snapshot_dir, function_group, time_base_segment);
 }
 
 core::Status ExecutionManager::start(const app::RunIdentity& identity, std::string_view app_name,
@@ -564,7 +592,8 @@ core::Status ExecutionManager::start(const app::RunIdentity& identity, std::stri
 
     const std::string app_name_arg{app_name};
     const std::string app_id_arg{options.app_id.text()};
-    const std::vector<const char*> argv = build_argv(command, app_name_arg, app_id_arg);
+    const std::vector<const char*> argv =
+        build_argv(command, app_name_arg, app_id_arg, options.settings_snapshot_dir);
     ResourceMetadata metadata = ResourceMetadata::from_identity(layout.resolved, app_name, 0, 0);
 
     int pipe_fds[2]{-1, -1};

@@ -68,18 +68,19 @@ public:
     ///
     /// In addition to the base overload, `artifact_dir` relocates runtime
     /// streams (new per attempt, earlier attempts untouched),
-    /// `settings_dir` feeds the settings merge, and
-    /// `env`/`cpus` apply to the child after the inherited environment and
-    /// affinity reset and before `exec`. Identity variables take precedence
-    /// over caller-supplied `env`.
+    /// `settings_dir` and the other source-selection fields feed the generated
+    /// six-file snapshot (with `--settings <settings_snapshot_dir>` appended
+    /// after `--app-name`/`--app-id` when non-empty), and `env`/`cpus` apply to
+    /// the child after the inherited environment and affinity reset and before
+    /// `exec`. Identity variables take precedence over caller-supplied `env`.
     ///
     /// @param identity Run identity; supplies the instance directory and the
     ///        `NEXIGEN_*` variables.
     /// @param app_name Application name passed through `--app-name`.
     /// @param command Executable followed by its arguments; must be non-empty.
     /// @param timeout_s Idle timeout in seconds; 0 = no timeout.
-    /// @param options Stream root, settings sources, log level, environment,
-    ///        and CPU set.
+    /// @param options Stream root, settings sources and snapshot fields,
+    ///        environment, and CPU set.
     /// @return Success, `InvalidArgument` for an empty command, an invalid
     ///         environment entry, or an out-of-range CPU set, or `SystemError`
     ///         for layout, fork, or exec-handshake failures.

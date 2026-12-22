@@ -39,7 +39,7 @@ struct AppSettingsPaths {
 [[nodiscard]] inline std::string to_string(const AppSettingsPaths& paths) {
     return paths.to_string();
 }
-/// @brief Write the five locations as JSON (cold path).
+/// @brief Write the six locations as JSON (cold path).
 ///
 /// @param j Output JSON object with one member per subsystem location.
 /// @param paths Locations to serialize.
@@ -47,7 +47,7 @@ struct AppSettingsPaths {
 ///       JSON only (project mandate 10).
 void to_json(nlohmann::json& j, const AppSettingsPaths& paths);
 
-/// @brief Read the five locations from JSON (cold path).
+/// @brief Read the six locations from JSON (cold path).
 ///
 /// A non-object value or a mistyped member leaves the matching location
 /// unchanged; never throws under `JSON_NOEXCEPTION=1`.

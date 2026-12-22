@@ -151,7 +151,6 @@ cat > "${manifest}" <<EOF
       "startup_configs": [
         {
           "state": "Running",
-          "args": ["--settings", "${demo_root}/run/receiver/1/settings"],
           "env": {"NEXIGEN_RUN_FOREVER": "1"}
         }
       ],
@@ -168,7 +167,6 @@ cat > "${manifest}" <<EOF
       "startup_configs": [
         {
           "state": "Running",
-          "args": ["--settings", "${demo_root}/run/generator/1/settings"],
           "env": {"NEXIGEN_RUN_FOREVER": "1"},
           "dependencies": [{ "process": "receiver", "state": "running" }]
         }

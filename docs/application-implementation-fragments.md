@@ -40,7 +40,7 @@ Leading word — **outputs carry the identity, inputs report loss.** `publish<T>
 
 ---
 
-Leading word — **supervision is optional and environment-gated.** `create` enables PHM/SM/EM supervision only when `NEXIGEN_FUNCTION_GROUP` is set; otherwise no supervision handle is built and `supervised()` is false. The channel names are derived by convention — `Nexigen/PHM/<app_id>`, `Nexigen/PHM/<app_id>/health`, `Nexigen/EM/State/<app_name>`, `Nexigen/SM/State/<group>`, `Nexigen/SM/TriggerIn` — with non-empty `supervision.json` fields overriding each one.
+Leading word — **supervision is optional and enabled by the snapshot or environment.** `create` enables PHM/SM/EM supervision when the loaded snapshot `supervision.function_group` is non-empty (the snapshot group wins) or when the legacy `NEXIGEN_FUNCTION_GROUP` environment variable is non-empty; when both are empty no supervision handle is built and `supervised()` is false. The channel names are derived by convention — `Nexigen/PHM/<app_id>`, `Nexigen/PHM/<app_id>/health`, `Nexigen/EM/State/<app_name>`, `Nexigen/SM/State/<group>`, `Nexigen/SM/TriggerIn` — with non-empty `supervision.json` fields overriding each one.
 
 ---
 
@@ -64,7 +64,7 @@ Code map:
 
 - `include/nexigen/app/application.hpp` — the facade: `Application<Policy>`, the subscription/output type erasure, `create_supervision`, the two `run` overloads.
 - `include/nexigen/app/telemetry_core.hpp` — the kernel it owns (see `docs/telemetry-core.md`).
-- `include/nexigen/app/app_settings.hpp` / `app_settings_paths.hpp` — the five-subsystem `Settings` aggregate.
+- `include/nexigen/app/app_settings.hpp` / `app_settings_paths.hpp` — the six-subsystem `Settings` aggregate and its fixed six file locations (`logging.json`, `metrics.json`, `tracing.json`, `chrono.json`, `supervision.json`, `application.json`); the loader resolves `defaults -> snapshot files -> narrow env overrides -> CLI`.
 - `include/nexigen/app/command_line.hpp` — the standard application parser (`-s/--settings`, `-an/--app-name`, `-ai/--app-id`, `-lgl/--log-level`, `-h/--help`).
 - `include/nexigen/app/time_base_mode.hpp` — `TimeBaseMode::{External, Embedded}`.
 - `include/nexigen/app/supervision_channels.hpp` — the convention + override name resolver.

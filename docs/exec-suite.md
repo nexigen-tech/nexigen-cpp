@@ -72,12 +72,12 @@ nexigen-exec stop /var/run/nexigen/app/1
 | `execution_manager_name` | no | Execution-manager telemetry name recorded in logs; empty selects `nexigen-exec`. |
 | `run_id` | no | Copied into each application's identity. |
 | `run_dir` | yes | Absolute control-file root. Instances live at `<run_dir>/<app>/<instance>/`. |
-| `settings_path` | no | Absolute directory with optional `logging.json`, `metrics.json`, `tracing.json` and `chrono.json`. |
+| `settings_path` | no | Absolute deployment settings source for the generated per-instance snapshot: optional `logging.json`, `metrics.json`, `tracing.json`, `chrono.json` and `supervision.json` (`application.json` is generated from the resolved background pool). |
 | `artifacts_path` | yes | Absolute root for per-attempt logs, metrics, traces and timestamps. |
 | `log_level` | no | Suite-wide `verbose`, `debug`, `info`, `warning`, `error`, `fatal`, or `off`. |
 | `suite_restart_attempts` | no | Whole-suite relaunches for `failure` applications. Default `0`. |
 | `suite_restart_delay_s` | no | Pause before a whole-suite relaunch. Default `5`. |
-| `time_base` | no | `{"process": "<daemon app>", "segment": "/<shm name>"}`. Binds the time-base gate: dependents wait for the daemon to be `Running` **and** the published base to be `ready`. `segment` defaults to `/nexigen-timebase-<suite_id>`; a segment without a process is rejected. |
+| `time_base` | no | `{"process": "<daemon app>", "segment": "/<shm name>"}`. Binds the time-base gate: dependents wait for the daemon to be `Running` **and** the published base to be `ready`, and the resolved `segment` is written into every application snapshot `chrono.json` as `segment_name`. `segment` defaults to `/nexigen-timebase-<suite_id>`; a segment without a process is rejected. |
 | `background_cpu_affinity` | no | Suite-wide background core pool for the execution-manager logger and application workers; an application may override it. |
 | `execution_manager_control_thread` | no | Thread spec (`name`, `cpus`, `policy`, `priority`, `mode`) for the CLI/suite-supervisor control thread. |
 | `execution_manager_logger_thread` | no | Compatibility record for the EM logger thread; the logger worker follows `background_cpu_affinity`. |
@@ -100,7 +100,7 @@ accepted inputs and normalize to best-effort thread specs.
 | `instance` | yes | Safe identifier; `(app, instance)` must be unique. |
 | `app_id` | no | Telemetry identifier: 1–16 bytes from `A-Z`, `a-z`, `0-9`, `_`, `-`. Unique within the suite; defaults to `app`; a longer or malformed name is a validation error, never a truncation. Passed to the child as `--app-id`. Two different suites may reuse a code. |
 | `command` | yes | `argv[0]`, resolved through the child's `PATH` when relative. |
-| `function_group` | yes | The single Function Group this application belongs to. |
+| `function_group` | yes | The single Function Group this application belongs to; written into the generated `supervision.json` (and enables supervision in the child). |
 | `startup_configs` | yes | One or more state-dependent launch configurations: `state`, `args`, `env`, `startup_timeout_ms`, `termination_timeout_ms` (SIGTERM grace before SIGKILL, default `5000`), `restart_attempts`, `restart_delay_s`, and `dependencies`. |
 | `cpus` | no | Allowed CPU indices; empty means no affinity restriction (or the resource group default). |
 | `background_cpu_affinity` | no | Per-application override of the suite background core pool; must be a subset of the application CPUs. |
@@ -108,8 +108,8 @@ accepted inputs and normalize to best-effort thread specs.
 | `impact_on_app_suite_operability` | no | `failure`, `degrade`, or `not_impact` (default `degrade`). |
 | `type` | no | `daemon` (default) or `oneshot`; selects termination classification and readiness contract. |
 | `reporting` | no | When `true` (default), readiness must be reported before the process is `Running`; `false` enters `Running` immediately. |
-| `settings_path` | no | Directory replacing the suite-level settings directory (absolute or relative to the manifest). |
-| `log_level` | no | Per-application level overriding the suite level. |
+| `settings_path` | no | Settings source directory replacing the suite value (absolute or relative to the manifest); seeds the generated per-instance snapshot. |
+| `log_level` | no | Per-application level overriding the suite level; written into snapshot `logging.json` as `initial_log_level`. |
 | `resource_group` | no | Optional named resource-group binding. |
 | `executable_digest` | no | Optional SHA-256 hex digest of the executable. |
 | `uid` / `gid` | no | Optional target user/group for the child; `0` is rejected and `gid` requires `uid`. |
@@ -117,21 +117,62 @@ accepted inputs and normalize to best-effort thread specs.
 
 ## Settings resolution
 
-For each application the execution manager merges, in order:
+The execution manager prepares one complete, self-contained settings snapshot
+for every launch attempt under `<run_dir>/<app>/<instance>/settings/` with all
+six files: `logging.json`, `metrics.json`, `tracing.json`, `chrono.json`,
+`supervision.json` and `application.json`.
 
-1. built-in defaults;
-2. the suite `settings_path`;
-3. the application `settings_path`, which **replaces** the suite value and is
-   resolved against the manifest file's directory when relative;
-4. an explicit suite or application `log_level`.
+Per application the selected settings source starts from built-in defaults and,
+when configured, the suite `settings_path`; an application `settings_path`
+**replaces** the suite value and is resolved relative to the manifest
+directory when relative. The manager loads the source files for the five
+file-backed subsystems (`logging.json`, `metrics.json`, `tracing.json`,
+`chrono.json`, `supervision.json`) **without applying environment variables
+from the execution-manager process**, so the supervisor environment never
+leaks into a child snapshot. It then applies only its own fields:
 
-It writes the merged `logging.json`, `metrics.json` and `tracing.json` plus the resolved
-`application.json` (`background_cpus`) into `<run_dir>/<app>/<instance>/settings/`. Every
-sink path is replaced with the current attempt artifact directory, and
-`log_root_directory` is that directory. The time-base history is suite-level
-(`nexigen-chronod`), so no per-instance `chrono.json` is generated. When neither the
-suite nor the application names a `log_level`, the merged settings value is kept and
-`NEXIGEN_LOG_LEVEL` is not forced.
+- `log_root_directory` and every `sink.path` point into the current attempt
+  artifact directory; a source sink path cannot redirect the child outside it;
+- the effective suite or application `log_level` is written as
+  `initial_log_level` in `logging.json`;
+- when `time_base.process` is bound, `chrono.json` keeps the source/default
+  `required_domains`, `stale_after_ns` and `holdover_ns` while
+  `segment_name` becomes the resolved suite `time_base.segment`
+  (`/nexigen-timebase-<suite_id>` by default);
+- `supervision.json` carries the application `function_group` as
+  `function_group` while preserving source channel and claim overrides; and
+- `application.json` carries the resolved background core pool as
+  `background_cpus`.
+
+The execution manager always appends `--settings <instance_dir>/settings` to
+the child argv after the manifest arguments and the reserved `--app-name` /
+`--app-id` flags. Manifests do not need to (and should not) repeat a manual
+`--settings` in `startup_configs[].args`; when an older manifest still does,
+the application parser keeps the last value, so the execution-manager
+snapshot still wins.
+
+At application load time the resolution order is explicit and uniform:
+`built-in defaults -> snapshot files (or built-in defaults when --settings is
+absent) -> documented narrow environment overrides -> CLI overrides`. Only the
+per-subsystem variables documented by the loaders take part
+(`NEXIGEN_LOG_LEVEL`, `NEXIGEN_LOG_DIR`, `NEXIGEN_LOG_MAX_FILE_SIZE_BYTES`,
+`NEXIGEN_LOG_CPU_AFFINITY`, `NEXIGEN_LOG_RING_CAPACITY`,
+`NEXIGEN_LOG_MAX_PRODUCER_THREADS`, `NEXIGEN_LOG_MESSAGE_CAPACITY`,
+`NEXIGEN_METRICS_COLLECT_INTERVAL_NS`, `NEXIGEN_TRACING_MAX_TRACERS`,
+`NEXIGEN_TRACING_MAX_SPANS_PER_WINDOW`, `NEXIGEN_TRACING_WINDOW_NS`,
+`NEXIGEN_CHRONO_CORE_MASK`, `NEXIGEN_CHRONO_COLLECT_INTERVAL_NS`); other
+environment names do not change settings, and `NEXIGEN_FUNCTION_GROUP` remains
+the legacy supervision toggle. An explicit `NEXIGEN_LOG_LEVEL` supplied in
+`startup_configs[].env` is therefore a child-only environment override that
+wins over the snapshot when the application loads.
+
+The execution manager does **not** export an automatic `NEXIGEN_LOG_LEVEL`:
+the effective level is delivered only through snapshot `logging.json`. When
+neither the suite nor the application names a `log_level`, the merged settings
+value from the source or defaults is kept. On the standalone no-`--settings`
+path the application still applies the same documented narrow environment
+overrides; its metrics collection interval remains one second unless a
+documented environment override selected another cadence.
 
 Identity variables (`NEXIGEN_*`) always win over manifest `env` values.
 

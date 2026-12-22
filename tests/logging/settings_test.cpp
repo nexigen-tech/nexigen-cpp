@@ -256,6 +256,17 @@ void test_logging_settings_loader() {
         NX_CHECK(out.options.log_root_directory == "/tmp/opencode/logs");
         NX_CHECK(out.ring_capacity_set);
     }
+    {
+        // File-only mode ignores every environment overlay while keeping the
+        // file values and diagnostics untouched.
+        Settings out{};
+        NX_CHECK(load_logging_settings(core::SettingsPath{path}, out, false).has_value());
+        NX_CHECK(out.options.initial_log_level == LogLevel::Warning);
+        NX_CHECK(out.options.max_file_size_bytes == 1234ULL);
+        NX_CHECK(out.max_file_size_set);
+        NX_CHECK(!out.ring_capacity_set);
+        NX_CHECK(out.diagnostics.empty());
+    }
     level_env.clear();
     size_env.clear();
     ring_env.clear();
@@ -351,6 +362,14 @@ void test_logging_settings_loader() {
         NX_CHECK(!status.has_value());
         NX_CHECK(out.diagnostics.size() == 1U);
         NX_CHECK(out.diagnostics[0].source == core::SettingsSource::Environment);
+    }
+    {
+        // File-only mode skips environment diagnostics as well.
+        Settings out{};
+        const Status status = load_logging_settings(core::SettingsPath{}, out, false);
+        NX_CHECK(status.has_value());
+        NX_CHECK(out.options.initial_log_level == LogLevel::Info);
+        NX_CHECK(out.diagnostics.empty());
     }
     level_env.clear();
     ring_env.set("0");

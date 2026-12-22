@@ -58,6 +58,11 @@ SuiteLaunchPlan resolve_suite_launch(const SuiteManifest& manifest, const AppSpe
     plan.options.env = config.env;
     plan.options.cpus = spec.cpus;
     plan.options.background_cpus = resolved_background_cpus(manifest, spec);
+    plan.options.settings_snapshot_dir = std::string(instance_dir) + "/settings";
+    plan.options.function_group = spec.function_group;
+    if (!manifest.time_base_process.empty()) {
+        plan.options.time_base_segment = manifest.time_base_segment;
+    }
     plan.options.expected_executable_digest = spec.executable_digest;
     plan.options.uid = spec.uid;
     plan.options.gid = spec.gid;

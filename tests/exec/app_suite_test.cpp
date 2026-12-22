@@ -115,6 +115,29 @@ bool contains(std::string_view text, std::string_view needle) {
     return text.find(needle) != std::string_view::npos;
 }
 
+struct ScopedEnv {
+    std::string name{};
+    std::optional<std::string> previous{};
+
+    explicit ScopedEnv(const char* variable) : name(variable) {
+        const char* existing = std::getenv(variable);
+        if (existing != nullptr) {
+            previous = std::string(existing);
+        }
+    }
+    ~ScopedEnv() {
+        if (previous.has_value()) {
+            static_cast<void>(::setenv(name.c_str(), previous->c_str(), 1));
+        } else {
+            static_cast<void>(::unsetenv(name.c_str()));
+        }
+    }
+    void set(std::string_view value) {
+        static_cast<void>(::setenv(name.c_str(), std::string(value).c_str(), 1));
+    }
+    void clear() { static_cast<void>(::unsetenv(name.c_str())); }
+};
+
 bool all_lines_are_json_objects(std::string_view text) {
     bool any = false;
     std::size_t offset = 0;
@@ -1501,7 +1524,8 @@ void test_admission_control() {
 }
 
 void check_attempt_settings_documents(const exec::SuiteAppStatus& app) {
-    for (const auto* name : {"logging.json", "metrics.json", "tracing.json", "application.json"}) {
+    for (const auto* name : {"logging.json", "metrics.json", "tracing.json", "chrono.json",
+                             "supervision.json", "application.json"}) {
         const auto settings_document =
             exec::read_json_file(app.instance_dir + "/settings/" + std::string(name));
         NX_CHECK(settings_document.has_value());
@@ -1571,8 +1595,11 @@ void test_start_status_stop() {
         NX_CHECK(file_exists(app.instance_dir + "/settings/logging.json"));
         NX_CHECK(file_exists(app.instance_dir + "/settings/metrics.json"));
         NX_CHECK(file_exists(app.instance_dir + "/settings/tracing.json"));
+        NX_CHECK(file_exists(app.instance_dir + "/settings/chrono.json"));
+        NX_CHECK(file_exists(app.instance_dir + "/settings/supervision.json"));
         NX_CHECK(file_exists(app.instance_dir + "/settings/application.json"));
         // @scenario exec/app-suite#Four settings files are written
+        // @scenario exec/app-suite#Six settings files are written
         check_attempt_settings_documents(app);
     }
 
@@ -1911,6 +1938,13 @@ void test_env_affinity_and_log_level() {
     spec.cpus = nexigen::runtime::CpuSet::from_core_mask(1ULL);
     spec.log_level = core::LogLevel::Error;
     manifest.apps.push_back(spec);
+    exec::AppSpec no_env =
+        app_spec("noenv", "1", "/bin/sh", exec::ImpactOnAppSuiteOperability::Not_impact);
+    no_env.app_id = "CN_LOOP_2";
+    first_config(no_env).args = {"-c", "echo NOENV_LEVEL=${NEXIGEN_LOG_LEVEL-unset}; "
+                                       "exec sleep 60"};
+    no_env.log_level = core::LogLevel::Debug;
+    manifest.apps.push_back(no_env);
 
     std::string suite_dir;
     NX_CHECK(exec::start_suite(manifest, suite_dir).has_value());
@@ -1926,7 +1960,7 @@ void test_env_affinity_and_log_level() {
     NX_CHECK(wait_until(
         [&] {
             const std::string output = read_text(app.artifact_dir + "/stdout.log");
-            return contains(output, "SUITE_ENV=visible") && contains(output, "LEVEL=error") &&
+            return contains(output, "SUITE_ENV=visible") && contains(output, "LEVEL=debug") &&
                    contains(output, "RUN_ID=run-1") && contains(output, "APP_NAME_ENV=envapp") &&
                    contains(output, "APP_ID_ENV=unset") && contains(output, "ARG=--app-name") &&
                    contains(output, "ARG=envapp") && contains(output, "ARG=--app-id") &&
@@ -1935,6 +1969,22 @@ void test_env_affinity_and_log_level() {
         5000));
 
     const std::string child_output = read_text(app.artifact_dir + "/stdout.log");
+    // The explicit startup env override wins over the snapshot level.
+    NX_CHECK(contains(child_output, "LEVEL=debug"));
+    // The execution manager no longer exports an automatic NEXIGEN_LOG_LEVEL.
+    const exec::SuiteAppStatus no_env_app = find_app(status, "noenv");
+    NX_CHECK(wait_until(
+        [&] {
+            return contains(read_text(no_env_app.artifact_dir + "/stdout.log"),
+                            "NOENV_LEVEL=unset");
+        },
+        5000));
+    const auto no_env_logging =
+        exec::read_json_file(no_env_app.instance_dir + "/settings/logging.json");
+    NX_CHECK(no_env_logging.has_value());
+    if (no_env_logging) {
+        NX_CHECK((*no_env_logging)["initial_log_level"] == "debug");
+    }
     // @scenario exec/app-suite#Identity variables take precedence
     // @scenario exec/process-supervision#ExecutionManager identity takes precedence
     NX_CHECK(contains(child_output, "RUN_ID=run-1"));
@@ -2007,6 +2057,24 @@ void test_settings_precedence() {
         NX_CHECK(exec::write_json_file(global + "/tracing.json", document).has_value());
     }
     {
+        nlohmann::json document{{"segment_name", "/nexigen-settings-timebase"},
+                                {"required_domains", nlohmann::json::array({1U, 2U})},
+                                {"stale_after_ns", 1234},
+                                {"holdover_ns", 5678}};
+        NX_CHECK(exec::write_json_file(global + "/chrono.json", document).has_value());
+    }
+    {
+        nlohmann::json document{{"checkpoint_service", "Nexigen/PHM/CustomCP"},
+                                {"health_service", "Nexigen/PHM/CustomCP/health"},
+                                {"function_group", "SourceGroup"},
+                                {"trigger_service", "Nexigen/SM/CustomTrigger"},
+                                {"claim",
+                                 {{"channel", "Nexigen/PHM/CustomClaim"},
+                                  {"event", "Nexigen/PHM/CustomClaimEvent"},
+                                  {"interval_ms", 500}}}};
+        NX_CHECK(exec::write_json_file(global + "/supervision.json", document).has_value());
+    }
+    {
         nlohmann::json document{
             {"initial_log_level", "warning"},
             {"sink", {{"path", local + "/outside-local.jsonl"}, {"append", true}}}};
@@ -2053,6 +2121,10 @@ void test_settings_precedence() {
             exec::read_json_file(suite_default_app.instance_dir + "/settings/metrics.json");
         const auto suite_default_tracing =
             exec::read_json_file(suite_default_app.instance_dir + "/settings/tracing.json");
+        const auto suite_default_chrono =
+            exec::read_json_file(suite_default_app.instance_dir + "/settings/chrono.json");
+        const auto suite_default_supervision =
+            exec::read_json_file(suite_default_app.instance_dir + "/settings/supervision.json");
         const auto inherited_logging =
             exec::read_json_file(inherited_app.instance_dir + "/settings/logging.json");
         const auto overridden_logging = exec::read_json_file(
@@ -2062,6 +2134,8 @@ void test_settings_precedence() {
         NX_CHECK(suite_default_logging.has_value());
         NX_CHECK(suite_default_metrics.has_value());
         NX_CHECK(suite_default_tracing.has_value());
+        NX_CHECK(suite_default_chrono.has_value());
+        NX_CHECK(suite_default_supervision.has_value());
         NX_CHECK(inherited_logging.has_value());
         NX_CHECK(overridden_logging.has_value());
         NX_CHECK(replaced_logging.has_value());
@@ -2083,6 +2157,19 @@ void test_settings_precedence() {
         if (suite_default_tracing) {
             NX_CHECK((*suite_default_tracing)["sink"]["path"] ==
                      suite_default_app.artifact_dir + "/traces.jsonl");
+        }
+        if (suite_default_chrono) {
+            // @scenario exec/app-suite#Chrono attachment settings are preserved
+            NX_CHECK((*suite_default_chrono)["segment_name"] == "/nexigen-settings-timebase");
+            NX_CHECK((*suite_default_chrono)["required_domains"].size() == 2U);
+            NX_CHECK((*suite_default_chrono)["stale_after_ns"] == 1234);
+            NX_CHECK((*suite_default_chrono)["holdover_ns"] == 5678);
+        }
+        if (suite_default_supervision) {
+            // @scenario exec/app-suite#Supervision function group is written
+            NX_CHECK((*suite_default_supervision)["function_group"] == "default");
+            NX_CHECK((*suite_default_supervision)["checkpoint_service"] == "Nexigen/PHM/CustomCP");
+            NX_CHECK((*suite_default_supervision)["claim"]["channel"] == "Nexigen/PHM/CustomClaim");
         }
         if (inherited_logging) {
             NX_CHECK((*inherited_logging)["initial_log_level"] == "warning");
@@ -3698,7 +3785,7 @@ void test_effective_log_level_scenarios() {
     // @scenario exec/app-suite#Suite level applies by default
     NX_CHECK(wait_until(
         [&] {
-            return contains(read_text(inherit_app.artifact_dir + "/stdout.log"), "LEVEL=debug");
+            return contains(read_text(inherit_app.artifact_dir + "/stdout.log"), "LEVEL=unset");
         },
         5000));
     const auto inherit_logging =
@@ -3710,7 +3797,7 @@ void test_effective_log_level_scenarios() {
     // @scenario exec/app-suite#Application level overrides the suite
     NX_CHECK(wait_until(
         [&] {
-            return contains(read_text(override_app.artifact_dir + "/stdout.log"), "LEVEL=warning");
+            return contains(read_text(override_app.artifact_dir + "/stdout.log"), "LEVEL=trace");
         },
         5000));
     const auto override_logging =
@@ -3719,8 +3806,8 @@ void test_effective_log_level_scenarios() {
     if (override_logging) {
         NX_CHECK((*override_logging)["initial_log_level"] == "warning");
     }
-    // @scenario exec/app-suite#Effective level beats settings and environment
-    NX_CHECK(contains(read_text(override_app.artifact_dir + "/stdout.log"), "LEVEL=warning"));
+    // The explicit child environment override wins over the snapshot value.
+    NX_CHECK(contains(read_text(override_app.artifact_dir + "/stdout.log"), "LEVEL=trace"));
     NX_CHECK(exec::stop_suite(suite_dir, 2).has_value());
     remove_tree(root);
     remove_tree(artifacts);
@@ -4240,6 +4327,11 @@ void test_launch_settings_path_resolution() {
         exec::detail::resolve_suite_launch(manifest, relative, config, 1, root + "/instance");
     // @scenario exec/app-suite#Application path is resolved from the manifest directory
     NX_CHECK(relative_plan.options.settings_dir == root + "/config/plant");
+    NX_CHECK(relative_plan.options.settings_snapshot_dir == root + "/instance/settings");
+    NX_CHECK(relative_plan.options.function_group == relative.function_group);
+    NX_CHECK(relative_plan.options.time_base_segment.empty());
+    NX_CHECK(relative_plan.options.to_string().find(root + "/instance/settings") !=
+             std::string::npos);
 
     exec::AppSpec absolute = relative;
     absolute.settings_path = "/opt/plant";
@@ -4252,6 +4344,268 @@ void test_launch_settings_path_resolution() {
     const exec::detail::SuiteLaunchPlan inherit_plan =
         exec::detail::resolve_suite_launch(manifest, inherit, config, 1, root + "/instance");
     NX_CHECK(inherit_plan.options.settings_dir == "/etc/nexigen");
+
+    manifest.time_base_process = "time_base_app";
+    manifest.time_base_segment = "/nexigen-timebase-plan";
+    const exec::detail::SuiteLaunchPlan time_base_plan =
+        exec::detail::resolve_suite_launch(manifest, inherit, config, 1, root + "/instance");
+    NX_CHECK(time_base_plan.options.time_base_segment == "/nexigen-timebase-plan");
+}
+
+void test_suite_settings_snapshot_contract() {
+    const std::string root = unique_dir("snapshot_timebase");
+    const std::string artifacts = unique_dir("snapshot_timebase_artifacts");
+    const std::string settings = root + "/settings";
+    std::error_code error;
+    std::filesystem::create_directories(settings, error);
+    {
+        nlohmann::json chrono{{"segment_name", "/source-timebase"},
+                              {"required_domains", nlohmann::json::array({2U, 5U})},
+                              {"stale_after_ns", 111},
+                              {"holdover_ns", 222}};
+        NX_CHECK(exec::write_json_file(settings + "/chrono.json", chrono).has_value());
+    }
+    {
+        nlohmann::json supervision{{"checkpoint_service", "Nexigen/PHM/SourceCP"},
+                                   {"function_group", "SourceGroup"},
+                                   {"claim",
+                                    {{"channel", "Nexigen/PHM/SourceClaim"},
+                                     {"event", "Nexigen/PHM/SourceClaimEvent"},
+                                     {"interval_ms", 250}}}};
+        NX_CHECK(exec::write_json_file(settings + "/supervision.json", supervision).has_value());
+    }
+    exec::SuiteManifest manifest = base_manifest(root, artifacts);
+    manifest.settings_path = settings;
+    manifest.time_base_process = "time_base_app";
+    manifest.time_base_segment = "/nexigen-timebase-suite";
+    exec::AppSpec spec =
+        app_spec("snapshot_app", "1", "/bin/sh", exec::ImpactOnAppSuiteOperability::Not_impact);
+    spec.function_group = "Vehicle";
+    first_config(spec).args = {"-c", "exec sleep 60"};
+    manifest.apps.push_back(spec);
+
+    const std::string instance_dir = root + "/snapshot_app/1";
+    const exec::detail::SuiteLaunchPlan plan = exec::detail::resolve_suite_launch(
+        manifest, manifest.apps.front(), manifest.apps.front().startup_configs.front(), 1U,
+        instance_dir);
+    NX_CHECK(plan.options.settings_snapshot_dir == instance_dir + "/settings");
+    NX_CHECK(plan.options.function_group == "Vehicle");
+    NX_CHECK(plan.options.time_base_segment == "/nexigen-timebase-suite");
+
+    exec::ExecutionManager manager;
+    NX_CHECK(
+        manager.start(plan.identity, "snapshot_app", plan.command, 0, plan.options).has_value());
+    check_attempt_settings_documents(
+        exec::SuiteAppStatus{"snapshot_app", "1", instance_dir, plan.artifact_dir, 1U, {}});
+    const auto chrono = exec::read_json_file(instance_dir + "/settings/chrono.json");
+    const auto supervision = exec::read_json_file(instance_dir + "/settings/supervision.json");
+    NX_CHECK(chrono.has_value());
+    NX_CHECK(supervision.has_value());
+    if (chrono) {
+        // @scenario exec/app-suite#Suite time-base segment is applied
+        NX_CHECK((*chrono)["segment_name"] == "/nexigen-timebase-suite");
+        NX_CHECK((*chrono)["required_domains"].size() == 2U);
+        NX_CHECK((*chrono)["stale_after_ns"] == 111);
+        NX_CHECK((*chrono)["holdover_ns"] == 222);
+    }
+    if (supervision) {
+        NX_CHECK((*supervision)["function_group"] == "Vehicle");
+        NX_CHECK((*supervision)["checkpoint_service"] == "Nexigen/PHM/SourceCP");
+        NX_CHECK((*supervision)["claim"]["channel"] == "Nexigen/PHM/SourceClaim");
+    }
+    NX_CHECK(manager.stop(instance_dir, 2).has_value());
+
+    // With no resolved Function Group the source supervision value survives.
+    exec::AppSpec source_group =
+        app_spec("source_group", "1", "/bin/sh", exec::ImpactOnAppSuiteOperability::Not_impact);
+    source_group.function_group.clear();
+    first_config(source_group).args = {"-c", "exec sleep 60"};
+    const std::string source_instance = root + "/source_group/1";
+    const exec::detail::SuiteLaunchPlan source_plan = exec::detail::resolve_suite_launch(
+        manifest, source_group, source_group.startup_configs.front(), 1U, source_instance);
+    NX_CHECK(source_plan.options.function_group.empty());
+    NX_CHECK(manager
+                 .start(source_plan.identity, "source_group", source_plan.command, 0,
+                        source_plan.options)
+                 .has_value());
+    const auto source_supervision =
+        exec::read_json_file(source_instance + "/settings/supervision.json");
+    NX_CHECK(source_supervision.has_value());
+    if (source_supervision) {
+        NX_CHECK((*source_supervision)["function_group"] == "SourceGroup");
+        NX_CHECK((*source_supervision)["checkpoint_service"] == "Nexigen/PHM/SourceCP");
+    }
+    NX_CHECK(manager.stop(source_instance, 2).has_value());
+
+    remove_tree(root);
+    remove_tree(artifacts);
+}
+
+void test_launch_argv_settings_snapshot() {
+    const std::string root = unique_dir("snapshot_argv");
+    const std::string artifacts = unique_dir("snapshot_argv_artifacts");
+    exec::SuiteManifest manifest = base_manifest(root, artifacts);
+    const std::string script = "printf 'ARG=<%s>\\n' \"$@\"; exec sleep 60";
+    exec::AppSpec plain =
+        app_spec("plain", "1", "/bin/sh", exec::ImpactOnAppSuiteOperability::Not_impact);
+    plain.app_id = "PLAIN1";
+    first_config(plain).args = {"-c", script, "sh", "manifest-arg"};
+    exec::AppSpec legacy =
+        app_spec("legacy", "1", "/bin/sh", exec::ImpactOnAppSuiteOperability::Not_impact);
+    legacy.app_id = "LEGACY1";
+    first_config(legacy).args = {"-c", script, "sh", "--settings", "/old/settings"};
+    manifest.apps.push_back(plain);
+    manifest.apps.push_back(legacy);
+
+    std::string suite_dir;
+    NX_CHECK(exec::start_suite(manifest, suite_dir).has_value());
+    if (!file_exists(suite_dir + "/suite.json")) {
+        remove_tree(root);
+        remove_tree(artifacts);
+        return;
+    }
+    const exec::SuiteStatus status = read_status(suite_dir);
+    const exec::SuiteAppStatus plain_app = find_app(status, "plain");
+    const exec::SuiteAppStatus legacy_app = find_app(status, "legacy");
+    const std::string plain_snapshot = plain_app.instance_dir + "/settings";
+    const std::string legacy_snapshot = legacy_app.instance_dir + "/settings";
+    // @scenario exec/app-suite#Generated settings directory is always passed
+    NX_CHECK(wait_until(
+        [&] {
+            return contains(read_text(plain_app.artifact_dir + "/stdout.log"),
+                            "ARG=<" + plain_snapshot + ">") &&
+                   contains(read_text(legacy_app.artifact_dir + "/stdout.log"),
+                            "ARG=<" + legacy_snapshot + ">");
+        },
+        5000));
+    const std::string plain_out = read_text(plain_app.artifact_dir + "/stdout.log");
+    const std::size_t plain_positional = plain_out.find("ARG=<manifest-arg>");
+    const std::size_t plain_name = plain_out.find("ARG=<--app-name>");
+    const std::size_t plain_id = plain_out.find("ARG=<--app-id>");
+    const std::size_t plain_settings = plain_out.rfind("ARG=<--settings>");
+    const std::size_t plain_path = plain_out.find("ARG=<" + plain_snapshot + ">");
+    NX_CHECK(plain_positional != std::string::npos && plain_name != std::string::npos &&
+             plain_id != std::string::npos && plain_settings != std::string::npos &&
+             plain_path != std::string::npos);
+    NX_CHECK(plain_positional < plain_name);
+    NX_CHECK(plain_name < plain_id);
+    NX_CHECK(plain_id < plain_settings);
+    NX_CHECK(plain_settings < plain_path);
+
+    const std::string legacy_out = read_text(legacy_app.artifact_dir + "/stdout.log");
+    const std::size_t legacy_old = legacy_out.find("ARG=</old/settings>");
+    const std::size_t legacy_settings = legacy_out.rfind("ARG=<--settings>");
+    const std::size_t legacy_path = legacy_out.find("ARG=<" + legacy_snapshot + ">");
+    NX_CHECK(legacy_old != std::string::npos && legacy_settings != std::string::npos &&
+             legacy_path != std::string::npos);
+    NX_CHECK(legacy_old < legacy_settings);
+    NX_CHECK(legacy_settings < legacy_path);
+
+    NX_CHECK(exec::stop_suite(suite_dir, 2).has_value());
+    remove_tree(root);
+    remove_tree(artifacts);
+}
+
+void test_snapshot_isolated_from_em_environment() {
+    ScopedEnv log_env{"NEXIGEN_LOG_LEVEL"};
+    ScopedEnv interval_env{"NEXIGEN_METRICS_COLLECT_INTERVAL_NS"};
+    ScopedEnv chrono_env{"NEXIGEN_CHRONO_COLLECT_INTERVAL_NS"};
+    log_env.set("trace");
+    interval_env.set("not-a-number");
+    chrono_env.set("not-a-number");
+
+    // No manifest level: the source value survives and the invalid
+    // environment variables do not fail the snapshot build.
+    {
+        const std::string root = unique_dir("snapshot_em_env");
+        const std::string artifacts = unique_dir("snapshot_em_env_artifacts");
+        const std::string settings = root + "/settings";
+        std::error_code error;
+        std::filesystem::create_directories(settings, error);
+        {
+            nlohmann::json logging{{"initial_log_level", "warning"}};
+            NX_CHECK(exec::write_json_file(settings + "/logging.json", logging).has_value());
+        }
+        {
+            nlohmann::json metrics{{"collect_interval_ns", 50000000}};
+            NX_CHECK(exec::write_json_file(settings + "/metrics.json", metrics).has_value());
+        }
+        exec::SuiteManifest manifest = base_manifest(root, artifacts);
+        manifest.settings_path = settings;
+        exec::AppSpec spec =
+            app_spec("envapp", "1", "/bin/sh", exec::ImpactOnAppSuiteOperability::Not_impact);
+        first_config(spec).args = {"-c", "exec sleep 60"};
+        manifest.apps.push_back(spec);
+        std::string suite_dir;
+        NX_CHECK(exec::start_suite(manifest, suite_dir).has_value());
+        if (file_exists(suite_dir + "/suite.json")) {
+            NX_CHECK(wait_until(
+                [&] {
+                    const exec::SuiteStatus status = read_status(suite_dir);
+                    return status.state == exec::SuiteState::Running &&
+                           find_app(status, "envapp").state ==
+                               nexigen::contracts::AppState::Running;
+                },
+                5000));
+            const exec::SuiteAppStatus app = find_app(read_status(suite_dir), "envapp");
+            const auto logging = exec::read_json_file(app.instance_dir + "/settings/logging.json");
+            const auto metrics = exec::read_json_file(app.instance_dir + "/settings/metrics.json");
+            NX_CHECK(logging.has_value());
+            NX_CHECK(metrics.has_value());
+            if (logging) {
+                // @scenario exec/app-suite#Execution-manager environment does not leak
+                NX_CHECK((*logging)["initial_log_level"] == "warning");
+            }
+            if (metrics) {
+                NX_CHECK((*metrics)["collect_interval_ns"] == 50000000);
+                NX_CHECK((*metrics)["diagnostics"].empty());
+            }
+            NX_CHECK(exec::stop_suite(suite_dir, 2).has_value());
+        }
+        remove_tree(root);
+        remove_tree(artifacts);
+    }
+
+    // Manifest level beats both the source file and the EM environment.
+    {
+        const std::string root = unique_dir("snapshot_em_level");
+        const std::string artifacts = unique_dir("snapshot_em_level_artifacts");
+        const std::string settings = root + "/settings";
+        std::error_code error;
+        std::filesystem::create_directories(settings, error);
+        {
+            nlohmann::json logging{{"initial_log_level", "warning"}};
+            NX_CHECK(exec::write_json_file(settings + "/logging.json", logging).has_value());
+        }
+        exec::SuiteManifest manifest = base_manifest(root, artifacts);
+        manifest.settings_path = settings;
+        manifest.log_level = core::LogLevel::Debug;
+        exec::AppSpec spec =
+            app_spec("levelapp", "1", "/bin/sh", exec::ImpactOnAppSuiteOperability::Not_impact);
+        first_config(spec).args = {"-c", "exec sleep 60"};
+        manifest.apps.push_back(spec);
+        std::string suite_dir;
+        NX_CHECK(exec::start_suite(manifest, suite_dir).has_value());
+        if (file_exists(suite_dir + "/suite.json")) {
+            NX_CHECK(wait_until(
+                [&] {
+                    const exec::SuiteStatus status = read_status(suite_dir);
+                    return find_app(status, "levelapp").state ==
+                           nexigen::contracts::AppState::Running;
+                },
+                5000));
+            const exec::SuiteAppStatus app = find_app(read_status(suite_dir), "levelapp");
+            const auto logging = exec::read_json_file(app.instance_dir + "/settings/logging.json");
+            NX_CHECK(logging.has_value());
+            if (logging) {
+                // @scenario exec/app-suite#Effective level beats settings and environment
+                NX_CHECK((*logging)["initial_log_level"] == "debug");
+            }
+            NX_CHECK(exec::stop_suite(suite_dir, 2).has_value());
+        }
+        remove_tree(root);
+        remove_tree(artifacts);
+    }
 }
 
 void test_time_base_gate() {
@@ -4519,6 +4873,9 @@ int main() {
     run_suite("env_affinity_level", test_env_affinity_and_log_level);
     run_suite("settings_precedence", test_settings_precedence);
     run_suite("launch_settings_resolution", test_launch_settings_path_resolution);
+    run_suite("suite_settings_snapshot", test_suite_settings_snapshot_contract);
+    run_suite("launch_argv_settings", test_launch_argv_settings_snapshot);
+    run_suite("snapshot_em_env_isolation", test_snapshot_isolated_from_em_environment);
     run_suite("not_impact_retries", test_not_impact_retries_new_attempts);
     run_suite("failure_restarts_suite", test_failure_impact_restarts_suite);
     run_suite("clean_exit_is_final", test_clean_exit_is_final);

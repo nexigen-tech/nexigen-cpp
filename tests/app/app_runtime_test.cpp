@@ -21,6 +21,7 @@
 
 #include <nexigen/app/application.hpp>
 #include <nexigen/app/application_events.hpp>
+#include <nexigen/app/detail/application_impl_definitions.hpp>
 #include <nexigen/app/policies/console_policy.hpp>
 #include <nexigen/chrono/time_base_clock.hpp>
 #include <nexigen/com/event/event_channel.hpp>
@@ -31,6 +32,7 @@
 #include <nexigen/com/pubsub/subscriber.hpp>
 #include <nexigen/com/pubsub/transport_header.hpp>
 #include <nexigen/core/fault_injection.hpp>
+#include <nexigen/logging/console_logger.hpp>
 #include <nexigen/phm/health_state.hpp>
 #include <nexigen/contracts/group_state_payload.hpp>
 #include <nexigen/contracts/transition_result.hpp>
@@ -520,18 +522,120 @@ void test_app_second_instance_rejected() {
 }
 
 void test_app_settings_directory_path() {
+    EnvGuard level_env{"NEXIGEN_LOG_LEVEL"};
+    level_env.clear();
     const std::string dir = "/tmp/opencode/app-runtime-settings-" + std::to_string(::getpid());
     write_settings_directory(dir, "{}");
-    auto argv = args({"--settings", dir.c_str(), "--app-id", "FILED"});
-    auto created = TestApp::create(static_cast<int>(argv.size()), argv.data(), "runtime-file",
-                                   app::TimeBaseMode::Embedded);
-    // @scenario app/runtime#Create with a settings directory
-    NX_CHECK(created.has_value());
-    if (created.has_value() && *created) {
-        NX_CHECK((*created)->shutdown().has_value());
+    {
+        auto argv = args({"--settings", dir.c_str(), "--app-id", "FILED"});
+        auto created = TestApp::create(static_cast<int>(argv.size()), argv.data(), "runtime-file",
+                                       app::TimeBaseMode::Embedded);
+        // @scenario app/runtime#Create with a settings directory
+        NX_CHECK(created.has_value());
+        if (created.has_value() && *created) {
+            auto logger = (*created)->logger();
+            NX_CHECK(logger.has_value());
+            if (logger.has_value()) {
+                NX_CHECK((*logger)->level() == core::LogLevel::Debug);
+            }
+            NX_CHECK((*created)->shutdown().has_value());
+        }
     }
+    // An explicit child environment override wins over the snapshot value.
+    level_env.set("warning");
+    {
+        auto argv = args({"--settings", dir.c_str(), "--app-id", "FILED"});
+        auto created = TestApp::create(static_cast<int>(argv.size()), argv.data(), "runtime-file",
+                                       app::TimeBaseMode::Embedded);
+        NX_CHECK(created.has_value());
+        if (created.has_value() && *created) {
+            auto logger = (*created)->logger();
+            NX_CHECK(logger.has_value());
+            if (logger.has_value()) {
+                NX_CHECK((*logger)->level() == core::LogLevel::Warning);
+            }
+            NX_CHECK((*created)->shutdown().has_value());
+        }
+    }
+    level_env.clear();
     std::error_code error;
     std::filesystem::remove_all(dir, error);
+}
+
+void test_app_no_settings_environment() {
+    EnvGuard level_env{"NEXIGEN_LOG_LEVEL"};
+    EnvGuard interval_env{"NEXIGEN_METRICS_COLLECT_INTERVAL_NS"};
+    level_env.clear();
+    interval_env.clear();
+
+    auto argv = args({"--app-id", "ENVNO"});
+    const int argc = static_cast<int>(argv.size());
+    {
+        auto loaded =
+            app::detail::load_or_default_settings(argc, argv.data(), "runtime-env-defaults");
+        NX_CHECK(loaded.has_value());
+        if (loaded.has_value()) {
+            // Without environment overrides the standalone metrics cadence stays 1s.
+            NX_CHECK(loaded->settings.metrics.options.collect_interval == std::chrono::seconds{1});
+            NX_CHECK(loaded->settings.logging.options.initial_log_level == core::LogLevel::Info);
+            NX_CHECK(loaded->settings.app_id.text() == "ENVNO");
+        }
+    }
+
+    level_env.set("warning");
+    interval_env.set("42");
+    {
+        auto loaded = app::detail::load_or_default_settings(argc, argv.data(), "runtime-env");
+        NX_CHECK(loaded.has_value());
+        if (loaded.has_value()) {
+            NX_CHECK(loaded->settings.logging.options.initial_log_level == core::LogLevel::Warning);
+            NX_CHECK(loaded->settings.metrics.options.collect_interval ==
+                     std::chrono::nanoseconds{42});
+            NX_CHECK(loaded->settings.logging.diagnostics.empty());
+            NX_CHECK(loaded->settings.metrics.diagnostics.empty());
+        }
+    }
+    interval_env.clear();
+    level_env.set("chatty");
+    {
+        auto loaded = app::detail::load_or_default_settings(argc, argv.data(), "runtime-env-bad");
+        NX_CHECK(!loaded.has_value());
+        if (!loaded.has_value()) {
+            NX_CHECK(loaded.error() == core::ErrorCode::InvalidArgument);
+            NX_CHECK(loaded.error().message.find("settings diagnostic") != std::string::npos);
+            NX_CHECK(loaded.error().message.find("settings failed") != std::string::npos);
+        }
+    }
+    {
+        // Application::create returns the same diagnostic failure for an
+        // invalid environment override without --settings.
+        auto created =
+            TestApp::create(argc, argv.data(), "runtime-env-bad", app::TimeBaseMode::Embedded);
+        NX_CHECK(!created.has_value());
+        if (!created.has_value()) {
+            NX_CHECK(created.error() == core::ErrorCode::InvalidArgument);
+            NX_CHECK(created.error().message.find("settings diagnostic") != std::string::npos);
+            NX_CHECK(created.error().message.find("settings failed") != std::string::npos);
+        }
+    }
+    level_env.clear();
+
+    // A valid documented environment level reaches the initialized logger.
+    level_env.set("warning");
+    {
+        auto created =
+            TestApp::create(argc, argv.data(), "runtime-env", app::TimeBaseMode::Embedded);
+        NX_CHECK(created.has_value());
+        if (created.has_value() && *created) {
+            auto logger = (*created)->logger();
+            NX_CHECK(logger.has_value());
+            if (logger.has_value()) {
+                NX_CHECK((*logger)->level() == core::LogLevel::Warning);
+            }
+            NX_CHECK((*created)->shutdown().has_value());
+        }
+    }
+    level_env.clear();
 }
 
 void test_app_settings_failure_returns_diagnostics() {
@@ -1405,6 +1509,80 @@ void test_supervision_gate_and_reporting() {
 }
 
 /// Supervision channel construction fails fast on unusable service names.
+void test_supervision_snapshot_function_group() {
+    EnvGuard function_group{"NEXIGEN_FUNCTION_GROUP"};
+    function_group.clear();
+    const std::string dir =
+        "/tmp/opencode/app-runtime-snapshot-supervision-" + std::to_string(::getpid());
+    write_settings_directory(dir, "{}");
+    write_text(dir + "/supervision.json", R"({"function_group":"SnapshotGroup"})");
+
+    // A snapshot Function Group enables supervision even without the env var.
+    {
+        auto field = make_group_state_field("SnapshotGroup");
+        NX_CHECK(field.has_value());
+        auto argv =
+            args({"--settings", dir.c_str(), "--app-id", "SNAPONE", "--app-name", "snap_one"});
+        auto created = TestApp::create(static_cast<int>(argv.size()), argv.data(),
+                                       "runtime-snapone", app::TimeBaseMode::Embedded);
+        NX_CHECK(created.has_value());
+        if (created.has_value() && *created) {
+            auto app = std::move(*created);
+            NX_CHECK(app->supervised());
+            if (field.has_value()) {
+                const auto state = app->group_state();
+                NX_CHECK(state.has_value());
+                if (state.has_value()) {
+                    NX_CHECK(std::string_view(state->state) == "Off");
+                }
+            }
+            NX_CHECK(app->shutdown().has_value());
+        }
+    }
+
+    // The snapshot group wins over a conflicting environment fallback.
+    function_group.set("EnvGroup");
+    {
+        auto field = make_group_state_field("SnapshotGroup");
+        NX_CHECK(field.has_value());
+        auto argv =
+            args({"--settings", dir.c_str(), "--app-id", "SNAPTWO", "--app-name", "snap_two"});
+        auto created = TestApp::create(static_cast<int>(argv.size()), argv.data(),
+                                       "runtime-snaptwo", app::TimeBaseMode::Embedded);
+        NX_CHECK(created.has_value());
+        if (created.has_value() && *created) {
+            auto app = std::move(*created);
+            NX_CHECK(app->supervised());
+            if (field.has_value()) {
+                NX_CHECK(field->set(group_payload("Running")).has_value());
+                const auto state = app->group_state();
+                NX_CHECK(state.has_value());
+                if (state.has_value()) {
+                    NX_CHECK(std::string_view(state->state) == "Running");
+                }
+            }
+            NX_CHECK(app->shutdown().has_value());
+        }
+    }
+    function_group.clear();
+
+    // Both the snapshot and environment empty leave supervision disabled.
+    write_text(dir + "/supervision.json", "{}");
+    {
+        auto argv = args({"--settings", dir.c_str(), "--app-id", "SNAPNONE"});
+        auto created = TestApp::create(static_cast<int>(argv.size()), argv.data(),
+                                       "runtime-snapnone", app::TimeBaseMode::Embedded);
+        NX_CHECK(created.has_value());
+        if (created.has_value() && *created) {
+            NX_CHECK(!(*created)->supervised());
+            NX_CHECK((*created)->shutdown().has_value());
+        }
+    }
+
+    std::error_code error;
+    std::filesystem::remove_all(dir, error);
+}
+
 void test_supervision_channel_failures() {
     EnvGuard function_group{"NEXIGEN_FUNCTION_GROUP"};
     function_group.set("Simulation");
@@ -1746,6 +1924,7 @@ void run_app_runtime_suites() {
     run_suite("app_runtime_help", test_app_help_and_short_identity);
     run_suite("app_runtime_sighup", test_app_sighup);
     run_suite("app_runtime_files", test_app_settings_directory_path);
+    run_suite("app_runtime_no_settings_env", test_app_no_settings_environment);
     run_suite("app_runtime_bad_settings", test_app_settings_failure_returns_diagnostics);
     run_suite("app_runtime_counter_gate", test_app_counter_capacity_gate);
     run_suite("app_runtime_gauge_histogram_gates", test_app_gauge_histogram_capacity_gates);
@@ -1766,6 +1945,7 @@ void run_app_runtime_suites() {
     run_suite("app_runtime_cyclic", test_app_cyclic_run_tick);
     run_suite("app_runtime_cyclic_subscriptions", test_app_cyclic_run_subscriptions);
     run_suite("app_runtime_supervision", test_supervision_gate_and_reporting);
+    run_suite("app_runtime_supervision_snapshot", test_supervision_snapshot_function_group);
     run_suite("app_runtime_supervision_failures", test_supervision_channel_failures);
     run_suite("app_runtime_supervision_setup", test_supervision_setup_failures);
     run_suite("app_runtime_supervision_claim", test_supervision_claim_configuration);

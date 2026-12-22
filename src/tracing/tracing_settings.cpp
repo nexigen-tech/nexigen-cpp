@@ -208,9 +208,10 @@ void to_json(nlohmann::json& j, const Settings& settings) {
     j = std::move(object);
 }
 
-core::Status load_tracing_settings(const core::SettingsPath& path, Settings& out) noexcept {
-    return core::settings_io::load_settings_document(path, out, &merge_tracing_document,
-                                                     &apply_tracing_environment);
+core::Status load_tracing_settings(const core::SettingsPath& path, Settings& out,
+                                   bool apply_environment_flag) noexcept {
+    return core::settings_io::load_settings_document(
+        path, out, &merge_tracing_document, &apply_tracing_environment, apply_environment_flag);
 }
 
 } // namespace nexigen::tracing

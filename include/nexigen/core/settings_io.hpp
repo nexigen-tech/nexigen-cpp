@@ -546,6 +546,9 @@ format_settings_summary(bool loaded, std::string_view options, std::string_view 
 /// @param out Destination reset and then merged into.
 /// @param merge Module field-table merge applied to the file document.
 /// @param apply_env Module environment-overlay applier.
+/// @param apply_environment When `true` (default) the environment overlay runs
+///        after the file merge; when `false` it is skipped entirely, so only
+///        the file and built-in defaults contribute.
 /// @return `Status{}` when every present source was valid; `SystemError` when a
 ///         present file could not be read; `InvalidArgument` when a document was
 ///         malformed or a field was rejected (diagnostics retained either way).
@@ -555,7 +558,7 @@ template <class Settings>
 [[nodiscard]] inline core::Status load_settings_document(
     const SettingsPath& path, Settings& out,
     void (*merge)(const nlohmann::json& document, SettingsSource source, Settings& settings),
-    void (*apply_env)(Settings& settings)) {
+    void (*apply_env)(Settings& settings), bool apply_environment = true) {
     out = Settings{};
     bool invalid = false;
     bool system_error = false;
@@ -579,9 +582,11 @@ template <class Settings>
                        "file exists but could not be read");
     }
 
-    const std::size_t before_env = out.diagnostics.size();
-    apply_env(out);
-    invalid = invalid || out.diagnostics.size() != before_env;
+    if (apply_environment) {
+        const std::size_t before_env = out.diagnostics.size();
+        apply_env(out);
+        invalid = invalid || out.diagnostics.size() != before_env;
+    }
 
     if (system_error) {
         return std::unexpected(ErrorCode::SystemError);

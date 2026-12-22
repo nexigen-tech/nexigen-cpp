@@ -390,9 +390,10 @@ void to_json(nlohmann::json& j, const Settings& settings) {
                        {"diagnostics", std::move(diagnostics)}};
 }
 
-core::Status load_logging_settings(const core::SettingsPath& path, Settings& out) noexcept {
-    return core::settings_io::load_settings_document(path, out, &merge_document,
-                                                     &apply_environment);
+core::Status load_logging_settings(const core::SettingsPath& path, Settings& out,
+                                   bool apply_environment_flag) noexcept {
+    return core::settings_io::load_settings_document(path, out, &merge_document, &apply_environment,
+                                                     apply_environment_flag);
 }
 
 } // namespace nexigen::logging

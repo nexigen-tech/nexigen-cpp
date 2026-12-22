@@ -234,9 +234,10 @@ void apply_environment(Settings& out) {
 
 } // namespace
 
-core::Status load_chrono_settings(const core::SettingsPath& path, Settings& out) noexcept {
-    return core::settings_io::load_settings_document(path, out, &merge_document,
-                                                     &apply_environment);
+core::Status load_chrono_settings(const core::SettingsPath& path, Settings& out,
+                                  bool apply_environment_flag) noexcept {
+    return core::settings_io::load_settings_document(path, out, &merge_document, &apply_environment,
+                                                     apply_environment_flag);
 }
 
 core::Status apply_to(const Settings& settings, ProviderConfig& out) noexcept {

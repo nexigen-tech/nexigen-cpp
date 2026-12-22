@@ -63,17 +63,18 @@ using CommandLineResult = core::Result<CommandLineOptions, CommandLineError>;
 /// @note Cold path only.
 [[nodiscard]] CommandLineResult parse_command_line(std::span<const std::string_view> args) noexcept;
 
-/// @brief Map the settings directory to the four fixed subsystem files.
+/// @brief Map the settings directory to the six fixed subsystem files.
 ///
 /// The supplied directory is joined with `logging.json`, `metrics.json`,
-/// `tracing.json` and `chrono.json`; a trailing slash never produces a double
-/// slash, and an absent directory leaves every location empty.
+/// `tracing.json`, `chrono.json`, `supervision.json` and `application.json`; a
+/// trailing slash never produces a double slash, and an absent directory leaves
+/// every location empty.
 ///
 /// @param options Parsed directories; an empty entry leaves that source pair
 ///        empty (disabled).
-/// @return The four path pairs, with absent sources left empty.
+/// @return The six path pairs, with absent sources left empty.
 /// @note Spec `app/command-line`, requirement "Fixed file names produce the
-///       four settings pairs".
+///       six settings locations".
 /// @note Cold path only: performs string work, no I/O.
 [[nodiscard]] AppSettingsPaths make_app_settings_paths(const CommandLineOptions& options) noexcept;
 
@@ -91,7 +92,7 @@ using CommandLineResult = core::Result<CommandLineOptions, CommandLineError>;
 /// @note Spec `app/command-line`, requirement "App name option".
 void apply_to(const CommandLineOptions& options, Settings& settings) noexcept;
 
-/// @brief Map paths, load all four subsystems, then apply the CLI log level.
+/// @brief Map paths, load all six subsystems, then apply the CLI log level.
 ///
 /// The log level is applied even when loading reports a diagnostic, so the
 /// best-effort settings still honour the operator's override.
@@ -100,9 +101,9 @@ void apply_to(const CommandLineOptions& options, Settings& settings) noexcept;
 /// @param out Destination aggregate, populated best-effort by the loader.
 /// @return `InvalidArgument` when both directories are empty (a manually built
 ///         options value cannot load built-in defaults); otherwise the
-///         aggregate status of the four loaders.
-/// @note Spec `app/command-line`, requirement "At least one settings directory
-///       is required".
+///         aggregate status of the six loaders.
+/// @note Spec `app/command-line`, requirement "No settings directory runs on
+///       defaults and environment".
 /// @note Cold path only: called before workers start.
 [[nodiscard]] core::Status load_app_settings(const CommandLineOptions& options,
                                              Settings& out) noexcept;
@@ -110,10 +111,8 @@ void apply_to(const CommandLineOptions& options, Settings& settings) noexcept;
 /// @brief Static usage text naming every option and fixed file name.
 ///
 /// The text lists `-s/--settings`, `-lgl/--log-level`, `-an/--app-name`,
-/// `-ai/--app-id`, `-h/--help`, the
-/// accepted level spellings and the four fixed JSON file names. The caller
-/// prints it; this
-/// function never fails.
+/// `-ai/--app-id`, `-h/--help`, the accepted level spellings and the six fixed
+/// JSON file names. The caller prints it; this function never fails.
 ///
 /// @return Static-storage view of the complete usage text.
 /// @note Spec `app/command-line`, requirement "Help short-circuits with

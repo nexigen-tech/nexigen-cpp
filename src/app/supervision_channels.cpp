@@ -1,6 +1,8 @@
 // nexigen::app — supervision channel-name resolution (change
 // add-supervised-application-runtime; capability app/supervision).
 //
+// Supervision is enabled when the loaded snapshot `function_group` or the
+// `NEXIGEN_FUNCTION_GROUP` fallback is non-empty; the snapshot group wins.
 // Cold path only: resolves the names once inside `Application::create`.
 
 #include <nexigen/app/supervision_channels.hpp>
@@ -24,7 +26,7 @@ SupervisionChannels resolve_supervision_channels(const SupervisionSettings& sett
                                                  std::string_view app_id, std::string_view app_name,
                                                  std::string_view environment_function_group) {
     SupervisionChannels channels{};
-    if (environment_function_group.empty()) {
+    if (settings.function_group.empty() && environment_function_group.empty()) {
         return channels;
     }
 

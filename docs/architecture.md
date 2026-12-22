@@ -877,7 +877,11 @@ same-module ownership rule `check_link_graph.py` остаётся без baselin
   `CommandLineError`, `CommandLineDiagnostic` — холодный парсер аргументов
   (`-h/--help` короткозамыкает разбор).
 - `app::Settings` (`app_settings`), `AppSettingsPaths` — слияние
-  единственного settings-JSON на подсистему и env-переопределений.
+  шести подсистем из файлов снимка (`logging.json`, `metrics.json`,
+  `tracing.json`, `chrono.json`, `supervision.json`, `application.json`) в
+  порядке `defaults -> snapshot -> narrow env -> CLI`; `load_app_settings`
+  принимает `apply_environment = false` для сборки снимка без влияния
+  окружения EM.
 - `RunIdentity`, `telemetry_layout` (load/validate/resolve), `TelemetryPaths` —
   идентичность запуска из `NEXIGEN_*` окружения и пути трёх JSONL-потоков
   (metrics, traces, chrono).
@@ -896,11 +900,12 @@ same-module ownership rule `check_link_graph.py` остаётся без baselin
 - `Application<Policy>` — фасад для минимальных приложений: `create` → instruments/ports
   → `run` → `shutdown`; поддерживает `External`/`Embedded` time base, один вход
   и опциональный выход, диагностику объявлений и `SIGPIPE`. При непустом
-  `NEXIGEN_FUNCTION_GROUP` он дополнительно открывает надзорные каналы PHM
+  `supervision.function_group` из снимка (с приоритетом над устаревшей
+  `NEXIGEN_FUNCTION_GROUP`) он дополнительно открывает надзорные каналы PHM
   (checkpoint/health), EM (readiness) и SM (group state + trigger) и отдаёт их
   через `supervised()`, `report_checkpoint`, `report_health`, `report_ready`,
-  `group_state` и `trigger`; без переменной приложение остаётся обычным
-  рантаймом без надзорных хэндлов.
+  `group_state` и `trigger`; когда оба источника пусты, приложение остаётся
+  обычным рантаймом без надзорных хэндлов.
 
 ```mermaid
 flowchart TD
@@ -911,7 +916,7 @@ flowchart TD
     EXT --> INIT["TelemetryCore::initialize"]
     EMB --> INIT
     INIT --> DECL["counter / gauge / subscribe / publish"]
-    DECL --> SUP{"NEXIGEN_FUNCTION_GROUP set?"}
+    DECL --> SUP{"snapshot supervision.function_group<br/>or NEXIGEN_FUNCTION_GROUP set?"}
     SUP -->|yes| HANDLES["open PHM + EM + SM supervision handles"]
     SUP -->|no| GATE
     HANDLES --> GATE{"diagnostics empty?"}
@@ -1130,6 +1135,40 @@ supports 86/75/84, exec supports 17/20) перечислены в
   без выделений для одного execution-потока.
 - `root_function_group`/`root_state_query` — словарь имён и состояний RootFG
   и payload результата начального перехода.
+
+**Снимок настроек приложения.** `resolve_suite_launch`
+(`src/exec/suite/suite_launch_plan.cpp`) разрешает источник настроек (suite
+`settings_path`, заменённый при наличии `AppSpec::settings_path`), эффективный
+`log_level`, `function_group`, `background_cpus`, путь снимка
+`<instance_dir>/settings` и `time_base_segment` (когда `time_base.process`
+задан) в `StartOptions`. `write_suite_settings`
+(`src/exec/control/execution_manager.cpp`) загружает пять исходных файлов
+(`logging.json`, `metrics.json`, `tracing.json`, `chrono.json`,
+`supervision.json`) через `load_app_settings(..., apply_environment = false)` —
+окружение процесса EM в снимок не попадает — затем накладывает только
+EM-поля: путь attempt-артефактов для `log_root_directory` и sink'ов,
+`initial_log_level`, `chrono.segment_name` из `time_base.segment` (с
+сохранением `required_domains`/timeout'ов), `supervision.function_group` из
+`AppSpec` (с сохранением override-каналов) и `background_cpus` в
+`application.json`. Все шесть файлов пишутся в `instance/settings/`, а
+`ExecutionManager::build_argv` добавляет `--settings
+<instance_dir>/settings` после аргументов манифеста и `--app-name`/`--app-id`.
+Дочернее приложение загружает снимок через `app::load_or_default_settings`:
+`defaults -> snapshot -> narrow env -> CLI`; без `--settings` применяются
+дефолты и те же узкие env-переопределения. `NEXIGEN_LOG_LEVEL` EM не
+экспортирует; явный `startup_configs[].env` остаётся override'ом ребёнка.
+
+```mermaid
+flowchart LR
+    SM["SuiteManifest<br/>settings_path · log_level · time_base"] --> PLAN["resolve_suite_launch<br/>StartOptions"]
+    AS["AppSpec<br/>settings_path · function_group · background_cpu_affinity"] --> PLAN
+    PLAN --> WSS["write_suite_settings<br/>load_app_settings(..., false)"]
+    WSS --> SIX["instance/settings/<br/>logging · metrics · tracing<br/>chrono · supervision · application"]
+    SIX --> ARGV["build_argv<br/>... --app-name --app-id --settings <dir>"]
+    ARGV --> APP["Application::create<br/>load_or_default_settings"]
+    APP --> ORDER["defaults → snapshot → narrow env → CLI"]
+    APP --> SUP{"supervision.function_group<br/>non-empty or NEXIGEN_FUNCTION_GROUP?"}
+```
 
 **Фоновый пул ядер.** Единый пул задаётся в манифесте
 (`background_cpu_affinity`), приложение может его переопределить

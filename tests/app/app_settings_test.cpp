@@ -121,6 +121,25 @@ void test_settings_loaders() {
     write_text(metrics_path, R"({"core_mask":1,"max_counters":128})");
     NX_CHECK(app::load_app_settings(paths, app_settings).has_value());
 
+    // Aggregate file-only mode propagates the flag to every subsystem loader.
+    write_text(metrics_path, R"({"collect_interval_ns":50000000,"max_counters":128})");
+    interval_env.set("111");
+    tracers_env.set("32");
+    {
+        app::Settings isolated{};
+        NX_CHECK(app::load_app_settings(paths, isolated, false).has_value());
+        NX_CHECK(isolated.metrics.options.collect_interval == std::chrono::nanoseconds{50'000'000});
+        NX_CHECK(isolated.tracing().options.max_tracers == 16U);
+        NX_CHECK(isolated.metrics.diagnostics.empty());
+        NX_CHECK(isolated.tracing().diagnostics.empty());
+        app::Settings applied{};
+        NX_CHECK(app::load_app_settings(paths, applied).has_value());
+        NX_CHECK(applied.metrics.options.collect_interval == std::chrono::nanoseconds{111});
+        NX_CHECK(applied.tracing().options.max_tracers == 32U);
+    }
+    interval_env.clear();
+    tracers_env.clear();
+
     const std::string text = app_settings.metrics.to_string();
     NX_CHECK(text.find("worker_thread=") == std::string::npos);
     NX_CHECK(std::format("{}", app_settings.metrics) == text);

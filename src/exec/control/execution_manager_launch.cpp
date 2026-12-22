@@ -176,7 +176,6 @@ struct SupervisorContext {
     const std::string* instance_dir{nullptr};
     const std::vector<const char*>* argv{nullptr};
     std::uint64_t timeout_s{0};
-    std::string log_level{};
     std::string app_name{};
     ResourceMetadata metadata{};
 };
@@ -254,9 +253,6 @@ void apply_child_environment(const SupervisorContext& context, int setup_fd) {
     static_cast<void>(::setenv("NEXIGEN_APP_NAME", context.app_name.c_str(), 1));
     static_cast<void>(::setenv("NEXIGEN_INSTANCE_ID", resolved.instance_id.c_str(), 1));
     static_cast<void>(::setenv("NEXIGEN_INSTANCE_DIR", context.instance_dir->c_str(), 1));
-    if (!context.log_level.empty()) {
-        static_cast<void>(::setenv("NEXIGEN_LOG_LEVEL", context.log_level.c_str(), 1));
-    }
 }
 
 /// @brief Apply the child-only resource and privilege setup.
@@ -443,9 +439,6 @@ make_supervisor_context(int report_fd, int stdout_fd, int stderr_fd, int null_fd
     context.timeout_s = timeout_s;
     context.app_name = std::move(app_name);
     context.metadata = metadata;
-    if (options.log_level.has_value()) {
-        context.log_level = std::string(core::to_string(*options.log_level));
-    }
     return context;
 }
 

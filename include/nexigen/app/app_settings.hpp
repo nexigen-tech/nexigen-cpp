@@ -147,12 +147,17 @@ void to_json(nlohmann::json& j, const Settings& settings);
 ///
 /// @param paths The six explicit subsystem settings locations.
 /// @param out Destination aggregate, usable after the call.
+/// @param apply_environment When `true` (default) each subsystem applies its
+///        documented environment overrides; when `false` only defaults and the
+///        supplied files contribute, so the process environment cannot leak
+///        into the aggregate.
 /// @return `SystemError` when a supplied file could not be read; otherwise
 ///         `InvalidArgument` when any diagnostic exists; otherwise OK.
 /// @note Spec `app/settings`, requirement "App settings aggregate every
 ///       subsystem".
 /// @note Cold path only: called before workers start, never from a tick,
 ///       producer, or worker hot path.
-[[nodiscard]] core::Status load_app_settings(const AppSettingsPaths& paths, Settings& out) noexcept;
+[[nodiscard]] core::Status load_app_settings(const AppSettingsPaths& paths, Settings& out,
+                                             bool apply_environment = true) noexcept;
 
 } // namespace nexigen::app

@@ -188,7 +188,6 @@ cat > "${manifest}" <<EOF
       "startup_configs": [
         {
           "state": "Running",
-          "args": ["--settings", "${demo_root}/run/vector_receiver/1/settings"],
           "env": {"NEXIGEN_SIM_RUN_FOREVER": "1", "NEXIGEN_SIM_PERIOD_MS": "${period_ms}", "NEXIGEN_SIM_SPIN": "${sim_spin}", "NEXIGEN_SIM_RT_PRIORITY": "${rt_priority}"},
           "restart_attempts": 100,
           "restart_delay_s": 1
@@ -208,7 +207,6 @@ cat > "${manifest}" <<EOF
       "startup_configs": [
         {
           "state": "Running",
-          "args": ["--settings", "${demo_root}/run/flaky_receiver/1/settings"],
           "env": {
             "NEXIGEN_SIM_RUN_FOREVER": "1",
             "NEXIGEN_SIM_EXIT_AFTER_S": "${exit_after_s}",
@@ -234,7 +232,6 @@ cat > "${manifest}" <<EOF
       "startup_configs": [
         {
           "state": "Running",
-          "args": ["--settings", "${demo_root}/run/vector_generator/1/settings"],
           "env": {"NEXIGEN_SIM_RUN_FOREVER": "1", "NEXIGEN_SIM_PERIOD_MS": "${period_ms}"},
           "dependencies": [{ "process": "vector_receiver", "state": "running" }],
           "restart_attempts": 100,

@@ -52,6 +52,22 @@ struct StartOptions {
     ///       capability is opt-in". The child drops the capability unless this
     ///       is set; a non-root target uid is rejected by manifest validation.
     bool allow_rt_priority{false};
+    /// Generated settings snapshot directory passed to the child as
+    /// `--settings <dir>` after the manifest arguments and identity flags;
+    /// empty = do not append.
+    /// @note Spec `exec/app-suite`, requirement "Generated settings snapshot
+    ///       points at the attempt artifacts".
+    std::string settings_snapshot_dir{};
+    /// Resolved Function Group written into snapshot `supervision.json`;
+    /// empty = keep the source value.
+    /// @note Spec `exec/app-suite`, requirement "Generated settings snapshot
+    ///       points at the attempt artifacts".
+    std::string function_group{};
+    /// Resolved suite time-base segment written into snapshot `chrono.json`
+    /// `segment_name`; empty = keep the source value.
+    /// @note Spec `exec/app-suite`, requirement "Generated settings snapshot
+    ///       points at the attempt artifacts".
+    std::string time_base_segment{};
 
     /// @brief Cold-path diagnostic rendering of the launch options.
     ///

@@ -11,7 +11,6 @@ void test_supervision_channels_disabled() {
     app::SupervisionSettings settings{};
     settings.checkpoint_service = "Nexigen/PHM/Override";
     settings.health_service = "Nexigen/PHM/Override/health";
-    settings.function_group = "Motion";
     settings.trigger_service = "Nexigen/SM/CustomTrigger";
     settings.claim.channel = "Nexigen/PHM/Claim";
     settings.claim.event = "Nexigen/PHM/ClaimEvent";
@@ -26,6 +25,16 @@ void test_supervision_channels_disabled() {
     NX_CHECK(channels.group_state_service.empty());
     NX_CHECK(channels.trigger_service.empty());
     NX_CHECK(!channels.claim_enabled);
+}
+
+void test_supervision_channels_snapshot_group_enables() {
+    app::SupervisionSettings settings{};
+    settings.function_group = "SnapshotGroup";
+    const app::SupervisionChannels channels =
+        app::resolve_supervision_channels(settings, "SIM_RECV", "sim_receiver", "");
+    NX_CHECK(channels.enabled);
+    NX_CHECK(channels.function_group == "SnapshotGroup");
+    NX_CHECK(channels.group_state_service == "Nexigen/SM/State/SnapshotGroup");
 }
 
 void test_supervision_channels_convention() {
@@ -88,6 +97,7 @@ void test_supervision_channels_empty_override_falls_back() {
 
 void run_app_supervision_channels_suites() {
     run_suite("supervision_channels_off", test_supervision_channels_disabled);
+    run_suite("supervision_channels_snapshot", test_supervision_channels_snapshot_group_enables);
     run_suite("supervision_channels_conv", test_supervision_channels_convention);
     run_suite("supervision_channels_over", test_supervision_channels_override);
     run_suite("supervision_channels_fall", test_supervision_channels_empty_override_falls_back);

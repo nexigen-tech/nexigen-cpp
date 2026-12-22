@@ -880,11 +880,13 @@ int main(int argc, char** argv) {
 
 * `Application::create(argc, argv, app_name, mode)` returns
   `core::Result<std::unique_ptr<Application>, ApplicationCreateError>`. It parses the
-  standard options or builds defaults, requires a canonical non-empty `app_id`, selects
-  `TimeBaseMode::External` (default; attaches to a published base) or `Embedded`, sets
-  `SIGPIPE` to `SIG_IGN`, creates the transport node, initializes `TelemetryCore`, prepares
-  the event consumer set and constructs optional supervision when `NEXIGEN_FUNCTION_GROUP`
-  is set. A second live `Application` returns `Conflict`.
+  standard options or builds defaults plus the documented narrow environment overrides,
+  requires a canonical non-empty `app_id`, selects `TimeBaseMode::External` (default;
+  attaches to a published base) or `Embedded`, sets `SIGPIPE` to `SIG_IGN`, creates the
+  transport node, initializes `TelemetryCore`, prepares the event consumer set and
+  constructs optional supervision when the snapshot `supervision.function_group` or the
+  legacy `NEXIGEN_FUNCTION_GROUP` fallback is set (the snapshot group wins). A second live
+  `Application` returns `Conflict`.
 * Declarations between `create` and `run`: `counter(name, unit)`, `gauge(name, unit)` and
   `histogram(name, bounds, unit)` return provider-owned pointers (the meter is created
   lazily); `subscribe<T>(service, callback, ...)` attaches up to
@@ -899,7 +901,8 @@ int main(int argc, char** argv) {
 * `shutdown()` is idempotent: it drains tracing, metrics and the logger, detaches the time
   base and restores the previous `SIGPIPE` disposition. Component storage stays alive until
   the `Application` is destroyed, so previously issued handles remain memory-safe.
-* Optional supervision (`NEXIGEN_FUNCTION_GROUP`-gated, channel overrides from
+* Optional supervision (enabled by snapshot `supervision.function_group`, with the
+  `NEXIGEN_FUNCTION_GROUP` environment as fallback; channel overrides from
   `supervision.json`) exposes `supervised()`, `report_checkpoint`, `report_health`,
   `report_ready`, `group_state` and `trigger`. `logger()` and `tracer_for(scope)` expose
   the policy-created handles; `diagnostics()` returns the retained declaration failures.
@@ -953,8 +956,14 @@ Accepted value forms are `--name value`, `--name=value`, `-name value`, `-nameva
 `-name=value` (for example `-lgl=warning`). A standalone `--` ends option parsing;
 positional arguments are rejected, and use `--name=value` when a value starts with `-`. The
 directory may contain `logging.json`, `metrics.json`, `tracing.json`, `chrono.json`,
-`supervision.json` and `application.json`. Without `--settings`, built-in defaults and
-`NEXIGEN_*` environment overrides apply.
+`supervision.json` and `application.json`. Application settings resolve in the fixed order
+`built-in defaults -> snapshot/settings files (or built-in defaults when --settings is
+absent) -> documented narrow environment overrides -> CLI overrides`. Without
+`--settings`, the documented per-subsystem `NEXIGEN_*` overrides still apply (for example
+`NEXIGEN_LOG_LEVEL`, `NEXIGEN_METRICS_COLLECT_INTERVAL_NS`,
+`NEXIGEN_TRACING_MAX_TRACERS`, `NEXIGEN_CHRONO_CORE_MASK` and their documented module
+peers); unrelated environment names are ignored, and the standalone metrics collection
+interval remains one second unless an override selects another cadence.
 
 `parse_command_line` returns `CommandLineOptions` or `CommandLineError` with one
 `CommandLineDiagnostic` per finding. `make_app_settings_paths(options)` maps the settings
@@ -969,9 +978,12 @@ const nexigen::core::Status loaded = nexigen::app::load_app_settings(paths, sett
 nexigen::app::apply_to(*parsed, settings); // CLI level wins even after a load error
 ```
 
-`load_app_settings(const AppSettingsPaths&, Settings&)` loads the six subsystem files into
-`nexigen::app::Settings` best-effort; the aggregate carries `logging`, `metrics`,
-`tracing()`, `chrono`, `supervision`, `background_cpus` and `app_id`. The
+`load_app_settings(const AppSettingsPaths&, Settings&, bool apply_environment = true)`
+loads the six subsystem files into `nexigen::app::Settings` best-effort; the aggregate
+carries `logging`, `metrics`, `tracing()`, `chrono`, `supervision`, `background_cpus` and
+`app_id`. Passing `apply_environment = false` selects file-only mode (defaults plus the
+supplied files, skipping every environment overlay and diagnostic); the execution manager
+uses that mode to build child snapshots isolated from its own process environment. The
 `CommandLineOptions` overload `load_app_settings(options, settings)` combines mapping,
 loading and `apply_to`.
 
@@ -1055,9 +1067,31 @@ umbrella over `nexigen_exec_manifest`, `nexigen_exec_state_control` and
 * **`<nexigen/exec/control/execution_manager.hpp>`** — `ExecutionManager::start()`,
   `start_suite()`, `stop()`, and `status()` over explicit run/instance/suite directories;
   `<nexigen/exec/control/start_options.hpp>` carries the stream location, settings
-  sources, child environment, CPU set, and log-level override. The detached suite
+  source, child environment, CPU set, log-level override, and the generated settings
+  snapshot directory/function group/time-base segment fields. The detached suite
   supervisor holds the manifest read-only, supervises the applications and writes
   `suite.json`, `suite-state.json` and `suite-exit.json`.
+
+For every suite application attempt the execution manager writes a complete six-file
+settings snapshot into `<run_dir>/<app>/<instance>/settings/` (`logging.json`,
+`metrics.json`, `tracing.json`, `chrono.json`, `supervision.json`, `application.json`).
+The selected `settings_path` files seed the snapshot without reading the execution-manager
+process environment; the manager then points every log/metric/trace sink at the current
+attempt artifact directory, records the effective `log_level` only in `logging.json`
+(no automatic `NEXIGEN_LOG_LEVEL` export), writes the suite `time_base.segment` into
+`chrono.json` while keeping client domains/timeouts, writes the application
+`function_group` plus source overrides into `supervision.json`, and writes the resolved
+`background_cpus` into `application.json`. The manager always appends
+`--settings <instance_dir>/settings` after manifest arguments and `--app-name`/`--app-id`;
+manifests must not repeat a manual `--settings` in `args` (a repeated flag still keeps the
+last value, which is the manager snapshot). Application load precedence is
+`defaults -> snapshot -> documented narrow env overrides -> CLI`; without `--settings`,
+the same narrow environment overrides still apply and `supervision.function_group` from
+the snapshot enables supervision ahead of the legacy `NEXIGEN_FUNCTION_GROUP` fallback.
+Only the module-documented narrow variables (logging `NEXIGEN_LOG_*`, metrics
+`NEXIGEN_METRICS_COLLECT_INTERVAL_NS`, tracing `NEXIGEN_TRACING_*`, chrono
+`NEXIGEN_CHRONO_CORE_MASK`/`NEXIGEN_CHRONO_COLLECT_INTERVAL_NS`) override snapshot values
+at child load; the execution-manager process environment never seeds the snapshot.
 * **`<nexigen/exec/control/execution_manager_logging.hpp>`** — the dedicated JSONL
   execution-manager log (`execution_manager.jsonl`, app name `nexigen-exec`) and the
   control/logger thread-spec surface (`apply_execution_manager_thread_spec`,

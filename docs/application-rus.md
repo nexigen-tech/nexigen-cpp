@@ -46,6 +46,25 @@ public:
 
 Второй живой `Application` возвращает `Conflict` — `TelemetryCore` захватывает процесс-глобальное владение сигналами, а у процесса ровно один владелец. Объект heap-owned, некопируемый и неперемещаемый, потому что его адрес подпирает вложения WaitSet и заимствованные хендлы продюсера, которые возвращает `publish`.
 
+### Настройки и их порядок разрешения
+
+Настройки разрешаются в фиксированном порядке:
+`встроенные значения по умолчанию → файлы снимка/каталога настроек → узкие
+документированные переопределения окружения → CLI-переопределения`. Каталог
+`-s/--settings <dir>` опционален: при его наличии `AppSettingsPaths` отображает
+его в шесть фиксированных файлов — `logging.json`, `metrics.json`,
+`tracing.json`, `chrono.json`, `supervision.json` и `application.json`; при
+отсутствии каталога все шесть путей остаются пустыми. Без `--settings`
+приложение всё равно применяет встроенные значения по умолчанию и узкие
+переопределения окружения из документации соответствующей подсистемы (например,
+`NEXIGEN_LOG_LEVEL` или `NEXIGEN_METRICS_COLLECT_INTERVAL_NS`); прочие переменные
+игнорируются, а интервал сбора метрик в standalone-режиме по умолчанию остаётся
+одной секундой, если переопределение не задало другой. Явный `NEXIGEN_LOG_LEVEL`
+в окружении ребёнка перекрывает значение из снимка, а CLI `--log-level` перекрывает
+и снимок, и окружение. Файловый загрузчик `load_app_settings(paths, out,
+apply_environment)` поддерживает `apply_environment = false`, чтобы execution
+manager собирал снимок из одних файлов без влияния собственного окружения.
+
 ### Идентичность обязательна
 
 ```cpp
@@ -99,9 +118,18 @@ template <class T> requires com::concepts::EventPayload<T>
 
 Инструменты принадлежат провайдеру; возвращённые указатели заимствованы и валидны до уничтожения `Application`. Метр создаётся лениво на первом запросе инструмента. Подписка принимает любой trivially-copyable payload, запускает колбэк на потоке `run()` (последовательно, поэтому колбэки должны быть короткими) и сообщает о транспортных потерях через логгер по умолчанию или через явный колбэк `on_loss`. `publish` возвращает продюсера, чьи заголовки несут `app_id`; есть перегрузки для явного `com::ChannelConfig` и колбэка потерь.
 
-## Supervision опционален и гейтится окружением
+## Supervision опционален и включается снимком или окружением
 
-Когда Execution Manager запускает приложение под сьютом, он задаёт `NEXIGEN_FUNCTION_GROUP`; только тогда `create` строит хендлы PHM/SM/EM. Имена каналов выводятся по конвенции — `Nexigen/PHM/<app_id>`, `Nexigen/PHM/<app_id>/health`, `Nexigen/EM/State/<app_name>`, `Nexigen/SM/State/<group>`, `Nexigen/SM/TriggerIn` — а непустые поля `supervision.json` переопределяют каждое. Поверхность репортинга — несколько passthrough:
+Execution Manager записывает `supervision.json` в снимок запуска приложения с
+Function Group приложения в поле `function_group`. `create` включает supervision,
+когда непусто `supervision.function_group` загруженного снимка **или** непуста
+устаревшая переменная `NEXIGEN_FUNCTION_GROUP`; при обоих значениях приоритет у
+группы из снимка. Когда оба пусты, хендлы PHM/SM/EM не создаются и приложение
+работает как обычный рантайм без надзора. Имена каналов выводятся по конвенции —
+`Nexigen/PHM/<app_id>`, `Nexigen/PHM/<app_id>/health`,
+`Nexigen/EM/State/<app_name>`, `Nexigen/SM/State/<group>`,
+`Nexigen/SM/TriggerIn` — а непустые поля `supervision.json` переопределяют каждое.
+Поверхность репортинга — несколько passthrough:
 
 ```cpp
 // include/nexigen/app/application.hpp — supervision reporting
@@ -185,7 +213,7 @@ int main(int argc, char** argv) {
 
 ### 3. Приложение под надзором
 
-Под сьютом тот же `create` строит и supervision, когда Execution Manager задаёт `NEXIGEN_FUNCTION_GROUP` — без ручной обвязки node или канала здоровья:
+Под сьютом тот же `create` строит и supervision, потому что снимок `supervision.json` несёт `function_group` (устаревшая `NEXIGEN_FUNCTION_GROUP` служит только fallback) — без ручной обвязки node или канала здоровья:
 
 ```cpp
 int main(int argc, char** argv) {

@@ -27,24 +27,24 @@ struct SuiteManifest {
     std::string execution_manager_name{};                // empty = "nexigen-exec"
     std::string run_id{};                                // shared by all apps
     std::string run_dir{};                               // absolute run directory
-    std::string settings_path{};                         // absolute settings dir (or "")
+    std::string settings_path{};                         // absolute settings source dir (or "")
     std::string artifacts_path{};                        // absolute artifact root
-    std::optional<core::LogLevel> log_level{};           // suite level (or inherit)
+    std::optional<core::LogLevel> log_level{};           // suite level -> snapshot logging.json (or inherit)
     std::uint32_t suite_restart_attempts{0};             // whole-suite relaunch budget
     std::uint64_t suite_restart_delay_s{5};              // delay before a relaunch
     std::string manifest_path{};                         // absolute manifest path
     runtime::ThreadSpec execution_manager_control_thread{}; // EM control-thread placement
     runtime::ThreadSpec execution_manager_logger_thread{};  // EM logger-thread placement
-    runtime::CpuSet background_cpu_affinity{};              // suite background core pool
+    runtime::CpuSet background_cpu_affinity{};              // suite background core pool -> snapshot application.json
     std::vector<ResourceGroupConfig> resource_groups{};  // named resource limits
     TrustedPlatformConfig trusted_platform{};            // executable-digest policy
-    std::vector<SettingsDigest> settings_digests{};      // settings-file integrity
+    std::vector<SettingsDigest> settings_digests{};      // settings-source integrity (verified before snapshot build)
     std::string cgroup_root{};                           // cgroup v2 mount ("" = /sys/fs/cgroup)
     std::vector<FunctionGroupPortMapping> function_group_port_mapping{}; // authorized requesters
     std::vector<FunctionGroupConfig> function_groups{};  // declared Function Groups
     std::vector<AppSpec> apps{};                         // applications (non-empty)
     std::string time_base_process{};                     // time-base daemon name ("" = no gate)
-    std::string time_base_segment{};                     // shm segment (defaulted from suite_id)
+    std::string time_base_segment{};                     // shm segment -> snapshot chrono.json segment_name (defaulted from suite_id)
 };
 ```
 
@@ -64,16 +64,16 @@ struct AppSpec {
     std::string instance{};            // instance id (part of instance identity)
     std::string app_id{};              // 1..16 byte telemetry label (empty = app name)
     std::string command{};             // executable (resolved or absolute)
-    std::string function_group{};      // the Function Group it belongs to
+    std::string function_group{};      // the Function Group it belongs to (written to snapshot supervision.json)
     std::vector<StateDependentStartupConfig> startup_configs{}; // per-state launch config
     runtime::CpuSet cpus{};               // affinity request (empty = unrestricted)
-    runtime::CpuSet background_cpu_affinity{}; // per-app override of the suite pool
+    runtime::CpuSet background_cpu_affinity{}; // per-app override of the suite pool -> snapshot application.json
     std::uint64_t idle_timeout_s{0};   // stop sequence after this many seconds (0 = none)
     ImpactOnAppSuiteOperability impact{ImpactOnAppSuiteOperability::Degrade};
     ProcessType type{ProcessType::Daemon};
     bool reporting{true};              // report readiness before Running
-    std::string settings_path{};       // per-app settings (replaces suite value)
-    std::optional<core::LogLevel> log_level{}; // empty = use suite level
+    std::string settings_path{};       // per-app settings source (replaces suite value)
+    std::optional<core::LogLevel> log_level{}; // app level -> snapshot logging.json (empty = use suite level)
     std::string resource_group{};      // optional resource-group name
     std::string executable_digest{};   // optional SHA-256 hex
     std::optional<std::uint32_t> uid{}; // target user (0 rejected)
@@ -81,6 +81,42 @@ struct AppSpec {
     bool allow_rt_priority{false};     // keep CAP_SYS_NICE
 };
 ```
+
+### Settings snapshot and launch arguments
+
+For every launch attempt the execution manager builds a complete settings
+snapshot in `<run_dir>/<app>/<instance>/settings/` with six files:
+`logging.json`, `metrics.json`, `tracing.json`, `chrono.json`,
+`supervision.json`, and `application.json`. `settings_path` (suite) and the
+per-application `settings_path` (which replaces the suite value) are **source
+directories** for this generated snapshot: their optional `logging.json`,
+`metrics.json`, `tracing.json`, `chrono.json`, and `supervision.json` are
+loaded without applying environment variables from the execution-manager
+process. Snapshot `application.json` is generated from the manifest-resolved
+background pool as `background_cpus`.
+
+Manifest fields flow into the snapshot as follows:
+
+- `log_level` (application over `suite`) is written as `initial_log_level` into
+  `logging.json`; the execution manager does not export a duplicate
+  `NEXIGEN_LOG_LEVEL`.
+- `background_cpu_affinity` (suite pool or application override) becomes
+  `background_cpus` in `application.json`.
+- when `time_base.process` is set, the resolved `time_base.segment` is written
+  as `segment_name` in every application snapshot's `chrono.json`, preserving
+  each application's source/default `required_domains`, `stale_after_ns`, and
+  `holdover_ns`.
+- the application `function_group` is written as `function_group` into
+  `supervision.json`, preserving source channel/claim overrides.
+
+The execution manager appends `--settings <instance_dir>/settings` to the
+child argv after the manifest `startup_configs[].args` and the reserved
+`--app-name`/`--app-id` flags, so manifests do not need to duplicate
+`--settings` in `args`. A repeated `--settings` keeps the last value, so an
+older manifest that still passes a path cannot redirect the child away from
+the generated snapshot. `settings_digests` are verified against the source
+files **before** the snapshot is built, so an altered source fails startup
+instead of silently producing a different snapshot.
 
 ### Function Groups
 

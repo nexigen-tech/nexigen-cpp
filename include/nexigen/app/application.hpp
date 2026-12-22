@@ -125,9 +125,9 @@ public:
     /// When `argv` names a settings directory, the strict application parser and
     /// file loader run unchanged. Otherwise a small identity-only parser accepts
     /// `--app-name`, `--app-id`, `--log-level` and `--help`, and the remaining
-    /// settings come from `Settings::create(app_name)`. A non-empty canonical
-    /// `app_id` is mandatory; the factory never falls back to the application
-    /// name or a compiled tag.
+    /// settings come from built-in defaults plus the documented narrow
+    /// environment overrides. A non-empty canonical `app_id` is mandatory; the
+    /// factory never falls back to the application name or a compiled tag.
     ///
     /// `Embedded` publishes a local time base before `TelemetryCore::initialize`
     /// and rewrites the chrono segment for the rest of the setup. `External`

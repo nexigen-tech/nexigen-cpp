@@ -26,9 +26,9 @@ struct SuiteManifest {
     std::string execution_manager_name{};                // пусто = "nexigen-exec"
     std::string run_id{};                                // общий для всех приложений
     std::string run_dir{};                               // абсолютная run-директория
-    std::string settings_path{};                         // абсолютная директория настроек (или "")
+    std::string settings_path{};                         // абсолютный источник настроек (или "")
     std::string artifacts_path{};                        // абсолютный корень артефактов
-    std::optional<core::LogLevel> log_level{};           // уровень suite (или inherit)
+    std::optional<core::LogLevel> log_level{};           // уровень suite -> snapshot logging.json (или inherit)
     std::uint32_t suite_restart_attempts{0};             // бюджет перезапуска всего suite
     std::uint64_t suite_restart_delay_s{5};              // задержка перед перезапуском
     std::string manifest_path{};                         // абсолютный путь манифеста
@@ -36,13 +36,13 @@ struct SuiteManifest {
     runtime::ThreadSpec execution_manager_logger_thread{};  // размещение logger-потока EM
     std::vector<ResourceGroupConfig> resource_groups{};  // именованные лимиты ресурсов
     TrustedPlatformConfig trusted_platform{};            // политика дайджестов исполняемых
-    std::vector<SettingsDigest> settings_digests{};      // целостность файлов настроек
+    std::vector<SettingsDigest> settings_digests{};      // целостность исходных файлов (проверка до сборки снимка)
     std::string cgroup_root{};                           // cgroup v2 mount ("" = /sys/fs/cgroup)
     std::vector<FunctionGroupPortMapping> function_group_port_mapping{}; // авторизованные запросчики
     std::vector<FunctionGroupConfig> function_groups{};  // объявленные Function Groups
     std::vector<AppSpec> apps{};                         // приложения (непусто)
     std::string time_base_process{};                     // имя демона базы времени ("" = без гейта)
-    std::string time_base_segment{};                     // shm-сегмент (по умолчанию из suite_id)
+    std::string time_base_segment{};                     // shm-сегмент -> segment_name в snapshot chrono.json (по умолчанию из suite_id)
 };
 ```
 
@@ -62,15 +62,15 @@ struct AppSpec {
     std::string instance{};            // id экземпляра (часть идентичности экземпляра)
     std::string app_id{};              // 1..16-байтовая метка телеметрии (пусто = имя приложения)
     std::string command{};             // исполняемый файл (резолвится или абсолютный)
-    std::string function_group{};      // Function Group, к которой относится
+    std::string function_group{};      // Function Group, к которой относится (пишется в snapshot supervision.json)
     std::vector<StateDependentStartupConfig> startup_configs{}; // конфиг запуска по состоянию
     runtime::CpuSet cpus{};               // запрос аффинности (пусто = без ограничений)
     std::uint64_t idle_timeout_s{0};   // стоп-последовательность через N секунд (0 = нет)
     ImpactOnAppSuiteOperability impact{ImpactOnAppSuiteOperability::Degrade};
     ProcessType type{ProcessType::Daemon};
     bool reporting{true};              // отчитаться о готовности до Running
-    std::string settings_path{};       // настройки приложения (заменяют значение suite)
-    std::optional<core::LogLevel> log_level{}; // пусто = уровень suite
+    std::string settings_path{};       // источник настроек приложения (заменяют значение suite)
+    std::optional<core::LogLevel> log_level{}; // уровень приложения -> snapshot logging.json (пусто = уровень suite)
     std::string resource_group{};      // необязательное имя resource group
     std::string executable_digest{};   // необязательный SHA-256 hex
     std::optional<std::uint32_t> uid{}; // целевой пользователь (0 отвергается)
@@ -78,6 +78,39 @@ struct AppSpec {
     bool allow_rt_priority{false};     // сохранить CAP_SYS_NICE
 };
 ```
+
+### Снимок настроек и аргументы запуска
+
+Для каждой попытки запуска execution manager собирает полный снимок настроек
+в `<run_dir>/<app>/<instance>/settings/` из шести файлов: `logging.json`,
+`metrics.json`, `tracing.json`, `chrono.json`, `supervision.json` и
+`application.json`. `settings_path` suite и `settings_path` приложения
+(заменяет значение suite) — это **исходные каталоги** для собираемого снимка:
+их необязательные `logging.json`, `metrics.json`, `tracing.json`,
+`chrono.json` и `supervision.json` загружаются без применения переменных
+окружения процесса EM. `application.json` в снимке генерируется из
+разрешённого по манифесту пула фоновых CPU как `background_cpus`.
+
+Поля манифеста попадают в снимок так:
+
+- `log_level` (приложение поверх suite) пишется в `logging.json` как
+  `initial_log_level`; дублирующая переменная `NEXIGEN_LOG_LEVEL` EM не
+  экспортируется.
+- `background_cpu_affinity` (пул suite или переопределение приложения)
+  становится `background_cpus` в `application.json`.
+- когда задан `time_base.process`, разрешённый `time_base.segment` пишется как
+  `segment_name` в `chrono.json` каждого приложения с сохранением его
+  `required_domains`, `stale_after_ns` и `holdover_ns` из источника/дефолтов.
+- `function_group` приложения пишется в `supervision.json` как
+  `function_group` с сохранением переопределений каналов/claim из источника.
+
+Execution manager добавляет `--settings <instance_dir>/settings` в argv
+ребёнка после `startup_configs[].args` манифеста и зарезервированных флагов
+`--app-name`/`--app-id`, поэтому манифесту не нужно дублировать `--settings` в
+`args`. Повторный `--settings` оставляет последнее значение, так что старый
+манифест с собственным путём не может увести ребёнка от собранного снимка.
+`settings_digests` проверяются на исходных файлах **до** сборки снимка, поэтому
+изменённый источник валит запуск, а не приводит молча к другому снимку.
 
 ### Function Groups
 

@@ -145,15 +145,17 @@ core::Status load_application_settings(const core::SettingsPath& path, Settings&
     return {};
 }
 
-core::Status load_app_settings(const AppSettingsPaths& paths, Settings& out) noexcept {
+core::Status load_app_settings(const AppSettingsPaths& paths, Settings& out,
+                               bool apply_environment) noexcept {
     out = Settings{};
     nexigen::tracing::Settings loaded_tracing{};
-    const core::Status statuses[6] = {logging::load_logging_settings(paths.logging, out.logging),
-                                      metrics::load_metrics_settings(paths.metrics, out.metrics),
-                                      tracing::load_tracing_settings(paths.tracing, loaded_tracing),
-                                      chrono::load_chrono_settings(paths.chrono, out.chrono),
-                                      load_supervision_settings(paths.supervision, out.supervision),
-                                      load_application_settings(paths.application, out)};
+    const core::Status statuses[6] = {
+        logging::load_logging_settings(paths.logging, out.logging, apply_environment),
+        metrics::load_metrics_settings(paths.metrics, out.metrics, apply_environment),
+        tracing::load_tracing_settings(paths.tracing, loaded_tracing, apply_environment),
+        chrono::load_chrono_settings(paths.chrono, out.chrono, apply_environment),
+        load_supervision_settings(paths.supervision, out.supervision),
+        load_application_settings(paths.application, out)};
     out.set_tracing(std::move(loaded_tracing));
     return aggregate_loader_status(statuses);
 }

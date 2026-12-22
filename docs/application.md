@@ -46,6 +46,24 @@ public:
 
 A second live `Application` returns `Conflict` — `TelemetryCore` claims the process-global signal ownership, and a process has exactly one owner. The object is heap-owned and non-copyable and non-movable because its address backs the WaitSet attachments and the borrowed producer handles `publish` returns.
 
+### Settings and their resolution order
+
+Settings resolve in the fixed order
+`built-in defaults -> snapshot/settings files -> documented narrow environment
+overrides -> CLI overrides`. The `-s/--settings <dir>` directory is optional:
+when present, `AppSettingsPaths` maps it to six fixed files — `logging.json`,
+`metrics.json`, `tracing.json`, `chrono.json`, `supervision.json` and
+`application.json`; when absent, all six locations stay empty. Without
+`--settings`, the application still applies built-in defaults and the documented
+narrow per-subsystem environment overrides (for example `NEXIGEN_LOG_LEVEL` or
+`NEXIGEN_METRICS_COLLECT_INTERVAL_NS`); unrelated variables are ignored, and the
+standalone metrics collection interval remains one second unless an override
+selects another cadence. An explicit child `NEXIGEN_LOG_LEVEL` overrides the
+snapshot value at load time, while CLI `--log-level` overrides both snapshot and
+environment. `load_app_settings(paths, out, apply_environment)` supports
+`apply_environment = false`, so the execution manager can build the snapshot
+from files alone without its own process environment leaking in.
+
 ### Identity is required
 
 ```cpp
@@ -99,9 +117,19 @@ template <class T> requires com::concepts::EventPayload<T>
 
 The instruments are provider-owned; the returned pointers are borrowed and stay valid until the `Application` is destroyed. The meter is created lazily on the first instrument request. A subscription accepts any trivially copyable payload, runs its callback on the `run()` thread (serially, so callbacks must be short), and reports transport loss through the logger by default or an explicit `on_loss` callback. `publish` returns a producer whose headers carry the `app_id`; there are overloads for an explicit `com::ChannelConfig` and a loss callback.
 
-## Supervision is optional and environment-gated
+## Supervision is optional and enabled by the snapshot or environment
 
-When the Execution Manager launches the application under a suite, it sets `NEXIGEN_FUNCTION_GROUP`; only then does `create` build the PHM/SM/EM handles. The channel names are derived by convention — `Nexigen/PHM/<app_id>`, `Nexigen/PHM/<app_id>/health`, `Nexigen/EM/State/<app_name>`, `Nexigen/SM/State/<group>`, `Nexigen/SM/TriggerIn` — and non-empty `supervision.json` fields override each one. The reporting surface is a handful of passthroughs:
+The Execution Manager writes the application Function Group into the generated
+`supervision.json` as `function_group`. `create` enables supervision when the
+loaded snapshot carries a non-empty `supervision.function_group` **or** the
+legacy `NEXIGEN_FUNCTION_GROUP` environment variable is non-empty; when both
+are set, the snapshot group takes precedence over the environment. When both
+are empty, no PHM/SM/EM handles are built and the application behaves as a
+plain unsupervised runtime. The channel names are derived by convention —
+`Nexigen/PHM/<app_id>`, `Nexigen/PHM/<app_id>/health`,
+`Nexigen/EM/State/<app_name>`, `Nexigen/SM/State/<group>`,
+`Nexigen/SM/TriggerIn` — and non-empty `supervision.json` fields override each
+one. The reporting surface is a handful of passthroughs:
 
 ```cpp
 // include/nexigen/app/application.hpp — supervision reporting
@@ -185,7 +213,9 @@ The cyclic entry drains subscriptions each iteration and then calls the tick wit
 
 ### 3. A supervised application
 
-Under a suite, the same `create` also builds supervision when the Execution Manager sets `NEXIGEN_FUNCTION_GROUP` — no hand-wiring of the node or the health channel:
+Under a suite, the same `create` also builds supervision from the snapshot
+`supervision.json` `function_group` (the legacy `NEXIGEN_FUNCTION_GROUP` is
+only a fallback) — no hand-wiring of the node or the health channel:
 
 ```cpp
 int main(int argc, char** argv) {

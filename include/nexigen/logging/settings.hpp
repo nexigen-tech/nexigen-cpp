@@ -116,6 +116,9 @@ void to_json(nlohmann::json& j, const Settings& settings);
 /// @param path Explicit settings file supplied by the caller; an empty path
 ///        disables the file source.
 /// @param out Destination; always populated best-effort, even on failure.
+/// @param apply_environment When `true` (default) the documented environment
+///        overrides are applied after the file merge; when `false` the
+///        environment is ignored and only defaults and the file contribute.
 /// @return Empty `core::Status` when no diagnostic was recorded,
 ///         `ErrorCode::InvalidArgument` when a value, type, or JSON problem was
 ///         recorded, and `ErrorCode::SystemError` when a supplied file exists but
@@ -123,8 +126,8 @@ void to_json(nlohmann::json& j, const Settings& settings);
 /// @note Spec `logging/logging-settings`, requirement "Settings sources are explicit".
 /// @note Spec `logging/logging-settings`, requirement "Merge precedence is deterministic".
 /// @note Spec `logging/logging-settings`, requirement "Settings loading is cold path only".
-[[nodiscard]] core::Status load_logging_settings(const core::SettingsPath& path,
-                                                 Settings& out) noexcept;
+[[nodiscard]] core::Status load_logging_settings(const core::SettingsPath& path, Settings& out,
+                                                 bool apply_environment = true) noexcept;
 
 /// @brief Check explicitly configured capacities against a logger's compile-time limits.
 ///
