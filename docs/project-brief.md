@@ -18,10 +18,10 @@
 | `source_cpp` | 249 |
 | `cli_tools` | 20 |
 | `capabilities` | 198 |
-| `requirements` | 1533 |
-| `scenarios` | 4381 |
-| `adrs` | 87 |
-| `archived_changes` | 371 |
+| `requirements` | 1534 |
+| `scenarios` | 4387 |
+| `adrs` | 88 |
+| `archived_changes` | 372 |
 <!-- architecture-facts:end -->
 
 ## 1. Что это
@@ -222,16 +222,18 @@ scripts/run-test-matrix.sh -j 64   # авторитетная 8-ячеечная
   `--tier viewers` (headless-контракт без coverage). COM без вьюверов
   использует scope `com`, non-COM — `-`.
 - **Traceability**: `cmake/check_traceability.py` (198/198 capability) и
-  `cmake/gen_scenario_map.py --check` (1 472 / 4 381 сценариев = **33.60 %**,
-  глобальный floor **33.59**, target 100; staged module floors `app` 59.17,
+  `cmake/gen_scenario_map.py --check` (1 478 / 4 387 сценариев = **33.69 %**,
+  глобальный floor **33.69**, target 100; staged module floors `app` 59.17,
   `recorder` 55.49, `hub` 40.0, `tracing` 19.55, `com` 68.02, `exec` 61.43,
   `metrics` 23.68, `logging` 42.06, `chrono` 24.46, `core` 8.63, `canopen`
-  50.45, `hw` 45.13, `synchro` 100.0; ADR 0072, ADR 0083, ADR 0085, ADR 0087; CTest
-  `nexigen_scenario_map_selftest`, `nexigen_scenario_map_soundness_test`). Сканер принимает аннотации под `tests/` и
-  tool-local `tools/*/tests/`. Остаточные 2 909 сценариев закрываются
-  следующими волнами.
+  50.45, `hw` 45.13, `synchro` 100.0; ADR 0072, ADR 0083, ADR 0085, ADR 0087,
+  ADR 0089; CTest `nexigen_scenario_map_selftest`,
+  `nexigen_scenario_map_soundness_test`). Сканер принимает аннотации под
+  `tests/` и tool-local `tools/*/tests/`. Остаточные 2 909 сценариев
+  закрываются следующими волнами.
 - **Compile surface**: `cmake/check_json_free.py`,
-  `check_build_budget.py`, `check_header_closure.py`; текущие значения —
+  `check_build_budget.py`, `check_header_closure.py`, `check_header_size.py`;
+  текущие значения —
   `json_reach_share` **1.8 %** (10 / 549), `json_direct_carriers` **8**
   (намеренные keepers), `header_closure_over_50` **2**
   (`application_events.hpp` 70, `iceoryx2_logger.hpp` 63),
@@ -245,7 +247,9 @@ scripts/run-test-matrix.sh -j 64   # авторитетная 8-ячеечная
   synchro supports 86/75/84, exec supports 17/20; CAN bridge closures 43/43;
   8 JSON keepers / 10 reachable public headers; 7 файлов / 14 строк
   exclusions и классифицированные 70/48 защитных строк `com`/`app` по
-  ADR 0063. Inline diagnostic `to_json`-шаблоны включают только
+  ADR 0063; 44 closure-budget заголовка и 2 строки header-size бюджета
+  (`tracing/tracer_provider.hpp` 1 157, `metrics/exponential_histogram.hpp`
+  1 146, ADR 0089). Inline diagnostic `to_json`-шаблоны включают только
   `nlohmann/json_fwd.hpp` и делегируют построение compiled-хелперам;
   публичных заголовков, `.cpp`, модулей и целей не добавлено
   (549 публичных / 603 всего, detail 54 после ADR 0086, `source_cpp` 249).

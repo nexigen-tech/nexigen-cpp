@@ -42,3 +42,5 @@ synchro/detail/sync_consumer_impl.hpp	77	Installed COM-only definitions support 
 synchro/detail/sync_runner_impl.hpp	86	Installed COM-only definitions support for SyncRunner; measured 86 after shrink-module-namespace-exceptions (ADR 0075; pre-change 85 after the consumer support trim, ADR 0065; pre-wave 94).
 hw/can/com/can_receiver.hpp	43	Wave-6 public >50 closure audit: declaration surface over compiled Impl (ADR 0079).
 hw/can/com/can_transmitter.hpp	43	Wave-6 public >50 closure audit: declaration surface over compiled Impl (ADR 0079).
+tracing/tracer_provider.hpp	34	Oversized header size baseline (ADR 0089); measured closure 34.
+metrics/exponential_histogram.hpp	23	Oversized header size baseline (ADR 0089); measured closure 23.

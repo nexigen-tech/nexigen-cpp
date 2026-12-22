@@ -44,6 +44,7 @@ It is idempotent.
 | JSON-free headers | `cmake/check_json_free.py` | `cmake/json-free-headers.txt` |
 | com vocabulary/transport split | `cmake/check_com_dependencies.py` | `cmake/com-groups.tsv`, `cmake/com-vocabulary-baseline.tsv` |
 | Header closure budget | `cmake/check_header_closure.py` | `cmake/header-closure-budget.tsv` |
+| Header size budget | `cmake/check_header_size.py` | `include/nexigen/`, `cmake/header-size-budget.tsv`, `cmake/header-closure-budget.tsv` |
 | Header prints | `cmake/check_header_prints.py` | `include/nexigen/` |
 | Module namespace | `cmake/check_module_namespace.py` | `include/nexigen/<module>/`, `cmake/module-namespace-exceptions.tsv` |
 | Viewer duplication | `cmake/check_viewer_duplication.py` | `tools/nexigen-*/` vs `tools/viewer-common/`, `cmake/viewer-duplication-exceptions.tsv` |
@@ -97,20 +98,21 @@ Provisional active-delta annotations resolve an owner and are checked for
 duplicates but are not counted or row-checked until archive.
 
 Current state after archive (2026-12-22; ADR 0072, ADR 0078, ADR 0080,
-ADR 0081, ADR 0082, ADR 0083, ADR 0084, ADR 0085, ADR 0087): **1 472 / 4 381
-scenarios = 33.60 %** globally (floor **33.59** raised from 33.49; target 100
-dated 2027-03-31; residual **2 909**), with module floors `app` 59.17
-(158/267), `recorder` 55.49 (101/182), `hub` 40.0 (54/135), `tracing` 19.55
-(53/271), `com` 68.02 (134/197), `exec` 61.43 (282/459), `metrics` 23.68
-(81/342), `logging` 42.06 (167/397), `chrono` 24.46 (57/233), `core` 8.63
-(24/278), `canopen` 50.45 (56/111), `hw` 45.13 (167/370) and `synchro` 100.0
-(98/98; target=floor=100, dateless); the 12 module floors stay byte-identical.
-All **4 381 scenario headings** are unique. `quality/scenario-map.tsv` holds
-**1 472 data rows / 1 472 unique annotations** at **1 472 / 4 381 = 33.60 %**
-(measured 33.5996 %, floor **33.59**); 647 existing `test` cells were re-owned
-to real owners (9 to `ci:packaging-smoke`), `quality/traceability.tsv` gained
-the 44 missing owner-capability entries across 17 rows, and the ratchet holds
-**67 gates**. `nexigen_scenario_map_selftest` covers global/module floor pass
+ADR 0081, ADR 0082, ADR 0083, ADR 0084, ADR 0085, ADR 0087, ADR 0089):
+**1 478 / 4 387 scenarios = 33.69 %** globally (floor **33.69** raised from
+33.59; target 100 dated 2027-03-31; residual **2 909**), with module floors
+`app` 59.17 (158/267), `recorder` 55.49 (101/182), `hub` 40.0 (54/135),
+`tracing` 19.55 (53/271), `com` 68.02 (134/197), `exec` 61.43 (282/459),
+`metrics` 23.68 (81/342), `logging` 42.06 (167/397), `chrono` 24.46 (57/233),
+`core` 8.63 (24/278), `canopen` 50.45 (56/111), `hw` 45.13 (167/370) and
+`synchro` 100.0 (98/98; target=floor=100, dateless); the 12 module floors stay
+byte-identical. All **4 387 scenario headings** are unique.
+`quality/scenario-map.tsv` holds **1 478 data rows / 1 478 unique
+annotations** at **1 478 / 4 387 = 33.69 %** (measured 33.6904 %, floor
+**33.69**); 647 existing `test` cells were re-owned to real owners (9 to
+`ci:packaging-smoke`), `quality/traceability.tsv` gained the 44 missing
+owner-capability entries across 17 rows (plus the two header-size gate owners
+for `quality/header-cost`), and the ratchet holds **67 gates**. `nexigen_scenario_map_selftest` covers global/module floor pass
 and fail, unknown module scope, target mismatch, dated/dateless target rules,
 unknown capability/scenario, tool-local sources, staged rows, provisional
 annotations, static executable/script/negative/nested path resolution, branch
@@ -715,8 +717,39 @@ reviewed edit with a reason, like the ratchet. The gate runs in
 `nexigen_header_closure_gate` CTest entry;
 `nexigen_header_closure_gate_selftest` covers the failure modes. The decision
 record is `docs/adr/0018-application-compile-surface.md` (extended by ADR 0046,
-ADR 0050, ADR 0053, ADR 0059, ADR 0062, ADR 0065, ADR 0075, ADR 0077 and
-ADR 0079; see [`docs/adr/README.md`](../adr/README.md)).
+ADR 0050, ADR 0053, ADR 0059, ADR 0062, ADR 0065, ADR 0075, ADR 0077, ADR 0079
+and ADR 0089; see [`docs/adr/README.md`](../adr/README.md)). The registry now
+holds **44** budgeted headers, including the two size-budgeted rows
+`tracing/tracer_provider.hpp` (measured 34) and
+`metrics/exponential_histogram.hpp` (measured 23) added by ADR 0089.
+
+## Header-size budget
+
+```sh
+python3 cmake/check_header_size.py --root . --report
+python3 tests/quality/header_size_gate_test.py
+```
+
+Rule 7.2's ~1 000-line review threshold is enforced by this deterministic,
+build-free gate (ADR 0089). `cmake/header-size-budget.tsv` lists headers
+relative to `include/nexigen/` with an exact line ceiling, a review deadline
+and a reason, plus a `# ceiling 2` row-count cap. The **two** current rows are
+`tracing/tracer_provider.hpp` (1 157 lines) and
+`metrics/exponential_histogram.hpp` (1 146 lines), both dated `2027-03-31`.
+Any header under `include/nexigen/` (public or `detail/`) above 1 000 lines
+needs a row; a header at exactly 1 000 lines passes. A listed header may not
+grow above its ceiling, may not shrink below it while remaining over 1 000
+lines without lowering the ceiling in the same change, becomes stale at 1 000
+lines or fewer, and fails after its deadline. A missing, duplicate or malformed
+row, a row count different from `# ceiling`, or a size-budgeted header without
+a `cmake/header-closure-budget.tsv` row fails closed with the header and counts
+in the diagnostic. The gate runs in `scripts/run-quality-gates.sh`, CI and the
+hooks through the `quality_gate_runner.py` manifest, and as the
+`nexigen_header_size_gate` CTest entry;
+`nexigen_header_size_gate_selftest` covers the six spec scenarios and positive
+boundaries with temporary fixture trees. The release bar's twelve gates and
+the build-budget rows stay unchanged; sampled timing remains corroborating
+evidence (ADR 0060).
 
 ## Header prints
 

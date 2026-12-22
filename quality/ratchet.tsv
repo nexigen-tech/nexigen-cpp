@@ -46,7 +46,7 @@ flake.rate	-	0.5	0.5	-	-
 mutation.score	core	90.0	90.0	-	0070-mutation-wave1.md
 mutation.score	chrono	80.0	80.0	-	0070-mutation-wave1.md
 mutation.score	com	80.0	80.0	-	0070-mutation-wave1.md
-traceability.scenario	-	33.59	100.0	2027-03-31	0087-scenario-traceability-soundness.md
+traceability.scenario	-	33.69	100.0	2027-03-31	0089-header-size-cost-budget.md
 traceability.scenario	app	59.17	100.0	2027-03-31	0083-scenario-traceability-wave5.md
 traceability.scenario	recorder	55.49	100.0	2027-03-31	0085-scenario-traceability-wave6.md
 traceability.scenario	hub	40.0	100.0	2027-03-31	0083-scenario-traceability-wave5.md

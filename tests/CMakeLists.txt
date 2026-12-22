@@ -1654,6 +1654,22 @@ if(NEXIGEN_COMPLEXITY_PYTHON)
     set_tests_properties(nexigen_header_closure_gate_selftest PROPERTIES
         LABELS "quality" TIMEOUT 120)
 
+    # Header source-size budget (spec quality/header-cost, ADR 0089): any header
+    # over 1 000 lines needs a shrink-only row, and every size-budgeted header
+    # needs a closure-budget row.
+    add_test(NAME nexigen_header_size_gate
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/cmake/check_header_size.py"
+                --root "${PROJECT_SOURCE_DIR}")
+    set_tests_properties(nexigen_header_size_gate PROPERTIES
+        LABELS "quality" TIMEOUT 120)
+
+    add_test(NAME nexigen_header_size_gate_selftest
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/tests/quality/header_size_gate_test.py")
+    set_tests_properties(nexigen_header_size_gate_selftest PROPERTIES
+        LABELS "quality" TIMEOUT 120)
+
     # Build budget (spec quality/header-cost): fan-in, public surface, the
     # header ratio (reference), JSON reach and closure concentration. The
     # self-test covers the reference row and both causal metrics without a
@@ -1934,6 +1950,14 @@ else()
     add_test(NAME nexigen_scenario_map_soundness_test
         COMMAND sh -c "echo 'scenario-map soundness test: skipped (python3 not found)'; exit 77")
     set_tests_properties(nexigen_scenario_map_soundness_test PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
+    add_test(NAME nexigen_header_size_gate
+        COMMAND sh -c "echo 'header-size: skipped (python3 not found)'; exit 77")
+    set_tests_properties(nexigen_header_size_gate PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
+    add_test(NAME nexigen_header_size_gate_selftest
+        COMMAND sh -c "echo 'header-size selftest: skipped (python3 not found)'; exit 77")
+    set_tests_properties(nexigen_header_size_gate_selftest PROPERTIES
         SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
 endif()
 

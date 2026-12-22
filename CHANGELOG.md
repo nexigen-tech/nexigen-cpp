@@ -1,5 +1,48 @@
 # Changelog
 
+## Unreleased — header-size-cost-budget
+
+Enforce rule 7.2's ~1 000-line review threshold mechanically with a
+deterministic, build-free shrink-only header-size budget and closure rows for
+the two existing oversized headers (ADR 0089). No production behavior, API,
+header, CMake target, threshold, release-bar gate or floor lowering.
+
+- **Registry and gate.** Added `cmake/header-size-budget.tsv` (`# ceiling 2`)
+  recording `tracing/tracer_provider.hpp` (1 157 lines) and
+  `metrics/exponential_histogram.hpp` (1 146 lines), both deadline
+  `2027-03-31`, and `cmake/check_header_size.py`, which scans every `*.hpp`
+  under `include/nexigen/` (public and `detail/`), fails on missing, growth,
+  shrink-without-lowering, stale, expired, malformed, duplicate and
+  row-count-over-ceiling rows, and requires a closure-budget row for every
+  listed header. Supports `--root`, `--budget`, `--closure-budget`, `--report`
+  and `--today`; no compiler, build tree or PyYAML.
+- **Cost side and wiring.** Added closure budget rows for
+  `tracing/tracer_provider.hpp` (budget 34) and
+  `metrics/exponential_histogram.hpp` (budget 23) to
+  `cmake/header-closure-budget.tsv` (42 → **44** budgeted headers, closure > 50
+  stays **2**). Added `check_header_size` to `cmake/quality_gate_runner.py`
+  near `check_header_closure` (release bar's twelve gates unchanged) and
+  registered `nexigen_header_size_gate` and
+  `nexigen_header_size_gate_selftest` in both Python branches of
+  `tests/CMakeLists.txt`; added `tests/quality/header_size_gate_test.py`
+  covering six spec scenarios with temporary fixture trees.
+- **Spec, records and docs.** Added ADDED requirement `Header source size is
+  budgeted and shrink-only` with 6 scenarios to `quality/header-cost`; added
+  `docs/adr/0089-header-size-cost-budget.md` and its `docs/adr/README.md` rows;
+  updated `docs/agents/quality-gates.md` (gate row, header-size budget section,
+  44 closure rows/two size rows), `docs/agents/architecture-rules.md`
+  refinement log and rule 7.2, generated facts and this changelog. After
+  archive: requirements 1 533 → **1 534**, scenarios 4 381 → **4 387**, map
+  1 472 → **1 478 / 4 387 = 33.69 %** (global floor 33.59 → **33.69**,
+  residual 2 909, 67 gates unchanged), ADRs 87 → **88**, archived changes
+  371 → **372**, and the Russian overview `.doc` is regenerated.
+- **Verification.** Static gates and `scripts/run-quality-gates.sh` green;
+  targeted `nexigen_header_size_gate`,
+  `nexigen_header_size_gate_selftest` and `nexigen_header_closure_gate` pass;
+  both coverage tiers sequentially with `-j 64`, the canonical sequential
+  eight-cell `scripts/run-test-matrix.sh -j 64`, and archive-fact
+  amendments/checks pass.
+
 ## Unreleased — split-logging-producer-header
 
 Move the anti-spam controller and message hash out of `logging/producer.hpp`
