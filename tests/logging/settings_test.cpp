@@ -6,6 +6,9 @@
 #include <bit>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -66,13 +69,16 @@ void test_settings_vocabulary() {
     const core::SettingsDiagnostic diag{core::SettingsSource::Local, "app_name",
                                         "expected at most 63 bytes"};
     const std::string diag_text = diag.to_string();
+    // @scenario logging/logging-settings#Diagnostic renders its source and field
     NX_CHECK(diag_text.find("local") != std::string::npos);
     NX_CHECK(diag_text.find("app_name") != std::string::npos);
+    NX_CHECK(diag_text.find("expected at most 63 bytes") != std::string::npos);
     NX_CHECK(to_string(diag) == diag_text);
     {
         nlohmann::json j;
         to_json(j, diag);
         core::SettingsDiagnostic back{};
+        // @scenario logging/logging-settings#Diagnostic JSON round-trips
         from_json(j, back);
         NX_CHECK(back.source == core::SettingsSource::Local);
         NX_CHECK(back.field == "app_name");
@@ -89,6 +95,7 @@ void test_settings_vocabulary() {
     settings.max_file_size_set = true;
     settings.diagnostics.push_back(diag);
     const std::string settings_text = settings.to_string();
+    // @scenario logging/logging-settings#Settings render every presence flag
     NX_CHECK(settings_text.find("loaded=true") != std::string::npos);
     NX_CHECK(settings_text.find("ring_capacity_set=true") != std::string::npos);
     NX_CHECK(settings_text.find("max_threads_set=true") != std::string::npos);
@@ -106,6 +113,7 @@ void test_settings_vocabulary() {
     NX_CHECK(!settings_json.contains("worker_cpus_set"));
     NX_CHECK(!settings_json.contains("global_loaded"));
     NX_CHECK(settings_json["diagnostics"].size() == 1U);
+    // @scenario logging/logging-settings#Settings format through std::format
     NX_CHECK(std::format("{}", settings) == settings_text);
 }
 
@@ -130,10 +138,14 @@ void test_logging_settings_loader() {
         Settings out{};
         NX_CHECK(load_logging_settings(core::SettingsPath{}, out).has_value());
         NX_CHECK(!out.loaded);
+        // @scenario logging/logging-settings#Default message capacity is not flagged
         NX_CHECK(!out.ring_capacity_set && !out.max_threads_set && !out.message_capacity_set);
         NX_CHECK(!out.max_file_size_set);
         NX_CHECK(out.diagnostics.empty());
+        // @scenario logging/logging-settings#Empty path yields defaults
         NX_CHECK(out.options.log_root_directory == "./logs");
+        // @scenario logging/logging-settings#Absent everywhere keeps default
+        NX_CHECK(out.options.max_producer_threads == LoggerOptions{}.max_producer_threads);
     }
 
     const std::string path = unique_path("settings");
@@ -146,10 +158,13 @@ void test_logging_settings_loader() {
     {
         Settings out{};
         NX_CHECK(load_logging_settings(core::SettingsPath{path}, out).has_value());
+        // @scenario logging/logging-settings#Caller supplies the path
         NX_CHECK(out.loaded);
         NX_CHECK(out.options.log_root_directory == "/tmp/opencode/logs");
         NX_CHECK(out.options.initial_log_level == LogLevel::Warning);
+        // @scenario logging/logging-settings#Unset variables do not erase file values
         NX_CHECK(out.options.max_file_size_bytes == 1234ULL);
+        // @scenario logging/logging-settings#Explicit file size is flagged
         NX_CHECK(out.max_file_size_set);
         // Legacy affinity is ignored without a diagnosis.
         NX_CHECK(!out.ring_capacity_set);
@@ -162,8 +177,24 @@ void test_logging_settings_loader() {
         Settings out{};
         NX_CHECK(load_logging_settings(core::SettingsPath{}, out).has_value());
         NX_CHECK(out.options.max_file_size_bytes == 512ULL);
+        // @scenario logging/logging-settings#Environment file size is flagged
         NX_CHECK(out.max_file_size_set);
     }
+    size_env.clear();
+
+    level_env.set("warning");
+    size_env.set("4096");
+    {
+        Settings out{};
+        const Status status = load_logging_settings(core::SettingsPath{}, out);
+        // @scenario logging/logging-settings#Environment-only fields apply with loaded false
+        NX_CHECK(status.has_value());
+        NX_CHECK(!out.loaded);
+        NX_CHECK(out.options.initial_log_level == LogLevel::Warning);
+        NX_CHECK(out.options.max_file_size_bytes == 4096ULL);
+        NX_CHECK(out.max_file_size_set);
+    }
+    level_env.clear();
     size_env.clear();
 
     // An explicit zero counts as present and requests unlimited size.
@@ -171,6 +202,7 @@ void test_logging_settings_loader() {
     {
         Settings out{};
         NX_CHECK(load_logging_settings(core::SettingsPath{path}, out).has_value());
+        // @scenario logging/logging-settings#Explicit zero is flagged
         NX_CHECK(out.max_file_size_set);
         NX_CHECK(out.options.max_file_size_bytes == 0ULL);
     }
@@ -180,9 +212,24 @@ void test_logging_settings_loader() {
     {
         Settings out{};
         const Status status = load_logging_settings(core::SettingsPath{path}, out);
+        // @scenario logging/logging-settings#Malformed file size is not an explicit request
         NX_CHECK(!status.has_value());
         NX_CHECK(status.error() == ErrorCode::InvalidArgument);
+        // @scenario logging/logging-settings#Rejected or absent file size is not flagged
         NX_CHECK(!out.max_file_size_set);
+        NX_CHECK(out.options.max_file_size_bytes == 104857600ULL);
+        NX_CHECK(out.diagnostics.size() == 1U);
+        NX_CHECK(out.diagnostics[0].field == "max_file_size_bytes");
+    }
+
+    write_text(path, R"({"initial_log_level":"warning","max_file_size_bytes":-1})");
+    {
+        Settings out{};
+        const Status status = load_logging_settings(core::SettingsPath{path}, out);
+        // @scenario logging/logging-settings#Failure status keeps valid fields
+        NX_CHECK(!status.has_value());
+        NX_CHECK(status.error() == ErrorCode::InvalidArgument);
+        NX_CHECK(out.options.initial_log_level == LogLevel::Warning);
         NX_CHECK(out.options.max_file_size_bytes == 104857600ULL);
         NX_CHECK(out.diagnostics.size() == 1U);
         NX_CHECK(out.diagnostics[0].field == "max_file_size_bytes");
@@ -201,15 +248,26 @@ void test_logging_settings_loader() {
     {
         Settings out{};
         NX_CHECK(load_logging_settings(core::SettingsPath{path}, out).has_value());
+        // @scenario logging/logging-settings#Environment overrides the file
         NX_CHECK(out.options.initial_log_level == LogLevel::Debug);
         NX_CHECK(out.options.max_file_size_bytes == 77ULL);
         NX_CHECK(out.max_file_size_set);
+        // @scenario logging/logging-settings#Absent environment keeps the file value
         NX_CHECK(out.options.log_root_directory == "/tmp/opencode/logs");
         NX_CHECK(out.ring_capacity_set);
     }
     level_env.clear();
     size_env.clear();
     ring_env.clear();
+
+    level_env.set("debug");
+    {
+        Settings out{};
+        NX_CHECK(load_logging_settings(core::SettingsPath{}, out).has_value());
+        // @scenario logging/logging-settings#Level override parses enum names
+        NX_CHECK(out.options.initial_log_level == LogLevel::Debug);
+    }
+    level_env.clear();
 
     // Explicit presence flags and explicit capacity values.
     write_text(path, R"({"spsc_ring_buffer_capacity":16,)"
@@ -218,22 +276,35 @@ void test_logging_settings_loader() {
     {
         Settings out{};
         NX_CHECK(load_logging_settings(core::SettingsPath{path}, out).has_value());
+        // @scenario logging/logging-settings#Explicit message capacity is flagged
         NX_CHECK(out.ring_capacity_set && out.message_capacity_set && out.max_threads_set);
         NX_CHECK(out.options.spsc_ring_buffer_capacity == 16U);
         NX_CHECK(out.options.message_capacity == 64U);
         NX_CHECK(out.options.max_producer_threads == 8U);
     }
 
+    message_env.set("256");
+    {
+        Settings out{};
+        NX_CHECK(load_logging_settings(core::SettingsPath{}, out).has_value());
+        // @scenario logging/logging-settings#Message capacity override parses a positive integer
+        NX_CHECK(out.message_capacity_set);
+        NX_CHECK(out.options.message_capacity == 256U);
+    }
+    message_env.clear();
+
     // Malformed JSON: InvalidArgument, defaults, one diagnostic.
     write_text(path, "{ not json");
     {
         Settings out{};
         const Status status = load_logging_settings(core::SettingsPath{path}, out);
+        // @scenario logging/logging-settings#Malformed JSON is reported but does not stop the load
         NX_CHECK(!status.has_value());
         NX_CHECK(status.error() == ErrorCode::InvalidArgument);
         NX_CHECK(out.loaded);
         NX_CHECK(out.diagnostics.size() == 1U);
         NX_CHECK(out.diagnostics[0].source == core::SettingsSource::Local);
+        NX_CHECK(!out.diagnostics[0].message.empty());
         NX_CHECK(out.options.log_root_directory == "./logs");
     }
 
@@ -243,6 +314,7 @@ void test_logging_settings_loader() {
     {
         Settings out{};
         const Status status = load_logging_settings(core::SettingsPath{path}, out);
+        // @scenario logging/logging-settings#Invalid enum value keeps the previous value
         NX_CHECK(!status.has_value());
         NX_CHECK(out.diagnostics.size() == 1U);
         NX_CHECK(out.diagnostics[0].field == "initial_log_level");
@@ -253,9 +325,11 @@ void test_logging_settings_loader() {
     // Missing file: OK, not loaded, silent.
     {
         Settings out{};
+        // @scenario logging/logging-settings#Missing source is not a failure
         NX_CHECK(load_logging_settings(core::SettingsPath{unique_path("does-not-exist")}, out)
                      .has_value());
         NX_CHECK(!out.loaded);
+        // @scenario logging/logging-settings#Missing files produce no diagnostics
         NX_CHECK(out.diagnostics.empty());
     }
 
@@ -314,11 +388,14 @@ void test_logging_settings_apply() {
 
     FileLoggerConfig cfg{};
     NX_CHECK(apply_to(settings, cfg).has_value());
+    // @scenario logging/logging-settings#File config receives every mapped field
     NX_CHECK(cfg.worker_poll_interval_us == 5000U);
     NX_CHECK(cfg.base_dir == "/var/log/hil");
     NX_CHECK(cfg.initial_level == LogLevel::Warning);
     NX_CHECK(cfg.max_file_size_bytes == 4096ULL);
+    // @scenario logging/logging-settings#Empty affinity means OS placement
     NX_CHECK(cfg.background_cpus.empty());
+    // @scenario logging/logging-settings#Settings do not synthesize the file throttle
     NX_CHECK(!cfg.throttle.enabled);
     NX_CHECK(cfg.spam_protection.max_messages_per_sec_per_shard == 500U);
     NX_CHECK(cfg.spam_protection.enable_repeat_suppression);
@@ -330,16 +407,29 @@ void test_logging_settings_apply() {
 
     ConsoleLogger<>::Config console_cfg{};
     NX_CHECK(apply_to(settings, console_cfg).has_value());
+    // @scenario logging/logging-settings#Console config receives the poll interval
     NX_CHECK(console_cfg.initial_level == LogLevel::Warning);
     NX_CHECK(console_cfg.worker_poll_interval_us == 5000U);
     NX_CHECK(console_cfg.spam_protection.max_messages_per_sec_per_shard == 500U);
     NX_CHECK(console_cfg.spam_protection.enable_repeat_suppression);
+
+    Settings absent{};
+    FileLoggerConfig absent_cfg{};
+    NX_CHECK(apply_to(absent, absent_cfg).has_value());
+    const SpamProtectionConfig default_policy{};
+    // @scenario logging/logging-settings#Absent anti-spam settings keep the default policy
+    NX_CHECK(absent_cfg.spam_protection.enable_repeat_suppression ==
+             default_policy.enable_repeat_suppression);
+    NX_CHECK(absent_cfg.spam_protection.max_messages_per_sec_per_shard ==
+             default_policy.max_messages_per_sec_per_shard);
+    NX_CHECK(absent_cfg.spam_protection.bypass_min_level == default_policy.bypass_min_level);
 
     // Capacity check: explicit overflow rejected, defaults ignored.
     settings.ring_capacity_set = true;
     settings.options.spsc_ring_buffer_capacity = 1024U;
     std::vector<core::SettingsDiagnostic> diagnostics;
     const Status too_big = check_capacity<128, 32, 128>(settings, &diagnostics);
+    // @scenario logging/logging-settings#Excess explicit ring capacity is rejected
     NX_CHECK(!too_big.has_value());
     NX_CHECK(too_big.error() == ErrorCode::InvalidArgument);
     NX_CHECK(diagnostics.size() == 1U);
@@ -348,12 +438,37 @@ void test_logging_settings_apply() {
     NX_CHECK(diagnostics.front().message.find("128") != std::string::npos);
 
     settings.ring_capacity_set = false;
+    settings.message_capacity_set = true;
+    settings.options.message_capacity = 1024U;
+    diagnostics.clear();
+    const Status too_big_message = check_capacity<128, 32, 128>(settings, &diagnostics);
+    // @scenario logging/logging-settings#Excess explicit message capacity is rejected
+    NX_CHECK(!too_big_message.has_value());
+    NX_CHECK(too_big_message.error() == ErrorCode::InvalidArgument);
+    NX_CHECK(diagnostics.size() == 1U);
+    NX_CHECK(diagnostics.front().message.find("1024") != std::string::npos);
+    NX_CHECK(diagnostics.front().message.find("128") != std::string::npos);
+    settings.message_capacity_set = false;
+
     NX_CHECK((check_capacity<128, 32, 128>(settings, &diagnostics).has_value()));
+    Settings untouched{};
+    // @scenario logging/logging-settings#Default capacities do not reject a smaller logger
+    NX_CHECK((check_capacity<64, 16, 64>(untouched).has_value()));
     settings.options.spsc_ring_buffer_capacity = 128U;
     settings.ring_capacity_set = true;
     settings.options.max_producer_threads = 32U;
     settings.max_threads_set = true;
     NX_CHECK((check_capacity<128, 32, 128>(settings, &diagnostics).has_value()));
+
+    Settings fitting{};
+    fitting.ring_capacity_set = true;
+    fitting.options.spsc_ring_buffer_capacity = 64U;
+    fitting.max_threads_set = true;
+    fitting.options.max_producer_threads = 8U;
+    fitting.message_capacity_set = true;
+    fitting.options.message_capacity = 64U;
+    // @scenario logging/logging-settings#Fitting explicit capacities pass
+    NX_CHECK((check_capacity<128, 32, 128>(fitting).has_value()));
 
     // The documented defaults 128/32/128 are explicit requests here and must
     // pass for the default console and file instantiations (spec
@@ -425,6 +540,7 @@ void test_logging_settings_full_coverage() {
         const Status status = load_logging_settings(core::SettingsPath{path}, out);
         NX_CHECK(!status.has_value());
         NX_CHECK(status.error() == ErrorCode::InvalidArgument);
+        // @scenario logging/logging-settings#One invalid anti-spam field keeps its siblings
         NX_CHECK(out.options.spam_protection.max_messages_per_sec_per_shard == 35U);
         NX_CHECK(out.options.spam_protection.bypass_min_level == LogLevel::Fatal);
         NX_CHECK(out.diagnostics.size() == 1U);
@@ -495,6 +611,7 @@ void test_logging_settings_malformed_startup() {
     {
         Settings out{};
         const Status status = load_logging_settings(core::SettingsPath{path}, out);
+        // @scenario logging/logging-settings#Malformed capacity is not an explicit request
         NX_CHECK(!status.has_value());
         NX_CHECK(status.error() == ErrorCode::InvalidArgument);
         NX_CHECK(!out.ring_capacity_set && !out.max_threads_set && !out.message_capacity_set);
@@ -515,6 +632,7 @@ void test_logging_settings_malformed_startup() {
         const Status status = load_logging_settings(core::SettingsPath{}, out);
         NX_CHECK(!status.has_value());
         NX_CHECK(status.error() == ErrorCode::InvalidArgument);
+        // @scenario logging/logging-settings#Rejected message capacity is not flagged
         NX_CHECK(!out.ring_capacity_set && !out.max_threads_set && !out.message_capacity_set);
         NX_CHECK(out.diagnostics.size() == 3U);
         NX_CHECK((check_capacity<128, 32, 128>(out).has_value()));
@@ -539,6 +657,11 @@ void test_logging_settings_malformed_startup() {
         const Status status = load_logging_settings(core::SettingsPath{path}, out);
         NX_CHECK(status.has_value());
         NX_CHECK(out.diagnostics.empty());
+        nlohmann::json encoded{};
+        to_json(encoded, out);
+        // @scenario logging/logging-settings#Malformed worker spec leaves worker flags false
+        NX_CHECK(!encoded.contains("worker_thread_set"));
+        NX_CHECK(!encoded.contains("worker_cpus_set"));
 
         ConsoleLoggerConfig cfg{};
         cfg.background_cpus = nexigen::runtime::CpuSet::from_core_mask(1ULL << 5U);
@@ -548,6 +671,39 @@ void test_logging_settings_malformed_startup() {
     }
 
     static_cast<void>(std::remove(path.c_str()));
+}
+
+[[nodiscard]] std::string read_repository_file(const char* relative_path) {
+    std::filesystem::path root =
+        std::filesystem::path(__FILE__).parent_path().parent_path().parent_path();
+    std::ifstream input(root / relative_path);
+    return std::string(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>());
+}
+
+void test_logging_settings_example() {
+    const std::string example =
+        read_repository_file("examples/logging/ex_logging_settings_simple.cpp");
+    const std::string cmake = read_repository_file("examples/logging/CMakeLists.txt");
+    NX_CHECK(!example.empty());
+    NX_CHECK(!cmake.empty());
+    // @scenario logging/logging-settings#Example creates its own input
+    NX_CHECK(example.find("create_directories(k_root, ec)") != std::string::npos);
+    NX_CHECK(example.find("write_file(settings_path") != std::string::npos);
+    NX_CHECK(example.find("load_logging_settings(SettingsPath{settings_path}, settings)") !=
+             std::string::npos);
+    NX_CHECK(example.find("getenv") == std::string::npos);
+    // @scenario logging/logging-settings#Logger initializes from the settings file
+    NX_CHECK(cmake.find("nexigen_add_example(ex_logging_settings_simple "
+                        "ex_logging_settings_simple.cpp nexigen::logging)") != std::string::npos);
+    NX_CHECK(example.find("logger.initialize(settings)") != std::string::npos);
+    NX_CHECK(example.find("logger.debug(") != std::string::npos);
+    NX_CHECK(example.find("logger.flush()") != std::string::npos);
+    NX_CHECK(example.find("return 0;") != std::string::npos);
+    // @scenario logging/logging-settings#Failures are visible
+    NX_CHECK(example.find("failed to load the settings file") != std::string::npos);
+    NX_CHECK(example.find("failed to initialize the logger from settings") != std::string::npos);
+    NX_CHECK(example.find("flush failed") != std::string::npos);
+    NX_CHECK(example.find("std::fprintf(stderr") != std::string::npos);
 }
 
 } // namespace
@@ -566,4 +722,7 @@ void suite_settings_full_coverage() {
 }
 void suite_settings_malformed_startup() {
     run_suite("settings_malformed_startup", test_logging_settings_malformed_startup);
+}
+void suite_logging_settings_example() {
+    run_suite("logging_settings_example", test_logging_settings_example);
 }

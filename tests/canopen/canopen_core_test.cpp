@@ -7,8 +7,10 @@
 #include <cstdio>
 #include <fstream>
 #include <cstdlib>
+#include <filesystem>
 #include <format>
 #include <initializer_list>
+#include <iterator>
 #include <memory>
 #include <new>
 #include <optional>
@@ -200,7 +202,15 @@ hwcan::CanMessage make_message(std::uint32_t can_id, std::initializer_list<std::
     return message;
 }
 
+[[nodiscard]] std::string read_repo_file(const char* relative_path) {
+    const std::filesystem::path root =
+        std::filesystem::path(__FILE__).parent_path().parent_path().parent_path();
+    std::ifstream input(root / relative_path, std::ios::binary);
+    return std::string(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>());
+}
+
 template <class Enum> void check_enum(Enum first, std::string_view first_name) {
+    // @scenario canopen/core#Enum round-trip
     CO_CHECK(co::to_string(first) == first_name);
     CO_CHECK(std::format("{}", first) == first_name);
     Enum parsed{};
@@ -212,6 +222,7 @@ template <class Enum> void check_enum(Enum first, std::string_view first_name) {
     co::from_json(encoded, decoded);
     CO_CHECK(decoded == first);
     Enum untouched = first;
+    // @scenario canopen/core#Hostile JSON
     co::from_json(nlohmann::json{123}, untouched);
     CO_CHECK(untouched == first);
     co::from_json(nlohmann::json{"no-such-value"}, untouched);
@@ -238,6 +249,7 @@ void test_vocabulary() {
     signal.bits = 32U;
     signal.raw = 42U;
     signal.kind = co::EdsDataKind::Unsigned;
+    // @scenario canopen/core#Value round-trip
     const nlohmann::json signal_json = signal;
     co::PdoSignal signal_back{};
     co::from_json(signal_json, signal_back);
@@ -301,6 +313,7 @@ void test_eds_parser() {
         return;
     }
     const co::EdsDictionary& dictionary = *parsed.dictionary;
+    // @scenario canopen/core#Valid dictionary is parsed
     CO_CHECK(dictionary.object_count() >= 8U);
     CO_CHECK(dictionary.source_path() == "core.eds");
     CO_CHECK(dictionary.content_hash() != 0U);
@@ -318,10 +331,14 @@ void test_eds_parser() {
         "[2000]\nParameterName=Test\nthis line has no equals\nObjectType=not-a-number\n",
         "bad.eds");
     CO_CHECK(malformed.ok());
+    // @scenario canopen/core#Malformed line is diagnosed
     CO_CHECK(malformed.diagnostics.size() >= 2U);
+    CO_CHECK(malformed.diagnostics.front().line != 0U);
+    CO_CHECK(!malformed.diagnostics.front().message.empty());
 
     co::EdsLimits tiny{};
     tiny.max_objects = 2U;
+    // @scenario canopen/core#Limits are enforced
     CO_CHECK(!co::EdsParser::parse(kEds, "tiny.eds", tiny).ok());
 
     co::EdsLimits name_limit{};
@@ -543,12 +560,16 @@ void test_pdo_unpack() {
                                         });
     const auto decoded = co::decode_pdo(message, mapping, dictionary.get());
     const auto decoded_again = co::decode_pdo(message, mapping, dictionary.get());
+    // @scenario canopen/core#Deterministic decode
     CO_CHECK(decoded.status == decoded_again.status);
     CO_CHECK(decoded.count == decoded_again.count);
     CO_CHECK(decoded.signals[0].raw == decoded_again.signals[0].raw);
+    // @scenario canopen/core#Byte-aligned signals
     CO_CHECK(decoded.status == co::PdoDecodeStatus::Ok);
     CO_CHECK(decoded.count == 4U);
     if (decoded.count == 4U) {
+        CO_CHECK(decoded.signals[1].bits == 16U);
+        CO_CHECK(decoded.signals[3].bits == 16U);
         CO_CHECK(decoded.signals[0].raw == 0x12345678U);
         CO_CHECK(decoded.signals[1].signed_value == -32767);
         CO_CHECK(decoded.signals[2].kind == co::EdsDataKind::Real);
@@ -570,6 +591,7 @@ void test_pdo_unpack() {
                                  static_cast<std::uint8_t>((packed_value >> 16U) & 0xFFU),
                              });
     const auto packed_result = co::decode_pdo(packed_message, packed, dictionary.get());
+    // @scenario canopen/core#Bit-packed signal
     CO_CHECK(packed_result.status == co::PdoDecodeStatus::Ok);
     CO_CHECK(packed_result.count == 2U);
     if (packed_result.count == 2U) {
@@ -582,6 +604,7 @@ void test_pdo_unpack() {
     unknown.entries[0] = {0x9999U, 0U, 8U};
     const auto unknown_result =
         co::decode_pdo(make_message(0x182U, {0x01U}), unknown, dictionary.get());
+    // @scenario canopen/core#Unknown mapped object
     CO_CHECK(unknown_result.status == co::PdoDecodeStatus::UnknownObject);
     CO_CHECK(unknown_result.count == 1U && unknown_result.signals[0].unknown_object);
 
@@ -590,8 +613,40 @@ void test_pdo_unpack() {
     partial.entries[0] = {0x2000U, 0U, 64U};
     const auto partial_result =
         co::decode_pdo(make_message(0x182U, {0x01U}), partial, dictionary.get());
+    // @scenario canopen/core#Payload shorter than mapping
     CO_CHECK(partial_result.status == co::PdoDecodeStatus::Partial);
     CO_CHECK(partial_result.count == 0U);
+}
+
+void check_interleaved_sdo_nodes(co::SdoAssembler& assembler) {
+    co::SdoEvent event{};
+    // @scenario canopen/core#Interleaved nodes
+    assembler.reset();
+    CO_CHECK(assembler.feed(make_message(0x602U, {0x21U, 0x00U, 0x20U, 0x00U, 0x0AU, 0U, 0U, 0U}),
+                            false, 0U, event));
+    CO_CHECK(assembler.feed(make_message(0x603U, {0x21U, 0x01U, 0x20U, 0x00U, 0x05U, 0U, 0U, 0U}),
+                            false, 0U, event));
+    CO_CHECK(assembler.active_assemblies() == 2U);
+    CO_CHECK(assembler.feed(make_message(0x602U, {0x02U, 1U, 2U, 3U, 4U, 5U, 6U, 7U}), false, 1U,
+                            event));
+    CO_CHECK(assembler.feed(make_message(0x603U, {0x00U, 11U, 12U, 13U, 14U, 15U, 0U, 0U}), false,
+                            1U, event));
+    CO_CHECK(assembler.feed(make_message(0x602U, {0x00U, 8U, 9U, 10U, 0U, 0U, 0U, 0U}), false, 2U,
+                            event));
+    CO_CHECK(event.kind == co::SdoEventKind::DownloadSegment && event.last);
+    CO_CHECK(assembler.feed(make_message(0x582U, {0x60U, 0x00U, 0x20U, 0x00U}), true, 3U, event));
+    CO_CHECK(assembler.feed(make_message(0x583U, {0x60U, 0x01U, 0x20U, 0x00U}), true, 3U, event));
+    const auto first_write = assembler.take_completed();
+    const auto second_write = assembler.take_completed();
+    CO_CHECK(first_write.has_value() && second_write.has_value());
+    if (first_write.has_value()) {
+        CO_CHECK(first_write->index == 0x2000U && first_write->size == 10U);
+        CO_CHECK(first_write->data[0] == 1U && first_write->data[9] == 10U);
+    }
+    if (second_write.has_value()) {
+        CO_CHECK(second_write->index == 0x2001U && second_write->size == 5U);
+        CO_CHECK(second_write->data[0] == 11U && second_write->data[4] == 15U);
+    }
 }
 
 void test_sdo_assembler() {
@@ -600,6 +655,7 @@ void test_sdo_assembler() {
 
     auto upload = make_message(0x582U, {0x43U, 0x00U, 0x10U, 0x00U, 0x78U, 0x56U, 0x34U, 0x12U});
     CO_CHECK(assembler.feed(upload, true, 0U, event));
+    // @scenario canopen/core#Expedited transfer
     CO_CHECK(event.kind == co::SdoEventKind::UploadResponse);
     CO_CHECK(event.value == 0x12345678U);
     CO_CHECK(event.value_bytes == 4U);
@@ -620,11 +676,14 @@ void test_sdo_assembler() {
 
     auto abort = make_message(0x582U, {0x80U, 0x00U, 0x20U, 0x00U, 0x00U, 0x00U, 0x02U, 0x06U});
     CO_CHECK(assembler.feed(abort, true, 3U, event));
+    // @scenario canopen/core#Abort and timeout
     CO_CHECK(event.kind == co::SdoEventKind::Abort);
     CO_CHECK(event.abort_code == 0x06020000U);
+    CO_CHECK(!assembler.take_completed().has_value());
 
     auto segmented_init = make_message(0x582U, {0x41U, 0x00U, 0x10U, 0x00U, 0x0AU, 0U, 0U, 0U});
     CO_CHECK(assembler.feed(segmented_init, true, 0U, event));
+    // @scenario canopen/core#Segmented transfer
     CO_CHECK(event.kind == co::SdoEventKind::UploadResponse && event.segmented);
     CO_CHECK(assembler.active_assemblies() == 1U);
     auto segment_one = make_message(0x582U, {0x02U, 'h', 'e', 'l', 'l', 'o', ' ', 'w'});
@@ -635,8 +694,11 @@ void test_sdo_assembler() {
     CO_CHECK(event.kind == co::SdoEventKind::UploadSegment && event.last);
     CO_CHECK(assembler.active_assemblies() == 0U);
 
+    check_interleaved_sdo_nodes(assembler);
+
     auto huge = make_message(0x582U, {0x41U, 0x00U, 0x10U, 0x00U, 0x88U, 0x13U, 0U, 0U});
     CO_CHECK(assembler.feed(huge, true, 0U, event));
+    // @scenario canopen/core#Oversized transfer
     CO_CHECK(event.kind == co::SdoEventKind::TooLarge);
 }
 
@@ -682,6 +744,7 @@ void test_sdo_assembler_edges() {
     CO_CHECK(assembler.active_assemblies() == 1U);
     assembler.expire(co::SdoAssembler::timeout_ns + 1U);
     CO_CHECK(assembler.active_assemblies() == 0U);
+    CO_CHECK(!assembler.take_completed().has_value());
     CO_CHECK(!assembler.feed(make_message(0x582U, {0x00U, 1U, 2U, 3U}), true, 0U, event));
 
     // A valid segmented upload completes after the expected byte count.
@@ -766,6 +829,7 @@ void test_cob_id_router() {
     router.rebuild(bindings);
 
     const auto tpdo = router.lookup(1U, 0x302U, false);
+    // @scenario canopen/core#Custom route
     CO_CHECK(tpdo.has_value());
     if (tpdo.has_value()) {
         CO_CHECK(tpdo->service == co::CoService::Tpdo);
@@ -781,6 +845,7 @@ void test_cob_id_router() {
     CO_CHECK(router.lookup(1U, 0x000U, false).has_value());
     CO_CHECK(router.lookup(1U, 0x080U, false).has_value());
     CO_CHECK(router.lookup(1U, 0x100U, false).has_value());
+    // @scenario canopen/core#Extended identifier
     CO_CHECK(!router.lookup(1U, 0x302U, true).has_value());
     CO_CHECK(!router.lookup(2U, 0x302U, false).has_value());
 
@@ -791,7 +856,17 @@ void test_cob_id_router() {
     other.dictionary = dictionary.get();
     std::array<co::CobIdBinding, 2> conflicting{binding, other};
     router.rebuild(conflicting);
+    // @scenario canopen/core#Conflict
     CO_CHECK(!router.conflicts().empty());
+    bool conflict_found = false;
+    for (const auto& conflict : router.conflicts()) {
+        if (conflict.can_id == 0x302U) {
+            conflict_found = true;
+            CO_CHECK(conflict.kept_slot == 7U);
+            CO_CHECK(conflict.rejected_slot == 8U);
+        }
+    }
+    CO_CHECK(conflict_found);
     const auto kept = router.lookup(1U, 0x302U, false);
     CO_CHECK(kept.has_value() && kept->slot == 7U);
 
@@ -807,6 +882,7 @@ void test_cob_id_router() {
         std::array<co::CobIdBinding, 1> defaults{default_binding};
         router.rebuild(defaults);
         const auto default_tpdo = router.lookup(1U, 0x182U, false);
+        // @scenario canopen/core#Default route
         CO_CHECK(default_tpdo.has_value());
         if (default_tpdo.has_value()) {
             CO_CHECK(default_tpdo->service == co::CoService::Tpdo);
@@ -848,6 +924,7 @@ void test_cob_id_router() {
 }
 
 void test_protocol_decoders() {
+    // @scenario canopen/core#NMT command round-trip
     check_enum(co::NmtCommand::Start, "Start");
     check_enum(co::NmtCommand::Stop, "Stop");
     check_enum(co::NmtCommand::PreOperational, "PreOperational");
@@ -856,6 +933,7 @@ void test_protocol_decoders() {
     check_enum(co::NmtCommand::Unknown, "Unknown");
 
     auto command = co::decode_nmt_command(make_message(0x000U, {1U, 0U}));
+    // @scenario canopen/core#NMT command
     CO_CHECK(command.has_value());
     if (command.has_value()) {
         CO_CHECK(command->command == co::NmtCommand::Start);
@@ -883,11 +961,13 @@ void test_protocol_decoders() {
     CO_CHECK(!co::decode_nmt_command(make_message(0x000U, {1U})).has_value());
 
     auto heartbeat = co::decode_heartbeat(make_message(0x702U, {5U}));
+    // @scenario canopen/core#Heartbeat
     CO_CHECK(heartbeat.has_value());
     if (heartbeat.has_value()) {
         CO_CHECK(heartbeat->node_id == 2U);
         CO_CHECK(heartbeat->state == co::NmtState::Operational);
         CO_CHECK(!heartbeat->boot_up);
+        // @scenario canopen/core#Event round-trip
         const nlohmann::json encoded = *heartbeat;
         co::HeartbeatEvent decoded{};
         co::from_json(encoded, decoded);
@@ -896,10 +976,12 @@ void test_protocol_decoders() {
         CO_CHECK(!decoded.to_string().empty());
     }
     const auto boot = co::decode_heartbeat(make_message(0x702U, {0U}));
+    // @scenario canopen/core#Boot-up
     CO_CHECK(boot.has_value() && boot->boot_up && boot->state == co::NmtState::BootUp);
     CO_CHECK(!co::decode_heartbeat(make_message(0x700U, {5U})).has_value());
 
     auto emcy = co::decode_emcy(make_message(0x082U, {0x00U, 0x10U, 0x01U, 1U, 2U, 3U, 4U, 5U}));
+    // @scenario canopen/core#EMCY
     CO_CHECK(emcy.has_value());
     if (emcy.has_value()) {
         CO_CHECK(emcy->node_id == 2U);
@@ -920,11 +1002,16 @@ void test_protocol_decoders() {
         co::from_json(nlohmann::json{123}, untouched);
         CO_CHECK(untouched.error_code == emcy->error_code);
     }
+    // @scenario canopen/core#SYNC is not EMCY
     CO_CHECK(!co::decode_emcy(make_message(0x080U, {0U, 0U, 0U})).has_value());
 
+    // @scenario canopen/core#Known EMCY code
     CO_CHECK(co::emcy_code_name(0x1000U) == "Generic error");
+    // @scenario canopen/core#Unknown EMCY code
     CO_CHECK(co::emcy_code_name(0x1234U).empty());
+    // @scenario canopen/core#Known abort code
     CO_CHECK(co::sdo_abort_code_name(0x06020000U) == "object does not exist");
+    // @scenario canopen/core#Unknown abort code
     CO_CHECK(co::sdo_abort_code_name(0x12345678U) == "unknown abort");
 
     const auto dictionary = make_dictionary();
@@ -960,8 +1047,20 @@ void test_pdo_config() {
     CO_CHECK(initial.tpdo[0].count == 3U);
     CO_CHECK(initial.tpdo[0].entries[0].index == 0x2000U);
 
+    const auto plain =
+        co::EdsParser::parse("[2000]\nParameterName=Plain\nDataType=0x0007\n", "plain.eds");
+    CO_CHECK(plain.ok());
+    if (plain.ok()) {
+        co::PdoConfigTracker default_tracker;
+        default_tracker.init(*plain.dictionary, 2U);
+        // @scenario canopen/core#Defaults come from the dictionary
+        CO_CHECK(default_tracker.current().tpdo_cob[0] == 0x182U);
+        CO_CHECK(default_tracker.current().rpdo_cob[0] == 0x202U);
+    }
+
     const std::array<std::uint8_t, 4> mapping{0x20U, 0x00U, 0x00U, 0x20U};
     const auto mapping_write = tracker.apply_write(0x1A00U, 1U, mapping.data(), mapping.size());
+    // @scenario canopen/core#Mapping write changes the active mapping
     CO_CHECK(mapping_write.changed);
     CO_CHECK(mapping_write.epoch == 1U);
     CO_CHECK(tracker.current().tpdo[0].entries[0].index == 0x2000U);
@@ -969,6 +1068,7 @@ void test_pdo_config() {
 
     const std::array<std::uint8_t, 4> cob{0x23U, 0x01U, 0x00U, 0x00U};
     const auto cob_write = tracker.apply_write(0x1800U, 1U, cob.data(), cob.size());
+    // @scenario canopen/core#COB-ID write changes the route
     CO_CHECK(cob_write.changed && cob_write.cob_changed);
     CO_CHECK(cob_write.transmit && cob_write.pdo == 1U);
     CO_CHECK(cob_write.old_cob == 0x302U && cob_write.new_cob == 0x123U);
@@ -978,12 +1078,14 @@ void test_pdo_config() {
 
     const std::array<std::uint8_t, 4> disabled{0x00U, 0x00U, 0x00U, 0x80U};
     const auto disabled_write = tracker.apply_write(0x1800U, 1U, disabled.data(), disabled.size());
+    // @scenario canopen/core#Disabled COB-ID
     CO_CHECK(disabled_write.changed && disabled_write.disabled);
     CO_CHECK(disabled_write.new_cob == 0U);
     CO_CHECK(tracker.current().tpdo_cob[0] == 0U);
 
     const std::uint32_t before = tracker.current_epoch();
     const std::array<std::uint8_t, 3> short_data{1U, 2U, 3U};
+    // @scenario canopen/core#Rejected write keeps the configuration
     CO_CHECK(!tracker.apply_write(0x1A00U, 1U, short_data.data(), short_data.size()).changed);
     CO_CHECK(!tracker.apply_write(0x9999U, 1U, cob.data(), cob.size()).changed);
     CO_CHECK(!tracker.apply_write(0x1A00U, 0U, cob.data(), cob.size()).changed);
@@ -1013,6 +1115,7 @@ void test_pdo_config() {
     CO_CHECK(rpdo_mapping.changed);
     CO_CHECK(tracker.current().rpdo[0].entries[0].bits == 32U);
 
+    // @scenario canopen/core#Configuration round-trip
     const nlohmann::json encoded = tracker.current();
     co::PdoConfig decoded{};
     co::from_json(encoded, decoded);
@@ -1040,6 +1143,7 @@ void monitor_check_decoding(co::Monitor& monitor) {
     result = monitor.feed(make_message(0x082U, {0x00U, 0x10U, 0x01U, 0U, 0U, 0U, 0U, 0U}), 0U);
     CO_CHECK(result.emcy.has_value() && result.emcy->error_code == 0x1000U);
     result = monitor.feed(make_message(0x555U, {0U}), 0U);
+    // @scenario canopen/core#Unrouted frame
     CO_CHECK(!result.routed && result.slot == co::MonitorFrameResult::no_route);
     CO_CHECK(!co::MonitorFrameResult{}.to_string().empty());
 
@@ -1047,6 +1151,7 @@ void monitor_check_decoding(co::Monitor& monitor) {
     for (std::uint64_t index = 0U; index < 64U; ++index) {
         static_cast<void>(monitor.feed(make_message(0x302U, {0U, 1U, 2U, 3U}), index));
     }
+    // @scenario canopen/core#Frame-rate storage
     CO_CHECK(allocation_counter_disarm() == 0U);
 }
 
@@ -1067,6 +1172,10 @@ void monitor_check_remap(co::Monitor& monitor) {
     if (monitor.config(0U) != nullptr) {
         CO_CHECK(monitor.config(0U)->tpdo[0].entries[0].index == 0x2000U);
     }
+    const auto remapped = monitor.feed(make_message(0x302U, {0U, 1U, 2U, 3U}), 2U);
+    // @scenario canopen/core#Sequential remap
+    CO_CHECK(remapped.routed && remapped.epoch == 1U);
+    CO_CHECK(remapped.service == co::CoService::Tpdo && remapped.pdo == 1U);
 
     static_cast<void>(monitor.feed(
         make_message(0x602U, {0x23U, 0x00U, 0x18U, 0x01U, 0x23U, 0x01U, 0x00U, 0x00U}), 2U));
@@ -1099,6 +1208,7 @@ void monitor_check_remap(co::Monitor& monitor) {
         make_message(0x603U, {0x23U, 0x00U, 0x18U, 0x01U, 0x33U, 0x01U, 0x00U, 0x00U}), 7U));
     static_cast<void>(
         monitor.feed(make_message(0x583U, {0x60U, 0x00U, 0x18U, 0x01U, 0U, 0U, 0U, 0U}), 7U));
+    // @scenario canopen/core#Monitor advances interleaved nodes independently
     CO_CHECK(monitor.config(1U) != nullptr && monitor.config(1U)->tpdo_cob[0] == 0x133U);
     CO_CHECK(monitor.config(0U) != nullptr && monitor.config(0U)->epoch == node2_epoch);
     CO_CHECK(monitor.to_string().find("epoch=") != std::string::npos);
@@ -1112,12 +1222,14 @@ void monitor_check_expiry(co::Monitor& monitor) {
     CO_CHECK(monitor.active_assemblies() == 0U);
     const auto late =
         monitor.feed(make_message(0x582U, {0x60U, 0x00U, 0x20U, 0x00U, 0U, 0U, 0U, 0U}), 9U);
+    // @scenario canopen/core#Expired assembly
     CO_CHECK(late.routed && !late.completed_write.has_value());
 }
 
 void monitor_check_rebuild(co::Monitor& monitor, std::span<const co::CobIdBinding> bindings) {
     const std::uint8_t epoch = monitor.config(0U) != nullptr ? monitor.config(0U)->epoch : 0xFFU;
     monitor.rebuild(bindings);
+    // @scenario canopen/core#Binding rebuild
     CO_CHECK(monitor.config(1U) == nullptr);
     CO_CHECK(monitor.config(0U) != nullptr && monitor.config(0U)->epoch == epoch);
     const auto removed = monitor.feed(make_message(0x133U, {0U, 1U, 2U, 3U}), 10U);
@@ -1258,11 +1370,53 @@ void test_monitor() {
 
     auto monitor = std::make_unique<co::Monitor>();
     monitor->rebuild(std::span<const co::CobIdBinding>{bindings.data(), bindings.size()});
-    CO_CHECK(!monitor->to_string().empty());
+    const std::string monitor_text = monitor->to_string();
+    // @scenario canopen/core#Monitor diagnostics
+    CO_CHECK(monitor_text.find("bindings=2") != std::string::npos);
+    CO_CHECK(monitor_text.find("routes=") != std::string::npos);
+    CO_CHECK(monitor_text.find("epoch=") != std::string::npos);
     monitor_check_decoding(*monitor);
     monitor_check_remap(*monitor);
     monitor_check_expiry(*monitor);
     monitor_check_rebuild(*monitor, std::span<const co::CobIdBinding>{bindings.data(), 1U});
+}
+
+void test_core_surface() {
+    const std::string cmake = read_repo_file("src/canopen/CMakeLists.txt");
+    // @scenario canopen/core#Core links without transport
+    CO_CHECK(cmake.find("target_link_libraries(nexigen_canopen PUBLIC nexigen_core "
+                        "nexigen_wire)") != std::string::npos);
+    CO_CHECK(cmake.find("nexigen_com") == std::string::npos);
+    CO_CHECK(cmake.find("nexigen_app") == std::string::npos);
+    CO_CHECK(cmake.find("imgui") == std::string::npos);
+    CO_CHECK(cmake.find("glfw") == std::string::npos);
+
+    const std::filesystem::path root =
+        std::filesystem::path(__FILE__).parent_path().parent_path().parent_path();
+    bool clean = true;
+    const auto inspect = [&clean](const std::filesystem::directory_entry& entry) {
+        if (!entry.is_regular_file()) {
+            return;
+        }
+        const auto extension = entry.path().extension();
+        if (extension != ".hpp" && extension != ".cpp") {
+            return;
+        }
+        std::ifstream input(entry.path(), std::ios::binary);
+        const std::string text((std::istreambuf_iterator<char>(input)),
+                               std::istreambuf_iterator<char>());
+        for (const char* forbidden : {"nexigen/com/", "nexigen/app/", "imgui", "glfw", "tools/"}) {
+            clean = clean && text.find(forbidden) == std::string::npos;
+        }
+    };
+    for (const auto& entry :
+         std::filesystem::directory_iterator(root / "include/nexigen/canopen")) {
+        inspect(entry);
+    }
+    for (const auto& entry : std::filesystem::directory_iterator(root / "src/canopen")) {
+        inspect(entry);
+    }
+    CO_CHECK(clean);
 }
 
 void test_monitor_throughput() {
@@ -1318,6 +1472,7 @@ int main() {
     test_pdo_config();
     test_monitor();
     test_monitor_throughput();
+    test_core_surface();
     std::printf("canopen core tests: %d failures\n", failures);
     return failures == 0 ? 0 : 1;
 }

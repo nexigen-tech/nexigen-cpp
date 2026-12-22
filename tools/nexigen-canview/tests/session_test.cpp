@@ -456,6 +456,7 @@ DataType=0x0007
     NX_CHECK(rebuilt.warnings().empty());
     NX_CHECK(!rebuilt.live_status_available());
     const auto decoded = rebuilt.decode(result.records[0]);
+    // @scenario hw/can/canopen-viewer#Matching EDS offline
     NX_CHECK(decoded.source == canview::OfflineDecodeSource::Rebuilt);
     NX_CHECK(decoded.decoded.signal_count == 1U);
     NX_CHECK(!decoded.hash_mismatch);
@@ -465,6 +466,7 @@ DataType=0x0007
     mismatched.build(result, &library);
     NX_CHECK(!mismatched.warnings().empty());
     const auto mismatch_decoded = mismatched.decode(result.records[0]);
+    // @scenario hw/can/canopen-viewer#Hash mismatch
     NX_CHECK(mismatch_decoded.source == canview::OfflineDecodeSource::Rebuilt);
     NX_CHECK(mismatch_decoded.hash_mismatch);
 
@@ -474,6 +476,7 @@ DataType=0x0007
     exported.build(result, &library);
     NX_CHECK(!exported.warnings().empty());
     const auto exported_decoded = exported.decode(result.records[0]);
+    // @scenario hw/can/canopen-viewer#Missing EDS offline
     NX_CHECK(exported_decoded.source == canview::OfflineDecodeSource::Exported);
     NX_CHECK(std::string(exported_decoded.decoded.text.data()) == "DriveValue=42");
 }

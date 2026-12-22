@@ -7,7 +7,7 @@ app/runtime	nexigen_app_policies_com_tests,nexigen_app_runtime_com_tests,nexigen
 app/settings	nexigen_app_policies_com_tests,nexigen_app_runtime_com_tests,nexigen_app_suite_tests	supervision settings JSON pair compiled in src/app/supervision_settings.cpp; parser-free public closure (ADR 0059)
 app/supervision	nexigen_app_policies_com_tests,nexigen_app_runtime_com_tests,nexigen_app_suite_tests	supervision channels/settings parser-free after compile-surface wave 3 (ADR 0059)
 app/telemetry-layout	nexigen_app_policies_com_tests,nexigen_app_runtime_com_tests,nexigen_app_suite_tests	
-canopen/core	nexigen_canopen_observability_tests,nexigen_canopen_tests	
+canopen/core	nexigen_canopen_observability_tests,nexigen_canopen_tests	immutable dictionaries, PDO/SDO, routing, monitor and canonical vocabulary (ADR 0085)
 canopen/decoders	nexigen_canopen_decode_tests	
 canopen/decode-cli	nexigen_can_tool_cli,can_decode_smoke,nexigen_canmon_decode_output_tests,nexigen_can_decode_fixture_tests,nexigen_can_tool_options_tests	monitor decode mode (ADR 0029)
 canopen/observability	nexigen_canopen_observability_tests,nexigen_canopen_tests	
@@ -85,7 +85,7 @@ hub/http-api	nexigen_hub_cli_tests,nexigen_hub_tests,nexigen_hub_help	routing/SS
 hub/streaming	nexigen_hub_cli_tests,nexigen_hub_tests,nexigen_hub_help	
 hub/web-ui	nexigen_hub_cli_tests,nexigen_hub_tests,nexigen_hub_help	
 hw/can/bus	nexigen_hw_can_bridge_tests,nexigen_can_client_tests,nexigen_hw_can_tests	
-hw/can/canopen-viewer	nexigen_hw_can_bridge_tests,nexigen_can_client_tests,nexigen_hw_can_tests	
+hw/can/canopen-viewer	nexigen_hw_can_bridge_tests,nexigen_can_client_tests,nexigen_hw_can_tests	viewer CANopen bindings/decoding, presentation, offline and bounded state (ADR 0085)
 hw/can/client	nexigen_hw_can_bridge_tests,nexigen_can_client_tests,nexigen_hw_can_tests	
 hw/can/monitor-app	nexigen_hw_can_bridge_tests,nexigen_can_client_tests,nexigen_hw_can_tests	
 hw/can/receiver-app	nexigen_hw_can_bridge_tests,nexigen_can_client_tests,nexigen_hw_can_tests	
@@ -106,7 +106,7 @@ logging/log-record	nexigen_logging_com_daemon_tests,nexigen_logging_com_tests,ne
 logging/logger-concept	nexigen_logging_com_daemon_tests,nexigen_logging_com_tests,nexigen_logging_tests	
 logging/logger-options	nexigen_logging_com_daemon_tests,nexigen_logging_com_tests,nexigen_logging_tests	
 logging/logger-quiescence	nexigen_logging_com_daemon_tests,nexigen_logging_com_tests,nexigen_logging_tests	
-logging/logging-settings	nexigen_logging_com_daemon_tests,nexigen_logging_com_tests,nexigen_logging_tests	
+logging/logging-settings	nexigen_logging_com_daemon_tests,nexigen_logging_com_tests,nexigen_logging_tests	file/env settings loading, precedence, capacity checks and logger application (ADR 0085)
 logging/multi-producer	nexigen_logging_com_daemon_tests,nexigen_logging_com_tests,nexigen_logging_tests	
 logging/null-logger	nexigen_logging_com_daemon_tests,nexigen_logging_com_tests,nexigen_logging_tests	
 logging/spam-protection	nexigen_logging_com_daemon_tests,nexigen_logging_com_tests,nexigen_logging_tests	
@@ -163,7 +163,7 @@ quality/viewer-common	nexigen_viewer_common_tests,nexigen_viewer_common_ui_tests
 recorder/export	nexigen_recorder_tests,nexigen_recorder_video_drain_tests	
 recorder/raw-storage	nexigen_recorder_tests,nexigen_recorder_video_drain_tests	
 recorder/schema-codegen	nexigen_recorder_tests,nexigen_recorder_video_drain_tests	
-recorder/telemetry-capture	nexigen_recorder_tests,nexigen_recorder_video_drain_tests	
+recorder/telemetry-capture	nexigen_recorder_tests,nexigen_recorder_video_drain_tests	collector capture pipeline, gaps, events, counters, lifecycle and run scoping (ADR 0085)
 recorder/video-storage	nexigen_recorder_tests,nexigen_recorder_video_drain_tests	
 sm/ipc	nexigen_sm_tests,nexigen_sm_hostile_config,nexigen_sm_required_spec	
 sm/lifecycle	nexigen_sm_tests,nexigen_sm_hostile_config,nexigen_sm_required_spec	

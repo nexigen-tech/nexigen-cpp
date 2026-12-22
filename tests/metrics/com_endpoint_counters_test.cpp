@@ -269,6 +269,7 @@ int main() {
         std::this_thread::sleep_for(std::chrono::milliseconds(2));
     }
     // @scenario com/publish-subscribe#Counters leave through the metric sink
+    // @scenario recorder/telemetry-capture#Counters are visible without a session
     CHECK(provider.collect_now().has_value());
     CHECK(has_counter(sink, "published", 3U));
     CHECK(has_counter(sink, "received", 1U));

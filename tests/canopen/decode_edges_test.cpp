@@ -257,10 +257,17 @@ void test_sdo_edges() {
     CO_CHECK(std::string(unnamed.text.data()).find("= 0x1") != std::string::npos);
 
     // A segmented download whose declared size exceeds the buffer.
+    sdo.reset();
+    cod::CoDecoded other{};
+    CO_CHECK(sdo.feed(codt::make_message(0x583U, {0x41U, 0x00U, 0x10U, 0x00U, 0x07U, 0U, 0U, 0U}),
+                      true, other, 0U));
+    CO_CHECK(sdo.active_assemblies() == 1U);
     cod::CoDecoded too_large{};
     CO_CHECK(sdo.feed(codt::make_message(0x602U, {0x21U, 0x00U, 0x20U, 0x00U, 0x88U, 0x13U, 0, 0}),
                       false, too_large, 0U));
+    // @scenario hw/can/canopen-viewer#SDO buffer
     CO_CHECK(std::string(too_large.text.data()).find("4096") != std::string::npos);
+    CO_CHECK(sdo.active_assemblies() == 1U);
 
     sdo.reset();
     CO_CHECK(sdo.active_assemblies() == 0U);
@@ -330,6 +337,7 @@ void test_decoder_edges() {
     const auto stale = remapped.present(
         codt::make_message(0x302U, {0x78U, 0x56U, 0x34U, 0x12U, 0xFEU, 0xFFU, 0U, 0U, 0U, 0U}), 0U,
         nullptr);
+    // @scenario hw/can/canopen-viewer#Evicted snapshot
     CO_CHECK(stale.status == cod::CoDecodeStatus::StaleMapping);
     CO_CHECK(stale.mapping_stale);
 }

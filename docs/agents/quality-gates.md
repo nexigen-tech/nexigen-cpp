@@ -76,27 +76,28 @@ spec headings so one subsystem cannot hide a regression in another. Duplicate
 naming the capability, heading and occurrence count.
 
 Current state (2026-12-22; ADR 0072, ADR 0078, ADR 0080, ADR 0081, ADR 0082,
-ADR 0083): **1 280 / 4 374 scenarios = 29.26 %** globally (floor **29.26**
-raised from 23.92; target 100 dated 2027-03-31; residual **3 094**), with
-module floors `app` 59.17 (158/267), `recorder` 29.67 (54/182, new), `hub`
-40.0 (54/135, new), `tracing` 19.55 (53/271, new), `com` 68.02 (134/197),
-`exec` 61.43 (282/459), `metrics` 23.68 (81/342), `logging` 30.22 (120/397),
-`chrono` 24.46 (57/233), `core` 8.63 (24/278), `canopen` 8.10 (9/111), `hw`
-33.24 (123/370) and `synchro` 100.0 (98/98; target=floor=100, dateless). All
-**4 374 scenario headings** are unique. `quality/scenario-map.tsv` holds
-**1 280 data rows / 1 280 unique annotations** at **1 280 / 4 374 = 29.26 %**
-(measured 29.2638 %, floor **29.26**); the ratchet holds **67 gates**
-(`recorder`, `hub` and `tracing` added). The self-test is registered as CTest
+ADR 0083, ADR 0084, ADR 0085): **1 465 / 4 374 scenarios = 33.49 %**
+globally (floor **33.49** raised from 29.26; target 100 dated 2027-03-31;
+residual **2 909**), with module floors `app` 59.17 (158/267), `recorder`
+55.49 (101/182), `hub` 40.0 (54/135), `tracing` 19.55 (53/271), `com` 68.02
+(134/197), `exec` 61.43 (282/459), `metrics` 23.68 (81/342), `logging`
+42.06 (167/397), `chrono` 24.46 (57/233), `core` 8.63 (24/278), `canopen`
+50.45 (56/111), `hw` 45.13 (167/370) and `synchro` 100.0 (98/98;
+target=floor=100, dateless). All **4 374 scenario headings** are unique.
+`quality/scenario-map.tsv` holds **1 465 data rows / 1 465 unique
+annotations** at **1 465 / 4 374 = 33.49 %** (measured 33.4934 %, floor
+**33.49**); the ratchet holds **67 gates** (unchanged; global and four
+existing module rows raised). The self-test is registered as CTest
 `nexigen_scenario_map_selftest` and covers global/module floor pass and fail,
 unknown module scope, target mismatch, dated/dateless target rules, unknown
 scenario/capability annotations, tool-local source recording, valid staged
-rows and provisional annotations against active deltas. History of waves 1–5
+rows and provisional annotations against active deltas. History of waves 1–6
 and disambiguation is retained in ADR 0064, ADR 0066, ADR 0067, ADR 0069,
-ADR 0072 and ADR 0083, and [`docs/adr/README.md`](../adr/README.md). Deferred
-next-wave candidates include `quality/definition-of-done` (55),
-`recorder/telemetry-capture` (47), `recorder/export` (47),
-`logging/logging-settings` (47), `canopen/core` (47) and
-`hw/can/canopen-viewer` (44).
+ADR 0072, ADR 0083 and ADR 0085, and
+[`docs/adr/README.md`](../adr/README.md). Deferred next-wave candidates include
+`quality/definition-of-done` (55), `logview/presentation` (50),
+`recorder/export` (47 + scanner-root note), `canopen/observability` (43),
+`hw/can/viewer-session` (41) and `core/thread-management` (39).
 
 ## RTTI policy
 

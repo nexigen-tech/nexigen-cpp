@@ -1,5 +1,50 @@
 # Changelog
 
+## Unreleased — scenario-traceability-wave6
+
+Bind the complete scenario sets of four more capabilities with truthful
+`@scenario` annotations in existing tests only, raise the scenario ratchet
+global and four existing module floors (ADR 0085), and sync active docs with no
+production, CMake, coverage-exclusion, compile-budget or test-cycle-budget
+changes.
+
+- **Bindings.** Bound all 185 scenarios of `recorder/telemetry-capture` (47),
+  `logging/logging-settings` (47), `canopen/core` (47) and
+  `hw/can/canopen-viewer` (44) with focused deterministic assertions added where
+  existing verifiers were missing. `quality/scenario-map.tsv` regenerates to
+  **1 465 data rows / 1 465 unique annotations** at **1 465 / 4 374 = 33.49 %**
+  (measured 33.4934 %), residual **2 909** unbound scenarios; 0 duplicate
+  annotation pairs/headings; existing 1 280 rows preserved. Evidence and
+  bounded-evidence notes live in ADR 0085.
+- **Ratchet (ADR 0085).** Updated only `traceability.scenario` rows in
+  `quality/ratchet.tsv` (67 gates unchanged): global `-` 29.26 → **33.49**,
+  `recorder` 29.67 → **55.49**, `logging` 30.22 → **42.06**, `canopen`
+  8.10 → **50.45**, `hw` 33.24 → **45.13**; all other rows and unchanged
+  module rows stay byte-identical.
+- **ADR/docs.** Added `docs/adr/0085-scenario-traceability-wave6.md` and its
+  `docs/adr/README.md` rows; updated `docs/agents/quality-gates.md`,
+  `docs/architecture.md`, `docs/project-brief.md`,
+  `docs/project-overview.md`, `docs/project-overview-rus.md` (+ regenerated
+  `docs/project-overview-rus.doc`), `quality/traceability.tsv` notes and this
+  changelog. `.openspec.yaml` keeps `skip_specs: true` (no spec delta).
+- **Verification.** Static gates and `scripts/run-quality-gates.sh` green;
+  affected suites green in COM-free (recorder 3 921 / logging 4 679 /
+  canopen core 0 failures / decode 446 + 190 checks + golden) and COM
+  (same plus canview all checks); canonical coverage tiers sequentially with
+  `-j 64`: `coverage` 213 s, TOTAL 27 088 / 28 003 = 96.7 %, branches 15 340 /
+  17 684 = 86.7 %; `coverage-com` 347 s, TOTAL 47 503 / 49 712 = 95.6 %,
+  branches 25 529 / 30 267 = 84.3 %; full sequential eight-cell matrix
+  `scripts/run-test-matrix.sh -j 64` all eight PASS, zero failures, only
+  existing named skips (`can_vcan_smoke`, COM-free
+  `nexigen_install_surface_test`), cell wall times 59/147/58/143/94/187/80/182
+  s; `graphify update .`; archive; facts refresh twice (second clean);
+  `docs/project-overview-rus.doc` regeneration; `--check-change-facts` passed
+  for the new archive and every predecessor archive with `expected-facts.tsv`;
+  `openspec list` empty; no commit requested, tree left uncommitted.
+- **Facts after archive.** 19 modules, 608 headers (555 public + 53 detail),
+  `source_cpp` 249, CLI tools 20, capabilities 198, requirements 1 532,
+  scenarios 4 374 unchanged; ADRs 83 → **84**, archived changes 367 → **368**.
+
 ## Unreleased — specs-and-requirements-closeout
 
 Close the specifications and requirements axis: correct authoritative spec

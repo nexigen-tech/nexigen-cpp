@@ -163,8 +163,9 @@ void test_eds_parser() {
         "[2000]\nParameterName=Test\nthis line has no equals\nObjectType=not-a-number\n",
         "bad.eds");
     NX_CHECK(malformed.ok());
+    // @scenario hw/can/canopen-viewer#Malformed line
     NX_CHECK(malformed.diagnostics.size() >= 2U);
-    NX_CHECK(!malformed.diagnostics.front().to_string().empty());
+    NX_CHECK(malformed.diagnostics.front().to_string().find("line") != std::string::npos);
 
     co::EdsLimits tiny{};
     tiny.max_objects = 2U;
@@ -205,6 +206,8 @@ void test_reindex() {
     const auto first = push_frame(*ring, 1U, 0x202U);
     const auto second = push_frame(*ring, 1U, 0x302U);
     const auto other = push_frame(*ring, 2U, 0x182U);
+    NX_CHECK(ring->find(first)->co_node_index == canview::CanRecordView::no_node);
+    NX_CHECK(ring->find(second)->co_node_index == canview::CanRecordView::no_node);
 
     cod::CanOpenRegistry registry;
     const auto slot = registry.bind(1U, 2U, "Drive", 0U, dictionary, "test.eds");
@@ -215,6 +218,7 @@ void test_reindex() {
     cod::CobIdRouter router;
     cod::rebuild_router(router, registry);
     canview::CanOpenReindexer reindexer;
+    // @scenario hw/can/canopen-viewer#Binding added after capture
     reindexer.begin(*ring, router);
     NX_CHECK(reindexer.active());
     auto progress = reindexer.step(*ring, 1U);
@@ -231,6 +235,7 @@ void test_reindex() {
 
     NX_CHECK(registry.unbind(1U, 2U));
     cod::rebuild_router(router, registry);
+    // @scenario hw/can/canopen-viewer#Binding removed
     reindexer.begin(*ring, router);
     while (reindexer.active()) {
         static_cast<void>(reindexer.step(*ring, 2U));
@@ -238,6 +243,60 @@ void test_reindex() {
     NX_CHECK(ring->find(first)->co_node_index == canview::CanRecordView::no_node);
     NX_CHECK(ring->find(second)->co_node_index == canview::CanRecordView::no_node);
     NX_CHECK(!reindexer.progress().to_string().empty());
+}
+
+void test_shared_dictionary_and_routing() {
+    const auto dictionary = make_dictionary("[2000]\nParameterName=Plain\nDataType=0x0007\n");
+    NX_CHECK(dictionary != nullptr);
+    if (!dictionary) {
+        return;
+    }
+    cod::CanOpenRegistry registry;
+    const auto two = registry.bind(1U, 2U, "Two", 0U, dictionary, "plain.eds");
+    const auto three = registry.bind(1U, 3U, "Three", 0U, dictionary, "plain.eds");
+    NX_CHECK(two.has_value() && three.has_value());
+    if (!two || !three) {
+        return;
+    }
+    // @scenario hw/can/canopen-viewer#One dictionary, several bindings
+    NX_CHECK(registry.find(1U, 2U)->dictionary.get() == dictionary.get());
+    NX_CHECK(registry.find(1U, 3U)->dictionary.get() == dictionary.get());
+    NX_CHECK(registry.find(1U, 2U)->dictionary->find(0x2000U, 0U)->name == "Plain");
+    NX_CHECK(registry.find(1U, 3U)->dictionary->find(0x2000U, 0U)->name == "Plain");
+
+    cod::CobIdRouter router;
+    cod::rebuild_router(router, registry);
+    const auto default_tpdo = router.lookup(1U, 0x182U, false);
+    // @scenario hw/can/canopen-viewer#Default TPDO
+    NX_CHECK(default_tpdo.has_value());
+    if (default_tpdo) {
+        NX_CHECK(default_tpdo->service == co::CoService::Tpdo);
+        NX_CHECK(default_tpdo->pdo == 1U);
+        NX_CHECK(default_tpdo->node_id == 2U);
+        NX_CHECK(!default_tpdo->custom);
+    }
+
+    const auto custom_dictionary =
+        make_dictionary("[1800]\nObjectType=0x9\nSubNumber=2\n[1800sub1]\nCOB-ID=0x300\n");
+    NX_CHECK(custom_dictionary != nullptr);
+    if (!custom_dictionary) {
+        return;
+    }
+    cod::CanOpenRegistry custom_registry;
+    NX_CHECK(
+        custom_registry.bind(1U, 2U, "Drive", 0U, custom_dictionary, "custom.eds").has_value());
+    cod::CobIdRouter custom_router;
+    cod::rebuild_router(custom_router, custom_registry);
+    const auto custom = custom_router.lookup(1U, 0x300U, false);
+    // @scenario hw/can/canopen-viewer#Custom COB-ID
+    NX_CHECK(custom.has_value());
+    if (custom) {
+        NX_CHECK(custom->service == co::CoService::Tpdo);
+        NX_CHECK(custom->pdo == 1U);
+        NX_CHECK(custom->node_id == 2U);
+        NX_CHECK(custom->custom);
+    }
+    NX_CHECK(!custom_router.lookup(1U, 0x182U, false).has_value());
 }
 
 void test_same_node_on_two_channels() {
@@ -294,6 +353,7 @@ namespace canview_test {
 void run_canopen_tests() {
     test_eds_parser();
     test_reindex();
+    test_shared_dictionary_and_routing();
     test_same_node_on_two_channels();
 }
 

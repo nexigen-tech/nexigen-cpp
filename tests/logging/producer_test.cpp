@@ -146,6 +146,7 @@ void test_producer_zero_allocation() {
     while (bulk.pop(out)) {
         ++drained;
     }
+    // @scenario logging/logging-settings#Producer path is untouched
     NX_CHECK(g_alloc_used == arena_before);
     NX_CHECK(heap_in_use() == heap_before);
     NX_CHECK(drained == 4000); // ring big enough: no drops

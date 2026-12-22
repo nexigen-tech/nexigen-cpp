@@ -168,3 +168,34 @@ headers_public: 555
 headers_detail: 53
 adrs: 83
 archived_changes: 367
+
+## Scenario traceability wave 6 fact correction (2026-12-22 scenario-traceability-wave6)
+
+Date: 2026-12-22
+Status: accepted
+
+The successor archive `scenario-traceability-wave6` updated the current tree
+facts. Current values:
+
+modules: 19
+headers_total: 608
+headers_public: 555
+headers_detail: 53
+source_cpp: 249
+cli_tools: 20
+capabilities: 198
+requirements: 1532
+scenarios: 4374
+adrs: 84
+archived_changes: 367
+archived_changes: 368
+
+Predecessor closeout values:
+
+adrs: 81
+adrs: 82
+adrs: 83
+archived_changes: 365
+archived_changes: 366
+archived_changes: 367
+archived_changes: 368

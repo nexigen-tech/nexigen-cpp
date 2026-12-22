@@ -39,7 +39,13 @@ expect_exit 2 --retention-bytes
 expect_exit 2 --video-max-bytes
 expect_exit 2 --run-id "bad id"
 expect_exit 2 --video
-expect_exit 2 --no-logs --no-metrics --no-traces
+# @scenario recorder/telemetry-capture#No enabled stream is rejected
+NO_STREAM_ROOT="$DIR/no-streams"
+expect_exit 2 --session-root "$NO_STREAM_ROOT" --no-logs --no-metrics --no-traces
+if [ -e "$NO_STREAM_ROOT" ]; then
+    echo "disabled collector created a session directory" >&2
+    exit 1
+fi
 
 # Unavailable explicit services take the documented failure paths.
 expect_exit 1 --event-service "not a valid service name" --no-logs --no-metrics --no-traces
@@ -85,12 +91,17 @@ run_lifecycle() {
         cat "$DIR/live.out" >&2
         exit 1
     fi
+    local started_ns
+    started_ns="$(date +%s%N)"
     kill -TERM "$PID"
     wait "$PID"
     local status=$?
+    local finished_ns
+    finished_ns="$(date +%s%N)"
     PID=""
-    if [ "$status" -ne 0 ]; then
-        echo "collector exited with $status after SIGTERM: $*" >&2
+    # @scenario recorder/telemetry-capture#SIGTERM stops within one interval
+    if [ "$status" -ne 0 ] || [ $(( (finished_ns - started_ns) / 1000000 )) -gt 2000 ]; then
+        echo "collector did not stop cleanly within the interval: status=$status" >&2
         cat "$DIR/live.out" >&2
         exit 1
     fi

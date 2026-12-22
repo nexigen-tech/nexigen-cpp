@@ -907,11 +907,13 @@ void test_settings_initialize() {
     cfg.history_size = logging::kLogServiceHistoryDepth;
     cfg.throttle = logging::ThrottleConfig{true, 5U, 1'000'000'000ULL};
     NX_CHECK(logging::apply_to(settings, cfg).has_value());
+    // @scenario logging/logging-settings#Iceoryx2 transport identity is applied separately
     NX_CHECK(cfg.service_name == "Nexigen/Test/PreservedIdentity");
     NX_CHECK(cfg.app_id.text() == "KEEP");
     NX_CHECK(cfg.max_subscribers == logging::kLogServiceMaxSubscribers);
     NX_CHECK(cfg.history_size == logging::kLogServiceHistoryDepth);
     NX_CHECK(cfg.throttle.enabled);
+    // @scenario logging/logging-settings#Iceoryx2 config receives common fields
     NX_CHECK(cfg.initial_level == core::LogLevel::Warning);
     NX_CHECK(cfg.worker_poll_interval_us == 2000U);
     NX_CHECK(cfg.spam_protection.max_messages_per_sec_per_shard == 500U);

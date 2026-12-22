@@ -214,6 +214,7 @@ void test_console_settings_initialize() {
     settings.options.spam_protection.max_messages_per_sec_per_shard = 500U;
 
     ConsoleLogger<64, 128> logger{};
+    // @scenario logging/logging-settings#Every logger initializes from the same settings
     NX_CHECK(logger.initialize(settings).has_value());
     for (int i = 0; i < 1000 && !logger.writer_started(); ++i) {
         std::this_thread::sleep_for(std::chrono::milliseconds(1));

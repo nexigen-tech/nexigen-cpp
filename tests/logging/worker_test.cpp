@@ -133,6 +133,7 @@ void test_file_writer_ignores_legacy_affinity_env() {
     cfg.file_name = "legacy.jsonl";
     cfg.rotation.kind = RotationSchedule::None;
     cfg.spam_protection.max_messages_per_sec_per_shard = 0;
+    // @scenario logging/logging-settings#Affinity override accepts a core list
     NX_CHECK(cfg.background_cpus.empty());
 
     static FileLogger<2, 128> logger{};

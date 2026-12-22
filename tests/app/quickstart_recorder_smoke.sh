@@ -73,6 +73,7 @@ wait_for_process_service "$app_pid" "Nexigen/Example/Quickstart/Out" "quickstart
 rec_pid=$!
 wait_for_session "${root}/session" "$rec_pid" "collector"
 wait_for_process_service "$rec_pid" "Nexigen/Example/Quickstart/Out" "collector"
+# @scenario recorder/telemetry-capture#Custom service names are honoured
 wait_for_process_service "$rec_pid" "nexigen/metrics/stream" "collector"
 wait_for_process_service "$rec_pid" "nexigen/trace/stream" "collector"
 "${sender_bin}"

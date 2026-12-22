@@ -6,6 +6,8 @@
 #include <optional>
 #include <thread>
 
+#include <unistd.h>
+
 #include <nexigen/com/event/event.hpp>
 #include <nexigen/com/event/event_channel.hpp>
 #include <nexigen/com/event/event_producer.hpp>
@@ -85,6 +87,7 @@ template <class Publisher, class Frame>
 
 [[nodiscard]] bool publish_frames(nexigen::com::Node& node, nexigen::com::TransportHeader& header) {
     using namespace nexigen;
+    const std::uint64_t base_publisher = header.publisher_id;
     auto endpoints = Endpoints::open(node);
     if (!endpoints.has_value()) {
         return false;
@@ -134,13 +137,31 @@ template <class Publisher, class Frame>
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(50));
     header.sequence = 1U;
-    for (std::uint64_t index = 0; index < 24U; ++index) {
+    for (std::uint64_t index = 0; index < 4U; ++index) {
         metric.timestamp_ns = static_cast<std::int64_t>(2U + index);
         if (!send(*endpoints->metric, *endpoints->metric_notifier, metric, header)) {
             return false;
         }
         header.sequence += 1U;
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    metrics::MetricFrame gap_metric = metric;
+    std::memcpy(gap_metric.app_id, "GAP3", 4U);
+    gap_metric.timestamp_ns = 1'000'000;
+    header.publisher_id = base_publisher + 1'000'000U;
+    header.sequence = 1U;
+    if (!send(*endpoints->metric, *endpoints->metric_notifier, gap_metric, header)) {
+        return false;
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    gap_metric.timestamp_ns = 1'000'001;
+    header.sequence = 5U; // Skip sequences 2..4 before this frame (lost = 3).
+    if (!send(*endpoints->metric, *endpoints->metric_notifier, gap_metric, header)) {
+        return false;
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    header.publisher_id = base_publisher;
     header.sequence = 1U;
     for (std::uint64_t index = 0; index < 24U; ++index) {
         span.start_ns = 3U + index;
@@ -178,7 +199,7 @@ int main(int argc, char** argv) {
     com::TransportHeader header{};
     std::memcpy(header.app_id, "TEST", 4U);
     header.pid = 1U;
-    header.publisher_id = 1U;
+    header.publisher_id = static_cast<std::uint64_t>(::getpid());
     header.sequence = 1U;
 
     const auto log_name = com::ServiceName::create("Nexigen/Log/nexigen");

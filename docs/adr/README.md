@@ -77,7 +77,8 @@ decision for a topic before reading individual records.
   [ADR 0068](0068-test-cycle-performance.md),
   [ADR 0072](0072-scenario-traceability-wave4.md),
   [ADR 0080](0080-test-cycle-critical-path.md),
-  [ADR 0083](0083-scenario-traceability-wave5.md).
+  [ADR 0083](0083-scenario-traceability-wave5.md),
+  [ADR 0085](0085-scenario-traceability-wave6.md).
 - **Documentation and records:**
   [ADR 0042](0042-architecture-facts-parity.md),
   [ADR 0071](0071-archive-facts-static-gate.md),
@@ -179,3 +180,4 @@ decision for a topic before reading individual records.
 | [0082](0082-public-installable-closeout.md) | Public and installable surface closeout | Accepted | Public and install surface |
 | [0083](0083-scenario-traceability-wave5.md) | Scenario traceability wave 5 — four capabilities bound truthfully and staged module floors raised | Accepted | Quality gates |
 | [0084](0084-specifications-and-requirements-closeout.md) | Specifications and requirements closeout — authority-bound spec truth and compiler-free consistency test | Accepted | Documentation and records |
+| [0085](0085-scenario-traceability-wave6.md) | Scenario traceability wave 6 — recorder capture, logging settings, CANopen core and viewer bound truthfully | Accepted | Quality gates |

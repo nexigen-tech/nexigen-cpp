@@ -262,6 +262,7 @@ int run_decode_golden_tests() {
         std::printf("decode golden: wrote %s\n", NEXIGEN_DECODE_GOLDEN_FILE);
         return 0;
     }
+    // @scenario canopen/core#Viewer compatibility
     if (expected != actual) {
         std::fprintf(stderr, "decode golden mismatch at %s\n", NEXIGEN_DECODE_GOLDEN_FILE);
         std::size_t line = 1U;

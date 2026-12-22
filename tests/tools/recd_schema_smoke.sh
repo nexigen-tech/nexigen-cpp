@@ -72,14 +72,22 @@ session="$(find "$root" -mindepth 1 -maxdepth 1 -type d | head -1)"
 [ -n "$session" ] || exit 1
 
 # @scenario com/publish-subscribe#the recorder captures the announced schema
+# @scenario recorder/telemetry-capture#schema arrives before the first record
 "$exporter" inspect "$session" >"$root/inspect.txt" || exit 1
 grep -q "name=nexigen.hw.can.CanMessageBatch" "$root/inspect.txt" || exit 1
 grep -q "name=nexigen.synchro.SyncPayload" "$root/inspect.txt" || exit 1
 
 "$exporter" list "$session" >"$root/list.txt" || exit 1
+# @scenario recorder/telemetry-capture#Channel names the payload type
 grep -Eq "name=event\.nexigen\.hw\.can\.CanMessageBatch.*records=[1-9]" "$root/list.txt" || exit 1
+# @scenario recorder/telemetry-capture#every dataset is schema-decodable
+grep -Eq 'name=event\.nexigen\.hw\.can\.CanMessageBatch .*schema=nexigen\.hw\.can\.CanMessageBatch' "$root/list.txt" || exit 1
+if grep 'name=event\.' "$root/list.txt" | grep -vq 'schema=nexigen\.'; then
+    exit 1
+fi
 
 # @scenario com/publish-subscribe#an event associates with its announced schema
+# @scenario recorder/telemetry-capture#payloads decode into fields
 "$exporter" extract "$session" --dataset "event.nexigen.hw.can.CanMessageBatch" \
     --format jsonl --output "$root/event.jsonl" || exit 1
 grep -q '"payload":{' "$root/event.jsonl" || exit 1

@@ -918,6 +918,7 @@ void test_file_logger_settings_initialize() {
     too_big.options.spsc_ring_buffer_capacity = 128U; // > this logger's 64
     static FileLogger<64, 128> rejected{};
     const Status status = rejected.initialize(too_big);
+    // @scenario logging/logging-settings#Capacity overflow is rejected uniformly
     NX_CHECK(!status.has_value());
     NX_CHECK(status.error() == ErrorCode::InvalidArgument);
     NX_CHECK(!rejected.writer_started());

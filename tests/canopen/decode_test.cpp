@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <initializer_list>
 #include <memory>
@@ -60,22 +61,30 @@ void test_nmt_and_heartbeat() {
     if (!fixture.valid()) {
         return;
     }
+    CO_CHECK(
+        fixture.registry.bind(1U, 3U, "Second", 0U, fixture.dictionary, "decode.eds").has_value());
     auto decoder = std::make_unique<cod::CanOpenDecoder>(fixture.registry);
     auto message = codt::make_message(0x000U, {1U, 0U});
     auto decoded = decoder->decode(message, 0U, 1'000U);
     CO_CHECK(decoded.service == cod::CoService::Nmt);
     CO_CHECK(decoded.status == cod::CoDecodeStatus::Ok);
+    // @scenario hw/can/canopen-viewer#NMT command
     CO_CHECK(fixture.registry.find(1U, 2U)->nmt_state == cod::NmtState::Operational);
+    CO_CHECK(fixture.registry.find(1U, 3U)->nmt_state == cod::NmtState::Operational);
 
     message = codt::make_message(0x702U, {5U});
     decoded = decoder->decode(message, 0U, 2'000U);
+    // @scenario hw/can/canopen-viewer#Heartbeat
     CO_CHECK(decoded.service == cod::CoService::Heartbeat);
     CO_CHECK(decoded.nmt_state == cod::NmtState::Operational);
     CO_CHECK(fixture.registry.find(1U, 2U)->heartbeat_seen);
+    CO_CHECK(fixture.registry.find(1U, 2U)->last_heartbeat_ns == 2'000U);
 
     message = codt::make_message(0x702U, {0U});
     decoded = decoder->decode(message, 0U, 3'000U);
+    // @scenario hw/can/canopen-viewer#Boot-up
     CO_CHECK(decoded.nmt_state == cod::NmtState::BootUp);
+    CO_CHECK(fixture.registry.find(1U, 2U)->nmt_state == cod::NmtState::BootUp);
 
     message = codt::make_message(0x000U, {2U, 2U});
     decoded = decoder->decode(message, 0U, 4'000U);
@@ -91,13 +100,19 @@ void test_emcy_and_sync() {
     auto decoder = std::make_unique<cod::CanOpenDecoder>(fixture.registry);
     auto message = codt::make_message(0x082U, {0x00U, 0x10U, 0x01U, 0U, 0U, 0U, 0U, 0U});
     auto decoded = decoder->decode(message, 0U, 0U);
+    // @scenario hw/can/canopen-viewer#EMCY
     CO_CHECK(decoded.service == cod::CoService::Emcy);
     CO_CHECK(decoded.error);
     CO_CHECK(decoded.signal_count == 3U);
-    CO_CHECK(std::string(decoded.text.data()).find("Generic error") != std::string::npos);
+    const std::string emcy_text(decoded.text.data());
+    CO_CHECK(emcy_text.find("Generic error") != std::string::npos);
+    CO_CHECK(emcy_text.find("node 2") != std::string::npos);
+    CO_CHECK(emcy_text.find("0x1000") != std::string::npos);
+    CO_CHECK(emcy_text.find("register 0x01") != std::string::npos);
 
     message = codt::make_message(0x080U, {0U});
     decoded = decoder->decode(message, 0U, 0U);
+    // @scenario hw/can/canopen-viewer#SYNC is not EMCY
     CO_CHECK(decoded.service == cod::CoService::Sync);
     CO_CHECK(!decoded.error);
 }
@@ -112,6 +127,7 @@ void test_sdo_upload() {
     auto message =
         codt::make_message(0x582U, {0x43U, 0x00U, 0x10U, 0x00U, 0x78U, 0x56U, 0x34U, 0x12U});
     auto decoded = decoder->decode(message, 0U, 0U);
+    // @scenario hw/can/canopen-viewer#Expedited read response
     CO_CHECK(decoded.service == cod::CoService::SdoResponse);
     CO_CHECK(decoded.index == 0x1000U);
     CO_CHECK(decoded.signal_count == 1U);
@@ -119,6 +135,7 @@ void test_sdo_upload() {
         CO_CHECK(decoded.signals[0].raw == 0x12345678U);
         CO_CHECK(std::string(decoded.signals[0].name) == "DeviceType");
     }
+    CO_CHECK(std::string(decoded.text.data()).find("DeviceType") != std::string::npos);
 
     // Segmented upload: initiate size 10, then two segments.
     message = codt::make_message(0x582U, {0x41U, 0x00U, 0x10U, 0x00U, 0x0AU, 0U, 0U, 0U});
@@ -129,11 +146,14 @@ void test_sdo_upload() {
     CO_CHECK(decoded.status == cod::CoDecodeStatus::Ok);
     message = codt::make_message(0x582U, {0x00U, 'o', 'r', 'l', 'd', 0U, 0U, 0U});
     decoded = decoder->decode(message, 0U, 0U);
+    // @scenario hw/can/canopen-viewer#Segmented transfer
     CO_CHECK(std::string(decoded.text.data()).find("complete") != std::string::npos);
 
     message = codt::make_message(0x582U, {0x41U, 0x00U, 0x10U, 0x00U, 0x88U, 0x13U, 0U, 0U});
     decoded = decoder->decode(message, 0U, 0U);
+    // @scenario hw/can/canopen-viewer#Oversized transfer
     CO_CHECK(decoded.status == cod::CoDecodeStatus::TooLarge);
+    CO_CHECK(std::string(decoded.text.data()).find("4096") != std::string::npos);
 }
 
 void test_sdo_write_and_abort() {
@@ -160,8 +180,10 @@ void test_sdo_write_and_abort() {
     auto abort =
         codt::make_message(0x582U, {0x80U, 0x00U, 0x20U, 0x00U, 0x00U, 0x00U, 0x02U, 0x06U});
     CO_CHECK(sdo.feed(abort, true, decoded, 2U));
+    // @scenario hw/can/canopen-viewer#Abort
     CO_CHECK(decoded.status == cod::CoDecodeStatus::Aborted);
     CO_CHECK(decoded.abort_code == 0x06020000U);
+    CO_CHECK(std::string(decoded.text.data()).find("object does not exist") != std::string::npos);
     CO_CHECK(!sdo.take_completed().has_value());
 
     // Two node transfers interleave without mixing.
@@ -208,9 +230,11 @@ void test_sdo_write_and_abort() {
     auto aborted =
         codt::make_message(0x582U, {0x80U, 0x00U, 0x1AU, 0x01U, 0x00U, 0x00U, 0x02U, 0x06U});
     const auto abort_decoded = decoder->decode(aborted, 1U, 2U);
+    // @scenario hw/can/canopen-viewer#Failed write
     CO_CHECK(abort_decoded.status == cod::CoDecodeStatus::Aborted);
     if (runtime != nullptr) {
         CO_CHECK(runtime->current_epoch() == 1U);
+        CO_CHECK(runtime->current().tpdo[0].entries[0].index == 0x2000U);
     }
 }
 
@@ -287,7 +311,9 @@ void test_pdo_decode() {
     auto short_message = codt::make_message(0x182U, {0x01U});
     decoded.reset();
     CO_CHECK(!cod::decode_pdo(short_message, short_mapping, dictionary.get(), decoded));
+    // @scenario hw/can/canopen-viewer#Length mismatch
     CO_CHECK(decoded.status == cod::CoDecodeStatus::Partial);
+    CO_CHECK(decoded.signal_count == 0U);
 
     cod::EdsPdoMapping real_mapping{};
     real_mapping.count = 1U;
@@ -297,6 +323,68 @@ void test_pdo_decode() {
     CO_CHECK(cod::decode_pdo(real_message, real_mapping, dictionary.get(), decoded));
     if (decoded.signal_count == 1U) {
         CO_CHECK(decoded.signals[0].real > 1.49 && decoded.signals[0].real < 1.51);
+    }
+
+    constexpr std::string_view two16 = R"([2004]
+ParameterName=A
+DataType=0x0006
+[2005]
+ParameterName=B
+DataType=0x0006
+)";
+    const auto two_dictionary = co::EdsParser::parse(two16, "two16.eds");
+    CO_CHECK(two_dictionary.ok());
+    if (two_dictionary.ok()) {
+        cod::EdsPdoMapping two_mapping{};
+        two_mapping.count = 2U;
+        two_mapping.entries[0] = {0x2004U, 0U, 16U};
+        two_mapping.entries[1] = {0x2005U, 0U, 16U};
+        const auto two_message = codt::make_message(0x182U, {0x34U, 0x12U, 0x78U, 0x56U});
+        decoded.reset();
+        CO_CHECK(
+            cod::decode_pdo(two_message, two_mapping, two_dictionary.dictionary.get(), decoded));
+        // @scenario hw/can/canopen-viewer#Byte-aligned PDO
+        CO_CHECK(decoded.status == cod::CoDecodeStatus::Ok);
+        CO_CHECK(decoded.signal_count == 2U);
+        if (decoded.signal_count == 2U) {
+            CO_CHECK(std::string(decoded.signals[0].name) == "A");
+            CO_CHECK(std::string(decoded.signals[1].name) == "B");
+            CO_CHECK(decoded.signals[0].raw == 0x1234U);
+            CO_CHECK(decoded.signals[1].raw == 0x5678U);
+        }
+
+        cod::EdsPdoMapping packed_mapping{};
+        packed_mapping.count = 2U;
+        packed_mapping.entries[0] = {0x2004U, 0U, 4U};
+        packed_mapping.entries[1] = {0x2005U, 0U, 4U};
+        const auto packed_byte = codt::make_message(0x182U, {0xA5U});
+        decoded.reset();
+        CO_CHECK(
+            cod::decode_pdo(packed_byte, packed_mapping, two_dictionary.dictionary.get(), decoded));
+        // @scenario hw/can/canopen-viewer#Bit-packed PDO
+        CO_CHECK(decoded.status == cod::CoDecodeStatus::Ok);
+        CO_CHECK(decoded.signal_count == 2U);
+        if (decoded.signal_count == 2U) {
+            CO_CHECK(decoded.signals[0].raw == 0x5U);
+            CO_CHECK(decoded.signals[1].raw == 0xAU);
+        }
+    }
+
+    cod::EdsPdoMapping mixed{};
+    mixed.count = 2U;
+    mixed.entries[0] = {0x9999U, 0U, 8U};
+    mixed.entries[1] = {0x2000U, 0U, 32U};
+    const auto mixed_message = codt::make_message(0x182U, {0x01U, 0x78U, 0x56U, 0x34U, 0x12U});
+    decoded.reset();
+    CO_CHECK(cod::decode_pdo(mixed_message, mixed, dictionary.get(), decoded));
+    // @scenario hw/can/canopen-viewer#Unknown object
+    CO_CHECK(decoded.status == cod::CoDecodeStatus::UnknownObject);
+    CO_CHECK(decoded.signal_count == 2U);
+    if (decoded.signal_count == 2U) {
+        CO_CHECK(decoded.signals[0].kind == co::EdsDataKind::Unknown);
+        CO_CHECK(std::string(decoded.signals[0].text.data()).find("0x9999:0") != std::string::npos);
+        CO_CHECK(std::string(decoded.signals[1].name) == "DrivePosition");
+        CO_CHECK(decoded.signals[1].raw == 0x12345678U);
     }
 }
 
@@ -319,6 +407,7 @@ void test_remap_epochs() {
     CO_CHECK(tracker.apply_write(0x1800U, 1U, cob_id.data(), cob_id.size()).changed);
     runtime.append(tracker.current());
     CO_CHECK(runtime.current_epoch() == 1U);
+    // @scenario hw/can/canopen-viewer#COB-ID change
     CO_CHECK(runtime.current().tpdo_cob[0] == 0x123U);
 
     const std::array<std::uint8_t, 4> mapping{0x20U, 0x00U, 0x00U, 0x20U};
@@ -361,25 +450,67 @@ void test_vocabulary() {
     const nlohmann::json decoded_json = decoded;
     cod::CoDecoded decoded_back{};
     cod::from_json(decoded_json, decoded_back);
+    // @scenario hw/can/canopen-viewer#Decoded record
     CO_CHECK(decoded_back.service == cod::CoService::Tpdo);
+    CO_CHECK(decoded_back.node_id == 2U);
+    CO_CHECK(decoded_back.index == 0x2000U);
     CO_CHECK(decoded_back.signal_count == 1U);
     CO_CHECK(decoded_back.signals[0].raw == 42U);
     CO_CHECK(std::string(decoded_back.signals[0].name) == "DrivePosition");
     CO_CHECK(!decoded_back.to_string().empty());
     CO_CHECK(!decoded_back.signals[0].to_string().empty());
 
+    // @scenario hw/can/canopen-viewer#NMT and service enums
+    for (const co::NmtState state : {co::NmtState::BootUp, co::NmtState::Operational}) {
+        CO_CHECK(std::format("{}", state) == co::to_string(state));
+        const nlohmann::json encoded = state;
+        co::NmtState back{};
+        co::from_json(encoded, back);
+        CO_CHECK(back == state);
+    }
+    for (const co::CoService service : {co::CoService::Nmt, co::CoService::Tpdo}) {
+        CO_CHECK(std::format("{}", service) == co::to_string(service));
+        const nlohmann::json encoded = service;
+        co::CoService back{};
+        co::from_json(encoded, back);
+        CO_CHECK(back == service);
+    }
+
     cod::NodeBinding binding{};
     binding.channel_id = 1U;
     binding.node_id = 2U;
     binding.alias = "Drive";
+    binding.colour = 0xFF112233U;
     binding.eds_path = "drive.eds";
     binding.eds_hash = 7U;
     const nlohmann::json binding_json = binding;
     cod::NodeBinding binding_back{};
     cod::from_json(binding_json, binding_back);
+    // @scenario hw/can/canopen-viewer#Binding struct
     CO_CHECK(binding_back.channel_id == 1U);
     CO_CHECK(binding_back.node_id == 2U);
     CO_CHECK(binding_back.alias == "Drive");
+    CO_CHECK(binding_back.eds_path == "drive.eds");
+    CO_CHECK(binding_back.eds_hash == 7U);
+    CO_CHECK(binding_back.colour == 0xFF112233U);
+
+    cod::CoSignal pdo_signal{};
+    pdo_signal.name = "DrivePosition";
+    pdo_signal.kind = co::EdsDataKind::Unsigned;
+    pdo_signal.valid = true;
+    pdo_signal.bits = 32U;
+    pdo_signal.raw = 42U;
+    pdo_signal.signed_value = 42;
+    std::snprintf(pdo_signal.text.data(), pdo_signal.text.size(), "42");
+    const nlohmann::json signal_json = pdo_signal;
+    cod::CoSignal signal_back{};
+    cod::from_json(signal_json, signal_back);
+    // @scenario hw/can/canopen-viewer#PDO signal
+    CO_CHECK(signal_back.name != nullptr && std::string(signal_back.name) == "DrivePosition");
+    CO_CHECK(signal_back.raw == 42U);
+    CO_CHECK(signal_back.bits == 32U);
+    CO_CHECK(signal_back.kind == co::EdsDataKind::Unsigned);
+    CO_CHECK(std::string(signal_back.text.data()) == "42");
 
     // Converted enum pairs (change json-out-of-line-modules, ADR 0032): the
     // declarations are in the headers and the definitions in the archive.
@@ -413,10 +544,26 @@ void test_presentation() {
     auto decoder = std::make_unique<cod::CanOpenDecoder>(fixture.registry);
     auto message = codt::make_message(0x082U, {0x00U, 0x10U, 0x01U, 0U, 0U, 0U, 0U, 0U});
     const auto decoded = decoder->decode(message, 0U, 0U);
+    // @scenario hw/can/canopen-viewer#Node colour
     CO_CHECK(decoder->colour(decoded) == 0xFF00FF00U);
     decoder->set_colour_mode(cod::NodeColourMode::Criticality);
+    // @scenario hw/can/canopen-viewer#Criticality mode
     CO_CHECK(decoder->colour(decoded) == 0xFFE53935U);
-    CO_CHECK(!cod::co_inspector_text(decoded).empty());
+    // @scenario hw/can/canopen-viewer#Inspector details
+    const std::string inspector = cod::co_inspector_text(decoded);
+    CO_CHECK(inspector.find("Emcy") != std::string::npos);
+    CO_CHECK(inspector.find("node 2") != std::string::npos);
+    CO_CHECK(inspector.find("error_code") != std::string::npos);
+    CO_CHECK(inspector.find("error_register") != std::string::npos);
+    const auto pdo = decoder->decode(
+        codt::make_message(0x302U, {0x78U, 0x56U, 0x34U, 0x12U, 0xFEU, 0xFFU, 0U, 0U}), 0U, 0U);
+    const std::string pdo_inspector = cod::co_inspector_text(pdo);
+    CO_CHECK(pdo_inspector.find("DrivePosition") != std::string::npos);
+    CO_CHECK(pdo_inspector.find("DriveCurrent") != std::string::npos);
+    const auto sdo = decoder->decode(
+        codt::make_message(0x582U, {0x43U, 0x00U, 0x10U, 0x00U, 0x78U, 0x56U, 0x34U, 0x12U}), 0U,
+        0U);
+    CO_CHECK(cod::co_inspector_text(sdo).find("0x1000:0") != std::string::npos);
     CO_CHECK(cod::to_string(cod::CoDecodeStatus::Aborted) == "Aborted");
     CO_CHECK(cod::to_string(cod::NodeColourMode::Criticality) == "Criticality");
 }
@@ -433,6 +580,7 @@ void test_ingest_epochs() {
     CO_CHECK(decoder->feed_frame(request, 0U).routed);
     const auto response = codt::make_message(0x582U, {0x60U, 0x00U, 0x1AU, 0x01U, 0U, 0U, 0U, 0U});
     const auto write = decoder->feed_frame(response, 1U);
+    // @scenario hw/can/canopen-viewer#Mapping write
     CO_CHECK(write.config_changed);
     CO_CHECK(write.epoch == 1U);
     CO_CHECK(write.completed_write.has_value());
@@ -443,6 +591,8 @@ void test_ingest_epochs() {
 
     const auto message = codt::make_message(0x302U, {0x78U, 0x56U, 0x34U, 0x12U});
     const auto old = decoder->present(message, 0U, nullptr);
+    // @scenario hw/can/canopen-viewer#Dynamic mapping does not reindex
+    CO_CHECK(old.map_epoch == 0U);
     CO_CHECK(old.status == cod::CoDecodeStatus::Partial);
     CO_CHECK(old.slot == 0U);
     if (old.signal_count == 1U) {
@@ -451,6 +601,7 @@ void test_ingest_epochs() {
     }
 
     const auto fresh = decoder->present(message, 1U, nullptr);
+    CO_CHECK(fresh.map_epoch == 1U);
     CO_CHECK(fresh.status == cod::CoDecodeStatus::Partial);
     if (fresh.signal_count >= 1U) {
         CO_CHECK(fresh.signals[0].bits == 16U);
@@ -631,12 +782,14 @@ void test_registry() {
     const auto* binding = registry.find(1U, 2U);
     CO_CHECK(binding != nullptr);
     if (binding != nullptr) {
+        // @scenario hw/can/canopen-viewer#Bind node
         CO_CHECK(binding->alias == "Drive");
         CO_CHECK(binding->colour == 0xFF00FF00U);
         CO_CHECK(binding->eds_hash == dictionary->content_hash());
         CO_CHECK(binding->heartbeat_timeout_ns == 3'000'000'000ULL);
         CO_CHECK(binding->registry_slot == 0U);
     }
+    // @scenario hw/can/canopen-viewer#Duplicate pair
     CO_CHECK(!registry.bind(1U, 2U, "Again", 0U, dictionary, "test.eds").has_value());
     const auto replaced =
         registry.bind(1U, 2U, "Replaced", 0xFFFFFFFFU, dictionary, "test.eds", true);
@@ -650,8 +803,10 @@ void test_registry() {
 
     registry.observe_heartbeat(*slot, cod::NmtState::Operational, 1'000'000'000ULL);
     CO_CHECK(registry.find(1U, 2U)->nmt_state == cod::NmtState::Operational);
+    // @scenario hw/can/canopen-viewer#Stale heartbeat
     CO_CHECK(!registry.find(1U, 2U)->stale(1'000'000'000ULL + 2'000'000'000ULL));
     CO_CHECK(registry.find(1U, 2U)->stale(1'000'000'000ULL + 4'000'000'000ULL));
+    CO_CHECK(registry.find(1U, 2U) != nullptr);
 
     cod::CanOpenRegistry full;
     std::uint16_t last = 0U;
@@ -665,6 +820,7 @@ void test_registry() {
     CO_CHECK(full.bind(2U, 1U, "", 0U, nullptr, "").has_value());
     CO_CHECK(full.size() == cod::CanOpenRegistry::capacity);
     const auto overflow = full.bind(2U, 2U, "", 0U, nullptr, "");
+    // @scenario hw/can/canopen-viewer#Binding limit
     CO_CHECK(!overflow);
     if (!overflow) {
         CO_CHECK(overflow.error() == nexigen::core::ErrorCode::ResourceExhausted);
@@ -699,6 +855,7 @@ void test_router() {
     CO_CHECK(router.lookup(1U, 0x000U, false).has_value());
     CO_CHECK(router.lookup(1U, 0x080U, false).has_value());
     CO_CHECK(router.lookup(1U, 0x100U, false).has_value());
+    // @scenario hw/can/canopen-viewer#Extended frame
     CO_CHECK(!router.lookup(1U, 0x302U, true).has_value());
     CO_CHECK(!router.lookup(2U, 0x302U, false).has_value());
 
@@ -712,7 +869,15 @@ COB-ID=0x302
     CO_CHECK(conflict_dictionary != nullptr);
     CO_CHECK(registry.bind(1U, 3U, "Other", 0U, conflict_dictionary, "conflict.eds").has_value());
     cod::rebuild_router(router, registry);
+    // @scenario hw/can/canopen-viewer#Conflict
     CO_CHECK(!router.conflicts().empty());
+    bool conflict_ok = false;
+    for (const auto& conflict : router.conflicts()) {
+        if (conflict.can_id == 0x302U) {
+            conflict_ok = conflict.kept_slot == *slot && conflict.channel_id == 1U;
+        }
+    }
+    CO_CHECK(conflict_ok);
     const auto kept = router.lookup(1U, 0x302U, false);
     CO_CHECK(kept.has_value());
     if (kept.has_value()) {
@@ -752,14 +917,32 @@ void test_eds_library() {
 
     auto second = library.load(path);
     CO_CHECK(second.from_cache);
+    // @scenario canopen/core#One dictionary is shared
     CO_CHECK(second.dictionary == first.dictionary);
 
     write_file(path, eds + "\n; changed\n");
     auto third = library.load(path);
+    // @scenario hw/can/canopen-viewer#File changes on disk
     CO_CHECK(third.reloaded);
     CO_CHECK(!third.from_cache);
     CO_CHECK(third.dictionary != nullptr);
+    CO_CHECK(third.dictionary != first.dictionary);
+    CO_CHECK(third.to_string().find("reloaded=true") != std::string::npos);
     CO_CHECK(library.find(path) != nullptr);
+
+    const std::string budget_path = "/tmp/opencode/canopen-decode-eds-budget.eds";
+    const std::string budget_path2 = "/tmp/opencode/canopen-decode-eds-budget2.eds";
+    write_file(budget_path, eds);
+    write_file(budget_path2, eds);
+    cod::EdsLibrary budgeted(eds.size() + 8U);
+    CO_CHECK(budgeted.load(budget_path).dictionary != nullptr);
+    // @scenario hw/can/canopen-viewer#EDS budget
+    const auto over_budget = budgeted.load(budget_path2);
+    CO_CHECK(over_budget.failed);
+    CO_CHECK(!over_budget.diagnostics.empty());
+    CO_CHECK(budgeted.find(budget_path) != nullptr);
+    CO_CHECK(budgeted.find(budget_path) != nullptr &&
+             budgeted.find(budget_path)->object_count() >= 8U);
 
     cod::EdsLibrary small_budget(8U);
     CO_CHECK(small_budget.load(path).failed);
@@ -783,7 +966,9 @@ void test_eds_library() {
     overwrite << bigger;
     overwrite.close();
     const auto failed_reload = old_keep.load("/tmp/opencode/canopen-decode-eds-cache.eds");
+    // @scenario hw/can/canopen-viewer#Oversized file
     CO_CHECK(failed_reload.failed);
+    CO_CHECK(!failed_reload.diagnostics.empty());
     CO_CHECK(failed_reload.dictionary != nullptr);
 }
 
