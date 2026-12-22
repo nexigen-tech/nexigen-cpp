@@ -1,7 +1,7 @@
 // nexigen::metrics — cold-path implementation of the global/local settings
 // loader (change refactor-settings-into-subsystem-modules; spec
-// metrics/metrics-settings; refactor-settings-table-parsing declares the
-// fields in tables over the shared core::settings_io drivers).
+// metrics/metrics-settings; suite-platform-orchestration adds nested sink
+// sections and legacy sink aliases).
 //
 // Everything in this unit is initialization-time code: file I/O, JSON,
 // std::string and diagnostics are explicitly allowed here and never reach a
@@ -27,6 +27,7 @@
 #include <limits>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include <fcntl.h>
@@ -44,18 +45,30 @@ using nexigen::core::settings_io::read_text_file;
 
 } // namespace
 
+std::string Sinks::to_string() const {
+    return "Sinks(iceoryx2=" + iceoryx2.to_string() + ", file=" + file.to_string() + ")";
+}
+
 std::string Settings::to_string() const {
-    return nexigen::core::settings_io::format_settings_summary(
-        loaded, nexigen::metrics::to_string(options), nexigen::metrics::to_string(sink),
-        diagnostics);
+    std::string out = "Settings(loaded=" + std::string(loaded ? "true" : "false") +
+                      ", options=" + nexigen::metrics::to_string(options) +
+                      ", sinks=" + sinks.to_string() + ", diagnostics=[";
+    for (std::size_t i = 0; i < diagnostics.size(); ++i) {
+        if (i != 0U) {
+            out += "; ";
+        }
+        out += diagnostics[i].to_string();
+    }
+    out += "])";
+    return out;
 }
 
 namespace {
 
 // --- field hooks (refactor-settings-table-parsing) --------------------------
 // One line per field: the key arrives from the table, the MEANING lives once
-// in core::settings_io. Table order = the exact sequence
-// merge_metrics_document used to read fields.
+// in core::settings_io. Table order = the exact sequence merge_metrics_document
+// used to read fields.
 
 void read_collect_interval(const char* key, const nlohmann::json& document,
                            core::SettingsSource source,
@@ -99,16 +112,6 @@ void read_max_exponential_histograms(const char* key, const nlohmann::json& docu
                          out.options.max_exponential_histograms);
 }
 
-void read_sink_path(const char* key, const nlohmann::json& sink, core::SettingsSource source,
-                    std::vector<core::SettingsDiagnostic>& diagnostics, Settings& out) {
-    io::read_sink_string(sink, key, out.sink.path, diagnostics, source);
-}
-
-void read_sink_append(const char* key, const nlohmann::json& sink, core::SettingsSource source,
-                      std::vector<core::SettingsDiagnostic>& diagnostics, Settings& out) {
-    io::read_sink_bool(sink, key, out.sink.append, diagnostics, source);
-}
-
 constexpr io::ReadField<Settings> document_fields[] = {
     {"collect_interval_ns", &read_collect_interval},
     {"max_meters", &read_max_meters},
@@ -119,10 +122,141 @@ constexpr io::ReadField<Settings> document_fields[] = {
     {"max_exponential_histograms", &read_max_exponential_histograms},
 };
 
-constexpr io::SinkReadField<Settings> sink_fields[] = {
-    {"path", &read_sink_path},
-    {"append", &read_sink_append},
-};
+// --- nested sink sections and legacy `sink` alias ---------------------------
+
+void read_file_path(const nlohmann::json& file, core::SettingsSource source,
+                    std::vector<core::SettingsDiagnostic>& diagnostics, const char* field,
+                    Settings& out) {
+    const auto it = file.find("path");
+    if (it == file.end()) {
+        return;
+    }
+    if (!it->is_string()) {
+        add_diagnostic(diagnostics, source, field, "expected a string");
+        return;
+    }
+    out.sinks.file.path = it->get<std::string>();
+}
+
+void read_file_append(const nlohmann::json& file, core::SettingsSource source,
+                      std::vector<core::SettingsDiagnostic>& diagnostics, const char* field,
+                      Settings& out) {
+    const auto it = file.find("append");
+    if (it == file.end()) {
+        return;
+    }
+    if (!it->is_boolean()) {
+        add_diagnostic(diagnostics, source, field, "expected a boolean");
+        return;
+    }
+    out.sinks.file.append = it->get<bool>();
+}
+
+void read_iceoryx2_service(const nlohmann::json& ice, core::SettingsSource source,
+                           std::vector<core::SettingsDiagnostic>& diagnostics, Settings& out) {
+    const auto it = ice.find("service_name");
+    if (it == ice.end()) {
+        return;
+    }
+    if (!it->is_string()) {
+        add_diagnostic(diagnostics, source, "sinks.iceoryx2.service_name", "expected a string");
+        return;
+    }
+    out.sinks.iceoryx2.service_name = it->get<std::string>();
+}
+
+void read_iceoryx2_buffer(const nlohmann::json& ice, core::SettingsSource source,
+                          std::vector<core::SettingsDiagnostic>& diagnostics, Settings& out) {
+    const auto it = ice.find("subscriber_max_buffer_size");
+    if (it == ice.end()) {
+        return;
+    }
+    if (!it->is_number_unsigned()) {
+        add_diagnostic(diagnostics, source, "sinks.iceoryx2.subscriber_max_buffer_size",
+                       "expected a non-negative integer");
+        return;
+    }
+    out.sinks.iceoryx2.subscriber_max_buffer_size = it->get<std::uint64_t>();
+}
+
+void read_nested_sinks(const nlohmann::json& document, core::SettingsSource source, Settings& out,
+                       bool& nested_file_declared) {
+    const auto sinks = document.find("sinks");
+    if (sinks == document.end()) {
+        return;
+    }
+    if (!sinks->is_object()) {
+        add_diagnostic(out.diagnostics, source, "sinks", "expected a JSON object");
+        return;
+    }
+    if (const auto ice = sinks->find("iceoryx2"); ice != sinks->end()) {
+        if (!ice->is_object()) {
+            add_diagnostic(out.diagnostics, source, "sinks.iceoryx2", "expected a JSON object");
+        } else {
+            read_iceoryx2_service(*ice, source, out.diagnostics, out);
+            read_iceoryx2_buffer(*ice, source, out.diagnostics, out);
+        }
+    }
+    if (const auto file = sinks->find("file"); file != sinks->end()) {
+        nested_file_declared = true;
+        if (!file->is_object()) {
+            add_diagnostic(out.diagnostics, source, "sinks.file", "expected a JSON object");
+        } else {
+            read_file_path(*file, source, out.diagnostics, "sinks.file.path", out);
+            read_file_append(*file, source, out.diagnostics, "sinks.file.append", out);
+        }
+    }
+    for (const auto& [key, value] : sinks->items()) {
+        if (key == "iceoryx2" || key == "file") {
+            continue;
+        }
+        if (!value.is_object()) {
+            add_diagnostic(out.diagnostics, source, "sinks." + key, "expected a JSON object");
+        }
+    }
+}
+
+void read_legacy_sink(const nlohmann::json& document, bool nested_file_declared,
+                      core::SettingsSource source, Settings& out) {
+    const auto legacy = document.find("sink");
+    if (legacy == document.end()) {
+        return;
+    }
+    if (nested_file_declared) {
+        add_diagnostic(out.diagnostics, source, "sink",
+                       "deprecated alias ignored; sinks.file is set");
+        return;
+    }
+    if (!legacy->is_object()) {
+        add_diagnostic(out.diagnostics, source, "sink", "expected a JSON object");
+        return;
+    }
+    if (const auto path = legacy->find("path"); path != legacy->end()) {
+        if (!path->is_string()) {
+            add_diagnostic(out.diagnostics, source, "sink.path", "expected a string");
+        } else {
+            out.sinks.file.path = path->get<std::string>();
+            add_diagnostic(out.diagnostics, source, "sink.path",
+                           "deprecated alias for sinks.file.path");
+        }
+    }
+    if (const auto append = legacy->find("append"); append != legacy->end()) {
+        if (!append->is_boolean()) {
+            add_diagnostic(out.diagnostics, source, "sink.append", "expected a boolean");
+        } else {
+            out.sinks.file.append = append->get<bool>();
+            add_diagnostic(out.diagnostics, source, "sink.append",
+                           "deprecated alias for sinks.file.append");
+        }
+    }
+}
+
+void merge_sinks_document(const nlohmann::json& document, core::SettingsSource source,
+                          Settings& out) {
+    bool nested_file_declared = false;
+    read_nested_sinks(document, source, out, nested_file_declared);
+    read_legacy_sink(document, nested_file_declared, source, out);
+}
 
 // --- write hooks: the to_json slots, same table pattern (design D4). -------
 void write_loaded(nlohmann::json& object, const char* key, const Settings& settings) {
@@ -159,10 +293,6 @@ void write_max_exponential_histograms(nlohmann::json& object, const char* key,
     object[key] = settings.options.max_exponential_histograms;
 }
 
-void write_sink(nlohmann::json& object, const char* key, const Settings& settings) {
-    object[key] = nlohmann::json{{"path", settings.sink.path}, {"append", settings.sink.append}};
-}
-
 constexpr io::WriteField<Settings> json_fields[] = {
     {"loaded", &write_loaded},
     {"collect_interval_ns", &write_collect_interval},
@@ -172,7 +302,6 @@ constexpr io::WriteField<Settings> json_fields[] = {
     {"max_statistics", &write_max_statistics},
     {"max_explicit_histograms", &write_max_explicit_histograms},
     {"max_exponential_histograms", &write_max_exponential_histograms},
-    {"sink", &write_sink},
 };
 
 void merge_metrics_document(const nlohmann::json& document, core::SettingsSource source,
@@ -182,7 +311,7 @@ void merge_metrics_document(const nlohmann::json& document, core::SettingsSource
         return;
     }
     io::read_fields(document, source, document_fields, out);
-    io::read_sink_fields(document, source, sink_fields, out);
+    merge_sinks_document(document, source, out);
 }
 
 void apply_env_interval(const char* env_name, const char* field,
@@ -203,6 +332,11 @@ void apply_metrics_environment(Settings& out) {
 void to_json(nlohmann::json& j, const Settings& settings) {
     nlohmann::json object = nlohmann::json::object();
     io::write_fields(object, json_fields, settings);
+    nlohmann::json iceoryx2;
+    to_json(iceoryx2, settings.sinks.iceoryx2);
+    nlohmann::json file;
+    to_json(file, settings.sinks.file);
+    object["sinks"] = nlohmann::json{{"iceoryx2", std::move(iceoryx2)}, {"file", std::move(file)}};
     io::write_diagnostics(object, settings.diagnostics);
     j = std::move(object);
 }

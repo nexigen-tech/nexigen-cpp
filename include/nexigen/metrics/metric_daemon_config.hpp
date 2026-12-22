@@ -28,7 +28,7 @@ namespace nexigen::metrics {
 ///       is configurable".
 struct MetricDaemonConfig {
     std::string service_name{com::run_scoped_service(
-        "Metrics", "nexigen/metrics/stream")};                 ///< Subscription service (≤ 511 B).
+        "Metrics", "Nexigen/Metrics/nexigen")};                ///< Subscription service (≤ 511 B).
     std::string bind_address{"127.0.0.1"};                     ///< HTTP bind host.
     std::uint16_t port{9100};                                  ///< HTTP port.
     std::string endpoint{"/metrics"};                          ///< Prometheus scrape path.

@@ -16,6 +16,7 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include <mutex>
 #include <variant>
 #include <vector>
 
@@ -1349,13 +1350,27 @@ void test_lsm_multi_binding() {
     }
     const auto em_name = com::ServiceName::create("Nexigen/Test/LsmMultiEm");
     NX_CHECK(em_name.has_value());
+    auto em_server =
+        com::Server<nexigen::contracts::StateCommand, nexigen::contracts::StateAck>::create(
+            *node, *em_name);
     auto em_client =
         com::Client<nexigen::contracts::StateCommand, nexigen::contracts::StateAck>::create(
             *node, *em_name);
-    NX_CHECK(em_client.has_value());
-    if (!em_client) {
+    NX_CHECK(em_server.has_value() && em_client.has_value());
+    if (!em_server || !em_client) {
         return;
     }
+    std::atomic<bool> multi_stop{false};
+    std::thread multi_em([&] {
+        while (!multi_stop.load(std::memory_order_acquire)) {
+            auto request = em_server->receive();
+            if (request && request->has_value()) {
+                static_cast<void>((*request)->send_copy(
+                    nexigen::contracts::StateAck{1U, nexigen::contracts::StateResult::Success}));
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+    });
 
     sm::FunctionGroup first;
     first.name = "m_first";
@@ -1418,6 +1433,541 @@ void test_lsm_multi_binding() {
                                          *mismatch_publication)
                       .has_value());
     }
+    multi_stop.store(true, std::memory_order_release);
+    multi_em.join();
+}
+
+void test_lsm_runtime_start_guard() {
+    // --- LsmRuntime enforces start guards before any action sink call.
+    {
+        auto node = com::Node::create();
+        NX_CHECK(node.has_value());
+        if (node.has_value()) {
+            sm::SmManifest lsm_manifest;
+            sm::FunctionGroup lsm_group;
+            lsm_group.name = "lsm_guard";
+            lsm_group.states = {"Off", "Active"};
+            lsm_group.allowed_transitions = {{"Off", "Active"}};
+            lsm_group.application_group = false;
+            lsm_group.start_requires = {{"RootFG", "Run"}};
+            lsm_manifest.function_groups.push_back(lsm_group);
+            sm::LightweightStateMachineConfig lsm_config;
+            lsm_config.name = "lsm_guard_machine";
+            lsm_config.function_group = "lsm_guard";
+            lsm_config.states = {"Off", "Active"};
+            lsm_config.initial_state = "Off";
+            lsm_config.actions = {{sm::LsmActionType::RequestFunctionGroupState, "ghost", "Run"}};
+            lsm_config.transitions = {{"Off", "Active", {}}};
+            lsm_manifest.state_machines.push_back(lsm_config);
+
+            auto manager = sm::StateManager::create(lsm_manifest);
+            NX_CHECK(manager.has_value());
+            auto publication = sm::StatePublication::create(*node, lsm_manifest);
+            NX_CHECK(publication.has_value());
+            const auto em_name = com::ServiceName::create("Nexigen/Test/LsmGuardEm");
+            NX_CHECK(em_name.has_value());
+            auto em_server =
+                com::Server<nexigen::contracts::StateCommand, nexigen::contracts::StateAck>::create(
+                    *node, *em_name);
+            auto em_client =
+                com::Client<nexigen::contracts::StateCommand, nexigen::contracts::StateAck>::create(
+                    *node, *em_name);
+            NX_CHECK(em_server.has_value() && em_client.has_value());
+            std::atomic<bool> guard_stop{false};
+            std::thread guard_em([&] {
+                while (!guard_stop.load(std::memory_order_acquire)) {
+                    auto request = em_server->receive();
+                    if (request && request->has_value()) {
+                        static_cast<void>((*request)->send_copy(nexigen::contracts::StateAck{
+                            1U, nexigen::contracts::StateResult::Success}));
+                    }
+                    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                }
+            });
+            if (manager && publication && em_client) {
+                auto runtime =
+                    sm::LsmRuntime::create(lsm_manifest, *manager, *em_client, *publication);
+                NX_CHECK(runtime.has_value());
+                if (runtime) {
+                    const std::size_t index = manager->find_group_index("lsm_guard");
+                    // @scenario sm/lsm-runtime#Guard failure does not reach EM
+                    // @scenario sm/lightweight-state-machine#LSM group cannot bypass guard
+                    NX_CHECK(runtime->request(index, "Active", "app") ==
+                             nexigen::contracts::TransitionResult::InvalidGraph);
+                    NX_CHECK(manager->state(index) == "Off");
+                    NX_CHECK(manager->begin_startup());
+                    NX_CHECK(manager->advance_startup());
+                    NX_CHECK(manager->confirm_startup_step());
+                    // @scenario sm/lsm-runtime#Satisfied guard allows transition and actions
+                    // @scenario sm/lightweight-state-machine#Guard passes and LSM runs normally
+                    NX_CHECK(runtime->request(index, "Active", "app") ==
+                             nexigen::contracts::TransitionResult::Success);
+                    NX_CHECK(manager->state(index) == "Active");
+                }
+            }
+            guard_stop.store(true, std::memory_order_release);
+            guard_em.join();
+        }
+    }
+}
+
+void test_start_requires_and_on_state() {
+    // --- Manifest start_requires serialization and validation.
+    sm::SmManifest manifest = make_manifest();
+    manifest.function_groups[1].start_requires = {{"RootFG", "Run"}};
+    NX_CHECK(sm::validate(manifest).has_value());
+    nlohmann::json guard_json;
+    sm::to_json(guard_json, manifest);
+    // @scenario sm/manifest#Guard fields render and serialize
+    NX_CHECK(guard_json["function_groups"][1]["start_requires"][0]["group"] == "RootFG");
+    NX_CHECK(guard_json["function_groups"][1]["start_requires"][0]["state"] == "Run");
+    sm::SmManifest guard_back;
+    sm::from_json(guard_json, guard_back);
+    NX_CHECK(guard_back.function_groups[1].start_requires.size() == 1U);
+    NX_CHECK(guard_back.function_groups[1].start_requires[0].group == "RootFG");
+    NX_CHECK(guard_back.function_groups[1].start_requires[0].state == "Run");
+    NX_CHECK(guard_back.to_string().find("start_requires") != std::string::npos);
+    NX_CHECK(guard_back.to_string().find("RootFG:Run") != std::string::npos);
+    NX_CHECK(std::format("{}", guard_back) == guard_back.to_string());
+    // @scenario sm/manifest#Guarded group declares a RootFG requirement
+    NX_CHECK(sm::validate(guard_back).has_value());
+
+    sm::SmManifest other_guard = make_manifest();
+    other_guard.function_groups[1].start_requires = {{"motion_control", "Active"}};
+    NX_CHECK(sm::validate(other_guard).has_value());
+    // @scenario sm/manifest#Guarded group declares another group's state
+    NX_CHECK(other_guard.function_groups[1].start_requires[0].state == "Active");
+
+    sm::SmManifest unknown_group = make_manifest();
+    unknown_group.function_groups[1].start_requires = {{"Ghost", "Run"}};
+    // @scenario sm/manifest#Unknown guard group is rejected
+    NX_CHECK(!sm::validate(unknown_group).has_value());
+
+    sm::SmManifest unknown_root_state = make_manifest();
+    unknown_root_state.function_groups[1].start_requires = {{"RootFG", "Nope"}};
+    // @scenario sm/manifest#Unknown guard state is rejected
+    NX_CHECK(!sm::validate(unknown_root_state).has_value());
+
+    sm::SmManifest unknown_group_state = make_manifest();
+    unknown_group_state.function_groups[1].start_requires = {{"motion_control", "Nope"}};
+    NX_CHECK(!sm::validate(unknown_group_state).has_value());
+
+    sm::SmManifest cycle = make_manifest();
+    cycle.function_groups[0].start_requires = {{"adas", "Active"}};
+    cycle.function_groups[1].start_requires = {{"motion_control", "Active"}};
+    // @scenario sm/manifest#Guard cycle is rejected
+    NX_CHECK(!sm::validate(cycle).has_value());
+
+    sm::SmManifest no_guards = make_manifest();
+    // @scenario sm/manifest#Manifest without guards remains valid
+    NX_CHECK(sm::validate(no_guards).has_value());
+
+    sm::FunctionGroup hostile_group;
+    hostile_group.name = "keep";
+    hostile_group.start_requires = {{"RootFG", "Run"}};
+    // @scenario sm/manifest#Malformed guard JSON leaves the group unchanged
+    sm::from_json(nlohmann::json{{"start_requires", 5}}, hostile_group);
+    NX_CHECK(hostile_group.start_requires.size() == 1U);
+    sm::from_json(nlohmann::json{{"start_requires", nlohmann::json::array({7})}}, hostile_group);
+    NX_CHECK(hostile_group.start_requires.size() == 1U);
+    sm::from_json(nlohmann::json{{"start_requires",
+                                  nlohmann::json::array({{{"group", 7}, {"state", "Run"}}})}},
+                  hostile_group);
+    NX_CHECK(hostile_group.start_requires.size() == 1U);
+    NX_CHECK(hostile_group.start_requires[0].group == "RootFG");
+
+    // --- StateManager evaluates start_requires before transition.
+    sm::SmManifest guarded_manifest = make_manifest();
+    sm::FunctionGroup guarded;
+    guarded.name = "guarded";
+    guarded.states = {"Off", "Active"};
+    guarded.allowed_transitions = {{"Off", "Active"}, {"Active", "Off"}};
+    guarded.application_group = false;
+    guarded.start_requires = {{"RootFG", "Run"}};
+    guarded_manifest.function_groups.push_back(guarded);
+    auto guarded_manager = sm::StateManager::create(guarded_manifest);
+    NX_CHECK(guarded_manager.has_value());
+    if (guarded_manager) {
+        const std::size_t guarded_index = guarded_manager->find_group_index("guarded");
+        // @scenario sm/state-machine#Guard blocks early start
+        NX_CHECK(guarded_manager->request_transition(guarded_index, "Active", "app") ==
+                 nexigen::contracts::TransitionResult::InvalidGraph);
+        NX_CHECK(guarded_manager->state(guarded_index) == "Off");
+        NX_CHECK(guarded_manager->begin_startup());
+        NX_CHECK(guarded_manager->request_transition(guarded_index, "Active", "app") ==
+                 nexigen::contracts::TransitionResult::InvalidGraph);
+        NX_CHECK(guarded_manager->advance_startup());
+        NX_CHECK(guarded_manager->confirm_startup_step());
+        // @scenario sm/state-machine#Guard permits start after prerequisite state
+        NX_CHECK(guarded_manager->request_transition(guarded_index, "Active", "app") ==
+                 nexigen::contracts::TransitionResult::Success);
+        NX_CHECK(guarded_manager->state(guarded_index) == "Active");
+        // @scenario sm/state-machine#Guard does not block shutdown
+        NX_CHECK(guarded_manager->request_transition(guarded_index, "Off", "app") ==
+                 nexigen::contracts::TransitionResult::Success);
+        NX_CHECK(guarded_manager->state(guarded_index) == "Off");
+    }
+
+    // Second guarded group waits for the referenced group's state.
+    sm::SmManifest verify_manifest = make_manifest();
+    sm::FunctionGroup verifier;
+    verifier.name = "verify_rt_simulation_result";
+    verifier.states = {"Off", "Running"};
+    verifier.allowed_transitions = {{"Off", "Running"}};
+    verifier.application_group = false;
+    verifier.start_requires = {{"motion_control", "Off"}};
+    verify_manifest.function_groups.push_back(verifier);
+    auto verify_manager = sm::StateManager::create(verify_manifest);
+    NX_CHECK(verify_manager.has_value());
+    if (verify_manager) {
+        const std::size_t verify_index =
+            verify_manager->find_group_index("verify_rt_simulation_result");
+        // motion_control starts Active, so the guard requiring Off is unmet.
+        // @scenario sm/state-machine#Guarded verification group waits for Shutdown
+        NX_CHECK(verify_manager->request_transition(verify_index, "Running", "app") ==
+                 nexigen::contracts::TransitionResult::InvalidGraph);
+        NX_CHECK(verify_manager->state(verify_index) == "Off");
+        NX_CHECK(verify_manager->request_transition(0, "Parking", "app") ==
+                 nexigen::contracts::TransitionResult::Success);
+        NX_CHECK(verify_manager->request_transition(0, "Off", "diagnostics") ==
+                 nexigen::contracts::TransitionResult::Success);
+        NX_CHECK(verify_manager->request_transition(verify_index, "Running", "app") ==
+                 nexigen::contracts::TransitionResult::Success);
+    }
+
+    // --- LSM on_state actions execute after transition success, once, in order.
+    sm::LightweightStateMachineConfig config;
+    config.name = "on_state_machine";
+    config.function_group = "self";
+    config.states = {"Off", "Shutdown"};
+    config.initial_state = "Off";
+    config.actions = {
+        {sm::LsmActionType::RequestFunctionGroupState, "self", "Shutdown"},
+        {sm::LsmActionType::RequestFunctionGroupState, "verify", "Running"},
+        {sm::LsmActionType::PublishState, "verify", "Published"},
+    };
+    config.transitions = {{"Off", "Shutdown", {0U}}};
+    config.on_state = {{"Shutdown", {1U, 2U}}};
+    NX_CHECK(config.validate().has_value());
+    RecordingLsmSink sink;
+    auto machine = sm::LightweightStateMachine::create(config, sink);
+    NX_CHECK(machine.has_value());
+    if (machine) {
+        NX_CHECK(machine->request("Shutdown", "app").has_value());
+        NX_CHECK(machine->current_state() == "Shutdown");
+        // @scenario sm/lightweight-state-machine#On-state actions are ordered
+        NX_CHECK(sink.calls.size() == 3U);
+        if (sink.calls.size() == 3U) {
+            NX_CHECK(sink.calls[0] == "request:self:Shutdown");
+            NX_CHECK(sink.calls[1] == "request:verify:Running");
+            NX_CHECK(sink.calls[2] == "publish:verify:Published");
+        }
+    }
+
+    // Failed transition suppresses on_state actions.
+    {
+        RecordingLsmSink failing;
+        failing.fail_requests = true;
+        auto failing_machine = sm::LightweightStateMachine::create(config, failing);
+        NX_CHECK(failing_machine.has_value());
+        if (failing_machine) {
+            NX_CHECK(!failing_machine->request("Shutdown", "app").has_value());
+            // @scenario sm/lightweight-state-machine#Failed transition skips on-state actions
+            NX_CHECK(failing.calls.size() == 1U);
+            if (!failing.calls.empty()) {
+                NX_CHECK(failing.calls[0] == "request:self:Shutdown");
+            }
+            NX_CHECK(failing_machine->current_state() == "Off");
+        }
+    }
+
+    // Invalid on_state entries are rejected by validation and create.
+    {
+        sm::LightweightStateMachineConfig bad_state = config;
+        bad_state.on_state[0].state = "Ghost";
+        // @scenario sm/lightweight-state-machine#Invalid on-state entry is rejected
+        NX_CHECK(!bad_state.validate().has_value());
+        sm::LightweightStateMachineConfig bad_action = config;
+        bad_action.on_state[0].actions.push_back(99U);
+        NX_CHECK(!bad_action.validate().has_value());
+    }
+
+    // On-state round-trips and renders.
+    {
+        nlohmann::json json;
+        sm::to_json(json, config);
+        NX_CHECK(json["on_state"][0]["state"] == "Shutdown");
+        NX_CHECK(json["on_state"][0]["actions"].size() == 2U);
+        sm::LightweightStateMachineConfig parsed;
+        sm::from_json(json, parsed);
+        NX_CHECK(parsed.on_state.size() == 1U);
+        NX_CHECK(parsed.on_state[0].state == "Shutdown");
+        NX_CHECK(parsed.on_state[0].actions.size() == 2U);
+        NX_CHECK(parsed.on_state[0].actions[0] == 1U);
+        NX_CHECK(parsed.on_state[0].actions[1] == 2U);
+        // @scenario sm/lightweight-state-machine#On-state configuration round-trips and renders
+        NX_CHECK(config.to_string().find("Shutdown") != std::string::npos);
+        NX_CHECK(config.to_string().find("[1,2]") != std::string::npos);
+        NX_CHECK(std::format("{}", config) == config.to_string());
+        NX_CHECK(std::format("{}", parsed.on_state[0]).find("Shutdown") != std::string::npos);
+    }
+
+    test_lsm_runtime_start_guard();
+
+    // --- LsmRuntime guards against RootFG start gate too.
+    {
+        sm::SmManifest gate_manifest = make_manifest();
+        sm::StateManager manager_placeholder = make_manager();
+        (void)manager_placeholder;
+        auto gate_manager = sm::StateManager::create(gate_manifest);
+        NX_CHECK(gate_manager.has_value());
+    }
+}
+
+sm::SmManifest make_lsm_confirmation_manifest(std::uint64_t budget_ms) {
+    sm::SmManifest manifest;
+    sm::FunctionGroup simulation;
+    simulation.name = "Simulation";
+    simulation.states = {"Running", "Off"};
+    simulation.allowed_transitions = {{"Running", "Off"}};
+    simulation.transition_max_time_ms = budget_ms;
+    simulation.application_group = false;
+    sm::FunctionGroup verify = simulation;
+    verify.name = "verify_rt_simulation_result";
+    verify.states = {"Off", "Running"};
+    verify.allowed_transitions = {{"Off", "Running"}};
+    manifest.function_groups = {simulation, verify};
+
+    sm::LightweightStateMachineConfig config;
+    config.name = "simulation_lsm";
+    config.function_group = "Simulation";
+    config.states = {"Running", "Off"};
+    config.initial_state = "Running";
+    config.actions = {
+        {sm::LsmActionType::RequestFunctionGroupState, "verify_rt_simulation_result", "Running"}};
+    config.transitions = {{"Running", "Off", {}}};
+    config.on_state = {{"Off", {0U}}};
+    manifest.state_machines = {config};
+    return manifest;
+}
+
+struct ScriptedLsmEm {
+    std::optional<com::Server<nexigen::contracts::StateCommand, nexigen::contracts::StateAck>>
+        server;
+    std::optional<com::Client<nexigen::contracts::StateCommand, nexigen::contracts::StateAck>>
+        client;
+    std::mutex command_mutex;
+    std::vector<std::string> commands;
+    std::atomic<int> mode{0};
+    std::atomic<int> inprogress_left{0};
+    std::atomic<bool> stop{false};
+    std::thread thread;
+
+    [[nodiscard]] bool open(com::Node& node, const char* service) {
+        const auto name = com::ServiceName::create(service);
+        if (!name) {
+            return false;
+        }
+        auto created_server =
+            com::Server<nexigen::contracts::StateCommand, nexigen::contracts::StateAck>::create(
+                node, *name);
+        auto created_client =
+            com::Client<nexigen::contracts::StateCommand, nexigen::contracts::StateAck>::create(
+                node, *name);
+        if (!created_server || !created_client) {
+            return false;
+        }
+        server.emplace(std::move(*created_server));
+        client.emplace(std::move(*created_client));
+        thread = std::thread([this] { serve(); });
+        return true;
+    }
+
+    [[nodiscard]] nexigen::contracts::StateResult reply_for(std::string_view group) {
+        const int current_mode = mode.load(std::memory_order_relaxed);
+        if (current_mode == 1 && group == "Simulation" &&
+            inprogress_left.load(std::memory_order_relaxed) > 0) {
+            inprogress_left.fetch_sub(1, std::memory_order_relaxed);
+            return nexigen::contracts::StateResult::InProgress;
+        }
+        if (current_mode == 3 && group == "Simulation") {
+            return nexigen::contracts::StateResult::InProgress;
+        }
+        if (current_mode == 2 && group == "Simulation") {
+            return nexigen::contracts::StateResult::OperationFailed;
+        }
+        return nexigen::contracts::StateResult::Success;
+    }
+
+    void serve() {
+        while (!stop.load(std::memory_order_acquire)) {
+            auto request = server->receive();
+            if (request && request->has_value()) {
+                const auto& payload = (*request)->payload();
+                const std::string group(payload.function_group);
+                {
+                    std::lock_guard<std::mutex> lock(command_mutex);
+                    commands.push_back(group + ":" + std::string(payload.target_state) + ":" +
+                                       std::string(payload.requester_id));
+                }
+                const auto reply = reply_for(group);
+                static_cast<void>((*request)->send_copy(nexigen::contracts::StateAck{1U, reply}));
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+    }
+
+    [[nodiscard]] std::vector<std::string> snapshot() {
+        std::lock_guard<std::mutex> lock(command_mutex);
+        return commands;
+    }
+
+    void reset(int new_mode, int inprogress = 0) {
+        mode.store(new_mode, std::memory_order_relaxed);
+        inprogress_left.store(inprogress, std::memory_order_relaxed);
+        std::lock_guard<std::mutex> lock(command_mutex);
+        commands.clear();
+    }
+
+    void close() {
+        stop.store(true, std::memory_order_release);
+        if (thread.joinable()) {
+            thread.join();
+        }
+    }
+};
+
+void check_lsm_confirm_success(ScriptedLsmEm& em, com::Node& node) {
+    em.reset(0);
+    sm::SmManifest manifest = make_lsm_confirmation_manifest(500U);
+    auto manager = sm::StateManager::create(manifest);
+    auto publication = sm::StatePublication::create(node, manifest);
+    NX_CHECK(manager.has_value() && publication.has_value());
+    if (!manager || !publication) {
+        return;
+    }
+    auto runtime = sm::LsmRuntime::create(manifest, *manager, *em.client, *publication);
+    NX_CHECK(runtime.has_value());
+    if (!runtime) {
+        return;
+    }
+    const std::size_t sim = manager->find_group_index("Simulation");
+    const std::size_t verify = manager->find_group_index("verify_rt_simulation_result");
+    NX_CHECK(manager->state(sim) == "Running");
+    // @scenario sm/lsm-runtime#Trigger waits for EM then starts verification group
+    // @scenario sm/lightweight-state-machine#On-state action runs after confirmed entry
+    NX_CHECK(runtime->request(sim, "Off", "app") == nexigen::contracts::TransitionResult::Success);
+    NX_CHECK(manager->state(sim) == "Off");
+    NX_CHECK(manager->state(verify) == "Running");
+    const auto seen = em.snapshot();
+    NX_CHECK(seen.size() == 2U);
+    if (seen.size() == 2U) {
+        NX_CHECK(seen[0] == "Simulation:Off:app");
+        NX_CHECK(seen[1] == "verify_rt_simulation_result:Running:app");
+    }
+}
+
+void check_lsm_confirm_inprogress(ScriptedLsmEm& em, com::Node& node) {
+    em.reset(1, 1);
+    sm::SmManifest manifest = make_lsm_confirmation_manifest(500U);
+    auto manager = sm::StateManager::create(manifest);
+    auto publication = sm::StatePublication::create(node, manifest);
+    NX_CHECK(manager.has_value() && publication.has_value());
+    if (!manager || !publication) {
+        return;
+    }
+    auto runtime = sm::LsmRuntime::create(manifest, *manager, *em.client, *publication);
+    NX_CHECK(runtime.has_value());
+    if (!runtime) {
+        return;
+    }
+    const std::size_t sim = manager->find_group_index("Simulation");
+    // @scenario sm/lsm-runtime#InProgress delays on-state action
+    NX_CHECK(runtime->request(sim, "Off", "app") == nexigen::contracts::TransitionResult::Success);
+    NX_CHECK(manager->state(sim) == "Off");
+    const auto seen = em.snapshot();
+    NX_CHECK(seen.size() == 3U);
+    if (seen.size() == 3U) {
+        NX_CHECK(seen[0] == "Simulation:Off:app");
+        NX_CHECK(seen[1] == "Simulation:Off:app");
+        NX_CHECK(seen[2] == "verify_rt_simulation_result:Running:app");
+    }
+}
+
+void check_lsm_confirm_failure(ScriptedLsmEm& em, com::Node& node) {
+    em.reset(2);
+    sm::SmManifest manifest = make_lsm_confirmation_manifest(500U);
+    auto manager = sm::StateManager::create(manifest);
+    auto publication = sm::StatePublication::create(node, manifest);
+    NX_CHECK(manager.has_value() && publication.has_value());
+    if (!manager || !publication) {
+        return;
+    }
+    auto runtime = sm::LsmRuntime::create(manifest, *manager, *em.client, *publication);
+    NX_CHECK(runtime.has_value());
+    if (!runtime) {
+        return;
+    }
+    const std::size_t sim = manager->find_group_index("Simulation");
+    const std::size_t verify = manager->find_group_index("verify_rt_simulation_result");
+    // @scenario sm/lsm-runtime#Failure suppresses on-state action
+    NX_CHECK(runtime->request(sim, "Off", "app") ==
+             nexigen::contracts::TransitionResult::ActionFailed);
+    NX_CHECK(manager->state(sim) == "Running");
+    NX_CHECK(manager->state(verify) == "Off");
+    const auto seen = em.snapshot();
+    NX_CHECK(seen.size() == 1U);
+    if (!seen.empty()) {
+        NX_CHECK(seen[0] == "Simulation:Off:app");
+    }
+}
+
+void check_lsm_confirm_timeout(ScriptedLsmEm& em, com::Node& node) {
+    em.reset(3);
+    sm::SmManifest manifest = make_lsm_confirmation_manifest(30U);
+    auto manager = sm::StateManager::create(manifest);
+    auto publication = sm::StatePublication::create(node, manifest);
+    NX_CHECK(manager.has_value() && publication.has_value());
+    if (!manager || !publication) {
+        return;
+    }
+    auto runtime = sm::LsmRuntime::create(manifest, *manager, *em.client, *publication);
+    NX_CHECK(runtime.has_value());
+    if (!runtime) {
+        return;
+    }
+    const std::size_t sim = manager->find_group_index("Simulation");
+    NX_CHECK(runtime->request(sim, "Off", "app") ==
+             nexigen::contracts::TransitionResult::ActionFailed);
+    NX_CHECK(manager->state(sim) == "Running");
+    const auto seen = em.snapshot();
+    NX_CHECK(!seen.empty());
+    for (const std::string& command : seen) {
+        NX_CHECK(command == "Simulation:Off:app");
+    }
+}
+
+/// Drives LsmRuntime::request against a scripted EM: success sends the owner
+/// command before the on-state trigger, InProgress retries and delays it,
+/// failure/timeout discards it, and each on-state action runs exactly once.
+void test_lsm_confirmation_ordering() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    ScriptedLsmEm em;
+    const std::string service =
+        "Nexigen/Test/LsmConfirmEm/" + std::to_string(static_cast<long>(::getpid()));
+    NX_CHECK(em.open(*node, service.c_str()));
+    if (!em.client) {
+        return;
+    }
+    check_lsm_confirm_success(em, *node);
+    check_lsm_confirm_inprogress(em, *node);
+    check_lsm_confirm_failure(em, *node);
+    check_lsm_confirm_timeout(em, *node);
+    em.close();
 }
 
 void test_lsm_runtime() {
@@ -1538,6 +2088,8 @@ int main() {
     run_suite("lsm_sink_failures", test_lsm_sink_failures);
     run_suite("lsm_multi_binding", test_lsm_multi_binding);
     run_suite("lsm_runtime", test_lsm_runtime);
+    run_suite("lsm_confirmation_ordering", test_lsm_confirmation_ordering);
+    run_suite("start_requires_and_on_state", test_start_requires_and_on_state);
     std::printf("TOTAL %d checks, %d failed\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

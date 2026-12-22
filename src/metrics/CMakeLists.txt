@@ -28,6 +28,7 @@ target_sources(nexigen_metrics
         "../../include/nexigen/metrics/exponential_histogram.hpp"
         "../../include/nexigen/metrics/gauge.hpp"
         "../../include/nexigen/metrics/histogram_snapshot.hpp"
+        "../../include/nexigen/metrics/iceoryx2_metric_sink_settings.hpp"
         "../../include/nexigen/metrics/instrument_facade.hpp"
         "../../include/nexigen/metrics/instrument_helpers.hpp"
         "../../include/nexigen/metrics/json_file_metric_sink.hpp"

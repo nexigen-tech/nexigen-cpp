@@ -25,6 +25,11 @@ struct RecorderDaemonConfig {
     std::string service_log{"Nexigen/Log/nexigen"};
     std::string service_metrics{"Nexigen/Metrics/nexigen"};
     std::string service_traces{"Nexigen/Tracing/nexigen"};
+    /// @brief Optional application name used to report readiness to the EM.
+    ///
+    /// Supplied by `--app-name` or `NEXIGEN_APP_NAME`; empty disables readiness
+    /// reporting.
+    std::string app_name{};
     std::vector<std::string> event_services{};
     /// @brief Video topics whose frames are recorded into `.nxvid`.
     std::vector<std::string> video_services{};

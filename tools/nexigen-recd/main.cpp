@@ -34,6 +34,7 @@
 #include <nexigen/com/video/video_frame.hpp>
 #include <nexigen/com/pubsub/wait_set_guard.hpp>
 #include <nexigen/com/pubsub/waitset.hpp>
+#include <nexigen/contracts/app_state.hpp>
 #include <nexigen/logging/log_frame.hpp>
 #include <nexigen/logging/log_service_options.hpp>
 #include <nexigen/metrics/metric_frame.hpp>
@@ -42,6 +43,7 @@
 #include <nexigen/recorder/recorder_daemon_config.hpp>
 #include <nexigen/recorder/session_writer.hpp>
 #include <nexigen/recorder/video_drain.hpp>
+#include <nexigen/sm/application_state_reporter.hpp>
 #include <nexigen/tracing/span_frame.hpp>
 
 namespace {
@@ -174,12 +176,13 @@ enum class OptionMatch { NotHandled, Handled, Failed };
 /// @brief Apply a single value option (`--session-root`, services, run id).
 [[nodiscard]] bool handle_value_option(std::string_view arg, int argc, char** argv, int& index,
                                        Options& out) {
-    const std::array<std::pair<std::string_view, std::string*>, 5> value_options{{
+    const std::array<std::pair<std::string_view, std::string*>, 6> value_options{{
         {"--session-root", &out.session_root},
         {"--service-log", &out.service_log},
         {"--service-metrics", &out.service_metrics},
         {"--service-traces", &out.service_traces},
         {"--run-id", &out.run_id},
+        {"--app-name", &out.app_name},
     }};
     std::string* target = find_value_option(value_options, arg);
     if (target == nullptr) {
@@ -224,6 +227,11 @@ using FlagOptions = std::array<FlagOption, 8>;
             return false;
         }
     }
+    if (out.app_name.empty()) {
+        if (const char* env = std::getenv("NEXIGEN_APP_NAME"); env != nullptr) {
+            out.app_name = env;
+        }
+    }
     return (out.logs || out.metrics || out.traces || out.events || out.video ||
             !out.video_services.empty() || !out.video_raw_services.empty()) &&
            safe_run_id(out.run_id) && (!out.video || !out.run_id.empty());
@@ -231,7 +239,7 @@ using FlagOptions = std::array<FlagOption, 8>;
 
 void usage(std::FILE* out) {
     std::fprintf(out, "usage: nexigen-recd [--session-root DIR] [--service-log NAME] "
-                      "[--service-metrics NAME] [--service-traces NAME] "
+                      "[--service-metrics NAME] [--service-traces NAME] [--app-name NAME] "
                       "[--event-service NAME]... [--video-service NAME]... "
                       "[--video-raw-service NAME]... [--video] [--run-id ID] [--logs] "
                       "[--metrics] [--traces] [--events] [--max-bytes N] "
@@ -844,6 +852,25 @@ int run(const Options& options) {
     if (!wakeups.has_value()) {
         std::fprintf(stderr, "nexigen-recd: cannot open waitset attachments\n");
         return 1;
+    }
+
+    // Readiness is reported only after the session, every enabled stream
+    // subscription, and the wait set are ready. Without an application name
+    // readiness reporting is disabled.
+    std::optional<nexigen::sm::ApplicationStateReporter> reporter;
+    if (!options.app_name.empty()) {
+        auto created = nexigen::sm::ApplicationStateReporter::create(*node, options.app_name);
+        if (!created.has_value()) {
+            std::fprintf(stderr, "nexigen-recd: cannot create readiness reporter\n");
+            return 1;
+        }
+        const nexigen::com::Status reported =
+            created->report(nexigen::contracts::AppState::Running);
+        if (!reported.has_value()) {
+            std::fprintf(stderr, "nexigen-recd: cannot report readiness\n");
+            return 1;
+        }
+        reporter.emplace(std::move(*created));
     }
 
     std::vector<recorder::EventGapTracker> event_trackers(event_subs.size());

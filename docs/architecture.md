@@ -13,16 +13,16 @@
 | Fact | Value |
 |---|---:|
 | `modules` | 19 |
-| `headers_total` | 604 |
-| `headers_public` | 549 |
+| `headers_total` | 608 |
+| `headers_public` | 553 |
 | `headers_detail` | 55 |
-| `source_cpp` | 249 |
+| `source_cpp` | 253 |
 | `cli_tools` | 20 |
 | `capabilities` | 198 |
-| `requirements` | 1534 |
-| `scenarios` | 4394 |
-| `adrs` | 90 |
-| `archived_changes` | 374 |
+| `requirements` | 1564 |
+| `scenarios` | 4503 |
+| `adrs` | 91 |
+| `archived_changes` | 376 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение и принципы
@@ -84,9 +84,9 @@
 | R2 | `nexigen::com` | `nexigen_com` | STATIC, gate | 71 | SOA поверх iceoryx2: `Node`, pub/sub, request/response, `Event`, event channels, `Field`, `WaitSet`, `ServiceManifest`, E2E |
 | R4 | `nexigen::canopen` | `nexigen_canopen` | STATIC | 59 | CiA 306 EDS/DCF, PDO unpacking, SDO frame assembly, COB-ID routing; `canopen_decode` — декодеры, реестр узлов, EDS-кэш; `canopen_observability` — runtime-телеметрия |
 | R3 | `nexigen::hw` | `nexigen_hw_can` | STATIC | 18 | CAN ISO-11898: `CanDriver`, channel config/tracker, ring/filter, service names; `nexigen_hw_can_com` — COM-мосты (`CanPublisher`, `CanReceiver`, `CanTransmitter`) |
-| R3 | `nexigen::logging` | `nexigen_logging` | STATIC | 38 | Асинхронные логгеры, `LogRecord`, уровни, anti-spam, ротация, кадры и настройки |
-| R3 | `nexigen::metrics` | `nexigen_metrics` | STATIC | 52 | Счётчики, gauge, гистограммы, статистика, `MetricProvider`, sinks, Prometheus, кадры |
-| R3 | `nexigen::tracing` | `nexigen_tracing` | STATIC | 35 | `TracerProvider`, `ScopedSpan`, контекст трассировки, sinks, кадры и daemon-сессия |
+| R3 | `nexigen::logging` | `nexigen_logging` | STATIC | 40 | Асинхронные логгеры, `LogRecord`, уровни, anti-spam, ротация, кадры и настройки |
+| R3 | `nexigen::metrics` | `nexigen_metrics` | STATIC | 53 | Счётчики, gauge, гистограммы, статистика, `MetricProvider`, sinks, Prometheus, кадры |
+| R3 | `nexigen::tracing` | `nexigen_tracing` | STATIC | 36 | `TracerProvider`, `ScopedSpan`, контекст трассировки, sinks, кадры и daemon-сессия |
 | R3 | `nexigen::diagnostics` | `nexigen_diagnostics` | STATIC | 5 | `Stopwatch`, `ScopedStopwatch`, снимки интервалов |
 | R4 | `nexigen::recorder` | `nexigen_recorder` | STATIC | 22 | Raw session storage: `.nxrec`/`.nxidx`/`.nxvid` + `session.json`, writer/reader, CRC-32C, rotation/retention, dataset inventory, video refs |
 | R5 | `nexigen::app` | `nexigen_app` | STATIC | 33 | Командная строка, настройки, `TelemetryCore`, `Application`, политики, надзор, телеметрическая раскладка, `signalfd` |
@@ -1814,6 +1814,7 @@ sequenceDiagram
     participant PHM as nexigen-phmd
 
     SM->>EM: SetState(group, state, requester_id, request_id)
+    SM->>SM: start_requires guard (off-like → active)
     EM->>EM: access policy + request id arbitration
     EM->>REG: state → набор процессов
     REG-->>EM: процессы + startup config
@@ -1821,6 +1822,7 @@ sequenceDiagram
     APP-->>EM: readiness (Run или exit 0)
     EM-->>SM: StateAck / StateResult
     SM->>SM: publish State field + audit record
+    SM->>EM: on_state actions после подтверждения Success
 
     APP->>PHM: checkpoints · health · claims
     PHM->>EM: RestartProcess (recovery)
@@ -1830,9 +1832,43 @@ sequenceDiagram
 ### 5.5 RootFG
 
 `RootFG` — зарезервированная корневая Function Group: брокер сообщений, SM,
-PHM, EM и будущий DataRecorder. Манифест может объявить её с фиксированным
-набором состояний; `Off` не имеет привязанных процессов, `Run` — целевое
-состояние, `Restart` — быстрый перезапуск без прохода через `Off`.
+PHM, EM и рекордер. Манифест может объявить её с фиксированным набором
+состояний; `Off` не имеет привязанных процессов, `Run` — целевое состояние,
+`Restart` — быстрый перезапуск без прохода через `Off`.
+
+Платформенные демоны (`chronod`, `recd`, `sm`, `phmd`) — обычные `apps[]` с
+`function_group: "RootFG"`. Их порядок задаётся зависимостями того же
+Function Group и подтверждается готовностью: `RootFG:Startup` завершается
+только когда все привязанные процессы отчитались. Прикладные группы
+остаются off-like до `RootFG:Run`; затем State Manager проверяет
+`start_requires` и запрашивает переход, после подтверждения которого
+выполняются `on_state` действия LSM.
+
+```mermaid
+flowchart LR
+    subgraph SUITE["nexigen-exec suite (EM)"]
+        EM["Execution Manager<br/>RootFG:Startup → Verify → Run"]
+    end
+
+    subgraph ROOT["RootFG foundation apps[]"]
+        CHR["chronod<br/>time_base.process"]
+        REC["recd<br/>recorder session"]
+        SM["sm<br/>StateManager"]
+        PHM["phmd<br/>health supervision"]
+    end
+
+    subgraph APPG["Application Function Group (Off)"]
+        SIM["rt-simulation<br/>start_requires RootFG:Run"]
+        VER["verify-rt-simulation-result<br/>start_requires rt-simulation:Shutdown"]
+    end
+
+    EM --> CHR
+    CHR -->|"dependency chronod:running + time_base_ready"| REC
+    REC -->|"recd:running"| SM
+    REC -->|"recd:running"| PHM
+    SM -->|"Trigger SetState после RootFG:Run"| SIM
+    SIM -->|"on_state Shutdown → RequestFunctionGroupState"| VER
+```
 
 ```mermaid
 stateDiagram-v2

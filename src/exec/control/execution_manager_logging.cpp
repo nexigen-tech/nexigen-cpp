@@ -135,7 +135,15 @@ core::Status make_execution_manager_logger_config(const logging::Settings& setti
                                                   const nexigen::runtime::CpuSet& background_cpus,
                                                   logging::FileLoggerConfig& out) noexcept {
     logging::Settings normalized = settings;
-    normalized.options.log_root_directory = std::string(primary_dir);
+    const bool has_file_sink = settings.sinks.file.has_value();
+    const std::uint64_t configured_size =
+        has_file_sink ? settings.sinks.file->max_file_size_bytes : 0ULL;
+    logging::FileSinkSettings file{};
+    file.log_root_directory = std::string(primary_dir);
+    if (has_file_sink) {
+        file.max_file_size_bytes = configured_size;
+    }
+    normalized.sinks.file = std::move(file);
 
     const core::Status mapped = logging::apply_to(normalized, out);
     if (!mapped) {

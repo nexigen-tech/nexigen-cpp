@@ -72,6 +72,16 @@ struct LsmTransition {
     [[nodiscard]] std::string to_string() const;
 };
 
+/// @brief One post-transition state trigger: state plus ordered action indices.
+struct LsmOnState {
+    std::string state{};                  ///< Target state whose entry triggers actions.
+    std::vector<std::uint32_t> actions{}; ///< Action indices executed in order.
+
+    /// @brief Render the on-state entry for cold-path diagnostics.
+    /// @return Text naming the state and action count.
+    [[nodiscard]] std::string to_string() const;
+};
+
 /// @brief One error-recovery rule.
 struct LsmErrorRecovery {
     std::string from{};                   ///< State whose failure triggers recovery.
@@ -92,12 +102,14 @@ struct LightweightStateMachineConfig {
     std::vector<LsmAction> actions{};               ///< Action table.
     std::vector<LsmTransition> transitions{};       ///< Allowed transitions and action order.
     std::vector<LsmErrorRecovery> error_recovery{}; ///< Recovery rules.
+    /// Post-state action lists executed after a confirmed entry into the state.
+    std::vector<LsmOnState> on_state{};
 
     /// @brief Render the configuration for cold-path diagnostics.
-    /// @return Text naming the machine, states, transitions, and actions.
+    /// @return Text naming the machine, states, transitions, actions, and triggers.
     [[nodiscard]] std::string to_string() const;
 
-    /// @brief Validate states and action indices.
+    /// @brief Validate states, action indices, and on-state entries.
     /// @return Empty status when the configuration is coherent, otherwise
     ///         `InvalidArgument` describing the first inconsistency.
     [[nodiscard]] core::Status validate() const noexcept;
@@ -119,6 +131,25 @@ public:
     /// @param state State name to publish.
     /// @return Empty status, or the publish error.
     virtual core::Status publish_state(std::string_view group, std::string_view state) = 0;
+    /// @brief Confirm a transition through the Execution Manager when bound.
+    ///
+    /// Non-EM sinks keep the default success result. `LsmRuntime` overrides
+    /// this to send the owning group's `StateCommand` and return success only
+    /// after the EM acknowledges `Success`, so the machine executes `on_state`
+    /// actions only after confirmation.
+    ///
+    /// @param group Function Group whose transition is being confirmed.
+    /// @param state Target state to confirm.
+    /// @param requester Requester identity forwarded to the EM.
+    /// @return Empty status when confirmed, or the confirmation/transport
+    ///         error.
+    virtual core::Status confirm_transition(std::string_view group, std::string_view state,
+                                            std::string_view requester) {
+        static_cast<void>(group);
+        static_cast<void>(state);
+        static_cast<void>(requester);
+        return {};
+    }
 };
 
 /// @brief Declarative transition-table interpreter.
@@ -161,6 +192,9 @@ private:
     [[nodiscard]] core::Status run_actions(const std::vector<std::uint32_t>& indices,
                                            std::string_view requester_id);
 
+    /// @brief Execute every on-state entry for one confirmed target state.
+    [[nodiscard]] core::Status run_on_state(std::string_view target, std::string_view requester_id);
+
     /// @brief Apply the error-recovery table after a failed action.
     void recover(std::string_view failed_target, std::string_view requester_id);
 
@@ -176,6 +210,9 @@ private:
     return value.to_string();
 }
 [[nodiscard]] inline std::string to_string(const LsmErrorRecovery& value) {
+    return value.to_string();
+}
+[[nodiscard]] inline std::string to_string(const LsmOnState& value) {
     return value.to_string();
 }
 [[nodiscard]] inline std::string to_string(const LightweightStateMachineConfig& value) {
@@ -201,6 +238,8 @@ void to_json(nlohmann::json& j, const LsmTransition& value);
 void from_json(const nlohmann::json& j, LsmTransition& value) noexcept;
 void to_json(nlohmann::json& j, const LsmErrorRecovery& value);
 void from_json(const nlohmann::json& j, LsmErrorRecovery& value) noexcept;
+void to_json(nlohmann::json& j, const LsmOnState& value);
+void from_json(const nlohmann::json& j, LsmOnState& value) noexcept;
 void to_json(nlohmann::json& j, const LightweightStateMachineConfig& value);
 void from_json(const nlohmann::json& j, LightweightStateMachineConfig& value) noexcept;
 
@@ -229,6 +268,12 @@ template <> struct std::formatter<nexigen::sm::LsmTransition> : std::formatter<s
 template <>
 struct std::formatter<nexigen::sm::LsmErrorRecovery> : std::formatter<std::string_view> {
     template <class Ctx> auto format(const nexigen::sm::LsmErrorRecovery& value, Ctx& ctx) const {
+        return std::formatter<std::string_view>::format(value.to_string(), ctx);
+    }
+};
+
+template <> struct std::formatter<nexigen::sm::LsmOnState> : std::formatter<std::string_view> {
+    template <class Ctx> auto format(const nexigen::sm::LsmOnState& value, Ctx& ctx) const {
         return std::formatter<std::string_view>::format(value.to_string(), ctx);
     }
 };

@@ -110,13 +110,30 @@ Manifest fields flow into the snapshot as follows:
   `supervision.json`, preserving source channel/claim overrides.
 
 The execution manager appends `--settings <instance_dir>/settings` to the
-child argv after the manifest `startup_configs[].args` and the reserved
-`--app-name`/`--app-id` flags, so manifests do not need to duplicate
-`--settings` in `args`. A repeated `--settings` keeps the last value, so an
-older manifest that still passes a path cannot redirect the child away from
-the generated snapshot. `settings_digests` are verified against the source
-files **before** the snapshot is built, so an altered source fails startup
-instead of silently producing a different snapshot.
+argv of a **non-RootFG** child after the manifest `startup_configs[].args` and
+the reserved `--app-name`/`--app-id` flags, so manifests do not need to
+duplicate `--settings` in `args`. A repeated `--settings` keeps the last value,
+so an older manifest that still passes a path cannot redirect the child away
+from the generated snapshot. `settings_digests` are verified against the
+source files **before** the snapshot is built, so an altered source fails
+startup instead of silently producing a different snapshot.
+
+Snapshot settings use the nested sink schema: `logging.json`, `metrics.json`
+and `tracing.json` keep provider options at top level and carry optional
+`sinks.iceoryx2` and `sinks.file` objects. The typical iceoryx2-only profile
+keeps `sinks.iceoryx2` and omits `sinks.file`; no `app.jsonl`/`metrics.jsonl`/
+`traces.jsonl` files or file-sink paths are generated unless a file sink is
+explicitly configured. Applications in `RootFG` are platform infrastructure:
+they receive no application snapshot and no automatic `--settings`,
+`--app-id` or `--app-name` arguments, only their explicit manifest
+`args`/`env` and the reserved `NEXIGEN_*` identity variables.
+
+When `RootFG` is declared, initial suite start requests only `RootFG:Startup`;
+application Function Groups remain off-like until `RootFG` reaches `Run` and
+the State Manager requests their transition. `RootFG` daemons are ordinary
+`apps[]` entries ordered by same-group `startup_configs[].dependencies` and
+kept alive across `Startup`/`Verify`/`Run`/`Shutdown` with identical startup
+configurations.
 
 ### Function Groups
 
@@ -498,6 +515,62 @@ The suite verifies its settings files and gates startup on the time base.
 When `time_base.process` is set and `time_base.segment` is empty, the segment
 defaults to `/nexigen-timebase-<suite_id>`; the suite gates on the time-base
 daemon's published base before treating the application as ready.
+
+### 7. Platform infrastructure in RootFG and group dependencies
+
+RootFG daemons are ordinary applications with same-group dependencies; the
+application groups remain off-like until the State Manager requests them after
+RootFG reaches `Run`.
+
+```json
+{
+  "version": 1,
+  "suite_id": "platform",
+  "run_id": "run-1",
+  "run_dir": "/var/run/nexigen/platform",
+  "artifacts_path": "/var/log/nexigen/platform",
+  "function_groups": [
+    {"name": "RootFG", "states": ["Off", "Startup", "Verify", "Run", "Shutdown", "Restart"], "initial_state": "Startup"},
+    {"name": "rt-simulation", "states": ["Off", "Running"], "initial_state": "Off"},
+    {"name": "verify-rt-simulation-result", "states": ["Off", "Running"], "initial_state": "Off"}
+  ],
+  "apps": [
+    {
+      "app": "chronod", "instance": "1", "command": "nexigen-chronod",
+      "function_group": "RootFG", "reporting": false,
+      "startup_configs": [
+        {"state": "Startup"}, {"state": "Verify"}, {"state": "Run"}, {"state": "Shutdown"}
+      ]
+    },
+    {
+      "app": "recd", "instance": "1", "command": "nexigen-recd",
+      "function_group": "RootFG",
+      "startup_configs": [
+        {"state": "Startup", "args": ["--app-name", "recd"], "dependencies": [{"process": "chronod", "state": "running"}]},
+        {"state": "Verify", "args": ["--app-name", "recd"], "dependencies": [{"process": "chronod", "state": "running"}]},
+        {"state": "Run", "args": ["--app-name", "recd"], "dependencies": [{"process": "chronod", "state": "running"}]},
+        {"state": "Shutdown", "args": ["--app-name", "recd"], "dependencies": [{"process": "chronod", "state": "running"}]}
+      ]
+    },
+    {
+      "app": "sm", "instance": "1", "command": "nexigen-sm",
+      "function_group": "RootFG",
+      "startup_configs": [
+        {"state": "Startup", "args": ["--config", "/etc/nexigen/sm.json", "--app-name", "sm"], "dependencies": [{"process": "recd", "state": "running"}]},
+        {"state": "Run", "args": ["--config", "/etc/nexigen/sm.json", "--app-name", "sm"], "dependencies": [{"process": "recd", "state": "running"}]}
+      ]
+    }
+  ]
+}
+```
+
+The matching `sm.json` declares `rt-simulation` with
+`start_requires: [{"group": "RootFG", "state": "Run"}]`, and
+`verify-rt-simulation-result` with
+`start_requires: [{"group": "rt-simulation", "state": "Shutdown"}]`; an LSM
+`on_state` entry can request the verification group when simulation enters
+`Shutdown`. Unknown groups/states and dependency cycles are rejected by
+`validate(SmManifest)`.
 
 ---
 

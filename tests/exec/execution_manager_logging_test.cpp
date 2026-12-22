@@ -263,7 +263,8 @@ void test_settings_loader() {
     {
         std::ofstream file(directory + "/logging.json", std::ios::binary | std::ios::trunc);
         file
-            << R"({"initial_log_level":"debug","flush_cpu_affinity":[0],"max_file_size_bytes":4096,)"
+            << R"({"initial_log_level":"debug","flush_cpu_affinity":[0],)"
+               R"("sinks":{"file":{"max_file_size_bytes":4096}},)"
                R"("worker_poll_interval_us":2500,"spam_protection":{"enable_repeat_suppression":true,)"
                R"("max_messages_per_sec_per_shard":25,"bypass_min_level":"error"}})";
     }
@@ -272,7 +273,8 @@ void test_settings_loader() {
     NX_CHECK(settings.loaded);
     NX_CHECK(settings.options.initial_log_level == core::LogLevel::Debug);
     NX_CHECK(settings.diagnostics.empty()); // legacy affinity ignored
-    NX_CHECK(settings.options.max_file_size_bytes == 4096ULL);
+    NX_CHECK(settings.sinks.file.has_value());
+    NX_CHECK(settings.sinks.file->max_file_size_bytes == 4096ULL);
     NX_CHECK(settings.options.worker_poll_interval_us == 2500U);
     NX_CHECK(settings.options.spam_protection.max_messages_per_sec_per_shard == 25U);
     NX_CHECK(settings.options.spam_protection.enable_repeat_suppression);
@@ -346,7 +348,8 @@ void test_environment_only_settings() {
     NX_CHECK(exec::load_execution_manager_logging_settings("", settings).has_value());
     NX_CHECK(!settings.loaded);
     NX_CHECK(settings.options.initial_log_level == core::LogLevel::Debug);
-    NX_CHECK(settings.options.max_file_size_bytes == 8192ULL);
+    NX_CHECK(settings.sinks.file.has_value());
+    NX_CHECK(settings.sinks.file->max_file_size_bytes == 8192ULL);
     NX_CHECK(settings.max_file_size_set);
     NX_CHECK(settings.diagnostics.empty()); // legacy affinity ignored
 
@@ -426,7 +429,7 @@ void test_config_mapper() {
     settings.loaded = true;
     settings.max_file_size_set = true;
     settings.options.initial_log_level = core::LogLevel::Warning;
-    settings.options.max_file_size_bytes = 4096ULL;
+    settings.sinks.file = logging::FileSinkSettings{"/tmp/opencode/em-source", 4096ULL};
     settings.options.worker_poll_interval_us = 2500U;
     settings.options.spam_protection.max_messages_per_sec_per_shard = 25U;
     settings.options.spam_protection.enable_repeat_suppression = true;
@@ -467,7 +470,7 @@ void test_config_mapper() {
     // An explicit zero is applied as unlimited through its presence flag.
     logging::Settings zero = settings;
     zero.max_file_size_set = true;
-    zero.options.max_file_size_bytes = 0ULL;
+    zero.sinks.file->max_file_size_bytes = 0ULL;
     NX_CHECK(exec::make_execution_manager_logger_config(zero, "/tmp/opencode/em-config", "suite-em",
                                                         core::LogLevel::Info, pool, config)
                  .has_value());

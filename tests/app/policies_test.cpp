@@ -23,6 +23,7 @@
 
 namespace fs = std::filesystem;
 
+// @scenario app/policies#Iceoryx2 policy is COM-gated
 static_assert(app::TelemetryCorePolicy<app::policies::ConsolePolicy>);
 static_assert(app::TelemetryCorePolicy<app::policies::FilePolicy>);
 static_assert(app::TelemetryCorePolicy<app::policies::NullPolicy>);
@@ -152,9 +153,8 @@ void test_file_policy_rejects_invalid_settings() {
     const std::string root = unique_path("app-policy-file-invalid");
     fs::remove_all(root);
 
-    // Empty root directory is rejected by logging::apply_to().
+    // Missing file sink is rejected by logging::apply_to().
     logging::Settings empty_root{};
-    empty_root.options.log_root_directory.clear();
     std::optional<app::policies::FilePolicy::Logger> root_logger;
     const core::Status root_status =
         app::policies::FilePolicy::emplace_logger(root_logger, empty_root, policy_identity());
@@ -163,18 +163,19 @@ void test_file_policy_rejects_invalid_settings() {
     NX_CHECK(!root_logger.has_value());
 
     logging::Settings log_settings{};
-    log_settings.options.log_root_directory = root;
+    log_settings.sinks.file = logging::FileSinkSettings{root};
     log_settings.ring_capacity_set = true;
     log_settings.options.spsc_ring_buffer_capacity = 1U << 20U;
     std::optional<app::policies::FilePolicy::Logger> logger;
     const core::Status capacity =
         app::policies::FilePolicy::emplace_logger(logger, log_settings, policy_identity());
+    // @scenario app/policies#Logger capacity is checked
     NX_CHECK(!capacity.has_value());
     NX_CHECK(capacity.error() == core::ErrorCode::InvalidArgument);
 
     // The file policy uses the logger's actual message capacity.
     logging::Settings message_settings{};
-    message_settings.options.log_root_directory = root;
+    message_settings.sinks.file = logging::FileSinkSettings{root};
     message_settings.message_capacity_set = true;
     message_settings.options.message_capacity =
         static_cast<std::uint32_t>(app::policies::FilePolicy::Logger::message_capacity() + 1U);
@@ -196,8 +197,33 @@ void test_file_policy_rejects_invalid_settings() {
     std::optional<app::policies::FilePolicy::TraceSink> trace_sink;
     const core::Status traces = app::policies::FilePolicy::emplace_trace_sink(
         trace_sink, tracing_settings, policy_identity());
+    // @scenario app/policies#Missing metric or trace path is rejected
     NX_CHECK(!traces.has_value());
     NX_CHECK(traces.error() == core::ErrorCode::InvalidArgument);
+
+    // Only sinks.iceoryx2 is configured and sinks.file is absent: FilePolicy
+    // reports the missing file configuration instead of reading iceoryx2 keys.
+    logging::Settings iceoryx_log{};
+    iceoryx_log.sinks.iceoryx2.service_name = "Nexigen/custom/Log";
+    std::optional<app::policies::FilePolicy::Logger> iceoryx_logger;
+    NX_CHECK(
+        !app::policies::FilePolicy::emplace_logger(iceoryx_logger, iceoryx_log, policy_identity())
+             .has_value());
+    metrics::Settings iceoryx_metrics{};
+    iceoryx_metrics.sinks.iceoryx2.service_name = "Nexigen/custom/Metrics";
+    std::optional<app::policies::FilePolicy::MetricsSink> iceoryx_metric_sink;
+    NX_CHECK(!app::policies::FilePolicy::emplace_metrics_sink(iceoryx_metric_sink, iceoryx_metrics,
+                                                              policy_identity())
+                  .has_value());
+    tracing::Settings iceoryx_tracing{};
+    iceoryx_tracing.sinks.iceoryx2.service_name = "Nexigen/custom/Tracing";
+    std::optional<app::policies::FilePolicy::TraceSink> iceoryx_trace_sink;
+    NX_CHECK(!app::policies::FilePolicy::emplace_trace_sink(iceoryx_trace_sink, iceoryx_tracing,
+                                                            policy_identity())
+                  .has_value());
+    // @scenario app/policies#File policy does not read iceoryx2 sink fields
+    NX_CHECK(!iceoryx_logger.has_value() && !iceoryx_metric_sink.has_value() &&
+             !iceoryx_trace_sink.has_value());
 }
 
 void test_file_policy_writes_three_streams() {
@@ -208,7 +234,7 @@ void test_file_policy_writes_three_streams() {
     NX_CHECK(!error);
 
     logging::Settings log_settings{};
-    log_settings.options.log_root_directory = root.string();
+    log_settings.sinks.file = logging::FileSinkSettings{root.string()};
     std::optional<app::policies::FilePolicy::Logger> logger;
     NX_CHECK(app::policies::FilePolicy::emplace_logger(logger, log_settings, policy_identity())
                  .has_value());
@@ -221,11 +247,12 @@ void test_file_policy_writes_three_streams() {
     const fs::path log_file = find_file(root, "app.jsonl");
     NX_CHECK(!log_file.empty());
     const std::string log_text = read_file(log_file);
+    // @scenario app/policies#Valid paths produce three JSONL streams
     NX_CHECK(log_text.find("policy file record 7") != std::string::npos);
     NX_CHECK(log_text.find("\"app\":\"policy\"") != std::string::npos);
 
     metrics::Settings metrics_settings{};
-    metrics_settings.sink.path = (root / "metrics.jsonl").string();
+    metrics_settings.sinks.file.path = (root / "metrics.jsonl").string();
     std::optional<app::policies::FilePolicy::MetricsSink> metric_sink;
     NX_CHECK(app::policies::FilePolicy::emplace_metrics_sink(metric_sink, metrics_settings,
                                                              policy_identity())
@@ -247,7 +274,7 @@ void test_file_policy_writes_three_streams() {
     }
 
     tracing::Settings tracing_settings{};
-    tracing_settings.sink.path = (root / "traces.jsonl").string();
+    tracing_settings.sinks.file.path = (root / "traces.jsonl").string();
     std::optional<app::policies::FilePolicy::TraceSink> trace_sink;
     NX_CHECK(app::policies::FilePolicy::emplace_trace_sink(trace_sink, tracing_settings,
                                                            policy_identity())

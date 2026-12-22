@@ -101,24 +101,28 @@ struct SuitePolicy {
                                        const logging::Settings& settings,
                                        const nexigen::app::TelemetryIdentity& identity) noexcept {
         logging::Iceoryx2LoggerConfig config{};
-        config.service_name = "Nexigen/Log/nexigen";
         config.app_id =
             identity.app_id.empty() ? nexigen::core::AppId::from_literal("GENS") : identity.app_id;
-        config.initial_level = settings.options.initial_log_level;
-        config.worker_poll_interval_us = settings.options.worker_poll_interval_us;
+        const core::Status applied = logging::apply_to(settings, config);
+        if (!applied) {
+            return applied;
+        }
         out.emplace();
         return out->initialize(config);
     }
 
     static core::Status
-    emplace_metrics_sink(std::optional<MetricsSink>& out, const metrics::Settings&,
+    emplace_metrics_sink(std::optional<MetricsSink>& out, const metrics::Settings& settings,
                          const nexigen::app::TelemetryIdentity& identity) noexcept {
         com::Node* node = telemetry_node();
         if (node == nullptr) {
             return std::unexpected(core::ErrorCode::SystemError);
         }
         metrics::Iceoryx2MetricSinkConfig config{};
-        config.service_name = "nexigen/metrics/stream";
+        if (!settings.sinks.iceoryx2.service_name.empty()) {
+            config.service_name = settings.sinks.iceoryx2.service_name;
+        }
+        config.subscriber_max_buffer_size = settings.sinks.iceoryx2.subscriber_max_buffer_size;
         config.app_id =
             identity.app_id.empty() ? nexigen::core::AppId::from_literal("GENS") : identity.app_id;
         out.emplace(config, node);
@@ -126,14 +130,17 @@ struct SuitePolicy {
     }
 
     static core::Status
-    emplace_trace_sink(std::optional<TraceSink>& out, const tracing::Settings&,
+    emplace_trace_sink(std::optional<TraceSink>& out, const tracing::Settings& settings,
                        const nexigen::app::TelemetryIdentity& identity) noexcept {
         com::Node* node = telemetry_node();
         if (node == nullptr) {
             return std::unexpected(core::ErrorCode::SystemError);
         }
         tracing::Iceoryx2TraceSinkConfig config{};
-        config.service_name = "nexigen/trace/stream";
+        if (!settings.sinks.iceoryx2.service_name.empty()) {
+            config.service_name = settings.sinks.iceoryx2.service_name;
+        }
+        config.subscriber_max_buffer_depth = settings.sinks.iceoryx2.subscriber_max_buffer_depth;
         config.app_id =
             identity.app_id.empty() ? nexigen::core::AppId::from_literal("GENS") : identity.app_id;
         out.emplace(config, node);
@@ -145,19 +152,24 @@ constexpr std::string_view kLoggingSettings = R"({
   "initial_log_level": "info",
   "spsc_ring_buffer_capacity": 128,
   "message_capacity": 128,
-  "max_producer_threads": 32
+  "max_producer_threads": 32,
+  "sinks": { "iceoryx2": { "throttle": {
+    "enabled": false, "max_records_per_window": 0, "window_ns": 0
+  } } }
 }
 )";
 
 constexpr std::string_view kMetricsSettings = R"({
   "collect_interval_ns": 1000000000,
   "max_counters": 16,
-  "max_gauges": 16
+  "max_gauges": 16,
+  "sinks": { "iceoryx2": { "subscriber_max_buffer_size": 256 } }
 }
 )";
 
 constexpr std::string_view kTracingSettings = R"({
-  "max_tracers": 4
+  "max_tracers": 4,
+  "sinks": { "iceoryx2": { "subscriber_max_buffer_depth": 1024 } }
 }
 )";
 

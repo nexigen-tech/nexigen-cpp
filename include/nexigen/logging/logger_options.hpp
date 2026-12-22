@@ -33,9 +33,10 @@ namespace nexigen::logging {
 /// A single aggregate validated against the logger instantiation once by
 /// `initialize()`. The engine's ring, slot and message capacities are
 /// compile-time template parameters; explicitly requested values above them
-/// fail initialization. The remaining fields configure the sink, worker,
-/// anti-spam policy and level. Afterwards the engine consults only its own
-/// relaxed atomics, so the struct is never touched by a producer.
+/// fail initialization. The remaining fields configure the worker, anti-spam
+/// policy and level; file-sink-only options live in `FileSinkSettings` under
+/// `Settings::sinks.file`. Afterwards the engine consults only its own relaxed
+/// atomics, so the struct is never touched by a producer.
 ///
 /// The struct owns `std::string` members and is therefore not trivially
 /// copyable; copying it is a cold-path operation.
@@ -43,13 +44,9 @@ namespace nexigen::logging {
 /// @note Spec `logging/logger-options`, requirement
 ///       "LoggerOptions is the validated settings request".
 struct LoggerOptions {
-    /// @brief Root directory for log output; the sink creates period subdirectories below it.
-    std::string log_root_directory{"./logs"};
     /// @brief Severity threshold applied at initialization (runtime changes go through
     ///        `set_log_level`).
     core::LogLevel initial_log_level{core::LogLevel::Info};
-    /// @brief Size-based rotation threshold in bytes; `0` = no limit.
-    std::uint64_t max_file_size_bytes{104857600ULL};
     /// @brief Requested shard ring capacity; validated against the compile-time capacity.
     ///
     /// The default matches the default logger instantiations (`128`), so copying

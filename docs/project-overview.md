@@ -22,16 +22,16 @@ Hard-real-time платформа на C++23 для симуляторов, HIL-
 | Fact | Value |
 |---|---:|
 | `modules` | 19 |
-| `headers_total` | 604 |
-| `headers_public` | 549 |
+| `headers_total` | 608 |
+| `headers_public` | 553 |
 | `headers_detail` | 55 |
-| `source_cpp` | 249 |
+| `source_cpp` | 253 |
 | `cli_tools` | 20 |
 | `capabilities` | 198 |
-| `requirements` | 1534 |
-| `scenarios` | 4394 |
-| `adrs` | 90 |
-| `archived_changes` | 374 |
+| `requirements` | 1564 |
+| `scenarios` | 4503 |
+| `adrs` | 91 |
+| `archived_changes` | 376 |
 <!-- architecture-facts:end -->
 
 ---
@@ -72,9 +72,9 @@ Hard-real-time платформа на C++23 для симуляторов, HIL-
 | R2 | `chrono` | `nexigen_chrono` | STATIC | 52 | Time base: каноническая шкала, домены, seqlock-блок, history, UTC-авторитет, stamp sources, time-sync monitor. |
 | R2 | `com` | `nexigen_com` | STATIC | 71 | Обёртки iceoryx2: `Node`, publish-subscribe, event-система, `Field`, request-response, waitset, zero-copy samples. |
 | R3 | `diagnostics` | `nexigen_diagnostics` | STATIC | 5 | Cold-path измерения: `Stopwatch`, снимки интервалов, `ScopedStopwatch`. |
-| R3 | `logging` | `nexigen_logging` | STATIC | 38 | Логгер-API, sink'и, SPSC-шарды, anti-spam, настройки, контракт `LogFrame`. |
-| R3 | `metrics` | `nexigen_metrics` | STATIC | 52 | `MetricProvider` → `Meter` → инструменты, snapshot'ы, sinks, контракт `MetricFrame` (декларационные поверхности + `metrics/detail/meter_impl.hpp` support). |
-| R3 | `tracing` | `nexigen_tracing` | STATIC | 35 | `Tracer`/`Span`/`ScopedSpan`, `TraceHeader`, sampling, sinks, контракт `SpanFrame`; cold-определения `TracerProvider` — в установочном `tracing/detail/tracer_provider_impl.hpp`. |
+| R3 | `logging` | `nexigen_logging` | STATIC | 40 | Логгер-API, sink'и, SPSC-шарды, anti-spam, настройки, контракт `LogFrame`. |
+| R3 | `metrics` | `nexigen_metrics` | STATIC | 53 | `MetricProvider` → `Meter` → инструменты, snapshot'ы, sinks, контракт `MetricFrame` (декларационные поверхности + `metrics/detail/meter_impl.hpp` support). |
+| R3 | `tracing` | `nexigen_tracing` | STATIC | 36 | `Tracer`/`Span`/`ScopedSpan`, `TraceHeader`, sampling, sinks, контракт `SpanFrame`; cold-определения `TracerProvider` — в установочном `tracing/detail/tracer_provider_impl.hpp`. |
 | R4 | `recorder` | `nexigen_recorder` | STATIC | 22 | Запись сессий: `.nxrec`/`.nxidx`/`.nxvid` + `session.json`, writer/reader, индексы, retention. |
 | R4 | `phm` | `nexigen_phm` | STATIC | 25 | Platform Health Management: supervised entity, checkpoints, watchdog, recovery, fault log. |
 | R4 | `sm` | `nexigen_sm` | STATIC | 15 | State Manager: арбитраж Function Groups, RootFG, LSM, UCM, аудит переходов; `ApplicationStateReporter` для отчёта готовности в EM. |

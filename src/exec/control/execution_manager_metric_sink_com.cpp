@@ -30,10 +30,10 @@ namespace {
 /// id, because the suite supervisor does not set `NEXIGEN_RUN_ID` for itself.
 ///
 /// @param run_id Suite run id; empty selects the unscoped fallback.
-/// @return `Nexigen/<run_id>/Metrics`, or `nexigen/metrics/stream`.
+/// @return `Nexigen/<run_id>/Metrics`, or `Nexigen/Metrics/nexigen`.
 [[nodiscard]] std::string metrics_service(std::string_view run_id) {
     if (run_id.empty()) {
-        return "nexigen/metrics/stream";
+        return "Nexigen/Metrics/nexigen";
     }
     std::string name = "Nexigen/";
     name += run_id;

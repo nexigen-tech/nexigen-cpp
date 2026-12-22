@@ -40,6 +40,76 @@
 5. `RootFG::Off` не имеет привязанных процессов; `Run` — целевое состояние; `Restart` — быстрый перезапуск без прохода через `Off`.
 6. Во время UCM-обновления группа блокируется; второй update отклоняется, запросы получают `RejectedByUpdate`.
 7. Recovery от PHM входит в state machine как запрос, а не как обход правил.
+8. Перед выходом из off-like состояния в не-off-like проверяются `start_requires` группы; неудовлетворённый guard возвращает `InvalidGraph` без побочных эффектов. Завершение/shutdown не блокируется guard'ами.
+
+## RootFG как платформенная инфраструктура
+
+`chronod`, `recd`, `sm` и `phmd` — обычные `apps[]` в манифесте suite с
+`function_group: "RootFG"`. Их порядок задаётся зависимостями того же
+Function Group: `recd` ждёт `chronod:running` (с проверкой готовности
+опубликованного time-base сегмента), `sm` и `phmd` ждут `recd:running`.
+Одинаковые `startup_configs` для `Startup`/`Verify`/`Run`/`Shutdown`
+удерживают процесс запущенным при последовательных переходах RootFG;
+`StateClient` запускает RootFG-приложения без автоматических
+`--settings`/`--app-id`/`--app-name`, передавая только явные `args`/`env` и
+зарезервированные `NEXIGEN_*` переменные.
+
+Манифест SM (`sm.json`) описывает граф групп и зависимости между ними:
+
+```json
+{
+  "function_groups": [
+    {
+      "name": "rt-simulation",
+      "states": ["Off", "Running", "Shutdown"],
+      "allowed_transitions": [
+        {"from": "Off", "to": "Running"},
+        {"from": "Running", "to": "Shutdown"},
+        {"from": "Shutdown", "to": "Off"}
+      ],
+      "start_requires": [{"group": "RootFG", "state": "Run"}],
+      "application_group": true
+    },
+    {
+      "name": "verify-rt-simulation-result",
+      "states": ["Off", "Running"],
+      "allowed_transitions": [{"from": "Off", "to": "Running"}],
+      "start_requires": [{"group": "rt-simulation", "state": "Shutdown"}],
+      "application_group": true
+    }
+  ],
+  "state_machines": [
+    {
+      "name": "rt-simulation-lsm",
+      "function_group": "rt-simulation",
+      "states": ["Off", "Running", "Shutdown"],
+      "initial_state": "Off",
+      "actions": [
+        {
+          "type": "RequestFunctionGroupState",
+          "function_group": "verify-rt-simulation-result",
+          "target_state": "Running"
+        }
+      ],
+      "transitions": [
+        {"from": "Off", "to": "Running", "actions": []},
+        {"from": "Running", "to": "Shutdown", "actions": []},
+        {"from": "Shutdown", "to": "Off", "actions": []}
+      ],
+      "on_state": [{"state": "Shutdown", "actions": [0]}]
+    }
+  ]
+}
+```
+
+`start_requires` валидируется при загрузке: неизвестные группы (кроме
+зарезервированной `RootFG`), неизвестные состояния и циклы зависимостей
+отклоняются. `on_state` в `LightweightStateMachineConfig` содержит
+`{state, actions}`; действия выполняются ровно один раз после того, как EM
+подтвердил переход в это состояние. При ошибке перехода или таймауте
+действия `on_state` не запускаются. Это позволяет `rt-simulation` при входе
+в `Shutdown` запросить `verify-rt-simulation-result:Running` только после
+подтверждения EM.
 
 ## Как проходит `SetState`
 

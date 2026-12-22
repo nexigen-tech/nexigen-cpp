@@ -223,6 +223,20 @@ public:
         return root_fg_ == RootFG::Run;
     }
 
+    /// @brief Evaluate one group's declarative start guards against current states.
+    ///
+    /// Every `start_requires` entry is resolved to the current state of its
+    /// referenced group (`RootFG` maps to the root state machine). A missing
+    /// referenced group or a state mismatch fails the guard.
+    ///
+    /// @param index Group index in manifest order.
+    /// @return `true` when every declared guard is satisfied (also when the
+    ///         group declares none).
+    /// @note Spec `sm/state-machine`, requirement "Start guards gate Function
+    ///       Group transitions".
+    /// @warning Passing an out-of-range index is undefined behavior.
+    [[nodiscard]] bool start_guards_satisfied(std::size_t index) const noexcept;
+
     /// @brief Whether one group is an application group.
     ///
     /// @param index Group index.

@@ -243,15 +243,17 @@ void serve_one_request(TriggerServer& server, nexigen::sm::StateManager& manager
         if (preparation != nullptr) {
             (void)preparation->notify(manager.state(index));
         }
-        const auto timeout = std::chrono::milliseconds(manager.preparation_timeout_ms(index));
-        PendingTransition pending_transition;
-        pending_transition.group_index = index;
-        copy_c_string(pending_transition.target_state, manager.state(index));
-        std::snprintf(pending_transition.requester_id, sizeof(pending_transition.requester_id),
-                      "%s", request.requester_id);
-        pending_transition.request_id = request_id;
-        pending_transition.deadline = now + timeout;
-        pending.push_back(pending_transition);
+        if (lsm == nullptr || !lsm->handles(index)) {
+            const auto timeout = std::chrono::milliseconds(manager.preparation_timeout_ms(index));
+            PendingTransition pending_transition;
+            pending_transition.group_index = index;
+            copy_c_string(pending_transition.target_state, manager.state(index));
+            std::snprintf(pending_transition.requester_id, sizeof(pending_transition.requester_id),
+                          "%s", request.requester_id);
+            pending_transition.request_id = request_id;
+            pending_transition.deadline = now + timeout;
+            pending.push_back(pending_transition);
+        }
     }
 }
 

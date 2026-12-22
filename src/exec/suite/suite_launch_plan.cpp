@@ -10,6 +10,7 @@
 #include <vector>
 
 #include <nexigen/core/app_id.hpp>
+#include <nexigen/exec/control/root_function_group.hpp>
 #include <nexigen/exec/instance/app_spec.hpp>
 #include <nexigen/exec/resource/cgroup_budget.hpp>
 #include <nexigen/exec/process/detail/path_utils.hpp>
@@ -40,9 +41,12 @@ SuiteLaunchPlan resolve_suite_launch(const SuiteManifest& manifest, const AppSpe
     SuiteLaunchPlan plan{};
     const std::string_view id_text =
         spec.app_id.empty() ? std::string_view(spec.app) : std::string_view(spec.app_id);
+    const bool root_foundation = is_root_function_group(spec.function_group);
     if (auto parsed = core::AppId::create(id_text); parsed) {
         plan.app_id = *parsed;
-        plan.options.app_id = *parsed;
+        if (!root_foundation) {
+            plan.options.app_id = *parsed;
+        }
     }
     plan.artifact_dir = attempt_dir_path(manifest.artifacts_path, manifest.suite_id, spec.app,
                                          spec.instance, attempt);
@@ -58,7 +62,9 @@ SuiteLaunchPlan resolve_suite_launch(const SuiteManifest& manifest, const AppSpe
     plan.options.env = config.env;
     plan.options.cpus = spec.cpus;
     plan.options.background_cpus = resolved_background_cpus(manifest, spec);
-    plan.options.settings_snapshot_dir = std::string(instance_dir) + "/settings";
+    if (!is_root_function_group(spec.function_group)) {
+        plan.options.settings_snapshot_dir = std::string(instance_dir) + "/settings";
+    }
     plan.options.function_group = spec.function_group;
     if (!manifest.time_base_process.empty()) {
         plan.options.time_base_segment = manifest.time_base_segment;

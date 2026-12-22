@@ -95,11 +95,13 @@ namespace nexigen::app {
                                                    std::string_view explicit_traces_path,
                                                    TelemetryPaths& out) noexcept;
 
-/// @brief Settings overload: reads `sink.path` from each subsystem.
+/// @brief Settings overload: reads `sinks.file.path` from each subsystem.
 ///
 /// @param identity Identity supplying the instance-directory fallback.
-/// @param metrics Metrics settings whose `sink.path` is the explicit override.
-/// @param tracing Tracing settings whose `sink.path` is the explicit override.
+/// @param metrics Metrics settings whose `sinks.file.path` is the explicit
+///        override.
+/// @param tracing Tracing settings whose `sinks.file.path` is the explicit
+///        override.
 /// @param out Destination, left untouched when `identity` is invalid.
 /// @return OK with `out` assigned; `InvalidArgument` when the identity does not
 ///         validate.

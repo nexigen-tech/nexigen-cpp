@@ -67,14 +67,17 @@ void from_json(const nlohmann::json& j, FileLoggerConfig& out) noexcept {
 }
 
 core::Status apply_to(const Settings& settings, FileLoggerConfig& out) noexcept {
-    const LoggerOptions& options = settings.options;
-    if (options.log_root_directory.empty() || options.log_root_directory.size() > 511 ||
-        options.log_root_directory.find('\0') != std::string::npos) {
+    if (!settings.sinks.file.has_value()) {
+        return std::unexpected(core::ErrorCode::InvalidArgument);
+    }
+    const FileSinkSettings& file = *settings.sinks.file;
+    if (file.log_root_directory.empty() || file.log_root_directory.size() > 511 ||
+        file.log_root_directory.find('\0') != std::string::npos) {
         return std::unexpected(core::ErrorCode::InvalidArgument);
     }
 
-    out.base_dir = options.log_root_directory;
-    out.max_file_size_bytes = options.max_file_size_bytes;
+    out.base_dir = file.log_root_directory;
+    out.max_file_size_bytes = file.max_file_size_bytes;
     detail::apply_common_settings(settings, out.initial_level, out.worker_poll_interval_us,
                                   out.spam_protection);
     return {};

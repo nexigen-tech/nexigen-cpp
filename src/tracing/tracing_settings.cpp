@@ -1,7 +1,7 @@
 // nexigen::tracing — cold-path implementation of the global/local settings
 // loader (change refactor-settings-into-subsystem-modules; spec
-// tracing/tracing-settings; refactor-settings-table-parsing declares the
-// fields in tables over the shared core::settings_io drivers).
+// tracing/tracing-settings; suite-platform-orchestration adds nested sink
+// sections and legacy sink aliases).
 //
 // Everything in this unit is initialization-time code: file I/O, JSON,
 // std::string and diagnostics are explicitly allowed here and never reach a
@@ -26,6 +26,7 @@
 #include <limits>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include <fcntl.h>
@@ -43,10 +44,22 @@ using nexigen::core::settings_io::read_text_file;
 
 } // namespace
 
+std::string Sinks::to_string() const {
+    return "Sinks(iceoryx2=" + iceoryx2.to_string() + ", file=" + file.to_string() + ")";
+}
+
 std::string Settings::to_string() const {
-    return nexigen::core::settings_io::format_settings_summary(
-        loaded, nexigen::tracing::to_string(options), nexigen::tracing::to_string(sink),
-        diagnostics);
+    std::string out = "Settings(loaded=" + std::string(loaded ? "true" : "false") +
+                      ", options=" + nexigen::tracing::to_string(options) +
+                      ", sinks=" + sinks.to_string() + ", diagnostics=[";
+    for (std::size_t i = 0; i < diagnostics.size(); ++i) {
+        if (i != 0U) {
+            out += "; ";
+        }
+        out += diagnostics[i].to_string();
+    }
+    out += "])";
+    return out;
 }
 
 namespace {
@@ -91,27 +104,6 @@ void read_poll_interval(const char* key, const nlohmann::json& document,
                         diagnostics, out.options.worker_poll_interval_us);
 }
 
-void read_sink_path(const char* key, const nlohmann::json& sink, core::SettingsSource source,
-                    std::vector<core::SettingsDiagnostic>& diagnostics, Settings& out) {
-    io::read_sink_string(sink, key, out.sink.path, diagnostics, source);
-}
-
-void read_sink_rotation(const char* key, const nlohmann::json& sink, core::SettingsSource source,
-                        std::vector<core::SettingsDiagnostic>& diagnostics, Settings& out) {
-    io::read_sink_enum(sink, key, source, diagnostics, out.sink.rotation,
-                       "expected None, Hourly or Daily");
-}
-
-void read_sink_max_spans(const char* key, const nlohmann::json& sink, core::SettingsSource source,
-                         std::vector<core::SettingsDiagnostic>& diagnostics, Settings& out) {
-    io::read_sink_uint(sink, key, out.sink.max_spans_per_window, diagnostics, source);
-}
-
-void read_sink_window_ns(const char* key, const nlohmann::json& sink, core::SettingsSource source,
-                         std::vector<core::SettingsDiagnostic>& diagnostics, Settings& out) {
-    io::read_sink_uint(sink, key, out.sink.window_ns, diagnostics, source);
-}
-
 constexpr io::ReadField<Settings> document_fields[] = {
     {"max_tracers", &read_max_tracers},
     {"max_spans_per_window", &read_max_spans_per_window},
@@ -119,12 +111,204 @@ constexpr io::ReadField<Settings> document_fields[] = {
     {"worker_poll_interval_us", &read_poll_interval},
 };
 
-constexpr io::SinkReadField<Settings> sink_fields[] = {
-    {"path", &read_sink_path},
-    {"rotation", &read_sink_rotation},
-    {"max_spans_per_window", &read_sink_max_spans},
-    {"window_ns", &read_sink_window_ns},
-};
+// --- nested sink sections and legacy `sink` alias ---------------------------
+
+void read_file_path(const nlohmann::json& file, core::SettingsSource source,
+                    std::vector<core::SettingsDiagnostic>& diagnostics, const char* field,
+                    Settings& out) {
+    const auto it = file.find("path");
+    if (it == file.end()) {
+        return;
+    }
+    if (!it->is_string()) {
+        add_diagnostic(diagnostics, source, field, "expected a string");
+        return;
+    }
+    out.sinks.file.path = it->get<std::string>();
+}
+
+void read_file_rotation(const nlohmann::json& file, core::SettingsSource source,
+                        std::vector<core::SettingsDiagnostic>& diagnostics, const char* field,
+                        Settings& out) {
+    const auto it = file.find("rotation");
+    if (it == file.end()) {
+        return;
+    }
+    if (!it->is_string()) {
+        add_diagnostic(diagnostics, source, field, "expected a string");
+        return;
+    }
+    RotationPolicy parsed = out.sinks.file.rotation;
+    if (!from_string(it->get<std::string>(), parsed)) {
+        add_diagnostic(diagnostics, source, field, "expected None, Hourly or Daily");
+        return;
+    }
+    out.sinks.file.rotation = parsed;
+}
+
+void read_file_uint(const nlohmann::json& file, const char* key, core::SettingsSource source,
+                    std::vector<core::SettingsDiagnostic>& diagnostics, const char* field,
+                    std::uint64_t& target) {
+    const auto it = file.find(key);
+    if (it == file.end()) {
+        return;
+    }
+    if (!it->is_number_unsigned()) {
+        add_diagnostic(diagnostics, source, field, "expected a non-negative integer");
+        return;
+    }
+    target = it->get<std::uint64_t>();
+}
+
+void read_iceoryx2_service(const nlohmann::json& ice, core::SettingsSource source,
+                           std::vector<core::SettingsDiagnostic>& diagnostics, Settings& out) {
+    const auto it = ice.find("service_name");
+    if (it == ice.end()) {
+        return;
+    }
+    if (!it->is_string()) {
+        add_diagnostic(diagnostics, source, "sinks.iceoryx2.service_name", "expected a string");
+        return;
+    }
+    out.sinks.iceoryx2.service_name = it->get<std::string>();
+}
+
+void read_iceoryx2_depth(const nlohmann::json& ice, core::SettingsSource source,
+                         std::vector<core::SettingsDiagnostic>& diagnostics, Settings& out) {
+    const auto it = ice.find("subscriber_max_buffer_depth");
+    if (it == ice.end()) {
+        return;
+    }
+    if (!it->is_number_unsigned()) {
+        add_diagnostic(diagnostics, source, "sinks.iceoryx2.subscriber_max_buffer_depth",
+                       "expected a non-negative integer");
+        return;
+    }
+    out.sinks.iceoryx2.subscriber_max_buffer_depth = it->get<std::uint64_t>();
+}
+
+void read_nested_sinks(const nlohmann::json& document, core::SettingsSource source, Settings& out,
+                       bool& nested_file_declared) {
+    const auto sinks = document.find("sinks");
+    if (sinks == document.end()) {
+        return;
+    }
+    if (!sinks->is_object()) {
+        add_diagnostic(out.diagnostics, source, "sinks", "expected a JSON object");
+        return;
+    }
+    if (const auto ice = sinks->find("iceoryx2"); ice != sinks->end()) {
+        if (!ice->is_object()) {
+            add_diagnostic(out.diagnostics, source, "sinks.iceoryx2", "expected a JSON object");
+        } else {
+            read_iceoryx2_service(*ice, source, out.diagnostics, out);
+            read_iceoryx2_depth(*ice, source, out.diagnostics, out);
+            // Rate-limit keys are provider-level; unknown iceoryx2 keys are ignored.
+        }
+    }
+    if (const auto file = sinks->find("file"); file != sinks->end()) {
+        nested_file_declared = true;
+        if (!file->is_object()) {
+            add_diagnostic(out.diagnostics, source, "sinks.file", "expected a JSON object");
+        } else {
+            read_file_path(*file, source, out.diagnostics, "sinks.file.path", out);
+            read_file_rotation(*file, source, out.diagnostics, "sinks.file.rotation", out);
+            read_file_uint(*file, "max_spans_per_window", source, out.diagnostics,
+                           "sinks.file.max_spans_per_window", out.sinks.file.max_spans_per_window);
+            read_file_uint(*file, "window_ns", source, out.diagnostics, "sinks.file.window_ns",
+                           out.sinks.file.window_ns);
+        }
+    }
+    for (const auto& [key, value] : sinks->items()) {
+        if (key == "iceoryx2" || key == "file") {
+            continue;
+        }
+        if (!value.is_object()) {
+            add_diagnostic(out.diagnostics, source, "sinks." + key, "expected a JSON object");
+        }
+    }
+}
+
+void merge_legacy_sink_path(const nlohmann::json& legacy, core::SettingsSource source,
+                            Settings& out) {
+    const auto path = legacy.find("path");
+    if (path == legacy.end()) {
+        return;
+    }
+    if (!path->is_string()) {
+        add_diagnostic(out.diagnostics, source, "sink.path", "expected a string");
+        return;
+    }
+    out.sinks.file.path = path->get<std::string>();
+    add_diagnostic(out.diagnostics, source, "sink.path", "deprecated alias for sinks.file.path");
+}
+
+void merge_legacy_sink_rotation(const nlohmann::json& legacy, core::SettingsSource source,
+                                Settings& out) {
+    const auto rotation = legacy.find("rotation");
+    if (rotation == legacy.end()) {
+        return;
+    }
+    if (!rotation->is_string()) {
+        add_diagnostic(out.diagnostics, source, "sink.rotation", "expected a string");
+        return;
+    }
+    RotationPolicy parsed = out.sinks.file.rotation;
+    if (from_string(rotation->get<std::string>(), parsed)) {
+        out.sinks.file.rotation = parsed;
+        add_diagnostic(out.diagnostics, source, "sink.rotation",
+                       "deprecated alias for sinks.file.rotation");
+    } else {
+        add_diagnostic(out.diagnostics, source, "sink.rotation", "expected None, Hourly or Daily");
+    }
+}
+
+void merge_legacy_sink_uint(const nlohmann::json& legacy, const char* key, const char* diag_field,
+                            const char* alias, core::SettingsSource source, Settings& out,
+                            std::uint64_t& target) {
+    const auto value = legacy.find(key);
+    if (value == legacy.end()) {
+        return;
+    }
+    if (!value->is_number_unsigned()) {
+        add_diagnostic(out.diagnostics, source, diag_field, "expected a non-negative integer");
+        return;
+    }
+    target = value->get<std::uint64_t>();
+    add_diagnostic(out.diagnostics, source, diag_field, alias);
+}
+
+void read_legacy_sink(const nlohmann::json& document, bool nested_file_declared,
+                      core::SettingsSource source, Settings& out) {
+    const auto legacy = document.find("sink");
+    if (legacy == document.end()) {
+        return;
+    }
+    if (nested_file_declared) {
+        add_diagnostic(out.diagnostics, source, "sink",
+                       "deprecated alias ignored; sinks.file is set");
+        return;
+    }
+    if (!legacy->is_object()) {
+        add_diagnostic(out.diagnostics, source, "sink", "expected a JSON object");
+        return;
+    }
+    merge_legacy_sink_path(*legacy, source, out);
+    merge_legacy_sink_rotation(*legacy, source, out);
+    merge_legacy_sink_uint(*legacy, "max_spans_per_window", "sink.max_spans_per_window",
+                           "deprecated alias for sinks.file.max_spans_per_window", source, out,
+                           out.sinks.file.max_spans_per_window);
+    merge_legacy_sink_uint(*legacy, "window_ns", "sink.window_ns",
+                           "deprecated alias for sinks.file.window_ns", source, out,
+                           out.sinks.file.window_ns);
+}
+
+void merge_sinks_document(const nlohmann::json& document, core::SettingsSource source,
+                          Settings& out) {
+    bool nested_file_declared = false;
+    read_nested_sinks(document, source, out, nested_file_declared);
+    read_legacy_sink(document, nested_file_declared, source, out);
+}
 
 // --- write hooks: the to_json slots, same table pattern (design D4). -------
 void write_loaded(nlohmann::json& object, const char* key, const Settings& settings) {
@@ -147,20 +331,12 @@ void write_poll_interval(nlohmann::json& object, const char* key, const Settings
     object[key] = settings.options.worker_poll_interval_us;
 }
 
-void write_sink(nlohmann::json& object, const char* key, const Settings& settings) {
-    object[key] = nlohmann::json{{"path", settings.sink.path},
-                                 {"rotation", std::string(to_string(settings.sink.rotation))},
-                                 {"max_spans_per_window", settings.sink.max_spans_per_window},
-                                 {"window_ns", settings.sink.window_ns}};
-}
-
 constexpr io::WriteField<Settings> json_fields[] = {
     {"loaded", &write_loaded},
     {"max_tracers", &write_max_tracers},
     {"max_spans_per_window", &write_max_spans},
     {"window_ns", &write_window_ns},
     {"worker_poll_interval_us", &write_poll_interval},
-    {"sink", &write_sink},
 };
 
 void merge_tracing_document(const nlohmann::json& document, core::SettingsSource source,
@@ -170,7 +346,7 @@ void merge_tracing_document(const nlohmann::json& document, core::SettingsSource
         return;
     }
     io::read_fields(document, source, document_fields, out);
-    io::read_sink_fields(document, source, sink_fields, out);
+    merge_sinks_document(document, source, out);
 }
 
 void apply_env_max_tracers(const char* env_name, const char* field,
@@ -204,6 +380,11 @@ void apply_tracing_environment(Settings& out) {
 void to_json(nlohmann::json& j, const Settings& settings) {
     nlohmann::json object = nlohmann::json::object();
     io::write_fields(object, json_fields, settings);
+    nlohmann::json iceoryx2;
+    to_json(iceoryx2, settings.sinks.iceoryx2);
+    nlohmann::json file;
+    to_json(file, settings.sinks.file);
+    object["sinks"] = nlohmann::json{{"iceoryx2", std::move(iceoryx2)}, {"file", std::move(file)}};
     io::write_diagnostics(object, settings.diagnostics);
     j = std::move(object);
 }

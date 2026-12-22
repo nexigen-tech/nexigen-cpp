@@ -41,6 +41,7 @@
 #include <nexigen/exec/instance/instance_lifecycle.hpp>
 #include <nexigen/exec/control/execution_manager.hpp>
 #include <nexigen/exec/control/execution_manager_logging.hpp>
+#include <nexigen/exec/control/root_function_group.hpp>
 #include <nexigen/exec/suite/suite_control.hpp>
 
 #include "../coverage_flush.hpp"
@@ -145,18 +146,55 @@ constexpr std::uint64_t poll_interval_ms = 20;
     return validate_cpu_set(options.cpus);
 }
 
-[[nodiscard]] nlohmann::json logging_document(const logging::LoggerOptions& options,
-                                              std::string_view stream_root,
-                                              const std::optional<core::LogLevel> level) {
-    nlohmann::json document;
-    to_json(document, options);
-    document["log_root_directory"] = std::string(stream_root);
-    if (level.has_value()) {
-        document["initial_log_level"] = std::string(core::to_string(*level));
+void apply_snapshot_sink_paths(app::Settings& settings, std::string_view stream_root) noexcept {
+    if (settings.logging.sinks.file.has_value()) {
+        settings.logging.sinks.file->log_root_directory = std::string(stream_root);
     }
-    document["sink"] =
-        nlohmann::json{{"path", instance_file_path(stream_root, "app.jsonl")}, {"append", true}};
-    return document;
+    if (!settings.metrics.sinks.file.path.empty()) {
+        settings.metrics.sinks.file.path = instance_file_path(stream_root, "metrics.jsonl");
+    }
+    tracing::Settings tracing = settings.tracing();
+    if (!tracing.sinks.file.path.empty()) {
+        tracing.sinks.file.path = instance_file_path(stream_root, "traces.jsonl");
+    }
+    settings.set_tracing(std::move(tracing));
+}
+
+void erase_unconfigured_file_sink(nlohmann::json& document, bool configured) noexcept {
+    if (!configured && document.contains("sinks") && document["sinks"].is_object()) {
+        document["sinks"].erase("file");
+    }
+}
+
+[[nodiscard]] core::Status write_snapshot_documents(std::string_view settings_dir,
+                                                    const app::Settings& settings,
+                                                    const StartOptions& options) noexcept {
+    nlohmann::json logging_json;
+    to_json(logging_json, settings.logging);
+    nlohmann::json metrics_json;
+    to_json(metrics_json, settings.metrics);
+    erase_unconfigured_file_sink(metrics_json, !settings.metrics.sinks.file.path.empty());
+    nlohmann::json tracing_json;
+    to_json(tracing_json, settings.tracing());
+    erase_unconfigured_file_sink(tracing_json, !settings.tracing().sinks.file.path.empty());
+    nlohmann::json chrono_json;
+    to_json(chrono_json, settings.chrono);
+    nlohmann::json supervision_json;
+    to_json(supervision_json, settings.supervision);
+    nlohmann::json application_json{{"background_cpus", options.background_cpus}};
+    const std::pair<const char*, const nlohmann::json*> documents[] = {
+        {"logging.json", &logging_json},         {"metrics.json", &metrics_json},
+        {"tracing.json", &tracing_json},         {"chrono.json", &chrono_json},
+        {"supervision.json", &supervision_json}, {"application.json", &application_json},
+    };
+    for (const auto& [name, document] : documents) {
+        const core::Status status =
+            write_json_file(instance_file_path(settings_dir, name), *document);
+        if (!status) {
+            return status;
+        }
+    }
+    return {};
 }
 
 [[nodiscard]] core::Status write_suite_settings(std::string_view instance_dir,
@@ -180,77 +218,21 @@ constexpr std::uint64_t poll_interval_ms = 20;
             return loaded;
         }
     }
-
-    settings.logging.options.log_root_directory = std::string(stream_root);
     if (options.log_level.has_value()) {
         settings.logging.options.initial_log_level = *options.log_level;
     }
-
-    settings.metrics.sink.path = instance_file_path(stream_root, "metrics.jsonl");
-    settings.metrics.sink.append = true;
+    // File sinks are emitted only when explicitly configured by the selected
+    // settings source. The typical iceoryx2 profile has no file sink and the
+    // snapshot preserves only its nested iceoryx2 section.
+    apply_snapshot_sink_paths(settings, stream_root);
     if (!options.time_base_segment.empty()) {
         settings.chrono.segment_name = options.time_base_segment;
     }
     if (!options.function_group.empty()) {
         settings.supervision.function_group = options.function_group;
     }
-    nexigen::tracing::Settings tracing = settings.tracing();
-    tracing.sink.path = instance_file_path(stream_root, "traces.jsonl");
-    settings.set_tracing(std::move(tracing));
-
-    const std::string settings_dir = instance_file_path(instance_dir, "settings");
-    auto write = [&](const char* name, const nlohmann::json& document) {
-        return write_json_file(instance_file_path(settings_dir, name), document);
-    };
-
-    nlohmann::json logging_json =
-        logging_document(settings.logging.options, stream_root, options.log_level);
-    const core::Status logging_status = write("logging.json", logging_json);
-    if (!logging_status) {
-        return logging_status;
-    }
-
-    nlohmann::json metrics_json;
-    to_json(metrics_json, settings.metrics);
-    metrics_json["sink"] = nlohmann::json{{"path", settings.metrics.sink.path},
-                                          {"append", settings.metrics.sink.append}};
-    const core::Status metrics_status = write("metrics.json", metrics_json);
-    if (!metrics_status) {
-        return metrics_status;
-    }
-
-    nlohmann::json tracing_json;
-    to_json(tracing_json, settings.tracing());
-    tracing_json["sink"]["path"] = settings.tracing().sink.path;
-    const core::Status tracing_status = write("tracing.json", tracing_json);
-    if (!tracing_status) {
-        return tracing_status;
-    }
-
-    nlohmann::json chrono_json;
-    to_json(chrono_json, settings.chrono);
-    const core::Status chrono_status = write("chrono.json", chrono_json);
-    if (!chrono_status) {
-        return chrono_status;
-    }
-
-    nlohmann::json supervision_json;
-    to_json(supervision_json, settings.supervision);
-    const core::Status supervision_status = write("supervision.json", supervision_json);
-    if (!supervision_status) {
-        return supervision_status;
-    }
-
-    // The resolved background core pool is delivered as a dedicated app-level
-    // file: the child reads it into `app::Settings::background_cpus` and applies
-    // it to every background thread it owns.
-    nlohmann::json application_json{{"background_cpus", options.background_cpus}};
-    const core::Status application_status = write("application.json", application_json);
-    if (!application_status) {
-        return application_status;
-    }
-
-    return {};
+    return write_snapshot_documents(instance_file_path(instance_dir, "settings"), settings,
+                                    options);
 }
 
 struct StartLayout {
@@ -313,45 +295,82 @@ struct StartLayout {
     return resolve_instance_paths(std::move(resolved), options, out);
 }
 
-[[nodiscard]] core::Status prepare_start_layout(const StartLayout& layout,
-                                                const StartOptions& options) noexcept {
+[[nodiscard]] core::Status create_layout_directories(const StartLayout& layout) noexcept {
     const core::Status created = create_instance_dir(layout.instance_dir);
     if (!created) {
         return created;
     }
-    if (layout.stream_root != layout.instance_dir) {
-        const core::Status artifact_created = create_artifact_dir(layout.stream_root);
-        if (!artifact_created) {
-            return artifact_created;
+    if (layout.stream_root == layout.instance_dir) {
+        return {};
+    }
+    return create_artifact_dir(layout.stream_root);
+}
+
+[[nodiscard]] bool configured_file_sink(std::string_view instance_dir, const char* settings_name,
+                                        bool suite_settings) noexcept {
+    if (!suite_settings) {
+        return true;
+    }
+    const core::Result<nlohmann::json> document = read_json_file(
+        instance_file_path(instance_file_path(instance_dir, "settings"), settings_name));
+    if (!document || !document->is_object()) {
+        return false;
+    }
+    const auto sinks = document->find("sinks");
+    return sinks != document->end() && sinks->is_object() && sinks->contains("file");
+}
+
+[[nodiscard]] core::Status create_configured_file_streams(const StartLayout& layout, bool enabled,
+                                                          bool suite_settings) noexcept {
+    if (!enabled) {
+        return {};
+    }
+    const std::pair<const char*, const char*> streams[] = {
+        {"logging.json", "app.jsonl"},
+        {"metrics.json", "metrics.jsonl"},
+        {"tracing.json", "traces.jsonl"},
+    };
+    for (const auto& [settings_name, stream_name] : streams) {
+        if (!configured_file_sink(layout.instance_dir, settings_name, suite_settings)) {
+            continue;
         }
-    }
-
-    app::TelemetryPaths resolved_paths{};
-    const core::Status paths_status =
-        app::resolve_telemetry_paths(layout.resolved, "", "", resolved_paths);
-    if (!paths_status) {
-        return paths_status;
-    }
-    const bool suite_settings = !options.artifact_dir.empty() || !options.settings_dir.empty() ||
-                                options.log_level.has_value();
-    const core::Status settings_status =
-        suite_settings ? write_suite_settings(layout.instance_dir, layout.stream_root, options)
-                       : generate_settings(layout.instance_dir, resolved_paths);
-    if (!settings_status) {
-        return settings_status;
-    }
-
-    // The deterministic layout lists the per-instance JSONL streams; the
-    // suite-level time-base history is written by nexigen-chronod instead.
-    for (const char* stream : {"app.jsonl", "metrics.jsonl", "traces.jsonl"}) {
-        const std::string stream_file = instance_file_path(layout.stream_root, stream);
+        const std::string stream_file = instance_file_path(layout.stream_root, stream_name);
         const int stream_fd = ::open(stream_file.c_str(), O_WRONLY | O_CREAT | O_CLOEXEC, 0644);
         if (stream_fd < 0) {
             return std::unexpected(core::ErrorCode::SystemError);
         }
         static_cast<void>(::close(stream_fd));
     }
+    return {};
+}
 
+[[nodiscard]] core::Status prepare_start_layout(const StartLayout& layout,
+                                                const StartOptions& options) noexcept {
+    if (const core::Status created = create_layout_directories(layout); !created) {
+        return created;
+    }
+    app::TelemetryPaths resolved_paths{};
+    if (const core::Status paths_status =
+            app::resolve_telemetry_paths(layout.resolved, "", "", resolved_paths);
+        !paths_status) {
+        return paths_status;
+    }
+    const bool root_foundation = is_root_function_group(options.function_group);
+    const bool suite_settings = !options.artifact_dir.empty() || !options.settings_dir.empty() ||
+                                options.log_level.has_value();
+    if (!root_foundation) {
+        const core::Status settings_status =
+            suite_settings ? write_suite_settings(layout.instance_dir, layout.stream_root, options)
+                           : generate_settings(layout.instance_dir, resolved_paths);
+        if (!settings_status) {
+            return settings_status;
+        }
+    }
+    if (const core::Status streams =
+            create_configured_file_streams(layout, !root_foundation, suite_settings);
+        !streams) {
+        return streams;
+    }
     // A new run supersedes any previous completion record.
     static_cast<void>(::unlink(layout.exit_path.c_str()));
     return {};
@@ -592,8 +611,18 @@ core::Status ExecutionManager::start(const app::RunIdentity& identity, std::stri
 
     const std::string app_name_arg{app_name};
     const std::string app_id_arg{options.app_id.text()};
-    const std::vector<const char*> argv =
-        build_argv(command, app_name_arg, app_id_arg, options.settings_snapshot_dir);
+    std::vector<const char*> argv;
+    if (is_root_function_group(options.function_group)) {
+        // RootFG foundation processes use explicit manifest args/env and the
+        // reserved NEXIGEN_* identity environment only; no application flags.
+        argv.reserve(command.size() + 1U);
+        for (const std::string& argument : command) {
+            argv.push_back(argument.c_str());
+        }
+        argv.push_back(nullptr);
+    } else {
+        argv = build_argv(command, app_name_arg, app_id_arg, options.settings_snapshot_dir);
+    }
     ResourceMetadata metadata = ResourceMetadata::from_identity(layout.resolved, app_name, 0, 0);
 
     int pipe_fds[2]{-1, -1};

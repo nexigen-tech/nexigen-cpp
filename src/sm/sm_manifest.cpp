@@ -1,23 +1,37 @@
-// nexigen::sm — cold-path state-management manifest serialization (change add-sm).
+// nexigen::sm — cold-path state-management manifest serialization (change
+// add-sm).
 #include <nexigen/core/json_field.hpp>
 #include <nexigen/runtime/thread_management_json.hpp>
+#include <nexigen/contracts/root_function_group.hpp>
 #include <nexigen/sm/sm_manifest.hpp>
 
 #include <algorithm>
+#include <string_view>
 #include <utility>
+#include <vector>
 
 namespace nexigen::sm {
+
+std::string StartRequirement::to_string() const {
+    return std::format("StartRequirement(group={}, state={})", group, state);
+}
 
 std::string AllowedTransition::to_string() const {
     return std::format("AllowedTransition(from={}, to={})", from, to);
 }
 
 std::string FunctionGroup::to_string() const {
-    return std::format(
-        "FunctionGroup(name={}, states={}, transitions={}, transition_max_time_ms={}, "
-        "preparation_timeout_ms={})",
-        name, states.size(), allowed_transitions.size(), transition_max_time_ms,
-        preparation_timeout_ms);
+    std::string guards;
+    for (std::size_t i = 0; i < start_requires.size(); ++i) {
+        if (i != 0U) {
+            guards += ", ";
+        }
+        guards += start_requires[i].group + ":" + start_requires[i].state;
+    }
+    return std::format("FunctionGroup(name={}, states={}, transitions={}, start_requires=[{}], "
+                       "transition_max_time_ms={}, preparation_timeout_ms={})",
+                       name, states.size(), allowed_transitions.size(), guards,
+                       transition_max_time_ms, preparation_timeout_ms);
 }
 
 std::string RequesterPriority::to_string() const {
@@ -30,7 +44,7 @@ std::string SmManifest::to_string() const {
         if (i != 0U) {
             out += ", ";
         }
-        out += function_groups[i].name;
+        out += function_groups[i].to_string();
     }
     out += "], metrics_flush_interval_ms=" + std::to_string(metrics_flush_interval_ms);
     out += ", bg_thread=" + bg_thread.to_string();
@@ -48,6 +62,73 @@ namespace {
         }
     }
     return nullptr;
+}
+
+[[nodiscard]] bool root_state_known(std::string_view state) noexcept {
+    for (const std::string_view candidate : contracts::root_function_group_states()) {
+        if (candidate == state) {
+            return true;
+        }
+    }
+    return false;
+}
+
+[[nodiscard]] bool has_dependency_cycle(const SmManifest& manifest) noexcept {
+    const std::size_t count = manifest.function_groups.size();
+    std::vector<std::uint8_t> state(count, 0U); // 0 = new, 1 = visiting, 2 = done
+    const auto visit = [&](auto&& self, std::size_t index) -> bool {
+        state[index] = 1U;
+        for (const StartRequirement& requirement : manifest.function_groups[index].start_requires) {
+            if (requirement.group == contracts::k_root_function_group_name) {
+                continue;
+            }
+            for (std::size_t target = 0; target < count; ++target) {
+                if (manifest.function_groups[target].name != requirement.group) {
+                    continue;
+                }
+                if (state[target] == 1U) {
+                    return true;
+                }
+                if (state[target] == 0U && self(self, target)) {
+                    return true;
+                }
+                break;
+            }
+        }
+        state[index] = 2U;
+        return false;
+    };
+    for (std::size_t index = 0; index < count; ++index) {
+        if (state[index] == 0U && visit(visit, index)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+[[nodiscard]] core::Status validate_start_requirements(const SmManifest& manifest) noexcept {
+    for (const FunctionGroup& group : manifest.function_groups) {
+        for (const StartRequirement& requirement : group.start_requires) {
+            if (requirement.group.empty() || requirement.state.empty()) {
+                return std::unexpected(core::ErrorCode::InvalidArgument);
+            }
+            if (requirement.group == contracts::k_root_function_group_name) {
+                if (!root_state_known(requirement.state)) {
+                    return std::unexpected(core::ErrorCode::InvalidArgument);
+                }
+                continue;
+            }
+            const FunctionGroup* target = find_group(manifest, requirement.group);
+            if (target == nullptr || std::find(target->states.begin(), target->states.end(),
+                                               requirement.state) == target->states.end()) {
+                return std::unexpected(core::ErrorCode::InvalidArgument);
+            }
+        }
+    }
+    if (has_dependency_cycle(manifest)) {
+        return std::unexpected(core::ErrorCode::InvalidArgument);
+    }
+    return {};
 }
 
 [[nodiscard]] core::Status validate_state_machines(const SmManifest& manifest) noexcept {
@@ -95,6 +176,9 @@ core::Status validate(const SmManifest& manifest) noexcept {
             return std::unexpected(core::ErrorCode::InvalidArgument);
         }
     }
+    if (const core::Status guards = validate_start_requirements(manifest); !guards) {
+        return guards;
+    }
     return validate_state_machines(manifest);
 }
 
@@ -105,6 +189,10 @@ std::int32_t SmManifest::priority_of(std::string_view requester_id) const noexce
         }
     }
     return 0;
+}
+
+void to_json(nlohmann::json& j, const StartRequirement& requirement) {
+    j = nlohmann::json{{"group", requirement.group}, {"state", requirement.state}};
 }
 
 void to_json(nlohmann::json& j, const AllowedTransition& transition) {
@@ -122,9 +210,16 @@ void to_json(nlohmann::json& j, const FunctionGroup& group) {
         to_json(t, transition);
         transitions.push_back(std::move(t));
     }
+    auto requires_json = nlohmann::json::array();
+    for (const StartRequirement& requirement : group.start_requires) {
+        nlohmann::json r;
+        to_json(r, requirement);
+        requires_json.push_back(std::move(r));
+    }
     j = nlohmann::json{{"name", group.name},
                        {"states", std::move(states)},
                        {"allowed_transitions", std::move(transitions)},
+                       {"start_requires", std::move(requires_json)},
                        {"transition_max_time_ms", group.transition_max_time_ms},
                        {"preparation_timeout_ms", group.preparation_timeout_ms},
                        {"application_group", group.application_group}};
@@ -162,6 +257,20 @@ void to_json(nlohmann::json& j, const SmManifest& manifest) {
                        {"audit_thread", manifest.audit_thread}};
 }
 
+void from_json(const nlohmann::json& j, StartRequirement& requirement) noexcept {
+    if (!j.is_object()) {
+        return;
+    }
+    std::string group;
+    std::string state;
+    if (!core::detail::read_string(j, "group", group) ||
+        !core::detail::read_string(j, "state", state)) {
+        return;
+    }
+    requirement.group = std::move(group);
+    requirement.state = std::move(state);
+}
+
 void from_json(const nlohmann::json& j, AllowedTransition& transition) noexcept {
     if (!j.is_object()) {
         return;
@@ -170,35 +279,125 @@ void from_json(const nlohmann::json& j, AllowedTransition& transition) noexcept 
     core::detail::read_string(j, "to", transition.to);
 }
 
+[[nodiscard]] bool parse_group_name(const nlohmann::json& j, FunctionGroup& parsed) {
+    const auto name = j.find("name");
+    if (name == j.end()) {
+        return true;
+    }
+    if (!name->is_string()) {
+        return false;
+    }
+    parsed.name = name->get<std::string>();
+    return true;
+}
+
+[[nodiscard]] bool parse_group_timing(const nlohmann::json& j, const char* key,
+                                      std::uint64_t& target) {
+    const auto value = j.find(key);
+    if (value == j.end()) {
+        return true;
+    }
+    if (!value->is_number_unsigned()) {
+        return false;
+    }
+    target = value->get<std::uint64_t>();
+    return true;
+}
+
+[[nodiscard]] bool parse_group_timings(const nlohmann::json& j, FunctionGroup& parsed) {
+    return parse_group_timing(j, "transition_max_time_ms", parsed.transition_max_time_ms) &&
+           parse_group_timing(j, "preparation_timeout_ms", parsed.preparation_timeout_ms);
+}
+
+[[nodiscard]] bool parse_group_application(const nlohmann::json& j, FunctionGroup& parsed) {
+    const auto value = j.find("application_group");
+    if (value == j.end()) {
+        return true;
+    }
+    if (!value->is_boolean()) {
+        return false;
+    }
+    parsed.application_group = value->get<bool>();
+    return true;
+}
+
+[[nodiscard]] bool parse_group_states(const nlohmann::json& j, FunctionGroup& parsed) {
+    const auto states = j.find("states");
+    if (states == j.end()) {
+        return true;
+    }
+    if (!states->is_array()) {
+        return false;
+    }
+    std::vector<std::string> values;
+    for (const auto& item : *states) {
+        if (!item.is_string()) {
+            return false;
+        }
+        values.push_back(item.get<std::string>());
+    }
+    parsed.states = std::move(values);
+    return true;
+}
+
+[[nodiscard]] bool parse_group_transitions(const nlohmann::json& j, FunctionGroup& parsed) {
+    const auto transitions = j.find("allowed_transitions");
+    if (transitions == j.end()) {
+        return true;
+    }
+    if (!transitions->is_array()) {
+        return false;
+    }
+    std::vector<AllowedTransition> values;
+    for (const auto& item : *transitions) {
+        if (!item.is_object()) {
+            return false;
+        }
+        AllowedTransition transition;
+        from_json(item, transition);
+        values.push_back(std::move(transition));
+    }
+    parsed.allowed_transitions = std::move(values);
+    return true;
+}
+
+[[nodiscard]] bool parse_group_requires(const nlohmann::json& j, FunctionGroup& parsed) {
+    const auto guards = j.find("start_requires");
+    if (guards == j.end()) {
+        return true;
+    }
+    if (!guards->is_array()) {
+        return false;
+    }
+    std::vector<StartRequirement> values;
+    for (const auto& item : *guards) {
+        if (!item.is_object()) {
+            return false;
+        }
+        const auto group_it = item.find("group");
+        const auto state_it = item.find("state");
+        if (group_it == item.end() || state_it == item.end() || !group_it->is_string() ||
+            !state_it->is_string()) {
+            return false;
+        }
+        values.push_back(
+            StartRequirement{group_it->get<std::string>(), state_it->get<std::string>()});
+    }
+    parsed.start_requires = std::move(values);
+    return true;
+}
+
 void from_json(const nlohmann::json& j, FunctionGroup& group) noexcept {
     if (!j.is_object()) {
         return;
     }
-    core::detail::read_string(j, "name", group.name);
-    core::detail::read_unsigned(j, "transition_max_time_ms", group.transition_max_time_ms);
-    core::detail::read_unsigned(j, "preparation_timeout_ms", group.preparation_timeout_ms);
-    core::detail::read_bool(j, "application_group", group.application_group);
-    const auto states = j.find("states");
-    if (states != j.end() && states->is_array()) {
-        std::vector<std::string> parsed;
-        for (const auto& item : *states) {
-            if (!item.is_string()) {
-                return;
-            }
-            parsed.push_back(item.get<std::string>());
-        }
-        group.states = std::move(parsed);
+    FunctionGroup parsed = group;
+    if (!parse_group_name(j, parsed) || !parse_group_timings(j, parsed) ||
+        !parse_group_application(j, parsed) || !parse_group_states(j, parsed) ||
+        !parse_group_transitions(j, parsed) || !parse_group_requires(j, parsed)) {
+        return;
     }
-    const auto transitions = j.find("allowed_transitions");
-    if (transitions != j.end() && transitions->is_array()) {
-        std::vector<AllowedTransition> parsed;
-        for (const auto& item : *transitions) {
-            AllowedTransition transition;
-            from_json(item, transition);
-            parsed.push_back(std::move(transition));
-        }
-        group.allowed_transitions = std::move(parsed);
-    }
+    group = std::move(parsed);
 }
 
 void from_json(const nlohmann::json& j, RequesterPriority& priority) noexcept {

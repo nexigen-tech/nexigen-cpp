@@ -9,6 +9,7 @@
 
 #include <nexigen/contracts/app_state.hpp>
 #include <nexigen/exec/state/detail/state_client_helpers.hpp>
+#include <nexigen/exec/state/detail/time_base_gate.hpp>
 #include <nexigen/exec/detail/sys_helpers.hpp>
 #include <nexigen/exec/control/execution_manager_logging.hpp>
 #include <nexigen/exec/process/exit_metadata.hpp>
@@ -18,6 +19,28 @@
 namespace nexigen::exec {
 
 namespace {
+
+/// @brief Whether a state is one of the off-like states for start gating.
+///
+/// Off, SafeState, Stopped, Shutdown, and Update keep an application group
+/// inactive; only leaving one of them for a non-off-like state counts as a
+/// start request for the RootFG Run gate.
+[[nodiscard]] bool is_off_like_state(std::string_view state) noexcept {
+    return state == "Off" || state == "SafeState" || FunctionGroupRegistry::is_off_target(state);
+}
+
+/// @brief Whether the RootFG Run gate blocks a non-RootFG start transition.
+[[nodiscard]] bool root_run_gate_blocks(const FunctionGroupRegistry& registry, std::size_t index,
+                                        std::string_view current,
+                                        std::string_view target) noexcept {
+    if (registry.is_machine_group(index) || !is_off_like_state(current) ||
+        is_off_like_state(target)) {
+        return false;
+    }
+    const std::size_t root_index = registry.find_group(k_root_function_group_name);
+    return root_index != static_cast<std::size_t>(-1) &&
+           registry.group_state(root_index) != k_root_state_run;
+}
 
 /// Unique application names bound to any Function Group, in manifest order.
 [[nodiscard]] std::vector<std::string> bound_app_names(const FunctionGroupRegistry& registry) {
@@ -270,15 +293,18 @@ void StateClient::launch_ready_apps(std::size_t index) noexcept {
     GroupTransition& transition = transitions_[index];
     for (auto it = transition.pending_start.begin(); it != transition.pending_start.end();) {
         bool ready = true;
-        if (tracker_ != nullptr) {
-            const StateDependentStartupConfig* config =
-                registry_->config_of(*it, transition.requested);
-            if (config != nullptr) {
-                for (const ExecutionDependency& dependency : config->dependencies) {
-                    if (tracker_->process_state(dependency.process) != dependency.state) {
-                        ready = false;
-                        break;
-                    }
+        const StateDependentStartupConfig* config = registry_->config_of(*it, transition.requested);
+        if (config != nullptr) {
+            for (const ExecutionDependency& dependency : config->dependencies) {
+                if (tracker_ != nullptr &&
+                    tracker_->process_state(dependency.process) != dependency.state) {
+                    ready = false;
+                    break;
+                }
+                if (dependency.process == registry_->time_base_process() &&
+                    !detail::time_base_ready(registry_->time_base_segment())) {
+                    ready = false;
+                    break;
                 }
             }
         }
@@ -362,10 +388,20 @@ nexigen::contracts::StateResult StateClient::start_transition(std::size_t index,
     if (!registry_->has_state(index, target)) {
         return nexigen::contracts::StateResult::InvalidTransition;
     }
+    // Non-RootFG groups cannot leave an off-like state before RootFG reaches
+    // Run (spec exec/state-client "StateClient enforces the RootFG Run gate").
+    if (root_run_gate_blocks(*registry_, index, current, target)) {
+        return nexigen::contracts::StateResult::InvalidTransition;
+    }
     if (request_id != 0U) {
         last_request_ids_[index] = request_id;
     }
-    if (FunctionGroupRegistry::is_off_target(target)) {
+    // `Shutdown` is an off-like target for application groups, but RootFG's
+    // canonical Shutdown state keeps the foundation apps that declare an
+    // identical configuration there. It goes through the same config-aware
+    // transition path as Startup/Verify/Run and stops apps only when they have
+    // no configuration for the target state (or when RootFG later reaches Off).
+    if (FunctionGroupRegistry::is_off_target(target) && !registry_->is_machine_group(index)) {
         if (const nexigen::contracts::StateResult stopped = stop_group(index);
             stopped != nexigen::contracts::StateResult::Success) {
             return stopped;

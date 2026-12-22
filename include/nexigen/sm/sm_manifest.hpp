@@ -41,13 +41,43 @@ struct AllowedTransition {
     [[nodiscard]] std::string to_string() const;
 };
 
-/// @brief One Function Group: states, transition graph, and timeouts.
+/// @brief One declarative start guard of a Function Group.
+///
+/// The group may leave an off-like state only when every referenced group is
+/// currently in the required state. `RootFG` is a reserved group name and is
+/// validated against the canonical root state vocabulary.
+///
+/// @note Spec `sm/manifest`, requirement "Function Group start guards are
+///       declarative".
+struct StartRequirement {
+    std::string group{}; ///< Referenced Function Group name (or `RootFG`).
+    std::string state{}; ///< Required current state name.
+
+    /// @brief Render the guard as a diagnostic string.
+    ///
+    /// @return Text naming the group and required state.
+    /// @note Project mandate 9 (`to_string` on every public value type).
+    [[nodiscard]] std::string to_string() const;
+};
+
+/// @brief Free `to_string` helper mirroring `StartRequirement::to_string`.
+///
+/// @param requirement Guard to render.
+/// @return Exactly `requirement.to_string()`.
+/// @note Project mandate 9; ADL-friendly mirror.
+[[nodiscard]] inline std::string to_string(const StartRequirement& requirement) {
+    return requirement.to_string();
+}
+
+/// @brief One Function Group: states, transition graph, timeouts, and guards.
 ///
 /// The first declared state is the group's initial state. `application_group`
 /// marks the groups that shutdown sequencing moves to `Off`.
+/// `start_requires` lists declarative prerequisites checked before leaving an
+/// off-like state.
 ///
-/// @note Spec `sm/manifest`, requirement "Declarative state-management
-///       manifest".
+/// @note Spec `sm/manifest`, requirement "Function Group start guards are
+///       declarative".
 struct FunctionGroup {
     std::string name{};                                   ///< Unique group name.
     std::vector<std::string> states{};                    ///< Declared states, first is initial.
@@ -55,10 +85,12 @@ struct FunctionGroup {
     std::uint64_t transition_max_time_ms{1000};           ///< Transition watchdog bound.
     std::uint64_t preparation_timeout_ms{500};            ///< Handshake ack window.
     bool application_group{true}; ///< Moved to Off during shutdown sequencing.
+    /// Declarative prerequisites checked before starting the group.
+    std::vector<StartRequirement> start_requires{};
 
     /// @brief Render the group as a diagnostic string.
     ///
-    /// @return Text naming the group, states, and graph; allocates.
+    /// @return Text naming the group, states, graph, and start guards; allocates.
     /// @note Spec `sm/manifest`, requirement "Manifest diagnostics".
     /// @note Cold-path diagnostic only (project mandate 9).
     [[nodiscard]] std::string to_string() const;
@@ -145,6 +177,14 @@ struct SmManifest {
 ///       sequencing".
 [[nodiscard]] core::Status validate(const SmManifest& manifest) noexcept;
 
+/// @brief ADL JSON writer for one start guard.
+///
+/// @param j Output JSON value replaced with `{group, state}`.
+/// @param requirement Guard to serialize.
+/// @note Spec `sm/manifest`, requirement "Manifest serialization".
+/// @note Cold-path JSON only (project mandate 10).
+void to_json(nlohmann::json& j, const StartRequirement& requirement);
+
 /// @brief ADL JSON writer for one graph edge.
 ///
 /// @param j Output JSON value replaced with the edge object.
@@ -176,6 +216,18 @@ void to_json(nlohmann::json& j, const RequesterPriority& priority);
 /// @note Spec `sm/manifest`, requirement "Manifest serialization".
 /// @note Cold-path JSON only (project mandate 10).
 void to_json(nlohmann::json& j, const SmManifest& manifest);
+
+/// @brief ADL JSON reader for one start guard, non-throwing.
+///
+/// Malformed input leaves `requirement` unchanged under
+/// `JSON_NOEXCEPTION=1`.
+///
+/// @param j JSON value to read.
+/// @param requirement Destination, untouched unless the whole object parses.
+/// @note Spec `sm/manifest`, requirement "Manifest serialization".
+/// @note Cold-path JSON only (project mandate 10); safe under
+///       `JSON_NOEXCEPTION=1`.
+void from_json(const nlohmann::json& j, StartRequirement& requirement) noexcept;
 
 /// @brief ADL JSON reader for one graph edge, non-throwing.
 ///
@@ -226,6 +278,24 @@ void from_json(const nlohmann::json& j, RequesterPriority& priority) noexcept;
 void from_json(const nlohmann::json& j, SmManifest& manifest) noexcept;
 
 } // namespace nexigen::sm
+
+/// @brief `std::formatter` for `StartRequirement` (project mandate 11).
+template <>
+struct std::formatter<nexigen::sm::StartRequirement> : std::formatter<std::string_view> {
+    template <class Ctx>
+    auto format(const nexigen::sm::StartRequirement& requirement, Ctx& ctx) const {
+        const std::string text = requirement.to_string();
+        return std::formatter<std::string_view>::format(text, ctx);
+    }
+};
+
+/// @brief `std::formatter` for `FunctionGroup` (project mandate 11).
+template <> struct std::formatter<nexigen::sm::FunctionGroup> : std::formatter<std::string_view> {
+    template <class Ctx> auto format(const nexigen::sm::FunctionGroup& group, Ctx& ctx) const {
+        const std::string text = group.to_string();
+        return std::formatter<std::string_view>::format(text, ctx);
+    }
+};
 
 /// @brief `std::formatter` for `SmManifest` (project mandate 11).
 ///

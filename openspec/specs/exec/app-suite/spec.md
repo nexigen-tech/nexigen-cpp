@@ -298,18 +298,11 @@ Suite `stop` SHALL request a final stop, send SIGTERM to every application group
 
 ### Requirement: Manifest launch settings reach each child
 
-Each application SHALL launch with exactly its `args`, `env` additions,
-`idle_timeout_s`, and CPU affinity restricted to a non-empty `CpuSet`. The resolved
-identifier SHALL be delivered as `--app-id <id>` in argv beside `--app-name <app>`.
-Identity variables `NEXIGEN_*` SHALL take precedence over manifest `env`. A
-kernel-rejected affinity request SHALL be that application's launch failure.
-ExecutionManager SHALL apply the supplied set without calculating scheduling policy or
-priority.
-
+Each application SHALL launch with its `args`, `env`, `idle_timeout_s`, and restricted CPU affinity; the execution_manager SHALL append `--settings <instance_dir>/settings` after manifest arguments and `--app-id` beside `--app-name`. Reserved identity variables SHALL take precedence over manifest `env`. A rejected affinity request SHALL fail launch, and the execution_manager SHALL apply the supplied CPU set without choosing scheduling policy.
 #### Scenario: Arguments are passed exactly
 
 - **WHEN** an entry supplies arguments containing spaces, quotes, and option-like text
-- **THEN** the child receives the same argument vector without shell interpretation
+- **THEN** the child receives those arguments in the same order, before the reserved `--settings`, `--app-name`, and `--app-id` flags
 
 #### Scenario: Environment additions are visible to the child
 
@@ -320,6 +313,11 @@ priority.
 
 - **WHEN** an entry resolves to identifier `CN_LOOP_1`
 - **THEN** the child's argv contains `--app-id CN_LOOP_1` and `--app-name <app>`
+
+#### Scenario: Generated settings directory is always passed
+
+- **WHEN** any suite application is launched
+- **THEN** its argv contains `--settings <instance_dir>/settings` after the manifest arguments
 
 #### Scenario: Identity variables take precedence
 
@@ -343,22 +341,32 @@ priority.
 
 ### Requirement: Effective log level applies to each application
 
-When the suite or an application names `log_level`, the effective value SHALL be the application value, otherwise the suite value, and the execution_manager SHALL write it into generated `logging.json` and export it as `NEXIGEN_LOG_LEVEL`, overriding settings files and manifest `env`. When neither names a level, the merged settings value SHALL remain and no `NEXIGEN_LOG_LEVEL` override SHALL be added.
+When the suite or an application names `log_level`, the effective value SHALL be
+the application value, otherwise the suite value. The execution_manager SHALL
+write it into snapshot `logging.json` as `initial_log_level` and SHALL NOT export
+`NEXIGEN_LOG_LEVEL`. When neither names a level, the merged settings value SHALL
+remain. A narrow environment override supplied to the child SHALL override the
+snapshot file value.
 
 #### Scenario: Suite level applies by default
 
 - **WHEN** an application omits `log_level` and the suite sets `log_level` to `debug`
-- **THEN** that application starts at `debug`
+- **THEN** that application's snapshot `logging.json` sets `initial_log_level` to `debug`
 
 #### Scenario: Application level overrides the suite
 
 - **WHEN** the suite sets `log_level` to `info` and the application sets `log_level` to `warning`
-- **THEN** that application starts at `warning`
+- **THEN** that application's snapshot `logging.json` sets `initial_log_level` to `warning`
 
 #### Scenario: Effective level beats settings and environment
 
-- **WHEN** a settings file or manifest `env` selects another level
-- **THEN** the manifest `log_level` value is the level the child observes through `NEXIGEN_LOG_LEVEL`
+- **WHEN** a settings file selects another level, the manifest names `log_level` `debug`, and the execution-manager process environment carries a settings variable
+- **THEN** the snapshot `logging.json` records `debug` and the EM environment does not change it
+
+#### Scenario: Explicit child environment override wins over snapshot
+
+- **WHEN** the snapshot sets `initial_log_level` to `debug` and the child environment supplies `NEXIGEN_LOG_LEVEL=warning`
+- **THEN** the child application observes `warning`
 
 #### Scenario: Generated logging settings carry the level
 
@@ -368,40 +376,25 @@ When the suite or an application names `log_level`, the effective value SHALL be
 #### Scenario: Absent level preserves settings
 
 - **WHEN** neither the suite nor the application names `log_level`
-- **THEN** the merged settings level is kept and no `NEXIGEN_LOG_LEVEL` override is added
-
-### Requirement: Generated settings point at the attempt artifacts
-
-The execution_manager SHALL write `logging.json`, `metrics.json`, `tracing.json`, and `chrono.json` into `<instance_dir>/settings/`. Every `sink.path` SHALL be absolute and point inside the current attempt artifact directory; `log_root_directory` SHALL equal that directory. A settings source's sink path SHALL NOT redirect an artifact outside the attempt directory.
-
-#### Scenario: Four settings files are written
-
-- **WHEN** an application is launched
-- **THEN** the instance `settings/` directory contains all four valid JSON files
-
-#### Scenario: Sink paths point into the attempt directory
-
-- **WHEN** the execution_manager generates the four files for attempt `0002`
-- **THEN** each `sink.path` starts with that attempt's artifact directory and ends with the corresponding stream name
-
-#### Scenario: External sink paths are overridden
-
-- **WHEN** a global or local settings file names a sink outside the attempt directory
-- **THEN** the generated file uses the attempt artifact path instead
+- **THEN** the merged settings level is kept and no `NEXIGEN_LOG_LEVEL` is exported by the execution_manager
 
 ### Requirement: Each attempt writes to a new artifact directory
 
-Every launch attempt SHALL write its runtime artifacts to `<artifacts_path>/<suite_id>/<app>/<instance>/attempt-<NNNN>/`, numbered from `0001`. That directory SHALL contain `stdout.log`, `stderr.log`, `app.jsonl`, `metrics.jsonl`, `traces.jsonl`, and `chrono.jsonl`. A restart SHALL increment the attempt number and create a new directory; it MUST NOT truncate or overwrite earlier attempts.
-
+Every launch attempt SHALL write runtime artifacts to `<artifacts_path>/<suite_id>/<app>/<instance>/attempt-<NNNN>/`, numbered from `0001`. That directory SHALL contain `stdout.log` and `stderr.log`, plus `app.jsonl`, `metrics.jsonl`, and `traces.jsonl` when file sinks are configured; `chrono.jsonl` only when suite time-base history exists. A restart SHALL increment the attempt number in a new directory without overwriting earlier attempts.
 #### Scenario: First attempt uses attempt-0001
 
 - **WHEN** an application starts for the first time
-- **THEN** its logs, metrics, traces, and timestamps are written under the `attempt-0001` directory
+- **THEN** its runtime artifacts are written under the `attempt-0001` directory
+
+#### Scenario: Iceoryx2-only attempt creates only process streams
+
+- **WHEN** an iceoryx2-only application starts
+- **THEN** the attempt directory contains `stdout.log` and `stderr.log` and no per-application JSONL telemetry streams
 
 #### Scenario: Restart creates the next attempt directory
 
 - **WHEN** an application is restarted
-- **THEN** the new process writes to `attempt-0002` with six new files and the previous files remain unchanged
+- **THEN** the new process writes to `attempt-0002` with fresh files and the previous files remain unchanged
 
 #### Scenario: Control files stay in the instance directory
 
@@ -814,47 +807,47 @@ indistinguishable to a daemon, which is an operator choice rather than an admiss
 
 ### Requirement: Application settings directory merges over the suite directory
 
-Each application SHALL load settings from defaults, then the suite
-`settings_path`, then its own `settings_path`, which replaces the suite value. An
-application `settings_path` SHALL be absolute or resolved relative to the manifest
-directory. The four fixed files are `logging.json`, `metrics.json`,
-`tracing.json`, and `chrono.json`. Absent files SHALL keep defaults; an unreadable
-supplied file SHALL fail the launch with `SystemError`, and invalid values SHALL
-fail it with `InvalidArgument`.
+Each application SHALL resolve settings from defaults and either the suite
+`settings_path` or its own `settings_path`, which replaces the suite value and
+resolves relative to the manifest directory. The execution_manager SHALL build
+the snapshot without applying environment variables from its own process.
+Absent source files SHALL keep defaults; an unreadable supplied file SHALL fail
+the launch with `SystemError`, and invalid values with `InvalidArgument`.
 
 #### Scenario: Suite settings apply by default
 
-- **WHEN** an application has no settings override and the suite names a
-  `settings_path`
-- **THEN** its merged settings carry the values from that directory's four files
+- **WHEN** an application has no settings override and the suite names a `settings_path`
+- **THEN** its snapshot carries the values from that directory's settings files
 
 #### Scenario: Application directory replaces the suite directory
 
 - **WHEN** an application sets its own `settings_path`
-- **THEN** its settings load from that directory instead of the suite directory
+- **THEN** its snapshot loads from that directory instead of the suite directory
 
 #### Scenario: Application path is resolved from the manifest directory
 
-- **WHEN** an application `settings_path` is `config/plant` and the manifest lives
-  in `/etc/nexigen`
-- **THEN** the loader reads the four files from `/etc/nexigen/config/plant/`
+- **WHEN** an application `settings_path` is `config/plant` and the manifest lives in `/etc/nexigen`
+- **THEN** the builder reads settings from `/etc/nexigen/config/plant/`
 
 #### Scenario: Missing settings files keep defaults
 
-- **WHEN** a supplied settings directory does not contain one of the four files
+- **WHEN** a supplied settings directory does not contain one of the settings files
 - **THEN** that subsystem keeps its built-in defaults and the launch continues
+
+#### Scenario: Execution-manager environment does not leak
+
+- **WHEN** the execution-manager process carries a `NEXIGEN_LOG_LEVEL` or other settings override variable and the manifest does not set it
+- **THEN** the snapshot value is unchanged by that variable
 
 #### Scenario: Unreadable settings file fails the launch
 
 - **WHEN** a supplied settings file exists but cannot be read
-- **THEN** that application's launch fails with `SystemError` and its impact policy
-  applies
+- **THEN** that application's launch fails with `SystemError` and its impact policy applies
 
 #### Scenario: Invalid settings values fail the launch
 
 - **WHEN** a supplied settings file contains a wrong-typed or out-of-range value
-- **THEN** that application's launch fails with `InvalidArgument` and its impact
-  policy applies
+- **THEN** that application's launch fails with `InvalidArgument` and its impact policy applies
 
 ### Requirement: Background core pool is declared per suite and per application
 
@@ -898,3 +891,109 @@ The execution manager SHALL resolve the background core pool for each applicatio
 
 - **WHEN** an application joins a resource group and its resolved background pool is within that group's `cpus`
 - **THEN** manifest validation accepts the suite and the pool is applied within the group
+
+### Requirement: Typical iceoryx2 suite profile omits file sinks
+
+In the typical suite profile, application telemetry settings SHALL configure
+`sinks.iceoryx2` and SHALL omit `sinks.file`. The execution manager SHALL
+preserve configured iceoryx2 sink settings in the generated per-attempt
+snapshot, SHALL NOT generate file-sink fields or `app.jsonl`/`metrics.jsonl`/
+`traces.jsonl` sinks, and SHALL NOT pre-create those telemetry stream files for
+the attempt. File sinks SHALL be generated only when explicitly configured in
+the selected settings source.
+
+#### Scenario: Iceoryx2-only snapshot is generated
+
+- **WHEN** a suite application uses the typical iceoryx2 profile and no `sinks.file` is configured
+- **THEN** the generated `logging.json`, `metrics.json`, and `tracing.json` carry the preserved `sinks.iceoryx2` settings and no file-sink fields
+
+#### Scenario: File telemetry streams are not pre-created
+
+- **WHEN** an iceoryx2-only application is launched
+- **THEN** its attempt directory contains `stdout.log` and `stderr.log` but no empty `app.jsonl`, `metrics.jsonl`, or `traces.jsonl` file is created by the EM
+
+#### Scenario: Explicit file sink remains possible
+
+- **WHEN** a settings source explicitly configures `sinks.file`
+- **THEN** the generated snapshot contains the file-sink section with paths resolved inside the attempt directory
+
+### Requirement: Suite start requests only RootFG Startup
+
+When a suite declares `RootFG`, the suite supervisor SHALL request only
+`RootFG:Startup` during initial startup. It SHALL NOT enqueue or request
+non-RootFG Function Group initial states until `RootFG` has reached `Run` and
+the State Manager requests those transitions. Without `RootFG`, the existing
+initial-state behavior SHALL remain.
+
+#### Scenario: Application groups stay Off during RootFG Startup
+
+- **WHEN** a suite with `RootFG` and an application group starts
+- **THEN** the supervisor requests `RootFG:Startup` and leaves the application group in its declared off-like initial state
+
+#### Scenario: Application group starts after RootFG Run
+
+- **WHEN** RootFG reaches `Run` and the State Manager requests an application group state
+- **THEN** the supervisor executes that transition normally
+
+### Requirement: RootFG foundation processes use explicit startup arguments
+
+Applications whose `function_group` is `RootFG` SHALL be launched with the
+manifest `startup_configs[].args` and `env` and the reserved `NEXIGEN_*`
+environment identity variables, but SHALL NOT receive the automatic
+application `--settings <instance_dir>/settings`, `--app-id`, or `--app-name`
+arguments. The application settings snapshot SHALL NOT be required or generated
+for them.
+
+#### Scenario: RootFG daemon receives only its manifest arguments
+
+- **WHEN** a RootFG application is launched with `args` naming its own config file
+- **THEN** its argv contains those arguments plus the reserved environment identity variables, without automatic `--settings`, `--app-id`, or `--app-name`
+
+#### Scenario: Regular application still receives the snapshot path
+
+- **WHEN** a non-RootFG application is launched
+- **THEN** the EM appends `--settings <instance_dir>/settings`, `--app-id`, and `--app-name` as before
+
+#### Scenario: RootFG daemon rejects nothing due to EM flags
+
+- **WHEN** `nexigen-recd` or `nexigen-chronod` is declared as a RootFG application
+- **THEN** its strict CLI parser receives only its manifest arguments and starts successfully
+
+### Requirement: Generated settings snapshot points at the attempt artifacts
+
+The execution_manager SHALL write a complete settings snapshot into
+`<instance_dir>/settings/` containing `logging.json`, `metrics.json`,
+`tracing.json`, `chrono.json`, `supervision.json`, and `application.json`. Every
+`sink.path` SHALL be absolute and point inside the current attempt artifact
+directory; `log_root_directory` SHALL equal that directory. A settings source's
+sink path SHALL NOT redirect an artifact outside the attempt directory.
+
+#### Scenario: Six settings files are written
+
+- **WHEN** an application is launched
+- **THEN** the instance `settings/` directory contains all six valid JSON files
+
+#### Scenario: Sink paths point into the attempt directory
+
+- **WHEN** the execution_manager generates the snapshot for attempt `0002`
+- **THEN** each `sink.path` starts with that attempt's artifact directory and ends with the corresponding stream name
+
+#### Scenario: External sink paths are overridden
+
+- **WHEN** a global or local settings file names a sink outside the attempt directory
+- **THEN** the generated file uses the attempt artifact path instead
+
+#### Scenario: Chrono attachment settings are preserved
+
+- **WHEN** the selected settings source supplies chrono time-base attachment settings and the suite binds no `time_base`
+- **THEN** the snapshot `chrono.json` carries those resolved settings, including source `segment_name` and per-application domains/timeouts
+
+#### Scenario: Suite time-base segment is applied
+
+- **WHEN** the suite manifest binds `time_base.process` and resolves `time_base.segment`
+- **THEN** the snapshot `chrono.json` uses that segment as `segment_name` while keeping the application's `required_domains`, `stale_after_ns`, and `holdover_ns`
+
+#### Scenario: Supervision function group is written
+
+- **WHEN** an application belongs to a Function Group
+- **THEN** the snapshot `supervision.json` carries that group as `function_group` plus any source channel overrides

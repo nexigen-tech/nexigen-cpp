@@ -3,8 +3,10 @@
 #include "app_test_support.hpp"
 
 #include <chrono>
+#include <cstdint>
 #include <format>
 #include <optional>
+#include <string_view>
 #include <string>
 #include <thread>
 #include <type_traits>
@@ -25,6 +27,7 @@
 #include <nexigen/metrics/metric_record.hpp>
 #include <nexigen/tracing/span_frame.hpp>
 #include <nexigen/tracing/span_record.hpp>
+#include <iox2/iceoryx2.hpp>
 
 namespace {
 
@@ -48,6 +51,7 @@ static_assert(app::TelemetryCorePolicy<FailingPolicy>);
 
 void test_effective_id() {
     const app::TelemetryIdentity fallback{"name", nexigen::core::AppId{}};
+    // @scenario app/policies#Template tag is the standalone fallback
     NX_CHECK(Policy::effective_id(fallback).text() == "PALT");
 
     const app::TelemetryIdentity runtime{"name", nexigen::core::AppId::from_literal("CN_LOOP_1")};
@@ -55,6 +59,7 @@ void test_effective_id() {
 
     const app::TelemetryIdentity full{"name",
                                       nexigen::core::AppId::from_literal("ABCDEFGHIJKLMNOP")};
+    // @scenario app/policies#Full-width identifiers travel unchanged
     NX_CHECK(Policy::effective_id(full).size() == 16);
 }
 
@@ -125,6 +130,8 @@ void test_iceoryx2_log_frame() {
     }
     NX_CHECK(received_frame.has_value());
     if (received_frame.has_value()) {
+        // @scenario app/policies#Missing sink section uses defaults
+        // @scenario app/policies#Logs become LogFrames
         NX_CHECK(received_frame->payload().app_id_text() == "CN_LOOP_1_FULL16");
         NX_CHECK(received_frame->payload().payload_text() == "com policy 42");
         NX_CHECK(received_frame->payload().log_level == core::LogLevel::Info);
@@ -133,6 +140,7 @@ void test_iceoryx2_log_frame() {
 
 void test_iceoryx2_node_failure() {
     std::optional<FailingPolicy::MetricsSink> metric_sink;
+    // @scenario app/policies#Shared node failure is a status
     const core::Status metric_status =
         FailingPolicy::emplace_metrics_sink(metric_sink, metrics::Settings{}, policy_identity());
     NX_CHECK(!metric_status.has_value());
@@ -157,7 +165,7 @@ void test_iceoryx2_metric_frame() {
     auto node = com::Node::create();
     NX_CHECK(node.has_value());
     if (!node.has_value()) return;
-    const auto service = com::ServiceName::create("nexigen/metrics/stream");
+    const auto service = com::ServiceName::create("Nexigen/Metrics/nexigen");
     NX_CHECK(service.has_value());
     if (!service.has_value()) return;
     auto subscriber =
@@ -186,6 +194,7 @@ void test_iceoryx2_metric_frame() {
     }
     NX_CHECK(received_frame.has_value());
     if (received_frame.has_value()) {
+        // @scenario app/policies#Metrics and spans become MetricFrame and SpanFrame
         NX_CHECK(received_frame->payload().app_id_text() == "CN_LOOP_1_FULL16");
         NX_CHECK(received_frame->payload().record.kind == metrics::MetricKind::Counter);
         NX_CHECK(received_frame->payload().record.scalar.counter == 42U);
@@ -202,7 +211,7 @@ void test_iceoryx2_trace_frame() {
     auto node = com::Node::create();
     NX_CHECK(node.has_value());
     if (!node.has_value()) return;
-    const auto service = com::ServiceName::create("nexigen/trace/stream");
+    const auto service = com::ServiceName::create("Nexigen/Tracing/nexigen");
     NX_CHECK(service.has_value());
     if (!service.has_value()) return;
     auto subscriber =
@@ -262,6 +271,400 @@ void test_iceoryx2_policy_rejects_excess_capacity() {
         NX_CHECK(message_status.error() == core::ErrorCode::InvalidArgument);
     }
     NX_CHECK(!message_logger.has_value());
+}
+
+[[nodiscard]] std::optional<std::uint64_t> query_buffer_depth(const std::string& service,
+                                                              com::Node& node) {
+    const auto name = com::ServiceName::create(service.c_str());
+    if (!name) {
+        return std::nullopt;
+    }
+    auto details = iox2::Service<iox2::ServiceType::Ipc>::details(
+        name->handle(), node.handle().config(), iox2::MessagingPattern::PublishSubscribe);
+    if (!details.has_value() || !details->has_value()) {
+        return std::nullopt;
+    }
+    return (*details)->static_details.publish_subscribe().subscriber_max_buffer_size();
+}
+
+[[nodiscard]] std::optional<tracing::SpanFrame>
+await_span(com::Subscriber<tracing::SpanFrame, com::TransportHeader>& subscriber) {
+    std::optional<tracing::SpanFrame> received;
+    for (int i = 0; i < 1000 && !received.has_value(); ++i) {
+        auto got = subscriber.receive();
+        if (got.has_value() && got->has_value()) {
+            received = (*got)->payload();
+        } else {
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+    }
+    return received;
+}
+
+void configured_logger_sink_settings() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    const std::string service_name =
+        "Nexigen/Test/PolicyLogSink/" + std::to_string(static_cast<long>(::getpid()));
+    const auto service = com::ServiceName::create(service_name.c_str());
+    NX_CHECK(service.has_value());
+    auto subscriber = com::Subscriber<logging::LogFrame, com::TransportHeader>::create(
+        *node, *service, logging::log_service_options());
+    logging::Settings settings{};
+    settings.options.initial_log_level = core::LogLevel::Info;
+    settings.sinks.iceoryx2.service_name = service_name;
+    settings.sinks.iceoryx2.throttle = logging::ThrottleConfig{true, 1U, 1'000'000'000ULL};
+    std::optional<Policy::Logger> logger;
+    NX_CHECK(Policy::emplace_logger(logger, settings, policy_identity()).has_value());
+    NX_CHECK(subscriber.has_value() && logger.has_value());
+    if (!subscriber.has_value() || !logger.has_value()) {
+        return;
+    }
+    for (int i = 0; i < 500 && !logger->writer_started(); ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    NX_CHECK(logger->writer_started());
+    logger->info("configured logger {}", 1);
+    logger->info("configured logger {}", 2);
+    // @scenario app/policies#Iceoryx2 logger receives sink settings
+    NX_CHECK(logger->dropped().rate_limited == 1U);
+    NX_CHECK(logger->flush().has_value());
+    std::optional<logging::LogFrame> frame;
+    for (int i = 0; i < 1000 && !frame.has_value(); ++i) {
+        auto got = subscriber->receive();
+        if (got.has_value() && got->has_value()) {
+            frame = (*got)->payload();
+        } else {
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+    }
+    NX_CHECK(frame.has_value());
+    if (frame.has_value()) {
+        NX_CHECK(frame->app_id_text() == "CN_LOOP_1_FULL16");
+        NX_CHECK(frame->payload_text() == "configured logger 1");
+    }
+}
+
+void configured_metric_sink_settings() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    const std::string service_name =
+        "Nexigen/Test/PolicyMetricSink/" + std::to_string(static_cast<long>(::getpid()));
+    metrics::Settings settings{};
+    settings.sinks.iceoryx2.service_name = service_name;
+    settings.sinks.iceoryx2.subscriber_max_buffer_size = 64U;
+    std::optional<Policy::MetricsSink> sink;
+    NX_CHECK(Policy::emplace_metrics_sink(sink, settings, policy_identity()).has_value());
+    NX_CHECK(sink.has_value());
+    if (!sink.has_value()) {
+        return;
+    }
+    // @scenario app/policies#Iceoryx2 metric sink receives sink settings
+    NX_CHECK(query_buffer_depth(service_name, *node) == std::optional<std::uint64_t>{64U});
+    const auto service = com::ServiceName::create(service_name.c_str());
+    NX_CHECK(service.has_value());
+    auto subscriber =
+        com::Subscriber<metrics::MetricFrame, com::TransportHeader>::create(*node, *service);
+    NX_CHECK(subscriber.has_value());
+    if (!subscriber.has_value()) {
+        return;
+    }
+    metrics::MetricRecord record{};
+    record.kind = metrics::MetricKind::Counter;
+    record.scalar.counter = 77U;
+    metrics::MetricBatchSnapshot batch{};
+    batch.records = &record;
+    batch.record_count = 1;
+    batch.record_capacity = 1;
+    NX_CHECK(sink->on_event(batch).has_value());
+    std::optional<metrics::MetricFrame> frame;
+    for (int i = 0; i < 1000 && !frame.has_value(); ++i) {
+        auto got = subscriber->receive();
+        if (got.has_value() && got->has_value()) {
+            frame = (*got)->payload();
+        } else {
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+    }
+    NX_CHECK(frame.has_value());
+    if (frame.has_value()) {
+        NX_CHECK(frame->app_id_text() == "CN_LOOP_1_FULL16");
+        NX_CHECK(frame->record.scalar.counter == 77U);
+    }
+}
+
+void configured_trace_sink_settings() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    const std::string service_name =
+        "Nexigen/Test/PolicyTraceSink/" + std::to_string(static_cast<long>(::getpid()));
+    tracing::Settings settings{};
+    settings.sinks.iceoryx2.service_name = service_name;
+    settings.sinks.iceoryx2.subscriber_max_buffer_depth = 64U;
+    std::optional<Policy::TraceSink> sink;
+    NX_CHECK(Policy::emplace_trace_sink(sink, settings, policy_identity()).has_value());
+    NX_CHECK(sink.has_value());
+    if (!sink.has_value()) {
+        return;
+    }
+    // @scenario app/policies#Iceoryx2 trace sink receives sink settings
+    NX_CHECK(sink->config().service_name == service_name);
+    NX_CHECK(sink->config().subscriber_max_buffer_depth == 64U);
+    NX_CHECK(sink->config().app_id.text() == "CN_LOOP_1_FULL16");
+    NX_CHECK(sink->start().has_value());
+    const auto service = com::ServiceName::create(service_name.c_str());
+    NX_CHECK(service.has_value());
+    auto subscriber =
+        com::Subscriber<tracing::SpanFrame, com::TransportHeader>::create(*node, *service);
+    NX_CHECK(subscriber.has_value());
+    if (!subscriber.has_value()) {
+        return;
+    }
+    tracing::SpanRecord record{};
+    record.kind = tracing::SpanKind::Internal;
+    record.status = tracing::SpanStatus::Unset;
+    record.start = *chrono::Timestamp::now();
+    record.end = record.start;
+    record.file_name = "policies_com_test.cpp";
+    record.function_name = "configured_trace_sink_settings";
+    record.line = 1;
+    std::snprintf(record.name, sizeof(record.name), "configured trace");
+    NX_CHECK(sink->on_event(record).has_value());
+    const auto frame = await_span(*subscriber);
+    NX_CHECK(frame.has_value());
+    if (frame.has_value()) {
+        NX_CHECK(frame->app_id_text() == "CN_LOOP_1_FULL16");
+        NX_CHECK(frame->name_view() == "configured trace");
+    }
+}
+
+void test_iceoryx2_nested_sink_settings() {
+    configured_logger_sink_settings();
+    configured_metric_sink_settings();
+    configured_trace_sink_settings();
+}
+
+void run_scoped_logger_service(const std::string& run_id) {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    const std::string log_service = "Nexigen/" + run_id + "/Log";
+    const auto service = com::ServiceName::create(log_service.c_str());
+    auto subscriber = com::Subscriber<logging::LogFrame, com::TransportHeader>::create(
+        *node, *service, logging::log_service_options());
+    logging::Settings settings{};
+    settings.options.initial_log_level = core::LogLevel::Info;
+    std::optional<Policy::Logger> logger;
+    NX_CHECK(Policy::emplace_logger(logger, settings, policy_identity()).has_value());
+    NX_CHECK(subscriber.has_value() && logger.has_value());
+    if (!subscriber.has_value() || !logger.has_value()) {
+        return;
+    }
+    for (int i = 0; i < 500 && !logger->writer_started(); ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    logger->info("run scoped log");
+    NX_CHECK(logger->flush().has_value());
+    std::optional<logging::LogFrame> frame;
+    for (int i = 0; i < 1000 && !frame.has_value(); ++i) {
+        auto got = subscriber->receive();
+        if (got.has_value() && got->has_value()) {
+            frame = (*got)->payload();
+        } else {
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+    }
+    // @scenario app/policies#Run-scoped policy names match the recorder
+    NX_CHECK(frame.has_value());
+}
+
+void run_scoped_metric_service(const std::string& run_id) {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    metrics::Settings settings{};
+    std::optional<Policy::MetricsSink> sink;
+    NX_CHECK(Policy::emplace_metrics_sink(sink, settings, policy_identity()).has_value());
+    const std::string metric_service = "Nexigen/" + run_id + "/Metrics";
+    const auto service = com::ServiceName::create(metric_service.c_str());
+    auto subscriber =
+        com::Subscriber<metrics::MetricFrame, com::TransportHeader>::create(*node, *service);
+    NX_CHECK(subscriber.has_value() && sink.has_value());
+    if (!subscriber.has_value() || !sink.has_value()) {
+        return;
+    }
+    metrics::MetricRecord record{};
+    record.kind = metrics::MetricKind::Counter;
+    record.scalar.counter = 5U;
+    metrics::MetricBatchSnapshot batch{};
+    batch.records = &record;
+    batch.record_count = 1;
+    batch.record_capacity = 1;
+    NX_CHECK(sink->on_event(batch).has_value());
+    std::optional<metrics::MetricFrame> frame;
+    for (int i = 0; i < 1000 && !frame.has_value(); ++i) {
+        auto got = subscriber->receive();
+        if (got.has_value() && got->has_value()) {
+            frame = (*got)->payload();
+        } else {
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+    }
+    NX_CHECK(frame.has_value());
+}
+
+void run_scoped_trace_service(const std::string& run_id) {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    tracing::Settings settings{};
+    std::optional<Policy::TraceSink> sink;
+    NX_CHECK(Policy::emplace_trace_sink(sink, settings, policy_identity()).has_value());
+    NX_CHECK(sink.has_value());
+    if (!sink.has_value()) {
+        return;
+    }
+    NX_CHECK(sink->start().has_value());
+    const std::string trace_service = "Nexigen/" + run_id + "/Tracing";
+    const auto service = com::ServiceName::create(trace_service.c_str());
+    auto subscriber =
+        com::Subscriber<tracing::SpanFrame, com::TransportHeader>::create(*node, *service);
+    NX_CHECK(subscriber.has_value());
+    if (!subscriber.has_value()) {
+        return;
+    }
+    tracing::SpanRecord record{};
+    record.kind = tracing::SpanKind::Internal;
+    record.status = tracing::SpanStatus::Unset;
+    record.start = *chrono::Timestamp::now();
+    record.end = record.start;
+    record.file_name = "policies_com_test.cpp";
+    record.function_name = "run_scoped_trace_service";
+    record.line = 1;
+    std::snprintf(record.name, sizeof(record.name), "run scoped trace");
+    NX_CHECK(sink->on_event(record).has_value());
+    NX_CHECK(await_span(*subscriber).has_value());
+}
+
+void explicit_sink_service_override() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    const std::string explicit_service =
+        "Nexigen/Test/PolicyExplicitMetric/" + std::to_string(static_cast<long>(::getpid()));
+    metrics::Settings settings{};
+    settings.sinks.iceoryx2.service_name = explicit_service;
+    std::optional<Policy::MetricsSink> sink;
+    NX_CHECK(Policy::emplace_metrics_sink(sink, settings, policy_identity()).has_value());
+    const auto service = com::ServiceName::create(explicit_service.c_str());
+    auto subscriber =
+        com::Subscriber<metrics::MetricFrame, com::TransportHeader>::create(*node, *service);
+    NX_CHECK(subscriber.has_value() && sink.has_value());
+    if (!subscriber.has_value() || !sink.has_value()) {
+        return;
+    }
+    metrics::MetricRecord record{};
+    record.kind = metrics::MetricKind::Counter;
+    record.scalar.counter = 6U;
+    metrics::MetricBatchSnapshot batch{};
+    batch.records = &record;
+    batch.record_count = 1;
+    batch.record_capacity = 1;
+    NX_CHECK(sink->on_event(batch).has_value());
+    std::optional<metrics::MetricFrame> frame;
+    for (int i = 0; i < 1000 && !frame.has_value(); ++i) {
+        auto got = subscriber->receive();
+        if (got.has_value() && got->has_value()) {
+            frame = (*got)->payload();
+        } else {
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+    }
+    // @scenario app/policies#Explicit sink service name overrides the default
+    NX_CHECK(frame.has_value());
+    if (frame.has_value()) {
+        NX_CHECK(frame->record.scalar.counter == 6U);
+    }
+}
+
+void unscoped_policy_names_match_recorder_defaults() {
+    auto node = com::Node::create();
+    NX_CHECK(node.has_value());
+    if (!node.has_value()) {
+        return;
+    }
+    const auto log_service = com::ServiceName::create("Nexigen/Log/nexigen");
+    auto subscriber = com::Subscriber<logging::LogFrame, com::TransportHeader>::create(
+        *node, *log_service, logging::log_service_options());
+    logging::Settings settings{};
+    settings.options.initial_log_level = core::LogLevel::Info;
+    std::optional<Policy::Logger> logger;
+    NX_CHECK(Policy::emplace_logger(logger, settings, policy_identity()).has_value());
+    NX_CHECK(subscriber.has_value() && logger.has_value());
+    if (!subscriber.has_value() || !logger.has_value()) {
+        return;
+    }
+    for (int i = 0; i < 500 && !logger->writer_started(); ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    const long pid = static_cast<long>(::getpid());
+    const std::string marker = std::format("unscoped default {}", pid);
+    logger->info("unscoped default {}", pid);
+    NX_CHECK(logger->flush().has_value());
+    bool matched = false;
+    for (int i = 0; i < 1000 && !matched; ++i) {
+        auto got = subscriber->receive();
+        if (got.has_value() && got->has_value()) {
+            matched = std::string((*got)->payload().payload_text()) == marker;
+        } else {
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+    }
+    // @scenario app/policies#Unscoped policy names match the recorder defaults
+    NX_CHECK(matched);
+    metrics::Settings metric_settings{};
+    std::optional<Policy::MetricsSink> metric_sink;
+    NX_CHECK(
+        Policy::emplace_metrics_sink(metric_sink, metric_settings, policy_identity()).has_value());
+    NX_CHECK(metric_sink.has_value());
+    if (metric_sink.has_value()) {
+        NX_CHECK(metric_sink->to_string().find("Nexigen/Metrics/nexigen") != std::string::npos);
+    }
+    tracing::Settings trace_settings{};
+    std::optional<Policy::TraceSink> trace_sink;
+    NX_CHECK(Policy::emplace_trace_sink(trace_sink, trace_settings, policy_identity()).has_value());
+    NX_CHECK(trace_sink.has_value());
+    if (trace_sink.has_value()) {
+        NX_CHECK(trace_sink->config().service_name == "Nexigen/Tracing/nexigen");
+    }
+}
+
+void test_iceoryx2_run_scoped_service_names() {
+    const std::string run_id = "policy-run-" + std::to_string(static_cast<long>(::getpid()));
+    NX_CHECK(::setenv("NEXIGEN_RUN_ID", run_id.c_str(), 1) == 0);
+    run_scoped_logger_service(run_id);
+    run_scoped_metric_service(run_id);
+    run_scoped_trace_service(run_id);
+    explicit_sink_service_override();
+    NX_CHECK(::unsetenv("NEXIGEN_RUN_ID") == 0);
+    unscoped_policy_names_match_recorder_defaults();
 }
 
 } // namespace
@@ -329,6 +732,8 @@ int main() {
     run_suite("iceoryx2_policy_metric_frame", test_iceoryx2_metric_frame);
     run_suite("iceoryx2_policy_trace_frame", test_iceoryx2_trace_frame);
     run_suite("iceoryx2_policy_capacity", test_iceoryx2_policy_rejects_excess_capacity);
+    run_suite("iceoryx2_nested_sink_settings", test_iceoryx2_nested_sink_settings);
+    run_suite("iceoryx2_run_scoped_names", test_iceoryx2_run_scoped_service_names);
     run_suite("iceoryx2_policy_anti_spam", test_iceoryx2_anti_spam_policy);
     std::printf("app policies com: %d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;

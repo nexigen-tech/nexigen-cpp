@@ -35,6 +35,7 @@ target_sources(nexigen_tracing
         "../../include/nexigen/tracing/concepts/tracer_concept.hpp"
         "../../include/nexigen/tracing/console_trace_sink.hpp"
         "../../include/nexigen/tracing/dropped_stats.hpp"
+        "../../include/nexigen/tracing/iceoryx2_trace_sink_settings.hpp"
         "../../include/nexigen/tracing/json_file_trace_sink.hpp"
         "../../include/nexigen/tracing/json_file_trace_sink_config.hpp"
         "../../include/nexigen/tracing/null_trace_sink.hpp"

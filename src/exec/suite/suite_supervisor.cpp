@@ -41,6 +41,7 @@
 #include <nexigen/exec/instance/instance_layout.hpp>
 #include <nexigen/exec/control/execution_manager_logging.hpp>
 #include <nexigen/exec/control/root_function_group.hpp>
+#include <nexigen/contracts/root_function_group.hpp>
 #include <nexigen/exec/suite/suite_app_status.hpp>
 #include <nexigen/exec/suite/suite_exit.hpp>
 #include <nexigen/exec/suite/suite_manifest.hpp>
@@ -412,8 +413,17 @@ void advance_pending_states(RuntimeSuite& suite) {
     }
 }
 
-/// Enter the suite's configured initial states: through the control host when
-/// one is installed, or through the legacy direct launcher (gate OFF).
+/// @brief Suite start requests only RootFG Startup when RootFG is declared.
+///
+/// Without RootFG every configured group enters its initial state as before.
+/// With RootFG declared the supervisor does not pre-start application groups
+/// beside RootFG:Startup; they are started later after RootFG reaches Run.
+///
+/// @param suite Runtime suite whose pending state list is filled.
+/// @note Spec `exec/app-suite`, requirement "Suite start requests only RootFG
+///       Startup".
+/// @note Spec `exec/root-function-group`, requirement "Application Function
+///       Groups do not start before RootFG Run".
 void start_suite_apps(RuntimeSuite& suite) {
     if (suite.control == nullptr) {
         launch_all(suite);
@@ -428,8 +438,14 @@ void start_suite_apps(RuntimeSuite& suite) {
         app.launch_failed = false;
     }
     suite.pending_states.clear();
-    suite.pending_states.reserve(suite.manifest->function_groups.size());
+    const bool has_root = std::any_of(
+        suite.manifest->function_groups.begin(), suite.manifest->function_groups.end(),
+        [](const FunctionGroupConfig& group) { return is_root_function_group(group.name); });
+    suite.pending_states.reserve(has_root ? 1U : suite.manifest->function_groups.size());
     for (const FunctionGroupConfig& group : suite.manifest->function_groups) {
+        if (has_root && !is_root_function_group(group.name)) {
+            continue;
+        }
         suite.pending_states.push_back(PendingGroupState{
             group.name, detail::initial_state_for_group(*suite.manifest, group.name)});
     }

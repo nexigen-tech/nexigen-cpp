@@ -66,18 +66,18 @@ constexpr std::uint64_t kMinParentEdges = 1;
 constexpr std::uint64_t kMinSpanKinds = 2;
 
 constexpr std::string_view kLoggingSettings = R"({
-  "log_root_directory": "./nexigen-example-output",
   "app_name": "nexigen-example",
   "initial_log_level": "info",
   "spsc_ring_buffer_capacity": 128,
   "message_capacity": 128,
-  "max_producer_threads": 32
+  "max_producer_threads": 32,
+  "sinks": { "file": { "log_root_directory": "./nexigen-example-output" } }
 }
 )";
 
 constexpr std::string_view kMetricsSettings = R"({
   "collect_interval_ns": 1000000000,
-  "sink": { "path": "./nexigen-example-output/metrics.jsonl", "append": false }
+  "sinks": { "file": { "path": "./nexigen-example-output/metrics.jsonl", "append": false } }
 }
 )";
 
@@ -87,12 +87,12 @@ constexpr std::string_view kMalformedMetricsSettings = R"({"collect_interval_ns"
 
 constexpr std::string_view kTracingSettings = R"({
   "max_tracers": 4,
-  "sink": {
+  "sinks": { "file": {
     "path": "./nexigen-example-output/traces.jsonl",
     "rotation": "None",
     "max_spans_per_window": 0,
     "window_ns": 0
-  }
+  } }
 }
 )";
 
@@ -132,10 +132,10 @@ struct CliFilePolicy {
     static core::Status
     emplace_metrics_sink(std::optional<MetricsSink>& out, const metrics::Settings& settings,
                          const nexigen::app::TelemetryIdentity& identity) noexcept {
-        if (settings.sink.path.empty()) {
+        if (settings.sinks.file.path.empty()) {
             return std::unexpected(core::ErrorCode::InvalidArgument);
         }
-        metrics::JsonFileMetricSinkConfig config = settings.sink;
+        metrics::JsonFileMetricSinkConfig config = settings.sinks.file;
         config.app_name = std::string(identity.app_name);
         out.emplace(config);
         return {};
@@ -144,10 +144,10 @@ struct CliFilePolicy {
     static core::Status
     emplace_trace_sink(std::optional<TraceSink>& out, const tracing::Settings& settings,
                        const nexigen::app::TelemetryIdentity& identity) noexcept {
-        if (settings.sink.path.empty()) {
+        if (settings.sinks.file.path.empty()) {
             return std::unexpected(core::ErrorCode::InvalidArgument);
         }
-        tracing::JsonFileTraceSinkConfig config = settings.sink;
+        tracing::JsonFileTraceSinkConfig config = settings.sinks.file;
         config.app_name = std::string(identity.app_name);
         out.emplace(config);
         return {};

@@ -666,23 +666,17 @@ void test_suite_control_path() {
     NX_CHECK(query.has_value());
     NX_CHECK(wait_for_initial_machine_result(*query) == nexigen::contracts::StateResult::Success);
 
-    auto reporter = nexigen::sm::ApplicationStateReporter::create(*node, "provider");
-    NX_CHECK(reporter.has_value());
-    for (int i = 0; i < 200 && !std::filesystem::exists(marker); ++i) {
-        if (reporter) {
-            NX_CHECK(reporter->report(nexigen::contracts::AppState::Running).has_value());
-        }
-        std::this_thread::sleep_for(std::chrono::milliseconds(10));
-    }
-    // @scenario exec/app-suite#Suite start enters the configured state
-    NX_CHECK(std::filesystem::exists(marker));
-
     const auto service = com::ServiceName::create("Nexigen/EM/StateCommand");
     NX_CHECK(service.has_value());
     auto client =
         com::Client<nexigen::contracts::StateCommand, nexigen::contracts::StateAck>::create(
             *node, *service);
     NX_CHECK(client.has_value());
+    if (!client.has_value()) {
+        NX_CHECK(exec::stop_suite(suite_dir, 2).has_value());
+        std::filesystem::remove_all(root, error);
+        return;
+    }
 
     // RootFG Off is EM-owned and rejected over the public channel.
     {
@@ -694,10 +688,43 @@ void test_suite_control_path() {
                  ack->result == nexigen::contracts::StateResult::InvalidTransition);
     }
 
-    // The initial Run confirms through the same transition engine.
+    // Application groups do not leave Off before RootFG reaches Run.
+    {
+        const auto early = request_state(*client, "e2e_group", "Run");
+        NX_CHECK(early.has_value() &&
+                 (early->result == nexigen::contracts::StateResult::InvalidTransition ||
+                  early->result == nexigen::contracts::StateResult::InvalidArgument));
+        NX_CHECK(!std::filesystem::exists(marker));
+    }
+
+    // The State Manager promotes RootFG to Run; then the application group
+    // starts through the same transition engine.
+    const auto root_run = request_state(*client, "RootFG", "Run");
+    NX_CHECK(root_run.has_value() && root_run->result == nexigen::contracts::StateResult::Success);
+    // @scenario exec/app-suite#Application group starts after RootFG Run
+    const auto started = request_state(*client, "e2e_group", "Run");
+    NX_CHECK(started.has_value() && started->result == nexigen::contracts::StateResult::InProgress);
+
+    auto reporter = nexigen::sm::ApplicationStateReporter::create(*node, "provider");
+    NX_CHECK(reporter.has_value());
+    NX_CHECK(reporter->report(nexigen::contracts::AppState::Running).has_value());
+
+    // The application-group Run confirms once the provider is ready; the
+    // dependent consumer launches and records its marker.
     const auto confirmed = request_state(*client, "e2e_group", "Run");
     NX_CHECK(confirmed.has_value() &&
              confirmed->result == nexigen::contracts::StateResult::Success);
+    for (int i = 0; i < 200; ++i) {
+        if (reporter) {
+            NX_CHECK(reporter->report(nexigen::contracts::AppState::Running).has_value());
+        }
+        if (std::filesystem::exists(marker)) {
+            break;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    // @scenario exec/app-suite#Suite start enters the configured state
+    NX_CHECK(std::filesystem::exists(marker));
 
     // A state command switches the group off and stops both processes.
     NX_CHECK(stop_group_and_wait(suite_dir, *client));

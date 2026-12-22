@@ -201,22 +201,24 @@ void test_settings_sink() {
     const std::string metrics_path = base + "_metrics.json";
     const std::string tracing_path = base + "_tracing.json";
 
-    write_text(metrics_path, R"({"sink":{"path":"/tmp/app-metrics.jsonl","append":false}})");
-    write_text(tracing_path, R"({"sink":{"path":"/tmp/app-traces.jsonl","rotation":"Hourly",)"
-                             R"("max_spans_per_window":10,"window_ns":100}})");
+    write_text(metrics_path,
+               R"({"sinks":{"file":{"path":"/tmp/app-metrics.jsonl","append":false}}})");
+    write_text(tracing_path,
+               R"({"sinks":{"file":{"path":"/tmp/app-traces.jsonl","rotation":"Hourly",)"
+               R"("max_spans_per_window":10,"window_ns":100}}})");
     {
         metrics::Settings metrics{};
         tracing::Settings tracing{};
         NX_CHECK(
             metrics::load_metrics_settings(core::SettingsPath{metrics_path}, metrics).has_value());
-        NX_CHECK(metrics.sink.path == "/tmp/app-metrics.jsonl");
-        NX_CHECK(!metrics.sink.append);
+        NX_CHECK(metrics.sinks.file.path == "/tmp/app-metrics.jsonl");
+        NX_CHECK(!metrics.sinks.file.append);
         NX_CHECK(
             tracing::load_tracing_settings(core::SettingsPath{tracing_path}, tracing).has_value());
-        NX_CHECK(tracing.sink.path == "/tmp/app-traces.jsonl");
-        NX_CHECK(tracing.sink.rotation == tracing::RotationPolicy::Hourly);
-        NX_CHECK(tracing.sink.max_spans_per_window == 10ULL);
-        NX_CHECK(tracing.sink.window_ns == 100ULL);
+        NX_CHECK(tracing.sinks.file.path == "/tmp/app-traces.jsonl");
+        NX_CHECK(tracing.sinks.file.rotation == tracing::RotationPolicy::Hourly);
+        NX_CHECK(tracing.sinks.file.max_spans_per_window == 10ULL);
+        NX_CHECK(tracing.sinks.file.window_ns == 100ULL);
 
         // Provider environment overrides never touch the sink.
         interval_env.set("50000000");
@@ -225,14 +227,14 @@ void test_settings_sink() {
             metrics::load_metrics_settings(core::SettingsPath{metrics_path}, metrics).has_value());
         NX_CHECK(
             tracing::load_tracing_settings(core::SettingsPath{tracing_path}, tracing).has_value());
-        NX_CHECK(metrics.sink.path == "/tmp/app-metrics.jsonl");
-        NX_CHECK(tracing.sink.path == "/tmp/app-traces.jsonl");
-        NX_CHECK(tracing.sink.rotation == tracing::RotationPolicy::Hourly);
+        NX_CHECK(metrics.sinks.file.path == "/tmp/app-metrics.jsonl");
+        NX_CHECK(tracing.sinks.file.path == "/tmp/app-traces.jsonl");
+        NX_CHECK(tracing.sinks.file.rotation == tracing::RotationPolicy::Hourly);
         interval_env.clear();
         trace_mask_env.clear();
     }
 
-    // Serialization carries both sink objects and the formatter matches.
+    // Serialization carries nested sink sections and the formatter matches.
     {
         metrics::Settings metrics{};
         tracing::Settings tracing{};
@@ -240,31 +242,37 @@ void test_settings_sink() {
             metrics::load_metrics_settings(core::SettingsPath{metrics_path}, metrics).has_value());
         NX_CHECK(
             tracing::load_tracing_settings(core::SettingsPath{tracing_path}, tracing).has_value());
-        NX_CHECK(metrics.to_string().find("sink=JsonFileMetricSinkConfig") != std::string::npos);
-        NX_CHECK(tracing.to_string().find("sink=JsonFileTraceSinkConfig") != std::string::npos);
+        NX_CHECK(metrics.to_string().find("JsonFileMetricSinkConfig") != std::string::npos);
+        NX_CHECK(metrics.to_string().find("iceoryx2=") != std::string::npos);
+        NX_CHECK(tracing.to_string().find("JsonFileTraceSinkConfig") != std::string::npos);
+        NX_CHECK(tracing.to_string().find("iceoryx2=") != std::string::npos);
         NX_CHECK(std::format("{}", metrics) == metrics.to_string());
         NX_CHECK(std::format("{}", tracing) == tracing.to_string());
 
         nlohmann::json json;
         metrics::to_json(json, metrics);
-        NX_CHECK(json["sink"]["path"] == "/tmp/app-metrics.jsonl");
-        NX_CHECK(json["sink"]["append"] == false);
+        NX_CHECK(json["sinks"]["file"]["path"] == "/tmp/app-metrics.jsonl");
+        NX_CHECK(json["sinks"]["file"]["append"] == false);
+        NX_CHECK(json["sinks"].contains("iceoryx2"));
+        NX_CHECK(!json.contains("sink"));
         tracing::to_json(json, tracing);
-        NX_CHECK(json["sink"]["path"] == "/tmp/app-traces.jsonl");
-        NX_CHECK(json["sink"]["rotation"] == "Hourly");
-        NX_CHECK(json["sink"]["max_spans_per_window"] == 10U);
-        NX_CHECK(json["sink"]["window_ns"] == 100U);
+        NX_CHECK(json["sinks"]["file"]["path"] == "/tmp/app-traces.jsonl");
+        NX_CHECK(json["sinks"]["file"]["rotation"] == "Hourly");
+        NX_CHECK(json["sinks"]["file"]["max_spans_per_window"] == 10U);
+        NX_CHECK(json["sinks"]["file"]["window_ns"] == 100U);
+        NX_CHECK(json["sinks"].contains("iceoryx2"));
+        NX_CHECK(!json.contains("sink"));
 
         app::Settings aggregate{};
         aggregate.metrics = metrics;
         aggregate.set_tracing(tracing);
         app::to_json(json, aggregate);
-        NX_CHECK(json["metrics"]["sink"]["path"] == "/tmp/app-metrics.jsonl");
-        NX_CHECK(json["tracing"]["sink"]["path"] == "/tmp/app-traces.jsonl");
-        NX_CHECK(json["tracing"]["sink"]["rotation"] == "Hourly");
+        NX_CHECK(json["metrics"]["sinks"]["file"]["path"] == "/tmp/app-metrics.jsonl");
+        NX_CHECK(json["tracing"]["sinks"]["file"]["path"] == "/tmp/app-traces.jsonl");
+        NX_CHECK(json["tracing"]["sinks"]["file"]["rotation"] == "Hourly");
     }
 
-    // Absent sink blocks leave the sink unconfigured.
+    // Absent sink blocks leave both sink configurations at their defaults.
     write_text(metrics_path, "{}");
     write_text(tracing_path, "{}");
     {
@@ -274,48 +282,51 @@ void test_settings_sink() {
             metrics::load_metrics_settings(core::SettingsPath{metrics_path}, metrics).has_value());
         NX_CHECK(
             tracing::load_tracing_settings(core::SettingsPath{tracing_path}, tracing).has_value());
-        NX_CHECK(metrics.sink.path.empty());
-        NX_CHECK(metrics.sink.append);
-        NX_CHECK(tracing.sink.path.empty());
-        NX_CHECK(tracing.sink.rotation == tracing::RotationPolicy::None);
-        NX_CHECK(tracing.sink.max_spans_per_window == 0ULL);
-        NX_CHECK(tracing.sink.window_ns == 0ULL);
+        NX_CHECK(metrics.sinks.file.path.empty());
+        NX_CHECK(metrics.sinks.file.append);
+        NX_CHECK(metrics.sinks.iceoryx2.service_name.empty());
+        NX_CHECK(tracing.sinks.file.path.empty());
+        NX_CHECK(tracing.sinks.file.rotation == tracing::RotationPolicy::None);
+        NX_CHECK(tracing.sinks.file.max_spans_per_window == 0ULL);
+        NX_CHECK(tracing.sinks.file.window_ns == 0ULL);
+        NX_CHECK(tracing.sinks.iceoryx2.service_name.empty());
     }
 
     // An empty path is accepted as "unconfigured", not a diagnostic.
-    write_text(metrics_path, R"({"sink":{"path":""}})");
+    write_text(metrics_path, R"({"sinks":{"file":{"path":""}}})");
     {
         metrics::Settings metrics{};
         NX_CHECK(
             metrics::load_metrics_settings(core::SettingsPath{metrics_path}, metrics).has_value());
-        NX_CHECK(metrics.sink.path.empty());
+        NX_CHECK(metrics.sinks.file.path.empty());
         NX_CHECK(metrics.diagnostics.empty());
     }
 
     // Invalid rotation is a diagnostic and keeps the default policy.
-    write_text(tracing_path, R"({"sink":{"path":"/tmp/a.jsonl","rotation":"Sometimes"}})");
+    write_text(tracing_path,
+               R"({"sinks":{"file":{"path":"/tmp/a.jsonl","rotation":"Sometimes"}}})");
     {
         tracing::Settings tracing{};
         NX_CHECK(
             !tracing::load_tracing_settings(core::SettingsPath{tracing_path}, tracing).has_value());
-        NX_CHECK(tracing.sink.path == "/tmp/a.jsonl");
-        NX_CHECK(tracing.sink.rotation == tracing::RotationPolicy::None);
+        NX_CHECK(tracing.sinks.file.path == "/tmp/a.jsonl");
+        NX_CHECK(tracing.sinks.file.rotation == tracing::RotationPolicy::None);
         NX_CHECK(tracing.diagnostics.size() == 1U);
-        NX_CHECK(tracing.diagnostics[0].field == "sink.rotation");
+        NX_CHECK(tracing.diagnostics[0].field == "sinks.file.rotation");
     }
 
-    // A non-object sink reports "sink" and keeps defaults.
-    write_text(tracing_path, R"({"sink":"not-an-object"})");
+    // A non-object sink reports "sinks.file" and keeps defaults.
+    write_text(tracing_path, R"({"sinks":{"file":"not-an-object"}})");
     {
         tracing::Settings tracing{};
         NX_CHECK(
             !tracing::load_tracing_settings(core::SettingsPath{tracing_path}, tracing).has_value());
-        NX_CHECK(tracing.sink.path.empty());
-        NX_CHECK(tracing.sink.rotation == tracing::RotationPolicy::None);
-        NX_CHECK(tracing.diagnostics[0].field == "sink");
+        NX_CHECK(tracing.sinks.file.path.empty());
+        NX_CHECK(tracing.sinks.file.rotation == tracing::RotationPolicy::None);
+        NX_CHECK(tracing.diagnostics[0].field == "sinks.file");
     }
 
-    write_text(metrics_path, R"({"collect_interval_ns":42,"sink":"not-an-object"})");
+    write_text(metrics_path, R"({"collect_interval_ns":42,"sinks":{"file":"not-an-object"}})");
     {
         metrics::Settings metrics{};
         const core::Status status =
@@ -324,20 +335,21 @@ void test_settings_sink() {
         NX_CHECK(status.error() == core::ErrorCode::InvalidArgument);
         NX_CHECK(metrics.options.collect_interval == std::chrono::nanoseconds{42});
         NX_CHECK(metrics.diagnostics.size() == 1U);
-        NX_CHECK(metrics.diagnostics[0].field == "sink");
+        NX_CHECK(metrics.diagnostics[0].field == "sinks.file");
     }
 
     // Wrong field types name the fields and keep defaults.
-    write_text(tracing_path, R"({"sink":{"max_spans_per_window":"x","window_ns":false}})");
+    write_text(tracing_path,
+               R"({"sinks":{"file":{"max_spans_per_window":"x","window_ns":false}}})");
     {
         tracing::Settings tracing{};
         NX_CHECK(
             !tracing::load_tracing_settings(core::SettingsPath{tracing_path}, tracing).has_value());
-        NX_CHECK(tracing.sink.max_spans_per_window == 0ULL);
-        NX_CHECK(tracing.sink.window_ns == 0ULL);
+        NX_CHECK(tracing.sinks.file.max_spans_per_window == 0ULL);
+        NX_CHECK(tracing.sinks.file.window_ns == 0ULL);
         NX_CHECK(tracing.diagnostics.size() == 2U);
-        NX_CHECK(tracing.diagnostics[0].field == "sink.max_spans_per_window");
-        NX_CHECK(tracing.diagnostics[1].field == "sink.window_ns");
+        NX_CHECK(tracing.diagnostics[0].field == "sinks.file.max_spans_per_window");
+        NX_CHECK(tracing.diagnostics[1].field == "sinks.file.window_ns");
     }
 
     static_cast<void>(std::remove(metrics_path.c_str()));

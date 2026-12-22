@@ -896,7 +896,7 @@ void test_file_logger_settings_initialize() {
     nexigen::tests::install_test_time_base();
 
     Settings settings{};
-    settings.options.log_root_directory = dir;
+    settings.sinks.file = FileSinkSettings{dir};
     settings.options.initial_log_level = LogLevel::Warning;
     settings.options.worker_poll_interval_us = 2000U;
     settings.options.spam_protection.max_messages_per_sec_per_shard = 500U;

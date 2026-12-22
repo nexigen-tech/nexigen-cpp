@@ -117,9 +117,8 @@ int main() {
     auto infra = std::move(*created);
 
     app::Settings settings = app::Settings::create("logging-example");
-    settings.logging.options.log_root_directory = std::string(kOutputDir);
+    settings.logging.sinks.file = logging::FileSinkSettings{std::string(kOutputDir), 0ULL};
     settings.logging.options.initial_log_level = core::LogLevel::Debug;
-    settings.logging.options.max_file_size_bytes = 0;
     settings.chrono.segment_name = time_base.name();
 
     const core::Status initialized = infra->initialize(settings);

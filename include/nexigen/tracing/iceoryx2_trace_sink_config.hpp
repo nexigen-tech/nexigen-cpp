@@ -26,8 +26,10 @@ namespace nexigen::tracing {
 /// @note Spec `tracing/iceoryx2-trace-sink`, requirement "Sink configuration
 ///       and diagnostics".
 struct Iceoryx2TraceSinkConfig {
-    std::string service_name{com::run_scoped_service(
-        "Tracing", "nexigen/trace/stream")};               ///< subscription (≤ 250 B + "Event")
+    std::string service_name{com::run_scoped_service("Tracing", "Nexigen/Tracing/nexigen")};
+    ///< subscription: `Nexigen/<run_id>/Tracing` when `NEXIGEN_RUN_ID` is set,
+    ///  otherwise the unscoped recorder default `Nexigen/Tracing/nexigen`
+    ///  (≤ 250 B + `"Event"`).
     core::AppId app_id{core::AppId::from_literal("TRCE")}; ///< canonical application code
     std::uint64_t subscriber_max_buffer_depth{1024};       ///< 0 = service default (2)
 

@@ -22,6 +22,7 @@
 #include <nexigen/app/policies/iceoryx2_policy.hpp>
 #include <nexigen/app/telemetry_identity.hpp>
 #include <nexigen/com/pubsub/node.hpp>
+#include <nexigen/com/pubsub/service_naming.hpp>
 #include <nexigen/core/result.hpp>
 #include <nexigen/logging/iceoryx2_logger.hpp>
 #include <nexigen/logging/settings.hpp>
@@ -71,14 +72,17 @@ core::Status Iceoryx2Policy<A, B, C, D, NodeProvider>::emplace_logger(
 
 template <char A, char B, char C, char D, class NodeProvider>
 core::Status Iceoryx2Policy<A, B, C, D, NodeProvider>::emplace_metrics_sink(
-    std::optional<MetricsSink>& out, const metrics::Settings&,
+    std::optional<MetricsSink>& out, const metrics::Settings& settings,
     const TelemetryIdentity& identity) noexcept {
     com::Node* node = NodeProvider::get();
     if (node == nullptr) {
         return std::unexpected(core::ErrorCode::SystemError);
     }
     metrics::Iceoryx2MetricSinkConfig config{};
-    config.service_name = "nexigen/metrics/stream";
+    if (!settings.sinks.iceoryx2.service_name.empty()) {
+        config.service_name = settings.sinks.iceoryx2.service_name;
+    }
+    config.subscriber_max_buffer_size = settings.sinks.iceoryx2.subscriber_max_buffer_size;
     config.app_id = effective_id(identity);
     out.emplace(config, node);
     return out->start();
@@ -86,14 +90,17 @@ core::Status Iceoryx2Policy<A, B, C, D, NodeProvider>::emplace_metrics_sink(
 
 template <char A, char B, char C, char D, class NodeProvider>
 core::Status Iceoryx2Policy<A, B, C, D, NodeProvider>::emplace_trace_sink(
-    std::optional<TraceSink>& out, const tracing::Settings&,
+    std::optional<TraceSink>& out, const tracing::Settings& settings,
     const TelemetryIdentity& identity) noexcept {
     com::Node* node = NodeProvider::get();
     if (node == nullptr) {
         return std::unexpected(core::ErrorCode::SystemError);
     }
     tracing::Iceoryx2TraceSinkConfig config{};
-    config.service_name = "nexigen/trace/stream";
+    if (!settings.sinks.iceoryx2.service_name.empty()) {
+        config.service_name = settings.sinks.iceoryx2.service_name;
+    }
+    config.subscriber_max_buffer_depth = settings.sinks.iceoryx2.subscriber_max_buffer_depth;
     config.app_id = effective_id(identity);
     out.emplace(config, node);
     return {};

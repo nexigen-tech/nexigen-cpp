@@ -9,9 +9,11 @@ namespace nexigen::sm {
 namespace {
 
 /// States an application group may enter before the root foundation
-/// reaches `Run`: `Off` and `SafeState` never start an application.
+/// reaches `Run`, and states from which start guards are evaluated: all
+/// inactive/off-like states never start an application.
 [[nodiscard]] constexpr bool is_off_like(std::string_view state) noexcept {
-    return state == "Off" || state == "SafeState";
+    return state == "Off" || state == "SafeState" || state == "Stopped" || state == "Shutdown" ||
+           state == "Update";
 }
 
 } // namespace
@@ -93,6 +95,22 @@ bool StateManager::is_application_group(std::size_t index) const noexcept {
     return manifest_.function_groups[index].application_group;
 }
 
+bool StateManager::start_guards_satisfied(std::size_t index) const noexcept {
+    for (const StartRequirement& requirement : manifest_.function_groups[index].start_requires) {
+        if (requirement.group == "RootFG") {
+            if (nexigen::sm::to_string(root_fg_) != requirement.state) {
+                return false;
+            }
+            continue;
+        }
+        const std::size_t referenced = find_group_index(requirement.group);
+        if (referenced == static_cast<std::size_t>(-1) || state(referenced) != requirement.state) {
+            return false;
+        }
+    }
+    return true;
+}
+
 nexigen::contracts::TransitionResult
 StateManager::request_transition(std::size_t index, std::string_view target,
                                  std::string_view requester_id) noexcept {
@@ -105,6 +123,13 @@ StateManager::request_transition(std::size_t index, std::string_view target,
     }
     const std::size_t target_index = find_state(index, target);
     if (target_index >= manifest_.function_groups[index].states.size()) {
+        return nexigen::contracts::TransitionResult::InvalidGraph;
+    }
+
+    // 1a. Declarative start guards (spec sm/state-machine "Start guards gate
+    // Function Group transitions"): evaluate only when leaving an off-like
+    // state for a non-off-like target; shutdown transitions are never blocked.
+    if (is_off_like(current) && !is_off_like(target) && !start_guards_satisfied(index)) {
         return nexigen::contracts::TransitionResult::InvalidGraph;
     }
 

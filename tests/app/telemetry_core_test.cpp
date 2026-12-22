@@ -585,7 +585,7 @@ void test_infrastructure_required_thread_rollback() {
     if (infra) {
         app::Settings settings = test_settings();
         settings.app_name = "rt-test";
-        settings.logging.options.log_root_directory = "/tmp/opencode/app-rt-logs";
+        settings.logging.sinks.file = logging::FileSinkSettings{"/tmp/opencode/app-rt-logs"};
         settings.metrics.options.collect_interval = std::chrono::nanoseconds{1'000'000};
         settings.background_cpus =
             nexigen::runtime::CpuSet::from_core_mask(std::uint64_t{1} << first_cpu);
@@ -1328,7 +1328,7 @@ void test_infrastructure_background_pool() {
 
     auto settings = test_settings();
     settings.app_name = "background-pool";
-    settings.logging.options.log_root_directory = directory;
+    settings.logging.sinks.file = logging::FileSinkSettings{directory};
     settings.metrics.options.collect_interval = std::chrono::nanoseconds{1'000'000};
     nexigen::tracing::Settings tracing = settings.tracing();
     tracing.options.max_tracers = 4;
@@ -1477,7 +1477,7 @@ void test_infrastructure_signal_mask_workers() {
     NX_CHECK(!error);
     auto settings = test_settings();
     settings.app_name = "signal-mask-workers";
-    settings.logging.options.log_root_directory = directory;
+    settings.logging.sinks.file = logging::FileSinkSettings{directory};
     settings.metrics.options.collect_interval = std::chrono::nanoseconds{1'000'000};
     nexigen::tracing::Settings tracing = settings.tracing();
     tracing.options.max_tracers = 4;

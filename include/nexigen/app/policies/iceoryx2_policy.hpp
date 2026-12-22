@@ -51,11 +51,14 @@ struct SharedNodeProvider {
 
 /// @brief TelemetryCore policy that publishes all telemetry to iceoryx2.
 ///
-/// Logs become `LogFrame`s on `Nexigen/Log/nexigen`; metric batches and spans
-/// become `MetricFrame`/`SpanFrame`s on `nexigen/metrics/stream` and
-/// `nexigen/trace/stream`. The four template characters are the application
-/// tag copied into every frame, so a daemon can attribute a record to one
-/// executable.
+/// Logs become `LogFrame`s on the configured log service (default
+/// `Nexigen/Log/nexigen`, or `Nexigen/<run_id>/Log` under `NEXIGEN_RUN_ID`);
+/// metric batches and spans become `MetricFrame`/`SpanFrame`s on the
+/// corresponding configured or run-scoped services. The four template
+/// characters are the application tag copied into every frame, so a daemon can
+/// attribute a record to one executable. Nested `sinks.iceoryx2` settings
+/// supply service names, throttle, and buffer depths while `TelemetryIdentity`
+/// supplies the runtime application id.
 ///
 /// @tparam A First tag character.
 /// @tparam B Second tag character.
@@ -117,13 +120,11 @@ struct Iceoryx2Policy {
     ///
     /// Defined in `nexigen/app/detail/iceoryx2_policy_impl.hpp`.
     ///
-    /// @param out Optional storage filled on success.
+    /// @param settings Metrics settings supplying `sinks.iceoryx2` service name
+    ///        and subscriber buffer depth.
     /// @param identity Run identity whose `app_id` is written into every frame.
     /// @return Success, `SystemError` when the node provider fails, or the sink
     ///         startup failure.
-    /// @note The metrics-settings parameter is intentionally unnamed: the
-    ///       service name and identity are fixed by the policy.
-    ///
     /// @note Spec `app/policies`, requirement "Stateless infrastructure policy".
     static core::Status emplace_metrics_sink(std::optional<MetricsSink>& out,
                                              const metrics::Settings&,
@@ -134,11 +135,10 @@ struct Iceoryx2Policy {
     /// Defined in `nexigen/app/detail/iceoryx2_policy_impl.hpp`.
     ///
     /// @param out Optional storage filled on success.
+    /// @param settings Tracing settings supplying `sinks.iceoryx2` service name
+    ///        and subscriber buffer depth.
     /// @param identity Run identity whose `app_id` is written into every frame.
     /// @return Success, or `SystemError` when the node provider fails.
-    /// @note The tracing-settings parameter is intentionally unnamed: the
-    ///       service name and identity are fixed by the policy.
-    ///
     /// @note Spec `app/policies`, requirement "Stateless infrastructure policy".
     static core::Status emplace_trace_sink(std::optional<TraceSink>& out, const tracing::Settings&,
                                            const TelemetryIdentity& identity) noexcept;

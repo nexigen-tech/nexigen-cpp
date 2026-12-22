@@ -106,12 +106,13 @@ void from_json(const nlohmann::json& j, Iceoryx2LoggerConfig& out) noexcept;
 
 /// @brief Map merged settings onto an iceoryx2 logger construction config.
 ///
-/// Copies the initial level, the worker poll interval, and the anti-spam
-/// policy. Background placement is applied separately from the application-level
-/// `background_cpus` pool. The transport identity is NOT part of logging settings:
-/// `service_name`, `app_id`, `max_subscribers`, `history_size`, `throttle` and
-/// `rotation` already present in `out` are preserved, so the policy can set the
-/// service and application id first and then apply the common fields.
+/// Copies the initial level, worker poll interval, anti-spam policy and the
+/// nested `sinks.iceoryx2` settings (`service_name` when non-empty, and
+/// `throttle`). Background placement is applied separately from the
+/// application-level `background_cpus` pool. The transport identity is NOT
+/// part of logging settings: `app_id`, `max_subscribers` and `history_size`
+/// already present in `out` are preserved, so the policy can set the service
+/// and application id first and then apply the common fields.
 ///
 /// @param settings Merged settings produced by `load_logging_settings`.
 /// @param out Destination config, updated in place; it owns its own strings.
@@ -124,6 +125,10 @@ void from_json(const nlohmann::json& j, Iceoryx2LoggerConfig& out) noexcept;
                                            Iceoryx2LoggerConfig& out) noexcept {
     detail::apply_common_settings(settings, out.initial_level, out.worker_poll_interval_us,
                                   out.spam_protection);
+    if (!settings.sinks.iceoryx2.service_name.empty()) {
+        out.service_name = settings.sinks.iceoryx2.service_name;
+    }
+    out.throttle = settings.sinks.iceoryx2.throttle;
     return {};
 }
 

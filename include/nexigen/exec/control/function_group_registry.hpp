@@ -160,6 +160,26 @@ public:
     [[nodiscard]] bool is_authorized(std::string_view requester_id,
                                      std::string_view group_name) const noexcept;
 
+    /// @brief The manifest time-base daemon process name.
+    ///
+    /// @return Process name whose readiness is gated by the published time
+    ///         base, or an empty view when no gate is configured.
+    /// @note Spec `exec/state-client`, requirement "Control-host dependencies
+    ///       honour the time-base gate".
+    [[nodiscard]] std::string_view time_base_process() const noexcept {
+        return manifest_->time_base_process;
+    }
+
+    /// @brief The published time-base shared-memory segment name.
+    ///
+    /// @return Segment name checked for `Ready`, or an empty view when none is
+    ///         configured.
+    /// @note Spec `exec/state-client`, requirement "Control-host dependencies
+    ///       honour the time-base gate".
+    [[nodiscard]] std::string_view time_base_segment() const noexcept {
+        return manifest_->time_base_segment;
+    }
+
     /// @brief The declared termination behavior of one application.
     ///
     /// @param app_name Application name to look up.

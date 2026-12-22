@@ -3,11 +3,11 @@
 //
 // COLD PATH ONLY. `load_tracing_settings` runs once before real-time
 // execution: it reads an explicitly supplied settings JSON file, then applies
-// environment overrides, merging field by field into a TracerProviderConfig
-// plus a file-sink config.
-// Every problem becomes a `core::SettingsDiagnostic`; a bad value leaves the
-// previous/default value in place so the caller can still initialize a
-// provider. The loader never touches a span or sink hot path.
+// environment overrides, merging field by field into a `TracerProviderConfig`
+// plus nested `sinks.iceoryx2` and `sinks.file` configurations. Every problem
+// becomes a `core::SettingsDiagnostic`; a bad value leaves the previous/default
+// value in place so the caller can still initialize a provider. The loader
+// never touches a span or sink hot path.
 #pragma once
 
 #include <cstdint>
@@ -22,14 +22,46 @@
 #include <nexigen/core/settings_diagnostic.hpp>
 #include <nexigen/core/settings_paths.hpp>
 #include <nexigen/core/settings_source.hpp>
+#include <nexigen/tracing/iceoryx2_trace_sink_settings.hpp>
 #include <nexigen/tracing/json_file_trace_sink_config.hpp>
 #include <nexigen/tracing/tracer_provider_config.hpp>
 
 namespace nexigen::tracing {
 
+/// @brief Nested sink sections carried by `tracing.json` under `sinks`.
+///
+/// `iceoryx2` is the primary typed sink configuration; `file` is optional and
+/// an empty `path` means no explicit file sink is configured. Provider-wide
+/// rate limits stay in `TracerProviderConfig`; these sink sections hold their
+/// own file-sink limits only.
+///
+/// @note Spec `tracing/tracing-settings`, requirement "Nested typed sink
+///       sections are the canonical tracing schema".
+struct Sinks {
+    /// @brief Primary iceoryx2 trace sink settings.
+    Iceoryx2TraceSinkSettings iceoryx2{};
+    /// @brief Optional JSONL file-sink configuration; empty path = unconfigured.
+    JsonFileTraceSinkConfig file{};
+
+    /// @brief Render both sink configurations for cold-path diagnostics.
+    ///
+    /// @return Text naming each sink and its fields.
+    /// @note Project mandate 9 (`to_string` on every public value type).
+    [[nodiscard]] std::string to_string() const;
+};
+
+/// @brief Free `to_string` helper mirroring `Sinks::to_string`.
+///
+/// @param sinks Sink settings to render.
+/// @return Exactly `sinks.to_string()`.
+/// @note Project mandate 9; ADL-friendly mirror.
+[[nodiscard]] inline std::string to_string(const Sinks& sinks) {
+    return sinks.to_string();
+}
+
 /// @brief Merged result of one settings load.
 ///
-/// Carries the provider configuration, the file-sink configuration, the
+/// Carries the provider configuration, both nested sink configurations, the
 /// file-presence flag, and every non-fatal diagnostic. The type is a
 /// best-effort value: even a failed load leaves usable defaults in place.
 ///
@@ -37,14 +69,14 @@ namespace nexigen::tracing {
 ///       a sink member" and "Invalid input degrades to best effort".
 struct Settings {
     TracerProviderConfig options{};                      ///< Provider configuration.
-    JsonFileTraceSinkConfig sink{};                      ///< File-sink path, rotation, rate limits.
+    Sinks sinks{};                                       ///< Nested sink configurations.
     bool loaded{false};                                  ///< Settings file was present and parsed.
     std::vector<core::SettingsDiagnostic> diagnostics{}; ///< Every non-fatal problem.
 
     /// @brief Render the merged settings as a cold-path diagnostic string.
     ///
-    /// @return Text naming the provider options, the full sink configuration,
-    ///         both loaded flags, and the diagnostics.
+    /// @return Text naming the provider options, both sink configurations,
+    ///         loaded flags, and the diagnostics.
     /// @note Spec `tracing/tracing-settings`, requirement "Tracing settings are
     ///       serializable"; project mandate 9 (`to_string`).
     [[nodiscard]] std::string to_string() const;
@@ -63,8 +95,8 @@ struct Settings {
 
 /// @brief Serialize the merged settings as JSON (cold path).
 ///
-/// Includes the full sink configuration in addition to provider fields, the
-/// loaded flags, and the diagnostics. There is deliberately no
+/// Includes both nested sink configurations in addition to provider fields,
+/// the loaded flags, and the diagnostics. There is deliberately no
 /// `from_json(Settings&)` because the loader reconstructs the object.
 ///
 /// @param j Destination JSON value, overwritten with the merged settings.

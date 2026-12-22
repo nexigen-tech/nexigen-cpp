@@ -12,16 +12,16 @@
 | Fact | Value |
 |---|---:|
 | `modules` | 19 |
-| `headers_total` | 604 |
-| `headers_public` | 549 |
+| `headers_total` | 608 |
+| `headers_public` | 553 |
 | `headers_detail` | 55 |
-| `source_cpp` | 249 |
+| `source_cpp` | 253 |
 | `cli_tools` | 20 |
 | `capabilities` | 198 |
-| `requirements` | 1534 |
-| `scenarios` | 4394 |
-| `adrs` | 90 |
-| `archived_changes` | 374 |
+| `requirements` | 1564 |
+| `scenarios` | 4503 |
+| `adrs` | 91 |
+| `archived_changes` | 376 |
 <!-- architecture-facts:end -->
 
 ## 1. Что это

@@ -400,7 +400,7 @@ void test_command_line_mapping() {
     app::CommandLineOptions options{};
     options.settings_dir = "/etc/nexigen";
     app::AppSettingsPaths paths = app::make_app_settings_paths(options);
-    // @scenario app/command-line#One directory produces four paths
+    // @scenario app/command-line#One directory produces six paths
     NX_CHECK(paths.logging.file == "/etc/nexigen/logging.json");
     NX_CHECK(paths.metrics.file == "/etc/nexigen/metrics.json");
     NX_CHECK(paths.tracing.file == "/etc/nexigen/tracing.json");
@@ -623,6 +623,22 @@ void test_command_line_loading() {
     NX_CHECK(status.has_value());
     NX_CHECK(loaded.logging.loaded);
     NX_CHECK(loaded.logging.options.initial_log_level == core::LogLevel::Warning);
+
+    // Snapshot/file level debug, NEXIGEN_LOG_LEVEL debug, CLI warning -> warning.
+    log_level_env.set("debug");
+    {
+        const auto env_cli = parse_args({"--settings", dir.c_str(), "--log-level", "warning"});
+        NX_CHECK(env_cli.has_value());
+        if (env_cli.has_value()) {
+            app::Settings merged{};
+            status = app::load_app_settings(*env_cli, merged);
+            NX_CHECK(status.has_value());
+            NX_CHECK(merged.logging.loaded);
+            // @scenario app/settings#CLI log level overrides the environment
+            NX_CHECK(merged.logging.options.initial_log_level == core::LogLevel::Warning);
+        }
+    }
+    log_level_env.clear();
 
     // A bad file is best-effort: the CLI level still wins and diagnostics stay.
     write_text(dir + "/logging.json", "{");

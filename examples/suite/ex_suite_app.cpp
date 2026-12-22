@@ -33,6 +33,10 @@
 #include <nexigen/app/telemetry_core.hpp>
 #include <nexigen/app/command_line.hpp>
 #include <nexigen/app/detail/telemetry_core_impl.hpp>
+#if defined(NEXIGEN_EXAMPLE_ICEORYX2)
+#include <nexigen/app/detail/iceoryx2_policy_impl.hpp>
+#include <nexigen/app/policies/iceoryx2_policy.hpp>
+#endif
 #include <nexigen/chrono/json_file_sink.hpp>
 
 #include "../app/time_base_fixture.hpp"
@@ -142,7 +146,13 @@ std::string_view role_name(DemoRole role) {
     return "worker";
 }
 
-// Stateless policy: all four sinks write into the configured directories.
+#if defined(NEXIGEN_EXAMPLE_ICEORYX2)
+// Typical platform profile: all telemetry is published over iceoryx2 to the
+// RootFG recorder. No file-sink configuration or output directory is involved.
+using SuitePolicy = app::policies::BuiltInIceoryx2Policy;
+#else
+// COM-free fallback profile: the same example still runs standalone through
+// the JSONL file sinks.
 struct SuitePolicy {
     using Logger = logging::FileLogger<>;
     using MetricsSink = metrics::JsonFileMetricSink;
@@ -171,10 +181,10 @@ struct SuitePolicy {
     static core::Status
     emplace_metrics_sink(std::optional<MetricsSink>& out, const metrics::Settings& settings,
                          const nexigen::app::TelemetryIdentity& identity) noexcept {
-        if (settings.sink.path.empty()) {
+        if (settings.sinks.file.path.empty()) {
             return std::unexpected(core::ErrorCode::InvalidArgument);
         }
-        metrics::JsonFileMetricSinkConfig config = settings.sink;
+        metrics::JsonFileMetricSinkConfig config = settings.sinks.file;
         config.app_name = std::string(identity.app_name);
         out.emplace(config);
         return {};
@@ -183,45 +193,73 @@ struct SuitePolicy {
     static core::Status
     emplace_trace_sink(std::optional<TraceSink>& out, const tracing::Settings& settings,
                        const nexigen::app::TelemetryIdentity& identity) noexcept {
-        if (settings.sink.path.empty()) {
+        if (settings.sinks.file.path.empty()) {
             return std::unexpected(core::ErrorCode::InvalidArgument);
         }
-        tracing::JsonFileTraceSinkConfig config = settings.sink;
+        tracing::JsonFileTraceSinkConfig config = settings.sinks.file;
         config.app_name = std::string(identity.app_name);
         out.emplace(config);
         return {};
     }
 };
+#endif
 
-// Standalone settings written when no directory option is supplied. Mirrors the
-// committed examples/suite/settings/ global files, plus sink paths into the
-// standalone output directory.
+// Standalone settings written when no directory option is supplied. The COM
+// profile mirrors the committed examples/suite/settings/ iceoryx2 files; the
+// COM-free fallback adds nested file-sink paths into the output directory.
+#if defined(NEXIGEN_EXAMPLE_ICEORYX2)
 constexpr std::string_view kLoggingSettings = R"({
-  "log_root_directory": "./nexigen-suite-demo-output",
-  "app_name": "ex-suite-app",
   "initial_log_level": "info",
   "spsc_ring_buffer_capacity": 128,
   "message_capacity": 128,
-  "max_producer_threads": 32
+  "max_producer_threads": 32,
+  "sinks": { "iceoryx2": { "throttle": {
+    "enabled": false, "max_records_per_window": 0, "window_ns": 0
+  } } }
 }
 )";
 
 constexpr std::string_view kMetricsSettings = R"({
   "collect_interval_ns": 1000000000,
-  "sink": { "path": "./nexigen-suite-demo-output/metrics.jsonl", "append": false }
+  "max_counters": 16,
+  "sinks": { "iceoryx2": { "subscriber_max_buffer_size": 256 } }
 }
 )";
 
 constexpr std::string_view kTracingSettings = R"({
   "max_tracers": 4,
-  "sink": {
+  "sinks": { "iceoryx2": { "subscriber_max_buffer_depth": 1024 } }
+}
+)";
+#else
+constexpr std::string_view kLoggingSettings = R"({
+  "initial_log_level": "info",
+  "spsc_ring_buffer_capacity": 128,
+  "message_capacity": 128,
+  "max_producer_threads": 32,
+  "sinks": { "file": { "log_root_directory": "./nexigen-suite-demo-output" } }
+}
+)";
+
+constexpr std::string_view kMetricsSettings = R"({
+  "collect_interval_ns": 1000000000,
+  "sinks": { "file": {
+    "path": "./nexigen-suite-demo-output/metrics.jsonl", "append": false
+  } }
+}
+)";
+
+constexpr std::string_view kTracingSettings = R"({
+  "max_tracers": 4,
+  "sinks": { "file": {
     "path": "./nexigen-suite-demo-output/traces.jsonl",
     "rotation": "None",
     "max_spans_per_window": 0,
     "window_ns": 0
-  }
+  } }
 }
 )";
+#endif
 
 constexpr std::string_view kChronoSettings = R"({
   "collect_interval_ns": 1000000000,

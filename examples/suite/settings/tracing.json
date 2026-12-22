@@ -1,3 +1,8 @@
 {
-  "max_tracers": 4
+  "max_tracers": 4,
+  "sinks": {
+    "iceoryx2": {
+      "subscriber_max_buffer_depth": 1024
+    }
+  }
 }

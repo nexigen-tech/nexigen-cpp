@@ -128,8 +128,8 @@ void test_telemetry_layout() {
     {
         metrics::Settings metrics{};
         tracing::Settings tracing{};
-        metrics.sink.path = "/settings/metrics.jsonl";
-        tracing.sink.path = "";
+        metrics.sinks.file.path = "/settings/metrics.jsonl";
+        tracing.sinks.file.path = "";
         app::TelemetryPaths paths{};
         NX_CHECK(app::resolve_telemetry_paths(valid, metrics, tracing, paths).has_value());
         NX_CHECK(paths.metrics == "/settings/metrics.jsonl");
@@ -217,7 +217,7 @@ void test_telemetry_layout_infrastructure() {
     app::Settings settings{};
     NX_CHECK(app::load_app_settings(app::AppSettingsPaths{}, settings).has_value());
     settings.chrono.segment_name = std::string(DefaultTimeBaseFixture::name());
-    settings.logging.options.log_root_directory = instance_dir;
+    settings.logging.sinks.file = logging::FileSinkSettings{instance_dir};
     settings.app_name = "layout-app";
 
     app::TelemetryPaths resolved{};
@@ -225,9 +225,9 @@ void test_telemetry_layout_infrastructure() {
                  .has_value());
     NX_CHECK(resolved.metrics == instance_dir + "/metrics.jsonl");
     NX_CHECK(resolved.traces == instance_dir + "/traces.jsonl");
-    settings.metrics.sink.path = resolved.metrics;
+    settings.metrics.sinks.file.path = resolved.metrics;
     nexigen::tracing::Settings tracing = settings.tracing();
-    tracing.sink.path = resolved.traces;
+    tracing.sinks.file.path = resolved.traces;
     settings.set_tracing(std::move(tracing));
 
     auto infra = make_test_infra<ResolvedPathPolicy>();

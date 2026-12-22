@@ -318,10 +318,10 @@ struct ResolvedPathPolicy {
     static core::Status
     emplace_metrics_sink(std::optional<MetricsSink>& out, const metrics::Settings& settings,
                          const nexigen::app::TelemetryIdentity& identity) noexcept {
-        if (settings.sink.path.empty()) {
+        if (settings.sinks.file.path.empty()) {
             return std::unexpected(core::ErrorCode::InvalidArgument);
         }
-        metrics::JsonFileMetricSinkConfig config = settings.sink;
+        metrics::JsonFileMetricSinkConfig config = settings.sinks.file;
         config.app_name = std::string(identity.app_name);
         out.emplace(config);
         return {};
@@ -329,10 +329,10 @@ struct ResolvedPathPolicy {
     static core::Status
     emplace_trace_sink(std::optional<TraceSink>& out, const tracing::Settings& settings,
                        const nexigen::app::TelemetryIdentity& identity) noexcept {
-        if (settings.sink.path.empty()) {
+        if (settings.sinks.file.path.empty()) {
             return std::unexpected(core::ErrorCode::InvalidArgument);
         }
-        tracing::JsonFileTraceSinkConfig config = settings.sink;
+        tracing::JsonFileTraceSinkConfig config = settings.sinks.file;
         config.app_name = std::string(identity.app_name);
         out.emplace(config);
         return {};

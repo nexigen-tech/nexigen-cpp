@@ -69,6 +69,7 @@ mapping its reserved tail SHALL zero. JSON parsing SHALL preserve declared
 
 - **WHEN** a frame holding attributes is parsed from JSON whose attribute array contains a malformed element
 - **THEN** the malformed element is skipped, the valid attributes round-trip in order, and the frame's other fields are unchanged
+
 ### Requirement: Source locations cross processes as hashes
 
 Source file and function references SHALL be carried as stable 64-bit FNV-1a hashes, because the in-process record points into program-static storage that is not valid in another process. The hash function and its seed SHALL be fixed so two independently built processes agree on the value for identical text.
@@ -144,6 +145,7 @@ published only when `send_copy` succeeds and no receiver loses it; `published()`
 
 - **WHEN** three spans are delivered and one is lost or rejected
 - **THEN** `published() + dropped()` equals three and the lost span is counted only once
+
 ### Requirement: Sequence numbers make gaps observable
 
 Each published frame SHALL carry the next value of a per-sink sequence counter starting at zero. The transport header attached to the sample SHALL carry the same sequence value. A consumer SHALL detect a missing frame from a non-consecutive sequence carrying the same application code and process id. The sink SHALL NOT require an event notification per span; consumers drain the queue on their own interval.
@@ -167,6 +169,7 @@ Each published frame SHALL carry the next value of a per-sink sequence counter s
 
 - **WHEN** no spans are delivered to the sink
 - **THEN** the sink emits no per-span event traffic and the consumer can rely on interval draining
+
 ### Requirement: Per-span formation stays within its budget
 
 Forming and publishing one frame SHALL stay within a median of 400 nanoseconds per span in the strict Release x86-64 configuration, covering mapping, hashing (including cache misses), timestamping, and publication. The measurement SHALL report the median and tail percentiles; the gate SHALL be compiled out in Debug and sanitizer builds.
@@ -214,6 +217,7 @@ omit deserialization. Missing/wrongly typed fields keep prior values.
 
 - **WHEN** the sink's `to_string`, `to_json`, and `std::format("{}", sink)` are evaluated
 - **THEN** the text and JSON name the service, application code, published, dropped, and hash-cache counters, the formatter matches `to_string`, and no `from_json` exists for the live sink
+
 ### Requirement: Trace transport is optional
 
 The core tracing library SHALL remain usable without iceoryx2. The sink and its wire type SHALL be available only in the communication-enabled build, and enabling them SHALL NOT change the recorded span layout or add work to span recording.
@@ -249,3 +253,26 @@ publisher.
 
 - **WHEN** `stop()` runs
 - **THEN** the notifier and publisher are released and `on_event` returns `NotInitialized`
+
+### Requirement: Default trace service name matches the recorder contract
+
+A default-constructed `Iceoryx2TraceSinkConfig` SHALL derive its service name
+from `NEXIGEN_RUN_ID`: `Nexigen/<run_id>/Tracing` when the variable is set and
+non-empty, otherwise the unscoped recorder default `Nexigen/Tracing/nexigen`.
+An explicit service name SHALL override the default without changing the
+application identifier or subscriber buffer depth.
+
+#### Scenario: Run-scoped default service name
+
+- **WHEN** `NEXIGEN_RUN_ID=run-1` and an `Iceoryx2TraceSinkConfig` is default-constructed
+- **THEN** its `service_name` is `Nexigen/run-1/Tracing`
+
+#### Scenario: Unscoped default service name
+
+- **WHEN** `NEXIGEN_RUN_ID` is unset and an `Iceoryx2TraceSinkConfig` is default-constructed
+- **THEN** its `service_name` is `Nexigen/Tracing/nexigen`
+
+#### Scenario: Explicit service name overrides the default
+
+- **WHEN** a configured `Iceoryx2TraceSinkConfig` carries `service_name=Nexigen/custom/Tracing`
+- **THEN** the configured value is preserved and the default derivation is not applied

@@ -299,16 +299,20 @@ core::Status generate_settings(std::string_view instance_dir, std::string_view s
         return write_json_file(path, document);
     };
 
-    const std::string app_log = instance_file_path(stream_root, "app.jsonl");
     const std::string metrics_log = stream_path(stream_root, resolved.metrics, "metrics.jsonl");
     const std::string traces_log = stream_path(stream_root, resolved.traces, "traces.jsonl");
 
     {
         nlohmann::json document = {
-            {"log_root_directory", std::string(stream_root)},
-            {"app_name", "nexigen"},
             {"initial_log_level", "info"},
-            {"sink", {{"path", app_log}, {"append", true}}},
+            {"sinks",
+             {{"iceoryx2",
+               {{"service_name", ""},
+                {"throttle",
+                 {{"enabled", false}, {"max_records_per_window", 0}, {"window_ns", 0}}}}},
+              {"file",
+               {{"log_root_directory", std::string(stream_root)},
+                {"max_file_size_bytes", 104857600ULL}}}}},
         };
         const core::Status status = write("logging.json", document);
         if (!status) {
@@ -318,7 +322,9 @@ core::Status generate_settings(std::string_view instance_dir, std::string_view s
     {
         nlohmann::json document = {
             {"collect_interval_ns", 1'000'000'000},
-            {"sink", {{"path", metrics_log}, {"append", false}}},
+            {"sinks",
+             {{"iceoryx2", {{"service_name", ""}, {"subscriber_max_buffer_size", 256ULL}}},
+              {"file", {{"path", metrics_log}, {"append", false}}}}},
         };
         const core::Status status = write("metrics.json", document);
         if (!status) {
@@ -328,11 +334,13 @@ core::Status generate_settings(std::string_view instance_dir, std::string_view s
     {
         nlohmann::json document = {
             {"max_tracers", 4},
-            {"sink",
-             {{"path", traces_log},
-              {"rotation", "None"},
-              {"max_spans_per_window", 0},
-              {"window_ns", 0}}},
+            {"sinks",
+             {{"iceoryx2", {{"service_name", ""}, {"subscriber_max_buffer_depth", 1024ULL}}},
+              {"file",
+               {{"path", traces_log},
+                {"rotation", "None"},
+                {"max_spans_per_window", 0},
+                {"window_ns", 0}}}}},
         };
         const core::Status status = write("tracing.json", document);
         if (!status) {

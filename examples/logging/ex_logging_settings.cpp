@@ -91,9 +91,9 @@ int main() {
     }
 
     // One settings file; environment overrides win per field.
-    write_file(k_settings, std::format(R"({{"log_root_directory":"{}",)"
+    write_file(k_settings, std::format(R"({{"sinks":{{"file":{{"log_root_directory":"{}",)"
+                                       R"("max_file_size_bytes":4096}}}},)"
                                        R"("initial_log_level":"warning",)"
-                                       R"("max_file_size_bytes":4096,)"
                                        R"("spsc_ring_buffer_capacity":64,)"
                                        R"("flush_cpu_affinity":[0]}})",
                                        k_root));
@@ -121,7 +121,7 @@ int main() {
 
     logger.debug("settings merged from the file and environment");
     logger.info("level is {}", nexigen::core::LogLevel::Debug);
-    logger.warning("size limit is {} bytes", settings.options.max_file_size_bytes);
+    logger.warning("size limit is {} bytes", settings.sinks.file->max_file_size_bytes);
 
     const auto flushed = logger.flush();
     if (!flushed.has_value()) {

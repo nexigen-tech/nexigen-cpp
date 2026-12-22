@@ -18,6 +18,7 @@ void to_json(nlohmann::json& j, const RecorderDaemonConfig& config) {
                        {"service_log", config.service_log},
                        {"service_metrics", config.service_metrics},
                        {"service_traces", config.service_traces},
+                       {"app_name", config.app_name},
                        {"event_services", config.event_services},
                        {"video_services", config.video_services},
                        {"video_raw_services", config.video_raw_services},
@@ -55,6 +56,7 @@ void from_json(const nlohmann::json& j, RecorderDaemonConfig& config) noexcept {
     read_string("service_log", config.service_log);
     read_string("service_metrics", config.service_metrics);
     read_string("service_traces", config.service_traces);
+    read_string("app_name", config.app_name);
     if (const auto it = j.find("event_services"); it != j.end() && it->is_array()) {
         config.event_services = it->get<std::vector<std::string>>();
     }

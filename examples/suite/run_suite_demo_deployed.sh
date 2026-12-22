@@ -44,10 +44,13 @@ suite_restart_delay_s="${NEXIGEN_DEMO_SUITE_RESTART_DELAY_S:-5}"
 # --- locate the two executables in the single bin directory ---
 execution_manager_bin="${bin_dir}/nexigen-exec"
 app_bin="${bin_dir}/ex_suite_app"
-for exe in "${execution_manager_bin}" "${app_bin}"; do
+recd_bin="${NEXIGEN_DEMO_RECD:-${bin_dir}/nexigen-recd}"
+sm_bin="${NEXIGEN_DEMO_SM:-${bin_dir}/nexigen-sm}"
+trigger_helper="${bin_dir}/nexigen-sm-trigger-helper"
+for exe in "${execution_manager_bin}" "${app_bin}" "${recd_bin}" "${sm_bin}"; do
     if [[ ! -x "${exe}" ]]; then
         echo "run_suite_demo_deployed: executable not found: ${exe}" >&2
-        echo "run_suite_demo_deployed: place nexigen-exec and ex_suite_app in ${bin_dir}" >&2
+        echo "run_suite_demo_deployed: place nexigen-exec, ex_suite_app, nexigen-recd and nexigen-sm in ${bin_dir}" >&2
         exit 1
     fi
 done
@@ -55,10 +58,48 @@ done
 run_dir="${output_dir}/run"
 artifacts_path="${output_dir}/artifacts"
 manifest="${root_dir}/suite.json"
+sm_manifest="${root_dir}/sm.json"
+session_root="${output_dir}/sessions"
 
 # --- fresh output tree ---
 rm -rf -- "${output_dir}"
-mkdir -p "${run_dir}" "${artifacts_path}"
+mkdir -p "${run_dir}" "${artifacts_path}" "${session_root}"
+
+stack_dir="${output_dir}/stack"
+mkdir -p "${stack_dir}/config"
+cat > "${stack_dir}/config/iceoryx2.toml" <<'TOML'
+[defaults.publish-subscribe]
+max-publishers = 16
+max-subscribers = 32
+max-nodes = 64
+TOML
+cd "${stack_dir}"
+
+cat > "${sm_manifest}" <<EOF
+{
+  "function_groups": [
+    {
+      "name": "demo",
+      "states": ["Off", "Running"],
+      "allowed_transitions": [
+        {"from": "Off", "to": "Running"},
+        {"from": "Running", "to": "Off"}
+      ],
+      "start_requires": [{"group": "RootFG", "state": "Run"}],
+      "transition_max_time_ms": 1000,
+      "preparation_timeout_ms": 500,
+      "application_group": true
+    }
+  ],
+  "requester_priorities": [
+    {"requester_id": "sm", "priority": 10}
+  ],
+  "metrics_flush_interval_ms": 200,
+  "startup_timeout_ms": 5000,
+  "bg_thread": {"cpus": [3], "name": "sm-bg"},
+  "audit_thread": {"cpus": [3], "name": "sm-audit"}
+}
+EOF
 
 # --- generate the manifest (settings_path is relative to suite.json) ---
 cat > "${manifest}" <<EOF
@@ -74,14 +115,45 @@ cat > "${manifest}" <<EOF
   "suite_restart_delay_s": ${suite_restart_delay_s},
   "function_groups": [
     { "name": "RootFG", "states": ["Off", "Startup", "Verify", "Run", "Shutdown", "Restart"], "initial_state": "Startup" },
-    { "name": "demo", "states": ["Off", "Running"], "initial_state": "Running" }
+    { "name": "demo", "states": ["Off", "Running"], "initial_state": "Off" }
   ],
   "apps": [
+    {
+      "app": "recd",
+      "instance": "1",
+      "command": "${recd_bin}",
+      "function_group": "RootFG",
+      "type": "daemon",
+      "startup_configs": [
+        { "state": "Startup", "args": ["--session-root", "${session_root}", "--run-id", "run-demo", "--app-name", "recd"] },
+        { "state": "Verify", "args": ["--session-root", "${session_root}", "--run-id", "run-demo", "--app-name", "recd"] },
+        { "state": "Run", "args": ["--session-root", "${session_root}", "--run-id", "run-demo", "--app-name", "recd"] },
+        { "state": "Shutdown", "args": ["--session-root", "${session_root}", "--run-id", "run-demo", "--app-name", "recd"] },
+        { "state": "Restart", "args": ["--session-root", "${session_root}", "--run-id", "run-demo", "--app-name", "recd"] }
+      ],
+      "impact_on_app_suite_operability": "failure"
+    },
+    {
+      "app": "sm",
+      "instance": "1",
+      "command": "${sm_bin}",
+      "function_group": "RootFG",
+      "type": "daemon",
+      "startup_configs": [
+        { "state": "Startup", "args": ["--config", "${sm_manifest}", "--app-name", "sm"], "dependencies": [{ "process": "recd", "state": "running" }] },
+        { "state": "Verify", "args": ["--config", "${sm_manifest}", "--app-name", "sm"], "dependencies": [{ "process": "recd", "state": "running" }] },
+        { "state": "Run", "args": ["--config", "${sm_manifest}", "--app-name", "sm"], "dependencies": [{ "process": "recd", "state": "running" }] },
+        { "state": "Shutdown", "args": ["--config", "${sm_manifest}", "--app-name", "sm"], "dependencies": [{ "process": "recd", "state": "running" }] },
+        { "state": "Restart", "args": ["--config", "${sm_manifest}", "--app-name", "sm"], "dependencies": [{ "process": "recd", "state": "running" }] }
+      ],
+      "impact_on_app_suite_operability": "failure"
+    },
     {
       "app": "worker",
       "instance": "1",
       "command": "${app_bin}",
       "function_group": "demo",
+      "reporting": false,
       "startup_configs": [
         {
           "state": "Running",
@@ -95,6 +167,7 @@ cat > "${manifest}" <<EOF
       "instance": "1",
       "command": "${app_bin}",
       "function_group": "demo",
+      "reporting": false,
       "startup_configs": [
         {
           "state": "Running",
@@ -110,6 +183,7 @@ cat > "${manifest}" <<EOF
       "instance": "1",
       "command": "${app_bin}",
       "function_group": "demo",
+      "reporting": false,
       "startup_configs": [
         {
           "state": "Running",
@@ -126,6 +200,15 @@ echo "run_suite_demo_deployed: manifest=${manifest}"
 echo "run_suite_demo_deployed: bin=${bin_dir} global=${global_settings} local=${local_settings}"
 echo "run_suite_demo_deployed: starting suite '${suite_id}' (degrade_exit=${degrade_exit_s}s, failure_abort=${failure_abort_s}s)"
 "${execution_manager_bin}" start --config "${manifest}"
+
+sm_log="${artifacts_path}/${suite_id}/sm/1/attempt-0001/stdout.log"
+for _ in $(seq 1 100); do
+    grep -q "nexigen-sm: ready" "${sm_log}" 2>/dev/null && break
+    sleep 0.1
+done
+if [[ -x "${trigger_helper}" && -f "${sm_log}" ]] && grep -q "nexigen-sm: ready" "${sm_log}"; then
+    "${trigger_helper}" demo Running sm Success >/dev/null || true
+fi
 
 echo
 echo "run_suite_demo_deployed: observe with:"

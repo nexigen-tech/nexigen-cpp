@@ -66,16 +66,16 @@ app_pid=$!
 wait_for_process_service "$app_pid" "Nexigen/Example/Quickstart/In" "quickstart app"
 wait_for_process_service "$app_pid" "Nexigen/Example/Quickstart/Out" "quickstart app"
 "${recd_bin}" --session-root "${root}/session" \
-    --service-metrics nexigen/metrics/stream \
-    --service-traces nexigen/trace/stream \
+    --service-metrics Nexigen/Metrics/nexigen \
+    --service-traces Nexigen/Tracing/nexigen \
     --event-service Nexigen/Example/Quickstart/In \
     --event-service Nexigen/Example/Quickstart/Out >"${root}/recd.out" 2>&1 &
 rec_pid=$!
 wait_for_session "${root}/session" "$rec_pid" "collector"
 wait_for_process_service "$rec_pid" "Nexigen/Example/Quickstart/Out" "collector"
 # @scenario recorder/telemetry-capture#Custom service names are honoured
-wait_for_process_service "$rec_pid" "nexigen/metrics/stream" "collector"
-wait_for_process_service "$rec_pid" "nexigen/trace/stream" "collector"
+wait_for_process_service "$rec_pid" "Nexigen/Metrics/nexigen" "collector"
+wait_for_process_service "$rec_pid" "Nexigen/Tracing/nexigen" "collector"
 "${sender_bin}"
 kill -TERM "${app_pid}" 2>/dev/null || true
 wait "${app_pid}" 2>/dev/null || true

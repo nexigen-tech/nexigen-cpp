@@ -63,11 +63,29 @@ std::string LsmErrorRecovery::to_string() const {
                        fallback_state, actions.size());
 }
 
+std::string LsmOnState::to_string() const {
+    return std::format("LsmOnState(state={}, actions={})", state, actions.size());
+}
+
 std::string LightweightStateMachineConfig::to_string() const {
+    std::string triggers;
+    for (std::size_t i = 0; i < on_state.size(); ++i) {
+        if (i != 0U) {
+            triggers += ", ";
+        }
+        triggers += on_state[i].state + ":[";
+        for (std::size_t action = 0; action < on_state[i].actions.size(); ++action) {
+            if (action != 0U) {
+                triggers += ",";
+            }
+            triggers += std::to_string(on_state[i].actions[action]);
+        }
+        triggers += "]";
+    }
     return std::format("LightweightStateMachineConfig(name={}, function_group={}, states={}, "
-                       "transitions={}, actions={}, recovery={})",
+                       "transitions={}, actions={}, recovery={}, on_state=[{}])",
                        name, function_group, states.size(), transitions.size(), actions.size(),
-                       error_recovery.size());
+                       error_recovery.size(), triggers);
 }
 
 [[nodiscard]] bool valid_action_indices(const std::vector<LsmAction>& actions,
@@ -87,22 +105,46 @@ std::string LightweightStateMachineConfig::to_string() const {
     return false;
 }
 
+[[nodiscard]] bool valid_transition(const std::vector<std::string>& states,
+                                    const std::vector<LsmAction>& actions,
+                                    const LsmTransition& transition) noexcept {
+    return states_contain(states, transition.from) && states_contain(states, transition.to) &&
+           valid_action_indices(actions, transition.actions);
+}
+
+[[nodiscard]] bool valid_recovery(const std::vector<std::string>& states,
+                                  const std::vector<LsmAction>& actions,
+                                  const LsmErrorRecovery& rule) noexcept {
+    return states_contain(states, rule.from) && states_contain(states, rule.fallback_state) &&
+           valid_action_indices(actions, rule.actions);
+}
+
+[[nodiscard]] bool valid_on_state(const std::vector<std::string>& states,
+                                  const std::vector<LsmAction>& actions,
+                                  const LsmOnState& entry) noexcept {
+    return states_contain(states, entry.state) && valid_action_indices(actions, entry.actions);
+}
+
+template <class Item, class Validator>
+[[nodiscard]] bool all_valid(const std::vector<Item>& items, const std::vector<std::string>& states,
+                             const std::vector<LsmAction>& actions, Validator validator) noexcept {
+    return std::all_of(items.begin(), items.end(),
+                       [&](const Item& item) { return validator(states, actions, item); });
+}
+
 core::Status LightweightStateMachineConfig::validate() const noexcept {
     if (name.empty() || function_group.empty() || states.empty() ||
         !states_contain(states, initial_state) || has_duplicate_states(states)) {
         return std::unexpected(core::ErrorCode::InvalidArgument);
     }
-    for (const LsmTransition& transition : transitions) {
-        if (!states_contain(states, transition.from) || !states_contain(states, transition.to) ||
-            !valid_action_indices(actions, transition.actions)) {
-            return std::unexpected(core::ErrorCode::InvalidArgument);
-        }
+    if (!all_valid(transitions, states, actions, valid_transition)) {
+        return std::unexpected(core::ErrorCode::InvalidArgument);
     }
-    for (const LsmErrorRecovery& rule : error_recovery) {
-        if (!states_contain(states, rule.from) || !states_contain(states, rule.fallback_state) ||
-            !valid_action_indices(actions, rule.actions)) {
-            return std::unexpected(core::ErrorCode::InvalidArgument);
-        }
+    if (!all_valid(error_recovery, states, actions, valid_recovery)) {
+        return std::unexpected(core::ErrorCode::InvalidArgument);
+    }
+    if (!all_valid(on_state, states, actions, valid_on_state)) {
+        return std::unexpected(core::ErrorCode::InvalidArgument);
     }
     return {};
 }
@@ -171,6 +213,19 @@ bool LightweightStateMachine::reset_to(std::string_view state) noexcept {
     return true;
 }
 
+core::Status LightweightStateMachine::run_on_state(std::string_view target,
+                                                   std::string_view requester_id) {
+    for (const LsmOnState& entry : config_.on_state) {
+        if (entry.state != target) {
+            continue;
+        }
+        if (const core::Status actions = run_actions(entry.actions, requester_id); !actions) {
+            return actions;
+        }
+    }
+    return {};
+}
+
 core::Result<nexigen::contracts::TransitionResult>
 LightweightStateMachine::request(std::string_view target, std::string_view requester_id) {
     const auto transition =
@@ -185,7 +240,20 @@ LightweightStateMachine::request(std::string_view target, std::string_view reque
         recover(target, requester_id);
         return std::unexpected(actions.error());
     }
+    // In an LSM runtime the sink confirms the target state with the EM here;
+    // terminal failure or timeout skips adoption and every post-state trigger.
+    if (const core::Status confirmed =
+            sink_->confirm_transition(config_.function_group, target, requester_id);
+        !confirmed) {
+        recover(target, requester_id);
+        return std::unexpected(confirmed.error());
+    }
     current_ = std::string(target);
+    // Post-state triggers run only after the target state was adopted and the
+    // transition's action list (including any EM confirmation) succeeded.
+    if (const core::Status triggers = run_on_state(target, requester_id); !triggers) {
+        return std::unexpected(triggers.error());
+    }
     return nexigen::contracts::TransitionResult::Success;
 }
 
@@ -233,6 +301,30 @@ void from_json(const nlohmann::json& j, LsmErrorRecovery& value) noexcept {
     read_index_array(j, "actions", value.actions);
 }
 
+void to_json(nlohmann::json& j, const LsmOnState& value) {
+    j = nlohmann::json{{"state", value.state}, {"actions", value.actions}};
+}
+
+void from_json(const nlohmann::json& j, LsmOnState& value) noexcept {
+    if (!j.is_object()) {
+        return;
+    }
+    const auto state = j.find("state");
+    const auto actions = j.find("actions");
+    if (state == j.end() || !state->is_string() || actions == j.end() || !actions->is_array()) {
+        return;
+    }
+    std::vector<std::uint32_t> indices;
+    for (const auto& item : *actions) {
+        if (!item.is_number_unsigned()) {
+            return;
+        }
+        indices.push_back(item.get<std::uint32_t>());
+    }
+    value.state = state->get<std::string>();
+    value.actions = std::move(indices);
+}
+
 void to_json(nlohmann::json& j, const LightweightStateMachineConfig& value) {
     nlohmann::json actions = nlohmann::json::array();
     for (const LsmAction& action : value.actions) {
@@ -252,13 +344,98 @@ void to_json(nlohmann::json& j, const LightweightStateMachineConfig& value) {
         to_json(entry, rule);
         recovery.push_back(std::move(entry));
     }
+    nlohmann::json on_state = nlohmann::json::array();
+    for (const LsmOnState& entry : value.on_state) {
+        nlohmann::json item;
+        to_json(item, entry);
+        on_state.push_back(std::move(item));
+    }
     j = nlohmann::json{{"name", value.name},
                        {"function_group", value.function_group},
                        {"states", value.states},
                        {"initial_state", value.initial_state},
                        {"actions", std::move(actions)},
                        {"transitions", std::move(transitions)},
-                       {"error_recovery", std::move(recovery)}};
+                       {"error_recovery", std::move(recovery)},
+                       {"on_state", std::move(on_state)}};
+}
+
+void read_actions_field(const nlohmann::json& j, std::vector<LsmAction>& out) {
+    const auto it = j.find("actions");
+    if (it == j.end() || !it->is_array()) {
+        return;
+    }
+    std::vector<LsmAction> parsed;
+    for (const auto& entry : *it) {
+        LsmAction action;
+        from_json(entry, action);
+        parsed.push_back(std::move(action));
+    }
+    out = std::move(parsed);
+}
+
+void read_transitions_field(const nlohmann::json& j, std::vector<LsmTransition>& out) {
+    const auto it = j.find("transitions");
+    if (it == j.end() || !it->is_array()) {
+        return;
+    }
+    std::vector<LsmTransition> parsed;
+    for (const auto& entry : *it) {
+        LsmTransition transition;
+        from_json(entry, transition);
+        parsed.push_back(std::move(transition));
+    }
+    out = std::move(parsed);
+}
+
+void read_recovery_field(const nlohmann::json& j, std::vector<LsmErrorRecovery>& out) {
+    const auto it = j.find("error_recovery");
+    if (it == j.end() || !it->is_array()) {
+        return;
+    }
+    std::vector<LsmErrorRecovery> parsed;
+    for (const auto& entry : *it) {
+        LsmErrorRecovery rule;
+        from_json(entry, rule);
+        parsed.push_back(std::move(rule));
+    }
+    out = std::move(parsed);
+}
+
+[[nodiscard]] bool parse_on_state_entry(const nlohmann::json& entry, LsmOnState& item) noexcept {
+    if (!entry.is_object()) {
+        return false;
+    }
+    const auto state = entry.find("state");
+    const auto actions = entry.find("actions");
+    if (state == entry.end() || !state->is_string() || actions == entry.end() ||
+        !actions->is_array()) {
+        return false;
+    }
+    for (const auto& index : *actions) {
+        if (!index.is_number_unsigned()) {
+            return false;
+        }
+        item.actions.push_back(index.get<std::uint32_t>());
+    }
+    item.state = state->get<std::string>();
+    return true;
+}
+
+void read_on_state_field(const nlohmann::json& j, std::vector<LsmOnState>& out) {
+    const auto it = j.find("on_state");
+    if (it == j.end() || !it->is_array()) {
+        return;
+    }
+    std::vector<LsmOnState> parsed;
+    for (const auto& entry : *it) {
+        LsmOnState item;
+        if (!parse_on_state_entry(entry, item)) {
+            return;
+        }
+        parsed.push_back(std::move(item));
+    }
+    out = std::move(parsed);
 }
 
 void from_json(const nlohmann::json& j, LightweightStateMachineConfig& value) noexcept {
@@ -266,33 +443,10 @@ void from_json(const nlohmann::json& j, LightweightStateMachineConfig& value) no
     static_cast<void>(core::detail::read_string(j, "function_group", value.function_group));
     read_string_array(j, "states", value.states);
     static_cast<void>(core::detail::read_string(j, "initial_state", value.initial_state));
-    if (const auto it = j.find("actions"); it != j.end() && it->is_array()) {
-        std::vector<LsmAction> parsed;
-        for (const auto& entry : *it) {
-            LsmAction action;
-            from_json(entry, action);
-            parsed.push_back(std::move(action));
-        }
-        value.actions = std::move(parsed);
-    }
-    if (const auto it = j.find("transitions"); it != j.end() && it->is_array()) {
-        std::vector<LsmTransition> parsed;
-        for (const auto& entry : *it) {
-            LsmTransition transition;
-            from_json(entry, transition);
-            parsed.push_back(std::move(transition));
-        }
-        value.transitions = std::move(parsed);
-    }
-    if (const auto it = j.find("error_recovery"); it != j.end() && it->is_array()) {
-        std::vector<LsmErrorRecovery> parsed;
-        for (const auto& entry : *it) {
-            LsmErrorRecovery rule;
-            from_json(entry, rule);
-            parsed.push_back(std::move(rule));
-        }
-        value.error_recovery = std::move(parsed);
-    }
+    read_actions_field(j, value.actions);
+    read_transitions_field(j, value.transitions);
+    read_recovery_field(j, value.error_recovery);
+    read_on_state_field(j, value.on_state);
 }
 
 } // namespace nexigen::sm

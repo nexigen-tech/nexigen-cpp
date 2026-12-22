@@ -775,6 +775,10 @@ set_tests_properties(nexigen_exec_tests PROPERTIES TIMEOUT 600)
 # Юнит-тесты suite-манифеста, политики рестартов и артефактов.
 add_executable(nexigen_app_suite_tests exec/app_suite_test.cpp)
 target_link_libraries(nexigen_app_suite_tests PRIVATE nexigen_exec Threads::Threads)
+if(NEXIGEN_ENABLE_COM)
+    target_link_libraries(nexigen_app_suite_tests PRIVATE nexigen_exec_control nexigen_com)
+    target_compile_definitions(nexigen_app_suite_tests PRIVATE NEXIGEN_TEST_HAS_COM=1)
+endif()
 
 add_test(NAME nexigen_app_suite_tests COMMAND nexigen_app_suite_tests)
 set_tests_properties(nexigen_app_suite_tests PROPERTIES TIMEOUT 900)
@@ -1065,6 +1069,18 @@ if(NEXIGEN_ENABLE_COM)
         set_tests_properties(nexigen_recd_cli PROPERTIES
             TIMEOUT 60 LABELS "tools")
         nexigen_test_mutual_exclusion(nexigen_recd_cli)
+
+        # Recorder readiness reporting contract: runtime EM event listener
+        # checks Running after initialization, none on failure, none unnamed.
+        add_executable(nexigen_recd_ready_probe tools/recd_ready_probe.cpp)
+        target_link_libraries(nexigen_recd_ready_probe PRIVATE nexigen_com Threads::Threads)
+        add_test(NAME nexigen_recd_ready
+            COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tools/recd_ready_test.sh
+                    $<TARGET_FILE:nexigen-recd>
+                    $<TARGET_FILE:nexigen_recd_ready_probe>)
+        set_tests_properties(nexigen_recd_ready PROPERTIES
+            TIMEOUT 60 LABELS "tools")
+        nexigen_test_mutual_exclusion(nexigen_recd_ready)
     endif()
 
     add_executable(nexigen_recd_schema_producer tools/recd_schema_producer.cpp)

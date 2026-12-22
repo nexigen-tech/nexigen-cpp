@@ -900,12 +900,12 @@ void test_settings_initialize() {
     NX_CHECK(logger.quiesce().has_value());
 
     // apply_to leaves the transport identity and ice-only limits untouched.
+    settings.sinks.iceoryx2.throttle = logging::ThrottleConfig{true, 5U, 1'000'000'000ULL};
     logging::Iceoryx2LoggerConfig cfg;
     cfg.service_name = "Nexigen/Test/PreservedIdentity";
     cfg.app_id = nexigen::core::AppId::from_literal("KEEP");
     cfg.max_subscribers = logging::kLogServiceMaxSubscribers;
     cfg.history_size = logging::kLogServiceHistoryDepth;
-    cfg.throttle = logging::ThrottleConfig{true, 5U, 1'000'000'000ULL};
     NX_CHECK(logging::apply_to(settings, cfg).has_value());
     // @scenario logging/logging-settings#Iceoryx2 transport identity is applied separately
     NX_CHECK(cfg.service_name == "Nexigen/Test/PreservedIdentity");
@@ -923,6 +923,7 @@ void test_settings_initialize() {
     too_big.ring_capacity_set = true;
     too_big.options.spsc_ring_buffer_capacity = 128U; // > this logger's 64
     logging::Iceoryx2Logger<64, 128> rejected;
+    // @scenario logging/logger-options#Explicit capacity above the instantiation is rejected
     const core::Status status = rejected.initialize(too_big);
     NX_CHECK(!status.has_value());
     if (!status.has_value()) {

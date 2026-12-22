@@ -306,7 +306,7 @@ if(NEXIGEN_ENABLE_COM)
     # nexigen-recd — telemetry session recorder (change record-telemetry-sessions).
     add_executable(nexigen-recd nexigen-recd/main.cpp)
     target_link_libraries(nexigen-recd PRIVATE
-        nexigen_recorder_com nexigen_chrono Threads::Threads)
+        nexigen_recorder_com nexigen_chrono nexigen_sm Threads::Threads)
 
     add_test(NAME nexigen_recd_help COMMAND nexigen-recd --help)
     set_tests_properties(nexigen_recd_help PROPERTIES TIMEOUT 60 LABELS "tools")

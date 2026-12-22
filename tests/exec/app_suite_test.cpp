@@ -1588,9 +1588,10 @@ void test_start_status_stop() {
         // @scenario exec/instance-lifecycle#Separate artifact root moves runtime streams
         NX_CHECK(file_exists(app.artifact_dir + "/stdout.log"));
         NX_CHECK(file_exists(app.artifact_dir + "/stderr.log"));
-        NX_CHECK(file_exists(app.artifact_dir + "/app.jsonl"));
-        NX_CHECK(file_exists(app.artifact_dir + "/metrics.jsonl"));
-        NX_CHECK(file_exists(app.artifact_dir + "/traces.jsonl"));
+        // @scenario exec/app-suite#File telemetry streams are not pre-created
+        NX_CHECK(!file_exists(app.artifact_dir + "/app.jsonl"));
+        NX_CHECK(!file_exists(app.artifact_dir + "/metrics.jsonl"));
+        NX_CHECK(!file_exists(app.artifact_dir + "/traces.jsonl"));
         // @scenario exec/instance-lifecycle#Four settings files are written
         NX_CHECK(file_exists(app.instance_dir + "/settings/logging.json"));
         NX_CHECK(file_exists(app.instance_dir + "/settings/metrics.json"));
@@ -1598,7 +1599,6 @@ void test_start_status_stop() {
         NX_CHECK(file_exists(app.instance_dir + "/settings/chrono.json"));
         NX_CHECK(file_exists(app.instance_dir + "/settings/supervision.json"));
         NX_CHECK(file_exists(app.instance_dir + "/settings/application.json"));
-        // @scenario exec/app-suite#Four settings files are written
         // @scenario exec/app-suite#Six settings files are written
         check_attempt_settings_documents(app);
     }
@@ -1636,17 +1636,22 @@ void test_start_status_stop() {
         exec::read_json_file(alpha.instance_dir + "/settings/logging.json");
     NX_CHECK(logging_document.has_value());
     if (logging_document) {
-        // @scenario exec/instance-lifecycle#Artifact root relocates sink paths
-        NX_CHECK((*logging_document)["log_root_directory"] == alpha.artifact_dir);
-        NX_CHECK((*logging_document)["sink"]["path"] == alpha.artifact_dir + "/app.jsonl");
+        // @scenario exec/app-suite#Iceoryx2-only snapshot is generated
+        NX_CHECK((*logging_document).contains("sinks"));
+        NX_CHECK((*logging_document)["sinks"].contains("iceoryx2"));
+        NX_CHECK(!(*logging_document)["sinks"].contains("file"));
+        NX_CHECK(!logging_document->contains("log_root_directory"));
+        NX_CHECK(!logging_document->contains("sink"));
     }
     for (const auto* name : {"metrics.json", "tracing.json"}) {
         const auto settings_document =
             exec::read_json_file(alpha.instance_dir + "/settings/" + std::string(name));
         NX_CHECK(settings_document.has_value());
         if (settings_document) {
-            const std::string sink = (*settings_document)["sink"]["path"].get<std::string>();
-            NX_CHECK(sink.rfind(alpha.artifact_dir + "/", 0) == 0);
+            NX_CHECK((*settings_document).contains("sinks"));
+            NX_CHECK((*settings_document)["sinks"].contains("iceoryx2"));
+            NX_CHECK(!(*settings_document)["sinks"].contains("file"));
+            NX_CHECK(!settings_document->contains("sink"));
         }
     }
 
@@ -2040,20 +2045,21 @@ void test_settings_precedence() {
     std::filesystem::create_directories(app_global, error);
     {
         nlohmann::json document{
-            {"log_root_directory", global},
-            {"app_name", "x"},
             {"initial_log_level", "debug"},
-            {"sink", {{"path", global + "/outside-app.jsonl"}, {"append", true}}}};
+            {"sinks",
+             {{"file", {{"log_root_directory", global}, {"max_file_size_bytes", 104857600}}}}}};
         NX_CHECK(exec::write_json_file(global + "/logging.json", document).has_value());
     }
     {
         nlohmann::json document{
-            {"sink", {{"path", global + "/outside-metrics.jsonl"}, {"append", false}}}};
+            {"sinks",
+             {{"file", {{"path", global + "/outside-metrics.jsonl"}, {"append", false}}}}}};
         NX_CHECK(exec::write_json_file(global + "/metrics.json", document).has_value());
     }
     {
         nlohmann::json document{
-            {"sink", {{"path", global + "/outside-traces.jsonl"}, {"append", false}}}};
+            {"sinks",
+             {{"file", {{"path", global + "/outside-traces.jsonl"}, {"rotation", "None"}}}}}};
         NX_CHECK(exec::write_json_file(global + "/tracing.json", document).has_value());
     }
     {
@@ -2075,14 +2081,13 @@ void test_settings_precedence() {
         NX_CHECK(exec::write_json_file(global + "/supervision.json", document).has_value());
     }
     {
-        nlohmann::json document{
-            {"initial_log_level", "warning"},
-            {"sink", {{"path", local + "/outside-local.jsonl"}, {"append", true}}}};
+        nlohmann::json document{{"initial_log_level", "warning"},
+                                {"sinks", {{"file", {{"log_root_directory", local}}}}}};
         NX_CHECK(exec::write_json_file(local + "/logging.json", document).has_value());
     }
     {
-        nlohmann::json document{
-            {"log_root_directory", app_global}, {"app_name", "x"}, {"initial_log_level", "fatal"}};
+        nlohmann::json document{{"initial_log_level", "fatal"},
+                                {"sinks", {{"file", {{"log_root_directory", app_global}}}}}};
         NX_CHECK(exec::write_json_file(app_global + "/logging.json", document).has_value());
     }
 
@@ -2144,18 +2149,21 @@ void test_settings_precedence() {
         if (suite_default_logging) {
             // @scenario exec/app-suite#Suite settings apply by default
             NX_CHECK((*suite_default_logging)["initial_log_level"] == "debug");
-            NX_CHECK((*suite_default_logging)["log_root_directory"] ==
+            // @scenario exec/app-suite#Sink paths point into the attempt directory
+            // @scenario exec/instance-lifecycle#Artifact root relocates sink paths
+            // @scenario exec/app-suite#Explicit file sink remains possible
+            NX_CHECK((*suite_default_logging)["sinks"]["file"]["log_root_directory"] ==
                      suite_default_app.artifact_dir);
             // @scenario exec/app-suite#External sink paths are overridden
-            NX_CHECK((*suite_default_logging)["sink"]["path"] ==
-                     suite_default_app.artifact_dir + "/app.jsonl");
+            NX_CHECK((*suite_default_logging)["sinks"]["file"]["log_root_directory"] ==
+                     suite_default_app.artifact_dir);
         }
         if (suite_default_metrics) {
-            NX_CHECK((*suite_default_metrics)["sink"]["path"] ==
+            NX_CHECK((*suite_default_metrics)["sinks"]["file"]["path"] ==
                      suite_default_app.artifact_dir + "/metrics.jsonl");
         }
         if (suite_default_tracing) {
-            NX_CHECK((*suite_default_tracing)["sink"]["path"] ==
+            NX_CHECK((*suite_default_tracing)["sinks"]["file"]["path"] ==
                      suite_default_app.artifact_dir + "/traces.jsonl");
         }
         if (suite_default_chrono) {
@@ -2173,8 +2181,8 @@ void test_settings_precedence() {
         }
         if (inherited_logging) {
             NX_CHECK((*inherited_logging)["initial_log_level"] == "warning");
-            NX_CHECK((*inherited_logging)["sink"]["path"] ==
-                     inherited_app.artifact_dir + "/app.jsonl");
+            NX_CHECK((*inherited_logging)["sinks"]["file"]["log_root_directory"] ==
+                     inherited_app.artifact_dir);
         }
         if (overridden_logging) {
             NX_CHECK((*overridden_logging)["initial_log_level"] == "error");
@@ -2182,8 +2190,8 @@ void test_settings_precedence() {
         if (replaced_logging) {
             // @scenario exec/app-suite#Application directory replaces the suite directory
             NX_CHECK((*replaced_logging)["initial_log_level"] == "fatal");
-            NX_CHECK((*replaced_logging)["sink"]["path"] ==
-                     find_app(status, "replaced").artifact_dir + "/app.jsonl");
+            NX_CHECK((*replaced_logging)["sinks"]["file"]["log_root_directory"] ==
+                     find_app(status, "replaced").artifact_dir);
         }
         NX_CHECK(exec::stop_suite(suite_dir, 2).has_value());
     }
@@ -2250,8 +2258,9 @@ void test_not_impact_retries_new_attempts() {
         const std::string number = std::to_string(attempt);
         NX_CHECK(read_text(attempt_dir + "/stdout.log") == "out-" + number + "\n");
         NX_CHECK(read_text(attempt_dir + "/stderr.log") == "err-" + number + "\n");
+        // @scenario exec/app-suite#Iceoryx2-only attempt creates only process streams
         for (const char* stream : {"app.jsonl", "metrics.jsonl", "traces.jsonl"}) {
-            NX_CHECK(file_exists(attempt_dir + "/" + stream));
+            NX_CHECK(!file_exists(attempt_dir + "/" + stream));
         }
     }
     // @scenario exec/app-suite#Control files stay in the instance directory
@@ -2570,9 +2579,8 @@ void test_execution_manager_logging_and_affinity() {
     std::filesystem::create_directories(settings, error);
     {
         std::ofstream output(settings + "/logging.json", std::ios::binary | std::ios::trunc);
-        output
-            << R"({"initial_log_level":"error","log_root_directory":"/tmp/opencode/not-this-dir",)"
-               R"("app_name":"from-settings"})";
+        output << R"({"initial_log_level":"error","sinks":{"file":{"log_root_directory":)"
+                  R"("/tmp/opencode/not-this-dir"}},"app_name":"from-settings"})";
     }
     manifest.settings_path = settings;
     manifest.execution_manager_control_thread.set_cpus(
@@ -2821,6 +2829,36 @@ void test_root_function_group_validation() {
     first_config(platform).args = {"-c", "exit 0"};
     good.apps.push_back(std::move(platform));
     NX_CHECK(exec::validate_suite_manifest(good).has_value());
+
+    // RootFG foundation processes are ordinary manifest apps with same-group
+    // process dependencies.
+    exec::SuiteManifest foundation = base_manifest(root, artifacts);
+    exec::FunctionGroupConfig foundation_root{};
+    foundation_root.name = "RootFG";
+    foundation_root.states = {"Off", "Startup", "Verify", "Run", "Shutdown", "Restart"};
+    foundation_root.initial_state = "Startup";
+    foundation.function_groups.push_back(foundation_root);
+    const auto add_foundation_app = [&](const char* name, const char* dependency) {
+        exec::AppSpec app =
+            app_spec(name, "1", "/bin/true", exec::ImpactOnAppSuiteOperability::Not_impact);
+        app.function_group = "RootFG";
+        app.reporting = true;
+        app.startup_configs.clear();
+        exec::StateDependentStartupConfig config;
+        config.state = "Startup";
+        if (dependency != nullptr) {
+            config.dependencies.push_back(
+                exec::ExecutionDependency{dependency, exec::ProcessState::Running});
+        }
+        app.startup_configs.push_back(std::move(config));
+        foundation.apps.push_back(std::move(app));
+    };
+    add_foundation_app("chronod", nullptr);
+    add_foundation_app("recd", "chronod");
+    add_foundation_app("sm", "recd");
+    add_foundation_app("phmd", "recd");
+    // @scenario exec/root-function-group#Foundation processes are RootFG applications
+    NX_CHECK(exec::validate_suite_manifest(foundation).has_value());
 
     exec::SuiteManifest missing = good;
     missing.function_groups.back().states = {"Off", "Startup", "Run", "Shutdown", "Restart"};
@@ -3610,7 +3648,7 @@ void check_shared_restart_attempt_files(const std::string& artifacts, const std:
             NX_CHECK(read_text(attempt_dir + "/stderr.log") ==
                      std::string(name) + "-err-" + number + "\n");
             for (const char* stream : {"app.jsonl", "metrics.jsonl", "traces.jsonl"}) {
-                NX_CHECK(file_exists(attempt_dir + "/" + stream));
+                NX_CHECK(!file_exists(attempt_dir + "/" + stream));
             }
         }
     }
@@ -3807,6 +3845,7 @@ void test_effective_log_level_scenarios() {
         NX_CHECK((*override_logging)["initial_log_level"] == "warning");
     }
     // The explicit child environment override wins over the snapshot value.
+    // @scenario exec/app-suite#Explicit child environment override wins over snapshot
     NX_CHECK(contains(read_text(override_app.artifact_dir + "/stdout.log"), "LEVEL=trace"));
     NX_CHECK(exec::stop_suite(suite_dir, 2).has_value());
     remove_tree(root);
@@ -3903,7 +3942,6 @@ void test_attempt_settings_paths_for_attempt2() {
              exec::attempt_dir_path(artifacts, manifest.suite_id, "sink_app", "1", 2U));
     NX_CHECK(exec::create_instance_dir(instance_dir).has_value());
     const app::TelemetryPaths resolved{"/outside/metrics.jsonl", "/outside/traces.jsonl"};
-    // @scenario exec/app-suite#Sink paths point into the attempt directory
     NX_CHECK(exec::generate_settings(instance_dir, plan.artifact_dir, resolved).has_value());
     const auto logging = exec::read_json_file(instance_dir + "/settings/logging.json");
     const auto metrics = exec::read_json_file(instance_dir + "/settings/metrics.json");
@@ -3912,14 +3950,18 @@ void test_attempt_settings_paths_for_attempt2() {
     NX_CHECK(metrics.has_value());
     NX_CHECK(tracing.has_value());
     if (logging) {
-        NX_CHECK((*logging)["log_root_directory"] == plan.artifact_dir);
-        NX_CHECK((*logging)["sink"]["path"] == plan.artifact_dir + "/app.jsonl");
+        NX_CHECK((*logging)["sinks"]["file"]["log_root_directory"] == plan.artifact_dir);
+        NX_CHECK((*logging)["sinks"]["iceoryx2"].contains("service_name"));
+        NX_CHECK(!logging->contains("log_root_directory"));
+        NX_CHECK(!logging->contains("sink"));
     }
     if (metrics) {
-        NX_CHECK((*metrics)["sink"]["path"] == plan.artifact_dir + "/metrics.jsonl");
+        NX_CHECK((*metrics)["sinks"]["file"]["path"] == plan.artifact_dir + "/metrics.jsonl");
+        NX_CHECK(!metrics->contains("sink"));
     }
     if (tracing) {
-        NX_CHECK((*tracing)["sink"]["path"] == plan.artifact_dir + "/traces.jsonl");
+        NX_CHECK((*tracing)["sinks"]["file"]["path"] == plan.artifact_dir + "/traces.jsonl");
+        NX_CHECK(!tracing->contains("sink"));
     }
     remove_tree(root);
     remove_tree(artifacts);
@@ -4733,7 +4775,7 @@ void test_runtime_log_failure_continues() {
     std::filesystem::create_directories(settings, error);
     {
         std::ofstream output(settings + "/logging.json", std::ios::binary | std::ios::trunc);
-        output << R"({"max_file_size_bytes":64})";
+        output << R"({"sinks":{"file":{"log_root_directory":"./logs","max_file_size_bytes":64}}})";
     }
     exec::SuiteManifest manifest = base_manifest(root, artifacts);
     manifest.settings_path = settings;
@@ -4846,6 +4888,173 @@ void test_application_tick_purity() {
     NX_CHECK(logging_clean);
 }
 
+void test_rootfg_launch_and_startup_gate() {
+    // --- RootFG launch plan omits application flags and snapshot.
+    const std::string root = unique_dir("rootfg_launch");
+    const std::string artifacts = unique_dir("rootfg_launch_artifacts");
+    exec::SuiteManifest manifest = base_manifest(root, artifacts);
+    exec::FunctionGroupConfig root_group;
+    root_group.name = "RootFG";
+    root_group.states = {"Off", "Startup", "Verify", "Run", "Shutdown", "Restart"};
+    root_group.initial_state = "Startup";
+    manifest.function_groups.push_back(root_group);
+
+    exec::AppSpec recd =
+        app_spec("recd", "1", "/bin/sh", exec::ImpactOnAppSuiteOperability::Not_impact);
+    recd.function_group = "RootFG";
+    recd.app_id = "RECD";
+    first_config(recd).state = "Startup";
+    first_config(recd).args = {"-c",
+                               "printf 'ARGV='; printf '%s ' \"$@\"; printf '\\n'; "
+                               "printf 'CUSTOM=%s\\n' \"$CUSTOM_ENV\"; exit 0",
+                               "sh", "explicit-arg"};
+    first_config(recd).env = {{"CUSTOM_ENV", "visible"}};
+    manifest.apps.push_back(recd);
+
+    const exec::detail::SuiteLaunchPlan plan = exec::detail::resolve_suite_launch(
+        manifest, recd, first_config(recd), 1U, root + "/recd/1");
+    // @scenario exec/app-suite#RootFG daemon receives only its manifest arguments
+    NX_CHECK(plan.options.settings_snapshot_dir.empty());
+    NX_CHECK(plan.options.app_id.text().empty());
+    NX_CHECK(std::find(plan.command.begin(), plan.command.end(), "--settings") ==
+             plan.command.end());
+    NX_CHECK(std::find(plan.command.begin(), plan.command.end(), "--app-id") == plan.command.end());
+    NX_CHECK(std::find(plan.command.begin(), plan.command.end(), "--app-name") ==
+             plan.command.end());
+    NX_CHECK(std::find(plan.command.begin(), plan.command.end(), "explicit-arg") !=
+             plan.command.end());
+
+    exec::ExecutionManager rootfg_manager;
+    NX_CHECK(
+        rootfg_manager.start(plan.identity, "recd", plan.command, 0, plan.options).has_value());
+    NX_CHECK(wait_until([&] { return file_exists(plan.artifact_dir + "/stdout.log"); }, 5000));
+    NX_CHECK(wait_until(
+        [&] {
+            return file_exists(plan.identity.instance_dir + "/exit.json") &&
+                   contains(read_text(plan.artifact_dir + "/stdout.log"), "CUSTOM=visible");
+        },
+        5000));
+    const std::string rootfg_output = read_text(plan.artifact_dir + "/stdout.log");
+    // @scenario exec/app-suite#RootFG daemon rejects nothing due to EM flags
+    NX_CHECK(contains(rootfg_output, "explicit-arg"));
+    NX_CHECK(!contains(rootfg_output, "--settings"));
+    NX_CHECK(!contains(rootfg_output, "--app-id"));
+    NX_CHECK(!contains(rootfg_output, "--app-name"));
+    NX_CHECK(contains(rootfg_output, "CUSTOM=visible"));
+    NX_CHECK(!file_exists(root + "/recd/1/settings/logging.json"));
+    remove_tree(root);
+    remove_tree(artifacts);
+
+    // --- A regular application still receives the snapshot path and flags.
+    {
+        const std::string reg_root = unique_dir("regular_launch");
+        const std::string reg_artifacts = unique_dir("regular_launch_artifacts");
+        exec::SuiteManifest regular_manifest = base_manifest(reg_root, reg_artifacts);
+        exec::AppSpec regular =
+            app_spec("worker", "1", "/bin/true", exec::ImpactOnAppSuiteOperability::Not_impact);
+        regular.app_id = "WRKR";
+        regular_manifest.apps.push_back(regular);
+        const exec::detail::SuiteLaunchPlan regular_plan = exec::detail::resolve_suite_launch(
+            regular_manifest, regular, first_config(regular), 1U, reg_root + "/worker/1");
+        // @scenario exec/app-suite#Regular application still receives the snapshot path
+        NX_CHECK(regular_plan.options.settings_snapshot_dir == reg_root + "/worker/1/settings");
+        NX_CHECK(regular_plan.options.app_id.text() == "WRKR");
+        remove_tree(reg_root);
+        remove_tree(reg_artifacts);
+    }
+
+    // --- RootFG Startup fails when the bound foundation process never reports.
+#if defined(NEXIGEN_TEST_HAS_COM)
+    exec::install_control_host_factory();
+    {
+        const std::string fail_root = unique_dir("rootfg_fail");
+        const std::string fail_artifacts = unique_dir("rootfg_fail_artifacts");
+        const std::string marker = fail_root + "/worker.started";
+        exec::SuiteManifest fail_manifest = base_manifest(fail_root, fail_artifacts);
+        exec::FunctionGroupConfig root_fg;
+        root_fg.name = "RootFG";
+        root_fg.states = {"Off", "Startup", "Verify", "Run", "Shutdown", "Restart"};
+        root_fg.initial_state = "Startup";
+        fail_manifest.function_groups.push_back(root_fg);
+        exec::AppSpec bound =
+            app_spec("recd", "1", "/bin/sh", exec::ImpactOnAppSuiteOperability::Not_impact);
+        bound.function_group = "RootFG";
+        bound.reporting = true;
+        first_config(bound).state = "Startup";
+        first_config(bound).startup_timeout_ms = 60;
+        first_config(bound).restart_attempts = 0;
+        first_config(bound).args = {"-c", "exec sleep 60"};
+        fail_manifest.apps.push_back(bound);
+        exec::AppSpec worker =
+            app_spec("worker", "1", "/bin/sh", exec::ImpactOnAppSuiteOperability::Not_impact);
+        first_config(worker).args = {"-c", "echo started > " + marker + "; exec sleep 60"};
+        fail_manifest.apps.push_back(worker);
+
+        std::string fail_suite_dir;
+        NX_CHECK(exec::start_suite(fail_manifest, fail_suite_dir).has_value());
+        if (file_exists(fail_suite_dir + "/suite.json")) {
+            // @scenario exec/root-function-group#Unready foundation blocks Startup
+            NX_CHECK(wait_until(
+                [&] {
+                    const exec::SuiteStatus status = read_status(fail_suite_dir);
+                    return status.state == exec::SuiteState::Degraded &&
+                           find_app(status, "worker").state !=
+                               nexigen::contracts::AppState::Running;
+                },
+                5000));
+            NX_CHECK(find_app(read_status(fail_suite_dir), "worker").state !=
+                     nexigen::contracts::AppState::Running);
+            NX_CHECK(!file_exists(marker));
+            NX_CHECK(exec::stop_suite(fail_suite_dir, 1).has_value());
+        }
+        remove_tree(fail_root);
+        remove_tree(fail_artifacts);
+    }
+    exec::set_control_host_factory(nullptr);
+#endif
+}
+
+void test_rootfg_startup_does_not_auto_start_groups() {
+#if defined(NEXIGEN_TEST_HAS_COM)
+    exec::install_control_host_factory();
+    const std::string root = unique_dir("rootfg_only_startup");
+    const std::string artifacts = unique_dir("rootfg_only_startup_artifacts");
+    const std::string marker = root + "/worker.started";
+    exec::SuiteManifest manifest = base_manifest(root, artifacts);
+    exec::FunctionGroupConfig root_group;
+    root_group.name = "RootFG";
+    root_group.states = {"Off", "Startup", "Verify", "Run", "Shutdown", "Restart"};
+    root_group.initial_state = "Startup";
+    manifest.function_groups.push_back(root_group);
+    exec::AppSpec platform =
+        app_spec("platform", "1", "/bin/true", exec::ImpactOnAppSuiteOperability::Not_impact);
+    platform.function_group = "RootFG";
+    platform.type = exec::ProcessType::Oneshot;
+    platform.reporting = false;
+    first_config(platform).state = "Startup";
+    manifest.apps.push_back(platform);
+    exec::AppSpec worker =
+        app_spec("worker", "1", "/bin/sh", exec::ImpactOnAppSuiteOperability::Not_impact);
+    first_config(worker).args = {"-c", "echo started > " + marker + "; exec sleep 60"};
+    manifest.apps.push_back(worker);
+
+    std::string suite_dir;
+    NX_CHECK(exec::start_suite(manifest, suite_dir).has_value());
+    if (file_exists(suite_dir + "/suite.json")) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(300));
+        // @scenario exec/root-function-group#Suite start does not auto-start application groups
+        // @scenario exec/app-suite#Application groups stay Off during RootFG Startup
+        NX_CHECK(!file_exists(marker));
+        const exec::SuiteStatus status = read_status(suite_dir);
+        NX_CHECK(find_app(status, "worker").state != nexigen::contracts::AppState::Running);
+        NX_CHECK(exec::stop_suite(suite_dir, 1).has_value());
+    }
+    remove_tree(root);
+    remove_tree(artifacts);
+    exec::set_control_host_factory(nullptr);
+#endif
+}
+
 int main() {
     run_suite("control_host_factory", test_control_host_factory_slot);
     run_suite("machinefg_validation", test_root_function_group_validation);
@@ -4906,6 +5115,8 @@ int main() {
     run_suite("application_settings_failures", test_application_settings_failures);
     run_suite("identifier_reuse", test_identifier_reuse_across_suites);
     run_suite("suite_serialization_contract", test_suite_serialization_contract);
+    run_suite("rootfg_launch_and_startup_gate", test_rootfg_launch_and_startup_gate);
+    run_suite("rootfg_startup_no_auto_start", test_rootfg_startup_does_not_auto_start_groups);
 
     // @scenario exec/app-suite#Existing app-suite tests pass unchanged
     NX_CHECK(g_failures == 0);

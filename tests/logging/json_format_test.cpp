@@ -170,15 +170,13 @@ void test_logging_json_rejections() {
     // LoggerOptions: non-object and wrong-typed keys leave the object untouched.
     {
         LoggerOptions cfg{};
-        cfg.log_root_directory = "/sentinel";
         cfg.initial_log_level = LogLevel::Error;
-        cfg.max_file_size_bytes = 123ULL;
         cfg.spsc_ring_buffer_capacity = 7U;
         cfg.message_capacity = 9U;
         cfg.max_producer_threads = 11U;
         cfg.worker_poll_interval_us = 17U;
         from_json(nlohmann::json::array(), cfg);
-        NX_CHECK(cfg.log_root_directory == "/sentinel");
+        NX_CHECK(cfg.initial_log_level == LogLevel::Error);
         from_json(nlohmann::json{{"log_root_directory", 5},
                                  {"initial_log_level", true},
                                  {"max_file_size_bytes", "x"},
@@ -190,18 +188,13 @@ void test_logging_json_rejections() {
                                  {"worker_poll_interval_us", "x"},
                                  {"spam_protection", "no"}},
                   cfg);
-        NX_CHECK(cfg.log_root_directory == "/sentinel");
         NX_CHECK(cfg.initial_log_level == LogLevel::Error);
-        NX_CHECK(cfg.max_file_size_bytes == 123ULL);
         NX_CHECK(cfg.spsc_ring_buffer_capacity == 7U);
         NX_CHECK(cfg.message_capacity == 9U);
         NX_CHECK(cfg.max_producer_threads == 11U);
         NX_CHECK(cfg.worker_poll_interval_us == 17U);
-        // Valid pieces still apply.
-        from_json(
-            nlohmann::json{{"log_root_directory", "/updated"}, {"initial_log_level", "warning"}},
-            cfg);
-        NX_CHECK(cfg.log_root_directory == "/updated");
+        // Valid pieces still apply; file-sink keys are not part of LoggerOptions.
+        from_json(nlohmann::json{{"initial_log_level", "warning"}}, cfg);
         NX_CHECK(cfg.initial_log_level == LogLevel::Warning);
     }
 

@@ -53,8 +53,9 @@ int main() {
 
     const std::string settings_path = std::string(k_root) + "/logging.json";
 
-    write_file(settings_path, std::string(R"({"log_root_directory":")") + std::string(k_root) +
-                                  R"(","initial_log_level":"debug","max_file_size_bytes":4096})");
+    write_file(settings_path, std::string(R"({"sinks":{"file":{"log_root_directory":")") +
+                                  std::string(k_root) +
+                                  R"(","max_file_size_bytes":4096}},"initial_log_level":"debug"})");
 
     Settings settings{};
     const auto loaded = load_logging_settings(SettingsPath{settings_path}, settings);

@@ -26,8 +26,9 @@ namespace nexigen::metrics {
 ///       configuration".
 struct Iceoryx2MetricSinkConfig {
     core::AppId app_id{core::AppId::from_literal("NEXG")}; ///< Code copied into `MetricFrame`.
-    std::string service_name{com::run_scoped_service(
-        "Metrics", "nexigen/metrics/stream")};     ///< Pub-sub service (≤ 511 B).
+    std::string service_name{com::run_scoped_service("Metrics", "Nexigen/Metrics/nexigen")};
+    ///< Pub-sub service derived from `NEXIGEN_RUN_ID` (`Nexigen/<run>/Metrics`) or
+    ///  the unscoped recorder default `Nexigen/Metrics/nexigen` (≤ 511 B).
     std::uint64_t subscriber_max_buffer_size{256}; ///< Burst depth (0 = service default 2).
 
     /// @brief Render the configuration as a cold-path diagnostic string.

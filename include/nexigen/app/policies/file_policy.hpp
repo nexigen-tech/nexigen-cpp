@@ -22,10 +22,11 @@ namespace nexigen::app::policies {
 
 /// @brief TelemetryCore policy that writes all telemetry to JSONL files.
 ///
-/// The logger uses `logging::Settings::options.log_root_directory` (hourly
-/// rotation by default); metric and trace sinks use the `sink` objects from
-/// their settings, with `app_name` stamped on every record. The application
-/// name comes from the infrastructure, not from the logging JSON.
+/// The logger reads `logging.sinks.file` (`log_root_directory` and
+/// `max_file_size_bytes`); metric and trace sinks use the `sinks.file`
+/// configurations from their settings, with `app_name` stamped on every
+/// record. The application name comes from the infrastructure, not from the
+/// logging JSON. A missing file sink is rejected with `InvalidArgument`.
 ///
 /// @note Declarations only; hook definitions live in
 ///       `nexigen/app/detail/policies_impl.hpp`.

@@ -48,7 +48,8 @@ decision for a topic before reading individual records.
   [ADR 0065](0065-compile-surface-wave5.md),
   [ADR 0079](0079-compile-surface-wave6.md),
   [ADR 0088](0088-logging-producer-header-split.md),
-  [ADR 0089](0089-header-size-cost-budget.md).
+  [ADR 0089](0089-header-size-cost-budget.md),
+  [ADR 0092](0092-suite-platform-orchestration-headers.md).
 - **JSON and serialization:**
   [ADR 0016](0016-json-free-vocabulary.md),
   [ADR 0031](0031-json-out-of-line-core.md),
@@ -191,3 +192,4 @@ decision for a topic before reading individual records.
 | [0089](0089-header-size-cost-budget.md) | Header-size cost budget — shrink-only registry and closure rows | Accepted | Compile surface |
 | [0090](0090-header-size-budget-zero.md) | Header-size budget zero — split the two oversized headers | Accepted | Compile surface |
 | [0091](0091-risk-based-traceability.md) | Risk-based traceability — per-capability tiers, floors and dated targets | Accepted | Quality gates |
+| [0092](0092-suite-platform-orchestration-headers.md) | Nested sink-settings headers raise the public-header ceiling | Accepted | Compile surface |

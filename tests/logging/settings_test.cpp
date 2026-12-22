@@ -1,5 +1,6 @@
 // nexigen::logging — settings vocabulary, single-file loader, env overrides and
-// settings→config mapping (change simplify-settings-sources).
+// settings→config mapping (change simplify-settings-sources; suite-platform-
+// orchestration nested sinks).
 #include "logging_test_support.hpp"
 
 #include <type_traits>
@@ -13,6 +14,8 @@
 #include <vector>
 
 #include <unistd.h>
+
+#include <nexigen/logging/iceoryx2_logger_config.hpp>
 
 namespace {
 
@@ -86,13 +89,15 @@ void test_settings_vocabulary() {
         NX_CHECK(std::format("{}", diag) == diag_text);
     }
 
-    // Settings: every presence flag, JSON and formatter.
+    // Settings: every presence flag, nested sinks, JSON and formatter.
     Settings settings{};
     settings.loaded = true;
     settings.ring_capacity_set = true;
     settings.max_threads_set = true;
     settings.message_capacity_set = true;
     settings.max_file_size_set = true;
+    settings.sinks.file = FileSinkSettings{"/var/log/hil", 4096ULL};
+    settings.sinks.iceoryx2.service_name = "Nexigen/Log/nexigen";
     settings.diagnostics.push_back(diag);
     const std::string settings_text = settings.to_string();
     // @scenario logging/logging-settings#Settings render every presence flag
@@ -101,6 +106,8 @@ void test_settings_vocabulary() {
     NX_CHECK(settings_text.find("max_threads_set=true") != std::string::npos);
     NX_CHECK(settings_text.find("message_capacity_set=true") != std::string::npos);
     NX_CHECK(settings_text.find("max_file_size_set=true") != std::string::npos);
+    NX_CHECK(settings_text.find("sinks=") != std::string::npos);
+    NX_CHECK(settings_text.find("Nexigen/Log/nexigen") != std::string::npos);
     NX_CHECK(to_string(settings) == settings_text);
     nlohmann::json settings_json;
     to_json(settings_json, settings);
@@ -112,6 +119,12 @@ void test_settings_vocabulary() {
     NX_CHECK(!settings_json.contains("worker_thread_set"));
     NX_CHECK(!settings_json.contains("worker_cpus_set"));
     NX_CHECK(!settings_json.contains("global_loaded"));
+    NX_CHECK(!settings_json.contains("log_root_directory"));
+    NX_CHECK(!settings_json.contains("sink"));
+    // @scenario logging/logging-settings#Sink configuration is serialized canonically
+    NX_CHECK(settings_json["sinks"]["iceoryx2"]["service_name"] == "Nexigen/Log/nexigen");
+    NX_CHECK(settings_json["sinks"]["file"]["log_root_directory"] == "/var/log/hil");
+    NX_CHECK(settings_json["sinks"]["file"]["max_file_size_bytes"] == 4096ULL);
     NX_CHECK(settings_json["diagnostics"].size() == 1U);
     // @scenario logging/logging-settings#Settings format through std::format
     NX_CHECK(std::format("{}", settings) == settings_text);
@@ -133,7 +146,8 @@ void test_logging_settings_loader() {
     threads_env.clear();
     message_env.clear();
 
-    // Empty path: defaults, not loaded, no diagnostics.
+    // Empty path: defaults, not loaded, no diagnostics, both sinks unconfigured
+    // except the iceoryx2 defaults.
     {
         Settings out{};
         NX_CHECK(load_logging_settings(core::SettingsPath{}, out).has_value());
@@ -143,45 +157,151 @@ void test_logging_settings_loader() {
         NX_CHECK(!out.max_file_size_set);
         NX_CHECK(out.diagnostics.empty());
         // @scenario logging/logging-settings#Empty path yields defaults
-        NX_CHECK(out.options.log_root_directory == "./logs");
+        NX_CHECK(!out.sinks.file.has_value());
+        NX_CHECK(out.sinks.iceoryx2.service_name.empty());
         // @scenario logging/logging-settings#Absent everywhere keeps default
         NX_CHECK(out.options.max_producer_threads == LoggerOptions{}.max_producer_threads);
     }
 
     const std::string path = unique_path("settings");
 
-    // Valid file: every mapped field lands.
-    write_text(path, R"({"log_root_directory":"/tmp/opencode/logs",)"
-                     R"("initial_log_level":"warning",)"
-                     R"("max_file_size_bytes":1234,)"
-                     R"("flush_cpu_affinity":[1,3]})");
+    // Nested sink sections: provider options at top level, sinks.file and
+    // sinks.iceoryx2 nested.
+    write_text(path,
+               R"({"initial_log_level":"warning",)"
+               R"("sinks":{"file":{"log_root_directory":"/tmp/opencode/logs",)"
+               R"("max_file_size_bytes":1234},)"
+               R"("iceoryx2":{"service_name":"Nexigen/Log/nexigen",)"
+               R"("throttle":{"enabled":true,"max_records_per_window":5,"window_ns":100}}}})");
     {
         Settings out{};
         NX_CHECK(load_logging_settings(core::SettingsPath{path}, out).has_value());
+        // @scenario logging/logging-settings#Provider options remain top-level
         // @scenario logging/logging-settings#Caller supplies the path
         NX_CHECK(out.loaded);
-        NX_CHECK(out.options.log_root_directory == "/tmp/opencode/logs");
         NX_CHECK(out.options.initial_log_level == LogLevel::Warning);
+        // @scenario logging/logging-settings#File sink settings are nested
+        NX_CHECK(out.sinks.file.has_value());
+        NX_CHECK(out.sinks.file->log_root_directory == "/tmp/opencode/logs");
+        NX_CHECK(out.sinks.file->max_file_size_bytes == 1234ULL);
+        // @scenario logging/logging-settings#Iceoryx2 sink settings are nested
+        NX_CHECK(out.sinks.iceoryx2.service_name == "Nexigen/Log/nexigen");
+        NX_CHECK(out.sinks.iceoryx2.throttle.enabled);
+        NX_CHECK(out.sinks.iceoryx2.throttle.max_records_per_window == 5ULL);
+        NX_CHECK(out.sinks.iceoryx2.throttle.window_ns == 100ULL);
         // @scenario logging/logging-settings#Unset variables do not erase file values
-        NX_CHECK(out.options.max_file_size_bytes == 1234ULL);
+        NX_CHECK(out.sinks.file->max_file_size_bytes == 1234ULL);
         // @scenario logging/logging-settings#Explicit file size is flagged
         NX_CHECK(out.max_file_size_set);
-        // Legacy affinity is ignored without a diagnosis.
         NX_CHECK(!out.ring_capacity_set);
         NX_CHECK(out.diagnostics.empty());
     }
 
-    // Environment-only file size sets the presence flag.
+    // Missing sinks object is valid and keeps every sink default.
+    write_text(path, R"({"initial_log_level":"warning","max_producer_threads":8})");
+    {
+        Settings out{};
+        NX_CHECK(load_logging_settings(core::SettingsPath{path}, out).has_value());
+        // @scenario logging/logging-settings#Missing sink section is valid
+        NX_CHECK(out.diagnostics.empty());
+        NX_CHECK(!out.sinks.file.has_value());
+        NX_CHECK(out.sinks.iceoryx2.service_name.empty());
+        NX_CHECK(!out.sinks.iceoryx2.throttle.enabled);
+    }
+
+    // Iceoryx2-only profile loads without a file sink.
+    write_text(path, R"({"sinks":{"iceoryx2":{"service_name":"Nexigen/custom/Log"}}})");
+    {
+        Settings out{};
+        NX_CHECK(load_logging_settings(core::SettingsPath{path}, out).has_value());
+        // @scenario logging/logging-settings#Iceoryx2-only profile loads
+        NX_CHECK(!out.sinks.file.has_value());
+        NX_CHECK(out.sinks.iceoryx2.service_name == "Nexigen/custom/Log");
+        NX_CHECK(out.diagnostics.empty());
+    }
+
+    // Invalid iceoryx2 field keeps siblings and records a nested field name.
+    write_text(path, R"({"sinks":{"iceoryx2":{"service_name":"Nexigen/Log/ok",)"
+                     R"("throttle":{"enabled":"not-bool"}}}})");
+    {
+        Settings out{};
+        const Status status = load_logging_settings(core::SettingsPath{path}, out);
+        // @scenario logging/logging-settings#Invalid iceoryx2 field keeps siblings
+        NX_CHECK(!status.has_value());
+        NX_CHECK(status.error() == ErrorCode::InvalidArgument);
+        NX_CHECK(out.sinks.iceoryx2.service_name == "Nexigen/Log/ok");
+        NX_CHECK(!out.sinks.iceoryx2.throttle.enabled);
+        NX_CHECK(out.diagnostics.size() == 1U);
+        NX_CHECK(out.diagnostics[0].field == "sinks.iceoryx2.throttle.enabled");
+    }
+
+    // Identity and capacity keys inside sinks.iceoryx2 are unknown and ignored.
+    write_text(path, R"({"sinks":{"iceoryx2":{"service_name":"Nexigen/Log/ok",)"
+                     R"("app_id":"NOPE","max_subscribers":2,"history_size":3}}})");
+    {
+        Settings out{};
+        NX_CHECK(load_logging_settings(core::SettingsPath{path}, out).has_value());
+        // @scenario logging/logging-settings#Identity and capacity fields are not sink settings
+        NX_CHECK(out.diagnostics.empty());
+        NX_CHECK(out.sinks.iceoryx2.service_name == "Nexigen/Log/ok");
+    }
+
+    // Legacy flat file fields still load as aliases with diagnostics.
+    write_text(path, R"({"log_root_directory":"/tmp/legacy",)"
+                     R"("max_file_size_bytes":512})");
+    {
+        Settings out{};
+        const Status status = load_logging_settings(core::SettingsPath{path}, out);
+        // @scenario logging/logging-settings#Legacy flat fields still load
+        NX_CHECK(!status.has_value());
+        NX_CHECK(status.error() == ErrorCode::InvalidArgument);
+        NX_CHECK(out.sinks.file.has_value());
+        NX_CHECK(out.sinks.file->log_root_directory == "/tmp/legacy");
+        NX_CHECK(out.sinks.file->max_file_size_bytes == 512ULL);
+        // @scenario logging/logging-settings#Legacy flat file size is flagged
+        NX_CHECK(out.max_file_size_set);
+        NX_CHECK(out.diagnostics.size() == 2U);
+        NX_CHECK(out.diagnostics[0].field == "log_root_directory");
+        NX_CHECK(out.diagnostics[1].field == "max_file_size_bytes");
+    }
+
+    // Nested field wins over legacy alias and one diagnostic names legacy field.
+    write_text(path, R"({"log_root_directory":"/tmp/legacy",)"
+                     R"("sinks":{"file":{"log_root_directory":"/tmp/nested"}}})");
+    {
+        Settings out{};
+        const Status status = load_logging_settings(core::SettingsPath{path}, out);
+        // @scenario logging/logging-settings#Nested field wins over legacy alias
+        NX_CHECK(!status.has_value());
+        NX_CHECK(out.sinks.file.has_value());
+        NX_CHECK(out.sinks.file->log_root_directory == "/tmp/nested");
+        NX_CHECK(out.diagnostics.size() == 1U);
+        NX_CHECK(out.diagnostics[0].field == "log_root_directory");
+    }
+
+    // Legacy generated sink object is ignored, not a file-sink path.
+    write_text(path, R"({"sink":{"path":"app.jsonl","append":true}})");
+    {
+        Settings out{};
+        NX_CHECK(load_logging_settings(core::SettingsPath{path}, out).has_value());
+        // @scenario logging/logging-settings#Legacy generated sink object is not a file-sink path
+        NX_CHECK(!out.sinks.file.has_value());
+        NX_CHECK(out.diagnostics.empty());
+    }
+
+    // Environment-only file size engages the file sink and sets the flag.
     size_env.set("512");
     {
         Settings out{};
         NX_CHECK(load_logging_settings(core::SettingsPath{}, out).has_value());
-        NX_CHECK(out.options.max_file_size_bytes == 512ULL);
+        NX_CHECK(out.sinks.file.has_value());
+        NX_CHECK(out.sinks.file->max_file_size_bytes == 512ULL);
         // @scenario logging/logging-settings#Environment file size is flagged
         NX_CHECK(out.max_file_size_set);
     }
     size_env.clear();
 
+    dir_env.set("/tmp/env-logs");
     level_env.set("warning");
     size_env.set("4096");
     {
@@ -191,24 +311,28 @@ void test_logging_settings_loader() {
         NX_CHECK(status.has_value());
         NX_CHECK(!out.loaded);
         NX_CHECK(out.options.initial_log_level == LogLevel::Warning);
-        NX_CHECK(out.options.max_file_size_bytes == 4096ULL);
+        NX_CHECK(out.sinks.file.has_value());
+        NX_CHECK(out.sinks.file->log_root_directory == "/tmp/env-logs");
+        NX_CHECK(out.sinks.file->max_file_size_bytes == 4096ULL);
         NX_CHECK(out.max_file_size_set);
     }
     level_env.clear();
     size_env.clear();
+    dir_env.clear();
 
     // An explicit zero counts as present and requests unlimited size.
-    write_text(path, R"({"max_file_size_bytes":0})");
+    write_text(path, R"({"sinks":{"file":{"max_file_size_bytes":0}}})");
     {
         Settings out{};
         NX_CHECK(load_logging_settings(core::SettingsPath{path}, out).has_value());
         // @scenario logging/logging-settings#Explicit zero is flagged
         NX_CHECK(out.max_file_size_set);
-        NX_CHECK(out.options.max_file_size_bytes == 0ULL);
+        NX_CHECK(out.sinks.file.has_value());
+        NX_CHECK(out.sinks.file->max_file_size_bytes == 0ULL);
     }
 
     // A rejected size is not an explicit request; the default survives.
-    write_text(path, R"({"max_file_size_bytes":-1})");
+    write_text(path, R"({"sinks":{"file":{"max_file_size_bytes":-1}}})");
     {
         Settings out{};
         const Status status = load_logging_settings(core::SettingsPath{path}, out);
@@ -217,12 +341,14 @@ void test_logging_settings_loader() {
         NX_CHECK(status.error() == ErrorCode::InvalidArgument);
         // @scenario logging/logging-settings#Rejected or absent file size is not flagged
         NX_CHECK(!out.max_file_size_set);
-        NX_CHECK(out.options.max_file_size_bytes == 104857600ULL);
+        NX_CHECK(out.sinks.file.has_value());
+        NX_CHECK(out.sinks.file->max_file_size_bytes == 104857600ULL);
         NX_CHECK(out.diagnostics.size() == 1U);
-        NX_CHECK(out.diagnostics[0].field == "max_file_size_bytes");
+        NX_CHECK(out.diagnostics[0].field == "sinks.file.max_file_size_bytes");
     }
 
-    write_text(path, R"({"initial_log_level":"warning","max_file_size_bytes":-1})");
+    write_text(path, R"({"initial_log_level":"warning",)"
+                     R"("sinks":{"file":{"max_file_size_bytes":-1}}})");
     {
         Settings out{};
         const Status status = load_logging_settings(core::SettingsPath{path}, out);
@@ -230,16 +356,16 @@ void test_logging_settings_loader() {
         NX_CHECK(!status.has_value());
         NX_CHECK(status.error() == ErrorCode::InvalidArgument);
         NX_CHECK(out.options.initial_log_level == LogLevel::Warning);
-        NX_CHECK(out.options.max_file_size_bytes == 104857600ULL);
+        NX_CHECK(out.sinks.file.has_value());
+        NX_CHECK(out.sinks.file->max_file_size_bytes == 104857600ULL);
         NX_CHECK(out.diagnostics.size() == 1U);
-        NX_CHECK(out.diagnostics[0].field == "max_file_size_bytes");
+        NX_CHECK(out.diagnostics[0].field == "sinks.file.max_file_size_bytes");
     }
 
     // Restore a valid file for the environment-merge block.
-    write_text(path, R"({"log_root_directory":"/tmp/opencode/logs",)"
-                     R"("initial_log_level":"warning",)"
-                     R"("max_file_size_bytes":1234,)"
-                     R"("flush_cpu_affinity":[1,3]})");
+    write_text(path, R"({"initial_log_level":"warning",)"
+                     R"("sinks":{"file":{"log_root_directory":"/tmp/opencode/logs",)"
+                     R"("max_file_size_bytes":1234}}})");
 
     // Environment overrides the file field by field.
     level_env.set("debug");
@@ -250,10 +376,11 @@ void test_logging_settings_loader() {
         NX_CHECK(load_logging_settings(core::SettingsPath{path}, out).has_value());
         // @scenario logging/logging-settings#Environment overrides the file
         NX_CHECK(out.options.initial_log_level == LogLevel::Debug);
-        NX_CHECK(out.options.max_file_size_bytes == 77ULL);
+        NX_CHECK(out.sinks.file.has_value());
+        NX_CHECK(out.sinks.file->max_file_size_bytes == 77ULL);
         NX_CHECK(out.max_file_size_set);
         // @scenario logging/logging-settings#Absent environment keeps the file value
-        NX_CHECK(out.options.log_root_directory == "/tmp/opencode/logs");
+        NX_CHECK(out.sinks.file->log_root_directory == "/tmp/opencode/logs");
         NX_CHECK(out.ring_capacity_set);
     }
     {
@@ -262,7 +389,8 @@ void test_logging_settings_loader() {
         Settings out{};
         NX_CHECK(load_logging_settings(core::SettingsPath{path}, out, false).has_value());
         NX_CHECK(out.options.initial_log_level == LogLevel::Warning);
-        NX_CHECK(out.options.max_file_size_bytes == 1234ULL);
+        NX_CHECK(out.sinks.file.has_value());
+        NX_CHECK(out.sinks.file->max_file_size_bytes == 1234ULL);
         NX_CHECK(out.max_file_size_set);
         NX_CHECK(!out.ring_capacity_set);
         NX_CHECK(out.diagnostics.empty());
@@ -316,12 +444,12 @@ void test_logging_settings_loader() {
         NX_CHECK(out.diagnostics.size() == 1U);
         NX_CHECK(out.diagnostics[0].source == core::SettingsSource::Local);
         NX_CHECK(!out.diagnostics[0].message.empty());
-        NX_CHECK(out.options.log_root_directory == "./logs");
+        NX_CHECK(!out.sinks.file.has_value());
     }
 
     // Invalid field value: diagnostic, default kept, rest still applies.
     write_text(path, R"({"initial_log_level":"chatty",)"
-                     R"("log_root_directory":"/tmp/x"})");
+                     R"("sinks":{"file":{"log_root_directory":"/tmp/x"}}})");
     {
         Settings out{};
         const Status status = load_logging_settings(core::SettingsPath{path}, out);
@@ -330,7 +458,8 @@ void test_logging_settings_loader() {
         NX_CHECK(out.diagnostics.size() == 1U);
         NX_CHECK(out.diagnostics[0].field == "initial_log_level");
         NX_CHECK(out.options.initial_log_level == LogLevel::Info);
-        NX_CHECK(out.options.log_root_directory == "/tmp/x");
+        NX_CHECK(out.sinks.file.has_value());
+        NX_CHECK(out.sinks.file->log_root_directory == "/tmp/x");
     }
 
     // Missing file: OK, not loaded, silent.
@@ -388,7 +517,8 @@ void test_logging_settings_loader() {
         const Status status = load_logging_settings(core::SettingsPath{}, out);
         NX_CHECK(!status.has_value());
         NX_CHECK(!out.max_file_size_set); // a rejected value is not an explicit request
-        NX_CHECK(out.options.max_file_size_bytes == 104857600ULL);
+        NX_CHECK(out.sinks.file.has_value());
+        NX_CHECK(out.sinks.file->max_file_size_bytes == 104857600ULL);
         NX_CHECK(out.diagnostics.size() == 1U);
     }
     size_env.clear();
@@ -399,15 +529,19 @@ void test_logging_settings_loader() {
 void test_logging_settings_apply() {
     Settings settings{};
     settings.options.initial_log_level = LogLevel::Warning;
-    settings.options.log_root_directory = "/var/log/hil";
-    settings.options.max_file_size_bytes = 4096ULL;
     settings.options.spam_protection.max_messages_per_sec_per_shard = 500U;
     settings.options.spam_protection.enable_repeat_suppression = true;
     settings.options.worker_poll_interval_us = 5000U;
+    settings.sinks.file = FileSinkSettings{"/var/log/hil", 4096ULL};
+    settings.sinks.iceoryx2.service_name = "Nexigen/Log/hil";
+    settings.sinks.iceoryx2.throttle.enabled = true;
+    settings.sinks.iceoryx2.throttle.max_records_per_window = 10ULL;
+    settings.sinks.iceoryx2.throttle.window_ns = 1000ULL;
 
     FileLoggerConfig cfg{};
     NX_CHECK(apply_to(settings, cfg).has_value());
     // @scenario logging/logging-settings#File config receives every mapped field
+    // @scenario logging/logger-options#Poll interval is applied by the loggers
     NX_CHECK(cfg.worker_poll_interval_us == 5000U);
     NX_CHECK(cfg.base_dir == "/var/log/hil");
     NX_CHECK(cfg.initial_level == LogLevel::Warning);
@@ -432,16 +566,29 @@ void test_logging_settings_apply() {
     NX_CHECK(console_cfg.spam_protection.max_messages_per_sec_per_shard == 500U);
     NX_CHECK(console_cfg.spam_protection.enable_repeat_suppression);
 
+    Iceoryx2LoggerConfig iceoryx2_cfg{};
+    iceoryx2_cfg.app_id = core::AppId::from_literal("POLICY");
+    NX_CHECK(apply_to(settings, iceoryx2_cfg).has_value());
+    NX_CHECK(iceoryx2_cfg.initial_level == LogLevel::Warning);
+    NX_CHECK(iceoryx2_cfg.worker_poll_interval_us == 5000U);
+    NX_CHECK(iceoryx2_cfg.spam_protection.max_messages_per_sec_per_shard == 500U);
+    NX_CHECK(iceoryx2_cfg.service_name == "Nexigen/Log/hil");
+    NX_CHECK(iceoryx2_cfg.throttle.enabled);
+    NX_CHECK(iceoryx2_cfg.throttle.max_records_per_window == 10ULL);
+    NX_CHECK(iceoryx2_cfg.app_id.text() == "POLICY");
+
     Settings absent{};
     FileLoggerConfig absent_cfg{};
-    NX_CHECK(apply_to(absent, absent_cfg).has_value());
+    NX_CHECK(!apply_to(absent, absent_cfg).has_value());
+    ConsoleLogger<>::Config absent_console{};
+    NX_CHECK(apply_to(absent, absent_console).has_value());
     const SpamProtectionConfig default_policy{};
     // @scenario logging/logging-settings#Absent anti-spam settings keep the default policy
-    NX_CHECK(absent_cfg.spam_protection.enable_repeat_suppression ==
+    NX_CHECK(absent_console.spam_protection.enable_repeat_suppression ==
              default_policy.enable_repeat_suppression);
-    NX_CHECK(absent_cfg.spam_protection.max_messages_per_sec_per_shard ==
+    NX_CHECK(absent_console.spam_protection.max_messages_per_sec_per_shard ==
              default_policy.max_messages_per_sec_per_shard);
-    NX_CHECK(absent_cfg.spam_protection.bypass_min_level == default_policy.bypass_min_level);
+    NX_CHECK(absent_console.spam_protection.bypass_min_level == default_policy.bypass_min_level);
 
     // Capacity check: explicit overflow rejected, defaults ignored.
     settings.ring_capacity_set = true;
@@ -500,6 +647,7 @@ void test_logging_settings_apply() {
     defaults.options.max_producer_threads = 32U;
     defaults.message_capacity_set = true;
     defaults.options.message_capacity = 128U;
+    // @scenario logging/logger-options#Default capacities fit the default logger
     NX_CHECK((check_capacity<ConsoleLogger<>::capacity(), ConsoleLogger<>::max_threads(),
                              ConsoleLogger<>::message_capacity()>(defaults)
                   .has_value()));
@@ -524,11 +672,13 @@ void test_logging_settings_full_coverage() {
 
     const std::string path = unique_path("full_settings");
 
-    write_text(path, R"({"log_root_directory":"/tmp/full",)"
-                     R"("initial_log_level":"warning","max_file_size_bytes":42,)"
+    write_text(path, R"({"initial_log_level":"warning",)"
                      R"("spsc_ring_buffer_capacity":64,"max_producer_threads":8,)"
                      R"("flush_cpu_affinity":[0,63],)"
                      R"("worker_poll_interval_us":250,)"
+                     R"("sinks":{"file":{"log_root_directory":"/tmp/full",)"
+                     R"("max_file_size_bytes":42},)"
+                     R"("iceoryx2":{"service_name":"Nexigen/Log/full"}},)"
                      R"("spam_protection":{"enable_repeat_suppression":false,)"
                      R"("repeat_suppression_window_ms":10,)"
                      R"("max_messages_per_sec_per_shard":30,)"
@@ -537,9 +687,11 @@ void test_logging_settings_full_coverage() {
         Settings out{};
         NX_CHECK(load_logging_settings(core::SettingsPath{path}, out).has_value());
         NX_CHECK(out.loaded);
-        NX_CHECK(out.options.log_root_directory == "/tmp/full");
+        NX_CHECK(out.sinks.file.has_value());
+        NX_CHECK(out.sinks.file->log_root_directory == "/tmp/full");
         NX_CHECK(out.options.initial_log_level == LogLevel::Warning);
-        NX_CHECK(out.options.max_file_size_bytes == 42ULL);
+        NX_CHECK(out.sinks.file->max_file_size_bytes == 42ULL);
+        NX_CHECK(out.sinks.iceoryx2.service_name == "Nexigen/Log/full");
         NX_CHECK(out.options.spsc_ring_buffer_capacity == 64U);
         NX_CHECK(out.options.max_producer_threads == 8U);
         NX_CHECK(out.options.worker_poll_interval_us == 250U);
@@ -590,11 +742,12 @@ void test_logging_settings_full_coverage() {
         NX_CHECK(out.diagnostics.size() == 1U);
     }
     // An empty or over-long root directory is rejected by the file schema.
-    write_text(path, R"({"log_root_directory":""})");
+    write_text(path, R"({"sinks":{"file":{"log_root_directory":""}}})");
     {
         Settings out{};
         NX_CHECK(!load_logging_settings(core::SettingsPath{path}, out).has_value());
         NX_CHECK(out.diagnostics.size() == 1U);
+        NX_CHECK(out.diagnostics[0].field == "sinks.file.log_root_directory");
     }
     // The environment path limit is enforced with a diagnostic.
     const std::string long_dir(600, 'd');

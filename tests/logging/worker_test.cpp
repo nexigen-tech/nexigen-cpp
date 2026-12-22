@@ -124,7 +124,8 @@ void test_file_writer_ignores_legacy_affinity_env() {
     affinity_env.set("0,2");
     const std::string base = fresh_path("file-legacy-affinity");
     const std::string path = unique_path("legacy_affinity_settings");
-    write_text(path, std::string{"{\"log_root_directory\":\""} + base + "\"}");
+    write_text(path,
+               std::string{"{\"sinks\":{\"file\":{\"log_root_directory\":\""} + base + "\"}}}");
     Settings merged{};
     NX_CHECK(load_logging_settings(core::SettingsPath{path}, merged).has_value());
     NX_CHECK(merged.diagnostics.empty());
@@ -158,8 +159,8 @@ void test_file_writer_ignores_legacy_affinity_env() {
 void test_worker_thread_object_pins_nothing() {
     const std::string base = fresh_path("file-worker-settings");
     const std::string path = unique_path("worker_thread_object_settings");
-    write_text(path, std::string{"{\"log_root_directory\":\""} + base +
-                         "\",\"worker_thread\":{\"name\":\"file-worker\","
+    write_text(path, std::string{"{\"sinks\":{\"file\":{\"log_root_directory\":\""} + base +
+                         "\"}},\"worker_thread\":{\"name\":\"file-worker\","
                          "\"policy\":\"rr\",\"priority\":40,\"cpus\":[64,65]}}");
     Settings merged{};
     NX_CHECK(load_logging_settings(core::SettingsPath{path}, merged).has_value());
@@ -247,7 +248,8 @@ void test_logging_worker_thread_settings() {
     write_text(path, R"({"flush_cpu_affinity":[1,3],)"
                      R"("core_mask":5,)"
                      R"("worker_thread":{"name":"file-worker","policy":"rr",)"
-                     R"("priority":40,"mode":"required","cpus":[64,65]}})");
+                     R"("priority":40,"mode":"required","cpus":[64,65]},)"
+                     R"("sinks":{"file":{"log_root_directory":"./logs"}}})");
     Settings merged{};
     NX_CHECK(load_logging_settings(core::SettingsPath{path}, merged).has_value());
     NX_CHECK(merged.diagnostics.empty());

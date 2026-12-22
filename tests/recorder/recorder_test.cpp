@@ -4598,6 +4598,7 @@ void test_recorder_daemon_config() {
     config.service_log = "Log";
     config.service_metrics = "Metrics";
     config.service_traces = "Traces";
+    config.app_name = "recd";
     config.event_services = {"EventA", "EventB"};
     config.video_services = {"VideoA"};
     config.video_raw_services = {"VideoRawA", "VideoRawB"};
@@ -4617,6 +4618,7 @@ void test_recorder_daemon_config() {
     NX_CHECK(decoded.service_log == config.service_log);
     NX_CHECK(decoded.service_metrics == config.service_metrics);
     NX_CHECK(decoded.service_traces == config.service_traces);
+    NX_CHECK(decoded.app_name == config.app_name);
     NX_CHECK(decoded.event_services == config.event_services);
     NX_CHECK(decoded.video_services == config.video_services);
     NX_CHECK(decoded.video_raw_services == config.video_raw_services);
@@ -5130,6 +5132,15 @@ void test_telemetry_capture_collector_contracts() {
     NX_CHECK(drain_logs.find("rec.frame(") != std::string::npos);
     NX_CHECK(drain_metrics.find("rec.frame(") != std::string::npos);
     NX_CHECK(drain_traces.find("rec.frame(") != std::string::npos);
+    // Collector readiness is reported only after session/streams/wait set init.
+    NX_CHECK(source.find("--app-name") != std::string::npos);
+    NX_CHECK(source.find("NEXIGEN_APP_NAME") != std::string::npos);
+    NX_CHECK(source.find("nexigen/sm/application_state_reporter.hpp") != std::string::npos);
+    NX_CHECK(source.find("ApplicationStateReporter::create") != std::string::npos);
+    NX_CHECK(source.find("AppState::Running") != std::string::npos);
+    NX_CHECK(run_fn.find("open_wakeup_sources(options, *node)") != std::string::npos);
+    NX_CHECK(run_fn.find("ApplicationStateReporter") > run_fn.find("open_wakeup_sources"));
+    NX_CHECK(source.find("report(nexigen::contracts::AppState::Running)") != std::string::npos);
 }
 
 int main() {

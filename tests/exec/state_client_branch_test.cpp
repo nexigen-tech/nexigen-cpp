@@ -125,8 +125,8 @@ state_config(std::string state, std::uint64_t timeout_ms, std::uint32_t restarts
 
     exec::FunctionGroupConfig root_group{};
     root_group.name = "RootFG";
-    root_group.states = {"Off", "Running"};
-    root_group.initial_state = "Running";
+    root_group.states = {"Run", "Off", "Startup", "Verify", "Shutdown", "Restart"};
+    root_group.initial_state = "Run";
     manifest.function_groups.push_back(root_group);
 
     exec::AppSpec oneshot =

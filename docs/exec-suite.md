@@ -131,8 +131,11 @@ file-backed subsystems (`logging.json`, `metrics.json`, `tracing.json`,
 from the execution-manager process**, so the supervisor environment never
 leaks into a child snapshot. It then applies only its own fields:
 
-- `log_root_directory` and every `sink.path` point into the current attempt
-  artifact directory; a source sink path cannot redirect the child outside it;
+- the nested `sinks.iceoryx2` section is preserved, an explicitly configured
+  `sinks.file` keeps its path inside the current attempt artifact directory
+  (`log_root_directory` / `path`) so a source sink path cannot redirect the
+  child outside it; the typical iceoryx2-only profile emits no `sinks.file`
+  and no file-stream paths;
 - the effective suite or application `log_level` is written as
   `initial_log_level` in `logging.json`;
 - when `time_base.process` is bound, `chrono.json` keeps the source/default
@@ -144,12 +147,16 @@ leaks into a child snapshot. It then applies only its own fields:
 - `application.json` carries the resolved background core pool as
   `background_cpus`.
 
-The execution manager always appends `--settings <instance_dir>/settings` to
-the child argv after the manifest arguments and the reserved `--app-name` /
-`--app-id` flags. Manifests do not need to (and should not) repeat a manual
-`--settings` in `startup_configs[].args`; when an older manifest still does,
-the application parser keeps the last value, so the execution-manager
-snapshot still wins.
+The execution manager appends `--settings <instance_dir>/settings` to the
+argv of a non-RootFG child after the manifest arguments and the reserved
+`--app-name` / `--app-id` flags. Manifests do not need to (and should not)
+repeat a manual `--settings` in `startup_configs[].args`; when an older
+manifest still does, the application parser keeps the last value, so the
+execution-manager snapshot still wins. Applications whose `function_group` is
+`RootFG` are platform infrastructure: they receive only their explicit
+manifest `args`/`env` and the reserved `NEXIGEN_*` identity environment, never
+automatic `--settings`, `--app-id` or `--app-name` flags, and no application
+snapshot is generated for them.
 
 At application load time the resolution order is explicit and uniform:
 `built-in defaults -> snapshot files (or built-in defaults when --settings is
@@ -178,22 +185,112 @@ Identity variables (`NEXIGEN_*`) always win over manifest `env` values.
 
 ## Runtime artifacts
 
-Every launch attempt writes a fresh directory:
+Each launch attempt has an artifact root and a separate attempt directory:
 
 ```
+<run_dir>/<app>/<instance>/             # control files, resource.json, exit.json, settings/
 <artifacts_path>/<suite_id>/<app>/<instance>/attempt-0001/
 ├── stdout.log
 ├── stderr.log
-├── app.jsonl
-├── metrics.jsonl
-├── traces.jsonl
-└── chrono.jsonl
+├── app.jsonl        # only when logging.json configures sinks.file
+├── metrics.jsonl    # only when metrics.json configures sinks.file
+├── traces.jsonl     # only when tracing.json configures sinks.file
+└── chrono.jsonl     # only when the chrono file sink is configured
 ```
+
+The typical iceoryx2 profile therefore creates only `stdout.log` and
+`stderr.log`; nested `sinks.iceoryx2` settings and `NEXIGEN_RUN_ID` select the
+run-scoped recorder services (`Nexigen/<run_id>/Log|Metrics|Tracing`).
 
 A restart increments the attempt number and creates `attempt-0002`, and so on.
 Earlier attempts are never truncated or overwritten. Control files
 (`resource.json`, `exit.json`, `settings/`) stay in the instance directory and
 are rewritten for the current attempt.
+
+## RootFG infrastructure and Function Group dependencies
+
+When the manifest declares `RootFG`, the supervisor requests only
+`RootFG:Startup` at suite start. Platform daemons are ordinary `apps[]`
+entries with `function_group: "RootFG"` and same-group dependencies; startup
+confirms only after every bound RootFG process is ready. Application groups
+remain in their off-like state until `RootFG` reaches `Run` and the State
+Manager requests their transition.
+
+```json
+{
+  "function_groups": [
+    {"name": "RootFG", "states": ["Off", "Startup", "Verify", "Run", "Shutdown", "Restart"], "initial_state": "Startup"},
+    {"name": "rt-simulation", "states": ["Off", "Running"], "initial_state": "Off"}
+  ],
+  "apps": [
+    {
+      "app": "recd", "instance": "1", "command": "nexigen-recd",
+      "function_group": "RootFG",
+      "startup_configs": [
+        {"state": "Startup", "args": ["--session-root", "/var/lib/nexigen/sessions", "--app-name", "recd"]},
+        {"state": "Verify", "args": ["--session-root", "/var/lib/nexigen/sessions", "--app-name", "recd"]},
+        {"state": "Run", "args": ["--session-root", "/var/lib/nexigen/sessions", "--app-name", "recd"]},
+        {"state": "Shutdown", "args": ["--session-root", "/var/lib/nexigen/sessions", "--app-name", "recd"]}
+      ]
+    },
+    {
+      "app": "sm", "instance": "1", "command": "nexigen-sm",
+      "function_group": "RootFG",
+      "startup_configs": [
+        {"state": "Startup", "args": ["--config", "/etc/nexigen/sm.json", "--app-name", "sm"],
+         "dependencies": [{"process": "recd", "state": "running"}]},
+        {"state": "Verify", "args": ["--config", "/etc/nexigen/sm.json", "--app-name", "sm"],
+         "dependencies": [{"process": "recd", "state": "running"}]},
+        {"state": "Run", "args": ["--config", "/etc/nexigen/sm.json", "--app-name", "sm"],
+         "dependencies": [{"process": "recd", "state": "running"}]},
+        {"state": "Shutdown", "args": ["--config", "/etc/nexigen/sm.json", "--app-name", "sm"],
+         "dependencies": [{"process": "recd", "state": "running"}]}
+      ]
+    }
+  ]
+}
+```
+
+The companion State Manager manifest expresses cross-group order with
+`start_requires` and post-transition triggers (`on_state`):
+
+```json
+{
+  "function_groups": [
+    {
+      "name": "rt-simulation", "states": ["Off", "Running", "Shutdown"],
+      "allowed_transitions": [
+        {"from": "Off", "to": "Running"},
+        {"from": "Running", "to": "Shutdown"},
+        {"from": "Shutdown", "to": "Off"}
+      ],
+      "start_requires": [{"group": "RootFG", "state": "Run"}],
+      "application_group": true
+    },
+    {
+      "name": "verify-rt-simulation-result", "states": ["Off", "Running"],
+      "allowed_transitions": [{"from": "Off", "to": "Running"}],
+      "start_requires": [{"group": "rt-simulation", "state": "Shutdown"}],
+      "application_group": true
+    }
+  ],
+  "state_machines": [{
+    "name": "rt-simulation-lsm", "function_group": "rt-simulation",
+    "states": ["Off", "Running", "Shutdown"], "initial_state": "Off",
+    "actions": [{"type": "RequestFunctionGroupState", "function_group": "verify-rt-simulation-result", "target_state": "Running"}],
+    "transitions": [
+      {"from": "Off", "to": "Running", "actions": []},
+      {"from": "Running", "to": "Shutdown", "actions": []},
+      {"from": "Shutdown", "to": "Off", "actions": []}
+    ],
+    "on_state": [{"state": "Shutdown", "actions": [0]}]
+  }]
+}
+```
+
+`on_state` actions run only after the EM confirms the transition; a failed
+transition or timeout discards them. Guards are evaluated before leaving an
+off-like state and do not block shutdown transitions.
 
 ## Restart and impact policy
 
