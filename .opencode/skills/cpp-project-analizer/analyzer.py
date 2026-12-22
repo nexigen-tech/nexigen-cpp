@@ -14,7 +14,28 @@ ALIGNAS_PSEUDO_FUNCTION = re.compile(r"(^|::)alignas(\(|$)")
 # cloc runs on the repository root, so without this it counts the build trees
 # (eleven of them at the time of writing) as project code. Anchored on path
 # separators: a directory that merely contains "build" stays included.
-CLOC_EXCLUDE_DIRS = r"(^|/)(build[^/]*|html|graphify-out|\.git)(/|$)"
+# `.venv*` matters too: `.venv-tidy` ships the bundled clang headers, which
+# otherwise add ~229 headers and ~18k functions to the report.
+CLOC_EXCLUDE_DIRS = r"(^|/)(build[^/]*|html|graphify-out|\.git|\.venv[^/]*)(/|$)"
+
+# Same exclusions for the Python walks (build-system/debt scan and lizard),
+# which do not go through cloc.
+EXCLUDED_DIR_NAMES = {"build", ".git", "vcpkg_installed", "node_modules", "html", "graphify-out"}
+EXCLUDED_DIR_PREFIXES = (".venv",)
+
+
+def is_excluded_path(path, project_path):
+    """True when a path lives under a build tree, VCS metadata or a local venv."""
+    rel = os.path.normpath(os.path.relpath(path, project_path))
+    if rel == ".." or rel.startswith(".." + os.sep):
+        return False
+    parts = rel.split(os.sep)[:-1]  # directory segments only
+    for part in parts:
+        if part in EXCLUDED_DIR_NAMES or part.startswith("build"):
+            return True
+        if any(part.startswith(prefix) for prefix in EXCLUDED_DIR_PREFIXES):
+            return True
+    return False
 
 
 def new_metrics():
@@ -94,8 +115,15 @@ def run_analysis(project_path):
     # 2. Сканирование файлов сборки и техдолга; каждый файл направляется
     #    в свой раздел (project или examples).
     for root, dirs, files in os.walk(project_path):
-        # Игнорируем папки сборки и зависимостей
-        if any(p in root for p in ["build", ".git", "vcpkg_installed", "node_modules"]):
+        # Игнорируем папки сборки, VCS и локальные venv (не только по basename:
+        # `build-matrix`, `.venv-tidy` и т.п. отсекаются префиксом).
+        dirs[:] = [
+            d for d in dirs
+            if d not in EXCLUDED_DIR_NAMES
+            and not d.startswith("build")
+            and not any(d.startswith(prefix) for prefix in EXCLUDED_DIR_PREFIXES)
+        ]
+        if is_excluded_path(root, project_path):
             continue
 
         for file in files:
@@ -137,6 +165,8 @@ def run_analysis(project_path):
         for func_list in func_lists:
             for func in func_list:
                 if not cpp_only and not func.filename.endswith(CPP_SUFFIXES):
+                    continue
+                if is_excluded_path(func.filename, project_path):
                     continue
                 # `class alignas(64) T { ... }` is parsed as a function named
                 # "alignas" whose complexity sums every member; the gate filters
