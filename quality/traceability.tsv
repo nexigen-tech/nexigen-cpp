@@ -1,13 +1,13 @@
 # capability	tests	note
-app/application	nexigen_app_policies_com_tests,nexigen_app_runtime_com_tests,nexigen_app_suite_tests	
+app/application	nexigen_app_policies_com_tests,nexigen_app_runtime_com_tests,nexigen_app_suite_tests,nexigen_app_tests	
 app/compile-surface	nexigen_app_builtin_console_link_probe,nexigen_app_builtin_file_link_probe,nexigen_app_builtin_iceoryx2_link_probe,nexigen_app_builtin_null_link_probe,nexigen_app_compile_surface_tests,nexigen_app_custom_core_only_probe,nexigen_app_custom_with_events_probe,nexigen_app_custom_with_instruments_probe,nexigen_app_custom_policy_missing_events_negative_link,nexigen_app_custom_policy_missing_instruments_negative_link,nexigen_app_custom_policy_without_impl_negative_link,nexigen_app_policy_hooks_without_support_negative_link,nexigen_app_runtime_com_tests,nexigen_app_suite_tests,nexigen_telemetry_core_builtin_console_link_probe,nexigen_telemetry_core_builtin_file_link_probe,nexigen_telemetry_core_builtin_iceoryx2_link_probe,nexigen_telemetry_core_builtin_null_link_probe,nexigen_telemetry_core_custom_without_impl_negative_link,nexigen_install_surface_test,nexigen_header_closure_gate,nexigen_header_closure_gate_selftest,nexigen_header_prints_gate,nexigen_header_prints_gate_selftest	declaration surfaces (Application, TelemetryCore, policies), optional core/instruments/events support, built-in link probes, positive/negative compile surfaces and packaging consumer, closure/print gates
-app/command-line	nexigen_app_policies_com_tests,nexigen_app_runtime_com_tests,nexigen_app_suite_tests	
+app/command-line	nexigen_app_policies_com_tests,nexigen_app_runtime_com_tests,nexigen_app_suite_tests,nexigen_app_tests	
 app/policies	nexigen_app_policies_com_tests,nexigen_app_runtime_com_tests,nexigen_app_suite_tests,nexigen_app_policy_hooks_without_support_negative_link	policy declaration surfaces and support hooks
-app/runtime	nexigen_app_policies_com_tests,nexigen_app_runtime_com_tests,nexigen_app_suite_tests	
+app/runtime	nexigen_app_policies_com_tests,nexigen_app_runtime_com_tests,nexigen_app_suite_tests,nexigen_app_tests	
 app/settings	nexigen_app_policies_com_tests,nexigen_app_runtime_com_tests,nexigen_app_suite_tests	supervision settings JSON pair compiled in src/app/supervision_settings.cpp; parser-free public closure (ADR 0059)
 app/supervision	nexigen_app_policies_com_tests,nexigen_app_runtime_com_tests,nexigen_app_suite_tests	supervision channels/settings parser-free after compile-surface wave 3 (ADR 0059)
 app/telemetry-layout	nexigen_app_policies_com_tests,nexigen_app_runtime_com_tests,nexigen_app_suite_tests	
-canopen/core	nexigen_canopen_observability_tests,nexigen_canopen_tests	immutable dictionaries, PDO/SDO, routing, monitor and canonical vocabulary (ADR 0085)
+canopen/core	nexigen_canopen_observability_tests,nexigen_canopen_tests,nexigen_canopen_decode_tests	immutable dictionaries, PDO/SDO, routing, monitor and canonical vocabulary (ADR 0085)
 canopen/decoders	nexigen_canopen_decode_tests	
 canopen/decode-cli	nexigen_can_tool_cli,can_decode_smoke,nexigen_canmon_decode_output_tests,nexigen_can_decode_fixture_tests,nexigen_can_tool_options_tests	monitor decode mode (ADR 0029)
 canopen/observability	nexigen_canopen_observability_tests,nexigen_canopen_tests	
@@ -16,7 +16,7 @@ chrono/chrono-sink	nexigen_chrono_branch_tests,nexigen_chrono_counters_tests,nex
 chrono/chrono-snapshot	nexigen_chrono_branch_tests,nexigen_chrono_counters_tests,nexigen_chrono_tests	
 chrono/provider	nexigen_chrono_branch_tests,nexigen_chrono_counters_tests,nexigen_chrono_tests	
 chrono/stamp-source	nexigen_chrono_branch_tests,nexigen_chrono_counters_tests,nexigen_chrono_tests	
-chrono/time-base	nexigen_chrono_branch_tests,nexigen_chrono_counters_tests,nexigen_chrono_tests	
+chrono/time-base	nexigen_chrono_branch_tests,nexigen_chrono_counters_tests,nexigen_chrono_tests,nexigen_chrono_time_base_tests	
 chrono/time-domain	nexigen_chrono_branch_tests,nexigen_chrono_counters_tests,nexigen_chrono_tests	
 chrono/time-format	nexigen_chrono_branch_tests,nexigen_chrono_counters_tests,nexigen_chrono_tests	
 chrono/time-sync	nexigen_chrono_branch_tests,nexigen_chrono_counters_tests,nexigen_chrono_tests	
@@ -24,9 +24,9 @@ chrono/timestamp	nexigen_chrono_branch_tests,nexigen_chrono_counters_tests,nexig
 chrono/worker	nexigen_chrono_branch_tests,nexigen_chrono_counters_tests,nexigen_chrono_tests	
 com/compiled-units	nexigen_com_dependencies_gate,nexigen_com_dependencies_gate_selftest,nexigen_com_tests,nexigen_header_closure_gate,nexigen_header_closure_gate_selftest	vocabulary/transport split, compiled units, closure budget
 com/e2e	nexigen_com_branch_tests,nexigen_com_latency_tests,nexigen_com_metrics_tests	
-com/event-system	nexigen_com_branch_tests,nexigen_com_latency_tests,nexigen_com_metrics_tests	
+com/event-system	nexigen_com_branch_tests,nexigen_com_latency_tests,nexigen_com_metrics_tests,nexigen_com_message_negative_compile,nexigen_event_system_tests	
 com/field	nexigen_com_branch_tests,nexigen_com_latency_tests,nexigen_com_metrics_tests	
-com/publish-subscribe	nexigen_com_branch_tests,nexigen_com_latency_tests,nexigen_com_metrics_tests	
+com/publish-subscribe	nexigen_com_branch_tests,nexigen_com_latency_tests,nexigen_com_metrics_tests,nexigen_com_message_negative_compile,nexigen_com_tests,nexigen_event_system_tests,nexigen_recd_schema_smoke	
 com/request-response	nexigen_com_branch_tests,nexigen_com_latency_tests,nexigen_com_metrics_tests	
 com/service-management	nexigen_com_branch_tests,nexigen_com_latency_tests,nexigen_com_metrics_tests	
 com/waitset	nexigen_com_branch_tests,nexigen_com_latency_tests,nexigen_com_metrics_tests	
@@ -40,7 +40,7 @@ core/json-declarations	nexigen_core_tests,nexigen_core_json_free_tests,nexigen_l
 core/json-free-vocabulary	nexigen_core_json_free_tests,nexigen_core_json_free_light_tests,nexigen_json_free_gate,nexigen_json_free_gate_selftest,nexigen_json_free_cycles	
 core/log-level	nexigen_core_diagnostic_tests,nexigen_core_tests,nexigen_core_worker_thread_tests	
 core/meter-concepts	nexigen_core_diagnostic_tests,nexigen_core_tests,nexigen_core_worker_thread_tests	
-core/result	nexigen_core_diagnostic_tests,nexigen_core_tests,nexigen_core_worker_thread_tests	
+core/result	nexigen_core_diagnostic_tests,nexigen_core_tests,nexigen_core_worker_thread_tests,nexigen_logging_tests	
 core/runtime-boundary	nexigen_core_diagnostic_tests,nexigen_core_tests,nexigen_core_worker_thread_tests,nexigen_chrono_tests,nexigen_layering_gate,nexigen_link_graph_gate,nexigen_json_free_gate,nexigen_header_closure_gate	module boundary, compiled bodies, JSON-free surface, behavior
 core/serialization	nexigen_core_diagnostic_tests,nexigen_core_tests,nexigen_core_worker_thread_tests	
 core/settings-vocabulary	nexigen_core_diagnostic_tests,nexigen_core_tests,nexigen_core_worker_thread_tests	
@@ -60,17 +60,17 @@ examples	ex_spsc_ring_buffer,ex_chrono_snapshot
 examples/suite-2-apps	ex_suite_app	
 examples/suite-demo	ex_suite_app	
 exec/admission-control	nexigen_exec_logging_tests,nexigen_exec_registry_tests,nexigen_exec_tests	
-exec/app-suite	nexigen_exec_logging_tests,nexigen_exec_registry_tests,nexigen_exec_tests	
+exec/app-suite	nexigen_exec_logging_tests,nexigen_exec_registry_tests,nexigen_exec_tests,nexigen_app_suite_tests,nexigen_em_orchestration_tests,nexigen_instance_io_tests,nexigen_run_cli_tests,nexigen_state_client_tests,nexigen_suite_control_tests,nexigen_suite_helpers_tests,nexigen_suite_supervisor_tests	
 exec/application-state	nexigen_exec_logging_tests,nexigen_exec_registry_tests,nexigen_exec_tests,nexigen_contracts_tests,nexigen_em_orchestration_tests,nexigen_state_client_tests,nexigen_suite_control_tests,nexigen_trace_daemon_tests	
 exec/deterministic-execution	nexigen_exec_logging_tests,nexigen_exec_registry_tests,nexigen_exec_tests	
 exec/execution-time-supervision	nexigen_exec_logging_tests,nexigen_exec_registry_tests,nexigen_exec_tests	
 exec/function-group-state	nexigen_exec_logging_tests,nexigen_exec_registry_tests,nexigen_exec_tests	
-exec/instance-lifecycle	nexigen_exec_logging_tests,nexigen_exec_registry_tests,nexigen_exec_tests	instance_stop.hpp includes resource_metadata directly (closure 7); parser-free public exec/control metrics headers (ADR 0059)
-exec/logging	nexigen_exec_logging_tests,nexigen_exec_registry_tests,nexigen_exec_tests	
+exec/instance-lifecycle	nexigen_exec_logging_tests,nexigen_exec_registry_tests,nexigen_exec_tests,nexigen_app_suite_tests	instance_stop.hpp includes resource_metadata directly (closure 7); parser-free public exec/control metrics headers (ADR 0059)
+exec/logging	nexigen_exec_logging_tests,nexigen_exec_registry_tests,nexigen_exec_tests,nexigen_app_suite_tests,nexigen_run_cli_tests,nexigen_suite_supervisor_tests	
 exec/machine-manifest	nexigen_exec_logging_tests,nexigen_exec_registry_tests,nexigen_exec_tests	
 exec/manifest-accessor	nexigen_exec_logging_tests,nexigen_exec_registry_tests,nexigen_exec_tests	
 exec/process-lifecycle-events	nexigen_exec_logging_tests,nexigen_exec_registry_tests,nexigen_exec_tests	
-exec/process-supervision	nexigen_exec_logging_tests,nexigen_exec_registry_tests,nexigen_exec_tests	
+exec/process-supervision	nexigen_exec_logging_tests,nexigen_exec_registry_tests,nexigen_exec_tests,nexigen_app_suite_tests,nexigen_child_setup_tests,nexigen_em_orchestration_tests,nexigen_run_cli_tests,nexigen_state_client_tests,nexigen_suite_control_tests,nexigen_suite_supervisor_tests	
 exec/process-types	nexigen_exec_logging_tests,nexigen_exec_registry_tests,nexigen_exec_tests	
 exec/resource-groups	nexigen_exec_logging_tests,nexigen_exec_registry_tests,nexigen_exec_tests	
 exec/root-function-group	nexigen_exec_logging_tests,nexigen_exec_registry_tests,nexigen_exec_tests	
@@ -85,13 +85,13 @@ hub/http-api	nexigen_hub_cli_tests,nexigen_hub_tests,nexigen_hub_help	routing/SS
 hub/streaming	nexigen_hub_cli_tests,nexigen_hub_tests,nexigen_hub_help	
 hub/web-ui	nexigen_hub_cli_tests,nexigen_hub_tests,nexigen_hub_help	
 hw/can/bus	nexigen_hw_can_bridge_tests,nexigen_can_client_tests,nexigen_hw_can_tests	
-hw/can/canopen-viewer	nexigen_hw_can_bridge_tests,nexigen_can_client_tests,nexigen_hw_can_tests	viewer CANopen bindings/decoding, presentation, offline and bounded state (ADR 0085)
+hw/can/canopen-viewer	nexigen_hw_can_bridge_tests,nexigen_can_client_tests,nexigen_hw_can_tests,nexigen_canopen_decode_tests,nexigen_canview_tests	viewer CANopen bindings/decoding, presentation, offline and bounded state (ADR 0085)
 hw/can/client	nexigen_hw_can_bridge_tests,nexigen_can_client_tests,nexigen_hw_can_tests	
 hw/can/monitor-app	nexigen_hw_can_bridge_tests,nexigen_can_client_tests,nexigen_hw_can_tests	
 hw/can/receiver-app	nexigen_hw_can_bridge_tests,nexigen_can_client_tests,nexigen_hw_can_tests	
 hw/can/sender-app	nexigen_hw_can_bridge_tests,nexigen_can_client_tests,nexigen_hw_can_tests	
-hw/can/transport	nexigen_hw_can_bridge_tests,nexigen_can_client_tests,nexigen_hw_can_tests	
-hw/can/viewer	nexigen_hw_can_bridge_tests,nexigen_can_client_tests,nexigen_hw_can_tests,nexigen_canview_tests	
+hw/can/transport	nexigen_hw_can_bridge_tests,nexigen_can_client_tests,nexigen_hw_can_tests,can_virtual_e2e,nexigen_hw_can_transport_tests	
+hw/can/viewer	nexigen_hw_can_bridge_tests,nexigen_can_client_tests,nexigen_hw_can_tests,nexigen_canview_tests,nexigen_canview_acceptance,nexigen_canview_exit_codes,nexigen_canview_graceful_shutdown	
 hw/can/viewer-session	nexigen_hw_can_bridge_tests,nexigen_can_client_tests,nexigen_hw_can_tests,nexigen_canview_tests	
 hw/can/virtual-bus	nexigen_hw_can_bridge_tests,nexigen_can_client_tests,nexigen_hw_can_tests	
 logging/composite-logger	nexigen_logging_com_daemon_tests,nexigen_logging_com_tests,nexigen_logging_tests	
@@ -132,7 +132,7 @@ metrics/metrics-settings	nexigen_metrics_com_tests,nexigen_metrics_daemon_tests,
 metrics/policy-enums	nexigen_metrics_com_tests,nexigen_metrics_daemon_tests,nexigen_metrics_tests	
 metrics/snapshot-format	nexigen_metrics_com_tests,nexigen_metrics_daemon_tests,nexigen_metrics_tests	record/classification JSON compiled in src/metrics/snapshot_format.cpp; metric headers over json_fwd, parser-free (ADR 0059)
 metrics/state-gauge	nexigen_metrics_com_tests,nexigen_metrics_daemon_tests,nexigen_metrics_tests	
-packaging	can_fault_seed_smoke,can_heartbeat_smoke,can_vcan_smoke,nexigen_definitions_support_gate,nexigen_definitions_support_gate_selftest,nexigen_install_surface_test,nexigen_packaging_tests	definitions-support registry and packaging smoke/install surface (ADR 0051)
+packaging	can_fault_seed_smoke,can_heartbeat_smoke,can_vcan_smoke,nexigen_definitions_support_gate,nexigen_definitions_support_gate_selftest,nexigen_install_surface_test,nexigen_packaging_tests,ci:packaging-smoke	definitions-support registry and packaging smoke/install surface (ADR 0051); ci:packaging-smoke is validated workflow evidence against clang and com jobs (ADR 0087)
 phm/health-channel	nexigen_phm_tests,nexigen_phmd_hostile_config,nexigen_phmd_identity	
 phm/identity	nexigen_phm_tests,nexigen_phmd_hostile_config,nexigen_phmd_identity	
 phm/manifest	nexigen_phm_tests,nexigen_phmd_hostile_config,nexigen_phmd_identity	
@@ -143,7 +143,7 @@ phm/watchdog	nexigen_phm_tests,nexigen_phmd_hostile_config,nexigen_phmd_identity
 quality/architecture-facts	nexigen_architecture_docs_gate,nexigen_architecture_docs_gate_selftest,nexigen_architecture_facts_integration_test	facts regions, module metadata, mermaid edge parity, --write, active-change expected-facts enforcement (active before equality with computed facts), archived-change expected-facts enforcement in static gates (after equality, valid amendments, malformed fail-closed, legacy archives accepted, --write refusal), structured amendment fact lines and exact amendment reference check, change-closure facts and amendment check, ADR index completeness and README link resolution (ADR count excludes docs/adr/README.md), specification hygiene (requirement body <=500 characters and authored non-placeholder Purpose), and entrypoint integration (ADR 0042, ADR 0071, ADR 0081)
 quality/code-structure	nexigen_complexity_gate,nexigen_json_vocabulary_gate,nexigen_lint_guard_selftest	
 quality/coverage	nexigen_complexity_gate,nexigen_coverage_report_selftest,nexigen_json_vocabulary_gate,nexigen_lint_guard_selftest,nexigen_validate_script_test	coverage report ratchet, compiled-source denominator with separate test-only tool source classification and `coverage_report.py --self-test`, and canonical viewer coverage tier (`coverage-com` configures the three headless viewers; aggregate scopes `-`/`com`/`com-viewers`; validation script contract; wave-2 closures for `tools-hw`/`hw`/`com`/`com-viewers` in ADR 0058; wave-3 closure of COM `app`, the three dated file rows, measured viewer/tool floors and the `com` residual classification in ADR 0063)
-quality/definition-of-done	nexigen_build_budget_gate,nexigen_build_budget_gate_selftest,nexigen_com_dependencies_gate,nexigen_complexity_gate,nexigen_definitions_support_gate,nexigen_definitions_support_gate_selftest,nexigen_detail_privacy_gate,nexigen_header_closure_gate,nexigen_json_free_gate,nexigen_layering_gate,nexigen_layering_gate_selftest,nexigen_layering_review_rules_gate,nexigen_layering_review_rules_gate_selftest,nexigen_link_graph_gate,nexigen_module_namespace_gate,nexigen_public_surface_gate,nexigen_rtti_gate,nexigen_rtti_gate_selftest,nexigen_scenario_map_selftest,nexigen_test_cycle_report_selftest,nexigen_test_matrix_runner_test,nexigen_validate_script_test,nexigen_quality_gate_runner_test,nexigen_test_scheduling_gate,nexigen_test_scheduling_gate_selftest,nexigen_measurement_calibration_test,nexigen_spec_consistency_test	release-bar gate table and no lowering without an ADR (release_bar.py + ratchet), flake quarantine (check_flake_policy.py), static depth (check_complexity.py, clang-tidy), fuzzing/mutation/traceability/supply-chain gate rows, the reviewed layering rules gate (check_layering_review_rules.py, ADR 0076), and the capability+scenario binding ratchet (check_traceability.py) plus staged module scenario floors (gen_scenario_map.py --check/--self-test; scanner covers tests/ and tool-local tools/*/tests/; global floor 29.26 and modules app 59.17, recorder 29.67, hub 40.0, tracing 19.55, com 68.02, exec 61.43, metrics 23.68, logging 30.22, chrono 24.46, core 8.63, canopen 8.10, hw 33.24, synchro 100.0 in ADR 0083 (wave 5, now 1 280 / 4 374 = 29.26 %, residual 3 094; duplicate Scenario headings within one capability fail the gate naming capability, heading and occurrence count)); full test matrix manifest/runner contract (quality/test-matrix.tsv: eight sequential -j 64 cells, missing/zero-test red); validate.sh sequential/default-64/missing-tree contract test; RTTI policy gate (production-source scan and compile-mode check, ADR 0048); build-budget baseline/ADR governance (check_build_budget.py, ADR 0049); definitions-support registry gate (check_definitions_support.py, ADR 0051); report-only test-cycle wall-time budget report/self-test (quality/test-cycle-budget.tsv, cmake/report_test_cycle.py, ADR 0068); test-cycle critical path (ADR 0080): RUN_SERIAL allowlist policy gate (9 timing/latency/affinity tests), bounded-parallel deterministic static gate runner (check_architecture_docs first) and ci-tier analyzer compatibility; compiler-free measurement-sample calibration test (ADR 0078); compile-measurement-calibration (ADR 0078): compiler-free sample calibration test; compile-surface wave 6 (ADR 0079): CAN bridge declaration surfaces and 42-row closure registry; spec consistency test binds the twelve-gate release bar and recorded header-ratio wording to release_bar.py/quality/build-budget.tsv (ADR 0084)
+quality/definition-of-done	nexigen_build_budget_gate,nexigen_build_budget_gate_selftest,nexigen_com_dependencies_gate,nexigen_complexity_gate,nexigen_definitions_support_gate,nexigen_definitions_support_gate_selftest,nexigen_detail_privacy_gate,nexigen_header_closure_gate,nexigen_json_free_gate,nexigen_layering_gate,nexigen_layering_gate_selftest,nexigen_layering_review_rules_gate,nexigen_layering_review_rules_gate_selftest,nexigen_link_graph_gate,nexigen_module_namespace_gate,nexigen_public_surface_gate,nexigen_rtti_gate,nexigen_rtti_gate_selftest,nexigen_scenario_map_selftest,nexigen_test_cycle_report_selftest,nexigen_test_matrix_runner_test,nexigen_validate_script_test,nexigen_quality_gate_runner_test,nexigen_test_scheduling_gate,nexigen_test_scheduling_gate_selftest,nexigen_measurement_calibration_test,nexigen_spec_consistency_test,nexigen_scenario_map_soundness_test	release-bar gate table and no lowering without an ADR (release_bar.py + ratchet), flake quarantine (check_flake_policy.py), static depth (check_complexity.py, clang-tidy), fuzzing/mutation/traceability/supply-chain gate rows, the reviewed layering rules gate (check_layering_review_rules.py, ADR 0076), and the capability+scenario binding ratchet (check_traceability.py, gen_scenario_map.py --check/--self-test, ci_evidence.py; scanner covers tests/ and tool-local tools/*/tests/; owner resolution through static CMake/CTest and validated quality/ci-evidence.tsv workflow steps; read-only --check; 1 472 / 4 381 = 33.60 %, global floor 33.59, residual 2 909, staged module floors app 59.17, recorder 55.49, hub 40.0, tracing 19.55, com 68.02, exec 61.43, metrics 23.68, logging 42.06, chrono 24.46, core 8.63, canopen 50.45, hw 45.13, synchro 100.0; duplicate Scenario headings fail naming capability, heading and occurrence count; ADR 0087) plus scenario-map soundness fixture test (tests/quality/scenario_map_soundness_test.py); full test matrix manifest/runner contract (quality/test-matrix.tsv: eight sequential -j 64 cells, missing/zero-test red); validate.sh sequential/default-64/missing-tree contract test; RTTI policy gate (production-source scan and compile-mode check, ADR 0048); build-budget baseline/ADR governance (check_build_budget.py, ADR 0049); definitions-support registry gate (check_definitions_support.py, ADR 0051); report-only test-cycle wall-time budget report/self-test (quality/test-cycle-budget.tsv, cmake/report_test_cycle.py, ADR 0068); test-cycle critical path (ADR 0080): RUN_SERIAL allowlist policy gate (9 timing/latency/affinity tests), bounded-parallel deterministic static gate runner (check_architecture_docs first) and ci-tier analyzer compatibility; compiler-free measurement-sample calibration test (ADR 0078); compile-measurement-calibration (ADR 0078): compiler-free sample calibration test; compile-surface wave 6 (ADR 0079): CAN bridge declaration surfaces and 42-row closure registry; spec consistency test binds the twelve-gate release bar and recorded header-ratio wording to release_bar.py/quality/build-budget.tsv (ADR 0084)
 quality/detail-privacy	nexigen_detail_privacy_gate,nexigen_detail_privacy_gate_selftest	detail-privacy gate and its scenarios
 quality/docs-drift	nexigen_docs_links_gate,nexigen_docs_links_gate_selftest	active-document, nested-article and safety-document links, backticked paths and legacy tokens; normative-spec links and legacy tokens; reviewed fail-closed allowlist; fixture scenarios
 quality/docs-export	nexigen_regenerate_rus_docs_selftest	reproducible Russian Word export helper self-test; .doc binaries are manual release-checklist outputs
@@ -163,7 +163,7 @@ quality/viewer-common	nexigen_viewer_common_tests,nexigen_viewer_common_ui_tests
 recorder/export	nexigen_recorder_tests,nexigen_recorder_video_drain_tests	
 recorder/raw-storage	nexigen_recorder_tests,nexigen_recorder_video_drain_tests	
 recorder/schema-codegen	nexigen_recorder_tests,nexigen_recorder_video_drain_tests	
-recorder/telemetry-capture	nexigen_recorder_tests,nexigen_recorder_video_drain_tests	collector capture pipeline, gaps, events, counters, lifecycle and run scoping (ADR 0085)
+recorder/telemetry-capture	nexigen_recorder_tests,nexigen_recorder_video_drain_tests,nexigen_com_metrics_tests,nexigen_recd_cli,nexigen_recd_schema_smoke,nexigen_recd_smoke,quickstart_recorder_smoke	collector capture pipeline, gaps, events, counters, lifecycle and run scoping (ADR 0085)
 recorder/video-storage	nexigen_recorder_tests,nexigen_recorder_video_drain_tests	
 sm/ipc	nexigen_sm_tests,nexigen_sm_hostile_config,nexigen_sm_required_spec	
 sm/lifecycle	nexigen_sm_tests,nexigen_sm_hostile_config,nexigen_sm_required_spec	

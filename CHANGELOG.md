@@ -1,5 +1,67 @@
 # Changelog
 
+## Unreleased — scenario-traceability-soundness
+
+Make every scenario binding name real, verified evidence without changing
+production code, headers, CMake targets, thresholds, floors or scanner roots
+(ADR 0087). Re-own the existing map, validate non-CTest CI evidence explicitly,
+make the map gate fail closed and read-only, and reconcile traceability.
+
+- **Static owner resolution and CI evidence.** `cmake/gen_scenario_map.py`
+  builds a build-free CMake index over tests/tools/benchmarks CMake files
+  (balanced scanner, variable expansion, `add_executable`/`add_test` owner
+  resolution, union of duplicate `if/else` definitions, script/nested
+  `bash -c`/negative-compile path arguments and shared-header quoted-include
+  closure). Added `cmake/ci_evidence.py` and `quality/ci-evidence.tsv` mapping
+  `ci:packaging-smoke` to the `clang` and `com` workflow steps running
+  `tests/packaging/smoke_test.sh`; `tests/packaging/packaging_contract_test.py`
+  keeps CTest owner `nexigen_packaging_tests`. Measured 111 annotated sources:
+  110 unique CTest owners, 1 `ci:` source, 0 unresolved, 0 ambiguous; 647
+  existing `test` cells re-owned (9 to `ci:packaging-smoke`). Duplicate
+  annotations, ambiguous/unresolved owners and owners absent from the
+  capability traceability row fail closed; active-delta annotations resolve an
+  owner but stay provisional until archive. `--check` is read-only and fails
+  on stale/missing map naming the changed row count; write mode refuses to
+  write while errors exist. `check_traceability.py` accepts validated `ci:<id>`
+  identifiers and rejects absent/invalid ones with identifier/workflow/job
+  diagnostics.
+- **Artifacts, spec and ratchet.** Reconciled `quality/traceability.tsv`
+  (44 owner-capability entries across 17 rows, including `ci:packaging-smoke`
+  and `nexigen_scenario_map_soundness_test`); map schema and 1 465 pre-archive
+  rows preserved. Added ADDED requirement `Scenario annotations resolve to
+  verified evidence` with 7 scenarios under `quality/definition-of-done`
+  (main spec counts become 1 533 requirements / 4 381 scenarios at archive) and
+  `tests/quality/scenario_map_soundness_test.py` registered as
+  `nexigen_scenario_map_soundness_test` in both Python branches. Archive
+  closeout raises only the global `traceability.scenario` floor 33.49 →
+  **33.59** with ADR reference `0087-scenario-traceability-soundness.md`;
+  67 gates and all 12 module floors stay byte-identical. Map after archive:
+  **1 472 / 4 381 = 33.60 %** (measured 33.5996 %, residual 2 909).
+- **ADR/docs.** Added `docs/adr/0087-scenario-traceability-soundness.md` and
+  its `docs/adr/README.md` rows; updated `docs/agents/quality-gates.md`
+  Scenario binding section, `quality/traceability.tsv` notes,
+  `docs/architecture.md`, `docs/project-brief.md`,
+  `docs/project-overview.md`, `docs/project-overview-rus.md` (+ regenerated
+  `docs/project-overview-rus.doc`), generated facts and this changelog.
+- **Verification.** Static gates, both self-tests, the soundness fixture test
+  and `scripts/run-quality-gates.sh` green; targeted quality CTests
+  (`nexigen_scenario_map_selftest`, `nexigen_scenario_map_soundness_test`,
+  `nexigen_packaging_tests`) pass; `scripts/validate.sh --tier ci --j 64`
+  green (Debug 145 tests 0 failed); both coverage tiers sequentially with
+  `-j 64`: `coverage` TOTAL 27 088 / 28 004 = 96.7 % (branches 15 334 / 17 685
+  = 86.7 %), `coverage-com` TOTAL 47 504 / 49 712 = 95.6 % (branches 25 530 /
+  30 268 = 84.3 %); canonical sequential eight-cell
+  `scripts/run-test-matrix.sh -j 64` all eight PASS, zero failures, only
+  existing named skips (`can_vcan_smoke`, COM-free
+  `nexigen_install_surface_test`), cell wall times 60/187/58/204/87/246/70/219
+  s (145/252 tests in COM-free/COM cells); archive facts refreshed twice
+  (second clean), `--check-change-facts` passed for the new archive and every
+  predecessor archive with `expected-facts.tsv`.
+- **Facts after archive.** 19 modules, 603 headers (549 public + 54 detail),
+  `source_cpp` 249, CLI tools 20, capabilities 198, requirements
+  1 532 → **1 533**, scenarios 4 374 → **4 381**, ADRs 85 → **86**, archived
+  changes 369 → **370**.
+
 ## Unreleased — public-surface-wave2
 
 Retire six `cmake/public-surface.tsv` helper rows by real header moves/merges

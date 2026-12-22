@@ -1,0 +1,22 @@
+# Amendment
+
+## Scenario traceability soundness current-facts correction (2026-12-22 scenario-traceability-soundness)
+
+Date: 2026-12-22
+Status: accepted
+
+The active change `scenario-traceability-soundness` added ADR 0087. Current values:
+
+adrs: 86
+
+## Scenario traceability soundness archive fact correction (2026-12-22 scenario-traceability-soundness archive)
+
+Date: 2026-12-22
+Status: accepted
+
+The archive `2026-12-22-scenario-traceability-soundness` updated the current tree facts. Current values:
+
+requirements: 1533
+scenarios: 4381
+adrs: 86
+archived_changes: 370

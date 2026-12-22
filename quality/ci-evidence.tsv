@@ -1,0 +1,3 @@
+# id	workflow	job	path
+packaging-smoke	ci.yml	clang	tests/packaging/smoke_test.sh
+packaging-smoke	ci.yml	com	tests/packaging/smoke_test.sh

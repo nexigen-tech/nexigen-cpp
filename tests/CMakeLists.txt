@@ -1296,6 +1296,14 @@ if(NEXIGEN_COMPLEXITY_PYTHON)
     set_tests_properties(nexigen_scenario_map_selftest PROPERTIES
         LABELS "quality" TIMEOUT 120)
 
+    # Scenario-map soundness fixture tests (spec quality/definition-of-done):
+    # owner resolution, fail-closed gate diagnostics and validated ci: evidence.
+    add_test(NAME nexigen_scenario_map_soundness_test
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/tests/quality/scenario_map_soundness_test.py")
+    set_tests_properties(nexigen_scenario_map_soundness_test PROPERTIES
+        LABELS "quality" TIMEOUT 120)
+
     # Module layering gate (spec quality/module-layering): the rank table, the
     # foreign-detail rule and the shrink-only baseline, with the same inputs as
     # scripts/run-quality-gates.sh so both report the same verdict.
@@ -1922,6 +1930,10 @@ else()
     add_test(NAME nexigen_regenerate_rus_docs_selftest
         COMMAND sh -c "echo 'regenerate-rus-docs selftest: skipped (python3 not found)'; exit 77")
     set_tests_properties(nexigen_regenerate_rus_docs_selftest PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
+    add_test(NAME nexigen_scenario_map_soundness_test
+        COMMAND sh -c "echo 'scenario-map soundness test: skipped (python3 not found)'; exit 77")
+    set_tests_properties(nexigen_scenario_map_soundness_test PROPERTIES
         SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
 endif()
 

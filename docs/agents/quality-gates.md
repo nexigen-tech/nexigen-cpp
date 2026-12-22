@@ -61,9 +61,11 @@ the CCN budget.
 `@scenario <capability>#<Scenario: heading>` annotations under `tests/` and
 tool-local `tools/*/tests/` (C++/C++ header `//`, shell/Python `#` comments),
 validates capability and scenario names against
-`openspec/specs/**/spec.md`, regenerates `quality/scenario-map.tsv`
-(header + bound rows, unchanged schema) and enforces every
-`traceability.scenario` row in `quality/ratchet.tsv`. Global scope `-` is
+`openspec/specs/**/spec.md`, compares the regenerated five-column rows with the
+committed `quality/scenario-map.tsv` **read-only** (stale or missing output
+fails naming the changed row count; the gate never writes), and enforces every
+`traceability.scenario` row in `quality/ratchet.tsv`. Default write mode
+regenerates the map only when validation has zero errors. Global scope `-` is
 required; staged module scopes must name a module present in the specs
 (`core`, `canopen`, `exec`, `hw`, `synchro`, later waves), every target must
 stay 100 %, and target > floor must carry the configured `2027-03-31` date
@@ -75,27 +77,52 @@ spec headings so one subsystem cannot hide a regression in another. Duplicate
 `Scenario:` headings within one capability fail `gen_scenario_map.py --check`
 naming the capability, heading and occurrence count.
 
-Current state (2026-12-22; ADR 0072, ADR 0078, ADR 0080, ADR 0081, ADR 0082,
-ADR 0083, ADR 0084, ADR 0085): **1 465 / 4 374 scenarios = 33.49 %**
-globally (floor **33.49** raised from 29.26; target 100 dated 2027-03-31;
-residual **2 909**), with module floors `app` 59.17 (158/267), `recorder`
-55.49 (101/182), `hub` 40.0 (54/135), `tracing` 19.55 (53/271), `com` 68.02
-(134/197), `exec` 61.43 (282/459), `metrics` 23.68 (81/342), `logging`
-42.06 (167/397), `chrono` 24.46 (57/233), `core` 8.63 (24/278), `canopen`
-50.45 (56/111), `hw` 45.13 (167/370) and `synchro` 100.0 (98/98;
-target=floor=100, dateless). All **4 374 scenario headings** are unique.
-`quality/scenario-map.tsv` holds **1 465 data rows / 1 465 unique
-annotations** at **1 465 / 4 374 = 33.49 %** (measured 33.4934 %, floor
-**33.49**); the ratchet holds **67 gates** (unchanged; global and four
-existing module rows raised). The self-test is registered as CTest
-`nexigen_scenario_map_selftest` and covers global/module floor pass and fail,
-unknown module scope, target mismatch, dated/dateless target rules, unknown
-scenario/capability annotations, tool-local source recording, valid staged
-rows and provisional annotations against active deltas. History of waves 1–6
-and disambiguation is retained in ADR 0064, ADR 0066, ADR 0067, ADR 0069,
-ADR 0072, ADR 0083 and ADR 0085, and
+Every annotation source resolves statically to exactly one registered CTest
+owner or one validated `ci:<id>` evidence identifier. The build-free index
+parses `tests/CMakeLists.txt`, `tools/CMakeLists.txt`,
+`tools/*/CMakeLists.txt` and `benchmarks/**/CMakeLists.txt`:
+`add_executable` sources resolve through the test(s) whose `COMMAND` starts with
+that target, `add_test` command-argument paths cover scripts, nested `bash -c`
+paths and negative-compile probes (unioning duplicate `if/else` `add_test`
+definitions), and shared `.hpp` test support headers resolve through the
+quoted-include closure of registered test executable sources.
+`quality/ci-evidence.tsv` maps a narrow `ci:<id>` class to a workflow, job and
+source path; `cmake/ci_evidence.py` validates the workflow file, its top-level
+job key and a step `run` text invoking the path in command position, and both
+traceability gates load it without PyYAML. Unresolved sources, ambiguous owners
+(the candidate list is printed), duplicate `(capability, scenario)` annotations
+(naming both `source:line` locations), unknown or malformed `ci:` rows and a
+counted owner absent from its `quality/traceability.tsv` row all fail closed.
+Provisional active-delta annotations resolve an owner and are checked for
+duplicates but are not counted or row-checked until archive.
+
+Current state after archive (2026-12-22; ADR 0072, ADR 0078, ADR 0080,
+ADR 0081, ADR 0082, ADR 0083, ADR 0084, ADR 0085, ADR 0087): **1 472 / 4 381
+scenarios = 33.60 %** globally (floor **33.59** raised from 33.49; target 100
+dated 2027-03-31; residual **2 909**), with module floors `app` 59.17
+(158/267), `recorder` 55.49 (101/182), `hub` 40.0 (54/135), `tracing` 19.55
+(53/271), `com` 68.02 (134/197), `exec` 61.43 (282/459), `metrics` 23.68
+(81/342), `logging` 42.06 (167/397), `chrono` 24.46 (57/233), `core` 8.63
+(24/278), `canopen` 50.45 (56/111), `hw` 45.13 (167/370) and `synchro` 100.0
+(98/98; target=floor=100, dateless); the 12 module floors stay byte-identical.
+All **4 381 scenario headings** are unique. `quality/scenario-map.tsv` holds
+**1 472 data rows / 1 472 unique annotations** at **1 472 / 4 381 = 33.60 %**
+(measured 33.5996 %, floor **33.59**); 647 existing `test` cells were re-owned
+to real owners (9 to `ci:packaging-smoke`), `quality/traceability.tsv` gained
+the 44 missing owner-capability entries across 17 rows, and the ratchet holds
+**67 gates**. `nexigen_scenario_map_selftest` covers global/module floor pass
+and fail, unknown module scope, target mismatch, dated/dateless target rules,
+unknown capability/scenario, tool-local sources, staged rows, provisional
+annotations, static executable/script/negative/nested path resolution, branch
+union, shared-header ownership, unresolved/ambiguous/duplicate/unlisted/stale
+failures, no-write on errors and `ci:` validation;
+`nexigen_scenario_map_soundness_test`
+(`tests/quality/scenario_map_soundness_test.py`, Python-absent skip 77) covers
+the seven end-to-end fixture scenarios against temporary trees. History of
+waves 1–6 and disambiguation is retained in ADR 0064, ADR 0066, ADR 0067,
+ADR 0069, ADR 0072, ADR 0083, ADR 0085 and ADR 0087, and
 [`docs/adr/README.md`](../adr/README.md). Deferred next-wave candidates include
-`quality/definition-of-done` (55), `logview/presentation` (50),
+`quality/definition-of-done`, `logview/presentation` (50),
 `recorder/export` (47 + scanner-root note), `canopen/observability` (43),
 `hw/can/viewer-session` (41) and `core/thread-management` (39).
 

@@ -10,12 +10,16 @@ Annotations use the form
 in a test source under `tests/` or a tool-local `tools/*/tests/` directory
 (C++ `//`, shell or Python `#` comment). The capability must exist as
 `openspec/specs/<capability>/spec.md` and the scenario must be one of its
-`Scenario:` headings. The script writes
+`Scenario:` headings. Every annotation source resolves statically to exactly
+one registered CTest owner (through a build-free CMake index) or one validated
+`ci:<id>` evidence identifier from `quality/ci-evidence.tsv`; unresolved,
+ambiguous, duplicate and unlisted bindings fail the gate. The script writes
 `quality/scenario-map.tsv` and prints the bound share.
 
-With `--check` it also reads every `traceability.scenario` row from
-`quality/ratchet.tsv`: the global share (scope `-`) and each staged module share
-may not fall below its floor and every target must stay 100 %.
+With `--check` it reads the committed map without rewriting it, failing on
+drift, and reads every `traceability.scenario` row from `quality/ratchet.tsv`:
+the global share (scope `-`) and each staged module share may not fall below
+its floor and every target must stay 100 %.
 
 Usage:
   gen_scenario_map.py [--root DIR] [--output PATH] [--check] [--self-test]
@@ -24,18 +28,30 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import posixpath
 import re
+import shlex
 import sys
 import tempfile
 from collections import Counter
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import ci_evidence  # noqa: E402
+
 DEFAULT_OUTPUT = "quality/scenario-map.tsv"
 RATCHET = "quality/ratchet.tsv"
+TRACEABILITY = "quality/traceability.tsv"
 SPEC_ROOT = "openspec/specs"
 SCENARIO = re.compile(r"^#+\s*Scenario:\s*(.+?)\s*$")
 ANNOTATION = re.compile(r"@scenario\s+([A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*)#(.+?)\s*$")
 SOURCE_SUFFIXES = (".cpp", ".hpp", ".sh", ".py")
+SOURCE_LIKE_SUFFIXES = {
+    ".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx", ".inl", ".ipp",
+    ".py", ".sh",
+}
+INCLUDE = re.compile(r'^\s*#\s*include\s*"([^"]+)"', re.MULTILINE)
+MAP_HEADER = "# capability\tscenario\ttest\tsource\tline"
 
 
 def scenarios(root: Path) -> dict[str, list[str]]:
@@ -79,11 +95,6 @@ def active_change_scenarios(root: Path) -> dict[str, set[str]]:
     return found
 
 
-def test_id(capability: str) -> str:
-    module = capability.split("/")[0]
-    return f"nexigen_{module}_tests"
-
-
 def annotation_roots(root: Path) -> list[Path]:
     roots: list[Path] = []
     tests = root / "tests"
@@ -111,6 +122,392 @@ def annotations(root: Path) -> list[tuple[str, str, str, int]]:
     return found
 
 
+def _bracket_close(text: str, index: int) -> str | None:
+    if index >= len(text) or text[index] != "[":
+        return None
+    cursor = index + 1
+    while cursor < len(text) and text[cursor] == "=":
+        cursor += 1
+    if cursor < len(text) and text[cursor] == "[":
+        return "]" + "=" * (cursor - index - 1) + "]"
+    return None
+
+
+def _skip_until(text: str, index: int, marker: str) -> int:
+    found = text.find(marker, index)
+    return len(text) if found < 0 else found + len(marker)
+
+
+def _scan_call(text: str, start: int) -> tuple[str, int]:
+    """Read a CMake command argument list starting after its opening paren."""
+    buffer: list[str] = []
+    depth = 1
+    index = start
+    while index < len(text) and depth > 0:
+        char = text[index]
+        if char == "#":
+            end_marker = _bracket_close(text, index + 1)
+            if end_marker is not None:
+                index = _skip_until(text, index + 2, end_marker)
+            else:
+                newline = text.find("\n", index)
+                index = len(text) if newline < 0 else newline
+            buffer.append(" ")
+            continue
+        if char == '"':
+            buffer.append(char)
+            index += 1
+            while index < len(text):
+                current = text[index]
+                buffer.append(current)
+                index += 1
+                if current == "\\" and index < len(text):
+                    buffer.append(text[index])
+                    index += 1
+                    continue
+                if current == '"':
+                    break
+            continue
+        end_marker = _bracket_close(text, index)
+        if end_marker is not None:
+            end = _skip_until(text, index + 2, end_marker)
+            buffer.append(text[index:end])
+            index = end
+            continue
+        if char == "(":
+            depth += 1
+            buffer.append(char)
+        elif char == ")":
+            depth -= 1
+            if depth > 0:
+                buffer.append(char)
+        else:
+            buffer.append(char)
+        index += 1
+    return "".join(buffer), index
+
+
+def _tokenize_cmake_args(text: str) -> list[str]:
+    args: list[str] = []
+    index = 0
+    length = len(text)
+    while index < length:
+        char = text[index]
+        if char in " \t\r\n":
+            index += 1
+            continue
+        if char == "#":
+            end_marker = _bracket_close(text, index + 1)
+            if end_marker is not None:
+                index = _skip_until(text, index + 2, end_marker)
+            else:
+                newline = text.find("\n", index)
+                index = length if newline < 0 else newline + 1
+            continue
+        end_marker = _bracket_close(text, index)
+        if end_marker is not None:
+            end = _skip_until(text, index + 2, end_marker)
+            args.append(text[index + (len(end_marker) - 2):end - len(end_marker)])
+            index = end
+            continue
+        if char == '"':
+            value: list[str] = []
+            index += 1
+            while index < length:
+                current = text[index]
+                if current == "\\" and index + 1 < length:
+                    following = text[index + 1]
+                    if following == '"':
+                        value.append('"')
+                    elif following == "\\":
+                        value.append("\\")
+                    elif following == "n":
+                        value.append("\n")
+                    elif following == "t":
+                        value.append("\t")
+                    else:
+                        value.append(current + following)
+                    index += 2
+                    continue
+                if current == '"':
+                    index += 1
+                    break
+                value.append(current)
+                index += 1
+            args.append("".join(value))
+            continue
+        start = index
+        while index < length and text[index] not in " \t\r\n()":
+            if text[index] == "#":
+                break
+            index += 1
+        if index > start:
+            args.append(text[start:index])
+        else:
+            index += 1
+    return args
+
+
+def iter_cmake_commands(text: str):
+    """Yield `(command_name, args, line)` for each CMake command invocation."""
+    index = 0
+    length = len(text)
+    line = 1
+    while index < length:
+        char = text[index]
+        if char == "\n":
+            line += 1
+            index += 1
+            continue
+        if char == "#":
+            end_marker = _bracket_close(text, index + 1)
+            if end_marker is not None:
+                end = _skip_until(text, index + 2, end_marker)
+                line += text[index:end].count("\n")
+                index = end
+            else:
+                newline = text.find("\n", index)
+                index = length if newline < 0 else newline
+            continue
+        if char.isalpha() or char == "_":
+            start = index
+            start_line = line
+            while index < length and (text[index].isalnum() or text[index] == "_"):
+                index += 1
+            name = text[start:index]
+            probe = index
+            while probe < length and text[probe] in " \t\r\n":
+                probe += 1
+            if probe < length and text[probe] == "(":
+                line += text[index:probe].count("\n")
+                content, end = _scan_call(text, probe + 1)
+                line += text[probe:end].count("\n")
+                yield name, _tokenize_cmake_args(content), start_line
+                index = end
+                continue
+            continue
+        index += 1
+
+
+def _expand_vars(value: str, root: Path, current_dir: Path) -> str:
+    replacements = {
+        "CMAKE_CURRENT_SOURCE_DIR": current_dir.as_posix(),
+        "CMAKE_CURRENT_LIST_DIR": current_dir.as_posix(),
+        "PROJECT_SOURCE_DIR": root.as_posix(),
+        "CMAKE_SOURCE_DIR": root.as_posix(),
+    }
+
+    def replace(match: re.Match[str]) -> str:
+        return replacements.get(match.group(1), match.group(0))
+
+    return re.sub(r"\$\{([A-Za-z0-9_]+)\}", replace, value)
+
+
+def _resolve_path(token: str, root: Path, base_dir: Path,
+                  require_exists: bool) -> str | None:
+    token = token.strip()
+    if not token or token.startswith("-") or "${" in token or "$<" in token:
+        return None
+    if token.startswith("$"):
+        return None
+    if token.startswith("./"):
+        token = token[2:]
+    path = Path(token)
+    if not path.is_absolute():
+        path = base_dir / path
+    try:
+        resolved = path.resolve()
+        relative = resolved.relative_to(root.resolve()).as_posix()
+    except (OSError, ValueError):
+        return None
+    if require_exists and not resolved.is_file():
+        return None
+    return relative
+
+
+def _shell_tokens(text: str) -> list[str]:
+    try:
+        lexer = shlex.shlex(text, posix=True, punctuation_chars=";&|()")
+        lexer.whitespace_split = True
+        lexer.commenters = "#"
+        return list(lexer)
+    except ValueError:
+        return text.replace('"', " ").replace("'", " ").split()
+
+
+def cmake_files(root: Path) -> list[Path]:
+    files: list[Path] = []
+    for relative in ("tests/CMakeLists.txt", "tools/CMakeLists.txt"):
+        path = root / relative
+        if path.is_file():
+            files.append(path)
+    tools = root / "tools"
+    if tools.is_dir():
+        files.extend(sorted(path for path in tools.glob("*/CMakeLists.txt") if path.is_file()))
+    benchmarks = root / "benchmarks"
+    if benchmarks.is_dir():
+        files.extend(sorted(benchmarks.rglob("CMakeLists.txt")))
+    unique: list[Path] = []
+    seen: set[Path] = set()
+    for path in files:
+        resolved = path.resolve()
+        if resolved not in seen:
+            seen.add(resolved)
+            unique.append(resolved)
+    return unique
+
+
+class CMakeIndex:
+    """Build-free index of `add_executable` sources and `add_test` commands."""
+
+    def __init__(self, root: Path) -> None:
+        self.root = root
+        self.target_sources: dict[str, set[str]] = {}
+        self.test_commands: dict[str, list[tuple[list[str], Path]]] = {}
+        self.target_tests: dict[str, set[str]] = {}
+        self.path_tests: dict[str, set[str]] = {}
+        self.source_tests: dict[str, set[str]] = {}
+        self._closure_cache: dict[str, set[str]] = {}
+        self._header_cache: dict[str, set[str]] = {}
+
+    @classmethod
+    def build(cls, root: Path) -> "CMakeIndex":
+        index = cls(root)
+        for cmake_path in cmake_files(root):
+            current_dir = cmake_path.parent.resolve()
+            text = cmake_path.read_text(encoding="utf-8")
+            for name, args, _line in iter_cmake_commands(text):
+                if name == "add_executable":
+                    index._add_executable(args, current_dir)
+                elif name == "add_test":
+                    index._add_test(args, current_dir)
+        index._finalize()
+        return index
+
+    def _add_executable(self, args: list[str], current_dir: Path) -> None:
+        if not args:
+            return
+        target = _expand_vars(args[0], self.root, current_dir)
+        if "${" in target or "$<" in target:
+            return
+        for raw in args[1:]:
+            if raw in ("EXCLUDE_FROM_ALL", "WIN32", "MACOSX_BUNDLE", "IMPORTED", "GLOBAL"):
+                continue
+            expanded = _expand_vars(raw, self.root, current_dir)
+            if any(char in expanded for char in "${$<"):
+                continue
+            if Path(expanded).suffix.lower() not in SOURCE_LIKE_SUFFIXES:
+                continue
+            relative = _resolve_path(expanded, self.root, current_dir, require_exists=False)
+            if relative is not None:
+                self.target_sources.setdefault(target, set()).add(relative)
+
+    def _add_test(self, args: list[str], current_dir: Path) -> None:
+        if "NAME" not in args or "COMMAND" not in args:
+            return
+        name_index = args.index("NAME")
+        command_index = args.index("COMMAND")
+        if name_index + 1 >= len(args) or command_index < name_index:
+            return
+        name = _expand_vars(args[name_index + 1], self.root, current_dir)
+        if "${" in name or "$<" in name:
+            return
+        command_args: list[str] = []
+        for raw in args[command_index + 1:]:
+            if raw in ("WORKING_DIRECTORY", "CONFIGURATIONS", "COMMAND_EXPAND_LISTS"):
+                break
+            command_args.append(_expand_vars(raw, self.root, current_dir))
+        self.test_commands.setdefault(name, []).append((command_args, current_dir))
+
+    def _finalize(self) -> None:
+        for test_name, definitions in self.test_commands.items():
+            for command, base_dir in definitions:
+                if command:
+                    first = command[0]
+                    if first in self.target_sources:
+                        self.target_tests.setdefault(first, set()).add(test_name)
+                for argument in command:
+                    for token in _shell_tokens(argument):
+                        relative = _resolve_path(token, self.root, base_dir, require_exists=True)
+                        if relative is None and base_dir != self.root:
+                            relative = _resolve_path(token, self.root, self.root, require_exists=True)
+                        if relative is not None:
+                            self.path_tests.setdefault(relative, set()).add(test_name)
+        for target, sources in self.target_sources.items():
+            tests = self.target_tests.get(target)
+            if not tests:
+                continue
+            for source in sources:
+                self.source_tests.setdefault(source, set()).update(tests)
+
+    def _include_closure(self, source: str) -> set[str]:
+        cached = self._closure_cache.get(source)
+        if cached is not None:
+            return cached
+        visited: set[str] = set()
+        stack = [source]
+        while stack:
+            relative = stack.pop()
+            if relative in visited:
+                continue
+            visited.add(relative)
+            path = self.root / relative
+            if not path.is_file():
+                continue
+            text = path.read_text(encoding="utf-8", errors="ignore")
+            for include in INCLUDE.findall(text):
+                candidate = posixpath.normpath(
+                    posixpath.join(posixpath.dirname(relative), include))
+                if candidate == ".." or candidate.startswith("../") or candidate.startswith("/"):
+                    continue
+                if (self.root / candidate).is_file():
+                    stack.append(candidate)
+        self._closure_cache[source] = visited
+        return visited
+
+    def _header_candidates(self, header: str) -> set[str]:
+        cached = self._header_cache.get(header)
+        if cached is not None:
+            return cached
+        owners: set[str] = set()
+        for target, sources in self.target_sources.items():
+            tests = self.target_tests.get(target)
+            if not tests:
+                continue
+            for source in sources:
+                if header in self._include_closure(source):
+                    owners.update(tests)
+                    break
+        self._header_cache[header] = owners
+        return owners
+
+    def resolve_owner(self, source: str, ci_map: dict[str, set[str]]) -> set[str]:
+        candidates = set(self.source_tests.get(source, set()))
+        candidates.update(self.path_tests.get(source, set()))
+        if source.endswith(".hpp"):
+            candidates.update(self._header_candidates(source))
+        for identifier, paths in ci_map.items():
+            if source in paths:
+                candidates.add(f"ci:{identifier}")
+        return candidates
+
+
+def load_traceability(root: Path) -> dict[str, set[str]]:
+    path = root / TRACEABILITY
+    rows: dict[str, set[str]] = {}
+    if not path.is_file():
+        return rows
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        if not raw.strip() or raw.startswith("#"):
+            continue
+        cells = raw.split("\t")
+        if len(cells) < 2:
+            continue
+        capability = cells[0].strip()
+        rows[capability] = {item.strip() for item in cells[1].split(",") if item.strip()}
+    return rows
+
+
 def build(root: Path) -> tuple[list[tuple[str, str, str, str, int]], list[str], float]:
     known = scenarios(root)
     provisional = active_change_scenarios(root)
@@ -128,7 +525,11 @@ def build(root: Path) -> tuple[list[tuple[str, str, str, str, int]], list[str], 
                 errors.append(
                     f"scenario: duplicate scenario heading {capability}#{scenario} "
                     f"({count} occurrences)")
-    seen: set[tuple[str, str]] = set()
+    index = CMakeIndex.build(root)
+    ci_map, ci_errors = ci_evidence.load_registry(root)
+    errors.extend(ci_errors)
+    traceability = load_traceability(root)
+    seen: dict[tuple[str, str], tuple[str, int]] = {}
     for capability, scenario, source, line in annotations(root):
         if capability not in valid_names:
             errors.append(f"scenario:{source}:{line}: unknown capability {capability}")
@@ -137,14 +538,36 @@ def build(root: Path) -> tuple[list[tuple[str, str, str, str, int]], list[str], 
             errors.append(f"scenario:{source}:{line}: unknown scenario "
                           f"{capability}#{scenario}")
             continue
+        key = (capability, scenario)
+        if key in seen:
+            first_source, first_line = seen[key]
+            errors.append(
+                f"scenario: duplicate annotation {capability}#{scenario} at "
+                f"{first_source}:{first_line} and {source}:{line}")
+            continue
+        seen[key] = (source, line)
+        owners = index.resolve_owner(source, ci_map)
+        if not owners:
+            errors.append(
+                f"scenario:{source}:{line}: unresolved annotation source {source}:{line}: "
+                "no registered CTest or validated ci: evidence owns it")
+            continue
+        if len(owners) > 1:
+            candidate_list = ", ".join(sorted(owners))
+            errors.append(
+                f"scenario:{source}:{line}: ambiguous annotation owner for {source}: "
+                f"{candidate_list}")
+            continue
+        owner = next(iter(owners))
         if capability not in known or scenario not in known[capability]:
-            # Declared by an active change delta: valid annotation, not counted
-            # until the change archives and merges the spec.
+            # Declared by an active change delta: valid annotation, owner
+            # resolved, but not counted or row-checked until archive.
             continue
-        if (capability, scenario) in seen:
-            continue
-        seen.add((capability, scenario))
-        rows.append((capability, scenario, test_id(capability), source, line))
+        if owner not in traceability.get(capability, set()):
+            errors.append(
+                f"scenario:{source}:{line}: capability {capability} omits owner "
+                f"{owner} for scenario {scenario}")
+        rows.append((capability, scenario, owner, source, line))
     share = 100.0 * len(rows) / total if total else 0.0
     return rows, errors, share
 
@@ -252,12 +675,75 @@ def evaluate(root: Path, check: bool) -> tuple[
     return rows, errors, share, stats, ratchet_rows
 
 
-def write(output: Path, rows: list[tuple[str, str, str, str, int]]) -> None:
-    output.parent.mkdir(parents=True, exist_ok=True)
-    lines = ["# capability\tscenario\ttest\tsource\tline"]
+def serialize(rows: list[tuple[str, str, str, str, int]]) -> str:
+    lines = [MAP_HEADER]
     lines.extend(f"{cap}\t{scenario}\t{test}\t{source}\t{line}"
                  for cap, scenario, test, source, line in rows)
-    output.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return "\n".join(lines) + "\n"
+
+
+def write(output: Path, rows: list[tuple[str, str, str, str, int]]) -> None:
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(serialize(rows), encoding="utf-8")
+
+
+def _changed_row_count(expected: str, actual: str) -> int:
+    def parse_rows(text: str) -> tuple[dict[tuple[str, str], str], int, bool]:
+        lines = text.splitlines()
+        header_ok = bool(lines) and lines[0] == MAP_HEADER
+        rows: dict[tuple[str, str], str] = {}
+        invalid = 0
+        for raw in lines[1:]:
+            if not raw.strip():
+                continue
+            cells = raw.split("\t")
+            if len(cells) != 5:
+                invalid += 1
+                continue
+            key = (cells[0], cells[1])
+            if key in rows:
+                invalid += 1
+            rows[key] = raw
+        return rows, invalid, header_ok
+
+    expected_rows, _expected_invalid, _expected_header = parse_rows(expected)
+    actual_rows, actual_invalid, actual_header = parse_rows(actual)
+    changed = sum(
+        1 for key in set(expected_rows) | set(actual_rows)
+        if expected_rows.get(key) != actual_rows.get(key))
+    total = changed + actual_invalid + (0 if actual_header else 1)
+    if total == 0 and expected != actual:
+        total = 1
+    return total
+
+
+def compare_output(output: Path, rows: list[tuple[str, str, str, str, int]],
+                   root: Path) -> list[str]:
+    try:
+        display = output.resolve().relative_to(root.resolve()).as_posix()
+    except ValueError:
+        display = output.as_posix()
+    if not output.is_file():
+        return [f"scenario: {display} is missing; run gen_scenario_map.py "
+                "without --check to generate it"]
+    actual = output.read_text(encoding="utf-8")
+    expected = serialize(rows)
+    if actual == expected:
+        return []
+    changed = _changed_row_count(expected, actual)
+    return [f"scenario: {display} is stale: {changed} changed row(s); run "
+            "gen_scenario_map.py without --check to regenerate"]
+
+
+def run_gate(root: Path, output: Path, check: bool) -> tuple[
+        list[tuple[str, str, str, str, int]], list[str], float,
+        dict[str, tuple[int, int, float]], dict[str, tuple[float, float, str]]]:
+    rows, errors, share, stats, ratchet_rows = evaluate(root, check)
+    if check:
+        errors.extend(compare_output(output, rows, root))
+    elif not errors:
+        write(output, rows)
+    return rows, errors, share, stats, ratchet_rows
 
 
 def self_test() -> int:
@@ -283,8 +769,35 @@ def self_test() -> int:
         (root / "tests/hw/transport_test.cpp").write_text(
             "// @scenario hw/can/transport#Services are derived from the channel name\nvoid test() {}\n",
             encoding="utf-8")
+        (root / "tests/CMakeLists.txt").write_text(
+            "add_executable(nexigen_core_tests core/core_test.cpp)\n"
+            "add_test(NAME nexigen_core_tests COMMAND nexigen_core_tests)\n"
+            "add_test(NAME nexigen_core_py_test COMMAND python3 "
+            "${CMAKE_CURRENT_SOURCE_DIR}/core/core_py_test.py)\n"
+            "add_executable(nexigen_canopen_decode_tests canopen/decode_test.cpp)\n"
+            "add_test(NAME nexigen_canopen_decode_tests COMMAND nexigen_canopen_decode_tests)\n"
+            "add_executable(nexigen_hw_tests hw/transport_test.cpp)\n"
+            "add_test(NAME nexigen_hw_tests COMMAND nexigen_hw_tests)\n"
+            "add_test(NAME nexigen_packaging_tests COMMAND python3 "
+            "${CMAKE_CURRENT_SOURCE_DIR}/packaging/contract_test.py)\n",
+            encoding="utf-8")
+        demo_cmake = root / "tools/nexigen-demo/CMakeLists.txt"
+        demo_cmake.parent.mkdir(parents=True)
+        demo_cmake.write_text(
+            "add_executable(nexigen_demo_tests tests/demo_test.cpp)\n"
+            "add_test(NAME nexigen_demo_tests COMMAND nexigen_demo_tests)\n",
+            encoding="utf-8")
+        traceability = root / TRACEABILITY
+        traceability.parent.mkdir(parents=True)
+        traceability.write_text(
+            "# capability\ttests\tnote\n"
+            "core/result\tnexigen_core_tests,nexigen_core_py_test\t\n"
+            "canopen/decoders\tnexigen_canopen_decode_tests,nexigen_demo_tests\t\n"
+            "hw/can/transport\tnexigen_hw_tests\t\n"
+            "packaging\tnexigen_packaging_tests\t\n",
+            encoding="utf-8")
         ratchet_path = root / RATCHET
-        ratchet_path.parent.mkdir(parents=True)
+        ratchet_path.parent.mkdir(parents=True, exist_ok=True)
         header = "# gate\tscope\tfloor\ttarget\ttarget_date\tadr\n"
 
         def run_check(extra_rows: list[str]) -> tuple[list[str], float, dict[str, tuple[int, int, float]], dict[str, tuple[float, float, str]]]:
@@ -365,7 +878,8 @@ def self_test() -> int:
             encoding="utf-8")
         rows, errors, share, _stats, _ratchet = evaluate(root, check=False)
         if errors or abs(share - 80.0) > 1e-9 or not any(
-                row[3] == "tests/core/core_py_test.py" for row in rows):
+                row[3] == "tests/core/core_py_test.py" and
+                row[2] == "nexigen_core_py_test" for row in rows):
             print(f"self-test FAILED: Python test annotation not accepted: "
                   f"errors={errors} share={share}")
             return 1
@@ -380,7 +894,8 @@ def self_test() -> int:
             encoding="utf-8")
         rows, errors, share, _stats, _ratchet = evaluate(root, check=False)
         if errors or abs(share - 80.0) > 1e-9 or not any(
-                row[3] == "tools/nexigen-demo/tests/demo_test.cpp" for row in rows):
+                row[3] == "tools/nexigen-demo/tests/demo_test.cpp" and
+                row[2] == "nexigen_demo_tests" for row in rows):
             print(f"self-test FAILED: tool-local test annotation not accepted: "
                   f"errors={errors} share={share}")
             return 1
@@ -397,7 +912,8 @@ def self_test() -> int:
             "# @scenario packaging#Tools are installed\n", encoding="utf-8")
         rows, errors, _share, _stats, _ratchet = evaluate(root, check=False)
         if errors or not any(row[0] == "packaging" and
-                             row[1] == "Tools are installed" for row in rows):
+                             row[1] == "Tools are installed" and
+                             row[2] == "nexigen_packaging_tests" for row in rows):
             print(f"self-test FAILED: top-level capability annotation not accepted: "
                   f"errors={errors} rows={rows}")
             return 1
@@ -439,9 +955,236 @@ def self_test() -> int:
         if not any("unknown capability ghost/capability" in error for error in errors):
             print(f"self-test FAILED: unknown capability was accepted: {errors}")
             return 1
-        print("scenario map self-test: global/module floors, targets, scopes, annotations "
-              "and duplicate headings checked")
+        (root / "tests/core/core_test.cpp").write_text(
+            "// @scenario core/result#Success is representable\nvoid test() {}\n",
+            encoding="utf-8")
+
+        _test_static_resolution(root)
+        _test_gate_failures(root, ratchet_path, valid_rows)
+        _test_ci_evidence(root, traceability)
+        print("scenario map self-test: resolution, locks, evidence and ratchet checked")
         return 0
+
+
+def _test_static_resolution(root: Path) -> None:
+    scenario_names = [
+        "Executable owner", "Script owner", "Nested owner", "Negative owner",
+        "Union first", "Union second", "Header owner",
+    ]
+    capability = "mod/cap"
+    spec_dir = root / SPEC_ROOT / capability
+    spec_dir.mkdir(parents=True)
+    headings = "".join(f"#### Scenario: {name}\n" for name in scenario_names)
+    (spec_dir / "spec.md").write_text(f"# spec\n{headings}", encoding="utf-8")
+    (root / "tests/mod").mkdir(parents=True)
+    (root / "tests/scripts").mkdir(parents=True)
+    (root / "tests/neg").mkdir(parents=True)
+    (root / "tests/mod/exec.cpp").write_text(
+        "// @scenario mod/cap#Executable owner\nvoid test() {}\n", encoding="utf-8")
+    (root / "tests/mod/header_test.cpp").write_text(
+        '#include "support.hpp"\nvoid test() {}\n', encoding="utf-8")
+    (root / "tests/mod/support.hpp").write_text(
+        "// @scenario mod/cap#Header owner\n#pragma once\n", encoding="utf-8")
+    (root / "tests/scripts/run.sh").write_text(
+        "# @scenario mod/cap#Script owner\n", encoding="utf-8")
+    (root / "tests/scripts/nested.sh").write_text(
+        "# @scenario mod/cap#Nested owner\n", encoding="utf-8")
+    (root / "tests/scripts/branch_a.sh").write_text(
+        "# @scenario mod/cap#Union first\n", encoding="utf-8")
+    (root / "tests/scripts/branch_b.sh").write_text(
+        "# @scenario mod/cap#Union second\n", encoding="utf-8")
+    (root / "tests/neg/bad.cpp").write_text(
+        "// @scenario mod/cap#Negative owner\nint main() { broken }\n", encoding="utf-8")
+    (root / "tests/CMakeLists.txt").write_text(
+        (root / "tests/CMakeLists.txt").read_text(encoding="utf-8") +
+        "add_executable(nexigen_mod_tests mod/exec.cpp)\n"
+        "add_test(NAME nexigen_mod_tests COMMAND nexigen_mod_tests)\n"
+        "add_test(NAME nexigen_mod_script COMMAND bash "
+        "${CMAKE_CURRENT_SOURCE_DIR}/scripts/run.sh)\n"
+        "add_test(NAME nexigen_mod_nested COMMAND bash -c "
+        "\"${CMAKE_CURRENT_SOURCE_DIR}/scripts/nested.sh --flag\")\n"
+        "add_test(NAME nexigen_mod_negative COMMAND bash "
+        "${CMAKE_CURRENT_SOURCE_DIR}/core/negative_compile.sh "
+        "${CMAKE_CXX_COMPILER} ${CMAKE_CURRENT_SOURCE_DIR}/neg/bad.cpp)\n"
+        "if(MOD_BRANCH)\n"
+        "  add_test(NAME nexigen_mod_union COMMAND bash "
+        "${CMAKE_CURRENT_SOURCE_DIR}/scripts/branch_a.sh)\n"
+        "else()\n"
+        "  add_test(NAME nexigen_mod_union COMMAND bash "
+        "${CMAKE_CURRENT_SOURCE_DIR}/scripts/branch_b.sh)\n"
+        "endif()\n"
+        "add_executable(nexigen_mod_header_tests mod/header_test.cpp)\n"
+        "add_test(NAME nexigen_mod_header_tests COMMAND nexigen_mod_header_tests)\n",
+        encoding="utf-8")
+    traceability = root / TRACEABILITY
+    traceability.write_text(
+        traceability.read_text(encoding="utf-8") +
+        "mod/cap\tnexigen_mod_tests,nexigen_mod_script,nexigen_mod_nested,"
+        "nexigen_mod_negative,nexigen_mod_union,nexigen_mod_header_tests\t\n",
+        encoding="utf-8")
+    rows, errors, share, _stats, _ratchet = evaluate(root, check=False)
+    owners = {(row[0], row[1]): row[2] for row in rows}
+    expected = {
+        ("mod/cap", "Executable owner"): "nexigen_mod_tests",
+        ("mod/cap", "Script owner"): "nexigen_mod_script",
+        ("mod/cap", "Nested owner"): "nexigen_mod_nested",
+        ("mod/cap", "Negative owner"): "nexigen_mod_negative",
+        ("mod/cap", "Union first"): "nexigen_mod_union",
+        ("mod/cap", "Union second"): "nexigen_mod_union",
+        ("mod/cap", "Header owner"): "nexigen_mod_header_tests",
+    }
+    if errors or any(owners.get(key) != value for key, value in expected.items()):
+        print(f"self-test FAILED: static resolution mismatch: errors={errors} owners={owners}")
+        raise SystemExit(1)
+
+    # Unlisted owner: remove mod_script from the traceability row.
+    saved_trace = traceability.read_text(encoding="utf-8")
+    traceability.write_text(saved_trace.replace(",nexigen_mod_script", ""), encoding="utf-8")
+    _rows, errors, _share, _stats, _ratchet = evaluate(root, check=False)
+    if not any("omits owner nexigen_mod_script" in error for error in errors):
+        print(f"self-test FAILED: unlisted owner not rejected: {errors}")
+        raise SystemExit(1)
+    traceability.write_text(saved_trace, encoding="utf-8")
+
+    # Duplicate annotation naming both sources.
+    script = root / "tests/scripts/run.sh"
+    saved_script = script.read_text(encoding="utf-8")
+    script.write_text("# @scenario mod/cap#Executable owner\n", encoding="utf-8")
+    _rows, errors, _share, _stats, _ratchet = evaluate(root, check=False)
+    if not any("duplicate annotation mod/cap#Executable owner" in error and
+               "tests/mod/exec.cpp" in error and "tests/scripts/run.sh" in error
+               for error in errors):
+        print(f"self-test FAILED: duplicate annotation not rejected: {errors}")
+        raise SystemExit(1)
+    script.write_text(saved_script, encoding="utf-8")
+
+    # Ambiguous owner: two tests claim the same annotated source.
+    cmake = root / "tests/CMakeLists.txt"
+    saved_cmake = cmake.read_text(encoding="utf-8")
+    cmake.write_text(
+        saved_cmake +
+        "add_test(NAME nexigen_mod_script_two COMMAND bash "
+        "${CMAKE_CURRENT_SOURCE_DIR}/scripts/run.sh)\n",
+        encoding="utf-8")
+    _rows, errors, _share, _stats, _ratchet = evaluate(root, check=False)
+    if not any("ambiguous annotation owner" in error and
+               "nexigen_mod_script" in error and "nexigen_mod_script_two" in error
+               for error in errors):
+        print(f"self-test FAILED: ambiguous owner not rejected: {errors}")
+        raise SystemExit(1)
+    cmake.write_text(saved_cmake, encoding="utf-8")
+
+    # Unresolved source naming source and line.
+    (spec_dir / "spec.md").write_text(
+        f"# spec\n{headings}#### Scenario: Orphan scenario\n", encoding="utf-8")
+    orphan = root / "tests/orphan.sh"
+    orphan.write_text("# @scenario mod/cap#Orphan scenario\n", encoding="utf-8")
+    _rows, errors, _share, _stats, _ratchet = evaluate(root, check=False)
+    if not any("unresolved annotation source tests/orphan.sh:1" in error
+               for error in errors):
+        print(f"self-test FAILED: unresolved source not rejected: {errors}")
+        raise SystemExit(1)
+    orphan.unlink()
+    (spec_dir / "spec.md").write_text(f"# spec\n{headings}", encoding="utf-8")
+    cmake.write_text(saved_cmake, encoding="utf-8")
+    traceability.write_text(saved_trace, encoding="utf-8")
+
+
+def _test_gate_failures(root: Path, ratchet_path: Path, valid_rows: list[str]) -> None:
+    output = root / DEFAULT_OUTPUT
+    ratchet_path.write_text(
+        "# gate\tscope\tfloor\ttarget\ttarget_date\tadr\n" +
+        "".join(row + "\n" for row in valid_rows), encoding="utf-8")
+    rows, errors, _share, _stats, _ratchet = run_gate(root, output, check=False)
+    if errors or not output.is_file():
+        print(f"self-test FAILED: write mode did not generate map: {errors}")
+        raise SystemExit(1)
+    original = output.read_text(encoding="utf-8")
+    lines = original.splitlines()
+    if len(lines) < 3:
+        print("self-test FAILED: fixture map unexpectedly short")
+        raise SystemExit(1)
+    cells = lines[1].split("\t")
+    cells[2] = "nexigen_wrong_tests"
+    stale = "\n".join([lines[0], "\t".join(cells), *lines[2:]]) + "\n"
+    output.write_text(stale, encoding="utf-8")
+    _rows, errors, _share, _stats, _ratchet = run_gate(root, output, check=True)
+    if not any("changed row" in error and "1" in error for error in errors):
+        print(f"self-test FAILED: stale map drift not reported with count: {errors}")
+        raise SystemExit(1)
+    if output.read_text(encoding="utf-8") != stale:
+        print("self-test FAILED: --check rewrote the scenario map")
+        raise SystemExit(1)
+    output.unlink()
+    _rows, errors, _share, _stats, _ratchet = run_gate(root, output, check=True)
+    if not any("missing" in error for error in errors) or output.exists():
+        print(f"self-test FAILED: missing map not handled read-only: {errors}")
+        raise SystemExit(1)
+
+    output.write_text("sentinel\n", encoding="utf-8")
+    core_test = root / "tests/core/core_test.cpp"
+    saved = core_test.read_text(encoding="utf-8")
+    core_test.write_text("// @scenario core/result#Missing scenario\n", encoding="utf-8")
+    rows, errors, _share, _stats, _ratchet = run_gate(root, output, check=False)
+    if not errors or output.read_text(encoding="utf-8") != "sentinel\n":
+        print(f"self-test FAILED: write mode mutated map despite errors: {errors}")
+        raise SystemExit(1)
+    core_test.write_text(saved, encoding="utf-8")
+    output.unlink()
+
+
+def _test_ci_evidence(root: Path, traceability: Path) -> None:
+    workflows = root / ".github/workflows"
+    workflows.mkdir(parents=True)
+    (workflows / "ci.yml").write_text(
+        "name: CI\njobs:\n"
+        "  clang:\n"
+        "    steps:\n"
+        "      - run: ./tests/packaging/smoke_test.sh build/clang\n"
+        "  com:\n"
+        "    steps:\n"
+        "      - run: |\n"
+        "          ./tests/packaging/smoke_test.sh build/com\n",
+        encoding="utf-8")
+    registry = root / ci_evidence.DEFAULT_REGISTRY
+    registry.write_text(
+        "# id\tworkflow\tjob\tpath\n"
+        "packaging-smoke\tci.yml\tclang\ttests/packaging/smoke_test.sh\n"
+        "packaging-smoke\tci.yml\tcom\ttests/packaging/smoke_test.sh\n",
+        encoding="utf-8")
+    spec = root / SPEC_ROOT / "packaging"
+    spec.mkdir(parents=True)
+    (spec / "spec.md").write_text(
+        "# spec\n#### Scenario: Smoke is run in CI\n", encoding="utf-8")
+    packaging = root / "tests/packaging"
+    packaging.mkdir(parents=True)
+    smoke = packaging / "smoke_test.sh"
+    smoke.write_text("# @scenario packaging#Smoke is run in CI\n", encoding="utf-8")
+    saved_trace = traceability.read_text(encoding="utf-8")
+    traceability.write_text(
+        saved_trace.replace("packaging\tnexigen_packaging_tests\t",
+                            "packaging\tnexigen_packaging_tests,ci:packaging-smoke\t"),
+        encoding="utf-8")
+    rows, errors, _share, _stats, _ratchet = evaluate(root, check=False)
+    if errors or not any(row[1] == "Smoke is run in CI" and
+                         row[2] == "ci:packaging-smoke" for row in rows):
+        print(f"self-test FAILED: valid ci evidence not accepted: errors={errors} rows={rows}")
+        raise SystemExit(1)
+    registry.write_text(
+        "# id\tworkflow\tjob\tpath\n"
+        "packaging-smoke\tci.yml\tmissing\ttests/packaging/smoke_test.sh\n",
+        encoding="utf-8")
+    _rows, errors, _share, _stats, _ratchet = evaluate(root, check=False)
+    if not any("ci-evidence" in error and "packaging-smoke" in error and
+               "ci.yml" in error and "missing" in error for error in errors):
+        print(f"self-test FAILED: invalid ci evidence row not rejected: {errors}")
+        raise SystemExit(1)
+    smoke.unlink()
+    registry.unlink()
+    (spec / "spec.md").unlink()
+    spec.rmdir()
+    packaging.rmdir()
+    traceability.write_text(saved_trace, encoding="utf-8")
 
 
 def main() -> int:
@@ -454,11 +1197,10 @@ def main() -> int:
     if args.self_test:
         return self_test()
     root = Path(args.root).resolve()
-    rows, errors, share, stats, ratchet_rows = evaluate(root, check=args.check)
     output = Path(args.output)
     if not output.is_absolute():
         output = root / output
-    write(output, rows)
+    rows, errors, share, stats, ratchet_rows = run_gate(root, output, args.check)
     if args.check and ratchet_rows:
         for scope, (floor, target, _date) in ratchet_rows.items():
             if scope == "-":

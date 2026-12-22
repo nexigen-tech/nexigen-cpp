@@ -12,11 +12,14 @@ The gate fails when:
 * a capability spec has no row;
 * a row names no test;
 * a row names a capability that is absent from the specs;
-* a row names a test that is absent from the registered test list.
+* a row names a test that is absent from the registered test list;
+* a row names a `ci:<id>` identifier that is absent from or invalid in
+  `quality/ci-evidence.tsv`.
 
 The registered list comes from `ctest --show-only=json-v1` when
 `--ctest-json` is supplied, otherwise from `add_test(NAME ...)` in the CMake
-files (so the pre-commit hook does not need a build).
+files (so the pre-commit hook does not need a build). Validated `ci:` evidence
+identifiers are accepted alongside the CTest names.
 
 Usage:
   check_traceability.py [--root DIR] [--file PATH] [--ctest-json PATH]
@@ -31,6 +34,9 @@ import re
 import sys
 import tempfile
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import ci_evidence  # noqa: E402
 
 DEFAULT_FILE = "quality/traceability.tsv"
 SPEC_ROOT = "openspec/specs"
@@ -91,17 +97,22 @@ def parse(text: str) -> tuple[dict[str, tuple[list[str], str]], list[str]]:
 
 
 def scan(rows: dict[str, tuple[list[str], str]], known_caps: set[str], known_tests: set[str],
-         check_tests: bool) -> list[str]:
+         check_tests: bool, ci_map: dict[str, set[str]] | None = None) -> list[str]:
+    ci_map = ci_map or {}
     errors: list[str] = []
     for capability, (tests, _note) in sorted(rows.items()):
         if capability not in known_caps:
             errors.append(f"traceability: unknown capability {capability}")
         if not tests:
             errors.append(f"traceability: capability {capability} maps no test")
-        if check_tests:
-            for test in tests:
-                if test not in known_tests:
-                    errors.append(f"traceability: {capability} maps missing test {test}")
+        for test in tests:
+            if test.startswith("ci:"):
+                if test[3:] not in ci_map:
+                    errors.append(
+                        f"traceability: {capability} maps unvalidated ci evidence {test}")
+                continue
+            if check_tests and test not in known_tests:
+                errors.append(f"traceability: {capability} maps missing test {test}")
     for capability in sorted(known_caps):
         if capability not in rows:
             errors.append(f"traceability: capability {capability} has no row")
@@ -124,7 +135,9 @@ def run(root: Path, path: Path, ctest_json: Path | None) -> int:
             return 2
     else:
         known_tests = tests_from_cmake(root)
-    errors.extend(scan(rows, known_caps, known_tests, ctest_json is not None))
+    ci_map, ci_errors = ci_evidence.load_registry(root)
+    errors.extend(ci_errors)
+    errors.extend(scan(rows, known_caps, known_tests, ctest_json is not None, ci_map))
     if errors:
         for message in errors:
             print(message)
@@ -176,7 +189,72 @@ def self_test() -> int:
                    for error in scan(empty, capabilities(root), tests_from_cmake(root), True)):
             print("self-test FAILED: empty mapping was accepted")
             return 1
-        print("traceability self-test: valid, missing, dangling, unknown and empty checked")
+
+        workflows = root / ".github" / "workflows"
+        workflows.mkdir(parents=True)
+        workflow = workflows / "ci.yml"
+        workflow.write_text(
+            "jobs:\n"
+            "  clang:\n"
+            "    steps:\n"
+            "      - run: ./tests/packaging/smoke_test.sh build/clang\n",
+            encoding="utf-8")
+        packaging = root / "tests" / "packaging"
+        packaging.mkdir(parents=True)
+        (packaging / "smoke_test.sh").write_text("#!/bin/sh\n", encoding="utf-8")
+        registry = root / ci_evidence.DEFAULT_REGISTRY
+        registry.parent.mkdir(parents=True)
+        registry.write_text(
+            "# id\tworkflow\tjob\tpath\n"
+            "packaging-smoke\tci.yml\tclang\ttests/packaging/smoke_test.sh\n",
+            encoding="utf-8")
+        ci_map, ci_errors = ci_evidence.load_registry(root)
+        if ci_errors or "packaging-smoke" not in ci_map:
+            print(f"self-test FAILED: valid ci registry rejected: {ci_errors}")
+            return 1
+        valid_ci = parse(
+            "# capability\ttests\tnote\n"
+            "core/result\tnexigen_core_tests,ci:packaging-smoke\t\n")[0]
+        if scan(valid_ci, capabilities(root), tests_from_cmake(root), True, ci_map):
+            print("self-test FAILED: valid ci identifier was rejected")
+            return 1
+        missing_ci = parse(
+            "# capability\ttests\tnote\ncore/result\tci:missing\t\n")[0]
+        if not any("unvalidated ci evidence ci:missing" in error
+                   for error in scan(missing_ci, capabilities(root),
+                                     tests_from_cmake(root), True, ci_map)):
+            print("self-test FAILED: missing ci identifier was accepted")
+            return 1
+        workflow.write_text(
+            "jobs:\n"
+            "  clang:\n"
+            "    steps:\n"
+            "      - run: echo tests/packaging/smoke_test.sh\n",
+            encoding="utf-8")
+        ci_map, ci_errors = ci_evidence.load_registry(root)
+        if not any("packaging-smoke" in error and "ci.yml" in error and
+                   "clang" in error for error in ci_errors):
+            print(f"self-test FAILED: mismatched workflow path not rejected: {ci_errors}")
+            return 1
+        invalid_ci = parse(
+            "# capability\ttests\tnote\n"
+            "core/result\tnexigen_core_tests,ci:packaging-smoke\t\n")[0]
+        if not any("unvalidated ci evidence ci:packaging-smoke" in error
+                   for error in scan(invalid_ci, capabilities(root),
+                                     tests_from_cmake(root), True, ci_map)):
+            print("self-test FAILED: invalid ci identifier was accepted")
+            return 1
+        registry.write_text(
+            "# id\tworkflow\tjob\tpath\n"
+            "packaging-smoke\tci.yml\tmissing\ttests/packaging/smoke_test.sh\n",
+            encoding="utf-8")
+        _ci_map, ci_errors = ci_evidence.load_registry(root)
+        if not any("packaging-smoke" in error and "ci.yml" in error and
+                   "missing" in error for error in ci_errors):
+            print(f"self-test FAILED: mismatched workflow job not rejected: {ci_errors}")
+            return 1
+        print("traceability self-test: valid, missing, dangling, unknown, empty and "
+              "ci evidence checked")
         return 0
 
 
