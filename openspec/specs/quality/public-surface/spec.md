@@ -69,7 +69,7 @@ increase.
 #### Scenario: The reviewed ratio target is met
 
 - **WHEN** the ratio is measured after this change
-- **THEN** it is below 1.70, the installed count is at most 555 (at least 10 demotions), the shrink-only public-header and ratio ceilings are lowered in the same change when they decrease, and the ratio carries no dated target
+- **THEN** it is below 1.70, the installed count is at most 549 (at least 10 demotions), the shrink-only public-header and ratio ceilings are lowered in the same change when they decrease, and the ratio carries no dated target
 
 #### Scenario: A stale ceiling fails
 

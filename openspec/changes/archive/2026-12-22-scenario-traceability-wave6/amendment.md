@@ -1,0 +1,27 @@
+# Amendment
+
+## Public-surface wave 2 current-facts correction (2026-12-22 public-surface-wave2)
+
+Date: 2026-12-22
+Status: accepted
+
+Current tree facts after `public-surface-wave2` changes:
+
+- headers_total: 603
+- headers_public: 549
+- headers_detail: 54
+- adrs: 85
+
+## Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive)
+
+Date: 2026-12-22
+Status: accepted
+
+The archive `public-surface-wave2` updated the current tree facts. Current values:
+
+- headers_total: 603
+- headers_public: 549
+- headers_detail: 54
+- adrs: 85
+- archived_changes: 369
+

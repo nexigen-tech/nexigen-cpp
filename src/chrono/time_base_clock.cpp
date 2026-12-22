@@ -10,7 +10,6 @@
 #include <utility>
 
 #include <nexigen/chrono/time_base_segment.hpp>
-#include <nexigen/chrono/time_base_seqlock.hpp>
 #include <nexigen/chrono/time_base_block.hpp>
 #include <nexigen/chrono/time_base_clock.hpp>
 #include <nexigen/core/result.hpp>

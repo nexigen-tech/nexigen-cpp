@@ -12,7 +12,7 @@
 #pragma once
 
 #include <nexigen/chrono/time_base_segment.hpp>
-#include <nexigen/chrono/time_base_seqlock.hpp>
+#include <nexigen/chrono/time_base_block.hpp>
 
 namespace nexigen::chrono::time_base_access {
 

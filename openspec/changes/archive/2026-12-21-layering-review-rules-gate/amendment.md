@@ -172,3 +172,33 @@ archived_changes: 365
 archived_changes: 366
 archived_changes: 367
 archived_changes: 368
+## Public-surface wave 2 current-facts correction (2026-12-22 public-surface-wave2)
+
+Date: 2026-12-22
+Status: accepted
+
+Current tree facts after `public-surface-wave2` changes:
+
+- headers_total: 603
+- headers_public: 549
+- headers_detail: 54
+- requirements: 1532
+- scenarios: 4374
+- adrs: 85
+- archived_changes: 368
+
+## Public-surface wave 2 archive fact correction (2026-12-22 public-surface-wave2 archive)
+
+Date: 2026-12-22
+Status: accepted
+
+The archive `public-surface-wave2` updated the current tree facts. Current values:
+
+- headers_total: 603
+- headers_public: 549
+- headers_detail: 54
+- requirements: 1532
+- scenarios: 4374
+- adrs: 85
+- archived_changes: 369
+

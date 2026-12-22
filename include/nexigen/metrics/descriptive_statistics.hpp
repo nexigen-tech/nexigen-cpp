@@ -31,11 +31,10 @@
 #include <string>
 
 #include <nexigen/metrics/concepts/metric_concept.hpp>
-#include <nexigen/metrics/thread_slot.hpp>
+#include <nexigen/metrics/sharded_scalar.hpp>
 #include <nexigen/metrics/instrument_facade.hpp>
 #include <nexigen/metrics/instrument_helpers.hpp>
 #include <nexigen/metrics/seq_lock_bank.hpp>
-#include <nexigen/metrics/thread_slot.hpp>
 #include <nexigen/metrics/welford.hpp>
 #include <nexigen/metrics/metric_snapshot.hpp>
 #include <nexigen/metrics/access_policy.hpp>

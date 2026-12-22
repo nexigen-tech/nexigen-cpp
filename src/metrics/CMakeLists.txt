@@ -54,7 +54,6 @@ target_sources(nexigen_metrics
         "../../include/nexigen/metrics/state_gauge.hpp"
         "../../include/nexigen/metrics/state_value.hpp"
         "../../include/nexigen/metrics/statistics_snapshot.hpp"
-        "../../include/nexigen/metrics/thread_slot.hpp"
         "../../include/nexigen/metrics/welford.hpp"
 )
 

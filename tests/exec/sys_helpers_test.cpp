@@ -15,7 +15,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-#include <nexigen/exec/control/start_report.hpp>
+#include <nexigen/exec/control/detail/start_report.hpp>
 #include <nexigen/exec/detail/sys_helpers.hpp>
 
 namespace detail = nexigen::exec::detail;

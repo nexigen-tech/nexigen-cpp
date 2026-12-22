@@ -96,7 +96,6 @@ target_sources(nexigen_exec_manifest
         "../../include/nexigen/exec/control/platform_controls.hpp"
         "../../include/nexigen/exec/control/root_function_group.hpp"
         "../../include/nexigen/exec/control/start_options.hpp"
-        "../../include/nexigen/exec/control/start_report.hpp"
         "../../include/nexigen/exec/instance/app_spec.hpp"
         "../../include/nexigen/exec/instance/deterministic_client.hpp"
         "../../include/nexigen/exec/instance/instance_file_io.hpp"
@@ -128,6 +127,7 @@ target_sources(nexigen_exec_manifest
 )
 target_sources(nexigen_exec_manifest
     PRIVATE
+        "../../include/nexigen/exec/control/detail/start_report.hpp"
         "../../include/nexigen/exec/detail/sys_helpers.hpp"
         "../../include/nexigen/exec/process/detail/path_utils.hpp"
         "../../include/nexigen/exec/resource/detail/cpu_stat.hpp"

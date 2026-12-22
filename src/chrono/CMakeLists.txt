@@ -57,7 +57,6 @@ target_sources(nexigen_chrono
         "../../include/nexigen/chrono/time_base_host_domain.hpp"
         "../../include/nexigen/chrono/time_base_publisher.hpp"
         "../../include/nexigen/chrono/time_base_segment.hpp"
-        "../../include/nexigen/chrono/time_base_seqlock.hpp"
         "../../include/nexigen/chrono/time_base_status.hpp"
         "../../include/nexigen/chrono/time_domain.hpp"
         "../../include/nexigen/chrono/time_domain_class.hpp"

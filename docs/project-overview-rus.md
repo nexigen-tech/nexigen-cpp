@@ -11,16 +11,16 @@
 | Fact | Value |
 |---|---:|
 | `modules` | 19 |
-| `headers_total` | 608 |
-| `headers_public` | 555 |
-| `headers_detail` | 53 |
+| `headers_total` | 603 |
+| `headers_public` | 549 |
+| `headers_detail` | 54 |
 | `source_cpp` | 249 |
 | `cli_tools` | 20 |
 | `capabilities` | 198 |
 | `requirements` | 1532 |
 | `scenarios` | 4374 |
-| `adrs` | 84 |
-| `archived_changes` | 368 |
+| `adrs` | 85 |
+| `archived_changes` | 369 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение
@@ -154,10 +154,10 @@ benchmarks/         бенчмарки горячих путей
 | Покрытие строк | non-COM **96.7 %** (`app` 97.8 %, `tools` 97.8 %); `com-viewers` **95.4 %** (floor 95.2, ADR 0058; `app` 97.6 %, floor 97.5, три файловых цели 100.0 %, `com` 97.5 %, floor 97.4, ADR 0063) | `quality/ratchet.tsv`, `scripts/validate.sh --tier coverage[-com]` |
 | Покрытие ветвей `com` | **89.0 %** (floor 87.3, ADR 0058) | `quality/ratchet.tsv` |
 | CCN | 0 функций с CCN > 15 | `python3 cmake/check_complexity.py` |
-| Header : cpp | **1.391** измерено / **1.391** потолок | `python3 cmake/check_build_budget.py --root .` |
+| Header : cpp | **1.376** измерено / **1.376** потолок | `python3 cmake/check_build_budget.py --root .` |
 | Mutation: core / chrono / com | **90.6 / 85.2 / 86.5** (floor 90 / 80 / 80, ADR 0070) | `quality/mutation.tsv` |
 | Tidy | **80** строк / **245** принятых замечаний до 2027-03-31 | `cmake/tidy-baseline.tsv` |
-| Compile surface | JSON reach **1.8 %** (10 / 555), direct carriers **8**, closure >50 **2**, JSON-free **241** заголовок, header-cost sample **49** (max median 1 313.1 ms / max p95 1 319.2 ms < 5 000 ms, худший spread 18.2 % — тайминг inconclusive по ADR 0060, решают графовые метрики) | `quality/build-budget.tsv`, `cmake/json-free-headers.txt`, `quality/header-cost.tsv`, [`docs/adr/README.md`](adr/README.md), ADR 0059, ADR 0060, ADR 0065, ADR 0077, ADR 0078, ADR 0079, ADR 0082 |
+| Compile surface | JSON reach **1.8 %** (10 / 549), direct carriers **8**, header ratio **1.376** (549/399), public-surface rows **6**, closure >50 **2**, JSON-free **241** заголовок, header-cost sample **49** (max median 1 313.1 ms / max p95 1 319.2 ms < 5 000 ms, худший spread 18.2 % — тайминг inconclusive по ADR 0060, решают графовые метрики) | `quality/build-budget.tsv`, `cmake/json-free-headers.txt`, `quality/header-cost.tsv`, [`docs/adr/README.md`](adr/README.md), ADR 0059, ADR 0060, ADR 0065, ADR 0077, ADR 0078, ADR 0079, ADR 0082, ADR 0086 |
 | Трассируемость | capability **198/198**; сценарии **1 465 / 4 374 = 33.49 %** (floor 33.49, target 100; модульные floor `app` 59.17, `recorder` 55.49, `hub` 40.0, `tracing` 19.55, `com` 68.02, `exec` 61.43, `metrics` 23.68, `logging` 42.06, `chrono` 24.46, `core` 8.63, `canopen` 50.45, `hw` 45.13, `synchro` 100.0) | `quality/traceability.tsv`, `quality/scenario-map.tsv`, ADR 0072, ADR 0083, ADR 0085 |
 | Release bar | **9 pass, 0 fail, 3 skip** (coverage/fuzzing/latency — отсутствующие или тяжёлые артефакты; `--strict` превращает skip в fail) | `quality/release-bar.tsv`, `python3 cmake/release_bar.py` |
 | TODO / FIXME | 8 / 0 | `grep -rn "TODO\|FIXME" include src tools` |

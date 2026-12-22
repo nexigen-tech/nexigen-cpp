@@ -399,10 +399,10 @@ The compiler-free gate `nexigen_spec_consistency_test` (ADR 0084) binds
 authoritative spec statements to their recorded authorities: the release bar
 is the twelve named gates returned by `cmake/release_bar.py::gates()` in
 order (`quality/definition-of-done`, with no stale ten-gate/`9.5` wording);
-the `app/compile-surface` closure budgets 53/99/76, public-header ceiling 555,
+the `app/compile-surface` closure budgets 53/99/76, public-header ceiling 549,
 `json_direct_carriers` 8 and `header_closure_over_50` 2 match
 `cmake/header-closure-budget.tsv` and `quality/build-budget.tsv`; and
-`quality/public-surface` states `at most 555` with no dated `1.4` target.
+`quality/public-surface` states `at most 549` with no dated `1.4` target.
 Failures name the spec path and the authority mismatch; the `--self-test`
 synthetic fixture verifies diagnostics without a compiler or build tree.
 
@@ -778,7 +778,7 @@ promoted helper. It stays installed only when one of its declared names appears
 in another public header, or when it has a row in `cmake/public-surface.tsv`
 (`header<TAB>module<TAB>reason<TAB>deadline`). Rows are shrink-only: a row whose header is
 no longer public, or whose deadline passed, fails. Headers that declare in the
-module's public namespace are API by construction and need no row. The current registry holds 12 rows for 555 public headers, each with a structural reason and a dated deadline (ADR 0077, ADR 0082). The gate runs
+module's public namespace are API by construction and need no row. The current registry holds 6 rows for 549 public headers, each with a structural reason and a dated deadline (ADR 0077, ADR 0082, ADR 0086). The gate runs
 in `scripts/run-quality-gates.sh`, CI and as the `nexigen_public_surface_gate`
 CTest entry; `nexigen_public_surface_gate_selftest` covers the unlisted, expired,
 stale signature-backed and module-mismatch cases. The decision record is ADR 0023.
@@ -1087,31 +1087,31 @@ report-only `incremental_p95_ms` row. The gate prints the current measured
 values and compares them with the recorded ceiling: a value above the ceiling
 fails now, and a value below it fails until the ceiling is lowered in the same
 change; a row with a target date fails after that date while missing its target.
-Current recorded measurements are `public_headers` 555, `header_ratio` ceiling
-1.391 (measured 1.391 = 555 headers / 399 `.cpp`), `json_reach_share` 1.8 %
-(10 / 555) with 1.8 % target, `json_direct_carriers` 8 with 8 target, and
+Current recorded measurements are `public_headers` 549, `header_ratio` ceiling
+1.376 (measured 1.376 = 549 headers / 399 `.cpp`), `json_reach_share` 1.8 %
+(10 / 549) with 1.8 % target, `json_direct_carriers` 8 with 8 target, and
 `header_closure_over_50` 2 with ceiling 2 and target 2, no date (ADR 0079,
-ADR 0082).
+ADR 0082, ADR 0086).
 
 - **Fan-in** (not a row): a public header under `include/nexigen/` may be included
   by at most 150 maintained files. `quality/foundational-headers.txt` exempts at
   most eight ubiquitous headers, each with a written reason (`core/result.hpp` is
   the only entry). Adding an exemption requires review and a reason; the cap is
   part of the gate.
-- **`public_headers`**: installed public headers, non-`detail/`. Today 555.
+- **`public_headers`**: installed public headers, non-`detail/`. Today 549.
 - **`header_ratio`**: public non-`detail/`, non-shim headers divided by `src/` +
   `tools/` translation units. It is a **reference** metric with no dated target:
   reuse work raises it while improving the tree, and an empty `.cpp` lowers it
   without changing the code. The ceiling still catches a sudden surface jump.
-  Current ceiling 1.391, measured 1.391 (555 headers / 399 cpp); history and
-  governance are in ADR 0049, ADR 0082 and
+  Current ceiling 1.376, measured 1.376 (549 headers / 399 cpp); history and
+  governance are in ADR 0049, ADR 0082, ADR 0086 and
   [`docs/adr/README.md`](../adr/README.md).
 - **`json_reach_share`**: the percentage of public non-`detail/`, non-shim
   headers whose transitive project-include closure reaches the full
   `nlohmann/json.hpp` parser. Reaching only `nlohmann/json_fwd.hpp` does not
-  count; the forward declaration is cheap. Today 1.8 % (10 / 555), with the
+  count; the forward declaration is cheap. Today 1.8 % (10 / 549), with the
   1.8 % target met and no target date (ADR 0032, ADR 0050, ADR 0053, ADR 0059,
-  ADR 0065); the shrink-only 1.8 % ceiling enforces it. The 10 reachable public
+  ADR 0065, ADR 0086); the shrink-only 1.8 % ceiling enforces it. The 10 reachable public
   headers transitively include `exec/instance/instance_file_io.hpp` or the
   runtime JSON helpers and are the recorded floor.
 - **`json_direct_carriers`**: the count of public non-`detail/`, non-shim
@@ -1478,8 +1478,9 @@ These remainders are accepted floors, not forgotten debt. They were decided in
 [ADR 0062](../adr/0062-compile-surface-wave4.md),
 [ADR 0063](../adr/0063-coverage-debt-wave3.md),
 [ADR 0065](../adr/0065-compile-surface-wave5.md),
-[ADR 0079](../adr/0079-compile-surface-wave6.md) and
-[ADR 0082](../adr/0082-public-installable-closeout.md), with the navigation
+[ADR 0079](../adr/0079-compile-surface-wave6.md),
+[ADR 0082](../adr/0082-public-installable-closeout.md) and
+[ADR 0086](../adr/0086-public-surface-wave2.md), with the navigation
 map in [`docs/adr/README.md`](../adr/README.md):
 
 - **Closure > 50 (2 public headers):** `app/application_events.hpp` (70) and
@@ -1487,18 +1488,23 @@ map in [`docs/adr/README.md`](../adr/README.md):
   splitting them would add support headers without a measured payoff. The CAN
   bridge headers `hw/can/com/can_receiver.hpp` and
   `hw/can/com/can_transmitter.hpp` are at closure 43 each (ADR 0079).
-- **Public-surface rows (12):** precise structural reasons and `2027-03-31`
-  deadlines in `cmake/public-surface.tsv`; the two accidental rows are gone:
-  `sys_helpers.hpp` was demoted from `exec/process/` to `exec/detail/`, and
-  the `recorder/video_drain.hpp` warning hook moved out of `namespace detail`;
-  `exec/control/start_report.hpp` records the detail-namespace start-handshake
-  helper exposed by the demotion (ADR 0082).
+- **Public-surface rows (6):** precise structural reasons and `2027-03-31`
+  deadlines in `cmake/public-surface.tsv`; the remaining six rows are the
+  structural floors `com/error_mapping.hpp`, `com/event_sequence_tracker.hpp`,
+  `com/event_time_source.hpp`, `core/int128.hpp`, `core/json_field.hpp` and
+  `synchro/sync_faults.hpp`. Six helper rows were retired by real moves/merges
+  without shims (start-report to private `detail/`, fixed-text helpers into
+  `logging/logger_core.hpp`, spam protection into `logging/producer.hpp`,
+  thread slot into `metrics/sharded_scalar.hpp`, id generation into
+  `tracing/span_context.hpp`, seqlock into `chrono/time_base_block.hpp`;
+  ADR 0086).
 - **Definitions-support headers (10 rows):** 3 `both` and 7 `com_only`
   (`cmake/definitions-support.tsv`; ADR 0051, ADR 0077, ADR 0082).
 - **Namespace exceptions (11 rows):** `cmake/module-namespace-exceptions.tsv`
   (ADR 0075, ADR 0082).
 - **JSON reach 1.8 %:** 8 intentional JSON direct carriers across 10 reachable
-  public headers (10/555). They are deliberate keepers (ADR 0059, ADR 0065).
+  public headers (10/549). They are deliberate keepers (ADR 0059, ADR 0065,
+  ADR 0086).
 - **Measured closure floors:** `telemetry_core_impl` 74 (template-bound
   `TracerProvider`/`MetricProvider`/policy sinks),
   `application_impl_definitions` 99, `application_impl_state` 53,

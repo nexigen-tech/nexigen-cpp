@@ -19,7 +19,6 @@
 
 #include <nexigen/chrono/adjtimex_status.hpp>
 #include <nexigen/chrono/time_base_segment.hpp>
-#include <nexigen/chrono/time_base_seqlock.hpp>
 #include <nexigen/chrono/domain_coefficient.hpp>
 #include <nexigen/chrono/time_base_block.hpp>
 #include <nexigen/chrono/time_base_daemon_config.hpp>

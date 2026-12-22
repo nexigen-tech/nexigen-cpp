@@ -1,5 +1,54 @@
 # Changelog
 
+## Unreleased — public-surface-wave2
+
+Retire six `cmake/public-surface.tsv` helper rows by real header moves/merges
+with no shim, no API expansion and no production behavior change (ADR 0086),
+lower the public-header ceiling, and sync specs, docs and facts.
+
+- **Header moves/merges (six rows → six remaining).** Moved
+  `exec/control/start_report.hpp` to private `exec/control/detail/`; merged
+  `logging/fixed_text.hpp` into `logging/logger_core.hpp`,
+  `logging/spam_protection.hpp` into `logging/producer.hpp`,
+  `metrics/thread_slot.hpp` into `metrics/sharded_scalar.hpp`,
+  `tracing/id_generator.hpp` into `tracing/span_context.hpp`, and
+  `chrono/time_base_seqlock.hpp` into `chrono/time_base_block.hpp`. Updated all
+  in-repo consumers, module CMake file sets and both configure-baseline fixtures
+  through `NEXIGEN_CONFIGURE_BASELINE` (never hand-edited). The remaining six
+  rows are the structural floors `com/error_mapping.hpp`,
+  `com/event_sequence_tracker.hpp`, `com/event_time_source.hpp`,
+  `core/int128.hpp`, `core/json_field.hpp`, `synchro/sync_faults.hpp`.
+- **Budgets and specs.** `cmake/public-surface.tsv` 12 → **6** rows;
+  `quality/build-budget.tsv` `public_headers` 555 → **549**, `header_ratio`
+  ceiling 1.391 → **1.376** (549/399); JSON reach 1.8 % (10/549), direct
+  carriers 8, closure > 50 2 and JSON-free 241 stay unchanged; public headers
+  555 → 549, detail 53 → 54, total 608 → 603. `quality/public-surface`
+  (`at most 555` → `at most 549`) and `app/compile-surface` (`ceiling (555)` →
+  `ceiling (549)`) main specs and MODIFIED deltas updated; requirement/scenario
+  counts stay 1 532 / 4 374.
+- **ADR/docs.** Added `docs/adr/0086-public-surface-wave2.md` and its
+  `docs/adr/README.md` area/index rows; updated
+  `docs/agents/quality-gates.md`, `docs/agents/architecture-rules.md` rule 7.4
+  and refinement log, `docs/architecture.md`, `docs/project-brief.md`,
+  `docs/project-overview.md`, `docs/project-overview-rus.md` (+ regenerated
+  `docs/project-overview-rus.doc`) and this changelog. Accepted floors remain
+  6 public-surface rows, 10 definitions-support rows, 11 namespace exceptions
+  and 2 closure > 50 headers; scenario map/ratchet stay unchanged (1 465 /
+  33.49 %, 67 gates).
+- **Verification.** Static gates and `scripts/run-quality-gates.sh` green;
+  affected logging/metrics/tracing/chrono/exec tests in COM (37 tests) and
+  COM-free (26 tests) builds pass; canonical coverage tiers sequentially with
+  `-j 64`: `coverage` TOTAL 27 088 / 28 004 = 96.7 % (branches 15 336 / 17 685
+  = 86.7 %), `coverage-com` TOTAL 47 505 / 49 713 = 95.6 % (branches 25 532 /
+  30 269 = 84.4 %); full sequential eight-cell matrix all eight PASS, zero
+  failures, existing named skips only (`can_vcan_smoke`, COM-free
+  `nexigen_install_surface_test`), cell wall times 60/147/80/181/116/232/92/213
+  s; configure equivalence, install-surface and packaging smoke pass in both
+  COM modes.
+- **Facts after archive.** 19 modules, 603 headers (549 public + 54 detail),
+  `source_cpp` 249, CLI tools 20, capabilities 198, requirements 1 532,
+  scenarios 4 374, ADRs 84 → **85**, archived changes 368 → **369**.
+
 ## Unreleased — scenario-traceability-wave6
 
 Bind the complete scenario sets of four more capabilities with truthful

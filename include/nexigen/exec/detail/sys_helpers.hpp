@@ -29,7 +29,7 @@
 #include <nexigen/chrono/civil_time.hpp>
 #include <nexigen/chrono/timestamp.hpp>
 #include <nexigen/core/result.hpp>
-#include <nexigen/exec/control/start_report.hpp>
+#include <nexigen/exec/control/detail/start_report.hpp>
 
 namespace nexigen::exec::detail {
 

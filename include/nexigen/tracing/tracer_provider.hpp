@@ -64,7 +64,6 @@
 #include <nexigen/runtime/worker_tuning.hpp>
 #include <nexigen/tracing/concepts/tracer_concept.hpp>
 #include <nexigen/tracing/active_span_stack.hpp>
-#include <nexigen/tracing/id_generator.hpp>
 #include <nexigen/tracing/dropped_stats.hpp>
 #include <nexigen/tracing/scoped_span.hpp>
 #include <nexigen/tracing/span_context.hpp>

@@ -38,7 +38,6 @@
 #include <nexigen/chrono/phc_cross_timestamp.hpp>
 #include <nexigen/core/integrity/crc32c.hpp>
 #include <nexigen/chrono/time_base_segment.hpp>
-#include <nexigen/chrono/time_base_seqlock.hpp>
 #include <nexigen/chrono/time_base_clock.hpp>
 #include <nexigen/chrono/time_base_device.hpp>
 #include <nexigen/chrono/time_base_daemon_config.hpp>

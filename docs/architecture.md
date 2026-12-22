@@ -13,16 +13,16 @@
 | Fact | Value |
 |---|---:|
 | `modules` | 19 |
-| `headers_total` | 608 |
-| `headers_public` | 555 |
-| `headers_detail` | 53 |
+| `headers_total` | 603 |
+| `headers_public` | 549 |
+| `headers_detail` | 54 |
 | `source_cpp` | 249 |
 | `cli_tools` | 20 |
 | `capabilities` | 198 |
 | `requirements` | 1532 |
 | `scenarios` | 4374 |
-| `adrs` | 84 |
-| `archived_changes` | 368 |
+| `adrs` | 85 |
+| `archived_changes` | 369 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение и принципы
@@ -80,13 +80,13 @@
 | R1 | `nexigen::runtime` | `nexigen_runtime` | STATIC | 10 | Потоки и очереди: `CpuSet`/`ThreadSpec`/`apply_thread_spec_self`, `thread_management`, `worker_thread`, `affinity`, `spsc_ring_buffer`, `shard_pool`, `worker_tuning`; JSON и `std::formatter` — в отдельных `_json`/`_format` заголовках |
 | R1 | `nexigen::wire` | `nexigen_wire` | STATIC | 11 | CAN wire vocabulary (`CanMessage`, `CanMessageBatch`, `CanChannelStatus`, enums/flags, event-code) и POD schema-layout (`wire/schema/schema_layout.hpp`, `FieldDescriptor`, `fields_to_json`) с out-of-line `to_string`/JSON-определениями; зависит только от `core` |
 | R1 | `nexigen::contracts` | `nexigen_contracts` | STATIC | 18 | Core-only лексика состояний, recovery и RootFG: plain payload'ы и enum'ы для `exec`/`sm`/`phm`/`app`/`tracing`; зависит только от `core` |
-| R2 | `nexigen::chrono` | `nexigen_chrono` | STATIC | 53 | `Timestamp`, `CivilTime`, калиброванный TSC, `Provider`/`Worker`, UTC-смещение, time-sync монитор, **time base (домены, seqlock-блок, `nexigen-chronod`)**, sinks и настройки |
+| R2 | `nexigen::chrono` | `nexigen_chrono` | STATIC | 52 | `Timestamp`, `CivilTime`, калиброванный TSC, `Provider`/`Worker`, UTC-смещение, time-sync монитор, **time base (домены, seqlock-блок, `nexigen-chronod`)**, sinks и настройки |
 | R2 | `nexigen::com` | `nexigen_com` | STATIC, gate | 71 | SOA поверх iceoryx2: `Node`, pub/sub, request/response, `Event`, event channels, `Field`, `WaitSet`, `ServiceManifest`, E2E |
 | R4 | `nexigen::canopen` | `nexigen_canopen` | STATIC | 59 | CiA 306 EDS/DCF, PDO unpacking, SDO frame assembly, COB-ID routing; `canopen_decode` — декодеры, реестр узлов, EDS-кэш; `canopen_observability` — runtime-телеметрия |
 | R3 | `nexigen::hw` | `nexigen_hw_can` | STATIC | 18 | CAN ISO-11898: `CanDriver`, channel config/tracker, ring/filter, service names; `nexigen_hw_can_com` — COM-мосты (`CanPublisher`, `CanReceiver`, `CanTransmitter`) |
-| R3 | `nexigen::logging` | `nexigen_logging` | STATIC | 40 | Асинхронные логгеры, `LogRecord`, уровни, anti-spam, ротация, кадры и настройки |
-| R3 | `nexigen::metrics` | `nexigen_metrics` | STATIC | 53 | Счётчики, gauge, гистограммы, статистика, `MetricProvider`, sinks, Prometheus, кадры |
-| R3 | `nexigen::tracing` | `nexigen_tracing` | STATIC | 35 | `TracerProvider`, `ScopedSpan`, контекст трассировки, sinks, кадры и daemon-сессия |
+| R3 | `nexigen::logging` | `nexigen_logging` | STATIC | 38 | Асинхронные логгеры, `LogRecord`, уровни, anti-spam, ротация, кадры и настройки |
+| R3 | `nexigen::metrics` | `nexigen_metrics` | STATIC | 52 | Счётчики, gauge, гистограммы, статистика, `MetricProvider`, sinks, Prometheus, кадры |
+| R3 | `nexigen::tracing` | `nexigen_tracing` | STATIC | 34 | `TracerProvider`, `ScopedSpan`, контекст трассировки, sinks, кадры и daemon-сессия |
 | R3 | `nexigen::diagnostics` | `nexigen_diagnostics` | STATIC | 5 | `Stopwatch`, `ScopedStopwatch`, снимки интервалов |
 | R4 | `nexigen::recorder` | `nexigen_recorder` | STATIC | 22 | Raw session storage: `.nxrec`/`.nxidx`/`.nxvid` + `session.json`, writer/reader, CRC-32C, rotation/retention, dataset inventory, video refs |
 | R5 | `nexigen::app` | `nexigen_app` | STATIC | 33 | Командная строка, настройки, `TelemetryCore`, `Application`, политики, надзор, телеметрическая раскладка, `signalfd` |
@@ -987,8 +987,8 @@ core-определения custom-policy — в `application_impl_definitions.h
 `install_surface_test.py` и packaging smoke читают этот реестр, а не
 дублируют список. `both`-заголовки устанавливаются в обоих режимах COM,
 `com_only` — только в COM.
-ADR 0077 и ADR 0082 уменьшают публичный набор до 555 заголовков (всего 608, detail 53; `app` 33,
-`logging` 40, `metrics` 53, `tracing` 35, `synchro` 25). `app/supervision_settings.hpp`
+ADR 0077, ADR 0082 и ADR 0086 уменьшают публичный набор до 549 заголовков (всего 603, detail 54; `app` 33,
+`logging` 38, `metrics` 52, `tracing` 34, `synchro` 25). `app/supervision_settings.hpp`
 использует `nlohmann/json_fwd.hpp` с readers/`from_json` в
 `src/app/supervision_settings.cpp`; `app_settings.hpp`, `supervision_channels.hpp`,
 `supervision_settings.hpp` parser-free. `ApplicationSupervision` и

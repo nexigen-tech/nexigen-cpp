@@ -12,16 +12,16 @@
 | Fact | Value |
 |---|---:|
 | `modules` | 19 |
-| `headers_total` | 608 |
-| `headers_public` | 555 |
-| `headers_detail` | 53 |
+| `headers_total` | 603 |
+| `headers_public` | 549 |
+| `headers_detail` | 54 |
 | `source_cpp` | 249 |
 | `cli_tools` | 20 |
 | `capabilities` | 198 |
 | `requirements` | 1532 |
 | `scenarios` | 4374 |
-| `adrs` | 84 |
-| `archived_changes` | 368 |
+| `adrs` | 85 |
+| `archived_changes` | 369 |
 <!-- architecture-facts:end -->
 
 ## 1. Что это
@@ -232,9 +232,11 @@ scripts/run-test-matrix.sh -j 64   # авторитетная 8-ячеечная
   следующими волнами.
 - **Compile surface**: `cmake/check_json_free.py`,
   `check_build_budget.py`, `check_header_closure.py`; текущие значения —
-  `json_reach_share` **1.8 %** (10 / 555), `json_direct_carriers` **8**
+  `json_reach_share` **1.8 %** (10 / 549), `json_direct_carriers` **8**
   (намеренные keepers), `header_closure_over_50` **2**
-  (`application_events.hpp` 70, `iceoryx2_logger.hpp` 63), JSON-free список
+  (`application_events.hpp` 70, `iceoryx2_logger.hpp` 63),
+  `public_headers` **549**, `header_ratio` **1.376** (549/399),
+  public-surface rows **6**, JSON-free список
   **241** заголовок, выборка header-cost **49** (max median 1 313.1 ms /
   max p95 1 319.2 ms < 5 000 ms, худший spread 18.2 %; графовые метрики
   решают, тайминг подтверждает — ADR 0060). Измеренные closures:
@@ -246,9 +248,9 @@ scripts/run-test-matrix.sh -j 64   # авторитетная 8-ячеечная
   ADR 0063. Inline diagnostic `to_json`-шаблоны включают только
   `nlohmann/json_fwd.hpp` и делегируют построение compiled-хелперам;
   публичных заголовков, `.cpp`, модулей и целей не добавлено
-  (555 публичных / 608 всего после ADR 0082, `source_cpp` 249).
+  (549 публичных / 603 всего, detail 54 после ADR 0086, `source_cpp` 249).
   История волн 3–6 и их переходы — в ADR 0059, 0060, 0062, 0065, 0077,
-  0078, 0079 и [`docs/adr/README.md`](adr/README.md); сводка принятых
+  0078, 0079, 0082, 0086 и [`docs/adr/README.md`](adr/README.md); сводка принятых
   floor'ов — в
   [`docs/agents/quality-gates.md`](agents/quality-gates.md#accepted-residual-floors).
 - **Complexity**: `python3 cmake/check_complexity.py`, цель `complexity-check`,

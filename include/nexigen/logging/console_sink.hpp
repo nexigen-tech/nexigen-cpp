@@ -19,7 +19,7 @@
 #include <nexigen/core/result.hpp>
 #include <nexigen/core/log_level.hpp>
 #include <nexigen/core/sink_io.hpp>
-#include <nexigen/logging/fixed_text.hpp>
+#include <nexigen/logging/logger_core.hpp>
 
 namespace nexigen::logging::detail {
 

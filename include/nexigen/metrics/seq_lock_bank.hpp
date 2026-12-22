@@ -23,7 +23,7 @@
 #include <atomic>
 #include <cstdint>
 
-#include <nexigen/metrics/thread_slot.hpp>
+#include <nexigen/metrics/sharded_scalar.hpp>
 
 namespace nexigen::metrics::detail {
 

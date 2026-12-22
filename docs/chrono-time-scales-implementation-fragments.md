@@ -104,7 +104,7 @@ capacity 32 rows, `status`, `sync_mode`, `domain_count`, `service_flags`,
 `utc_offset_ns`, `utc_unc_ns`, `heartbeat_ns` (own cache line), `rows[32]`,
 `last_snapshot` (`TimeSnapshot` 896 bytes: `monotonic_raw_ns`, `monotonic_ns`,
 `tai_ns`, `realtime_ns`, offsets, per-domain values).
-Seqlock read (`chrono/time_base_seqlock.hpp`): copy in three pieces skipping the
+Seqlock read (in `chrono/time_base_block.hpp`): copy in three pieces skipping the
 two atomic words, accept only when generation stayed even across the copy (≤64
 attempts).
 

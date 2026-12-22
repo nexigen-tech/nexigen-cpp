@@ -14,16 +14,16 @@ The backbone of the **nexigen** ecosystem — an ultra-high performance C++23 co
 | Fact | Value |
 |---|---:|
 | `modules` | 19 |
-| `headers_total` | 608 |
-| `headers_public` | 555 |
-| `headers_detail` | 53 |
+| `headers_total` | 603 |
+| `headers_public` | 549 |
+| `headers_detail` | 54 |
 | `source_cpp` | 249 |
 | `cli_tools` | 20 |
 | `capabilities` | 198 |
 | `requirements` | 1532 |
 | `scenarios` | 4374 |
-| `adrs` | 84 |
-| `archived_changes` | 368 |
+| `adrs` | 85 |
+| `archived_changes` | 369 |
 <!-- architecture-facts:end -->
 
 ## 🛠️ Core Components

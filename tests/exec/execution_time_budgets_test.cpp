@@ -33,7 +33,7 @@
 #include <nexigen/exec/resource/detail/cpu_stat.hpp>
 #include <nexigen/exec/control/control_host.hpp>
 #include <nexigen/exec/control/detail/execution_time_monitor.hpp>
-#include <nexigen/exec/control/start_report.hpp>
+#include <nexigen/exec/control/detail/start_report.hpp>
 #include <nexigen/exec/process/child_process.hpp>
 #include <nexigen/exec/resource/detail/throttle_tracker.hpp>
 #include <nexigen/exec/control/execution_manager_logging.hpp>

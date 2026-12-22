@@ -34,7 +34,6 @@
 
 #include <nexigen/core/result.hpp>
 #include <nexigen/logging/file_sink.hpp>
-#include <nexigen/logging/fixed_text.hpp>
 #include <nexigen/logging/logger_cold_path.hpp>
 #include <nexigen/logging/logger_core.hpp>
 #include <nexigen/logging/file_logger_config.hpp>

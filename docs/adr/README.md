@@ -32,7 +32,8 @@ decision for a topic before reading individual records.
   [ADR 0023](0023-public-surface-consolidation.md),
   [ADR 0051](0051-definitions-support-registry.md),
   [ADR 0077](0077-public-surface-and-definitions-shrink.md),
-  [ADR 0082](0082-public-installable-closeout.md).
+  [ADR 0082](0082-public-installable-closeout.md),
+  [ADR 0086](0086-public-surface-wave2.md).
 - **Compile surface and header cost:**
   [ADR 0018](0018-application-compile-surface.md),
   [ADR 0022](0022-custom-policy-definitions.md),
@@ -181,3 +182,4 @@ decision for a topic before reading individual records.
 | [0083](0083-scenario-traceability-wave5.md) | Scenario traceability wave 5 — four capabilities bound truthfully and staged module floors raised | Accepted | Quality gates |
 | [0084](0084-specifications-and-requirements-closeout.md) | Specifications and requirements closeout — authority-bound spec truth and compiler-free consistency test | Accepted | Documentation and records |
 | [0085](0085-scenario-traceability-wave6.md) | Scenario traceability wave 6 — recorder capture, logging settings, CANopen core and viewer bound truthfully | Accepted | Quality gates |
+| [0086](0086-public-surface-wave2.md) | Public-surface wave 2 — retire six helper rows and lower the public header ceiling to 549 | Accepted | Public and install surface |

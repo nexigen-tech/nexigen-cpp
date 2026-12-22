@@ -300,4 +300,4 @@ budget (≤ 50) stay unchanged.
 - **WHEN** all built-in policy link probes, `nexigen_telemetry_core_*` probes, compile-surface
   fixtures and packaging consumers are built in COM and COM-free configurations
 - **THEN** all link and run as before, with the public header count at the recorded shrink-only
-  ceiling (555) and no new module edges/targets
+  ceiling (549) and no new module edges/targets

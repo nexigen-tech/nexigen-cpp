@@ -49,7 +49,6 @@
 
 #include <nexigen/core/result.hpp>
 #include <nexigen/tracing/active_span_stack.hpp>
-#include <nexigen/tracing/id_generator.hpp>
 #include <nexigen/tracing/trace_context.hpp>
 #include <nexigen/tracing/scoped_span.hpp>
 #include <nexigen/tracing/span_context.hpp>

@@ -2,7 +2,7 @@
 
 #include "metrics_test_support.hpp"
 
-#include <nexigen/metrics/thread_slot.hpp>
+#include <nexigen/metrics/sharded_scalar.hpp>
 
 namespace {
 

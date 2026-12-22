@@ -21,7 +21,7 @@
 #include <nexigen/chrono/time_base_clock.hpp>
 #include <nexigen/chrono/timestamp.hpp>
 #include <nexigen/core/result.hpp>
-#include <nexigen/metrics/thread_slot.hpp>
+#include <nexigen/metrics/sharded_scalar.hpp>
 #include <nexigen/metrics/detail/kind_registry.hpp>
 #include <nexigen/metrics/metric_provider.hpp>
 #include <nexigen/metrics/metric_snapshot.hpp>
