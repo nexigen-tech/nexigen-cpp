@@ -12,16 +12,16 @@
 | Fact | Value |
 |---|---:|
 | `modules` | 19 |
-| `headers_total` | 603 |
+| `headers_total` | 604 |
 | `headers_public` | 549 |
-| `headers_detail` | 54 |
+| `headers_detail` | 55 |
 | `source_cpp` | 249 |
 | `cli_tools` | 20 |
 | `capabilities` | 198 |
 | `requirements` | 1534 |
 | `scenarios` | 4387 |
-| `adrs` | 88 |
-| `archived_changes` | 372 |
+| `adrs` | 89 |
+| `archived_changes` | 373 |
 <!-- architecture-facts:end -->
 
 ## 1. Что это
@@ -81,7 +81,7 @@ GUI-инструменты. Ubuntu 26.04 LTS, x86-64/ARM64. Актуальные
 | R4 | `recorder` | `nexigen_recorder` | STATIC | Self-contained raw-сессии: `.nxrec` + `.nxidx` + `.nxvid` + `session.json`, writer/reader, CRC-32C, ротация/retention, inventory; schema-layout берёт из `wire::schema`. **Не линкует COM/media/MCAP** |
 | R4 | `phm` | `nexigen_phm` | STATIC, gate | Checkpoints (alive/logical/deadline), claims/security, recovery, fault log, `/dev/watchdog` |
 | R4 | `sm` | `nexigen_sm` | STATIC, gate | Арбитраж Function Groups, RootFG, LSM, UCM, аудит переходов, `ApplicationStateReporter` |
-| R5 | `app` | `nexigen_app` | STATIC | CLI, слияние настроек, telemetry layout, `TelemetryCore`/`Application` и политики (`ConsolePolicy`/`FilePolicy`/`NullPolicy`/COM-gated `Iceoryx2Policy`), definitions-support: 10 заголовков по реестру `cmake/definitions-support.tsv` (3 `both` + 7 `com_only`), надзор, `signalfd` |
+| R5 | `app` | `nexigen_app` | STATIC | CLI, слияние настроек, telemetry layout, `TelemetryCore`/`Application` и политики (`ConsolePolicy`/`FilePolicy`/`NullPolicy`/COM-gated `Iceoryx2Policy`), definitions-support: 11 заголовков по реестру `cmake/definitions-support.tsv` (4 `both` + 7 `com_only`), надзор, `signalfd` |
 | R5 | `synchro` | `nexigen_synchro` | STATIC, gate | Фазовая сетка поверх `com` event-каналов: `SyncGenerator`/`SyncConsumer`/`SyncRunner`, `SyncSchedule`, watchdog, латентность IPC/e2e |
 | R6 | `exec` | `nexigen_exec` | INTERFACE | Suite/instance lifecycle, detached-супервизор, `fork`/`setsid`/`execvp`, readiness, Function Groups, манифесты, cgroup/rlimit; INTERFACE-зонтик над `exec_manifest`/`exec_state_control`/`exec_supervision` |
 | R4 | `canopen` | `nexigen_canopen` | STATIC | Транспортно-независимые CANopen-примитивы: CiA 306 EDS/DCF, PDO unpack, SDO decode/segmented, COB-ID routing, NMT/EMCY словари. Зависит от `core`, `wire`, `logging`, `metrics`; **без COM** |
@@ -247,14 +247,13 @@ scripts/run-test-matrix.sh -j 64   # авторитетная 8-ячеечная
   synchro supports 86/75/84, exec supports 17/20; CAN bridge closures 43/43;
   8 JSON keepers / 10 reachable public headers; 7 файлов / 14 строк
   exclusions и классифицированные 70/48 защитных строк `com`/`app` по
-  ADR 0063; 44 closure-budget заголовка и 2 строки header-size бюджета
-  (`tracing/tracer_provider.hpp` 1 157, `metrics/exponential_histogram.hpp`
-  1 146, ADR 0089). Inline diagnostic `to_json`-шаблоны включают только
+  ADR 0063; 42 closure-budget заголовка и 0 строк header-size бюджета
+  (`# ceiling 0`, ADR 0090). Inline diagnostic `to_json`-шаблоны включают только
   `nlohmann/json_fwd.hpp` и делегируют построение compiled-хелперам;
   публичных заголовков, `.cpp`, модулей и целей не добавлено
-  (549 публичных / 603 всего, detail 54 после ADR 0086, `source_cpp` 249).
+  (549 публичных / 604 всего, detail 55 после ADR 0090, `source_cpp` 249).
   История волн 3–6 и их переходы — в ADR 0059, 0060, 0062, 0065, 0077,
-  0078, 0079, 0082, 0086 и [`docs/adr/README.md`](adr/README.md); сводка принятых
+  0078, 0079, 0082, 0086, 0089, 0090 и [`docs/adr/README.md`](adr/README.md); сводка принятых
   floor'ов — в
   [`docs/agents/quality-gates.md`](agents/quality-gates.md#accepted-residual-floors).
 - **Complexity**: `python3 cmake/check_complexity.py`, цель `complexity-check`,

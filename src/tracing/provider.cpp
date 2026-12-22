@@ -5,6 +5,7 @@
 // cold machinery (non-default parameters implicitly instantiate in the
 // using TU — tests only).
 #include <nexigen/tracing/tracer_provider.hpp>
+#include <nexigen/tracing/detail/tracer_provider_impl.hpp>
 
 namespace nexigen::tracing {
 

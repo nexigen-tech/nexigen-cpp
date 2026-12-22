@@ -1,5 +1,64 @@
 # Changelog
 
+## Unreleased — zero-header-size-budget
+
+Retire the two temporary oversized-header rows from ADR 0089 by splitting
+`tracing/tracer_provider.hpp` and `metrics/exponential_histogram.hpp` along
+existing declaration/definitions seams, bringing `cmake/header-size-budget.tsv`
+to `# ceiling 0` with no data rows (ADR 0090). No production behavior, public
+API/ABI, latency, public header count, compiled target, threshold, release-bar
+gate or floor lowering; no spec delta.
+
+- **TracerProvider split.** Moved the out-of-line cold member definitions
+  (constructor, `initialize`, diagnostics helpers, destructor, `get_tracer`,
+  `deliver_batch`, `answer_flush`, `shutdown_drain`, `consume_loop`,
+  `publish_sync`, `flush`, `quiesce`, `to_string`) verbatim from
+  `include/nexigen/tracing/tracer_provider.hpp` (1 157 → **823 lines**) into
+  the new installed COM-free definitions-support header
+  `include/nexigen/tracing/detail/tracer_provider_impl.hpp` (**361 lines**).
+  The public header keeps the class declaration, inline hot methods and
+  `std::formatter`; `extern template class TracerProvider<1024, 32>;` was
+  added beside the class, `src/tracing/provider.cpp` includes the support
+  header and keeps the explicit instantiation, and `src/tracing/CMakeLists.txt`
+  lists the support header in `PRIVATE` sources. Registered the header in
+  `cmake/definitions-support.tsv` (10 → **11** rows: **4 `both`**, 7
+  `com_only`); updated tracing tests/support, the app `TelemetryCore`
+  definitions-support header for its `TracerProvider<256, 8>` instantiation,
+  the source-text checks in `tracer_provider_test.cpp`,
+  `tests/quality/definitions_support_test.py` and the packaging header-list
+  comment.
+- **ExponentialHistogram split.** Moved the `nexigen::metrics::detail` bucket
+  helpers (constants, `floor_div_pow2`, `boundary_master`,
+  `bucket_lower_edge`, `exponential_index`, `ExponentialBank`,
+  `ExponentialSlot`, `ExponentialMerge`, `merge_view`) from
+  `include/nexigen/metrics/exponential_histogram.hpp` (1 146 → **643 lines**)
+  into the existing parser-free public helper
+  `include/nexigen/metrics/instrument_helpers.hpp` (128 → **632 lines**),
+  adding the required standard/metric headers and pruning unused includes from
+  `exponential_histogram.hpp`. No new header; public class, record/read/
+  snapshot/reset/serialization behavior unchanged; JSON-free list stays 241.
+- **Budgets and records.** `cmake/header-size-budget.tsv` now has `# ceiling 0`
+  and no data rows; `cmake/header-closure-budget.tsv` removed the two
+  temporary oversized-header rows (44 → **42** budgeted headers; closure > 50
+  stays 2) and records the measured `metrics/instrument_helpers.hpp` closure
+  20 (was 18). Public headers 549, total 603 → **604** (detail 54 → **55**),
+  `header_ratio` 1.376, JSON-free 241 unchanged. Regenerated both configure
+  baseline fixtures via `NEXIGEN_CONFIGURE_BASELINE`. Added
+  `docs/adr/0090-header-size-budget-zero.md` and its `docs/adr/README.md` row;
+  updated `docs/agents/quality-gates.md`, `docs/agents/architecture-rules.md`
+  (rule 3.6/7.2 and refinement log), active project docs, generated facts,
+  the Russian overview `.doc` and archive fact amendments. At closeout ADRs
+  88 → **89**, archived changes 372 → **373**, requirements 1 534 and
+  scenarios 4 387 unchanged.
+- **Verification.** Static gates and `scripts/run-quality-gates.sh` green;
+  `header-size` 0 rows / 0 violations, `header-closure` 42 headers,
+  `definitions-support` 11 headers, `public-surface` 549/6, `json-free` 241,
+  `build-budget` closure > 50 2, scenario map 1 478 / 4 387 = 33.69 % with 67
+  ratchet gates; targeted tracing/metrics tests, packaging smoke/install
+  surface and configure equivalence in both COM modes; both coverage tiers
+  and the sequential eight-cell `scripts/run-test-matrix.sh -j 64` pass;
+  archive-fact checks and amendments verify.
+
 ## Unreleased — header-size-cost-budget
 
 Enforce rule 7.2's ~1 000-line review threshold mechanically with a

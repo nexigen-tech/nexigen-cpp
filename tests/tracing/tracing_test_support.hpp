@@ -53,6 +53,7 @@
 #include <nexigen/tracing/span_record.hpp>
 #include <nexigen/tracing/active_span_stack.hpp>
 #include <nexigen/tracing/detail/affinity.hpp>
+#include <nexigen/tracing/detail/tracer_provider_impl.hpp>
 #include <nexigen/tracing/concepts/tracer_concept.hpp>
 #include <nexigen/tracing/null_trace_sink.hpp>
 #include <nexigen/tracing/tracer_provider.hpp>

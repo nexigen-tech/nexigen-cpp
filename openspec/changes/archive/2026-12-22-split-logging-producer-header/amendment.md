@@ -20,3 +20,37 @@ The archived expected facts remain historical; current tree values after the
 requirements: 1534
 scenarios: 4387
 archived_changes: 372
+
+## Zero-header-size-budget current-facts correction (ADR 0090)
+
+Date: 2026-12-22
+Status: accepted
+
+The active `zero-header-size-budget` change added the installed
+`tracing/detail/tracer_provider_impl.hpp` support header and ADR 0090. Current
+tree facts recorded by this append-only `amendment.md` entry:
+
+- modules: 19
+- headers_total: 604
+- headers_public: 549
+- headers_detail: 55
+- source_cpp: 249
+- cli_tools: 20
+- capabilities: 198
+- requirements: 1534
+- scenarios: 4387
+- adrs: 89
+- archived_changes: 372
+
+
+## Zero-header-size-budget closeout archive fact amendment
+
+Date: 2026-12-22
+Status: accepted
+
+The `2026-12-22-zero-header-size-budget` archive raised the current tree
+archived-change count. Current value:
+
+- archived_changes: 373
+
+See this archive's append-only `amendment.md` record.

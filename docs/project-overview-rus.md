@@ -11,16 +11,16 @@
 | Fact | Value |
 |---|---:|
 | `modules` | 19 |
-| `headers_total` | 603 |
+| `headers_total` | 604 |
 | `headers_public` | 549 |
-| `headers_detail` | 54 |
+| `headers_detail` | 55 |
 | `source_cpp` | 249 |
 | `cli_tools` | 20 |
 | `capabilities` | 198 |
 | `requirements` | 1534 |
 | `scenarios` | 4387 |
-| `adrs` | 88 |
-| `archived_changes` | 372 |
+| `adrs` | 89 |
+| `archived_changes` | 373 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение
@@ -157,7 +157,7 @@ benchmarks/         бенчмарки горячих путей
 | Header : cpp | **1.376** измерено / **1.376** потолок | `python3 cmake/check_build_budget.py --root .` |
 | Mutation: core / chrono / com | **90.6 / 85.2 / 86.5** (floor 90 / 80 / 80, ADR 0070) | `quality/mutation.tsv` |
 | Tidy | **80** строк / **245** принятых замечаний до 2027-03-31 | `cmake/tidy-baseline.tsv` |
-| Compile surface | JSON reach **1.8 %** (10 / 549), direct carriers **8**, header ratio **1.376** (549/399), public-surface rows **6**, closure >50 **2**, JSON-free **241** заголовок, header-cost sample **49** (max median 1 313.1 ms / max p95 1 319.2 ms < 5 000 ms, худший spread 18.2 % — тайминг inconclusive по ADR 0060, решают графовые метрики), 44 closure-budget заголовка и 2 строки header-size бюджета (ADR 0089) | `quality/build-budget.tsv`, `cmake/json-free-headers.txt`, `quality/header-cost.tsv`, [`docs/adr/README.md`](adr/README.md), ADR 0059, ADR 0060, ADR 0065, ADR 0077, ADR 0078, ADR 0079, ADR 0082, ADR 0086, ADR 0089 |
+| Compile surface | JSON reach **1.8 %** (10 / 549), direct carriers **8**, header ratio **1.376** (549/399), public-surface rows **6**, closure >50 **2**, JSON-free **241** заголовок, header-cost sample **49** (max median 1 313.1 ms / max p95 1 319.2 ms < 5 000 ms, худший spread 18.2 % — тайминг inconclusive по ADR 0060, решают графовые метрики), 42 closure-budget заголовка и 0 строк header-size бюджета (`# ceiling 0`; ADR 0089, ADR 0090) | `quality/build-budget.tsv`, `cmake/json-free-headers.txt`, `quality/header-cost.tsv`, [`docs/adr/README.md`](adr/README.md), ADR 0059, ADR 0060, ADR 0065, ADR 0077, ADR 0078, ADR 0079, ADR 0082, ADR 0086, ADR 0089, ADR 0090 |
 | Трассируемость | capability **198/198**; сценарии **1 478 / 4 387 = 33.69 %** (floor 33.69, target 100; модульные floor `app` 59.17, `recorder` 55.49, `hub` 40.0, `tracing` 19.55, `com` 68.02, `exec` 61.43, `metrics` 23.68, `logging` 42.06, `chrono` 24.46, `core` 8.63, `canopen` 50.45, `hw` 45.13, `synchro` 100.0) | `quality/traceability.tsv`, `quality/scenario-map.tsv`, ADR 0072, ADR 0083, ADR 0085, ADR 0087, ADR 0089 |
 | Release bar | **9 pass, 0 fail, 3 skip** (coverage/fuzzing/latency — отсутствующие или тяжёлые артефакты; `--strict` превращает skip в fail) | `quality/release-bar.tsv`, `python3 cmake/release_bar.py` |
 | TODO / FIXME | 8 / 0 | `grep -rn "TODO\|FIXME" include src tools` |
@@ -204,8 +204,8 @@ benchmarks/         бенчмарки горячих путей
   сценариев — следующие волны.
 - **Compile surface**: текущие closures и бюджеты — по `quality/build-budget.tsv`,
   `cmake/header-closure-budget.tsv`, `cmake/header-size-budget.tsv` и
-  ADR 0059/0060/0065/0077/0078/0079/0089; остаточный долг — 2 заголовка с closure > 50,
-  2 заголовка с size-бюджетом, 8 JSON keepers и floor `telemetry_core_impl` 74.
+  ADR 0059/0060/0065/0077/0078/0079/0089/0090; остаточный долг — 2 заголовка с closure > 50,
+  0 заголовков с size-бюджетом (ADR 0090), 8 JSON keepers и floor `telemetry_core_impl` 74.
 - **Продуктовый бэклог**: дашборд метрик в web UI `nexigen-hub` (`TODO.md`), открытые
   `.scratch`-задачи `viewer-observability` и `canview-heatmap`.
 

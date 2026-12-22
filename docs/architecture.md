@@ -13,16 +13,16 @@
 | Fact | Value |
 |---|---:|
 | `modules` | 19 |
-| `headers_total` | 603 |
+| `headers_total` | 604 |
 | `headers_public` | 549 |
-| `headers_detail` | 54 |
+| `headers_detail` | 55 |
 | `source_cpp` | 249 |
 | `cli_tools` | 20 |
 | `capabilities` | 198 |
 | `requirements` | 1534 |
 | `scenarios` | 4387 |
-| `adrs` | 88 |
-| `archived_changes` | 372 |
+| `adrs` | 89 |
+| `archived_changes` | 373 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение и принципы
@@ -86,7 +86,7 @@
 | R3 | `nexigen::hw` | `nexigen_hw_can` | STATIC | 18 | CAN ISO-11898: `CanDriver`, channel config/tracker, ring/filter, service names; `nexigen_hw_can_com` — COM-мосты (`CanPublisher`, `CanReceiver`, `CanTransmitter`) |
 | R3 | `nexigen::logging` | `nexigen_logging` | STATIC | 38 | Асинхронные логгеры, `LogRecord`, уровни, anti-spam, ротация, кадры и настройки |
 | R3 | `nexigen::metrics` | `nexigen_metrics` | STATIC | 52 | Счётчики, gauge, гистограммы, статистика, `MetricProvider`, sinks, Prometheus, кадры |
-| R3 | `nexigen::tracing` | `nexigen_tracing` | STATIC | 34 | `TracerProvider`, `ScopedSpan`, контекст трассировки, sinks, кадры и daemon-сессия |
+| R3 | `nexigen::tracing` | `nexigen_tracing` | STATIC | 35 | `TracerProvider`, `ScopedSpan`, контекст трассировки, sinks, кадры и daemon-сессия |
 | R3 | `nexigen::diagnostics` | `nexigen_diagnostics` | STATIC | 5 | `Stopwatch`, `ScopedStopwatch`, снимки интервалов |
 | R4 | `nexigen::recorder` | `nexigen_recorder` | STATIC | 22 | Raw session storage: `.nxrec`/`.nxidx`/`.nxvid` + `session.json`, writer/reader, CRC-32C, rotation/retention, dataset inventory, video refs |
 | R5 | `nexigen::app` | `nexigen_app` | STATIC | 33 | Командная строка, настройки, `TelemetryCore`, `Application`, политики, надзор, телеметрическая раскладка, `signalfd` |
@@ -788,7 +788,7 @@ Transport type identity iceoryx2 выводит из mangled C++ имени, п�
   JSON делегировано нешаблонным writers в `src/metrics/snapshot_format.cpp`
   (`write_classification_json`, шесть payload-хелперов). 17 публичных
   `metrics`-заголовков стали parser-free; closures `metric_record` 13,
-  `metric_snapshot` 17, `instrument_helpers` 18.
+  `metric_snapshot` 17, `instrument_helpers` 20.
 - `MetricFrame` — фиксированный кросс-процессный кадр; `MetricDaemonConfig`
   и `metrics_settings` — конфигурация демона и загрузчик настроек.
 - Cold-path рендеринг Prometheus и запись JSONL-истории.
@@ -816,7 +816,12 @@ same-module ownership rule `check_link_graph.py` остаётся без baselin
 - `TracerProvider<ShardCapacity = 1024, MaxThreads = 32>` — владеет всем
   объёмом памяти трассировки: per-thread SPSC-shards, отдельный `StampSource`
   на слот, счётчики потерь и пул tracer'ов; объект порядка 10 MiB, поэтому
-  живёт в статической памяти или на куче.
+  живёт в статической памяти или на куче. Публичный
+  `tracing/tracer_provider.hpp` объявляет класс, inline горячие методы и
+  formatter; out-of-line холодные члены определены в установочном COM-free
+  definitions-support `tracing/detail/tracer_provider_impl.hpp`, а
+  `src/tracing/provider.cpp` несёт явную инстанциацию `TracerProvider<1024, 32>`
+  (ADR 0090).
 - `Tracer`, `ScopedSpan` — старт/завершение спана; `SpanContext`, `TraceId`,
   `SpanId`, `TraceHeader` — распространение контекста.
 - `SpanRecord`, `SpanFrame`, `SpanKind`, `SpanStatus`, `SamplingDecision`.
@@ -979,16 +984,17 @@ support-заголовках `app/detail/policies_impl.hpp` (COM-free) и
 core-определения custom-policy — в `application_impl_definitions.hpp`,
 опциональные инструменты — в `application_instruments_definitions.hpp`,
 события — в публичном `application_events.hpp`. Шесть установочных
-`app/detail/` support-заголовков и остальные четыре support-заголовка
-(`metrics/detail/meter_impl.hpp` и три synchro) с режимом установки
+`app/detail/` support-заголовков и остальные пять support-заголовков
+(`metrics/detail/meter_impl.hpp`, три synchro и
+`tracing/detail/tracer_provider_impl.hpp`) с режимом установки
 (`both`/`com_only`) объявлены один раз в `cmake/definitions-support.tsv`
-(ADR 0051; ADR 0077: десять строк — три `both`, семь `com_only`) и не входят в
-публичный `FILE_SET HEADERS`; CMake install, `check_layering.py`,
+(ADR 0051; ADR 0077, ADR 0090: одиннадцать строк — четыре `both`, семь
+`com_only`) и не входят в публичный `FILE_SET HEADERS`; CMake install, `check_layering.py`,
 `install_surface_test.py` и packaging smoke читают этот реестр, а не
 дублируют список. `both`-заголовки устанавливаются в обоих режимах COM,
 `com_only` — только в COM.
-ADR 0077, ADR 0082 и ADR 0086 уменьшают публичный набор до 549 заголовков (всего 603, detail 54; `app` 33,
-`logging` 38, `metrics` 52, `tracing` 34, `synchro` 25). `app/supervision_settings.hpp`
+ADR 0077, ADR 0082, ADR 0086 и ADR 0090 уменьшают публичный набор до 549 заголовков (всего 604, detail 55; `app` 33,
+`logging` 38, `metrics` 52, `tracing` 35, `synchro` 25). `app/supervision_settings.hpp`
 использует `nlohmann/json_fwd.hpp` с readers/`from_json` в
 `src/app/supervision_settings.cpp`; `app_settings.hpp`, `supervision_channels.hpp`,
 `supervision_settings.hpp` parser-free. `ApplicationSupervision` и

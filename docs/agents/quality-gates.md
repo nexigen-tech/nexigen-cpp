@@ -504,9 +504,10 @@ directory is public: it is installed and a consumer may include it. Such a
 header may not include a header under a `detail/` directory of the **same**
 module — `detail/` is private to the module and to the package, except for the
 installed definitions-support rows declared once in
-`cmake/definitions-support.tsv` (ADR 0051; currently ten rows: three `both`
+`cmake/definitions-support.tsv` (ADR 0051; currently eleven rows: four `both`
 and seven `com_only`, including the three COM-only synchro support headers from
-ADR 0053, each with owner, ADR and reason). They are excluded from the
+ADR 0053 and the COM-free tracer provider support header from ADR 0090, each
+with owner, ADR and reason). They are excluded from the
 public `FILE_SET HEADERS`; `both` rows install in both COM modes and `com_only`
 rows only with COM. The check prints one `file:line: from -> to` line per pair;
 a cross-module `detail/` include remains the layering gate's rule and also
@@ -705,7 +706,7 @@ ADR 0053, ADR 0075) and their COM-only support headers
 ADR 0077), the CAN bridge rows `hw/can/com/can_receiver.hpp` and
 `can_transmitter.hpp` (43 each; ADR 0079), the parser-free rows
 `metrics/metric_record.hpp` 13, `metrics/metric_snapshot.hpp` 17,
-`metrics/instrument_helpers.hpp` 18, `tracing/span_record.hpp` 9,
+`metrics/instrument_helpers.hpp` 20, `tracing/span_record.hpp` 9,
 `tracing/tracer.hpp` 15, `tracing/scoped_span.hpp` 13,
 `tracing/composite_trace_sink.hpp` 15, `exec/instance/detail/instance_stop.hpp`
 7 and `exec/control/detail/execution_time_monitor.hpp` 17 (ADR 0059, ADR 0062,
@@ -717,11 +718,13 @@ reviewed edit with a reason, like the ratchet. The gate runs in
 `nexigen_header_closure_gate` CTest entry;
 `nexigen_header_closure_gate_selftest` covers the failure modes. The decision
 record is `docs/adr/0018-application-compile-surface.md` (extended by ADR 0046,
-ADR 0050, ADR 0053, ADR 0059, ADR 0062, ADR 0065, ADR 0075, ADR 0077, ADR 0079
-and ADR 0089; see [`docs/adr/README.md`](../adr/README.md)). The registry now
-holds **44** budgeted headers, including the two size-budgeted rows
-`tracing/tracer_provider.hpp` (measured 34) and
-`metrics/exponential_histogram.hpp` (measured 23) added by ADR 0089.
+ADR 0050, ADR 0053, ADR 0059, ADR 0062, ADR 0065, ADR 0075, ADR 0077, ADR 0079,
+ADR 0089 and ADR 0090; see [`docs/adr/README.md`](../adr/README.md)). The
+registry now holds **42** budgeted headers; ADR 0090 retired the two temporary
+size-budgeted rows (`tracing/tracer_provider.hpp` measured 34 and
+`metrics/exponential_histogram.hpp` measured 23) after splitting both headers,
+and the existing `metrics/instrument_helpers.hpp` row records its measured
+closure 20.
 
 ## Header-size budget
 
@@ -733,11 +736,15 @@ python3 tests/quality/header_size_gate_test.py
 Rule 7.2's ~1 000-line review threshold is enforced by this deterministic,
 build-free gate (ADR 0089). `cmake/header-size-budget.tsv` lists headers
 relative to `include/nexigen/` with an exact line ceiling, a review deadline
-and a reason, plus a `# ceiling 2` row-count cap. The **two** current rows are
-`tracing/tracer_provider.hpp` (1 157 lines) and
-`metrics/exponential_histogram.hpp` (1 146 lines), both dated `2027-03-31`.
-Any header under `include/nexigen/` (public or `detail/`) above 1 000 lines
-needs a row; a header at exactly 1 000 lines passes. A listed header may not
+and a reason, plus a `# ceiling` row-count cap that is now `# ceiling 0` with
+no data rows (ADR 0090 split the last two oversized headers:
+`tracing/tracer_provider.hpp` 1 157 → 823 with
+`tracing/detail/tracer_provider_impl.hpp` 361, and
+`metrics/exponential_histogram.hpp` 1 146 → 643 with
+`metrics/instrument_helpers.hpp` 128 → 632). Any header under `include/nexigen/`
+(public or `detail/`) above 1 000 lines needs a row; with `# ceiling 0` every
+future exception fails as unlisted and there is no row to waive. A header at
+exactly 1 000 lines passes. A listed header may not
 grow above its ceiling, may not shrink below it while remaining over 1 000
 lines without lowering the ceiling in the same change, becomes stale at 1 000
 lines or fewer, and fails after its deadline. A missing, duplicate or malformed
@@ -1558,8 +1565,8 @@ map in [`docs/adr/README.md`](../adr/README.md):
   thread slot into `metrics/sharded_scalar.hpp`, id generation into
   `tracing/span_context.hpp`, seqlock into `chrono/time_base_block.hpp`;
   ADR 0086).
-- **Definitions-support headers (10 rows):** 3 `both` and 7 `com_only`
-  (`cmake/definitions-support.tsv`; ADR 0051, ADR 0077, ADR 0082).
+- **Definitions-support headers (11 rows):** 4 `both` and 7 `com_only`
+  (`cmake/definitions-support.tsv`; ADR 0051, ADR 0077, ADR 0082, ADR 0090).
 - **Namespace exceptions (11 rows):** `cmake/module-namespace-exceptions.tsv`
   (ADR 0075, ADR 0082).
 - **JSON reach 1.8 %:** 8 intentional JSON direct carriers across 10 reachable

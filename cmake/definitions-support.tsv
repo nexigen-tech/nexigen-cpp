@@ -9,3 +9,4 @@ nexigen/metrics/detail/meter_impl.hpp	both	metrics	0050	Meter creation definitio
 nexigen/synchro/detail/sync_generator_impl.hpp	com_only	synchro	0053	SyncGenerator definitions support
 nexigen/synchro/detail/sync_consumer_impl.hpp	com_only	synchro	0053	SyncConsumer definitions support
 nexigen/synchro/detail/sync_runner_impl.hpp	com_only	synchro	0053	SyncRunner definitions support
+nexigen/tracing/detail/tracer_provider_impl.hpp	both	tracing	0090	TracerProvider cold-path definitions support

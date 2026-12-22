@@ -1107,11 +1107,11 @@ void provider_required_failure_rollback() {
     NX_CHECK(!ran.load(std::memory_order_relaxed));
     NX_CHECK(!worker.joinable());
     NX_CHECK((worker.report().failed() & nexigen::runtime::ThreadApplyReport::affinity_mask) != 0U);
-    const std::string provider_header =
-        read_tracing_source("include/nexigen/tracing/tracer_provider.hpp");
-    NX_CHECK(provider_header.find("status = worker_.start(worker_spec, Body{this}, "
-                                  "worker_stack_size);") != std::string::npos);
-    NX_CHECK(provider_header.find("update_delivery_status(status);") != std::string::npos);
+    const std::string provider_impl =
+        read_tracing_source("include/nexigen/tracing/detail/tracer_provider_impl.hpp");
+    NX_CHECK(provider_impl.find("status = worker_.start(worker_spec, Body{this}, "
+                                "worker_stack_size);") != std::string::npos);
+    NX_CHECK(provider_impl.find("update_delivery_status(status);") != std::string::npos);
 }
 
 void provider_null_meter_check() {

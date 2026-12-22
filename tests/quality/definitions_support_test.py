@@ -29,11 +29,13 @@ EXPECTED = {
     "nexigen/synchro/detail/sync_generator_impl.hpp": ("com_only", "synchro"),
     "nexigen/synchro/detail/sync_consumer_impl.hpp": ("com_only", "synchro"),
     "nexigen/synchro/detail/sync_runner_impl.hpp": ("com_only", "synchro"),
+    "nexigen/tracing/detail/tracer_provider_impl.hpp": ("both", "tracing"),
 }
 BOTH = {
     "nexigen/app/detail/telemetry_core_impl.hpp",
     "nexigen/app/detail/policies_impl.hpp",
     "nexigen/metrics/detail/meter_impl.hpp",
+    "nexigen/tracing/detail/tracer_provider_impl.hpp",
 }
 
 
@@ -65,15 +67,15 @@ def valid_rows() -> str:
 
 
 class CommittedManifestTest(unittest.TestCase):
-    def test_committed_manifest_is_exactly_the_ten_headers(self) -> None:
+    def test_committed_manifest_is_exactly_the_eleven_headers(self) -> None:
         rows, errors = definitions_support.load_manifest(REPO_ROOT)
         self.assertEqual(errors, [])
         actual = {row["header"]: (row["com_mode"], row["owner"]) for row in rows}
         self.assertEqual(actual, EXPECTED)
-        self.assertEqual(len(rows), 10)
+        self.assertEqual(len(rows), 11)
         both = [row for row in rows if row["com_mode"] == "both"]
         com_only = [row for row in rows if row["com_mode"] == "com_only"]
-        self.assertEqual(len(both), 3)
+        self.assertEqual(len(both), 4)
         self.assertEqual(len(com_only), 7)
 
     def test_every_row_has_an_existing_header_adr_and_reason(self) -> None:
@@ -100,7 +102,7 @@ class CommittedManifestTest(unittest.TestCase):
             [sys.executable, str(SCRIPT), "--root", str(REPO_ROOT)],
             capture_output=True, text=True, check=False)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("definitions-support: ok (10 headers: 3 both, 7 com_only)",
+        self.assertIn("definitions-support: ok (11 headers: 4 both, 7 com_only)",
                       result.stdout)
 
     def test_self_test_passes(self) -> None:

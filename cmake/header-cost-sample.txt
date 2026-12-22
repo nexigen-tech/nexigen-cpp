@@ -41,7 +41,7 @@ synchro/sync_runner.hpp	Synchro runner declaration surface (closure 36 after the
 tracing/tracer.hpp	Wave-3 tracer handle over json_fwd; inline to_json template delegates to the compiled writer (closure 15; ADR 0059).
 tracing/scoped_span.hpp	Wave-3 span guard over json_fwd; inline to_json template delegates to the compiled writer (closure 13; ADR 0059).
 tracing/composite_trace_sink.hpp	Wave-3 composite sink over json_fwd; inline to_json template delegates to the compiled writer (closure 15; ADR 0059).
-metrics/instrument_helpers.hpp	Wave-3 instrument helper over json_fwd; classification construction compiled in snapshot_format.cpp (closure 18; ADR 0059).
+metrics/instrument_helpers.hpp	Wave-3 instrument helper over json_fwd plus exponential bucket helpers; classification construction compiled in snapshot_format.cpp (closure 20; ADR 0059, ADR 0090).
 app/supervision_settings.hpp	Wave-3 supervision settings over json_fwd; readers/from_json compiled in src/app/supervision_settings.cpp (closure 7; ADR 0059).
 logging/log_daemon_config.hpp	Wave-3 daemon configuration over json_fwd; JSON bodies already compiled in src/logging/log_daemon_config.cpp (closure 12; ADR 0059).
 app/detail/application_impl_state.hpp	Wave-5 app heavy support sample (closure 36 after the compiled consumer-set/embedded guard; pre-wave 47); declaration/state support compiled through by the application body.

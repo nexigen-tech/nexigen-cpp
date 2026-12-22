@@ -9,6 +9,7 @@
 #include <nexigen/core/result.hpp>
 #include <nexigen/tracing/null_trace_sink.hpp>
 #include <nexigen/tracing/tracer_provider.hpp>
+#include <nexigen/tracing/detail/tracer_provider_impl.hpp>
 #include <nexigen/tracing/tracer_provider_config.hpp>
 
 #include "tracing_test_support.hpp"

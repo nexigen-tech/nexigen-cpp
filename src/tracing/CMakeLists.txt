@@ -61,6 +61,7 @@ target_sources(nexigen_tracing
         "../../include/nexigen/tracing/detail/location_intern.hpp"
         "../../include/nexigen/tracing/detail/span_ring.hpp"
         "../../include/nexigen/tracing/detail/text_format.hpp"
+        "../../include/nexigen/tracing/detail/tracer_provider_impl.hpp"
         "../../include/nexigen/tracing/detail/trace_dump.hpp"
 )
 nexigen_precompile(nexigen_tracing)

@@ -15,6 +15,7 @@
 #include <nexigen/tracing/null_trace_sink.hpp>
 #include <nexigen/tracing/trace_header.hpp>
 #include <nexigen/tracing/tracer_provider.hpp>
+#include <nexigen/tracing/detail/tracer_provider_impl.hpp>
 
 namespace com = nexigen::com;
 namespace tracing = nexigen::tracing;

@@ -22,7 +22,7 @@ metrics/metric_provider.hpp	20	Declaration surface over opaque MetricProviderImp
 metrics/detail/meter_impl.hpp	35	Installed definitions-support header for Meter creation (ADR 0050; target <=60).
 metrics/metric_record.hpp	13	Record declarations over json_fwd after moving bodies to the module unit; measured 13 (ADR 0059).
 metrics/metric_snapshot.hpp	17	Snapshot umbrella over the parser-free metric value headers; measured 17 (ADR 0059).
-metrics/instrument_helpers.hpp	18	Classification helpers over json_fwd with the compiled writer (ADR 0059; measured 18).
+metrics/instrument_helpers.hpp	20	Classification helpers over json_fwd with the compiled writer plus exponential bucket helpers; measured 20 after moving `ExponentialHistogram` detail helpers (ADR 0090; 18 at ADR 0059).
 tracing/span_record.hpp	9	Span record over json_fwd/enum_engine after the ADL enum move; measured 9 (ADR 0059).
 tracing/tracer.hpp	15	Tracer handle over parser-free declarations; measured 15 (ADR 0059; prototype 16).
 tracing/scoped_span.hpp	13	Scoped guard over parser-free declarations; measured 13 (ADR 0059; prototype 14).
@@ -42,5 +42,3 @@ synchro/detail/sync_consumer_impl.hpp	77	Installed COM-only definitions support 
 synchro/detail/sync_runner_impl.hpp	86	Installed COM-only definitions support for SyncRunner; measured 86 after shrink-module-namespace-exceptions (ADR 0075; pre-change 85 after the consumer support trim, ADR 0065; pre-wave 94).
 hw/can/com/can_receiver.hpp	43	Wave-6 public >50 closure audit: declaration surface over compiled Impl (ADR 0079).
 hw/can/com/can_transmitter.hpp	43	Wave-6 public >50 closure audit: declaration surface over compiled Impl (ADR 0079).
-tracing/tracer_provider.hpp	34	Oversized header size baseline (ADR 0089); measured closure 34.
-metrics/exponential_histogram.hpp	23	Oversized header size baseline (ADR 0089); measured closure 23.

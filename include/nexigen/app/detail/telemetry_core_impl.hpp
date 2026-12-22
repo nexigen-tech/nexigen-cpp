@@ -48,6 +48,7 @@
 #include <nexigen/tracing/concepts/tracer_concept.hpp>
 #include <nexigen/tracing/tracer.hpp>
 #include <nexigen/tracing/tracer_provider.hpp>
+#include <nexigen/tracing/detail/tracer_provider_impl.hpp>
 #include <nexigen/tracing/tracing_settings.hpp>
 
 namespace nexigen::app {

@@ -1,4 +1,2 @@
 # header	budget	deadline	reason
-# ceiling	2
-tracing/tracer_provider.hpp	1157	2027-03-31	Oversized public facade baseline after split-logging-producer-header; keep shrink-only and split before the deadline (ADR 0089).
-metrics/exponential_histogram.hpp	1146	2027-03-31	Oversized public facade baseline after split-logging-producer-header; keep shrink-only and split before the deadline (ADR 0089).
+# ceiling	0

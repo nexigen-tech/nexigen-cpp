@@ -18,9 +18,10 @@ find_package(nexigen 0.1 CONFIG REQUIRED)
 
 file(GLOB_RECURSE _headers RELATIVE "${NEXIGEN_INSTALL_INCLUDE}"
      "${NEXIGEN_INSTALL_INCLUDE}/nexigen/*.hpp")
-# The ten definitions-support headers declared in cmake/definitions-support.tsv
-# (ADR 0051; ADR 0053 adds the three COM-only synchro support headers) are installed
-# but are not public API; the public self-containment check covers the public set only.
+# The eleven definitions-support headers declared in cmake/definitions-support.tsv
+# (ADR 0051; ADR 0053 adds the three COM-only synchro support headers; ADR 0090 adds
+# the COM-free tracer provider support header) are installed but are not public API;
+# the public self-containment check covers the public set only.
 list(FILTER _headers EXCLUDE REGEX "/detail/")
 list(SORT _headers)
 if(NOT _headers)
