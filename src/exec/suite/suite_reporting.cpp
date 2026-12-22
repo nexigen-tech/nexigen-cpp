@@ -14,7 +14,7 @@
 #include <nexigen/contracts/app_state.hpp>
 #include <nexigen/exec/process/detail/path_utils.hpp>
 #include <nexigen/exec/suite/detail/suite_reporting.hpp>
-#include <nexigen/exec/process/sys_helpers.hpp>
+#include <nexigen/exec/detail/sys_helpers.hpp>
 #include <nexigen/exec/instance/instance_file_io.hpp>
 #include <nexigen/exec/control/execution_manager.hpp>
 #include <nexigen/exec/suite/suite_app_metadata.hpp>

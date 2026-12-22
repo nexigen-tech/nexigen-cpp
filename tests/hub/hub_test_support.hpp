@@ -94,6 +94,33 @@ inline std::string read_text(const std::string& path) {
     return std::string(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>());
 }
 
+inline std::filesystem::path hub_repository_root() {
+    std::filesystem::path root =
+        std::filesystem::path(__FILE__).parent_path().parent_path().parent_path();
+    if (!std::filesystem::exists(root / "src/hub/CMakeLists.txt")) {
+        root = std::filesystem::current_path();
+        while (root.has_parent_path() &&
+               !std::filesystem::exists(root / "src/hub/CMakeLists.txt")) {
+            root = root.parent_path();
+        }
+    }
+    return root;
+}
+
+inline std::string read_repository_source(const std::filesystem::path& relative) {
+    return read_text((hub_repository_root() / relative).string());
+}
+
+inline std::size_t source_line_count(std::string_view text) {
+    std::size_t lines = 0;
+    for (const char c : text) {
+        if (c == '\n') {
+            ++lines;
+        }
+    }
+    return lines;
+}
+
 inline bool contains(std::string_view text, std::string_view needle) {
     return text.find(needle) != std::string_view::npos;
 }

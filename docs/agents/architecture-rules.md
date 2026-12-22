@@ -135,7 +135,7 @@ in the wrong place.
 | 7.1 | Cyclomatic complexity ≤ 15 per function (target 12). | [now] (`check_complexity.py`) |
 | 7.2 | A header over ~1 000 lines or a module directory over ~60 public headers needs a stated reason in its owning spec or an issue under `.scratch/` to split it. Split headers along declaration/definitions seams: a budgeted public facade declares the API over opaque `detail/` state, its runtime bodies and template definitions live in installed definitions-support headers under `detail/` (with compiled built-in instantiations in `src/<module>/`), and large translation units are split along their phase seams while keeping every function CCN ≤ 15. The budgeted public facades `app/application.hpp` (≤ 50), `app/telemetry_core.hpp` (≤ 15), the four policy declaration surfaces (≤ 30 each), `metrics/meter.hpp` (closure 11, target ≤ 20), `metrics/metric_provider.hpp` (20, target ≤ 30) and the definitions-support headers `app/detail/application_impl_state.hpp` (measured 53; carries `ApplicationImpl<Policy>`, `ApplicationImplState<Policy>` and `ApplicationSupervision`), `app/detail/application_impl_definitions.hpp` (measured 99), `app/detail/application_instruments_definitions.hpp` (76), `app/detail/telemetry_core_impl.hpp` (measured 74) and `metrics/detail/meter_impl.hpp` (measured 34) plus the synchro declaration surfaces `synchro/sync_generator.hpp` (measured 38), `synchro/sync_consumer.hpp` (42) and `synchro/sync_runner.hpp` (44) and their installed COM-only support headers `synchro/detail/sync_generator_impl.hpp` (86), `sync_consumer_impl.hpp` (75) and `sync_runner_impl.hpp` (84) (ADR 0053) are checked mechanically by `cmake/check_header_closure.py` against `cmake/header-closure-budget.tsv`; `application_impl_state.hpp` is the declaration surface over opaque state, with optional instruments/events definitions and policy support split out (ADR 0047, ADR 0077); `metric_provider.hpp` declares the provider over opaque `MetricProviderImpl` and `meter.hpp` declares the factory over lightweight headers, with concrete instrument headers and `Meter::create_*` template bodies in installed `metrics/detail/meter_impl.hpp` (ADR 0050); the synchro generator/consumer/runner facades declare their public API over opaque `Sync*Impl` state with definitions in the installed COM-only synchro support headers (ADR 0053); the installed definitions-support set and its COM modes are declared once in `cmake/definitions-support.tsv` (ADR 0051); the `exec` large units `suite_manifest.cpp` and `execution_manager.cpp` are split into validation/launch units in `nexigen_exec_manifest`/`nexigen_exec_supervision`. | [now] (`check_header_closure.py`, `check_definitions_support.py`) |
 | 7.3 | Build-budget fan-in ≤ 150, with JSON reachability (`json_reach_share`, `json_direct_carriers`) and closure concentration (`header_closure_over_50`) budgeted as shrink-only shares; the JSON rows' targets are met and carry no date, and `header_closure_over_50` is met at 2/2 with no date after ADR 0079 (history ADR 0065/0075; ADR 0030, ADR 0032). Ceiling, target or target-date relaxations require an ADR naming the metric and are rejected against the committed baseline by `check_build_budget.py` (ADR 0049). A header that many modules include is foundational and listed in `quality/foundational-headers.txt`. | [now] (`check_build_budget.py`) |
-| 7.4 | A change that makes a module's public surface larger is justified in the proposal's Impact section. | [now] for the 556-header ceiling (`cmake/check_build_budget.py`, ADR 0049); [review] for per-change justification in the proposal's Impact section |
+| 7.4 | A change that makes a module's public surface larger is justified in the proposal's Impact section. | [now] for the 555-header ceiling (`cmake/check_build_budget.py`, ADR 0049); [review] for per-change justification in the proposal's Impact section |
 | 7.5 | A public facade **declares**, it does not define: the runtime body and state live in `detail/`, compiled units under `src/<module>/` provide the definitions, and the header's include closure is budgeted. | [now] for `app/application.hpp` and `app/telemetry_core.hpp` (`check_header_closure.py`); [review] elsewhere |
 | 7.6 | A facade, type or adapter header lives in the file set of the module target that owns it: `*_com` headers belong to the `*_com` target, not to the primary target it adapts. A module's build file is `src/<module>/CMakeLists.txt`; the root file does not define targets. | [now] |
 
@@ -549,4 +549,40 @@ Before opening a change that touches module boundaries, answer in the proposal:
   `openspec validate --specs --strict`. Rule 1.9 extended accordingly. Docs,
   specs, quality tooling and tests only; no production code, CMake target,
   threshold or ratchet change.
+
+- 2026-12-22: `public-installable-closeout` landed (ADR 0082). Public headers
+  556 → 555 (detail 52 → 53, total 608 unchanged): `hub` decoupled from
+  `exec::monotonic_now_ns()` onto `chrono::Timestamp`, `sys_helpers.hpp` moved
+  to `exec/detail/` (private file set, no shim), `public_headers` ceiling
+  556 → 555 and `header_ratio` ceiling 1.394 → 1.391, JSON-free list 242 → 241;
+  the `recorder/video_drain.hpp` warning hook moved out of nested `detail`
+  (row removed, `VideoDrain` API unchanged). Exact packaging scenario
+  annotations (tools install/skip, incompatible-version rejection) raise the
+  map to 1 070 / 4 374 = 24.46 %; accepted floors are explicit in
+  `docs/agents/quality-gates.md` (12 public-surface rows, 10 definitions-support
+  rows, 11 namespace exceptions, 2 closure > 50). No production runtime
+  behavior, target semantics, threshold or ratchet change.
+
+- 2026-12-22: `scenario-traceability-wave5` landed (ADR 0083). Bound all 210
+  scenarios of `recorder/raw-storage` (54), `hub/http-api` (54),
+  `tracing/tracer-provider` (53) and `app/command-line` (49) with truthful
+  annotations/focused deterministic tests in existing test suites only
+  (`tests/recorder`, `tests/hub`, `tests/tracing`, `tests/app`). Scenario map
+  regenerated to 1 280 / 4 374 = 29.26 % (residual 3 094); ratchet 64 → 67
+  gates (global floor 29.26, `app` 59.17, new `recorder` 29.67, `hub` 40.0,
+  `tracing` 19.55). No production/header/`src/`/tools implementation, CMake
+  target, coverage-exclusion, compile-budget or test-cycle-budget change; no
+  spec delta.
+
+- 2026-12-22: `specs-and-requirements-closeout` landed (ADR 0084). Corrected
+  `quality/definition-of-done` (twelve-gate release bar from
+  `cmake/release_bar.py::gates()`, recorded shrink-only header-ratio ceiling
+  with no dated target) and `app/compile-surface` (public-header ceiling 555,
+  closure budgets 53/99/76, `json_direct_carriers` 8,
+  `header_closure_over_50` 2) to match their authorities, and added the
+  compiler-free `tests/quality/spec_consistency_test.py` /
+  `nexigen_spec_consistency_test` gate with fixture self-test. Existing
+  requirement/scenario counts (1 532 / 4 374) and headings preserved; no
+  production code, header, CMake target, threshold, ratchet, coverage or
+  scenario-map change.
 

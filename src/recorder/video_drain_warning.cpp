@@ -6,10 +6,10 @@
 // so the COM-free recorder library can provide the symbol.
 #include <cstdio>
 
-namespace nexigen::recorder::detail {
+namespace nexigen::recorder {
 
 void warn_video_drain(const char* text) noexcept {
     std::fprintf(stderr, "nexigen-recd: %s\n", text);
 }
 
-} // namespace nexigen::recorder::detail
+} // namespace nexigen::recorder

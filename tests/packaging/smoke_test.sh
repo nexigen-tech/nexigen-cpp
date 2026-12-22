@@ -40,9 +40,9 @@ fail() {
 
 cmake --install "$BUILD_DIR" --prefix "$PREFIX"
 
-# Scenario: archives are installed (spec packaging). Every module archive built
-# under src/ and the two names the scenario calls out explicitly must exist in
-# the installed lib directory.
+# @scenario packaging#Archives are installed
+# Every module archive built under src/ and the two names the scenario calls
+# out explicitly must exist in the installed lib directory.
 missing_archives=""
 while IFS= read -r archive; do
     name="$(basename "$archive")"
@@ -94,11 +94,29 @@ COM_BUILD=OFF
 if grep -q '^NEXIGEN_ENABLE_COM:BOOL=ON' "$BUILD_DIR/CMakeCache.txt"; then
     COM_BUILD=ON
 fi
+TOOLS_BUILD=OFF
+if grep -q '^NEXIGEN_BUILD_TOOLS:BOOL=ON' "$BUILD_DIR/CMakeCache.txt"; then
+    TOOLS_BUILD=ON
+fi
 
-# Scenario: only the definitions-support registry rows allowed for the COM mode
-# are installed under detail/ (ADR 0051), and no source file is installed under
-# include/. The TSV is parsed with Bash/awk only: packaging contexts do not
-# assume Python.
+# @scenario packaging#Tools are installed
+if [[ "$TOOLS_BUILD" == "ON" ]]; then
+    for tool in nexigen-exec nexigen-hub; do
+        [[ -x "$PREFIX/bin/$tool" ]] || \
+            fail "tool is missing or not executable: $PREFIX/bin/$tool"
+    done
+else
+    for tool in nexigen-exec nexigen-hub; do
+        if [[ -e "$PREFIX/bin/$tool" ]]; then
+            fail "tool was installed although NEXIGEN_BUILD_TOOLS=OFF: $PREFIX/bin/$tool"
+        fi
+    done
+fi
+
+# @scenario packaging#Detail headers are not installed
+# Only the definitions-support registry rows allowed for the COM mode are
+# installed under detail/ (ADR 0051). The TSV is parsed with Bash/awk only:
+# packaging contexts do not assume Python.
 DEFINITIONS_SUPPORT_TSV="$SOURCE_DIR/cmake/definitions-support.tsv"
 [[ -f "$DEFINITIONS_SUPPORT_TSV" ]] || fail "definitions-support manifest is missing: $DEFINITIONS_SUPPORT_TSV"
 declare -A ALLOWED_SUPPORT=()
@@ -158,6 +176,7 @@ for header in "${!FORBIDDEN_SUPPORT[@]}"; do
         fail "COM-only definitions-support header installed in COM-free package: $header"
     fi
 done
+# @scenario packaging#No source file is installed under include
 if find "$PREFIX/include" -type f \( -name '*.cpp' -o -name '*.cc' -o -name '*.c' \) | grep -q .; then
     find "$PREFIX/include" -type f \( -name '*.cpp' -o -name '*.cc' -o -name '*.c' \) | head -5 >&2
     fail "a source file was installed under $PREFIX/include"
@@ -173,11 +192,20 @@ if [[ -n "$source_includes" ]]; then
     fail "an installed header includes a source file"
 fi
 
-# Scenario: the installed public set is complete (per installed module, the
-# installed public header count equals the non-detail header count in the source
-# tree). A COM-free build omits the COM-gated adapter headers, so there the
-# count is a subset; every installed header must still exist in the source
-# public set.
+# @scenario packaging#Headers are installed
+for required_module in core chrono logging metrics tracing diagnostics app exec hub; do
+    module_dir="$NEXIGEN_INCLUDE/$required_module"
+    [[ -d "$module_dir" ]] || \
+        fail "required module headers are missing: nexigen/$required_module"
+    if ! find "$module_dir" -name '*.hpp' -not -path '*/detail/*' | grep -q .; then
+        fail "required module has no installed public headers: nexigen/$required_module"
+    fi
+done
+
+# The installed public set is complete (per installed module, the installed
+# public header count equals the non-detail header count in the source tree). A
+# COM-free build omits the COM-gated adapter headers, so there the count is a
+# subset; every installed header must still exist in the source public set.
 installed_total=$(find "$NEXIGEN_INCLUDE" -name '*.hpp' -not -path '*/detail/*' | wc -l)
 source_total=0
 for module_dir in "$NEXIGEN_INCLUDE"/*/; do
@@ -202,8 +230,9 @@ if [[ "$COM_BUILD" == "ON" && "$installed_total" -ne "$source_total" ]]; then
     fail "installed header count $installed_total != public source count $source_total"
 fi
 
-# Scenario: every installed header compiles on its own. One TU per installed
-# header, generated from the installed tree and compiled against the package.
+# @scenario packaging#Every installed header compiles on its own
+# One TU per installed header, generated from the installed tree and compiled
+# against the package.
 NEXIGEN_PUBLIC_HEADER_TARGETS="nexigen::core;nexigen::chrono;nexigen::logging;\
 nexigen::metrics;nexigen::tracing;nexigen::diagnostics;nexigen::contracts;\
 nexigen::app;nexigen::exec;nexigen::hub;nexigen::recorder;nexigen::wire;nexigen::hw_can;\
@@ -225,10 +254,28 @@ if ! cmake --build "$PREFIX/public-headers-build"; then
     fail "an installed public header does not compile on its own"
 fi
 
+# @scenario packaging#External discovery succeeds
 cmake -S "$SCRIPT_DIR/consumer" -B "$PREFIX/consumer-build" -G Ninja \
     -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_PREFIX_PATH="$PREFIX_PATH" \
     "${EXTRA_CMAKE_ARGS[@]}"
+
+# @scenario packaging#Incompatible version is rejected
+VERSION_CHECK_LOG="$PREFIX/version-check.log"
+if cmake -S "$SCRIPT_DIR/version_check" -B "$PREFIX/version-check-build" -G Ninja \
+        -DCMAKE_PREFIX_PATH="$PREFIX_PATH" "${EXTRA_CMAKE_ARGS[@]}" \
+        >"$VERSION_CHECK_LOG" 2>&1; then
+    fail "find_package(nexigen 0.2 CONFIG REQUIRED) unexpectedly succeeded"
+fi
+if ! grep -q 'nexigen' "$VERSION_CHECK_LOG" || ! grep -q '0\.2' "$VERSION_CHECK_LOG"; then
+    cat "$VERSION_CHECK_LOG" >&2
+    fail "incompatible-version diagnostic does not name nexigen and requested version 0.2"
+fi
+
+# @scenario packaging#Consumer links without manual dependency setup
+cmake --build "$PREFIX/consumer-build" --target nexigen_consumer
+"$PREFIX/consumer-build/nexigen_consumer"
+
 # Compiled JSON definitions (change json-out-of-line-core, generalised by
 # json-out-of-line-modules): the installed header declares the pair and the
 # installed module archive defines it.
@@ -270,7 +317,6 @@ cmake --build "$PREFIX/consumer-build" --target nexigen_metrics_meter_consumer
 "$PREFIX/consumer-build/nexigen_metrics_meter_consumer"
 if [[ "$COM_BUILD" == "ON" ]]; then
     cmake --build "$PREFIX/consumer-build"
-    "$PREFIX/consumer-build/nexigen_consumer"
     "$PREFIX/consumer-build/nexigen_builtin_policy_consumer"
     "$PREFIX/consumer-build/nexigen_custom_policy_consumer"
     if [[ -x "$PREFIX/consumer-build/nexigen_synchro_json_consumer" ]]; then

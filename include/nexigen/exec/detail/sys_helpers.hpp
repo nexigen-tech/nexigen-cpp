@@ -1,22 +1,14 @@
-// nexigen::exec — shared cold-path POSIX / JSON / time helpers
-// (public since install-public-surface: `hub` and the public process facades
-// need them from the installed package; they used to live in `detail/`).
+// nexigen::exec — internal shared cold-path POSIX / JSON / time helpers.
+//
+// Private to nexigen::exec (demoted from the installed public surface by
+// change public-installable-closeout, ADR 0082); never installed and never
+// included by another module.
 //
 // COLD PATH ONLY. These functions run during process supervision, manifest
 // parsing and instance metadata I/O — never in an application tick, producer,
 // snapshot or sink callback. nlohmann::json, std::string and file I/O are
 // allowed here by design.
 #pragma once
-
-// nexigen::exec — shared cold-path POSIX / JSON / time helpers
-// (internal; refactor step 1: single source of truth for the helpers that were
-// copy-pasted across execution_manager.cpp / app_suite.cpp / instance_lifecycle.cpp /
-// execution_manager_logging.cpp).
-//
-// COLD PATH ONLY. These functions run during process supervision, manifest
-// parsing and instance metadata I/O — never in an application tick, producer,
-// snapshot or sink callback. nlohmann::json, std::string and file I/O are
-// allowed here by design.
 
 #include <cerrno>
 #include <chrono>

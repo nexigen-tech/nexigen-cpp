@@ -14,6 +14,8 @@ cleanup() {
 trap cleanup EXIT
 
 "$BIN" --help | grep -q -- "--run-dir"
+# @scenario hub/http-api#Default listener is localhost
+"$BIN" --help | grep -q "Defaults: listen 127.0.0.1:8080"
 if "$BIN" >/dev/null 2>&1; then
     echo "missing --run-dir unexpectedly succeeded" >&2
     exit 1
@@ -27,6 +29,7 @@ for _ in {1..750}; do
     grep -q "listening on" "$OUT" && break
     sleep 0.02
 done
+# @scenario hub/http-api#Non-loopback bind warns
 grep -q "warning: listening on non-loopback" "$OUT"
 grep -q "listening on http://0.0.0.0:" "$OUT"
 kill "$HUB_PID"
@@ -43,6 +46,7 @@ for _ in {1..750}; do
     grep -q "listening on" "$OUT" && break
     sleep 0.02
 done
+# @scenario hub/http-api#Loopback classification does not truncate IPv6 literals
 if grep -q "warning: listening on non-loopback" "$OUT"; then
     echo "[::1] must not warn (loopback)" >&2
     exit 1
@@ -123,11 +127,21 @@ for _ in {1..750}; do
     sleep 0.02
 done
 grep -q "listening on" "$OUT"
+# @scenario hub/http-api#Listen override is honored
+grep -q "listening on http://127.0.0.1:" "$OUT"
 grep -q "event=hub_sync_failed phase=start" "$OUT"
 kill "$HUB_PID"
 wait "$HUB_PID" 2>/dev/null || true
 HUB_PID=""
 chmod 600 "$ROOT/unreadable_run/alpha/app.jsonl"
+
+# The hub HTTP control loop stays within the project complexity ceiling.
+# @scenario hub/http-api#Post-refactor lizard report
+if command -v lizard >/dev/null 2>&1; then
+    HUB_COMPLEXITY_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+    python3 "$HUB_COMPLEXITY_ROOT/cmake/check_complexity.py" --threshold 15 \
+        "$HUB_COMPLEXITY_ROOT/src/hub/http_server.cpp"
+fi
 
 # An empty listen address falls back to the loopback default classification
 # before the server rejects the invalid address.

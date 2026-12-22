@@ -198,6 +198,7 @@ void test_streaming() {
     missing_run.standalone_instances.push_back(std::move(missing_instance));
     missing_tree.runs.push_back(std::move(missing_run));
     const core::Status missing_sync = diagnosed.sync(missing_tree);
+    // @scenario hub/http-api#Stream sync failure is reported
     NX_CHECK(!missing_sync.has_value());
     NX_CHECK(missing_sync.error() == core::ErrorCode::SystemError);
     NX_CHECK(diagnostic_contains(capture, "event=stream_open_failed"));

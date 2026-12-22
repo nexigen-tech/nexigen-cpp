@@ -14,15 +14,15 @@
 |---|---:|
 | `modules` | 19 |
 | `headers_total` | 608 |
-| `headers_public` | 556 |
-| `headers_detail` | 52 |
+| `headers_public` | 555 |
+| `headers_detail` | 53 |
 | `source_cpp` | 249 |
 | `cli_tools` | 20 |
 | `capabilities` | 198 |
 | `requirements` | 1532 |
 | `scenarios` | 4374 |
-| `adrs` | 80 |
-| `archived_changes` | 364 |
+| `adrs` | 83 |
+| `archived_changes` | 367 |
 <!-- architecture-facts:end -->
 
 ## 1. Назначение и принципы
@@ -987,7 +987,7 @@ core-определения custom-policy — в `application_impl_definitions.h
 `install_surface_test.py` и packaging smoke читают этот реестр, а не
 дублируют список. `both`-заголовки устанавливаются в обоих режимах COM,
 `com_only` — только в COM.
-ADR 0077 уменьшает публичный набор до 556 заголовков (всего 608, detail 52; `app` 33,
+ADR 0077 и ADR 0082 уменьшают публичный набор до 555 заголовков (всего 608, detail 53; `app` 33,
 `logging` 40, `metrics` 53, `tracing` 35, `synchro` 25). `app/supervision_settings.hpp`
 использует `nlohmann/json_fwd.hpp` с readers/`from_json` в
 `src/app/supervision_settings.cpp`; `app_settings.hpp`, `supervision_channels.hpp`,
@@ -2104,7 +2104,7 @@ python3 cmake/release_bar.py --skip-heavy  # без повторного coverag
 | fuzzing | шесть целей и 48-часовой/30-дневный статус `quality/fuzz-status.tsv` |
 | mutation | Mull по `core`/`chrono`/`com`, score против ratchet |
 | latency | `quality/latency.tsv` против `quality/latency-budget.tsv` и `quality/latency-history.tsv` (бюджет/регрессия, ADR 0039; ночной артефакт) |
-| traceability | capability → тест (198/198) и scenario-map ratchet: **1 060 / 4 374 = 24.23 %** сценариев (глобальный floor 23.92, target 100; staged module floors `app` 40.82, `com` 68.02, `exec` 61.43, `metrics` 23.68, `logging` 30.22, `chrono` 24.46, `core` 8.63, `canopen` 8.10, `hw` 33.24, `synchro` 100.0; ADR 0072) |
+| traceability | capability → тест (198/198) и scenario-map ratchet: **1 280 / 4 374 = 29.26 %** сценариев (глобальный floor 29.26, target 100; staged module floors `app` 59.17, `recorder` 29.67, `hub` 40.0, `tracing` 19.55, `com` 68.02, `exec` 61.43, `metrics` 23.68, `logging` 30.22, `chrono` 24.46, `core` 8.63, `canopen` 8.10, `hw` 33.24, `synchro` 100.0; ADR 0072, ADR 0083) |
 | safety | матрица `docs/safety/traceability.md` с owner/date |
 | maintainability | fan-in ≤150, installed-header count, header/cpp ratio, shim budget, foundational cap |
 | header-cost | `cmake/measure_header_cost.py` по `build-release-com/compile_commands.json`: протокол warmup+interleaved (9 колонок `runs`/`spread_pct`), выборка 49 заголовков, максимум выборки ≤ 5000 мс, в отчёте медиана/p95 и худший spread (SKIP без configured build); графовые метрики решают, тайминг подтверждает (ADR 0060, ADR 0065) |

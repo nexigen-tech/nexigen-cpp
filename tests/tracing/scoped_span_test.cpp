@@ -515,6 +515,7 @@ void test_scoped_span_disabled_short_circuit(tracing::Tracer<1024, 4>* tracer,
         // dropped INSIDE an active parent leaves the parent linkable
         // afterwards; drop counters stay zero (spec "Disabled provider emits
         // nothing" + "Dropping is not a drop counter increment").
+        // @scenario tracing/tracer-provider#Disable and re-enable mid-run
         const std::size_t dbase = sink.count;
         {
             auto parent = tracer->start_span("disable-parent", tracing::SpanKind::Internal);
@@ -549,6 +550,7 @@ void test_scoped_span_sampling_drop(tracing::Tracer<1024, 4>* tracer,
     {
         // (14) Sampling Drop short-circuits per span; flipping back records
         // normally (spec "Sampling Drop short-circuits per span").
+        // @scenario tracing/tracer-provider#Sampling control is immediate
         const std::size_t sbase = sink.count;
         provider->set_sampling(tracing::SamplingDecision::Drop);
         {
@@ -564,6 +566,7 @@ void test_scoped_span_sampling_drop(tracing::Tracer<1024, 4>* tracer,
         NX_CHECK(provider->flush().has_value());
         NX_CHECK(sink.count == sbase + 1);
         NX_CHECK(sink.view()[sbase].name_view() == "recorded");
+        // @scenario tracing/tracer-provider#Sampling is not a drop
         NX_CHECK(provider->dropped().total() == drops_before.total()); // still zero
     }
 }
@@ -617,6 +620,7 @@ void test_scoped_span_alloc_free(tracing::Tracer<1024, 4>* tracer,
                 }
             }
             static_cast<void>(provider->flush());
+            // @scenario tracing/tracer-provider#Recording runs allocation-free
             NX_CHECK(arena_used() == arena_before);
             NX_CHECK(heap_in_use() == heap_before);
         }
@@ -674,6 +678,7 @@ void test_scoped_span_control_flips(const core::Result<tracing::Tracer<1024, 4>*
                         active_starts.load(std::memory_order_relaxed), sink.count,
                         provider->dropped().to_string().c_str());
         }
+        // @scenario tracing/tracer-provider#Control reads need no synchronization
         NX_CHECK(sink.count + static_cast<std::size_t>(drops_during) == expected);
         sink.reset();
     }

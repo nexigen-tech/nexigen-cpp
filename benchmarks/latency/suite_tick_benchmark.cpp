@@ -13,7 +13,7 @@
 #include <nexigen/exec/control/control_host.hpp>
 #include <nexigen/exec/instance/app_spec.hpp>
 #include <nexigen/exec/process/child_process.hpp>
-#include <nexigen/exec/process/sys_helpers.hpp>
+#include <nexigen/exec/detail/sys_helpers.hpp>
 #include <nexigen/exec/suite/detail/suite_runtime_state.hpp>
 #include <nexigen/exec/suite/impact_on_app_suite_operability.hpp>
 #include <nexigen/exec/suite/suite_manifest.hpp>

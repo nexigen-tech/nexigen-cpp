@@ -44,7 +44,6 @@ exec/process/exit_metadata.hpp
 exec/process/process_lifecycle.hpp
 exec/process/process_state.hpp
 exec/process/process_type.hpp
-exec/process/sys_helpers.hpp
 exec/process/terminated_by.hpp
 exec/state/state_dependent_startup_config.hpp
 exec/suite/impact_on_app_suite_operability.hpp

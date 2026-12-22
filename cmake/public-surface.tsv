@@ -1,14 +1,13 @@
 # header	module	reason	deadline
 nexigen/chrono/time_base_seqlock.hpp	chrono	hot-path time-base state	2027-03-31
 nexigen/com/error_mapping.hpp	com	inline-body use in public COM adapters; hot-path payload path	2027-03-31
-nexigen/com/event_sequence_tracker.hpp	com	documented public-surface exception	2027-03-31
-nexigen/com/event_time_source.hpp	com	documented public-surface exception	2027-03-31
-nexigen/core/int128.hpp	core	documented public-surface exception	2027-03-31
-nexigen/core/json_field.hpp	core	documented public-surface exception	2027-03-31
-nexigen/exec/process/sys_helpers.hpp	exec	documented public-surface exception	2027-03-31
+nexigen/com/event_sequence_tracker.hpp	com	detail-namespace sequence tracker included by the public event-consumer template; moving it to detail/ would make a public header include its own module detail	2027-03-31
+nexigen/com/event_time_source.hpp	com	detail-namespace host clock/epoch helpers included by public event producer/consumer-set headers; keeping the declarations public-path avoids a public-header detail include	2027-03-31
+nexigen/core/int128.hpp	core	portable 128-bit arithmetic helpers used inline by chrono/domain_map.hpp and time-base math; a core/detail/ move would make public chrono headers include foreign-module detail	2027-03-31
+nexigen/core/json_field.hpp	core	shared field-extraction vocabulary used by logging/detail/config_json.hpp and cold-path units; moving it to core/detail/ would violate cross-module detail privacy	2027-03-31
+nexigen/exec/control/start_report.hpp	exec	detail-namespace start-handshake record used only by exec supervision helpers and compiled units; no other public header declares it after the sys_helpers demotion	2027-03-31
 nexigen/logging/fixed_text.hpp	logging	rule 5/6: logging template base/member, signature or hot-path state	2027-03-31
 nexigen/logging/spam_protection.hpp	logging	rule 5/6: logging template base/member, signature or hot-path state	2027-03-31
 nexigen/metrics/thread_slot.hpp	metrics	rule 5/6: template base/member or recording hot-path state	2027-03-31
-nexigen/recorder/video_drain.hpp	recorder	documented public-surface exception	2027-03-31
 nexigen/synchro/sync_faults.hpp	synchro	hot-path sync worker helper	2027-03-31
 nexigen/tracing/id_generator.hpp	tracing	constexpr/hot-path or inline sink use	2027-03-31

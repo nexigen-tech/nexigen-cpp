@@ -34,7 +34,7 @@
 #include <nexigen/exec/suite/detail/suite_reporting.hpp>
 #include <nexigen/exec/suite/detail/suite_runtime_state.hpp>
 #include <nexigen/exec/suite/detail/suite_supervisor.hpp>
-#include <nexigen/exec/process/sys_helpers.hpp>
+#include <nexigen/exec/detail/sys_helpers.hpp>
 #include <nexigen/exec/process/exit_metadata.hpp>
 #include <nexigen/exec/suite/impact_on_app_suite_operability.hpp>
 #include <nexigen/exec/instance/instance_file_io.hpp>

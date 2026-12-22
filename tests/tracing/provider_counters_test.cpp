@@ -52,6 +52,7 @@ void test_provider_counters() {
         static_cast<void>(span);
     }
     NX_CHECK(provider.flush().has_value());
+    // @scenario tracing/tracer-provider#Started span increments the counter
     NX_CHECK(meter.started.value == 1U);
     NX_CHECK(meter.buffer_full.value == 0U);
     NX_CHECK(meter.slot_exhausted.value == 0U);
@@ -64,14 +65,71 @@ void test_provider_counters() {
     if (!single_tracer.has_value()) {
         return;
     }
-    auto held = (*single_tracer)->start_span("held", nexigen::tracing::SpanKind::Internal);
-    std::thread other([&single_tracer] {
-        auto span = (*single_tracer)->start_span("other", nexigen::tracing::SpanKind::Internal);
-        static_cast<void>(span);
-    });
-    other.join();
-    NX_CHECK(slot_meter.slot_exhausted.value == 1U);
-    static_cast<void>(held);
+    {
+        auto held = (*single_tracer)->start_span("held", nexigen::tracing::SpanKind::Internal);
+        std::thread other([&single_tracer] {
+            auto span = (*single_tracer)->start_span("other", nexigen::tracing::SpanKind::Internal);
+            static_cast<void>(span);
+        });
+        other.join();
+        NX_CHECK(slot_meter.slot_exhausted.value == 1U);
+        NX_CHECK(slot_meter.buffer_full.value == 0U);
+        NX_CHECK(slot_meter.slot_exhausted.value == single.dropped().slot_exhausted);
+        NX_CHECK(slot_meter.buffer_full.value == single.dropped().buffer_full);
+    }
+
+    // Full shard: only dropped.buffer_full advances; rate-limited is absent.
+    {
+        nexigen::tracing::NullTraceSink fill_sink{};
+        FakeMeter fill_meter{};
+        nexigen::tracing::TracerProvider<2, 1> fill{config, fill_sink, &fill_meter};
+        auto fill_tracer = fill.get_tracer("fill-test");
+        NX_CHECK(fill_tracer.has_value());
+        if (fill_tracer.has_value()) {
+            std::thread producer([&fill_tracer] {
+                for (int i = 0; i < 5; ++i) {
+                    auto span =
+                        (*fill_tracer)->start_span("fill", nexigen::tracing::SpanKind::Internal);
+                    static_cast<void>(span);
+                }
+            });
+            producer.join();
+            // @scenario tracing/tracer-provider#Each drop cause has its own counter
+            NX_CHECK(fill_meter.buffer_full.value == 3U);
+            NX_CHECK(fill_meter.slot_exhausted.value == 0U);
+            NX_CHECK(fill_meter.started.value == 5U);
+            // @scenario tracing/tracer-provider#Snapshot and counters agree
+            NX_CHECK(fill_meter.buffer_full.value == fill.dropped().buffer_full);
+            NX_CHECK(fill_meter.slot_exhausted.value == fill.dropped().slot_exhausted);
+        }
+    }
+
+    // Rate-limited spans advance the snapshot only, never a metric counter.
+    {
+        nexigen::tracing::NullTraceSink rate_sink{};
+        FakeMeter rate_meter{};
+        nexigen::tracing::TracerProviderConfig rate_config{};
+        rate_config.max_spans_per_window = 1;
+        rate_config.window_ns = 1'000'000'000;
+        nexigen::tracing::TracerProvider<64, 4> rate{rate_config, rate_sink, &rate_meter};
+        auto rate_tracer = rate.get_tracer("rate-test");
+        NX_CHECK(rate_tracer.has_value());
+        if (rate_tracer.has_value()) {
+            std::thread producer([&rate_tracer] {
+                for (int i = 0; i < 2; ++i) {
+                    auto span =
+                        (*rate_tracer)->start_span("rate", nexigen::tracing::SpanKind::Internal);
+                    NX_CHECK(span.active() == (i == 0));
+                }
+            });
+            producer.join();
+            // @scenario tracing/tracer-provider#Rate-limited drops stay in the snapshot
+            NX_CHECK(rate.dropped().rate_limited == 1U);
+            NX_CHECK(rate_meter.started.value == 1U);
+            NX_CHECK(rate_meter.buffer_full.value == 0U);
+            NX_CHECK(rate_meter.slot_exhausted.value == 0U);
+        }
+    }
 
     // Control-plane writes are independent: concurrent enable/sampling changes
     // must not lose each other's bit (CAS loop, not load-modify-store). Four

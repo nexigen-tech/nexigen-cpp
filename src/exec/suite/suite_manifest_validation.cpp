@@ -22,7 +22,7 @@
 #include <nexigen/contracts/app_state.hpp>
 #include <nexigen/exec/resource/detail/cpu_validation.hpp>
 #include <nexigen/exec/process/detail/path_utils.hpp>
-#include <nexigen/exec/process/sys_helpers.hpp>
+#include <nexigen/exec/detail/sys_helpers.hpp>
 #include <nexigen/exec/suite/detail/suite_json.hpp>
 #include <nexigen/exec/suite/impact_on_app_suite_operability.hpp>
 #include <nexigen/exec/instance/instance_file_io.hpp>

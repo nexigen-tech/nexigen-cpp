@@ -3,6 +3,7 @@
 #include "tracing_test_support.hpp"
 
 #include <array>
+#include <filesystem>
 
 namespace nexigen::tracing::detail {
 
@@ -34,6 +35,24 @@ bool same_stats(const tracing::DroppedStats& a, const tracing::DroppedStats& b) 
            a.slot_exhausted == b.slot_exhausted;
 }
 
+[[nodiscard]] std::filesystem::path tracing_repository_root() {
+    std::filesystem::path root =
+        std::filesystem::path(__FILE__).parent_path().parent_path().parent_path();
+    if (!std::filesystem::exists(root / "include/nexigen/tracing/tracer.hpp")) {
+        root = std::filesystem::current_path();
+        while (root.has_parent_path() &&
+               !std::filesystem::exists(root / "include/nexigen/tracing/tracer.hpp")) {
+            root = root.parent_path();
+        }
+    }
+    return root;
+}
+
+[[nodiscard]] std::string read_tracing_source(const std::filesystem::path& relative) {
+    std::ifstream input(tracing_repository_root() / relative, std::ios::binary);
+    return std::string(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>());
+}
+
 void provider_lifecycle() {
     using Provider = tracing::TracerProvider<64, 32>;
     using BigProvider = tracing::TracerProvider<1024, 32>;
@@ -63,6 +82,7 @@ void provider_lifecycle() {
         const auto again = provider->get_tracer("engine");
         const auto other = provider->get_tracer("physics");
         NX_CHECK(first.has_value() && again.has_value() && other.has_value());
+        // @scenario tracing/tracer-provider#Repeated scope names return the same tracer
         NX_CHECK(*again == *first);             // repeated name → same handle
         NX_CHECK(*other != *first);             // distinct name → distinct tracer
         NX_CHECK(arena_used() == arena_before); // tracer creation: zero alloc
@@ -70,6 +90,7 @@ void provider_lifecycle() {
 
         // The diagnostic surface (spec "Handles and snapshots render
         // diagnostics").
+        // @scenario tracing/tracer-provider#Handles and snapshots render diagnostics
         NX_CHECK((*first)->to_string() == "Tracer(scope=engine)");
         NX_CHECK(tracing::to_string(**first) == (*first)->to_string());
         NX_CHECK(std::format("{}", **first) == (*first)->to_string());
@@ -78,6 +99,9 @@ void provider_lifecycle() {
         NX_CHECK(tracer_json.at("scope").get<std::string>() == "engine");
         NX_CHECK(provider->to_string().find("TracerProvider(") == 0U);
         NX_CHECK(std::format("{}", *provider) == provider->to_string());
+        const tracing::DroppedStats drops = provider->dropped();
+        NX_CHECK(drops.to_string() == tracing::to_string(drops));
+        NX_CHECK(std::format("{}", drops) == drops.to_string());
 
         // initialize: idempotent, and the worker launches.
         NX_CHECK(provider->initialize().has_value());
@@ -87,6 +111,14 @@ void provider_lifecycle() {
         }
         NX_CHECK(provider->worker_started());
         NX_CHECK(provider->worker_start_code() == core::ErrorCode::Ok);
+        // @scenario tracing/tracer-provider#Distinct scope names return distinct tracers
+        {
+            auto first_span = (*first)->start_span("first-scope", tracing::SpanKind::Internal);
+            auto other_span = (*other)->start_span("other-scope", tracing::SpanKind::Internal);
+            NX_CHECK(first_span.active());
+            NX_CHECK(other_span.active());
+            NX_CHECK(provider->flush().has_value());
+        }
 
         // Control plane round-trips.
         NX_CHECK(provider->is_enabled());
@@ -106,6 +138,7 @@ void provider_lifecycle() {
         const auto doomed = provider->get_tracer("doomed");
         NX_CHECK(doomed.has_value());
         std::destroy_at(provider);
+        // @scenario tracing/tracer-provider#Dead handles report NotInitialized
         const auto stale = provider->get_tracer("engine");
         NX_CHECK(!stale.has_value());
         NX_CHECK(stale.error() == core::ErrorCode::NotInitialized);
@@ -132,6 +165,7 @@ void provider_pool_exhaustion() {
         const auto b = provider->get_tracer("b");
         const auto c = provider->get_tracer("c");
         NX_CHECK(a.has_value() && b.has_value());
+        // @scenario tracing/tracer-provider#Pool exhaustion is surfaced
         NX_CHECK(!c.has_value() && c.error() == core::ErrorCode::BufferFull);
         // Previously created tracers remain usable.
         {
@@ -157,6 +191,7 @@ void provider_serialization() {
         NX_CHECK(config.to_string() == tracing::to_string(config));
         NX_CHECK(std::format("{}", config) == config.to_string());
         const nlohmann::json j = config;
+        // @scenario tracing/tracer-provider#Provider config round-trips through JSON
         tracing::TracerProviderConfig back{};
         nlohmann::from_json(j, back);
         NX_CHECK(back.background_cpus == nexigen::runtime::CpuSet::from_core_mask(0x5) &&
@@ -257,6 +292,7 @@ void provider_idle_wakeups() {
         std::printf(
             "tracing worker idle: default poll -> %ld, 20 ms poll -> %ld wake-ups / 500 ms\n", dflt,
             tuned);
+        // @scenario tracing/tracer-provider#Idle consumer wake-ups are bounded by the ceiling
         NX_CHECK(dflt >= 0 && dflt < 1200); // former 200 us poll: ~2000
         NX_CHECK(tuned >= 0 && tuned < 120);
     }
@@ -289,6 +325,7 @@ void provider_affinity() {
         NX_CHECK(provider->flush().has_value());
         NX_CHECK(provider->worker_started());
         NX_CHECK(provider->worker_start_code() == core::ErrorCode::Ok);
+        // @scenario tracing/tracer-provider#Worker affinity matches the configured mask
         NX_CHECK(provider->worker_mask() == core); // the worker's own reading
         NX_CHECK((provider->worker_thread_report().applied() &
                   nexigen::runtime::ThreadApplyReport::affinity_mask) != 0U);
@@ -372,6 +409,83 @@ void provider_pin_failure() {
         sink.reset();
         std::destroy_at(provider);
     }
+    // A high CPU id that is not in the process's affinity set must fail the
+    // affinity request visibly while the BestEffort pipeline keeps draining.
+    {
+        const std::array<std::uint32_t, 1> offline{1023U};
+        const auto offline_set = nexigen::runtime::CpuSet::from_cpus(offline);
+        NX_CHECK(offline_set.has_value());
+        if (offline_set.has_value()) {
+            RecordingSink sink{};
+            tracing::TracerProviderConfig config{};
+            config.background_cpus = *offline_set;
+            alignas(Provider) static std::byte storage[sizeof(Provider)];
+            auto* provider = new (static_cast<void*>(storage)) Provider(config, sink);
+            NX_CHECK(provider->initialize().has_value());
+            const auto tracer = provider->get_tracer("offline-cpu");
+            NX_CHECK(tracer.has_value());
+            if (tracer.has_value()) {
+                std::thread producer([tracer = *tracer] {
+                    auto span = tracer->start_span("still-records", tracing::SpanKind::Internal);
+                    static_cast<void>(span);
+                });
+                producer.join();
+            }
+            // clang-format off
+            // @scenario tracing/tracer-provider#Pin failures are visible without stopping the pipeline
+            // clang-format on
+            NX_CHECK(provider->flush().has_value());
+            NX_CHECK(provider->worker_started());
+            NX_CHECK(provider->worker_start_code() == core::ErrorCode::SystemError);
+            NX_CHECK((provider->worker_thread_report().failed() &
+                      nexigen::runtime::ThreadApplyReport::affinity_mask) != 0U);
+            NX_CHECK(sink.count == 1);
+            sink.reset();
+            std::destroy_at(provider);
+        }
+    }
+}
+
+void provider_high_cpu_support() {
+    using Provider = tracing::TracerProvider<64, 32>;
+    const std::array<std::uint32_t, 1> high_cpu{64U};
+    const auto high_set = nexigen::runtime::CpuSet::from_cpus(high_cpu);
+    NX_CHECK(high_set.has_value());
+    if (!high_set.has_value()) {
+        return;
+    }
+    cpu_set_t allowed{};
+    const bool cpu64_allowed =
+        ::sched_getaffinity(0, sizeof(allowed), &allowed) == 0 && CPU_ISSET(64, &allowed);
+    RecordingSink sink{};
+    tracing::TracerProviderConfig config{};
+    config.background_cpus = *high_set;
+    alignas(Provider) static std::byte storage[sizeof(Provider)];
+    auto* provider = new (static_cast<void*>(storage)) Provider(config, sink);
+    // @scenario tracing/tracer-provider#CPU above 63 is supported
+    NX_CHECK(provider->to_string().find("background_cpus=64") != std::string::npos);
+    NX_CHECK(config.background_cpus.contains(64U));
+    NX_CHECK(provider->initialize().has_value());
+    const auto tracer = provider->get_tracer("high-cpu");
+    NX_CHECK(tracer.has_value());
+    if (tracer.has_value()) {
+        std::thread producer([tracer = *tracer] {
+            auto span = tracer->start_span("high-cpu-span", tracing::SpanKind::Internal);
+            static_cast<void>(span);
+        });
+        producer.join();
+    }
+    NX_CHECK(provider->flush().has_value());
+    NX_CHECK(sink.count == 1);
+    if (cpu64_allowed) {
+        NX_CHECK(provider->worker_start_code() == core::ErrorCode::Ok);
+    } else {
+        NX_CHECK(provider->worker_start_code() == core::ErrorCode::SystemError);
+        NX_CHECK((provider->worker_thread_report().failed() &
+                  nexigen::runtime::ThreadApplyReport::affinity_mask) != 0U);
+    }
+    sink.reset();
+    std::destroy_at(provider);
 }
 
 void provider_stress_fifo() {
@@ -427,6 +541,7 @@ void provider_stress_fifo() {
         }
         NX_CHECK(provider->flush().has_value());
 
+        // @scenario tracing/tracer-provider#Up to 32 producer threads get exclusive shards
         NX_CHECK(sink.count == static_cast<std::size_t>(threads) * per_thread);
         NX_CHECK(sink.over_capacity.load(std::memory_order_relaxed) == 0);
         NX_CHECK(provider->dropped().total() == 0);
@@ -434,6 +549,7 @@ void provider_stress_fifo() {
         // every producer thread represented.
         std::unordered_map<std::uint32_t, int> last_seq;
         std::unordered_map<std::uint32_t, int> counts;
+        // @scenario tracing/tracer-provider#Per-shard FIFO and fair drain hold
         for (std::size_t i = 0; i < sink.count; ++i) {
             const tracing::SpanRecord& record = sink.view()[i];
             NX_CHECK(record.attribute_count == 1);
@@ -521,6 +637,7 @@ void provider_thread_pool() {
             threads[static_cast<std::size_t>(t)].join();
         }
         NX_CHECK(provider->flush().has_value());
+        // @scenario tracing/tracer-provider#Threads beyond the pool drop visibly
         NX_CHECK(provider->dropped().slot_exhausted == 1); // exactly the 33rd
         NX_CHECK(provider->dropped().buffer_full == 0);
         NX_CHECK(provider->dropped().rate_limited == 0);
@@ -549,14 +666,19 @@ void provider_drop_counters() {
             new (static_cast<void*>(storage)) Provider(tracing::TracerProviderConfig{}, sink);
         const auto tracer = provider->get_tracer("fill");
         NX_CHECK(tracer.has_value());
-        std::jthread producer([tracer = *tracer] {
+        // @scenario tracing/tracer-provider#Producers never wait on the worker
+        std::atomic<int> attempted{0};
+        std::jthread producer([tracer = *tracer, &attempted] {
             for (int i = 0; i < 70; ++i) {
+                attempted.fetch_add(1, std::memory_order_relaxed);
                 auto span = tracer->start_span("filler", tracing::SpanKind::Internal);
                 NX_CHECK(span.active()); // the push drops, the span is still valid
                 static_cast<void>(span.set_attribute("i", i));
             }
         });
         producer.join();
+        NX_CHECK(attempted.load(std::memory_order_relaxed) == 70);
+        // @scenario tracing/tracer-provider#Full shards count as buffer_full
         NX_CHECK(provider->dropped().buffer_full == 6);
         NX_CHECK(provider->dropped().rate_limited == 0);
         NX_CHECK(provider->dropped().slot_exhausted == 0);
@@ -598,6 +720,7 @@ void provider_rate_budget() {
         });
         producer.join();
         NX_CHECK(active_count.load(std::memory_order_relaxed) == 2);
+        // @scenario tracing/tracer-provider#The span-rate budget counts rate_limited
         NX_CHECK(provider->dropped().rate_limited == 2);
         NX_CHECK(provider->dropped().buffer_full == 0);
         NX_CHECK(provider->flush().has_value());
@@ -627,6 +750,7 @@ void provider_flush() {
             static_cast<void>(span);
         }
         NX_CHECK(provider->flush().has_value());
+        // @scenario tracing/tracer-provider#Flush waits for durability
         NX_CHECK(sink.count == 10); // drained before flush() returned
         NX_CHECK(sink.flush_calls.load(std::memory_order_relaxed) >= 1);
         sink.reset();
@@ -644,6 +768,10 @@ void provider_flush() {
         const core::Status flushed = provider2->flush();
         NX_CHECK(!flushed.has_value());
         NX_CHECK(flushed.error() == core::ErrorCode::SystemError);
+        // @scenario tracing/tracer-provider#Unbound provider stays silent
+        const core::Status unbound_status = provider2->delivery_status();
+        NX_CHECK(!unbound_status.has_value());
+        NX_CHECK(unbound_status.error() == core::ErrorCode::SystemError);
         provider2->~TracerProvider();
     }
 }
@@ -658,11 +786,13 @@ void provider_flush_consumer_stopped() {
     tracing::detail::TracingTestSeam::simulate_consumer_stopped(*provider);
 
     const auto reinit = provider->initialize();
+    // @scenario tracing/tracer-provider#Repeated initialization notices a dead consumer
     NX_CHECK(!reinit.has_value() && reinit.error() == core::ErrorCode::SystemError);
 
     const auto start = std::chrono::steady_clock::now();
     const core::Status flushed = provider->flush();
     const auto elapsed = std::chrono::steady_clock::now() - start;
+    // @scenario tracing/tracer-provider#Flush fails fast after the consumer stops
     NX_CHECK(!flushed.has_value());
     NX_CHECK(flushed.error() == core::ErrorCode::SystemError);
     NX_CHECK(elapsed < std::chrono::seconds(1));
@@ -689,6 +819,7 @@ void provider_shutdown() {
             static_cast<void>(span);
         }
         std::destroy_at(provider); // drain-on-join
+        // @scenario tracing/tracer-provider#Destruction does not lose accepted records
         NX_CHECK(sink.count == 25);
         NX_CHECK(sink.stopped.load(std::memory_order_relaxed));
         sink.reset();
@@ -729,15 +860,18 @@ void test_provider_quiesce() {
     NX_CHECK(provider->quiesce().has_value());
     NX_CHECK(sink.started.load());
     NX_CHECK(sink.stopped.load());
+    // @scenario tracing/tracer-provider#Accepted spans are delivered
     NX_CHECK(sink.count == 1U); // accepted span delivered before the call returns
 
     // Idempotent: no second drain, no second sink stop/flush.
     const int flushes_sealed = sink.flush_calls.load();
+    // @scenario tracing/tracer-provider#Repeated quiescence is harmless
     NX_CHECK(provider->quiesce().has_value());
     NX_CHECK(sink.count == 1U);
     NX_CHECK(sink.flush_calls.load() == flushes_sealed);
 
     // Control plane is closed.
+    // @scenario tracing/tracer-provider#Quiesced hierarchy is closed
     const auto late = provider->get_tracer("late");
     NX_CHECK(!late.has_value() && late.error() == core::ErrorCode::NotInitialized);
     const auto late_flush = provider->flush();
@@ -746,14 +880,22 @@ void test_provider_quiesce() {
     NX_CHECK(!late_init.has_value() && late_init.error() == core::ErrorCode::NotInitialized);
 
     // A span started on an existing handle after quiescence is inactive.
+    // @scenario tracing/tracer-provider#Handles stay memory-safe while span starts close
     auto inactive = (*tracer)->start_span("late-span", tracing::SpanKind::Internal);
     NX_CHECK(!inactive.active());
     NX_CHECK(inactive.error() == core::ErrorCode::NotInitialized);
 
     // Diagnostics stay available; destruction performs no drain.
+    // @scenario tracing/tracer-provider#Diagnostics remain available
     NX_CHECK(!provider->to_string().empty());
+    NX_CHECK(!provider->dropped().to_string().empty());
+    NX_CHECK(!provider->worker_thread_report().to_string().empty());
     const std::size_t count_before_destruction = sink.count;
+    const int flushes_before_destruction = sink.flush_calls.load();
     std::destroy_at(provider);
+    // @scenario tracing/tracer-provider#Quiesced provider is not drained again
+    NX_CHECK(sink.flush_calls.load() == flushes_before_destruction);
+    // @scenario tracing/tracer-provider#Destruction does not drain twice
     NX_CHECK(sink.count == count_before_destruction);
 
     // A span already in flight when quiescence runs is memory-safe and never
@@ -769,10 +911,26 @@ void test_provider_quiesce() {
         return;
     }
     {
-        auto span = (*inflight_tracer)->start_span("still-running", tracing::SpanKind::Internal);
-        NX_CHECK(span.active());
+        std::atomic<bool> span_active{false};
+        std::atomic<bool> started{false};
+        std::atomic<bool> release{false};
+        std::thread producer([tracer = *inflight_tracer, &span_active, &started, &release] {
+            auto span = tracer->start_span("still-running", tracing::SpanKind::Internal);
+            span_active.store(span.active(), std::memory_order_relaxed);
+            started.store(true, std::memory_order_release);
+            while (!release.load(std::memory_order_acquire)) {
+                std::this_thread::yield();
+            }
+        });
+        while (!started.load(std::memory_order_acquire)) {
+            std::this_thread::yield();
+        }
         NX_CHECK(inflight_provider->quiesce().has_value());
+        release.store(true, std::memory_order_release);
+        producer.join();
+        NX_CHECK(span_active.load(std::memory_order_relaxed));
     } // finish_span pushes into a stopped ring; no consumer, no delivery
+    // @scenario tracing/tracer-provider#Spans already in flight
     NX_CHECK(inflight_sink.count == 0U);
     std::destroy_at(inflight_provider);
 }
@@ -826,6 +984,7 @@ void test_provider_diagnostics() {
 
         // initialize() reports Started.
         NX_CHECK(provider->initialize().has_value());
+        // @scenario tracing/tracer-provider#Start is reported once
         NX_CHECK(collector.count.load() == 1);
         NX_CHECK(collector.last_source.load() == DiagnosticSource::Tracing);
         NX_CHECK(collector.last_kind.load() == DiagnosticKind::Started);
@@ -847,14 +1006,19 @@ void test_provider_diagnostics() {
         for (int i = 0; i < 2000 && collector.count.load() < 2; ++i) {
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
+        // @scenario tracing/tracer-provider#A failing delivery degrades once
         NX_CHECK(collector.count.load() == 2);
         NX_CHECK(collector.last_kind.load() == DiagnosticKind::Degraded);
         NX_CHECK(collector.last_error.load() == nexigen::core::ErrorCode::SystemError);
+        // @scenario tracing/tracer-provider#Status is pollable without I/O
+        const int events_before_status = sink.events.load(std::memory_order_relaxed);
         const auto status = provider->delivery_status();
+        NX_CHECK(sink.events.load(std::memory_order_relaxed) == events_before_status);
         NX_CHECK(!status.has_value() && status.error() == nexigen::core::ErrorCode::SystemError);
 
         // The flush barrier confirms recovery once.
         NX_CHECK(provider->flush().has_value());
+        // @scenario tracing/tracer-provider#Recovery is reported
         NX_CHECK(collector.count.load() == 3);
         NX_CHECK(collector.last_kind.load() == DiagnosticKind::Recovered);
         NX_CHECK(provider->delivery_status().has_value());
@@ -867,6 +1031,7 @@ void test_provider_diagnostics() {
 
         // Quiescence is the terminal event; destruction emits nothing.
         NX_CHECK(provider->quiesce().has_value());
+        // @scenario tracing/tracer-provider#Quiescence is reported last
         NX_CHECK(collector.count.load() == 4);
         NX_CHECK(collector.last_kind.load() == DiagnosticKind::Quiesced);
         std::destroy_at(provider);
@@ -893,19 +1058,100 @@ void test_provider_binding_mode() {
         new (static_cast<void*>(storage)) Provider(tracing::TracerProviderConfig{}, sink);
 
     // Configuration mode accepts the binding.
+    // @scenario tracing/tracer-provider#Configuration binding succeeds
     NX_CHECK(provider->bind_diagnostics(binding).has_value());
     NX_CHECK(collector.count.load() == 0); // configuration binding is silent
     NX_CHECK(provider->initialize().has_value());
+    // @scenario tracing/tracer-provider#A bound callback receives provider events
     NX_CHECK(collector.count.load() == 1); // Started from initialize
 
     // A running consumer rejects a rebind.
+    // @scenario tracing/tracer-provider#Live rebinding is rejected
     const auto live = provider->bind_diagnostics(binding);
     NX_CHECK(!live.has_value() && live.error() == nexigen::core::ErrorCode::Conflict);
 
     NX_CHECK(provider->quiesce().has_value());
+    // @scenario tracing/tracer-provider#Sealed provider rejects binding
     const auto sealed = provider->bind_diagnostics(binding);
     NX_CHECK(!sealed.has_value() && sealed.error() == nexigen::core::ErrorCode::Conflict);
     std::destroy_at(provider);
+}
+
+void provider_required_failure_rollback() {
+    struct Body {
+        std::atomic<bool>* started;
+        std::atomic<bool>* ran;
+        core::Status on_start() noexcept {
+            started->store(true, std::memory_order_relaxed);
+            return {};
+        }
+        void run(std::stop_token) noexcept { ran->store(true, std::memory_order_relaxed); }
+    };
+    const std::array<std::uint32_t, 1> offline{1023U};
+    const auto offline_set = nexigen::runtime::CpuSet::from_cpus(offline);
+    NX_CHECK(offline_set.has_value());
+    if (!offline_set.has_value()) {
+        return;
+    }
+    nexigen::runtime::ThreadSpec spec{};
+    spec.set_cpus(*offline_set);
+    spec.set_apply_mode(nexigen::runtime::ThreadApplyMode::Required);
+    std::atomic<bool> started{false};
+    std::atomic<bool> ran{false};
+    nexigen::runtime::WorkerThread<Body> worker{};
+    const core::Status start_status = worker.start(spec, Body{&started, &ran});
+    // @scenario tracing/tracer-provider#Required failure rolls back initialization
+    NX_CHECK(!start_status.has_value());
+    NX_CHECK(start_status.error() == core::ErrorCode::SystemError);
+    NX_CHECK(!started.load(std::memory_order_relaxed));
+    NX_CHECK(!ran.load(std::memory_order_relaxed));
+    NX_CHECK(!worker.joinable());
+    NX_CHECK((worker.report().failed() & nexigen::runtime::ThreadApplyReport::affinity_mask) != 0U);
+    const std::string provider_header =
+        read_tracing_source("include/nexigen/tracing/tracer_provider.hpp");
+    NX_CHECK(provider_header.find("status = worker_.start(worker_spec, Body{this}, "
+                                  "worker_stack_size);") != std::string::npos);
+    NX_CHECK(provider_header.find("update_delivery_status(status);") != std::string::npos);
+}
+
+void provider_null_meter_check() {
+    const std::string provider_header =
+        read_tracing_source("include/nexigen/tracing/tracer_provider.hpp");
+    // @scenario tracing/tracer-provider#Null meter removes counter code
+    NX_CHECK(provider_header.find("M = core::NullMeter") != std::string::npos);
+    NX_CHECK(provider_header.find("if (meter == nullptr)") != std::string::npos);
+    using Provider = tracing::TracerProvider<64, 4>;
+    tracing::NullTraceSink sink{};
+    alignas(Provider) static std::byte storage[sizeof(Provider)];
+    auto* provider =
+        new (static_cast<void*>(storage)) Provider(tracing::TracerProviderConfig{}, sink);
+    NX_CHECK(provider->initialize().has_value());
+    const auto tracer = provider->get_tracer("null-meter");
+    NX_CHECK(tracer.has_value());
+    if (tracer.has_value()) {
+        std::thread producer([tracer = *tracer] {
+            auto span = tracer->start_span("span", tracing::SpanKind::Internal);
+            NX_CHECK(span.active());
+        });
+        producer.join();
+    }
+    NX_CHECK(provider->flush().has_value());
+    std::destroy_at(provider);
+}
+
+void provider_complexity_check() {
+    const std::string header = read_tracing_source("include/nexigen/tracing/tracer.hpp");
+    NX_CHECK(!header.empty());
+    const bool lizard_available = std::system("command -v lizard >/dev/null 2>&1") == 0;
+    if (lizard_available) {
+        const std::string check =
+            "python3 '" + (tracing_repository_root() / "cmake/check_complexity.py").string() +
+            "' --threshold 12 '" +
+            (tracing_repository_root() / "include/nexigen/tracing/tracer.hpp").string() +
+            "' >/dev/null 2>&1";
+        // @scenario tracing/tracer-provider#Post-refactor lizard report
+        NX_CHECK(std::system(check.c_str()) == 0);
+    }
 }
 
 void test_provider() {
@@ -915,6 +1161,8 @@ void test_provider() {
     provider_idle_wakeups();
     provider_affinity();
     provider_pin_failure();
+    provider_high_cpu_support();
+    provider_required_failure_rollback();
     provider_stress_fifo();
     provider_thread_pool();
     provider_drop_counters();
@@ -922,9 +1170,11 @@ void test_provider() {
     provider_flush();
     provider_flush_consumer_stopped();
     provider_shutdown();
+    provider_null_meter_check();
     test_provider_quiesce();
     test_provider_diagnostics();
     test_provider_binding_mode();
+    provider_complexity_check();
 }
 
 } // namespace

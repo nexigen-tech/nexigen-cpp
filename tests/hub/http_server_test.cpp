@@ -12,6 +12,7 @@ void test_http_start_errors() {
     hub::StreamManager streaming;
     hub::HttpServer server(discovery, streaming);
 
+    // @scenario hub/http-api#Invalid address fails startup
     NX_CHECK(!server.start("").has_value());
     NX_CHECK(!server.start("noport").has_value());
     NX_CHECK(!server.start(":80").has_value());
@@ -111,6 +112,7 @@ void test_http_server_ipv6_listen() {
     static_cast<void>(::send(fd, request.data(), request.size(), 0));
     std::string text;
     char buffer[2048];
+    // @scenario hub/http-api#IPv6 address forms bind AF_INET6
     NX_CHECK(wait_until(
         [&] {
             const ssize_t count = ::recv(fd, buffer, sizeof(buffer), 0);
@@ -142,6 +144,7 @@ void test_http_server_ipv6_listen() {
     v4target.sin_family = AF_INET;
     v4target.sin_port = htons(dual.port());
     static_cast<void>(::inet_pton(AF_INET, "127.0.0.1", &v4target.sin_addr));
+    // @scenario hub/http-api#Full-dual-stack wildcard binds both families
     NX_CHECK(::connect(v4fd, reinterpret_cast<sockaddr*>(&v4target), sizeof(v4target)) == 0);
     static_cast<void>(::close(v4fd));
     dual.stop();
@@ -307,6 +310,7 @@ void test_http_fault_injection() {
     hub::StreamManager streaming;
 
     core::fault_injection::set_fault_hook(hub_fault_hook);
+    // @scenario hub/http-api#Epoll setup failure is reported cleanly
     for (const auto point :
          {core::fault_injection::FaultPoint::Hub_socket,
           core::fault_injection::FaultPoint::Hub_bind, core::fault_injection::FaultPoint::Hub_epoll,
@@ -389,7 +393,12 @@ void test_http_server() {
 
     test_http_server_malformed(raw);
 
+    const std::string tree_before_methods = request("GET", "/api/tree");
+    const std::string streams_before_methods = request("GET", "/api/streams");
     test_http_server_methods(request);
+    // @scenario hub/http-api#Unsupported method does not change state
+    NX_CHECK(request("GET", "/api/tree") == tree_before_methods);
+    NX_CHECK(request("GET", "/api/streams") == streams_before_methods);
 
     test_http_server_query_escape(fixture, request, raw);
 
@@ -475,6 +484,10 @@ std::string test_http_server_raw(std::uint16_t port, std::string_view payload) {
 
 template <class Request>
 void test_http_server_routes(const Fixture& fixture, const Request& request) {
+    const std::string suite_before = read_text(fixture.suite_dir + "/suite.json");
+    const std::string suite_state_before = read_text(fixture.suite_dir + "/suite-state.json");
+    const std::string app_before = read_text(fixture.attempt_dir + "/app.jsonl");
+
     NX_CHECK(contains(request("GET", "/api/health"), "\"status\":\"ok\""));
     NX_CHECK(contains(request("GET", "/api/tree"), "\"suite_id\":\"hil\""));
     NX_CHECK(contains(request("GET", "/api/streams"), "run-1:hil:alpha:1:1:app"));
@@ -485,8 +498,20 @@ void test_http_server_routes(const Fixture& fixture, const Request& request) {
     NX_CHECK(contains(request("GET", "/app.js"), "EventSource"));
     NX_CHECK(contains(request("GET", "/style.css"), "--accent"));
     NX_CHECK(contains(request("GET", "/api/missing"), "404"));
+    // @scenario hub/http-api#URL cannot bypass the request-line limit
     NX_CHECK(contains(request("GET", "/" + std::string(5000, 'a')), "400"));
     NX_CHECK(contains(request("GET", "/api/health", std::string(9000, 'x')), "400"));
+    // @scenario hub/http-api#Large request line is detected before routing
+    NX_CHECK(
+        contains(request("GET", "/api/health" + std::string(5000, 'a')), "request line too large"));
+    // @scenario hub/http-api#No control endpoint exists
+    NX_CHECK(contains(request("GET", "/api/start"), "404"));
+    NX_CHECK(contains(request("GET", "/api/stop"), "404"));
+    NX_CHECK(contains(request("POST", "/api/start"), "405"));
+    // @scenario hub/http-api#State files are not modified
+    NX_CHECK(read_text(fixture.suite_dir + "/suite.json") == suite_before);
+    NX_CHECK(read_text(fixture.suite_dir + "/suite-state.json") == suite_state_before);
+    NX_CHECK(read_text(fixture.attempt_dir + "/app.jsonl") == app_before);
 }
 
 template <class Raw> void test_http_server_malformed(const Raw& raw) {
@@ -494,6 +519,7 @@ template <class Raw> void test_http_server_malformed(const Raw& raw) {
     NX_CHECK(contains(raw("GET\r\n\r\n"), "400"));
     NX_CHECK(contains(raw("GET /api/health HTTP/2.0\r\n\r\n"), "400"));
     NX_CHECK(contains(raw("GET /api/health\r\n\r\n"), "400"));
+    // @scenario hub/http-api#Oversized request is rejected
     NX_CHECK(contains(raw(std::string(13000, 'x')), "400"));
 }
 
@@ -507,11 +533,13 @@ template <class Request> void test_http_server_methods(const Request& request) {
 template <class Request, class Raw>
 void test_http_server_query_escape(const Fixture& fixture, const Request& request, const Raw& raw) {
     // Invalid query and escape values fall back to defaults or a 404.
+    // @scenario hub/http-api#Invalid limit and cursor values are ignored
     NX_CHECK(contains(
         request("GET", "/api/streams/" + stream_id(fixture, "app") + "/recent?limit=abc"), "200"));
     NX_CHECK(contains(
         request("GET", "/api/streams/" + stream_id(fixture, "app") + "/recent?limit=999999"),
         "200"));
+    // @scenario hub/http-api#Invalid percent escape is treated literally
     NX_CHECK(contains(request("GET", "/api/streams/%zz/recent"), "404"));
     NX_CHECK(contains(request("GET", "/api/streams/unknown/recent"), "404"));
     // Percent-decoding is exercised by encoding every separator manually.
@@ -589,6 +617,7 @@ void test_http_server_keep_alive(std::uint16_t port) {
                                            "Connection: close\r\n\r\n";
         static_cast<void>(::send(keep_fd, second_request.data(), second_request.size(), 0));
         std::string second_response;
+        // @scenario hub/http-api#Keep-alive is supported
         NX_CHECK(read_one(second_response));
         NX_CHECK(contains(second_response, "HTTP/1.1 200 OK"));
         static_cast<void>(::close(keep_fd));
@@ -720,7 +749,10 @@ void test_http_server_all_stream_sse(std::uint16_t port) {
                 return contains(all_text, "event: snapshot_end");
             },
             3000));
+        // @scenario hub/http-api#All streams are available
         NX_CHECK(contains(all_text, "event: record"));
+        NX_CHECK(contains(all_text, "\"stream_id\":\"run-1:hil:alpha:1:1:app\""));
+        NX_CHECK(contains(all_text, "\"stream_id\":\"run-1:hil:alpha:1:1:stdout\""));
         static_cast<void>(::close(all_fd));
     }
 }
@@ -815,10 +847,27 @@ void test_http_server_header_case(const Fixture& fixture, const Raw& raw,
         NX_CHECK(!contains(resumed, "\"sequence\":1"));
         NX_CHECK(contains(resumed, "\"sequence\":3"));
     }
+    // @scenario hub/http-api#Lowercase header resumes the stream
+    const std::string lowercase_resumed =
+        sse_with_header("last-event-id: " + stream_id(fixture, "app") + ":2\r\n");
+    NX_CHECK(!contains(lowercase_resumed, "\"sequence\":1"));
+    NX_CHECK(contains(lowercase_resumed, "\"sequence\":3"));
+    // @scenario hub/http-api#Mixed-case header resumes the stream
+    const std::string mixed_resumed =
+        sse_with_header("LAST-EVENT-ID: " + stream_id(fixture, "app") + ":2\r\n");
+    NX_CHECK(!contains(mixed_resumed, "\"sequence\":1"));
+    NX_CHECK(contains(mixed_resumed, "\"sequence\":3"));
+    // @scenario hub/http-api#Header whitespace is tolerated
+    const std::string spaced_resumed =
+        sse_with_header("Last-Event-ID:    " + stream_id(fixture, "app") + ":2   \r\n");
+    NX_CHECK(!contains(spaced_resumed, "\"sequence\":1"));
+    NX_CHECK(contains(spaced_resumed, "\"sequence\":3"));
     const std::string invalid_cursor = sse_with_header("Last-Event-ID: not-a-sequence\r\n");
+    // @scenario hub/http-api#Invalid cursor is ignored
     NX_CHECK(contains(invalid_cursor, "\"sequence\":1"));
     const std::string similar_header =
         sse_with_header("X-Last-Event-ID: " + stream_id(fixture, "app") + ":2\r\n");
+    // @scenario hub/http-api#A similarly named header is not used
     NX_CHECK(contains(similar_header, "\"sequence\":1"));
 
     // Connection header matching is case-insensitive as well.
@@ -833,8 +882,10 @@ void test_http_server_failure_report(const Fixture& fixture, DiagnosticCapture& 
     // A disappearing run root is reported as a failed refresh while the
     // listener keeps serving.
     remove_tree(fixture.root);
+    // @scenario hub/http-api#Rescan failure is reported
     NX_CHECK(wait_until(
         [&] { return diagnostic_contains(capture, "event=discovery_rescan_failed"); }, 4000));
+    // @scenario hub/http-api#A failing refresh does not stop serving
     NX_CHECK(contains(request("GET", "/api/health"), "200"));
 }
 
@@ -842,7 +893,9 @@ void test_http_server_shutdown(std::atomic<bool>& stop, hub::HttpServer& server,
                                std::thread& thread) {
     stop.store(true);
     server.stop();
+    // @scenario hub/http-api#Stop event cleanly exits the loop
     thread.join();
+    NX_CHECK(!thread.joinable());
 }
 
 namespace {

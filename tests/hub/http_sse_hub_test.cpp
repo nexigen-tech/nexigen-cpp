@@ -8,7 +8,7 @@
 #include <string>
 #include <string_view>
 
-#include <nexigen/exec/process/sys_helpers.hpp>
+#include <nexigen/chrono/timestamp.hpp>
 
 #include "http_sse_hub.hpp"
 
@@ -18,6 +18,11 @@ using hub::detail::SseDecision;
 using hub::detail::SseHub;
 using hub::detail::SseOpenStatus;
 using hub::detail::SseRequest;
+
+[[nodiscard]] inline std::uint64_t monotonic_now_ns() noexcept {
+    const auto now = nexigen::chrono::Timestamp::now();
+    return now ? now->nanoseconds() : 0U;
+}
 
 void test_sse_hub_open_and_cursors() {
     Fixture fixture("sse_hub_open");
@@ -52,9 +57,11 @@ void test_sse_hub_open_and_cursors() {
         const auto result = hub.open(request, output);
         NX_CHECK(result.status == SseOpenStatus::Opened);
         NX_CHECK(result.session != 0);
+        // @scenario hub/http-api#SSE headers are correct
         NX_CHECK(contains(output, "HTTP/1.1 200 OK\r\n"));
         NX_CHECK(contains(output, "Content-Type: text/event-stream"));
         NX_CHECK(contains(output, "Transfer-Encoding: chunked"));
+        NX_CHECK(!contains(output, "Content-Length"));
         NX_CHECK(contains(output, "event: snapshot_begin"));
         NX_CHECK(contains(output, "event: snapshot_end"));
         NX_CHECK(output.find("event: snapshot_begin") < output.find("event: snapshot_end"));
@@ -104,9 +111,11 @@ void test_sse_hub_tree_and_live() {
     std::string tree_output;
     const auto tree_open = hub.open(tree_request, tree_output);
     NX_CHECK(tree_open.status == SseOpenStatus::Opened);
+    // @scenario hub/http-api#Tree snapshots are streamed
     NX_CHECK(contains(tree_output, "event: tree"));
     NX_CHECK(contains(tree_output, "\"suite_id\":\"hil\""));
     NX_CHECK(tree_output.find("event: tree") > tree_output.find("\r\n\r\n"));
+    NX_CHECK(!contains(tree_output, "event: record"));
 
     const std::size_t unchanged_size = tree_output.size();
     NX_CHECK(hub.dispatch_live(tree_open.session, tree_output) == SseDecision::Keep);
@@ -127,9 +136,10 @@ void test_sse_hub_tree_and_live() {
     hub.close(9999);
 
     const std::size_t early_size = tree_output.size();
-    hub.heartbeat(tree_open.session, nexigen::exec::monotonic_now_ns(), tree_output);
+    hub.heartbeat(tree_open.session, monotonic_now_ns(), tree_output);
     NX_CHECK(tree_output.size() == early_size);
     hub.heartbeat(tree_open.session, std::numeric_limits<std::uint64_t>::max(), tree_output);
+    // @scenario hub/http-api#Heartbeat keeps the connection alive
     NX_CHECK(contains(tree_output, ": heartbeat"));
     const std::size_t heartbeat_size = tree_output.size();
     hub.heartbeat(tree_open.session, std::numeric_limits<std::uint64_t>::max(), tree_output);
@@ -146,6 +156,10 @@ void test_sse_hub_tree_and_live() {
     const auto stream_open = hub.open(stream_request, stream_output);
     NX_CHECK(stream_open.status == SseOpenStatus::Opened);
     NX_CHECK(streaming.subscriber_count() == 1);
+    // @scenario hub/http-api#Replay then live
+    NX_CHECK(contains(stream_output, "event: snapshot_begin"));
+    NX_CHECK(contains(stream_output, "event: snapshot_end"));
+    NX_CHECK(contains(stream_output, "\"sequence\":2"));
 
     const std::size_t before_live = stream_output.size();
     NX_CHECK(hub.dispatch_live(stream_open.session, stream_output) == SseDecision::Keep);
@@ -227,6 +241,12 @@ void test_sse_hub_overflow_and_backpressure() {
         NX_CHECK(opened.status == SseOpenStatus::Opened);
         NX_CHECK(contains(output, "event: snapshot_end"));
         NX_CHECK(streaming.subscriber_count() == 1);
+        SseRequest other_request;
+        other_request.tree_topic = "1";
+        std::string other_output;
+        const auto other_opened = hub.open(other_request, other_output);
+        NX_CHECK(other_opened.status == SseOpenStatus::Opened);
+        NX_CHECK(hub.session_count() == 2);
 
         std::string many;
         for (int index = 0; index < 40; ++index) {
@@ -234,8 +254,12 @@ void test_sse_hub_overflow_and_backpressure() {
         }
         write_text(fixture.attempt_dir + "/metrics.jsonl", many);
         streaming.poll();
+        // @scenario hub/http-api#Slow client is closed
         NX_CHECK(hub.dispatch_live(opened.session, output) == SseDecision::Close);
         hub.close(opened.session);
+        NX_CHECK(hub.session_count() == 1);
+        NX_CHECK(hub.dispatch_live(other_opened.session, other_output) == SseDecision::Keep);
+        hub.close(other_opened.session);
         NX_CHECK(hub.session_count() == 0);
         NX_CHECK(streaming.subscriber_count() == 0);
     }

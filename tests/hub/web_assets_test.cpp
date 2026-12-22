@@ -20,6 +20,13 @@ void test_web_assets() {
     // by kind"): the formatter and its batch parser must be present.
     NX_CHECK(contains(hub::app_js(), "renderMetric"));
     NX_CHECK(contains(hub::app_js(), "renderMetricsLine"));
+    // @scenario hub/http-api#Assets work offline
+    NX_CHECK(!contains(hub::index_html(), "http://"));
+    NX_CHECK(!contains(hub::index_html(), "https://"));
+    NX_CHECK(!contains(hub::app_js(), "http://"));
+    NX_CHECK(!contains(hub::app_js(), "https://"));
+    NX_CHECK(!contains(hub::style_css(), "http://"));
+    NX_CHECK(!contains(hub::style_css(), "https://"));
 }
 
 void run_hub_web_assets_suites() {

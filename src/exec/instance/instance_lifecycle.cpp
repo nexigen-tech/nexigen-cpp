@@ -19,7 +19,7 @@
 
 #include <nexigen/core/json_field.hpp>
 #include <nexigen/exec/process/detail/path_utils.hpp>
-#include <nexigen/exec/process/sys_helpers.hpp>
+#include <nexigen/exec/detail/sys_helpers.hpp>
 #include <nexigen/exec/instance/instance_lifecycle.hpp>
 #include <nexigen/exec/control/execution_manager_logging.hpp>
 

@@ -209,3 +209,62 @@ archived_changes: 363
 - archived_changes: **364**
 
 Close-out fact amendment (docs-truth-and-adr-index) lines above.
+
+## Public-installable closeout fact correction (2026-12-22 public-installable-closeout)
+
+Date: 2026-12-22
+Status: accepted
+
+The successor archive `public-installable-closeout` updated the current tree facts. Current values:
+
+headers_total: 608
+headers_public: 555
+requirements: 1532
+scenarios: 4374
+adrs: 81
+archived_changes: 364
+
+## Public-installable closeout archive fact correction (2026-12-22 public-installable-closeout archive)
+
+Date: 2026-12-22
+Status: accepted
+
+The archive `public-installable-closeout` updated the current tree facts. Current values:
+
+headers_total: 608
+headers_public: 555
+requirements: 1532
+scenarios: 4374
+adrs: 81
+archived_changes: 365
+
+## Successor fact correction (2026-12-22 scenario-traceability-wave5)
+
+Date: 2026-12-22
+Status: accepted
+
+The change `scenario-traceability-wave5` added ADR 0083. Current values:
+
+adrs: 82
+
+## Successor archive fact correction (2026-12-22 scenario-traceability-wave5 archive)
+
+Date: 2026-12-22
+Status: accepted
+
+The archive `scenario-traceability-wave5` updated the current tree facts. Current values:
+
+adrs: 82
+archived_changes: 366
+
+## Specifications and requirements closeout archive fact correction (2026-12-22 specs-and-requirements-closeout archive)
+
+Date: 2026-12-22
+Status: accepted
+
+The archive `specs-and-requirements-closeout` updated the current tree facts. Current values:
+
+headers_public: 555
+headers_detail: 53
+adrs: 83
+archived_changes: 367

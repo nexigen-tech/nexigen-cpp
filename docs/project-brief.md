@@ -13,15 +13,15 @@
 |---|---:|
 | `modules` | 19 |
 | `headers_total` | 608 |
-| `headers_public` | 556 |
-| `headers_detail` | 52 |
+| `headers_public` | 555 |
+| `headers_detail` | 53 |
 | `source_cpp` | 249 |
 | `cli_tools` | 20 |
 | `capabilities` | 198 |
 | `requirements` | 1532 |
 | `scenarios` | 4374 |
-| `adrs` | 80 |
-| `archived_changes` | 364 |
+| `adrs` | 83 |
+| `archived_changes` | 367 |
 <!-- architecture-facts:end -->
 
 ## 1. Что это
@@ -222,19 +222,20 @@ scripts/run-test-matrix.sh -j 64   # авторитетная 8-ячеечная
   `--tier viewers` (headless-контракт без coverage). COM без вьюверов
   использует scope `com`, non-COM — `-`.
 - **Traceability**: `cmake/check_traceability.py` (198/198 capability) и
-  `cmake/gen_scenario_map.py --check` (1 060 / 4 374 сценариев = **24.23 %**,
-  глобальный floor **23.92**, target 100; staged module floors `app` 40.82,
-  `com` 68.02, `exec` 61.43, `metrics` 23.68, `logging` 30.22, `chrono` 24.46,
-  `core` 8.63, `canopen` 8.10, `hw` 33.24, `synchro` 100.0; ADR 0072; CTest
+  `cmake/gen_scenario_map.py --check` (1 280 / 4 374 сценариев = **29.26 %**,
+  глобальный floor **29.26**, target 100; staged module floors `app` 59.17,
+  `recorder` 29.67, `hub` 40.0, `tracing` 19.55, `com` 68.02, `exec` 61.43,
+  `metrics` 23.68, `logging` 30.22, `chrono` 24.46, `core` 8.63, `canopen`
+  8.10, `hw` 33.24, `synchro` 100.0; ADR 0072, ADR 0083; CTest
   `nexigen_scenario_map_selftest`). Сканер принимает аннотации под `tests/` и
-  tool-local `tools/*/tests/`. Остаточные 3 314 сценариев закрываются
+  tool-local `tools/*/tests/`. Остаточные 3 094 сценариев закрываются
   следующими волнами.
 - **Compile surface**: `cmake/check_json_free.py`,
   `check_build_budget.py`, `check_header_closure.py`; текущие значения —
-  `json_reach_share` **1.8 %** (10 / 556), `json_direct_carriers` **8**
+  `json_reach_share` **1.8 %** (10 / 555), `json_direct_carriers` **8**
   (намеренные keepers), `header_closure_over_50` **2**
   (`application_events.hpp` 70, `iceoryx2_logger.hpp` 63), JSON-free список
-  **242** заголовка, выборка header-cost **49** (max median 1 313.1 ms /
+  **241** заголовок, выборка header-cost **49** (max median 1 313.1 ms /
   max p95 1 319.2 ms < 5 000 ms, худший spread 18.2 %; графовые метрики
   решают, тайминг подтверждает — ADR 0060). Измеренные closures:
   `application_impl_definitions` 99, `application_impl_state` 53,
@@ -245,7 +246,7 @@ scripts/run-test-matrix.sh -j 64   # авторитетная 8-ячеечная
   ADR 0063. Inline diagnostic `to_json`-шаблоны включают только
   `nlohmann/json_fwd.hpp` и делегируют построение compiled-хелперам;
   публичных заголовков, `.cpp`, модулей и целей не добавлено
-  (556 публичных / 608 всего после ADR 0077, `source_cpp` 249).
+  (555 публичных / 608 всего после ADR 0082, `source_cpp` 249).
   История волн 3–6 и их переходы — в ADR 0059, 0060, 0062, 0065, 0077,
   0078, 0079 и [`docs/adr/README.md`](adr/README.md); сводка принятых
   floor'ов — в

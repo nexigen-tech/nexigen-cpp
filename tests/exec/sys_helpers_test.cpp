@@ -16,7 +16,7 @@
 #include <unistd.h>
 
 #include <nexigen/exec/control/start_report.hpp>
-#include <nexigen/exec/process/sys_helpers.hpp>
+#include <nexigen/exec/detail/sys_helpers.hpp>
 
 namespace detail = nexigen::exec::detail;
 namespace core = nexigen::core;

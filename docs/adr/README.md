@@ -31,7 +31,8 @@ decision for a topic before reading individual records.
   [ADR 0021](0021-shim-retirement.md),
   [ADR 0023](0023-public-surface-consolidation.md),
   [ADR 0051](0051-definitions-support-registry.md),
-  [ADR 0077](0077-public-surface-and-definitions-shrink.md).
+  [ADR 0077](0077-public-surface-and-definitions-shrink.md),
+  [ADR 0082](0082-public-installable-closeout.md).
 - **Compile surface and header cost:**
   [ADR 0018](0018-application-compile-surface.md),
   [ADR 0022](0022-custom-policy-definitions.md),
@@ -75,11 +76,13 @@ decision for a topic before reading individual records.
   [ADR 0067](0067-disambiguate-scenario-headings.md),
   [ADR 0068](0068-test-cycle-performance.md),
   [ADR 0072](0072-scenario-traceability-wave4.md),
-  [ADR 0080](0080-test-cycle-critical-path.md).
+  [ADR 0080](0080-test-cycle-critical-path.md),
+  [ADR 0083](0083-scenario-traceability-wave5.md).
 - **Documentation and records:**
   [ADR 0042](0042-architecture-facts-parity.md),
   [ADR 0071](0071-archive-facts-static-gate.md),
-  [ADR 0081](0081-docs-truth-adr-index-and-concise-requirements.md).
+  [ADR 0081](0081-docs-truth-adr-index-and-concise-requirements.md),
+  [ADR 0084](0084-specifications-and-requirements-closeout.md).
 - **Tools and viewers:**
   [ADR 0027](0027-viewer-common.md),
   [ADR 0029](0029-canmon-decode.md),
@@ -173,3 +176,6 @@ decision for a topic before reading individual records.
 | [0079](0079-compile-surface-wave6.md) | Compile-surface wave 6 — CAN bridge declaration surfaces | Accepted | Compile surface |
 | [0080](0080-test-cycle-critical-path.md) | Test-cycle critical path (scheduling, gate runner, integration fixture) | Accepted | Quality gates |
 | [0081](0081-docs-truth-adr-index-and-concise-requirements.md) | Docs truth, ADR index and concise requirement text | Accepted | Documentation and records |
+| [0082](0082-public-installable-closeout.md) | Public and installable surface closeout | Accepted | Public and install surface |
+| [0083](0083-scenario-traceability-wave5.md) | Scenario traceability wave 5 — four capabilities bound truthfully and staged module floors raised | Accepted | Quality gates |
+| [0084](0084-specifications-and-requirements-closeout.md) | Specifications and requirements closeout — authority-bound spec truth and compiler-free consistency test | Accepted | Documentation and records |

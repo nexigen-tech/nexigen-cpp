@@ -23,7 +23,7 @@
 #include <nexigen/exec/process/detail/path_utils.hpp>
 #include <nexigen/exec/suite/detail/suite_reporting.hpp>
 #include <nexigen/exec/suite/detail/suite_supervisor.hpp>
-#include <nexigen/exec/process/sys_helpers.hpp>
+#include <nexigen/exec/detail/sys_helpers.hpp>
 #include <nexigen/exec/resource/admission_control.hpp>
 #include <nexigen/exec/instance/instance_file_io.hpp>
 #include <nexigen/exec/instance/instance_layout.hpp>

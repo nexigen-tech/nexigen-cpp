@@ -27,6 +27,7 @@ It is idempotent.
 | Quality ratchet | `cmake/check_ratchet.py` | `quality/ratchet.tsv` |
 | Flake policy | `cmake/check_flake_policy.py` | retries, `cmake/quarantine.tsv`, `quality/flake-report.tsv` |
 | Capability binding | `cmake/check_traceability.py` | `quality/traceability.tsv` |
+| Spec consistency | `tests/quality/spec_consistency_test.py` | `openspec/specs/quality/definition-of-done`, `app/compile-surface`, `quality/public-surface` vs `cmake/release_bar.py::gates()`, `cmake/header-closure-budget.tsv`, `quality/build-budget.tsv` |
 | Scenario binding | `cmake/gen_scenario_map.py --check` | `// @scenario` annotations, `quality/scenario-map.tsv` |
 | Vocabulary | `cmake/check_vocabulary.py` | `GLOSSARY.md` aliases, `cmake/vocabulary-allowlist.tsv` |
 | Build budget | `cmake/check_build_budget.py` | `quality/build-budget.tsv` (five-column baseline/ADR governance, ADR 0049), `quality/foundational-headers.txt` |
@@ -74,23 +75,28 @@ spec headings so one subsystem cannot hide a regression in another. Duplicate
 `Scenario:` headings within one capability fail `gen_scenario_map.py --check`
 naming the capability, heading and occurrence count.
 
-Current state (2026-12-22; ADR 0072, ADR 0078, ADR 0080, ADR 0081):
-**1 060 / 4 374 scenarios = 24.23 %** globally (floor **23.92** unchanged;
-target 100 dated 2027-03-31; residual **3 314**), with module floors `app`
-40.82 (109/267), `com` 68.02 (134/197), `exec` 61.43 (282/459), `metrics`
-23.68 (81/342), `logging` 30.22 (120/397), `chrono` 24.46 (57/233), `core`
-8.63 (24/278), `canopen` 8.10 (9/111), `hw` 33.24 (123/370) and `synchro`
-100.0 (98/98; target=floor=100, dateless). All **4 374 scenario headings**
-are unique. `quality/scenario-map.tsv` holds **1 060 data rows / 1 060 unique
-annotations** at **1 060 / 4 374 = 24.23 %** (measured 24.23 %, floor
-**23.92** unchanged); the ratchet holds **64 gates** (`chrono` added). The
-self-test is registered as CTest `nexigen_scenario_map_selftest` and covers
-global/module floor pass and fail, unknown module scope, target mismatch,
-dated/dateless target rules, unknown scenario/capability annotations,
-tool-local source recording, valid staged rows and provisional annotations
-against active deltas. History of waves 1–4 and disambiguation is retained in
-ADR 0064, ADR 0066, ADR 0067, ADR 0069, ADR 0072 and
-[`docs/adr/README.md`](../adr/README.md).
+Current state (2026-12-22; ADR 0072, ADR 0078, ADR 0080, ADR 0081, ADR 0082,
+ADR 0083): **1 280 / 4 374 scenarios = 29.26 %** globally (floor **29.26**
+raised from 23.92; target 100 dated 2027-03-31; residual **3 094**), with
+module floors `app` 59.17 (158/267), `recorder` 29.67 (54/182, new), `hub`
+40.0 (54/135, new), `tracing` 19.55 (53/271, new), `com` 68.02 (134/197),
+`exec` 61.43 (282/459), `metrics` 23.68 (81/342), `logging` 30.22 (120/397),
+`chrono` 24.46 (57/233), `core` 8.63 (24/278), `canopen` 8.10 (9/111), `hw`
+33.24 (123/370) and `synchro` 100.0 (98/98; target=floor=100, dateless). All
+**4 374 scenario headings** are unique. `quality/scenario-map.tsv` holds
+**1 280 data rows / 1 280 unique annotations** at **1 280 / 4 374 = 29.26 %**
+(measured 29.2638 %, floor **29.26**); the ratchet holds **67 gates**
+(`recorder`, `hub` and `tracing` added). The self-test is registered as CTest
+`nexigen_scenario_map_selftest` and covers global/module floor pass and fail,
+unknown module scope, target mismatch, dated/dateless target rules, unknown
+scenario/capability annotations, tool-local source recording, valid staged
+rows and provisional annotations against active deltas. History of waves 1–5
+and disambiguation is retained in ADR 0064, ADR 0066, ADR 0067, ADR 0069,
+ADR 0072 and ADR 0083, and [`docs/adr/README.md`](../adr/README.md). Deferred
+next-wave candidates include `quality/definition-of-done` (55),
+`recorder/telemetry-capture` (47), `recorder/export` (47),
+`logging/logging-settings` (47), `canopen/core` (47) and
+`hw/can/canopen-viewer` (44).
 
 ## RTTI policy
 
@@ -381,6 +387,24 @@ during close-out and is unchanged.
    and amendment, so successor amendments must be present in the same commit
    and a stale tail fails the gate instead of relying on discipline.
 
+## Spec consistency
+
+```sh
+python3 tests/quality/spec_consistency_test.py [--root .]
+python3 tests/quality/spec_consistency_test.py --self-test
+```
+
+The compiler-free gate `nexigen_spec_consistency_test` (ADR 0084) binds
+authoritative spec statements to their recorded authorities: the release bar
+is the twelve named gates returned by `cmake/release_bar.py::gates()` in
+order (`quality/definition-of-done`, with no stale ten-gate/`9.5` wording);
+the `app/compile-surface` closure budgets 53/99/76, public-header ceiling 555,
+`json_direct_carriers` 8 and `header_closure_over_50` 2 match
+`cmake/header-closure-budget.tsv` and `quality/build-budget.tsv`; and
+`quality/public-surface` states `at most 555` with no dated `1.4` target.
+Failures name the spec path and the authority mismatch; the `--self-test`
+synthetic fixture verifies diagnostics without a compiler or build tree.
+
 ## Docs drift
 
 ```sh
@@ -596,7 +620,7 @@ the failure modes. The decision records are
 `docs/adr/0035-json-out-of-line-wave-4.md` and
 `docs/adr/0059-compile-surface-wave3.md` (see
 [`docs/adr/README.md`](../adr/README.md)). The current JSON-free list has
-242 entries (35 parser-free public headers added by the compiled out-of-line
+241 entries (35 parser-free public headers added by the compiled out-of-line
 writers in `snapshot_format.cpp`, `vocabulary_json.cpp`, `record_format.cpp`
 and `supervision_settings.cpp`, with no added public header).
 
@@ -753,7 +777,7 @@ promoted helper. It stays installed only when one of its declared names appears
 in another public header, or when it has a row in `cmake/public-surface.tsv`
 (`header<TAB>module<TAB>reason<TAB>deadline`). Rows are shrink-only: a row whose header is
 no longer public, or whose deadline passed, fails. Headers that declare in the
-module's public namespace are API by construction and need no row. The current registry holds 13 rows for 556 public headers (ADR 0077). The gate runs
+module's public namespace are API by construction and need no row. The current registry holds 12 rows for 555 public headers, each with a structural reason and a dated deadline (ADR 0077, ADR 0082). The gate runs
 in `scripts/run-quality-gates.sh`, CI and as the `nexigen_public_surface_gate`
 CTest entry; `nexigen_public_surface_gate_selftest` covers the unlisted, expired,
 stale signature-backed and module-mismatch cases. The decision record is ADR 0023.
@@ -1062,27 +1086,29 @@ report-only `incremental_p95_ms` row. The gate prints the current measured
 values and compares them with the recorded ceiling: a value above the ceiling
 fails now, and a value below it fails until the ceiling is lowered in the same
 change; a row with a target date fails after that date while missing its target.
-Current recorded measurements are `public_headers` 556, `header_ratio` ceiling
-1.394 (measured 1.393 = 556 headers / 399 `.cpp`), `json_reach_share` 1.8 %
-(10 / 556) with 1.8 % target, `json_direct_carriers` 8 with 8 target, and
-`header_closure_over_50` 2 with ceiling 2 and target 2, no date (ADR 0079).
+Current recorded measurements are `public_headers` 555, `header_ratio` ceiling
+1.391 (measured 1.391 = 555 headers / 399 `.cpp`), `json_reach_share` 1.8 %
+(10 / 555) with 1.8 % target, `json_direct_carriers` 8 with 8 target, and
+`header_closure_over_50` 2 with ceiling 2 and target 2, no date (ADR 0079,
+ADR 0082).
 
 - **Fan-in** (not a row): a public header under `include/nexigen/` may be included
   by at most 150 maintained files. `quality/foundational-headers.txt` exempts at
   most eight ubiquitous headers, each with a written reason (`core/result.hpp` is
   the only entry). Adding an exemption requires review and a reason; the cap is
   part of the gate.
-- **`public_headers`**: installed public headers, non-`detail/`. Today 556.
+- **`public_headers`**: installed public headers, non-`detail/`. Today 555.
 - **`header_ratio`**: public non-`detail/`, non-shim headers divided by `src/` +
   `tools/` translation units. It is a **reference** metric with no dated target:
   reuse work raises it while improving the tree, and an empty `.cpp` lowers it
   without changing the code. The ceiling still catches a sudden surface jump.
-  Current ceiling 1.394, measured 1.393 (556 headers / 399 cpp); history and
-  governance are in ADR 0049 and [`docs/adr/README.md`](../adr/README.md).
+  Current ceiling 1.391, measured 1.391 (555 headers / 399 cpp); history and
+  governance are in ADR 0049, ADR 0082 and
+  [`docs/adr/README.md`](../adr/README.md).
 - **`json_reach_share`**: the percentage of public non-`detail/`, non-shim
   headers whose transitive project-include closure reaches the full
   `nlohmann/json.hpp` parser. Reaching only `nlohmann/json_fwd.hpp` does not
-  count; the forward declaration is cheap. Today 1.8 % (10 / 556), with the
+  count; the forward declaration is cheap. Today 1.8 % (10 / 555), with the
   1.8 % target met and no target date (ADR 0032, ADR 0050, ADR 0053, ADR 0059,
   ADR 0065); the shrink-only 1.8 % ceiling enforces it. The 10 reachable public
   headers transitively include `exec/instance/instance_file_io.hpp` or the
@@ -1450,17 +1476,28 @@ These remainders are accepted floors, not forgotten debt. They were decided in
 [ADR 0059](../adr/0059-compile-surface-wave3.md),
 [ADR 0062](../adr/0062-compile-surface-wave4.md),
 [ADR 0063](../adr/0063-coverage-debt-wave3.md),
-[ADR 0065](../adr/0065-compile-surface-wave5.md) and
-[ADR 0079](../adr/0079-compile-surface-wave6.md), with the navigation map in
-[`docs/adr/README.md`](../adr/README.md):
+[ADR 0065](../adr/0065-compile-surface-wave5.md),
+[ADR 0079](../adr/0079-compile-surface-wave6.md) and
+[ADR 0082](../adr/0082-public-installable-closeout.md), with the navigation
+map in [`docs/adr/README.md`](../adr/README.md):
 
 - **Closure > 50 (2 public headers):** `app/application_events.hpp` (70) and
   `logging/iceoryx2_logger.hpp` (63). Template/full-class bodies dominate;
   splitting them would add support headers without a measured payoff. The CAN
   bridge headers `hw/can/com/can_receiver.hpp` and
   `hw/can/com/can_transmitter.hpp` are at closure 43 each (ADR 0079).
+- **Public-surface rows (12):** precise structural reasons and `2027-03-31`
+  deadlines in `cmake/public-surface.tsv`; the two accidental rows are gone:
+  `sys_helpers.hpp` was demoted from `exec/process/` to `exec/detail/`, and
+  the `recorder/video_drain.hpp` warning hook moved out of `namespace detail`;
+  `exec/control/start_report.hpp` records the detail-namespace start-handshake
+  helper exposed by the demotion (ADR 0082).
+- **Definitions-support headers (10 rows):** 3 `both` and 7 `com_only`
+  (`cmake/definitions-support.tsv`; ADR 0051, ADR 0077, ADR 0082).
+- **Namespace exceptions (11 rows):** `cmake/module-namespace-exceptions.tsv`
+  (ADR 0075, ADR 0082).
 - **JSON reach 1.8 %:** 8 intentional JSON direct carriers across 10 reachable
-  public headers (10/556). They are deliberate keepers (ADR 0059, ADR 0065).
+  public headers (10/555). They are deliberate keepers (ADR 0059, ADR 0065).
 - **Measured closure floors:** `telemetry_core_impl` 74 (template-bound
   `TracerProvider`/`MetricProvider`/policy sinks),
   `application_impl_definitions` 99, `application_impl_state` 53,

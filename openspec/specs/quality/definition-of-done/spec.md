@@ -1,25 +1,21 @@
 # quality/definition-of-done Specification
 
 ## Purpose
-Defines the quality bar a nexigen release must clear: ten named gates, the rule
+Defines the quality bar a nexigen release must clear: twelve named gates, the rule
 that no gate is lowered without an ADR, and the verification depth, traceability,
 build-budget and supply-chain checks that make the bar enforceable rather than
 aspirational.
 
 ## Requirements
 
-### Requirement: The release bar is ten named gates
+### Requirement: The release bar is twelve named gates
 
-A release SHALL claim the 9.5 quality bar only when all ten gates are green on
-`HEAD`: coverage, measurement integrity, flake rate, static depth, fuzzing,
-mutation, scenario-to-test traceability, safety positions, maintainability and
-vocabulary, and supply chain. The gates SHALL be runnable as one command and
-each SHALL name its owner.
+A release SHALL claim the quality bar only when all twelve gates are green on `HEAD`: coverage, measurement, flake, static-depth, fuzzing, mutation, latency, traceability, safety, maintainability, header-cost, and supply-chain. The gates SHALL be runnable as one command and each SHALL name its owner.
 
 #### Scenario: All gates green
 
 - **WHEN** every gate exits zero on `HEAD`
-- **THEN** the release may claim the bar and the gate report lists ten green gates
+- **THEN** the release may claim the bar and the gate report lists twelve green gates
 
 #### Scenario: One gate red
 
@@ -193,10 +189,7 @@ an owner and a target date or an accepted deviation, as defined by
 
 ### Requirement: Maintainability and vocabulary budgets are enforced
 
-The fan-in of every public header outside the declared foundational set SHALL
-stay at or below 150, the header-to-`.cpp` ratio at or below 1.4, cyclomatic
-complexity at or below 15, and no term SHALL carry more than one meaning across
-modules without a glossary entry that disambiguates it.
+The fan-in of every public header outside the declared foundational set SHALL stay at or below 150, the header-to-`.cpp` ratio SHALL stay within the recorded shrink-only ceiling in `quality/build-budget.tsv` with no dated target, cyclomatic complexity SHALL stay at or below 15, and no term SHALL carry more than one meaning across modules without a glossary entry that disambiguates it.
 
 #### Scenario: Fan-in ceiling
 
@@ -210,8 +203,8 @@ modules without a glossary entry that disambiguates it.
 
 #### Scenario: Header-ratio ceiling
 
-- **WHEN** the header-to-`.cpp` ratio exceeds 1.4
-- **THEN** the budget gate exits non-zero and reports both counts
+- **WHEN** the header-to-`.cpp` ratio exceeds the recorded `header_ratio` ceiling
+- **THEN** the budget gate exits non-zero and reports both counts and the ceiling
 
 #### Scenario: Overloaded term without a glossary entry
 

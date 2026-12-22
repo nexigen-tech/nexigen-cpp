@@ -34,7 +34,7 @@ DEFAULT_OUTPUT = "quality/scenario-map.tsv"
 RATCHET = "quality/ratchet.tsv"
 SPEC_ROOT = "openspec/specs"
 SCENARIO = re.compile(r"^#+\s*Scenario:\s*(.+?)\s*$")
-ANNOTATION = re.compile(r"@scenario\s+([A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)+)#(.+?)\s*$")
+ANNOTATION = re.compile(r"@scenario\s+([A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*)#(.+?)\s*$")
 SOURCE_SUFFIXES = (".cpp", ".hpp", ".sh", ".py")
 
 
@@ -385,6 +385,26 @@ def self_test() -> int:
                   f"errors={errors} share={share}")
             return 1
         demo_test.unlink()
+
+        top_spec = root / SPEC_ROOT / "packaging"
+        top_spec.mkdir(parents=True)
+        (top_spec / "spec.md").write_text(
+            "# spec\n#### Scenario: Tools are installed\n", encoding="utf-8")
+        packaging_tests = root / "tests" / "packaging"
+        packaging_tests.mkdir(parents=True)
+        packaging_test = packaging_tests / "contract_test.py"
+        packaging_test.write_text(
+            "# @scenario packaging#Tools are installed\n", encoding="utf-8")
+        rows, errors, _share, _stats, _ratchet = evaluate(root, check=False)
+        if errors or not any(row[0] == "packaging" and
+                             row[1] == "Tools are installed" for row in rows):
+            print(f"self-test FAILED: top-level capability annotation not accepted: "
+                  f"errors={errors} rows={rows}")
+            return 1
+        packaging_test.unlink()
+        packaging_tests.rmdir()
+        (top_spec / "spec.md").unlink()
+        top_spec.rmdir()
 
         (root / "tests/core/core_test.cpp").write_text(
             "// @scenario core/result#Missing scenario\n", encoding="utf-8")

@@ -9,8 +9,8 @@
 
 #include <nlohmann/json.hpp>
 
+#include <nexigen/chrono/timestamp.hpp>
 #include <nexigen/core/http_parse.hpp>
-#include <nexigen/exec/process/sys_helpers.hpp>
 #include <nexigen/hub/discovery.hpp>
 #include <nexigen/hub/gap_marker.hpp>
 #include <nexigen/hub/hub_tree.hpp>
@@ -27,7 +27,11 @@ using detail::sse_gap;
 using detail::sse_headers;
 using detail::sse_record;
 using detail::sse_tree_event;
-using nexigen::exec::monotonic_now_ns;
+
+[[nodiscard]] inline std::uint64_t monotonic_now_ns() noexcept {
+    const auto now = nexigen::chrono::Timestamp::now();
+    return now ? now->nanoseconds() : 0U;
+}
 
 void append_chunked(std::string& output, std::string_view data) noexcept {
     if (data.empty()) {

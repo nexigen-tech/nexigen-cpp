@@ -7,6 +7,7 @@
 #include <cstdio>
 
 #include <nexigen/contracts/app_state.hpp>
+#include <nexigen/logging/console_logger.hpp>
 #include <nexigen/logging/null_logger.hpp>
 #include <nexigen/metrics/metric_provider.hpp>
 #include <nexigen/metrics/null_metric_sink.hpp>

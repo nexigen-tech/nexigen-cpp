@@ -36,7 +36,7 @@
 #include <nexigen/exec/resource/detail/cpu_validation.hpp>
 #include <nexigen/exec/instance/detail/instance_stop.hpp>
 #include <nexigen/exec/process/detail/path_utils.hpp>
-#include <nexigen/exec/process/sys_helpers.hpp>
+#include <nexigen/exec/detail/sys_helpers.hpp>
 #include <nexigen/exec/process/executable_digest.hpp>
 #include <nexigen/exec/instance/instance_lifecycle.hpp>
 #include <nexigen/exec/control/execution_manager.hpp>

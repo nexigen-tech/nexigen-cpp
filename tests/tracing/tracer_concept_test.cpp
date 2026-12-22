@@ -4,6 +4,22 @@
 
 namespace {
 
+// @scenario tracing/tracer-provider#Factory-only construction is pinned at compile time
+static_assert(!std::is_default_constructible_v<tracing::ScopedSpan<64, 4>>);
+static_assert(
+    !std::is_constructible_v<tracing::ScopedSpan<64, 4>, std::string_view, tracing::SpanKind>);
+static_assert(!std::is_default_constructible_v<tracing::Tracer<64, 4>>);
+static_assert(!std::is_constructible_v<tracing::Tracer<64, 4>, const char*>);
+static_assert(!std::is_constructible_v<tracing::SpanPasskey>);
+
+template <class T>
+concept HasTracingFromJson =
+    requires(const nlohmann::json& json, T& value) { tracing::from_json(json, value); };
+// @scenario tracing/tracer-provider#Live provider objects are not deserializable
+static_assert(!HasTracingFromJson<tracing::TracerProvider<64, 4>>);
+static_assert(!HasTracingFromJson<tracing::Tracer<64, 4>>);
+static_assert(HasTracingFromJson<tracing::DroppedStats>);
+
 struct FullTracerModel {
     struct Guard {
         bool set_attribute(std::string_view, int) noexcept { return false; }

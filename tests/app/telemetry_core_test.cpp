@@ -689,6 +689,12 @@ void test_infrastructure_tick_allocation() {
     if (!infra) {
         return;
     }
+    const std::string core_header = read_source_file("include/nexigen/app/telemetry_core.hpp");
+    const std::string core_source = read_source_file("src/app/telemetry_core.cpp");
+    NX_CHECK(core_header.find("parse_command_line") == std::string::npos);
+    NX_CHECK(core_header.find("make_app_settings_paths") == std::string::npos);
+    NX_CHECK(core_source.find("parse_command_line") == std::string::npos);
+    NX_CHECK(core_source.find("make_app_settings_paths") == std::string::npos);
     NX_CHECK(infra->initialize(test_settings()).has_value());
     int ticks = 0;
     [[maybe_unused]] const std::size_t before = ::mallinfo2().uordblks;
@@ -701,6 +707,7 @@ void test_infrastructure_tick_allocation() {
     [[maybe_unused]] const std::size_t after = ::mallinfo2().uordblks;
     NX_CHECK(reason == app::StopReason::Requested);
 #ifndef NX_SANITIZER_BUILD
+    // @scenario app/command-line#Tick path is unaffected
     NX_CHECK(after == before);
 #endif
     NX_CHECK(infra->shutdown().has_value());

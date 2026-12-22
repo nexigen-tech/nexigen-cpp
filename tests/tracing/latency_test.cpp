@@ -217,6 +217,7 @@ void test_latency_report(tracing::TracerProvider<1024, 1>* bench, std::size_t ar
     // The spec numbers: lifecycle median <= 20 ns, short-circuit <= 2 ns
     // (with the harness's rdtsc-pair tolerance). No lower bound on the
     // short-circuit: it can sit under pair resolution and read as ~0/-1 ns.
+    // @scenario tracing/tracer-provider#Start-span latency benchmarks are unchanged
     NX_CHECK(best_lifecycle_ns <= 20.0);
     NX_CHECK(best_short_ns <= 2.0);
 #else

@@ -18,6 +18,8 @@ int main() {
     run_hub_http_server_suites();
     run_hub_http_internals_suites();
 
+    // @scenario hub/http-api#Existing HTTP API tests pass unchanged
+    NX_CHECK(g_failures == 0);
     std::printf("total: %d checks, %d failed\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

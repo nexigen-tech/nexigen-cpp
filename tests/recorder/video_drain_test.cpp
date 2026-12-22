@@ -574,7 +574,7 @@ void test_video_drain_discovery_failures() {
 int main() {
     // Exercise the compiled warning sink so its one-line coverage stays with
     // the recorder contract (the header no longer calls fprintf).
-    nexigen::recorder::detail::warn_video_drain("video drain warning sink check");
+    nexigen::recorder::warn_video_drain("video drain warning sink check");
     test_video_drain_roundtrip();
     test_video_drain_discovers_two_streams();
     test_video_drain_parse_edges();

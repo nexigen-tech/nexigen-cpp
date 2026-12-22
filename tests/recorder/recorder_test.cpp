@@ -1,6 +1,7 @@
 // nexigen::recorder — unit tests.
 #include <type_traits>
 #include <bit>
+#include <atomic>
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -39,6 +40,44 @@
 #include <nexigen/recorder/time_base_session_bridge.hpp>
 #include <nexigen/tracing/span_frame.hpp>
 #include <nexigen/recorder/wire_types.hpp>
+
+namespace {
+
+std::atomic<bool> g_count_allocations{false};
+std::atomic<std::size_t> g_allocation_count{0};
+
+} // namespace
+
+void* operator new(std::size_t size) {
+    void* pointer = std::malloc(size == 0U ? 1U : size);
+    if (pointer == nullptr) {
+        std::abort();
+    }
+    if (g_count_allocations.load(std::memory_order_relaxed)) {
+        g_allocation_count.fetch_add(1U, std::memory_order_relaxed);
+    }
+    return pointer;
+}
+
+void* operator new[](std::size_t size) {
+    return ::operator new(size);
+}
+
+void operator delete(void* pointer) noexcept {
+    std::free(pointer);
+}
+
+void operator delete(void* pointer, std::size_t) noexcept {
+    std::free(pointer);
+}
+
+void operator delete[](void* pointer) noexcept {
+    std::free(pointer);
+}
+
+void operator delete[](void* pointer, std::size_t) noexcept {
+    std::free(pointer);
+}
 
 namespace {
 
@@ -124,15 +163,70 @@ void test_settings_roundtrip() {
     const nlohmann::json j = settings;
     nexigen::recorder::StorageSettings decoded{};
     nexigen::recorder::from_json(j, decoded);
+    // @scenario recorder/raw-storage#Settings round-trip
     NX_CHECK(decoded.session_id == settings.session_id);
     NX_CHECK(decoded.max_segment_bytes == settings.max_segment_bytes);
     NX_CHECK(decoded.video_crc == nexigen::recorder::VideoCrcMode::PerFrame);
+    nexigen::recorder::StorageSettings hostile = settings;
+    nexigen::recorder::from_json(nlohmann::json{{"max_segment_bytes", "bad"}}, hostile);
+    NX_CHECK(hostile.max_segment_bytes == settings.max_segment_bytes);
     NX_CHECK(!settings.to_string().empty());
     nexigen::recorder::StorageSettings unsafe = settings;
     unsafe.session_layout = "../outside";
     NX_CHECK(!unsafe.validate().has_value());
     unsafe.session_layout = "{session_id}";
     NX_CHECK(unsafe.validate().has_value());
+}
+
+void verify_manifest_surfaces(const std::string& root,
+                              const nexigen::recorder::SessionManifest& live,
+                              const nexigen::recorder::SchemaDeclare& log_schema,
+                              const nexigen::recorder::SessionManifest& decoded) {
+    // @scenario recorder/raw-storage#New session creates the triplet and manifest
+    NX_CHECK(std::filesystem::exists(root + "/sess/session.json"));
+    NX_CHECK(!live.segments.empty());
+    if (!live.segments.empty()) {
+        const auto& first_segment = live.segments.front();
+        NX_CHECK(std::filesystem::exists(root + "/sess/" + first_segment.rec_path));
+        NX_CHECK(std::filesystem::exists(root + "/sess/" + first_segment.idx_path));
+        NX_CHECK(std::filesystem::exists(root + "/sess/" + first_segment.vid_path));
+    }
+    // @scenario recorder/raw-storage#Rotation updates the manifest
+    NX_CHECK(live.segments.size() > 1U);
+    NX_CHECK(live.segments.front().closed);
+    NX_CHECK(live.segments.front().records > 0U);
+    NX_CHECK(std::filesystem::exists(root + "/sess/" + live.segments.back().rec_path));
+    // @scenario recorder/raw-storage#Declarations carry no external references
+    NX_CHECK(!decoded.schemas.empty());
+    if (!decoded.schemas.empty()) {
+        NX_CHECK(decoded.schemas[0].data == log_schema.data);
+    }
+    // @scenario recorder/raw-storage#unscoped session has an empty run_id
+    NX_CHECK(decoded.run_id.empty());
+}
+
+void verify_capture_times(const std::vector<nexigen::recorder::VideoFrameRef>& references) {
+    // @scenario recorder/raw-storage#Capture time survives storage
+    for (std::size_t i = 0; i < references.size(); ++i) {
+        NX_CHECK(references[i].capture_mono_ns == 1'000'000 + i * 20'000'000);
+    }
+}
+
+void verify_copied_session(const nexigen::recorder::SessionReader& reader) {
+    // @scenario recorder/raw-storage#Copy session and converter only
+    const auto copied_datasets = reader.datasets();
+    NX_CHECK(copied_datasets.has_value() && copied_datasets->size() == 2);
+    if (copied_datasets.has_value() && !copied_datasets->empty()) {
+        NX_CHECK(!(*copied_datasets)[0].fields.empty());
+    }
+    const auto visitor = [](void* context, const nexigen::recorder::RecordHeader& /*header*/,
+                            std::span<const std::byte> /*payload*/, std::uint64_t /*offset*/) {
+        ++static_cast<std::uint64_t*>(context)[0];
+        return true;
+    };
+    std::uint64_t copied_records = 0;
+    NX_CHECK(reader.for_each(1, true, 0, 0, false, visitor, &copied_records).has_value());
+    NX_CHECK(copied_records == 120);
 }
 
 void test_write_read_roundtrip() {
@@ -229,12 +323,18 @@ void test_write_read_roundtrip() {
             static_cast<std::uint16_t>(nexigen::recorder::BitstreamFormat::AnnexB);
         NX_CHECK(writer->append_video(2, config, reference, frame).has_value());
     }
+    // @scenario recorder/raw-storage#Unclosed segment is visible
+    NX_CHECK(!writer->manifest().segments.empty());
+    NX_CHECK(!writer->manifest().segments.back().closed);
+    NX_CHECK(!writer->manifest().clean_close);
     NX_CHECK(writer->close().has_value());
 
     const auto manifest_json = nlohmann::json(writer->manifest());
     nexigen::recorder::SessionManifest decoded_manifest{};
     nexigen::recorder::from_json(manifest_json, decoded_manifest);
     NX_CHECK(decoded_manifest.session_id == "sess");
+    verify_manifest_surfaces(root, writer->manifest(), log_schema, decoded_manifest);
+    NX_CHECK(decoded_manifest.validate().has_value());
     NX_CHECK(decoded_manifest.schemas.size() == 2);
     NX_CHECK(decoded_manifest.channels.size() == 2);
     NX_CHECK(decoded_manifest.clean_close);
@@ -286,6 +386,7 @@ void test_write_read_roundtrip() {
     };
     NX_CHECK(reader->for_each(2, true, 0, 0, false, ref_visitor, &references).has_value());
     NX_CHECK(references.size() == 5);
+    verify_capture_times(references);
     std::uint64_t ranged = 0;
     const auto range_visitor = [](void* context, const nexigen::recorder::RecordHeader& /*header*/,
                                   std::span<const std::byte> /*payload*/,
@@ -322,8 +423,7 @@ void test_write_read_roundtrip() {
     const auto copied_reader = nexigen::recorder::SessionReader::open(copied);
     NX_CHECK(copied_reader.has_value());
     if (copied_reader.has_value()) {
-        const auto copied_datasets = copied_reader->datasets();
-        NX_CHECK(copied_datasets.has_value() && copied_datasets->size() == 2);
+        verify_copied_session(*copied_reader);
     }
 
     if (std::getenv("NEXIGEN_RECORDER_KEEP") == nullptr) {
@@ -389,6 +489,7 @@ void test_retention_and_truncation() {
     const std::uint32_t segment_seq = reader->manifest().segments.front().seq;
     std::filesystem::remove(
         reader->directory() + "/" + reader->manifest().segments.front().idx_path, error);
+    // @scenario recorder/raw-storage#Missing index is rebuilt
     const auto rebuilt = reader->recover_index(segment_seq);
     NX_CHECK(rebuilt.has_value() && !rebuilt->empty());
 
@@ -445,7 +546,13 @@ void test_verify_footer_diagnostics() {
         return;
     }
     const nexigen::recorder::SegmentInfo segment = shared->manifest().segments.back();
+    // @scenario recorder/raw-storage#Clean footer validates
     NX_CHECK(segment.closed);
+    {
+        std::uint64_t verified_records = 0;
+        std::uint64_t verified_gaps = 0;
+        NX_CHECK(shared->verify(verified_records, verified_gaps).has_value());
+    }
 
     const auto copy_session = [&](std::string_view tag) {
         const std::string target = root + "/" + std::string(tag);
@@ -593,6 +700,7 @@ void test_video_gap() {
     schema2.encoding = "jsonschema";
     schema2.data = json_bytes(R"({"fields":[]})");
     NX_CHECK(writer->declare_schema(schema2).has_value());
+    // @scenario recorder/raw-storage#Schema change creates a new channel
     const auto first_id = writer->declare_channel(
         "test/camera", 1, nexigen::recorder::DatasetKind::Video, "nexigen.pod");
     NX_CHECK(first_id.has_value() && *first_id == 1);
@@ -804,6 +912,7 @@ void test_video_refs_survive_retention() {
 
     const auto& kept = writer->manifest().segments;
     NX_CHECK(!kept.empty());
+    // @scenario recorder/raw-storage#Circular retention keeps the active segment
     NX_CHECK(kept.front().seq > 0U); // retention removed the leading segments
     if (kept.empty()) {
         return;
@@ -924,6 +1033,7 @@ void test_crc32c_hardware_matches_table() {
         return true;
     };
     NX_CHECK(reader->for_each(*channel, true, 0, 0, false, visitor, &state).has_value());
+    // @scenario recorder/raw-storage#CRC uses the accelerated path
     NX_CHECK(state.records == sizes.size());
     NX_CHECK(state.mismatches == 0U);
     std::filesystem::remove_all(root, error);
@@ -976,11 +1086,18 @@ void test_index_channel_mask() {
     std::ifstream index(root + "/sess/" + segment.idx_path, std::ios::binary);
     NX_CHECK(index.good());
     std::uint64_t mask_union = 0;
+    bool saw_interval = false;
     nexigen::recorder::IndexEntry entry{};
+    // @scenario recorder/raw-storage#Index entry bounds an interval
     while (index.read(reinterpret_cast<char*>(&entry), sizeof(entry))) {
         NX_CHECK((entry.channel_mask & 1ULL) == 0U); // channel 0 is metadata-only
+        NX_CHECK(entry.rec_offset < entry.end_rec_offset);
+        NX_CHECK(entry.min_event_ns <= entry.max_event_ns);
+        NX_CHECK(entry.record_count > 0U);
+        saw_interval = true;
         mask_union |= entry.channel_mask;
     }
+    NX_CHECK(saw_interval);
     NX_CHECK((mask_union & (1ULL << 1U)) != 0U);
     NX_CHECK((mask_union & (1ULL << 2U)) != 0U);
     std::filesystem::remove_all(root, error);
@@ -1026,6 +1143,7 @@ void test_low_disk_rotation() {
     const std::vector<std::byte> payload(16);
     const auto blocked =
         writer->append(nexigen::recorder::RecordType::ComPayload, *channel, payload, 0U, 0U, 1);
+    // @scenario recorder/raw-storage#Low disk stops rotation cleanly
     NX_CHECK(!blocked.has_value());
     NX_CHECK(blocked.error() == nexigen::core::ErrorCode::ResourceExhausted);
     NX_CHECK(writer->manifest().clean_close);
@@ -1091,6 +1209,22 @@ void test_out_of_order_events() {
     }
     NX_CHECK(writer->close().has_value());
 
+    // @scenario recorder/raw-storage#Out-of-order event times are tolerated
+    {
+        const auto& segment = writer->manifest().segments.front();
+        std::ifstream index(root + "/sess/" + segment.idx_path, std::ios::binary);
+        NX_CHECK(index.good());
+        std::uint64_t min_event = std::numeric_limits<std::uint64_t>::max();
+        std::uint64_t max_event = 0U;
+        nexigen::recorder::IndexEntry entry{};
+        while (index.read(reinterpret_cast<char*>(&entry), sizeof(entry))) {
+            min_event = std::min(min_event, entry.min_event_ns);
+            max_event = std::max(max_event, entry.max_event_ns);
+        }
+        NX_CHECK(min_event == 50U);
+        NX_CHECK(max_event == 150U);
+    }
+
     auto reader = nexigen::recorder::SessionReader::open(root + "/sess");
     NX_CHECK(reader.has_value());
     if (!reader.has_value()) {
@@ -1102,6 +1236,7 @@ void test_out_of_order_events() {
         ++*static_cast<std::size_t*>(context);
         return true;
     };
+    // @scenario recorder/raw-storage#Time-range lookup uses the index
     NX_CHECK(reader->for_each(*channel, true, 0, 120, true, visitor, &count).has_value());
     NX_CHECK(count == 3U);
     count = 0;
@@ -1163,6 +1298,7 @@ void test_large_video_frame() {
     NX_CHECK(writer->append_video(*channel, config, reference, frame).has_value());
 
     std::vector<std::byte> oversized(128U * 1024U);
+    // @scenario recorder/raw-storage#Buffers are sized at start
     NX_CHECK(!writer->append_video(*channel, config, reference, oversized).has_value());
     NX_CHECK(writer->close().has_value());
 
@@ -1377,6 +1513,7 @@ void test_multi_segment_video_refs() {
 
 void test_builtin_frame_descriptors() {
     using namespace nexigen;
+    // @scenario recorder/raw-storage#Layout drift fails the build
     static_assert(sizeof(logging::LogFrame) == 256U);
     static_assert(offsetof(logging::LogFrame, payload) == 45U);
     static_assert(sizeof(metrics::MetricFrame) == 4488U);
@@ -1387,6 +1524,13 @@ void test_builtin_frame_descriptors() {
     static_assert(offsetof(tracing::SpanFrame, name) == 72U);
 
     const auto schemas = recorder::builtin_schemas();
+    // @scenario recorder/raw-storage#Descriptor remains self-contained
+    for (const auto& schema : schemas) {
+        NX_CHECK(!schema.data.empty());
+        const std::string descriptor_text(schema.data.begin(), schema.data.end());
+        NX_CHECK(descriptor_text.find("\"fields\"") != std::string::npos);
+        NX_CHECK(descriptor_text.find("http") == std::string::npos);
+    }
     auto find = [&schemas](std::string_view name) -> const recorder::SchemaDeclare* {
         for (const auto& schema : schemas) {
             if (schema.name == name) {
@@ -1409,16 +1553,20 @@ void test_builtin_frame_descriptors() {
         return false;
     };
 
+    // @scenario recorder/raw-storage#Log and span descriptors match their frames
     const recorder::SchemaDeclare* log = find("nexigen.log.LogFrame");
     NX_CHECK(log != nullptr);
     const auto log_fields = fields_of(*log);
     NX_CHECK(has_field(log_fields, "app_id", 8U, 16U));
     NX_CHECK(has_field(log_fields, "payload", 45U, 211U));
 
+    // @scenario recorder/raw-storage#Metrics descriptor is complete
     const recorder::SchemaDeclare* metric = find("nexigen.metrics.MetricFrame");
     NX_CHECK(metric != nullptr);
     const auto metric_fields = fields_of(*metric);
     NX_CHECK(has_field(metric_fields, "app_id", 0U, 16U));
+    NX_CHECK(has_field(metric_fields, "pid", 16U, 1U));
+    NX_CHECK(has_field(metric_fields, "timestamp_ns", 24U, 1U));
     NX_CHECK(has_field(metric_fields, "meter_name", 32U, 64U));
     NX_CHECK(has_field(metric_fields, "kind", 288U, 1U));
     NX_CHECK(has_field(metric_fields, "statistics_mean", 320U, 1U));
@@ -1448,9 +1596,12 @@ void test_builtins_and_config() {
             NX_CHECK(!schema.data.empty());
             NX_CHECK(schema.data_crc32c == nexigen::core::integrity::crc32c(schema.data));
         }
+        // @scenario recorder/raw-storage#Snapshot schema is self-contained
         if (schema.name == "nexigen.recorder.TimeSnapshot") {
             time_snapshot_found = true;
             NX_CHECK(!schema.data.empty());
+            const std::string snapshot_schema(schema.data.begin(), schema.data.end());
+            NX_CHECK(snapshot_schema.find("generation") != std::string::npos);
             NX_CHECK(schema.data_crc32c == nexigen::core::integrity::crc32c(schema.data));
         }
     }
@@ -1539,6 +1690,8 @@ void test_torn_every_byte() {
     const std::vector<char> original((std::istreambuf_iterator<char>(input)),
                                      std::istreambuf_iterator<char>());
     bool ok = true;
+    bool saw_partial_prefix = false;
+    // @scenario recorder/raw-storage#Torn record is rejected
     for (std::size_t length = 0; length <= original.size(); ++length) {
         std::ofstream output(path, std::ios::binary | std::ios::trunc);
         output.write(original.data(), static_cast<std::streamsize>(length));
@@ -1554,12 +1707,17 @@ void test_torn_every_byte() {
             ok = false;
             break;
         }
+        if (visited == 2U) {
+            saw_partial_prefix = true;
+        }
     }
     {
         std::ofstream output(path, std::ios::binary | std::ios::trunc);
         output.write(original.data(), static_cast<std::streamsize>(original.size()));
     }
     NX_CHECK(ok);
+    // @scenario recorder/raw-storage#Truncated tail yields a prefix
+    NX_CHECK(saw_partial_prefix);
 
     bool hostile_ok = false;
     for (std::size_t i = 0; i + sizeof(nexigen::recorder::RecordHeader) <= original.size(); ++i) {
@@ -1640,6 +1798,7 @@ void test_shard() {
     if (reader.has_value()) {
         std::uint64_t records = 0;
         std::uint64_t gaps = 0;
+        // @scenario recorder/raw-storage#Single writer owns the stream
         NX_CHECK(reader->verify(records, gaps).has_value());
         NX_CHECK(records >= 3);
     }
@@ -1852,6 +2011,7 @@ void test_payload_decoder_extended() {
     }
 
     // Missing descriptors are named errors per encoding.
+    // @scenario recorder/raw-storage#Missing decoding metadata is an error
     const auto proto_empty = nexigen::recorder::decode_payload("protobuf", {}, {}, proto);
     NX_CHECK(!proto_empty.has_value());
     if (!proto_empty.has_value()) {
@@ -1991,6 +2151,7 @@ void test_time_sync_record() {
             return true;
         };
         NX_CHECK(reader->for_each(0, false, 0, 0, false, visitor, &state).has_value());
+        // @scenario recorder/raw-storage#Time calibration travels with the session
         NX_CHECK(state.found);
         NX_CHECK(state.offset == offset);
     }
@@ -2050,6 +2211,7 @@ void test_publisher_epochs() {
     NX_CHECK(reader.has_value());
     if (reader.has_value()) {
         const auto epochs = reader->publisher_epochs();
+        // @scenario recorder/raw-storage#Publisher restart is an epoch
         NX_CHECK(epochs.has_value() && epochs->size() == 3);
         if (epochs.has_value() && epochs->size() == 3) {
             NX_CHECK((*epochs)[0].publisher_id == 7);
@@ -2118,6 +2280,7 @@ void test_segment_only_open() {
     NX_CHECK(reader.has_value());
     if (reader.has_value()) {
         const auto datasets = reader->datasets();
+        // @scenario recorder/raw-storage#A segment is self-describing
         NX_CHECK(datasets.has_value() && datasets->size() == 1);
         std::uint64_t visited = 0;
         const auto visitor = [](void* context, const nexigen::recorder::RecordHeader& /*header*/,
@@ -2344,6 +2507,7 @@ void test_time_base_history() {
              std::optional<std::uint64_t>{1'500U});
     NX_CHECK(!resolver.convert(7, 6, 1'500U, nexigen::chrono::k_realtime_domain_id).has_value());
 
+    // @scenario recorder/raw-storage#UTC is derived, not invented
     const auto utc = resolver.utc_from_canonical(2'500U);
     NX_CHECK(utc == std::optional<std::int64_t>{static_cast<std::int64_t>(kRealtimeBase + 500U)});
     NX_CHECK(
@@ -2367,6 +2531,7 @@ void test_time_base_history() {
              std::optional<std::int64_t>{static_cast<std::int64_t>(kRealtimeBase + 5'000U)});
     TimeBaseResolver gap_only{};
     NX_CHECK(gap_only.add(gap));
+    // @scenario recorder/raw-storage#Unresolvable instant is reported
     NX_CHECK(!gap_only.utc_from_canonical(7'000U).has_value()); // only the gap covers it
 
     // A recorded snapshot anchors the row active at its generation.
@@ -2393,6 +2558,7 @@ void test_time_base_history() {
     NX_CHECK(!snapshots.canonical_from_native(7, 5, 4'400U).has_value()); // row is too narrow
     snapshots.add_snapshot(snapshot);
     NX_CHECK(snapshots.snapshot_count() == 1U);
+    // @scenario recorder/raw-storage#Snapshot resolves a stored event
     NX_CHECK(snapshots.canonical_from_native(7, 5, 4'400U) ==
              std::optional<std::int64_t>{5'400});                         // 5000 + (4400 - 4000)
     NX_CHECK(!snapshots.canonical_from_native(7, 9, 4'400U).has_value()); // snapshot epoch differs
@@ -2420,6 +2586,7 @@ void test_time_base_history() {
     channel.schema_id = 8;
     channel.topic = "fpga/events";
     channel.message_encoding = "nexigen.pod";
+    // @scenario recorder/raw-storage#Channel declares its native domain
     NX_CHECK(channel.native_domain == "monotonic_raw"); // hub default
     channel.native_domain = "device";
     channel.domain_id = 7;
@@ -2484,9 +2651,11 @@ void test_time_base_history() {
         NX_CHECK(reader.has_value());
         if (reader.has_value()) {
             const auto& manifest = reader->manifest();
+            // @scenario recorder/raw-storage#Session is bound to a boot epoch
             NX_CHECK(manifest.boot_token == "0123456789abcdef");
             NX_CHECK(manifest.boot_uuid == "01234567-89ab-cdef-0123-456789abcdef");
             NX_CHECK(manifest.time_base_epoch == 42U);
+            // @scenario recorder/raw-storage#session names its run
             NX_CHECK(manifest.run_id == "run-42");
             struct State {
                 bool base_found{false};
@@ -2522,6 +2691,7 @@ void test_time_base_history() {
             };
             NX_CHECK(reader->for_each(0, false, 0, 0, false, visitor, &state).has_value());
             NX_CHECK(state.base_found);
+            // @scenario recorder/raw-storage#Snapshot is a first-class record
             NX_CHECK(state.snapshot_found);
             NX_CHECK(state.base_crc != 0U);
             NX_CHECK(state.snapshot_crc != 0U);
@@ -2534,6 +2704,12 @@ void test_time_base_history() {
             NX_CHECK(state.snapshot.monotonic_raw_ns == 5'000U);
             NX_CHECK(state.snapshot.domain_count == 1U);
             NX_CHECK(state.snapshot.domains[0].value == 4'000U);
+            // @scenario recorder/raw-storage#History travels with the session
+            TimeBaseResolver stored{};
+            NX_CHECK(stored.add(state.entry));
+            stored.add_snapshot(state.snapshot);
+            NX_CHECK(stored.canonical_from_native(7U, 5U, 4'400U) ==
+                     std::optional<std::int64_t>{5'400});
         }
     }
     std::filesystem::remove_all(root, error);
@@ -2576,8 +2752,10 @@ void test_time_base_session_bridge() {
     block.last_snapshot.generation = 1U;
     block.last_snapshot.sync_mode = nexigen::chrono::SyncMode::PtpSynced;
 
+    // @scenario recorder/raw-storage#Every change is recorded
     NX_CHECK(bridge.record(block));
     NX_CHECK(bridge.recorded_entries() == 1U);
+    // @scenario recorder/raw-storage#Every second is snapshotted
     NX_CHECK(bridge.recorded_snapshots() == 1U);
     // The same generation is recorded once.
     NX_CHECK(bridge.record(block));
@@ -2593,6 +2771,7 @@ void test_time_base_session_bridge() {
     // A lost base becomes an explicit gap entry with no rows.
     block.generation = 6U;
     block.status = nexigen::chrono::TimeBaseStatus::Lost;
+    // @scenario recorder/raw-storage#Daemon downtime is a gap
     NX_CHECK(bridge.record(block));
     NX_CHECK(bridge.recorded_entries() == 3U);
 
@@ -2639,6 +2818,7 @@ void check_wire_struct_serialization() {
 
     using namespace nexigen::recorder;
 
+    // @scenario recorder/raw-storage#Enums round-trip
     check_recorder_enum_vocabulary<RecorderFormat>();
     check_recorder_enum_vocabulary<TimeDomain>();
     check_recorder_enum_vocabulary<RecordType>();
@@ -2650,6 +2830,17 @@ void check_wire_struct_serialization() {
     check_recorder_enum_vocabulary<RetentionPolicy>();
     check_recorder_enum_vocabulary<ExportFormat>();
     check_recorder_enum_vocabulary<VideoExportFormat>();
+    for (const auto& entry : nexigen::core::EnumTraits<nexigen::chrono::TimeDomainClass>::entries) {
+        NX_CHECK(nexigen::chrono::to_string(entry.value) == entry.name);
+        nexigen::chrono::TimeDomainClass parsed{};
+        NX_CHECK(nexigen::chrono::from_string(entry.name, parsed));
+        NX_CHECK(parsed == entry.value);
+        NX_CHECK(std::format("{}", entry.value) == entry.name);
+        const nlohmann::json encoded = entry.value;
+        nexigen::chrono::TimeDomainClass decoded{};
+        nexigen::chrono::from_json(encoded, decoded);
+        NX_CHECK(decoded == entry.value);
+    }
 
     RecordHeader header{};
     header.magic = kRecordMagic;
@@ -2764,6 +2955,44 @@ void check_wire_struct_serialization() {
         NX_CHECK(back.mono_ns == 5U && back.utc_offset_ns == 100U);
     }
 
+    // @scenario recorder/raw-storage#Snapshot round-trip
+    nexigen::chrono::TimeSnapshot snapshot{};
+    snapshot.generation = 9U;
+    snapshot.boot_token = 0x1234U;
+    snapshot.sync_mode = nexigen::chrono::SyncMode::PtpSynced;
+    snapshot.status = nexigen::chrono::TimeBaseStatus::Ready;
+    snapshot.service_flags = nexigen::chrono::ServiceFlag::PhcPresent |
+                             nexigen::chrono::ServiceFlag::DeclaredDomainsComplete;
+    snapshot.monotonic_raw_ns = 123U;
+    snapshot.domain_count = 2U;
+    snapshot.domains[0].domain_id = 7U;
+    snapshot.domains[0].domain_class = nexigen::chrono::TimeDomainClass::DeviceClock;
+    snapshot.domains[0].lock = nexigen::chrono::LockState::Locked;
+    snapshot.domains[0].epoch = 5U;
+    snapshot.domains[0].value = 4'000U;
+    snapshot.domains[1].domain_id = nexigen::chrono::k_realtime_domain_id;
+    snapshot.domains[1].domain_class = nexigen::chrono::TimeDomainClass::SystemClock;
+    snapshot.domains[1].lock = nexigen::chrono::LockState::FreeRun;
+    snapshot.domains[1].epoch = 1U;
+    snapshot.domains[1].value = 5'000U;
+    const nlohmann::json snapshot_json = snapshot;
+    nexigen::chrono::TimeSnapshot snapshot_back{};
+    nexigen::chrono::from_json(snapshot_json, snapshot_back);
+    NX_CHECK(snapshot_back.generation == snapshot.generation);
+    NX_CHECK(snapshot_back.boot_token == snapshot.boot_token);
+    NX_CHECK(snapshot_back.sync_mode == snapshot.sync_mode);
+    NX_CHECK(snapshot_back.status == snapshot.status);
+    NX_CHECK(snapshot_back.service_flags.has(nexigen::chrono::ServiceFlag::PhcPresent));
+    NX_CHECK(
+        snapshot_back.service_flags.has(nexigen::chrono::ServiceFlag::DeclaredDomainsComplete));
+    NX_CHECK(snapshot_back.domain_count == 2U);
+    NX_CHECK(snapshot_back.domains[0].domain_id == 7U);
+    NX_CHECK(snapshot_back.domains[0].epoch == 5U);
+    NX_CHECK(snapshot_back.domains[0].value == 4'000U);
+    NX_CHECK(snapshot_back.domains[0].lock == nexigen::chrono::LockState::Locked);
+    NX_CHECK(snapshot_back.domains[1].domain_class ==
+             nexigen::chrono::TimeDomainClass::SystemClock);
+
     SegmentFooter footer{};
     footer.magic = kFooterMagic;
     footer.version = kFormatVersion;
@@ -2786,6 +3015,7 @@ void check_wire_struct_serialization() {
 
 void check_declaration_and_manifest_serialization() {
     using namespace nexigen::recorder;
+    // @scenario recorder/raw-storage#Manifest, segment, and declarations round-trip
     SchemaDeclare schema{};
     schema.id = 5U;
     schema.name = "test.Schema";
@@ -2860,6 +3090,7 @@ void check_declaration_and_manifest_serialization() {
     manifest.boot_token = "0123456789abcdef";
     manifest.boot_uuid = "01234567-89ab-cdef-0123-456789abcdef";
     manifest.time_base_epoch = 7U;
+    manifest.run_id = "run-42";
     manifest.settings.session_root = "/tmp";
     manifest.settings.session_id = "sess";
     manifest.schemas.push_back(schema);
@@ -2874,6 +3105,8 @@ void check_declaration_and_manifest_serialization() {
         from_json(j, back);
         NX_CHECK(back.session_id == "sess" && back.time_domain == TimeDomain::MonotonicRaw);
         NX_CHECK(back.boot_uuid == manifest.boot_uuid && back.time_base_epoch == 7U);
+        // @scenario recorder/raw-storage#run_id round-trips
+        NX_CHECK(back.run_id == "run-42");
         NX_CHECK(back.schemas.size() == 1U && back.channels.size() == 1U);
         NX_CHECK(back.segments.size() == 1U && back.clean_close);
         NX_CHECK(back.validate().has_value());
@@ -3179,6 +3412,15 @@ void test_session_writer_error_paths() {
     }
     NX_CHECK(!writer->manifest().session_id.empty());
     NX_CHECK(writer->current_segment_seq() == 0U);
+    // @scenario recorder/raw-storage#Valid nested layout is created
+    bool nested_session_found = false;
+    for (const auto& entry : std::filesystem::recursive_directory_iterator(root)) {
+        if (entry.is_regular_file() && entry.path().filename() == "session.json") {
+            nested_session_found = entry.path().parent_path() != std::filesystem::path(root);
+            break;
+        }
+    }
+    NX_CHECK(nested_session_found);
 
     nexigen::recorder::SchemaDeclare schema{};
     schema.id = 1;
@@ -3374,12 +3616,21 @@ void test_session_reader_error_paths() {
     };
 
     // A corrupt payload CRC is diagnosed with its segment and offset.
+    // @scenario recorder/raw-storage#Header and payload are validated
     auto corrupted = original;
     corrupted[static_cast<std::size_t>(payload_offset)] ^= 0x5A;
     write_bytes(corrupted);
     NX_CHECK(!reader->verify(records, gaps, &failure).has_value());
     NX_CHECK(failure.segment_seq == segment.seq);
     NX_CHECK(failure.offset > 0U);
+    write_bytes(original);
+    NX_CHECK(reader->verify(records, gaps).has_value());
+
+    auto corrupt_header = original;
+    corrupt_header[static_cast<std::size_t>(payload_offset) - sizeof(RecordHeader) + 4U] ^= 0x5A;
+    write_bytes(corrupt_header);
+    NX_CHECK(!reader->verify(records, gaps, &failure).has_value());
+    NX_CHECK(failure.segment_seq == segment.seq);
     write_bytes(original);
     NX_CHECK(reader->verify(records, gaps).has_value());
 
@@ -3638,6 +3889,7 @@ void test_declaration_validation_errors() {
     settings.session_id = "bad id";
     NX_CHECK(!settings.validate().has_value());
     settings = StorageSettings{};
+    // @scenario recorder/raw-storage#Traversal is rejected
     settings.session_id = "../evil";
     NX_CHECK(!settings.validate().has_value());
     settings = StorageSettings{};
@@ -3715,6 +3967,7 @@ void test_declaration_validation_errors() {
     manifest.schemas = {schema};
     manifest.schemas = {schema};
     manifest.channels = {channel};
+    // @scenario recorder/raw-storage#Unknown schema is explicit
     manifest.channels[0].schema_id = 9U;
     NX_CHECK(!manifest.validate().has_value()); // missing schema
     manifest.channels[0].schema_id = 1U;
@@ -4141,6 +4394,183 @@ void test_export_selection_roundtrip() {
     NX_CHECK(nexigen::recorder::to_string(reason) == "IoBackpressure");
 }
 
+[[nodiscard]] std::filesystem::path repository_root() {
+    std::filesystem::path root =
+        std::filesystem::path(__FILE__).parent_path().parent_path().parent_path();
+    if (!std::filesystem::exists(root / "src/recorder/CMakeLists.txt")) {
+        root = std::filesystem::current_path();
+        while (root.has_parent_path() &&
+               !std::filesystem::exists(root / "src/recorder/CMakeLists.txt")) {
+            root = root.parent_path();
+        }
+    }
+    return root;
+}
+
+[[nodiscard]] std::string read_text_file(const std::filesystem::path& path) {
+    std::ifstream input(path);
+    return std::string(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>());
+}
+
+void test_steady_state_no_allocation() {
+    const std::string root = temp_root() + "-steady";
+    std::error_code error;
+    std::filesystem::remove_all(root, error);
+    std::filesystem::create_directories(root, error);
+    nexigen::recorder::StorageSettings settings{};
+    settings.session_root = root;
+    settings.session_id = "steady";
+    settings.max_segment_bytes = 1U << 20U;
+    settings.write_buffer_bytes = 64U * 1024U;
+    settings.index_buffer_bytes = 4096U;
+    settings.index_stride_bytes = 4096U;
+    settings.index_interval_ns = 1U;
+    settings.max_record_bytes = 4096U;
+    settings.min_free_bytes = 0U;
+    auto writer = nexigen::recorder::SessionWriter::create(settings);
+    NX_CHECK(writer.has_value());
+    if (!writer.has_value()) {
+        return;
+    }
+    nexigen::recorder::SchemaDeclare schema{};
+    schema.id = 1;
+    schema.name = "test.Steady";
+    schema.encoding = "jsonschema";
+    schema.data = json_bytes(R"({"fields":[]})");
+    NX_CHECK(writer->declare_schema(schema).has_value());
+    const auto channel = writer->declare_channel(
+        "test/steady", 1, nexigen::recorder::DatasetKind::Telemetry, "nexigen.pod");
+    NX_CHECK(channel.has_value());
+    if (!channel.has_value()) {
+        return;
+    }
+    std::vector<std::byte> payload(256, std::byte{0x5A});
+    for (std::uint64_t i = 0; i < 8U; ++i) {
+        NX_CHECK(
+            writer->append(nexigen::recorder::RecordType::ComPayload, *channel, payload, i, i, 1)
+                .has_value());
+    }
+    g_allocation_count.store(0U, std::memory_order_relaxed);
+    g_count_allocations.store(true, std::memory_order_relaxed);
+    for (std::uint64_t i = 8U; i < 72U; ++i) {
+        NX_CHECK(
+            writer->append(nexigen::recorder::RecordType::ComPayload, *channel, payload, i, i, 1)
+                .has_value());
+    }
+    g_count_allocations.store(false, std::memory_order_relaxed);
+    const std::size_t allocations = g_allocation_count.load(std::memory_order_relaxed);
+    // @scenario recorder/raw-storage#Steady state does not allocate
+    NX_CHECK(allocations == 0U);
+    NX_CHECK(writer->close().has_value());
+    std::filesystem::remove_all(root, error);
+}
+
+void test_record_never_spans_segments() {
+    const std::string root = temp_root() + "-span";
+    std::error_code error;
+    std::filesystem::remove_all(root, error);
+    std::filesystem::create_directories(root, error);
+    nexigen::recorder::StorageSettings settings{};
+    settings.session_root = root;
+    settings.session_id = "span";
+    settings.max_segment_bytes = 700U;
+    settings.write_buffer_bytes = 4096U;
+    settings.index_buffer_bytes = 4096U;
+    settings.index_stride_bytes = 4096U;
+    settings.index_interval_ns = 1U;
+    settings.max_record_bytes = 512U;
+    settings.min_free_bytes = 0U;
+    auto writer = nexigen::recorder::SessionWriter::create(settings);
+    NX_CHECK(writer.has_value());
+    if (!writer.has_value()) {
+        return;
+    }
+    nexigen::recorder::SchemaDeclare schema{};
+    schema.id = 1;
+    schema.name = "test.Span";
+    schema.encoding = "jsonschema";
+    schema.data = json_bytes(R"({"fields":[]})");
+    NX_CHECK(writer->declare_schema(schema).has_value());
+    const auto channel = writer->declare_channel(
+        "test/span", 1, nexigen::recorder::DatasetKind::Telemetry, "nexigen.pod");
+    NX_CHECK(channel.has_value());
+    if (!channel.has_value()) {
+        return;
+    }
+    std::vector<std::byte> payload(300, std::byte{0x33});
+    for (std::uint64_t i = 0; i < 6U; ++i) {
+        NX_CHECK(
+            writer->append(nexigen::recorder::RecordType::ComPayload, *channel, payload, i, i, 1)
+                .has_value());
+    }
+    NX_CHECK(writer->close().has_value());
+    auto reader = nexigen::recorder::SessionReader::open(root + "/span");
+    NX_CHECK(reader.has_value());
+    if (!reader.has_value()) {
+        return;
+    }
+    // @scenario recorder/raw-storage#Record never spans segments
+    const auto& segments = reader->manifest().segments;
+    NX_CHECK(segments.size() >= 2U);
+    for (const auto& segment : segments) {
+        NX_CHECK(nexigen::recorder::SessionReader::open_segment(reader->directory() + "/" +
+                                                                segment.rec_path)
+                     .has_value());
+    }
+    std::uint64_t records = 0;
+    std::uint64_t gaps = 0;
+    NX_CHECK(reader->verify(records, gaps).has_value());
+    std::size_t visited = 0;
+    const auto visitor = [](void* context, const nexigen::recorder::RecordHeader&,
+                            std::span<const std::byte>, std::uint64_t) {
+        ++*static_cast<std::size_t*>(context);
+        return true;
+    };
+    NX_CHECK(reader->for_each(*channel, true, 0, 0, false, visitor, &visited).has_value());
+    NX_CHECK(visited == 6U);
+    std::filesystem::remove_all(root, error);
+}
+
+void test_recorder_storage_boundary() {
+    const auto root = repository_root();
+    const std::string recorder_cmake = read_text_file(root / "src/recorder/CMakeLists.txt");
+    // @scenario recorder/raw-storage#Build without COM or media
+    NX_CHECK(recorder_cmake.find("add_library(nexigen_recorder") != std::string::npos);
+    NX_CHECK(recorder_cmake.find("nexigen_com") == std::string::npos);
+    NX_CHECK(recorder_cmake.find("nexigen_media") == std::string::npos);
+    const std::array<std::string_view, 3> com_bridge{"video_drain.hpp", "video_drain_stats.hpp",
+                                                     "video_subscription.hpp"};
+    for (const auto& entry :
+         std::filesystem::directory_iterator(root / "include/nexigen/recorder")) {
+        if (!entry.is_regular_file() || entry.path().extension() != ".hpp") {
+            continue;
+        }
+        const std::string name = entry.path().filename().string();
+        if (std::find(com_bridge.begin(), com_bridge.end(), name) != com_bridge.end()) {
+            continue;
+        }
+        const std::string text = read_text_file(entry.path());
+        NX_CHECK(text.find("nexigen/com/") == std::string::npos);
+        NX_CHECK(text.find("nexigen/media/") == std::string::npos);
+        NX_CHECK(text.find("iox2/") == std::string::npos);
+        NX_CHECK(text.find("#include <mcap") == std::string::npos);
+        NX_CHECK(text.find("ffmpeg") == std::string::npos);
+    }
+
+    const std::string export_main = read_text_file(root / "tools/nexigen-export/main.cpp");
+    // @scenario recorder/raw-storage#Converter uses the same reader
+    NX_CHECK(export_main.find("#include <nexigen/recorder/session_reader.hpp>") !=
+             std::string::npos);
+    NX_CHECK(export_main.find("SessionReader::open(") != std::string::npos);
+    NX_CHECK(export_main.find("nexigen/com/") == std::string::npos);
+    NX_CHECK(export_main.find("iceoryx2") == std::string::npos);
+
+    // @scenario recorder/raw-storage#Exported metadata lists every field
+    NX_CHECK(export_main.find("int run_info(") != std::string::npos);
+    NX_CHECK(export_main.find("dataset->fields") != std::string::npos);
+    NX_CHECK(export_main.find("field.to_string()") != std::string::npos);
+}
+
 } // namespace
 
 // Recorder daemon configuration (moved into nexigen::recorder by change
@@ -4263,6 +4693,9 @@ int main() {
     test_time_base_session_bridge();
     test_recorder_daemon_config();
     test_event_gap_tracker();
+    test_steady_state_no_allocation();
+    test_record_never_spans_segments();
+    test_recorder_storage_boundary();
     std::printf("recorder tests: %d checks, %d failed\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

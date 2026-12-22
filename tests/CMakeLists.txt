@@ -1451,6 +1451,15 @@ if(NEXIGEN_COMPLEXITY_PYTHON)
     set_tests_properties(nexigen_measurement_calibration_test PROPERTIES
         LABELS "quality" TIMEOUT 120)
 
+    # Compiler-free spec consistency test (ADR 0084): definition-of-done,
+    # compile-surface and public-surface values match their recorded authorities.
+    add_test(NAME nexigen_spec_consistency_test
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/tests/quality/spec_consistency_test.py"
+                --root "${PROJECT_SOURCE_DIR}")
+    set_tests_properties(nexigen_spec_consistency_test PROPERTIES
+        LABELS "quality" TIMEOUT 120)
+
     # Link-graph gate (spec quality/link-graph): the target-to-module table,
     # the include-versus-link rule, the rank direction and the shrink-only
     # baseline, with the same inputs as scripts/run-quality-gates.sh.
@@ -1541,6 +1550,17 @@ if(NEXIGEN_COMPLEXITY_PYTHON)
                 --build-dir "${CMAKE_BINARY_DIR}"
                 --cmake "${CMAKE_COMMAND}")
     set_tests_properties(nexigen_latency_isolation_test PROPERTIES
+        LABELS "quality" TIMEOUT 300)
+
+    # Packaging contract: tools ON generates install rules/targets for
+    # nexigen-exec and nexigen-hub, while tools OFF omits both (configure-only).
+    add_test(NAME nexigen_packaging_tests
+        COMMAND "${NEXIGEN_COMPLEXITY_PYTHON}"
+                "${PROJECT_SOURCE_DIR}/tests/packaging/packaging_contract_test.py"
+                --source-dir "${PROJECT_SOURCE_DIR}"
+                --build-dir "${CMAKE_BINARY_DIR}"
+                --cmake "${CMAKE_COMMAND}")
+    set_tests_properties(nexigen_packaging_tests PROPERTIES
         LABELS "quality" TIMEOUT 300)
 
     # Per-module CMake split equivalence (change module-surface): the current
@@ -1815,6 +1835,10 @@ else()
         COMMAND sh -c "echo 'latency isolation test: skipped (python3 not found)'; exit 77")
     set_tests_properties(nexigen_latency_isolation_test PROPERTIES
         SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 300)
+    add_test(NAME nexigen_packaging_tests
+        COMMAND sh -c "echo 'packaging contract test: skipped (python3 not found)'; exit 77")
+    set_tests_properties(nexigen_packaging_tests PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 300)
     add_test(NAME nexigen_test_matrix_runner_test
         COMMAND sh -c "echo 'test-matrix runner test: skipped (python3 not found)'; exit 77")
     set_tests_properties(nexigen_test_matrix_runner_test PROPERTIES
@@ -1842,6 +1866,10 @@ else()
     add_test(NAME nexigen_measurement_calibration_test
         COMMAND sh -c "echo 'measurement calibration test: skipped (python3 not found)'; exit 77")
     set_tests_properties(nexigen_measurement_calibration_test PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
+    add_test(NAME nexigen_spec_consistency_test
+        COMMAND sh -c "echo 'spec-consistency test: skipped (python3 not found)'; exit 77")
+    set_tests_properties(nexigen_spec_consistency_test PROPERTIES
         SKIP_RETURN_CODE 77 LABELS "quality" TIMEOUT 120)
     add_test(NAME nexigen_detail_privacy_gate
         COMMAND sh -c "echo 'detail-privacy: skipped (python3 not found)'; exit 77")

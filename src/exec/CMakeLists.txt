@@ -110,7 +110,6 @@ target_sources(nexigen_exec_manifest
         "../../include/nexigen/exec/process/process_lifecycle.hpp"
         "../../include/nexigen/exec/process/process_state.hpp"
         "../../include/nexigen/exec/process/process_type.hpp"
-        "../../include/nexigen/exec/process/sys_helpers.hpp"
         "../../include/nexigen/exec/process/terminated_by.hpp"
         "../../include/nexigen/exec/resource/admission_control.hpp"
         "../../include/nexigen/exec/resource/cgroup_budget.hpp"
@@ -129,6 +128,7 @@ target_sources(nexigen_exec_manifest
 )
 target_sources(nexigen_exec_manifest
     PRIVATE
+        "../../include/nexigen/exec/detail/sys_helpers.hpp"
         "../../include/nexigen/exec/process/detail/path_utils.hpp"
         "../../include/nexigen/exec/resource/detail/cpu_stat.hpp"
         "../../include/nexigen/exec/resource/detail/cpu_validation.hpp"

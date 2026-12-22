@@ -9,7 +9,7 @@
 
 #include <nexigen/contracts/app_state.hpp>
 #include <nexigen/exec/state/detail/state_client_helpers.hpp>
-#include <nexigen/exec/process/sys_helpers.hpp>
+#include <nexigen/exec/detail/sys_helpers.hpp>
 #include <nexigen/exec/control/execution_manager_logging.hpp>
 #include <nexigen/exec/process/exit_metadata.hpp>
 #include <nexigen/exec/instance/instance_file_io.hpp>

@@ -14,7 +14,7 @@
 #include <nexigen/logging/file_logger.hpp>
 #include <nexigen/logging/settings.hpp>
 #include <nexigen/exec/resource/detail/cpu_validation.hpp>
-#include <nexigen/exec/process/sys_helpers.hpp>
+#include <nexigen/exec/detail/sys_helpers.hpp>
 #include <nexigen/exec/instance/instance_lifecycle.hpp>
 #include <nexigen/exec/control/execution_manager_logging.hpp>
 

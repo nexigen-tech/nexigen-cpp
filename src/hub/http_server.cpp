@@ -14,9 +14,9 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
+#include <nexigen/chrono/timestamp.hpp>
 #include <nexigen/core/fault_injection.hpp>
 #include <nexigen/core/result.hpp>
-#include <nexigen/exec/process/sys_helpers.hpp>
 #include <nexigen/hub/discovery.hpp>
 #include <nexigen/hub/http_server.hpp>
 #include <nexigen/hub/streaming.hpp>
@@ -29,7 +29,10 @@ namespace nexigen::hub {
 
 namespace {
 
-using nexigen::exec::monotonic_now_ns;
+[[nodiscard]] inline std::uint64_t monotonic_now_ns() noexcept {
+    const auto now = nexigen::chrono::Timestamp::now();
+    return now ? now->nanoseconds() : 0U;
+}
 namespace http_limits = detail::http_limits;
 
 } // namespace

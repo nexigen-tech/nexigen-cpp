@@ -208,8 +208,8 @@ another `Iceoryx2Policy` tag is a custom policy and uses the definitions support
 `nexigen/app/detail/application_impl_state.hpp` SHALL delegate optional PHM/EM/SM supervision
 handle ownership, construction, reporting and release to `detail::ApplicationSupervision`
 declared in the same header, so the lifecycle body does not own those handles directly. The
-public `nexigen/app/application.hpp` API, 25-header closure and ≤ 50 budget SHALL stay
-unchanged, with identical supervision and runtime behavior.
+public `nexigen/app/application.hpp` API, recorded closure budget (≤ 50 headers; measured 38)
+and behavior SHALL stay unchanged.
 
 #### Scenario: Supervision lives in the detail helper
 
@@ -247,8 +247,8 @@ behavior and output.
 
 - **WHEN** the transitive project-include closures of the policy headers and `policies.hpp`
   are computed
-- **THEN** each is at most 30 headers, `json_direct_carriers` is at most 16 and
-  `header_closure_over_50` is at most 6
+- **THEN** each is within its recorded 30-header budget, `json_direct_carriers` is at most 8
+  and `header_closure_over_50` is at most 2 (the recorded `quality/build-budget.tsv` ceilings)
 
 #### Scenario: Policy behavior and diagnostics are unchanged
 
@@ -267,19 +267,19 @@ behavior and output.
 ### Requirement: The application runtime body separates declaration and optional definitions
 
 `application_impl_state.hpp` SHALL declare `ApplicationImpl<Policy>` and
-`ApplicationImplState<Policy>` (with `ApplicationSupervision`) over an opaque state
-pointer with closure ≤ 55. Core lifecycle definitions live in
-`application_impl_definitions.hpp` (≤ 180), instruments in
-`application_instruments_definitions.hpp` (≤ 110), events in
-`app/application_events.hpp`; custom policies include core plus optional headers used.
-Public API, 25-header facade closure and behavior stay unchanged.
+`ApplicationImplState<Policy>` (with `ApplicationSupervision`) over an opaque state pointer
+within recorded closure budgets (53 headers). Core definitions live in
+`application_impl_definitions.hpp` (99), instruments in
+`application_instruments_definitions.hpp` (76), events in `app/application_events.hpp`;
+custom policies include core plus optional headers used. Public API and recorded facade
+budget (≤ 50) stay unchanged.
 
 #### Scenario: The runtime declaration surface stays lightweight
 
 - **WHEN** the transitive closures of `application_impl_state.hpp`,
   `application_impl_definitions.hpp` and `application_instruments_definitions.hpp` are computed
-- **THEN** they are at most 55, 180 and 110 headers respectively (measured 53, 99 and 76), and
-  the sampled standalone include medians remain recorded in `quality/header-cost.tsv`
+- **THEN** they are at most the recorded closure budgets (53, 99 and 76 headers), and the
+  sampled standalone include medians remain recorded in `quality/header-cost.tsv`
 
 #### Scenario: Custom core and optional definitions preserve behavior
 
@@ -299,5 +299,5 @@ Public API, 25-header facade closure and behavior stay unchanged.
 
 - **WHEN** all built-in policy link probes, `nexigen_telemetry_core_*` probes, compile-surface
   fixtures and packaging consumers are built in COM and COM-free configurations
-- **THEN** all link and run as before, with the public header count lowered to 556 and no new
-  module edges/targets
+- **THEN** all link and run as before, with the public header count at the recorded shrink-only
+  ceiling (555) and no new module edges/targets

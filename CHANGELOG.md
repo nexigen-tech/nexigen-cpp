@@ -1,5 +1,162 @@
 # Changelog
 
+## Unreleased — specs-and-requirements-closeout
+
+Close the specifications and requirements axis: correct authoritative spec
+statements that drifted from their recorded authorities and add a compiler-free
+consistency test so the drift cannot return silently (ADR 0084). No production
+code, header, CMake target, threshold, ratchet, coverage or scenario-map
+change.
+
+- **Spec truth.** `quality/definition-of-done` now names the twelve release-bar
+  gates from `cmake/release_bar.py::gates()` in order (Purpose, requirement
+  heading/body and `All gates green`; stale ten-gate/`9.5 quality bar` wording
+  removed) and bounds the header-to-`.cpp` ratio by the recorded shrink-only
+  `header_ratio` ceiling in `quality/build-budget.tsv` with no dated target.
+  `app/compile-surface` uses the recorded public-header ceiling 555, closure
+  budgets 53/99/76 (facade ≤ 50, measured 38), `json_direct_carriers` 8 and
+  `header_closure_over_50` 2. Requirement/scenario headings and counts stay
+  unchanged (1 532 / 4 374); main specs and change deltas match exactly.
+- **Spec consistency test (ADR 0084).** Added
+  `tests/quality/spec_consistency_test.py` (stdlib only, compiler-free,
+  `--root` and synthetic-fixture `--self-test`) and CTest
+  `nexigen_spec_consistency_test` with the Python-absent exit-77 `Skipped`
+  fallback; it compares `quality/definition-of-done`, `app/compile-surface`
+  and `quality/public-surface` with `cmake/release_bar.py::gates()`,
+  `cmake/header-closure-budget.tsv` and `quality/build-budget.tsv`, naming the
+  spec path and authority on mismatch. Added the test to
+  `quality/traceability.tsv` rows `quality/definition-of-done` and
+  `quality/public-surface`; no scenario annotations, scenario map or ratchet
+  rows changed.
+- **ADR/docs.** Added `docs/adr/0084-specifications-and-requirements-closeout.md`
+  and its `docs/adr/README.md` area/index rows; updated
+  `docs/agents/quality-gates.md` (spec consistency test and twelve-gate
+  release bar), `docs/agents/architecture-rules.md` refinement log,
+  `quality/traceability.tsv` notes and this changelog; refreshed generated
+  facts regions and `docs/project-overview-rus.doc` after archive.
+- **Verification.** `openspec validate specs-and-requirements-closeout
+  --strict`, `openspec validate --specs --strict` (198/0),
+  `openspec validate --archived --strict`, `python3
+  tests/quality/spec_consistency_test.py` and `--self-test`, CTest
+  `nexigen_spec_consistency_test`, `check_architecture_docs.py --root .` and
+  `--self-test`, `gen_scenario_map.py --self-test` and `--root . --check`
+  (unchanged 1 280 / 4 374 = 29.26 %, 67 gates), `check_traceability.py`
+  (198 capabilities bound), `check_ratchet.py`, `check_docs_links.py`,
+  `check_vocabulary.py`, `check_complexity.py --threshold 15`,
+  `scripts/run-quality-gates.sh`, and `--check-change-facts` over the new and
+  predecessor archives.
+- **Facts after archive.** 19 modules, 608 headers (555 public + 53 detail),
+  `source_cpp` 249, CLI tools 20, capabilities 198, requirements 1 532,
+  scenarios 4 374 unchanged; ADRs 82 → **83**, archived changes 366 → **367**.
+
+## Unreleased — scenario-traceability-wave5
+
+Bind the complete scenario sets of four more capabilities with truthful
+`@scenario` annotations in existing tests only, raise/add the scenario ratchet
+global and module floors (ADR 0083), and sync the active documentation with no
+production, CMake, coverage-exclusion, compile-budget or test-cycle-budget
+changes.
+
+- **Bindings.** Bound all 210 scenarios of `recorder/raw-storage` (54),
+  `hub/http-api` (54), `tracing/tracer-provider` (53) and `app/command-line`
+  (49) in existing suites under `tests/recorder/`, `tests/hub/`,
+  `tests/tracing/` and `tests/app/` (plus existing test support headers);
+  focused deterministic assertions were added where an existing test lacked an
+  explicit verifier. No production/header/`src/`/`tools/` implementation,
+  CMake target, coverage-exclusion or test-cycle-budget edits. Bounded-evidence
+  notes (source/structural checks and the provider `Required` worker seam) are
+  recorded in ADR 0083. `quality/scenario-map.tsv` regenerates to **1 280 data
+  rows / 1 280 unique annotations** at **1 280 / 4 374 = 29.26 %** (measured
+  29.2638 %), residual **3 094** unbound scenarios; all headings unique, 0
+  duplicate annotations; existing 1 070 rows preserved.
+- **Ratchet (ADR 0083).** Updated only `traceability.scenario` rows in
+  `quality/ratchet.tsv` (64 → **67 gates**): global `-` 23.92 → **29.26**,
+  `app` 40.82 → **59.17**, added `recorder` **29.67**, `hub` **40.0**, `tracing`
+  **19.55**; all other rows and unchanged module rows stay byte-identical.
+- **ADR/docs.** Added `docs/adr/0083-scenario-traceability-wave5.md` with
+  baseline, capability table, annotation-to-test mapping/evidence, new floors,
+  residual 3 094, next candidates, rejected alternatives and verification, plus
+  its `docs/adr/README.md` rows; updated
+  `docs/agents/quality-gates.md`, `docs/architecture.md`,
+  `docs/project-brief.md`, `docs/project-overview.md`,
+  `docs/project-overview-rus.md` (+ regenerated `docs/project-overview-rus.doc`
+  via `scripts/regenerate-rus-docs.py`), `quality/traceability.tsv` notes and
+  this changelog. `.openspec.yaml` keeps `skip_specs: true` (no spec delta).
+- **Verification.** `gen_scenario_map.py --self-test` and `--root . --check`
+  (1 280 bound, 29.26 %, 67 gates, zero duplicates), `check_ratchet.py --root .`
+  (67 gates), `check_traceability.py`, `check_architecture_docs.py`,
+  `check_docs_links.py`, `check_vocabulary.py`, `check_complexity.py
+  --threshold 15`, `report_test_cycle.py --self-test`,
+  `scripts/run-quality-gates.sh`, `openspec validate
+  scenario-traceability-wave5 --strict`, affected suites in COM and COM-free
+  builds (recorder 2 793 / hub 1 230 / tracing 74 810 COM-free and 74 812 COM /
+  app 1 367 checks, all zero failures; hub CLI smoke passed), canonical
+  coverage tiers sequentially with `-j 64` (`coverage` 208 s, TOTAL 27 085 /
+  28 004 = 96.7 %, branches 15 334 / 17 685 = 86.7 %; `coverage-com` 346 s,
+  TOTAL 47 498 / 49 712 = 95.5 %, branches 25 521 / 30 268 = 84.3 %), and the
+  full sequential eight-cell matrix with all eight PASS (cell wall times
+  65/149/64/145/92/183/70/181 s; only existing named skips `can_vcan_smoke` and
+  COM-free `nexigen_install_surface_test`; no logs committed).
+- **Facts after archive.** 19 modules, 608 headers (555 public + 53 detail),
+  `source_cpp` 249, CLI tools 20, capabilities 198, requirements 1 532,
+  scenarios 4 374 unchanged; ADRs 81 → **82**, archived changes 365 → **366**.
+  Archive closeout passed `graphify update .`, `openspec archive
+  scenario-traceability-wave5 --yes --skip-specs`, map regeneration, generated
+  facts refresh (second run clean), `docs/project-overview-rus.doc`
+  regeneration, `openspec validate --specs --strict` (198), `openspec validate
+  --archived --strict` (366) and `--check-change-facts` over every archive with
+  `expected-facts.tsv` after append-only `amendment.md` corrections. No commit
+  was requested; the tree remains uncommitted, and the unrelated active
+  `specs-and-requirements-closeout` change remains in `openspec list` (its
+  expected-facts were rebased to 82/366).
+
+## Unreleased — public-installable-closeout
+
+Close the public/installable surface axis: retire the two accidental public
+surface rows, verify the remaining packaging scenarios, and record accepted
+residual floors with precise reasons (ADR 0082).
+
+- **Hub/exec decoupling.** `src/hub/http_server.cpp`,
+  `src/hub/http_sse_hub.cpp` and `tests/hub/http_sse_hub_test.cpp` use a
+  private `chrono::Timestamp::now()` helper instead of
+  `exec::monotonic_now_ns`; `include/nexigen/exec/process/sys_helpers.hpp`
+  moved to `include/nexigen/exec/detail/sys_helpers.hpp` as a private
+  `nexigen_exec_manifest` source (no shim), all `src/exec`, `tests/exec` and
+  benchmark includes updated, and both configure-baseline fixtures regenerated
+  through `NEXIGEN_CONFIGURE_BASELINE`. Public headers 556 → 555 (detail
+  52 → 53, total 608), `quality/build-budget.tsv` `public_headers` 556 → 555,
+  `header_ratio` ceiling 1.394 → 1.391, JSON-free list 242 → 241;
+  `exec/control/start_report.hpp` joins `cmake/public-surface.tsv` with a
+  structural reason.
+- **VideoDrain warning hook.** `warn_video_drain` moves out of nested
+  `namespace detail` into `nexigen::recorder` (documented `@internal`), with
+  the compiled definition and direct test call updated; the public
+  `VideoDrain` class, path and behavior are unchanged and its
+  `public-surface.tsv` row is removed. Four remaining generic reasons are
+  replaced with precise structural reasons.
+- **Packaging contract tests.** `tests/packaging/smoke_test.sh` checks
+  `bin/nexigen-exec`/`bin/nexigen-hub` install/skip from `NEXIGEN_BUILD_TOOLS`,
+  rejects `find_package(nexigen 0.2 CONFIG REQUIRED)` with a version
+  diagnostic through `tests/packaging/version_check`, checks the required
+  public header modules and links/runs `nexigen_consumer` in both modes. Added
+  stdlib configure-only `tests/packaging/packaging_contract_test.py` (CTest
+  `nexigen_packaging_tests`) proving tools ON/OFF install rules and targets;
+  ten packaging scenarios are annotated and `cmake/gen_scenario_map.py`
+  accepts top-level capabilities. Scenario map 1 060 → 1 070 / 4 374 =
+  24.46 % (floor 23.92 unchanged, residual 3 304).
+- **Specs/docs/records.** `quality/public-surface` MODIFIED delta removes the
+  stale dated 1.4 ratio target; added ADR 0082 and its ADR index row; updated
+  quality-gates/architecture-rules active values and accepted residual floors
+  (12 public-surface rows, 10 definitions-support rows, 11 namespace
+  exceptions, 2 closure > 50); current-state docs, generated facts and the
+  Russian `.doc` refreshed.
+- **Verification.** Strict spec/change/archive validation, static gates,
+  packaging tests, targeted exec/hub/recorder/quality tests, full sequential
+  eight-cell matrix and both coverage tiers (all with `-j 64`, never in
+  parallel); after archive: 19 modules, 608 headers (555 + 53), `source_cpp`
+  249, CLI tools 20, capabilities 198, requirements 1 532, scenarios 4 374,
+  ADRs 81, archived changes 365.
+
 ## Unreleased — docs-truth-and-adr-index
 
 Align active documentation with current facts, add a checked ADR index, and

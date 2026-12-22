@@ -37,18 +37,16 @@
 
 namespace nexigen::recorder {
 
-namespace detail {
-
+/// @internal
 /// @brief Emit one video-drain diagnostic from a compiled unit.
 ///
-/// The recorder daemon owns the process's stderr policy; a header must not
-/// print (spec `app/compile-surface`, requirement "Library headers do not
-/// write to stderr"). Defined in `src/recorder/video_drain_warning.cpp`.
+/// Cold-path warning sink: the recorder daemon owns the process's stderr
+/// policy; a header must not print (spec `app/compile-surface`, requirement
+/// "Library headers do not write to stderr"). Defined in
+/// `src/recorder/video_drain_warning.cpp`. Not advertised public API.
 ///
 /// @param text Message body.
-void warn_video_drain(const char* text) noexcept;
-
-} // namespace detail
+[[maybe_unused]] void warn_video_drain(const char* text) noexcept;
 
 /// @brief Drains named video topics into one session's `.nxvid`.
 ///
@@ -329,7 +327,7 @@ private:
             return;
         }
         warned = true;
-        detail::warn_video_drain(text);
+        warn_video_drain(text);
     }
 
     /// @brief Build the stream configuration for one epoch.
